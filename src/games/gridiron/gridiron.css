@@ -687,3 +687,29 @@
   .gr-gameday, .gr-bug-score, .gr-bug-res, .gr-bug-down, .gr-keys, .gr-replay-badge, .gr-pbp li.is-latest, .gr-call { animation: none !important; }
   .gr-cmp-bar i { transition: none; }
 }
+
+/* Game-day presentation: commentary lower-third, drive summary, ticker */
+.gr-lower { position: absolute; left: 12px; bottom: calc(60px + var(--gr-tick, 0px)); max-width: min(70%, 640px); display: grid; gap: 6px; pointer-events: none; z-index: 1; }
+.gr-lower p { margin: 0; padding: 8px 12px; border-radius: 10px; background: rgba(10, 14, 11, 0.86); border: 1px solid var(--gd-line, rgba(255, 255, 255, 0.1)); color: #f5f5f2; font-size: 14px; line-height: 1.35; animation: gr-in var(--t-med) var(--ease-out-expo); }
+.gr-lower-cmt { border-left: 3px solid var(--gr-yellow) !important; display: grid; gap: 2px; }
+.gr-lower-color { color: #c9cdc8; font-size: 13px; }
+.gr-lower-potp { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.gr-lower-potp .meta { color: #c9cdc8; }
+.gr-lower-line { margin-left: auto; font-variant-numeric: tabular-nums; }
+.gr-drive-over { position: absolute; left: 12px; top: 12px; display: grid; gap: 2px; padding: 10px 14px; border-radius: 10px; background: rgba(10, 14, 11, 0.9); border: 1px solid var(--gd-line, rgba(255, 255, 255, 0.1)); color: #f5f5f2; font-size: 13px; pointer-events: none; z-index: 1; animation: gr-in var(--t-med) var(--ease-out-expo); }
+.gr-drive-over strong { font-weight: 600; font-size: 14px; }
+.gr-ticker { position: absolute; left: 0; right: 0; bottom: 0; display: flex; overflow: hidden; white-space: nowrap; height: 28px; align-items: center; background: rgba(10, 14, 11, 0.92); border-top: 1px solid var(--gd-line, rgba(255, 255, 255, 0.1)); color: #c9cdc8; font-size: 12px; font-variant-numeric: tabular-nums; z-index: 1; pointer-events: none; }
+.gr-ticker span { padding: 0 14px; border-right: 1px solid rgba(255, 255, 255, 0.1); }
+.gr-gd-stage.has-ticker { --gr-tick: 28px; }
+.gr-gd-stage.has-ticker .gr-caption { bottom: 40px; }
+@media (max-width: 760px) {
+  .gr-lower { left: 8px; max-width: calc(100% - 16px); bottom: 64px; }
+  .gr-lower p { font-size: 13px; }
+  .gr-drive-over { top: auto; bottom: 150px; left: 8px; }
+  .gr-ticker { display: none; }
+  .gr-gd-stage.has-ticker .gr-caption { bottom: 8px; }
+  .gr-gd-stage.has-ticker { --gr-tick: 0px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gr-lower p, .gr-drive-over { animation: none !important; }
+}

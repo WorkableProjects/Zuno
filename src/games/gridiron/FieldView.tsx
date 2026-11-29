@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { drawFrame, duration, frameAt, hitTest, paintField, targetCamera, type Camera, type CameraMode, type FieldTeams } from "./fieldRender";
+import { drawFrame, duration, frameAt, hitTest, holdAfter, paintField, targetCamera, type Camera, type CameraMode, type FieldTeams } from "./fieldRender";
 import type { PlayScript } from "./gmTypes";
 
 export interface FieldViewProps {
@@ -30,6 +30,7 @@ export function FieldView(p: FieldViewProps) {
   const t = useRef(0);
   const cam = useRef<Camera>({ x: 60, y: 26.6, zoom: 8 });
   const ended = useRef(false);
+  const post = useRef(0);
   const fired = useRef(new Set<number>());
   const flash = useRef<{ text: string; at: [number, number]; age: number } | null>(null);
   const hover = useRef(-1);
@@ -39,6 +40,7 @@ export function FieldView(p: FieldViewProps) {
 
   useEffect(() => {
     t.current = 0;
+    post.current = 0;
     ended.current = false;
     fired.current = new Set();
     flash.current = null;
@@ -47,6 +49,7 @@ export function FieldView(p: FieldViewProps) {
   useEffect(() => {
     if (p.seek) {
       t.current = p.seek.t;
+      post.current = 0;
       ended.current = false;
       fired.current = new Set(p.script?.events.map((e, i) => (e.t < p.seek!.t ? i : -1)).filter((i) => i >= 0));
     }
@@ -90,8 +93,13 @@ export function FieldView(p: FieldViewProps) {
             }
           });
           if (t.current >= len) {
-            ended.current = true;
-            q.onEnd?.();
+            // Hold the last frame briefly for the pile-up or end-zone celebration before the play counts as over.
+            const hold = holdAfter(s, !!reduce);
+            if (post.current < hold) post.current += dt * Math.max(1, q.speed);
+            else {
+              ended.current = true;
+              q.onEnd?.();
+            }
           }
         }
         q.onTime?.(t.current, len);
@@ -103,7 +111,7 @@ export function FieldView(p: FieldViewProps) {
       cam.current = { x: cam.current.x + (target.x - cam.current.x) * k, y: cam.current.y + (target.y - cam.current.y) * k, zoom: cam.current.zoom + (target.zoom - cam.current.zoom) * Math.min(1, k * 1.5) };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawFrame(ctx, size.w, size.h, cam.current, field, s, t.current, {
-        mode: q.mode, vertical, losX: q.losX, firstX: q.firstX, offColors: q.offColors, defColors: q.defColors, overlays: q.overlays, hover: hover.current, flash: flash.current,
+        mode: q.mode, vertical, losX: q.losX, firstX: q.firstX, offColors: q.offColors, defColors: q.defColors, overlays: q.overlays, hover: hover.current, flash: flash.current, post: post.current, reduce: !!reduce,
       });
       raf = requestAnimationFrame(loop);
     };
