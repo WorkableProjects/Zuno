@@ -1,0 +1,27 @@
+.gr-recap-top { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; padding: 20px; border: 1px solid var(--hairline); border-radius: var(--r-card); background: var(--surface); }
+.gr-recap-top > div:first-child { min-width: 0; }
+.gr-recap-top p { margin: 4px 0 0; }
+.gr-recap-record { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 600; }
+.gr-grade { display: grid; place-items: center; gap: 2px; min-width: 120px; padding: 16px 24px; border-radius: 14px; background: var(--gr-yellow); color: #1a1a12; }
+.gr-grade .meta { color: #1a1a12; opacity: .7; }
+.gr-grade strong { font-size: 56px; line-height: 1; font-weight: 700; }
+.gr-recap-mine { font-weight: 600; }
+.gr-recap-hubcard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.gr-recap-hubcard p { margin: 0; }
+.gr-hubgrade { display: inline-grid; place-items: center; min-width: 44px; padding: 4px 10px; border-radius: 8px; background: var(--gr-yellow); color: #1a1a12; font-weight: 700; font-size: 20px; }
+
+/* Bracket: scrolls sideways inside its own container only. */
+.gr-bracket { min-width: 620px; }
+.gr-matchup.is-mine { border-color: var(--gr-yellow); background: color-mix(in oklab, var(--gr-yellow) 8%, var(--surface-2)); }
+.gr-matchup:not(:disabled):hover { border-color: var(--text-3); }
+.gr-matchup:focus-visible { outline: 2px solid var(--gr-blue); outline-offset: 2px; }
+.gr-matchup .is-me { font-weight: 600; }
+.gr-matchup .is-out { opacity: .55; }
+.gr-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.gr-hof { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.gr-hof-card { padding: 14px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.gr-hof-card h3 { margin: 0 0 2px; font-size: 16px; overflow-wrap: anywhere; }
+.gr-hof-card dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 8px 0; font-size: 13px; }
+.gr-hof-card dd { margin: 0; text-align: right; }
+.gr-hof-card ul { margin: 0; padding-left: 16px; font-size: 13px; color: var(--text-2); }

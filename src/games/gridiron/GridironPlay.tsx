@@ -13,6 +13,8 @@ import { Playbook } from "./screens/Playbook";
 import { GameDay } from "./screens/GameDay";
 import { Hub } from "./screens/Hub";
 import { History, Leaders, Standings } from "./screens/League";
+import { Recap } from "./screens/Recap";
+import { reportEvent } from "../../lib/achievements";
 import { DepthChart, GamePlan, PlayerCard, Roster, Staff } from "./screens/Team";
 import { Ctx, DirtyCtx, Ovr, TeamLogo, type GmCtx } from "./screens/ui";
 import { gameFontStyle } from "../gameFont";
@@ -44,6 +46,7 @@ const NAV: Array<[string, string, typeof Home]> = [
 export function GridironPlay({ file, onExit }: Props) {
   const [career, setCareer] = useState<Career | null>(null);
   const [screen, setScreen] = useState("hub");
+  const [recapYear, setRecapYear] = useState<number | undefined>(undefined);
   const [, setTick] = useState(0);
   const [toast, setToast] = useState("");
   const [player, setPlayer] = useState<number | null>(null);
@@ -92,7 +95,9 @@ export function GridironPlay({ file, onExit }: Props) {
     dirtyRef.current = d;
     setDirty(d);
   }, []);
-  const gotoScreen = useCallback((to: string) => {
+  const gotoScreen = useCallback((raw: string) => {
+    let to = raw;
+    if (raw.startsWith("recap:")) { setRecapYear(Number(raw.slice(6)) || undefined); to = "recap"; }
     if (dirtyRef.current && to !== screenRef.current) setPendingScreen(to);
     else setScreen(to);
   }, []);
@@ -136,6 +141,21 @@ export function GridironPlay({ file, onExit }: Props) {
       }
     }, 20);
   };
+
+  /** Show the season recap once, automatically, the first time a finished season is seen on this slot. */
+  const latestRecapYear = career?.recaps?.length ? career.recaps[career.recaps.length - 1].year : null;
+  useEffect(() => {
+    if (!career || latestRecapYear === null) return;
+    const key = `gridiron-recap-seen-${career.slot}`;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem(key)) || 0; } catch { /* storage unavailable */ }
+    if (latestRecapYear <= seen) return;
+    try { localStorage.setItem(key, String(latestRecapYear)); } catch { /* storage unavailable */ }
+    if (career.history.find((h) => h.year === latestRecapYear)?.champion === career.userTeam) reportEvent("gridiron", "titleWon");
+    setRecapYear(latestRecapYear);
+    setScreen("recap");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestRecapYear, career?.slot]);
 
   const ctx: GmCtx | null = useMemo(() => (career ? { c: career, update, openPlayer: setPlayer, go: gotoScreen } : null), [career, update, gotoScreen]);
 
@@ -224,7 +244,7 @@ export function GridironPlay({ file, onExit }: Props) {
               <header className="gr-content-head" key={`h-${screen}`}>
                 <div className="gr-title">
                   <span className="gr-eyebrow">{t.city} {t.name} · {weekLabel(career)}</span>
-                  <h1>{NAV.find((n) => n[0] === screen)?.[1]}</h1>
+                  <h1>{screen === "recap" ? `${recapYear ?? ""} season recap`.trim() : NAV.find((n) => n[0] === screen)?.[1]}</h1>
                 </div>
                 {screen !== "hub" && (
                   <button type="button" className={`btn btn-primary gr-advance${busy ? " is-busy" : ""}`} onClick={doAdvance} disabled={busy}>
@@ -252,6 +272,7 @@ export function GridironPlay({ file, onExit }: Props) {
               {screen === "standings" && <Standings />}
               {screen === "leaders" && <Leaders />}
               {screen === "history" && <History />}
+              {screen === "recap" && <Recap year={recapYear} />}
               </div>
             </main>
           </div>

@@ -8,6 +8,7 @@ import {
   autoDepth, buildSchedule, computeStandings, DEFAULT_TEAMS, divisionOrder, generateLeague, makeCoach, pct, playoffSeeds, rankTeams, recordText, teamPlayers, teamRating, type TeamSeed,
 } from "./gmLeague";
 import { addStats, assignNumber, capHit, emptyStats, fullName, generatePlayer, makeContract, marketValue, ovr, passerRating, POS_GROUP, PS_TEMPLATE, ROSTER_TEMPLATE } from "./gmPlayers";
+import { buildRecap } from "./gmRecap";
 import { refusesTeam } from "./gmNegotiate";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "./gmRandom";
 import type {
@@ -757,6 +758,8 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
     check("Sacks (season)", s.sck);
     check("Interceptions (season)", s.dInt);
   }
+  const recap = buildRecap(c, c.history[c.history.length - 1]);
+  (c.recaps ??= []).push(recap);
   // Owner verdict.
   const goalMet = goalAchieved(c, c.goal, userSt.w, finish, champ === c.userTeam, !!seeds[c.userTeam]);
   c.jobSecurity = clamp(c.jobSecurity + (goalMet ? 15 : -18), 0, 100);
