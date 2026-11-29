@@ -31,8 +31,9 @@
   --tw-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 100dvh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   background: var(--tw-bg);
   color: var(--tw-t1);
   font: 400 14px/1.45 "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
@@ -168,8 +169,8 @@
 .tw-tabs button[aria-selected="true"] { background: var(--tw-card); color: var(--tw-t1); box-shadow: inset 0 0 0 1px var(--tw-line); }
 
 /* Dock */
-.tw-dock { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 16px; min-height: calc(100vh - 160px); max-width: none !important; }
-.tw-dock-main { position: relative; min-height: 440px; border-radius: var(--tw-r-panel); overflow: hidden; border: 1px solid var(--tw-line); }
+.tw-dock { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 16px; height: 100%; min-height: 0; max-width: none !important; }
+.tw-dock-main { position: relative; min-height: 280px; border-radius: var(--tw-r-panel); overflow: hidden; border: 1px solid var(--tw-line); }
 .tw-dock-side { display: grid; gap: 12px; align-content: start; }
 .tw-where strong { font-size: 16px; }
 .tw-where span { color: var(--tw-t2); font-size: 13px; }
@@ -259,7 +260,8 @@
 
 @media (max-width: 960px) {
   .tw-dock { grid-template-columns: minmax(0, 1fr); }
-  .tw-dock-main { min-height: 60vh; }
+  .tw-dock { height: auto; }
+  .tw-dock-main { min-height: max(280px, 55dvh); }
   .tw-tree, .tw-editor { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
@@ -316,7 +318,7 @@
 @media (max-width: 960px) { .tw-altar, .tw-machine { grid-template-columns: minmax(0, 1fr); } }
 
 /* Save-slot screen over the full-bleed vista */
-.tw-slots { position: relative; isolation: isolate; justify-content: center; min-height: 100dvh; }
+.tw-slots { position: relative; isolation: isolate; justify-content: safe center; overflow-y: auto; }
 .tw-slots-bg { position: fixed !important; inset: 0; z-index: -2; }
 .tw-slots-scrim { position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(7 8 13 / 0.2) 0%, rgb(7 8 13 / 0.55) 55%, rgb(7 8 13 / 0.85) 100%); pointer-events: none; }
 .tw-slots .tw-title { color: #fff; font-size: clamp(40px, 8vw, 72px); }
