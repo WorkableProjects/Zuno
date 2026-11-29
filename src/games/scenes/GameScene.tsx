@@ -1,14 +1,15 @@
 import type { CSSProperties, ReactNode } from "react";
 import "./scenes.css";
+import { TidewaterVista } from "../tidewater/TidewaterVista";
 
 /**
  * A full-bleed themed scene for the game info page (GameDetail mounts it in .lx-stage). Not used on play screens.
  * It paints above the global 3D backdrop and below the content. Colour comes from the inherited `--game`. At most three layers per scene move
  * (transform and opacity only, see scenes.css); everything else is a static composition.
  */
-export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "generic";
+export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "generic";
 
-const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron"];
+const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater"];
 
 /** Deterministic pseudo-random so a scene looks the same on every render. */
 function rng(seed: number) {
@@ -559,6 +560,16 @@ function GenericScene() {
   );
 }
 
+/** Tidewater: five painted waters that crossfade, drawn in src/games/tidewater/TidewaterVista.tsx. */
+function TidewaterScene() {
+  return (
+    <>
+      <TidewaterVista />
+      <div className="gs-vig" />
+    </>
+  );
+}
+
 const SCENES: Record<SceneId, () => ReactNode> = {
   jeopardy: JeopardyScene,
   headbands: HeadbandsScene,
@@ -568,6 +579,7 @@ const SCENES: Record<SceneId, () => ReactNode> = {
   drawit: DrawScene,
   feud: FeudScene,
   gridiron: GridironScene,
+  tidewater: TidewaterScene,
   generic: GenericScene,
 };
 

@@ -226,3 +226,8 @@ html[data-motion="off"] .gscene * { animation: none !important; will-change: aut
 @media (max-width: 640px) {
   .gs-liar .gs-a { filter: none; }
 }
+
+/* Tidewater: the vista fills the stage edge to edge; the vignette is lighter so the painting reads. */
+.gs-tidewater { --gs-vig: 0.42; }
+.gs-tidewater .twv { position: absolute; inset: 0; }
+.lx-stage .gscene.gs-tidewater { left: 0; width: 100%; }

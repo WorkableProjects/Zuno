@@ -1,0 +1,394 @@
+import { useEffect, useRef, useState } from "react";
+import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
+import { activePetList, biomeById, fightParams, gearById, petDef, rollHook, type FightParams, type Hooked, type TwSave } from "./twEngine";
+import { tw } from "./twSfx";
+
+type Phase = "idle" | "charge" | "wait" | "bite" | "reel" | "done";
+
+interface Props {
+  save: TwSave;
+  rodColor: string;
+  onLand: (hooked: Hooked, stars: number) => void;
+  onFail: (why: "snapped" | "escaped" | "missed") => void;
+  /** Disables input (e.g. while a result card is open). */
+  paused: boolean;
+}
+
+interface Sim {
+  phase: Phase;
+  power: number;
+  powerDir: number;
+  castX: number;
+  waitLeft: number;
+  nibbleAt: number;
+  biteLeft: number;
+  hooked: Hooked | null;
+  fp: FightParams | null;
+  tension: number;
+  distance: number;
+  stamina: number;
+  outTime: number;
+  overTime: number;
+  surge: number;
+  tapUntil: number;
+  holding: boolean;
+  fishX: number;
+  fishVX: number;
+  splash: Array<{ x: number; y: number; vx: number; vy: number; life: number }>;
+  message: string;
+  t: number;
+}
+
+const fresh = (): Sim => ({ phase: "idle", power: 0, powerDir: 1, castX: 0.6, waitLeft: 0, nibbleAt: 0, biteLeft: 0, hooked: null, fp: null, tension: 0.3, distance: 1, stamina: 1, outTime: 0, overTime: 0, surge: 0, tapUntil: 0, holding: false, fishX: 0.6, fishVX: 0, splash: [], message: "", t: 0 });
+
+/**
+ * The fishing view: a 2D canvas scene plus a DOM HUD. Hold (mouse, touch or Space) to charge a cast,
+ * wait for the bobber to plunge, press to set the hook, then hold or tap to reel while keeping the
+ * tension needle inside the green zone.
+ */
+export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const sim = useRef<Sim>(fresh());
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const cb = useRef({ onLand, onFail });
+  cb.current = { onLand, onFail };
+  const [hud, setHud] = useState({ phase: "idle" as Phase, tension: 0, distance: 1, stamina: 1, power: 0, lo: 0.3, hi: 0.7, msg: "", heft: 0 });
+
+  const press = () => {
+    if (pausedRef.current) return;
+    const m = sim.current;
+    const s = saveRef.current;
+    if (m.phase === "idle" || m.phase === "done") {
+      Object.assign(m, fresh(), { phase: "charge", holding: true, t: m.t });
+      return;
+    }
+    if (m.phase === "wait") {
+      // Pulling on a nibble spooks the fish.
+      m.phase = "done";
+      m.message = "Too early. The fish got spooked";
+      tw("miss", s);
+      cb.current.onFail("missed");
+      return;
+    }
+    if (m.phase === "bite") {
+      m.phase = "reel";
+      m.tension = 0.4;
+      m.distance = 1;
+      m.stamina = m.fp!.stamina;
+      m.holding = true;
+      m.message = "";
+      tw("hook", s);
+      return;
+    }
+    if (m.phase === "reel") {
+      m.holding = true;
+      m.tapUntil = m.t + 0.22;
+    }
+  };
+  const release = () => {
+    const m = sim.current;
+    m.holding = false;
+    if (m.phase === "charge") {
+      const s = saveRef.current;
+      m.phase = "wait";
+      m.castX = 0.45 + m.power * 0.45;
+      const hooked = rollHook(s);
+      const fp = fightParams(s, hooked);
+      m.hooked = hooked;
+      m.fp = fp;
+      const castBonus = m.power > 0.85 ? 0.8 : 1;
+      m.waitLeft = fp.biteSec * (0.5 + Math.random()) * castBonus;
+      m.nibbleAt = m.waitLeft * (0.3 + Math.random() * 0.4);
+      m.message = m.power > 0.85 ? "Perfect cast" : "";
+      tw("cast", s);
+    }
+  };
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+      e.preventDefault();
+      press();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") release();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    let hudAt = 0;
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const c = canvas.current;
+      if (c) {
+        step(dt);
+        render(c);
+      }
+      if (now - hudAt > 50) {
+        hudAt = now;
+        const m = sim.current;
+        setHud({ phase: m.phase, tension: m.tension, distance: m.distance, stamina: m.fp ? Math.max(0, m.stamina / m.fp.stamina) : 1, power: m.power, lo: m.fp?.zoneLo ?? 0.3, hi: m.fp?.zoneHi ?? 0.7, msg: m.message, heft: m.fp?.heft ?? 0 });
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function step(dt: number) {
+    const m = sim.current;
+    const s = saveRef.current;
+    m.t += dt;
+    for (const p of m.splash) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 400 * dt;
+      p.life -= dt;
+    }
+    m.splash = m.splash.filter((p) => p.life > 0);
+    if (pausedRef.current) return;
+    if (m.phase === "charge") {
+      m.power += m.powerDir * dt * 1.1;
+      if (m.power >= 1) (m.power = 1), (m.powerDir = -1);
+      if (m.power <= 0) (m.power = 0), (m.powerDir = 1);
+    } else if (m.phase === "wait") {
+      m.waitLeft -= dt;
+      if (m.waitLeft <= 0) {
+        m.phase = "bite";
+        m.biteLeft = m.fp!.hookMs / 1000;
+        m.message = "Bite";
+        tw("bite", s);
+        burst(m, 8);
+      }
+    } else if (m.phase === "bite") {
+      m.biteLeft -= dt;
+      if (m.biteLeft <= 0) {
+        m.phase = "done";
+        m.message = "It got away before you set the hook.";
+        tw("miss", s);
+        cb.current.onFail("missed");
+      }
+    } else if (m.phase === "reel") {
+      const fp = m.fp!;
+      const reeling = s.settings.reelMode === "tap" ? m.t < m.tapUntil : m.holding;
+      const tired = m.stamina <= 0;
+      const pull = fp.pull * (tired ? 0.7 : 1);
+      m.tension += (reeling ? pull : -fp.slack) * dt;
+      if (!tired && Math.random() < fp.surge * dt) {
+        m.surge = fp.surgePower;
+        m.fishVX = (Math.random() - 0.5) * 0.6;
+        tw("surge", s);
+      }
+      if (m.surge > 0) {
+        const d = Math.min(m.surge, dt * 1.2);
+        m.tension += d;
+        m.surge -= d;
+      }
+      m.tension = Math.max(0, m.tension);
+      const inZone = m.tension >= fp.zoneLo && m.tension <= fp.zoneHi;
+      if (inZone) {
+        if (reeling) m.distance -= fp.reel * dt;
+        m.stamina -= dt * (reeling ? 1 : 0.5);
+        m.overTime = 0;
+      } else {
+        m.outTime += dt;
+        if (m.tension > fp.zoneHi) {
+          if (reeling) m.distance -= fp.reel * 0.5 * dt;
+          if (m.tension >= 1) {
+            m.tension = 1;
+            m.overTime += dt * (1 + fp.heft);
+            if (m.overTime > 0.45 || fp.heft > 2.5) {
+              m.phase = "done";
+              m.message = fp.heft > 1.2 ? "Snap. Your line is too weak for this fish" : "Snap. Too much tension";
+              tw("snap", s);
+              cb.current.onFail("snapped");
+              return;
+            }
+          }
+        } else {
+          m.distance += (0.04 + fp.surgePower * 0.2) * dt;
+          if (m.distance >= 1.15) {
+            m.phase = "done";
+            m.message = "The line went slack and it swam off.";
+            tw("miss", s);
+            cb.current.onFail("escaped");
+            return;
+          }
+        }
+      }
+      m.fishX += m.fishVX * dt;
+      m.fishVX *= 0.98;
+      m.fishX = Math.max(0.35, Math.min(0.92, m.fishX));
+      if (reeling && Math.random() < dt * 8) burst(m, 1);
+      if (m.distance <= 0) {
+        m.phase = "done";
+        const stars = m.outTime < 0.6 ? 3 : m.outTime < 3 ? 2 : 1;
+        m.message = "";
+        tw("land", s);
+        burst(m, 16);
+        cb.current.onLand(m.hooked!, stars);
+      }
+    }
+  }
+
+  function burst(m: Sim, n: number) {
+    const c = canvas.current;
+    if (!c) return;
+    const w = c.clientWidth, h = c.clientHeight;
+    const x = (m.phase === "reel" ? m.fishX : m.castX) * w;
+    const y = h * 0.42 + (m.phase === "reel" ? (h * 0.5) * Math.max(0, m.distance) * 0.6 + 10 : 20);
+    for (let i = 0; i < n; i++) m.splash.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 220, life: 0.6 });
+  }
+
+  function render(c: HTMLCanvasElement) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+    }
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const m = sim.current;
+    const s = saveRef.current;
+    const b = biomeById(s.biome);
+    const horizon = 0.42;
+    drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: s.weather, night: skyLight(s.minute) }, m.t, horizon);
+    const hat = s.equipped.hat ? gearById(s.equipped.hat)?.color ?? null : null;
+    const coat = s.equipped.vest ? gearById(s.equipped.vest)?.color ?? null : null;
+    const bend = m.phase === "reel" ? Math.min(1, m.tension) : m.phase === "bite" ? 0.5 : m.phase === "charge" ? -m.power * 0.4 : 0;
+    const tip = drawAngler(ctx, w, h, rodColor, bend, hat, coat, horizon);
+    activePetList(s).forEach((pet, i) => {
+      const pd = petDef(pet.def);
+      if (!pd) return;
+      const sz = Math.min(w, h) * (i ? 0.08 : 0.11);
+      const px = i === 0 ? w * 0.05 + 10 : w * 0.2 + i * sz * 0.9;
+      const py = i === 0 ? h * horizon + 28 * (Math.min(w, h) / 420) : h * horizon + 22 * (Math.min(w, h) / 420);
+      drawPet(ctx, pd, px, py, sz, m.t * 3 + i, pet.variant);
+    });
+    const waterY = h * horizon;
+    if (m.phase === "wait" || m.phase === "bite") {
+      const bx = m.castX * w;
+      const nib = m.phase === "wait" && Math.abs(m.waitLeft - m.nibbleAt) < 0.25 ? Math.sin(m.t * 40) * 3 : 0;
+      const dip = m.phase === "bite" ? 10 + Math.sin(m.t * 30) * 4 : Math.sin(m.t * 2) * 2 + nib;
+      const by = waterY + 26;
+      line(ctx, tip.x, tip.y, bx, by - 14 + dip);
+      drawBobber(ctx, bx, by, 8, dip);
+      if (m.phase === "bite") {
+        ctx.save();
+        ctx.font = `700 ${Math.round(Math.min(w, h) * 0.08)}px var(--game-font, sans-serif)`;
+        ctx.textAlign = "center";
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = INK;
+        ctx.strokeText("!", bx, by - 40);
+        ctx.fillStyle = "#ffd56b";
+        ctx.fillText("!", bx, by - 40);
+        ctx.restore();
+      }
+    }
+    if (m.phase === "reel" && m.hooked) {
+      const fx = m.fishX * w;
+      const fy = waterY + 20 + (h - waterY) * 0.55 * Math.max(0, Math.min(1.1, m.distance));
+      line(ctx, tip.x, tip.y, fx, fy);
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      if (m.hooked.kind === "fish") {
+        ctx.translate(fx, fy);
+        ctx.scale(m.fishVX < 0 ? 1 : -1, 1);
+        // Unknown fish show as a shadow until landed.
+        const known = !!s.dex[m.hooked.species.id];
+        const sp = m.hooked.species;
+        drawSpecies(ctx, known ? sp : { ...sp, colors: ["#1b2a3d", "#24364d", "#13202f"] }, 0, 0, Math.min(w, h) * (0.12 + Math.min(0.1, Math.log10(1 + m.hooked.weight) * 0.04)), Math.sin(m.t * 14) * 0.25);
+      } else {
+        ctx.fillStyle = "#3a4a5a";
+        ctx.beginPath();
+        ctx.arc(fx, fy, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // splashes
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    for (const p of m.splash) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3 * p.life + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+    const m = sim.current;
+    const slack = m.phase === "reel" ? (1 - Math.min(1, m.tension)) * 40 : 30;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) / 2, Math.max(y1, y2) + slack, x2, y2);
+    ctx.strokeStyle = m.phase === "reel" && m.tension > (m.fp?.zoneHi ?? 1) ? "#ff4f4f" : "rgba(255,255,255,.85)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const hooked = sim.current.hooked;
+  const rarity = hooked?.kind === "fish" ? hooked.species.rarity : null;
+  const inZone = hud.tension >= hud.lo && hud.tension <= hud.hi;
+  return (
+    <div className="tw-scene" data-phase={hud.phase}>
+      <canvas
+        ref={canvas}
+        className="tw-canvas"
+        role="img"
+        aria-label="Fishing scene. Hold to cast, press when the bobber plunges, hold to reel."
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          press();
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+      <div className="tw-hud" aria-live="polite">
+        {hud.phase === "idle" && <p className="tw-hint">Hold to cast · <kbd>Space</kbd> works too</p>}
+        {hud.phase === "done" && !paused && <p className="tw-hint">{hud.msg || "Hold to cast again"}</p>}
+        {hud.phase === "charge" && (
+          <div className="tw-power" aria-label={`Cast power ${Math.round(hud.power * 100)}%`}>
+            <span style={{ width: `${hud.power * 100}%` }} data-perfect={hud.power > 0.85 || undefined} />
+            <i />
+          </div>
+        )}
+        {hud.phase === "wait" && <p className="tw-hint">{hud.msg || "Wait for the plunge"} · don't pull on a nibble</p>}
+        {hud.phase === "bite" && <p className="tw-hint tw-hint-bite">Strike</p>}
+        {hud.phase === "reel" && (
+          <div className="tw-reel">
+            {rarity && <span className="tw-chip" style={{ ["--r" as string]: RARITY_COLOR[rarity] }}>{sim.current.hooked?.kind === "fish" && saveRef.current.dex[(sim.current.hooked as { species: { id: string } }).species.id] ? (sim.current.hooked as { species: { name: string } }).species.name : "Something"} on the line</span>}
+            {hud.heft > 1.2 && <span className="tw-chip tw-chip-warn">Heavy fish · your line may snap</span>}
+            <div className="tw-gauge" aria-label={`Tension ${Math.round(hud.tension * 100)}%`}>
+              <div className="tw-gauge-zone" style={{ left: `${hud.lo * 100}%`, width: `${(hud.hi - hud.lo) * 100}%` }} />
+              <div className="tw-gauge-needle" data-in={inZone || undefined} style={{ left: `${Math.min(1, hud.tension) * 100}%` }} />
+            </div>
+            <div className="tw-meters">
+              <label>Line <progress max={1} value={Math.max(0, 1 - hud.distance)} /></label>
+              <label>Fish stamina <progress max={1} value={hud.stamina} /></label>
+            </div>
+            <p className="tw-hint">{saveRef.current.settings.reelMode === "tap" ? "Tap to reel." : "Hold to reel, let go to ease off."} Keep the needle in the green.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -130,7 +130,7 @@ export function GameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, on
               </>
             ) : (
               <>
-                {gameType === "jeopardy" || gameType === "gridiron" ? <Monitor size={14} strokeWidth={2} /> : <FolderOpen size={14} strokeWidth={2} />} {gameType === "gridiron" ? "Play opens your three career save slots. Careers save in this browser." : `Play loads a game file that holds ${engine.fileHolds}.`}
+                {gameType === "jeopardy" || gameType === "gridiron" || gameType === "tidewater" ? <Monitor size={14} strokeWidth={2} /> : <FolderOpen size={14} strokeWidth={2} />} {gameType === "gridiron" ? "Play opens your three career save slots. Careers save in this browser." : gameType === "tidewater" ? "Play opens your three save slots. Saves stay in this browser; export one to a file any time." : `Play loads a game file that holds ${engine.fileHolds}.`}
               </>
             )}
             {online && !onHostOnline && " Online rooms are not set up for this site."}
