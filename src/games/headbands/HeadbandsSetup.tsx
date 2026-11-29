@@ -11,7 +11,7 @@ import type { LoadedGame } from "../../components/import/loadGame";
 import { useEscape } from "../../components/navigation/spatialNav";
 import { useAutoFocus } from "../../components/ui/useAutoFocus";
 import { IdentityCard } from "./IdentityCard";
-import { deckHealth, deckOf, randomAssign, setupProblems, type PlayerSetup, type Rules } from "./headbandsEngine";
+import { PASS_LIMIT_OPTIONS, ROUND_SECONDS_OPTIONS, deckHealth, deckOf, randomAssign, setupProblems, type PlayerSetup, type Rules } from "./headbandsEngine";
 import "../jeopardy/jeopardy.css";
 import "../jeopardy/setup.css";
 import "./headbands.css";
@@ -286,6 +286,26 @@ export function HeadbandsSetup({ game, onBack, onStart, onLobby }: Props) {
                 {[1, 2, 3, 5].map((n) => (
                   <option key={n} value={n}>
                     {n} {n === 1 ? "guess" : "guesses"}, then passed
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" data-nav-row="44">
+              <span>Round timer</span>
+              <select className="input" value={rules.roundSeconds ?? 0} onChange={(e) => setRules((r) => ({ ...r, roundSeconds: Number(e.target.value) }))}>
+                {ROUND_SECONDS_OPTIONS.map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "Off" : `${n} seconds`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field" data-nav-row="45">
+              <span>Passes per player</span>
+              <select className="input" value={rules.maxPasses ?? 0} onChange={(e) => setRules((r) => ({ ...r, maxPasses: Number(e.target.value) }))}>
+                {PASS_LIMIT_OPTIONS.map((n) => (
+                  <option key={n} value={n}>
+                    {n === 0 ? "Unlimited" : n}
                   </option>
                 ))}
               </select>

@@ -19,7 +19,14 @@ export interface Rules {
   duplicateQuestionCheck?: boolean;
   /** Guesses allowed per identity before it is marked passed. 0 or unset = no limit. */
   maxGuessesPerIdentity?: number;
+  /** Whole-round countdown in seconds. 0 or unset = no timer. */
+  roundSeconds?: number;
+  /** Passes (skips) allowed per player. 0 or unset = unlimited. */
+  maxPasses?: number;
 }
+
+export const ROUND_SECONDS_OPTIONS = [0, 60, 90, 120] as const;
+export const PASS_LIMIT_OPTIONS = [0, 1, 3] as const;
 
 export interface PlayerSetup {
   name: string;
@@ -48,6 +55,8 @@ export interface Player {
   startedTurn?: number | null;
   /** Wall-clock start of the first turn, when known. */
   startedAt?: number | null;
+  /** Wall-clock time this identity was solved, when known. */
+  solvedAt?: number | null;
   /** Reason given when the host overrode the result. */
   overrideReason?: string | null;
   /** Confidence given with the latest guess. */
@@ -337,7 +346,7 @@ function finish(state: SessionState): SessionState {
 
 function solve(state: SessionState, id: string, byHost: boolean): SessionState {
   const order = state.players.filter((p) => p.solved).length + 1;
-  return patchPlayer(state, id, { solved: true, solvedOrder: order, byHost });
+  return patchPlayer(state, id, { solved: true, solvedOrder: order, byHost, solvedAt: Date.now() });
 }
 
 /** Pure reducer with lifecycle bookkeeping and a revision counter. */
@@ -448,6 +457,7 @@ function reduce(deck: Deck, state: SessionState, action: SessionAction): Session
       return state.undo ? logged(state.undo, { kind: "undo", turn: state.undo.turn }) : state;
 
     case "skip":
+      if (current && passesLeft(s, current) === 0) return s;
       return s.phase === "play" && current && !s.paused ? advance(logged(patchPlayer(s, current.id, { passes: (current.passes ?? 0) + 1 }), { kind: "skip", playerId: current.id, byHost: from === undefined, turn: s.turn })) : s;
 
     case "move": {
@@ -641,4 +651,44 @@ export function deckHealth(identities: readonly HeadbandsIdentity[], players: nu
   }
   const duplicates = [...seen.values()].reduce((n, c) => n + (c > 1 ? c - 1 : 0), 0);
   return { text, image, duplicates, mix, estimatedMinutes: Math.max(5, Math.round(players * 2.5)) };
+}
+
+/** Passes the player may still use. Infinity when the game has no limit. */
+export function passesLeft(state: Pick<SessionState, "rules">, player: Pick<Player, "passes">): number {
+  const max = state.rules.maxPasses ?? 0;
+  return max > 0 ? Math.max(0, max - (player.passes ?? 0)) : Number.POSITIVE_INFINITY;
+}
+
+export interface RecapRow {
+  id: string;
+  name: string;
+  identityId: string;
+  solved: boolean;
+  byHost: boolean;
+  /** Seconds from the first turn to the solve. Null when unsolved or untimed. */
+  seconds: number | null;
+  passes: number;
+  questions: number;
+  guesses: number;
+}
+
+/** One row per player still in the game, in turn order, for the end-of-round recap. */
+export function recapRows(state: SessionState): RecapRow[] {
+  return activePlayers(state).map((p) => ({
+    id: p.id,
+    name: p.name,
+    identityId: p.identityId,
+    solved: p.solved,
+    byHost: p.byHost,
+    seconds: p.solved && p.startedAt != null && p.solvedAt != null ? Math.max(0, Math.round((p.solvedAt - p.startedAt) / 1000)) : null,
+    passes: p.passes ?? 0,
+    questions: p.questions,
+    guesses: p.guesses,
+  }));
+}
+
+/** 75 becomes "1:15". */
+export function formatDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
