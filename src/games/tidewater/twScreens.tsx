@@ -4,7 +4,7 @@ import {
   petXpFor, xpForLevel, type GearSlot, type PartSlot, type RodStats,
 } from "./twData";
 import {
-  activePet, activePetList, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, catchMods, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
+  activePet, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, catchMods, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
   enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
   scrapRod, activeBuffs, festivalOpen, gameMinutes, masteryProgress, seasonDaysLeft, seasonOf, startFestival, unlockedColors, unlockedTitles, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
 } from "./twEngine";
@@ -47,8 +47,6 @@ export function Dock() {
   const feedId = useRef(0);
   const rod = activeRod(save);
   const b = biomeById(save.biome);
-  const t = totals(save);
-  const pet = activePet(save);
   const tour = save.tournament;
 
   const onLand = (h: Hooked, stars: number, wasAuto: boolean, speed: "auto" | "ultra" | "usain") => {
@@ -125,16 +123,6 @@ export function Dock() {
             {Object.entries(save.bait).map(([id, n]) => <option key={id} value={id}>{baitById(id)?.name} ({n})</option>)}
           </select>
         </label>
-        <div className="tw-card tw-statline">
-          {(["power", "control", "luck", "strength", "lure"] as const).map((k) => <span key={k}><small>{k === "strength" ? "Line" : STAT_LABEL[k]}</small>{Math.round(t[k])}</span>)}
-        </div>
-        {pet && (
-          <div className="tw-card">
-            {activePetList(save).map((p) => (
-              <div key={p.uid} className="tw-row tw-petline"><PetIcon def={petDef(p.def)!} size={40} variant={p.variant} huge={p.huge} /><span>{p.name} · Lv {p.level}<br /><small className="tw-muted">+{Math.round(petPower(p))}% {PET_BONUS_LABEL[petDef(p.def)!.bonus]}</small></span></div>
-            ))}
-          </div>
-        )}
         <div className="tw-card">
           <strong>Bucket</strong> {save.bucket.length}/{save.bucketCap}
           {save.bucket.length >= save.bucketCap && <p className="tw-warn">Full. New catches sell on the spot</p>}
@@ -146,7 +134,7 @@ export function Dock() {
             {save.quests.map((q) => <li key={q.id} data-done={q.done || undefined}>{questLabel(q)} <small>{Math.floor(q.have)}/{q.need}</small></li>)}
           </ul>
         </div>
-        <p className="tw-muted tw-small">Fish here: {SPECIES.filter((sp) => sp.biome === b.id).map((sp) => (save.dex[sp.id] ? sp.name : "???")).join(", ")}</p>
+        <p className="tw-muted tw-small">Fish found here: {SPECIES.filter((sp) => sp.biome === b.id && save.dex[sp.id]).length}/{SPECIES.filter((sp) => sp.biome === b.id).length}</p>
       </aside>
     </div>
   );

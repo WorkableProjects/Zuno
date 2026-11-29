@@ -159,7 +159,23 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    // Browsers stop animation frames in background tabs. While auto-fishing, keep the sim running on a
+    // timer (throttled to ~1/s there) and catch up the elapsed time in small steps.
+    const bg = window.setInterval(() => {
+      if (!document.hidden || !autoRef.current) return;
+      const now = performance.now();
+      let left = Math.min(120, (now - last) / 1000);
+      last = now;
+      while (left > 0) {
+        const d = Math.min(0.05, left);
+        step(d);
+        left -= d;
+      }
+    }, 250);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearInterval(bg);
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Echo enchant: once the fish noses the bait, its rarity (and silhouette in the scene) shows before the strike. */
