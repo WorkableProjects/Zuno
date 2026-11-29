@@ -243,7 +243,7 @@ describe("Tidewater saves", () => {
       expect(m.save.activePets).toEqual(["pet9"]);
       expect(m.save.pets[0].variant).toBe("normal");
       expect(m.save.upgrades).toEqual({});
-      expect(m.save.saveVersion).toBe(4);
+      expect(m.save.saveVersion).toBe(5);
     }
   });
 });
@@ -292,5 +292,21 @@ describe("Tidewater zones", () => {
     }
     expect(BIOMES).toHaveLength(5);
     for (const b of BIOMES) expect(SPECIES.filter((x) => x.biome === b.id).length).toBeGreaterThanOrEqual(11);
+  });
+});
+
+describe("Tidewater modifiers and auto-fishing", () => {
+  it("rolls modifiers that raise value, and caps auto catches at two stars", async () => {
+    const { catchValue: cv } = await import("../src/games/tidewater/twEngine");
+    const s = newSave("Mod", 1, seeded());
+    const h: Hooked = { kind: "fish", species: SPECIES[1], weight: 0.5 };
+    const r1 = landCatch(s, h, 3, () => 0.99);
+    expect(r1.catch?.mod).toBeUndefined();
+    const r2 = landCatch(s, h, 3, () => 0.00001, true);
+    expect(r2.catch?.mod).toBe("godlike");
+    expect(r2.catch?.stars).toBe(2);
+    expect(cv(s, r2.catch!)).toBeGreaterThan(cv(s, r1.catch!) * 30);
+    expect(s.dex[SPECIES[1].id].mods).toContain("godlike");
+    expect(s.stats.autoCatches).toBe(1);
   });
 });

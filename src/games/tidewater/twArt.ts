@@ -568,3 +568,60 @@ export function drawBobber(ctx: Ctx, x: number, y: number, r: number, dip: numbe
   ctx.stroke();
   ctx.restore();
 }
+
+/**
+ * A fish with its modifier: the same Flat Ink fish, then the modifier's colour laid over the fills
+ * (outline kept), Digitized drawn on a coarse pixel grid, and Godlike given a ring of short rays.
+ */
+export function drawModFish(ctx: Ctx, sp: Species, x: number, y: number, size: number, wiggle: number, mod?: { id: string; color: string }) {
+  if (!mod) return drawSpecies(ctx, sp, x, y, size, wiggle);
+  if (typeof document === "undefined") return drawSpecies(ctx, sp, x, y, size, wiggle);
+  const pad = size * 0.4;
+  const w = Math.ceil(size + pad * 2), h = Math.ceil(size * 0.9 + pad * 2);
+  const off = document.createElement("canvas");
+  const dpr = mod.id === "digitized" ? 0.18 : 2;
+  off.width = Math.max(1, Math.round(w * dpr));
+  off.height = Math.max(1, Math.round(h * dpr));
+  const o = off.getContext("2d");
+  if (!o) return drawSpecies(ctx, sp, x, y, size, wiggle);
+  o.scale(dpr, dpr);
+  if (mod.id === "godlike") {
+    o.save();
+    o.translate(w / 2, h / 2);
+    o.strokeStyle = "#f2c14e";
+    o.lineWidth = Math.max(1.5, size / 30);
+    o.lineCap = "round";
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      o.beginPath();
+      o.moveTo(Math.cos(a) * size * 0.5, Math.sin(a) * size * 0.4);
+      o.lineTo(Math.cos(a) * size * 0.62, Math.sin(a) * size * 0.5);
+      o.stroke();
+    }
+    o.restore();
+  }
+  drawSpecies(o, sp, w / 2, h / 2, size, wiggle);
+  // tint the fills, then put the ink outline back on top by redrawing in multiply
+  o.globalCompositeOperation = "source-atop";
+  o.globalAlpha = mod.id === "silver" ? 0.5 : mod.id === "godlike" ? 0.55 : 0.48;
+  o.fillStyle = mod.color;
+  o.fillRect(0, 0, w, h);
+  o.globalAlpha = 1;
+  o.globalCompositeOperation = "multiply";
+  o.globalAlpha = 0.35;
+  drawSpecies(o, sp, w / 2, h / 2, size, wiggle);
+  o.globalAlpha = 1;
+  o.globalCompositeOperation = "source-over";
+  if (mod.id === "radioactive" || mod.id === "diamond") {
+    o.fillStyle = mod.id === "radioactive" ? "#eaffb0" : "#ffffff";
+    for (const [px, py, pr] of [[0.62, 0.38, 0.03], [0.4, 0.62, 0.022], [0.7, 0.6, 0.018]] as const) {
+      o.beginPath();
+      o.arc(w * px, h * py, size * pr, 0, Math.PI * 2);
+      o.fill();
+    }
+  }
+  ctx.save();
+  ctx.imageSmoothingEnabled = mod.id !== "digitized";
+  ctx.drawImage(off, x - w / 2, y - h / 2, w, h);
+  ctx.restore();
+}

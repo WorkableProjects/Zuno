@@ -539,3 +539,34 @@ export const PET_TRAITS: PetTrait[] = [
   { id: "charmed", name: "Charmed", bonus: "luck", rarity: "legendary", per: 6, note: "Rare fish come to it" },
 ];
 export const MAX_TRAIT_TIER = 3;
+
+// ---------------------------------------------------------------------------
+// v5: fish modifiers, rolled on every catch. Luck makes them more likely.
+
+export interface FishMod {
+  id: string;
+  name: string;
+  /** base chance per catch */
+  chance: number;
+  /** sell value multiplier */
+  value: number;
+  /** XP multiplier */
+  xp: number;
+  /** tint laid over the fish art, and the label colour */
+  color: string;
+}
+/** Ordered rarest last. Only one modifier per fish: the rarest one that rolls wins. */
+export const FISH_MODS: FishMod[] = [
+  { id: "silver", name: "Silver", chance: 0.08, value: 1.5, xp: 1.2, color: "#c8d2e0" },
+  { id: "gold", name: "Gold", chance: 0.04, value: 2.5, xp: 1.4, color: "#f2c14e" },
+  { id: "diamond", name: "Diamond", chance: 0.015, value: 4, xp: 1.7, color: "#9fe6f2" },
+  { id: "emerald", name: "Emerald", chance: 0.01, value: 5, xp: 2, color: "#4fc38a" },
+  { id: "ruby", name: "Ruby", chance: 0.006, value: 7, xp: 2.4, color: "#e5484d" },
+  { id: "radioactive", name: "Radioactive", chance: 0.003, value: 12, xp: 3, color: "#b6ff3c" },
+  { id: "digitized", name: "Digitized", chance: 0.001, value: 25, xp: 4, color: "#3d8bfd" },
+  { id: "godlike", name: "Godlike", chance: 0.0002, value: 100, xp: 8, color: "#fff4c2" },
+];
+
+/** Auto-fishing (AFK) works at a fraction of hand-fishing: slower, and never better than two stars. */
+export const AUTO_REEL_MULT = 0.75;
+export const AUTO_MAX_STARS = 2;
