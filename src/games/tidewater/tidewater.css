@@ -414,3 +414,9 @@
 .tw-automode button[aria-checked="true"] { background: var(--tw-raised); color: var(--tw-t1); box-shadow: inset 0 0 0 1px var(--tw-line-strong); }
 .tw-automode button[data-mode="ultra"][aria-checked="true"] { background: var(--tw-gold); color: var(--tw-ink); box-shadow: none; }
 .tw-ultra { font-size: 11px; color: var(--tw-gold); }
+
+.tw-mods { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.tw-mod-more { --m: var(--tw-t2); }
+.tw-mod-total { font: 500 11px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--tw-gold); }
+.tw-automode button[data-mode="usain"][aria-checked="true"] { background: var(--tw-neg); color: #fff; box-shadow: none; }
+.tw-feed li { flex-wrap: wrap; }

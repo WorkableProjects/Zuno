@@ -4,13 +4,13 @@ import {
   petXpFor, xpForLevel, type GearSlot, type PartSlot, type RodStats,
 } from "./twData";
 import {
-  activePet, activePetList, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
+  activePet, activePetList, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, catchMods, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
   enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
   scrapRod, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
 } from "./twEngine";
 import { FishingScene } from "./FishingScene";
 import { drawModFish, drawScene, RARITY_COLOR } from "./twArt";
-import { ArtCanvas, EggIcon, FishIcon, ModTag, Panel, PetIcon, RarityTag, RodIcon, fmt, kg } from "./twUi";
+import { ArtCanvas, EggIcon, FishIcon, ModTags, Panel, PetIcon, RarityTag, RodIcon, fmt, kg } from "./twUi";
 import { tw } from "./twSfx";
 
 export interface TwCtx {
@@ -39,9 +39,9 @@ export function Dock() {
   const { save, commit, go } = useTw();
   const [result, setResult] = useState<LandResult | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [mode, setMode] = useState<"off" | "auto" | "ultra">("off");
+  const [mode, setMode] = useState<"off" | "auto" | "ultra" | "usain">("off");
   const auto = mode !== "off";
-  const [feed, setFeed] = useState<Array<{ id: number; text: string; mod?: string; rarity?: string }>>([]);
+  const [feed, setFeed] = useState<Array<{ id: number; text: string; mods?: string[]; rarity?: string }>>([]);
   const feedId = useRef(0);
   const rod = activeRod(save);
   const b = biomeById(save.biome);
@@ -49,15 +49,15 @@ export function Dock() {
   const pet = activePet(save);
   const tour = save.tournament;
 
-  const onLand = (h: Hooked, stars: number, wasAuto: boolean, wasUltra: boolean) => {
-    const r = landCatch(save, h, stars, Math.random, wasAuto, wasUltra);
+  const onLand = (h: Hooked, stars: number, wasAuto: boolean, speed: "auto" | "ultra" | "usain") => {
+    const r = landCatch(save, h, stars, Math.random, wasAuto, speed);
     if (r.levelUps) tw("level", save);
     const sp = r.catch ? speciesById(r.catch.species) : undefined;
     // Auto-fishing keeps going: catches land in a quiet feed unless something rare turns up.
-    const rare = !!r.catch && (RARITIES.indexOf(r.catch.rarity) >= 4 || ["radioactive", "digitized", "godlike"].includes(r.catch.mod ?? "") || r.newSpecies);
+    const rare = !!r.catch && (RARITIES.indexOf(r.catch.rarity) >= 4 || catchMods(r.catch).some((id) => FISH_MODS.findIndex((m) => m.id === id) >= 25) || r.newSpecies);
     if (wasAuto && !rare) {
-      const text = sp && r.catch ? `${r.catch.mod ? FISH_MODS.find((m) => m.id === r.catch!.mod)!.name + " " : ""}${sp.name} · ${kg(r.catch.weight)}` : r.junk ? r.junk.name : "Caught something";
-      setFeed((f) => [{ id: ++feedId.current, text, mod: r.catch?.mod, rarity: r.catch?.rarity }, ...f].slice(0, 5));
+      const text = sp && r.catch ? `${sp.name} · ${kg(r.catch.weight)}` : r.junk ? r.junk.name : "Caught something";
+      setFeed((f) => [{ id: ++feedId.current, text, mods: r.catch ? catchMods(r.catch) : undefined, rarity: r.catch?.rarity }, ...f].slice(0, 5));
     } else setResult(r);
     commit();
   };
@@ -77,17 +77,17 @@ export function Dock() {
   return (
     <div className="tw-dock">
       <div className="tw-dock-main">
-        <FishingScene save={save} rodColor={rod.color} onLand={onLand} onFail={onFail} paused={!!result || !!tourDone} auto={mode === "auto"} ultra={mode === "ultra"} />
+        <FishingScene save={save} rodColor={rod.color} onLand={onLand} onFail={onFail} paused={!!result || !!tourDone} auto={mode !== "off"} speed={mode === "off" ? "auto" : mode} />
         <div className="tw-automode" role="radiogroup" aria-label="Auto-fishing">
-          {(["off", "auto", "ultra"] as const).map((m) => (
-            <button key={m} role="radio" aria-checked={mode === m} data-mode={m} onClick={() => { setMode(m); setFeed([]); }} title={m === "ultra" ? "2× speed, fish sell for 23% less" : m === "auto" ? "The game fishes for you, up to two stars" : "Fish by hand"}>
-              {m === "off" ? "Manual" : m === "auto" ? "Auto" : "Ultra"}
+          {(["off", "auto", "ultra", "usain"] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={mode === m} data-mode={m} onClick={() => { setMode(m); setFeed([]); }} title={m === "usain" ? "3× speed, fish sell for 40% less" : m === "ultra" ? "2× speed, fish sell for 23% less" : m === "auto" ? "The game fishes for you, up to two stars" : "Fish by hand"}>
+              {m === "off" ? "Manual" : m === "auto" ? "Auto" : m === "ultra" ? "Ultra 2×" : "Usain 3×"}
             </button>
           ))}
         </div>
         {auto && feed.length > 0 && (
           <ol className="tw-feed" aria-live="polite">
-            {feed.map((f) => <li key={f.id} style={f.rarity ? { ["--r" as string]: RARITY_COLOR[f.rarity as keyof typeof RARITY_COLOR] } : undefined}>{f.mod && <ModTag mod={f.mod} />}{f.text}</li>)}
+            {feed.map((f) => <li key={f.id} style={f.rarity ? { ["--r" as string]: RARITY_COLOR[f.rarity as keyof typeof RARITY_COLOR] } : undefined}>{f.text}<ModTags mods={f.mods} max={2} /></li>)}
           </ol>
         )}
         {result && <CatchCard r={result} onClose={() => setResult(null)} />}
@@ -158,9 +158,9 @@ function CatchCard({ r, onClose }: { r: LandResult; onClose: () => void }) {
     <div className="tw-result" role="dialog" aria-label="Catch result">
       {sp && r.catch ? (
         <>
-          <div className="tw-result-art" data-mod={r.catch.mod}><FishIcon sp={sp} size={180} mod={r.catch.mod} /></div>
+          <div className="tw-result-art" data-mod={catchMods(r.catch).length ? "" : undefined}><FishIcon sp={sp} size={180} mods={catchMods(r.catch)} /></div>
           <h3>{sp.name}</h3>
-          <ModTag mod={r.catch.mod} />
+          <ModTags mods={catchMods(r.catch)} max={6} />
           <div className="tw-row tw-center"><RarityTag r={sp.rarity} /><span className="tw-stars" aria-label={`${r.catch.stars} stars`}>{"★".repeat(r.catch.stars)}{"☆".repeat(3 - r.catch.stars)}</span></div>
           <span className="tw-spec">{kg(r.catch.weight)}</span>
           <p className="tw-muted">{sp.note}</p>
@@ -256,9 +256,9 @@ export function Market() {
             const m = save.market.mult[sp.id] ?? 1;
             return (
               <button key={c.uid} className="tw-item" aria-pressed={sel.includes(c.uid)} onClick={() => toggle(c.uid)} style={{ ["--r" as string]: RARITY_COLOR[c.rarity] }}>
-                <FishIcon sp={sp} size={84} mod={c.mod} />
+                <FishIcon sp={sp} size={84} mods={catchMods(c)} />
                 <b>{sp.name}</b>
-                <ModTag mod={c.mod} />{c.ultra && <span className="tw-ultra">Ultra −23%</span>}
+                <ModTags mods={catchMods(c)} max={2} />{c.usain ? <span className="tw-ultra">Usain −40%</span> : c.ultra ? <span className="tw-ultra">Ultra −23%</span> : null}
                 <span className="tw-spec">{kg(c.weight)}</span><span className="tw-stars" aria-label={`${c.stars} stars`}>{"★".repeat(c.stars)}</span>
                 <span className="tw-price">{fmt(catchValue(save, c))} <small data-up={m > 1 || undefined}>{m > 1 ? "▲" : m < 1 ? "▼" : ""}{Math.round(m * 100)}%</small></span>
               </button>
@@ -910,7 +910,7 @@ export function Aquarium() {
           ctx.save();
           ctx.translate(x, y);
           ctx.scale(dir, 1);
-          drawModFish(ctx, sp, 0, 0, 60 + Math.min(60, Math.log10(1 + c2.weight) * 25), Math.sin(t * 6 + i) * 0.25, FISH_MODS.find((m) => m.id === c2.mod));
+          drawModFish(ctx, sp, 0, 0, 60 + Math.min(60, Math.log10(1 + c2.weight) * 25), Math.sin(t * 6 + i) * 0.25, [...FISH_MODS].reverse().find((m) => catchMods(c2).includes(m.id)));
           ctx.restore();
         });
         ctx.fillStyle = "rgba(255,255,255,.5)";
@@ -935,9 +935,9 @@ export function Aquarium() {
             const sp = speciesById(c.species)!;
             return (
               <div key={c.uid} className="tw-item" style={{ ["--r" as string]: RARITY_COLOR[c.rarity] }}>
-                <FishIcon sp={sp} size={64} mod={c.mod} />
+                <FishIcon sp={sp} size={64} mods={catchMods(c)} />
                 <small>{sp.name} · {kg(c.weight)}</small>
-                <ModTag mod={c.mod} />{c.ultra && <span className="tw-ultra">Ultra −23%</span>}
+                <ModTags mods={catchMods(c)} max={2} />{c.usain ? <span className="tw-ultra">Usain −40%</span> : c.ultra ? <span className="tw-ultra">Ultra −23%</span> : null}
                 <button className="btn btn-quiet" onClick={() => { releaseFromAquarium(save, c.uid); commit(`Released the ${sp.name}.`); }}>Release</button>
               </div>
             );

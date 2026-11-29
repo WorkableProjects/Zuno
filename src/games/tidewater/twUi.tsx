@@ -21,24 +21,34 @@ export function ArtCanvas({ w, h, draw, deps, label, className }: { w: number; h
   return <canvas ref={ref} className={className} style={{ width: w, height: h }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
 }
 
-export function FishIcon({ sp, size = 64, hidden = false, mod }: { sp: Species; size?: number; hidden?: boolean; mod?: string }) {
-  const m = mod ? FISH_MODS.find((x) => x.id === mod) : undefined;
+export function FishIcon({ sp, size = 64, hidden = false, mods }: { sp: Species; size?: number; hidden?: boolean; mods?: string[] }) {
+  // The art shows the rarest mutation; the tags list them all.
+  const list = (mods ?? []).map((id) => FISH_MODS.find((x) => x.id === id)).filter((m): m is (typeof FISH_MODS)[number] => !!m);
+  const top = list.reduce<(typeof FISH_MODS)[number] | undefined>((a, m) => (!a || FISH_MODS.indexOf(m) > FISH_MODS.indexOf(a) ? m : a), undefined);
+  const art = top && list.some((m) => m.id === "digitized" || m.id === "glitched") ? { ...top, id: "digitized" } : top && list.some((m) => m.id === "godlike") ? { ...top, id: "godlike" } : top;
   return (
     <ArtCanvas
       w={size}
       h={Math.round(size * 0.7)}
-      deps={[sp.id, size, hidden, mod]}
-      label={hidden ? "Undiscovered fish" : `${m ? m.name + " " : ""}${sp.name}`}
-      draw={(ctx, w, h) => (hidden ? drawSpecies(ctx, { ...sp, colors: ["#3a4656", "#4a5869", "#2c3644"] }, w / 2, h / 2, w * 0.82) : drawModFish(ctx, sp, w / 2, h / 2, w * 0.82, 0, m))}
+      deps={[sp.id, size, hidden, (mods ?? []).join()]}
+      label={hidden ? "Undiscovered fish" : `${list.map((m) => m.name).join(" ")} ${sp.name}`.trim()}
+      draw={(ctx, w, h) => (hidden ? drawSpecies(ctx, { ...sp, colors: ["#3a4656", "#4a5869", "#2c3644"] }, w / 2, h / 2, w * 0.82) : drawModFish(ctx, sp, w / 2, h / 2, w * 0.82, 0, art))}
     />
   );
 }
 
-/** A modifier label: a small chip in the modifier's colour. */
-export function ModTag({ mod }: { mod?: string }) {
-  const m = mod ? FISH_MODS.find((x) => x.id === mod) : undefined;
-  if (!m) return null;
-  return <span className="tw-mod" data-mod={m.id} style={{ ["--m" as string]: m.color }}>{m.name} ×{m.value}</span>;
+/** Mutation labels: the rarest first, then "+n" when space is short. */
+export function ModTags({ mods, max = 3 }: { mods?: string[]; max?: number }) {
+  const list = (mods ?? []).map((id) => FISH_MODS.find((x) => x.id === id)).filter((m): m is (typeof FISH_MODS)[number] => !!m).sort((a, b) => FISH_MODS.indexOf(b) - FISH_MODS.indexOf(a));
+  if (!list.length) return null;
+  const total = list.reduce((a, m) => a * m.value, 1);
+  return (
+    <span className="tw-mods">
+      {list.slice(0, max).map((m) => <span key={m.id} className="tw-mod" data-mod={m.id} style={{ ["--m" as string]: m.color }}>{m.name}</span>)}
+      {list.length > max && <span className="tw-mod tw-mod-more">+{list.length - max}</span>}
+      <span className="tw-mod-total">×{total < 10 ? total.toFixed(1) : Math.round(total).toLocaleString()}</span>
+    </span>
+  );
 }
 
 export function PetIcon({ def, size = 64, variant = "normal", huge = false }: { def: PetDef; size?: number; variant?: string; huge?: boolean }) {

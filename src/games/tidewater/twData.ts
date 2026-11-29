@@ -17,6 +17,8 @@ export type Weather = "clear" | "rain" | "fog" | "storm" | "snow" | "aurora";
 export type FishShape = "round" | "long" | "flat" | "eel" | "puffer" | "shark" | "ray" | "squid" | "angler" | "koi";
 
 export interface Species {
+  /** extra roll weight factor for the rarest giants (default 1) */
+  scarce?: number;
   id: string;
   name: string;
   biome: string;
@@ -142,9 +144,93 @@ const SPECIES_RAW: Species[] = [
   s("windray", "Windray", "skyway", "rare", 4, 30, 50, "ray", ["#b8c8ff", "#f4f6ff", "#7a8cff"], 7, "Rides updrafts between clouds."),
   s("sunwhale", "Dawn Whale Calf", "skyway", "epic", 100, 500, 10, "shark", ["#ffc4a8", "#fff2e8", "#ff8fb0"], 8, "Sings at sunrise.", { times: ["dawn"] }),
   s("celestial", "Celestial Koi", "skyway", "mythic", 10, 40, 600, "koi", ["#ffffff", "#e9f0ff", "#ffd56b"], 10, "The rarest fish in Tidewater.", { times: ["night"], weather: ["aurora", "clear"] }),
+
+  // Giants: one per water, absurdly heavy, absurdly valuable, and very rare (scarce).
+  s("catfishking", "Catfish King", "pond", "mythic", 300, 1400, 14, "angler", ["#5a4a3a", "#c9b08a", "#2c241c"], 10, "Older than the valley. The river bends around it.", { scarce: 0.12 }),
+  s("behemothpike", "Glacier Behemoth", "lake", "mythic", 500, 2200, 12, "long", ["#7d9bb8", "#eef5fb", "#3c5a78"], 10, "A pike the length of a bus, frozen into legend.", { scarce: 0.12 }),
+  s("megalodon", "Megalodon", "coast", "mythic", 3000, 18000, 6, "shark", ["#5d6b7a", "#e4e9ee", "#2e3640"], 10, "It never went extinct. It just went deeper.", { scarce: 0.08 }),
+  s("titanshark", "Abyssal Titan", "deep", "mythic", 6000, 30000, 5, "shark", ["#1f2648", "#4a5490", "#8affff"], 10, "Its teeth glow. So do its eyes. Run.", { scarce: 0.06 }),
+  s("magmaleviathan", "Magma Leviathan", "isles", "mythic", 5000, 25000, 6, "eel", ["#3a1a14", "#ff8a4a", "#ffd36b"], 10, "A river of fire that learned to swim.", { scarce: 0.06 }),
 ];
 
-export const SPECIES: Species[] = SPECIES_RAW.map((sp) => ({ ...sp, biome: zoneOf(sp.biome) }));
+
+/**
+ * Generated species fill every water up to 50 fish. Names come from fixed word lists, so ids are stable
+ * forever (never reorder or edit these lists, only append). About one in five fish in each water is big:
+ * a heavy-weight version that fights harder and pays per kilo.
+ */
+const ZONE_WORDS: Record<string, { adj: string[]; base: Array<[string, FishShape]>; colors: Array<[string, string, string]> }> = {
+  pond: {
+    adj: ["Willow", "Reed", "Mud", "Copper", "Pebble", "Mill", "Lily", "Brook", "Fern", "Rusty", "Bramble", "Moss", "Hazel", "Clover", "Thistle", "Acorn"],
+    base: [["Shiner", "long"], ["Darter", "long"], ["Sunfish", "round"], ["Crappie", "flat"], ["Bullhead", "angler"], ["Sucker", "long"], ["Gar", "long"], ["Bowfin", "long"], ["Loach", "eel"], ["Sculpin", "puffer"], ["Madtom", "angler"], ["Topminnow", "long"]],
+    colors: [["#7d8f5a", "#efe6c4", "#4f5a32"], ["#b07a46", "#f2dcb8", "#6b4728"], ["#5f8aa3", "#e6eef2", "#33556b"], ["#a3a25a", "#f4f0c8", "#6a6830"], ["#c46a46", "#f3c7a2", "#7b3d2b"], ["#6b7f8f", "#dfe6ea", "#3e4c57"]],
+  },
+  lake: {
+    adj: ["Glass", "Frost", "Rime", "Cedar", "Slate", "Pine", "Snow", "Ice", "North", "Granite", "Mist", "Silverback", "Hollow", "Aurora", "Birch", "Tundra"],
+    base: [["Trout", "long"], ["Char", "long"], ["Whitefish", "round"], ["Cisco", "long"], ["Grayling", "long"], ["Pike", "long"], ["Perch", "round"], ["Burbot", "eel"], ["Sauger", "long"], ["Muskie", "long"], ["Sturgeon", "shark"], ["Smelt", "long"]],
+    colors: [["#7d9bb8", "#eef5fb", "#3c5a78"], ["#9bb6cc", "#f0f6fb", "#4f6a85"], ["#5a7d45", "#e6e4b5", "#33502a"], ["#a7c4dd", "#f6fbff", "#5f7f9c"], ["#59f2c2", "#d8fff2", "#3a8a74"], ["#8a8f52", "#ece9c2", "#4c5029"]],
+  },
+  coast: {
+    adj: ["Saltbell", "Tide", "Sand", "Pier", "Kelp", "Shell", "Gull", "Harbor", "Coral", "Lagoon", "Sunglass", "Reef", "Surf", "Spray", "Anchor", "Driftwood"],
+    base: [["Wrasse", "round"], ["Snapper", "round"], ["Grouper", "round"], ["Goby", "long"], ["Blenny", "eel"], ["Triggerfish", "flat"], ["Butterflyfish", "flat"], ["Damselfish", "round"], ["Ray", "ray"], ["Cuttlefish", "squid"], ["Barracuda", "long"], ["Pufferfish", "puffer"]],
+    colors: [["#f28a2e", "#ffffff", "#1d1d2b"], ["#2f6fe0", "#f5d84a", "#18337a"], ["#4fc3a1", "#f4a6c8", "#2a7e6a"], ["#d96a4a", "#fbe4d6", "#7a2e22"], ["#3e6f9e", "#e9eef2", "#1d3e60"], ["#ff7ad9", "#fff1a8", "#6fd8ff"]],
+  },
+  deep: {
+    adj: ["Blue", "Abyssal", "Lantern", "Trench", "Midnight", "Pelagic", "Storm", "Ink", "Hadal", "Twilight", "Pressure", "Gloom", "Sable", "Fathom", "Undertow", "Void"],
+    base: [["Tuna", "shark"], ["Wahoo", "long"], ["Sailfish", "long"], ["Dragonfish", "eel"], ["Viperfish", "angler"], ["Anglerfish", "angler"], ["Squid", "squid"], ["Lanternfish", "long"], ["Shark", "shark"], ["Oarfish", "eel"], ["Hatchetfish", "flat"], ["Sunfish", "flat"]],
+    colors: [["#1f3f78", "#e4ebf3", "#c9a33c"], ["#2c3f7a", "#8fa6ff", "#7ff5ff"], ["#3a2f4f", "#6c5f86", "#fff07a"], ["#24508f", "#e7eef7", "#7ab7ff"], ["#141a3a", "#3a4a8a", "#8affff"], ["#7d8792", "#e9ecef", "#4a535c"]],
+  },
+  isles: {
+    adj: ["Ember", "Cinder", "Sky", "Cloud", "Ash", "Star", "Magma", "Dawn", "Comet", "Phoenix", "Basalt", "Halo", "Zephyr", "Obsidian", "Nimbus", "Solar"],
+    base: [["Koi", "koi"], ["Carp", "koi"], ["Eel", "eel"], ["Ray", "ray"], ["Minnow", "long"], ["Skyfin", "flat"], ["Perch", "round"], ["Whale", "shark"], ["Puffer", "puffer"], ["Angler", "angler"], ["Squid", "squid"], ["Darter", "long"]],
+    colors: [["#f28c3a", "#ffe0a8", "#a83a22"], ["#c2412e", "#f7b36b", "#5a1a16"], ["#f4f7ff", "#ffffff", "#9fbfff"], ["#ffc4a8", "#fff2e8", "#ff8fb0"], ["#2a2230", "#6a5a7a", "#f25c2a"], ["#ffe27a", "#fff8d6", "#ffb84a"]],
+  },
+};
+const GEN_RARITY: Rarity[] = ["common", "common", "uncommon", "common", "rare", "uncommon", "common", "epic", "uncommon", "rare", "common", "legendary", "uncommon", "rare", "common", "epic", "uncommon", "common", "rare", "mythic"];
+const NOTE_BITS = ["Quick to bite, slow to give up.", "Locals swear it's lucky.", "Hides where the light breaks.", "Shows up after a change in weather.", "Rarely seen in daylight.", "Fights like it owes you money.", "Pretty enough to keep.", "Its scales catch the sun.", "Nobody agrees on its real size.", "Older anglers call it by another name."];
+export const SPECIES_PER_ZONE = 50;
+
+function generateZone(zone: string, have: number, level: number, used: Set<string>): Species[] {
+  const w = ZONE_WORDS[zone];
+  const out: Species[] = [];
+  const need = Math.max(0, SPECIES_PER_ZONE - have);
+  for (let i = 0; out.length < need; i++) {
+    const adj = w.adj[i % w.adj.length];
+    const [base, shape] = w.base[(i * 5 + Math.floor(i / w.adj.length)) % w.base.length];
+    const big = i % 4 === 0;
+    const name = `${big ? "Giant " : ""}${adj} ${base}`;
+    if (used.has(name)) continue;
+    used.add(name);
+    const rarity = GEN_RARITY[i % GEN_RARITY.length];
+    const ri = RARITIES.indexOf(rarity);
+    const scale = (1 + level / 12) * (big ? 30 : 1);
+    const minW = Math.round((0.2 + (i % 7) * 0.15) * scale * 100) / 100;
+    const maxW = Math.round(minW * (4 + (i % 3)) * 100) / 100;
+    const price = Math.max(4, Math.round((40 / Math.sqrt(minW + 1)) * (1 + level / 20)));
+    out.push({
+      id: `g_${zone}_${i}`,
+      name,
+      biome: zone,
+      rarity,
+      minW,
+      maxW,
+      price,
+      shape,
+      colors: w.colors[(i * 7) % w.colors.length],
+      fight: Math.min(10, 2 + ri + (big ? 3 : 0) + (i % 2)),
+      note: big ? "A heavyweight. Bring strong line." : NOTE_BITS[i % NOTE_BITS.length],
+      ...(rarity === "mythic" ? { scarce: 0.3 } : {}),
+    });
+  }
+  return out;
+}
+
+const HANDMADE: Species[] = SPECIES_RAW.map((sp) => ({ ...sp, biome: zoneOf(sp.biome) }));
+const ZONE_LEVELS: Record<string, number> = { pond: 1, lake: 8, coast: 15, deep: 28, isles: 42 };
+export const SPECIES: Species[] = [
+  ...HANDMADE,
+  ...((used) => Object.keys(ZONE_WORDS).flatMap((z) => generateZone(z, HANDMADE.filter((sp) => sp.biome === z).length, ZONE_LEVELS[z], used)))(new Set(HANDMADE.map((sp) => sp.name))),
+];
 
 export interface Junk {
   id: string;
@@ -555,16 +641,38 @@ export interface FishMod {
   /** tint laid over the fish art, and the label colour */
   color: string;
 }
-/** Ordered rarest last. Only one modifier per fish: the rarest one that rolls wins. */
+/** Thirty mutations, common first. Each rolls on its own, so most fish carry one to three and they stack (values multiply). */
 export const FISH_MODS: FishMod[] = [
-  { id: "silver", name: "Silver", chance: 0.08, value: 1.5, xp: 1.2, color: "#c8d2e0" },
-  { id: "gold", name: "Gold", chance: 0.04, value: 2.5, xp: 1.4, color: "#f2c14e" },
-  { id: "diamond", name: "Diamond", chance: 0.015, value: 4, xp: 1.7, color: "#9fe6f2" },
-  { id: "emerald", name: "Emerald", chance: 0.01, value: 5, xp: 2, color: "#4fc38a" },
-  { id: "ruby", name: "Ruby", chance: 0.006, value: 7, xp: 2.4, color: "#e5484d" },
-  { id: "radioactive", name: "Radioactive", chance: 0.003, value: 12, xp: 3, color: "#b6ff3c" },
-  { id: "digitized", name: "Digitized", chance: 0.001, value: 25, xp: 4, color: "#3d8bfd" },
-  { id: "godlike", name: "Godlike", chance: 0.0002, value: 100, xp: 8, color: "#fff4c2" },
+  { id: "silver", name: "Silver", chance: 0.3, value: 1.3, xp: 1.09, color: "#c8d2e0" },
+  { id: "glossy", name: "Glossy", chance: 0.28, value: 1.2, xp: 1.06, color: "#eef0f5" },
+  { id: "spotted", name: "Spotted", chance: 0.26, value: 1.15, xp: 1.04, color: "#a68a68" },
+  { id: "striped", name: "Striped", chance: 0.25, value: 1.15, xp: 1.04, color: "#7d8a99" },
+  { id: "albino", name: "Albino", chance: 0.18, value: 1.5, xp: 1.15, color: "#fbf6ea" },
+  { id: "shadow", name: "Shadow", chance: 0.16, value: 1.5, xp: 1.15, color: "#3a3f55" },
+  { id: "frozen", name: "Frozen", chance: 0.14, value: 1.6, xp: 1.18, color: "#9fd8f2" },
+  { id: "scorched", name: "Scorched", chance: 0.14, value: 1.6, xp: 1.18, color: "#e2552f" },
+  { id: "gold", name: "Gold", chance: 0.12, value: 2, xp: 1.3, color: "#f2c14e" },
+  { id: "coral", name: "Coral", chance: 0.11, value: 1.8, xp: 1.24, color: "#f27a8a" },
+  { id: "stormy", name: "Stormy", chance: 0.1, value: 1.9, xp: 1.27, color: "#6b8fb0" },
+  { id: "mossy", name: "Mossy", chance: 0.1, value: 1.7, xp: 1.21, color: "#5f8a4b" },
+  { id: "electric", name: "Electric", chance: 0.08, value: 2.2, xp: 1.36, color: "#ffe27a" },
+  { id: "crystal", name: "Crystal", chance: 0.07, value: 2.4, xp: 1.42, color: "#cfefff" },
+  { id: "diamond", name: "Diamond", chance: 0.05, value: 3, xp: 1.6, color: "#9fe6f2" },
+  { id: "emerald", name: "Emerald", chance: 0.045, value: 3.2, xp: 1.66, color: "#4fc38a" },
+  { id: "sapphire", name: "Sapphire", chance: 0.04, value: 3.4, xp: 1.72, color: "#3d6fe0" },
+  { id: "ruby", name: "Ruby", chance: 0.035, value: 3.6, xp: 1.78, color: "#e5484d" },
+  { id: "amethyst", name: "Amethyst", chance: 0.03, value: 3.8, xp: 1.84, color: "#a45cff" },
+  { id: "lunar", name: "Lunar", chance: 0.025, value: 4, xp: 1.9, color: "#d9dcf5" },
+  { id: "solar", name: "Solar", chance: 0.02, value: 4.5, xp: 2.05, color: "#ffb84a" },
+  { id: "prismatic", name: "Prismatic", chance: 0.015, value: 5, xp: 2.2, color: "#ff7ad9" },
+  { id: "toxic", name: "Toxic", chance: 0.012, value: 5.5, xp: 2.35, color: "#8fdc3c" },
+  { id: "radioactive", name: "Radioactive", chance: 0.01, value: 7, xp: 2.8, color: "#b6ff3c" },
+  { id: "ghostly", name: "Ghostly", chance: 0.008, value: 8, xp: 3.1, color: "#c9d2ff" },
+  { id: "cosmic", name: "Cosmic", chance: 0.005, value: 10, xp: 3.7, color: "#7a5cff" },
+  { id: "digitized", name: "Digitized", chance: 0.003, value: 15, xp: 5.2, color: "#3d8bfd" },
+  { id: "glitched", name: "Glitched", chance: 0.002, value: 18, xp: 6.1, color: "#ff4f8b" },
+  { id: "ancient", name: "Ancient", chance: 0.0012, value: 25, xp: 8.2, color: "#b4a786" },
+  { id: "godlike", name: "Godlike", chance: 0.0003, value: 60, xp: 18.7, color: "#fff4c2" },
 ];
 
 /** Auto-fishing (AFK): fast casts and bites, a quick reel, but never better than two stars. */
@@ -572,3 +680,7 @@ export const AUTO_REEL_MULT = 1.9;
 export const AUTO_MAX_STARS = 2;
 /** Ultra fish: auto-fishing at double speed; every ultra catch sells for 23% less. */
 export const ULTRA_VALUE = 0.77;
+/** Usain: auto-fishing at triple speed; every Usain catch sells for 40% less. */
+export const USAIN_VALUE = 0.6;
+/** Speed modes for auto-fishing: simulation speed and the value kept. */
+export const AUTO_SPEEDS = { auto: { speed: 1, value: 1 }, ultra: { speed: 2, value: 0.77 }, usain: { speed: 3, value: 0.6 } } as const;

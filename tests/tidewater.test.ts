@@ -243,7 +243,7 @@ describe("Tidewater saves", () => {
       expect(m.save.activePets).toEqual(["pet9"]);
       expect(m.save.pets[0].variant).toBe("normal");
       expect(m.save.upgrades).toEqual({});
-      expect(m.save.saveVersion).toBe(5);
+      expect(m.save.saveVersion).toBe(6);
     }
   });
 });
@@ -301,9 +301,9 @@ describe("Tidewater modifiers and auto-fishing", () => {
     const s = newSave("Mod", 1, seeded());
     const h: Hooked = { kind: "fish", species: SPECIES[1], weight: 0.5 };
     const r1 = landCatch(s, h, 3, () => 0.99);
-    expect(r1.catch?.mod).toBeUndefined();
+    expect(r1.catch?.mods).toBeUndefined();
     const r2 = landCatch(s, h, 3, () => 0.00001, true);
-    expect(r2.catch?.mod).toBe("godlike");
+    expect(r2.catch?.mods).toContain("godlike");
     expect(r2.catch?.stars).toBe(2);
     expect(cv(s, r2.catch!)).toBeGreaterThan(cv(s, r1.catch!) * 30);
     expect(s.dex[SPECIES[1].id].mods).toContain("godlike");
@@ -316,9 +316,38 @@ describe("Tidewater ultra fish", () => {
     const { catchValue: cv } = await import("../src/games/tidewater/twEngine");
     const s = newSave("Ultra", 1, seeded());
     const h: Hooked = { kind: "fish", species: SPECIES[3], weight: 5 };
-    const a = landCatch(s, h, 2, () => 0.99, true, false).catch!;
-    const b = landCatch(s, h, 2, () => 0.99, true, true).catch!;
+    const a = landCatch(s, h, 2, () => 0.99, true, "auto").catch!;
+    const b = landCatch(s, h, 2, () => 0.99, true, "ultra").catch!;
     expect(b.ultra).toBe(true);
     expect(cv(s, b) / cv(s, a)).toBeCloseTo(0.77, 1);
+  });
+});
+
+describe("Tidewater roster", () => {
+  it("has at least 50 unique fish per water, a fifth of them big, and a giant in each", () => {
+    expect(new Set(SPECIES.map((s) => s.id)).size).toBe(SPECIES.length);
+    expect(new Set(SPECIES.map((s) => s.name)).size).toBe(SPECIES.length);
+    for (const b of BIOMES) {
+      const here = SPECIES.filter((s) => s.biome === b.id);
+      expect(here.length).toBeGreaterThanOrEqual(50);
+      const big = here.filter((s) => s.name.startsWith("Giant ") || s.maxW >= 100 || s.scarce);
+      expect(big.length).toBeGreaterThanOrEqual(10);
+      expect(here.some((s) => s.scarce && s.maxW >= 1400)).toBe(true);
+    }
+  });
+});
+
+describe("Tidewater usain and stacking mutations", () => {
+  it("usain catches sell for 40% less and mutations stack", async () => {
+    const { catchValue: cv, rollMods } = await import("../src/games/tidewater/twEngine");
+    const s = newSave("Usain", 1, seeded());
+    const h: Hooked = { kind: "fish", species: SPECIES[3], weight: 5 };
+    const a = landCatch(s, h, 2, () => 0.99, true, "auto").catch!;
+    const b = landCatch(s, h, 2, () => 0.99, true, "usain").catch!;
+    expect(cv(s, b) / cv(s, a)).toBeCloseTo(0.6, 1);
+    const rng = seeded(77);
+    let multi = 0;
+    for (let i = 0; i < 1000; i++) if (rollMods(s, rng).length >= 2) multi++;
+    expect(multi).toBeGreaterThan(300); // two or more mutations is normal
   });
 });

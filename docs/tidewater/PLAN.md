@@ -69,6 +69,14 @@ Modelled on the loops that keep Pet Simulator 99 players coming back (eggs, gold
 - **Auto-fish (AFK):** a switch on the fishing scene. The game casts, strikes and reels for you quickly (shorter waits, faster reel) but never above two stars. **Ultra fish** runs the same at 2× speed, and those catches sell for 23% less. Ordinary catches go to a quiet feed; rare ones show their card for a moment and fishing carries on.
 - Save format 5.
 
+## 3d. v1.4: 250 fish, giants, stacking mutations, Usain (shipped)
+
+- **50 fish per water** (250 total). Hand-made species plus generated ones from fixed word lists (ids are stable). About a quarter are big "Giant" variants.
+- **A giant in every water**, very rare and absurdly heavy: Catfish King, Glacier Behemoth, Megalodon (up to 18 t), Abyssal Titan (up to 30 t), Magma Leviathan.
+- **30 mutations** that roll independently, so two or more on one fish is normal; their values multiply (Silver ×1.3 up to Godlike ×60).
+- **Usain** auto mode: 3× speed, catches sell for 40% less (alongside Auto and Ultra 2× at −23%).
+- Save format 6 (single `mod` migrated into the `mods` list).
+
 ## 4. Architecture
 
 | File | Role |
