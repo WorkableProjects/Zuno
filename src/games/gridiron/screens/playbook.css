@@ -36,3 +36,32 @@
   .gr-pb-layout { grid-template-columns: minmax(0, 1fr); }
   .gr-pb-side { position: static; }
 }
+
+/* Route editor */
+.gr-re { display: grid; gap: 10px; }
+.gr-re-h { margin: 0; font-size: 14px; font-weight: 600; }
+.gr-re-recs { display: flex; flex-wrap: wrap; gap: 6px; }
+.gr-re-btn { display: grid; gap: 0; align-content: center; justify-items: center; min-width: 64px; min-height: 44px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--surface-2); color: var(--text); font-size: 13px; cursor: pointer; }
+.gr-re-btn .meta { font-size: 11px; }
+.gr-re-btn.is-on { border-color: var(--ring); background: var(--surface-3); }
+.gr-re-btn:focus-visible, .gr-re-field:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.gr-re-field { display: block; width: 100%; max-width: 520px; aspect-ratio: 50 / 45; touch-action: manipulation; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-2); cursor: crosshair; }
+.gr-re-grid { stroke: var(--hairline); stroke-width: 0.12; }
+.gr-re-los { stroke: var(--text-3); stroke-width: 0.25; }
+.gr-re-lbl, .gr-re-tag { fill: var(--text-3); font-size: 1.7px; }
+.gr-re-rec { fill: var(--surface-3); stroke: var(--text-2); stroke-width: 0.2; }
+.gr-re-route { fill: none; stroke: var(--text-3); stroke-width: 0.35; stroke-linejoin: round; stroke-linecap: round; transition: stroke 120ms; }
+.gr-re-pt { fill: var(--text-3); }
+.gr-re-sel .gr-re-route { stroke: var(--ring); stroke-width: 0.5; }
+.gr-re-sel .gr-re-pt { fill: var(--ring); }
+.gr-re-sel .gr-re-rec { stroke: var(--ring); }
+.gr-re-cursor circle { fill: none; stroke: var(--text-2); stroke-width: 0.25; }
+.gr-re-cursor line { stroke: var(--text-2); stroke-width: 0.2; }
+.gr-re-field:not(:focus-visible) .gr-re-cursor { opacity: 0.5; }
+.gr-re-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.gr-re-act { min-height: 44px; min-width: 44px; }
+.gr-pb-follow { margin: 0; font-size: 13px; color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) {
+  .gr-re-route, .gr-re-btn { transition: none; }
+}
+.gr-pb-bare { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; }

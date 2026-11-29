@@ -5,7 +5,7 @@
  * Generation is deterministic from the spec's seed.
  */
 import { mulberry32, type Rng } from "./gmRandom";
-import { CONCEPTS, ROUTES, routeForDepth, scaledRoute, type RouteName } from "./gmRoutes";
+import { CONCEPTS, ROUTES, routeForDepth, sanitizeRoutes, scaledRoute, type RouteName } from "./gmRoutes";
 import { alongPath, lerp, lerpV, moverFor, pathLength, seek, type Mover, type Vec } from "./gmSteering";
 import type { PlayScript, PlaySpec } from "./gmTypes";
 
@@ -245,6 +245,8 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
     // Routes.
     const order = receivers.slice().sort((a, b) => (offPos[a] === "WR" ? 0 : 1) - (offPos[b] === "WR" ? 0 : 1));
     const concept = CONCEPTS[off?.concept ?? ""] ?? CONCEPTS["Curl-Flat"];
+    // 5.0: a custom play may carry hand-drawn waypoints (field yards: x from the middle, y downfield of the line) per receiver.
+    const drawn = sanitizeRoutes((off as { routes?: unknown } | null)?.routes);
     const tIdx = out.targetIdx ?? order[0] ?? 7;
     const air = out.airYards ?? (kind === "twopoint" ? 2 : 6);
     const routeEnd: Record<number, Vec> = {};
@@ -256,6 +258,17 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
       const inside = s[1] < cy ? 1 : -1;
       let name: RouteName = i === 6 ? (out.targetIdx === 6 ? (air <= 0 ? "screen" : "flat") : "block") : concept[Math.min(n, concept.length - 1)];
       let pts: Array<[number, number]>;
+      const mine = i !== 6 ? drawn?.[n] : null;
+      if (mine && mine.length) {
+        // Drawn routes animate as drawn; they are not rescaled to the simulated target depth.
+        const absD: Vec[] = [s, ...mine.map((p): Vec => [los + p.y, clampY(W / 2 + p.x)])];
+        routePts[i] = absD;
+        routeEnd[i] = absD[absD.length - 1];
+        routeSpeed[i] = speedOf(spec, i) * 0.9;
+        routes.push({ idx: i, points: absD });
+        if (i !== tIdx && reads.length < 2) reads.push(i);
+        return;
+      }
       if (i === tIdx) {
         const base = ROUTES[name];
         const lastF = base[base.length - 1][0];

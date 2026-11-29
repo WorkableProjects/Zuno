@@ -24,6 +24,25 @@ const CUSTOM_PLAY_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** A custom play is defined elsewhere (gmCustomPlays.ts); here it is only a JSON object with an id and a name. */
 export type CustomPlayRecord = Record<string, unknown> & { id: string; name: string };
 
+/** Drawn routes: at most 4 receivers, 4 whole-yard points each, x within 25 yards of the middle, y from -5 to 40. */
+function cleanRoutes(input: unknown): Array<Array<{ x: number; y: number }> | null> | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const out: Array<Array<{ x: number; y: number }> | null> = [];
+  for (const rt of input.slice(0, 4)) {
+    const pts: Array<{ x: number; y: number }> = [];
+    if (Array.isArray(rt)) {
+      for (const q of rt) {
+        if (pts.length >= 4) break;
+        if (!isRecord(q) || typeof q.x !== "number" || typeof q.y !== "number" || !Number.isFinite(q.x) || !Number.isFinite(q.y)) continue;
+        pts.push({ x: Math.round(Math.min(25, Math.max(-25, q.x))), y: Math.round(Math.min(40, Math.max(-5, q.y))) });
+      }
+    }
+    out.push(pts.length ? pts : null);
+  }
+  while (out.length && out[out.length - 1] === null) out.pop();
+  return out.length ? out : undefined;
+}
+
 /**
  * Checks custom plays permissively but safely. Unknown fields are kept. Plays that are not objects, have a bad
  * or repeated id, or have an over-long name or description are dropped and counted in `problems`.
@@ -49,7 +68,14 @@ export function sanitizeCustomPlays(input: unknown): { plays: CustomPlayRecord[]
       return void problems.push(`${where} cannot be stored.`);
     }
     seen.add(p.id);
-    plays.push({ ...p, id: p.id, name });
+    const rec: CustomPlayRecord = { ...p, id: p.id, name };
+    if (p.routes !== undefined) {
+      const routes = cleanRoutes(p.routes);
+      if (routes) rec.routes = routes;
+      else delete rec.routes;
+      if (p.routes !== null && JSON.stringify(routes ?? []) !== JSON.stringify(p.routes)) problems.push(`${where} had invalid route points; they were dropped or clamped.`);
+    }
+    plays.push(rec);
   });
   return { plays, problems };
 }
