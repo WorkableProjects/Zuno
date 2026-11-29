@@ -13,9 +13,13 @@ Zuno is a browser-based party game launcher and builder. Pick a game, play it on
 
 ## Highlights
 
-- **Games**: Jeopardy, Headbands, LIAR, Rock Paper Gamble, Blackjack, Draw It and Survey Feud, played on one shared screen, online with phones, or both.
+- **Games**: Jeopardy, Headbands, LIAR, Rock Paper Gamble, Blackjack, Draw It and Survey Feud. Rock Paper Gamble, Blackjack, Draw It and Survey Feud can now be played on one shared screen as well as online with phones.
 - **Solo games**: Gridiron GM (football franchise) and Tidewater (2D fishing RPG with custom rods, enchantments, pets and gear), each with three browser save slots and file export. Plan: `docs/tidewater/PLAN.md`.
-- **Builder**: a visual editor and an AI prompt guide that produce a `.zuno.json` game file. Files are validated before hosting and never executed.
+- **Gridiron GM**: free-form playbook routes, contract negotiation, injury severity, game-day commentary and season recaps.
+- **Tidewater**: seasons with festivals, rod mastery, a kitchen with timed buffs, the Sunken Archive, and collections with trophies and titles.
+- **Builder**: visual editors for Jeopardy, Headbands, LIAR, Rock Paper Gamble, Draw It and Survey Feud, plus an AI prompt guide for Jeopardy and Headbands. Visual editors produce a `.zuno.json` game file. Files are validated before hosting and never executed.
+- **Offline and accessible**: installable as an app and usable offline, library search (`/`), and accessibility settings for motion, contrast, colour vision and text size.
+- **What changed in 5.0**: see [`docs/release-notes-5.0.md`](docs/release-notes-5.0.md).
 - **Online rooms**: room codes, QR join links, profile pictures and per-player notepads.
 - **Profiles**: a Profile page (`#/profile`, or `#/profile/<id>` for another player) with your name and picture, account details, avatar decorations, name styles and achievements. Equipped cosmetics show everywhere you appear: the sidebar, lobbies, player lists and chat.
 - **Interface**: console-style launcher with animated transitions, keyboard and controller-style navigation, Dark, Light and Vice themes, synthesized sound, and reduced-motion support.
