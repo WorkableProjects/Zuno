@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ListChecks } from "lucide-react";
+import { appendChecklistItem, parseChecklist, toggleChecklistLine } from "./checklist";
 import "./notepad.css";
 
 interface Props {
@@ -32,6 +34,9 @@ export function Notepad({ storageKey, me, players, meHint = "Your own notes…",
   const selected = list.some((p) => p.id === target) ? target : (list.find((p) => p.id === me)?.id ?? list[0]?.id ?? me);
   const who = list.find((p) => p.id === selected);
   const label = selected === me ? "Your notes" : `Notes about ${who?.name ?? "this player"}`;
+  const text = notes[selected] ?? "";
+  const items = parseChecklist(text);
+  const setText = (next: string) => setNotes((n) => ({ ...n, [selected]: next.slice(0, 2000) }));
   return (
     <section className={`${className} notepad`}>
       <h2 className="aside-title">Notepad</h2>
@@ -45,12 +50,30 @@ export function Notepad({ storageKey, me, players, meHint = "Your own notes…",
       </div>
       <textarea
         className="input notepad-text"
-        value={notes[selected] ?? ""}
+        value={text}
         maxLength={2000}
         placeholder={selected === me ? meHint : `${label}…`}
         aria-label={label}
-        onChange={(e) => setNotes((n) => ({ ...n, [selected]: e.target.value }))}
+        onChange={(e) => setText(e.target.value)}
       />
+      {items.length > 0 && (
+        <ul className="notepad-checks" aria-label="Checklist">
+          {items.map((it) => (
+            <li key={it.line}>
+              <label className="notepad-check">
+                <input type="checkbox" checked={it.checked} onChange={() => setText(toggleChecklistLine(text, it.line))} />
+                <span className={it.checked ? "is-done" : undefined}>{it.label || "Empty item"}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <button type="button" className="btn btn-quiet btn-sm notepad-add" onClick={() => setText(appendChecklistItem(text))}>
+          <ListChecks size={16} strokeWidth={1.5} />
+          Add checklist item
+        </button>
+      </div>
     </section>
   );
 }

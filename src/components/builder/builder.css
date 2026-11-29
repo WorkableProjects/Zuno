@@ -530,3 +530,54 @@
   max-width: 360px;
   margin: 32px 0 24px;
 }
+
+/* ---------- Builder hub ---------- */
+.bh-list {
+  display: grid;
+  gap: var(--sp-3);
+  margin: var(--sp-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4);
+}
+.bh-row.is-current {
+  border-color: var(--game, var(--accent));
+}
+.bh-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.bh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+.bh-btn {
+  min-height: 44px;
+}
+.bh-note,
+.bh-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.bh-error {
+  color: var(--danger, var(--text-2));
+  font-size: 14px;
+}
+@media (max-width: 720px) {
+  .bh-row {
+    grid-template-columns: 1fr;
+  }
+  .bh-actions {
+    justify-content: flex-start;
+  }
+}

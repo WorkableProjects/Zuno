@@ -1,0 +1,62 @@
+/* Reactions and per-player mute inside the chat panel. */
+.chat-line {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+}
+.chat-tools,
+.chat-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+.chat-own .chat-tools,
+.chat-own .chat-picker {
+  justify-content: flex-end;
+}
+.chat-react {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-key, 8px);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chat-react:hover,
+.chat-react:focus-visible {
+  background: var(--surface);
+  color: var(--text);
+}
+.chat-react.is-on {
+  border-color: var(--border);
+  background: var(--surface);
+}
+.chat-muted {
+  display: grid;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+.chat-muted-list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.chat-muted-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}

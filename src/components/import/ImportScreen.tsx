@@ -11,7 +11,7 @@ interface Props {
   seed?: ImportSeed;
   onBack: () => void;
   onHost: (game: LoadedGame) => void;
-  onBuilder: () => void;
+  onBuilder?: () => void;
   onLoaded: (game: LoadedGame | null) => void;
   /** Headbands: open an online lobby where players write the identities. */
   onLobby?: () => void;

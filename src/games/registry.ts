@@ -1,8 +1,8 @@
 import type { BackgroundPreset, GameFile, ValidationResult } from "../game-files/schema/common";
 import { HEADBANDS_TYPE, eligibleIdentities, validateHeadbands, type HeadbandsFile } from "../game-files/schema/headbands";
 import { LIAR_TYPE, validateLiar, type LiarFile } from "../game-files/schema/liar";
-import { RPG_TYPE, formatCoins, validateRpg, type RpgFile } from "../game-files/schema/rpg";
-import { BLACKJACK_TYPE, DRAWIT_TYPE, FEUD_TYPE, validateBlackjack, validateDrawIt, validateFeud } from "../game-files/schema/party";
+import { ITEM_IDS, RPG_TYPE, formatCoins, itemInfo, validateRpg, type RpgFile } from "../game-files/schema/rpg";
+import { BLACKJACK_TYPE, DRAWIT_TYPE, FEUD_TYPE, validateBlackjack, validateDrawIt, validateFeud, type BlackjackFile, type DrawItFile, type FeudFile } from "../game-files/schema/party";
 import { GRIDIRON_TYPE, validateGridiron, type GridironFile } from "../game-files/schema/gridiron";
 import { TIDEWATER_TYPE, validateTidewater, type TidewaterFile } from "../game-files/schema/tidewater";
 import { JEOPARDY_TYPE, countClues, validateJeopardy, type JeopardyFile } from "../game-files/schema/jeopardy";
@@ -18,6 +18,8 @@ export interface GameEngine {
   description: string;
   schemaVersions: readonly number[];
   hasBuilder: boolean;
+  /** An AI prompt guide exists for building this game's file (builder hub offers it). */
+  aiGuide?: boolean;
   appearance: { accentColor: string; backgroundPreset: BackgroundPreset };
   /** In-game display font (self-hosted, lazy loaded by games/gameFont.ts). Omitted games use the shell display face. */
   font?: { id: string; family: string };
@@ -49,6 +51,7 @@ const engines: GameEngine[] = [
     description: "Categories, clues and point values on one board. Load a game file, name your teams and run the round from this screen.",
     schemaVersions: [1],
     hasBuilder: true,
+    aiGuide: true,
     appearance: { accentColor: "#79B8FF", backgroundPreset: "spotlight" },
     font: { id: "anton", family: "Anton" },
     validate: validateJeopardy as GameEngine["validate"],
@@ -77,6 +80,7 @@ const engines: GameEngine[] = [
     description: "Everyone holds a secret identity they can't see. Ask the group yes-or-no questions and work out who, or what, you are.",
     schemaVersions: [1],
     hasBuilder: true,
+    aiGuide: true,
     appearance: { accentColor: "#FFB454", backgroundPreset: "tide" },
     font: { id: "fredoka", family: "Fredoka" },
     validate: validateHeadbands as GameEngine["validate"],
@@ -104,7 +108,7 @@ const engines: GameEngine[] = [
     title: "LIAR",
     description: "Two truths and a lie. Each storyteller shares three statements with follow-up questions, the group investigates, then everyone votes on the lie.",
     schemaVersions: [1],
-    hasBuilder: false,
+    hasBuilder: true,
     appearance: { accentColor: "#FF6B8B", backgroundPreset: "aurora" },
     font: { id: "special-elite", family: "Special Elite" },
     validate: validateLiar as GameEngine["validate"],
@@ -131,12 +135,11 @@ const engines: GameEngine[] = [
     title: "Rock Paper Gamble",
     description: "Rock paper scissors duels with money on the line. Challenge a rival, let everyone else bet on the winner, and take the whole pot.",
     schemaVersions: [1],
-    hasBuilder: false,
+    hasBuilder: true,
     appearance: { accentColor: "#7C3AED", backgroundPreset: "vegas" },
     font: { id: "bungee", family: "Bungee" },
     validate: validateRpg as GameEngine["validate"],
     artwork: "hands",
-    onlineOnly: true,
     sampleFile: "rock-paper-gamble.zuno.json",
     fileHolds: "the starting money and the timers",
     buildTitle: "Build a Rock Paper Gamble game",
@@ -150,9 +153,13 @@ const engines: GameEngine[] = [
         ["Starting money", formatCoins(file.settings.startingMoney)],
         ["Players", `2 to ${file.settings.maxPlayers}`],
         ["Round timer", `${file.settings.roundSeconds}s`],
+        ["Item shop", file.settings.items ? `${ITEM_IDS.length} items` : "Off"],
       ];
     },
-    listing: () => null,
+    listing: (f) => {
+      const file = f as RpgFile;
+      return file.settings.items ? { label: "Shop items", items: ITEM_IDS.map((id) => `${itemInfo(id).name} · ${formatCoins(file.settings.itemCosts[id])}`) } : null;
+    },
   },
   {
     gameType: BLACKJACK_TYPE,
@@ -164,12 +171,21 @@ const engines: GameEngine[] = [
     font: { id: "playfair-display", family: "Playfair Display" },
     validate: validateBlackjack as GameEngine["validate"],
     artwork: "deck",
-    onlineOnly: true,
     sampleFile: "blackjack.zuno.json",
-    fileHolds: "default settings for the lobby",
+    fileHolds: "house rules and default settings",
     buildTitle: "Build a Blackjack game",
-    summarize: () => "Online only",
-    stats: (f) => Object.entries(f.settings as Record<string, unknown>).filter(([, v]) => typeof v === "number").slice(0, 3).map(([k, v]) => [k, v as number]),
+    summarize: (f) => {
+      const s = (f as BlackjackFile).settings;
+      return `${s.decks} deck${s.decks === 1 ? "" : "s"} · pays ${s.blackjackPays}`;
+    },
+    stats: (f) => {
+      const s = (f as BlackjackFile).settings;
+      return [
+        ["Decks", s.decks],
+        ["Pays", s.blackjackPays],
+        ["Dealer soft 17", s.dealerHitsSoft17 ? "Hits" : "Stands"],
+      ];
+    },
     listing: () => null,
   },
   {
@@ -177,17 +193,26 @@ const engines: GameEngine[] = [
     title: "Draw It",
     description: "One player draws a secret word while everyone watches it appear live and races to guess. Faster guesses score more.",
     schemaVersions: [1],
-    hasBuilder: false,
+    hasBuilder: true,
     appearance: { accentColor: "#F59E0B", backgroundPreset: "aurora" },
     font: { id: "caveat", family: "Caveat" },
     validate: validateDrawIt as GameEngine["validate"],
     artwork: "sketch",
-    onlineOnly: true,
-    sampleFile: "draw-it.zuno.json",
-    fileHolds: "default settings for the lobby",
+    sampleFile: "party-words.zuno.json",
+    fileHolds: "a word pack and default settings",
     buildTitle: "Build a Draw It game",
-    summarize: () => "Online only",
-    stats: (f) => Object.entries(f.settings as Record<string, unknown>).filter(([, v]) => typeof v === "number").slice(0, 3).map(([k, v]) => [k, v as number]),
+    summarize: (f) => {
+      const n = (f as DrawItFile).content.words.length;
+      return n ? `${n} words` : "Built-in words";
+    },
+    stats: (f) => {
+      const file = f as DrawItFile;
+      return [
+        ["Words", file.content.words.length || "Built-in"],
+        ["Rounds", file.settings.rounds],
+        ["Seconds to draw", file.settings.drawSeconds],
+      ];
+    },
     listing: () => null,
   },
   {
@@ -195,17 +220,25 @@ const engines: GameEngine[] = [
     title: "Survey Feud",
     description: "Everyone writes a survey with answers and points. Each survey becomes a round, hosted by its author, while everyone else guesses the board.",
     schemaVersions: [1],
-    hasBuilder: false,
+    hasBuilder: true,
     appearance: { accentColor: "#2563EB", backgroundPreset: "spotlight" },
     font: { id: "alfa-slab-one", family: "Alfa Slab One" },
     validate: validateFeud as GameEngine["validate"],
     artwork: "survey",
-    onlineOnly: true,
-    sampleFile: "survey-feud.zuno.json",
-    fileHolds: "default settings for the lobby",
+    sampleFile: "feud-survey.zuno.json",
+    fileHolds: "survey questions with points and default settings",
     buildTitle: "Build a Survey Feud game",
-    summarize: () => "Online only",
-    stats: (f) => Object.entries(f.settings as Record<string, unknown>).filter(([, v]) => typeof v === "number").slice(0, 3).map(([k, v]) => [k, v as number]),
+    summarize: (f) => {
+      const n = (f as FeudFile).content.questions.length;
+      return `${n} question${n === 1 ? "" : "s"}`;
+    },
+    stats: (f) => {
+      const file = f as FeudFile;
+      return [
+        ["Questions", file.content.questions.length],
+        ["Strikes", file.settings.strikes],
+      ];
+    },
     listing: () => null,
   },
   {
