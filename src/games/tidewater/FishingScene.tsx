@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
-import { AUTO_REEL_MULT } from "./twData";
+import { AUTO_REEL_MULT, AUTO_SPEEDS } from "./twData";
 import { activePetList, biomeById, fightParams, gearById, petDef, rollHook, type FightParams, type Hooked, type TwSave } from "./twEngine";
 import { tw } from "./twSfx";
 
@@ -9,14 +9,14 @@ type Phase = "idle" | "charge" | "wait" | "bite" | "reel" | "done";
 interface Props {
   save: TwSave;
   rodColor: string;
-  onLand: (hooked: Hooked, stars: number, auto: boolean, ultra: boolean) => void;
+  onLand: (hooked: Hooked, stars: number, auto: boolean, speed: "auto" | "ultra" | "usain") => void;
   onFail: (why: "snapped" | "escaped" | "missed") => void;
   /** Disables input (e.g. while a result card is open). */
   paused: boolean;
   /** AFK mode: the game casts, strikes and reels by itself, at reduced efficiency. */
   auto?: boolean;
-  /** Ultra fish: auto-fishing at double speed (fish are worth less). */
-  ultra?: boolean;
+  /** Ultra (2x) or Usain (3x): auto-fishing at higher speed, fish worth less. */
+  speed?: "auto" | "ultra" | "usain";
 }
 
 interface Sim {
@@ -52,11 +52,11 @@ const fresh = (): Sim => ({ phase: "idle", power: 0, powerDir: 1, castX: 0.6, wa
  * wait for the bobber to plunge, press to set the hook, then hold or tap to reel while keeping the
  * tension needle inside the green zone.
  */
-export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = false, ultra = false }: Props) {
-  const autoRef = useRef(auto || ultra);
-  autoRef.current = auto || ultra;
-  const ultraRef = useRef(ultra);
-  ultraRef.current = ultra;
+export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = false, speed = "auto" }: Props) {
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
   const canvas = useRef<HTMLCanvasElement>(null);
   const sim = useRef<Sim>(fresh());
   const saveRef = useRef(save);
@@ -164,7 +164,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
 
   function step(rawDt: number) {
     // Ultra runs the whole simulation at double speed.
-    const dt = rawDt * (ultraRef.current ? 2 : 1);
+    const dt = rawDt * (autoRef.current ? AUTO_SPEEDS[speedRef.current].speed : 1);
     const m = sim.current;
     const s = saveRef.current;
     m.t += dt;
@@ -264,7 +264,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
         m.message = "";
         tw("land", s);
         burst(m, 16);
-        cb.current.onLand(m.hooked!, stars, autoRef.current, ultraRef.current);
+        cb.current.onLand(m.hooked!, stars, autoRef.current, speedRef.current);
       }
     }
   }
@@ -387,9 +387,9 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
         onContextMenu={(e) => e.preventDefault()}
       />
       <div className="tw-hud" aria-live="polite">
-        {(auto || ultra) && <p className="tw-hint tw-hint-auto"><span className="tw-live" aria-hidden="true" />{ultra ? "Ultra fish · 2× speed, fish worth 23% less" : "Auto-fishing · up to two stars"}</p>}
-        {!(auto || ultra) && hud.phase === "idle" && <p className="tw-hint">Hold to cast · <kbd>Space</kbd> works too</p>}
-        {!(auto || ultra) && hud.phase === "done" && !paused && <p className="tw-hint">{hud.msg || "Hold to cast again"}</p>}
+        {auto && <p className="tw-hint tw-hint-auto"><span className="tw-live" aria-hidden="true" />{speed === "usain" ? "Usain · 3× speed, fish worth 40% less" : speed === "ultra" ? "Ultra · 2× speed, fish worth 23% less" : "Auto-fishing · up to two stars"}</p>}
+        {!auto && hud.phase === "idle" && <p className="tw-hint">Hold to cast · <kbd>Space</kbd> works too</p>}
+        {!auto && hud.phase === "done" && !paused && <p className="tw-hint">{hud.msg || "Hold to cast again"}</p>}
         {hud.phase === "charge" && (
           <div className="tw-power" aria-label={`Cast power ${Math.round(hud.power * 100)}%`}>
             <span style={{ width: `${hud.power * 100}%` }} data-perfect={hud.power > 0.85 || undefined} />
@@ -410,7 +410,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
               <label>Line <progress max={1} value={Math.max(0, 1 - hud.distance)} /></label>
               <label>Fish stamina <progress max={1} value={hud.stamina} /></label>
             </div>
-            {!(auto || ultra) && <p className="tw-hint">{saveRef.current.settings.reelMode === "tap" ? "Tap to reel." : "Hold to reel, let go to ease off."} Keep the needle in the green.</p>}
+            {!auto && <p className="tw-hint">{saveRef.current.settings.reelMode === "tap" ? "Tap to reel." : "Hold to reel, let go to ease off."} Keep the needle in the green.</p>}
           </div>
         )}
       </div>
