@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Send, Trophy } from "lucide-react";
-import { useSoundOnChange } from "../../lib/useGameSounds";
 import { PartyTimer, Standings } from "../party/PartyBits";
 import type { PlayProps } from "../party/types";
 import { DrawBoard } from "./DrawBoard";
 import { dropTurnCanvas } from "./canvasSync";
 import type { DrawOnline, DrawPrivate } from "./drawEngine";
+import { useDrawItSounds } from "./useDrawItSounds";
 import "./drawit.css";
 
 export function DrawPlay({ code, me, game, priv, send, busy, host, avatarOf }: PlayProps<DrawOnline, DrawPrivate>) {
@@ -31,13 +31,7 @@ export function DrawPlay({ code, me, game, priv, send, busy, host, avatarOf }: P
     if (el) el.scrollTop = el.scrollHeight;
   }, [game.chat.length]);
 
-  useSoundOnChange(`${game.phase}|${game.chat[game.chat.length - 1]?.id ?? 0}|${game.chat[game.chat.length - 1]?.kind ?? ""}`, (a, b) => {
-    const [p0, i0] = a.split("|");
-    const [p1, i1, k1] = b.split("|");
-    if (p1 !== p0) return p1 === "draw" ? "turn" : p1 === "reveal" ? "reveal" : p1 === "over" ? "win" : null;
-    if (i1 !== i0 && k1 === "correct") return "correct";
-    return null;
-  });
+  useDrawItSounds(game, me);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

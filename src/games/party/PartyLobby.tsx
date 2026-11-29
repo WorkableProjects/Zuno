@@ -54,10 +54,12 @@ interface Props {
   onCode: (code: string) => void;
   onBack: () => void;
   onStart: (players: Array<{ id: string; name: string }>, settings: unknown) => void;
+  /** Settings to start from, such as a loaded file's. The lobby still lets the host change them. */
+  initialSettings?: unknown;
 }
 
 /** The host's lobby for a party game. The host plays too. */
-export function PartyLobby({ def, code: initialCode, onCode, onBack, onStart }: Props) {
+export function PartyLobby({ def, code: initialCode, onCode, onBack, onStart, initialSettings }: Props) {
   const me = playerId();
   const kind = def.kind;
   const [name, setName] = useState(savedName);
@@ -68,7 +70,7 @@ export function PartyLobby({ def, code: initialCode, onCode, onBack, onStart }: 
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [settings, setSettings] = useState(def.defaultSettings);
+  const [settings, setSettings] = useState(initialSettings ?? def.defaultSettings);
   const created = useRef(false);
   const cleared = useRef(false);
   useEscape(() => setConfirmLeave(true), !confirmLeave);

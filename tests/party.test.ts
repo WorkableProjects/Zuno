@@ -3,7 +3,7 @@ import { validateGameFile } from "../src/game-files/schema/validateGameFile";
 import type { PartyAction } from "../src/games/party/types";
 import { shuffle } from "../src/games/party/types";
 import { partyCodeFromHash } from "../src/games/party/partyRoom";
-import { bjReducer, createBlackjack, handTotal, isBlackjack, toBjOnline, type BjState, type Card } from "../src/games/blackjack/bjEngine";
+import { DEFAULT_BJ_SETTINGS, bjReducer, blackjackBonus, createBlackjack, type BjSettings, handTotal, isBlackjack, toBjOnline, type BjState, type Card } from "../src/games/blackjack/bjEngine";
 import { createDraw, drawPrivate, drawReducer, toDrawOnline, type DrawState } from "../src/games/drawit/drawEngine";
 import { cleanSurvey, createFeud, feudPrivate, feudReducer, matchAnswer, toFeudOnline, type FeudState } from "../src/games/feud/feudEngine";
 
@@ -31,7 +31,7 @@ describe("shared", () => {
 });
 
 describe("blackjack", () => {
-  const settings = { startingChips: 1000, minBet: 10, betSeconds: 10, turnSeconds: 10, rounds: 3 };
+  const settings: BjSettings = { ...DEFAULT_BJ_SETTINGS, startingChips: 1000, minBet: 10, betSeconds: 10, turnSeconds: 10, rounds: 3 };
   /** A table with a stacked shoe: cards are dealt from the front. */
   const rigged = (n: number, shoe: Card[]): BjState => ({ ...createBlackjack(players(n), settings, 1), shoe: [...shoe, ...createBlackjack(players(n), settings, 2).shoe] });
 
@@ -260,5 +260,104 @@ describe("survey feud", () => {
     let s = createFeud(players(3), settings);
     for (let i = 0; i < 100; i++) s = feudReducer(s, tick);
     expect(s.phase).toBe("over");
+  });
+});
+
+describe("blackjack house rules", () => {
+  const base: BjSettings = { ...DEFAULT_BJ_SETTINGS, rounds: 3 };
+  const table = (settings: BjSettings, shoe: Card[]): BjState => ({ ...createBlackjack(players(1), settings, 1), shoe: [...shoe, ...createBlackjack(players(1), settings, 2).shoe] });
+  /** Dealer to act on soft 17 with a stacked shoe, no players in the round. */
+  const dealerTurn = (settings: BjSettings): BjState => ({ ...table(settings, ["5C", "2D"]), phase: "dealer", dealer: ["AS", "6H"], holeShown: true, hands: {}, timeLeft: 1 });
+
+  it("sizes the shoe from the decks setting", () => {
+    expect(createBlackjack(players(1), { ...base, decks: 1 }, 5).shoe).toHaveLength(52);
+    expect(createBlackjack(players(1), { ...base, decks: 2 }, 5).shoe).toHaveLength(104);
+    expect(createBlackjack(players(1), { ...base, decks: 8 }, 5).shoe).toHaveLength(416);
+  });
+
+  it("stands on soft 17 by default and hits it under the house rule", () => {
+    expect(bjReducer(dealerTurn(base), tick).phase).toBe("results");
+    const hit = bjReducer(dealerTurn({ ...base, dealerHitsSoft17: true }), tick);
+    expect(hit.phase).toBe("dealer");
+    expect(hit.dealer).toEqual(["AS", "6H", "5C"]);
+  });
+
+  it("stands on hard 17 even when hitting soft 17", () => {
+    const s = { ...dealerTurn({ ...base, dealerHitsSoft17: true }), dealer: ["10S", "7H"] as Card[] };
+    expect(bjReducer(s, tick).phase).toBe("results");
+  });
+
+  it("pays blackjack 3 to 2 or 6 to 5", () => {
+    const play = (pays: "3:2" | "6:5") => {
+      let s = table({ ...base, blackjackPays: pays }, ["AS", "9D", "KH", "7C"]);
+      s = bjReducer(s, mv("a", { type: "bet", amount: 100 }));
+      expect(s.phase).toBe("results");
+      return s.players[0].chips;
+    };
+    expect(play("3:2")).toBe(1000 - 100 + 250);
+    expect(play("6:5")).toBe(1000 - 100 + 220);
+  });
+
+  it("rounds the 6 to 5 bonus down and publishes the rules", () => {
+    expect(blackjackBonus(25, "6:5")).toBe(30);
+    expect(blackjackBonus(15, "6:5")).toBe(18);
+    expect(blackjackBonus(15, "3:2")).toBe(22);
+    const o = toBjOnline(createBlackjack(players(1), { ...base, blackjackPays: "6:5", dealerHitsSoft17: true }, 1));
+    expect([o.pays, o.hitsSoft17]).toEqual(["6:5", true]);
+  });
+});
+
+describe("party file content", () => {
+  const base = { schemaVersion: 1, metadata: { title: "T" }, appearance: { accentColor: "#123456", backgroundPreset: "aurora" } };
+  const q = (n: number) => ({ prompt: "Name a fruit", answers: Array.from({ length: n }, (_, i) => ({ text: `a${i}`, points: 10 + i })) });
+  const errs = (raw: unknown, type: string) => {
+    const r = validateGameFile(raw, type);
+    return r.ok ? [] : r.errors;
+  };
+
+  it("accepts old files with empty content and fills the new defaults", () => {
+    for (const t of ["blackjack", "drawit", "feud"]) expect(validateGameFile({ ...base, gameType: t, content: {}, settings: {} }, t).ok).toBe(true);
+    const r = validateGameFile({ ...base, gameType: "blackjack", content: {}, settings: { minBet: 25 } }, "blackjack");
+    if (r.ok) expect(r.file.settings).toMatchObject({ decks: 6, dealerHitsSoft17: false, blackjackPays: "3:2", minBet: 25 });
+    const d = validateGameFile({ ...base, gameType: "drawit", content: {}, settings: {} }, "drawit");
+    if (d.ok) expect((d.file.content as { words: string[] }).words).toEqual([]);
+  });
+
+  it("validates blackjack house rules", () => {
+    const f = (settings: object) => ({ ...base, gameType: "blackjack", content: {}, settings });
+    expect(errs(f({ decks: 8, dealerHitsSoft17: true, blackjackPays: "6:5" }), "blackjack")).toEqual([]);
+    expect(errs(f({ decks: 0 }), "blackjack")[0]).toMatch(/decks/);
+    expect(errs(f({ decks: 9 }), "blackjack")[0]).toMatch(/decks/);
+    expect(errs(f({ blackjackPays: "2:1" }), "blackjack")[0]).toMatch(/blackjackPays/);
+    expect(errs(f({ dealerHitsSoft17: "yes" }), "blackjack")[0]).toMatch(/dealerHitsSoft17/);
+  });
+
+  it("accepts and cleans Draw It word packs", () => {
+    const r = validateGameFile({ ...base, gameType: "drawit", content: { words: ["  cat ", "Dog", "dog", "hot air balloon"] }, settings: {} }, "drawit");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((r.file.content as { words: string[] }).words).toEqual(["cat", "Dog", "hot air balloon"]);
+    const bad = (words: unknown) => errs({ ...base, gameType: "drawit", content: { words }, settings: {} }, "drawit");
+    expect(bad("cat")[0]).toMatch(/list/);
+    expect(bad(["a"])[0]).toMatch(/2 to 30/);
+    expect(bad(["x".repeat(31)])[0]).toMatch(/2 to 30/);
+    expect(bad([4])[0]).toMatch(/must be text/);
+    expect(bad(Array.from({ length: 2001 }, (_, i) => `word${i}`))[0]).toMatch(/at most 2000/);
+  });
+
+  it("accepts Feud questions and sorts answers by points", () => {
+    const r = validateGameFile({ ...base, gameType: "feud", content: { questions: [q(4)] }, settings: {} }, "feud");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      const pts = (r.file.content as { questions: Array<{ answers: Array<{ points: number }> }> }).questions[0].answers.map((a) => a.points);
+      expect(pts).toEqual([13, 12, 11, 10]);
+    }
+    const bad = (questions: unknown) => errs({ ...base, gameType: "feud", content: { questions }, settings: {} }, "feud");
+    expect(bad([q(2)])[0]).toMatch(/3 to 8 answers/);
+    expect(bad([q(9)])[0]).toMatch(/3 to 8 answers/);
+    expect(bad([{ prompt: "ab", answers: q(3).answers }])[0]).toMatch(/prompt/);
+    expect(bad([{ prompt: "Fine", answers: [{ text: "a", points: 0 }, { text: "b", points: 5 }, { text: "c", points: 5 }] }])[0]).toMatch(/points/);
+    expect(bad([{ prompt: "Fine", answers: [{ text: "", points: 5 }, { text: "b", points: 5 }, { text: "c", points: 5 }] }])[0]).toMatch(/text/);
+    expect(bad("x")[0]).toMatch(/list/);
+    expect(bad(Array.from({ length: 201 }, () => q(3)))[0]).toMatch(/at most 200/);
   });
 });
