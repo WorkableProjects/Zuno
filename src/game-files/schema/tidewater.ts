@@ -7,7 +7,7 @@ import { parseCommon } from "./shared";
  */
 export const TIDEWATER_TYPE = "tidewater";
 /** Newest save format this build writes. */
-export const TIDEWATER_SAVE_VERSION = 2;
+export const TIDEWATER_SAVE_VERSION = 4;
 
 export interface TidewaterContent {
   save: Record<string, unknown> | null;

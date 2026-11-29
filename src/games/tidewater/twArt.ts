@@ -259,7 +259,7 @@ export function variantColors(pet: PetDef, variant: string, t: number): [string,
   return pet.colors;
 }
 
-export function drawPet(ctx: Ctx, pet: PetDef, x: number, y: number, size: number, bob = 0, variant = "normal") {
+export function drawPet(ctx: Ctx, pet: PetDef, x: number, y: number, size: number, bob = 0, variant = "normal", huge = false) {
   const [c1, c2] = variantColors(pet, variant, bob);
   const r = size * 0.32;
   ctx.save();
@@ -309,6 +309,15 @@ export function drawPet(ctx: Ctx, pet: PetDef, x: number, y: number, size: numbe
   else if (k !== "turtle" && k !== "jelly") { ctx.beginPath(); ctx.arc(r * 0.8, r * 0.1, size * 0.03, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill(); }
   if (k === "cat" || k === "otter" || k === "seal") {
     ctx.beginPath(); ctx.moveTo(r * 0.75, r * 0.2); ctx.lineTo(r * 1.3, r * 0.1); ctx.moveTo(r * 0.75, r * 0.28); ctx.lineTo(r * 1.3, r * 0.35); ctx.lineWidth = size / 50; ctx.stroke();
+  }
+  if (huge) {
+    // a small paper crown: the huge mark
+    const cy = -r * (pet.kind === "cat" ? 1.45 : 1.15);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, cy + r * 0.25); ctx.lineTo(-r * 0.4, cy - r * 0.1); ctx.lineTo(-r * 0.2, cy + r * 0.05); ctx.lineTo(0, cy - r * 0.25);
+    ctx.lineTo(r * 0.2, cy + r * 0.05); ctx.lineTo(r * 0.4, cy - r * 0.1); ctx.lineTo(r * 0.4, cy + r * 0.25); ctx.closePath();
+    ctx.lineWidth = Math.max(1.2, size / 22);
+    fillStroke(ctx, "#f2c14e");
   }
   if (variant === "shiny" || variant === "rainbow") {
     // four-point sparkles in paper white with the ink outline

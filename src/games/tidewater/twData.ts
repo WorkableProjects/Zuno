@@ -50,22 +50,25 @@ export interface Biome {
   weathers: Weather[];
 }
 
+/**
+ * Five big waters. Save format 4 folded the original ten into these (see ZONE_MERGE); each now holds
+ * eleven to fourteen species, so a trip has more to find.
+ */
 export const BIOMES: Biome[] = [
-  { id: "pond", name: "Willow Pond", blurb: "A quiet pond behind the bait shop. Everyone starts here.", level: 1, boat: 0, fee: 0, water: ["#3f8fa6", "#1f4f6b"], sky: ["#bfe6f2", "#f6e7c8"], weathers: ["clear", "rain", "fog"] },
-  { id: "river", name: "Copper River", blurb: "Fast water over red stones. Fish fight the current and you.", level: 4, boat: 0, fee: 20, water: ["#4b9c8f", "#24575a"], sky: ["#a9dcef", "#f3d9b1"], weathers: ["clear", "rain", "fog", "storm"] },
-  { id: "lake", name: "Glasswater Lake", blurb: "Deep, cold and clear. Big trout cruise the drop-offs.", level: 8, boat: 1, fee: 60, water: ["#3a7fb8", "#183f6e"], sky: ["#b3d9f5", "#e9e3f2"], weathers: ["clear", "rain", "fog", "storm"] },
-  { id: "coast", name: "Saltbell Coast", blurb: "Piers, gulls and tidepools. The open sea starts here.", level: 12, boat: 1, fee: 120, water: ["#2f8fb5", "#14466e"], sky: ["#9fd4f0", "#ffe0b8"], weathers: ["clear", "rain", "fog", "storm"] },
-  { id: "reef", name: "Sunglass Reef", blurb: "Coral gardens bright as candy. Skittish, beautiful fish.", level: 18, boat: 2, fee: 250, water: ["#22b3b8", "#0f5f7d"], sky: ["#8fe0f0", "#fff0c4"], weathers: ["clear", "rain", "storm"] },
-  { id: "frost", name: "Hollowfrost Lake", blurb: "Fish through the ice under the northern lights.", level: 24, boat: 2, fee: 400, water: ["#6fa8c9", "#2b4f74"], sky: ["#cfe3f5", "#e6eefb"], weathers: ["snow", "fog", "aurora", "clear"] },
-  { id: "deep", name: "The Deep Blue", blurb: "Far from land. Marlin, tuna and things with too many teeth.", level: 30, boat: 3, fee: 700, water: ["#1d5fa8", "#0a2147"], sky: ["#8cc4ee", "#d6e8f7"], weathers: ["clear", "rain", "storm", "fog"] },
-  { id: "caldera", name: "Ember Caldera", blurb: "A volcanic lake that never cools. Its fish glow like coals.", level: 38, boat: 3, fee: 1100, water: ["#b4553a", "#4a1a22"], sky: ["#f2b28a", "#5a2e3c"], weathers: ["clear", "fog", "storm"] },
-  { id: "abyss", name: "Lantern Abyss", blurb: "No sun reaches here. Only lanterns, and what follows them.", level: 46, boat: 4, fee: 1800, water: ["#24306b", "#070a1f"], sky: ["#3a3f7a", "#11132e"], weathers: ["clear", "fog", "aurora"] },
-  { id: "skyway", name: "Cloudharbor", blurb: "A lake floating above the clouds. Nobody knows how.", level: 55, boat: 5, fee: 3000, water: ["#9ec9f5", "#5b6fc4"], sky: ["#fde7f3", "#c9d8ff"], weathers: ["clear", "aurora", "rain"] },
+  { id: "pond", name: "Willow Valley", blurb: "A quiet pond behind the bait shop and the fast Copper River below it. Everyone starts here.", level: 1, boat: 0, fee: 0, water: ["#3f8fa6", "#1f4f6b"], sky: ["#bfe6f2", "#f6e7c8"], weathers: ["clear", "rain", "fog", "storm"] },
+  { id: "lake", name: "Glasswater Highlands", blurb: "Deep, clear lakes that freeze over up north. Big trout below, the aurora above.", level: 8, boat: 1, fee: 80, water: ["#3a7fb8", "#183f6e"], sky: ["#b3d9f5", "#e9e3f2"], weathers: ["clear", "rain", "fog", "snow", "aurora"] },
+  { id: "coast", name: "Saltbell Coast", blurb: "Piers, tidepools and the candy-bright Sunglass Reef offshore.", level: 15, boat: 2, fee: 250, water: ["#22a3b8", "#14466e"], sky: ["#9fd4f0", "#ffe0b8"], weathers: ["clear", "rain", "fog", "storm"] },
+  { id: "deep", name: "The Deep Blue", blurb: "Open ocean that drops into the Lantern Abyss. Marlin, sharks, and things that carry their own light.", level: 28, boat: 3, fee: 800, water: ["#1d5fa8", "#070a1f"], sky: ["#8cc4ee", "#3a3f7a"], weathers: ["clear", "rain", "storm", "fog", "aurora"] },
+  { id: "isles", name: "Skyfire Isles", blurb: "A volcanic caldera whose steam lifts a lake into the clouds. The rarest fish live here.", level: 42, boat: 4, fee: 2400, water: ["#b4553a", "#5b6fc4"], sky: ["#f2b28a", "#c9d8ff"], weathers: ["clear", "fog", "storm", "aurora"] },
 ];
+
+/** Old zone id → the bigger zone it now belongs to. Used for species, bait and old saves. */
+export const ZONE_MERGE: Record<string, string> = { river: "pond", frost: "lake", reef: "coast", abyss: "deep", caldera: "isles", skyway: "isles" };
+export const zoneOf = (id: string) => ZONE_MERGE[id] ?? id;
 
 const s = (id: string, name: string, biome: string, rarity: Rarity, minW: number, maxW: number, price: number, shape: FishShape, colors: [string, string, string], fight: number, note: string, extra: Partial<Species> = {}): Species => ({ id, name, biome, rarity, minW, maxW, price, shape, colors, fight, note, ...extra });
 
-export const SPECIES: Species[] = [
+const SPECIES_RAW: Species[] = [
   // Willow Pond
   s("minnow", "Silver Minnow", "pond", "common", 0.02, 0.1, 40, "long", ["#b9c6cf", "#eef3f5", "#8fa1ad"], 1, "Tiny, quick and everywhere."),
   s("bluegill", "Bluegill", "pond", "common", 0.1, 0.6, 18, "round", ["#4e7fa3", "#f2c46b", "#2f5677"], 2, "Hungry at every hour."),
@@ -140,6 +143,8 @@ export const SPECIES: Species[] = [
   s("sunwhale", "Dawn Whale Calf", "skyway", "epic", 100, 500, 10, "shark", ["#ffc4a8", "#fff2e8", "#ff8fb0"], 8, "Sings at sunrise.", { times: ["dawn"] }),
   s("celestial", "Celestial Koi", "skyway", "mythic", 10, 40, 600, "koi", ["#ffffff", "#e9f0ff", "#ffd56b"], 10, "The rarest fish in Tidewater.", { times: ["night"], weather: ["aurora", "clear"] }),
 ];
+
+export const SPECIES: Species[] = SPECIES_RAW.map((sp) => ({ ...sp, biome: zoneOf(sp.biome) }));
 
 export interface Junk {
   id: string;
@@ -357,10 +362,10 @@ export interface BaitDef {
 }
 export const BAIT: BaitDef[] = [
   { id: "worm", name: "Worms", cost: 10, pack: 10, level: 1, lure: 6, luck: 0, note: "The classic." },
-  { id: "cricket", name: "Crickets", cost: 30, pack: 10, level: 4, lure: 8, luck: 2, biomes: ["pond", "river", "lake"], note: "Freshwater favourite." },
-  { id: "shrimp", name: "Shrimp", cost: 60, pack: 10, level: 10, lure: 10, luck: 3, biomes: ["coast", "reef", "deep"], note: "Saltwater favourite." },
-  { id: "squidbait", name: "Squid Strips", cost: 200, pack: 10, level: 26, lure: 12, luck: 6, biomes: ["deep", "abyss"], note: "Big fish can't resist." },
-  { id: "glowgrub", name: "Glowgrubs", cost: 400, pack: 10, level: 36, lure: 14, luck: 8, biomes: ["caldera", "abyss", "frost"], note: "Light in the dark." },
+  { id: "cricket", name: "Crickets", cost: 30, pack: 10, level: 4, lure: 8, luck: 2, biomes: ["pond", "lake"], note: "Freshwater favourite." },
+  { id: "shrimp", name: "Shrimp", cost: 60, pack: 10, level: 10, lure: 10, luck: 3, biomes: ["coast", "deep"], note: "Saltwater favourite." },
+  { id: "squidbait", name: "Squid Strips", cost: 200, pack: 10, level: 26, lure: 12, luck: 6, biomes: ["deep"], note: "Big fish can't resist." },
+  { id: "glowgrub", name: "Glowgrubs", cost: 400, pack: 10, level: 36, lure: 14, luck: 8, biomes: ["isles", "deep", "lake"], note: "Light in the dark." },
   { id: "golden", name: "Golden Fly", cost: 1500, pack: 5, level: 20, lure: 10, luck: 18, note: "Rare fish only want the best." },
   { id: "stardust", name: "Stardust", cost: 6000, pack: 5, level: 50, lure: 16, luck: 30, note: "Pulled from Cloudharbor's mist." },
 ];
@@ -370,11 +375,10 @@ export const BAIT: BaitDef[] = [
 
 export const BOATS = [
   { tier: 0, name: "On foot", cost: 0, level: 1, note: "Shore and riverbank only." },
-  { tier: 1, name: "Rowboat", cost: 800, level: 7, note: "Reaches lakes and the coast." },
-  { tier: 2, name: "Skiff", cost: 6000, level: 17, note: "Fast enough for the reef and the north." },
-  { tier: 3, name: "Trawler", cost: 25000, level: 29, note: "Built for the open ocean." },
-  { tier: 4, name: "Bathysphere Barge", cost: 80000, level: 45, note: "Lowers a lantern into the abyss." },
-  { tier: 5, name: "Skyship", cost: 200000, level: 54, note: "Sails the clouds." },
+  { tier: 1, name: "Rowboat", cost: 800, level: 7, note: "Reaches the highland lakes." },
+  { tier: 2, name: "Skiff", cost: 6000, level: 14, note: "Fast enough for the coast and the reef." },
+  { tier: 3, name: "Trawler", cost: 25000, level: 27, note: "Built for the open ocean and the abyss." },
+  { tier: 4, name: "Skyship", cost: 120000, level: 41, note: "Rides the caldera's steam up to the clouds." },
 ];
 
 // ---------------------------------------------------------------------------
@@ -506,3 +510,32 @@ export const LEGACY: LegacyPerk[] = [
   { id: "glasswork", name: "Glasswork", max: 5, needs: "memory", cost: (l) => 3 + l, desc: (l) => `+${Math.max(1, l) * 15}% Sea Glass` },
   { id: "harbourmaster", name: "Harbourmaster", max: 1, needs: "keeneye", cost: () => 12, desc: () => "Keep your boat when you rebirth" },
 ];
+
+// ---------------------------------------------------------------------------
+// v3: huge pets and the pet enchant machine.
+
+/** Base odds of a huge pet from any egg. Huge pets are drawn larger and multiply their bonus. */
+export const HUGE_ODDS = 1 / 4000;
+export const HUGE_MULT = 4;
+
+/** Traits rolled onto a pet at the pet enchant machine. Each adds a flat percent per tier to one stat. */
+export interface PetTrait {
+  id: string;
+  name: string;
+  bonus: "luck" | "xp" | "coins" | "bite" | "treasure" | "tension" | "weight" | "glass";
+  rarity: Rarity;
+  /** percent added per tier (tiers 1 to 3) */
+  per: number;
+  note: string;
+}
+export const PET_TRAITS: PetTrait[] = [
+  { id: "eager", name: "Eager", bonus: "bite", rarity: "common", per: 4, note: "Wags at every ripple" },
+  { id: "studious", name: "Studious", bonus: "xp", rarity: "common", per: 5, note: "Takes notes on every catch" },
+  { id: "steady", name: "Steady paws", bonus: "tension", rarity: "uncommon", per: 3, note: "Holds the line with you" },
+  { id: "greedy", name: "Greedy", bonus: "coins", rarity: "uncommon", per: 5, note: "Haggles harder than you do" },
+  { id: "digger", name: "Digger", bonus: "treasure", rarity: "rare", per: 10, note: "Sniffs out chests" },
+  { id: "hefty", name: "Hefty", bonus: "weight", rarity: "rare", per: 4, note: "Only fetches the big ones" },
+  { id: "glassy", name: "Glass-eyed", bonus: "glass", rarity: "epic", per: 8, note: "Spots Sea Glass in the shallows" },
+  { id: "charmed", name: "Charmed", bonus: "luck", rarity: "legendary", per: 6, note: "Rare fish come to it" },
+];
+export const MAX_TRAIT_TIER = 3;

@@ -276,10 +276,10 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
     activePetList(s).forEach((pet, i) => {
       const pd = petDef(pet.def);
       if (!pd) return;
-      const sz = Math.min(w, h) * (i ? 0.08 : 0.11);
+      const sz = Math.min(w, h) * (i ? 0.08 : 0.11) * (pet.huge ? 1.6 : 1);
       const px = i === 0 ? w * 0.05 + 10 : w * 0.2 + i * sz * 0.9;
       const py = i === 0 ? h * horizon + 28 * (Math.min(w, h) / 420) : h * horizon + 22 * (Math.min(w, h) / 420);
-      drawPet(ctx, pd, px, py, sz, m.t * 3 + i, pet.variant);
+      drawPet(ctx, pd, px, py - (pet.huge ? sz * 0.15 : 0), sz, m.t * 3 + i, pet.variant, !!pet.huge);
     });
     const waterY = h * horizon;
     if (m.phase === "wait" || m.phase === "bite") {

@@ -3,7 +3,7 @@
  * and validated. UI code calls these and then saves. Random rolls take an rng so tests can be deterministic.
  */
 import {
-  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, HUGE_MULT, HUGE_ODDS, MAX_TRAIT_TIER, PET_TRAITS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
   petXpFor, xpForLevel, type Biome, type EggDef, type PetVariant, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
 } from "./twData";
 
@@ -24,6 +24,10 @@ export interface Pet {
   level: number;
   xp: number;
   variant: PetVariant;
+  /** 1 in thousands from an egg: drawn larger, bonus ×4 */
+  huge?: boolean;
+  /** rolled at the pet enchant machine */
+  trait?: { id: string; tier: number };
 }
 export interface Catch {
   uid: string;
@@ -72,6 +76,8 @@ export interface TwStats {
   hatched: number;
   enchantRolls: number;
   machineWins: number;
+  huges: number;
+  traitRolls: number;
 }
 export interface TwSettings {
   sfx: boolean;
@@ -135,7 +141,7 @@ export interface TwSave {
   rebirths: number;
 }
 
-export const TW_SAVE_VERSION = 2;
+export const TW_SAVE_VERSION = 4;
 
 // ---------------------------------------------------------------------------
 // Lookups
@@ -223,7 +229,7 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     aquarium: [],
     aquariumSlots: 3,
     aquariumDay: 1,
-    stats: { casts: 0, catches: 0, perfect: 0, snapped: 0, escaped: 0, missed: 0, coinsEarned: 0, treasure: 0, heaviest: 0, tourneyWins: 0, hatched: 0, enchantRolls: 0, machineWins: 0 },
+    stats: { casts: 0, catches: 0, perfect: 0, snapped: 0, escaped: 0, missed: 0, coinsEarned: 0, treasure: 0, heaviest: 0, tourneyWins: 0, hatched: 0, enchantRolls: 0, machineWins: 0, huges: 0, traitRolls: 0 },
     feats: [],
     quests: [],
     questDay: 0,
@@ -288,10 +294,16 @@ export function setCounts(s: TwSave): Record<string, number> {
 
 export function petPower(p: Pet): number {
   const d = petDef(p.def);
-  return d ? d.per * p.level * VARIANT_MULT[p.variant ?? "normal"] : 0;
+  return d ? d.per * p.level * VARIANT_MULT[p.variant ?? "normal"] * (p.huge ? HUGE_MULT : 1) : 0;
+}
+export const traitById = (id: string) => PET_TRAITS.find((x) => x.id === id);
+/** The trait's own bonus, in percent. Huge pets double it. */
+export function traitPower(p: Pet): number {
+  const tr = p.trait ? traitById(p.trait.id) : undefined;
+  return tr ? tr.per * p.trait!.tier * (p.huge ? 2 : 1) : 0;
 }
 export function petBonus(s: TwSave, kind: PetBonus): number {
-  return activePetList(s).reduce((a, p) => a + (petDef(p.def)?.bonus === kind ? petPower(p) : 0), 0);
+  return activePetList(s).reduce((a, p) => a + (petDef(p.def)?.bonus === kind ? petPower(p) : 0) + (p.trait && traitById(p.trait.id)?.bonus === kind ? traitPower(p) : 0), 0);
 }
 
 /** Every bonus that applies right now, with the active rod, gear, perks, pet, bait and weather. */
@@ -928,6 +940,7 @@ export function disenchant(s: TwSave, rodId: string, id: string): void {
 /** Luck multiplier for eggs: each step lifts every rarity above common. */
 export const eggLuck = (s: TwSave) => upg(s, "eggluck") * 0.12 + leg(s, "hatchery") * 0.15;
 export const shinyOdds = (s: TwSave) => SHINY_ODDS * (1 + upg(s, "shiny") * 0.4);
+export const hugeOdds = (s: TwSave) => HUGE_ODDS * (1 + upg(s, "shiny") * 0.25 + leg(s, "hatchery") * 0.2);
 export const maxHatch = (s: TwSave) => [1, 3, 8][upg(s, "multihatch")] ?? 1;
 
 /** Odds for each pet in an egg after luck, as fractions that add up to 1. */
@@ -942,9 +955,14 @@ function rollPet(s: TwSave, egg: EggDef, rng: Rng): Pet {
   const defId = pick(eggOdds(s, egg), rng);
   const d = petDef(defId)!;
   const variant: PetVariant = rng() < shinyOdds(s) ? "shiny" : "normal";
-  const pet: Pet = { uid: uid(s, "pet"), def: d.id, name: d.name, level: 1, xp: 0, variant };
+  const huge = rng() < hugeOdds(s);
+  const pet: Pet = { uid: uid(s, "pet"), def: d.id, name: huge ? `Huge ${d.name}` : d.name, level: 1, xp: 0, variant, ...(huge ? { huge: true } : {}) };
   s.pets.push(pet);
   s.stats.hatched++;
+  if (huge) {
+    s.stats.huges++;
+    logLine(s, `Hatched a HUGE ${d.name}`);
+  }
   if (s.activePets.length < petSlots(s)) s.activePets.push(pet.uid);
   award(s, "pet");
   if (variant === "shiny" || RARITIES.indexOf(d.rarity) >= 4) logLine(s, `Hatched a ${variant === "shiny" ? "shiny " : ""}${d.name}`);
@@ -987,6 +1005,7 @@ export function useMachine(s: TwSave, uids: string[], rng: Rng = Math.random): {
   const def = pets[0].def;
   const from = pets[0].variant;
   if (from !== "normal" && from !== "golden") return { ok: false, error: "Only normal or golden pets go in a machine." };
+  if (pets.some((p) => p.huge)) return { ok: false, error: "Huge pets are too big for the machine." };
   if (pets.some((p) => p.def !== def || p.variant !== from)) return { ok: false, error: "All pets must be the same kind and variant." };
   const chance = machineChance(s, pets.length);
   const level = Math.max(...pets.map((p) => p.level));
@@ -1006,7 +1025,7 @@ export function useMachine(s: TwSave, uids: string[], rng: Rng = Math.random): {
 export function releasePet(s: TwSave, petUid: string): number {
   const p = s.pets.find((x) => x.uid === petUid);
   if (!p) return 0;
-  const coins = Math.round(40 * Math.pow(3, RARITIES.indexOf(petDef(p.def)?.rarity ?? "common")) * VARIANT_MULT[p.variant] + p.level * 10);
+  const coins = Math.round((40 * Math.pow(3, RARITIES.indexOf(petDef(p.def)?.rarity ?? "common")) * VARIANT_MULT[p.variant] + p.level * 10) * (p.huge ? 50 : 1));
   s.pets = s.pets.filter((x) => x.uid !== petUid);
   s.activePets = s.activePets.filter((id) => id !== petUid);
   s.coins += coins;
@@ -1204,4 +1223,32 @@ export function buyLegacy(s: TwSave, id: string): Buy {
   s.pearls -= cost;
   s.legacy[id] = lv + 1;
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Pet enchant machine: rolls a random trait and tier onto one pet for Sea Glass.
+
+export const traitRollCost = (p: Pet) => 6 + RARITIES.indexOf(petDef(p.def)?.rarity ?? "common") * 3 + (p.huge ? 10 : 0);
+
+export function traitOdds(s: TwSave): Array<[string, number]> {
+  const luck = enchantLuck(s);
+  const raw = PET_TRAITS.map((x) => [x.id, RARITY_WEIGHT[x.rarity] * (1 + luck * RARITIES.indexOf(x.rarity) * 1.5)] as [string, number]);
+  const sum = raw.reduce((a, [, w]) => a + w, 0);
+  return raw.map(([id, w]) => [id, w / sum]);
+}
+
+export function rollPetTrait(s: TwSave, petUid: string, rng: Rng = Math.random): { ok: true; id: string; tier: number } | { ok: false; error: string } {
+  const p = s.pets.find((x) => x.uid === petUid);
+  if (!p) return { ok: false, error: "Pick a pet." };
+  const cost = traitRollCost(p);
+  if (s.glass < cost) return { ok: false, error: `A roll costs ${cost} Sea Glass.` };
+  s.glass -= cost;
+  const id = pick(traitOdds(s), rng);
+  let tier = 1;
+  const up = Math.min(0.7, 0.3 + enchantLuck(s) * 0.25);
+  while (tier < MAX_TRAIT_TIER && rng() < up) tier++;
+  p.trait = { id, tier };
+  s.stats.traitRolls++;
+  if (traitById(id)!.rarity === "legendary" && tier === MAX_TRAIT_TIER) logLine(s, `${p.name} became ${traitById(id)!.name} III`);
+  return { ok: true, id, tier };
 }

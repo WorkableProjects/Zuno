@@ -197,7 +197,7 @@ function Slots({ onPlay, onExit, pending, clearPending }: { onPlay: (s: TwSave) 
       <TidewaterVista caption className="tw-slots-bg" />
       <div className="tw-slots-scrim" />
       <h1 className="tw-title">Tidewater</h1>
-      <p className="tw-lede">Cast, hook and reel across ten waters. Three save slots live in this browser, and any save exports to a file</p>
+      <p className="tw-lede">Cast, hook and reel across five big waters. Three save slots live in this browser, and any save exports to a file</p>
       {incoming && (
         <div className="tw-card tw-incoming">
           <b>Loaded file: {incoming.save.name}, level {incoming.save.level}, day {incoming.save.day}.</b>

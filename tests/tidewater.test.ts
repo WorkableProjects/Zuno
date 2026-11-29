@@ -243,7 +243,54 @@ describe("Tidewater saves", () => {
       expect(m.save.activePets).toEqual(["pet9"]);
       expect(m.save.pets[0].variant).toBe("normal");
       expect(m.save.upgrades).toEqual({});
-      expect(m.save.saveVersion).toBe(2);
+      expect(m.save.saveVersion).toBe(4);
     }
+  });
+});
+
+describe("Tidewater huge pets and traits", () => {
+  it("hatches huge pets on a lucky roll and rolls traits", async () => {
+    const { rollPetTrait, petPower, traitPower, totals: tot } = await import("../src/games/tidewater/twEngine");
+    const s = newSave("Huge", 1, seeded(3));
+    s.coins = 1e9;
+    s.level = 50;
+    s.glass = 1000;
+    // rng that returns tiny values hits shiny and huge
+    let k = 0;
+    const lucky = () => (k++ % 3 === 0 ? 0.5 : 0.00001);
+    const r = openEggs(s, "egg_shore", 1, lucky);
+    expect(r.ok).toBe(true);
+    const p = s.pets[0];
+    expect(p.huge).toBe(true);
+    expect(useMachine(s, [p.uid], seeded()).ok).toBe(false);
+    const before = petPower({ ...p, huge: false });
+    expect(petPower(p)).toBe(before * 4);
+    const luck0 = tot(s).luck;
+    const t = rollPetTrait(s, p.uid, seeded(9));
+    expect(t.ok).toBe(true);
+    expect(traitPower(p)).toBeGreaterThan(0);
+    expect(tot(s).luck).toBeGreaterThanOrEqual(luck0);
+    const m = migrateSave(JSON.parse(JSON.stringify(s)), 1);
+    expect(m.ok && m.save.pets[0].huge && m.save.pets[0].trait?.id).toBeTruthy();
+  });
+});
+
+describe("Tidewater zones", () => {
+  it("folds old zone ids into the five big waters", () => {
+    const s = newSave("Zone", 1, seeded());
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.saveVersion = 3;
+    raw.biome = "reef";
+    raw.visited = ["pond", "river", "reef", "skyway"];
+    raw.boat = 5;
+    const m = migrateSave(raw, 1);
+    expect(m.ok).toBe(true);
+    if (m.ok) {
+      expect(m.save.biome).toBe("coast");
+      expect(m.save.visited.sort()).toEqual(["coast", "isles", "pond"]);
+      expect(m.save.boat).toBe(4);
+    }
+    expect(BIOMES).toHaveLength(5);
+    for (const b of BIOMES) expect(SPECIES.filter((x) => x.biome === b.id).length).toBeGreaterThanOrEqual(11);
   });
 });
