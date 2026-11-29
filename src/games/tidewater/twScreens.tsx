@@ -6,7 +6,7 @@ import {
 import {
   activePet, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, catchMods, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
   enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
-  scrapRod, activeBuffs, festivalOpen, gameMinutes, masteryProgress, seasonDaysLeft, seasonOf, startFestival, unlockedColors, unlockedTitles, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
+  scrapRod, activeBuffs, festivalOpen, gameMinutes, masteryProgress, seasonDaysLeft, seasonOf, startFestival, unlockedColors, unlockedTitles, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
 } from "./twEngine";
 import { FishingScene } from "./FishingScene";
 import { drawModFish, drawRodIcon, drawScene, drawSpecies, INK, PAPER, RARITY_COLOR } from "./twArt";
