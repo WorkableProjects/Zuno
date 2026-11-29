@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { drawPet, drawSpecies, INK, RARITY_COLOR } from "./twArt";
+import { drawModFish, drawPet, drawSpecies, INK, RARITY_COLOR } from "./twArt";
+import { FISH_MODS } from "./twData";
 import { RARITY_LABEL, type PetDef, type Rarity, type Species } from "./twData";
 
 /** A small canvas that redraws when `deps` change. Used for every icon so the art style stays in one place. */
@@ -20,16 +21,24 @@ export function ArtCanvas({ w, h, draw, deps, label, className }: { w: number; h
   return <canvas ref={ref} className={className} style={{ width: w, height: h }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
 }
 
-export function FishIcon({ sp, size = 64, hidden = false }: { sp: Species; size?: number; hidden?: boolean }) {
+export function FishIcon({ sp, size = 64, hidden = false, mod }: { sp: Species; size?: number; hidden?: boolean; mod?: string }) {
+  const m = mod ? FISH_MODS.find((x) => x.id === mod) : undefined;
   return (
     <ArtCanvas
       w={size}
       h={Math.round(size * 0.7)}
-      deps={[sp.id, size, hidden]}
-      label={hidden ? "Undiscovered fish" : sp.name}
-      draw={(ctx, w, h) => drawSpecies(ctx, hidden ? { ...sp, colors: ["#3a4656", "#4a5869", "#2c3644"] } : sp, w / 2, h / 2, w * 0.82)}
+      deps={[sp.id, size, hidden, mod]}
+      label={hidden ? "Undiscovered fish" : `${m ? m.name + " " : ""}${sp.name}`}
+      draw={(ctx, w, h) => (hidden ? drawSpecies(ctx, { ...sp, colors: ["#3a4656", "#4a5869", "#2c3644"] }, w / 2, h / 2, w * 0.82) : drawModFish(ctx, sp, w / 2, h / 2, w * 0.82, 0, m))}
     />
   );
+}
+
+/** A modifier label: a small chip in the modifier's colour. */
+export function ModTag({ mod }: { mod?: string }) {
+  const m = mod ? FISH_MODS.find((x) => x.id === mod) : undefined;
+  if (!m) return null;
+  return <span className="tw-mod" data-mod={m.id} style={{ ["--m" as string]: m.color }}>{m.name} ×{m.value}</span>;
 }
 
 export function PetIcon({ def, size = 64, variant = "normal", huge = false }: { def: PetDef; size?: number; variant?: string; huge?: boolean }) {

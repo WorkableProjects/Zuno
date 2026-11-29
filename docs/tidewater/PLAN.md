@@ -63,6 +63,12 @@ Modelled on the loops that keep Pet Simulator 99 players coming back (eggs, gold
 - **Legacy tree** (Pearls, 8 perks with prerequisites), never resets.
 - Save format 2 migrates v1 saves (one active pet becomes the active-pets list).
 
+## 3c. v1.3: fish modifiers and auto-fishing (shipped)
+
+- **Modifiers** roll on every catch, rarest first, one per fish, lifted by luck: Silver (8%, ×1.5), Gold (4%, ×2.5), Diamond (1.5%, ×4), Emerald (1%, ×5), Ruby (0.6%, ×7), Radioactive (0.3%, ×12), Digitized (0.1%, ×25), Godlike (0.02%, ×100). They also raise XP. Each is drawn as a tint over the Flat Ink fish (Digitized on a pixel grid, Godlike with a ring of rays) and the Fishdex records which modifiers you've found per species.
+- **Auto-fish (AFK):** a switch on the fishing scene. The game casts, strikes and reels for you at 75% reel speed and never above two stars. Ordinary catches go to a quiet feed; rare ones show their card for a moment and fishing carries on.
+- Save format 5.
+
 ## 4. Architecture
 
 | File | Role |

@@ -338,3 +338,71 @@
 .tw-huge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--tw-gold); color: var(--tw-ink); font-weight: 600; }
 .tw-trait { color: var(--tw-accent) !important; }
 .tw-hatched[data-huge] { border-color: var(--tw-gold); box-shadow: inset 0 0 0 2px var(--tw-gold); }
+
+/* ------------------------------------------------------------------ */
+/* v5 motion and polish. One easing, short durations, transform and opacity only. */
+.tw-root { --tw-ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* Page change: content fades and rises 8px; panels follow with a small stagger. */
+.tw-main > * { animation: tw-page 260ms var(--tw-ease-out) both; }
+.tw-main .tw-stack > .tw-panel:nth-child(2) { animation: tw-page 300ms var(--tw-ease-out) 40ms both; }
+.tw-main .tw-stack > .tw-panel:nth-child(3) { animation: tw-page 320ms var(--tw-ease-out) 80ms both; }
+@keyframes tw-page { from { opacity: 0; transform: translateY(8px); } }
+
+/* Navigation: an accent rail slides in on the active row. */
+.tw-nav button { position: relative; }
+.tw-nav button::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--tw-accent); transform: scaleY(0); transition: transform 200ms var(--tw-ease-out); }
+.tw-nav button[aria-current="page"]::before { transform: scaleY(1); }
+.tw-root .btn:active:not(:disabled) { transform: scale(0.97); }
+.tw-root .btn { transition: background-color 120ms var(--tw-ease), color 120ms var(--tw-ease), border-color 120ms var(--tw-ease), transform 80ms var(--tw-ease); }
+
+/* Tiles: a hairline brightens and the surface steps up; nothing jumps. */
+.tw-item, .tw-shopitem, .tw-rod, .tw-pet, .tw-egg, .tw-place, .tw-eslot { transition: border-color 140ms var(--tw-ease), background-color 140ms var(--tw-ease); }
+.tw-shopitem:hover, .tw-egg:hover, .tw-place:hover, .tw-rod:hover, .tw-pet:hover { border-color: var(--tw-line-strong); }
+.tw-tabs button { transition: background-color 140ms var(--tw-ease), color 140ms var(--tw-ease); }
+
+/* Top bar numbers tick, and flash the gain colour briefly. */
+.tw-hudline [data-up] { color: var(--tw-pos); transition: color 600ms var(--tw-ease); }
+
+/* Catch card: rises in, the fish settles, stars land one after another. */
+.tw-result { animation: tw-card 380ms var(--tw-ease-out) both; }
+@keyframes tw-card { from { opacity: 0; transform: translate(-50%, calc(-50% + 16px)) scale(0.96); } }
+.tw-result-art canvas { animation: tw-fishin 520ms var(--tw-ease-out) 80ms both; }
+@keyframes tw-fishin { from { opacity: 0; transform: translateX(-16px) rotate(-6deg); } }
+.tw-result .tw-stars { display: inline-flex; }
+.tw-result .tw-tags > *, .tw-result .tw-mod { animation: tw-page 300ms var(--tw-ease-out) 260ms both; }
+.tw-result-art[data-mod] { background: radial-gradient(60% 70% at 50% 50%, color-mix(in oklab, var(--tw-raised) 70%, transparent), var(--tw-raised)); }
+
+/* Modifier chips: tinted text on a quiet surface; the rarest ones get a slow sheen. */
+.tw-mod { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; background: color-mix(in oklab, var(--m) 16%, var(--tw-raised)); color: var(--m); font-size: 11px; font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--m) 40%, transparent); }
+.tw-mod[data-mod="silver"] { color: #dfe6ef; }
+.tw-mod[data-mod="radioactive"], .tw-mod[data-mod="digitized"], .tw-mod[data-mod="godlike"] { background-image: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--m) 35%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: tw-sheen 2.6s linear infinite; }
+.tw-mod[data-mod="digitized"] { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.04em; }
+@keyframes tw-sheen { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.tw-modrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.tw-modpip { padding: 2px 8px; border-radius: 6px; font-size: 11px; color: var(--tw-t3); background: var(--tw-raised); }
+.tw-modpip[data-on] { color: var(--m); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--m) 45%, transparent); }
+
+/* Auto-fish switch and catch feed, over the scene. */
+.tw-autotoggle { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 8px; border: 0; border-radius: 8px; background: rgb(7 8 13 / 0.72); color: var(--tw-t1); font: inherit; font-weight: 500; font-size: 13px; cursor: pointer; transition: background-color 140ms var(--tw-ease); }
+.tw-autotoggle:hover { background: rgb(7 8 13 / 0.86); }
+.tw-switch { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--tw-line-strong); transition: background-color 180ms var(--tw-ease); }
+.tw-switch i { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--tw-t1); transition: transform 220ms var(--tw-ease-out); }
+.tw-autotoggle[aria-checked="true"] .tw-switch { background: var(--tw-accent); }
+.tw-autotoggle[aria-checked="true"] .tw-switch i { transform: translateX(12px); }
+.tw-feed { position: absolute; top: 52px; right: 12px; display: grid; gap: 4px; width: min(280px, calc(100% - 24px)); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.tw-feed li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: rgb(7 8 13 / 0.72); color: var(--tw-t1); font-size: 12px; border-left: 3px solid var(--r, var(--tw-line-strong)); animation: tw-feedin 260ms var(--tw-ease-out) both; }
+.tw-feed li:nth-child(n + 4) { opacity: 0.55; }
+@keyframes tw-feedin { from { opacity: 0; transform: translateX(12px); } }
+.tw-hint-auto { display: inline-flex; align-items: center; gap: 8px; }
+.tw-live { width: 8px; height: 8px; border-radius: 50%; background: var(--tw-pos); animation: tw-live 1.6s ease-in-out infinite; }
+@keyframes tw-live { 50% { opacity: 0.35; } }
+
+/* Hatch reveal: each pet pops in on a small stagger. */
+.tw-hatched:nth-child(2) { animation-delay: 60ms; } .tw-hatched:nth-child(3) { animation-delay: 120ms; } .tw-hatched:nth-child(4) { animation-delay: 180ms; }
+.tw-hatched:nth-child(5) { animation-delay: 240ms; } .tw-hatched:nth-child(6) { animation-delay: 300ms; } .tw-hatched:nth-child(7) { animation-delay: 360ms; } .tw-hatched:nth-child(8) { animation-delay: 420ms; }
+.tw-roll-window { transition: color 160ms var(--tw-ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-main > *, .tw-main .tw-panel, .tw-mod, .tw-feed li, .tw-live, .tw-result, .tw-result-art canvas { animation: none !important; }
+}

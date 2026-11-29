@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
+import { AUTO_REEL_MULT } from "./twData";
 import { activePetList, biomeById, fightParams, gearById, petDef, rollHook, type FightParams, type Hooked, type TwSave } from "./twEngine";
 import { tw } from "./twSfx";
 
@@ -8,10 +9,12 @@ type Phase = "idle" | "charge" | "wait" | "bite" | "reel" | "done";
 interface Props {
   save: TwSave;
   rodColor: string;
-  onLand: (hooked: Hooked, stars: number) => void;
+  onLand: (hooked: Hooked, stars: number, auto: boolean) => void;
   onFail: (why: "snapped" | "escaped" | "missed") => void;
   /** Disables input (e.g. while a result card is open). */
   paused: boolean;
+  /** AFK mode: the game casts, strikes and reels by itself, at reduced efficiency. */
+  auto?: boolean;
 }
 
 interface Sim {
@@ -37,16 +40,19 @@ interface Sim {
   splash: Array<{ x: number; y: number; vx: number; vy: number; life: number }>;
   message: string;
   t: number;
+  autoWait: number;
 }
 
-const fresh = (): Sim => ({ phase: "idle", power: 0, powerDir: 1, castX: 0.6, waitLeft: 0, nibbleAt: 0, biteLeft: 0, hooked: null, fp: null, tension: 0.3, distance: 1, stamina: 1, outTime: 0, overTime: 0, surge: 0, tapUntil: 0, holding: false, fishX: 0.6, fishVX: 0, splash: [], message: "", t: 0 });
+const fresh = (): Sim => ({ phase: "idle", power: 0, powerDir: 1, castX: 0.6, waitLeft: 0, nibbleAt: 0, biteLeft: 0, hooked: null, fp: null, tension: 0.3, distance: 1, stamina: 1, outTime: 0, overTime: 0, surge: 0, tapUntil: 0, holding: false, fishX: 0.6, fishVX: 0, splash: [], message: "", t: 0, autoWait: 0 });
 
 /**
  * The fishing view: a 2D canvas scene plus a DOM HUD. Hold (mouse, touch or Space) to charge a cast,
  * wait for the bobber to plunge, press to set the hook, then hold or tap to reel while keeping the
  * tension needle inside the green zone.
  */
-export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) {
+export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = false }: Props) {
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
   const canvas = useRef<HTMLCanvasElement>(null);
   const sim = useRef<Sim>(fresh());
   const saveRef = useRef(save);
@@ -57,6 +63,9 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
   cb.current = { onLand, onFail };
   const [hud, setHud] = useState({ phase: "idle" as Phase, tension: 0, distance: 1, stamina: 1, power: 0, lo: 0.3, hi: 0.7, msg: "", heft: 0 });
 
+  const userPress = () => {
+    if (!autoRef.current) press();
+  };
   const press = () => {
     if (pausedRef.current) return;
     const m = sim.current;
@@ -113,10 +122,10 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       e.preventDefault();
-      press();
+      userPress();
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") release();
+      if (e.code === "Space" && !autoRef.current) release();
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -161,6 +170,13 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
     }
     m.splash = m.splash.filter((p) => p.life > 0);
     if (pausedRef.current) return;
+    if (autoRef.current) {
+      if (m.phase === "idle" || m.phase === "done") {
+        m.autoWait += dt;
+        if (m.autoWait > 1.3) press();
+      } else if (m.phase === "charge" && m.power >= 0.72) release();
+      else if (m.phase === "bite" && m.fp && m.fp.hookMs / 1000 - m.biteLeft > 0.28) press();
+    }
     if (m.phase === "charge") {
       m.power += m.powerDir * dt * 1.1;
       if (m.power >= 1) (m.power = 1), (m.powerDir = -1);
@@ -184,7 +200,9 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
       }
     } else if (m.phase === "reel") {
       const fp = m.fp!;
-      const reeling = s.settings.reelMode === "tap" ? m.t < m.tapUntil : m.holding;
+      const isAuto = autoRef.current;
+      const reeling = isAuto ? m.tension < (fp.zoneLo + fp.zoneHi) / 2 : s.settings.reelMode === "tap" ? m.t < m.tapUntil : m.holding;
+      const reelRate = fp.reel * (isAuto ? AUTO_REEL_MULT : 1);
       const tired = m.stamina <= 0;
       const pull = fp.pull * (tired ? 0.7 : 1);
       m.tension += (reeling ? pull : -fp.slack) * dt;
@@ -201,13 +219,13 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
       m.tension = Math.max(0, m.tension);
       const inZone = m.tension >= fp.zoneLo && m.tension <= fp.zoneHi;
       if (inZone) {
-        if (reeling) m.distance -= fp.reel * dt;
+        if (reeling) m.distance -= reelRate * dt;
         m.stamina -= dt * (reeling ? 1 : 0.5);
         m.overTime = 0;
       } else {
         m.outTime += dt;
         if (m.tension > fp.zoneHi) {
-          if (reeling) m.distance -= fp.reel * 0.5 * dt;
+          if (reeling) m.distance -= reelRate * 0.5 * dt;
           if (m.tension >= 1) {
             m.tension = 1;
             m.overTime += dt * (1 + fp.heft);
@@ -240,7 +258,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
         m.message = "";
         tw("land", s);
         burst(m, 16);
-        cb.current.onLand(m.hooked!, stars);
+        cb.current.onLand(m.hooked!, stars, autoRef.current);
       }
     }
   }
@@ -356,15 +374,16 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
         aria-label="Fishing scene. Hold to cast, press when the bobber plunges, hold to reel."
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          press();
+          userPress();
         }}
-        onPointerUp={release}
-        onPointerCancel={release}
+        onPointerUp={() => !autoRef.current && release()}
+        onPointerCancel={() => !autoRef.current && release()}
         onContextMenu={(e) => e.preventDefault()}
       />
       <div className="tw-hud" aria-live="polite">
-        {hud.phase === "idle" && <p className="tw-hint">Hold to cast · <kbd>Space</kbd> works too</p>}
-        {hud.phase === "done" && !paused && <p className="tw-hint">{hud.msg || "Hold to cast again"}</p>}
+        {auto && <p className="tw-hint tw-hint-auto"><span className="tw-live" aria-hidden="true" />Auto-fishing · slower, up to two stars</p>}
+        {!auto && hud.phase === "idle" && <p className="tw-hint">Hold to cast · <kbd>Space</kbd> works too</p>}
+        {!auto && hud.phase === "done" && !paused && <p className="tw-hint">{hud.msg || "Hold to cast again"}</p>}
         {hud.phase === "charge" && (
           <div className="tw-power" aria-label={`Cast power ${Math.round(hud.power * 100)}%`}>
             <span style={{ width: `${hud.power * 100}%` }} data-perfect={hud.power > 0.85 || undefined} />
@@ -385,7 +404,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
               <label>Line <progress max={1} value={Math.max(0, 1 - hud.distance)} /></label>
               <label>Fish stamina <progress max={1} value={hud.stamina} /></label>
             </div>
-            <p className="tw-hint">{saveRef.current.settings.reelMode === "tap" ? "Tap to reel." : "Hold to reel, let go to ease off."} Keep the needle in the green.</p>
+            {!auto && <p className="tw-hint">{saveRef.current.settings.reelMode === "tap" ? "Tap to reel." : "Hold to reel, let go to ease off."} Keep the needle in the green.</p>}
           </div>
         )}
       </div>

@@ -8,12 +8,13 @@
  *   v2: RNG pets (variants, several active pets), enchant rolls, upgrades, rebirth and the legacy tree.
  *       `activePet` became `activePets`.
  *   v3: huge pets (`huge`) and pet traits (`trait`) from the pet enchant machine.
+ *   v5: fish modifiers (`mod` on catches, `mods` in the Fishdex) and auto-fishing stats.
  *   v4: ten zones folded into five bigger ones (ZONE_MERGE); old zone ids are mapped on load.
  */
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { TIDEWATER_SAVE_VERSION, TIDEWATER_TYPE, checkTidewaterSave } from "../../game-files/schema/tidewater";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
-import { BIOMES, GEAR_SLOTS, PARTS, PET_TRAITS, SPECIES, zoneOf } from "./twData";
+import { BIOMES, FISH_MODS, GEAR_SLOTS, PARTS, PET_TRAITS, SPECIES, zoneOf } from "./twData";
 import { newSave, type TwSave } from "./twEngine";
 
 const DB = "zuno-tidewater";
@@ -146,6 +147,7 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   const okCatch = (c: unknown) => isObj(c) && typeof c.uid === "string" && sp.has(c.species as string) && typeof c.weight === "number";
   s.bucket = s.bucket.filter(okCatch);
   s.aquarium = s.aquarium.filter(okCatch);
+  for (const c of [...s.bucket, ...s.aquarium]) if (c.mod && !FISH_MODS.some((m) => m.id === c.mod)) delete c.mod;
   for (const k of Object.keys(s.dex)) if (!sp.has(k) || !isObj(s.dex[k])) delete s.dex[k];
   s.biome = zoneOf(String(s.biome));
   if (!BIOMES.some((b) => b.id === s.biome)) s.biome = "pond";

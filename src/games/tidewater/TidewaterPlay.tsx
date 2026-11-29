@@ -100,8 +100,8 @@ export function TidewaterPlay({ file, onExit }: Props) {
           <div className="tw-brand">Tidewater</div>
           <div className="tw-hudline">
             <span className="tw-lvl" title={`${fmt(save.xp)} / ${fmt(need)} XP`}>Lv {save.level}<progress max={need} value={save.level >= MAX_LEVEL ? need : save.xp} aria-label="XP" /></span>
-            <span className="tw-coins">{fmt(save.coins)}</span>
-            <span className="tw-glass"><Gem size={13} /> {fmt(save.glass)}</span>
+            <span className="tw-coins"><Tween value={save.coins} /></span>
+            <span className="tw-glass"><Gem size={13} /> <Tween value={save.glass} /></span>
             <span className="tw-place-chip">{biomeById(save.biome).name}</span>
           </div>
           <span className={`tw-savestat is-${status.kind}`} role="status">{status.kind === "saved" ? "Saved" : status.kind === "saving" ? "Saving…" : status.kind === "unsaved" ? "Unsaved" : status.error}</span>
@@ -129,7 +129,7 @@ export function TidewaterPlay({ file, onExit }: Props) {
               <button onClick={async () => { await persist(); onExit(); }}><ArrowLeft size={16} /> <span>Quit</span></button>
             </div>
           </nav>
-          <main className="tw-main">
+          <main className="tw-main" key={screen}>
             {screen === "dock" && <Dock />}
             {screen === "market" && <Market />}
             {screen === "rods" && <Rods />}
@@ -252,4 +252,33 @@ function Slots({ onPlay, onExit, pending, clearPending }: { onPlay: (s: TwSave) 
       </div>
     </div>
   );
+}
+
+/** Counts a number up or down to its new value over ~400 ms, so earnings read as earned. */
+function Tween({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      from.current = value;
+      setShown(value);
+      return;
+    }
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 420);
+      const e = 1 - Math.pow(1 - k, 3);
+      setShown(Math.round(start + (value - start) * e));
+      if (k < 1) raf = requestAnimationFrame(step);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      from.current = value;
+    };
+  }, [value]);
+  return <span data-up={value > from.current || undefined}>{fmt(shown)}</span>;
 }
