@@ -237,6 +237,14 @@ export function LauncherHome({ section, items, selectedId, onSelect, onOpen, onJ
     return q ? list.filter((i) => matchesQuery(q, i.title, getEngine(i.gameType)?.title ?? "", i.kind === "engine" ? (getEngine(i.gameType)?.description ?? "") : "")) : list;
   }, [filter, query, engines, files]);
 
+  // Search feedback: a quiet chime once typing settles on a query that finds games.
+  const foundCount = query.trim() ? shown.length : 0;
+  useEffect(() => {
+    if (!foundCount) return;
+    const t = window.setTimeout(() => playSfx("found"), 380);
+    return () => window.clearTimeout(t);
+  }, [query, foundCount]);
+
   const tiles = (list: RailItem[], row: number, extra?: RailItem) => (
     <div className="lib-grid" data-nav-row={row} role="group" key={`${filter}:${query.trim() ? "q" : ""}`}>
       {[...list, ...(extra ? [extra] : [])].map((item, i) => (

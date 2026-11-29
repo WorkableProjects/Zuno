@@ -60,7 +60,7 @@ function WhatsNew() {
     <section className="hm-new" aria-labelledby="hm-new-title">
       <div className="hm-new-head">
         <h2 id="hm-new-title" className="hm-new-title">What's new in 5.0</h2>
-        <button type="button" className="hm-new-close" aria-label="Dismiss what's new" onClick={dismiss}>
+        <button type="button" className="hm-new-close" data-sfx="dismiss" aria-label="Dismiss what's new" onClick={dismiss}>
           <X size={16} strokeWidth={2} />
         </button>
       </div>
@@ -253,7 +253,7 @@ export function HomeView({ engines, files, build, selectedId, onSelect, onOpen, 
                 <Play size={18} strokeWidth={2} />
                 Play {featured.title}
               </PlayButton>
-              <button type="button" className="btn btn-glass" onClick={surprise}>
+              <button type="button" className="btn btn-glass" data-sfx="shuffle" onClick={surprise}>
                 <Shuffle size={18} strokeWidth={1.75} />
                 Surprise me
               </button>
@@ -261,19 +261,19 @@ export function HomeView({ engines, files, build, selectedId, onSelect, onOpen, 
           </div>
           {count > 1 && (
             <div className="hm-stage-nav">
-              <button type="button" className="hm-stage-arrow" aria-label="Previous game" onClick={() => step(-1)}>
+              <button type="button" className="hm-stage-arrow" data-sfx="slide" aria-label="Previous game" onClick={() => step(-1)}>
                 <ChevronLeft size={18} strokeWidth={2} />
               </button>
               <ol className="hm-stage-dots">
                 {engines.map((e, i) => (
                   <li key={e.id}>
-                    <button type="button" className={`hm-stage-dot${i === stageIdx % count ? " is-on" : ""}`} aria-label={`Show ${e.title}`} aria-current={i === stageIdx % count ? "true" : undefined} onClick={() => setStageIdx(i)}>
+                    <button type="button" data-sfx="slide" className={`hm-stage-dot${i === stageIdx % count ? " is-on" : ""}`} aria-label={`Show ${e.title}`} aria-current={i === stageIdx % count ? "true" : undefined} onClick={() => setStageIdx(i)}>
                       {i === stageIdx % count && <span className="hm-stage-fill" key={`${stageIdx}`} onAnimationEnd={() => !reduced && step(1)} style={{ animationDuration: `${ROTATE_MS}ms` }} />}
                     </button>
                   </li>
                 ))}
               </ol>
-              <button type="button" className="hm-stage-arrow" aria-label="Next game" onClick={() => step(1)}>
+              <button type="button" className="hm-stage-arrow" data-sfx="slide" aria-label="Next game" onClick={() => step(1)}>
                 <ChevronRight size={18} strokeWidth={2} />
               </button>
             </div>

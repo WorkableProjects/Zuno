@@ -60,8 +60,10 @@ const INTERACTIVE = [
   "[data-sfx]",
   ".tile",
   ".lib-tile",
+  ".hm-action",
+  ".hm-recent",
 ].join(",");
-const HOVER_TILES = ".tile, .lib-tile";
+const HOVER_TILES = ".tile, .lib-tile, .hm-action, .hm-recent, .hm-signin";
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "w", "a", "s", "d", "W", "A", "S", "D"]);
 const BACK_RE = /^\s*(back|exit|leave|close|cancel|dismiss|no\b)/i;
 
