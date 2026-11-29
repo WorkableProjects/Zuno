@@ -15,7 +15,7 @@ export interface GridironTeamSeed {
 }
 
 /** Newest career save format this build writes. 1 = original saves (no saveVersion field), 2 = adds saveVersion and customPlays. */
-export const GRIDIRON_SAVE_VERSION = 2;
+export const GRIDIRON_SAVE_VERSION = 3;
 export const MAX_CUSTOM_PLAYS = 200;
 export const MAX_CUSTOM_PLAY_NAME = 40;
 export const MAX_CUSTOM_PLAY_DESCRIPTION = 400;

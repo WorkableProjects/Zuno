@@ -243,7 +243,7 @@ describe("Tidewater saves", () => {
       expect(m.save.activePets).toEqual(["pet9"]);
       expect(m.save.pets[0].variant).toBe("normal");
       expect(m.save.upgrades).toEqual({});
-      expect(m.save.saveVersion).toBe(6);
+      expect(m.save.saveVersion).toBe(7);
     }
   });
 });

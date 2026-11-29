@@ -82,7 +82,7 @@ describe("gridiron saves", () => {
     const r = await loadCareerResult(2);
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
-    expect(r.career.saveVersion).toBe(2);
+    expect(r.career.saveVersion).toBe(3);
     expect(r.career.customPlays).toEqual([]);
     expect(r.career.coachMode).toBe(false);
     expect(r.career.log).toEqual([]);

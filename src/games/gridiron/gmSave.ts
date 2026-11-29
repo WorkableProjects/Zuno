@@ -5,6 +5,7 @@
  *   v1 (Career.version 1, no saveVersion): the original careers.
  *   v2 (saveVersion 2): adds `saveVersion` and an optional `customPlays` list. Career.version stays 1, so older
  *       builds can still read a v2 save and simply ignore the new fields.
+ *   v3 (5.0): optional `negotiations`, `recaps`, injury `severity`/`hurtPenalty`, custom play `routes`.
  * `migrateCareer` upgrades anything older and fills defaults for missing optional fields.
  */
 import type { Career } from "./gmTypes";
@@ -144,6 +145,8 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   const arr = ["picks", "prospects", "inbox", "offers", "coachPool", "history", "hallOfFame", "trophies", "log"] as const;
   for (const k of arr) if (!Array.isArray(c[k])) (c as unknown as Record<string, unknown>)[k] = [];
   for (const k of ["seasonStats", "records", "deadCap"] as const) if (!isObj(c[k])) (c as unknown as Record<string, unknown>)[k] = {};
+  if (!isObj(c.negotiations)) c.negotiations = {};
+  if (!Array.isArray(c.recaps)) c.recaps = [];
   if (typeof c.cap !== "number") c.cap = 255;
   if (typeof c.scoutPoints !== "number") c.scoutPoints = 0;
   if (typeof c.jobSecurity !== "number") c.jobSecurity = 70;

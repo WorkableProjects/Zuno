@@ -13,7 +13,9 @@ export type GameEvent =
   | { type: "roomHosted"; gameType: string }
   | { type: "builderOpened" }
   | { type: "themeChanged"; theme: string }
-  | { type: "profileCreated" };
+  | { type: "profileCreated" }
+  /** 5.0: an in-game moment, e.g. reportEvent("tidewater", "mythicCaught"). */
+  | { type: "gameMoment"; gameType: string; moment: string; value?: number };
 
 export interface AchievementDef {
   id: string;
@@ -177,3 +179,8 @@ export function track(ev: GameEvent): void {
 }
 
 export const unlockedIds = (m: ProgressMap) => Object.keys(m).filter((id) => m[id]?.at);
+
+/** 5.0: games call this for in-game achievements. Never throws. */
+export function reportEvent(gameType: string, moment: string, value?: number): void {
+  track({ type: "gameMoment", gameType, moment, value });
+}

@@ -153,9 +153,28 @@ export interface TwSave {
   legacy: Record<string, number>;
   pearls: number;
   rebirths: number;
+  /** 5.0: per-rod mastery, keyed by rod id. */
+  rodMastery: Record<string, { xp: number; tier: number }>;
+  /** 5.0: cooked meals and crafted items waiting to be used, keyed by recipe id. */
+  pantry: Record<string, number>;
+  /** 5.0: active timed buffs from meals. `until` is in game minutes since day 1 (day*1440+minute). */
+  buffs: Array<{ id: string; until: number }>;
+  /** 5.0: collection rewards already claimed (ids). */
+  collections: string[];
+  /** 5.0: mounted record fish (catch uids copied in). */
+  trophies: Catch[];
+  /** 5.0: equipped angler title id, or null. */
+  title: string | null;
+  /** 5.0: Sunken Archive progress. */
+  archive: { notes: string[]; unlocked: boolean; legendaryCaught: boolean };
 }
 
-export const TW_SAVE_VERSION = 6;
+export const TW_SAVE_VERSION = 7;
+
+/** 5.0: season from the day counter: four seasons of 7 days. */
+export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
+export type Season = (typeof SEASONS)[number];
+export const seasonOf = (day: number): Season => SEASONS[Math.floor((Math.max(1, day) - 1) / 7) % 4];
 
 // ---------------------------------------------------------------------------
 // Lookups
@@ -255,6 +274,13 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     legacy: {},
     pearls: 0,
     rebirths: 0,
+    rodMastery: {},
+    pantry: {},
+    buffs: [],
+    collections: [],
+    trophies: [],
+    title: null,
+    archive: { notes: [], unlocked: false, legendaryCaught: false },
   };
   const rod: Rod = { id: uid(s, "rod"), name: "Starter Rod", color: "#a27a4b", parts: { blank: "b_willow", reel: "r_tin", line: "l_cotton", hook: "h_bent" }, enchants: {}, catches: 0 };
   s.rods.push(rod);

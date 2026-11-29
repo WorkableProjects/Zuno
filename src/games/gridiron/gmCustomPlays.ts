@@ -75,6 +75,8 @@ export interface CustomOffPlay extends CustomBase {
   concept: string;
   gap?: "A" | "B" | "C" | "D";
   side: -1 | 1;
+  /** 5.0: hand-drawn routes. When present they override the concept's routes in the animation and pick the effective concept. */
+  routes?: import("./gmTypes").CustomRoutes;
 }
 
 export interface CustomDefPlay extends CustomBase {

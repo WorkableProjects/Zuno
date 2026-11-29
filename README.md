@@ -9,7 +9,7 @@
 
 Zuno is a browser-based party game launcher and builder. Pick a game, play it on one screen or with everyone on their phones, or build your own game file. It runs entirely in the browser; online rooms and profiles use an optional free Firebase project.
 
-**Version 4.7.0**
+**Version 5.0.0**
 
 ## Highlights
 
