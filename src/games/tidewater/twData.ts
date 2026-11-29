@@ -567,6 +567,8 @@ export const FISH_MODS: FishMod[] = [
   { id: "godlike", name: "Godlike", chance: 0.0002, value: 100, xp: 8, color: "#fff4c2" },
 ];
 
-/** Auto-fishing (AFK) works at a fraction of hand-fishing: slower, and never better than two stars. */
-export const AUTO_REEL_MULT = 0.75;
+/** Auto-fishing (AFK): fast casts and bites, a quick reel, but never better than two stars. */
+export const AUTO_REEL_MULT = 1.9;
 export const AUTO_MAX_STARS = 2;
+/** Ultra fish: auto-fishing at double speed; every ultra catch sells for 23% less. */
+export const ULTRA_VALUE = 0.77;

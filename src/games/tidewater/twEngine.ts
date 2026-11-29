@@ -3,7 +3,7 @@
  * and validated. UI code calls these and then saves. Random rolls take an rng so tests can be deterministic.
  */
 import {
-  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, FISH_MODS, AUTO_MAX_STARS, HUGE_MULT, HUGE_ODDS, MAX_TRAIT_TIER, PET_TRAITS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, FISH_MODS, AUTO_MAX_STARS, ULTRA_VALUE, HUGE_MULT, HUGE_ODDS, MAX_TRAIT_TIER, PET_TRAITS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
   petXpFor, xpForLevel, type Biome, type EggDef, type PetVariant, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
 } from "./twData";
 
@@ -40,6 +40,8 @@ export interface Catch {
   biome: string;
   /** modifier id from FISH_MODS (silver, gold, … godlike) */
   mod?: string;
+  /** caught with Ultra fish: sells for 23% less */
+  ultra?: boolean;
 }
 export interface DexEntry {
   count: number;
@@ -555,7 +557,7 @@ export function catchValue(s: TwSave, c: Catch, base = false): number {
   const sp = speciesById(c.species);
   if (!sp) return 0;
   const starMult = 1 + (c.stars - 1) * 0.25;
-  const raw = (sp.price * Math.max(c.weight, 0.05) * starMult * RARITY_MULT[sp.rarity] * 0.6 + 2) * (modById(c.mod)?.value ?? 1);
+  const raw = (sp.price * Math.max(c.weight, 0.05) * starMult * RARITY_MULT[sp.rarity] * 0.6 + 2) * (modById(c.mod)?.value ?? 1) * (c.ultra ? ULTRA_VALUE : 1);
   if (base) return Math.round(raw);
   const t = totals(s);
   const midas = activeRod(s).enchants.midas ?? 0;
@@ -586,7 +588,7 @@ export function xpFor(s: TwSave, sp: Species, weight: number, stars: number): nu
 }
 
 /** Call after the reel minigame succeeds. stars: 1..3 from how cleanly it was landed. */
-export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = Math.random, auto = false): LandResult {
+export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = Math.random, auto = false, ultra = false): LandResult {
   const res: LandResult = { catch: null, junk: null, coins: 0, xp: 0, glass: 0, newSpecies: false, record: false, twin: false, levelUps: 0, feats: [], notes: [], bucketFull: false };
   const rod = activeRod(s);
   consumeCast(s);
@@ -617,7 +619,7 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   }
   const sp = hooked.species;
   const mod = rollMod(s, rng);
-  const c: Catch = { uid: uid(s, "c"), species: sp.id, weight: hooked.weight, rarity: sp.rarity, stars: clamp(Math.round(stars), 1, auto ? AUTO_MAX_STARS : 3), day: s.day, biome: s.biome, ...(mod ? { mod } : {}) };
+  const c: Catch = { uid: uid(s, "c"), species: sp.id, weight: hooked.weight, rarity: sp.rarity, stars: clamp(Math.round(stars), 1, auto ? AUTO_MAX_STARS : 3), day: s.day, biome: s.biome, ...(mod ? { mod } : {}), ...(ultra ? { ultra: true } : {}) };
   if (auto) s.stats.autoCatches++;
   if (mod) {
     s.stats.mods++;
