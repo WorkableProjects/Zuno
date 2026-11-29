@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { aiPick, currentPick, draftOrder, draftPlayer, draftProgress, needProspects, pickKey, pickLabel, potentialGrade, rookieSalary, scout, scoutedRange, SCOUT_COST, teamNeeds, upcomingPicks } from "../gmDraft";
+import { aiPick, athleticScore, combineLine, currentPick, draftOrder, draftPlayer, draftProgress, needProspects, pickKey, pickLabel, potentialGrade, rookieSalary, scout, scoutedRange, SCOUT_COST, teamNeeds, upcomingPicks } from "../gmDraft";
 import {
-  askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, offerInterest, payroll, pickValue, signPlayer, signToPs,
+  askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, payroll, pickValue, signToPs,
   tradeWindowOpen, TRADE_DEADLINE_WEEK, userTeam,
 } from "../gmCareer";
 import { teamPlayers } from "../gmLeague";
-import { capHit, contractSummary, fullName, makeContract, ovr, POS_GROUP } from "../gmPlayers";
+import { capHit, contractSummary, fullName, ovr, POS_GROUP } from "../gmPlayers";
 import { POSITIONS, type Career, type Player } from "../gmTypes";
 import {
   analyzeTrade, answerOffer, emptySide, pickAssets, proposeTrade, rosterAssets, rosterLimit, sideIsEmpty, suggestSweeteners, type TeamBeforeAfter, type TradeSide,
 } from "../gmTrade";
-import { OfferFields } from "./Team";
+import { NegotiationPanel } from "./Team";
+import { refusesTeam } from "../gmNegotiate";
 import { injuryTag, money, Ovr, Panel, PlayerLink, Seg, TeamTag, useDirtyGuard, useGm } from "./ui";
 import "./trade.css";
 
@@ -78,7 +79,6 @@ export function FreeAgency() {
   const [affordable, setAffordable] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const space = capSpace(c, c.userTeam);
   const needs = teamNeeds(c, c.userTeam);
   const active = teamPlayers(c.userTeam, c.players).length;
@@ -89,28 +89,11 @@ export function FreeAgency() {
     .sort((a, b) => ovr(b) - ovr(a))
     .slice(0, 80);
   const p = sel !== null ? c.players[sel] : null;
-  const [offer, setOffer] = useState({ years: 2, salary: 1, guarantee: 0.4, incentives: 0 });
   const choose = (id: number) => {
-    const pl = c.players[id];
     setSel(id);
-    setOffer({ years: askingYears(pl), salary: askingSalary(c, pl), guarantee: 0.4, incentives: 0 });
     setMsg("");
-    setConfirming(false);
   };
-  const valid = !!p && Number.isFinite(offer.salary) && offer.salary > 0 && Number.isInteger(offer.years) && offer.years >= 1 && offer.years <= 5 && offer.guarantee >= 0 && offer.guarantee <= 1;
-  const preview = valid ? contractSummary({ ...p!, contract: makeContract(offer.salary, offer.years, offer.guarantee) }) : null;
   const rosterFull = active >= rosterLimit(c);
-  const cantAfford = valid && offer.salary > space + 0.01;
-  const blocked = !valid ? "Enter a salary above $0 and 1 to 5 years." : cantAfford ? `Not enough cap space (${money(space)} available).` : rosterFull ? "Your roster is full. Release someone first." : "";
-  const big = valid && offer.salary >= 10;
-  const send = () => {
-    if (!p || blocked) return;
-    const r = signPlayer(c, p.id, c.userTeam, offer);
-    setMsg(r.message);
-    setConfirming(false);
-    if (r.ok) setSel(null);
-    update(r.ok ? r.message : undefined);
-  };
   return (
     <div className="gr-stack">
       <div className="gr-stats">
@@ -154,33 +137,11 @@ export function FreeAgency() {
           {p ? (
             <div className="gr-stack">
               <p>{p.pos} <strong>{fullName(p)}</strong> <Ovr p={p} /> · age {p.age} · {p.archetype}</p>
-              <OfferFields offer={offer} setOffer={(o) => { setOffer(o); setConfirming(false); }} ask={askingSalary(c, p)} />
-              <p className="meta">Players weigh money, guarantees, your record and whether they'll start. Interest: {Math.round(offerInterest(c, p, c.userTeam, offer) * 100)}%</p>
-              {preview && (
-                <dl className="gt-kv" aria-label="Contract preview">
-                  <dt className="head">If he signs</dt><dd className="head">Now</dd><dd className="head">After</dd>
-                  <dt>Cap space</dt><dd>{money(space)}</dd><dd className={space - offer.salary < 0 ? "gt-neg" : ""}>{money(Math.round((space - offer.salary) * 10) / 10)}</dd>
-                  <dt>Roster</dt><dd>{active}</dd><dd>{active + 1}</dd>
-                  <dt>Contract</dt><dd /><dd>{preview.yearsLeft} yr · {money(preview.total)}</dd>
-                  <dt>Guaranteed</dt><dd /><dd>{money(preview.guaranteed)}</dd>
-                </dl>
-              )}
-              {blocked && <p className="gr-msg" role="alert">{blocked}</p>}
-              {confirming && !blocked ? (
-                <div className="gt-confirm" role="group" aria-label="Confirm offer">
-                  <strong>Offer {fullName(p)} {money(offer.salary)} a year for {offer.years} years?</strong>
-                  <p className="gt-note">That is {money(preview?.total ?? 0)} total with {money(preview?.guaranteed ?? 0)} guaranteed, and leaves {money(Math.round((space - offer.salary) * 10) / 10)} in cap space this year.</p>
-                  <div className="gt-actions">
-                    <button type="button" className="gt-btn" onClick={() => setConfirming(false)}>Back</button>
-                    <button type="button" className="gt-btn is-main" onClick={send}>Confirm offer</button>
-                  </div>
-                </div>
-              ) : (
-                <div className="gr-call-row">
-                  <button type="button" className="btn btn-primary" disabled={!!blocked} onClick={() => (big ? setConfirming(true) : send())}>Make offer</button>
-                  {p.yrs <= 3 && <button type="button" className="btn btn-secondary" onClick={() => { const m = signToPs(c, p.id); setMsg(m); update(m); }}>Sign to practice squad</button>}
-                </div>
-              )}
+              <p className="meta">Players weigh money, guarantees, your record and whether they will start. Three counters, then he walks.</p>
+              {rosterFull && <p className="gr-msg" role="alert">Your roster is full. Release someone first.</p>}
+              {refusesTeam(c, p.id) ? <p className="gr-msg" role="status">{fullName(p)} walked away from talks and will not negotiate this offseason.</p> : null}
+              <NegotiationPanel key={p.id} playerId={p.id} onResult={(m, signed) => { setMsg(m); if (signed) setSel(null); update(signed ? m : undefined); }} />
+              {p.yrs <= 3 && <div className="gr-call-row"><button type="button" className="btn btn-secondary" onClick={() => { const m = signToPs(c, p.id); setMsg(m); update(m); }}>Sign to practice squad</button></div>}
             </div>
           ) : (
             <p className="gr-empty">Pick a player to make an offer.</p>
@@ -591,12 +552,13 @@ export function DraftRoom() {
         ) : (
           <div className="gr-scroll">
             <table className="gr-table">
-              <thead><tr><th className="num">Rank</th><th>Pos</th><th>Name</th><th className="num">Age</th><th className="num">Ovr range</th><th>Pot</th><th className="num">40</th><th className="num">Bench</th><th className="num">Vert</th><th className="num">Cone</th><th /></tr></thead>
+              <thead><tr><th className="num">Rank</th><th>Pos</th><th>Name</th><th className="num">Age</th><th className="num">Ovr range</th><th>Pot</th><th className="num">40</th><th className="num">Bench</th><th className="num">Vert</th><th className="num">Shuttle</th><th className="num">Cone</th><th className="num" title="Athletic score from the four drills">Ath</th><th /></tr></thead>
               <tbody>
                 {board.map((pr) => {
                   const p = c.players[pr.playerId];
                   const [lo, hi] = scoutedRange(c, pr);
-                  const combine = c.phase !== "regular" && c.phase !== "playoffs" && c.phase !== "resign";
+                  const combine = true; // drill results need no scouting points
+                  const cl = combineLine(c, pr);
                   return (
                     <tr key={pr.playerId}>
                       <td className="num">{pr.rank}</td>
@@ -611,7 +573,9 @@ export function DraftRoom() {
                       <td className="num">{combine ? pr.combine.forty.toFixed(2) : "—"}</td>
                       <td className="num">{combine ? pr.combine.bench : "—"}</td>
                       <td className="num">{combine ? pr.combine.vertical : "—"}</td>
-                      <td className="num">{combine && pr.proDay ? pr.combine.cone.toFixed(2) : combine ? `${pr.combine.cone.toFixed(2)}` : "—"}</td>
+                      <td className="num">{cl.shuttle.toFixed(2)}</td>
+                      <td className="num">{pr.combine.cone.toFixed(2)}{pr.proDay ? <span className="meta" title="Pro day"> PD</span> : null}</td>
+                      <td className="num">{athleticScore(c, pr)}</td>
                       <td className="gr-row-actions">
                         {pr.scouted < 3 && <button type="button" className="btn btn-quiet btn-sm" disabled={c.scoutPoints < SCOUT_COST} onClick={() => { scout(c, p.id); update(); }}>Scout ({SCOUT_COST})</button>}
                         {onClock && <button type="button" className="btn btn-primary btn-sm" onClick={() => setPending(p.id)}>Draft</button>}
@@ -623,7 +587,7 @@ export function DraftRoom() {
             </table>
           </div>
         )}
-        <p className="meta">Scouting narrows the overall range and, at the third level, reveals potential. The combine posts 40, bench, vertical and 3-cone for everyone. Undrafted players become free agents.</p>
+        <p className="meta">Scouting narrows the overall range and, at the third level, reveals potential. Combine results (40, bench, vertical, shuttle, 3-cone and an athletic score) are free for every prospect. Undrafted players become free agents.</p>
       </Panel>
     </div>
   );

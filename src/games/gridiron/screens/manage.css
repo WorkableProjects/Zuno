@@ -41,3 +41,26 @@
 .gr-inbox li { padding: 0; }
 .gr-inbox-item { all: unset; box-sizing: border-box; display: grid; gap: 2px; width: 100%; padding: 10px 12px; border-radius: 8px; cursor: pointer; text-align: left; }
 .gr-inbox-item:focus-visible { outline: 2px solid var(--ring); }
+
+/* 5.0: contract negotiation, injury severity */
+.gr-nego { display: grid; gap: 12px; width: 100%; padding: 12px; border-radius: 10px; background: var(--surface-2); }
+.gr-nego-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
+.gr-nego-ask { display: grid; gap: 2px; margin: 0; }
+.gr-nego-ask dt { font-size: 12px; color: var(--text-3); }
+.gr-nego-ask dd { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.gr-nego-mood { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.gr-nego-fields { display: grid; gap: 4px; }
+.gr-nego-fields label { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; font-size: 13px; color: var(--text-2); min-height: 44px; }
+.gr-nego-fields label input[type="range"] { grid-column: 1 / -1; width: 100%; min-height: 44px; margin: 0; accent-color: var(--text-2); }
+.gr-nego-fields .btn { min-height: 44px; }
+.gr-nego-log { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.gr-nego-log li { display: flex; gap: 8px; }
+.gr-nego-log li > .meta { min-width: 44px; }
+.gr-sev { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; color: var(--text-3); white-space: nowrap; }
+.gr-sev.is-weeks { color: var(--gr-neg); }
+.gr-sev.is-season { color: var(--gr-neg); background: var(--surface-3); }
+.gr-sev.is-hurt { color: var(--text-2); }
+@media (max-width: 860px) {
+  .gr-nego-mood { grid-template-columns: 1fr auto; }
+  .gr-nego-mood > .meta { grid-column: 1 / -1; }
+}

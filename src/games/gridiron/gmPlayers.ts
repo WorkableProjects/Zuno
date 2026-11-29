@@ -101,7 +101,13 @@ export function overall(pos: Pos, a: Attrs): number {
   return Math.round(clamp(sum / tw, 1, 99));
 }
 
-export const ovr = (p: Player): number => overall(p.pos, p.attrs);
+/** 5.0: a player carrying an injury he is playing through (hurtPenalty > 0) rates lower by that many points. */
+export const hurtPenaltyOf = (p: Player): number => (p.injury && !p.injury.ir && (p.injury.hurtPenalty ?? 0) > 0 && !p.ps ? p.injury.hurtPenalty! : 0);
+export const ovr = (p: Player): number => {
+  const base = overall(p.pos, p.attrs);
+  const pen = hurtPenaltyOf(p);
+  return pen ? Math.max(1, base - pen) : base;
+};
 
 /** Scheme fit (+3 to -3) on top of overall. */
 export function schemeFit(p: Player, offScheme: string, defBase: string): number {
