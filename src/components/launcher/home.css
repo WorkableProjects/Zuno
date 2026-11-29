@@ -28,7 +28,7 @@
 .hm-stage-bg {
   position: absolute; inset: 0; z-index: -2;
   background:
-    radial-gradient(70% 90% at 82% 30%, color-mix(in oklab, var(--game) var(--stage-glow), transparent), transparent 70%),
+    linear-gradient(100deg, transparent 38%, color-mix(in oklab, var(--game) var(--stage-glow), transparent) 100%),
     radial-gradient(60% 70% at 0% 100%, var(--stage-shade), transparent 70%);
   transition: background var(--t-bg) var(--ease);
 }
@@ -171,3 +171,14 @@ html[data-theme="light"] .hm-stage {
   .hm-cta-actions { grid-column: 1 / -1; }
   .hm-cta-actions .btn { flex: 1; }
 }
+
+/* What's new: a quiet, dismissible note. One surface, no accent fill. */
+.hm-new { padding: var(--sp-4) var(--sp-5); border-radius: var(--r-card); border: 1px solid var(--hairline); background: color-mix(in oklab, var(--surface) 72%, transparent); }
+.hm-new-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.hm-new-title { margin: 0; font: 600 var(--fs-md) / 1.2 var(--font-ui); color: var(--text); }
+.hm-new-close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--text-2); cursor: pointer; }
+.hm-new-close:hover { background: color-mix(in oklab, var(--text) 8%, transparent); color: var(--text); }
+.hm-new-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3) var(--sp-5); margin: 0; padding: 0; list-style: none; }
+.hm-new-list li { display: grid; gap: var(--sp-1); }
+.hm-new-list strong { font: 600 var(--fs-sm) / 1.3 var(--font-ui); color: var(--text); }
+.hm-new-list span { color: var(--text-2); font: 400 var(--fs-sm) / 1.4 var(--font-ui); }

@@ -31,7 +31,7 @@
 .lx-main { padding-left: calc(var(--side-w) + 32px); }
 .lx-page { padding: 34px var(--page-x) 80px 0; max-width: 1500px; animation: lx-page-in 380ms var(--ease) both; }
 .lx-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 18px; }
-.lx-eyebrow { margin: 0 0 2px; color: var(--text-3); font: 600 13px / 1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; }
+.lx-eyebrow { margin: 0 0 2px; color: var(--text-3); font: 600 14px / 1.2 var(--font-ui); }
 .lx-title { margin: 0; font: 700 clamp(38px, 5vw, 64px) / 1 var(--font-display); letter-spacing: -0.02em; }
 .lx-section { margin: 26px 0 14px; font: 600 20px / 1.2 var(--font-display); color: var(--text-2); }
 .lx-search {
@@ -68,7 +68,7 @@
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(150px, 15vw, 210px), 1fr)); gap: 22px 18px; }
 /* Library groups: a labelled rule above each set of tiles. */
 .lib-section + .lib-section { margin-top: 34px; }
-.lib-section-head { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: var(--text-3); font: 700 13px / 1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; }
+.lib-section-head { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: var(--text-3); font: 600 14px / 1.2 var(--font-ui); }
 .lib-section-head::after { content: ""; flex: 1; height: 1px; background: var(--hairline); }
 .lib-section-head small { order: 1; color: var(--text-3); font: 600 12px / 1 var(--font-ui); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .lib-section-head::after { order: 2; }
@@ -174,9 +174,7 @@ html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, c
   background: color-mix(in oklab, var(--surface) 55%, transparent);
   backdrop-filter: blur(10px);
   color: var(--text);
-  font: 700 13px / 1 var(--font-ui);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 14px / 1 var(--font-ui);
   cursor: pointer;
   transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
@@ -199,7 +197,7 @@ html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, c
   /* Dutch Display Sans is wide: size the title by its longest word so it stays in the
      left column and only grazes the hero art (caps run about 0.8em each). */
   font-size: min(clamp(40px, 8vw, 112px), calc(52vw / var(--len, 8)));
-  max-width: min(100%, 50vw); text-transform: uppercase; text-shadow: 0 10px 40px rgb(0 0 0 / 0.35); }
+  max-width: min(100%, 50vw); text-transform: uppercase; }
 .lx-big-word { display: inline-block; padding: 0.1em 0.06em 0.14em; margin: -0.1em -0.06em -0.14em; /* script faces (Caveat) overshoot the line box: keep the box roomy so text and background-clip gradients never clip */ /* room for Dutch Display Sans ascenders during the blur rise */ animation: lx-rise 700ms var(--ease-pop) backwards; animation-delay: calc(var(--i) * 90ms + 80ms); }
 .lx-big-word:last-child:not(:first-child) { color: color-mix(in oklab, var(--game) 70%, #fff); }
 .lx-big-word:last-child:not(:first-child), .lx-big-word:only-child {
@@ -208,20 +206,20 @@ html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, c
   animation: lx-rise 700ms var(--ease-pop) backwards, lx-shimmer 1.4s var(--ease) both;
   animation-delay: calc(var(--i) * 90ms + 80ms), calc(var(--i) * 90ms + 760ms);
 }
-.lx-big-word:last-child:not(:first-child), .lx-big-word:only-child { text-shadow: none; filter: drop-shadow(0 10px 30px rgb(0 0 0 / 0.35)); }
+.lx-big-word:last-child:not(:first-child), .lx-big-word:only-child { text-shadow: none; }
 .lx-big-word:only-child { -webkit-text-fill-color: transparent; color: var(--text); }
 .lx-big-word:last-child:not(:first-child) { -webkit-text-fill-color: transparent; }
 @keyframes lx-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 @keyframes lx-rise { from { opacity: 0; transform: translateY(40%) scale(0.96); } to { opacity: 1; transform: none; } }
 .lx-desc { margin: 0; max-width: 56ch; color: var(--text-2); font: 400 clamp(16px, 1.4vw, 19px) / 1.5 var(--font-ui); animation: lx-item-in 450ms var(--ease) 260ms backwards; }
 .lx-actions { display: flex; flex-wrap: wrap; gap: 12px; animation: lx-item-in 450ms var(--ease) 340ms backwards; }
-.lx-play { min-width: 160px; font-size: 17px; background: var(--game); color: var(--game-ink, #fff); border-color: transparent; box-shadow: 0 12px 30px color-mix(in oklab, var(--game) 45%, transparent); }
-.lx-play { position: relative; overflow: hidden; isolation: isolate; animation: lx-play-breathe 1.6s var(--ease-in-out) 1.2s 1; }
+.lx-play { min-width: 160px; font-size: 17px; background: var(--game); color: var(--game-ink, #fff); border-color: transparent; box-shadow: var(--elev-2, 0 4px 12px rgb(0 0 0 / 0.25)); }
+.lx-play { position: relative; overflow: hidden; isolation: isolate;  }
 .lx-play:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-2px) scale(1.03); }
 .lx-play::before {
   content: ""; position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
-  transform: translateX(-120%); animation: lx-play-shine 3.2s var(--ease) 1.6s infinite;
+  transform: translateX(-120%); animation: none; opacity: 0;
 }
 .lx-play svg { transition: transform 420ms var(--ease-pop); }
 .lx-play:hover svg { transform: scale(1.2) translateX(2px); }
@@ -240,7 +238,7 @@ html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, c
   color: var(--text-2);
   font: 600 13px / 1 var(--font-ui);
   cursor: pointer;
-  animation: lx-bob 2.2s var(--ease-in-out) infinite;
+  animation: lx-bob 2.2s var(--ease-in-out) 3;
 }
 .lx-scroll:hover { color: var(--text); }
 @keyframes lx-bob { 50% { transform: translateY(5px); } }

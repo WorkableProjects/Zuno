@@ -53,6 +53,22 @@
   --t-page: 460ms;
   --t-stagger: 38ms;
 
+  /* Spacing scale on a 4px grid. Gaps and padding take these, not one-off pixels. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+
+  /* Type scale for chrome text. */
+  --fs-xs: 13px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 19px;
+
   --r-key: 6px;
   --r-ctl: 10px;
   --r-card: 14px;
