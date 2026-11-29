@@ -9,6 +9,7 @@ import { playSfx } from "../../lib/sfx";
 import { cachedRect, cancelWrite, forgetRect, writeNextFrame } from "../../lib/pointerFrame";
 import { gameFontStyle } from "../../games/gameFont";
 import { getEngine, isSoloGame } from "../../games/registry";
+import { matchesQuery } from "../../lib/gameSearch";
 import { TileCover } from "../dashboard/GameTile";
 import type { RailItem } from "../dashboard/railItems";
 import { GAME_INFO } from "./gameInfo";
@@ -203,6 +204,21 @@ export function LauncherHome({ section, items, selectedId, onSelect, onOpen, onJ
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  // "/" jumps to the search box, except while typing in another field.
+  useEffect(() => {
+    if (section !== "library") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [section]);
+
   useEffect(() => {
     window.scrollTo(0, 0);
     grid.current?.querySelector<HTMLElement>(".lib-tile.is-active")?.focus({ preventScroll: true });
@@ -213,12 +229,12 @@ export function LauncherHome({ section, items, selectedId, onSelect, onOpen, onJ
   const build = items.find((i) => i.kind === "build");
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     let list: RailItem[] = filter === "files" ? files : engines;
     if (filter === "online") list = engines.filter((e) => GAME_INFO[e.gameType]?.mode !== "One screen");
     if (filter === "solo") list = engines.filter((e) => isSoloGame(e.gameType));
     if (filter === "local") list = engines.filter((e) => GAME_INFO[e.gameType]?.mode !== "Online");
-    return q ? list.filter((i) => i.title.toLowerCase().includes(q) || getEngine(i.gameType)?.title.toLowerCase().includes(q)) : list;
+    return q ? list.filter((i) => matchesQuery(q, i.title, getEngine(i.gameType)?.title ?? "", i.kind === "engine" ? (getEngine(i.gameType)?.description ?? "") : "")) : list;
   }, [filter, query, engines, files]);
 
   const tiles = (list: RailItem[], row: number, extra?: RailItem) => (
@@ -243,7 +259,7 @@ export function LauncherHome({ section, items, selectedId, onSelect, onOpen, onJ
           <h1 className="lx-title">Library</h1>
           <label className="lx-search">
             <Search size={18} strokeWidth={1.75} />
-            <input value={query} placeholder="Search" aria-label="Search games" onChange={(e) => setQuery(e.target.value)} />
+            <input ref={searchRef} type="search" value={query} placeholder="Search" aria-label="Search games" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); setQuery(""); } }} />
           </label>
         </header>
         <div className="lx-tabs" role="tablist" aria-label="Filter" data-nav-row="1">
@@ -262,7 +278,7 @@ export function LauncherHome({ section, items, selectedId, onSelect, onOpen, onJ
           ))}
         </div>
         {shown.length === 0 ? (
-          <p className="meta lx-empty">{filter === "files" ? "Games you load or build show up here." : filter === "solo" ? "No solo games yet." : "No games match."}</p>
+          <p className="meta lx-empty">{filter === "files" ? "Games you load or build show up here." : filter === "solo" ? "No solo games yet." : query.trim() ? `No games match “${query.trim()}”.` : "No games match."}</p>
         ) : filter === "files" ? (
           tiles(shown, 2)
         ) : (

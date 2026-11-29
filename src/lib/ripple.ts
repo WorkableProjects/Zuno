@@ -1,10 +1,11 @@
+import { isReducedMotion } from "./reducedMotion";
 const TARGETS = ".btn, .lx-tab, .segment, .lx-back, .hm-action, .hm-signin";
 
 /** An ink ripple that spreads from the press point on buttons. One listener for the whole app. */
 export function installRipples(): () => void {
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    if (document.documentElement.dataset.motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (document.documentElement.dataset.motion === "off" || isReducedMotion()) return;
     const host = (e.target as Element | null)?.closest?.<HTMLElement>(TARGETS);
     if (!host || (host as HTMLButtonElement).disabled) return;
     const r = host.getBoundingClientRect();

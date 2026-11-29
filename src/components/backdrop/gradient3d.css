@@ -232,8 +232,13 @@
   opacity: calc(var(--field-opacity) * 0.35);
 }
 @media (prefers-reduced-motion: reduce) {
-  .g3d .light { animation: none !important; }
+  html:not([data-motion="full"]) .g3d .light,
+  html:not([data-motion="full"]) .g3d-space,
+  html:not([data-motion="full"]) .g3d-sheen { animation: none !important; }
 }
+html[data-motion="reduced"] .g3d .light,
+html[data-motion="reduced"] .g3d-space,
+html[data-motion="reduced"] .g3d-sheen { animation: none !important; }
 
 /* Vegas: violet, cyan and amber lights, a soft dot grid and an occasional flash */
 .scene-vegas .light-a {

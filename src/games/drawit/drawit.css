@@ -65,3 +65,9 @@
   .draw-inline { display: grid; }
   .draw-guess.is-side { display: none; }
 }
+
+/* Reduced motion (Settings or the system): no looping or entrance animation. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+html[data-motion="reduced"] * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }

@@ -9,6 +9,8 @@
  * The decision lasts for the session, and an explicit Calm or Off choice in Settings is never overridden.
  */
 
+import { isReducedMotion } from "./reducedMotion";
+
 const KEY = "zuno.motion.auto";
 const SAMPLE_FRAMES = 14;
 /** Slower than this (about 25 fps) is decisive on its own. */
@@ -83,7 +85,7 @@ export function installMotionGovernor(): () => void {
     if (stopped) return;
     // An explicit choice in Settings, or reduced motion, already settles it.
     const motion = root().dataset.motion;
-    if (motion === "calm" || motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (motion === "calm" || motion === "off" || isReducedMotion()) return;
     if (busy()) {
       timer = window.setTimeout(probe, RETRY_MS);
       return;

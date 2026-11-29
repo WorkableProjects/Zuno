@@ -187,3 +187,9 @@
   .st .st-motion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-strip { border-radius: 18px; }
 }
+
+/* Accessibility and app cards */
+.st-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.st-action { min-height: 44px; min-width: 44px; }
+#st-a11y .segment { min-height: 44px; min-width: 44px; }
+#st-a11y .st-field + .st-field, #st-a11y .st-list { margin-top: var(--sp-3); }

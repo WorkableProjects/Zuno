@@ -81,9 +81,59 @@ export function loadMotion(): Motion {
 export function saveMotion(motion: Motion) {
   write("zuno.motion", motion);
 }
-/** Puts the motion choice on the root element, where the backdrop CSS reads it. */
+
+/** Accessibility preferences. Applied as attributes on the root element; see styles/a11y.css. */
+export type MotionPref = "system" | "reduced" | "full";
+export type TextScale = 100 | 115 | 130;
+export interface A11y {
+  motion: MotionPref;
+  text: TextScale;
+  contrast: boolean;
+  cvd: boolean;
+}
+export const MOTION_PREFS: readonly MotionPref[] = ["system", "reduced", "full"];
+export const TEXT_SCALES: readonly TextScale[] = [100, 115, 130];
+export const A11Y_KEYS = { motion: "zuno.a11y.motion", text: "zuno.a11y.text", contrast: "zuno.a11y.contrast", cvd: "zuno.a11y.cvd" } as const;
+
+export function loadA11y(): A11y {
+  const m = read(A11Y_KEYS.motion);
+  const t = Number(read(A11Y_KEYS.text));
+  return {
+    motion: (MOTION_PREFS as readonly string[]).includes(m ?? "") ? (m as MotionPref) : "system",
+    text: (TEXT_SCALES as readonly number[]).includes(t) ? (t as TextScale) : 100,
+    contrast: read(A11Y_KEYS.contrast) === "on",
+    cvd: read(A11Y_KEYS.cvd) === "on",
+  };
+}
+export function saveA11y(a: A11y) {
+  write(A11Y_KEYS.motion, a.motion);
+  write(A11Y_KEYS.text, String(a.text));
+  write(A11Y_KEYS.contrast, a.contrast ? "on" : "off");
+  write(A11Y_KEYS.cvd, a.cvd ? "on" : "off");
+}
+
+/**
+ * The value of data-motion. "reduced" and "full" come from the accessibility choice. Otherwise the older
+ * background choice (full, calm, off) decides, except that plain "full" reads as "system" so the
+ * prefers-reduced-motion media rule can still apply.
+ */
+export function motionAttr(pref: MotionPref, bg: Motion): string {
+  if (pref === "reduced") return "reduced";
+  if (pref === "full") return "full";
+  return bg === "full" ? "system" : bg;
+}
+
+/** Puts every accessibility attribute on the root element. */
+export function applyA11y(a: A11y = loadA11y(), bg: Motion = loadMotion()) {
+  const d = document.documentElement;
+  d.dataset.motion = motionAttr(a.motion, bg);
+  d.dataset.contrast = a.contrast ? "high" : "normal";
+  d.dataset.cvd = a.cvd ? "safe" : "off";
+  d.style.setProperty("--text-scale", String(a.text / 100));
+}
+/** Puts the background motion choice on the root element, where the backdrop CSS reads it. */
 export function applyMotion(motion: Motion) {
-  document.documentElement.dataset.motion = motion;
+  applyA11y(loadA11y(), motion);
 }
 
 export function loadSfxOn(): boolean {
@@ -182,4 +232,13 @@ export function clearDraft(kind: DraftKind = "jeopardy") {
   } catch {
     /* ignore */
   }
+}
+
+/** First-run tour. Set once the tour has been finished or closed. */
+export const TOUR_KEY = "zuno.tour.done";
+export function loadTourDone(): boolean {
+  return read(TOUR_KEY) === "1";
+}
+export function saveTourDone() {
+  write(TOUR_KEY, "1");
 }

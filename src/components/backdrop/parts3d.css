@@ -419,8 +419,11 @@
   .art-float { left: calc(var(--i) * 12% + 4%) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .art-float { animation: none; }
+  html:not([data-motion="full"]) .art-float,
+  html:not([data-motion="full"]) .p3d-rig { animation: none !important; }
 }
+html[data-motion="reduced"] .art-float,
+html[data-motion="reduced"] .p3d-rig { animation: none !important; }
 
 /* ---------- Engine artwork: Blackjack cards ---------- */
 .art-pcard { aspect-ratio: 5 / 7; height: auto !important; }

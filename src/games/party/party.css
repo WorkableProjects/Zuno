@@ -5,3 +5,9 @@
 .party-textarea { resize: vertical; min-height: 72px; font: inherit; }
 .party-standings li { animation: rpg-item-in 320ms var(--ease) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
 .party-standings li.is-me { border-color: color-mix(in oklab, var(--game) 60%, transparent); }
+
+/* Reduced motion (Settings or the system): no looping or entrance animation. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+html[data-motion="reduced"] * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }

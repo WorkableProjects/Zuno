@@ -1,0 +1,29 @@
+/* Accessibility settings. Attributes are set on <html> by app/storage.ts (applyA11y). */
+html { font-size: calc(100% * var(--text-scale, 1)); }
+
+/* Reduced motion: the setting, or the system preference unless the setting says Full. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) *::before,
+  html:not([data-motion="full"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* High contrast: stronger edges and text. */
+html[data-contrast="high"] { --border: color-mix(in oklab, var(--text) 62%, transparent); --hairline: color-mix(in oklab, var(--text) 40%, transparent); --text-2: var(--text); --text-3: color-mix(in oklab, var(--text) 82%, var(--bg)); --ring: var(--text); }
+
+/* Color-blind-safe accents: red/green pairs become orange/blue. */
+html[data-cvd="safe"] { --positive: #4aa3ff; --negative: #ff9a3c; }
+html[data-cvd="safe"][data-theme="light"] { --positive: #1d5fb8; --negative: #b8530a; }

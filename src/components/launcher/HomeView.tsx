@@ -1,3 +1,4 @@
+import { isReducedMotion } from "../../lib/reducedMotion";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type RefObject } from "react";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, LayoutGrid, LogIn, Play, Plus, Shuffle, Smartphone, Tv, Users, X } from "lucide-react";
@@ -95,7 +96,7 @@ const ROTATE_MS = 7000;
 function useReducedMotion(): boolean {
   const query = () => {
     try {
-      return window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+      return isReducedMotion() || document.documentElement.dataset.motion === "off";
     } catch {
       return false;
     }

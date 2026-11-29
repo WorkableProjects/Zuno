@@ -82,3 +82,9 @@
 .liar-optional summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .liar-rules ul { margin: 4px 0 0; padding-left: 20px; }
 .liar-privacy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg, #111); padding: 16px; text-align: center; }
+
+/* Reduced motion (Settings or the system): no looping or entrance animation. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+html[data-motion="reduced"] * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }

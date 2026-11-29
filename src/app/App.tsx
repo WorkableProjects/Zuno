@@ -13,6 +13,7 @@ import { ImportScreen } from "../components/import/ImportScreen";
 import type { LoadedGame } from "../components/import/loadGame";
 import { useSpatialNav } from "../components/navigation/spatialNav";
 import { DevicePrompt, StartupIntro } from "../components/intro/Intro";
+import { Tour } from "../components/intro/Tour";
 import { CornerControls } from "../components/ui/CornerControls";
 import { installHoverSounds, isSoundTheme, setMenuMusic, setSoundTheme, type SoundTheme } from "../lib/audio";
 import { installClickSounds, playSfx } from "../lib/sfx";
@@ -62,7 +63,7 @@ import { JeopardyGame } from "../games/jeopardy/JeopardyGame";
 import type { TeamSetup } from "../games/jeopardy/jeopardyEngine";
 import { JeopardySetup } from "../games/jeopardy/JeopardySetup";
 import { getEngine } from "../games/registry";
-import { applyRail, forgetGame, loadDevice, loadLastTile, loadRail, loadRecent, loadTheme, rememberGame, saveDevice, saveLastTile, saveRail, saveTheme, type Device, type RailPosition, type Theme } from "./storage";
+import { applyRail, forgetGame, loadDevice, loadLastTile, loadRail, loadRecent, loadTheme, loadTourDone, rememberGame, saveDevice, saveLastTile, saveRail, saveTheme, type Device, type RailPosition, type Theme } from "./storage";
 import { themeDef } from "./themes";
 
 type Screen =
@@ -316,6 +317,7 @@ export function App() {
 
   // Layout preference: asked once, then remembered. Defaults to a guess so the first paint is sensible.
   const [device, setDevice] = useState<Device | null>(loadDevice);
+  const [tourOpen, setTourOpen] = useState(() => !loadTourDone());
   useEffect(() => {
     document.documentElement.dataset.device = device ?? (window.matchMedia?.("(max-width: 760px)").matches ? "mobile" : "desktop");
   }, [device]);
@@ -473,7 +475,7 @@ export function App() {
           rail={rail}
         >
           {screen.name === "dashboard" && section === "settings" ? (
-            <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} rail={rail} onRail={chooseRail} />
+            <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} rail={rail} onRail={chooseRail} onTour={() => setTourOpen(true)} />
           ) : screen.name === "dashboard" && section === "profile" ? (
             <ProfilePage key={viewUid ?? "me"} viewUid={viewUid} onOpenProfile={openProfile} />
           ) : screen.name === "dashboard" && section === "admin" ? (
@@ -681,6 +683,7 @@ export function App() {
       <CornerControls docked={screen.name === "dashboard" || screen.name === "game"} />
       <AchievementToasts />
       <StartupIntro />
+      {tourOpen && device !== null && <Tour onClose={() => setTourOpen(false)} />}
       {device === null && <DevicePrompt onChoose={chooseDevice} />}
     </>
   );
