@@ -12,8 +12,8 @@ export const RPG_LIMITS = {
   maxSeconds: 120,
 };
 
-export type ItemId = "bomb" | "nuke" | "landmine" | "interceptor" | "shield" | "pickpocket" | "insurance";
-export const ITEM_IDS: readonly ItemId[] = ["bomb", "nuke", "landmine", "interceptor", "shield", "pickpocket", "insurance"];
+export type ItemId = "bomb" | "nuke" | "landmine" | "interceptor" | "shield" | "pickpocket" | "insurance" | "mirror" | "spoils";
+export const ITEM_IDS: readonly ItemId[] = ["bomb", "nuke", "landmine", "interceptor", "shield", "pickpocket", "insurance", "mirror", "spoils"];
 export const ITEM_NAMES: Record<ItemId, string> = {
   bomb: "Atomic Bomb",
   nuke: "Nuke",
@@ -22,8 +22,10 @@ export const ITEM_NAMES: Record<ItemId, string> = {
   shield: "Shield",
   pickpocket: "Pickpocket",
   insurance: "Insurance",
+  mirror: "Mirror",
+  spoils: "Spoils",
 };
-export const DEFAULT_ITEM_COSTS: Record<ItemId, number> = { bomb: 3000, nuke: 8000, landmine: 500, interceptor: 1500, shield: 2000, pickpocket: 1000, insurance: 1200 };
+export const DEFAULT_ITEM_COSTS: Record<ItemId, number> = { bomb: 3000, nuke: 8000, landmine: 500, interceptor: 1500, shield: 2000, pickpocket: 1000, insurance: 1200, mirror: 1400, spoils: 1800 };
 /** Sane bounds for the host's per-item cost overrides. */
 export const ITEM_COST_LIMITS: Record<ItemId, { min: number; max: number }> = {
   bomb: { min: 500, max: 50_000 },
@@ -33,6 +35,8 @@ export const ITEM_COST_LIMITS: Record<ItemId, { min: number; max: number }> = {
   shield: { min: 100, max: 30_000 },
   pickpocket: { min: 100, max: 20_000 },
   insurance: { min: 100, max: 20_000 },
+  mirror: { min: 100, max: 20_000 },
+  spoils: { min: 100, max: 30_000 },
 };
 
 /** Rock Paper Gamble has no prepared content. Everything lives in the settings. */
@@ -156,7 +160,25 @@ export const ITEM_RULES = {
   interceptPenalty: 200,
   pickpocketSteal: 15,
   insuranceRefund: 50,
+  mirrorReflect: 15,
+  spoilsLoot: 10,
 } as const;
+
+/*
+ * Balance notes for the newer items (starting stack $10,000, Pickpocket $1,000 for 15%).
+ *
+ * Mirror ($1,400): a one-shot answer to Pickpocket only. A reflected Pickpocket takes 15% of the
+ * THIEF's coins for the target, so a thief who is richer than the target loses more than they
+ * hoped for. It costs 40% more than Pickpocket and does nothing against Bombs or Nukes, which
+ * Shield ($2,000) already covers, so Shield stays the better all-round pick and Mirror is the
+ * cheap punish for a table that has a known thief. It is spent whether or not it triggers.
+ *
+ * Spoils ($1,800): when you win a duel as a duelist, loot 10% of the loser's remaining coins on top
+ * of the pool. It only pays back its cost once the loser still holds about $18,000 or you win
+ * repeatedly, so it favours leaders pressing an advantage and does nothing for a bystander. It is
+ * spent on use, only fires on a real (non-void) win, and a Shield does not stop it: it is a duel
+ * prize, not a theft item.
+ */
 
 export interface ItemInfo {
   name: string;
@@ -255,6 +277,28 @@ export function itemInfo(id: ItemId, costs: Record<ItemId, number> = DEFAULT_ITE
           `Costs ${c(costs.insurance)}.`,
           `When you lose a duel you wagered on, the bank pays you back ${r.insuranceRefund}% of your wager.`,
           "Spent after paying out once. Duels with no wager leave it untouched.",
+        ],
+      };
+    case "mirror":
+      return {
+        name: ITEM_NAMES.mirror,
+        short: "Reflects the next Pickpocket aimed at you back at the thief.",
+        when: "Works automatically while you hold it.",
+        lines: [
+          `Costs ${c(costs.mirror)}.`,
+          `The next Pickpocket aimed at you steals nothing from you. Instead you take ${r.mirrorReflect}% of the thief's coins.`,
+          "A Shield is checked first. Mirror does nothing against Bombs or Nukes.",
+        ],
+      };
+    case "spoils":
+      return {
+        name: ITEM_NAMES.spoils,
+        short: `Win a duel and loot ${r.spoilsLoot}% of the loser's remaining coins.`,
+        when: "Works automatically the next time you win a duel as a duelist.",
+        lines: [
+          `Costs ${c(costs.spoils)}.`,
+          `After a duel you win, you also take ${r.spoilsLoot}% of what the loser has left.`,
+          "Spent on use. A void duel leaves it untouched.",
         ],
       };
   }

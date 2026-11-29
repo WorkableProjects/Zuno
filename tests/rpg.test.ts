@@ -17,6 +17,7 @@ import {
   type RpgState,
 } from "../src/games/rpg/rpgEngine";
 import { DEFAULT_ITEM_COSTS, itemInfo } from "../src/game-files/schema/rpg";
+import { LOCAL_MAX_PLAYERS, challengeLocal, closeOverlay, createLocalSession, nextTurn, playRoundLocal, validateLocalNames } from "../src/games/rpg/rpgLocal";
 import { canStart, moveInOrder, orderedPlayers, rpgMoveToAction, rpgPrivate, toRpgOnline } from "../src/games/rpg/rpgLobby";
 
 const ids = ["a", "b", "c", "d"];
@@ -718,5 +719,126 @@ describe("new items", () => {
   });
   it("maps the pickpocket move", () => {
     expect(rpgMoveToAction({ type: "pickpocket", target: "c" }, "me")).toEqual({ type: "usePickpocket", by: "me", target: "c" });
+  });
+});
+
+describe("mirror and spoils", () => {
+  const rich = (n = 4) => atSelect(n, 10000);
+  const give = (s: RpgState, id: string, items: RpgState["inventory"][string]): RpgState => ({ ...s, inventory: { ...s.inventory, [id]: items } });
+  const aWins = (s: RpgState) => {
+    s = ticks(toBetting(s, "b", 1000), 20);
+    for (let r = 0; r < 3; r++) s = ticks(pickBoth(s, "rock", "scissors"), 3);
+    return s;
+  };
+
+  it("Mirror reflects a Pickpocket: the thief pays 15% of their own coins to the target", () => {
+    const s = run(give(give(rich(), "b", ["pickpocket"]), "c", ["mirror"]), { type: "usePickpocket", by: "b", target: "c" });
+    expect(coins(s, "c")).toBe(11500);
+    expect(coins(s, "b")).toBe(8500);
+    expect(s.inventory.b).toEqual([]);
+    expect(s.inventory.c).toEqual([]);
+    expect(s.event?.kind).toBe("mirror");
+  });
+  it("Shield is checked before Mirror, and Mirror survives", () => {
+    const s = run(give(give(rich(), "b", ["pickpocket"]), "c", ["shield", "mirror"]), { type: "usePickpocket", by: "b", target: "c" });
+    expect(coins(s, "c")).toBe(10000);
+    expect(s.inventory.c).toEqual(["mirror"]);
+  });
+  it("Mirror does nothing against a bomb", () => {
+    let s = run(give(give(rich(), "a", ["bomb"]), "b", ["mirror"]), { type: "useBomb", by: "a", target: "b", wire: 0 });
+    s = run(s, { type: "cutWire", by: "b", wire: 1 });
+    expect(coins(s, "b")).toBe(1000);
+    expect(s.inventory.b).toEqual(["mirror"]);
+  });
+  it("Spoils loots 10% of the loser's remaining coins on a win, then is spent", () => {
+    const s = aWins(give(rich(), "a", ["spoils"]));
+    expect(s.phase).toBe("results");
+    expect(coins(s, "a")).toBe(11900);
+    expect(coins(s, "b")).toBe(8100);
+    expect(s.inventory.a).toEqual([]);
+    expect(s.result?.delta.a).toBe(1900);
+    expect(s.event?.kind).toBe("spoils");
+  });
+  it("Spoils is kept when its holder loses, and a bystander holder is untouched", () => {
+    const lost = aWins(give(rich(), "b", ["spoils"]));
+    expect(coins(lost, "b")).toBe(9000);
+    expect(lost.inventory.b).toEqual(["spoils"]);
+    const bystander = aWins(give(rich(), "c", ["spoils"]));
+    expect(bystander.inventory.c).toEqual(["spoils"]);
+    expect(coins(bystander, "c")).toBe(10000);
+  });
+  it("can be bought, and have costs validated", () => {
+    const s = run(rich(), { type: "buy", by: "a", item: "mirror" }, { type: "buy", by: "a", item: "spoils" });
+    expect(s.inventory.a).toEqual(["mirror", "spoils"]);
+    expect(coins(s, "a")).toBe(10000 - DEFAULT_ITEM_COSTS.mirror - DEFAULT_ITEM_COSTS.spoils);
+    const f = JSON.parse(JSON.stringify(blankRpgFile())) as Record<string, any>;
+    f.settings.itemCosts.mirror = 50;
+    expect(validateRpg(f).ok).toBe(false);
+    f.settings.itemCosts.mirror = 900;
+    f.settings.itemCosts.spoils = 2000;
+    expect(validateRpg(f).ok).toBe(true);
+    expect(itemInfo("mirror").lines.join(" ")).toContain("15%");
+    expect(itemInfo("spoils").lines.join(" ")).toContain("10%");
+  });
+});
+
+describe("local pass-and-play", () => {
+  const names = ["Ada", "Bo", "Cy"];
+  const playDuel = (s: RpgState, first: Choice, second: Choice) => {
+    const d = s.duel!;
+    return closeOverlay(playRoundLocal(s, { id: d.challenger, choice: first }, { id: d.challengee, choice: second }));
+  };
+
+  it("validates 2 to 6 distinct names", () => {
+    expect(validateLocalNames(["A", "B"])).toEqual([]);
+    expect(validateLocalNames(["A"])[0]).toMatch(/at least 2/);
+    expect(validateLocalNames(["A", "B", "C", "D", "E", "F", "G"]).join(" ")).toMatch(/At most 6/);
+    expect(LOCAL_MAX_PLAYERS).toBe(6);
+    expect(validateLocalNames(["A", " "]).join(" ")).toMatch(/needs a name/);
+    expect(validateLocalNames(["Ada", "ada"]).join(" ")).toMatch(/share a name/);
+  });
+  it("starts past the countdown with the shop closed", () => {
+    const s = createLocalSession(names, 1000);
+    expect(s.phase).toBe("select");
+    expect(s.settings.items).toBe(false);
+    expect(s.players.map((p) => p.coins)).toEqual([1000, 1000, 1000]);
+    expect(run(s, { type: "buy", by: "p1", item: "shield" })).toBe(s);
+  });
+  it("skips betting and lands in round one with the wager held", () => {
+    const s = challengeLocal(createLocalSession(names, 1000), "p2", 300);
+    expect(s.phase).toBe("duel");
+    expect(s.duel?.round).toBe(1);
+    expect(coins(s, "p1")).toBe(700);
+    expect(coins(s, "p2")).toBe(700);
+    expect(challengeLocal(s, "p3", 0)).toBe(s);
+  });
+  it("rejects bad wagers and self-challenges", () => {
+    const s = createLocalSession(names, 1000);
+    expect(challengeLocal(s, "p1", 0)).toBe(s);
+    expect(challengeLocal(s, "p2", 5000)).toBe(s);
+  });
+  it("plays a duel to three wins, pays out and moves the turn on", () => {
+    let s = challengeLocal(createLocalSession(names, 1000), "p2", 500);
+    s = playDuel(s, "rock", "scissors");
+    expect(s.duel?.score.p1).toBe(1);
+    s = playDuel(s, "rock", "rock");
+    expect(s.duel?.round).toBe(3);
+    s = playDuel(s, "paper", "rock");
+    s = playDuel(s, "scissors", "paper");
+    expect(s.phase).toBe("results");
+    expect(coins(s, "p1")).toBe(1500);
+    expect(coins(s, "p2")).toBe(500);
+    s = nextTurn(s);
+    expect(s.phase).toBe("select");
+    expect(s.players[s.active].id).toBe("p2");
+  });
+  it("ends with one player holding everything", () => {
+    let s = createLocalSession(["Ada", "Bo"], 100);
+    s = challengeLocal(s, "p2", 100);
+    for (let i = 0; i < 3; i++) s = playDuel(s, "rock", "scissors");
+    s = nextTurn(s);
+    expect(s.phase).toBe("over");
+    expect(standings(s)[0].id).toBe("p1");
+    expect(s.endedEarly).toBe(false);
   });
 });
