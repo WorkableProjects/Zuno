@@ -3,8 +3,8 @@
  * and validated. UI code calls these and then saves. Random rolls take an rng so tests can be deterministic.
  */
 import {
-  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FEATS, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
-  petXpFor, xpForLevel, type Biome, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
+  petXpFor, xpForLevel, type Biome, type EggDef, type PetVariant, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
 } from "./twData";
 
 export type Rng = () => number;
@@ -23,6 +23,7 @@ export interface Pet {
   name: string;
   level: number;
   xp: number;
+  variant: PetVariant;
 }
 export interface Catch {
   uid: string;
@@ -68,6 +69,9 @@ export interface TwStats {
   treasure: number;
   heaviest: number;
   tourneyWins: number;
+  hatched: number;
+  enchantRolls: number;
+  machineWins: number;
 }
 export interface TwSettings {
   sfx: boolean;
@@ -100,7 +104,8 @@ export interface TwSave {
   bait: Record<string, number>;
   activeBait: string | null;
   pets: Pet[];
-  activePet: string | null;
+  /** pets fishing with you, up to petSlots() */
+  activePets: string[];
   eggs: string[];
   boat: number;
   biome: string;
@@ -122,9 +127,15 @@ export interface TwSave {
   tournament: Tournament | null;
   log: string[];
   settings: TwSettings;
+  /** harbour upgrades (coins), kept through rebirth */
+  upgrades: Record<string, number>;
+  /** legacy tree (pearls), never resets */
+  legacy: Record<string, number>;
+  pearls: number;
+  rebirths: number;
 }
 
-export const TW_SAVE_VERSION = 1;
+export const TW_SAVE_VERSION = 2;
 
 // ---------------------------------------------------------------------------
 // Lookups
@@ -143,8 +154,14 @@ export function activeRod(s: TwSave): Rod {
   return s.rods.find((r) => r.id === s.activeRod) ?? s.rods[0];
 }
 export function activePet(s: TwSave): Pet | null {
-  return s.pets.find((p) => p.uid === s.activePet) ?? null;
+  return s.pets.find((p) => p.uid === s.activePets[0]) ?? null;
 }
+export function activePetList(s: TwSave): Pet[] {
+  return s.activePets.map((id) => s.pets.find((p) => p.uid === id)).filter((p): p is Pet => !!p);
+}
+export const upg = (s: TwSave, id: string) => s.upgrades[id] ?? 0;
+export const leg = (s: TwSave, id: string) => s.legacy[id] ?? 0;
+export const petSlots = (s: TwSave) => 1 + upg(s, "petslots") + leg(s, "bond");
 
 export function timeOfDay(minute: number): TimeOfDay {
   const h = Math.floor(minute / 60) % 24;
@@ -192,7 +209,7 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     bait: { worm: 20 },
     activeBait: "worm",
     pets: [],
-    activePet: null,
+    activePets: [],
     eggs: [],
     boat: 0,
     biome: "pond",
@@ -206,7 +223,7 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     aquarium: [],
     aquariumSlots: 3,
     aquariumDay: 1,
-    stats: { casts: 0, catches: 0, perfect: 0, snapped: 0, escaped: 0, missed: 0, coinsEarned: 0, treasure: 0, heaviest: 0, tourneyWins: 0 },
+    stats: { casts: 0, catches: 0, perfect: 0, snapped: 0, escaped: 0, missed: 0, coinsEarned: 0, treasure: 0, heaviest: 0, tourneyWins: 0, hatched: 0, enchantRolls: 0, machineWins: 0 },
     feats: [],
     quests: [],
     questDay: 0,
@@ -214,6 +231,10 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     tournament: null,
     log: [],
     settings: { sfx: true, autoJunk: true, reelMode: "hold", assist: 1 },
+    upgrades: {},
+    legacy: {},
+    pearls: 0,
+    rebirths: 0,
   };
   const rod: Rod = { id: uid(s, "rod"), name: "Starter Rod", color: "#a27a4b", parts: { blank: "b_willow", reel: "r_tin", line: "l_cotton", hook: "h_bent" }, enchants: {}, catches: 0 };
   s.rods.push(rod);
@@ -265,11 +286,12 @@ export function setCounts(s: TwSave): Record<string, number> {
   return c;
 }
 
-export function petBonus(s: TwSave, kind: PetBonus): number {
-  const p = activePet(s);
-  if (!p) return 0;
+export function petPower(p: Pet): number {
   const d = petDef(p.def);
-  return d && d.bonus === kind ? d.per * p.level : 0;
+  return d ? d.per * p.level * VARIANT_MULT[p.variant ?? "normal"] : 0;
+}
+export function petBonus(s: TwSave, kind: PetBonus): number {
+  return activePetList(s).reduce((a, p) => a + (petDef(p.def)?.bonus === kind ? petPower(p) : 0), 0);
 }
 
 /** Every bonus that applies right now, with the active rod, gear, perks, pet, bait and weather. */
@@ -304,7 +326,11 @@ export function totals(s: TwSave): Totals {
   t.bite = petBonus(s, "bite");
   t.treasure = petBonus(s, "treasure") + perk(s, "salvager") * 10;
   t.weight = petBonus(s, "weight");
-  t.glass = petBonus(s, "glass") + perk(s, "glassfinder") * 8;
+  t.glass = petBonus(s, "glass") + perk(s, "glassfinder") * 8 + leg(s, "glasswork") * 15;
+  const life = s.rebirths * REBIRTH_BONUS;
+  t.coins += upg(s, "coins") * 5 + leg(s, "tidesoul") * 6 + life;
+  t.xp += upg(s, "xp") * 5 + leg(s, "memory") * 6 + life;
+  t.luck += leg(s, "keeneye") * 2;
   return t;
 }
 
@@ -762,13 +788,6 @@ export function buyBait(s: TwSave, id: string): Buy {
   }
   return r;
 }
-export function buyEgg(s: TwSave, id: string): Buy {
-  const e = EGGS.find((x) => x.id === id);
-  if (!e) return { ok: false, error: "Unknown egg." };
-  const r = spend(s, priceOf(s, e.cost), e.level);
-  if (r.ok) s.eggs.push(id);
-  return r;
-}
 export function buyBoat(s: TwSave, tier: number): Buy {
   const b = BOATS[tier];
   if (!b) return { ok: false, error: "Unknown boat." };
@@ -830,7 +849,7 @@ export function scrapRod(s: TwSave, id: string): Buy {
   if (s.rods.length <= 1) return { ok: false, error: "Keep at least one rod." };
   const rod = s.rods.find((r) => r.id === id);
   if (!rod) return { ok: false, error: "Unknown rod." };
-  const refund = Object.entries(rod.enchants).reduce((a, [eid, lv]) => a + Math.floor(((enchantById(eid)?.cost ?? 0) * lv * (lv + 1)) / 4), 0);
+  const refund = Object.values(rod.enchants).reduce((a, lv) => a + lv * 2, 0);
   s.glass += refund;
   s.rods = s.rods.filter((r) => r.id !== id);
   if (s.activeRod === id) s.activeRod = s.rods[0].id;
@@ -849,27 +868,49 @@ const cleanName = (n: string) => n.replace(/[<>{}]/g, "").trim().slice(0, ROD_NA
 // ---------------------------------------------------------------------------
 // Enchanting
 
-export function enchantCost(id: string, toLevel: number): number {
-  return (enchantById(id)?.cost ?? 99) * toLevel;
+export const enchantLuck = (s: TwSave) => upg(s, "enchantluck") * 0.1;
+export const rollCost = (rod: Rod) => 4 + (enchantSlots(rod) - 1) * 3;
+
+/** What the altar can roll onto this rod in place of `replace` (or an empty slot), with odds after luck. */
+export function enchantPool(s: TwSave, rod: Rod, replace: string | null): Array<[string, number]> {
+  const others = Object.keys(rod.enchants).filter((id) => id !== replace);
+  const luck = enchantLuck(s);
+  const list = ENCHANTS.filter((e) => e.level <= s.level && !others.includes(e.id) && !e.clash?.some((c) => others.includes(c)));
+  const raw = list.map((e) => {
+    const r = ENCHANT_RARITY[e.id] ?? "common";
+    return [e.id, RARITY_WEIGHT[r] * (1 + luck * RARITIES.indexOf(r) * 1.5)] as [string, number];
+  });
+  const sum = raw.reduce((a, [, w]) => a + w, 0) || 1;
+  return raw.map(([id, w]) => [id, w / sum]);
 }
-export function enchant(s: TwSave, rodId: string, id: string): Buy {
+
+/**
+ * Rolls a random enchantment into a slot. `replace` is the enchantment id in that slot, or null for an empty
+ * slot. Costs Sea Glass. The level is random too: each step up is a coin flip that luck tilts.
+ */
+export function rollEnchant(s: TwSave, rodId: string, replace: string | null, rng: Rng = Math.random): { ok: true; id: string; level: number } | { ok: false; error: string } {
   const rod = s.rods.find((r) => r.id === rodId);
-  const e = enchantById(id);
-  if (!rod || !e) return { ok: false, error: "Pick a rod and an enchantment." };
-  if (s.level < e.level) return { ok: false, error: `Reach level ${e.level} first.` };
-  const cur = rod.enchants[id] ?? 0;
-  if (cur >= e.max) return { ok: false, error: `${e.name} is already at its highest level.` };
-  const clash = e.clash?.find((c) => (rod.enchants[c] ?? 0) > 0);
-  if (clash) return { ok: false, error: `${e.name} can't share a rod with ${enchantById(clash)?.name}.` };
-  const slots = Object.keys(rod.enchants).length;
-  if (cur === 0 && slots >= enchantSlots(rod)) return { ok: false, error: `This rod holds ${enchantSlots(rod)} enchantments. Better blanks hold more.` };
-  const cost = enchantCost(id, cur + 1);
-  if (s.glass < cost) return { ok: false, error: `You need ${cost} Sea Glass.` };
+  if (!rod) return { ok: false, error: "Pick a rod." };
+  if (replace && !rod.enchants[replace]) return { ok: false, error: "That slot is empty." };
+  if (!replace && Object.keys(rod.enchants).length >= enchantSlots(rod)) return { ok: false, error: "Every slot is full. Pick one to reroll." };
+  const pool = enchantPool(s, rod, replace);
+  if (!pool.length) return { ok: false, error: "Nothing can be rolled here yet." };
+  const cost = rollCost(rod);
+  if (s.glass < cost) return { ok: false, error: `A roll costs ${cost} Sea Glass.` };
   s.glass -= cost;
-  rod.enchants[id] = cur + 1;
+  const id = pick(pool, rng);
+  const e = enchantById(id)!;
+  let level = 1;
+  const up = Math.min(0.75, 0.32 + enchantLuck(s) * 0.25);
+  while (level < e.max && rng() < up) level++;
+  if (replace) delete rod.enchants[replace];
+  rod.enchants[id] = level;
+  s.stats.enchantRolls++;
   award(s, "enchanter");
-  return { ok: true };
+  if (RARITIES.indexOf(ENCHANT_RARITY[id] ?? "common") >= 4) logLine(s, `Rolled ${e.name} ${level} on the ${rod.name}`);
+  return { ok: true, id, level };
 }
+
 export function enchantSlots(rod: Rod): number {
   const lv = partById(rod.parts.blank)?.level ?? 1;
   return lv >= 40 ? 4 : lv >= 20 ? 3 : lv >= 8 ? 2 : 1;
@@ -877,28 +918,112 @@ export function enchantSlots(rod: Rod): number {
 export function disenchant(s: TwSave, rodId: string, id: string): void {
   const rod = s.rods.find((r) => r.id === rodId);
   if (!rod || !rod.enchants[id]) return;
-  const lv = rod.enchants[id];
-  s.glass += Math.floor((enchantCost(id, 1) * lv * (lv + 1)) / 4);
+  s.glass += rod.enchants[id];
   delete rod.enchants[id];
 }
 
 // ---------------------------------------------------------------------------
 // Pets
 
-export function hatch(s: TwSave, eggIndex: number, rng: Rng = Math.random): Pet | null {
-  const id = s.eggs[eggIndex];
-  const egg = EGGS.find((e) => e.id === id);
-  if (!egg) return null;
-  s.eggs.splice(eggIndex, 1);
-  const defId = pick(Object.entries(egg.table) as Array<[string, number]>, rng);
+/** Luck multiplier for eggs: each step lifts every rarity above common. */
+export const eggLuck = (s: TwSave) => upg(s, "eggluck") * 0.12 + leg(s, "hatchery") * 0.15;
+export const shinyOdds = (s: TwSave) => SHINY_ODDS * (1 + upg(s, "shiny") * 0.4);
+export const maxHatch = (s: TwSave) => [1, 3, 8][upg(s, "multihatch")] ?? 1;
+
+/** Odds for each pet in an egg after luck, as fractions that add up to 1. */
+export function eggOdds(s: TwSave, egg: EggDef): Array<[string, number]> {
+  const luck = eggLuck(s);
+  const raw = Object.entries(egg.table).map(([id, w]) => [id, w * (1 + luck * RARITIES.indexOf(petDef(id)?.rarity ?? "common"))] as [string, number]);
+  const sum = raw.reduce((a, [, w]) => a + w, 0);
+  return raw.map(([id, w]) => [id, w / sum]);
+}
+
+function rollPet(s: TwSave, egg: EggDef, rng: Rng): Pet {
+  const defId = pick(eggOdds(s, egg), rng);
   const d = petDef(defId)!;
-  const pet: Pet = { uid: uid(s, "pet"), def: d.id, name: d.name, level: 1, xp: 0 };
+  const variant: PetVariant = rng() < shinyOdds(s) ? "shiny" : "normal";
+  const pet: Pet = { uid: uid(s, "pet"), def: d.id, name: d.name, level: 1, xp: 0, variant };
   s.pets.push(pet);
-  if (!s.activePet) s.activePet = pet.uid;
+  s.stats.hatched++;
+  if (s.activePets.length < petSlots(s)) s.activePets.push(pet.uid);
   award(s, "pet");
-  logLine(s, `Hatched a ${d.name}`);
+  if (variant === "shiny" || RARITIES.indexOf(d.rarity) >= 4) logLine(s, `Hatched a ${variant === "shiny" ? "shiny " : ""}${d.name}`);
   return pet;
 }
+
+/** Hatches an egg you already own (from a chest or tournament). */
+export function hatch(s: TwSave, eggIndex: number, rng: Rng = Math.random): Pet | null {
+  const egg = EGGS.find((e) => e.id === s.eggs[eggIndex]);
+  if (!egg || s.pets.length >= PET_STORAGE) return null;
+  s.eggs.splice(eggIndex, 1);
+  return rollPet(s, egg, rng);
+}
+
+/** Buys and opens `count` eggs at once, PS99 style. Returns the pets, or an error. */
+export function openEggs(s: TwSave, eggId: string, count: number, rng: Rng = Math.random): { ok: true; pets: Pet[] } | { ok: false; error: string } {
+  const egg = EGGS.find((e) => e.id === eggId);
+  if (!egg) return { ok: false, error: "Unknown egg." };
+  const n = Math.max(1, Math.min(count, maxHatch(s)));
+  if (s.level < egg.level) return { ok: false, error: `Reach level ${egg.level} first.` };
+  if (s.pets.length + n > PET_STORAGE) return { ok: false, error: `Your pet house holds ${PET_STORAGE}. Release or combine some pets first.` };
+  const cost = priceOf(s, egg.cost) * n;
+  if (s.coins < cost) return { ok: false, error: "Not enough coins." };
+  s.coins -= cost;
+  const pets: Pet[] = [];
+  for (let i = 0; i < n; i++) pets.push(rollPet(s, egg, rng));
+  return { ok: true, pets };
+}
+
+export const machineChance = (s: TwSave, n: number) => Math.min(1, n * (MACHINE_PER_PET + upg(s, "machine") * 0.04));
+
+/**
+ * Golden and rainbow machines: feed 1 to 10 pets of the same kind (normal for golden, golden for rainbow).
+ * Each pet adds to the chance; all of them are used up either way, and success gives one upgraded pet.
+ */
+export function useMachine(s: TwSave, uids: string[], rng: Rng = Math.random): { ok: true; success: boolean; pet: Pet | null } | { ok: false; error: string } {
+  const pets = uids.map((id) => s.pets.find((p) => p.uid === id)).filter((p): p is Pet => !!p);
+  if (!pets.length || pets.length !== uids.length) return { ok: false, error: "Pick some pets." };
+  if (pets.length > MACHINE_MAX_PETS) return { ok: false, error: `Up to ${MACHINE_MAX_PETS} pets at a time.` };
+  const def = pets[0].def;
+  const from = pets[0].variant;
+  if (from !== "normal" && from !== "golden") return { ok: false, error: "Only normal or golden pets go in a machine." };
+  if (pets.some((p) => p.def !== def || p.variant !== from)) return { ok: false, error: "All pets must be the same kind and variant." };
+  const chance = machineChance(s, pets.length);
+  const level = Math.max(...pets.map((p) => p.level));
+  const wasActive = pets.some((p) => s.activePets.includes(p.uid));
+  s.pets = s.pets.filter((p) => !uids.includes(p.uid));
+  s.activePets = s.activePets.filter((id) => !uids.includes(id));
+  if (rng() >= chance) return { ok: true, success: false, pet: null };
+  const d = petDef(def)!;
+  const pet: Pet = { uid: uid(s, "pet"), def, name: d.name, level, xp: 0, variant: from === "normal" ? "golden" : "rainbow" };
+  s.pets.push(pet);
+  s.stats.machineWins++;
+  if (wasActive || s.activePets.length < petSlots(s)) s.activePets.push(pet.uid);
+  logLine(s, `Made a ${pet.variant} ${d.name}`);
+  return { ok: true, success: true, pet };
+}
+
+export function releasePet(s: TwSave, petUid: string): number {
+  const p = s.pets.find((x) => x.uid === petUid);
+  if (!p) return 0;
+  const coins = Math.round(40 * Math.pow(3, RARITIES.indexOf(petDef(p.def)?.rarity ?? "common")) * VARIANT_MULT[p.variant] + p.level * 10);
+  s.pets = s.pets.filter((x) => x.uid !== petUid);
+  s.activePets = s.activePets.filter((id) => id !== petUid);
+  s.coins += coins;
+  return coins;
+}
+
+export function togglePet(s: TwSave, petUid: string): string | null {
+  if (s.activePets.includes(petUid)) {
+    s.activePets = s.activePets.filter((id) => id !== petUid);
+    return null;
+  }
+  if (!s.pets.some((p) => p.uid === petUid)) return "Unknown pet.";
+  if (s.activePets.length >= petSlots(s)) return `You can bring ${petSlots(s)} pet${petSlots(s) > 1 ? "s" : ""}. Unlock more slots in Upgrades.`;
+  s.activePets.push(petUid);
+  return null;
+}
+
 export function feedPet(s: TwSave, petUid: string, catchUids: string[]): number {
   const pet = s.pets.find((p) => p.uid === petUid);
   if (!pet) return 0;
@@ -912,8 +1037,7 @@ export function feedPet(s: TwSave, petUid: string, catchUids: string[]): number 
   return xp;
 }
 function feedPetPassive(s: TwSave, xp: number) {
-  const p = activePet(s);
-  if (p) givePetXp(p, xp);
+  for (const p of activePetList(s)) givePetXp(p, xp);
 }
 function givePetXp(p: Pet, xp: number) {
   p.xp += xp;
@@ -1028,4 +1152,56 @@ export function finishTournament(s: TwSave): TourneyResult | null {
 
 export function netWorth(s: TwSave): number {
   return s.coins + s.bucket.reduce((a, c) => a + catchValue(s, c), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Upgrades, rebirth and the legacy tree
+
+export function buyUpgrade(s: TwSave, id: string): Buy {
+  const u = UPGRADES.find((x) => x.id === id);
+  if (!u) return { ok: false, error: "Unknown upgrade." };
+  const lv = upg(s, id);
+  if (lv >= u.max) return { ok: false, error: "Already maxed." };
+  const cost = u.cost(lv);
+  if (s.coins < cost) return { ok: false, error: "Not enough coins." };
+  s.coins -= cost;
+  s.upgrades[id] = lv + 1;
+  return { ok: true };
+}
+
+export const pearlsForRebirth = (s: TwSave) => Math.max(0, Math.floor((s.level - REBIRTH_LEVEL) / 5) + 3 + Math.floor(Object.keys(s.dex).length / 15));
+
+/** Retire to the lighthouse: level, coins, skills and boat reset; rods, pets, gear, Fishdex, aquarium and upgrades stay. */
+export function rebirth(s: TwSave, rng: Rng = Math.random): Buy & { pearls?: number } {
+  if (s.level < REBIRTH_LEVEL) return { ok: false, error: `Reach level ${REBIRTH_LEVEL} to rebirth.` };
+  if (s.tournament) return { ok: false, error: "Finish the tournament first." };
+  const pearls = pearlsForRebirth(s);
+  s.pearls += pearls;
+  s.rebirths++;
+  s.level = 1;
+  s.xp = 0;
+  s.perks = {};
+  s.perkPoints = 0;
+  s.coins = 100 + leg(s, "purse") * 500;
+  if (!leg(s, "harbourmaster")) {
+    s.boat = 0;
+    s.biome = "pond";
+  }
+  s.questDay = 0;
+  refreshDaily(s, rng);
+  logLine(s, `Rebirth ${s.rebirths}: +${pearls} Pearls`);
+  return { ok: true, pearls };
+}
+
+export function buyLegacy(s: TwSave, id: string): Buy {
+  const p = LEGACY.find((x) => x.id === id);
+  if (!p) return { ok: false, error: "Unknown perk." };
+  const lv = leg(s, id);
+  if (lv >= p.max) return { ok: false, error: "Already maxed." };
+  if (p.needs && leg(s, p.needs) < 1) return { ok: false, error: `Learn ${LEGACY.find((x) => x.id === p.needs)?.name} first.` };
+  const cost = p.cost(lv);
+  if (s.pearls < cost) return { ok: false, error: `Needs ${cost} Pearls.` };
+  s.pearls -= cost;
+  s.legacy[id] = lv + 1;
+  return { ok: true };
 }

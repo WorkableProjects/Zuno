@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
-import { biomeById, fightParams, gearById, petDef, rollHook, type FightParams, type Hooked, type TwSave } from "./twEngine";
+import { activePetList, biomeById, fightParams, gearById, petDef, rollHook, type FightParams, type Hooked, type TwSave } from "./twEngine";
 import { tw } from "./twSfx";
 
 type Phase = "idle" | "charge" | "wait" | "bite" | "reel" | "done";
@@ -273,9 +273,14 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused }: Props) 
     const coat = s.equipped.vest ? gearById(s.equipped.vest)?.color ?? null : null;
     const bend = m.phase === "reel" ? Math.min(1, m.tension) : m.phase === "bite" ? 0.5 : m.phase === "charge" ? -m.power * 0.4 : 0;
     const tip = drawAngler(ctx, w, h, rodColor, bend, hat, coat, horizon);
-    const pet = s.activePet ? s.pets.find((p) => p.uid === s.activePet) : null;
-    const pd = pet ? petDef(pet.def) : undefined;
-    if (pd) drawPet(ctx, pd, w * 0.05 + 10, h * horizon + 28 * (Math.min(w, h) / 420), Math.min(w, h) * 0.11, m.t * 3);
+    activePetList(s).forEach((pet, i) => {
+      const pd = petDef(pet.def);
+      if (!pd) return;
+      const sz = Math.min(w, h) * (i ? 0.08 : 0.11);
+      const px = i === 0 ? w * 0.05 + 10 : w * 0.2 + i * sz * 0.9;
+      const py = i === 0 ? h * horizon + 28 * (Math.min(w, h) / 420) : h * horizon + 22 * (Math.min(w, h) / 420);
+      drawPet(ctx, pd, px, py, sz, m.t * 3 + i, pet.variant);
+    });
     const waterY = h * horizon;
     if (m.phase === "wait" || m.phase === "bite") {
       const bx = m.castX * w;

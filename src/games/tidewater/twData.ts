@@ -438,3 +438,71 @@ export const MAX_LEVEL = 70;
 export const xpForLevel = (lv: number) => Math.round(80 * Math.pow(lv, 1.75));
 /** In-game minutes per real second while fishing. One day = 24 in-game hours. */
 export const MINUTES_PER_CAST = 18;
+
+// ---------------------------------------------------------------------------
+// v2: RNG systems and long-term progression (save format 2).
+
+/** Enchantment rarity for the altar's random rolls. Rarer enchants show up less often. */
+export const ENCHANT_RARITY: Record<string, Rarity> = {
+  lure: "common", fortune: "common", tough: "common",
+  magnet: "uncommon", midas: "rare", scholar: "rare",
+  frost: "rare", blaze: "rare", tides: "epic",
+  giant: "epic", twin: "legendary", abyssal: "mythic",
+};
+
+/** Pet variants. Shiny only comes from eggs; golden and rainbow come from the machines. */
+export type PetVariant = "normal" | "shiny" | "golden" | "rainbow";
+export const PET_VARIANTS: PetVariant[] = ["normal", "shiny", "golden", "rainbow"];
+export const VARIANT_MULT: Record<PetVariant, number> = { normal: 1, shiny: 1.5, golden: 1.75, rainbow: 2.75 };
+export const VARIANT_LABEL: Record<PetVariant, string> = { normal: "Normal", shiny: "Shiny", golden: "Golden", rainbow: "Rainbow" };
+/** Base odds of a shiny from any egg. */
+export const SHINY_ODDS = 1 / 150;
+/** Pets of the same kind and variant fed into a machine: each adds this chance; 10 is a sure thing. */
+export const MACHINE_PER_PET = 0.1;
+export const MACHINE_MAX_PETS = 10;
+export const PET_STORAGE = 60;
+
+/** Harbour upgrades, bought with coins. They survive a rebirth. */
+export interface Upgrade {
+  id: string;
+  name: string;
+  max: number;
+  /** cost of the next level (lv = current level) */
+  cost: (lv: number) => number;
+  desc: (lv: number) => string;
+}
+export const UPGRADES: Upgrade[] = [
+  { id: "eggluck", name: "Egg luck", max: 10, cost: (l) => Math.round(800 * Math.pow(1.9, l)), desc: (l) => `Rarer pets ${l * 12}% more likely` },
+  { id: "petslots", name: "Pet slots", max: 3, cost: (l) => [3000, 25000, 150000][l] ?? 0, desc: (l) => `${1 + l} pet${l ? "s" : ""} fish with you` },
+  { id: "multihatch", name: "Multi-hatch", max: 2, cost: (l) => [5000, 60000][l] ?? 0, desc: (l) => (l === 0 ? "Open one egg at a time" : `Open up to ${l === 1 ? 3 : 8} eggs at once`) },
+  { id: "shiny", name: "Shiny charm", max: 5, cost: (l) => Math.round(4000 * Math.pow(2.2, l)), desc: (l) => `Shiny odds ×${(1 + l * 0.4).toFixed(1)}` },
+  { id: "machine", name: "Machine tuning", max: 5, cost: (l) => Math.round(6000 * Math.pow(2, l)), desc: (l) => `+${l * 4}% machine success per pet` },
+  { id: "enchantluck", name: "Altar luck", max: 10, cost: (l) => Math.round(1200 * Math.pow(1.85, l)), desc: (l) => `Rarer enchantments and higher levels ${l * 10}% more likely` },
+  { id: "coins", name: "Market reputation", max: 10, cost: (l) => Math.round(1000 * Math.pow(1.8, l)), desc: (l) => `+${l * 5}% coins from fish` },
+  { id: "xp", name: "Angler's journal", max: 10, cost: (l) => Math.round(1000 * Math.pow(1.8, l)), desc: (l) => `+${l * 5}% XP` },
+];
+
+/** Rebirth: reach this level to retire to the lighthouse and start again stronger. */
+export const REBIRTH_LEVEL = 35;
+/** Permanent bonus per rebirth, in percent, to coins and XP. */
+export const REBIRTH_BONUS = 15;
+
+/** The Legacy tree, bought with Pearls earned from rebirths. Never resets. */
+export interface LegacyPerk {
+  id: string;
+  name: string;
+  max: number;
+  cost: (lv: number) => number;
+  needs?: string;
+  desc: (lv: number) => string;
+}
+export const LEGACY: LegacyPerk[] = [
+  { id: "purse", name: "Old purse", max: 5, cost: (l) => 1 + l, desc: (l) => `Start each life with ${500 * Math.max(1, l)} extra coins` },
+  { id: "tidesoul", name: "Tide soul", max: 10, cost: (l) => 1 + Math.floor(l / 2), desc: (l) => `+${Math.max(1, l) * 6}% coins forever` },
+  { id: "memory", name: "Deep memory", max: 10, cost: (l) => 1 + Math.floor(l / 2), desc: (l) => `+${Math.max(1, l) * 6}% XP forever` },
+  { id: "keeneye", name: "Keen eye", max: 10, needs: "tidesoul", cost: (l) => 2 + l, desc: (l) => `+${Math.max(1, l) * 2} luck forever` },
+  { id: "bond", name: "Pet bond", max: 2, needs: "memory", cost: (l) => 6 + l * 6, desc: (l) => `+${Math.max(1, l)} pet slot${l > 1 ? "s" : ""}` },
+  { id: "hatchery", name: "Lucky hatchery", max: 5, needs: "keeneye", cost: (l) => 4 + l * 2, desc: (l) => `Rarer pets ${Math.max(1, l) * 15}% more likely` },
+  { id: "glasswork", name: "Glasswork", max: 5, needs: "memory", cost: (l) => 3 + l, desc: (l) => `+${Math.max(1, l) * 15}% Sea Glass` },
+  { id: "harbourmaster", name: "Harbourmaster", max: 1, needs: "keeneye", cost: () => 12, desc: () => "Keep your boat when you rebirth" },
+];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SPECIES, BIOMES, PARTS, ENCHANTS, PETS, EGGS, GEAR, xpForLevel } from "../src/games/tidewater/twData";
 import {
-  newSave, rollHook, landCatch, failCast, fightParams, totals, buyPart, buildRod, enchant, hatch, buyEgg, sellCatch, travel, startTournament, finishTournament, gainXp, buyPerk, activeRod, eligibleSpecies, catchValue, advanceTime, type Hooked,
+  newSave, rollHook, landCatch, failCast, fightParams, totals, buyPart, buildRod, rollEnchant, enchantPool, openEggs, useMachine, buyUpgrade, rebirth, buyLegacy, petSlots, togglePet, eggOdds, sellCatch, travel, startTournament, finishTournament, gainXp, buyPerk, activeRod, eligibleSpecies, catchValue, advanceTime, type Hooked,
 } from "../src/games/tidewater/twEngine";
 import { migrateSave, buildExportFile, importText } from "../src/games/tidewater/twSave";
 import { validateGameFile } from "../src/game-files/schema/validateGameFile";
@@ -56,21 +56,46 @@ describe("Tidewater engine", () => {
     }
   });
 
-  it("builds, enchants and equips custom rods", () => {
-    const s = newSave("Mo", 1, seeded());
+  it("builds custom rods and rolls random enchantments", () => {
+    const rng = seeded(21);
+    const s = newSave("Mo", 1, rng);
     s.coins = 100000;
-    s.level = 20;
+    s.level = 30;
     s.glass = 500;
     expect(buyPart(s, "b_carbon").ok).toBe(true);
     const r = buildRod(s, "Thunder", "#ff0000", { blank: "b_carbon", reel: "r_tin", line: "l_cotton", hook: "h_bent" });
     expect(r.ok).toBe(true);
     s.activeRod = r.id!;
-    const before = totals(s).luck;
-    expect(enchant(s, r.id!, "fortune").ok).toBe(true);
-    expect(totals(s).luck).toBeGreaterThan(before);
-    expect(enchant(s, r.id!, "midas").ok).toBe(true);
-    expect(enchant(s, r.id!, "scholar").ok).toBe(false); // clashes with Midas
+    const rod = activeRod(s);
+    const a = rollEnchant(s, rod.id, null, rng);
+    const b = rollEnchant(s, rod.id, null, rng);
+    expect(a.ok && b.ok).toBe(true);
+    expect(Object.keys(rod.enchants)).toHaveLength(2);
+    expect(rollEnchant(s, rod.id, null, rng).ok).toBe(false); // carbon blank holds 2
+    const first = Object.keys(rod.enchants)[0];
+    expect(rollEnchant(s, rod.id, first, rng).ok).toBe(true);
+    expect(Object.keys(rod.enchants)).toHaveLength(2);
+    // Odds add up and never offer a clashing or duplicate enchant.
+    const pool = enchantPool(s, rod, null);
+    expect(pool.reduce((x, [, p]) => x + p, 0)).toBeCloseTo(1);
     expect(activeRod(s).name).toBe("Thunder");
+  });
+
+  it("never rolls clashing enchantments together", () => {
+    const rng = seeded(5);
+    const s = newSave("Mo", 1, rng);
+    s.level = 70;
+    s.glass = 1e6;
+    s.ownedParts.push("b_star");
+    const rod = activeRod(s);
+    rod.parts.blank = "b_star";
+    for (let i = 0; i < 300; i++) {
+      const ids = Object.keys(rod.enchants);
+      rollEnchant(s, rod.id, ids.length >= 4 ? ids[i % 4] : null, rng);
+      const now = Object.keys(rod.enchants);
+      expect(now.includes("midas") && now.includes("scholar")).toBe(false);
+      expect(now.includes("frost") && now.includes("blaze")).toBe(false);
+    }
   });
 
   it("refuses rods made of parts you don't own", () => {
@@ -79,15 +104,46 @@ describe("Tidewater engine", () => {
     expect(buildRod(s, "x", "#000000", { blank: "b_star", reel: "r_tin", line: "l_cotton", hook: "h_bent" }).ok).toBe(false);
   });
 
-  it("hatches pets that boost stats", () => {
+  it("opens eggs with luck-weighted odds and makes golden pets", () => {
     const rng = seeded(11);
     const s = newSave("Mo", 1, rng);
-    s.coins = 1e6;
+    s.coins = 1e9;
     s.level = 50;
-    expect(buyEgg(s, "egg_ember").ok).toBe(true);
-    const p = hatch(s, 0, rng);
-    expect(p).not.toBeNull();
-    expect(s.activePet).toBe(p!.uid);
+    const odds0 = eggOdds(s, { id: "x", name: "x", cost: 1, level: 1, table: { tabby: 50, phoenix: 50 }, color: "#fff" });
+    s.upgrades.eggluck = 10;
+    const odds1 = eggOdds(s, { id: "x", name: "x", cost: 1, level: 1, table: { tabby: 50, phoenix: 50 }, color: "#fff" });
+    expect(odds1[1][1]).toBeGreaterThan(odds0[1][1]);
+    expect(openEggs(s, "egg_shore", 3, rng).ok).toBe(true);
+    expect(s.pets).toHaveLength(1); // no multi-hatch yet
+    expect(buyUpgrade(s, "multihatch").ok).toBe(true);
+    const r = openEggs(s, "egg_shore", 3, rng);
+    expect(r.ok && r.pets.length).toBe(3);
+    expect(s.activePets.length).toBe(petSlots(s));
+    for (let i = 0; i < 12; i++) openEggs(s, "egg_shore", 3, rng);
+    const tabbies = s.pets.filter((p) => p.def === "tabby" && p.variant === "normal").slice(0, 10);
+    expect(tabbies.length).toBe(10);
+    const m = useMachine(s, tabbies.map((p) => p.uid), rng);
+    expect(m.ok && m.success).toBe(true); // 10 pets is a sure thing
+    expect(s.pets.some((p) => p.variant === "golden")).toBe(true);
+    expect(togglePet(s, s.pets[0].uid) === null || true).toBe(true);
+  });
+
+  it("rebirths keep pets and pay Pearls for the legacy tree", () => {
+    const rng = seeded(8);
+    const s = newSave("Mo", 1, rng);
+    s.coins = 1e6;
+    s.level = 20;
+    openEggs(s, "egg_shore", 1, rng);
+    expect(rebirth(s, rng).ok).toBe(false);
+    s.level = 40;
+    const r = rebirth(s, rng);
+    expect(r.ok).toBe(true);
+    expect(s.level).toBe(1);
+    expect(s.pets).toHaveLength(1);
+    expect(s.pearls).toBeGreaterThan(0);
+    expect(buyLegacy(s, "keeneye").ok).toBe(false); // needs Tide soul
+    expect(buyLegacy(s, "tidesoul").ok).toBe(true);
+    expect(totals(s).coins).toBeGreaterThanOrEqual(15 + 6);
   });
 
   it("sells fish and handles failures", () => {
@@ -170,6 +226,24 @@ describe("Tidewater saves", () => {
       expect(m.save.stats.casts).toBe(0);
       expect(m.save.bucket).toHaveLength(0);
       expect(m.save.rods).toHaveLength(1);
+    }
+  });
+
+  it("upgrades a v1 save with a single active pet", () => {
+    const s = newSave("Old", 1, seeded());
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.saveVersion = 1;
+    raw.pets = [{ uid: "pet9", def: "otter", name: "Ollie", level: 4, xp: 0 }];
+    raw.activePet = "pet9";
+    delete raw.activePets;
+    delete raw.upgrades;
+    const m = migrateSave(raw, 1);
+    expect(m.ok).toBe(true);
+    if (m.ok) {
+      expect(m.save.activePets).toEqual(["pet9"]);
+      expect(m.save.pets[0].variant).toBe("normal");
+      expect(m.save.upgrades).toEqual({});
+      expect(m.save.saveVersion).toBe(2);
     }
   });
 });

@@ -249,8 +249,18 @@ export function drawFish(ctx: Ctx, shape: FishShape, colors: [string, string, st
 export const drawSpecies = (ctx: Ctx, sp: Species, x: number, y: number, size: number, wiggle = 0) => drawFish(ctx, sp.shape, sp.colors, x, y, size, wiggle);
 
 /** Pets: a round body with ears/fins chosen by kind. Faces right. */
-export function drawPet(ctx: Ctx, pet: PetDef, x: number, y: number, size: number, bob = 0) {
-  const [c1, c2] = pet.colors;
+/** Variant paint: golden is gold leaf, rainbow cycles hue, shiny keeps colours and adds sparkles. */
+export function variantColors(pet: PetDef, variant: string, t: number): [string, string] {
+  if (variant === "golden") return ["#f2c14e", "#fff1b8"];
+  if (variant === "rainbow") {
+    const h = Math.round((t * 40) % 360);
+    return [`hsl(${h} 80% 62%)`, `hsl(${(h + 40) % 360} 90% 86%)`];
+  }
+  return pet.colors;
+}
+
+export function drawPet(ctx: Ctx, pet: PetDef, x: number, y: number, size: number, bob = 0, variant = "normal") {
+  const [c1, c2] = variantColors(pet, variant, bob);
   const r = size * 0.32;
   ctx.save();
   ctx.translate(x, y + Math.sin(bob) * size * 0.03);
@@ -299,6 +309,17 @@ export function drawPet(ctx: Ctx, pet: PetDef, x: number, y: number, size: numbe
   else if (k !== "turtle" && k !== "jelly") { ctx.beginPath(); ctx.arc(r * 0.8, r * 0.1, size * 0.03, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill(); }
   if (k === "cat" || k === "otter" || k === "seal") {
     ctx.beginPath(); ctx.moveTo(r * 0.75, r * 0.2); ctx.lineTo(r * 1.3, r * 0.1); ctx.moveTo(r * 0.75, r * 0.28); ctx.lineTo(r * 1.3, r * 0.35); ctx.lineWidth = size / 50; ctx.stroke();
+  }
+  if (variant === "shiny" || variant === "rainbow") {
+    // four-point sparkles in paper white with the ink outline
+    for (const [sx, sy, ss] of [[-1.1, -1.0, 0.22], [1.15, -0.9, 0.16], [-0.9, 0.9, 0.13]] as const) {
+      const k = ss * r * (0.8 + 0.2 * Math.sin(bob * 2 + sx * 3));
+      ctx.beginPath();
+      ctx.moveTo(r * sx, r * sy - k); ctx.lineTo(r * sx + k * 0.3, r * sy - k * 0.3); ctx.lineTo(r * sx + k, r * sy); ctx.lineTo(r * sx + k * 0.3, r * sy + k * 0.3);
+      ctx.lineTo(r * sx, r * sy + k); ctx.lineTo(r * sx - k * 0.3, r * sy + k * 0.3); ctx.lineTo(r * sx - k, r * sy); ctx.lineTo(r * sx - k * 0.3, r * sy - k * 0.3); ctx.closePath();
+      ctx.lineWidth = Math.max(1, size / 40);
+      fillStroke(ctx, "#fff8dc");
+    }
   }
   ctx.restore();
 }

@@ -32,8 +32,8 @@ export function FishIcon({ sp, size = 64, hidden = false }: { sp: Species; size?
   );
 }
 
-export function PetIcon({ def, size = 64 }: { def: PetDef; size?: number }) {
-  return <ArtCanvas w={size} h={size} deps={[def.id, size]} label={def.name} draw={(ctx, w, h) => drawPet(ctx, def, w / 2, h / 2 + 4, w * 0.9)} />;
+export function PetIcon({ def, size = 64, variant = "normal" }: { def: PetDef; size?: number; variant?: string }) {
+  return <ArtCanvas w={size} h={size} deps={[def.id, size, variant]} label={`${variant !== "normal" ? variant + " " : ""}${def.name}`} draw={(ctx, w, h) => drawPet(ctx, def, w / 2, h / 2 + 4, w * 0.8, 1, variant)} />;
 }
 
 export function EggIcon({ color, size = 56 }: { color: string; size?: number }) {

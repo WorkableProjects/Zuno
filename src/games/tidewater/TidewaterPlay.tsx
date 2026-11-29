@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Anchor, BookOpen, Download, Fish, Gem, Map as MapIcon, PawPrint, Save, Settings, Shirt, ShoppingBag, Sparkles, Store, Trophy, Upload, Waves, Wrench, Trash2 } from "lucide-react";
+import { ArrowUpCircle, ArrowLeft, Anchor, BookOpen, Download, Fish, Gem, Map as MapIcon, PawPrint, Save, Settings, Shirt, ShoppingBag, Sparkles, Store, Trophy, Upload, Waves, Wrench, Trash2 } from "lucide-react";
 import type { TidewaterFile } from "../../game-files/schema/tidewater";
 import { gameFontStyle } from "../gameFont";
-import { BIOMES, xpForLevel, MAX_LEVEL } from "./twData";
+import { xpForLevel, MAX_LEVEL } from "./twData";
 import { biomeById, newSave, type TwSave } from "./twEngine";
 import { deleteSave, download, exportFileName, exportText, importText, listSlots, loadSave, migrateSave, writeSave, SLOTS, type SlotInfo } from "./twSave";
-import { Aquarium, Board, Ctx, Dock, Fishdex, Gear, Journal, MapScreen, Market, Pets, Rods, SettingsScreen, Shop, Skills, type TwCtx } from "./twScreens";
-import { ArtCanvas, fmt } from "./twUi";
-import { drawScene, drawSpecies } from "./twArt";
+import { Aquarium, Board, Ctx, Dock, Fishdex, Gear, Journal, MapScreen, Market, Pets, Rods, SettingsScreen, Shop, Skills, Upgrades, type TwCtx } from "./twScreens";
+import { fmt } from "./twUi";
+import { TidewaterVista } from "./TidewaterVista";
 import { SPECIES } from "./twData";
 import "./tidewater.css";
 
@@ -16,20 +16,12 @@ interface Props {
   onExit: () => void;
 }
 
-const NAV: Array<[string, string, typeof Fish]> = [
-  ["dock", "Fish", Waves],
-  ["market", "Market", Store],
-  ["rods", "Rods & magic", Wrench],
-  ["shop", "Shop", ShoppingBag],
-  ["gear", "Gear", Shirt],
-  ["pets", "Pets", PawPrint],
-  ["map", "Map", MapIcon],
-  ["dex", "Fishdex", BookOpen],
-  ["aquarium", "Aquarium", Fish],
-  ["board", "Bounties", Trophy],
-  ["skills", "Skills", Sparkles],
-  ["journal", "Journal", Anchor],
-  ["settings", "Settings", Settings],
+/** Navigation in four plain categories, densest first. */
+const NAV: Array<[string, Array<[string, string, typeof Fish]>]> = [
+  ["Water", [["dock", "Fish", Waves], ["map", "Map", MapIcon], ["board", "Bounties", Trophy]]],
+  ["Catch", [["market", "Market", Store], ["aquarium", "Aquarium", Fish], ["dex", "Fishdex", BookOpen]]],
+  ["Gear & pets", [["rods", "Rods & altar", Wrench], ["pets", "Pets", PawPrint], ["gear", "Gear", Shirt], ["shop", "Shop", ShoppingBag]]],
+  ["Progress", [["skills", "Skills", Sparkles], ["upgrades", "Upgrades", ArrowUpCircle], ["journal", "Journal", Anchor]]],
 ];
 
 type SaveStatus = { kind: "saved" | "unsaved" | "saving" | "error"; error?: string };
@@ -116,15 +108,22 @@ export function TidewaterPlay({ file, onExit }: Props) {
         </header>
         <div className="tw-body">
           <nav className="tw-nav" aria-label="Tidewater">
-            {NAV.map(([id, label, Icon]) => (
-              <button key={id} aria-current={screen === id ? "page" : undefined} onClick={() => setScreen(id)}>
-                <Icon size={16} /> <span>{label}</span>
-                {id === "skills" && save.perkPoints > 0 && <i className="tw-badge">{save.perkPoints}</i>}
-                {id === "pets" && save.eggs.length > 0 && <i className="tw-badge">{save.eggs.length}</i>}
-                {id === "market" && save.bucket.length >= save.bucketCap && <i className="tw-badge">Full</i>}
-              </button>
+            {NAV.map(([group, items]) => (
+              <div key={group} className="tw-navgroup">
+                <span className="tw-navlabel">{group}</span>
+                {items.map(([id, label, Icon]) => (
+                  <button key={id} aria-current={screen === id ? "page" : undefined} onClick={() => setScreen(id)}>
+                    <Icon size={16} /> <span>{label}</span>
+                    {id === "skills" && save.perkPoints > 0 && <i className="tw-badge">{save.perkPoints}</i>}
+                    {id === "pets" && save.eggs.length > 0 && <i className="tw-badge">{save.eggs.length}</i>}
+                    {id === "market" && save.bucket.length >= save.bucketCap && <i className="tw-badge">Full</i>}
+                    {id === "upgrades" && save.level >= 35 && <i className="tw-badge">Rebirth</i>}
+                  </button>
+                ))}
+              </div>
             ))}
             <div className="tw-nav-foot">
+              <button aria-current={screen === "settings" ? "page" : undefined} onClick={() => setScreen("settings")}><Settings size={16} /> <span>Settings</span></button>
               <button onClick={() => void persist()}><Save size={16} /> <span>Save</span></button>
               <button onClick={doExport}><Download size={16} /> <span>Export</span></button>
               <button onClick={async () => { await persist(); onExit(); }}><ArrowLeft size={16} /> <span>Quit</span></button>
@@ -142,6 +141,7 @@ export function TidewaterPlay({ file, onExit }: Props) {
             {screen === "aquarium" && <Aquarium />}
             {screen === "board" && <Board />}
             {screen === "skills" && <Skills />}
+            {screen === "upgrades" && <Upgrades />}
             {screen === "journal" && <Journal />}
             {screen === "settings" && <SettingsScreen onExport={doExport} onSave={() => void persist().then(() => flash("Saved."))} />}
           </main>
@@ -194,23 +194,10 @@ function Slots({ onPlay, onExit, pending, clearPending }: { onPlay: (s: TwSave) 
 
   return (
     <div className="tw-root tw-slots" style={gameFontStyle("tidewater")}>
-      <ArtCanvas
-        className="tw-slots-art"
-        w={720}
-        h={220}
-        deps={[]}
-        draw={(ctx, w, h) => {
-          const b = BIOMES[3];
-          drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: "clear", night: 0 }, 2, 0.45);
-          const show = ["pondkoi", "salmon", "prism", "marlin", "aurorafin"];
-          show.forEach((id, i) => {
-            const sp = SPECIES.find((x) => x.id === id)!;
-            drawSpecies(ctx, sp, 90 + i * 135, 150 + (i % 2) * 28, 100, 0.15);
-          });
-        }}
-      />
+      <TidewaterVista caption className="tw-slots-bg" />
+      <div className="tw-slots-scrim" />
       <h1 className="tw-title">Tidewater</h1>
-      <p className="tw-muted">A fishing adventure. Three save slots live in this browser; export any save to a file.</p>
+      <p className="tw-lede">Cast, hook and reel across ten waters. Three save slots live in this browser, and any save exports to a file</p>
       {incoming && (
         <div className="tw-card tw-incoming">
           <b>Loaded file: {incoming.save.name}, level {incoming.save.level}, day {incoming.save.day}.</b>

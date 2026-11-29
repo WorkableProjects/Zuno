@@ -5,6 +5,8 @@
  *
  * Save format history:
  *   v1: first release.
+ *   v2: RNG pets (variants, several active pets), enchant rolls, upgrades, rebirth and the legacy tree.
+ *       `activePet` became `activePets`.
  */
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { TIDEWATER_SAVE_VERSION, TIDEWATER_TYPE, checkTidewaterSave } from "../../game-files/schema/tidewater";
@@ -145,7 +147,16 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   for (const k of Object.keys(s.dex)) if (!sp.has(k) || !isObj(s.dex[k])) delete s.dex[k];
   if (!BIOMES.some((b) => b.id === s.biome)) s.biome = "pond";
   for (const slotName of Object.keys(s.equipped)) if (!GEAR_SLOTS.includes(slotName as never) || !s.gear.includes(s.equipped[slotName as never] as string)) delete s.equipped[slotName as never];
-  if (s.activePet && !s.pets.some((p) => p.uid === s.activePet)) s.activePet = null;
+  for (const p of s.pets) {
+    if (!["normal", "shiny", "golden", "rainbow"].includes(p.variant)) p.variant = "normal";
+    p.level = Math.floor(num(p.level, 1, 1, 20));
+  }
+  const legacyActive = typeof r.activePet === "string" ? [r.activePet] : [];
+  s.activePets = (Array.isArray(r.activePets) ? (r.activePets as unknown[]) : legacyActive).filter((id): id is string => typeof id === "string" && s.pets.some((p) => p.uid === id));
+  delete (s as unknown as Record<string, unknown>).activePet;
+  for (const k of ["upgrades", "legacy"] as const) if (!isObj(r[k])) s[k] = {};
+  s.pearls = Math.floor(num(r.pearls, 0, 0));
+  s.rebirths = Math.floor(num(r.rebirths, 0, 0));
   s.bucketCap = Math.floor(num(r.bucketCap, 20, 20, 100));
   s.aquariumSlots = Math.floor(num(r.aquariumSlots, 3, 3, 12));
   s.aquariumDay = Math.floor(num(r.aquariumDay, s.day, 1));

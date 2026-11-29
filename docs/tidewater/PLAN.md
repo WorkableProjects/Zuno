@@ -35,7 +35,7 @@ Lessons:
 - **The minigame must be readable.** Stardew's and Fisch's reels work because the state is one bar. Tidewater uses a single horizontal tension gauge with one safe zone.
 - **Delays happen; promise windows, not dates.** DREDGE's Iron Rig slipped about nine months. Roadmap items below are versions, not calendar promises.
 
-Sources: Wikipedia (Dredge, Webfishing), DREDGE Steam news, WEBFISHING wiki version history, PC Gamer (Nov 2024), Fisch official X posts and allthings.how 2026 roadmap coverage, Sportskeeda Fisch patch notes (Nov 28 2026).
+Sources: Pet Simulator Wiki (Golden/Rainbow Machine pages), u7buy PS99 beginner guide, Wikipedia (Dredge, Webfishing), DREDGE Steam news, WEBFISHING wiki version history, PC Gamer (Nov 2024), Fisch official X posts and allthings.how 2026 roadmap coverage, Sportskeeda Fisch patch notes (Nov 28 2026).
 
 ## 3. What v1.0 contains
 
@@ -49,6 +49,19 @@ Sources: Wikipedia (Dredge, Webfishing), DREDGE Steam news, WEBFISHING wiki vers
 - **Economy:** daily market prices with a "hot fish", bucket capacity upgrades, aquarium (3–12 tanks) with daily income, shop prices affected by skills.
 - **Progression:** levels 1–70, skill tree (13 skills in 3 branches) with respec, 18 achievements with coin rewards, daily bounties (4), tournaments (10 casts vs 4 rivals; every third win gives an egg).
 - **Saves:** 3 slots, IndexedDB with localStorage fallback, autosave after every change, migration of old/damaged saves, export/import `.zuno.json`, validated before use and never executed.
+
+## 3b. v1.1: RNG and long-term progression (shipped)
+
+Modelled on the loops that keep Pet Simulator 99 players coming back (eggs, golden/rainbow machines, upgrades, rebirth), without any real money:
+
+- **Pets are pure RNG.** Eggs are opened in the Hatchery for coins and roll a pet from a published odds table. Egg luck (upgrade + legacy) lifts every rarity above common. Every hatch has a 1 in 150 shiny chance (Shiny charm improves it). Multi-hatch opens 3 or 8 at once.
+- **Golden and rainbow machines.** Feed 1–10 pets of the same kind; each adds 10% (plus Machine tuning), so 10 is guaranteed. Pets are used up either way. Golden ×1.75, rainbow ×2.75, shiny ×1.5. In PS99 the machines take 10 pets and always succeed; Tidewater keeps 10 as a sure thing but lets players gamble with fewer.
+- **Several pets at once:** 1 slot, up to 4 with upgrades and the Pet bond legacy perk. Storage holds 60; release pets for coins.
+- **Enchantments are rolled, not bought.** The altar rolls a random enchantment and level into a chosen slot for Sea Glass. Odds are shown and weighted by enchantment rarity; Altar luck tilts them. Clashing enchantments are never offered together. Rerolling replaces the slot.
+- **Harbour upgrades** (coins, 8 tracks), kept through rebirth.
+- **Rebirth** at level 35: level, coins, skills, boat and location reset; rods, pets, gear, Fishdex, aquarium and upgrades stay. +15% coins and XP per rebirth for good, plus Pearls.
+- **Legacy tree** (Pearls, 8 perks with prerequisites), never resets.
+- Save format 2 migrates v1 saves (one active pet becomes the active-pets list).
 
 ## 4. Architecture
 
@@ -69,32 +82,32 @@ Save versioning: bump `TIDEWATER_SAVE_VERSION`, add a step in `migrateSave`, add
 
 Each update is one theme, shipped small. Version numbers, not dates.
 
-### 1.1 — Polish and feel
+### 1.2 — Polish and feel
 - Haptics (Vibration API) on bite and snap; controller support (Gamepad API) for cast/reel.
 - Fish "personalities": some dart, some dive, some sulk (different surge curves per shape).
 - Catch photos: export a PNG of the catch card.
 - Onboarding: a three-cast guided first session.
 
-### 1.2 — Seasons
+### 1.3 — Seasons
 - Four seasons (7 days each) changing fish pools and market prices.
 - Seasonal festivals as limited-time tournaments with cosmetic rewards (rod skins, hats). Nothing power-locked.
 
-### 1.3 — Rod mastery
+### 1.4 — Rod mastery
 - Each rod levels up with catches and unlocks a perk track (like Fisch's masteries), with a visual trim per mastery tier.
 - Rod skins and line colours as cosmetics.
 
-### 1.4 — The Sunken Archive (new water)
+### 1.5 — The Sunken Archive (new water)
 - New region below the Abyss with a mystery chain: notes found in bottles unlock a legendary hunt.
 - 8 species, a new pet, a new enchantment (Echo: shows the fish's silhouette before strike).
 
-### 1.5 — Cooking and crafting
+### 1.6 — Cooking and crafting
 - Cook fish into meals that give timed buffs. Craft bait from junk.
 
-### 1.6 — Collections
+### 1.7 — Collections
 - Fishdex completion rewards per water, trophy room with mounted record fish, angler titles.
 
-### 2.0 — Legacy
-- Prestige ("Retire to the lighthouse"): restart with a permanent bonus and keep cosmetics and Fishdex.
+### 2.0 — Huge pets and trading cards
+- Huge pets (1 in 50,000 from any egg) with their own art pass; pet enchant machine (rolled pet traits).
 - Optional shared leaderboards via the existing Firebase project (opt-in, name only).
 
 ### Ongoing

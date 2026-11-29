@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, RARITIES, ROD_COLORS, SPECIES, STAT_LABEL,
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, LEGACY, MACHINE_MAX_PETS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, PET_STORAGE, RARITIES, REBIRTH_BONUS, REBIRTH_LEVEL, ROD_COLORS, SPECIES, STAT_LABEL, UPGRADES, VARIANT_LABEL,
   petXpFor, xpForLevel, type GearSlot, type PartSlot, type RodStats,
 } from "./twData";
 import {
-  activePet, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyEgg, buyGear, buyPart, buyPerk, buyTank, canTravel, catchValue, clock, disenchant, enchant, enchantById,
-  enchantCost, enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
-  scrapRod, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type TwSave,
+  activePet, activePetList, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, rebirth, releasePet, rollCost, rollEnchant, shinyOdds, togglePet, upg, useMachine,
+  enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
+  scrapRod, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
 } from "./twEngine";
 import { FishingScene } from "./FishingScene";
 import { drawScene, drawSpecies, RARITY_COLOR } from "./twArt";
@@ -97,7 +97,13 @@ export function Dock() {
         <div className="tw-card tw-statline">
           {(["power", "control", "luck", "strength", "lure"] as const).map((k) => <span key={k}><small>{k === "strength" ? "Line" : STAT_LABEL[k]}</small>{Math.round(t[k])}</span>)}
         </div>
-        {pet && <div className="tw-card tw-row"><PetIcon def={petDef(pet.def)!} size={44} /><span>{pet.name} · Lv {pet.level}<br /><small className="tw-muted">+{petDef(pet.def)!.per * pet.level}% {PET_BONUS_LABEL[petDef(pet.def)!.bonus]}</small></span></div>}
+        {pet && (
+          <div className="tw-card">
+            {activePetList(save).map((p) => (
+              <div key={p.uid} className="tw-row tw-petline"><PetIcon def={petDef(p.def)!} size={40} variant={p.variant} /><span>{p.name} · Lv {p.level}<br /><small className="tw-muted">+{Math.round(petPower(p))}% {PET_BONUS_LABEL[petDef(p.def)!.bonus]}</small></span></div>
+            ))}
+          </div>
+        )}
         <div className="tw-card">
           <strong>Bucket</strong> {save.bucket.length}/{save.bucketCap}
           {save.bucket.length >= save.bucketCap && <p className="tw-warn">Full. New catches sell on the spot</p>}
@@ -271,7 +277,6 @@ export function Rods() {
   const act = useAct();
   const [edit, setEdit] = useState<string | "new" | null>(null);
   const [ench, setEnch] = useState<string>(save.activeRod);
-  const rod = save.rods.find((r) => r.id === ench) ?? save.rods[0];
   return (
     <div className="tw-stack">
       <Panel title={`Your rods ${save.rods.length}/${MAX_RODS}`} actions={<button className="btn btn-primary" disabled={save.rods.length >= MAX_RODS} onClick={() => setEdit("new")}>Build a rod</button>}>
@@ -299,33 +304,7 @@ export function Rods() {
         </div>
       </Panel>
       {edit && <RodEditor id={edit} onDone={() => setEdit(null)} />}
-      <Panel title={<>Enchanting altar · <span className="tw-glass">{fmt(save.glass)} Sea Glass</span></>}>
-        <div className="tw-row">
-          <label className="tw-field">Rod <select value={rod.id} onChange={(e) => setEnch(e.target.value)}>{save.rods.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-          <span className="tw-muted">Slots used {Object.keys(rod.enchants).length}/{enchantSlots(rod)} (better blanks hold more)</span>
-        </div>
-        <div className="tw-grid tw-grid-wide">
-          {ENCHANTS.map((e) => {
-            const lv = rod.enchants[e.id] ?? 0;
-            const locked = save.level < e.level;
-            return (
-              <div key={e.id} className="tw-ench" style={{ ["--g" as string]: e.glow }} data-locked={locked || undefined}>
-                <b>{e.name} {lv ? roman(lv) : ""}</b>
-                <small>{e.desc(Math.max(1, lv))}{lv < e.max && lv > 0 ? ` → ${e.desc(lv + 1)}` : ""}</small>
-                {e.clash && <small className="tw-muted">Can't share a rod with {e.clash.map((c) => enchantById(c)?.name).join(", ")}.</small>}
-                <div className="tw-row">
-                  {lv < e.max ? (
-                    <button className="btn btn-secondary" disabled={locked} onClick={() => act(enchant(save, rod.id, e.id), `${e.name} ${roman(lv + 1)} applied`, "enchant")}>
-                      {locked ? `Level ${e.level}` : `${lv ? "Upgrade" : "Apply"} · ${enchantCost(e.id, lv + 1)} glass`}
-                    </button>
-                  ) : <span className="tw-tag">Max</span>}
-                  {lv > 0 && <button className="btn btn-quiet" onClick={() => { disenchant(save, rod.id, e.id); commit("Enchantment removed. Half its Sea Glass came back."); }}>Remove</button>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Panel>
+      <Altar rodId={ench} setRodId={setEnch} />
     </div>
   );
 }
@@ -366,6 +345,76 @@ function RodEditor({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
+/** The enchanting altar: pick a slot, spend Sea Glass, and the altar rolls a random enchantment and level. */
+function Altar({ rodId, setRodId }: { rodId: string; setRodId: (id: string) => void }) {
+  const { save, commit } = useTw();
+  const rod = save.rods.find((r) => r.id === rodId) ?? save.rods[0];
+  const slots = enchantSlots(rod);
+  const ids = Object.keys(rod.enchants);
+  const [slot, setSlot] = useState<number>(Math.min(ids.length, slots - 1));
+  const [spin, setSpin] = useState<string | null>(null);
+  const [last, setLast] = useState<{ id: string; level: number } | null>(null);
+  const replace = ids[slot] ?? null;
+  const pool = enchantPool(save, rod, replace);
+  const cost = rollCost(rod);
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const roll = () => {
+    const r = rollEnchant(save, rod.id, replace);
+    if (!r.ok) return commit(r.error);
+    setLast(null);
+    const names = pool.map(([id]) => enchantById(id)!.name);
+    let i = 0;
+    const finish = () => {
+      setSpin(null);
+      setLast({ id: r.id, level: r.level });
+      setSlot(Object.keys(rod.enchants).indexOf(r.id));
+      tw("enchant", save);
+      commit(`${enchantById(r.id)!.name} ${roman(r.level)}`);
+    };
+    if (reduced || names.length < 2) return finish();
+    const timer = window.setInterval(() => setSpin(names[i++ % names.length]), 70);
+    window.setTimeout(() => { window.clearInterval(timer); finish(); }, 950);
+  };
+  return (
+    <Panel title="Enchanting altar" actions={<span className="tw-glass">{fmt(save.glass)} Sea Glass</span>}>
+      <div className="tw-row">
+        <label className="tw-field">Rod <select value={rod.id} onChange={(e) => { setRodId(e.target.value); setSlot(0); setLast(null); }}>{save.rods.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+      </div>
+      <div className="tw-altar">
+        <div className="tw-slots-row" role="radiogroup" aria-label="Enchantment slots">
+          {Array.from({ length: slots }, (_, i) => {
+            const id = ids[i];
+            const e = id ? enchantById(id) : undefined;
+            return (
+              <button key={i} role="radio" aria-checked={slot === i} className="tw-eslot" data-fresh={(last && last.id === id) || undefined} style={e ? { ["--g" as string]: e.glow } : undefined} onClick={() => { setSlot(i); setLast(null); }}>
+                <small className="tw-muted">Slot {i + 1}</small>
+                {e ? <><b>{e.name} {roman(rod.enchants[id])}</b><small>{e.desc(rod.enchants[id])}</small><RarityTag r={ENCHANT_RARITY[id] ?? "common"} /></> : <b className="tw-muted">Empty</b>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="tw-roll">
+          <div className="tw-roll-window" aria-live="polite">{spin ?? (last ? `${enchantById(last.id)!.name} ${roman(last.level)}` : replace ? "Reroll this slot" : "Roll an enchantment")}</div>
+          <button className="btn btn-primary tw-roll-btn" disabled={!!spin || !pool.length} onClick={roll}>{replace ? "Reroll" : "Roll"} · {cost} Sea Glass</button>
+          <small className="tw-muted">{replace ? "Rerolling replaces what's in this slot." : "Rolls a random enchantment and level."} Better blanks hold more slots and cost more per roll.</small>
+        </div>
+        <div className="tw-odds">
+          <h3 className="tw-sub">Odds</h3>
+          <ul>
+            {[...pool].sort((a, b) => b[1] - a[1]).map(([id, p]) => (
+              <li key={id}><span className="tw-rarity" style={{ ["--r" as string]: RARITY_COLOR[ENCHANT_RARITY[id] ?? "common"] }}>{enchantById(id)!.name}</span><span className="tw-mono">{pct(p)}</span></li>
+            ))}
+          </ul>
+          {ENCHANTS.some((e) => e.level > save.level) && <small className="tw-muted">More enchantments unlock as you level up.</small>}
+        </div>
+      </div>
+      {replace && <button className="btn btn-quiet" onClick={() => { disenchant(save, rod.id, replace); setLast(null); commit("Enchantment removed. Its levels came back as Sea Glass"); }}>Clear this slot</button>}
+    </Panel>
+  );
+}
+
+const pct = (p: number) => (p >= 0.1 ? `${(p * 100).toFixed(0)}%` : p >= 0.01 ? `${(p * 100).toFixed(1)}%` : `${(p * 100).toFixed(2)}%`);
+
 const roman = (n: number) => ["", "I", "II", "III", "IV", "V"][n] ?? String(n);
 
 // ---------------------------------------------------------------------------
@@ -374,12 +423,12 @@ const roman = (n: number) => ["", "I", "II", "III", "IV", "V"][n] ?? String(n);
 export function Shop() {
   const { save } = useTw();
   const act = useAct();
-  const [tab, setTab] = useState<"parts" | "bait" | "gear" | "eggs" | "boats">("parts");
+  const [tab, setTab] = useState<"parts" | "bait" | "gear" | "boats">("parts");
   const lock = (lv: number) => save.level < lv;
   return (
     <Panel title={<>Shop · <span className="tw-coins">{fmt(save.coins)} coins</span></>}>
       <div className="tw-tabs" role="tablist">
-        {(["parts", "bait", "gear", "eggs", "boats"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}
+        {(["parts", "bait", "gear", "boats"] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}
       </div>
       {tab === "parts" && (
         <div className="tw-grid tw-grid-wide">
@@ -413,17 +462,6 @@ export function Shop() {
               <small>{g.note}</small>
               <small>{gearStatText(g.stats)}</small>
               {save.gear.includes(g.id) ? <span className="tw-tag">Owned</span> : <button className="btn btn-secondary" disabled={lock(g.level)} onClick={() => act(buyGear(save, g.id), `Bought ${g.name}.`)}>{lock(g.level) ? `Level ${g.level}` : fmt(priceOf(save, g.cost))}</button>}
-            </div>
-          ))}
-        </div>
-      )}
-      {tab === "eggs" && (
-        <div className="tw-grid tw-grid-wide">
-          {EGGS.map((e) => (
-            <div key={e.id} className="tw-shopitem" data-locked={lock(e.level) || undefined}>
-              <div className="tw-row"><EggIcon color={e.color} size={48} /><b>{e.name}</b></div>
-              <small>May hatch: {Object.entries(e.table).map(([id, w]) => `${petDef(id)?.name} (${Math.round((w / Object.values(e.table).reduce((a, b) => a + b, 0)) * 100)}%)`).join(", ")}</small>
-              <button className="btn btn-secondary" disabled={lock(e.level)} onClick={() => act(buyEgg(save, e.id), `Bought a ${e.name}. Hatch it on the Pets page.`)}>{lock(e.level) ? `Level ${e.level}` : fmt(priceOf(save, e.cost))}</button>
             </div>
           ))}
         </div>
@@ -488,56 +526,191 @@ export function Gear() {
 
 export function Pets() {
   const { save, commit } = useTw();
-  const [hatched, setHatched] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ egg: string; pets: Pet[] } | null>(null);
+  const [tab, setTab] = useState<"hatchery" | "pets" | "machines" | "index">("hatchery");
+  const open = (eggId: string, n: number) => {
+    const r = openEggs(save, eggId, n);
+    if (!r.ok) return commit(r.error);
+    setOpened({ egg: eggId, pets: r.pets });
+    commit();
+  };
+  const hatchOwned = (i: number) => {
+    const id = save.eggs[i];
+    const p = hatch(save, i);
+    if (!p) return commit(`Your pet house holds ${PET_STORAGE}.`);
+    setOpened({ egg: id, pets: [p] });
+    commit();
+  };
   return (
     <div className="tw-stack">
-      {save.eggs.length > 0 && (
-        <Panel title="Eggs">
-          <div className="tw-grid">
-            {save.eggs.map((id, i) => {
-              const e = EGGS.find((x) => x.id === id)!;
+      <div className="tw-tabs" role="tablist">
+        {(["hatchery", "pets", "machines", "index"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{{ hatchery: "Hatchery", pets: `Your pets ${save.pets.length}/${PET_STORAGE}`, machines: "Machines", index: "Index" }[x]}</button>)}
+      </div>
+      {tab === "hatchery" && (
+        <Panel title="Hatchery" actions={<span className="tw-muted">Egg luck +{Math.round((upg(save, "eggluck") * 12 + leg(save, "hatchery") * 15))}% · shiny 1 in {Math.round(1 / shinyOdds(save))}</span>}>
+          {save.eggs.length > 0 && (
+            <div className="tw-row">
+              <span className="tw-muted">Found eggs</span>
+              {save.eggs.map((id, i) => <button key={`${id}${i}`} className="btn btn-secondary" onClick={() => hatchOwned(i)}><EggIcon color={EGGS.find((e) => e.id === id)!.color} size={20} /> Hatch {EGGS.find((e) => e.id === id)!.name}</button>)}
+            </div>
+          )}
+          <div className="tw-eggs">
+            {EGGS.map((e) => {
+              const locked = save.level < e.level;
+              const odds = eggOdds(save, e);
               return (
-                <button key={`${id}${i}`} className="tw-item" onClick={() => { const p = hatch(save, i); if (p) { setHatched(p.uid); tw("hatch", save); commit(`${p.name} hatched`); } }}>
-                  <EggIcon color={e.color} size={72} />
+                <div key={e.id} className="tw-egg" data-locked={locked || undefined}>
+                  <EggIcon color={e.color} size={88} />
                   <b>{e.name}</b>
-                  <span>Tap to hatch</span>
-                </button>
+                  <ul className="tw-oddlist">
+                    {odds.map(([id, p]) => {
+                      const d = petDef(id)!;
+                      const seen = save.pets.some((x) => x.def === id);
+                      return <li key={id}><span className="tw-rarity" style={{ ["--r" as string]: RARITY_COLOR[d.rarity] }}>{seen ? d.name : "???"}</span><span className="tw-mono">{pct(p)}</span></li>;
+                    })}
+                  </ul>
+                  {locked ? <span className="tw-muted">Level {e.level}</span> : (
+                    <div className="tw-row">
+                      <button className="btn btn-primary" onClick={() => open(e.id, 1)}>Open · {fmt(priceOf(save, e.cost))}</button>
+                      {maxHatch(save) > 1 && <button className="btn btn-secondary" onClick={() => open(e.id, maxHatch(save))}>Open {maxHatch(save)} · {fmt(priceOf(save, e.cost) * maxHatch(save))}</button>}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
         </Panel>
       )}
-      <Panel title={`Pets ${save.pets.length}`}>
-        {!save.pets.length && <p className="tw-muted">No pets yet. Buy an egg in the shop, or find one in a Sunken Chest.</p>}
-        <div className="tw-grid tw-grid-wide">
-          {save.pets.map((p) => {
-            const d = petDef(p.def)!;
-            return (
-              <div key={p.uid} className="tw-pet" data-active={p.uid === save.activePet || undefined} data-new={p.uid === hatched || undefined}>
-                <PetIcon def={d} size={88} />
-                <div className="tw-stack">
-                  <input className="tw-inline" value={p.name} maxLength={ROD_NAME_MAX} aria-label="Pet name" onChange={(e) => { renamePet(save, p.uid, e.target.value); commit(); }} />
-                  <small>{d.name} · <RarityTag r={d.rarity} /></small>
-                  <small>Level {p.level}/{PET_MAX_LEVEL} · +{d.per * p.level}% {PET_BONUS_LABEL[d.bonus]}</small>
-                  {p.level < PET_MAX_LEVEL && <progress max={petXpFor(p.level)} value={p.xp} aria-label="Pet XP" />}
-                  <small className="tw-muted">{d.note}</small>
-                  <button className="btn btn-secondary" disabled={p.uid === save.activePet} onClick={() => { save.activePet = p.uid; commit(`${p.name} is now fishing with you.`); }}>{p.uid === save.activePet ? "With you" : "Bring along"}</button>
+      {tab === "pets" && <PetList />}
+      {tab === "machines" && <Machines />}
+      {tab === "index" && (
+        <Panel title="Pet index">
+          <div className="tw-grid">
+            {PETS.map((d) => {
+              const owned = new Set(save.pets.filter((p) => p.def === d.id).map((p) => p.variant));
+              return (
+                <div key={d.id} className="tw-item" data-dim={!owned.size || undefined}>
+                  {owned.size ? <PetIcon def={d} size={64} variant={owned.has("rainbow") ? "rainbow" : owned.has("golden") ? "golden" : owned.has("shiny") ? "shiny" : "normal"} /> : <span className="tw-q">?</span>}
+                  <small>{owned.size ? d.name : "???"}</small>
+                  <span className="tw-variants">{(["normal", "shiny", "golden", "rainbow"] as const).map((v) => <i key={v} data-on={owned.has(v) || undefined} title={VARIANT_LABEL[v]} data-v={v} />)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
+      {opened && <HatchReveal egg={opened.egg} pets={opened.pets} onClose={() => setOpened(null)} />}
+    </div>
+  );
+}
+
+function HatchReveal({ egg, pets, onClose }: { egg: string; pets: Pet[]; onClose: () => void }) {
+  const { save } = useTw();
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [shown, setShown] = useState(!!reduced);
+  const best = Math.max(...pets.map((p) => RARITIES.indexOf(petDef(p.def)!.rarity) + (p.variant === "shiny" ? 2 : 0)));
+  useEffect(() => {
+    if (shown) return;
+    const id = window.setTimeout(() => { setShown(true); tw(best >= 3 ? "level" : "hatch", save); }, 1100);
+    return () => window.clearTimeout(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const e = EGGS.find((x) => x.id === egg)!;
+  return (
+    <div className="tw-modal-back" onClick={shown ? onClose : undefined}>
+      <div className="tw-modal tw-hatch" role="dialog" aria-label="Hatching" onClick={(ev) => ev.stopPropagation()}>
+        {!shown ? (
+          <div className="tw-hatch-eggs">{pets.map((p) => <span key={p.uid} className="tw-wobble"><EggIcon color={e.color} size={pets.length > 3 ? 56 : 96} /></span>)}</div>
+        ) : (
+          <>
+            <div className="tw-hatch-eggs">
+              {pets.map((p) => {
+                const d = petDef(p.def)!;
+                return (
+                  <div key={p.uid} className="tw-hatched" data-tier={RARITIES.indexOf(d.rarity)} data-variant={p.variant} style={{ ["--r" as string]: RARITY_COLOR[d.rarity] }}>
+                    <PetIcon def={d} size={pets.length > 3 ? 64 : 104} variant={p.variant} />
+                    <b>{p.variant !== "normal" ? `${VARIANT_LABEL[p.variant]} ` : ""}{d.name}</b>
+                    <RarityTag r={d.rarity} />
+                  </div>
+                );
+              })}
+            </div>
+            <button className="btn btn-primary" autoFocus onClick={onClose}>Nice</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PetList() {
+  const { save, commit } = useTw();
+  const [sort, setSort] = useState<"power" | "rarity" | "new">("power");
+  const list = [...save.pets];
+  if (sort === "power") list.sort((a, b) => petPower(b) - petPower(a));
+  if (sort === "rarity") list.sort((a, b) => RARITIES.indexOf(petDef(b.def)!.rarity) - RARITIES.indexOf(petDef(a.def)!.rarity));
+  if (sort === "new") list.reverse();
+  return (
+    <Panel title={`Fishing with you ${save.activePets.length}/${petSlots(save)}`} actions={<select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="power">Strongest</option><option value="rarity">Rarity</option><option value="new">Newest</option></select>}>
+      {!save.pets.length && <p className="tw-muted">No pets yet. Open an egg in the Hatchery.</p>}
+      <div className="tw-grid tw-grid-wide">
+        {list.map((p) => {
+          const d = petDef(p.def)!;
+          const on = save.activePets.includes(p.uid);
+          return (
+            <div key={p.uid} className="tw-pet" data-active={on || undefined}>
+              <PetIcon def={d} size={80} variant={p.variant} />
+              <div>
+                <input className="tw-inline" value={p.name} maxLength={ROD_NAME_MAX} aria-label="Pet name" onChange={(e) => { renamePet(save, p.uid, e.target.value); commit(); }} />
+                <small>{p.variant !== "normal" ? `${VARIANT_LABEL[p.variant]} · ` : ""}{d.name} · <RarityTag r={d.rarity} /></small>
+                <small>Level {p.level}/{PET_MAX_LEVEL} · +{Math.round(petPower(p))}% {PET_BONUS_LABEL[d.bonus]}</small>
+                {p.level < PET_MAX_LEVEL && <progress max={petXpFor(p.level)} value={p.xp} aria-label="Pet XP" />}
+                <div className="tw-row">
+                  <button className="btn btn-secondary" onClick={() => { const err = togglePet(save, p.uid); commit(err ?? (on ? `${p.name} is resting` : `${p.name} is fishing with you`)); }}>{on ? "Rest" : "Bring along"}</button>
+                  <button className="btn btn-quiet" onClick={() => confirm(`Release ${p.name}?`) && commit(`Released ${p.name} for ${fmt(releasePet(save, p.uid))} coins`)}>Release</button>
                 </div>
               </div>
-            );
-          })}
+            </div>
+          );
+        })}
+      </div>
+      <p className="tw-muted tw-small">Pets with you gain XP from every catch. Feed them fish from the market to level faster. More slots in Upgrades.</p>
+    </Panel>
+  );
+}
+
+function Machines() {
+  const { save, commit } = useTw();
+  const [kind, setKind] = useState<"golden" | "rainbow">("golden");
+  const [def, setDef] = useState<string>("");
+  const [n, setN] = useState(1);
+  const [result, setResult] = useState<string | null>(null);
+  const from = kind === "golden" ? "normal" : "golden";
+  const groups = PETS.map((d) => ({ d, pets: save.pets.filter((p) => p.def === d.id && p.variant === from) })).filter((g) => g.pets.length);
+  const g = groups.find((x) => x.d.id === def) ?? groups[0];
+  const count = g ? Math.min(n, g.pets.length, MACHINE_MAX_PETS) : 0;
+  const run = () => {
+    if (!g) return;
+    // Use the weakest pets of the group first.
+    const use = [...g.pets].sort((a, b) => a.level - b.level).slice(0, count).map((p) => p.uid);
+    const r = useMachine(save, use);
+    if (!r.ok) return commit(r.error);
+    setResult(r.success ? `Success: ${VARIANT_LABEL[r.pet!.variant]} ${g.d.name}` : "The machine sputtered. No luck this time");
+    tw(r.success ? "level" : "miss", save);
+    commit();
+  };
+  return (
+    <Panel title={kind === "golden" ? "Golden machine" : "Rainbow machine"} actions={<div className="tw-tabs">{(["golden", "rainbow"] as const).map((k) => <button key={k} aria-selected={kind === k} onClick={() => { setKind(k); setDef(""); setResult(null); }}>{k === "golden" ? "Golden" : "Rainbow"}</button>)}</div>}>
+      <p className="tw-muted">Feed up to {MACHINE_MAX_PETS} {from} pets of the same kind. Each adds to the chance; they're used up either way. {kind === "golden" ? "Golden" : "Rainbow"} pets give ×{kind === "golden" ? "1.75" : "2.75"} their bonus and keep the highest level.</p>
+      {!groups.length ? <p>No {from} pets to use yet.</p> : (
+        <div className="tw-machine">
+          <label className="tw-field">Pet <select value={g!.d.id} onChange={(e) => { setDef(e.target.value); setN(1); setResult(null); }}>{groups.map((x) => <option key={x.d.id} value={x.d.id}>{x.d.name} ({x.pets.length})</option>)}</select></label>
+          <label className="tw-field">Pets to use: {count}<input type="range" min={1} max={Math.min(MACHINE_MAX_PETS, g!.pets.length)} value={count} onChange={(e) => setN(Number(e.target.value))} /></label>
+          <div className="tw-chance"><span className="tw-mono">{Math.round(machineChance(save, count) * 100)}%</span><small className="tw-muted">chance</small></div>
+          <button className="btn btn-primary" onClick={run}>Use {count} pet{count > 1 ? "s" : ""}</button>
+          {result && <p className="tw-hot">{result}</p>}
         </div>
-        <p className="tw-muted tw-small">Your active pet gains XP from every catch. Feed it fish from the market to level it faster.</p>
-      </Panel>
-      <Panel title="Pet collection">
-        <div className="tw-grid">
-          {PETS.map((d) => {
-            const have = save.pets.some((p) => p.def === d.id);
-            return <div key={d.id} className="tw-item" data-dim={!have || undefined}>{have ? <PetIcon def={d} size={56} /> : <span className="tw-q">?</span>}<small>{have ? d.name : "???"}</small></div>;
-          })}
-        </div>
-      </Panel>
-    </div>
+      )}
+    </Panel>
   );
 }
 
@@ -761,6 +934,66 @@ export function Skills() {
 }
 
 // ---------------------------------------------------------------------------
+// Upgrades, rebirth and legacy
+
+export function Upgrades() {
+  const { save } = useTw();
+  const act = useAct();
+  const [confirmReb, setConfirmReb] = useState(false);
+  const can = save.level >= REBIRTH_LEVEL;
+  return (
+    <div className="tw-stack">
+      <Panel title="Harbour upgrades" actions={<span className="tw-coins">{fmt(save.coins)}</span>}>
+        <div className="tw-grid tw-grid-wide">
+          {UPGRADES.map((u) => {
+            const lv = upg(save, u.id);
+            return (
+              <div key={u.id} className="tw-shopitem">
+                <div className="tw-row tw-between"><b>{u.name}</b><span className="tw-mono tw-muted">{lv}/{u.max}</span></div>
+                <div className="tw-pips" aria-hidden="true">{Array.from({ length: u.max }, (_, i) => <i key={i} data-on={i < lv || undefined} />)}</div>
+                <small>{lv < u.max ? <>Next: {u.desc(lv + 1)}</> : u.desc(lv)}</small>
+                {lv < u.max ? <button className="btn btn-secondary" onClick={() => act(buyUpgrade(save, u.id), `${u.name} ${lv + 1}`)}>{fmt(u.cost(lv))} coins</button> : <span className="tw-tag">Maxed</span>}
+              </div>
+            );
+          })}
+        </div>
+        <p className="tw-muted tw-small">Upgrades stay with you through rebirths.</p>
+      </Panel>
+      <Panel title="Rebirth" actions={<span className="tw-mono">{save.rebirths} rebirth{save.rebirths === 1 ? "" : "s"} · +{save.rebirths * REBIRTH_BONUS}% coins and XP</span>}>
+        <p>Retire to the lighthouse at level {REBIRTH_LEVEL} or higher. Your level, coins, skills{leg(save, "harbourmaster") ? "" : ", boat"} and location reset. Rods, pets, gear, the Fishdex, the aquarium and upgrades stay. Each rebirth adds +{REBIRTH_BONUS}% coins and XP for good and pays Pearls for the Legacy tree.</p>
+        <div className="tw-row">
+          {!confirmReb ? (
+            <button className="btn btn-primary" disabled={!can} onClick={() => setConfirmReb(true)}>{can ? `Rebirth for ${pearlsForRebirth(save)} Pearls` : `Reach level ${REBIRTH_LEVEL}`}</button>
+          ) : (
+            <>
+              <button className="btn btn-danger" onClick={() => { const r = rebirth(save); setConfirmReb(false); act(r, r.ok ? `Reborn. +${r.pearls} Pearls` : undefined, "level"); }}>Yes, start again</button>
+              <button className="btn btn-quiet" onClick={() => setConfirmReb(false)}>Cancel</button>
+            </>
+          )}
+        </div>
+      </Panel>
+      <Panel title="Legacy tree" actions={<span className="tw-pearl">{save.pearls} Pearls</span>}>
+        <div className="tw-grid tw-grid-wide">
+          {LEGACY.map((p) => {
+            const lv = leg(save, p.id);
+            const locked = !!p.needs && leg(save, p.needs) < 1;
+            return (
+              <div key={p.id} className="tw-perk" data-locked={locked || undefined}>
+                <div className="tw-row tw-between"><b>{p.name}</b><span className="tw-mono tw-muted">{lv}/{p.max}</span></div>
+                <small>{p.desc(lv || 1)}</small>
+                {p.needs && <small className="tw-muted">Needs {LEGACY.find((x) => x.id === p.needs)?.name}</small>}
+                {lv < p.max ? <button className="btn btn-secondary" disabled={locked} onClick={() => act(buyLegacy(save, p.id), `${p.name} ${lv + 1}`, "level")}>{p.cost(lv)} Pearl{p.cost(lv) === 1 ? "" : "s"}</button> : <span className="tw-tag">Maxed</span>}
+              </div>
+            );
+          })}
+        </div>
+        {!save.rebirths && <p className="tw-muted tw-small">Pearls come from rebirths. Nothing here resets, ever.</p>}
+      </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Journal
 
 export function Journal() {
@@ -768,7 +1001,7 @@ export function Journal() {
   const st = save.stats;
   const rows: Array<[string, string]> = [
     ["Casts", fmt(st.casts)], ["Fish caught", fmt(st.catches)], ["Perfect catches", fmt(st.perfect)], ["Lines snapped", fmt(st.snapped)], ["Got away", fmt(st.escaped + st.missed)],
-    ["Treasure found", fmt(st.treasure)], ["Heaviest fish", kg(st.heaviest)], ["Coins earned", fmt(st.coinsEarned)], ["Tournament wins", fmt(st.tourneyWins)], ["Places visited", `${save.visited.length}/${BIOMES.length}`],
+    ["Treasure found", fmt(st.treasure)], ["Heaviest fish", kg(st.heaviest)], ["Coins earned", fmt(st.coinsEarned)], ["Tournament wins", fmt(st.tourneyWins)], ["Eggs hatched", fmt(st.hatched ?? 0)], ["Altar rolls", fmt(st.enchantRolls ?? 0)], ["Rebirths", fmt(save.rebirths)], ["Places visited", `${save.visited.length}/${BIOMES.length}`],
   ];
   return (
     <div className="tw-stack">
