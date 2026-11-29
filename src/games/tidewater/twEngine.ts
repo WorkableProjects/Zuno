@@ -94,6 +94,8 @@ export interface TwStats {
 export interface TwSettings {
   sfx: boolean;
   autoJunk: boolean;
+  /** auto-sell catches whose rarity index is below this (0 = off, 6 = everything) */
+  autoSell: number;
   /** "hold" = hold to reel; "tap" = tap to reel */
   reelMode: "hold" | "tap";
   /** 0.6 to 1.4: scales how fast tension moves */
@@ -248,7 +250,7 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     market: { day: 0, mult: {}, hot: "" },
     tournament: null,
     log: [],
-    settings: { sfx: true, autoJunk: true, reelMode: "hold", assist: 1 },
+    settings: { sfx: true, autoJunk: true, autoSell: 0, reelMode: "hold", assist: 1 },
     upgrades: {},
     legacy: {},
     pearls: 0,
@@ -663,13 +665,14 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
     res.twin = true;
   }
   for (const x of caught) {
-    if (s.bucket.length < s.bucketCap) s.bucket.push(x);
+    const sell = RARITIES.indexOf(x.rarity) < s.settings.autoSell;
+    if (!sell && s.bucket.length < s.bucketCap) s.bucket.push(x);
     else {
       const v = catchValue(s, x);
       s.coins += v;
       s.stats.coinsEarned += v;
       res.coins += v;
-      res.bucketFull = true;
+      if (!sell) res.bucketFull = true;
     }
   }
   if (s.tournament) {
