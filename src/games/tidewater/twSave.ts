@@ -128,6 +128,7 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   for (const k of ["ownedParts", "gear", "pets", "eggs", "visited", "bucket", "aquarium", "feats", "quests", "log"] as const) if (!Array.isArray(r[k])) (s as unknown as Record<string, unknown>)[k] = [...(base[k] as unknown[])];
   s.stats = { ...base.stats, ...(isObj(r.stats) ? (r.stats as object) : {}) };
   s.settings = { ...base.settings, ...(isObj(r.settings) ? (r.settings as object) : {}) };
+  s.settings.autoSell = Math.floor(num(s.settings.autoSell, 0, 0, 6));
   if (!isObj(r.market)) s.market = base.market;
   const partIds = new Set(PARTS.map((p) => p.id));
   s.ownedParts = s.ownedParts.filter((id) => typeof id === "string" && partIds.has(id));

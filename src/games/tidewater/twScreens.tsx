@@ -1105,6 +1105,17 @@ export function SettingsScreen({ onExport, onSave }: { onExport: () => void; onS
       <Panel title="Settings">
         <label className="tw-check"><input type="checkbox" checked={s.sfx} onChange={(e) => { s.sfx = e.target.checked; commit(); }} /> Sound effects</label>
         <label className="tw-check"><input type="checkbox" checked={s.autoJunk} onChange={(e) => { s.autoJunk = e.target.checked; commit(); }} /> Sell junk automatically</label>
+        <label className="tw-field">Auto sell fish
+          <select value={s.autoSell} onChange={(e) => { s.autoSell = Number(e.target.value); commit(); }}>
+            <option value={0}>Off</option>
+            <option value={1}>Common</option>
+            <option value={2}>Uncommon and below</option>
+            <option value={3}>Rare and below</option>
+            <option value={4}>Epic and below</option>
+            <option value={5}>Legendary and below</option>
+            <option value={6}>Everything</option>
+          </select>
+        </label>
         <label className="tw-field">Reeling
           <select value={s.reelMode} onChange={(e) => { s.reelMode = e.target.value as "hold" | "tap"; commit(); }}>
             <option value="hold">Hold to reel</option>
