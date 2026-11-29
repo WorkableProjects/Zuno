@@ -17,6 +17,7 @@ import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { TIDEWATER_SAVE_VERSION, TIDEWATER_TYPE, checkTidewaterSave } from "../../game-files/schema/tidewater";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
 import { BIOMES, FISH_MODS, GEAR_SLOTS, PARTS, PET_TRAITS, SPECIES, zoneOf } from "./twData";
+import { ARCHIVE_UNLOCK_NOTES, NOTE_IDS, TROPHY_MAX } from "./twArchive";
 import { newSave, type TwSave } from "./twEngine";
 
 const DB = "zuno-tidewater";
@@ -133,7 +134,15 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   if (!Array.isArray(r.collections)) s.collections = [];
   if (!Array.isArray(r.trophies)) s.trophies = [];
   if (typeof r.title !== "string") s.title = null;
-  if (!isObj(r.archive)) s.archive = { notes: [], unlocked: false, legendaryCaught: false };
+  {
+    const a = isObj(r.archive) ? r.archive : {};
+    const notes = Array.isArray(a.notes) ? [...new Set((a.notes as unknown[]).filter((x): x is string => typeof x === "string" && NOTE_IDS.includes(x)))] : [];
+    s.archive = { notes, unlocked: a.unlocked === true || notes.length >= ARCHIVE_UNLOCK_NOTES, legendaryCaught: a.legendaryCaught === true };
+  }
+  s.collections = (r.collections as unknown[] | undefined)?.filter((x): x is string => typeof x === "string") ?? s.collections;
+  s.trophies = (Array.isArray(r.trophies) ? (r.trophies as unknown[]) : []).filter((c): c is TwSave["trophies"][number] => isObj(c) && typeof c.uid === "string" && typeof c.species === "string" && typeof c.weight === "number" && SPECIES.some((x) => x.id === c.species)).slice(0, TROPHY_MAX);
+  if (s.title && !(Array.isArray(r.cosmetics) ? r.cosmetics : []).includes(`title:${s.title}`)) s.title = null;
+  s.pantry = Object.fromEntries(Object.entries(s.pantry).filter(([, n]) => typeof n === "number" && n > 0).map(([k, n]) => [k, Math.floor(n)]));
   if (!Array.isArray(r.cosmetics)) (s as unknown as Record<string, unknown>).cosmetics = [];
   if (!Array.isArray(r.festivalsDone)) (s as unknown as Record<string, unknown>).festivalsDone = [];
   s.stats = { ...base.stats, ...(isObj(r.stats) ? (r.stats as object) : {}) };

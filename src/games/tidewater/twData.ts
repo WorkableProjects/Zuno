@@ -35,6 +35,8 @@ export interface Species {
   fight: number;
   times?: TimeOfDay[];
   weather?: Weather[];
+  /** 5.0: only bites when the Sunken Archive hunt is open (all bottle notes found) */
+  gate?: "archive";
   note: string;
 }
 
@@ -62,6 +64,7 @@ export const BIOMES: Biome[] = [
   { id: "coast", name: "Saltbell Coast", blurb: "Piers, tidepools and the candy-bright Sunglass Reef offshore.", level: 15, boat: 2, fee: 250, water: ["#22a3b8", "#14466e"], sky: ["#9fd4f0", "#ffe0b8"], weathers: ["clear", "rain", "fog", "storm"] },
   { id: "deep", name: "The Deep Blue", blurb: "Open ocean that drops into the Lantern Abyss. Marlin, sharks, and things that carry their own light.", level: 28, boat: 3, fee: 800, water: ["#1d5fa8", "#070a1f"], sky: ["#8cc4ee", "#3a3f7a"], weathers: ["clear", "rain", "storm", "fog", "aurora"] },
   { id: "isles", name: "Skyfire Isles", blurb: "A volcanic caldera whose steam lifts a lake into the clouds. The rarest fish live here.", level: 42, boat: 4, fee: 2400, water: ["#b4553a", "#5b6fc4"], sky: ["#f2b28a", "#c9d8ff"], weathers: ["clear", "fog", "storm", "aurora"] },
+  { id: "archive", name: "The Sunken Archive", blurb: "A drowned library below the Abyss. Bottle notes found in deep water point the way down.", level: 50, boat: 4, fee: 6000, water: ["#1f4a52", "#06141c"], sky: ["#3b4a5c", "#161d2b"], weathers: ["fog", "clear", "aurora"] },
 ];
 
 /** Old zone id → the bigger zone it now belongs to. Used for species, bait and old saves. */
@@ -227,9 +230,22 @@ function generateZone(zone: string, have: number, level: number, used: Set<strin
 
 const HANDMADE: Species[] = SPECIES_RAW.map((sp) => ({ ...sp, biome: zoneOf(sp.biome) }));
 const ZONE_LEVELS: Record<string, number> = { pond: 1, lake: 8, coast: 15, deep: 28, isles: 42 };
+/** 5.0: the Sunken Archive roster. Eight handcrafted species (ids are stable); the legendary is gated by the bottle-note chain. */
+export const ARCHIVE_LEGEND_ID = "arc_archivist";
+const ARCHIVE_SPECIES: Species[] = [
+  s("arc_inkeel", "Inkwell Eel", "archive", "common", 0.4, 3, 26, "eel", ["#2a3a4a", "#6b8294", "#14202e"], 3, "Leaves a black trail like spilled ink."),
+  s("arc_lamp", "Reading Lampfish", "archive", "common", 0.2, 1.4, 30, "round", ["#8fb9b0", "#e6f4d9", "#f2c14e"], 2, "Carries a tiny lamp for reading in the dark."),
+  s("arc_pageray", "Pagefin Ray", "archive", "uncommon", 1, 9, 22, "ray", ["#d8cfb4", "#f4efde", "#a89a74"], 4, "Flat and pale as a loose page."),
+  s("arc_ruinperch", "Ruin Perch", "archive", "uncommon", 0.6, 5, 24, "round", ["#6a7f6a", "#cdd6b6", "#3c4c3e"], 4, "Nests in the cracked marble."),
+  s("arc_scrollsquid", "Scroll Squid", "archive", "rare", 2, 14, 30, "squid", ["#a87fb8", "#e7d3ee", "#5a3a6a"], 6, "Its arms curl like unrolled scrolls.", { times: ["dusk", "night"] }),
+  s("arc_sealedgar", "Sealed Gar", "archive", "rare", 3, 18, 26, "long", ["#5e6b73", "#d3dadd", "#2f3a40"], 7, "Armoured in plates that look like wax seals.", { weather: ["fog"] }),
+  s("arc_vaultangler", "Vault Angler", "archive", "epic", 8, 45, 24, "angler", ["#3a3447", "#8a7fa0", "#f2c14e"], 8, "Its lure is a key that opens nothing.", { times: ["night"] }),
+  s("arc_archivist", "The Archivist", "archive", "legendary", 20, 120, 60, "koi", ["#e8dcc0", "#fff8e6", "#7fb8c6"], 9, "It remembers every angler who came before you.", { gate: "archive", scarce: 0.6 }),
+];
 export const SPECIES: Species[] = [
   ...HANDMADE,
   ...((used) => Object.keys(ZONE_WORDS).flatMap((z) => generateZone(z, HANDMADE.filter((sp) => sp.biome === z).length, ZONE_LEVELS[z], used)))(new Set(HANDMADE.map((sp) => sp.name))),
+  ...ARCHIVE_SPECIES,
 ];
 
 export interface Junk {
@@ -334,6 +350,7 @@ export const ENCHANTS: Enchant[] = [
   { id: "tides", name: "Tidecaller", max: 3, cost: 9, level: 22, desc: (l) => `Weather-only fish appear in any weather ${l * 10}% of the time.`, glow: "#2f8fb5" },
   { id: "giant", name: "Titan's Grip", max: 3, cost: 10, level: 28, desc: (l) => `Fish weigh up to ${l * 8}% more.`, glow: "#a8b0bd" },
   { id: "twin", name: "Twin Hook", max: 2, cost: 14, level: 34, desc: (l) => `${l * 6}% chance to land a second fish of the same kind.`, glow: "#4fc38a" },
+  { id: "echo", name: "Echo", max: 1, cost: 30, level: 45, desc: () => "Shows the hooked fish's silhouette and rarity before the strike.", glow: "#9fe6f2" },
   { id: "abyssal", name: "Abyssal", max: 1, cost: 40, level: 45, desc: () => "Mythic fish are twice as likely.", glow: "#5a3fd6" },
 ];
 
@@ -365,6 +382,7 @@ export const PETS: PetDef[] = [
   { id: "axolotl", name: "Axolotl", kind: "axolotl", rarity: "epic", bonus: "glass", per: 4, colors: ["#f7a6c2", "#ffe3ee"], note: "Finds Sea Glass in the mud." },
   { id: "jelly", name: "Moon Jelly", kind: "jelly", rarity: "epic", bonus: "luck", per: 3, colors: ["#c9b8ff", "#f4efff"], note: "Glows brighter near rare fish." },
   { id: "dragon", name: "Tide Dragon", kind: "dragon", rarity: "legendary", bonus: "coins", per: 4, colors: ["#2f8fb5", "#9fe6f2"], note: "Hoards coins, shares some." },
+  { id: "scribecrab", name: "Scribe Crab", kind: "crab", rarity: "legendary", bonus: "treasure", per: 6, colors: ["#6f8f9a", "#e8dcc0"], note: "Keeps the Archive's ledger in its claws. Archive reward only." },
   { id: "phoenix", name: "Ember Phoenix", kind: "phoenix", rarity: "mythic", bonus: "luck", per: 5, colors: ["#ff6a2a", "#ffd36b"], note: "A legend that chose you." },
 ];
 export interface EggDef {
@@ -537,7 +555,7 @@ export const ENCHANT_RARITY: Record<string, Rarity> = {
   lure: "common", fortune: "common", tough: "common",
   magnet: "uncommon", midas: "rare", scholar: "rare",
   frost: "rare", blaze: "rare", tides: "epic",
-  giant: "epic", twin: "legendary", abyssal: "mythic",
+  giant: "epic", twin: "legendary", echo: "legendary", abyssal: "mythic",
 };
 
 /** Pet variants. Shiny only comes from eggs; golden and rainbow come from the machines. */
@@ -782,5 +800,28 @@ export const BUFFS: BuffDef[] = [
   { id: "scholar_tea", label: "Scholar's Tea", effect: "xp", pct: 15 },
   { id: "merchant_pie", label: "Merchant's Pie", effect: "coins", pct: 10 },
   { id: "bright_bait_roll", label: "Bright Bait Roll", effect: "bite", pct: 10 },
+  { id: "angler_chowder", label: "Angler's Chowder", effect: "bite", pct: 10 },
 ];
 export const buffById = (id: string) => BUFFS.find((b) => b.id === id);
+
+// ---------------------------------------------------------------------------
+// 5.0 Titles, collection rewards and cosmetic colours
+
+/** Every angler title. Earned titles are stored in `TwSave.cosmetics` as "title:<id>". */
+export const TITLES: Array<{ id: string; name: string }> = [
+  ...(Object.values(SEASON_MODS) as SeasonInfo[]).map((x) => x.festival.title),
+  { id: "willow-warden", name: "Willow Warden" },
+  { id: "highland-hermit", name: "Highland Hermit" },
+  { id: "saltbell-sailor", name: "Saltbell Sailor" },
+  { id: "deep-drifter", name: "Deep Blue Drifter" },
+  { id: "skyfire-sage", name: "Skyfire Sage" },
+  { id: "archivist", name: "Archivist" },
+];
+export const titleName = (id: string | null | undefined): string => TITLES.find((x) => x.id === id)?.name ?? "";
+
+/** Rod colours granted by Fishdex completion (100% of a water). */
+export const COLLECTION_COLORS: Record<string, string> = { pond: "#6fae4f", lake: "#4a86c8", coast: "#e8765a", deep: "#1b3a78", isles: "#d8582c", archive: "#8e7cc3" };
+export const COSMETIC_COLORS: string[] = [...FESTIVAL_COLORS, ...Object.values(COLLECTION_COLORS)];
+export const COLLECTION_TITLES: Record<string, string> = { pond: "willow-warden", lake: "highland-hermit", coast: "saltbell-sailor", deep: "deep-drifter", isles: "skyfire-sage", archive: "archivist" };
+/** Fishdex completion milestones, as percentages of a water's species. */
+export const COLLECTION_STEPS = [25, 50, 100] as const;

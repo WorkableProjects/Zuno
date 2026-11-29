@@ -2,9 +2,12 @@
  * Tidewater rules. Pure functions over a plain JSON save, so the whole game state can be stored, exported
  * and validated. UI code calls these and then saves. Random rolls take an rng so tests can be deterministic.
  */
+import { reportEvent } from "../../lib/achievements";
+import { ARCHIVE_LEGEND_ID, archiveTravelBlock, onArchiveLegend, rollNote, speciesGateOk } from "./twArchive";
 import {
+  COSMETIC_COLORS,
   BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, FISH_MODS, AUTO_MAX_STARS, AUTO_SPEEDS, HUGE_MULT, HUGE_ODDS, MAX_TRAIT_TIER, PET_TRAITS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
-  FESTIVAL_COLORS, FESTIVAL_FROM_DAY, MASTERY_MAX_TIER, MASTERY_PERKS, MASTERY_THRESHOLDS, MASTERY_XP, SEASON_DAYS, SEASON_MODS, STORM_RARE_MULT, WEATHER_BITE_PCT, buffById,
+  FESTIVAL_FROM_DAY, MASTERY_MAX_TIER, MASTERY_PERKS, MASTERY_THRESHOLDS, MASTERY_XP, SEASON_DAYS, SEASON_MODS, STORM_RARE_MULT, WEATHER_BITE_PCT, buffById,
   petXpFor, xpForLevel, type Biome, type EggDef, type PetVariant, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
 } from "./twData";
 
@@ -481,6 +484,7 @@ export function eligibleSpecies(s: TwSave, biomeId = s.biome, rng: Rng = Math.ra
   const tides = activeRod(s).enchants.tides ?? 0;
   return SPECIES.filter((sp) => {
     if (sp.biome !== biomeId) return false;
+    if (!speciesGateOk(s, sp)) return false;
     if (sp.times && !sp.times.includes(tod)) return false;
     if (sp.weather && !sp.weather.includes(s.weather) && !(tides > 0 && rng() < tides * 0.1)) return false;
     return true;
@@ -643,7 +647,7 @@ export function aquariumIncome(s: TwSave): number {
 }
 
 export function makeQuests(s: TwSave, rng: Rng = Math.random): Quest[] {
-  const open = BIOMES.filter((b) => b.level <= s.level && b.boat <= s.boat);
+  const open = BIOMES.filter((b) => b.level <= s.level && b.boat <= s.boat && !archiveTravelBlock(s, b.id));
   const fishes = SPECIES.filter((sp) => open.some((b) => b.id === sp.biome) && (sp.rarity === "common" || sp.rarity === "uncommon") && !sp.times && !sp.weather);
   const scale = 1 + s.level * 0.25;
   const out: Quest[] = [];
@@ -741,6 +745,8 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
     res.coins = coins;
     res.xp = 2;
     res.levelUps = gainXp(s, 2);
+    const jn = rollNote(s, rng, j.id === "bottle");
+    if (jn) res.notes.push(`Inside the bottle: ${jn.title}. Read it in the Journal.`);
     res.notes.push(...advanceTime(s, MINUTES_PER_CAST, rng));
     return res;
   }
@@ -832,6 +838,10 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   if (found >= SPECIES.length) res.feats.push(...award(s, "dexall"));
   if (c.weight >= 100) res.feats.push(...award(s, "heavy"));
   if (s.stats.perfect >= 25) res.feats.push(...award(s, "perfect"));
+  if (ri >= 5) reportEvent("tidewater", "mythicCaught");
+  if (sp.id === ARCHIVE_LEGEND_ID) res.notes.push(...onArchiveLegend(s));
+  const note = rollNote(s, rng);
+  if (note) res.notes.push(`A bottle snagged on the line: ${note.title}. Read it in the Journal.`);
   if (res.newSpecies) logLine(s, `Discovered the ${sp.name} (${c.weight} kg).`);
   if (ri >= 4) logLine(s, `Landed a ${sp.rarity} ${sp.name}`);
   res.notes.push(...advanceTime(s, MINUTES_PER_CAST, rng));
@@ -1258,6 +1268,8 @@ export function canTravel(s: TwSave, id: string): string | null {
   const b = biomeById(id);
   if (s.level < b.level) return `Reach level ${b.level}.`;
   if (s.boat < b.boat) return `Needs a ${BOATS[b.boat].name}.`;
+  const arc = archiveTravelBlock(s, id);
+  if (arc) return arc;
   return null;
 }
 export const travelFee = (s: TwSave, id: string) => Math.round(biomeById(id).fee * (1 - perk(s, "scout") * 0.1));
@@ -1301,7 +1313,7 @@ export function festivalOpen(s: TwSave): boolean {
   return d >= FESTIVAL_FROM_DAY && !s.tournament && !(s.festivalsDone ?? []).includes(`${seasonOf(s.day)}:${seasonYear(s.day)}`);
 }
 /** Unlocked festival rod colours. */
-export const unlockedColors = (s: TwSave): string[] => (s.cosmetics ?? []).filter((c) => c.startsWith("color:")).map((c) => c.slice(6)).filter((c) => FESTIVAL_COLORS.includes(c));
+export const unlockedColors = (s: TwSave): string[] => (s.cosmetics ?? []).filter((c) => c.startsWith("color:")).map((c) => c.slice(6)).filter((c) => COSMETIC_COLORS.includes(c));
 export const unlockedTitles = (s: TwSave): string[] => (s.cosmetics ?? []).filter((c) => c.startsWith("title:")).map((c) => c.slice(6));
 
 /** A free, cosmetic-only tournament variant on the last days of a season. */

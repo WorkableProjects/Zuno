@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
-import { AUTO_REEL_MULT, AUTO_SPEEDS, MASTERY_TRIM } from "./twData";
-import { activePetList, biomeById, fightParams, gearById, masteryOf, petDef, rollHook, seasonOf, type FightParams, type Hooked, type TwSave } from "./twEngine";
+import { AUTO_REEL_MULT, AUTO_SPEEDS, MASTERY_TRIM, RARITY_LABEL } from "./twData";
+import { activePetList, activeRod, biomeById, fightParams, gearById, masteryOf, petDef, rollHook, seasonOf, type FightParams, type Hooked, type TwSave } from "./twEngine";
 import { tw } from "./twSfx";
 
 type Phase = "idle" | "charge" | "wait" | "bite" | "reel" | "done";
@@ -65,7 +65,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
   pausedRef.current = paused;
   const cb = useRef({ onLand, onFail });
   cb.current = { onLand, onFail };
-  const [hud, setHud] = useState({ phase: "idle" as Phase, tension: 0, distance: 1, stamina: 1, power: 0, lo: 0.3, hi: 0.7, msg: "", heft: 0 });
+  const [hud, setHud] = useState({ phase: "idle" as Phase, tension: 0, distance: 1, stamina: 1, power: 0, lo: 0.3, hi: 0.7, msg: "", heft: 0, echo: null as null | { label: string; rarity: string | null } });
 
   const userPress = () => {
     if (!autoRef.current) press();
@@ -154,13 +154,21 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
       if (now - hudAt > 50) {
         hudAt = now;
         const m = sim.current;
-        setHud({ phase: m.phase, tension: m.tension, distance: m.distance, stamina: m.fp ? Math.max(0, m.stamina / m.fp.stamina) : 1, power: m.power, lo: m.fp?.zoneLo ?? 0.3, hi: m.fp?.zoneHi ?? 0.7, msg: m.message, heft: m.fp?.heft ?? 0 });
+        setHud({ phase: m.phase, tension: m.tension, distance: m.distance, stamina: m.fp ? Math.max(0, m.stamina / m.fp.stamina) : 1, power: m.power, lo: m.fp?.zoneLo ?? 0.3, hi: m.fp?.zoneHi ?? 0.7, msg: m.message, heft: m.fp?.heft ?? 0, echo: echoOf(m) });
       }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Echo enchant: once the fish noses the bait, its rarity (and silhouette in the scene) shows before the strike. */
+  function echoOf(m: Sim): { label: string; rarity: string | null } | null {
+    if (!m.hooked || (activeRod(saveRef.current).enchants.echo ?? 0) < 1) return null;
+    const near = m.phase === "bite" || (m.phase === "wait" && m.waitLeft <= m.nibbleAt);
+    if (!near) return null;
+    return m.hooked.kind === "fish" ? { label: `${RARITY_LABEL[m.hooked.species.rarity]} fish below`, rarity: m.hooked.species.rarity } : { label: "Something small below", rarity: null };
+  }
 
   function step(rawDt: number) {
     // Ultra runs the whole simulation at double speed.
@@ -292,7 +300,7 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
     const s = saveRef.current;
     const b = biomeById(s.biome);
     const horizon = 0.42;
-    drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: s.weather, night: skyLight(s.minute), season: seasonOf(s.day) }, m.t, horizon);
+    drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: s.weather, night: skyLight(s.minute), season: seasonOf(s.day), biome: s.biome }, m.t, horizon);
     const hat = s.equipped.hat ? gearById(s.equipped.hat)?.color ?? null : null;
     const coat = s.equipped.vest ? gearById(s.equipped.vest)?.color ?? null : null;
     const bend = m.phase === "reel" ? Math.min(1, m.tension) : m.phase === "bite" ? 0.5 : m.phase === "charge" ? -m.power * 0.4 : 0;
@@ -311,6 +319,28 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
       const nib = m.phase === "wait" && Math.abs(m.waitLeft - m.nibbleAt) < 0.25 ? Math.sin(m.t * 40) * 3 : 0;
       const dip = m.phase === "bite" ? 10 + Math.sin(m.t * 30) * 4 : Math.sin(m.t * 2) * 2 + nib;
       const by = waterY + 26;
+      if (echoOf(m) && m.hooked) {
+        // Echo: a dark silhouette drifting under the bobber, outlined in the rarity colour.
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.translate(bx + Math.sin(m.t * 1.3) * 10, by + 46 + Math.sin(m.t * 2) * 3);
+        if (m.hooked.kind === "fish") {
+          const sp = m.hooked.species;
+          drawSpecies(ctx, { ...sp, colors: ["#0a131d", "#0f1c2a", "#07101a"] }, 0, 0, Math.min(w, h) * (0.1 + Math.min(0.08, Math.log10(1 + m.hooked.weight) * 0.035)), Math.sin(m.t * 5) * 0.2);
+          ctx.globalAlpha = 0.9;
+          ctx.strokeStyle = RARITY_COLOR[sp.rarity];
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.min(w, h) * 0.085, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#0a131d";
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       line(ctx, tip.x, tip.y, bx, by - 14 + dip);
       drawBobber(ctx, bx, by, 8, dip);
       if (m.phase === "bite") {
@@ -396,6 +426,8 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
             <i />
           </div>
         )}
+        {hud.echo && <p className="tw-hint tw-echo" style={hud.echo.rarity ? { ["--r" as string]: RARITY_COLOR[hud.echo.rarity as keyof typeof RARITY_COLOR] } : undefined}>Echo · {hud.echo.label}</p>
+        }
         {hud.phase === "wait" && <p className="tw-hint">{hud.msg || "Wait for the plunge"} · don't pull on a nibble</p>}
         {hud.phase === "bite" && <p className="tw-hint tw-hint-bite">Strike</p>}
         {hud.phase === "reel" && (

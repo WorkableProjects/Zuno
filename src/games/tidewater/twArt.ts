@@ -343,6 +343,8 @@ export interface SceneLook {
   /** 0..1 darkness for night */
   night: number;
   season?: "spring" | "summer" | "autumn" | "winter";
+  /** zone id: the Sunken Archive gets a dim variant with ruins */
+  biome?: string;
 }
 
 export function skyLight(minute: number): number {
@@ -432,7 +434,41 @@ export function drawScene(ctx: Ctx, w: number, h: number, look: SceneLook, t: nu
     ctx.lineTo(rx + 26 + (i % 4) * 8, ry);
     ctx.stroke();
   }
+  if (look.biome === "archive") drawArchiveRuins(ctx, w, h, hy);
   drawWeather(ctx, w, h, hy, look, t);
+}
+
+/** Sunken Archive: dim the whole view and add broken columns and arches on the horizon and in the water. */
+function drawArchiveRuins(ctx: Ctx, w: number, h: number, hy: number) {
+  ctx.save();
+  ctx.fillStyle = "rgba(6,14,22,.38)";
+  ctx.fillRect(0, 0, w, h);
+  const col = "#0e1824";
+  ctx.fillStyle = col;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  const u = Math.min(w, h) / 100;
+  // far ruins on the horizon: columns of uneven height with a broken arch between two of them
+  const xs = [0.08, 0.17, 0.3, 0.44, 0.62, 0.74, 0.9];
+  xs.forEach((fx, i) => {
+    const x = fx * w, cw = 5 * u, ch = (8 + ((i * 7) % 11)) * u;
+    ctx.fillRect(x - cw / 2, hy - ch, cw, ch + 2);
+    ctx.fillRect(x - cw * 0.75, hy - ch - 1.5 * u, cw * 1.5, 1.5 * u);
+  });
+  ctx.beginPath();
+  ctx.moveTo(w * 0.3 + 2.5 * u, hy - 9 * u);
+  ctx.quadraticCurveTo(w * 0.37, hy - 22 * u, w * 0.44 - 2.5 * u, hy - 12 * u);
+  ctx.lineWidth = 3 * u;
+  ctx.strokeStyle = col;
+  ctx.stroke();
+  // submerged stacks: wide dark blocks under the surface, fading with depth
+  for (let i = 0; i < 6; i++) {
+    const x = ((i * 0.19 + 0.05) % 1) * w, bw = (9 + (i % 3) * 4) * u, bh = (10 + ((i * 5) % 9)) * u, y = h - bh;
+    ctx.fillStyle = `rgba(8,18,28,${0.35 + (i % 3) * 0.1})`;
+    ctx.fillRect(x, y, bw, bh);
+    ctx.fillRect(x - u, y - 1.2 * u, bw + 2 * u, 1.2 * u);
+  }
+  ctx.restore();
 }
 
 function reducedMotion(): boolean {

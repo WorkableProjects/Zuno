@@ -290,8 +290,9 @@ describe("Tidewater zones", () => {
       expect(m.save.visited.sort()).toEqual(["coast", "isles", "pond"]);
       expect(m.save.boat).toBe(4);
     }
-    expect(BIOMES).toHaveLength(5);
-    for (const b of BIOMES) expect(SPECIES.filter((x) => x.biome === b.id).length).toBeGreaterThanOrEqual(11);
+    expect(BIOMES).toHaveLength(6);
+    for (const b of BIOMES.filter((x) => x.id !== "archive")) expect(SPECIES.filter((x) => x.biome === b.id).length).toBeGreaterThanOrEqual(11);
+    expect(SPECIES.filter((x) => x.biome === "archive")).toHaveLength(8);
   });
 });
 
@@ -327,7 +328,7 @@ describe("Tidewater roster", () => {
   it("has at least 50 unique fish per water, a fifth of them big, and a giant in each", () => {
     expect(new Set(SPECIES.map((s) => s.id)).size).toBe(SPECIES.length);
     expect(new Set(SPECIES.map((s) => s.name)).size).toBe(SPECIES.length);
-    for (const b of BIOMES) {
+    for (const b of BIOMES.filter((x) => x.id !== "archive")) {
       const here = SPECIES.filter((s) => s.biome === b.id);
       expect(here.length).toBeGreaterThanOrEqual(50);
       const big = here.filter((s) => s.name.startsWith("Giant ") || s.maxW >= 100 || s.scarce);
