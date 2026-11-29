@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, applyEvent, cleanProgress, mergeProgress, type ProgressMap } from "../src/lib/achievements";
+import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, mergeProgress, type ProgressMap } from "../src/lib/achievements";
 import { canEquip, findCosmetic, isAdminEmail, type Inventory } from "../src/lib/cosmetics";
 import { parseAvatar } from "../src/components/avatar/avatarData";
 
@@ -34,11 +34,52 @@ describe("achievements", () => {
     expect(next["first-game"]).toBeUndefined();
   });
   it("cleans network input and merges devices without losing progress", () => {
-    expect(cleanProgress({ regular: { count: 999 }, bogus: { count: 1 }, host: "x" })).toEqual({ regular: { count: 10 } });
+    expect(cleanProgress({ regular: { count: 999 }, bogus: { count: 1 }, host: "x" })).toEqual({ regular: { count: 10 }, bogus: { count: 1 } });
     const merged = mergeProgress({ regular: { count: 4 }, explorer: { count: 1, seen: ["liar"] } }, { regular: { count: 7, at: 5 }, explorer: { count: 1, seen: ["rpg"] } });
     expect(merged.regular).toEqual({ count: 7, at: 5 });
     expect(merged.explorer.count).toBe(2);
     expect(ACHIEVEMENTS.every((a) => a.goal > 0)).toBe(true);
+  });
+});
+
+describe("game achievements", () => {
+  const fire = (m: ProgressMap, gameType: string, moment: string) => applyEvent(m, { type: "gameMoment", gameType, moment }, 2000);
+  it("has ~20 game achievements with unique ids that fit the database rules", () => {
+    expect(GAME_ACHIEVEMENTS.length).toBeGreaterThanOrEqual(20);
+    const ids = ACHIEVEMENTS.map((a) => a.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => /^[a-z0-9-]{1,24}$/.test(id))).toBe(true);
+    expect(GAME_ACHIEVEMENTS.every((a) => a.goal <= 1000)).toBe(true);
+  });
+  it("gives every definition a rarity", () => {
+    expect(ACHIEVEMENTS.every((a) => ["common", "rare", "epic", "legendary"].includes(a.rarity))).toBe(true);
+  });
+  for (const a of GAME_ACHIEVEMENTS) {
+    it(`${a.id} unlocks at its goal from its own moment only`, () => {
+      const moment = ["touchdown", "gameWon", "comebackWin", "titleWon", "mythicCaught", "archiveLegendary", "collectionClaimed", "boardCleared", "finalPlayed", "guessedIdentity", "fooledRoom", "wonLocal", "hit21", "guessed", "sweep"].find(
+        (m) => a.step({ type: "gameMoment", gameType: a.gameType!, moment: m }, { count: 0 }) !== null,
+      )!;
+      expect(moment).toBeDefined();
+      let m: ProgressMap = {};
+      for (let i = 0; i < a.goal - 1; i++) m = fire(m, a.gameType!, moment).next;
+      expect(m[a.id]?.at).toBeUndefined();
+      const last = fire(m, a.gameType!, moment);
+      expect(last.unlocked.map((d) => d.id)).toContain(a.id);
+      expect(last.next[a.id]).toMatchObject({ count: a.goal, at: 2000 });
+      // Other moments, other games and unrelated events do not advance it.
+      expect(fire({}, a.gameType!, "irrelevant").next[a.id]).toBeUndefined();
+      expect(fire({}, "other-game", moment).next[a.id]).toBeUndefined();
+      expect(play({}, a.gameType!).next[a.id]).toBeUndefined();
+    });
+  }
+  it("keeps unknown-but-valid ids and drops malformed ones", () => {
+    const out = cleanProgress({ "future-win": { count: 3, at: 9 }, "BAD ID": { count: 1 }, ["x".repeat(30)]: { count: 1 }, "tide-mythic": { count: 99 } });
+    expect(out["future-win"]).toEqual({ count: 3, at: 9 });
+    expect(out["BAD ID"]).toBeUndefined();
+    expect(Object.keys(out)).toHaveLength(2);
+    expect(out["tide-mythic"].count).toBe(1);
+    const merged = mergeProgress({ "future-win": { count: 3 } }, { "future-win": { count: 5 } });
+    expect(merged["future-win"].count).toBe(5);
   });
 });
 

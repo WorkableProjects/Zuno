@@ -72,6 +72,24 @@
 @keyframes ach-in { from { opacity: 0; transform: translateY(-16px) scale(0.92); } }
 @keyframes ach-out { to { opacity: 0; transform: translateY(-10px); } }
 @media (prefers-reduced-motion: reduce) { .ach-toast { animation-duration: 1ms, 1ms; } }
+html[data-motion="reduced"] .ach-toast, html[data-motion="off"] .ach-toast { animation-duration: 1ms, 1ms; animation-delay: 0s, 4.3s; }
+.ach-toast small { display: flex; align-items: center; gap: var(--sp-2); }
+
+/* Rarity chip: text always carries the tier, colour only reinforces it. */
+.ach-rarity { display: inline-block; padding: 1px var(--sp-2); border-radius: 999px; border: 1px solid currentColor; font: 600 11px var(--font-ui); color: var(--text-2); }
+.ach-rarity.is-rare { color: color-mix(in oklab, #3b82f6 70%, var(--text)); }
+.ach-rarity.is-epic { color: color-mix(in oklab, #a855f7 70%, var(--text)); }
+.ach-rarity.is-legendary { color: color-mix(in oklab, #d97706 75%, var(--text)); }
+.pf-ach-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
+.pf-ach-head .st-card-title { margin-bottom: 12px; }
+.pf-ach-filter { display: flex; gap: var(--sp-1); margin-bottom: 12px; }
+.pf-ach-chip { padding: var(--sp-1) var(--sp-3); border-radius: 999px; border: 1px solid var(--hairline); background: transparent; color: var(--text-2); font: 600 13px var(--font-ui); cursor: pointer; }
+.pf-ach-chip[aria-pressed="true"] { background: color-mix(in oklab, var(--text) 10%, transparent); color: var(--text); border-color: var(--text-3); }
+.pf-ach-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-ach-group + .pf-ach-group { margin-top: var(--sp-5); }
+.pf-ach-group-title { margin: 0 0 var(--sp-2); font: 600 13px var(--font-ui); color: var(--text-3); }
+.pf-ach-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.pf-ach-date { color: var(--text-2); }
 
 /* Admin panel. */
 .ad-search { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
