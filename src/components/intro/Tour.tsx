@@ -42,7 +42,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
           <h2 className="tour-title">{s.title}</h2>
           <p className="tour-text">{s.text}</p>
           <div className="tour-actions">
-            <button type="button" className="btn btn-quiet" onClick={() => setStep(step - 1)} disabled={step === 0}>
+            <button type="button" className="btn btn-quiet" data-sfx="page" onClick={() => setStep(step - 1)} disabled={step === 0}>
               Back
             </button>
             {last ? (
@@ -50,7 +50,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
                 Done
               </button>
             ) : (
-              <button type="button" className="btn" data-autofocus onClick={() => setStep(step + 1)}>
+              <button type="button" className="btn" data-sfx="page" data-autofocus onClick={() => setStep(step + 1)}>
                 Next
               </button>
             )}

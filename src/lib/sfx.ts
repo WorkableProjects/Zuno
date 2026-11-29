@@ -9,6 +9,11 @@ import { getVolume, isMuted, perceptualGain } from "./audio";
 export type Sfx =
   | "hover"
   | "click"
+  | "slide"
+  | "shuffle"
+  | "dismiss"
+  | "page"
+  | "found"
   | "back"
   | "select"
   | "navigate"
@@ -324,6 +329,36 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     glass(c, 1960, 0.002, 0.045, 0.1, 1.2);
     nz(c, 0, 0.008, 3200, 2200, 0.07, 1.5);
   },
+  // Home menu (5.0): same glass/wood family, kept short and low in the mix.
+  /** Carousel step: an airy swish that lands on a soft glass tap. */
+  slide: (c) => {
+    nz(c, 0, 0.09, 900, 3600, 0.07, 0.9, "bandpass", 0.04);
+    glass(c, Fs6 * 0.5, 0.06, 0.05, 0.1, 1);
+  },
+  /** Surprise me: three quick wood knocks rising, then a glass resolve, like dice settling. */
+  shuffle: (c) => {
+    wood(c, 520, 0, 0.035, 0.26);
+    wood(c, 610, 0.045, 0.035, 0.24);
+    wood(c, 700, 0.09, 0.035, 0.22);
+    glass(c, D6, 0.14, 0.09, 0.16, 1.2);
+    glass(c, A6, 0.165, 0.1, 0.12, 1.1);
+  },
+  /** Card dismissed: a falling glass pair with a short downward air. */
+  dismiss: (c) => {
+    glass(c, A5, 0, 0.05, 0.14, 1);
+    glass(c, D5, 0.03, 0.07, 0.12, 1);
+    nz(c, 0, 0.05, 2600, 900, 0.04, 1, "bandpass", 0.02);
+  },
+  /** Tour page turn: a paper flick and a light wood tap. */
+  page: (c) => {
+    nz(c, 0, 0.06, 2400, 5200, 0.06, 0.8, "highpass", 0.01);
+    wood(c, 700, 0.025, 0.04, 0.18);
+  },
+  /** Search found matches: a tiny two-note glass lift. */
+  found: (c) => {
+    glass(c, E5 * 2, 0, 0.045, 0.1, 1);
+    glass(c, A5 * 2, 0.035, 0.06, 0.09, 1);
+  },
   back: (c) => {
     wood(c, 400, 0, 0.075, 0.42);
     glass(c, 940, 0.004, 0.06, 0.08, 1);
@@ -628,12 +663,12 @@ export const SFX_NAMES = Object.keys(DESIGNS) as Sfx[];
 export const isSfx = (v: unknown): v is Sfx => typeof v === "string" && Object.prototype.hasOwnProperty.call(DESIGNS, v);
 
 /** Interaction sounds get a little random pitch each play, so repeats never sound mechanical. */
-const VARIED = new Set<Sfx>(["hover", "click", "back", "select", "navigate", "open", "close", "toggleOn", "toggleOff", "vote", "tick", "skip", "pause"]);
+const VARIED = new Set<Sfx>(["hover", "click", "slide", "dismiss", "page", "back", "select", "navigate", "open", "close", "toggleOn", "toggleOff", "vote", "tick", "skip", "pause"]);
 const pitchFor = (name: Sfx) => (VARIED.has(name) ? 1 + (Math.random() * 2 - 1) * 0.03 : 1);
 
 /** Per-voice loudness trim: soft synthesized transients need a lift to sit beside the bigger cues. */
 const TRIM: Partial<Record<Sfx, number>> = {
-  hover: 4, click: 3, back: 3, select: 3, navigate: 3, open: 3, close: 3, toggleOn: 3, toggleOff: 3,
+  hover: 4, click: 3, slide: 3, shuffle: 2.4, dismiss: 3, page: 3, found: 3.5, back: 3, select: 3, navigate: 3, open: 3, close: 3, toggleOn: 3, toggleOff: 3,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1.5, applause: 4, boing: 1.5,
   launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
   themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
