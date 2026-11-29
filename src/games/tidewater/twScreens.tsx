@@ -39,7 +39,8 @@ export function Dock() {
   const { save, commit, go } = useTw();
   const [result, setResult] = useState<LandResult | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [auto, setAuto] = useState(false);
+  const [mode, setMode] = useState<"off" | "auto" | "ultra">("off");
+  const auto = mode !== "off";
   const [feed, setFeed] = useState<Array<{ id: number; text: string; mod?: string; rarity?: string }>>([]);
   const feedId = useRef(0);
   const rod = activeRod(save);
@@ -48,8 +49,8 @@ export function Dock() {
   const pet = activePet(save);
   const tour = save.tournament;
 
-  const onLand = (h: Hooked, stars: number, wasAuto: boolean) => {
-    const r = landCatch(save, h, stars, Math.random, wasAuto);
+  const onLand = (h: Hooked, stars: number, wasAuto: boolean, wasUltra: boolean) => {
+    const r = landCatch(save, h, stars, Math.random, wasAuto, wasUltra);
     if (r.levelUps) tw("level", save);
     const sp = r.catch ? speciesById(r.catch.species) : undefined;
     // Auto-fishing keeps going: catches land in a quiet feed unless something rare turns up.
@@ -63,9 +64,9 @@ export function Dock() {
   // While auto-fishing, a rare catch shows its card for a moment, then fishing carries on.
   useEffect(() => {
     if (!auto || !result) return;
-    const id = window.setTimeout(() => setResult(null), 2800);
+    const id = window.setTimeout(() => setResult(null), mode === "ultra" ? 900 : 1500);
     return () => window.clearTimeout(id);
-  }, [auto, result]);
+  }, [auto, result, mode]);
   const onFail = (why: "snapped" | "escaped" | "missed") => {
     const notes = failCast(save, why);
     setFailed(notes.join(" ") || null);
@@ -76,10 +77,14 @@ export function Dock() {
   return (
     <div className="tw-dock">
       <div className="tw-dock-main">
-        <FishingScene save={save} rodColor={rod.color} onLand={onLand} onFail={onFail} paused={!!result || !!tourDone} auto={auto} />
-        <button className="tw-autotoggle" role="switch" aria-checked={auto} onClick={() => { setAuto((a) => !a); setFeed([]); }}>
-          <span className="tw-switch" aria-hidden="true"><i /></span>Auto-fish
-        </button>
+        <FishingScene save={save} rodColor={rod.color} onLand={onLand} onFail={onFail} paused={!!result || !!tourDone} auto={mode === "auto"} ultra={mode === "ultra"} />
+        <div className="tw-automode" role="radiogroup" aria-label="Auto-fishing">
+          {(["off", "auto", "ultra"] as const).map((m) => (
+            <button key={m} role="radio" aria-checked={mode === m} data-mode={m} onClick={() => { setMode(m); setFeed([]); }} title={m === "ultra" ? "2× speed, fish sell for 23% less" : m === "auto" ? "The game fishes for you, up to two stars" : "Fish by hand"}>
+              {m === "off" ? "Manual" : m === "auto" ? "Auto" : "Ultra"}
+            </button>
+          ))}
+        </div>
         {auto && feed.length > 0 && (
           <ol className="tw-feed" aria-live="polite">
             {feed.map((f) => <li key={f.id} style={f.rarity ? { ["--r" as string]: RARITY_COLOR[f.rarity as keyof typeof RARITY_COLOR] } : undefined}>{f.mod && <ModTag mod={f.mod} />}{f.text}</li>)}
@@ -253,7 +258,7 @@ export function Market() {
               <button key={c.uid} className="tw-item" aria-pressed={sel.includes(c.uid)} onClick={() => toggle(c.uid)} style={{ ["--r" as string]: RARITY_COLOR[c.rarity] }}>
                 <FishIcon sp={sp} size={84} mod={c.mod} />
                 <b>{sp.name}</b>
-                <ModTag mod={c.mod} />
+                <ModTag mod={c.mod} />{c.ultra && <span className="tw-ultra">Ultra −23%</span>}
                 <span className="tw-spec">{kg(c.weight)}</span><span className="tw-stars" aria-label={`${c.stars} stars`}>{"★".repeat(c.stars)}</span>
                 <span className="tw-price">{fmt(catchValue(save, c))} <small data-up={m > 1 || undefined}>{m > 1 ? "▲" : m < 1 ? "▼" : ""}{Math.round(m * 100)}%</small></span>
               </button>
@@ -932,7 +937,7 @@ export function Aquarium() {
               <div key={c.uid} className="tw-item" style={{ ["--r" as string]: RARITY_COLOR[c.rarity] }}>
                 <FishIcon sp={sp} size={64} mod={c.mod} />
                 <small>{sp.name} · {kg(c.weight)}</small>
-                <ModTag mod={c.mod} />
+                <ModTag mod={c.mod} />{c.ultra && <span className="tw-ultra">Ultra −23%</span>}
                 <button className="btn btn-quiet" onClick={() => { releaseFromAquarium(save, c.uid); commit(`Released the ${sp.name}.`); }}>Release</button>
               </div>
             );

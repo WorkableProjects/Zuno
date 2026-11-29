@@ -310,3 +310,15 @@ describe("Tidewater modifiers and auto-fishing", () => {
     expect(s.stats.autoCatches).toBe(1);
   });
 });
+
+describe("Tidewater ultra fish", () => {
+  it("ultra catches sell for 23% less", async () => {
+    const { catchValue: cv } = await import("../src/games/tidewater/twEngine");
+    const s = newSave("Ultra", 1, seeded());
+    const h: Hooked = { kind: "fish", species: SPECIES[3], weight: 5 };
+    const a = landCatch(s, h, 2, () => 0.99, true, false).catch!;
+    const b = landCatch(s, h, 2, () => 0.99, true, true).catch!;
+    expect(b.ultra).toBe(true);
+    expect(cv(s, b) / cv(s, a)).toBeCloseTo(0.77, 1);
+  });
+});
