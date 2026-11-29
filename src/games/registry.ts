@@ -4,6 +4,7 @@ import { LIAR_TYPE, validateLiar, type LiarFile } from "../game-files/schema/lia
 import { RPG_TYPE, formatCoins, validateRpg, type RpgFile } from "../game-files/schema/rpg";
 import { BLACKJACK_TYPE, DRAWIT_TYPE, FEUD_TYPE, validateBlackjack, validateDrawIt, validateFeud } from "../game-files/schema/party";
 import { GRIDIRON_TYPE, validateGridiron, type GridironFile } from "../game-files/schema/gridiron";
+import { TIDEWATER_TYPE, validateTidewater, type TidewaterFile } from "../game-files/schema/tidewater";
 import { JEOPARDY_TYPE, countClues, validateJeopardy, type JeopardyFile } from "../game-files/schema/jeopardy";
 
 /**
@@ -238,6 +239,34 @@ const engines: GameEngine[] = [
       const t = (f as GridironFile).content.league?.teams;
       return t ? { label: "Teams", items: t.map((x) => `${x.city} ${x.name}`) } : null;
     },
+  },
+  {
+    gameType: TIDEWATER_TYPE,
+    title: "Tidewater",
+    description: "A 2D fishing adventure. Cast, hook and reel across ten waters, build custom rods, enchant them, hatch pets, gear up and fill your Fishdex.",
+    schemaVersions: [1],
+    hasBuilder: false,
+    appearance: { accentColor: "#2FB8C6", backgroundPreset: "tide" },
+    font: { id: "fredoka", family: "Fredoka" },
+    validate: validateTidewater as GameEngine["validate"],
+    artwork: null,
+    players: "solo",
+    sampleFile: "tidewater.zuno.json",
+    fileHolds: "a saved angler",
+    buildTitle: "Tidewater save",
+    summarize: (f) => {
+      const k = (f as TidewaterFile).content.save as { name?: string; level?: number } | null;
+      return k ? `Saved angler · ${k.name ?? ""} · Lv ${k.level ?? 1}` : "Three save slots";
+    },
+    stats: (f) => {
+      const k = (f as TidewaterFile).content.save as { level?: number; day?: number; dex?: Record<string, unknown> } | null;
+      return [
+        ["Saved angler", k ? "Yes" : "No"],
+        ["Level", k?.level ?? "-"],
+        ["Fishdex", k?.dex ? Object.keys(k.dex).length : 0],
+      ];
+    },
+    listing: () => null,
   },
 ];
 

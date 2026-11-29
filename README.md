@@ -14,6 +14,7 @@ Zuno is a browser-based party game launcher and builder. Pick a game, play it on
 ## Highlights
 
 - **Games**: Jeopardy, Headbands, LIAR, Rock Paper Gamble, Blackjack, Draw It and Survey Feud, played on one shared screen, online with phones, or both.
+- **Solo games**: Gridiron GM (football franchise) and Tidewater (2D fishing RPG with custom rods, enchantments, pets and gear), each with three browser save slots and file export. Plan: `docs/tidewater/PLAN.md`.
 - **Builder**: a visual editor and an AI prompt guide that produce a `.zuno.json` game file. Files are validated before hosting and never executed.
 - **Online rooms**: room codes, QR join links, profile pictures and per-player notepads.
 - **Profiles**: a Profile page (`#/profile`, or `#/profile/<id>` for another player) with your name and picture, account details, avatar decorations, name styles and achievements. Equipped cosmetics show everywhere you appear: the sidebar, lobbies, player lists and chat.

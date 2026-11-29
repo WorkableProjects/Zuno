@@ -1,0 +1,1031 @@
+/**
+ * Tidewater rules. Pure functions over a plain JSON save, so the whole game state can be stored, exported
+ * and validated. UI code calls these and then saves. Random rolls take an rng so tests can be deterministic.
+ */
+import {
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FEATS, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
+  petXpFor, xpForLevel, type Biome, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
+} from "./twData";
+
+export type Rng = () => number;
+
+export interface Rod {
+  id: string;
+  name: string;
+  color: string;
+  parts: Record<PartSlot, string>;
+  enchants: Record<string, number>;
+  catches: number;
+}
+export interface Pet {
+  uid: string;
+  def: string;
+  name: string;
+  level: number;
+  xp: number;
+}
+export interface Catch {
+  uid: string;
+  species: string;
+  weight: number;
+  rarity: Rarity;
+  /** 1 to 3 stars: 3 = perfect catch */
+  stars: number;
+  day: number;
+  biome: string;
+}
+export interface DexEntry {
+  count: number;
+  best: number;
+  firstDay: number;
+}
+export interface Quest {
+  id: string;
+  kind: "species" | "rarity" | "biome" | "weight";
+  target: string;
+  need: number;
+  have: number;
+  coins: number;
+  glass: number;
+  done: boolean;
+}
+export interface Tournament {
+  biome: string;
+  castsLeft: number;
+  score: number;
+  best: number;
+  rivals: Array<{ name: string; score: number }>;
+  fee: number;
+}
+export interface TwStats {
+  casts: number;
+  catches: number;
+  perfect: number;
+  snapped: number;
+  escaped: number;
+  missed: number;
+  coinsEarned: number;
+  treasure: number;
+  heaviest: number;
+  tourneyWins: number;
+}
+export interface TwSettings {
+  sfx: boolean;
+  autoJunk: boolean;
+  /** "hold" = hold to reel; "tap" = tap to reel */
+  reelMode: "hold" | "tap";
+  /** 0.6 to 1.4: scales how fast tension moves */
+  assist: number;
+}
+
+export interface TwSave {
+  version: 1;
+  saveVersion: number;
+  slot: number;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  nextId: number;
+  level: number;
+  xp: number;
+  coins: number;
+  glass: number;
+  perkPoints: number;
+  perks: Record<string, number>;
+  rods: Rod[];
+  activeRod: string;
+  ownedParts: string[];
+  gear: string[];
+  equipped: Partial<Record<GearSlot, string>>;
+  bait: Record<string, number>;
+  activeBait: string | null;
+  pets: Pet[];
+  activePet: string | null;
+  eggs: string[];
+  boat: number;
+  biome: string;
+  visited: string[];
+  day: number;
+  minute: number;
+  weather: Weather;
+  bucket: Catch[];
+  bucketCap: number;
+  dex: Record<string, DexEntry>;
+  aquarium: Catch[];
+  aquariumSlots: number;
+  aquariumDay: number;
+  stats: TwStats;
+  feats: string[];
+  quests: Quest[];
+  questDay: number;
+  market: { day: number; mult: Record<string, number>; hot: string };
+  tournament: Tournament | null;
+  log: string[];
+  settings: TwSettings;
+}
+
+export const TW_SAVE_VERSION = 1;
+
+// ---------------------------------------------------------------------------
+// Lookups
+
+export const speciesById = (id: string): Species | undefined => SPECIES.find((x) => x.id === id);
+export const biomeById = (id: string): Biome => BIOMES.find((b) => b.id === id) ?? BIOMES[0];
+export const partById = (id: string) => PARTS.find((p) => p.id === id);
+export const gearById = (id: string) => GEAR.find((g) => g.id === id);
+export const petDef = (id: string) => PETS.find((p) => p.id === id);
+export const enchantById = (id: string) => ENCHANTS.find((e) => e.id === id);
+export const baitById = (id: string) => BAIT.find((b) => b.id === id);
+export const junkById = (id: string) => JUNK.find((j) => j.id === id);
+export const perk = (s: TwSave, id: string) => s.perks[id] ?? 0;
+
+export function activeRod(s: TwSave): Rod {
+  return s.rods.find((r) => r.id === s.activeRod) ?? s.rods[0];
+}
+export function activePet(s: TwSave): Pet | null {
+  return s.pets.find((p) => p.uid === s.activePet) ?? null;
+}
+
+export function timeOfDay(minute: number): TimeOfDay {
+  const h = Math.floor(minute / 60) % 24;
+  if (h >= 5 && h < 8) return "dawn";
+  if (h >= 8 && h < 17) return "day";
+  if (h >= 17 && h < 20) return "dusk";
+  return "night";
+}
+export function clock(minute: number): string {
+  const h = Math.floor(minute / 60) % 24;
+  const m = Math.floor(minute % 60);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+const uid = (s: TwSave, p: string) => `${p}${s.nextId++}`;
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+function logLine(s: TwSave, line: string) {
+  s.log.push(`Day ${s.day} · ${line}`);
+  if (s.log.length > 120) s.log.splice(0, s.log.length - 120);
+}
+
+// ---------------------------------------------------------------------------
+// New game
+
+export function newSave(name: string, slot: number, rng: Rng = Math.random): TwSave {
+  const s: TwSave = {
+    version: 1,
+    saveVersion: TW_SAVE_VERSION,
+    slot,
+    name: name.trim().slice(0, 24) || "Angler",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    nextId: 1,
+    level: 1,
+    xp: 0,
+    coins: 100,
+    glass: 0,
+    perkPoints: 0,
+    perks: {},
+    rods: [],
+    activeRod: "",
+    ownedParts: ["b_willow", "r_tin", "l_cotton", "h_bent"],
+    gear: [],
+    equipped: {},
+    bait: { worm: 20 },
+    activeBait: "worm",
+    pets: [],
+    activePet: null,
+    eggs: [],
+    boat: 0,
+    biome: "pond",
+    visited: ["pond"],
+    day: 1,
+    minute: 6 * 60,
+    weather: "clear",
+    bucket: [],
+    bucketCap: 20,
+    dex: {},
+    aquarium: [],
+    aquariumSlots: 3,
+    aquariumDay: 1,
+    stats: { casts: 0, catches: 0, perfect: 0, snapped: 0, escaped: 0, missed: 0, coinsEarned: 0, treasure: 0, heaviest: 0, tourneyWins: 0 },
+    feats: [],
+    quests: [],
+    questDay: 0,
+    market: { day: 0, mult: {}, hot: "" },
+    tournament: null,
+    log: [],
+    settings: { sfx: true, autoJunk: true, reelMode: "hold", assist: 1 },
+  };
+  const rod: Rod = { id: uid(s, "rod"), name: "Starter Rod", color: "#a27a4b", parts: { blank: "b_willow", reel: "r_tin", line: "l_cotton", hook: "h_bent" }, enchants: {}, catches: 0 };
+  s.rods.push(rod);
+  s.activeRod = rod.id;
+  refreshDaily(s, rng);
+  logLine(s, `${s.name} arrives in Tidewater with a willow rod and a can of worms.`);
+  return s;
+}
+
+// ---------------------------------------------------------------------------
+// Stats
+
+export interface Totals extends RodStats {
+  xp: number;
+  coins: number;
+  zone: number;
+  bite: number;
+  treasure: number;
+  weight: number;
+  glass: number;
+}
+
+function add(t: RodStats & { xp?: number; coins?: number }, x: Partial<RodStats> & { xp?: number; coins?: number }) {
+  const o = t as unknown as Record<string, number>;
+  for (const [k, v] of Object.entries(x)) o[k] = (o[k] ?? 0) + (v ?? 0);
+}
+
+export function rodOnlyStats(rod: Rod): RodStats {
+  const t: RodStats = { ...ZERO_STATS };
+  for (const id of Object.values(rod.parts)) {
+    const p = partById(id);
+    if (p) add(t, p.stats);
+  }
+  for (const [id, lv] of Object.entries(rod.enchants)) {
+    const e = enchantById(id);
+    if (e?.stats && lv > 0) add(t, e.stats(lv));
+  }
+  const tough = rod.enchants.tough ?? 0;
+  t.strength = Math.round(t.strength * (1 + tough * 0.2));
+  return t;
+}
+
+export function setCounts(s: TwSave): Record<string, number> {
+  const c: Record<string, number> = {};
+  for (const id of Object.values(s.equipped)) {
+    const g = id ? gearById(id) : undefined;
+    if (g?.set) c[g.set] = (c[g.set] ?? 0) + 1;
+  }
+  return c;
+}
+
+export function petBonus(s: TwSave, kind: PetBonus): number {
+  const p = activePet(s);
+  if (!p) return 0;
+  const d = petDef(p.def);
+  return d && d.bonus === kind ? d.per * p.level : 0;
+}
+
+/** Every bonus that applies right now, with the active rod, gear, perks, pet, bait and weather. */
+export function totals(s: TwSave): Totals {
+  const t = { ...rodOnlyStats(activeRod(s)), xp: 0, coins: 0, zone: 0, bite: 0, treasure: 0, weight: 0, glass: 0 } as Totals;
+  for (const id of Object.values(s.equipped)) {
+    const g = id ? gearById(id) : undefined;
+    if (g) add(t, g.stats);
+  }
+  for (const [set, n] of Object.entries(setCounts(s))) {
+    const def = GEAR_SETS[set];
+    if (!def) continue;
+    if (n >= 2) add(t, def.twoStats);
+    if (n >= 4 && (set !== "storm" || s.weather === "storm")) add(t, def.fourStats);
+  }
+  const bait = s.activeBait && (s.bait[s.activeBait] ?? 0) > 0 ? baitById(s.activeBait) : undefined;
+  if (bait) {
+    const fits = !bait.biomes || bait.biomes.includes(s.biome);
+    t.lure += fits ? bait.lure : Math.round(bait.lure / 2);
+    t.luck += fits ? bait.luck : Math.round(bait.luck / 2);
+  }
+  t.power += perk(s, "strongarm") * 2;
+  t.luck += perk(s, "trophy") * 2;
+  if (["rain", "storm", "snow"].includes(s.weather)) t.luck += perk(s, "weathered") * 4;
+  t.lure += perk(s, "patience") * 3;
+  t.xp += perk(s, "student") * 5;
+  t.coins += perk(s, "haggle") * 4;
+  t.zone = perk(s, "steady") * 3 + petBonus(s, "tension");
+  t.luck += Math.round(petBonus(s, "luck") / 2);
+  t.xp += petBonus(s, "xp");
+  t.coins += petBonus(s, "coins");
+  t.bite = petBonus(s, "bite");
+  t.treasure = petBonus(s, "treasure") + perk(s, "salvager") * 10;
+  t.weight = petBonus(s, "weight");
+  t.glass = petBonus(s, "glass") + perk(s, "glassfinder") * 8;
+  return t;
+}
+
+// ---------------------------------------------------------------------------
+// Rolling a catch
+
+export type Hooked = { kind: "fish"; species: Species; weight: number } | { kind: "junk"; junk: Junk };
+
+export function eligibleSpecies(s: TwSave, biomeId = s.biome, rng: Rng = Math.random): Species[] {
+  const tod = timeOfDay(s.minute);
+  const tides = activeRod(s).enchants.tides ?? 0;
+  return SPECIES.filter((sp) => {
+    if (sp.biome !== biomeId) return false;
+    if (sp.times && !sp.times.includes(tod)) return false;
+    if (sp.weather && !sp.weather.includes(s.weather) && !(tides > 0 && rng() < tides * 0.1)) return false;
+    return true;
+  });
+}
+
+export function rarityWeights(luck: number, abyssal: boolean): Record<Rarity, number> {
+  const w = {} as Record<Rarity, number>;
+  RARITIES.forEach((r, i) => {
+    // Luck lifts the upper tiers more than the lower ones, and trims commons.
+    const lift = i === 0 ? Math.max(0.35, 1 - luck * 0.006) : 1 + luck * 0.02 * i;
+    w[r] = RARITY_WEIGHT[r] * lift * (abyssal && r === "mythic" ? 2 : 1);
+  });
+  return w;
+}
+
+export function rollHook(s: TwSave, rng: Rng = Math.random): Hooked {
+  const t = totals(s);
+  const rod = activeRod(s);
+  const magnet = rod.enchants.magnet ?? 0;
+  const junkChance = clamp(0.1 - t.luck * 0.0008, 0.02, 0.1);
+  if (rng() < junkChance) {
+    const treasureBoost = 1 + magnet * 0.5 + t.treasure / 100;
+    const pool = JUNK.map((j) => ({ j, w: j.kind === "treasure" ? (j.value > 300 ? 0.4 : j.value > 100 ? 1.2 : 3) * treasureBoost : 10 }));
+    return { kind: "junk", junk: pick(pool.map((p) => [p.j, p.w] as const), rng) };
+  }
+  const list = eligibleSpecies(s, s.biome, rng);
+  const weights = rarityWeights(t.luck, (rod.enchants.abyssal ?? 0) > 0);
+  const species = pick(list.map((sp) => [sp, weights[sp.rarity]] as const), rng);
+  const giant = (rod.enchants.giant ?? 0) * 0.08 + t.weight / 100;
+  // Weights skew small; luck nudges them up.
+  const r = Math.pow(rng(), 1.8 - clamp(t.luck * 0.006, 0, 0.8));
+  const weight = round2((species.minW + (species.maxW - species.minW) * r) * (1 + giant));
+  return { kind: "fish", species, weight };
+}
+
+function pick<T>(pairs: ReadonlyArray<readonly [T, number]>, rng: Rng): T {
+  const total = pairs.reduce((a, [, w]) => a + w, 0);
+  let x = rng() * total;
+  for (const [v, w] of pairs) {
+    x -= w;
+    if (x <= 0) return v;
+  }
+  return pairs[pairs.length - 1][0];
+}
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+// ---------------------------------------------------------------------------
+// The fight: numbers the reel minigame plays with.
+
+export interface FightParams {
+  /** tension per second while reeling */
+  pull: number;
+  /** tension decay per second while not reeling */
+  slack: number;
+  /** safe zone [lo, hi] of 0..1 tension */
+  zoneLo: number;
+  zoneHi: number;
+  /** line distance closed per second while in the zone (distance starts at 1) */
+  reel: number;
+  /** how often (per second) the fish surges */
+  surge: number;
+  /** strength of a surge */
+  surgePower: number;
+  /** seconds the fish needs to tire before it stops surging */
+  stamina: number;
+  /** above 1 the line will likely snap */
+  heft: number;
+  /** hook window in ms */
+  hookMs: number;
+  /** average seconds until a bite */
+  biteSec: number;
+}
+
+export function fightParams(s: TwSave, hooked: Hooked): FightParams {
+  const t = totals(s);
+  const rod = activeRod(s);
+  const assist = clamp(s.settings.assist, 0.6, 1.4);
+  const biteSec = clamp(7 * (1 - (t.lure * 1.2 + t.bite + (rod.enchants.lure ?? 0) * 8) / 100), 1.2, 9);
+  const hookMs = 650 + perk(s, "quickset") * 80;
+  if (hooked.kind === "junk") return { pull: 0.35, slack: 0.5, zoneLo: 0.25, zoneHi: 0.8, reel: 0.35, surge: 0, surgePower: 0, stamina: 1, heft: 0.1, hookMs, biteSec };
+  const sp = hooked.species;
+  const heft = (hooked.weight * (0.6 + sp.fight * 0.08)) / Math.max(1, t.strength * 2.2);
+  const mult = RARITY_MULT[sp.rarity];
+  const width = clamp(0.24 + t.control * 0.0045 + t.zone / 100 - sp.fight * 0.012, 0.12, 0.62);
+  const center = 0.55;
+  const frost = rod.enchants.frost ?? 0;
+  return {
+    pull: clamp((0.45 + sp.fight * 0.05 + Math.min(heft, 2) * 0.25) / assist, 0.35, 1.4),
+    slack: clamp(0.55 - sp.fight * 0.02, 0.3, 0.6) * (1 / assist),
+    zoneLo: clamp(center - width / 2, 0.08, 0.6),
+    zoneHi: clamp(center + width / 2, 0.4, 0.92),
+    reel: clamp((0.1 + t.power * 0.006) / (0.7 + Math.log10(1 + hooked.weight) * 0.35 + mult * 0.05), 0.04, 0.6) * assist,
+    surge: clamp(0.25 + sp.fight * 0.09, 0.2, 1.3),
+    surgePower: clamp(0.08 + sp.fight * 0.025 + Math.min(heft, 2) * 0.08, 0.06, 0.45),
+    stamina: Math.max(1.5, (2 + sp.fight * 0.9 + mult * 0.6) * (1 - frost * 0.12)),
+    heft,
+    hookMs,
+    biteSec,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Time, weather, daily refresh
+
+export function advanceTime(s: TwSave, minutes: number, rng: Rng = Math.random): string[] {
+  const notes: string[] = [];
+  const before = Math.floor(s.minute / 360);
+  s.minute += minutes;
+  while (s.minute >= 24 * 60) {
+    s.minute -= 24 * 60;
+    s.day++;
+    notes.push(...refreshDaily(s, rng));
+  }
+  if (Math.floor(s.minute / 360) !== before) {
+    const b = biomeById(s.biome);
+    const w = b.weathers[Math.floor(rng() * b.weathers.length)];
+    if (w !== s.weather) {
+      s.weather = w;
+      notes.push(`The weather turns: ${w}.`);
+    }
+  }
+  return notes;
+}
+
+export function refreshDaily(s: TwSave, rng: Rng = Math.random): string[] {
+  const notes: string[] = [];
+  if (s.market.day !== s.day) {
+    const mult: Record<string, number> = {};
+    for (const sp of SPECIES) mult[sp.id] = round2(0.75 + rng() * 0.6);
+    const open = SPECIES.filter((sp) => biomeById(sp.biome).level <= s.level + 4 && sp.rarity !== "mythic");
+    const hot = open[Math.floor(rng() * open.length)]?.id ?? "bluegill";
+    mult[hot] = 2;
+    s.market = { day: s.day, mult, hot };
+  }
+  if (s.questDay !== s.day) {
+    s.quests = makeQuests(s, rng);
+    s.questDay = s.day;
+    notes.push("New bounties are posted on the dock board.");
+  }
+  const earned = aquariumIncome(s) * Math.max(0, s.day - s.aquariumDay);
+  if (earned > 0) {
+    s.coins += earned;
+    s.stats.coinsEarned += earned;
+    notes.push(`Your aquarium earned ${earned} coins.`);
+  }
+  s.aquariumDay = s.day;
+  return notes;
+}
+
+export function aquariumIncome(s: TwSave): number {
+  const per = s.aquarium.reduce((a, c) => a + catchValue(s, c, true) * 0.06, 0);
+  return Math.round(per * (1 + perk(s, "curator") * 0.15));
+}
+
+export function makeQuests(s: TwSave, rng: Rng = Math.random): Quest[] {
+  const open = BIOMES.filter((b) => b.level <= s.level && b.boat <= s.boat);
+  const fishes = SPECIES.filter((sp) => open.some((b) => b.id === sp.biome) && (sp.rarity === "common" || sp.rarity === "uncommon") && !sp.times && !sp.weather);
+  const scale = 1 + s.level * 0.25;
+  const out: Quest[] = [];
+  const f = fishes[Math.floor(rng() * fishes.length)];
+  if (f) out.push({ id: `q${s.day}a`, kind: "species", target: f.id, need: 3 + Math.floor(rng() * 4), have: 0, coins: Math.round(60 * scale), glass: 1, done: false });
+  const b = open[Math.floor(rng() * open.length)];
+  out.push({ id: `q${s.day}b`, kind: "biome", target: b.id, need: 6 + Math.floor(rng() * 6), have: 0, coins: Math.round(80 * scale), glass: 1, done: false });
+  const rar: Rarity = s.level >= 20 ? "epic" : s.level >= 6 ? "rare" : "uncommon";
+  out.push({ id: `q${s.day}c`, kind: "rarity", target: rar, need: 1 + (rng() < 0.4 ? 1 : 0), have: 0, coins: Math.round(150 * scale), glass: rar === "epic" ? 5 : 3, done: false });
+  out.push({ id: `q${s.day}d`, kind: "weight", target: "kg", need: Math.round(10 * scale * scale), have: 0, coins: Math.round(120 * scale), glass: 2, done: false });
+  return out;
+}
+
+export function questLabel(q: Quest): string {
+  if (q.kind === "species") return `Catch ${q.need} ${speciesById(q.target)?.name ?? q.target}`;
+  if (q.kind === "biome") return `Catch ${q.need} fish at ${biomeById(q.target).name}`;
+  if (q.kind === "rarity") return `Catch ${q.need} ${q.target} or better fish`;
+  return `Land ${q.need} kg of fish in total`;
+}
+
+// ---------------------------------------------------------------------------
+// Value and rewards
+
+export function catchValue(s: TwSave, c: Catch, base = false): number {
+  const sp = speciesById(c.species);
+  if (!sp) return 0;
+  const starMult = 1 + (c.stars - 1) * 0.25;
+  const raw = sp.price * Math.max(c.weight, 0.05) * starMult * RARITY_MULT[sp.rarity] * 0.6 + 2;
+  if (base) return Math.round(raw);
+  const t = totals(s);
+  const midas = activeRod(s).enchants.midas ?? 0;
+  const market = s.market.mult[sp.id] ?? 1;
+  return Math.max(1, Math.round(raw * market * (1 + (t.coins + midas * 10) / 100)));
+}
+
+export interface LandResult {
+  catch: Catch | null;
+  junk: Junk | null;
+  coins: number;
+  xp: number;
+  glass: number;
+  newSpecies: boolean;
+  record: boolean;
+  twin: boolean;
+  levelUps: number;
+  feats: string[];
+  notes: string[];
+  bucketFull: boolean;
+}
+
+export function xpFor(s: TwSave, sp: Species, weight: number, stars: number): number {
+  const t = totals(s);
+  const scholar = activeRod(s).enchants.scholar ?? 0;
+  const base = 8 * RARITY_MULT[sp.rarity] * (1 + Math.log10(1 + weight) * 0.5) * (1 + (stars - 1) * 0.2);
+  return Math.round(base * (1 + (t.xp + scholar * 15) / 100));
+}
+
+/** Call after the reel minigame succeeds. stars: 1..3 from how cleanly it was landed. */
+export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = Math.random): LandResult {
+  const res: LandResult = { catch: null, junk: null, coins: 0, xp: 0, glass: 0, newSpecies: false, record: false, twin: false, levelUps: 0, feats: [], notes: [], bucketFull: false };
+  const rod = activeRod(s);
+  consumeCast(s);
+  if (hooked.kind === "junk") {
+    const j = hooked.junk;
+    res.junk = j;
+    let coins = j.value;
+    if (j.kind === "junk" && (rod.enchants.magnet ?? 0) > 0) coins += 5 * rod.enchants.magnet;
+    if (j.kind === "treasure") {
+      s.stats.treasure++;
+      res.glass = j.value >= 250 ? 3 : 1;
+      if (j.id === "chest") res.feats.push(...award(s, "treasure"));
+      if (j.id === "chest" && rng() < 0.25) {
+        const egg = EGGS.filter((e) => e.level <= s.level + 5).pop() ?? EGGS[0];
+        s.eggs.push(egg.id);
+        res.notes.push(`There's a ${egg.name} inside`);
+      }
+    }
+    if (j.kind === "junk" && !s.settings.autoJunk) coins = 0;
+    s.coins += coins;
+    s.glass += res.glass;
+    s.stats.coinsEarned += coins;
+    res.coins = coins;
+    res.xp = 2;
+    res.levelUps = gainXp(s, 2);
+    res.notes.push(...advanceTime(s, MINUTES_PER_CAST, rng));
+    return res;
+  }
+  const sp = hooked.species;
+  const c: Catch = { uid: uid(s, "c"), species: sp.id, weight: hooked.weight, rarity: sp.rarity, stars: clamp(Math.round(stars), 1, 3), day: s.day, biome: s.biome };
+  res.catch = c;
+  const dex = s.dex[sp.id];
+  res.newSpecies = !dex;
+  res.record = !!dex && c.weight > dex.best;
+  s.dex[sp.id] = { count: (dex?.count ?? 0) + 1, best: Math.max(dex?.best ?? 0, c.weight), firstDay: dex?.firstDay ?? s.day };
+  s.stats.catches++;
+  if (c.stars === 3) s.stats.perfect++;
+  s.stats.heaviest = Math.max(s.stats.heaviest, c.weight);
+  rod.catches++;
+  const t = totals(s);
+  const glassBase = { common: 0, uncommon: 0, rare: 1, epic: 3, legendary: 8, mythic: 25 }[sp.rarity];
+  res.glass = Math.round(glassBase * (1 + t.glass / 100)) + (res.newSpecies && glassBase === 0 ? 1 : 0);
+  s.glass += res.glass;
+  res.xp = xpFor(s, sp, c.weight, c.stars) * (res.newSpecies ? 2 : 1);
+  res.levelUps = gainXp(s, res.xp);
+  feedPetPassive(s, Math.ceil(res.xp / 4));
+
+  const caught = [c];
+  const twin = rod.enchants.twin ?? 0;
+  if (twin && rng() < twin * 0.06) {
+    const c2: Catch = { ...c, uid: uid(s, "c"), weight: round2(c.weight * (0.6 + rng() * 0.4)) };
+    caught.push(c2);
+    s.dex[sp.id].count++;
+    s.stats.catches++;
+    res.twin = true;
+  }
+  for (const x of caught) {
+    if (s.bucket.length < s.bucketCap) s.bucket.push(x);
+    else {
+      const v = catchValue(s, x);
+      s.coins += v;
+      s.stats.coinsEarned += v;
+      res.coins += v;
+      res.bucketFull = true;
+    }
+  }
+  if (s.tournament) {
+    s.tournament.score = round2(s.tournament.score + caught.reduce((a, x) => a + x.weight, 0));
+    s.tournament.best = Math.max(s.tournament.best, c.weight);
+  }
+  // Quests
+  for (const q of s.quests) {
+    if (q.done) continue;
+    for (const x of caught) {
+      if (q.kind === "species" && q.target === x.species) q.have++;
+      if (q.kind === "biome" && q.target === s.biome) q.have++;
+      if (q.kind === "rarity" && RARITIES.indexOf(x.rarity) >= RARITIES.indexOf(q.target as Rarity)) q.have++;
+      if (q.kind === "weight") q.have = round2(q.have + x.weight);
+    }
+    if (q.have >= q.need) {
+      q.done = true;
+      q.have = q.need;
+      s.coins += q.coins;
+      s.glass += q.glass;
+      s.stats.coinsEarned += q.coins;
+      res.notes.push(`Bounty complete: ${questLabel(q)} (+${q.coins} coins, +${q.glass} Sea Glass).`);
+    }
+  }
+  // Feats
+  const n = s.stats.catches;
+  if (n >= 1) res.feats.push(...award(s, "first"));
+  if (n >= 10) res.feats.push(...award(s, "ten"));
+  if (n >= 100) res.feats.push(...award(s, "hundred"));
+  if (n >= 1000) res.feats.push(...award(s, "thousand"));
+  const ri = RARITIES.indexOf(sp.rarity);
+  if (ri >= 2) res.feats.push(...award(s, "rare"));
+  if (ri >= 3) res.feats.push(...award(s, "epic"));
+  if (ri >= 4) res.feats.push(...award(s, "legend"));
+  if (ri >= 5) res.feats.push(...award(s, "mythic"));
+  const found = Object.keys(s.dex).length;
+  if (found >= 25) res.feats.push(...award(s, "dex25"));
+  if (found >= SPECIES.length) res.feats.push(...award(s, "dexall"));
+  if (c.weight >= 100) res.feats.push(...award(s, "heavy"));
+  if (s.stats.perfect >= 25) res.feats.push(...award(s, "perfect"));
+  if (res.newSpecies) logLine(s, `Discovered the ${sp.name} (${c.weight} kg).`);
+  if (ri >= 4) logLine(s, `Landed a ${sp.rarity} ${sp.name}`);
+  res.notes.push(...advanceTime(s, MINUTES_PER_CAST, rng));
+  return res;
+}
+
+/** A cast that ended without a fish still costs bait and time. */
+export function failCast(s: TwSave, why: "snapped" | "escaped" | "missed", rng: Rng = Math.random): string[] {
+  consumeCast(s);
+  s.stats[why]++;
+  return advanceTime(s, MINUTES_PER_CAST, rng);
+}
+
+function consumeCast(s: TwSave) {
+  s.stats.casts++;
+  if (s.activeBait && (s.bait[s.activeBait] ?? 0) > 0) {
+    s.bait[s.activeBait]--;
+    if (s.bait[s.activeBait] <= 0) {
+      delete s.bait[s.activeBait];
+      s.activeBait = Object.keys(s.bait)[0] ?? null;
+    }
+  }
+  if (s.tournament) s.tournament.castsLeft--;
+}
+
+export function gainXp(s: TwSave, xp: number): number {
+  let ups = 0;
+  s.xp += xp;
+  while (s.level < MAX_LEVEL && s.xp >= xpForLevel(s.level)) {
+    s.xp -= xpForLevel(s.level);
+    s.level++;
+    s.perkPoints++;
+    ups++;
+    logLine(s, `Reached level ${s.level}.`);
+  }
+  if (s.level >= MAX_LEVEL) s.xp = Math.min(s.xp, xpForLevel(MAX_LEVEL));
+  return ups;
+}
+
+export function award(s: TwSave, id: string): string[] {
+  if (s.feats.includes(id)) return [];
+  const f = FEATS.find((x) => x.id === id);
+  if (!f) return [];
+  s.feats.push(id);
+  s.coins += f.reward;
+  s.stats.coinsEarned += f.reward;
+  logLine(s, `Achievement: ${f.name}.`);
+  return [f.name];
+}
+
+// ---------------------------------------------------------------------------
+// Bucket, market and aquarium
+
+export function sellCatch(s: TwSave, uids: string[]): number {
+  let total = 0;
+  s.bucket = s.bucket.filter((c) => {
+    if (!uids.includes(c.uid)) return true;
+    total += catchValue(s, c);
+    return false;
+  });
+  s.coins += total;
+  s.stats.coinsEarned += total;
+  return total;
+}
+
+export function toAquarium(s: TwSave, id: string): string | null {
+  if (s.aquarium.length >= s.aquariumSlots) return "The aquarium is full. Buy another tank or release a fish.";
+  const i = s.bucket.findIndex((c) => c.uid === id);
+  if (i < 0) return "That fish isn't in your bucket.";
+  s.aquarium.push(s.bucket.splice(i, 1)[0]);
+  return null;
+}
+export function releaseFromAquarium(s: TwSave, id: string): void {
+  s.aquarium = s.aquarium.filter((c) => c.uid !== id);
+}
+export const tankCost = (s: TwSave) => Math.round(1500 * Math.pow(1.8, s.aquariumSlots - 3));
+export const bucketCost = (s: TwSave) => Math.round(400 * Math.pow(1.6, (s.bucketCap - 20) / 10));
+
+// ---------------------------------------------------------------------------
+// Shop
+
+export const priceOf = (s: TwSave, base: number) => Math.round(base * (1 - perk(s, "bulk") * 0.05));
+
+type Buy = { ok: true } | { ok: false; error: string };
+function spend(s: TwSave, cost: number, level: number): Buy {
+  if (s.level < level) return { ok: false, error: `Reach level ${level} first.` };
+  if (s.coins < cost) return { ok: false, error: "Not enough coins." };
+  s.coins -= cost;
+  return { ok: true };
+}
+
+export function buyPart(s: TwSave, id: string): Buy {
+  const p = partById(id);
+  if (!p) return { ok: false, error: "Unknown part." };
+  if (s.ownedParts.includes(id)) return { ok: false, error: "You already own that." };
+  const r = spend(s, priceOf(s, p.cost), p.level);
+  if (r.ok) s.ownedParts.push(id);
+  return r;
+}
+export function buyGear(s: TwSave, id: string): Buy {
+  const g = gearById(id);
+  if (!g) return { ok: false, error: "Unknown item." };
+  if (s.gear.includes(id)) return { ok: false, error: "You already own that." };
+  const r = spend(s, priceOf(s, g.cost), g.level);
+  if (r.ok) {
+    s.gear.push(id);
+    if (!s.equipped[g.slot]) s.equipped[g.slot] = id;
+  }
+  return r;
+}
+export function equipGear(s: TwSave, id: string | null, slot: GearSlot): void {
+  if (id === null) delete s.equipped[slot];
+  else if (s.gear.includes(id) && gearById(id)?.slot === slot) s.equipped[slot] = id;
+}
+export function buyBait(s: TwSave, id: string): Buy {
+  const b = baitById(id);
+  if (!b) return { ok: false, error: "Unknown bait." };
+  const r = spend(s, priceOf(s, b.cost), b.level);
+  if (r.ok) {
+    s.bait[id] = (s.bait[id] ?? 0) + b.pack;
+    if (!s.activeBait) s.activeBait = id;
+  }
+  return r;
+}
+export function buyEgg(s: TwSave, id: string): Buy {
+  const e = EGGS.find((x) => x.id === id);
+  if (!e) return { ok: false, error: "Unknown egg." };
+  const r = spend(s, priceOf(s, e.cost), e.level);
+  if (r.ok) s.eggs.push(id);
+  return r;
+}
+export function buyBoat(s: TwSave, tier: number): Buy {
+  const b = BOATS[tier];
+  if (!b) return { ok: false, error: "Unknown boat." };
+  if (s.boat >= tier) return { ok: false, error: "You already have this boat or better." };
+  if (tier !== s.boat + 1) return { ok: false, error: `Buy the ${BOATS[s.boat + 1].name} first.` };
+  const r = spend(s, priceOf(s, b.cost), b.level);
+  if (r.ok) {
+    s.boat = tier;
+    logLine(s, `Bought a ${b.name}.`);
+  }
+  return r;
+}
+export function buyTank(s: TwSave): Buy {
+  if (s.aquariumSlots >= 12) return { ok: false, error: "The aquarium is as big as it gets." };
+  const r = spend(s, tankCost(s), 1);
+  if (r.ok) s.aquariumSlots++;
+  return r;
+}
+export function buyBucket(s: TwSave): Buy {
+  if (s.bucketCap >= 100) return { ok: false, error: "Your bucket is as big as it gets." };
+  const r = spend(s, bucketCost(s), 1);
+  if (r.ok) s.bucketCap += 10;
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// Rod workshop
+
+export const MAX_RODS = 8;
+export const ROD_NAME_MAX = 24;
+
+export function buildRod(s: TwSave, name: string, color: string, parts: Record<PartSlot, string>): Buy & { id?: string } {
+  if (s.rods.length >= MAX_RODS) return { ok: false, error: `You can keep ${MAX_RODS} rods. Scrap one first.` };
+  const check = validateParts(s, parts);
+  if (check) return { ok: false, error: check };
+  const cost = rodBuildCost(parts);
+  if (s.coins < cost) return { ok: false, error: "Not enough coins." };
+  s.coins -= cost;
+  const rod: Rod = { id: uid(s, "rod"), name: cleanName(name) || "Custom Rod", color: /^#[0-9a-f]{6}$/i.test(color) ? color : "#a27a4b", parts: { ...parts }, enchants: {}, catches: 0 };
+  s.rods.push(rod);
+  award(s, "crafter");
+  logLine(s, `Built the ${rod.name}.`);
+  return { ok: true, id: rod.id };
+}
+export function rodBuildCost(parts: Record<PartSlot, string>): number {
+  return Math.round(Object.values(parts).reduce((a, id) => a + (partById(id)?.cost ?? 0), 0) * 0.05) + 20;
+}
+export function updateRod(s: TwSave, id: string, name: string, color: string, parts: Record<PartSlot, string>): Buy {
+  const rod = s.rods.find((r) => r.id === id);
+  if (!rod) return { ok: false, error: "Unknown rod." };
+  const check = validateParts(s, parts);
+  if (check) return { ok: false, error: check };
+  rod.name = cleanName(name) || rod.name;
+  if (/^#[0-9a-f]{6}$/i.test(color)) rod.color = color;
+  rod.parts = { ...parts };
+  return { ok: true };
+}
+export function scrapRod(s: TwSave, id: string): Buy {
+  if (s.rods.length <= 1) return { ok: false, error: "Keep at least one rod." };
+  const rod = s.rods.find((r) => r.id === id);
+  if (!rod) return { ok: false, error: "Unknown rod." };
+  const refund = Object.entries(rod.enchants).reduce((a, [eid, lv]) => a + Math.floor(((enchantById(eid)?.cost ?? 0) * lv * (lv + 1)) / 4), 0);
+  s.glass += refund;
+  s.rods = s.rods.filter((r) => r.id !== id);
+  if (s.activeRod === id) s.activeRod = s.rods[0].id;
+  return { ok: true };
+}
+function validateParts(s: TwSave, parts: Record<PartSlot, string>): string | null {
+  for (const slot of ["blank", "reel", "line", "hook"] as PartSlot[]) {
+    const p = partById(parts[slot]);
+    if (!p || p.slot !== slot) return `Pick a ${slot}.`;
+    if (!s.ownedParts.includes(p.id)) return `You don't own the ${p.name}.`;
+  }
+  return null;
+}
+const cleanName = (n: string) => n.replace(/[<>{}]/g, "").trim().slice(0, ROD_NAME_MAX);
+
+// ---------------------------------------------------------------------------
+// Enchanting
+
+export function enchantCost(id: string, toLevel: number): number {
+  return (enchantById(id)?.cost ?? 99) * toLevel;
+}
+export function enchant(s: TwSave, rodId: string, id: string): Buy {
+  const rod = s.rods.find((r) => r.id === rodId);
+  const e = enchantById(id);
+  if (!rod || !e) return { ok: false, error: "Pick a rod and an enchantment." };
+  if (s.level < e.level) return { ok: false, error: `Reach level ${e.level} first.` };
+  const cur = rod.enchants[id] ?? 0;
+  if (cur >= e.max) return { ok: false, error: `${e.name} is already at its highest level.` };
+  const clash = e.clash?.find((c) => (rod.enchants[c] ?? 0) > 0);
+  if (clash) return { ok: false, error: `${e.name} can't share a rod with ${enchantById(clash)?.name}.` };
+  const slots = Object.keys(rod.enchants).length;
+  if (cur === 0 && slots >= enchantSlots(rod)) return { ok: false, error: `This rod holds ${enchantSlots(rod)} enchantments. Better blanks hold more.` };
+  const cost = enchantCost(id, cur + 1);
+  if (s.glass < cost) return { ok: false, error: `You need ${cost} Sea Glass.` };
+  s.glass -= cost;
+  rod.enchants[id] = cur + 1;
+  award(s, "enchanter");
+  return { ok: true };
+}
+export function enchantSlots(rod: Rod): number {
+  const lv = partById(rod.parts.blank)?.level ?? 1;
+  return lv >= 40 ? 4 : lv >= 20 ? 3 : lv >= 8 ? 2 : 1;
+}
+export function disenchant(s: TwSave, rodId: string, id: string): void {
+  const rod = s.rods.find((r) => r.id === rodId);
+  if (!rod || !rod.enchants[id]) return;
+  const lv = rod.enchants[id];
+  s.glass += Math.floor((enchantCost(id, 1) * lv * (lv + 1)) / 4);
+  delete rod.enchants[id];
+}
+
+// ---------------------------------------------------------------------------
+// Pets
+
+export function hatch(s: TwSave, eggIndex: number, rng: Rng = Math.random): Pet | null {
+  const id = s.eggs[eggIndex];
+  const egg = EGGS.find((e) => e.id === id);
+  if (!egg) return null;
+  s.eggs.splice(eggIndex, 1);
+  const defId = pick(Object.entries(egg.table) as Array<[string, number]>, rng);
+  const d = petDef(defId)!;
+  const pet: Pet = { uid: uid(s, "pet"), def: d.id, name: d.name, level: 1, xp: 0 };
+  s.pets.push(pet);
+  if (!s.activePet) s.activePet = pet.uid;
+  award(s, "pet");
+  logLine(s, `Hatched a ${d.name}`);
+  return pet;
+}
+export function feedPet(s: TwSave, petUid: string, catchUids: string[]): number {
+  const pet = s.pets.find((p) => p.uid === petUid);
+  if (!pet) return 0;
+  let xp = 0;
+  s.bucket = s.bucket.filter((c) => {
+    if (!catchUids.includes(c.uid)) return true;
+    xp += Math.max(2, Math.round(catchValue(s, c, true) / 3));
+    return false;
+  });
+  givePetXp(pet, xp);
+  return xp;
+}
+function feedPetPassive(s: TwSave, xp: number) {
+  const p = activePet(s);
+  if (p) givePetXp(p, xp);
+}
+function givePetXp(p: Pet, xp: number) {
+  p.xp += xp;
+  while (p.level < PET_MAX_LEVEL && p.xp >= petXpFor(p.level)) {
+    p.xp -= petXpFor(p.level);
+    p.level++;
+  }
+  if (p.level >= PET_MAX_LEVEL) p.xp = 0;
+}
+export function renamePet(s: TwSave, petUid: string, name: string) {
+  const p = s.pets.find((x) => x.uid === petUid);
+  if (p) p.name = cleanName(name) || p.name;
+}
+
+// ---------------------------------------------------------------------------
+// Skills
+
+export function buyPerk(s: TwSave, id: string): Buy {
+  const p = PERKS.find((x) => x.id === id);
+  if (!p) return { ok: false, error: "Unknown skill." };
+  if (s.perkPoints < 1) return { ok: false, error: "No skill points. Level up to earn more." };
+  if ((s.perks[id] ?? 0) >= p.max) return { ok: false, error: "Already maxed." };
+  if (p.needs && (s.perks[p.needs] ?? 0) < 1) return { ok: false, error: `Learn ${PERKS.find((x) => x.id === p.needs)?.name} first.` };
+  s.perkPoints--;
+  s.perks[id] = (s.perks[id] ?? 0) + 1;
+  return { ok: true };
+}
+export function respec(s: TwSave): Buy {
+  const spent = Object.values(s.perks).reduce((a, b) => a + b, 0);
+  if (!spent) return { ok: false, error: "Nothing to reset." };
+  const cost = 50 * s.level;
+  if (s.coins < cost) return { ok: false, error: `Resetting costs ${cost} coins.` };
+  s.coins -= cost;
+  s.perkPoints += spent;
+  s.perks = {};
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Travel
+
+export function canTravel(s: TwSave, id: string): string | null {
+  const b = biomeById(id);
+  if (s.level < b.level) return `Reach level ${b.level}.`;
+  if (s.boat < b.boat) return `Needs a ${BOATS[b.boat].name}.`;
+  return null;
+}
+export const travelFee = (s: TwSave, id: string) => Math.round(biomeById(id).fee * (1 - perk(s, "scout") * 0.1));
+export function travel(s: TwSave, id: string, rng: Rng = Math.random): Buy {
+  if (s.biome === id) return { ok: false, error: "You're already here." };
+  if (s.tournament) return { ok: false, error: "Finish the tournament first." };
+  const why = canTravel(s, id);
+  if (why) return { ok: false, error: why };
+  const fee = travelFee(s, id);
+  if (s.coins < fee) return { ok: false, error: `The trip costs ${fee} coins.` };
+  s.coins -= fee;
+  s.biome = id;
+  if (!s.visited.includes(id)) s.visited.push(id);
+  const b = biomeById(id);
+  s.weather = b.weathers[Math.floor(rng() * b.weathers.length)];
+  advanceTime(s, 60, rng);
+  if (BIOMES.every((x) => s.visited.includes(x.id))) award(s, "allbiomes");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Tournaments: ten casts, heaviest total wins.
+
+const RIVALS = ["Marta Reel", "Old Finnegan", "Kip Bayliss", "Juno Waters", "Dex Harbor", "Ida Sato", "Bram Nettle", "Coral Vance"];
+export const tourneyFee = (s: TwSave) => Math.round(50 + s.level * 30);
+export function startTournament(s: TwSave, rng: Rng = Math.random): Buy {
+  if (s.tournament) return { ok: false, error: "A tournament is already running." };
+  const fee = tourneyFee(s);
+  if (s.coins < fee) return { ok: false, error: `Entry costs ${fee} coins.` };
+  s.coins -= fee;
+  // Rivals' totals are simulated from the biome's typical catch.
+  const list = SPECIES.filter((sp) => sp.biome === s.biome && sp.rarity !== "mythic" && sp.rarity !== "legendary");
+  const avg = list.reduce((a, sp) => a + (sp.minW + sp.maxW) / 2, 0) / Math.max(1, list.length);
+  const names = [...RIVALS].sort(() => rng() - 0.5).slice(0, 4);
+  s.tournament = { biome: s.biome, castsLeft: 10, score: 0, best: 0, fee, rivals: names.map((name, i) => ({ name, score: round2(avg * (2.2 + i * 0.9 + rng() * 2.2)) })) };
+  return { ok: true };
+}
+export interface TourneyResult {
+  place: number;
+  coins: number;
+  glass: number;
+  egg: string | null;
+}
+export function finishTournament(s: TwSave): TourneyResult | null {
+  const t = s.tournament;
+  if (!t) return null;
+  const place = 1 + t.rivals.filter((r) => r.score > t.score).length;
+  const prize = [0, t.fee * 6, t.fee * 3, t.fee * 1.5][place] ?? 0;
+  const glass = [0, 10, 5, 2][place] ?? 0;
+  const res: TourneyResult = { place, coins: Math.round(prize), glass, egg: null };
+  s.coins += res.coins;
+  s.glass += glass;
+  s.stats.coinsEarned += res.coins;
+  if (place === 1) {
+    s.stats.tourneyWins++;
+    award(s, "tourney");
+    const egg = EGGS.filter((e) => e.level <= s.level).pop();
+    if (egg && s.stats.tourneyWins % 3 === 0) {
+      s.eggs.push(egg.id);
+      res.egg = egg.id;
+    }
+  }
+  logLine(s, `Finished #${place} in the ${biomeById(t.biome).name} tournament.`);
+  s.tournament = null;
+  return res;
+}
+
+export function netWorth(s: TwSave): number {
+  return s.coins + s.bucket.reduce((a, c) => a + catchValue(s, c), 0);
+}

@@ -15,6 +15,18 @@ export interface GameInfo {
 }
 
 export const GAME_INFO: Record<string, GameInfo> = {
+  tidewater: {
+    shot: "Reeling in at Saltbell Coast: keep the tension needle in the green while the fish surges.",
+    players: "1",
+    mode: "One screen",
+    length: "Endless",
+    rules: [
+      { heading: "Fishing", points: ["Hold to charge a cast and let go. Wait for the bobber to plunge, then press to set the hook. Don't pull on a nibble.", "Hold (or tap) to reel. Keep the tension needle inside the green zone: too much and the line snaps, too little and the fish swims off."] },
+      { heading: "Build and enchant", points: ["Assemble custom rods from a blank, reel, line and hook, name them and paint them.", "Spend Sea Glass from rare fish on enchantments like Lure, Fortune, Midas and Twin Hook."] },
+      { heading: "Grow", points: ["Hatch pets that fish beside you, wear gear sets, learn skills and buy boats to reach ten waters, from Willow Pond to Cloudharbor.", "Sixty-five species, each with times and weather. Fill the Fishdex, stock the aquarium, chase bounties and win tournaments."] },
+      { heading: "Saves", points: ["Three save slots in this browser with autosave. Export any save to a .zuno.json file and load it back on any device."] },
+    ],
+  },
   gridiron: {
     shot: "Game Day: a deep ball picked off, with routes drawn, the scoreboard bug and live stats.",
     gallery: [

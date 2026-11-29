@@ -6,9 +6,9 @@ import "./scenes.css";
  * It paints above the global 3D backdrop and below the content. Colour comes from the inherited `--game`. At most three layers per scene move
  * (transform and opacity only, see scenes.css); everything else is a static composition.
  */
-export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "generic";
+export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "generic";
 
-const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron"];
+const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater"];
 
 /** Deterministic pseudo-random so a scene looks the same on every render. */
 function rng(seed: number) {
@@ -559,6 +559,57 @@ function GenericScene() {
   );
 }
 
+/**
+ * Tidewater: Saltbell harbour at dawn in the Flat Ink style (docs/tidewater/ART_STYLE.md). One ink outline
+ * colour, flat fills, a two-stop sky and water. Moving layers: the water shimmer and a bobbing float.
+ */
+function TidewaterScene() {
+  const INK = "#14202e";
+  const r = rng(47);
+  const ripples = Array.from({ length: 26 }, () => ({ x: r() * 1600, y: 560 + r() * 330, w: 30 + r() * 70 }));
+  return (
+    <>
+      <div className="gs-base" />
+      <svg className="gs-layer tw-gs-world" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <linearGradient id="twsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#8fc3dc" /><stop offset="1" stopColor="#f6dcb4" /></linearGradient>
+          <linearGradient id="twsea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2f8fb5" /><stop offset="1" stopColor="#0e2f4c" /></linearGradient>
+        </defs>
+        <rect width="1600" height="560" fill="url(#twsky)" />
+        <circle cx="1180" cy="420" r="70" fill="#ffd56b" stroke={INK} strokeWidth="5" />
+        <path d="M0 560 Q140 470 300 540 Q420 450 600 530 Q760 480 900 545 Q1080 470 1240 540 Q1420 490 1600 530 V560 H0Z" fill="#35586b" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+        {/* lighthouse */}
+        <g stroke={INK} strokeWidth="5" strokeLinejoin="round">
+          <path d="M1390 540 L1404 380 H1446 L1460 540Z" fill="#fbf6ea" />
+          <path d="M1397 470 H1453 L1450 500 H1400Z" fill="#e0533d" />
+          <rect x="1398" y="352" width="54" height="28" rx="4" fill="#ffd56b" />
+          <path d="M1392 352 L1425 322 L1458 352Z" fill="#e0533d" />
+        </g>
+        <rect y="560" width="1600" height="340" fill="url(#twsea)" />
+        <line x1="0" y1="560" x2="1600" y2="560" stroke={INK} strokeWidth="5" />
+        {/* pier */}
+        <g stroke={INK} strokeWidth="5" strokeLinejoin="round">
+          {[90, 230, 370].map((x) => <rect key={x} x={x} y="620" width="26" height="300" fill="#7a5a3a" />)}
+          <rect x="-20" y="590" width="470" height="36" rx="4" fill="#a27a4b" />
+          <rect x="300" y="548" width="44" height="42" rx="6" fill="#4b6aa0" />
+          <path d="M330 548 Q520 380 760 470" fill="none" strokeWidth="6" />
+        </g>
+        <path d="M760 470 Q790 560 800 600" fill="none" stroke="#fbf6ea" strokeWidth="2" opacity=".9" />
+      </svg>
+      <svg className="gs-layer tw-gs-shimmer" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+        {ripples.map((p, i) => <line key={i} x1={p.x} y1={p.y} x2={p.x + p.w} y2={p.y} stroke="#fff" strokeOpacity=".22" strokeWidth="3" strokeLinecap="round" />)}
+      </svg>
+      <svg className="gs-layer tw-gs-float" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+        <g stroke={INK} strokeWidth="4">
+          <circle cx="800" cy="606" r="13" fill="#fbf6ea" />
+          <path d="M787 606 A13 13 0 0 1 813 606Z" fill="#e0533d" />
+        </g>
+      </svg>
+      <div className="gs-vig" />
+    </>
+  );
+}
+
 const SCENES: Record<SceneId, () => ReactNode> = {
   jeopardy: JeopardyScene,
   headbands: HeadbandsScene,
@@ -568,6 +619,7 @@ const SCENES: Record<SceneId, () => ReactNode> = {
   drawit: DrawScene,
   feud: FeudScene,
   gridiron: GridironScene,
+  tidewater: TidewaterScene,
   generic: GenericScene,
 };
 

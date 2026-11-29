@@ -107,6 +107,25 @@ function FieldCover() {
   );
 }
 
+/**
+ * Tidewater mark: one flat teal fish whose gill is a fishhook cut in negative space (the one lever),
+ * hanging from a bobber line. Two flat colours plus the Flat Ink outline; survives 1-bit and 16 px.
+ */
+function FishCover() {
+  return (
+    <svg className="tile-img" viewBox="0 0 120 120" aria-hidden="true">
+      <rect width="120" height="120" className="cover-bg" />
+      <path d="M60 14 V40" stroke="#efe6d2" strokeWidth="2" />
+      <path d="M28 76 L12 62 V90 Z" fill="#3cc3cf" stroke="#14202e" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M26 76 C34 56 56 50 76 54 C92 57 102 66 106 76 C102 86 92 95 76 98 C56 102 34 96 26 76 Z" fill="#3cc3cf" stroke="#14202e" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M72 62 V82 a8 8 0 0 1 -16 0 v-4" fill="none" stroke="#14202e" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="90" cy="70" r="3.5" fill="#14202e" />
+      <circle cx="60" cy="40" r="7" fill="#efe6d2" stroke="#14202e" strokeWidth="3" />
+      <path d="M53 40 a7 7 0 0 1 14 0 Z" fill="#e0533d" />
+    </svg>
+  );
+}
+
 function SurveyCover() {
   return (
     <svg className="tile-img" viewBox="0 0 120 120" aria-hidden="true">
@@ -123,7 +142,7 @@ function SurveyCover() {
 
 /** The drawn cover art for a game type. */
 export function TileCover({ gameType }: { gameType: string }) {
-  return gameType === "headbands" ? <CardsCover /> : gameType === "liar" ? <LiarCover /> : gameType === "rpg" ? <RpgCover /> : gameType === "blackjack" ? <DeckCover /> : gameType === "drawit" ? <SketchCover /> : gameType === "feud" ? <SurveyCover /> : gameType === "gridiron" ? <FieldCover /> : <BoardCover />;
+  return gameType === "headbands" ? <CardsCover /> : gameType === "liar" ? <LiarCover /> : gameType === "rpg" ? <RpgCover /> : gameType === "blackjack" ? <DeckCover /> : gameType === "drawit" ? <SketchCover /> : gameType === "feud" ? <SurveyCover /> : gameType === "gridiron" ? <FieldCover /> : gameType === "tidewater" ? <FishCover /> : <BoardCover />;
 }
 
 function FileCover({ item }: { item: RailItem }) {
@@ -190,7 +209,7 @@ export function GameTile({ item, active, onSelect, onActivate }: Props) {
     >
       <span className="tile-shadow" />
       <span className="tile-art">
-        {item.kind === "engine" && (item.gameType === "headbands" ? <CardsCover /> : item.gameType === "liar" ? <LiarCover /> : item.gameType === "rpg" ? <RpgCover /> : item.gameType === "blackjack" ? <DeckCover /> : item.gameType === "drawit" ? <SketchCover /> : item.gameType === "feud" ? <SurveyCover /> : item.gameType === "gridiron" ? <FieldCover /> : <BoardCover />)}
+        {item.kind === "engine" && (item.gameType === "headbands" ? <CardsCover /> : item.gameType === "liar" ? <LiarCover /> : item.gameType === "rpg" ? <RpgCover /> : item.gameType === "blackjack" ? <DeckCover /> : item.gameType === "drawit" ? <SketchCover /> : item.gameType === "feud" ? <SurveyCover /> : item.gameType === "gridiron" ? <FieldCover /> : item.gameType === "tidewater" ? <FishCover /> : <BoardCover />)}
         {item.kind === "file" && <FileCover item={item} />}
         {item.kind === "build" && (
           <span className="tile-img tile-create">

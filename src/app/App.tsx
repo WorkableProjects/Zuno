@@ -30,6 +30,8 @@ import { LIAR_TYPE, blankLiarFile, type LiarFile } from "../game-files/schema/li
 import { RPG_TYPE, blankRpgFile, type RpgFile } from "../game-files/schema/rpg";
 import { GRIDIRON_TYPE, blankGridironFile, type GridironFile } from "../game-files/schema/gridiron";
 import { GridironPlay } from "../games/gridiron/GridironPlay";
+import { TIDEWATER_TYPE, blankTidewaterFile, type TidewaterFile } from "../game-files/schema/tidewater";
+import { TidewaterPlay } from "../games/tidewater/TidewaterPlay";
 import type { RpgSettings } from "../game-files/schema/rpg";
 import { HEADBANDS_TYPE, blankHeadbandsFile, type HeadbandsFile } from "../game-files/schema/headbands";
 import { JEOPARDY_TYPE, type JeopardyFile } from "../game-files/schema/jeopardy";
@@ -87,7 +89,8 @@ type Screen =
   | { name: "builder" }
   | { name: "editor"; gameType: string }
   | { name: "ai"; gameType: string }
-  | { name: "gridiron"; file: GridironFile };
+  | { name: "gridiron"; file: GridironFile }
+  | { name: "tidewater"; file: TidewaterFile };
 
 function backdropForGame(game: LoadedGame): BackdropSpec {
   const { metadata, appearance } = game.file;
@@ -109,6 +112,7 @@ function backdropTheme(screen: Screen, tileGameType: string): SoundTheme {
   if (screen.name.startsWith("liar")) return "liar";
   if (screen.name.startsWith("rpg")) return "rpg";
   if (screen.name === "gridiron") return "gridiron";
+  if (screen.name === "tidewater") return "tidewater";
   if (screen.name.startsWith("party")) return pick(partyByKind((screen as { kind: PartyKind }).kind).gameType);
   return "headbands";
 }
@@ -140,6 +144,8 @@ function playingNow(screen: Screen): { gameType: string; online: boolean } | nul
       return { gameType: "rpg", online: true };
     case "gridiron":
       return { gameType: "gridiron", online: false };
+    case "tidewater":
+      return { gameType: "tidewater", online: false };
     case "partyOnline":
       return { gameType: partyByKind(screen.kind).gameType, online: true };
     default:
@@ -369,6 +375,7 @@ export function App() {
       else if (file.gameType === LIAR_TYPE) push({ name: "liarSetup", game: game as LoadedGame<LiarFile> });
       else if (file.gameType === HEADBANDS_TYPE) push({ name: "hbSetup", game: game as LoadedGame<HeadbandsFile> });
       else if (file.gameType === GRIDIRON_TYPE) push({ name: "gridiron", file: file as GridironFile });
+      else if (file.gameType === TIDEWATER_TYPE) push({ name: "tidewater", file: file as TidewaterFile });
       else push({ name: "setup", game: game as LoadedGame<JeopardyFile> });
     },
     [push],
@@ -418,6 +425,7 @@ export function App() {
   else if (screen.name === "ai") backdrop = loaded ? backdropForGame(loaded) : buildBackdrop;
   else if (screen.name === "setup" || screen.name === "play" || screen.name === "hbSetup" || screen.name === "hbPlay" || screen.name === "liarSetup" || screen.name === "liarPlay") backdrop = backdropForGame(screen.game);
   else if (screen.name === "gridiron") backdrop = backdropForGame({ file: screen.file, filename: "gridiron", text: "", warnings: [] });
+  else if (screen.name === "tidewater") backdrop = backdropForGame({ file: screen.file, filename: "tidewater", text: "", warnings: [] });
   else if (screen.name === "rpgJoin") backdrop = backdropForGame({ file: blankRpgFile(), filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "rpgLobby" || screen.name === "rpgOnline") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "liarLobby" || screen.name === "liarOnline") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
@@ -490,7 +498,7 @@ export function App() {
               key={screen.gameType}
               gameType={screen.gameType}
               onBack={() => pop(`game:${screen.gameType}`)}
-              onLoad={(gameType) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : { name: "import", gameType })}
+              onLoad={(gameType) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : { name: "import", gameType })}
               onBuild={(gameType) => toBuilder(gameType)}
               onJoin={lobbiesAvailable() ? () => push({ name: "hbJoin", code: null }) : undefined}
               onHostOnline={
@@ -648,6 +656,7 @@ export function App() {
         />
       )}
       {screen.name === "gridiron" && <GridironPlay key={stack.length} file={screen.file} onExit={home} />}
+      {screen.name === "tidewater" && <TidewaterPlay key={stack.length} file={screen.file} onExit={home} />}
       {screen.name === "liarPlay" && <LiarGame key={stack.length} file={screen.game.file} names={screen.names} options={screen.options} onAgain={pop} onExit={exitGame} />}
       {screen.name === "builder" && (
         <BuilderHome

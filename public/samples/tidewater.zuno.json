@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gameType": "tidewater",
+  "metadata": { "title": "Zuno Tidewater", "description": "Opens the Tidewater save slots.", "author": "Zuno", "coverImage": null },
+  "appearance": { "accentColor": "#2FB8C6", "backgroundPreset": "tide" },
+  "content": { "save": null },
+  "settings": {}
+}
