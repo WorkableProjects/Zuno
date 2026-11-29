@@ -243,7 +243,7 @@ const engines: GameEngine[] = [
   {
     gameType: TIDEWATER_TYPE,
     title: "Tidewater",
-    description: "A 2D fishing adventure. Cast, hook and reel across ten waters, build custom rods, enchant them, hatch pets, gear up and fill your Fishdex.",
+    description: "A 2D fishing adventure. Cast, hook and reel across five big waters, build custom rods, enchant them, hatch pets, gear up and fill your Fishdex.",
     schemaVersions: [1],
     hasBuilder: false,
     appearance: { accentColor: "#2FB8C6", backgroundPreset: "tide" },

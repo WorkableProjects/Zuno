@@ -17,13 +17,17 @@ export interface GameInfo {
 export const GAME_INFO: Record<string, GameInfo> = {
   tidewater: {
     shot: "Reeling in at Saltbell Coast: keep the tension needle in the green while the fish surges.",
+    gallery: [
+      { file: "tidewater-hatchery.webp", caption: "The hatchery: every egg shows its odds" },
+      { file: "tidewater-altar.webp", caption: "The altar rolls random enchantments into your rod" },
+    ],
     players: "1",
     mode: "One screen",
     length: "Endless",
     rules: [
       { heading: "Fishing", points: ["Hold to charge a cast and let go. Wait for the bobber to plunge, then press to set the hook. Don't pull on a nibble.", "Hold (or tap) to reel. Keep the tension needle inside the green zone: too much and the line snaps, too little and the fish swims off."] },
-      { heading: "Build and enchant", points: ["Assemble custom rods from a blank, reel, line and hook, name them and paint them.", "Spend Sea Glass from rare fish on enchantments like Lure, Fortune, Midas and Twin Hook."] },
-      { heading: "Grow", points: ["Hatch pets that fish beside you, wear gear sets, learn skills and buy boats to reach ten waters, from Willow Pond to Cloudharbor.", "Sixty-five species, each with times and weather. Fill the Fishdex, stock the aquarium, chase bounties and win tournaments."] },
+      { heading: "Build and enchant", points: ["Assemble custom rods from a blank, reel, line and hook, name them and paint them.", "Spend Sea Glass at the altar to roll random enchantments like Lure, Fortune, Midas and Twin Hook."] },
+      { heading: "Grow", points: ["Open eggs for random pets, chase shiny and huge ones, make golden and rainbow pets in the machines and roll traits onto them.", "Wear gear sets, learn skills, buy upgrades and boats, and rebirth for permanent bonuses.", "Sixty-five species, each with times and weather. Fill the Fishdex, stock the aquarium, chase bounties and win tournaments."] },
       { heading: "Saves", points: ["Three save slots in this browser with autosave. Export any save to a .zuno.json file and load it back on any device."] },
     ],
   },

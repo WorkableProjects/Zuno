@@ -43,6 +43,7 @@ export type Sfx =
   | "launchRpg"
   | "launchFeud"
   | "launchGridiron"
+  | "launchTidewater"
   | "themeDark"
   | "themeLight"
   | "themeVice"
@@ -553,6 +554,15 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     nz(c, 0.5, 0.9, 900, 1400, 0.1, 0.6, "bandpass", 0.18);
     glass(c, A5, 0.56, 0.5, 0.12, 1.4);
   },
+  launchTidewater: (c) => {
+    // The cast: a reel whirs out, the line whips, the bobber plops in and the water rings.
+    for (let i = 0; i < 9; i++) nz(c, i * 0.03, 0.03, 2600 - i * 120, 2000, 0.05, 20, "bandpass", 0.003);
+    nz(c, 0.3, 0.12, 4200, 1200, 0.12, 1, "highpass", 0.002);
+    sub(c, 320, 120, 0.5, 0.12, 0.3);
+    nz(c, 0.5, 0.25, 700, 300, 0.12, 2, "lowpass", 0.01);
+    glass(c, A5, 0.58, 0.5, 0.12, 1.2);
+    glass(c, D6, 0.7, 0.4, 0.1, 1.2);
+  },
   launchFeud: (c) => {
     // Survey says: two bright bells and a short crowd cheer.
     glass(c, A5, 0.1, 0.5, 0.28, 1.2);
@@ -625,7 +635,7 @@ const pitchFor = (name: Sfx) => (VARIED.has(name) ? 1 + (Math.random() * 2 - 1) 
 const TRIM: Partial<Record<Sfx, number>> = {
   hover: 4, click: 3, back: 3, select: 3, navigate: 3, open: 3, close: 3, toggleOn: 3, toggleOff: 3,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1.5, applause: 4, boing: 1.5,
-  launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
+  launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
   themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;

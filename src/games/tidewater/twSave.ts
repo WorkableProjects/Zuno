@@ -7,11 +7,13 @@
  *   v1: first release.
  *   v2: RNG pets (variants, several active pets), enchant rolls, upgrades, rebirth and the legacy tree.
  *       `activePet` became `activePets`.
+ *   v3: huge pets (`huge`) and pet traits (`trait`) from the pet enchant machine.
+ *   v4: ten zones folded into five bigger ones (ZONE_MERGE); old zone ids are mapped on load.
  */
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { TIDEWATER_SAVE_VERSION, TIDEWATER_TYPE, checkTidewaterSave } from "../../game-files/schema/tidewater";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
-import { BIOMES, GEAR_SLOTS, PARTS, SPECIES } from "./twData";
+import { BIOMES, GEAR_SLOTS, PARTS, PET_TRAITS, SPECIES, zoneOf } from "./twData";
 import { newSave, type TwSave } from "./twEngine";
 
 const DB = "zuno-tidewater";
@@ -145,11 +147,19 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   s.bucket = s.bucket.filter(okCatch);
   s.aquarium = s.aquarium.filter(okCatch);
   for (const k of Object.keys(s.dex)) if (!sp.has(k) || !isObj(s.dex[k])) delete s.dex[k];
+  s.biome = zoneOf(String(s.biome));
   if (!BIOMES.some((b) => b.id === s.biome)) s.biome = "pond";
+  s.visited = [...new Set((s.visited as unknown[]).filter((x): x is string => typeof x === "string").map(zoneOf))].filter((id) => BIOMES.some((b) => b.id === id));
+  for (const c of [...s.bucket, ...s.aquarium]) if (typeof c.biome === "string") c.biome = zoneOf(c.biome);
+  for (const q of s.quests) if (q && q.kind === "biome") q.target = zoneOf(q.target);
+  if (s.tournament && typeof s.tournament.biome === "string") s.tournament.biome = zoneOf(s.tournament.biome);
   for (const slotName of Object.keys(s.equipped)) if (!GEAR_SLOTS.includes(slotName as never) || !s.gear.includes(s.equipped[slotName as never] as string)) delete s.equipped[slotName as never];
   for (const p of s.pets) {
     if (!["normal", "shiny", "golden", "rainbow"].includes(p.variant)) p.variant = "normal";
     p.level = Math.floor(num(p.level, 1, 1, 20));
+    if (p.huge !== true) delete p.huge;
+    if (p.trait && !(isObj(p.trait) && PET_TRAITS.some((x) => x.id === p.trait!.id) && typeof p.trait.tier === "number")) delete p.trait;
+    else if (p.trait) p.trait.tier = Math.floor(num(p.trait.tier, 1, 1, 3));
   }
   const legacyActive = typeof r.activePet === "string" ? [r.activePet] : [];
   s.activePets = (Array.isArray(r.activePets) ? (r.activePets as unknown[]) : legacyActive).filter((id): id is string => typeof id === "string" && s.pets.some((p) => p.uid === id));
@@ -160,7 +170,7 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   s.bucketCap = Math.floor(num(r.bucketCap, 20, 20, 100));
   s.aquariumSlots = Math.floor(num(r.aquariumSlots, 3, 3, 12));
   s.aquariumDay = Math.floor(num(r.aquariumDay, s.day, 1));
-  s.boat = Math.floor(num(r.boat, 0, 0, 5));
+  s.boat = Math.floor(num(r.boat, 0, 0, 4));
   if (s.tournament !== null && !isObj(s.tournament)) s.tournament = null;
   return { ok: true, save: s, notes };
 }
