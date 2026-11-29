@@ -134,6 +134,8 @@ export function migrateSave(raw: unknown, slot?: number): MigrateResult {
   if (!Array.isArray(r.trophies)) s.trophies = [];
   if (typeof r.title !== "string") s.title = null;
   if (!isObj(r.archive)) s.archive = { notes: [], unlocked: false, legendaryCaught: false };
+  if (!Array.isArray(r.cosmetics)) (s as unknown as Record<string, unknown>).cosmetics = [];
+  if (!Array.isArray(r.festivalsDone)) (s as unknown as Record<string, unknown>).festivalsDone = [];
   s.stats = { ...base.stats, ...(isObj(r.stats) ? (r.stats as object) : {}) };
   s.settings = { ...base.settings, ...(isObj(r.settings) ? (r.settings as object) : {}) };
   s.settings.autoSell = Math.floor(num(s.settings.autoSell, 0, 0, 6));

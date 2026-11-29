@@ -684,3 +684,103 @@ export const ULTRA_VALUE = 0.77;
 export const USAIN_VALUE = 0.6;
 /** Speed modes for auto-fishing: simulation speed and the value kept. */
 export const AUTO_SPEEDS = { auto: { speed: 1, value: 1 }, ultra: { speed: 2, value: 0.77 }, usain: { speed: 3, value: 0.6 } } as const;
+
+// ---------------------------------------------------------------------------
+// 5.0 Seasons: four seasons of 7 days. Each leans on some fish shapes and some market prices.
+
+export type SeasonId = "spring" | "summer" | "autumn" | "winter";
+export const SEASON_DAYS = 7;
+export interface SeasonInfo {
+  id: SeasonId;
+  name: string;
+  blurb: string;
+  /** roll-weight multiplier per fish shape (missing = 1) */
+  fish: Partial<Record<FishShape, number>>;
+  /** market price multiplier per fish shape (missing = 1) */
+  price: Partial<Record<FishShape, number>>;
+  festival: { id: string; name: string; blurb: string; colors: [string, string]; title: { id: string; name: string } };
+}
+export const SEASON_MODS: Record<SeasonId, SeasonInfo> = {
+  spring: {
+    id: "spring", name: "Spring", blurb: "Rivers run high and the small schools gather.",
+    fish: { round: 1.2, koi: 1.25, long: 1.1, shark: 0.85 },
+    price: { round: 1.08, koi: 1.1, shark: 0.95 },
+    festival: { id: "bloom", name: "Blossom Regatta", blurb: "A cosmetic-only contest. Prizes are rod colours and a title.", colors: ["#f5a9c8", "#b8e08a"], title: { id: "blossom-angler", name: "Blossom Angler" } },
+  },
+  summer: {
+    id: "summer", name: "Summer", blurb: "Warm water draws big predators and rays.",
+    fish: { shark: 1.3, ray: 1.25, long: 1.15, eel: 0.85 },
+    price: { shark: 1.1, ray: 1.1, eel: 0.95 },
+    festival: { id: "sunfest", name: "Sunfest Derby", blurb: "A cosmetic-only contest. Prizes are rod colours and a title.", colors: ["#ffb347", "#3fd0c9"], title: { id: "sun-caster", name: "Sun Caster" } },
+  },
+  autumn: {
+    id: "autumn", name: "Autumn", blurb: "Eels run and the deep dwellers rise.",
+    fish: { eel: 1.3, angler: 1.2, flat: 1.2, puffer: 0.85 },
+    price: { eel: 1.1, flat: 1.08, puffer: 0.95 },
+    festival: { id: "harvest", name: "Harvest Haul", blurb: "A cosmetic-only contest. Prizes are rod colours and a title.", colors: ["#c8672b", "#8b5a2b"], title: { id: "harvest-hauler", name: "Harvest Hauler" } },
+  },
+  winter: {
+    id: "winter", name: "Winter", blurb: "Cold and quiet. Squid and puffers hold the deep.",
+    fish: { squid: 1.3, puffer: 1.2, angler: 1.1, koi: 0.8, round: 0.9 },
+    price: { squid: 1.1, puffer: 1.1, round: 0.95 },
+    festival: { id: "frostfair", name: "Frost Fair", blurb: "A cosmetic-only contest. Prizes are rod colours and a title.", colors: ["#bfe6ff", "#6b7fd6"], title: { id: "frost-fisher", name: "Frost Fisher" } },
+  },
+};
+/** Festival rod colours, by season. Granted by festival placings only. */
+export const FESTIVAL_COLORS: string[] = (Object.values(SEASON_MODS) as SeasonInfo[]).flatMap((x) => x.festival.colors);
+/** The festival runs on the last two days of each season. */
+export const FESTIVAL_FROM_DAY = 6;
+
+// ---------------------------------------------------------------------------
+// 5.0 Weather mechanics (small): rain bites faster, storms stir up rare fish.
+
+export const WEATHER_BITE_PCT: Partial<Record<Weather, number>> = { rain: 5, storm: 3 };
+/** multiplier on epic-and-above roll weights */
+export const STORM_RARE_MULT = 1.15;
+
+// ---------------------------------------------------------------------------
+// 5.0 Rod mastery: catches on a rod earn mastery XP; tiers 0-5 unlock small perks.
+
+/** XP needed for tiers 1..5 */
+export const MASTERY_THRESHOLDS = [25, 100, 300, 800, 2000] as const;
+export const MASTERY_MAX_TIER = 5;
+/** mastery XP per catch, by rarity */
+export const MASTERY_XP: Record<Rarity, number> = { common: 1, uncommon: 1.5, rare: 3, epic: 6, legendary: 12, mythic: 25 };
+export interface MasteryPerk {
+  tier: number;
+  label: string;
+  stats?: Partial<RodStats>;
+  bucket?: number;
+  /** reserved for the Echo system */
+  echoReady?: boolean;
+}
+export const MASTERY_PERKS: MasteryPerk[] = [
+  { tier: 1, label: "+2 Luck", stats: { luck: 2 } },
+  { tier: 2, label: "+3 Control", stats: { control: 3 } },
+  { tier: 3, label: "Faster reel (+4 Power)", stats: { power: 4 } },
+  { tier: 4, label: "+1 bucket slot", bucket: 1 },
+  { tier: 5, label: "Echo-ready", echoReady: true },
+];
+/** Trim colour drawn on the rod at each tier (index = tier, 0 = none). */
+export const MASTERY_TRIM = ["", "#b87333", "#c0c8d4", "#ffd56b", "#6ee7d8", "#c084fc"];
+export const MASTERY_NAMES = ["Novice", "Bronze", "Silver", "Gold", "Teal", "Master"];
+
+// ---------------------------------------------------------------------------
+// 5.0 Buffs: timed bonuses (cooking will apply them). `effect` is a key of Totals.
+
+export type BuffEffect = "luck" | "control" | "power" | "xp" | "coins" | "bite" | "treasure";
+export interface BuffDef {
+  id: string;
+  label: string;
+  effect: BuffEffect;
+  pct: number;
+}
+export const BUFFS: BuffDef[] = [
+  { id: "lucky_stew", label: "Lucky Stew", effect: "luck", pct: 8 },
+  { id: "steady_broth", label: "Steady Broth", effect: "control", pct: 6 },
+  { id: "hearty_chowder", label: "Hearty Chowder", effect: "power", pct: 6 },
+  { id: "scholar_tea", label: "Scholar's Tea", effect: "xp", pct: 15 },
+  { id: "merchant_pie", label: "Merchant's Pie", effect: "coins", pct: 10 },
+  { id: "bright_bait_roll", label: "Bright Bait Roll", effect: "bite", pct: 10 },
+];
+export const buffById = (id: string) => BUFFS.find((b) => b.id === id);

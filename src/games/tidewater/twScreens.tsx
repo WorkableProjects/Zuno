@@ -1,15 +1,15 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FISH_MODS, ENCHANT_RARITY, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, LEGACY, MACHINE_MAX_PETS, MAX_TRAIT_TIER, PET_TRAITS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, PET_STORAGE, RARITIES, REBIRTH_BONUS, REBIRTH_LEVEL, ROD_COLORS, SPECIES, STAT_LABEL, UPGRADES, VARIANT_LABEL,
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FISH_MODS, ENCHANT_RARITY, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, LEGACY, MACHINE_MAX_PETS, MAX_TRAIT_TIER, PET_TRAITS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, PET_STORAGE, RARITIES, REBIRTH_BONUS, REBIRTH_LEVEL, ROD_COLORS, SEASON_MODS, MASTERY_NAMES, MASTERY_PERKS, MASTERY_TRIM, buffById, SPECIES, STAT_LABEL, UPGRADES, VARIANT_LABEL,
   petXpFor, xpForLevel, type GearSlot, type PartSlot, type RodStats,
 } from "./twData";
 import {
   activePet, activePetList, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, catchMods, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
   enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
-  scrapRod, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
+  scrapRod, activeBuffs, festivalOpen, gameMinutes, masteryProgress, seasonDaysLeft, seasonOf, startFestival, unlockedColors, unlockedTitles, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
 } from "./twEngine";
 import { FishingScene } from "./FishingScene";
-import { drawModFish, drawScene, RARITY_COLOR } from "./twArt";
+import { drawModFish, drawRodIcon, drawScene, RARITY_COLOR } from "./twArt";
 import { ArtCanvas, EggIcon, FishIcon, ModTags, Panel, PetIcon, RarityTag, RodIcon, fmt, kg } from "./twUi";
 import { tw } from "./twSfx";
 
@@ -98,6 +98,7 @@ export function Dock() {
           <strong>{b.name}</strong>
           <span>{clock(save.minute)} · {timeOfDay(save.minute)} · {save.weather}</span>
           <span>Day {save.day}</span>
+          <SeasonCard />
           {failed && <span className="tw-muted">{failed}</span>}
         </div>
         {tour && (
@@ -185,6 +186,24 @@ function CatchCard({ r, onClose }: { r: LandResult; onClose: () => void }) {
   );
 }
 
+function SeasonCard() {
+  const { save, commit, go } = useTw();
+  const season = SEASON_MODS[seasonOf(save.day)];
+  const left = seasonDaysLeft(save.day);
+  const fest = season.festival;
+  const buffs = activeBuffs(save);
+  return (
+    <div className="tw-season" aria-label="Season">
+      <span><b>{season.name}</b> · {left} {left === 1 ? "day" : "days"} left</span>
+      <small className="tw-muted">{season.blurb}</small>
+      <small>{fest.name}: {festivalOpen(save) ? "open now" : save.tournament?.festival ? "in progress" : "last two days of the season"}</small>
+      {festivalOpen(save) && <button className="btn btn-secondary" onClick={() => { const r = startFestival(save); if (r.ok) { commit(`The ${fest.name} begins. Ten casts, cosmetic prizes.`); go("dock"); } }}>Enter the {fest.name} (free)</button>}
+      {unlockedTitles(save).length > 0 && <small>Titles: {unlockedTitles(save).join(", ")}</small>}
+      {buffs.map((b) => <small key={b.id}>{buffById(b.id)?.label}: {Math.max(0, Math.ceil((b.until - gameMinutes(save)) / 60))}h left</small>)}
+    </div>
+  );
+}
+
 function TourneyEnd() {
   const { save, commit } = useTw();
   const [res, setRes] = useState<ReturnType<typeof finishTournament>>(null);
@@ -199,7 +218,7 @@ function TourneyEnd() {
       ) : (
         <>
           <h3>{res.place === 1 ? "Champion of the day" : `You finished #${res.place}`}</h3>
-          <p>{res.coins ? `+${fmt(res.coins)} coins` : "No prize this time."}{res.glass ? ` · +${res.glass} Sea Glass` : ""}</p>
+          {res.festival ? <p>{res.cosmetics?.length ? `Unlocked: ${res.cosmetics.map((c) => (c.startsWith("title:") ? `title ${c.slice(6)}` : `rod colour ${c.slice(6)}`)).join(", ")}` : "No new cosmetics this time."}</p> : <p>{res.coins ? `+${fmt(res.coins)} coins` : "No prize this time."}{res.glass ? ` · +${res.glass} Sea Glass` : ""}</p>}
           {res.egg && <span className="tw-tag tw-tag-new">Bonus {EGGS.find((e) => e.id === res.egg)?.name}</span>}
           <button className="btn btn-primary" onClick={() => commit()}>Back to the water</button>
         </>
@@ -302,6 +321,26 @@ function StatBars({ stats, compare }: { stats: RodStats; compare?: RodStats }) {
   );
 }
 
+function MasteryRod({ rodId, color, glow, size }: { rodId: string; color: string; glow?: string; size: number }) {
+  const { save } = useTw();
+  const tier = masteryProgress(save, rodId).tier;
+  return <ArtCanvas w={size} h={size} deps={[color, glow, size, tier]} label={`Rod, mastery tier ${tier}`} draw={(ctx, w, h) => drawRodIcon(ctx, w, h, color, glow, tier, MASTERY_TRIM[tier])} />;
+}
+
+function MasteryBlock({ rodId }: { rodId: string }) {
+  const { save } = useTw();
+  const m = masteryProgress(save, rodId);
+  return (
+    <div className="tw-mastery">
+      <small><b>Mastery {m.tier}/5 · {MASTERY_NAMES[m.tier]}</b> {m.tier < 5 ? `${Math.floor(m.xp)}/${m.next} XP` : `${Math.floor(m.xp)} XP`}</small>
+      <progress value={Math.round(m.frac * 100)} max={100} aria-label="Mastery progress" style={{ width: "100%" }} />
+      <ul className="tw-small" style={{ margin: 0, paddingLeft: "1.1em" }}>
+        {MASTERY_PERKS.map((p) => <li key={p.tier} className={m.tier >= p.tier ? undefined : "tw-muted"}>Tier {p.tier}: {p.label}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 export function Rods() {
   const { save, commit } = useTw();
   const act = useAct();
@@ -315,12 +354,13 @@ export function Rods() {
             const glow = Object.keys(r.enchants)[0];
             return (
               <div key={r.id} className="tw-rod" data-active={r.id === save.activeRod || undefined}>
-                <RodIcon color={r.color} glow={glow ? enchantById(glow)?.glow : undefined} size={72} />
+                <MasteryRod rodId={r.id} color={r.color} glow={glow ? enchantById(glow)?.glow : undefined} size={72} />
                 <div>
                   <b>{r.name}</b>
                   <small className="tw-muted">{Object.values(r.parts).map((p) => partById(p)?.name).join(" · ")}</small>
                   <small>{Object.entries(r.enchants).map(([id, lv]) => `${enchantById(id)?.name} ${roman(lv)}`).join(", ") || "No enchantments"} · {r.catches} catches</small>
                   <StatBars stats={rodOnlyStats(r)} />
+                  <MasteryBlock rodId={r.id} />
                   <div className="tw-row">
                     <button className="btn btn-secondary" disabled={r.id === save.activeRod} onClick={() => { save.activeRod = r.id; commit(`Equipped ${r.name}.`); }}>{r.id === save.activeRod ? "Equipped" : "Equip"}</button>
                     <button className="btn btn-secondary" onClick={() => setEdit(r.id)}>Edit</button>
@@ -354,7 +394,7 @@ function RodEditor({ id, onDone }: { id: string; onDone: () => void }) {
         <div className="tw-stack">
           <label className="tw-field">Name <input value={name} maxLength={ROD_NAME_MAX} onChange={(e) => setName(e.target.value)} /></label>
           <div className="tw-field">Colour
-            <div className="tw-swatches">{ROD_COLORS.map((c) => <button key={c} aria-label={c} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Custom colour" /></div>
+            <div className="tw-swatches">{[...ROD_COLORS, ...unlockedColors(save)].map((c) => <button key={c} aria-label={c} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Custom colour" /></div>
           </div>
           {(["blank", "reel", "line", "hook"] as PartSlot[]).map((slot) => (
             <label key={slot} className="tw-field">{slot[0].toUpperCase() + slot.slice(1)}

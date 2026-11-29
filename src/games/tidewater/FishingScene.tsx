@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
-import { AUTO_REEL_MULT, AUTO_SPEEDS } from "./twData";
-import { activePetList, biomeById, fightParams, gearById, petDef, rollHook, type FightParams, type Hooked, type TwSave } from "./twEngine";
+import { AUTO_REEL_MULT, AUTO_SPEEDS, MASTERY_TRIM } from "./twData";
+import { activePetList, biomeById, fightParams, gearById, masteryOf, petDef, rollHook, seasonOf, type FightParams, type Hooked, type TwSave } from "./twEngine";
 import { tw } from "./twSfx";
 
 type Phase = "idle" | "charge" | "wait" | "bite" | "reel" | "done";
@@ -292,11 +292,11 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
     const s = saveRef.current;
     const b = biomeById(s.biome);
     const horizon = 0.42;
-    drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: s.weather, night: skyLight(s.minute) }, m.t, horizon);
+    drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: s.weather, night: skyLight(s.minute), season: seasonOf(s.day) }, m.t, horizon);
     const hat = s.equipped.hat ? gearById(s.equipped.hat)?.color ?? null : null;
     const coat = s.equipped.vest ? gearById(s.equipped.vest)?.color ?? null : null;
     const bend = m.phase === "reel" ? Math.min(1, m.tension) : m.phase === "bite" ? 0.5 : m.phase === "charge" ? -m.power * 0.4 : 0;
-    const tip = drawAngler(ctx, w, h, rodColor, bend, hat, coat, horizon);
+    const tip = drawAngler(ctx, w, h, rodColor, bend, hat, coat, horizon, masteryOf(s, s.activeRod).tier, MASTERY_TRIM[masteryOf(s, s.activeRod).tier]);
     activePetList(s).forEach((pet, i) => {
       const pd = petDef(pet.def);
       if (!pd) return;

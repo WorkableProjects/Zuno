@@ -342,6 +342,7 @@ export interface SceneLook {
   weather: Weather;
   /** 0..1 darkness for night */
   night: number;
+  season?: "spring" | "summer" | "autumn" | "winter";
 }
 
 export function skyLight(minute: number): number {
@@ -431,11 +432,33 @@ export function drawScene(ctx: Ctx, w: number, h: number, look: SceneLook, t: nu
     ctx.lineTo(rx + 26 + (i % 4) * 8, ry);
     ctx.stroke();
   }
-  // weather
-  if (look.weather === "rain" || look.weather === "storm") {
-    ctx.strokeStyle = "rgba(220,235,255,.45)";
+  drawWeather(ctx, w, h, hy, look, t);
+}
+
+function reducedMotion(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
+/** Rain streaks, storm darkening and lightning, snow (also light snowfall in winter) and fog. Static when motion is reduced. */
+export function drawWeather(ctx: Ctx, w: number, h: number, hy: number, look: SceneLook, tIn: number) {
+  const still = reducedMotion();
+  const t = still ? 0 : tIn;
+  const wx = look.weather;
+  if (wx === "storm") {
+    ctx.fillStyle = "rgba(10,16,34,.38)";
+    ctx.fillRect(0, 0, w, h);
+  } else if (wx === "rain") {
+    ctx.fillStyle = "rgba(40,55,80,.14)";
+    ctx.fillRect(0, 0, w, h);
+  }
+  if (wx === "rain" || wx === "storm") {
+    ctx.strokeStyle = "rgba(220,235,255,.5)";
     ctx.lineWidth = 1.5;
-    const n = look.weather === "storm" ? 110 : 60;
+    const n = wx === "storm" ? 120 : 60;
     for (let i = 0; i < n; i++) {
       const x = (i * 137 + t * 300) % w;
       const y = (i * 89 + t * 700) % h;
@@ -444,29 +467,101 @@ export function drawScene(ctx: Ctx, w: number, h: number, look: SceneLook, t: nu
       ctx.lineTo(x - 4, y + 12);
       ctx.stroke();
     }
-    if (look.weather === "storm" && Math.sin(t * 1.7) > 0.995) {
-      ctx.fillStyle = "rgba(255,255,255,.5)";
-      ctx.fillRect(0, 0, w, h);
+    // occasional lightning flash (never when motion is reduced)
+    if (wx === "storm" && !still) {
+      const ph = tIn % 7;
+      if (ph < 0.12) {
+        ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - ph / 0.12)})`;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(255,250,200,.9)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        let bx = w * (0.25 + ((Math.floor(tIn / 7) * 0.37) % 0.5)), by = 0;
+        ctx.moveTo(bx, by);
+        while (by < hy) {
+          bx += ((by * 13) % 17) - 8;
+          by += hy / 6;
+          ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+      }
     }
   }
-  if (look.weather === "snow") {
+  const winterFlurry = look.season === "winter" && (wx === "clear" || wx === "aurora");
+  if (wx === "snow" || winterFlurry) {
     ctx.fillStyle = "rgba(255,255,255,.85)";
-    for (let i = 0; i < 70; i++) {
-      const x = (i * 151 + Math.sin(t + i) * 20) % w;
+    const n = wx === "snow" ? 70 : 28;
+    for (let i = 0; i < n; i++) {
+      const x = (i * 151 + Math.sin(t + i) * 20 + w) % w;
       const y = (i * 97 + t * 40) % h;
       ctx.beginPath();
       ctx.arc(x, y, 2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  if (look.weather === "fog") {
-    ctx.fillStyle = "rgba(235,240,245,.28)";
+  if (wx === "fog") {
+    const fog = ctx.createLinearGradient(0, hy - h * 0.2, 0, h);
+    fog.addColorStop(0, "rgba(235,240,245,.05)");
+    fog.addColorStop(0.35, "rgba(235,240,245,.42)");
+    fog.addColorStop(1, "rgba(235,240,245,.22)");
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(235,240,245,.22)";
     for (let i = 0; i < 4; i++) ctx.fillRect(0, hy - 30 + i * 40 + Math.sin(t * 0.3 + i) * 8, w, 26);
   }
 }
 
+/** Little trim bands near the rod handle, one more per mastery tier. `x0,y0`->`x1,y1` is the rod's start and end, bow is the quadratic control point. */
+export function drawRodTrim(ctx: Ctx, tier: number, trim: string, pt: (u: number) => { x: number; y: number }, width: number) {
+  if (tier <= 0 || !trim) return;
+  ctx.save();
+  ctx.lineCap = "butt";
+  for (let i = 0; i < tier; i++) {
+    const u = 0.12 + i * 0.07;
+    const a = pt(u), b = pt(u + 0.03);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.lineWidth = width * 1.5;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.lineWidth = width;
+    ctx.strokeStyle = trim;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Rod icon with a mastery trim (tier 0 draws no trim). Mirrors RodIcon. */
+export function drawRodIcon(ctx: Ctx, w: number, h: number, color: string, glow: string | undefined, tier: number, trim: string) {
+  ctx.lineCap = "round";
+  if (glow) {
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 10;
+  }
+  const P0 = { x: w * 0.15, y: h * 0.85 }, P1 = { x: w * 0.45, y: h * 0.35 }, P2 = { x: w * 0.88, y: h * 0.12 };
+  ctx.beginPath();
+  ctx.moveTo(P0.x, P0.y);
+  ctx.quadraticCurveTo(P1.x, P1.y, P2.x, P2.y);
+  ctx.lineWidth = w / 9;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = w / 16;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  drawRodTrim(ctx, tier, trim, (u) => ({ x: (1 - u) * (1 - u) * P0.x + 2 * (1 - u) * u * P1.x + u * u * P2.x, y: (1 - u) * (1 - u) * P0.y + 2 * (1 - u) * u * P1.y + u * u * P2.y }), w / 14);
+  ctx.beginPath();
+  ctx.arc(w * 0.27, h * 0.68, w * 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = "#c8d2e0";
+  ctx.lineWidth = w / 26;
+  ctx.strokeStyle = INK;
+  ctx.fill();
+  ctx.stroke();
+}
+
 /** The dock and the angler, bottom-left, holding a rod. Returns the rod tip. */
-export function drawAngler(ctx: Ctx, w: number, h: number, rodColor: string, bend: number, hat: string | null, coat: string | null, horizon = 0.42): { x: number; y: number } {
+export function drawAngler(ctx: Ctx, w: number, h: number, rodColor: string, bend: number, hat: string | null, coat: string | null, horizon = 0.42, trimTier = 0, trim = ""): { x: number; y: number } {
   const s = Math.min(w, h) / 420;
   const hy = h * horizon;
   ctx.save();
@@ -527,6 +622,7 @@ export function drawAngler(ctx: Ctx, w: number, h: number, rodColor: string, ben
   ctx.lineWidth = 4 * s;
   ctx.strokeStyle = rodColor;
   ctx.stroke();
+  drawRodTrim(ctx, trimTier, trim, (u) => ({ x: (1 - u) * (1 - u) * hx + 2 * (1 - u) * u * (hx + 70 * s) + u * u * tipX, y: (1 - u) * (1 - u) * hyy + 2 * (1 - u) * u * (hyy - 80 * s) + u * u * tipY }), 3 * s);
   // reel
   outline(ctx, 60 * s);
   ctx.beginPath();
