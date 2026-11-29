@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { isReducedMotion } from "./reducedMotion";
 
 export type NavDirection = "forward" | "back" | "up" | "down" | "theme";
 
@@ -67,7 +68,7 @@ export interface TransitionOptions {
  */
 export function withScreenTransition(direction: NavDirection, update: () => void, options: TransitionOptions = {}): boolean {
   const doc = document as ViewTransitionDoc;
-  if (!doc.startViewTransition || document.visibilityState !== "visible") {
+  if (!doc.startViewTransition || document.visibilityState !== "visible" || isReducedMotion()) {
     if (current) {
       try {
         current.skipTransition();

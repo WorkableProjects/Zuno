@@ -85,9 +85,10 @@ export const GAME_INFO: Record<string, GameInfo> = {
   rpg: {
     shot: "A duel: both players pick rock, paper or scissors before the clock runs out.",
     players: "2–12",
-    mode: "Online",
+    mode: "One screen or online",
     length: "15–30 min",
     rules: [
+      { heading: "On one screen", points: ["two to six players share a device, hand it over before each secret pick, and there is no shop or betting window."] },
       { heading: "Duels", points: ["Everyone starts with the same money. On your turn, challenge another player, with an optional wager you both put in.", "Duels are rock paper scissors, first to three round wins. Missing the clock loses the round."] },
       { heading: "Betting", points: ["Everyone else bets on who will win. Backers of the winner are paid double; the winner takes the whole pot."] },
       { heading: "Items", points: ["Between duels, buy items: Atomic Bomb, Nuke, Landmine, Interceptor, Shield, Pickpocket and Insurance. Tap the info button on any item to see exactly what it does."] },
@@ -97,9 +98,10 @@ export const GAME_INFO: Record<string, GameInfo> = {
   blackjack: {
     shot: "Your move: every hand at the table against the dealer, with Hit, Stand, Double and Split.",
     players: "1–7",
-    mode: "Online",
+    mode: "One screen or online",
     length: "10–30 min",
     rules: [
+      { heading: "On one screen", points: ["one to six seats share a device, bet then play in turn, with no timers except the dealer reveal."] },
       { heading: "Betting", points: ["Everyone bets at the same time, at or above the minimum. Anyone who doesn't bet sits the round out."] },
       { heading: "Your hand", points: ["You get two cards face up. The dealer shows one card and hides the other.", "Hit to take a card, Stand to keep your hand, Double to double your bet and take exactly one card, or Split a pair into two hands.", "Go over 21 and you bust."] },
       { heading: "The dealer", points: ["The dealer turns over the hidden card and draws until reaching 17 or more."] },
@@ -109,9 +111,10 @@ export const GAME_INFO: Record<string, GameInfo> = {
   drawit: {
     shot: "The drawer's view: the secret word on top, the canvas and tools, and guesses on the side.",
     players: "2–12",
-    mode: "Online",
+    mode: "One screen or online",
     length: "10–25 min",
     rules: [
+      { heading: "On one screen", points: ["pass the device to the drawer, hide the word with hold-to-peek, and the host taps who got it."] },
       { heading: "Drawing", points: ["On your turn, privately pick one of three words and draw it. Everyone watches the drawing appear live.", "Use the brush, eraser, paint bucket, colours and sizes. Everyone sees which tool you're holding."] },
       { heading: "Guessing", points: ["Type guesses in the chat. Correct guesses stay hidden from everyone else.", "Letters are revealed as time runs low, and a guess one letter off gets a private \"close!\""] },
       { heading: "Scoring", points: ["Faster guesses score more. The drawer scores for every player who gets it.", "Everyone draws once per round. Highest score after the last round wins."] },
@@ -120,9 +123,10 @@ export const GAME_INFO: Record<string, GameInfo> = {
   feud: {
     shot: "Hosting a round: the survey board, with guesses to match or strike.",
     players: "3–12",
-    mode: "Online",
+    mode: "One screen or online",
     length: "15–30 min",
     rules: [
+      { heading: "On one screen", points: ["two teams share a device, strikes and steals work as on TV, and the host reads the board."] },
       { heading: "Write a survey", points: ["Everyone writes a question and the answers they expect, each worth 1 to 100 points.", "Use / for alternatives, like \"car / auto\"."] },
       { heading: "Host your round", points: ["Each survey becomes a round, hosted by whoever wrote it. You see the full board and judge any answer the game can't match."] },
       { heading: "Answer", points: ["Players take turns giving one answer. Find one to score its points; miss and it's a strike.", "The round ends when the board is cleared or the strikes run out."] },

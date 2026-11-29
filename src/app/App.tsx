@@ -4,6 +4,10 @@ import { HeadbandsAIGuide } from "../components/builder/HeadbandsAIGuide";
 import { HeadbandsVisualEditor } from "../components/builder/HeadbandsVisualEditor";
 import { JeopardyAIGuide } from "../components/builder/JeopardyAIGuide";
 import { JeopardyVisualEditor } from "../components/builder/JeopardyVisualEditor";
+import { LiarVisualEditor } from "../components/builder/LiarVisualEditor";
+import { RpgVisualEditor } from "../components/builder/RpgVisualEditor";
+import { DrawItVisualEditor } from "../components/builder/DrawItVisualEditor";
+import { FeudVisualEditor } from "../components/builder/FeudVisualEditor";
 import { AmbientBackground, type BackdropSpec } from "../components/dashboard/AmbientBackground";
 import { GameDetail } from "../components/launcher/GameDetail";
 import { LauncherHome, LauncherShell, type Section } from "../components/launcher/Launcher";
@@ -13,6 +17,7 @@ import { ImportScreen } from "../components/import/ImportScreen";
 import type { LoadedGame } from "../components/import/loadGame";
 import { useSpatialNav } from "../components/navigation/spatialNav";
 import { DevicePrompt, StartupIntro } from "../components/intro/Intro";
+import { Tour } from "../components/intro/Tour";
 import { CornerControls } from "../components/ui/CornerControls";
 import { installHoverSounds, isSoundTheme, setMenuMusic, setSoundTheme, type SoundTheme } from "../lib/audio";
 import { installClickSounds, playSfx } from "../lib/sfx";
@@ -47,6 +52,11 @@ import { LiarJoin } from "../games/liar/LiarJoin";
 import { LiarLobby } from "../games/liar/LiarLobby";
 import { LiarOnlineGame } from "../games/liar/LiarOnlineGame";
 import { closeLiarLobby, liarCodeFromHash, liarLobbyExists } from "../games/liar/liarLobby";
+import { RpgLocalPlay } from "../games/rpg/RpgLocalPlay";
+import { BlackjackLocal } from "../games/blackjack/BlackjackLocal";
+import { DrawItLocal } from "../games/drawit/DrawItLocal";
+import { FeudLocal } from "../games/feud/FeudLocal";
+import { settingsWithWords } from "../games/drawit/drawEngine";
 import { RpgJoin } from "../games/rpg/RpgJoin";
 import { RpgLobby } from "../games/rpg/RpgLobby";
 import { RpgOnlineGame } from "../games/rpg/RpgOnlineGame";
@@ -57,12 +67,13 @@ import { PartyJoin } from "../games/party/PartyJoin";
 import { PartyLobby } from "../games/party/PartyLobby";
 import { partyByKind, partyByType } from "../games/party/partyGames";
 import { closePartyRoom, findPartyRoom, partyCodeFromHash, type PartyKind } from "../games/party/partyRoom";
-import { blankPartyFile } from "../game-files/schema/party";
+import { BLACKJACK_TYPE, DRAWIT_TYPE, FEUD_TYPE, blankPartyFile, type BlackjackFile, type DrawItFile, type FeudFile } from "../game-files/schema/party";
+import type { GameFile } from "../game-files/schema/common";
 import { JeopardyGame } from "../games/jeopardy/JeopardyGame";
 import type { TeamSetup } from "../games/jeopardy/jeopardyEngine";
 import { JeopardySetup } from "../games/jeopardy/JeopardySetup";
 import { getEngine } from "../games/registry";
-import { applyRail, forgetGame, loadDevice, loadLastTile, loadRail, loadRecent, loadTheme, rememberGame, saveDevice, saveLastTile, saveRail, saveTheme, type Device, type RailPosition, type Theme } from "./storage";
+import { applyRail, forgetGame, loadDevice, loadLastTile, loadRail, loadRecent, loadTheme, loadTourDone, rememberGame, saveDevice, saveLastTile, saveRail, saveTheme, type Device, type RailPosition, type Theme } from "./storage";
 import { themeDef } from "./themes";
 
 type Screen =
@@ -80,10 +91,12 @@ type Screen =
   | { name: "liarLobby"; file: LiarFile; code: string | null; defaults?: Partial<LiarOptions> }
   | { name: "liarOnline"; file: LiarFile; code: string; players: LiarPlayer[]; options: LiarOptions }
   | { name: "liarJoin"; code: string | null; playerName?: string }
+  | { name: "rpgLocal"; file: RpgFile }
   | { name: "rpgLobby"; file: RpgFile; code: string | null }
   | { name: "rpgOnline"; file: RpgFile; code: string; players: Array<{ id: string; name: string }>; settings: RpgSettings }
   | { name: "rpgJoin"; code: string | null; playerName?: string }
-  | { name: "partyLobby"; kind: PartyKind; code: string | null }
+  | { name: "partyLocal"; file: GameFile }
+  | { name: "partyLobby"; kind: PartyKind; code: string | null; settings?: unknown }
   | { name: "partyOnline"; kind: PartyKind; code: string; players: Array<{ id: string; name: string }>; settings: unknown }
   | { name: "partyJoin"; kind: PartyKind; code: string | null; playerName?: string }
   | { name: "builder" }
@@ -103,6 +116,12 @@ function backdropForGame(game: LoadedGame): BackdropSpec {
   };
 }
 
+/** The lobby settings a loaded party file carries; Draw It also takes the file's word pack. */
+function partySettings(file: GameFile): unknown {
+  if (file.gameType === DRAWIT_TYPE) return settingsWithWords((file as DrawItFile).settings, (file as DrawItFile).content.words);
+  return file.settings;
+}
+
 /** Each game's screens use its own track; anything else uses the Headbands track. */
 function backdropTheme(screen: Screen, tileGameType: string): SoundTheme {
   const pick = (t: string): SoundTheme => (isSoundTheme(t) ? t : "headbands");
@@ -113,6 +132,7 @@ function backdropTheme(screen: Screen, tileGameType: string): SoundTheme {
   if (screen.name.startsWith("rpg")) return "rpg";
   if (screen.name === "gridiron") return "gridiron";
   if (screen.name === "tidewater") return "tidewater";
+  if (screen.name === "partyLocal") return pick(screen.file.gameType);
   if (screen.name.startsWith("party")) return pick(partyByKind((screen as { kind: PartyKind }).kind).gameType);
   return "headbands";
 }
@@ -142,6 +162,10 @@ function playingNow(screen: Screen): { gameType: string; online: boolean } | nul
       return { gameType: "liar", online: true };
     case "rpgOnline":
       return { gameType: "rpg", online: true };
+    case "rpgLocal":
+      return { gameType: "rpg", online: false };
+    case "partyLocal":
+      return { gameType: screen.file.gameType, online: false };
     case "gridiron":
       return { gameType: "gridiron", online: false };
     case "tidewater":
@@ -316,6 +340,7 @@ export function App() {
 
   // Layout preference: asked once, then remembered. Defaults to a guess so the first paint is sensible.
   const [device, setDevice] = useState<Device | null>(loadDevice);
+  const [tourOpen, setTourOpen] = useState(() => !loadTourDone());
   useEffect(() => {
     document.documentElement.dataset.device = device ?? (window.matchMedia?.("(max-width: 760px)").matches ? "mobile" : "desktop");
   }, [device]);
@@ -371,7 +396,8 @@ export function App() {
       });
       setRecent(list);
       setLoaded(game);
-      if (file.gameType === RPG_TYPE) push({ name: "rpgLobby", file: file as RpgFile, code: null });
+      if (file.gameType === RPG_TYPE) push({ name: "rpgLocal", file: file as RpgFile });
+      else if (file.gameType === BLACKJACK_TYPE || file.gameType === DRAWIT_TYPE || file.gameType === FEUD_TYPE) push({ name: "partyLocal", file });
       else if (file.gameType === LIAR_TYPE) push({ name: "liarSetup", game: game as LoadedGame<LiarFile> });
       else if (file.gameType === HEADBANDS_TYPE) push({ name: "hbSetup", game: game as LoadedGame<HeadbandsFile> });
       else if (file.gameType === GRIDIRON_TYPE) push({ name: "gridiron", file: file as GridironFile });
@@ -427,7 +453,8 @@ export function App() {
   else if (screen.name === "gridiron") backdrop = backdropForGame({ file: screen.file, filename: "gridiron", text: "", warnings: [] });
   else if (screen.name === "tidewater") backdrop = backdropForGame({ file: screen.file, filename: "tidewater", text: "", warnings: [] });
   else if (screen.name === "rpgJoin") backdrop = backdropForGame({ file: blankRpgFile(), filename: "lobby", text: "", warnings: [] });
-  else if (screen.name === "rpgLobby" || screen.name === "rpgOnline") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
+  else if (screen.name === "partyLocal") backdrop = backdropForGame({ file: screen.file, filename: "local", text: "", warnings: [] });
+  else if (screen.name === "rpgLobby" || screen.name === "rpgOnline" || screen.name === "rpgLocal") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "liarLobby" || screen.name === "liarOnline") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "hbLobby") backdrop = backdropForGame({ file: screen.base, filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "partyLobby" || screen.name === "partyOnline" || screen.name === "partyJoin") {
@@ -473,7 +500,7 @@ export function App() {
           rail={rail}
         >
           {screen.name === "dashboard" && section === "settings" ? (
-            <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} rail={rail} onRail={chooseRail} />
+            <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} rail={rail} onRail={chooseRail} onTour={() => setTourOpen(true)} />
           ) : screen.name === "dashboard" && section === "profile" ? (
             <ProfilePage key={viewUid ?? "me"} viewUid={viewUid} onOpenProfile={openProfile} />
           ) : screen.name === "dashboard" && section === "admin" ? (
@@ -528,11 +555,11 @@ export function App() {
           seed={screen.seed}
           onBack={back}
           onHost={host}
-          onBuilder={() => toBuilder(screen.gameType)}
+          onBuilder={getEngine(screen.gameType)?.hasBuilder ? () => toBuilder(screen.gameType) : undefined}
           onLoaded={setLoaded}
-          onLobby={!lobbiesAvailable() ? undefined : screen.gameType === HEADBANDS_TYPE ? () => push({ name: "hbLobby", base: blankHeadbandsFile(), code: null }) : screen.gameType === LIAR_TYPE ? () => push({ name: "liarLobby", file: blankLiarFile(), code: null }) : undefined}
-          onlineText={screen.gameType === LIAR_TYPE ? "Players join on their phones, write their statements privately and vote from their own device." : undefined}
-          onJoin={!lobbiesAvailable() ? undefined : screen.gameType === HEADBANDS_TYPE ? () => push({ name: "hbJoin", code: null }) : screen.gameType === LIAR_TYPE ? () => push({ name: "liarJoin", code: null }) : undefined}
+          onLobby={!lobbiesAvailable() ? undefined : screen.gameType === HEADBANDS_TYPE ? () => push({ name: "hbLobby", base: blankHeadbandsFile(), code: null }) : screen.gameType === LIAR_TYPE ? () => push({ name: "liarLobby", file: blankLiarFile(), code: null }) : screen.gameType === RPG_TYPE ? () => push({ name: "rpgLobby", file: loaded?.file.gameType === RPG_TYPE ? (loaded.file as RpgFile) : blankRpgFile(), code: null }) : partyByType(screen.gameType) ? () => push({ name: "partyLobby", kind: partyByType(screen.gameType)!.kind, code: null, settings: loaded?.file.gameType === screen.gameType ? partySettings(loaded.file) : undefined }) : undefined}
+          onlineText={screen.gameType === LIAR_TYPE ? "Players join on their phones, write their statements privately and vote from their own device." : screen.gameType === HEADBANDS_TYPE ? undefined : "Players join on their phones with a room code. Or load a file to play on this one screen."}
+          onJoin={!lobbiesAvailable() ? undefined : screen.gameType === HEADBANDS_TYPE ? () => push({ name: "hbJoin", code: null }) : screen.gameType === LIAR_TYPE ? () => push({ name: "liarJoin", code: null }) : screen.gameType === RPG_TYPE ? () => push({ name: "rpgJoin", code: null }) : partyByType(screen.gameType) ? () => push({ name: "partyJoin", kind: partyByType(screen.gameType)!.kind, code: null }) : undefined}
         />
       )}
       {screen.name === "setup" && (
@@ -591,6 +618,10 @@ export function App() {
           }}
         />
       )}
+      {screen.name === "rpgLocal" && <RpgLocalPlay key={stack.length} file={screen.file} onExit={exitGame} />}
+      {screen.name === "partyLocal" && screen.file.gameType === BLACKJACK_TYPE && <BlackjackLocal key={stack.length} file={screen.file as BlackjackFile} onExit={home} />}
+      {screen.name === "partyLocal" && screen.file.gameType === DRAWIT_TYPE && <DrawItLocal key={stack.length} file={screen.file as DrawItFile} onExit={home} />}
+      {screen.name === "partyLocal" && screen.file.gameType === FEUD_TYPE && <FeudLocal key={stack.length} file={screen.file as FeudFile} onExit={home} />}
       {screen.name === "rpgJoin" && <RpgJoin code={screen.code} name={screen.playerName} onExit={home} />}
       {screen.name === "rpgLobby" && (
         <RpgLobby
@@ -615,6 +646,7 @@ export function App() {
           key={`${screen.kind}-${stack.length}`}
           def={partyByKind(screen.kind)}
           code={screen.code}
+          initialSettings={screen.settings}
           onCode={(code) => {
             hostedParty.current = { kind: screen.kind, code };
             setStack((s) => s.map((x, i) => (i === s.length - 1 && x.name === "partyLobby" ? { ...x, code } : x)));
@@ -661,18 +693,21 @@ export function App() {
       {screen.name === "builder" && (
         <BuilderHome
           gameType={buildType}
-          onGameType={setBuildType}
           onBack={back}
-          onEditor={() => push({ name: "editor", gameType: buildType })}
-          onAiBuilder={() => push({ name: "ai", gameType: buildType })}
+          onEditor={(gameType) => push({ name: "editor", gameType })}
+          onAiBuilder={(gameType) => push({ name: "ai", gameType })}
         />
       )}
       {screen.name === "editor" &&
-        (screen.gameType === HEADBANDS_TYPE ? (
-          <HeadbandsVisualEditor onBack={pop} onHost={(text, filename) => push({ name: "import", gameType: HEADBANDS_TYPE, seed: { filename, text } })} onAppearance={onDraftAppearance} />
-        ) : (
-          <JeopardyVisualEditor onBack={pop} onHost={(text, filename) => push({ name: "import", gameType: JEOPARDY_TYPE, seed: { filename, text } })} onAppearance={onDraftAppearance} />
-        ))}
+        (() => {
+          const hostFile = (type: string) => (text: string, filename: string) => push({ name: "import", gameType: type, seed: { filename, text } });
+          if (screen.gameType === HEADBANDS_TYPE) return <HeadbandsVisualEditor onBack={pop} onHost={hostFile(HEADBANDS_TYPE)} onAppearance={onDraftAppearance} />;
+          if (screen.gameType === LIAR_TYPE) return <LiarVisualEditor onBack={pop} onHost={hostFile(LIAR_TYPE)} onAppearance={onDraftAppearance} />;
+          if (screen.gameType === RPG_TYPE) return <RpgVisualEditor onBack={pop} onHost={hostFile(RPG_TYPE)} onAppearance={onDraftAppearance} />;
+          if (screen.gameType === DRAWIT_TYPE) return <DrawItVisualEditor onBack={pop} onHost={hostFile(DRAWIT_TYPE)} onAppearance={onDraftAppearance} />;
+          if (screen.gameType === FEUD_TYPE) return <FeudVisualEditor onBack={pop} onHost={hostFile(FEUD_TYPE)} onAppearance={onDraftAppearance} />;
+          return <JeopardyVisualEditor onBack={pop} onHost={hostFile(JEOPARDY_TYPE)} onAppearance={onDraftAppearance} />;
+        })()}
       {screen.name === "ai" &&
         (screen.gameType === HEADBANDS_TYPE ? <HeadbandsAIGuide onBack={back} onHost={host} onLoaded={setLoaded} /> : <JeopardyAIGuide onBack={back} onHost={host} onLoaded={setLoaded} />)}
 
@@ -681,6 +716,7 @@ export function App() {
       <CornerControls docked={screen.name === "dashboard" || screen.name === "game"} />
       <AchievementToasts />
       <StartupIntro />
+      {tourOpen && device !== null && <Tour onClose={() => setTourOpen(false)} />}
       {device === null && <DevicePrompt onChoose={chooseDevice} />}
     </>
   );

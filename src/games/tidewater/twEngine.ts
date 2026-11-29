@@ -2,8 +2,12 @@
  * Tidewater rules. Pure functions over a plain JSON save, so the whole game state can be stored, exported
  * and validated. UI code calls these and then saves. Random rolls take an rng so tests can be deterministic.
  */
+import { reportEvent } from "../../lib/achievements";
+import { ARCHIVE_LEGEND_ID, archiveTravelBlock, onArchiveLegend, rollNote, speciesGateOk } from "./twArchive";
 import {
+  COSMETIC_COLORS,
   BAIT, BIOMES, BOATS, EGGS, ENCHANTS, ENCHANT_RARITY, FEATS, FISH_MODS, AUTO_MAX_STARS, AUTO_SPEEDS, HUGE_MULT, HUGE_ODDS, MAX_TRAIT_TIER, PET_TRAITS, LEGACY, MACHINE_MAX_PETS, MACHINE_PER_PET, PET_STORAGE, REBIRTH_BONUS, REBIRTH_LEVEL, SHINY_ODDS, UPGRADES, VARIANT_MULT, GEAR, GEAR_SETS, JUNK, MAX_LEVEL, MINUTES_PER_CAST, PARTS, PERKS, PETS, PET_MAX_LEVEL, RARITIES, RARITY_MULT, RARITY_WEIGHT, SPECIES, ZERO_STATS,
+  FESTIVAL_FROM_DAY, MASTERY_MAX_TIER, MASTERY_PERKS, MASTERY_THRESHOLDS, MASTERY_XP, SEASON_DAYS, SEASON_MODS, STORM_RARE_MULT, WEATHER_BITE_PCT, buffById,
   petXpFor, xpForLevel, type Biome, type EggDef, type PetVariant, type GearSlot, type Junk, type PartSlot, type PetBonus, type Rarity, type RodStats, type Species, type TimeOfDay, type Weather,
 } from "./twData";
 
@@ -65,6 +69,8 @@ export interface Quest {
   done: boolean;
 }
 export interface Tournament {
+  /** 5.0: set for a season festival (cosmetic rewards only) */
+  festival?: Season;
   biome: string;
   castsLeft: number;
   score: number;
@@ -153,9 +159,40 @@ export interface TwSave {
   legacy: Record<string, number>;
   pearls: number;
   rebirths: number;
+  /** 5.0: per-rod mastery, keyed by rod id. */
+  rodMastery: Record<string, { xp: number; tier: number }>;
+  /** 5.0: cooked meals and crafted items waiting to be used, keyed by recipe id. */
+  pantry: Record<string, number>;
+  /** 5.0: active timed buffs from meals. `until` is in game minutes since day 1 (day*1440+minute). */
+  buffs: Array<{ id: string; until: number }>;
+  /** 5.0: collection rewards already claimed (ids). */
+  collections: string[];
+  /** 5.0: mounted record fish (catch uids copied in). */
+  trophies: Catch[];
+  /** 5.0: equipped angler title id, or null. */
+  title: string | null;
+  /** 5.0: cosmetics unlocked by festivals: "color:#hex" and "title:id". Optional so older saves load. */
+  cosmetics?: string[];
+  /** 5.0: festivals already played, as `${season}:${year}`. */
+  festivalsDone?: string[];
+  /** 5.0: Sunken Archive progress. */
+  archive: { notes: string[]; unlocked: boolean; legendaryCaught: boolean };
 }
 
-export const TW_SAVE_VERSION = 6;
+export const TW_SAVE_VERSION = 7;
+
+/** 5.0: season from the day counter: four seasons of 7 days. */
+export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
+export type Season = (typeof SEASONS)[number];
+export const seasonOf = (day: number): Season => SEASONS[Math.floor((Math.max(1, day) - 1) / 7) % 4];
+/** Days left in the current season, counting today (7..1). */
+export const seasonDaysLeft = (day: number): number => SEASON_DAYS - ((Math.max(1, day) - 1) % SEASON_DAYS);
+/** Which year of the 28-day cycle (1-based). */
+export const seasonYear = (day: number): number => Math.floor((Math.max(1, day) - 1) / (SEASON_DAYS * 4)) + 1;
+/** Market price multiplier for a species this season. */
+export const seasonPrice = (day: number, sp: Species): number => SEASON_MODS[seasonOf(day)].price[sp.shape] ?? 1;
+/** Roll-weight multiplier for a species this season. */
+export const seasonWeight = (day: number, sp: Species): number => SEASON_MODS[seasonOf(day)].fish[sp.shape] ?? 1;
 
 // ---------------------------------------------------------------------------
 // Lookups
@@ -255,6 +292,13 @@ export function newSave(name: string, slot: number, rng: Rng = Math.random): TwS
     legacy: {},
     pearls: 0,
     rebirths: 0,
+    rodMastery: {},
+    pantry: {},
+    buffs: [],
+    collections: [],
+    trophies: [],
+    title: null,
+    archive: { notes: [], unlocked: false, legendaryCaught: false },
   };
   const rod: Rod = { id: uid(s, "rod"), name: "Starter Rod", color: "#a27a4b", parts: { blank: "b_willow", reel: "r_tin", line: "l_cotton", hook: "h_bent" }, enchants: {}, catches: 0 };
   s.rods.push(rod);
@@ -320,6 +364,69 @@ export function petBonus(s: TwSave, kind: PetBonus): number {
   return activePetList(s).reduce((a, p) => a + (petDef(p.def)?.bonus === kind ? petPower(p) : 0) + (p.trait && traitById(p.trait.id)?.bonus === kind ? traitPower(p) : 0), 0);
 }
 
+// ---------------------------------------------------------------------------
+// 5.0 Rod mastery and buffs
+
+export const masteryTierFor = (xp: number): number => MASTERY_THRESHOLDS.filter((n) => xp >= n).length;
+export function masteryOf(s: TwSave, rodId: string): { xp: number; tier: number } {
+  const m = s.rodMastery[rodId];
+  return { xp: m?.xp ?? 0, tier: Math.min(MASTERY_MAX_TIER, m?.tier ?? 0) };
+}
+/** Progress to the next tier: `need` is 0 at max tier. */
+export function masteryProgress(s: TwSave, rodId: string): { xp: number; tier: number; from: number; next: number; frac: number } {
+  const { xp, tier } = masteryOf(s, rodId);
+  const from = tier === 0 ? 0 : MASTERY_THRESHOLDS[tier - 1];
+  const next = tier >= MASTERY_MAX_TIER ? from : MASTERY_THRESHOLDS[tier];
+  return { xp, tier, from, next, frac: tier >= MASTERY_MAX_TIER ? 1 : clamp((xp - from) / (next - from), 0, 1) };
+}
+/** Sum of the perks a rod has unlocked. */
+export function masteryPerks(s: TwSave, rodId: string): { stats: Partial<RodStats>; bucket: number; echoReady: boolean } {
+  const tier = masteryOf(s, rodId).tier;
+  const stats: Partial<RodStats> = {};
+  let bucket = 0;
+  let echoReady = false;
+  for (const p of MASTERY_PERKS) {
+    if (p.tier > tier) continue;
+    if (p.stats) add(stats as RodStats, p.stats);
+    bucket += p.bucket ?? 0;
+    echoReady ||= !!p.echoReady;
+  }
+  return { stats, bucket, echoReady };
+}
+/** Bucket capacity including the active rod's mastery perk. */
+export const bucketLimit = (s: TwSave): number => s.bucketCap + masteryPerks(s, s.activeRod).bucket;
+/** Adds mastery XP to a rod. Returns a message when a tier is reached. */
+export function addMasteryXp(s: TwSave, rodId: string, amount: number): string | null {
+  const cur = masteryOf(s, rodId);
+  const xp = round2(cur.xp + amount);
+  const tier = masteryTierFor(xp);
+  s.rodMastery[rodId] = { xp, tier };
+  if (tier > cur.tier) {
+    const rod = s.rods.find((r) => r.id === rodId);
+    const perk = MASTERY_PERKS.find((p) => p.tier === tier);
+    const msg = `${rod?.name ?? "Your rod"} reached mastery tier ${tier}${perk ? `: ${perk.label}` : ""}.`;
+    logLine(s, msg);
+    return msg;
+  }
+  return null;
+}
+
+/** Current time in game minutes since day 1 began. */
+export const gameMinutes = (s: TwSave): number => s.day * 1440 + s.minute;
+export function activeBuffs(s: TwSave): Array<{ id: string; until: number }> {
+  const now = gameMinutes(s);
+  return s.buffs.filter((b) => b.until > now && !!buffById(b.id));
+}
+/** Starts (or refreshes, keeping the longer timer) a buff. Returns false for an unknown id. */
+export function applyBuff(s: TwSave, id: string, durationMinutes: number): boolean {
+  if (!buffById(id) || !(durationMinutes > 0)) return false;
+  const until = gameMinutes(s) + durationMinutes;
+  const cur = s.buffs.find((b) => b.id === id);
+  if (cur) cur.until = Math.max(cur.until, until);
+  else s.buffs.push({ id, until });
+  return true;
+}
+
 /** Every bonus that applies right now, with the active rod, gear, perks, pet, bait and weather. */
 export function totals(s: TwSave): Totals {
   const t = { ...rodOnlyStats(activeRod(s)), xp: 0, coins: 0, zone: 0, bite: 0, treasure: 0, weight: 0, glass: 0 } as Totals;
@@ -353,6 +460,13 @@ export function totals(s: TwSave): Totals {
   t.treasure = petBonus(s, "treasure") + perk(s, "salvager") * 10;
   t.weight = petBonus(s, "weight");
   t.glass = petBonus(s, "glass") + perk(s, "glassfinder") * 8 + leg(s, "glasswork") * 15;
+  t.bite += WEATHER_BITE_PCT[s.weather] ?? 0;
+  const ms = masteryPerks(s, s.activeRod);
+  add(t, ms.stats);
+  for (const b of activeBuffs(s)) {
+    const d = buffById(b.id);
+    if (d) (t as unknown as Record<string, number>)[d.effect] += d.pct;
+  }
   const life = s.rebirths * REBIRTH_BONUS;
   t.coins += upg(s, "coins") * 5 + leg(s, "tidesoul") * 6 + life;
   t.xp += upg(s, "xp") * 5 + leg(s, "memory") * 6 + life;
@@ -370,6 +484,7 @@ export function eligibleSpecies(s: TwSave, biomeId = s.biome, rng: Rng = Math.ra
   const tides = activeRod(s).enchants.tides ?? 0;
   return SPECIES.filter((sp) => {
     if (sp.biome !== biomeId) return false;
+    if (!speciesGateOk(s, sp)) return false;
     if (sp.times && !sp.times.includes(tod)) return false;
     if (sp.weather && !sp.weather.includes(s.weather) && !(tides > 0 && rng() < tides * 0.1)) return false;
     return true;
@@ -398,7 +513,8 @@ export function rollHook(s: TwSave, rng: Rng = Math.random): Hooked {
   }
   const list = eligibleSpecies(s, s.biome, rng);
   const weights = rarityWeights(t.luck, (rod.enchants.abyssal ?? 0) > 0);
-  const species = pick(list.map((sp) => [sp, weights[sp.rarity] * (sp.scarce ?? 1)] as const), rng);
+  const storm = s.weather === "storm";
+  const species = pick(list.map((sp) => [sp, weights[sp.rarity] * (sp.scarce ?? 1) * seasonWeight(s.day, sp) * (storm && RARITIES.indexOf(sp.rarity) >= 3 ? STORM_RARE_MULT : 1)] as const), rng);
   const giant = (rod.enchants.giant ?? 0) * 0.08 + t.weight / 100;
   // Weights skew small; luck nudges them up.
   const r = Math.pow(rng(), 1.8 - clamp(t.luck * 0.006, 0, 0.8));
@@ -484,6 +600,11 @@ export function advanceTime(s: TwSave, minutes: number, rng: Rng = Math.random):
     s.day++;
     notes.push(...refreshDaily(s, rng));
   }
+  if (s.buffs.length) {
+    const now = gameMinutes(s);
+    for (const b of s.buffs.filter((x) => x.until <= now || !buffById(x.id))) notes.push(`${buffById(b.id)?.label ?? "A buff"} wore off.`);
+    s.buffs = s.buffs.filter((x) => x.until > now && !!buffById(x.id));
+  }
   if (Math.floor(s.minute / 360) !== before) {
     const b = biomeById(s.biome);
     const w = b.weathers[Math.floor(rng() * b.weathers.length)];
@@ -526,7 +647,7 @@ export function aquariumIncome(s: TwSave): number {
 }
 
 export function makeQuests(s: TwSave, rng: Rng = Math.random): Quest[] {
-  const open = BIOMES.filter((b) => b.level <= s.level && b.boat <= s.boat);
+  const open = BIOMES.filter((b) => b.level <= s.level && b.boat <= s.boat && !archiveTravelBlock(s, b.id));
   const fishes = SPECIES.filter((sp) => open.some((b) => b.id === sp.biome) && (sp.rarity === "common" || sp.rarity === "uncommon") && !sp.times && !sp.weather);
   const scale = 1 + s.level * 0.25;
   const out: Quest[] = [];
@@ -569,7 +690,7 @@ export function catchValue(s: TwSave, c: Catch, base = false): number {
   if (base) return Math.round(raw);
   const t = totals(s);
   const midas = activeRod(s).enchants.midas ?? 0;
-  const market = s.market.mult[sp.id] ?? 1;
+  const market = (s.market.mult[sp.id] ?? 1) * seasonPrice(s.day, sp);
   return Math.max(1, Math.round(raw * market * (1 + (t.coins + midas * 10) / 100)));
 }
 
@@ -624,6 +745,8 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
     res.coins = coins;
     res.xp = 2;
     res.levelUps = gainXp(s, 2);
+    const jn = rollNote(s, rng, j.id === "bottle");
+    if (jn) res.notes.push(`Inside the bottle: ${jn.title}. Read it in the Journal.`);
     res.notes.push(...advanceTime(s, MINUTES_PER_CAST, rng));
     return res;
   }
@@ -647,6 +770,8 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   if (c.stars === 3) s.stats.perfect++;
   s.stats.heaviest = Math.max(s.stats.heaviest, c.weight);
   rod.catches++;
+  const tierUp = addMasteryXp(s, rod.id, MASTERY_XP[sp.rarity]);
+  if (tierUp) res.notes.push(tierUp);
   const t = totals(s);
   const glassBase = { common: 0, uncommon: 0, rare: 1, epic: 3, legendary: 8, mythic: 25 }[sp.rarity];
   res.glass = Math.round(glassBase * (1 + t.glass / 100)) + (res.newSpecies && glassBase === 0 ? 1 : 0);
@@ -666,7 +791,7 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   }
   for (const x of caught) {
     const sell = RARITIES.indexOf(x.rarity) < s.settings.autoSell;
-    if (!sell && s.bucket.length < s.bucketCap) s.bucket.push(x);
+    if (!sell && s.bucket.length < bucketLimit(s)) s.bucket.push(x);
     else {
       const v = catchValue(s, x);
       s.coins += v;
@@ -713,6 +838,10 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   if (found >= SPECIES.length) res.feats.push(...award(s, "dexall"));
   if (c.weight >= 100) res.feats.push(...award(s, "heavy"));
   if (s.stats.perfect >= 25) res.feats.push(...award(s, "perfect"));
+  if (ri >= 5) reportEvent("tidewater", "mythicCaught");
+  if (sp.id === ARCHIVE_LEGEND_ID) res.notes.push(...onArchiveLegend(s));
+  const note = rollNote(s, rng);
+  if (note) res.notes.push(`A bottle snagged on the line: ${note.title}. Read it in the Journal.`);
   if (res.newSpecies) logLine(s, `Discovered the ${sp.name} (${c.weight} kg).`);
   if (ri >= 4) logLine(s, `Landed a ${sp.rarity} ${sp.name}`);
   res.notes.push(...advanceTime(s, MINUTES_PER_CAST, rng));
@@ -1139,6 +1268,8 @@ export function canTravel(s: TwSave, id: string): string | null {
   const b = biomeById(id);
   if (s.level < b.level) return `Reach level ${b.level}.`;
   if (s.boat < b.boat) return `Needs a ${BOATS[b.boat].name}.`;
+  const arc = archiveTravelBlock(s, id);
+  if (arc) return arc;
   return null;
 }
 export const travelFee = (s: TwSave, id: string) => Math.round(biomeById(id).fee * (1 - perk(s, "scout") * 0.1));
@@ -1164,9 +1295,9 @@ export function travel(s: TwSave, id: string, rng: Rng = Math.random): Buy {
 
 const RIVALS = ["Marta Reel", "Old Finnegan", "Kip Bayliss", "Juno Waters", "Dex Harbor", "Ida Sato", "Bram Nettle", "Coral Vance"];
 export const tourneyFee = (s: TwSave) => Math.round(50 + s.level * 30);
-export function startTournament(s: TwSave, rng: Rng = Math.random): Buy {
+export function startTournament(s: TwSave, rng: Rng = Math.random, free = false): Buy {
   if (s.tournament) return { ok: false, error: "A tournament is already running." };
-  const fee = tourneyFee(s);
+  const fee = free ? 0 : tourneyFee(s);
   if (s.coins < fee) return { ok: false, error: `Entry costs ${fee} coins.` };
   s.coins -= fee;
   // Rivals' totals are simulated from the biome's typical catch.
@@ -1176,7 +1307,30 @@ export function startTournament(s: TwSave, rng: Rng = Math.random): Buy {
   s.tournament = { biome: s.biome, castsLeft: 10, score: 0, best: 0, fee, rivals: names.map((name, i) => ({ name, score: round2(avg * (2.2 + i * 0.9 + rng() * 2.2)) })) };
   return { ok: true };
 }
+/** Whether the season's festival is open today, and not yet played this year. */
+export function festivalOpen(s: TwSave): boolean {
+  const d = ((s.day - 1) % SEASON_DAYS) + 1;
+  return d >= FESTIVAL_FROM_DAY && !s.tournament && !(s.festivalsDone ?? []).includes(`${seasonOf(s.day)}:${seasonYear(s.day)}`);
+}
+/** Unlocked festival rod colours. */
+export const unlockedColors = (s: TwSave): string[] => (s.cosmetics ?? []).filter((c) => c.startsWith("color:")).map((c) => c.slice(6)).filter((c) => COSMETIC_COLORS.includes(c));
+export const unlockedTitles = (s: TwSave): string[] => (s.cosmetics ?? []).filter((c) => c.startsWith("title:")).map((c) => c.slice(6));
+
+/** A free, cosmetic-only tournament variant on the last days of a season. */
+export function startFestival(s: TwSave, rng: Rng = Math.random): Buy {
+  if (s.tournament) return { ok: false, error: "A tournament is already running." };
+  if (!festivalOpen(s)) return { ok: false, error: "The festival isn't on today." };
+  const r = startTournament(s, rng, true);
+  if (!r.ok) return r;
+  s.tournament!.festival = seasonOf(s.day);
+  (s.festivalsDone ??= []).push(`${seasonOf(s.day)}:${seasonYear(s.day)}`);
+  return { ok: true };
+}
+
 export interface TourneyResult {
+  /** 5.0: set when this was a season festival: cosmetics only, no coins or glass */
+  festival?: Season;
+  cosmetics?: string[];
   place: number;
   coins: number;
   glass: number;
@@ -1186,6 +1340,25 @@ export function finishTournament(s: TwSave): TourneyResult | null {
   const t = s.tournament;
   if (!t) return null;
   const place = 1 + t.rivals.filter((r) => r.score > t.score).length;
+  if (t.festival) {
+    const f = SEASON_MODS[t.festival].festival;
+    const got: string[] = [];
+    const grant = (id: string) => {
+      s.cosmetics ??= [];
+      if (!s.cosmetics.includes(id)) {
+        s.cosmetics.push(id);
+        got.push(id);
+      }
+    };
+    if (place <= 3) grant(`color:${f.colors[0]}`);
+    if (place === 1) {
+      grant(`color:${f.colors[1]}`);
+      grant(`title:${f.title.id}`);
+    }
+    logLine(s, `Finished #${place} in the ${f.name}.`);
+    s.tournament = null;
+    return { festival: t.festival, cosmetics: got, place, coins: 0, glass: 0, egg: null };
+  }
   const prize = [0, t.fee * 6, t.fee * 3, t.fee * 1.5][place] ?? 0;
   const glass = [0, 10, 5, 2][place] ?? 0;
   const res: TourneyResult = { place, coins: Math.round(prize), glass, egg: null };

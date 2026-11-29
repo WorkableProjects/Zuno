@@ -1,15 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FISH_MODS, ENCHANT_RARITY, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, LEGACY, MACHINE_MAX_PETS, MAX_TRAIT_TIER, PET_TRAITS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, PET_STORAGE, RARITIES, REBIRTH_BONUS, REBIRTH_LEVEL, ROD_COLORS, SPECIES, STAT_LABEL, UPGRADES, VARIANT_LABEL,
+  BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FISH_MODS, ENCHANT_RARITY, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, LEGACY, MACHINE_MAX_PETS, MAX_TRAIT_TIER, PET_TRAITS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, PET_STORAGE, RARITIES, REBIRTH_BONUS, REBIRTH_LEVEL, ROD_COLORS, SEASON_MODS, MASTERY_NAMES, MASTERY_PERKS, MASTERY_TRIM, buffById, SPECIES, titleName, STAT_LABEL, UPGRADES, VARIANT_LABEL,
   petXpFor, xpForLevel, type GearSlot, type PartSlot, type RodStats,
 } from "./twData";
 import {
   activePet, activePetList, activeRod, aquariumIncome, baitById, biomeById, bucketCost, buildRod, buyBait, buyBoat, buyBucket, buyGear, buyLegacy, buyPart, buyPerk, buyTank, buyUpgrade, canTravel, catchValue, clock, disenchant, eggOdds, enchantById, enchantPool, leg, machineChance, maxHatch, openEggs, pearlsForRebirth, petPower, petSlots, catchMods, rebirth, releasePet, rollCost, rollEnchant, rollPetTrait, shinyOdds, hugeOdds, traitById, traitOdds, traitPower, traitRollCost, togglePet, upg, useMachine,
   enchantSlots, equipGear, feedPet, finishTournament, gearById, hatch, junkById, landCatch, failCast, partById, perk, petDef, priceOf, questLabel, releaseFromAquarium, renamePet, respec, rodBuildCost, rodOnlyStats,
-  scrapRod, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
+  scrapRod, activeBuffs, festivalOpen, gameMinutes, masteryProgress, seasonDaysLeft, seasonOf, startFestival, unlockedColors, unlockedTitles, sellCatch, setCounts, speciesById, startTournament, tankCost, timeOfDay, toAquarium, totals, tourneyFee, travel, travelFee, updateRod, MAX_RODS, ROD_NAME_MAX, type Hooked, type LandResult, type Pet, type TwSave,
 } from "./twEngine";
 import { FishingScene } from "./FishingScene";
-import { drawModFish, drawScene, RARITY_COLOR } from "./twArt";
+import { drawModFish, drawRodIcon, drawScene, drawSpecies, INK, PAPER, RARITY_COLOR } from "./twArt";
+import { ARCHIVE_NOTES, ARCHIVE_UNLOCK_NOTES, TROPHY_MAX, biomeDex, claimCollection, earnedTitles, equipTitle, milestones, mountTrophy, noteById, removeTrophy, trophyCandidates } from "./twArchive";
+import { BAIT_CRAFTS, RECIPES, buffTimers, canMake, cook, craftBait, eat, minutesLabel } from "./twKitchen";
 import { ArtCanvas, EggIcon, FishIcon, ModTags, Panel, PetIcon, RarityTag, RodIcon, fmt, kg } from "./twUi";
 import { tw } from "./twSfx";
 
@@ -97,7 +99,8 @@ export function Dock() {
         <div className="tw-card tw-where">
           <strong>{b.name}</strong>
           <span>{clock(save.minute)} · {timeOfDay(save.minute)} · {save.weather}</span>
-          <span>Day {save.day}</span>
+          <span>Day {save.day}{save.title && titleName(save.title) ? ` · ${titleName(save.title)}` : ""}</span>
+          <SeasonCard />
           {failed && <span className="tw-muted">{failed}</span>}
         </div>
         {tour && (
@@ -185,6 +188,24 @@ function CatchCard({ r, onClose }: { r: LandResult; onClose: () => void }) {
   );
 }
 
+function SeasonCard() {
+  const { save, commit, go } = useTw();
+  const season = SEASON_MODS[seasonOf(save.day)];
+  const left = seasonDaysLeft(save.day);
+  const fest = season.festival;
+  const buffs = activeBuffs(save);
+  return (
+    <div className="tw-season" aria-label="Season">
+      <span><b>{season.name}</b> · {left} {left === 1 ? "day" : "days"} left</span>
+      <small className="tw-muted">{season.blurb}</small>
+      <small>{fest.name}: {festivalOpen(save) ? "open now" : save.tournament?.festival ? "in progress" : "last two days of the season"}</small>
+      {festivalOpen(save) && <button className="btn btn-secondary" onClick={() => { const r = startFestival(save); if (r.ok) { commit(`The ${fest.name} begins. Ten casts, cosmetic prizes.`); go("dock"); } }}>Enter the {fest.name} (free)</button>}
+      {unlockedTitles(save).length > 0 && <small>Titles: {unlockedTitles(save).join(", ")}</small>}
+      {buffs.map((b) => <small key={b.id}>{buffById(b.id)?.label}: {Math.max(0, Math.ceil((b.until - gameMinutes(save)) / 60))}h left</small>)}
+    </div>
+  );
+}
+
 function TourneyEnd() {
   const { save, commit } = useTw();
   const [res, setRes] = useState<ReturnType<typeof finishTournament>>(null);
@@ -199,7 +220,7 @@ function TourneyEnd() {
       ) : (
         <>
           <h3>{res.place === 1 ? "Champion of the day" : `You finished #${res.place}`}</h3>
-          <p>{res.coins ? `+${fmt(res.coins)} coins` : "No prize this time."}{res.glass ? ` · +${res.glass} Sea Glass` : ""}</p>
+          {res.festival ? <p>{res.cosmetics?.length ? `Unlocked: ${res.cosmetics.map((c) => (c.startsWith("title:") ? `title ${c.slice(6)}` : `rod colour ${c.slice(6)}`)).join(", ")}` : "No new cosmetics this time."}</p> : <p>{res.coins ? `+${fmt(res.coins)} coins` : "No prize this time."}{res.glass ? ` · +${res.glass} Sea Glass` : ""}</p>}
           {res.egg && <span className="tw-tag tw-tag-new">Bonus {EGGS.find((e) => e.id === res.egg)?.name}</span>}
           <button className="btn btn-primary" onClick={() => commit()}>Back to the water</button>
         </>
@@ -302,6 +323,26 @@ function StatBars({ stats, compare }: { stats: RodStats; compare?: RodStats }) {
   );
 }
 
+function MasteryRod({ rodId, color, glow, size }: { rodId: string; color: string; glow?: string; size: number }) {
+  const { save } = useTw();
+  const tier = masteryProgress(save, rodId).tier;
+  return <ArtCanvas w={size} h={size} deps={[color, glow, size, tier]} label={`Rod, mastery tier ${tier}`} draw={(ctx, w, h) => drawRodIcon(ctx, w, h, color, glow, tier, MASTERY_TRIM[tier])} />;
+}
+
+function MasteryBlock({ rodId }: { rodId: string }) {
+  const { save } = useTw();
+  const m = masteryProgress(save, rodId);
+  return (
+    <div className="tw-mastery">
+      <small><b>Mastery {m.tier}/5 · {MASTERY_NAMES[m.tier]}</b> {m.tier < 5 ? `${Math.floor(m.xp)}/${m.next} XP` : `${Math.floor(m.xp)} XP`}</small>
+      <progress value={Math.round(m.frac * 100)} max={100} aria-label="Mastery progress" style={{ width: "100%" }} />
+      <ul className="tw-small" style={{ margin: 0, paddingLeft: "1.1em" }}>
+        {MASTERY_PERKS.map((p) => <li key={p.tier} className={m.tier >= p.tier ? undefined : "tw-muted"}>Tier {p.tier}: {p.label}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 export function Rods() {
   const { save, commit } = useTw();
   const act = useAct();
@@ -315,12 +356,13 @@ export function Rods() {
             const glow = Object.keys(r.enchants)[0];
             return (
               <div key={r.id} className="tw-rod" data-active={r.id === save.activeRod || undefined}>
-                <RodIcon color={r.color} glow={glow ? enchantById(glow)?.glow : undefined} size={72} />
+                <MasteryRod rodId={r.id} color={r.color} glow={glow ? enchantById(glow)?.glow : undefined} size={72} />
                 <div>
                   <b>{r.name}</b>
                   <small className="tw-muted">{Object.values(r.parts).map((p) => partById(p)?.name).join(" · ")}</small>
                   <small>{Object.entries(r.enchants).map(([id, lv]) => `${enchantById(id)?.name} ${roman(lv)}`).join(", ") || "No enchantments"} · {r.catches} catches</small>
                   <StatBars stats={rodOnlyStats(r)} />
+                  <MasteryBlock rodId={r.id} />
                   <div className="tw-row">
                     <button className="btn btn-secondary" disabled={r.id === save.activeRod} onClick={() => { save.activeRod = r.id; commit(`Equipped ${r.name}.`); }}>{r.id === save.activeRod ? "Equipped" : "Equip"}</button>
                     <button className="btn btn-secondary" onClick={() => setEdit(r.id)}>Edit</button>
@@ -354,7 +396,7 @@ function RodEditor({ id, onDone }: { id: string; onDone: () => void }) {
         <div className="tw-stack">
           <label className="tw-field">Name <input value={name} maxLength={ROD_NAME_MAX} onChange={(e) => setName(e.target.value)} /></label>
           <div className="tw-field">Colour
-            <div className="tw-swatches">{ROD_COLORS.map((c) => <button key={c} aria-label={c} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Custom colour" /></div>
+            <div className="tw-swatches">{[...ROD_COLORS, ...unlockedColors(save)].map((c) => <button key={c} aria-label={c} aria-pressed={color === c} style={{ background: c }} onClick={() => setColor(c)} />)}<input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Custom colour" /></div>
           </div>
           {(["blank", "reel", "line", "hook"] as PartSlot[]).map((slot) => (
             <label key={slot} className="tw-field">{slot[0].toUpperCase() + slot.slice(1)}
@@ -805,7 +847,7 @@ export function MapScreen() {
           const found = SPECIES.filter((sp) => sp.biome === b.id);
           return (
             <div key={b.id} className="tw-place" data-here={here || undefined} data-locked={!!why || undefined}>
-              <ArtCanvas w={260} h={110} deps={[b.id]} draw={(ctx, w, h) => drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: b.weathers[0], night: b.id === "abyss" ? 0.9 : 0 }, i * 3, 0.5)} />
+              <ArtCanvas w={260} h={110} deps={[b.id]} draw={(ctx, w, h) => drawScene(ctx, w, h, { sky: b.sky, water: b.water, weather: b.weathers[0], night: b.id === "archive" ? 0.7 : 0, biome: b.id }, i * 3, 0.5)} />
               <div className="tw-place-body">
                 <b>{b.name}</b>
                 <small>{b.blurb}</small>
@@ -1084,6 +1126,15 @@ export function Journal() {
   return (
     <div className="tw-stack">
       <Panel title="Records"><dl className="tw-kv">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Panel>
+      <Panel title={`Bottle notes ${save.archive.notes.length}/${ARCHIVE_NOTES.length}`}>
+        <div className="tw-notes">
+          <p className="tw-muted tw-small">{save.archive.unlocked ? (save.archive.notes.length >= ARCHIVE_NOTES.length ? "Every page is found. The Archivist will bite in the Sunken Archive." : "The way to the Sunken Archive is open. Find the remaining notes to wake its keeper.") : `Notes wash up in deep water, the isles and the Archive. ${ARCHIVE_UNLOCK_NOTES} of them open the way down.`}</p>
+          {ARCHIVE_NOTES.map((n) => {
+            const got = save.archive.notes.includes(n.id) ? noteById(n.id) : undefined;
+            return <div key={n.id} className="tw-note" data-on={!!got || undefined}><b>{got ? got.title : "Unfound note"}</b><small>{got ? got.text : "Still out there, somewhere in the deep."}</small></div>;
+          })}
+        </div>
+      </Panel>
       <Panel title={`Achievements ${save.feats.length}/${FEATS.length}`}>
         <div className="tw-grid tw-grid-wide">
           {FEATS.map((f) => <div key={f.id} className="tw-feat" data-on={save.feats.includes(f.id) || undefined}><b>{f.name}</b><small>{f.desc}</small><small className="tw-muted">{fmt(f.reward)} coins</small></div>)}
@@ -1138,3 +1189,159 @@ export function SettingsScreen({ onExport, onSave }: { onExport: () => void; onS
 }
 
 export { xpForLevel, junkById };
+
+// ---------------------------------------------------------------------------
+// Kitchen (5.0)
+
+export function Kitchen() {
+  const { save } = useTw();
+  const act = useAct();
+  const timers = buffTimers(save);
+  return (
+    <div className="tw-stack tw-kitchen">
+      <Panel title="Active buffs">
+        {timers.length ? (
+          <ul className="tw-buffs">
+            {timers.map((b) => <li key={b.id}><b>{b.label}</b> <span>+{b.pct}{["xp", "coins", "bite", "treasure"].includes(b.effect) ? "%" : ""} {b.effect}</span> <small className="tw-muted">{minutesLabel(b.minutesLeft)} left</small></li>)}
+          </ul>
+        ) : <p className="tw-muted">No meal in effect. Cook something and eat it before a long session.</p>}
+      </Panel>
+      <Panel title={`Recipes · bucket ${save.bucket.length}/${save.bucketCap}`}>
+        <div className="tw-grid tw-grid-wide">
+          {RECIPES.map((r) => {
+            const have = save.pantry[r.id] ?? 0;
+            const ok = canMake(save, r.need);
+            return (
+              <div key={r.id} className="tw-shopitem tw-recipe">
+                <b>{r.name}</b>
+                <small>{r.need.label}</small>
+                <small>{r.note}</small>
+                <small className="tw-muted">In pantry: {have}</small>
+                <div className="tw-row">
+                  <button className="btn btn-primary" disabled={!ok} onClick={() => act(cook(save, r.id), `Cooked ${r.name}.`)}>Cook</button>
+                  <button className="btn btn-secondary" disabled={have < 1} onClick={() => act(eat(save, r.id), `${r.name}: buff started.`)}>Eat</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
+      <Panel title="Craft bait">
+        <p className="tw-muted tw-small">Junk is sold on the spot, so spare fish become bait instead. The cheapest matching fish in your bucket are used first.</p>
+        <div className="tw-grid tw-grid-wide">
+          {BAIT_CRAFTS.map((c) => (
+            <div key={c.id} className="tw-shopitem">
+              <b>{c.name}</b>
+              <small>{c.need.label} makes {c.qty} {BAIT.find((b) => b.id === c.bait)?.name}</small>
+              <small className="tw-muted">You have {save.bait[c.bait] ?? 0}</small>
+              <button className="btn btn-secondary" disabled={!canMake(save, c.need)} onClick={() => act(craftBait(save, c.id), `Crafted ${c.qty} ${BAIT.find((b) => b.id === c.bait)?.name}.`)}>Craft</button>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Collections, trophy room and titles (5.0)
+
+function Plaque({ c }: { c: TwSave["trophies"][number] }) {
+  const sp = speciesById(c.species);
+  if (!sp) return null;
+  return (
+    <ArtCanvas
+      w={150}
+      h={96}
+      deps={[c.uid, c.species]}
+      label={`${sp.name}, ${kg(c.weight)}`}
+      draw={(ctx, w, h) => {
+        ctx.fillStyle = PAPER;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.rect(3, 3, w - 6, h - 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        for (const [x, y] of [[9, 9], [w - 9, 9], [9, h - 9], [w - 9, h - 9]]) {
+          ctx.beginPath();
+          ctx.arc(x, y, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawSpecies(ctx, sp, w / 2, h / 2 - 4, w * 0.55);
+        ctx.fillStyle = RARITY_COLOR[sp.rarity];
+        ctx.fillRect(w / 2 - 22, h - 15, 44, 3);
+      }}
+    />
+  );
+}
+
+export function Collections() {
+  const { save, commit } = useTw();
+  const act = useAct();
+  const [pick, setPick] = useState(false);
+  const cands = useMemo(() => trophyCandidates(save).sort((a, b) => b.weight - a.weight), [save, save.bucket.length, save.aquarium.length, save.trophies.length, pick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const titles = earnedTitles(save);
+  return (
+    <div className="tw-stack">
+      <Panel title="Fishdex rewards">
+        <div className="tw-grid tw-grid-wide">
+          {BIOMES.map((b) => {
+            const d = biomeDex(save, b.id);
+            return (
+              <div key={b.id} className="tw-shopitem tw-collect">
+                <b>{b.name}</b>
+                <small className="tw-muted">{d.found}/{d.total} species found</small>
+                {milestones(save, b.id).map((m) => (
+                  <div key={m.id} className="tw-row tw-milestone" data-done={m.done || undefined}>
+                    <span><b>{m.pct}%</b> <small>{fmt(m.reward.coins)} coins, {m.reward.glass} glass{m.reward.title ? `, title ${titleName(m.reward.title)}` : ""}{m.reward.color ? ", rod colour" : ""}</small></span>
+                    {m.claimed ? <small className="tw-muted">Claimed</small> : <button className="btn btn-secondary" disabled={!m.done} onClick={() => act(claimCollection(save, m.id), `Claimed ${m.pct}% reward for ${b.name}.`)}>{m.done ? "Claim" : `${m.have}/${m.need}`}</button>}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
+      <Panel title={`Trophy room ${save.trophies.length}/${TROPHY_MAX}`} actions={<button className="btn btn-secondary" onClick={() => setPick((x) => !x)}>{pick ? "Close" : "Mount a fish"}</button>}>
+        {save.trophies.length === 0 && <p className="tw-muted">Mount record catches here. Pick from your bucket, aquarium, or the best weight in your Fishdex.</p>}
+        <div className="tw-grid">
+          {save.trophies.map((c) => (
+            <div key={c.uid} className="tw-item tw-trophy">
+              <Plaque c={c} />
+              <b>{speciesById(c.species)?.name}</b>
+              <small>{kg(c.weight)}</small>
+              <button className="btn btn-quiet" onClick={() => { removeTrophy(save, c.uid); commit(); }}>Remove</button>
+            </div>
+          ))}
+        </div>
+        {pick && (
+          <div className="tw-trophy-pick">
+            <h3 className="tw-sub">Pick a fish to mount</h3>
+            <div className="tw-grid">
+              {cands.slice(0, 60).map((c) => {
+                const sp = speciesById(c.species);
+                if (!sp) return null;
+                return (
+                  <button key={c.uid} className="tw-item" style={{ ["--r" as string]: RARITY_COLOR[sp.rarity] }} onClick={() => act(mountTrophy(save, c.uid), `${sp.name} mounted.`)}>
+                    <FishIcon sp={sp} size={64} mods={catchMods(c)} />
+                    <b>{sp.name}</b>
+                    <small>{kg(c.weight)}{c.uid.startsWith("dex:") ? " · Fishdex best" : ""}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Panel>
+      <Panel title="Angler titles">
+        {titles.length === 0 && <p className="tw-muted">No titles yet. Win a festival, complete a Fishdex water, or land the Archive legendary.</p>}
+        <div className="tw-row">
+          <button className="btn btn-secondary" aria-pressed={save.title === null} onClick={() => { equipTitle(save, null); commit(); }}>No title</button>
+          {titles.map((id) => <button key={id} className="btn btn-secondary" aria-pressed={save.title === id} onClick={() => act(equipTitle(save, id), `Title: ${titleName(id) || id}.`)}>{titleName(id) || id}</button>)}
+        </div>
+      </Panel>
+    </div>
+  );
+}

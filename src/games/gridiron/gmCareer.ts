@@ -8,9 +8,11 @@ import {
   autoDepth, buildSchedule, computeStandings, DEFAULT_TEAMS, divisionOrder, generateLeague, makeCoach, pct, playoffSeeds, rankTeams, recordText, teamPlayers, teamRating, type TeamSeed,
 } from "./gmLeague";
 import { addStats, assignNumber, capHit, emptyStats, fullName, generatePlayer, makeContract, marketValue, ovr, passerRating, POS_GROUP, PS_TEMPLATE, ROSTER_TEMPLATE } from "./gmPlayers";
+import { buildRecap } from "./gmRecap";
+import { refusesTeam } from "./gmNegotiate";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "./gmRandom";
 import type {
-  AttrKey, Career, Coach, DraftPick, GameResult, InboxItem, Phase, Player, Pos, ScheduledGame, StaffRole, StatLine, Team, TradeOffer,
+  AttrKey, Attrs, Career, InjurySeverity, Coach, DraftPick, GameResult, InboxItem, Phase, Player, Pos, ScheduledGame, StaffRole, StatLine, Team, TradeOffer,
 } from "./gmTypes";
 
 export const START_YEAR = 2026;
@@ -219,6 +221,7 @@ export function offerInterest(c: Career, p: Player, teamId: number, o: Offer): n
 
 export function signPlayer(c: Career, playerId: number, teamId: number, o: Offer, force = false): { ok: boolean; message: string } {
   const p = c.players[playerId];
+  if (!force && teamId === c.userTeam && refusesTeam(c, playerId)) return { ok: false, message: `${fullName(p)} walked away from talks and will not negotiate with you until next season.` };
   const interest = offerInterest(c, p, teamId, o);
   if (!force && interest < 1) {
     const ask = askingSalary(c, p);
@@ -381,6 +384,54 @@ export function respondToOffer(c: Career, offerId: number, accept: boolean): str
 }
 
 // ---------------------------------------------------------------------------
+// Injury severity and playing hurt
+
+/** day: out about a game, weeks: a few weeks, season: out for the year (injured reserve territory). */
+export const injurySeverity = (weeks: number): InjurySeverity => (weeks <= 1 ? "day" : weeks <= 6 ? "weeks" : "season");
+export const SEVERITY_LABEL: Record<InjurySeverity, string> = { day: "Day-to-day", weeks: "Weeks", season: "Season" };
+export const severityOf = (p: Player): InjurySeverity => p.injury?.severity ?? injurySeverity(p.injury?.weeks ?? 0);
+
+/** The engine skips anyone with an injury record, so playing hurt is stored beside the player: attrs are lowered and the injury is hidden until it heals. */
+export interface HurtState { name: string; weeks: number; severity: InjurySeverity; penalty: number; delta: Partial<Attrs> }
+type HurtPlayer = Player & { hurt?: HurtState | null };
+export const hurtOf = (p: Player): HurtState | null => (p as HurtPlayer).hurt ?? null;
+
+export function hurtPenaltyFor(p: Player): number {
+  const w = p.injury?.weeks ?? 0;
+  return w <= 1 ? 3 : w <= 3 ? 4 : w <= 5 ? 5 : 6;
+}
+
+export function playThrough(c: Career, playerId: number): string {
+  const p = c.players[playerId] as HurtPlayer | undefined;
+  if (!p || !p.injury) return "He is not injured.";
+  if (p.injury.ir) return "A player on injured reserve cannot play through it.";
+  const sev = severityOf(p);
+  if (sev === "season") return `${fullName(p)} is out for the season. Playing through this would end his career.`;
+  const penalty = hurtPenaltyFor(p);
+  const delta: Partial<Attrs> = {};
+  for (const k of Object.keys(p.attrs) as AttrKey[]) {
+    const next = clamp(p.attrs[k] - penalty, 1, 99);
+    delta[k] = p.attrs[k] - next;
+    p.attrs[k] = next;
+  }
+  p.hurt = { name: p.injury.name, weeks: p.injury.weeks, severity: sev, penalty, delta };
+  p.injury = null;
+  return `${fullName(p)} will play through the ${p.hurt.name.toLowerCase()} at -${penalty} to every rating. A hit could make it worse.`;
+}
+
+function clearHurt(p: Player) {
+  const h = hurtOf(p);
+  if (!h) return;
+  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  (p as HurtPlayer).hurt = null;
+}
+
+function setInjury(p: Player, name: string, weeks: number) {
+  clearHurt(p);
+  p.injury = { name, weeks, ir: false, severity: injurySeverity(weeks) };
+}
+
+// ---------------------------------------------------------------------------
 // Weekly flow
 
 export function gamesThisWeek(c: Career): ScheduledGame[] {
@@ -406,8 +457,9 @@ export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   for (const inj of result.injuries) {
     const p = c.players[inj.playerId];
     if (!p) continue;
-    p.injury = { name: inj.name, weeks: inj.weeks, ir: false };
-    if (p.teamId === c.userTeam) inbox(c, "injury", "Team doctor", `${fullName(p)} injured`, `${fullName(p)} (${p.pos}) has a ${inj.name.toLowerCase()} and is expected to miss ${inj.weeks} week${inj.weeks === 1 ? "" : "s"}.${inj.weeks >= 4 ? " Consider placing him on injured reserve." : ""}`);
+    setInjury(p, inj.name, inj.weeks);
+    const sev = injurySeverity(inj.weeks);
+    if (p.teamId === c.userTeam) inbox(c, "injury", "Team doctor", `${fullName(p)} injured`, `${fullName(p)} (${p.pos}) has a ${inj.name.toLowerCase()} (${SEVERITY_LABEL[sev].toLowerCase()}) and is expected to miss ${inj.weeks} week${inj.weeks === 1 ? "" : "s"}.${sev === "season" ? " He is done for the year; place him on injured reserve." : sev === "weeks" ? " You can place him on injured reserve or let him play through it." : " He can play through it at reduced ratings."}`);
     if (p.teamId !== null && p.teamId !== c.userTeam) autoDepth(c.teams[p.teamId], c.players);
   }
   if (userInvolved && !g.round) {
@@ -490,11 +542,27 @@ function endOfWeek(c: Career) {
       if (p.injury.weeks <= 0) {
         if (p.teamId === c.userTeam) inbox(c, "injury", "Team doctor", `${fullName(p)} cleared`, `${fullName(p)} is healthy again.${p.injury.ir ? " He's been activated from injured reserve." : ""}`);
         p.injury = null;
+        clearHurt(p);
+        if (p.teamId !== c.userTeam) autoDepth(c.teams[p.teamId], c.players);
+      }
+    }
+    const h = hurtOf(p);
+    if (h) {
+      h.weeks--;
+      if (h.weeks <= 0) {
+        clearHurt(p);
+        if (p.teamId === c.userTeam) inbox(c, "injury", "Team doctor", `${fullName(p)} healed`, `${fullName(p)} has recovered and his ratings are back to normal.`);
+      } else if (r() < 0.12) {
+        const weeks = h.weeks + 2;
+        const name = h.name;
+        setInjury(p, name, weeks);
+        if (p.teamId === c.userTeam) inbox(c, "injury", "Team doctor", `${fullName(p)} aggravated it`, `Playing through the ${name.toLowerCase()} backfired. He will now miss ${weeks} weeks.`);
         if (p.teamId !== c.userTeam) autoDepth(c.teams[p.teamId], c.players);
       }
     }
     p.fatigue = Math.max(0, p.fatigue - 10);
   }
+  weeklyProgression(c, r);
   // Training for your team.
   const tr = c.training;
   const focusGroups: Record<string, string[]> = { Offense: ["QB", "RB", "WR", "OL"], Defense: ["DL", "LB", "DB"], Balanced: ["QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"], Rookies: [], Conditioning: [] };
@@ -505,8 +573,9 @@ function endOfWeek(c: Career) {
     if (inFocus && r() < 0.12 * mult * (0.5 + p.work / 100) * (tr.focus === "Balanced" ? 0.6 : 1) && ovr(p) < p.pot) bumpAttrs(p, 1, r);
     if (tr.focus === "Conditioning") p.fatigue = 0;
     if (tr.intensity === "Hard" && r() < 0.004 * (0.5 + p.injProne / 60)) {
-      p.injury = { name: "Practice injury", weeks: 1 + Math.floor(r() * 3), ir: false };
-      inbox(c, "injury", "Team doctor", `${fullName(p)} hurt in practice`, `${fullName(p)} will miss ${p.injury.weeks} week(s). Hard practices carry more risk.`);
+      const weeks = 1 + Math.floor(r() * 3);
+      setInjury(p, "Practice injury", weeks);
+      inbox(c, "injury", "Team doctor", `${fullName(p)} hurt in practice`, `${fullName(p)} will miss ${weeks} week(s). Hard practices carry more risk.`);
     }
   }
   // AI rosters: fill holes from free agency.
@@ -516,6 +585,32 @@ function endOfWeek(c: Career) {
     const st = computeStandings(c.teams, c.schedule);
     const top = rankTeams(c.teams.map((t) => t.id), c.teams, st, c.schedule, c.seed)[0];
     inbox(c, "media", "Zuno Sports Network", `Power rankings, week ${c.week}`, `${teamName(c, top)} sit on top at ${recordText(st[top])}. Your ${userTeam(c).name} are ${recordText(st[c.userTeam])}.`);
+  }
+}
+
+/** In-season movement: young players with snaps tick up, 31+ can slip. Small and seeded; the biggest movers for your team land in the inbox (max 3). */
+function weeklyProgression(c: Career, r: () => number) {
+  if (c.phase !== "regular") return;
+  const moves: Array<{ p: Player; d: number }> = [];
+  const ids = Object.keys(c.players).map(Number).sort((a, b) => a - b);
+  for (const id of ids) {
+    const p = c.players[id];
+    if (p.teamId === null || p.ps || p.retired || hurtOf(p)) continue;
+    const gp = c.seasonStats[id]?.gp ?? 0;
+    const before = ovr(p);
+    const keys = (Object.keys(p.attrs) as AttrKey[]);
+    const pickKeys = (n: number) => { const out: AttrKey[] = []; while (out.length < n) { const k = keys[Math.floor(r() * keys.length)]; if (!out.includes(k)) out.push(k); } return out; };
+    if (p.age <= 25 && gp > 0 && before < p.pot) {
+      if (r() < 0.16 * (0.6 + p.work / 120)) for (const k of pickKeys(2)) p.attrs[k] = clamp(p.attrs[k] + 1 + (r() < 0.2 ? 1 : 0), 1, 99);
+    } else if (p.age >= 31) {
+      if (r() < 0.05 + (p.age - 31) * 0.02) for (const k of pickKeys(2)) p.attrs[k] = clamp(p.attrs[k] - 1 - (r() < 0.2 ? 1 : 0), 1, 99);
+    }
+    const d = ovr(p) - before;
+    if (d && p.teamId === c.userTeam) moves.push({ p, d });
+  }
+  const top = moves.sort((a, b) => Math.abs(b.d) - Math.abs(a.d) || a.p.id - b.p.id).slice(0, 3);
+  if (top.length) {
+    inbox(c, "news", "Coaching staff", `Weekly movers, week ${c.week}`, top.map(({ p, d }) => `${fullName(p)} (${p.pos}) ${d > 0 ? "up" : "down"} ${Math.abs(d)} to ${ovr(p)}`).join("; ") + ".");
   }
 }
 
@@ -663,6 +758,8 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
     check("Sacks (season)", s.sck);
     check("Interceptions (season)", s.dInt);
   }
+  const recap = buildRecap(c, c.history[c.history.length - 1]);
+  (c.recaps ??= []).push(recap);
   // Owner verdict.
   const goalMet = goalAchieved(c, c.goal, userSt.w, finish, champ === c.userTeam, !!seeds[c.userTeam]);
   c.jobSecurity = clamp(c.jobSecurity + (goalMet ? 15 : -18), 0, 100);
@@ -904,6 +1001,8 @@ function newSeason(c: Career) {
   c.schedule = buildSchedule(c.teams, c.year, c.seed, place);
   c.seasonStats = {};
   c.offers = [];
+  c.negotiations = {};
+  for (const p of Object.values(c.players)) clearHurt(p);
   for (const p of Object.values(c.players)) if (p.injury?.ir && p.injury.weeks <= 0) p.injury = null;
   c.picks = c.picks.filter((p) => p.year > c.year - 1);
   makePicks(c, c.year + 2);

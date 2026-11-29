@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpCircle, ArrowLeft, Anchor, BookOpen, Download, Fish, Gem, Map as MapIcon, PawPrint, Save, Settings, Shirt, ShoppingBag, Sparkles, Store, Trophy, Upload, Waves, Wrench, Trash2 } from "lucide-react";
+import { ArrowUpCircle, ArrowLeft, Anchor, BookOpen, ChefHat, Award, Download, Fish, Gem, Map as MapIcon, PawPrint, Save, Settings, Shirt, ShoppingBag, Sparkles, Store, Trophy, Upload, Waves, Wrench, Trash2 } from "lucide-react";
 import type { TidewaterFile } from "../../game-files/schema/tidewater";
 import { gameFontStyle } from "../gameFont";
-import { xpForLevel, MAX_LEVEL } from "./twData";
+import { xpForLevel, MAX_LEVEL, titleName } from "./twData";
 import { biomeById, newSave, type TwSave } from "./twEngine";
 import { deleteSave, download, exportFileName, exportText, importText, listSlots, loadSave, migrateSave, writeSave, SLOTS, type SlotInfo } from "./twSave";
-import { Aquarium, Board, Ctx, Dock, Fishdex, Gear, Journal, MapScreen, Market, Pets, Rods, SettingsScreen, Shop, Skills, Upgrades, type TwCtx } from "./twScreens";
+import { Aquarium, Board, Collections, Ctx, Dock, Fishdex, Kitchen, Gear, Journal, MapScreen, Market, Pets, Rods, SettingsScreen, Shop, Skills, Upgrades, type TwCtx } from "./twScreens";
 import { fmt } from "./twUi";
 import { TidewaterVista } from "./TidewaterVista";
 import { SPECIES } from "./twData";
@@ -21,7 +21,7 @@ const NAV: Array<[string, Array<[string, string, typeof Fish]>]> = [
   ["Water", [["dock", "Fish", Waves], ["map", "Map", MapIcon], ["board", "Bounties", Trophy]]],
   ["Catch", [["market", "Market", Store], ["aquarium", "Aquarium", Fish], ["dex", "Fishdex", BookOpen]]],
   ["Gear & pets", [["rods", "Rods & altar", Wrench], ["pets", "Pets", PawPrint], ["gear", "Gear", Shirt], ["shop", "Shop", ShoppingBag]]],
-  ["Progress", [["skills", "Skills", Sparkles], ["upgrades", "Upgrades", ArrowUpCircle], ["journal", "Journal", Anchor]]],
+  ["Progress", [["skills", "Skills", Sparkles], ["upgrades", "Upgrades", ArrowUpCircle], ["kitchen", "Kitchen", ChefHat], ["collections", "Collections", Award], ["journal", "Journal", Anchor]]],
 ];
 
 type SaveStatus = { kind: "saved" | "unsaved" | "saving" | "error"; error?: string };
@@ -97,7 +97,7 @@ export function TidewaterPlay({ file, onExit }: Props) {
       <div className="tw-root" style={gameFontStyle("tidewater")}>
         <header className="tw-top">
           <button className="btn btn-quiet" onClick={async () => { await persist(); setSave(null); }} aria-label="Back to save slots"><ArrowLeft size={16} /> Slots</button>
-          <div className="tw-brand">Tidewater</div>
+          <div className="tw-brand">Tidewater{save.title && titleName(save.title) && <small className="tw-titlechip">{save.name}, {titleName(save.title)}</small>}</div>
           <div className="tw-hudline">
             <span className="tw-lvl" title={`${fmt(save.xp)} / ${fmt(need)} XP`}>Lv {save.level}<progress max={need} value={save.level >= MAX_LEVEL ? need : save.xp} aria-label="XP" /></span>
             <span className="tw-coins"><Tween value={save.coins} /></span>
@@ -142,6 +142,8 @@ export function TidewaterPlay({ file, onExit }: Props) {
             {screen === "board" && <Board />}
             {screen === "skills" && <Skills />}
             {screen === "upgrades" && <Upgrades />}
+            {screen === "kitchen" && <Kitchen />}
+            {screen === "collections" && <Collections />}
             {screen === "journal" && <Journal />}
             {screen === "settings" && <SettingsScreen onExport={doExport} onSave={() => void persist().then(() => flash("Saved."))} />}
           </main>

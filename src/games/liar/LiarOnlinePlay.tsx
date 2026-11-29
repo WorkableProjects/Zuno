@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleCheck, Pause, PenLine } from "lucide-react";
 import { Avatar } from "../../components/avatar/AvatarView";
 import { Notepad } from "../../components/notepad/Notepad";
 import { Prep } from "./LiarGame";
 import { tally } from "./liarEngine";
-import { useLiarSounds } from "./useLiarSounds";
+import { revealOutcome, useLiarSounds } from "./useLiarSounds";
+import { VoteReveal } from "./VoteReveal";
+import { reportEvent } from "../../lib/achievements";
 import {
   sendLiarMove,
   type LiarLobbyState,
@@ -34,7 +36,13 @@ export function LiarOnlinePlay({
   onMove,
   host,
 }: Props) {
-  useLiarSounds(game.phase, game.voted.length, game.paused, game.storytellerId);
+  const outcome = game.phase === "reveal" ? revealOutcome(game.votes, game.lieIndex, game.storytellerId) : null;
+  useLiarSounds(game.phase, game.voted.length, game.paused, game.storytellerId, { outcome });
+  const turnKey = `${game.round}-${game.turnIndex}`;
+  const fooledNow = outcome === "fooled" && game.storytellerId === me && !!game.votes && Object.entries(game.votes).filter(([id, v]) => id !== me && v !== "abstain").length >= 2 && Object.entries(game.votes).every(([id, v]) => id === me || v !== game.lieIndex);
+  useEffect(() => {
+    if (fooledNow) reportEvent("liar", "fooledRoom");
+  }, [fooledNow, turnKey]);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const players = game.players.filter((p) => !p.removed);
@@ -163,6 +171,9 @@ export function LiarOnlinePlay({
                   );
                 })}
               </ol>
+            )}
+            {game.phase === "reveal" && game.votes && game.lieIndex !== null && (
+              <VoteReveal voters={players.filter((p) => p.id !== teller)} votes={game.votes} lieIndex={game.lieIndex} />
             )}
             {game.phase === "vote" && !mine && inGame && (
               <VoteButtons

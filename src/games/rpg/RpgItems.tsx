@@ -71,7 +71,7 @@ export function ItemShop({ game, me, nameOf, send, sending, priv }: Common) {
                   Use
                 </button>
               )}
-              {(id === "shield" || id === "insurance") && <span className="meta">Active</span>}
+              {(id === "shield" || id === "insurance" || id === "mirror" || id === "spoils") && <span className="meta">Active</span>}
               {id === "nuke" &&
                 (confirmNuke ? (
                   <span className="rpg-row" role="group" aria-label="Confirm nuke launch">

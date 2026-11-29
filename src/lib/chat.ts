@@ -57,6 +57,52 @@ export function parseChatMessage(key: string, v: unknown): Omit<ChatMessage, "ow
   return { key, n, t, at: typeof at === "number" ? at : 0, ...(style ? { s: style } : {}) };
 }
 
+/**
+ * Reactions are kept on this device only: database.rules.json validates a chat
+ * message as exactly { n, t, at, s } and rejects any other field, so a reaction
+ * cannot be stored on the message without a rules change.
+ */
+export const CHAT_REACTIONS = ["\u{1F44D}", "\u2764\uFE0F", "\u{1F602}", "\u{1F62E}", "\u{1F44F}"] as const;
+export type ChatReactions = Record<string, string[]>;
+
+/** Adds the reaction, or removes it when it is already there. Unknown reactions are ignored. */
+export function toggleReaction(all: ChatReactions, key: string, emoji: string): ChatReactions {
+  if (!(CHAT_REACTIONS as readonly string[]).includes(emoji)) return all;
+  const have = all[key] ?? [];
+  const next = have.includes(emoji) ? have.filter((e) => e !== emoji) : [...have, emoji];
+  const out = { ...all };
+  if (next.length) out[key] = next;
+  else delete out[key];
+  return out;
+}
+
+/** Per-player mute, by display name and local to this device. Your own messages are never hidden. */
+export const CHAT_MUTE_KEY = "zuno.chat.muted";
+export const CHAT_MUTE_MAX = 50;
+
+export function loadMuted(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(CHAT_MUTE_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, CHAT_MUTE_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+function saveMuted(list: string[]) {
+  try {
+    localStorage.setItem(CHAT_MUTE_KEY, JSON.stringify(list));
+  } catch {
+    /* mutes last for this visit */
+  }
+}
+
+export const isMutedName = (muted: readonly string[], name: string): boolean => muted.includes(name);
+
+/** Drops messages from muted players; own messages always stay. */
+export function filterMuted<T extends { n: string; own?: boolean }>(messages: readonly T[], muted: readonly string[]): T[] {
+  return muted.length === 0 ? [...messages] : messages.filter((m) => m.own || !muted.includes(m.n));
+}
+
 export type SendResult = "ok" | "empty" | "cooldown" | "error";
 
 export function useChat(room: Room | null, panelOpen: boolean) {
@@ -67,6 +113,10 @@ export function useChat(room: Room | null, panelOpen: boolean) {
   const sent = useRef(new Set<string>());
   const last = useRef(-Infinity);
   const roomRef = useRef(room);
+  const [muted, setMuted] = useState<string[]>(loadMuted);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const [reactions, setReactions] = useState<ChatReactions>({});
   const path = room?.path ?? null;
 
   useEffect(() => {
@@ -82,6 +132,7 @@ export function useChat(room: Room | null, panelOpen: boolean) {
     setMessages([]);
     setFeed([]);
     setUnread(0);
+    setReactions({});
     sent.current.clear();
     if (!path) return;
     let off: (() => void) | null = null;
@@ -101,7 +152,7 @@ export function useChat(room: Room | null, panelOpen: boolean) {
             const msg: ChatMessage = { ...m, own: sent.current.has(snap.key) };
             setMessages((prev) => (prev.some((p) => p.key === msg.key) ? prev : [...prev, msg].slice(-CHAT_HISTORY)));
             // The first batch is history: only later messages notify.
-            if (!ready || msg.own || open.current) return;
+            if (!ready || msg.own || open.current || mutedRef.current.includes(msg.n)) return;
             setUnread((u) => u + 1);
             // Each pop-up times itself out (and pauses while read): see ChatFeedItem.
             setFeed((f) => [...f, msg].slice(-CHAT_FEED_MAX));
@@ -151,6 +202,25 @@ export function useChat(room: Room | null, panelOpen: boolean) {
     }
   }, []);
 
+  const mute = useCallback((name: string) => {
+    setMuted((m) => {
+      if (m.includes(name)) return m;
+      const next = [...m, name].slice(-CHAT_MUTE_MAX);
+      saveMuted(next);
+      return next;
+    });
+    setFeed((f) => f.filter((x) => x.n !== name));
+  }, []);
+  const unmute = useCallback((name: string) => {
+    setMuted((m) => {
+      const next = m.filter((x) => x !== name);
+      saveMuted(next);
+      return next;
+    });
+  }, []);
+  const react = useCallback((key: string, emoji: string) => setReactions((r) => toggleReaction(r, key, emoji)), []);
+
   const dismiss = useCallback((key: string) => setFeed((f) => f.filter((x) => x.key !== key)), []);
-  return { messages, feed, unread, send, dismiss };
+  const visible = filterMuted(messages, muted);
+  return { messages: visible, hiddenCount: messages.length - visible.length, muted, mute, unmute, reactions, react, feed, unread, send, dismiss };
 }

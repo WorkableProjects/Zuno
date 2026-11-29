@@ -114,7 +114,7 @@
 .st-theme-light .st-theme-preview span:nth-child(2) { background: #c3cad8; }
 .st-theme-vice .st-theme-preview { background: linear-gradient(180deg, #2a0b4a 0%, #7a1d6e 55%, #ff7a59 100%); }
 .st-theme-vice .st-theme-preview span { background: rgb(20 7 38 / 0.7); box-shadow: inset 0 0 0 1px #ff3ea5; }
-.st-theme-vice .st-theme-preview span:nth-child(2) { background: linear-gradient(90deg, #ff3ea5, #22e1ff); box-shadow: 0 0 10px #ff3ea5; }
+.st-theme-vice .st-theme-preview span:nth-child(2) { background: linear-gradient(90deg, #ff3ea5, #22e1ff);  }
 .st-theme-ocean .st-theme-preview, .st-theme-zuno-special .st-theme-preview, .st-theme-anthropical .st-theme-preview { background: var(--sw-bg); }
 .st-theme-ocean .st-theme-preview span, .st-theme-zuno-special .st-theme-preview span, .st-theme-anthropical .st-theme-preview span { background: var(--sw-panel); }
 .st-theme-ocean .st-theme-preview span:nth-child(2), .st-theme-zuno-special .st-theme-preview span:nth-child(2), .st-theme-anthropical .st-theme-preview span:nth-child(2) { background: var(--sw-accent); }
@@ -187,3 +187,9 @@
   .st .st-motion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-strip { border-radius: 18px; }
 }
+
+/* Accessibility and app cards */
+.st-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.st-action { min-height: 44px; min-width: 44px; }
+#st-a11y .segment { min-height: 44px; min-width: 44px; }
+#st-a11y .st-field + .st-field, #st-a11y .st-list { margin-top: var(--sp-3); }

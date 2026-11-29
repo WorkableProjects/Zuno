@@ -1,0 +1,6 @@
+.tour { display: grid; gap: var(--sp-3); min-width: min(360px, 80vw); }
+.tour-count { margin: 0; }
+.tour-title { margin: 0; font: 600 var(--fs-lg) / 1.25 var(--font-ui); }
+.tour-text { margin: 0; color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; }
+.tour-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
+.tour-actions .btn { min-height: 44px; min-width: 44px; }

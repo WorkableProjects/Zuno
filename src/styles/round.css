@@ -84,9 +84,9 @@ button.ru-pill:focus-visible { outline: 3px solid var(--game, var(--accent)); ou
 /* ---------- Winner ---------- */
 .ru-win { animation: ru-win-pop 720ms var(--ease-pop) both; }
 @keyframes ru-win-pop {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
-  45% { transform: scale(1.07) rotate(-0.6deg); box-shadow: 0 0 28px 2px color-mix(in oklab, var(--game, var(--accent)) 35%, transparent); }
-  100% { transform: scale(1); box-shadow: 0 0 18px 0 color-mix(in oklab, var(--game, var(--accent)) 18%, transparent); }
+  0% { transform: scale(1); }
+  45% { transform: scale(1.04); }
+  100% { transform: scale(1); box-shadow: 0 0 0 2px color-mix(in oklab, var(--game, var(--accent)) 55%, transparent); }
 }
 
 /* ---------- Reduced motion: opacity only, no travel ---------- */

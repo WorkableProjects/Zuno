@@ -1,0 +1,17 @@
+/* Two-column layout for the smaller editors (LIAR, Rock Paper Gamble). Builder.css owns the three-column Jeopardy grid. */
+.editor-grid.is-two { grid-template-columns: minmax(0, 1fr) 328px; }
+@media (max-width: 900px) {
+  .editor-grid.is-two { grid-template-columns: minmax(0, 1fr); }
+}
+.prompt-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.prompt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px 14px; }
+.prompt-n { min-width: 28px; padding-top: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.prompt-row .tool-group { background: none; border: 0; padding: 0; }
+.prompt-problem { margin: 4px 0 0; color: var(--negative); font-size: 14px; }
+.prompt-bulk { display: grid; gap: 8px; }
+.item-grid { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.item-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 14px; align-items: start; padding: 14px; }
+.item-row .field-hint { margin: 2px 0 0; }
+@media (max-width: 600px) { .item-row { grid-template-columns: minmax(0, 1fr); } }
+.item-name { font-weight: 600; margin: 0; }
+.item-tag { color: var(--text-2); font-size: 13px; margin-left: 8px; font-weight: 400; }

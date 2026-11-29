@@ -47,10 +47,40 @@ export interface Contract {
   rookie?: boolean;
 }
 
+export type InjurySeverity = "day" | "weeks" | "season";
+
 export interface Injury {
   name: string;
   weeks: number;
   ir: boolean;
+  /** 5.0: how bad it is. Absent on older saves (treat as "weeks"). */
+  severity?: InjurySeverity;
+  /** 5.0: playing hurt; ratings are reduced by this many points while > 0. */
+  hurtPenalty?: number;
+}
+
+/** 5.0: a free-form receiver route, in yards relative to the receiver's alignment (x lateral, y downfield). */
+export interface RouteWaypoint { x: number; y: number }
+/** One route per eligible receiver slot (index matches the formation's receiver order). Max 4 points each. */
+export type CustomRoutes = Array<RouteWaypoint[] | null>;
+
+/** 5.0: an open contract negotiation with a free agent or own player. */
+export interface Negotiation {
+  playerId: number;
+  /** Rounds used so far (max 3 counters). */
+  round: number;
+  /** 0 (walks away) to 100 (delighted). */
+  mood: number;
+  ask: { years: number; perYear: number; guar: number };
+  lastOffer?: { years: number; perYear: number; guar: number };
+  status: "open" | "signed" | "walked";
+}
+
+/** 5.0: end-of-season summary shown on the recap screen. */
+export interface SeasonRecap extends SeasonRecord {
+  gmGrade: string;
+  leaders: Array<{ stat: string; playerId: number; name: string; value: number }>;
+  moments: string[];
 }
 
 export interface StatLine {
@@ -378,5 +408,9 @@ export interface Career {
   coachMode: boolean;
   /** The user's own play designs (see gmCustomPlays). Absent on older saves. */
   customPlays?: CustomPlay[] | CustomPlayRecord[];
+  /** 5.0: open contract talks keyed by player id. */
+  negotiations?: Record<number, Negotiation>;
+  /** 5.0: recaps of finished seasons, newest last. */
+  recaps?: SeasonRecap[];
   updatedAt: number;
 }

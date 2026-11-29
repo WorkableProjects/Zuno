@@ -119,7 +119,7 @@ export interface Nuke {
 /** A big moment for the table banner and sounds. `id` changes with every new one. */
 export interface GameEvent {
   id: number;
-  kind: "bomb" | "nuke" | "mine" | "intercept" | "shield" | "pickpocket" | "insurance";
+  kind: "bomb" | "nuke" | "mine" | "intercept" | "shield" | "pickpocket" | "insurance" | "mirror" | "spoils";
   tone: "good" | "bad";
   title: string;
   text: string;
@@ -498,6 +498,19 @@ function finishDuel(s: RpgState, duel: Duel, winner: string): RpgState {
     const line = `Insurance paid ${nameOf(s, loser)} ${money(back)}.`;
     lines.unshift(line);
     ev = { id: s.revision + 1, kind: "insurance", tone: "good", title: "INSURED", text: line };
+  }
+  // Spoils: the winner loots part of what the loser has left.
+  if ((inventory[winner] ?? []).includes("spoils") && (duel.challenger === winner || duel.challengee === winner)) {
+    const r = transfer(players, loser, winner, pct(players.find((p) => p.id === loser)?.coins ?? 0, ITEM_RULES.spoilsLoot));
+    players = r.players;
+    inventory = { ...inventory, [winner]: inventory[winner].filter((x) => x !== "spoils") };
+    if (r.moved > 0) {
+      delta[loser] = (delta[loser] ?? 0) - r.moved;
+      delta[winner] = (delta[winner] ?? 0) + r.moved;
+    }
+    const line = `Spoils: ${nameOf(s, winner)} looted ${money(r.moved)} from ${nameOf(s, loser)}.`;
+    lines.unshift(line);
+    ev = { id: s.revision + 1, kind: "spoils", tone: "good", title: "SPOILS", text: line };
   }
   return {
     ...s,
@@ -982,6 +995,12 @@ function usePickpocket(s: RpgState, a: Extract<RpgAction, { type: "usePickpocket
   if (itemsOf(spent, target.id).includes("shield")) {
     const line = `${target.name}'s Shield stopped ${me.name}'s Pickpocket.`;
     return { ...breakShields(spent, [target.id]), event: event(s, "shield", "good", "BLOCKED", line), log: log(s, line) };
+  }
+  if (itemsOf(spent, target.id).includes("mirror")) {
+    const back = transfer(spent.players, me.id, target.id, pct(me.coins, ITEM_RULES.mirrorReflect));
+    const mirrored = setItems(spent, target.id, itemsOf(spent, target.id).filter((x) => x !== "mirror"));
+    const line = `${target.name}'s Mirror sent ${me.name}'s Pickpocket back and took ${money(back.moved)}!`;
+    return { ...mirrored, players: back.players, event: event(s, "mirror", "good", "REFLECTED", line), log: log(s, line) };
   }
   const r = transfer(spent.players, target.id, me.id, pct(target.coins, ITEM_RULES.pickpocketSteal));
   const line = `${me.name} pickpocketed ${money(r.moved)} from ${target.name}!`;

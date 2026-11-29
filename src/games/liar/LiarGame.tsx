@@ -21,7 +21,9 @@ import {
   type Statement,
   type Turn,
 } from "./liarEngine";
-import { useLiarSounds } from "./useLiarSounds";
+import { revealOutcome, useLiarSounds } from "./useLiarSounds";
+import { ScoreHistory, VoteReveal } from "./VoteReveal";
+import { reportEvent } from "../../lib/achievements";
 import { Notepad } from "../../components/notepad/Notepad";
 import "./liar.css";
 import { gameFontStyle } from "../gameFont";
@@ -46,7 +48,35 @@ export function LiarGame({ file, names, options, onAgain, onExit }: Props) {
   const [sessionId] = useState(() => Date.now().toString(36));
   const st = storyteller(state);
   const prog = progress(state);
-  useLiarSounds(state.phase, Object.keys(state.votes).length, state.paused, st?.id ?? null);
+  const discussTotal = state.options.discussSeconds ?? 0;
+  const [discussLeft, setDiscussLeft] = useState<number | null>(null);
+  const lastTurn = state.recap[state.recap.length - 1];
+  const outcome = state.phase === "reveal" && lastTurn ? revealOutcome(lastTurn.votes, lastTurn.turn.lieIndex, lastTurn.storytellerId) : null;
+  useLiarSounds(state.phase, Object.keys(state.votes).length, state.paused, st?.id ?? null, { secondsLeft: discussLeft, outcome });
+
+  // The discussion clock only informs: it never moves the game on. It stops while paused.
+  useEffect(() => {
+    if (state.phase !== "discuss" || discussTotal <= 0) {
+      setDiscussLeft(null);
+      return;
+    }
+    setDiscussLeft((v) => v ?? discussTotal);
+  }, [state.phase, state.round, state.turnIndex, discussTotal]);
+  useEffect(() => {
+    if (state.phase !== "discuss" || state.paused || discussLeft === null || discussLeft <= 0) return;
+    const id = window.setTimeout(() => setDiscussLeft((v) => (v === null ? v : Math.max(0, v - 1))), 1000);
+    return () => window.clearTimeout(id);
+  }, [state.phase, state.paused, discussLeft]);
+
+  // Fooling the whole room (at least two voters, nobody right) is the storyteller's moment.
+  const fooledKey = outcome === "fooled" && lastTurn ? `${lastTurn.round}-${state.turnIndex}` : null;
+  useEffect(() => {
+    if (!fooledKey || !lastTurn) return;
+    const cast = Object.entries(lastTurn.votes).filter(([id, v]) => id !== lastTurn.storytellerId && v !== "abstain");
+    if (cast.length >= 2 && cast.every(([, v]) => v !== lastTurn.turn.lieIndex)) reportEvent("liar", "fooledRoom");
+    // fires once per revealed turn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fooledKey]);
 
   if (state.phase === "done") return <Done state={state} onAgain={onAgain} onExit={onExit} />;
 
@@ -127,12 +157,13 @@ export function LiarGame({ file, names, options, onAgain, onExit }: Props) {
       {!state.paused && (
         <section className="liar-stage" key={`${state.round}-${state.turnIndex}-${state.phase}`}>
           {state.phase === "prep" && st && <Prep name={st.name} prompts={file.content.questionPrompts.map((p) => p.text)} onSubmit={(turn) => dispatch({ type: "submitTurn", turn })} />}
-          {state.phase === "discuss" && <Discuss state={state} onVote={() => dispatch({ type: "startVoting" })} />}
+          {state.phase === "discuss" && <Discuss state={state} secondsLeft={discussLeft} onVote={() => dispatch({ type: "startVoting" })} />}
           {state.phase === "vote" && <Voting state={state} dispatch={dispatch} />}
           {state.phase === "reveal" && <Reveal state={state} dispatch={dispatch} />}
         </section>
       )}
       <Scores state={state} />
+      {state.options.scoring && <ScoreHistory scoreLog={state.scoreLog} recap={state.recap} players={activePlayers(state)} totals={state.scores} />}
       <Notepad storageKey={`zuno.liar.notes.local.${sessionId}`} me="" players={activePlayers(state)} className="card liar-panel" />
     </main>
   );
@@ -305,11 +336,12 @@ function Statements({ state, mark }: { state: ReturnType<typeof createSession>; 
   );
 }
 
-function Discuss({ state, onVote }: { state: ReturnType<typeof createSession>; onVote: () => void }) {
+function Discuss({ state, onVote, secondsLeft }: { state: ReturnType<typeof createSession>; onVote: () => void; secondsLeft: number | null }) {
   return (
     <div className="liar-phase">
       <h2 className="liar-h">Ask questions</h2>
       <p className="meta">The group may ask anything. {storyteller(state)?.name} can skip any question.</p>
+      {secondsLeft !== null && <p className="meta" role="timer" aria-label="Discussion time left">{secondsLeft === 0 ? "Time is up. Start voting when ready." : `${secondsLeft}s left to ask questions`}</p>}
       <Statements state={state} />
       <button type="button" className="btn btn-primary" data-autofocus ref={(el) => el?.focus()} onClick={onVote}>Start voting</button>
     </div>
@@ -386,6 +418,7 @@ function Reveal({ state, dispatch }: { state: ReturnType<typeof createSession>; 
         {t.abstained > 0 && <li>Abstained: {t.abstained}</li>}
       </ul>
       <p className="meta">Storyteller: <strong>{byId[last.storytellerId]}</strong>. The lie: statement {last.turn.lieIndex + 1}.</p>
+      <VoteReveal voters={voters(state)} votes={last.votes} lieIndex={last.turn.lieIndex} anonymous={!!state.options.anonymousVotes} />
       {!state.options.anonymousVotes && (
         <ul className="liar-tally" aria-label="Vote paths">
           {Object.entries(votePaths(state)).map(([id, path]) => (
@@ -450,6 +483,7 @@ function Done({ state, onAgain, onExit }: { state: ReturnType<typeof createSessi
             <>
               <p className="liar-h ru-reveal">{win.length === 0 ? "No points scored." : win.length > 1 ? `It is a tie: ${win.map((p) => p.name).join(" and ")}` : `${win[0].name} wins`}</p>
               <Scores state={state} final win={win} />
+              <ScoreHistory scoreLog={state.scoreLog} recap={state.recap} players={activePlayers(state)} totals={state.scores} />
             </>
           ) : (
             <p className="meta">Casual game: no scores, just a recap.</p>

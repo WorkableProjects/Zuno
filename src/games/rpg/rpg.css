@@ -284,3 +284,22 @@
 .rpg-fx-nuke { animation: fade-in 300ms var(--ease) both, rpg-flicker 0.7s 300ms steps(2, end) infinite; }
 .rpg-banner.is-leaving { animation: rpg-banner-out 260ms var(--ease) both; }
 @keyframes rpg-banner-out { to { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(0.97); } }
+
+/* ---------- One-device pass-and-play ---------- */
+.rpgl { display: grid; gap: 16px; width: 100%; max-width: 720px; margin-inline: auto; align-content: start; }
+.rpgl-card { display: grid; gap: 14px; padding: 20px; }
+.rpgl-gate { justify-items: center; text-align: center; }
+.rpgl-names { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rpgl-names li { display: flex; align-items: center; gap: 6px; }
+.rpgl-grow { flex: 1; min-width: 0; }
+.rpgl-field { display: grid; gap: 6px; }
+.rpgl-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.rpgl-pick .chip { min-height: 44px; }
+.rpgl-throws { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; }
+.rpgl-throw { min-height: 64px; font-size: 18px; }
+.rpgl-standings { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rpgl-standings li { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 6px 12px; border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.rpgl-standings li.is-turn { border-color: var(--game, var(--accent)); }
+.rpgl-standings li.is-out { opacity: 0.55; }
+.rpgl-delta { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.rpgl-foot { display: flex; gap: 8px; flex-wrap: wrap; }

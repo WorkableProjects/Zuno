@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Check, Crown, Lightbulb, Plus, Send, Trash2, Trophy, X } from "lucide-react";
-import { useSoundOnChange } from "../../lib/useGameSounds";
 import { FeedList, PartyTimer, Standings } from "../party/PartyBits";
 import type { PlayProps } from "../party/types";
 import { MIN_ANSWERS, type FeudAnswer, type FeudOnline, type FeudPrivate } from "./feudEngine";
+import { useFeudSounds } from "./useFeudSounds";
 import "./feud.css";
 
 const IDEAS = [
@@ -134,16 +134,7 @@ export function FeudPlay({ me, game, priv, send, busy, host, avatarOf }: PlayPro
     if (myGuess) setGuess("");
   }, [myGuess]);
 
-  useSoundOnChange(`${game.phase}|${game.strikes}|${game.board.filter(Boolean).length}|${game.round}`, (a, b) => {
-    const [p0, s0, r0, n0] = a.split("|");
-    const [p1, s1, r1, n1] = b.split("|");
-    if (n1 !== n0) return "open";
-    if (Number(r1) > Number(r0)) return "correct";
-    if (Number(s1) > Number(s0)) return "wrong";
-    if (p1 !== p0 && p1 === "over") return "win";
-    if (p1 !== p0 && p1 === "guess" && game.guesser === me) return "turn";
-    return null;
-  });
+  useFeudSounds(game, me);
 
   return (
     <div className="rpg-online">

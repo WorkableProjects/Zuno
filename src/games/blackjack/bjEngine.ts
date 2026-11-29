@@ -10,6 +10,7 @@ export type Card = `${Rank}${Suit}`;
 const RANKS: Rank[] = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
 const SUITS: Suit[] = ["S", "H", "D", "C"];
 export const DECKS = 6;
+export type BlackjackPays = "3:2" | "6:5";
 
 export interface BjSettings {
   startingChips: number;
@@ -18,6 +19,11 @@ export interface BjSettings {
   turnSeconds: number;
   /** Rounds to play. 0 plays until one player is left with chips or the host ends it. */
   rounds: number;
+  /** Decks in the shoe, 1 to 8. */
+  decks: number;
+  /** The dealer draws on a soft 17 (an ace counted as 11). */
+  dealerHitsSoft17: boolean;
+  blackjackPays: BlackjackPays;
 }
 
 export const BJ_LIMITS = {
@@ -26,9 +32,14 @@ export const BJ_LIMITS = {
   betSeconds: [5, 60],
   turnSeconds: [5, 60],
   rounds: [0, 100],
+  decks: [1, 8],
 } as const;
 
-export const DEFAULT_BJ_SETTINGS: BjSettings = { startingChips: 1000, minBet: 10, betSeconds: 20, turnSeconds: 20, rounds: 10 };
+export const DEFAULT_BJ_SETTINGS: BjSettings = { startingChips: 1000, minBet: 10, betSeconds: 20, turnSeconds: 20, rounds: 10, decks: DECKS, dealerHitsSoft17: false, blackjackPays: "3:2" };
+
+export const deckCount = (s: Pick<BjSettings, "decks">) => (Number.isInteger(s.decks) && s.decks >= 1 && s.decks <= 8 ? s.decks : DECKS);
+/** Bonus paid on top of the stake for a natural: bet times 3/2 or 6/5, rounded down. */
+export const blackjackBonus = (bet: number, pays: BlackjackPays | undefined) => (pays === "6:5" ? Math.floor((bet * 6) / 5) : Math.floor((bet * 3) / 2));
 export const DEALER_STEP_SECONDS = 1;
 export const RESULTS_SECONDS = 6;
 
@@ -102,14 +113,14 @@ export function handTotal(cards: readonly Card[]): { total: number; soft: boolea
 
 export const isBlackjack = (h: { cards: readonly Card[]; split?: boolean }) => h.cards.length === 2 && !h.split && handTotal(h.cards).total === 21;
 
-function freshShoe(seed: number): [Card[], number] {
+function freshShoe(seed: number, decks = DECKS): [Card[], number] {
   const cards: Card[] = [];
-  for (let d = 0; d < DECKS; d++) for (const s of SUITS) for (const r of RANKS) cards.push(`${r}${s}`);
+  for (let d = 0; d < decks; d++) for (const s of SUITS) for (const r of RANKS) cards.push(`${r}${s}`);
   return shuffle(cards, seed);
 }
 
 export function createBlackjack(players: Array<{ id: string; name: string }>, settings: BjSettings, seed: number): BjState {
-  const [shoe, next] = freshShoe(seed);
+  const [shoe, next] = freshShoe(seed, deckCount(settings));
   return {
     phase: "betting",
     settings,
@@ -136,7 +147,7 @@ export const canBet = (s: BjState, p: BjPlayer) => !p.removed && p.chips >= s.se
 function draw(s: BjState): [Card, BjState] {
   let { shoe, seed, shuffles } = s;
   if (shoe.length === 0) {
-    [shoe, seed] = freshShoe(seed);
+    [shoe, seed] = freshShoe(seed, deckCount(s.settings));
     shuffles++;
   }
   return [shoe[0], { ...s, shoe: shoe.slice(1), seed, shuffles }];
@@ -147,8 +158,8 @@ const seatsInPlay = (s: BjState) => s.players.filter((p) => !p.removed && (s.han
 
 function deal(s: BjState): BjState {
   // Reshuffle between rounds once a quarter of the shoe is left.
-  if (s.shoe.length < (52 * DECKS) / 4) {
-    const [shoe, seed] = freshShoe(s.seed);
+  if (s.shoe.length < (52 * deckCount(s.settings)) / 4) {
+    const [shoe, seed] = freshShoe(s.seed, deckCount(s.settings));
     s = { ...s, shoe, seed, shuffles: s.shuffles + 1, log: log(s, "The dealer reshuffled the shoe.") };
   }
   const hands: Record<string, Hand[]> = {};
@@ -200,7 +211,7 @@ function settle(s: BjState): BjState {
       if (t > 21) result = "bust";
       else if (isBlackjack(h) && !dealerBJ) {
         result = "blackjack";
-        payout = h.bet + Math.floor(h.bet * 1.5);
+        payout = h.bet + blackjackBonus(h.bet, s.settings.blackjackPays);
       } else if (dealerBJ) result = isBlackjack(h) ? "push" : "lose";
       else if (dealer > 21 || t > dealer) result = "win";
       else if (t === dealer) result = "push";
@@ -237,13 +248,11 @@ function closeBetting(s: BjState): BjState {
 
 function dealerStep(s: BjState): BjState {
   const { total, soft } = handTotal(s.dealer);
-  // The dealer stands on every 17, soft or hard.
-  void soft;
-  if (total >= 17) return settle(s);
+  // The dealer stands on 17, or draws on a soft 17 under that house rule.
+  if (total > 17 || (total === 17 && !(soft && s.settings.dealerHitsSoft17 === true))) return settle(s);
   let c: Card;
   [c, s] = draw(s);
   const dealer = [...s.dealer, c];
-  if (handTotal(dealer).total >= 17) return { ...s, dealer, timeLeft: DEALER_STEP_SECONDS };
   return { ...s, dealer, timeLeft: DEALER_STEP_SECONDS };
 }
 
@@ -380,6 +389,9 @@ export interface BjOnline {
   round: number;
   rounds: number;
   minBet: number;
+  /** House rules, for the table banner. */
+  pays: BlackjackPays;
+  hitsSoft17: boolean;
   players: BjPlayer[];
   bets: Record<string, number>;
   hands: Record<string, Hand[]>;
@@ -401,6 +413,8 @@ export function toBjOnline(s: BjState): BjOnline {
     round: s.round,
     rounds: s.settings.rounds,
     minBet: s.settings.minBet,
+    pays: s.settings.blackjackPays === "6:5" ? "6:5" : "3:2",
+    hitsSoft17: s.settings.dealerHitsSoft17 === true,
     players: s.players,
     bets: s.bets,
     hands: s.hands,

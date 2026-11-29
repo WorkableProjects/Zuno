@@ -80,12 +80,12 @@ html .st-switch-dot { transition: transform 460ms var(--ease-pop), background-co
 html .st-switch:active .st-switch-dot { width: 26px; }
 html .st-switch.is-on:active .st-switch-dot { transform: translateX(12px); }
 html .st-switch-track { transition: background-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease); }
-html .st-switch.is-on .st-switch-track { box-shadow: 0 0 18px color-mix(in oklab, var(--game, #5cc98a) 45%, transparent); }
+html .st-switch.is-on .st-switch-track { box-shadow: none; }
 html .switch-track::after { transition: transform 460ms var(--ease-pop), background-color var(--t-fast) var(--ease) !important; }
 
 /* Range inputs pick up the accent and grow their thumb on grab. */
 html .settings-range input { accent-color: var(--game, var(--text)); transition: filter var(--t-fast) var(--ease); }
-html .settings-range input:active { filter: drop-shadow(0 0 8px color-mix(in oklab, var(--game, #fff) 50%, transparent)); }
+html .settings-range input:active { filter: none; }
 
 /* Settings cards cascade in. */
 html .st-card { animation: card-in 560ms var(--ease-out-expo) backwards; }

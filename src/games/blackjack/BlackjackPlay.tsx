@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { Hand as HandIcon, Layers, Minus, Plus, Split, Square, Trophy } from "lucide-react";
 import { Avatar } from "../../components/avatar/AvatarView";
 import { StyledUsername } from "../../components/cosmetics/Cosmetics";
-import { useSoundOnChange } from "../../lib/useGameSounds";
 import { Coins } from "../rpg/motion";
 import { FeedList, PartyTimer, Standings } from "../party/PartyBits";
 import type { PlayProps } from "../party/types";
 import { handTotal, isBlackjack, rankOf, suitOf, type BjOnline, type Card, type Hand } from "./bjEngine";
+import { useBlackjackSounds } from "./useBlackjackSounds";
 import "./blackjack.css";
 
 const SUIT: Record<string, string> = { S: "♠", H: "♥", D: "♦", C: "♣" };
@@ -28,7 +28,7 @@ export function PlayingCard({ card, i = 0 }: { card: Card | "??"; i?: number }) 
 
 const RESULT_LABEL: Record<NonNullable<Hand["result"]>, string> = { blackjack: "Blackjack!", win: "Win", push: "Push", lose: "Lose", bust: "Bust" };
 
-function HandView({ hand, active }: { hand: Hand; active: boolean }) {
+export function HandView({ hand, active }: { hand: Hand; active: boolean }) {
   const t = handTotal(hand.cards);
   return (
     <div className={`bj-hand${active ? " is-active" : ""}${hand.result ? ` is-${hand.result}` : ""}`}>
@@ -62,17 +62,7 @@ export function BlackjackPlay({ me, game, send, busy, host, avatarOf }: PlayProp
     if (game.phase === "betting") setBet((b) => Math.min(Math.max(b, game.minBet), Math.max(max, game.minBet)));
   }, [game.phase, game.minBet, max]);
 
-  useSoundOnChange(`${game.phase}|${game.turn?.id ?? ""}|${game.dealer.length}|${game.rev}`, (a, b) => {
-    const [p0, t0, d0] = a.split("|");
-    const [p1, t1, d1] = b.split("|");
-    if (p1 !== p0 && p1 === "results") {
-      const won = (game.hands[me] ?? []).some((h) => h.result === "win" || h.result === "blackjack");
-      return won ? "win" : null;
-    }
-    if (t1 !== t0 && t1 === me) return "turn";
-    if (d1 !== d0) return "reveal";
-    return null;
-  });
+  useBlackjackSounds(game, me);
 
   const seats = game.players.filter((p) => !p.removed && game.hands[p.id]?.length);
   const chips = [game.minBet, game.minBet * 5, game.minBet * 10, game.minBet * 25].filter((c, i, a) => a.indexOf(c) === i);
@@ -106,7 +96,7 @@ export function BlackjackPlay({ me, game, send, busy, host, avatarOf }: PlayProp
                   <h2 className="rpg-h">
                     {game.phase === "betting" ? "Place your bets" : game.phase === "playing" ? (myTurn ? "Your move" : `${game.players.find((p) => p.id === game.turn?.id)?.name ?? "Someone"} is playing`) : game.phase === "dealer" ? "Dealer plays" : "Payouts"}
                   </h2>
-                  <p className="meta">{game.phase === "betting" ? `Minimum bet ${game.minBet}. Blackjack pays 3 to 2. Dealer stands on 17.` : game.phase === "results" ? "Next round soon." : "Beat the dealer without going over 21."}</p>
+                  <p className="meta">{game.phase === "betting" ? `Minimum bet ${game.minBet}. Blackjack pays ${game.pays.replace(":", " to ")}. Dealer ${game.hitsSoft17 ? "hits soft 17" : "stands on all 17s"}.` : game.phase === "results" ? "Next round soon." : "Beat the dealer without going over 21."}</p>
                 </div>
                 {game.phase !== "dealer" && <PartyTimer seconds={game.timeLeft} />}
               </div>

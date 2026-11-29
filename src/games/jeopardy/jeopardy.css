@@ -543,8 +543,8 @@
   color: var(--text);
 }
 .timer-bar {
-  width: 96px;
-  height: 6px;
+  width: clamp(96px, 18vw, 220px);
+  height: 8px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--surface-3);
@@ -555,8 +555,10 @@
   border-radius: inherit;
   background: var(--game);
   transform-origin: left center;
-  transition: transform 1000ms linear;
+  transition: transform 1000ms linear, background-color 200ms linear;
 }
+.timer.is-low .timer-fill { background: var(--negative); }
+.timer.is-low .timer-readout { color: var(--negative); }
 .timer.is-done .timer-readout {
   color: var(--negative);
   animation: timer-flash 600ms var(--ease) 3;
@@ -775,7 +777,7 @@
 @keyframes deal-head { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes deal-cell { from { opacity: 0; transform: rotateX(-80deg) translateY(-12px) scale(0.9); } 60% { opacity: 1; } }
 .board-cell { transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform 380ms var(--ease-pop), box-shadow var(--t-med) var(--ease); }
-.board-cell:hover:not(:disabled) { transform: translateY(-3px) scale(1.03); box-shadow: var(--top-light), 0 12px 28px rgb(0 0 0 / 0.35), 0 0 0 1px color-mix(in oklab, var(--game) 45%, transparent), 0 0 22px color-mix(in oklab, var(--game) 25%, transparent); }
+.board-cell:hover:not(:disabled) { transform: translateY(-3px) scale(1.03); box-shadow: inset 0 0 0 1.5px var(--game); }
 .board-cell:hover:not(:disabled) .board-value { color: color-mix(in oklab, var(--game) 55%, var(--game-ink)); }
 .board-value { transition: color var(--t-fast) var(--ease); }
 .board-cell:active:not(:disabled) { transform: scale(0.95); transition-duration: 90ms; }
@@ -791,11 +793,32 @@
 /* Score changes: the number rolls, the card flashes green or red. */
 .score { overflow: hidden; isolation: isolate; }
 .score-flash { position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; animation: score-flash 900ms var(--ease) forwards; }
-.score-flash.is-up { background: radial-gradient(120% 140% at 80% 50%, color-mix(in oklab, var(--positive, #4ade80) 45%, transparent), transparent 70%); }
-.score-flash.is-down { background: radial-gradient(120% 140% at 80% 50%, color-mix(in oklab, var(--negative) 45%, transparent), transparent 70%); }
+.score-flash.is-up { background: color-mix(in oklab, var(--positive, #4ade80) 22%, transparent); }
+.score-flash.is-down { background: color-mix(in oklab, var(--negative) 22%, transparent); }
 @keyframes score-flash { from { opacity: 1; } to { opacity: 0; } }
 .score-value { display: inline-block; font-variant-numeric: tabular-nums; }
 .score-value.is-up { animation: score-up 600ms var(--ease-pop); }
 .score-value.is-down { animation: score-down 520ms var(--ease); }
 @keyframes score-up { 40% { transform: scale(1.28) translateY(-2px); color: var(--positive, #4ade80); } }
 @keyframes score-down { 20% { transform: translateX(-5px); color: var(--negative); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+
+/* Reduced motion: honour both the OS setting and the in-app switch. */
+html[data-motion="reduced"] .timer-fill,
+html[data-motion="off"] .timer-fill { transition: none; }
+html[data-motion="reduced"] .timer.is-done .timer-readout,
+html[data-motion="off"] .timer.is-done .timer-readout { animation: none; }
+html[data-motion="reduced"] .board-wrap.is-dealing .board-head,
+html[data-motion="reduced"] .board-wrap.is-dealing .board-cell,
+html[data-motion="off"] .board-wrap.is-dealing .board-head,
+html[data-motion="off"] .board-wrap.is-dealing .board-cell { animation: none; }
+html[data-motion="reduced"] .board-cell,
+html[data-motion="off"] .board-cell { transition: none; }
+html[data-motion="reduced"] .board-cell:hover:not(:disabled),
+html[data-motion="off"] .board-cell:hover:not(:disabled) { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .timer-fill { transition: none; }
+  .timer.is-done .timer-readout { animation: none; }
+  .board-cell:hover:not(:disabled) { transform: none; }
+}
+.buzzer, .btn-sm, .score-edit, .dd-team { min-height: 44px; }
+.board-cell:focus-visible { outline: 2px solid var(--game); outline-offset: 2px; }

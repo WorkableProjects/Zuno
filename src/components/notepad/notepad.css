@@ -13,3 +13,29 @@
   font: inherit;
   line-height: 1.4;
 }
+.notepad-checks {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notepad-check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+.notepad-check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.notepad-check .is-done {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+.notepad-add {
+  min-height: 44px;
+}

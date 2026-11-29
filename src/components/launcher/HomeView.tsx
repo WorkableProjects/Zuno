@@ -1,3 +1,4 @@
+import { isReducedMotion } from "../../lib/reducedMotion";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type RefObject } from "react";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, LayoutGrid, LogIn, Play, Plus, Shuffle, Smartphone, Tv, Users, X } from "lucide-react";
@@ -27,6 +28,53 @@ interface Props {
 }
 
 const CTA_KEY = "zuno.accountPromptDismissed";
+const WHATSNEW_KEY = "zuno.whatsnew.5";
+
+const WHATS_NEW: { game: string; text: string }[] = [
+  { game: "Gridiron GM", text: "Route drawing, contract talks and game recaps" },
+  { game: "Tidewater", text: "Seasons, rod mastery, the Sunken Archive, cooking and collections" },
+  { game: "Across Zuno", text: "App search, offline play and accessibility settings" },
+  { game: "Party games", text: "Local modes, so everyone can play on one device" },
+];
+
+function readWhatsNewDismissed(): boolean {
+  try {
+    return localStorage.getItem(WHATSNEW_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function WhatsNew() {
+  const [hidden, setHidden] = useState(readWhatsNewDismissed);
+  if (hidden) return null;
+  const dismiss = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(WHATSNEW_KEY, "1");
+    } catch {
+      /* storage unavailable: the card just returns next visit */
+    }
+  };
+  return (
+    <section className="hm-new" aria-labelledby="hm-new-title">
+      <div className="hm-new-head">
+        <h2 id="hm-new-title" className="hm-new-title">What's new in 5.0</h2>
+        <button type="button" className="hm-new-close" aria-label="Dismiss what's new" onClick={dismiss}>
+          <X size={16} strokeWidth={2} />
+        </button>
+      </div>
+      <ul className="hm-new-list">
+        {WHATS_NEW.map((n) => (
+          <li key={n.game}>
+            <strong>{n.game}</strong>
+            <span>{n.text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -48,7 +96,7 @@ const ROTATE_MS = 7000;
 function useReducedMotion(): boolean {
   const query = () => {
     try {
-      return window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+      return isReducedMotion() || document.documentElement.dataset.motion === "off";
     } catch {
       return false;
     }
@@ -266,6 +314,8 @@ export function HomeView({ engines, files, build, selectedId, onSelect, onOpen, 
           </span>
         </button>
       </div>
+
+      <WhatsNew />
 
       {files.length > 0 && (
         <section className="hm-block">

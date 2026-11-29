@@ -4,7 +4,8 @@ import { CONF_NAMES, computeStandings, DIV_NAMES, divisionOrder, playoffSeeds, r
 import { leaders, playoffSeedMap, teamName } from "../gmCareer";
 import { fullName, passerRating } from "../gmPlayers";
 import { buildPlayScript } from "../gmPlayScript";
-import type { PlaySpec, ScheduledGame, StatLine } from "../gmTypes";
+import type { Player, PlaySpec, ScheduledGame, StatLine } from "../gmTypes";
+import "./recap.css";
 import { GDialog, Panel, PlayerLink, Seg, TableScroll, TeamLogo, TeamTag, useGm } from "./ui";
 
 export function Standings() {
@@ -81,21 +82,28 @@ function Bracket() {
           <div key={r} className="gr-round">
             <h3>{label}</h3>
             {c.schedule.filter((g) => g.round === r).length === 0 && <p className="meta">Not set yet</p>}
-            {c.schedule.filter((g) => g.round === r).map((g) => (
-              <button key={g.id} type="button" className="gr-matchup" onClick={() => g.result && setBox(g)} disabled={!g.result} aria-label={`${c.teams[g.away].city} ${c.teams[g.away].name} at ${c.teams[g.home].city} ${c.teams[g.home].name}${g.result ? `, final ${g.result.score[1]} to ${g.result.score[0]}. Open box score` : ", not played yet"}`}>
-                {[g.away, g.home].map((id, i) => (
-                  <span key={id} className={g.result && (g.result.score[i === 0 ? 1 : 0] > g.result.score[i === 0 ? 0 : 1]) ? "is-win" : ""}>
-                    <TeamLogo team={c.teams[id]} size={18} /> <span className="meta">{seeds[c.teams[id].conf].indexOf(id) + 1}</span> {c.teams[id].abbr}
-                    <b className="num">{g.result ? g.result.score[i === 0 ? 1 : 0] : ""}{g.result && g.result.score[i === 0 ? 1 : 0] > g.result.score[i === 0 ? 0 : 1] ? " W" : ""}</b>
+            {c.schedule.filter((g) => g.round === r).map((g) => {
+              const mine = g.home === c.userTeam || g.away === c.userTeam;
+              const winner = g.result ? (g.result.score[0] > g.result.score[1] ? g.home : g.away) : null;
+              return (
+              <button key={g.id} type="button" className={`gr-matchup${mine ? " is-mine" : ""}`} onClick={() => g.result && setBox(g)} disabled={!g.result} aria-label={`${mine ? "Your game. " : ""}${c.teams[g.away].city} ${c.teams[g.away].name} at ${c.teams[g.home].city} ${c.teams[g.home].name}${g.result ? `, final ${g.result.score[1]} to ${g.result.score[0]}. Open box score` : ", not played yet"}`}>
+                {[g.away, g.home].map((id, i) => {
+                  const seed = seeds[c.teams[id].conf].indexOf(id) + 1;
+                  return (
+                  <span key={id} className={`${winner === id ? "is-win" : ""}${id === c.userTeam ? " is-me" : ""}${winner !== null && winner !== id ? " is-out" : ""}`}>
+                    <TeamLogo team={c.teams[id]} size={18} /> <span className="meta">{seed > 0 ? seed : ""}</span> {c.teams[id].abbr}
+                    <b className="num">{g.result ? g.result.score[i === 0 ? 1 : 0] : ""}{winner === id ? " W" : ""}</b>
                   </span>
-                ))}
+                  );
+                })}
               </button>
-            ))}
+              );
+            })}
           </div>
         ))}
       </div>
       </TableScroll>
-      <p className="meta">Select a finished game for its box score. Winners are in bold with a "W" mark. Numbers beside a team are conference seeds.</p>
+      <p className="meta">Select a finished game for its box score. Winners are in bold with a "W" mark. Numbers beside a team are conference seeds. Your games have a gold outline. On a narrow screen the bracket scrolls sideways.</p>
       {box && <BoxScore game={box} onClose={() => setBox(null)} />}
     </Panel>
   );
@@ -142,8 +150,23 @@ export function Leaders() {
   );
 }
 
+type HistTab = "seasons" | "awards" | "hof" | "records";
+
 export function History() {
-  const { c } = useGm();
+  const [tab, setTab] = useState<HistTab>("seasons");
+  return (
+    <div className="gr-stack">
+      <Seg label="League history" value={tab} options={[["seasons", "Seasons"], ["awards", "Awards"], ["hof", "Hall of Fame"], ["records", "Records"]]} onChange={setTab} />
+      {tab === "awards" && <AwardsGallery />}
+      {tab === "hof" && <HallOfFame />}
+      {tab === "records" && <RecordsBook />}
+      {tab === "seasons" && <SeasonsTab />}
+    </div>
+  );
+}
+
+function SeasonsTab() {
+  const { c, go } = useGm();
   return (
     <div className="gr-stack">
       <Panel title="Trophy room">
@@ -174,6 +197,7 @@ export function History() {
                 <th>DPOY</th>
                 <th>ROTY</th>
                 <th>Coach of the Year</th>
+                <th>Recap</th>
               </tr>
             </thead>
             <tbody>
@@ -186,6 +210,7 @@ export function History() {
                   {(["MVP", "OPOY", "DPOY", "ROTY", "COY"] as const).map((k) => (
                     <td key={k} className="gr-wrap">{h.awards[k]?.name ?? "—"}</td>
                   ))}
+                  <td><button type="button" className="gr-link" onClick={() => go(`recap:${h.year}`)} aria-label={`${h.year} season recap`}>Recap</button></td>
                 </tr>
               ))}
             </tbody>
@@ -195,41 +220,6 @@ export function History() {
           <p className="gr-empty">Finish a season to start the record book.</p>
         )}
       </Panel>
-      <div className="gr-grid2">
-        <Panel title="Franchise records">
-          {Object.keys(c.records).length ? (
-            <TableScroll label="Franchise records">
-            <table className="gr-table">
-              <tbody>
-                {Object.entries(c.records).map(([k, r]) => (
-                  <tr key={k}>
-                    <td>{k}</td>
-                    <td className="gr-wrap">{r.name}</td>
-                    <td className="num">{r.value}</td>
-                    <td className="num meta">{r.year}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </TableScroll>
-          ) : (
-            <p className="gr-empty">Records are set at the end of each season.</p>
-          )}
-        </Panel>
-        <Panel title="Hall of Fame">
-          {c.hallOfFame.length ? (
-            <ul className="gr-list">
-              {c.hallOfFame.map((h) => (
-                <li key={h.playerId}>
-                  <span className="gr-wrap">{h.name}</span> <span className="meta">{h.pos} · class of {h.year}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="gr-empty">Great careers end here.</p>
-          )}
-        </Panel>
-      </div>
       {c.history.length > 0 && (
         <Panel title={`${c.history[c.history.length - 1].year} All-Pro team`}>
           <ul className="gr-allpro">
@@ -244,6 +234,136 @@ export function History() {
           </ul>
         </Panel>
       )}
+    </div>
+  );
+}
+
+const AWARD_KEYS = ["MVP", "OPOY", "DPOY", "ROTY", "COY", "AllPro"] as const;
+const AWARD_NAMES: Record<string, string> = { MVP: "MVP", OPOY: "Offensive POY", DPOY: "Defensive POY", ROTY: "Rookie of the Year", COY: "Coach of the Year", AllPro: "All-Pro" };
+
+/** Every season's MVP, OPOY, DPOY, ROTY and All-Pro team, filterable by award. */
+export function AwardsGallery() {
+  const { c, openPlayer } = useGm();
+  const [f, setF] = useState<string>("all");
+  const keys = f === "all" ? AWARD_KEYS : AWARD_KEYS.filter((k) => k === f);
+  if (!c.history.length) return <Panel title="Awards"><p className="gr-empty">Awards are handed out when a season ends.</p></Panel>;
+  return (
+    <Panel title="Awards by season">
+      <div className="gr-stack">
+        <Seg label="Award filter" value={f} options={[["all", "All"], ...AWARD_KEYS.map((k) => [k, AWARD_NAMES[k]] as [string, string])]} onChange={setF} />
+        <TableScroll label="Awards by season">
+          <table className="gr-table">
+            <thead><tr><th>Year</th>{keys.map((k) => <th key={k}>{AWARD_NAMES[k]}</th>)}</tr></thead>
+            <tbody>
+              {c.history.slice().reverse().map((h) => (
+                <tr key={h.year}>
+                  <td className="num">{h.year}</td>
+                  {keys.map((k) => (
+                    <td key={k} className="gr-wrap">
+                      {k === "AllPro" ? (
+                        <ul className="gr-list">
+                          {h.allPro.map((id) => c.players[id] && (
+                            <li key={id}><button type="button" className="gr-link" onClick={() => openPlayer(id)}>{fullName(c.players[id])}</button> <span className="meta">{c.players[id].pos}</span></li>
+                          ))}
+                        </ul>
+                      ) : h.awards[k]?.playerId != null && c.players[h.awards[k].playerId!] ? (
+                        <button type="button" className="gr-link" onClick={() => openPlayer(h.awards[k].playerId!)}>{h.awards[k].name}</button>
+                      ) : (
+                        h.awards[k]?.name ?? "—"
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
+      </div>
+    </Panel>
+  );
+}
+
+const CAREER_COLS: Record<string, Array<[keyof StatLine, string]>> = {
+  QB: [["gp", "GP"], ["pYds", "Pass yds"], ["pTd", "Pass TD"], ["pInt", "INT"]],
+  RB: [["gp", "GP"], ["rYds", "Rush yds"], ["rTd", "Rush TD"], ["rec", "Rec"]],
+  REC: [["gp", "GP"], ["rec", "Rec"], ["recYds", "Rec yds"], ["recTd", "Rec TD"]],
+  DEF: [["gp", "GP"], ["tkl", "Tackles"], ["sck", "Sacks"], ["dInt", "INT"]],
+  K: [["gp", "GP"], ["fgm", "FG made"], ["fga", "FG att"], ["xpm", "XP made"]],
+  OTHER: [["gp", "GP"]],
+};
+const careerGroup = (pos: string) => (pos === "QB" ? "QB" : pos === "RB" ? "RB" : pos === "WR" || pos === "TE" ? "REC" : pos === "K" || pos === "P" ? "K" : ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"].includes(pos) ? "DEF" : "OTHER");
+export function careerTotals(p: Player): StatLine {
+  const out = {} as Record<string, number>;
+  for (const row of p.career) for (const [k, v] of Object.entries(row.stats)) out[k] = (out[k] ?? 0) + (v as number);
+  return out as unknown as StatLine;
+}
+
+export function HallOfFame() {
+  const { c, openPlayer } = useGm();
+  if (!c.hallOfFame.length) return <Panel title="Hall of Fame"><p className="gr-empty">Great careers end here. Players are inducted five years after they retire.</p></Panel>;
+  return (
+    <Panel title="Hall of Fame">
+      <div className="gr-hof">
+        {c.hallOfFame.slice().sort((a, b) => b.year - a.year).map((h) => {
+          const p = c.players[h.playerId];
+          const tot = p ? careerTotals(p) : null;
+          const cols = CAREER_COLS[careerGroup(h.pos)];
+          return (
+            <article key={h.playerId} className="gr-hof-card">
+              <h3>{p ? <button type="button" className="gr-link" onClick={() => openPlayer(h.playerId)}>{h.name}</button> : h.name}</h3>
+              <p className="meta">{h.pos} · class of {h.year}{p ? ` · ${p.career.length} seasons` : ""}</p>
+              {tot && <dl>{cols.map(([k, l]) => (<div key={k} style={{ display: "contents" }}><dt className="meta">{l}</dt><dd className="num">{tot[k] ?? 0}</dd></div>))}</dl>}
+              {p && p.awards.length > 0 && <ul>{p.awards.slice(0, 6).map((a, i) => <li key={i}>{a}</li>)}{p.awards.length > 6 && <li>and {p.awards.length - 6} more</li>}</ul>}
+              {!p && <p className="meta">Career details are no longer on file.</p>}
+            </article>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+const CAREER_RECORDS: Array<[keyof StatLine, string]> = [["pYds", "Passing yards"], ["pTd", "Passing TDs"], ["rYds", "Rushing yards"], ["recYds", "Receiving yards"], ["sck", "Sacks"], ["dInt", "Interceptions"]];
+
+export function RecordsBook() {
+  const { c } = useGm();
+  const season = Object.entries(c.records).filter(([k]) => !/\(career\)|\(game\)/.test(k));
+  const career = CAREER_RECORDS.map(([k, label]) => {
+    let top: { p: Player; v: number } | null = null;
+    for (const p of Object.values(c.players)) {
+      const v = careerTotals(p)[k] ?? 0;
+      if (v > 0 && (!top || v > top.v)) top = { p, v };
+    }
+    return top ? ([label, top] as const) : null;
+  }).filter((x): x is NonNullable<typeof x> => !!x);
+  return (
+    <div className="gr-grid2">
+      <Panel title="Franchise single-season records">
+        {season.length ? (
+          <TableScroll label="Franchise single-season records">
+            <table className="gr-table">
+              <tbody>
+                {season.map(([k, r]) => (
+                  <tr key={k}><td>{k.replace(/ \(season\)$/, "")}</td><td className="gr-wrap">{r.name}</td><td className="num">{r.value}</td><td className="num meta">{r.year}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        ) : <p className="gr-empty">Records are set at the end of each season.</p>}
+      </Panel>
+      <Panel title="Career leaders, whole league">
+        {career.length ? (
+          <TableScroll label="Career leaders">
+            <table className="gr-table">
+              <tbody>
+                {career.map(([label, t]) => (
+                  <tr key={label}><td>{label}</td><td className="gr-wrap">{fullName(t.p)}</td><td className="num">{t.v}</td><td className="meta">{t.p.pos}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        ) : <p className="gr-empty">Career totals appear after the first season.</p>}
+      </Panel>
     </div>
   );
 }

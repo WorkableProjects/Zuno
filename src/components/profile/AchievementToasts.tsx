@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Trophy } from "lucide-react";
-import { onUnlock, type AchievementDef } from "../../lib/achievements";
+import { onUnlock, RARITY_LABEL, type AchievementDef } from "../../lib/achievements";
 import { playSfx } from "../../lib/sfx";
 import "./profile.css";
 
@@ -26,7 +26,9 @@ export function AchievementToasts() {
             <Trophy size={20} />
           </span>
           <span>
-            <small>Achievement unlocked</small>
+            <small>
+              Achievement unlocked <span className={`ach-rarity is-${def.rarity}`}>{RARITY_LABEL[def.rarity]}</span>
+            </small>
             <strong>{def.label}</strong>
           </span>
         </div>

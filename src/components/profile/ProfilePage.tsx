@@ -1,9 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BadgeCheck, CalendarDays, Copy, Fingerprint, Lock, Mail, ShieldCheck, Trophy } from "lucide-react";
 import { UserAvatar } from "../avatar/AvatarView";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { AuthForm, IdentityEditor } from "./AccountForms";
-import { ACHIEVEMENTS, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
+import { ACHIEVEMENTS, RARITY_LABEL, getProgress, subscribeProgress, type AchievementDef, type ProgressMap } from "../../lib/achievements";
 import { DECORATIONS, NAME_STYLES, canEquip, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { equip, fetchPublicProfile, profilesAvailable, useProfile, type Profile, type PublicProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
@@ -200,38 +200,82 @@ function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
   );
 }
 
+type AchFilter = "all" | "unlocked" | "locked";
+const GAME_NAMES: Record<string, string> = {
+  gridiron: "Gridiron",
+  tidewater: "Tidewater",
+  jeopardy: "Jeopardy",
+  headbands: "Headbands",
+  liar: "Liar",
+  rpg: "RPG",
+  blackjack: "Blackjack",
+  drawit: "Draw It",
+  feud: "Feud",
+};
+
 function Achievements({ progress }: { progress: ProgressMap }) {
+  const [filter, setFilter] = useState<AchFilter>("all");
+  const groups = useMemo(() => {
+    const out = new Map<string, AchievementDef[]>([["", []]]);
+    for (const a of ACHIEVEMENTS) {
+      const k = a.gameType ?? "";
+      if (!out.has(k)) out.set(k, []);
+      out.get(k)!.push(a);
+    }
+    return [...out.entries()]
+      .map(([k, defs]) => ({ key: k, title: k ? (GAME_NAMES[k] ?? k) : "General", defs: defs.filter((a) => (filter === "all" ? true : filter === "unlocked" ? !!progress[a.id]?.at : !progress[a.id]?.at)) }))
+      .filter((g) => g.defs.length > 0);
+  }, [filter, progress]);
   return (
     <section className="st-card pf-section" aria-labelledby="pf-ach-h">
-      <h2 id="pf-ach-h" className="st-card-title">
-        Achievements
-      </h2>
-      <ul className="pf-achs">
-        {ACHIEVEMENTS.map((a) => {
-          const p = progress[a.id];
-          const count = Math.min(a.goal, p?.count ?? 0);
-          const done = !!p?.at;
-          return (
-            <li key={a.id} className={`pf-ach${done ? " is-done" : ""}`}>
-              <span className="pf-ach-icon" aria-hidden="true">
-                {done ? <Trophy size={18} /> : <Lock size={16} />}
-              </span>
-              <span className="pf-ach-text">
-                <strong>{a.label}</strong>
-                <small>{done ? `Unlocked ${fmtDate(p!.at!)}` : a.description}</small>
-              </span>
-              <span className="pf-ach-meter">
-                <span className="pf-bar" role="progressbar" aria-valuemin={0} aria-valuemax={a.goal} aria-valuenow={count} aria-label={`${a.label} progress`}>
-                  <span style={{ width: `${(count / a.goal) * 100}%` }} />
-                </span>
-                <small>
-                  {count}/{a.goal}
-                </small>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="pf-ach-head">
+        <h2 id="pf-ach-h" className="st-card-title">
+          Achievements
+        </h2>
+        <div className="pf-ach-filter" role="group" aria-label="Filter achievements">
+          {(["all", "unlocked", "locked"] as const).map((f) => (
+            <button key={f} type="button" className="pf-ach-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : "Locked"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {groups.length === 0 && <p className="field-hint">Nothing here yet.</p>}
+      {groups.map((g) => (
+        <div key={g.key || "general"} className="pf-ach-group">
+          <h3 className="pf-ach-group-title">{g.title}</h3>
+          <ul className="pf-achs">
+            {g.defs.map((a) => {
+              const p = progress[a.id];
+              const count = Math.min(a.goal, p?.count ?? 0);
+              const done = !!p?.at;
+              return (
+                <li key={a.id} className={`pf-ach${done ? " is-done" : ""}`}>
+                  <span className="pf-ach-icon" aria-hidden="true">
+                    {done ? <Trophy size={18} /> : <Lock size={16} />}
+                  </span>
+                  <span className="pf-ach-text">
+                    <span className="pf-ach-title">
+                      <strong>{a.label}</strong>
+                      <span className={`ach-rarity is-${a.rarity}`}>{RARITY_LABEL[a.rarity]}</span>
+                    </span>
+                    <small>{a.description}</small>
+                    {done && <small className="pf-ach-date">Unlocked {fmtDate(p!.at!)}</small>}
+                  </span>
+                  <span className="pf-ach-meter">
+                    <span className="pf-bar" role="progressbar" aria-valuemin={0} aria-valuemax={a.goal} aria-valuenow={count} aria-valuetext={`${count} of ${a.goal}`} aria-label={`${a.label} progress`}>
+                      <span style={{ width: `${(count / a.goal) * 100}%` }} />
+                    </span>
+                    <small>
+                      {count}/{a.goal}
+                    </small>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

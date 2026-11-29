@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { LayoutGrid, MessageCircle, Music2, Send, Volume, Volume1, Volume2, VolumeX } from "lucide-react";
+import { BellOff, Bell, LayoutGrid, MessageCircle, Music2, Send, SmilePlus, Volume, Volume1, Volume2, VolumeX } from "lucide-react";
+import "./chat.css";
 import { SoundBoard } from "./SoundBoard";
 import { preloadBoardClips, useSoundboardListener } from "../../lib/soundboard";
 import { useRoom } from "../../lib/room";
 import { StyledUsername } from "../cosmetics/Cosmetics";
-import { CHAT_FEED_MS, CHAT_MAX, useChat, type ChatMessage } from "../../lib/chat";
+import { CHAT_FEED_MS, CHAT_MAX, CHAT_REACTIONS, useChat, type ChatMessage } from "../../lib/chat";
 import { isSfxEnabled, playSfx, subscribeSfx } from "../../lib/sfx";
 import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
 
@@ -31,7 +32,8 @@ export function CornerControls({ docked = false }: { docked?: boolean }) {
   const [draft, setDraft] = useState("");
   const active: Panel | null = panel === "chat" && !room ? null : panel;
   const chatOpen = active === "chat";
-  const { messages, feed, unread, send, dismiss } = useChat(room, chatOpen);
+  const chat = useChat(room, chatOpen);
+  const { feed, unread, dismiss } = chat;
   useEffect(() => {
     if (!room) setPanel((p) => (p === "chat" ? null : p));
   }, [room]);
@@ -180,7 +182,7 @@ export function CornerControls({ docked = false }: { docked?: boolean }) {
           </div>
         )}
 
-        {chatOpen && <ChatPanel messages={messages} send={send} value={draft} onChange={setDraft} />}
+        {chatOpen && <ChatPanel chat={chat} value={draft} onChange={setDraft} />}
       </div>
 
       {room && !chatOpen && feed.length > 0 && (
@@ -202,18 +204,11 @@ export function CornerControls({ docked = false }: { docked?: boolean }) {
   );
 }
 
-function ChatPanel({
-  messages,
-  send,
-  value,
-  onChange,
-}: {
-  messages: ReturnType<typeof useChat>["messages"];
-  send: ReturnType<typeof useChat>["send"];
-  value: string;
-  onChange: (text: string) => void;
-}) {
+function ChatPanel({ chat, value, onChange }: { chat: ReturnType<typeof useChat>; value: string; onChange: (text: string) => void }) {
+  const { messages, send, muted, mute, unmute, reactions, react, hiddenCount } = chat;
   const [note, setNote] = useState("");
+  const [pickFor, setPickFor] = useState<string | null>(null);
+  const [showMuted, setShowMuted] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -236,12 +231,66 @@ function ChatPanel({
       <div className="chat-list" ref={list} role="log" aria-live="polite" aria-label="Messages" tabIndex={0}>
         {messages.length === 0 && <p className="corner-hint">No messages yet.</p>}
         {messages.map((m) => (
-          <p key={m.key} className={`chat-msg${m.own ? " chat-own" : ""}`}>
-            <StyledUsername as="strong" className="chat-name" name={m.n} styleId={m.s} />
-            <span className="chat-text">{m.t}</span>
-          </p>
+          <div key={m.key} className={`chat-msg${m.own ? " chat-own" : ""}`}>
+            <p className="chat-line">
+              <StyledUsername as="strong" className="chat-name" name={m.n} styleId={m.s} />
+              <span className="chat-text">{m.t}</span>
+            </p>
+            <div className="chat-tools">
+              {(reactions[m.key] ?? []).map((e) => (
+                <button key={e} type="button" className="chat-react is-on" aria-pressed="true" aria-label={`Remove reaction ${e}`} onClick={() => react(m.key, e)}>
+                  {e}
+                </button>
+              ))}
+              <button type="button" className="chat-react" aria-expanded={pickFor === m.key} aria-label="Add a reaction" title="React (only you see reactions)" onClick={() => setPickFor((k) => (k === m.key ? null : m.key))}>
+                <SmilePlus size={14} strokeWidth={1.5} />
+              </button>
+              {!m.own && (
+                <button type="button" className="chat-react" aria-label={`Mute ${m.n}`} title={`Mute ${m.n} on this device`} onClick={() => mute(m.n)}>
+                  <BellOff size={14} strokeWidth={1.5} />
+                </button>
+              )}
+            </div>
+            {pickFor === m.key && (
+              <div className="chat-picker" role="group" aria-label="Pick a reaction">
+                {CHAT_REACTIONS.map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    className="chat-react"
+                    aria-label={`React ${e}`}
+                    onClick={() => {
+                      react(m.key, e);
+                      setPickFor(null);
+                    }}
+                  >
+                    {e}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         ))}
       </div>
+      {muted.length > 0 && (
+        <div className="chat-muted">
+          <button type="button" className="chat-react chat-muted-toggle" aria-expanded={showMuted} onClick={() => setShowMuted((v) => !v)}>
+            <Bell size={14} strokeWidth={1.5} /> Muted ({muted.length}){hiddenCount > 0 ? `, ${hiddenCount} hidden` : ""}
+          </button>
+          {showMuted && (
+            <ul className="chat-muted-list">
+              {muted.map((n) => (
+                <li key={n}>
+                  <span>{n}</span>
+                  <button type="button" className="chat-react" aria-label={`Unmute ${n}`} onClick={() => unmute(n)}>
+                    Unmute
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <form
         className="chat-form"
         onSubmit={(e) => {

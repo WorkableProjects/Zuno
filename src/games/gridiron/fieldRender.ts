@@ -115,7 +115,27 @@ export interface DrawOpts {
   overlays: { routes: boolean; coverage: boolean; blocks: boolean; names: boolean };
   hover: number;
   flash: { text: string; at: [number, number]; age: number } | null;
+  /** Seconds the clip has been held past its last frame (pile-up and celebration run on this). */
+  post?: number;
+  /** prefers-reduced-motion: no confetti, shorter tweens. */
+  reduce?: boolean;
 }
+
+/** Seconds to hold the last frame so the tackle pile-up or end-zone celebration can play. */
+export function holdAfter(script: PlayScript, reduce: boolean): number {
+  const kinds = script.events.map((e) => e.kind);
+  if (kinds.includes("touchdown")) return reduce ? 0.5 : 1.8;
+  const last = script.events[script.events.length - 1];
+  const end = duration(script);
+  if (kinds.some((k) => k === "tackle" || k === "sack") && !reduce && last && end - last.t < 0.6) return 0.5;
+  return 0;
+}
+
+const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
+const rnd = (i: number, k: number) => {
+  const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
 
 /** World (yards) to screen (px). */
 export function project(cam: Camera, w: number, h: number, mode: CameraMode, vertical: boolean, wx: number, wy: number): [number, number] {
@@ -242,6 +262,28 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
   if (!script) return;
   // Tokens in screen space so numbers stay upright.
   const { pos, height, carrier } = frameAt(script, t);
+  const post = o.post ?? 0;
+  const reduce = !!o.reduce;
+  const len = duration(script);
+  const tdEv = script.events.find((e) => e.kind === "touchdown");
+  // End-zone celebration: the scoring side gathers around the ball carrier.
+  let celeb = 0;
+  if (tdEv && t >= len - 0.001 && post > 0) {
+    celeb = post;
+    const lastCarrier = script.carrier[script.carrier.length - 1];
+    const side = lastCarrier >= 11 ? 11 : 0;
+    const cx = pos[44];
+    const cy = pos[45];
+    const gather = ease(post / (reduce ? 0.2 : 0.7));
+    for (let k = 0; k < 11; k++) {
+      const i = side + k;
+      if (i === lastCarrier) continue;
+      const ang = (k / 11) * Math.PI * 2 + 0.4;
+      const rad = 1.3 + (k % 3) * 0.7;
+      pos[i * 2] += (cx + Math.cos(ang) * rad - pos[i * 2]) * gather;
+      pos[i * 2 + 1] += (cy + Math.sin(ang) * rad - pos[i * 2 + 1]) * gather;
+    }
+  }
   const r = Math.max(5, Math.min(11, cam.zoom * 0.62));
   const P = (i: number) => project(cam, w, h, o.mode, o.vertical, pos[i * 2], pos[i * 2 + 1]);
   // Ball trail while in the air.
@@ -303,16 +345,61 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
       ctx.font = `600 ${Math.round(r * 0.95)}px system-ui, sans-serif`;
     }
   }
-  // Ball.
+  // Tackle pile-up: a few extra bodies settle around the stop, then fade.
+  const stop = [...script.events].reverse().find((e) => e.kind === "tackle" || e.kind === "sack");
+  if (stop && !tdEv) {
+    const age = t - stop.t + post;
+    if (age > 0 && age < 1.4) {
+      const at = stop.at ?? [pos[44], pos[45]];
+      const [sx, sy] = project(cam, w, h, o.mode, o.vertical, at[0], at[1]);
+      const grow = reduce ? 1 : ease(age / 0.3);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1.4 - age) / 0.5) * 0.9;
+      for (let k = 0; k < 4; k++) {
+        const a = rnd(k, stop.t * 10) * Math.PI * 2;
+        const d = r * (0.5 + rnd(k, 3) * 0.7) * grow;
+        ctx.fillStyle = k % 2 ? o.defColors[0] : o.offColors[0];
+        ctx.strokeStyle = "rgba(0,0,0,0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d * 0.8, r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  // Ball: grows a little with height and throws a shadow that stays on the turf.
   const [bx, by] = project(cam, w, h, o.mode, o.vertical, pos[44], pos[45]);
   const lift = height * cam.zoom * 0.35;
+  const scale = 1 + Math.min(0.6, height * 0.05);
+  if (height > 0.15) {
+    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.12, 0.4 - height * 0.02)})`;
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 1, Math.max(3, r * 0.45) * (1 + height * 0.03), Math.max(1.5, r * 0.18), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = "#7a4a22";
   ctx.strokeStyle = "#f3e7d3";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(bx, by - lift, Math.max(3, r * 0.45), Math.max(2, r * 0.3), 0, 0, Math.PI * 2);
+  ctx.ellipse(bx, by - lift, Math.max(3, r * 0.45) * scale, Math.max(2, r * 0.3) * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  // Confetti, only with motion allowed.
+  if (celeb > 0 && !reduce && celeb < 1.8) {
+    const palette = [o.offColors[0], o.offColors[1], "#ffffff", "#fad63c"];
+    for (let k = 0; k < 28; k++) {
+      const a = -Math.PI / 2 + (rnd(k, 1) - 0.5) * 2.4;
+      const sp = 60 + rnd(k, 2) * 90;
+      const px = bx + Math.cos(a) * sp * celeb;
+      const py = by - lift + Math.sin(a) * sp * celeb + 120 * celeb * celeb;
+      ctx.globalAlpha = Math.max(0, 1 - celeb / 1.8);
+      ctx.fillStyle = palette[k % palette.length];
+      ctx.fillRect(px, py, 4, 3);
+    }
+    ctx.globalAlpha = 1;
+  }
   // Flash text.
   if (o.flash && o.flash.age < 1.4) {
     const [fx, fy] = project(cam, w, h, o.mode, o.vertical, o.flash.at[0], o.flash.at[1]);

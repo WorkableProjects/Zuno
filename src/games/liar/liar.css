@@ -82,3 +82,21 @@
 .liar-optional summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .liar-rules ul { margin: 4px 0 0; padding-left: 20px; }
 .liar-privacy { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg, #111); padding: 16px; text-align: center; }
+
+/* Reduced motion (Settings or the system): no looping or entrance animation. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+html[data-motion="reduced"] * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+
+/* ---------- Vote reveal and score history ---------- */
+.liar-vote-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.liar-vote { display: flex; justify-content: space-between; gap: 12px; min-height: 44px; align-items: center; padding: 8px 14px; border: 1px solid var(--hairline); border-radius: var(--r-card); color: var(--text-2); }
+.liar-vote.is-open { color: var(--text); animation: screen-in var(--t-slow) var(--ease) both; }
+.liar-vote.is-right { border-color: var(--game, var(--accent)); }
+.liar-history-scroll { overflow-x: auto; }
+.liar-history table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.liar-history th, .liar-history td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+.liar-history tfoot th, .liar-history tfoot td { font-weight: 600; border-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .liar-vote.is-open { animation: none; } }
+:root[data-motion="reduced"] .liar-vote.is-open { animation: none; }

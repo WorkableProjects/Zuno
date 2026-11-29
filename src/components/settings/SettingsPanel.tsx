@@ -1,7 +1,7 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, Leaf, LogOut, Monitor, Moon, Smartphone, Star, Sun, Sunset, Waves, Volume2, VolumeX } from "lucide-react";
 import { THEMES } from "../../app/themes";
-import { applyMotion, loadMotion, loadSfxOn, saveMotion, saveSfxOn, type Device, type Motion, type RailPosition, type Theme } from "../../app/storage";
+import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type RailPosition, type Theme } from "../../app/storage";
 import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
 import { setSfxEnabled } from "../../lib/sfx";
 import { logOut, useProfile } from "../../lib/profile";
@@ -14,6 +14,11 @@ interface Props {
   onDevice: (device: Device) => void;
   rail: RailPosition;
   onRail: (rail: RailPosition) => void;
+  onTour?: () => void;
+}
+
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
 }
 
 function Card({ id, title, children, className = "" }: { id: string; title: string; children: ReactNode; className?: string }) {
@@ -67,12 +72,33 @@ const DEVICE_OPTIONS = [
 ] as const;
 
 /** The Settings page, a section of the launcher. Profile editing lives on the Profile page. */
-export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail }: Props) {
+export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail, onTour }: Props) {
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const [volume, setVol] = useState(getVolume);
   const [sfxOn, setSfxOn] = useState(loadSfxOn);
   const [motion, setMotion] = useState<Motion>(loadMotion);
   const profile = useProfile();
+  const [a11y, setA11y] = useState<A11y>(loadA11y);
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      e.preventDefault();
+      setInstallEvent(e as InstallPromptEvent);
+    };
+    const done = () => setInstallEvent(null);
+    window.addEventListener("beforeinstallprompt", on);
+    window.addEventListener("appinstalled", done);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", on);
+      window.removeEventListener("appinstalled", done);
+    };
+  }, []);
+  const changeA11y = (patch: Partial<A11y>) => {
+    const next = { ...a11y, ...patch };
+    setA11y(next);
+    saveA11y(next);
+    applyA11y(next, motion);
+  };
 
   const chooseMotion = (m: Motion) => {
     setMotion(m);
@@ -159,6 +185,61 @@ export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail }:
             </div>
           </Card>
         </div>
+
+        <Card id="a11y" title="Accessibility">
+          <div className="st-field">
+            <span className="field-label">Motion</span>
+            <div className="segmented" role="radiogroup" aria-label="Motion" data-nav-row="45">
+              {(
+                [
+                  ["system", "System"],
+                  ["reduced", "Reduced"],
+                  ["full", "Full"],
+                ] as const
+              ).map(([v, text]) => (
+                <button key={v} type="button" role="radio" aria-checked={a11y.motion === v} className={`segment${a11y.motion === v ? " is-on" : ""}`} onClick={() => changeA11y({ motion: v })}>
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="st-field">
+            <span className="field-label">Text size</span>
+            <div className="segmented" role="radiogroup" aria-label="Text size" data-nav-row="46">
+              {([100, 115, 130] as const).map((v) => (
+                <button key={v} type="button" role="radio" aria-checked={a11y.text === v} className={`segment${a11y.text === v ? " is-on" : ""}`} onClick={() => changeA11y({ text: v })}>
+                  {v}%
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="st-list" data-nav-row="47">
+            <Toggle on={a11y.contrast} label="High contrast" onChange={(on) => changeA11y({ contrast: on })} />
+            <Toggle on={a11y.cvd} label="Color-blind-safe accents" onChange={(on) => changeA11y({ cvd: on })} />
+          </div>
+        </Card>
+
+        <Card id="app" title="App">
+          <div className="st-actions" data-nav-row="48">
+            {onTour && (
+              <button type="button" className="btn btn-quiet st-action" onClick={onTour}>
+                Show the tour again
+              </button>
+            )}
+            {installEvent && (
+              <button
+                type="button"
+                className="btn btn-quiet st-action"
+                onClick={() => {
+                  void installEvent.prompt();
+                  setInstallEvent(null);
+                }}
+              >
+                Install Zuno
+              </button>
+            )}
+          </div>
+        </Card>
 
         <footer id="st-about" className="st-strip" aria-label="About">
           <span className="settings-version">Zuno v{__APP_VERSION__}</span>

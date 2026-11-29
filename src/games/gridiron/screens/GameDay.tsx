@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FastForward, Flag, Keyboard, Pause, Play, Repeat, SkipForward, StepForward, Timer } from "lucide-react";
+import { FastForward, Flag, Keyboard, MessageSquare, Pause, Play, Repeat, SkipForward, StepForward, Timer } from "lucide-react";
 import { FieldView } from "../FieldView";
 import { duration, type CameraMode } from "../fieldRender";
 import { gameSeed } from "../gmCareer";
@@ -7,6 +7,8 @@ import { attackDir, clockText, createGame, fgDistance, nextDecision, quarterText
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
 import { buildPlayScript } from "../gmPlayScript";
+import { commentaryFor, playerOfPlay, statLineFor } from "../gmCommentary";
+import { reportEvent } from "../../../lib/achievements";
 import { chime, crowd, hit, horn, whistle } from "../gmSfx";
 import { COVERAGES, type PlayScript, type ScheduledGame, type StatLine, type Team } from "../gmTypes";
 import { PlayPicker, type PickSit } from "./PlayPicker";
@@ -175,6 +177,36 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const [view, setView] = useState<View>(() => snapView(g));
   const [last, setLast] = useState<{ label: string; tone: Tone } | null>(null);
   const [side, setSide] = useState<"plays" | "stats" | "game">("plays");
+  const cmtKey = `gridiron.commentary.${c.slot}`;
+  const [commentOn, setCommentOn] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(cmtKey) !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const [cmt, setCmt] = useState<{ lead: string; color?: string } | null>(null);
+  const [potp, setPotp] = useState<{ name: string; line: string; abbr: string } | null>(null);
+  const [driveCard, setDriveCard] = useState<{ abbr: string; plays: number; yards: number; time: string; result: string } | null>(null);
+  const shownDrives = useRef(0);
+  const prevLead = useRef<string | undefined>(undefined);
+  const beforeRef = useRef<Sit | null>(null);
+  const maxDeficit = useRef(0);
+  const reported = useRef(false);
+  const toggleComment = () =>
+    setCommentOn((on) => {
+      try {
+        window.localStorage.setItem(cmtKey, on ? "off" : "on");
+      } catch {
+        /* storage unavailable: the choice lasts for this visit only */
+      }
+      return !on;
+    });
+  const mySide: 0 | 1 | null = userSide !== null ? userSide : null;
+  const trackDeficit = () => {
+    if (mySide === null) return;
+    maxDeficit.current = Math.max(maxDeficit.current, g.score[1 - mySide] - g.score[mySide]);
+  };
   const halftimeShown = useRef(false);
   const timeoutRef = useRef(false);
   const doneRef = useRef(false);
@@ -222,6 +254,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
       timeoutRef.current = false;
       setTimeoutArmed(false);
       const before = snapSit(g);
+      beforeRef.current = before;
+      setCmt(null);
+      setPotp(null);
+      setDriveCard(null);
       // Custom and built-in plays take the same engine route; the AI never receives a custom play.
       const r = play ? runPlay(g, { id: play.id, name: play.name, call: play.call }, input) : step(g, input);
       setFourthGo(false);
@@ -256,6 +292,13 @@ export function GameDay({ game, userSide, onDone }: Props) {
       setCaption(`Final${g.quarter > 4 ? " (OT)" : ""}`);
       setAnnounce(`Final${g.quarter > 4 ? " after overtime" : ""}: ${g.away.name} ${g.score[1]}, ${g.home.name} ${g.score[0]}.`);
       horn();
+      if (!reported.current) {
+        reported.current = true;
+        if (mySide !== null && g.score[mySide] > g.score[1 - mySide]) {
+          reportEvent("gridiron", "gameWon");
+          if (maxDeficit.current >= 10) reportEvent("gridiron", "comebackWin");
+        }
+      }
       return;
     }
     if (g.quarter === 3 && g.phase === "kickoff" && !halftimeShown.current && g.plays.length > 0) {
@@ -294,6 +337,33 @@ export function GameDay({ game, userSide, onDone }: Props) {
     if (status === "await" && clock <= 0 && decision.kind === "play" && clockOn) runStep();
   }, [clock]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Commentary, player of the play, drive summary and achievement moments once a live play finishes. */
+  const afterPlay = (r: PlayRecord) => {
+    const o = r.spec.outcome;
+    const offT = r.spec.offTeam === g.home.id ? g.home : g.away;
+    const defT = offT === g.home ? g.away : g.home;
+    const b = beforeRef.current;
+    const diff = b ? b.score[r.poss] - b.score[r.poss === 0 ? 1 : 0] : undefined;
+    const out = commentaryFor(r, { prev: prevLead.current, diff, off: offT.abbr, def: defT.abbr });
+    prevLead.current = out.lead;
+    setCmt({ lead: out.lead, color: out.color });
+    const pp = playerOfPlay(r);
+    setPotp(pp ? { name: pp.name, line: statLineFor(g.stats[pp.id], pp.role), abbr: (pp.role === "def" ? defT : offT).abbr } : null);
+    trackDeficit();
+    if (mySide !== null && (o.touchdown || o.defTouchdown) && (o.defTouchdown ? r.spec.defTeam : r.spec.offTeam) === c.userTeam) reportEvent("gridiron", "touchdown");
+    let done = -1;
+    for (let i = g.drives.length - 1; i >= 0; i--) if (g.drives[i].result) { done = i; break; }
+    if (done + 1 > shownDrives.current) {
+      shownDrives.current = done + 1;
+      const d = g.drives[done];
+      const a = r.after;
+      const secs = a ? (a.quarter === d.quarter ? d.startClock - a.clock : d.startClock + (a.quarter - d.quarter - 1) * 900 + (900 - a.clock)) : 0;
+      const dt = d.team === 0 ? g.home : g.away;
+      setDriveCard({ abbr: dt.abbr, plays: d.plays, yards: d.yards, time: clockText(Math.max(0, secs)), result: d.result });
+      later(() => setDriveCard(null), 4200);
+    }
+  };
+
   const onEnd = () => {
     if (replaying) return;
     const r = recRef.current;
@@ -303,6 +373,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
       setLast(res);
       settle(r.after ? afterSit(r.after) : undefined);
       setAnnounce(`${r.text} ${res.label}.`);
+      afterPlay(r);
       if (r.spec.outcome.firstDown || res.tone === "score") chime(true);
       else if (res.tone === "turnover" && r.spec.outcome.kind !== "pat" && r.spec.outcome.kind !== "fg") chime(false);
     } else settle();
@@ -345,7 +416,12 @@ export function GameDay({ game, userSide, onDone }: Props) {
       }
       const r = step(g, {});
       if (r) lastRec = r;
+      trackDeficit();
     }
+    shownDrives.current = g.drives.filter((d) => d.result).length;
+    setCmt(null);
+    setPotp(null);
+    setDriveCard(null);
     if (lastRec) {
       recRef.current = lastRec;
       setRec(lastRec);
@@ -399,8 +475,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
   // Keyboard. Number keys are owned by the play picker while you are calling a play.
   const keys = useRef({ status, decision, replaying, canTimeout });
   keys.current = { status, decision, replaying, canTimeout };
-  const actions = useRef({ replay, backToLive, callTimeout, runStep });
-  actions.current = { replay, backToLive, callTimeout, runStep };
+  const actions = useRef({ replay, backToLive, callTimeout, runStep, toggleComment });
+  actions.current = { replay, backToLive, callTimeout, runStep, toggleComment };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
@@ -419,6 +495,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
       } else if (key === "n") {
         if (k.status === "between") setStatus("idle");
       } else if (key === "k" || e.key === "?") setShowKeys((s) => !s);
+      else if (key === "m") actions.current.toggleComment();
       else if (e.key === "Escape") {
         if (k.replaying) actions.current.backToLive();
         setShowKeys(false);
@@ -449,6 +526,20 @@ export function GameDay({ game, userSide, onDone }: Props) {
   // Home team in its colours, visitors in white.
   const kit = (t: Team): [string, string] => (t === g.home ? t.colors : ["#f3f3ef", t.colors[0]]);
   const teamsField = useMemo(() => ({ left: { abbr: home.abbr, colors: home.colors }, right: { abbr: away.abbr, colors: away.colors } }), [home, away]);
+
+  const ticker = useMemo(() => {
+    const others = c.schedule.filter((x) => x.week === game.week && x.id !== game.id);
+    if (others.some((x) => x.result)) {
+      return others.map((x) => {
+        const h = c.teams[x.home];
+        const a = c.teams[x.away];
+        return x.result ? `${a.abbr} ${x.result.score[1]}, ${h.abbr} ${x.result.score[0]} Final` : `${a.abbr} at ${h.abbr}`;
+      });
+    }
+    return view.drives.filter((d) => d.result).slice(-4).reverse().map((d) => `${(d.team === 0 ? g.home : g.away).abbr}: ${d.plays} plays, ${d.yards} yds, ${d.result}`);
+  }, [c.schedule, c.teams, game.week, game.id, view.drives, g]);
+  const showTicker = ticker.length > 0 && status !== "await" && !replaying && status !== "final" && !halftime;
+  const showLower = commentOn && status !== "await" && !replaying && !halftime && status !== "final";
 
   const locked = status === "final";
   const simBlocked = locked ? "The game is over" : status === "await" ? "Make your call first (0 lets the coordinator call it)" : "";
@@ -495,6 +586,9 @@ export function GameDay({ game, userSide, onDone }: Props) {
             <button type="button" className={`btn btn-quiet${timeoutArmed ? " is-on" : ""}`} onClick={callTimeout} disabled={!canTimeout} aria-pressed={timeoutArmed} title={`${timeoutWhy} (T)`}>
               <Timer size={16} aria-hidden="true" /> {timeoutArmed ? "Timeout set" : "Timeout"}
             </button>
+            <button type="button" className={`btn btn-quiet${commentOn ? " is-on" : ""}`} onClick={toggleComment} aria-pressed={commentOn} title="Commentary on/off (M)">
+              <MessageSquare size={16} aria-hidden="true" /> <span className="gr-ctl-text">Commentary {commentOn ? "on" : "off"}</span>
+            </button>
             <button type="button" className={`btn btn-quiet gr-keys-btn${showKeys ? " is-on" : ""}`} onClick={() => setShowKeys((s) => !s)} aria-expanded={showKeys} aria-controls="gr-keys" title="Keyboard shortcuts (K)">
               <Keyboard size={16} aria-hidden="true" /> <span className="gr-ctl-text">Keys</span>
             </button>
@@ -510,13 +604,14 @@ export function GameDay({ game, userSide, onDone }: Props) {
             <span><kbd className="gr-kbd">C</kbd> challenge</span>
             <span><kbd className="gr-kbd">R</kbd> replay / back to live</span>
             <span><kbd className="gr-kbd">N</kbd> next snap (step)</span>
+            <span><kbd className="gr-kbd">M</kbd> commentary on/off</span>
             <span><kbd className="gr-kbd">Esc</kbd> close</span>
           </div>
         )}
       </div>
 
       <div className="gr-gd-main">
-        <div className="gr-gd-stage" data-camera={mode}>
+        <div className={`gr-gd-stage${showTicker ? " has-ticker" : ""}`} data-camera={mode}>
           <FieldView
             script={showScript ? script : null}
             teams={teamsField}
@@ -537,6 +632,32 @@ export function GameDay({ game, userSide, onDone }: Props) {
           />
           {replaying && <div className="gr-replay-badge" aria-hidden="true">Replay</div>}
           <div className={`gr-caption${replaying ? " is-replay" : ""}`}>{caption}</div>
+          <div className="gr-lower" aria-live="polite" aria-atomic="true" aria-label="Commentary">
+            {showLower && animDone && cmt && (
+              <p className="gr-lower-cmt" key={cmt.lead}>
+                <span>{cmt.lead}</span>
+                {cmt.color && <span className="gr-lower-color">{cmt.color}</span>}
+              </p>
+            )}
+            {showLower && animDone && potp && (
+              <p className="gr-lower-potp" key={potp.name + potp.line}>
+                <strong>{potp.name}</strong> <span className="meta">{potp.abbr}</span>
+                {potp.line && <span className="gr-lower-line num">{potp.line}</span>}
+              </p>
+            )}
+          </div>
+          {driveCard && !replaying && status !== "await" && status !== "final" && (
+            <div className="gr-drive-over" role="group" aria-label="Drive summary">
+              <strong>{driveCard.abbr} drive</strong>
+              <span className="num">{driveCard.plays} play{driveCard.plays === 1 ? "" : "s"}, {driveCard.yards} yds, {driveCard.time}</span>
+              <span>{driveCard.result}</span>
+            </div>
+          )}
+          {showTicker && (
+            <div className="gr-ticker" role="region" aria-label={c.schedule.some((x) => x.week === game.week && x.id !== game.id && x.result) ? "Around the league" : "Drive summaries"}>
+              {ticker.map((t, i) => <span key={`${i}-${t}`}>{t}</span>)}
+            </div>
+          )}
           {replaying && script && (
             <div className="gr-scrub" role="group" aria-label="Replay controls">
               <span className="gr-scrub-tag">Replay · {replaySpeed === 0.25 ? "¼" : replaySpeed === 0.5 ? "½" : "1"}× speed</span>

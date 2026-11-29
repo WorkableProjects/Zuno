@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { GripVertical } from "lucide-react";
 import { autoDepth, SLOT_POS, SLOT_STARTERS, teamPlayers, teamRating } from "../gmLeague";
 import {
-  askingSalary, askingYears, cutPlayer, franchiseTag, hireCoach, offerInterest, OFFSEASON, promotePs, restructure, rosterCounts, signPlayer, toggleIR, userTeam, fullStats, PS_MAX, ROSTER_MAX,
+  cutPlayer, franchiseTag, hireCoach, OFFSEASON, playThrough, promotePs, severityOf, SEVERITY_LABEL, hurtOf, restructure, rosterCounts, toggleIR, userTeam, fullStats, PS_MAX, ROSTER_MAX,
 } from "../gmCareer";
 import { ATTR_LABELS, COVERAGES, DEF_BASES, DEPTH_SLOTS, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type DepthSlot, type Player, type StatLine } from "../gmTypes";
 import { capHit, fullName, ovr, OVR_WEIGHTS, passerRating, POS_GROUP, schemeFit } from "../gmPlayers";
+import { counter, MAX_ROUNDS, openNegotiation, type Terms } from "../gmNegotiate";
 import { GDialog, injuryTag, money, Ovr, Panel, PlayerLink, Seg, TableScroll, useGm } from "./ui";
 
 type SortKey = "pos" | "ovr" | "age" | "cap" | "name";
@@ -91,7 +92,7 @@ export function Roster() {
                 <td className="num">{money(capHit(p))}</td>
                 <td className="num">{p.contract.years.length}{p.contract.tagged ? " (tag)" : ""}</td>
                 <td>{p.ps ? <span className="meta">Practice squad</span> : starters.has(p.id) ? "Starter" : <span className="meta">Reserve</span>}</td>
-                <td>{p.injury ? <span className="gr-inj">{injuryTag(p)} · {p.injury.name}</span> : <span className="meta">Healthy</span>}</td>
+                <td>{p.injury ? <span className="gr-inj">{injuryTag(p)} · {p.injury.name} <span className={`gr-sev is-${severityOf(p)}`}>{SEVERITY_LABEL[severityOf(p)]}</span></span> : hurtOf(p) ? <span className="gr-inj">Playing hurt <span className="gr-sev is-hurt">-{hurtOf(p)!.penalty}</span></span> : <span className="meta">Healthy</span>}</td>
                 <td className="num">{p.morale}</td>
                 <td className="gr-row-actions">
                   {p.ps ? (
@@ -379,8 +380,7 @@ function PlayerCardBody({ id, onClose }: { id: number; onClose: () => void }) {
     ["K"].includes(p.pos) ? `${s.fgm}/${s.fga} FG, ${s.xpm}/${s.xpa} XP` :
     p.pos === "P" ? `${s.punts} punts, ${s.punts ? (s.puntYds / s.punts).toFixed(1) : 0} avg` :
     `${s.tkl} tkl, ${s.sck} sck, ${s.dInt} INT, ${s.pd} PD, ${s.ff} FF`;
-  const ask = askingSalary(c, p);
-  const [offer, setOffer] = useState({ years: askingYears(p), salary: ask, guarantee: 0.5, incentives: 0 });
+  const [talking, setTalking] = useState(false);
   const canExtend = mine && (p.contract.years.length <= 2 || c.phase === "resign") && !p.ps;
   return (
     <GDialog title={`${p.first} ${p.last}`} onClose={onClose}>
@@ -399,7 +399,8 @@ function PlayerCardBody({ id, onClose }: { id: number; onClose: () => void }) {
             const fit = team ? schemeFit(p, team.offScheme, team.defBase) : 0;
             return team ? <p className="meta">Scheme fit ({p.pos in OFF_POS ? team.offScheme : team.defBase}): {fit > 0 ? `+${fit}` : fit === 0 ? "neutral" : fit}</p> : null;
           })()}
-          {p.injury && <p className="gr-inj">{injuryTag(p)}: {p.injury.name}, {p.injury.weeks} wk{p.injury.ir ? " (injured reserve)" : ""}</p>}
+          {p.injury && <p className="gr-inj">{injuryTag(p)}: {p.injury.name}, {p.injury.weeks} wk{p.injury.ir ? " (injured reserve)" : ""} <span className={`gr-sev is-${severityOf(p)}`}>{SEVERITY_LABEL[severityOf(p)]}</span></p>}
+          {hurtOf(p) && <p className="gr-inj">Playing through {hurtOf(p)!.name.toLowerCase()}: -{hurtOf(p)!.penalty} to ratings for {hurtOf(p)!.weeks} more wk</p>}
         </div>
       </div>
       <div className="gr-attrs">
@@ -441,20 +442,15 @@ function PlayerCardBody({ id, onClose }: { id: number; onClose: () => void }) {
       {p.awards.length > 0 && <p className="meta">Awards: {p.awards.join(" · ")}</p>}
       {mine && (
         <div className="gr-call-row">
-          {canExtend && (
-            <div className="gr-offer">
-              <strong>{p.contract.years.length <= 1 ? "Re-sign" : "Extend"}</strong>
-              <OfferFields offer={offer} setOffer={setOffer} ask={ask} />
-              <span className="meta">Interest {Math.round(offerInterest(c, p, c.userTeam, offer) * 100)}%</span>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => act(signPlayer(c, p.id, c.userTeam, offer).message)}>Offer</button>
-            </div>
-          )}
+          {canExtend && <button type="button" className="btn btn-primary btn-sm" aria-expanded={talking} onClick={() => setTalking(!talking)}>{p.contract.years.length <= 1 ? "Negotiate re-sign" : "Negotiate extension"}</button>}
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(restructure(c, p.id))}>Restructure</button>
           {c.phase === "resign" && p.contract.years.length === 1 && <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(franchiseTag(c, p.id))}>Franchise tag</button>}
           {p.injury && !p.injury.ir && <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(toggleIR(c, p.id))}>Place on IR</button>}
+          {p.injury && !p.injury.ir && severityOf(p) !== "season" && <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(playThrough(c, p.id))}>Play through it</button>}
           <button type="button" className="btn btn-quiet btn-sm gr-danger" onClick={() => setCutOpen(true)}>Release</button>
         </div>
       )}
+      {mine && talking && canExtend && <NegotiationPanel playerId={p.id} onResult={(m, signed) => { setMsg(m); update(signed ? m : undefined); if (signed) setTalking(false); }} />}
       {cutOpen && (
         <div className="gr-confirm">
           <p>Release {fullName(p)}? Guaranteed money left: {money(p.contract.years.reduce((s, y) => s + y.guar, 0))}.</p>
@@ -470,15 +466,66 @@ function PlayerCardBody({ id, onClose }: { id: number; onClose: () => void }) {
   );
 }
 
-export function OfferFields({ offer, setOffer, ask }: { offer: { years: number; salary: number; guarantee: number; incentives: number }; setOffer: (o: { years: number; salary: number; guarantee: number; incentives: number }) => void; ask: number }) {
+interface Exchange { who: "You" | "Agent"; text: string }
+
+/** Back-and-forth contract talks: sliders for your offer, the agent's ask, a mood meter, three rounds. */
+export function NegotiationPanel({ playerId, onResult }: { playerId: number; onResult?: (message: string, signed: boolean) => void }) {
+  const { c } = useGm();
+  const p = c.players[playerId];
+  const n = c.negotiations?.[playerId] ?? openNegotiation(c, playerId);
+  const [offer, setOffer] = useState<Terms>(() => ({ years: n.ask.years, perYear: Math.max(0.5, Math.round(n.ask.perYear * 0.9 * 10) / 10), guar: n.ask.guar }));
+  const [history, setHistory] = useState<Exchange[]>([]);
+  const [, setTick] = useState(0);
+  const open = n.status === "open";
+  const send = () => {
+    const t = `${offer.years} yr, ${money(offer.perYear)}/yr, ${Math.round(offer.guar * 100)}% guaranteed`;
+    const r = counter(c, playerId, offer);
+    setHistory((h) => [...h, { who: "You", text: t }, { who: "Agent", text: r.message }]);
+    if (r.status === "open") setOffer((o) => ({ ...o, years: r.ask.years }));
+    setTick((x) => x + 1);
+    onResult?.(r.message, r.status === "signed");
+  };
+  const meterLabel = n.mood >= 70 ? "Eager" : n.mood >= 45 ? "Open" : n.mood >= 20 ? "Irritated" : "About to walk";
   return (
-    <span className="gr-offer-fields">
-      <label>Years <input type="number" min={1} max={6} value={offer.years} onChange={(e) => setOffer({ ...offer, years: Math.max(1, Math.min(6, Number(e.target.value) || 1)) })} /></label>
-      <label>$M/yr <input type="number" min={0.5} max={70} step={0.1} value={offer.salary} onChange={(e) => setOffer({ ...offer, salary: Math.min(70, Math.max(0.5, Number(e.target.value) || 0.5)) })} /></label>
-      <label>Guaranteed <input type="number" min={0} max={100} step={5} value={Math.round(offer.guarantee * 100)} onChange={(e) => setOffer({ ...offer, guarantee: Math.max(0, Math.min(1, (Number(e.target.value) || 0) / 100)) })} />%</label>
-      <label>Incentives <input type="number" min={0} max={10} step={0.5} value={offer.incentives} onChange={(e) => setOffer({ ...offer, incentives: Math.max(0, Number(e.target.value) || 0) })} /></label>
-      <span className="meta">Asking about {money(ask)}</span>
-    </span>
+    <div className="gr-nego" role="group" aria-label={`Contract talks with ${fullName(p)}`}>
+      <div className="gr-nego-head">
+        <strong>{fullName(p)}</strong>
+        <span className="meta">Round {Math.min(n.round + (open ? 1 : 0), MAX_ROUNDS)} of {MAX_ROUNDS}</span>
+      </div>
+      <dl className="gr-nego-ask">
+        <dt>Agent asks</dt>
+        <dd>{n.ask.years} yr · {money(n.ask.perYear)}/yr · {Math.round(n.ask.guar * 100)}% guaranteed</dd>
+      </dl>
+      <div className="gr-nego-mood">
+        <span className="meta" id={`mood-${playerId}`}>Mood: {meterLabel}</span>
+        <span className="gr-bar" role="meter" aria-labelledby={`mood-${playerId}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.mood}><i className={n.mood < 30 ? "is-low" : ""} style={{ width: `${n.mood}%` }} /></span>
+        <span className="num">{n.mood}</span>
+      </div>
+      {n.status === "walked" && <p className="gr-msg" role="status">{fullName(p)} walked away. He will not negotiate with you for the rest of the offseason.</p>}
+      {n.status === "signed" && <p className="gr-msg" role="status">Signed.</p>}
+      {open && (
+        <div className="gr-nego-fields">
+          <label>Years <strong className="num">{offer.years}</strong>
+            <input type="range" min={1} max={6} step={1} value={offer.years} onChange={(e) => setOffer({ ...offer, years: Number(e.target.value) })} />
+          </label>
+          <label>Per year <strong className="num">{money(offer.perYear)}</strong>
+            <input type="range" min={0.5} max={Math.max(10, Math.ceil(n.ask.perYear * 1.6))} step={0.1} value={offer.perYear} onChange={(e) => setOffer({ ...offer, perYear: Number(e.target.value) })} />
+          </label>
+          <label>Guaranteed <strong className="num">{Math.round(offer.guar * 100)}%</strong>
+            <input type="range" min={0} max={100} step={5} value={Math.round(offer.guar * 100)} onChange={(e) => setOffer({ ...offer, guar: Number(e.target.value) / 100 })} />
+          </label>
+          <div className="gr-call-row">
+            <button type="button" className="btn btn-primary" onClick={send}>Send offer</button>
+            <button type="button" className="btn btn-quiet" onClick={() => setOffer({ years: n.ask.years, perYear: n.ask.perYear, guar: n.ask.guar })}>Match ask</button>
+          </div>
+        </div>
+      )}
+      {history.length > 0 && (
+        <ol className="gr-nego-log" aria-label="Offers so far">
+          {history.map((h, i) => <li key={i}><span className="meta">{h.who}</span> <span className="gr-wrap">{h.text}</span></li>)}
+        </ol>
+      )}
+    </div>
   );
 }
 

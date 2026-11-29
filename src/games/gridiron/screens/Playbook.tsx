@@ -6,11 +6,12 @@ import {
 import {
   MAX_CUSTOM_PLAYS, NAME_MAX, TAGLINE_MAX, SIMULATION_FIELDS, callsFor, conceptsFor, createCustomPlay, customPlaysOf, customToDefDef, customToOffDef, deleteCustomPlay, draftFromBuiltIn,
   draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newCustomPlayDraft, patchDraft, personnelFor, setCustomPlayEnabled, shellsFor, typesFor,
-  updateCustomPlay, validateCustomPlay,
+  routeConceptOf, updateCustomPlay, validateCustomPlay,
   type CustomPlay, type CustomPlayDraft, type FieldErrors, type PlayUnit,
 } from "../gmCustomPlays";
 import type { Career } from "../gmTypes";
 import { Panel, Seg, useDirtyGuard, useGm } from "./ui";
+import { RouteEditor } from "./RouteEditor";
 import "./playbook.css";
 
 type Def = OffPlayDef | DefPlayDef;
@@ -252,7 +253,7 @@ export function Playbook() {
         }
       >
         <p className="meta gr-pb-note">
-          Custom plays are calls you can pick on game day, built from the play types the engine understands. They are saved with this career. You choose a template concept; routes are not drawn or edited, and your coordinators never call a custom play.
+          Custom plays are calls you can pick on game day, built from the play types the engine understands. They are saved with this career. You choose a template concept or draw your own routes, and your coordinators never call a custom play.
         </p>
         <div className="gr-pb-bar">
           <Seg label="Side of the ball" value={unit} options={[["offense", "Offense"], ["defense", "Defense"]]} onChange={switchUnit} />
@@ -408,6 +409,7 @@ function EditorForm({ editor, customs, onChange, onCancel, onSaved }: {
   };
   const cancel = () => (dirty ? setDiscard(true) : onCancel());
 
+  const routeConcept = isOff ? routeConceptOf(d) : null;
   const previewDef = result.ok ? (result.play.unit === "offense" ? customToOffDef(result.play) : customToDefDef(result.play)) : null;
   const sel = (f: string, value: string | undefined, options: Array<[string, string]>, onSet: (v: string) => void) => (
     <select id={id(f)} value={value ?? ""} onChange={(e) => onSet(e.target.value)} onBlur={() => setTouched((t) => ({ ...t, [f]: true }))} {...err(f)}>
@@ -419,7 +421,7 @@ function EditorForm({ editor, customs, onChange, onCancel, onSaved }: {
     <div className="gr-stack gr-pb">
       <Panel title={`${editor.id ? "Edit" : "New"} ${d.unit} play${d.basedOn && !editor.id ? " (copied from a built-in)" : ""}`}>
         <p className="meta gr-pb-note">
-          Pick the template this play runs. Fields marked "Changes the game" are what the engine reads when you call it. Routes come from the concept; you can't draw or edit them.
+          Pick the template this play runs. Fields marked "Changes the game" are what the engine reads when you call it. Pass plays can also use routes you draw below.
         </p>
         <form className="gr-pb-form" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
           <Field label="Name" id={id("name")} error={shown("name")} hint={`${NAME_MAX} characters max. Shown on the play card and in live games.`} sim={false}>
@@ -439,9 +441,16 @@ function EditorForm({ editor, customs, onChange, onCancel, onSaved }: {
               <Field label="Play type" id={id("type")} error={shown("type")} sim={sim("type")}>
                 {sel("type", d.type, typesFor(d.formation!, d.personnel!).filter((t) => CALLABLE_TYPES.includes(t)).map((t) => [t, TYPE_LABEL[t] ?? t]), (v) => set({ type: v as CustomPlayDraft["type"] }))}
               </Field>
-              <Field label="Concept" id={id("concept")} error={shown("concept")} sim={sim("concept")} hint="The template the play runs, including its routes or blocking.">
-                {sel("concept", d.concept, conceptsFor(d.formation!, d.personnel!, d.type!).map((x) => [x, x]), (v) => set({ concept: v }))}
+              <Field label="Concept" id={id("concept")} error={shown("concept")} sim={sim("concept")} hint={routeConcept ? undefined : "The template the play runs, including its routes or blocking."}>
+                <fieldset disabled={!!routeConcept} className="gr-pb-bare">{sel("concept", routeConcept ?? d.concept, conceptsFor(d.formation!, d.personnel!, d.type!).map((x) => [x, x]), (v) => set({ concept: v }))}</fieldset>
+                {routeConcept && <span className="gr-pb-follow">Concept follows your routes</span>}
               </Field>
+              {d.type !== "run" && (
+                <>
+                  <RouteEditor formation={d.formation!} personnel={d.personnel!} routes={d.routes} onChange={(routes) => set({ routes })} />
+                  {routeConcept && <p className="meta gr-pb-note">Drawn routes animate as drawn. The result is simulated from the closest concept: {routeConcept}.</p>}
+                </>
+              )}
               {d.type === "run" && (
                 <Field label="Run gap" id={id("gap")} error={shown("gap")} sim={sim("gap")}>
                   {sel("gap", d.gap, gapsForConceptOf(d.concept!).map((g) => [g, GAP_LABEL[g]]), (v) => set({ gap: v as CustomPlayDraft["gap"] }))}

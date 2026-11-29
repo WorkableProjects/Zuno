@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "gameType": "drawit",
+  "metadata": {
+    "title": "Party Words",
+    "description": "A pack of 40 easy-to-draw words for Draw It.",
+    "author": "Zuno",
+    "coverImage": null
+  },
+  "appearance": {
+    "accentColor": "#F59E0B",
+    "backgroundPreset": "aurora"
+  },
+  "content": {
+    "words": [
+      "lighthouse",
+      "volcano",
+      "birthday cake",
+      "snowman",
+      "skateboard",
+      "rainbow",
+      "sandcastle",
+      "telescope",
+      "pirate ship",
+      "campfire",
+      "dinosaur",
+      "hot air balloon",
+      "windmill",
+      "backpack",
+      "toothbrush",
+      "treehouse",
+      "robot",
+      "penguin",
+      "umbrella",
+      "fireworks",
+      "bicycle",
+      "pancakes",
+      "cactus",
+      "spaceship",
+      "jellyfish",
+      "tornado",
+      "guitar",
+      "sunflower",
+      "igloo",
+      "scarecrow",
+      "mermaid",
+      "wizard hat",
+      "roller coaster",
+      "popcorn",
+      "butterfly",
+      "traffic light",
+      "drawbridge",
+      "hamburger",
+      "kite",
+      "bookshelf"
+    ]
+  },
+  "settings": {
+    "rounds": 3,
+    "drawSeconds": 80,
+    "customWords": "",
+    "onlyCustom": false,
+    "hints": true
+  }
+}

@@ -33,9 +33,9 @@ describe("management screens render", () => {
 });
 
 describe("playbook library", () => {
-  it("shows built-in plays, filters and the no-route-drawing note", () => {
+  it("shows built-in plays, filters and the route-drawing note", () => {
     const html = render(Playbook).replace(/<!-- -->/g, "");
-    for (const t of ["Playbook library", "Search", "Category", "Formation", "Personnel", "New offense play", "Copy to custom", "routes are not drawn"]) expect(html).toContain(t);
+    for (const t of ["Playbook library", "Search", "Category", "Formation", "Personnel", "New offense play", "Copy to custom", "draw your own routes"]) expect(html).toContain(t);
   });
   it("lists saved custom plays with edit, duplicate and delete", () => {
     const c = make();

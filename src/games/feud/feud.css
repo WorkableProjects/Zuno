@@ -39,3 +39,9 @@
   .feud-board { grid-auto-flow: row; grid-template-rows: none; }
 }
 .feud-pill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+
+/* Reduced motion (Settings or the system): no looping or entrance animation. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+html[data-motion="reduced"] * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }

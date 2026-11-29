@@ -5,6 +5,7 @@ import { fullName } from "../gmPlayers";
 import { playoffSeedMap, gamesThisWeek, isFired, OFFSEASON, PHASE_LABEL, pressConference, PRESS_CHOICES, pressTopic, rosterCounts, userGame, userTeam, weekLabel, ROSTER_MAX } from "../gmCareer";
 import type { ScheduledGame } from "../gmTypes";
 import { BoxScore } from "./League";
+import "./recap.css";
 import { injuryTag, Ovr, Panel, TeamLogo, TeamTag, useGm } from "./ui";
 
 const OFFSEASON_HELP: Record<string, string> = {
@@ -17,7 +18,7 @@ const OFFSEASON_HELP: Record<string, string> = {
 };
 
 export function Hub({ onPlay, onWatch, onAdvance }: { onPlay: (g: ScheduledGame) => void; onWatch: (g: ScheduledGame) => void; onAdvance: () => void }) {
-  const { c, update } = useGm();
+  const { c, update, go } = useGm();
   const [box, setBox] = useState<ScheduledGame | null>(null);
   const t = userTeam(c);
   const st = computeStandings(c.teams, c.schedule);
@@ -150,6 +151,20 @@ export function Hub({ onPlay, onWatch, onAdvance }: { onPlay: (g: ScheduledGame)
             <span className="num">{Math.round(c.jobSecurity)}</span>
           </div>
           <p className="meta">Season goal: {c.goal}</p>
+        </Panel>
+        <Panel title="Season recap">
+          {c.history.length ? (
+            <div className="gr-recap-hubcard">
+              <p>
+                <span className="gr-hubgrade" aria-label={`GM grade ${c.recaps?.[c.recaps.length - 1]?.gmGrade ?? "not graded"}`}>{c.recaps?.[c.recaps.length - 1]?.gmGrade ?? "-"}</span>{" "}
+                <span className="meta">{c.history[c.history.length - 1].year} · {c.history[c.history.length - 1].userFinish}</span>
+              </p>
+              <p className="meta">{c.trophies.length} {c.trophies.length === 1 ? "trophy" : "trophies"}</p>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => go(`recap:${c.history[c.history.length - 1].year}`)}>Open recap</button>
+            </div>
+          ) : (
+            <p className="gr-empty">Your first recap lands when the season ends. Trophies: {c.trophies.length}.</p>
+          )}
         </Panel>
         <Panel title="Injury report">
           {hurt.length === 0 ? (

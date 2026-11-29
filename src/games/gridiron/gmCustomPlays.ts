@@ -2,9 +2,9 @@
  * Custom plays: a user-authored play-call library that the live game can use exactly like a built-in play.
  *
  * Design decisions (see report T2):
- *  - Custom plays are metadata-only: every simulation field maps onto something the engine reads
- *    (see the header of gmPlayCatalog.ts). There is NO route drawing. Pass routes come from a template
- *    concept (gmRoutes CONCEPTS), chosen from the concept list. Do not describe this as route drawing in the UI.
+ *  - Every simulation field maps onto something the engine reads (see the header of gmPlayCatalog.ts).
+ *    5.0 adds optional hand-drawn `routes` for pass plays: they animate as drawn, and the result is simulated from
+ *    the closest existing concept (gmRoutes conceptFromRoutes). Without routes, pass routes come from the concept.
  *  - Storage is a plain JSON array: `career.customPlays?: CustomPlay[]`. Every function here is pure
  *    (list in, list out) so the career save can store the result directly.
  *  - Custom plays are user-only unless the author sets `aiEligible` AND the caller passes them to the
@@ -38,6 +38,7 @@ import {
   type OffPlayDef,
   type ValidationIssue,
 } from "./gmPlayCatalog";
+import { conceptFromRoutes, routeReceivers, sanitizeRoutes } from "./gmRoutes";
 import type { Coverage, DefCall, DefPackage, Formation, Personnel, PlayType } from "./gmTypes";
 
 export const CUSTOM_PLAY_SCHEMA_VERSION = 1;
@@ -75,6 +76,8 @@ export interface CustomOffPlay extends CustomBase {
   concept: string;
   gap?: "A" | "B" | "C" | "D";
   side: -1 | 1;
+  /** 5.0: hand-drawn routes. When present they override the concept's routes in the animation and pick the effective concept. */
+  routes?: import("./gmTypes").CustomRoutes;
 }
 
 export interface CustomDefPlay extends CustomBase {
@@ -100,9 +103,28 @@ export interface CustomPlayDraft {
   concept?: string;
   gap?: "A" | "B" | "C" | "D";
   side?: -1 | 1;
+  /** 5.0: drawn routes (offense pass plays only). */
+  routes?: import("./gmTypes").CustomRoutes;
   pkg?: DefPackage;
   call?: DefCall;
   shell?: Coverage;
+}
+
+/** Clean drawn routes for a formation/personnel/type: none for runs, capped to the formation's receivers. */
+export function cleanRoutesFor(f: Formation | undefined, p: Personnel | undefined, t: PlayType | undefined, routes: unknown): import("./gmTypes").CustomRoutes | undefined {
+  if (t === "run" || !f || !p) return undefined;
+  const r = sanitizeRoutes(routes);
+  if (!r) return undefined;
+  const out = sanitizeRoutes(r.slice(0, routeReceivers(f, p).length));
+  return out;
+}
+
+/** The concept a draft's routes resolve to (legal for its formation, personnel and type), or null without routes. */
+export function routeConceptOf(d: { formation?: Formation; personnel?: Personnel; type?: PlayType; concept?: string; routes?: unknown }): string | null {
+  const r = cleanRoutesFor(d.formation, d.personnel, d.type, d.routes);
+  if (!r || !d.type) return null;
+  const c = conceptFromRoutes(d.type, r);
+  return d.formation && d.personnel && conceptsFor(d.formation, d.personnel, d.type).includes(c) ? c : null;
 }
 
 /** Which draft fields change the simulation, and which are display-only. For the editor UI. */
@@ -184,10 +206,12 @@ export function validateCustomPlay(draft: CustomPlayDraft, existing: readonly Cu
   const id = prior?.id ?? makeCustomId(unit, name || "play", [...existing.map((p) => p.id), ...OFF_CATALOG.map((p) => p.id), ...DEF_CATALOG.map((p) => p.id)]);
 
   if (unit === "offense") {
-    const call = { formation: draft.formation, personnel: draft.personnel, type: draft.type, concept: draft.concept, gap: draft.gap, side: draft.side ?? 1 };
+    const routes = cleanRoutesFor(draft.formation, draft.personnel, draft.type, draft.routes);
+    const concept = routeConceptOf({ ...draft, routes }) ?? draft.concept;
+    const call = { formation: draft.formation, personnel: draft.personnel, type: draft.type, concept, gap: draft.gap, side: draft.side ?? 1 };
     Object.assign(errors, { ...issuesToErrors(validateOffensivePlay(call)), ...errors });
     if (Object.keys(errors).length) return { ok: false, errors };
-    const play: CustomOffPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), formation: call.formation!, personnel: call.personnel!, type: call.type!, concept: call.concept!, ...(call.gap && call.type === "run" ? { gap: call.gap } : {}), side: call.side };
+    const play: CustomOffPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), formation: call.formation!, personnel: call.personnel!, type: call.type!, concept: call.concept!, ...(call.gap && call.type === "run" ? { gap: call.gap } : {}), side: call.side, ...(routes ? { routes } : {}) };
     return { ok: true, play, errors };
   }
   const call = { pkg: draft.pkg, call: draft.call, shell: draft.shell };
@@ -244,6 +268,11 @@ export function patchDraft(draft: CustomPlayDraft, patch: Partial<CustomPlayDraf
       if (!d.gap || !gaps.includes(d.gap)) d.gap = gaps[0];
     } else delete d.gap;
     if (d.side !== -1 && d.side !== 1) d.side = 1;
+    const routes = cleanRoutesFor(d.formation, d.personnel, d.type, d.routes);
+    if (routes) {
+      d.routes = routes;
+      d.concept = routeConceptOf(d) ?? d.concept;
+    } else delete d.routes;
   } else {
     const pkgCalls = DEF_PACKAGES.includes(d.pkg as DefPackage) ? (d.pkg as DefPackage) : "Base";
     d.pkg = pkgCalls;
@@ -314,8 +343,10 @@ export function duplicateCustomPlay(list: readonly CustomPlay[], id: string): Cu
 // Catalog entries
 
 export function customToOffDef(p: CustomOffPlay): OffPlayDef {
-  const call = { formation: p.formation, personnel: p.personnel, type: p.type, concept: p.concept, ...(p.gap ? { gap: p.gap } : {}), side: p.side, playId: p.id, label: p.name };
-  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `${p.formation} ${p.personnel}, ${p.concept}`, call, group: offGroup(call), tags: offTags(call), ai: p.enabled && p.aiEligible };
+  const routes = cleanRoutesFor(p.formation, p.personnel, p.type, p.routes);
+  const concept = routeConceptOf({ ...p, routes }) ?? p.concept;
+  const call = { formation: p.formation, personnel: p.personnel, type: p.type, concept, ...(p.gap ? { gap: p.gap } : {}), side: p.side, playId: p.id, label: p.name, ...(routes ? { routes } : {}) };
+  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `${p.formation} ${p.personnel}, ${concept}${routes ? " (drawn routes)" : ""}`, call, group: offGroup(call), tags: offTags(call), ai: p.enabled && p.aiEligible };
 }
 
 export function customToDefDef(p: CustomDefPlay): DefPlayDef {
@@ -404,6 +435,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
       concept: str(e.concept),
       gap: str(e.gap) as CustomPlayDraft["gap"],
       side: e.side === -1 ? -1 : 1,
+      routes: unit === "offense" ? sanitizeRoutes(e.routes) : undefined,
       pkg: str(e.pkg) as DefPackage | undefined,
       call: str(e.call) as DefCall | undefined,
       shell: str(e.shell) as Coverage | undefined,

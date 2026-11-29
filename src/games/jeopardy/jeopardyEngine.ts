@@ -368,7 +368,7 @@ function coreReducer(file: JeopardyFile, state: SessionState, action: SessionAct
   }
 }
 
-const UNDO_LIMIT = 30;
+const UNDO_LIMIT = 10;
 const SCORING: ReadonlySet<SessionAction["type"]> = new Set(["mark", "finalMark", "setScore", "adjustScore", "skip", "backToBoard", "finish", "startFinal"]);
 
 function snapshot(state: SessionState): Snapshot {

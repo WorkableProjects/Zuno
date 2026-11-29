@@ -105,7 +105,7 @@ export function GameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, on
                     Build a game
                   </button>
                 )}
-                {onJoin && (gameType === "headbands" || gameType === "liar") && (
+                {onJoin && ["headbands", "liar", "rpg", "blackjack", "drawit", "feud"].includes(gameType) && (
                   <button type="button" className="btn btn-quiet" onClick={onJoin}>
                     <LogIn size={18} strokeWidth={1.75} />
                     Join a game

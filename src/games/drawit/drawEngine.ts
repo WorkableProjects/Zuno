@@ -78,6 +78,23 @@ export function parseWords(text: string): string[] {
   return out;
 }
 
+/**
+ * Settings that use a file's word pack: its words become the custom words
+ * (as many as fit the setting's length limit), and are the only words used
+ * when there are enough of them to choose from.
+ */
+export function settingsWithWords(settings: DrawSettings, words: readonly string[]): DrawSettings {
+  const kept: string[] = [];
+  let len = 0;
+  for (const w of parseWords(words.join("\n"))) {
+    if (len + w.length + 1 > 4000) break;
+    kept.push(w);
+    len += w.length + 1;
+  }
+  if (kept.length === 0) return settings;
+  return { ...settings, customWords: kept.join("\n"), onlyCustom: kept.length >= CHOICES ? true : settings.onlyCustom };
+}
+
 export function wordPool(settings: DrawSettings): string[] {
   const custom = parseWords(settings.customWords);
   return settings.onlyCustom && custom.length >= CHOICES ? custom : [...custom, ...WORDS];
@@ -135,6 +152,9 @@ function say(s: DrawState, by: string | null, text: string, kind: ChatLine["kind
 }
 
 export const drawerOf = (s: DrawState) => s.players[s.drawerIndex];
+
+/** Players who can still guess this turn: not the drawer, not gone, and not yet right. */
+export const guessersLeft = (s: DrawState): DrawPlayer[] => s.players.filter((p) => !p.removed && p.id !== drawerOf(s)?.id && !(p.id in s.turnPoints));
 
 function startDrawing(s: DrawState, word: string): DrawState {
   return say({ ...s, phase: "draw", word, choices: [], timeLeft: s.settings.drawSeconds }, null, `${drawerOf(s).name} is drawing.`, "system");

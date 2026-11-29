@@ -18,7 +18,7 @@
 .launcher .lib-tile:hover .lib-art, .launcher .lib-tile:focus-visible .lib-art, .launcher .lib-tile.is-active .lib-art {
   transform: translateY(-4px) scale(1.02) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   border-color: color-mix(in oklab, var(--game) 55%, var(--hairline));
-  box-shadow: var(--elev-3), 0 0 32px -4px color-mix(in oklab, var(--game) 40%, transparent);
+  box-shadow: var(--elev-3);
   animation: none;
 }
 .launcher .lib-tile:hover .tile-img, .launcher .lib-tile.is-active .tile-img {

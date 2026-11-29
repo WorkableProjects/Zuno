@@ -49,6 +49,25 @@ export function generateDraftClass(c: Career, draftYear: number) {
   c.prospects = list;
 }
 
+/** Shuttle time (s), derived from true agility plus a fixed per-prospect noise so it never changes between views. */
+export function shuttleTime(c: Career, pr: Prospect): number {
+  const a = c.players[pr.playerId].attrs;
+  const r = rngFor(c.seed, "shuttle", pr.playerId);
+  return Math.round((4.05 + (99 - a.agi) * 0.0095 + (99 - a.spd) * 0.002 + gauss(r, 0, 0.05)) * 100) / 100;
+}
+
+/** Combine measurables, visible for every prospect without spending scouting points. */
+export function combineLine(c: Career, pr: Prospect): { forty: number; bench: number; vertical: number; shuttle: number } {
+  return { forty: pr.combine.forty, bench: pr.combine.bench, vertical: pr.combine.vertical, shuttle: shuttleTime(c, pr) };
+}
+
+/** 0-99 athletic score from the four drills; a quick read for the board. */
+export function athleticScore(c: Career, pr: Prospect): number {
+  const l = combineLine(c, pr);
+  const s = (4.95 - l.forty) / 0.7 * 30 + (l.bench - 8) / 24 * 22 + (l.vertical - 26) / 16 * 22 + (4.75 - l.shuttle) / 0.5 * 26;
+  return Math.round(clamp(s, 1, 99));
+}
+
 /** The overall-rating range a scout can see for a prospect. */
 export function scoutedRange(c: Career, pr: Prospect): [number, number] {
   const p = c.players[pr.playerId];

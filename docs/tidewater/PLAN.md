@@ -102,22 +102,32 @@ Each update is one theme, shipped small. Version numbers, not dates.
 - Catch photos: export a PNG of the catch card.
 - Onboarding: a three-cast guided first session.
 
-### 1.3 — Seasons
+### 1.3 — Seasons (shipped in Zuno 5.0)
+
+Shipped in 5.0: four 7-day seasons that change fish pools and market prices, and festivals on days 6 and 7 of each season that give cosmetic colour and title rewards.
 - Four seasons (7 days each) changing fish pools and market prices.
 - Seasonal festivals as limited-time tournaments with cosmetic rewards (rod skins, hats). Nothing power-locked.
 
-### 1.4 — Rod mastery
+### 1.4 — Rod mastery (shipped in Zuno 5.0)
+
+Shipped in 5.0: rods level up through catches with five mastery tiers, perk track, and a trim per tier. Rod colours unlock through festivals.
 - Each rod levels up with catches and unlocks a perk track (like Fisch's masteries), with a visual trim per mastery tier.
 - Rod skins and line colours as cosmetics.
 
-### 1.5 — The Sunken Archive (new water)
+### 1.5 — The Sunken Archive (new water) (shipped in Zuno 5.0)
+
+Shipped in 5.0: the Sunken Archive water, six bottle notes that unlock the legendary Archivist (8 species, Scribe Crab pet, Echo enchantment).
 - New region below the Abyss with a mystery chain: notes found in bottles unlock a legendary hunt.
 - 8 species, a new pet, a new enchantment (Echo: shows the fish's silhouette before strike).
 
-### 1.6 — Cooking and crafting
+### 1.6 — Cooking and crafting (shipped in Zuno 5.0)
+
+Shipped in 5.0: a kitchen with seven recipes that give timed buffs, and four bait crafts from fish.
 - Cook fish into meals that give timed buffs. Craft bait from junk.
 
-### 1.7 — Collections
+### 1.7 — Collections (shipped in Zuno 5.0)
+
+Shipped in 5.0: per-water completion claims, a trophy room of up to 12 mounted record fish, and equippable angler titles.
 - Fishdex completion rewards per water, trophy room with mounted record fish, angler titles.
 
 ### 2.0 — Huge pets and trading cards

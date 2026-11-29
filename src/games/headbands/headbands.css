@@ -919,3 +919,20 @@
 .hb-deck-health dt { font-size: 0.8rem; opacity: 0.8; }
 .hb-deck-health dd { margin: 0; font-weight: 600; }
 .hb-pill-almost { font-weight: 600; }
+
+/* ---------- Round timer ---------- */
+.hb-round-timer { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text-2); }
+.hb-round-readout { font: 700 18px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text); min-width: 4ch; }
+.hb-round-bar { width: clamp(64px, 12vw, 160px); height: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-3); }
+.hb-round-fill { display: block; height: 100%; background: var(--game); transform-origin: left center; transition: transform 1000ms linear; }
+.hb-round-timer.is-low .hb-round-fill { background: var(--negative); }
+.hb-round-timer.is-low .hb-round-readout { color: var(--negative); }
+.hb-answer, .hb-guess, .hb-host .btn, .hb-feedback-actions .btn, .hb-recap-actions .btn, .hb-manage .icon-btn { min-height: 44px; min-width: 44px; }
+.hb-recap-stats { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .hb-round-fill { transition: none; }
+  .ru-flip, .ru-deal, .ru-reveal, .ru-win, .ru-badge { animation: none; }
+}
+html[data-motion="reduced"] .hb-round-fill, html[data-motion="off"] .hb-round-fill { transition: none; }
+html[data-motion="reduced"] .ru-flip, html[data-motion="reduced"] .ru-deal, html[data-motion="reduced"] .ru-reveal, html[data-motion="reduced"] .ru-win, html[data-motion="reduced"] .ru-badge,
+html[data-motion="off"] .ru-flip, html[data-motion="off"] .ru-deal, html[data-motion="off"] .ru-reveal, html[data-motion="off"] .ru-win, html[data-motion="off"] .ru-badge { animation: none; }

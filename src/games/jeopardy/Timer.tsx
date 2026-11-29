@@ -41,7 +41,7 @@ export function Timer({ seconds, paused = false }: { seconds: number; paused?: b
   };
 
   return (
-    <span className={`timer${done ? " is-done" : ""}`} role="timer" aria-label="Time left">
+    <span className={`timer${done ? " is-done" : ""}${!done && remaining <= 5 ? " is-low" : ""}`} role="timer" aria-label="Time left">
       <span className="timer-readout" aria-live="off">
         {done ? "Time's up" : `${remaining}s`}
       </span>
