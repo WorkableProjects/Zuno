@@ -7,7 +7,7 @@ export const FERNHOLLOW: MapDef = {
   id: "fernhollow",
   name: "Fernhollow Wood",
   music: "route",
-  vista: "brookfield-dawn",
+  vista: "fernhollow-noon",
   legend: LEGEND,
   ground: [
     "hhhhhhhhhhhhhhhhhhhhhhhhhh",
@@ -49,7 +49,7 @@ export const GLOAMCAVE: MapDef = {
   id: "gloamcave",
   name: "Gloamcave",
   music: "route",
-  vista: "lantern-ford-dusk",
+  vista: "gloamcave",
   legend: LEGEND,
   ground: [
     "QQQQQQQQQQQQQQQQQQQQ",
@@ -203,7 +203,7 @@ export const CINDERTOP: MapDef = {
 
 /** Skyrest Ruins: the old Warden hall above the clouds. Final Trial and the Guild finale. */
 export const WAYSTONE_5 = trialRoom({
-  id: "skyrest", name: "Skyrest Ruins", town: "cindertop", townSpawn: [14, 1], needs: "gale", vista: "brookfield-dawn",
+  id: "skyrest", name: "Skyrest Ruins", town: "cindertop", townSpawn: [14, 1], needs: "gale", vista: "skyrest-night",
   plaque: "The Wardens' hall. Its stairs float; only the wind carries you up.",
   students: [
     { id: "guild-1", name: "Surveyor Hale", sprite: "pim", at: [9, 7], facing: "left", dialogue: "w5.hale", trainer: { id: "guild-1", sight: 3 } },

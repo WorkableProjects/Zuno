@@ -219,6 +219,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
     return f ? `${r.side === 0 ? "" : "foe "}${displayName(f.k)}` : "";
   };
 
+  const noItems = save.difficulty === "wardened" && /^waystone-|^skyrest$/.test(save.area);
   const knots = Object.keys(save.bag).filter((id) => itemById(id)?.effect.kind === "knot");
   const usableItems = Object.keys(save.bag).filter((id) => {
     const k = itemById(id)?.effect.kind;
@@ -251,7 +252,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
           {usable.size === 0 && <button className="kw-btn kw-move" onClick={() => choose({ kind: "move", move: "struggle", target: defTarget })}><span className="kw-move-name">Struggle</span></button>}
         </div>
         <div className="kw-row kw-cmdrow">
-          <button className="kw-btn" disabled={!usableItems.length} onClick={() => setMode({ m: "bag" })}>Bag</button>
+          <button className="kw-btn" disabled={!usableItems.length || noItems} title={noItems ? "Wardened: no items in Trials" : undefined} onClick={() => setMode({ m: "bag" })}>Bag</button>
           <button className="kw-btn" disabled={!benchFor().length} onClick={() => setMode({ m: "swap" })}>Swap</button>
           {b.kind === "wild" && <button className="kw-btn" disabled={liveSlots(b, 1).every((r) => fighterAt(b, r)!.accord?.read)} onClick={() => { liveSlots(b, 1).forEach((r) => readWant(b, r)); const t = liveSlots(b, 1).map((r) => { const a = fighterAt(b, r)!.accord!; return `${displayName(fighterAt(b, r)!.k)} is ${a.want}.`; }).join(" "); setMsg(t); setLog((l) => [...l, t]); sfx("read", save); bump((x) => x + 1); }}>Read</button>}
           {b.kind === "wild" && <button className="kw-btn" disabled={!knots.length} onClick={() => setMode({ m: "knot" })}>Knot</button>}

@@ -6,7 +6,7 @@ import "./kithwardVista.css";
 /**
  * The Kithward backdrop (ART_STYLE §9): 1600×900 SVG scenes drawn as pixel-snapped rects (one virtual pixel = 10 units,
  * so 160×90), crossfading with a slow push-in. Only transform and opacity animate; loops use steps() timing.
- * Reduced motion (or the motion governor's "still") shows the first scene, still. Phase 1 ships 2 of 5 scenes.
+ * Reduced motion (or the motion governor's "still") shows the first scene, still.
  */
 const P = 10;
 const W = 160;
@@ -145,6 +145,47 @@ const SCENES: Scene[] = [
           <g className="kwv-rise">{R(koi(66, 70))}</g>
         </g>
         <g className="kwv-fore">{R([...ridge((x) => 82 + 2 * Math.sin(x / 5), "leaf0"), [0, 76, 2, 8, "leaf1"], [150, 74, 2, 10, "leaf1"], [152, 72, 1, 4, "leaf2"]])}</g>
+      </>
+    ),
+  },
+  {
+    id: "fernhollow-noon",
+    name: "Fernhollow · noon",
+    draw: () => (
+      <>
+        {R(sky([["water3", 20], ["paper0", 70]]))}
+        <g className="kwv-far">{R(ridge((x) => 30 + 6 * Math.sin(x / 9), "leaf1"))}</g>
+        <g className="kwv-mid">
+          {R([[20, 0, 8, 90, "paper0"], [70, 0, 6, 90, "paper0"], [120, 0, 10, 90, "paper0"]].map(([x, y, w, h, k]) => [x, y, w, h, k] as Rect))}
+          {R([...ridge((x) => 54 + 5 * Math.sin(x / 6 + 2), "leaf2"), ...[10, 44, 90, 140].flatMap((x): Rect[] => [[x, 30, 3, 40, "earth1"], ...blob(x + 1, 30, 9, 8, "leaf0")])])}
+        </g>
+        <g className="kwv-near kwv-bob">{R(Array.from({ length: 12 }, (_, i): Rect => [(i * 29) % W, 20 + ((i * 17) % 50), 1, 1, "paper0"]))}</g>
+        <g className="kwv-fore">{R([...ridge((x) => 76 + 4 * Math.sin(x / 3), "leaf3"), ...ridge((x) => 84 + 2 * Math.sin(x / 5), "leaf1")])}</g>
+      </>
+    ),
+  },
+  {
+    id: "gloamcave",
+    name: "Gloamcave",
+    draw: () => (
+      <>
+        {R([[-8, 0, W + 16, H, "night0"]])}
+        <g className="kwv-far">{R([...ridge((x) => 6 + 6 * Math.abs(Math.sin(x / 7)), "stone0", 20), ...ridge((x) => 70 + 4 * Math.sin(x / 8), "stone0")])}</g>
+        <g className="kwv-mid kwv-lantern">{R(Array.from({ length: 20 }, (_, i): Rect => [(i * 41) % W, 60 + ((i * 13) % 20), 2, 1, i % 2 ? "leaf3" : "water3"]))}</g>
+        <g className="kwv-rise">{R([[60, 50, 3, 3, "lamp3"], [59, 51, 5, 1, "lamp2"], [61, 49, 1, 5, "lamp2"]])}</g>
+      </>
+    ),
+  },
+  {
+    id: "skyrest-night",
+    name: "Skyrest · night",
+    draw: () => (
+      <>
+        {R(sky([["night0", 30], ["night1", 30], ["night2", 30]]))}
+        {R([...blob(120, 18, 7, 7, "paper0"), ...Array.from({ length: 30 }, (_, i): Rect => [(i * 53) % W, (i * 23) % 50, 1, 1, "pure"])])}
+        <g className="kwv-far">{R(Array.from({ length: 6 }, (_, i): Rect => [i * 30 - 4, 62 + (i % 2) * 3, 26, 4, "stone3"]))}</g>
+        <g className="kwv-mid">{R([[70, 40, 6, 24, "stone1"], [72, 42, 2, 4, "lamp3"], [72, 48, 2, 4, "lamp3"], [72, 54, 2, 4, "lamp3"], [50, 60, 46, 4, "stone2"], [48, 58, 4, 8, "stone1"], [94, 58, 4, 8, "stone1"]])}</g>
+        <g className="kwv-near kwv-bob">{R([[110, 22, 4, 2, "hum2"], [106, 20, 4, 3, "hum1"], [114, 20, 4, 3, "hum1"]])}</g>
       </>
     ),
   },
