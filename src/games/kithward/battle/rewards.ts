@@ -1,6 +1,7 @@
 import { BALANCE } from "../data/balance";
 import { gainExp, heal, type LevelUp } from "../kith/instance";
-import { addKith, markBefriended, markSeen, newUid, type KwSave } from "../state/save";
+import { addKith, markBefriended, markSeen, newUid, timePhase, type KwSave } from "../state/save";
+import { ripen, ripenTarget } from "../kith/ripen";
 import type { Battle } from "./battle";
 
 /** Soft level cap for the next Trial (GAME_DESIGN §8.10). Wardened makes it hard. */
@@ -11,11 +12,12 @@ export interface Outcome {
   exp: Array<{ uid: string; amount: number }>;
   coins: number;
   joined: "party" | "commons" | null;
+  ripened: Array<{ uid: string; from: string; to: string }>;
 }
 
 /** Applies a finished battle to the save: Fieldbook, EXP (with cap), coins, Accord, defeat. Party HP already lives in the save. */
 export function applyOutcome(s: KwSave, b: Battle): Outcome {
-  const out: Outcome = { levelUps: [], exp: [], coins: 0, joined: null };
+  const out: Outcome = { levelUps: [], exp: [], coins: 0, joined: null, ripened: [] };
   for (const sp of b.fieldbookSeen) markSeen(s, sp);
   const cap = levelCap(s);
   for (const k of s.party) {
@@ -25,7 +27,15 @@ export function applyOutcome(s: KwSave, b: Battle): Outcome {
     if (amt <= 0) continue;
     out.exp.push({ uid: k.uid, amount: amt });
     const lu = gainExp(k, amt);
-    if (lu) out.levelUps.push(lu);
+    if (lu) {
+      out.levelUps.push(lu);
+      const to = ripenTarget(k, { phase: timePhase(s), area: s.area });
+      const r = to ? ripen(k, to) : null;
+      if (r) {
+        out.ripened.push({ uid: k.uid, ...r });
+        markBefriended(s, r.to, k.lamplit);
+      }
+    }
   }
   if (b.result === "won" && b.reward) {
     s.coins += b.reward;

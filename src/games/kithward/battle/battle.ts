@@ -393,7 +393,18 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
   const name = cap(nameAt(b, who));
   f.k.verve -= verveCost(f, m);
   ev.push({ type: "use", who, move: m.id }, { type: "msg", text: `${name} uses ${m.name}.` });
-  const targets = targetsFor(b, who, m, target);
+  let targets = targetsFor(b, who, m, target);
+  // Weave: Shock pool — a Hum move into a Puddle side arcs to every kith there.
+  const into0 = targets[0] && targets[0].side !== who.side ? b.sides[targets[0].side].tile?.id : undefined;
+  let shock = false;
+  if (into0 === "puddle" && m.affinity === "hum" && m.power > 0 && targets.length === 1) {
+    const all = liveSlots(b, targets[0].side);
+    if (all.length > 1) {
+      targets = all;
+      shock = true;
+      ev.push({ type: "msg", text: "Weave! Shock pool: the hum arcs through the water." });
+    }
+  }
   if (!targets.length) {
     ev.push({ type: "msg", text: "But there's no one there." });
     return;
@@ -418,11 +429,13 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
       if (f.k.trait === "kindling" && m.affinity !== "none" && userAffs.includes(m.affinity) && f.k.hp < statsOf(f.k).hp / 3) extra *= 1.3;
       if (force && (tf.k.trait === "thick-moss" || tf.k.trait === "shell")) extra *= 0.9;
       if (m.affinity === "hum" && tf.k.status === "soak") extra *= 1.25;
+      const held = f.k.trinket ? itemById(f.k.trinket)?.effect : undefined;
+      if (held?.kind === "boost" && held.affinity === m.affinity) extra *= 1.1;
       const { amount, eff } = damage({
         power: m.power, level: f.k.level,
         a: effStat(b, who, force ? "atk" : "wit"), d: effStat(b, t, force ? "grd" : "spi"),
         moveAff: m.affinity, userAffs, targetAffs: speciesById(tf.k.species)?.affinities ?? [],
-        terr: terrainMult(tileHere, m), crit, spread: m.target === "foes" || m.target === "all", roll: rng(), extra,
+        terr: terrainMult(tileHere, m), crit, spread: shock || m.target === "foes" || m.target === "all", roll: rng(), extra,
       });
       const dealt = Math.min(tf.k.hp, amount);
       tf.k.hp -= dealt;
@@ -474,11 +487,48 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
       }
     }
   }
+  if (into0 && m.power > 0) weave(b, targets[0].side, into0, m, ev);
   if (m.tile) {
     const side = m.target === "side" || m.target === "self" ? who.side : ((who.side === 0 ? 1 : 0) as SideId);
     b.sides[side].tile = { id: m.tile, turns: BALANCE.tileTurns };
     ev.push({ type: "tile", side, tile: m.tile }, { type: "msg", text: `${TILE_NAMES[m.tile]} cover ${side === 0 ? "your" : "their"} side.` });
   }
+}
+
+/** The other three Weaves (GAME_DESIGN §8.7), applied after a damaging move lands on a side holding a tile. */
+function weave(b: Battle, side: SideId, tile: TileId, m: Move, ev: BEvent[]) {
+  if (tile === "embers" && m.affinity === "gale") {
+    ev.push({ type: "msg", text: "Weave! Wildfire: the wind drives the Embers through their side." });
+    b.sides[side].tile = { id: "embers", turns: BALANCE.tileTurns };
+    for (const r of liveSlots(b, side)) {
+      const f = fighterAt(b, r)!;
+      const d = Math.min(f.k.hp, Math.max(1, Math.floor(statsOf(f.k).hp / 8)));
+      f.k.hp -= d;
+      ev.push({ type: "damage", target: r, amount: d, eff: 1, crit: false, hp: f.k.hp });
+      if (f.accord && f.k.hp <= 0) f.accord.broken = true;
+    }
+  } else if (tile === "thicket" && m.affinity === "ember") {
+    ev.push({ type: "msg", text: "Weave! Burn out: the Thicket goes up in smoke." });
+    b.sides[side].tile = null;
+    ev.push({ type: "tile", side, tile: null });
+  } else if (tile === "rubble" && m.affinity === "tide") {
+    ev.push({ type: "msg", text: "Weave! Mudslide: the Rubble turns to sliding mud." });
+    for (const r of liveSlots(b, side)) {
+      const f = fighterAt(b, r)!;
+      f.stages.spd = Math.max(-4, f.stages.spd - 1);
+      ev.push({ type: "stage", target: r, stage: "spd", by: -1 });
+    }
+  }
+}
+
+/** Which Weave a move would trigger landing on a tile (for the HUD's "Weave!" hint). */
+export function weaveName(tile: TileId | undefined | null, m: Pick<Move, "affinity" | "power">): string | null {
+  if (!tile || m.power <= 0) return null;
+  if (tile === "embers" && m.affinity === "gale") return "Wildfire";
+  if (tile === "puddle" && m.affinity === "hum") return "Shock pool";
+  if (tile === "thicket" && m.affinity === "ember") return "Burn out";
+  if (tile === "rubble" && m.affinity === "tide") return "Mudslide";
+  return null;
 }
 
 const STAGE_NAMES: Record<Stage, string> = { atk: "Atk", grd: "Guard", wit: "Wit", spi: "Spirit", spd: "Speed", acc: "accuracy", eva: "evasion" };

@@ -76,6 +76,8 @@ export type ItemEffect =
   | { kind: "heal"; hp: number }
   | { kind: "verve"; frac: number }
   | { kind: "cure"; status: StatusId | "all" }
+  | { kind: "quiet"; steps: number }
+  | { kind: "boost"; affinity: Affinity }
   | { kind: "key" };
 
 export interface Item {

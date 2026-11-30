@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { fighterAt, resolveTurn, startBattle, weaveName } from "../src/games/kithward/battle/battle";
+import { applyOutcome } from "../src/games/kithward/battle/rewards";
+import { ripenTarget, ripen } from "../src/games/kithward/kith/ripen";
+import { createKith, expToNext, statsOf } from "../src/games/kithward/kith/instance";
+import { mulberry32 } from "../src/games/kithward/engine/rng";
+import { newSave } from "../src/games/kithward/state/save";
+import { fieldSkills } from "../src/games/kithward/world/fieldSkills";
+import { World } from "../src/games/kithward/world/world";
+import { KITH } from "../src/games/kithward/data/kith";
+import { MOVES } from "../src/games/kithward/data/moves";
+import { ITEMS } from "../src/games/kithward/data/items";
+import { party } from "./kithwardSim";
+
+const T = { side: 1 as const, slot: 0 as const };
+const rest = { kind: "rest" as const };
+
+describe("Kithward Phase 2 content", () => {
+  it("has the first-release roster, moves and items", () => {
+    expect(KITH).toHaveLength(21);
+    expect(MOVES.length).toBeGreaterThanOrEqual(65);
+    expect(ITEMS.length).toBeGreaterThanOrEqual(27);
+    for (const a of ["ember", "tide", "bloom", "gale", "stone", "hum"]) expect(MOVES.filter((m) => m.affinity === a).length, a).toBeGreaterThanOrEqual(8);
+    expect(new Set(MOVES.filter((m) => m.tile).map((m) => m.tile)).size).toBe(6);
+  });
+});
+
+describe("Kithward Weaves", () => {
+  const field = (mine: Array<[string, number]>, foes: Array<[string, number]>, seed = 1) => startBattle({ party: party(mine, seed), foes: party(foes, seed + 9), kind: "wild", seed, difficulty: "standard" });
+  it("names the four Weaves", () => {
+    expect(weaveName("embers", { affinity: "gale", power: 40 })).toBe("Wildfire");
+    expect(weaveName("puddle", { affinity: "hum", power: 40 })).toBe("Shock pool");
+    expect(weaveName("thicket", { affinity: "ember", power: 40 })).toBe("Burn out");
+    expect(weaveName("rubble", { affinity: "tide", power: 40 })).toBe("Mudslide");
+    expect(weaveName("rubble", { affinity: "tide", power: 0 })).toBeNull();
+  });
+  it("Shock pool hits both, Burn out clears, Mudslide slows, Wildfire scorches the side", () => {
+    let b = field([["belfry", 30], ["pebbit", 5]], [["cairnback", 30], ["cairnback", 30]]);
+    b.sides[1].tile = { id: "puddle", turns: 3 };
+    let ev = resolveTurn(b, [{ kind: "move", move: "resonance", target: T }, rest], [rest, rest]);
+    expect(ev.filter((e) => (e.type === "damage" || e.type === "miss") && e.target.side === 1).length).toBe(2);
+    b = field([["lanthorn", 30], ["pebbit", 5]], [["cairnback", 30], ["cairnback", 30]]);
+    b.sides[1].tile = { id: "thicket", turns: 3 };
+    resolveTurn(b, [{ kind: "move", move: "scorch-paw", target: T }, rest], [rest, rest]);
+    expect(b.sides[1].tile).toBeNull();
+    b = field([["weirling", 30], ["pebbit", 5]], [["cairnback", 30], ["cairnback", 30]]);
+    b.sides[1].tile = { id: "rubble", turns: 3 };
+    resolveTurn(b, [{ kind: "move", move: "undertow", target: T }, rest], [rest, rest]);
+    expect(fighterAt(b, { side: 1, slot: 1 })!.stages.spd).toBe(-1);
+    b = field([["kestrill", 30], ["pebbit", 5]], [["cairnback", 30], ["cairnback", 30]]);
+    b.sides[1].tile = { id: "embers", turns: 1 };
+    const hp = fighterAt(b, { side: 1, slot: 1 })!.k.hp;
+    ev = resolveTurn(b, [{ kind: "move", move: "gust-wing", target: T }, rest], [rest, rest]);
+    expect(fighterAt(b, { side: 1, slot: 1 })!.k.hp).toBeLessThan(hp);
+    expect(ev.some((e) => e.type === "msg" && e.text.includes("Wildfire"))).toBe(true);
+  });
+});
+
+describe("Kithward ripening", () => {
+  it("starters ripen at 16 and Thistuft branches by time of day", () => {
+    const k = createKith("cindle", 16, mulberry32(1), "a", "x");
+    expect(ripenTarget(k, { phase: "day", area: "x" })).toBe("lanthorn");
+    const t = createKith("thistuft", 14, mulberry32(1), "b", "x");
+    expect(ripenTarget(t, { phase: "day", area: "x" })).toBe("galeburr");
+    expect(ripenTarget(t, { phase: "night", area: "x" })).toBe("burrhound");
+    k.hp = Math.floor(statsOf(k).hp / 2);
+    ripen(k, "lanthorn");
+    expect(k.species).toBe("lanthorn");
+    expect(k.hp / statsOf(k).hp).toBeCloseTo(0.5, 1);
+  });
+  it("ripens after the level-up that reaches the threshold", () => {
+    const s = newSave("A", 1);
+    s.seals = 3;
+    s.party = [createKith("rillet", 15, mulberry32(2), "r", "x")];
+    const b = startBattle({ party: s.party, foes: party([["pebbit", 3]], 3), kind: "wild", seed: 5, difficulty: "standard" });
+    b.phase = "over";
+    b.result = "won";
+    b.exp = { r: expToNext(15) + 1 };
+    const out = applyOutcome(s, b);
+    expect(out.ripened[0]).toMatchObject({ from: "rillet", to: "weirling" });
+    expect(s.fieldbook.weirling.befriended).toBe(true);
+  });
+});
+
+describe("Kithward field skills and Quiet Bell", () => {
+  it("a Tide kith at Lv 8 opens the Mill Run ford", () => {
+    const s = newSave("A", 1);
+    s.flags.push("story.intro", "story.starter", "trainer.pim-1");
+    s.party = [createKith("rillet", 7, mulberry32(1), "r", "x")];
+    expect(fieldSkills(s).has("tide")).toBe(false);
+    s.area = "mill-run";
+    s.pos = [36, 6];
+    s.facing = "right";
+    const w = new World(s);
+    expect(w.gateAhead()).toBe("tide");
+    s.party[0].level = 8;
+    expect(w.gateOpen(37, 6)).toBe(true);
+    expect(w.gateAhead()).toBeNull();
+  });
+});

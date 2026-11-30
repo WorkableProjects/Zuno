@@ -7,6 +7,8 @@ import { TILE } from "../engine/scale";
 import { mulberry32, type Rng } from "../engine/rng";
 import { encounterById } from "../data/encounters";
 import { inZone, rollEntry, spawnWanderers } from "./encounters";
+import { fieldSkills } from "./fieldSkills";
+import type { Affinity } from "../data/types";
 
 /**
  * Overworld rules (GAME_DESIGN §4). Pure: no DOM. Tile-locked movement with interpolation, input buffering,
@@ -163,7 +165,7 @@ export class World {
     const nx = w.x + dx;
     const ny = w.y + dy;
     const ledge = this.map.tile(nx, ny)?.ledge;
-    if (!walkable(this.map, nx, ny, dir) || this.occupied(nx, ny, w)) return false;
+    if ((!walkable(this.map, nx, ny, dir) && !(w === this.player && this.gateOpen(nx, ny))) || this.occupied(nx, ny, w)) return false;
     const land = ledge ? ny + 1 : ny;
     if (ledge && (!walkable(this.map, nx, land, dir) || this.occupied(nx, land, w))) return false;
     w.move = { fx: w.x, fy: w.y, t: 0, n: ledge ? frames * 2 : frames };
@@ -256,6 +258,18 @@ export class World {
     }
   }
 
+  /** A gate tile the party's field skills can pass (fords, bramble). */
+  gateOpen(x: number, y: number): boolean {
+    const g = this.map.def.gates.find((q) => q.at[0] === x && q.at[1] === y);
+    return !!g && fieldSkills(this.save).has(g.needs as Affinity);
+  }
+  /** The skill a blocking gate in front of the player needs, if any. */
+  gateAhead(): string | null {
+    const [x, y] = this.facingTile();
+    const g = this.map.def.gates.find((q) => q.at[0] === x && q.at[1] === y);
+    return g && !this.gateOpen(x, y) ? g.needs : null;
+  }
+
   /** What the player is facing, in priority order: NPC, object, sign, item. Counters are reached across. */
   interaction(): WorldEvent | null {
     let [x, y] = this.facingTile();
@@ -306,10 +320,11 @@ export class World {
         continue;
       }
       const dist = Math.abs(w.x - p.x) + Math.abs(w.y - p.y);
+      const quiet = (this.save.quietSteps ?? 0) > 0 && dist <= 6;
       if (--w.wait > 0) continue;
       w.wait = w.behaviour === "graze" ? 90 + Math.floor(this.rng() * 120) : 40 + Math.floor(this.rng() * 60);
       let dir: Dir;
-      if (w.behaviour === "curious" && dist <= 3) {
+      if (w.behaviour === "curious" && dist <= 3 && !quiet) {
         if (w.alerted === 0) w.alerted = 40;
         dir = Math.abs(p.x - w.x) > Math.abs(p.y - w.y) ? (p.x > w.x ? "right" : "left") : p.y > w.y ? "down" : "up";
         const [dx, dy] = DELTA[dir];
@@ -318,7 +333,7 @@ export class World {
           ev.push({ type: "wanderer", w });
           return;
         }
-      } else if (w.behaviour === "flee" && dist <= 3) {
+      } else if ((w.behaviour === "flee" && dist <= 3) || quiet) {
         dir = Math.abs(p.x - w.x) > Math.abs(p.y - w.y) ? (p.x > w.x ? "left" : "right") : p.y > w.y ? "up" : "down";
       } else {
         dir = (["up", "down", "left", "right"] as const)[Math.floor(this.rng() * 4)];

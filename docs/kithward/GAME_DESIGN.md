@@ -181,7 +181,8 @@ Some moves leave a **tile** on a side for 3 turns (max one tile per side; new re
 | Gust | Gale ✦ | +1 Spd stage to that side's kith while present |
 | Rubble | Stone ✦ | Force moves into this side −20% |
 | Static | Hum ✦ | 20% chance Hum hits cause Jitter |
-**Weaves** (tile + specific move): Embers + Gale move → *Wildfire* (spread to other side). Puddle + Hum move → *Shock pool* (hits
+**Weaves** (tile + specific move): Embers + Gale move → *Wildfire* (Embers renew to 3 turns and every kith on that side
+loses 1/8 HP). Puddle + Hum move → *Shock pool* (hits
 both). Thicket + Ember → *Burn out* (removes tile, ×1.3). Rubble + Tide → *Mudslide* (−1 Spd both foes). Max 4 Weaves in Phase 2.
 
 ### 8.8 Status (one major at a time)
@@ -207,7 +208,8 @@ fast (×0.8) or slow (×1.25). Level cap per Trial (soft): EXP ×0.25 above cap,
 ## 9. Progression
 - Levels 1–50 (first release cap 40).
 - Moves: learned by level from `learnset`; **Move Tutor** in each Trial town lets you re-learn. 4 slots, forget prompt.
-- **Ripening**: level threshold + condition (place, item, time-of-day, or known move). 2 branching kith in roster. Can't be undone
+- **Ripening**: level threshold + condition (place, time of day, or known move; written `area:`, `phase:`, `knows:` in data).
+  Checked after the level-up that reaches the threshold. Stage-3 forms (Beaconhart, Thornwarden, Millrace) are Phase 3. 2 branching kith in roster. Can't be undone
   in Phase 2 (Phase 3: *Unripen* at Skyrest).
 - **Traits:** 1 passive per species, 2 possible, chosen at Accord. 
 - **Trinkets** (held items): 1 per kith, 12 in Phase 2.
@@ -230,7 +232,7 @@ Affinity abbreviations: Em Ember, Ti Tide, Bl Bloom, Ga Gale, St Stone, Hu Hum. 
 | 9 | Hummoth | Moth whose wings hum like a tuning fork | Hu | Dreamy | Support | *Lull Hum* (Drowsy) | Reedmarsh, night | → Belfry (20) |
 | 10 | Belfry | Bell-shaped moth, clapper tongue | Hu | Formal | Weaver | *Peal* (Static) | Bellmere | — |
 | 11 | Kestrill | Kestrel with kite-tail streamers | Ga | Show-off | Striker | *Stoop* (priority +1) | Cindertop | — |
-| 12 | Thistuft | Thistle-seed puff with tiny feet | Ga/Bl | Anxious | Support | *Drift Seed* | Fernhollow | branch: Gust tile → Galeburr; Thicket → Burrhound (14) |
+| 12 | Thistuft | Thistle-seed puff with tiny feet | Ga/Bl | Anxious | Support | *Drift Seed* | Fernhollow | branch at 14: ripens by day → Galeburr; at dawn, dusk or night → Burrhound |
 | 13 | Galeburr | Spinning seed-pod pinwheel | Ga | Restless | Striker | *Whirl* | — | — |
 | 14 | Burrhound | Burr-coated hound that sticks to things | Bl | Loyal | Bulwark | *Clingcoat* | — | — |
 | 15 | Ashwick | Smouldering newt in cooling vents | Em/St | Grumpy | Weaver | *Vent Hiss* | Cindertop | — |

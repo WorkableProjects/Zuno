@@ -39,6 +39,8 @@ export interface KwSave {
   flags: string[];
   quests: Record<string, number>;
   seals: number;
+  /** Steps left on a Quiet Bell. */
+  quietSteps: number;
   rngSeed: number;
   nextUid: number;
   settings: KwSettings;
@@ -75,6 +77,7 @@ export function newSave(name: string, slot: number, opts: { look?: number; diffi
     flags: [],
     quests: {},
     seals: 0,
+    quietSteps: 0,
     rngSeed: (opts.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
     nextUid: 1,
     settings: { textSpeed: "normal", battleAnim: "full", sfx: true, touchSide: "right" },

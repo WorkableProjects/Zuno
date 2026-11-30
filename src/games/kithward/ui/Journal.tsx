@@ -6,7 +6,7 @@ import { itemById } from "../data/items";
 import { KITH } from "../data/kith";
 import { displayName, statsOf } from "../kith/instance";
 import { download, exportFileName, exportText } from "../persist/kwSave";
-import type { KwSave } from "../state/save";
+import { addItem, type KwSave } from "../state/save";
 import type { SaveStatus } from "../KithwardPlay";
 
 /** Small journal glyph + word for save state (TECHNICAL_PLAN §5). */
@@ -88,7 +88,7 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
                   const e = save.fieldbook[sp.id];
                   return (
                     <li key={sp.id} className="kw-card">
-                      <img className="kw-sprite" src={e?.seen ? spriteDataUrl(KITH_SPRITES[sp.id].front, 1, undefined, "", sp.id) : spriteDataUrl(KITH_SPRITES[sp.id].front, 1, REMAPS.silhouette, "sil", sp.id)} width={48} height={48} alt="" />
+                      <img className="kw-sprite" src={e?.seen ? spriteDataUrl((KITH_SPRITES[sp.id] ?? KITH_SPRITES.pebbit).front, 1, undefined, "", sp.id) : spriteDataUrl((KITH_SPRITES[sp.id] ?? KITH_SPRITES.pebbit).front, 1, REMAPS.silhouette, "sil", sp.id)} width={48} height={48} alt="" />
                       <div><b>{e?.seen ? sp.name : "???"}</b>{e?.seen && <p className="kw-muted">{sp.fieldbook}</p>}{e?.seen && <small>Wants: {sp.wants.join(", ")} · Taste: {sp.taste}</small>}</div>
                     </li>
                   );
@@ -98,7 +98,14 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
           )}
           {tab === "bag" && (
             <ul className="kw-list">
-              {Object.entries(save.bag).map(([id, n]) => <li key={id}><b>{itemById(id)?.name}</b> ×{n} <small className="kw-muted">{itemById(id)?.text}</small></li>)}
+              {Object.entries(save.bag).map(([id, n]) => (
+                <li key={id}>
+                  <b>{itemById(id)?.name}</b> ×{n} <small className="kw-muted">{itemById(id)?.text}</small>
+                  {itemById(id)?.effect.kind === "quiet" && <button className="kw-btn" onClick={() => { save.quietSteps = 300; addItem(save, id, -1); onChange(); }}>Ring it</button>}
+                  {(itemById(id)?.effect.kind === "heal" || itemById(id)?.effect.kind === "cure" || itemById(id)?.effect.kind === "verve") && <FieldUse save={save} id={id} onChange={onChange} />}
+                </li>
+              ))}
+              {save.quietSteps > 0 && <li className="kw-muted">Quiet Bell: {save.quietSteps} steps left.</li>}
               <li>Coins: {save.coins}</li>
             </ul>
           )}
@@ -149,5 +156,28 @@ function Settings({ save, onChange }: { save: KwSave; onChange: () => void }) {
       <button className="kw-btn" onClick={() => void document.querySelector(".kw-root")?.requestFullscreen?.().catch(() => {})}>Fullscreen</button>
       <p className="kw-muted">Motion, text size, contrast and colour-blind mode follow Zuno. Change them in Zuno Settings.</p>
     </div>
+  );
+}
+
+/** Use a tonic or cure from the bag on a party kith. */
+function FieldUse({ save, id, onChange }: { save: KwSave; id: string; onChange: () => void }) {
+  const [open, setOpen] = useState(false);
+  const it = itemById(id)!;
+  if (!open) return <button className="kw-btn" onClick={() => setOpen(true)}>Use on…</button>;
+  return (
+    <span className="kw-row">
+      {save.party.map((k) => (
+        <button key={k.uid} className="kw-btn" onClick={() => {
+          const st = statsOf(k);
+          if (it.effect.kind === "heal") k.hp = Math.min(st.hp, k.hp + it.effect.hp);
+          else if (it.effect.kind === "verve") k.verve = Math.min(st.verve, k.verve + Math.ceil(st.verve * it.effect.frac));
+          else if (it.effect.kind === "cure" && (it.effect.status === "all" || k.status === it.effect.status)) k.status = null;
+          addItem(save, id, -1);
+          setOpen(false);
+          onChange();
+        }}>{displayName(k)} {k.hp}/{statsOf(k).hp}</button>
+      ))}
+      <button className="kw-btn" onClick={() => setOpen(false)}>Cancel</button>
+    </span>
   );
 }

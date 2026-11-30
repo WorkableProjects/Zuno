@@ -30,7 +30,8 @@ describe("Kithward content tables", () => {
       const b = k.base;
       const total = b.hp + b.atk + b.grd + b.wit + b.spi + b.spd + b.verve;
       expect(total).toBeGreaterThanOrEqual(280);
-      expect(total).toBeLessThanOrEqual(540);
+      expect(total).toBeLessThanOrEqual(k.rarity === "boss" ? 600 : 540);
+      for (const r of k.ripens ?? []) expect(species.has(r.to), `${k.id} → ${r.to}`).toBe(true);
       expect(b.verve).toBeGreaterThanOrEqual(20);
       expect(k.name.length).toBeLessThanOrEqual(12);
       expect(k.fieldbook.length).toBeLessThanOrEqual(180);
@@ -222,5 +223,10 @@ describe("Kithward Trial 1 balance (seeded sims)", () => {
   });
   it("Pim is a fair first fight for every starter", () => {
     for (const st of ["cindle", "mossbun", "rillet"]) expect(trialWinRate("pim-1", [[st, 6]], 100)).toBeGreaterThan(0.6);
+  });
+});
+describe("Kithward learnsets", () => {
+  it("have no duplicate moves", () => {
+    for (const k of KITH) expect(new Set(k.learnset.map((l) => l.move)).size, k.id).toBe(k.learnset.length);
   });
 });

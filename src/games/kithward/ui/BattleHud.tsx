@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { createPortal } from "react-dom";
 import { affinityIcon, statusIcon } from "../art/icons";
 import { spriteDataUrl } from "../art/sprite";
-import { fighterAt, foeActions, liveSlots, needsReplace, predictedOrder, readWant, replace, resolveTurn, STATUS_NAMES, usableMoves, verveCost, type Action, type BEvent, type Battle, type SlotRef } from "../battle/battle";
+import { weaveName, fighterAt, foeActions, liveSlots, needsReplace, predictedOrder, readWant, replace, resolveTurn, STATUS_NAMES, usableMoves, verveCost, type Action, type BEvent, type Battle, type SlotRef } from "../battle/battle";
 import { applyOutcome, type Outcome } from "../battle/rewards";
 import { effectiveness } from "../data/affinities";
 import { itemById } from "../data/items";
@@ -184,9 +184,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
     const tf = t ? fighterAt(b, t) : null;
     if (!m || !tf || m.power === 0) return null;
     const e = effectiveness(m.affinity, speciesById(tf.k.species)?.affinities ?? []);
-    const tile = b.sides[1].tile?.id;
-    const weave = !!tile && !!m.tile && tile !== m.tile;
-    return { e, weave };
+    return { e, weave: weaveName(b.sides[t!.side].tile?.id, m) };
   };
 
   const order = useMemo(() => (mode.m === "playing" || mode.m === "end" ? [] : predictedOrder(b, picks)), [b, picks, mode]);
@@ -243,7 +241,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
                 {m.affinity !== "none" ? <img className="kw-glyph" src={spriteDataUrl(affinityIcon(m.affinity), 1, undefined, "", `aff-${m.affinity}`)} width={12} height={12} alt="" /> : <span className="kw-glyph">—</span>}
                 <span>{verveCost(curF, m)}V</span>
                 <span>{m.power || "–"}</span>
-                <span className="kw-eff">{ef ? (ef.e > 1 ? "▲" : ef.e < 1 ? "▼" : "—") : ""}{ef?.weave ? " Weave!" : ""}</span>
+                <span className="kw-eff">{ef ? (ef.e > 1 ? "▲" : ef.e < 1 ? "▼" : "—") : ""}{ef?.weave ? ` Weave: ${ef.weave}!` : ""}</span>
               </button>
             );
           })}
@@ -411,6 +409,7 @@ function Victory({ b, save, outcome, learn, setLearn, onDone }: { b: Battle; sav
             );
           })}
         </ul>
+        {outcome.ripened.map((r) => <p key={r.uid} className="kw-ripen"><b>{speciesById(r.from)?.name} ripens into {speciesById(r.to)?.name}.</b></p>)}
         {pending && pk ? (
           <div className="kw-page">
             <p>{displayName(pk)} wants to learn <b>{moveById(pending.move)?.name}</b>, but knows four moves. Forget one?</p>

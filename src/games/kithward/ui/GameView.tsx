@@ -18,6 +18,7 @@ import { Starter } from "./Starter";
 import { Touch } from "./Touch";
 import { BattleHud } from "./BattleHud";
 import { sfx } from "../audio/kwSfx";
+import { SKILL_TEXT } from "../world/fieldSkills";
 import { drawBattle, newAnim, type StageAnim } from "./battleStage";
 import { startBattle, trainerTeam, type Battle } from "../battle/battle";
 
@@ -266,9 +267,15 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         for (const e of ev) {
           if (e.type === "step") {
             save.phaseSteps++;
+            if (save.quietSteps > 0) save.quietSteps--;
             continue;
           }
           if (e.type === "bump") {
+            const need = w.gateAhead();
+            if (need && !overlayRef.current) {
+              void say({ pages: [`A ${need[0].toUpperCase() + need.slice(1)} kith at level 8 or higher could ${SKILL_TEXT[need as "tide"]}.`] });
+              break;
+            }
             if (w.frame % 16 === 0) sfx("bump", save);
             continue;
           }

@@ -217,6 +217,7 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
   s.quests = {};
   if (isObj(r.quests)) for (const [q, n] of Object.entries(r.quests)) if (typeof n === "number" && Number.isFinite(n)) s.quests[q] = Math.floor(n);
   s.seals = Math.floor(num(r.seals, 0, 0, 5));
+  s.quietSteps = Math.floor(num(r.quietSteps, 0, 0, 300));
   s.rngSeed = Math.floor(num(r.rngSeed, s.rngSeed, 0, 2 ** 32 - 1)) >>> 0;
   if (isObj(r.settings)) {
     const st = r.settings;

@@ -10,6 +10,26 @@ export const ITEMS: Item[] = [
   { id: "verve-tonic", name: "Verve Tea", pocket: "snacks", price: 150, sell: 75, use: "both", effect: { kind: "verve", frac: 0.5 }, text: "Restores half of a kith's Verve." },
   { id: "panacea", name: "Panacea", pocket: "cures", price: 250, sell: 125, use: "both", effect: { kind: "cure", status: "all" }, text: "Cures any status." },
   { id: "wardens-lantern", name: "Warden's Lantern", pocket: "keepsakes", price: 0, sell: 0, use: "key", effect: { kind: "key" }, text: "Your teacher's lantern. Its light shows a kith's Want." },
+  // Phase 2
+  { id: "braided-knot", name: "Braided Knot", pocket: "knots", price: 600, sell: 300, use: "battle", effect: { kind: "knot", mult: 1.3 }, text: "Three cords braided tight. Kith trust it more readily." },
+  { id: "silver-knot", name: "Silver Knot", pocket: "knots", price: 1500, sell: 750, use: "battle", effect: { kind: "knot", mult: 1.7 }, text: "A knot with silver thread. Hard to refuse." },
+  { id: "heartknot", name: "Heartknot", pocket: "knots", price: 0, sell: 0, use: "battle", effect: { kind: "knot", mult: 1, heart: true }, text: "Woven by a Warden. Works as if the kith fully trusted you." },
+  { id: "feast", name: "Hearth Feast", pocket: "snacks", price: 200, sell: 100, use: "battle", effect: { kind: "snack", taste: "any" }, text: "A little of everything. Every kith's favourite." },
+  { id: "tonic-plus", name: "Strong Tonic", pocket: "snacks", price: 300, sell: 150, use: "both", effect: { kind: "heal", hp: 60 }, text: "Restores 60 HP." },
+  { id: "tonic-full", name: "Kettle Tonic", pocket: "snacks", price: 800, sell: 400, use: "both", effect: { kind: "heal", hp: 9999 }, text: "Restores all HP." },
+  { id: "cool-salve", name: "Cool Salve", pocket: "cures", price: 80, sell: 40, use: "both", effect: { kind: "cure", status: "scorch" }, text: "Cures Scorch." },
+  { id: "dry-cloth", name: "Dry Cloth", pocket: "cures", price: 80, sell: 40, use: "both", effect: { kind: "cure", status: "soak" }, text: "Cures Soak." },
+  { id: "calm-tea", name: "Calm Tea", pocket: "cures", price: 80, sell: 40, use: "both", effect: { kind: "cure", status: "jitter" }, text: "Cures Jitter." },
+  { id: "wake-bell", name: "Wake Bell", pocket: "cures", price: 80, sell: 40, use: "both", effect: { kind: "cure", status: "drowsy" }, text: "Cures Drowsy." },
+  { id: "pruning-knife", name: "Pruning Knife", pocket: "cures", price: 80, sell: 40, use: "both", effect: { kind: "cure", status: "rooted" }, text: "Cures Rooted." },
+  { id: "quiet-bell", name: "Quiet Bell", pocket: "cures", price: 350, sell: 175, use: "field", effect: { kind: "quiet", steps: 300 }, text: "Wild kith within 6 tiles turn away for 300 steps." },
+  { id: "ember-charm", name: "Ember Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "ember" }, text: "Held: Ember moves hit 10% harder." },
+  { id: "tide-charm", name: "Tide Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "tide" }, text: "Held: Tide moves hit 10% harder." },
+  { id: "bloom-charm", name: "Bloom Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "bloom" }, text: "Held: Bloom moves hit 10% harder." },
+  { id: "gale-charm", name: "Gale Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "gale" }, text: "Held: Gale moves hit 10% harder." },
+  { id: "stone-charm", name: "Stone Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "stone" }, text: "Held: Stone moves hit 10% harder." },
+  { id: "hum-charm", name: "Hum Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "hum" }, text: "Held: Hum moves hit 10% harder." },
+  { id: "trial-seal", name: "Trial Seals", pocket: "keepsakes", price: 0, sell: 0, use: "key", effect: { kind: "key" }, text: "The seals of the Waystone Trials you have passed." },
 ];
 
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
