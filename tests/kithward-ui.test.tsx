@@ -68,3 +68,16 @@ describe("Kithward save migration v1", () => {
     expect(ok.ok && ok.save.area === "mill-run" && ok.save.pos.join()).toBe("12,6");
   });
 });
+
+describe("Kithward audio", () => {
+  it("every slice kith has a cry, SFX never throw without audio, and the theme track is wired", async () => {
+    const { CRY_SPECIES, sfx, cry } = await import("../src/games/kithward/audio/kwSfx");
+    const { KITH } = await import("../src/games/kithward/data/kith");
+    for (const k of KITH) expect(CRY_SPECIES).toContain(k.id);
+    expect(() => { sfx("hit"); cry("cindle"); }).not.toThrow();
+    const { isSoundTheme } = await import("../src/lib/audio");
+    expect(isSoundTheme("kithward")).toBe(true);
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/lib/audio.ts", "utf8")).toContain('kithward: ["Kithward.mp3"]');
+  });
+});

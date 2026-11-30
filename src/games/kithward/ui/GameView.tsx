@@ -17,6 +17,7 @@ import { Dialogue, type DialogueView } from "./Dialogue";
 import { Starter } from "./Starter";
 import { Touch } from "./Touch";
 import { BattleHud } from "./BattleHud";
+import { sfx } from "../audio/kwSfx";
 import { drawBattle, newAnim, type StageAnim } from "./battleStage";
 import { startBattle, trainerTeam, type Battle } from "../battle/battle";
 
@@ -152,6 +153,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
       inputRef.current.releaseAll();
       try {
         if (e.type === "warp") {
+          sfx("warp", save);
           w.enter(e.warp.to, e.warp.spawn, e.warp.facing);
           setArea(e.warp.to);
           hooksRef.current.autosave("warp");
@@ -160,6 +162,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         else if (e.type === "trigger") await runDialogue(e.dialogue);
         else if (e.type === "trainer") {
           setExclaim({ x: e.npc.x, y: e.npc.y });
+          sfx("exclaim", save);
           await new Promise((r) => setTimeout(r, isReducedMotion() ? 150 : 600));
           setExclaim(null);
           await runDialogue(e.npc.def.dialogue);
@@ -167,6 +170,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           const it = w.map.def.items[e.index];
           setFlag(save, it.flag);
           addItem(save, it.item, it.n);
+          sfx("item", save);
           await say({ pages: [`Found ${itemById(it.item)?.name ?? "something"}${it.n > 1 ? ` ×${it.n}` : ""}.`] });
           onChange();
         } else if (e.type === "object") {
@@ -263,7 +267,10 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
             save.phaseSteps++;
             continue;
           }
-          if (e.type === "bump") continue;
+          if (e.type === "bump") {
+            if (w.frame % 16 === 0) sfx("bump", save);
+            continue;
+          }
           void handleRef.current(e);
           break;
         }

@@ -14,7 +14,7 @@ import { takeItem, type KwSave } from "../state/save";
 import { isReducedMotion } from "../../../lib/reducedMotion";
 import type { StageAnim } from "./battleStage";
 import { Bar } from "./Journal";
-import { sfx } from "../audio/kwSfx";
+import { cry, sfx } from "../audio/kwSfx";
 
 type Mode = { m: "intro" } | { m: "choose" } | { m: "target"; move: string } | { m: "bag" } | { m: "bagTarget"; item: string } | { m: "knot" } | { m: "swap" } | { m: "replace" } | { m: "playing" } | { m: "end"; outcome: Outcome };
 
@@ -46,6 +46,8 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
     setMsg(intro + tip);
     setLog([intro + tip]);
     anim.current.wipe = 30;
+    const lead = fighterAt(b, { side: 1, slot: 0 });
+    if (lead) window.setTimeout(() => cry(lead.k.species, save), 500);
     const id = window.setTimeout(() => startChoose(), (tip ? 2600 : 1100) * speed);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
