@@ -74,14 +74,17 @@ export function drawWorld(g: CanvasRenderingContext2D, world: World, save: KwSav
       let art = TILE_KINDS[kind].art;
       if (art === "waystone_top" && hasFlag(save, "story.seal1")) art = "waystone_top_lit";
       const obj = kind === "lantern" ? m.def.objects.find((ob) => ob.at[0] === x && ob.at[1] === y && ob.id.startsWith("lantern")) : undefined;
-      const r = obj && !lit(obj.id) ? REMAPS.night : remap;
+      const unlit = !!obj && !lit(obj.id);
+      const prop = indoor && (kind === "lantern" || kind === "sign" || kind === "waystone_top" || kind === "waystone_base");
+      const r = prop ? { ...REMAPS.onStone, ...(unlit ? REMAPS.unlit : {}) } : unlit ? REMAPS.unlit : remap;
+      const rKey = prop ? (unlit ? "stone-unlit" : "stone") : unlit ? "unlit" : rid;
       let tf = tileFrame(art, frame, o.still);
       if (art === "tallgrass") {
         const rs = world.rustle;
         const near = rs && rs[0] === x && rs[1] === y && Math.abs(x - world.player.x) + Math.abs(y - world.player.y) <= 4;
         tf = (VALLEY_TILES.tallgrass as SpriteDef[])[near && !o.still ? Math.floor(frame / 6) % 2 : 0];
       }
-      blit(g, tf, x * TILE - cam.x, y * TILE - cam.y, r, obj && !lit(obj.id) ? "night" : rid);
+      blit(g, tf, x * TILE - cam.x, y * TILE - cam.y, r, rKey);
     }
   // Items: a tied paper bundle; hidden ones only sparkle when near (every ~6 s).
   for (const it of m.def.items) {

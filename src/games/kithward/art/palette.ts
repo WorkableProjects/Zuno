@@ -44,6 +44,10 @@ export const REMAPS = {
   faint: { ...ALL_TO("night1"), ink: "night0", pure: "night2", paper0: "night2", lamp3: "night2", stone3: "night2", water3: "night2", leaf3: "night2" } as Remap,
   /** Lamplit variant: warm the mid-tones toward lamp light. */
   lamplit: { stone1: "lamp1", stone2: "lamp2", water1: "lamp1", water2: "lamp2", leaf1: "lamp1", leaf2: "lamp2", bloom1: "lamp1", hum1: "lamp1", earth2: "lamp2", paper1: "lamp3" } as Remap,
+  /** An unlit lantern: flame colours go cold stone. */
+  unlit: { lamp1: "stone0", lamp2: "stone1", lamp3: "stone2" } as Remap,
+  /** Outdoor props placed indoors: their grass base reads as flagstone. */
+  onStone: { leaf0: "stone0", leaf1: "stone1", leaf2: "stone2", leaf3: "stone3" } as Remap,
   /** Time of day, applied to the world (not the UI). Day is identity. */
   dawn: { leaf3: "lamp3", water3: "bloom2", stone3: "paper0", paper0: "lamp3" } as Remap,
   day: {} as Remap,

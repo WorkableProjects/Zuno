@@ -61,6 +61,8 @@ export type WorldEvent =
 
 export interface WorldInput {
   dir: Dir | null;
+  /** A direction newly pressed this frame (input buffering uses presses, not holds). */
+  pressed?: Dir | null;
   run: boolean;
   confirm: boolean;
 }
@@ -186,7 +188,7 @@ export class World {
     const p = this.player;
     if (p.move) {
       p.move.t++;
-      if (input.dir && p.move.n - p.move.t < BUFFER_FRAMES) this.queued = input.dir;
+      if (input.pressed && p.move.n - p.move.t < BUFFER_FRAMES) this.queued = input.pressed;
       if (p.move.t < p.move.n) return;
       p.move = null;
       this.save.pos = [p.x, p.y];

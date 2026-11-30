@@ -260,7 +260,8 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           return;
         }
         const dir = input.dir();
-        const ev = w.update({ dir, run: input.isHeld("run") || (!!dir && input.isHeld("back")), confirm: input.pressed.has("confirm") });
+        const pressed = (["up", "down", "left", "right"] as const).find((d) => input.pressed.has(d)) ?? null;
+        const ev = w.update({ dir, pressed, run: input.isHeld("run") || (!!dir && input.isHeld("back")), confirm: input.pressed.has("confirm") });
         input.endFrame();
         for (const e of ev) {
           if (e.type === "step") {

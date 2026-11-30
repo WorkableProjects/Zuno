@@ -193,3 +193,20 @@ describe("Kithward wanderers", () => {
     expect(w.rustle).toBeNull();
   });
 });
+
+describe("Kithward input feel", () => {
+  it("a short tap moves one tile; a press near the end of a step queues the next", () => {
+    const s = newSave("A", 1);
+    s.flags.push("story.intro");
+    s.pos = [5, 6];
+    s.facing = "right";
+    const w = new World(s);
+    run(w, { ...idle, dir: "right" }, 6);
+    run(w, idle, 20);
+    expect(w.player.x).toBe(6);
+    run(w, { ...idle, dir: "right" }, 6);
+    w.update({ ...idle, dir: "right", pressed: "right" });
+    run(w, idle, 30);
+    expect(w.player.x).toBe(8);
+  });
+});
