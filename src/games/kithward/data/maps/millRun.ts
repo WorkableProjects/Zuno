@@ -25,7 +25,7 @@ export const MILL_RUN: MapDef = {
     "h.....T..........hh.............*.....hh",
     "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
   ],
-  warps: [{ at: [0, 6], to: "brookfield", spawn: [22, 7], facing: "left" }],
+  warps: [{ at: [0, 6], to: "brookfield", spawn: [22, 7], facing: "left" }, { at: [39, 6], to: "lantern-ford", spawn: [1, 8], facing: "right" }],
   signs: [
     { at: [6, 4], text: "Mill Run. Kith graze the long grass. Walk into one to meet it." },
     { at: [36, 7], text: "Lantern Ford lies past the ford. The water runs deep: a Tide kith could find the way." },
@@ -45,5 +45,5 @@ export const MILL_RUN: MapDef = {
     { zone: [[22, 8], [28, 10]], table: "mill-run", max: 1 },
   ],
   triggers: [],
-  gates: [{ at: [37, 6], needs: "tide" }],
+  gates: [{ at: [37, 6], needs: "tide" }, { at: [38, 6], needs: "tide" }, { at: [39, 6], needs: "tide" }],
 };

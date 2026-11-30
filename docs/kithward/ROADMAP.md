@@ -29,6 +29,14 @@ Order matters; each step ends with tests green and `npm run build` passing.
 - Balance sims; save migration to v2 if Phase 1 shape changed.
 **Exit gate:** full QA matrix pass; accessibility audit; perf ≥ 55 fps on a 2019 Chromebook.
 
+**Progress (in order of delivery):**
+- Done: all 21 kith (data, sprites, cries, ripening incl. the Thistuft branch), 68 moves, 27 items, 6 Wants, 6 tiles,
+  4 Weaves, 6 statuses, held charms, field skills and gates, Quiet Bell, Hearth shop with stock by seals, dialogue choices,
+  Lantern Ford + its Hearth + Trial 2 (Ama Reed, two students, flooded hall) and Pim's second battle, balance sims for Trial 2.
+- Next: Reedmarsh, Bellmere (Trial 3), Fernhollow, Gloamcave (Ember darkness), Saltreach (Trial 4), Cindertop (Emberhulk),
+  Skyrest (Trial 5 + finale); Detail, Commons, Map and Quests screens; Place Healing; Lamplit hunting; remaining 3 Vista
+  scenes; accessibility pass; difficulty-change UI.
+
 ## Phase 3 — Expansion (candidates)
 New region (Saltreach coast), +25 kith, unripening, kith bonds, rematch gauntlet, weather, post-game Hollow Heart arc,
 illustrated portraits. Online trading: **not planned** (no compelling reason; Zuno saves are local).

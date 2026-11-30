@@ -98,3 +98,20 @@ describe("Kithward field skills and Quiet Bell", () => {
     expect(w.gateAhead()).toBeNull();
   });
 });
+
+describe("Kithward Trial 2 balance (seeded sims)", () => {
+  it("Ama Reed at the level cap: winnable on average, Gentle comfortable", async () => {
+    const { trialWinRate } = await import("./kithwardSim");
+    const teams: Array<Array<[string, number]>> = ["hedgeloaf", "weirling", "lanthorn"].flatMap((st) => ["sodwump", "thistuft"].map((x) => [[st, 18], [x, 17], ["fogsnout", 16]] as Array<[string, number]>));
+    const std = teams.map((t) => trialWinRate("ama-2", t, 60));
+    const avg = std.reduce((a, b) => a + b, 0) / std.length;
+    expect(avg).toBeGreaterThan(0.55);
+    expect(avg).toBeLessThan(0.95);
+    const gentle = teams.map((t) => trialWinRate("ama-2", t, 60, "gentle"));
+    expect(gentle.reduce((a, b) => a + b, 0) / gentle.length).toBeGreaterThanOrEqual(0.85);
+  });
+  it("Pim's second fight is fair for every starter", async () => {
+    const { trialWinRate } = await import("./kithwardSim");
+    for (const st of ["cindle", "mossbun", "rillet"]) expect(trialWinRate("pim-2", [[st, 13], ["pebbit", 11]], 80), st).toBeGreaterThan(0.3);
+  });
+});

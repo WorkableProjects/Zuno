@@ -16,6 +16,8 @@ import { KithwardVista } from "../KithwardVista";
 import { Dialogue, type DialogueView } from "./Dialogue";
 import { Starter } from "./Starter";
 import { Touch } from "./Touch";
+import { Shop } from "./Shop";
+import { trainerById } from "../data/trainers";
 import { BattleHud } from "./BattleHud";
 import { sfx } from "../audio/kwSfx";
 import { SKILL_TEXT } from "../world/fieldSkills";
@@ -32,7 +34,7 @@ export interface GameHooks {
 }
 export type BattleRequest = { kind: "trainer"; trainerId: string } | { kind: "wild"; species: string; level: number; partner?: { species: string; level: number } };
 
-type Overlay = { kind: "dialogue"; view: DialogueView; done: () => void } | { kind: "starter" } | null;
+type Overlay = { kind: "dialogue"; view: DialogueView; done: (next?: string) => void } | { kind: "starter" } | { kind: "shop"; done: () => void } | null;
 
 const LANTERN_ORDER = ["lantern-w", "lantern-e", "lantern-h"];
 
@@ -56,7 +58,11 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const world = worldRef.current;
   const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
 
-  const say = useCallback((view: DialogueView): Promise<void> => new Promise((res) => setOverlay({ kind: "dialogue", view, done: () => { setOverlay(null); res(); } })), []);
+  const say = useCallback(
+    (view: DialogueView): Promise<string | undefined> =>
+      new Promise((res) => setOverlay({ kind: "dialogue", view, done: (next?: string) => { setOverlay(null); res(next); } })),
+    [],
+  );
 
   const [battle, setBattle] = useState<{ id: number; b: Battle; done: (r: Battle["result"]) => void } | null>(null);
   const battleIds = useRef(0);
@@ -104,10 +110,14 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
       while (next) {
         const node = resolveNode(save, next);
         if (!node) return;
-        await say({ speaker: node.speaker, pages: node.text });
+        const picked = await say({ speaker: node.speaker, pages: node.text, choices: node.choices });
         for (const f of node.sets ?? []) setFlag(save, f);
-        next = node.next;
+        next = picked ?? node.next;
         const act = node.action;
+        if (act === "shop") {
+          await new Promise<void>((res) => setOverlay({ kind: "shop", done: () => { setOverlay(null); res(); } }));
+          hooksRef.current.autosave("shop");
+        }
         if (act === "heal") {
           save.party.forEach(heal);
           hooksRef.current.autosave("heal");
@@ -132,11 +142,9 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           const r = await fight({ kind: "trainer", trainerId: tid });
           if (r === "won") {
             setFlag(save, `trainer.${tid}`);
-            if (tid === "pim-1") next = "mr.pim.won";
-            if (tid === "bryn-1") {
-              next = "w1.bryn.won";
-              save.seals = Math.max(save.seals, 1);
-            }
+            const tr = trainerById(tid);
+            if (tr?.won) next = tr.won;
+            if (tr?.seal) save.seals = Math.max(save.seals, tr.seal);
           } else if (r === "lost") next = "defeat";
           world.refreshNpcs();
         }
@@ -314,7 +322,8 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           {toast && <div className="kw-areatoast" role="status">{toast}</div>}
           {!battle && <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}</span>}
           {!battle && save.party.some((k) => k.hp < statsOf(k).hp * 0.25) && <span className="kw-lowhp" role="img" aria-label="A kith in your party is badly hurt">♥</span>}
-          {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} speed={save.settings.textSpeed} onDone={overlay.done} />}
+          {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} speed={save.settings.textSpeed} onDone={() => overlay.done()} onChoice={(n) => overlay.done(n)} />}
+          {overlay?.kind === "shop" && <Shop save={save} onClose={overlay.done} />}
           {overlay?.kind === "starter" && <Starter onPick={(id) => pickStarter.current(id)} />}
           {battle && <BattleHud bar={barEl} key={battle.id} b={battle.b} save={save} anim={anim} frame={() => frameRef.current} onEnd={(r) => battle.done(r)} />}
         </div>
