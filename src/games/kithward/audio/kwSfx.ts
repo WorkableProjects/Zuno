@@ -84,6 +84,22 @@ const CRIES: Record<string, { f: number; type: OscillatorType; slide: number; le
   rillet: { f: 880, type: "sine", slide: -440, len: 0.1, chirps: 3 },
   pebbit: { f: 200, type: "square", slide: 40, len: 0.08, chirps: 2 },
   sodwump: { f: 120, type: "triangle", slide: -30, len: 0.4, chirps: 1 },
+  lanthorn: { f: 440, type: "triangle", slide: 160, len: 0.18, chirps: 2 },
+  hedgeloaf: { f: 240, type: "sine", slide: -40, len: 0.3, chirps: 1 },
+  weirling: { f: 700, type: "sine", slide: -300, len: 0.12, chirps: 3 },
+  cairnback: { f: 150, type: "square", slide: 30, len: 0.14, chirps: 2 },
+  hummoth: { f: 520, type: "sine", slide: 0, len: 0.5, chirps: 1 },
+  belfry: { f: 784, type: "triangle", slide: 0, len: 0.45, chirps: 2 },
+  kestrill: { f: 1400, type: "square", slide: -500, len: 0.08, chirps: 3 },
+  thistuft: { f: 1100, type: "sine", slide: 300, len: 0.07, chirps: 2 },
+  galeburr: { f: 900, type: "triangle", slide: 400, len: 0.1, chirps: 3 },
+  burrhound: { f: 260, type: "square", slide: -80, len: 0.16, chirps: 2 },
+  ashwick: { f: 180, type: "sawtooth", slide: -60, len: 0.25, chirps: 1 },
+  glimmerkoi: { f: 990, type: "sine", slide: -200, len: 0.2, chirps: 2 },
+  fogsnout: { f: 200, type: "sine", slide: -20, len: 0.5, chirps: 1 },
+  quillamp: { f: 760, type: "triangle", slide: 180, len: 0.09, chirps: 3 },
+  rookrattle: { f: 620, type: "square", slide: 0, len: 0.05, chirps: 4 },
+  emberhulk: { f: 70, type: "sawtooth", slide: -20, len: 0.7, chirps: 1 },
 };
 export function cry(species: string, save?: KwSave): void {
   if (save && !save.settings.sfx) return;
