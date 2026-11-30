@@ -7,5 +7,9 @@ const NAMES: Record<string, string> = {
   "lantern-ford": "Lantern Ford",
   "lantern-ford-hearth": "Lantern Ford Hearth",
   "waystone-2": "Lantern Ford Waystone",
+  reedmarsh: "Reedmarsh",
+  bellmere: "Bellmere",
+  "bellmere-hearth": "Bellmere Hearth",
+  "waystone-3": "Bellmere Waystone",
 };
 export const areaName = (id: string): string => NAMES[id] ?? "Hollowvale";

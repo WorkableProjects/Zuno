@@ -27,6 +27,24 @@ export const ENCOUNTERS: EncounterTable[] = [
       { kith: "glimmerkoi", weight: 3, levels: [13, 15], time: ["dusk"] },
     ],
   },
+  {
+    id: "reedmarsh",
+    pair: 0.25,
+    entries: [
+      { kith: "fogsnout", weight: 40, levels: [15, 18] },
+      { kith: "thistuft", weight: 20, levels: [15, 17] },
+      { kith: "hummoth", weight: 35, levels: [15, 18], time: ["dusk", "night"] },
+      { kith: "glimmerkoi", weight: 4, levels: [16, 18], time: ["dusk"] },
+    ],
+  },
+  {
+    id: "bellmere",
+    pair: 0.2,
+    entries: [
+      { kith: "rookrattle", weight: 60, levels: [17, 20] },
+      { kith: "hummoth", weight: 40, levels: [17, 20] },
+    ],
+  },
 ];
 const byId = new Map(ENCOUNTERS.map((e) => [e.id, e]));
 export const encounterById = (id: string) => byId.get(id);

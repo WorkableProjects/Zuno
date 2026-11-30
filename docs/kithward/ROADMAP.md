@@ -32,8 +32,10 @@ Order matters; each step ends with tests green and `npm run build` passing.
 **Progress (in order of delivery):**
 - Done: all 21 kith (data, sprites, cries, ripening incl. the Thistuft branch), 68 moves, 27 items, 6 Wants, 6 tiles,
   4 Weaves, 6 statuses, held charms, field skills and gates, Quiet Bell, Hearth shop with stock by seals, dialogue choices,
-  Lantern Ford + its Hearth + Trial 2 (Ama Reed, two students, flooded hall) and Pim's second battle, balance sims for Trial 2.
-- Next: Reedmarsh, Bellmere (Trial 3), Fernhollow, Gloamcave (Ember darkness), Saltreach (Trial 4), Cindertop (Emberhulk),
+  Lantern Ford + its Hearth + Trial 2 (Ama Reed, two students, flooded hall) and Pim's second battle; Reedmarsh
+  (boardwalks, night Hummoth, Pim leaves the Guild) and Bellmere + its Hearth + Trial 3 (Hollis Bell, Hum-gated lift doors);
+  balance sims for Trials 2 and 3.
+- Next: Fernhollow, Gloamcave (Ember darkness), Saltreach (Trial 4), Cindertop (Emberhulk),
   Skyrest (Trial 5 + finale); Detail, Commons, Map and Quests screens; Place Healing; Lamplit hunting; remaining 3 Vista
   scenes; accessibility pass; difficulty-change UI.
 

@@ -17,6 +17,11 @@ export const TRAINERS: TrainerDef[] = [
   { id: "ford-1", name: "Student Pell", ai: "trainer", party: [{ species: "fogsnout", level: 15 }, { species: "rillet", level: 15 }], reward: 450 },
   { id: "ford-2", name: "Student Rhia", ai: "trainer", party: [{ species: "hummoth", level: 15 }, { species: "fogsnout", level: 16 }], reward: 450 },
   { id: "ama-2", name: "Ama Reed", ai: "warden", party: [{ species: "fogsnout", level: 16 }, { species: "weirling", level: 17 }], reward: 1200, won: "w2.ama.won", seal: 2 },
+  { id: "wyn", name: "Angler Wyn", ai: "trainer", party: [{ species: "fogsnout", level: 18 }, { species: "glimmerkoi", level: 17 }], reward: 500 },
+  { id: "pim-3", name: "Pim", ai: "trainer", party: [{ species: "cairnback", level: 19 }, { species: "galeburr", level: 19 }], reward: 700, won: "rm.pim.won" },
+  { id: "bell-1", name: "Student Orrin", ai: "trainer", party: [{ species: "rookrattle", level: 20 }, { species: "hummoth", level: 20 }], reward: 600 },
+  { id: "bell-2", name: "Student Mae", ai: "trainer", party: [{ species: "belfry", level: 20 }, { species: "thistuft", level: 20 }], reward: 600 },
+  { id: "hollis-3", name: "Hollis Bell", ai: "warden", party: [{ species: "rookrattle", level: 20 }, { species: "belfry", level: 21 }], reward: 1800, won: "w3.hollis.won", seal: 3 },
 ];
 const byId = new Map(TRAINERS.map((t) => [t.id, t]));
 export const trainerById = (id: string) => byId.get(id);
