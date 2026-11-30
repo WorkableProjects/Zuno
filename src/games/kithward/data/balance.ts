@@ -36,7 +36,7 @@ export const BALANCE = {
   exp: { divisor: 7, trainer: 1.4, reserveShare: 0.5, overCap: 0.25, growth: { fast: 0.8, medium: 1, slow: 1.25 } },
   difficulty: { gentle: { exp: 1.3, accord: 1.2 }, standard: { exp: 1, accord: 1 }, wardened: { exp: 1, accord: 1 } },
   /** Soft level cap before each Trial (index = seals earned). */
-  levelCap: [12, 18, 24, 30, 36, 40],
+  levelCap: [10, 18, 24, 30, 36, 40],
   lamplitOdds: 1 / 256,
   phaseSteps: 600,
   defeatCoinLoss: 0.1,
