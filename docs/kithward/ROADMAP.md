@@ -38,6 +38,16 @@ seeded balance sims for every Trial and the boss.
 **Still open before the exit gate:** the manual QA matrix, a full accessibility audit, the 55 fps Chromebook check, and
 playtesting the later areas in a browser (they are covered by map/rule tests only).
 
+## Chapters (direction for everything after Phase 2)
+Kithward ships in **chapters**. The current release (Phases 1–2) is **Chapter 1: Hollowvale**. Later chapters add new
+regions, kith, Trials and story that the player reaches by **carrying over their Chapter 1 save** (party, Commons,
+Fieldbook, bag, coins, seals and flags). Not built yet; notes for when it is:
+- Saves gain a `chapter` field via a normal save migration; a Chapter 1 save opens Chapter 2 at its start point
+  with everything kept. Content IDs stay permanent across chapters (CONTENT_GUIDE), which is what makes carry-over safe.
+- New content is added to the same data tables; chapter gating uses story flags (e.g. `story.finale` unlocks Chapter 2).
+- Level caps, encounter levels and Trials for a new chapter start where Chapter 1 ends (cap 40).
+- Export/import keeps working across chapters; an older-chapter file imports and is offered the newest chapter.
+
 ## Phase 3 — Expansion (candidates)
 New region (Saltreach coast), +25 kith, unripening, kith bonds, rematch gauntlet, weather, post-game Hollow Heart arc,
 illustrated portraits. Online trading: **not planned** (no compelling reason; Zuno saves are local).
