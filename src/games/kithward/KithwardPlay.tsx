@@ -5,6 +5,9 @@ import { listSlots, loadSave, migrateSave, writeSave, type SlotInfo } from "./pe
 import type { KwSave } from "./state/save";
 import { NewGame, Slots, Title, type Pending } from "./ui/screens/Front";
 import { KithwardVista } from "./KithwardVista";
+import { GameView } from "./ui/GameView";
+import { Journal, SaveGlyph } from "./ui/Journal";
+import { useBattleLayer } from "./ui/useBattleLayer";
 import "./kithward.css";
 
 interface Props {
@@ -70,6 +73,30 @@ export function KithwardPlay({ file, onExit }: Props) {
     };
   }, []);
 
+  const [journal, setJournal] = useState(false);
+  const [, setTick] = useState(0);
+  const timer = useRef<number | null>(null);
+  const lastAuto = useRef(0);
+  /** Debounced autosave; never mid-battle (battles call it only after they end). */
+  const autosave = useCallback((_why: string) => {
+    setStatus((st) => (st.kind === "error" ? st : { kind: "unsaved" }));
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      lastAuto.current = Date.now();
+      void persist();
+    }, 400);
+  }, [persist]);
+  // Every 2 minutes of play.
+  useEffect(() => {
+    if (view.name !== "game") return;
+    const id = window.setInterval(() => autosave("timer"), 120_000);
+    return () => {
+      window.clearInterval(id);
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, [view.name, autosave]);
+  const { node: battle, run: runBattle } = useBattleLayer(save, autosave);
+
   const play = (s: KwSave, n: string[] = []) => {
     setSave(s);
     setNotes([...n, ...s.notices]);
@@ -93,14 +120,26 @@ export function KithwardPlay({ file, onExit }: Props) {
       {view.name === "slots" && <Slots pending={pending} clearPending={() => setPending(null)} onPlay={play} onNew={(slot) => setView({ name: "new", slot })} onBack={() => setView({ name: "title" })} />}
       {view.name === "new" && <NewGame slot={view.slot} onBegin={(s) => play(s)} onBack={() => setView({ name: "slots" })} />}
       {view.name === "game" && save && (
-        <div className="kw-front">
-          <div className="kw-panel is-primary" role="status">
-            <h2>{save.name}'s journal</h2>
-            {notes.map((n) => <p key={n} className="kw-muted">{n}</p>)}
-            <p className="kw-muted">{status.kind === "error" ? status.error : "The valley is still being drawn."}</p>
-            <button className="kw-btn" onClick={async () => { await persist(); setSave(null); setView({ name: "title" }); }}>Save and quit to title</button>
-          </div>
-        </div>
+        <>
+          <GameView
+            save={save}
+            paused={journal || !!battle}
+            onChange={() => setTick((t) => t + 1)}
+            hooks={{ autosave, menu: () => setJournal(true), saveStatus: <SaveGlyph status={status} />, battle: runBattle }}
+          />
+          {journal && (
+            <Journal
+              save={save}
+              notes={notes}
+              status={status}
+              onClose={() => setJournal(false)}
+              onSave={() => void persist()}
+              onQuit={async () => { await persist(); setJournal(false); setSave(null); setView({ name: "title" }); }}
+              onChange={() => setTick((t) => t + 1)}
+            />
+          )}
+          {battle}
+        </>
       )}
     </div>
   );

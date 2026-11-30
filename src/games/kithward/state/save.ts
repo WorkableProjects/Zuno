@@ -49,7 +49,7 @@ export interface KwSave {
 
 export const LOOKS = ["Moss cloak", "Lamp coat", "River smock", "Ash jacket", "Bell scarf", "Fern hood"] as const;
 export const NAME_MAX = 12;
-export const START = { area: "brookfield", pos: [9, 9] as [number, number], facing: "down" as Dir };
+export const START = { area: "brookfield", pos: [4, 4] as [number, number], facing: "down" as Dir };
 export const MEADOW_SIZE = 30;
 export const PARTY_MAX = 6;
 

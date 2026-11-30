@@ -1,0 +1,33 @@
+import type { DialogueNode } from "./types";
+
+/** Brookfield, Mill Run, Hearth and Trial 1. Voice: plain, warm, specific nouns. */
+export const SLICE_DIALOGUE: DialogueNode[] = [
+  { id: "bf.intro", speaker: "Elder Bryn", text: ["There you are. The Waystone went dark in the night, and the mill-pond kith have wandered off.", "A Warden can't keep the valley alone. It's time you had a kith of your own. Come to my table."], sets: ["story.intro"], action: "starter" },
+  { id: "bf.bryn", speaker: "Elder Bryn", text: ["Mill Run is east along the road. Watch what a wild kith wants. Give it that, and it may choose you."], alt: [{ when: "story.seal1", node: "bf.bryn.after" }, { when: "party>=2", node: "bf.bryn.ready" }] },
+  { id: "bf.bryn.ready", speaker: "Elder Bryn", text: ["Two kith walk with you now. Meet me at the Waystone hall, south over the bridge."] },
+  { id: "bf.bryn.after", speaker: "Elder Bryn", text: ["The stone is warm again. Lantern Ford's Warden will want to meet you. Take the long road east when the ford allows."] },
+  { id: "bf.miller", speaker: "Miller Tam", text: ["Wheel's slow this week. The pond's Rillet used to keep the race clear. Haven't seen one since the stone went dark."], alt: [{ when: "story.seal1", node: "bf.miller.after" }] },
+  { id: "bf.miller.after", speaker: "Miller Tam", text: ["Listen to that wheel. Something's moving in the race again. Thank you, apprentice."] },
+  { id: "bf.kid", speaker: "Nell", text: ["I'm counting Pebbit on the wall. Eleven. No, ten. One was a stone."], alt: [{ when: "story.starter", node: "bf.kid.kith" }] },
+  { id: "bf.kid.kith", speaker: "Nell", text: ["Is that YOUR kith? Can I chase it? Just a little?"] },
+  { id: "bf.home-door", text: ["Home. The kettle's cold. You'll be back for supper."] },
+  { id: "bf.bryn-door", text: ["Elder Bryn's door. It's never locked, but you knock anyway."] },
+  { id: "bf.waystone", text: ["The Waystone. Its runes are dark and cold to the touch."], alt: [{ when: "story.seal1", node: "bf.waystone.lit" }] },
+  { id: "bf.waystone.lit", text: ["The Waystone hums. Lamp-gold light runs through its runes."] },
+  { id: "hearth.keeper", speaker: "Hearthkeeper Ro", text: ["Sit by the fire a while. I'll put the kettle on for your kith."], action: "heal", next: "hearth.keeper.done" },
+  { id: "hearth.keeper.done", speaker: "Hearthkeeper Ro", text: ["There. Warm, fed and rested. Off you go."] },
+  { id: "mr.pim", speaker: "Pim", text: ["Cousin! I joined the Tidy Guild. We're putting wandering kith somewhere safe.", "You think befriending them is better? Show me."], action: "battle:pim-1", alt: [{ when: "trainer.pim-1", node: "mr.pim.after" }] },
+  { id: "mr.pim.after", speaker: "Pim", text: ["Fine, you won. The Guild says wild kith knock over fences. I'll keep watching."] },
+  { id: "mr.pim.won", speaker: "Pim", text: ["Huh. Your kith fight for you because they want to. That's... I'll think about it."] },
+  { id: "w1.waystone", text: ["The Waystone. Three lanterns stand cold around it."], alt: [{ when: "story.seal1", node: "bf.waystone.lit" }] },
+  { id: "w1.bryn", speaker: "Elder Bryn", text: ["The Trial asks for two things. Light the lanterns the way the river runs, then show me how your kith work together."], alt: [{ when: "story.seal1", node: "w1.bryn.after" }, { when: "!party>=2", node: "w1.bryn.wait" }, { when: "area.waystone-1.lit", node: "w1.bryn.fight" }] },
+  { id: "w1.bryn.wait", speaker: "Elder Bryn", text: ["Come back with two kith who trust you. Mill Run has plenty that might."] },
+  { id: "w1.bryn.fight", speaker: "Elder Bryn", text: ["The lanterns burn. Now, two of mine against two of yours. Don't hold back for an old woman."], action: "battle:bryn-1" },
+  { id: "w1.bryn.won", speaker: "Elder Bryn", text: ["Well walked. Take the Brookfield Seal.", "Feel that? The stone is warm. One down, apprentice. Four to go."], sets: ["story.seal1"] },
+  { id: "w1.bryn.after", speaker: "Elder Bryn", text: ["Rest at the Hearth, then see what the valley needs next."] },
+  { id: "w1.lantern.lit", text: ["The lantern takes the flame."] },
+  { id: "w1.lantern.wrong", text: ["The flames gutter and go out. Read the plaque again."] },
+  { id: "w1.lantern.done", text: ["All three lanterns burn. The Waystone's runes glimmer faintly."], sets: ["area.waystone-1.lit"] },
+  { id: "w1.lantern.already", text: ["The lantern burns steadily."] },
+  { id: "defeat", text: ["You hurry back to the Hearth. Your kith are tended by the fire."] },
+];
