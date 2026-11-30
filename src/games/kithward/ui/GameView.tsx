@@ -171,6 +171,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         if (e.type === "warp") {
           sfx("warp", save);
           w.enter(e.warp.to, e.warp.spawn, e.warp.facing);
+          setFlag(save, `visit.${e.warp.to}`);
           setArea(e.warp.to);
           hooksRef.current.autosave("warp");
         } else if (e.type === "sign") await say({ pages: [e.text] });

@@ -8,6 +8,7 @@ import { displayName, statsOf } from "../kith/instance";
 import { download, exportFileName, exportText } from "../persist/kwSave";
 import { addItem, type KwSave } from "../state/save";
 import type { SaveStatus } from "../KithwardPlay";
+import { Commons, Detail, MapTab, Quests } from "./JournalTabs";
 
 /** Small journal glyph + word for save state (TECHNICAL_PLAN §5). */
 export function SaveGlyph({ status }: { status: SaveStatus }) {
@@ -15,13 +16,14 @@ export function SaveGlyph({ status }: { status: SaveStatus }) {
   return <span className={`kw-savestat is-${status.kind}`} role="status">{label}</span>;
 }
 
-type Tab = "party" | "fieldbook" | "bag" | "save" | "settings";
-const TABS: Array<[Tab, string]> = [["party", "Party"], ["fieldbook", "Fieldbook"], ["bag", "Bag"], ["save", "Save"], ["settings", "Settings"]];
+type Tab = "party" | "fieldbook" | "bag" | "commons" | "map" | "quests" | "save" | "settings";
+const TABS: Array<[Tab, string]> = [["party", "Party"], ["fieldbook", "Fieldbook"], ["bag", "Bag"], ["commons", "Commons"], ["map", "Map"], ["quests", "Quests"], ["save", "Save"], ["settings", "Settings"]];
 let lastTab: Tab = "party";
 
 /** Pause journal (UX §4.20): tabs on the journal's edge; remembers the last tab. Esc closes. */
 export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange }: { save: KwSave; notes: string[]; status: SaveStatus; onClose: () => void; onSave: () => void; onQuit: () => void; onChange: () => void }) {
   const [tab, setTab] = useState<Tab>(lastTab);
+  const [detail, setDetail] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     lastTab = tab;
@@ -73,6 +75,7 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
                       <Bar label="Verve" value={k.verve} max={st.verve} />
                     </div>
                     <div className="kw-row">
+                      <button className="kw-btn" onClick={() => setDetail(detail === k.uid ? null : k.uid)}>Detail</button>
                       {i > 0 && <button className="kw-btn" onClick={() => { [save.party[i - 1], save.party[i]] = [save.party[i], save.party[i - 1]]; onChange(); }} aria-label={`Move ${displayName(k)} up`}>Up</button>}
                     </div>
                   </li>
@@ -80,6 +83,10 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
               })}
             </ul>
           )}
+          {tab === "party" && detail && save.party.find((k) => k.uid === detail) && <Detail k={save.party.find((k) => k.uid === detail)!} save={save} onChange={onChange} onClose={() => setDetail(null)} />}
+          {tab === "commons" && <Commons save={save} onChange={onChange} />}
+          {tab === "map" && <MapTab save={save} />}
+          {tab === "quests" && <Quests save={save} />}
           {tab === "fieldbook" && (
             <>
               <p>{seen} seen · {friends} befriended · {Math.round((friends / KITH.length) * 100)}% of this region</p>
@@ -152,6 +159,12 @@ function Settings({ save, onChange }: { save: KwSave; onChange: () => void }) {
       {choice("textSpeed", "Text speed", [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]])}
       {choice("battleAnim", "Battle animations", [["full", "Full"], ["fast", "Fast"], ["off", "Off"]])}
       {choice("sfx", "Sound effects", [[true, "On"], [false, "Off"]])}
+      {save.difficulty !== "wardened" && (
+        <fieldset className="kw-field" style={{ border: 0, padding: 0 }}>
+          <legend>Difficulty</legend>
+          <div className="kw-choice">{(["gentle", "standard"] as const).map((d) => <button key={d} className="kw-btn" aria-pressed={save.difficulty === d} onClick={() => { save.difficulty = d; onChange(); }}>{d === "gentle" ? "Gentle" : "Standard"}</button>)}</div>
+        </fieldset>
+      )}
       {choice("touchSide", "Touch buttons", [["right", "A/B on right"], ["left", "A/B on left"]])}
       <button className="kw-btn" onClick={() => void document.querySelector(".kw-root")?.requestFullscreen?.().catch(() => {})}>Fullscreen</button>
       <p className="kw-muted">Motion, text size, contrast and colour-blind mode follow Zuno. Change them in Zuno Settings.</p>

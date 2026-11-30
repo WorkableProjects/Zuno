@@ -81,3 +81,22 @@ describe("Kithward audio", () => {
     expect(readFileSync("src/lib/audio.ts", "utf8")).toContain('kithward: ["Kithward.mp3"]');
   });
 });
+
+describe("Kithward journal screens", () => {
+  it("quests follow the story, map fogs unvisited places, commons and detail render", async () => {
+    const { mainStep, MapTab, Commons, Detail } = await import("../src/games/kithward/ui/JournalTabs");
+    const s = newSave("Wren", 1);
+    expect(mainStep(s)).toMatch(/Elder Bryn/);
+    s.flags.push("story.starter", "story.seal1", "story.seal2");
+    expect(mainStep(s)).toMatch(/Bellmere/);
+    s.flags.push("story.seal3", "story.seal4", "story.hulk", "story.seal5");
+    expect(mainStep(s)).toMatch(/Lamplit/);
+    s.party = party([["cindle", 6]], 1);
+    s.commons = [party([["pebbit", 4]], 2)];
+    const map = html(createElement(MapTab, { save: s }));
+    expect(map).toContain("Brookfield");
+    expect(map).toContain("???");
+    expect(html(createElement(Commons, { save: s, onChange: () => {} }))).toContain("Release?");
+    expect(html(createElement(Detail, { k: s.party[0], save: s, onChange: () => {}, onClose: () => {} }))).toContain("Ripening");
+  });
+});

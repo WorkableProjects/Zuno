@@ -205,3 +205,9 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
   .kw-foes { width: 60%; font-size: 0.8rem; }
 }
 .kw-card-plain { grid-template-columns: 1fr; }
+.kw-detail { margin-top: 0.5rem; }
+.kw-detail h3 { margin: 0 0 0.3rem; }
+.kw-map { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
+.kw-map li[data-here] { font-weight: 700; }
+.kw-map li[data-here]::marker { content: "▸ "; }
+.kw-map li[data-fog] { color: rgb(26 22 38 / 0.5); }
