@@ -43,7 +43,8 @@
   cursor: pointer; text-align: left;
 }
 .kw-btn:hover, .kw-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--kw-lamp2); }
-.kw-btn:focus-visible::before, .kw-list .kw-btn:hover::before { content: "▸"; margin-right: 0.1rem; }
+.kw-btn { position: relative; }
+.kw-btn:focus-visible::before, .kw-list .kw-btn:hover::before { content: "▸"; position: absolute; left: 0.15rem; top: 50%; transform: translateY(-50%); font-size: 0.7em; }
 .kw-btn:active { transform: translate(1px, 1px); }
 .kw-btn.is-primary { background: var(--kw-lamp2); }
 .kw-btn.is-danger { color: var(--kw-paper0); background: var(--kw-lamp0); }
@@ -160,3 +161,47 @@ html[data-motion="reduced"] .kw-root *, html[data-motion-auto="still"] .kw-root 
 
 html[data-motion="reduced"] .kw-idle, html[data-motion="reduced"] .kw-dialogue-more { animation: none; }
 html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradient(90deg, var(--kw-lamp2) 0 6px, var(--kw-earth3) 6px 8px); }
+
+/* ---- Battle HUD (UX §5) ---- */
+.kw-game { grid-template-rows: 1fr auto auto; }
+.kw-foes { position: absolute; left: 1.5%; top: 2%; display: grid; gap: 0.3rem; width: min(17rem, 46%); }
+.kw-foe { padding: 0.35rem 0.5rem; font-size: 0.85rem; display: grid; gap: 0.15rem; }
+.kw-foe b { margin-right: 0.3rem; }
+.kw-foe .kw-glyph { vertical-align: middle; margin-left: 0.2rem; image-rendering: pixelated; }
+.kw-want { display: flex; gap: 0.4rem; align-items: center; text-transform: capitalize; font-weight: 600; }
+.kw-want-glyph { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem; background: var(--kw-ink); color: var(--kw-lamp3); font-size: 0.75rem; }
+.kw-pips { display: inline-flex; gap: 2px; }
+.kw-pips i { width: 8px; height: 8px; border: 1px solid var(--kw-ink); background: var(--kw-paper1); }
+.kw-pips i[data-on] { background: var(--kw-lamp2); }
+.kw-wantrule { font-size: 0.72rem; color: rgb(26 22 38 / 0.75); }
+.kw-battlebar { position: relative; z-index: 2; padding: 0 0.75rem 0.5rem; }
+.kw-battlebar[hidden] { display: none; }
+.kw-battlebar-in { width: min(60rem, 100%); margin: 0 auto; display: grid; gap: 0.35rem; }
+.kw-initiative { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; flex-wrap: wrap; }
+.kw-initiative li { padding: 0.1rem 0.4rem; border: 1px solid var(--kw-ink); background: var(--kw-paper0); }
+.kw-initiative li[data-side="1"] { background: var(--kw-paper1); font-style: italic; }
+.kw-initiative li:not(:last-child)::after { content: " ›"; }
+.kw-bmsg { min-height: 1.6rem; padding: 0.25rem 0.6rem; background: var(--kw-paper0); border: 1px solid var(--kw-ink); font-weight: 600; }
+.kw-cmd { display: grid; grid-template-columns: minmax(10rem, 15rem) 1fr; gap: 0.6rem; }
+.kw-mine { display: grid; gap: 0.35rem; align-content: start; }
+.kw-mine-card { font-size: 0.82rem; padding: 0.25rem; border: 1px solid transparent; }
+.kw-mine-card[data-cur] { border-color: var(--kw-lamp2); box-shadow: inset 0 0 0 1px var(--kw-lamp2); }
+.kw-actions { min-width: 0; }
+.kw-cmdfor { margin: 0 0 0.3rem; font-weight: 600; }
+.kw-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+.kw-move { display: grid; grid-template-columns: 1fr 14px 2.2rem 2rem auto; gap: 0.35rem; align-items: center; min-height: 2.3rem; font-size: 0.85rem; }
+.kw-move-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kw-eff { font-size: 0.75rem; white-space: nowrap; }
+.kw-cmdrow { margin-top: 0.35rem; }
+.kw-cmdrow .kw-btn { min-height: 2.1rem; padding: 0.3rem 0.7rem; }
+.kw-blog { position: absolute; z-index: 5; right: 0.75rem; bottom: 100%; max-height: 50vh; overflow: auto; width: min(26rem, 90vw); font-size: 0.85rem; }
+.kw-blog p { margin: 0.15rem 0; }
+.kw-victory { width: min(34rem, 100%); display: grid; gap: 0.5rem; }
+.kw-victory h2 { margin: 0; font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; }
+.kw-deltas { display: block; color: rgb(26 22 38 / 0.75); }
+@media (max-width: 640px) {
+  .kw-cmd { grid-template-columns: 1fr; }
+  .kw-moves { grid-template-columns: 1fr; }
+  .kw-foes { width: 60%; font-size: 0.8rem; }
+}
+.kw-card-plain { grid-template-columns: 1fr; }

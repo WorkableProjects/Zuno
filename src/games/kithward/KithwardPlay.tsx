@@ -7,7 +7,6 @@ import { NewGame, Slots, Title, type Pending } from "./ui/screens/Front";
 import { KithwardVista } from "./KithwardVista";
 import { GameView } from "./ui/GameView";
 import { Journal, SaveGlyph } from "./ui/Journal";
-import { useBattleLayer } from "./ui/useBattleLayer";
 import "./kithward.css";
 
 interface Props {
@@ -95,7 +94,6 @@ export function KithwardPlay({ file, onExit }: Props) {
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, [view.name, autosave]);
-  const { node: battle, run: runBattle } = useBattleLayer(save, autosave);
 
   const play = (s: KwSave, n: string[] = []) => {
     setSave(s);
@@ -123,9 +121,9 @@ export function KithwardPlay({ file, onExit }: Props) {
         <>
           <GameView
             save={save}
-            paused={journal || !!battle}
+            paused={journal}
             onChange={() => setTick((t) => t + 1)}
-            hooks={{ autosave, menu: () => setJournal(true), saveStatus: <SaveGlyph status={status} />, battle: runBattle }}
+            hooks={{ autosave, menu: () => setJournal(true), saveStatus: <SaveGlyph status={status} /> }}
           />
           {journal && (
             <Journal
@@ -138,7 +136,6 @@ export function KithwardPlay({ file, onExit }: Props) {
               onChange={() => setTick((t) => t + 1)}
             />
           )}
-          {battle}
         </>
       )}
     </div>

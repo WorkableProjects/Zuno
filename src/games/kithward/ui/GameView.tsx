@@ -16,12 +16,13 @@ import { KithwardVista } from "../KithwardVista";
 import { Dialogue, type DialogueView } from "./Dialogue";
 import { Starter } from "./Starter";
 import { Touch } from "./Touch";
+import { BattleHud } from "./BattleHud";
+import { drawBattle, newAnim, type StageAnim } from "./battleStage";
+import { startBattle, trainerTeam, type Battle } from "../battle/battle";
 
 export interface GameHooks {
   /** Debounced autosave (map warp, after battle, Accord, shop/heal). */
   autosave: (why: string) => void;
-  /** Opens the battle layer; resolves when it closes. */
-  battle?: (req: BattleRequest) => Promise<"won" | "lost" | "fled" | "accord">;
   menu: () => void;
   saveStatus: ReactNode;
 }
@@ -52,6 +53,45 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
 
   const say = useCallback((view: DialogueView): Promise<void> => new Promise((res) => setOverlay({ kind: "dialogue", view, done: () => { setOverlay(null); res(); } })), []);
+
+  const [battle, setBattle] = useState<{ id: number; b: Battle; done: (r: Battle["result"]) => void } | null>(null);
+  const battleIds = useRef(0);
+  const battleRef = useRef<Battle | null>(null);
+  battleRef.current = battle?.b ?? null;
+  const anim = useRef<StageAnim>(newAnim());
+  const frameRef = useRef(0);
+  const [barEl, setBarEl] = useState<HTMLDivElement | null>(null);
+
+  /** Opens a battle in the same canvas; resolves with the result once the victory/defeat panel closes. */
+  const fight = useCallback(
+    (req: BattleRequest): Promise<Battle["result"]> =>
+      new Promise((resolve) => {
+        if (!save.party.some((k) => k.hp > 0)) return resolve("fled");
+        const seed = (save.rngSeed = (Math.imul(save.rngSeed ^ 0x9e3779b9, 2654435761) >>> 0) || 1);
+        const rng = mulberry32(seed);
+        const foes =
+          req.kind === "trainer"
+            ? trainerTeam(req.trainerId, seed)
+            : [req, ...(req.partner ? [req.partner] : [])].map((f, i) => createKith(f.species, f.level, rng, `w${i}`, save.area));
+        const b = startBattle({ party: save.party, foes, kind: req.kind, trainerId: req.kind === "trainer" ? req.trainerId : undefined, seed: seed ^ 0x51ed, difficulty: save.difficulty });
+        anim.current = newAnim();
+        setBattle({
+          id: ++battleIds.current,
+          b,
+          done: (r) => {
+            setBattle(null);
+            if (r === "lost") {
+              worldRef.current!.enter(save.area, save.pos, save.facing);
+              setArea(save.area);
+            }
+            hooksRef.current.autosave("battle");
+            onChange();
+            resolve(r);
+          },
+        });
+      }),
+    [save, onChange],
+  );
 
   const runDialogue = useCallback(
     async (id: string): Promise<void> => {
@@ -84,7 +124,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           hooksRef.current.autosave("starter");
         } else if (act?.startsWith("battle:")) {
           const tid = act.slice(7);
-          const r = (await hooksRef.current.battle?.({ kind: "trainer", trainerId: tid })) ?? "won";
+          const r = await fight({ kind: "trainer", trainerId: tid });
           if (r === "won") {
             setFlag(save, `trainer.${tid}`);
             if (tid === "pim-1") next = "mr.pim.won";
@@ -92,13 +132,13 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
               next = "w1.bryn.won";
               save.seals = Math.max(save.seals, 1);
             }
-          } else if (r === "lost") next = undefined;
+          } else if (r === "lost") next = "defeat";
           world.refreshNpcs();
         }
         onChange();
       }
     },
-    [save, say, world, onChange],
+    [save, say, world, onChange, fight],
   );
   const pickStarter = useRef<(id: string) => void>(() => {});
 
@@ -130,15 +170,15 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           if (LANTERN_ORDER.includes(e.id)) await lantern(e.id);
           else if (e.dialogue) await runDialogue(e.dialogue);
         } else if (e.type === "wanderer") {
-          const r = await hooksRef.current.battle?.({ kind: "wild", species: e.w.species, level: e.w.level });
-          w.wanderers = w.wanderers.filter((x) => x !== e.w);
-          void r;
+          const r = await fight({ kind: "wild", species: e.w.species, level: e.w.level, partner: e.w.partner });
+          if (r !== "fled") w.wanderers = w.wanderers.filter((x) => x !== e.w);
+          else e.w.wait = 240;
         }
       } finally {
         w.frozen = false;
       }
     },
-    [runDialogue, say, save, onChange],
+    [runDialogue, say, save, onChange, fight],
   );
   const handleRef = useRef(handle);
   handleRef.current = handle;
@@ -199,7 +239,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         const now = performance.now();
         if (!overlayRef.current && !pausedRef.current) save.playMs += Math.min(100, now - last);
         last = now;
-        if (overlayRef.current || w.frozen || pausedRef.current) {
+        if (overlayRef.current || w.frozen || pausedRef.current || battleRef.current) {
           input.endFrame();
           return;
         }
@@ -224,7 +264,10 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
       },
       () => {
         const w = worldRef.current;
-        if (g && w) drawWorld(g, w, save, w.frame, { phase: timePhase(save), still, exclaim: exclaimRef.current });
+        frameRef.current++;
+        const b = battleRef.current;
+        if (g && b) drawBattle(g, b, anim.current, frameRef.current, timePhase(save), still);
+        else if (g && w) drawWorld(g, w, save, w.frame, { phase: timePhase(save), still, exclaim: exclaimRef.current });
       },
       browserLoopDeps(),
     );
@@ -248,17 +291,19 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         <div className="kw-screen" style={{ width: VIEW_W * scale, height: VIEW_H * scale }}>
           <canvas ref={canvas} width={VIEW_W} height={VIEW_H} style={{ width: VIEW_W * scale, height: VIEW_H * scale }} role="img" aria-label={`${def?.name ?? "Hollowvale"}, ${timePhase(save)}. ${nearby}`} />
           {toast && <div className="kw-areatoast" role="status">{toast}</div>}
-          <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}</span>
-          {save.party.some((k) => k.hp < statsOf(k).hp * 0.25) && <span className="kw-lowhp" role="img" aria-label="A kith in your party is badly hurt">♥</span>}
+          {!battle && <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}</span>}
+          {!battle && save.party.some((k) => k.hp < statsOf(k).hp * 0.25) && <span className="kw-lowhp" role="img" aria-label="A kith in your party is badly hurt">♥</span>}
           {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} speed={save.settings.textSpeed} onDone={overlay.done} />}
           {overlay?.kind === "starter" && <Starter onPick={(id) => pickStarter.current(id)} />}
+          {battle && <BattleHud bar={barEl} key={battle.id} b={battle.b} save={save} anim={anim} frame={() => frameRef.current} onEnd={(r) => battle.done(r)} />}
         </div>
       </div>
-      <div className="kw-hudbar">
+      <div className="kw-battlebar" ref={setBarEl} hidden={!battle} />
+      <div className="kw-hudbar" hidden={!!battle}>
         <button className="kw-btn" onClick={() => hooks.menu()}>Journal</button>
         {hooks.saveStatus}
       </div>
-      {touch && <Touch input={inputRef.current} side={save.settings.touchSide} />}
+      {touch && !battle && <Touch input={inputRef.current} side={save.settings.touchSide} />}
     </div>
   );
 }

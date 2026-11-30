@@ -39,6 +39,8 @@ export interface WanderRt extends Walker {
   wait: number;
   behaviour: "graze" | "patrol" | "flee" | "curious";
   alerted: number;
+  /** A second wild kith that joins the battle (pair spawn). */
+  partner?: { species: string; level: number };
 }
 
 export type WorldEvent =
