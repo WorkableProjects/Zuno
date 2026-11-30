@@ -4,6 +4,9 @@ import { hasFlag, timePhase, type KwSave } from "../state/save";
 import { DELTA, loadMap, walkable, type LoadedMap, type NpcDef, type Warp } from "./map";
 import { holds } from "./dialogue";
 import { TILE } from "../engine/scale";
+import { mulberry32, type Rng } from "../engine/rng";
+import { encounterById } from "../data/encounters";
+import { inZone, rollEntry, spawnWanderers } from "./encounters";
 
 /**
  * Overworld rules (GAME_DESIGN §4). Pure: no DOM. Tile-locked movement with interpolation, input buffering,
@@ -53,6 +56,7 @@ export type WorldEvent =
   | { type: "trigger"; dialogue: string }
   | { type: "trainer"; npc: NpcRt }
   | { type: "wanderer"; w: WanderRt }
+  | { type: "rustle"; species: string; level: number }
   | { type: "bump" };
 
 export interface WorldInput {
@@ -78,12 +82,33 @@ export class World {
   frame = 0;
   /** Set while dialogue/battle is open: the world stops moving. */
   frozen = false;
+  rng: Rng;
+  private wid = 0;
+  /** This visit's rustling patch (one per area visit), or null once used. */
+  rustle: [number, number] | null = null;
 
   constructor(public save: KwSave) {
     const def = mapById(save.area) ?? mapById("brookfield")!;
     this.map = loadMap(def);
     this.player = { x: save.pos[0], y: save.pos[1], facing: save.facing, move: null, steps: 0 };
+    this.rng = mulberry32(save.rngSeed ^ 0x77);
     this.spawnNpcs();
+    this.newVisit();
+  }
+
+  /** Fresh wanderers and a new rustling patch for this visit. */
+  private newVisit(): void {
+    this.wanderers = [];
+    this.topUp();
+    const grass: Array<[number, number]> = [];
+    for (const sp of this.map.def.spawns)
+      for (let y = sp.zone[0][1]; y <= sp.zone[1][1]; y++) for (let x = sp.zone[0][0]; x <= sp.zone[1][0]; x++) if (this.map.tile(x, y)?.rustle) grass.push([x, y]);
+    this.rustle = grass.length ? grass[Math.floor(this.rng() * grass.length)] : null;
+  }
+
+  topUp(): void {
+    if (!this.save.flags.includes("story.starter")) return;
+    this.wanderers.push(...spawnWanderers(this.map, this.wanderers, timePhase(this.save), this.save, this.rng, (x, y) => this.occupied(x, y), () => ++this.wid));
   }
 
   /** Enter another map at a spawn point. */
@@ -96,8 +121,8 @@ export class World {
     this.save.pos = [...pos];
     this.save.facing = facing;
     this.queued = null;
-    this.wanderers = [];
     this.spawnNpcs();
+    this.newVisit();
   }
 
   private spawnNpcs(): void {
@@ -152,6 +177,8 @@ export class World {
     if (this.frozen) return ev;
     this.updatePlayer(input, ev);
     this.updateNpcs(ev);
+    if (!ev.length) this.updateWanderers(ev);
+    if (this.frame % 600 === 0) this.topUp();
     return ev;
   }
 
@@ -176,6 +203,17 @@ export class World {
         this.queued = null;
         ev.push({ type: "trigger", dialogue: trig.dialogue });
         return;
+      }
+      if (this.rustle && this.rustle[0] === p.x && this.rustle[1] === p.y && this.save.flags.includes("story.starter")) {
+        const sp = this.map.def.spawns.find((z) => p.x >= z.zone[0][0] && p.x <= z.zone[1][0] && p.y >= z.zone[0][1] && p.y <= z.zone[1][1]);
+        const table = sp && encounterById(sp.table);
+        this.rustle = null;
+        const roll = table && rollEntry(table, timePhase(this.save), this.save, this.rng, 3);
+        if (roll) {
+          this.queued = null;
+          ev.push({ type: "rustle", ...roll });
+          return;
+        }
       }
       const seen = this.trainerSees();
       if (seen) {
@@ -253,6 +291,48 @@ export class World {
       }
     }
     return null;
+  }
+
+  /** Wanderer behaviours: graze (idle hops), patrol (roam the zone), flee (back away), curious (approach within 3). */
+  private updateWanderers(ev: WorldEvent[]): void {
+    const p = this.player;
+    for (const w of this.wanderers) {
+      if (w.alerted > 0) w.alerted--;
+      if (w.move) {
+        w.move.t++;
+        if (w.move.t >= w.move.n) w.move = null;
+        continue;
+      }
+      const dist = Math.abs(w.x - p.x) + Math.abs(w.y - p.y);
+      if (--w.wait > 0) continue;
+      w.wait = w.behaviour === "graze" ? 90 + Math.floor(this.rng() * 120) : 40 + Math.floor(this.rng() * 60);
+      let dir: Dir;
+      if (w.behaviour === "curious" && dist <= 3) {
+        if (w.alerted === 0) w.alerted = 40;
+        dir = Math.abs(p.x - w.x) > Math.abs(p.y - w.y) ? (p.x > w.x ? "right" : "left") : p.y > w.y ? "down" : "up";
+        const [dx, dy] = DELTA[dir];
+        if (w.x + dx === p.x && w.y + dy === p.y && !p.move) {
+          w.facing = dir === "left" || dir === "right" ? dir : w.facing;
+          ev.push({ type: "wanderer", w });
+          return;
+        }
+      } else if (w.behaviour === "flee" && dist <= 3) {
+        dir = Math.abs(p.x - w.x) > Math.abs(p.y - w.y) ? (p.x > w.x ? "left" : "right") : p.y > w.y ? "up" : "down";
+      } else {
+        dir = (["up", "down", "left", "right"] as const)[Math.floor(this.rng() * 4)];
+        if (w.behaviour === "graze" && this.rng() < 0.6) {
+          if (dir === "left" || dir === "right") w.facing = dir;
+          continue;
+        }
+      }
+      const [dx, dy] = DELTA[dir];
+      const nx = w.x + dx;
+      const ny = w.y + dy;
+      if (!inZone(this.map, w, nx, ny, w.behaviour === "curious" ? 1 : 0) || !walkable(this.map, nx, ny, dir) || this.map.tile(nx, ny)?.ledge) continue;
+      const facing = dir === "left" || dir === "right" ? dir : w.facing;
+      if (this.tryStep(w, dir, WALK_FRAMES * 2)) w.facing = facing;
+      else w.facing = facing;
+    }
   }
 
   private updateNpcs(ev: WorldEvent[]): void {

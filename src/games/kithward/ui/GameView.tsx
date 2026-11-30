@@ -169,6 +169,9 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         } else if (e.type === "object") {
           if (LANTERN_ORDER.includes(e.id)) await lantern(e.id);
           else if (e.dialogue) await runDialogue(e.dialogue);
+        } else if (e.type === "rustle") {
+          await say({ pages: ["The long grass rustles…"] });
+          await fight({ kind: "wild", species: e.species, level: e.level });
         } else if (e.type === "wanderer") {
           const r = await fight({ kind: "wild", species: e.w.species, level: e.w.level, partner: e.w.partner });
           if (r !== "fled") w.wanderers = w.wanderers.filter((x) => x !== e.w);

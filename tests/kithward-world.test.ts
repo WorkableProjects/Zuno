@@ -125,3 +125,71 @@ describe("Kithward overworld", () => {
     expect(resolveNode(s, "bf.miller")!.id).toBe("bf.miller.after");
   });
 });
+
+describe("Kithward wanderers", () => {
+  const atRun = (pos: [number, number], seed = 1) => {
+    const s = newSave("A", 1, { seed });
+    s.flags.push("story.intro", "story.starter", "trainer.pim-1");
+    s.area = "mill-run";
+    s.pos = pos;
+    return { s, w: new World(s) };
+  };
+  it("spawn on tall grass inside their zones, at most 4", () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const { w } = atRun([2, 6], seed);
+      expect(w.wanderers.length).toBeGreaterThan(0);
+      expect(w.wanderers.length).toBeLessThanOrEqual(4);
+      run(w, idle, 600);
+      for (const k of w.wanderers) {
+        const z = w.map.def.spawns[k.zone].zone;
+        expect(k.x).toBeGreaterThanOrEqual(z[0][0] - 1);
+        expect(k.x).toBeLessThanOrEqual(z[1][0] + 1);
+        expect(["pebbit", "sodwump"]).toContain(k.species);
+      }
+    }
+  });
+  it("no wanderers before the starter or indoors", () => {
+    const s = newSave("A", 1);
+    s.area = "mill-run";
+    s.pos = [2, 6];
+    expect(new World(s).wanderers).toHaveLength(0);
+  });
+  it("walking into one starts a battle; pairs happen", () => {
+    let pairs = 0;
+    for (let seed = 1; seed < 40; seed++) {
+      const { w } = atRun([2, 6], seed);
+      pairs += w.wanderers.filter((k) => k.partner).length;
+      const k = w.wanderers[0];
+      w.player.x = k.x - 1;
+      w.player.y = k.y;
+      w.player.facing = "right";
+      k.wait = 9999;
+      const ev = w.update({ dir: "right", run: false, confirm: false });
+      expect(ev.some((e) => e.type === "wanderer")).toBe(true);
+    }
+    expect(pairs).toBeGreaterThan(0);
+  });
+  it("a straight walk down the road forces at most one encounter a minute", () => {
+    for (let seed = 1; seed < 15; seed++) {
+      const { w } = atRun([1, 6], seed);
+      let forced = 0;
+      for (let f = 0; f < 3600; f++) {
+        const ev = w.update({ dir: w.player.x < 36 ? "right" : null, run: false, confirm: false });
+        if (ev.some((e) => e.type === "wanderer" || e.type === "trainer" || e.type === "rustle")) forced++;
+      }
+      expect(forced, `seed ${seed}`).toBeLessThanOrEqual(1);
+    }
+  });
+  it("one rustling patch per visit rolls a battle", () => {
+    const { w } = atRun([2, 6], 3);
+    expect(w.rustle).not.toBeNull();
+    const [x, y] = w.rustle!;
+    w.wanderers = [];
+    w.player.x = x;
+    w.player.y = y - 1 >= 0 && w.map.tile(x, y - 1) && !w.map.tile(x, y - 1)!.solid ? y - 1 : y + 1;
+    const dir = w.player.y < y ? "down" : "up";
+    const ev = run(w, { dir, run: false, confirm: false }, 20);
+    expect(ev.some((e) => e.type === "rustle")).toBe(true);
+    expect(w.rustle).toBeNull();
+  });
+});
