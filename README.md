@@ -19,7 +19,7 @@ Zuno is a browser-based party game launcher and builder. Pick a game, play it on
 - **Tidewater**: seasons with festivals, rod mastery, a kitchen with timed buffs, the Sunken Archive, and collections with trophies and titles.
 - **Builder**: visual editors for Jeopardy, Headbands, LIAR, Rock Paper Gamble, Draw It and Survey Feud, plus an AI prompt guide for Jeopardy and Headbands. Visual editors produce a `.zuno.json` game file. Files are validated before hosting and never executed.
 - **Offline and accessible**: installable as an app and usable offline, library search (`/`), and accessibility settings for motion, contrast, colour vision and text size.
-- **What changed in 5.0**: see [`docs/release-notes-5.0.md`](docs/release-notes-5.0.md).
+- **What changed in 5.0**: see [`docs/release-notes/5.0.md`](docs/release-notes/5.0.md).
 - **Online rooms**: room codes, QR join links, profile pictures and per-player notepads.
 - **Profiles**: a Profile page (`#/profile`, or `#/profile/<id>` for another player) with your name and picture, account details, avatar decorations, name styles and achievements. Equipped cosmetics show everywhere you appear: the sidebar, lobbies, player lists and chat.
 - **Interface**: console-style launcher with animated transitions, keyboard and controller-style navigation, Dark, Light and Vice themes, synthesized sound, and reduced-motion support.

@@ -10,7 +10,7 @@ You are building **Kithward**, a solo creature-befriending RPG inside Zuno. The 
 5. `docs/kithward/UX_UI_SPEC.md` — every screen, input, battle HUD, accessibility.
 6. `docs/kithward/CONTENT_GUIDE.md` — data schemas and writing rules.
 7. `docs/kithward/ROADMAP.md` — phases, build order, exit gates, QA matrix.
-8. `docs/Kithward-music-prompt.md` — music file must be `public/music/Kithward.mp3`.
+8. `docs/music-prompts/kithward.md` — music file must be `public/music/Kithward.mp3`.
 
 Then study the reference implementation: `src/games/tidewater/` (especially `twSave.ts`, `TidewaterPlay.tsx`, `TidewaterVista.tsx`),
 `src/game-files/schema/tidewater.ts`, `src/games/registry.ts`, `src/app/App.tsx`, `src/lib/audio.ts`, `tests/tidewater*.test.ts`.

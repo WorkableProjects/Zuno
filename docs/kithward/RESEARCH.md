@@ -112,7 +112,7 @@ Sources are listed in §5. Facts come from official pages, developer interviews 
 
 ### 2.4 Audio research
 - Small leitmotif sets reused across arrangements (Toby Fox's Undertale, Cassette Beasts' recurring motifs) build identity cheaply.
-  [Rec] One main theme in four arrangements (title, town, route, Trial). Prompt in `docs/Kithward-music-prompt.md`.
+  [Rec] One main theme in four arrangements (title, town, route, Trial). Prompt in `docs/music-prompts/kithward.md`.
 
 ## 3. Naming research
 

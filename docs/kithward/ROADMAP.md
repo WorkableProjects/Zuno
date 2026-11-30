@@ -1,7 +1,7 @@
 # Kithward — Roadmap
 
 ## Phase 0 — Research & design (this package) ✅
-RESEARCH, GAME_DESIGN, UX_UI_SPEC, ART_STYLE, CONTENT_GUIDE, TECHNICAL_PLAN, ROADMAP, `docs/Kithward-music-prompt.md`.
+RESEARCH, GAME_DESIGN, UX_UI_SPEC, ART_STYLE, CONTENT_GUIDE, TECHNICAL_PLAN, ROADMAP, `docs/music-prompts/kithward.md`.
 Exit: name re-checked with a live search; user sign-off.
 
 ## Phase 1 — Vertical slice (≈ 30–45 min of play)

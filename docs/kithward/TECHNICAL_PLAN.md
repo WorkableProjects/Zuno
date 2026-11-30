@@ -31,7 +31,7 @@ src/games/kithward/
   data/    balance.ts, affinities.ts, kith.ts, moves.ts, items.ts, maps/*.ts, encounters.ts, npcs.ts, dialogue/*.ts, quests.ts
   audio/   kwSfx.ts (WebAudio synthesised SFX like twSfx.ts; cries = per-species parameter set)
 public/samples/kithward.zuno.json
-public/music/Kithward.mp3   (provided separately; see docs/Kithward-music-prompt.md)
+public/music/Kithward.mp3   (provided separately; see docs/music-prompts/kithward.md)
 ```
 Rule: `engine/`, `world/`, `kith/`, `battle/`, `state/` import no React and no DOM except `engine/render.ts`, `engine/input.ts`.
 
