@@ -76,6 +76,7 @@ export function KithwardPlay({ file, onExit }: Props) {
   const [, setTick] = useState(0);
   const timer = useRef<number | null>(null);
   const lastAuto = useRef(0);
+  const busy = useRef(false);
   /** Debounced autosave; never mid-battle (battles call it only after they end). */
   const autosave = useCallback((_why: string) => {
     setStatus((st) => (st.kind === "error" ? st : { kind: "unsaved" }));
@@ -88,7 +89,9 @@ export function KithwardPlay({ file, onExit }: Props) {
   // Every 2 minutes of play.
   useEffect(() => {
     if (view.name !== "game") return;
-    const id = window.setInterval(() => autosave("timer"), 120_000);
+    const id = window.setInterval(() => {
+      if (!busy.current) autosave("timer");
+    }, 120_000);
     return () => {
       window.clearInterval(id);
       if (timer.current) window.clearTimeout(timer.current);
@@ -123,7 +126,7 @@ export function KithwardPlay({ file, onExit }: Props) {
             save={save}
             paused={journal}
             onChange={() => setTick((t) => t + 1)}
-            hooks={{ autosave, menu: () => setJournal(true), saveStatus: <SaveGlyph status={status} /> }}
+            hooks={{ autosave, busy, menu: () => setJournal(true), saveStatus: <SaveGlyph status={status} /> }}
           />
           {journal && (
             <Journal

@@ -15,7 +15,8 @@ import { hasMove } from "../data/moves";
 import type { Dir, StatusId } from "../data/types";
 import { MAX_LEVEL, movesAt, statsOf, type KithInstance } from "../kith/instance";
 import { LOOKS, MEADOW_SIZE, NAME_MAX, PARTY_MAX, START, newSave, type KwSave } from "../state/save";
-import { hasMap } from "../data/maps";
+import { hasMap, mapById } from "../data/maps";
+import { loadMap, walkable } from "../world/map";
 
 const DB = "zuno-kithward";
 const STORE = "saves";
@@ -159,7 +160,13 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
 
   s.area = typeof r.area === "string" && hasMap(r.area) ? r.area : START.area;
   const pos = Array.isArray(r.pos) ? r.pos : [];
-  s.pos = s.area === r.area && pos.length === 2 ? [Math.floor(num(pos[0], START.pos[0], 0, 63)), Math.floor(num(pos[1], START.pos[1], 0, 63))] : [...START.pos];
+  const px = Math.floor(num(pos[0], -1, -1, 63));
+  const py = Math.floor(num(pos[1], -1, -1, 63));
+  if (s.area === r.area && pos.length === 2 && walkable(loadMap(mapById(s.area)!), px, py, "down")) s.pos = [px, py];
+  else {
+    s.area = START.area;
+    s.pos = [...START.pos];
+  }
   s.facing = DIRS.includes(r.facing as Dir) ? (r.facing as Dir) : "down";
   s.phaseSteps = Math.floor(num(r.phaseSteps, 600, 0));
 

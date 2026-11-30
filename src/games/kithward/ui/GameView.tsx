@@ -25,6 +25,8 @@ export interface GameHooks {
   autosave: (why: string) => void;
   menu: () => void;
   saveStatus: ReactNode;
+  /** Set while a battle is open, so timed autosaves wait. */
+  busy?: { current: boolean };
 }
 export type BattleRequest = { kind: "trainer"; trainerId: string } | { kind: "wild"; species: string; level: number; partner?: { species: string; level: number } };
 
@@ -58,6 +60,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const battleIds = useRef(0);
   const battleRef = useRef<Battle | null>(null);
   battleRef.current = battle?.b ?? null;
+  if (hooks.busy) hooks.busy.current = !!battle;
   const anim = useRef<StageAnim>(newAnim());
   const frameRef = useRef(0);
   const [barEl, setBarEl] = useState<HTMLDivElement | null>(null);
