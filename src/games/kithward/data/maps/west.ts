@@ -98,7 +98,7 @@ export const SALTREACH: MapDef = {
     "h....=.....=....=....h",
     "h....===========.....h",
     "h..L.......=.....S...h",
-    "h..........=.........h",
+    "h..........=........r.",
     "h.ggg..T...=...T.....h",
     "h.ggg......=......*..h",
     "ssssssssssssssssssssss",
@@ -109,6 +109,7 @@ export const SALTREACH: MapDef = {
     { at: [11, 0], to: "fernhollow", spawn: [11, 12], facing: "up" },
     { at: [5, 4], to: "waystone-4", spawn: [6, 12], facing: "up" },
     { at: [16, 4], to: "saltreach-hearth", spawn: [4, 6], facing: "up" },
+    { at: [21, 8], to: "cindertop", spawn: [1, 12], facing: "right" },
   ],
   signs: [{ at: [17, 7], text: "Saltreach. The cliff path to Cindertop opens to those who can glide." }],
   objects: [],
@@ -116,7 +117,7 @@ export const SALTREACH: MapDef = {
   items: [{ at: [19, 10], item: "tide-charm", n: 1, flag: "area.saltreach.secret", hidden: true }],
   spawns: [{ zone: [[2, 9], [4, 10]], table: "saltreach", max: 1 }],
   triggers: [],
-  gates: [],
+  gates: [{ at: [20, 8], needs: "gale" }],
 };
 
 export const SALTREACH_HEARTH: MapDef = {
@@ -157,4 +158,56 @@ export const WAYSTONE_4 = trialRoom({
     { id: "salt-student-2", name: "Deckhand Suri", sprite: "pim", at: [3, 5], facing: "right", dialogue: "w4.suri", trainer: { id: "salt-2", sight: 3 } },
   ],
   warden: { id: "sefa", name: "Captain Sefa", sprite: "bryn", at: [8, 2], facing: "down", dialogue: "w4.sefa", trainer: { id: "sefa-4", sight: 0 } },
+});
+
+/** Cindertop Ridge: warm vents and ash; the crater where Emberhulk sleeps. */
+export const CINDERTOP: MapDef = {
+  id: "cindertop",
+  name: "Cindertop Ridge",
+  music: "route",
+  vista: "lantern-ford-dusk",
+  legend: LEGEND,
+  ground: [
+    "QQQQQQQQQQQQQQ=QQQQQQQQQ",
+    "Q.....rr......=.....rr.Q",
+    "Q..ggg....r...=...ggg..Q",
+    "Q..ggg........=...ggg..Q",
+    "Q......rrrrrrrQrrrr....Q",
+    "Q.....r.......=....r...Q",
+    "Q....r...MMMM.=.....r..Q",
+    "Q....r...MMMM.......r..Q",
+    "Q.....r.......L....r...Q",
+    "Q......rrrrr...rrrr....Q",
+    "Q..ggg.....=.......ggg.Q",
+    "Q..ggg.....=.......ggg.Q",
+    "...........=..........*Q",
+    "QQQQQQQQQQQQQQQQQQQQQQQQ",
+  ],
+  warps: [
+    { at: [0, 12], to: "saltreach", spawn: [19, 8], facing: "left" },
+    { at: [14, 0], to: "skyrest", spawn: [6, 12], facing: "up" },
+  ],
+  signs: [],
+  objects: [{ at: [9, 7], id: "hulk", dialogue: "ct.hulk" }, { at: [10, 7], id: "hulk2", dialogue: "ct.hulk" }, { at: [11, 7], id: "hulk3", dialogue: "ct.hulk" }, { at: [12, 7], id: "hulk4", dialogue: "ct.hulk" }],
+  npcs: [{ id: "ridge-hiker", name: "Hiker Oma", sprite: "miller", at: [11, 11], facing: "up", dialogue: "ct.oma", trainer: { id: "oma", sight: 3 } }],
+  items: [{ at: [22, 12], item: "ember-charm", n: 1, flag: "area.cindertop.secret", hidden: true }, { at: [6, 1], item: "tonic-full", n: 1, flag: "area.cindertop.item1" }],
+  spawns: [
+    { zone: [[3, 2], [5, 3]], table: "cindertop", max: 1 },
+    { zone: [[19, 2], [21, 3]], table: "cindertop", max: 1 },
+    { zone: [[3, 10], [5, 11]], table: "cindertop", max: 1 },
+    { zone: [[20, 10], [22, 11]], table: "cindertop", max: 1 },
+  ],
+  triggers: [],
+  gates: [{ at: [14, 4], needs: "hum" }],
+};
+
+/** Skyrest Ruins: the old Warden hall above the clouds. Final Trial and the Guild finale. */
+export const WAYSTONE_5 = trialRoom({
+  id: "skyrest", name: "Skyrest Ruins", town: "cindertop", townSpawn: [14, 1], needs: "gale", vista: "brookfield-dawn",
+  plaque: "The Wardens' hall. Its stairs float; only the wind carries you up.",
+  students: [
+    { id: "guild-1", name: "Surveyor Hale", sprite: "pim", at: [9, 7], facing: "left", dialogue: "w5.hale", trainer: { id: "guild-1", sight: 3 } },
+    { id: "guild-2", name: "Surveyor Tamsin", sprite: "kid", at: [3, 5], facing: "right", dialogue: "w5.tamsin", trainer: { id: "guild-2", sight: 3 } },
+  ],
+  warden: { id: "odile", name: "Surveyor Odile Marsh", sprite: "bryn", at: [8, 2], facing: "down", dialogue: "w5.odile", trainer: { id: "odile-5", sight: 0 } },
 });

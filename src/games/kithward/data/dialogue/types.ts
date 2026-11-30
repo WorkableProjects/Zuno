@@ -1,5 +1,5 @@
 /** Dialogue nodes (CONTENT_GUIDE "Dialogue"). Boxes are ≤ 3 lines × 38 chars. */
-export type DialogueAction = "heal" | "starter" | `battle:${string}` | "shop";
+export type DialogueAction = "heal" | "starter" | `battle:${string}` | `join:${string}` | "shop";
 export interface DialogueNode {
   id: string;
   speaker?: string;

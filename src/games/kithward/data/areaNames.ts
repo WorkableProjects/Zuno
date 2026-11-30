@@ -8,6 +8,8 @@ const NAMES: Record<string, string> = {
   "lantern-ford-hearth": "Lantern Ford Hearth",
   "waystone-2": "Lantern Ford Waystone",
   reedmarsh: "Reedmarsh",
+  cindertop: "Cindertop Ridge",
+  skyrest: "Skyrest Ruins",
   fernhollow: "Fernhollow Wood",
   gloamcave: "Gloamcave",
   saltreach: "Saltreach",

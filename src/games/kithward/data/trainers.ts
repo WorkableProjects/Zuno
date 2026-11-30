@@ -27,6 +27,11 @@ export const TRAINERS: TrainerDef[] = [
   { id: "salt-1", name: "Deckhand Ivo", ai: "trainer", party: [{ species: "cairnback", level: 26 }, { species: "weirling", level: 25 }], reward: 800 },
   { id: "salt-2", name: "Deckhand Suri", ai: "trainer", party: [{ species: "sodwump", level: 26 }, { species: "kestrill", level: 26 }], reward: 800 },
   { id: "sefa-4", name: "Captain Sefa", ai: "warden", party: [{ species: "cairnback", level: 29 }, { species: "ashwick", level: 28 }, { species: "sodwump", level: 28 }], reward: 2400, won: "w4.sefa.won", seal: 4 },
+  { id: "oma", name: "Hiker Oma", ai: "trainer", party: [{ species: "kestrill", level: 30 }, { species: "ashwick", level: 30 }], reward: 900 },
+  { id: "emberhulk", name: "Emberhulk", ai: "warden", party: [{ species: "emberhulk", level: 40 }], reward: 0, won: "ct.hulk.won" },
+  { id: "guild-1", name: "Surveyor Hale", ai: "trainer", party: [{ species: "glimmerkoi", level: 32 }, { species: "rookrattle", level: 32 }], reward: 1000 },
+  { id: "guild-2", name: "Surveyor Tamsin", ai: "trainer", party: [{ species: "burrhound", level: 33 }, { species: "quillamp", level: 32 }], reward: 1000 },
+  { id: "odile-5", name: "Odile Marsh", ai: "warden", party: [{ species: "galeburr", level: 34 }, { species: "belfry", level: 34 }, { species: "cairnback", level: 35 }], reward: 4000, won: "w5.odile.won", seal: 5 },
 ];
 const byId = new Map(TRAINERS.map((t) => [t.id, t]));
 export const trainerById = (id: string) => byId.get(id);

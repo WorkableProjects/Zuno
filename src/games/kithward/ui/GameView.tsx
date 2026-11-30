@@ -118,7 +118,14 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           await new Promise<void>((res) => setOverlay({ kind: "shop", done: () => { setOverlay(null); res(); } }));
           hooksRef.current.autosave("shop");
         }
-        if (act === "heal") {
+        if (act?.startsWith("join:")) {
+          const [, sp, lv] = act.split(":");
+          const k = createKith(sp, Number(lv) || 5, mulberry32(save.rngSeed ^ 0x2222), newUid(save), save.area, { lamplit: false });
+          const where = addKith(save, k);
+          markBefriended(save, sp, false);
+          await say({ pages: [`${speciesById(sp)?.name} joins you${where === "commons" ? " and waits in the Commons" : ""}.`] });
+          hooksRef.current.autosave("accord");
+        } else if (act === "heal") {
           save.party.forEach(heal);
           hooksRef.current.autosave("heal");
         } else if (act === "starter") {
