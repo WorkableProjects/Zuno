@@ -107,7 +107,7 @@ export function Slots({ onPlay, onNew, onBack, pending, clearPending }: { onPlay
                   <>
                     <h2>{info.name}</h2>
                     <span className="kw-seals" aria-label={`${info.seals} of 5 Trial seals`}>{[0, 1, 2, 3, 4].map((n) => <i key={n} data-on={n < info.seals || undefined} />)}</span>
-                    <small>{lead ? `Lead: ${lead} · ` : ""}{areaName(info.area)} · {fmtTime(info.playMs)}</small>
+                    <small>Chapter {info.chapter} · {lead ? `Lead: ${lead} · ` : ""}{areaName(info.area)} · {fmtTime(info.playMs)}</small>
                     {info.updatedAt > 0 && <small className="kw-muted">Saved {new Date(info.updatedAt).toLocaleString()}</small>}
                     <div className="kw-row">
                       {incoming ? <button className="kw-btn is-primary" onClick={() => void place(slot)}>Replace with file</button> : <button className="kw-btn is-primary" onClick={() => void open(slot)}>Play</button>}

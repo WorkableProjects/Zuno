@@ -41,7 +41,9 @@ playtesting the later areas in a browser (they are covered by map/rule tests onl
 ## Chapters (direction for everything after Phase 2)
 Kithward ships in **chapters**. The current release (Phases 1–2) is **Chapter 1: Hollowvale**. Later chapters add new
 regions, kith, Trials and story that the player reaches by **carrying over their Chapter 1 save** (party, Commons,
-Fieldbook, bag, coins, seals and flags). Not built yet; notes for when it is:
+Fieldbook, bag, coins, seals and flags).
+**Foundation built (save format v2):** `chapter` on saves, chapter table, lock/unlock by `story.finale`, "Continue to
+Chapter N" in the Quests tab, Chapter 2 listed as coming soon. Chapter 2 content itself is not built. Notes:
 - Saves gain a `chapter` field via a normal save migration; a Chapter 1 save opens Chapter 2 at its start point
   with everything kept. Content IDs stay permanent across chapters (CONTENT_GUIDE), which is what makes carry-over safe.
 - New content is added to the same data tables; chapter gating uses story flags (e.g. `story.finale` unlocks Chapter 2).

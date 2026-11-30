@@ -86,7 +86,7 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
           {tab === "party" && detail && save.party.find((k) => k.uid === detail) && <Detail k={save.party.find((k) => k.uid === detail)!} save={save} onChange={onChange} onClose={() => setDetail(null)} />}
           {tab === "commons" && <Commons save={save} onChange={onChange} />}
           {tab === "map" && <MapTab save={save} />}
-          {tab === "quests" && <Quests save={save} />}
+          {tab === "quests" && <Quests save={save} onChange={onChange} />}
           {tab === "fieldbook" && (
             <>
               <p>{seen} seen · {friends} befriended · {Math.round((friends / KITH.length) * 100)}% of this region</p>

@@ -8,6 +8,8 @@ import { speciesById } from "../data/kith";
 import { moveById } from "../data/moves";
 import { traitById } from "../data/traits";
 import { bloomStars, displayName, statsOf, type KithInstance } from "../kith/instance";
+import { chapterById } from "../data/chapters";
+import { chapterState, continueToChapter, nextChapter } from "../state/chapters";
 import { MEADOW_SIZE, PARTY_MAX, setFlag, type KwSave } from "../state/save";
 
 /** Kith detail (UX §4.13): notes, stats with bloom stars, moves, ripening, held charm. */
@@ -127,10 +129,20 @@ export function mainStep(s: KwSave): string {
   if (!f("story.seal5")) return "Ride the old lift to Skyrest and face Odile Marsh.";
   return "The Waystones are lit. Fill the Fieldbook and look for Lamplit kith.";
 }
-export function Quests({ save }: { save: KwSave }) {
+export function Quests({ save, onChange }: { save: KwSave; onChange?: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const next = nextChapter(save);
   const known = Object.values(save.fieldbook).filter((e) => e.befriended).length;
   return (
     <div className="kw-stack">
+      <h3>Chapter {save.chapter}: {chapterById(save.chapter)?.title}</h3>
+      {next && (
+        <p>
+          Next: Chapter {next.id}, {next.title}. {chapterState(save, next) === "locked" ? "Finish this chapter to unlock it." : next.blurb}
+          {chapterState(save, next) === "open" && <button className="kw-btn" onClick={() => { setMsg(continueToChapter(save, next.id) ?? `Chapter ${next.id} begins.`); onChange?.(); }}>Continue to Chapter {next.id}</button>}
+        </p>
+      )}
+      {msg && <p role="status">{msg}</p>}
       <h3>Main</h3>
       <p>{mainStep(save)}</p>
       <h3>Fieldwork</h3>

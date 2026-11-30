@@ -7,7 +7,7 @@ import { parseCommon } from "./shared";
  */
 export const KITHWARD_TYPE = "kithward";
 /** Newest save format this build writes. */
-export const KITHWARD_SAVE_VERSION = 1;
+export const KITHWARD_SAVE_VERSION = 2;
 
 export interface KithwardContent {
   save: Record<string, unknown> | null;

@@ -5,6 +5,7 @@
  *
  * Save format history:
  *   v1: vertical slice (Phase 1).
+ *   v2: chapters. `chapter` added; v1 saves are Chapter 1.
  */
 import { CURRENT_SCHEMA_VERSION } from "../../../game-files/schema/common";
 import { KITHWARD_SAVE_VERSION, KITHWARD_TYPE, checkKithwardSave } from "../../../game-files/schema/kithward";
@@ -16,6 +17,7 @@ import type { Dir, StatusId } from "../data/types";
 import { MAX_LEVEL, movesAt, statsOf, type KithInstance } from "../kith/instance";
 import { LOOKS, MEADOW_SIZE, NAME_MAX, PARTY_MAX, START, newSave, type KwSave } from "../state/save";
 import { hasMap, mapById } from "../data/maps";
+import { CHAPTERS } from "../data/chapters";
 import { loadMap, walkable } from "../world/map";
 
 const DB = "zuno-kithward";
@@ -31,6 +33,7 @@ export interface SlotInfo {
   name: string;
   lead: string | null;
   seals: number;
+  chapter: number;
   playMs: number;
   area: string;
   updatedAt: number;
@@ -217,6 +220,8 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
   s.quests = {};
   if (isObj(r.quests)) for (const [q, n] of Object.entries(r.quests)) if (typeof n === "number" && Number.isFinite(n)) s.quests[q] = Math.floor(n);
   s.seals = Math.floor(num(r.seals, 0, 0, 5));
+  // v1 → v2: saves before chapters are Chapter 1; never point past the newest chapter this build knows.
+  s.chapter = Math.floor(num(r.chapter, 1, 1, Math.max(1, ...CHAPTERS.map((c) => c.id))));
   s.quietSteps = Math.floor(num(r.quietSteps, 0, 0, 300));
   s.rngSeed = Math.floor(num(r.rngSeed, s.rngSeed, 0, 2 ** 32 - 1)) >>> 0;
   if (isObj(r.settings)) {
@@ -321,14 +326,14 @@ export async function listSlots(): Promise<Array<SlotInfo | null>> {
   for (const slot of SLOTS) {
     const r = await loadSave(slot);
     if (r.status === "ok") out.push(slotInfo(r.save));
-    else if (r.status === "corrupt") out.push({ slot, name: "Unreadable save", lead: null, seals: 0, playMs: 0, area: "", updatedAt: 0, corrupt: r.reason });
+    else if (r.status === "corrupt") out.push({ slot, name: "Unreadable save", lead: null, seals: 0, chapter: 1, playMs: 0, area: "", updatedAt: 0, corrupt: r.reason });
     else out.push(null);
   }
   return out;
 }
 
 export function slotInfo(s: KwSave): SlotInfo {
-  return { slot: s.slot, name: s.name, lead: s.party[0]?.species ?? null, seals: s.seals, playMs: s.playMs, area: s.area, updatedAt: s.updatedAt };
+  return { slot: s.slot, name: s.name, lead: s.party[0]?.species ?? null, seals: s.seals, chapter: s.chapter, playMs: s.playMs, area: s.area, updatedAt: s.updatedAt };
 }
 
 /** Raw text of a slot, for "Export raw" on a corrupt slot. */
@@ -344,7 +349,7 @@ export function buildExportFile(s: KwSave) {
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     gameType: KITHWARD_TYPE,
-    metadata: { title: `${s.name} · ${s.seals} seals`, description: `${s.name}'s Kithward save`, author: s.name, coverImage: null },
+    metadata: { title: `${s.name} · Chapter ${s.chapter} · ${s.seals} seals`, description: `${s.name}'s Kithward save`, author: s.name, coverImage: null },
     appearance: { accentColor: "#F2A23A", backgroundPreset: "horizon" },
     content: { save: copy },
     settings: {},

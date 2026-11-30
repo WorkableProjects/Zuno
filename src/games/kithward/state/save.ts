@@ -20,6 +20,8 @@ export interface KwSave {
   version: 1;
   saveVersion: number;
   slot: number;
+  /** Story chapter (ROADMAP "Chapters"); later chapters continue the same save. */
+  chapter: number;
   name: string;
   /** Apprentice look preset, 0–5. */
   look: number;
@@ -61,6 +63,7 @@ export function newSave(name: string, slot: number, opts: { look?: number; diffi
     version: 1,
     saveVersion: KITHWARD_SAVE_VERSION,
     slot,
+    chapter: 1,
     name: clean,
     look: Math.max(0, Math.min(LOOKS.length - 1, Math.floor(opts.look ?? 0))),
     difficulty: opts.difficulty ?? "standard",

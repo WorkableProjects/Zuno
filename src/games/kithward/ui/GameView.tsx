@@ -266,6 +266,11 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         const now = performance.now();
         if (!overlayRef.current && !pausedRef.current) save.playMs += Math.min(100, now - last);
         last = now;
+        // Something outside the world moved the apprentice (a new chapter, a defeat): re-enter that map.
+        if (save.area !== w.map.def.id && !w.frozen) {
+          w.enter(save.area, save.pos, save.facing);
+          setArea(save.area);
+        }
         if (overlayRef.current || w.frozen || pausedRef.current || battleRef.current) {
           input.endFrame();
           return;
