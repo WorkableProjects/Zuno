@@ -112,7 +112,7 @@ Gridiron GM is a React/TypeScript/Vite franchise game with these major areas:
   - Gridiron file/save validation
 - `tests/gridiron.test.ts`
   - Existing league, engine, career, draft, save, and schema tests
-- `docs/gridiron-v2/AUDIT.md`
+- `docs/gridiron/v2/AUDIT.md`
   - The previous public UI audit and roadmap
   - Read this before changing existing screens
 
@@ -396,7 +396,7 @@ Verify:
 
 The live game screen should feel like a dense, high-quality broadcast and management experience, not a basic demo.
 
-Start with `src/games/gridiron/screens/GameDay.tsx`, `FieldView.tsx`, `fieldRender.ts`, `gmPlayScript.ts`, `gridiron.css`, and `docs/gridiron-v2/AUDIT.md`.
+Start with `src/games/gridiron/screens/GameDay.tsx`, `FieldView.tsx`, `fieldRender.ts`, `gmPlayScript.ts`, `gridiron.css`, and `docs/gridiron/v2/AUDIT.md`.
 
 Preserve:
 

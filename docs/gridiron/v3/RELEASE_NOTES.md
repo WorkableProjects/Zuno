@@ -1,6 +1,6 @@
 # Gridiron GM v3 release notes
 
-Covers items 1-15 of "Required final deliverable" in `docs/gridiorinv3.md`. Everything marked verified was run; anything not run is listed under limitations or deferred.
+Covers items 1-15 of "Required final deliverable" in `docs/gridiron/V3_BRIEF.md`. Everything marked verified was run; anything not run is listed under limitations or deferred.
 
 ## 1. Summary
 - Engine rule fixes and an engine-supplied after-play snapshot on every play record.
@@ -125,7 +125,7 @@ Real bugs found and fixed:
 10. "Long yardage" was suggested on 1st & 10.
 11. The mobile call sheet was translucent, so field text showed through. It is now opaque.
 
-Screenshots (deviceScaleFactor 2) are in `docs/gridiron-v3/qa/`: playbook editor, trade builder, game-day call sheet at 1440, animating at 1440, and call sheet at 390.
+Screenshots (deviceScaleFactor 2) are in `docs/gridiron/v3/qa/`: playbook editor, trade builder, game-day call sheet at 1440, animating at 1440, and call sheet at 390.
 
 ## 13. Known limitations
 - No route drawing and no free-form play design. The engine only reads formation alignment, personnel, type, concept, gap and side.
