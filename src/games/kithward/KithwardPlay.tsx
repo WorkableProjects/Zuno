@@ -4,6 +4,7 @@ import { gameFontStyle } from "../gameFont";
 import { listSlots, loadSave, migrateSave, writeSave, type SlotInfo } from "./persist/kwSave";
 import type { KwSave } from "./state/save";
 import { NewGame, Slots, Title, type Pending } from "./ui/screens/Front";
+import { KithwardVista } from "./KithwardVista";
 import "./kithward.css";
 
 interface Props {
@@ -86,6 +87,7 @@ export function KithwardPlay({ file, onExit }: Props) {
 
   return (
     <div className="kw-root" style={gameFontStyle("kithward")}>
+      {view.name !== "game" && <KithwardVista caption={view.name === "title"} />}
       {view.name !== "game" && <div className="kw-scrim" aria-hidden="true" />}
       {view.name === "title" && <Title latest={latest} onContinue={() => void continueLatest()} onNew={() => setView({ name: "slots" })} onLoad={() => setView({ name: "slots" })} onExit={onExit} />}
       {view.name === "slots" && <Slots pending={pending} clearPending={() => setPending(null)} onPlay={play} onNew={(slot) => setView({ name: "new", slot })} onBack={() => setView({ name: "title" })} />}

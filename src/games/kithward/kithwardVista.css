@@ -1,0 +1,36 @@
+/* Kithward Vista (ART_STYLE §9). Full-bleed, crossfading pixel scenes; only transform and opacity animate. */
+.kwv { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #24223a; }
+.kwv-scene { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; transform: scale(1); transition: opacity 1200ms linear, visibility 0s linear 1200ms; }
+.kwv-scene[data-on] { opacity: 1; visibility: visible; transform: scale(1.04); transition: opacity 1200ms linear, transform 10.2s linear, visibility 0s; }
+.kwv-scene g { transform-box: view-box; }
+.kwv-caption { position: absolute; right: 16px; bottom: 16px; padding: 4px 8px; background: #f4e9d4; color: #1a1626; border: 1px solid #1a1626; font: 600 12px/1.2 "Figtree Variable", system-ui, sans-serif; }
+
+/* Parallax drift over the hold: 4 / 8 / 16 / 24 px. */
+.kwv-scene[data-on] .kwv-far { animation: kwv-drift4 10.2s linear both; }
+.kwv-scene[data-on] .kwv-mid { animation: kwv-drift8 10.2s linear both; }
+.kwv-scene[data-on] .kwv-near { animation: kwv-drift16 10.2s linear both; }
+.kwv-scene[data-on] .kwv-fore { animation: kwv-drift24 10.2s linear both; }
+@keyframes kwv-drift4 { from { transform: translateX(0); } to { transform: translateX(-40px); } }
+@keyframes kwv-drift8 { from { transform: translateX(0); } to { transform: translateX(-80px); } }
+@keyframes kwv-drift16 { from { transform: translateX(0); } to { transform: translateX(-160px); } }
+@keyframes kwv-drift24 { from { transform: translateX(0); } to { transform: translateX(-240px); } }
+
+/* Waterwheel: 4 frames at 4 fps. */
+.kwv-f { opacity: 0; animation: kwv-frame 1s steps(1, end) infinite; }
+.kwv-f0 { animation-delay: 0s; } .kwv-f1 { animation-delay: -0.75s; } .kwv-f2 { animation-delay: -0.5s; } .kwv-f3 { animation-delay: -0.25s; }
+@keyframes kwv-frame { 0% { opacity: 1; } 25%, 100% { opacity: 0; } }
+.kwv-mist { animation: kwv-mist 6s steps(6) infinite alternate; }
+@keyframes kwv-mist { from { opacity: 0.4; transform: translateX(-30px); } to { opacity: 0.8; transform: translateX(30px); } }
+.kwv-bob { animation: kwv-bob 1.6s steps(2) infinite; }
+@keyframes kwv-bob { from { transform: translateY(0); } to { transform: translateY(-20px); } }
+.kwv-lantern { animation: kwv-flicker 1.4s steps(2) infinite alternate; }
+.kwv-d1 { animation-delay: -0.5s; } .kwv-d2 { animation-delay: -0.9s; }
+@keyframes kwv-flicker { from { opacity: 1; } to { opacity: 0.7; } }
+.kwv-rise { animation: kwv-rise 4.8s steps(8) infinite alternate; }
+@keyframes kwv-rise { from { transform: translateY(40px); } to { transform: translateY(-60px); } }
+
+.kwv[data-still] .kwv-scene, .kwv[data-still] .kwv-scene * { animation: none !important; transition: none !important; }
+.kwv[data-still] .kwv-scene[data-on] { transform: none; }
+.kwv[data-still] .kwv-f0 { opacity: 1; }
+html[data-contrast="high"] .kwv { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { .kwv-scene, .kwv-scene * { animation: none !important; transition: none !important; } .kwv-f0 { opacity: 1; } }

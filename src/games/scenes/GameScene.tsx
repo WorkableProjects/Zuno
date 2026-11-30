@@ -1,15 +1,16 @@
 import type { CSSProperties, ReactNode } from "react";
 import "./scenes.css";
 import { TidewaterVista } from "../tidewater/TidewaterVista";
+import { KithwardVista } from "../kithward/KithwardVista";
 
 /**
  * A full-bleed themed scene for the game info page (GameDetail mounts it in .lx-stage). Not used on play screens.
  * It paints above the global 3D backdrop and below the content. Colour comes from the inherited `--game`. At most three layers per scene move
  * (transform and opacity only, see scenes.css); everything else is a static composition.
  */
-export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "generic";
+export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "kithward" | "generic";
 
-const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater"];
+const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward"];
 
 /** Deterministic pseudo-random so a scene looks the same on every render. */
 function rng(seed: number) {
@@ -570,6 +571,16 @@ function TidewaterScene() {
   );
 }
 
+/** Kithward: pixel-snapped valley scenes that crossfade, drawn in src/games/kithward/KithwardVista.tsx. */
+function KithwardScene() {
+  return (
+    <>
+      <KithwardVista />
+      <div className="gs-vig" />
+    </>
+  );
+}
+
 const SCENES: Record<SceneId, () => ReactNode> = {
   jeopardy: JeopardyScene,
   headbands: HeadbandsScene,
@@ -580,6 +591,7 @@ const SCENES: Record<SceneId, () => ReactNode> = {
   feud: FeudScene,
   gridiron: GridironScene,
   tidewater: TidewaterScene,
+  kithward: KithwardScene,
   generic: GenericScene,
 };
 
