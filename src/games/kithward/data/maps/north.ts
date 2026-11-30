@@ -64,7 +64,7 @@ export const BELLMERE: MapDef = {
     "h.....=........=.....h",
     "h..L..=........=..L..h",
     "h.....==========.....h",
-    "h..........=.........h",
+    ".x.........=.........h",
     "h.RRRRR....=...RRRRR.h",
     "h.eeeee....=...eeeee.h",
     "h.WwdwW....=...WwdwW.h",
@@ -81,6 +81,7 @@ export const BELLMERE: MapDef = {
     { at: [11, 17], to: "reedmarsh", spawn: [26, 1], facing: "down" },
     { at: [6, 3], to: "waystone-3", spawn: [6, 12], facing: "up" },
     { at: [15, 3], to: "bellmere-hearth", spawn: [4, 6], facing: "up" },
+    { at: [0, 7], to: "fernhollow", spawn: [24, 7], facing: "left" },
   ],
   signs: [{ at: [16, 12], text: "Bellmere. Mind the hour; the foundry kith ring it." }],
   objects: [],
@@ -91,7 +92,7 @@ export const BELLMERE: MapDef = {
   items: [{ at: [19, 15], item: "hum-charm", n: 1, flag: "area.bellmere.secret", hidden: true }],
   spawns: [{ zone: [[3, 12], [5, 13]], table: "bellmere", max: 1 }],
   triggers: [],
-  gates: [],
+  gates: [{ at: [1, 7], needs: "bloom" }],
 };
 
 export const BELLMERE_HEARTH: MapDef = {

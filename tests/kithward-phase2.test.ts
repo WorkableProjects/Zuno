@@ -129,3 +129,17 @@ describe("Kithward Trial 3 balance (seeded sims)", () => {
     expect(gentle.reduce((a, b) => a + b, 0) / gentle.length).toBeGreaterThanOrEqual(0.85);
   });
 });
+
+describe("Kithward Trial 4 balance (seeded sims)", () => {
+  it("Captain Sefa at the level cap: winnable on average, Gentle comfortable", async () => {
+    const { trialWinRate } = await import("./kithwardSim");
+    const teams: Array<Array<[string, number]>> = ["hedgeloaf", "weirling", "lanthorn"].flatMap((st) => ["galeburr", "belfry"].map((x) => [[st, 30], [x, 28], ["cairnback", 27]] as Array<[string, number]>));
+    const std = teams.map((t) => trialWinRate("sefa-4", t, 50));
+    const avg = std.reduce((a, b) => a + b, 0) / std.length;
+
+    expect(avg).toBeGreaterThan(0.55);
+    expect(avg).toBeLessThan(0.95);
+    const gentle = teams.map((t) => trialWinRate("sefa-4", t, 50, "gentle"));
+    expect(gentle.reduce((a, b) => a + b, 0) / gentle.length).toBeGreaterThanOrEqual(0.85);
+  });
+});

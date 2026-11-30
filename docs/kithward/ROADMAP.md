@@ -34,8 +34,9 @@ Order matters; each step ends with tests green and `npm run build` passing.
   4 Weaves, 6 statuses, held charms, field skills and gates, Quiet Bell, Hearth shop with stock by seals, dialogue choices,
   Lantern Ford + its Hearth + Trial 2 (Ama Reed, two students, flooded hall) and Pim's second battle; Reedmarsh
   (boardwalks, night Hummoth, Pim leaves the Guild) and Bellmere + its Hearth + Trial 3 (Hollis Bell, Hum-gated lift doors);
-  balance sims for Trials 2 and 3.
-- Next: Fernhollow, Gloamcave (Ember darkness), Saltreach (Trial 4), Cindertop (Emberhulk),
+  balance sims for Trials 2–4; Fernhollow (Bloom bramble from Bellmere), Gloamcave (dark passage an Ember kith
+  lights), Saltreach + its Hearth + Trial 4 (Captain Sefa, Stone-gated stairs).
+- Next: Cindertop (Emberhulk),
   Skyrest (Trial 5 + finale); Detail, Commons, Map and Quests screens; Place Healing; Lamplit hunting; remaining 3 Vista
   scenes; accessibility pass; difficulty-change UI.
 

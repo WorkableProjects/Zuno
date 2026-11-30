@@ -56,4 +56,6 @@ export const TILE_KINDS: Record<string, TileKind> = {
   ledge: { art: "ledge", ledge: true },
   bramble: { art: "bramble", solid: true },
   lantern: { art: "lantern_post", solid: true },
+  /** Pitch-dark passage: solid until an Ember kith lights it (a gate). */
+  dark: { art: "stone_wall", solid: true },
 };
