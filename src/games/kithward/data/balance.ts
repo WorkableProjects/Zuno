@@ -1,0 +1,43 @@
+/** Every tuning constant in one place (GAME_DESIGN §8). Change numbers here, then the doc. */
+export const BALANCE = {
+  /** Damage: base = power * (A/D)^ratioExp * (L + 10) / levelDiv. */
+  ratioExp: 0.8,
+  levelDiv: 90,
+  strong: 1.6,
+  weak: 0.6,
+  affClamp: [0.36, 2.56] as const,
+  stab: 1.2,
+  crit: 1.5,
+  critChance: [1 / 16, 1 / 8, 1 / 3] as const,
+  spread: 0.75,
+  rollMin: 0.9,
+  /** Rest: restores this fraction of max Verve and raises Grd/Spi one stage until next turn. */
+  restVerve: 0.4,
+  struggle: { power: 25, recoil: 0.25 },
+  tileTurns: 3,
+  tileBoost: 1.2,
+  tileWeakness: 1.3,
+  tileTickFrac: 1 / 16,
+  status: { scorchTick: 1 / 12, scorchAtk: 0.8, soakSpd: 0.75, jitterSkip: 0.25, drowsyMin: 1, drowsyMax: 3, scorchTurns: 5, dauntedTurns: 3 },
+  accord: {
+    rarity: { common: 1, uncommon: 0.75, rare: 0.5, boss: 0.3 },
+    statusDrowsy: 1.3,
+    statusOther: 1.1,
+    min: 0.03,
+    max: 0.97,
+    failTrust: -10,
+    weary: { threshold: 0.4, gain: 35 },
+    hungry: { right: 40, wrong: 15 },
+    curious: { gain: 30, max: 2 },
+    proud: { gain: 30, max: 2 },
+    restless: { gain: 12, turns: 3 },
+    kindred: { gain: 20, max: 3 },
+  },
+  exp: { divisor: 7, trainer: 1.4, reserveShare: 0.5, overCap: 0.25, growth: { fast: 0.8, medium: 1, slow: 1.25 } },
+  difficulty: { gentle: { exp: 1.3, accord: 1.2 }, standard: { exp: 1, accord: 1 }, wardened: { exp: 1, accord: 1 } },
+  /** Soft level cap before each Trial (index = seals earned). */
+  levelCap: [12, 18, 24, 30, 36, 40],
+  lamplitOdds: 1 / 256,
+  phaseSteps: 600,
+  defeatCoinLoss: 0.1,
+} as const;

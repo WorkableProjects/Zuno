@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gameType": "kithward",
+  "metadata": { "title": "Kithward", "description": "Opens the Kithward save slots.", "author": "Zuno", "coverImage": null },
+  "appearance": { "accentColor": "#F2A23A", "backgroundPreset": "horizon" },
+  "content": { "save": null },
+  "settings": {}
+}
