@@ -21,7 +21,7 @@ type Mode = { m: "intro" } | { m: "choose" } | { m: "target"; move: string } | {
 const WANT_GLYPH: Record<string, string> = { weary: "z", hungry: "◒", curious: "?", proud: "★", restless: "~", kindred: "∞" };
 const key = (r: SlotRef) => `${r.side}${r.slot}`;
 
-export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLElement | null; b: Battle; save: KwSave; anim: React.MutableRefObject<StageAnim>; frame: () => number; onEnd: (result: Battle["result"], outcome: Outcome) => void }) {
+export function BattleHud({ b, save, anim, frame, onEnd, bar, compact = false }: { compact?: boolean; bar: HTMLElement | null; b: Battle; save: KwSave; anim: React.MutableRefObject<StageAnim>; frame: () => number; onEnd: (result: Battle["result"], outcome: Outcome) => void }) {
   const [mode, setMode] = useState<Mode>({ m: "intro" });
   const [msg, setMsg] = useState("");
   const [log, setLog] = useState<string[]>([]);
@@ -332,8 +332,10 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
   if (mode.m === "end") return <Victory b={b} save={save} outcome={mode.outcome} learn={learn} setLearn={setLearn} onDone={() => onEnd(b.result, mode.outcome)} />;
 
   const curSt = curF ? statsOf(curF.k) : null;
+  const foes = <div className={compact ? "kw-foes is-compact" : "kw-foes"}>{([0, 1] as const).map((slot) => foePanel({ side: 1, slot }))}</div>;
   const panel = (
     <div className="kw-battlebar-in" onKeyDown={onKey}>
+      {compact && foes}
       {order.length > 0 && (
         <ol className="kw-initiative" aria-label="Predicted turn order">
           {order.map((r) => <li key={key(r)} data-side={r.side}>{nameOf(r)}</li>)}
@@ -375,7 +377,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
   );
   return (
     <>
-      <div className="kw-foes">{([0, 1] as const).map((slot) => foePanel({ side: 1, slot }))}</div>
+      {!compact && foes}
       {bar ? createPortal(panel, bar) : panel}
     </>
   );

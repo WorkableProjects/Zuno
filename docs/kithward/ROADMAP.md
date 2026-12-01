@@ -39,6 +39,9 @@ Place Healing tiles, night-closed shops, Fieldbook filters, bag pockets and sort
 segmented boss HP bar, chapter carry-over (save format v2).
 **Deferred to Phase 3 (per GAME_DESIGN):** the Hollow Heart post-game boss, kith bonds, unripening, weather, illustrated
 portraits, separate battle/Trial/Hearth music arrangements.
+**Automated QA pass (headless Chromium):** 360 (Pixel 5), 768 and 1440 widths with no errors or horizontal overflow;
+reduced motion + high contrast + CVD-safe + 130% text together; opening and closing the game 10× leaves no window
+listeners or animation frames behind; ~60 fps in the overworld (headless desktop, not a Chromebook).
 **Still open before the exit gate:** the manual QA matrix, a full accessibility audit, the 55 fps Chromebook check, and
 playtesting the later areas in a browser (they are covered by map/rule tests only).
 

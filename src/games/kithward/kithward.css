@@ -219,3 +219,6 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
 .kw-compare th, .kw-compare td { border: 1px solid var(--kw-ink); padding: 0.15rem 0.4rem; text-align: center; }
 .kw-compare caption { text-align: left; font-weight: 700; }
 .kw-errand[data-done] { opacity: 0.6; }
+/* Small battle field (1x): foe panels sit in the command bar instead of over the field. */
+.kw-foes.is-compact { position: static; width: auto; display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.kw-foes.is-compact .kw-foe { flex: 1 1 14rem; }

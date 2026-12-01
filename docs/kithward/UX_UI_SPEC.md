@@ -101,7 +101,8 @@ slot, forget move).
 - `data-motion` reduced → §ART 7 reductions; Battle animations default to Fast.
 - `data-contrast="high"` → panels switch to Pure/Ink, borders 2 px, Vista dimmed.
 - `data-cvd="safe"` → patterns on tiles/HP, glyph-first affinities.
-- Text scale 100–150% supported without overlap (text boxes grow to 4 lines; lists scroll).
+- Text scale: Zuno offers 100/115/130% (`zuno.a11y.text`); all supported without overlap. When the battle field drops
+  to 1×, foe panels move from over the field into the command bar.
 - All screens keyboard-complete; focus never lost after modal close; `aria-live="polite"` region mirrors battle messages for screen
   readers; canvas has an `aria-label` describing area and nearby interactables.
 - No time-pressured input anywhere.

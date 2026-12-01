@@ -354,7 +354,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
               {logRef.current.length ? logRef.current.map((l, i) => <p key={i}>{l}</p>) : <p className="kw-muted">Nothing said yet.</p>}
             </div>
           )}
-          {battle && <BattleHud bar={barEl} key={battle.id} b={battle.b} save={save} anim={anim} frame={() => frameRef.current} onEnd={(r) => battle.done(r)} />}
+          {battle && <BattleHud compact={scale < 2} bar={barEl} key={battle.id} b={battle.b} save={save} anim={anim} frame={() => frameRef.current} onEnd={(r) => battle.done(r)} />}
         </div>
       </div>
       <div className="kw-battlebar" ref={setBarEl} hidden={!battle} />
