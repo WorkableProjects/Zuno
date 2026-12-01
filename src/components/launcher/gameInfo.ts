@@ -15,6 +15,23 @@ export interface GameInfo {
 }
 
 export const GAME_INFO: Record<string, GameInfo> = {
+  kithward: {
+    shot: "Pim challenges you on Mill Run: every move shows its affinity, Verve cost and power, ▲ marks a strong hit, and the weather is on the HUD.",
+    gallery: [
+      { file: "kithward-world.webp", caption: "Brookfield at dusk: lit windows, the mill wheel and neighbours with something to say" },
+      { file: "kithward-starter.webp", caption: "Elder Bryn's table: choose Cindle, Mossbun or Rillet" },
+    ],
+    players: "1",
+    mode: "One screen",
+    length: "7–9 hours",
+    rules: [
+      { heading: "Explore", points: ["Arrow keys or WASD to walk, Shift to run, Z or Enter to talk and pick things up, Tab or M for your journal. Gamepads and on-screen touch buttons work too.", "Wild kith wander the long grass where you can see them. Walk into one to meet it, or walk around it. Some only come out at dusk or night."] },
+      { heading: "Battle", points: ["Battles are two of your kith against up to two. Every move shows its affinity, Verve cost and power; ▲ means strong against the target, ▼ weak.", "Moves cost Verve. Rest restores it and braces for a turn. Some moves leave a tile on the field, and certain moves landing on certain tiles trigger a Weave."] },
+      { heading: "Earn Accord", points: ["You don't catch kith; they choose you. Press Read to see what a wild kith Wants: tire it out, feed it a Snack, show it the affinity it's curious about, and more.", "Meeting its Want raises Trust. Then offer a Knot: the higher the Trust (and the lower its HP), the likelier it joins. Knock it out and the chance is gone."] },
+      { heading: "Relight the Waystones", points: ["Five Wardens hold five Trials across Hollowvale. Kith of each affinity at level 8 open the way: Tide crosses fords, Bloom parts bramble, Ember lights caves, Gale glides cliffs, Hum wakes old lifts.", "Kith ripen into new forms as they level. After the finale there are rematches, a hidden boss and a Fieldbook to finish."] },
+      { heading: "Saves", points: ["Three save slots in this browser with autosave. Export any save to a .zuno.json file and load it back on any device."] },
+    ],
+  },
   tidewater: {
     shot: "Reeling in at Saltbell Coast: keep the tension needle in the green while the fish surges.",
     gallery: [

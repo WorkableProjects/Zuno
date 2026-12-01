@@ -231,3 +231,6 @@ html[data-motion="off"] .gscene * { animation: none !important; will-change: aut
 .gs-tidewater { --gs-vig: 0.42; }
 .gs-tidewater .twv { position: absolute; inset: 0; }
 .lx-stage .gscene.gs-tidewater { left: 0; width: 100%; }
+.gs-kithward { --gs-vig: 0.42; }
+.gs-kithward .kwv { position: absolute; inset: 0; }
+.lx-stage .gscene.gs-kithward { left: 0; width: 100%; }

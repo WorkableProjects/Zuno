@@ -25,6 +25,7 @@ const STYLES: Record<string, Style> = {
   feud: { sfx: "launchFeud", fx: 720, openAt: 660 },
   gridiron: { sfx: "launchGridiron", fx: 820, openAt: 760 },
   tidewater: { sfx: "launchTidewater", fx: 860, openAt: 800 },
+  kithward: { sfx: "launchKithward", fx: 880, openAt: 820 },
 };
 
 /** Whole effect, and the moment the screen changes. */

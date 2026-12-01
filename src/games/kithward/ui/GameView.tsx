@@ -236,6 +236,13 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const exclaimRef = useRef(exclaim);
   exclaimRef.current = exclaim;
 
+  // A new game opens with Elder Bryn's intro straight away, wherever the player wanders first.
+  useEffect(() => {
+    if (hasFlag(save, "story.intro")) return;
+    const id = window.setTimeout(() => void handleRef.current({ type: "trigger", dialogue: "bf.intro" }), 600);
+    return () => window.clearTimeout(id);
+  }, [save]);
+
   // Area name toast on entry (2 s).
   useEffect(() => {
     const name = mapById(area)?.name;
