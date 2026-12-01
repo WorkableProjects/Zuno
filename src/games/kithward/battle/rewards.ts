@@ -2,7 +2,7 @@ import { BALANCE } from "../data/balance";
 import { gainExp, heal, type LevelUp } from "../kith/instance";
 import { addKith, markBefriended, markSeen, newUid, timePhase, type KwSave } from "../state/save";
 import { ripen, ripenTarget } from "../kith/ripen";
-import type { Battle } from "./battle";
+import { bondKey, type Battle } from "./battle";
 
 /** Soft level cap for the next Trial (GAME_DESIGN §8.10). Wardened makes it hard. */
 export const levelCap = (s: KwSave): number => BALANCE.levelCap[Math.min(s.seals, BALANCE.levelCap.length - 1)];
@@ -35,6 +35,15 @@ export function applyOutcome(s: KwSave, b: Battle): Outcome {
         out.ripened.push({ uid: k.uid, ...r });
         markBefriended(s, r.to, k.lamplit);
       }
+    }
+  }
+  // Bonds grow for every pair that shared the field in a battle you won or befriended in.
+  if (b.result === "won" || b.result === "accord") {
+    const field = new Set(Object.values(b.met).flat());
+    const ids = s.party.map((k) => k.uid).filter((u) => field.has(u));
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const key = bondKey(ids[i], ids[j]);
+      s.bonds[key] = Math.min(10, (s.bonds[key] ?? 0) + 1);
     }
   }
   if (b.result === "won" && b.reward) {

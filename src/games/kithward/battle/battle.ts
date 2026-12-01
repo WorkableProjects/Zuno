@@ -9,6 +9,7 @@ import { addTrust, knotChance, rollAccord, type AccordState } from "../kith/acco
 import { createKith, displayName, statsOf, type KithInstance } from "../kith/instance";
 import type { Difficulty } from "../state/save";
 import { critChance, damage, stageMult, terrainMult } from "./damage";
+import { weatherAcc, weatherMult, type Weather } from "../world/weather";
 
 /**
  * 2v2 battle rules (GAME_DESIGN §8, TECHNICAL_PLAN §3). Pure and deterministic given the seed: every action
@@ -81,7 +82,13 @@ export interface Battle {
   fieldbookSeen: string[];
   log: string[];
   reward: number;
+  weather: Weather;
+  /** Pair key "uidA|uidB" (sorted) → bond level, for player kith. */
+  bonds: Record<string, number>;
 }
+
+export const bondKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const BOND_LEVEL = 3;
 
 const fresh = (k: KithInstance): Fighter => ({ k, stages: { atk: 0, grd: 0, wit: 0, spi: 0, spd: 0, acc: 0, eva: 0 }, statusTurns: 0, resting: false });
 
@@ -100,7 +107,7 @@ function firstActive(team: Fighter[]): [number | null, number | null] {
   return [ok[0] ?? null, ok[1] ?? null];
 }
 
-export function startBattle(o: { party: KithInstance[]; foes: KithInstance[]; kind: "wild" | "trainer"; trainerId?: string; seed: number; difficulty: Difficulty; foeName?: string }): Battle {
+export function startBattle(o: { party: KithInstance[]; foes: KithInstance[]; kind: "wild" | "trainer"; trainerId?: string; seed: number; difficulty: Difficulty; foeName?: string; weather?: Weather; bonds?: Record<string, number> }): Battle {
   const tr = o.trainerId ? trainerById(o.trainerId) : undefined;
   const b: Battle = {
     kind: o.kind,
@@ -120,6 +127,8 @@ export function startBattle(o: { party: KithInstance[]; foes: KithInstance[]; ki
     fieldbookSeen: [...new Set(o.foes.map((f) => f.species))],
     log: [],
     reward: tr?.reward ?? 0,
+    weather: o.weather ?? "clear",
+    bonds: o.bonds ?? {},
   };
   b.sides[0].active = firstActive(b.sides[0].team);
   b.sides[1].active = o.kind === "wild" ? [0, o.foes.length > 1 ? 1 : null] : firstActive(b.sides[1].team);
@@ -421,7 +430,7 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
     if (!tf || tf.k.hp <= 0) continue;
     // Accuracy
     if (m.accuracy > 0 && t.side !== who.side) {
-      const hit = (m.accuracy / 100) * (stageMult(f.stages.acc) / stageMult(tf.stages.eva));
+      const hit = (m.accuracy / 100) * (stageMult(f.stages.acc) / stageMult(tf.stages.eva)) * weatherAcc(b.weather);
       if (rng() >= hit) {
         ev.push({ type: "miss", target: t }, { type: "msg", text: `It misses ${nameAt(b, t)}.` });
         continue;
@@ -438,6 +447,12 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
       const held = f.k.trinket ? itemById(f.k.trinket)?.effect : undefined;
       if (held?.kind === "boost" && held.affinity === m.affinity) extra *= 1.1;
       if (heldOf(tf.k) === "guard") extra *= 0.9;
+      extra *= weatherMult(b.weather, m.affinity);
+      // Bond: two kith with a strong bond fight harder side by side.
+      if (who.side === 0) {
+        const partner = fighterAt(b, { side: 0, slot: who.slot === 0 ? 1 : 0 });
+        if (partner && partner.k.hp > 0 && (b.bonds[bondKey(f.k.uid, partner.k.uid)] ?? 0) >= BOND_LEVEL) extra *= 1.1;
+      }
       const { amount, eff } = damage({
         power: m.power, level: f.k.level,
         a: effStat(b, who, force ? "atk" : "wit"), d: effStat(b, t, force ? "grd" : "spi"),

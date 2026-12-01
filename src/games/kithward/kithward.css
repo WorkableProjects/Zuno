@@ -222,3 +222,4 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
 /* Small battle field (1x): foe panels sit in the command bar instead of over the field. */
 .kw-foes.is-compact { position: static; width: auto; display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .kw-foes.is-compact .kw-foe { flex: 1 1 14rem; }
+.kw-weather { margin: 0; font-size: 0.8rem; padding: 0.1rem 0.5rem; background: var(--kw-paper1); border: 1px solid var(--kw-ink); justify-self: start; }

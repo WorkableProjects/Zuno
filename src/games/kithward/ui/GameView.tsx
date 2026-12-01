@@ -21,6 +21,7 @@ import { trainerById } from "../data/trainers";
 import { BattleHud } from "./BattleHud";
 import { sfx } from "../audio/kwSfx";
 import { SKILL_TEXT } from "../world/fieldSkills";
+import { weatherFor } from "../world/weather";
 import { drawBattle, newAnim, type StageAnim } from "./battleStage";
 import { startBattle, trainerTeam, type Battle } from "../battle/battle";
 
@@ -89,7 +90,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           req.kind === "trainer"
             ? trainerTeam(req.trainerId, seed)
             : [req, ...(req.partner ? [req.partner] : [])].map((f, i) => createKith(f.species, f.level, rng, `w${i}`, save.area));
-        const b = startBattle({ party: save.party, foes, kind: req.kind, trainerId: req.kind === "trainer" ? req.trainerId : undefined, seed: seed ^ 0x51ed, difficulty: save.difficulty });
+        const b = startBattle({ party: save.party, foes, kind: req.kind, trainerId: req.kind === "trainer" ? req.trainerId : undefined, seed: seed ^ 0x51ed, difficulty: save.difficulty, weather: mapById(save.area)?.indoor ? "clear" : weatherFor(save), bonds: save.bonds });
         anim.current = newAnim();
         setBattle({
           id: ++battleIds.current,
@@ -319,7 +320,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         frameRef.current++;
         const b = battleRef.current;
         if (g && b) drawBattle(g, b, anim.current, frameRef.current, timePhase(save), still);
-        else if (g && w) drawWorld(g, w, save, w.frame, { phase: timePhase(save), still, exclaim: exclaimRef.current });
+        else if (g && w) drawWorld(g, w, save, w.frame, { phase: timePhase(save), still, exclaim: exclaimRef.current, weather: still ? "clear" : weatherFor(save) });
       },
       browserLoopDeps(),
     );
@@ -343,7 +344,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         <div className="kw-screen" style={{ width: VIEW_W * scale, height: VIEW_H * scale }}>
           <canvas ref={canvas} width={VIEW_W} height={VIEW_H} style={{ width: VIEW_W * scale, height: VIEW_H * scale }} role="img" aria-label={`${def?.name ?? "Hollowvale"}, ${timePhase(save)}. ${nearby}`} />
           {toast && <div className="kw-areatoast" role="status">{toast}</div>}
-          {!battle && <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}</span>}
+          {!battle && <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}{!def?.indoor && weatherFor(save) !== "clear" ? ` · ${weatherFor(save)}` : ""}</span>}
           {!battle && save.party.some((k) => k.hp < statsOf(k).hp * 0.25) && <span className="kw-lowhp" role="img" aria-label="A kith in your party is badly hurt">♥</span>}
           {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} speed={save.settings.textSpeed} onDone={() => overlay.done()} onChoice={(n) => overlay.done(n)} />}
           {overlay?.kind === "shop" && <Shop save={save} onClose={overlay.done} />}

@@ -223,6 +223,8 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
   // v1 → v2: saves before chapters are Chapter 1; never point past the newest chapter this build knows.
   s.chapter = Math.floor(num(r.chapter, 1, 1, Math.max(1, ...CHAPTERS.map((c) => c.id))));
   s.quietSteps = Math.floor(num(r.quietSteps, 0, 0, 300));
+  s.bonds = {};
+  if (isObj(r.bonds)) for (const [k, v] of Object.entries(r.bonds)) if (/^k\d+\|k\d+$/.test(k) && typeof v === "number") s.bonds[k] = Math.floor(num(v, 0, 0, 10));
   s.rngSeed = Math.floor(num(r.rngSeed, s.rngSeed, 0, 2 ** 32 - 1)) >>> 0;
   if (isObj(r.settings)) {
     const st = r.settings;

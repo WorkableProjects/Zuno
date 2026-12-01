@@ -15,6 +15,7 @@ import { isReducedMotion } from "../../../lib/reducedMotion";
 import type { StageAnim } from "./battleStage";
 import { Bar } from "./Journal";
 import { cry, sfx } from "../audio/kwSfx";
+import { WEATHER_TEXT } from "../world/weather";
 
 type Mode = { m: "intro" } | { m: "choose" } | { m: "target"; move: string } | { m: "bag" } | { m: "bagTarget"; item: string } | { m: "knot" } | { m: "swap" } | { m: "replace" } | { m: "playing" } | { m: "end"; outcome: Outcome };
 
@@ -336,6 +337,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar, compact = false }:
   const panel = (
     <div className="kw-battlebar-in" onKeyDown={onKey}>
       {compact && foes}
+      {b.weather !== "clear" && <p className="kw-weather" title={WEATHER_TEXT[b.weather]}>{WEATHER_TEXT[b.weather]}</p>}
       {order.length > 0 && (
         <ol className="kw-initiative" aria-label="Predicted turn order">
           {order.map((r) => <li key={key(r)} data-side={r.side}>{nameOf(r)}</li>)}

@@ -41,6 +41,8 @@ export interface KwSave {
   flags: string[];
   quests: Record<string, number>;
   seals: number;
+  /** Bond levels between kith, key "uidA|uidB" (sorted). */
+  bonds: Record<string, number>;
   /** Steps left on a Quiet Bell. */
   quietSteps: number;
   rngSeed: number;
@@ -81,6 +83,7 @@ export function newSave(name: string, slot: number, opts: { look?: number; diffi
     quests: {},
     seals: 0,
     quietSteps: 0,
+    bonds: {},
     rngSeed: (opts.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0,
     nextUid: 1,
     settings: { textSpeed: "normal", battleAnim: "full", sfx: true, touchSide: "right" },

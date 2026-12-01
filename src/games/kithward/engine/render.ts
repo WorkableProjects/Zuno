@@ -51,6 +51,7 @@ export interface RenderOpts {
   phase: Phase;
   still: boolean;
   exclaim?: { x: number; y: number } | null;
+  weather?: "clear" | "rain" | "sun" | "fog" | "wind";
 }
 
 export function drawWorld(g: CanvasRenderingContext2D, world: World, save: KwSave, frame: number, o: RenderOpts): void {
@@ -139,6 +140,22 @@ export function drawWorld(g: CanvasRenderingContext2D, world: World, save: KwSav
   for (const oh of m.overhead) {
     if (oh.x < x0 - 1 || oh.x > x1 + 1 || oh.y < y0 - 1 || oh.y > y1 + 1) continue;
     blit(g, tileFrame(TILE_KINDS[oh.kind].art, frame, o.still), oh.x * TILE - cam.x, oh.y * TILE - cam.y, remap, rid);
+  }
+  if (!indoor && o.weather && o.weather !== "clear") {
+    if (o.weather === "rain") {
+      g.fillStyle = PALETTE.water3;
+      for (let i = 0; i < 60; i++) {
+        const x = (i * 53 + frame * 3) % VIEW_W;
+        const y = (i * 37 + frame * 6) % VIEW_H;
+        g.fillRect(x, y, 1, 3);
+      }
+    } else if (o.weather === "fog") {
+      g.fillStyle = PALETTE.paper0;
+      for (let y = 0; y < VIEW_H; y += 2) for (let x = (y / 2) % 2; x < VIEW_W; x += 4) g.fillRect(x, y, 1, 1);
+    } else if (o.weather === "wind") {
+      g.fillStyle = PALETTE.paper1;
+      for (let i = 0; i < 14; i++) g.fillRect((i * 71 + frame * 4) % VIEW_W, (i * 43) % VIEW_H, 6, 1);
+    }
   }
   if (o.exclaim) blit(g, BUBBLE_EXCLAIM, o.exclaim.x * TILE - cam.x + 4, o.exclaim.y * TILE - 18 - cam.y);
 }

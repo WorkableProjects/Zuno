@@ -1,4 +1,4 @@
-import { speciesById } from "../data/kith";
+import { KITH, speciesById } from "../data/kith";
 import type { Phase } from "../data/types";
 import { statsOf, type KithInstance } from "./instance";
 
@@ -38,4 +38,14 @@ export function ripen(k: KithInstance, to: string): { from: string; to: string }
   k.hp = Math.max(1, Math.round(st.hp * frac));
   k.verve = Math.min(k.verve, st.verve);
   return { from, to };
+}
+
+/** The form a ripened kith came from (for Unripen at Skyrest after the finale). */
+export function unripenTarget(k: KithInstance): string | null {
+  return KITH.find((sp) => sp.ripens?.some((r) => r.to === k.species))?.id ?? null;
+}
+/** Unripen (Phase 3 extra): returns a kith to its earlier form, keeping level, moves and bloom. */
+export function unripen(k: KithInstance): { from: string; to: string } | null {
+  const to = unripenTarget(k);
+  return to ? ripen(k, to) : null;
 }

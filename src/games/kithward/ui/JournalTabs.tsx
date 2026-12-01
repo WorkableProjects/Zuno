@@ -9,6 +9,8 @@ import { moveById } from "../data/moves";
 import { traitById } from "../data/traits";
 import { bloomStars, displayName, statsOf, type KithInstance } from "../kith/instance";
 import { chapterById } from "../data/chapters";
+import { unripen, unripenTarget } from "../kith/ripen";
+import { BOND_LEVEL, bondKey } from "../battle/battle";
 import { chapterState, continueToChapter, nextChapter } from "../state/chapters";
 import { MEADOW_SIZE, PARTY_MAX, addItem, setFlag, type KwSave } from "../state/save";
 import { ERRANDS, errandClaimed, errandOpen } from "../data/quests";
@@ -27,6 +29,10 @@ export function Detail({ k, save, onChange, onClose }: { k: KithInstance; save: 
       <p>HP {st.hp} · Atk {st.atk} · Grd {st.grd} · Wit {st.wit} · Spi {st.spi} · Spd {st.spd} · Verve {st.verve}</p>
       <ul className="kw-list">{k.moves.map((m) => { const mv = moveById(m); return mv ? <li key={m}><b>{mv.tile ? "✦" : ""}{mv.name}</b> · {mv.affinity} · {mv.verve}V · {mv.power || "–"} power · {mv.accuracy || "—"} acc <small className="kw-muted">{mv.text}</small></li> : null; })}</ul>
       {sp.ripens?.length ? <p><b>Ripening:</b> {sp.ripens.map((r) => `${speciesById(r.to)?.name} at Lv ${r.level}${r.condition ? ` (${r.condition.replace("phase:", "time: ").replace(/\|/g, "/")})` : ""}`).join("; ")}</p> : <p className="kw-muted">Fully ripened.</p>}
+      {save.flags.includes("story.finale") && unripenTarget(k) && (save.area === "skyrest" ? (
+        <p><button className="kw-btn" onClick={() => { unripen(k); onChange(); }}>Unripen into {speciesById(unripenTarget(k)!)?.name}</button> <small className="kw-muted">The old Warden hall can turn a kith back. It keeps its level and moves.</small></p>
+      ) : <p className="kw-muted">The Skyrest Waystone can return it to {speciesById(unripenTarget(k)!)?.name}.</p>)}
+      {save.party.filter((o) => o !== k).map((o) => { const n = save.bonds[bondKey(k.uid, o.uid)] ?? 0; return n ? <p key={o.uid} className="kw-muted">Bond with {displayName(o)}: {"♥".repeat(Math.min(n, BOND_LEVEL))}{n >= BOND_LEVEL ? " (fights harder side by side)" : ""}</p> : null; })}
       <p><b>Holding:</b> {k.trinket ? itemById(k.trinket)?.name : "nothing"}</p>
       <div className="kw-row">
         {charms.map((id) => <button key={id} className="kw-btn" onClick={() => { if (k.trinket) save.bag[k.trinket] = (save.bag[k.trinket] ?? 0) + 1; k.trinket = id; save.bag[id]--; if (!save.bag[id]) delete save.bag[id]; onChange(); }}>Hold {itemById(id)!.name}</button>)}
