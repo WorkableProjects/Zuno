@@ -4,7 +4,7 @@ import { spriteCanvas, type SpriteDef } from "../art/sprite";
 import { affinityIcon } from "../art/icons";
 import type { Battle, SlotRef } from "../battle/battle";
 import type { Phase, TileId } from "../data/types";
-import { VIEW_H, VIEW_W } from "../engine/scale";
+import { VIEW_H as STAGE_H, VIEW_W as STAGE_W } from "../engine/scale";
 
 /** Presentation state the HUD updates while it plays battle events (rules never wait on this). */
 export interface StageAnim {
@@ -63,13 +63,20 @@ function tileStrip(g: CanvasRenderingContext2D, x: number, y: number, w: number,
 
 export function drawBattle(g: CanvasRenderingContext2D, b: Battle, anim: StageAnim, frame: number, phase: Phase, still: boolean): void {
   g.imageSmoothingEnabled = false;
+  // The battle stage is laid out at 320x192 and centred on a canvas that fills the screen; the field extends to the edges.
+  const VIEW_W = g.canvas.width;
+  const VIEW_H = g.canvas.height;
+  const ox = Math.floor((VIEW_W - STAGE_W) / 2);
+  const oy = Math.floor((VIEW_H - STAGE_H) / 2);
   const sky: PaletteKey[] = phase === "night" ? ["night0", "night1"] : phase === "dusk" ? ["bloom0", "lamp1"] : phase === "dawn" ? ["hum1", "bloom2"] : ["water2", "water3"];
-  rects(g, [[0, 0, VIEW_W, 40, sky[0]], [0, 40, VIEW_W, 24, sky[1]], [0, 64, VIEW_W, VIEW_H - 64, phase === "night" ? "leaf0" : "leaf1"]]);
-  // Far hedge line and grass texture.
-  g.fillStyle = PALETTE[phase === "night" ? "leaf0" : "leaf0"];
-  for (let x = 0; x < VIEW_W; x += 8) g.fillRect(x, 58 + ((x / 8) % 3), 8, 8);
+  rects(g, [[0, 0, VIEW_W, oy + 40, sky[0]], [0, oy + 40, VIEW_W, 24, sky[1]], [0, oy + 64, VIEW_W, VIEW_H - oy - 64, phase === "night" ? "leaf0" : "leaf1"]]);
+  // Far hedge line and grass texture, across the whole width.
+  g.fillStyle = PALETTE.leaf0;
+  for (let x = 0; x < VIEW_W; x += 8) g.fillRect(x, oy + 58 + ((x / 8) % 3), 8, 8);
   g.fillStyle = PALETTE.leaf2;
-  for (let i = 0; i < 60; i++) g.fillRect((i * 53) % VIEW_W, 70 + ((i * 37) % 110), 2, 1);
+  for (let i = 0; i < Math.ceil((VIEW_W * VIEW_H) / 1000); i++) g.fillRect((i * 53) % VIEW_W, oy + 70 + ((i * 37) % Math.max(1, VIEW_H - oy - 70)), 2, 1);
+  g.save();
+  g.translate(ox, oy);
   platform(g, 232, 70, 70, 9, "leaf2", "leaf0");
   platform(g, 92, 166, 86, 11, "leaf2", "leaf0");
   if (b.sides[1].tile) tileStrip(g, 164, 82, 140, b.sides[1].tile.id, still ? 0 : frame);
@@ -123,6 +130,7 @@ export function drawBattle(g: CanvasRenderingContext2D, b: Battle, anim: StageAn
       blit(g, sprite, x + sx, y, remap, rid);
     }
   }
+  g.restore();
   if (anim.wipe > 0) {
     // Page-turn: a diagonal paper edge sweeping off.
     const k = anim.wipe / 30;

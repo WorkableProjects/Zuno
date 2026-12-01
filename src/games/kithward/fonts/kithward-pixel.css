@@ -1,0 +1,8 @@
+/* Kithward Pixel: an original 5x7 pixel face built from the game's own glyphs (art/font.ts). Kithward's display font. */
+@font-face {
+  font-family: "Kithward Pixel";
+  src: url("./kithward-pixel.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

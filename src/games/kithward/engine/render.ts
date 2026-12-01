@@ -8,7 +8,7 @@ import { hasFlag, type KwSave } from "../state/save";
 import { TILE_KINDS } from "../world/tiles";
 import { pixelPos, type Walker, type World } from "../world/world";
 import { cameraFor } from "./camera";
-import { TILE, VIEW_H, VIEW_W } from "./scale";
+import { TILE } from "./scale";
 
 /** Draws the overworld at logical resolution (320×192). The caller scales the canvas by an integer factor. */
 
@@ -55,6 +55,9 @@ export interface RenderOpts {
 }
 
 export function drawWorld(g: CanvasRenderingContext2D, world: World, save: KwSave, frame: number, o: RenderOpts): void {
+  // The view is the canvas: it grows with the window (GameView sizes it), so the camera shows more map, never a frame.
+  const VIEW_W = g.canvas.width;
+  const VIEW_H = g.canvas.height;
   const m = world.map;
   const indoor = !!m.def.indoor;
   const remap = indoor ? undefined : REMAPS[o.phase];

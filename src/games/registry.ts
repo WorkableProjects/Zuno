@@ -309,7 +309,7 @@ const engines: GameEngine[] = [
     schemaVersions: [1],
     hasBuilder: false,
     appearance: { accentColor: "#F2A23A", backgroundPreset: "horizon" },
-    font: { id: "alfa-slab-one", family: "Alfa Slab One" },
+    font: { id: "kithward-pixel", family: "Kithward Pixel" },
     validate: validateKithward as GameEngine["validate"],
     artwork: null,
     players: "solo",

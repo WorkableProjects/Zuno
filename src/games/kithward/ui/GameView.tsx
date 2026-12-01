@@ -50,7 +50,9 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const canvas = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const inputRef = useRef(new Input());
-  const [scale, setScale] = useState(2);
+  // Integer pixel scale, plus a logical view that fills the available space (at least 320x192).
+  const [view, setView] = useState({ scale: 2, w: VIEW_W, h: VIEW_H });
+  const scale = view.scale;
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [area, setArea] = useState(save.area);
@@ -253,7 +255,12 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const fit = () => setScale(integerScale(el.clientWidth, el.clientHeight, VIEW_W, VIEW_H));
+    const fit = () => {
+      const sc = integerScale(el.clientWidth, el.clientHeight, VIEW_W, VIEW_H);
+      const w = Math.max(VIEW_W, Math.floor(el.clientWidth / sc));
+      const h = Math.max(VIEW_H, Math.floor(el.clientHeight / sc));
+      setView((v) => (v.scale === sc && v.w === w && v.h === h ? v : { scale: sc, w, h }));
+    };
     fit();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
     ro?.observe(el);
@@ -356,8 +363,8 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
     <div className={`kw-game${touch ? " has-touch" : ""}`}>
       <KithwardVista scene={def?.vista} className="kw-letterbox" />
       <div className="kw-stage" ref={wrap}>
-        <div className="kw-screen" style={{ width: VIEW_W * scale, height: VIEW_H * scale }}>
-          <canvas ref={canvas} width={VIEW_W} height={VIEW_H} style={{ width: VIEW_W * scale, height: VIEW_H * scale }} role="img" aria-label={`${def?.name ?? "Hollowvale"}, ${timePhase(save)}. ${nearby}`} />
+        <div className="kw-screen" style={{ width: view.w * scale, height: view.h * scale }}>
+          <canvas ref={canvas} width={view.w} height={view.h} style={{ width: view.w * scale, height: view.h * scale }} role="img" aria-label={`${def?.name ?? "Hollowvale"}, ${timePhase(save)}. ${nearby}`} />
           {toast && <div className="kw-areatoast" role="status">{toast}</div>}
           {!battle && <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}{!def?.indoor && weatherFor(save) !== "clear" ? ` · ${weatherFor(save)}` : ""}</span>}
           {!battle && save.party.some((k) => k.hp < statsOf(k).hp * 0.25) && <span className="kw-lowhp" role="img" aria-label="A kith in your party is badly hurt">♥</span>}
