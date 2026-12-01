@@ -7,8 +7,9 @@ import { addItem, type KwSave } from "../state/save";
 export function stockFor(seals: number): string[] {
   const base = ["plain-knot", "sweet-snack", "salty-snack", "bitter-snack", "tonic", "verve-tonic", "panacea"];
   const s1 = ["braided-knot", "tonic-plus", "cool-salve", "dry-cloth", "calm-tea", "wake-bell", "pruning-knife", "quiet-bell"];
-  const s2 = ["silver-knot", "feast", "tonic-full"];
-  return [...base, ...(seals >= 1 ? s1 : []), ...(seals >= 2 ? s2 : [])];
+  const s2 = ["silver-knot", "feast", "tonic-full", "moss-pad", "kite-feather"];
+  const s3 = ["wick-stub", "lucky-pebble", "dew-vial", "bell-bead"];
+  return [...base, ...(seals >= 1 ? s1 : []), ...(seals >= 2 ? s2 : []), ...(seals >= 3 ? s3 : [])];
 }
 
 /** Shop (UX §4.19): price and owned count, quantity stepper, total, confirm. Can't afford = disabled with a reason. */

@@ -168,6 +168,11 @@ function noteMet(b: Battle) {
 // ---------------------------------------------------------------------------
 // Stats in battle
 
+const heldOf = (k: KithInstance): string | null => {
+  const e = k.trinket ? itemById(k.trinket)?.effect : undefined;
+  return e?.kind === "held" ? e.what : null;
+};
+
 function effStat(b: Battle, r: SlotRef, s: "atk" | "grd" | "wit" | "spi" | "spd"): number {
   const f = fighterAt(b, r)!;
   const base = statsOf(f.k)[s];
@@ -178,6 +183,7 @@ function effStat(b: Battle, r: SlotRef, s: "atk" | "grd" | "wit" | "spi" | "spd"
   let v = base * stageMult(stage);
   if (s === "atk" && f.k.status === "scorch") v *= BALANCE.status.scorchAtk;
   if (s === "spd" && f.k.status === "soak") v *= BALANCE.status.soakSpd;
+  if (s === "spd" && heldOf(f.k) === "speed") v *= 1.1;
   return v;
 }
 export const speedOf = (b: Battle, r: SlotRef) => effStat(b, r, "spd");
@@ -423,7 +429,7 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
     }
     if (m.power > 0) {
       const force = m.kind === "force";
-      const crit = rng() < critChance(0);
+      const crit = rng() < critChance(heldOf(f.k) === "crit" ? 1 : 0);
       const tileHere = b.sides[t.side].tile?.id ?? null;
       let extra = 1;
       if (f.k.trait === "kindling" && m.affinity !== "none" && userAffs.includes(m.affinity) && f.k.hp < statsOf(f.k).hp / 3) extra *= 1.3;
@@ -431,6 +437,7 @@ function useMove(b: Battle, who: SlotRef, id: string, target: SlotRef | undefine
       if (m.affinity === "hum" && tf.k.status === "soak") extra *= 1.25;
       const held = f.k.trinket ? itemById(f.k.trinket)?.effect : undefined;
       if (held?.kind === "boost" && held.affinity === m.affinity) extra *= 1.1;
+      if (heldOf(tf.k) === "guard") extra *= 0.9;
       const { amount, eff } = damage({
         power: m.power, level: f.k.level,
         a: effStat(b, who, force ? "atk" : "wit"), d: effStat(b, t, force ? "grd" : "spi"),
@@ -538,7 +545,7 @@ export const STATUS_NAMES: Record<StatusId, string> = { scorch: "Scorched", soak
 function inflict(b: Battle, t: SlotRef, s: StatusId, ev: BEvent[], rng: Rng) {
   const f = fighterAt(b, t)!;
   if (f.k.status || f.k.hp <= 0) return;
-  if ((s === "scorch" && f.k.trait === "steady-wick") || (s === "daunted" && f.k.trait === "rain-coat")) {
+  if ((s === "drowsy" && heldOf(f.k) === "wake") || (s === "scorch" && f.k.trait === "steady-wick") || (s === "daunted" && f.k.trait === "rain-coat")) {
     ev.push({ type: "msg", text: `${cap(nameAt(b, t))} shrugs it off.` });
     return;
   }
@@ -561,6 +568,8 @@ function endOfTurn(b: Battle, ev: BEvent[], rng: Rng) {
     if (tile === "thicket") delta += Math.max(1, Math.floor(max * BALANCE.tileTickFrac));
     if (f.k.status === "rooted") delta += Math.max(1, Math.floor(max * BALANCE.tileTickFrac));
     if (f.k.trait === "deep-roots") delta += Math.max(1, Math.floor(max / 16));
+    if (heldOf(f.k) === "regen") delta += Math.max(1, Math.floor(max / 16));
+    if (heldOf(f.k) === "verve" && f.k.hp > 0) f.k.verve = Math.min(statsOf(f.k).verve, f.k.verve + 2);
     if (delta < 0) {
       const d = Math.min(f.k.hp, -delta);
       f.k.hp -= d;

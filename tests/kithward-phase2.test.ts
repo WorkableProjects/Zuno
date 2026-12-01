@@ -157,3 +157,47 @@ describe("Kithward Trial 5 and the boss (seeded sims)", () => {
     expect(trialWinRate("emberhulk", [["weirling", 32], ["cairnback", 30], ["kestrill", 30]], 40)).toBeLessThan(1.01);
   });
 });
+
+describe("Kithward post-game and errands", () => {
+  it("rematches exist at +10 levels and the Wardens offer them after the finale", async () => {
+    const { trainerById } = await import("../src/games/kithward/data/trainers");
+    const { resolveNode } = await import("../src/games/kithward/world/dialogue");
+    expect(trainerById("bryn-1-re")!.party[0].level).toBe(trainerById("bryn-1")!.party[0].level + 10);
+    expect(trainerById("odile-5-re")!.seal).toBeUndefined();
+    const s = newSave("A", 1);
+    s.flags.push("story.seal1");
+    expect(resolveNode(s, "w1.bryn")!.id).toBe("w1.bryn.after");
+    s.flags.push("story.finale");
+    expect(resolveNode(s, "w1.bryn")!.id).toBe("bryn-1.rematch");
+  });
+  it("shops close at night", async () => {
+    const { resolveNode } = await import("../src/games/kithward/world/dialogue");
+    const s = newSave("A", 1);
+    expect(resolveNode(s, "hearth.shop")!.id).toBe("hearth.shop");
+    s.phaseSteps = 1800;
+    expect(resolveNode(s, "hearth.shop")!.id).toBe("hearth.shop.closed");
+  });
+  it("12 errands with valid rewards that complete from save state", async () => {
+    const { ERRANDS } = await import("../src/games/kithward/data/quests");
+    const { itemById } = await import("../src/games/kithward/data/items");
+    expect(ERRANDS).toHaveLength(12);
+    for (const e of ERRANDS) {
+      expect(e.step.length).toBeLessThanOrEqual(60);
+      if (e.reward.item) expect(itemById(e.reward.item), e.id).toBeTruthy();
+    }
+    const s = newSave("A", 1);
+    const nell = ERRANDS.find((e) => e.id === "nell-pebbit")!;
+    expect(nell.done(s)).toBe(false);
+    s.fieldbook.pebbit = { seen: true, befriended: true, lamplit: false };
+    expect(nell.done(s)).toBe(true);
+  });
+  it("held charms change battle numbers", () => {
+    const b = startBattle({ party: party([["kestrill", 20]], 1), foes: party([["pebbit", 20]], 2), kind: "wild", seed: 1, difficulty: "standard" });
+    const k = fighterAt(b, { side: 0, slot: 0 })!.k;
+    const before = statsOf(k).verve;
+    k.verve = 0;
+    k.trinket = "wick-stub";
+    resolveTurn(b, [{ kind: "rest" }, null], [{ kind: "rest" }, null]);
+    expect(k.verve).toBe(Math.ceil(before * 0.4) + 2);
+  });
+});

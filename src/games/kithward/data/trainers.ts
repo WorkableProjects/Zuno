@@ -33,5 +33,11 @@ export const TRAINERS: TrainerDef[] = [
   { id: "guild-2", name: "Surveyor Tamsin", ai: "trainer", party: [{ species: "burrhound", level: 33 }, { species: "quillamp", level: 32 }], reward: 1000 },
   { id: "odile-5", name: "Odile Marsh", ai: "warden", party: [{ species: "galeburr", level: 34 }, { species: "belfry", level: 34 }, { species: "cairnback", level: 35 }], reward: 4000, won: "w5.odile.won", seal: 5 },
 ];
+/** Post-game rematches (GAME_DESIGN §9): each Warden again at +10 levels (capped at 40). */
+export const REMATCH_OF = ["bryn-1", "ama-2", "hollis-3", "sefa-4", "odile-5"];
+for (const id of REMATCH_OF) {
+  const t = TRAINERS.find((x) => x.id === id)!;
+  TRAINERS.push({ ...t, id: `${id}-re`, party: t.party.map((p) => ({ ...p, level: Math.min(40, p.level + 10) })), reward: t.reward * 2, won: "rematch.won", seal: undefined });
+}
 const byId = new Map(TRAINERS.map((t) => [t.id, t]));
 export const trainerById = (id: string) => byId.get(id);

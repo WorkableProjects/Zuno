@@ -78,6 +78,7 @@ export type ItemEffect =
   | { kind: "cure"; status: StatusId | "all" }
   | { kind: "quiet"; steps: number }
   | { kind: "boost"; affinity: Affinity }
+  | { kind: "held"; what: "guard" | "verve" | "speed" | "crit" | "regen" | "wake" }
   | { kind: "key" };
 
 export interface Item {

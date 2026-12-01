@@ -67,11 +67,15 @@ export function drawWorld(g: CanvasRenderingContext2D, world: World, save: KwSav
   const y0 = Math.max(0, Math.floor(cam.y / TILE));
   const x1 = Math.min(m.w - 1, Math.floor((cam.x + VIEW_W) / TILE));
   const y1 = Math.min(m.h - 1, Math.floor((cam.y + VIEW_H) / TILE));
+  const HEAL: Record<string, string> = { brookfield: "story.seal1", "mill-run": "story.seal1", "lantern-ford": "story.seal2", reedmarsh: "story.seal2", bellmere: "story.seal3", fernhollow: "story.seal3", saltreach: "story.seal4", gloamcave: "story.seal4", cindertop: "story.hulk" };
+  // Place Healing (GAME_DESIGN §2C): lit Waystones and released kith bring flowers back to the grass.
+  const healed = hasFlag(save, `healed.${m.def.id}`) || (!!HEAL[m.def.id] && hasFlag(save, HEAL[m.def.id]));
   const lit = (id: string) => hasFlag(save, `area.${m.def.id}.${id}`) || hasFlag(save, `area.${m.def.id}.lit`);
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++) {
       const kind = m.kindAt(x, y)!;
       let art = TILE_KINDS[kind].art;
+      if (art === "grass2" && healed) art = "flowers";
       if (art === "waystone_top" && hasFlag(save, "story.seal1")) art = "waystone_top_lit";
       const obj = kind === "lantern" ? m.def.objects.find((ob) => ob.at[0] === x && ob.at[1] === y && ob.id.startsWith("lantern")) : undefined;
       const unlit = !!obj && !lit(obj.id);

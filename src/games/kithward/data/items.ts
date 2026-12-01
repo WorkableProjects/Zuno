@@ -29,6 +29,12 @@ export const ITEMS: Item[] = [
   { id: "gale-charm", name: "Gale Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "gale" }, text: "Held: Gale moves hit 10% harder." },
   { id: "stone-charm", name: "Stone Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "stone" }, text: "Held: Stone moves hit 10% harder." },
   { id: "hum-charm", name: "Hum Charm", pocket: "trinkets", price: 1000, sell: 500, use: "held", effect: { kind: "boost", affinity: "hum" }, text: "Held: Hum moves hit 10% harder." },
+  { id: "moss-pad", name: "Moss Pad", pocket: "trinkets", price: 1200, sell: 600, use: "held", effect: { kind: "held", what: "guard" }, text: "Held: takes 10% less damage." },
+  { id: "wick-stub", name: "Wick Stub", pocket: "trinkets", price: 1200, sell: 600, use: "held", effect: { kind: "held", what: "verve" }, text: "Held: regains 2 Verve at the end of each turn." },
+  { id: "kite-feather", name: "Kite Feather", pocket: "trinkets", price: 1200, sell: 600, use: "held", effect: { kind: "held", what: "speed" }, text: "Held: Speed is 10% higher." },
+  { id: "lucky-pebble", name: "Lucky Pebble", pocket: "trinkets", price: 1200, sell: 600, use: "held", effect: { kind: "held", what: "crit" }, text: "Held: clean hits come twice as often." },
+  { id: "dew-vial", name: "Dew Vial", pocket: "trinkets", price: 1200, sell: 600, use: "held", effect: { kind: "held", what: "regen" }, text: "Held: heals 1/16 of its HP at the end of each turn." },
+  { id: "bell-bead", name: "Bell Bead", pocket: "trinkets", price: 1200, sell: 600, use: "held", effect: { kind: "held", what: "wake" }, text: "Held: can't be made Drowsy." },
   { id: "trial-seal", name: "Trial Seals", pocket: "keepsakes", price: 0, sell: 0, use: "key", effect: { kind: "key" }, text: "The seals of the Waystone Trials you have passed." },
 ];
 

@@ -10,13 +10,14 @@ import { traitById } from "../data/traits";
 import { bloomStars, displayName, statsOf, type KithInstance } from "../kith/instance";
 import { chapterById } from "../data/chapters";
 import { chapterState, continueToChapter, nextChapter } from "../state/chapters";
-import { MEADOW_SIZE, PARTY_MAX, setFlag, type KwSave } from "../state/save";
+import { MEADOW_SIZE, PARTY_MAX, addItem, setFlag, type KwSave } from "../state/save";
+import { ERRANDS, errandClaimed, errandOpen } from "../data/quests";
 
 /** Kith detail (UX §4.13): notes, stats with bloom stars, moves, ripening, held charm. */
 export function Detail({ k, save, onChange, onClose }: { k: KithInstance; save: KwSave; onChange: () => void; onClose: () => void }) {
   const sp = speciesById(k.species)!;
   const st = statsOf(k);
-  const charms = Object.keys(save.bag).filter((id) => itemById(id)?.effect.kind === "boost");
+  const charms = Object.keys(save.bag).filter((id) => itemById(id)?.effect.kind === "boost" || itemById(id)?.effect.kind === "held");
   return (
     <section className="kw-page kw-detail" aria-label={`${displayName(k)} details`}>
       <h3>{displayName(k)} · {sp.name} · Lv {k.level}{k.lamplit ? " · Lamplit" : ""}</h3>
@@ -145,7 +146,20 @@ export function Quests({ save, onChange }: { save: KwSave; onChange?: () => void
       {msg && <p role="status">{msg}</p>}
       <h3>Main</h3>
       <p>{mainStep(save)}</p>
-      <h3>Fieldwork</h3>
+      <h3>Errands and fieldwork</h3>
+      <ul className="kw-list">
+        {ERRANDS.filter((e) => errandOpen(save, e)).map((e) => {
+          const claimed = errandClaimed(save, e);
+          const ready = !claimed && e.done(save);
+          return (
+            <li key={e.id} className="kw-errand" data-done={claimed || undefined}>
+              <b>{e.title}</b> <small className="kw-muted">{e.giver}</small> · {claimed ? "Done" : e.step}
+              {ready && <button className="kw-btn is-primary" onClick={() => { setFlag(save, `quest.${e.id}.done`); if (e.reward.coins) save.coins += e.reward.coins; if (e.reward.item) addItem(save, e.reward.item); setMsg(`${e.title}: ${e.reward.coins ? `${e.reward.coins} coins` : itemById(e.reward.item!)?.name}.`); onChange?.(); }}>Claim reward</button>}
+            </li>
+          );
+        })}
+      </ul>
+      <h3>Fieldbook</h3>
       <p>Befriend all 21 kith: {known}/21. Lamplit seen: {Object.values(save.fieldbook).filter((e) => e.lamplit).length}.</p>
     </div>
   );
