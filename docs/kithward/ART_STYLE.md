@@ -17,8 +17,9 @@ at dusk with a lantern, something rustling in the hedge.*
 Reference study: Coromon (clean 16px world, generous negative space), Chained Echoes (16px tiles with strong lighting), Eastward
 (warm/cool palette split). We take *lighting and restraint*, not their sprites.
 
-## 3. Palette — 32 colours, fixed
-Every pixel in the game uses one of these. Ramps run dark→light.
+## 3. Palette — 32 colours + Pure, fixed
+Every pixel in the game uses one of these. Ramps run dark→light. The ramps below hold 32 colours plus Pure white, so the
+palette has **33 entries** (`art/palette.ts`; a test enforces the count).
 
 | Ramp | Hexes |
 |---|---|
@@ -111,7 +112,8 @@ Behind the launcher page, the title screen and the save-slot screen (and filling
 - Loop seams: scene timing is 5 × 10.2 s ≈ 51 s; the music prompt asks for sections that can sit under that rhythm but does not need sync.
 
 ## 10. Typography
-- Pixel body face: an original 5×7 / 6×9 bitmap font drawn in the same text-grid format (`art/font.ts`) for in-canvas text.
+- Pixel body face: an original 5×7 bitmap font (`art/font.ts`, `#`/`.` rows) for in-canvas labels. The 6×9 face is Phase 2;
+  until then canvas labels are kept short and anything longer is DOM text.
 - DOM UI text (menus, dialogue at text scale > 100): **Fredoka** is Tidewater's — avoid. Use `@fontsource/alfa-slab-one` for the
   wordmark only and the system's pixel font rendered to canvas for HUD; for DOM text use the shell Figtree at the user's text scale.
   No new font dependency.

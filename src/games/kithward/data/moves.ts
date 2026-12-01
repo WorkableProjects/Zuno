@@ -1,0 +1,81 @@
+import type { Move } from "./types";
+
+/** Vertical-slice moves. Ids are permanent. */
+export const MOVES: Move[] = [
+  { id: "tackle", name: "Tackle", affinity: "none", kind: "force", power: 35, accuracy: 100, verve: 0, priority: 0, target: "foe", text: "A plain shove with the whole body." },
+  { id: "glare", name: "Glare", affinity: "none", kind: "status", power: 0, accuracy: 90, verve: 2, priority: 0, target: "foe", effect: [{ kind: "status", status: "daunted", chance: 1 }], text: "A hard stare that leaves the target Daunted." },
+  { id: "brace", name: "Brace", affinity: "none", kind: "status", power: 0, accuracy: 0, verve: 3, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "grd", by: 1 }], text: "Plants its feet and raises its Guard." },
+  { id: "struggle", name: "Struggle", affinity: "none", kind: "force", power: 25, accuracy: 0, verve: 0, priority: 0, target: "foe", text: "Out of Verve, it flails and hurts itself a little." },
+
+  { id: "wickflare", name: "Wickflare", affinity: "ember", kind: "knack", power: 50, accuracy: 95, verve: 6, priority: 0, target: "foe", tile: "embers", text: "Flares its wick at the target and leaves Embers on their side." },
+  { id: "scorch-paw", name: "Scorch Paw", affinity: "ember", kind: "force", power: 45, accuracy: 100, verve: 4, priority: 0, target: "foe", effect: [{ kind: "status", status: "scorch", chance: 0.2 }], text: "A sooty swipe that may Scorch." },
+  { id: "soot-puff", name: "Soot Puff", affinity: "ember", kind: "knack", power: 30, accuracy: 100, verve: 4, priority: 0, target: "foes", text: "A warm cloud of soot over both foes." },
+
+  { id: "frond-shield", name: "Frond Shield", affinity: "bloom", kind: "status", power: 0, accuracy: 0, verve: 5, priority: 0, target: "side", tile: "thicket", effect: [{ kind: "stage", who: "self", stage: "grd", by: 1 }], text: "Raises its fern ears, grows a Thicket on its own side and braces." },
+  { id: "leaf-nip", name: "Leaf Nip", affinity: "bloom", kind: "force", power: 40, accuracy: 100, verve: 3, priority: 0, target: "foe", text: "A quick bite with leaf-sharp teeth." },
+  { id: "spore-nap", name: "Spore Nap", affinity: "bloom", kind: "status", power: 0, accuracy: 75, verve: 6, priority: 0, target: "foe", effect: [{ kind: "status", status: "drowsy", chance: 1 }], text: "Shakes out sleepy spores. The target turns Drowsy." },
+
+  { id: "ripple-step", name: "Ripple Step", affinity: "tide", kind: "knack", power: 45, accuracy: 100, verve: 5, priority: 0, target: "foe", tile: "puddle", text: "Skips across the target in rings of water and leaves a Puddle on their side." },
+  { id: "splash-jab", name: "Splash Jab", affinity: "tide", kind: "force", power: 40, accuracy: 100, verve: 3, priority: 1, target: "foe", text: "A fast wet jab that goes first." },
+
+  { id: "curl-up", name: "Curl Up", affinity: "stone", kind: "status", power: 0, accuracy: 0, verve: 3, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "grd", by: 2 }], text: "Rolls into a pebble. Guard rises sharply." },
+  { id: "pebble-toss", name: "Pebble Toss", affinity: "stone", kind: "force", power: 45, accuracy: 95, verve: 4, priority: 0, target: "foe", text: "Flicks a pebble with a back leg." },
+  { id: "sod-slam", name: "Sod Slam", affinity: "stone", kind: "force", power: 55, accuracy: 90, verve: 6, priority: 0, target: "foe", text: "Flops its whole turf body down on the target." },
+
+  // Phase 2
+  { id: "quick-nip", name: "Quick Nip", affinity: "none", kind: "force", power: 30, accuracy: 100, verve: 1, priority: 1, target: "foe", text: "A darting nip that goes first." },
+  { id: "headbutt", name: "Headbutt", affinity: "none", kind: "force", power: 50, accuracy: 95, verve: 4, priority: 0, target: "foe", text: "A head-down charge." },
+  { id: "body-slam", name: "Body Slam", affinity: "none", kind: "force", power: 70, accuracy: 90, verve: 8, priority: 0, target: "foe", text: "Throws its whole weight at the target." },
+  { id: "snarl", name: "Snarl", affinity: "none", kind: "status", power: 0, accuracy: 90, verve: 3, priority: 0, target: "foes", effect: [{ kind: "stage", who: "target", stage: "atk", by: -1 }], text: "A low growl that lowers both foes' Atk." },
+  { id: "cheer", name: "Cheer", affinity: "none", kind: "status", power: 0, accuracy: 0, verve: 3, priority: 0, target: "ally", effect: [{ kind: "stage", who: "target", stage: "atk", by: 1 }], text: "Cheers its partner on, raising its Atk." },
+  { id: "nestle", name: "Nestle", affinity: "none", kind: "status", power: 0, accuracy: 0, verve: 4, priority: 0, target: "self", effect: [{ kind: "heal", frac: 0.25 }], text: "Curls up and recovers a quarter of its HP." },
+  { id: "shutter-beam", name: "Shutter Beam", affinity: "ember", kind: "knack", power: 75, accuracy: 95, verve: 8, priority: 0, target: "foe", text: "Opens its shutter jaw and throws a beam of lamplight." },
+  { id: "quillspark", name: "Quillspark", affinity: "ember", kind: "force", power: 60, accuracy: 100, verve: 6, priority: 0, target: "foe", effect: [{ kind: "status", status: "scorch", chance: 0.2 }], text: "Flicks burning quills. May Scorch." },
+  { id: "vent-hiss", name: "Vent Hiss", affinity: "ember", kind: "knack", power: 55, accuracy: 100, verve: 6, priority: 0, target: "foe", tile: "embers", text: "A hiss of hot vent air. Leaves Embers on their side." },
+  { id: "heartquake", name: "Heartquake", affinity: "ember", kind: "force", power: 90, accuracy: 90, verve: 11, priority: 0, target: "foes", text: "The hill's lava heart thumps. Hits both foes." },
+  { id: "kindle", name: "Kindle", affinity: "ember", kind: "status", power: 0, accuracy: 0, verve: 3, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "wit", by: 1 }], text: "Fans its flame, raising its Wit." },
+  { id: "flare-up", name: "Flare Up", affinity: "ember", kind: "knack", power: 90, accuracy: 85, verve: 11, priority: 0, target: "foe", text: "A roaring burst of flame." },
+  { id: "floodgate", name: "Floodgate", affinity: "tide", kind: "knack", power: 70, accuracy: 95, verve: 8, priority: 0, target: "foe", tile: "puddle", text: "Opens its little dam. Leaves Puddles on their side." },
+  { id: "mistveil", name: "Mistveil", affinity: "tide", kind: "status", power: 0, accuracy: 0, verve: 4, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "eva", by: 1 }], text: "Wraps itself in fog, harder to hit." },
+  { id: "paper-flash", name: "Paper Flash", affinity: "tide", kind: "knack", power: 65, accuracy: 100, verve: 7, priority: 0, target: "foe", effect: [{ kind: "status", status: "jitter", chance: 0.2 }], text: "Flashes its lantern-paper fins. May cause Jitter." },
+  { id: "soak-spray", name: "Soak Spray", affinity: "tide", kind: "knack", power: 40, accuracy: 100, verve: 4, priority: 0, target: "foe", effect: [{ kind: "status", status: "soak", chance: 0.3 }], text: "A cold spray that may Soak." },
+  { id: "undertow", name: "Undertow", affinity: "tide", kind: "force", power: 60, accuracy: 100, verve: 6, priority: 0, target: "foe", text: "Drags the target under." },
+  { id: "dew-drink", name: "Dew Drink", affinity: "tide", kind: "status", power: 0, accuracy: 0, verve: 6, priority: 0, target: "self", effect: [{ kind: "heal", frac: 0.33 }], text: "Drinks the morning dew to recover HP." },
+  { id: "wave-crash", name: "Wave Crash", affinity: "tide", kind: "force", power: 85, accuracy: 90, verve: 10, priority: 0, target: "foe", text: "Crashes into the target like a weir in flood." },
+  { id: "drizzle", name: "Drizzle", affinity: "tide", kind: "status", power: 0, accuracy: 85, verve: 4, priority: 0, target: "foe", effect: [{ kind: "status", status: "soak", chance: 1 }], text: "A grey drizzle that Soaks the target." },
+  { id: "nestguard", name: "Nestguard", affinity: "bloom", kind: "status", power: 0, accuracy: 0, verve: 5, priority: 0, target: "side", tile: "thicket", effect: [{ kind: "stage", who: "self", stage: "spi", by: 1 }], text: "Spreads its branches into a Thicket and guards the nest." },
+  { id: "clingcoat", name: "Clingcoat", affinity: "bloom", kind: "force", power: 50, accuracy: 100, verve: 5, priority: 0, target: "foe", effect: [{ kind: "status", status: "rooted", chance: 0.3 }], text: "Sticks burrs to the target. May root it." },
+  { id: "thorn-lash", name: "Thorn Lash", affinity: "bloom", kind: "force", power: 70, accuracy: 95, verve: 8, priority: 0, target: "foe", text: "A whip of thorny stems." },
+  { id: "root-bind", name: "Root Bind", affinity: "bloom", kind: "status", power: 0, accuracy: 85, verve: 4, priority: 0, target: "foe", effect: [{ kind: "status", status: "rooted", chance: 1 }], text: "Roots wind round the target's feet." },
+  { id: "bloom-burst", name: "Bloom Burst", affinity: "bloom", kind: "knack", power: 80, accuracy: 90, verve: 10, priority: 0, target: "foe", text: "A burst of petals and pollen." },
+  { id: "petal-swirl", name: "Petal Swirl", affinity: "bloom", kind: "knack", power: 35, accuracy: 100, verve: 4, priority: 0, target: "foes", text: "A swirl of petals over both foes." },
+  { id: "stoop", name: "Stoop", affinity: "gale", kind: "force", power: 55, accuracy: 100, verve: 6, priority: 1, target: "foe", text: "Folds its wings and dives first." },
+  { id: "whirl", name: "Whirl", affinity: "gale", kind: "force", power: 65, accuracy: 95, verve: 7, priority: 0, target: "foe", tile: "gust", text: "Spins into the target and leaves Gusts on their side." },
+  { id: "drift-seed", name: "Drift Seed", affinity: "gale", kind: "knack", power: 45, accuracy: 100, verve: 5, priority: 0, target: "foe", tile: "gust", text: "Lets seeds drift on the wind. Leaves Gusts on their side." },
+  { id: "gust-wing", name: "Gust Wing", affinity: "gale", kind: "knack", power: 40, accuracy: 100, verve: 3, priority: 0, target: "foe", text: "A sharp flap of wind." },
+  { id: "tailwind", name: "Tailwind", affinity: "gale", kind: "status", power: 0, accuracy: 0, verve: 4, priority: 0, target: "side", tile: "gust", text: "Calls a Gust onto its own side." },
+  { id: "pilfer", name: "Pilfer", affinity: "gale", kind: "force", power: 40, accuracy: 100, verve: 4, priority: 0, target: "foe", effect: [{ kind: "stage", who: "target", stage: "atk", by: -1 }], text: "Snatches at something shiny. Lowers the target's Atk." },
+  { id: "kite-cut", name: "Kite Cut", affinity: "gale", kind: "force", power: 75, accuracy: 95, verve: 8, priority: 0, target: "foe", text: "Its tail streamers cut like kite string." },
+  { id: "squall", name: "Squall", affinity: "gale", kind: "knack", power: 60, accuracy: 90, verve: 8, priority: 0, target: "foes", text: "A cold squall over both foes." },
+  { id: "updraft", name: "Updraft", affinity: "gale", kind: "status", power: 0, accuracy: 0, verve: 4, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "spd", by: 2 }], text: "Rides an updraft. Speed rises sharply." },
+  { id: "cairnfall", name: "Cairnfall", affinity: "stone", kind: "force", power: 75, accuracy: 90, verve: 9, priority: 0, target: "foe", tile: "rubble", text: "Drops a stone from its cairn. Leaves Rubble on their side." },
+  { id: "rockslide", name: "Rockslide", affinity: "stone", kind: "force", power: 50, accuracy: 90, verve: 7, priority: 0, target: "foes", text: "Stones tumble onto both foes." },
+  { id: "grit-spray", name: "Grit Spray", affinity: "stone", kind: "knack", power: 40, accuracy: 100, verve: 4, priority: 0, target: "foe", effect: [{ kind: "stage", who: "target", stage: "acc", by: -1 }], text: "Kicks grit in the target's eyes." },
+  { id: "boulder-roll", name: "Boulder Roll", affinity: "stone", kind: "force", power: 90, accuracy: 85, verve: 11, priority: 0, target: "foe", text: "Rolls up and flattens the target." },
+  { id: "stone-skin", name: "Stone Skin", affinity: "stone", kind: "status", power: 0, accuracy: 0, verve: 5, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "grd", by: 1 }, { kind: "stage", who: "self", stage: "spi", by: 1 }], text: "Hardens its shell. Guard and Spirit rise." },
+  { id: "quake-step", name: "Quake Step", affinity: "stone", kind: "force", power: 60, accuracy: 100, verve: 6, priority: 0, target: "foe", text: "A stamp that shakes the ground." },
+  { id: "lull-hum", name: "Lull Hum", affinity: "hum", kind: "status", power: 0, accuracy: 80, verve: 6, priority: 0, target: "foe", effect: [{ kind: "status", status: "drowsy", chance: 1 }], text: "A low hum that makes the target Drowsy." },
+  { id: "peal", name: "Peal", affinity: "hum", kind: "knack", power: 60, accuracy: 100, verve: 6, priority: 0, target: "foe", tile: "static", text: "A ringing peal. Leaves Static on their side." },
+  { id: "buzz", name: "Buzz", affinity: "hum", kind: "knack", power: 40, accuracy: 100, verve: 3, priority: 0, target: "foe", effect: [{ kind: "status", status: "jitter", chance: 0.2 }], text: "A buzzing hum. May cause Jitter." },
+  { id: "resonance", name: "Resonance", affinity: "hum", kind: "knack", power: 75, accuracy: 95, verve: 9, priority: 0, target: "foe", text: "A deep tone that rattles the target." },
+  { id: "toll", name: "Toll", affinity: "hum", kind: "knack", power: 50, accuracy: 100, verve: 6, priority: 0, target: "foes", text: "A bell toll over both foes." },
+  { id: "tuning", name: "Tuning", affinity: "hum", kind: "status", power: 0, accuracy: 0, verve: 3, priority: 0, target: "self", effect: [{ kind: "stage", who: "self", stage: "wit", by: 1 }], text: "Tunes its wings. Wit rises." },
+  { id: "rattle", name: "Rattle", affinity: "hum", kind: "force", power: 45, accuracy: 100, verve: 4, priority: 0, target: "foe", effect: [{ kind: "status", status: "jitter", chance: 0.3 }], text: "Shakes its rattle beak. May cause Jitter." },
+  { id: "static-snap", name: "Static Snap", affinity: "hum", kind: "force", power: 55, accuracy: 100, verve: 5, priority: 0, target: "foe", effect: [{ kind: "status", status: "jitter", chance: 0.2 }], text: "A snapping spark. May cause Jitter." },
+  { id: "chime", name: "Chime", affinity: "hum", kind: "status", power: 0, accuracy: 0, verve: 5, priority: 0, target: "self", effect: [{ kind: "heal", frac: 0.25 }], text: "A soft chime that restores HP." },
+  { id: "spore-cloud", name: "Spore Cloud", affinity: "bloom", kind: "knack", power: 50, accuracy: 95, verve: 6, priority: 0, target: "foe", effect: [{ kind: "status", status: "drowsy", chance: 0.2 }], text: "A cloud of spores. May make the target Drowsy." },
+];
+
+const byId = new Map(MOVES.map((m) => [m.id, m]));
+export const moveById = (id: string): Move | undefined => byId.get(id);
+export const hasMove = (id: string): boolean => byId.has(id);

@@ -5,6 +5,7 @@ import { ITEM_IDS, RPG_TYPE, formatCoins, itemInfo, validateRpg, type RpgFile } 
 import { BLACKJACK_TYPE, DRAWIT_TYPE, FEUD_TYPE, validateBlackjack, validateDrawIt, validateFeud, type BlackjackFile, type DrawItFile, type FeudFile } from "../game-files/schema/party";
 import { GRIDIRON_TYPE, validateGridiron, type GridironFile } from "../game-files/schema/gridiron";
 import { TIDEWATER_TYPE, validateTidewater, type TidewaterFile } from "../game-files/schema/tidewater";
+import { KITHWARD_TYPE, validateKithward, type KithwardFile } from "../game-files/schema/kithward";
 import { JEOPARDY_TYPE, countClues, validateJeopardy, type JeopardyFile } from "../game-files/schema/jeopardy";
 
 /**
@@ -297,6 +298,34 @@ const engines: GameEngine[] = [
         ["Saved angler", k ? "Yes" : "No"],
         ["Level", k?.level ?? "-"],
         ["Fishdex", k?.dex ? Object.keys(k.dex).length : 0],
+      ];
+    },
+    listing: () => null,
+  },
+  {
+    gameType: KITHWARD_TYPE,
+    title: "Kithward",
+    description: "A solo creature-befriending RPG. Walk the river valley of Hollowvale, meet each wild kith's Want in 2-on-2 battles to earn its Accord, and relight the Waystones.",
+    schemaVersions: [1],
+    hasBuilder: false,
+    appearance: { accentColor: "#F2A23A", backgroundPreset: "horizon" },
+    font: { id: "alfa-slab-one", family: "Alfa Slab One" },
+    validate: validateKithward as GameEngine["validate"],
+    artwork: null,
+    players: "solo",
+    sampleFile: "kithward.zuno.json",
+    fileHolds: "a saved apprentice",
+    buildTitle: "Kithward save",
+    summarize: (f) => {
+      const k = (f as KithwardFile).content.save as { name?: string; seals?: number } | null;
+      return k ? `Saved apprentice · ${k.name ?? ""} · ${k.seals ?? 0} seals` : "Three save slots";
+    },
+    stats: (f) => {
+      const k = (f as KithwardFile).content.save as { seals?: number; party?: unknown[]; fieldbook?: Record<string, unknown> } | null;
+      return [
+        ["Saved apprentice", k ? "Yes" : "No"],
+        ["Seals", k?.seals ?? "-"],
+        ["Fieldbook", k?.fieldbook ? Object.keys(k.fieldbook).length : 0],
       ];
     },
     listing: () => null,

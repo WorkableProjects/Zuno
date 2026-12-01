@@ -45,19 +45,23 @@ presentation queue; rules never wait on animation. RNG: seeded `mulberry32` stor
 2. `src/games/registry.ts` — new entry: `gameType: "kithward"`, `title: "Kithward"`, `players: "solo"`, `hasBuilder: false`,
    `artwork: null`, `appearance: { accentColor: "#F2A23A", backgroundPreset: "horizon" }`, `sampleFile: "kithward.zuno.json"`,
    `fileHolds: "a saved apprentice"`, summarize "Saved apprentice · <name> · <n> seals" / "Three save slots".
-3. `src/app/App.tsx` — screen union `{ name: "kithward"; file }`, theme mapping `{ gameType: "kithward", online: false }`, import push,
+3. `src/app/App.tsx` — `KithwardPlay` is loaded with `React.lazy` (own chunk); screen union `{ name: "kithward"; file }`, theme mapping `{ gameType: "kithward", online: false }`, import push,
    launcher `onLoad` → `blankKithwardFile()`, backdrop mapping, render `<KithwardPlay key={stack.length} file={…} onExit={home} />`.
 4. `src/lib/audio.ts` — add `"kithward"` to `SoundTheme` and `kithward: ["Kithward.mp3"]` to `TRACKS`.
-5. Launcher art/vista hook where Tidewater's Vista is used in `GameDetail.tsx`.
+5. Launcher vista hook where Tidewater's Vista is used: `src/games/scenes/GameScene.tsx` (scene id `kithward`), plus the
+   solo-game "Play opens your three save slots" line in `GameDetail.tsx`.
 6. `public/samples/kithward.zuno.json` with `content.save: null`.
 No changes to other games' files.
 
 ## 5. Persistence
 - DB `zuno-kithward`, store `saves`, LS prefix `zuno.kithward.slot`, `SLOTS = [1,2,3]` — copy `twSave.ts` guarantees (confirmed write,
   newest readable wins, quota detection, untrusted data migrated not executed).
-- `KwSave`: `{ version: 1, saveVersion, name, look, difficulty, playMs, area, pos, facing, phaseSteps, party: KithInstance[],
+- `KwSave`: `{ version: 1, saveVersion, slot, chapter, name, look, difficulty, playMs, area, pos, facing, phaseSteps, party: KithInstance[],
   commons: KithInstance[][], bag: Record<itemId, n>, coins, fieldbook: Record<kithId, {seen, befriended, lamplit}>, flags: string[],
-  quests: Record<id, step>, seals: number, rngSeed, updatedAt }`.
+  quests: Record<id, step>, seals: number, rngSeed, nextUid, settings, notices: string[], updatedAt }` (source: `state/save.ts`).
+  `slot` mirrors Tidewater; `nextUid` issues kith uids; `settings` holds text speed, battle animations, SFX and touch side;
+  `notices` carries one-time migration messages to the UI. Save format v2 (chapters) added `chapter`; v1 saves migrate to
+  Chapter 1. Chapters live in `data/chapters.ts`; `state/chapters.ts` continues a save into the next chapter.
 - `KithInstance`: `{ uid, species, nick?, level, exp, hp, verve, status?, moves: string[4], trait, bloom, trinket?, lamplit, metAt }`.
 - **Autosave:** on map warp, after battle end, after Accord, after shop/heal, and every 2 minutes of play — debounced, never mid-battle.
   Manual save in Journal. Save indicator: small journal glyph bottom-right for 1 s.
