@@ -3,7 +3,7 @@ import type { DialogueNode } from "./types";
 /** Brookfield, Mill Run, Hearth and Trial 1. Voice: plain, warm, specific nouns. */
 export const SLICE_DIALOGUE: DialogueNode[] = [
   { id: "bf.intro", speaker: "Elder Bryn", text: ["There you are. The Waystone went dark in the night, and the mill-pond kith have wandered off.", "A Warden can't keep the valley alone. It's time you had a kith of your own. Come to my table."], sets: ["story.intro"], action: "starter" },
-  { id: "bf.bryn", speaker: "Elder Bryn", text: ["Mill Run is east along the road. Watch what a wild kith wants. Give it that, and it may choose you."], alt: [{ when: "story.seal1", node: "bf.bryn.after" }, { when: "party>=2", node: "bf.bryn.ready" }] },
+  { id: "bf.bryn", speaker: "Elder Bryn", text: ["Mill Run is east along the road. Watch what a wild kith wants. Give it that, and it may choose you."], alt: [{ when: "!story.starter", node: "bf.intro" }, { when: "story.seal1", node: "bf.bryn.after" }, { when: "party>=2", node: "bf.bryn.ready" }] },
   { id: "bf.bryn.ready", speaker: "Elder Bryn", text: ["Two kith walk with you now. Meet me at the Waystone hall, south over the bridge."] },
   { id: "bf.bryn.after", speaker: "Elder Bryn", text: ["The stone is warm again. Lantern Ford's Warden will want to meet you. Take the long road east when the ford allows."] },
   { id: "bf.miller", speaker: "Miller Tam", text: ["Wheel's slow this week. The pond's Rillet used to keep the race clear. Haven't seen one since the stone went dark."], alt: [{ when: "story.seal1", node: "bf.miller.after" }] },

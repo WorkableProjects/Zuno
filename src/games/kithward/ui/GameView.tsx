@@ -50,7 +50,9 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const canvas = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const inputRef = useRef(new Input());
-  const [scale, setScale] = useState(2);
+  // Integer pixel scale, plus a logical view that fills the available space (at least 320x192).
+  const [view, setView] = useState({ scale: 2, w: VIEW_W, h: VIEW_H });
+  const scale = view.scale;
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [area, setArea] = useState(save.area);
@@ -86,7 +88,10 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const fight = useCallback(
     (req: BattleRequest): Promise<Battle["result"]> =>
       new Promise((resolve) => {
-        if (!save.party.some((k) => k.hp > 0)) return resolve("fled");
+        if (!save.party.some((k) => k.hp > 0)) {
+          void say({ pages: ["Your kith are too worn out to battle. Rest at a Hearth first."] }).then(() => resolve("fled"));
+          return;
+        }
         const seed = (save.rngSeed = (Math.imul(save.rngSeed ^ 0x9e3779b9, 2654435761) >>> 0) || 1);
         const rng = mulberry32(seed);
         const foes =
@@ -236,6 +241,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const exclaimRef = useRef(exclaim);
   exclaimRef.current = exclaim;
 
+
   // Area name toast on entry (2 s).
   useEffect(() => {
     const name = mapById(area)?.name;
@@ -249,7 +255,12 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const fit = () => setScale(integerScale(el.clientWidth, el.clientHeight, VIEW_W, VIEW_H));
+    const fit = () => {
+      const sc = integerScale(el.clientWidth, el.clientHeight, VIEW_W, VIEW_H);
+      const w = Math.max(VIEW_W, Math.floor(el.clientWidth / sc));
+      const h = Math.max(VIEW_H, Math.floor(el.clientHeight / sc));
+      setView((v) => (v.scale === sc && v.w === w && v.h === h ? v : { scale: sc, w, h }));
+    };
     fit();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
     ro?.observe(el);
@@ -281,6 +292,14 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           setArea(save.area);
         }
         if (overlayRef.current || w.frozen || pausedRef.current || battleRef.current) {
+          // Menus, dialogue and battles are DOM: hand gamepad presses to them as keys or clicks.
+          forwardPad(input);
+          input.endFrame();
+          return;
+        }
+        // A game without a starter always opens (or reopens) Elder Bryn's intro, wherever the player is.
+        if (!hasFlag(save, "story.starter") && frame > 36) {
+          void handleRef.current({ type: "trigger", dialogue: "bf.intro" });
           input.endFrame();
           return;
         }
@@ -344,12 +363,12 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
     <div className={`kw-game${touch ? " has-touch" : ""}`}>
       <KithwardVista scene={def?.vista} className="kw-letterbox" />
       <div className="kw-stage" ref={wrap}>
-        <div className="kw-screen" style={{ width: VIEW_W * scale, height: VIEW_H * scale }}>
-          <canvas ref={canvas} width={VIEW_W} height={VIEW_H} style={{ width: VIEW_W * scale, height: VIEW_H * scale }} role="img" aria-label={`${def?.name ?? "Hollowvale"}, ${timePhase(save)}. ${nearby}`} />
+        <div className="kw-screen" style={{ width: view.w * scale, height: view.h * scale }}>
+          <canvas ref={canvas} width={view.w} height={view.h} style={{ width: view.w * scale, height: view.h * scale }} role="img" aria-label={`${def?.name ?? "Hollowvale"}, ${timePhase(save)}. ${nearby}`} />
           {toast && <div className="kw-areatoast" role="status">{toast}</div>}
           {!battle && <span className="kw-phase" title={`Time: ${timePhase(save)}`}>{timePhase(save)}{!def?.indoor && weatherFor(save) !== "clear" ? ` · ${weatherFor(save)}` : ""}</span>}
           {!battle && save.party.some((k) => k.hp < statsOf(k).hp * 0.25) && <span className="kw-lowhp" role="img" aria-label="A kith in your party is badly hurt">♥</span>}
-          {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} speed={save.settings.textSpeed} onDone={() => overlay.done()} onChoice={(n) => overlay.done(n)} />}
+          {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} paused={paused} speed={save.settings.textSpeed} onDone={() => overlay.done()} onChoice={(n) => overlay.done(n)} />}
           {overlay?.kind === "shop" && <Shop save={save} onClose={overlay.done} />}
           {overlay?.kind === "starter" && <Starter onPick={(id) => pickStarter.current(id)} />}
           {logOpen && !battle && (
@@ -362,13 +381,35 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
         </div>
       </div>
       <div className="kw-battlebar" ref={setBarEl} hidden={!battle} />
-      <div className="kw-hudbar" hidden={!!battle}>
+      <div className="kw-hudbar" hidden={!!battle || !!overlay}>
         <button className="kw-btn" onClick={() => hooks.menu()}>Journal</button>
         {hooks.saveStatus}
       </div>
       {touch && !battle && <Touch input={inputRef.current} side={save.settings.touchSide} />}
     </div>
   );
+}
+
+/** Gamepad → DOM: confirm clicks the focused button (or presses Z for dialogue), back is Escape, the d-pad is arrows. */
+function forwardPad(input: Input): void {
+  const target = (document.activeElement as HTMLElement | null) ?? document.body;
+  const key = (code: string, k: string) => target.dispatchEvent(new KeyboardEvent("keydown", { code, key: k, bubbles: true, cancelable: true }));
+  if (input.pressed.has("confirm")) {
+    if (target.tagName === "BUTTON") (target as HTMLButtonElement).click();
+    else key("KeyZ", "z");
+  }
+  if (input.pressed.has("back")) key("Escape", "Escape");
+  for (const [a, code] of [["up", "ArrowUp"], ["down", "ArrowDown"], ["left", "ArrowLeft"], ["right", "ArrowRight"]] as const) {
+    if (!input.pressed.has(a)) continue;
+    key(code, code);
+    // Plain lists (journal, shop) move focus with the d-pad too.
+    if (!target.closest(".kw-battlebar-in, .kw-tabs, .kw-starter-row")) {
+      const scope = target.closest(".kw-overlay, .kw-dialogue") ?? document.querySelector(".kw-overlay, .kw-dialogue");
+      const btns = [...(scope?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [])];
+      const i = btns.indexOf(target as HTMLButtonElement);
+      if (btns.length) btns[(i + (a === "down" || a === "right" ? 1 : -1) + btns.length) % btns.length]?.focus();
+    }
+  }
 }
 
 function describeNearby(w: World): string {

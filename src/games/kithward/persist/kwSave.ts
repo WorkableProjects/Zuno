@@ -165,7 +165,8 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
   const pos = Array.isArray(r.pos) ? r.pos : [];
   const px = Math.floor(num(pos[0], -1, -1, 63));
   const py = Math.floor(num(pos[1], -1, -1, 63));
-  if (s.area === r.area && pos.length === 2 && walkable(loadMap(mapById(s.area)!), px, py, "down")) s.pos = [px, py];
+  const onGate = mapById(s.area)!.gates.some((g) => g.at[0] === px && g.at[1] === py);
+  if (s.area === r.area && pos.length === 2 && (onGate || walkable(loadMap(mapById(s.area)!), px, py, "down"))) s.pos = [px, py];
   else {
     s.area = START.area;
     s.pos = [...START.pos];

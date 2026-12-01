@@ -72,7 +72,7 @@
 .kw-front { position: relative; z-index: 1; min-height: 100dvh; display: grid; place-items: start center; padding: clamp(1.5rem, 6vh, 4rem) 1rem 2rem; gap: 1.25rem; align-content: start; }
 .kw-scrim { position: absolute; inset: 0; z-index: 0; background: linear-gradient(rgb(26 22 38 / 0.05), rgb(26 22 38 / 0.55)); pointer-events: none; }
 .kw-wordmark {
-  margin: 0; font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; letter-spacing: 0.02em;
+  margin: 0; font-family: "Kithward Pixel", monospace; font-weight: 400; letter-spacing: 0.04em;
   font-size: clamp(2.6rem, 9vw, 5.5rem); line-height: 1; color: var(--kw-paper0);
   text-shadow: 3px 3px 0 var(--kw-ink);
 }
@@ -98,12 +98,15 @@ html[data-motion="reduced"] .kw-root *, html[data-motion-auto="still"] .kw-root 
 .kw-letterbox { position: absolute; inset: 0; z-index: 0; }
 .kw-letterbox::after { content: ""; position: absolute; inset: 0; background: rgb(26 22 38 / 0.45); }
 .kw-stage { position: relative; z-index: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-.kw-screen { position: relative; outline: 2px solid var(--kw-ink); box-shadow: 0 0 0 6px var(--kw-leather), 0 0 0 7px var(--kw-ink); }
+.kw-screen { position: relative; }
 .kw-screen canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: var(--kw-night0); }
-.kw-hudbar { position: relative; z-index: 1; display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; padding: 0.4rem 1rem; }
+/* Zuno's corner multi-button sits bottom-right over every screen: Kithward keeps its bottom-right clear. */
+.kw-game { --kw-corner: 88px; }
+.kw-hudbar[hidden] { display: none; }
+.kw-hudbar { position: absolute; z-index: 3; left: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.5rem; align-items: center; }
 .kw-savestat { font-size: 0.8rem; padding: 0.15rem 0.45rem; background: var(--kw-paper0); border: 1px solid var(--kw-ink); }
 .kw-savestat.is-error { color: var(--kw-lamp0); font-weight: 700; }
-.kw-areatoast { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); padding: 0.3rem 0.9rem; background: var(--kw-paper0); border: 1px solid var(--kw-ink); border-top: 4px solid var(--kw-leather); font-family: "Alfa Slab One", Georgia, serif; animation: kw-slide 120ms ease-out; }
+.kw-areatoast { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); padding: 0.3rem 0.9rem; background: var(--kw-paper0); border: 1px solid var(--kw-ink); border-top: 4px solid var(--kw-leather); font-family: "Kithward Pixel", monospace; letter-spacing: 0.06em; animation: kw-slide 120ms ease-out; }
 @keyframes kw-slide { from { transform: translate(-50%, -6px); opacity: 0; } }
 .kw-phase { position: absolute; right: 6px; top: 6px; font-size: 0.7rem; padding: 0.1rem 0.35rem; background: var(--kw-paper0); border: 1px solid var(--kw-ink); text-transform: capitalize; }
 .kw-lowhp { position: absolute; left: 6px; top: 6px; color: var(--kw-lamp0); background: var(--kw-paper0); border: 1px solid var(--kw-ink); padding: 0 0.3rem; }
@@ -148,6 +151,8 @@ html[data-motion="reduced"] .kw-root *, html[data-motion-auto="still"] .kw-root 
 .kw-bar[data-low] b { background: repeating-linear-gradient(90deg, var(--kw-lamp0) 0 3px, var(--kw-lamp1) 3px 5px); }
 
 .kw-touch { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 1rem 1rem; touch-action: none; user-select: none; }
+.kw-touch.is-right { padding-right: var(--kw-corner); }
+.kw-touch.is-left { padding-left: 1rem; padding-right: var(--kw-corner); }
 .kw-touch.is-left { flex-direction: row-reverse; }
 .kw-dpad { position: relative; width: 120px; height: 120px; }
 .kw-touch-btn { position: absolute; width: 40px; height: 40px; border: 1px solid var(--kw-ink); background: var(--kw-paper0); color: var(--kw-ink); font-weight: 700; border-radius: 1px; }
@@ -164,6 +169,8 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
 
 /* ---- Battle HUD (UX §5) ---- */
 .kw-game { grid-template-rows: 1fr auto auto; }
+.kw-stage { place-items: stretch; }
+.kw-screen { justify-self: center; align-self: center; }
 .kw-foes { position: absolute; left: 1.5%; top: 2%; display: grid; gap: 0.3rem; width: min(17rem, 46%); }
 .kw-foe { padding: 0.35rem 0.5rem; font-size: 0.85rem; display: grid; gap: 0.15rem; }
 .kw-foe b { margin-right: 0.3rem; }
@@ -174,7 +181,7 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
 .kw-pips i { width: 8px; height: 8px; border: 1px solid var(--kw-ink); background: var(--kw-paper1); }
 .kw-pips i[data-on] { background: var(--kw-lamp2); }
 .kw-wantrule { font-size: 0.72rem; color: rgb(26 22 38 / 0.75); }
-.kw-battlebar { position: relative; z-index: 2; padding: 0 0.75rem 0.5rem; }
+.kw-battlebar { position: relative; z-index: 2; padding: 0 var(--kw-corner) 0.5rem 0.75rem; }
 .kw-battlebar[hidden] { display: none; }
 .kw-battlebar-in { width: min(60rem, 100%); margin: 0 auto; display: grid; gap: 0.35rem; }
 .kw-initiative { display: flex; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; flex-wrap: wrap; }
@@ -197,7 +204,7 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
 .kw-blog { position: absolute; z-index: 5; right: 0.75rem; bottom: 100%; max-height: 50vh; overflow: auto; width: min(26rem, 90vw); font-size: 0.85rem; }
 .kw-blog p { margin: 0.15rem 0; }
 .kw-victory { width: min(34rem, 100%); display: grid; gap: 0.5rem; }
-.kw-victory h2 { margin: 0; font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; }
+.kw-victory h2 { margin: 0; font-family: "Kithward Pixel", monospace; font-weight: 400; letter-spacing: 0.06em; }
 .kw-deltas { display: block; color: rgb(26 22 38 / 0.75); }
 @media (max-width: 640px) {
   .kw-cmd { grid-template-columns: 1fr; }

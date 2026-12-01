@@ -36,6 +36,7 @@ export const DECORATIONS: readonly Cosmetic[] = [
   { id: "explorer", kind: "decoration", label: "Prism", description: "A turning rainbow ring. Try every game.", unlock: "achievement" },
   { id: "neon", kind: "decoration", label: "Neon", description: "A flickering neon tube. Gift from the Zuno team.", unlock: "grant" },
   { id: "gold", kind: "decoration", label: "Gold frame", description: "A polished gold frame. Gift from the Zuno team.", unlock: "grant" },
+  { id: "qa", kind: "decoration", label: "QA tester", description: "The QA mark orbiting your picture. For Zuno's testers.", unlock: "grant" },
   { id: "zuno", kind: "decoration", label: "Zuno", description: "The Zuno mark orbiting your picture. Zuno team only.", unlock: "admin" },
 ];
 
@@ -47,6 +48,7 @@ export const NAME_STYLES: readonly Cosmetic[] = [
   { id: "stylist", kind: "nameStyle", label: "Chameleon", description: "A shifting gradient. Try three themes.", unlock: "achievement" },
   { id: "sunset", kind: "nameStyle", label: "Sunset", description: "A sunset gradient. Gift from the Zuno team.", unlock: "grant" },
   { id: "chrome", kind: "nameStyle", label: "Chrome", description: "Polished chrome. Gift from the Zuno team.", unlock: "grant" },
+  { id: "qa", kind: "nameStyle", label: "QA tester", description: "Your name in tester green with the QA mark. For Zuno's testers.", unlock: "grant" },
   { id: "zuno", kind: "nameStyle", label: "Zuno Logo", description: "Your name in the Zuno wordmark style. Zuno team only.", unlock: "admin" },
 ];
 

@@ -29,7 +29,7 @@ const SPEED = { slow: 28, normal: 50, fast: 110 } as const;
  * Bottom paper box (UX §4.7): name tab, ≤ 3 lines, typewriter text. Confirm completes the line, then advances;
  * holding Back fast-forwards. Choices appear as a right-side list. Mirrors text to an aria-live region.
  */
-export function Dialogue({ view, speed, onDone, onChoice }: { view: DialogueView; speed: keyof typeof SPEED; onDone: () => void; onChoice?: (next: string) => void }) {
+export function Dialogue({ view, speed, onDone, onChoice, paused = false }: { paused?: boolean; view: DialogueView; speed: keyof typeof SPEED; onDone: () => void; onChoice?: (next: string) => void }) {
   const [page, setPage] = useState(0);
   const [shown, setShown] = useState(0);
   const text = view.pages[page] ?? "";
@@ -53,10 +53,13 @@ export function Dialogue({ view, speed, onDone, onChoice }: { view: DialogueView
     if (!last) return setPage((p) => p + 1);
     if (!view.choices?.length) onDone();
   };
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const advRef = useRef(advance);
   advRef.current = advance;
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
+      if (pausedRef.current) return;
       if (["KeyZ", "Enter", "Space", "NumpadEnter"].includes(e.code)) {
         if ((e.target as HTMLElement)?.tagName === "BUTTON" && view.choices?.length && last && full) return;
         e.preventDefault();

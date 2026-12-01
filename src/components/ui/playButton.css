@@ -157,4 +157,20 @@ html[data-theme="light"] .pb { --pb-inv-bg: #000; --pb-inv-fg: #fff; }
   40% { transform: translateX(5px) rotate(3deg) scale(1.03); } 52% { transform: translateY(5px) scale(1.04, 0.94); }
   66% { transform: translateY(-3px); } 80% { transform: translateY(2px); } 100% { transform: none; }
 }
+/* Kithward: relighting a Waystone. The button gutters (two pixel-stepped dips) and catches, three square lamp-amber
+   rings step outward like rune light, and ember sparks rise. All motion uses steps() to stay pixel-honest. */
+.pb[data-fx="kithward"] .pb-btn[data-firing] { animation: pbk-kindle 880ms steps(11) both; }
+.pb[data-fx="kithward"] .pb-ring { border-radius: 2px; border-color: #f2a23a; border-width: 3px; }
+.pb[data-fx="kithward"]:has(.pb-btn[data-firing]) .pb-ring { animation: pbk-rune 640ms steps(6) 360ms both; }
+.pb[data-fx="kithward"]:has(.pb-btn[data-firing]) .pb-ring:nth-child(2) { animation-delay: 460ms; border-color: #ffd878; }
+.pb[data-fx="kithward"]:has(.pb-btn[data-firing]) .pb-ring:nth-child(3) { animation-delay: 560ms; border-color: #d4632a; }
+.pb[data-fx="kithward"] .pb-spark { width: 4px; height: 4px; margin: -2px; border-radius: 0; box-shadow: none; background: #ffd878; }
+.pb[data-fx="kithward"] .pb-spark:nth-child(2n) { background: #f2a23a; }
+.pb[data-fx="kithward"]:has(.pb-btn[data-firing]) .pb-spark { animation-delay: calc(var(--sd, 0ms) + 380ms); }
+@keyframes pbk-kindle {
+  0% { transform: none; filter: none; } 18% { transform: scale(0.96); filter: brightness(0.7); }
+  30% { transform: scale(1.02); filter: brightness(1.15); } 42% { transform: scale(0.97); filter: brightness(0.8); }
+  56% { transform: scale(1.06); filter: brightness(1.35); } 100% { transform: none; filter: none; }
+}
+@keyframes pbk-rune { 0% { opacity: 1; transform: scale(0.7); } 100% { opacity: 0; transform: scale(2.2, 1.9); } }
 @keyframes pbt-ripple { 0% { opacity: 0.9; transform: scale(0.6, 0.27); } 100% { opacity: 0; transform: scale(2.4, 1.05); } }

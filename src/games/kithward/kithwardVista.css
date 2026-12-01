@@ -3,7 +3,7 @@
 .kwv-scene { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; transform: scale(1); transition: opacity 1200ms linear, visibility 0s linear 1200ms; }
 .kwv-scene[data-on] { opacity: 1; visibility: visible; transform: scale(1.04); transition: opacity 1200ms linear, transform 10.2s linear, visibility 0s; }
 .kwv-scene g { transform-box: view-box; }
-.kwv-caption { position: absolute; right: 16px; bottom: 16px; padding: 4px 8px; background: #f4e9d4; color: #1a1626; border: 1px solid #1a1626; font: 600 12px/1.2 "Figtree Variable", system-ui, sans-serif; }
+.kwv-caption { position: absolute; left: 16px; bottom: 16px; padding: 4px 8px; background: #f4e9d4; color: #1a1626; border: 1px solid #1a1626; font: 600 12px/1.2 "Figtree Variable", system-ui, sans-serif; }
 
 /* Parallax drift over the hold: 4 / 8 / 16 / 24 px. */
 .kwv-scene[data-on] .kwv-far { animation: kwv-drift4 10.2s linear both; }

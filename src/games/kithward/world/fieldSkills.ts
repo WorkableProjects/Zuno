@@ -11,7 +11,7 @@ export const SKILL_TEXT: Record<Affinity, string> = {
 export function fieldSkills(s: KwSave): Set<Affinity> {
   const out = new Set<Affinity>();
   for (const k of s.party) {
-    if (k.level < FIELD_SKILL_LEVEL || k.hp <= 0) continue;
+    if (k.level < FIELD_SKILL_LEVEL) continue; // a knocked-out kith still knows the way (GAME_DESIGN §4)
     const sp = speciesById(k.species);
     if (sp?.fieldSkill) out.add(sp.fieldSkill);
     else for (const a of sp?.affinities ?? []) out.add(a);

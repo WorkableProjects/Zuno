@@ -58,8 +58,9 @@ pattern overlay (stripes, dots, waves).
 | Battle kith (back) | 48×48 | idle 2 |
 | Icons (items, affinity, status) | 12×12 | 1 |
 | Portrait (dialogue) | 32×32 | 2 expressions minimum |
-Canvas renders at logical resolution 320×192 (world) / 320×180 (battle) and scales by the **largest integer** that fits, with
-`imageSmoothingEnabled = false`. Leftover space is filled by the backdrop (§9), never stretched.
+The canvas picks the **largest integer scale** at which a 320×192 view fits, then grows its logical size to fill the whole
+screen at that scale (the camera shows more map; battles centre a 320×192 stage and extend the field to the edges).
+`imageSmoothingEnabled = false`; never stretched. Any remainder under one scaled pixel shows the backdrop (§9).
 
 ## 6. How sprites are authored
 Sprites are text grids in TypeScript, one character per pixel, mapped to palette indices:
@@ -114,9 +115,10 @@ Behind the launcher page, the title screen and the save-slot screen (and filling
 ## 10. Typography
 - Pixel body face: an original 5×7 bitmap font (`art/font.ts`, `#`/`.` rows) for in-canvas labels. The 6×9 face is Phase 2;
   until then canvas labels are kept short and anything longer is DOM text.
-- DOM UI text (menus, dialogue at text scale > 100): **Fredoka** is Tidewater's — avoid. Use `@fontsource/alfa-slab-one` for the
-  wordmark only and the system's pixel font rendered to canvas for HUD; for DOM text use the shell Figtree at the user's text scale.
-  No new font dependency.
+- Display face: **Kithward Pixel**, an original proportional font built from the same 5×7 glyphs
+  (`fonts/kithward-pixel.woff`, generated once with fontTools; no package). Used for the wordmark, the game page title, area
+  banners and Victory headings. Every bundled display font is already used by another game (Alfa Slab One is Survey Feud's).
+  DOM body text stays in the shell Figtree at the user's text scale.
 - Respect `zuno.a11y.text`: DOM text scales; canvas text switches to the 6×9 face at 125%+ and to DOM overlay dialogue at 150%+.
 
 ## 11. Naming conventions
