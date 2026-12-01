@@ -16,6 +16,20 @@ export function ZunoMark({ size = 28, flat = false, title }: { size?: number; fl
   );
 }
 
+/**
+ * QA tester mark, after the Zuno v2 mark: a circle split into two halves, but drawn as a "Q" whose tail is a check mark.
+ * Green/cyan halves so it never reads as the Zuno team mark.
+ */
+export function QaMark({ size = 28, title }: { size?: number; title?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      <path d="M24 3a21 21 0 0 0-21 21h7a14 14 0 0 1 28 0h7A21 21 0 0 0 24 3z" fill="var(--qa-a, #3DDC97)" />
+      <path d="M3 24a21 21 0 0 0 30.5 18.7l-4.1-6.2A14 14 0 0 1 10 24z M45 24h-7a14 14 0 0 1-2.4 7.8l5.9 3.9A21 21 0 0 0 45 24z" fill="var(--qa-b, #4CC9F0)" />
+      <path d="M22 32l6 6 14-15" fill="none" stroke="var(--qa-a, #3DDC97)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** Lowercase "zuno" in the v2 geometric letterforms. */
 export function ZunoWordmark({ height = 20 }: { height?: number }) {
   return (

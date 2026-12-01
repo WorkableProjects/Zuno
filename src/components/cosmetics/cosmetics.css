@@ -15,6 +15,9 @@
 .deco-gold::before { background: conic-gradient(from 30deg, #8a6a1f, #f8e08e, #b8892c, #fff3c4, #8a6a1f); -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 85%); mask: radial-gradient(closest-side, transparent 82%, #000 85%); box-shadow: 0 2px 10px rgb(0 0 0 / 0.35); }
 .deco-zuno::before { background: conic-gradient(from 0deg, var(--mark-a, #ff8a66), var(--mark-b, #a893ff), var(--mark-a, #ff8a66)); -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 87%); mask: radial-gradient(closest-side, transparent 84%, #000 87%); animation: deco-spin 8s linear infinite; }
 .deco-zuno::after { display: block; inset: calc(var(--deco-size) * -0.2); box-shadow: 0 0 calc(var(--deco-size) * 0.3) color-mix(in oklab, var(--mark-b, #a893ff) 40%, transparent); }
+.deco-qa::before { background: conic-gradient(from 0deg, var(--qa-a, #3ddc97), var(--qa-b, #4cc9f0), var(--qa-a, #3ddc97)); -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 87%); mask: radial-gradient(closest-side, transparent 84%, #000 87%); animation: deco-spin 8s linear infinite reverse; }
+.deco-qa::after { display: block; inset: calc(var(--deco-size) * -0.2); box-shadow: 0 0 calc(var(--deco-size) * 0.3) color-mix(in oklab, var(--qa-b, #4cc9f0) 40%, transparent); }
+.deco-qa .deco-orbit { animation-direction: reverse; }
 .deco-orbit { position: absolute; inset: calc(var(--deco-size) * -0.16); z-index: 2; pointer-events: none; animation: deco-spin 8s linear infinite; }
 .deco-orbit svg { position: absolute; top: 0; left: 50%; transform: translate(-50%, -30%); filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.5)); }
 
@@ -28,12 +31,14 @@
 .uname-accent { color: var(--accent); }
 .uname-host { color: var(--text); text-shadow: 0 0 10px var(--accent-glow, var(--accent)); }
 .uname-builder { font-family: var(--font-mono, ui-monospace, monospace); color: color-mix(in oklab, #4cc9f0 70%, var(--text)); letter-spacing: 0.02em; }
-.uname-stylist, .uname-sunset, .uname-chrome, .uname-zuno { -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.uname-stylist, .uname-sunset, .uname-chrome, .uname-zuno, .uname-qa { -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
 .uname-stylist { background-image: linear-gradient(90deg, #ff5d8f, #ffd23f, #3ddc97, #4cc9f0, #a877f0, #ff5d8f); background-size: 200% 100%; animation: uname-shift 6s linear infinite; }
 .uname-sunset { background-image: linear-gradient(90deg, #ff7a59, #ff3ea5, #7a1d6e); font-weight: 700; }
 .uname-chrome { background-image: linear-gradient(180deg, #fff 0%, #9aa3b5 48%, #e9edf5 52%, #6b7385 100%); font-weight: 800; }
 html[data-theme="light"] .uname-chrome { background-image: linear-gradient(180deg, #6b7385 0%, #2b3140 48%, #8a93a6 52%, #1b2130 100%); }
 .uname-zuno { background-image: linear-gradient(90deg, var(--mark-a, #ff8a66), var(--mark-b, #a893ff)); font-weight: 800; letter-spacing: -0.01em; text-transform: lowercase; }
+.uname-qa { background-image: linear-gradient(90deg, var(--qa-a, #3ddc97), var(--qa-b, #4cc9f0)); font-weight: 800; letter-spacing: -0.01em; }
+.uname-qa svg { flex: none; -webkit-text-fill-color: initial; }
 .uname-zuno svg { flex: none; -webkit-text-fill-color: initial; }
 @keyframes uname-shift { to { background-position: 200% 0; } }
 

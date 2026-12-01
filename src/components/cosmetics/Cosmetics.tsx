@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { ZunoMark } from "../brand/Logo";
+import { QaMark, ZunoMark } from "../brand/Logo";
 import { cleanCosmeticId } from "../../lib/cosmetics";
 import "./cosmetics.css";
 
@@ -19,6 +19,11 @@ export function DecorationFrame({ id, size, className = "", children }: { id: st
           <ZunoMark size={Math.max(12, Math.round(size * 0.36))} />
         </span>
       )}
+      {deco === "qa" && (
+        <span className="deco-orbit" aria-hidden="true">
+          <QaMark size={Math.max(12, Math.round(size * 0.36))} />
+        </span>
+      )}
     </span>
   );
 }
@@ -29,6 +34,7 @@ export function StyledUsername({ name, styleId, className = "", as: Tag = "span"
   return (
     <Tag className={`uname${style ? ` uname-${style}` : ""} ${className}`} data-text={name}>
       {style === "zuno" && <ZunoMark size={14} />}
+      {style === "qa" && <QaMark size={14} />}
       {name}
     </Tag>
   );

@@ -1,17 +1,13 @@
-import { isReducedMotion } from "../../lib/reducedMotion";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
+import { ArrowRight, LayoutGrid, Lock, Trophy } from "lucide-react";
 import { StyledUsername } from "../cosmetics/Cosmetics";
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, LayoutGrid, LogIn, Play, Plus, Shuffle, Smartphone, Tv, Users, X } from "lucide-react";
 import { useProfile } from "../../lib/profile";
-import { cachedRect, writeNextFrame } from "../../lib/pointerFrame";
 import { Avatar } from "../avatar/AvatarView";
-import { gameFontStyle } from "../../games/gameFont";
-import { TileCover } from "../dashboard/GameTile";
+import { ACHIEVEMENTS, RARITY_LABEL, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
+import { findCosmetic } from "../../lib/cosmetics";
 import type { RailItem } from "../dashboard/railItems";
-import { GAME_INFO } from "./gameInfo";
 import type { Section } from "./Launcher";
 import "./home.css";
-import { PlayButton } from "../ui/PlayButton";
 
 interface Props {
   items: RailItem[];
@@ -27,355 +23,119 @@ interface Props {
   gridRef: RefObject<HTMLDivElement | null>;
 }
 
-const CTA_KEY = "zuno.accountPromptDismissed";
-const WHATSNEW_KEY = "zuno.whatsnew.5";
-
-const WHATS_NEW: { game: string; text: string }[] = [
-  { game: "Gridiron GM", text: "Route drawing, contract talks and game recaps" },
-  { game: "Tidewater", text: "Seasons, rod mastery, the Sunken Archive, cooking and collections" },
-  { game: "Across Zuno", text: "App search, offline play and accessibility settings" },
-  { game: "Party games", text: "Local modes, so everyone can play on one device" },
-];
-
-function readWhatsNewDismissed(): boolean {
-  try {
-    return localStorage.getItem(WHATSNEW_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function WhatsNew() {
-  const [hidden, setHidden] = useState(readWhatsNewDismissed);
-  if (hidden) return null;
-  const dismiss = () => {
-    setHidden(true);
-    try {
-      localStorage.setItem(WHATSNEW_KEY, "1");
-    } catch {
-      /* storage unavailable: the card just returns next visit */
-    }
-  };
-  return (
-    <section className="hm-new" aria-labelledby="hm-new-title">
-      <div className="hm-new-head">
-        <h2 id="hm-new-title" className="hm-new-title">What's new in 5.0</h2>
-        <button type="button" className="hm-new-close" data-sfx="dismiss" aria-label="Dismiss what's new" onClick={dismiss}>
-          <X size={16} strokeWidth={2} />
-        </button>
-      </div>
-      <ul className="hm-new-list">
-        {WHATS_NEW.map((n) => (
-          <li key={n.game}>
-            <strong>{n.game}</strong>
-            <span>{n.text}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return "Up late";
-  if (h < 12) return "Good morning";
-  if (h < 18) return "Good afternoon";
-  return "Good evening";
-}
-
-/** Same game all day, a different one tomorrow. */
-function dailyIndex(n: number): number {
-  const d = new Date();
-  return (d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % Math.max(n, 1);
-}
-
-const ROTATE_MS = 7000;
-
-/** Auto-rotation is off for people who asked for less motion (OS setting or the in-app Still mode). */
-function useReducedMotion(): boolean {
-  const query = () => {
-    try {
-      return isReducedMotion() || document.documentElement.dataset.motion === "off";
-    } catch {
-      return false;
-    }
-  };
-  const [reduced, setReduced] = useState(query);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(query());
-    mq.addEventListener("change", update);
-    const mo = new MutationObserver(update);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
-    return () => {
-      mq.removeEventListener("change", update);
-      mo.disconnect();
-    };
-  }, []);
-  return reduced;
-}
-
-/** Pointer-driven parallax for the stage art: writes two CSS vars, once per frame, with no layout read in the handler. */
-function stageParallax(e: React.PointerEvent<HTMLElement>) {
-  if (e.pointerType !== "mouse") return;
-  const el = e.currentTarget;
-  const r = cachedRect(el);
-  const x = ((e.clientX - r.left) / r.width - 0.5) * 2;
-  const y = ((e.clientY - r.top) / r.height - 0.5) * 2;
-  writeNextFrame(el, () => {
-    el.style.setProperty("--px", x.toFixed(3));
-    el.style.setProperty("--py", y.toFixed(3));
-  });
+function useAchievementProgress(): ProgressMap {
+  const [p, setP] = useState<ProgressMap>(getProgress);
+  useEffect(() => subscribeProgress(() => setP(getProgress())), []);
+  return p;
 }
 
 /**
- * Home is a starting point, not a second library: who you are, tonight's pick,
- * the fastest ways in, what you played last, and games grouped by the room you're in.
+ * Home: who you are and what you've earned, then one way into the games.
+ * Signed in: picture with its decoration, styled name, equipped cosmetics, achievements, Library.
+ * Signed out: just the Library button.
  */
-export function HomeView({ engines, files, build, selectedId, onSelect, onOpen, onJoin, onForget, onSection, gridRef }: Props) {
+export function HomeView({ onSection, gridRef }: Props) {
   const profile = useProfile();
-  const [ctaGone, setCtaGone] = useState(() => {
-    try {
-      return localStorage.getItem(CTA_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [ctaLeaving, setCtaLeaving] = useState(false);
-  const daily = dailyIndex(engines.length);
-  const [stageIdx, setStageIdx] = useState(daily);
-  const [paused, setPaused] = useState(false);
-  const reduced = useReducedMotion();
-  const count = engines.length;
-  const featured = engines[stageIdx % Math.max(count, 1)];
-  const feat = featured ? GAME_INFO[featured.gameType] : undefined;
-  const step = useCallback((d: number) => setStageIdx((i) => (i + d + count) % Math.max(count, 1)), [count]);
+  const progress = useAchievementProgress();
 
-  const groups = useMemo(() => {
-    const info = (i: RailItem) => GAME_INFO[i.gameType];
-    return [
-      { id: "phones", title: "Everyone on their phone", Icon: Smartphone, list: engines.filter((e) => info(e)?.mode !== "One screen") },
-      { id: "tv", title: "One screen, one room", Icon: Tv, list: engines.filter((e) => info(e)?.mode !== "Online") },
-      { id: "quick", title: "Under 30 minutes", Icon: Clock, list: engines.filter((e) => /–(\d+)/.test(info(e)?.length ?? "") && Number(/–(\d+)/.exec(info(e)!.length)![1]) <= 30) },
-    ].filter((g) => g.list.length > 0);
-  }, [engines]);
+  const ach = useMemo(() => {
+    const unlocked = ACHIEVEMENTS.filter((a) => progress[a.id]?.at).sort((a, b) => (progress[b.id]!.at ?? 0) - (progress[a.id]!.at ?? 0));
+    const next = ACHIEVEMENTS.filter((a) => !progress[a.id]?.at)
+      .map((a) => ({ a, frac: Math.min(1, (progress[a.id]?.count ?? 0) / a.goal) }))
+      .sort((x, y) => y.frac - x.frac)
+      .slice(0, 3);
+    return { unlocked, next };
+  }, [progress]);
 
-  const surprise = () => {
-    const pick = engines[Math.floor(Math.random() * engines.length)];
-    if (pick) onOpen(pick);
-  };
+  const library = (
+    <button type="button" className="btn btn-primary hm2-library" onClick={() => onSection("library")} data-nav-row="0">
+      <LayoutGrid size={20} strokeWidth={2} />
+      Library
+      <ArrowRight size={18} strokeWidth={2} />
+    </button>
+  );
+
+  // Still loading the account: show nothing rather than flashing the signed-out screen.
+  if (profile === undefined) return <main className="lx-page hm2 is-guest" ref={gridRef} aria-busy="true" />;
+  if (!profile) {
+    return (
+      <main className="lx-page hm2 is-guest" ref={gridRef}>
+        {library}
+      </main>
+    );
+  }
+
+  const deco = findCosmetic("decoration", profile.decoration);
+  const style = findCosmetic("nameStyle", profile.nameStyle);
+  const total = ACHIEVEMENTS.length;
+  const done = ach.unlocked.length;
 
   return (
-    <main className="lx-page hm" ref={gridRef}>
-      <header className="hm-top">
-        <div className="hm-hello">
-          {profile ? <Avatar name={profile.username} avatar={profile.avatar} size={52} /> : null}
-          <div>
-            <p className="lx-eyebrow">{greeting()}</p>
-            <h1 className="hm-name">{profile ? <StyledUsername name={profile.username} styleId={profile.nameStyle} /> : "Welcome to Zuno"}</h1>
-          </div>
+    <main className="lx-page hm2" ref={gridRef}>
+      <section className="hm2-id" aria-label="Your profile">
+        <Avatar name={profile.username} avatar={profile.avatar} size={112} />
+        <div className="hm2-id-text">
+          <h1 className="hm2-name">
+            <StyledUsername name={profile.username} styleId={profile.nameStyle} />
+          </h1>
+          <ul className="hm2-cos" aria-label="Equipped cosmetics">
+            <li><span>Avatar</span>{deco ? deco.label : "None"}</li>
+            <li><span>Name</span>{style ? style.label : "Plain"}</li>
+          </ul>
+          <button type="button" className="btn btn-quiet hm2-edit" onClick={() => onSection("profile")}>
+            Edit profile
+          </button>
         </div>
-        {profile === null && ctaGone && (
-          <button type="button" className="hm-signin" onClick={() => onSection("profile")} data-nav-row="0">
-            <Users size={16} strokeWidth={2} />
-            Make a profile
-            <span className="hm-signin-sub">Keep your name and picture</span>
-          </button>
-        )}
-      </header>
+      </section>
 
-      {profile === null && !ctaGone && (
-        <section className={`hm-cta${ctaLeaving ? " is-leaving" : ""}`} aria-label="Make an account" onAnimationEnd={(e) => e.animationName === "hm-cta-out" && setCtaGone(true)}>
-          <span className="hm-cta-icon" aria-hidden="true">
-            <Users size={22} strokeWidth={2} />
-          </span>
-          <div className="hm-cta-text">
-            <h2 className="hm-cta-title">Want to make an account?</h2>
-            <p className="hm-cta-sub">Keep your name and picture across games and devices.</p>
-          </div>
-          <div className="hm-cta-actions">
-            <button type="button" className="btn btn-primary" onClick={() => onSection("profile")}>
-              Yes, set it up
-            </button>
-            <button
-              type="button"
-              className="btn btn-quiet"
-              onClick={() => {
-                try {
-                  localStorage.setItem(CTA_KEY, "1");
-                } catch {
-                  /* private mode: hide for this visit only */
-                }
-                setCtaLeaving(true);
-              }}
-            >
-              No thanks
-            </button>
-          </div>
-        </section>
-      )}
-
-      {featured && (
-        <section
-          className={`hm-stage game-scope${paused ? " is-paused" : ""}${reduced ? " is-still" : ""}`}
-          style={{ "--game": featured.backdrop.accent, ...gameFontStyle(featured.gameType) } as CSSProperties}
-          data-game={featured.gameType}
-          aria-roledescription="carousel"
-          aria-label="Featured games"
-          onPointerEnter={() => setPaused(true)}
-          onPointerLeave={() => setPaused(false)}
-          onPointerMove={stageParallax}
-          onFocus={() => setPaused(true)}
-          onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setPaused(false)}
-        >
-          <div className="hm-stage-bg" aria-hidden="true" />
-          <div className="hm-stage-art" aria-hidden="true" key={`art:${featured.id}`} data-morph={featured.kind === "engine" ? `game:${featured.gameType}` : undefined}>
-            <TileCover gameType={featured.gameType} />
-          </div>
-          <div className="hm-stage-body" key={featured.id} aria-live={reduced || paused ? "polite" : "off"}>
-            <p className="hm-kicker">{stageIdx % count === daily ? "Pick of the day" : "Featured"}</p>
-            <h2 className="hm-stage-title">{featured.title}</h2>
-            <p className="hm-stage-desc">{featured.description}</p>
-            {feat && (
-              <p className="hm-facts">
-                <span>
-                  <Users size={14} /> {feat.players}
-                </span>
-                <span>
-                  <Clock size={14} /> {feat.length}
-                </span>
-                <span>{feat.mode}</span>
-              </p>
-            )}
-            <div className="hm-feature-actions" data-nav-row="1">
-              <PlayButton gameType={featured.gameType} className="btn btn-primary" data-nav-default="" onOpen={() => onOpen(featured)}>
-                <Play size={18} strokeWidth={2} />
-                Play {featured.title}
-              </PlayButton>
-              <button type="button" className="btn btn-glass" data-sfx="shuffle" onClick={surprise}>
-                <Shuffle size={18} strokeWidth={1.75} />
-                Surprise me
-              </button>
-            </div>
-          </div>
-          {count > 1 && (
-            <div className="hm-stage-nav">
-              <button type="button" className="hm-stage-arrow" data-sfx="slide" aria-label="Previous game" onClick={() => step(-1)}>
-                <ChevronLeft size={18} strokeWidth={2} />
-              </button>
-              <ol className="hm-stage-dots">
-                {engines.map((e, i) => (
-                  <li key={e.id}>
-                    <button type="button" data-sfx="slide" className={`hm-stage-dot${i === stageIdx % count ? " is-on" : ""}`} aria-label={`Show ${e.title}`} aria-current={i === stageIdx % count ? "true" : undefined} onClick={() => setStageIdx(i)}>
-                      {i === stageIdx % count && <span className="hm-stage-fill" key={`${stageIdx}`} onAnimationEnd={() => !reduced && step(1)} style={{ animationDuration: `${ROTATE_MS}ms` }} />}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              <button type="button" className="hm-stage-arrow" data-sfx="slide" aria-label="Next game" onClick={() => step(1)}>
-                <ChevronRight size={18} strokeWidth={2} />
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      <div className="hm-actions" data-nav-row="2">
-        {onJoin && (
-          <button type="button" className="hm-action" onClick={onJoin}>
-            <span className="hm-action-icon">
-              <LogIn size={22} strokeWidth={1.75} />
-            </span>
-            <span>
-              <strong>Join a room</strong>
-              <small>Enter a 5-letter code</small>
-            </span>
-          </button>
-        )}
-        {build && (
-          <button type="button" className="hm-action" onClick={() => onOpen(build)}>
-            <span className="hm-action-icon">
-              <Plus size={22} strokeWidth={1.75} />
-            </span>
-            <span>
-              <strong>Build a game</strong>
-              <small>Your own board or deck</small>
-            </span>
-          </button>
-        )}
-        <button type="button" className="hm-action" onClick={() => onSection("library")}>
-          <span className="hm-action-icon">
-            <LayoutGrid size={22} strokeWidth={1.75} />
-          </span>
-          <span>
-            <strong>Browse library</strong>
-            <small>{engines.length} games</small>
-          </span>
-        </button>
-      </div>
-
-      <WhatsNew />
-
-      {files.length > 0 && (
-        <section className="hm-block">
-          <h2 className="lx-section">Jump back in</h2>
-          <div className="hm-recent" data-nav-row="3">
-            {files.slice(0, 6).map((f) => (
-              <span key={f.id} className="hm-recent-slot">
-                <button
-                  type="button"
-                  className={`hm-recent-card${f.id === selectedId ? " is-active" : ""}`}
-                  style={{ "--game": f.backdrop.accent } as React.CSSProperties}
-                  onFocus={() => onSelect(f.id)}
-                  onPointerEnter={(e) => e.pointerType === "mouse" && onSelect(f.id)}
-                  onClick={() => onOpen(f)}
-                >
-                  <span className="hm-recent-art">{f.backdrop.cover ? <img src={f.backdrop.cover} alt="" loading="lazy" /> : <TileCover gameType={f.gameType} />}</span>
-                  <span className="hm-recent-text">
-                    <strong>{f.title}</strong>
-                    <small>{f.recent?.summary || f.eyebrow}</small>
-                  </span>
-                  <ArrowRight size={18} className="hm-recent-go" />
-                </button>
-                <button type="button" className="lib-forget" aria-label={`Remove ${f.title}`} title="Remove" onClick={() => onForget(f)}>
-                  <X size={14} strokeWidth={2.5} />
-                </button>
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {groups.map((g, gi) => (
-        <section key={g.id} className="hm-block">
-          <h2 className="lx-section hm-group-title">
-            <g.Icon size={18} strokeWidth={1.75} />
-            {g.title}
+      <section className="hm2-ach" aria-labelledby="hm2-ach-h">
+        <div className="hm2-ach-head">
+          <h2 id="hm2-ach-h">
+            <Trophy size={18} strokeWidth={2} /> Achievements
           </h2>
-          <div className="hm-strip" data-nav-row={4 + gi}>
-            {g.list.map((e) => (
-              <button
-                key={e.id}
-                type="button"
-                className={`hm-chipcard${e.id === selectedId ? " is-active" : ""}`}
-                style={{ "--game": e.backdrop.accent } as React.CSSProperties}
-                onFocus={() => onSelect(e.id)}
-                onPointerEnter={(ev) => ev.pointerType === "mouse" && onSelect(e.id)}
-                onClick={() => onOpen(e)}
-              >
-                <span className="hm-chipcard-art" data-morph={`game:${e.gameType}`}>
-                  <TileCover gameType={e.gameType} />
-                </span>
-                <strong>{e.title}</strong>
-                <small>
-                  {GAME_INFO[e.gameType]?.players} · {GAME_INFO[e.gameType]?.length}
-                </small>
-              </button>
+          <span className="hm2-ach-count">
+            {done} / {total}
+          </span>
+        </div>
+        <div className="hm2-meter" role="meter" aria-label="Achievements unlocked" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+          <i style={{ width: `${(done / Math.max(1, total)) * 100}%` }} />
+        </div>
+        {done > 0 ? (
+          <ul className="hm2-ach-list">
+            {ach.unlocked.slice(0, 6).map((a) => (
+              <li key={a.id} className="hm2-ach-item is-done">
+                <Trophy size={16} strokeWidth={2} aria-hidden="true" />
+                <strong>{a.label}</strong>
+                <span className={`ach-rarity is-${a.rarity}`}>{RARITY_LABEL[a.rarity]}</span>
+              </li>
             ))}
-          </div>
-        </section>
-      ))}
+          </ul>
+        ) : (
+          <p className="hm2-empty">Play a game to earn your first one.</p>
+        )}
+        {ach.next.length > 0 && (
+          <>
+            <h3 className="hm2-sub">Closest next</h3>
+            <ul className="hm2-ach-list">
+              {ach.next.map(({ a, frac }) => (
+                <li key={a.id} className="hm2-ach-item">
+                  <Lock size={14} strokeWidth={2} aria-hidden="true" />
+                  <span className="hm2-ach-text">
+                    <strong>{a.label}</strong>
+                    <small>{a.description}</small>
+                  </span>
+                  <span className="hm2-ach-frac">{Math.round(frac * 100)}%</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <button type="button" className="btn btn-quiet hm2-all" onClick={() => onSection("profile")}>
+          All achievements
+        </button>
+      </section>
+
+      {library}
     </main>
   );
 }
