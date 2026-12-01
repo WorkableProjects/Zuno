@@ -1,5 +1,6 @@
 import { BALANCE } from "../data/balance";
-import { gainExp, heal, type LevelUp } from "../kith/instance";
+import { expToNext, gainExp, heal, type LevelUp } from "../kith/instance";
+import { speciesById } from "../data/kith";
 import { addKith, markBefriended, markSeen, newUid, timePhase, type KwSave } from "../state/save";
 import { ripen, ripenTarget } from "../kith/ripen";
 import { bondKey, type Battle } from "./battle";
@@ -24,6 +25,13 @@ export function applyOutcome(s: KwSave, b: Battle): Outcome {
     let amt = b.exp[k.uid] ?? 0;
     if (amt <= 0) continue;
     if (k.level >= cap) amt = s.difficulty === "wardened" ? 0 : Math.floor(amt * BALANCE.exp.overCap);
+    if (s.difficulty === "wardened" && k.level < cap) {
+      // Hard cap: never level past it in one battle.
+      const g = speciesById(k.species)?.growth ?? "medium";
+      let room = expToNext(k.level, g) - k.exp;
+      for (let l = k.level + 1; l < cap; l++) room += expToNext(l, g);
+      amt = Math.min(amt, Math.max(0, room));
+    }
     if (amt <= 0) continue;
     out.exp.push({ uid: k.uid, amount: amt });
     const lu = gainExp(k, amt);

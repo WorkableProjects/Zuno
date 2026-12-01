@@ -244,3 +244,29 @@ describe("Kithward map reachability", () => {
     expect(reach(s, { map: "brookfield", x: 4, y: 4 }, (p) => p.map === "mill-run")).not.toBeNull();
   });
 });
+
+describe("Kithward regressions from review", () => {
+  it("a save with the intro done but no starter is offered the starter again", () => {
+    const s = newSave("A", 1);
+    s.flags.push("story.intro");
+    expect(resolveNode(s, "bf.bryn")!.id).toBe("bf.intro");
+    expect(mapById("brookfield")!.triggers[0].unless).toBe("story.starter");
+  });
+  it("a save made on an opened gate tile reloads in place", () => {
+    const s = newSave("A", 1);
+    s.area = "waystone-2";
+    s.pos = [3, 5];
+    const back = importText(exportText(s));
+    expect(back.ok && `${back.save.area} ${back.save.pos}`).toBe("waystone-2 3,5");
+  });
+  it("Wardened never levels past the hard cap in one battle", () => {
+    const s = newSave("A", 1, { difficulty: "wardened" });
+    s.party = [createKith("cindle", 9, mulberry32(1), "k1", "x")];
+    const b = startBattle({ party: s.party, foes: trainerTeam("bryn-1", 1), kind: "trainer", trainerId: "bryn-1", seed: 1, difficulty: "wardened" });
+    b.phase = "over";
+    b.result = "won";
+    b.exp = { k1: 100000 };
+    applyOutcome(s, b);
+    expect(s.party[0].level).toBe(levelCap(s));
+  });
+});

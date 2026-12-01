@@ -54,6 +54,6 @@ export const BROOKFIELD: MapDef = {
   ],
   items: [{ at: [22, 10], item: "sweet-snack", n: 1, flag: "area.brookfield.item1", hidden: true }],
   spawns: [],
-  triggers: [{ at: [4, 4], dialogue: "bf.intro", unless: "story.intro" }],
+  triggers: [{ at: [4, 4], dialogue: "bf.intro", unless: "story.starter" }],
   gates: [],
 };

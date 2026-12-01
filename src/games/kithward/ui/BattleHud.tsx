@@ -146,11 +146,13 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar, compact = false }:
         sfx("heal", save);
         await wait(300);
       } else if (e.type === "faint") {
+        setLastTurn(null);
         const ff = b.sides[e.target.side].team.find((x) => x.k.hp <= 0 && !A.gone.has(x.k.uid) && x.k.uid === (fighterAt(b, e.target)?.k.uid ?? x.k.uid));
         if (ff) A.fx.set(ff.k.uid, { kind: "faint", t0: f, dir: 1 });
         sfx("faint", save);
         await wait(500);
       } else if (e.type === "swap") {
+        setLastTurn(null);
         A.gone.delete(e.uid);
         A.fx.set(e.uid, { kind: "enter", t0: f, dir: 1 });
         await wait(300);
