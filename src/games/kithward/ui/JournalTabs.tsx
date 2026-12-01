@@ -4,7 +4,7 @@ import { spriteDataUrl } from "../art/sprite";
 import { AFFINITY_NAMES } from "../data/affinities";
 import { areaName } from "../data/areaNames";
 import { itemById } from "../data/items";
-import { speciesById } from "../data/kith";
+import { KITH, speciesById } from "../data/kith";
 import { moveById } from "../data/moves";
 import { traitById } from "../data/traits";
 import { bloomStars, displayName, statsOf, type KithInstance } from "../kith/instance";
@@ -134,6 +134,7 @@ export function mainStep(s: KwSave): string {
   if (!f("story.seal4")) return "Part the bramble west of Bellmere; reach Saltreach's Trial.";
   if (!f("story.hulk")) return "Glide up Saltreach's cliff and calm the hill at Cindertop.";
   if (!f("story.seal5")) return "Ride the old lift to Skyrest and face Odile Marsh.";
+  if (!f("story.hollow")) return "Something hums under the Skyrest Waystone. Go and listen.";
   return "The Waystones are lit. Fill the Fieldbook and look for Lamplit kith.";
 }
 export function Quests({ save, onChange }: { save: KwSave; onChange?: () => void }) {
@@ -166,7 +167,7 @@ export function Quests({ save, onChange }: { save: KwSave; onChange?: () => void
         })}
       </ul>
       <h3>Fieldbook</h3>
-      <p>Befriend all 21 kith: {known}/21. Lamplit seen: {Object.values(save.fieldbook).filter((e) => e.lamplit).length}.</p>
+      <p>Befriend all {KITH.length} kith: {known}/{KITH.length}. Lamplit seen: {Object.values(save.fieldbook).filter((e) => e.lamplit).length}.</p>
     </div>
   );
 }

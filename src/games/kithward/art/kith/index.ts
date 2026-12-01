@@ -9,6 +9,7 @@ import * as FOGSNOUT from "./fogsnout";
 import * as GALEBURR from "./galeburr";
 import * as GLIMMERKOI from "./glimmerkoi";
 import * as HEDGELOAF from "./hedgeloaf";
+import * as HOLLOWHEART from "./hollowheart";
 import * as HUMMOTH from "./hummoth";
 import * as KESTRILL from "./kestrill";
 import * as LANTHORN from "./lanthorn";
@@ -40,6 +41,7 @@ export const KITH_SPRITES: Record<string, KithSpriteSet> = {
   galeburr: GALEBURR.GALEBURR_SPRITES,
   glimmerkoi: GLIMMERKOI.GLIMMERKOI_SPRITES,
   hedgeloaf: HEDGELOAF.HEDGELOAF_SPRITES,
+  hollowheart: HOLLOWHEART.HOLLOWHEART_SPRITES,
   hummoth: HUMMOTH.HUMMOTH_SPRITES,
   kestrill: KESTRILL.KESTRILL_SPRITES,
   lanthorn: LANTHORN.LANTHORN_SPRITES,
@@ -57,5 +59,5 @@ const isDef = (v: unknown): v is SpriteDef => !!v && typeof v === "object" && "r
 
 /** Every kith sprite by export name (for the palette-compliance test). */
 export const KITH_SPRITE_DEFS: Record<string, SpriteDef> = Object.fromEntries(
-  [ASHWICK, BELFRY, BURRHOUND, CAIRNBACK, CINDLE, EMBERHULK, FOGSNOUT, GALEBURR, GLIMMERKOI, HEDGELOAF, HUMMOTH, KESTRILL, LANTHORN, MOSSBUN, PEBBIT, QUILLAMP, RILLET, ROOKRATTLE, SODWUMP, THISTUFT, WEIRLING].flatMap((m) => Object.entries(m as Record<string, unknown>).flatMap(([k, v]) => (isDef(v) ? [[k, v] as const] : []))),
+  [ASHWICK, BELFRY, BURRHOUND, CAIRNBACK, CINDLE, EMBERHULK, FOGSNOUT, GALEBURR, GLIMMERKOI, HEDGELOAF, HOLLOWHEART, HUMMOTH, KESTRILL, LANTHORN, MOSSBUN, PEBBIT, QUILLAMP, RILLET, ROOKRATTLE, SODWUMP, THISTUFT, WEIRLING].flatMap((m) => Object.entries(m as Record<string, unknown>).flatMap(([k, v]) => (isDef(v) ? [[k, v] as const] : []))),
 );

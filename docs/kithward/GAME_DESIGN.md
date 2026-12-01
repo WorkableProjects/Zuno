@@ -43,7 +43,7 @@ combat; places change when their kith thrive; 2v2 terrain play.
 | C. Place Healing — befriended/released kith restore map tiles | High | Medium | None | Medium | Ship lightly (flavour) |
 | D. Kith field skills (light, swim, cut) by affinity | Low (Monster Sanctuary) | High | Low | Low | Ship (exploration) |
 | E. Fusion of two kith | Low (Cassette Beasts) | High | High | Very high art | Reject |
-| F. Relationship bonds between party kith | Medium | Medium | Medium | Medium | Postpone (Phase 3) |
+| F. Relationship bonds between party kith | Medium | Medium | Medium | Medium | Shipped light: +1 per shared win, ×1.1 damage side by side at 3 |
 | G. Skill trees | Low | Medium | High | Medium | Reject |
 
 ## 3. Core loop
@@ -62,7 +62,8 @@ Session target: a satisfying unit every 5–10 minutes (one new kith, one area, 
 - **Layers:** ground, decor, collision (invisible), overhead (rooftops, canopies drawn above player), events.
 - **Time of day:** 4 phases (dawn/day/dusk/night) advancing with in-game steps (1 phase per 600 steps), tinted by palette swap, not
   overlays. Justified because some kith only wander at night. No real-time clock.
-- **Weather:** postponed (Phase 3).
+- **Weather:** per area and in-game day (rain, sun, fog, wind; clear indoors), `world/weather.ts`. Rain: Tide ×1.2,
+  Ember ×0.8; sun the reverse; wind: Gale ×1.2; fog: accuracy ×0.9.
 - **Field skills (D):** Ember: light dark caves; Tide: cross shallow fords; Bloom: part bramble; Gale: glide across gaps from
   marked ledges; Stone: push boulders; Hum: power old lifts and doors. Any party kith of that affinity at Lv 8+ enables it; no move slot used.
 
@@ -209,11 +210,12 @@ fast (×0.8) or slow (×1.25). Level cap per Trial (soft): EXP ×0.25 above cap,
 - Levels 1–50 (first release cap 40).
 - Moves: learned by level from `learnset`; **Move Tutor** in each Trial town lets you re-learn. 4 slots, forget prompt.
 - **Ripening**: level threshold + condition (place, time of day, or known move; written `area:`, `phase:`, `knows:` in data).
-  Checked after the level-up that reaches the threshold. Stage-3 forms (Beaconhart, Thornwarden, Millrace) are Phase 3. 2 branching kith in roster. Can't be undone
-  in Phase 2 (Phase 3: *Unripen* at Skyrest).
+  Checked after the level-up that reaches the threshold. Stage-3 forms (Beaconhart, Thornwarden, Millrace) are Phase 3. 2 branching kith in roster. Can be undone
+  after the finale with *Unripen* at the Skyrest Waystone (keeps level, moves and bloom).
 - **Traits:** 1 passive per species, 2 possible, chosen at Accord. 
 - **Trinkets** (held items): 1 per kith, 12 in Phase 2.
-- Post-game (Phase 2): Rematch Wardens at +10 levels, finish the Fieldbook, *Hollow Heart* boss, Lamplit hunting.
+- Post-game: Rematch Wardens at +10 levels, finish the Fieldbook, *Hollow Heart* boss at Skyrest (Hum/Stone, Lv 40,
+  joins after the battle; 22nd Fieldbook entry), Lamplit hunting.
 
 ## 10. Initial roster (21)
 

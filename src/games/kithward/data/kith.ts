@@ -240,6 +240,18 @@ export const KITH: KithSpecies[] = [
     fieldbook: "Emberhulk sleep for a hundred years as a hill. When one wakes the whole ridge warms, and the valley has a mild winter.",
     designNote: "Habit of the ridge itself. Shape: a hill with a lava heart.",
   },
+  // Post-game (Phase 3 extra)
+  {
+    id: "hollowheart", name: "Hollow Heart", family: "hulk", affinities: ["hum", "stone"], rarity: "boss",
+    base: { hp: 100, atk: 84, grd: 100, wit: 96, spi: 100, spd: 40, verve: 80 },
+    growth: "slow", expYield: 300, traits: ["shell", "heavy-sleeper"],
+    learnset: [{ level: 1, move: "resonance" }, { level: 1, move: "toll" }, { level: 1, move: "rockslide" }, { level: 1, move: "stone-skin" }],
+    tutor: [], wants: ["kindred"], taste: "salty", habitat: ["skyrest"],
+    size: { heightCm: 900, weightKg: 9000 }, sprites: { front: "hollowheart", back: "hollowheart", overworld: "hollowheart" },
+    personality: "Lonely. The emptied heart of the old Warden hall.", role: "boss",
+    fieldbook: "Hollow Heart sleeps under Skyrest where the Wardens' first lamp burned. It hums when the five Waystones are lit together.",
+    designNote: "Habit of an abandoned hall. Shape: Emberhulk's hill gone cold, lit by hum-light.",
+  },
 ];
 
 const byId = new Map(KITH.map((k) => [k.id, k]));

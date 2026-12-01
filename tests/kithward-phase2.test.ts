@@ -17,7 +17,7 @@ const rest = { kind: "rest" as const };
 
 describe("Kithward Phase 2 content", () => {
   it("has the first-release roster, moves and items", () => {
-    expect(KITH).toHaveLength(21);
+    expect(KITH).toHaveLength(22);
     expect(MOVES.length).toBeGreaterThanOrEqual(65);
     expect(ITEMS.length).toBeGreaterThanOrEqual(27);
     for (const a of ["ember", "tide", "bloom", "gale", "stone", "hum"]) expect(MOVES.filter((m) => m.affinity === a).length, a).toBeGreaterThanOrEqual(8);

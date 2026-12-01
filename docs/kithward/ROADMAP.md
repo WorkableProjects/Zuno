@@ -37,7 +37,10 @@ releases), Lamplit variant (1/256, palette remap), all 5 Vista scenes, difficult
 seeded balance sims for every Trial and the boss; 12 trinkets, 12 errands, Warden rematches at +10 after the finale,
 Place Healing tiles, night-closed shops, Fieldbook filters, bag pockets and sort, party compare, dialogue log (L),
 segmented boss HP bar, chapter carry-over (save format v2).
-**Deferred to Phase 3 (per GAME_DESIGN):** the Hollow Heart post-game boss, kith bonds, unripening, weather, illustrated
+**Phase 3 extras built into Chapter 1:** weather, kith bonds, unripening at Skyrest, the Hollow Heart post-game boss
+(a hum recolour of Emberhulk; joins after the battle), dialogue portraits cropped from character sprites (one drawn
+expression, a talking bob as the second).
+**Still Phase 3 / later chapters:** new regions and the +25 kith (Chapter 2+), the rematch gauntlet, illustrated
 portraits, separate battle/Trial/Hearth music arrangements.
 **Automated QA pass (headless Chromium):** 360 (Pixel 5), 768 and 1440 widths with no errors or horizontal overflow;
 reduced motion + high contrast + CVD-safe + 130% text together; opening and closing the game 10× leaves no window

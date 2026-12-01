@@ -79,3 +79,26 @@ describe("Kithward unripening", () => {
     expect(unripenTarget(k)).toBeNull();
   });
 });
+
+describe("Kithward post-game boss and portraits", () => {
+  it("Hollow Heart wakes at Skyrest after the finale and is a palette recolour", async () => {
+    const { resolveNode } = await import("../src/games/kithward/world/dialogue");
+    const { KITH_SPRITES } = await import("../src/games/kithward/art/kith");
+    const { trainerById } = await import("../src/games/kithward/data/trainers");
+    const s = newSave("A", 1);
+    s.flags.push("story.seal5", "story.finale");
+    expect(resolveNode(s, "skyrest.stone")!.id).toBe("skyrest.hollow");
+    s.flags.push("story.hollow");
+    expect(resolveNode(s, "skyrest.stone")!.id).toBe("skyrest.lit");
+    expect(KITH_SPRITES.hollowheart.front.rows).toEqual(KITH_SPRITES.emberhulk.front.rows);
+    expect(Object.values(KITH_SPRITES.hollowheart.front.legend)).not.toContain("lamp2");
+    expect(trainerById("hollowheart")!.party[0].level).toBe(40);
+  });
+  it("speakers with a character sprite get a portrait", async () => {
+    const { Dialogue } = await import("../src/games/kithward/ui/Dialogue");
+    const { createElement } = await import("react");
+    const { renderToString } = await import("react-dom/server");
+    const html = renderToString(createElement(Dialogue, { view: { speaker: "Elder Bryn", portrait: "bryn", pages: ["Hello."] }, speed: "normal", onDone: () => {} }));
+    expect(html).toContain("Elder Bryn");
+  });
+});

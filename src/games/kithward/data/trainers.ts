@@ -33,6 +33,8 @@ export const TRAINERS: TrainerDef[] = [
   { id: "guild-2", name: "Surveyor Tamsin", ai: "trainer", party: [{ species: "burrhound", level: 33 }, { species: "quillamp", level: 32 }], reward: 1000 },
   { id: "odile-5", name: "Odile Marsh", ai: "warden", party: [{ species: "galeburr", level: 34 }, { species: "belfry", level: 34 }, { species: "cairnback", level: 35 }], reward: 4000, won: "w5.odile.won", seal: 5 },
 ];
+TRAINERS.push({ id: "hollowheart", name: "Hollow Heart", ai: "warden", party: [{ species: "hollowheart", level: 40 }], reward: 0, won: "skyrest.hollow.won" });
+
 /** Post-game rematches (GAME_DESIGN §9): each Warden again at +10 levels (capped at 40). */
 export const REMATCH_OF = ["bryn-1", "ama-2", "hollis-3", "sefa-4", "odile-5"];
 for (const id of REMATCH_OF) {

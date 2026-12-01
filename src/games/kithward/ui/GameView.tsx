@@ -5,7 +5,7 @@ import { drawWorld } from "../engine/render";
 import { integerScale, VIEW_H, VIEW_W } from "../engine/scale";
 import { itemById } from "../data/items";
 import { speciesById } from "../data/kith";
-import { mapById } from "../data/maps";
+import { MAPS, mapById } from "../data/maps";
 import { createKith, heal, statsOf } from "../kith/instance";
 import { mulberry32 } from "../engine/rng";
 import { addItem, addKith, hasFlag, markBefriended, newUid, setFlag, timePhase, type KwSave } from "../state/save";
@@ -36,6 +36,9 @@ export interface GameHooks {
 export type BattleRequest = { kind: "trainer"; trainerId: string } | { kind: "wild"; species: string; level: number; partner?: { species: string; level: number } };
 
 type Overlay = { kind: "dialogue"; view: DialogueView; done: (next?: string) => void } | { kind: "starter" } | { kind: "shop"; done: () => void } | null;
+
+/** Speaker name → character sprite, from every map's NPC list (for dialogue portraits). */
+const SPEAKERS = new Map(MAPS.flatMap((m) => m.npcs.map((n) => [n.name, n.sprite] as const)));
 
 const LANTERN_ORDER = ["lantern-w", "lantern-e", "lantern-h"];
 
@@ -116,7 +119,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
       while (next) {
         const node = resolveNode(save, next);
         if (!node) return;
-        const picked = await say({ speaker: node.speaker, pages: node.text, choices: node.choices });
+        const picked = await say({ speaker: node.speaker, portrait: node.speaker ? SPEAKERS.get(node.speaker) ?? (node.speaker.startsWith("Hearthkeeper") ? "miller" : undefined) : undefined, pages: node.text, choices: node.choices });
         for (const f of node.sets ?? []) setFlag(save, f);
         next = picked ?? node.next;
         const act = node.action;

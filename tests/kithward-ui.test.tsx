@@ -90,6 +90,8 @@ describe("Kithward journal screens", () => {
     s.flags.push("story.starter", "story.seal1", "story.seal2");
     expect(mainStep(s)).toMatch(/Bellmere/);
     s.flags.push("story.seal3", "story.seal4", "story.hulk", "story.seal5");
+    expect(mainStep(s)).toMatch(/Skyrest Waystone/);
+    s.flags.push("story.hollow");
     expect(mainStep(s)).toMatch(/Lamplit/);
     s.party = party([["cindle", 6]], 1);
     s.commons = [party([["pebbit", 4]], 2)];

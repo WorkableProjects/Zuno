@@ -99,6 +99,7 @@ const CRIES: Record<string, { f: number; type: OscillatorType; slide: number; le
   fogsnout: { f: 200, type: "sine", slide: -20, len: 0.5, chirps: 1 },
   quillamp: { f: 760, type: "triangle", slide: 180, len: 0.09, chirps: 3 },
   rookrattle: { f: 620, type: "square", slide: 0, len: 0.05, chirps: 4 },
+  hollowheart: { f: 98, type: "sine", slide: 0, len: 0.9, chirps: 1 },
   emberhulk: { f: 70, type: "sawtooth", slide: -20, len: 0.7, chirps: 1 },
 };
 export function cry(species: string, save?: KwSave): void {

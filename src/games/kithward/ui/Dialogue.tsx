@@ -1,8 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { isReducedMotion } from "../../../lib/reducedMotion";
+import { ACTOR_SPRITES } from "../art/actors";
+import { spriteDataUrl, type SpriteDef } from "../art/sprite";
+
+/** 32×32 portrait from the speaker's character sprite: the head and shoulders of its front-facing frame. */
+const cache = new Map<string, string>();
+export function portraitUrl(actor: string): string {
+  if (cache.has(actor)) return cache.get(actor)!;
+  const d = ACTOR_SPRITES[actor]?.down?.[0];
+  if (!d) return "";
+  const head: SpriteDef = { ...d, h: 16, rows: d.rows.slice(0, 16) };
+  const url = spriteDataUrl(head, 4, undefined, "", `portrait-${actor}`);
+  cache.set(actor, url);
+  return url;
+}
 
 export interface DialogueView {
   speaker?: string;
+  /** Actor sprite id for the portrait (bryn, pim, miller, kid). */
+  portrait?: string;
   pages: string[];
   choices?: Array<{ label: string; next: string }>;
 }
@@ -57,6 +73,7 @@ export function Dialogue({ view, speed, onDone, onChoice }: { view: DialogueView
   return (
     <div className="kw-dialogue" ref={box} tabIndex={-1} role="dialog" aria-label={view.speaker ? `${view.speaker} says` : "Message"} onClick={advance}>
       {view.speaker && <span className="kw-dialogue-name">{view.speaker}</span>}
+      {view.portrait && portraitUrl(view.portrait) && <img className="kw-portrait" data-talking={!full || undefined} src={portraitUrl(view.portrait)} width={64} height={64} alt="" />}
       <p className="kw-dialogue-text">
         {text.slice(0, shown)}
         <span className="kw-sr">{text.slice(shown)}</span>
