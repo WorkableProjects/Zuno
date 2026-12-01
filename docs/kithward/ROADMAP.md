@@ -34,7 +34,11 @@ Emberhulk boss (joins after the battle), 21 kith with sprites and cries, 68 move
 6 statuses, ripening incl. the Thistuft branch, field skills and gates for all six affinities, Quiet Bell, held charms,
 shop, Party/Detail/Fieldbook/Bag/Commons/Map/Quests/Save/Settings journal tabs, time of day, Place Healing (NPC lines and
 releases), Lamplit variant (1/256, palette remap), all 5 Vista scenes, difficulty switching, Wardened item lock in Trials,
-seeded balance sims for every Trial and the boss.
+seeded balance sims for every Trial and the boss; 12 trinkets, 12 errands, Warden rematches at +10 after the finale,
+Place Healing tiles, night-closed shops, Fieldbook filters, bag pockets and sort, party compare, dialogue log (L),
+segmented boss HP bar, chapter carry-over (save format v2).
+**Deferred to Phase 3 (per GAME_DESIGN):** the Hollow Heart post-game boss, kith bonds, unripening, weather, illustrated
+portraits, separate battle/Trial/Hearth music arrangements.
 **Still open before the exit gate:** the manual QA matrix, a full accessibility audit, the 55 fps Chromebook check, and
 playtesting the later areas in a browser (they are covered by map/rule tests only).
 

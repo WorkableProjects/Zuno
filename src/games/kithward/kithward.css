@@ -211,3 +211,11 @@ html[data-cvd="safe"] .kw-bar[data-mid] b { background: repeating-linear-gradien
 .kw-map li[data-here] { font-weight: 700; }
 .kw-map li[data-here]::marker { content: "▸ "; }
 .kw-map li[data-fog] { color: rgb(26 22 38 / 0.5); }
+.kw-dlog { position: absolute; z-index: 6; left: 4%; right: 4%; top: 4%; bottom: auto; max-height: 70%; width: auto; }
+.kw-foe.is-boss { border-width: 2px; }
+.kw-foe.is-boss .kw-bar i { background: linear-gradient(90deg, transparent calc(33.3% - 1px), var(--kw-ink) 0 33.3%, transparent 0 calc(66.6% - 1px), var(--kw-ink) 0 66.6%, transparent 0), var(--kw-paper0); }
+.kw-foe.is-boss .kw-bar b { background: var(--kw-lamp1); }
+.kw-compare { margin-top: 0.5rem; border-collapse: collapse; font-size: 0.85rem; }
+.kw-compare th, .kw-compare td { border: 1px solid var(--kw-ink); padding: 0.15rem 0.4rem; text-align: center; }
+.kw-compare caption { text-align: left; font-weight: 700; }
+.kw-errand[data-done] { opacity: 0.6; }

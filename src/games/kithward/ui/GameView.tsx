@@ -58,9 +58,14 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   const world = worldRef.current;
   const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
 
+  const logRef = useRef<string[]>([]);
+  const [logOpen, setLogOpen] = useState(false);
   const say = useCallback(
     (view: DialogueView): Promise<string | undefined> =>
-      new Promise((res) => setOverlay({ kind: "dialogue", view, done: (next?: string) => { setOverlay(null); res(next); } })),
+      new Promise((res) => {
+        logRef.current = [...logRef.current, ...view.pages.map((p) => (view.speaker ? `${view.speaker}: ${p}` : p))].slice(-40);
+        return  setOverlay({ kind: "dialogue", view, done: (next?: string) => { setOverlay(null); res(next); } });
+      }),
     [],
   );
 
@@ -275,6 +280,11 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           input.endFrame();
           return;
         }
+        if (input.pressed.has("log")) {
+          input.endFrame();
+          setLogOpen((x) => !x);
+          return;
+        }
         if (input.pressed.has("menu")) {
           input.endFrame();
           input.releaseAll();
@@ -338,6 +348,12 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
           {overlay?.kind === "dialogue" && <Dialogue view={overlay.view} speed={save.settings.textSpeed} onDone={() => overlay.done()} onChoice={(n) => overlay.done(n)} />}
           {overlay?.kind === "shop" && <Shop save={save} onClose={overlay.done} />}
           {overlay?.kind === "starter" && <Starter onPick={(id) => pickStarter.current(id)} />}
+          {logOpen && !battle && (
+            <div className="kw-panel kw-blog kw-dlog" role="log" aria-label="Dialogue log">
+              <button className="kw-btn" onClick={() => setLogOpen(false)}>Close log (L)</button>
+              {logRef.current.length ? logRef.current.map((l, i) => <p key={i}>{l}</p>) : <p className="kw-muted">Nothing said yet.</p>}
+            </div>
+          )}
           {battle && <BattleHud bar={barEl} key={battle.id} b={battle.b} save={save} anim={anim} frame={() => frameRef.current} onEnd={(r) => battle.done(r)} />}
         </div>
       </div>

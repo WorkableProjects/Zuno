@@ -20,7 +20,7 @@ export function Detail({ k, save, onChange, onClose }: { k: KithInstance; save: 
   const charms = Object.keys(save.bag).filter((id) => itemById(id)?.effect.kind === "boost" || itemById(id)?.effect.kind === "held");
   return (
     <section className="kw-page kw-detail" aria-label={`${displayName(k)} details`}>
-      <h3>{displayName(k)} · {sp.name} · Lv {k.level}{k.lamplit ? " · Lamplit" : ""}</h3>
+      <h3>{displayName(k)}{k.nick ? ` · ${sp.name}` : ""} · Lv {k.level}{k.lamplit ? " · Lamplit" : ""}</h3>
       <p>{sp.affinities.map((a) => AFFINITY_NAMES[a]).join(" / ")} · {sp.role} · Bloom {"★".repeat(bloomStars(k.bloom) + 1)}</p>
       <p className="kw-muted">{sp.fieldbook}</p>
       <p><b>Trait:</b> {traitById(k.trait)?.name}: {traitById(k.trait)?.text}</p>

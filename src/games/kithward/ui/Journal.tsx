@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { KITH_SPRITES } from "../art/kith";
 import { spriteDataUrl } from "../art/sprite";
 import { REMAPS } from "../art/palette";
+import type { Pocket } from "../data/types";
 import { itemById } from "../data/items";
 import { KITH } from "../data/kith";
 import { displayName, statsOf } from "../kith/instance";
@@ -19,11 +20,16 @@ export function SaveGlyph({ status }: { status: SaveStatus }) {
 type Tab = "party" | "fieldbook" | "bag" | "commons" | "map" | "quests" | "save" | "settings";
 const TABS: Array<[Tab, string]> = [["party", "Party"], ["fieldbook", "Fieldbook"], ["bag", "Bag"], ["commons", "Commons"], ["map", "Map"], ["quests", "Quests"], ["save", "Save"], ["settings", "Settings"]];
 let lastTab: Tab = "party";
+const POCKETS: Array<[Pocket, string]> = [["knots", "Knots"], ["snacks", "Snacks & Tonics"], ["cures", "Cures"], ["trinkets", "Trinkets"], ["keepsakes", "Keepsakes"]];
 
 /** Pause journal (UX §4.20): tabs on the journal's edge; remembers the last tab. Esc closes. */
 export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange }: { save: KwSave; notes: string[]; status: SaveStatus; onClose: () => void; onSave: () => void; onQuit: () => void; onChange: () => void }) {
   const [tab, setTab] = useState<Tab>(lastTab);
   const [detail, setDetail] = useState<string | null>(null);
+  const [fbFilter, setFbFilter] = useState<string>("all");
+  const [pocket, setPocket] = useState<Pocket>("knots");
+  const [sort, setSort] = useState<"name" | "count">("name");
+  const [compare, setCompare] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     lastTab = tab;
@@ -76,6 +82,7 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
                     </div>
                     <div className="kw-row">
                       <button className="kw-btn" onClick={() => setDetail(detail === k.uid ? null : k.uid)}>Detail</button>
+                      <button className="kw-btn" aria-pressed={compare === k.uid} onClick={() => setCompare(compare === k.uid ? null : k.uid)}>Compare</button>
                       {i > 0 && <button className="kw-btn" onClick={() => { [save.party[i - 1], save.party[i]] = [save.party[i], save.party[i - 1]]; onChange(); }} aria-label={`Move ${displayName(k)} up`}>Up</button>}
                     </div>
                   </li>
@@ -84,14 +91,29 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
             </ul>
           )}
           {tab === "party" && detail && save.party.find((k) => k.uid === detail) && <Detail k={save.party.find((k) => k.uid === detail)!} save={save} onChange={onChange} onClose={() => setDetail(null)} />}
+          {tab === "party" && compare && save.party.length > 1 && (() => {
+            const a = save.party.find((k) => k.uid === compare);
+            if (!a) return null;
+            const sa = statsOf(a);
+            return (
+              <table className="kw-compare">
+                <caption>{displayName(a)} compared with the rest of the party</caption>
+                <thead><tr><th>Kith</th>{(["hp", "atk", "grd", "wit", "spi", "spd"] as const).map((x) => <th key={x}>{x.toUpperCase()}</th>)}</tr></thead>
+                <tbody>{save.party.filter((k) => k !== a).map((k) => { const sb = statsOf(k); return <tr key={k.uid}><th>{displayName(k)}</th>{(["hp", "atk", "grd", "wit", "spi", "spd"] as const).map((x) => { const d = sb[x] - sa[x]; return <td key={x}>{d > 0 ? `▲${d}` : d < 0 ? `▼${-d}` : "—"}</td>; })}</tr>; })}</tbody>
+              </table>
+            );
+          })()}
           {tab === "commons" && <Commons save={save} onChange={onChange} />}
           {tab === "map" && <MapTab save={save} />}
           {tab === "quests" && <Quests save={save} onChange={onChange} />}
           {tab === "fieldbook" && (
             <>
               <p>{seen} seen · {friends} befriended · {Math.round((friends / KITH.length) * 100)}% of this region</p>
+              <div className="kw-choice" role="group" aria-label="Filter">
+                {(["all", "befriended", "ember", "tide", "bloom", "gale", "stone", "hum"] as const).map((f) => <button key={f} className="kw-btn" aria-pressed={fbFilter === f} onClick={() => setFbFilter(f)}>{f[0].toUpperCase() + f.slice(1)}</button>)}
+              </div>
               <ul className="kw-fb">
-                {KITH.map((sp) => {
+                {KITH.filter((sp) => fbFilter === "all" || (fbFilter === "befriended" ? save.fieldbook[sp.id]?.befriended : save.fieldbook[sp.id]?.seen && (sp.affinities as string[]).includes(fbFilter))).map((sp) => {
                   const e = save.fieldbook[sp.id];
                   return (
                     <li key={sp.id} className="kw-card">
@@ -104,8 +126,13 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
             </>
           )}
           {tab === "bag" && (
+            <>
+            <div className="kw-choice" role="group" aria-label="Pocket">
+              {POCKETS.map(([p, label]) => <button key={p} className="kw-btn" aria-pressed={pocket === p} onClick={() => setPocket(p)}>{label}</button>)}
+              <button className="kw-btn" onClick={() => setSort(sort === "name" ? "count" : "name")}>Sort: {sort}</button>
+            </div>
             <ul className="kw-list">
-              {Object.entries(save.bag).map(([id, n]) => (
+              {Object.entries(save.bag).filter(([id]) => itemById(id)?.pocket === pocket).sort((a, b) => (sort === "name" ? (itemById(a[0])!.name < itemById(b[0])!.name ? -1 : 1) : b[1] - a[1])).map(([id, n]) => (
                 <li key={id}>
                   <b>{itemById(id)?.name}</b> ×{n} <small className="kw-muted">{itemById(id)?.text}</small>
                   {itemById(id)?.effect.kind === "quiet" && <button className="kw-btn" onClick={() => { save.quietSteps = 300; addItem(save, id, -1); onChange(); }}>Ring it</button>}
@@ -115,6 +142,7 @@ export function Journal({ save, notes, status, onClose, onSave, onQuit, onChange
               {save.quietSteps > 0 && <li className="kw-muted">Quiet Bell: {save.quietSteps} steps left.</li>}
               <li>Coins: {save.coins}</li>
             </ul>
+            </>
           )}
           {tab === "save" && (
             <div className="kw-row">

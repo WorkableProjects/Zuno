@@ -197,7 +197,7 @@ export function BattleHud({ b, save, anim, frame, onEnd, bar }: { bar: HTMLEleme
     const st = statsOf(f.k);
     const acc = f.accord;
     return (
-      <div key={key(r)} className="kw-panel kw-foe" aria-label={`${displayName(f.k)} level ${f.k.level}`}>
+      <div key={key(r)} className={`kw-panel kw-foe${speciesById(f.k.species)?.rarity === "boss" ? " is-boss" : ""}`} aria-label={`${displayName(f.k)} level ${f.k.level}`}>
         <b>{displayName(f.k)}{f.k.lamplit ? " ✦" : ""}</b> <small>Lv {f.k.level}</small>
         {speciesById(f.k.species)!.affinities.map((a) => <img key={a} className="kw-glyph" src={spriteDataUrl(affinityIcon(a), 1, undefined, "", `aff-${a}`)} width={12} height={12} alt={a} />)}
         {f.k.status && <img className="kw-glyph" src={spriteDataUrl(statusIcon(f.k.status), 1, undefined, "", `st-${f.k.status}`)} width={12} height={12} alt={STATUS_NAMES[f.k.status]} title={STATUS_NAMES[f.k.status]} />}
