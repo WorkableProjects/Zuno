@@ -12,9 +12,9 @@ export type SoundTheme = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack"
  * borrows another game's theme.
  */
 const TRACKS: Record<SoundTheme, string[]> = {
-  jeopardy: ["ZunoApody (Jpdy).mp3"],
-  headbands: ["LoungeAble (Headbands).mp3"],
-  liar: ["Liar's Little Clue.mp3"],
+  jeopardy: ["Jeopardy.mp3"],
+  headbands: ["Headbands.mp3"],
+  liar: ["LIAR.mp3"],
   rpg: ["Rock Paper Gamble.mp3"],
   blackjack: ["Blackjack.mp3"],
   drawit: ["Draw It.mp3"],
