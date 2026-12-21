@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
 import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useCooldown, useEdge } from "./art";
 import type { ArtKind } from "./art";
+import { precisionMult } from "./types";
 import type { MinigameProps } from "./types";
 
 const LIFE = 1600;
@@ -22,6 +23,8 @@ const PILE_MAX = 12;
 
 export function ScatterTap(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const pm = precisionMult(p.skill);
+  const life = LIFE * pm;
   const f = FLAV[flavourOf(industry)] ?? DEFAULT;
   const [pile, setPile] = useState(0);
   const pileRef = useRef(0);
@@ -37,7 +40,7 @@ export function ScatterTap(p: MinigameProps) {
   useFrame((dt) => {
     clock.current += dt;
     const now = clock.current;
-    targets.current = targets.current.filter((t) => now - t.born < LIFE);
+    targets.current = targets.current.filter((t) => now - t.born < life);
     if (now >= nextSpawn.current) {
       const used = new Set(targets.current.map((t) => t.tile));
       const free = Array.from({ length: TILES }, (_, i) => i).filter((i) => !used.has(i));
@@ -58,7 +61,7 @@ export function ScatterTap(p: MinigameProps) {
 
   const hit = (t: Target) => {
     if (disabled || !cd()) return;
-    const q = clamp(1 - (0.6 * (clock.current - t.born)) / LIFE, 0.4, 1);
+    const q = clamp(1 - (0.6 * (clock.current - t.born)) / life, 0.4, 1);
     targets.current = targets.current.filter((x) => x.id !== t.id);
     const { x, y } = pos(t);
     spawn(x, y, "dust");
@@ -88,7 +91,7 @@ export function ScatterTap(p: MinigameProps) {
       </div>
       {targets.current.map((t) => {
         const { x, y } = pos(t);
-        const age = clamp((clock.current - t.born) / LIFE, 0, 1);
+        const age = clamp((clock.current - t.born) / life, 0, 1);
         return (
           <button
             key={t.id}

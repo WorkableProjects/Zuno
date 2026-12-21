@@ -10,6 +10,7 @@ import { ACTS } from "../upData";
 import { prefersReducedMotion, useFrame } from "../upFrame";
 import { UpcycleLogo, playSfxSafe } from "./UpcycleLogo";
 import { UpcycleShaft, type SparkFn } from "./UpcycleShaft";
+import { upSfx } from "../upSfx";
 import "./landing.css";
 
 const PITCH =
@@ -25,7 +26,8 @@ const CARDS = [
 ];
 
 const DROP_MS = 800;
-const SWING_MS = 180;
+const REST = -30;
+const BOTTOM = 30;
 
 export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: () => void }) {
   // The lever handle wears the cosmetic the player picked (read after mount, so server rendering stays default).
@@ -33,13 +35,16 @@ export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: 
   useEffect(() => setLever(resolveCosmetics(loadCosmetics(), loadAchievements()).lever.colour), []);
   const [roadmap, setRoadmap] = useState(false);
   const [hoverAct, setHoverAct] = useState<string | null>(null);
-  const [angle, setAngle] = useState(-30);
   const [dropping, setDropping] = useState(false);
   const busy = useRef(false);
   const timers = useRef<number[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const sparkRef = useRef<SparkFn | null>(null);
+  const dropRef = useRef<(() => void) | null>(null);
+  const leverEl = useRef<HTMLButtonElement>(null);
+  // Spring-damped handle: a is the angle in degrees, v its velocity, target where it is being pulled.
+  const lv = useRef({ a: REST, v: 0, target: REST, drag: false, step: 0, state: "idle" as "idle" | "pulling" | "fell" });
   const logoWrap = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const [heroVisible, setHeroVisible] = useState(true);
@@ -87,46 +92,94 @@ export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: 
     if (!roadmap && d.open) d.close();
   }, [roadmap]);
 
+  const spark = useCallback<SparkFn>((x, y, n) => sparkRef.current?.(x, y, n), []);
+
+  // The handle's spring, gear and ratchet run on the shared frame loop and write CSS variables directly.
+  useFrame((dt) => {
+    const L = lv.current;
+    const el = leverEl.current;
+    if (!el) return;
+    const s = Math.min(dt, 32) / 1000;
+    const stiff = L.state === "pulling" ? 900 : L.drag ? 400 : 160;
+    const damp = L.state === "pulling" ? 46 : 14;
+    L.v += ((L.target - L.a) * stiff - L.v * damp) * s;
+    L.a += L.v * s;
+    if (L.a > BOTTOM) { L.a = BOTTOM; if (L.v > 0) L.v *= -0.25; }
+    if (L.a < REST - 6) { L.a = REST - 6; L.v = 0; }
+    const step = Math.floor((L.a - REST) / 15);
+    if (step !== L.step) {
+      L.step = step;
+      playSfxSafe("tick");
+    }
+    if (L.state === "pulling" && L.a >= BOTTOM - 0.5) {
+      L.state = "fell";
+      upSfx("clunk");
+      const r = el.querySelector(".up-lever-base")?.getBoundingClientRect();
+      if (r) spark(r.left + r.width / 2, r.top + 4, 26);
+      setDropping(true);
+      dropRef.current?.();
+      timers.current.push(window.setTimeout(() => onPlayRef.current(), DROP_MS));
+    }
+    el.style.setProperty("--a", `${L.a.toFixed(2)}deg`);
+    el.style.setProperty("--g", `${(L.a * 3).toFixed(1)}deg`);
+    el.style.setProperty("--p", String(Math.max(0, Math.min(1, (L.a - REST) / (BOTTOM - REST))).toFixed(3)));
+  });
+
   const pull = useCallback(() => {
     if (busy.current) return;
     busy.current = true;
-    const later = (fn: () => void, ms: number) => timers.current.push(window.setTimeout(fn, ms));
     if (prefersReducedMotion()) {
-      later(() => onPlayRef.current(), 150);
+      setDropping(true);
+      timers.current.push(window.setTimeout(() => onPlayRef.current(), 150));
       return;
     }
-    setAngle(30);
-    playSfxSafe("equip");
-    later(() => setDropping(true), SWING_MS);
-    later(() => onPlayRef.current(), SWING_MS + DROP_MS);
+    lv.current.state = "pulling";
+    lv.current.drag = false;
+    lv.current.target = BOTTOM + 8;
   }, []);
 
-  const drag = useRef<{ y: number; moved: boolean } | null>(null);
+  const drag = useRef<{ y: number; a0: number; moved: boolean } | null>(null);
   const leverProps = {
-    onPointerDown: (e: React.PointerEvent) => {
-      drag.current = { y: e.clientY, moved: false };
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (busy.current) return;
+      drag.current = { y: e.clientY, a0: lv.current.a, moved: false };
+      lv.current.drag = true;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     },
     onPointerMove: (e: React.PointerEvent) => {
       const d = drag.current;
-      if (d && !d.moved && e.clientY - d.y > 32) {
-        d.moved = true;
-        pull();
-      }
+      if (!d || busy.current) return;
+      const dy = e.clientY - d.y;
+      if (Math.abs(dy) > 4) d.moved = true;
+      // Resistance: the handle follows at 0.55x, easing off near the bottom.
+      const raw = d.a0 + dy * 0.55;
+      lv.current.target = Math.max(REST, Math.min(BOTTOM - 2, raw));
+    },
+    onPointerUp: () => {
+      const d = drag.current;
+      if (!d || busy.current) return;
+      lv.current.drag = false;
+      if (d.moved && lv.current.a > 18) pull();
+      else if (d.moved) lv.current.target = REST;
+    },
+    onPointerCancel: () => {
+      lv.current.drag = false;
+      if (!busy.current) lv.current.target = REST;
+      drag.current = null;
     },
     onClick: () => {
       if (drag.current?.moved) {
         drag.current = null;
         return;
       }
+      drag.current = null;
       pull();
     },
   };
 
-  const spark = useCallback<SparkFn>((x, y, n) => sparkRef.current?.(x, y, n), []);
-
   return (
     <main className={"up-detail" + (dropping ? " is-dropping" : "")} style={{ ...gameFontStyle("upcycle"), "--up-lever": lever } as React.CSSProperties}>
-      <UpcycleShaft sparkRef={sparkRef} hoverAccent={hoverAct} />
+      <UpcycleShaft sparkRef={sparkRef} hoverAccent={hoverAct} dropRef={dropRef} />
       <button type="button" className="lx-back up-back" onClick={onBack}>
         <ArrowLeft size={16} strokeWidth={2} />
         Back
@@ -140,8 +193,9 @@ export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: 
               <UpcycleLogo onSpark={spark} />
             </div>
             <div className="up-lever-slot">
-              <button type="button" className="up-lever" aria-label="Play UPCYCLE" style={{ "--a": `${angle}deg` } as React.CSSProperties} {...leverProps}>
+              <button ref={leverEl} type="button" className="up-lever" aria-label="Play UPCYCLE" {...leverProps}>
                 <span className="up-lever-base" aria-hidden="true" />
+                <span className="up-lever-gear" aria-hidden="true" />
                 <span className="up-lever-arm" aria-hidden="true">
                   <span className="up-lever-knob">
                     <Play size={16} strokeWidth={2} fill="currentColor" />
@@ -149,6 +203,7 @@ export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: 
                   </span>
                 </span>
                 <span className="up-lever-bar" aria-hidden="true">
+                  <span className="up-lever-grip" />
                   <Play size={18} strokeWidth={2} fill="currentColor" />
                   Play
                 </span>

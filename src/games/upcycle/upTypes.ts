@@ -13,6 +13,15 @@ export interface IndustryState {
   bots: { haul: boolean; feeder: boolean; sorter: boolean };
   streak: number;
   bestQuality: number; // 0..1
+  // ---- Phase 6 manual progression (save format 2) ----
+  /** Floor level, earned only by manual play. No maximum. */
+  level: number;
+  /** XP toward the next level. */
+  xp: number;
+  /** The ceiling the floor's Haul bot was last tuned to (units it runs). 0 when not automated. */
+  tunedCeiling: number;
+  /** Upgrade ranks bought with level points (one point per level). No maximum. */
+  upgrades: { precision: number; yield: number; drive: number };
 }
 
 export interface MarketState {

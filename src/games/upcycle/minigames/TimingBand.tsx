@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
 import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useCooldown, useEdge } from "./art";
 import type { ArtKind } from "./art";
+import { precisionMult } from "./types";
 import type { MinigameProps } from "./types";
 
 interface Flav { art: ArtKind; period: number; half: number; good: string; ok: string; miss: string; help: string; what: string }
@@ -20,6 +21,7 @@ const OTHER: Record<string, Flav> = {
 
 export function TimingBand(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const pm = precisionMult(p.skill);
   const fid = flavourOf(industry);
   const flav = OTHER[fid] ?? (fid === "copper_wire" ? COPPER : PALLET);
   const pos = useRef(0);
@@ -32,7 +34,7 @@ export function TimingBand(p: MinigameProps) {
   const [status, setStatus] = useState("");
   const cd = useCooldown(0.6);
   const { bursts, spawn } = useBursts(reducedMotion);
-  const half = flav.half * (assist === 1 ? 1.5 : 1);
+  const half = flav.half * (assist === 1 ? 1.5 : 1) * pm;
   const speed = assist === 2 ? 0.5 : 1;
 
   const strike = () => {

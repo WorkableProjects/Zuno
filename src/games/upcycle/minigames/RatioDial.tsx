@@ -3,6 +3,7 @@ import type { PointerEvent, WheelEvent } from "react";
 import { useFrame } from "../upFrame";
 import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useCooldown, useEdge } from "./art";
 import type { ArtKind } from "./art";
+import { precisionMult } from "./types";
 import type { MinigameProps } from "./types";
 
 const TOL = 25;
@@ -19,8 +20,9 @@ const newTarget = () => 20 + Math.round(Math.random() * 60);
 
 export function RatioDial(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const pm = precisionMult(p.skill);
   const fl = FLAVS[flavourOf(industry)] ?? DEFAULT;
-  const tol = TOL * (assist === 1 ? 1.5 : 1);
+  const tol = TOL * (assist === 1 ? 1.5 : 1) * pm;
   const driftMul = assist === 2 ? 0.5 : 1;
   const value = useRef(50);
   const base = useRef(60);

@@ -3,14 +3,16 @@
  * collapsed ledger rows and the next-goal line. Pure presentation over an UpSave; every change goes out
  * through callbacks as engine commands.
  */
-import { Bot, Boxes, Coins, Gauge, Lock, Sparkles, Truck, Zap } from "lucide-react";
+import { Bot, Boxes, Coins, Crosshair, Gauge, Lock, RefreshCw, Sparkles, TrendingUp, Truck, Zap } from "lucide-react";
+import "./progression.css";
 import { ACTS, FEEDBACK_EDGES, FLOORS, INDUSTRY_BY_ID, industriesOfAct, type IndustryDef } from "./upData";
 import type { BuyMode } from "./upCommands";
 import {
   botCost, botSlots, botSlotsUsed, floorTerms, formatMoney, formatNumber, formatSpoken, freightRoutes, hypeActive, hypeCap, nextCost, powerSatisfaction, pricedInMass, streakMult, totalIncome,
 } from "./upEconomy";
 import { nextMilestone, quickGoal } from "./upEngine";
-import { MASS_TO_FINALE } from "./upEconomy";
+import { AUTO_LEVEL, MASS_TO_FINALE, ceiling, needsRetune, runningUnits, upgradePoints, xpNeed } from "./upEconomy";
+import type { UpgradeTrack } from "./upCommands";
 import { PHASE_LABEL } from "./upMarket";
 import type { UpSave } from "./upTypes";
 
@@ -120,6 +122,60 @@ export function SupplyRibbon({ save }: { save: UpSave }) {
 export interface FloorActions {
   buy: (d: IndustryDef) => void;
   bot: (d: IndustryDef, bot: "haul" | "feeder" | "sorter") => void;
+  retune?: (d: IndustryDef) => void;
+  upgrade?: (d: IndustryDef, track: UpgradeTrack) => void;
+}
+
+const TRACKS: Array<{ id: UpgradeTrack; label: string; hint: string; Icon: typeof Coins }> = [
+  { id: "precision", label: "Precision", hint: "Wider windows, +3% quality", Icon: Crosshair },
+  { id: "yield", label: "Yield", hint: "+10% manual and Haul pay", Icon: Coins },
+  { id: "drive", label: "Drive", hint: "+0.05 to the floor's rate bonus", Icon: TrendingUp },
+];
+
+/** Phase 6: the floor's manual level, its ceiling, re-tuning and upgrades. */
+function FloorProgress({ save, d, actions }: { save: UpSave; d: IndustryDef; actions: FloorActions }) {
+  const st = save.industries[d.id];
+  const need = xpNeed(st.level);
+  const cap = ceiling(st.level);
+  const running = runningUnits(st);
+  const points = upgradePoints(st);
+  const idle = st.owned - running;
+  return (
+    <div className="up-prog">
+      <div className="up-prog-head">
+        <span className="up-prog-level">
+          Level <span className="up-num">{st.level}</span>
+        </span>
+        <span className="up-prog-xp" role="meter" aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.floor(st.xp)} aria-label={`Level ${st.level}, ${Math.floor(st.xp)} of ${need} XP. Earn XP by working this floor by hand.`}>
+          <i style={{ width: `${Math.min(100, (st.xp / need) * 100).toFixed(1)}%` }} />
+        </span>
+        <span className="up-num up-muted">
+          {Math.floor(st.xp)}/{need} XP
+        </span>
+      </div>
+      <p className="up-prog-cap">
+        {st.automated ? "Bots run" : "Runs"} <span className="up-num">{formatNumber(running)}</span> of <span className="up-num">{formatNumber(st.owned)}</span> owned · ceiling <span className="up-num">{formatNumber(cap)}</span>
+        {idle > 0 && <span className="up-warn"> · {formatNumber(idle)} idle until you level up{st.automated && needsRetune(st) ? " and re-tune" : ""}</span>}
+      </p>
+      {st.automated && needsRetune(st) && actions.retune && (
+        <button type="button" className="btn btn-primary up-retune" onClick={() => actions.retune!(d)}>
+          <RefreshCw size={16} strokeWidth={1.75} /> Re-tune bots to {formatNumber(cap)}
+        </button>
+      )}
+      <div className="up-upgrades" role="group" aria-label={`Floor upgrades, ${points} point${points === 1 ? "" : "s"} to spend`}>
+        {TRACKS.map(({ id, label, hint, Icon }) => (
+          <button key={id} type="button" className="up-upgrade" disabled={points < 1 || !actions.upgrade} onClick={() => actions.upgrade?.(d, id)} title={hint}>
+            <Icon size={14} strokeWidth={1.75} />
+            <span>{label}</span>
+            <small className="up-num">{st.upgrades[id]}</small>
+          </button>
+        ))}
+        <span className="up-points up-num" aria-hidden="true">
+          {points} pt
+        </span>
+      </div>
+    </div>
+  );
 }
 
 const BUY_LABEL: Record<string, string> = { "1": "×1", "10": "×10", "100": "×100", max: "Max" };
@@ -176,6 +232,7 @@ export function FloorCard({ save, d, mode, onMode, actions, headingRef }: { save
           <dd className="up-num">×{((1 + t.A) * t.M * t.s).toFixed(2)}</dd>
         </div>
       </dl>
+      <FloorProgress save={save} d={d} actions={actions} />
       <div className="up-floor-actions">
         <button type="button" className="btn btn-primary up-buy" disabled={!affordable} onClick={() => actions.buy(d)} aria-describedby="up-buy-cost">
           <Coins size={16} strokeWidth={1.75} /> Buy {cost.n > 0 ? cost.n : ""}
@@ -193,13 +250,14 @@ export function FloorCard({ save, d, mode, onMode, actions, headingRef }: { save
           const has = st.bots[b];
           const c = botCost(save, d, b);
           const noSlot = b !== "haul" && !has && slotsFree <= 0;
+          const lowLevel = b === "haul" && !has && st.level < AUTO_LEVEL;
           const Icon = b === "haul" ? Truck : b === "feeder" ? Boxes : Sparkles;
           const label = b === "haul" ? "Haul bot" : b === "feeder" ? "Feeder bot" : "Sorter bot";
           return (
-            <button key={b} type="button" className={`up-bot${has ? " is-on" : ""}`} disabled={has || st.owned < 1 || c > wallet || noSlot} onClick={() => actions.bot(d, b)} aria-pressed={has}>
+            <button key={b} type="button" className={`up-bot${has ? " is-on" : ""}`} disabled={has || st.owned < 1 || c > wallet || noSlot || lowLevel} onClick={() => actions.bot(d, b)} aria-pressed={has}>
               <Icon size={16} strokeWidth={1.75} />
               <span>{label}</span>
-              <small className={has || st.owned < 1 || noSlot ? undefined : "up-num"}>{has ? (b === "haul" ? "Automated" : "Assigned") : st.owned < 1 ? "Buy one first" : noSlot ? "No free slot" : money(c)}</small>
+              <small className={has || st.owned < 1 || noSlot || lowLevel ? undefined : "up-num"}>{has ? (b === "haul" ? "Automated" : "Assigned") : st.owned < 1 ? "Buy one first" : lowLevel ? `Level ${AUTO_LEVEL} by hand` : noSlot ? "No free slot" : money(c)}</small>
             </button>
           );
         })}

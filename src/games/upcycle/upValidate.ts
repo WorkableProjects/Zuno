@@ -6,6 +6,7 @@
  */
 import { CONSTELLATION, FLOORS, INDUSTRIES, INDUSTRY_BY_ID, LEGACY_MAX_RANK, LEGACY_TOOLS, MILESTONES, RESOURCE_IDS, RETIRED_IDS, SMUGGLED_TOOLS } from "./upData";
 import { UPCYCLE_SAVE_VERSION, newSave } from "./upEngine";
+import { AUTO_LEVEL, ceiling, levelFor } from "./upEconomy";
 import { seedFromString } from "./upRng";
 import type { UpSave } from "./upTypes";
 
@@ -37,6 +38,8 @@ export function validateUpSave(raw: unknown): LoadOutcome {
   if (raw.saveVersion > UPCYCLE_SAVE_VERSION) return { ok: false, errors: ["This save was made by a newer version of UPCYCLE. Update the game to load it."] };
   const r = migrateSave(raw);
   const w: string[] = [];
+  const fromVersion = raw.saveVersion as number;
+  if (fromVersion < UPCYCLE_SAVE_VERSION) w.push(`Upgraded from save format ${fromVersion} to ${UPCYCLE_SAVE_VERSION}: floors got levels matching what they own.`);
 
   /** Number repair: NaN/Infinity/non-numeric -> default; negative -> 0; > MAX -> MAX; optional floor. */
   const num = (x: unknown, def: number, label: string, opts: { int?: boolean; lo?: number; hi?: number } = {}): number => {
@@ -109,6 +112,31 @@ export function validateUpSave(raw: unknown): LoadOutcome {
         w.push(`${name} was marked automated without a Haul bot; cleared.`);
       }
       if (st.bots.haul && !st.automated) st.automated = true;
+      // Phase 6 manual progression (format 2). A format-1 save gets enough levels that nothing it owns goes idle.
+      if (fromVersion < 2) {
+        st.level = Math.max(levelFor(st.owned), st.automated ? AUTO_LEVEL : 0);
+        st.xp = 0;
+        st.tunedCeiling = st.automated ? ceiling(st.level) : 0;
+      } else {
+        st.level = num(v.level, 0, `${name} level`, { int: true, hi: 10000 });
+        st.xp = num(v.xp, 0, `${name} XP`);
+        st.tunedCeiling = num(v.tunedCeiling, st.automated ? ceiling(st.level) : 0, `${name} tuned ceiling`, { int: true });
+        if (st.automated && st.tunedCeiling === 0) {
+          st.tunedCeiling = ceiling(st.level);
+          w.push(`${name} was automated with no tuned ceiling; tuned it to its level.`);
+        }
+        if (st.tunedCeiling > ceiling(st.level)) {
+          st.tunedCeiling = ceiling(st.level);
+          w.push(`${name} was tuned above its ceiling; clamped.`);
+        }
+      }
+      const up = isObj(v.upgrades) ? v.upgrades : {};
+      st.upgrades = { precision: num(up.precision, 0, `${name} Precision`, { int: true }), yield: num(up.yield, 0, `${name} Yield`, { int: true }), drive: num(up.drive, 0, `${name} Drive`, { int: true }) };
+      const spent = st.upgrades.precision + st.upgrades.yield + st.upgrades.drive;
+      if (spent > st.level) {
+        st.upgrades = { precision: 0, yield: 0, drive: 0 };
+        w.push(`${name} had more upgrades than levels; refunded them.`);
+      }
     }
   } else w.push("The industries were missing; started fresh.");
 

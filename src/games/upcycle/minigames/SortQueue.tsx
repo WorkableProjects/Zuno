@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
 import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useEdge } from "./art";
 import type { ArtKind } from "./art";
+import { precisionMult } from "./types";
 import type { MinigameProps } from "./types";
 
 const DEFAULT_BINS: { id: string; label: string; pattern: string; art: ArtKind }[] = [
@@ -32,6 +33,7 @@ interface Item { id: number; kind: number; arrived: number }
 
 export function SortQueue(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const pm = precisionMult(p.skill);
   const fl = FLAVS[flavourOf(industry)];
   const BINS = fl ? fl.bins : DEFAULT_BINS;
   const clock = useRef(0);
@@ -69,7 +71,7 @@ export function SortQueue(p: MinigameProps) {
     spawn(20 + bin * 30, 62, "dust");
     setStatus(q >= 0.85 ? "Sorted fast" : "Sorted");
     put(null);
-    nextAt.current = clock.current + COOLDOWN_MS;
+    nextAt.current = clock.current + COOLDOWN_MS / pm;
     onAction({ quality: q, meta: makeMeta(assist) });
   };
 

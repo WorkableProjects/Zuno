@@ -294,3 +294,27 @@ export const MILESTONES: readonly Milestone[] = buildLadder();
 
 /** Ids that were renamed or removed: old -> replacement (or null to drop). */
 export const RETIRED_IDS: Readonly<Record<string, string | null>> = {};
+
+/**
+ * Quick-time events (PLAN.md Phase 6): floors whose minigame is interrupted at a key moment by a short
+ * prompt that uses the keyboard and the mouse together. Success pays a burst and floor XP; failure costs
+ * a little time, never progress. kinds: hold_drag (hold Space while dragging to a mark), key_sequence
+ * (press the shown keys in order), click_hold (hold Shift and click the marked point), mash (tap Space fast).
+ */
+export type QteKind = "hold_drag" | "key_sequence" | "click_hold" | "mash";
+export interface QteDef { id: string; industryId: string; kind: QteKind; prompt: string }
+export const QTE_FLOORS: readonly QteDef[] = [
+  { id: "qte_baler_jam", industryId: INDUSTRIES[2].id, kind: "mash", prompt: "The baler jammed. Tap Space to free it" },
+  { id: "qte_pawn_haggle", industryId: INDUSTRIES[4].id, kind: "key_sequence", prompt: "The appraiser blinks. Call your price" },
+  { id: "qte_wire_snag", industryId: INDUSTRIES[9].id, kind: "hold_drag", prompt: "The wire snagged. Hold Space and drag it clear" },
+  { id: "qte_press_jam", industryId: INDUSTRIES[13].id, kind: "click_hold", prompt: "Press jam. Hold Shift and click the release" },
+  { id: "qte_furnace_burst", industryId: INDUSTRIES[14].id, kind: "hold_drag", prompt: "Furnace burst. Hold Space and drag the vent shut" },
+  { id: "qte_duck_overflow", industryId: INDUSTRIES[15].id, kind: "mash", prompt: "The duck pile is overflowing. Tap Space to bag them" },
+  { id: "qte_grid_spike", industryId: INDUSTRIES[23].id, kind: "click_hold", prompt: "Grid spike. Hold Shift and click the breaker" },
+  { id: "qte_viral_post", industryId: INDUSTRIES[27].id, kind: "key_sequence", prompt: "A post is going viral. Boost it" },
+  { id: "qte_market_spike", industryId: INDUSTRIES[30].id, kind: "key_sequence", prompt: "The stock spiked. Dump it in order" },
+  { id: "qte_valve_trip", industryId: INDUSTRIES[37].id, kind: "hold_drag", prompt: "Valve tripping. Hold Space and drag it back" },
+  { id: "qte_tether_snap", industryId: INDUSTRIES[39].id, kind: "click_hold", prompt: "Tether snapping. Hold Shift and click the clamp" },
+  { id: "qte_flare_chain", industryId: INDUSTRIES[45].id, kind: "mash", prompt: "Flare chain. Tap Space to catch every one" },
+];
+export const QTE_BY_FLOOR: ReadonlyMap<string, QteDef> = new Map(QTE_FLOORS.map((q) => [q.industryId, q]));

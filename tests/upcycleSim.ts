@@ -5,12 +5,15 @@
  * - Manual play: 0.75 actions/s at quality 0.6 on the frontier floor (heat band held at 0.6).
  * - Anomalies claimed at once. Constellation: first affordable node in listed order.
  * - Liquidate at index ≥ 0.9 × peak. Compress Acts and trigger the finale as soon as allowed.
+ * - Phase 6: manual play levels the frontier floor to the Haul-bot level, then levels whichever floor has hit
+ *   its ceiling and earns the most; bots are re-tuned as soon as a level raises the ceiling; level points go
+ *   to Drive; nothing is bought past a floor's ceiling.
  * Runs at a 1 s cadence (step with dtTicks = 10), which the engine integrates exactly like ten 10 Hz ticks
  * apart from meter decay granularity.
  */
 import { CONSTELLATION, FLOORS, MILESTONES, industriesOfAct, type IndustryDef } from "../src/games/upcycle/upData";
 import type { UpCommand } from "../src/games/upcycle/upCommands";
-import { MASS_RATE, baseRate, botCost, floorTerms, nextCost, pricedInMass } from "../src/games/upcycle/upEconomy";
+import { AUTO_LEVEL, MASS_RATE, baseRate, botCost, ceiling, floorTerms, needsRetune, nextCost, pricedInMass, upgradePoints } from "../src/games/upcycle/upEconomy";
 import { compressionOpen, finaleReady, newSave, step } from "../src/games/upcycle/upEngine";
 import type { UpSave } from "../src/games/upcycle/upTypes";
 
@@ -31,6 +34,20 @@ export interface SimResult {
   crashes: number;
   warnings: number;
   final: UpSave;
+}
+
+/** The floor manual play should work this second. */
+function manualTarget(s: UpSave): IndustryDef {
+  const f = frontier(s);
+  const fs = s.industries[f.id];
+  if (fs.unlocked && !fs.automated && fs.level < AUTO_LEVEL) return f;
+  let best: IndustryDef | null = null;
+  for (const d of FLOORS) {
+    const st = s.industries[d.id];
+    if (!st.unlocked || s.compressedActs.includes(d.act) || st.owned < ceiling(st.level)) continue;
+    if (!best || (s.prevTickRates[d.id] ?? 0) > (s.prevTickRates[best.id] ?? 0)) best = d;
+  }
+  return best ?? f;
 }
 
 function frontier(s: UpSave): IndustryDef {
@@ -66,16 +83,30 @@ function plan(s0: UpSave, manualAcc: { v: number }): UpCommand[] {
     s.constellationPoints -= n.cost;
   }
 
-  // Haul bots as soon as affordable.
+  // Re-tune and spend level points first: both are free.
   for (const d of FLOORS) {
     const st = s.industries[d.id];
-    if (!st.unlocked || st.owned < 1 || st.automated) continue;
+    if (needsRetune(st)) {
+      push({ type: "retuneFloor", industryId: d.id });
+      st.tunedCeiling = ceiling(st.level);
+    }
+    for (let k = upgradePoints(st); k > 0; k--) {
+      push({ type: "buyFloorUpgrade", industryId: d.id, track: "drive" });
+      st.upgrades.drive += 1;
+    }
+  }
+
+  // Haul bots as soon as affordable (and the floor has reached the Haul-bot level).
+  for (const d of FLOORS) {
+    const st = s.industries[d.id];
+    if (!st.unlocked || st.owned < 1 || st.automated || st.level < AUTO_LEVEL) continue;
     const c = botCost(s, d, "haul");
     if (c <= wallet(s, d)) {
       push({ type: "assignBot", industryId: d.id, bot: "haul" });
       if (pricedInMass(s, d)) s.resources.mass -= c;
       else s.currency -= c;
       st.automated = st.bots.haul = true;
+      st.tunedCeiling = ceiling(st.level);
       const next = FLOORS[d.g];
       if (next && next.act === d.act) s.industries[next.id].unlocked = true;
     }
@@ -87,7 +118,8 @@ function plan(s0: UpSave, manualAcc: { v: number }): UpCommand[] {
     let bestPay = Infinity;
     for (const d of FLOORS) {
       const st = s.industries[d.id];
-      if (!st.unlocked || s.compressedActs.includes(d.act)) continue;
+      // Units past the ceiling would sit idle until the floor levels up.
+      if (!st.unlocked || s.compressedActs.includes(d.act) || st.owned >= ceiling(st.level)) continue;
       const t = floorTerms(s, d);
       const marginal = baseRate(d.g) * (1 + t.A) * t.M * t.s;
       const pay = asCoins(s, d, nextCost(s, d, 1).cost) / Math.max(marginal, 1e-300);
@@ -100,7 +132,8 @@ function plan(s0: UpSave, manualAcc: { v: number }): UpCommand[] {
     const ten = nextCost(s, best, 10);
     const one = nextCost(s, best, 1);
     const w = wallet(s, best);
-    const pick = ten.cost <= w ? ten : one.cost <= w ? one : null;
+    const room = ceiling(s.industries[best.id].level) - s.industries[best.id].owned;
+    const pick = ten.cost <= w && room >= 10 ? ten : one.cost <= w ? one : null;
     if (!pick) break;
     push({ type: "buyFloor", industryId: best.id, mode: pick.n as 1 | 10 });
     if (pricedInMass(s, best)) s.resources.mass -= pick.cost;
@@ -109,7 +142,7 @@ function plan(s0: UpSave, manualAcc: { v: number }): UpCommand[] {
   }
 
   // Manual play on the frontier floor.
-  const f = frontier(s0);
+  const f = manualTarget(s);
   if (s0.currentAct !== f.act) push({ type: "selectAct", act: f.act });
   manualAcc.v += 0.75;
   while (manualAcc.v >= 1) {

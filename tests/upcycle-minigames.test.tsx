@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { Minigame } from "../src/games/upcycle/minigames/Minigame";
+import { precisionMult } from "../src/games/upcycle/minigames/types";
 import type { MinigameInput, MinigameProps } from "../src/games/upcycle/minigames/types";
 import { INDUSTRIES } from "../src/games/upcycle/upData";
 
@@ -65,4 +66,20 @@ describe("every industry 1-49 renders", () => {
       }
     });
   }
+});
+
+describe("Precision skill", () => {
+  it("renders every archetype with skill precision 5", () => {
+    for (const a of ["scatter_tap", "sort_queue", "market_exit", "timing_band", "hold_in_zone", "ratio_dial", "sweep_drag", "scratch_reveal", "stage_build"]) {
+      const ind = INDUSTRIES.find((d) => d.archetype === a)!;
+      const out = html(createElement(Minigame, props(ind.g, { skill: { precision: 5 } })));
+      expect(out).toContain(`up-mg-${a}`);
+      expect(out).not.toMatch(/undefined|NaN/);
+    }
+  });
+  it("precisionMult is capped at 2 and defaults to 1", () => {
+    expect(precisionMult()).toBe(1);
+    expect(precisionMult({ precision: 5 })).toBeCloseTo(1.5);
+    expect(precisionMult({ precision: 50 })).toBe(2);
+  });
 });

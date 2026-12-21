@@ -11,6 +11,7 @@ const T0 = "2026-01-01T00:00:00.000Z";
 const id = (g: number) => INDUSTRIES[g - 1].id;
 function played(): UpSave {
   let s = newSave(2, T0, 5);
+  for (const k of Object.keys(s.industries)) s.industries[k].level = 3; // Phase 6: Haul bots need floor level 3
   s.currency = 1e9;
   for (let g = 1; g <= 6; g++) s = step(s, [{ type: "buyFloor", industryId: id(g), mode: 10 }, { type: "assignBot", industryId: id(g), bot: "haul" }], 10).save;
   return s;
@@ -132,5 +133,34 @@ describe("UPCYCLE repair policy (§14), one test per row", () => {
   it("maps retired ids when a replacement exists (none retired yet: unknown ids drop)", () => {
     const v = repaired((r) => (r.industries.ind_00_retired = { owned: 1 }));
     expect(Object.keys(v.save.industries)).toHaveLength(50);
+  });
+});
+
+describe("UPCYCLE save format 2 migration (Phase 6)", () => {
+  it("loads a format-1 save and gives floors enough levels that nothing goes idle", async () => {
+    const { ceiling, runningUnits } = await import("../src/games/upcycle/upEconomy");
+    const v1 = raw(played());
+    v1.saveVersion = 1;
+    for (const st of Object.values(v1.industries) as Array<Record<string, unknown>>) {
+      delete st.level;
+      delete st.xp;
+      delete st.tunedCeiling;
+      delete st.upgrades;
+    }
+    v1.industries[id(1)].owned = 500;
+    const v = validateUpSave(v1);
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(v.save.saveVersion).toBe(2);
+    expect(v.warnings.some((w) => /format 1 to 2/.test(w))).toBe(true);
+    const st = v.save.industries[id(1)];
+    expect(ceiling(st.level)).toBeGreaterThanOrEqual(500);
+    expect(runningUnits(st)).toBe(500);
+  });
+  it("refunds upgrades that exceed the floor's level", () => {
+    const v = repaired((r) => {
+      r.industries[id(1)].upgrades = { precision: 50, yield: 0, drive: 0 };
+    });
+    expect(v.save.industries[id(1)].upgrades.precision).toBe(0);
   });
 });

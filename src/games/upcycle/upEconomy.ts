@@ -26,6 +26,29 @@ export const HAUL_SHARE = 0.5;
 export const HAUL_PERIOD_S = 2;
 
 // ---------------------------------------------------------------------------
+// Phase 6: manual progression per floor
+
+/** Haul bots unlock at this floor level (Phase 6: automation is earned by hand). */
+export const AUTO_LEVEL = 3;
+/** Units a floor runs at a level. No maximum level; every level's ceiling is higher than the last. */
+export const ceiling = (level: number) => Math.round(12 * 1.25 ** Math.max(0, level));
+/** XP needed to go from `level` to `level + 1`. */
+export const xpNeed = (level: number) => Math.ceil(8 * 1.22 ** Math.max(0, level));
+/** The lowest level whose ceiling covers `owned` units (used to migrate format-1 saves). */
+export function levelFor(owned: number): number {
+  let l = 0;
+  while (ceiling(l) < owned && l < 1000) l++;
+  return l;
+}
+/** XP from one manual action of quality q; a QTE success adds 4. */
+export const xpFor = (q: number, qte?: "success" | "fail") => (qte === "fail" ? 0 : 1 + Math.max(0, Math.min(1, q)) + (qte === "success" ? 4 : 0));
+export const QTE_PAY_MULT = 3;
+export const upgradePoints = (st: { level: number; upgrades: { precision: number; yield: number; drive: number } }) => st.level - st.upgrades.precision - st.upgrades.yield - st.upgrades.drive;
+/** Units that actually run: an automated floor runs to its tuned ceiling, a manual one to its level's ceiling. */
+export const runningUnits = (st: { owned: number; automated: boolean; level: number; tunedCeiling: number }) => Math.min(st.owned, st.automated ? st.tunedCeiling : ceiling(st.level));
+export const needsRetune = (st: { automated: boolean; level: number; tunedCeiling: number }) => st.automated && st.tunedCeiling < ceiling(st.level);
+
+// ---------------------------------------------------------------------------
 // §7.1 Generator
 
 export const N_REF = (act: number) => (act <= 5 ? 25 : 40);
@@ -42,7 +65,7 @@ export const baseRate = (g: number) => target(g) / N_REF(INDUSTRIES[g - 1].act);
  * Seconds of a floor's target income that one unit costs at reference scale (§7.1 uses 50 as the first value).
  * Tuned per Act with the bot sim so each Act lands in its §5 pacing band; the formula is unchanged.
  */
-export const COST_SECONDS: number[] = [32, 114, 278, 2310, 2000, 16000, 20900, 92500, 104000, 213000];
+export const COST_SECONDS: number[] = [38.8, 134, 351, 2620, 2520, 18900, 24500, 109000, 123000, 261000];
 export function baseCost(g: number): number {
   const a = INDUSTRIES[g - 1].act;
   return (target(g) * COST_SECONDS[a - 1]) / GROWTH(a) ** N_REF(a);
@@ -193,6 +216,7 @@ export function floorTerms(s: UpSave, d: IndustryDef): FloorTerms {
   const botBoost = 1 + nodeSum(s, d.act, "bot");
   if (st.bots.feeder) A += 0.1 * botBoost;
   A += nodeSum(s, d.act, "rate");
+  A += 0.05 * st.upgrades.drive;
   let M = 1;
   if (s.clearedActs.includes(d.act)) M *= ledgerDividend(s);
   M *= 1.25 ** freightRoutes(s);
@@ -211,9 +235,9 @@ export function floorTerms(s: UpSave, d: IndustryDef): FloorTerms {
   M *= retro;
   const sat = d.act === 5 ? powerSatisfaction(s).s : 1;
   const br = baseRate(d.g);
-  const floorRate = st.owned * br * (1 + A) * M * sat;
+  const floorRate = runningUnits(st) * br * (1 + A) * M * sat;
   const effectiveRate = Math.max(floorRate, br * (1 + A) * M * sat);
-  let quality = nodeSum(s, d.act, "manual") + 0.02 * rank(s, "legacy_steady_hands");
+  let quality = nodeSum(s, d.act, "manual") + 0.02 * rank(s, "legacy_steady_hands") + 0.03 * st.upgrades.precision;
   if (st.bots.sorter) quality += 0.25 * botBoost;
   return { A, M, s: sat, retro, floorRate, effectiveRate, quality };
 }
@@ -223,7 +247,7 @@ export function manualPayout(s: UpSave, d: IndustryDef, rawQuality: number, stre
   let q = Math.max(0, Math.min(1, rawQuality + terms.quality));
   if (assist) q = Math.min(q, 0.8);
   const pay = Math.max(baseRate(d.g), terms.effectiveRate * MANUAL_SHARE * (1 + q * SKILL_MULT) * streakMult(s, streak));
-  return pay * (1 + 0.04 * rank(s, "legacy_golden_tongs"));
+  return pay * (1 + 0.04 * rank(s, "legacy_golden_tongs")) * (1 + 0.1 * s.industries[d.id].upgrades.yield);
 }
 
 /** Income per second of a floor: passive floorRate plus its Haul bot (if automated). */

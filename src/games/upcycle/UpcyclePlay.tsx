@@ -9,7 +9,7 @@ import type { UpcycleFile } from "../../game-files/schema/upcycle";
 import { duckMusic, holdMusic, releaseMusic } from "../../lib/audio";
 import { reportEvent } from "../../lib/achievements";
 import { gameFontStyle } from "../gameFont";
-import { ACTS, CONSTELLATION, FLOORS, INDUSTRY_BY_ID, LEGACY_MAX_RANK, LEGACY_TOOLS, SMUGGLED_TOOLS, TOOLS, industriesOfAct, legacyRankCost, type IndustryDef } from "./upData";
+import { ACTS, CONSTELLATION, FLOORS, INDUSTRY_BY_ID, QTE_BY_FLOOR, LEGACY_MAX_RANK, LEGACY_TOOLS, SMUGGLED_TOOLS, TOOLS, industriesOfAct, legacyRankCost, type IndustryDef } from "./upData";
 import type { BuyMode, UpCommand, UpEvent } from "./upCommands";
 import { formatMoney, formatNumber, formatSpoken, totalIncome } from "./upEconomy";
 import { applyOffline, compressionOpen, finaleReady, newSave, step, type OfflineReport } from "./upEngine";
@@ -24,6 +24,9 @@ import { validateUpSave } from "./upValidate";
 import { ActRail, FloorCard, Ledger, Num, SupplyRibbon, SystemPanel, nextGoalText, roman } from "./UpcycleHud";
 import { UpcycleScene } from "./UpcycleScene";
 import { Minigame } from "./minigames/Minigame";
+import { QteOverlay } from "./qte/QteOverlay";
+import type { QteDef } from "./upData";
+import type { UpgradeTrack } from "./upCommands";
 import type { MinigameInput } from "./minigames/types";
 import { prefersReducedMotion } from "./upFrame";
 import { setUpSfx, upSfx } from "./upSfx";
@@ -277,6 +280,10 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
   const [peek, setPeek] = useState(false);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const [input, setInput] = useState<MinigameInput>(emptyInput);
+  // QTEs (Phase 6): Shift and letter keys go to the overlay while one is up.
+  const [qte, setQte] = useState<{ def: QteDef; key: number } | null>(null);
+  const [qteKeys, setQteKeys] = useState({ shiftHeld: false, keyPresses: { key: "", n: 0 } });
+  const nextQteAt = useRef(0);
   const [wash, setWash] = useState(0);
   const heat = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -364,6 +371,15 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
             setFinale(true);
             duckMusic(4200, 0.15);
           } else if (e.id.startsWith("compressed_")) setAnnounce(`Act ${e.id.slice(11)} compressed into the singularity.`);
+          else if (e.id.startsWith("level_")) {
+            const [, g, lv] = e.id.split("_");
+            const d = FLOORS[Number(g) - 1];
+            if (d) {
+              upSfx("stamp");
+              flash(`${d.name} reached level ${lv}`);
+              setAnnounce(`${d.name} reached level ${lv}.`);
+            }
+          }
         } else if (e.type === "anomalySpawned") {
           upSfx("chime");
           setAnnounce("An anomaly crate appeared. Press X to claim it.");
@@ -496,6 +512,25 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
     setAnnounce(`${currentTool?.name} cleared the floor.`);
   }, [burstSpec, toolReadyAt, activeId, send, currentTool?.name]);
 
+  const qteRef = useRef(false);
+  qteRef.current = qte !== null;
+  // QTE scheduler: on a QTE floor, 25–45 s into active hands-on play, a prompt interrupts the minigame.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const cur = saveRef.current;
+      const def = QTE_BY_FLOOR.get(activeId);
+      if (!def || qteRef.current || overlay !== null || document.hidden) return;
+      const d = INDUSTRY_BY_ID.get(activeId);
+      if (!d || d.act !== cur.currentAct || !cur.industries[d.id].unlocked) return;
+      const now = Date.now();
+      if (nextQteAt.current === 0) nextQteAt.current = now + 25000 + Math.random() * 20000;
+      // Only while the player is actually working this floor (an action in the last 4 s).
+      const recent = cur.tick - (cur.lastActionTick[d.id] ?? -1e9) <= 40;
+      if (now >= nextQteAt.current && recent) setQte({ def, key: now });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeId, overlay]);
+
   // Global keyboard map (Appendix B).
   useEffect(() => {
     let tabTimer: number | undefined;
@@ -513,6 +548,12 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         return;
       }
       if (overlay && overlay !== "constellation") return;
+      if (e.key === "Shift") setQteKeys((q) => ({ ...q, shiftHeld: true }));
+      if (qteRef.current && /^[a-z]$/i.test(e.key) && !e.repeat) {
+        e.preventDefault();
+        setQteKeys((q) => ({ ...q, keyPresses: { key: e.key.toLowerCase(), n: q.keyPresses.n + 1 } }));
+        return;
+      }
       if (e.key === "Tab" && !e.repeat) {
         tabTimer = window.setTimeout(() => setPeek(true), 350);
         return;
@@ -569,6 +610,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === " ") setInput((i) => ({ ...i, spaceHeld: false }));
+      if (e.key === "Shift") setQteKeys((q) => ({ ...q, shiftHeld: false }));
       if (e.key === "Tab") {
         window.clearTimeout(tabTimer);
         setPeek(false);
@@ -595,6 +637,14 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
       bot: (d: IndustryDef, bot: "haul" | "feeder" | "sorter") => {
         send({ type: "assignBot", industryId: d.id, bot });
         upSfx("clunk");
+      },
+      retune: (d: IndustryDef) => {
+        send({ type: "retuneFloor", industryId: d.id });
+        upSfx("clunk");
+      },
+      upgrade: (d: IndustryDef, track: UpgradeTrack) => {
+        send({ type: "buyFloorUpgrade", industryId: d.id, track });
+        upSfx("clink");
       },
     }),
     [send, mode],
@@ -671,13 +721,32 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         <section className="up-viewport" aria-label={`${active.name} floor`}>
           <div className="up-stage">
             {canReach ? (
-              <Minigame industry={active} accent={act.palette.accent} disabled={locked || overlay !== null || peek} reducedMotion={reduced} assist={settings.assist} input={input} onAction={onAction} />
+              <Minigame industry={active} accent={act.palette.accent} disabled={locked || overlay !== null || peek || qte !== null} reducedMotion={reduced} assist={settings.assist} input={input} onAction={onAction} skill={{ precision: s.industries[active.id].upgrades.precision }} />
             ) : (
               <div className="up-stage-locked">
                 <p>{s.industries[active.id].unlocked ? "Switch to this floor's Act to work it." : "Locked floor."}</p>
               </div>
             )}
             {locked && <p className="up-overheat" role="status">Overheated. Cooling down…</p>}
+            {qte && canReach && (
+              <QteOverlay
+                key={qte.key}
+                qte={qte.def}
+                accent={act.palette.accent}
+                reducedMotion={reduced}
+                assist={settings.assist}
+                input={{ ...input, ...qteKeys }}
+                onDone={(ok) => {
+                  const cur = saveRef.current;
+                  send({ type: "manualAction", tick: cur.tick, industryId: qte.def.industryId, quality: ok ? 1 : 0, meta: { qte: ok ? "success" : "fail" } }, false);
+                  flash(ok ? "Nailed it. Burst payout and bonus XP" : "Missed. The floor carries on");
+                  upSfx(ok ? "chime" : "buzz");
+                  if (ok) heat.current = 1;
+                  nextQteAt.current = Date.now() + 25000 + Math.random() * 20000;
+                  setQte(null);
+                }}
+              />
+            )}
           </div>
         </section>
         <div className="up-side">

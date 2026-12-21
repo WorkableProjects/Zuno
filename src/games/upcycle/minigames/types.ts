@@ -8,7 +8,7 @@ import type { IndustryDef } from "../upData";
 export interface MinigameResult {
   /** 0..1: how well the action was done. */
   quality: number;
-  meta?: { heatRun?: number; overheat?: boolean; hitStop?: boolean; assist?: boolean };
+  meta?: { heatRun?: number; overheat?: boolean; hitStop?: boolean; assist?: boolean; qte?: "success" | "fail" };
 }
 
 /** Keyboard state from the shell's global keyboard map. Counters only ever increase; react to changes. */
@@ -34,4 +34,9 @@ export interface MinigameProps {
   assist: 0 | 1 | 2 | 3;
   input: MinigameInput;
   onAction: (r: MinigameResult) => void;
+  /** Floor upgrade ranks (Phase 6). Precision widens every timing window/band by 10% per rank, capped at ×2. */
+  skill?: { precision: number };
 }
+
+/** The window/band multiplier a minigame applies for its Precision rank. */
+export const precisionMult = (skill?: { precision: number }) => Math.min(2, 1 + 0.1 * Math.max(0, skill?.precision ?? 0));

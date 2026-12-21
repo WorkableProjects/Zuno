@@ -146,6 +146,8 @@ describe("UPCYCLE engine contracts", () => {
     { type: "startNgPlus" },
     { type: "compressAct", act: 1 },
     { type: "selectAct", act: 1 },
+    { type: "retuneFloor", industryId: id(1) },
+    { type: "buyFloorUpgrade", industryId: id(1), track: "drive" },
   ];
   it("every command variant round-trips through step", () => {
     const s = fresh();
@@ -187,6 +189,7 @@ describe("UPCYCLE engine contracts", () => {
   });
   it("haul bots automate, unlock the next floor and clearing an Act unlocks the next", () => {
     let s = fresh();
+    for (const k of Object.keys(s.industries)) s.industries[k].level = 3; // Phase 6: Haul bots need floor level 3
     s.currency = 1e12;
     for (let g = 1; g <= 5; g++) {
       s = step(s, [{ type: "buyFloor", industryId: id(g), mode: 1 }, { type: "assignBot", industryId: id(g), bot: "haul" }], 0).save;
@@ -201,6 +204,7 @@ describe("UPCYCLE engine contracts", () => {
   });
   it("Feeder/Sorter bots share slots 2 + floor(owned industries / 10)", () => {
     let s = fresh();
+    for (const k of Object.keys(s.industries)) s.industries[k].level = 3; // Phase 6: Haul bots need floor level 3
     s.currency = 1e15;
     for (let g = 1; g <= 3; g++) s = step(s, [{ type: "buyFloor", industryId: id(g), mode: 1 }, { type: "assignBot", industryId: id(g), bot: "haul" }], 0).save;
     s = step(s, [
@@ -242,6 +246,7 @@ describe("UPCYCLE engine contracts", () => {
     const s = fresh();
     s.currency = Number.MAX_VALUE;
     s.industries[id(1)].owned = 1e300;
+    s.industries[id(1)].level = 5000; // a ceiling past any count
     const r = step(s, [{ type: "manualAction", tick: 0, industryId: id(1), quality: 1 }], 10);
     expect(Number.isFinite(r.save.currency)).toBe(true);
     expect(Number.isFinite(r.save.prevTickRates[id(1)])).toBe(true);
@@ -303,6 +308,7 @@ describe("UPCYCLE market (§8.4)", () => {
 describe("UPCYCLE offline (§15)", () => {
   it("caps at 8 h, pays 50%, freezes the market and reports the best floor", () => {
     let s = fresh();
+    for (const k of Object.keys(s.industries)) s.industries[k].level = 3; // Phase 6: Haul bots need floor level 3
     s.currency = 1e6;
     s = step(s, [{ type: "buyFloor", industryId: id(1), mode: 10 }, { type: "assignBot", industryId: id(1), bot: "haul" }, { type: "buyFloor", industryId: id(2), mode: 1 }], 1).save;
     s.lastSavedAt = T0;
@@ -327,6 +333,7 @@ describe("UPCYCLE offline (§15)", () => {
 describe("UPCYCLE Act 10 and NG+", () => {
   function clearedRun(): UpSave {
     let s = fresh();
+    for (const k of Object.keys(s.industries)) s.industries[k].level = 3; // Phase 6: Haul bots need floor level 3
     s.currency = Number.MAX_VALUE / 10;
     for (const d of FLOORS) {
       s = step(s, [{ type: "selectAct", act: d.act }, { type: "buyFloor", industryId: d.id, mode: 1 }, { type: "assignBot", industryId: d.id, bot: "haul" }], 0).save;
@@ -361,5 +368,53 @@ describe("UPCYCLE Act 10 and NG+", () => {
     expect(ng.unlockedActs).toBe(1);
     expect(ng.finished).toBe(false);
     expect(ng.market.peakTarget).toBeGreaterThanOrEqual(3.5);
+  });
+});
+
+describe("UPCYCLE Phase 6 manual progression", () => {
+  it("levels floors only by hand, with no maximum and a rising ceiling", async () => {
+    const { ceiling, xpNeed } = await import("../src/games/upcycle/upEconomy");
+    let s = fresh();
+    for (let t = 0; t < 400; t++) s = step(s, [{ type: "manualAction", tick: s.tick, industryId: id(1), quality: 1 }], 10).save;
+    const st = s.industries[id(1)];
+    expect(st.level).toBeGreaterThan(5);
+    for (let l = 0; l < 60; l++) expect(ceiling(l + 1)).toBeGreaterThan(ceiling(l));
+    expect(xpNeed(200)).toBeGreaterThan(xpNeed(100));
+    // Passive time gives no XP.
+    const before = s.industries[id(1)].xp;
+    s = step(s, [], 600).save;
+    expect(s.industries[id(1)].xp).toBe(before);
+  });
+  it("gates the Haul bot on level, runs only the tuned ceiling, and re-tunes after a level up", async () => {
+    const { AUTO_LEVEL, ceiling, runningUnits, needsRetune } = await import("../src/games/upcycle/upEconomy");
+    let s = fresh();
+    s.currency = 1e12;
+    s = step(s, [{ type: "buyFloor", industryId: id(1), mode: 100 }, { type: "assignBot", industryId: id(1), bot: "haul" }], 0).save;
+    expect(s.industries[id(1)].automated).toBe(false);
+    s.industries[id(1)].level = AUTO_LEVEL;
+    s = step(s, [{ type: "assignBot", industryId: id(1), bot: "haul" }], 0).save;
+    const st = s.industries[id(1)];
+    expect(st.automated).toBe(true);
+    expect(st.tunedCeiling).toBe(ceiling(AUTO_LEVEL));
+    expect(runningUnits(st)).toBe(ceiling(AUTO_LEVEL));
+    s.industries[id(1)].level = AUTO_LEVEL + 4;
+    expect(needsRetune(s.industries[id(1)])).toBe(true);
+    s = step(s, [{ type: "retuneFloor", industryId: id(1) }], 0).save;
+    expect(s.industries[id(1)].tunedCeiling).toBe(ceiling(AUTO_LEVEL + 4));
+    expect(step(s, [{ type: "retuneFloor", industryId: id(1) }], 0).events.some((e) => e.type === "warning")).toBe(true);
+  });
+  it("spends one level point per upgrade and pays QTE bursts", async () => {
+    let s = fresh();
+    s.industries[id(1)].level = 2;
+    s = step(s, [{ type: "buyFloorUpgrade", industryId: id(1), track: "yield" }, { type: "buyFloorUpgrade", industryId: id(1), track: "drive" }, { type: "buyFloorUpgrade", industryId: id(1), track: "precision" }], 0).save;
+    expect(s.industries[id(1)].upgrades).toEqual({ precision: 0, yield: 1, drive: 1 });
+    const base = fresh();
+    const ok = step(base, [{ type: "manualAction", tick: 0, industryId: id(1), quality: 1, meta: { qte: "success" } }], 0).save;
+    const plain = step(base, [{ type: "manualAction", tick: 0, industryId: id(1), quality: 1 }], 0).save;
+    const miss = step(base, [{ type: "manualAction", tick: 0, industryId: id(1), quality: 0, meta: { qte: "fail" } }], 0).save;
+    expect(ok.currency).toBeCloseTo(plain.currency * 3, 9);
+    expect(ok.industries[id(1)].xp + ok.industries[id(1)].level * 100).toBeGreaterThan(plain.industries[id(1)].xp + plain.industries[id(1)].level * 100);
+    expect(miss.currency).toBe(0);
+    expect(miss.industries[id(1)].xp).toBe(0);
   });
 });

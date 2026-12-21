@@ -14,20 +14,20 @@ import { ARCHETYPES, ANOMALY_TABLE, BOTS, FINALE_ID, FLOORS, INDUSTRIES, INDUSTR
 import type { UpCommand, UpEvent } from "./upCommands";
 import { COMMAND_TYPES } from "./upCommands";
 import {
-  EQUITY_BASE, FINALE_EQUITY, MANUAL_RATE_LIMIT, MASS_RATE, MASS_TO_FINALE, OFFLINE_RATE, OFFLINE_STEP_S, TICK_HZ,
+  AUTO_LEVEL, EQUITY_BASE, FINALE_EQUITY, MANUAL_RATE_LIMIT, MASS_RATE, MASS_TO_FINALE, OFFLINE_RATE, OFFLINE_STEP_S, QTE_PAY_MULT, TICK_HZ, ceiling, upgradePoints, xpFor, xpNeed,
   botCost, botSlots, botSlotsUsed, crashLoss, floorIncome, floorTerms, hasSmuggled, hypeActive, hypeCap, hypeGainMult, manualPayout, nextCost, offlineCapS, ownedIndustries, powerSatisfaction, pricedInMass, totalIncome,
 } from "./upEconomy";
 import { equityFor, holding, newMarket, stepMarket } from "./upMarket";
 import { Rng, seedFromString } from "./upRng";
 import type { IndustryState, UpSave } from "./upTypes";
 
-export const UPCYCLE_SAVE_VERSION = 1;
+export const UPCYCLE_SAVE_VERSION = 2;
 const MAX = Number.MAX_VALUE;
 
 // ---------------------------------------------------------------------------
 // New save
 
-const blankIndustry = (): IndustryState => ({ owned: 0, unlocked: false, automated: false, bots: { haul: false, feeder: false, sorter: false }, streak: 0, bestQuality: 0 });
+export const blankIndustry = (): IndustryState => ({ owned: 0, unlocked: false, automated: false, bots: { haul: false, feeder: false, sorter: false }, streak: 0, bestQuality: 0, level: 0, xp: 0, tunedCeiling: 0, upgrades: { precision: 0, yield: 0, drive: 0 } });
 export const blankResources = (): Record<ResourceId, number> => Object.fromEntries(RESOURCE_IDS.map((r) => [r, 0])) as Record<ResourceId, number>;
 
 export function newSave(slotId: 1 | 2 | 3, createdAt: string, seed = seedFromString(createdAt)): UpSave {
@@ -147,7 +147,15 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       s.lastManualTick = Math.max(s.lastManualTick, c.tick);
       const q = Number.isFinite(c.quality) ? Math.max(0, Math.min(1, c.quality)) : 0;
       st.bestQuality = Math.max(st.bestQuality, q);
-      let pay = manualPayout(s, d, q, st.streak, c.meta?.assist === true);
+      const qte = c.meta?.qte;
+      let pay = qte === "fail" ? 0 : manualPayout(s, d, qte === "success" ? 1 : q, st.streak, c.meta?.assist === true) * (qte === "success" ? QTE_PAY_MULT : 1);
+      // Floor XP and levels (Phase 6): earned only here, by hand. No maximum level.
+      st.xp += xpFor(q, qte);
+      while (st.xp >= xpNeed(st.level)) {
+        st.xp -= xpNeed(st.level);
+        st.level += 1;
+        events.push({ type: "milestone", id: `level_${String(d.g).padStart(2, "0")}_${st.level}` });
+      }
       if (d.act === 3 && c.meta?.heatRun) s.meters.purity = Math.min(1, s.meters.purity + 0.1 * Math.max(0, c.meta.heatRun));
       if (c.meta?.overheat) {
         pay *= 0.75;
@@ -185,6 +193,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       const st = s.industries[d.id];
       if (!st.unlocked || st.owned < 1) return warn(events, `Own at least one ${d.name} first.`);
       if (st.bots[c.bot]) return warn(events, `${d.name} already has that bot.`);
+      if (c.bot === "haul" && st.level < AUTO_LEVEL) return warn(events, `Work ${d.name} by hand to level ${AUTO_LEVEL} to unlock its Haul bot.`);
       if (c.bot !== "haul" && botSlotsUsed(s) >= botSlots(s)) return warn(events, "No free Feeder/Sorter slots.");
       const cost = botCost(s, d, c.bot);
       const mass = pricedInMass(s, d);
@@ -195,6 +204,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       st.bots[c.bot] = true;
       if (c.bot === "haul") {
         st.automated = true;
+        st.tunedCeiling = ceiling(st.level);
         onAutomated(s, d, events);
       }
       return;
@@ -277,6 +287,26 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       if (!s.finished) return warn(events, "NG+ opens after Universal Liquidation.");
       Object.assign(s, ngPlusReset(s, rng));
       events.push({ type: "milestone", id: `ng_plus_${s.ngPlus.count}` });
+      return;
+    }
+    case "retuneFloor": {
+      const d = INDUSTRY_BY_ID.get(c.industryId);
+      if (!d || d.id === FINALE_ID) return warn(events, "That floor can't be tuned.");
+      const st = s.industries[d.id];
+      if (!st.automated) return warn(events, `${d.name} has no Haul bot to tune.`);
+      const top = ceiling(st.level);
+      if (st.tunedCeiling >= top) return warn(events, `${d.name} already runs at its ceiling.`);
+      st.tunedCeiling = top;
+      events.push({ type: "milestone", id: `retuned_${String(d.g).padStart(2, "0")}_${st.level}` });
+      return;
+    }
+    case "buyFloorUpgrade": {
+      const d = INDUSTRY_BY_ID.get(c.industryId);
+      if (!d || d.id === FINALE_ID) return warn(events, "That floor has no upgrades.");
+      if (!(c.track === "precision" || c.track === "yield" || c.track === "drive")) return warn(events, "Unknown upgrade.");
+      const st = s.industries[d.id];
+      if (upgradePoints(st) < 1) return warn(events, `Level ${d.name} up by hand to earn an upgrade point.`);
+      st.upgrades[c.track] += 1;
       return;
     }
     case "selectAct": {

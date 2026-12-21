@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
 import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useEdge } from "./art";
 import type { ArtKind } from "./art";
+import { precisionMult } from "./types";
 import type { MinigameProps } from "./types";
 
 export const MARKET_HELP = "Watch the offer climb, then sell near the top · Space sells";
@@ -29,6 +30,7 @@ function offerAt(r: Round): number {
 
 export function MarketExit(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const pm = precisionMult(p.skill);
   const fl = FLAVS[flavourOf(industry)] ?? DEFAULT;
   const round = useRef<Round>(INITIAL);
   const clock = useRef(0);
@@ -38,7 +40,7 @@ export function MarketExit(p: MinigameProps) {
   const [, setV] = useState(0);
   const { bursts, spawn } = useBursts(reducedMotion);
   const speed = assist === 2 ? 0.5 : 1;
-  const sweetLow = 1 - 0.12 * (assist === 1 ? 1.5 : 1);
+  const sweetLow = 1 - 0.12 * (assist === 1 ? 1.5 : 1) * pm;
 
   const fraction = () => clamp(offerAt(round.current) / round.current.ceiling, 0, 1);
   const patience = () => {

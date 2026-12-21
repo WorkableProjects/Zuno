@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
 import { Art, McShell, clamp, flavourOf, makeMeta } from "./art";
 import type { ArtKind } from "./art";
+import { precisionMult } from "./types";
 import type { MinigameProps } from "./types";
 
 /** PLAN.md §8.7 Alloy Heat Band numbers. */
@@ -31,9 +32,10 @@ const DEFAULT = FLAVS.pcb_desoldering;
 
 export function HoldInZone(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const pm = precisionMult(p.skill);
   const fl = FLAVS[flavourOf(industry)] ?? DEFAULT;
   const unit = fl.gauge;
-  const w = fl.width * (assist === 1 ? 1.5 : 1);
+  const w = fl.width * (assist === 1 ? 1.5 : 1) * pm;
   const rateMul = assist === 2 ? 0.5 : 1;
   const h = useRef(0);
   const clock = useRef(0);

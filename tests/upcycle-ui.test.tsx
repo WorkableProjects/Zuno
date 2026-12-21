@@ -14,6 +14,7 @@ const id = (g: number) => INDUSTRIES[g - 1].id;
 
 function actTwo(): UpSave {
   let s = newSave(1, "2026-01-01T00:00:00.000Z", 3);
+  for (const k of Object.keys(s.industries)) s.industries[k].level = 3; // Phase 6: Haul bots need floor level 3
   s.currency = 1e9;
   for (let g = 1; g <= 6; g++) s = step(s, [{ type: "buyFloor", industryId: id(g), mode: 10 }, { type: "assignBot", industryId: id(g), bot: "haul" }], 10).save;
   return step(s, [{ type: "selectAct", act: 2 }], 10).save;

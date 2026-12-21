@@ -13,6 +13,8 @@ interface Props {
   sparkRef?: { current: SparkFn | null };
   /** Act accent to cross-fade the scene toward (roadmap hover), or null. */
   hoverAccent?: string | null;
+  /** The page assigns this to a function that starts the drop: the ten Act bands whoosh past (~0.8 s). */
+  dropRef?: { current: (() => void) | null };
 }
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
@@ -53,7 +55,7 @@ interface Prop {
   depth: 0 | 1 | 2;
 }
 
-export function UpcycleShaft({ sparkRef, hoverAccent = null }: Props) {
+export function UpcycleShaft({ sparkRef, hoverAccent = null, dropRef }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0, dpr: 1 });
@@ -72,6 +74,7 @@ export function UpcycleShaft({ sparkRef, hoverAccent = null }: Props) {
     phone: false,
     hover: null as [number, number, number] | null,
     time: 0,
+    drop: -1,
   });
   world.current.hover = hoverAccent ? hexRgb(hoverAccent) : null;
 
@@ -123,6 +126,7 @@ export function UpcycleShaft({ sparkRef, hoverAccent = null }: Props) {
     onScroll();
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
+    if (dropRef) dropRef.current = () => { world.current.drop = 0; };
     if (sparkRef) {
       sparkRef.current = (cx, cy, n = 8) => {
         const c = canvas.current;
@@ -141,6 +145,7 @@ export function UpcycleShaft({ sparkRef, hoverAccent = null }: Props) {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("scroll", onScroll);
       if (sparkRef) sparkRef.current = null;
+      if (dropRef) dropRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -255,6 +260,30 @@ export function UpcycleShaft({ sparkRef, hoverAccent = null }: Props) {
       }
     }
 
+
+    // Riveted girders down both walls at three depths; they slide with the page at different rates.
+    const gird = [{ wd: 12, a: 0.22, sp: 0.3 }, { wd: 22, a: 0.34, sp: 0.6 }, { wd: 38, a: 0.5, sp: 1 }];
+    for (const g of gird) {
+      const sc = wd.scroll * g.sp;
+      for (const side of [0, 1]) {
+        const gx = side ? W - g.wd - 2 : 2;
+        ctx.fillStyle = `rgba(52,60,76,${g.a})`;
+        ctx.fillRect(gx, 0, g.wd, H);
+        ctx.fillStyle = `rgba(160,172,190,${g.a * 0.35})`;
+        ctx.fillRect(gx + (side ? 0 : g.wd - 1.5), 0, 1.5, H);
+        const step = g.wd * 4;
+        const o = ((sc % step) + step) % step;
+        for (let y = -step + o; y < H + step; y += step) {
+          ctx.fillStyle = `rgba(20,24,34,${g.a + 0.2})`;
+          ctx.fillRect(gx, y, g.wd, 3);
+          for (const ry of [y + 8, y + step - 8]) {
+            ctx.fillStyle = `rgba(200,208,220,${g.a * 0.6})`;
+            ctx.beginPath(); ctx.arc(gx + g.wd / 2, ry, Math.max(1.2, g.wd * 0.07), 0, 6.3); ctx.fill();
+          }
+        }
+      }
+    }
+
     // Rain (three layers) and sparks, under the particle cap.
     let drawn = 0;
     ctx.lineCap = "round";
@@ -283,6 +312,38 @@ export function UpcycleShaft({ sparkRef, hoverAccent = null }: Props) {
         ctx.stroke();
       }
       drawn++;
+    }
+
+    // The drop: ten Act bands whoosh past in palette streaks, ending on the Act 1 alley colour.
+    if (wd.drop >= 0) {
+      wd.drop = Math.min(1, wd.drop + dt / 0.8);
+      const d = wd.drop;
+      const e = d < 0.5 ? 4 * d * d * d : 1 - Math.pow(-2 * d + 2, 3) / 2;
+      const cam = 9.6 * (1 - e);
+      const bandH = H * 0.8;
+      ctx.globalAlpha = Math.min(1, d / 0.12);
+      for (let i = 9; i >= 0; i--) {
+        const bot = H + (cam - i) * bandH;
+        if (bot < 0 || bot - bandH > H) continue;
+        const ac = ACCENTS[i];
+        const g = ctx.createLinearGradient(0, bot - bandH, 0, bot);
+        g.addColorStop(0, css(mix([13, 17, 26], ac, 0.1))); g.addColorStop(1, css(mix([13, 17, 26], ac, 0.45)));
+        ctx.fillStyle = g; ctx.fillRect(0, bot - bandH, W, bandH);
+        ctx.fillStyle = css(ac, 0.9); ctx.fillRect(0, bot - 3, W, 3);
+        ctx.fillStyle = css(mix(ac, [13, 17, 26], 0.8)); // each band's silhouette, as blocks
+        const r2 = rng(i + 40);
+        for (let b = 0; b < 12; b++) { const bw = 30 + r2() * 90, bh = 20 + r2() * (i === 9 ? 10 : 110); ctx.fillRect(r2() * W, bot - bh, bw, bh); }
+      }
+      const speed = Math.sin(Math.PI * d) * H * 0.5 + 20;
+      const sr = rng(99);
+      for (let n = 0; n < 60; n++) {
+        const x = sr() * W, y = ((sr() * H * 1.5 - d * H * 9) % (H * 1.5) + H * 1.5) % (H * 1.5) - H * 0.25;
+        const ac = ACCENTS[Math.floor(((y / H) * 10 + 10) % 10)];
+        ctx.strokeStyle = css(mix(ac, [255, 255, 255], 0.4), 0.55);
+        ctx.lineWidth = 1 + sr() * 1.5;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + speed * (0.4 + sr())); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     }
     const sp = wd.sparks;
     for (let i = sp.length - 1; i >= 0; i--) {

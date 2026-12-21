@@ -1,6 +1,6 @@
 # UPCYCLE — Game Plan and Roadmap
 
-**Status:** Design draft v0.2 (2026-12-21). Phases 0–5 implemented; every [HUMAN] gate is still open. Phase 6 (polish) is planned, not started.
+**Status:** Design draft v0.2 (2026-12-21). Phases 0–6 implemented; every [HUMAN] gate is still open.
 **Planned owner files:** `src/games/upcycle/`, `src/game-files/schema/upcycle.ts`, `tests/upcycle*.test.ts`.
 **Music:** [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md) (file: `public/music/UPCYCLE.mp3`).
 **Still to write (same pattern as Tidewater):** `ART_STYLE.md` (mandatory for every visual change), `CONTENT_GUIDE.md` (adding industries, tools, bots).
@@ -225,7 +225,7 @@ baseCost(g) = target(g) × 50 / growth(a)^N_ref(a)
 
 So the next unit at reference scale costs about 50 seconds of that floor's target income. Only the shape of the curve is fixed here. Tuning changes the constants, not the formulas.
 
-**Tuned (Phase 2–5):** the 50 became a per-Act constant, `COST_SECONDS` in `upEconomy.ts` = `[32, 114, 278, 2310, 2000, 16000, 20900, 92500, 104000, 213000]`, set by the bot sim so each Act lands in its §5 band on all five seeds. Late Acts need large values because the stacked multipliers (Hype, ledger dividend, freight, retro edges) run income far above the band targets.
+**Tuned (Phase 2–5):** the 50 became a per-Act constant, `COST_SECONDS` in `upEconomy.ts` = `[38.8, 134, 351, 2620, 2520, 18900, 24500, 109000, 123000, 261000]` (re-tuned in Phase 6 for manual levels and Drive), set by the bot sim so each Act lands in its §5 band on all five seeds. Late Acts need large values because the stacked multipliers (Hype, ledger dividend, freight, retro edges) run income far above the band targets.
 
 **Validation rules for the generator (Phase 0, `[AUTO]`):**
 - Within each Act, `baseRate` and `baseCost` increase with `i`.
@@ -873,7 +873,15 @@ Each phase has a gate. Gates are tagged `[AUTO]` or `[HUMAN]` (§16). No phase s
 - Do not borrow from the Zuno home screen. Give UPCYCLE its own visual language: panels, type, buttons and motion that belong to its salvage-to-cosmos world.
 - **The PLAY button animation and the backgrounds get the most attention.** The lever and the page drop should feel physical and bespoke; every Act backdrop should be its own scene, not a tinted variant of the last.
 
-**Decisions this needs (plan edits first, per §19):** the Haul-bot rule in §7.4 (owned ≥ 1) becomes a manual-level threshold; floor levels and ceilings need fields in `UpSave` (a save-format bump with a migration step, §14); the bot sim (§16) needs a policy for manual levelling and re-tuning, and pacing must be re-checked against §5.
+**Decided and implemented (Phase 6):**
+- Floor level and XP come only from manual actions: XP per action = 1 + quality, +4 on a QTE success, 0 on a QTE failure. `xpNeed(L) = ceil(8 × 1.22^L)`. No maximum level.
+- `ceiling(L) = round(12 × 1.25^L)` units. A manual floor runs `min(owned, ceiling(level))`; an automated floor runs `min(owned, tunedCeiling)`. Units above that sit idle.
+- §7.4 changes: a Haul bot needs floor level `AUTO_LEVEL = 3` (not just one unit owned), and it is tuned to the floor's ceiling when assigned. `retuneFloor` raises the tuned ceiling to the current one after a level up (free).
+- One upgrade point per level: Precision (+0.03 quality, windows ×1.1 per rank up to ×2), Yield (+10% manual and Haul pay), Drive (+0.05 to A). No caps.
+- QTE success pays ×3 the action; failure pays nothing and costs only time. QTE floors are rows in `QTE_FLOORS`.
+- Save format 2 adds `level`, `xp`, `tunedCeiling` and `upgrades` per floor. Format-1 saves migrate with enough levels that nothing they own goes idle.
+
+**Decisions this needed (plan edits first, per §19):** the Haul-bot rule in §7.4 (owned ≥ 1) becomes a manual-level threshold; floor levels and ceilings need fields in `UpSave` (a save-format bump with a migration step, §14); the bot sim (§16) needs a policy for manual levelling and re-tuning, and pacing must be re-checked against §5.
 - **Gate `[AUTO]`:** all tests pass, the save migrates from format 1, pacing still matches §5 on all five seeds, and the micro-milestone gap stays under 15 minutes.
 - **Gate `[HUMAN]`:** testers say manual play still matters in Act 10, the QTEs read at a glance, and the game no longer looks like the Zuno home screen.
 

@@ -33,6 +33,7 @@ describe("UPCYCLE achievements", () => {
     let s = fresh();
     s.currency = 1e6;
     const id = INDUSTRIES[0].id;
+    s.industries[id].level = 3; // Phase 6: Haul bots need floor level 3
     s = step(s, [{ type: "buyFloor", industryId: id, mode: 1 }, { type: "assignBot", industryId: id, bot: "haul" }], 0).save;
     const ids = checkAchievements(s, {}, 1).fresh.map((x) => x.id);
     expect(ids).toContain("ach_first_purchase");
