@@ -1,8 +1,9 @@
 # Gridiron GM: 3D, Physics and Broadcast Plan
 
-**Status:** proposed, nothing built yet. Builds on [PLAN.md](PLAN.md). Physics detail lives in [3D_PHYSICS.md](3D_PHYSICS.md).
+**Status:** proposed, nothing built yet. Builds on [PLAN.md](PLAN.md). Detail lives in [3D_PHYSICS.md](3D_PHYSICS.md) and [3D_PRESENTATION.md](3D_PRESENTATION.md) (menus, franchise, animation).
 **Goal:** a new physics-driven engine where 22 real bodies play the call. Every catch stays caught, the routes on the card are the routes that get run, stars change games, both coaches make decisions they can explain, and it is presented like a national broadcast.
-**Not in scope:** controlling players on the field. You coach (call plays, timeouts, challenges, fourth downs) or watch. The engine leaves a clean place to add control later.
+**Priorities, in order:** 1. physics and 3D, 2. presentation and animation, 3. everything else.
+**Not in scope:** controlling players on the field. You call plays and make every coaching decision, or watch. Madden 27 has the same idea in its Coach Mode. The engine leaves a clean place to add control later.
 
 ## 1. How it works today
 
@@ -54,6 +55,8 @@ Measured by running the real engine: 60 full AI games, 9,362 plays, 2,678 comple
 | M5 | A custom play's result comes from the closest built-in play, not from what you drew. The AI never calls one, even when marked for it |
 | M6 | Two limits disagree: 80 custom plays in the game, 200 in the file format |
 | M7 | Quarter ends and the two-minute warning are only lines of text. Halftime is an adjustments card that only coaches see |
+| M8 | **Reviews are a coin flip.** Every challenge is overturned 45% of the time, whatever happened (`gmEngine.ts:749`). Only 2 to 3% of passes can be challenged, picked at random, and nothing else ever can |
+| M9 | The menus are a side bar of 13 plain pages. No portraits, almost no motion, no sense of place |
 
 ### Interface
 
@@ -73,7 +76,9 @@ Measured by running the real engine: 60 full AI games, 9,362 plays, 2,678 comple
 7. **Three.js directly** for drawing, no React wrapper. The parts needed measured 145 KB gzipped (three 0.188.0). Drawing never decides anything.
 8. **Players are built in code**: one rigged body, sized by the player's height and weight, with helmet, pads, number and team colours. The skeleton matches the physics body one to one, so what you see is what collided.
 9. **2D stays** as a view of the same play log, for devices without WebGL2 and as a setting.
-10. **Our own branding.** Layout and feel follow the Madden reference. No NFL, EA, Madden or real team logos, names or likenesses, and ability names are our own.
+10. **The menus live in the same 3D stadium as the game.** Changing tabs moves a camera, and kickoff flies you to the field.
+11. **Reviews compare the call with what physically happened.** No dice.
+12. **Our own branding.** Layout and feel follow the Madden reference. No NFL, EA, Madden or real team logos, names or likenesses, and ability names are our own.
 
 **What gets rewritten**
 
@@ -98,6 +103,7 @@ sim/            no React, no three.js. Runs in a worker or in Node
 field3d/        draws a play log
 field2d/        draws the same play log
 broadcast/      director, scorebug, graphics, cameras
+shell/          menus, stadium backdrop, motion, news, portraits
 ```
 
 **Realistic target:** a clean, stylised broadcast look with believable hits, running smoothly in a browser. It will not match Madden's faces, cloth or motion-captured animation. Physics makes contact look right; everyday running still depends on good animation, which is the biggest visual risk.
@@ -142,8 +148,11 @@ Gameplay                                       Play call
 | 10, play picker | After 4 and 5 |
 | 11, presentation | After 8 and 9 |
 | 12, holidays and championships | After 11 |
-| 13, franchise | After 6 |
-| 14, release | Last |
+| 13, menus and franchise UI | **Starts right after 0**, alongside the physics work. Its 3D backdrop joins when 8 is ready |
+| 14, living league systems | After 6 and 13 |
+| 15, release | Last |
+
+Two tracks run side by side: the engine (1 to 7) and presentation (9, 13, then 10 to 12). You see visible progress while the physics is being tuned.
 
 The current game keeps working the whole way. The new engine stays behind a developer setting until Phase 7.
 
@@ -154,7 +163,7 @@ The current game keeps working the whole way. The new engine stays behind a deve
 - Take the final spot from where the carrier actually stops. Remove the end-of-play snap.
 - Catch at a real height, and on drawn routes at the point matching the engine's depth.
 - Between plays the ball stays with the player, then the official places it. The next snap uses that spot, moved in to the nearest hash mark.
-- Reviews never re-animate the snap. Same replay, then a ruling card.
+- Reviews never re-animate the snap. Same replay, then a ruling card. The coin flip stays only until Phase 2 replaces it.
 
 **Done when** these hold over 200 seeded games plus 3,000 drawn-route plays:
 
@@ -181,6 +190,7 @@ Build five rough scenes with plain capsule bodies in a real browser: a player ru
 
 - The [fixed tick](3D_PHYSICS.md#3-the-tick), the worker, the play log and the physics debug view.
 - `PlayPlan` for every catalog play: alignment, every player's job, read order, timing, true left and right flip.
+- Officials and the [review system](3D_PHYSICS.md#12-officials-and-replay-review).
 - Rules file: downs, clock, scoring, penalties, reviews, ball state. Tested without physics, using hand-written events.
 - Height and weight for every player, stable for existing saves.
 - The ball: spiral, wobble, wind, bounces, posts.
@@ -188,7 +198,7 @@ Build five rough scenes with plain capsule bodies in a real browser: a player ru
 **Done when:** every catalog play lines up legally and can be snapped and whistled dead; the rules file passes a table of real situations (safety, touchback, muffed punt, fumble out of the end zone, end of half); ball flight and repeatability tests in the physics spec pass.
 
 ### Phase 3: Players and contact
-*Fixes B6. The largest phase. Detail: [physics spec, sections 5 to 12](3D_PHYSICS.md#5-the-players-body).*
+*Fixes B6. The largest phase. Detail: [physics spec, sections 5 to 13](3D_PHYSICS.md#5-the-players-body).*
 
 Built and approved in this order: running and grip, blocking, coverage, throwing, catching, tackling, fumbles, kicking and returns.
 
@@ -301,7 +311,7 @@ They succeed or fail physically. Pitches and laterals are real balls that can be
 
 ### Phase 7: Balance and switch over
 
-- Build the [fast model](3D_PHYSICS.md#15-unwatched-games) and pass the parity test, so a star is just as good when you don't watch.
+- Build the [fast model](3D_PHYSICS.md#16-unwatched-games) and pass the parity test, so a star is just as good when you don't watch.
 - Tune the physics until league numbers look like football. The new targets are set at the start of this phase from real league averages: points, completion rate, yards per carry, sacks, turnovers and penalties. Today's 47.5 points and 63.9% completions are a reference, not a target.
 - Tune physical causes only (grip, reaction, strength). Adding a hidden bonus to hit a number is not allowed.
 - Play 50 games side by side on the old and new engines, then make the new engine the default, shown in 2D if the 3D field is not ready, and remove the old resolver.
@@ -385,9 +395,11 @@ A **director** decides what goes on air. It reads the game's events, picks the n
 | Red zone, third down | Conversion rates, team tendency, crowd build |
 | **End of quarter** | Bug turns over, teams really **switch ends**, quarter summary, scores around the league, next quarter opens on the wind and the situation |
 | **Two-minute warning** | Full stop: own title, both teams' timeouts, win probability, what the trailing team needs, each quarterback's record in this spot. The bug then switches to its two-minute look with a larger clock |
-| **Halftime** | Teams leave the field, studio-style show: score by quarter, team stats, top performers, three best plays replayed, other games, then adjustments for coaches |
+| **Halftime** | Teams leave the field, studio-style show: score by quarter, team stats, top performers, three best plays replayed, impact player, playoff race, other games, then adjustments for coaches |
 | Second half | Adjustments each coach made, return kickoff |
-| Timeout, injury, review | Reason, sideline shot, and for reviews the exact close-up of the ruling with its margin |
+| Timeout, injury | Reason, sideline shot, expected return |
+| **Review** | Red flag or booth buzz, best angles in slow motion, freeze on the deciding instant with the foot, ball and line marked, then the referee's ruling |
+| New drive | Drive starter: the last big moment replayed, then what this team needs |
 | Turnover, momentum swing | Points off turnovers, win-probability jump |
 | Overtime | Rules card, new coin toss |
 | Final | Final score, player of the game with highlights, full stats, what it means for the standings |
@@ -397,17 +409,21 @@ A **director** decides what goes on air. It reads the game's events, picks the n
 - **Cameras:** cuts between kickoff, sideline, end zone, sky, bench and crowd. Never during a throw.
 - **Sound:** crowd that follows the situation, whistles, pads, public address, music stings. Commentary stays as captions with an optional browser voice.
 - **Your control:** skip any segment with one key. Settings: Full, Short, Off. Reduced motion uses cuts and fades.
+- **Quick mode** keeps the camera on the field while you pick a play, so nothing cuts away between snaps.
+- **Small living details:** loose mouthguards, shifting helmets, sleeves and flags that move, dirt and sweat that build up, breath in the cold, field that wears down.
+- **Team traditions:** each club gets its own run-out and touchdown celebration in the stadium.
 - Skipping never changes the clock or the result.
 
 **Done when:** every row above appears in a scripted test game for coaches and watchers; no graphic covers the ball or shows a result early in 200 games; every number matches the box score; the full set adds no more than 6 minutes to a watched game, and Short no more than 2; every segment has a screenshot test at three sizes.
 
 ### Phase 12: Holidays, weather and championship packages
 
-Themes change colour, trim, wipes, on-field marks, sound and the Phase 11 segments. They never move information.
+Themes change colour, trim, wipes, on-field marks, sound and the Phase 11 segments. They never move information. **Every package is a complete set:** intro, scorebug, quarter banner, touchdown wipe, replay wipe, music, stadium dressing, crowd and menu backdrop.
 
 | Package | When it appears | Treatment |
 |---|---|---|
 | Regular season | Default | Light plate, team colours |
+| Halloween | The week containing October 31 (8 or 9) | Deep orange on black, fog wipe |
 | Thanksgiving | The real date: week 12 or 13 depending on the year | Harvest copper and wheat trim, leaf wipe |
 | Christmas | The week containing December 25 (16 or 17) | Pine and deep red, frost edge, light string along the ticker |
 | St. Patrick's Day | See below | Kelly green and brass, clover wipe |
@@ -421,20 +437,37 @@ Themes change colour, trim, wipes, on-field marks, sound and the Phase 11 segmen
 
 **Done when:** automatic picks are tested for 2026 to 2040; every package passes the contrast check for all 32 teams; each championship animation can be skipped.
 
-### Phase 13: Franchise hub and living league
+### Phase 13: Menus and franchise UI, rebuilt
+*Fixes M9. Full detail: [presentation spec](3D_PRESENTATION.md). Modelled on your five franchise screenshots.*
 
-*Based on EA's Madden 27 article. That page describes systems but has no interface screenshots, so the layout here is our own.*
+The whole interface outside the game is rewritten, not restyled.
 
-**13a. Layout**
-- Hub becomes a weekly desk: next opponent, decisions waiting, league news. The 13 side-menu items group into **Week, Roster, League, Staff and Playbook**.
-- **Roster center**: roster, depth chart, free agency, scouting and trades as tabs around one shared player table and side card, instead of separate pages.
-- News Center with filters (my team, trades, draft, injuries), and a score ticker on every screen.
+- **One stadium, one camera.** Menus sit inside your team's 3D stadium. Tabs move the camera: midfield, tunnel, locker room, high above the bowl, press box.
+- Five top tabs replace 13 side-menu pages: **Gameday, Week, Roster, League, Coach**. News ticker and key hints on every screen.
+- New Gameday matchup, action cards, roster home, depth chart in formation, and full player page.
+- **Generated 3D portraits** for every player, matching his model on the field.
+- About 25 designed animations, from a rating roll to draft night and raising the title banner.
 
-**13b. Systems**
+Built in this order, each approved by you in motion before the next:
+
+| Step | What |
+|---|---|
+| 13a | Motion system, frame, tabs, ticker, still backdrop |
+| 13b | Gameday, then Week |
+| 13c | Roster home, depth chart, player page, portraits |
+| 13d | Contracts, trades, free agency, draft night |
+| 13e | League, news center, weekly recap, awards |
+| 13f | Live 3D stadium backdrop and the flight to kickoff (needs Phase 8) |
+
+**Done when:** every action in today's menus exists in the new ones; the [checks in the spec](3D_PRESENTATION.md#7-checks) pass; the old screens are deleted.
+
+### Phase 14: Living league systems
 
 | Madden 27 idea | Here |
 |---|---|
 | Emergent actions | 2 to 4 real decisions a week drawn from actual state (snaps, contract, losses), each with visible stakes. Replaces fixed press questions |
+| Upgrades | Players earn progress from practice and games. You choose which ratings to raise, within their potential |
+| Moods and goals | Each player has a focus (winning, money, playing time, awards) and a visible mood. You can talk to him, set goals or name him captain |
 | Delegation | Hand a decision to staff and preview their plan first |
 | Player personas | A few traits per player that drive contract talks, morale and role requests |
 | Coordinators with identity | Scheme and tendencies feed the Phase 4 AI. Good ones get hired away |
@@ -449,7 +482,7 @@ Existing cap, tags, trades, draft, recap and negotiation systems are kept and co
 
 **Done when:** old saves load, with tests for each past version; a 10-season simulation keeps cap, rosters and win spread healthy; every weekly decision changes something you can see.
 
-### Phase 14: Release
+### Phase 15: Release
 
 - Add licence notices for Jolt, three.js and Saira.
 - Full accessibility, performance and phone pass. Chrome, Firefox and Safari.
@@ -474,8 +507,9 @@ Routed through `dutch-master-skill-router`. `dtch-plan-and-delegate` wraps every
 | 10 | `incredibly-pretty-websites` | `impeccable` (layout), `dtch-unslop`, `dtch-ui-ux-studio` (keyboard and accessibility tests) | Lead: art renderer. Helper: tabs and input |
 | 11 | `incredibly-pretty-websites` | `motionsites-web-builder` (pregame and halftime opens), `dataviz` (stat graphics), `impeccable` (animate) | Lead: director. Helpers: one segment group each |
 | 12 | `dtch-dutch-designer` | `motionsites-web-builder` (championship intro), `impeccable` | One helper per two packages, after the lead builds the first |
-| 13 | `incredibly-pretty-websites` | `dtch-ui-ux-studio`, `dtch-unslop`, `design:ux-copy` | Lead: systems and saves. Helpers: one screen each |
-| 14 | `impeccable` (audit) | `design:accessibility-review`, `scrolltide-ai-studio` (only if the launcher page gets a scroll feature) | Lead |
+| 13 | `incredibly-pretty-websites` | `impeccable` (animate, layout), `dtch-ui-ux-studio` (keyboard and accessibility tests), `motionsites-web-builder` (scene openings), `dtch-unslop`, `design:ux-copy` | Lead: motion system, frame, Gameday. Helpers: one screen each after that |
+| 14 | `dtch-plan-and-delegate` | `code-review`, `design:ux-copy` | Lead: systems and saves. Helpers: tests and events |
+| 15 | `impeccable` (audit) | `design:accessibility-review`, `scrolltide-ai-studio` (only if the launcher page gets a scroll feature) | Lead |
 
 One visual direction (section 4) applies to every phase. Support skills find faults or add ideas; they do not restyle.
 
@@ -489,11 +523,14 @@ One visual direction (section 4) applies to every phase. Support skills find fau
 | Phones are too slow | Plays are computed ahead. If the first play runs long, the walk to the line covers it. 2D view needs no 3D power |
 | Jolt's web package is maintained by a small team | Exact version pinned, one file touches it, Rapier is the tested fallback |
 | Abilities or trick plays become unbeatable | Win-rate and repeat-use limits are pass or fail tests |
-| Scope | Each phase ends in something usable. Phases 0, 9 and 10 improve the game even if physics fails Phase 1, though the picker would then use the old engine's play data |
+| Scope | Each phase ends in something usable. Phases 0, 9, 10 and 13 improve the game even if physics fails Phase 1, though the picker would then use the old engine's play data |
+| So much animation that menus feel slow | Input always interrupts, long scenes shorten after the first time, and response time is a pass or fail test |
 | Saves break | Every format carries a version, and old readers are kept |
 
-## 8. Open questions
+## 8. Decided
 
-1. **Overturned catches.** Default: a review can still overturn a catch, shown as an official ruling and never by replaying a different ending. The stricter option is that catches can never be overturned.
-2. **Play calling.** Default: you call plays and do not control players. If "cannot play yet" also means no play calling, the picker ships in watch-only form showing each coordinator's choice.
-3. **Franchise screenshot.** Two images arrived, the picker and gameplay. If there is a third, it should guide Phase 13a.
+| Question | Your answer | Where |
+|---|---|---|
+| Can a review overturn a catch? | Yes, with a real process | [Review system](3D_PHYSICS.md#12-officials-and-replay-review) |
+| What does "cannot play yet" mean? | No controlling players. Play calling is in | Scope, Phase 10 |
+| Franchise reference | Five screenshots, full rewrite, heavy animation | Phase 13, [presentation spec](3D_PRESENTATION.md) |

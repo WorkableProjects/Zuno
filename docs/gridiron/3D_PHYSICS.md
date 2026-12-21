@@ -165,7 +165,7 @@ This is the rule you asked for first, so it is the strictest part.
 1. The receiver tracks the ball and commits hands to a predicted point, with an error set by `cat`.
 2. The ball enters the catch zone. The grab succeeds if grip strength beats the force needed to stop the ball. One hand, bad angle, high speed, contact and rain all lower grip.
 3. Fail: it bounces off the hands as a real ball and can be tipped and intercepted.
-4. Both players grip it: **contested**. Stronger grip and position win. A tie goes to the offense.
+4. Both players grip it: **contested**. Stronger grip and position win. A true tie goes to the offense, as in the rulebook.
 
 **Completing it.** Control, then two feet or another body part down in bounds, then time to make a football move. Losing it before that is a drop, shown as a drop.
 
@@ -191,9 +191,56 @@ This is the rule you asked for first, so it is the strictest part.
 | Field goal | The ball crosses the plane between the posts, above the bar |
 | First down | Spot of the ball at the end of forward progress |
 
-Close calls are stored with their margin, which is what a review and a coach's challenge look at.
+These are the **facts** of the play. Officials do not see them directly, as the next section explains.
 
-## 12. Every rating does one physical job
+## 12. Officials and replay review
+
+A review needs two things: a call that can be wrong, and evidence that can prove it. Today neither exists, and a 45% dice roll decides.
+
+**Step 1: what happened.** Physics records the exact facts of every catch: when control began, when each foot or body part touched, how far from the line, whether the ball touched the ground, and when it came loose.
+
+**Step 2: what the official saw.** Seven officials stand at real positions. Each has a sight line and a reaction delay. A clear view of a clear play is always called right. A blocked view, a fast play or a margin of a few centimetres can produce a wrong call. **Mistakes come from the view, not from a dice roll.** Whatever is called stands as the ruling on the field.
+
+**Step 3: who asks for the review.** Following the [2026 NFL rulebook](https://static.www.nfl.com/image/upload/fl_attachment/league/tqivdkzt9mu6wdgsh1ku.pdf), Rule 15:
+
+| | Rule |
+|---|---|
+| Coach's challenge | Two per game, a third if at least one succeeds. Needs a timeout, and costs it if the call is not changed. Must come before the next snap |
+| Booth only | After each two-minute warning, all of overtime, scores, tries, interceptions, fumbles lost, failed fourth downs |
+| Can be reviewed | Catch or no catch, in or out, ball on the ground, goal line, first down, down by contact, pass or fumble, too many players |
+
+**You decide** whether to throw the flag. You see the replay angles, not the answer. Your coordinator gives an opinion, and his rating affects how good it is. AI coaches judge the same evidence.
+
+**Step 4: the evidence.** Each broadcast camera is checked for whether it really sees the deciding instant, and how clearly. The rulebook standard is "clear and obvious video evidence".
+
+| Facts vs. call | Evidence | Ruling |
+|---|---|---|
+| Call was right | Clear | **Confirmed** |
+| Either | Not clear enough | **Stands** |
+| Call was wrong | Clear | **Overturned** |
+
+There is no random step. The same play always gets the same ruling.
+
+**Step 5: the ruling.** The referee's announcement gives the reason in plain words: "The receiver's second foot was out of bounds. Incomplete pass."
+
+- The game goes back to the state before the snap and applies the corrected call **once**: down, spot, clock, score, stats, timeouts.
+- Incomplete changed to a catch: the ball goes where control and the second foot came together. No extra yards, as the rulebook says.
+- The play is never animated again with another ending. You saw one event, and the replay shows that same event.
+- Until a ruling is made, scores show as "under review" and the next snap is locked.
+
+**What a catch needs** (Rule 8-1-3): control before the ball hits the ground, both feet or another body part down in bounds, then a football act or enough time to make one. A receiver who goes to the ground before that must keep the ball.
+
+**The promise to you:** a catch that truly met those three conditions can **never** be overturned. It can only be taken away when the recorded play shows it was not a catch.
+
+| Test | Pass mark |
+|---|---|
+| True catches overturned, 20,000 reviews | 0 |
+| Same play reviewed twice | Same ruling |
+| Overturned plays where the replay shows the reason | 100% |
+| State after a ruling | Matches a game where the call was right the first time, apart from timeouts, challenges and clock rules |
+| Clear view, clear play called wrong | 0 |
+
+## 13. Every rating does one physical job
 
 | Rating | Physical effect |
 |---|---|
@@ -216,7 +263,7 @@ Close calls are stored with their margin, which is what a review and a coach's c
 
 A test changes one rating at a time and checks that the matching physical number moves and that results follow.
 
-## 13. Guard rails
+## 14. Guard rails
 
 | Danger | Guard |
 |---|---|
@@ -230,7 +277,7 @@ A test changes one rating at a time and checks that the matching physical number
 
 **Debug view** (developer setting): bodies, joints, forces, vision cones, intents and the event list, with step-by-step scrubbing. Any play can be exported as a seed and reopened.
 
-## 14. Tests
+## 15. Tests
 
 | Test | Pass mark |
 |---|---|
@@ -246,7 +293,7 @@ A test changes one rating at a time and checks that the matching physical number
 | Step cost, 22 players | Under 4 ms on the reference laptop, average |
 | Failed plays | Under 1 in 10,000, and each becomes a test |
 
-## 15. Unwatched games
+## 16. Unwatched games
 
 A full game is about 150 plays, so physics would take roughly 5 minutes per game and over an hour for a league week. Unwatched games therefore use a **fast model** built from the physics engine:
 
