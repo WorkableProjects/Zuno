@@ -38,8 +38,11 @@ import { GridironPlay } from "../games/gridiron/GridironPlay";
 import { TIDEWATER_TYPE, blankTidewaterFile, type TidewaterFile } from "../game-files/schema/tidewater";
 import { TidewaterPlay } from "../games/tidewater/TidewaterPlay";
 import { KITHWARD_TYPE, blankKithwardFile, type KithwardFile } from "../game-files/schema/kithward";
+import { UPCYCLE_TYPE, blankUpcycleFile, type UpcycleFile } from "../game-files/schema/upcycle";
 // Kithward is a large solo game; its chunk loads only when it is opened.
 const KithwardPlay = lazy(() => import("../games/kithward/KithwardPlay").then((m) => ({ default: m.KithwardPlay })));
+// UPCYCLE is a large solo game too; its chunk loads only when it is opened.
+const UpcyclePlay = lazy(() => import("../games/upcycle/UpcyclePlay").then((m) => ({ default: m.UpcyclePlay })));
 import type { RpgSettings } from "../game-files/schema/rpg";
 import { HEADBANDS_TYPE, blankHeadbandsFile, type HeadbandsFile } from "../game-files/schema/headbands";
 import { JEOPARDY_TYPE, type JeopardyFile } from "../game-files/schema/jeopardy";
@@ -107,7 +110,8 @@ type Screen =
   | { name: "ai"; gameType: string }
   | { name: "gridiron"; file: GridironFile }
   | { name: "tidewater"; file: TidewaterFile }
-  | { name: "kithward"; file: KithwardFile };
+  | { name: "kithward"; file: KithwardFile }
+  | { name: "upcycle"; file: UpcycleFile };
 
 function backdropForGame(game: LoadedGame): BackdropSpec {
   const { metadata, appearance } = game.file;
@@ -137,6 +141,7 @@ function backdropTheme(screen: Screen, tileGameType: string): SoundTheme {
   if (screen.name === "gridiron") return "gridiron";
   if (screen.name === "tidewater") return "tidewater";
   if (screen.name === "kithward") return "kithward";
+  if (screen.name === "upcycle") return "upcycle";
   if (screen.name === "partyLocal") return pick(screen.file.gameType);
   if (screen.name.startsWith("party")) return pick(partyByKind((screen as { kind: PartyKind }).kind).gameType);
   return "headbands";
@@ -177,6 +182,8 @@ function playingNow(screen: Screen): { gameType: string; online: boolean } | nul
       return { gameType: "tidewater", online: false };
     case "kithward":
       return { gameType: "kithward", online: false };
+    case "upcycle":
+      return { gameType: "upcycle", online: false };
     case "partyOnline":
       return { gameType: partyByKind(screen.kind).gameType, online: true };
     default:
@@ -410,6 +417,7 @@ export function App() {
       else if (file.gameType === GRIDIRON_TYPE) push({ name: "gridiron", file: file as GridironFile });
       else if (file.gameType === TIDEWATER_TYPE) push({ name: "tidewater", file: file as TidewaterFile });
       else if (file.gameType === KITHWARD_TYPE) push({ name: "kithward", file: file as KithwardFile });
+      else if (file.gameType === UPCYCLE_TYPE) push({ name: "upcycle", file: file as UpcycleFile });
       else push({ name: "setup", game: game as LoadedGame<JeopardyFile> });
     },
     [push],
@@ -461,6 +469,7 @@ export function App() {
   else if (screen.name === "gridiron") backdrop = backdropForGame({ file: screen.file, filename: "gridiron", text: "", warnings: [] });
   else if (screen.name === "tidewater") backdrop = backdropForGame({ file: screen.file, filename: "tidewater", text: "", warnings: [] });
   else if (screen.name === "kithward") backdrop = backdropForGame({ file: screen.file, filename: "kithward", text: "", warnings: [] });
+  else if (screen.name === "upcycle") backdrop = backdropForGame({ file: screen.file, filename: "upcycle", text: "", warnings: [] });
   else if (screen.name === "rpgJoin") backdrop = backdropForGame({ file: blankRpgFile(), filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "partyLocal") backdrop = backdropForGame({ file: screen.file, filename: "local", text: "", warnings: [] });
   else if (screen.name === "rpgLobby" || screen.name === "rpgOnline" || screen.name === "rpgLocal") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
@@ -534,7 +543,7 @@ export function App() {
               key={screen.gameType}
               gameType={screen.gameType}
               onBack={() => pop(`game:${screen.gameType}`)}
-              onLoad={(gameType) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : gameType === KITHWARD_TYPE ? { name: "kithward", file: blankKithwardFile() } : { name: "import", gameType })}
+              onLoad={(gameType) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : gameType === KITHWARD_TYPE ? { name: "kithward", file: blankKithwardFile() } : gameType === UPCYCLE_TYPE ? { name: "upcycle", file: blankUpcycleFile() } : { name: "import", gameType })}
               onBuild={(gameType) => toBuilder(gameType)}
               onJoin={lobbiesAvailable() ? () => push({ name: "hbJoin", code: null }) : undefined}
               onHostOnline={
@@ -701,6 +710,11 @@ export function App() {
       {screen.name === "kithward" && (
         <Suspense fallback={<p className="kw-loading" role="status">Opening Kithward…</p>}>
           <KithwardPlay key={stack.length} file={screen.file} onExit={home} />
+        </Suspense>
+      )}
+      {screen.name === "upcycle" && (
+        <Suspense fallback={<p className="up-loading" role="status">Opening UPCYCLE…</p>}>
+          <UpcyclePlay key={stack.length} file={screen.file} onExit={home} />
         </Suspense>
       )}
       {screen.name === "liarPlay" && <LiarGame key={stack.length} file={screen.game.file} names={screen.names} options={screen.options} onAgain={pop} onExit={exitGame} />}

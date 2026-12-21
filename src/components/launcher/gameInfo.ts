@@ -15,6 +15,19 @@ export interface GameInfo {
 }
 
 export const GAME_INFO: Record<string, GameInfo> = {
+  upcycle: {
+    shot: "Act 1, Street Hustle: one floor in focus, the Act Rail on the left and the supply ribbon on the right.",
+    players: "1",
+    mode: "One screen",
+    length: "20–30+ hours",
+    rules: [
+      { heading: "Scavenge", points: ["Start manual in every Act with tongs, mallets, stamps and magnets. Heavy physics tools clear whole rooms later."] },
+      { heading: "Escalate", points: ["Unlock five industries per Act across ten tiers, from soda cans and rubber ducks to Dyson mirrors and Hawking arbitrage."] },
+      { heading: "Automate", points: ["Link helper bots with one click to haul piles and feed hoppers. Every cleared Act becomes a permanent passive engine."] },
+      { heading: "Liquidate", points: ["Ride rare anomaly jackpots, alloy heat bands and market bubbles. Time your cash-out before the market buries your office."] },
+      { heading: "Saves & NG+", points: ["Three browser save slots with .json export. Finishing Industry 50 unlocks Smuggled Tool NG+."] },
+    ],
+  },
   kithward: {
     shot: "Pim challenges you on Mill Run: every move shows its affinity, Verve cost and power, ▲ marks a strong hit, and the weather is on the HUD.",
     gallery: [

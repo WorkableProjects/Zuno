@@ -6,6 +6,7 @@ import { BLACKJACK_TYPE, DRAWIT_TYPE, FEUD_TYPE, validateBlackjack, validateDraw
 import { GRIDIRON_TYPE, validateGridiron, type GridironFile } from "../game-files/schema/gridiron";
 import { TIDEWATER_TYPE, validateTidewater, type TidewaterFile } from "../game-files/schema/tidewater";
 import { KITHWARD_TYPE, validateKithward, type KithwardFile } from "../game-files/schema/kithward";
+import { UPCYCLE_TYPE, validateUpcycle, type UpcycleFile } from "../game-files/schema/upcycle";
 import { JEOPARDY_TYPE, countClues, validateJeopardy, type JeopardyFile } from "../game-files/schema/jeopardy";
 
 /**
@@ -326,6 +327,34 @@ const engines: GameEngine[] = [
         ["Saved apprentice", k ? "Yes" : "No"],
         ["Seals", k?.seals ?? "-"],
         ["Fieldbook", k?.fieldbook ? Object.keys(k.fieldbook).length : 0],
+      ];
+    },
+    listing: () => null,
+  },
+  {
+    gameType: UPCYCLE_TYPE,
+    title: "UPCYCLE",
+    description: "Start with a bent penny in a rainy alley and climb 50 industries across 10 Acts to the edge of space. Automate every floor, ride the market bubbles, and liquidate the entire universe.",
+    schemaVersions: [1],
+    hasBuilder: false,
+    appearance: { accentColor: "#C8955A", backgroundPreset: "horizon" },
+    font: { id: "alfa-slab-one", family: "Alfa Slab One" },
+    validate: validateUpcycle as GameEngine["validate"],
+    artwork: null,
+    players: "solo",
+    sampleFile: "upcycle.zuno.json",
+    fileHolds: "a saved run",
+    buildTitle: "UPCYCLE save",
+    summarize: (f) => {
+      const k = (f as UpcycleFile).content.save as { unlockedActs?: number } | null;
+      return k ? `Saved run · Act ${k.unlockedActs ?? 1}` : "Three save slots";
+    },
+    stats: (f) => {
+      const k = (f as UpcycleFile).content.save as { unlockedActs?: number; clearedActs?: unknown[]; equity?: number } | null;
+      return [
+        ["Saved run", k ? "Yes" : "No"],
+        ["Act", k?.unlockedActs ?? "-"],
+        ["Equity", k?.equity ?? 0],
       ];
     },
     listing: () => null,

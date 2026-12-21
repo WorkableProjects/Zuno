@@ -1,0 +1,16 @@
+/* Phase 6 floor progression: level, XP, ceiling, re-tune and upgrades (inside the floor card). */
+.up-prog { display: grid; gap: 8px; padding: 12px; border-radius: 10px; background: rgba(8, 10, 16, 0.45); border: 1px solid rgba(237, 230, 218, 0.08); }
+.up-prog-head { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.up-prog-level { font-family: var(--font-display); font-size: 15px; }
+.up-prog-xp { position: relative; height: 8px; border-radius: 4px; background: rgba(237, 230, 218, 0.1); overflow: hidden; }
+.up-prog-xp i { position: absolute; inset: 0 auto 0 0; background: var(--up-act); }
+.up-prog-cap { margin: 0; font-size: 12px; color: var(--up-muted); }
+.up-retune { --btn-bg: var(--up-act); --btn-text: #0d111a; min-height: 44px; }
+.up-upgrades { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 6px; align-items: center; }
+.up-upgrade { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(237, 230, 218, 0.12); background: rgba(237, 230, 218, 0.03); color: inherit; font-size: 12px; cursor: pointer; }
+.up-upgrade small { color: var(--up-muted); }
+.up-upgrade:hover:not(:disabled) { background: rgba(237, 230, 218, 0.08); }
+.up-upgrade:active:not(:disabled) { transform: translateY(1px); }
+.up-upgrade:disabled { cursor: default; opacity: 0.6; }
+.up-points { font-size: 12px; color: var(--up-act); padding: 0 4px; white-space: nowrap; }
+@media (max-width: 640px) { .up-upgrades { grid-template-columns: repeat(3, 1fr); } .up-points { grid-column: 1 / -1; } }

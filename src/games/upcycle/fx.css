@@ -1,0 +1,89 @@
+/* UPCYCLE unlock bursts, Universal Liquidation and the achievements list. transform/opacity only. */
+.up-fx, .up-fx-finale { position: fixed; inset: 0; z-index: 30; pointer-events: none; display: grid; place-items: center; overflow: hidden; color: var(--up-ink); }
+.up-fx-card {
+  position: relative; padding: 14px 28px; border-radius: 12px; background: #151a26;
+  border: 2px solid var(--up-act); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  font-family: var(--up-mono); text-align: center;
+}
+.up-fx-label { font-size: 18px; letter-spacing: 0.02em; }
+.up-fx i { position: absolute; left: 50%; top: 50%; display: block; }
+.up-fx-reduced .up-fx-label { padding: 10px 20px; border-radius: 10px; background: #151a26; animation: up-fx-fade 0.4s ease both; }
+@keyframes up-fx-fade { 0% { opacity: 0; } 30%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* tier 1: card pop, dust, stamp */
+.up-fx-t1 .up-fx-card { animation: up-fx-pop 1.1s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes up-fx-pop { 0% { transform: scale(0.4) rotate(-6deg); opacity: 0; } 25% { transform: scale(1.12) rotate(0); opacity: 1; } 40% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }
+.up-fx-dust { width: 8px; height: 8px; border-radius: 50%; background: rgba(237, 230, 218, 0.5); animation: up-fx-dust 0.9s ease-out 0.15s both; }
+@keyframes up-fx-dust { from { opacity: 0.9; transform: rotate(var(--a)) translateX(20px); } to { opacity: 0; transform: rotate(var(--a)) translateX(90px) scale(1.8); } }
+
+/* tier 2: hydraulic slam, sparks, steam, beam */
+.up-fx-t2 .up-fx-card { animation: up-fx-slam 1.3s cubic-bezier(.7, 0, .3, 1) both; }
+@keyframes up-fx-slam { 0% { transform: translateY(-60vh); opacity: 1; } 28% { transform: translateY(0) scale(1.06); } 36% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
+.up-fx-spark { width: 3px; height: 14px; background: #FFC857; animation: up-fx-spark 0.7s ease-out 0.36s both; }
+@keyframes up-fx-spark { from { opacity: 1; transform: rotate(var(--a)) translateY(-10px); } to { opacity: 0; transform: rotate(var(--a)) translateY(-130px); } }
+.up-fx-steam { width: 30px; height: 30px; border-radius: 50%; background: rgba(237, 230, 218, 0.22); margin-left: var(--x); animation: up-fx-steam 0.9s ease-out 0.4s both; }
+@keyframes up-fx-steam { from { opacity: 0.7; transform: translateY(0) scale(0.6); } to { opacity: 0; transform: translateY(-90px) scale(2); } }
+.up-fx-beam { position: absolute; bottom: 0; left: 50%; width: 4px; height: 100%; margin-left: -2px; background: linear-gradient(to top, var(--up-act), transparent); transform-origin: bottom; animation: up-fx-beam 1.1s ease-out 0.3s both; }
+@keyframes up-fx-beam { from { transform: scaleY(0); opacity: 1; } to { transform: scaleY(1); opacity: 0; } }
+
+/* tier 3: micro hit-stop, ripple, circuit */
+.up-fx-t3 .up-fx-card { animation: up-fx-hit 1.2s steps(1, end) both, up-fx-glow 1.2s ease both; }
+@keyframes up-fx-hit { 0% { transform: scale(1.15); opacity: 0; } 8% { transform: scale(1.15); opacity: 1; } 18% { transform: scale(1); } 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes up-fx-glow { 0%, 100% { box-shadow: 0 0 0 rgba(0, 0, 0, 0); } 30% { box-shadow: 0 0 36px var(--up-act); } }
+.up-fx-ring { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--up-act); animation: up-fx-ripple 1s ease-out 0.1s both; }
+@keyframes up-fx-ripple { from { opacity: 0.9; transform: scale(0.3); } to { opacity: 0; transform: scale(5); } }
+.up-fx-circuit { position: absolute; width: min(70vw, 520px); height: 80px; fill: none; stroke: var(--up-act); stroke-width: 1.5; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px var(--up-act)); }
+.up-fx-circuit path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: up-fx-trace 0.9s ease-out 0.1s forwards, up-fx-fade 1.2s ease both; vector-effect: non-scaling-stroke; }
+@keyframes up-fx-trace { to { stroke-dashoffset: 0; } }
+
+/* tier 4: vignette, orbital rings, gold leaf */
+.up-fx-vignette { position: absolute; inset: 0; background: radial-gradient(circle, transparent 20%, rgba(8, 7, 12, 0.88) 90%); animation: up-fx-fade 1.9s ease both; }
+.up-fx-t4 .up-fx-card { border-color: #E8C25A; animation: up-fx-pop 1.9s cubic-bezier(.2, 1.4, .4, 1) both; }
+.up-fx-t4 .up-fx-ring { border-color: #E8C25A; width: 160px; height: 160px; animation: up-fx-orbit 1.6s ease-out 0.1s both; }
+.up-fx-t4 .up-fx-ring2 { animation-delay: 0.45s; }
+@keyframes up-fx-orbit { from { opacity: 1; transform: scale(0.3) rotateX(65deg); } to { opacity: 0; transform: scale(6) rotateX(65deg); } }
+.up-fx-leaf, .up-fx-debris { top: -20px; left: var(--x); width: 10px; height: 14px; background: #E8C25A; animation: up-fx-fall 1.5s ease-in both; }
+.up-fx-debris { width: 7px; height: 7px; background: #4A4650; }
+@keyframes up-fx-fall { from { opacity: 1; transform: translateY(0) rotate(0); } to { opacity: 0; transform: translateY(105vh) rotate(var(--r)); } }
+.up-fx i.up-fx-leaf, .up-fx i.up-fx-debris { left: var(--x); top: -20px; }
+
+/* Universal Liquidation */
+.up-fx-finale { z-index: 40; background: #08070C; animation: up-fx-in 0.5s ease both; }
+@keyframes up-fx-in { from { opacity: 0; } }
+.up-fx-cube { width: min(34vmin, 260px); height: auto; filter: drop-shadow(0 0 28px #E8C25A); animation: up-fx-cube 4s cubic-bezier(.5, 0, .2, 1) both; }
+@keyframes up-fx-cube { 0% { transform: scale(0.05) rotate(-40deg); opacity: 0; } 45% { transform: scale(0.4) rotate(0); opacity: 1; } 75% { transform: scale(1) rotate(180deg); } 100% { transform: scale(1.15) rotate(360deg); } }
+.up-fx-squeeze { position: absolute; inset: 0; background: radial-gradient(circle, #08070C 0%, #08070C 30%, rgba(8, 7, 12, 0) 60%); border: 0 solid #08070C; animation: up-fx-squeeze 2s ease-in both; }
+@keyframes up-fx-squeeze { from { transform: scale(3); opacity: 0.2; } to { transform: scale(1); opacity: 1; } }
+.up-fx-rays { position: absolute; width: 200vmax; height: 200vmax; left: 50%; top: 50%; margin: -100vmax 0 0 -100vmax; background: repeating-conic-gradient(from 0deg, rgba(232, 194, 90, 0.35) 0 4deg, transparent 4deg 16deg); animation: up-fx-rays 4s linear both; }
+@keyframes up-fx-rays { 0%, 40% { opacity: 0; transform: rotate(0) scale(0.2); } 70% { opacity: 0.8; } 100% { opacity: 0; transform: rotate(40deg) scale(1); } }
+.up-fx-final-ring { width: 200px; height: 200px; border-color: #E8C25A; animation: up-fx-ripple 1.2s ease-out 2.7s both; }
+.up-fx-finale-still .up-fx-cube { animation: none; }
+
+/* Achievements list */
+.up-ach-count { margin-left: auto; font-family: var(--up-mono); color: var(--up-muted); }
+.up-ach-close { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--up-line); background: transparent; color: var(--up-ink); cursor: pointer; }
+.up-ach-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.up-ach-item { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--up-line); opacity: 0.6; font-size: 13px; }
+.up-ach-item.is-got { opacity: 1; border-color: var(--up-act); }
+.up-ach-item span, .up-ach-item small { color: var(--up-muted); }
+
+
+/* Trophy tiers: each has a medal shape and a label, never colour alone. */
+.up-ach-tiers { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.up-ach-tier { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--up-line); font-size: 13px; }
+.up-ach-tierline { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--up-muted); }
+.up-ach-medal { width: 12px; height: 12px; flex: none; background: var(--medal); border: 1.5px solid #0d111a; }
+.is-normal { --medal: #b8733e; }
+.is-silver { --medal: #c9ced6; }
+.is-gold { --medal: #e8c25a; }
+.is-emerald { --medal: #2fbf7a; }
+.is-platinum { --medal: linear-gradient(135deg, #f2f5fa, #a9b4c6 55%, #eef1f7); }
+.is-normal .up-ach-medal { border-radius: 50%; }
+.is-silver .up-ach-medal { border-radius: 2px; }
+.is-gold .up-ach-medal { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border: 0; }
+.is-emerald .up-ach-medal { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); border: 0; }
+.is-platinum .up-ach-medal { clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); border: 0; width: 14px; height: 14px; }
+.up-ach-item.is-got.is-silver { border-color: #c9ced6; }
+.up-ach-item.is-got.is-gold { border-color: #e8c25a; }
+.up-ach-item.is-got.is-emerald { border-color: #2fbf7a; }
+.up-ach-item.is-got.is-platinum { border-color: #dfe5ef; }
