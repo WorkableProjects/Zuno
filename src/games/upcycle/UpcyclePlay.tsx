@@ -11,7 +11,7 @@ import { reportEvent } from "../../lib/achievements";
 import { gameFontStyle } from "../gameFont";
 import { ACTS, CONSTELLATION, FLOORS, INDUSTRY_BY_ID, QTE_BY_FLOOR, LEGACY_MAX_RANK, LEGACY_TOOLS, SMUGGLED_TOOLS, TOOLS, industriesOfAct, legacyRankCost, type IndustryDef } from "./upData";
 import type { BuyMode, UpCommand, UpEvent } from "./upCommands";
-import { formatMoney, formatNumber, formatSpoken, totalIncome } from "./upEconomy";
+import { TIME_SCALES, formatMoney, formatNumber, formatSpoken, speedPenalty, totalIncome } from "./upEconomy";
 import { applyOffline, compressionOpen, finaleReady, newSave, step, type OfflineReport } from "./upEngine";
 import { ACHIEVEMENTS, TIERS, TIER_LABEL, checkAchievements, loadAchievements, saveAchievements } from "./upAchievements";
 import { AchievementsPanel } from "./AchievementsPanel";
@@ -416,7 +416,8 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
       const cmds = queue.current;
       queue.current = [];
       const before = saveRef.current;
-      const r = step(before, cmds, due);
+      // Time speed: more engine ticks per wall-clock tick; the engine applies the profit penalty.
+      const r = step(before, cmds, due * (before.timeScale || 1));
       saveRef.current = r.save;
       if (due > 0) dirty.current.passive = true;
       handleEvents(r.events, cmds.some((c) => c.type !== "manualAction"));
@@ -705,6 +706,24 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         <button type="button" className="btn btn-quiet up-icon" onClick={() => openOverlay("achievements")} aria-label={`Achievements, ${Object.keys(achievements).length} of ${ACHIEVEMENTS.length}`}>
           <Award size={16} strokeWidth={1.75} />
         </button>
+        <div className="up-speed" role="group" aria-label="Time speed. Faster time pays less on every profit.">
+          {TIME_SCALES.map((x) => (
+            <button
+              key={x}
+              type="button"
+              className={`up-speed-btn${(s.timeScale || 1) === x ? " is-on" : ""}`}
+              aria-pressed={(s.timeScale || 1) === x}
+              title={x === 1 ? "Normal speed, full profit" : `${x}× time, ${Math.round(speedPenalty(x) * 100)}% of every profit`}
+              onClick={() => {
+                send({ type: "setTimeScale", scale: x });
+                setAnnounce(x === 1 ? "Normal speed, full profit." : `${x} times speed. Profits are ${Math.round(speedPenalty(x) * 100)} percent.`);
+              }}
+            >
+              {x}×
+            </button>
+          ))}
+          {(s.timeScale || 1) > 1 && <span className="up-speed-penalty up-num">−{Math.round((1 - speedPenalty(s.timeScale)) * 100)}% profit</span>}
+        </div>
         <span className={`up-save is-${status}`} role="status">
           {status === "saved" ? "Saved" : status === "saving" ? "Saving…" : status === "unsaved" ? "Unsaved" : "Save failed"}
         </span>

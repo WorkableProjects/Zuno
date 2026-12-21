@@ -15,7 +15,7 @@ import type { UpCommand, UpEvent } from "./upCommands";
 import { COMMAND_TYPES } from "./upCommands";
 import {
   AUTO_LEVEL, EQUITY_BASE, FINALE_EQUITY, MANUAL_RATE_LIMIT, MASS_RATE, MASS_TO_FINALE, OFFLINE_RATE, OFFLINE_STEP_S, QTE_PAY_MULT, TICK_HZ, ceiling, upgradePoints, xpFor, xpNeed,
-  botCost, botSlots, botSlotsUsed, formatMoney, formatNumber, crashLoss, floorIncome, floorTerms, hasSmuggled, hypeActive, hypeCap, hypeGainMult, manualPayout, nextCost, offlineCapS, ownedIndustries, powerSatisfaction, pricedInMass, totalIncome,
+  botCost, botSlots, botSlotsUsed, formatMoney, formatNumber, isTimeScale, speedPenalty, crashLoss, floorIncome, floorTerms, hasSmuggled, hypeActive, hypeCap, hypeGainMult, manualPayout, nextCost, offlineCapS, ownedIndustries, powerSatisfaction, pricedInMass, totalIncome,
 } from "./upEconomy";
 import { equityFor, holding, newMarket, stepMarket } from "./upMarket";
 import { Rng, seedFromString } from "./upRng";
@@ -70,6 +70,7 @@ export function newSave(slotId: 1 | 2 | 3, createdAt: string, seed = seedFromStr
     craneWindow: [0, 0],
     finished: false,
     stats: { manualActions: 0, anomaliesClaimed: 0, liquidations: 0, crashes: 0, offlineSeconds: 0, actReachedTick: { "1": 0 } },
+    timeScale: 1,
   };
   // Rungs already true at the start (floor 1 unlocked) are not announced.
   while (save.microMilestoneCursor < MILESTONES.length && rungDone(save, MILESTONES[save.microMilestoneCursor])) save.microMilestoneCursor++;
@@ -157,6 +158,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
         events.push({ type: "milestone", id: `level_${String(d.g).padStart(2, "0")}_${st.level}` });
       }
       if (d.act === 3 && c.meta?.heatRun) s.meters.purity = Math.min(1, s.meters.purity + 0.1 * Math.max(0, c.meta.heatRun));
+      pay *= speedPenalty(s.timeScale);
       if (c.meta?.overheat) {
         pay *= 0.75;
         s.locks[d.id] = s.tick + 3 * TICK_HZ;
@@ -245,6 +247,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       if (s.unlockedActs < 7) return warn(events, "The market opens in Act 7.");
       if (m.phase === "cooldown" || m.phase === "crash") return warn(events, "The market is resetting.");
       if (!(m.position > 0)) return warn(events, "No position to liquidate.");
+      // The position was earned with the time-speed penalty already applied; it is not applied twice.
       const value = clamp(m.position * m.index, events, "Liquidation");
       addCoins(s, value, events);
       s.equity = clamp(s.equity + equityFor(value, EQUITY_BASE), events, "Equity");
@@ -309,6 +312,11 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       st.upgrades[c.track] += 1;
       return;
     }
+    case "setTimeScale": {
+      if (!isTimeScale(c.scale)) return warn(events, "Time speed must be 1×, 2×, 5×, 10× or 100×.");
+      s.timeScale = c.scale;
+      return;
+    }
     case "selectAct": {
       if (!Number.isInteger(c.act) || c.act < 1 || c.act > s.unlockedActs) return warn(events, "That Act isn't unlocked.");
       s.currentAct = c.act;
@@ -320,7 +328,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
 }
 
 function claim(s: UpSave, a: UpSave["anomalies"]["active"][number], events: UpEvent[]) {
-  const amount = clamp(a.multiple * totalIncome(s), events, "Anomaly payout");
+  const amount = clamp(a.multiple * totalIncome(s) * speedPenalty(s.timeScale), events, "Anomaly payout");
   addCoins(s, amount, events);
   s.anomalies.active = s.anomalies.active.filter((x) => x.id !== a.id);
   s.stats.anomaliesClaimed++;
@@ -447,7 +455,7 @@ function stepCore(save: UpSave, commands: UpCommand[], dtTicks: number, opt: Ste
       const t = floorTerms(s, d); // cross-floor terms inside read s.prevTickRates (still last tick's)
       const r = clamp(floorIncome(s, d, t), events, `${d.name} rate`);
       rates[d.id] = r;
-      const earned = r * dtS * rateMult;
+      const earned = r * dtS * rateMult * (opt.offline ? 1 : speedPenalty(s.timeScale));
       if (d.produces) s.resources[d.produces] = clamp(s.resources[d.produces] + st.owned * dtS * rateMult, events, d.produces);
       if (s.compressedActs.includes(d.act)) mass += earned / MASS_RATE;
       else if (d.act === 7 && holdingNow) held += earned;

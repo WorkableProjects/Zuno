@@ -88,6 +88,8 @@ export function validateUpSave(raw: unknown): LoadOutcome {
   s.constellationPoints = num(r.constellationPoints, 0, "Constellation points", { int: true });
   s.microMilestoneCursor = num(r.microMilestoneCursor, 0, "Milestone cursor", { int: true, hi: MILESTONES.length });
   s.finished = r.finished === true;
+  s.timeScale = [1, 2, 5, 10, 100].includes(r.timeScale as number) ? (r.timeScale as number) : 1;
+  if (r.timeScale !== undefined && s.timeScale !== r.timeScale) w.push("The time speed was invalid; set to 1×.");
 
   // Industries.
   if (isObj(r.industries)) {

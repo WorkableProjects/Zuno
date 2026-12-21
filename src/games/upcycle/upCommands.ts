@@ -22,7 +22,8 @@ export type UpCommand =
   | { type: "compressAct"; act: number }
   | { type: "selectAct"; act: number }
   | { type: "retuneFloor"; industryId: string }
-  | { type: "buyFloorUpgrade"; industryId: string; track: UpgradeTrack };
+  | { type: "buyFloorUpgrade"; industryId: string; track: UpgradeTrack }
+  | { type: "setTimeScale"; scale: number };
 
 export type UpEvent =
   | { type: "income"; amount: number; sourceId: string }
@@ -34,6 +35,6 @@ export type UpEvent =
 
 export const COMMAND_TYPES: readonly UpCommand["type"][] = [
   "manualAction", "buyFloor", "assignBot", "buyLegacyTool", "buyConstellation", "liquidateMarket",
-  "triggerUniversalLiquidation", "claimAnomaly", "startNgPlus", "compressAct", "selectAct", "retuneFloor", "buyFloorUpgrade",
+  "triggerUniversalLiquidation", "claimAnomaly", "startNgPlus", "compressAct", "selectAct", "retuneFloor", "buyFloorUpgrade", "setTimeScale",
 ];
 export const EVENT_TYPES: readonly UpEvent["type"][] = ["income", "milestone", "rateLimited", "marketPhase", "anomalySpawned", "warning"];

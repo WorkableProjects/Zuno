@@ -160,6 +160,7 @@ describe("UPCYCLE engine contracts", () => {
     { type: "selectAct", act: 1 },
     { type: "retuneFloor", industryId: id(1) },
     { type: "buyFloorUpgrade", industryId: id(1), track: "drive" },
+    { type: "setTimeScale", scale: 1 },
   ];
   it("every command variant round-trips through step", () => {
     const s = fresh();
@@ -428,5 +429,24 @@ describe("UPCYCLE Phase 6 manual progression", () => {
     expect(ok.industries[id(1)].xp + ok.industries[id(1)].level * 100).toBeGreaterThan(plain.industries[id(1)].xp + plain.industries[id(1)].level * 100);
     expect(miss.currency).toBe(0);
     expect(miss.industries[id(1)].xp).toBe(0);
+  });
+});
+
+describe("UPCYCLE time speed", () => {
+  it("runs faster but every profit pays the speed penalty", async () => {
+    const { speedPenalty, TIME_SCALES } = await import("../src/games/upcycle/upEconomy");
+    expect(TIME_SCALES).toEqual([1, 2, 5, 10, 100]);
+    expect([2, 5, 10, 100].map(speedPenalty)).toEqual([0.8, 0.6, 0.45, 0.2]);
+    let s = fresh();
+    for (const k of Object.keys(s.industries)) s.industries[k].level = 3;
+    s.currency = 1e6;
+    s = step(s, [{ type: "buyFloor", industryId: id(1), mode: 10 }], 1).save;
+    const base = { ...s, currency: 0 };
+    const normal = step(base, [], 100).save.currency;
+    const fast = step(step(base, [{ type: "setTimeScale", scale: 5 }], 0).save, [], 100).save.currency;
+    expect(fast).toBeCloseTo(normal * 0.6, 9);
+    const tap = (scale: number) => step(step(base, [{ type: "setTimeScale", scale }], 0).save, [{ type: "manualAction", tick: 1, industryId: id(1), quality: 1 }], 0).save.currency;
+    expect(tap(100)).toBeCloseTo(tap(1) * 0.2, 9);
+    expect(step(base, [{ type: "setTimeScale", scale: 3 }], 0).events.some((e) => e.type === "warning")).toBe(true);
   });
 });

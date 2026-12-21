@@ -95,4 +95,6 @@ export interface UpSave {
   craneWindow: [number, number];
   finished: boolean;
   stats: UpStats;
+  /** Time speed (1, 2, 5, 10 or 100). Faster time pays less: every profit is multiplied by speedPenalty. */
+  timeScale: number;
 }

@@ -6,11 +6,19 @@
 .up-prog-xp i { position: absolute; inset: 0 auto 0 0; background: var(--up-act); }
 .up-prog-cap { margin: 0; font-size: 12px; color: var(--up-muted); }
 .up-retune { --btn-bg: var(--up-act); --btn-text: #0d111a; min-height: 44px; }
-.up-upgrades { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 6px; align-items: center; }
-.up-upgrade { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(237, 230, 218, 0.12); background: rgba(237, 230, 218, 0.03); color: inherit; font-size: 12px; cursor: pointer; }
+.up-upgrades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 6px; align-items: center; }
+.up-upgrade { min-width: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(237, 230, 218, 0.12); background: rgba(237, 230, 218, 0.03); color: inherit; font-size: 12px; cursor: pointer; }
 .up-upgrade small { color: var(--up-muted); }
 .up-upgrade:hover:not(:disabled) { background: rgba(237, 230, 218, 0.08); }
 .up-upgrade:active:not(:disabled) { transform: translateY(1px); }
 .up-upgrade:disabled { cursor: default; opacity: 0.6; }
 .up-points { font-size: 12px; color: var(--up-act); padding: 0 4px; white-space: nowrap; }
 @media (max-width: 640px) { .up-upgrades { grid-template-columns: repeat(3, 1fr); } .up-points { grid-column: 1 / -1; } }
+
+/* Time speed switch (top bar): faster time, a penalty on every profit. */
+.up-speed { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; border: 1px solid rgba(237, 230, 218, 0.12); }
+.up-speed-btn { min-width: 40px; min-height: 32px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--up-muted, #9aa0ac); font: 600 12px/1 var(--up-mono, ui-monospace, monospace); cursor: pointer; }
+.up-speed-btn:hover { color: var(--up-ink, #ede6da); background: rgba(237, 230, 218, 0.06); }
+.up-speed-btn.is-on { color: #0d111a; background: var(--up-act); }
+.up-speed-penalty { font-size: 11px; color: #f0b07a; padding: 0 6px; white-space: nowrap; }
+@media (max-width: 640px) { .up-speed { order: 10; width: 100%; justify-content: space-between; } .up-speed-btn { flex: 1; min-height: 40px; } }

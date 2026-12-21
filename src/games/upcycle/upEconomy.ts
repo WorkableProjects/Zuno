@@ -25,6 +25,14 @@ export const FINALE_EQUITY = 1000;
 export const HAUL_SHARE = 0.5;
 export const HAUL_PERIOD_S = 2;
 
+/** Time speeds the player can pick, and the share of every profit each one keeps. */
+export const TIME_SCALES = [1, 2, 5, 10, 100] as const;
+export type TimeScale = (typeof TIME_SCALES)[number];
+const PENALTY: Record<TimeScale, number> = { 1: 1, 2: 0.8, 5: 0.6, 10: 0.45, 100: 0.2 };
+export const isTimeScale = (x: unknown): x is TimeScale => TIME_SCALES.includes(x as TimeScale);
+/** Profit multiplier at a time speed: 2× keeps 80%, 5× 60%, 10× 45%, 100× 20%. */
+export const speedPenalty = (scale: number) => (isTimeScale(scale) ? PENALTY[scale] : 1);
+
 // ---------------------------------------------------------------------------
 // Phase 6: manual progression per floor
 

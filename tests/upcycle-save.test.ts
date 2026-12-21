@@ -164,3 +164,12 @@ describe("UPCYCLE save format 2 migration (Phase 6)", () => {
     expect(v.save.industries[id(1)].upgrades.precision).toBe(0);
   });
 });
+
+describe("UPCYCLE time speed in saves", () => {
+  it("keeps a valid speed and repairs an invalid one", () => {
+    expect(repaired((r) => (r.timeScale = 10)).save.timeScale).toBe(10);
+    const bad = repaired((r) => (r.timeScale = 7));
+    expect(bad.save.timeScale).toBe(1);
+    expect(bad.warnings.some((w) => /time speed/.test(w))).toBe(true);
+  });
+});
