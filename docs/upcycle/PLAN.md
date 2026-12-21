@@ -282,25 +282,97 @@ Manual tools upgrade by Act. Each new tool makes manual play faster in that Act.
 - **Tab constellation:** holding `Tab` shows the upgrade constellation for the current Act.
 - **Top bar:** platform logo, icon nav (Home, Games, Settings, Achievements), profile chip.
 
-### 9.2 Play page (Zuno-style, matching Kithward and Jeopardy)
+### 9.2 Play page: "The Shaft"
 
-1. **Minimal top bar:** logo, icon nav, profile chip and quick switcher.
-2. **Floating `← Back` pill** over the hero backdrop, top left.
-3. **Full-bleed animated hero backdrop:** starts in the Act 1 rainy sepia alley with drifting cans and warm streetlights. Parallax tilt follows the cursor. Hovering a preview item cross-fades to a higher Act silhouette.
-4. **Metadata pills:** `One screen` · `1` · `15–35+ hours` (pending §19 decision 1).
-5. **Hero title:** `UPCYCLE` in Space Grotesk Black, white, left-aligned over a dark gradient scrim.
+The play page is not a centred title over a background, and it is not a Zuno standard hero. It is a vertical shaft you start at the bottom of and look up through. Four things make it different: the hero is an animated logo, the Play control is a lever, the Acts form a staircase, and the background is the game's map.
+
+Reading order, top to bottom on desktop:
+
+1. **Top bar** (unchanged): logo, icon nav, profile chip and quick switcher.
+2. **Floating `← Back` pill** (unchanged), top left.
+3. **The shaft** (background, see below).
+4. **Animated logo** (replaces the text title in item 5 of the brief): the `UPCYCLE` mark, centre stage.
+5. **Metadata pills:** `One screen` · `1` · `15–35+ hours` (pending §19 decision 1), under the logo.
 6. **Two-line pitch:** *"Start with a bent penny in a rainy alley and climb 50 industries across 10 Acts to the edge of space. Automate every floor, ride the market bubbles, and liquidate the entire universe."* (Corrected from the brief, which said "10 industries".)
-7. **Action row:** solid amber `▶ Play` (its colour shifts with the current Act's warmth), and a dark outlined `Acts & Roadmap` (previews the 10-Act climb with no spoilers).
-8. **Save note:** `Play opens your three save slots. Autosaves stay in this browser; export any save to .json anytime.`
-9. **Scroll cue:** centred muted `How to play ⌄`.
+7. **Lever and secondary link:** the solid `▶ Play` is a lever on the right edge of the logo's baseline (see below). The dark outlined `Acts & Roadmap` sits left, under the pitch, and previews the 10-Act climb with no spoilers.
+8. **Save note** (micro-copy under the lever): `Play opens your three save slots. Autosaves stay in this browser; export any save to .json anytime.`
+9. **Scroll cue:** centred `How to play ⌄` at the bottom edge. The chevron moves down like a belt, not a bounce.
 10. **Section heading:** `HOW UPCYCLE WORKS`, with the caption *"Automate 50 industries across 10 Acts. Each cleared floor keeps printing while you climb."*
-11. **Numbered card grid** (four across, one bottom-left):
+11. **Staircase of cards:** the five cards step up a staircase, not a grid. Card 1 sits lowest on the left and card 5 highest on the right, joined by a dotted conveyor line behind them.
     - **1 SCAVENGE:** Start manual in every Act with tongs, mallets, stamps and magnets. Heavy physics tools clear whole rooms later.
     - **2 ESCALATE:** Unlock five industries per Act across ten tiers, from soda cans and rubber ducks to Dyson mirrors and Hawking arbitrage.
     - **3 AUTOMATE:** Link helper bots with one click to haul piles and feed hoppers. Every cleared Act becomes a permanent passive engine.
     - **4 LIQUIDATE:** Ride rare anomaly jackpots, alloy heat bands and market bubbles. Time your cash-out before the market buries your office.
     - **5 SAVES & NG+:** Three browser save slots with `.json` export. Finishing Industry 50 unlocks Smuggled Tool NG+.
-12. **Bottom CTA:** standalone `▶ Play UPCYCLE` pill.
+12. **Bottom CTA:** standalone `▶ Play UPCYCLE` pill, centred at the end of the page.
+
+#### The hero logo
+
+The logo is one inline SVG. Each letter is a salvage object, drawn in code, and each letter moves on its own spring:
+
+| Letter | Built from | What it does in the loop |
+|---|---|---|
+| **U** | A bent copper pipe | Holds the penny (see signature beat) |
+| **P** | A paint-can lid with a handle | Spins once when it lands |
+| **C** | A cog | Turns, and drives the chasing arrow |
+| **Y** | A magnet-crane claw | Emits the magnetic pulse that pulls letters in |
+| **C** | A crushed can | Compresses, then rebounds |
+| **L** | A steel girder | Slams down with a short hit-stop |
+| **E** | A stack of coins | Grows and shrinks with a bob |
+
+**Intro (14-second loop, plays once per visit; any key or click skips it):**
+
+1. **0–2.5 s, scrap rain:** each letter falls from above on its own damped spring. They overshoot, settle, and arrive out of order.
+2. **2.5–4 s, magnet snap:** a pulse ring leaves the Y. Letters in reach slide to their slots along curved paths, not straight lines, then lock with a squash-and-stretch.
+3. **4–6 s, machines run:** the cog turns and the crushed can compresses and rebounds. The P's lid spins once.
+4. **6–9 s, recycle loop:** a chasing arrow traces a loop around the wordmark like a conveyor belt. Sparks fly off each letter it passes.
+5. **9–14 s, idle life:** each letter breathes on its own phase. Letters lean toward the cursor on a spring (up to 6 px). The E's coin stack bobs.
+
+**Glint:** a specular highlight travels along each letter's outline, computed from its path. It is not a flat sweep across the box.
+
+**Signature beat:** the bent penny from the pitch flips in 3D and drops into the gap inside the U, then rings once. It is the game's mascot. After the intro, the penny sits in the U and can be clicked for a clink sound and a short spark. It does nothing else.
+
+**Interaction:**
+- Hover pulls nearby letters toward the cursor.
+- Click or tap a letter and it pops out with hit-stop, tumbles, and re-seats on a second spring.
+- Focus the logo and press Enter to replay the intro.
+
+**Reduced motion:** shows the final locked frame. The cog and arrow stop, and the glint is off.
+
+**Performance:** one `requestAnimationFrame` loop, paused when the logo is off-screen. No new dependencies. Sparks are drawn on the backdrop canvas.
+
+#### The lever (Play)
+
+- A chunky lever on the right edge of the logo's baseline. The handle is labelled `▶ Play`.
+- Click or drag down. It swings through about 60°, a gear clunks, and the page drops through the shaft into the Act 1 alley over 0.8 s. Then the game opens.
+- Hover lifts the handle. Keyboard: `Space` or `Enter` when focused.
+- The handle's colour shifts with the current Act's warmth, as in the brief.
+- On phones (under 640 px), the lever becomes a full-width handle at the bottom of the hero.
+
+#### The shaft (background)
+
+**Idea:** the viewer stands at the bottom of a mine shaft and looks up. Act 1 is the floor (the alley). Every scroll step climbs through the ten Act bands, and the palette changes as you pass each one. The shaft is the Act Rail from §9.1, made into scenery.
+
+**At first open (the bottom 40% of the screen):**
+- Wet alley ground reflecting a warm streetlamp. Gradient `#3A2A1C` to `#1A130D`.
+- Silhouettes of cans and crates at three depths.
+- Rain in three layers: slanted fast streaks near the viewer, thin mid-speed lines, and far drizzle dots.
+
+**Above the logo:**
+- A dusk slate gradient, `#131824` to `#0D111A`, with no stars.
+- A single thin vertical light beam rises from the streetlamp toward the top of the screen. It is the only hint of Act 10 on the first screen.
+- Ten faint rings run up the left edge, marked I–X. The current Act's ring glows.
+
+**Depth and motion:**
+- The cursor moves each layer at a different rate: far 0.02, mid 0.05, near 0.12 of the cursor offset. The logo moves 0.03, so it floats above the scene.
+- Scrolling shifts the palette through the Act colours from §5: amber, ochre, rust, foundry, cyan, indigo, mahogany, crimson, ultraviolet, then void black with gold.
+- Hovering an Acts item cross-fades the alley silhouette to that Act's.
+
+**Budget and contrast:**
+- At most three particle systems visible at once. Rain is capped at 120 streaks on desktop and 40 on phones.
+- The background never goes lighter than `#1A1F2C` behind the logo, so the logo keeps contrast.
+- The logo has a 2 px ink outline (`#0D111A`) and a soft shadow.
+- Low Motion removes parallax and reduces rain to the far layer only.
 
 ### 9.3 In-game HUD details
 
@@ -343,7 +415,7 @@ Manual tools upgrade by Act. Each new tool makes manual play faster in that Act.
 
 ## 11. Audio
 
-- **Music:** one looping track, `public/music/UPCYCLE.mp3`, per the prompt in [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md). Wired through `src/lib/audio.ts` like the other games. Until the file exists, the game is silent.
+- **Music:** the finished track is already made. Place it at `public/music/UPCYCLE.mp3` and wire it through `src/lib/audio.ts` like the other games. Until the file exists, the game is silent. Placement spec: [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md).
 - **Sound effects:** coin clinks and mechanical clicks (Acts 1–2), hydraulic and furnace sounds (Acts 3–5), digital blips (Acts 6–7), orbital hums and a bass drop (Acts 8–10). Each tier from §10.3 has its own stamp sound.
 - **Mix:** SFX sit above music. Bubble crashes and Universal Liquidation duck the music for their length.
 - **Reduced audio:** a master volume and a separate SFX toggle in Settings.
@@ -488,5 +560,5 @@ Every update must pass: all tests, the art checklist in `ART_STYLE.md` (once wri
 - Number suffixes extended past `Sx` so Act 10 can be displayed (§7.4).
 - Pacing mismatch is flagged, not silently changed (§19 decision 1).
 - **Removed as out of scope:** the monetization section (price tiers, unit targets, supporter bundle, DLC and Act 11–12 expansion), the web-demo funnel, and the creator-outreach list. These can be planned separately.
-- The Suno prompts moved to [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md), with the file name set to `UPCYCLE.mp3`.
+- The music file is already produced. The placement spec (`public/music/UPCYCLE.mp3`) is in [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md); the prompts were dropped.
 - Added: per-industry mechanics (§6), research (§3), economy formulas (§7), architecture, saves, offline rules, testing, roadmap gates and open decisions.
