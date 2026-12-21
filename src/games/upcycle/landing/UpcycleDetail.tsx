@@ -1,5 +1,7 @@
 /** UPCYCLE's own game page, "The Shaft" (PLAN §9.2): animated logo, lever, roadmap dialog, staircase of how-to cards. */
 import { gameFontStyle } from "../../gameFont";
+import { loadAchievements } from "../upAchievements";
+import { loadCosmetics, resolveCosmetics } from "../upCosmetics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, Clock, Play, Users, X } from "lucide-react";
 import { holdMusic, releaseMusic } from "../../../lib/audio";
@@ -26,6 +28,9 @@ const DROP_MS = 800;
 const SWING_MS = 180;
 
 export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: () => void }) {
+  // The lever handle wears the cosmetic the player picked (read after mount, so server rendering stays default).
+  const [lever, setLever] = useState("#C8955A");
+  useEffect(() => setLever(resolveCosmetics(loadCosmetics(), loadAchievements()).lever.colour), []);
   const [roadmap, setRoadmap] = useState(false);
   const [hoverAct, setHoverAct] = useState<string | null>(null);
   const [angle, setAngle] = useState(-30);
@@ -120,7 +125,7 @@ export function UpcycleDetail({ onBack, onPlay }: { onBack: () => void; onPlay: 
   const spark = useCallback<SparkFn>((x, y, n) => sparkRef.current?.(x, y, n), []);
 
   return (
-    <main className={"up-detail" + (dropping ? " is-dropping" : "")} style={gameFontStyle("upcycle")}>
+    <main className={"up-detail" + (dropping ? " is-dropping" : "")} style={{ ...gameFontStyle("upcycle"), "--up-lever": lever } as React.CSSProperties}>
       <UpcycleShaft sparkRef={sparkRef} hoverAccent={hoverAct} />
       <button type="button" className="lx-back up-back" onClick={onBack}>
         <ArrowLeft size={16} strokeWidth={2} />

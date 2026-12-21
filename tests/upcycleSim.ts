@@ -134,7 +134,7 @@ export function runSim(seed: number, maxSeconds = 60 * 3600): SimResult {
     s = r.save;
     for (const e of r.events) {
       if (e.type === "warning") warnings++;
-      if (e.type === "milestone" && milestoneIds.has(e.id)) {
+      if (e.type === "milestone" && (milestoneIds.has(e.id) || e.id.startsWith("own_"))) {
         if (t - lastMs > maxGap) {
           maxGap = t - lastMs;
           maxGapAt = e.id;

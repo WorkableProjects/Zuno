@@ -1,14 +1,29 @@
 import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
-import { Art, Bursts, McShell, clamp, makeMeta, useBursts, useEdge } from "./art";
+import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useEdge } from "./art";
 import type { ArtKind } from "./art";
 import type { MinigameProps } from "./types";
 
-const BINS: { id: string; label: string; pattern: string; art: ArtKind }[] = [
+const DEFAULT_BINS: { id: string; label: string; pattern: string; art: ArtKind }[] = [
   { id: "dry", label: "Dry", pattern: "dots", art: "box" },
   { id: "wet", label: "Wet", pattern: "waves", art: "wetbox" },
   { id: "flat", label: "Flattened", pattern: "stripes", art: "flatbox" },
 ];
+const PATS = ["dots", "waves", "stripes"];
+const trio = (art: ArtKind, labels: [string, string, string], what: string) => ({
+  bins: labels.map((label, i) => ({ id: label.toLowerCase(), label, pattern: PATS[i], art })),
+  help: `Sort each ${what} into the right bin · click a bin, or Left/Right then Space`,
+});
+const FLAVS: Record<string, { bins: typeof DEFAULT_BINS; help: string }> = {
+  appliance_smashing: trio("part", ["Metal", "Plastic", "Motor"], "smashed part"),
+  battery_reclamation: trio("cell", ["Charged", "Flat", "Leaking"], "cell"),
+  box_folding: trio("box", ["Small", "Medium", "Large"], "box blank"),
+  novelty_merch: trio("kit", ["Toys", "Shirts", "Mugs"], "kit part"),
+  phone_refurb: trio("phone", ["Pass", "Screen fix", "Battery fix"], "phone"),
+  algorithm_slop: trio("post", ["Viral", "Meh", "Spam"], "post"),
+  adtech_attention: trio("adslot", ["Banner", "Video", "Popup"], "ad"),
+  timeline_patents: trio("patent", ["Licence", "Reject", "Appeal"], "patent"),
+};
 const COOLDOWN_MS = 400;
 
 export const SORT_HELP = "Route each box to its bin · click a bin, or Left/Right then Space";
@@ -17,6 +32,8 @@ interface Item { id: number; kind: number; arrived: number }
 
 export function SortQueue(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const fl = FLAVS[flavourOf(industry)];
+  const BINS = fl ? fl.bins : DEFAULT_BINS;
   const clock = useRef(0);
   const ids = useRef(1);
   const [item, setItem] = useState<Item | null>({ id: 1, kind: 0, arrived: 0 });
@@ -69,7 +86,7 @@ export function SortQueue(p: MinigameProps) {
   const shaking = !reducedMotion && shakeAt >= 0 && clock.current - shakeAt < 350;
 
   return (
-    <McShell industry={industry} archetype="sort_queue" accent={accent} disabled={disabled} reducedMotion={reducedMotion} help={SORT_HELP} status={status}>
+    <McShell industry={industry} archetype="sort_queue" accent={accent} disabled={disabled} reducedMotion={reducedMotion} help={fl ? fl.help : SORT_HELP} status={status}>
       <div className="up-mg-conveyor" aria-hidden="true">
         {item ? (
           <div className={`up-mg-item${shaking ? " up-mg-shake" : ""}`} style={{ left: `${-10 + 60 * slide}%` }}>

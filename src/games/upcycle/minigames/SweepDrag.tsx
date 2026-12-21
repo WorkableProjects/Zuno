@@ -15,6 +15,8 @@ const FLAVOUR: Record<string, { art: ArtKind; label: string; help: string; done:
   gum_scraping: { art: "gum", label: "Pavement", help: "Scrape the gum off in strokes · hold Space + arrows to scrape", done: "Scraped" },
   lawn_clippings: { art: "grass", label: "Mower lanes", help: "Sweep along the mower lanes · hold Space + arrows to mow", done: "Mowed" },
   junk_mail: { art: "letter", label: "Shred strip", help: "Drag across the mail to shred it · hold Space + arrows to shred", done: "Shredded" },
+  lunar_helium3: { art: "rover", label: "Lunar map", help: "Drive the rover along its path to gather He-3 · hold Space + arrows to drive", done: "Surveyed" },
+  satellite_herding: { art: "sat", label: "Orbit lanes", help: "Nudge dead satellites into the collector orbit · hold Space + arrows to nudge", done: "Herded" },
 };
 const FALLBACK = FLAVOUR.stray_coins;
 

@@ -56,7 +56,7 @@ describe("game achievements", () => {
   });
   for (const a of GAME_ACHIEVEMENTS) {
     it(`${a.id} unlocks at its goal from its own moment only`, () => {
-      const moment = ["touchdown", "gameWon", "comebackWin", "titleWon", "mythicCaught", "archiveLegendary", "collectionClaimed", "boardCleared", "finalPlayed", "guessedIdentity", "fooledRoom", "wonLocal", "hit21", "guessed", "sweep"].find(
+      const moment = ["touchdown", "gameWon", "comebackWin", "titleWon", "mythicCaught", "archiveLegendary", "collectionClaimed", "boardCleared", "finalPlayed", "guessedIdentity", "fooledRoom", "wonLocal", "hit21", "guessed", "sweep", "actCleared", "liquidated", "trophy", "finale", "platinum"].find(
         (m) => a.step({ type: "gameMoment", gameType: a.gameType!, moment: m }, { count: 0 }) !== null,
       )!;
       expect(moment).toBeDefined();

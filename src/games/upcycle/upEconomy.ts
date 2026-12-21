@@ -38,9 +38,14 @@ export function target(g: number): number {
   return (lo / 5) * (hi / lo) ** ((d.i - 1) / 4);
 }
 export const baseRate = (g: number) => target(g) / N_REF(INDUSTRIES[g - 1].act);
+/**
+ * Seconds of a floor's target income that one unit costs at reference scale (§7.1 uses 50 as the first value).
+ * Tuned per Act with the bot sim so each Act lands in its §5 pacing band; the formula is unchanged.
+ */
+export const COST_SECONDS: number[] = [32, 114, 278, 2310, 2000, 16000, 20900, 92500, 104000, 213000];
 export function baseCost(g: number): number {
   const a = INDUSTRIES[g - 1].act;
-  return (target(g) * 50) / GROWTH(a) ** N_REF(a);
+  return (target(g) * COST_SECONDS[a - 1]) / GROWTH(a) ** N_REF(a);
 }
 
 export interface GeneratorRow { g: number; id: string; target: number; baseRate: number; baseCost: number; growth: number }

@@ -199,6 +199,22 @@ export function holdMusic(t: SoundTheme) {
   } else fadeTo(playing, gain(), CROSSFADE_MS);
 }
 
+/**
+ * Duck a held game track under a big moment (a market crash, a finale), then bring it back.
+ * Only affects a track that a game page is holding; the saved volume is untouched.
+ */
+let duckTimer: number | undefined;
+export function duckMusic(ms: number, depth = 0.25) {
+  if (!held || !playing) return;
+  const p = playing;
+  fadeTo(p, gain() * depth, 150);
+  if (typeof window === "undefined") return;
+  window.clearTimeout(duckTimer);
+  duckTimer = window.setTimeout(() => {
+    if (held && playing === p) fadeTo(p, gain(), 600);
+  }, ms);
+}
+
 /** Leaving a game's page: fade its music out and hand control back to hovering. */
 export function releaseMusic() {
   held = false;

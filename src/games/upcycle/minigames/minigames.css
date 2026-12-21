@@ -98,3 +98,56 @@
   .up-mg-help { font-size: 0.72rem; }
   .up-mg-stamp { font-size: 1.2rem; }
 }
+
+/* dark acts: keep control text and bin/cell faces on the light ink colour */
+.up-mg-btn, .up-mg-bin, .up-mg-cell { color: #0D111A; }
+.up-mg-bin-label { background: #F6E7C8; color: #0D111A; }
+.up-mg-status { color: var(--ink); }
+
+/* scatter_tap flavours */
+.up-mg-pile { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; display: flex; align-items: flex-end; padding: 0 4px; pointer-events: none; z-index: 1; }
+.up-mg-pile-item { width: 22px; height: 22px; flex: none; margin-right: -4px; }
+.up-mg-pile-count { margin-left: auto; font-size: 0.75rem; font-weight: 800; background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: 0 6px; }
+.up-mg-neonword { justify-content: center; gap: 8px; font-weight: 900; font-size: 1.1rem; }
+.up-mg-neonword span { padding: 0 6px; border: 2px solid var(--ink); border-radius: 4px; background: var(--paper); }
+.up-mg-neonword .up-mg-lit { background: #FF5FA2; color: #0D111A; text-decoration: underline; }
+.up-mg-sw-lunar_helium3 .up-mg-field { background: #9AA0AA; }
+.up-mg-sw-lunar_helium3 .up-mg-dirt-cell { fill: #5E6470; }
+.up-mg-sw-satellite_herding .up-mg-field { background: #0F1530; }
+.up-mg-sw-satellite_herding .up-mg-dirt-cell { fill: #2A3A78; }
+.up-mg-odds { display: block; font-size: 0.72rem; text-align: right; }
+
+/* hold_in_zone */
+.up-mg-hold { position: absolute; inset: 0; display: flex; align-items: center; gap: 4%; padding: 8px 6%; cursor: pointer; touch-action: none; }
+.up-mg-hold-art { width: 18%; max-width: 90px; height: auto; flex: none; }
+.up-mg-gauge-col { height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 22px; }
+.up-mg-vgauge { position: relative; flex: 1; width: 42px; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper); overflow: hidden; }
+.up-mg-vband { position: absolute; left: 0; right: 0; border-block: 2px solid var(--ink); background: repeating-linear-gradient(45deg, var(--up-accent) 0 5px, var(--ink) 5px 7px); z-index: 1; opacity: 0.85; }
+.up-mg-vfill { position: absolute; left: 6px; right: 6px; bottom: 0; background: #E58A4A; border: 2px solid var(--ink); border-bottom: 0; z-index: 0; }
+.up-mg-vmark { position: absolute; left: -2px; right: -2px; height: 4px; margin-bottom: -2px; background: #fff; border: 2px solid var(--ink); z-index: 2; }
+.up-mg-hold-side { flex: 1; display: grid; gap: 6px; align-content: center; min-width: 0; }
+.up-mg-hold-state { margin: 0; font-size: 1.15rem; font-weight: 900; }
+.up-mg-hold-num { margin: 0; font-size: 0.8rem; font-weight: 700; }
+.up-mg-hot { background: repeating-linear-gradient(135deg, #D9573B 0 6px, #F4D58D 6px 12px); border: 2px solid var(--ink); padding: 2px 6px; border-radius: 6px; color: #0D111A; }
+.up-mg-locked .up-mg-hold-art { filter: sepia(1) saturate(3) hue-rotate(-20deg); }
+
+/* ratio_dial */
+.up-mg-dial-wrap { position: absolute; inset: 0; display: flex; align-items: center; gap: 3%; padding: 8px 5%; }
+.up-mg-dial-art { width: 14%; max-width: 70px; height: auto; flex: none; }
+.up-mg-dial { flex: 1; min-width: 0; max-height: 100%; aspect-ratio: 200 / 120; cursor: grab; touch-action: none; overflow: visible; }
+.up-mg-dial-read { display: grid; gap: 4px; font-size: 0.85rem; }
+.up-mg-dial-read p { margin: 0; }
+.up-mg-dial-hint { font-weight: 900; }
+
+/* stage_build */
+.up-mg-build { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: 30px 6px 6px; }
+.up-mg-scene { flex: 1; min-height: 0; width: 100%; background: var(--paper-2); border: 2px solid var(--ink); border-radius: 8px; }
+.up-mg-next { margin: 0; text-align: center; font-weight: 800; font-size: 0.85rem; }
+.up-mg-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.up-mg-slot { min-height: 44px; min-width: 44px; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font: inherit; font-size: 0.7rem; line-height: 1.1; color: #0D111A; background: #F6E7C8; border: 2px solid var(--ink); border-radius: 6px; cursor: pointer; }
+.up-mg-slot-num { font-weight: 900; }
+.up-mg-slot-state { font-weight: 800; }
+.up-mg-slot-built { background: #9FC48A; }
+.up-mg-slot-next { background: repeating-linear-gradient(45deg, var(--up-accent) 0 5px, #F6E7C8 5px 9px); border-style: dashed; }
+.up-mg-slot-empty { opacity: 0.75; }
+.up-mg-slot:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

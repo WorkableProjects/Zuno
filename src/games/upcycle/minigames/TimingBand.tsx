@@ -1,15 +1,27 @@
 import { useRef, useState } from "react";
 import { useFrame } from "../upFrame";
 import { Art, Bursts, McShell, clamp, flavourOf, makeMeta, useBursts, useCooldown, useEdge } from "./art";
+import type { ArtKind } from "./art";
 import type { MinigameProps } from "./types";
 
-interface Flav { art: "plank" | "wire"; period: number; half: number; good: string; ok: string; miss: string; help: string; what: string }
+interface Flav { art: ArtKind; period: number; half: number; good: string; ok: string; miss: string; help: string; what: string }
 const PALLET: Flav = { art: "plank", period: 1600, half: 0.09, good: "Clean split", ok: "Split", miss: "Kindling", what: "Axe", help: "Strike when the marker is on the grain line · Space or click strikes" };
 const COPPER: Flav = { art: "wire", period: 1300, half: 0.07, good: "Clean strip", ok: "Stripped", miss: "Scrap", what: "Strip", help: "Strip in rhythm, on the marked window · Space or click strikes" };
 
+const mk = (art: ArtKind, period: number, half: number, good: string, ok: string, miss: string, what: string, help: string): Flav => ({ art, period, half, good, ok, miss, what, help: `${help} · Space or click strikes` });
+const OTHER: Record<string, Flav> = {
+  car_crushing: mk("press", 1500, 0.08, "Flat cube", "Crushed", "Dented", "Press", "Drop the press when the plate is over the car; stacked cubes raise the bonus"),
+  fidget_spinner: mk("stamp", 1200, 0.08, "Crisp stamp", "Stamped", "Smudged", "Stamp", "Stamp the blank when the die lines up"),
+  steel_beam: mk("beam", 1400, 0.07, "True beam", "Rolled", "Warped", "Roll", "Roll the beam as it meets the roller gap"),
+  mortgage_stamping: mk("deed", 1100, 0.07, "Rated AAA", "Rated", "Rejected", "Stamp", "Stamp each tranche inside the rating window"),
+  bond_shredding: mk("bond", 700, 0.09, "Shredded on the tick", "Shredded", "Missed tick", "Shred", "Shred on the tick; latency keeps the window wide"),
+  solar_flare: mk("flare", 1000, 0.06, "Flare caught", "Flare grazed", "Flare missed", "Harvest", "Harvest the flare at its peak"),
+};
+
 export function TimingBand(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
-  const flav = flavourOf(industry) === "copper_wire" ? COPPER : PALLET;
+  const fid = flavourOf(industry);
+  const flav = OTHER[fid] ?? (fid === "copper_wire" ? COPPER : PALLET);
   const pos = useRef(0);
   const dir = useRef(1);
   const clock = useRef(0);

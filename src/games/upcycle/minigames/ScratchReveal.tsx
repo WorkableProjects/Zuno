@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFrame } from "../upFrame";
-import { Art, Bursts, McShell, makeMeta, useBursts, useEdge } from "./art";
+import { Art, Bursts, McShell, flavourOf, makeMeta, useBursts, useEdge } from "./art";
+import type { ArtKind } from "./art";
 import type { MinigameProps } from "./types";
 
 export const TIERS = [
@@ -11,6 +12,11 @@ export const TIERS = [
 ] as const;
 const COOLDOWN_MS = 1500;
 export const SCRATCH_HELP = "Scratch the card, one square at a time · Space reveals the next square";
+
+const FLAV: Record<string, { art: ArtKind; help: string; verb: string }> = {
+  weather_futures: { art: "cloud", verb: "Forecast", help: "Scratch the forecast card, one square at a time; the odds are printed below · Space reveals the next square" },
+  dark_matter: { art: "dark", verb: "Mass reading", help: "Scratch the dark-matter bet, one square at a time; the odds are shown · Space reveals the next square" },
+};
 
 function roll(): number {
   let r = Math.random() * 100;
@@ -23,6 +29,7 @@ function roll(): number {
 
 export function ScratchReveal(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
+  const fl = FLAV[flavourOf(industry)];
   const [cells, setCells] = useState<boolean[]>(() => Array(9).fill(false));
   const cellsRef = useRef<boolean[]>(cells);
   const [tier, setTier] = useState(0);
@@ -64,7 +71,7 @@ export function ScratchReveal(p: MinigameProps) {
       doneRef.current = true;
       resetAt.current = clock.current + COOLDOWN_MS;
       setDone(true);
-      setStatus(`Appraised: ${t.word}`);
+      setStatus(`${fl ? fl.verb : "Appraised"}: ${t.word}`);
       onAction({ quality: t.q, meta: makeMeta(assist) });
     }
   };
@@ -78,9 +85,9 @@ export function ScratchReveal(p: MinigameProps) {
   const left = cells.filter((c) => !c).length;
 
   return (
-    <McShell industry={industry} archetype="scratch_reveal" accent={accent} disabled={disabled} reducedMotion={reducedMotion} help={SCRATCH_HELP} status={status}>
+    <McShell industry={industry} archetype="scratch_reveal" accent={accent} disabled={disabled} reducedMotion={reducedMotion} help={fl ? `${fl.help} · Odds: ${TIERS.map((x) => `${x.word} ${x.weight}%`).join(", ")}` : SCRATCH_HELP} status={status}>
       <div className="up-mg-card">
-        <Art kind="pawn" className="up-mg-card-item" />
+        <Art kind={fl ? fl.art : "pawn"} className="up-mg-card-item" />
         <div className="up-mg-grid3">
           {cells.map((c, i) => (
             <button key={i} type="button" className={`up-mg-cell${c ? " up-mg-cell-open" : ""}`} disabled={c} aria-label={c ? `Square ${i + 1} scratched` : `Scratch square ${i + 1}`} onClick={() => reveal(i)}>
@@ -92,6 +99,7 @@ export function ScratchReveal(p: MinigameProps) {
         <Bursts bursts={bursts} />
       </div>
       <div className="up-mg-side" aria-hidden="true">
+        {fl ? <span className="up-mg-odds">Odds: {TIERS.map((x) => `${x.word} ${x.weight}%`).join(" · ")}<br /></span> : null}
         <span>{done ? `Value: ${t.word}` : `${left} left to scratch`}</span>
       </div>
     </McShell>

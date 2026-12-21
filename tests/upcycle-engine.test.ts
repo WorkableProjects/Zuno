@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ACTS, ARCHETYPES, CONSTELLATION, FEEDBACK_EDGES, FINALE_ID, FLOORS, INDUSTRIES, INDUSTRY_BY_ID, LEGACY_TOOLS, MILESTONES, RESOURCES, TOOLS } from "../src/games/upcycle/upData";
 import { COMMAND_TYPES, type UpCommand } from "../src/games/upcycle/upCommands";
 import {
-  GENERATOR, GROWTH, MANUAL_SHARE, baseCost, baseRate, bulkCost, floorTerms, formatNumber, formatSpoken, manualPayout, maxAffordable, target, validateGenerator,
+  COST_SECONDS, GENERATOR, GROWTH, MANUAL_SHARE, baseCost, baseRate, bulkCost, floorTerms, formatNumber, formatSpoken, manualPayout, maxAffordable, target, validateGenerator,
 } from "../src/games/upcycle/upEconomy";
 import { applyOffline, newSave, step } from "../src/games/upcycle/upEngine";
 import { newMarket, stepMarket, equityFor } from "../src/games/upcycle/upMarket";
@@ -60,7 +60,8 @@ describe("UPCYCLE economy generator (§7.1)", () => {
     expect(target(5)).toBeCloseTo(250 / 5, 9);
     expect(baseRate(1)).toBeCloseTo(target(1) / 25, 12);
     expect(baseRate(30)).toBeCloseTo(target(30) / 40, 6);
-    expect(baseCost(1)).toBeCloseTo((target(1) * 50) / 1.07 ** 25, 12);
+    expect(baseCost(1)).toBeCloseTo((target(1) * COST_SECONDS[0]) / 1.07 ** 25, 12);
+    expect(baseCost(48)).toBeCloseTo((target(48) * COST_SECONDS[9]) / 1.13 ** 40, 0);
     expect(GROWTH(4)).toBe(1.1);
     expect(GROWTH(9)).toBe(1.13);
   });
@@ -333,6 +334,13 @@ describe("UPCYCLE Act 10 and NG+", () => {
     }
     return s;
   }
+  it("holds the frame budget at Industry 50 (proxy for 60 fps: one 10 Hz tick well under a frame)", () => {
+    let s = clearedRun();
+    const t0 = performance.now();
+    for (let k = 0; k < 600; k++) s = step(s, [], 1).save;
+    const msPerTick = (performance.now() - t0) / 600;
+    expect(msPerTick).toBeLessThan(4);
+  });
   it("compresses Acts into Mass and finishes with Universal Liquidation", () => {
     let s = clearedRun();
     expect(FLOORS.every((d) => s.industries[d.id].automated)).toBe(true);

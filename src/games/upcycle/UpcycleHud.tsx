@@ -9,7 +9,8 @@ import type { BuyMode } from "./upCommands";
 import {
   botCost, botSlots, botSlotsUsed, floorTerms, formatMoney, formatNumber, formatSpoken, freightRoutes, hypeActive, hypeCap, nextCost, powerSatisfaction, pricedInMass, streakMult, totalIncome,
 } from "./upEconomy";
-import { nextMilestone } from "./upEngine";
+import { nextMilestone, quickGoal } from "./upEngine";
+import { MASS_TO_FINALE } from "./upEconomy";
 import { PHASE_LABEL } from "./upMarket";
 import type { UpSave } from "./upTypes";
 
@@ -22,10 +23,20 @@ const automatedIn = (s: UpSave, act: number) => actFloors(act).filter((d) => s.i
 
 /** A number with its spoken equivalent for screen readers. */
 export function Num({ v, unit = "dollars", perSecond = false, money = true }: { v: number; unit?: string; perSecond?: boolean; money?: boolean }) {
-  const text = `${money ? formatMoney(v) : formatNumber(v)}${perSecond ? "/s" : ""}`;
+  const text = money ? formatMoney(v) : formatNumber(v);
+  // The suffix is set in the text face so "Oc" never reads as "0c" in the mono digits.
+  const m = /^(.*?)([A-Za-z]{1,2})$/.exec(text);
   return (
     <span className="up-num" aria-label={formatSpoken(v, unit, perSecond)}>
-      {text}
+      {m && !/e\d/.test(text) ? (
+        <>
+          {m[1]}
+          <span className="up-suffix">{m[2]}</span>
+        </>
+      ) : (
+        text
+      )}
+      {perSecond ? "/s" : ""}
     </span>
   );
 }
@@ -203,7 +214,20 @@ export function FloorCard({ save, d, mode, onMode, actions, headingRef }: { save
 // ---------------------------------------------------------------------------
 // System panel
 
-export function SystemPanel({ save, onClaim, onLiquidate }: { save: UpSave; onClaim: (id: string) => void; onLiquidate: () => void }) {
+export interface SystemPanelProps {
+  save: UpSave;
+  history?: number[];
+  crash?: number;
+  onClaim: (id: string) => void;
+  onLiquidate: () => void;
+  onCompress?: (act: number) => void;
+  onFinale?: () => void;
+}
+
+/** Megastructure floors built in visible stages (§8 rule 8): one stage per 10 owned, five stages. */
+const MEGA = [40, 44, 45];
+
+export function SystemPanel({ save, history = [], crash = 0, onClaim, onLiquidate, onCompress, onFinale }: SystemPanelProps) {
   const showHeat = save.unlockedActs >= 3;
   const showHype = hypeActive(save);
   const showPower = save.unlockedActs >= 5;
@@ -256,17 +280,76 @@ export function SystemPanel({ save, onClaim, onLiquidate }: { save: UpSave; onCl
         </div>
       )}
       {showMarket && (
-        <div className="up-sys">
-          <h3>Market · {PHASE_LABEL[save.market.phase]}</h3>
+        <div className={`up-sys up-market is-${save.market.phase}`} key={`m${crash}`} data-crash={crash > 0 ? "1" : undefined}>
+          <h3>
+            Market · <span className="up-phase">{PHASE_LABEL[save.market.phase]}</span>
+          </h3>
+          <Spark values={history} peak={save.market.peakTarget} />
           <p className="up-num">
-            Index ×{save.market.index.toFixed(2)} · position {formatMoney(save.market.position)}
+            Index ×{save.market.index.toFixed(2)} · held {formatMoney(save.market.position * save.market.index)}
           </p>
-          <button type="button" className="btn btn-secondary" disabled={!(save.market.position > 0) || save.market.phase === "cooldown"} onClick={onLiquidate}>
+          <button type="button" className="btn btn-primary up-liquidate" disabled={!(save.market.position > 0) || save.market.phase === "cooldown" || save.market.phase === "crash"} onClick={onLiquidate}>
             Liquidate (L)
           </button>
         </div>
       )}
+      {save.unlockedActs >= 8 && (
+        <div className="up-sys">
+          <h3>Megastructures</h3>
+          <ul className="up-mega">
+            {MEGA.map((g) => {
+              const d = FLOORS[g - 1];
+              const st = save.industries[d.id];
+              const stages = Math.min(5, Math.floor(st.owned / 10));
+              return (
+                <li key={g} aria-label={`${d.name}: ${st.unlocked ? `${stages} of 5 stages` : "locked"}`}>
+                  <span>{d.name}</span>
+                  <span className="up-stages" aria-hidden="true">
+                    {Array.from({ length: 5 }, (_, k) => (
+                      <i key={k} className={k < stages ? "is-on" : undefined} />
+                    ))}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {onCompress && (
+        <div className="up-sys up-compress">
+          <h3>Singularity · {formatNumber(save.resources.mass)} of {MASS_TO_FINALE} Mass</h3>
+          <div className="up-compress-acts">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((a) => {
+              const done = save.compressedActs.includes(a);
+              return (
+                <button key={a} type="button" className={`up-node${done ? " is-on" : ""}`} disabled={done || !save.clearedActs.includes(a)} onClick={() => onCompress(a)} aria-pressed={done}>
+                  <span>Act {roman(a)}</span>
+                  <small className="up-num">{done ? "Compressed" : `+${10 * a} Mass`}</small>
+                </button>
+              );
+            })}
+          </div>
+          {onFinale && (
+            <button type="button" className="btn btn-primary up-finale" onClick={onFinale}>
+              Universal Liquidation
+            </button>
+          )}
+        </div>
+      )}
     </section>
+  );
+}
+
+function Spark({ values, peak }: { values: number[]; peak: number }) {
+  if (values.length < 2) return <div className="up-spark" aria-hidden="true" />;
+  const hi = Math.max(peak, ...values) * 1.05;
+  const pts = values.map((v, k) => `${((k / (values.length - 1)) * 100).toFixed(2)},${(30 - ((v - 1) / Math.max(0.01, hi - 1)) * 28).toFixed(2)}`).join(" ");
+  const peakY = (30 - ((peak - 1) / Math.max(0.01, hi - 1)) * 28).toFixed(2);
+  return (
+    <svg className="up-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+      <line x1="0" x2="100" y1={peakY} y2={peakY} className="up-spark-peak" />
+      <polyline points={pts} className="up-spark-line" />
+    </svg>
   );
 }
 
@@ -285,14 +368,20 @@ function Meter({ value, max, label, pattern }: { value: number; max: number; lab
 
 export function Ledger({ save, activeId, onPick }: { save: UpSave; activeId: string; onPick: (d: IndustryDef) => void }) {
   const rows = FLOORS.filter((d) => save.industries[d.id].unlocked && d.id !== activeId);
+  const acts = [...new Set(rows.map((d) => d.act))].sort((a, b) => b - a);
   return (
     <section className="up-ledger" aria-label="Floor ledger">
       <h2 className="up-panel-title">Floor ledger</h2>
       {rows.length === 0 ? (
         <p className="up-muted">Other floors appear here as you unlock them.</p>
       ) : (
+        acts.map((act) => (
+          <details key={act} className="up-ledger-act" open={act === save.currentAct || acts.length === 1}>
+            <summary>
+              Act {roman(act)} · {ACTS[act - 1].name} <Num v={actIncome(save, act)} perSecond />
+            </summary>
         <ul>
-          {rows.map((d) => {
+          {rows.filter((d) => d.act === act).map((d) => {
             const st = save.industries[d.id];
             return (
               <li key={d.id}>
@@ -310,6 +399,8 @@ export function Ledger({ save, activeId, onPick }: { save: UpSave; activeId: str
             );
           })}
         </ul>
+          </details>
+        ))
       )}
     </section>
   );
@@ -317,5 +408,8 @@ export function Ledger({ save, activeId, onPick }: { save: UpSave; activeId: str
 
 export function nextGoalText(save: UpSave): string {
   const m = nextMilestone(save);
-  return m ? m.label : "Every goal is done. NG+ waits on the Credits screen.";
+  const q = quickGoal(save);
+  const quick = q && q.seconds < 900 ? `own ${q.n} ${q.d.name}` : null;
+  if (!m) return quick ? `Own ${q!.n} ${q!.d.name}` : "Every goal is done. NG+ waits on the Credits screen.";
+  return quick && !m.label.includes(q!.d.name) ? `${m.label} · sooner: ${quick}` : m.label;
 }

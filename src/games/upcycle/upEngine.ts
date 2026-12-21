@@ -334,6 +334,39 @@ function rungDone(s: UpSave, m: Milestone): boolean {
 }
 export const nextMilestone = (s: UpSave): Milestone | null => MILESTONES[s.microMilestoneCursor] ?? null;
 
+/**
+ * Owned-count rungs on every floor, alongside the fixed ladder (§9.3): every 5 up to 50, every 10 up to 100,
+ * then every 25, with no top. They keep the gap between micro-milestones short inside long Acts.
+ */
+export function ownedStepAfter(owned: number, act = 1): number {
+  // Late Acts buy slowly (growth 1.13), so every unit there is a rung.
+  if (act >= 8) return Math.floor(owned) + 1;
+  if (owned < 50) return (Math.floor(owned / 5) + 1) * 5;
+  if (owned < 100) return (Math.floor(owned / 10) + 1) * 10;
+  return (Math.floor(owned / 25) + 1) * 25;
+}
+const stepsCrossed = (from: number, to: number, act: number) => {
+  const out: number[] = [];
+  for (let n = ownedStepAfter(from, act); n <= to && out.length < 50; n = ownedStepAfter(n, act)) out.push(n);
+  return out;
+};
+
+/** The quickest owned rung to reach right now: floor, target count and seconds of current income it needs. */
+export function quickGoal(s: UpSave): { d: IndustryDef; n: number; seconds: number } | null {
+  let best: { d: IndustryDef; n: number; seconds: number } | null = null;
+  const income = Math.max(1e-300, totalIncome(s));
+  for (const d of FLOORS) {
+    const st = s.industries[d.id];
+    // Only floors in the focused Act: an old Act's cheap floor is never a meaningful goal late in the game.
+    if (d.act !== s.currentAct || !st.unlocked || s.compressedActs.includes(d.act) || pricedInMass(s, d)) continue;
+    const n = ownedStepAfter(st.owned, d.act);
+    const need = Math.max(0, nextCost(s, d, (n - st.owned) as 1).cost - s.currency);
+    const seconds = need / income;
+    if (!best || seconds < best.seconds) best = { d, n, seconds };
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------------------
 // The step
 
@@ -349,6 +382,7 @@ function stepCore(save: UpSave, commands: UpCommand[], dtTicks: number, opt: Ste
   const rng = new Rng(s.rngState >>> 0);
   const dt = Math.max(0, Math.floor(Number.isFinite(dtTicks) ? dtTicks : 0));
 
+  const ownedBefore = FLOORS.map((d) => s.industries[d.id].owned);
   // 1. Commands, in order received.
   for (const c of commands) {
     if (!c || typeof c !== "object" || !COMMAND_TYPES.includes((c as UpCommand).type)) {
@@ -457,6 +491,10 @@ function stepCore(save: UpSave, commands: UpCommand[], dtTicks: number, opt: Ste
     if (total > s.peakIncomePerSec) s.peakIncomePerSec = total;
   }
 
+  FLOORS.forEach((d, k) => {
+    const now = s.industries[d.id].owned;
+    if (now > ownedBefore[k]) for (const n of stepsCrossed(ownedBefore[k], now, d.act)) events.push({ type: "milestone", id: `own_${String(d.g).padStart(2, "0")}_${n}` });
+  });
   while (s.microMilestoneCursor < MILESTONES.length && rungDone(s, MILESTONES[s.microMilestoneCursor])) {
     events.push({ type: "milestone", id: MILESTONES[s.microMilestoneCursor].id });
     s.microMilestoneCursor++;

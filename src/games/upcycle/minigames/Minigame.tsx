@@ -1,15 +1,18 @@
 import { useState } from "react";
+import { HoldInZone } from "./HoldInZone";
 import { MarketExit } from "./MarketExit";
+import { RatioDial } from "./RatioDial";
 import { ScatterTap } from "./ScatterTap";
 import { ScratchReveal } from "./ScratchReveal";
 import { SortQueue } from "./SortQueue";
+import { StageBuild } from "./StageBuild";
 import { SweepDrag } from "./SweepDrag";
 import { TimingBand } from "./TimingBand";
 import { McShell, makeMeta, useCooldown, useEdge } from "./art";
 import type { MinigameProps } from "./types";
 import "./minigames.css";
 
-/** Phase 2 archetypes (hold_in_zone, ratio_dial, stage_build) and finale: a plain press-and-release control. */
+/** Finale (Industry 50, "special"): a plain press-and-release control. */
 function Fallback(p: MinigameProps) {
   const { industry, accent, disabled, reducedMotion, assist, input, onAction } = p;
   const cd = useCooldown(0.6);
@@ -37,6 +40,9 @@ export function Minigame(props: MinigameProps) {
     case "scratch_reveal": return <ScratchReveal {...props} />;
     case "market_exit": return <MarketExit {...props} />;
     case "timing_band": return <TimingBand {...props} />;
+    case "hold_in_zone": return <HoldInZone {...props} />;
+    case "ratio_dial": return <RatioDial {...props} />;
+    case "stage_build": return <StageBuild {...props} />;
     default: return <Fallback {...props} />;
   }
 }

@@ -38,12 +38,31 @@ describe("UPCYCLE minigames render", () => {
       expect(out).not.toMatch(/undefined|NaN/);
     }
   });
-  it("phase 2 archetypes use the Work the floor fallback", () => {
-    const ind = INDUSTRIES.find((d) => d.archetype === "hold_in_zone" || d.archetype === "ratio_dial" || d.archetype === "stage_build");
-    expect(ind).toBeDefined();
-    const out = html(createElement(Minigame, props(ind!.g)));
-    expect(out).toContain(`up-mg-${ind!.archetype}`);
-    expect(out).toContain("Work the floor");
-    expect(out).not.toMatch(/undefined|NaN/);
+  it("hold_in_zone, ratio_dial and stage_build use their own components, not the fallback", () => {
+    for (const a of ["hold_in_zone", "ratio_dial", "stage_build"]) {
+      const ind = INDUSTRIES.find((d) => d.archetype === a)!;
+      const out = html(createElement(Minigame, props(ind.g)));
+      expect(out).toContain(`up-mg-${a}`);
+      expect(out).not.toContain("Work the floor");
+    }
   });
+  it("hold_in_zone shows text states alongside the band", () => {
+    const out = html(createElement(Minigame, props(15)));
+    expect(out).toMatch(/Too cold|In band|Too hot/);
+    expect(out).toContain("up-mg-vband");
+  });
+});
+
+describe("every industry 1-49 renders", () => {
+  for (let g = 1; g <= 49; g++) {
+    const ind = INDUSTRIES[g - 1];
+    it(`${g} ${ind.name} (${ind.archetype}, act ${ind.act})`, () => {
+      for (const over of [{}, { assist: 3 as const, disabled: true, reducedMotion: true }]) {
+        const out = html(createElement(Minigame, props(g, over)));
+        expect(out).toContain(`up-mg-${ind.archetype}`);
+        expect(out).toMatch(/<p class="up-mg-help">[^<]{12,}<\/p>/);
+        expect(out).not.toMatch(/undefined|NaN/);
+      }
+    });
+  }
 });

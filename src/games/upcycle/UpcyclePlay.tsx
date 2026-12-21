@@ -4,14 +4,20 @@
  * (upEngine.step) is the only thing that changes economic state; minigames only send commands.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { ArrowLeft, Download, Keyboard, Orbit, Settings as SettingsIcon, Trash2, Upload, Wrench, X } from "lucide-react";
+import { ArrowLeft, Award, Download, Gem, Keyboard, Orbit, Settings as SettingsIcon, Trash2, Upload, Wrench, X } from "lucide-react";
 import type { UpcycleFile } from "../../game-files/schema/upcycle";
-import { holdMusic, releaseMusic } from "../../lib/audio";
+import { duckMusic, holdMusic, releaseMusic } from "../../lib/audio";
+import { reportEvent } from "../../lib/achievements";
 import { gameFontStyle } from "../gameFont";
-import { ACTS, CONSTELLATION, FLOORS, INDUSTRY_BY_ID, TOOLS, industriesOfAct, type IndustryDef } from "./upData";
+import { ACTS, CONSTELLATION, FLOORS, INDUSTRY_BY_ID, LEGACY_MAX_RANK, LEGACY_TOOLS, SMUGGLED_TOOLS, TOOLS, industriesOfAct, legacyRankCost, type IndustryDef } from "./upData";
 import type { BuyMode, UpCommand, UpEvent } from "./upCommands";
 import { formatMoney, formatNumber, formatSpoken, totalIncome } from "./upEconomy";
-import { applyOffline, newSave, step, type OfflineReport } from "./upEngine";
+import { applyOffline, compressionOpen, finaleReady, newSave, step, type OfflineReport } from "./upEngine";
+import { ACHIEVEMENTS, TIERS, TIER_LABEL, checkAchievements, loadAchievements, saveAchievements } from "./upAchievements";
+import { AchievementsPanel } from "./AchievementsPanel";
+import { COSMETICS, isUnlocked, loadCosmetics, requirementText, resolveCosmetics, saveCosmetics, type CosmeticChoice, type CosmeticSlot } from "./upCosmetics";
+import { UnlockBurst } from "./UnlockBurst";
+import { LiquidationFinale } from "./LiquidationFinale";
 import { deleteSave, download, exportFileName, exportText, firstFreeSlot, formatPlayed, importText, listSlots, loadSave, overwriteLabel, writeSave, SETTINGS_KEY, SLOTS, type SlotId, type SlotInfo } from "./upSave";
 import type { UpSave } from "./upTypes";
 import { validateUpSave } from "./upValidate";
@@ -239,6 +245,9 @@ function Slots({ file, onExit, onPlay }: { file: UpcycleFile; onExit: () => void
 
 type Status = "saved" | "saving" | "unsaved" | "error";
 const BUY_MODES: BuyMode[] = [1, 10, 100, "max"];
+/** Heavy tools (§8.2): a burst of strong manual actions on a cooldown. The rest add manual quality in their own Act. */
+const BURST_TOOLS: Record<string, { actions: number; cooldownS: number }> = { tool_physics_crane: { actions: 10, cooldownS: 30 }, tool_wrecking_ball: { actions: 20, cooldownS: 45 } };
+const toolBonus = (toolAct: number, floorAct: number) => (toolAct === floorAct || (toolAct === 1 && floorAct <= 2) ? 0.05 : 0);
 const emptyInput = (): MinigameInput => ({ spaceHeld: false, spacePresses: 0, enterPresses: 0, arrow: { dir: null, presses: 0 } });
 
 function frontierOf(s: UpSave, act: number): IndustryDef {
@@ -257,7 +266,14 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
   const [toast, setToast] = useState("");
   const [announce, setAnnounce] = useState("");
   const [report, setReport] = useState(initialReport);
-  const [overlay, setOverlay] = useState<null | "constellation" | "settings" | "keys">(null);
+  const [overlay, setOverlay] = useState<null | "constellation" | "settings" | "keys" | "equity" | "achievements">(null);
+  const [burst, setBurst] = useState<{ key: number; tier: 1 | 2 | 3 | 4; label: string } | null>(null);
+  const [finale, setFinale] = useState(false);
+  const [achievements, setAchievements] = useState<Record<string, number>>({});
+  const [looks, setLooks] = useState<CosmeticChoice>(loadCosmetics);
+  const [toolReadyAt, setToolReadyAt] = useState(0);
+  const indexHistory = useRef<number[]>([]);
+  const [crashFlash, setCrashFlash] = useState(0);
   const [peek, setPeek] = useState(false);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const [input, setInput] = useState<MinigameInput>(emptyInput);
@@ -283,6 +299,26 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 3200);
   }, []);
+
+  useEffect(() => setAchievements(loadAchievements()), []);
+  // Achievements are global per browser (§14): checked once a second against the live save.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setAchievements((have) => {
+        const r = checkAchievements(saveRef.current, have, Date.now());
+        if (!r.fresh.length) return have;
+        saveAchievements(r.have);
+        // Zuno profile achievements (src/lib/achievements.ts) count UPCYCLE trophies and the Platinum.
+        for (const a of r.fresh) reportEvent("upcycle", a.tier === "platinum" ? "platinum" : "trophy");
+        const top = [...r.fresh].sort((x, y) => TIERS.indexOf(y.tier) - TIERS.indexOf(x.tier))[0];
+        flash(`${TIER_LABEL[top.tier]} trophy: ${top.name}${r.fresh.length > 1 ? ` (+${r.fresh.length - 1} more)` : ""}`);
+        setAnnounce(`Trophy unlocked: ${r.fresh.map((a) => `${TIER_LABEL[a.tier]}, ${a.name}`).join("; ")}.`);
+        upSfx(top.tier === "normal" ? "chime" : "stamp");
+        return r.have;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [flash]);
 
   const persist = useCallback(async () => {
     const nowIso = new Date().toISOString();
@@ -311,8 +347,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
           if (e.id.startsWith("ms_unlock_")) {
             const d = FLOORS[Number(e.id.slice(10)) - 1];
             if (d) {
-              upSfx("stamp");
-              flash(`Unlocked: ${d.name}`);
+              setBurst({ key: Date.now(), tier: d.tier, label: d.name });
               setAnnounce(`${d.name} unlocked.`);
             }
           } else if (e.id.startsWith("act_unlocked_")) {
@@ -321,12 +356,25 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
             setAnnounce(`Act ${n}, ${ACTS[n - 1].name}, is open.`);
           } else if (e.id.startsWith("act_cleared_")) {
             const n = Number(e.id.slice(12));
+            reportEvent("upcycle", "actCleared");
             flash(`Act ${roman(n)} cleared. Its floors now pay the ledger dividend.`);
-          } else if (e.id === "universal_liquidation") setAnnounce("Universal Liquidation complete.");
+          } else if (e.id === "universal_liquidation") {
+            setAnnounce("Universal Liquidation complete.");
+            reportEvent("upcycle", "finale");
+            setFinale(true);
+            duckMusic(4200, 0.15);
+          } else if (e.id.startsWith("compressed_")) setAnnounce(`Act ${e.id.slice(11)} compressed into the singularity.`);
         } else if (e.type === "anomalySpawned") {
           upSfx("chime");
           setAnnounce("An anomaly crate appeared. Press X to claim it.");
-        } else if (e.type === "marketPhase") setAnnounce(`Market: ${e.phase}.`);
+        } else if (e.type === "marketPhase") {
+          setAnnounce(`Market: ${e.phase}.`);
+          if (e.phase === "crash") {
+            setCrashFlash((c) => c + 1);
+            upSfx("clunk");
+            duckMusic(1500);
+          }
+        }
         else if (e.type === "warning" && hadPlayerCommand && !warned && !/ceiling|not a number/.test(e.message)) {
           warned = true;
           upSfx("buzz");
@@ -357,6 +405,11 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
       if (due > 0) dirty.current.passive = true;
       handleEvents(r.events, cmds.some((c) => c.type !== "manualAction"));
       if (r.save.currentAct !== before.currentAct) setWash((w) => w + 1);
+      if (r.save.stats.liquidations > before.stats.liquidations) reportEvent("upcycle", "liquidated");
+      if (r.save.unlockedActs >= 7 && Math.floor(r.save.tick / 10) !== Math.floor(before.tick / 10)) {
+        indexHistory.current.push(r.save.market.index);
+        if (indexHistory.current.length > 120) indexHistory.current.shift();
+      }
       render();
     }, 100);
     return () => window.clearInterval(id);
@@ -419,7 +472,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
   const cycleMode = useCallback(() => setMode((m) => BUY_MODES[(BUY_MODES.indexOf(m) + 1) % BUY_MODES.length]), []);
   const unlockedTools = TOOLS.filter((t) => t.act <= s.unlockedActs);
 
-  const openOverlay = (o: "constellation" | "settings" | "keys") => {
+  const openOverlay = (o: "constellation" | "settings" | "keys" | "equity" | "achievements") => {
     opener.current = document.activeElement as HTMLElement | null;
     setOverlay(o);
   };
@@ -427,6 +480,21 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
     setOverlay(null);
     requestAnimationFrame(() => opener.current?.focus?.());
   }, []);
+
+  const currentTool = unlockedTools[tool % Math.max(1, unlockedTools.length)];
+  const burstSpec = currentTool ? BURST_TOOLS[currentTool.id] : undefined;
+  const useBurst = useCallback(() => {
+    if (!burstSpec || Date.now() < toolReadyAt) return;
+    const cur = saveRef.current;
+    const d = INDUSTRY_BY_ID.get(activeId);
+    if (!d || !cur.industries[d.id].unlocked || d.act !== cur.currentAct) return;
+    // The engine accepts 5 manual actions per floor per second, so the burst lands over a few seconds.
+    for (let k = 0; k < burstSpec.actions; k++) window.setTimeout(() => send({ type: "manualAction", tick: saveRef.current.tick, industryId: d.id, quality: 0.95, meta: { hitStop: true } }, false), Math.floor(k / 5) * 1050);
+    setToolReadyAt(Date.now() + burstSpec.cooldownS * 1000);
+    heat.current = 1;
+    upSfx("clunk");
+    setAnnounce(`${currentTool?.name} cleared the floor.`);
+  }, [burstSpec, toolReadyAt, activeId, send, currentTool?.name]);
 
   // Global keyboard map (Appendix B).
   useEffect(() => {
@@ -487,6 +555,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         const d = industriesOfAct(cur.currentAct)[Number(k) - 1];
         if (d && FLOORS.includes(d)) pickFloor(d);
       } else if (k === "b") cycleMode();
+      else if (k === "c") useBurst();
       else if (k === "q" || k === "e") setTool((t) => (t + (k === "q" ? -1 : 1) + unlockedTools.length) % Math.max(1, unlockedTools.length));
       else if (k === "x") {
         const a = saveRef.current.anomalies.active[0];
@@ -515,7 +584,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
       window.removeEventListener("blur", blur);
       window.clearTimeout(tabTimer);
     };
-  }, [overlay, closeOverlay, pickAct, pickFloor, cycleMode, send, activeId, input.spaceHeld, unlockedTools.length]);
+  }, [overlay, closeOverlay, pickAct, pickFloor, cycleMode, send, activeId, input.spaceHeld, unlockedTools.length, useBurst]);
 
   const actions = useMemo(
     () => ({
@@ -534,21 +603,25 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
   const onAction = useCallback(
     (r: { quality: number; meta?: { heatRun?: number; overheat?: boolean; hitStop?: boolean; assist?: boolean } }) => {
       const cur = saveRef.current;
-      send({ type: "manualAction", tick: cur.tick, industryId: activeId, quality: r.quality, meta: { ...r.meta, ...(settings.assist ? { assist: true } : {}) } }, false);
+      const t = unlockedTools[tool % Math.max(1, unlockedTools.length)];
+      const q = Math.min(1, r.quality + (t ? toolBonus(t.act, active.act) : 0));
+      send({ type: "manualAction", tick: cur.tick, industryId: activeId, quality: q, meta: { ...r.meta, ...(settings.assist ? { assist: true } : {}) } }, false);
       heat.current = Math.min(1, heat.current + 0.15);
     },
-    [send, activeId, settings.assist],
+    [send, activeId, settings.assist, tool, active.act],
   );
+
 
   const act = ACTS[s.currentAct - 1];
   const locked = (s.locks[active.id] ?? -1) > s.tick;
   const total = totalIncome(s);
   const canReach = s.industries[active.id].unlocked && active.act === s.currentAct;
   const showConstellation = overlay === "constellation" || peek;
+  const worn = resolveCosmetics(looks, achievements);
 
   return (
-    <div className="up-root" style={{ ...gameFontStyle("upcycle"), "--up-act": act.palette.accent } as React.CSSProperties} data-act={s.currentAct}>
-      <UpcycleScene act={s.currentAct} heat={heat} />
+    <div className="up-root" style={{ ...gameFontStyle("upcycle"), "--up-act": act.palette.accent, "--up-frame": worn.frame.colour } as React.CSSProperties} data-act={s.currentAct} data-frame={worn.frame.id}>
+      <UpcycleScene act={s.currentAct} heat={heat} tint={worn.particles.colour || undefined} />
       {!reduced && wash > 0 && <div key={wash} className="up-wash" aria-hidden="true" />}
       <header className="up-top">
         <button type="button" className="btn btn-quiet" onClick={async () => { await persist(); onSlots(); }}>
@@ -562,13 +635,26 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
           </small>
         </span>
         {s.resources.mass > 0 && <span className="up-chip up-num">{formatNumber(s.resources.mass)} Mass</span>}
-        {s.equity > 0 && <span className="up-chip up-num">{formatNumber(s.equity)} Equity</span>}
         <button type="button" className="up-chip up-chip-btn" onClick={() => openOverlay("constellation")} aria-label={`Constellation, ${s.constellationPoints} points. Hold Tab to peek.`}>
           <Orbit size={14} strokeWidth={1.75} /> <span className="up-num">{s.constellationPoints}</span> CP
         </button>
-        <span className="up-chip" aria-label={`Tool ${unlockedTools[tool % unlockedTools.length]?.name}. Q and E change it.`}>
-          <Wrench size={14} strokeWidth={1.75} /> {unlockedTools[tool % unlockedTools.length]?.name}
-        </span>
+        {burstSpec ? (
+          <button type="button" className="up-chip up-chip-btn" onClick={useBurst} disabled={Date.now() < toolReadyAt} aria-label={`${currentTool?.name}: clear the floor. Press C. Q and E change tool.`}>
+            <Wrench size={14} strokeWidth={1.75} /> {currentTool?.name} {Date.now() < toolReadyAt ? <span className="up-num">{Math.ceil((toolReadyAt - Date.now()) / 1000)}s</span> : "(C)"}
+          </button>
+        ) : (
+          <span className="up-chip" aria-label={`Tool ${currentTool?.name}. Q and E change it.`}>
+            <Wrench size={14} strokeWidth={1.75} /> {currentTool?.name}
+          </span>
+        )}
+        {(s.equity > 0 || s.unlockedActs >= 7) && (
+          <button type="button" className="up-chip up-chip-btn" onClick={() => openOverlay("equity")} aria-label={`Equity shop, ${formatNumber(s.equity)} Equity`}>
+            <Gem size={14} strokeWidth={1.75} /> <span className="up-num">{formatNumber(s.equity)}</span>
+          </button>
+        )}
+        <button type="button" className="btn btn-quiet up-icon" onClick={() => openOverlay("achievements")} aria-label={`Achievements, ${Object.keys(achievements).length} of ${ACHIEVEMENTS.length}`}>
+          <Award size={16} strokeWidth={1.75} />
+        </button>
         <span className={`up-save is-${status}`} role="status">
           {status === "saved" ? "Saved" : status === "saving" ? "Saving…" : status === "unsaved" ? "Unsaved" : "Save failed"}
         </span>
@@ -598,7 +684,15 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
           <FloorCard save={s} d={active} mode={mode} onMode={cycleMode} actions={actions} headingRef={headingRef} />
           <SupplyRibbon save={s} />
         </div>
-        <SystemPanel save={s} onClaim={(id) => send({ type: "claimAnomaly", anomalyId: id })} onLiquidate={() => send({ type: "liquidateMarket" })} />
+        <SystemPanel
+          save={s}
+          history={indexHistory.current}
+          crash={crashFlash}
+          onClaim={(id) => send({ type: "claimAnomaly", anomalyId: id })}
+          onLiquidate={() => send({ type: "liquidateMarket" })}
+          onCompress={compressionOpen(s) ? (a) => send({ type: "compressAct", act: a }) : undefined}
+          onFinale={finaleReady(s) ? () => send({ type: "triggerUniversalLiquidation" }) : undefined}
+        />
         <p className="up-goal">
           <span className="up-goal-label">Next goal</span> {nextGoalText(s)}
         </p>
@@ -672,6 +766,31 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
               />
               Sound effects
             </label>
+            <h3 className="up-panel-title">Cosmetics</h3>
+            <p className="up-muted">Earn trophies to unlock new looks. They change nothing in the economy.</p>
+            {(["lever", "frame", "particles"] as CosmeticSlot[]).map((slot) => (
+              <label key={slot} className="up-field">
+                {slot === "lever" ? "Play lever" : slot === "frame" ? "Panel frames" : "Backdrop particles"}
+                <select
+                  value={worn[slot].id}
+                  onChange={(e) => {
+                    const next = { ...looks, [slot]: e.target.value };
+                    setLooks(next);
+                    saveCosmetics(next);
+                  }}
+                >
+                  {COSMETICS.filter((c) => c.slot === slot).map((c) => {
+                    const open = isUnlocked(c, achievements);
+                    return (
+                      <option key={c.id} value={c.id} disabled={!open}>
+                        {c.name}
+                        {open ? "" : ` (locked: ${requirementText(c)})`}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            ))}
             <button type="button" className="btn btn-secondary" onClick={() => download(exportFileName(saveRef.current), exportText(saveRef.current))}>
               <Download size={16} strokeWidth={1.75} /> Export this run
             </button>
@@ -697,6 +816,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
                 ["Q E", "Change tool"],
                 ["B", "Cycle buy mode ×1, ×10, ×100, Max"],
                 ["X", "Claim the oldest anomaly"],
+                ["C", "Heavy tool burst (crane, wrecking ball)"],
                 ["L", "Liquidate (Act 7 on)"],
                 ["Tab (hold)", "Peek at the constellation"],
                 ["R", "Read income and the next goal"],
@@ -713,7 +833,68 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
           </div>
         </div>
       )}
-      {s.finished && <Credits save={s} onNgPlus={() => send({ type: "startNgPlus" })} />}
+      {overlay === "equity" && <EquityShop save={s} onBuy={(id) => send({ type: "buyLegacyTool", toolId: id })} onClose={closeOverlay} />}
+      {overlay === "achievements" && <AchievementsPanel have={achievements} onClose={closeOverlay} />}
+      {burst && <UnlockBurst key={burst.key} tier={burst.tier} label={burst.label} reducedMotion={reduced} onDone={() => setBurst(null)} />}
+      {finale && <LiquidationFinale reducedMotion={reduced} onDone={() => setFinale(false)} />}
+      {s.finished && !finale && !report && <Credits save={s} onNgPlus={() => send({ type: "startNgPlus" })} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Equity shop: Legacy tools (all runs) and Smuggled Tools (NG+)
+
+function EquityShop({ save, onBuy, onClose }: { save: UpSave; onBuy: (id: string) => void; onClose: () => void }) {
+  return (
+    <div className="up-modal" role="dialog" aria-modal="true" aria-labelledby="up-eq-h">
+      <div className="up-modal-card up-modal-wide">
+        <header className="up-modal-head">
+          <h2 id="up-eq-h">
+            Equity · <span className="up-num">{formatNumber(save.equity)}</span>
+          </h2>
+          <button type="button" className="btn btn-quiet up-icon" onClick={onClose} aria-label="Close" autoFocus>
+            <X size={16} strokeWidth={2} />
+          </button>
+        </header>
+        <p className="up-muted">Liquidate the Act 7 market before it crashes to earn Equity. Legacy tools keep their ranks through NG+.</p>
+        <ul className="up-shop">
+          {LEGACY_TOOLS.map((t) => {
+            const r = save.legacyTools[t.id] ?? 0;
+            const cost = legacyRankCost(r + 1);
+            return (
+              <li key={t.id}>
+                <button type="button" className="up-node" disabled={r >= LEGACY_MAX_RANK || save.equity < cost} onClick={() => onBuy(t.id)}>
+                  <span>
+                    {t.name} <span className="up-num">{"●".repeat(r)}{"○".repeat(LEGACY_MAX_RANK - r)}</span>
+                  </span>
+                  <small>{t.effect}</small>
+                  <small className="up-num">{r >= LEGACY_MAX_RANK ? "Full rank" : `${cost} Equity`}</small>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {save.ngPlus.count > 0 && (
+          <>
+            <h3 className="up-panel-title">Smuggled Tools</h3>
+            <ul className="up-shop">
+              {SMUGGLED_TOOLS.map((t) => {
+                const owned = (save.ngPlus.smuggledTools[t.id] ?? 0) > 0;
+                return (
+                  <li key={t.id}>
+                    <button type="button" className={`up-node${owned ? " is-on" : ""}`} disabled={owned || save.equity < t.cost} onClick={() => onBuy(t.id)} aria-pressed={owned}>
+                      <span>{t.name}</span>
+                      <small>{t.effect}</small>
+                      <small className="up-num">{owned ? "Owned" : `${t.cost} Equity`}</small>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   );
 }
