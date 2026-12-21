@@ -102,19 +102,31 @@ describe("UPCYCLE bulk buy (§7.3)", () => {
 describe("UPCYCLE number formatting (§7.6)", () => {
   it("covers every suffix boundary", () => {
     expect(formatNumber(0)).toBe("0");
+    expect(formatNumber(0.002)).toBe("0.002");
+    expect(formatNumber(0.0184)).toBe("0.02");
+    expect(formatNumber(0.000015)).toBe("0.000015");
+    expect(formatNumber(1e-9)).toBe("0");
+    expect(formatNumber(0.5)).toBe("0.5");
     expect(formatNumber(999)).toBe("999");
     expect(formatNumber(12.345)).toBe("12.35");
-    expect(formatNumber(1000)).toBe("1.00K");
-    expect(formatNumber(999_999)).toBe("1.00M");
-    expect(formatNumber(1e21)).toBe("1.00Sx");
+    expect(formatNumber(1000)).toBe("1K");
+    expect(formatNumber(1500)).toBe("1.5K");
+    expect(formatNumber(12_340)).toBe("12.3K");
+    expect(formatNumber(100_000)).toBe("100K");
+    expect(formatNumber(999_999)).toBe("1M");
+    expect(formatNumber(10e6)).toBe("10M");
+    expect(formatNumber(100e6)).toBe("100M");
+    expect(formatNumber(1e9)).toBe("1B");
+    expect(formatNumber(1e21)).toBe("1Sx");
     expect(formatNumber(1e23)).toBe("100Sx");
-    expect(formatNumber(1e24)).toBe("1.00Sp");
+    expect(formatNumber(1e24)).toBe("1Sp");
     expect(formatNumber(1e26)).toBe("100Sp");
-    expect(formatNumber(1e33)).toBe("1.00Dc");
+    expect(formatNumber(1e33)).toBe("1Dc");
     expect(formatNumber(1e36)).toBe("1.00e36");
     expect(formatNumber(Number.MAX_VALUE)).toBe("1.80e308");
     expect(formatNumber(Infinity)).toBe("1.80e308");
     expect(formatNumber(NaN)).toBe("0");
+    for (let e = -6; e < 36; e += 0.37) expect(formatNumber(10 ** e)).not.toMatch(/e-|e\+/);
     expect(formatSpoken(1.2e9, "dollars", true)).toBe("1.2 billion dollars per second");
   });
 });

@@ -394,7 +394,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         else if (e.type === "warning" && hadPlayerCommand && !warned && !/ceiling|not a number/.test(e.message)) {
           warned = true;
           upSfx("buzz");
-          flash(e.message.replace(/Need ([\d.e+]+) more/, (_m, n: string) => `Need ${formatMoney(Number(n))} more`));
+          flash(e.message);
         }
       }
     },

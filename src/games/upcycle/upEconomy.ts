@@ -266,14 +266,23 @@ export const totalIncome = (s: UpSave) => FLOORS.reduce((t, d) => t + (s.prevTic
 const SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
 const SPOKEN = ["", "thousand", "million", "billion", "trillion", "quadrillion", "quintillion", "sextillion", "septillion", "octillion", "nonillion", "decillion"];
 
-/** Compact, stable number text: cents below 1000, suffixes up to Dc (1e33), then scientific. */
+/** Trims trailing zeros from a fixed-point string: "1.50" -> "1.5", "2.00" -> "2". */
+const trim = (t: string) => (t.includes(".") ? t.replace(/0+$/, "").replace(/\.$/, "") : t);
+
+/**
+ * Compact number text. Below 1000: a plain number (cents, or enough decimals to show a tiny amount, never
+ * scientific). From 1000: one suffix per thousand, K M B T Qa Qi Sx Sp Oc No Dc (to 1e33), with trailing
+ * zeros dropped ("1K", "1.5K", "100K", "1M"); past Dc, scientific.
+ */
 export function formatNumber(n: number): string {
   if (!Number.isFinite(n)) n = n > 0 ? Number.MAX_VALUE : 0;
   if (n < 0) return `-${formatNumber(-n)}`;
   if (n < 1000) {
     if (n === 0) return "0";
-    if (n < 0.01) return n.toExponential(1);
-    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+    if (n >= 0.01) return trim(n.toFixed(2));
+    // Tiny amounts: two significant digits as a plain decimal (0.002, 0.000015); below a millionth, 0.
+    if (n < 1e-6) return "0";
+    return trim(n.toFixed(Math.min(8, 1 - Math.floor(Math.log10(n)))));
   }
   let k = Math.floor(Math.log10(n) / 3);
   let v = n / 10 ** (3 * k);
@@ -287,7 +296,7 @@ export function formatNumber(n: number): string {
   const shown = Number(text);
   if (shown >= 100) text = v.toFixed(0);
   else if (shown >= 10) text = v.toFixed(1);
-  return `${text}${SUFFIXES[k]}`;
+  return `${trim(text)}${SUFFIXES[k]}`;
 }
 export const formatMoney = (n: number) => `$${formatNumber(n)}`;
 /** Screen-reader text, e.g. "1.2 billion dollars per second". */

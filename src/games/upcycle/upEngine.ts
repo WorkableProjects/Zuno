@@ -15,7 +15,7 @@ import type { UpCommand, UpEvent } from "./upCommands";
 import { COMMAND_TYPES } from "./upCommands";
 import {
   AUTO_LEVEL, EQUITY_BASE, FINALE_EQUITY, MANUAL_RATE_LIMIT, MASS_RATE, MASS_TO_FINALE, OFFLINE_RATE, OFFLINE_STEP_S, QTE_PAY_MULT, TICK_HZ, ceiling, upgradePoints, xpFor, xpNeed,
-  botCost, botSlots, botSlotsUsed, crashLoss, floorIncome, floorTerms, hasSmuggled, hypeActive, hypeCap, hypeGainMult, manualPayout, nextCost, offlineCapS, ownedIndustries, powerSatisfaction, pricedInMass, totalIncome,
+  botCost, botSlots, botSlotsUsed, formatMoney, formatNumber, crashLoss, floorIncome, floorTerms, hasSmuggled, hypeActive, hypeCap, hypeGainMult, manualPayout, nextCost, offlineCapS, ownedIndustries, powerSatisfaction, pricedInMass, totalIncome,
 } from "./upEconomy";
 import { equityFor, holding, newMarket, stepMarket } from "./upMarket";
 import { Rng, seedFromString } from "./upRng";
@@ -181,7 +181,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       const mass = pricedInMass(s, d);
       const cash = mass ? s.resources.mass : s.currency;
       if (n <= 0) return warn(events, `Can't afford any ${d.name}.`);
-      if (cost > cash) return warn(events, `Need ${cost - cash} more to buy ${n} ${d.name}.`);
+      if (cost > cash) return warn(events, `Need ${mass ? `${formatNumber(cost - cash)} Mass` : formatMoney(cost - cash)} more to buy ${n} ${d.name}.`);
       if (mass) s.resources.mass = Math.max(0, cash - cost);
       else s.currency = Math.max(0, cash - cost);
       s.industries[d.id].owned += n;
@@ -198,7 +198,7 @@ function applyCommand(s: UpSave, c: UpCommand, events: UpEvent[], rng: Rng) {
       const cost = botCost(s, d, c.bot);
       const mass = pricedInMass(s, d);
       const cash = mass ? s.resources.mass : s.currency;
-      if (cost > cash) return warn(events, `Need ${cost - cash} more for that bot.`);
+      if (cost > cash) return warn(events, `Need ${mass ? `${formatNumber(cost - cash)} Mass` : formatMoney(cost - cash)} more for that bot.`);
       if (mass) s.resources.mass -= cost;
       else s.currency -= cost;
       st.bots[c.bot] = true;
