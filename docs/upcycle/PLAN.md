@@ -1,6 +1,6 @@
 # UPCYCLE — Game Plan and Roadmap
 
-**Status:** Design draft v0.2 (2026-12-21), revised against the unified improvement review. Not started. Planned as a solo game in Zuno.
+**Status:** Design draft v0.2 (2026-12-21). Phase 0 (engine) and Phase 1 (Acts 1–2 vertical slice) implemented; Phase 1 [HUMAN] playtest gate open. Pacing not yet tuned (see tests/upcycle-sim.test.ts report).
 **Planned owner files:** `src/games/upcycle/`, `src/game-files/schema/upcycle.ts`, `tests/upcycle*.test.ts`.
 **Music:** [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md) (file: `public/music/UPCYCLE.mp3`).
 **Still to write (same pattern as Tidewater):** `ART_STYLE.md` (mandatory for every visual change), `CONTENT_GUIDE.md` (adding industries, tools, bots).

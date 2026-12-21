@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gameType": "upcycle",
+  "metadata": { "title": "UPCYCLE", "description": "Climb 50 industries across 10 Acts. Opens your three save slots.", "author": "Zuno", "coverImage": null },
+  "appearance": { "accentColor": "#C8955A", "backgroundPreset": "horizon" },
+  "content": { "save": null },
+  "settings": {}
+}

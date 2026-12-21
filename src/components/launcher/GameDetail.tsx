@@ -9,6 +9,7 @@ import { holdMusic, isSoundTheme, releaseMusic } from "../../lib/audio";
 import { useEscape } from "../navigation/spatialNav";
 import { GAME_INFO } from "./gameInfo";
 import { PlayButton } from "../ui/PlayButton";
+import { UpcycleDetail } from "../../games/upcycle/landing/UpcycleDetail";
 
 interface Props {
   gameType: string;
@@ -28,8 +29,14 @@ function inkFor(hex: string): string {
   return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? "#0b1018" : "#fff";
 }
 
+/** One game's page. UPCYCLE has its own bespoke page (the Shaft, docs/upcycle/PLAN.md §9.2); every other game uses the shared layout. */
+export function GameDetail(props: Props) {
+  if (props.gameType === "upcycle") return <UpcycleDetail onBack={props.onBack} onPlay={() => props.onLoad("upcycle")} />;
+  return <SharedGameDetail {...props} />;
+}
+
 /** One game's page: big title over its full-bleed scene, soft music, play buttons, and how to play below. */
-export function GameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJoinOnline, onJoin }: Props) {
+function SharedGameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJoinOnline, onJoin }: Props) {
   const engine = getEngine(gameType);
   const info = GAME_INFO[gameType];
   useEscape(onBack);

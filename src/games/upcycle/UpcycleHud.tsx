@@ -1,0 +1,321 @@
+/**
+ * UPCYCLE play-screen chrome (PLAN.md §9.1, §9.3): Act Rail, Supply Ribbon, system panel, floor card,
+ * collapsed ledger rows and the next-goal line. Pure presentation over an UpSave; every change goes out
+ * through callbacks as engine commands.
+ */
+import { Bot, Boxes, Coins, Gauge, Lock, Sparkles, Truck, Zap } from "lucide-react";
+import { ACTS, FEEDBACK_EDGES, FLOORS, INDUSTRY_BY_ID, industriesOfAct, type IndustryDef } from "./upData";
+import type { BuyMode } from "./upCommands";
+import {
+  botCost, botSlots, botSlotsUsed, floorTerms, formatMoney, formatNumber, formatSpoken, freightRoutes, hypeActive, hypeCap, nextCost, powerSatisfaction, pricedInMass, streakMult, totalIncome,
+} from "./upEconomy";
+import { nextMilestone } from "./upEngine";
+import { PHASE_LABEL } from "./upMarket";
+import type { UpSave } from "./upTypes";
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+export const roman = (n: number) => ROMAN[n - 1] ?? String(n);
+
+const actFloors = (act: number) => industriesOfAct(act).filter((d) => FLOORS.includes(d));
+export const actIncome = (s: UpSave, act: number) => actFloors(act).reduce((t, d) => t + (s.prevTickRates[d.id] ?? 0), 0);
+const automatedIn = (s: UpSave, act: number) => actFloors(act).filter((d) => s.industries[d.id].automated).length;
+
+/** A number with its spoken equivalent for screen readers. */
+export function Num({ v, unit = "dollars", perSecond = false, money = true }: { v: number; unit?: string; perSecond?: boolean; money?: boolean }) {
+  const text = `${money ? formatMoney(v) : formatNumber(v)}${perSecond ? "/s" : ""}`;
+  return (
+    <span className="up-num" aria-label={formatSpoken(v, unit, perSecond)}>
+      {text}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Act Rail
+
+export function ActRail({ save, onAct }: { save: UpSave; onAct: (act: number) => void }) {
+  return (
+    <nav className="up-rail" aria-label="Acts">
+      {ACTS.map((a) => {
+        const locked = a.n > save.unlockedActs;
+        const done = a.n === 10 ? (save.finished ? 5 : automatedIn(save, 10)) : automatedIn(save, a.n);
+        const frac = Math.min(1, done / (a.n === 10 ? 4 : 5));
+        const current = save.currentAct === a.n;
+        return (
+          <button
+            key={a.n}
+            type="button"
+            className={`up-rail-act${current ? " is-current" : ""}${locked ? " is-locked" : ""}`}
+            disabled={locked}
+            aria-current={current ? "true" : undefined}
+            aria-label={locked ? `Act ${a.n}, locked` : `Act ${a.n}, ${a.name}, ${done} of ${a.n === 10 ? 4 : 5} floors automated`}
+            onClick={() => onAct(a.n)}
+            style={{ "--act": a.palette.accent } as React.CSSProperties}
+          >
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <circle cx="20" cy="20" r="16" className="up-ring-track" />
+              <circle cx="20" cy="20" r="16" className="up-ring-fill" strokeDasharray={`${(frac * 100.5).toFixed(1)} 100.5`} />
+            </svg>
+            <span className="up-rail-num">{locked ? <Lock size={12} strokeWidth={2} /> : roman(a.n)}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Supply Ribbon
+
+export function SupplyRibbon({ save }: { save: UpSave }) {
+  const total = totalIncome(save);
+  const acts = ACTS.filter((a) => a.n <= save.unlockedActs);
+  const edges = FEEDBACK_EDGES.filter((e) => e.mode !== "multiply" || !e.id.startsWith("patent_")).filter((e) => save.industries[e.fromIndustry].automated && save.industries[e.toIndustry].unlocked && (!e.requiresNode || save.constellationNodes.includes(e.requiresNode)));
+  return (
+    <aside className="up-ribbon" aria-label="Supply chain">
+      <h2 className="up-panel-title">Supply chain</h2>
+      <ul className="up-ribbon-acts">
+        {acts.map((a) => {
+          const inc = actIncome(save, a.n);
+          const share = total > 0 ? inc / total : 0;
+          return (
+            <li key={a.n} style={{ "--act": a.palette.accent } as React.CSSProperties}>
+              <span className="up-ribbon-act">{roman(a.n)}</span>
+              <span className="up-ribbon-bar" aria-hidden="true">
+                <i style={{ width: `${Math.max(2, share * 100).toFixed(1)}%` }} />
+              </span>
+              <Num v={inc} perSecond />
+            </li>
+          );
+        })}
+      </ul>
+      {edges.length > 0 && (
+        <ul className="up-ribbon-feeds" aria-label="Feeds">
+          {edges.slice(0, 6).map((e) => (
+            <li key={e.id}>
+              {INDUSTRY_BY_ID.get(e.fromIndustry)!.name} <span aria-hidden="true">→</span>
+              <span className="sr-only"> feeds </span> {INDUSTRY_BY_ID.get(e.toIndustry)!.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Floor card (the active floor)
+
+export interface FloorActions {
+  buy: (d: IndustryDef) => void;
+  bot: (d: IndustryDef, bot: "haul" | "feeder" | "sorter") => void;
+}
+
+const BUY_LABEL: Record<string, string> = { "1": "×1", "10": "×10", "100": "×100", max: "Max" };
+
+export function FloorCard({ save, d, mode, onMode, actions, headingRef }: { save: UpSave; d: IndustryDef; mode: BuyMode; onMode: () => void; actions: FloorActions; headingRef?: React.Ref<HTMLHeadingElement> }) {
+  const st = save.industries[d.id];
+  const unit = pricedInMass(save, d) ? "Mass" : "$";
+  const wallet = unit === "Mass" ? save.resources.mass : save.currency;
+  const cost = nextCost(save, d, mode);
+  const affordable = cost.n > 0 && cost.cost <= wallet;
+  const t = floorTerms(save, d);
+  const income = save.prevTickRates[d.id] ?? 0;
+  const money = (v: number) => (unit === "Mass" ? `${formatNumber(v)} Mass` : formatMoney(v));
+  const slotsFree = botSlots(save) - botSlotsUsed(save);
+  const prevName = d.i > 1 ? industriesOfAct(d.act)[d.i - 2].name : null;
+  if (!st.unlocked) {
+    return (
+      <section className="up-floorcard is-locked" aria-labelledby="up-floor-h">
+        <h2 id="up-floor-h" ref={headingRef} tabIndex={-1}>
+          <Lock size={16} strokeWidth={2} /> {d.name}
+        </h2>
+        <p className="up-muted">{d.i === 1 ? `Clear Act ${d.act - 1} to unlock` : `Automate ${prevName} to unlock`}</p>
+      </section>
+    );
+  }
+  const streakFrac = Math.min(1, (streakMult(save, st.streak) - 1) / 1);
+  return (
+    <section className="up-floorcard" aria-labelledby="up-floor-h">
+      <header className="up-floorcard-head">
+        <h2 id="up-floor-h" ref={headingRef} tabIndex={-1}>
+          {d.name}
+        </h2>
+        <span className="up-streak" title={`Streak ${st.streak}`} aria-label={`Streak ${st.streak}, ×${streakMult(save, st.streak).toFixed(2)} manual pay`}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" className="up-ring-track" />
+            <circle cx="12" cy="12" r="9" className="up-ring-fill" strokeDasharray={`${(streakFrac * 56.5).toFixed(1)} 56.5`} />
+          </svg>
+          ×{streakMult(save, st.streak).toFixed(2)}
+        </span>
+      </header>
+      <dl className="up-floorstats">
+        <div>
+          <dt>Owned</dt>
+          <dd className="up-num">{formatNumber(st.owned)}</dd>
+        </div>
+        <div>
+          <dt>Income</dt>
+          <dd>
+            <Num v={income} perSecond />
+          </dd>
+        </div>
+        <div>
+          <dt>Bonus</dt>
+          <dd className="up-num">×{((1 + t.A) * t.M * t.s).toFixed(2)}</dd>
+        </div>
+      </dl>
+      <div className="up-floor-actions">
+        <button type="button" className="btn btn-primary up-buy" disabled={!affordable} onClick={() => actions.buy(d)} aria-describedby="up-buy-cost">
+          <Coins size={16} strokeWidth={1.75} /> Buy {cost.n > 0 ? cost.n : ""}
+        </button>
+        <button type="button" className="btn btn-secondary up-mode" onClick={onMode} aria-label={`Buy mode ${BUY_LABEL[String(mode)]}, press B to change`}>
+          {BUY_LABEL[String(mode)]}
+        </button>
+        <span id="up-buy-cost" className="up-cost up-num">
+          {cost.n > 0 ? money(cost.cost) : "Can't afford one yet"}
+          {cost.n > 0 && !affordable && <small> · need {money(cost.cost - wallet)} more</small>}
+        </span>
+      </div>
+      <div className="up-bots" role="group" aria-label="Bots">
+        {(["haul", "feeder", "sorter"] as const).map((b) => {
+          const has = st.bots[b];
+          const c = botCost(save, d, b);
+          const noSlot = b !== "haul" && !has && slotsFree <= 0;
+          const Icon = b === "haul" ? Truck : b === "feeder" ? Boxes : Sparkles;
+          const label = b === "haul" ? "Haul bot" : b === "feeder" ? "Feeder bot" : "Sorter bot";
+          return (
+            <button key={b} type="button" className={`up-bot${has ? " is-on" : ""}`} disabled={has || st.owned < 1 || c > wallet || noSlot} onClick={() => actions.bot(d, b)} aria-pressed={has}>
+              <Icon size={16} strokeWidth={1.75} />
+              <span>{label}</span>
+              <small className={has || st.owned < 1 || noSlot ? undefined : "up-num"}>{has ? (b === "haul" ? "Automated" : "Assigned") : st.owned < 1 ? "Buy one first" : noSlot ? "No free slot" : money(c)}</small>
+            </button>
+          );
+        })}
+      </div>
+      <p className="up-muted up-slotline">
+        <Bot size={14} strokeWidth={1.75} /> Feeder and Sorter slots {botSlotsUsed(save)} of {botSlots(save)}
+      </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// System panel
+
+export function SystemPanel({ save, onClaim, onLiquidate }: { save: UpSave; onClaim: (id: string) => void; onLiquidate: () => void }) {
+  const showHeat = save.unlockedActs >= 3;
+  const showHype = hypeActive(save);
+  const showPower = save.unlockedActs >= 5;
+  const showMarket = save.unlockedActs >= 7;
+  const p = powerSatisfaction(save);
+  return (
+    <section className="up-system" aria-label="Systems">
+      <div className="up-sys up-sys-anomaly">
+        <h3>
+          <Zap size={14} strokeWidth={1.75} /> Anomalies
+        </h3>
+        {save.anomalies.active.length === 0 ? (
+          <p className="up-muted">None right now. One turns up every few minutes of play.</p>
+        ) : (
+          <ul>
+            {save.anomalies.active.map((a) => {
+              const left = Math.max(0, (a.expiresTick - save.tick) / 10);
+              return (
+                <li key={a.id}>
+                  <button type="button" className="btn btn-primary up-crate" onClick={() => onClaim(a.id)}>
+                    Claim ×{a.multiple} crate <small className="up-num">{left.toFixed(0)}s</small>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {showHeat && (
+        <div className="up-sys">
+          <h3>
+            <Gauge size={14} strokeWidth={1.75} /> Purity
+          </h3>
+          <Meter value={save.meters.purity} max={1} label={`Purity ${(save.meters.purity * 100).toFixed(0)}%`} pattern="hatch" />
+        </div>
+      )}
+      {showHype && (
+        <div className="up-sys">
+          <h3>Hype</h3>
+          <Meter value={save.meters.hype} max={hypeCap(save)} label={`Hype ×${(1 + save.meters.hype).toFixed(2)}`} />
+        </div>
+      )}
+      {showPower && (
+        <div className="up-sys">
+          <h3>Power</h3>
+          <Meter value={p.s} max={1} label={p.s >= 1 ? "Grid steady" : `Brownout ${(p.s * 100).toFixed(0)}%`} pattern={p.s < 1 ? "hatch" : undefined} />
+          <p className="up-muted up-num">
+            Supply {p.supply} / demand {p.demand} · freight routes {freightRoutes(save)}
+          </p>
+        </div>
+      )}
+      {showMarket && (
+        <div className="up-sys">
+          <h3>Market · {PHASE_LABEL[save.market.phase]}</h3>
+          <p className="up-num">
+            Index ×{save.market.index.toFixed(2)} · position {formatMoney(save.market.position)}
+          </p>
+          <button type="button" className="btn btn-secondary" disabled={!(save.market.position > 0) || save.market.phase === "cooldown"} onClick={onLiquidate}>
+            Liquidate (L)
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Meter({ value, max, label, pattern }: { value: number; max: number; label: string; pattern?: "hatch" }) {
+  const frac = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  return (
+    <div className="up-meter" role="meter" aria-valuemin={0} aria-valuemax={max} aria-valuenow={Number(value.toFixed(2))} aria-label={label}>
+      <i className={pattern === "hatch" ? "is-hatch" : undefined} style={{ width: `${(frac * 100).toFixed(1)}%` }} />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ledger and next goal
+
+export function Ledger({ save, activeId, onPick }: { save: UpSave; activeId: string; onPick: (d: IndustryDef) => void }) {
+  const rows = FLOORS.filter((d) => save.industries[d.id].unlocked && d.id !== activeId);
+  return (
+    <section className="up-ledger" aria-label="Floor ledger">
+      <h2 className="up-panel-title">Floor ledger</h2>
+      {rows.length === 0 ? (
+        <p className="up-muted">Other floors appear here as you unlock them.</p>
+      ) : (
+        <ul>
+          {rows.map((d) => {
+            const st = save.industries[d.id];
+            return (
+              <li key={d.id}>
+                <button type="button" className="up-ledger-row" onClick={() => onPick(d)} style={{ "--act": ACTS[d.act - 1].palette.accent } as React.CSSProperties}>
+                  <span className="up-ledger-name">{d.name}</span>
+                  <span className="up-num up-ledger-owned">{formatNumber(st.owned)}</span>
+                  <Num v={save.prevTickRates[d.id] ?? 0} perSecond />
+                  <span className="up-ledger-bots" aria-label={[st.bots.haul && "Haul", st.bots.feeder && "Feeder", st.bots.sorter && "Sorter"].filter(Boolean).join(", ") || "No bots"}>
+                    {st.bots.haul && <Truck size={12} strokeWidth={2} />}
+                    {st.bots.feeder && <Boxes size={12} strokeWidth={2} />}
+                    {st.bots.sorter && <Sparkles size={12} strokeWidth={2} />}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function nextGoalText(save: UpSave): string {
+  const m = nextMilestone(save);
+  return m ? m.label : "Every goal is done. NG+ waits on the Credits screen.";
+}

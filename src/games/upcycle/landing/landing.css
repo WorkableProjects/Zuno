@@ -1,0 +1,145 @@
+.up-detail {
+  --up-void: #0d111a;
+  --up-dusk: #131824;
+  --up-ink: #ede6da;
+  --up-muted: #9aa0ac;
+  --up-act: #c8955a;
+  --up-gold: #e8c25a;
+  --up-line: rgba(237, 230, 218, 0.08);
+  position: relative;
+  min-height: 100vh;
+  background: var(--up-void);
+  color: var(--up-ink);
+  overflow-x: clip;
+  isolation: isolate;
+}
+html[data-contrast="more"] .up-detail { --up-muted: #cfd3da; --up-line: rgba(237, 230, 218, 0.4); }
+
+/* Backdrop: sticky canvas inside an absolute full-page layer. */
+.up-detail .up-shaft { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.up-detail .up-shaft-canvas { position: sticky; top: 0; display: block; }
+
+/* The Zuno side rail overlays the left edge: the Back pill sits on the shell's rail-aware offset. */
+.up-detail { --up-left: calc(var(--side-w, 88px) + 32px); }
+html:is([data-rail="right"], [data-rail="top"], [data-rail="bottom"]) .up-detail { --up-left: var(--page-x, 24px); }
+@media (max-width: 900px) { .up-detail { --up-left: var(--page-x, 16px); } }
+.up-detail .up-back { position: fixed; top: 24px; left: var(--up-left); z-index: 5; min-height: 44px; }
+
+.up-detail .up-hero { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 72px 24px 88px; }
+.up-detail .up-hero-inner { display: grid; justify-items: center; gap: 16px; width: 100%; text-align: center; }
+.up-detail .up-logo-row { position: relative; width: min(820px, calc(100vw - 240px)); display: grid; }
+.up-detail .up-scrim {
+  position: absolute; left: 50%; top: 50%; width: 280%; height: 340%; transform: translate(-50%, -50%); pointer-events: none; z-index: -1;
+  background: radial-gradient(closest-side, rgba(13, 17, 26, 0.85) 0, rgba(13, 17, 26, 0.85) 50%, rgba(13, 17, 26, 0) 100%);
+}
+.up-detail .up-logo-wrap { position: relative; will-change: transform; }
+.up-detail .up-logo { display: block; width: 100%; height: auto; overflow: visible; outline-offset: 6px; }
+.up-detail .up-logo:focus-visible { outline: 2px solid var(--up-gold); border-radius: 8px; }
+
+.up-detail .up-chips { justify-content: center; margin: 0; }
+.up-detail .up-pitch { max-width: 56ch; margin: 0; font-size: 18px; line-height: 1.6; color: var(--up-ink); text-wrap: pretty; }
+.up-detail .up-secondary { display: flex; justify-content: flex-start; width: min(560px, 100%); }
+
+/* Buttons */
+.up-detail .up-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 24px;
+  border-radius: 999px; font: 700 15px / 1 var(--font-ui, inherit); cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+.up-detail .up-btn:hover { transform: translateY(-2px); }
+.up-detail .up-btn:active { transform: scale(0.97); }
+.up-detail .up-btn-outline { background: rgba(13, 17, 26, 0.7); color: var(--up-ink); border: 1px solid rgba(237, 230, 218, 0.35); }
+.up-detail .up-btn-outline:hover { border-color: var(--up-ink); background: rgba(237, 230, 218, 0.08); }
+.up-detail .up-btn-solid { background: var(--up-act); color: var(--up-void); border: 2px solid var(--up-void); }
+.up-detail .up-btn-solid:hover { background: #d8a56a; }
+.up-detail .up-icon-btn { min-width: 44px; min-height: 44px; display: grid; place-items: center; border-radius: 999px; border: 1px solid var(--up-line); background: transparent; color: var(--up-ink); cursor: pointer; }
+.up-detail .up-icon-btn:hover { background: rgba(237, 230, 218, 0.1); }
+.up-detail :is(.up-btn, .up-icon-btn, .up-lever, .up-cue):focus-visible { outline: 2px solid var(--up-gold); outline-offset: 3px; }
+
+/* Lever */
+.up-detail .up-lever-slot { position: absolute; left: calc(100% + 16px); bottom: 24px; width: 200px; display: grid; justify-items: start; gap: 12px; text-align: left; }
+.up-detail .up-lever { position: relative; width: 124px; height: 148px; padding: 0; border: 0; background: none; color: var(--up-void); cursor: grab; touch-action: none; }
+.up-detail .up-lever-base { position: absolute; left: 0; bottom: 0; width: 88px; height: 36px; border-radius: 8px; background: #2a303d; border: 2px solid var(--up-void); box-shadow: inset 0 3px 0 rgba(237, 230, 218, 0.12); }
+.up-detail .up-lever-base::after { content: ""; position: absolute; left: 36px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: #6f7a88; border: 2px solid var(--up-void); }
+.up-detail .up-lever-arm { position: absolute; left: 36px; bottom: 28px; width: 16px; height: 100px; transform-origin: 8px calc(100% - 4px); transform: rotate(var(--a)); transition: transform 180ms ease-in; background: #6f7a88; border: 2px solid var(--up-void); border-radius: 8px; }
+.up-detail .up-lever-knob {
+  position: absolute; left: 50%; top: -22px; display: inline-flex; align-items: center; gap: 4px; padding: 0 14px; height: 44px; white-space: nowrap;
+  transform: translate(-30%, 0) rotate(calc(var(--a) * -1)); transition: transform 180ms ease-in, translate 120ms ease;
+  background: var(--up-act); border: 2px solid var(--up-void); border-radius: 22px; font: 700 15px / 1 var(--font-ui, inherit);
+}
+.up-detail .up-lever:hover .up-lever-knob { translate: 0 -4px; }
+.up-detail .up-lever-bar { display: none; }
+.up-detail .up-save-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--up-muted); max-width: 200px; }
+
+/* Scroll cue: a belt-style translate loop */
+.up-detail .up-cue { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); min-height: 44px; display: grid; justify-items: center; gap: 0; color: var(--up-muted); text-decoration: none; font: 600 13px / 1.2 var(--font-ui, inherit); overflow: hidden; height: 56px; }
+.up-detail .up-cue:hover { color: var(--up-ink); }
+.up-detail .up-cue-chev { display: block; animation: up-belt 1.4s linear infinite; }
+@keyframes up-belt { from { transform: translateY(-14px); opacity: 0; } 30% { opacity: 1; } 70% { opacity: 1; } to { transform: translateY(14px); opacity: 0; } }
+
+/* How it works */
+.up-detail .up-how { position: relative; padding: 96px 24px 120px; max-width: 1200px; margin: 0 auto; display: grid; gap: 16px; justify-items: center; text-align: center; }
+.up-detail .up-h { margin: 0; font: 400 clamp(28px, 4vw, 44px) / 1.1 var(--font-display, inherit); letter-spacing: 0.01em; color: var(--up-ink); }
+.up-detail .up-h-sm { font-size: 24px; }
+.up-detail .up-caption { margin: 0 0 32px; max-width: 52ch; color: var(--up-muted); font-size: 16px; line-height: 1.6; }
+.up-detail .up-stairs { position: relative; list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; align-items: start; }
+.up-detail .up-belt { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.up-detail .up-belt line { stroke: rgba(237, 230, 218, 0.35); stroke-width: 2; stroke-dasharray: 2 10; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.up-detail .up-card { position: relative; z-index: 1; margin-top: calc((4 - var(--s)) * 44px); padding: 20px; text-align: left; background: #151a26; border: 1px solid var(--up-line); border-radius: 12px; min-height: 180px; }
+.up-detail .up-card p { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--up-muted); }
+.up-detail .up-card-n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--up-act); color: var(--up-void); font: 700 14px / 1 var(--font-ui, inherit); margin-bottom: 12px; }
+.up-detail .up-card-h { margin: 0; font: 400 18px / 1.2 var(--font-display, inherit); color: var(--up-ink); }
+.up-detail .up-cta-row { margin-top: 56px; display: flex; justify-content: center; }
+
+/* Roadmap dialog */
+.up-detail .up-dialog { width: min(640px, calc(100vw - 32px)); max-height: 86vh; padding: 20px 24px 24px; background: #151a26; color: var(--up-ink); border: 1px solid rgba(237, 230, 218, 0.2); border-radius: 16px; }
+.up-detail .up-dialog::backdrop { background: rgba(13, 17, 26, 0.7); }
+.up-detail .up-dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.up-detail .up-acts { list-style: none; margin: 0; padding: 0; display: grid; }
+.up-detail .up-acts li { display: grid; grid-template-columns: 32px 1fr auto; gap: 2px 12px; align-items: baseline; padding: 12px 8px; border-top: 1px solid var(--up-line); border-left: 3px solid transparent; transition: border-color 120ms ease, background-color 120ms ease; }
+.up-detail .up-acts li:hover { border-left-color: var(--act); background: rgba(237, 230, 218, 0.04); }
+.up-detail .up-act-n { font: 700 14px var(--font-ui, inherit); color: var(--act); grid-row: span 2; }
+.up-detail .up-act-name { font-weight: 700; }
+.up-detail .up-act-band { font-size: 13px; color: var(--up-muted); text-align: right; }
+.up-detail .up-act-sys { grid-column: 2 / 4; font-size: 13px; color: var(--up-muted); }
+
+/* Lever drop: the hero slides up as the alley colour fades in. */
+.up-detail .up-fade { position: fixed; inset: 0; z-index: 20; background: #1a130d; opacity: 0; pointer-events: none; transition: opacity 800ms ease-in; }
+.up-detail .up-hero { transition: transform 800ms cubic-bezier(0.6, 0, 0.8, 0.4), opacity 800ms ease-in; }
+.up-detail.is-dropping .up-hero { transform: translateY(-14vh) scale(1.08); opacity: 0.2; }
+.up-detail.is-dropping .up-fade { opacity: 1; pointer-events: all; }
+
+/* Tablet: lever sits under the logo, right aligned. */
+@media (max-width: 1100px) {
+  .up-detail .up-logo-row { width: min(820px, 100%); }
+  .up-detail .up-lever-slot { position: static; width: auto; justify-items: end; text-align: right; margin-top: 8px; }
+  .up-detail .up-save-note { max-width: 36ch; }
+  .up-detail .up-secondary { width: min(820px, 100%); }
+}
+@media (max-width: 880px) {
+  .up-detail .up-stairs { grid-template-columns: repeat(2, 1fr); }
+  .up-detail .up-card { margin-top: 0; }
+  .up-detail .up-belt { display: none; }
+}
+/* Phones: single column with a small step indent; lever becomes a full-width bar at the hero bottom. */
+@media (max-width: 639px) {
+  .up-detail .up-hero { padding: 72px 16px 132px; }
+  .up-detail .up-stairs { grid-template-columns: 1fr; gap: 12px; }
+  .up-detail .up-card { margin-left: calc(var(--s) * 8px); }
+  /* The bar anchors to the hero, not the logo row, and clears the shell's bottom nav. */
+  .up-detail .up-logo-row { position: static; }
+  .up-detail .up-hero { padding-bottom: 196px; }
+  .up-detail .up-lever-slot { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 0 16px 104px; width: auto; justify-items: stretch; text-align: center; }
+  .up-detail .up-lever { width: 100%; height: 56px; cursor: pointer; }
+  .up-detail .up-lever-base, .up-detail .up-lever-arm { display: none; }
+  .up-detail .up-lever-bar { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border-radius: 28px; background: var(--up-act); border: 2px solid var(--up-void); font: 700 16px / 1 var(--font-ui, inherit); }
+  .up-detail .up-lever:active .up-lever-bar { transform: scale(0.97); }
+  .up-detail .up-save-note { text-align: center; max-width: none; position: absolute; left: 16px; right: 16px; bottom: 10px; }
+  .up-detail .up-cue { bottom: 76px; display: none; }
+  .up-detail .up-act-band { grid-column: 2 / 4; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .up-detail .up-cue-chev { animation: none; }
+  .up-detail .up-hero, .up-detail .up-fade, .up-detail .up-lever-arm, .up-detail .up-lever-knob { transition: none; }
+}
+html[data-motion="reduce"] .up-detail .up-cue-chev, html[data-motion="low"] .up-detail .up-cue-chev { animation: none; }
