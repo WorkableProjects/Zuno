@@ -1,6 +1,6 @@
 # UPCYCLE — Game Plan and Roadmap
 
-**Status:** Design draft v0.2 (2026-12-21). Phase 0 (engine) and Phase 1 (Acts 1–2 vertical slice) implemented; Phase 1 [HUMAN] playtest gate open. Pacing not yet tuned (see tests/upcycle-sim.test.ts report).
+**Status:** Design draft v0.2 (2026-12-21). Phases 0–5 implemented; every [HUMAN] gate is still open. Phase 6 (polish) is planned, not started.
 **Planned owner files:** `src/games/upcycle/`, `src/game-files/schema/upcycle.ts`, `tests/upcycle*.test.ts`.
 **Music:** [`docs/music-prompts/upcycle.md`](../music-prompts/upcycle.md) (file: `public/music/UPCYCLE.mp3`).
 **Still to write (same pattern as Tidewater):** `ART_STYLE.md` (mandatory for every visual change), `CONTENT_GUIDE.md` (adding industries, tools, bots).
@@ -224,6 +224,8 @@ baseCost(g) = target(g) × 50 / growth(a)^N_ref(a)
 ```
 
 So the next unit at reference scale costs about 50 seconds of that floor's target income. Only the shape of the curve is fixed here. Tuning changes the constants, not the formulas.
+
+**Tuned (Phase 2–5):** the 50 became a per-Act constant, `COST_SECONDS` in `upEconomy.ts` = `[32, 114, 278, 2310, 2000, 16000, 20900, 92500, 104000, 213000]`, set by the bot sim so each Act lands in its §5 band on all five seeds. Late Acts need large values because the stacked multipliers (Hype, ledger dividend, freight, retro edges) run income far above the band targets.
 
 **Validation rules for the generator (Phase 0, `[AUTO]`):**
 - Within each Act, `baseRate` and `baseCost` increase with `i`.
@@ -846,6 +848,26 @@ Each phase has a gate. Gates are tagged `[AUTO]` or `[HUMAN]` (§16). No phase s
 - Simulation tuning, 60 achievements (global, §14), accessibility pass, Low Motion pass, sound mix.
 - **Gate `[AUTO]`:** all tests pass. Achievement count is 60. Pacing matches §5 on all five seeds.
 - **Gate `[HUMAN]`:** a full playtest of the 20–30 hour path with at least three testers, and no open blocker bugs.
+
+### Phase 6 — Polish: hands-on floors, QTEs and an original look
+Requested after Phase 5. Every floor should stay worth playing by hand, and the game should look like nothing else in Zuno.
+
+**Gameplay**
+- **QTEs on certain floors.** Quick-time events interrupt a floor's minigame at key moments (a furnace burst, a press jam, a market spike, a tether snap). Each QTE is a short prompt using the keys and the mouse together, for example: hold Space while dragging a valve, then click the marked point. Success pays a burst and raises quality; failure costs a little time, never progress. Which floors get QTEs, and their prompts, live in `upData.ts` as rows.
+- **Keyboard and mouse control on every floor.** Each floor's controls use both inputs where it helps, so playing by hand feels like operating machinery, not clicking a button.
+- **Manual progression per floor.** Each floor has its own incremental level, earned only by playing it by hand. Levels have no maximum.
+- **Performance upgrades.** Manual play earns floor upgrades that make you better at that floor: wider timing windows, slower drift, bigger payouts, longer streaks.
+- **Automation unlocks at a level threshold.** A floor's Haul bot unlocks only once the floor reaches a set manual level, not just one unit owned.
+- **A rising ceiling.** Automation runs up to the floor's current ceiling. Harder floors and higher levels raise the ceiling, so an automated floor needs adjusting again: you return, play by hand to raise its level, and re-tune its bots. There is no max level; each level's ceiling is higher than the last.
+
+**Design pass**
+- Play the whole game from the alley to Universal Liquidation and review the gameplay and UI at every step. Make it better and more unique.
+- Do not borrow from the Zuno home screen. Give UPCYCLE its own visual language: panels, type, buttons and motion that belong to its salvage-to-cosmos world.
+- **The PLAY button animation and the backgrounds get the most attention.** The lever and the page drop should feel physical and bespoke; every Act backdrop should be its own scene, not a tinted variant of the last.
+
+**Decisions this needs (plan edits first, per §19):** the Haul-bot rule in §7.4 (owned ≥ 1) becomes a manual-level threshold; floor levels and ceilings need fields in `UpSave` (a save-format bump with a migration step, §14); the bot sim (§16) needs a policy for manual levelling and re-tuning, and pacing must be re-checked against §5.
+- **Gate `[AUTO]`:** all tests pass, the save migrates from format 1, pacing still matches §5 on all five seeds, and the micro-milestone gap stays under 15 minutes.
+- **Gate `[HUMAN]`:** testers say manual play still matters in Act 10, the QTEs read at a glance, and the game no longer looks like the Zuno home screen.
 
 ### After 1.0 (ideas, not commitments)
 - **1.1:** daily market seed, the same for every player, with a local leaderboard of time-to-Act-10 (no accounts).
