@@ -849,8 +849,16 @@ Each phase has a gate. Gates are tagged `[AUTO]` or `[HUMAN]` (§16). No phase s
 - **Gate `[AUTO]`:** all tests pass. Achievement count is 60. Pacing matches §5 on all five seeds.
 - **Gate `[HUMAN]`:** a full playtest of the 20–30 hour path with at least three testers, and no open blocker bugs.
 
-### Phase 6 — Polish: hands-on floors, QTEs and an original look
-Requested after Phase 5. Every floor should stay worth playing by hand, and the game should look like nothing else in Zuno.
+### Phase 6 — Full Polish
+**Brief (as written by the owner):**
+
+> When you’re done, make sure the gameplay includes new features, such as QTEs on certain floors. Use the keys and mouse to control the floors, and make each floor incremental so you progress manually. You can get upgrades to improve your performance, then unlock automation at a certain point. However, you’ll need to adjust it each time because harder floors raise the ceiling. There’s no max level, but the ceiling gets higher with each one.
+>
+> Run through the game, its gameplay, and the UI. Make them better and more unique. Don’t borrow too much from the original Zuno home; make the design truly original.
+>
+> Espcially the animation of the PLAY button and the background!
+
+**Breakdown:**
 
 **Gameplay**
 - **QTEs on certain floors.** Quick-time events interrupt a floor's minigame at key moments (a furnace burst, a press jam, a market spike, a tether snap). Each QTE is a short prompt using the keys and the mouse together, for example: hold Space while dragging a valve, then click the marked point. Success pays a burst and raises quality; failure costs a little time, never progress. Which floors get QTEs, and their prompts, live in `upData.ts` as rows.
@@ -869,10 +877,6 @@ Requested after Phase 5. Every floor should stay worth playing by hand, and the 
 - **Gate `[AUTO]`:** all tests pass, the save migrates from format 1, pacing still matches §5 on all five seeds, and the micro-milestone gap stays under 15 minutes.
 - **Gate `[HUMAN]`:** testers say manual play still matters in Act 10, the QTEs read at a glance, and the game no longer looks like the Zuno home screen.
 
-### After 1.0 (ideas, not commitments)
-- **1.1:** daily market seed, the same for every player, with a local leaderboard of time-to-Act-10 (no accounts).
-- **1.2:** speedrun timer with splits per Act.
-- **1.3:** endless mode after Industry 50, with new anomalies only.
 
 Every update must pass all `[AUTO]` gates, the art checklist in `ART_STYLE.md` (once written), and the 390 px check.
 
