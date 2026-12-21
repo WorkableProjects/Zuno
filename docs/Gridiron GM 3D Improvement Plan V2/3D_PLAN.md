@@ -1,6 +1,6 @@
 # Gridiron GM: 3D, Physics and Broadcast Plan
 
-**Status:** proposed, nothing built yet. Builds on [PLAN.md](PLAN.md). Detail lives in [3D_PHYSICS.md](3D_PHYSICS.md) and [3D_PRESENTATION.md](3D_PRESENTATION.md) (menus, franchise, animation).
+**Status:** proposed, nothing built yet. Builds on [the original Gridiron plan](../gridiron/PLAN.md). Detail lives in [3D_PHYSICS.md](3D_PHYSICS.md) and [3D_PRESENTATION.md](3D_PRESENTATION.md) (menus, franchise, animation).
 **Goal:** a new physics-driven engine where 22 real bodies play the call. Every catch stays caught, the routes on the card are the routes that get run, stars change games, both coaches make decisions they can explain, and it is presented like a national broadcast.
 **Priorities, in order:** 1. physics and 3D, 2. presentation and animation, 3. everything else.
 **Not in scope:** controlling players on the field. You call plays and make every coaching decision, or watch. Madden 27 has the same idea in its Coach Mode. The engine leaves a clean place to add control later.
