@@ -5,6 +5,7 @@ import type { DefCallFull, OffCall, PlayOutcome } from "../src/games/gridiron/gm
 import { exp, ln, logistic, logit } from "../src/games/gridiron/sim/fast/fastmath";
 import { fit, misfit, type Observed } from "../src/games/gridiron/sim/fast/fit";
 import { averageMatchup, COEF, expected, noFit, pressuredCatch, type Coef, type Matchup } from "../src/games/gridiron/sim/fast/model";
+import { chooseQuarterback, quarterbackWeights, type QuarterbackOption } from "../src/games/gridiron/sim/brain/quarterback";
 
 const off = (id: string): OffCall => OFF_CATALOG.find((p) => p.id === id)!.call;
 const def = (id: string): DefCallFull => DEF_CATALOG.find((p) => p.id === id)!.call;
@@ -94,6 +95,47 @@ describe("fast model", () => {
     expect(go("pa-shot", { runThreat: 1 })).toBeGreaterThan(go("pa-shot", {}));
     expect(go("dig", { runThreat: 1 })).toBe(go("dig", {}));
     for (const o of ["dig", "power-o", "rb-screen"]) expect(go(o, { seen: 1 }), o).toBeLessThan(go(o, {}) * 0.85);
+  });
+});
+
+describe("quarterback brain", () => {
+  const option = (id: number, readIndex: number, sep: number, catchChance = 0.8): QuarterbackOption => ({
+    id, separation: sep, lane: 0.8, catchChance, yardsAfterCatch: 5, depth: 8, toGo: 10, toGoal: 60,
+    receiver: 80, defender: 70, arm: 0.8, moving: 0.1, pressure: 0.2, routeTiming: 0.6,
+    sideline: 0.1, interception: 0.03, help: 0.1, readIndex, screen: false, trick: false, eligible: true,
+  });
+
+  it("changes the winner as coverage changes and an elite QB finds the best last read", () => {
+    const elite = { awareness: 0.95, clock: 300, score: 0, fourth: false, sidelineBias: 0.1, focusNoise: 0.08 };
+    const first = [option(7, 0, 0.8), option(8, 1, 2.5), option(9, 2, 4.2)];
+    expect(chooseQuarterback(first, elite)?.id).toBe(9);
+    const covered = [option(7, 0, 4.2), option(8, 1, 2.5), option(9, 2, 0.8)];
+    expect(chooseQuarterback(covered, elite)?.id).toBe(7);
+  });
+
+  it("elite awareness sharpens value and poor awareness misjudges a normal concept less consistently", () => {
+    const options = [option(7, 0, 3.2), option(8, 1, 2.9), option(9, 2, 3.4)];
+    const elite = { awareness: 0.95, clock: 300, score: 0, fourth: false, sidelineBias: 0.1, focusNoise: 0.01 };
+    const poor = { ...elite, awareness: 0.35, focusNoise: 0.22 };
+    expect(chooseQuarterback(options, elite)?.id).toBe(9);
+    expect(chooseQuarterback(options, poor)?.id).not.toBe(9);
+  });
+
+  it("keeps screens and tricks with their designed target bias", () => {
+    const elite = { awareness: 0.95, clock: 300, score: 0, fourth: false, sidelineBias: 0.1, focusNoise: 0.02 };
+    const screen = [{ ...option(6, 0, 1.2), screen: true }, option(7, 1, 1.4)];
+    expect(chooseQuarterback(screen, elite)?.id).toBe(6);
+    const trick = [{ ...option(8, 2, 1.5), trick: true }, option(9, 0, 3.2)];
+    expect(chooseQuarterback(trick, elite)?.id).toBe(9);
+  });
+
+  it("is deterministic for the same evidence and weights distribute rather than dominate", () => {
+    const ctx = { awareness: 0.8, clock: 300, score: 0, fourth: false, sidelineBias: 0.1, focusNoise: 0.05 };
+    const options = [option(7, 0, 2), option(8, 1, 2.1), option(9, 2, 1.9)];
+    expect(chooseQuarterback(options, ctx)?.id).toBe(chooseQuarterback(options, ctx)?.id);
+    const w = quarterbackWeights(options, ctx);
+    expect(w.reduce((s, x) => s + x.weight, 0)).toBeCloseTo(1, 9);
+    expect(Math.max(...w.map((x) => x.weight))).toBeLessThan(0.8);
   });
 });
 

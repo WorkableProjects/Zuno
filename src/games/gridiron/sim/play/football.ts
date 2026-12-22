@@ -13,6 +13,7 @@ import { track } from "../physics/scenes";
 import { chase, Stage, type Spawn } from "../physics/stage";
 import { DT, YARD } from "../physics/units";
 import type { JoltModule } from "../physics/world";
+import { chooseQuarterback, type QuarterbackOption } from "../brain/quarterback";
 
 export type RatingKey = "spd" | "str" | "agi" | "awr" | "cat" | "rte" | "thp" | "tas" | "tam" | "tad" | "rbk" | "pbk" | "prs" | "tak" | "mcv" | "zcv" | "bcv" | "kpw" | "kac";
 export interface SimPlayer {
@@ -951,6 +952,64 @@ export class Football extends Stage {
 
   /** Until when a rusher in his face keeps him from throwing. */
   protected rattled = -1;
+  protected quarterbackChoice(i: number, me: PlayerBody, hot: boolean): QuarterbackOption | null {
+    const awr = this.q(i, "awr");
+    const reads = this.inp.plan.reads;
+    const options: QuarterbackOption[] = [];
+    for (let readIndex = 0; readIndex < reads.length; readIndex++) {
+      const who = reads[readIndex];
+      const job = this.jobs[who];
+      const eligible = job.do === "route" || (job.do === "block" && job.style === "screen");
+      if (!eligible || this.players[who].down) continue;
+      const o = this.openness(me.com, who);
+      let defender = 40;
+      let help = 0;
+      for (let d = 11; d < 22; d++) {
+        const p = this.players[d];
+        if (p.down) continue;
+        const dist = xz(p.com, o.at);
+        if (dist < 5) {
+          defender = Math.max(defender, this.q(d, "mcv") * 100 * 0.6 + this.q(d, "zcv") * 100 * 0.4);
+          help += clamp((5 - dist) / 5, 0, 1);
+        }
+      }
+      const depth = YDS(xz(me.com, o.at));
+      const lane = clamp(o.lane / 3, 0, 1);
+      const catchChance = clamp(0.55 + o.sep * 0.07 + (this.q(who, "cat") - 0.5) * 0.45 + lane * 0.12, 0.12, 0.96);
+      options.push({
+        id: who,
+        separation: o.sep,
+        lane,
+        catchChance,
+        yardsAfterCatch: clamp(4 + o.sep * 0.9 + (this.q(who, "agi") - 0.5) * 8, 0, 20),
+        depth,
+        toGo: this.inp.toGo,
+        toGoal: this.inp.los,
+        receiver: this.q(who, "rte") * 100,
+        defender,
+        arm: this.q(i, "thp"),
+        moving: clamp(len(flat(me.comVel)) / 7, 0, 1),
+        pressure: hot ? 1 : 0,
+        routeTiming: job.do === "route" ? clamp(job.pts.length ? 1 - xz(this.players[who].com, this.at(job.pts[0])) / 8 : 0.5, 0, 1) : 0.7,
+        sideline: clamp(Math.abs(YDS(this.players[who].com[2]) - YDS(this.inp.ballY)) / 26, 0, 1),
+        interception: clamp((1 - o.sep / 5) * 0.24 + help * 0.035 + (1 - lane) * 0.12, 0.02, 0.55),
+        help,
+        readIndex,
+        screen: this.inp.plan.kind === "screen" || (job.do === "route" && job.role === "screen") || (job.do === "block" && job.style === "screen"),
+        trick: !!this.inp.plan.trick,
+        eligible: true,
+      });
+    }
+    const choice = chooseQuarterback(options, {
+      awareness: awr,
+      clock: this.inp.toGo ? 300 : 300,
+      score: 0,
+      fourth: false,
+      sidelineBias: awr > 0.65 ? 0.12 : 0.24,
+      focusNoise: hot ? 0.18 : 0.1,
+    });
+    return choice ? options.find((o) => o.id === choice.id) ?? null : null;
+  }
   protected passing(i: number, me: PlayerBody): Intent {
     const job = this.jobs[i];
     const depth = job.do === "pass" ? job.depth : -(YDS(me.com[0]) - 10 - this.inp.los);
@@ -968,6 +1027,19 @@ export class Football extends Stage {
       const r = this.players[this.aimAt.who];
       const look = atan2(r.com[0] - me.com[0], r.com[2] - me.com[2]);
       const wind = 0.32 * this.fx(i, "release");
+      if (this.t - this.cockAt < wind * 0.75) {
+        const better = this.quarterbackChoice(i, me, hot);
+        if (better) {
+          const covered = better.separation < 0.3 && awr > 0.7;
+          if (better.id !== this.aimAt.who && awr > 0.55) {
+            this.aimAt = { who: better.id, speed: 0 };
+            this.facts.separation = better.separation;
+          } else if (covered) {
+            this.cockAt = -1;
+            this.aimAt = null;
+          }
+        }
+      }
       if (this.t - this.cockAt >= wind) {
         this.throwBall(i, me, heat.gap);
         return { vel: [0.8, 0], face: look, arms: "follow" };
@@ -980,46 +1052,24 @@ export class Football extends Stage {
     const calm = this.t >= this.rattled;
     const reads = this.inp.plan.reads;
     const ready = this.since > this.inp.plan.timing - 0.35 * awr;
-    // Going through his reads.
+    // Weigh every route as the coverage develops. The play's read order is only a mild starting bias.
     if (calm && (ready || (hot && this.since > 0.9)) && reads.length) {
       if (this.readAt < 0) this.readAt = this.t;
       const dwell = 0.5 - 0.22 * awr;
-      const who = reads[Math.min(this.read, reads.length - 1)];
-      const late = clamp((this.since - this.inp.plan.timing) / 2.2, 0, 1);
-      const o = this.openness(me.com, who);
-      const j = this.jobs[who];
-      const screen = this.inp.plan.kind === "screen" || (this.inp.plan.kind === "trick" && j.do === "route" && j.role === "screen");
-      // Throw as he breaks, not after. Better quarterbacks let it go sooner.
-      const toBreak = j.do === "route" && this.leg[who] < 1 && j.pts.length > 1 ? xz(this.players[who].com, this.at(j.pts[0])) : 0;
-      const got = j.do === "route" && (toBreak < 1.4 + 2.6 * awr || this.since > 2.6);
-      if (!got && this.since < this.inp.plan.timing + 0.7 && !hot) this.readAt = this.t;
-      const need = mix(2.9, 1.2, late) - 0.15 * (hot ? 1 : 0);
-      const safeLane = o.lane > mix(0.95, 0.55, late);
-      const inReach = xz(me.com, o.at) < (26 + 26 * this.q(i, "thp")) * YARD * 1.05;
-      if (!me.down && !this.players[who].down && inReach && got && ((o.sep > need && safeLane) || (screen && o.sep > 0.2))) {
-        this.aimAt = { who, speed: 0 };
-        this.cockAt = this.t;
-        this.facts.separation = o.sep;
-      } else if (this.t - this.readAt > dwell) {
+      if (this.t - this.readAt >= dwell) {
         this.readAt = this.t;
-        if (this.read < reads.length - 1) this.read++;
-        else if (late > 0.35 || (hot && this.rand() < 0.25 + 0.5 * awr)) {
-          // Seen everything: best man available, or live to play another down.
-          let best = -1;
-          let val = -9;
-          for (const r of reads) {
-            const x = this.openness(me.com, r);
-            const v = x.sep + Math.min(1.5, x.lane) * 0.8 - (this.players[r].down ? 9 : 0);
-            if (v > val) {
-              val = v;
-              best = r;
-            }
-          }
-          if (best >= 0 && val > mix(2.1, 0.9, late) + 0.6 * (awr - 0.5)) {
-            this.aimAt = { who: best, speed: 0 };
+        const best = this.quarterbackChoice(i, me, hot);
+        if (best) {
+          const o = this.openness(me.com, best.id);
+          const inReach = xz(me.com, o.at) < (26 + 26 * this.q(i, "thp")) * YARD * 1.05;
+          const late = clamp((this.since - this.inp.plan.timing) / 2.2, 0, 1);
+          const minimum = best.screen ? 0.15 : mix(1.65, 0.55, late) - 0.3 * awr;
+          const patient = best.screen || best.trick || this.since < this.inp.plan.timing + (0.15 + 0.55 * awr);
+          if (!me.down && inReach && (o.sep >= minimum || hot || (!patient && late > 0.65))) {
+            this.aimAt = { who: best.id, speed: 0 };
             this.cockAt = this.t;
-            this.facts.separation = this.openness(me.com, best).sep;
-          } else this.read = 0;
+            this.facts.separation = o.sep;
+          }
         }
       }
     }

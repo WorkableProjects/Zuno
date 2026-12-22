@@ -508,9 +508,14 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
       clockStops = rand(g) < 0.3;
       duration = 6;
     } else {
-      // He goes through his reads and throws to the first one he believes in.
+      // Value-weighted across every eligible receiver, then sharpened by quarterback awareness.
       let t = e.targets[e.targets.length - 1];
-      for (const x of e.targets) if (rand(g) < x.take) { t = x; break; }
+      const pick = rand(g);
+      let left = pick;
+      for (const x of e.targets) {
+        if (left < x.weight) { t = x; break; }
+        left -= x.weight;
+      }
       const target = offU.players[t.player];
       const cover = defU.players[t.cover];
       const airYards = clamp(Math.round(t.depth + (rand(g) * 2 - 1) * t.spread), -g.ballOn + 1, 100 - g.ballOn);
