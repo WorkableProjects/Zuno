@@ -118,6 +118,9 @@ export class FilmPlayer {
     this.ballPose.pose(this.ball.quaternion, log, i, u);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }
+  get ballAt() {
+    return this.ball.position;
+  }
   where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z } : null);
 
   shot(c: CameraState): Shot | null {

@@ -2,6 +2,7 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import type { News } from "../field3d/sideline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportEvent } from "../../../lib/achievements";
 import { isReducedMotion } from "../../../lib/reducedMotion";
@@ -95,6 +96,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const reels = useRef(new Map<PlayRecord, Film>());
   const [reel, setReel] = useState<{ film: Film | null; of: PlayRecord | null }>({ film: null, of: null });
   const [cheer, setCheer] = useState<{ key: number; level: number } | undefined>();
+  const [news, setNews] = useState<(News & { key: number }) | undefined>();
+  /** Injuries the benches have already seen. */
+  const hurt = useRef(g.injuries.length);
 
   const [status, setStatus] = useState<Status>("idle");
   const [script, setScript] = useState<PlayScript | null>(null);
@@ -551,6 +555,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       const res = resultOf(r);
       setCaption(r.text);
       setLast(res);
+      // What the film cannot show the benches: a flag, or a man who stays down.
+      const flag = r.spec.outcome.penalty;
+      const down = g.injuries.length > hurt.current ? g.players[g.injuries[g.injuries.length - 1].playerId] : undefined;
+      hurt.current = g.injuries.length;
+      if (down) setNews({ key: Date.now(), kind: "injury", side: down.teamId === g.home.id ? 0 : 1 });
+      else if (flag) setNews({ key: Date.now(), kind: "badcall", side: flag.on === "off" ? r.poss : r.poss ? 0 : 1 });
       const at = atSnap.current;
       const to = seenAfter(at, r);
       settle(to);
@@ -769,7 +779,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
-      covered: 64, minutes: atSeconds(seen) / 60, cheer,
+      covered: 64, minutes: atSeconds(seen) / 60, cheer, news,
+      tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),
     script: shownScript,

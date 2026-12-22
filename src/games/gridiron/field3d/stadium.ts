@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import { decksAt, outward, planBowl, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
 import { Crowd, SEAT } from "./crowd";
-import { Sidelines } from "./figures";
+import { Sidelines } from "./sideline";
 import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3 } from "./look";
 import { dim, Mesher, tone, type Rgb } from "./mesher";
 import { canvas, drawCrest, fitText, loadFonts } from "./paint";
@@ -661,6 +661,7 @@ export class Stadium {
     this.sidelines.setChains(scrimmage, gain);
   }
   set(time: TimeOfDay, w: Weather) {
+    this.sidelines.weather(w);
     const inside = this.dome;
     const dark = inside ? 0.85 : { day: 0, dusk: 0.55, night: 1 }[time];
     this.wind.set(...w.wind);
