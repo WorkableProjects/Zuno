@@ -528,6 +528,7 @@ export class StadiumSound {
   private seek(t: number) {
     this.at = t;
     this.next = 0;
+    this.lastAt.clear();
     while (this.next < this.cues.length && this.cues[this.next].t < t - 0.001) this.next++;
   }
   /**
@@ -540,6 +541,7 @@ export class StadiumSound {
     const until = t + 0.13 + 0.03 * this.speed;
     while (this.next < this.cues.length && this.cues[this.next].t <= until) {
       const c = this.cues[this.next++];
+      if (c.t < t - 0.03) continue;
       this.fire(c, Math.max(0, c.t - t) / Math.max(0.1, this.speed));
     }
   }
