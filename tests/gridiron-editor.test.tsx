@@ -9,6 +9,7 @@ import {
 import { DEF_CATALOG, OFF_CATALOG, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { createGame, nextDecision, runPlay as runSnap, step } from "../src/games/gridiron/gmEngine";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
+import { newCareer } from "../src/games/gridiron/gmCareer";
 import { snapInput } from "../src/games/gridiron/gmSnap";
 import { MOTION_NAMES, addExchange, addFake, addLateral, addPoint, adviceFor, blockJob, endWith, giveRoutes, holderOf, moveDef, moveMan, ptsOf, reform, removeExchange, repair, setDefJob, setExchange, setJob, setMotion, setPts, setReads, setRoute, setSnap } from "../src/games/gridiron/plays/editPlan";
 import { planOf } from "../src/games/gridiron/plays/pickList";
@@ -226,23 +227,31 @@ describe("a drawn play in a real game", () => {
 });
 
 describe("testing a play", () => {
-  it("runs a new flea flicker as drawn in the real engine", () => {
-    const plan = fleaFlicker();
-    const runs: TestRun[] = [];
-    let threw = 0;
-    for (let n = 0; n < 5; n++) {
-      const inp = inputFor({ plan, def: DEF_CATALOG.find((d) => d.id === "nickel-cover-3")!.call, mine: "offense" }, seedOf(n));
-      const { result, log } = runPlay(J, inp);
-      const kinds = log.events.map((e) => e.kind);
-      if (kinds.includes("handoff") && kinds.includes("pitch") && kinds.indexOf("throw") > kinds.indexOf("pitch")) threw++;
-      runs.push({ seed: seedOf(n), ...judge(result.outcome, result.facts, plan) });
+  it("runs a flea flicker as drawn, new or shipped, with a real roster", () => {
+    const career = newCareer({ seed: 7, teamId: 2, coachName: "T", slot: 1 });
+    for (const plan of [fleaFlicker(), start("flea-flicker")]) {
+      const runs: TestRun[] = [];
+      let threw = 0;
+      for (let n = 0; n < 6; n++) {
+        const inp = inputFor({ plan, def: DEF_CATALOG.find((d) => d.id === "nickel-cover-3")!.call, mine: "offense", career }, seedOf(n));
+        const { result, log } = runPlay(J, inp);
+        const order = log.events.map((e) => e.kind).filter((k) => k === "handoff" || k === "pitch" || k === "throw");
+        if (order.join() === "handoff,pitch,throw") threw++;
+        runs.push({ seed: seedOf(n), ...judge(result.outcome, result.facts, plan) });
+      }
+      expect(threw, plan.name).toBeGreaterThanOrEqual(4);
+      const r = report(runs);
+      expect(r.n).toBe(6);
+      expect(r.avg).toBeCloseTo(runs.reduce((a, x) => a + x.yards, 0) / 6);
+      expect(r.worked + r.wrong.reduce((a, w) => a + w.n, 0)).toBe(6);
     }
-    expect(threw).toBeGreaterThanOrEqual(3);
-    const r = report(runs);
-    expect(r.n).toBe(5);
-    expect(r.avg).toBeCloseTo(runs.reduce((a, x) => a + x.yards, 0) / 5);
-    expect(r.worked + r.wrong.reduce((a, w) => a + w.n, 0)).toBe(5);
-  }, 60_000);
+  }, 120_000);
+  it("warns about a pitch that leaves too early, and fixes it", () => {
+    const early = setExchange(fleaFlicker(), 1, { at: 0.8 });
+    const issue = adviceFor(early).find((i) => i.code === "early")!;
+    expect(issue).toBeTruthy();
+    expect(adviceFor(repair(early, issue)!.plan)).toEqual([]);
+  });
   it("gives the same run for the same seed", () => {
     const s = { plan: start("mesh"), def: DEF_CATALOG[0].call, mine: "offense" as const };
     expect(inputFor(s, 9)).toEqual(inputFor(s, 9));

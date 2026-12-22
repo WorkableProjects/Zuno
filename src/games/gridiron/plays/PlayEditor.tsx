@@ -185,7 +185,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const man = plan.players[who];
   const change = (p: PlayPlan, preview?: boolean) => (preview ? h.preview(p) : h.set(p));
   const issues = useMemo(() => adviceFor(plan), [plan]);
-  const rules = issues.filter((i) => i.code !== "far");
+  const rules = issues.filter((i) => i.code !== "far" && i.code !== "early");
   const model = useMemo(() => {
     const m = artOf(plan);
     // While an option branch is open, the drawing shows that branch.
