@@ -83,6 +83,7 @@ export function closest(f: PlayFacts, inp: PlayInput): CloseCall | null {
 }
 
 export function settle(f: PlayFacts, inp: PlayInput, log: PlayLog, pre: number): PlayResult {
+  f.moves = log.events.filter((e) => e.kind === "move").map((e) => e.move).filter((move): move is MoveName => !!move);
   const truth = toOutcome(f, inp);
   if (f.thrown && f.passer > 0 && f.passer < 11) truth.passerIdx = f.passer;
   const call = closest(f, inp);

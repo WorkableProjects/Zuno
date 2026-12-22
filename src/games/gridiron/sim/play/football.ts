@@ -103,6 +103,8 @@ export interface PlayFacts {
   /** Yards of separation at the throw. */
   separation: number;
   handoffTo: number;
+  /** Purposeful moves logged during this play. */
+  moves: MoveName[];
   seconds: number;
   stuck: boolean;
   /** Kicks only. */
@@ -207,7 +209,7 @@ export class Football extends Stage {
     this.facts = {
       end: "dead", spot: inp.los, spotY: inp.ballY, carrier: -1, tackler: -1, assist: -1, passer: inp.plan.passer ?? -1, target: -1, airYards: 0, thrown: false, caught: null,
       dropped: false, tippedBy: -1, interceptor: -1, intSpot: 0, fumble: null, sack: -1, scramble: false, throwaway: false, pressure: 0, timeToThrow: 0, flags: [], maxSpeed: 0,
-      hitForce: 0, yac: 0, brokenTackles: 0, separation: 0, handoffTo: -1, seconds: 0, stuck: false,
+      hitForce: 0, yac: 0, brokenTackles: 0, separation: 0, handoffTo: -1, moves: [], seconds: 0, stuck: false,
     };
   }
 

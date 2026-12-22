@@ -2,6 +2,7 @@
 import type { CustomPlay } from "./gmCustomPlays";
 import type { CustomPlayRecord } from "../../game-files/schema/gridiron";
 import type { GameRules } from "./gmRules";
+import type { MoveName } from "./sim/log/playlog";
 
 export const POSITIONS = ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C", "DE", "DT", "OLB", "MLB", "CB", "FS", "SS", "K", "P", "LS"] as const;
 export type Pos = (typeof POSITIONS)[number];
@@ -303,6 +304,8 @@ export interface PlaySpec {
   why?: { off?: string; def?: string };
   /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
   filmed?: PlayOutcome;
+  /** Purposeful 3D moves logged during a live physics snap. */
+  moves?: MoveName[];
 }
 
 export interface PlayOutcome {

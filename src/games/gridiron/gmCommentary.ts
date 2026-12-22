@@ -24,6 +24,19 @@ export interface CommentaryCtx {
   seed?: number;
 }
 
+const MOVE_LINES: Record<string, string[]> = {
+  juke: ["{p} makes a clean juke and keeps moving.", "{p} cuts sharply past the tackler.", "Juke move by {p}."],
+  spin: ["{p} spins away from contact.", "{p} turns out of the tackle.", "A sharp spin keeps {p} going."],
+  stiffarm: ["{p} uses a stiff-arm.", "{p} gets separation with a straight arm.", "Stiff-arm by {p}."],
+  hurdle: ["{p} goes over the defender.", "A hurdle gets {p} past the tackle.", "{p} leaps clear."],
+  truck: ["{p} lowers the shoulder and drives through.", "Truck move by {p}.", "{p} runs through the hit."],
+  hesitate: ["{p} slows the play and finds a lane.", "A hesitation move opens room for {p}.", "{p} freezes the defender."],
+  dive: ["{p} dives forward for extra yardage.", "{p} leaves his feet to finish the run.", "A diving finish from {p}."],
+  reach: ["{p} reaches the ball toward the line.", "A reach gets {p} forward.", "{p} stretches for the spot."],
+  slide: ["{p} slides to protect the ball.", "{p} gives himself up on the slide.", "QB slide from {p}."],
+  stepout: ["{p} steps out of bounds.", "{p} gets out of bounds to stop the clock.", "Out of bounds by {p}."],
+};
+
 export const PLAY_TEMPLATES: Record<CommentaryKey, string[]> = {
   runShort: [
     "{p} keeps it on the ground for {y}.",
@@ -302,6 +315,11 @@ export function commentaryFor(rec: PlayRecord, ctx: CommentaryCtx = {}): { lead:
   const variants = PLAY_TEMPLATES[key];
   const line = pick(variants, seed, (t) => fill(t, v) === ctx.prev);
   let lead = fill(line, v);
+  const move = rec.spec.moves?.find((m) => MOVE_LINES[m]);
+  if (move) {
+    const extra = fill(pick(MOVE_LINES[move], hash(seed, 51)), v);
+    if (extra && extra !== lead) lead += ` ${extra}`;
+  }
   if (lead === ctx.prev) lead = fill(variants[(variants.indexOf(line) + 1) % variants.length], v);
   // First down is announced as a second sentence when the play earned one and the main line did not say so.
   if (o.firstDown && key !== "touchdownRun" && key !== "touchdownPass" && key !== "firstDown" && (key === "passComplete" || key === "passLong" || key === "runShort" || key === "runLong" || key === "scramble")) lead += " First down.";
