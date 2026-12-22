@@ -153,25 +153,30 @@ describe("the coordinators", () => {
     for (const a of answers) expect(a).toEqual(answers[0]);
   });
 
-  it("the defense learns: the same look and down again and again brings a better answer", () => {
-    const call: OffCall = OFF_CATALOG.find((p) => p.id === "inside-zone")!.call;
-    // What the call should gain against the defenses it is met with, early and late.
-    const early: number[] = [];
-    const late: number[] = [];
-    for (let i = 0; i < 24; i++) {
-      const g = open(20 + i, { neutral: true });
-      play(g, () => (g.poss === 0 && g.phase === "play" && !g.review && g.down < 4 ? { off: call } : {}), () => {
-        const p = isSnap(g);
-        if (!p || p.poss !== 0 || p.down !== 1 || p.dist !== 10 || p.ballOn > 75 || p.quarter > 3) return;
-        const seen = g.plays.filter((q) => q.poss === 0 && q.spec.off?.concept === "Inside Zone").length;
-        const gain = expected(call, p.spec.def!, averageMatchup(call.personnel, p.spec.def!.pkg)).yards;
-        if (seen <= 2) early.push(gain); else if (seen >= 15) late.push(gain);
-      });
+  it("the defense learns: the same look and down again and again brings a better answer", TIME, () => {
+    // What each call should gain against the defenses it is met with, early and late. A run, a man beater and a zone beater.
+    let early = 0;
+    let late = 0;
+    for (const id of ["inside-zone", "mesh", "flood"]) {
+      const call: OffCall = OFF_CATALOG.find((p) => p.id === id)!.call;
+      const met: [number[], number[]] = [[], []];
+      for (let i = 0; i < 24; i++) {
+        const g = open(20 + i, { neutral: true });
+        play(g, () => (g.poss === 0 && g.phase === "play" && !g.review && g.down < 4 ? { off: call } : {}), () => {
+          const p = isSnap(g);
+          if (!p || p.poss !== 0 || p.down !== 1 || p.dist !== 10 || p.ballOn > 75 || p.quarter > 3) return;
+          const seen = g.plays.filter((q) => q.poss === 0 && q.spec.off?.concept === call.concept).length;
+          if (seen > 2 && seen < 12) return;
+          met[seen <= 2 ? 0 : 1].push(expected(call, p.spec.def!, averageMatchup(call.personnel, p.spec.def!.pkg)).yards);
+        });
+      }
+      const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+      expect(met[0].length).toBeGreaterThan(15);
+      expect(met[1].length).toBeGreaterThan(40);
+      early += mean(met[0]) / 3;
+      late += mean(met[1]) / 3;
     }
-    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-    expect(early.length).toBeGreaterThan(15);
-    expect(late.length).toBeGreaterThan(40);
-    expect(mean(late)).toBeLessThan(mean(early) - 0.3);
+    expect(late).toBeLessThan(early - 0.4);
   });
 
   it("uses tendencies when they are supplied, and works without them", () => {
