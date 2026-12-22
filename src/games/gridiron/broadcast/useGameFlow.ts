@@ -79,6 +79,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const physics = useMemo(() => (typeof Worker === "undefined" ? null : { room: new PlayRoom(), ahead: new Ahead() }), []);
   const gone = useRef(false);
   const busy = useRef(false);
+  /** Counts the times the game was moved on by hand. A snap still being worked out before that is dropped. */
+  const turn = useRef(0);
   useEffect(() => {
     gone.current = false;
     physics?.room.warm();
@@ -283,7 +285,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     busy.current = true;
     setStatus("working");
     if (!ahead.review) setCaption(g.phase === "play" ? "Coming to the line" : "Lining up");
-    void physicsPlay(g, input, play, options(), physics.ahead).then((snap) => {
+    const mine = turn.current;
+    void physicsPlay(g, input, play, options(), physics.ahead, () => !gone.current && turn.current === mine).then((snap) => {
+      if (!snap || turn.current !== mine) return;
       busy.current = false;
       if (gone.current) return;
       present(snap.rec, ahead, snap);
@@ -611,6 +615,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
 
   const skip = (until: "drive" | "quarter" | "end") => {
+    turn.current++;
+    busy.current = false;
     stopTimers();
     air.clear();
     setReplaying(false);

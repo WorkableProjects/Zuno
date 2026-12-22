@@ -192,7 +192,7 @@ describe("weather", () => {
       const w = weatherFor(sky, seed);
       expect(w).toEqual(weatherFor(sky, seed));
       for (const v of [w.wet, w.snow, w.fall, w.fog]) expect(v >= 0 && v <= 1).toBe(true);
-      expect(Math.hypot(...w.wind)).toBeLessThan(16);
+      expect(Math.hypot(...w.wind)).toBeLessThan(4.5);
       expect(w.snow > 0).toBe(sky === "snow");
     }
     expect(weatherFor("snow", 3, true)).toMatchObject({ wind: [0, 0, 0], snow: 0, wet: 0 });

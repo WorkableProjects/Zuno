@@ -18,7 +18,7 @@
 .gd[data-paused] .sg *, .gd[data-paused] .bug * { animation-play-state: paused !important; }
 
 /* Controls */
-.gd-timeout { position: absolute; z-index: 7; right: 10px; bottom: 10px; display: grid; grid-template-columns: 16px auto 24px 24px; align-items: center; gap: 6px; min-height: 38px; padding: 7px 8px; border: 1px solid #3A403C; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; font: 700 14px/1 var(--bc-font); }
+.gd-timeout { position: absolute; z-index: 7; right: 12px; bottom: 84px; display: grid; grid-template-columns: 16px auto 24px 24px; align-items: center; gap: 6px; min-height: 38px; padding: 7px 8px; border: 1px solid #3A403C; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; font: 700 14px/1 var(--bc-font); }
 .gd-timeout strong { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; background: #E6E7E3; color: #0C0F0D; }
 .gd-timeout kbd { justify-self: end; }
 .gd-timeout small { grid-column: 1 / -1; max-width: 190px; color: #C9CECA; font-size: 12px; line-height: 1.2; text-align: left; }
@@ -59,7 +59,7 @@
 .gd-scrub input { flex: 1 1 180px; min-height: 28px; accent-color: #E6E7E3; }
 .gd-scrub .btn { height: 38px; min-height: 38px; padding: 0 14px; border-radius: 4px; font: 600 15px/1 var(--bc-font); }
 .gd-scrub .btn-quiet { color: #C9CECA; }
-.gd-next { position: absolute; right: clamp(8px, 1.6vw, 22px); bottom: 14px; }
+.gd-next { position: absolute; right: 12px; bottom: 84px; }
 .gd-next .btn, .gd-final .btn { border-radius: 4px; font: 700 17px/1 var(--bc-font); background: #E6E7E3; color: #0C0F0D; }
 .gd-final .btn { background: var(--ink); color: var(--ink-text); border: 1px solid var(--ink-soft); }
 
@@ -88,8 +88,7 @@
 @media (max-width: 760px) {
   .gd .gr-call { left: 0; right: 0; bottom: 0; max-height: 74%; padding: 12px; border-radius: 10px 10px 0 0; }
   .gd .gr-call.gr-call-plays { max-height: 74%; }
-  .gd-timeout { top: 8px; right: 8px; bottom: auto; min-height: 44px; }
-  .gd[data-calling] .gd-timeout { display: none; }
+  .gd-timeout { min-height: 44px; bottom: 142px; } .gd-timeout kbd { display: none; } .gd-timeout { grid-template-columns: 16px auto 24px; }
   .gd-controls { padding: 0; } .gd-strip { width: 100%; border-radius: 0; gap: 4px 6px; padding: 6px; } .gd-strip .btn, .gd .gd-strip .gr-seg button { min-height: 44px; height: 44px; padding: 0 9px; font-size: 14px; }
   .gd-pop { border-radius: 0; } .gd-keys { grid-template-columns: 1fr; }
   .gd-caption { left: 6px; right: 6px; bottom: 6px; max-width: none; } .gd-caption p { font-size: 16px; padding: 8px 12px; } .gd-caption span { font-size: 14px; }
@@ -101,9 +100,11 @@
 /* Halftime sliders get the room they need. */
 .gd .gr-call .gr-slider { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 40px; max-width: 720px; }
 .gd .gr-call > .gr-seg { align-self: flex-start; }
-/* Zuno's corner button sits above the scorebug, never on it. */
+/* Zuno's corner button owns its corner: every button of ours keeps clear of it. */
+.gd .sg .sg-skip { right: 68px; }
 body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
 @media (max-width: 860px) {
+  .gd-handle { right: 60px; }
   body:has(.gr-gameday) .corner:not(.is-docked) { top: 8px; right: 8px; bottom: auto; flex-direction: column; }
   body:has(.gr-gameday) .corner:not(.is-docked) .corner-stack { padding: 8px 0 0; margin: -8px 0 0; }
   body:has(.gr-gameday) .corner:not(.is-docked) .corner-panel { top: calc(100% + 14px); bottom: auto; }

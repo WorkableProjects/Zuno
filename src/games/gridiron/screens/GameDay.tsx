@@ -137,7 +137,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
-        {userSide !== null && (
+        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"

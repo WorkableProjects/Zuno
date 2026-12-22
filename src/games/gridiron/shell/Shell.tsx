@@ -314,9 +314,11 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
   const { update } = useGm();
   const size = useUiSize();
   const [godConfirm, setGodConfirm] = useState(false);
+  const [refused, setRefused] = useState("");
   const toggleGod = (on: boolean) => {
     const r = applyEdit(c, { op: "god.mode", on });
-    if (!r.ok) return;
+    setRefused(r.ok ? "" : `God Mode could not change: ${r.reason}`);
+    if (!r.ok) return setGodConfirm(false);
     become(c, r.career);
     update(on ? "God Mode is on." : "God Mode is off.");
     setGodConfirm(false);
@@ -338,6 +340,7 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
       {godConfirm && <Ask label="Confirm God Mode" bad={!c.god?.on} yes={c.god?.on ? "Turn off" : "Turn on"} onNo={() => setGodConfirm(false)} onYes={() => toggleGod(!c.god?.on)}>
         <p>{c.god?.on ? "The God tab goes away. Your edits stay, and so does the God Mode mark on this save." : "You can edit every player, team, contract and result in this career. The save is marked God Mode for good."}</p>
       </Ask>}
+      {refused && <p role="alert">{refused}</p>}
       <div className="gx-field">Interface size<Choice label="Interface size" value={size} options={UI_SIZES} onChange={setUiSize} /></div>
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>

@@ -132,15 +132,24 @@ export class Kick extends Football {
       vel = [speed / u, (speed * tan) / u, (speed / u) * (this.noise() * 0.1 * err + (this.inp.plan.side * 0.1))];
       spin = [0, 0, -16];
     } else {
-      // Aim for the middle of the posts, allowing for some of the wind.
+      // Aim for the middle of the posts, allowing for most of the wind.
       const mid = FIELD_W / 2;
       const dx = END - at[0];
       const speed = (30.2 + 5.2 * pow) * p * (1 + this.noise() * 0.02 * err);
       const tan = 0.78;
       const u = Math.sqrt(1 + tan * tan);
-      const flight = dx / (speed / u);
-      const read = 0.55 + 0.35 * acc;
-      const aim = (mid - at[2] - 0.5 * w.wind[2] * flight * 0.22 * read) / dx;
+      // How far the wind would carry a straight one, and how much of that this kicker allows for.
+      const blown = (wind: V3) => {
+        let z = at[2];
+        forecast(at, [speed / u, (speed * tan) / u, ((speed / u) * (mid - at[2])) / dx], wind, 5, (_t, p) => {
+          z = p[2];
+          return p[0] >= END || p[1] < 0;
+        }, 0.6);
+        return z;
+      };
+      const drift = w.wind[2] ? blown(w.wind) - blown([0, 0, 0]) : 0;
+      const read = 0.7 + 0.25 * acc;
+      const aim = (mid - at[2] - drift * read) / dx;
       const pressure = clamp((2.6 - this.heat(me).gap) / 2.6, 0, 1) * 0.3;
       vel = [speed / u, (speed * tan) / u, (speed / u) * (aim + this.noise() * 0.041 * err * (1 + pressure))];
       spin = [this.noise() * 2, 0, -22];

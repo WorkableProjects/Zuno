@@ -1,19 +1,16 @@
 /**
- * Gridiron's broadcast cues, synthesized on Zuno's shared sfx bus (compressor,
+ * Gridiron's broadcast cues, played on Zuno's shared sfx bus (compressor,
  * room reverb, soft clip), so they honor the sound-effects switch, mute and
  * volume, and never start before the browser has unlocked audio.
  *
  * Designs:
- * - whistle: a real pea whistle is a breathy tone around 3 kHz chopped by the
- *   pea's flutter (~30–45 Hz). Two slightly detuned tones, amplitude-trilled,
- *   with a band of breath noise and a soft attack and tail.
- * - horn: detuned saws through a lowpass with slight vibrato, like a stadium
- *   air horn.
+ * - whistle and horn: recordings (gmSamples.ts).
  * - chime: a soft two-note marker for first downs and scoring changes.
  * The crowd lives in gmAmbience.ts, and everything on the grass in gmFieldSfx.ts.
  * Each cue is rate-limited so rapid events never stack into noise.
  */
 import { openSfxVoice } from "../../lib/sfx";
+import { playClip } from "./gmSamples";
 
 const lastAt = new Map<string, number>();
 function gate(name: string, ms: number): boolean {
@@ -49,89 +46,21 @@ export function noiseSrc(ac: BaseAudioContext): AudioBufferSourceNode {
   return s;
 }
 
-/** `wait` holds it back a moment, for a cue that is due just ahead of now. */
+/** A referee's whistle. `len` is how long it is held; `wait` holds it back a moment, for a cue due just ahead of now. */
 export function whistle(len = 0.38, wait = 0, level = 1) {
   if (!gate("whistle", 300)) return;
-  const v = openSfxVoice(0.32 * level, 2000);
+  const v = openSfxVoice(0.13 * level, 2000);
   if (!v) return;
-  const { ac, out } = v;
-  const t = ac.currentTime + 0.01 + wait;
-  const base = 2750 + Math.random() * 250;
-  const env = ac.createGain();
-  env.gain.setValueAtTime(0, t);
-  env.gain.linearRampToValueAtTime(1, t + 0.025);
-  env.gain.setValueAtTime(1, t + len - 0.08);
-  env.gain.exponentialRampToValueAtTime(0.001, t + len + 0.05);
-  // Pea flutter: amplitude trill.
-  const trill = ac.createGain();
-  trill.gain.value = 0.6;
-  const lfo = ac.createOscillator();
-  lfo.frequency.value = 34 + Math.random() * 8;
-  const depth = ac.createGain();
-  depth.gain.value = 0.4;
-  lfo.connect(depth).connect(trill.gain);
-  for (const det of [0, 18]) {
-    const o = ac.createOscillator();
-    o.type = "triangle";
-    o.frequency.setValueAtTime(base + det, t);
-    o.frequency.linearRampToValueAtTime(base + det - 60, t + len);
-    const g = ac.createGain();
-    g.gain.value = 0.22;
-    o.connect(g).connect(trill);
-    o.start(t);
-    o.stop(t + len + 0.1);
-  }
-  const breath = noiseSrc(ac);
-  const bp = ac.createBiquadFilter();
-  bp.type = "bandpass";
-  bp.frequency.value = base;
-  bp.Q.value = 6;
-  const bg = ac.createGain();
-  bg.gain.value = 0.5;
-  breath.connect(bp).connect(bg).connect(trill);
-  trill.connect(env).connect(out);
-  lfo.start(t);
-  breath.start(t);
-  lfo.stop(t + len + 0.1);
-  breath.stop(t + len + 0.1);
+  const t = v.ac.currentTime + 0.006 + wait;
+  v.out.gain.setValueAtTime(v.out.gain.value, t + len);
+  v.out.gain.linearRampToValueAtTime(0, t + len + 0.18);
+  playClip(v.ac, "whistle", v.out, wait, 0.97 + Math.random() * 0.06);
 }
 
 export function horn(wait = 0, level = 1) {
   if (!gate("horn", 2500)) return;
-  const v = openSfxVoice(0.3 * level, 3500);
-  if (v) {
-    const { ac, out } = v;
-    const t = ac.currentTime + 0.01 + wait;
-    const lp = ac.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.setValueAtTime(600, t);
-    lp.frequency.linearRampToValueAtTime(1800, t + 0.12);
-    lp.Q.value = 0.8;
-    const env = ac.createGain();
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(0.5, t + 0.06);
-    env.gain.setValueAtTime(0.5, t + 1.0);
-    env.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
-    const vib = ac.createOscillator();
-    vib.frequency.value = 5.5;
-    const vd = ac.createGain();
-    vd.gain.value = 2.5;
-    vib.connect(vd);
-    for (const f of [233, 234.6, 293.7, 349.2]) {
-      const o = ac.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.value = f;
-      vd.connect(o.frequency);
-      const g = ac.createGain();
-      g.gain.value = 0.18;
-      o.connect(g).connect(lp);
-      o.start(t);
-      o.stop(t + 1.55);
-    }
-    vib.start(t);
-    vib.stop(t + 1.55);
-    lp.connect(env).connect(out);
-  }
+  const v = openSfxVoice(0.22 * level, 3500);
+  if (v) playClip(v.ac, "horn", v.out, wait);
 }
 
 /** Soft two-note marker: up for good news (first down, score), down for bad. */

@@ -51,9 +51,12 @@ Left over from the wave merged in December 2026. "Unchecked" means nobody has lo
 - [ ] Unchecked: speed on real phones, keyboard and controller focus. The play page looks right at 390px.
 
 ## Timeouts
-- [ ] Timeout button at 390px: top right. It stays up over pregame, halftime, ceremony and final screens (says "The game is over."), and covers part of titles and the panels button. Not checked over the play picker or with a controller.
+- [x] The Timeout, Skip and Next snap buttons keep clear of the Zuno button, and Timeout goes away on pregame, halftime, card and final screens.
+- [ ] Timeout button not checked with a controller.
 
 ## Earlier work
-- [ ] Nobody has listened to the new menu sounds and stadium audio.
+- [ ] Nobody has listened to the new menu sounds. The stadium now uses recordings (public/sounds/gridiron/CREDITS.md), picked by spectrogram and measured for level, but not by ear.
+- [ ] Kickers have no kicking motion: they run through the ball.
+- [ ] The quick simulation still takes 4 yards off kicks in wind, tuned when windy games were 18 to 30 mph. They are now 6 to 10.
 - [ ] College overtime is not in the rules.
 - [ ] Custom rosters: the God Mode edit system can load them, but there is no import screen.

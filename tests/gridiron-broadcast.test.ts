@@ -408,7 +408,8 @@ describe("packages", () => {
     for (let s = 0; s < 50; s++) {
       expect(conditions("Snow", s, 15).temp).toBeLessThanOrEqual(32);
       expect(conditions("Rain", s, 15).temp).toBeGreaterThan(32);
-      expect(conditions("Wind", s, 5).wind!.mph).toBeGreaterThanOrEqual(18);
+      expect(conditions("Wind", s, 5).wind!.mph).toBeGreaterThanOrEqual(6);
+      expect(conditions("Wind", s, 5).wind!.mph).toBeLessThanOrEqual(10);
       expect(conditions("Dome", s, 5).wind).toBeNull();
     }
     expect(RANK.takeover).toBeGreaterThan(RANK.segment);
