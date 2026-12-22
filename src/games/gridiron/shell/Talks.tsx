@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { capSpace } from "../gmCareer";
 import { MAX_ROUNDS, counter, openNegotiation, type Terms } from "../gmNegotiate";
 import { capHit, fullName, shortName } from "../gmPlayers";
+import { gmUi } from "../gmUiSfx";
 import { Btn, Portrait, Ring, Roll, toneOf, useShell } from "./parts";
 import { cash } from "./selectors";
 import { sceneFor } from "./Scenes";
@@ -31,6 +32,7 @@ export function Talks({ playerId, onResult }: { playerId: number; onResult?: (me
     if (r.status === "open") setOffer((o) => ({ ...o, years: r.ask.years }));
     tick((x) => x + 1);
     const signed = r.status === "signed";
+    gmUi(signed ? "sign" : r.status === "open" ? "counter" : "tradeNo");
     update(signed ? r.message : undefined);
     if (signed) { save(); void scene(sceneFor.signing({ playerId, line: mine }, fullName(p))); }
     onResult?.(r.message, signed);

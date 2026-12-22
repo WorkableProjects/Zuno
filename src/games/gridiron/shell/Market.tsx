@@ -4,6 +4,7 @@ import { askingSalary, askingYears, capSpace, freeAgents, signToPs } from "../gm
 import { teamPlayers } from "../gmLeague";
 import { refusesTeam } from "../gmNegotiate";
 import { fullName, ovr, POS_GROUP } from "../gmPlayers";
+import { gmUi } from "../gmUiSfx";
 import { rosterLimit } from "../gmTrade";
 import { POSITIONS } from "../gmTypes";
 import { Btn, Empty, Field, Flag, PlayerName, Portrait, Rating, Scroller, Slab, Title, useShell } from "./parts";
@@ -44,7 +45,7 @@ export function Market({ start }: { start?: string }) {
       </div>
       {rookies.length > 0 && (
         <Slab title={`Undrafted rookies (${rookies.length})`} aside={<span className="gx-dim">Other clubs call them when camp ends</span>}>
-          <ul className="gx-udfa">{rookies.slice(0, 12).map((x) => <li key={x.id}><Portrait player={x} size={62} plate /><span><PlayerName p={x} /><i>{x.pos}, {heightText(heightOf(x))}, {weightOf(x)} lb, {x.college}</i></span><Rating p={x} /><Btn small look="main" aria-label={`Sign ${fullName(x)}`} onClick={() => { const r = signUndrafted(c, x.id); setMsg(r.message); update(r.message); if (r.ok) save(); }}>Sign</Btn></li>)}</ul>
+          <ul className="gx-udfa">{rookies.slice(0, 12).map((x) => <li key={x.id}><Portrait player={x} size={62} plate /><span><PlayerName p={x} /><i>{x.pos}, {heightText(heightOf(x))}, {weightOf(x)} lb, {x.college}</i></span><Rating p={x} /><Btn small look="main" aria-label={`Sign ${fullName(x)}`} onClick={() => { const r = signUndrafted(c, x.id); gmUi(r.ok ? "sign" : "blocked"); setMsg(r.message); update(r.message); if (r.ok) save(); }}>Sign</Btn></li>)}</ul>
           <p className="gx-dim">He joins your practice squad, or your roster when the squad is full.</p>
         </Slab>
       )}

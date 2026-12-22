@@ -6,6 +6,7 @@ import { OFFSEASON } from "../gmCareer";
 import { teamPlayers } from "../gmLeague";
 import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { fullName } from "../gmPlayers";
+import { gmUi } from "../gmUiSfx";
 import { POSITIONS, type Career, type Prospect } from "../gmTypes";
 import { director } from "./motion";
 import { Ask, Bar, Btn, Choice, Empty, Field, Flag, Mark, PlayerName, Portrait, Scroller, Slab, Title, useOpenPlayer, useShell } from "./parts";
@@ -49,6 +50,7 @@ export function DraftRoom({ start }: { start?: string }) {
       shown = { id, team: p.owner, label: `Pick ${p.overall}` };
       if (stop === "one") break;
     }
+    if (shown) gmUi("pickIn");
     update(stop === "one" || !shown ? undefined : stop === "end" ? "The draft is complete." : "Your pick is up.");
     save();
     if (stop === "one" && shown) void scene(sceneFor.pick({ playerId: shown.id, line: "", big: shown.label, team: shown.team }, `${c.teams[shown.team].name} select ${fullName(c.players[shown.id])}.`, false));
@@ -57,6 +59,7 @@ export function DraftRoom({ start }: { start?: string }) {
     if (!chosen || !pk) return;
     const id = chosen.playerId, label = `Pick ${pk.overall}`;
     draftPlayer(c, id);
+    gmUi("pickIn");
     setAsking(null);
     setSel(null);
     update(`You drafted ${fullName(c.players[id])}.`);

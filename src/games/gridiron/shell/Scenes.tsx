@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { fullName, ovr } from "../gmPlayers";
 import type { Career, Player, Team } from "../gmTypes";
+import { gmUi, sceneCue } from "../gmUiSfx";
 import { director, EASE, play, type RunningScene, type SceneSpec } from "./motion";
 import { Mark, Portrait, Rating } from "./parts";
 import { teamVars } from "./theme";
@@ -32,6 +33,7 @@ export const sceneFor = {
 
 export function SceneHost({ c }: { c: Career }) {
   const s = useSyncExternalStore(director.subscribe, director.snapshot, () => null);
+  useEffect(() => { const cue = s && sceneCue(s.id); if (cue) gmUi(cue); }, [s?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!s) return;
     // Input always wins: the first press ends the scene and does nothing else.

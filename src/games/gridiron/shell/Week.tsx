@@ -15,6 +15,7 @@ import { focusGame, health, morale, oppOf, plural, staffOnOffer, weekCards, week
 import { sceneFor } from "./Scenes";
 import { teamVars } from "./theme";
 import { useOfferDesk } from "./Trades";
+import { gmUi } from "../gmUiSfx";
 import { useGm } from "../screens/ui";
 
 const PIC: Record<WeekCard["kind"], PicName> = { decision: "decision", press: "press", practice: "practice", trade: "trade", contract: "contract", injury: "injury", growth: "growth", phase: "phase" };
@@ -133,7 +134,8 @@ function Card({ card, lead, onDone }: { card: WeekCard; lead?: boolean; onDone: 
   const picks: Pick[] = [];
   if (card.kind === "decision") for (const ch of card.decision!.choices) picks.push({ label: ch.label, stakes: ch.blocked ?? ch.stakes, off: !!ch.blocked, run: () => {
     const r = resolveDecision(c, card.decision!.id, ch.id);
-    if (!r.ok) { setWhy(r.message); return; }
+    if (!r.ok) { gmUi("blocked"); setWhy(r.message); return; }
+    gmUi(ch.id === "pay" || ch.id === "extend" ? "sign" : "confirm");
     onDone(card, r.message);
     save();
     if (p && (ch.id === "pay" || ch.id === "extend")) void scene(sceneFor.signing({ playerId: p.id, line: r.message.replace(/^[^:]*: /, "") }, fullName(p)));

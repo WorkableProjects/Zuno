@@ -1,6 +1,7 @@
 /** Small pieces that show a player's abilities, wear and what you can do with him. */
 import { useState } from "react";
 import type { Player } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { abilitiesOf, doPlayerAction, goalText, holdoutAsk, isHoldout, playerActions, wantsTrade, wearOf } from "./living";
 import { Bar, Btn, Flag, useShell, type Tone } from "./parts";
 import { cash } from "./selectors";
@@ -36,7 +37,7 @@ export function Deeds({ p, full, onDone }: { p: Player; full?: boolean; onDone: 
   const { save } = useShell();
   const [goals, setGoals] = useState(false);
   const all = playerActions(c, p);
-  const run = (id: string) => { const r = doPlayerAction(c, p, id); setGoals(false); onDone(r.message); update(r.ok ? r.message : undefined); if (r.ok) save(); };
+  const run = (id: string) => { const r = doPlayerAction(c, p, id); gmUi(r.ok ? "confirm" : "blocked"); setGoals(false); onDone(r.message); update(r.ok ? r.message : undefined); if (r.ok) save(); };
   const set = all.filter((a) => a.group === "goal");
   const btn = (a: (typeof all)[number]) => full
     ? <button key={a.id} type="button" className="gx-pick" disabled={!!a.blocked} onClick={() => run(a.id)}><b>{a.label}</b><span>{a.blocked ?? a.detail}</span></button>

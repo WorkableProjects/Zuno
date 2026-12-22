@@ -42,6 +42,7 @@ vi.mock("../src/games/headbands/lobby", () => ({ lobbiesAvailable: () => true, d
 vi.mock("react", () => ({ useEffect: (f: () => void) => void f(), useSyncExternalStore: () => null }));
 const played: string[] = [];
 vi.mock("../src/lib/sfx", () => ({
+  activeSfxSet: () => null,
   getSfxContext: () => null,
   playSfx: (id: string) => void played.push(id),
   playSfxBuffer: () => false,
