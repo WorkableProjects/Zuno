@@ -56,7 +56,8 @@ describe("Gridiron GM engine", () => {
         if (["run", "complete", "sack", "scramble", "kneel"].includes(o.kind)) {
           const want = p.spec.dir > 0 ? 10 + p.spec.los + o.yards : 110 - p.spec.los - o.yards;
           expect(s.finalX).toBeCloseTo(want, 3);
-          expect(s.frames[s.frames.length - 1][44]).toBeCloseTo(want, 1);
+          // An overturned call keeps its original footage, so only the official spot moves.
+          if (!p.spec.filmed) expect(s.frames[s.frames.length - 1][44]).toBeCloseTo(want, 1);
         }
       }
     }

@@ -74,6 +74,9 @@ export interface Pool { off: Array<{ id: string; call: OffCall }>; def: Array<{ 
 const PER = 5;
 /** The exact model solved for average players: one per pool, field zone and weather, kept for good. */
 interface Basis {
+  pool: Pool;
+  ctx: ModelCtx;
+  ready: Uint8Array; // plays solved so far
   np: number;
   nd: number;
   run: Uint8Array;
@@ -92,8 +95,6 @@ interface Basis {
   sneak: Uint8Array;
   speed: Float64Array;
   power: Float64Array;
-  catchUsed: number[];
-  runUsed: Uint8Array; // every run shape a matchup could reach
 }
 const average = { off: new Map<string, OffRatings>(), def: new Map<string, DefRatings>() };
 export function averageOff(per: Personnel): OffRatings {
@@ -107,93 +108,74 @@ export function averageDef(pkg: DefPackage): DefRatings {
   return r;
 }
 
-function solveBasis(pool: Pool, ctx: ModelCtx): Basis {
+function emptyBasis(pool: Pool, ctx: ModelCtx): Basis {
   if (!catchShape) buildShapes();
   const np = pool.off.length;
   const nd = pool.def.length;
   const n = np * nd;
-  const b: Basis = {
-    np, nd, run: new Uint8Array(np), n: new Uint8Array(n), slot: new Uint8Array(n * PER), cover: new Uint8Array(n * PER), man: new Uint8Array(n), band: new Uint8Array(n * PER),
+  return {
+    pool, ctx, np, nd, ready: new Uint8Array(np), run: Uint8Array.from(pool.off, (p) => (p.call.type === "run" ? 1 : 0)), n: new Uint8Array(n), slot: new Uint8Array(n * PER), cover: new Uint8Array(n * PER), man: new Uint8Array(n), band: new Uint8Array(n * PER),
     weight: new Float64Array(n * PER), got: new Float64Array(n * PER), picked: new Float64Array(n * PER), shape: new Int16Array(n * PER), a: new Float64Array(n * 3),
-    width: new Uint8Array(n), sneak: new Uint8Array(np), speed: new Float64Array(np), power: new Float64Array(np), catchUsed: [], runUsed: new Uint8Array(MEANS * SDS.length),
+    width: new Uint8Array(n), sneak: new Uint8Array(np), speed: new Float64Array(np), power: new Float64Array(np),
   };
-  const used = new Uint8Array(DEPTHS * YACS);
-  const s = scratch();
-  for (let p = 0; p < np; p++) {
-    const call = pool.off[p].call;
-    b.run[p] = call.type === "run" ? 1 : 0;
-    for (let d = 0; d < nd; d++) {
-      const def = pool.def[d].call;
-      const g = geometry(call, def);
-      const c = p * nd + d;
-      solve(g, { off: averageOff(call.personnel), def: averageDef(def.pkg) }, ctx, s);
-      if (g.kind === "run") {
-        b.a[c * 3] = s.mean;
-        b.a[c * 3 + 1] = s.lossP;
-        b.a[c * 3 + 2] = s.breakP;
-        let w = 0;
-        while (w < SDS.length - 1 && s.sd > (SDS[w] + SDS[w + 1]) / 2) w++;
-        b.width[c] = w;
-        // Players move a run's average by at most a couple of yards.
-        const mid = Math.round((s.mean + 2) * 2);
-        for (let m = Math.max(0, mid - 5); m <= Math.min(MEANS - 1, mid + 5); m++) b.runUsed[m * SDS.length + w] = 1;
-        b.sneak[p] = g.sneak ? 1 : 0;
-        b.speed[p] = g.speed;
-        b.power[p] = g.power;
-        continue;
-      }
-      const hot = Math.max(0, s.pressure - s.sackP - s.scrambleP) / (1 - s.sackP - s.scrambleP);
-      b.n[c] = s.n;
-      b.man[c] = g.man ? 1 : 0;
-      b.a[c * 3] = s.pressure;
-      b.a[c * 3 + 1] = s.sackP / s.pressure;
-      b.a[c * 3 + 2] = s.scrambleP / s.pressure;
-      for (let i = 0; i < s.n; i++) {
-        const t = g.targets[i];
-        const k = c * PER + i;
-        b.slot[k] = t.slot;
-        b.cover[k] = t.cover;
-        b.band[k] = t.depth >= 15 ? 2 : t.depth >= 7 ? 1 : 0;
-        b.weight[k] = s.weight[i];
-        b.got[k] = (1 - hot) * s.catchP[i] + hot * pressuredCatch(s.catchP[i]);
-        b.picked[k] = s.intP[i] * (1 + hot * (COEF.int.pressured - 1));
-        b.shape[k] = clamp(Math.round(t.depth) + 2, 0, DEPTHS - 1) * YACS + clamp(Math.round(s.yac[i]) - 1, 0, YACS - 1);
-        used[b.shape[k]] = 1;
-      }
+}
+const work = scratch();
+/** Solves one play against every defense, the first time anybody considers it. */
+function solveRow(b: Basis, p: number): void {
+  b.ready[p] = 1;
+  const { nd, pool, ctx } = b;
+  const s = work;
+  const call = pool.off[p].call;
+  for (let d = 0; d < nd; d++) {
+    const def = pool.def[d].call;
+    const g = geometry(call, def);
+    const c = p * nd + d;
+    solve(g, { off: averageOff(call.personnel), def: averageDef(def.pkg) }, ctx, s);
+    if (g.kind === "run") {
+      b.a[c * 3] = s.mean;
+      b.a[c * 3 + 1] = s.lossP;
+      b.a[c * 3 + 2] = s.breakP;
+      let w = 0;
+      while (w < SDS.length - 1 && s.sd > (SDS[w] + SDS[w + 1]) / 2) w++;
+      b.width[c] = w;
+      b.sneak[p] = g.sneak ? 1 : 0;
+      b.speed[p] = g.speed;
+      b.power[p] = g.power;
+      continue;
+    }
+    const hot = Math.max(0, s.pressure - s.sackP - s.scrambleP) / (1 - s.sackP - s.scrambleP);
+    b.n[c] = s.n;
+    b.man[c] = g.man ? 1 : 0;
+    b.a[c * 3] = s.pressure;
+    b.a[c * 3 + 1] = s.sackP / s.pressure;
+    b.a[c * 3 + 2] = s.scrambleP / s.pressure;
+    for (let i = 0; i < s.n; i++) {
+      const t = g.targets[i];
+      const k = c * PER + i;
+      b.slot[k] = t.slot;
+      b.cover[k] = t.cover;
+      b.band[k] = t.depth >= 15 ? 2 : t.depth >= 7 ? 1 : 0;
+      b.weight[k] = s.weight[i];
+      b.got[k] = (1 - hot) * s.catchP[i] + hot * pressuredCatch(s.catchP[i]);
+      b.picked[k] = s.intP[i] * (1 + hot * (COEF.int.pressured - 1));
+      b.shape[k] = clamp(Math.round(t.depth) + 2, 0, DEPTHS - 1) * YACS + clamp(Math.round(s.yac[i]) - 1, 0, YACS - 1);
     }
   }
-  used.forEach((u, i) => { if (u) b.catchUsed.push(i); });
-  return b;
 }
-const bases = new WeakMap<Pool, Map<string, Basis>>();
-function basisOf(pool: Pool, ctx: ModelCtx): Basis {
+const bases = new WeakMap<Pool, Map<number, Basis>>();
+function basisOf(pool: Pool, toGoal: number, mustGain: number): Basis {
   let m = bases.get(pool);
   if (!m) bases.set(pool, (m = new Map()));
-  const key = `${ctx.toGoal}${ctx.weather ?? ""}${ctx.mustGain ?? ""}`;
+  const key = toGoal * 100 + mustGain;
   let b = m.get(key);
-  if (!b) m.set(key, (b = solveBasis(pool, ctx)));
+  if (!b) m.set(key, (b = emptyBasis(pool, { toGoal, mustGain })));
   return b;
 }
 
-/** The basis moved, to first order, by how these players differ from average ones. Good enough to compare calls; plays themselves always use the full model. */
-export interface Table {
-  basis: Basis;
-  pool: Pool;
-  np: number;
-  nd: number;
-  /**
-   * One row per play, filled in when it is first considered; nine numbers per defense. Passes: sack, scramble, interception,
-   * incompletion, then completions to each receiver. Runs: mean (as a place in the shapes), loss, breakaway.
-   */
-  rows: Array<number[] | undefined>;
-  fumble: Float64Array; // per play
-  offOf: (p: Personnel) => OffRatings;
-  shifts: Shift[];
-}
-
-interface Shift { rush: number; run: number; man: number[]; zone: number[]; hands: number[] }
-function shiftOf(d: DefRatings, avg: DefRatings): Shift {
-  const out: Shift = { rush: COEF.pressure.rating * (d.rush - avg.rush), run: COEF.run.line * (d.stop - avg.stop) + COEF.run.runner * (d.backers - avg.backers), man: [], zone: [], hands: [] };
+/** How a defense differs from an average one, in the model's own units. */
+interface DefShift { rush: number; run: number; man: number[]; zone: number[]; hands: number[] }
+function defShift(d: DefRatings, avg: DefRatings): DefShift {
+  const out: DefShift = { rush: COEF.pressure.rating * (d.rush - avg.rush), run: COEF.run.line * (d.stop - avg.stop) + COEF.run.runner * (d.backers - avg.backers), man: [], zone: [], hands: [] };
   for (let k = 0; k < 11; k++) {
     out.man.push((d.man[k] - avg.man[k]) / COEF.open.rating);
     out.zone.push((d.zone[k] - avg.zone[k]) / COEF.open.rating);
@@ -201,91 +183,51 @@ function shiftOf(d: DefRatings, avg: DefRatings): Shift {
   }
   return out;
 }
-
-export function buildTable(pool: Pool, offOf: (p: Personnel) => OffRatings, defOf: (p: DefPackage) => DefRatings, ctx: ModelCtx): Table {
-  const b = basisOf(pool, ctx);
-  const { np, nd } = b;
-  const byPkg = new Map<string, Shift>();
-  const shifts: Shift[] = [];
-  for (const { call } of pool.def) {
-    let q = byPkg.get(call.pkg);
-    if (!q) byPkg.set(call.pkg, (q = shiftOf(defOf(call.pkg), averageDef(call.pkg))));
-    shifts.push(q);
-  }
-  const t: Table = { basis: b, pool, np, nd, rows: new Array(np), offOf, shifts, fumble: new Float64Array(np) };
-  const fumble = COEF.run.fumbleLost * COEF.run.fumble * COEF.weather[ctx.weather ?? "Clear"].fumble;
-  for (let p = 0; p < np; p++) if (b.run[p]) t.fumble[p] = fumble;
-  return t;
+/** The same for an offense. `acc` is by depth: short, medium, deep. */
+interface OffShift { rush: number; line: number; sneak: number; spd: number; str: number; share: number; acc: number[]; recv: number[]; hands: number[]; awr: number }
+function offShift(o: OffRatings, avg: OffRatings): OffShift {
+  const aw = o.qb.awr - avg.qb.awr;
+  const line = COEF.run.line * (o.run - avg.run);
+  return {
+    rush: COEF.pressure.rating * (avg.pass - o.pass) + COEF.pressure.awareness * aw,
+    line: line + COEF.run.runner * (o.runner.overall - avg.runner.overall), sneak: line + (COEF.run.runner * (o.qb.str + o.qb.agi - avg.qb.str - avg.qb.agi)) / 2,
+    spd: o.runner.spd - avg.runner.spd, str: o.runner.str - avg.runner.str, share: COEF.sack.awareness * aw + COEF.sack.agility * (o.qb.agi - avg.qb.agi), awr: aw / COEF.int.awareness,
+    acc: [COEF.catch.acc * (o.qb.short - avg.qb.short), COEF.catch.acc * (o.qb.medium - avg.qb.medium), COEF.catch.acc * (o.qb.deep - avg.qb.deep)],
+    recv: o.recv.map((r, i) => (r.score - avg.recv[i].score) / COEF.open.rating), hands: o.recv.map((r, i) => COEF.catch.hands * (r.hands - avg.recv[i].hands)),
+  };
 }
 
-const lean = COEF.read.slope * 0.55; // how strongly a more open man pulls throws from the others
-const move = [0, 0, 0, 0, 0];
-const WIDTH = 4 + PER;
-function fillRow(t: Table, p: number): number[] {
-  const row = new Array<number>(t.nd * WIDTH).fill(0.5); // a fraction, so the engine stores plain doubles from the start
-  t.rows[p] = row;
-  const b = t.basis;
-  const { nd, shifts, offOf, pool } = t;
-  const per = 1 / COEF.open.rating;
-  {
-    const o = offOf(pool.off[p].call.personnel);
-    const o0 = averageOff(pool.off[p].call.personnel);
-    if (b.run[p]) {
-      const sneak = b.sneak[p] === 1;
-      const k = sneak ? 0.35 : 1;
-      const line = COEF.run.line * (o.run - o0.run) + COEF.run.runner * (sneak ? (o.qb.str + o.qb.agi - o0.qb.str - o0.qb.agi) / 2 : o.runner.overall - o0.runner.overall);
-      const own = b.speed[p] * (o.runner.spd - o0.runner.spd) + b.power[p] * (o.runner.str - o0.runner.str);
-      const fast = sneak ? 0 : (o.runner.spd - o0.runner.spd) * 0.0012;
-      for (let d = 0; d < nd; d++) {
-        const c = p * nd + d;
-        const edge = line - shifts[d].run;
-        const mean = b.a[c * 3] + k * edge + own;
-        const mid = Math.round((b.a[c * 3] + 2) * 2);
-        const place = clamp((mean + 2) * 2, Math.max(0, mid - 5), Math.min(MEANS - 1, mid + 5) - 0.001);
-        row[d * WIDTH] = place;
-        row[d * WIDTH + 1] = clamp(b.a[c * 3 + 1] - 0.004 * edge, 0.005, 0.35);
-        row[d * WIDTH + 2] = Math.max(0.0005, b.a[c * 3 + 2] + fast);
-      }
-      return row;
-    }
-    const aw = o.qb.awr - o0.qb.awr;
-    const ag = o.qb.agi - o0.qb.agi;
-    const acc = [COEF.catch.acc * (o.qb.short - o0.qb.short), COEF.catch.acc * (o.qb.medium - o0.qb.medium), COEF.catch.acc * (o.qb.deep - o0.qb.deep)];
-    const recv = o.recv.map((r, i) => (r.score - (o0.recv[i]?.score ?? r.score)) * per);
-    const hands = o.recv.map((r, i) => COEF.catch.hands * (r.hands - (o0.recv[i]?.hands ?? r.hands)));
-    const line = COEF.pressure.rating * (o0.pass - o.pass) + COEF.pressure.awareness * aw;
-    for (let d = 0; d < nd; d++) {
-      const c = p * nd + d;
-      const n = b.n[c];
-      const pressure = clamp(b.a[c * 3] + line + shifts[d].rush, COEF.pressure.min, COEF.pressure.max);
-      const share = b.a[c * 3 + 1];
-      const sack = share > 0 ? pressure * clamp(share + COEF.sack.awareness * aw + COEF.sack.agility * ag, 0.03, 0.6) : 0;
-      const scr = pressure * b.a[c * 3 + 2];
-      const thrown = 1 - sack - scr;
-      const guard = b.man[c] ? shifts[d].man : shifts[d].zone;
-      let pull = 0;
-      for (let i = 0, k = c * PER; i < n; i++, k++) { const m = recv[b.slot[k]] - guard[b.cover[k]]; move[i] = m; pull += b.weight[k] * m; }
-      let got = 0;
-      let ints = 0;
-      let total = 0;
-      for (let i = 0, k = c * PER; i < n; i++, k++) {
-        const w = b.weight[k] * Math.max(0.1, 1 + lean * (move[i] - pull));
-        total += w;
-        const g = b.got[k];
-        const q = clamp(g + g * (1 - g) * (COEF.catch.open * move[i] + acc[b.band[k]] + hands[b.slot[k]]) - 0.1 * (pressure - b.a[c * 3]), 0.04, 0.95);
-        row[d * WIDTH + 4 + i] = w * q;
-        got += w * q;
-        ints += w * b.picked[k] * Math.max(0.3, 1 + COEF.int.open * move[i] - aw / COEF.int.awareness + shifts[d].hands[b.cover[k]]);
-      }
-      const norm = thrown / total;
-      for (let i = 0; i < n; i++) row[d * WIDTH + 4 + i] *= norm;
-      row[d * WIDTH] = sack;
-      row[d * WIDTH + 1] = scr;
-      row[d * WIDTH + 2] = ints * norm;
-      row[d * WIDTH + 3] = Math.max(0, thrown - (ints + got) * norm);
-    }
-  }
-  return row;
+/** One pair of teams: how each grouping differs from average. The basis moved by that, to first order, is good enough to compare calls; plays themselves always use the full model. */
+export interface Matchups { off: (p: Personnel) => OffShift; def: (p: DefPackage) => DefShift }
+export function matchups(offOf: (p: Personnel) => OffRatings, defOf: (p: DefPackage) => DefRatings): Matchups {
+  const off = new Map<string, OffShift>();
+  const def = new Map<string, DefShift>();
+  return {
+    off: (p) => { let q = off.get(p); if (!q) off.set(p, (q = offShift(offOf(p), averageOff(p)))); return q; },
+    def: (p) => { let q = def.get(p); if (!q) def.set(p, (q = defShift(defOf(p), averageDef(p)))); return q; },
+  };
+}
+export const AVERAGE_TEAMS = matchups(averageOff, averageDef);
+
+export interface Table {
+  basis: Basis;
+  pool: Pool;
+  np: number;
+  nd: number;
+  off: OffShift[]; // per play
+  def: DefShift[]; // per defense
+  /** Weather: completions, deep completions and runs. */
+  wet: number;
+  gusts: number;
+  mud: number;
+  fumble: number;
+}
+export function buildTable(pool: Pool, m: Matchups, ctx: ModelCtx): Table {
+  const w = COEF.weather[ctx.weather ?? "Clear"];
+  return {
+    basis: basisOf(pool, ctx.toGoal ?? 60, ctx.mustGain ?? 0), pool, np: pool.off.length, nd: pool.def.length, off: pool.off.map((p) => m.off(p.call.personnel)), def: pool.def.map((d) => m.def(d.call.pkg)),
+    wet: w.catch, gusts: w.deep, mud: w.run, fumble: COEF.run.fumbleLost * COEF.run.fumble * w.fumble,
+  };
 }
 
 /** What each result of a snap is worth. */
@@ -318,76 +260,100 @@ export function successWorth(down: number, dist: number): Worth {
 }
 export const yardWorth = (): Worth => ({ gain: KNOTS.slice(), incomplete: 0, interception: 0, fumble: 0 });
 
-/** The value of every shape a table uses, ready to price cells with. */
-export interface Prices { vc: Float64Array; vr: Float64Array; vl: Float64Array; sack: number; scramble: number; lost: number; pick: number; inc: number; fumble: number }
-export const newPrices = (): Prices => ({ vc: new Float64Array(DEPTHS * YACS), vr: new Float64Array(MEANS * SDS.length), vl: new Float64Array(MEANS), sack: 0, scramble: 0, lost: 0, pick: 0, inc: 0, fumble: 0 });
+/** What a snap's results are worth, with the value of each shape worked out when it is first needed (NaN until then). */
+export interface Prices { gain: number[]; vc: number[]; vr: number[]; vl: number[]; sack: number; scramble: number; lost: number; pick: number; inc: number; fumble: number }
 const BROKEN = 0.02; // completions that turn into something long
+const LONG_CATCH = breakGain(COEF, "catch") + 3;
+const LONG_RUN = breakGain(COEF, "run") - 2;
 
-export function price(t: Table, w: Worth, into: Prices): Prices {
+export function price(w: Worth): Prices {
   const v = w.gain;
-  const cs = catchShape!;
-  const rs = runShape!;
-  const cp = catchSpan!;
-  const rp = runSpan!;
-  const { catchUsed, runUsed: ru } = t.basis;
-  const NS = SDS.length;
-  const long = breakGain(COEF, "catch") + 3;
-  for (let j = 0; j < catchUsed.length; j++) {
-    const i = catchUsed[j];
-    const hi = cp[i * 2 + 1];
-    let q = 0;
-    for (let k = cp[i * 2], b = i * NK + k; k <= hi; k++, b++) q += cs[b] * v[k];
-    into.vc[i] = q * (1 - BROKEN) + BROKEN * valueAt(v, ((i / YACS) | 0) - 2 + long);
-  }
-  for (let i = 0; i < MEANS * NS; i++) {
-    if (!ru[i]) continue;
-    const hi = rp[i * 2 + 1];
-    let q = 0;
-    for (let k = rp[i * 2], b = i * NK + k; k <= hi; k++, b++) q += rs[b] * v[k];
-    into.vr[i] = q;
-  }
-  const runLong = breakGain(COEF, "run") - 2;
-  for (let m = 0; m < MEANS; m++) into.vl[m] = valueAt(v, m / 2 + runLong);
-  into.sack = valueAt(v, -7);
-  into.scramble = (valueAt(v, 1) + valueAt(v, 4) + valueAt(v, 8)) / 3;
-  into.lost = valueAt(v, -2);
-  into.pick = w.interception;
-  into.inc = w.incomplete;
-  into.fumble = w.fumble;
-  return into;
+  return {
+    gain: v, vc: new Array<number>(DEPTHS * YACS).fill(NaN), vr: new Array<number>(MEANS * SDS.length).fill(NaN), vl: KNOTLESS.map((m) => valueAt(v, m / 2 + LONG_RUN)),
+    sack: valueAt(v, -7), scramble: (valueAt(v, 1) + valueAt(v, 4) + valueAt(v, 8)) / 3, lost: valueAt(v, -2), pick: w.interception, inc: w.incomplete, fumble: w.fumble,
+  };
+}
+const KNOTLESS = Array.from({ length: MEANS }, (_, m) => m);
+function catchWorth(w: Prices, i: number): number {
+  const hi = catchSpan![i * 2 + 1];
+  let q = 0;
+  for (let k = catchSpan![i * 2], b = i * NK + k; k <= hi; k++, b++) q += catchShape![b] * w.gain[k];
+  return (w.vc[i] = q * (1 - BROKEN) + BROKEN * valueAt(w.gain, ((i / YACS) | 0) - 2 + LONG_CATCH));
+}
+function runWorth(w: Prices, i: number): number {
+  const hi = runSpan![i * 2 + 1];
+  let q = 0;
+  for (let k = runSpan![i * 2], b = i * NK + k; k <= hi; k++, b++) q += runShape![b] * w.gain[k];
+  return (w.vr[i] = q);
 }
 
 /** The receiver a pass is most likely to be completed to, and how much better than an ordinary matchup he has it. */
 export function mainTarget(t: Table, p: number, d: number): { cover: number; edge: number; deep: boolean } {
-  const row = t.rows[p] ?? fillRow(t, p);
-  const c = p * t.nd + d;
   const b = t.basis;
-  let i = 0;
-  for (let k = 1; k < b.n[c]; k++) if (row[d * WIDTH + 4 + k] > row[d * WIDTH + 4 + i]) i = k;
-  const best = c * PER + i;
-  const o = t.offOf(t.pool.off[p].call.personnel);
-  const slot = b.slot[best];
+  if (!b.ready[p]) solveRow(b, p);
+  const c = p * t.nd + d;
+  let best = c * PER;
+  let top = -1;
+  for (let k = best, e = k + b.n[c]; k < e; k++) { const q = b.weight[k] * b.got[k]; if (q > top) { top = q; best = k; } }
   const cover = b.cover[best];
-  const edge = (o.recv[slot].score - averageOff(o.personnel).recv[slot].score) / COEF.open.rating - (b.man[c] ? t.shifts[d].man : t.shifts[d].zone)[cover];
-  return { cover, edge, deep: b.band[best] > 0 };
+  return { cover, edge: t.off[p].recv[b.slot[best]] - (b.man[c] ? t.def[d].man : t.def[d].zone)[cover], deep: b.band[best] > 0 };
 }
 
+const LEAN = COEF.read.slope * 0.55; // how strongly a more open man pulls throws from the others
+const move = [0.5, 0.5, 0.5, 0.5, 0.5];
 /** What one play is worth against one defense. */
 export function cellValue(t: Table, w: Prices, p: number, d: number): number {
-  const a = t.rows[p] ?? fillRow(t, p);
-  const c = p * t.nd + d;
-  const f = d * WIDTH;
   const b = t.basis;
+  if (!b.ready[p]) solveRow(b, p);
+  const c = p * t.nd + d;
+  const o = t.off[p];
+  const s = t.def[d];
+  const base = b.a[c * 3];
   if (b.run[p] === 1) {
-    const lo = a[f] | 0;
-    const m = a[f] - lo;
+    const sneak = b.sneak[p] === 1;
+    const edge = (sneak ? o.sneak : o.line) - s.run;
+    const place = clamp((base + (sneak ? 0.35 : 1) * edge + b.speed[p] * o.spd + b.power[p] * o.str + t.mud + 2) * 2, 0, MEANS - 1.001);
+    const loss = clamp(b.a[c * 3 + 1] - 0.004 * edge, 0.005, 0.35);
+    const br = Math.max(0.0005, b.a[c * 3 + 2] + (sneak ? 0 : o.spd * 0.0012));
+    const lo = place | 0;
+    const m = place - lo;
     const i = lo * SDS.length + b.width[c];
-    const loss = a[f + 1];
-    const br = a[f + 2];
-    const fum = t.fumble[p];
-    return (1 - fum) * (loss * w.lost + (1 - loss) * ((1 - br) * (w.vr[i] * (1 - m) + w.vr[i + SDS.length] * m) + br * w.vl[lo])) + fum * w.fumble;
+    let v0 = w.vr[i];
+    if (v0 !== v0) v0 = runWorth(w, i);
+    let v1 = w.vr[i + SDS.length];
+    if (v1 !== v1) v1 = runWorth(w, i + SDS.length);
+    return (1 - t.fumble) * (loss * w.lost + (1 - loss) * ((1 - br) * (v0 * (1 - m) + v1 * m) + br * w.vl[lo])) + t.fumble * w.fumble;
   }
-  let q = a[f] * w.sack + a[f + 1] * w.scramble + a[f + 2] * w.pick + a[f + 3] * w.inc;
-  for (let i = 0, k = c * PER, n = b.n[c]; i < n; i++, k++) q += a[f + 4 + i] * w.vc[b.shape[k]];
-  return q;
+  const n = b.n[c];
+  const first = c * PER;
+  const pressure = clamp(base + o.rush + s.rush, COEF.pressure.min, COEF.pressure.max);
+  const share = b.a[c * 3 + 1];
+  const sack = share > 0 ? pressure * clamp(share + o.share, 0.03, 0.6) : 0;
+  const scr = pressure * b.a[c * 3 + 2];
+  const thrown = 1 - sack - scr;
+  const guard = b.man[c] === 1 ? s.man : s.zone;
+  const { recv, hands, acc } = o;
+  let pull = 0;
+  for (let i = 0; i < n; i++) { const k = first + i; const m = recv[b.slot[k]] - guard[b.cover[k]]; move[i] = m; pull += b.weight[k] * m; }
+  let got = 0;
+  let ints = 0;
+  let total = 0;
+  let value = 0;
+  const hurry = 0.1 * (pressure - base) - t.wet * 0.22;
+  for (let i = 0; i < n; i++) {
+    const k = first + i;
+    const more = LEAN * (move[i] - pull);
+    const q = b.weight[k] * (more > -0.9 ? 1 + more : 0.1);
+    total += q;
+    const g = b.got[k];
+    const band = b.band[k];
+    const hit = clamp(g + g * (1 - g) * (COEF.catch.open * move[i] + acc[band] + hands[b.slot[k]] + (band === 2 ? t.gusts : 0)) - hurry, 0.04, 0.95);
+    got += q * hit;
+    ints += q * b.picked[k] * Math.max(0.3, 1 + COEF.int.open * move[i] - o.awr + s.hands[b.cover[k]]);
+    let v = w.vc[b.shape[k]];
+    if (v !== v) v = catchWorth(w, b.shape[k]);
+    value += q * hit * v;
+  }
+  const norm = thrown / total;
+  return sack * w.sack + scr * w.scramble + ints * norm * w.pick + Math.max(0, thrown - (ints + got) * norm) * w.inc + value * norm;
 }

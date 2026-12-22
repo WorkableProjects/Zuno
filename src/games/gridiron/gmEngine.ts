@@ -13,7 +13,7 @@ import { chanceOf } from "./sim/rules/verdict";
 import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, runoffFor, situationOf, type CloseCall, type Tendencies } from "./sim/brain/coach";
 import { DRIVE } from "./sim/brain/coachValue";
 import { exponential, logistic, normal } from "./sim/fast/fastmath";
-import { defenseUnit, kickRange, offenseUnit, onField, other, rate, slotPlayers, teamOf } from "./sim/fast/lineups";
+import { defenseUnit, keptUnit, kickRange, offenseUnit, onField, other, rate, slotPlayers, teamOf } from "./sim/fast/lineups";
 import { COEF, expected, pressuredCatch } from "./sim/fast/model";
 import type {
   DefCallFull, DepthSlot, GameResult, OffCall, Player, PlaySpec, PlayOutcome, SpecialKind, StatLine, Team, TeamGameStats, Weather,
@@ -1008,6 +1008,11 @@ function record(g: GameState, spec: PlaySpec, text: string, snap: { down: number
 // Special teams
 
 function specialUnits(g: GameState, kicking: 0 | 1, kind: SpecialKind): Ctx {
+  const off = keptUnit(g, `${kicking}${kind}k`, () => ({ players: kickUnits(g, kicking, kind).off, roles: [] }));
+  const def = keptUnit(g, `${kicking}${kind}r`, () => ({ players: kickUnits(g, kicking, kind).def, roles: [] }));
+  return { special: kind, off: null, def: null, offIds: off.players.map((p) => p.id), defIds: def.players.map((p) => p.id) };
+}
+function kickUnits(g: GameState, kicking: 0 | 1, kind: SpecialKind): { off: Player[]; def: Player[] } {
   const recv = other(kicking);
   const kSlot: DepthSlot = kind === "punt" ? "P" : "K";
   const kicker = slotPlayers(g, kicking, kSlot, 1);
@@ -1022,7 +1027,7 @@ function specialUnits(g: GameState, kicking: 0 | 1, kind: SpecialKind): Ctx {
   const blockers = [...slotPlayers(g, recv, "MLB", 2, rused), ...slotPlayers(g, recv, "ROLB", 2, rused), ...slotPlayers(g, recv, "LE", 2, rused), ...slotPlayers(g, recv, "CB", 2, rused), ...slotPlayers(g, recv, "SS", 2, rused), ...slotPlayers(g, recv, "FS", 1, rused), ...slotPlayers(g, recv, "WR", 2, rused)];
   const defPlayers = [...ret];
   for (const p of blockers) if (defPlayers.length < 11 && !defPlayers.includes(p)) defPlayers.push(p);
-  return { special: kind, off: null, def: null, offIds: offPlayers.map((p) => p.id), defIds: defPlayers.map((p) => p.id) };
+  return { off: offPlayers, def: defPlayers };
 }
 
 function kickProb(g: GameState, dist: number, kicker: Player | undefined, side: 0 | 1): number {
@@ -1231,7 +1236,7 @@ function fieldGoal(g: GameState, why?: string, forced?: PlayResult): PlayRecord 
     return record(g, spec, text, snap, true);
   }
   closeDrive(g, "Missed FG");
-  const spot = Math.max(20, 100 - (g.ballOn - 7));
+  const spot = clamp(100 - (g.ballOn - 7), 20, 99);
   g.poss = other(k);
   g.ballOn = spot;
   g.down = 1;
