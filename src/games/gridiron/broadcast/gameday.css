@@ -95,7 +95,11 @@
 .gd .gr-call > .gr-seg { align-self: flex-start; }
 /* Zuno's corner button sits above the scorebug, never on it. */
 body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
-@media (max-width: 860px) { body:has(.gr-gameday) .corner:not(.is-docked) { bottom: 76px; } }
+@media (max-width: 860px) {
+  body:has(.gr-gameday) .corner:not(.is-docked) { top: 8px; right: 8px; bottom: auto; flex-direction: column; }
+  body:has(.gr-gameday) .corner:not(.is-docked) .corner-stack { padding: 8px 0 0; margin: -8px 0 0; }
+  body:has(.gr-gameday) .corner:not(.is-docked) .corner-panel { top: calc(100% + 14px); bottom: auto; }
+}
 
 /* Decisions sit in the same black-and-plate language as the bar. */
 .gd .gr-call { padding: 14px 18px 16px; border: 0; border-radius: 3px; background: rgb(12 15 13 / 0.96); color: #F4F6F1; font-family: var(--bc-font); font-stretch: 90%; }

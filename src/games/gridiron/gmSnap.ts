@@ -2,6 +2,7 @@
  * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
  * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
  */
+import { familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
 import { heightOf, weightOf } from "./gmPhysique";
 import { hashSeed } from "./gmRandom";
@@ -92,6 +93,9 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   }
   let a = (spec.seed ^ 0x2545f491) >>> 0;
   const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
+  // A call they have seen again and again is one they jump: quicker reads, fewer bites, faster hands.
+  const seen = Math.min(1, familiarity(memoryOf(g).side[side], spec.off));
+  if (seen > 0) for (const d of dfn) d.fx = { ...d.fx, reaction: (d.fx?.reaction ?? 1) * (1 - 0.45 * seen), biteOnFakes: (d.fx?.biteOnFakes ?? 1) * (1 - 0.4 * seen), handSpeed: (d.fx?.handSpeed ?? 1) * (1 + 0.5 * seen) };
   const t = other === 0 ? g.home : g.away;
   const def = buildDefense(spec.def, plan, roleList(spec.def.pkg, t.defBase), rand);
   const run = readOptions(plan, def);
