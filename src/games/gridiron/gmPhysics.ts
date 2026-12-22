@@ -98,6 +98,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   const rec = resolve(g, { ...decided(spec, input), forced: played.result }, play);
   if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
   rec.spec.ballY = spec.ballY;
+  rec.spec.move = played.result.facts.move ?? undefined;
   const f = played.result;
   const dir = rec.spec.dir;
   // Where the officials put the ball down, for the flat view and the next snap.

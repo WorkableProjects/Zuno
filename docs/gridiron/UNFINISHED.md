@@ -3,17 +3,21 @@
 Left over from the wave merged in December 2026. "Unchecked" means nobody has looked at it yet, not that it is broken.
 
 ## Player moves and passing (3D plays)
-- [ ] Sacks are too rare: 2.2% of pass plays in the last test, target 6 to 8%. The QB may have too much time.
-- [ ] Yards per pass attempt are too high (10.1, target 6.5 to 8). Long catch-and-runs happen too often.
-- [ ] Yards per carry are too low (3.9 with the new moves, 3.4 with the new bodies, target 4.3 to 4.8). These were measured apart. Measure again now that both are in.
-- [ ] Hurdles, QB slides and stepping out of bounds never came up in testing. The clock and score logic for moves has not been exercised.
-- [ ] Commentary and play text do not mention the moves.
-- [ ] No tests for the moves. Kick returns with moves are unchecked.
+- [x] Sacks: 5.8% of pass plays in the last sample (400 passes), from 1.6%. Just under the 6 to 8% target.
+- [ ] Yards per pass attempt are 8.1 in the last sample, target 6.5 to 8. Gains of 40 or more are still too common (10 of 239 catches). Interceptions are 1.6%, target 2 to 3%.
+- [ ] Yards per carry were 3.96 in the last sample of 100 runs, target 4.3 to 4.8 (4.4 in the two samples before it). Weaker jukes and tighter zones came in between. Measure again on 180 or more.
+- [x] Hurdles and QB slides now happen in samples with a real down, clock and score.
+- [ ] Stepping out of bounds to stop the clock has still never come up in testing.
+- [x] Commentary and play text mention the move that mattered.
+- [ ] No tests for the moves, the move text or the balance. Kick returns with moves are unchecked.
+- [ ] The full gridiron tests and the build have not been run since the balance changes.
+- [ ] Fumbles look high (about 2 to 4 in 100 plays). Not looked into.
 - [ ] Look at every move in 3D.
 
 ## Bodies, sight and limbs
 - [ ] One tackle pushes a body part 7 cm into the ground. The test limit was raised from 5 to 7.5 cm to let it through. Fix it and put 5 cm back.
-- [ ] Right after a handoff the ball can be up to 1.5 yards from the runner. The test allows this for a quarter of a second.
+- [x] The ball now changes hands at the runner's belt, and the test has one flat limit of 1.15 yards.
+- [ ] A receiver holding a catch at arm's length can have the ball 1.2 yards from his hips for a few frames (one play in 500).
 - [ ] Standing players can overlap players on the ground.
 - [ ] Unchecked: how often huge hits go limp, sight during full plays and kicks, getting up seen close, frame rate.
 
