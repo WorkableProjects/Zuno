@@ -3,17 +3,19 @@ import { AlertTriangle } from "lucide-react";
 import "@fontsource-variable/saira/wdth.css";
 import type { GridironFile } from "../../game-files/schema/gridiron";
 import { reportEvent } from "../../lib/achievements";
+import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
-import { advance, finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
+import { finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
+import { autoAdvance, settle } from "./gmAuto";
 import { addWear, ensureLiving, newsFeed } from "./gmLiving";
 import { fullName } from "./gmPlayers";
 import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
-import { chime } from "./gmSfx";
 import type { Career, ScheduledGame } from "./gmTypes";
+import { answerCue, gmUi, gmUiSet } from "./gmUiSfx";
 import { loadSettings } from "./broadcast/settings";
 import { Playbook } from "./screens/Playbook";
-import { Ctx, DirtyCtx, type GmCtx } from "./screens/ui";
+import { Ctx, RevCtx, DirtyCtx, type GmCtx } from "./screens/ui";
 import { BoxScore } from "./shell/BoxScore";
 import { Office, StaffRoom } from "./shell/Coach";
 import { Contracts } from "./shell/Contracts";
@@ -23,8 +25,10 @@ import { Gameday, WeekRecap, type Look } from "./shell/Gameday";
 import { Awards, Bracket, HallOfFame, Leaders, Records, Scores, Seasons, Standings } from "./shell/League";
 import { Market } from "./shell/Market";
 import { director, type SceneSpec } from "./shell/motion";
-import { parseRoute, sectionOf } from "./shell/nav";
+import { parseRoute, playoffsSet, sectionOf } from "./shell/nav";
 import { Btn, ShellCtx, Title, type ShellApi } from "./shell/parts";
+import { PlayoffBracket, PlayoffGames, PlayoffLeaders, Road } from "./shell/Playoffs";
+import { eventOf, loserOf, playoffGames, ROUND_TITLE, statusLine, teamsLeft } from "./shell/bracket";
 import { PlayerPage } from "./shell/PlayerPage";
 import { Injuries, RosterHome, Schemes, Squad, Upgrades } from "./shell/Roster";
 import { Saves } from "./shell/Saves";
@@ -35,10 +39,15 @@ import { Shell, type SaveView } from "./shell/Shell";
 import { teamVars } from "./shell/theme";
 import { Trades } from "./shell/Trades";
 import { GamePlan, Practice, Week } from "./shell/Week";
+import { AutoScreen, StaffNote } from "./shell/AutoScreen";
+import { RulesScreen } from "./shell/RulesScreen";
+import { GodScreen } from "./shell/GodScreen";
 import "./gridiron.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
 import "./shell/scenes.css";
+import "./shell/playoffs.css";
+import { uiSize } from "./shell/size";
 
 /** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
 const loadGameDay = () => import("./screens/GameDay");
@@ -76,6 +85,11 @@ function exportCareer(c: Career): string {
 
 export function GridironPlay({ file, onExit }: Props) {
   const [career, setCareer] = useState<Career | null>(null);
+  // Everything pressed in here sounds like a football building, not like the launcher.
+  useEffect(() => {
+    const unregister = registerSfxSet(gmUiSet);
+    return () => unregister();
+  }, []);
   return (
     <div className="gr-app" style={gameFontStyle("gridiron")}>
       {career
@@ -92,7 +106,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const [box, setBox] = useState<ScheduledGame | null>(null);
   const [news, setNews] = useState(false);
   const [look, setLook] = useState<Look>(null);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1 | null } | null>(null);
   const [launching, setLaunching] = useState(false);
@@ -119,6 +133,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     rev.current++;
     setSaveState((s) => (s.status === "saving" ? s : { status: "unsaved", at: s.at }));
     flash(m);
+    const cue = answerCue(m);
+    if (cue) gmUi(cue);
   }, [flash]);
 
   /** Writes the career. Reports success only after storage confirms; failures stay visible in the frame. */
@@ -128,10 +144,11 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     const r = await saveCareerResult(career);
     if (r.ok) {
       setSaveState({ status: mark === rev.current ? "saved" : "unsaved", at: career.updatedAt });
-      if (!quiet) { flash("Saved to this device."); chime(true); }
+      if (!quiet) { flash("Saved to this device."); gmUi("save"); }
     } else {
       setSaveState((s) => ({ status: "error", at: s.at, error: r.error }));
       flash(r.error ?? "Couldn't save.");
+      gmUi("blocked");
     }
     return r.ok;
   }, [career, flash]);
@@ -148,22 +165,26 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       return t[t.length - 2] === to ? t.slice(0, -1) : [...t.slice(-14), to];
     });
   }, []);
-  const go = useCallback((to: string) => {
-    if (dirtyRef.current && to !== routeRef.current) setPending(to);
-    else move(to);
-  }, [move]);
+  const go = useCallback((want: string) => {
+    // The bracket moved out of League when the field was set. Its old address still leads there.
+    const to = parseRoute(want).id === "bracket" && playoffsSet(career) ? "playoffs" : want;
+    if (dirtyRef.current && to !== routeRef.current) { setPending(to); gmUi("blocked"); }
+    else { if (to !== routeRef.current) gmUi("tab"); move(to); }
+  }, [move, career]);
   const closePlayer = useCallback(() => {
     setPlayer(null);
     const el = opener.current;
     window.setTimeout(() => { if (el?.isConnected) el.focus({ preventScroll: true }); }, 0);
   }, []);
   const back = useCallback(() => {
-    if (player !== null) { closePlayer(); return; }
+    if (player !== null) { gmUi("back"); closePlayer(); return; }
     const { id } = parseRoute(routeRef.current);
     const home = sectionOf(id);
     const to = trail.length > 1 ? trail[trail.length - 2] : id !== home ? home : "gameday";
-    if (to !== routeRef.current) go(to);
-  }, [player, trail, go, closePlayer]);
+    if (to === routeRef.current) return;
+    if (dirtyRef.current) go(to);
+    else { gmUi("back"); move(to); }
+  }, [player, trail, go, move, closePlayer]);
   const openPlayer = useCallback((id: number) => {
     if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
     setBox(null);
@@ -187,12 +208,14 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     window.setTimeout(() => {
       try {
         const r = run();
+        gmUi("advance");
         update(r.message);
         const saved = persist();
         if (r.route) move(r.route);
         const lead = breakingStory(career, top);
         void saved.then(async () => {
           for (const s of r.scenes) await director.play(s);
+          if (lead) gmUi("news");
           if (lead) setBreaking({ id: lead.id, title: lead.title, tag: lead.kind === "trades" ? "Trade desk" : lead.kind === "injuries" ? "Injury" : lead.from, playerId: lead.playerId });
         });
       } finally {
@@ -208,18 +231,23 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   }, [breaking]);
 
   const doAdvance = useCallback(() => {
-    if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
-    if (isFired(career)) { flash("You've been let go. Start a new career from Save slots."); return; }
+    if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
+    if (isFired(career)) { gmUi("blocked"); flash("You've been let go. Start a new career from Save slots."); return; }
     work(() => {
       const learned = ensureLiving(career).nextNews;
+      const round = eventOf(career);
       const year = career.year, seasons = career.history.length, hall = career.hallOfFame.length;
-      const message = advance(career);
+      const message = autoAdvance(career);
       const scenes: SceneSpec[] = [];
       let to: string | undefined;
       const me = userTeam(career);
       if (career.history.length > seasons) {
         const h = career.history[career.history.length - 1];
         if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); }
+        else if (h.champion !== null) {
+          const g = playoffGames(career).find((x) => x.round === "BOWL"), w = career.teams[h.champion];
+          if (g?.result) scenes.push(sceneFor.crowned({ champion: w.id, year: h.year, over: loserOf(g)!, score: `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` }, `${w.city} ${w.name}`));
+        }
         const label: Record<string, string> = { MVP: "Most Valuable Player", OPOY: "Offensive Player of the Year", DPOY: "Defensive Player of the Year", ROTY: "Rookie of the Year" };
         for (const k of ["MVP", "OPOY", "DPOY", "ROTY"]) {
           const a = h.awards[k];
@@ -237,13 +265,19 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
         if (isFired(career)) scenes.push(sceneFor.fired(career.coachName, me.name));
         to = isFired(career) ? "gameday" : `recap:${h.year}`;
       } else if (career.year > year) { scenes.push(sceneFor.season(career.year)); to = "gameday"; }
-      else if (parseRoute(routeRef.current).id === "weekrecap") to = "gameday";
+      else if (eventOf(career) && eventOf(career) !== round) {
+        // A new round opens with its own show, whether or not your club is in it.
+        const now = eventOf(career)!;
+        scenes.push(sceneFor.round(now, `${ROUND_TITLE[now]}. ${teamsLeft(career).length} teams left. ${statusLine(career, career.userTeam)}`));
+        to = round ? "gameday" : "playoffs";
+      } else if (parseRoute(routeRef.current).id === "weekrecap") to = "gameday";
       return { message, scenes, route: to };
     });
   }, [career, flash, work]);
 
   const doSimWeek = useCallback(() => work(() => {
     const g = userGame(career), open = !!g && !g.result;
+    settle(career);
     simWeek(career);
     const s = g?.result?.score;
     return { message: open && s ? `Final: ${career.teams[g.away].abbr} ${s[1]}, ${career.teams[g.home].abbr} ${s[0]}` : "Every game this week is final.", scenes: [] };
@@ -251,7 +285,9 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const launch = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
     if (busyRef.current) return;
-    if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
+    if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
+    // Your staff finish their work before kickoff, so the lineup on the field is theirs.
+    if (settle(career)) update();
     const a = career.teams[game.away], h = career.teams[game.home];
     const code = loadGameDay();
     const go = () => {
@@ -266,7 +302,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       void flight.current().then(() => landed.current?.());
     } else if (loadSettings().level === "off") void director.play(sceneFor.kickoff(a.id, h.id, `${a.name} at ${h.name}. Kickoff.`)).then(go);
     else go();
-  }, [career, flash]);
+  }, [career, flash, update]);
   // Any press lands the camera at once.
   useEffect(() => {
     if (!launching) return;
@@ -305,7 +341,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   // ---------------------------------------------------------------- leaving
 
   const finishLeave = (to: "quit" | "slots") => { setLeaving(null); reportDirty(false); director.clear(); if (to === "quit") onExit(); else onSlots(); };
-  const leave = (to: "quit" | "slots") => (saveState.status === "saved" && !dirty ? finishLeave(to) : setLeaving(to));
+  const leave = (to: "quit" | "slots") => (saveState.status === "saved" && !dirty ? finishLeave(to) : (setLeaving(to), gmUi("blocked")));
   const saveAndLeave = async (to: "quit" | "slots") => { setSavingNow(true); const ok = await persist(); setSavingNow(false); if (ok) finishLeave(to); };
   const save: SaveView = { label: saveLabel(saveState), status: saveState.status, save: () => void persist(false), exportFile: () => flash(exportCareer(career)), slots: () => leave("slots"), quit: () => leave("quit") };
 
@@ -317,6 +353,10 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     const { id, arg } = parseRoute(raw);
     switch (id) {
       case "weekrecap": return <WeekRecap />;
+      case "playoffs": return <PlayoffBracket />;
+      case "playoffgames": return <PlayoffGames key={arg} at={arg ? Number(arg) : undefined} />;
+      case "road": return <Road key={arg} at={arg ? Number(arg) : undefined} />;
+      case "playoffleaders": return <PlayoffLeaders />;
       case "week": return <Week />;
       case "practice": return <Practice />;
       case "plan": return <GamePlan />;
@@ -342,6 +382,9 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "coach": return <Office />;
       case "staff": return <StaffRoom />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
+      case "auto": return <AutoScreen />;
+      case "rules": return <RulesScreen />;
+      case "god": return <GodScreen key={arg} player={arg ? Number(arg) : undefined} />;
       default: return <Gameday onLook={setLook} />;
     }
   };
@@ -349,12 +392,13 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   return (
     <Ctx.Provider value={ctx}>
       <DirtyCtx.Provider value={reportDirty}>
+        <RevCtx.Provider value={tick}>
         <ShellCtx.Provider value={api}>
           <div className="gx-root" style={{ ...teamVars(t), "--team": t.colors[0], "--team-2": t.colors[1] } as React.CSSProperties}>
             {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></Suspense> : (
-              <Shell route={route} player={player} navigate={go} save={save} against={look} render={render} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
+              <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
-            {!live && box?.result && <div className="gx gx-over"><BoxScore game={box} onClose={() => setBox(null)} /></div>}
+            {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {leaving && (
               <Stop title={saveState.status === "error" ? "Your career isn't saved" : "You have unsaved changes"} onNo={() => !savingNow && setLeaving(null)}
                 text={saveState.status === "error" ? `${saveState.error ?? "The save failed."} Export a file to keep a copy before you leave.` : "Changes since your last save will be lost if you leave now."}>
@@ -374,6 +418,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
             {toast && <div className="gx-toast" role="status" aria-live="polite">{toast}</div>}
           </div>
         </ShellCtx.Provider>
+        </RevCtx.Provider>
       </DirtyCtx.Provider>
     </Ctx.Provider>
   );
@@ -385,7 +430,7 @@ function Stop({ title, text, children, onNo }: { title: string; text: string; ch
   const was = useRef<Element | null>(null);
   useEffect(() => { was.current = document.activeElement; return () => { if (was.current instanceof HTMLElement && was.current.isConnected) was.current.focus({ preventScroll: true }); }; }, []);
   return (
-    <div className="gx gx-over"><div className="gx-stop" data-nav-scope onClick={onNo}>
+    <div className="gx gx-over" data-size={uiSize()}><div className="gx-stop" data-nav-scope onClick={onNo}>
       <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="gx-stop-t" aria-describedby="gx-stop-d" onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onNo(); }

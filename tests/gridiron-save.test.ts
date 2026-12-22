@@ -83,7 +83,7 @@ describe("gridiron saves", () => {
     const r = await loadCareerResult(2);
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
-    expect(r.career.saveVersion).toBe(4);
+    expect(r.career.saveVersion).toBe(5);
     expect(r.career.customPlays).toEqual([]);
     expect(r.career.coachMode).toBe(false);
     expect(r.career.log).toEqual([]);
@@ -108,7 +108,7 @@ describe("gridiron saves", () => {
     const m = migrateCareer(old);
     expect(m.ok).toBe(true);
     if (!m.ok) return;
-    expect(m.career.saveVersion).toBe(4);
+    expect(m.career.saveVersion).toBe(5);
     expect(m.career.players).toEqual(JSON.parse(JSON.stringify(c.players)));
     expect(m.career.living!.version).toBe(1);
     advance(m.career);
@@ -204,7 +204,7 @@ describe("gridiron export and import", () => {
   it("rejects invalid imports with readable errors", () => {
     expect(importCareerText("not json").ok).toBe(false);
     expect(importCareerText(JSON.stringify({ schemaVersion: 1, gameType: "gridiron", metadata: { title: "x" }, content: { league: null, career: null } })).ok).toBe(false);
-    const c = { ...make(), saveVersion: 5 };
+    const c = { ...make(), saveVersion: 6 };
     const res = validateGridiron({ metadata: { title: "x" }, content: { career: c } });
     expect(res.ok).toBe(false);
     const bad = validateGridiron({ metadata: { title: "x" }, content: { career: { ...make(), customPlays: "nope" } } });

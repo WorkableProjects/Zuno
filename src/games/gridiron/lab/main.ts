@@ -11,6 +11,7 @@ import { readable, rng } from "../field3d/look";
 import { StadiumStage, type Spot } from "../field3d/menuStage";
 import { FieldStage } from "../field3d/stage";
 import { weatherFor, type Sky } from "../field3d/weather";
+import { BallPose, centered } from "../field3d/ballPose";
 import { DEFAULT_TEAMS } from "../gmLeague";
 import type { LogoSpec, Team } from "../gmTypes";
 import { frameSize, PART_FLOATS, type PlayLogEvent } from "../sim/log/playlog";
@@ -83,10 +84,11 @@ let free: Shot | null = null;
 const loader = new GLTFLoader();
 const models = Promise.all([loader.loadAsync(playerUrl), loader.loadAsync(ballUrl)]);
 const ball = new THREE.Group();
+const ballPose = new BallPose();
 stage.add(ball);
 void models.then(([, b]) => {
   b.scene.traverse((o) => (o.castShadow = true));
-  ball.add(b.scene);
+  ball.add(centered(b.scene));
 });
 
 // ---------- State ----------
@@ -373,7 +375,7 @@ function draw(dt: number) {
   views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS));
   const o = size - PART_FLOATS;
   ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
-  ball.quaternion.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]);
+  ballPose.pose(ball.quaternion, log, i, u);
 
   const { aspect } = stage;
   const shot = free ?? (cam === "replay" && angle ? shotAt("orbit", track, now, { ...angle.options, aspect }) : shotAt(cam as CameraKind, track, now, { aspect, ...(cam === "orbit" ? orbit : { zoom: orbit.zoom, preset, bottom: 64 / Math.max(300, canvas.clientHeight) }) }));

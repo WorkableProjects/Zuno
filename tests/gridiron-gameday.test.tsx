@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { newCareer, gameSeed } from "../src/games/gridiron/gmCareer";
-import { createGame, runPlay, step, nextDecision, type GameState } from "../src/games/gridiron/gmEngine";
+import { callTimeout, createGame, runPlay, step, nextDecision, timeoutState, type GameState } from "../src/games/gridiron/gmEngine";
 import { createCustomPlay, newCustomPlayDraft } from "../src/games/gridiron/gmCustomPlays";
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../src/games/gridiron/gmPlaybook";
 import { GameDay, accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit } from "../src/games/gridiron/screens/GameDay";
@@ -32,6 +32,28 @@ describe("game day screen", () => {
     const sg = c.schedule.find((x) => x.home === c.userTeam || x.away === c.userTeam)!;
     const html = renderToString(provide(c, createElement(GameDay, { game: sg, userSide: null, onDone: () => {} })));
     expect(html).toContain("Timeouts are only available when you coach.");
+  });
+  it("allows an immediate timeout after the whistle, in the picker, and on defense", () => {
+    const c = career();
+    const g = game(c, 0);
+    g.running = true;
+    g.clock = 300;
+    expect(timeoutState(g, 0).can).toBe(true);
+    expect(callTimeout(g, 0)).toBe(true);
+    expect(g.running).toBe(false);
+    expect(g.runoff).toBe(0);
+
+    const defense = 1 - g.poss;
+    g.running = false;
+    expect(timeoutState(g, defense).can).toBe(true);
+  });
+  it("blocks live balls and a second spend after the last timeout", () => {
+    const c = career();
+    const g = game(c, 0);
+    expect(timeoutState(g, 0, true).reason).toBe("The ball is live.");
+    g.timeouts[0] = 1;
+    expect(callTimeout(g, 0)).toBe(true);
+    expect(callTimeout(g, 0)).toBe(false);
   });
 });
 
@@ -66,7 +88,7 @@ describe("scorebug situation", () => {
       expect(res.label.length).toBeGreaterThan(0);
       if (r.spec.outcome.touchdown) expect(res.label).toMatch(/Touchdown|Pick-six|Defensive touchdown/);
       if (r.spec.outcome.turnoverOnDowns) expect(res.label).toBe("Turnover on downs");
-      if (r.spec.outcome.kind === "incomplete" && !r.spec.outcome.penalty) expect(res.label).toMatch(/^Incomplete/);
+      if (r.spec.outcome.kind === "incomplete" && !r.spec.outcome.penalty && !r.spec.outcome.turnoverOnDowns) expect(res.label).toMatch(/^Incomplete/);
       seen.add(res.label);
     }
     expect(seen.has("First down")).toBe(true);
@@ -104,16 +126,18 @@ describe("play picker", () => {
     const f = (o: object) => filterPlays(off, { ...NO_FILTER, ...o });
     expect(f({}).length).toBe(off.length);
     expect(f({ query: "zzzz-nothing" })).toEqual([]);
-    expect(f({ query: "pistol zone" }).map((p) => p.id)).toEqual(["pistol-zone"]);
+    expect(f({ query: "pistol zone" }).map((p) => p.id)).toContain("pistol-zone");
+    expect(f({ query: "pistol zone" }).every((p) => p.call.formation === "Pistol")).toBe(true);
     expect(f({ formation: "Empty" }).length).toBeGreaterThan(0);
     expect(f({ formation: "Empty" }).every((p) => p.call.formation === "Empty")).toBe(true);
     expect(f({ personnel: "22" }).every((p) => p.call.personnel === "22")).toBe(true);
     expect(f({ mine: true })).toEqual([]);
     const types = sectionsFor("type", off, [], []);
-    const runs = types.find((s) => s.name === "Run")!.plays;
+    const running = ["Inside Run", "Outside Run", "Gap Run", "Draw", "Option"];
+    const runs = types.filter((s) => running.includes(s.name)).flatMap((s) => s.plays);
     expect(runs.length).toBeGreaterThan(0);
     expect(runs.every((p) => p.call.type === "run")).toBe(true);
-    expect(types.filter((s) => s.name !== "Run" && s.name !== "Trick").flatMap((s) => s.plays).every((p) => p.call.type !== "run")).toBe(true);
+    expect(types.filter((s) => !running.includes(s.name) && s.name !== "Trick plays").flatMap((s) => s.plays).every((p) => p.call.type !== "run")).toBe(true);
     expect(sectionsFor("starred", off, [], [])[0].plays).toEqual([]);
     expect(sectionsFor("starred", off, [off[2].id], [])[0].plays).toEqual([off[2]]);
     expect(sectionsFor("recent", off, [], [off[3].id, "gone"])[0].plays.map((p) => p.id)).toEqual([off[3].id]);

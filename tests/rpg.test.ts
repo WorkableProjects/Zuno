@@ -18,7 +18,7 @@ import {
 } from "../src/games/rpg/rpgEngine";
 import { DEFAULT_ITEM_COSTS, itemInfo } from "../src/game-files/schema/rpg";
 import { LOCAL_MAX_PLAYERS, challengeLocal, closeOverlay, createLocalSession, nextTurn, playRoundLocal, validateLocalNames } from "../src/games/rpg/rpgLocal";
-import { canStart, moveInOrder, orderedPlayers, rpgMoveToAction, rpgPrivate, toRpgOnline } from "../src/games/rpg/rpgLobby";
+import { canStart, moveInOrder, orderedPlayers, rpgMoveToAction, rpgPrivate, toRpgOnline } from "../src/games/rpg/rpgRoom";
 
 const ids = ["a", "b", "c", "d"];
 const start = (n = 3, money = 1000, extra = {}) => createSession(ids.slice(0, n).map((id) => ({ id, name: id.toUpperCase() })), { startingMoney: money, ...extra });

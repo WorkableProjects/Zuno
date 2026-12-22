@@ -54,6 +54,13 @@ describe("event queue", () => {
     expect(queueWake(q)).toBe(2000);
     expect(queueBusy(clearQueue(q))).toBe(false);
   });
+  it("clears the on-air segment for an immediate timeout and accepts no duplicate queue spend", () => {
+    let q = enqueue(emptyQueue<string>(), [it3(0, 5000, "broadcast", true)], 0);
+    expect(q.active?.item.payload).toBe("broadcast");
+    q = clearQueue(q);
+    expect(q.active).toBeNull();
+    expect(queueBusy(q)).toBe(false);
+  });
 });
 
 describe("scorebug state", () => {

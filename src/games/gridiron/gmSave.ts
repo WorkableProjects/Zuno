@@ -9,6 +9,7 @@
  *   v4 (6.0): every player has height, weight, abilities, focus and persona; optional `living` state.
  * `migrateCareer` upgrades anything older and fills defaults for missing optional fields.
  */
+import { validateAuto } from "./gmAuto";
 import { POSITIONS, type Career } from "./gmTypes";
 import { teamName } from "./gmCareer";
 import { assignOverall, makePicks } from "./gmDraft";
@@ -17,6 +18,8 @@ import { completePlayer } from "./gmPlayers";
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { GRIDIRON_SAVE_VERSION, GRIDIRON_TYPE, sanitizeCustomPlays, type CustomPlayRecord } from "../../game-files/schema/gridiron";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
+import { validateRules } from "./gmRules";
+import { cleanGod } from "./gmGod";
 
 const DB = "zuno-gridiron";
 const STORE = "saves";
@@ -34,6 +37,7 @@ export interface SlotInfo {
   label: string;
   updatedAt: number;
   colors: [string, string];
+  god?: boolean;
   year?: number;
   saveVersion?: number;
   /** Set when the slot holds data that could not be read. */
@@ -159,6 +163,9 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (typeof c.coachMode !== "boolean") c.coachMode = false;
   if (!isObj(c.training)) c.training = { focus: "Balanced", intensity: "Normal" };
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
+  c.rules = validateRules(isObj(c.rules) ? c.rules : undefined);
+  if (c.auto !== undefined) c.auto = validateAuto(c.auto);
+  cleanGod(c);
 
   for (const p of Object.values(c.players)) {
     if (!isObj(p) || !POSITIONS.includes(p.pos)) return { ok: false, error: "The save has a damaged player." };
@@ -303,6 +310,7 @@ function infoOf(c: Career): SlotInfo {
     colors: t.colors,
     year: c.year,
     saveVersion: GRIDIRON_SAVE_VERSION,
+    god: c.god !== undefined,
   };
 }
 
@@ -349,7 +357,7 @@ export async function rebuildIndex(): Promise<SlotInfo[]> {
 /** A smaller copy for export: drops per-game box scores and highlights. */
 export function exportableCareer(c: Career): Career {
   const copy = JSON.parse(JSON.stringify(c)) as SavedCareer;
-  for (const g of copy.schedule) if (g.result) g.result = { ...g.result, players: g.home === c.userTeam || g.away === c.userTeam ? g.result.players : {}, highlights: [] };
+  for (const g of copy.schedule) if (g.result) g.result = { ...g.result, players: g.round || g.home === c.userTeam || g.away === c.userTeam ? g.result.players : {}, highlights: [] };
   copy.inbox = copy.inbox.slice(0, 20);
   copy.log = copy.log.slice(-50);
   copy.saveVersion = GRIDIRON_SAVE_VERSION;

@@ -1,5 +1,7 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./scenes.css";
+import { reducedMotion } from "../gridiron/shell/motion";
+import { deviceNow, liveAllowed } from "../gridiron/shell/stillness";
 import { TidewaterVista } from "../tidewater/TidewaterVista";
 import { KithwardVista } from "../kithward/KithwardVista";
 
@@ -535,9 +537,44 @@ function GridironScene() {
           <path d="M-12 0 H12 M-6 -5 V5 M0 -5 V5 M6 -5 V5" stroke="#f3e7d3" strokeWidth="2.5" />
         </g>
       </svg>
+      <GridironLive />
       <div className="gs-vig" />
     </>
   );
+}
+
+/** The 3D play over the drawing. The drawing stays for devices that cannot carry it, and for the still-backdrop choice. */
+function GridironLive() {
+  const box = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const host = box.current;
+    const device = host && typeof matchMedia === "function" ? deviceNow() : null;
+    // Phones run it at low quality, and reduced motion gets one still picture, so neither rules it out here.
+    if (!host || !device || !liveAllowed({ ...device, small: false, reduced: false })) return;
+    const data = document.documentElement.dataset;
+    const still = reducedMotion() || data.motion === "off" || data.motionAuto === "still";
+    let gone = false;
+    let stop: (() => void) | null = null;
+    const start = () => {
+      import("./gridiron/heroStage")
+        .then((m) => (gone ? null : m.startHero(host, { still, onReady: () => setOn(true), onLost: () => setOn(false) })))
+        .then((s) => {
+          if (gone) s?.();
+          else stop = s;
+        })
+        .catch(() => { /* the drawn stadium is still there */ });
+    };
+    // After the page has painted and its buttons are ready.
+    const wait = window.setTimeout(start, 250);
+    return () => {
+      gone = true;
+      window.clearTimeout(wait);
+      stop?.();
+      setOn(false);
+    };
+  }, []);
+  return <div ref={box} className="gs-live" data-on={on || undefined} />;
 }
 
 /* ------------------------------------------------------------------ Generic */

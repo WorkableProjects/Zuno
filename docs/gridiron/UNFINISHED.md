@@ -1,0 +1,52 @@
+# Gridiron GM: unfinished work
+
+Left over from the wave merged in December 2026. "Unchecked" means nobody has looked at it yet, not that it is broken.
+
+## Player moves and passing (3D plays)
+- [ ] Sacks are too rare: 2.2% of pass plays in the last test, target 6 to 8%. The QB may have too much time.
+- [ ] Yards per pass attempt are too high (10.1, target 6.5 to 8). Long catch-and-runs happen too often.
+- [ ] Yards per carry are too low (3.9 with the new moves, 3.4 with the new bodies, target 4.3 to 4.8). These were measured apart. Measure again now that both are in.
+- [ ] Hurdles, QB slides and stepping out of bounds never came up in testing. The clock and score logic for moves has not been exercised.
+- [ ] Commentary and play text do not mention the moves.
+- [ ] No tests for the moves. Kick returns with moves are unchecked.
+- [ ] Look at every move in 3D.
+
+## Bodies, sight and limbs
+- [ ] One tackle pushes a body part 7 cm into the ground. The test limit was raised from 5 to 7.5 cm to let it through. Fix it and put 5 cm back.
+- [ ] Right after a handoff the ball can be up to 1.5 yards from the runner. The test allows this for a quarter of a second.
+- [ ] Standing players can overlap players on the ground.
+- [ ] Unchecked: how often huge hits go limp, sight during full plays and kicks, getting up seen close, frame rate.
+
+## Plays and playbook
+- [ ] RPO and option plays are decided when called. The QB does not read the defense live.
+- [ ] The quick simulation prices new plays like the older play they resemble. They need their own tuning.
+- [ ] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
+- [ ] Unchecked in the real game: the offense picker, trick tab, desktop width, keyboard and controller.
+
+## Automation
+- [ ] Computer halftime only keeps your current plan.
+- [ ] Not automatable: accepting penalties (the engine decides), drawing plays, optional player talks.
+- [ ] Unchecked live: most job mixes, halftime, challenges, late kickoffs, the draft room with computer picks, phone size, controller.
+
+## Playoffs and Zuno Bowl
+- [ ] On phones, the coin toss captains are partly off screen.
+- [ ] After simulating to halftime, the scorebug says "3rd 15:00".
+- [ ] Raised arms can show a small gap in the mesh.
+- [ ] Never viewed: the round intro and "champions crowned" scenes, and the reduced-motion and flat versions.
+- [ ] Look again at the 8-team bracket and Championship header on phones after the last style fixes.
+- [ ] The new styles and scenes are not covered by the shell style tests.
+
+## Sidelines
+- [ ] Unchecked on screen: turnover, injury, bad-call, late-game and rain reactions, and reduced motion.
+- [ ] Check sidelines and playoff ceremonies together. They were built apart.
+
+## Play page and home
+- [ ] Unchecked: speed on real phones, keyboard and controller focus.
+
+## Timeouts
+- [ ] Unchecked: the Timeout button at phone size and the controller trigger.
+
+## Earlier work
+- [ ] Nobody has listened to the new menu sounds and stadium audio.
+- [ ] College overtime is not in the rules.
+- [ ] Custom rosters: the God Mode edit system can load them, but there is no import screen.

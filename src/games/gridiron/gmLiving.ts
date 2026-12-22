@@ -5,7 +5,7 @@
  * the same league. State lives on Career.living; gmCareer calls the `living*` hooks as the calendar moves.
  */
 import {
-  capSpace, askingSalary, askingYears, inbox, pickValue, playerTradeValue, playThrough, removeFromDepth, ROSTER_MAX, setInjury, signPlayer,
+  capSpace, askingSalary, askingYears, inbox, pickValue, playerTradeValue, playThrough, removeFromDepth, rosterLimit, setInjury, signPlayer,
   signToPs, teamName, toggleIR, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
 } from "./gmCareer";
 import { pickKey, pickLabel } from "./gmDraft";
@@ -616,7 +616,7 @@ export function cpuTrade(c: Career, r: Rng): boolean {
       if (sum < value * 0.75) continue;
       // Keep the roster at size: the man he replaces goes the other way.
       let back: Player | undefined;
-      if (theirs.length >= ROSTER_MAX) {
+      if (theirs.length >= rosterLimit(c)) {
         back = theirs.filter((p) => p.pos === target.pos).sort(byOvr).pop() ?? theirs.slice().sort(byOvr).pop();
         if (back && capHit(back) > capSpace(c, seller) + capHit(target)) continue;
       }

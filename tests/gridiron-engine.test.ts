@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { createGame, finishGame, nextDecision, normalizeOffCall, runPlay, simulateGame, step, type GameState, type PlayRecord } from "../src/games/gridiron/gmEngine";
+import { callTimeout, createGame, finishGame, nextDecision, normalizeOffCall, runPlay, simulateGame, step, timeoutState, type GameState, type PlayRecord } from "../src/games/gridiron/gmEngine";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { DEF_PLAYS, OFF_PLAYS } from "../src/games/gridiron/gmPlaybook";
 import { buildPlayScript } from "../src/games/gridiron/gmPlayScript";
@@ -545,6 +545,29 @@ describe("turnovers, safeties and special teams", () => {
 });
 
 describe("clock and overtime", () => {
+  it("spends an immediate timeout once and cancels between-play runoff", () => {
+    const g = createGame({ ...teamsFor(3), players: L.players, seed: 55 });
+    g.running = true;
+    g.runoff = 40;
+    g.clock = 300;
+    const defense = 1 - g.poss;
+    expect(timeoutState(g, defense)).toEqual({ can: true, reason: "" });
+    expect(callTimeout(g, defense)).toBe(true);
+    expect(g.timeouts[defense]).toBe(g.rules.timeoutsPerHalf - 1);
+    expect(g.running).toBe(false);
+    expect(g.runoff).toBe(0);
+  });
+
+  it("blocks live balls, exhausted timeouts and ended periods", () => {
+    const g = createGame({ ...teamsFor(4), players: L.players, seed: 56 });
+    expect(timeoutState(g, g.poss, true).reason).toBe("The ball is live.");
+    g.timeouts[g.poss] = 0;
+    expect(timeoutState(g, g.poss).reason).toBe("No timeouts left.");
+    g.timeouts[g.poss] = 3;
+    g.clock = 0;
+    expect(timeoutState(g, g.poss).reason).toBe("The period has ended.");
+  });
+
   it("honours the two-minute warning only in the 2nd and 4th quarters", { timeout: 120000 }, () => {
     let warned = 0;
     scan(40, 8000, "ai", ({ g, after }) => {

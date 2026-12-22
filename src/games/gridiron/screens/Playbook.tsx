@@ -1,14 +1,15 @@
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
-import { DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
+import { coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
   MAX_CUSTOM_PLAYS, customPlaysOf, customToDefDef, customToOffDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newCustomPlayDraft, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
 } from "../gmCustomPlays";
 import { PlayArt } from "../plays/PlayArt";
 import { PlayEditor } from "../plays/PlayEditor";
-import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf } from "../plays/pickList";
+import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf, sectionsFor, tabsFor, type ViewTab } from "../plays/pickList";
 import type { Career } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { DirtyCtx, useGm } from "./ui";
 import "../plays/picker.css";
 import "../plays/editor.css";
@@ -17,6 +18,8 @@ import "./playbook.css";
 type Def = OffPlayDef | DefPlayDef;
 type Source = "all" | "builtin" | "custom" | "fav";
 type SortKey = "name" | "category" | "fav";
+/** The same ways of sorting the book as the game day picker. The Player view needs a lineup, so it stays there. */
+const viewsFor = (unit: PlayUnit) => tabsFor(unit).filter(([t]) => !["suggested", "starred", "recent", "player"].includes(t)) as Array<[ViewTab, string]>;
 type CareerX = Career & { customPlays?: CustomPlay[] };
 
 const favKey = (slot: number) => `gridiron.playbook.favorites.${slot}`;
@@ -60,7 +63,7 @@ function LibraryCard({ def }: { def: Def }) {
       <div className="gp-lib-art">{off ? <PlayArt plan={planOf(def)} aspect={1.9} label /> : <PlayArt plan={STANDARD_PLAN} def={defPlanOf(def as DefPlayDef)} aspect={1.9} label />}</div>
       <div className="gp-lib-text">
         <h3><span className="gp-tag">{tag}</span>{def.name}</h3>
-        <p className="gp-card-form">{off ? `${def.call.formation}, ${def.call.personnel}` : `${(def as DefPlayDef).call.pkg}, ${(def as DefPlayDef).call.shell}`}{def.origin === "custom" ? ", your play" : ""}</p>
+        <p className="gp-card-form">{off ? `${def.call.formation}, ${def.call.personnel}` : `${(def as DefPlayDef).call.pkg}, ${coverName((def as DefPlayDef).call)}`}{def.origin === "custom" ? ", your play" : ""}</p>
         <p>{def.tagline}</p>
         {off && def.trick ? <p className="gp-card-form">{def.trick.setup}</p> : tags.length > 0 && <p className="gp-card-form">Fits {tags.join(", ")}</p>}
       </div>
@@ -76,6 +79,7 @@ export function Playbook() {
   const [unit, setUnit] = useState<PlayUnit>("offense");
   const [source, setSource] = useState<Source>("all");
   const [q, setQ] = useState("");
+  const [view, setView] = useState<ViewTab>("type");
   const [group, setGroup] = useState("all");
   const [formation, setFormation] = useState("all");
   const [personnel, setPersonnel] = useState("all");
@@ -87,8 +91,10 @@ export function Playbook() {
   const headRef = useRef<HTMLHeadingElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => { if (msg?.bad) gmUi("blocked"); }, [msg]);
   const commit = (plays: CustomPlay[], text: string) => {
     cx.customPlays = plays;
+    gmUi(text.startsWith("Deleted") ? "release" : "playSaved");
     update();
     setMsg({ text });
   };
@@ -103,7 +109,6 @@ export function Playbook() {
       if (source === "builtin" && custom) return false;
       if (source === "custom" && !custom) return false;
       if (source === "fav" && !favs.includes(def.id)) return false;
-      if (group !== "all" && def.group !== group) return false;
       if (isOff(def)) {
         if (formation !== "all" && def.call.formation !== formation) return false;
         if (personnel !== "all" && def.call.personnel !== personnel) return false;
@@ -114,15 +119,22 @@ export function Playbook() {
     if (sort === "name") return out.sort((a, b) => a.def.name.localeCompare(b.def.name));
     if (sort === "fav") return out.sort((a, b) => fav(a.def) - fav(b.def) || a.def.name.localeCompare(b.def.name));
     return out;
-  }, [unit, source, q, group, formation, personnel, sort, customs, favs]);
+  }, [unit, source, q, formation, personnel, sort, customs, favs]);
 
-  const groups = useMemo(() => Array.from(new Set((unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG] : DEF_CATALOG).map((d) => d.group))), [unit]);
+  // Headings come from the same function as the picker's tabs.
+  const sections = useMemo(() => {
+    const byDef = new Map(items.map((x) => [x.def, x]));
+    return sectionsFor(view, items.map((x) => x.def), [], []).map((s) => ({ name: s.name, list: s.plays.map((d) => byDef.get(d)!) }));
+  }, [items, view]);
+  const groups = sections.map((s) => s.name);
+  const shown = group === "all" ? sections : sections.filter((s) => s.name === group);
+  const count = group === "all" && view !== "trick" ? items.length : shown[0]?.list.length ?? 0;
   const customCount = customs.filter((p) => p.unit === unit).length;
   const filtersOn = source !== "all" || q !== "" || group !== "all" || formation !== "all" || personnel !== "all";
   const full = customs.length >= MAX_CUSTOM_PLAYS;
 
   const clearFilters = () => { setSource("all"); setQ(""); setGroup("all"); setFormation("all"); setPersonnel("all"); };
-  const switchUnit = (u: PlayUnit) => { setUnit(u); setGroup("all"); setFormation("all"); setPersonnel("all"); setConfirmDel(null); };
+  const switchUnit = (u: PlayUnit) => { setUnit(u); setView("type"); setGroup("all"); setFormation("all"); setPersonnel("all"); setConfirmDel(null); };
   const toggleFav = (id: string) => {
     const next = favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id];
     setFavs(next);
@@ -192,20 +204,24 @@ export function Playbook() {
         <fieldset aria-label="Side of the ball">{(["offense", "defense"] as const).map((u) => <button key={u} type="button" className="gp-chip" aria-pressed={unit === u} onClick={() => switchUnit(u)}>{u === "offense" ? "Offense" : "Defense"}</button>)}</fieldset>
         <fieldset aria-label="Whose plays">{([["all", "All"], ["builtin", "Built-in"], ["custom", `Yours, ${customCount}`], ["fav", "Favorites"]] as const).map(([s, l]) => <button key={s} type="button" className="gp-chip" aria-pressed={source === s} onClick={() => setSource(s)}>{l}</button>)}</fieldset>
         <label>Search<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or idea" /></label>
-        <label>Category<select value={group} onChange={(e) => setGroup(e.target.value)}><option value="all">All categories</option>{groups.map((g) => <option key={g} value={g}>{g === "Trick" ? "Trick plays" : g}</option>)}</select></label>
+        <label>View by<select value={view} onChange={(e) => { setView(e.target.value as ViewTab); setGroup("all"); }}>{viewsFor(unit).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label>Category<select value={group} onChange={(e) => setGroup(e.target.value)}><option value="all">All categories</option>{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         {unit === "offense" && (
           <>
             <label>Formation<select value={formation} onChange={(e) => setFormation(e.target.value)}><option value="all">All formations</option>{FORMATIONS.map((f) => <option key={f}>{f}</option>)}</select></label>
             <label>Personnel<select value={personnel} onChange={(e) => setPersonnel(e.target.value)}><option value="all">All personnel</option>{PERSONNELS.map((p) => <option key={p} value={p}>{PERSONNEL_LABEL[p]}</option>)}</select></label>
           </>
         )}
-        <label>Sort<select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}><option value="category">Category</option><option value="name">Name</option><option value="fav">Favorites first</option></select></label>
+        <label>Sort<select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}><option value="category">Playbook order</option><option value="name">Name</option><option value="fav">Favorites first</option></select></label>
       </div>
       {msg && <p className={`gp-lib-msg${msg.bad ? " is-bad" : ""}`} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
-      <p className="gp-lib-count" aria-live="polite">{items.length} play{items.length === 1 ? "" : "s"}{filtersOn && <> <button type="button" className="gp-link" onClick={clearFilters}>Clear filters</button></>}</p>
-      {items.length === 0 && <p className="gp-empty">{source === "custom" && customCount === 0 ? `You have no ${unit} plays of your own yet.` : source === "fav" && !favs.length ? "No favorites yet. Star a play to keep it here." : "No plays match these filters."}</p>}
+      <p className="gp-lib-count" aria-live="polite">{count} play{count === 1 ? "" : "s"}{filtersOn && <> <button type="button" className="gp-link" onClick={clearFilters}>Clear filters</button></>}</p>
+      {count === 0 && <p className="gp-empty">{source === "custom" && customCount === 0 ? `You have no ${unit} plays of your own yet.` : source === "fav" && !favs.length ? "No favorites yet. Star a play to keep it here." : "No plays match these filters."}</p>}
+      {shown.map((section) => (
+      <section key={section.name} className="gp-lib-section" aria-label={section.name}>
+      <h3>{section.name} <span>{section.list.length}</span></h3>
       <ul className="gp-lib-grid">
-        {items.map(({ def, custom }) => {
+        {section.list.map(({ def, custom }) => {
           const fav = favs.includes(def.id);
           return (
             <li key={def.id}>
@@ -237,6 +253,8 @@ export function Playbook() {
           );
         })}
       </ul>
+      </section>
+      ))}
     </div>
   );
 }

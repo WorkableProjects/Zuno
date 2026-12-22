@@ -57,7 +57,7 @@ import type { Options as LiarOptions, Player as LiarPlayer } from "../games/liar
 import { LiarJoin } from "../games/liar/LiarJoin";
 import { LiarLobby } from "../games/liar/LiarLobby";
 import { LiarOnlineGame } from "../games/liar/LiarOnlineGame";
-import { closeLiarLobby, liarCodeFromHash, liarLobbyExists } from "../games/liar/liarLobby";
+import { closeLiarLobby, liarCodeFromHash, liarLobbyExists } from "../games/liar/liarRoom";
 import { RpgLocalPlay } from "../games/rpg/RpgLocalPlay";
 import { BlackjackLocal } from "../games/blackjack/BlackjackLocal";
 import { DrawItLocal } from "../games/drawit/DrawItLocal";
@@ -66,7 +66,7 @@ import { settingsWithWords } from "../games/drawit/drawEngine";
 import { RpgJoin } from "../games/rpg/RpgJoin";
 import { RpgLobby } from "../games/rpg/RpgLobby";
 import { RpgOnlineGame } from "../games/rpg/RpgOnlineGame";
-import { closeRpgLobby, rpgCodeFromHash, rpgLobbyExists } from "../games/rpg/rpgLobby";
+import { closeRpgLobby, rpgCodeFromHash, rpgLobbyExists } from "../games/rpg/rpgRoom";
 import { ConfirmDialog } from "../components/ui/Dialog";
 import { PartyHost } from "../games/party/PartyHost";
 import { PartyJoin } from "../games/party/PartyJoin";

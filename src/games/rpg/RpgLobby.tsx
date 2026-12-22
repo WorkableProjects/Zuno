@@ -27,7 +27,7 @@ import {
   setRpgOrder,
   watchRpgLobby,
   type RpgLobbyState,
-} from "./rpgLobby";
+} from "./rpgRoom";
 import "../jeopardy/setup.css";
 import "../headbands/headbands.css";
 import "./rpg.css";

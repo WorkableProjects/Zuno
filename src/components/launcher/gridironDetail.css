@@ -1,0 +1,48 @@
+/* Gridiron GM's game page: a night game behind the words, end-zone stencil lettering and the yellow first-down marker.
+   Everything is scoped to .lx-gridiron; other games' pages are untouched. */
+@font-face {
+  font-family: "Big Shoulders Stencil";
+  src: url("../../games/gridiron/fonts/big-shoulders-stencil-latin-900-normal.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+.lx-gridiron { --gg-stencil: "Big Shoulders Stencil", "Saira Variable", "Arial Narrow", sans-serif; --gg-flag: #fad63c; --gg-ink: #0c0f0d; --gg-chalk: #f2f4f1; }
+.lx-gridiron .lx-hero, .lx-gridiron .lx-rules { --font-display: var(--gg-stencil); }
+
+/* The hero is dark in both themes. */
+.lx-gridiron .lx-hero { --bg: #07100c; --surface: #101a15; --surface-2: #1a2620; --text: var(--gg-chalk); --text-2: #d3dad6; --text-3: #a9b2ad; --hairline: rgb(242 244 241 / 0.2); color: var(--text); }
+.lx-gridiron .lx-stage { -webkit-mask-image: none; mask-image: none; background: #07100c; }
+.lx-gridiron .lx-stage::after { background: linear-gradient(90deg, rgb(7 16 12 / 0.9) 0, rgb(7 16 12 / 0.74) 28%, rgb(7 16 12 / 0.2) 48%, transparent 62%), linear-gradient(0deg, rgb(7 16 12 / 0.8) 0, transparent 26%); }
+
+.lx-gridiron .lx-back, .lx-gridiron .lx-chip { border-radius: 2px; backdrop-filter: none; background: rgb(7 16 12 / 0.72); color: var(--gg-chalk); }
+.lx-gridiron .lx-hero-body { gap: 16px; max-width: 620px; }
+
+/* Lettering painted on the grass: two tight lines, a yard line under them. */
+.lx-gridiron .lx-big { flex-direction: column; align-items: flex-start; gap: 0; max-width: 100%; font: 900 clamp(72px, min(11.5vw, 19vh), 188px) / 0.82 var(--gg-stencil); letter-spacing: 0.005em; color: var(--gg-chalk); padding-bottom: 18px; position: relative; }
+.lx-gridiron .lx-big::after { content: ""; position: absolute; left: 0; bottom: 0; width: min(100%, 4.4em); height: 10px;
+  background: repeating-linear-gradient(90deg, var(--gg-chalk) 0 3px, transparent 3px 10%) left bottom / 100% 10px no-repeat, linear-gradient(var(--gg-chalk), var(--gg-chalk)) left bottom / 100% 3px no-repeat; opacity: 0.75; }
+.lx-gridiron .lx-big .lx-big-word { background: none; color: var(--gg-chalk); -webkit-text-fill-color: currentColor; animation: lx-rise 600ms var(--ease) backwards; animation-delay: calc(var(--i) * 90ms + 80ms); }
+.lx-gridiron .lx-big .lx-big-word:last-child:not(:first-child) { color: var(--gg-flag); }
+.lx-gridiron .lx-desc { max-width: 46ch; color: var(--text-2); }
+
+.lx-gridiron .lx-actions .pb .lx-play { min-width: 220px; min-height: 60px; border-radius: 2px; background: var(--gg-flag); color: var(--gg-ink); font: 800 30px / 1 "Saira Variable", "Arial Narrow", sans-serif; font-stretch: 62%; text-transform: uppercase; }
+.lx-gridiron .lx-actions-end .pb .lx-play { font-size: 24px; min-height: 52px; }
+.lx-gridiron .lx-play:hover:not(:disabled) { transform: translateY(-2px); }
+.lx-gridiron .lx-thumb { border-radius: 2px; }
+.lx-gridiron .lx-note { color: var(--text-2); }
+.lx-gridiron .lx-scroll { color: var(--text-2); }
+
+/* How to play, four downs. */
+.lx-gridiron .lx-rules-title, .lx-gridiron .lx-rule h3 { font-family: var(--gg-stencil); font-weight: 900; text-transform: uppercase; letter-spacing: 0.02em; }
+.lx-gridiron .lx-rule { border-radius: 2px; backdrop-filter: none; background: var(--surface); }
+.lx-gridiron .lx-rule h3 { font-size: 30px; }
+.lx-gridiron .lx-rule-num { width: auto; min-width: 46px; height: 34px; padding: 0 8px; border-radius: 2px; background: var(--gg-ink); color: var(--gg-flag); border-bottom: 4px solid #f07a1f; font: 900 20px / 1 var(--gg-stencil); }
+
+@media (max-width: 760px) {
+  .lx-gridiron .lx-stage::after { background: linear-gradient(180deg, rgb(7 16 12 / 0.88) 0, rgb(7 16 12 / 0.66) 46%, rgb(7 16 12 / 0.08) 70%, rgb(7 16 12 / 0.55) 100%); }
+  .lx-gridiron .lx-big { font-size: clamp(60px, 22.5vw, 120px); }
+  .lx-gridiron .lx-note { flex-wrap: nowrap; align-items: flex-start; }
+  .lx-gridiron .lx-note svg { flex: none; }
+}
+.lx-gridiron .lx-rule-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }

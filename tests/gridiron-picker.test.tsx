@@ -86,7 +86,7 @@ describe("card art", () => {
       const n = (k: string) => plan.players.filter((p) => p.job.do === k).length;
       expect((html.match(/data-zone=/g) ?? []).length, d.id).toBe(n("zone"));
       expect((html.match(/data-rush=/g) ?? []).length, d.id).toBe(n("rush"));
-      expect((html.match(/data-cover=/g) ?? []).length, d.id).toBe(n("man"));
+      expect((html.match(/data-cover=/g) ?? []).length, d.id).toBe(n("man") + n("spy"));
       expect(defText(plan)).toMatch(/rush/);
     }
   });

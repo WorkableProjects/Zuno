@@ -4,6 +4,7 @@ import "@fontsource-variable/saira/wdth.css";
 import { ArrowDown, ArrowUp, Check, FlipHorizontal2, Redo2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { NAME_MAX, STANDARD_LOOK, TAGLINE_MAX, createCustomPlay, defPlanFromFields, planFromFields, updateCustomPlay, type CustomPlay, type CustomPlayDraft } from "../gmCustomPlays";
 import { DEF_CATALOG, FORMATION_PERSONNEL, OFF_CATALOG, PERSONNEL_LABEL, TRICK_CATALOG } from "../gmPlayCatalog";
+import { gmUi } from "../gmUiSfx";
 import type { RouteName } from "../gmRoutes";
 import type { Career, Formation } from "../gmTypes";
 import { buildPlan, checkDefense, flip, flipDefense } from "../sim/plan/build";
@@ -266,7 +267,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
     const d: CustomPlayDraft = { ...draft, ...details, unit: "offense", plan: h.now, routes: undefined, formation: h.now.formation as Formation, personnel: h.now.personnel as CustomPlayDraft["personnel"], type: as.type, gap: as.gap, side: as.side, concept: untouched ? concept : "Custom", basedOn: based || undefined };
     const r = editingId ? updateCustomPlay(customs, editingId, d) : createCustomPlay(customs, d);
     if (r.ok) onSave(r.plays, r.play);
-    else setErrors(r.errors);
+    else { setErrors(r.errors); gmUi("blocked"); }
   };
 
   const reads = plan.reads;
@@ -420,7 +421,7 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
     const d: CustomPlayDraft = { ...draft, ...details, unit: "defense", defPlan: h.now, pkg, ...describeDef(h.now), basedOn: based || undefined };
     const r = editingId ? updateCustomPlay(customs, editingId, d) : createCustomPlay(customs, d);
     if (r.ok) onSave(r.plays, r.play);
-    else setErrors(r.errors);
+    else { setErrors(r.errors); gmUi("blocked"); }
   };
   const as = describeDef(def);
   const size = (k: "w" | "h", v: number, preview: boolean) => { if (job.do !== "zone") return; const next = changeDef(def, who, { job: { ...job, [k]: v } }); if (preview) h.preview(next); else h.set(next); };

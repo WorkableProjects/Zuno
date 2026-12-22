@@ -43,6 +43,15 @@ export const CONCEPTS: Record<string, RouteName[]> = {
   "Y-Cross": ["go", "corner", "dig", "flat"],
   "Deep Cross": ["dig", "post", "go", "flat"],
   "PA Cross": ["drag", "post", "dig", "flat"],
+  Spacing: ["hitch", "curl", "hitch", "flat"],
+  Snag: ["corner", "slant", "flat", "hitch"],
+  Fade: ["go", "go", "hitch", "flat"],
+  Shallow: ["dig", "drag", "flat", "flat"],
+  Sail: ["go", "corner", "out", "flat"],
+  "Double Post": ["post", "post", "flat", "flat"],
+  Scissors: ["corner", "post", "curl", "flat"],
+  Yankee: ["post", "dig", "block", "block"],
+  Tunnel: ["screen", "block", "block", "block"],
 };
 
 /** The route that best fits a target's depth: short, medium, deep, or a screen. */

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import * as db from "firebase/database";
 import { lobbiesAvailable, database } from "../games/headbands/lobby";
 import { getRoom, subscribeRoom } from "./room";
-import { getSfxContext, playSfx, playSfxBuffer, unlockSfx, type Sfx } from "./sfx";
+import { activeSfxSet, getSfxContext, playSfx, playSfxBuffer, unlockSfx, type Sfx } from "./sfx";
 
 /**
  * A tiny soundboard. Pressing a sound plays it on this device and, when an
@@ -65,6 +65,10 @@ export function preloadBoardClips(): Promise<void> {
 /** Plays the recorded clip when loaded, otherwise the synthesized sound. */
 export function playBoardSound(id: BoardId): void {
   note(id);
+  if (activeSfxSet()) {
+    playSfx(id);
+    return;
+  }
   const buf = clips.get(id);
   if (buf && playSfxBuffer(buf)) return;
   playSfx(id);

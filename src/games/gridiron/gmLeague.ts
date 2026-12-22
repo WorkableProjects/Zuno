@@ -231,7 +231,7 @@ const divTeams = (teams: Team[], conf: number, div: number) => teams.filter((t) 
  * 17-game schedule from the divisional formula, then laid into 18 weeks with byes in weeks 5-12.
  * `year` rotates the opposing divisions; `lastPlace` maps teamId -> division finish (0-3) for the place-based games.
  */
-export function buildSchedule(teams: Team[], year: number, seed: number, place?: Record<number, number>): ScheduledGame[] {
+export function buildSchedule(teams: Team[], year: number, seed: number, place?: Record<number, number>, seasonLength = 18): ScheduledGame[] {
   const finish = (t: Team) => place?.[t.id] ?? divTeams(teams, t.conf, t.div).indexOf(t);
   const pairs: Array<[number, number]> = [];
   const add = (a: number, b: number) => pairs.push([a, b]);
@@ -283,27 +283,28 @@ export function buildSchedule(teams: Team[], year: number, seed: number, place?:
     }
   }
 
+  // Short seasons use the normal 18-week pairing, then stop after the requested week count.
   // Lay out into weeks.
   for (let attempt = 0; attempt < 400; attempt++) {
     const r = rngFor(seed, "sched", year, attempt);
-    const weeks = layWeeks(r, pairs, teams.length);
+    const weeks = layWeeks(r, pairs, teams.length, 18);
     if (weeks) {
       const out: ScheduledGame[] = [];
       let id = year * 1000;
-      weeks.forEach((games, w) => games.forEach(([h, a]) => out.push({ id: id++, week: w + 1, home: h, away: a })));
+    weeks.forEach((games, w) => { if (w + 1 <= seasonLength) games.forEach(([h, a]) => out.push({ id: id++, week: w + 1, home: h, away: a })); });
       return out;
     }
   }
   throw new Error("Could not build a schedule");
 }
 
-function layWeeks(r: Rng, pairs: Array<[number, number]>, n: number): Array<Array<[number, number]>> | null {
+function layWeeks(r: Rng, pairs: Array<[number, number]>, n: number, seasonLength = 18): Array<Array<[number, number]>> | null {
   const remaining = shuffle(r, pairs.slice());
   const byeWeeks = shuffle(r, Array.from({ length: n }, (_, i) => i));
   const byeOf = new Map<number, number>(); // team -> week index (4..11)
   byeWeeks.forEach((t, i) => byeOf.set(t, 4 + Math.floor(i / 4)));
   const weeks: Array<Array<[number, number]>> = [];
-  for (let w = 0; w < 18; w++) {
+  for (let w = 0; w < seasonLength; w++) {
     const playing = Array.from({ length: n }, (_, i) => i).filter((t) => byeOf.get(t) !== w);
     const matching = findMatching(r, playing, remaining, w);
     if (!matching) return null;

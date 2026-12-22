@@ -13,9 +13,9 @@ import {
   liarLobbyExists,
   watchLiarLobby,
   type LiarLobbyState,
-} from "./liarLobby";
+} from "./liarRoom";
 import { adoptSeatId, clearSeat, loadSeat, saveSeat } from "../../lib/rejoin";
-import { isStaleOnline } from "./liarLobby";
+import { isStaleOnline } from "./liarRoom";
 import "../headbands/headbands.css";
 import "./liar.css";
 import { gameFontStyle } from "../gameFont";

@@ -15,6 +15,7 @@ import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "./gmRandom";
 import type {
   AttrKey, Attrs, Career, InjurySeverity, Coach, DraftPick, GameResult, InboxItem, Phase, Player, Pos, ScheduledGame, StaffRole, StatLine, Team, TradeOffer,
 } from "./gmTypes";
+import { validateRules } from "./gmRules";
 
 export const START_YEAR = 2026;
 export const ROSTER_MAX = 53;
@@ -28,8 +29,9 @@ export const PHASE_LABEL: Record<Phase, string> = {
 };
 export const OFFSEASON: Phase[] = ["resign", "combine", "fa", "draft", "camp", "cutdown"];
 
-export function newCareer(o: { seed: number; teamId: number; coachName: string; slot: number; teams?: TeamSeed[] }): Career {
+export function newCareer(o: { seed: number; teamId: number; coachName: string; slot: number; teams?: TeamSeed[]; rules?: import("./gmRules").GameRules }): Career {
   const L = generateLeague(o.seed, o.teams ?? DEFAULT_TEAMS);
+  const rules = validateRules(o.rules);
   const c: Career = {
     version: 1,
     seed: o.seed,
@@ -39,11 +41,11 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     year: START_YEAR,
     phase: "regular",
     week: 1,
-    cap: BASE_CAP,
+    cap: rules.salaryCapAmount,
     teams: L.teams,
     players: L.players,
     nextId: L.nextId,
-    schedule: buildSchedule(L.teams, START_YEAR, o.seed),
+    schedule: buildSchedule(L.teams, START_YEAR, o.seed, undefined, rules.seasonLength),
     seasonStats: {},
     picks: [],
     prospects: [],
@@ -63,6 +65,7 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     log: [],
     coachMode: true,
     updatedAt: Date.now(),
+    rules,
   };
   ensureLiving(c);
   // Free-agent pool.
@@ -129,7 +132,15 @@ export function payroll(c: Career, teamId: number): number {
   return Math.round((s + deadMoney(c, teamId)) * 10) / 10;
 }
 
-export const capSpace = (c: Career, teamId: number) => Math.round((c.cap - payroll(c, teamId)) * 10) / 10;
+export const capSpace = (c: Career, teamId: number) => {
+  if (c.rules?.salaryCap === false) return 10000;
+  if (teamId === c.userTeam && c.god?.noCap) return 10000;
+  const relief = c.god?.relief?.[teamId] ?? 0;
+  return Math.round((c.cap + relief - payroll(c, teamId)) * 10) / 10;
+};
+/** The last week on this season's schedule. A new season length starts with the next schedule. */
+export const lastWeek = (c: Career) => c.schedule.reduce((w, g) => (g.round ? w : Math.max(w, g.week)), 0) || 18;
+export const rosterLimit = (c: Career) => c.rules?.rosterSize ?? ROSTER_MAX;
 
 function addDead(c: Career, teamId: number, offset: number, amount: number) {
   const arr = (c.deadCap[teamId] ??= [0, 0]);
@@ -233,7 +244,7 @@ export function signPlayer(c: Career, playerId: number, teamId: number, o: Offer
   const prevCap = p.teamId === teamId ? capHit(p) : 0;
   if (o.salary - prevCap > capSpace(c, teamId) + 0.01) return { ok: false, message: "Not enough cap space." };
   const resigning = p.teamId === teamId;
-  if (!resigning && teamPlayers(teamId, c.players).length >= ROSTER_MAX + (OFFSEASON.includes(c.phase) && c.phase !== "cutdown" ? 37 : 0)) return { ok: false, message: "Your roster is full. Release someone first." };
+  if (!resigning && teamPlayers(teamId, c.players).length >= rosterLimit(c) + (OFFSEASON.includes(c.phase) && c.phase !== "cutdown" ? 37 : 0)) return { ok: false, message: "Your roster is full. Release someone first." };
   const contract = makeContract(o.salary, o.years, o.guarantee);
   if (resigning && p.contract.years.length) {
     // Extension: new years start after the current one.
@@ -331,7 +342,8 @@ export function evaluateTrade(c: Career, otherTeam: number, give: { players: num
   const outCap = get.players.reduce((s, id) => s + capHit(c.players[id]), 0);
   if (capSpace(c, otherTeam) - inCap + outCap < 0) return { ok: false, giveValue, getValue, message: `${c.teams[otherTeam].name} can't fit that under the cap.` };
   if (capSpace(c, c.userTeam) - outCap + inCap < 0) return { ok: false, giveValue, getValue, message: "You can't fit that under the cap." };
-  const ok = giveValue >= getValue * 1.08 + 4;
+  const tradeDifficulty = c.rules?.tradeDifficulty ?? 1;
+  const ok = giveValue >= getValue * (1.08 * tradeDifficulty) + 4 * tradeDifficulty;
   return { ok, giveValue, getValue, message: ok ? "They'll take it." : giveValue >= getValue * 0.9 ? "Close. They want a little more." : "Not interested." };
 }
 
@@ -454,8 +466,8 @@ export const gameSeed = (c: Career, g: ScheduledGame) => hashSeed(c.seed, c.year
 /** Applies a finished game: stats, injuries, fatigue, morale. */
 export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   const userInvolved = g.home === c.userTeam || g.away === c.userTeam;
-  // Keep saves small: full highlights only for your games.
-  g.result = userInvolved ? result : { ...result, highlights: result.highlights.slice(-3), players: {}, log: result.log.slice(-12) };
+  // Keep saves small: full highlights only for your games, player lines for those and the playoffs.
+  g.result = userInvolved ? result : { ...result, highlights: result.highlights.slice(-3), players: g.round ? result.players : {}, log: result.log.slice(-12) };
   for (const k in result.players) {
     const id = Number(k);
     const s = (c.seasonStats[id] ??= emptyStats());
@@ -487,7 +499,7 @@ export function simWeek(c: Career, skipUser = false) {
   for (const g of gamesThisWeek(c)) {
     if (g.result) continue;
     if (skipUser && (g.home === c.userTeam || g.away === c.userTeam)) continue;
-    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week });
+    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null });
     recordResult(c, g, result);
   }
 }
@@ -503,7 +515,7 @@ export function advance(c: Career): string {
   if (c.phase === "regular") {
     simWeek(c);
     endOfWeek(c);
-    if (c.week >= 18) {
+    if (c.week >= lastWeek(c)) {
       startPlayoffs(c);
       return "The regular season is over. Playoffs are set.";
     }
@@ -640,14 +652,18 @@ function bumpAttrs(p: Player, amount: number, r: () => number) {
 // ---------------------------------------------------------------------------
 // Playoffs
 
+/** Playoff clubs in each conference. */
+export const playoffField = (c: Career) => (c.rules?.playoffTeams ?? 14) / 2;
 function startPlayoffs(c: Career) {
   c.phase = "playoffs";
-  c.week = 19;
+  const field = playoffField(c);
+  // Seven a side: one bye. Six: two. Four: straight to the divisional round.
+  c.week = field === 4 ? 20 : 19;
   const st = computeStandings(c.teams, c.schedule);
   for (const conf of [0, 1]) {
-    const seeds = playoffSeeds(conf, c.teams, st, c.schedule, c.seed);
-    const pairs: Array<[number, number]> = [[1, 6], [2, 5], [3, 4]];
-    for (const [a, b] of pairs) c.schedule.push({ id: c.year * 1000 + 900 + conf * 10 + a, week: 19, home: seeds[a], away: seeds[b], round: "WC" });
+    const seeds = playoffSeeds(conf, c.teams, st, c.schedule, c.seed).slice(0, field);
+    const pairs: Array<[number, number]> = field === 4 ? [[0, 3], [1, 2]] : field === 6 ? [[2, 5], [3, 4]] : [[1, 6], [2, 5], [3, 4]];
+    for (const [a, b] of pairs) c.schedule.push({ id: c.year * 1000 + 900 + conf * 10 + a, week: c.week, home: seeds[a], away: seeds[b], round: field === 4 ? "DIV" : "WC" });
     if (seeds.includes(c.userTeam)) inbox(c, "news", "League office", "Playoff berth!", `${userTeam(c).name} are the ${["American", "National"][conf]} Conference #${seeds.indexOf(c.userTeam) + 1} seed.`);
   }
   c.log.push(`${c.year} playoffs set.`);
@@ -656,7 +672,7 @@ function startPlayoffs(c: Career) {
 export function playoffSeedMap(c: Career): Record<number, number> {
   const st = computeStandings(c.teams, c.schedule);
   const out: Record<number, number> = {};
-  for (const conf of [0, 1]) playoffSeeds(conf, c.teams, st, c.schedule, c.seed).forEach((id, i) => (out[id] = i + 1));
+  for (const conf of [0, 1]) playoffSeeds(conf, c.teams, st, c.schedule, c.seed).slice(0, playoffField(c)).forEach((id, i) => (out[id] = i + 1));
   return out;
 }
 
@@ -675,7 +691,8 @@ function nextPlayoffRound(c: Career): string {
   c.week++;
   if (round === 19) {
     for (const conf of [0, 1]) {
-      const alive = [c.teams.find((t) => t.conf === conf && seeds[t.id] === 1)!.id, ...games.filter((g) => c.teams[g.home].conf === conf).map(winnerOf)].sort((a, b) => seeds[a] - seeds[b]);
+      const won = games.filter((g) => c.teams[g.home].conf === conf).map(winnerOf);
+      const alive = [...c.teams.filter((t) => t.conf === conf && seeds[t.id] <= 4 - won.length).map((t) => t.id), ...won].sort((a, b) => seeds[a] - seeds[b]);
       c.schedule.push({ id: c.year * 1000 + 950 + conf * 10, week: 20, home: alive[0], away: alive[3], round: "DIV" });
       c.schedule.push({ id: c.year * 1000 + 951 + conf * 10, week: 20, home: alive[1], away: alive[2], round: "DIV" });
     }
@@ -893,7 +910,7 @@ function aiFreeAgency(c: Career, rounds: number) {
     const order = c.teams.filter((t) => t.id !== c.userTeam).sort((a, b) => hashSeed(c.seed, round, a.id) - hashSeed(c.seed, round, b.id));
     for (const t of order) {
       const roster = teamPlayers(t.id, c.players);
-      if (roster.length >= ROSTER_MAX + 8) continue;
+      if (roster.length >= rosterLimit(c) + 8) continue;
       const needs = ROSTER_TEMPLATE.filter(([pos, n]) => roster.filter((p) => p.pos === pos).length < n).map(([pos]) => pos);
       const target = pool.find((p) => p.teamId === null && (needs.includes(p.pos) || ovr(p) >= 72) && askingSalary(c, p) <= capSpace(c, t.id) - 3);
       if (!target) continue;
@@ -920,7 +937,7 @@ function fillRoster(c: Career, teamId: number, offseason: boolean) {
   const healthy = (pos: Pos) => roster.filter((p) => p.pos === pos && !p.injury).length;
   for (const [pos, n] of ROSTER_TEMPLATE) {
     if (healthy(pos) >= Math.max(1, n - 1)) continue;
-    if (roster.length >= ROSTER_MAX && !offseason) {
+    if (roster.length >= rosterLimit(c) && !offseason) {
       // Put a long-term injured player on IR to open a spot.
       const hurt = roster.find((p) => p.injury && p.injury.weeks >= 4 && !p.injury.ir);
       if (!hurt) continue;
@@ -955,7 +972,7 @@ export function cutdown(c: Career, teamId: number) {
   const byPos = (pos: Pos) => all.filter((p) => p.pos === pos).sort((a, b) => ovr(b) + (b.contract.years[0]?.guar ?? 0) - ovr(a) - (a.contract.years[0]?.guar ?? 0));
   for (const [pos, n] of ROSTER_TEMPLATE) byPos(pos).slice(0, n).forEach((p) => keep.add(p.id));
   const rest = all.filter((p) => !keep.has(p.id)).sort((a, b) => ovr(b) - ovr(a));
-  for (const p of rest) if (keep.size < ROSTER_MAX) keep.add(p.id);
+  for (const p of rest) if (keep.size < rosterLimit(c)) keep.add(p.id);
   const ps = new Set<number>();
   for (const [pos, n] of PS_TEMPLATE) all.filter((p) => !keep.has(p.id) && p.pos === pos && p.yrs <= 3).slice(0, n).forEach((p) => ps.add(p.id));
   for (const p of all.filter((x) => !keep.has(x.id) && !ps.has(x.id) && x.yrs <= 3)) if (ps.size < PS_MAX) ps.add(p.id);
@@ -1018,8 +1035,8 @@ function newSeason(c: Career) {
   c.year++;
   c.phase = "regular";
   c.week = 1;
-  c.cap = Math.round(c.cap * 1.045 * 10) / 10;
-  c.schedule = buildSchedule(c.teams, c.year, c.seed, place);
+  c.cap = Math.round(c.cap * (1 + (c.rules?.salaryCapGrowth ?? 4.5) / 100) * 10) / 10;
+  c.schedule = buildSchedule(c.teams, c.year, c.seed, place, c.rules?.seasonLength);
   c.seasonStats = {};
   c.offers = [];
   c.negotiations = {};
@@ -1080,7 +1097,7 @@ export function toggleIR(c: Career, playerId: number): string {
 export function promotePs(c: Career, playerId: number): string {
   const p = c.players[playerId];
   if (!p.ps) return "";
-  if (rosterCounts(c, c.userTeam).active >= ROSTER_MAX) return "The 53-man roster is full.";
+  if (rosterCounts(c, c.userTeam).active >= rosterLimit(c)) return `The ${rosterLimit(c)}-man roster is full.`;
   p.ps = false;
   p.contract = makeContract(Math.max(0.9, askingSalary(c, p) * 0.6), 1, 0);
   autoDepthIfAi(c, c.userTeam);

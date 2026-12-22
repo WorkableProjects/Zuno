@@ -43,8 +43,8 @@ export function moveFocus(dir: Dir): boolean {
 }
 
 export const PAD_KEYS: Record<string, string> = { Q: "LB", E: "RB", Enter: "A", Esc: "B", N: "Y", "Ctrl K": "X", Arrows: "Pad" };
-export type PadAction = "left" | "right" | "up" | "down" | "select" | "back" | "news" | "find" | "prev" | "next" | "menu";
-const BUTTON: Partial<Record<number, PadAction>> = { 0: "select", 1: "back", 2: "find", 3: "news", 4: "prev", 5: "next", 9: "menu", 12: "up", 13: "down", 14: "left", 15: "right" };
+export type PadAction = "left" | "right" | "up" | "down" | "select" | "back" | "news" | "find" | "prev" | "next" | "menu" | "timeout";
+const BUTTON: Partial<Record<number, PadAction>> = { 0: "select", 1: "back", 2: "find", 3: "news", 4: "prev", 5: "next", 6: "timeout", 9: "menu", 12: "up", 13: "down", 14: "left", 15: "right" };
 
 /** Reads a connected controller. Does nothing, and costs nothing, until one is plugged in. */
 export function usePad(on: (a: PadAction) => void, active: (used: boolean) => void) {

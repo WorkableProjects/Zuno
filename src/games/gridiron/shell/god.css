@@ -1,0 +1,34 @@
+.gx-god-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; position: sticky; top: 0; z-index: 3; padding: 8px 0; background: var(--ink); }
+.gx-god-said { margin: 0; font-size: 14px; color: var(--dim); } .gx-god-said.is-bad { color: var(--bad); font-weight: 600; }
+.gx-god-mark { margin-left: 8px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--warn); }
+p.gx-god-mark { margin: 4px 0; }
+.gx-god-split { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.gx-god-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.gx-god-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gx-god-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; align-items: end; }
+.gx-god-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 0 0 12px; }
+.gx-god-row .gx-field { min-width: 120px; }
+.gx-god .gx-slab h3 { margin: 16px 0 8px; font-size: 14px; font-weight: 600; color: var(--dim); }
+.gx .gx-god .gx-field, .gx-god-find { display: grid; gap: 4px; align-items: start; }
+.gx .gx-god .gx-field input, .gx .gx-god .gx-field select { width: 100%; min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 3px; background: rgba(12, 15, 13, 0.7); color: var(--tx); font: 400 15px/1 var(--saira); }
+.gx .gx-god .gx-field input[type="color"] { padding: 4px; }
+.gx .gx-god .gx-field > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-god-split > .gx-slab > .gx-field { margin-bottom: 8px; }
+.gx-god-check { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.gx-god-check input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--t-line); }
+.gx-god-year { min-width: 48px; line-height: 40px; }
+.gx-god-ovr { font-size: 21px; font-weight: 700; }
+.gx-god-list { list-style: none; margin: 8px 0; padding: 0; max-height: 58vh; overflow-y: auto; }
+.gx-god-list button { width: 100%; min-height: 48px; padding: 6px 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--tx); text-align: left; cursor: pointer; }
+.gx-god-list button:hover { background: rgba(242, 244, 241, 0.06); } .gx-god-list button[aria-pressed="true"] { background: rgba(242, 244, 241, 0.13); }
+.gx-god-list button:focus-visible { outline-offset: -3px; }
+.gx-god-list span { grid-row: 2; font-size: 13px; color: var(--dim); } .gx-god-list strong { grid-row: 1 / 3; grid-column: 2; font-size: 19px; font-variant-numeric: tabular-nums; }
+.gx-god-rows { list-style: none; margin: 0 0 12px; padding: 0; } .gx-god-rows > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.gx-god-rows .gx-god-row { margin: 6px 0; } .gx-god-rows .gx-field { width: 84px; min-width: 0; }
+.gx-god-tall { max-height: 56vh; overflow-y: auto; margin-top: 8px; }
+@media (max-width: 800px) {
+  .gx-god-split, .gx-god-pair { grid-template-columns: minmax(0, 1fr); }
+  .gx-god-list { max-height: 264px; }
+  .gx-god-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gx .gx-god .gx-field input, .gx .gx-god .gx-field select, .gx-god-check { min-height: 44px; font-size: 16px; }
+}

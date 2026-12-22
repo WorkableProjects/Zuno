@@ -7,12 +7,18 @@ import { CONF_NAMES, DEFAULT_TEAMS, DIV_NAMES, generateLeague, starters, teamRat
 import { fullName, ovr } from "../gmPlayers";
 import { deleteCareer, importCareerText, loadCareerResult, migrateCareer, readIndex, rebuildIndex, saveCareerResult, SLOTS, type SavedCareer, type SlotInfo } from "../gmSave";
 import type { Career, Player, Team } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { Backdrop } from "./Backdrop";
 import { EASE, MS, play } from "./motion";
 import { Ask, Btn, CountUp, Mark, Rating, useDeal } from "./parts";
 import { portraitUrl } from "./portrait";
 import { ordinal } from "./selectors";
 import { teamVars } from "./theme";
+import { AutoSetup } from "./AutoScreen";
+import { DEFAULT_JOBS, setAuto, type AutoJobs } from "../gmAuto";
+import { RulesEditor } from "./RulesScreen";
+import { validateRules, type GameRules } from "../gmRules";
+import { uiSize } from "./size";
 
 const HOUSE: Pick<Team, "colors" | "name" | "city" | "abbr"> = { colors: ["#1f5a33", "#FAD63C"], name: "Gridiron", city: "", abbr: "GM" };
 
@@ -28,6 +34,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
   const head = useRef<HTMLHeadingElement>(null);
   const root = useDeal(creating === null ? "slots" : "new", 90);
 
+  useEffect(() => { if (msg?.bad || (picked && !picked.ok)) gmUi("blocked"); }, [msg, picked]);
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
     try {
@@ -88,7 +95,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
 
   const taken = (s: number) => index.some((x) => x.slot === s);
   return (
-    <div className="gx gx-front" style={teamVars(HOUSE)}>
+    <div className="gx gx-front" data-size={uiSize()} style={teamVars(HOUSE)}>
       <Backdrop spot="midfield" team={HOUSE} />
       <div className="gx-front-in" ref={root}>
         <header>
@@ -118,7 +125,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
               <li key={s} data-deal className={info ? (info.corrupt ? "is-bad" : "is-full") : "is-empty"} style={info && !info.corrupt ? teamVars({ colors: info.colors as [string, string] }) : undefined}>
                 <span className="gx-slot-n" aria-hidden="true">{s}</span>
                 {info?.corrupt ? <><h2>Unreadable save</h2><p>{info.label}</p></>
-                  : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2><p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
+                  : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2>{info.god && <p className="gx-god-mark">God Mode</p>}<p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
                   : <><h2>Empty slot</h2><p>{loaded ? "Pick a team and start a career here." : "Checking this slot."}</p></>}
                 {ask ? (
                   <Ask label={`Confirm for slot ${s}`} bad yes={ask.kind === "delete" ? "Delete" : "Replace"} onNo={() => setConfirm(null)} onYes={() => (ask.kind === "delete" ? void doDelete(s) : ask.kind === "import" ? void doImport(s) : (setConfirm(null), setCreating(s)))}>
@@ -150,6 +157,9 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const [seed] = useState(() => Math.floor(Math.random() * 1e9));
   const [name, setName] = useState("");
   const [id, setId] = useState(0);
+  const [rules, setRules] = useState<GameRules>(() => validateRules());
+  const [jobs, setJobs] = useState<AutoJobs>(DEFAULT_JOBS);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const league = useMemo(() => generateLeague(seed, teams), [seed, teams]);
   const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
   const ranks = useMemo(() => league.teams.map((t) => 1 + ratings.filter((r) => r.ovr > ratings[t.id].ovr).length), [league, ratings]);
@@ -170,7 +180,8 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
     setFailure(null);
     timer.current = window.setTimeout(async () => {
       try {
-        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams });
+        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams, rules });
+        setAuto(built.current, jobs);
         if (cancelled.current) return;
         const f = await onStart(built.current);
         if (cancelled.current) return;
@@ -181,12 +192,13 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   };
   const cancel = () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); built.current = null; setStarting(false); };
   const choose = (n: number) => { if (starting) return; built.current = null; setFailure(null); setId(n); };
+  const changeRules = (next: GameRules) => { built.current = null; setRules(next); };
 
   const t = league.teams[id], r = ratings[id];
   const stars: Player[] = useMemo(() => [...starters(t, "QB", league.players), ...Object.values(league.players).filter((p) => p.teamId === id && !["QB", "K", "P", "LS"].includes(p.pos)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 2)], [t, id, league]);
   const task = ranks[id] <= 6 ? "Built to win now" : ranks[id] <= 14 ? "A playoff team" : ranks[id] <= 24 ? "Somewhere in the middle" : "A rebuild";
   return (
-    <div className="gx gx-front is-new" style={teamVars(t)}>
+    <div className="gx gx-front is-new" data-size={uiSize()} style={teamVars(t)}>
       <Backdrop spot="tunnel" team={t} />
       <div className="gx-new">
         <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1></header>
@@ -203,6 +215,11 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
           {([0, 1] as const).map((conf) => <div key={conf}>{[0, 1, 2, 3].map((d) => <div key={d}>{league.teams.filter((x) => x.conf === conf && x.div === d).map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={x.id === id} aria-label={`${x.city} ${x.name}, ${ratings[x.id].ovr} overall`} disabled={starting} style={teamVars(x)} onClick={() => choose(x.id)}><Mark team={x} size={44} /><b>{x.abbr}</b><i>{ratings[x.id].ovr}</i></button>
           ))}</div>)}</div>)}
+        </div>
+        <AutoSetup jobs={jobs} onChange={setJobs} />
+        <div className="gx-new-rules">
+          <Btn look="quiet" onClick={() => setRulesOpen((open) => !open)} aria-expanded={rulesOpen}>{rulesOpen ? "Close rules" : "Rules and options"}</Btn>
+          {rulesOpen && <RulesEditor rules={rules} onChange={changeRules} />}
         </div>
         <footer>
           <label className="gx-field"><span>Coach name</span><input value={name} maxLength={40} autoComplete="off" disabled={starting} placeholder="Coach" onChange={(e) => { built.current = null; setName(e.target.value); }} /></label>

@@ -9,6 +9,7 @@ import { holdMusic, isSoundTheme, releaseMusic } from "../../lib/audio";
 import { useEscape } from "../navigation/spatialNav";
 import { GAME_INFO } from "./gameInfo";
 import { PlayButton } from "../ui/PlayButton";
+import "./gridironDetail.css";
 import { UpcycleDetail } from "../../games/upcycle/landing/UpcycleDetail";
 
 interface Props {
@@ -21,6 +22,9 @@ interface Props {
   /** Join a Headbands or LIAR room. */
   onJoin?: () => void;
 }
+
+/** Gridiron numbers its rules by down. */
+const DOWNS = ["1st", "2nd", "3rd", "4th"];
 
 /** Dark or white text, whichever contrasts more with the game's accent fill. */
 function inkFor(hex: string): string {
@@ -54,7 +58,7 @@ function SharedGameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJ
   const online = !!engine.onlineOnly;
 
   return (
-    <main className="lx-detail" key={gameType} style={{ ...gameFontStyle(gameType), "--game-ink": inkFor(accent ?? "#000000") } as React.CSSProperties}>
+    <main className={`lx-detail${gameType === "gridiron" ? " lx-gridiron" : ""}`} key={gameType} style={{ ...gameFontStyle(gameType), "--game-ink": inkFor(accent ?? "#000000") } as React.CSSProperties}>
       <section className="lx-hero" data-morph={`game:${gameType}`}>
         <div className="lx-stage" aria-hidden="true">
           <GameScene game={gameType} />
@@ -163,7 +167,7 @@ function SharedGameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJ
           <div className="lx-rule-grid">
             {info.rules.map((r, i) => (
               <article key={r.heading} className="lx-rule" style={{ "--i": i } as React.CSSProperties}>
-                <span className="lx-rule-num">{i + 1}</span>
+                <span className="lx-rule-num">{gameType === "gridiron" ? DOWNS[i] : i + 1}</span>
                 <h3>{r.heading}</h3>
                 <ul>
                   {r.points.map((p) => (

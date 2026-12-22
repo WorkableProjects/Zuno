@@ -1,4 +1,4 @@
-import { getVolume, isMuted, perceptualGain } from "./audio";
+import { getVolume, isMuted, perceptualGain, subscribeMuted } from "./audio";
 
 /**
  * Game and menu sound effects, synthesized live with Web Audio: no files to
@@ -700,6 +700,29 @@ export function renderSfx(ac: BaseAudioContext, name: Sfx, gain = 0.5): void {
   DESIGNS[name]({ ac, out, t: 0.01, p: 1 });
 }
 
+/**
+ * A game's own interface sounds. While one is registered, every voice Zuno would
+ * play is offered to it first, whether the delegated listener or the app asked.
+ */
+export interface SfxSet {
+  /** Plays the game's answer to a Zuno voice. `el` is the control behind a delegated sound. Return false to let Zuno's voice play. */
+  play: (name: Sfx, el?: Element) => boolean;
+  /** Controls that tick when the mouse lands on them, in place of Zuno's tiles. */
+  hover?: string;
+}
+const sets: SfxSet[] = [];
+/** The set in charge right now: the one registered last. */
+export const activeSfxSet = (): SfxSet | null => sets[sets.length - 1] ?? null;
+/** Puts a game's sound set in charge. Call the returned function when the game unmounts. */
+export function registerSfxSet(set: SfxSet): () => void {
+  const mine = { ...set };
+  sets.push(mine);
+  return () => {
+    const i = sets.indexOf(mine);
+    if (i >= 0) sets.splice(i, 1);
+  };
+}
+
 const last = new Map<Sfx, number>();
 let lastAny = 0;
 
@@ -745,15 +768,21 @@ export function unlockSfx(): boolean {
 /**
  * Plays a voice. `auto` marks a sound from the delegated listener: it steps
  * aside when anything else just played, so one interaction never makes two
- * sounds and an explicit call always wins.
+ * sounds and an explicit call always wins. A registered game set answers first;
+ * `el` tells it which control was used.
  */
-export function playSfx(name: Sfx, opts: { auto?: boolean } = {}): void {
+export function playSfx(name: Sfx, opts: { auto?: boolean; el?: Element } = {}): void {
   if (!sfxOn || isMuted() || getVolume() <= 0) return;
   const now = performance.now();
   if (now - (last.get(name) ?? 0) < (name === "hover" ? 45 : 60)) return;
   if (opts.auto && INTERACTION.has(name) && now - lastAny < 110) return;
   last.set(name, now);
   lastAny = now;
+  try {
+    if (activeSfxSet()?.play(name, opts.el)) return;
+  } catch {
+    return; // A broken set stays silent rather than falling back to Zuno's voice.
+  }
   const b = getBus();
   if (!b) return;
   try {
@@ -825,6 +854,7 @@ export function installClickSounds(): () => void {
  * A fresh voice gain on the shared bus, for game modules that synthesize their
  * own cues (Gridiron's stadium sounds). Null when sound effects are off, muted
  * or unavailable, so callers simply skip. The gain is disconnected after `ms`.
+ * Counts as an explicit sound, so a delegated one from the same press steps aside.
  */
 export function openSfxVoice(level = 1, ms = 5000): { ac: BaseAudioContext; out: GainNode } | null {
   if (!sfxOn || isMuted() || getVolume() <= 0) return null;
@@ -835,7 +865,42 @@ export function openSfxVoice(level = 1, ms = 5000): { ac: BaseAudioContext; out:
     out.gain.value = level * perceptualGain(getVolume());
     out.connect(b.input);
     window.setTimeout(() => out.disconnect(), ms);
+    lastAny = performance.now();
     return { ac: b.ac, out };
+  } catch {
+    return null;
+  }
+}
+
+/** A sustained voice: `out` follows the volume, mute and the sfx switch as they change, until `stop` is called. */
+export interface SfxBed {
+  ac: BaseAudioContext;
+  out: GainNode;
+  stop: () => void;
+}
+/**
+ * Like openSfxVoice, for sounds with no fixed length (Gridiron's stadium bed). The caller owns it: fade your own
+ * nodes first, then `stop` lets go of the listeners and the bus. Null when sound is off or not unlocked yet.
+ */
+export function openSfxBed(level = 1): SfxBed | null {
+  const loud = () => (!sfxOn || isMuted() ? 0 : level * perceptualGain(getVolume()));
+  if (loud() <= 0) return null;
+  const b = getBus();
+  if (!b || b.ac.state !== "running") return null;
+  try {
+    const out = b.ac.createGain();
+    out.gain.value = loud();
+    out.connect(b.input);
+    const follow = () => void out.gain.setTargetAtTime(loud(), b.ac.currentTime, 0.05);
+    const off = [subscribeSfx(follow), subscribeMuted(follow)];
+    return {
+      ac: b.ac,
+      out,
+      stop: () => {
+        off.forEach((f) => f());
+        out.disconnect();
+      },
+    };
   } catch {
     return null;
   }

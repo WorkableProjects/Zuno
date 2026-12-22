@@ -28,7 +28,7 @@ export function PlayerPage({ id, onClose }: { id: number; onClose: () => void })
 }
 
 function Page({ p, onClose }: { p: Player; onClose: () => void }) {
-  const { c } = useGm();
+  const { c, go: goTo } = useGm();
   const { origin } = useShell();
   const [tab, setTab] = useState<Tab>("overview");
   const root = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
@@ -76,6 +76,7 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </div>
         <div className="gx-pp-ovr"><strong><Roll value={ovr(p)} /></strong><span>Overall</span><span className="gx-pp-dev">{p.dev === "Normal" ? "Normal development" : `${p.dev} development`}</span>{team && fit !== 0 && <span>Scheme fit <Delta v={fit} /></span>}</div>
+        {c.god?.on && <Btn className="gx-pp-god" small onClick={() => { onClose(); goTo(`god:${p.id}`); }}>Edit</Btn>}
         <button type="button" className="gx-x" onClick={onClose} aria-label="Close player"><X size={22} aria-hidden="true" /></button>
       </header>
       <div className="gx-pp-tabs" role="tablist" aria-label={`${fullName(p)} pages`}>

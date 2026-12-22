@@ -2,6 +2,7 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import type { News } from "../field3d/sideline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportEvent } from "../../../lib/achievements";
 import { isReducedMotion } from "../../../lib/reducedMotion";
@@ -15,23 +16,27 @@ import type { Film } from "../field3d/film";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, type Weather } from "../field3d/weather";
 import { PlayRoom } from "../sim/client";
+import { chooseFourth } from "../sim/brain/coach";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
+import { autoOf, GAME_JOBS, type GameJob } from "../gmAuto";
 import { gameSeed } from "../gmCareer";
 import { commentaryFor } from "../gmCommentary";
-import { attackDir, createGame, nextDecision, runPlay, step, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
+import { attackDir, callTimeout as callEngineTimeout, createGame, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
 import { getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { buildNextScript } from "../gmPlayScript";
-import { chime, crowd, hit, horn, sting, whistle, whoosh } from "../gmSfx";
+import { chime, sting, whistle, whoosh } from "../gmSfx";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir } from "./director";
+import { afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, resultOf, type Tone } from "./situation";
 import { conditions, fieldMarks, themeFor } from "./themes";
+import { cueFor, isLive } from "./playoffShow";
 import { useLeagueScores } from "./useLeagueScores";
 import { useOnAir } from "./useOnAir";
+import { useStadiumSound } from "./useStadiumSound";
 import { gameTime, snapView, type View } from "./view";
 
 /** idle: deciding what comes next. working: the snap is being played out in the background. presnap: the play is known, the broadcast is finishing. between: waiting for Next snap. */
@@ -48,10 +53,12 @@ const SPECIAL_CAPTION: Record<string, string> = { kickoff: "Kickoff", onside: "O
 export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledGame; userSide: 0 | 1 | null }) {
   const home = c.teams[game.home];
   const away = c.teams[game.away];
-  const coaching = userSide !== null && c.coachMode;
+  const calls = useMemo(() => autoOf(c), [c]);
+  const coaching = userSide !== null && GAME_JOBS.some((j) => calls[j] === "me");
+  const atHalf = coaching && calls.halftime === "me";
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching ? userSide : null }),
+    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching && calls.timeouts === "me" ? userSide : null, mine: userSide, rules: c.rules }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -94,6 +101,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const reels = useRef(new Map<PlayRecord, Film>());
   const [reel, setReel] = useState<{ film: Film | null; of: PlayRecord | null }>({ film: null, of: null });
   const [cheer, setCheer] = useState<{ key: number; level: number } | undefined>();
+  const [news, setNews] = useState<(News & { key: number }) | undefined>();
+  /** Injuries the benches have already seen. */
+  const hurt = useRef(g.injuries.length);
 
   const [status, setStatus] = useState<Status>("idle");
   const [script, setScript] = useState<PlayScript | null>(null);
@@ -114,7 +124,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [hasReplay, setHasReplay] = useState(false);
   const [animDone, setAnimDone] = useState(true);
   const [fourthGo, setFourthGo] = useState(false);
-  const [clock, setClock] = useState(PLAY_CLOCK);
+  const [clock, setClock] = useState(() => g.rules.playClock);
   const [clockOn, setClockOn] = useState(true);
   const [halftimeOpen, setHalftimeOpen] = useState(false);
   const [timeoutArmed, setTimeoutArmed] = useState(false);
@@ -184,6 +194,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const maxDeficit = useRef(0);
   const reported = useRef(false);
   const timeoutRef = useRef(false);
+  const timeoutLock = useRef(false);
   const lastScript = useRef<{ s: PlayScript; r: PlayRecord } | null>(null);
   const recRef = useRef<PlayRecord | null>(null);
   const timers = useRef(new Set<number>());
@@ -212,17 +223,23 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const defPlays = useMemo(() => getDefensivePlays(c), [c, c.customPlays]);
 
   const decision: Decision = nextDecision(g);
+  /** Your staff decide fourth downs but the plays are yours: when they would go for it, you call it. */
+  const staffGo = () => calls.fourth === "computer" && calls.offense === "me" && chooseFourth(g).choice === "go";
   const needsUser = (d: Decision): boolean => {
     if (!coaching || userSide === null || g.phase === "final") return false;
-    if (d.kind === "play") return true;
-    if (d.kind === "fourth" || d.kind === "pat" || d.kind === "challenge") return d.team === userSide;
-    if (d.kind === "kickoff") return d.team === userSide && g.quarter >= 4 && g.score[userSide] < g.score[userSide === 0 ? 1 : 0];
+    const me = (j: GameJob) => calls[j] === "me";
+    if (d.kind === "play") return me(d.team === userSide ? "offense" : "defense");
+    if (d.kind === "fourth") return d.team === userSide && (me("fourth") || staffGo());
+    if (d.kind === "pat" || d.kind === "challenge") return d.team === userSide && me(d.kind === "pat" ? "tries" : "challenges");
+    if (d.kind === "kickoff") return me("kickoffs") && d.team === userSide && g.quarter >= 4 && g.score[userSide] < g.score[userSide === 0 ? 1 : 0];
     return false;
   };
 
   // Shows run at reading speed; only fast-forward shortens them.
   const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
-  const put = (items: Parameters<typeof air.push>[0]) => air.push(items.filter((i) => !(solid && isSegment(i.payload) && i.payload.lane === "replay" && !reels.current.has(i.payload.rec))).map((i) => (isSegment(i.payload) && i.payload.lane !== "replay" ? { ...i, ms: Math.round(i.ms / pace) } : i)));
+  // Ceremonies need the 3D field and motion. Without them each becomes a board, at a board's length, and the halftime show is dropped.
+  const live = solid && !reduced;
+  const put = (items: Parameters<typeof air.push>[0]) => air.push((live ? items : items.flatMap((i) => (!isSegment(i.payload) || !isLive(i.payload) ? [i] : i.payload.kind === "halfshow" ? [] : [{ ...i, ms: Math.min(i.ms, i.payload.kind === "podium" ? 8000 : 5200) }]))).filter((i) => !(solid && isSegment(i.payload) && i.payload.lane === "replay" && !reels.current.has(i.payload.rec))).map((i) => (isSegment(i.payload) && i.payload.lane !== "replay" ? { ...i, ms: Math.round(i.ms / pace) } : i)));
 
   /** Everyone has caught up with the engine. */
   const settle = (to?: Seen) => {
@@ -256,7 +273,6 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
    */
   const runStep = (input: StepInput = {}, play?: PlayCall) => {
     if (busy.current) return;
-    if (timeoutRef.current && userSide !== null && coaching) input = { ...input, timeout: userSide };
     timeoutRef.current = false;
     setTimeoutArmed(false);
     const ahead = { review: g.review, flags: g.challenges[0] + g.challenges[1], spots: g.timeouts[0] + g.timeouts[1], log: g.log.length };
@@ -365,9 +381,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const next = seenAtPeriod(g, due);
     const scores = leagueScores(atSeconds(s));
     if (due === 3) {
-      halftimeDue.current = coaching;
+      halftimeDue.current = atHalf;
       put(halftime(show, v, s, level, scores, film));
-    } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level));
+    } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level, g.rules));
     else put(quarterBreak(show, v, { ...next, score: s.score }, due - 1, level, scores));
     if (level !== "off") sting(theme.sting, 0.8);
     whistle(0.6);
@@ -411,7 +427,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (breakDue.current !== null) {
       const wasHalf = breakDue.current === 3 && !halftimeDue.current;
       endBreak();
-      if (wasHalf && !coaching) put(secondHalf(show, viewRef.current, [], settings.level));
+      if (wasHalf && !atHalf) put(secondHalf(show, viewRef.current, [], settings.level));
       return;
     }
     if (g.phase === "final") {
@@ -422,7 +438,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
         setCmt(null);
         setCaption(`Final${g.quarter > 4 ? " (OT)" : ""}`);
         setAnnounce(`Final${g.quarter > 4 ? " after overtime" : ""}: ${g.away.name} ${g.score[1]}, ${g.home.name} ${g.score[0]}.`);
-        horn();
+        stadium.sound.finalHorn(g.score[0] > g.score[1]);
         put([eventItem(finalEvent(seenLive(g), viewRef.current), speed), ...finalShow(show, viewRef.current, seenLive(g), playerOfTheGame(g), settings.level)]);
         if (!reported.current) {
           reported.current = true;
@@ -443,19 +459,20 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     }
     const d = nextDecision(g);
     if (needsUser(d)) {
+      if (d.kind === "fourth" && calls.fourth === "computer") setFourthGo(true);
       setStatus("await");
-      setClock(PLAY_CLOCK);
+      setClock(g.rules.playClock);
       setAnnounce(
         d.kind === "challenge" ? "Replay review: you may challenge the call." :
         d.kind === "pat" ? "Your touchdown. Choose the extra point or a two-point try." :
         d.kind === "kickoff" ? "Your kickoff. Kick deep or try an onside kick." :
-        d.kind === "fourth" ? `Fourth down. ${g.poss === userSide ? "Go for it, punt or kick a field goal." : ""}` :
+        d.kind === "fourth" ? `Fourth down. ${g.poss !== userSide ? "" : calls.fourth === "computer" ? "Your staff want to go for it." : "Go for it, punt or kick a field goal."}` :
         `${g.poss === userSide ? "Your offense" : "Your defense"}: ${downText(seenRef.current)}. Choose a play.`,
       );
       return;
     }
     if (paused) return;
-    const id = window.setTimeout(() => runStep(), 120);
+    const id = window.setTimeout(() => runStep(d.kind === "fourth" && d.team === userSide && calls.fourth === "computer" && calls.offense === "me" ? { fourth: chooseFourth(g).choice } : {}), 120);
     return () => window.clearTimeout(id);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -498,7 +515,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     memory.current = out.memory;
     const items = [...items0, ...events.map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
-    if (at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
+    if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {
       warnDue.current = false;
       if (to.phase !== "final" && !to.periodOver) items.push(...twoMinute(show, v, to, settings.level));
@@ -550,6 +567,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       const res = resultOf(r);
       setCaption(r.text);
       setLast(res);
+      // What the film cannot show the benches: a flag, or a man who stays down.
+      const flag = r.spec.outcome.penalty;
+      const down = g.injuries.length > hurt.current ? g.players[g.injuries[g.injuries.length - 1].playerId] : undefined;
+      hurt.current = g.injuries.length;
+      if (down) setNews({ key: Date.now(), kind: "injury", side: down.teamId === g.home.id ? 0 : 1 });
+      else if (flag) setNews({ key: Date.now(), kind: "badcall", side: flag.on === "off" ? r.poss : r.poss ? 0 : 1 });
       const at = atSnap.current;
       const to = seenAfter(at, r);
       settle(to);
@@ -565,25 +588,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (reviewing) return; // the call is in doubt: the footage plays without commentary
     const again = replaying || !!auto;
     if (!auto) setCaption(e.text);
-    if (e.kind === "snap") return;
-    // Pads first, then the official's whistle a beat later, as on a real field.
-    if (e.kind === "tackle" || e.kind === "sack") {
-      hit(e.kind === "sack" ? 1.2 : 1);
-      if (!again) later(() => whistle(), 260 / Math.max(1, speed));
-    } else if (e.kind === "pancake" || e.kind === "fumble") hit(0.7);
-    else if (e.kind === "kick") hit(0.45);
-    else if (e.kind === "whistle" || e.kind === "incomplete") whistle(e.kind === "incomplete" ? 0.3 : 0.42);
-    // The crowd and horn belong to the live moment, not to its replay.
+    // The sound of it comes from useStadiumSound; the cheering here is what the stands look like.
     if (again) return;
     const loud = e.kind === "touchdown" ? 1 : ["interception", "sack", "fumble"].includes(e.kind) ? 0.85 : e.kind === "catch" ? 0.5 : e.kind === "tackle" ? 0.2 : 0;
     if (loud) setCheer({ key: Date.now(), level: loud });
-    if (e.kind === "touchdown") horn();
-    else if (e.kind === "interception") crowd(1.4);
-    else if (e.kind === "sack" || (e.kind === "catch" && (recRef.current?.spec.outcome.yards ?? 0) >= 20)) crowd(1.1);
   };
 
   const snapT = script?.events.find((e) => e.kind === "snap")?.t ?? 0;
   const onTime = (t: number) => {
+    stadium.sound.time(t);
     if (reviewing && !froze.current && t >= moment.current) {
       // Freeze on the deciding instant.
       froze.current = true;
@@ -623,14 +636,14 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (until === "drive" && g.drives.length > startDrive && g.phase !== "pat") break;
       if (until === "quarter" && now !== start) break;
       // Coaches get their halftime adjustments unless they asked for the whole game.
-      if (coaching && until !== "end" && now === 3 && period.current < 3) break;
+      if (atHalf && until !== "end" && now === 3 && period.current < 3) break;
       const r = resolve(g, {});
       if (r) lastRec = r;
       trackDeficit();
     }
     // A break is worth showing when you skipped to it, not when you skipped past it.
     const now = nextPeriod(g);
-    if (until === "end" || (until === "drive" && !(now === 3 && coaching && period.current < 3))) period.current = Math.max(period.current, now);
+    if (until === "end" || (until === "drive" && !(now === 3 && atHalf && period.current < 3))) period.current = Math.max(period.current, now);
     else if (now > period.current + 1) period.current = now - 1;
     setCmt(null);
     if (lastRec) {
@@ -690,12 +703,36 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
 
   const callTimeout = () => {
     if (!canTimeout) return;
-    timeoutRef.current = !timeoutRef.current;
-    setTimeoutArmed(timeoutRef.current);
-    setCaption(timeoutRef.current ? "Timeout will be called before the snap" : "Timeout cancelled");
+    if (timeoutLock.current || userSide === null) return;
+    timeoutLock.current = true;
+    if (!callEngineTimeout(g, userSide)) {
+      timeoutLock.current = false;
+      rerender();
+      return;
+    }
+    timeoutRef.current = false;
+    setTimeoutArmed(false);
+    setClock(g.rules.playClock);
+    setSeen(seenLive(g));
+    setCaption(`${g.timeouts[userSide] === 0 ? "Timeout. No timeouts left." : `Timeout. ${g.timeouts[userSide]} left.`}`);
+    setAnnounce(`Timeout, ${userSide === 0 ? g.home.name : g.away.name}. Clock stopped.`);
+    whistle();
+    air.clear();
+    const left = g.timeouts[userSide];
+    put([
+      { ...eventItem(timeoutEvent(userSide, left, viewRef.current), speed), hold: settings.level !== "off" },
+      ...timeoutCard(show, seenRef.current, userSide, left, settings.quick ? "off" : settings.level),
+    ]);
+    rerender();
+    later(() => { timeoutLock.current = false; }, 350);
   };
-  const canTimeout = coaching && status === "await" && (decision.kind === "play" || decision.kind === "fourth") && userSide !== null && g.timeouts[userSide] > 0;
-  const timeoutWhy = !coaching ? "Timeouts are only available when you coach." : status === "final" ? "The game is over." : status !== "await" ? "Available when it is your turn to call a play." : userSide !== null && g.timeouts[userSide] <= 0 ? "You are out of timeouts." : "Call a timeout before this snap.";
+  const liveBall = status === "working" || (status === "animating" && !replaying && !reviewing);
+  const timeout = timeoutState(g, coaching ? userSide : null, liveBall);
+  const canTimeout = timeout.can;
+  const timeoutWhy = timeout.reason || `Timeout. ${g.timeouts[userSide ?? 0]} left.`;
+
+  /** Going for it hands the play to whoever calls the offense. */
+  const goForIt = (on: boolean) => (on && calls.offense === "computer" ? runStep({ fourth: "go" }) : setFourthGo(on));
 
   const nextSnap = () => {
     if (status !== "between") return;
@@ -748,16 +785,20 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     [losYd, firstYd, way, downSeen, distSeen, ballSpot, status, clockOn, clock, seen.ballOn, spec],
   );
 
+  const onAir = live && air.active && isSegment(air.active.payload) ? air.active : null;
+  const show3 = useMemo(() => (onAir ? cueFor(onAir.payload as Segment, game.round, onAir.id, onAir.ms) : null), [onAir?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const field: PlayFieldProps = {
     film: showing3.film,
     filmed: shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
       home, away, weather, time: timeOfDay, camera: replaying ? replayCamera : auto || reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
-      situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint },
+      situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
-      covered: 64, minutes: atSeconds(seen) / 60, cheer,
+      covered: 64, minutes: atSeconds(seen) / 60, cheer, news,
+      tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),
     script: shownScript,
@@ -778,6 +819,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     label: `${away.name} at ${home.name}. ${caption}`,
   };
 
+  const stadium = useStadiumSound({
+    weather: g.weather, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
+    phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
+    near: paused ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
+    script: field.script, rec: shownRec, log: field.filmed ? field.film!.log : null, live: !replaying && !auto && !reviewing,
+    seek: field.seek, speed: field.speed,
+    view: !solid ? "side" : replaying || auto || reviewing ? "replay" : settings.camera === "behind" ? "behind" : "side",
+  });
+
   const bug = bugState({
     seen,
     teams: [g.home, g.away],
@@ -793,13 +843,14 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const simBlocked = locked ? "The game is over" : status === "await" ? "Make your call first (0 lets the coordinator call it)" : "";
 
   return {
-    g, coaching, settings, setSettings, theme, cond, show, reduced, pace,
+    g, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
     status, bug, pregame: pregameOn, seen, view, last: animDone && status !== "animating" ? last : null, rec, script, caption, announce, cmt, animDone, reviewing, frozen,
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
     replaying, hasReplay, time, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, simBlocked, confirmEnd, setConfirmEnd,
-    clock, clockOn, setClockOn, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays,
+    clock, clockOn, setClockOn, fourthGo, setFourthGo: goForIt, nextY, halftimeOpen, halftimeDone, offPlays, defPlays,
+    soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,
   };

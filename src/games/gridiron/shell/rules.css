@@ -1,0 +1,17 @@
+.gr-rules { display: grid; gap: 12px; padding-bottom: 24px; }
+.gr-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.gr-top .gr-row { min-width: min(320px, 100%); }
+.gr-top > span { flex: 1; }
+.gr-note { margin: 0 0 8px; }
+.gr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 32px; }
+.gr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.gr-row.is-range { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: center; }
+.gr-row.is-range span { display: flex; align-items: baseline; }
+.gr-row.is-range strong { margin-left: auto; font-size: 17px; font-variant-numeric: tabular-nums; }
+.gr-row.is-range input { width: 100%; }
+.gr-row b { font-weight: 600; }
+.gr-row em { margin-left: 8px; font-style: normal; font-weight: 500; font-size: 12px; color: #d8a75b; }
+.gr-row select { min-height: 38px; max-width: 60%; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 3px; background: rgba(12, 15, 13, 0.7); color: var(--tx); font: 400 15px/1 var(--saira); }
+.gr-row input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+.gx-new-rules { width: min(1100px, 100%); margin: 12px auto 0; }
+@media (max-width: 700px) { .gr-grid { grid-template-columns: minmax(0, 1fr); } .gr-row select { min-height: 44px; font-size: 16px; } }

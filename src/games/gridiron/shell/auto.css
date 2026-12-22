@@ -1,0 +1,39 @@
+.gx .ga-presets b { font-size: 27px; }
+.ga-note { margin: 0 0 8px; max-width: 72ch; }
+.ga-all { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.ga-jobs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.ga-jobs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ga-jobs p { margin: 0; min-width: 0; display: grid; gap: 2px; }
+.ga-jobs .gx-choice { flex: none; }
+.ga-plans ul, .ga-log { list-style: none; margin: 0; padding: 0; }
+.ga-plans li { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ga-plans li > div:first-child { min-width: 0; }
+.ga-plans li .gx-row { flex: none; }
+.ga-plans p, .ga-log p { margin: 2px 0 0; max-width: 90ch; overflow-wrap: anywhere; }
+.ga-log li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ga-log li:last-child { border: 0; }
+.gx .ga-owned { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: calc(100% - 48px); max-width: 1512px; margin: 20px auto 0; padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 3px; background: var(--slab); }
+.gx-screen:has(> .ga-owned) { align-content: start; }
+.ga-owned .gx-btn { flex: none; }
+.ga-setup { width: min(1100px, 100%); margin: 20px auto 0; }
+.ga-setup > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.ga-setup > header h2 { margin: 0; font-size: 28px; }
+.gx .ga-setup > p { margin: 12px 0 0; }
+.ga-setup-jobs { display: grid; gap: 12px; margin-top: 12px; }
+@media (max-width: 1000px) { .ga-jobs { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .ga-jobs li, .ga-plans li { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 0; }
+  .gx .ga-owned { width: calc(100% - 28px); margin-top: 14px; }
+  .ga-presets button { min-height: 0; }
+}
+/* The setup makes the new career page taller than the screen, so it scrolls behind a fixed start button. */
+@media (min-width: 701px) {
+  .gx .gx-new { grid-template-rows: auto minmax(max-content, 1fr) repeat(4, auto); }
+  .gx .gx-new-hero > .gx-mark { width: min(100%, 34vh); }
+  .gx .gx-new > footer { position: sticky; bottom: 0; z-index: 2; }
+  .ga-setup { padding: 0 24px; }
+  .gx .ga-setup .ga-presets button { min-height: 0; align-content: start; padding: 14px 16px; }
+  .gx .gx-new-hero h2 { font-size: min(15vw, 16vh, calc(56vw / (var(--n) * 0.42))); }
+  .gx .gx-new-hero > div { gap: 12px; }
+}
+@media (max-width: 700px) { .ga-setup { padding: 0 14px; } }

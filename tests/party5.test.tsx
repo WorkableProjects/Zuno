@@ -8,7 +8,7 @@ import { DEFAULT_BJ_SETTINGS, bjReducer, createBlackjack, type BjState, type Car
 import { DrawItGame, DrawItLocal, drawStage } from "../src/games/drawit/DrawItLocal";
 import { DEFAULT_DRAW_SETTINGS, createDraw, drawReducer, drawerOf, guessersLeft, settingsWithWords, wordPool } from "../src/games/drawit/drawEngine";
 import { FeudBoard, FeudLocal } from "../src/games/feud/FeudLocal";
-import { STARTER_QUESTIONS, createFeudLocal, feudLocalReduce, guessingTeam, leader, type FeudLocalAction, type FeudLocalState } from "../src/games/feud/feudLocal";
+import { STARTER_QUESTIONS, createFeudLocal, feudLocalReduce, guessingTeam, leader, type FeudLocalAction, type FeudLocalState } from "../src/games/feud/feudLocalState";
 import { seatPlayers } from "../src/games/party/LocalBits";
 import { blankDrawItDraft, blankFeudDraft, blankFeudQuestion, drawItDraftToFile, feudDraftToFile, parseBulkAnswers, parseBulkWords, sortAnswers } from "../src/games/party/partyEditorModel";
 

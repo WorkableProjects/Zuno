@@ -1,6 +1,7 @@
 /** Shared data shapes for Gridiron GM: players, teams, schedule, games and the career save. */
 import type { CustomPlay } from "./gmCustomPlays";
 import type { CustomPlayRecord } from "../../game-files/schema/gridiron";
+import type { GameRules } from "./gmRules";
 
 export const POSITIONS = ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C", "DE", "DT", "OLB", "MLB", "CB", "FS", "SS", "K", "P", "LS"] as const;
 export type Pos = (typeof POSITIONS)[number];
@@ -253,10 +254,25 @@ export interface OffCall {
   side?: -1 | 1;
 }
 
+/** How the front seven lines up, when the call says more than the package does. */
+export type DefFront = "4-3" | "3-4" | "Bear" | "46" | "Tite" | "Quarter";
+/** The exact coverage. `shell` is its family: it is what older saves and the quick model know. */
+export type DefCover = "0" | "1" | "1 Robber" | "2" | "2 Man" | "Tampa 2" | "3" | "3 Match" | "4" | "6" | "8" | "Prevent";
+/** Who comes beyond the front. `sim` shows one more and drops a lineman instead. */
+export type DefBlitz = "a-gap" | "double-a" | "sam" | "edge" | "corner" | "nickel" | "safety" | "overload" | "fire" | "sim" | "run";
+export type DefStunt = "tex" | "et" | "twist" | "pinch" | "slant-strong" | "slant-weak";
+
 export interface DefCallFull {
   pkg: DefPackage;
   call: DefCall;
   shell: Coverage;
+  front?: DefFront;
+  /** When set, the defense is built from these fields, not from `call` and `shell` alone. */
+  cover?: DefCover;
+  blitz?: DefBlitz;
+  stunt?: DefStunt;
+  spy?: boolean;
+  press?: boolean;
 }
 
 export type SpecialKind = "kickoff" | "onside" | "punt" | "fg" | "pat" | "twopoint";
@@ -329,7 +345,7 @@ export interface PlayScript {
   ballHeight: number[]; // yards above the turf
   ball: BallState[]; // who controls the ball, per frame
   carrier: number[]; // player with the ball per frame (kept after the whistle), -1 = nobody
-  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number] }>;
+  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "tip" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number]; clean?: number }>;
   reads: number[]; // offense indexes the QB looks at
   routes: Array<{ idx: number; points: Array<[number, number]> }>;
   blocks: Array<[number, number]>; // [offIdx, defIdx]
@@ -446,4 +462,10 @@ export interface Career {
   /** 6.0: living-league state, owned by gmLiving. */
   living?: import("./gmLiving").LivingState;
   updatedAt: number;
+  /** 7.0: optional. Missing on old saves and treated as the Pro defaults. */
+  rules?: GameRules;
+  /** Who does each job: you, you with a plan from the staff, or the computer. Missing means every job is yours. */
+  auto?: import("./gmAuto").AutoState;
+  /** Present once God Mode has been enabled on this career. Optional for old saves. */
+  god?: import("./gmGod").GodState;
 }

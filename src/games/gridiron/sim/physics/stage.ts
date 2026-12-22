@@ -30,6 +30,7 @@ export interface Hold {
 export const BRAIN_EVERY = 4;
 export const RECORD_EVERY = 2;
 const GRABBABLE = [P.pelvis, P.spine, P.chest, P.thighL, P.thighR];
+const ANKLES = [...GRABBABLE, P.shinL, P.shinR];
 
 export class Stage {
   readonly w: World;
@@ -68,8 +69,8 @@ export class Stage {
     this.ball = new Ball(this.w, ballAt);
   }
 
-  log(kind: PlayLogEvent["kind"], who?: number, by?: number, value?: number) {
-    this.events.push({ t: this.t, kind, who, by, value });
+  log(kind: PlayLogEvent["kind"], who?: number, by?: number, value?: number, clean?: number) {
+    this.events.push({ t: this.t, kind, who, by, value, clean });
   }
 
   whistle() {
@@ -84,7 +85,7 @@ export class Stage {
     const v = add(vel, error);
     const nose = noseTo(v);
     this.ball.release(v, scale(norm(v), SPIRAL), "air", nose);
-    this.log("throw", p.id, undefined, len(v));
+    this.log("throw", p.id, undefined, len(v), 1);
     return time;
   }
 
@@ -145,15 +146,17 @@ export class Stage {
     for (const [who, on] of this.after) {
       const a = this.players[who];
       const b = this.players[on];
-      if (a.down && a.downAt < this.t - 0.25) continue;
+      const laid = a.stretched(this.t);
+      if (a.down && !laid && a.downAt < this.t - 0.25) continue;
       for (const hand of ["L", "R"] as const) {
         if (this.holds.some((h) => h.who === a && h.hand === hand)) continue;
         // Shaken off: it takes a moment to get that hand back on him.
         if (this.t - (this.shaken.get(a.id * 2 + (hand === "L" ? 0 : 1)) ?? -9) < 0.35) continue;
         const palm = a.hand(hand);
         let part = -1;
-        let near = this.armLength;
-        for (const i of GRABBABLE) {
+        // Laid out, he takes whatever he can reach, ankles included.
+        let near = this.armLength + (laid ? 0.14 : 0);
+        for (const i of laid ? ANKLES : GRABBABLE) {
           const d = dist(palm, b.part(i));
           if (d < near) {
             near = d;
@@ -164,7 +167,7 @@ export class Stage {
         const centre = b.part(part);
         const at = add(centre, scale(norm(sub(palm, centre)), Math.min(near, 0.12)));
         const id = this.w.grip(a.parts[hand === "L" ? P.foreL : P.foreR], b.parts[part], palm, at, 0.02);
-        this.holds.push({ id, who: a, on: b, hand, since: this.t, leg: part === P.thighL || part === P.thighR });
+        this.holds.push({ id, who: a, on: b, hand, since: this.t, leg: part >= P.thighL });
         this.log("grip", b.id, a.id);
       }
     }
@@ -342,7 +345,7 @@ export function chase(on: number, effort = 1): Brain {
       to = norm([x, 0, z], to);
     }
     const held = s.holding(me.id);
-    if (gap > 2.1) return { vel: [to[0] * v, to[2] * v], crouch: gap < 3.5 ? 0.25 : 0 };
+    if (gap > 2.1) return { vel: [to[0] * v, to[2] * v], crouch: gap < 3.5 ? 0.25 : 0, look: him.part(P.chest) };
     // Head up, hips down, arms around his waist.
     const across = perp(norm([d[0], 0, d[2]], [1, 0, 0]), [0, 0, 1]);
     const waist = add(him.part(P.pelvis), scale(him.comVel, 0.06));
@@ -350,7 +353,7 @@ export function chase(on: number, effort = 1): Brain {
     const l = add(add(waist, behind), scale(across, 0.16));
     const r = add(add(waist, behind), scale(across, -0.16));
     const left = dotTo(sub(l, me.com), toLeft(d)) > 0;
-    return { vel: [to[0] * v, to[2] * v], face: undefined, crouch: held ? 1 : 0.65, lean: held ? 0.5 : 0.4, handL: left ? l : r, handR: left ? r : l, handVel: him.comVel };
+    return { vel: [to[0] * v, to[2] * v], face: undefined, crouch: held ? 1 : 0.65, lean: held ? 0.5 : 0.4, handL: left ? l : r, handR: left ? r : l, handVel: him.comVel, look: him.part(P.chest) };
   };
 }
 /** His left-hand side when looking along `d`. */

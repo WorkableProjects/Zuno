@@ -1,21 +1,26 @@
 /** The frame around every menu screen: tabs, the place behind them, the ticker, the key strip, the finder, news and options. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
-import { capSpace, rosterCounts, ROSTER_MAX, userTeam, weekLabel } from "../gmCareer";
+import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Medal, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
+import { capSpace, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
 import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
 import { moveFocus, PAD_KEYS, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
-import { parseRoute, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, type Section } from "./nav";
-import { Btn, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
+import { parseRoute, playoffsSet, screenOffered, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, visibleSections, type Section } from "./nav";
+import { EventBand, EventScenery } from "./EventDress";
+import { eventOf, playoffHeadlines } from "./bracket";
+import { Ask, Btn, Choice, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
 import { advanceLabel, cash, findPeople, findTeams, headlines, oppOf, focusGame, recordOf, roundLabel, type Finding, type Headline } from "./selectors";
 import { NewsCenter } from "./News";
 import { backdropChoice, setBackdropChoice } from "./stillness";
+import { setUiSize, UI_SIZES, useUiSize } from "./size";
 import { useGm } from "../screens/ui";
+import { applyEdit, become } from "../gmGod";
 
-export const SPOT: Record<Section, Spot> = { gameday: "midfield", week: "tunnel", roster: "locker", league: "high", coach: "press" };
-const TAB_ICON = { gameday: Shield, week: CalendarDays, roster: Users, league: Trophy, coach: ClipboardList };
+export const SPOT: Record<Section, Spot> = { gameday: "midfield", playoffs: "high", week: "tunnel", roster: "locker", league: "high", coach: "press", god: "press" };
+const TAB_ICON = { gameday: Shield, playoffs: Medal, week: CalendarDays, roster: Users, league: Trophy, coach: ClipboardList, god: Settings };
 
 export interface SaveView { label: string; status: "saved" | "unsaved" | "saving" | "error"; save: () => void; exportFile: () => void; slots: () => void; quit: () => void }
 interface Props {
@@ -49,6 +54,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const [hints, setHints] = useState<Hint[]>([]);
   const [pad, setPad] = useState(false);
   const [still, setStill] = useState(() => backdropChoice() === "still");
+  const size = useUiSize();
 
   // The screen being left stays for one beat, as a picture of itself, and leaves in the direction you moved.
   const shown = useRef(route);
@@ -86,7 +92,9 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   }, [route, player]);
 
   const goTab = useCallback((s: Section) => { if (s !== section || player !== null) navigate(s); }, [navigate, section, player]);
-  const step = useCallback((d: 1 | -1) => goTab(stepSection(section, d)), [goTab, section]);
+  const step = useCallback((d: 1 | -1) => {
+    goTab(stepSection(section, d, !!c.god?.on, playoffsSet(c)));
+  }, [goTab, section, c, c.god?.on]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -99,7 +107,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
       const k = e.key.toLowerCase();
       if (k === "q") step(-1);
       else if (k === "e") step(1);
-      else if (k === "n") setNews(true);
+      else if (k === "n") { gmUi("sheetOpen"); setNews(true); }
       else if (e.key === "Escape") back();
       else if (e.key.startsWith("Arrow") && !(e.target instanceof HTMLInputElement && e.target.type === "range")) { if (moveFocus(e.key.slice(5).toLowerCase() as "left")) e.preventDefault(); }
     };
@@ -108,41 +116,46 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   }, [step, back, setNews]);
 
   usePad((a) => {
-    if (a === "prev") step(-1);
+    if (a === "timeout") return;
+    else if (a === "prev") step(-1);
     else if (a === "next") step(1);
     else if (a === "news") setNews(true);
     else if (a === "find") setFinder(true);
     else if (a === "menu") setGear(true);
     else if (a === "select") (document.activeElement as HTMLElement | null)?.click();
     else if (a === "back") (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    else moveFocus(a);
+    else if (moveFocus(a)) gmUi("hover");
   }, setPad);
 
   const strip: Hint[] = [["Q", "Previous tab"], ["E", "Next tab"], ["Enter", "Select"], ["Esc", player !== null ? "Close player" : id === section ? "Matchup" : "Back"], ...hints, ["N", "News"], ["Ctrl K", "Find"]];
   const k = rosterCounts(c, t.id);
   const space = capSpace(c, t.id);
+  // A playoff week dresses the whole frame. In the offseason only the Playoffs tab keeps the bowl's colours.
+  const event = eventOf(c) ?? (section === "playoffs" && playoffsSet(c) ? "BOWL" : null);
   const titles = useMemo(() => c.trophies.filter((x) => /Zuno Bowl/.test(x.title)).map((x) => x.year), [c, c.trophies.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = useMemo(() => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a)).slice(0, 7).map((p) => ({ name: p.last, num: p.num })), [c, c.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="gx" data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} inert={launching || undefined}>
+    <div className="gx" data-size={size} data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} data-event={event ?? undefined} inert={launching || undefined}>
       <Backdrop spot={SPOT[section]} team={t} against={section === "gameday" ? against : null} banners={titles} names={names} live={!still} away={against?.team} flight={flight} />
+      {event && <EventScenery event={event} c={c} quiet={section !== "gameday" && section !== "playoffs"} />}
       <HintCtx.Provider value={setHints}>
         <header className="gx-top">
           <div className="gx-id">
             <Mark team={t} size={38} />
-            <div><strong>{t.name}</strong><span>{weekLabel(c)}, {recordOf(c, t.id)}</span></div>
+            <div><strong>{t.name}</strong><span>{weekLabel(c)}, {recordOf(c, t.id)}{c.god && <em className="gx-god-mark">God Mode</em>}</span></div>
           </div>
           <Tabs section={section} onGo={goTab} pad={pad} badge={c.inbox.filter((m) => !m.read).length} />
           <div className="gx-top-right">
             <dl className="gx-facts">
-              <div><dt>Active</dt><dd>{k.active}/{ROSTER_MAX}</dd></div>
+              <div><dt>Active</dt><dd>{k.active}/{rosterLimit(c)}</dd></div>
               <div className={space < 0 ? "is-bad" : ""}><dt>Cap space</dt><dd>{cash(space)}</dd></div>
             </dl>
             <button type="button" className="gx-ico" onClick={() => setFinder(true)} aria-label="Find anything"><Search size={20} aria-hidden="true" /></button>
             <button type="button" className={`gx-ico${save.status === "error" ? " is-bad" : ""}`} onClick={() => setGear(true)} aria-label={`Options. ${save.label}`}><Settings size={20} aria-hidden="true" /></button>
           </div>
         </header>
+        {event && <EventBand event={event} c={c} here={section === "playoffs"} onOpen={() => goTab("playoffs")} />}
         <SubNav route={id} navigate={navigate} hidden={player !== null} />
         <div className="gx-stage" ref={stage} aria-busy={busy}>
           <div ref={ghosts} aria-hidden="true" inert />
@@ -159,7 +172,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
         <Tabs section={section} onGo={goTab} phone badge={c.inbox.filter((m) => !m.read).length} />
       </HintCtx.Provider>
       {finder && <Finder onClose={() => setFinder(false)} navigate={navigate} save={save} />}
-      {gear && <Options save={save} onClose={() => setGear(false)} c={c} still={still} setStill={(v) => { setBackdropChoice(v ? "still" : "live"); setStill(v); }} />}
+      {gear && <Options save={save} onClose={() => setGear(false)} navigate={navigate} c={c} still={still} setStill={(v) => { setBackdropChoice(v ? "still" : "live"); setStill(v); }} />}
       {newsOpen && <NewsCenter onClose={() => setNews(false)} />}
       {breaking && <Breaking key={breaking.id} b={breaking} onOpen={() => setNews(true)} />}
     </div>
@@ -184,6 +197,8 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
   const root = useRef<HTMLElement>(null);
   const slab = useRef<HTMLSpanElement>(null);
   const was = useRef<DOMRect | null>(null);
+  const { c } = useGm();
+  const visible = visibleSections(!!c.god?.on, playoffsSet(c));
   // The selection slab slides from the old tab to the new one.
   useLayoutEffect(() => {
     const on = root.current?.querySelector<HTMLElement>("[aria-current]");
@@ -197,13 +212,13 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { place(); was.current = s.getBoundingClientRect(); }) : null;
     if (root.current) ro?.observe(root.current);
     return () => ro?.disconnect();
-  }, [section]);
+  }, [section, visible.length]);
   return (
-    <nav ref={root} className={phone ? "gx-tabs is-phone" : "gx-tabs"} aria-label={phone ? "Sections, bottom bar" : "Sections"}>
+    <nav ref={root} data-n={visible.length} className={phone ? "gx-tabs is-phone" : "gx-tabs"} aria-label={phone ? "Sections, bottom bar" : "Sections"}>
       {!phone && <kbd aria-hidden="true">{pad ? "LB" : "Q"}</kbd>}
       <div className="gx-tabs-row">
         <span ref={slab} className="gx-tab-slab" aria-hidden="true" />
-        {SECTIONS.map(([id, label]) => {
+        {visible.map(([id, label]) => {
           const Icon = TAB_ICON[id];
           return (
             <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => onGo(id)}>
@@ -220,7 +235,9 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
 }
 
 function SubNav({ route, navigate, hidden }: { route: string; navigate: (to: string) => void; hidden: boolean }) {
-  const list = screensIn(sectionOf(route));
+  const { c } = useGm();
+  const set = playoffsSet(c);
+  const list = screensIn(sectionOf(route)).filter(([id]) => id === route || screenOffered(id, set));
   const root = useRef<HTMLElement>(null);
   useEffect(() => { const el = root.current, on = el?.querySelector<HTMLElement>("[aria-current]"); if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }, [route]);
   if (list.length < 2) return <div className="gx-sub" />;
@@ -232,7 +249,7 @@ function SubNav({ route, navigate, hidden }: { route: string; navigate: (to: str
 }
 
 function Ticker({ c, onNews, breaking }: { c: Career; onNews: () => void; breaking: Props["breaking"] }) {
-  const list = useMemo<Headline[]>(() => headlines(c), [c, c.updatedAt, c.week, c.phase, c.inbox[0]?.id, c.inbox.filter((m) => !m.read).length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo<Headline[]>(() => [...playoffHeadlines(c), ...headlines(c)], [c, c.updatedAt, c.week, c.phase, c.inbox[0]?.id, c.inbox.filter((m) => !m.read).length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false);
   const [i, setI] = useState(0);
@@ -292,8 +309,18 @@ function Breaking({ b, onOpen }: { b: NonNullable<Props["breaking"]>; onOpen: ()
 
 // ---------------------------------------------------------------------------
 
-function Options({ save, onClose, c, still, setStill }: { save: SaveView; onClose: () => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
+function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveView; onClose: () => void; navigate: (to: string) => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
   const act = (f: () => void) => () => { onClose(); f(); };
+  const { update } = useGm();
+  const size = useUiSize();
+  const [godConfirm, setGodConfirm] = useState(false);
+  const toggleGod = (on: boolean) => {
+    const r = applyEdit(c, { op: "god.mode", on });
+    if (!r.ok) return;
+    become(c, r.career);
+    update(on ? "God Mode is on." : "God Mode is off.");
+    setGodConfirm(false);
+  };
   return (
     <Sheet title="Options" onClose={onClose} className="gx-options">
       <p className={`gx-save is-${save.status}`} role="status">Slot {c.slot}. {save.label}.</p>
@@ -301,8 +328,17 @@ function Options({ save, onClose, c, still, setStill }: { save: SaveView; onClos
         <button type="button" disabled={save.status === "saving"} onClick={act(save.save)}><Save size={20} aria-hidden="true" /><span><b>{save.status === "error" ? "Retry save" : `Save to slot ${c.slot}`}</b>Keeps this career on this device</span></button>
         <button type="button" onClick={act(save.exportFile)}><Download size={20} aria-hidden="true" /><span><b>Export file</b>A copy you can move or back up</span></button>
         <button type="button" onClick={act(save.slots)}><CalendarDays size={20} aria-hidden="true" /><span><b>Save slots</b>Open, start or delete a career</span></button>
+        <button type="button" onClick={() => { onClose(); navigate("rules"); }}><Settings size={20} aria-hidden="true" /><span><b>Rules and options</b>Presets, game rules and season settings</span></button>
+        <button type="button" onClick={() => { onClose(); navigate("auto"); }}><Users size={20} aria-hidden="true" /><span><b>Who does what</b>Give jobs to the computer or take them back</span></button>
+        {c.god?.on
+          ? <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn off God Mode</b>The save keeps its God Mode mark</span></button>
+          : <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn on God Mode</b>Edit any player, team or result</span></button>}
         <button type="button" onClick={act(save.quit)}><LogOut size={20} aria-hidden="true" /><span><b>Quit to Zuno</b>Back to the game library</span></button>
       </div>
+      {godConfirm && <Ask label="Confirm God Mode" bad={!c.god?.on} yes={c.god?.on ? "Turn off" : "Turn on"} onNo={() => setGodConfirm(false)} onYes={() => toggleGod(!c.god?.on)}>
+        <p>{c.god?.on ? "The God tab goes away. Your edits stay, and so does the God Mode mark on this save." : "You can edit every player, team, contract and result in this career. The save is marked God Mode for good."}</p>
+      </Ask>}
+      <div className="gx-field">Interface size<Choice label="Interface size" value={size} options={UI_SIZES} onChange={setUiSize} /></div>
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
       <details className="gx-dim">
@@ -329,7 +365,7 @@ export function Finder({ onClose, navigate, save }: { onClose: () => void; navig
   const [at, setAt] = useState(0);
   const list = useMemo<Finding[]>(() => {
     const n = q.trim().toLowerCase();
-    const screens: Finding[] = Object.entries(SCREENS).filter(([, d]) => !d.hidden).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
+    const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c))).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
     const adv: Finding = { id: "a-adv", kind: "Action", label: advanceLabel(c), note: "Plays what is left and moves on", run: { action: "advance" } };
     const all = [...screens, adv, ...ACTIONS];
     if (!n) return all.slice(0, 9);

@@ -7,7 +7,8 @@
  * never the call. Scores are in points, so 0.1 is a small edge and 1 is a big one.
  */
 import type { GameState } from "../../gmEngine";
-import { DEF_CATALOG, OFF_CATALOG, type DefPlayDef, type OffPlayDef } from "../../gmPlayCatalog";
+import { DEF_CATALOG, OFF_CATALOG, type DefPlayDef, type OffPlayDef, type SitTag } from "../../gmPlayCatalog";
+import { flip } from "../plan/build";
 import type { Situation } from "../../gmPlaybook";
 import type { Coverage, DefCallFull, GamePlan, OffCall, OffScheme, Weather } from "../../gmTypes";
 import { noteKey } from "../fast/desk";
@@ -15,7 +16,7 @@ import { exp, logistic } from "../fast/fastmath";
 import { defenseUnit, defRatingsOf, kickRange, offenseUnit, offRatingsOf, other, teamOf } from "../fast/lineups";
 import type { ModelCtx } from "../fast/model";
 import { clamp } from "../math";
-import { bucketOf, familiarity, knownBy, lookOf, memoryOf, offIndexOf, runThreat, type Notes, type Side } from "./coachMemory";
+import { bucketOf, CORE_DEF, CORE_OFF, familiarity, knownBy, lookOf, memoryOf, offIndexOf, runThreat, type Notes, type Side } from "./coachMemory";
 import { AVERAGE_TEAMS, buildTable, cellValue, mainTarget, matchups, price, successWorth, worthOf, yardWorth, type Matchups, type Pool, type Prices, type Table } from "./coachTable";
 import { conceded, DRIVE, firstDown, fieldGoal, fourthValues, scored, stateValue, theirBall, type Stage } from "./coachValue";
 
@@ -86,14 +87,59 @@ function bookOf(offDefs: readonly OffPlayDef[], defDefs: readonly DefPlayDef[]):
     looks, look: offDefs.map((p) => looks.indexOf(lookOf(p.call))), inLook: looks.map((l) => offDefs.flatMap((p, i) => (lookOf(p.call) === l ? [i] : []))), labels: { off: offDefs.map((p) => p.id), def: defDefs.map((p) => p.id) },
   };
 }
-const BUILT_IN = bookOf(OFF_CATALOG, DEF_CATALOG);
+const BUILT_IN = bookOf(CORE_OFF, CORE_DEF);
 const books = new Map<string, Book>();
 function withCustom(off: readonly OffPlayDef[] = [], def: readonly DefPlayDef[] = []): Book {
   if (!off.length && !def.length) return BUILT_IN;
   const key = JSON.stringify([off.map((p) => [p.id, p.name, p.call]), def.map((p) => [p.id, p.name, p.call])]);
   let b = books.get(key);
-  if (!b) { if (books.size > 20) books.clear(); books.set(key, (b = bookOf([...OFF_CATALOG, ...off], [...DEF_CATALOG, ...def]))); }
+  if (!b) { if (books.size > 20) books.clear(); books.set(key, (b = bookOf([...CORE_OFF, ...off], [...CORE_DEF, ...def]))); }
   return b;
+}
+
+// ---------------------------------------------------------------------------
+// Which version of a call
+
+const VARIED_OFF = OFF_CATALOG.filter((p) => p.like);
+const VARIED_DEF = DEF_CATALOG.filter((p) => p.like);
+type Version = OffPlayDef | DefPlayDef;
+
+/** How well a version fits: 0 means not here. */
+function fits(p: Version, s: Situation): number {
+  const want: SitTag[] = [];
+  if (s.ballOn >= 95 && s.ballOn + s.dist >= 100) want.push("goal-line");
+  if (s.dist <= 2) want.push("short-yardage");
+  if (s.ballOn >= 80) want.push("red-zone");
+  if ((s.quarter === 2 || s.quarter >= 4) && s.clock <= 120) want.push("two-minute");
+  if (s.dist >= 8 && s.down >= 2) want.push("long-yardage");
+  const hits = want.filter((t) => p.tags.includes(t)).length;
+  return (p.tags.includes("neutral") ? 1 : 0) + hits * 1.5;
+}
+/** The core play and its variations with their weights. The core play leads and weighs the most. */
+function versions<T extends Version>(core: T, varied: readonly T[], s: Situation): Array<[T, number]> {
+  return [[core, 2], ...varied.filter((p) => p.like === core.id).map((p): [T, number] => [p, fits(p, s)]).filter((x) => x[1] > 0)];
+}
+/** `u` is 0 to 1. */
+function versionAt<T extends Version>(all: Array<[T, number]>, u: number): T {
+  let left = u * all.reduce((n, x) => n + x[1], 0);
+  for (const [p, w] of all) if ((left -= w) < 0) return p;
+  return all[0][0];
+}
+const bestVersion = <T extends Version>(all: Array<[T, number]>): T => all.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+/** Every id with its score: variations score as the play they vary. */
+function listed(ids: string[], scores: number[], varied: readonly Version[]): { options: string[]; scores: number[] } {
+  return { options: [...ids, ...varied.map((p) => p.id)], scores: [...scores, ...varied.map((p) => scores[ids.indexOf(p.like!)])] };
+}
+/** The draw that picked an option, reused to pick its version, so no extra roll is taken. */
+function leftover(p: number[], i: number, roll: number): number {
+  let before = 0;
+  for (let k = 0; k < i; k++) before += p[k];
+  return clamp((roll - before) / Math.max(1e-9, p[i]), 0, 0.999999);
+}
+function offCallTo(play: OffPlayDef, side: -1 | 1): OffCall {
+  const c = play.call;
+  if (!c.plan || c.plan.side === side) return { ...c, side: c.plan ? side : c.side ?? side };
+  return { ...c, side, plan: flip(c.plan) } as OffCall;
 }
 
 // ---------------------------------------------------------------------------
@@ -367,7 +413,7 @@ function offPublic(book: Book, t: Team2, key: number, weather: Weather | undefin
   const first = style.map((v, p) => v + common.play[p]);
   const prior = soften(first.slice(), STAFF.publicHeat);
   const short = book.off.map((_, p) => p).filter((p) => style[p] > NEVER / 2).sort((a, b) => first[b] - first[a] || a - b).slice(0, SHORT_LIST);
-  for (let p = OFF_CATALOG.length; p < book.off.length; p++) if (style[p] > NEVER / 2 && !short.includes(p)) short.push(p); // plays the owner drew up and wants called
+  for (let p = CORE_OFF.length; p < book.off.length; p++) if (style[p] > NEVER / 2 && !short.includes(p)) short.push(p); // plays the owner drew up and wants called
   if (kept.size > SHELF) kept.clear();
   kept.set(key, (q = { style, first, prior, short, runShare: clamp(1 - t.plan.passRatio / 100 - SCHEME_PASS[t.scheme] * 0.6 - (t.tendencies?.passLean ?? 0) * 0.1, 0.2, 0.62) }));
   return q;
@@ -603,10 +649,13 @@ function offWhy(sc: Scene, v: OffView, p: number, nameDef?: NameDef): string {
 function pickOffense(sc: Scene, notes: Notes | null, script: number[] | null, team: Team2, roll: Roll, nameDef?: NameDef): OffChoice {
   const v = scoreOffense(sc, notes, script);
   const chance = soften(v.list.map((p) => v.scores[p]), heatOf(STAFF.offHeat, team.rating));
-  const p = v.list[draw(chance, roll())];
+  const r = roll();
+  const k = draw(chance, r);
+  const p = v.list[k];
   const side: -1 | 1 = roll() < 0.5 ? -1 : 1;
-  const call = sc.book.off[p].call;
-  return { options: sc.book.labels.off, scores: v.scores, choice: sc.book.off[p].id, why: offWhy(sc, v, p, nameDef), call: { ...call, side: call.side ?? side } };
+  const core = sc.book.offDefs[p];
+  const play = versionAt(versions(core, VARIED_OFF, sc.sit), leftover(chance, k, r));
+  return { ...listed(sc.book.labels.off, v.scores, VARIED_OFF), choice: play.id, why: play === core ? offWhy(sc, v, p, nameDef) : play.tagline, call: offCallTo(play, side) };
 }
 
 // ---------------------------------------------------------------------------
@@ -690,8 +739,12 @@ function defWhy(sc: Scene, d: number, run: number, repeat: number, knowsLook: bo
 
 function pickDefense(sc: Scene, look: string | null, notes: Notes | null, team: Team2, roll: Roll): DefChoice {
   const v = scoreDefense(sc, look, notes);
-  const d = draw(soften(v.scores.slice(), heatOf(STAFF.defHeat, team.rating)), roll());
-  return { options: sc.book.labels.def, scores: v.scores, choice: sc.book.def[d].id, why: defWhy(sc, d, v.seen.run, v.seen.repeat, look !== null), call: { ...sc.book.def[d].call } };
+  const chance = soften(v.scores.slice(), heatOf(STAFF.defHeat, team.rating));
+  const r = roll();
+  const d = draw(chance, r);
+  const core = sc.book.defDefs[d];
+  const play = versionAt(versions(core, VARIED_DEF, sc.sit), leftover(chance, d, r));
+  return { ...listed(sc.book.labels.def, v.scores, VARIED_DEF), choice: play.id, why: play === core ? defWhy(sc, d, v.seen.run, v.seen.repeat, look !== null) : play.tagline, call: { ...play.call } };
 }
 
 // ---------------------------------------------------------------------------
@@ -768,14 +821,16 @@ function teamView(g: GameState, side: Side, role: "OC" | "DC"): Team2 {
 
 export function situationOf(g: GameState): Situation {
   return {
-    down: g.down, dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, scoreDiff: g.score[g.poss] - g.score[other(g.poss)],
+    down: downOf(g), dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, scoreDiff: g.score[g.poss] - g.score[other(g.poss)],
     timeouts: g.timeouts[g.poss], defTimeouts: g.timeouts[other(g.poss)], weather: g.weather,
   };
 }
+/** The down as a four-down coach would feel it: the last one is always fourth, however many this league gives. */
+const downOf = (g: GameState) => Math.max(1, 4 - (g.rules.downs - g.down));
 const suddenDeath = (g: GameState) => !!g.ot && g.ot.possessions[0] >= 1 && g.ot.possessions[1] >= 1;
 function winStage(g: GameState, side: Side, clock = g.clock): Stage {
   const o = other(side);
-  return { mode: "win", lead: g.score[side] - g.score[o], secs: g.quarter >= 5 ? clock : (4 - g.quarter) * 900 + clock, timeouts: [g.timeouts[side], g.timeouts[o]], sudden: suddenDeath(g), fgMid: kickRange(g, side) };
+  return { mode: "win", lead: g.score[side] - g.score[o], secs: g.quarter >= 5 ? clock : (4 - g.quarter) * g.rules.quarterMinutes * 60 + clock, timeouts: [g.timeouts[side], g.timeouts[o]], sudden: suddenDeath(g), fgMid: kickRange(g, side) };
 }
 
 /** Rosters as the staff sees them, read again when somebody important gets hurt. */
@@ -862,7 +917,7 @@ export function modelCtx(g: GameState, call: OffCall): ModelCtx {
   const diff = g.score[g.poss] - g.score[other(g.poss)];
   return {
     weather: g.weather, toGoal: 100 - g.ballOn, runThreat: call.type === "playaction" ? runThreat(n) : 0, seen: familiarity(n, call),
-    mustGain: g.down >= 3 ? g.dist : 0,
+    mustGain: downOf(g) >= 3 ? g.dist : 0,
     clutch: g.quarter >= 4 && Math.abs(diff) <= 8, desperate: g.quarter >= 4 && diff < 0 && g.clock < 120,
   };
 }
@@ -907,7 +962,9 @@ export function suggest(g: GameState, side: Side, n = 5): Suggestion[] {
       let y = 0;
       const view = againstLook(sc.def, sc.book.look[i]);
       for (let d = 0; d < nd; d++) { const q = view.p[d]; s += q * cellValue(sc.table, ok, i, d); y += q * cellValue(sc.table, yd, i, d); }
-      return { id: sc.book.off[i].id, name: sc.book.offDefs[i].name, call: { ...sc.book.off[i].call }, score: score - mean, success: s, yards: y, why: offWhy(sc, v, i, names) };
+      const core = sc.book.offDefs[i];
+      const play = bestVersion(versions(core, VARIED_OFF, sc.sit));
+      return { id: play.id, name: play.name, call: { ...play.call }, score: score - mean, success: s, yards: y, why: play === core ? offWhy(sc, v, i, names) : play.tagline };
     });
   }
   const v = scoreDefense(sc, null, notes);
@@ -917,7 +974,9 @@ export function suggest(g: GameState, side: Side, n = 5): Suggestion[] {
     let s = 0;
     let y = 0;
     e.list.forEach((p, k) => { s += e.p[k] * cellValue(sc.table, ok, p, i); y += e.p[k] * cellValue(sc.table, yd, p, i); });
-    return { id: sc.book.def[i].id, name: sc.book.defDefs[i].name, call: { ...sc.book.def[i].call }, score: score - mean, success: 1 - s, yards: y, why: defWhy(sc, i, e.run, -1, false) };
+    const core = sc.book.defDefs[i];
+    const play = bestVersion(versions(core, VARIED_DEF, sc.sit));
+    return { id: play.id, name: play.name, call: { ...play.call }, score: score - mean, success: 1 - s, yards: y, why: play === core ? defWhy(sc, i, e.run, -1, false) : play.tagline };
   });
 }
 
@@ -1005,13 +1064,13 @@ export function chooseTimeout(g: GameState): { side: Side; decision: Choice<"tim
     if (half) {
       if (side === d) continue; // giving the offense more time before halftime rarely helps the defense
       const mk = (clock: number): Stage => ({ mode: "points", lead: 0, secs: clock, fgMid: kickRange(g, o) });
-      stay = stateValue(mk(g.clock), g.down, g.dist, g.ballOn, Math.min(g.clock, g.runoff));
-      stop = stateValue(mk(g.clock), g.down, g.dist, g.ballOn) - 0.12;
+      stay = stateValue(mk(g.clock), downOf(g), g.dist, g.ballOn, Math.min(g.clock, g.runoff));
+      stop = stateValue(mk(g.clock), downOf(g), g.dist, g.ballOn) - 0.12;
     } else {
       const base = winStage(g, o);
       const spent: [number, number] = side === o ? [g.timeouts[o] - 1, g.timeouts[d]] : [g.timeouts[o], g.timeouts[d] - 1];
-      stay = stateValue(base, g.down, g.dist, g.ballOn, Math.min(g.clock, g.runoff));
-      stop = stateValue({ ...base, timeouts: spent }, g.down, g.dist, g.ballOn);
+      stay = stateValue(base, downOf(g), g.dist, g.ballOn, Math.min(g.clock, g.runoff));
+      stop = stateValue({ ...base, timeouts: spent }, downOf(g), g.dist, g.ballOn);
       if (side === d) { stay = 1 - stay; stop = 1 - stop; }
       stop -= 0.004;
     }
@@ -1025,19 +1084,19 @@ export function chooseTimeout(g: GameState): { side: Side; decision: Choice<"tim
 
 /** With the lead, and few enough opposing timeouts, kneeling ends the game with no risk at all. */
 export function canKneelOut(g: GameState): boolean {
-  if (g.quarter < 4 || g.ot || g.down >= 4 || g.score[g.poss] <= g.score[other(g.poss)]) return false;
-  const snaps = 4 - g.down;
+  if (g.quarter < 4 || g.ot || g.down >= g.rules.downs || g.score[g.poss] <= g.score[other(g.poss)]) return false;
+  const snaps = g.rules.downs - g.down;
   return g.clock <= (snaps + 1) * 40 - g.timeouts[other(g.poss)] * 40 + 2 && g.clock < 125;
 }
 
 /** Give up a down to stop the clock. A spike needs about `rush` seconds to get off. */
 export function chooseSpike(g: GameState, rush: number): Choice<"spike" | "play on"> | null {
   const half = g.quarter === 2;
-  if (!g.running || g.down >= 4 || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
+  if (!g.running || g.down >= g.rules.downs || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
   const s: Stage = half ? { mode: "points", lead: 0, secs: g.clock, fgMid: kickRange(g, g.poss) } : winStage(g, g.poss);
   if (!half && s.lead > 0) return null;
-  const spike = stateValue(s, g.down + 1, g.dist, g.ballOn, rush + 2);
-  const on = stateValue(s, g.down, g.dist, g.ballOn, g.runoff);
+  const spike = stateValue(s, downOf(g) + 1, g.dist, g.ballOn, rush + 2);
+  const on = stateValue(s, downOf(g), g.dist, g.ballOn, g.runoff);
   const c = { options: ["spike" as const, "play on" as const], scores: [spike, on], choice: spike > on ? ("spike" as const) : ("play on" as const), why: spike > on ? "No timeouts left: a down is cheaper than the clock." : "There is time to run a play." };
   officeOf(g).last.spike = c;
   return c;
@@ -1056,7 +1115,7 @@ export interface CloseCall {
 export function chooseChallenge(g: GameState, r: CloseCall): Choice<"challenge" | "accept"> {
   const { offense: o, down, dist, ballOn, clock } = r.before;
   const now = winStage(g, r.team);
-  const stands = r.team === g.poss ? stateValue(now, g.down, g.dist, g.ballOn) : 1 - stateValue(winStage(g, g.poss), g.down, g.dist, g.ballOn);
+  const stands = r.team === g.poss ? stateValue(now, downOf(g), g.dist, g.ballOn) : 1 - stateValue(winStage(g, g.poss), downOf(g), g.dist, g.ballOn);
   const then = winStage(g, o, clock);
   let alt: number;
   if (r.altComplete && r.altYards >= dist && ballOn + r.altYards < 100) alt = firstDown(then, ballOn + r.altYards, 0, 6);

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { FastForward, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
-import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
+import { defKey } from "../gmPlayCatalog";
+import { defCallFor, defName, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
 import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
 import { clearSide, isSegment } from "../broadcast/director";
@@ -18,6 +19,7 @@ import { trickSetup } from "../plays/trickCalls";
 import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/coach";
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
+import { usePad } from "../shell/input";
 
 export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
 
@@ -109,6 +111,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  usePad((action) => {
+    if (action === "timeout") flow.current.callTimeout();
+  }, () => undefined);
+
   const teams = useMemo<[typeof g.home, typeof g.away]>(() => [g.home, g.away], [g]);
   const colors = useMemo(() => matchupColors(g.home, g.away), [g]);
   const stage = useMemo(() => ({ show: f.show, teams, colors }), [f.show, teams, colors]);
@@ -128,7 +134,24 @@ export function GameDay({ game, userSide, onDone }: Props) {
           <PlayField {...f.field} />
         </div>
 
-        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} clear={clearSide(ballX)} onSkip={f.skipShow} />
+        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
+
+        {userSide !== null && (
+          <button
+            type="button"
+            className="gd-timeout"
+            onClick={f.callTimeout}
+            disabled={!f.canTimeout}
+            aria-label={`Timeout, ${g.timeouts[userSide]} left${f.timeoutWhy ? `: ${f.timeoutWhy}` : ""}`}
+            title={`${f.timeoutWhy} (T)`}
+          >
+            <Timer size={16} aria-hidden="true" />
+            <span>Timeout</span>
+            <strong>{g.timeouts[userSide]}</strong>
+            <kbd className="gr-kbd">T</kbd>
+            {!f.canTimeout && <small>{f.timeoutWhy}</small>}
+          </button>
+        )}
 
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
@@ -179,7 +202,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
           )}
           {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
           {status === "final" && !replaying && <FinalCard g={g} view={view} stage={stage} doneRef={doneRef} onDone={onDone} />}
-          <Controls f={f} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
+          <Controls f={f} g={g} userSide={userSide} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
           <button type="button" className="gd-handle" onClick={wake} hidden={stripOpen} tabIndex={-1} aria-hidden="true"><SlidersHorizontal size={18} aria-hidden="true" /></button>
         </div>
 
@@ -250,7 +273,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 }
 
 /** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
-function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
+function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; g: GameState; userSide: 0 | 1 | null; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
   const { paused, status, replaying, simBlocked, settings } = f;
   return (
     <div className="gd-controls" data-open={open || undefined}>
@@ -288,7 +311,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
             <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
           </button>
           <button type="button" className={`btn btn-quiet${f.timeoutArmed ? " is-on" : ""}`} onClick={f.callTimeout} disabled={!f.canTimeout} aria-pressed={f.timeoutArmed} title={`${f.timeoutWhy} (T)`}>
-            <Timer size={16} aria-hidden="true" /> {f.timeoutArmed ? "Timeout set" : "Timeout"}
+            <Timer size={16} aria-hidden="true" /> Timeout ({g.timeouts[userSide ?? 0]})
           </button>
         </div>
         <div className="gd-group" role="group" aria-label="Screen">
@@ -327,6 +350,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
             ))}
           </span>
         </div>}
+        <div className="gd-pop-row"><span>Stadium sound</span><Seg label="Stadium sound" value={f.soundLevel} options={[["off", "Off"], ["low", "Low"], ["full", "Full"]]} onChange={f.setSoundLevel} /></div>
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
@@ -373,7 +397,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
     const out: PlayCounts = {};
     for (const r of g.plays) {
       if (r.spec.special || r.spec.outcome.kind === "penalty") continue;
-      const id = r.poss === userSide ? r.spec.playId : defPlays.find((p) => p.call.pkg === r.spec.def?.pkg && p.call.call === r.spec.def?.call && p.call.shell === r.spec.def?.shell)?.id;
+      const id = r.poss === userSide ? r.spec.playId : defPlays.find((p) => !!r.spec.def && defKey(p.call) === defKey(r.spec.def))?.id;
       if (!id) continue;
       const n = (out[id] ??= { n: 0, yards: 0 });
       n.n++;
@@ -387,7 +411,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
     const o = r.spec.outcome;
     const won = !!o.firstDown || !!o.touchdown || o.yards >= 5;
     const lost = o.yards <= 1 || o.kind === "interception" || !!o.recoveredByDefense;
-    return { off: { name: r.spec.playName ?? r.spec.off.concept }, def: { name: `${r.spec.def.call}, ${r.spec.def.shell}` }, result: r.text, good: won ? r.poss === userSide : lost ? r.poss !== userSide : undefined };
+    return { off: { name: r.spec.playName ?? r.spec.off.concept }, def: { name: defName(r.spec.def) }, result: r.text, good: won ? r.poss === userSide : lost ? r.poss !== userSide : undefined };
   }, [g, userSide, seen]);
   const past = useMemo(() => pastCalls(g, userSide), [g, userSide, seen]);
   const field = sit.phase === "play" ? `${dd} at ${spot(g, sit)}` : dd;

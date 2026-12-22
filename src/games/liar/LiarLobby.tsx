@@ -30,7 +30,7 @@ import {
   setLiarLobby,
   watchLiarLobby,
   type LiarLobbyState,
-} from "./liarLobby";
+} from "./liarRoom";
 import "../jeopardy/setup.css";
 import "../headbands/headbands.css";
 import "./liar.css";

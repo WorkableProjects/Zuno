@@ -2,10 +2,12 @@
 import { useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import { aiPick, athleticScore, combineLine, currentPick, draftOrder, draftPlayer, draftProgress, needProspects, pickKey, pickLabel, potentialGrade, rookieSalary, scout, scoutedRange, SCOUT_COST, teamNeeds, upcomingPicks } from "../gmDraft";
+import { autoOf } from "../gmAuto";
 import { OFFSEASON } from "../gmCareer";
 import { teamPlayers } from "../gmLeague";
 import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { fullName } from "../gmPlayers";
+import { gmUi } from "../gmUiSfx";
 import { POSITIONS, type Career, type Prospect } from "../gmTypes";
 import { director } from "./motion";
 import { Ask, Bar, Btn, Choice, Empty, Field, Flag, Mark, PlayerName, Portrait, Scroller, Slab, Title, useOpenPlayer, useShell } from "./parts";
@@ -25,7 +27,8 @@ export function DraftRoom({ start }: { start?: string }) {
   const [asking, setAsking] = useState<"pick" | "rest" | null>(null);
   const night = c.phase === "draft";
   const pk = currentPick(c);
-  const mineNow = !!pk && night && pk.owner === c.userTeam;
+  const theirs = autoOf(c).draft === "computer";
+  const mineNow = !!pk && night && pk.owner === c.userTeam && !theirs;
   const board = c.prospects.filter((pr) => pos === "All" || c.players[pr.playerId].pos === pos).filter((pr) => view !== "mine" || pr.starred).sort((a, b) => a.rank - b.rank).slice(0, 120);
   const chosen = c.prospects.find((p) => p.playerId === sel) ?? board[0];
   const needs = teamNeeds(c, c.userTeam);
@@ -42,13 +45,14 @@ export function DraftRoom({ start }: { start?: string }) {
     let shown: { id: number; team: number; label: string } | null = null;
     for (let guard = 0; guard < 300; guard++) {
       const p = currentPick(c);
-      if (!p || (stop !== "end" && p.owner === c.userTeam)) break;
+      if (!p || (stop !== "end" && p.owner === c.userTeam && !(theirs && (stop === "one" || !shown)))) break;
       const id = aiPick(c, p.owner);
       if (id === null) break;
       draftPlayer(c, id);
       shown = { id, team: p.owner, label: `Pick ${p.overall}` };
       if (stop === "one") break;
     }
+    if (shown) gmUi("pickIn");
     update(stop === "one" || !shown ? undefined : stop === "end" ? "The draft is complete." : "Your pick is up.");
     save();
     if (stop === "one" && shown) void scene(sceneFor.pick({ playerId: shown.id, line: "", big: shown.label, team: shown.team }, `${c.teams[shown.team].name} select ${fullName(c.players[shown.id])}.`, false));
@@ -57,6 +61,7 @@ export function DraftRoom({ start }: { start?: string }) {
     if (!chosen || !pk) return;
     const id = chosen.playerId, label = `Pick ${pk.overall}`;
     draftPlayer(c, id);
+    gmUi("pickIn");
     setAsking(null);
     setSel(null);
     update(`You drafted ${fullName(c.players[id])}.`);

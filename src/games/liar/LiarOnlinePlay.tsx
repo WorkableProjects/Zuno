@@ -12,7 +12,7 @@ import {
   type LiarLobbyState,
   type LiarMove,
   type LiarOnline,
-} from "./liarLobby";
+} from "./liarRoom";
 
 interface Props {
   code: string;
