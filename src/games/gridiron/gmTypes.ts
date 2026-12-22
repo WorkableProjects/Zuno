@@ -449,4 +449,6 @@ export interface Career {
   updatedAt: number;
   /** 7.0: optional. Missing on old saves and treated as the Pro defaults. */
   rules?: GameRules;
+  /** Present once God Mode has been enabled on this career. Optional for old saves. */
+  god?: import("./gmGod").GodState;
 }

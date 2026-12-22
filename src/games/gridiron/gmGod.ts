@@ -6,9 +6,9 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
-import { askingSalary, askingYears, clearHurt, hurtOf, packStats, PS_MAX, removeFromDepth, retire, seasonGoal, setInjury, teamName } from "./gmCareer";
+import { askingSalary, askingYears, hurtOf, packStats, PS_MAX, removeFromDepth, setInjury, teamName } from "./gmCareer";
 import { pickKey } from "./gmDraft";
-import { autoDepth, makeCoach, SLOT_POS, SLOT_STARTERS, teamPlayers } from "./gmLeague";
+import { autoDepth, makeCoach, SLOT_POS, SLOT_STARTERS, teamPlayers, teamRating } from "./gmLeague";
 import { addNews, endHoldout, ensureLiving, livingMoved, MAX_CAPTAINS } from "./gmLiving";
 import { HEIGHT_RANGE, WEIGHT_RANGE } from "./gmPhysique";
 import { ARCHETYPES, assignNumber, completePlayer, emptyStats, fullName, generatePlayer, makeContract, overall, OVR_WEIGHTS } from "./gmPlayers";
@@ -328,6 +328,27 @@ function setContract(d: Draft, p: Player, spec: ContractSpec) {
   forget(d, p.id);
 }
 
+function clearHurt(p: Player) {
+  const h = hurtOf(p);
+  if (!h) return;
+  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  (p as Player & { hurt?: null }).hurt = null;
+}
+
+function retirePlayer(c: Career, p: Player) {
+  if (p.teamId !== null) removeFromDepth(c.teams[p.teamId], p.id);
+  p.retired = true;
+  p.teamId = null;
+  p.ps = false;
+  p.contract = { years: [] };
+}
+
+function seasonGoal(c: Career): string {
+  const ratings = c.teams.map((t) => ({ id: t.id, rating: teamRating(t, c.players).ovr })).sort((a, b) => b.rating - a.rating);
+  const rank = ratings.findIndex((x) => x.id === c.userTeam);
+  return rank < 6 ? GOALS[0] : rank < 14 ? GOALS[1] : rank < 24 ? GOALS[2] : GOALS[3];
+}
+
 function heal(d: Draft, p: Player) {
   if (p.injury?.name === "Holdout") endHoldout(d.c, p);
   p.injury = null;
@@ -621,7 +642,7 @@ function run(d: Draft, e: GodEdit): string {
       if (p.retired) no(`${fullName(p)} has already retired.`);
       lift(d, p);
       p.teamId = was;
-      retire(c, p);
+      retirePlayer(c, p);
       p.ps = false;
       return `${fullName(p)} retires.`;
     }
@@ -837,6 +858,40 @@ function settle(d: Draft, before: Career) {
   for (const k of Object.keys(l.holdouts)) if (c.players[Number(k)]?.injury?.name !== "Holdout") delete l.holdouts[Number(k)];
 }
 
+function assertInvariant(c: Career) {
+  const seen = new Set<number>();
+  for (const [key, p] of Object.entries(c.players)) {
+    if (!Number.isFinite(p.id) || p.id !== Number(key) || seen.has(p.id)) no("The player ids are not unique.");
+    seen.add(p.id);
+    if (p.teamId !== null && (!c.teams[p.teamId] || p.teamId < 0 || p.teamId >= c.teams.length)) no("A player points at a team that doesn't exist.");
+    if (!Array.isArray(p.contract?.years)) no("A player has a damaged contract.");
+    for (const year of p.contract.years) {
+      if (!Number.isFinite(year.cap) || !Number.isFinite(year.guar) || year.cap < 0 || year.guar < 0 || year.guar > year.cap) no("A contract is damaged.");
+    }
+  }
+  for (const team of c.teams) {
+    const nums = new Set<number>();
+    for (const p of teamPlayers(team.id, c.players, true).filter((x) => !x.ps)) {
+      if (nums.has(p.num)) no(`${team.name} has two players with jersey ${p.num}.`);
+      nums.add(p.num);
+    }
+    for (const ids of Object.values(team.depth)) for (const id of ids ?? []) {
+      const p = c.players[id];
+      if (!p || p.teamId !== team.id || p.ps || p.retired) no(`${team.name}'s depth chart has a bad player.`);
+    }
+  }
+  for (const prospect of c.prospects) if (!c.players[prospect.playerId]) no("The draft has a prospect that doesn't exist.");
+  for (const pick of c.picks) if (!c.teams[pick.owner] || !c.teams[pick.orig]) no("A draft pick points at a damaged team.");
+  const finite = (value: unknown): boolean => {
+    if (typeof value === "number") return Number.isFinite(value);
+    if (Array.isArray(value)) return value.every(finite);
+    if (value && typeof value === "object") return Object.values(value).every(finite);
+    return true;
+  };
+  if (!finite(c)) no("An edit left a number that can't be saved.");
+  cleanGod(c);
+}
+
 /** A copy that shares only what edits never write to in place: players (copied when touched), games, stats and history. */
 function fork(c: Career): Career {
   const { players, schedule, seasonStats, history, recaps, customPlays, ...rest } = c;
@@ -851,12 +906,13 @@ export function applyEdits(c: Career, edits: readonly GodEdit[]): EditResult {
     ensureLiving(d.c);
     const said = edits.map((e, i) => { at = i; return run(d, e); });
     settle(d, c);
+    assertInvariant(d.c);
     if (d.c.god) d.c.god.edits += edits.filter((e) => !e.op.startsWith("god.")).length;
     return { ok: true, career: d.c, message: said.length === 1 ? said[0] : `${said.length} changes made.`, notes: d.notes };
   } catch (e) {
     if (e instanceof Refused) return { ok: false, reason: e.message, at };
     // Edits can come from files one day, so a malformed one is refused like any other.
-    if (e instanceof TypeError) return { ok: false, reason: "That edit is damaged and can't be read.", at };
+    if (e instanceof TypeError) return { ok: false, reason: `That edit is damaged and can't be read: ${e.message}`, at };
     throw e;
   }
 }

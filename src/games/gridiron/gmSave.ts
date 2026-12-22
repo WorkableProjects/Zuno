@@ -18,6 +18,7 @@ import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { GRIDIRON_SAVE_VERSION, GRIDIRON_TYPE, sanitizeCustomPlays, type CustomPlayRecord } from "../../game-files/schema/gridiron";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
 import { validateRules } from "./gmRules";
+import { cleanGod } from "./gmGod";
 
 const DB = "zuno-gridiron";
 const STORE = "saves";
@@ -35,6 +36,7 @@ export interface SlotInfo {
   label: string;
   updatedAt: number;
   colors: [string, string];
+  god?: boolean;
   year?: number;
   saveVersion?: number;
   /** Set when the slot holds data that could not be read. */
@@ -161,6 +163,7 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (!isObj(c.training)) c.training = { focus: "Balanced", intensity: "Normal" };
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
   c.rules = validateRules(isObj(c.rules) ? c.rules : undefined);
+  cleanGod(c);
 
   for (const p of Object.values(c.players)) {
     if (!isObj(p) || !POSITIONS.includes(p.pos)) return { ok: false, error: "The save has a damaged player." };
@@ -305,6 +308,7 @@ function infoOf(c: Career): SlotInfo {
     colors: t.colors,
     year: c.year,
     saveVersion: GRIDIRON_SAVE_VERSION,
+    god: c.god !== undefined,
   };
 }
 
