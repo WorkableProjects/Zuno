@@ -32,6 +32,10 @@ export class PlayRoom {
   }
   private fail(why: Error) {
     this.broken = true;
+    if (import.meta.env?.DEV) console.warn("Simulation stopped:", why.message);
+    this.drop(why);
+  }
+  private drop(why: Error) {
     for (const one of this.waiting.values()) {
       window.clearTimeout(one.timer);
       one.no(why);
@@ -60,7 +64,8 @@ export class PlayRoom {
   warm() {
     if (!this.broken && typeof Worker !== "undefined") this.start();
   }
+  /** Lets the worker go. Asking for another play starts a new one. */
   close() {
-    this.fail(new Error("The game is over."));
+    this.drop(new Error("The game is over."));
   }
 }

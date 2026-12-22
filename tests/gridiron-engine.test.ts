@@ -320,7 +320,7 @@ describe("scrimmage results", () => {
   });
 
   it("fourth down: gaining the line resets, failing turns the ball over at the real spot", () => {
-    const fourths = events.filter((e) => scrim(e) && e.b.down === 4 && ["run", "complete", "scramble", "sack", "incomplete"].includes(e.rec.spec.outcome.kind));
+    const fourths = events.filter((e) => scrim(e) && inPeriod(e) && e.b.down === 4 && ["run", "complete", "scramble", "sack", "incomplete"].includes(e.rec.spec.outcome.kind));
     expect(fourths.length).toBeGreaterThan(40);
     let ok = 0, fail = 0;
     for (const e of fourths) {
@@ -445,7 +445,7 @@ describe("penalties", () => {
   });
 
   it("goal-line penalties never push the ball into or past an end zone", () => {
-    const near = events.filter((e) => scrim(e) && e.rec.spec.outcome.kind === "penalty" && (e.b.ballOn >= 90 || e.b.ballOn <= 10));
+    const near = events.filter((e) => scrim(e) && inPeriod(e) && e.rec.spec.outcome.kind === "penalty" && (e.b.ballOn >= 90 || e.b.ballOn <= 10));
     expect(near.length).toBeGreaterThan(5);
     for (const e of near) checkPenalty(e);
   });
@@ -453,7 +453,7 @@ describe("penalties", () => {
 
 describe("turnovers, safeties and special teams", () => {
   it("interceptions hand over the ball in the receiver's frame, once", () => {
-    const list = ofKind("interception");
+    const list = ofKind("interception").filter(inPeriod); // at the end of a half the kickoff decides who has the ball
     expect(list.length).toBeGreaterThan(80);
     let sixes = 0;
     for (const e of list) {
@@ -646,7 +646,7 @@ describe("challenges", () => {
           expect(rv.down).toBe(before.down);
           expect(rv.dist).toBe(before.dist);
           expect(rv.ballOn).toBe(before.ballOn);
-          expect(rv.clock).toBe(before.clock);
+          expect(rv.clock).toBe(rec.clock); // the clock at the snap; it may have run since the play before
           expect(g.challenges[0] + g.challenges[1]).toBe(4); // an overturned call keeps the challenge
           // totals reflect only the surviving outcome
           const ts = g.team[before.poss];

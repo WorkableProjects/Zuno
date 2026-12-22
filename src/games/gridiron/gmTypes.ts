@@ -313,6 +313,10 @@ export interface PlayOutcome {
   safety?: boolean; // the offense was tackled (or fumbled) into its own end zone
   deflected?: boolean; // incomplete: broken up by a defender
   dropped?: boolean; // incomplete: the target dropped it
+  /** 6.0: who threw it, when it was not the quarterback spot. */
+  passerIdx?: number;
+  /** 6.0: the ball was live on the ground for real, so where it was recovered is where it was recovered. */
+  live?: boolean;
 }
 
 /** The ball always has exactly one of these states. Allowed changes are listed in gmBall.ts. */

@@ -23,6 +23,8 @@ export interface Field3DProps {
   paused: boolean;
   camera: FilmCamera;
   preset?: Preset;
+  /** Between plays: show how the last one ended instead of running it again. */
+  hold?: boolean;
   /** Routes on the grass before the snap. */
   routes: boolean;
   /** Down, distance and lines, or null between plays. */
@@ -142,7 +144,7 @@ export function Field3D(p: Field3DProps) {
   useEffect(() => {
     if (!ready || !p.film) return;
     player.current?.load(p.film, p.routes);
-    run.current = { t: 0, fired: 0, cued: 0, ended: false };
+    run.current = p.hold ? { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true } : { t: 0, fired: 0, cued: 0, ended: false };
     orbit.current = { yaw: 0, pitch: 0, zoom: 1 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.film, ready]);

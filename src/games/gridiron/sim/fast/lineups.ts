@@ -65,6 +65,14 @@ function taker(g: LineupGame, side: Side) {
   };
 }
 
+/** Any other group a game keeps asking for, worked out once until somebody is hurt. */
+export function keptUnit(g: LineupGame, key: string, make: () => Unit): Unit {
+  const { units } = cacheOf(g);
+  let u = units.get(key);
+  if (!u) units.set(key, (u = make()));
+  return u;
+}
+
 /** The eleven for a personnel grouping: QB, five linemen, back, receivers, tight ends, fullback. */
 export function offenseUnit(g: LineupGame, side: Side, per: Personnel): Unit {
   const units = cacheOf(g).units;
@@ -131,11 +139,23 @@ const lifts = (g: LineupGame, u: Unit, side: Side, rested: boolean): number[] =>
 /** `rested` leaves fatigue out: what a staff knows about its players before the game wears on them. */
 export function offRatingsOf(g: LineupGame, side: Side, per: Personnel, rested = false): OffRatings {
   const u = offenseUnit(g, side, per);
-  return offRatings(per, u.players.map(attrsOf), u.players[0]?.clutch, lifts(g, u, side, rested));
+  const { ratings } = cacheOf(g);
+  const key = `r${side}${per}`;
+  const hit = rested && ratings.get(key)?.off;
+  if (hit) return hit;
+  const r = offRatings(per, u.players.map(attrsOf), u.players[0]?.clutch, lifts(g, u, side, rested));
+  if (rested) ratings.set(key, { at: 0, off: r });
+  return r;
 }
 export function defRatingsOf(g: LineupGame, side: Side, pkg: DefPackage, rested = false): DefRatings {
   const u = defenseUnit(g, side, pkg);
-  return defRatings(pkg, teamOf(g, side).defBase, u.players.map(attrsOf), lifts(g, u, side, rested));
+  const { ratings } = cacheOf(g);
+  const key = `r${side}${pkg}`;
+  const hit = rested && ratings.get(key)?.def;
+  if (hit) return hit;
+  const r = defRatings(pkg, teamOf(g, side).defBase, u.players.map(attrsOf), lifts(g, u, side, rested));
+  if (rested) ratings.set(key, { at: 0, def: r });
+  return r;
 }
 const attrsOf = (p: Player) => p.attrs;
 /** The engine's own reading of both elevens for a snap, tired legs included. Read again every few plays, since fatigue builds slowly. */
