@@ -6,10 +6,13 @@
  *   v2 (saveVersion 2): adds `saveVersion` and an optional `customPlays` list. Career.version stays 1, so older
  *       builds can still read a v2 save and simply ignore the new fields.
  *   v3 (5.0): optional `negotiations`, `recaps`, injury `severity`/`hurtPenalty`, custom play `routes`.
+ *   v4 (6.0): every player has height, weight, abilities, focus and persona; optional `living` state.
  * `migrateCareer` upgrades anything older and fills defaults for missing optional fields.
  */
-import type { Career } from "./gmTypes";
+import { POSITIONS, type Career } from "./gmTypes";
 import { teamName } from "./gmCareer";
+import { ensureLiving } from "./gmLiving";
+import { completePlayer } from "./gmPlayers";
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { GRIDIRON_SAVE_VERSION, GRIDIRON_TYPE, sanitizeCustomPlays, type CustomPlayRecord } from "../../game-files/schema/gridiron";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
@@ -155,6 +158,12 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (typeof c.coachMode !== "boolean") c.coachMode = false;
   if (!isObj(c.training)) c.training = { focus: "Balanced", intensity: "Normal" };
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
+
+  for (const p of Object.values(c.players)) {
+    if (!isObj(p) || !POSITIONS.includes(p.pos)) return { ok: false, error: "The save has a damaged player." };
+    completePlayer(p);
+  }
+  ensureLiving(c);
 
   const cp = sanitizeCustomPlays(c.customPlays);
   c.customPlays = cp.plays;
