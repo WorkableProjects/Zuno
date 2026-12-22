@@ -31,7 +31,7 @@ export function BoxScore({ game, onClose }: { game: ScheduledGame; onClose: () =
     return (
       <section style={teamVars(c.teams[tid])}>
         <h3><Club team={c.teams[tid]} full /></h3>
-        {!list.length && <Empty>Player stats are kept for your games only.</Empty>}
+        {!list.length && <Empty>Player stats are kept for your games and the playoffs.</Empty>}
         {COLS.map(([name, keep, by, cols, max]) => {
           const rows = list.filter((x) => keep(x.s)).sort((a, b) => by(b.s) - by(a.s)).slice(0, max);
           return rows.length ? <table key={name} className="gx-table is-tight"><thead><tr><th>{name}</th>{cols.map(([l]) => <th key={l} className="is-n">{l}</th>)}</tr></thead><tbody>{rows.map(({ p, s }) => <tr key={p.id}><td><PlayerName p={p} /></td>{cols.map(([l, f]) => <td key={l} className="is-n">{f(s)}</td>)}</tr>)}</tbody></table> : null;

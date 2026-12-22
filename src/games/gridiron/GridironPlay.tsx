@@ -24,8 +24,10 @@ import { Gameday, WeekRecap, type Look } from "./shell/Gameday";
 import { Awards, Bracket, HallOfFame, Leaders, Records, Scores, Seasons, Standings } from "./shell/League";
 import { Market } from "./shell/Market";
 import { director, type SceneSpec } from "./shell/motion";
-import { parseRoute, sectionOf } from "./shell/nav";
+import { parseRoute, playoffsSet, sectionOf } from "./shell/nav";
 import { Btn, ShellCtx, Title, type ShellApi } from "./shell/parts";
+import { PlayoffBracket, PlayoffGames, PlayoffLeaders, Road } from "./shell/Playoffs";
+import { eventOf, loserOf, playoffGames, ROUND_TITLE, statusLine, teamsLeft } from "./shell/bracket";
 import { PlayerPage } from "./shell/PlayerPage";
 import { Injuries, RosterHome, Schemes, Squad, Upgrades } from "./shell/Roster";
 import { Saves } from "./shell/Saves";
@@ -42,6 +44,7 @@ import "./gridiron.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
 import "./shell/scenes.css";
+import "./shell/playoffs.css";
 
 /** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
 const loadGameDay = () => import("./screens/GameDay");
@@ -159,10 +162,12 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       return t[t.length - 2] === to ? t.slice(0, -1) : [...t.slice(-14), to];
     });
   }, []);
-  const go = useCallback((to: string) => {
+  const go = useCallback((want: string) => {
+    // The bracket moved out of League when the field was set. Its old address still leads there.
+    const to = parseRoute(want).id === "bracket" && playoffsSet(career) ? "playoffs" : want;
     if (dirtyRef.current && to !== routeRef.current) { setPending(to); gmUi("blocked"); }
     else { if (to !== routeRef.current) gmUi("tab"); move(to); }
-  }, [move]);
+  }, [move, career]);
   const closePlayer = useCallback(() => {
     setPlayer(null);
     const el = opener.current;
@@ -227,6 +232,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     if (isFired(career)) { gmUi("blocked"); flash("You've been let go. Start a new career from Save slots."); return; }
     work(() => {
       const learned = ensureLiving(career).nextNews;
+      const round = eventOf(career);
       const year = career.year, seasons = career.history.length, hall = career.hallOfFame.length;
       const message = advance(career);
       const scenes: SceneSpec[] = [];
@@ -235,6 +241,10 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       if (career.history.length > seasons) {
         const h = career.history[career.history.length - 1];
         if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); }
+        else if (h.champion !== null) {
+          const g = playoffGames(career).find((x) => x.round === "BOWL"), w = career.teams[h.champion];
+          if (g?.result) scenes.push(sceneFor.crowned({ champion: w.id, year: h.year, over: loserOf(g)!, score: `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` }, `${w.city} ${w.name}`));
+        }
         const label: Record<string, string> = { MVP: "Most Valuable Player", OPOY: "Offensive Player of the Year", DPOY: "Defensive Player of the Year", ROTY: "Rookie of the Year" };
         for (const k of ["MVP", "OPOY", "DPOY", "ROTY"]) {
           const a = h.awards[k];
@@ -252,7 +262,12 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
         if (isFired(career)) scenes.push(sceneFor.fired(career.coachName, me.name));
         to = isFired(career) ? "gameday" : `recap:${h.year}`;
       } else if (career.year > year) { scenes.push(sceneFor.season(career.year)); to = "gameday"; }
-      else if (parseRoute(routeRef.current).id === "weekrecap") to = "gameday";
+      else if (eventOf(career) && eventOf(career) !== round) {
+        // A new round opens with its own show, whether or not your club is in it.
+        const now = eventOf(career)!;
+        scenes.push(sceneFor.round(now, `${ROUND_TITLE[now]}. ${teamsLeft(career).length} teams left. ${statusLine(career, career.userTeam)}`));
+        to = round ? "gameday" : "playoffs";
+      } else if (parseRoute(routeRef.current).id === "weekrecap") to = "gameday";
       return { message, scenes, route: to };
     });
   }, [career, flash, work]);
@@ -332,6 +347,10 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     const { id, arg } = parseRoute(raw);
     switch (id) {
       case "weekrecap": return <WeekRecap />;
+      case "playoffs": return <PlayoffBracket />;
+      case "playoffgames": return <PlayoffGames key={arg} at={arg ? Number(arg) : undefined} />;
+      case "road": return <Road key={arg} at={arg ? Number(arg) : undefined} />;
+      case "playoffleaders": return <PlayoffLeaders />;
       case "week": return <Week />;
       case "practice": return <Practice />;
       case "plan": return <GamePlan />;

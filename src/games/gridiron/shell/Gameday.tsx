@@ -1,11 +1,12 @@
 /** Gameday: two clubs face to face, the season along the top, and the three things you can do right now. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
+import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, rosterLimit, userGame, userTeam, weekLabel } from "../gmCareer";
 import { teamRating } from "../gmLeague";
 import { ovr, shortName } from "../gmPlayers";
 import type { ScheduledGame, Team } from "../gmTypes";
 import { EASE, play, reducedMotion } from "./motion";
 import { Btn, CountUp, Mark, PlayerName, Portrait, Rating, useDeal, useHints, useShell, useTilt } from "./parts";
+import { PlayoffWeek } from "./Playoffs";
 import { Pic, type PicName } from "./Pic";
 import {
   advanceLabel, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, PHASE_HELP, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
@@ -18,6 +19,8 @@ export type Look = { team: Team; side: "left" | "right" } | null;
 export function Gameday({ onLook }: { onLook?: (t: Look) => void }) {
   const { c } = useGm();
   if (isFired(c)) return <Fired />;
+  // Out of it, or resting: the week still has games, and they lead.
+  if (c.phase === "playoffs" && !userGame(c)) return <PlayoffWeek />;
   return isOffseason(c) ? <Offseason /> : <Season key={`${c.year}-${c.week}`} onLook={onLook} />;
 }
 
@@ -77,11 +80,11 @@ function Strip({ games, at, now, onPick }: { games: ScheduledGame[]; at: number;
   );
 }
 
-function Matchup({ g }: { g: ScheduledGame }) {
+export function Matchup({ g, why }: { g: ScheduledGame; /** Said in place of what the game means to your club, when you are not in it. */ why?: string }) {
   const { c } = useGm();
   const away = c.teams[g.away], home = c.teams[g.home];
   const ra = useMemo(() => teamRating(away, c.players), [away, c]), rh = useMemo(() => teamRating(home, c.players), [home, c]);
-  const duel = useMemo(() => (g.result ? null : keyMatchup(c, g)), [c, g, g.result]);
+  const duel = useMemo(() => (g.result || why ? null : keyMatchup(c, g)), [c, g, g.result, why]);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = root.current;
@@ -114,7 +117,7 @@ function Matchup({ g }: { g: ScheduledGame }) {
       </div>
       {side(home, true)}
       <div className="gx-why">
-        <p>{whyItMatters(c, g)}</p>
+        <p>{why ?? whyItMatters(c, g)}</p>
         {duel && (
           <div className="gx-duel">
             <Portrait player={duel.mine} size={56} plate /><p><b>Key matchup</b><PlayerName p={duel.mine} short /> <Rating p={duel.mine} /> <i>against</i> <PlayerName p={duel.theirs} short /> <Rating p={duel.theirs} /></p><Portrait player={duel.theirs} size={56} plate />
@@ -140,16 +143,15 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
   const { c, go } = useGm();
   const { launch, advance, simWeek, openGame, busy } = useShell();
   const mineNow = !!g && g.week === c.week && g === thisWeekGames(c).find((x) => x.id === g.id);
-  const out = c.phase === "playoffs" && !thisWeekGames(c).some((x) => x.home === c.userTeam || x.away === c.userTeam);
   const bye = c.phase === "regular" && !thisWeekGames(c).some((x) => x.home === c.userTeam || x.away === c.userTeam);
   const sig = `${g?.id}|${!!g?.result}|${c.week}`;
   const root = useDeal(sig, 70);
   const side = g?.home === c.userTeam ? 0 : 1;
   const others = thisWeekGames(c).filter((x) => !x.result && x !== g).length;
   let cards;
-  if (out || bye) {
+  if (bye) {
     cards = <>
-      <ActionCard main pic="next" title="Advance" note={out ? "Your season is over. The playoffs go on." : "You have the week off."} onClick={advance} disabled={busy} />
+      <ActionCard main pic="next" title="Advance" note="You have the week off." onClick={advance} disabled={busy} />
       <ActionCard pic="watch" title="Watch" note={others ? `${plural(others, "other game")} this week` : "Every score from this week"} onClick={() => go("scores")} />
       <ActionCard pic="recap" title="Weekly recap" note="Every score, who starred and the talking points" onClick={() => go("weekrecap")} />
     </>;
@@ -272,7 +274,7 @@ export function WeekRecap() {
             {hurt.length > 0 && <li><b>Injuries</b>{hurt.map((i) => `${shortName(c.players[i.playerId])} (${plural(i.weeks, "week")})`).join(", ")}.</li>}
             {stories(c).filter((s) => s.kind === "trades" && s.unread).slice(0, 1).map((s) => <li key={s.id}><b>Trade desk</b>{s.title}.</li>)}
           </ul>
-          <div className="gx-row"><Btn small onClick={() => go("leaders")}>Stat races</Btn><Btn small onClick={() => go(c.phase === "playoffs" ? "bracket" : "league")}>{c.phase === "playoffs" ? "Bracket" : "Playoff picture"}</Btn></div>
+          <div className="gx-row"><Btn small onClick={() => go("leaders")}>Stat races</Btn><Btn small onClick={() => go(c.phase === "playoffs" ? "playoffs" : "league")}>{c.phase === "playoffs" ? "Bracket" : "Playoff picture"}</Btn></div>
         </section>
       </div>
     </div>

@@ -1,16 +1,19 @@
 /** League: standings, bracket, scores, leaders, awards, seasons, the Hall and the record book. */
 import { useMemo, useState } from "react";
 import { Eye } from "lucide-react";
-import { leaders, playoffSeedMap } from "../gmCareer";
+import { leaders, playoffField, playoffSeedMap } from "../gmCareer";
 import { computeStandings, CONF_NAMES, DIV_NAMES, divisionOrder, playoffSeeds, recordText } from "../gmLeague";
-import type { Player, ScheduledGame, StatLine } from "../gmTypes";
+import type { Player, StatLine } from "../gmTypes";
 import { Score } from "./Gameday";
 import { Btn, Choice, Club, Empty, Mark, PlayerName, Portrait, Scroller, Slab, Title, useClimb, useDeal, useOpenPlayer, useShell } from "./parts";
+import { playoffsSet } from "./nav";
+import { PlayoffBracket } from "./Playoffs";
 import { plural, roundLabel, table } from "./selectors";
 import { Trophy } from "./Scenes";
 import { teamVars } from "./theme";
 import { useGm } from "../screens/ui";
 
+const FIELD_NOTE: Record<number, string> = { 4: "Four teams in each conference make it.", 6: "Six teams in each conference make it and the top two seeds rest a week.", 7: "Seven teams in each conference make it and the top seed rests a week." };
 export function Standings() {
   const { c } = useGm();
   const st = table(c);
@@ -25,7 +28,7 @@ export function Standings() {
       <div className="gx-divs">{[0, 1, 2, 3].map((d) => <Division key={`${conf}${d}`} conf={conf} d={d} seeds={seeds} order={divisionOrder(conf, d, c.teams, st, c.schedule, c.seed)} />)}</div>
       <ul className="gx-legend" aria-label="Legend">
         <li><b className="gx-seed">1</b>Playoff seed. {Object.keys(seeds).length ? "Teams without a number are outside the field." : "Seeds show from week 11."}</li>
-        <li>Ties break by head to head, division record, common games, conference record, then points. Seven teams in each conference make it and the top seed rests a week.</li>
+        <li>Ties break by head to head, division record, common games, conference record, then points. {FIELD_NOTE[playoffField(c)]}</li>
       </ul>
     </div>
   );
@@ -49,43 +52,16 @@ function Division({ conf, d, seeds, order }: { conf: number; d: number; seeds: R
   );
 }
 
-const ROUNDS: Array<[NonNullable<ScheduledGame["round"]>, string]> = [["WC", "Wild Card"], ["DIV", "Divisional"], ["CONF", "Conference"], ["BOWL", "Zuno Bowl"]];
 export function Bracket() {
   const { c } = useGm();
-  const { openGame } = useShell();
-  const st = computeStandings(c.teams, c.schedule);
-  const seeds = [0, 1].map((x) => playoffSeeds(x, c.teams, st, c.schedule, c.seed));
-  const set = c.schedule.some((g) => g.round);
-  const root = useDeal("", 70);
-  const bowl = c.schedule.find((g) => g.round === "BOWL");
-  const champ = bowl?.result ? c.teams[bowl.result.score[0] > bowl.result.score[1] ? bowl.home : bowl.away] : null;
-  if (!set) return (
+  const st = computeStandings(c.teams, c.schedule), field = playoffField(c);
+  const seeds = [0, 1].map((x) => playoffSeeds(x, c.teams, st, c.schedule, c.seed).slice(0, field));
+  // Once the field is set this is the playoffs section's own bracket.
+  if (playoffsSet(c)) return <PlayoffBracket />;
+  return (
     <div className="gx-page"><Title>Playoff picture</Title>
       <p className="gx-lead">{c.schedule.some((g) => g.result) ? "If the season ended today, these teams would be in." : "The bracket is set after week 18. For now every team has the same chance."}</p>
-      <div className="gx-two">{[0, 1].map((x) => <Slab key={x} title={CONF_NAMES[x]}><ol className="gx-field7">{seeds[x].map((id, i) => <li key={id} className={id === c.userTeam ? "is-you" : ""}><b className="gx-seed">{i + 1}</b><Club team={c.teams[id]} full size={34} /><span>{recordText(st[id])}{i === 0 ? ", rests a week" : ""}</span></li>)}</ol></Slab>)}</div></div>
-  );
-  return (
-    <div className="gx-page" ref={root}>
-      <Title>{c.year} playoffs</Title>
-      <Scroller label="Playoff bracket">
-        <div className="gx-bracket">
-          {ROUNDS.map(([r, label], ri) => { const games = c.schedule.filter((g) => g.round === r).sort((a, b) => c.teams[a.home].conf - c.teams[b.home].conf || a.id - b.id); return (
-            <div key={r} className={`gx-round is-${r}`}><h2>{label}</h2>
-              <div>{games.map((g) => {
-                const mine = g.home === c.userTeam || g.away === c.userTeam;
-                const w = g.result ? (g.result.score[0] > g.result.score[1] ? g.home : g.away) : null;
-                return (
-                  <button key={g.id} type="button" data-deal className={`gx-tie${mine ? " is-mine" : ""}`} disabled={!g.result} onClick={() => openGame(g)} aria-label={`${mine ? "Your game. " : ""}${c.teams[g.away].name} at ${c.teams[g.home].name}${g.result ? `, final ${g.result.score[1]} to ${g.result.score[0]}. Open box score` : ", not played yet"}`}>
-                    {[g.away, g.home].map((id, i) => { const s = seeds[c.teams[id].conf].indexOf(id) + 1; return <span key={id} style={teamVars(c.teams[id])} className={w === id ? "is-win" : w !== null ? "is-out" : ""}><i>{s > 0 ? s : ""}</i><Mark team={c.teams[id]} size={30} /><b>{c.teams[id].abbr}</b><strong>{g.result ? g.result.score[i === 0 ? 1 : 0] : ""}</strong></span>; })}
-                  </button>);
-              })}
-              {!games.length && Array.from({ length: [6, 4, 2, 1][ri] }, (_, i) => <span key={i} className="gx-tie is-empty">To be decided</span>)}</div>
-            </div>); })}
-          <div className="gx-round is-champ"><h2>Champion</h2><div>{champ ? <div className="gx-champ" data-deal style={teamVars(champ)}><Trophy size={150} /><Mark team={champ} size={84} /><b>{champ.name}</b></div> : <span className="gx-tie is-empty">To be decided</span>}</div></div>
-        </div>
-      </Scroller>
-      <p className="gx-dim">Open a finished game for its box score. The number beside a team is its seed.</p>
-    </div>
+      <div className="gx-two">{[0, 1].map((x) => <Slab key={x} title={CONF_NAMES[x]}><ol className="gx-field7">{seeds[x].map((id, i) => <li key={id} className={id === c.userTeam ? "is-you" : ""}><b className="gx-seed">{i + 1}</b><Club team={c.teams[id]} full size={34} /><span>{recordText(st[id])}{i < (field === 7 ? 1 : field === 6 ? 2 : 0) ? ", rests a week" : ""}</span></li>)}</ol></Slab>)}</div></div>
   );
 }
 

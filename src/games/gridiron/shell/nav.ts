@@ -1,11 +1,21 @@
 /** Where every screen lives. A route is a screen id with an optional argument after a colon, such as "recap:2027". */
-export type Section = "gameday" | "week" | "roster" | "league" | "coach" | "god";
-export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"], ["god", "God"]];
+import type { Career } from "../gmTypes";
+
+export type Section = "gameday" | "playoffs" | "week" | "roster" | "league" | "coach" | "god";
+export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["playoffs", "Playoffs"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"], ["god", "God"]];
+/** The field is drawn. It stays on the books through the offseason that follows, until the next schedule replaces it. */
+export const playoffsSet = (c: Pick<Career, "schedule">) => c.schedule.some((g) => g.round);
+/** Tabs on show now: Playoffs only once the field is set, God only with God Mode on. */
+export const visibleSections = (god = false, playoffs = false) => SECTIONS.filter(([id]) => (id !== "god" || god) && (id !== "playoffs" || playoffs));
 
 export interface ScreenDef { section: Section; title: string; /** Shorter label for the sub-navigation. */ nav?: string; hidden?: boolean }
 export const SCREENS: Record<string, ScreenDef> = {
   gameday: { section: "gameday", title: "Gameday", nav: "Matchup" },
   weekrecap: { section: "gameday", title: "Weekly recap", nav: "Weekly recap" },
+  playoffs: { section: "playoffs", title: "Playoffs", nav: "Bracket" },
+  playoffgames: { section: "playoffs", title: "Playoff games", nav: "Games" },
+  road: { section: "playoffs", title: "Path to the Zuno Bowl", nav: "Path" },
+  playoffleaders: { section: "playoffs", title: "Playoff leaders", nav: "Leaders" },
   week: { section: "week", title: "This week", nav: "This week" },
   practice: { section: "week", title: "Practice", nav: "Practice" },
   plan: { section: "week", title: "Game plan", nav: "Game plan" },
@@ -20,7 +30,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   draft: { section: "roster", title: "Scouting and draft", nav: "Draft" },
   schemes: { section: "roster", title: "Schemes", nav: "Schemes" },
   league: { section: "league", title: "Standings", nav: "Standings" },
-  bracket: { section: "league", title: "Playoff bracket", nav: "Bracket" },
+  bracket: { section: "league", title: "Playoff picture", nav: "Playoff picture" },
   scores: { section: "league", title: "Scores", nav: "Scores" },
   leaders: { section: "league", title: "Stat leaders", nav: "Leaders" },
   awards: { section: "league", title: "Awards", nav: "Awards" },
@@ -46,9 +56,11 @@ export function parseRoute(raw: string): Route {
 export const sectionOf = (id: string): Section => SCREENS[id]?.section ?? "gameday";
 export const sectionIndex = (s: Section) => SECTIONS.findIndex(([x]) => x === s);
 export const screensIn = (s: Section) => Object.entries(SCREENS).filter(([, d]) => d.section === s && !d.hidden);
+/** Screens a list may offer now. Once the field is set the playoff picture gives way to the bracket. */
+export const screenOffered = (id: string, playoffs: boolean) => !SCREENS[id].hidden && (SCREENS[id].section === "playoffs" ? playoffs : id !== "bracket" || !playoffs);
 /** The section reached with Q (-1) or E (+1). It stops at both ends. */
-export const stepSection = (s: Section, dir: 1 | -1, god = false): Section => {
-  const visible = SECTIONS.filter(([id]) => id !== "god" || god);
+export const stepSection = (s: Section, dir: 1 | -1, god = false, playoffs = false): Section => {
+  const visible = visibleSections(god, playoffs);
   const at = visible.findIndex(([id]) => id === s);
   return visible[Math.max(0, Math.min(visible.length - 1, at + dir))][0];
 };

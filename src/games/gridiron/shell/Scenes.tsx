@@ -5,6 +5,7 @@ import type { Career, Player, Team } from "../gmTypes";
 import { gmUi, sceneCue } from "../gmUiSfx";
 import { director, EASE, play, type RunningScene, type SceneSpec } from "./motion";
 import { Mark, Portrait, Rating } from "./parts";
+import { CrownScene, crownScene, RoundScene, roundScene, type CrownSceneData, type RoundSceneData } from "./RoundScene";
 import { teamVars } from "./theme";
 
 export interface TradeSceneData { give: string[]; get: string[]; givePlayers: number[]; getPlayers: number[]; other: number; giveValue: number; getValue: number }
@@ -27,6 +28,8 @@ export const sceneFor = {
   kickoff: (away: number, home: number, summary: string): SceneSpec => ({ id: "kickoff", full: 1700, summary, data: { away, home } }),
   upgrade: (d: GrowSceneData, summary: string): SceneSpec => ({ id: "upgrade", full: 1600, summary, data: d }),
   ability: (d: PersonSceneData, summary: string): SceneSpec => ({ id: "ability", full: 2400, summary, data: d }),
+  round: roundScene,
+  crowned: crownScene,
 };
 
 // ---------------------------------------------------------------------------
@@ -169,6 +172,8 @@ function Body({ s, c }: { s: RunningScene; c: Career }) {
       const d = s.data as PersonSceneData, p = c.players[d.playerId];
       return wrap(p && <div className="gx-sc-up"><Portrait player={p} size={220} mood="pleased" /><div className="gx-sc-badge"><i data-in="fade 0 900" /><b data-in={`grow ${at(900)} 420`}>{d.big?.slice(0, 1)}</b></div><div className="gx-sc-name"><h2>{d.big}</h2><p>{d.line}</p></div></div>);
     }
+    case "round-WC": case "round-DIV": case "round-CONF": case "round-BOWL": return wrap(<RoundScene d={s.data as RoundSceneData} c={c} at={at} still={s.still} />);
+    case "crowned": return wrap(<CrownScene d={s.data as CrownSceneData} c={c} at={at} still={s.still} />);
     default: return wrap(<h2>{s.summary}</h2>);
   }
 }

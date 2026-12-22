@@ -1,6 +1,6 @@
 /** The frame around every menu screen: tabs, the place behind them, the ticker, the key strip, the finder, news and options. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
+import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Medal, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
 import { capSpace, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
 import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
@@ -8,7 +8,9 @@ import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
 import { moveFocus, PAD_KEYS, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
-import { parseRoute, SCREENS, SECTIONS, screensIn, sectionOf, travel, type Section } from "./nav";
+import { parseRoute, playoffsSet, screenOffered, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, visibleSections, type Section } from "./nav";
+import { EventBand, EventScenery } from "./EventDress";
+import { eventOf, playoffHeadlines } from "./bracket";
 import { Ask, Btn, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
 import { advanceLabel, cash, findPeople, findTeams, headlines, oppOf, focusGame, recordOf, roundLabel, type Finding, type Headline } from "./selectors";
 import { NewsCenter } from "./News";
@@ -16,8 +18,8 @@ import { backdropChoice, setBackdropChoice } from "./stillness";
 import { useGm } from "../screens/ui";
 import { applyEdit, become } from "../gmGod";
 
-export const SPOT: Record<Section, Spot> = { gameday: "midfield", week: "tunnel", roster: "locker", league: "high", coach: "press", god: "press" };
-const TAB_ICON = { gameday: Shield, week: CalendarDays, roster: Users, league: Trophy, coach: ClipboardList, god: Settings };
+export const SPOT: Record<Section, Spot> = { gameday: "midfield", playoffs: "high", week: "tunnel", roster: "locker", league: "high", coach: "press", god: "press" };
+const TAB_ICON = { gameday: Shield, playoffs: Medal, week: CalendarDays, roster: Users, league: Trophy, coach: ClipboardList, god: Settings };
 
 export interface SaveView { label: string; status: "saved" | "unsaved" | "saving" | "error"; save: () => void; exportFile: () => void; slots: () => void; quit: () => void }
 interface Props {
@@ -89,11 +91,8 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
 
   const goTab = useCallback((s: Section) => { if (s !== section || player !== null) navigate(s); }, [navigate, section, player]);
   const step = useCallback((d: 1 | -1) => {
-    const visible = SECTIONS.filter(([id]) => id !== "god" || c.god?.on);
-    const at = visible.findIndex(([id]) => id === section);
-    const next = visible[Math.max(0, Math.min(visible.length - 1, at + d))];
-    if (next) goTab(next[0]);
-  }, [goTab, section, c.god?.on]);
+    goTab(stepSection(section, d, !!c.god?.on, playoffsSet(c)));
+  }, [goTab, section, c, c.god?.on]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -128,12 +127,15 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const strip: Hint[] = [["Q", "Previous tab"], ["E", "Next tab"], ["Enter", "Select"], ["Esc", player !== null ? "Close player" : id === section ? "Matchup" : "Back"], ...hints, ["N", "News"], ["Ctrl K", "Find"]];
   const k = rosterCounts(c, t.id);
   const space = capSpace(c, t.id);
+  // A playoff week dresses the whole frame. In the offseason only the Playoffs tab keeps the bowl's colours.
+  const event = eventOf(c) ?? (section === "playoffs" && playoffsSet(c) ? "BOWL" : null);
   const titles = useMemo(() => c.trophies.filter((x) => /Zuno Bowl/.test(x.title)).map((x) => x.year), [c, c.trophies.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = useMemo(() => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a)).slice(0, 7).map((p) => ({ name: p.last, num: p.num })), [c, c.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="gx" data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} inert={launching || undefined}>
+    <div className="gx" data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} data-event={event ?? undefined} inert={launching || undefined}>
       <Backdrop spot={SPOT[section]} team={t} against={section === "gameday" ? against : null} banners={titles} names={names} live={!still} away={against?.team} flight={flight} />
+      {event && <EventScenery event={event} c={c} quiet={section !== "gameday" && section !== "playoffs"} />}
       <HintCtx.Provider value={setHints}>
         <header className="gx-top">
           <div className="gx-id">
@@ -150,6 +152,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
             <button type="button" className={`gx-ico${save.status === "error" ? " is-bad" : ""}`} onClick={() => setGear(true)} aria-label={`Options. ${save.label}`}><Settings size={20} aria-hidden="true" /></button>
           </div>
         </header>
+        {event && <EventBand event={event} c={c} here={section === "playoffs"} onOpen={() => goTab("playoffs")} />}
         <SubNav route={id} navigate={navigate} hidden={player !== null} />
         <div className="gx-stage" ref={stage} aria-busy={busy}>
           <div ref={ghosts} aria-hidden="true" inert />
@@ -192,7 +195,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
   const slab = useRef<HTMLSpanElement>(null);
   const was = useRef<DOMRect | null>(null);
   const { c } = useGm();
-  const visible = SECTIONS.filter(([id]) => id !== "god" || c.god?.on);
+  const visible = visibleSections(!!c.god?.on, playoffsSet(c));
   // The selection slab slides from the old tab to the new one.
   useLayoutEffect(() => {
     const on = root.current?.querySelector<HTMLElement>("[aria-current]");
@@ -206,9 +209,9 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { place(); was.current = s.getBoundingClientRect(); }) : null;
     if (root.current) ro?.observe(root.current);
     return () => ro?.disconnect();
-  }, [section]);
+  }, [section, visible.length]);
   return (
-    <nav ref={root} className={phone ? "gx-tabs is-phone" : "gx-tabs"} aria-label={phone ? "Sections, bottom bar" : "Sections"}>
+    <nav ref={root} data-n={visible.length} className={phone ? "gx-tabs is-phone" : "gx-tabs"} aria-label={phone ? "Sections, bottom bar" : "Sections"}>
       {!phone && <kbd aria-hidden="true">{pad ? "LB" : "Q"}</kbd>}
       <div className="gx-tabs-row">
         <span ref={slab} className="gx-tab-slab" aria-hidden="true" />
@@ -229,7 +232,9 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
 }
 
 function SubNav({ route, navigate, hidden }: { route: string; navigate: (to: string) => void; hidden: boolean }) {
-  const list = screensIn(sectionOf(route));
+  const { c } = useGm();
+  const set = playoffsSet(c);
+  const list = screensIn(sectionOf(route)).filter(([id]) => id === route || screenOffered(id, set));
   const root = useRef<HTMLElement>(null);
   useEffect(() => { const el = root.current, on = el?.querySelector<HTMLElement>("[aria-current]"); if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }, [route]);
   if (list.length < 2) return <div className="gx-sub" />;
@@ -241,7 +246,7 @@ function SubNav({ route, navigate, hidden }: { route: string; navigate: (to: str
 }
 
 function Ticker({ c, onNews, breaking }: { c: Career; onNews: () => void; breaking: Props["breaking"] }) {
-  const list = useMemo<Headline[]>(() => headlines(c), [c, c.updatedAt, c.week, c.phase, c.inbox[0]?.id, c.inbox.filter((m) => !m.read).length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo<Headline[]>(() => [...playoffHeadlines(c), ...headlines(c)], [c, c.updatedAt, c.week, c.phase, c.inbox[0]?.id, c.inbox.filter((m) => !m.read).length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [paused, setPaused] = useState(false);
   const [still, setStill] = useState(false);
   const [i, setI] = useState(0);
@@ -354,7 +359,7 @@ export function Finder({ onClose, navigate, save }: { onClose: () => void; navig
   const [at, setAt] = useState(0);
   const list = useMemo<Finding[]>(() => {
     const n = q.trim().toLowerCase();
-    const screens: Finding[] = Object.entries(SCREENS).filter(([, d]) => !d.hidden).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
+    const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c))).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
     const adv: Finding = { id: "a-adv", kind: "Action", label: advanceLabel(c), note: "Plays what is left and moves on", run: { action: "advance" } };
     const all = [...screens, adv, ...ACTIONS];
     if (!n) return all.slice(0, 9);

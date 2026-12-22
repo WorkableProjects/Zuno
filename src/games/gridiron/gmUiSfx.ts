@@ -347,5 +347,5 @@ export function answerCue(message?: string): GmUi | null {
 }
 
 /** Scenes with a cue of their own. Trades, signings and picks sound when they happen; kickoff belongs to the stadium. */
-const SCENES: Record<string, GmUi> = { title: "title", award: "award", hall: "award", ability: "badge", upgrade: "upgrade", hired: "sign", season: "enter", fired: "fired" };
+const SCENES: Record<string, GmUi> = { title: "title", award: "award", hall: "award", ability: "badge", upgrade: "upgrade", hired: "sign", season: "enter", fired: "fired", "round-WC": "enter", "round-DIV": "enter", "round-CONF": "award", "round-BOWL": "title", crowned: "title" };
 export const sceneCue = (id: string): GmUi | null => SCENES[id] ?? null;

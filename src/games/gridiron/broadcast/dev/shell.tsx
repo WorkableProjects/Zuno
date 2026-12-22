@@ -1,0 +1,35 @@
+/**
+ * Dev page: the real game with a career already in the playoffs. It overwrites save slot 1 of the dev server's own origin.
+ *   ?round=WC|DIV|CONF|BOWL|OVER   how far the season has gone (OVER is the day after Zuno Bowl)
+ *   ?who=alive|out|missed|bye|bowl|champion   which club is yours   ?teams=8|12|14   ?seed=   ?done=1 plays this week's other games
+ */
+import { createRoot } from "react-dom/client";
+import "../../../../styles/tokens.css";
+import "../../../../styles/base.css";
+import "../../../../styles/themes.css";
+import "../../../../styles/a11y.css";
+import { blankGridironFile } from "../../../../game-files/schema/gridiron";
+import { advance, newCareer, simWeek } from "../../gmCareer";
+import { DEFAULT_RULES } from "../../gmRules";
+import { saveCareer } from "../../gmSave";
+import { GridironPlay } from "../../GridironPlay";
+import { bracketOf, eventOf, standingOf, teamsLeft } from "../../shell/bracket";
+
+const q = new URLSearchParams(location.search);
+const want = q.get("round") ?? "WC", who = q.get("who") ?? "alive";
+const c = newCareer({ seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14) } });
+while (c.phase === "regular" || (c.phase === "playoffs" && eventOf(c) !== want)) advance(c);
+const b = bracketOf(c)!, left = teamsLeft(c, b), all = c.teams.map((t) => t.id);
+const pick = {
+  alive: () => left.find((id) => c.schedule.some((g) => g.week === c.week && g.round && !g.result && (g.home === id || g.away === id))) ?? left[0],
+  bowl: () => left[0],
+  champion: () => all.find((id) => standingOf(c, id, b).state === "champion"),
+  out: () => all.filter((id) => standingOf(c, id, b).state === "out").pop(),
+  missed: () => all.find((id) => !b.seeds[id]),
+  bye: () => all.find((id) => b.seeds[id] === 1),
+}[who]?.();
+if (pick !== undefined) c.userTeam = pick;
+if (q.has("done")) simWeek(c, true);
+await saveCareer(c);
+createRoot(document.getElementById("root")!).render(<GridironPlay file={blankGridironFile()} onExit={() => undefined} />);
+document.title = "ready";
