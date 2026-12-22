@@ -305,6 +305,11 @@ function Options({ save, onClose, c, still, setStill }: { save: SaveView; onClos
       </div>
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
+      <details className="gx-dim">
+        <summary>Credits</summary>
+        <p>Player model: <a href="https://polyfork.dev/asset/gridiron-player-9d4168" target="_blank" rel="noreferrer">Gridiron Player by Polyfork</a>, recoloured. Football model: <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noreferrer">American Football by vinish.dev</a>. Both are used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+        <p>Physics: Jolt Physics (MIT). 3D: three.js (MIT). Typeface: Saira (SIL Open Font License).</p>
+      </details>
     </Sheet>
   );
 }

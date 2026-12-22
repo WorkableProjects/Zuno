@@ -29,7 +29,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, resultOf, type Tone } from "./situation";
-import { conditions, themeFor } from "./themes";
+import { conditions, fieldMarks, themeFor } from "./themes";
 import { useLeagueScores } from "./useLeagueScores";
 import { useOnAir } from "./useOnAir";
 import { gameTime, snapView, type View } from "./view";
@@ -736,6 +736,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const eligible = !plan || hidden ? [] : plan.players.flatMap((p, index) => (index >= 6 && p.job.do === "route" ? [{ index, kind: "receiver" as const, label: "XYABR"[index - 6] ?? "X" }] : []));
     return [...(mine ? [{ index: mine.index, kind: "star" as const }] : []), ...eligible];
   }, [showing3.of, plan, replaying, auto, animDone, coaching, userSide, c.userTeam, g]);
+  const painted = useMemo(() => fieldMarks(theme), [theme]);
   const losYd = spec ? (spec.dir > 0 ? 10 + spec.los : 110 - spec.los) : liveLines ? los : null;
   const firstYd = spec ? (spec.special ? null : spec.dir > 0 ? 10 + spec.firstDownAt : 110 - spec.firstDownAt) : liveLines ? (dir > 0 ? 10 + Math.min(100, seen.ballOn + seen.dist) : 110 - Math.min(100, seen.ballOn + seen.dist)) : null;
   const way = spec ? spec.dir : dir;
@@ -752,7 +753,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     filmed: shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
       home, away, weather, time: timeOfDay, camera: replaying ? replayCamera : auto || reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
-      situation, offense: offTeam === g.home ? 0 : 1, marks,
+      situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint },
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,

@@ -1061,7 +1061,7 @@ function kickoff(g: GameState, onside: boolean, forced?: PlayResult): PlayRecord
   if (real) {
     const k2 = real.kick!;
     const who = kicker ? shortName(kicker) : teamOf(g, k).abbr;
-    const dist = Math.max(1, Math.round(onside ? real.spot - from : Math.max(k2.land, from + 1) - from));
+    const dist = Math.max(1, Math.round(onside ? real.spot - from : (k2.touchback && k2.land < 90 ? 102 : Math.max(k2.land, from + 1)) - from));
     kickerKeeps = real.carrier >= 0 && real.carrier < 11;
     const keeperScores = kickerKeeps && real.end === "touchdown";
     if (kickerKeeps) keepAt = clamp(Math.round(real.spot), 1, 99);
@@ -1070,7 +1070,7 @@ function kickoff(g: GameState, onside: boolean, forced?: PlayResult): PlayRecord
     const man = real.carrier >= 11 ? g.players[ctx.defIds[real.carrier - 11]] : undefined;
     out = { kind: "kickoff", yards: dist, kickDistance: dist, touchback: k2.touchback || undefined, returnYards: k2.touchback || kickerKeeps ? 0 : recvBall - caught, touchdown: recvBall >= 100 || undefined, recoveredByDefense: onside ? !kickerKeeps : undefined };
     text = onside ? `Onside kick by ${who}${kickerKeeps ? ", RECOVERED by the kicking team!" : ", recovered by the receiving team"}`
-      : `${who} kicks ${dist} yards${k2.touchback ? ", touchback" : kickerKeeps ? `, fumbled on the return and RECOVERED by ${teamOf(g, k).abbr}` : `, ${man ? shortName(man) : "returned"} returns ${recvBall - caught} yards${recvBall >= 100 ? " for a TOUCHDOWN" : ` to the ${yardLine(recvBall)}`}`}`;
+      : `${who} kicks ${dist} yards${k2.touchback ? ", touchback" : kickerKeeps ? `, fumbled on the return and RECOVERED by ${teamOf(g, k).abbr}` : `, ${man ? shortName(man) : "returned"} returns ${yardText(recvBall - caught)}${recvBall >= 100 ? " for a TOUCHDOWN" : ` to the ${yardLine(recvBall)}`}`}`;
     if (keeperScores) keepAt = 99;
     if (recvBall >= 100 && real.carrier >= 11) stat(g, ctx.defIds[real.carrier - 11]).defTd++;
     g.clock = Math.max(0, g.clock - (k2.touchback ? 0 : clamp(Math.round(real.seconds - 4), 1, 14)));
@@ -1146,7 +1146,7 @@ function punt(g: GameState, why?: string, forced?: PlayResult): PlayRecord {
   if (real) {
     const k2 = real.kick!;
     const who = p ? shortName(p) : "Punt";
-    const at = Math.round(k2.land || real.spot);
+    const at = k2.touchback && k2.land < 90 ? 101 : Math.round(k2.land || real.spot);
     dist = Math.max(0, at - g.ballOn);
     recvBall = k2.touchback ? 20 : real.end === "touchdown" ? 100 : clamp(Math.round(100 - real.spot), 1, 99);
     const man = real.carrier >= 11 ? g.players[ctx.defIds[real.carrier - 11]] : undefined;
@@ -1155,7 +1155,7 @@ function punt(g: GameState, why?: string, forced?: PlayResult): PlayRecord {
     const ret = recvBall - (100 - at);
     out = { kind: "punt", yards: dist, kickDistance: dist, touchback: k2.touchback || undefined, returnYards: k2.touchback || k2.fair || k2.downed ? 0 : ret, touchdown: recvBall >= 100 || undefined };
     text = k2.blocked >= 11 ? `${who} punt BLOCKED by ${shortName(g.players[ctx.defIds[k2.blocked - 11]])}${recvBall >= 100 ? ", returned for a TOUCHDOWN" : ""}`
-      : `${who} punts ${dist} yards${k2.touchback ? ", touchback" : k2.fair ? `, fair catch by ${man ? shortName(man) : "the returner"}` : k2.downed ? `, downed at the ${yardLine(recvBall)}` : kept >= 0 ? `, ${k2.muffed ? "muffed" : "fumbled"} and RECOVERED by ${teamOf(g, k).abbr}` : real.end === "out" ? ", out of bounds" : `, ${man ? shortName(man) : "returned"} returns ${ret} yards${recvBall >= 100 ? " for a TOUCHDOWN" : ""}`}`;
+      : `${who} punts ${dist} yards${k2.touchback ? ", touchback" : k2.fair ? `, fair catch by ${man ? shortName(man) : "the returner"}` : k2.downed ? `, downed at the ${yardLine(recvBall)}` : kept >= 0 ? `, ${k2.muffed ? "muffed" : "fumbled"} and RECOVERED by ${teamOf(g, k).abbr}` : real.end === "out" ? ", out of bounds" : `, ${man ? shortName(man) : "returned"} returns ${yardText(ret)}${recvBall >= 100 ? " for a TOUCHDOWN" : ""}`}`;
     if (recvBall >= 100 && real.carrier >= 11) stat(g, ctx.defIds[real.carrier - 11]).defTd++;
   } else if (land >= 100) {
     if (rand(g) < 0.25 && g.ballOn > 50) {

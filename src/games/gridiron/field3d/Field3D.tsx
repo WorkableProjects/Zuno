@@ -6,6 +6,7 @@ import { YARD } from "../sim/physics/units";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
 import { kitOf } from "./kit";
 import type { StadiumTeam, TimeOfDay, Quality } from "./look";
+import { ornamentArt, type Ornament } from "./holiday";
 import { waitShot, type Preset } from "./cameras";
 import { FieldStage } from "./stage";
 import type { Mark } from "./marks";
@@ -27,6 +28,8 @@ export interface Field3DProps {
   hold?: boolean;
   /** Waiting on a call: the camera walks up to the next snap. */
   waiting?: boolean;
+  /** Holiday or championship paint. */
+  paint?: { ornament: Ornament; colour: string };
   /** Routes on the grass before the snap. */
   routes: boolean;
   /** Down, distance and lines, or null between plays. */
@@ -107,6 +110,11 @@ export function Field3D(p: Field3DProps) {
     // The stage lives as long as the game does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const [ornament, colour] = [p.paint?.ornament ?? "none", p.paint?.colour ?? ""];
+  useEffect(() => {
+    stage.current?.turf.setMark(ornamentArt(ornament, colour), "twenties");
+  }, [ornament, colour, ready]);
 
   const frame = (dt: number) => {
     const s = stage.current;

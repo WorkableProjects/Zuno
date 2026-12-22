@@ -83,7 +83,13 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   }
   if (!spec.off || !spec.def) return null;
   const drawn = (spec.off as { routes?: Parameters<typeof buildPlan>[1] }).routes;
-  const plan = fitToField(buildPlan(spec.off, drawn), ballY);
+  let plan = fitToField(buildPlan(spec.off, drawn), ballY);
+  // The staff moves the first read around, so one man does not see every ball. A drawn play keeps its own order.
+  const turnOf = spec.seed % 100;
+  if (!(spec.off as { plan?: unknown }).plan && plan.reads.length > 1 && spec.off.type !== "screen" && turnOf < 48) {
+    const [a, b, ...more] = plan.reads;
+    plan = { ...plan, reads: turnOf < 34 || !more.length ? [b, a, ...more] : [more[0], a, b, ...more.slice(1)] };
+  }
   let a = (spec.seed ^ 0x2545f491) >>> 0;
   const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
   const t = other === 0 ? g.home : g.away;
