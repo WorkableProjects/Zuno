@@ -188,7 +188,7 @@ export class Football extends Stage {
       this.tries.push(-1);
       this.seenPos.push([]);
       if (i < 11) this.jobs.push(inp.plan.players[i].job);
-      this.brains[i] = i < 11 ? () => this.offense(i, p) : () => this.defense(i, p);
+      this.brains[i] = () => this.eyes(i, p, i < 11 ? this.offense(i, p) : this.defense(i, p));
     });
     this.facts = {
       end: "dead", spot: inp.los, spotY: inp.ballY, carrier: -1, tackler: -1, assist: -1, passer: inp.plan.passer ?? -1, target: -1, airYards: 0, thrown: false, caught: null,
@@ -234,7 +234,7 @@ export class Football extends Stage {
     const now = this.carrier;
     if (now < 0 || now >= 11 || this.hands.length < 2) return now;
     // Close enough to see the ball itself.
-    if (xz(this.players[now].com, this.players[i].com) < 2.6) return now;
+    if (xz(this.players[now].com, this.players[i].com) < 2.6 && (i < 11 || this.inView(i, this.ball.pos))) return now;
     const slow = this.delay[i] * (this.inp.plan.trick ? 1.5 + this.inp.plan.trick * this.fx(i, "biteOnFakes") : 1);
     let who = this.hands[0].who;
     for (const h of this.hands) if (this.t >= h.t + slow) who = h.who;
@@ -248,7 +248,7 @@ export class Football extends Stage {
     return this.ball.holder?.id ?? -1;
   }
   protected knows(i: number, kind: News["kind"], extra = 0): boolean {
-    for (const n of this.news) if (n.kind === kind && this.t >= n.t + this.delay[i] + extra) return true;
+    for (const n of this.news) if (n.kind === kind && this.t >= Math.max(n.t, this.noticed(i, n)) + this.delay[i] + extra) return true;
     return false;
   }
   protected tell(kind: News["kind"], at = this.ball.pos) {
@@ -256,10 +256,125 @@ export class Football extends Stage {
   }
   /** Where he last registered another man to be. */
   protected seen(i: number, who: number, slow = 1): V3 {
+    const m = this.memory[i]?.[who];
+    // Lost sight of him: he assumes the man kept going for a moment.
+    if (m && this.t - m.t > 0.05) return add(m.at, scale(m.vel, Math.min(0.7, this.t - m.t)));
     const h = this.seenPos[who];
     const back = Math.min(h.length - 1, Math.floor((this.delay[i] * slow) / (4 * DT)));
     return h[h.length - 1 - Math.max(0, back)] ?? this.players[who].com;
   }
+  /** How fast he thinks another man is moving. */
+  protected paceOf(i: number, who: number): V3 {
+    const m = this.memory[i]?.[who];
+    return m && this.t - m.t > 0.05 ? scale(m.vel, clamp(1 - (this.t - m.t) / 1.4, 0, 1)) : this.players[who].comVel;
+  }
+
+  // ---------- eyes ----------
+  /** When and where each defender last saw each man of the offense. */
+  protected memory: Array<Array<{ at: V3; vel: V3; t: number }>> = [];
+  /** When each man found out about each piece of news. */
+  protected heard = new Map<News, number[]>();
+  /** In front of his face or in the corner of his eye. Close by, he feels it anyway. */
+  protected inView(i: number, at: V3): boolean {
+    const me = this.players[i];
+    const d = flat(sub(at, me.com));
+    const l = len(d);
+    if (l < 1.6) return true;
+    const s = flat(me.sight());
+    return d[0] * s[0] + d[2] * s[2] > -0.17 * l * len(s);
+  }
+  /** Turned away, he learns of it when he looks round or when his teammates shout. */
+  protected noticed(i: number, n: News): number {
+    if (i < 11) return n.t;
+    let list = this.heard.get(n);
+    if (!list) this.heard.set(n, (list = []));
+    if (list[i] === undefined) list[i] = this.inView(i, this.ball.pos) ? n.t : Infinity;
+    else if (list[i] === Infinity && (this.t > n.t + 0.7 || this.inView(i, this.ball.pos))) list[i] = this.t;
+    return list[i];
+  }
+  /** Adds what he is watching to what he is doing, and keeps up what he has seen. */
+  protected eyes(i: number, me: PlayerBody, it: Intent): Intent {
+    if (i >= 11) {
+      const m = (this.memory[i] ??= []);
+      for (let o = 0; o < 11; o++) if (!m[o] || this.inView(i, this.players[o].com)) m[o] = { at: flat(this.players[o].com), vel: flat(this.players[o].comVel), t: this.t };
+      for (const n of this.news) this.noticed(i, n);
+    }
+    it.look ??= this.watching(i, me, it);
+    return it;
+  }
+  protected watching(i: number, me: PlayerBody, it: Intent): V3 | undefined {
+    const face = (who: number) => this.players[who].part(P.head);
+    const b = this.ball;
+    const ahead = (y: number): V3 => {
+      const sp = Math.sqrt(it.vel[0] ** 2 + it.vel[1] ** 2);
+      return sp > 1 ? add(me.com, [(it.vel[0] / sp) * 9, y, (it.vel[1] / sp) * 9]) : add(me.com, scale(qRot(qAxis([0, 1, 0], me.yaw), [0, 0, 1]), 9));
+    };
+    const c = this.carrier;
+    if (this.whistleAt >= 0) return xz(b.pos, me.com) < 14 ? b.pos : undefined;
+    if (b.mode === "loose") return b.pos;
+    // Before the snap: the passer goes over the defense from side to side, everyone else has a man or the ball.
+    if (!this.snapDone && this.since < 0) {
+      if (i === 0) return this.at({ x: 11 * (((this.t * 0.7) % 2 < 1 ? (this.t * 0.7) % 1 : 1 - ((this.t * 0.7) % 1)) * 2 - 1), y: 6 });
+      if (i >= 11) {
+        const job = this.inp.def.players[i - 11].job;
+        return job.do === "man" ? face(job.on) : job.do === "rush" ? b.pos : face(0);
+      }
+      const man = i < 6 || this.jobs[i].do === "block" ? this.nearest(me.com, 11, 22) : -1;
+      return man >= 0 ? face(man) : ahead(0.4);
+    }
+    // A pass in the air: whoever it concerns looks it all the way in.
+    if (b.mode === "air" && (i < 11 || this.knows(i, "throw"))) {
+      const block = this.latchOf(i);
+      if (block) return face(block.on);
+      if (i === this.tracker || i === this.lateralTo || i >= 11 || i === this.facts.passer || xz(b.pos, me.com) < 12) return b.pos;
+    }
+    if (c === i) {
+      if (b.arriving || this.pendingCatch) return b.pos;
+      if (i === this.inp.plan.passer && !this.facts.thrown && !this.escaping) return this.scanning(i, ahead(0.4));
+      const e = this.inp.plan.exchanges.find((x, n) => !this.exchDone[n] && x.from === i);
+      if (e && !e.afterCatch) return face(e.to);
+      const t = this.nearest(me.com, i < 11 ? 11 : 0, i < 11 ? 22 : 11, (d) => (this.players[d].com[0] - me.com[0]) * this.dirOf(i) < 0.5);
+      return t >= 0 && xz(this.players[t].com, me.com) < 6 ? face(t) : ahead(0.3);
+    }
+    const hold = this.latchOf(i);
+    if (hold) return face(hold.on);
+    if (i < 11) {
+      const job = this.jobs[i];
+      if (c >= 11) return face(c);
+      if (this.inp.plan.exchanges.some((x, n) => !this.exchDone[n] && x.to === i && this.since > x.at - 0.5)) return b.pos;
+      if (job.do === "route") {
+        // Eyes downfield until the break, then back for the ball.
+        const last = this.leg[i] >= job.pts.length - 1 && this.since > (job.delay ?? 0) + 0.8;
+        return last && !this.facts.thrown && c >= 0 ? face(c) : ahead(0.3);
+      }
+      if (job.do === "block") {
+        const man = this.mark[i] >= 0 ? this.mark[i] : this.nearest(me.com, 11, 22);
+        return man >= 0 ? face(man) : undefined;
+      }
+      return ahead(0.3);
+    }
+    const job = this.inp.def.players[i - 11].job;
+    const who = this.believed(i);
+    const chasing = who >= 0 && (this.knows(i, "run") || this.players[who].com[0] > this.losX);
+    if (chasing && who !== i) return face(who);
+    if (job.do === "man" && !this.facts.thrown) return face(job.on);
+    if (job.do === "zone" && this.since > 0.8 && this.inp.plan.kind !== "run") {
+      // Quarterback first, with a look over each shoulder for whoever is coming into his area.
+      const beat = (this.since * 0.9 + i * 0.31) % 1;
+      const r = beat > 0.68 ? this.nearest(me.com, 6, 11) : -1;
+      if (r >= 0 && xz(this.players[r].com, me.com) < 14) return face(r);
+    }
+    return who >= 0 && who !== i ? face(who) : b.pos;
+  }
+  /** The passer works through his receivers in order and settles on the one he is about to throw to. */
+  protected scanning(i: number, ahead: V3): V3 {
+    if (this.aimAt) return this.players[this.aimAt.who].part(P.head);
+    const reads = this.inp.plan.reads.filter((r) => !this.players[r].down);
+    if (!reads.length || this.since < 0.35) return ahead;
+    const n = Math.floor((this.since - 0.35) / (0.75 - 0.25 * this.q(i, "awr")));
+    return this.players[reads[n % reads.length]].part(P.head);
+  }
+
   protected toward(me: PlayerBody, to: V3, speed: number, more: Partial<Intent> = {}, slowIn = 0): Intent {
     const d = flat(sub(to, me.com));
     const l = len(d);
@@ -1414,7 +1529,7 @@ export class Football extends Stage {
     let val = 1e9;
     for (let r = 6; r < 11; r++) {
       const p = this.seen(i, r, 0.6);
-      const v = this.players[r].comVel;
+      const v = this.paceOf(i, r);
       const f: V3 = [p[0] + v[0] * 0.5, 0, p[2] + v[2] * 0.5];
       if (f[0] < this.losX - 1.5) continue;
       const dz = Math.abs(f[2] - home[2]) - (z.w / 2) * YARD;
@@ -1444,7 +1559,7 @@ export class Football extends Stage {
       }
       if (under >= 0) {
         const p = this.seen(i, under, 0.6);
-        const v = this.players[under].comVel;
+        const v = this.paceOf(i, under);
         const deepest = this.losX + (13 + 5 * awr) * YARD;
         return this.toward(me, [Math.min(deepest, p[0] + v[0] * 0.5 - 0.6), 0, p[2] + v[2] * 0.4 + Math.sign(this.inp.ballY * YARD - p[2]) * 0.6], me.topSpeed * 0.95, { arms: "run" }, 0.25);
       }
