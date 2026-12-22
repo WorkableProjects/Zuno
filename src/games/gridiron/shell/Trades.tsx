@@ -7,6 +7,7 @@ import { teamRating } from "../gmLeague";
 import { capHit, fullName, ovr } from "../gmPlayers";
 import { analyzeTrade, answerOffer, emptySide, pickAssets, proposeTrade, rosterAssets, rosterLimit, sideIsEmpty, suggestSweeteners, type TradeSide } from "../gmTrade";
 import type { Career, TradeOffer } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { Btn, Choice, Empty, Flag, Hurt, Mark, PlayerName, Portrait, Rating, Sheet, Title, useShell } from "./parts";
 import { cash, plural, recordOf, sideText, staffOnOffer } from "./selectors";
 import { wantsTrade } from "./living";
@@ -27,6 +28,7 @@ export function useOfferDesk() {
   return (o: TradeOffer, yes: boolean): string => {
     const data = yes ? sceneData(c, o.fromTeam, o.give, o.get) : null;
     const m = answerOffer(c, o.id, yes);
+    gmUi(m === "Trade accepted." ? "tradeYes" : yes ? "blocked" : "tradeNo");
     update(m);
     if (data && m === "Trade accepted.") { save(); void scene(sceneFor.trade(data, c.teams[o.fromTeam].name)); }
     return m;
@@ -72,6 +74,7 @@ export function Trades({ start }: { start?: string }) {
     const data = sceneData(c, other, give, get);
     timer.current = window.setTimeout(() => {
       const r = proposeTrade(c, other, give, get);
+      gmUi(r.applied ? "tradeYes" : "tradeNo");
       if (r.applied) {
         clear();
         setResult({ ok: true, text: `${r.message} The deal is final.` });

@@ -4,6 +4,7 @@ import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Newspaper, 
 import { capSpace, rosterCounts, ROSTER_MAX, userTeam, weekLabel } from "../gmCareer";
 import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
 import { moveFocus, PAD_KEYS, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
@@ -99,7 +100,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
       const k = e.key.toLowerCase();
       if (k === "q") step(-1);
       else if (k === "e") step(1);
-      else if (k === "n") setNews(true);
+      else if (k === "n") { gmUi("sheetOpen"); setNews(true); }
       else if (e.key === "Escape") back();
       else if (e.key.startsWith("Arrow") && !(e.target instanceof HTMLInputElement && e.target.type === "range")) { if (moveFocus(e.key.slice(5).toLowerCase() as "left")) e.preventDefault(); }
     };
@@ -115,7 +116,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
     else if (a === "menu") setGear(true);
     else if (a === "select") (document.activeElement as HTMLElement | null)?.click();
     else if (a === "back") (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    else moveFocus(a);
+    else if (moveFocus(a)) gmUi("hover");
   }, setPad);
 
   const strip: Hint[] = [["Q", "Previous tab"], ["E", "Next tab"], ["Enter", "Select"], ["Esc", player !== null ? "Close player" : id === section ? "Matchup" : "Back"], ...hints, ["N", "News"], ["Ctrl K", "Find"]];

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import "@fontsource-variable/saira/wdth.css";
 import { ArrowDown, ArrowUp, FlipHorizontal2, ListFilter, Star, X } from "lucide-react";
 import type { DefPlayDef } from "../gmPlayCatalog";
+import { gmUi } from "../gmUiSfx";
 import type { DefPlan, PlayPlan } from "../sim/plan/types";
 import { DecisionArt, type DecisionPicture } from "../plays/DecisionArt";
 import { PlayArt, type OnField } from "../plays/PlayArt";
@@ -264,6 +265,7 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
   };
   const pick = (p: T | undefined) => {
     if (!p) return;
+    gmUi("lockIn");
     save({ ...prefs, recent: [p.id, ...prefs.recent.filter((x) => x !== p.id)].slice(0, 9) });
     onPick(flipped ? flippedPlay(p) : p);
   };
@@ -418,6 +420,8 @@ function Decision({ decision: d }: { decision: PickDecision }) {
   const [sel, setSel] = useState(advised >= 0 ? advised : (open[0] ?? 0));
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const act = (key: string): boolean => {
+    const chosen = /^[0-9]$|^Enter$/.test(key) ? d.options[key === "Enter" ? sel : key === "0" ? advised : Number(key) - 1] : undefined;
+    if (chosen && !chosen.disabled) gmUi("lockIn");
     if (/^[1-9]$/.test(key) && d.options[Number(key) - 1]) { if (!d.options[Number(key) - 1].disabled) d.onChoose(d.options[Number(key) - 1].id); }
     else if (key === "0" && advised >= 0) d.onChoose(d.options[advised].id);
     else if (/^Arrow/.test(key)) {

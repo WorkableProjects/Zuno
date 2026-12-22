@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react";
 import { userTeam } from "../gmCareer";
 import { autoDepth, SLOT_POS, SLOT_STARTERS, starters, teamPlayers, teamRating } from "../gmLeague";
 import { fullName, ovr, schemeFit } from "../gmPlayers";
+import { gmUi } from "../gmUiSfx";
 import { DEPTH_SLOTS, type Career, type DepthSlot, type Player, type Team } from "../gmTypes";
 import { isHoldout } from "./living";
 import { Badges } from "./PlayerLife";
@@ -96,8 +97,9 @@ export function DepthChart({ start }: { start?: string }) {
 
   const swap = (a: Spot, b: Spot) => {
     const r = swapSpots(draft, c.players, a, b);
-    if (!r.ok) { setNote(r.why); return; }
+    if (!r.ok) { gmUi("blocked"); setNote(r.why); return; }
     const x = c.players[(draft[a.slot] ?? [])[a.i]], y = c.players[(draft[b.slot] ?? [])[b.i]];
+    gmUi("swap");
     setDraft(r.depth);
     setNote(`${x ? fullName(x) : "Nobody"} to ${b.slot} ${b.i + 1}${y ? `, ${fullName(y)} to ${a.slot} ${a.i + 1}` : ""}. Not set until you confirm.`);
   };
@@ -107,6 +109,7 @@ export function DepthChart({ start }: { start?: string }) {
   };
   const edit = (slot: DepthSlot, ids: number[], m: string) => { setDraft({ ...draft, [slot]: ids }); setNote(m); };
   const confirm = () => {
+    gmUi("lockIn");
     t.depth = clone(draft);
     update(`Lineup set.${then.ovr !== now.ovr ? ` Team rating ${now.ovr} to ${then.ovr}.` : ""}`);
     setNote("Lineup set.");
