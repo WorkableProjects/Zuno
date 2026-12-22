@@ -10,7 +10,7 @@ import { afterSit, downText, ordinal, snapOfRecord, snapSit, spotText, type Sit 
 export interface Seen extends Sit {
   timeouts: [number, number];
   challenges: [number, number];
-  twoMinuteWarning: boolean;
+  twoMinuteWarning?: boolean;
   /** The period has run out on screen, and the next one has not been introduced yet. */
   periodOver: boolean;
 }
@@ -138,7 +138,7 @@ export function bugState({ seen, teams, records, clock, playClock }: BugInput): 
     ballX: live ? x(seen.ballOn) : null,
     gainX: live ? x(Math.min(100, seen.ballOn + seen.dist)) : null,
     redZone: live && seen.ballOn >= 80,
-    twoMinute: seen.twoMinuteWarning && !final && (seen.quarter === 2 || seen.quarter >= 4) && secs <= 120,
+    twoMinute: !!seen.twoMinuteWarning && !final && (seen.quarter === 2 || seen.quarter >= 4) && secs <= 120,
     timeoutMarks: seen.quarter > 4 ? Math.min(seen.timeouts[0], 2) : seen.timeouts[0],
     rightToHome: attackDir({ quarter: seen.quarter }, 0) > 0,
     final,
