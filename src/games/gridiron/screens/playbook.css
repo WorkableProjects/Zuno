@@ -26,3 +26,6 @@
   .gp-lib-bar .gp-chip, .gp-lib .gp-tool, .gp-lib .gp-go { min-height: 44px; } .gp-icon { width: 44px; height: 44px; }
   .gp-lib select, .gp-lib input[type="search"] { font-size: 16px !important; min-height: 44px !important; }
 }
+.gp-lib-section { display: grid; gap: 10px; }
+.gp-lib-section > h3 { margin: 8px 0 0; font-size: 1.05rem; }
+.gp-lib-section > h3 span { font-weight: 400; opacity: 0.7; }

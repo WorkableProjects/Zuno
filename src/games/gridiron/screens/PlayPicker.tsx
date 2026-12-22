@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import "@fontsource-variable/saira/wdth.css";
 import { ArrowDown, ArrowUp, FlipHorizontal2, ListFilter, Star, X } from "lucide-react";
-import type { DefPlayDef } from "../gmPlayCatalog";
+import { coverName, type DefPlayDef } from "../gmPlayCatalog";
 import { gmUi } from "../gmUiSfx";
 import type { DefPlan, PlayPlan } from "../sim/plan/types";
 import { DecisionArt, type DecisionPicture } from "../plays/DecisionArt";
@@ -147,7 +147,7 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
         <span className="gp-card-foot">
           <span className="gp-tag">{tag}</span>
           <strong>{play.name}</strong>
-          <span className="gp-card-form">{off ? `${play.call.formation}, ${play.call.personnel}` : `${play.call.pkg}, ${play.call.shell}`}{play.origin === "custom" ? ", your play" : ""}{flipped ? ", flipped" : ""}</span>
+          <span className="gp-card-form">{off ? `${play.call.formation}, ${play.call.personnel}` : `${play.call.front ? `${play.call.front} front` : play.call.pkg}, ${coverName(play.call)}`}{play.origin === "custom" ? ", your play" : ""}{flipped ? ", flipped" : ""}</span>
           <span className="gp-card-num" aria-hidden="true">{count?.n ? <><b>{count.n}</b> called <b>{yards(avg)}</b> avg</> : "New today"}</span>
         </span>
         <span className="gp-note">{setup ? (

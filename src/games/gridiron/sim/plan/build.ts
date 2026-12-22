@@ -1,6 +1,7 @@
 /** Turns a play call from the catalogue into a full plan: where all eleven line up and what each one does. */
 import { CONCEPTS, ROUTES, type RouteName } from "../../gmRoutes";
 import type { DefCallFull, OffCall } from "../../gmTypes";
+import { namedDefense } from "./defense";
 import type { DefJob, DefPlan, DefPlanPlayer, OffJob, OffRole, PlanIssue, PlanPlayer, PlayPlan, Pt } from "./types";
 
 export const LINE_X = [-3.2, -1.6, 0, 1.6, 3.2];
@@ -82,8 +83,14 @@ export function buildPlan(call: OffCall & { playId?: string; label?: string; pla
     if (c === "Power" || c === "Counter" || c === "Trap") players[pullIdx].job = { do: "block", style: "pull", to: pt(hole, -1.4), then: [pt(hole + side * 0.4, 3)] };
     // Counter: the guard kicks out and a tight end or fullback follows him through. The backside tackle hinges on the gap they left.
     const wrap = c === "Counter" ? roles.findIndex((r, i) => (r === "TE" || r === "FB") && at[i].x * side <= 2) : -1;
+    // Two men pull and get out in front; everyone else reaches.
+    if (c === "Pin and Pull") for (const i of side > 0 ? [2, 3] : [4, 3]) players[i].job = { do: "block", style: "pull", to: pt(side * 5.4, -1.2), then: [pt(side * 7, 4)] };
+    // Double teams straight ahead, then up to a linebacker.
+    if (c === "Duo") for (let i = 1; i <= 5; i++) players[i].job = { do: "block", style: "run", to: pt(at[i].x * 0.55 + side * 0.4, 2.4) };
     roles.forEach((r, i) => {
       if (r === "TE") players[i].job = { do: "block", style: "run", to: pt(at[i].x + side * 0.4, 3) };
+      // The tight end comes back across the line to seal the back side.
+      if (r === "TE" && c === "Split Zone") players[i].job = { do: "block", style: "pull", to: pt(-side * 3.4, -1.5), then: [pt(-side * 4.8, 1)] };
       if (i === wrap) players[i].job = { do: "block", style: "lead", to: pt(hole - side * 0.6, -1.6), then: [pt(hole, 4)] };
       else if (r === "FB") players[i].job = { do: "block", style: "lead", to: pt(hole, 0.5), then: [pt(hole, 5)] };
       if (r === "WR") players[i].job = { do: "block", style: "stalk" };
@@ -266,6 +273,7 @@ export function fitDefense(saved: DefPlan, off: PlayPlan, roles: string[]): DefP
 /** Lines the defense up on what it can see (formation, not the call) and hands out jobs for the coverage. */
 export function buildDefense(call: DefCallFull & { plan?: DefPlan }, off: PlayPlan, roles: string[], rand: () => number): DefPlan {
   if (call.plan) return fitDefense(call.plan, off, roles);
+  if (call.cover) return namedDefense(call, off, roles);
   const at = off.players.map((p) => (p.motion ? p.motion.path[p.motion.path.length - 1] : p.at));
   const elig = [6, 7, 8, 9, 10].filter((i) => i < off.players.length);
   const wide = elig.filter((i) => Math.abs(at[i].x) > 6).sort((a, b) => at[a].x - at[b].x);

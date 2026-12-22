@@ -21,7 +21,7 @@ import {
   validateOffensivePlay,
   type Situation,
 } from "../src/games/gridiron/gmPlaybook";
-import { TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
+import { defKey, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import {
   CUSTOM_PLAY_SCHEMA_VERSION,
   createCustomPlay,
@@ -65,8 +65,8 @@ function sits(): Situation[] {
 describe("built-in playbook catalog", () => {
   it("is large, coherent and valid", () => {
     expect(OFF_CATALOG.length).toBeGreaterThanOrEqual(30);
-    expect(OFF_CATALOG.length).toBeLessThanOrEqual(50);
-    expect(DEF_CATALOG.length).toBeGreaterThanOrEqual(20);
+    expect(OFF_CATALOG.length).toBeGreaterThanOrEqual(75);
+    expect(DEF_CATALOG.length).toBeGreaterThanOrEqual(80);
     for (const p of OFF_CATALOG) {
       expect(validateOffensivePlay(p.call), p.id).toEqual([]);
       expect(p.tagline.length, p.id).toBeGreaterThan(10);
@@ -83,7 +83,7 @@ describe("built-in playbook catalog", () => {
     }
     const offKeys = OFF_CATALOG.map((p) => [p.call.formation, p.call.personnel, p.call.type, p.call.concept, p.call.gap ?? ""].join("|"));
     expect(new Set(offKeys).size).toBe(offKeys.length);
-    const defKeys = DEF_CATALOG.map((p) => [p.call.pkg, p.call.call, p.call.shell].join("|"));
+    const defKeys = DEF_CATALOG.map((p) => defKey(p.call));
     expect(new Set(defKeys).size).toBe(defKeys.length);
   });
 

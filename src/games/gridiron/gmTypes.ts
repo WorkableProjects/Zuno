@@ -254,10 +254,25 @@ export interface OffCall {
   side?: -1 | 1;
 }
 
+/** How the front seven lines up, when the call says more than the package does. */
+export type DefFront = "4-3" | "3-4" | "Bear" | "46" | "Tite" | "Quarter";
+/** The exact coverage. `shell` is its family: it is what older saves and the quick model know. */
+export type DefCover = "0" | "1" | "1 Robber" | "2" | "2 Man" | "Tampa 2" | "3" | "3 Match" | "4" | "6" | "8" | "Prevent";
+/** Who comes beyond the front. `sim` shows one more and drops a lineman instead. */
+export type DefBlitz = "a-gap" | "double-a" | "sam" | "edge" | "corner" | "nickel" | "safety" | "overload" | "fire" | "sim" | "run";
+export type DefStunt = "tex" | "et" | "twist" | "pinch" | "slant-strong" | "slant-weak";
+
 export interface DefCallFull {
   pkg: DefPackage;
   call: DefCall;
   shell: Coverage;
+  front?: DefFront;
+  /** When set, the defense is built from these fields, not from `call` and `shell` alone. */
+  cover?: DefCover;
+  blitz?: DefBlitz;
+  stunt?: DefStunt;
+  spy?: boolean;
+  press?: boolean;
 }
 
 export type SpecialKind = "kickoff" | "onside" | "punt" | "fg" | "pat" | "twopoint";

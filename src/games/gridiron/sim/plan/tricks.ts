@@ -27,13 +27,13 @@ export interface TrickDef {
   plan: PlayPlan;
 }
 
-function base(id: string, name: string, formation: string, personnel: string, kind: PlayPlan["kind"], trick: number, edit: (p: PlanPlayer[], at: Pt[]) => { exchanges: Exchange[]; passer: number | null; reads: number[]; timing: number; snapTo?: number }): PlayPlan {
+export function base(id: string, name: string, formation: string, personnel: string, kind: PlayPlan["kind"], trick: number, edit: (p: PlanPlayer[], at: Pt[]) => { exchanges: Exchange[]; passer: number | null; reads: number[]; timing: number; snapTo?: number }): PlayPlan {
   const roles = rolesFor(personnel);
   const at = align(formation, personnel, 1);
   const run = kind === "run";
   const players: PlanPlayer[] = roles.map((role, i) => ({ role, at: at[i], job: i <= 5 ? (run ? { do: "block", style: "run", to: pt(at[i].x + 0.6, 3) } : protect) : stalk }));
   const e = edit(players, at);
-  return { id, name, formation, personnel, kind, players, exchanges: e.exchanges, snapTo: e.snapTo ?? 0, passer: e.passer, reads: e.reads, timing: e.timing, trick, side: 1 };
+  return { id, name, formation, personnel, kind, players, exchanges: e.exchanges, snapTo: e.snapTo ?? 0, passer: e.passer, reads: e.reads, timing: e.timing, ...(trick ? { trick } : {}), side: 1 };
 }
 const call = (formation: string, personnel: string, type: OffCall["type"], concept: string, gap?: OffCall["gap"]): OffCall => ({ formation, personnel, type, concept, gap, side: 1 }) as OffCall;
 
@@ -279,6 +279,35 @@ export const TRICKS: TrickDef[] = [
       p[10].at = pt(5.6, -1.7);
       p[10].job = route([pt(9, -0.5), pt(13, 3)], { delay: 0.7, role: "checkdown" });
       return { exchanges: [], passer: 0, reads: [8, 9, 10], timing: 1.3 };
+    }),
+  },
+  {
+    id: "shovel-pass", name: "Shovel Pass", tagline: "Shows a drop back, then flips it forward to the back under the rush.", setup: "Punishes a pass rush.", tags: ["long-yardage"], copies: "pass",
+    call: call("Shotgun", "11", "screen", "Shovel Pass"),
+    plan: base("shovel-pass", "Shovel Pass", "Shotgun", "11", "trick", 0.5, (p) => {
+      p[0].job = pass(6.8);
+      p[6].job = route([pt(1.2, -4.6), pt(0.4, -3.6), pt(1.6, 4)], { role: "screen", delay: 0.5 });
+      p[7].job = route([pt(-15.5, 16), pt(-15, 30)]);
+      p[8].job = route([pt(15.5, 16), pt(15, 30)]);
+      p[9].job = route([pt(8.5, 12), pt(12, 20)]);
+      p[10].job = route([pt(5, 8), pt(8, 16)]);
+      return { exchanges: [], passer: 0, reads: [6], timing: 1.1 };
+    }),
+  },
+  {
+    id: "reverse-flicker", name: "Reverse Flea Flicker", tagline: "A reverse that ends with a pitch back to the quarterback and a deep throw.", setup: "Only after the run has worked.", tags: ["neutral"], copies: "run",
+    call: call("Singleback", "11", "playaction", "Reverse Flicker"),
+    plan: base("reverse-flicker", "Reverse Flea Flicker", "Singleback", "11", "trick", 0.9, (p) => {
+      p[0].job = fake(pt(0.3, -3.4));
+      p[0].next = pass(8);
+      p[6].job = carry(pt(1.0, -3.8), pt(4.4, -4.4));
+      p[6].next = protect;
+      p[9].job = carry(pt(5.2, -5.4), pt(-1, -6.2));
+      p[9].next = protect;
+      p[7].job = route([pt(-14.5, 14), pt(-8, 34)]);
+      p[8].job = route([pt(15.5, 12), pt(9, 32)]);
+      p[10].job = route([pt(5, 8), pt(-4, 14)]);
+      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.4 }, { kind: "handoff", from: 6, to: 9, at: 0.95 }, { kind: "pitch", from: 9, to: 0, at: 1.8 }], passer: 0, reads: [7, 8, 10], timing: 3.0 };
     }),
   },
 ];

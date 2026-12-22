@@ -175,8 +175,8 @@ describe("keeping plays", () => {
   });
   it("loads every play an older version could have saved, with a plan for each", () => {
     const old: Array<Record<string, unknown>> = [];
-    for (const p of OFF_CATALOG) for (const side of [-1, 1]) old.push({ id: `custom-off-o${old.length}`, unit: "offense", name: `Old ${old.length}`, tagline: "", enabled: true, aiEligible: false, schema: 1, rev: 1, formation: p.call.formation, personnel: p.call.personnel, type: p.call.type, concept: p.call.concept, ...(p.call.gap ? { gap: p.call.gap } : {}), side });
-    for (const d of DEF_CATALOG) old.push({ id: `custom-def-o${old.length}`, unit: "defense", name: `Old ${old.length}`, tagline: "", enabled: true, aiEligible: false, schema: 1, rev: 1, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell });
+    for (const p of OFF_CATALOG.filter((x) => !x.like)) for (const side of [-1, 1]) old.push({ id: `custom-off-o${old.length}`, unit: "offense", name: `Old ${old.length}`, tagline: "", enabled: true, aiEligible: false, schema: 1, rev: 1, formation: p.call.formation, personnel: p.call.personnel, type: p.call.type, concept: p.call.concept, ...(p.call.gap ? { gap: p.call.gap } : {}), side });
+    for (const d of DEF_CATALOG.filter((x) => !x.like)) old.push({ id: `custom-def-o${old.length}`, unit: "defense", name: `Old ${old.length}`, tagline: "", enabled: true, aiEligible: false, schema: 1, rev: 1, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell });
     const rep = parseCustomPlays(old);
     expect(rep.dropped).toEqual([]);
     expect(rep.plays).toHaveLength(old.length);

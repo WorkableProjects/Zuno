@@ -36,22 +36,27 @@ export const bucketOf = (down: number, dist: number): number => (clamp(down, 1, 
 
 const BUCKETS = 9;
 
-const offIndex = new Map(OFF_CATALOG.map((p, i) => [playKey(p.call), i]));
-const defIndex = new Map(DEF_CATALOG.map((p, i) => [`${p.call.pkg}|${p.call.call}|${p.call.shell}`, i]));
+/** The plays the staffs price and keep score on. A variation counts as the one it varies. */
+export const CORE_OFF = OFF_CATALOG.filter((p) => !p.like);
+export const CORE_DEF = DEF_CATALOG.filter((p) => !p.like);
+const coreOf = <T extends { id: string; like?: string }>(core: T[], p: T): number => core.findIndex((x) => x.id === (p.like ?? p.id));
+
+const offIndex = new Map(OFF_CATALOG.map((p) => [playKey(p.call), coreOf(CORE_OFF, p)]));
+const defIndex = new Map(CORE_DEF.map((p, i) => [`${p.call.pkg}|${p.call.call}|${p.call.shell}`, i]));
 export function offIndexOf(c: OffCall, key = playKey(c)): number {
   let i = offIndex.get(key);
   if (i === undefined) {
-    const near = findBuiltinOff(c) ?? OFF_CATALOG.find((p) => p.call.type === c.type) ?? OFF_CATALOG[0];
-    offIndex.set(key, (i = OFF_CATALOG.indexOf(near)));
+    const near = findBuiltinOff(c) ?? CORE_OFF.find((p) => p.call.type === c.type) ?? CORE_OFF[0];
+    offIndex.set(key, (i = Math.max(0, coreOf(CORE_OFF, near))));
   }
   return i;
 }
 export function defIndexOf(c: DefCallFull): number {
   const i = defIndex.get(`${c.pkg}|${c.call}|${c.shell}`);
-  return i ?? DEF_CATALOG.indexOf(findBuiltinDef(c) ?? DEF_CATALOG[0]);
+  return i ?? Math.max(0, coreOf(CORE_DEF, findBuiltinDef(c) ?? CORE_DEF[0]));
 }
 
-const notes = (): Notes => ({ calls: [], offAt: new Uint16Array(BUCKETS * OFF_CATALOG.length), defAt: new Uint16Array(BUCKETS * DEF_CATALOG.length), defAll: new Uint16Array(DEF_CATALOG.length), at: new Uint16Array(BUCKETS), runsAt: new Uint16Array(BUCKETS), runs: 0, runYards: 0, times: new Map(), total: 0, used: OFF_CATALOG.map(() => 0), count: OFF_CATALOG.map(() => 0), result: OFF_CATALOG.map(() => 0) });
+const notes = (): Notes => ({ calls: [], offAt: new Uint16Array(BUCKETS * CORE_OFF.length), defAt: new Uint16Array(BUCKETS * CORE_DEF.length), defAll: new Uint16Array(CORE_DEF.length), at: new Uint16Array(BUCKETS), runsAt: new Uint16Array(BUCKETS), runs: 0, runYards: 0, times: new Map(), total: 0, used: CORE_OFF.map(() => 0), count: CORE_OFF.map(() => 0), result: CORE_OFF.map(() => 0) });
 const all = noteKey<Memory>();
 
 /** Yards a play is expected to gain, and what a yard is worth, for judging whether a call is working. */
@@ -79,8 +84,8 @@ export function memoryOf(g: GameState): Memory {
     const j = defIndexOf(def);
     const run = off.type === "run";
     t.calls.push({ off: i, def: j, bucket: k, run, yards: o.yards });
-    t.offAt[k * OFF_CATALOG.length + i]++;
-    t.defAt[k * DEF_CATALOG.length + j]++;
+    t.offAt[k * CORE_OFF.length + i]++;
+    t.defAt[k * CORE_DEF.length + j]++;
     t.defAll[j]++;
     t.at[k]++;
     if (run) { t.runsAt[k]++; t.runs++; t.runYards += Math.min(20, o.yards); }

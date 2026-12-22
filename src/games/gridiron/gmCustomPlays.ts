@@ -43,7 +43,7 @@ import { describePlan, readDefPlan, readPlan } from "./plays/planData";
 import { align, buildDefense, buildPlan } from "./sim/plan/build";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import { conceptFromRoutes, routeReceivers, sanitizeRoutes } from "./gmRoutes";
-import type { Coverage, DefCall, DefPackage, Formation, Personnel, PlayType } from "./gmTypes";
+import type { Coverage, DefCall, DefCallFull, DefPackage, Formation, Personnel, PlayType } from "./gmTypes";
 
 export const CUSTOM_PLAY_SCHEMA_VERSION = 2;
 /** One limit for the game and the file format. */
@@ -150,8 +150,9 @@ export function planFromFields(p: { id?: string; name?: string; formation: Forma
 
 /** The look a defense is drawn against until the coach picks another. */
 export const STANDARD_LOOK = { formation: "Shotgun", personnel: "11", type: "medium", concept: "Dig", side: 1 } as const;
-export function defPlanFromFields(p: { name?: string; pkg: DefPackage; call: DefCall; shell: Coverage }): DefPlan {
-  const plan = buildDefense({ pkg: p.pkg, call: p.call, shell: p.shell }, buildPlan({ ...STANDARD_LOOK }), PACKAGE_ROLES[p.pkg], () => 0.45);
+export function defPlanFromFields(p: DefCallFull & { name?: string }): DefPlan {
+  const { name: _n, ...call } = p;
+  const plan = buildDefense(call, buildPlan({ ...STANDARD_LOOK }), PACKAGE_ROLES[p.pkg], () => 0.45);
   return readDefPlan({ ...plan, name: p.name ?? plan.name, against: { formation: STANDARD_LOOK.formation, personnel: STANDARD_LOOK.personnel, side: 1 } })!;
 }
 
@@ -300,7 +301,7 @@ export function draftFromBuiltIn(builtInId: string, existing: readonly CustomPla
   const o = OFF_CATALOG.find((p) => p.id === builtInId) ?? TRICK_CATALOG.find((p) => p.id === builtInId);
   if (o) return { unit: "offense", name: uniqueName("offense", `My ${o.name}`, existing), tagline: o.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: o.id, formation: o.call.formation, personnel: o.call.personnel, type: o.call.type, concept: o.call.concept, gap: o.call.gap, side: 1, ...(o.call.plan ? { plan: o.call.plan } : {}) };
   const d = DEF_CATALOG.find((p) => p.id === builtInId);
-  if (d) return { unit: "defense", name: uniqueName("defense", `My ${d.name}`, existing), tagline: d.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: d.id, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell };
+  if (d) return { unit: "defense", name: uniqueName("defense", `My ${d.name}`, existing), tagline: d.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: d.id, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell, ...(d.like ? { defPlan: defPlanFromFields({ ...d.call, name: d.name }) } : {}) };
   return null;
 }
 
@@ -405,7 +406,7 @@ export function duplicateCustomPlay(list: readonly CustomPlay[], id: string): Cu
 export function customToOffDef(p: CustomOffPlay): OffPlayDef {
   const plan = p.plan ?? planFromFields(p);
   const call: OffPlayDef["call"] & { routes?: unknown } = { formation: p.formation, personnel: p.personnel, type: p.type, concept: p.concept, ...(p.gap ? { gap: p.gap } : {}), side: p.side, playId: p.id, label: p.name, ...(p.routes ? { routes: p.routes } : {}), plan };
-  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `Your own play from ${p.formation}, ${p.personnel} personnel.`, call, group: plan.kind === "trick" ? "Trick" : offGroup(call), tags: offTags(call), ai: p.enabled && p.aiEligible };
+  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `Your own play from ${p.formation}, ${p.personnel} personnel.`, call, group: plan.kind === "trick" || plan.trick ? "Trick" : offGroup(call), tags: offTags(call), ai: p.enabled && p.aiEligible };
 }
 
 export function customToDefDef(p: CustomDefPlay): DefPlayDef {

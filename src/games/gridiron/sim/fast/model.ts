@@ -269,6 +269,23 @@ interface PassGeo {
 interface RunGeo { kind: "run"; mean: number; oddMean: number; sd: number; loss: number; breakaway: number; out: number; speed: number; power: number; sneak: boolean; fit: Fitted }
 export type Geo = PassGeo | RunGeo;
 
+/** New run schemes are priced like the one they are closest to. */
+const RUN_LIKE: Record<string, string> = { Duo: "Power", "Split Zone": "Inside Zone", "Pin and Pull": "Outside Zone", "Speed Option": "Toss", "Read Keep": "Counter", "QB Draw": "Draw" };
+
+/**
+ * What a named front, coverage, pressure or stunt changes on top of its family. Small, and each is a trade: what it takes
+ * away underneath or deep it gives back somewhere else.
+ */
+const BOX: Record<string, number> = { Bear: 1, "46": 0.8, Tite: 0.3, Quarter: -1.2 };
+/** [short, deep] added to how open a receiver gets. */
+const COVER_OPEN: Record<string, [number, number]> = {
+  "0": [-0.05, 0.3], "1": [0, 0], "1 Robber": [-0.1, 0.1], "2": [0, 0], "2 Man": [0.08, -0.3], "Tampa 2": [0.05, -0.15],
+  "3": [0, 0], "3 Match": [-0.08, 0.08], "4": [0.12, -0.2], "6": [0.05, -0.08], "8": [0.04, -0.06], Prevent: [0.25, -0.5],
+};
+const EXTRA_RUSH: Record<string, number> = { "a-gap": 0.1, "double-a": 0.4, sam: 0, edge: 0, corner: 0.2, nickel: 0.2, safety: 0.1, overload: 0.5, fire: 0.3, sim: -0.4, run: 0.2 };
+const rushShift = (d: DefCallFull): number =>
+  (d.blitz ? EXTRA_RUSH[d.blitz] - (d.blitz === "sim" || d.call === "Blitz" ? 0 : -1) : 0) + (d.stunt ? 0.25 : 0) - (d.spy ? 0.4 : 0) - (d.front === "Quarter" || d.cover === "Prevent" ? 1 : 0) + (d.front === "Bear" || d.front === "46" ? 0.5 : 0);
+
 const isMan = (d: DefCallFull) => d.call === "Man" || d.shell === "Cover 1" || d.shell === "Man Blitz";
 export const isManCall = isMan;
 
@@ -283,7 +300,7 @@ function throwDepth(last: number): number {
 /** Who the passer looks at first, second and so on, as places in the concept's route list. The back is always the last resort. */
 export const READS: Record<string, number[]> = {
   "Slant-Flat": [0, 2, 1, 3], "Quick Out": [1, 0, 2, 3], Mesh: [2, 0, 3, 1], Stick: [2, 3, 1, 0], "Hitch-Seam": [2, 1, 0, 3], "Curl-Flat": [1, 0, 2, 3], Dig: [0, 2, 1, 3], Smash: [1, 2, 0, 3],
-  Levels: [2, 0, 1, 3], Flood: [1, 2, 0, 3], "Y-Cross": [2, 1, 3, 0], Verticals: [2, 3, 0, 1], "Post-Wheel": [3, 0, 1, 2], "Deep Cross": [1, 0, 2, 3], Bootleg: [2, 1, 3, 0], "Deep Shot": [0, 1, 2, 3], "PA Cross": [2, 1, 0, 3],
+  Levels: [2, 0, 1, 3], Flood: [1, 2, 0, 3], "Y-Cross": [2, 1, 3, 0], Spacing: [2, 0, 1, 3], Snag: [1, 2, 0, 3], Fade: [0, 1, 2, 3], Shallow: [1, 0, 2, 3], Sail: [1, 2, 0, 3], "Double Post": [1, 0, 2, 3], Scissors: [1, 0, 2, 3], Yankee: [0, 1, 2, 3], Tunnel: [0, 1, 2, 3], Verticals: [2, 3, 0, 1], "Post-Wheel": [3, 0, 1, 2], "Deep Cross": [1, 0, 2, 3], Bootleg: [2, 1, 3, 0], "Deep Shot": [0, 1, 2, 3], "PA Cross": [2, 1, 0, 3],
 };
 
 interface Runner { slot: number; route: RouteName; x: number; y: number; depth: number; cross: number; out: number; settle: boolean; vertical: boolean; x0: number }
@@ -380,16 +397,19 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   const fb = off.personnel[0] === "2" ? 1 : 0;
   if (off.type === "run") {
     const r = c.run;
-    const k = r.concept[off.concept] ?? r.concept["Inside Zone"];
+    const k = r.concept[off.concept] ?? r.concept[RUN_LIKE[off.concept]] ?? r.concept["Inside Zone"];
     const call = r.call[def.call];
     const gap = r.gap[off.gap ?? "A"] ?? r.gap.A;
-    const extra = boxCount(def) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
+    const extra = boxCount(def) + (BOX[def.front ?? ""] ?? 0) + (def.blitz === "run" ? 0.5 : 0) + (def.spy ? 0.2 : 0) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
     const zone = isMan(def) ? 0 : k.zone;
     const sneak = off.concept === "Sneak";
     const w = sneak ? 0.3 : 1; // a sneak is over before most of this matters
+    const outsideRun = off.gap === "C" || off.gap === "D";
+    // A squeezed or slanting line shuts one lane and leaves another.
+    const stunt = def.stunt === "pinch" ? (outsideRun ? 0.5 : -0.5) : def.stunt ? (outsideRun ? -0.15 : 0.2) : 0;
     return {
       kind: "run", sneak,
-      mean: k.mean + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards,
+      mean: k.mean + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * stunt,
       oddMean: w * (r.odd[off.gap ?? "A"] ?? 0),
       sd: Math.max(0.8, k.sd + w * (call.sd + gap.sd + r.boxSd * extra)),
       loss: clamp(k.loss + w * (call.loss + gap.loss + r.boxLoss * extra), 0.01, 0.3),
@@ -442,6 +462,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
       if (def.pkg === "Dime" && !blitz && r.depth > 12) open += o.prevent;
     }
     if (def.call === "Run D") open += o.runD;
+    if (def.cover) open += COVER_OPEN[def.cover][r.depth > 12 ? 1 : 0] + (def.press && r.depth >= 0 ? (r.depth > 12 ? 0.12 : -0.1) : 0);
     if (pa) open += o.pa + o.paFormation[off.formation] + (def.call === "Run D" ? o.paRunD : 0);
     if (screen) open = 0;
     open += c.design[off.concept] ?? 0;
@@ -452,7 +473,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   const depth = first.length ? first.reduce((s, t) => s + Math.max(0, t.depth), 0) / first.length : 0;
   const time = screen ? 1.7 : 1.75 + depth * 0.055 + (pa ? 0.35 : 0);
   const p = c.pressure;
-  const rushers = !blitz ? 0 : def.shell === "Man Blitz" ? 2.1 : def.pkg === "Dime" ? 0.9 : 1.2;
+  const rushers = (!blitz ? 0 : def.shell === "Man Blitz" ? 2.1 : def.pkg === "Dime" ? 0.9 : 1.2) + rushShift(def);
   const held = off.formation === "Empty" ? 0 : (te > 1 ? 1 : 0) + fb * 0.7; // extra men who can stay in
   const pressure = p.base + p.time * (time - 2.4) + p.rusher * rushers + p.blocker * held + p.formation[off.formation] + (off.formation === "Empty" ? p.empty : 0) + (off.concept === "Bootleg" ? p.boot : 0) + (def.call === "Run D" ? p.runD : 0) + (pa && blitz ? p.paBlitz : 0) + fit.pressure;
   return {
@@ -467,7 +488,7 @@ let geoFor: Coef = COEF;
 /** Fixed part of a call against a call. Call `forgetGeometry` after changing coefficients in place. */
 export function geometry(off: OffCall, def: DefCallFull, c: Coef = COEF): Geo {
   if (c !== geoFor) { geoCache = new Map(); geoFor = c; }
-  const key = `${off.concept}|${off.type}|${off.personnel}|${off.formation}|${off.gap ?? ""}|${def.pkg}|${def.call}|${def.shell}`;
+  const key = `${off.concept}|${off.type}|${off.personnel}|${off.formation}|${off.gap ?? ""}|${def.pkg}|${def.call}|${def.shell}|${def.front ?? ""}|${def.cover ?? ""}|${def.blitz ?? ""}|${def.stunt ?? ""}|${def.spy ? 1 : ""}${def.press ? "p" : ""}`;
   let g = geoCache.get(key);
   if (!g) { if (geoCache.size > 20000) geoCache.clear(); geoCache.set(key, (g = buildGeo(off, def, c))); }
   return g;
