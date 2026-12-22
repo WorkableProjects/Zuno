@@ -9,6 +9,7 @@
  *   v4 (6.0): every player has height, weight, abilities, focus and persona; optional `living` state.
  * `migrateCareer` upgrades anything older and fills defaults for missing optional fields.
  */
+import { validateAuto } from "./gmAuto";
 import { POSITIONS, type Career } from "./gmTypes";
 import { teamName } from "./gmCareer";
 import { assignOverall, makePicks } from "./gmDraft";
@@ -163,6 +164,7 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (!isObj(c.training)) c.training = { focus: "Balanced", intensity: "Normal" };
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
   c.rules = validateRules(isObj(c.rules) ? c.rules : undefined);
+  if (c.auto !== undefined) c.auto = validateAuto(c.auto);
   cleanGod(c);
 
   for (const p of Object.values(c.players)) {

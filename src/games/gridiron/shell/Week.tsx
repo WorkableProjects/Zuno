@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, UserCog } from "lucide-react";
 import { playThrough, pressConference, PRESS_CHOICES, severityOf, toggleIR, userTeam } from "../gmCareer";
+import { setCalls } from "../gmAuto";
 import { teamRating } from "../gmLeague";
 import { counter, openNegotiation } from "../gmNegotiate";
 import { fullName } from "../gmPlayers";
@@ -12,6 +13,7 @@ import { MS, play } from "./motion";
 import { Bar, Btn, Choice, Empty, Mark, Person, Portrait, Rating, Ring, Slab, Title, toneOf, useDeal, useHints, useKeys, useOpenPlayer, useShell, useTilt } from "./parts";
 import { Pic, type PicName } from "./Pic";
 import { focusGame, health, morale, oppOf, plural, staffOnOffer, weekCards, weekLabel, type WeekCard } from "./selectors";
+import { StaffPlans } from "./AutoScreen";
 import { sceneFor } from "./Scenes";
 import { teamVars } from "./theme";
 import { useOfferDesk } from "./Trades";
@@ -72,6 +74,7 @@ export function Week() {
   return (
     <div className="gx-page gx-week" ref={root}>
       <Title note={<span>{cards.length ? plural(cards.length, "thing") + " to settle" : "All settled"}</span>}>{weekLabel(c).replace(/^\d+ /, "")}</Title>
+      <StaffPlans />
       <div className="gx-week-main">
         <div className="gx-week-cards" role="group" aria-label="What needs you">
           {result && <Result key={result.id} r={result} />}
@@ -106,7 +109,7 @@ function Messages() {
           <button type="button" aria-expanded={open === m.id} onClick={() => { setOpen(open === m.id ? null : m.id); if (!m.read) { m.read = true; update(); } }}>
             <span>{m.from}{!m.read && <em>New</em>}</span><b>{m.subject}</b>
           </button>
-          {open === m.id && <p>{m.body}</p>}
+          {open === m.id && m.body.split("\n").map((l, i) => <p key={i}>{l}</p>)}
         </li>
       ))}
     </ul>
@@ -217,7 +220,7 @@ export function GamePlan() {
         </Slab>
         <div className="gx-stack">
           <Slab title="Two-point conversions"><Choice label="Two-point policy" value={t.plan.twoPoint} options={[["Never", "Never"], ["Situational", "By the chart"], ["Always", "Always"]]} onChange={(v) => { t.plan.twoPoint = v; update(); }} /></Slab>
-          <Slab title="Who calls the plays"><Choice label="Play calling on game day" value={c.coachMode ? "on" : "off"} options={[["on", "I call the plays"], ["off", "Coordinators call"]]} onChange={(v) => { c.coachMode = v === "on"; update(); }} /></Slab>
+          <Slab title="Who calls the plays"><Choice label="Play calling on game day" value={c.coachMode ? "on" : "off"} options={[["on", "I call the plays"], ["off", "Coordinators call"]]} onChange={(v) => { setCalls(c, v === "on"); update(); }} /></Slab>
           <Slab title="What you are working with"><div className="gx-trio">{([["Offense", r.off], ["Defense", r.def], ["Special teams", r.st]] as const).map(([l, v]) => <div key={l}><Rating value={v} big /><span>{l}</span></div>)}</div></Slab>
         </div>
       </div>
