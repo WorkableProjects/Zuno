@@ -66,7 +66,9 @@ const Banner = ({ x, y, year, solid, trim }: { x: number; y: number; year: numbe
     <text x="46" y="94" textAnchor="middle" className="gx-bd-t" fontSize="44" fill="#F2F4F1">{year}</text>
   </g>
 );
-const Banners = ({ p, y }: { p: P; y: number }) => <>{p.banners.slice(-6).map((b, i, l) => <Banner key={b} year={b} x={W / 2 - (l.length * 110) / 2 + i * 110} y={y} solid={p.solid} trim={p.trim} />)}</>;
+/** Newest banners hang nearest the middle, clear of anything drawn on top of them. */
+const HANG = [560, 948, 448, 1060, 20, 1488];
+const Banners = ({ p, y }: { p: P; y: number }) => <>{p.banners.slice(-6).reverse().map((b, i) => <Banner key={b} year={b} x={HANG[i]} y={y} solid={p.solid} trim={p.trim} />)}</>;
 
 function Midfield(p: P) {
   const vy = 330;
@@ -77,7 +79,7 @@ function Midfield(p: P) {
       <Crowd y={196} h={vy - 196} id="bd-c1" tone={p.trim} />
       <path d={`M-40 262 Q800 236 1640 262 V276 Q800 250 -40 276Z`} fill={p.solid} />
       <Lights y={88} />
-      <Banners p={p} y={0} />
+      <Banners p={p} y={206} />
       <rect y={vy} width={W} height={H - vy} fill="url(#bd-turf)" />
       <g stroke="#dfe9e2" opacity=".2">
         {Array.from({ length: 15 }, (_, i) => { const k = i - 7; return <line key={i} x1={800 + k * 74} y1={vy} x2={800 + k * 420} y2={H} strokeWidth={k === 0 ? 7 : 3.4} />; })}

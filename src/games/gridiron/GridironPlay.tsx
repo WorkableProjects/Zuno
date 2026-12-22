@@ -29,13 +29,12 @@ import { Injuries, RosterHome, Schemes, Squad, Upgrades } from "./shell/Roster";
 import { Saves } from "./shell/Saves";
 import { SceneHost, sceneFor } from "./shell/Scenes";
 import { SeasonRecap } from "./shell/SeasonRecap";
-import { stories } from "./shell/selectors";
+import { breakingStory } from "./shell/selectors";
 import { Shell, type SaveView } from "./shell/Shell";
 import { teamVars } from "./shell/theme";
 import { Trades } from "./shell/Trades";
 import { GamePlan, Practice, Week } from "./shell/Week";
 import "./gridiron.css";
-import "./gridironShell.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
 import "./shell/scenes.css";
@@ -177,16 +176,14 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    const top = career.inbox[0]?.id ?? 0;
+    const top = Math.max(0, ...career.inbox.map((m) => m.id));
     window.setTimeout(() => {
       try {
         const r = run();
         update(r.message);
         const saved = persist();
         if (r.route) move(r.route);
-        const fresh = stories(career).filter((s) => s.mail && s.mail.id > top);
-        const rank = (k: string) => ["trades", "injuries", "league", "team", "draft"].indexOf(k);
-        const lead = fresh.sort((a, b) => rank(a.kind) - rank(b.kind))[0];
+        const lead = breakingStory(career, top);
         void saved.then(async () => {
           for (const s of r.scenes) await director.play(s);
           if (lead) setBreaking({ id: lead.id, title: lead.title, tag: lead.kind === "trades" ? "Trade desk" : lead.kind === "injuries" ? "Injury" : lead.from, playerId: lead.playerId });

@@ -48,7 +48,7 @@ export function BoxScore({ game, onClose }: { game: ScheduledGame; onClose: () =
         </tbody></table></Scroller>
         <div style={teamVars(home)} className={r.score[0] >= r.score[1] ? "is-win" : ""}><Mark team={home} size={92} /><b>{home.name}</b><strong>{r.score[0]}</strong></div>
       </div>
-      <p className="gx-dim">{r.weather === "Dome" ? "Played indoors" : `${r.weather} weather`} at {home.stadium}{r.ot ? ", decided in overtime" : ""}.</p>
+      <p className="gx-dim">{r.weather === "Dome" ? "Played indoors" : `${{ Clear: "Clear skies", Rain: "Rain", Snow: "Snow", Wind: "Windy", Dome: "" }[r.weather]}`} at {home.stadium}{r.ot ? ", decided in overtime" : ""}.</p>
       <div className="gx-box-mid">
         <table className="gx-table is-compare"><thead><tr><th className="is-n">{away.abbr}</th><th>Team stats</th><th className="is-n">{home.abbr}</th></tr></thead><tbody>
           {TEAM_ROWS.map(([l, k]) => <tr key={k}><td className="is-n">{r.team[1][k]}</td><td>{l}</td><td className="is-n">{r.team[0][k]}</td></tr>)}

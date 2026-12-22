@@ -27,7 +27,7 @@ export function Market({ start }: { start?: string }) {
   const p = sel !== null && c.players[sel]?.teamId === null ? c.players[sel] : null;
   const gone = useMemo(() => stories(c).filter((s) => / sign /.test(s.title)).slice(0, 5), [c, c.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const full = active >= rosterLimit(c);
-  const choose = (id: number) => { setSel(id); setMsg(""); requestAnimationFrame(() => table.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })); };
+  const choose = (id: number) => { setSel(id); setMsg(""); if (window.innerWidth <= 1240) requestAnimationFrame(() => table.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })); };
   const top = list.slice(0, 5);
   return (
     <div className="gx-page">

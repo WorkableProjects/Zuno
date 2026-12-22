@@ -57,7 +57,7 @@ export function teamTones(colors: readonly [string, string]): Tones {
   const [a, b] = colors;
   // Clubs whose first colour is nearly black or grey lean on the second one, so their menus still have a hue.
   const hue = luminance(a) < 0.02 || saturation(a) < 0.3 ? (saturation(b) >= 0.3 ? mix(a, b, 0.45) : a) : a;
-  const deep = until(mix(hue, INK, 0.3), INK, (c) => luminance(c) <= 0.026);
+  const deep = until(mix(hue, INK, 0.3), INK, (c) => luminance(c) <= 0.024);
   const raise = until(mix(hue, INK, 0.1), INK, (c) => luminance(c) <= 0.05);
   const solid = until(luminance(a) < 0.012 ? mix(a, b, 0.35) : a, INK, (c) => contrast(c, TEXT) >= 4.6);
   const bright = until(hue, TEXT, (c) => contrast(c, raise) >= 4.6 && contrast(c, INK) >= 4.6);

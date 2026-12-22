@@ -166,6 +166,18 @@ export function stories(c: Career): Story[] {
   return [...out.slice(0, 6), ...finals, ...picks, ...out.slice(6)];
 }
 
+/** The one new story worth breaking into the screen for, or null on an ordinary week. */
+export function breakingStory(c: Career, since: number): Story | null {
+  const big = (s: Story) => {
+    const m = s.mail!;
+    if (m.kind === "trade") return 4;
+    if (m.kind === "injury") { const p = s.playerId !== undefined ? c.players[s.playerId] : undefined; return p?.injury && p.injury.weeks >= 3 ? 3 : 0; }
+    if (/sign |retires|Hall|deadline|berth/i.test(m.subject)) return 2;
+    return m.kind === "owner" ? 1 : 0;
+  };
+  return stories(c).filter((s) => s.mail && s.mail.id > since).map((s) => ({ s, w: big(s) })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w)[0]?.s ?? null;
+}
+
 export interface Headline { id: string; text: string; tag: string; hot?: boolean }
 /** Short lines for the ticker. */
 export function headlines(c: Career): Headline[] {
@@ -276,7 +288,7 @@ function phaseCard(c: Career): WeekCard {
     case "resign": return { ...base, figure: `${teamPlayers(c.userTeam, c.players).filter((p) => p.contract.years.length === 1).length}`, figureNote: "expiring deals", go: "contracts" };
     case "combine": return { ...base, figure: `${Math.floor(c.scoutPoints / SCOUT_COST)}`, figureNote: "scouting trips left", go: "draft" };
     case "fa": return { ...base, figure: cash(capSpace(c, c.userTeam)), figureNote: "to spend", go: "fa" };
-    case "draft": return { ...base, figure: pk ? `#${pk.overall}` : "Done", figureNote: pk ? `${c.teams[pk.owner].abbr} on the clock` : "every pick is in", go: "draft" };
+    case "draft": return { ...base, figure: pk ? `#${pk.overall}` : "Done", figureNote: pk ? `${c.teams[pk.owner].abbr} on the clock` : c.picks.some((p) => p.year === c.year && p.overall) ? "every pick is in" : "no picks to make this year", go: "draft" };
     case "camp": return { ...base, figure: `${teamPlayers(c.userTeam, c.players, true).filter((p) => p.yrs <= 1).length}`, figureNote: "first and second year players", go: "staff" };
     default: return { ...base, figure: `${k.active}/${ROSTER_MAX}`, figureNote: "active", go: "squad" };
   }

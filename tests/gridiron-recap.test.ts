@@ -3,9 +3,9 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { advance, newCareer, userTeam } from "../src/games/gridiron/gmCareer";
 import { buildRecap, gradeFromScore, gradeScore } from "../src/games/gridiron/gmRecap";
-import { History } from "../src/games/gridiron/screens/League";
-import { Recap } from "../src/games/gridiron/screens/Recap";
-import { Hub } from "../src/games/gridiron/screens/Hub";
+import { Seasons } from "../src/games/gridiron/shell/League";
+import { SeasonRecap } from "../src/games/gridiron/shell/SeasonRecap";
+import { Gameday } from "../src/games/gridiron/shell/Gameday";
 import { Ctx } from "../src/games/gridiron/screens/ui";
 import type { Career } from "../src/games/gridiron/gmTypes";
 
@@ -50,11 +50,11 @@ describe("season end", () => {
       for (const p of Object.values(c.players)) if (p.teamId === userTeam(c).id && c.seasonStats[p.id]) expect(c.seasonStats[p.id][key]).toBeLessThanOrEqual(l.value);
     }
   });
-  it("Recap, History and Hub render", () => {
-    const html = render(c, Recap);
+  it("the recap, the trophy room and Gameday render", () => {
+    const html = render(c, SeasonRecap);
     for (const t of ["GM grade", "Awards", "Team leaders", "Moments", "Continue"]) expect(html).toContain(t);
-    expect(render(c, Recap, { year: 1900 })).toContain("Finish a season");
-    expect(render(c, History)).toContain("Trophy room");
-    expect(render(c, Hub, { onPlay: () => {}, onWatch: () => {}, onAdvance: () => {} })).toContain("Open recap");
+    expect(render(c, SeasonRecap, { year: 1900 })).toContain("Finish a season");
+    expect(render(c, Seasons)).toContain("Trophy room");
+    expect(render(c, Gameday)).toContain("Season recap");
   });
 });

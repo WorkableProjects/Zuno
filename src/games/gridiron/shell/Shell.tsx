@@ -56,10 +56,15 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
     g.classList.add("is-out");
     g.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
     g.querySelectorAll("[data-screen-title]").forEach((x) => x.removeAttribute("data-screen-title"));
+    const top = el.scrollTop;
+    // Decided a beat later, once it is certain the screen really went away.
+    queueMicrotask(() => {
+    if (el.isConnected) return;
     host.replaceChildren(g);
-    g.scrollTop = el.scrollTop;
+    g.scrollTop = top;
     const a = play(g, { opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${dir.current * -72}px)` }, { ms: MS.quick, ease: EASE.in });
     if (a) a.onfinish = () => g.remove(); else g.remove();
+    });
   }, []);
   const stage = useRef<HTMLDivElement>(null);
   const inRef = useRef<HTMLDivElement>(null);
@@ -264,7 +269,7 @@ function Breaking({ b, onOpen }: { b: NonNullable<Props["breaking"]>; onOpen: ()
     play(ref.current, { opacity: 0, transform: "translateX(115%)" }, { opacity: 1, transform: "none" }, { ms: 420 });
     const id = window.setTimeout(() => {
       // Folds down into the News button.
-      const a = play(ref.current, { opacity: 1, transform: "none" }, { opacity: 0, transform: "translate(-60vw, 46px) scale(.1)" }, { ms: 460, ease: EASE.in });
+      const a = play(ref.current, { opacity: 1, transform: "none" }, { opacity: 0, transform: "translate(-78vw, 74vh) scale(.08)" }, { ms: 460, ease: EASE.in });
       if (a) a.onfinish = () => setGone(true); else setGone(true);
     }, 5200);
     return () => window.clearTimeout(id);

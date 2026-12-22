@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, ROSTER_MAX, userTeam, weekLabel } from "../gmCareer";
 import { teamRating } from "../gmLeague";
-import { ovr } from "../gmPlayers";
+import { ovr, shortName } from "../gmPlayers";
 import type { ScheduledGame, Team } from "../gmTypes";
 import { EASE, play, reducedMotion } from "./motion";
 import { Btn, CountUp, Mark, PlayerName, Portrait, Rating, useDeal, useHints, useShell, useTilt } from "./parts";
@@ -67,7 +67,7 @@ function Strip({ games, at, now, onPick }: { games: ScheduledGame[]; at: number;
         return (
           <button key={g.id} type="button" role="radio" data-g={g.id} aria-checked={g.id === at} tabIndex={g.id === at ? 0 : -1} className={`gx-strip-g${g.id === now ? " is-now" : ""}`} style={teamVars(o)} onClick={() => onPick(g.id)}
             aria-label={`${roundLabel(g)}, ${home ? "home to" : "away at"} ${o.city} ${o.name}${s ? `, ${r === "W" ? "won" : r === "L" ? "lost" : "tied"} ${s[0]} to ${s[1]}` : ""}`}>
-            <span>{g.id === now && !g.result ? "This week" : roundLabel(g)}</span>
+            <span>{g.id === now && !g.result ? "This week" : roundLabel(g).split(" ").slice(0, g.round ? 1 : 2).join(" ")}</span>
             <span className="gx-strip-o"><Mark team={o} size={30} /><b>{home ? "" : "@"}{o.abbr}</b></span>
             {s ? <span className={`gx-res is-${r}`}><b>{r}</b> {s[0]}-{s[1]}</span> : <span className="gx-dim">{recordOf(c, o.id)}</span>}
           </button>
@@ -110,7 +110,7 @@ function Matchup({ g }: { g: ScheduledGame }) {
         {g.result ? (
           <div className="gx-mu-score"><CountUp value={g.result.score[1]} className={g.result.score[1] >= g.result.score[0] ? "is-up" : ""} /><span>{g.result.ot ? "Final, OT" : "Final"}</span><CountUp value={g.result.score[0]} className={g.result.score[0] >= g.result.score[1] ? "is-up" : ""} /></div>
         ) : <div className="gx-vs">{chip("Ovr", ra.ovr, rh.ovr, 0)}{chip("Off", ra.off, rh.off, 1)}{chip("Def", ra.def, rh.def, 2)}</div>}
-        <p className="gx-dim">{home.stadium}{home.dome ? ", indoors" : ""}</p>
+        <p className="gx-dim">{g.neutral ? "Neutral field" : `${home.stadium}${home.dome ? ", indoors" : ""}`}</p>
       </div>
       {side(home, true)}
       <div className="gx-why">
@@ -269,7 +269,7 @@ export function WeekRecap() {
             {upset && <li><b>Upset</b>{c.teams[upset.w].name} beat the {c.teams[upset.l].name}, rated {upset.gap} points higher.</li>}
             {close && <li><b>Closest game</b>{c.teams[close.away].name} {close.result!.score[1]}, {c.teams[close.home].name} {close.result!.score[0]}{close.result!.ot ? " in overtime" : ""}.</li>}
             <li><b>Your division</b>You are {ordinal(d.place)} in the {d.name} at {recordOf(c, c.userTeam)}.</li>
-            {hurt.length > 0 && <li><b>Injuries</b>{hurt.map((i) => `${c.players[i.playerId].last} (${plural(i.weeks, "week")})`).join(", ")}.</li>}
+            {hurt.length > 0 && <li><b>Injuries</b>{hurt.map((i) => `${shortName(c.players[i.playerId])} (${plural(i.weeks, "week")})`).join(", ")}.</li>}
             {stories(c).filter((s) => s.kind === "trades" && s.unread).slice(0, 1).map((s) => <li key={s.id}><b>Trade desk</b>{s.title}.</li>)}
           </ul>
           <div className="gx-row"><Btn small onClick={() => go("leaders")}>Stat races</Btn><Btn small onClick={() => go(c.phase === "playoffs" ? "bracket" : "league")}>{c.phase === "playoffs" ? "Bracket" : "Playoff picture"}</Btn></div>

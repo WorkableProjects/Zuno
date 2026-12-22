@@ -76,7 +76,7 @@ export function DraftRoom({ start }: { start?: string }) {
           </div>
         </section>
       )}
-      {night && !pk && <p className="gx-verdict is-good" role="status">Every pick is in. Undrafted players become free agents when you advance.</p>}
+      {night && !pk && <p className={`gx-verdict is-${done.total ? "good" : "warn"}`} role="status">{done.total ? "Every pick is in. Undrafted players become free agents when you advance." : "No club holds a pick in this year's draft, so nobody is on the clock. The whole class becomes free agents when you advance."}</p>}
       {asking === "pick" && chosen && pk && <Ask label="Confirm draft pick" yes="Confirm pick" onYes={take} onNo={() => setAsking(null)}><p>Draft {c.players[chosen.playerId].pos} {fullName(c.players[chosen.playerId])} with pick {pk.overall}? He signs for 4 years at {cash(rookieSalary(pk.overall!))}. It can't be undone.</p></Ask>}
       {asking === "rest" && <Ask label="Run the rest of the draft" bad yes="Pick for everyone" onNo={() => setAsking(null)} onYes={() => { setAsking(null); run("end"); }}><p>Pick for every team, yours included, until the draft ends?</p></Ask>}
       {night && (
@@ -85,7 +85,7 @@ export function DraftRoom({ start }: { start?: string }) {
       <div className="gx-tools">
         <Choice small label="View" value={view} options={[["board", "Big board"], ["mine", "Starred"], ["results", night || c.picks.some((p) => p.year === c.year && p.playerId !== undefined) ? "Picks made" : "Your picks"]]} onChange={setView} />
         <Field label="Position"><select value={pos} onChange={(e) => setPos(e.target.value)}><option>All</option>{POSITIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-        <span className="gx-dim">{night ? `${done.made} of ${done.total} picks made. ` : ""}{teamPlayers(c.userTeam, c.players).length} on your roster, thinnest at {needs.join(", ")}.</span>
+        <span className="gx-dim">{night && done.total ? `${done.made} of ${done.total} picks made. ` : ""}{teamPlayers(c.userTeam, c.players).length} on your roster, thinnest at {needs.join(", ")}.</span>
       </div>
       {view === "results" ? <Results c={c} mine={mine.map((p) => pickLabel(p, c.teams))} /> : (
         <div className="gx-boardsplit">

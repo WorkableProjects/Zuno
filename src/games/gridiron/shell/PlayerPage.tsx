@@ -147,6 +147,8 @@ function Actions({ p, onClose }: { p: Player; onClose: () => void }) {
   const [cut, setCut] = useState(false);
   const [talking, setTalking] = useState(false);
   const act = (m: string) => { setMsg(m); update(m); };
+  const table = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (talking) table.current?.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }); }, [talking]);
   const canExtend = (p.contract.years.length <= 2 || c.phase === "resign") && !p.ps;
   const slot = slotOf(c, p);
   const starts = isStarter(c, p);
@@ -169,7 +171,7 @@ function Actions({ p, onClose }: { p: Player; onClose: () => void }) {
           <p>Release {fullName(p)}? {cash(p.contract.years.reduce((s, y) => s + y.guar, 0))} of guaranteed money becomes dead cap.{p.contract.years.length > 1 ? " A post-June 1 release splits it over two years." : ""}</p>
         </Ask>
       )}
-      {talking && canExtend && <Talks playerId={p.id} onResult={(m, signed) => { setMsg(m); if (signed) setTalking(false); }} />}
+      <div ref={table}>{talking && canExtend && <Talks playerId={p.id} onResult={(m, signed) => { setMsg(m); if (signed) setTalking(false); }} />}</div>
       {msg && <p className="gx-note" role="status">{msg}</p>}
     </Slab>
   );

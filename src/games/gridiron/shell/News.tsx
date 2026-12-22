@@ -28,7 +28,7 @@ export function NewsCenter({ onClose }: { onClose: () => void }) {
         <ul className="gx-story-list" aria-label="Stories">
           {list.map((s) => (
             <li key={s.id}>
-              <button type="button" aria-current={s.id === open?.id || undefined} className={isUnread(s) ? "is-new" : ""} onClick={() => read(s)}>
+              <button type="button" data-autofocus={s.id === open?.id || undefined} aria-current={s.id === open?.id || undefined} className={isUnread(s) ? "is-new" : ""} onClick={() => read(s)}>
                 <span>{s.when} from {s.from}{isUnread(s) && <em>New</em>}</span>
                 <b>{s.title}</b>
               </button>
