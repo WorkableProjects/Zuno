@@ -15,6 +15,7 @@ import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "./gmRandom";
 import type {
   AttrKey, Attrs, Career, InjurySeverity, Coach, DraftPick, GameResult, InboxItem, Phase, Player, Pos, ScheduledGame, StaffRole, StatLine, Team, TradeOffer,
 } from "./gmTypes";
+import { validateRules } from "./gmRules";
 
 export const START_YEAR = 2026;
 export const ROSTER_MAX = 53;
@@ -63,6 +64,7 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     log: [],
     coachMode: true,
     updatedAt: Date.now(),
+    rules: validateRules(),
   };
   ensureLiving(c);
   // Free-agent pool.
