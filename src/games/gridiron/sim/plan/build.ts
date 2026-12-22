@@ -247,10 +247,12 @@ export function fitDefense(saved: DefPlan, off: PlayPlan, roles: string[]): DefP
     return Math.abs(by) < 0.05 ? p : { ...p, at: pt(p.at.x + by, p.at.y), show: p.show && pt(p.show.x + by, p.show.y) };
   });
   // The men on the field come in the team's own order: give each one the job closest to his position.
-  const left = moved.map((_, i) => i);
-  const players = roles.map((r) => {
-    const rank = (i: number) => { const k = (LIKE[r] ?? []).indexOf(moved[i].role); return k < 0 ? 9 : k; };
-    const best = left.reduce((a, b) => (rank(b) < rank(a) ? b : a), left[0]);
+  const rank = (r: string, i: number) => { const k = (LIKE[r] ?? []).indexOf(moved[i].role); return k < 0 ? 9 : k; };
+  const pick = roles.map((r, i) => (moved[i] && rank(r, i) < 9 ? i : -1));
+  const left = moved.map((_, i) => i).filter((i) => !pick.includes(i));
+  const players = roles.map((r, n) => {
+    if (pick[n] >= 0) return moved[pick[n]];
+    const best = left.reduce((a, b) => (rank(r, b) < rank(r, a) ? b : a), left[0]);
     left.splice(left.indexOf(best), 1);
     return moved[best];
   });
@@ -431,7 +433,7 @@ export function checkPlan(plan: PlayPlan): PlanIssue[] {
   // One forward pass, from behind the line.
   const thrower = plan.passer === null ? undefined : ps[plan.passer];
   if (thrower) {
-    const last = thrower.next?.do === "pass" || thrower.job.do === "pass" ? null : "pts" in thrower.job ? thrower.job.pts[thrower.job.pts.length - 1] : null;
+    const last = thrower.next?.do === "pass" ? null : thrower.job.do === "carry" || thrower.job.do === "fake" ? thrower.job.pts[thrower.job.pts.length - 1] : null;
     if (last && last.y > 0) say("passline", `The ${thrower.role} is past the line when he throws. A forward pass has to come from behind it.`, plan.passer!, "Stop him behind the line first.");
   }
   // Follow the ball through the exchanges.

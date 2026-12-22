@@ -6,6 +6,7 @@ import { createGame, runPlay, step, nextDecision, type GameState } from "../src/
 import { createCustomPlay, newCustomPlayDraft } from "../src/games/gridiron/gmCustomPlays";
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../src/games/gridiron/gmPlaybook";
 import { GameDay, accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit } from "../src/games/gridiron/screens/GameDay";
+import { NO_FILTER, sectionsFor } from "../src/games/gridiron/plays/pickList";
 import { PlayPicker, filterPlays, suggest, wantedTags, type PickSit } from "../src/games/gridiron/screens/PlayPicker";
 import { Ctx } from "../src/games/gridiron/screens/ui";
 import type { Career } from "../src/games/gridiron/gmTypes";
@@ -99,22 +100,27 @@ describe("play picker", () => {
     expect(suggest(def, sit({ dist: 1 })).length).toBeGreaterThan(0);
     expect(suggest(off, sit()).length).toBeGreaterThanOrEqual(1);
   });
-  it("filters by tab, search, formation and personnel", () => {
-    const f = (o: object) => filterPlays(off, "offense", { tab: "all", query: "", formation: "", personnel: "", ...o }, [], []);
+  it("filters by search, formation, personnel and your own plays, and groups by tab", () => {
+    const f = (o: object) => filterPlays(off, { ...NO_FILTER, ...o });
     expect(f({}).length).toBe(off.length);
-    const runs = f({ tab: "a" });
+    expect(f({ query: "zzzz-nothing" })).toEqual([]);
+    expect(f({ query: "pistol zone" }).map((p) => p.id)).toEqual(["pistol-zone"]);
+    expect(f({ formation: "Empty" }).length).toBeGreaterThan(0);
+    expect(f({ formation: "Empty" }).every((p) => p.call.formation === "Empty")).toBe(true);
+    expect(f({ personnel: "22" }).every((p) => p.call.personnel === "22")).toBe(true);
+    expect(f({ mine: true })).toEqual([]);
+    const types = sectionsFor("type", off, [], []);
+    const runs = types.find((s) => s.name === "Run")!.plays;
     expect(runs.length).toBeGreaterThan(0);
     expect(runs.every((p) => p.call.type === "run")).toBe(true);
-    expect(f({ tab: "b" }).every((p) => p.call.type !== "run")).toBe(true);
-    expect(f({ query: "zzzz-nothing" })).toEqual([]);
-    expect(f({ formation: "Empty" }).every((p) => p.call.formation === "Empty")).toBe(true);
-    expect(f({ tab: "starred" })).toEqual([]);
-    expect(filterPlays(off, "offense", { tab: "starred", query: "", formation: "", personnel: "" }, [off[2].id], [])).toEqual([off[2]]);
-    expect(filterPlays(off, "offense", { tab: "recent", query: "", formation: "", personnel: "" }, [], [off[3].id, "gone"]).map((p) => p.id)).toEqual([off[3].id]);
+    expect(types.filter((s) => s.name !== "Run" && s.name !== "Trick").flatMap((s) => s.plays).every((p) => p.call.type !== "run")).toBe(true);
+    expect(sectionsFor("starred", off, [], [])[0].plays).toEqual([]);
+    expect(sectionsFor("starred", off, [off[2].id], [])[0].plays).toEqual([off[2]]);
+    expect(sectionsFor("recent", off, [], [off[3].id, "gone"])[0].plays.map((p) => p.id)).toEqual([off[3].id]);
   });
   it("renders tabs, filters, shortcuts, a coordinator card and the empty state", () => {
     const html = renderToString(createElement(PlayPicker, { unit: "offense", plays: off, sit: sit(), storageKey: "x", onPick: () => {}, onCoordinator: () => {}, coordinatorLabel: "Let the OC pick" }));
-    for (const t of ["Suggested", "Run", "Pass", "Situational", "Starred", "Recent", "Custom", "Search plays", "Any formation", "Coordinator call", 'data-key="0"', 'data-key="1"', "For this situation"]) expect(html).toContain(t);
+    for (const t of ["Suggestions", "Formation", "Concept", "Play type", "Player", "Personnel", "Trick plays", "Favorites", "Recent", "Search and filter", "Coordinator call", "Let the OC pick", 'data-key="0"', 'data-key="1"', "For this situation", ">Run<", ">Pass<"]) expect(html).toContain(t);
     const dh = renderToString(createElement(PlayPicker, { unit: "defense", plays: def, sit: sit(), storageKey: "x", onPick: () => {}, onCoordinator: () => {}, coordinatorLabel: "Let the DC pick" }));
     expect(dh).toContain("Coverage");
     expect(dh).toContain("Pressure");
@@ -131,8 +137,12 @@ describe("custom plays in game", () => {
     const off = getOffensivePlays(c);
     const custom = off.find((p) => p.origin === "custom")!;
     expect(custom.name).toBe("Rocket Slant");
-    const html = renderToString(createElement(PlayPicker, { unit: "offense", plays: off, sit: { down: 1, dist: 10, ballOn: 30, quarter: 1, clock: 800, diff: 0 }, storageKey: "x", onPick: () => {}, onCoordinator: () => {}, coordinatorLabel: "OC" }));
-    expect(html).toContain("Custom (1)");
+    // It turns up in every tab that fits it, not only in a list of its own.
+    for (const tab of ["formation", "concept", "type", "player", "personnel"] as const) expect(sectionsFor(tab, off, [], []).some((s) => s.plays.some((p) => p.id === custom.id)), tab).toBe(true);
+    expect(filterPlays(off, { ...NO_FILTER, mine: true }).map((p) => p.id)).toEqual([custom.id]);
+    const html = renderToString(createElement(PlayPicker, { unit: "offense", plays: [custom], sit: { down: 3, dist: 1, ballOn: 30, quarter: 1, clock: 800, diff: 0 }, storageKey: "x", onPick: () => {}, onCoordinator: () => {}, coordinatorLabel: "OC" }));
+    expect(html).toContain("Rocket Slant");
+    expect(html).toContain("your play");
     const g = game(c, 0);
     while (g.phase !== "play") step(g);
     const before = g.plays.length;
