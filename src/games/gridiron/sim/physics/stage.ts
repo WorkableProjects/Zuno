@@ -345,7 +345,7 @@ export function chase(on: number, effort = 1): Brain {
       to = norm([x, 0, z], to);
     }
     const held = s.holding(me.id);
-    if (gap > 2.1) return { vel: [to[0] * v, to[2] * v], crouch: gap < 3.5 ? 0.25 : 0 };
+    if (gap > 2.1) return { vel: [to[0] * v, to[2] * v], crouch: gap < 3.5 ? 0.25 : 0, look: him.part(P.chest) };
     // Head up, hips down, arms around his waist.
     const across = perp(norm([d[0], 0, d[2]], [1, 0, 0]), [0, 0, 1]);
     const waist = add(him.part(P.pelvis), scale(him.comVel, 0.06));
@@ -353,7 +353,7 @@ export function chase(on: number, effort = 1): Brain {
     const l = add(add(waist, behind), scale(across, 0.16));
     const r = add(add(waist, behind), scale(across, -0.16));
     const left = dotTo(sub(l, me.com), toLeft(d)) > 0;
-    return { vel: [to[0] * v, to[2] * v], face: undefined, crouch: held ? 1 : 0.65, lean: held ? 0.5 : 0.4, handL: left ? l : r, handR: left ? r : l, handVel: him.comVel };
+    return { vel: [to[0] * v, to[2] * v], face: undefined, crouch: held ? 1 : 0.65, lean: held ? 0.5 : 0.4, handL: left ? l : r, handR: left ? r : l, handVel: him.comVel, look: him.part(P.chest) };
   };
 }
 /** His left-hand side when looking along `d`. */

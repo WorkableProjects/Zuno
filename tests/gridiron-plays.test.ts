@@ -13,11 +13,12 @@ beforeAll(async () => {
 
 describe("a full snap", () => {
   it("every catalogue play can be snapped, played and whistled dead with the ball accounted for", () => {
+    const broken: string[] = [];
     OFF_CATALOG.forEach((p, i) => {
       const inp = snap(buildPlan({ ...p.call, side: i % 2 ? 1 : -1 }), DEF_CATALOG[(i * 5) % DEF_CATALOG.length].call, i + 1, { ballY: [23.58, 26.67, 29.75][i % 3] });
       const { log, result } = runPlay(J, inp, 0.3);
       expect(result.facts.stuck, p.id).toBe(false);
-      expect(auditLog(log), p.id).toEqual([]);
+      for (const x of auditLog(log)) broken.push(`${p.id} ${x}`);
       expect(log.events.some((e) => e.kind === "whistle"), p.id).toBe(true);
       const o = result.outcome;
       expect(Number.isInteger(o.yards), p.id).toBe(true);
@@ -25,6 +26,7 @@ describe("a full snap", () => {
       expect(result.facts.maxSpeed / 0.9144, p.id).toBeLessThan(12);
       if (o.kind === "complete") expect(result.facts.caught?.complete, p.id).toBe(true);
     });
+    expect(broken).toEqual([]);
   }, 400_000);
   it("the back gets the ball in stride on every run, from every formation and to both sides", () => {
     const slow: string[] = [];

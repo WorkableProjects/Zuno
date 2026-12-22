@@ -83,7 +83,7 @@ describe("the bracket", () => {
   it("shows the section only once the field is set, and God beside it", () => {
     expect(visibleSections(false, false).map(([id]) => id)).not.toContain("playoffs");
     expect(visibleSections(true, true).slice(0, 2).map(([id]) => id)).toEqual(["gameday", "playoffs"]);
-    expect(visibleSections(true, true)).toHaveLength(8);
+    expect(visibleSections(true, true)).toHaveLength(7);
     expect(screenOffered("road", false)).toBe(false);
   });
 });

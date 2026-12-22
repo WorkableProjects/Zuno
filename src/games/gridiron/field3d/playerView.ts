@@ -1,6 +1,7 @@
 /**
  * Draws a simulated player with the Polyfork model. Every bone is placed straight from the physics body it belongs to, so
- * the picture can never disagree with the simulation.
+ * the picture can never disagree with the simulation. The small joints the physics does not have (waist, neck, collarbones,
+ * wrists, fingers, toes and eyes) are worked out from the bodies around them.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -64,6 +65,79 @@ function tint(geo: THREE.BufferGeometry, look: TeamLook, key: string, mesh: stri
   return out;
 }
 
+/** The model has mittens. These are the bones of the fingers that replace them, after the skeleton's own. */
+const FINGERS = ["LeftKnuckles", "LeftFingertips", "LeftThumb", "RightKnuckles", "RightFingertips", "RightThumb"] as const;
+/** Rig positions of the joints that exist only on screen, for the left side. */
+const WRIST = [0.687, 1.343, 0] as const;
+const KNUCKLE = [0.768, 1.343, 0] as const;
+const FINGERTIP = [0.808, 1.343, 0] as const;
+const THUMB = [0.712, 1.332, 0.046] as const;
+
+/** A hand with four fingers and a thumb, palm down, as loose triangles in the starting pose. */
+function handOf(s: 1 | -1, hand: number, first: number, skin: THREE.Color): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const bone: number[] = [];
+  const quad = (b: number, ...v: number[][]) => {
+    // Mirrored for the right hand, so its corners run the other way round.
+    const [p, q, u, w] = s > 0 ? v : [v[3], v[2], v[1], v[0]];
+    for (const c of [p, q, u, p, u, w]) {
+      pos.push(c[0] * s, c[1], c[2]);
+      bone.push(b, 0, 0, 0);
+    }
+  };
+  /** A tapered box from one end to the other; each end is centre, half height and half width. */
+  const block = (b: number, a: number[], z: number[]) => {
+    const ring = ([x, y, d, h, w]: number[]) => [[x, y - h, d - w], [x, y - h, d + w], [x, y + h, d + w], [x, y + h, d - w]];
+    const [m, n] = [ring(a), ring(z)];
+    for (let i = 0; i < 4; i++) quad(b, m[i], n[i], n[(i + 1) % 4], m[(i + 1) % 4]);
+    quad(b, m[0], m[1], m[2], m[3]);
+    quad(b, n[3], n[2], n[1], n[0]);
+  };
+  const y = WRIST[1];
+  block(hand, [0.68, y, 0, 0.034, 0.042], [0.772, y, 0, 0.026, 0.06]);
+  for (let f = 0; f < 4; f++) {
+    const d = 0.0445 - f * 0.0297;
+    const long = [0.04, 0.047, 0.042, 0.03][f];
+    block(first, [0.764, y, d, 0.017, 0.0135], [FINGERTIP[0] + 0.004, y, d, 0.0155, 0.013]);
+    block(first + 1, [FINGERTIP[0], y, d, 0.0155, 0.013], [FINGERTIP[0] + long, y, d, 0.011, 0.01]);
+  }
+  block(first + 2, [0.705, y - 0.008, 0.045, 0.018, 0.02], [0.775, y - 0.016, 0.09, 0.012, 0.012]);
+  const n = pos.length / 3;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => skin.toArray()).flat(), 3));
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(bone, 4));
+  g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4));
+  return g;
+}
+/** The body without its mittens. Hands come back as a list to add. */
+function withHands(g: THREE.BufferGeometry, names: string[]): THREE.BufferGeometry[] {
+  const at = g.getAttribute("skinIndex");
+  const weight = g.getAttribute("skinWeight");
+  const ink = g.getAttribute("color");
+  const mine = [names.indexOf("LeftHand"), names.indexOf("RightHand")];
+  const skin = new THREE.Color();
+  const isHand = (v: number) => {
+    for (let k = 0; k < 4; k++) if (weight.getComponent(v, k) > 0.5) return mine.includes(at.getComponent(v, k));
+    return false;
+  };
+  const keep: number[] = [];
+  for (let v = 0; v < at.count; v += 3) {
+    if (isHand(v) && isHand(v + 1) && isHand(v + 2)) skin.setRGB(ink.getX(v), ink.getY(v), ink.getZ(v));
+    else keep.push(v, v + 1, v + 2);
+  }
+  if (keep.length === at.count) return [g];
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const n = a.itemSize;
+    const data = new Float32Array(keep.length * n);
+    keep.forEach((v, i) => { for (let k = 0; k < n; k++) data[i * n + k] = a.getComponent(v, k); });
+    out.setAttribute(name, name === "skinIndex" ? new THREE.BufferAttribute(Uint16Array.from(data), n) : new THREE.BufferAttribute(data, n));
+  }
+  return [out, handOf(1, mine[0], names.length, skin), handOf(-1, mine[1], names.length + 3, skin)];
+}
+
 /** The model comes as body, helmet, shirt, trousers and shoes on one skeleton. One mesh draws five times faster. */
 const whole = new Map<string, THREE.BufferGeometry>();
 function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.BufferGeometry {
@@ -76,8 +150,16 @@ function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Buffer
     if (!m.isSkinnedMesh) return;
     const g = tint(m.geometry, look, key, m.name).clone();
     for (const name of Object.keys(g.attributes)) if (!["position", "normal", "color", "skinIndex", "skinWeight"].includes(name)) g.deleteAttribute(name);
-    parts.push(g.index ? g.toNonIndexed() : g);
+    const loose = g.index ? g.toNonIndexed() : g;
+    if (parts.length) parts.push(loose);
+    else parts.push(...withHands(loose, m.skeleton.bones.map((b) => b.name)));
   });
+  // Same storage everywhere, or they will not merge.
+  for (const g of parts) for (const [name, a] of Object.entries(g.attributes)) {
+    const data = name === "skinIndex" ? new Uint16Array(a.count * a.itemSize) : new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) data[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
+  }
   const all = mergeGeometries(parts)!;
   whole.set(id, all);
   return all;
@@ -162,6 +244,13 @@ function numberPlate(num: number, colour: string): THREE.Mesh {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.25), new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.4, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
 }
 
+/** A joint the physics does not have: where it sits on the body it hangs from, and the bones it moves. */
+interface Joint { part: number; at: THREE.Vector3; size: THREE.Vector3; bones: Array<{ bone: THREE.Object3D; bind: THREE.Matrix4 }> }
+const ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+const AX = new THREE.Vector3(1, 0, 0);
+const AY = new THREE.Vector3(0, 1, 0);
+const AZ = new THREE.Vector3(0, 0, 1);
+
 export class PlayerView {
   readonly group = new THREE.Group();
   readonly at = new THREE.Vector3();
@@ -187,6 +276,7 @@ export class PlayerView {
     const rig = clone(model);
     rig.updateMatrixWorld(true);
     const extra: THREE.Object3D[] = [];
+    const named = new Map<string, THREE.Object3D>();
     let first: THREE.SkinnedMesh | null = null;
     rig.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
@@ -201,6 +291,7 @@ export class PlayerView {
         }
       }
       if ((o as THREE.Bone).isBone) {
+        named.set(o.name, o);
         o.matrixAutoUpdate = false;
         o.matrixWorldAutoUpdate = false;
         let up: THREE.Object3D | null = o;
@@ -211,6 +302,8 @@ export class PlayerView {
       }
     });
     for (const o of extra) o.removeFromParent();
+    const body = first as THREE.SkinnedMesh | null;
+    if (body) this.grow(body, named, k, g);
     this.skin.add(rig);
     for (const s of [1, -1]) {
       const plate = numberPlate(info.num, look.number);
@@ -242,6 +335,62 @@ export class PlayerView {
     this.bodies(false);
   }
 
+  /** Adds the joints that exist only on screen, and takes their bones off the physics bodies. */
+  private grow(mesh: THREE.SkinnedMesh, named: Map<string, THREE.Object3D>, k: number, g: number) {
+    const old = mesh.skeleton;
+    const fingers = FINGERS.map((name) => {
+      const b = new THREE.Bone();
+      b.name = name;
+      b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
+      return b;
+    });
+    const hands = [old.bones.findIndex((b) => b.name === "LeftHand"), old.bones.findIndex((b) => b.name === "RightHand")];
+    mesh.bind(new THREE.Skeleton([...old.bones, ...fingers], [...old.boneInverses, ...fingers.map((_, i) => old.boneInverses[hands[i < 3 ? 0 : 1]].clone())]), mesh.bindMatrix);
+    const taken = new Set<THREE.Object3D>();
+    const joint = (part: number, at: readonly number[], size: THREE.Vector3, ...names: string[]): Joint => ({
+      part, size, at: new THREE.Vector3(at[0] - CENTRE[part][0], at[1] - CENTRE[part][1], at[2] - CENTRE[part][2]),
+      bones: names.flatMap((n) => {
+        const bone = named.get(n);
+        if (!bone) return [];
+        taken.add(bone);
+        return [{ bone, bind: new THREE.Matrix4().makeTranslation(-at[0], -at[1], -at[2]).multiply(bone.matrixWorld) }];
+      }),
+    });
+    const same = this.stretch[P.head];
+    this.waist = joint(P.spine, [0, 1.05, 0], this.stretch[P.spine], "Spine");
+    this.neck = joint(P.chest, [0, 1.42, 0], same, "Neck");
+    this.eyes = joint(P.head, [0, 1.604, 0.02], same, "Face_EyeL", "Face_EyeR");
+    const palm = new THREE.Vector3(k, (k + g) / 2, (k + g) / 2);
+    for (const s of [1, -1] as const) {
+      const side = s > 0 ? "Left" : "Right";
+      const fore = s > 0 ? P.foreL : P.foreR;
+      const flip = (p: readonly number[]) => [p[0] * s, p[1], p[2]];
+      const hand = named.get(`${side}Hand`)!;
+      const from = s > 0 ? 0 : 3;
+      /** Finger bones share the hand's place in the starting pose. */
+      const digit = (n: number, at: readonly number[]): Joint => ({
+        part: fore, size: palm, at: new THREE.Vector3(at[0] * s, at[1], at[2]).sub(new THREE.Vector3(...WRIST).multiply(new THREE.Vector3(s, 1, 1))),
+        bones: [{ bone: fingers[from + n], bind: new THREE.Matrix4().makeTranslation(-at[0] * s, -at[1], -at[2]).multiply(hand.matrixWorld) }],
+      });
+      const knuckles = digit(0, KNUCKLE);
+      const tips = digit(1, FINGERTIP);
+      tips.at.x -= knuckles.at.x;
+      const thumb = digit(2, THUMB);
+      this.limbs.push({
+        s, arm: s > 0 ? P.armL : P.armR, fore, foot: s > 0 ? P.footL : P.footR,
+        collar: joint(P.chest, [0.05 * s, 1.343, 0], this.stretch[P.chest], `${side}Shoulder`),
+        wrist: joint(fore, flip(WRIST), palm, `${side}Hand`),
+        knuckles, tips, thumb,
+        toes: joint(s > 0 ? P.footL : P.footR, [0.104 * s, 0.075, 0.1], same, `${side}ToeBase`),
+      });
+    }
+    this.bones = this.bones.filter((b) => !taken.has(b.bone));
+  }
+  private waist!: Joint;
+  private neck!: Joint;
+  private eyes!: Joint;
+  private limbs: Array<{ s: 1 | -1; arm: number; fore: number; foot: number; collar: Joint; wrist: Joint; knuckles: Joint; tips: Joint; thumb: Joint; toes: Joint }> = [];
+
   /** Show the physics bodies instead of the uniform. */
   bodies(on: boolean) {
     this.shell.visible = on;
@@ -252,17 +401,100 @@ export class PlayerView {
   private q = new THREE.Quaternion();
   private r = new THREE.Quaternion();
   private one = new THREE.Vector3(1, 1, 1);
+  private turns = Array.from({ length: PART_COUNT }, () => new THREE.Quaternion());
+  private ball = new THREE.Vector3();
+  private v = new THREE.Vector3();
+  private w = new THREE.Vector3();
+  private x = new THREE.Vector3();
+  private m = new THREE.Matrix4();
+  private hand = new THREE.Quaternion();
+  private palmAt = new THREE.Vector3();
+  private tipAt = new THREE.Vector3();
+
+  /** Put a joint's bones at a place in the world, turned this way. */
+  private set(j: Joint, at: THREE.Vector3, turn: THREE.Quaternion) {
+    this.m.compose(at, turn, j.size);
+    for (const { bone, bind } of j.bones) bone.matrixWorld.multiplyMatrices(this.m, bind);
+  }
+  private spot(j: Joint, out: THREE.Vector3) {
+    return out.copy(j.at).applyMatrix4(this.parts[j.part]);
+  }
+
+  /** The small joints, from the bodies on either side of them. `speed` is how fast he is moving, m/s. */
+  private details(speed: number) {
+    const { turns, q, r, v, w, x, ball } = this;
+    this.set(this.waist, this.spot(this.waist, v), q.copy(turns[P.pelvis]).slerp(turns[P.spine], 0.6));
+    this.set(this.neck, this.spot(this.neck, v), q.copy(turns[P.chest]).slerp(turns[P.head], 0.5));
+    // Eyes find the ball when it is anywhere in front of him; the head is already on whatever he is watching.
+    this.spot(this.eyes, v);
+    w.copy(ball).sub(v).applyQuaternion(r.copy(turns[P.head]).invert()).normalize();
+    const see = ease((w.z - 0.45) / 0.25);
+    v.add(x.set(w.x * 0.013 * see, w.y * 0.009 * see, 0).applyQuaternion(turns[P.head]));
+    this.set(this.eyes, v, turns[P.head]);
+
+    for (const l of this.limbs) {
+      const { s } = l;
+      // Collarbone: lifts and comes forward with the arm.
+      w.set(s, 0, 0).applyQuaternion(turns[l.arm]).applyQuaternion(r.copy(turns[P.chest]).invert());
+      q.copy(turns[P.chest]).multiply(r.setFromAxisAngle(AZ, s * 0.18 * Math.max(-0.6, w.y))).multiply(r.setFromAxisAngle(AY, -s * 0.22 * w.z));
+      this.set(l.collar, this.spot(l.collar, v), q);
+
+      // Wrist. The palm turns to the ball as it arrives, and lies flat when he puts a hand on the grass.
+      const hand = this.hand.copy(turns[l.fore]);
+      this.spot(l.wrist, v);
+      const palm = this.palmAt.set(s * 0.07, -0.02, 0).applyQuaternion(hand).add(v);
+      const gap = palm.distanceTo(ball);
+      const near = 1 - ease((gap - 0.16) / 0.3);
+      const coming = (1 - ease((gap - 0.9) / 1.2)) * (1 - ease((0.3 - gap) / 0.14)) * ease((ball.y - 0.4) / 0.3);
+      w.set(0, -1, 0).applyQuaternion(hand);
+      if (near > 0) this.bend(hand, w, x.copy(ball).sub(palm).normalize(), 0.8 * near);
+      const flat = (1 - ease((palm.y - 0.07) / 0.13)) * ease((0.25 - w.y) / 0.4) * (1 - near);
+      if (flat > 0) this.bend(hand, w, x.set(0, -1, 0), 1.35 * flat);
+      if (near + flat <= 0) hand.multiply(r.setFromAxisAngle(AZ, -s * 0.16));
+      this.set(l.wrist, v, hand);
+
+      // Fingers: loose at rest, a half fist when he runs, open for a catch, closed on the ball.
+      const rest = 0.38 + 0.6 * ease((speed - 2) / 4);
+      const curl = (rest * (1 - coming) + 0.1 * coming) * (1 - near) * (1 - flat) + 0.55 * near + 0.05 * flat;
+      const at = this.palmAt.copy(l.knuckles.at).multiply(l.wrist.size).applyQuaternion(hand).add(v);
+      q.copy(hand).multiply(r.setFromAxisAngle(AZ, -s * curl));
+      this.set(l.knuckles, at, q);
+      this.tipAt.copy(l.tips.at).multiply(l.wrist.size).applyQuaternion(q).add(at);
+      this.set(l.tips, this.tipAt, q.multiply(r.setFromAxisAngle(AZ, -s * curl * 1.25)));
+      at.copy(l.thumb.at).multiply(l.wrist.size).applyQuaternion(hand).add(v);
+      this.set(l.thumb, at, q.copy(hand).multiply(r.setFromAxisAngle(AX, 0.15 + curl * 0.6)));
+
+      // Toes stay on the grass while the heel comes up.
+      this.spot(l.toes, v);
+      w.set(0, 0, 1).applyQuaternion(turns[l.foot]);
+      const lift = w.y < 0 ? Math.min(0.85, Math.asin(Math.min(1, -w.y))) * (1 - ease((v.y - 0.1) / 0.14)) : 0;
+      this.set(l.toes, v, q.copy(turns[l.foot]).multiply(r.setFromAxisAngle(AX, -lift)));
+    }
+  }
+  /** Turn `hand` so that `from` points toward `to`, but no further than `most` radians. */
+  private bend(hand: THREE.Quaternion, from: THREE.Vector3, to: THREE.Vector3, most: number) {
+    const angle = from.angleTo(to);
+    if (angle < 1e-3) return;
+    this.r.setFromUnitVectors(from, to);
+    this.q.identity().slerp(this.r, Math.min(1, most / angle));
+    hand.premultiply(this.q);
+  }
   /** Pose from two neighbouring frames of the log. */
   pose(a: Float32Array, b: Float32Array, u: number, offset: number) {
     for (let i = 0; i < PART_COUNT; i++) {
       const o = offset + i * PART_FLOATS;
       this.p.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
       this.q.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]).slerp(this.r.set(b[o + 3], b[o + 4], b[o + 5], b[o + 6]), u);
+      this.turns[i].copy(this.q);
       if (i === P.pelvis) this.at.copy(this.p);
       this.capsules[i].matrix.compose(this.p, this.q, this.one);
       this.parts[i].compose(this.p, this.q, this.stretch[i]);
     }
     for (const { bone, part, bind } of this.bones) bone.matrixWorld.multiplyMatrices(this.parts[part], bind);
+    // The ball is the last thing in every frame, and frames are 1/60 s apart.
+    const o = a.length - PART_FLOATS;
+    this.ball.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
+    this.details(Math.hypot(b[offset] - a[offset], b[offset + 2] - a[offset + 2]) * 60);
     this.decal?.matrix.copy(this.parts[P.head]);
     for (const p of this.plates) p.matrix.multiplyMatrices(this.parts[P.chest], p.userData.local as THREE.Matrix4);
   }

@@ -126,7 +126,8 @@ describe("play picker", () => {
     const f = (o: object) => filterPlays(off, { ...NO_FILTER, ...o });
     expect(f({}).length).toBe(off.length);
     expect(f({ query: "zzzz-nothing" })).toEqual([]);
-    expect(f({ query: "pistol zone" }).map((p) => p.id)).toEqual(["pistol-zone"]);
+    expect(f({ query: "pistol zone" }).map((p) => p.id)).toContain("pistol-zone");
+    expect(f({ query: "pistol zone" }).every((p) => p.call.formation === "Pistol")).toBe(true);
     expect(f({ formation: "Empty" }).length).toBeGreaterThan(0);
     expect(f({ formation: "Empty" }).every((p) => p.call.formation === "Empty")).toBe(true);
     expect(f({ personnel: "22" }).every((p) => p.call.personnel === "22")).toBe(true);

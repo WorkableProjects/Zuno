@@ -1,3 +1,4 @@
+import { OPTION_PLAYS } from "../src/games/gridiron/sim/plan/options";
 import { describe, expect, it } from "vitest";
 import { createGame, nextDecision, step } from "../src/games/gridiron/gmEngine";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
@@ -71,7 +72,7 @@ describe("built-in playbook catalog", () => {
       expect(validateOffensivePlay(p.call), p.id).toEqual([]);
       expect(p.tagline.length, p.id).toBeGreaterThan(10);
       expect(p.origin).toBe("builtin");
-      if (p.call.type !== "run") expect(CONCEPTS[p.call.concept], p.id).toBeTruthy();
+      if (p.call.type !== "run") expect(CONCEPTS[p.call.concept] ?? OPTION_PLAYS.find((o) => o.id === p.id), p.id).toBeTruthy();
     }
     for (const p of DEF_CATALOG) expect(validateDefensivePlay(p.call), p.id).toEqual([]);
   });

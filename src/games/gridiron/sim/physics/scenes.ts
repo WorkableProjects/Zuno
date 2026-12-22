@@ -202,7 +202,7 @@ export function track(me: PlayerBody, at: V3, t: number, coming: V3): Intent {
   const go = norm([dx, 0, dz], [1, 0, 0]);
   const reaching = t < 0.42;
   const span = 0.09;
-  const out: Intent = { vel: [go[0] * v, go[2] * v], arms: "run" };
+  const out: Intent = { vel: [go[0] * v, go[2] * v], arms: "run", look: add(at, scale(coming, -t)) };
   if (!reaching) return out;
   // Turn the chest toward the ball as it comes in.
   const toBall = to(at[0] - me.part(P.chest)[0], at[2] - me.part(P.chest)[2]);
@@ -231,7 +231,7 @@ export function block(on: number, delay: number): Brain {
     const gap = len(d);
     const go = norm(d, [1, 0, 0]);
     const v = gap > 1.4 ? me.topSpeed * 0.75 : 2 + 2.6 * me.build.strength;
-    const out: Intent = { vel: [go[0] * v, go[2] * v], face: to(go[0], go[2]), crouch: 0.55 + 0.2 * me.build.strength, lean: gap < 1.4 ? 0.12 + 0.12 * me.build.strength : 0, arms: "ready" };
+    const out: Intent = { vel: [go[0] * v, go[2] * v], face: to(go[0], go[2]), crouch: 0.55 + 0.2 * me.build.strength, lean: gap < 1.4 ? 0.12 + 0.12 * me.build.strength : 0, arms: "ready", look: him.part(P.head) };
     if (gap < 1.5) {
       const chest = him.part(P.chest);
       const left: V3 = [go[2], 0, -go[0]];

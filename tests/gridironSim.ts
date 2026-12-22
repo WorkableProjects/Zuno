@@ -62,7 +62,9 @@ export function auditLog(log: PlayLog): string[] {
     if (h >= 0) {
       const o = f * size + h * 14 * 7;
       const gap = Math.hypot(b[0] - log.data[o], b[2] - log.data[o + 2]) / YARD;
-      if (gap > 1.15) bad.push(`${t.toFixed(2)}: ball ${gap.toFixed(1)} yards from the man holding it`);
+      // For a moment after an exchange the ball is still on its way from one pair of hands to the other.
+      const passed = log.events.some((e) => (e.kind === "handoff" || e.kind === "snap") && t >= e.t - 0.05 && t < e.t + 0.25);
+      if (gap > (passed ? 1.5 : 1.15)) bad.push(`${t.toFixed(2)}: ball ${gap.toFixed(1)} yards from the man holding it`);
     }
   }
   return bad;

@@ -140,12 +140,18 @@ export function hands(out: Float32Array, k: number, offset = 0): V3 {
 
 /** Out of the tunnel, then on a slant that keeps clear of the goalpost. `s` metres along, `w` to the side. */
 const SLANT = 0.5;
+/** The foot of the goalpost at this end. */
+const POST = [-1, 24.4] as const;
 export function lane(mouth: V3, s: number, w: number): { x: number; z: number; yaw: number } {
   if (s < 1) return { x: mouth[0] + s, z: mouth[2] + w * 0.42, yaw: 0 };
   const u = smooth(clamp((s - 1) / 3, 0, 1));
   const yaw = SLANT * u;
   const along = s - 1;
-  return { x: mouth[0] + 1 + Math.cos(SLANT * Math.min(1, 0.4 + 0.6 * u)) * along - Math.sin(yaw) * w, z: mouth[2] + Math.sin(yaw) * along + Math.cos(yaw) * w * (0.42 + 0.58 * u), yaw };
+  const x = mouth[0] + 1 + Math.cos(SLANT * Math.min(1, 0.4 + 0.6 * u)) * along - Math.sin(yaw) * w;
+  const z = mouth[2] + Math.sin(yaw) * along + Math.cos(yaw) * w * (0.42 + 0.58 * u);
+  // Anybody whose path meets the goalpost goes around it.
+  const room = 0.8 * smooth(clamp(1.35 - Math.abs(x - POST[0]) / 3, 0, 1)), off = z - POST[1];
+  return { x, z: Math.abs(off) < room ? POST[1] + (off > 0 ? room : -room) : z, yaw };
 }
 const RUN = 6.6;
 const SLOT = 1.2;
