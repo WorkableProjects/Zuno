@@ -956,7 +956,7 @@ export function chooseFourth(g: GameState, roll: Roll | null = null): Choice<"go
   if (g.ballOn > 68) v.punt = -1; // nothing left to gain by kicking it away
   const scores = [go, v.fg, v.punt];
   const rating = teamOf(g, side).staff.OC?.rating ?? 60;
-  const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) : 0;
+  const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) * (g.userTeam === side ? 1 : g.rules.difficulty) : 0;
   const felt = [go - STAFF.fourthCaution + STAFF.fourthAggression * clamp(aggressionOf(g, side), -1.5, 1.5) + (roll ? (roll() - 0.5) * 2 * slip : 0), v.fg + (roll ? (roll() - 0.5) * 2 * slip : 0), v.punt];
   const i = best(options, felt);
   const next = Math.max(...scores.filter((_, k) => k !== i));

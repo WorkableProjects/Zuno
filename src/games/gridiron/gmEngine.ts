@@ -1478,7 +1478,14 @@ function endOfPeriod(g: GameState) {
     // Playoff: keep the same possession going into the next period.
     return;
   }
-  g.phase = "kickoff";
+  if (otFormat === "college") {
+    g.phase = "play";
+    g.ballOn = 75;
+    g.down = 1;
+    g.dist = g.rules.yardsToGain;
+  } else {
+    g.phase = "kickoff";
+  }
   g.log.push(q === 4 ? "Overtime." : "Another overtime period.");
 }
 
