@@ -817,7 +817,7 @@ export class Football extends Stage {
         this.pitch(i, e.to);
         this.moveOn(i);
       }
-    } else if (late >= 0 && gap < (this.inp.plan.trick ? 1.05 : 0.98)) {
+    } else if (late >= 0 && gap < (late > 0.3 ? 1.35 : 1.08)) {
       this.exchDone[n] = true;
       if (e.kind === "fake") {
         this.log("fake", e.to, i);
@@ -1107,7 +1107,7 @@ export class Football extends Stage {
     // Error grows with distance, with a rusher in his face and on the move.
     const keyFx: EffectKey = yds < 10 ? "aimShort" : yds < 20 ? "aimMedium" : "aimDeep";
     const heat = clamp((3 - gap) / 2, 0, 1);
-    const spread = (0.014 + 0.036 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.7)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
+    const spread = (0.014 + 0.036 * (1 - acc)) * (1 + clamp((yds - 8) / 17, 0, 1.7)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
     const s = len(vel);
     const err: V3 = [this.noise() * spread * s * 0.9, this.noise() * spread * s * 0.75, this.noise() * spread * s];
     const v = add(vel, err);
@@ -1558,8 +1558,10 @@ export class Football extends Stage {
       const cat = this.q(i, "cat");
       const body = (p.shock * (1.1 - 0.5 * cat)) / this.fx(i, "catchContact");
       const crowd = this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 0.95) ? 0.5 + 0.28 * cat * this.fx(i, "catchContact") : 1;
-      const grip = (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (0.62 + 0.76 * this.rand()) * (i >= 11 ? 0.24 : 1);
-      if (grip >= need) {
+      const grip = (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (0.62 + 0.76 * this.rand()) * (i >= 11 ? 0.38 : 1);
+      // Defenders arrive to knock it down. Only a few of the balls they touch are ones they can bring in.
+      const plays = i < 11 || !this.forward || this.rand() < (0.08 + 0.26 * cat) * this.fx(i, "catchGrip");
+      if (plays && grip >= need) {
         b.pos = near;
         b.give(p, true);
         this.caught(i);
@@ -1667,7 +1669,7 @@ export class Football extends Stage {
     const carryHold = (qb ? 11 : 15.5) * (0.8 + 0.45 * this.q(c, "bcv") + 0.15 * this.q(c, "str")) * this.fx(c, "ballSecurity") * (1 - 0.14 * this.inp.weather.wet) * (1 - 0.12 * (this.pl[c].tired ?? 0));
     // Where the hat lands is luck; how hard it lands is not.
     const r = this.rand();
-    if (force > carryHold * (0.42 + 6 * r)) this.knockLoose(c, by, force);
+    if (force > carryHold * (0.45 + 10 * r)) this.knockLoose(c, by, force);
   }
   protected knockLoose(c: number, by: number, force: number) {
     if (this.facts.fumble) return;
