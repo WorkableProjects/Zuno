@@ -30,6 +30,7 @@ export interface Hold {
 export const BRAIN_EVERY = 4;
 export const RECORD_EVERY = 2;
 const GRABBABLE = [P.pelvis, P.spine, P.chest, P.thighL, P.thighR];
+const ANKLES = [...GRABBABLE, P.shinL, P.shinR];
 
 export class Stage {
   readonly w: World;
@@ -145,15 +146,17 @@ export class Stage {
     for (const [who, on] of this.after) {
       const a = this.players[who];
       const b = this.players[on];
-      if (a.down && a.downAt < this.t - 0.25) continue;
+      const laid = a.stretched(this.t);
+      if (a.down && !laid && a.downAt < this.t - 0.25) continue;
       for (const hand of ["L", "R"] as const) {
         if (this.holds.some((h) => h.who === a && h.hand === hand)) continue;
         // Shaken off: it takes a moment to get that hand back on him.
         if (this.t - (this.shaken.get(a.id * 2 + (hand === "L" ? 0 : 1)) ?? -9) < 0.35) continue;
         const palm = a.hand(hand);
         let part = -1;
-        let near = this.armLength;
-        for (const i of GRABBABLE) {
+        // Laid out, he takes whatever he can reach, ankles included.
+        let near = this.armLength + (laid ? 0.14 : 0);
+        for (const i of laid ? ANKLES : GRABBABLE) {
           const d = dist(palm, b.part(i));
           if (d < near) {
             near = d;
@@ -164,7 +167,7 @@ export class Stage {
         const centre = b.part(part);
         const at = add(centre, scale(norm(sub(palm, centre)), Math.min(near, 0.12)));
         const id = this.w.grip(a.parts[hand === "L" ? P.foreL : P.foreR], b.parts[part], palm, at, 0.02);
-        this.holds.push({ id, who: a, on: b, hand, since: this.t, leg: part === P.thighL || part === P.thighR });
+        this.holds.push({ id, who: a, on: b, hand, since: this.t, leg: part >= P.thighL });
         this.log("grip", b.id, a.id);
       }
     }

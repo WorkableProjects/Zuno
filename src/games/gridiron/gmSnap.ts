@@ -100,7 +100,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   // Everything is simulated from the offense's side; wind has to turn with it.
   const weather: Conditions = spec.dir > 0 ? air : { ...air, wind: [-air.wind[0], 0, -air.wind[2]] };
   const ballY = spec.ballY ?? 160 / 6;
-  const base = { seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather };
+  const base = { seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other] } };
   const kind = spec.special;
   if (kind && kind !== "twopoint") {
     const leg = g.rules.kicking;
