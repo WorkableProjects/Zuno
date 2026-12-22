@@ -25,8 +25,8 @@ import { Scorebug, themeVars } from "../Scorebug";
 import { SegmentLayer } from "../segments/SegmentLayer";
 import { SETTINGS_KEY } from "../settings";
 import { matchupColors } from "../situation";
-import { airDate, conditions, dateText, getTheme, roundName, type ThemeId } from "../themes";
-import { gameTime, type View } from "../view";
+import { conditions, getTheme, type ThemeId } from "../themes";
+import { type View } from "../view";
 import { watch } from "./watch";
 
 const q = new URLSearchParams(location.search);
@@ -101,8 +101,6 @@ if (q.get("game")) {
   const show = makeShow(career, base, theme, cond, null);
   const item = kind === "none" ? null : ({ ...found.item, id: 1, queuedAt: 0 } as QItem<OnAir>);
   const colors = matchupColors(teams[0], teams[1]);
-  const at = gameTime(found.seen.quarter, found.seen.clock, false);
-  const scores = q.has("quiet") ? [] : otherGames(career, { ...career.schedule[0], week: round ? 1 : week }).slice(0, 10).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), at));
   const seg = item && isSegment(item.payload);
   const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss"].includes(kind);
   const reduced = q.has("reduced");
@@ -112,7 +110,7 @@ if (q.get("game")) {
         <div className="gd-main">
           <div className="gd-stage"><PlayField film={null} filmed={false} look={null} onLost={() => undefined} script={null} teams={{ left: teams[0], right: teams[1] }} offColors={teams[0].colors} defColors={["#f3f3ef", teams[1].colors[0]]} losX={70} firstX={80} speed={1} paused={false} mode="follow" overlays={{ routes: false, coverage: false, blocks: false, names: false }} spot={[70, 26]} /></div>
           <SegmentLayer item={seg ? item : null} stage={{ show, teams, colors }} theme={theme} reduced={reduced} clear="left" onSkip={() => {}} />
-          <Scorebug bug={bugState({ seen: found.seen, teams, records: ["4-2", "3-3"], playClock: q.has("pc") ? Number(q.get("pc")) : null })} teams={teams} colors={colors} theme={theme} cond={cond} event={item && !seg ? (item as QItem<BugEvent>) : null} round={roundName(base, teams[0].conf)} date={dateText(airDate(2026, week))} scores={scores} notes={[`${teams[0].abbr}: 8 plays, 62 yards, field goal`]} reduced={reduced} />
+          <Scorebug bug={bugState({ seen: found.seen, teams, records: ["4-2", "3-3"], playClock: q.has("pc") ? Number(q.get("pc")) : null })} teams={teams} colors={colors} theme={theme} cond={cond} event={item && !seg ? (item as QItem<BugEvent>) : null} reduced={reduced} />
         </div>
       </div>
     </div>,

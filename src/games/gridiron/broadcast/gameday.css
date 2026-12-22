@@ -7,7 +7,10 @@
 .gd-over > * { pointer-events: auto; }
 /* Absolute items need both end lines, or they run to the edge of the whole grid. */
 .gd-main > .sg { grid-area: 1 / 1 / 2 / 2; }
-.gd-main > .bug { grid-area: 2 / 1; }
+/* The bar floats over the picture; whatever sits low on the screen stays clear of it. */
+.gd-main > .bug { grid-area: 1 / 1; align-self: end; }
+.gd-over, .gd-main > .sg { margin-bottom: 70px; }
+.gd[data-pregame] .gd-main > .sg { margin-bottom: 0; }
 /* Before kickoff the show has the whole picture; the bar arrives with the kick. */
 .gd[data-pregame] .gd-main > .sg { grid-row: 1 / 3; z-index: 7; }
 .gd[data-pregame] .bug, .gd[data-pregame] .gd-caption { visibility: hidden; }
@@ -90,3 +93,6 @@
 /* Halftime sliders get the room they need. */
 .gd .gr-call .gr-slider { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 40px; max-width: 720px; }
 .gd .gr-call > .gr-seg { align-self: flex-start; }
+/* Zuno's corner button sits above the scorebug, never on it. */
+body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
+@media (max-width: 860px) { body:has(.gr-gameday) .corner:not(.is-docked) { bottom: 76px; } }

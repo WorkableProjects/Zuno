@@ -10,7 +10,7 @@ import { Scorebug, themeVars } from "../broadcast/Scorebug";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
-import { airDate, dateText, roundName, THEME_IDS, themeName, type ThemeSetting } from "../broadcast/themes";
+import { THEME_IDS, themeName, type ThemeSetting } from "../broadcast/themes";
 import "../broadcast/gameday.css";
 import { useGameFlow, type GameFlow } from "../broadcast/useGameFlow";
 import type { View } from "../broadcast/view";
@@ -115,8 +115,6 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const pregame = f.pregame;
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && f.needsUser(decision);
   const quiet = !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
-  const scores = f.leagueScores(f.atSeconds(seen));
-  const notes = view.drives.filter((d) => d.result && d.plays > 0).slice(-3).reverse().map((d) => `${teams[d.team].abbr}: ${d.plays} play${d.plays === 1 ? "" : "s"}, ${d.yards} yards, ${d.result.toLowerCase()}`);
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
   const stripOpen = awake || f.paused || showKeys || showView || f.confirmEnd;
 
@@ -189,10 +187,6 @@ export function GameDay({ game, userSide, onDone }: Props) {
           theme={theme}
           cond={f.cond}
           event={event}
-          round={roundName(game, g.home.conf)}
-          date={dateText(airDate(c.year, game.week))}
-          scores={scores}
-          notes={notes}
           reduced={f.reduced}
           entering={!pregame && settings.level !== "off" && view.plays.length === 0}
         />

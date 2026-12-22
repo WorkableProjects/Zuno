@@ -39,7 +39,7 @@ describe("broadcast graphics", () => {
         } else {
           const last = v.plays[v.plays.length - 1];
           const bug = bugState({ seen: seenAtSnap({ ...last, phase: "play", timeouts: [3, 3], challenges: [2, 2], periodOver: false }, last), teams: v.teams, records: ["1-0", "0-1"] });
-          const html = renderToString(createElement(Scorebug, { bug, teams: v.teams, colors, theme, cond: conditions("Rain", 1, 1), event: q(i) as QItem<BugEvent>, round: "Week 1", date: "Sun, Sep 13", scores: [], notes: [], reduced: false }));
+          const html = renderToString(createElement(Scorebug, { bug, teams: v.teams, colors, theme, cond: conditions("Rain", 1, 1), event: q(i) as QItem<BugEvent>, reduced: false }));
           expect(html).toContain("Scorebug");
           expect(html, i.payload.kind).not.toMatch(/undefined|NaN|\[object/);
         }

@@ -1,18 +1,14 @@
 /**
- * The scorebug: a bar across the bottom of the picture, laid out as a field. The rule along its top edge is the
- * field itself, end zone to end zone, with the ball, the drive and the line to gain on it. When a touchdown is
- * scored the drive runs down that rule into the end zone and the bar opens from there.
+ * The scorebug: one small floating bar with the score, clock, down and spot. Bigger moments open out of it.
  */
-import { memo, useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Team } from "../gmTypes";
 import { TeamLogo } from "../screens/ui";
 import { REVEAL, shownScore, type BugEvent } from "./bugEvents";
 import type { BugState } from "./bugState";
 import type { QItem } from "./eventQueue";
-import { Football, LeagueMark, WindArrow } from "./marks";
 import type { PanelColors } from "./situation";
 import type { Conditions, Theme } from "./themes";
-import type { LeagueScore } from "./league";
 import { WipeArt } from "./WipeArt";
 import "@fontsource-variable/saira/wdth.css";
 import "./broadcast.css";
@@ -68,17 +64,12 @@ interface Props {
   theme: Theme;
   cond: Conditions;
   event: QItem<BugEvent> | null;
-  round: string;
-  date: string;
-  scores: LeagueScore[];
-  /** Shown on the thin line when no other game has a score yet. */
-  notes: string[];
   reduced: boolean;
   /** Set once, at the start, when the bar assembles itself on screen. */
   entering?: boolean;
 }
 
-export function Scorebug({ bug, teams, colors, theme, cond, event, round, date, scores, notes, reduced, entering }: Props) {
+export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, entering }: Props) {
   const e = event?.payload ?? null;
   const inline = e?.size === "inline" ? e : null;
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);
@@ -87,14 +78,11 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, round, date, 
     const t = bug.teams[s];
     const mine = inline && inline.side === s && (inline.kind === "timeout" || inline.kind === "takeover" || inline.kind === "lead");
     return (
-      <div className={`bug-team ${s === 0 ? "is-home" : "is-away"}${mine ? " is-lit" : scored === s ? " is-scored" : ""}`} style={panelVars(colors[s])}>
-        <span className="bug-crest"><TeamLogo team={teams[s]} size={44} /></span>
+      <div className={`bug-team ${s === 0 ? "is-home" : "is-away"}${mine ? " is-lit" : scored === s ? " is-scored" : ""}${poss === s ? " has-ball" : ""}`} style={panelVars(colors[s])}>
+        <span className="bug-crest"><TeamLogo team={teams[s]} size={30} /></span>
         <span className="bug-id">
-          <span className="bug-name"><span className="bug-full">{t.name}</span><span className="bug-abbr">{t.abbr}</span></span>
-          <span className="bug-sub">
-            <span className="bug-rec">{t.record}</span>
-            <span className="bug-to">{Array.from({ length: bug.timeoutMarks }, (_, i) => <i key={i} className={i < t.timeouts ? "on" : ""} />)}</span>
-          </span>
+          <span className="bug-name">{t.abbr}</span>
+          <span className="bug-to">{Array.from({ length: bug.timeoutMarks }, (_, i) => <i key={i} className={i < t.timeouts ? "on" : ""} />)}</span>
         </span>
         <span className="bug-score"><Roll text={String(score[s])} /></span>
       </div>
@@ -117,13 +105,11 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, round, date, 
       <p className="gr-sr">{bug.say}</p>
       {event && e && e.size !== "inline" && <EventLayer key={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
       <div className="bug-body" aria-hidden="true">
-        <Ruler bug={bug} colors={colors} poss={poss} />
+        {theme.id === "christmas" && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}
         <div className="bug-row">
-          <div className="bug-league"><LeagueMark size={40} ink="var(--plate-ink)" /></div>
-          <div className="bug-teams" data-poss={poss ?? "none"}>
+          <div className="bug-teams">
             {team(1)}
             {team(0)}
-            <span className="bug-poss"><Football /></span>
           </div>
           <div className="bug-clock">
             <span className="bug-q" key={bug.period}>{bug.period}</span>
@@ -143,49 +129,8 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, round, date, 
             {bug.spot ? <><i className="bug-arrow" /><span key={bug.spot}>{bug.spot}</span></> : null}
           </div>
         </div>
-        <LowerLine round={round} date={date} scores={scores} notes={notes} cond={cond} lights={theme.id === "christmas"} />
       </div>
     </section>
-  );
-}
-
-/** The field along the top of the bar. Zero to 120 yards, in the same direction as the picture above it. */
-const Ruler = memo(function Ruler({ bug, colors, poss }: { bug: BugState; colors: [PanelColors, PanelColors]; poss: 0 | 1 | null }) {
-  const at = (x: number) => `${(x / 120) * 100}%`;
-  return (
-    <div className="bug-ruler" style={poss !== null ? ({ "--dc": colors[poss].bg } as CSSProperties) : undefined}>
-      <i className="rz" style={{ left: 0, background: colors[0].bg }} />
-      <i className="rz" style={{ right: 0, background: colors[1].bg }} />
-      {[20, 30, 40, 50, 60, 70, 80, 90, 100].map((x) => <i key={x} className="rt" style={{ left: at(x) }} />)}
-      {bug.gainX !== null && <i className="rg" style={{ left: at(bug.gainX) }} />}
-      {bug.ballX !== null && <i className="rb" data-dir={bug.dir} style={{ left: at(bug.ballX) }} />}
-    </div>
-  );
-});
-
-function LowerLine({ round, date, scores, notes, cond, lights }: { round: string; date: string; scores: LeagueScore[]; notes: string[]; cond: Conditions; lights: boolean }) {
-  // Five games to a page; pages change every eight seconds.
-  const pages: LeagueScore[][] = [];
-  for (let i = 0; i < scores.length; i += 5) pages.push(scores.slice(i, i + 5));
-  const [page, setPage] = useState(0);
-  const count = pages.length;
-  useEffect(() => {
-    if (count < 2) return;
-    const id = window.setInterval(() => setPage((p) => p + 1), 8000);
-    return () => window.clearInterval(id);
-  }, [count]);
-  const list = pages[count ? page % count : 0] ?? [];
-  return (
-    <div className="bug-line">
-      {lights && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}
-      <span className="bug-round">{round}</span>
-      <span className="bug-games" key={list.length ? page % Math.max(1, count) : "notes"}>
-        {list.length
-          ? list.map((s) => <span key={s.id}><b data-up={s.score[1] > s.score[0] || undefined}>{s.away} {s.score[1]}</b><b data-up={s.score[0] > s.score[1] || undefined}>{s.home} {s.score[0]}</b><small>{s.state}</small></span>)
-          : notes.map((n) => <span key={n}>{n}</span>)}
-      </span>
-      <span className="bug-meta">{cond.kind === "Wind" && cond.wind && <WindArrow wind={cond.wind} />}<span className="bug-wx">{cond.text}</span><span>{date}</span></span>
-    </div>
   );
 }
 
@@ -214,7 +159,7 @@ function EventLayer({ e, teams, colors, theme, bug, final }: { e: BugEvent; team
       <div className="ev-open">
         <div className="ev-stage">
           <WipeArt theme={theme} />
-          <span className="ev-ghost"><TeamLogo team={t} size={520} /></span>
+          <span className="ev-ghost"><TeamLogo team={t} size={300} /></span>
           {e.kind === "final" ? <FinalWords e={e} teams={teams} colors={colors} score={final} /> : (
             <>
               <strong className="ev-word">{[...word].map((ch, i) => <b key={i} style={{ "--i": dir > 0 ? i : word.length - 1 - i } as CSSProperties}><i>{ch === " " ? "\u00a0" : ch}</i></b>)}</strong>
