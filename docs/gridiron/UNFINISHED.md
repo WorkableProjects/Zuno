@@ -29,12 +29,14 @@ Left over from the wave merged in December 2026. "Unchecked" means nobody has lo
 - [x] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
 - [ ] Unchecked in the real game: the offense picker, trick tab, desktop width, keyboard and controller.
 
-- [ ] Double Reverse and Reverse Flea Flicker complete every handoff now but still lose yards on most calls. Pitches (Halfback Pass, Double Pass, Double Pitch) are fumbled too often.
-- [ ] Five ability effects are never read by the 3D plays: hideCatch, vision, stuntPickup, catchTiming and fatigue. Late Hands, Stunt Reader, Map Reader, Soft Palms and Utility Man therefore do little or nothing there.
+- [x] Double Reverse, Reverse Flea Flicker and Halfback Pass work in 3D: every exchange connects and tosses are caught.
+- [ ] Several trick plays are all or nothing: a loss or a touchdown, with little between (Double Reverse, Starburst, Reverse).
+- [x] Every ability effect is read by the 3D plays, and a test keeps it that way.
 
 ## Flags
 - [x] Fouls on watched plays are judged from contact, grips and timing (sim/rules/fouls.ts), not rolled. The lines were set from 941 snaps.
-- [ ] No fouls on kicks and returns. Games that are not watched still use rates.
+- [x] Fouls on punts, kickoffs and field goals, watched or not. Extra points and onside kicks are left alone.
+- [ ] Kick catch interference is judged but never came up in 200 watched kicks: the coverage does not get there early enough.
 
 ## Automation
 - [x] Computer halftime only keeps your current plan.

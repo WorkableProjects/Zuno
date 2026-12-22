@@ -180,7 +180,7 @@ export const COEF = {
     redZone: -0.85, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.011, fumbleLost: 0.5,
   },
   /** Flags per snap, except where noted. `interference` is per incompletion and grows with depth; the rest of the contact fouls too. */
-  flags: { falseStart: 0.023, awayNoise: 0.006, offside: 0.0135, holding: 0.039, interference: 0.02, interferenceDepth: 0.0035, contact: 0.055, roughing: 0.0075, facemask: 0.013 },
+  flags: { falseStart: 0.023, awayNoise: 0.006, offside: 0.0135, holding: 0.039, interference: 0.02, interferenceDepth: 0.0035, contact: 0.055, roughing: 0.0075, facemask: 0.013, kicker: 0.012, fairCatch: 0.008, returnBlock: 0.075 },
   /** Small print: what an incompletion looks like, and plays that end out of bounds. */
   detail: { dropped: 0.13, broken: 0.45, catchFumble: 0.0085, outShort: 0.2, outDeep: 0.32, closeCall: 0.016 },
   /** Fitted corrections: overall, per concept, and per "concept|shell". */

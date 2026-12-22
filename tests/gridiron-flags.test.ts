@@ -28,7 +28,7 @@ function flagged(name: FoulName, outcome: PlayOutcome, sit: Partial<GameState> =
   while (g.phase !== "play") step(g);
   Object.assign(g, { down: 1, dist: 10, ballOn: 40, clock: 600, ...sit });
   g.rules = { ...g.rules, ...rules };
-  const { line: _l, ...rule } = FOULS[name];
+  const { line: _l, kick: _k, ...rule } = FOULS[name];
   const poss = g.poss;
   const before = seenLive(g);
   const forced = { ...film.result, outcome, alt: null, check: null, ruling: null, seconds: 5, outOfBounds: false, facts: { ...film.result.facts, flags: [{ name, by: 3, ...rule, ...more }] } };
@@ -96,6 +96,88 @@ describe("flags thrown during the play", () => {
     const again = runPlay(J, snap(buildPlan({ ...dig.call, side: 1 }), def.call, 3), 0.2);
     expect(again.result.facts.flags).toEqual(film.result.facts.flags);
   });
+});
+
+/** A kick that went the way it is told to, with a flag on it. */
+function kicked(kind: "punt" | "kickoff" | "fg", name: FoulName, facts: Partial<Played["result"]["facts"]>, kick: Record<string, unknown> = {}, sit: Partial<GameState> = {}, more: { spotFoul?: number } = {}) {
+  const g = createGame({ home: L.teams[3], away: L.teams[4], players: L.players, seed: 5 });
+  if (kind !== "kickoff") {
+    while (g.phase !== "play") step(g);
+    Object.assign(g, { down: 4, dist: 8, ballOn: 40, clock: 600 });
+  }
+  Object.assign(g, sit);
+  const { line: _l, kick: _k, ...rule } = FOULS[name];
+  const by = /kicker|block/i.test(name) || more.spotFoul !== undefined && name === "Offensive holding" ? 14 : 4;
+  const on = by < 11 ? "off" : "def";
+  const poss = g.poss;
+  const before = seenLive(g);
+  const pens = [g.team[0].penalties, g.team[1].penalties];
+  const forced = { ...film.result, facts: { ...film.result.facts, seconds: 8, end: "tackle", carrier: 11, spot: 70, kick: { yards: 45, land: 85, good: null, blocked: -1, fair: false, touchback: false, returner: 11, muffed: false, downed: false, ...kick }, ...facts, flags: [{ name, by, ...rule, on, ...more }] } };
+  const rec = step(g, { fourth: kind === "fg" ? "fg" : "punt", onside: false, forced } as never)!;
+  return { g, rec, o: rec.spec.outcome, poss, before, fined: [g.team[0].penalties - pens[0], g.team[1].penalties - pens[1]] };
+}
+
+describe("flags on kicks", () => {
+  it("roughing the kicker gives the ball back with a first down, and says only that", () => {
+    const { g, o, rec, poss, before } = kicked("punt", "Roughing the kicker", {});
+    expect(o).toMatchObject({ kind: "penalty", penalty: { yards: 15 } });
+    expect([g.poss, g.down, g.ballOn]).toEqual([poss, 1, 55]);
+    expect(g.stats[rec.spec.offPlayers[0].id]?.punts ?? 0).toBe(0);
+    const at = seenAtSnap(before, rec);
+    expect(eventsFor(rec, at, seenAfter(at, rec), snapView(g)).map((e) => e.kind)).toEqual(["flag"]);
+  });
+  it("running into him only matters when five yards is enough", () => {
+    expect(kicked("punt", "Running into the kicker", {}).o.declined).toBeTruthy();
+    const { g, poss } = kicked("punt", "Running into the kicker", {}, {}, { dist: 4 });
+    expect([g.poss, g.down, g.ballOn]).toEqual([poss, 1, 45]);
+  });
+  it("a block in the back costs ten from the spot, and brings back a touchdown", () => {
+    // Caught at his own 15, blocked in the back at his own 25, down at his own 30.
+    const a = kicked("punt", "Illegal block in the back", {}, {}, {}, { spotFoul: 35 });
+    expect(a.g.poss).not.toBe(a.poss);
+    expect(a.g.ballOn).toBe(15);
+    expect(a.o).toMatchObject({ kind: "punt", returnYards: 10, penalty: { on: "def", yards: 10 } });
+    const b = kicked("kickoff", "Illegal block in the back", { end: "touchdown", spot: 0 }, { land: 95 }, {}, { spotFoul: 25 });
+    expect(b.o.touchdown).toBeUndefined();
+    expect(b.g.phase).toBe("play");
+    expect(b.g.ballOn).toBe(30);
+    expect(b.rec.text).not.toMatch(/TOUCHDOWN/);
+    expect(b.g.score).toEqual([0, 0]);
+    expect(b.fined[b.g.poss]).toBe(1);
+  });
+  it("interference with the catch and a grabbed facemask add fifteen", () => {
+    expect(kicked("punt", "Kick catch interference", { spot: 85 }, { fair: true }, {}, { spotFoul: 45 }).g.ballOn).toBe(30);
+    const { g, o, rec, before } = kicked("kickoff", "Facemask", {}, { land: 95 });
+    expect(g.ballOn).toBe(45);
+    expect(o.returnYards).toBe(25);
+    const at = seenAtSnap(before, rec);
+    expect(eventsFor(rec, at, seenAfter(at, rec), snapView(g)).find((e) => e.kind === "flag")!.detail).toMatch(/^15 yards from the spot\. .* ball at /);
+  });
+  it("a kickoff out of bounds is spotted at the 40", () => {
+    expect(kicked("kickoff", "Kickoff out of bounds", { end: "out", carrier: -1, spot: 92 }, { returner: -1, land: 92 }).g.ballOn).toBe(40);
+  });
+  it("a made field goal stands, a miss gets another chance", () => {
+    const a = kicked("fg", "Roughing the kicker", {}, { good: true }, { ballOn: 75 });
+    expect(a.g.score[a.poss]).toBe(3);
+    expect(a.o.declined).toBeTruthy();
+    const b = kicked("fg", "Roughing the kicker", {}, { good: false, miss: "left" }, { ballOn: 70 });
+    expect([b.g.poss, b.g.down, b.g.ballOn]).toEqual([b.poss, 1, 85]);
+  });
+  it("happen in games nobody watches too, and never when penalties are off", () => {
+    const count = (penalties: boolean) => {
+      let n = 0;
+      for (let i = 0; i < 40; i++) {
+        const g = createGame({ home: L.teams[i % 32], away: L.teams[(i + 7) % 32], players: L.players, seed: 300 + i });
+        g.rules = { ...g.rules, penalties };
+        for (let k = 0; k < 400 && g.phase !== "final"; k++) { const r = step(g); if (r?.spec.special && r.spec.outcome.penalty) n++; }
+        expect(g.phase).toBe("final");
+      }
+      return n / 40;
+    };
+    expect(count(true)).toBeGreaterThan(0.3);
+    expect(count(true)).toBeLessThan(1.8);
+    expect(count(false)).toBe(0);
+  }, 120_000);
 });
 
 describe("injuries", () => {

@@ -59,7 +59,8 @@ describe("ball ownership", () => {
       if (start[1] < HASH_NEAR - 0.01 || start[1] > HASH_FAR + 0.01) faults.push(`${tag}snapped outside the hashes (${start[1]})`);
       const po = prev?.rec.spec.outcome;
       const live = prev && prev.rec.after?.phase === "play" && prev.startQuarter === rec.quarter && !prev.rec.overturned;
-      if (live && po && !["penalty", "kickoff", "fg"].includes(po.kind) && !po.touchback && !(po.kind === "interception" && prev.rec.after!.ballOn === 20)) {
+      // A foul walked off after a kick moves the ball without anyone carrying it.
+      if (live && po && !po.penalty && !["penalty", "kickoff", "fg"].includes(po.kind) && !po.touchback && !(po.kind === "interception" && prev.rec.after!.ballOn === 20)) {
         chained++;
         // The engine never spots the ball inside the 1.
         const goalLine = prev.rec.after!.ballOn <= 1 || prev.rec.after!.ballOn >= 99;

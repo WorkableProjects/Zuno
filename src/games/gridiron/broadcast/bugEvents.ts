@@ -71,6 +71,8 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
     out.push({ kind, size: "takeover", side: scorer, title: kind === "defensive-touchdown" && o.kind === "interception" ? "Pick six" : "Touchdown", how, detail: kind === "touchdown" ? driveDetail(v, to, r) : line || undefined, scoreFrom: from });
   } else if (scorer !== null && gain[scorer] === 2 && sp !== "twopoint") {
     out.push({ kind: "safety", size: "takeover", side: scorer, title: "Safety", how: o.kind === "sack" ? how : r.spec.offPlayers[o.carrierIdx ?? 0]?.name ? `${r.spec.offPlayers[o.carrierIdx ?? 0].name} down in the end zone` : undefined, detail: `${v.teams[scorer].name} also receive the free kick`, scoreFrom: from });
+  } else if (o.kind === "penalty") {
+    // The play did not count. The flag below is the whole story.
   } else if (sp === "fg") {
     out.push(o.good
       ? { kind: "field-goal", size: "panel", side: off, title: "Field goal", how, scoreFrom: from }
@@ -93,7 +95,7 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
     if (open && to.poss === off && !sp && to.ballOn >= 80 && at.ballOn < 80) out.push({ kind: "red-zone", size: "inline", side: off, title: "Red zone" });
   }
   // The referee last: what was called, or that it was waved away.
-  if (o.penalty) out.push(flagEvent(o.penalty, o.penalty.on === "off" ? off : def, to, v));
+  if (o.penalty) out.push(flagEvent(o.penalty, o.penalty.on === "off" ? off : def, to, v, sp === "kickoff" || sp === "punt"));
   else if (o.declined) {
     const side = o.declined.on === "off" ? off : def;
     out.push({ kind: "flag", size: "takeover", ms: 3600, side, title: "Flag declined", how: `${o.declined.name}, ${v.teams[side].name}`, detail: "The play stands" });
@@ -108,12 +110,12 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
 }
 
 /** A flag: what it was, who did it, what it costs and where that leaves the offense. */
-function flagEvent(pen: NonNullable<PlayRecord["spec"]["outcome"]["penalty"]>, side: 0 | 1, to: Seen, v: View): BugEvent {
+function flagEvent(pen: NonNullable<PlayRecord["spec"]["outcome"]["penalty"]>, side: 0 | 1, to: Seen, v: View, kick: boolean): BugEvent {
   const open = to.phase === "play" && !to.periodOver;
   return {
     kind: "flag", size: "takeover", ms: 4600, side, title: "Flag on the play",
     how: `${pen.name}, ${v.teams[side].name}`,
-    detail: [`${plural(Math.abs(pen.yards), "yard")}${pen.after ? " added to the play" : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? `Now ${downText(to)}` : ""].filter(Boolean).join(". "),
+    detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (kick ? " from the spot" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
   };
 }
 /** Players hurt on the last play: who, what, and how long he is expected to miss. */

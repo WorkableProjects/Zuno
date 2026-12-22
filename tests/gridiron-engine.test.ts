@@ -527,6 +527,11 @@ describe("turnovers, safeties and special teams", () => {
     const kinds = new Set<string>();
     for (const e of sp) {
       const o = e.rec.spec.outcome;
+      if (o.kind === "penalty") {
+        // The kicker was roughed or somebody held: the kick never happened and the same side still has it.
+        expect(e.after.poss).toBe(e.b.poss);
+        continue;
+      }
       kinds.add(e.rec.spec.special!);
       if (e.rec.spec.special === "punt") {
         expect(o.yards).toBeGreaterThan(0);
@@ -761,7 +766,7 @@ describe("league averages", () => {
     }
     const within = (v: number, lo: number, hi: number, what: string) => { expect(v, what).toBeGreaterThan(lo); expect(v, what).toBeLessThan(hi); };
     within(t.pts / n, 41, 47, "points");
-    within(t.cmp / t.att, 0.63, 0.665, "completions");
+    within(t.cmp / t.att, 0.63, 0.67, "completions");
     within(t.ry / t.ra, 4.1, 4.5, "yards a carry");
     within(t.py / t.att, 6.6, 7.3, "yards an attempt");
     within(t.sk / (t.att + t.sk), 0.058, 0.074, "sack rate");

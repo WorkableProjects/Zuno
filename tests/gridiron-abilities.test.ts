@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ARCHETYPES, generatePlayer } from "../src/games/gridiron/gmPlayers";
 import { rngFor } from "../src/games/gridiron/gmRandom";
@@ -118,5 +119,14 @@ describe("takeovers in a game", () => {
     expect(trackTakeover(state, qb, "deepCompletion").state).not.toBe(state);
     expect(state).toEqual({});
     expect(trackTakeover(state, { id: 2, abilities: ["planted_feet"] }, "deepCompletion")).toEqual({ state, event: null });
+  });
+});
+
+describe("abilities in the 3D plays", () => {
+  it("only name effects the simulation really reads", () => {
+    const dir = "src/games/gridiron/sim/";
+    const code = ["play/football.ts", "play/kick.ts", "physics/body.ts", "physics/stage.ts"].map((f) => readFileSync(dir + f, "utf8")).join("\n") + readFileSync("src/games/gridiron/gmSnap.ts", "utf8");
+    const used = new Set(ABILITY_LIST.flatMap((a) => Object.keys(a.effects)));
+    for (const k of used) expect(new RegExp(`(?:fx\\(\\w+(?:\\.\\w+)*, |\\bf\\()"${k}"|fx\\??\\.${k}\\b|\\? "${k}"|: "${k}"`).test(code), k).toBe(true);
   });
 });

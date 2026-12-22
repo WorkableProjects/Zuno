@@ -5,6 +5,7 @@ import { forecast, noseTo } from "../physics/ball";
 import { track } from "../physics/scenes";
 import { YARD } from "../physics/units";
 import type { JoltModule } from "../physics/world";
+import type { FoulName } from "../rules/fouls";
 import { FIELD_W, flat, Football, xz, YDS, type KickKind, type PlayInput } from "./football";
 
 const BAR = 3.05;
@@ -106,7 +107,10 @@ export class Kick extends Football {
     const w = this.inp.weather;
     const cold = 1 - (0.05 * w.snow + 0.02 * w.wet) * this.fx(0, "weatherLoss");
     const p = this.fx(0, "kickPower") * cold;
-    const err = (1.35 - acc) * this.fx(0, "kickAim") * (1 + 0.25 * w.wet + 0.3 * w.snow);
+    // A good snap gets there on the laces and on time, wet ball or not.
+    const snapped = this.free ? 1 : 0.85 + 0.15 * this.fx(1, "catchTiming");
+    const slick = this.free ? 1 : 0.7 + 0.3 * this.fx(1, "weatherLoss");
+    const err = (1.35 - acc) * this.fx(0, "kickAim") * snapped * (1 + (0.25 * w.wet + 0.3 * w.snow) * slick);
     let vel: V3;
     let spin: V3;
     let at: V3 = add(this.from, [0.1, 0.12, 0]);
@@ -205,6 +209,13 @@ export class Kick extends Football {
     if (c === i) return this.carry(i, me);
     if (c >= 11) return this.escort(i, me, c);
     if (c >= 0 && this.kicked >= 0) return this.hunt(i, me, c);
+    // The ball is gone: anyone about to run into the kicker throws on the brakes and goes around him. A slow one gets there too late.
+    const leg = this.players[0];
+    if (!this.free && this.kicked >= 0 && this.t - this.kicked > this.delay[i] * 1.15 && this.t - this.kicked < 1.3 && !leg.down && xz(leg.com, me.com) < 3.6 && me.com[0] > leg.com[0] - 0.4) {
+      const side = Math.sign(me.com[2] - leg.com[2]) || (i % 2 ? 1 : -1);
+      const quick = 0.55 + 0.45 * this.q(i, "awr");
+      return { vel: [1.2 * (1 - quick), side * me.topSpeed * 0.8 * quick], face: atan2(leg.com[0] - me.com[0], leg.com[2] - me.com[2]), arms: "ready" };
+    }
     if (this.kicked < 0 || this.placed) {
       if (this.free || plan.at.y > 3) return { vel: [0, 0], face: atan2(-1, 0), arms: "ready", crouch: 0.3 };
       if (this.kicked >= 0) return { vel: [0, 0], arms: "ready" };
@@ -307,7 +318,46 @@ export class Kick extends Football {
     } else if (this.t - this.kicked > 6) this.finish("dead", p);
   }
 
+  protected officiated(name: FoulName): boolean {
+    // Tries and onside scrambles are left alone.
+    if (this.kind === "pat" || this.kind === "onside") return false;
+    return !["Roughing the passer", "Ineligible man downfield", "Intentional grounding", "Illegal contact", "Defensive holding"].includes(name);
+  }
+  /** The kicker with his leg up, the returner looking up at the ball, and late hits on him. */
+  protected meeting(a: number, b: number, closing: number) {
+    const [o, d] = a < 11 ? [a, b] : [b, a];
+    if (o >= 11 || d < 11) return;
+    if (this.whistleAt >= 0) {
+      const late = this.t - this.whistleAt;
+      if (late > 0.3 && d === this.facts.carrier && !this.touched.has(`late-${o}`)) {
+        this.touched.add(`late-${o}`);
+        this.foul("Unnecessary roughness", o, closing * clamp(late / 0.5, 0, 1.4), d);
+      }
+      return;
+    }
+    // Once the ball is tipped, or the kick is a free one, he is on his own.
+    if (o === 0 && !this.free && this.kicked >= 0 && this.t - this.kicked < 1.2 && this.facts.kick!.blocked < 0 && this.carrier < 0) {
+      this.foul("Roughing the kicker", d, closing, o);
+      this.foul("Running into the kicker", d, closing, o);
+    }
+    if (d === this.returnMan && !this.placed && this.kicked >= 0 && this.ball.mode === "air" && this.touchedBy < 11) this.foul("Kick catch interference", o, closing, d, { spotFoul: this.yards(this.players[d].com) - this.inp.los });
+  }
+
+  protected finish(end: Parameters<Football["finish"]>[0], at: V3) {
+    if (this.whistleAt < 0 && this.kind === "kickoff" && end === "out" && this.touchedBy < 11 && this.carrier < 0 && this.yards(at) < 100) this.foul("Kickoff out of bounds", 0, 9, 0);
+    super.finish(end, at);
+  }
+
   protected contacts() {
+    // The base game reads contact only while somebody could be hit with the ball. A kick in the air has its own rules.
+    if (this.kicked >= 0 && this.ball.mode === "air") for (const c of this.w.contacts) {
+      const [a, b] = [this.w.owner(c.a), this.w.owner(c.b)];
+      if (a < 0 || b < 0 || a === b || a < 11 === b < 11 || c.speed < 1.5) continue;
+      const [p, q] = [this.players[a], this.players[b]];
+      const n = norm(sub(q.com, p.com));
+      const v = sub(q.comVel, p.comVel);
+      this.meeting(a, b, Math.max(0, -(v[0] * n[0] + v[1] * n[1] + v[2] * n[2])));
+    }
     // A hand in the way at the line is a block.
     const ball = this.ball;
     if (this.kicked >= 0 && ball.mode === "air") for (const c of this.w.contacts) {

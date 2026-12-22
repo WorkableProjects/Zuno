@@ -34,7 +34,7 @@ export const SIDES: Array<0 | 1> = [0, 1];
 export function driveOf(r: PlayRecord): number {
   const o = r.spec.outcome;
   const sp = r.spec.special;
-  const ended = sp ? sp === "punt" || (sp === "fg" && !o.good) : o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense) || !!o.turnoverOnDowns;
+  const ended = o.kind === "penalty" ? false : sp ? sp === "punt" || (sp === "fg" && !o.good) : o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense) || !!o.turnoverOnDowns;
   return r.drive - (ended ? 1 : 0);
 }
 const isScrimmage = (r: PlayRecord) => r.spec.special === null;

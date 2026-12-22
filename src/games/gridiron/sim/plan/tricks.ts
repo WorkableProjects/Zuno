@@ -68,17 +68,22 @@ export const TRICKS: TrickDef[] = [
     }),
   },
   {
-    id: "double-reverse", name: "Double Reverse", tagline: "Two exchanges, three directions. Slow to develop, hard to chase.", setup: "Only after the plain reverse has worked.", tags: ["neutral"], copies: "outside run",
-    call: call("Singleback", "10", "run", "Double Reverse", "D"),
-    plan: base("double-reverse", "Double Reverse", "Singleback", "10", "run", 0.85, (p) => {
-      p[0].job = fake(pt(0.3, -3.6));
-      p[0].next = fake(pt(-3, -8));
-      p[6].job = carry(pt(1.0, -3.8), pt(4.6, -4.4));
-      p[6].next = { do: "block", style: "lead", to: pt(8, -1.5), then: [pt(12, 4)] };
-      p[9].job = carry(pt(5.6, -5.4), pt(-3.6, -5.8));
+    id: "double-reverse", name: "Double Reverse", tagline: "Three handoffs, three directions. Hard to chase once it gets going.", setup: "Only after the plain reverse has worked.", tags: ["neutral"], copies: "outside run",
+    call: call("Shotgun", "10", "run", "Double Reverse", "D"),
+    plan: base("double-reverse", "Double Reverse", "Shotgun", "10", "run", 0.2, (p) => {
+      p[0].job = fake(pt(0.1, -5));
+      p[0].next = fake(pt(-1.4, -3.4));
+      // Both slots line up close, so the ball changes hands three times before the rush can get there.
+      for (let i = 1; i <= 5; i++) p[i].job = protect;
+      p[6].job = carry(pt(0.7, -4.6), pt(3, -4.4));
+      p[6].next = fake(pt(6, -3.2), pt(9, -1));
+      p[9].at = pt(6.2, -2.2);
+      p[9].motion = { kind: "short", path: [pt(5.2, -3.4)], live: true };
+      p[9].job = carry(pt(4, -5.4), pt(-4, -5.2));
       p[9].next = fake(pt(-12, -3));
-      p[10].job = carry(pt(-6.4, -7.0), pt(-3.2, -7.0), pt(5, -6.4), pt(12.5, -1.2), pt(14, 6));
-      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.4 }, { kind: "handoff", from: 6, to: 9, at: 0.9 }, { kind: "handoff", from: 9, to: 10, at: 1.7 }], passer: null, reads: [], timing: 0 };
+      p[10].at = pt(-7.4, -5);
+      p[10].job = carry(pt(-3.4, -5.8), pt(3, -6.4), pt(8.5, -4.4), pt(12.5, -0.4), pt(14, 6));
+      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.3 }, { kind: "handoff", from: 6, to: 9, at: 0.7 }, { kind: "handoff", from: 9, to: 10, at: 1.2 }], passer: null, reads: [], timing: 0 };
     }),
   },
   {
@@ -138,7 +143,9 @@ export const TRICKS: TrickDef[] = [
       p[7].job = route([pt(-12, 9), pt(4, 17)]);
       p[8].job = route([pt(15.5, 4), pt(17, 30)], { delay: 0.55 });
       p[9].job = route([pt(6, 4), pt(12, 9)], { delay: 0.6 });
-      p[10].job = { do: "block", style: "lead", to: pt(5.6, -3.4), then: [pt(7, 0)] };
+      // Offset, so the toss does not have to go through him.
+      p[10].at = pt(2.6, -3.7);
+      p[10].job = { do: "block", style: "lead", to: pt(5.8, -3), then: [pt(7, 0)] };
       return { exchanges: [{ kind: "pitch", from: 0, to: 6, at: 0.45 }], passer: 6, reads: [8, 9, 7], timing: 2.3 };
     }),
   },
@@ -296,18 +303,20 @@ export const TRICKS: TrickDef[] = [
   },
   {
     id: "reverse-flicker", name: "Reverse Flea Flicker", tagline: "A reverse that ends with a pitch back to the quarterback and a deep throw.", setup: "Only after the run has worked.", tags: ["neutral"], copies: "run",
-    call: call("Singleback", "11", "playaction", "Reverse Flicker"),
-    plan: base("reverse-flicker", "Reverse Flea Flicker", "Singleback", "11", "trick", 0.9, (p) => {
-      p[0].job = fake(pt(0.3, -3.4));
+    call: call("Shotgun", "11", "playaction", "Reverse Flicker"),
+    plan: base("reverse-flicker", "Reverse Flea Flicker", "Shotgun", "11", "trick", 0.9, (p) => {
+      p[0].job = fake(pt(0.1, -5));
       p[0].next = pass(8);
-      p[6].job = carry(pt(1.0, -3.8), pt(4.4, -4.4));
+      p[6].job = carry(pt(0.7, -4.6), pt(3, -4.4));
       p[6].next = protect;
-      p[9].job = carry(pt(5.2, -5.4), pt(-1, -6.2));
+      p[9].at = pt(6.6, -2.2);
+      p[9].motion = { kind: "short", path: [pt(5.4, -3.4)], live: true };
+      p[9].job = carry(pt(4, -5.4), pt(-0.6, -5.8));
       p[9].next = protect;
-      p[7].job = route([pt(-14.5, 14), pt(-8, 34)]);
-      p[8].job = route([pt(15.5, 12), pt(9, 32)]);
+      p[7].job = route([pt(-14.5, 12), pt(-7, 24)]);
+      p[8].job = route([pt(15.5, 13), pt(13.5, 11.5)], { sit: true });
       p[10].job = route([pt(5, 8), pt(-4, 14)]);
-      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.4 }, { kind: "handoff", from: 6, to: 9, at: 0.95 }, { kind: "pitch", from: 9, to: 0, at: 1.8 }], passer: 0, reads: [7, 8, 10], timing: 3.0 };
+      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.3 }, { kind: "handoff", from: 6, to: 9, at: 0.7 }, { kind: "pitch", from: 9, to: 0, at: 1.4 }], passer: 0, reads: [7, 8, 10], timing: 2.5 };
     }),
   },
   // College ball: odd formations, direct snaps and more hands on the ball than anyone can follow.
@@ -418,7 +427,7 @@ export const TRICKS: TrickDef[] = [
   {
     id: "starburst", name: "Starburst", tagline: "Three men cross in the backfield. One dives into the line without the ball, and the pitch goes wide behind him.", setup: "Run it up the middle first.", tags: ["neutral", "short-yardage"], copies: "run",
     call: call("I-Form", "21", "run", "Starburst", "D"),
-    plan: base("starburst", "Starburst", "I-Form", "21", "run", 0.25, (p) => {
+    plan: base("starburst", "Starburst", "I-Form", "21", "run", 0.05, (p) => {
       p[0].job = fake(pt(-0.2, -3.2));
       p[0].next = fake(pt(-6, -5));
       p[10].job = fake(pt(-0.7, -2.6), pt(-1.6, 0.6));
@@ -489,7 +498,7 @@ export const TRICKS: TrickDef[] = [
   {
     id: "triple-pitch", name: "Double Pitch", tagline: "Quarterback runs the option and pitches it, and the back has a second pitch in his pocket.", setup: "Needs a defense that chases outside runs.", tags: ["neutral"], copies: "outside run",
     call: call("Shotgun", "10", "run", "Double Pitch", "D"),
-    plan: base("triple-pitch", "Double Pitch", "Shotgun", "10", "run", 0.7, (p) => {
+    plan: base("triple-pitch", "Double Pitch", "Shotgun", "10", "run", 0.3, (p) => {
       for (let i = 1; i <= 5; i++) p[i].job = { do: "block", style: "run", to: pt(LINE_X[i - 1] + 1.9, 2.8) };
       p[0].job = carry(pt(2.4, -4.6), pt(4.8, -3.2));
       p[0].next = fake(pt(6.6, 0.5));

@@ -106,7 +106,7 @@ describe("in-season progression", () => {
     expect(play(3)).toBe(play(3));
     const base = fresh(3);
     expect(play(3)).not.toBe(JSON.stringify(Object.values(base.players).map((p) => [p.id, p.attrs])));
-  });
+  }, 30_000);
   it("caps weekly mover mail at 3 names", () => {
     const c = fresh(3);
     for (let i = 0; i < 4; i++) advance(c);

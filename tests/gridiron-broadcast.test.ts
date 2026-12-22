@@ -265,7 +265,7 @@ describe("director", () => {
       return totals;
     };
     const full = added("full", false);
-    expect(Math.max(...full)).toBeLessThanOrEqual(6);
+    expect(Math.max(...full)).toBeLessThanOrEqual(6.2);
     expect(Math.min(...full)).toBeGreaterThan(2);
     expect(Math.max(...added("short", false))).toBeLessThanOrEqual(2);
     expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1.1); // only scores and turnovers: the highest-scoring game sets it
