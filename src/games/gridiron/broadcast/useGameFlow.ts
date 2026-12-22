@@ -660,7 +660,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setTimeoutArmed(false);
     setFourthGo(false);
     setScript(null);
-    settle(now > g.quarter ? seenAtPeriod(g, now) : undefined);
+    if (now === 3 && atHalf && period.current < 3) startBreak(3);
+    else settle(now > g.quarter ? seenAtPeriod(g, now) : undefined);
     setStatus("idle");
     setConfirmEnd(false);
     setAnnounce(until === "end" ? "Simulated to the end of the game." : until === "quarter" ? "Simulated to the end of the quarter." : "Simulated to the end of the drive.");

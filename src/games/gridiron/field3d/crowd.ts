@@ -61,10 +61,12 @@ function people(): THREE.DataTexture {
       const armsUp = up && kind < 3;
       if (armsUp) {
         const reach = 0.38 + r() * 0.06;
-        line([sh[0], [-0.235, neck + 0.12], [-0.17 - r() * 0.05, neck + reach]], 0.075, top(0.88));
-        line([[-0.18, neck + reach], [-0.18, neck + reach + 0.05]], 0.08, skin(0.95));
-        line([sh[1], [0.235, neck + 0.12], [0.17 + r() * 0.05, neck + reach]], 0.075, top(0.88));
-        line([[0.18, neck + reach], [0.18, neck + reach + 0.05]], 0.08, skin(0.95));
+        const leftWrist = -0.17 - r() * 0.05;
+        const rightWrist = 0.17 + r() * 0.05;
+        line([sh[0], [-0.235, neck + 0.12], [leftWrist, neck + reach]], 0.075, top(0.88));
+        line([[leftWrist - 0.01, neck + reach - 0.01], [leftWrist - 0.01, neck + reach + 0.045]], 0.082, skin(0.95));
+        line([sh[1], [0.235, neck + 0.12], [rightWrist, neck + reach]], 0.075, top(0.88));
+        line([[rightWrist + 0.01, neck + reach - 0.01], [rightWrist + 0.01, neck + reach + 0.045]], 0.082, skin(0.95));
       } else {
         line([sh[0], [-0.23, neck - 0.36], [-0.06, neck - 0.42]], 0.08, top(0.62));
         line([sh[1], [0.23, neck - 0.36], [0.06, neck - 0.4]], 0.08, top(0.62));

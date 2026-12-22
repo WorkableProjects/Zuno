@@ -88,6 +88,8 @@
 @media (max-width: 760px) {
   .gd .gr-call { left: 0; right: 0; bottom: 0; max-height: 74%; padding: 12px; border-radius: 10px 10px 0 0; }
   .gd .gr-call.gr-call-plays { max-height: 74%; }
+  .gd-timeout { top: 8px; right: 8px; bottom: auto; min-height: 44px; }
+  .gd[data-calling] .gd-timeout { display: none; }
   .gd-controls { padding: 0; } .gd-strip { width: 100%; border-radius: 0; gap: 4px 6px; padding: 6px; } .gd-strip .btn, .gd .gd-strip .gr-seg button { min-height: 44px; height: 44px; padding: 0 9px; font-size: 14px; }
   .gd-pop { border-radius: 0; } .gd-keys { grid-template-columns: 1fr; }
   .gd-caption { left: 6px; right: 6px; bottom: 6px; max-width: none; } .gd-caption p { font-size: 16px; padding: 8px 12px; } .gd-caption span { font-size: 14px; }

@@ -170,3 +170,15 @@ button.po-tie { cursor: pointer; transition: translate var(--t-quick); } button.
 }
 @media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) .ds-foil { display: none; } html:not([data-motion="full"]) .ds-beam { animation: none; } }
 html[data-motion="reduced"] .ds-foil { display: none; } html[data-motion="reduced"] .ds-beam { animation: none; }
+html[data-motion="reduced"] .gx-scene [data-in], html[data-motion="reduced"] .rs-banks,
+html[data-motion="reduced"] .gx-scene .rs-metal { animation: none !important; transform: none !important; }
+@media (max-width: 390px) {
+  .po-tree { gap: 14px; }
+  .po-round { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .po-side h3 span { font-size: 12px; }
+  .po-bowl-side { padding-inline: 4px; }
+  .po-bowl-side .gx-mark { width: 64px; }
+  .po-bowl-side b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; }
+  .gx[data-event="BOWL"] .gx-top h1 { font-size: 24px; }
+  .gx[data-event="CONF"] h1 { font-size: 28px; }
+}
