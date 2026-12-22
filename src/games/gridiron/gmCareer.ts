@@ -132,7 +132,12 @@ export function payroll(c: Career, teamId: number): number {
   return Math.round((s + deadMoney(c, teamId)) * 10) / 10;
 }
 
-export const capSpace = (c: Career, teamId: number) => c.rules?.salaryCap === false ? 10000 : Math.round((c.cap - payroll(c, teamId)) * 10) / 10;
+export const capSpace = (c: Career, teamId: number) => {
+  if (c.rules?.salaryCap === false) return 10000;
+  if (teamId === c.userTeam && c.god?.noCap) return 10000;
+  const relief = c.god?.relief?.[teamId] ?? 0;
+  return Math.round((c.cap + relief - payroll(c, teamId)) * 10) / 10;
+};
 /** The last week on this season's schedule. A new season length starts with the next schedule. */
 export const lastWeek = (c: Career) => c.schedule.reduce((w, g) => (g.round ? w : Math.max(w, g.week)), 0) || 18;
 export const rosterLimit = (c: Career) => c.rules?.rosterSize ?? ROSTER_MAX;

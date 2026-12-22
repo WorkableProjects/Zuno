@@ -8,15 +8,16 @@ import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
 import { moveFocus, PAD_KEYS, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
-import { parseRoute, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, type Section } from "./nav";
-import { Btn, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
+import { parseRoute, SCREENS, SECTIONS, screensIn, sectionOf, travel, type Section } from "./nav";
+import { Ask, Btn, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
 import { advanceLabel, cash, findPeople, findTeams, headlines, oppOf, focusGame, recordOf, roundLabel, type Finding, type Headline } from "./selectors";
 import { NewsCenter } from "./News";
 import { backdropChoice, setBackdropChoice } from "./stillness";
 import { useGm } from "../screens/ui";
+import { applyEdit, become } from "../gmGod";
 
-export const SPOT: Record<Section, Spot> = { gameday: "midfield", week: "tunnel", roster: "locker", league: "high", coach: "press" };
-const TAB_ICON = { gameday: Shield, week: CalendarDays, roster: Users, league: Trophy, coach: ClipboardList };
+export const SPOT: Record<Section, Spot> = { gameday: "midfield", week: "tunnel", roster: "locker", league: "high", coach: "press", god: "press" };
+const TAB_ICON = { gameday: Shield, week: CalendarDays, roster: Users, league: Trophy, coach: ClipboardList, god: Settings };
 
 export interface SaveView { label: string; status: "saved" | "unsaved" | "saving" | "error"; save: () => void; exportFile: () => void; slots: () => void; quit: () => void }
 interface Props {
@@ -87,7 +88,12 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   }, [route, player]);
 
   const goTab = useCallback((s: Section) => { if (s !== section || player !== null) navigate(s); }, [navigate, section, player]);
-  const step = useCallback((d: 1 | -1) => goTab(stepSection(section, d)), [goTab, section]);
+  const step = useCallback((d: 1 | -1) => {
+    const visible = SECTIONS.filter(([id]) => id !== "god" || c.god?.on);
+    const at = visible.findIndex(([id]) => id === section);
+    const next = visible[Math.max(0, Math.min(visible.length - 1, at + d))];
+    if (next) goTab(next[0]);
+  }, [goTab, section, c.god?.on]);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -132,7 +138,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
         <header className="gx-top">
           <div className="gx-id">
             <Mark team={t} size={38} />
-            <div><strong>{t.name}</strong><span>{weekLabel(c)}, {recordOf(c, t.id)}</span></div>
+            <div><strong>{t.name}</strong><span>{weekLabel(c)}, {recordOf(c, t.id)}{c.god && <em className="gx-god-mark">God Mode</em>}</span></div>
           </div>
           <Tabs section={section} onGo={goTab} pad={pad} badge={c.inbox.filter((m) => !m.read).length} />
           <div className="gx-top-right">
@@ -185,6 +191,8 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
   const root = useRef<HTMLElement>(null);
   const slab = useRef<HTMLSpanElement>(null);
   const was = useRef<DOMRect | null>(null);
+  const { c } = useGm();
+  const visible = SECTIONS.filter(([id]) => id !== "god" || c.god?.on);
   // The selection slab slides from the old tab to the new one.
   useLayoutEffect(() => {
     const on = root.current?.querySelector<HTMLElement>("[aria-current]");
@@ -204,7 +212,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
       {!phone && <kbd aria-hidden="true">{pad ? "LB" : "Q"}</kbd>}
       <div className="gx-tabs-row">
         <span ref={slab} className="gx-tab-slab" aria-hidden="true" />
-        {SECTIONS.map(([id, label]) => {
+        {visible.map(([id, label]) => {
           const Icon = TAB_ICON[id];
           return (
             <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => onGo(id)}>
@@ -295,6 +303,15 @@ function Breaking({ b, onOpen }: { b: NonNullable<Props["breaking"]>; onOpen: ()
 
 function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveView; onClose: () => void; navigate: (to: string) => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
   const act = (f: () => void) => () => { onClose(); f(); };
+  const { update } = useGm();
+  const [godConfirm, setGodConfirm] = useState(false);
+  const toggleGod = (on: boolean) => {
+    const r = applyEdit(c, { op: "god.mode", on });
+    if (!r.ok) return;
+    become(c, r.career);
+    update(on ? "God Mode enabled" : "God Mode disabled");
+    setGodConfirm(false);
+  };
   return (
     <Sheet title="Options" onClose={onClose} className="gx-options">
       <p className={`gx-save is-${save.status}`} role="status">Slot {c.slot}. {save.label}.</p>
@@ -303,8 +320,14 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
         <button type="button" onClick={act(save.exportFile)}><Download size={20} aria-hidden="true" /><span><b>Export file</b>A copy you can move or back up</span></button>
         <button type="button" onClick={act(save.slots)}><CalendarDays size={20} aria-hidden="true" /><span><b>Save slots</b>Open, start or delete a career</span></button>
         <button type="button" onClick={() => { onClose(); navigate("rules"); }}><Settings size={20} aria-hidden="true" /><span><b>Rules and options</b>Presets, game rules and season settings</span></button>
+        {c.god?.on
+          ? <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn off God Mode</b>The save keeps its God Mode mark</span></button>
+          : <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>{c.god ? "Enable God Mode" : "Enable God Mode"}</b>Allow direct edits to this career</span></button>}
         <button type="button" onClick={act(save.quit)}><LogOut size={20} aria-hidden="true" /><span><b>Quit to Zuno</b>Back to the game library</span></button>
       </div>
+      {godConfirm && <Ask label="Confirm God Mode" bad={!c.god?.on} yes={c.god?.on ? "Turn off" : "Enable"} onNo={() => setGodConfirm(false)} onYes={() => toggleGod(!c.god?.on)}>
+        <p>{c.god?.on ? "Hide the God Mode tools? The save remains permanently marked." : "Enable direct career editing? This save will be permanently marked as a God Mode career."}</p>
+      </Ask>}
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
       <details className="gx-dim">

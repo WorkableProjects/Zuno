@@ -122,9 +122,10 @@ describe("motion", () => {
 });
 
 describe("navigation", () => {
-  it("five tabs, and Q and E stop at both ends", () => {
-    expect(SECTIONS.map(([, l]) => l)).toEqual(["Gameday", "Week", "Roster", "League", "Coach"]);
+  it("tabs stop at both ends, with God Mode conditional", () => {
+    expect(SECTIONS.map(([, l]) => l)).toEqual(["Gameday", "Week", "Roster", "League", "Coach", "God"]);
     expect([stepSection("gameday", -1), stepSection("gameday", 1), stepSection("coach", 1)]).toEqual(["gameday", "week", "coach"]);
+    expect([stepSection("coach", 1, true), stepSection("god", 1, true), stepSection("god", -1, true)]).toEqual(["god", "god", "coach"]);
   });
   it("every tab opens on its own screen and every screen belongs to one", () => {
     for (const [s] of SECTIONS) { expect(SCREENS[s].section).toBe(s); expect(screensIn(s).length).toBeGreaterThan(0); }

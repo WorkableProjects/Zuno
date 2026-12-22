@@ -122,7 +122,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
               <li key={s} data-deal className={info ? (info.corrupt ? "is-bad" : "is-full") : "is-empty"} style={info && !info.corrupt ? teamVars({ colors: info.colors as [string, string] }) : undefined}>
                 <span className="gx-slot-n" aria-hidden="true">{s}</span>
                 {info?.corrupt ? <><h2>Unreadable save</h2><p>{info.label}</p></>
-                  : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2><p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
+                  : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2>{info.god && <p className="gx-god-mark">God Mode</p>}<p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
                   : <><h2>Empty slot</h2><p>{loaded ? "Pick a team and start a career here." : "Checking this slot."}</p></>}
                 {ask ? (
                   <Ask label={`Confirm for slot ${s}`} bad yes={ask.kind === "delete" ? "Delete" : "Replace"} onNo={() => setConfirm(null)} onYes={() => (ask.kind === "delete" ? void doDelete(s) : ask.kind === "import" ? void doImport(s) : (setConfirm(null), setCreating(s)))}>

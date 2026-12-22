@@ -1,6 +1,6 @@
 /** Where every screen lives. A route is a screen id with an optional argument after a colon, such as "recap:2027". */
-export type Section = "gameday" | "week" | "roster" | "league" | "coach";
-export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"]];
+export type Section = "gameday" | "week" | "roster" | "league" | "coach" | "god";
+export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"], ["god", "God"]];
 
 export interface ScreenDef { section: Section; title: string; /** Shorter label for the sub-navigation. */ nav?: string; hidden?: boolean }
 export const SCREENS: Record<string, ScreenDef> = {
@@ -32,6 +32,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   staff: { section: "coach", title: "Staff", nav: "Staff" },
   playbook: { section: "coach", title: "Playbook", nav: "Playbook" },
   rules: { section: "coach", title: "Rules and options", nav: "Rules" },
+  god: { section: "god", title: "God Mode", nav: "God Mode" },
 };
 /** Names used before the rewrite, kept so nothing that still asks for them lands on a blank screen. */
 const OLD: Record<string, string> = { hub: "gameday", cap: "contracts", standings: "league" };
@@ -46,7 +47,11 @@ export const sectionOf = (id: string): Section => SCREENS[id]?.section ?? "gamed
 export const sectionIndex = (s: Section) => SECTIONS.findIndex(([x]) => x === s);
 export const screensIn = (s: Section) => Object.entries(SCREENS).filter(([, d]) => d.section === s && !d.hidden);
 /** The section reached with Q (-1) or E (+1). It stops at both ends. */
-export const stepSection = (s: Section, dir: 1 | -1): Section => SECTIONS[Math.max(0, Math.min(SECTIONS.length - 1, sectionIndex(s) + dir))][0];
+export const stepSection = (s: Section, dir: 1 | -1, god = false): Section => {
+  const visible = SECTIONS.filter(([id]) => id !== "god" || god);
+  const at = visible.findIndex(([id]) => id === s);
+  return visible[Math.max(0, Math.min(visible.length - 1, at + dir))][0];
+};
 /** Which way the panels travel between two routes: 1 right, -1 left, 0 same place. */
 export function travel(from: string, to: string): number {
   const a = sectionIndex(sectionOf(from)), b = sectionIndex(sectionOf(to));
