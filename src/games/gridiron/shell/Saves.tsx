@@ -16,6 +16,7 @@ import { ordinal } from "./selectors";
 import { teamVars } from "./theme";
 import { RulesEditor } from "./RulesScreen";
 import { validateRules, type GameRules } from "../gmRules";
+import { uiSize } from "./size";
 
 const HOUSE: Pick<Team, "colors" | "name" | "city" | "abbr"> = { colors: ["#1f5a33", "#FAD63C"], name: "Gridiron", city: "", abbr: "GM" };
 
@@ -92,7 +93,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
 
   const taken = (s: number) => index.some((x) => x.slot === s);
   return (
-    <div className="gx gx-front" style={teamVars(HOUSE)}>
+    <div className="gx gx-front" data-size={uiSize()} style={teamVars(HOUSE)}>
       <Backdrop spot="midfield" team={HOUSE} />
       <div className="gx-front-in" ref={root}>
         <header>
@@ -193,7 +194,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const stars: Player[] = useMemo(() => [...starters(t, "QB", league.players), ...Object.values(league.players).filter((p) => p.teamId === id && !["QB", "K", "P", "LS"].includes(p.pos)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 2)], [t, id, league]);
   const task = ranks[id] <= 6 ? "Built to win now" : ranks[id] <= 14 ? "A playoff team" : ranks[id] <= 24 ? "Somewhere in the middle" : "A rebuild";
   return (
-    <div className="gx gx-front is-new" style={teamVars(t)}>
+    <div className="gx gx-front is-new" data-size={uiSize()} style={teamVars(t)}>
       <Backdrop spot="tunnel" team={t} />
       <div className="gx-new">
         <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1></header>

@@ -211,6 +211,13 @@ html[data-theme="light"] .gs-ink { stroke-width: 2.6; }
 @keyframes gs-arc { from { transform: translate3d(0, 1.5%, 0); } to { transform: translate3d(0, -1.5%, 0); } }
 html[data-theme="light"] .gs-gridiron .gs-base { background: linear-gradient(180deg, #2a3a5c 0%, #3d5a7a 46%, #1f4a2b 100%); }
 
+.gs-gridiron .gs-live { inset: 0; opacity: 0; transition: opacity 600ms linear; }
+.gs-gridiron .gs-live[data-on] { opacity: 1; }
+.gs-gridiron .gs-live canvas { display: block; width: 100%; height: 100%; transition: opacity 320ms linear; }
+/* The page stays a night game in the light theme, and the picture fills it edge to edge. */
+.lx-stage .gscene.gs-gridiron { left: 0; width: 100%; --gs-ink: 6 10 9; --gs-vig: 0.5; --gs-mid: 0; --gs-flat: 0; }
+@media (prefers-reduced-motion: reduce) { .gs-gridiron .gs-live { transition: none; } }
+
 /* ---------- Generic ---------- */
 .gs-generic .gs-base { background: radial-gradient(100% 80% at 50% 30%, color-mix(in oklab, var(--gs-lite) 80%, transparent), color-mix(in oklab, var(--gs-deep) 85%, transparent) 80%); }
 .gs-generic .gs-a { animation: gs-drift 30s var(--ease-in-out, ease-in-out) infinite alternate; }
