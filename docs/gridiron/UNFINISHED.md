@@ -1,5 +1,7 @@
 # Gridiron GM: unfinished work
 
+The ordered list of everything left is [FINISH.ALL.md](../Gridiron%20GM%203D%20Improvement%20Plan%20V2/FINISH.ALL.md).
+
 Left over from the wave merged in December 2026. "Unchecked" means nobody has looked at it yet, not that it is broken.
 
 ## Player moves and passing (3D plays)
