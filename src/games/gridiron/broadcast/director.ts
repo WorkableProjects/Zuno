@@ -223,8 +223,10 @@ export interface Memory {
   told: Record<string, number>;
   /** A scorer's card waits for the extra point. */
   scorer: { rec: PlayRecord; wpFrom: number } | null;
+  /** Replays shown so far. A wild game gets choosier, so the show never eats into it. */
+  replays: number;
 }
-export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null });
+export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0 });
 
 export interface After {
   show: Show;
@@ -416,7 +418,8 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
   if (level === "off" || a.inDoubt || to.phase === "final") return { items: [], memory: next() };
   const items: NewItem<OnAir>[] = [];
   const turnover = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
-  if (level === "full" && !quick && o.kind !== "penalty" && (scored || turnover || (o.yards >= 25 && !rec.spec.special))) {
+  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : o.yards >= 25 && !rec.spec.special && memory.replays < 6)) {
+    memory.replays++;
     const script = a.script(rec);
     items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : `${o.yards}-yard gain`, a.facts));
   }
