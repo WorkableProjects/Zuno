@@ -283,29 +283,15 @@ export function buildSchedule(teams: Team[], year: number, seed: number, place?:
     }
   }
 
-  // Shorter seasons keep the full 17-game pair pool but use only the requested number of games per club.
-  const targetGames = seasonLength === 18 ? 17 : Math.max(13, seasonLength - 1);
-  if (targetGames < 17) {
-    const r = rngFor(seed, "season-length", year);
-    const selected: Array<[number, number]> = [];
-    const degree = new Array(teams.length).fill(0);
-    for (const pair of shuffle(r, pairs.slice())) {
-      if (degree[pair[0]] >= targetGames || degree[pair[1]] >= targetGames) continue;
-      selected.push(pair);
-      degree[pair[0]]++;
-      degree[pair[1]]++;
-    }
-    pairs.length = 0;
-    pairs.push(...selected);
-  }
+  // Short seasons use the normal 18-week pairing, then stop after the requested week count.
   // Lay out into weeks.
   for (let attempt = 0; attempt < 400; attempt++) {
     const r = rngFor(seed, "sched", year, attempt);
-    const weeks = layWeeks(r, pairs, teams.length, seasonLength);
+    const weeks = layWeeks(r, pairs, teams.length, 18);
     if (weeks) {
       const out: ScheduledGame[] = [];
       let id = year * 1000;
-      weeks.forEach((games, w) => games.forEach(([h, a]) => out.push({ id: id++, week: w + 1, home: h, away: a })));
+    weeks.forEach((games, w) => { if (w + 1 <= seasonLength) games.forEach(([h, a]) => out.push({ id: id++, week: w + 1, home: h, away: a })); });
       return out;
     }
   }
