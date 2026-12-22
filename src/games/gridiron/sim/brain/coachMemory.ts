@@ -38,8 +38,7 @@ const BUCKETS = 9;
 
 const offIndex = new Map(OFF_CATALOG.map((p, i) => [playKey(p.call), i]));
 const defIndex = new Map(DEF_CATALOG.map((p, i) => [`${p.call.pkg}|${p.call.call}|${p.call.shell}`, i]));
-export function offIndexOf(c: OffCall): number {
-  const key = playKey(c);
+export function offIndexOf(c: OffCall, key = playKey(c)): number {
   let i = offIndex.get(key);
   if (i === undefined) {
     const near = findBuiltinOff(c) ?? OFF_CATALOG.find((p) => p.call.type === c.type) ?? OFF_CATALOG[0];
@@ -53,7 +52,7 @@ export function defIndexOf(c: DefCallFull): number {
 }
 
 const notes = (): Notes => ({ calls: [], offAt: new Uint16Array(BUCKETS * OFF_CATALOG.length), defAt: new Uint16Array(BUCKETS * DEF_CATALOG.length), defAll: new Uint16Array(DEF_CATALOG.length), at: new Uint16Array(BUCKETS), runsAt: new Uint16Array(BUCKETS), runs: 0, runYards: 0, times: new Map(), total: 0, used: OFF_CATALOG.map(() => 0), count: OFF_CATALOG.map(() => 0), result: OFF_CATALOG.map(() => 0) });
-const all = noteKey<Memory>("memory");
+const all = noteKey<Memory>();
 
 /** Yards a play is expected to gain, and what a yard is worth, for judging whether a call is working. */
 const PAR = 5.3;
@@ -68,8 +67,8 @@ export function memoryOf(g: GameState): Memory {
     const { off, def, special, outcome: o } = p.spec;
     if (!off || !def || special || o.kind === "kneel" || o.kind === "spike") continue;
     const t = m.side[p.poss];
-    const i = offIndexOf(off);
     const key = playKey(off);
+    const i = offIndexOf(off, key);
     t.total++;
     t.used[i]++;
     t.times.set(key, (t.times.get(key) ?? 0) + 1);

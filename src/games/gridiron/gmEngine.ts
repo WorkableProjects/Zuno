@@ -7,13 +7,14 @@ import { defName, playName, type Situation } from "./gmPlaybook";
 import { winProb } from "./gmLeague";
 import { emptyStats, ovr, shortName } from "./gmPlayers";
 import type { Heat } from "./gmHot";
-import { aiTrick, type PastCall, type TrickSit } from "./plays/trickCalls";
+import { addPast, aiTrick, emptyTally, type PastCall, type PastTally, type TrickSit } from "./plays/trickCalls";
 import { describePlay } from "./gmPlayText";
 import { clamp, hashSeed } from "./gmRandom";
 import type { PlayResult } from "./sim/play/result";
 import { chanceOf } from "./sim/rules/verdict";
 import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, runoffFor, situationOf, type CloseCall, type Tendencies } from "./sim/brain/coach";
 import { DRIVE } from "./sim/brain/coachValue";
+import { noteKey } from "./sim/fast/desk";
 import { exponential, logistic, normal } from "./sim/fast/fastmath";
 import { defenseUnit, keptUnit, kickRange, offenseUnit, onField, other, rate, slotPlayers, teamOf } from "./sim/fast/lineups";
 import { COEF, expected, pressuredCatch } from "./sim/fast/model";
@@ -90,7 +91,8 @@ export interface StepInput {
 
 interface Review {
   team: 0 | 1; // team that may challenge
-  snapshot: string;
+  /** The game as it was before the play. A string in saves from older versions. */
+  snapshot: Snapshot | string;
   alt: PlayOutcome;
   altText: string;
   callText: string;
@@ -270,8 +272,21 @@ export function nextDecision(g: GameState): Decision {
 }
 
 /** What the offense has run today, for setting up trick plays. */
-export const pastCalls = (g: GameState, side: 0 | 1 = g.poss): PastCall[] =>
-  g.plays.filter((r) => r.poss === side && !r.spec.special && r.spec.off && r.spec.outcome.kind !== "penalty").map((r) => ({ id: r.spec.playId, type: r.spec.off!.type, concept: r.spec.off!.concept, yards: r.spec.outcome.yards }));
+const countsAsCall = (r: PlayRecord) => !r.spec.special && !!r.spec.off && r.spec.outcome.kind !== "penalty";
+const pastCall = (r: PlayRecord): PastCall => ({ id: r.spec.playId, type: r.spec.off!.type, concept: r.spec.off!.concept, yards: r.spec.outcome.yards });
+export const pastCalls = (g: GameState, side: 0 | 1 = g.poss): PastCall[] => g.plays.filter((r) => r.poss === side && countsAsCall(r)).map(pastCall);
+/** The same, added up as the game goes. Counted again from the start when a play was taken back. */
+interface Tallies { n: number; last: PlayRecord | null; side: [PastTally, PastTally] }
+const tallies = noteKey<Tallies>();
+function pastTally(g: GameState): PastTally {
+  let t = tallies.get(g);
+  if (!t || t.n > g.plays.length || (t.n > 0 && g.plays[t.n - 1] !== t.last)) tallies.set(g, (t = { n: 0, last: null, side: [emptyTally(), emptyTally()] }));
+  for (; t.n < g.plays.length; t.n++) {
+    const r = (t.last = g.plays[t.n]);
+    if (countsAsCall(r)) addPast(t.side[r.poss], pastCall(r));
+  }
+  return t.side[g.poss];
+}
 export const trickSit = (g: GameState): TrickSit => ({ down: g.down, dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, diff: g.score[g.poss] - g.score[other(g.poss)] });
 
 // ---------------------------------------------------------------------------
@@ -316,7 +331,7 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   if (canKneelOut(g) || input.off?.type === "kneel") return kneel(g);
   if (spiking) return spike(g);
   // The offense lines up first; the defense answers the formation and personnel it sees, never the call.
-  const trick = input.off ? null : aiTrick(roll, trickSit(g), pastCalls(g), teamOf(g, g.poss).plan.aggression);
+  const trick = input.off ? null : aiTrick(roll, trickSit(g), pastTally(g), teamOf(g, g.poss).plan.aggression);
   const mine = input.off ? null : trick ? { call: trick, why: "They have earned a surprise." } : chooseOffense(g, roll);
   const off = input.off ?? mine!.call;
   const theirs = input.def ? null : chooseDefense(g, { formation: off.formation, personnel: off.personnel }, roll);
@@ -389,12 +404,19 @@ function runClock(g: GameState, secs: number): boolean {
 // ---------------------------------------------------------------------------
 // Scrimmage plays
 
+/** The name cards a play carries are the same all game, so every play shares them. */
+const cardsOf = noteKey<Map<number, PlaySpec["offPlayers"][number]>>();
 function baseSpec(g: GameState, ctx: Ctx, outcome: PlayOutcome, text: string, los = g.ballOn): PlaySpec {
   const offSide = g.poss;
   const dir = attackDir(g, offSide);
+  const cards = cardsOf.get(g) ?? cardsOf.set(g, new Map());
   const pl = (id: number) => {
+    const hit = cards.get(id);
+    if (hit) return hit;
     const p = g.players[id];
-    return { id, num: p?.num ?? 0, pos: p?.pos ?? "", name: p ? shortName(p) : "", spd: p?.attrs.spd ?? 60 };
+    const card = { id, num: p?.num ?? 0, pos: p?.pos ?? "", name: p ? shortName(p) : "", spd: p?.attrs.spd ?? 60 };
+    cards.set(id, card);
+    return card;
   };
   const spec: PlaySpec = {
     id: `${g.seed}-${g.plays.length}`,
@@ -543,7 +565,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
     const alt: PlayOutcome = out.kind === "complete" ? { ...out, kind: "incomplete", yards: 0 } : { ...out, kind: "complete", yards: clamp(out.airYards ?? 5, -g.ballOn + 1, 100 - g.ballOn), tacklerIdx: out.defenderIdx };
     const altText = text.replace(/ for .*$| incomplete.*$/, "") + (alt.kind === "complete" ? ` for ${yardText(alt.yards)} (call reversed)` : " incomplete (call reversed)");
     const challenger = out.kind === "complete" ? d : o;
-    const snapshot = JSON.stringify(snapshotOf(g));
+    const snapshot = snapshotOf(g);
     const rec = applyScrimmage(g, ctx, out, text, clockStops, duration, snap, off);
     if (g.phase !== "final" && g.challenges[challenger] > 0 && g.timeouts[challenger] > 0 && !(g.quarter >= 4 && g.clock < 120) && !(g.quarter === 2 && g.clock < 120)) {
       const seen = doubt > 0.7 ? "Very close call." : doubt > 0.35 ? "Close call." : "Close, but it looks right.";
@@ -599,7 +621,7 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
     // The side hurt by the call may throw the flag.
     const helpsOffense = (x: PlayOutcome) => (x.kind === "incomplete" ? 0 : x.kind === "fumble" && x.recoveredByDefense ? -40 : x.yards + (x.touchdown ? 30 : 0));
     const team = helpsOffense(res.alt) > helpsOffense(out) ? o : d;
-    const snapshot = JSON.stringify(snapshotOf(g));
+    const snapshot = snapshotOf(g);
     const rec = applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
     if (g.phase !== "final" && g.challenges[team] > 0 && g.timeouts[team] > 0) {
       const staff = teamOf(g, team).staff;
@@ -617,9 +639,27 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
   return applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
 }
 
-function snapshotOf(g: GameState) {
+function snapshotOf(g: GameState): Snapshot {
   const { home: _h, away: _a, players: _p, plays: _pl, review: _r, ...rest } = g;
-  return { ...rest, playsLen: g.plays.length };
+  return copyOf({ ...rest, playsLen: g.plays.length });
+}
+type Snapshot = Omit<GameState, "home" | "away" | "players" | "plays" | "review"> & { playsLen: number };
+/** Stat lines hold numbers only, so each is copied in one go. */
+function copyRows<T extends object>(rows: T): T {
+  const out = { ...rows };
+  for (const k in out) out[k] = { ...out[k] };
+  return out;
+}
+/** A deep copy of plain data. Several times faster than going through text. */
+function copyOf<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyOf) as T;
+  if (v === null || typeof v !== "object") return v;
+  const out = { ...v };
+  for (const k in out) {
+    const x = out[k];
+    if (typeof x === "object" && x !== null) out[k] = k === "stats" ? copyRows(x) : copyOf(x);
+  }
+  return out;
 }
 
 function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
@@ -635,7 +675,7 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
     if (last) last.text += ` — Challenged: ${rv.ruling ? rv.ruling.words : "the ruling stands."}`;
     return null;
   }
-  const snap = JSON.parse(rv.snapshot) as ReturnType<typeof snapshotOf>;
+  const snap = typeof rv.snapshot === "string" ? (JSON.parse(rv.snapshot) as Snapshot) : copyOf(rv.snapshot);
   const keepRs = g.rs;
   const { playsLen, ...rest } = snap;
   const shown = g.plays[playsLen];

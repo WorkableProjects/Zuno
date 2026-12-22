@@ -290,22 +290,37 @@ interface Common { cells: Float32Array; table: Table; prices: Prices; play: numb
 function known(c: Common, p: number, d: number): number {
   const i = p * c.table.nd + d;
   const v = c.cells[i];
-  return v === v ? v : (c.cells[i] = cellValue(c.table, c.prices, p, d));
+  if (v === v) return v;
+  c.cells[i] = cellValue(c.table, c.prices, p, d);
+  return c.cells[i]; // as it was stored, so the first reader sees what everybody after him sees
 }
 const commons = new WeakMap<Book, Map<number, Common>>();
+/** The values depend on the down, the distance and the spot only, so late and early snaps share them. */
+type Ground = Pick<Common, "cells" | "table" | "prices">;
+const grounds = new WeakMap<Book, Map<number, Ground>>();
+function groundOf(b: Book, key: number, s: Situation): Ground {
+  let m = grounds.get(b);
+  if (!m) grounds.set(b, (m = new Map()));
+  const spot = Math.floor(key / 24);
+  let q = m.get(spot);
+  if (!q) {
+    const x = s.ballOn;
+    const table = averageTable(b, zoneOf(x), undefined, mustGain(s.down, s.dist));
+    m.set(spot, (q = { cells: new Float32Array(table.np * table.nd).fill(NaN), table, prices: price(worthOf(ORDINARY, s.down, Math.min(s.dist, 100 - x), x, 38)) }));
+  }
+  return q;
+}
 function commonOf(b: Book, key: number): Common {
   const s = typical(key);
   let m = commons.get(b);
   if (!m) commons.set(b, (m = new Map()));
   let c = m.get(key);
   if (c) return c;
-  const x = s.ballOn;
-  const t = averageTable(b, zoneOf(x), undefined, mustGain(s.down, s.dist));
-  const { np, nd } = t;
-  const w = price(worthOf(ORDINARY, s.down, Math.min(s.dist, 100 - x), x, 38));
+  const ground = groundOf(b, key, s);
+  const { np, nd } = ground.table;
   const os = offStyle(b, s, PLAIN);
   const mix = soften(defStyle(b, s, PLAIN), 0.3);
-  c = { cells: new Float32Array(np * nd).fill(NaN), table: t, prices: w, play: os.map(() => 0), look: new Float32Array(b.looks.length * nd) };
+  c = { ...ground, play: os.map(() => 0), look: new Float32Array(b.looks.length * nd) };
   // Likely defenses and likely plays are enough to know what the usual matchups are worth.
   for (let p = 0; p < np; p++) if (os[p] > NEVER / 2) {
     let sum = 0;
@@ -475,6 +490,23 @@ function planFor(sc: Scene, look: number, notes: Notes | null): Plan {
   return { ds, ws, top: ds[top] };
 }
 
+/** The first choice of `planFor`, without the rest of the plan. */
+function likeliest(sc: Scene, look: number, notes: Notes | null): number {
+  const { p, likely } = againstLook(sc.def, look);
+  let top = likely[0];
+  if (!(notes !== null && notes.calls.length > 0 && sc.book === BUILT_IN)) {
+    for (const d of likely) if (p[d] > p[top]) top = d;
+    return top;
+  }
+  const { shown, base } = shownBy(sc, notes);
+  const { defAt, defAll } = notes;
+  let most = -1;
+  const weigh = (d: number) => { const w = p[d] * STAFF.trustDef + defAt[base + d] * 0.8 + defAll[d] * 0.2; if (w > most) { most = w; top = d; } };
+  for (const d of likely) weigh(d);
+  for (const d of shown) if (p[d] <= REMOTE) weigh(d);
+  return top;
+}
+
 const reasons: number[] = [];
 function scoreOffense(sc: Scene, notes: Notes | null, script: number[] | null, every = false): OffView {
   const { table: { np }, book, off } = sc;
@@ -553,7 +585,7 @@ function offWhy(sc: Scene, v: OffView, p: number, nameDef?: NameDef): string {
   if (v.reason[p] === R.pa) return "The run has been working, so the linebackers should bite on the fake.";
   if (v.reason[p] === R.results) return `${play.name} has been working today.`;
   // The coverage they are most likely to be in, and what the call does to it.
-  const d = planFor(sc, book.look[p], v.notes).top;
+  const d = likeliest(sc, book.look[p], v.notes);
   const def = book.def[d].call;
   if (run) {
     if (def.pkg === "Dime" || def.pkg === "Nickel") return `They are likely in ${def.pkg.toLowerCase()} personnel, which leaves a light box to run at.`;
@@ -626,13 +658,21 @@ function scoreDefense(sc: Scene, look: string | null, notes: Notes | null): { sc
   const { table: { nd }, def } = sc;
   const seen = expectOffense(sc, look, notes);
   const scores = def.style.slice();
+  const e = sc.exact ? null : sc.edge;
+  const { cells } = sc.common;
   // Calls that would surprise everybody are left out, unless the offense has become predictable enough to go hunting.
   const usual = look !== null && seen.repeat < 0 ? againstLook(def, sc.book.looks.indexOf(look)).p : null;
   if (usual) for (let d = 0; d < nd; d++) if (usual[d] < 0.015) scores[d] += NEVER;
   for (let k = 0; k < seen.list.length; k++) {
     const w = seen.p[k];
     if (w < 0.05) continue;
-    for (let d = 0; d < nd; d++) if (scores[d] > NEVER / 2) scores[d] -= w * cell(sc, seen.list[k], d);
+    const p = seen.list[k];
+    if (!e) { for (let d = 0; d < nd; d++) if (scores[d] > NEVER / 2) scores[d] -= w * cell(sc, p, d); continue; }
+    // The same as asking `cell` each time, reading straight along the row.
+    for (let d = 0, c = p * nd; d < nd; d++, c++) if (scores[d] > NEVER / 2) {
+      const v = cells[c] + e.v[c];
+      scores[d] -= w * (v === v ? v : cell(sc, p, d));
+    }
   }
   return { scores, seen };
 }
@@ -711,7 +751,7 @@ interface Office {
 }
 /** The latest choice of each kind in a game. */
 export interface Decisions { off?: OffChoice; def?: DefChoice; fourth?: Choice<"go" | "punt" | "fg">; pat?: Choice<"kick" | "two">; timeout?: Choice<"timeout" | "play on">; onside?: Choice<"onside" | "deep">; challenge?: Choice<"challenge" | "accept">; spike?: Choice<"spike" | "play on"> }
-const offices = noteKey<Office>("staff");
+const offices = noteKey<Office>();
 function officeOf(g: GameState): Office {
   let o = offices.get(g);
   if (!o) offices.set(g, (o = { tables: new Map(), edges: [null, null], men: [null, null], script: [null, null], scene: null, shelves: [], teams: [], habits: [], last: {} }));
