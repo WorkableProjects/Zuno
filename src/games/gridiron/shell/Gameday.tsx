@@ -1,0 +1,291 @@
+/** Gameday: two clubs face to face, the season along the top, and the three things you can do right now. */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, ROSTER_MAX, userTeam, weekLabel } from "../gmCareer";
+import { teamRating } from "../gmLeague";
+import { ovr } from "../gmPlayers";
+import type { ScheduledGame, Team } from "../gmTypes";
+import { EASE, play, reducedMotion } from "./motion";
+import { Btn, CountUp, Mark, PlayerName, Portrait, Rating, useDeal, useHints, useShell, useTilt } from "./parts";
+import { Pic, type PicName } from "./Pic";
+import {
+  advanceLabel, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, PHASE_HELP, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
+} from "./selectors";
+import { teamVars } from "./theme";
+import { useGm } from "../screens/ui";
+
+/** The strip and the matchup share the game being looked at with the frame, which tints the stadium to match. */
+export type Look = { team: Team; side: "left" | "right" } | null;
+export function Gameday({ onLook }: { onLook?: (t: Look) => void }) {
+  const { c } = useGm();
+  if (isFired(c)) return <Fired />;
+  return isOffseason(c) ? <Offseason /> : <Season key={`${c.year}-${c.week}`} onLook={onLook} />;
+}
+
+function Season({ onLook }: { onLook?: (t: Look) => void }) {
+  const { c } = useGm();
+  const games = userGames(c);
+  const now = focusGame(c);
+  const [id, setId] = useState(now?.id ?? -1);
+  const g = games.find((x) => x.id === id) ?? now;
+  const opp = g ? oppOf(c, g) : null;
+  useEffect(() => { onLook?.(opp && g ? { team: opp, side: g.away === opp.id ? "left" : "right" } : null); return () => onLook?.(null); }, [g?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useHints([["Arrows", "Season strip"]]);
+  return (
+    <div className="gx-gd">
+      <Strip games={games} at={g?.id ?? -1} now={now?.id ?? -1} onPick={setId} />
+      {g && opp ? <Matchup key={g.id} g={g} /> : <h1 className="gx-gd-none" tabIndex={-1} data-screen-title>No games on the schedule</h1>}
+      <Actions g={g ?? null} back={() => now && setId(now.id)} />
+    </div>
+  );
+}
+
+function Strip({ games, at, now, onPick }: { games: ScheduledGame[]; at: number; now: number; onPick: (id: number) => void }) {
+  const { c } = useGm();
+  const root = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = root.current, on = el?.querySelector<HTMLElement>("[aria-checked=true]");
+    if (!el || !on) return;
+    const to = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+    el.scrollTo?.({ left: to, behavior: first.current || reducedMotion() ? "auto" : "smooth" });
+    first.current = false;
+  }, [at]);
+  const step = (e: React.KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    const n = games[Math.max(0, Math.min(games.length - 1, games.findIndex((g) => g.id === at) + d))];
+    if (!n) return;
+    onPick(n.id);
+    root.current?.querySelector<HTMLElement>(`[data-g="${n.id}"]`)?.focus({ preventScroll: true });
+  };
+  return (
+    <div className="gx-strip" ref={root} role="radiogroup" aria-label={`${c.year} season, game by game`} onKeyDown={step}>
+      {games.map((g) => {
+        const o = oppOf(c, g), s = myScore(c, g), home = g.home === c.userTeam || g.neutral;
+        const r = s && outcome(s);
+        return (
+          <button key={g.id} type="button" role="radio" data-g={g.id} aria-checked={g.id === at} tabIndex={g.id === at ? 0 : -1} className={`gx-strip-g${g.id === now ? " is-now" : ""}`} style={teamVars(o)} onClick={() => onPick(g.id)}
+            aria-label={`${roundLabel(g)}, ${home ? "home to" : "away at"} ${o.city} ${o.name}${s ? `, ${r === "W" ? "won" : r === "L" ? "lost" : "tied"} ${s[0]} to ${s[1]}` : ""}`}>
+            <span>{g.id === now && !g.result ? "This week" : roundLabel(g)}</span>
+            <span className="gx-strip-o"><Mark team={o} size={30} /><b>{home ? "" : "@"}{o.abbr}</b></span>
+            {s ? <span className={`gx-res is-${r}`}><b>{r}</b> {s[0]}-{s[1]}</span> : <span className="gx-dim">{recordOf(c, o.id)}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Matchup({ g }: { g: ScheduledGame }) {
+  const { c } = useGm();
+  const away = c.teams[g.away], home = c.teams[g.home];
+  const ra = useMemo(() => teamRating(away, c.players), [away, c]), rh = useMemo(() => teamRating(home, c.players), [home, c]);
+  const duel = useMemo(() => (g.result ? null : keyMatchup(c, g)), [c, g, g.result]);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    // Marks swing in from each side and lock; names slam up from the field.
+    play(el.querySelector(".is-away .gx-mu-mark"), { opacity: 0, transform: "translateX(-46%) rotate(-16deg)" }, { opacity: 1, transform: "none" }, { ms: 620, ease: EASE.slam });
+    play(el.querySelector(".is-home .gx-mu-mark"), { opacity: 0, transform: "translateX(46%) rotate(16deg)" }, { opacity: 1, transform: "none" }, { ms: 620, ease: EASE.slam });
+    el.querySelectorAll(".gx-mu-name").forEach((x) => play(x, { opacity: 0, transform: "translateY(60%) scaleY(1.5)" }, { opacity: 1, transform: "none" }, { ms: 420, delay: 220, ease: EASE.slam }));
+    el.querySelectorAll(".gx-sweep").forEach((x) => play(x, { opacity: 0.85, transform: "translateX(-140%) skewX(-20deg)" }, { opacity: 0, transform: "translateX(240%) skewX(-20deg)" }, { ms: 700, delay: 420 }));
+  }, []);
+  const side = (t: Team, home: boolean) => (
+    <div className={`gx-mu-side ${home ? "is-home" : "is-away"}`} style={teamVars(t)}>
+      <div className="gx-mu-mark"><Mark team={t} /><i className="gx-sweep" aria-hidden="true" /></div>
+      <div className="gx-mu-name"><span>{t.city}</span><b style={{ "--n": t.name.length } as CSSProperties}>{t.name}</b><em>{recordOf(c, t.id)}{table(c)[t.id].streak ? `, ${table(c)[t.id].streak > 0 ? `won ${table(c)[t.id].streak}` : `lost ${-table(c)[t.id].streak}`}` : ""}</em></div>
+    </div>
+  );
+  const chip = (label: string, a: number, b: number, i: number) => (
+    <div className="gx-vs-row" key={label}><CountUp className={a > b ? "is-up" : ""} value={a} delay={i * 90} /><span>{label}</span><CountUp className={b > a ? "is-up" : ""} value={b} delay={i * 90} /></div>
+  );
+  return (
+    <div className="gx-mu" ref={root}>
+      <h1 className="sr-only" tabIndex={-1} data-screen-title>{`${roundLabel(g)}: ${away.city} ${away.name} ${g.neutral ? "against" : "at"} ${home.city} ${home.name}${g.result ? `, final ${g.result.score[1]} to ${g.result.score[0]}` : ""}`}</h1>
+      {side(away, false)}
+      <div className="gx-mu-mid">
+        <p className="gx-mu-when">{roundLabel(g)}</p>
+        {g.result ? (
+          <div className="gx-mu-score"><CountUp value={g.result.score[1]} className={g.result.score[1] >= g.result.score[0] ? "is-up" : ""} /><span>{g.result.ot ? "Final, OT" : "Final"}</span><CountUp value={g.result.score[0]} className={g.result.score[0] >= g.result.score[1] ? "is-up" : ""} /></div>
+        ) : <div className="gx-vs">{chip("Ovr", ra.ovr, rh.ovr, 0)}{chip("Off", ra.off, rh.off, 1)}{chip("Def", ra.def, rh.def, 2)}</div>}
+        <p className="gx-dim">{home.stadium}{home.dome ? ", indoors" : ""}</p>
+      </div>
+      {side(home, true)}
+      <div className="gx-why">
+        <p>{whyItMatters(c, g)}</p>
+        {duel && (
+          <div className="gx-duel">
+            <Portrait player={duel.mine} size={56} plate /><p><b>Key matchup</b><PlayerName p={duel.mine} short /> <Rating p={duel.mine} /> <i>against</i> <PlayerName p={duel.theirs} short /> <Rating p={duel.theirs} /></p><Portrait player={duel.theirs} size={56} plate />
+          </div>
+        )}
+        {g.result?.mvp != null && c.players[g.result.mvp] && <div className="gx-duel"><Portrait player={c.players[g.result.mvp]} size={56} plate /><p><b>Player of the game</b><PlayerName p={c.players[g.result.mvp]} /> <Rating p={c.players[g.result.mvp]} /></p></div>}
+      </div>
+    </div>
+  );
+}
+
+export function ActionCard({ pic, title, note, onClick, disabled, main }: { pic: PicName; title: string; note: string; onClick: () => void; disabled?: boolean; main?: boolean }) {
+  const { ref, ...tilt } = useTilt<HTMLButtonElement>(6);
+  return (
+    <button ref={ref} type="button" className={`gx-act${main ? " is-main" : ""}`} data-deal onClick={onClick} disabled={disabled} {...tilt}>
+      <span className="gx-act-pic"><Pic name={pic} /></span>
+      <span className="gx-act-t"><b>{title}</b><span>{note}</span></span>
+    </button>
+  );
+}
+
+function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
+  const { c, go } = useGm();
+  const { launch, advance, simWeek, openGame, busy } = useShell();
+  const mineNow = !!g && g.week === c.week && g === thisWeekGames(c).find((x) => x.id === g.id);
+  const out = c.phase === "playoffs" && !thisWeekGames(c).some((x) => x.home === c.userTeam || x.away === c.userTeam);
+  const bye = c.phase === "regular" && !thisWeekGames(c).some((x) => x.home === c.userTeam || x.away === c.userTeam);
+  const sig = `${g?.id}|${!!g?.result}|${c.week}`;
+  const root = useDeal(sig, 70);
+  const side = g?.home === c.userTeam ? 0 : 1;
+  const others = thisWeekGames(c).filter((x) => !x.result && x !== g).length;
+  let cards;
+  if (out || bye) {
+    cards = <>
+      <ActionCard main pic="next" title="Advance" note={out ? "Your season is over. The playoffs go on." : "You have the week off."} onClick={advance} disabled={busy} />
+      <ActionCard pic="watch" title="Watch" note={others ? `${plural(others, "other game")} this week` : "Every score from this week"} onClick={() => go("scores")} />
+      <ActionCard pic="recap" title="Weekly recap" note="Scores, awards race and the playoff picture" onClick={() => go("weekrecap")} />
+    </>;
+  } else if (g && mineNow && !g.result) {
+    cards = <>
+      <ActionCard main pic="coach" title="Coach" note={c.coachMode ? "You call every play" : "Your coordinators call, you watch from the sideline"} onClick={() => launch(g, side)} disabled={busy} />
+      <ActionCard pic="watch" title="Watch" note="See it live, with both sides coached for you" onClick={() => launch(g, null)} disabled={busy} />
+      <ActionCard pic="sim" title={busy ? "Playing" : "Simulate"} note={others ? `Straight to the final score, here and in ${others} other games` : "Straight to the final score"} onClick={simWeek} disabled={busy} />
+    </>;
+  } else if (g?.result && mineNow) {
+    cards = <>
+      <ActionCard main pic="recap" title="Weekly recap" note={others ? `${others} games still to finish` : "Every score, the award race and the playoff picture"} onClick={() => go("weekrecap")} />
+      <ActionCard pic="box" title="Box score" note="Stats, scoring and highlights" onClick={() => openGame(g)} />
+      <ActionCard pic="next" title="Advance" note={advanceLabel(c)} onClick={advance} disabled={busy} />
+    </>;
+  } else if (g) {
+    cards = <>
+      {g.result ? <ActionCard main pic="box" title="Box score" note="Stats, scoring and highlights" onClick={() => openGame(g)} /> : <ActionCard pic="practice" title="Scout them" note={`Open the trade table and see the ${oppOf(c, g).name} roster`} onClick={() => go(`trades:${oppOf(c, g).id}`)} />}
+      <ActionCard pic="phase" title="This week" note="Back to the game that is next" onClick={back} />
+    </>;
+  }
+  return <div className="gx-acts" ref={root}>{cards}</div>;
+}
+
+// ---------------------------------------------------------------------------
+
+function Offseason() {
+  const { c, go } = useGm();
+  const { advance, busy } = useShell();
+  const t = userTeam(c);
+  const card = weekCards(c).find((x) => x.kind === "phase")!;
+  const root = useDeal(c.phase, 70);
+  const k = rosterCounts(c, t.id);
+  const last = c.history[c.history.length - 1];
+  return (
+    <div className="gx-off" ref={root}>
+      <ol className="gx-phases" aria-label="Offseason calendar">
+        {OFFSEASON.map((p) => <li key={p} aria-current={p === c.phase ? "step" : undefined} className={OFFSEASON.indexOf(p) < OFFSEASON.indexOf(c.phase) ? "is-done" : ""}>{PHASE_LABEL[p]}</li>)}
+      </ol>
+      <div className="gx-off-hero">
+        <Mark team={t} className="gx-off-mark" />
+        <div>
+          <p className="gx-dim">{c.year} offseason</p>
+          <h1 tabIndex={-1} data-screen-title>{PHASE_LABEL[c.phase]}</h1>
+          <p className="gx-lead">{PHASE_HELP[c.phase]}</p>
+          {c.phase === "cutdown" && <p>Active roster {k.active} of {ROSTER_MAX}. Practice squad {k.ps} of 16.</p>}
+        </div>
+        <div className="gx-off-fig"><b>{card.figure}</b><span>{card.figureNote}</span></div>
+      </div>
+      <div className="gx-acts">
+        <ActionCard main pic={c.phase === "resign" ? "contract" : c.phase === "fa" ? "contract" : c.phase === "camp" ? "practice" : c.phase === "cutdown" ? "box" : "watch"} title={{ resign: "Re-sign players", combine: "Scout prospects", fa: "Sign players", draft: "Enter the draft room", camp: "Hire coaches", cutdown: "Trim the roster" }[c.phase as "fa"] ?? "Open"} note={card.body} onClick={() => go(card.go!)} />
+        <ActionCard pic="recap" title="Season recap" note={last ? `${last.year}: ${last.userFinish.toLowerCase()}` : "Your first recap lands when a season ends"} onClick={() => go(last ? `recap:${last.year}` : "history")} />
+        <ActionCard pic="next" title={c.phase === "cutdown" ? "Start the season" : "Advance"} note={busy ? "Working on it" : advanceLabel(c)} onClick={advance} disabled={busy} />
+      </div>
+    </div>
+  );
+}
+
+function Fired() {
+  const { c } = useGm();
+  const t = userTeam(c);
+  return (
+    <div className="gx-off">
+      <div className="gx-off-hero">
+        <Mark team={t} className="gx-off-mark" />
+        <div>
+          <p className="gx-dim">{weekLabel(c)}</p>
+          <h1 tabIndex={-1} data-screen-title>You're fired</h1>
+          <p className="gx-lead">The owner has seen enough. Job security fell to {Math.round(c.jobSecurity)}. Start a new career from Save slots in the options.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** The week in a run of slabs: your result, every score, who starred, who leads the races and who is in. */
+export function WeekRecap() {
+  const { c, go } = useGm();
+  const { simWeek, openGame, busy, advance } = useShell();
+  const games = thisWeekGames(c).length && thisWeekGames(c).some((g) => g.result) ? thisWeekGames(c) : c.schedule.filter((g) => g.week === c.week - 1);
+  const done = games.filter((g) => g.result), left = games.length - done.length;
+  const root = useDeal(`${done.length}`, 160);
+  const mine = done.find((g) => g.home === c.userTeam || g.away === c.userTeam);
+  const week = games[0];
+  const mvp = mine?.result?.mvp != null ? c.players[mine.result.mvp] : undefined;
+  const upset = done.map((g) => { const [h, a] = g.result!.score; const w = h > a ? g.home : g.away, l = w === g.home ? g.away : g.home; return { g, w, l, gap: teamRating(c.teams[l], c.players).ovr - teamRating(c.teams[w], c.players).ovr, tie: h === a }; }).filter((x) => !x.tie && x.gap >= 3).sort((a, b) => b.gap - a.gap)[0];
+  const close = done.slice().sort((a, b) => Math.abs(a.result!.score[0] - a.result!.score[1]) - Math.abs(b.result!.score[0] - b.result!.score[1]))[0];
+  const hurt = mine?.result?.injuries.filter((i) => c.players[i.playerId]) ?? [];
+  const d = divisionPlace(c);
+  if (!done.length) return (
+    <div className="gx-page"><header className="gx-title"><h1 tabIndex={-1} data-screen-title>Weekly recap</h1></header><p className="gx-empty">No games have finished this week. The recap fills in as they do.</p></div>
+  );
+  return (
+    <div className="gx-page gx-wr" ref={root}>
+      <header className="gx-title"><h1 tabIndex={-1} data-screen-title>{roundLabel(week)} recap</h1>
+        <div className="gx-title-note">{left > 0 ? <Btn onClick={simWeek} busy={busy} disabled={busy}>Finish the other {plural(left, "game")}</Btn> : week.week === c.week && <Btn look="main" onClick={advance} busy={busy} disabled={busy}>{advanceLabel(c)}</Btn>}</div></header>
+      {mine && (() => {
+        const s = myScore(c, mine)!, o = oppOf(c, mine), r = outcome(s);
+        return (
+          <button type="button" className="gx-wr-mine" data-deal style={teamVars(r === "L" ? o : userTeam(c))} onClick={() => openGame(mine)}>
+            <span className={`gx-res is-${r}`}><b>{r}</b>{r === "W" ? "Win" : r === "L" ? "Loss" : "Tie"}</span><Mark team={userTeam(c)} size={96} /><strong>{s[0]}</strong><i>to</i><strong>{s[1]}</strong><Mark team={o} size={96} />
+            <span className="gx-wr-line">{mine.result!.quarters[0].map((_, i) => <em key={i}>{i < 4 ? `Q${i + 1}` : "OT"} {mine.result!.quarters[mine.home === c.userTeam ? 0 : 1][i]}-{mine.result!.quarters[mine.home === c.userTeam ? 1 : 0][i]}</em>)}</span>
+          </button>
+        );
+      })()}
+      <div className="gx-wr-grid">
+        {mvp && <section className="gx-slab gx-wr-star" data-deal style={mvp.teamId !== null ? teamVars(c.teams[mvp.teamId]) : undefined}><h2>Player of the game</h2><Portrait player={mvp} size={190} /><p><PlayerName p={mvp} /><span>{mvp.pos}, {ovr(mvp)} overall</span></p></section>}
+        <section className="gx-slab" data-deal>
+          <h2>Around the league</h2>
+          <ul className="gx-wr-scores">{done.filter((g) => g !== mine).map((g) => <li key={g.id}><button type="button" onClick={() => openGame(g)}><Score g={g} /></button></li>)}</ul>
+        </section>
+        <section className="gx-slab" data-deal>
+          <h2>Talking points</h2>
+          <ul className="gx-lines">
+            {upset && <li><b>Upset</b>{c.teams[upset.w].name} beat the {c.teams[upset.l].name}, rated {upset.gap} points higher.</li>}
+            {close && <li><b>Closest game</b>{c.teams[close.away].name} {close.result!.score[1]}, {c.teams[close.home].name} {close.result!.score[0]}{close.result!.ot ? " in overtime" : ""}.</li>}
+            <li><b>Your division</b>You are {ordinal(d.place)} in the {d.name} at {recordOf(c, c.userTeam)}.</li>
+            {hurt.length > 0 && <li><b>Injuries</b>{hurt.map((i) => `${c.players[i.playerId].last} (${plural(i.weeks, "week")})`).join(", ")}.</li>}
+            {stories(c).filter((s) => s.kind === "trades" && s.unread).slice(0, 1).map((s) => <li key={s.id}><b>Trade desk</b>{s.title}.</li>)}
+          </ul>
+          <div className="gx-row"><Btn small onClick={() => go("leaders")}>Stat races</Btn><Btn small onClick={() => go(c.phase === "playoffs" ? "bracket" : "league")}>{c.phase === "playoffs" ? "Bracket" : "Playoff picture"}</Btn></div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function Score({ g }: { g: ScheduledGame }) {
+  const { c } = useGm();
+  const [h, a] = g.result?.score ?? [null, null];
+  return (
+    <span className="gx-score">
+      <span className={a === null || a >= h! ? "is-win" : ""}><Mark team={c.teams[g.away]} size={26} /><b>{c.teams[g.away].abbr}</b><strong>{a ?? ""}</strong></span>
+      <span className={h === null || h >= a! ? "is-win" : ""}><Mark team={c.teams[g.home]} size={26} /><b>{c.teams[g.home].abbr}</b><strong>{h ?? ""}</strong></span>
+    </span>
+  );
+}
