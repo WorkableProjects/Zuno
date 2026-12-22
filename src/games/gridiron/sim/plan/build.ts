@@ -34,7 +34,7 @@ export function align(formation: string, personnel: string, s: -1 | 1): Pt[] {
       // Split end on the line away from the tight end; everyone else a step back.
       const goal = formation === "Goal Line";
       const end = nTe > 1 ? -1.7 : -0.75; // two tight ends already fill the line
-      const spots = goal ? [pt(-s * 12, end), pt(s * 12, -1.7)] : [pt(-s * 19, end), pt(s * 19, nTe ? -1.7 : -0.75), pt(s * 9.5, -1.7), pt(-s * 9.5, -1.7)];
+      const spots = goal ? [pt(-s * 12, end), pt(s * 12, -1.7)] : [pt(-s * 15.5, end), pt(s * 15.5, nTe ? -1.7 : -0.75), pt(s * 8.5, -1.7), pt(-s * 8.5, -1.7)];
       out.push(spots[wr]);
       wr++;
     }
@@ -49,7 +49,7 @@ export function routePts(name: RouteName, at: Pt, outside: -1 | 1): Pt[] {
   return ROUTES[name].slice(1).map(([g, inside]) => [g > 6 ? 6 + (g - 6) * 0.8 : g, inside] as const).map(([f, inside]) => pt(at.x - side * inside, back ? Math.max(f, at.y + 1.5) : f));
 }
 
-const TIMING: Record<string, number> = { short: 1.35, medium: 2.1, deep: 2.6, screen: 1.45, playaction: 2.5 };
+const TIMING: Record<string, number> = { short: 1.0, medium: 1.75, deep: 2.35, screen: 1.35, playaction: 2.3 };
 const GAP_X: Record<string, number> = { A: 0.85, B: 2.4, C: 4.3, D: 7.6 };
 
 /** How soon a route opens up, for ordering reads. */

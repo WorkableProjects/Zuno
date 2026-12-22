@@ -89,11 +89,11 @@ export class Stage {
   }
 
   /** Where the ball will cross a height a player can reach, nearest to him. */
-  meet(p: PlayerBody): { at: V3; t: number } | null {
+  meet(p: PlayerBody, horizon = 3): { at: V3; t: number } | null {
     let best: { at: V3; t: number } | null = null;
     let score = Infinity;
     const top = p.k * 2.0;
-    forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, 3, (t, q) => {
+    forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, horizon, (t, q) => {
       if (q[1] < 0.25) return true;
       if (q[1] > top) return false;
       const run = Math.sqrt((q[0] - p.com[0]) ** 2 + (q[2] - p.com[2]) ** 2);
@@ -176,9 +176,11 @@ export class Stage {
         continue;
       }
       // Being held wears down his footing. A hand on the leg is worst.
-      h.on.burden += ((h.leg ? 0.9 : 0.5) + 0.9 * held) * this.loadOn(h.on, h.who);
+      h.on.burden += ((h.leg ? 0.9 : 0.5) + this.dragRate * held) * this.loadOn(h.on, h.who);
     }
   }
+  /** How fast hanging on wears a runner down, per second. */
+  protected dragRate = 0.9;
   /** How hard his hands can hold, newtons. */
   protected holdOf(p: PlayerBody): number {
     return 1100 + 1300 * p.build.strength;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
+import { TRICKS } from "../src/games/gridiron/sim/plan/tricks";
 import { buildDefense, buildPlan, checkPlan, fitToField, flip } from "../src/games/gridiron/sim/plan/build";
 
 const ROLES = { Base: ["DL", "DL", "DL", "DL", "LB", "LB", "LB", "CB", "CB", "FS", "SS"], Nickel: ["DL", "DL", "DL", "DL", "LB", "LB", "CB", "CB", "NB", "FS", "SS"], Dime: ["DL", "DL", "DL", "EDGE", "LB", "CB", "CB", "NB", "NB", "FS", "SS"], "Goal Line": ["DL", "DL", "DL", "EDGE", "LB", "LB", "LB", "CB", "CB", "FS", "SS"] };
@@ -17,6 +18,12 @@ describe("play plans", () => {
       }
       if (plan.kind === "run") expect(plan.reads).toEqual([]);
       else expect(plan.reads.length, p.id).toBeGreaterThan(0);
+    }
+  });
+  it("every trick play is legal, left and right", () => {
+    for (const t of TRICKS) {
+      expect(checkPlan(t.plan), t.id).toEqual([]);
+      expect(checkPlan(flip(t.plan)), t.id).toEqual([]);
     }
   });
   it("flipping twice gives the same play", () => {
