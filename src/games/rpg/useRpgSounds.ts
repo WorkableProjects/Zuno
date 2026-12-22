@@ -1,5 +1,5 @@
 import { useSoundOnChange } from "../../lib/useGameSounds";
-import type { RpgOnline } from "./rpgLobby";
+import type { RpgOnline } from "./rpgRoom";
 
 /** A one-line fingerprint of what the table shows, so sounds can follow its changes. */
 function fingerprint(g: RpgOnline, me: string): string {

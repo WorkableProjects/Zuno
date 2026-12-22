@@ -4,7 +4,7 @@ import { ITEM_IDS, formatCoins, itemInfo, type ItemId } from "../../game-files/s
 import { CHOICES, TRAP_ITEMS, TRAP_MIN_PLAYERS, WIRES, type Choice } from "./rpgEngine";
 import { ItemInfoBody, ItemInfoTip } from "./ItemInfo";
 import { useLinger } from "./motion";
-import type { RpgOnline, RpgOnlineDuel, RpgMove, RpgPrivate } from "./rpgLobby";
+import type { RpgOnline, RpgOnlineDuel, RpgMove, RpgPrivate } from "./rpgRoom";
 
 type Send = (move: RpgMove) => Promise<void>;
 interface Common {

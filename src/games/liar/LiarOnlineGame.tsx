@@ -37,7 +37,7 @@ import {
   watchLiarMoves,
   type LiarLobbyState,
   type LiarMove,
-} from "./liarLobby";
+} from "./liarRoom";
 import "./liar.css";
 import { gameFontStyle } from "../gameFont";
 

@@ -11,7 +11,7 @@ import { normalizeCode, playerId } from "../headbands/lobby";
 import { adoptSeatId, clearSeat, loadSeat, saveSeat } from "../../lib/rejoin";
 import { RpgOnlinePlay } from "./RpgOnlinePlay";
 import { RpgTitle } from "./RpgTitle";
-import { isStaleOnline, joinRpgLobby, keepRpgSeat, leaveRpgLobby, orderedPlayers, releaseRpgSeat, rpgLobbyExists, setRpgReady, watchRpgLobby, type RpgLobbyState } from "./rpgLobby";
+import { isStaleOnline, joinRpgLobby, keepRpgSeat, leaveRpgLobby, orderedPlayers, releaseRpgSeat, rpgLobbyExists, setRpgReady, watchRpgLobby, type RpgLobbyState } from "./rpgRoom";
 import "../headbands/headbands.css";
 import "./rpg.css";
 import { gameFontStyle } from "../gameFont";

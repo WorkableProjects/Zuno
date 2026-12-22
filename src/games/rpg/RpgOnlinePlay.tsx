@@ -5,7 +5,7 @@ import { StyledUsername } from "../../components/cosmetics/Cosmetics";
 import { formatCoins } from "../../game-files/schema/rpg";
 import { CHOICES, WINS_NEEDED, type Choice } from "./rpgEngine";
 import { BombPhase, ItemFx, ItemShop, ItemTraps, NukeDuelPhase, NukeVotePhase } from "./RpgItems";
-import { EMPTY_PRIVATE, sendRpgMove, watchRpgPrivate, type RpgPrivate, type RpgLobbyState, type RpgMove, type RpgOnline, type RpgOnlineDuel } from "./rpgLobby";
+import { EMPTY_PRIVATE, sendRpgMove, watchRpgPrivate, type RpgPrivate, type RpgLobbyState, type RpgMove, type RpgOnline, type RpgOnlineDuel } from "./rpgRoom";
 import { useRpgSounds } from "./useRpgSounds";
 import { Coins, useDelayed, useLinger } from "./motion";
 

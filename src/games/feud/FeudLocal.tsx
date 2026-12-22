@@ -3,7 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import type { FeudFile } from "../../game-files/schema/party";
 import { LocalShell, NameSetup, clampCount } from "../party/LocalBits";
 import { DEFAULT_FEUD_SETTINGS } from "./feudEngine";
-import { STARTER_QUESTIONS, createFeudLocal, currentQuestion, feudLocalReduce, guessingTeam, leader, type FeudLocalAction, type FeudLocalState, type LocalQuestion } from "./feudLocal";
+import { STARTER_QUESTIONS, createFeudLocal, currentQuestion, feudLocalReduce, guessingTeam, leader, type FeudLocalAction, type FeudLocalState, type LocalQuestion } from "./feudLocalState";
 import { useFeudSounds } from "./useFeudSounds";
 import "./feud.css";
 

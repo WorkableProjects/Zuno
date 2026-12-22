@@ -6,7 +6,7 @@ import { ConfirmDialog } from "../../components/ui/Dialog";
 import { playerId } from "../headbands/lobby";
 import { RpgOnlinePlay } from "./RpgOnlinePlay";
 import { createSession, rpgReducer } from "./rpgEngine";
-import { leaveRpgLobby, publishRpgGame, publishRpgPrivate, rpgMoveToAction, rpgPrivate, toRpgOnline, watchRpgLobby, watchRpgMoves, type RpgLobbyState, type RpgMove } from "./rpgLobby";
+import { leaveRpgLobby, publishRpgGame, publishRpgPrivate, rpgMoveToAction, rpgPrivate, toRpgOnline, watchRpgLobby, watchRpgMoves, type RpgLobbyState, type RpgMove } from "./rpgRoom";
 import "./rpg.css";
 import { gameFontStyle } from "../gameFont";
 
