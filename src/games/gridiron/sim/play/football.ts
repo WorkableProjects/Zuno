@@ -362,7 +362,7 @@ export class Football extends Stage {
       const hold = (l.run ? 0.65 * this.q(l.by, "rbk") : 0.65 * this.q(l.by, "pbk")) + 0.35 * this.q(l.by, "str");
       const mass = clamp((this.pl[l.on].weightLb - this.pl[l.by].weightLb) / 300, -0.4, 0.4);
       // Even men take about three seconds to work free.
-      const rate = (l.run ? 0.36 : 0.44) * clamp(1 + 1.5 * (skill - hold) + 0.8 * mass, 0.15, 3) * (this.fx(l.on, "handSpeed") / this.fx(l.by, "anchor")) / (n * l.luck);
+      const rate = (l.run ? 0.36 : 0.62) * clamp(1 + 1.5 * (skill - hold) + 0.8 * mass, 0.15, 3) * (this.fx(l.on, "handSpeed") / this.fx(l.by, "anchor")) / (n * l.luck);
       l.work += rate * DT;
       if (l.work < 1) continue;
       this.log("shed", l.on, l.by);
@@ -988,7 +988,7 @@ export class Football extends Stage {
       const toBreak = j.do === "route" && this.leg[who] < 1 && j.pts.length > 1 ? xz(this.players[who].com, this.at(j.pts[0])) : 0;
       const got = j.do === "route" && (toBreak < 1.4 + 2.6 * awr || this.since > 2.6);
       if (!got && this.since < this.inp.plan.timing + 0.7 && !hot) this.readAt = this.t;
-      const need = mix(2.3, 0.9, late) - 0.5 * (hot ? 1 : 0);
+      const need = mix(2.3, 0.9, late) - 0.15 * (hot ? 1 : 0);
       const safeLane = o.lane > mix(0.95, 0.55, late);
       const inReach = xz(me.com, o.at) < (26 + 26 * this.q(i, "thp")) * YARD * 1.05;
       if (!me.down && !this.players[who].down && inReach && got && ((o.sep > need && safeLane) || (screen && o.sep > 0.2))) {
@@ -998,7 +998,7 @@ export class Football extends Stage {
       } else if (this.t - this.readAt > dwell) {
         this.readAt = this.t;
         if (this.read < reads.length - 1) this.read++;
-        else if (late > 0.35 || hot) {
+        else if (late > 0.35 || (hot && this.rand() < 0.25 + 0.5 * awr)) {
           // Seen everything: best man available, or live to play another down.
           let best = -1;
           let val = -9;
@@ -1024,7 +1024,7 @@ export class Football extends Stage {
       const legs = this.q(i, "spd");
       const d = this.players[heat.who];
       if (heat.gap < 2.0 && this.pick < 0) {
-        this.pick = this.rand() < 0.2 + 0.55 * legs ? 1 : this.rand() < 0.45 + 0.5 * awr ? 2 : 3;
+        this.pick = this.rand() < 0.2 + 0.55 * legs ? 1 : this.rand() < 0.15 + 0.45 * awr ? 2 : 3;
         this.pickT = this.t;
       }
       if (this.pick === 1 && this.lanesOpen(me)) {
@@ -1040,7 +1040,7 @@ export class Football extends Stage {
       }
       const away = norm(flat(sub(me.com, d.com)), [0, 0, 1]);
       const up = heat.gap > 1.4 ? 0.7 : 0;
-      return { vel: [away[0] * 2.4 + up, away[2] * 4.6], arms: "ready", face: atan2(1, away[2] * 0.6) };
+      return { vel: [away[0] * 2.4 + up, away[2] * 3.4], arms: "ready", face: atan2(1, away[2] * 0.6) };
     }
     if (this.since > 4.6 && !hot && this.lanesOpen(me) && this.rand() < 0.02 + 0.05 * this.q(i, "spd")) {
       this.escaping = true;
@@ -1538,7 +1538,7 @@ export class Football extends Stage {
     return (850 + 1250 * this.q(p.id, "tak") + 500 * this.q(p.id, "str")) * this.fx(p.id, "grip") * (1 - 0.15 * this.inp.weather.wet) * (this.heldBy(p.id).length ? 0.28 : 1);
   }
   protected loadOn(runner: PlayerBody, by: PlayerBody): number {
-    return 0.67 * clamp((1.3 - 0.45 * this.q(runner.id, "bcv") - 0.2 * this.q(runner.id, "str")) * (0.75 + 0.45 * this.q(by.id, "tak")) * clamp(this.pl[by.id].weightLb / this.pl[runner.id].weightLb, 0.7, 1.35), 0.35, 1.8) * (this.heldBy(by.id).length ? 0.35 : 1) * (this.facts.caught?.who === runner.id ? 1.45 : 1) / this.fx(runner.id, "balance");
+    return 0.6 * clamp((1.3 - 0.45 * this.q(runner.id, "bcv") - 0.2 * this.q(runner.id, "str")) * (0.75 + 0.45 * this.q(by.id, "tak")) * clamp(this.pl[by.id].weightLb / this.pl[runner.id].weightLb, 0.7, 1.35), 0.35, 1.8) * (this.heldBy(by.id).length ? 0.35 : 1) * (this.facts.caught?.who === runner.id ? 1.85 : 1) / this.fx(runner.id, "balance");
   }
 
   /** Anyone whose hands reach the ball may try to hold on to it. */

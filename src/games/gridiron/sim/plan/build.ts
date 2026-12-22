@@ -51,7 +51,7 @@ export function routePts(name: RouteName, at: Pt, outside: -1 | 1): Pt[] {
   return ROUTES[name].slice(1).map(([g, inside]) => [breakAt(g), inside] as const).map(([f, inside]) => pt(at.x - side * inside, back ? Math.max(f, at.y + 1.5) : f));
 }
 
-const TIMING: Record<string, number> = { short: 1.0, medium: 1.75, deep: 2.35, screen: 1.35, playaction: 2.3 };
+const TIMING: Record<string, number> = { short: 1.2, medium: 2.05, deep: 2.65, screen: 1.35, playaction: 2.6 };
 const GAP_X: Record<string, number> = { A: 0.85, B: 2.4, C: 4.3, D: 7.6 };
 
 /** How soon a route opens up, for ordering reads. */
