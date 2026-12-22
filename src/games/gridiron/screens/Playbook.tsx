@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
 import { DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
@@ -9,6 +9,7 @@ import { PlayArt } from "../plays/PlayArt";
 import { PlayEditor } from "../plays/PlayEditor";
 import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf } from "../plays/pickList";
 import type { Career } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { DirtyCtx, useGm } from "./ui";
 import "../plays/picker.css";
 import "../plays/editor.css";
@@ -87,8 +88,10 @@ export function Playbook() {
   const headRef = useRef<HTMLHeadingElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => { if (msg?.bad) gmUi("blocked"); }, [msg]);
   const commit = (plays: CustomPlay[], text: string) => {
     cx.customPlays = plays;
+    gmUi(text.startsWith("Deleted") ? "release" : "playSaved");
     update();
     setMsg({ text });
   };

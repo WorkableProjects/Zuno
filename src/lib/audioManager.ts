@@ -1,5 +1,5 @@
 import { getVolume, isMuted } from "./audio";
-import { getSfxContext, isSfx, isSfxEnabled, playSfx, unlockSfx, type Sfx } from "./sfx";
+import { activeSfxSet, getSfxContext, isSfx, isSfxEnabled, playSfx, unlockSfx, type Sfx } from "./sfx";
 
 /**
  * Global audio manager. Browsers keep audio suspended until a user gesture, so
@@ -12,6 +12,7 @@ import { getSfxContext, isSfx, isSfxEnabled, playSfx, unlockSfx, type Sfx } from
  * closing. Mark an element `data-sfx="name"` to pick its voice or
  * `data-sfx="none"` to silence it. Explicit playSfx calls always win: the
  * delegated sound waits a beat and steps aside if anything else played.
+ * A game can put its own sounds behind the same listener with registerSfxSet.
  * It follows the mute, volume and sound-effects settings, and nothing here can
  * throw into the app.
  */
@@ -132,8 +133,8 @@ export function installAudioManager(): () => void {
   // the mouse landing on a game tile, and focus moving by keyboard.
   let hovered: Element | null = null;
   let keyboard = false;
-  const auto = (name: Sfx | "none") => {
-    if (name !== "none") playSfx(name, { auto: true });
+  const auto = (name: Sfx | "none", el?: Element) => {
+    if (name !== "none") playSfx(name, { auto: true, el });
   };
   const later = (fn: () => void) => void window.setTimeout(() => { try { fn(); } catch { /* optional */ } }, DEFER_MS);
   const target = (e: Event) => (e.target as Element | null)?.closest?.(INTERACTIVE) ?? null;
@@ -142,10 +143,10 @@ export function installAudioManager(): () => void {
   const onOver = (e: PointerEvent) => {
     if (e.pointerType !== "mouse") return;
     keyboard = false;
-    const el = (e.target as Element | null)?.closest?.(HOVER_TILES) ?? null;
+    const el = (e.target as Element | null)?.closest?.(activeSfxSet()?.hover ?? HOVER_TILES) ?? null;
     if (el === hovered) return;
     hovered = el;
-    if (el && !isDisabled(el) && override(el) !== "none") auto("hover");
+    if (el && !isDisabled(el) && override(el) !== "none") auto("hover", el);
   };
   const onKey = (e: KeyboardEvent) => {
     if (NAV_KEYS.has(e.key)) keyboard = true;
@@ -156,7 +157,7 @@ export function installAudioManager(): () => void {
   const onFocus = (e: FocusEvent) => {
     if (!keyboard) return;
     const el = target(e);
-    if (el && !quiet(el) && override(el) !== "none") auto("hover");
+    if (el && !quiet(el) && override(el) !== "none") auto("hover", el);
   };
   // Click covers mouse, touch and keyboard activation (Enter, Space) alike.
   const onClick = (e: MouseEvent) => {
@@ -164,13 +165,13 @@ export function installAudioManager(): () => void {
     if (!el || quiet(el)) return;
     // Selects and sliders sound on change/input, not on the click that opens them.
     if (el.tagName === "SELECT" || (el as HTMLInputElement).type === "range") return;
-    later(() => auto(voiceFor(el)));
+    later(() => auto(voiceFor(el), el));
   };
   const onChange = (e: Event) => {
     const el = e.target as HTMLElement | null;
     if (!el || el.tagName !== "SELECT" || quiet(el)) return;
     const o = override(el);
-    later(() => auto(o ?? "select"));
+    later(() => auto(o ?? "select", el));
   };
   // Sliders tick as they move, with the pitch following the value.
   let lastTick = 0;
@@ -182,7 +183,7 @@ export function installAudioManager(): () => void {
     lastTick = now;
     const o = override(el);
     if (o === "none") return;
-    playSfx(o ?? "tick", { auto: true });
+    playSfx(o ?? "tick", { auto: true, el });
   };
 
   let dialogs = document.querySelectorAll("[role=dialog], dialog[open]").length;

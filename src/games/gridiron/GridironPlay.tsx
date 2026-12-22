@@ -3,14 +3,15 @@ import { AlertTriangle } from "lucide-react";
 import "@fontsource-variable/saira/wdth.css";
 import type { GridironFile } from "../../game-files/schema/gridiron";
 import { reportEvent } from "../../lib/achievements";
+import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
 import { advance, finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
 import { addWear, ensureLiving, newsFeed } from "./gmLiving";
 import { fullName } from "./gmPlayers";
 import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
-import { chime } from "./gmSfx";
 import type { Career, ScheduledGame } from "./gmTypes";
+import { answerCue, gmUi, gmUiSet } from "./gmUiSfx";
 import { loadSettings } from "./broadcast/settings";
 import { Playbook } from "./screens/Playbook";
 import { Ctx, DirtyCtx, type GmCtx } from "./screens/ui";
@@ -76,6 +77,8 @@ function exportCareer(c: Career): string {
 
 export function GridironPlay({ file, onExit }: Props) {
   const [career, setCareer] = useState<Career | null>(null);
+  // Everything pressed in here sounds like a football building, not like the launcher.
+  useEffect(() => registerSfxSet(gmUiSet), []);
   return (
     <div className="gr-app" style={gameFontStyle("gridiron")}>
       {career
@@ -119,6 +122,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     rev.current++;
     setSaveState((s) => (s.status === "saving" ? s : { status: "unsaved", at: s.at }));
     flash(m);
+    const cue = answerCue(m);
+    if (cue) gmUi(cue);
   }, [flash]);
 
   /** Writes the career. Reports success only after storage confirms; failures stay visible in the frame. */
@@ -128,10 +133,11 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     const r = await saveCareerResult(career);
     if (r.ok) {
       setSaveState({ status: mark === rev.current ? "saved" : "unsaved", at: career.updatedAt });
-      if (!quiet) { flash("Saved to this device."); chime(true); }
+      if (!quiet) { flash("Saved to this device."); gmUi("save"); }
     } else {
       setSaveState((s) => ({ status: "error", at: s.at, error: r.error }));
       flash(r.error ?? "Couldn't save.");
+      gmUi("blocked");
     }
     return r.ok;
   }, [career, flash]);
@@ -149,8 +155,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     });
   }, []);
   const go = useCallback((to: string) => {
-    if (dirtyRef.current && to !== routeRef.current) setPending(to);
-    else move(to);
+    if (dirtyRef.current && to !== routeRef.current) { setPending(to); gmUi("blocked"); }
+    else { if (to !== routeRef.current) gmUi("tab"); move(to); }
   }, [move]);
   const closePlayer = useCallback(() => {
     setPlayer(null);
@@ -158,12 +164,14 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     window.setTimeout(() => { if (el?.isConnected) el.focus({ preventScroll: true }); }, 0);
   }, []);
   const back = useCallback(() => {
-    if (player !== null) { closePlayer(); return; }
+    if (player !== null) { gmUi("back"); closePlayer(); return; }
     const { id } = parseRoute(routeRef.current);
     const home = sectionOf(id);
     const to = trail.length > 1 ? trail[trail.length - 2] : id !== home ? home : "gameday";
-    if (to !== routeRef.current) go(to);
-  }, [player, trail, go, closePlayer]);
+    if (to === routeRef.current) return;
+    if (dirtyRef.current) go(to);
+    else { gmUi("back"); move(to); }
+  }, [player, trail, go, move, closePlayer]);
   const openPlayer = useCallback((id: number) => {
     if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
     setBox(null);
@@ -187,12 +195,14 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     window.setTimeout(() => {
       try {
         const r = run();
+        gmUi("advance");
         update(r.message);
         const saved = persist();
         if (r.route) move(r.route);
         const lead = breakingStory(career, top);
         void saved.then(async () => {
           for (const s of r.scenes) await director.play(s);
+          if (lead) gmUi("news");
           if (lead) setBreaking({ id: lead.id, title: lead.title, tag: lead.kind === "trades" ? "Trade desk" : lead.kind === "injuries" ? "Injury" : lead.from, playerId: lead.playerId });
         });
       } finally {
@@ -208,8 +218,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   }, [breaking]);
 
   const doAdvance = useCallback(() => {
-    if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
-    if (isFired(career)) { flash("You've been let go. Start a new career from Save slots."); return; }
+    if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
+    if (isFired(career)) { gmUi("blocked"); flash("You've been let go. Start a new career from Save slots."); return; }
     work(() => {
       const learned = ensureLiving(career).nextNews;
       const year = career.year, seasons = career.history.length, hall = career.hallOfFame.length;
@@ -251,7 +261,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const launch = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
     if (busyRef.current) return;
-    if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
+    if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
     const a = career.teams[game.away], h = career.teams[game.home];
     const code = loadGameDay();
     const go = () => {
@@ -305,7 +315,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   // ---------------------------------------------------------------- leaving
 
   const finishLeave = (to: "quit" | "slots") => { setLeaving(null); reportDirty(false); director.clear(); if (to === "quit") onExit(); else onSlots(); };
-  const leave = (to: "quit" | "slots") => (saveState.status === "saved" && !dirty ? finishLeave(to) : setLeaving(to));
+  const leave = (to: "quit" | "slots") => (saveState.status === "saved" && !dirty ? finishLeave(to) : (setLeaving(to), gmUi("blocked")));
   const saveAndLeave = async (to: "quit" | "slots") => { setSavingNow(true); const ok = await persist(); setSavingNow(false); if (ok) finishLeave(to); };
   const save: SaveView = { label: saveLabel(saveState), status: saveState.status, save: () => void persist(false), exportFile: () => flash(exportCareer(career)), slots: () => leave("slots"), quit: () => leave("quit") };
 

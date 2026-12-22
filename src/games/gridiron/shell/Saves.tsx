@@ -7,6 +7,7 @@ import { CONF_NAMES, DEFAULT_TEAMS, DIV_NAMES, generateLeague, starters, teamRat
 import { fullName, ovr } from "../gmPlayers";
 import { deleteCareer, importCareerText, loadCareerResult, migrateCareer, readIndex, rebuildIndex, saveCareerResult, SLOTS, type SavedCareer, type SlotInfo } from "../gmSave";
 import type { Career, Player, Team } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
 import { Backdrop } from "./Backdrop";
 import { EASE, MS, play } from "./motion";
 import { Ask, Btn, CountUp, Mark, Rating, useDeal } from "./parts";
@@ -28,6 +29,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
   const head = useRef<HTMLHeadingElement>(null);
   const root = useDeal(creating === null ? "slots" : "new", 90);
 
+  useEffect(() => { if (msg?.bad || (picked && !picked.ok)) gmUi("blocked"); }, [msg, picked]);
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
     try {
