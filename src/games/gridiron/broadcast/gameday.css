@@ -96,3 +96,20 @@
 /* Zuno's corner button sits above the scorebug, never on it. */
 body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
 @media (max-width: 860px) { body:has(.gr-gameday) .corner:not(.is-docked) { bottom: 76px; } }
+
+/* Decisions sit in the same black-and-plate language as the bar. */
+.gd .gr-call { padding: 14px 18px 16px; border: 0; border-radius: 3px; background: rgb(12 15 13 / 0.96); color: #F4F6F1; font-family: var(--bc-font); font-stretch: 90%; }
+.gd .gr-call:not(.gr-call-plays) { left: 50%; right: auto; width: min(820px, calc(100% - 24px)); transform: translateX(-50%); animation: none; }
+.gd .gr-call-title strong { font: 700 24px/1 var(--bc-font); font-stretch: 78%; }
+.gd .gr-role { display: none; }
+.gd .gr-call .meta, .gd .gr-call-sit { color: #A9B1AB; }
+.gd .gr-call .btn { border-radius: 2px; font-family: var(--bc-font); }
+.gd .gr-fourth-opt { border-radius: 2px; border-color: rgb(244 246 241 / 0.2); background: #171C19; color: #F4F6F1; }
+.gd .gr-fourth-opt:hover, .gd .gr-fourth-opt:focus-visible { outline: 3px solid #FAD63C; background: #202722; }
+/* The play picker brings its own ground; the bar already shows score, down and clock. */
+.gd .gr-call.gr-call-plays { left: 0; right: 0; bottom: 0; max-height: 100%; padding: 0 12px; gap: 6px; background: none; box-shadow: none; }
+.gr-call-plays .gr-call-title, .gr-call-plays .gr-call-sit { display: none; }
+.gr-call-plays .gr-call-head { display: flex; justify-content: flex-end; }
+.gr-call-plays .gr-call-tools { padding: 2px 6px 2px 12px; background: rgb(12 15 13 / 0.96); font-size: 14px; }
+.gd .gr-call-plays > .gr-back { align-self: flex-start; background: rgb(12 15 13 / 0.96); }
+@media (max-width: 760px) { .gd .gr-call.gr-call-plays { max-height: 86%; padding: 0; } .gd .gr-call:not(.gr-call-plays) { left: 0; width: 100%; transform: none; } }

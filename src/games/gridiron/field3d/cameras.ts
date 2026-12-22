@@ -185,6 +185,16 @@ export interface CameraOptions {
   close?: boolean;
 }
 
+/** Between plays: the same place the behind camera will stand for the next snap. */
+export function waitShot(at: { losX: number; ballZ: number; dir: 1 | -1 }, o: CameraOptions): Shot {
+  const { back, high, fov } = BEHIND[o.preset ?? "standard"];
+  const tall = clamp(1.45 / o.aspect, 1, 1.75);
+  const up = high * Math.sqrt(tall);
+  const eye: V3 = [at.losX - at.dir * back * tall, up, at.ballZ];
+  const angle = clamp(fovFor(fov, 60, o.aspect), fov, 75);
+  return { eye, target: [eye[0] + at.dir * 20, up - 20 * Math.tan((angle * RAD) / 2) * (0.74 + (o.bottom ?? 0) * 0.5), eye[2]], fov: angle };
+}
+
 /** The shot for one camera at one moment. */
 export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions): Shot {
   const ball = ballAt(k, t);

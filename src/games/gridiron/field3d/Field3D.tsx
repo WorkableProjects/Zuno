@@ -6,7 +6,7 @@ import { YARD } from "../sim/physics/units";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
 import { kitOf } from "./kit";
 import type { StadiumTeam, TimeOfDay, Quality } from "./look";
-import type { Preset } from "./cameras";
+import { waitShot, type Preset } from "./cameras";
 import { FieldStage } from "./stage";
 import type { Mark } from "./marks";
 import type { Situation } from "./turf";
@@ -132,7 +132,10 @@ export function Field3D(p: Field3DProps) {
       }
       f.pose(r.t);
       const h = s.canvas.clientHeight || 1;
-      const shot = f.shot({ kind: q.camera, preset: q.preset, bottom: (q.covered ?? 0) / h, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
+      const bottom = (q.covered ?? 0) / h;
+      // Between plays the camera has already walked up to the next snap.
+      const next = q.hold && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
+      const shot = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
       if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
     }
