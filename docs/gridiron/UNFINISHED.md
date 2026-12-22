@@ -19,14 +19,15 @@ Left over from the wave merged in December 2026. "Unchecked" means nobody has lo
 
 ## Plays and playbook
 - [ ] RPO and option plays are decided when called. The QB does not read the defense live.
-- [ ] The quick simulation prices new plays like the older play they resemble. They need their own tuning.
-- [ ] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
+- [x] The quick simulation prices new plays like the older play they resemble. They need their own tuning.
+- [x] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
 - [ ] Unchecked in the real game: the offense picker, trick tab, desktop width, keyboard and controller.
 
 ## Automation
-- [ ] Computer halftime only keeps your current plan.
+- [x] Computer halftime only keeps your current plan.
 - [ ] Not automatable: accepting penalties (the engine decides), drawing plays, optional player talks.
 - [ ] Unchecked live: most job mixes, halftime, challenges, late kickoffs, the draft room with computer picks, phone size, controller.
+- [ ] Computer halftime only runs on watched game days, not in simulated games. Its thresholds and the new defense editor controls have not been seen in a browser.
 
 ## Playoffs and Zuno Bowl
 - [ ] On phones, the coin toss captains are partly off screen.
