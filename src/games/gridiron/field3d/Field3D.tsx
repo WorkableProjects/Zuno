@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlayScript } from "../gmTypes";
 import type { PlayLogEvent } from "../sim/log/playlog";
 import { YARD } from "../sim/physics/units";
+import { sidelineNews, type News } from "./sideline";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
 import { kitOf } from "./kit";
 import type { StadiumTeam, TimeOfDay, Quality } from "./look";
@@ -44,6 +45,10 @@ export interface Field3DProps {
   /** Turns the crowd up, 0 to 1. Change `key` to do it again. */
   cheer?: { key: number; level: number };
   screen?: HTMLCanvasElement | null;
+  /** Something the benches react to that the film does not show. Change `key` to do it again. */
+  news?: News & { key: number };
+  /** Late in a close game. */
+  tense?: boolean;
   onReady?: () => void;
   onTime?: (t: number, len: number) => void;
   onEvent?: (e: PlayLogEvent) => void;
@@ -74,6 +79,8 @@ export function Field3D(p: Field3DProps) {
   const [ready, setReady] = useState(false);
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false });
+  /** Where the ball was snapped, x in metres. */
+  const snapX = useRef(0);
 
   useEffect(() => {
     const o = props.current;
@@ -130,6 +137,10 @@ export function Field3D(p: Field3DProps) {
         while (r.fired < ev.length && ev[r.fired].t <= r.t) {
           const e = ev[r.fired++];
           if (e.kind === "snap" || e.kind === "kick") s.fadeMarks();
+          if (e.kind === "snap" || e.kind === "kick") snapX.current = f.ballAt.x;
+          const kicking = ["punt", "kickoff"].includes(f.film.plan?.id ?? "");
+          const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
+          if (news) s.stadium.sidelines.react(news);
           q.onEvent?.(e);
         }
         const cues = q.cues ?? [];
@@ -141,6 +152,7 @@ export function Field3D(p: Field3DProps) {
         }
       }
       f.pose(r.t);
+      s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, !r.ended && r.fired > 0);
       const h = s.canvas.clientHeight || 1;
       const bottom = (q.covered ?? 0) / h;
       // Between plays the camera has already walked up to the next snap.
@@ -175,6 +187,13 @@ export function Field3D(p: Field3DProps) {
     if (ready) stage.current?.setMarks(p.marks ?? [], (i) => player.current?.where(i) ?? null);
   }, [ready, p.marks, p.film]);
   useEffect(() => stage.current?.setQuality(p.quality), [p.quality]);
+  useEffect(() => {
+    if (p.news) stage.current?.stadium.sidelines.react(p.news);
+  }, [p.news?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => stage.current?.stadium.sidelines.setTense(!!p.tense), [p.tense, ready]);
+  useEffect(() => {
+    if (ready) stage.current?.stadium.sidelines.possession();
+  }, [p.offense]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (p.cheer) stage.current?.stadium.cheer(p.cheer.level);
   }, [p.cheer?.key]); // eslint-disable-line react-hooks/exhaustive-deps
