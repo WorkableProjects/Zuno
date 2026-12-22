@@ -38,8 +38,7 @@ const BUCKETS = 9;
 
 const offIndex = new Map(OFF_CATALOG.map((p, i) => [playKey(p.call), i]));
 const defIndex = new Map(DEF_CATALOG.map((p, i) => [`${p.call.pkg}|${p.call.call}|${p.call.shell}`, i]));
-export function offIndexOf(c: OffCall): number {
-  const key = playKey(c);
+export function offIndexOf(c: OffCall, key = playKey(c)): number {
   let i = offIndex.get(key);
   if (i === undefined) {
     const near = findBuiltinOff(c) ?? OFF_CATALOG.find((p) => p.call.type === c.type) ?? OFF_CATALOG[0];
@@ -68,8 +67,8 @@ export function memoryOf(g: GameState): Memory {
     const { off, def, special, outcome: o } = p.spec;
     if (!off || !def || special || o.kind === "kneel" || o.kind === "spike") continue;
     const t = m.side[p.poss];
-    const i = offIndexOf(off);
     const key = playKey(off);
+    const i = offIndexOf(off, key);
     t.total++;
     t.used[i]++;
     t.times.set(key, (t.times.get(key) ?? 0) + 1);

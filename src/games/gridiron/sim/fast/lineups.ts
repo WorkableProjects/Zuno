@@ -24,6 +24,13 @@ function available(g: LineupGame, p: Player | undefined, teamId: number): p is P
   return !!p && p.teamId === teamId && !p.injury && !p.ps && !p.retired && !g.out.includes(p.id);
 }
 
+const rosters = noteKey<[Player[] | null, Player[] | null]>("rosters");
+/** Everybody on one team, found once a game: reading through the whole league takes long. */
+function rosterOf(g: LineupGame, side: Side, teamId: number): Player[] {
+  const r = rosters.get(g) ?? rosters.set(g, [null, null]);
+  return (r[side] ??= Object.values(g.players).filter((p) => p.teamId === teamId));
+}
+
 export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: number, exclude: number[] = []): Player[] {
   const t = teamOf(g, side);
   const out: Player[] = [];
@@ -32,7 +39,7 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
     if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) out.push(p);
     if (out.length >= count) return out;
   }
-  const pool = Object.values(g.players).filter((p) => available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p));
+  const pool = rosterOf(g, side, t.id).filter((p) => available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p));
   const prefs = SLOT_POS[slot];
   pool.sort((a, b) => {
     const ia = prefs.indexOf(a.pos);
@@ -46,14 +53,15 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
   return out;
 }
 
-interface Cache { ratings: Map<string, { at: number; off?: OffRatings; def?: DefRatings }>; key: string; units: Map<string, Unit>; bonus: Map<number, number> }
+interface Cache { ratings: Map<string, { at: number; off?: OffRatings; def?: DefRatings }>; out: number; last: number; units: Map<string, Unit>; bonus: Map<number, number> }
 const caches = noteKey<Cache>("lineups");
 /** Lineups only change when somebody is hurt, so they are worked out once until then. */
 function cacheOf(g: LineupGame): Cache {
-  const key = `${g.out.length}:${g.out[g.out.length - 1] ?? 0}`;
+  const out = g.out.length;
+  const last = out ? g.out[out - 1] : 0;
   let c = caches.get(g);
-  if (!c) caches.set(g, (c = { key, ratings: new Map(), units: new Map(), bonus: new Map() }));
-  else if (c.key !== key) { c.key = key; c.units.clear(); c.ratings.clear(); }
+  if (!c) caches.set(g, (c = { out, last, ratings: new Map(), units: new Map(), bonus: new Map() }));
+  else if (c.out !== out || c.last !== last) { c.out = out; c.last = last; c.units.clear(); c.ratings.clear(); }
   return c;
 }
 
@@ -121,8 +129,7 @@ function coachBonus(t: Team, p: Player): number {
 }
 
 /** Points added to every attribute of a player today. */
-function lift(g: LineupGame, p: Player, side: Side): number {
-  const bonus = cacheOf(g).bonus;
+function lift(g: LineupGame, p: Player, side: Side, bonus = cacheOf(g).bonus): number {
   let fixed = bonus.get(p.id);
   if (fixed === undefined) {
     const t = teamOf(g, side);
@@ -136,7 +143,10 @@ const tired = (g: LineupGame, p: Player) => Math.min(6, (g.fatigue[p.id] ?? 0) *
 /** Effective attribute: fatigue, home field, scheme fit and coaching. */
 export const rate = (g: LineupGame, p: Player | undefined, key: AttrKey, side: Side): number => (p ? p.attrs[key] + lift(g, p, side) : 40);
 
-const lifts = (g: LineupGame, u: Unit, side: Side, rested: boolean): number[] => u.players.map((p) => lift(g, p, side) + (rested ? tired(g, p) : 0));
+const lifts = (g: LineupGame, u: Unit, side: Side, rested: boolean): number[] => {
+  const { bonus } = cacheOf(g);
+  return u.players.map((p) => lift(g, p, side, bonus) + (rested ? tired(g, p) : 0));
+};
 /** `rested` leaves fatigue out: what a staff knows about its players before the game wears on them. */
 export function offRatingsOf(g: LineupGame, side: Side, per: Personnel, rested = false): OffRatings {
   const u = offenseUnit(g, side, per);
@@ -173,7 +183,7 @@ export function onField(g: LineupGame & { plays: unknown[] }, side: Side, per: P
 }
 
 /** The distance this team's kicker makes half the time today. */
-export function kickRange(g: LineupGame & { weather: string }, side: Side, kicker: Player | undefined = slotPlayers(g, side, "K", 1)[0]): number {
+export function kickRange(g: LineupGame & { weather: string }, side: Side, kicker: Player | undefined = keptUnit(g, side ? "1kick" : "0kick", () => ({ players: slotPlayers(g, side, "K", 1), roles: [] })).players[0]): number {
   const wind = g.weather === "Wind" ? 4 : g.weather === "Snow" ? 3 : g.weather === "Rain" ? 1 : 0;
   return 56 + (rate(g, kicker, "kpw", side) - 75) / 4 + (rate(g, kicker, "kac", side) - 75) / 7 - wind;
 }

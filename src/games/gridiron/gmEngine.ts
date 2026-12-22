@@ -91,7 +91,8 @@ export interface StepInput {
 
 interface Review {
   team: 0 | 1; // team that may challenge
-  snapshot: string;
+  /** The game as it was before the play. A string in saves from older versions. */
+  snapshot: Snapshot | string;
   alt: PlayOutcome;
   altText: string;
   callText: string;
@@ -403,12 +404,19 @@ function runClock(g: GameState, secs: number): boolean {
 // ---------------------------------------------------------------------------
 // Scrimmage plays
 
+/** The name cards a play carries are the same all game, so every play shares them. */
+const cardsOf = noteKey<Map<number, PlaySpec["offPlayers"][number]>>("cards");
 function baseSpec(g: GameState, ctx: Ctx, outcome: PlayOutcome, text: string, los = g.ballOn): PlaySpec {
   const offSide = g.poss;
   const dir = attackDir(g, offSide);
+  const cards = cardsOf.get(g) ?? cardsOf.set(g, new Map());
   const pl = (id: number) => {
+    const hit = cards.get(id);
+    if (hit) return hit;
     const p = g.players[id];
-    return { id, num: p?.num ?? 0, pos: p?.pos ?? "", name: p ? shortName(p) : "", spd: p?.attrs.spd ?? 60 };
+    const card = { id, num: p?.num ?? 0, pos: p?.pos ?? "", name: p ? shortName(p) : "", spd: p?.attrs.spd ?? 60 };
+    cards.set(id, card);
+    return card;
   };
   const spec: PlaySpec = {
     id: `${g.seed}-${g.plays.length}`,
@@ -557,7 +565,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
     const alt: PlayOutcome = out.kind === "complete" ? { ...out, kind: "incomplete", yards: 0 } : { ...out, kind: "complete", yards: clamp(out.airYards ?? 5, -g.ballOn + 1, 100 - g.ballOn), tacklerIdx: out.defenderIdx };
     const altText = text.replace(/ for .*$| incomplete.*$/, "") + (alt.kind === "complete" ? ` for ${yardText(alt.yards)} (call reversed)` : " incomplete (call reversed)");
     const challenger = out.kind === "complete" ? d : o;
-    const snapshot = JSON.stringify(snapshotOf(g));
+    const snapshot = snapshotOf(g);
     const rec = applyScrimmage(g, ctx, out, text, clockStops, duration, snap, off);
     if (g.phase !== "final" && g.challenges[challenger] > 0 && g.timeouts[challenger] > 0 && !(g.quarter >= 4 && g.clock < 120) && !(g.quarter === 2 && g.clock < 120)) {
       const seen = doubt > 0.7 ? "Very close call." : doubt > 0.35 ? "Close call." : "Close, but it looks right.";
@@ -613,7 +621,7 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
     // The side hurt by the call may throw the flag.
     const helpsOffense = (x: PlayOutcome) => (x.kind === "incomplete" ? 0 : x.kind === "fumble" && x.recoveredByDefense ? -40 : x.yards + (x.touchdown ? 30 : 0));
     const team = helpsOffense(res.alt) > helpsOffense(out) ? o : d;
-    const snapshot = JSON.stringify(snapshotOf(g));
+    const snapshot = snapshotOf(g);
     const rec = applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
     if (g.phase !== "final" && g.challenges[team] > 0 && g.timeouts[team] > 0) {
       const staff = teamOf(g, team).staff;
@@ -631,9 +639,18 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
   return applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
 }
 
-function snapshotOf(g: GameState) {
+function snapshotOf(g: GameState): Snapshot {
   const { home: _h, away: _a, players: _p, plays: _pl, review: _r, ...rest } = g;
-  return { ...rest, playsLen: g.plays.length };
+  return copyOf({ ...rest, playsLen: g.plays.length });
+}
+type Snapshot = Omit<GameState, "home" | "away" | "players" | "plays" | "review"> & { playsLen: number };
+/** A deep copy of plain data. Several times faster than going through text. */
+function copyOf<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(copyOf) as T;
+  if (v === null || typeof v !== "object") return v;
+  const out = { ...v };
+  for (const k in out) if (typeof out[k] === "object") out[k] = copyOf(out[k]);
+  return out;
 }
 
 function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
@@ -649,7 +666,7 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
     if (last) last.text += ` — Challenged: ${rv.ruling ? rv.ruling.words : "the ruling stands."}`;
     return null;
   }
-  const snap = JSON.parse(rv.snapshot) as ReturnType<typeof snapshotOf>;
+  const snap = typeof rv.snapshot === "string" ? (JSON.parse(rv.snapshot) as Snapshot) : copyOf(rv.snapshot);
   const keepRs = g.rs;
   const { playsLen, ...rest } = snap;
   const shown = g.plays[playsLen];
