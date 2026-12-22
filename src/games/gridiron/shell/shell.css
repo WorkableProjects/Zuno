@@ -207,7 +207,7 @@ button.gx-club:hover span, .gx-name:hover { text-decoration: underline; text-und
 .gx-res.is-W { color: var(--good); } .gx-res.is-L { color: var(--bad); } .gx-res.is-T { color: var(--warn); }
 
 /* --- Tables ----------------------------------------------------------------- */
-.gx-xscroll { overflow-x: auto; min-width: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.gx-xscroll { position: relative; overflow-x: auto; min-width: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 .gx-page > .gx-xscroll, .gx-market .gx-xscroll, .gx-boardsplit > .gx-xscroll { background: var(--slab); border: 1px solid var(--line); border-radius: 3px; padding: 6px 14px 10px; }
 .gx-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .gx-table caption { text-align: left; padding: 10px 8px 6px; font-size: 21px; line-height: 1; font-weight: 700; font-stretch: 50%; text-transform: uppercase; }

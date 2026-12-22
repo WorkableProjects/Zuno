@@ -301,7 +301,7 @@ export function Portrait({ player, size, mood, className, plate }: { player: Pla
   const t = player.teamId !== null ? c.teams[player.teamId] : null;
   return (
     <span className={`gx-face${plate ? " is-plate" : ""}${className ? ` ${className}` : ""}`} style={{ ...(size ? { width: size, height: size } : {}), ...(t ? teamVars(t) : {}) }}>
-      <img src={portraitUrl(player, t ? t.colors : null, mood)} alt="" draggable={false} decoding="async" />
+      <img src={portraitUrl(player, t ? t.colors : null, mood)} alt="" draggable={false} decoding="async" loading={size && size < 60 ? "lazy" : undefined} />
     </span>
   );
 }

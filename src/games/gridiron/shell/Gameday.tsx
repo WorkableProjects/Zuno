@@ -151,7 +151,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
     cards = <>
       <ActionCard main pic="next" title="Advance" note={out ? "Your season is over. The playoffs go on." : "You have the week off."} onClick={advance} disabled={busy} />
       <ActionCard pic="watch" title="Watch" note={others ? `${plural(others, "other game")} this week` : "Every score from this week"} onClick={() => go("scores")} />
-      <ActionCard pic="recap" title="Weekly recap" note="Scores, awards race and the playoff picture" onClick={() => go("weekrecap")} />
+      <ActionCard pic="recap" title="Weekly recap" note="Every score, who starred and the talking points" onClick={() => go("weekrecap")} />
     </>;
   } else if (g && mineNow && !g.result) {
     cards = <>
@@ -161,7 +161,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
     </>;
   } else if (g?.result && mineNow) {
     cards = <>
-      <ActionCard main pic="recap" title="Weekly recap" note={others ? `${others} games still to finish` : "Every score, the award race and the playoff picture"} onClick={() => go("weekrecap")} />
+      <ActionCard main pic="recap" title="Weekly recap" note={others ? `${others} games still to finish` : "Every score, who starred and what it means for you"} onClick={() => go("weekrecap")} />
       <ActionCard pic="box" title="Box score" note="Stats, scoring and highlights" onClick={() => openGame(g)} />
       <ActionCard pic="next" title="Advance" note={advanceLabel(c)} onClick={advance} disabled={busy} />
     </>;
