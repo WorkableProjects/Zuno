@@ -1335,7 +1335,10 @@ export class Football extends Stage {
       return this.toward(me, [this.losX + (deep ? 8 : 3.2), 0, mix(me.com[2], this.players[6].com[2], 0.5)], deep ? 1.6 : 2.2, { face: atan2(-1, 0), arms: "ready" }, 0.4);
     }
     switch (plan.job.do) {
-      case "rush": return this.rush(i, me, plan.job.lane, !!plan.job.contain, qb);
+      case "rush":
+        // A looping stunt man lets his partner go first.
+        if (this.since < (plan.job.delay ?? 0)) return { vel: [0, 0], crouch: 0.6, arms: "ready" };
+        return this.rush(i, me, plan.job.lane, !!plan.job.contain, qb);
       case "man": return this.manCover(i, me, plan.job.on, !!plan.job.press);
       case "spy": return this.toward(me, [this.losX + 4, 0, this.players[plan.job.on].com[2]], 4, { face: atan2(-1, 0) }, 0.4);
       default: return this.zoneCover(i, me, plan.job);

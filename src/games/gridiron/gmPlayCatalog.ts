@@ -16,6 +16,8 @@
  */
 import { CONCEPTS } from "./gmRoutes";
 import { checkDefense, checkPlan } from "./sim/plan/build";
+import { coverName } from "./sim/plan/defense";
+import { OPTION_PLAYS } from "./sim/plan/options";
 import { TRICKS, type TrickDef } from "./sim/plan/tricks";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { DefCall, DefCallFull, DefPackage, Formation, OffCall, Personnel, PlayType, Coverage } from "./gmTypes";
@@ -26,7 +28,7 @@ export interface ValidationIssue {
 }
 
 export type PlayOrigin = "builtin" | "custom";
-export type OffGroup = "Inside Run" | "Outside Run" | "Gap Run" | "Draw" | "Quick Game" | "Intermediate" | "Deep Shots" | "Play Action" | "Screens" | "Trick";
+export type OffGroup = "Inside Run" | "Outside Run" | "Gap Run" | "Draw" | "Quick Game" | "Intermediate" | "Deep Shots" | "Play Action" | "Screens" | "Option" | "RPO" | "Trick";
 export type DefGroup = "Zone" | "Man" | "Run D" | "Blitz" | "Prevent" | "Goal Line";
 /** Situations a play is especially suited to. Used by the coordinator and by the picker's "recommended" section. */
 export type SitTag = "short-yardage" | "goal-line" | "red-zone" | "two-minute" | "long-yardage" | "neutral";
@@ -52,6 +54,11 @@ export interface OffPlayDef {
   ai: boolean;
   /** Trick plays: what has to happen first, and which ordinary look it copies. */
   trick?: Pick<TrickDef, "setup" | "copies"> & { lean: number };
+  /**
+   * A variation on one of the core plays (`like` is its id). The coordinators price the core plays, then decide which
+   * version of the winner to run.
+   */
+  like?: string;
 }
 
 export interface DefPlayDef {
@@ -63,6 +70,8 @@ export interface DefPlayDef {
   group: DefGroup;
   tags: SitTag[];
   ai: boolean;
+  /** See OffPlayDef.like. */
+  like?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,6 +134,9 @@ export const RUN_CONCEPTS: Record<string, Array<"A" | "B" | "C" | "D">> = {
   Sneak: ["A"],
   Dive: ["A"],
   Trap: ["A", "B"],
+  Duo: ["A", "B"],
+  "Split Zone": ["A", "B"],
+  "Pin and Pull": ["C", "D"],
 };
 
 /** Pass concepts (each has a route tree in gmRoutes CONCEPTS) and the play types they may be called as. */
@@ -148,6 +160,15 @@ export const PASS_CONCEPTS: Record<string, PlayType[]> = {
   "PA Cross": ["playaction"],
   "RB Screen": ["screen"],
   Bubble: ["screen"],
+  Spacing: ["short"],
+  Snag: ["short"],
+  Fade: ["short", "deep"],
+  Shallow: ["medium"],
+  Sail: ["medium", "playaction"],
+  "Double Post": ["deep"],
+  Scissors: ["deep", "playaction"],
+  Yankee: ["playaction"],
+  Tunnel: ["screen"],
 };
 
 /** Concepts available for a type, in a stable order. */
@@ -245,11 +266,13 @@ export function validateDefensivePlay(call: Partial<DefCallEx> | null | undefine
 // Derivations shared by built-in and custom plays
 
 export function offGroup(call: OffCall): OffGroup {
+  if (call.concept.startsWith("RPO")) return "RPO";
+  if (OPTION_CONCEPTS.includes(call.concept)) return "Option";
   switch (call.type) {
     case "run":
       if (call.concept === "Draw") return "Draw";
-      if (call.concept === "Outside Zone" || call.concept === "Toss") return "Outside Run";
-      if (call.concept === "Power" || call.concept === "Counter") return "Gap Run";
+      if (["Outside Zone", "Toss", "Pin and Pull"].includes(call.concept)) return "Outside Run";
+      if (["Power", "Counter", "Duo"].includes(call.concept)) return "Gap Run";
       return "Inside Run";
     case "short": return "Quick Game";
     case "medium": return "Intermediate";
@@ -259,8 +282,9 @@ export function offGroup(call: OffCall): OffGroup {
   }
 }
 
-const SHORT_YARDAGE_RUNS = ["Dive", "Sneak", "Power", "Trap", "Inside Zone"];
-const SHORT_YARDAGE_PASSES = ["Stick", "Slant-Flat", "Smash"];
+const OPTION_CONCEPTS = ["Read Keep", "Speed Option", "QB Draw"];
+const SHORT_YARDAGE_RUNS = ["Dive", "Sneak", "Power", "Trap", "Inside Zone", "Duo"];
+const SHORT_YARDAGE_PASSES = ["Stick", "Slant-Flat", "Smash", "Snag"];
 const RED_ZONE_MEDIUM = ["Smash", "Flood", "Curl-Flat", "Y-Cross"];
 const RED_ZONE_PA = ["Bootleg", "PA Cross", "Flood"];
 
@@ -354,7 +378,41 @@ function makeOff(row: O): OffPlayDef {
   return { id, origin: "builtin", name, tagline, call, group: offGroup(call), tags: offTags(call), ai: true };
 }
 
-export const OFF_CATALOG: readonly OffPlayDef[] = OFF_ROWS.map(makeOff);
+/** Variations: the core play each one stands in for, then the play. */
+const OFF_MORE: Array<[like: string, ...O]> = [
+  ["inside-zone", "split-zone", "Split Zone", "Singleback", "11", "run", "Split Zone", "A", "Zone one way while the tight end cuts back to seal the other."],
+  ["outside-zone", "pistol-stretch", "Pistol Stretch", "Pistol", "12", "run", "Outside Zone", "C", "Stretch from the pistol; the back reads the edge."],
+  ["toss-sweep", "gun-toss", "Gun Toss", "Shotgun", "11", "run", "Toss", "D", "Quick pitch to the back from the gun."],
+  ["inside-zone", "gun-zone", "Gun Zone", "Shotgun", "11", "run", "Inside Zone", "B", "Inside zone from the shotgun with three wide."],
+  ["power-o", "duo", "Duo", "Singleback", "12", "run", "Duo", "A", "Two double teams straight ahead. No pulling, just weight."],
+  ["power-o", "gun-power", "Gun Power", "Shotgun", "11", "run", "Power", "B", "A guard pulls from the gun; the back follows him."],
+  ["counter", "gun-counter", "Gun Counter", "Shotgun", "11", "run", "Counter", "C", "Counter from the gun with the guard kicking out the end."],
+  ["outside-zone", "pin-pull", "Pin and Pull", "Singleback", "12", "run", "Pin and Pull", "C", "Down blocks pin the front and two linemen lead around them."],
+  ["toss-sweep", "crack-toss", "Crack Toss", "Singleback", "11", "run", "Toss", "D", "Quick pitch from three wide with the receivers blocking down."],
+  ["trap", "gun-trap", "Gun Trap", "Shotgun", "11", "run", "Trap", "B", "Invite the rush in and trap it from the shotgun."],
+  ["slant-flat", "spacing", "Spacing", "Shotgun", "11", "short", "Spacing", undefined, "Three short hitches spread across the field. Find the open one."],
+  ["stick", "snag", "Snag", "Shotgun", "11", "short", "Snag", undefined, "Corner, sit and flat to one side: a quick triangle."],
+  ["quick-outs", "quick-fade", "Quick Fade", "Shotgun", "10", "short", "Fade", undefined, "Take the one-on-one outside and put it up early."],
+  ["dig", "shallow", "Shallow Cross", "Shotgun", "11", "medium", "Shallow", undefined, "A shallow crosser under a square-in. Hard on linebackers."],
+  ["smash", "sail", "Sail", "Shotgun", "11", "medium", "Sail", undefined, "Go, corner and out stacked on one sideline."],
+  ["four-verticals", "fade-balls", "Go Balls", "Shotgun", "10", "deep", "Fade", undefined, "Outside men run straight by their corners."],
+  ["post-wheel", "double-post", "Double Post", "Shotgun", "11", "deep", "Double Post", undefined, "Two posts split the deep safety."],
+  ["post-wheel", "scissors", "Scissors", "Shotgun", "11", "deep", "Scissors", undefined, "Post and corner cross high over the deep defenders."],
+  ["pa-shot", "pa-yankee", "Yankee", "Singleback", "12", "playaction", "Yankee", undefined, "Max protect off the run fake: a deep post over a deep crosser."],
+  ["pa-shot", "pa-scissors", "PA Scissors", "I-Form", "21", "playaction", "Scissors", undefined, "Play fake from the I, then the post and corner switch."],
+  ["pa-boot", "pa-sail", "PA Sail", "Singleback", "12", "playaction", "Sail", undefined, "Run fake, then three levels on the sideline."],
+  ["pa-boot", "gun-boot", "Gun Boot", "Shotgun", "11", "playaction", "Bootleg", undefined, "Fake the zone run and roll the other way."],
+  ["wr-bubble", "tunnel-screen", "Tunnel Screen", "Shotgun", "11", "screen", "Tunnel", undefined, "The outside receiver comes back inside behind his blockers."],
+  ["rb-screen", "pistol-screen", "Pistol Screen", "Pistol", "11", "screen", "RB Screen", undefined, "Back screen off a pistol drop."],
+];
+
+function makeOption(o: (typeof OPTION_PLAYS)[number]): OffPlayDef {
+  const call: OffCallEx = { ...o.call, label: o.name, plan: o.plan };
+  return { id: o.id, origin: "builtin", name: o.name, tagline: o.tagline, call, group: offGroup(o.call), tags: offTags(o.call), ai: true, like: o.like };
+}
+
+/** The core plays first, then every variation. */
+export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...OFF_MORE.map(([like, ...row]) => ({ ...makeOff(row), like })), ...OPTION_PLAYS.map(makeOption)];
 
 /**
  * Trick plays. Kept out of OFF_CATALOG so nothing that picks from it at random can call one: the AI goes through
@@ -402,7 +460,86 @@ function makeDef(row: D): DefPlayDef {
   return { id, origin: "builtin", name, tagline, call: c, group: defGroup(c), tags: defTags(c), ai: true };
 }
 
-export const DEF_CATALOG: readonly DefPlayDef[] = DEF_ROWS.map(makeDef);
+type Extra = Pick<DefCallFull, "front" | "cover" | "blitz" | "stunt" | "spy" | "press">;
+/** Variations: the core call (personnel and family), what changes, and when it fits. "n" means any ordinary down. */
+type DM = [like: string, id: string, name: string, extra: Extra, when: string, tagline: string];
+const WHEN: Record<string, SitTag> = { n: "neutral", s: "short-yardage", g: "goal-line", r: "red-zone", t: "two-minute", l: "long-yardage" };
+const DEF_MORE: DM[] = [
+  // Fronts
+  ["base-cover-3", "43-over-3", "4-3 Cover 3", { front: "4-3", cover: "3" }, "n", "Four down linemen, three linebackers, three deep."],
+  ["base-cover-3", "34-cover-3", "3-4 Cover 3", { front: "3-4", cover: "3" }, "n", "Three down and two outside backers on the edges."],
+  ["base-cover-3", "43-press-3", "4-3 Press Cover 3", { front: "4-3", cover: "3", press: true }, "n", "Three deep with the corners challenging the release."],
+  ["base-cover-3", "tite-cover-3", "Tite Cover 3", { front: "Tite", cover: "3" }, "n", "Three linemen squeeze the inside gaps and force runs wide."],
+  ["run-stack", "bear-cover-3", "Bear Cover 3", { front: "Bear", cover: "3" }, "sn", "Five on the line with every interior blocker covered."],
+  ["run-stack-man", "46-cover-1", "46 Cover 1", { front: "46", cover: "1" }, "sn", "Front shifted weak, safety walked into the box."],
+  ["run-stack-man", "bear-man", "Bear Cover 1", { front: "Bear", cover: "1" }, "s", "Bear front with man behind it."],
+  // Coverages
+  ["cover-1-man", "cover-1-robber", "Cover 1 Robber", { cover: "1 Robber" }, "n", "Man with a safety sitting on crossers in the middle."],
+  ["cover-1-man", "cover-1-press", "Press Man", { cover: "1", press: true }, "nr", "Corners jam receivers at the line. One safety over the top."],
+  ["cover-1-man", "cover-1-spy", "Cover 1 Spy", { cover: "1", spy: true }, "nl", "Man coverage with one defender shadowing the quarterback."],
+  ["cover-1-man", "2-man", "2 Man Under", { cover: "2 Man" }, "lt", "Trail technique underneath two deep safeties."],
+  ["cover-2-zone", "tampa-2", "Tampa 2", { cover: "Tampa 2" }, "nl", "Two safeties deep and a linebacker running the deep middle."],
+  ["cover-2-zone", "quarters", "Quarters", { cover: "4" }, "nl", "Four across deep, safeties reading the inside receivers."],
+  ["cover-2-zone", "cover-6", "Cover 6", { cover: "6" }, "n", "Quarters to the strong side, two-deep halves technique weak."],
+  ["cover-2-zone", "cover-8", "Quarter-Quarter-Half", { cover: "8" }, "n", "Quarters to the weak side, a half safety strong."],
+  ["cover-2-zone", "cover-2-press", "Cover 2 Hard Corners", { cover: "2", press: true }, "nr", "Corners jam and sit in the flat with two deep behind."],
+  ["base-cover-2", "43-tampa-2", "4-3 Tampa 2", { front: "4-3", cover: "Tampa 2" }, "n", "Base personnel, middle linebacker deep."],
+  ["base-cover-2", "34-quarters", "3-4 Quarters", { front: "3-4", cover: "4" }, "nl", "Odd front with four across deep."],
+  ["base-cover-2", "cover-2-spy", "Cover 2 Spy", { cover: "2", spy: true }, "n", "Two deep with a linebacker mirroring the quarterback."],
+  ["nickel-cover-3", "cover-3-match", "Cover 3 Match", { cover: "3 Match" }, "n", "Three deep, and the underneath men lock onto inside receivers."],
+  ["nickel-cover-3", "nickel-quarters", "Nickel Tite Quarters", { front: "Tite", cover: "4" }, "nl", "Three linemen, two edges and four deep from nickel."],
+  ["dime-cover-3", "dime-quarters", "Dime Quarters", { cover: "4" }, "lt", "Six defensive backs, four of them deep."],
+  ["dime-cover-3", "quarter-3-rush", "Quarter 3 Deep", { front: "Quarter", cover: "3" }, "lt", "Rush three and drop eight."],
+  ["dime-cover-3", "dime-match", "Dime 3 Match", { cover: "3 Match" }, "l", "Match coverage with six defensive backs."],
+  ["dime-man", "dime-2-man", "Dime 2 Man", { cover: "2 Man" }, "lt", "Six defensive backs, trail man with two deep."],
+  ["dime-man", "dime-robber", "Dime Robber", { cover: "1 Robber" }, "l", "Dime man with a safety robbing the sticks."],
+  ["dime-man", "dime-spy", "Dime Spy", { cover: "1", spy: true }, "l", "Man across and one set of eyes on the quarterback."],
+  ["dime-prevent", "quarter-prevent", "Quarter Prevent", { front: "Quarter", cover: "Prevent" }, "t", "Three rush and four men very deep. Give up anything short."],
+  ["dime-prevent", "deep-prevent", "Deep Prevent", { cover: "Prevent" }, "t", "Four deep and nothing gets behind them."],
+  ["dime-prevent", "dime-tampa", "Dime Tampa 2", { cover: "Tampa 2" }, "lt", "Tampa 2 with defensive backs running underneath."],
+  // Stunts
+  ["base-cover-3", "cover-3-tex", "Cover 3 Tex", { cover: "3", stunt: "tex" }, "n", "Tackles charge out and the ends loop inside behind them."],
+  ["base-cover-3", "cover-3-slant", "Slant Strong", { cover: "3", stunt: "slant-strong" }, "n", "The whole line steps to the strong side at the snap."],
+  ["base-cover-3", "cover-3-slant-weak", "Slant Weak", { cover: "3", stunt: "slant-weak" }, "n", "The whole line steps to the weak side at the snap."],
+  ["cover-2-zone", "cover-2-et", "Cover 2 E-T", { cover: "2", stunt: "et" }, "l", "Ends crash inside and the tackles loop around them."],
+  ["cover-1-man", "cover-1-twist", "Cover 1 Twist", { cover: "1", stunt: "twist" }, "l", "The two tackles cross while everyone else plays man."],
+  ["run-stack", "pinch", "Pinch", { cover: "3", stunt: "pinch" }, "s", "Line squeezes to the middle to clog the inside run."],
+  // Pressure
+  ["zero-blitz", "cover-0-double-a", "Cover 0 Double A", { cover: "0", blitz: "double-a" }, "nr", "Two up the middle and no help behind."],
+  ["zero-blitz", "cover-0-overload", "Cover 0 Overload", { cover: "0", blitz: "overload" }, "r", "More rushers than blockers to the strong side."],
+  ["base-zero-blitz", "cover-0-edges", "Cover 0 Sam", { cover: "0", blitz: "sam", front: "46" }, "sr", "Heavy front, strong backer off the edge, everyone else in man."],
+  ["cover-1-blitz", "corner-blitz", "Corner Blitz", { cover: "1", blitz: "corner" }, "nl", "Weak corner comes off the edge; a safety takes over."],
+  ["cover-1-blitz", "nickel-blitz", "Nickel Blitz", { cover: "1", blitz: "nickel" }, "nl", "The slot defender screams in off the edge."],
+  ["cover-1-blitz", "safety-blitz", "Safety Blitz", { cover: "1", blitz: "safety" }, "n", "Strong safety shoots a gap from depth."],
+  ["cover-1-blitz", "a-gap-blitz", "A-Gap Blitz", { cover: "1", blitz: "a-gap" }, "nl", "A linebacker straight up the middle."],
+  ["cover-1-blitz", "double-a-man", "Double A Man", { cover: "1", blitz: "double-a" }, "ls", "Both inside backers through the A gaps."],
+  ["base-fire-zone", "sam-fire", "Sam Fire", { cover: "3", blitz: "sam" }, "n", "Strong backer off the edge with three deep."],
+  ["base-fire-zone", "edge-fire", "Weak Edge Fire", { cover: "3", blitz: "edge" }, "n", "Weak side pressure with three deep."],
+  ["fire-zone", "nickel-fire", "Nickel Fire Zone", { cover: "3", blitz: "fire" }, "nl", "Nickel and a backer come, the weak end drops."],
+  ["fire-zone", "overload-fire", "Overload Fire", { cover: "3", blitz: "overload" }, "l", "Load the strong side and drop the far end."],
+  ["fire-zone", "sim-pressure", "Sim Pressure", { cover: "3", blitz: "sim" }, "nl", "Looks like a blitz, rushes four from somewhere else."],
+  ["cover-2-pressure", "sim-quarters", "Sim Quarters", { cover: "4", blitz: "sim" }, "l", "A backer comes, an end drops, four deep behind."],
+  ["cover-2-pressure", "corner-cat", "Cover 2 Corner", { cover: "2", blitz: "corner" }, "l", "Weak corner blitzes under two deep safeties."],
+  ["dime-fire-zone", "dime-overload", "Dime Overload", { cover: "3", blitz: "overload" }, "l", "Extra backs and an overloaded side."],
+  ["dime-fire-zone", "dime-double-a", "Dime Double A", { cover: "1", blitz: "double-a" }, "l", "Show six, send pressure up the middle."],
+  // Run blitzes and goal line
+  ["run-stack", "run-blitz", "Run Blitz", { cover: "3", blitz: "run" }, "sn", "Both backers fill the B gaps on the snap."],
+  ["nickel-run-fit", "nickel-run-blitz", "Nickel Run Blitz", { cover: "3", blitz: "run" }, "s", "Backers shoot the gaps from nickel."],
+  ["run-stack-man", "bear-run-blitz", "Bear Run Blitz", { cover: "1", blitz: "run", front: "Bear" }, "s", "Every gap filled and two more coming."],
+  ["goal-line", "goal-line-pinch", "Goal Line Pinch", { cover: "1", stunt: "pinch" }, "g", "Submarine the middle and stack the sneak."],
+  ["goal-line", "goal-line-bear", "Goal Line Bear", { cover: "0", front: "Bear" }, "g", "Every gap taken, man outside, no one deep."],
+];
+
+function makeMore([like, id, name, extra, when, tagline]: DM): DefPlayDef {
+  const base = DEF_ROWS.find((r) => r[0] === like)!;
+  const c: DefCallEx = { pkg: base[2], call: base[3], shell: base[4], ...extra };
+  const group: DefGroup = c.pkg === "Goal Line" ? "Goal Line" : c.cover === "Prevent" ? "Prevent" : c.blitz || c.call === "Blitz" ? "Blitz" : c.call === "Run D" ? "Run D" : c.cover === "0" || c.cover?.startsWith("1") || c.cover === "2 Man" ? "Man" : "Zone";
+  return { id, origin: "builtin", name, tagline, call: c, group, tags: [...when].map((k) => WHEN[k]), ai: true, like };
+}
+
+/** The core calls first, then every variation. */
+export const DEF_CATALOG: readonly DefPlayDef[] = [...DEF_ROWS.map(makeDef), ...DEF_MORE.map(makeMore)];
+export { coverName };
 
 // ---------------------------------------------------------------------------
 // Name helpers
@@ -422,6 +559,10 @@ export function findBuiltinOff(call: OffCall): OffPlayDef | undefined {
   return TRICK_CATALOG.find((p) => p.call.concept === call.concept) ?? OFF_CATALOG.find((p) => sameOff(p.call, call)) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept && p.call.formation === call.formation) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept);
 }
 
+const DEF_FIELDS = ["pkg", "call", "shell", "front", "cover", "blitz", "stunt", "spy", "press"] as const;
+/** Two calls with the same key are the same defense. */
+export const defKey = (c: DefCallFull): string => DEF_FIELDS.map((f) => c[f] ?? "").join("|");
 export function findBuiltinDef(call: DefCallFull): DefPlayDef | undefined {
-  return DEF_CATALOG.find((p) => p.call.pkg === call.pkg && p.call.call === call.call && p.call.shell === call.shell);
+  const key = defKey(call);
+  return DEF_CATALOG.find((p) => defKey(p.call) === key) ?? DEF_CATALOG.find((p) => p.call.pkg === call.pkg && p.call.call === call.call && p.call.shell === call.shell);
 }

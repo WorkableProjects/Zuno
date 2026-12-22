@@ -1,6 +1,6 @@
 /** What the picker lists: tabs, sections, filters, and the plan behind every card. No drawing here. */
 import { PACKAGE_ROLES, STANDARD_LOOK } from "../gmCustomPlays";
-import type { DefPlayDef, OffPlayDef, SitTag } from "../gmPlayCatalog";
+import { coverName, type DefPlayDef, type OffPlayDef, type SitTag } from "../gmPlayCatalog";
 import { buildDefense, buildPlan, flip, flipDefense } from "../sim/plan/build";
 import type { DefPlan, PlayPlan } from "../sim/plan/types";
 import { ballTo } from "./planData";
@@ -63,11 +63,11 @@ export const isOff = (p: PlayDef): p is OffPlayDef => "formation" in p.call;
 export const isRun = (p: OffPlayDef) => p.call.type === "run";
 const TYPE_NAME: Record<string, string> = { run: "Run", short: "Short pass", medium: "Medium pass", deep: "Deep pass", screen: "Screen", playaction: "Play action" };
 
-export type Tab = "suggested" | "formation" | "concept" | "type" | "player" | "personnel" | "trick" | "starred" | "recent";
+export type Tab = "suggested" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
 export function tabsFor(unit: Unit): Array<[Tab, string]> {
   return unit === "offense"
-    ? [["suggested", "Suggestions"], ["formation", "Formation"], ["concept", "Concept"], ["type", "Play type"], ["player", "Player"], ["personnel", "Personnel"], ["trick", "Trick plays"], ["starred", "Favorites"], ["recent", "Recent"]]
-    : [["suggested", "Suggestions"], ["formation", "Package"], ["concept", "Coverage"], ["type", "Call type"], ["personnel", "Pressure"], ["starred", "Favorites"], ["recent", "Recent"]];
+    ? [["suggested", "Suggestions"], ["type", "Play type"], ["formation", "Formation"], ["situation", "Situation"], ["concept", "Concept"], ["personnel", "Personnel"], ["player", "Player"], ["trick", "Trick plays"], ["starred", "Favorites"], ["recent", "Recent"]]
+    : [["suggested", "Suggestions"], ["concept", "Coverage"], ["formation", "Front"], ["personnel", "Pressure"], ["situation", "Situation"], ["type", "Call type"], ["starred", "Favorites"], ["recent", "Recent"]];
 }
 
 export interface PlayFilter {
@@ -88,7 +88,7 @@ export function filterPlays<T extends PlayDef>(plays: T[], f: PlayFilter): T[] {
     if (f.formation && formationOf(p) !== f.formation) return false;
     if (f.personnel && personnelOf(p) !== f.personnel) return false;
     if (!words.length) return true;
-    const c = isOff(p) ? `${p.call.formation} ${p.call.personnel} ${p.call.concept} ${TYPE_NAME[p.call.type] ?? ""}` : `${p.call.pkg} ${p.call.call} ${p.call.shell}`;
+    const c = isOff(p) ? `${p.call.formation} ${p.call.personnel} ${p.call.concept} ${TYPE_NAME[p.call.type] ?? ""}` : `${p.call.pkg} ${p.call.call} ${p.call.shell} ${coverName(p.call)} ${p.call.front ?? ""} ${p.call.blitz ?? ""} ${p.call.stunt ? "stunt" : ""} ${p.call.spy ? "spy" : ""}`;
     const all = `${p.name} ${p.tagline} ${p.group} ${c}`.toLowerCase();
     return words.every((w) => all.includes(w));
   });
@@ -127,40 +127,76 @@ export interface Section<T extends PlayDef> {
   name: string;
   plays: T[];
 }
+export interface Section<T extends PlayDef> {
+  name: string;
+  plays: T[];
+}
+
+// ---------------------------------------------------------------------------
+// Categories. Every list, in the picker and in the library, is built from `categoriesOf`: a play is under a heading
+// there if, and only if, this says so.
+
+/** The tabs that sort the whole book. */
+export type ViewTab = "type" | "formation" | "concept" | "personnel" | "situation" | "trick" | "player";
+
 const RUSH_WORD: Record<number, string> = { 3: "Three rush", 4: "Four rush", 5: "Five rush", 6: "Six rush", 7: "Seven rush" };
-const SHELL_ORDER = ["Cover 1", "Cover 2", "Cover 3", "Man Blitz"];
 const PERSONNEL_NAME: Record<string, string> = { "10": "10, four receivers", "11": "11, one tight end", "12": "12, two tight ends", "21": "21, two backs", "22": "22, two backs and two tight ends" };
+const GROUP_NAME: Record<string, string> = { Trick: "Trick plays" };
+const FRONT_NAME: Record<string, string> = { "4-3": "4-3 front", "3-4": "3-4 front", Bear: "Bear front", "46": "46 front", Tite: "Tite front", Quarter: "Quarter, three down" };
+/** Headings in the order a coach reads them. Anything not listed follows in catalog order. */
+const ORDER: Partial<Record<ViewTab, string[]>> = {
+  type: ["Inside Run", "Outside Run", "Gap Run", "Draw", "Option", "RPO", "Quick Game", "Intermediate", "Deep Shots", "Play Action", "Screens", "Trick plays", "Run D", "Zone", "Man", "Blitz"],
+  formation: ["Shotgun", "Singleback", "I-Form", "Pistol", "Empty", "Goal Line", "Base", "Nickel", "Dime", ...Object.values(FRONT_NAME)],
+  concept: ["Cover 0", "Cover 1", "Cover 1 Robber", "Cover 2", "Cover 2 Man", "Tampa 2", "Cover 3", "Cover 3 Match", "Cover 4", "Cover 6", "Cover 8", "Prevent"],
+  personnel: [...Object.values(PERSONNEL_NAME), ...Object.values(RUSH_WORD), "Man blitzes", "Zone blitzes", "Sim pressures", "Run blitzes", "Stunts", "Spy"],
+  situation: ["Any situation", "Short yardage", "Goal line", "Red zone", "Long yardage", "Two-minute"],
+};
+
+export const isTrick = (p: PlayDef) => isOff(p) && p.group === "Trick";
+
+/** The headings a play belongs under in one view. The player view depends on who is on the field, so it takes `who`. */
+export function categoriesOf(p: PlayDef, view: ViewTab, who?: (plan: PlayPlan, i: number) => string | undefined): string[] {
+  if (view === "trick") return isTrick(p) ? [GROUP_NAME.Trick] : [];
+  if (view === "situation") {
+    const tags = p.tags.filter((t) => t !== "neutral").map((t) => TAG_LABEL[t]);
+    return [...(p.tags.includes("neutral") || !tags.length ? [TAG_LABEL.neutral] : []), ...tags];
+  }
+  if (isOff(p)) {
+    if (view === "type") return [GROUP_NAME[p.group] ?? p.group];
+    if (view === "formation") return [p.call.formation];
+    if (view === "concept") return [isTrick(p) ? GROUP_NAME.Trick : p.call.concept === "Custom" ? "Your own concepts" : p.call.concept];
+    if (view === "personnel") return [PERSONNEL_NAME[p.call.personnel] ?? p.call.personnel];
+    const plan = planOf(p);
+    const i = ballTo(plan);
+    return [who?.(plan, i) ?? spotName(plan, i)];
+  }
+  const c = (p as DefPlayDef).call;
+  if (view === "type") return [c.call];
+  if (view === "formation") return [c.pkg, ...(c.front ? [FRONT_NAME[c.front]] : [])];
+  if (view === "concept") return [coverName(c)];
+  if (view === "player") return [];
+  const out = [RUSH_WORD[defPlanOf(p as DefPlayDef).players.filter((x) => x.job.do === "rush").length] ?? "Heavy rush"];
+  if (c.blitz === "run") out.push("Run blitzes");
+  else if (c.blitz === "sim") out.push("Sim pressures");
+  else if (c.call === "Blitz" || c.blitz) out.push(c.cover ? (["0", "1", "1 Robber", "2 Man"].includes(c.cover) ? "Man blitzes" : "Zone blitzes") : c.shell === "Cover 1" || c.shell === "Man Blitz" ? "Man blitzes" : "Zone blitzes");
+  if (c.stunt) out.push("Stunts");
+  if (c.spy) out.push("Spy");
+  return out;
+}
 
 export function sectionsFor<T extends PlayDef>(tab: Tab, plays: T[], starred: readonly string[], recent: readonly string[], who?: (plan: PlayPlan, i: number) => string | undefined): Section<T>[] {
   if (tab === "starred") return [{ name: "Favorites", plays: plays.filter((p) => starred.includes(p.id)) }];
   if (tab === "recent") return [{ name: "Recent", plays: recent.map((id) => plays.find((p) => p.id === id)).filter((p): p is T => !!p) }];
-  const tricks = (p: PlayDef) => isOff(p) && (p.group === "Trick" || (p.origin === "custom" && planOf(p).kind === "trick"));
-  if (tab === "trick") return [{ name: "Trick plays", plays: plays.filter(tricks) }];
-  const keyOf = (p: T): string => {
-    if (isOff(p)) {
-      if (tab === "formation") return p.call.formation;
-      if (tab === "concept") return tricks(p) ? "Trick plays" : p.call.concept === "Custom" ? "Your own concepts" : p.call.concept;
-      if (tab === "type") return tricks(p) ? "Trick" : TYPE_NAME[p.call.type] ?? "Other";
-      if (tab === "personnel") return PERSONNEL_NAME[p.call.personnel] ?? p.call.personnel;
-      const plan = planOf(p);
-      const i = ballTo(plan);
-      return who?.(plan, i) ?? spotName(plan, i);
-    }
-    const d = p as DefPlayDef;
-    if (tab === "formation") return d.call.pkg;
-    if (tab === "concept") return d.call.shell;
-    if (tab === "type") return d.call.call;
-    return RUSH_WORD[defPlanOf(d).players.filter((x) => x.job.do === "rush").length] ?? "Heavy rush";
-  };
+  if (tab === "suggested") return [{ name: "All plays", plays }];
   const m = new Map<string, T[]>();
-  for (const p of plays) {
-    const k = keyOf(p);
-    m.set(k, [...(m.get(k) ?? []), p]);
+  for (const p of plays) for (const k of categoriesOf(p, tab, who)) {
+    const list = m.get(k);
+    if (list) list.push(p);
+    else m.set(k, [p]);
   }
-  const out = [...m.entries()].map(([name, list]) => ({ name, plays: list }));
-  if (tab === "concept" && plays.length && !isOff(plays[0])) out.sort((a, b) => SHELL_ORDER.indexOf(a.name) - SHELL_ORDER.indexOf(b.name));
-  if (tab === "personnel") out.sort((a, b) => (plays.length && isOff(plays[0]) ? a.name.localeCompare(b.name) : Object.values(RUSH_WORD).indexOf(a.name) - Object.values(RUSH_WORD).indexOf(b.name)));
-  return out;
+  const order = ORDER[tab] ?? [];
+  const at = (n: string) => (order.includes(n) ? order.indexOf(n) : order.length);
+  return [...m.entries()].map(([name, list]) => ({ name, plays: list })).sort((a, b) => at(a.name) - at(b.name));
 }
 
 export interface Row<T extends PlayDef> {

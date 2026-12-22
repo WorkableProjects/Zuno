@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { FastForward, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
-import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
+import { defKey } from "../gmPlayCatalog";
+import { defCallFor, defName, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
 import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
 import { clearSide, isSegment } from "../broadcast/director";
@@ -374,7 +375,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
     const out: PlayCounts = {};
     for (const r of g.plays) {
       if (r.spec.special || r.spec.outcome.kind === "penalty") continue;
-      const id = r.poss === userSide ? r.spec.playId : defPlays.find((p) => p.call.pkg === r.spec.def?.pkg && p.call.call === r.spec.def?.call && p.call.shell === r.spec.def?.shell)?.id;
+      const id = r.poss === userSide ? r.spec.playId : defPlays.find((p) => !!r.spec.def && defKey(p.call) === defKey(r.spec.def))?.id;
       if (!id) continue;
       const n = (out[id] ??= { n: 0, yards: 0 });
       n.n++;
@@ -388,7 +389,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
     const o = r.spec.outcome;
     const won = !!o.firstDown || !!o.touchdown || o.yards >= 5;
     const lost = o.yards <= 1 || o.kind === "interception" || !!o.recoveredByDefense;
-    return { off: { name: r.spec.playName ?? r.spec.off.concept }, def: { name: `${r.spec.def.call}, ${r.spec.def.shell}` }, result: r.text, good: won ? r.poss === userSide : lost ? r.poss !== userSide : undefined };
+    return { off: { name: r.spec.playName ?? r.spec.off.concept }, def: { name: defName(r.spec.def) }, result: r.text, good: won ? r.poss === userSide : lost ? r.poss !== userSide : undefined };
   }, [g, userSide, seen]);
   const past = useMemo(() => pastCalls(g, userSide), [g, userSide, seen]);
   const field = sit.phase === "play" ? `${dd} at ${spot(g, sit)}` : dd;
