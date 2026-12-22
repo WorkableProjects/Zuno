@@ -16,6 +16,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   caveat: () => import("@fontsource/caveat/latin-700.css"),
   "alfa-slab-one": () => import("@fontsource/alfa-slab-one/latin-400.css"),
   graduate: () => import("@fontsource/graduate/latin-400.css"),
+  "big-shoulders-stencil": () => import("./gridiron/fonts/big-shoulders-stencil.css"),
   // Kithward ships its own pixel face (self-hosted, no package).
   "kithward-pixel": () => import("./kithward/fonts/kithward-pixel.css"),
 };
@@ -32,9 +33,10 @@ export function loadGameFont(id: string | undefined, family?: string): void {
     .catch(() => requested.delete(id));
 }
 
-/** Style carrying --game-font for a game type, and kicks off the font load. */
-export function gameFontStyle(gameType: string): CSSProperties {
-  const font = getEngine(gameType)?.font;
+/** Style carrying --game-font for a game type, and kicks off the font load. `title` is for its name on a shelf. */
+export function gameFontStyle(gameType: string, use: "game" | "title" = "game"): CSSProperties {
+  const engine = getEngine(gameType);
+  const font = (use === "title" && engine?.titleFont) || engine?.font;
   if (!font) return {};
   loadGameFont(font.id, font.family);
   const stack = `"${font.family}", "Dutch Display Sans", "Figtree Variable", ui-sans-serif, system-ui, sans-serif`;

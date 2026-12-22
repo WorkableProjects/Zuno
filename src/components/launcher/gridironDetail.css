@@ -1,12 +1,6 @@
+@import "../../games/gridiron/fonts/big-shoulders-stencil.css";
 /* Gridiron GM's game page: a night game behind the words, end-zone stencil lettering and the yellow first-down marker.
    Everything is scoped to .lx-gridiron; other games' pages are untouched. */
-@font-face {
-  font-family: "Big Shoulders Stencil";
-  src: url("../../games/gridiron/fonts/big-shoulders-stencil-latin-900-normal.woff2") format("woff2");
-  font-weight: 900;
-  font-style: normal;
-  font-display: swap;
-}
 .lx-gridiron { --gg-stencil: "Big Shoulders Stencil", "Saira Variable", "Arial Narrow", sans-serif; --gg-flag: #fad63c; --gg-ink: #0c0f0d; --gg-chalk: #f2f4f1; }
 .lx-gridiron .lx-hero, .lx-gridiron .lx-rules { --font-display: var(--gg-stencil); }
 

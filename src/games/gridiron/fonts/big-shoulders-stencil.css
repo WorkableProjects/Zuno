@@ -1,0 +1,8 @@
+/* Gridiron GM's title lettering: the game page and its library tile. */
+@font-face {
+  font-family: "Big Shoulders Stencil";
+  src: url("./big-shoulders-stencil-latin-900-normal.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
