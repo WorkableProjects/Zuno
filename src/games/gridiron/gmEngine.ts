@@ -7,13 +7,14 @@ import { defName, playName, type Situation } from "./gmPlaybook";
 import { winProb } from "./gmLeague";
 import { emptyStats, ovr, shortName } from "./gmPlayers";
 import type { Heat } from "./gmHot";
-import { aiTrick, type PastCall, type TrickSit } from "./plays/trickCalls";
+import { addPast, aiTrick, emptyTally, type PastCall, type PastTally, type TrickSit } from "./plays/trickCalls";
 import { describePlay } from "./gmPlayText";
 import { clamp, hashSeed } from "./gmRandom";
 import type { PlayResult } from "./sim/play/result";
 import { chanceOf } from "./sim/rules/verdict";
 import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, runoffFor, situationOf, type CloseCall, type Tendencies } from "./sim/brain/coach";
 import { DRIVE } from "./sim/brain/coachValue";
+import { noteKey } from "./sim/fast/desk";
 import { exponential, logistic, normal } from "./sim/fast/fastmath";
 import { defenseUnit, keptUnit, kickRange, offenseUnit, onField, other, rate, slotPlayers, teamOf } from "./sim/fast/lineups";
 import { COEF, expected, pressuredCatch } from "./sim/fast/model";
@@ -270,8 +271,21 @@ export function nextDecision(g: GameState): Decision {
 }
 
 /** What the offense has run today, for setting up trick plays. */
-export const pastCalls = (g: GameState, side: 0 | 1 = g.poss): PastCall[] =>
-  g.plays.filter((r) => r.poss === side && !r.spec.special && r.spec.off && r.spec.outcome.kind !== "penalty").map((r) => ({ id: r.spec.playId, type: r.spec.off!.type, concept: r.spec.off!.concept, yards: r.spec.outcome.yards }));
+const countsAsCall = (r: PlayRecord) => !r.spec.special && !!r.spec.off && r.spec.outcome.kind !== "penalty";
+const pastCall = (r: PlayRecord): PastCall => ({ id: r.spec.playId, type: r.spec.off!.type, concept: r.spec.off!.concept, yards: r.spec.outcome.yards });
+export const pastCalls = (g: GameState, side: 0 | 1 = g.poss): PastCall[] => g.plays.filter((r) => r.poss === side && countsAsCall(r)).map(pastCall);
+/** The same, added up as the game goes. Counted again from the start when a play was taken back. */
+interface Tallies { n: number; last: PlayRecord | null; side: [PastTally, PastTally] }
+const tallies = noteKey<Tallies>("tricks");
+function pastTally(g: GameState): PastTally {
+  let t = tallies.get(g);
+  if (!t || t.n > g.plays.length || (t.n > 0 && g.plays[t.n - 1] !== t.last)) tallies.set(g, (t = { n: 0, last: null, side: [emptyTally(), emptyTally()] }));
+  for (; t.n < g.plays.length; t.n++) {
+    const r = (t.last = g.plays[t.n]);
+    if (countsAsCall(r)) addPast(t.side[r.poss], pastCall(r));
+  }
+  return t.side[g.poss];
+}
 export const trickSit = (g: GameState): TrickSit => ({ down: g.down, dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, diff: g.score[g.poss] - g.score[other(g.poss)] });
 
 // ---------------------------------------------------------------------------
@@ -316,7 +330,7 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   if (canKneelOut(g) || input.off?.type === "kneel") return kneel(g);
   if (spiking) return spike(g);
   // The offense lines up first; the defense answers the formation and personnel it sees, never the call.
-  const trick = input.off ? null : aiTrick(roll, trickSit(g), pastCalls(g), teamOf(g, g.poss).plan.aggression);
+  const trick = input.off ? null : aiTrick(roll, trickSit(g), pastTally(g), teamOf(g, g.poss).plan.aggression);
   const mine = input.off ? null : trick ? { call: trick, why: "They have earned a surprise." } : chooseOffense(g, roll);
   const off = input.off ?? mine!.call;
   const theirs = input.def ? null : chooseDefense(g, { formation: off.formation, personnel: off.personnel }, roll);
