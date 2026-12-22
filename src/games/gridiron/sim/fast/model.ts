@@ -12,6 +12,7 @@ import { CONCEPTS, ROUTES, type RouteName } from "../../gmRoutes";
 import type { Coverage, DefBase, DefCall, DefCallFull, DefPackage, Formation, OffCall, Personnel, Weather } from "../../gmTypes";
 import { clamp } from "../math";
 import { logistic } from "./fastmath";
+import { quarterbackScore, quarterbackWeights, type QuarterbackContext, type QuarterbackOption } from "../brain/quarterback";
 
 // ---------------------------------------------------------------------------
 // Coefficients
@@ -55,11 +56,11 @@ export const COEF = {
   },
   /** What the spacing and timing of a concept add on top of its geometry, for every route in it. Chosen so that no concept is free money or useless on average. */
   design: {
-    "Slant-Flat": 0.38, "Quick Out": -0.12, Mesh: -0.16, Stick: 0.16, "Hitch-Seam": 0.16, "Curl-Flat": 0.04, Dig: -0.04, Smash: 0, Levels: -0.02, Flood: -0.05, "Y-Cross": 0.14,
+    "Slant-Flat": 0.70, "Quick Out": -0.12, Mesh: -0.35, Stick: 0.35, "Hitch-Seam": 0.16, "Curl-Flat": 0.04, Dig: -0.04, Smash: 0, Levels: -0.02, Flood: -0.05, "Y-Cross": 0.14,
     Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.14, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
   } as Record<string, number>,
   /** Completion, on the logit scale. */
-  catch: { base: 0.81, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
+  catch: { base: 0.68, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
   weather: {
     Clear: { catch: 0, deep: 0, run: 0, fumble: 1 }, Dome: { catch: 0.03, deep: 0, run: 0, fumble: 1 },
     Rain: { catch: -0.17, deep: -0.12, run: -0.05, fumble: 1.35 }, Snow: { catch: -0.21, deep: -0.2, run: -0.3, fumble: 1.25 },
@@ -68,7 +69,7 @@ export const COEF = {
   /** Interceptions per attempt: a base rate, more with depth, less with separation. */
   int: { base: 0.0295, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
   /** Yards after the catch. */
-  yac: { base: 3.55, open: 0.62, cross: 0.9, deep: -0.02, screen: 4.6, screenBack: 2.4, screenBlitz: 2, agility: 0.025, tackle: -0.022, breakaway: 0.027, breakSpeed: 0.0016, breakYards: 19 },
+  yac: { base: 5.35, open: 0.62, cross: 0.9, deep: -0.02, screen: 4.6, screenBack: 2.4, screenBlitz: 2, agility: 0.025, tackle: -0.022, breakaway: 0.027, breakSpeed: 0.0016, breakYards: 19 },
   /** Chance that a rusher beats the protection before the throw. `time` is per second the concept holds the ball past 2.4. */
   pressure: { base: 0.305, rating: 0.0075, time: 0.17, rusher: 0.075, blocker: -0.035, empty: 0.05, boot: -0.06, runD: -0.03, paBlitz: 0.05, awareness: -0.0015, min: 0.04, max: 0.72,
     /** Rushers do not have to honor the run on third and long. */
@@ -553,7 +554,6 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
   }
   const oc = c.open;
   const cc = c.catch;
-  const rd = c.read;
   const q = o.qb;
   const list = g.targets;
   const n = list.length;
@@ -562,7 +562,6 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
   const need = x.mustGain ?? 0;
   const long = need >= oc.sticksFrom && !g.screen;
   const crowd = need > 0 && need < oc.sticksFrom && !g.screen;
-  const aware = (q.awr - 75) / 25;
   let best = -9;
   for (let i = 0; i < n; i++) {
     const t = list[i];
@@ -572,27 +571,16 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
     if (open > best) best = open;
     s.order[i] = i;
   }
-  // Reading order: the concept's own, moved toward what this coverage gives up. Better passers see that before the snap.
-  const lean = clamp(0.8 + aware, 0.2, 1.8);
-  for (let i = 1; i < n; i++) {
-    const k = s.order[i];
-    const v = list[k].nominal * rd.order - s.open[k] * lean;
-    let j = i - 1;
-    while (j >= 0 && list[s.order[j]].nominal * rd.order - s.open[s.order[j]] * lean > v) { s.order[j + 1] = s.order[j]; j--; }
-    s.order[j + 1] = k;
-  }
-  const slope = rd.slope * Math.max(0.35, 1 + rd.awareness * (q.awr - 75) * 0.7);
-  let left = 1;
+  // Every route is a real option. The concept's nominal order is only a mild bias.
+  const p = c.pressure;
+  const pr = clamp(g.pressure + (long && need >= 6 ? p.passDown : 0) + p.rating * (d.rush - o.pass) + p.awareness * (q.awr - 78), p.min, p.max);
+  s.pressure = pr;
   const baseLogit = g.catch + w.catch + (x.clutch ? cc.clutch * (q.clutch - 50) : 0);
-  for (let j = 0; j < n; j++) {
-    const i = s.order[j];
+  const qbOptions: QuarterbackOption[] = [];
+  for (let i = 0; i < n; i++) {
     const t = list[i];
     const r = o.recv[t.slot] ?? o.recv[o.recv.length - 1];
     const open = s.open[i];
-    const take = j === n - 1 ? 1 : logistic((open + rd.star * (r.hands - 80) - rd.need + rd.patience * j) * slope);
-    s.take[i] = take;
-    s.weight[i] = left * take;
-    left *= 1 - take;
     const depth = t.depth;
     const deep = depth > cc.deepFrom ? depth - cc.deepFrom : 0;
     const acc = depth >= 15 ? q.deep : depth >= 7 ? q.medium : q.short;
@@ -606,10 +594,49 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
     const yac = g.screen ? y.screen + (t.slot === 4 ? y.screenBack : 0) + (g.blitz ? y.screenBlitz : 0) - 3 * seen : y.base + y.open * open + y.cross * t.cross + y.deep * drop;
     s.yac[i] = Math.max(0.6, yac + y.agility * (r.agi - 80) + y.tackle * (d.tak[t.cover] - 65) + g.fit.yac);
     s.breakaway[i] = (g.prevent ? oc.preventBreak : 1) * clamp(y.breakaway + y.breakSpeed * (r.spd - d.spd[t.cover]) * 0.5 + 0.006 * open, 0.002, 0.07);
+    qbOptions.push({
+      id: i,
+      separation: open,
+      lane: 1 - clamp(s.intP[i] * 4, 0, 1),
+      catchChance: s.catchP[i],
+      yardsAfterCatch: s.yac[i],
+      depth,
+      toGo: need,
+      toGoal,
+      receiver: r.score,
+      defender: t.man ? d.man[t.cover] : d.zone[t.cover],
+      arm: (q.short + q.medium + q.deep) / 300,
+      moving: 0,
+      pressure: pr,
+      routeTiming: t.depth < 6 ? 0.7 : t.depth < 16 ? 0.45 : 0.25,
+      sideline: Math.abs(t.slot === 0 ? 1 : t.slot === 1 ? 1 : 0),
+      interception: s.intP[i],
+      help: t.man ? Math.max(0, d.zone[t.cover] - d.man[t.cover]) / 100 : 0,
+      readIndex: t.nominal < 0 ? n : t.nominal,
+      screen: g.screen,
+      trick: false,
+      eligible: true,
+    });
   }
-  const p = c.pressure;
-  const pr = clamp(g.pressure + (long && need >= 6 ? p.passDown : 0) + p.rating * (d.rush - o.pass) + p.awareness * (q.awr - 78), p.min, p.max);
-  s.pressure = pr;
+  const qbContext: QuarterbackContext = {
+    awareness: clamp(q.awr / 100, 0.35, 1),
+    clock: x.desperate ? 90 : 300,
+    score: x.clutch ? -1 : 1,
+    fourth: false,
+    sidelineBias: 0,
+    focusNoise: 0.08,
+  };
+  const weights = quarterbackWeights(qbOptions, qbContext);
+  const ranked = weights.slice().sort((a, b) => {
+    const ai = qbOptions.find((x) => x.id === a.id)!;
+    const bi = qbOptions.find((x) => x.id === b.id)!;
+    return quarterbackScore(bi, qbContext) - quarterbackScore(ai, qbContext);
+  });
+  for (let j = 0; j < n; j++) s.order[j] = ranked[j]?.id ?? j;
+  for (const w of weights) {
+    s.weight[w.id] = w.weight;
+    s.take[w.id] = w.weight;
+  }
   const manScr = g.man ? c.scramble.man : 0;
   s.sackP = g.screen ? 0 : pr * clamp(c.sack.base + c.sack.awareness * (q.awr - 78) + c.sack.agility * (q.agi - 62) + c.sack.cover * best + g.fit.sack, 0.03, 0.6);
   s.scrambleP = g.screen ? 0 : pr * clamp(c.scramble.base + c.scramble.speed * (q.spd - 60) + manScr, 0.01, 0.5);
