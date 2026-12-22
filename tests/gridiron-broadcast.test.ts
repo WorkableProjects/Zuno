@@ -355,10 +355,12 @@ describe("packages", () => {
     expect(pickThemeId({ year: 2026, week: 3, today: new Date(2027, 2, 18) })).toBe("regular");
     expect(pickThemeId({ year: 2026, week: 22, round: "BOWL", today })).toBe("bowl");
     for (const id of THEME_IDS) expect(pickThemeId({ year: 2026, week: 3, setting: id })).toBe(id);
-    expect(parseSettings(null)).toEqual({ level: "full", quick: false, theme: "auto" });
-    expect(parseSettings('{"level":"off","quick":true,"theme":"bowl"}')).toEqual({ level: "off", quick: true, theme: "bowl" });
-    expect(parseSettings('{"level":"x","theme":"y"}')).toEqual({ level: "full", quick: false, theme: "auto" });
-    expect(parseSettings("{")).toEqual({ level: "full", quick: false, theme: "auto" });
+    const view = { field: "3d", camera: "behind", zoom: "standard", quality: "auto" };
+    expect(parseSettings(null)).toEqual({ level: "full", quick: false, theme: "auto", ...view });
+    expect(parseSettings('{"level":"off","quick":true,"theme":"bowl"}')).toEqual({ level: "off", quick: true, theme: "bowl", ...view });
+    expect(parseSettings('{"level":"x","theme":"y","field":"4d","camera":"moon","zoom":1,"quality":null}')).toEqual({ level: "full", quick: false, theme: "auto", ...view });
+    expect(parseSettings('{"field":"2d","camera":"all22","zoom":"wide","quality":"low"}')).toEqual({ level: "full", quick: false, theme: "auto", field: "2d", camera: "all22", zoom: "wide", quality: "low" });
+    expect(parseSettings("{")).toEqual({ level: "full", quick: false, theme: "auto", ...view });
   });
   it("keeps text readable for all 32 teams in every package", () => {
     const themes = [...THEME_IDS.map((id) => getTheme(id)), getTheme("conference", 1)];

@@ -1812,7 +1812,7 @@ export class Football extends Stage {
     f.spot = this.yards(at);
     f.spotY = clamp(YDS(at[2]), 0, 160 / 3);
     const c = this.carrier;
-    f.brokenTackles = this.events.filter((e) => e.kind === "break" && e.who === c).length;
+    f.brokenTackles = new Set(this.events.filter((e) => e.kind === "break" && e.who === c && !this.holds.some((h) => h.who.id === e.by)).map((e) => e.by)).size;
     if (end === "incomplete") {
       f.spot = this.inp.los;
       if (!f.caught || f.caught.complete === false) f.airYards = this.yards(at) - this.inp.los;

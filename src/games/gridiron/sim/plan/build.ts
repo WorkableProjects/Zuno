@@ -80,10 +80,12 @@ export function buildPlan(call: OffCall & { playId?: string; label?: string; pla
     const pullIdx = side > 0 ? 2 : 4; // the guard away from the play
     for (let i = 1; i <= 5; i++) players[i].job = { do: "block", style: "run", to: pt(at[i].x + side * (c === "Outside Zone" || c === "Toss" ? 2.2 : c === "Inside Zone" ? 0.8 : 0.2), 3) };
     if (c === "Power" || c === "Counter" || c === "Trap") players[pullIdx].job = { do: "block", style: "pull", to: pt(hole, -1.4), then: [pt(hole + side * 0.4, 3)] };
-    if (c === "Counter") players[side > 0 ? 1 : 5].job = { do: "block", style: "pull", to: pt(hole - side * 0.6, -1.8), then: [pt(hole, 4)] };
+    // Counter: the guard kicks out and a tight end or fullback follows him through. The backside tackle hinges on the gap they left.
+    const wrap = c === "Counter" ? roles.findIndex((r, i) => (r === "TE" || r === "FB") && at[i].x * side <= 2) : -1;
     roles.forEach((r, i) => {
       if (r === "TE") players[i].job = { do: "block", style: "run", to: pt(at[i].x + side * 0.4, 3) };
-      if (r === "FB") players[i].job = { do: "block", style: "lead", to: pt(hole, 0.5), then: [pt(hole, 5)] };
+      if (i === wrap) players[i].job = { do: "block", style: "lead", to: pt(hole - side * 0.6, -1.6), then: [pt(hole, 4)] };
+      else if (r === "FB") players[i].job = { do: "block", style: "lead", to: pt(hole, 0.5), then: [pt(hole, 5)] };
       if (r === "WR") players[i].job = { do: "block", style: "stalk" };
     });
     if (c === "Sneak" || call.type === "kneel" || call.type === "spike") {
@@ -93,11 +95,11 @@ export function buildPlan(call: OffCall & { playId?: string; label?: string; pla
       const wide = c === "Toss" || c === "Outside Zone" || call.gap === "D";
       const aim = pt(hole, 0.8);
       const mesh = c === "Toss" ? pt(rbAt.x + side * 3.5, rbAt.y + 0.6) : pt(underCenter ? side * 0.8 : qb.x + side * 0.3, qb.y - (underCenter ? 2.6 : -0.35));
-      const first = c === "Counter" ? [pt(rbAt.x - side * 1.1, rbAt.y + 0.3)] : [];
+      const first = c === "Counter" ? [pt(rbAt.x - side * 0.55, rbAt.y + 0.5)] : [];
       players[6].job = { do: "carry", pts: [...first, mesh, ...(wide ? [pt(hole * 0.85, -2.6)] : []), aim, pt(aim.x + side * (wide ? 1.2 : 0.2), 5)] };
-      players[0].job = c === "Draw" ? { do: "pass", depth: 6.2 } : { do: "fake", pts: [pt(mesh.x - side * 0.55, Math.min(qb.y, mesh.y + 0.35))] };
+      players[0].job = c === "Draw" ? { do: "pass", depth: 6.2 } : { do: "fake", pts: [pt(mesh.x - side * (underCenter ? 0.95 : 0.6), Math.min(qb.y, mesh.y + (underCenter ? 0.75 : 0.35)))] };
       players[0].next = { do: "fake", pts: [pt(-side * 4, qb.y - 3)] };
-      plan.exchanges.push({ kind: c === "Toss" ? "pitch" : "handoff", from: 0, to: 6, at: c === "Draw" ? 0.95 : c === "Toss" ? 0.45 : c === "Counter" ? 0.7 : 0.3 });
+      plan.exchanges.push({ kind: c === "Toss" ? "pitch" : "handoff", from: 0, to: 6, at: c === "Draw" ? 0.95 : c === "Toss" ? 0.45 : c === "Counter" ? 0.5 : 0.3 });
       plan.timing = 0;
     }
     return plan;
