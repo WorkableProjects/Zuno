@@ -12,10 +12,10 @@ import type { Situation } from "../../gmPlaybook";
 import type { Coverage, DefCallFull, GamePlan, OffCall, OffScheme, Weather } from "../../gmTypes";
 import { exp, logistic } from "../fast/fastmath";
 import { defenseUnit, defRatingsOf, kickRange, offenseUnit, offRatingsOf, other, teamOf } from "../fast/lineups";
-import { type DefRatings, type ModelCtx, type OffRatings } from "../fast/model";
+import type { ModelCtx } from "../fast/model";
 import { clamp } from "../math";
 import { bucketOf, familiarity, knownBy, lookOf, memoryOf, offIndexOf, runThreat, type Notes, type Side } from "./coachMemory";
-import { averageDef, averageOff, buildTable, cellValue, newPrices, mainTarget, price, successWorth, worthOf, yardWorth, type Pool, type Prices, type Table } from "./coachTable";
+import { AVERAGE_TEAMS, buildTable, cellValue, mainTarget, matchups, price, successWorth, worthOf, yardWorth, type Matchups, type Pool, type Prices, type Table } from "./coachTable";
 import { conceded, DRIVE, firstDown, fieldGoal, fourthValues, scored, stateValue, theirBall, type Stage } from "./coachValue";
 
 export { ep, wp } from "./coachValue";
@@ -52,8 +52,10 @@ export const STAFF = {
   /** How sharply the public expects teams to choose the better calls. */
   publicHeat: 0.24,
   /** Runs are worth more than their yards: they rest a defense, set up play action and avoid disaster. */
-  runBias: -0.02,
-  passLean: 1.3, scheme: 0.12, favourite: 0.2,
+  runBias: -0.04,
+  /** How hard a staff steers back to the run and pass mix it planned, in points for a mix that is entirely off. */
+  balance: 2.2,
+  passLean: 0.5, scheme: 0.07, favourite: 0.2,
   script: 0.14, scriptPlays: 12, playAction: 0.16, results: 0.7, familiar: 0.8,
   /** Largest share of the calls one play may take, and the smallest game it is judged against. */
   maxShare: 0.12, shareOver: 25,
@@ -110,10 +112,13 @@ interface OffPublic {
   /** First look at every legal play, in points, and the ones worth a closer look, best first. */
   first: number[];
   short: number[];
+  runShare: number; // the mix it plans for
 }
 interface DefPublic {
   style: number[];
   skip: boolean[];
+  /** What each play is worth against the defenses this team should bring, average players on both sides. NaN until asked. */
+  versus: number[];
   /** Chance of each defense against each look, worked out when a look first comes up. */
   against: Array<LookView | undefined>;
   common: Common;
@@ -123,45 +128,40 @@ interface Scene {
   book: Book;
   table: Table;
   /** Null when the shared values are close enough: ordinary downs, before the clock takes over. */
-  exact: { scale: number; prices: Prices; cells: Float64Array } | null; // scale turns the stage's values into points; cells are NaN until somebody asks
+  exact: { scale: number; prices: Prices; cells: number[] } | null; // scale turns the stage's values into points; cells are NaN until somebody asks
   common: Common;
   edge: Edge | null;
+  /** How the opponent answers looks on an ordinary first and ten: the game plan the edges are judged by. */
+  weekly?: DefPublic;
+  shown?: { shown: number[]; base: number; notes: Notes };
   off: OffPublic;
   def: DefPublic;
 }
-/** Working space, one per game, so a snap leaves little garbage behind. */
-interface Desk { cells: Float64Array; prices: Prices }
-const deskFor = (b: Book): Desk => ({ cells: new Float64Array(b.off.length * b.def.length), prices: newPrices() });
 /** Points to the offense when play p meets defense d. */
 function cell(sc: Scene, p: number, d: number): number {
   const c = p * sc.table.nd + d;
   const x = sc.exact;
   if (!x) {
     const e = sc.edge!;
-    return sc.common.cells[c] + (e.rows[p] ?? fillEdge(e, p))[d];
+    const v = e.v[c];
+    return sc.common.cells[c] + (v === v ? v : (e.v[c] = cellValue(e.table, e.prices, p, d) - plainCell(c, p, d)));
   }
   const v = x.cells[c];
   return v === v ? v : (x.cells[c] = cellValue(sc.table, x.prices, p, d) * x.scale);
 }
 
 /** What these players add to each play against each defense, in points, on an ordinary down. Added to the shared values. */
-interface Edge { rows: Array<number[] | undefined>; table: Table; prices: Prices }
-function fillEdge(e: Edge, p: number): number[] {
-  const nd = e.table.nd;
-  const row: number[] = [];
-  for (let d = 0, c = p * nd; d < nd; d++, c++) row.push(cellValue(e.table, e.prices, p, d) - plainCells![c]);
-  return (e.rows[p] = row);
+interface Edge { v: number[]; table: Table; prices: Prices; /** Per play, against what this defense should bring on first and ten. */ mean: number[] }
+const ORDINARY = { mode: "points", lead: 0, secs: 1500 } as const;
+const plain: { table: Table | null; prices: Prices | null; v: number[] } = { table: null, prices: null, v: [] };
+function plainCell(c: number, p: number, d: number): number {
+  const v = plain.v[c];
+  return v === v ? v : (plain.v[c] = cellValue(plain.table!, plain.prices!, p, d));
 }
-let plainCells: Float64Array | null = null;
 function edgeOf(table: Table): Edge {
-  const worth = worthOf({ mode: "points", lead: 0, secs: 1500 }, 1, 10, 42, 38);
-  if (!plainCells) {
-    const plain = averageTable(BUILT_IN, 0);
-    const w = price(plain, worth, newPrices());
-    plainCells = new Float64Array(plain.np * plain.nd);
-    for (let c = 0; c < plainCells.length; c++) plainCells[c] = cellValue(plain, w, Math.floor(c / plain.nd), c % plain.nd);
-  }
-  return { rows: new Array(table.np), table, prices: price(table, worth, newPrices()) };
+  const prices = price(worthOf(ORDINARY, 1, 10, 42, 38));
+  if (!plain.table) { plain.table = averageTable(BUILT_IN, 0); plain.prices = prices; plain.v = new Array<number>(table.np * table.nd).fill(NaN); }
+  return { v: new Array<number>(table.np * table.nd).fill(NaN), table, prices, mean: new Array<number>(table.np).fill(NaN) };
 }
 
 const secondsInHalf = (s: Situation) => (s.quarter === 1 || s.quarter === 3 ? 900 : 0) + s.clock;
@@ -186,7 +186,7 @@ function schemeWeight(p: OffPlayDef, scheme: OffScheme): number {
   const g = p.group;
   switch (scheme) {
     case "Power Run": return (g === "Gap Run" || g === "Inside Run" ? 0.6 : 0) + (f === "I-Form" || f === "Goal Line" ? 0.5 : 0) + (g === "Play Action" ? 0.4 : 0) - (g === "Deep Shots" ? 0.5 : 0);
-    case "Air Raid": return (g === "Deep Shots" ? 0.8 : g === "Intermediate" ? 0.3 : 0) + (f === "Empty" ? 0.4 : f === "Shotgun" ? 0.3 : 0) - (f === "I-Form" ? 0.7 : 0);
+    case "Air Raid": return (g === "Deep Shots" ? 3 : g === "Intermediate" ? 0.3 : 0) + (f === "Empty" ? 0.4 : f === "Shotgun" ? 0.3 : 0) - (f === "I-Form" ? 0.7 : 0);
     case "West Coast": return (g === "Quick Game" ? 0.6 : g === "Intermediate" ? 0.4 : g === "Screens" ? 0.4 : 0) - (g === "Deep Shots" ? 0.8 : 0);
     case "Spread": return (f === "Shotgun" || f === "Pistol" || f === "Empty" ? 0.6 : 0) + (g === "Draw" ? 0.3 : 0) - (f === "I-Form" ? 0.7 : 0);
     default: return (f === "Singleback" || f === "I-Form" ? 0.3 : 0) + (g === "Play Action" ? 0.4 : 0);
@@ -211,15 +211,15 @@ function offStyle(b: Book, s: Situation, t: Team2): number[] {
     const c = p.call;
     const run = c.type === "run";
     let v = STAFF.scheme * schemeWeight(p, t.scheme) + (run ? STAFF.runBias - lean : lean) + STAFF.favourite * (t.tendencies?.favourites?.[c.concept] ?? 0);
-    if (c.formation === GOAL_LINE_ONLY) v += goal ? 0 : s.ballOn >= 95 ? -0.2 : short ? -0.25 : NEVER;
+    if (c.formation === GOAL_LINE_ONLY) v += goal ? 0 : s.ballOn >= 94 ? -0.2 : short ? -0.25 : NEVER;
     else if (goal) v += NEVER;
     if (c.concept === "Sneak" && s.dist > 1) v += NEVER;
     if (c.personnel === "22" && !short && s.ballOn < 90) v -= 0.12;
     if (c.type === "deep" && s.ballOn > 80) v += NEVER; // the routes need more field than there is
-    if (longNeed) v += run ? -0.35 : c.type === "medium" || c.type === "deep" ? 0.12 : 0;
-    if (s.dist <= 2 && s.down >= 3 && run) v += 0.22;
+    if (longNeed) v += run ? -0.35 : c.type === "medium" || c.type === "deep" ? 0.22 : c.type === "screen" ? -0.15 : 0;
+    if (s.dist <= 2 && s.down >= 3 && run) v += 0.36;
     if (late && s.scoreDiff > 0) v += run ? 0.35 : -0.2;
-    if (late && s.scoreDiff < 0) v += run ? -0.4 : 0;
+    if (late && s.scoreDiff < 0) v += run ? (s.clock < 180 || s.scoreDiff < -8 ? -0.8 : -0.4) : 0;
     if (hurry && s.scoreDiff < 0) v += run ? -0.25 : c.type === "screen" || c.type === "playaction" ? -0.15 : 0;
     if (bad && c.type === "deep") v -= 0.12;
     if (s.ballOn < 8 && (c.type === "deep" || c.type === "screen")) v -= 0.15;
@@ -230,7 +230,7 @@ function offStyle(b: Book, s: Situation, t: Team2): number[] {
 
 function defStyle(b: Book, s: Situation, t: Team2): number[] {
   const out = new Array<number>(b.def.length).fill(0);
-  const goal = s.ballOn >= 96;
+  const goal = s.ballOn >= 94;
   const long = s.dist >= 8;
   const lateLead = s.quarter === 4 && s.clock < 180 && s.scoreDiff < 0 && s.scoreDiff >= -16;
   const prevent = (lateLead && s.dist > 5 && (s.clock < 120 || s.ballOn < 55)) || (s.quarter === 2 && s.clock < 30 && s.ballOn < 60);
@@ -240,10 +240,10 @@ function defStyle(b: Book, s: Situation, t: Team2): number[] {
     let v = 0;
     if (c.shell === t.coverage) v += STAFF.shell;
     if (c.call === "Blitz") v += blitz + (t.coverage === "Man Blitz" ? STAFF.shell : 0) - (s.down === 1 ? 0.05 : 0);
-    if (c.pkg === "Goal Line") v += goal ? 0.3 : s.dist <= 1 && s.down >= 3 && s.ballOn >= 88 ? -0.1 : NEVER;
+    if (c.pkg === "Goal Line") v += goal ? 0.55 : s.dist <= 1 && s.down >= 3 && s.ballOn >= 88 ? -0.1 : NEVER;
     if (c.call === "Run D") v += long && s.down >= 2 ? -0.3 : s.dist <= 2 ? 0.2 : s.quarter === 4 && s.clock < 300 && s.scoreDiff > 0 ? 0.12 : 0;
     if (c.pkg === "Dime") v += s.down === 3 && s.dist >= 7 ? 0.14 : long && s.down >= 2 ? 0 : prevent ? 0 : -0.3;
-    if (prevent) v += c.pkg === "Dime" && c.call === "Zone" ? 0.55 : c.call === "Blitz" ? -0.2 : 0;
+    if (prevent) v += c.pkg === "Dime" && c.call === "Zone" ? 2 : c.call === "Blitz" ? -0.2 : 0;
     out[i] = v;
   }
   return out;
@@ -260,16 +260,19 @@ function soften(v: number[], heat: number): number[] {
 }
 
 const fieldZone = (ballOn: number) => { let z = 0; for (const b of ZONES) if (ballOn >= b) z++; return z; };
-const ZONES = [8, 25, 60, 80, 84, 88, 90, 94, 95, 96, 97, 98, 99];
-const ZONE_MID = [4, 16, 42, 70, 82, 86, 89, 92, 94, 95, 96, 97, 98, 99];
+const ZONES = [8, 25, 60, 80, 88, 94, 97];
+const ZONE_MID = [4, 16, 42, 70, 84, 91, 95, 98];
 /** Plays that get a full look each snap. */
-const SHORT_LIST = 14;
+const SHORT_LIST = 13;
+/** Distances that call for the same plays. */
+const chart = (dist: number) => (dist <= 3 ? dist : dist <= 5 ? 5 : dist <= 7 ? 7 : dist <= 9 ? 8 : dist <= 11 ? 10 : dist <= 14 ? 12 : 16);
 /** Everything the styles look at, squeezed into a number: same key, same expectations. */
 function sceneKey(s: Situation): number {
   const late = s.quarter === 4 ? (s.clock < 120 ? 3 : s.clock < 180 ? 2 : s.clock < 300 ? 1 : 0) : s.quarter === 2 ? (s.clock < 30 ? 5 : s.clock < 120 ? 4 : 0) : 0;
   const lead = !late ? 0 : s.scoreDiff > 0 ? 3 : s.scoreDiff === 0 ? 2 : s.scoreDiff >= -16 ? 1 : 0;
   return (((Math.min(4, s.down) * 17 + chart(s.dist)) * 16 + fieldZone(s.ballOn)) * 6 + late) * 4 + lead;
 }
+const ORDINARY_KEY = sceneKey({ down: 1, dist: 10, ballOn: 42, quarter: 1, clock: 500, scoreDiff: 0 });
 /** The one situation that stands for every situation with the same key, so what is kept never depends on which came first. */
 function typical(key: number, weather?: Weather): Situation {
   const lead = key % 4;
@@ -281,8 +284,6 @@ function typical(key: number, weather?: Weather): Situation {
     scoreDiff: late ? [-20, -7, 0, 7][lead] : 0, weather,
   };
 }
-/** Distances that call for the same plays. */
-const chart = (dist: number) => (dist <= 3 ? dist : dist <= 5 ? 5 : dist <= 7 ? 7 : dist <= 9 ? 8 : dist <= 11 ? 10 : dist <= 14 ? 12 : 16);
 /** Plays against defenses for average players on an ordinary day, summed up: what each play is worth against a usual mix, and what each defense gives up to each look. */
 interface Common { cells: Float32Array; play: number[]; look: Float64Array }
 const commons = new WeakMap<Book, Map<number, Common>>();
@@ -295,7 +296,7 @@ function commonOf(b: Book, key: number): Common {
   const x = s.ballOn;
   const t = averageTable(b, zoneOf(x), undefined, mustGain(s.down, s.dist));
   const { np, nd } = t;
-  const w = price(t, worthOf({ mode: "points", lead: 0, secs: 1500 }, s.down, Math.min(s.dist, 100 - x), x, 38), newPrices());
+  const w = price(worthOf(ORDINARY, s.down, Math.min(s.dist, 100 - x), x, 38));
   const os = offStyle(b, s, PLAIN);
   const mix = soften(defStyle(b, s, PLAIN), 0.3);
   const cells = new Float32Array(np * nd);
@@ -336,8 +337,9 @@ function offPublic(book: Book, t: Team2, key: number, weather: Weather | undefin
   const first = style.map((v, p) => v + common.play[p]);
   const prior = soften(first.slice(), STAFF.publicHeat);
   const short = book.off.map((_, p) => p).filter((p) => !skip[p]).sort((a, b) => first[b] - first[a] || a - b).slice(0, SHORT_LIST);
+  for (let p = OFF_CATALOG.length; p < book.off.length; p++) if (!skip[p] && !short.includes(p)) short.push(p); // plays the owner drew up and wants called
   if (kept.size > 1500) kept.clear();
-  kept.set(key, (q = { style, skip, first, prior, short }));
+  kept.set(key, (q = { style, skip, first, prior, short, runShare: clamp(1 - t.plan.passRatio / 100 - SCHEME_PASS[t.scheme] * 0.6 - (t.tendencies?.passLean ?? 0) * 0.1, 0.2, 0.62) }));
   return q;
 }
 function defPublic(book: Book, t: Team2, key: number, kept: Map<number, DefPublic>): DefPublic {
@@ -345,7 +347,7 @@ function defPublic(book: Book, t: Team2, key: number, kept: Map<number, DefPubli
   if (q) return q;
   const style = defStyle(book, typical(key), t);
   if (kept.size > 1500) kept.clear();
-  kept.set(key, (q = { style, skip: style.map((v) => v < NEVER / 2), against: [], common: commonOf(book, key) }));
+  kept.set(key, (q = { style, skip: style.map((v) => v < NEVER / 2), against: [], versus: book.off.map(() => NaN), common: commonOf(book, key) }));
   return q;
 }
 function againstLook(q: DefPublic, l: number): LookView {
@@ -358,19 +360,17 @@ function againstLook(q: DefPublic, l: number): LookView {
   return (q.against[l] = { p, likely });
 }
 /** Defenses less likely than this are not worth a coach's time, unless they keep turning up. */
-const REMOTE = 0.05;
+const REMOTE = 0.065;
 
-function exactly(sit: Situation, table: Table, tempo: number, stage: Stage, desk: Desk): Scene["exact"] {
+function exactly(sit: Situation, table: Table, tempo: number, stage: Stage): Scene["exact"] {
   let scale = 1;
   if (stage.mode === "win") {
     // One point's worth of win probability here, so scores read the same all game long.
     const a = firstDown({ ...stage, lead: stage.lead + 1 }, sit.ballOn);
     const c = firstDown({ ...stage, lead: stage.lead - 1 }, sit.ballOn);
-    scale = clamp(2 / Math.max(1e-6, a - c), 8, 110);
+    scale = clamp(2 / Math.max(1e-6, a - c), 8, 45);
   }
-  price(table, worthOf(stage, sit.down, sit.dist, sit.ballOn, runoffFor(sit, tempo)), desk.prices);
-  desk.cells.fill(NaN);
-  return { scale, prices: desk.prices, cells: desk.cells };
+  return { scale, prices: price(worthOf(stage, sit.down, sit.dist, sit.ballOn, runoffFor(sit, tempo))), cells: new Array<number>(table.np * table.nd).fill(NaN) };
 }
 
 const heatOf = (range: number[], rating: number) => range[1] + (range[0] - range[1]) * clamp((rating - 40) / 55, 0, 1);
@@ -390,8 +390,51 @@ const downText = (s: Situation) => `${["1st", "2nd", "3rd", "4th"][s.down - 1] ?
 interface OffView { list: number[]; scores: number[]; /** Shared between calls: read it before scoring again. */ reason: number[]; notes: Notes | null }
 const enum R { none, script, pa, results }
 
+/** Defenses this opponent has used at least twice on this down and distance today. */
+function shownBy(sc: Scene, notes: Notes): NonNullable<Scene["shown"]> {
+  if (sc.shown?.notes === notes) return sc.shown;
+  const nd = sc.table.nd;
+  const base = bucketOf(sc.sit.down, sc.sit.dist) * nd;
+  const shown: number[] = [];
+  for (let d = 0; d < nd; d++) if (notes.defAt[base + d] > 1) shown.push(d);
+  return (sc.shown = { notes, shown, base });
+}
 /** The defenses worth planning for against one look, with their chances: the outsider's guess, moved by what this defense has shown today. */
 interface Plan { ds: number[]; ws: number[]; top: number }
+/** Exact value of a play against the defenses worth planning for. */
+function against(sc: Scene, p: number, plan: Plan): number {
+  let v = 0;
+  for (let j = 0; j < plan.ds.length; j++) v += plan.ws[j] * cell(sc, p, plan.ds[j]);
+  return v;
+}
+/** The same from what is already known: this defense's usual answer, these players' edge, then a correction for what it has shown today. */
+function quickly(sc: Scene, p: number, notes: Notes | null): number {
+  const { def, common, book } = sc;
+  const nd = sc.table.nd;
+  const edge = sc.edge!;
+  let v = def.versus[p];
+  if (v !== v) {
+    const { p: chance, likely } = againstLook(def, book.look[p]);
+    let sum = 0;
+    v = 0;
+    for (const d of likely) { v += chance[d] * common.cells[p * nd + d]; sum += chance[d]; }
+    def.versus[p] = v /= sum;
+  }
+  let e = edge.mean[p];
+  if (e !== e) {
+    const view = againstLook(sc.weekly!, book.look[p]);
+    let sum = 0;
+    e = 0;
+    for (const d of view.likely) { e += view.p[d] * (cell(sc, p, d) - common.cells[p * nd + d]); sum += view.p[d]; }
+    edge.mean[p] = e /= sum;
+  }
+  const usual = v + e;
+  if (!notes) return usual;
+  const { shown, base } = shownBy(sc, notes);
+  let more = 0;
+  for (let j = 0; j < shown.length; j++) more += notes.defAt[base + shown[j]] * (cell(sc, p, shown[j]) - usual);
+  return usual + (0.8 * more) / (STAFF.trustDef + notes.calls.length * 0.3);
+}
 function planFor(sc: Scene, look: number, notes: Notes | null): Plan {
   const { p, likely } = againstLook(sc.def, look);
   const learn = notes !== null && notes.calls.length > 0 && sc.book === BUILT_IN;
@@ -401,17 +444,16 @@ function planFor(sc: Scene, look: number, notes: Notes | null): Plan {
     for (const d of likely) { sum += p[d]; if (p[d] > p[top]) top = d; }
     return { ds: likely, ws: likely.map((d) => p[d] / sum), top };
   }
-  const base = bucketOf(sc.sit.down, sc.sit.dist) * sc.table.nd;
-  const ds: number[] = [];
+  const { shown, base } = shownBy(sc, notes);
+  const ds = likely.slice();
+  for (const d of shown) if (p[d] <= REMOTE) ds.push(d); // something they keep doing here counts even if nobody saw it coming
   const ws: number[] = [];
   let sum = 0;
   let top = 0;
-  for (let d = 0; d < p.length; d++) {
-    // Something they keep doing here counts even if nobody saw it coming.
-    if (p[d] <= REMOTE && notes.defAt[base + d] < 2) continue;
+  for (let j = 0; j < ds.length; j++) {
+    const d = ds[j];
     const w = p[d] * STAFF.trustDef + notes.defAt[base + d] * 0.8 + notes.defAll[d] * 0.2;
-    if (ws.length === 0 || w > ws[top]) top = ws.length;
-    ds.push(d);
+    if (j > 0 && w > ws[top]) top = j;
     ws.push(w);
     sum += w;
   }
@@ -429,13 +471,15 @@ function scoreOffense(sc: Scene, notes: Notes | null, script: number[] | null, e
   const threat = notes ? runThreat(notes) : 0;
   const total = notes ? notes.calls.length : 0;
   const cap = Math.max(1, Math.floor(STAFF.maxShare * Math.max((notes?.total ?? 0) + 1, STAFF.shareOver)));
+  // Predictable teams get stopped, so a staff that has drifted from its plan leans back toward it.
+  const s = sc.sit;
+  const steer = learn && s.quarter <= 3 && s.down <= 2 ? STAFF.balance * clamp((notes.runs + 6 * off.runShare) / (total + 6) - off.runShare, -0.3, 0.3) : 0;
   const plans: Array<Plan | undefined> = [];
   for (let k = 0; k < list.length; k++) {
     const p = list[k];
-    const { ds, ws } = (plans[book.look[p]] ??= planFor(sc, book.look[p], notes));
-    let v = off.style[p];
-    for (let j = 0; j < ds.length; j++) v += ws[j] * cell(sc, p, ds[j]);
+    let v = off.style[p] + (sc.exact ? against(sc, p, (plans[book.look[p]] ??= planFor(sc, book.look[p], notes))) : quickly(sc, p, learn ? notes : null));
     const call = book.off[p].call;
+    if (steer !== 0) v += call.type === "run" ? -steer : steer;
     if (threat > 0 && call.type === "playaction") { v += STAFF.playAction * threat; if (threat > 0.35) reasons[p] = R.pa; }
     if (learn) {
       const n = notes.count[p];
@@ -462,7 +506,7 @@ function writeScript(g: GameState): number[] {
   const o = g.poss;
   const d = other(o);
   const sc: Scene = {
-    sit, book: BUILT_IN, table, exact: null, common: commonOf(BUILT_IN, k), edge: (office.edges[o] ??= edgeOf(table)),
+    sit, book: BUILT_IN, table, exact: null, common: commonOf(BUILT_IN, k), edge: (office.edges[o] ??= edgeOf(table)), weekly: defPublic(BUILT_IN, office.teams[d].def, ORDINARY_KEY, office.shelves[d].def),
     off: offPublic(BUILT_IN, office.teams[o].off, k, g.weather, office.shelves[o].off), def: defPublic(BUILT_IN, office.teams[d].def, k, office.shelves[d].def),
   };
   const { list, scores } = scoreOffense(sc, null, null);
@@ -481,7 +525,6 @@ function writeScript(g: GameState): number[] {
   return out;
 }
 
-interface People { off: (per: OffCall["personnel"]) => OffRatings; def: (pkg: DefCallFull["pkg"]) => DefRatings }
 type NameDef = (pkg: DefCallFull["pkg"], i: number) => string;
 
 function offWhy(sc: Scene, v: OffView, p: number, nameDef?: NameDef): string {
@@ -571,7 +614,7 @@ function scoreDefense(sc: Scene, look: string | null, notes: Notes | null): { sc
   const scores = def.style.slice();
   for (let k = 0; k < seen.list.length; k++) {
     const w = seen.p[k];
-    if (w < 0.01) continue;
+    if (w < 0.03) continue;
     for (let d = 0; d < nd; d++) if (!def.skip[d]) scores[d] -= w * cell(sc, seen.list[k], d);
   }
   return { scores, seen };
@@ -607,7 +650,7 @@ function averageTable(b: Book, zone: number, weather?: Weather, must = 0): Table
   if (!m) averageTables.set(b, (m = new Map()));
   const key = `${zone}${weather ?? ""}${must}`;
   let t = m.get(key);
-  if (!t) m.set(key, (t = buildTable(b, averageOff, averageDef, { toGoal: ZONE_YARDS[zone], weather, mustGain: must })));
+  if (!t) m.set(key, (t = buildTable(b, AVERAGE_TEAMS, { toGoal: ZONE_YARDS[zone], weather, mustGain: must })));
   return t;
 }
 const PLAIN_PLAN: GamePlan = { passRatio: 57, aggression: 50, blitz: 45, tempo: 50, twoPoint: "Situational" };
@@ -622,7 +665,7 @@ function looseScene(s: Situation, off: Team2, def: Team2, o: LooseOptions): Scen
   if (lastLoose && lastLoose.key === key && lastLoose.scene.book === book) return lastLoose.scene;
   const table = averageTable(book, zoneOf(s.ballOn), s.weather, mustGain(s.down, s.dist));
   const stage = stageOf(s, isWinTime(s));
-  const scene: Scene = { sit: s, book, table, exact: exactly(s, table, off.plan.tempo, stage, deskFor(book)), common: commonOf(book, k), edge: null, off: offPublic(book, off, k, s.weather, offShelf(book, off, s.weather)), def: defPublic(book, def, k, defShelf(book, def)) };
+  const scene: Scene = { sit: s, book, table, exact: exactly(s, table, off.plan.tempo, stage), common: commonOf(book, k), edge: null, off: offPublic(book, off, k, s.weather, offShelf(book, off, s.weather)), def: defPublic(book, def, k, defShelf(book, def)) };
   lastLoose = { key, scene };
   return scene;
 }
@@ -641,10 +684,10 @@ export const callDefense = (roll: Roll, s: Situation, plan: GamePlan, coverage: 
 interface Office {
   tables: Map<string, Table>;
   edges: [Edge | null, Edge | null];
+  men: [Matchups | null, Matchups | null];
   script: [number[] | null, number[] | null];
   scene: { at: number[]; scene: Scene } | null;
   teams: { off: Team2; def: Team2 }[];
-  desk: Desk;
   shelves: { off: Map<number, OffPublic>; def: Map<number, DefPublic> }[];
   habits: Array<number | string>;
   last: Decisions;
@@ -654,15 +697,11 @@ export interface Decisions { off?: OffChoice; def?: DefChoice; fourth?: Choice<"
 const offices = new WeakMap<GameState, Office>();
 function officeOf(g: GameState): Office {
   let o = offices.get(g);
-  if (!o) offices.set(g, (o = { tables: new Map(), edges: [null, null], script: [null, null], scene: null, desk: deskFor(BUILT_IN), shelves: [], teams: [], habits: [], last: {} }));
+  if (!o) offices.set(g, (o = { tables: new Map(), edges: [null, null], men: [null, null], script: [null, null], scene: null, shelves: [], teams: [], habits: [], last: {} }));
   return o;
 }
 export const lastDecisions = (g: GameState): Decisions => officeOf(g).last;
 
-const people = (g: GameState, off: Side): People => ({
-  off: (per) => offRatingsOf(g, off, per, true),
-  def: (pkg) => defRatingsOf(g, other(off), pkg, true),
-});
 const namesOf = (g: GameState, def: Side): NameDef => (pkg, i) => defenseUnit(g, def, pkg).players[i]?.last ?? "";
 
 function teamView(g: GameState, side: Side, role: "OC" | "DC"): Team2 {
@@ -688,15 +727,13 @@ function tableOf(g: GameState, zone: number, must = 0): Table {
   const key = `${g.poss}${zone}${must}`;
   let t = tables.get(key);
   if (t) return t;
-  const per = new Map<string, OffRatings>();
-  const pkg = new Map<string, DefRatings>();
-  const w = people(g, g.poss);
-  t = buildTable(BUILT_IN, (p) => per.get(p) ?? (per.set(p, w.off(p)), per.get(p)!), (p) => pkg.get(p) ?? (pkg.set(p, w.def(p)), pkg.get(p)!), { weather: g.weather, toGoal: ZONE_YARDS[zone], mustGain: must });
+  const o = g.poss;
+  t = buildTable(BUILT_IN, (officeOf(g).men[o] ??= matchups((p) => offRatingsOf(g, o, p, true), (p) => defRatingsOf(g, other(o), p, true))), { weather: g.weather, toGoal: ZONE_YARDS[zone], mustGain: must });
   tables.set(key, t);
   return t;
 }
 /** When the score and the clock matter more than the usual value of a yard. */
-const clockRules = (s: Situation) => s.down >= 4 || s.quarter >= 5 || (s.quarter === 4 && s.clock <= 420) || (s.quarter === 2 && s.clock <= 60);
+const clockRules = (s: Situation) => s.down >= 4 || s.quarter >= 5 || (s.quarter === 4 && s.clock <= 300 && Math.abs(s.scoreDiff) <= 16) || (s.quarter === 2 && s.clock <= 40);
 
 function gameScene(g: GameState, full = false): Scene {
   const office = officeOf(g);
@@ -722,8 +759,8 @@ function gameScene(g: GameState, full = false): Scene {
   const stage = !exact ? null : isWinTime(s) ? winStage(g, o) : stageOf(s, false, { fgMid: kickRange(g, o) });
   const scene: Scene = {
     sit: s, book: BUILT_IN, table, common: commonOf(BUILT_IN, k),
-    exact: stage && exactly(s, table, teamOf(g, o).plan.tempo, stage, full ? deskFor(BUILT_IN) : office.desk),
-    edge: exact ? null : (office.edges[o] ??= edgeOf(table)),
+    exact: stage && exactly(s, table, teamOf(g, o).plan.tempo, stage),
+    edge: exact ? null : (office.edges[o] ??= edgeOf(table)), weekly: exact ? undefined : defPublic(BUILT_IN, office.teams[d].def, ORDINARY_KEY, office.shelves[d].def),
     off: offPublic(BUILT_IN, office.teams[o].off, k, g.weather, office.shelves[o].off), def: defPublic(BUILT_IN, office.teams[d].def, k, office.shelves[d].def),
   };
   if (!full) office.scene = { at, scene };
@@ -736,6 +773,7 @@ export function rostersChanged(g: GameState, pos: string) {
   if (!SEEN_FROM_THE_BOOTH.includes(pos)) return;
   officeOf(g).tables.clear();
   officeOf(g).edges = [null, null];
+  officeOf(g).men = [null, null];
   officeOf(g).scene = null;
 }
 
@@ -794,8 +832,8 @@ export function suggest(g: GameState, side: Side, n = 5): Suggestion[] {
   const sc = gameScene(g, true);
   const { nd } = sc.table;
   const { down, dist } = sc.sit;
-  const ok = price(sc.table, successWorth(down, dist), newPrices());
-  const yd = price(sc.table, yardWorth(), newPrices());
+  const ok = price(successWorth(down, dist));
+  const yd = price(yardWorth());
   const notes = memoryOf(g).side[g.poss];
   const rank = (scores: number[]) => {
     const order = Array.from(scores, (v, i) => ({ v, i })).filter((q) => q.v > NEVER / 4).sort((a, b) => b.v - a.v || a.i - b.i);
@@ -837,6 +875,8 @@ function best<T>(options: T[], scores: number[]): number {
 }
 const aggressionOf = (g: GameState, side: Side) => (teamOf(g, side).plan.aggression - 50) / 50 + (g.tendencies?.[side]?.aggression ?? 0);
 
+/** Field goals longer than this are not attempted, yards. */
+const LONGEST_TRY = 68;
 /** Go, kick or punt. Scores are win probabilities; the coach's nerve and a little human error only matter when it is close. */
 export function chooseFourth(g: GameState, roll: Roll | null = null): Choice<"go" | "punt" | "fg"> {
   const side = g.poss;
@@ -844,7 +884,7 @@ export function chooseFourth(g: GameState, roll: Roll | null = null): Choice<"go
   const v = fourthValues(stage, g.dist, g.ballOn);
   // Going for it is worth what the best few calls are worth against the defense we expect.
   let go = v.go;
-  if (go > Math.max(v.fg, v.punt) - 0.06) {
+  if (go > Math.max(v.fg, v.punt) - 0.04) {
     const sc = gameScene(g);
     const view = scoreOffense(sc, null, null);
     const top = [0, 0, 0];
@@ -855,6 +895,8 @@ export function chooseFourth(g: GameState, roll: Roll | null = null): Choice<"go
     go = (top[0] + top[1] + top[2]) / 3;
   }
   const options: Array<"go" | "punt" | "fg"> = ["go", "fg", "punt"];
+  if (117 - g.ballOn > LONGEST_TRY) v.fg = -1; // nobody has the leg
+  if (g.ballOn > 68) v.punt = -1; // nothing left to gain by kicking it away
   const scores = [go, v.fg, v.punt];
   const rating = teamOf(g, side).staff.OC?.rating ?? 60;
   const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) : 0;
@@ -878,7 +920,7 @@ export function chooseTry(g: GameState, kickP: number, twoP = DRIVE.twoPoint): C
   const kick = kickP * theirBall(s, DRIVE.kickoff, 1) + (1 - kickP) * theirBall(s, DRIVE.kickoff);
   const two = twoP * theirBall(s, DRIVE.kickoff, 2) + (1 - twoP) * theirBall(s, DRIVE.kickoff);
   const habit = teamOf(g, g.poss).plan.twoPoint;
-  const choice = habit === "Always" ? "two" : habit === "Never" ? "kick" : two + 0.004 * clamp(aggressionOf(g, g.poss), -1.5, 1.5) > kick + 0.004 ? "two" : "kick";
+  const choice = habit === "Always" ? "two" : habit === "Never" ? "kick" : two + 0.004 * clamp(aggressionOf(g, g.poss), -1.5, 1.5) > kick + 0.015 ? "two" : "kick";
   const why = habit !== "Situational" ? "House rule." : choice === "two" ? `Two points here lifts our chance to win by ${pct(two - kick)}.` : "The extra point is the better bet.";
   return (officeOf(g).last.pat = { options: ["kick", "two"], scores: [kick, two], choice, why });
 }
