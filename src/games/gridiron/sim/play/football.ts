@@ -991,7 +991,7 @@ export class Football extends Stage {
         moving: clamp(len(flat(me.comVel)) / 7, 0, 1),
         pressure: hot ? 1 : 0,
         routeTiming: job.do === "route" ? clamp(job.pts.length ? 1 - xz(this.players[who].com, this.at(job.pts[0])) / 8 : 0.5, 0, 1) : 0.7,
-        sideline: clamp(Math.abs(YDS(this.players[who].com[2]) - YDS(this.inp.ballY)) / 26, 0, 1),
+        sideline: clamp(Math.abs(YDS(this.players[who].com[2] - FIELD_W / 2)) / 26, 0, 1),
         interception: clamp((1 - o.sep / 5) * 0.24 + help * 0.035 + (1 - lane) * 0.12, 0.02, 0.55),
         help,
         readIndex,
@@ -1035,8 +1035,10 @@ export class Football extends Stage {
             this.aimAt = { who: better.id, speed: 0 };
             this.facts.separation = better.separation;
           } else if (covered) {
+            // Nobody is open after all: he pulls it back down and keeps looking.
             this.cockAt = -1;
             this.aimAt = null;
+            return { vel: [clamp(me.comVel[0], -1.5, 1.5), clamp(me.comVel[2], -2, 2)], face: look, arms: "cock" };
           }
         }
       }
@@ -1054,8 +1056,9 @@ export class Football extends Stage {
     const ready = this.since > this.inp.plan.timing - 0.35 * awr;
     // Weigh every route as the coverage develops. The play's read order is only a mild starting bias.
     if (calm && (ready || (hot && this.since > 0.9)) && reads.length) {
-      if (this.readAt < 0) this.readAt = this.t;
-      const dwell = 0.5 - 0.22 * awr;
+      // He looks the moment he is set, then again every beat, quicker the more he has seen.
+      const dwell = hot ? 0.12 : 0.34 - 0.2 * awr;
+      if (this.readAt < 0) this.readAt = this.t - dwell;
       if (this.t - this.readAt >= dwell) {
         this.readAt = this.t;
         const best = this.quarterbackChoice(i, me, hot);
