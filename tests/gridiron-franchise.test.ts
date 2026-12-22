@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, askingSalary, askingYears, cutPlayer, freeAgents, injurySeverity, newCareer, playThrough, recordResult } from "../src/games/gridiron/gmCareer";
+import { advance, askingSalary, askingYears, capSpace, cutPlayer, freeAgents, injurySeverity, newCareer, playThrough, recordResult } from "../src/games/gridiron/gmCareer";
 import { athleticScore, combineLine, generateDraftClass } from "../src/games/gridiron/gmDraft";
 import { counter, openNegotiation, refusesTeam } from "../src/games/gridiron/gmNegotiate";
 import { ovr } from "../src/games/gridiron/gmPlayers";
@@ -141,5 +141,11 @@ describe("abilities in the franchise", () => {
     check();
     for (let i = 0; i < 30; i++) advance(c);
     check();
+  }, 60_000);
+  it("starts every club under the cap", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const c = newCareer({ seed, teamId: 0, coachName: "Test", slot: 1 });
+      expect(c.teams.filter((t) => capSpace(c, t.id) < 0).map((t) => `${seed}: ${t.abbr}`)).toEqual([]);
+    }
   }, 60_000);
 });

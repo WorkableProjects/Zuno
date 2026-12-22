@@ -362,7 +362,7 @@ export class Football extends Stage {
       const hold = (l.run ? 0.65 * this.q(l.by, "rbk") : 0.65 * this.q(l.by, "pbk")) + 0.35 * this.q(l.by, "str");
       const mass = clamp((this.pl[l.on].weightLb - this.pl[l.by].weightLb) / 300, -0.4, 0.4);
       // Even men take about three seconds to work free.
-      const rate = (l.run ? 0.36 : 0.36) * clamp(1 + 1.5 * (skill - hold) + 0.8 * mass, 0.15, 3) * (this.fx(l.on, "handSpeed") / this.fx(l.by, "anchor")) / (n * l.luck);
+      const rate = (l.run ? 0.36 : 0.44) * clamp(1 + 1.5 * (skill - hold) + 0.8 * mass, 0.15, 3) * (this.fx(l.on, "handSpeed") / this.fx(l.by, "anchor")) / (n * l.luck);
       l.work += rate * DT;
       if (l.work < 1) continue;
       this.log("shed", l.on, l.by);
@@ -1107,7 +1107,7 @@ export class Football extends Stage {
     // Error grows with distance, with a rusher in his face and on the move.
     const keyFx: EffectKey = yds < 10 ? "aimShort" : yds < 20 ? "aimMedium" : "aimDeep";
     const heat = clamp((3 - gap) / 2, 0, 1);
-    const spread = (0.014 + 0.036 * (1 - acc)) * (1 + clamp((yds - 8) / 17, 0, 1.7)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
+    const spread = (0.014 + 0.036 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
     const s = len(vel);
     const err: V3 = [this.noise() * spread * s * 0.9, this.noise() * spread * s * 0.75, this.noise() * spread * s];
     const v = add(vel, err);
@@ -1228,7 +1228,7 @@ export class Football extends Stage {
     // Lower the shoulder when contact is coming anyway.
     const lower = near && best < 3.2;
     // Secure it first, then run.
-    const pace = this.facts.caught?.who === i && this.t - this.pickT < 0.5 ? 0.5 : 1;
+    const pace = this.facts.caught?.who === i && this.t - this.pickT < 0.55 ? 0.45 : 1;
     return { vel: [pick[0] * me.topSpeed * pace, pick[2] * me.topSpeed * pace], arms: "carry", crouch: lower ? 0.45 : 0.05, lean: lower ? 0.25 : left < 2 * YARD ? 0.3 : 0 };
   }
   protected threat(me: PlayerBody, within: number): boolean {
@@ -1442,8 +1442,23 @@ export class Football extends Stage {
       if (gap > 1.5) this.handsOn(it, b, b.part(P.chest), norm(flat(sub(b.com, me.com))));
       return it;
     }
+    // The last man between him and the goal line does not gamble: stay square in front, come down under control.
+    const dir = this.dirOf(c);
+    const front = (me.com[0] - him.com[0]) * dir;
+    if (gap > 2 && front > 1 && this.lastMan(i, c, front)) {
+      const left = clamp((front - 1.6) * 1.1, 0, me.topSpeed * 0.7);
+      const side = clamp((him.com[2] + him.comVel[2] * clamp(gap / 9, 0.1, 0.7) - me.com[2]) * 2.6, -me.topSpeed, me.topSpeed);
+      const back = clamp(him.comVel[0] * dir - 3.2 - 0.6 * front, 0, me.topSpeed * 0.8);
+      return { vel: [-dir * (left - back), side], face: atan2(him.com[0] - me.com[0], him.com[2] - me.com[2]), crouch: 0.25, arms: "ready" };
+    }
     const it = this.chaseDown(i, me, c);
     return gap > 2.6 ? this.around(i, it, c) : it;
+  }
+  private lastMan(i: number, c: number, front: number): boolean {
+    const dir = this.dirOf(c);
+    const [from, to] = i < 11 ? [0, 11] : [11, 22];
+    for (let k = from; k < to; k++) if (k !== i && !this.players[k].down && (this.players[k].com[0] - this.players[c].com[0]) * dir > front) return false;
+    return true;
   }
   protected reach(i: number, him: PlayerBody) {
     if (xz(him.com, this.players[i].com) < (this.heldBy(i).length ? 0.95 : 1.5)) this.after.set(i, him.id);
@@ -1523,7 +1538,7 @@ export class Football extends Stage {
     return (850 + 1250 * this.q(p.id, "tak") + 500 * this.q(p.id, "str")) * this.fx(p.id, "grip") * (1 - 0.15 * this.inp.weather.wet) * (this.heldBy(p.id).length ? 0.28 : 1);
   }
   protected loadOn(runner: PlayerBody, by: PlayerBody): number {
-    return 0.67 * clamp((1.3 - 0.45 * this.q(runner.id, "bcv") - 0.2 * this.q(runner.id, "str")) * (0.75 + 0.45 * this.q(by.id, "tak")) * clamp(this.pl[by.id].weightLb / this.pl[runner.id].weightLb, 0.7, 1.35), 0.35, 1.8) * (this.heldBy(by.id).length ? 0.35 : 1) / this.fx(runner.id, "balance");
+    return 0.67 * clamp((1.3 - 0.45 * this.q(runner.id, "bcv") - 0.2 * this.q(runner.id, "str")) * (0.75 + 0.45 * this.q(by.id, "tak")) * clamp(this.pl[by.id].weightLb / this.pl[runner.id].weightLb, 0.7, 1.35), 0.35, 1.8) * (this.heldBy(by.id).length ? 0.35 : 1) * (this.facts.caught?.who === runner.id ? 1.45 : 1) / this.fx(runner.id, "balance");
   }
 
   /** Anyone whose hands reach the ball may try to hold on to it. */

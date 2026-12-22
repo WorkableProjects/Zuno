@@ -275,8 +275,8 @@ function autoDepthIfAi(c: Career, teamId: number) {
 /** Cuts the cheapest-value veterans until a team is under the cap. */
 function fitUnderCap(c: Career, teamId: number) {
   let guard = 0;
-  while (capSpace(c, teamId) < 2 && guard++ < 30) {
-    const roster = teamPlayers(teamId, c.players).filter((p) => p.contract.years.length);
+  while (capSpace(c, teamId) < 2 && guard++ < 250) {
+    const roster = teamPlayers(teamId, c.players).filter((p) => p.contract.years.length && capHit(p) > 1);
     const worst = roster.sort((a, b) => ovr(a) / Math.max(1, capHit(a)) - ovr(b) / Math.max(1, capHit(b)))[0];
     if (!worst) break;
     // Trim the contract instead of cutting at league start.
@@ -1009,6 +1009,8 @@ function newSeason(c: Career) {
       cutPlayer(c, worst.id);
     }
     fillRoster(c, t.id, true);
+    // Nobody left worth cutting: the big deals are reworked.
+    if (capSpace(c, t.id) < 0) fitUnderCap(c, t.id);
   }
   const st = computeStandings(c.teams, c.schedule);
   const place: Record<number, number> = {};
