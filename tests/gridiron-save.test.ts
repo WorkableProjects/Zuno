@@ -76,7 +76,7 @@ describe("gridiron saves", () => {
     const c = make() as unknown as Record<string, unknown>;
     delete c.saveVersion;
     delete c.customPlays;
-    delete c.coachMode;
+    c.coachMode = false;
     delete c.log;
     delete c.deadCap;
     ls.data.set("zuno.gridiron.slot2", JSON.stringify(c));
@@ -85,7 +85,7 @@ describe("gridiron saves", () => {
     if (r.status !== "ok") return;
     expect(r.career.saveVersion).toBe(5);
     expect(r.career.customPlays).toEqual([]);
-    expect(r.career.coachMode).toBe(false);
+    expect(r.career).not.toHaveProperty("coachMode");
     expect(r.career.log).toEqual([]);
     expect(r.career.deadCap).toEqual({});
     expect(r.career.slot).toBe(2);

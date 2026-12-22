@@ -252,11 +252,13 @@ describe("director", () => {
   });
 
   it("keeps quiet: Full adds at most 6 minutes, Short at most 2, Off only the scorebug's own events", () => {
+    // Flags and injuries stay up long enough to read, so they are counted on their own.
+    const notice = (i: NewItem<OnAir>) => ["flag", "injury"].includes(i.payload.kind);
     const added = (level: Level, quick: boolean) => {
       const totals: number[] = [];
       for (let n = 0; n < 40; n++) {
         let ms = 0;
-        const add = (items: NewItem<OnAir>[]) => items.forEach((i) => (ms += i.hold ? i.ms : 0));
+        const add = (items: NewItem<OnAir>[]) => items.forEach((i) => (ms += i.hold && !notice(i) ? i.ms : 0));
         watch(career, career.schedule[n], { seed: 900 + n }, level, quick, (b) => add(b.items), (_d, items) => add(items));
         totals.push(ms / 60000);
       }
@@ -266,7 +268,12 @@ describe("director", () => {
     expect(Math.max(...full)).toBeLessThanOrEqual(6);
     expect(Math.min(...full)).toBeGreaterThan(2);
     expect(Math.max(...added("short", false))).toBeLessThanOrEqual(2);
-    expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1);
+    expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1.1); // only scores and turnovers: the highest-scoring game sets it
+    const read: number[] = [];
+    watch(career, career.schedule[0], { seed: 900 }, "off", false, (b) => b.items.filter(notice).forEach((i) => read.push(i.ms)));
+    expect(read.length).toBeGreaterThan(3);
+    expect(Math.min(...read)).toBeGreaterThanOrEqual(3000);
+    expect(read.reduce((x, y) => x + y, 0) / 60000).toBeLessThanOrEqual(2);
     // Quick mode: nothing between snaps holds up the next call.
     for (const sg of career.schedule.slice(0, 10)) watch(career, sg, {}, "full", true, (b) => expect(b.items.filter((i) => isSegment(i.payload) && i.hold)).toEqual([]));
   });

@@ -1,5 +1,5 @@
 /** Test it: the drawn play in the real engine, many times, with the numbers and one run to watch. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DEF_CATALOG, OFF_CATALOG, TRICK_CATALOG, type DefCallEx } from "../gmPlayCatalog";
 import type { Career } from "../gmTypes";
 import type { PlayPlan } from "../sim/plan/types";
@@ -7,6 +7,9 @@ import type { Played } from "../sim/play/run";
 import { planOf } from "./pickList";
 import { filmRun, inputFor, report, runTest, type TestRun, type TestSetup } from "./testPlay";
 import { TopView } from "./TopView";
+
+/** The 3D field is heavy, so it is fetched the first time a run is watched on it. */
+const Run3D = lazy(() => import("./Run3D"));
 
 export interface TestPanelProps {
   unit: "offense" | "defense";
@@ -25,6 +28,8 @@ export function TestPanel({ unit, plan, def, career, blocked }: TestPanelProps) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [film, setFilm] = useState<{ played: Played; plan: PlayPlan; ballY: number; seed: number } | null>(null);
+  const [flat, setFlat] = useState(false);
+  const [no3D, setNo3D] = useState(false);
   const [loading, setLoading] = useState<number | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const filmStop = useRef<(() => void) | null>(null);
@@ -113,7 +118,14 @@ export function TestPanel({ unit, plan, def, career, blocked }: TestPanelProps) 
           <div className="gp-watch">
             {picks.map(([l, x]) => x && <button key={l} type="button" className="gp-tool" aria-pressed={film?.seed === x.seed} disabled={loading !== null} onClick={() => void watch(x.seed)}>{loading === x.seed ? "Loading" : `${l}, ${whole(x.yards)}`}</button>)}
           </div>
-          {film && <TopView key={film.seed} played={film.played} plan={film.plan} ballY={film.ballY} />}
+          {film && career && !no3D && (
+            <div className="gp-watch" role="group" aria-label="How to watch">
+              <button type="button" className="gp-tool" aria-pressed={!flat} onClick={() => setFlat(false)}>On the 3D field</button>
+              <button type="button" className="gp-tool" aria-pressed={flat} onClick={() => setFlat(true)}>From above</button>
+            </div>
+          )}
+          {film && (!career || flat || no3D) && <TopView key={film.seed} played={film.played} plan={film.plan} ballY={film.ballY} />}
+          {film && career && !flat && !no3D && <Suspense fallback={<p className="gp-note-line" role="status">Loading the field</p>}><Run3D key={film.seed} played={film.played} plan={film.plan} ballY={film.ballY} seed={film.seed} career={career} mine={unit} onLost={() => setNo3D(true)} /></Suspense>}
         </div>
       )}
     </div>

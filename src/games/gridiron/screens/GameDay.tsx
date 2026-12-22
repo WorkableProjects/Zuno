@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { FastForward, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
+import { FastForward, Headset, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
 import { defKey } from "../gmPlayCatalog";
 import { HALFTIME_LABELS, halftimeChanges, halftimePlan } from "../gmAuto";
@@ -14,7 +14,7 @@ import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
 import { THEME_IDS, themeName, type ThemeSetting } from "../broadcast/themes";
 import "../broadcast/gameday.css";
-import { useGameFlow, type GameFlow } from "../broadcast/useGameFlow";
+import { useGameFlow, type GameFlow, type Sim } from "../broadcast/useGameFlow";
 import type { View } from "../broadcast/view";
 import { trickSetup } from "../plays/trickCalls";
 import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/coach";
@@ -77,6 +77,11 @@ export function GameDay({ game, userSide, onDone }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
       const k = flow.current;
+      if (k.sim) {
+        // The game is stopped. Its own buttons take Enter and Space.
+        if (e.key === "Escape") k.resume();
+        return;
+      }
       const el = e.target as HTMLElement | null;
       const key = e.key.toLowerCase();
       const showing = isSegment(k.air.active?.payload);
@@ -100,7 +105,6 @@ export function GameDay({ game, userSide, onDone }: Props) {
         setShowKeys(false);
         setShowView(false);
         setDrawer(false);
-        k.setConfirmEnd(false);
       } else if (/^[1-4]$/.test(e.key) && k.status !== "await") {
         if (k.replaying) {
           const v = [0.25, 0.5, 1][Number(e.key) - 1];
@@ -122,10 +126,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const segment = air.active && isSegment(air.active.payload) ? air.active.payload : null;
   const event = air.active && !isSegment(air.active.payload) ? (air.active as Parameters<typeof Scorebug>[0]["event"]) : null;
   const pregame = f.pregame;
-  const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && f.needsUser(decision);
+  const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
   const quiet = !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
-  const stripOpen = awake || f.paused || showKeys || showView || f.confirmEnd;
+  const stripOpen = awake || f.paused || showKeys || showView;
 
   return (
     <div className="gr-gameday gd" data-status={status} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || undefined} style={themeVars(theme)}>
@@ -137,7 +141,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
-        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && status !== "final" && (
+        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !f.sim && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"
@@ -156,6 +160,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
+          {f.flagUp && !replaying && !reviewing && !f.sim && <div className="gd-tag" data-kind="flag"><strong>Flag</strong><span>Flag on the play</span></div>}
           {quiet && !reviewing && (
             <div className="gd-caption">
               {f.animDone && f.cmt && f.commentOn ? (
@@ -173,7 +178,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
               <button type="button" className="btn btn-primary" onClick={f.backToLive}>Back to live</button>
             </div>
           )}
-          {status === "between" && !replaying && (
+          {f.coaching && f.staffCalls && !pregame && !segment && !f.sim && status !== "final" && (
+            <button type="button" className="gd-staff" onClick={() => f.setStaffCalls(false)}><Headset size={16} aria-hidden="true" /><span>Coordinators are calling</span><strong>Call the plays myself</strong></button>
+          )}
+          {status === "between" && !replaying && !f.sim && (
             <div className="gd-next">
               <button type="button" className="btn btn-primary" onClick={f.nextSnap} autoFocus>
                 Next snap <kbd className="gr-kbd">N</kbd>
@@ -192,6 +200,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               fourthGo={f.fourthGo}
               onFourthGo={f.setFourthGo}
               onCall={f.runStep}
+              onStaff={() => f.setStaffCalls(true)}
               onTimeout={f.callTimeout}
               timeoutArmed={f.timeoutArmed}
               canTimeout={f.canTimeout}
@@ -206,6 +215,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
           <Controls f={f} g={g} userSide={userSide} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
           <button type="button" className="gd-handle" onClick={wake} hidden={stripOpen} tabIndex={-1} aria-hidden="true"><SlidersHorizontal size={18} aria-hidden="true" /></button>
         </div>
+
+        {f.sim && <SimCard f={f} sim={f.sim} />}
 
         <Scorebug
           bug={f.bug}
@@ -273,6 +284,32 @@ export function GameDay({ game, userSide, onDone }: Props) {
   );
 }
 
+/** The game is stopped while it is skipped ahead: the question first, then the plays going by, then what happened. */
+function SimCard({ f, sim }: { f: GameFlow; sim: Sim }) {
+  const { g } = f;
+  const to = sim.until === "end" ? "the final whistle" : `the end of the ${sim.until}`;
+  const title = sim.stage === "ask" ? "Skip to the end of the game?" : sim.stage === "run" ? `Skipping to ${to}` : sim.text;
+  return (
+    <div className="gd-sim" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="gd-sim-card" data-stage={sim.stage}>
+        <h2>{title}</h2>
+        <p className="gd-sim-score num"><span>{g.away.abbr} <b>{sim.score[1]}</b></span><span>{g.home.abbr} <b>{sim.score[0]}</b></span><span>{quarterText(sim.quarter)} {clockText(sim.clock)}</span></p>
+        {sim.stage === "ask" ? (
+          <>
+            <p>Your coordinators play out the rest. You can't come back to this point.</p>
+            <div className="gd-sim-do"><button type="button" className="btn btn-primary" autoFocus onClick={() => f.skip("end")}>Skip to the end</button><button type="button" className="btn btn-quiet" onClick={f.resume}>Keep playing</button></div>
+          </>
+        ) : sim.stage === "run" ? <p className="gd-sim-play">{sim.text}</p> : (
+          <>
+            {sim.news.length > 0 && <ul>{sim.news.map((x) => <li key={x}>{x}</li>)}</ul>}
+            <div className="gd-sim-do"><button type="button" className="btn btn-primary" autoFocus onClick={f.resume}>Continue</button></div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
 function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; g: GameState; userSide: 0 | 1 | null; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
   const { paused, status, replaying, simBlocked, settings } = f;
@@ -297,16 +334,17 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
           <button type="button" className="btn btn-quiet" onClick={() => f.skip("quarter")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this quarter"}>
             <FastForward size={16} aria-hidden="true" /> Quarter
           </button>
-          {f.confirmEnd ? (
-            <button type="button" className="btn btn-danger" onClick={() => f.skip("end")} onBlur={() => f.setConfirmEnd(false)} autoFocus>
-              Sim to the end?
-            </button>
-          ) : (
-            <button type="button" className="btn btn-quiet" onClick={() => f.setConfirmEnd(true)} disabled={!!simBlocked} title={simBlocked || "Simulate the rest of the game"}>
-              End
-            </button>
-          )}
+          <button type="button" className="btn btn-quiet" onClick={() => f.skip("end")} disabled={!!simBlocked} title={simBlocked || "Simulate the rest of the game"}>
+            End
+          </button>
         </div>
+        {f.coaching && (
+          <div className="gd-group" role="group" aria-label="Who calls the plays">
+            <button type="button" className={`btn btn-quiet${f.staffCalls ? " is-on" : ""}`} aria-pressed={f.staffCalls} onClick={() => f.setStaffCalls(!f.staffCalls)} disabled={status === "final"} title={f.staffCalls ? "Call the plays yourself again" : "Your coordinators call every play until you take over again"}>
+              <Headset size={16} aria-hidden="true" /> {f.staffCalls ? "Coordinators calling" : "Coordinators"}
+            </button>
+          </div>
+        )}
         <div className="gd-group" role="group" aria-label="Review">
           <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? f.backToLive : f.replay} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
             <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
@@ -382,9 +420,9 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
   );
 }
 
-function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, onCall, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, storageKey, ballY }: {
+function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, storageKey, ballY }: {
   g: GameState; d: Decision; sit: Sit; userSide: 0 | 1; clock: number; clockOn: boolean; onClockOn: (b: boolean) => void; fourthGo: boolean; onFourthGo: (b: boolean) => void;
-  onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
+  onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
   offPlays: ReturnType<typeof getOffensivePlays>; defPlays: ReturnType<typeof getDefensivePlays>; storageKey: string; ballY: number;
 }) {
   const me = userSide === 0 ? g.home : g.away;
@@ -435,6 +473,9 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
           </label>
         )}
         {d.kind === "play" && clockOn && <span className={`gr-playclock${clock <= 5 ? " is-low" : ""}`} role="timer" aria-label={`Play clock, ${Math.max(0, clock)} seconds`}>{Math.max(0, clock)}</span>}
+        <button type="button" className="btn btn-quiet" onClick={onStaff} title="Your coordinators call every play until you take over again">
+          <Headset size={16} aria-hidden="true" /> Let coordinators call
+        </button>
         <button type="button" className={`btn btn-quiet${timeoutArmed ? " is-on" : ""}`} onClick={onTimeout} disabled={!canTimeout} aria-pressed={timeoutArmed} title="T">
           <Timer size={16} aria-hidden="true" /> {timeoutArmed ? "Timeout set" : `Timeout (${g.timeouts[userSide]})`}
         </button>

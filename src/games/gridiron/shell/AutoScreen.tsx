@@ -1,8 +1,8 @@
 /** Who does each job at the club, and the plans the staff bring you. The same editor is used in a career and while starting one. */
 import { useContext, useMemo, useState } from "react";
 import {
-  approve, AUTO_PRESETS, autoOf, autoPresetOf, CLUB_JOBS, decline, GAME_JOBS, JOB_LABEL, LEVEL_LABEL, levelsOf, proposals, setAuto, settle, STAFF_FROM,
-  type AutoJob, type AutoJobs, type AutoLevel, type ClubJob,
+  approve, AUTO_PRESETS, autoOf, autoPresetOf, CLUB_JOBS, decline, JOB_LABEL, LEVEL_LABEL, LEVELS, proposals, setAuto, settle, STAFF_FROM,
+  type AutoJobs, type AutoLevel, type ClubJob,
 } from "../gmAuto";
 import { gmUi } from "../gmUiSfx";
 import { RevCtx, useGm } from "../screens/ui";
@@ -11,17 +11,15 @@ import { Btn, Choice, Empty, Slab, Title } from "./parts";
 import { plural } from "./selectors";
 import "./auto.css";
 
-const NOTE: Record<AutoJob, string> = {
+const NOTE: Record<ClubJob, string> = {
   depth: "Who starts and who backs up", injuries: "Injured reserve and tired players", upgrades: "Where growth points go", practice: "Weekly focus and intensity", plan: "Run, pass, blitz and tempo for the next opponent",
   schemes: "Checked in camp and in week 1", press: "Reporters, captains and unhappy players",
   contracts: "Re-signing, holdouts and the franchise tag", roster: "Roster limit, salary cap and practice squad", freeagency: "Signings, rookies and filling gaps", offers: "Answers when other clubs call", trades: "Looks for one upgrade every few weeks",
   scouting: "Where scouting trips go", draft: "Your picks on draft night", staff: "Better coaches in the offseason",
-  offense: "Every snap with the ball", defense: "Every snap without it", fourth: "Go, punt or kick", tries: "Extra point or two", kickoffs: "Deep or onside when you trail", timeouts: "When to stop the clock", challenges: "When to throw the flag", halftime: "Plan changes for the second half",
 };
-const GROUPS: Array<{ title: string; note: string; jobs: readonly AutoJob[] }> = [
+const GROUPS: Array<{ title: string; note: string; jobs: readonly ClubJob[] }> = [
   { title: "Coaching", note: "The team you have, week to week.", jobs: ["depth", "injuries", "upgrades", "practice", "plan", "schemes", "press"] },
   { title: "Front office", note: "Who is on the team, and what they cost.", jobs: ["contracts", "roster", "freeagency", "offers", "trades", "scouting", "draft", "staff"] },
-  { title: "On game day", note: "Your staff's advice still shows on the calls you keep. Penalties are always accepted or declined for you.", jobs: GAME_JOBS },
 ];
 
 export function AutoPresets({ jobs, onChange }: { jobs: AutoJobs; onChange: (jobs: AutoJobs) => void }) {
@@ -48,15 +46,14 @@ export function AutoJobsEditor({ jobs, onChange }: { jobs: AutoJobs; onChange: (
     <>
       {GROUPS.map((g) => {
         const same = g.jobs.every((j) => jobs[j] === jobs[g.jobs[0]]) ? jobs[g.jobs[0]] : null;
-        const levels = levelsOf(g.jobs[0]);
         return (
-          <Slab key={g.title} title={g.title} aside={<div className="ga-all" role="group" aria-label={`Set all of ${g.title.toLowerCase()}`}><span className="gx-dim">Set all</span>{levels.map((l) => <Btn key={l} small look="quiet" disabled={same === l} onClick={() => onChange({ ...jobs, ...Object.fromEntries(g.jobs.map((j) => [j, l])) })}>{LEVEL_LABEL[l]}</Btn>)}</div>}>
+          <Slab key={g.title} title={g.title} aside={<div className="ga-all" role="group" aria-label={`Set all of ${g.title.toLowerCase()}`}><span className="gx-dim">Set all</span>{LEVELS.map((l) => <Btn key={l} small look="quiet" disabled={same === l} onClick={() => onChange({ ...jobs, ...Object.fromEntries(g.jobs.map((j) => [j, l])) })}>{LEVEL_LABEL[l]}</Btn>)}</div>}>
             <p className="gx-dim ga-note">{g.note}</p>
             <ul className="ga-jobs">
               {g.jobs.map((j) => (
                 <li key={j}>
                   <p><b>{JOB_LABEL[j]}</b><span className="gx-dim">{NOTE[j]}</span></p>
-                  <Choice<AutoLevel> small label={JOB_LABEL[j]} value={jobs[j]} options={levelsOf(j).map((l) => [l, LEVEL_LABEL[l]] as const)} onChange={(l) => onChange({ ...jobs, [j]: l })} />
+                  <Choice<AutoLevel> small label={JOB_LABEL[j]} value={jobs[j]} options={LEVELS.map((l) => [l, LEVEL_LABEL[l]] as const)} onChange={(l) => onChange({ ...jobs, [j]: l })} />
                 </li>
               ))}
             </ul>
@@ -74,7 +71,7 @@ export function AutoSetup({ jobs, onChange }: { jobs: AutoJobs; onChange: (jobs:
     <section className="ga-setup" aria-labelledby="ga-setup-t">
       <header><h2 id="ga-setup-t">What do you want to run?</h2><Btn small look="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Customize"}</Btn></header>
       <AutoPresets jobs={jobs} onChange={onChange} />
-      <p className="gx-dim" aria-live="polite">{autoPresetOf(jobs) === null ? "Your own mix. " : ""}You can change this any time under Coach, Jobs.</p>
+      <p className="gx-dim" aria-live="polite">{autoPresetOf(jobs) === null ? "Your own mix. " : ""}You can change this any time under Coach, Jobs. You call the plays in every game you coach, and can hand them to your coordinators during the game.</p>
       {open && <div className="ga-setup-jobs"><AutoJobsEditor jobs={jobs} onChange={onChange} /></div>}
     </section>
   );

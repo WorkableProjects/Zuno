@@ -88,6 +88,7 @@ export function trickSetup(play: Pick<OffPlayDef, "id" | "trick">, calls: readon
     case "punt": return s.down === 4 && s.dist <= 3 && s.ballOn >= 35 ? out(1, "They are setting up a return.") : out(0.1, "Fourth and short, once they expect a punt.");
     case "field goal": return s.down === 4 && s.dist <= 6 && s.ballOn >= 65 ? out(1, "They expect the kick.") : out(0.1, "Fourth down, inside field goal range.");
     case "spike": return late && s.clock <= 60 && s.ballOn >= 70 && s.diff <= 0 ? out(1, "They think you are stopping the clock.") : out(0.1, "Final minute, clock running, near the end zone.");
+    case "kneel": return late && s.clock <= 40 && s.ballOn >= 20 && s.ballOn <= 75 ? out(1, "They think you are happy to run it out.") : out(0.1, "The last seconds of a half, when a kneel makes sense.");
     default: return out(0.5, play.trick?.setup ?? "Best when the defense has settled into a habit.", true);
   }
 }

@@ -1,5 +1,6 @@
 /**
- * The scorebug: one small floating bar with the score, clock, down and spot. Bigger moments open out of it.
+ * The scorebug: two leaning decks. The clubs meet in the middle of the top one; the clock, down and spot run below.
+ * Bigger moments open out of it.
  */
 import { useEffect, useState, type CSSProperties } from "react";
 import type { Team } from "../gmTypes";
@@ -56,6 +57,11 @@ function useReveal(item: QItem<BugEvent> | null, truth: [number, number]): { sco
   return { score: shownScore(truth, item?.payload ?? null, out ? 1 : 0), scored: out ? item.payload.side : null };
 }
 
+/** Three arrowheads that run across a plate: the ball has moved, or the chains have. */
+const Chevrons = ({ className }: { className: string }) => (
+  <svg className={`bug-chev ${className}`} viewBox="0 0 90 40" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{[0, 26, 52].map((x) => <path key={x} d={`M${x} 0h14l14 20-14 20h-14l14-20z`} />)}</svg>
+);
+
 interface Props {
   bug: BugState;
   /** [home, away] */
@@ -77,17 +83,25 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
   const inline = e?.size === "inline" ? e : null;
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);
   const poss = bug.teams[0].hasBall ? 0 : bug.teams[1].hasBall ? 1 : null;
+  // Each club reads from the outside in: timeouts, crest, name and record, then the score against the other one's.
   const team = (s: 0 | 1) => {
     const t = bug.teams[s];
     const mine = inline && inline.side === s && (inline.kind === "timeout" || inline.kind === "takeover" || inline.kind === "lead");
+    const ball = poss === s;
     return (
-      <div className={`bug-team ${s === 0 ? "is-home" : "is-away"}${mine ? " is-lit" : scored === s ? " is-scored" : ""}${poss === s ? " has-ball" : ""}`} style={panelVars(colors[s])}>
-        <span className="bug-crest"><TeamLogo team={teams[s]} size={30} /></span>
-        <span className="bug-id">
-          <span className="bug-name">{t.abbr}</span>
-          <span className="bug-to">{Array.from({ length: bug.timeoutMarks }, (_, i) => <i key={i} className={i < t.timeouts ? "on" : ""} />)}</span>
+      <div className={`bug-team ${s === 0 ? "is-home" : "is-away"}${mine ? " is-lit" : scored === s ? " is-scored" : ""}${ball ? " has-ball" : ""}`} style={panelVars(colors[s])}>
+        <span className="bug-to">{Array.from({ length: bug.timeoutMarks }, (_, i) => <i key={i} className={i < t.timeouts ? "on" : ""} />)}</span>
+        <span className="bug-slab">
+          {ball && <Chevrons key="ball" className="bug-arrive" />}
+          <span className="bug-crest"><span className="bug-up"><TeamLogo team={teams[s]} size={42} /></span></span>
+          <span className="bug-id bug-up">
+            <span className="bug-name">{t.abbr}</span>
+            <span className="bug-rec">{t.record}</span>
+          </span>
+          <span className="bug-score bug-up" key={`${s}-${score[s]}`}><Roll text={String(score[s])} /><i className="bug-ball" /></span>
+          <i className="bug-shine" />
         </span>
-        <span className="bug-score"><Roll text={String(score[s])} /></span>
+        {ball && <i className="bug-frame" />}
       </div>
     );
   };
@@ -110,18 +124,19 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
       <div className="bug-body" aria-hidden="true">
         {ROUND_TAB[theme.id] && <span className="bug-round">{ROUND_TAB[theme.id]}</span>}
         {theme.id === "christmas" && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}
-        <div className="bug-row">
-          <div className="bug-teams">
-            {team(1)}
-            {team(0)}
-          </div>
+        <div className="bug-deck">
+          {team(1)}
+          {team(0)}
+        </div>
+        <div className="bug-strip">
           <div className="bug-clock">
-            <span className="bug-q" key={bug.period}>{bug.period}</span>
-            {!bug.final && <span className="bug-time"><Roll text={bug.clock} /></span>}
-            <span className={`bug-pc${bug.playClockLow ? " is-low" : ""}`} data-on={bug.playClock !== null || undefined}>{bug.playClock !== null ? <Roll text={String(bug.playClock)} /> : null}</span>
+            <span className="bug-q bug-up" key={bug.period}>{bug.period}</span>
+            {!bug.final && <span className="bug-time bug-up"><Roll text={bug.clock} /></span>}
+            <span className={`bug-pc${bug.playClockLow ? " is-low" : ""}`} data-on={bug.playClock !== null || undefined}><span className="bug-up">{bug.playClock !== null ? <Roll text={String(bug.playClock)} /> : null}</span></span>
           </div>
           <div className="bug-down" data-tone={inline ? inline.kind : undefined}>
-            <span className="bug-dd" key={inline ? `e${event!.id}` : bug.down}>
+            {(inline?.kind === "first-down" || inline?.kind === "red-zone") && <Chevrons key={event!.id} className="bug-gain" />}
+            <span className="bug-dd bug-up" key={inline ? `e${event!.id}` : bug.down}>
               {inline ? (
                 <><strong>{inline.title}</strong>{inline.detail && <small>{inline.detail}</small>}</>
               ) : bug.final ? <strong>Final</strong> : /&/.test(bug.down) ? (
@@ -129,9 +144,7 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
               ) : <strong>{bug.down}</strong>}
             </span>
           </div>
-          <div className="bug-spot" data-dir={bug.spot ? bug.dir : undefined}>
-            {bug.spot ? <><i className="bug-arrow" /><span key={bug.spot}>{bug.spot}</span></> : null}
-          </div>
+          {bug.spot && <div className="bug-spot" data-dir={bug.dir}><span className="bug-up"><i className="bug-arrow" /><span key={bug.spot}>{bug.spot}</span></span></div>}
         </div>
       </div>
     </section>

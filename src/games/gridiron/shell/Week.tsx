@@ -2,7 +2,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, UserCog } from "lucide-react";
 import { playThrough, pressConference, PRESS_CHOICES, severityOf, toggleIR, userTeam } from "../gmCareer";
-import { callsPlays, setCalls } from "../gmAuto";
 import { teamRating } from "../gmLeague";
 import { counter, openNegotiation } from "../gmNegotiate";
 import { fullName } from "../gmPlayers";
@@ -220,7 +219,6 @@ export function GamePlan() {
         </Slab>
         <div className="gx-stack">
           <Slab title="Two-point conversions"><Choice label="Two-point policy" value={t.plan.twoPoint} options={[["Never", "Never"], ["Situational", "By the chart"], ["Always", "Always"]]} onChange={(v) => { t.plan.twoPoint = v; update(); }} /></Slab>
-          <Slab title="Who calls the plays"><Choice label="Play calling on game day" value={callsPlays(c) ? "on" : "off"} options={[["on", "I call the plays"], ["off", "Coordinators call"]]} onChange={(v) => { setCalls(c, v === "on"); update(); }} /></Slab>
           <Slab title="What you are working with"><div className="gx-trio">{([["Offense", r.off], ["Defense", r.def], ["Special teams", r.st]] as const).map(([l, v]) => <div key={l}><Rating value={v} big /><span>{l}</span></div>)}</div></Slab>
         </div>
       </div>

@@ -6,7 +6,7 @@ import { gameSeed } from "../../gmCareer";
 import { createGame, step, type GameState, type PlayRecord } from "../../gmEngine";
 import { buildNextScript } from "../../gmPlayScript";
 import type { Career, PlayScript, ScheduledGame } from "../../gmTypes";
-import { eventItem, eventsFor } from "../bugEvents";
+import { eventItem, eventsFor, injuryEvents } from "../bugEvents";
 import { nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "../bugState";
 import { afterPlay, finalShow, halftime, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, type OnAir, type Show } from "../director";
 import type { NewItem } from "../eventQueue";
@@ -55,7 +55,7 @@ export function watch(career: Career, sg: ScheduledGame, over: Partial<Parameter
     const out = afterPlay({ show, level, quick, view, rec: r, at, to, memory, inDoubt: !!g.review, script });
     memory = out.memory;
     seen = to;
-    on({ g, before, r, at, to, vBefore, view, items: [...eventsFor(r, at, to, view).map((e) => eventItem(e)), ...out.items] });
+    on({ g, before, r, at, to, vBefore, view, items: [...[...eventsFor(r, at, to, view), ...injuryEvents(view.injuries.slice(vBefore.injuries.length), view)].map((e) => eventItem(e)), ...out.items] });
   }
   onBreak?.(99, finalShow(show, view, seenLive(g), playerOfTheGame(g), level), view, seenLive(g));
   return { g, view, show };

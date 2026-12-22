@@ -108,6 +108,8 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   const x = end === null ? (dir > 0 ? 10 + (rec.after?.ballOn ?? 50) : 110 - (rec.after?.ballOn ?? 50)) : dir > 0 ? 10 + end : 110 - end;
   const sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
   const plan: PlayPlan = snap.plan;
+  // A league that does not call it does not see it either.
+  if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
     rec, played, heat: warm(g, rec, played),
     film: { key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },

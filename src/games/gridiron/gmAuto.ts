@@ -19,11 +19,8 @@ import { DEF_BASES, OFF_SCHEMES, STAFF_ROLES, type Career, type Coverage, type G
 export type AutoLevel = "me" | "ask" | "computer";
 /** Club jobs in the order the staff do them: money first, the lineup last. */
 export const CLUB_JOBS = ["staff", "schemes", "contracts", "offers", "trades", "draft", "roster", "freeagency", "injuries", "upgrades", "practice", "plan", "press", "scouting", "depth"] as const;
-export const GAME_JOBS = ["offense", "defense", "fourth", "tries", "kickoffs", "timeouts", "challenges", "halftime"] as const;
 export type ClubJob = (typeof CLUB_JOBS)[number];
-export type GameJob = (typeof GAME_JOBS)[number];
-export type AutoJob = ClubJob | GameJob;
-export type AutoJobs = Record<AutoJob, AutoLevel>;
+export type AutoJobs = Record<ClubJob, AutoLevel>;
 export interface AutoState {
   jobs: AutoJobs;
   /** Plans turned down this week. */
@@ -32,72 +29,40 @@ export interface AutoState {
   sought?: string;
 }
 
-export const ALL_JOBS: readonly AutoJob[] = [...CLUB_JOBS, ...GAME_JOBS];
-export const isGameJob = (j: AutoJob): j is GameJob => (GAME_JOBS as readonly string[]).includes(j);
 export const LEVEL_LABEL: Record<AutoLevel, string> = { me: "Me", ask: "Ask me", computer: "Computer" };
-export const levelsOf = (j: AutoJob): AutoLevel[] => (isGameJob(j) ? ["me", "computer"] : ["me", "ask", "computer"]);
+export const LEVELS: readonly AutoLevel[] = ["me", "ask", "computer"];
 
-const jobs = (club: AutoLevel | Partial<Record<ClubJob, AutoLevel>>, game: "me" | "computer"): AutoJobs =>
-  Object.fromEntries(ALL_JOBS.map((j) => [j, isGameJob(j) ? game : typeof club === "string" ? club : club[j] ?? "me"])) as AutoJobs;
+const jobs = (club: AutoLevel | Partial<Record<ClubJob, AutoLevel>>): AutoJobs =>
+  Object.fromEntries(CLUB_JOBS.map((j) => [j, typeof club === "string" ? club : club[j] ?? "me"])) as AutoJobs;
 const OFFICE = ["staff", "contracts", "offers", "trades", "draft", "roster", "freeagency", "scouting"] as const;
 const COACHING = ["schemes", "injuries", "upgrades", "practice", "plan", "press", "depth"] as const;
 const all = (list: readonly ClubJob[]) => Object.fromEntries(list.map((j) => [j, "computer"])) as Partial<Record<ClubJob, AutoLevel>>;
 
 export const AUTO_PRESETS: Array<{ id: string; name: string; note: string; jobs: AutoJobs }> = [
-  { id: "all", name: "Play everything", note: "Every decision is yours.", jobs: jobs("me", "me") },
-  { id: "ask", name: "Approve plans", note: "Your staff write the plans. You say yes or no, and call the games.", jobs: jobs("ask", "me") },
-  { id: "coach", name: "Coach only", note: "You run the team and the games. The computer runs the front office.", jobs: jobs(all(OFFICE), "me") },
-  { id: "gm", name: "GM only", note: "You build the roster. The computer coaches it.", jobs: jobs(all(COACHING), "computer") },
-  { id: "watch", name: "Just watch", note: "The computer runs the club. You can take any job back.", jobs: jobs("computer", "computer") },
+  { id: "all", name: "Play everything", note: "Every decision is yours.", jobs: jobs("me") },
+  { id: "ask", name: "Approve plans", note: "Your staff write the plans. You say yes or no.", jobs: jobs("ask") },
+  { id: "coach", name: "Coach only", note: "You run the team. The computer runs the front office.", jobs: jobs(all(OFFICE)) },
+  { id: "gm", name: "GM only", note: "You build the roster. The computer handles the lineup, practice and game plan.", jobs: jobs(all(COACHING)) },
+  { id: "watch", name: "Just watch", note: "The computer runs the club. You can take any job back.", jobs: jobs("computer") },
 ];
 export const DEFAULT_JOBS: AutoJobs = AUTO_PRESETS[0].jobs;
-export const autoPresetOf = (a: AutoJobs): string | null => AUTO_PRESETS.find((p) => ALL_JOBS.every((j) => p.jobs[j] === a[j]))?.id ?? null;
+export const autoPresetOf = (a: AutoJobs): string | null => AUTO_PRESETS.find((p) => CLUB_JOBS.every((j) => p.jobs[j] === a[j]))?.id ?? null;
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 /** Repairs whatever a save holds. Anything missing or unknown is yours to do. */
 export function validateAuto(value?: unknown): AutoState {
   const v = isObj(value) ? value : {};
   const have = isObj(v.jobs) ? v.jobs : {};
-  const out: AutoState = { jobs: Object.fromEntries(ALL_JOBS.map((j) => [j, levelsOf(j).find((l) => l === have[j]) ?? "me"])) as AutoJobs };
+  const out: AutoState = { jobs: Object.fromEntries(CLUB_JOBS.map((j) => [j, LEVELS.find((l) => l === have[j]) ?? "me"])) as AutoJobs };
   if (isObj(v.skip) && typeof v.skip.key === "string" && Array.isArray(v.skip.jobs)) out.skip = { key: v.skip.key, jobs: CLUB_JOBS.filter((j) => (v.skip as { jobs: unknown[] }).jobs.includes(j)) };
   if (typeof v.sought === "string") out.sought = v.sought;
   return out;
 }
 
-/** Who does what now. With the older "Coordinators call" switch on, every call in a game is theirs. */
-export function autoOf(c: Career): AutoJobs {
-  const { jobs: a } = validateAuto(c.auto);
-  if (!c.coachMode) for (const j of GAME_JOBS) a[j] = "computer";
-  return a;
-}
+/** Who does each job at the club. Who calls the plays is not one of them: that is decided inside the game. */
+export const autoOf = (c: Career): AutoJobs => validateAuto(c.auto).jobs;
 export function setAuto(c: Career, next: AutoJobs) {
   c.auto = validateAuto({ ...c.auto, jobs: next });
-  c.coachMode = GAME_JOBS.some((j) => c.auto!.jobs[j] === "me");
-}
-/** The game plan's own switch: you call plays, or your coordinators do. */
-export function setCalls(c: Career, mine: boolean) {
-  c.coachMode = mine;
-  if (!mine || !c.auto || callsPlays(c)) return;
-  const { jobs: a } = c.auto;
-  const take: readonly GameJob[] = GAME_JOBS.every((j) => a[j] === "computer") ? GAME_JOBS : ["offense", "defense"];
-  for (const j of take) a[j] = "me";
-}
-/** You pick the plays on at least one side of the ball. */
-export function callsPlays(c: Career): boolean {
-  const a = autoOf(c);
-  return a.offense === "me" || a.defense === "me";
-}
-/** Who does what in a game you chose to coach. With every call given away it would be the same as watching, so for that game they are all yours. */
-export function coachJobs(c: Career): AutoJobs {
-  const a = autoOf(c);
-  if (GAME_JOBS.every((j) => a[j] === "computer")) for (const j of GAME_JOBS) a[j] = "me";
-  return a;
-}
-/** One line on who calls the game, for the Coach button. */
-export function callsNote(c: Career): string {
-  const a = coachJobs(c), mine = GAME_JOBS.filter((j) => a[j] === "me");
-  if (mine.length === GAME_JOBS.length) return "You call every play";
-  return a.offense === "me" && a.defense === "me" ? "You call the plays, your staff do the rest" : a.offense === "me" ? "You call the offense" : a.defense === "me" ? "You call the defense" : "Your coordinators call the plays, you make the big decisions";
 }
 
 const weekKey = (c: Career) => `${c.year}:${c.phase}:${c.week}`;
@@ -455,10 +420,9 @@ const WORK: Record<ClubJob, Work> = { staff, schemes, contracts, offers, trades,
 // ---------------------------------------------------------------------------
 // Running them
 
-export const JOB_LABEL: Record<AutoJob, string> = {
+export const JOB_LABEL: Record<ClubJob, string> = {
   depth: "Depth chart", injuries: "Injuries", upgrades: "Upgrades", practice: "Practice", plan: "Game plan", schemes: "Schemes", press: "Press and locker room",
   contracts: "Contracts", roster: "Cuts and roster", freeagency: "Free agency", offers: "Trade offers", trades: "Seeking trades", scouting: "Scouting", draft: "Draft picks", staff: "Staff hiring",
-  offense: "Offensive plays", defense: "Defensive plays", fourth: "Fourth downs", tries: "After touchdowns", kickoffs: "Late kickoffs", timeouts: "Timeouts", challenges: "Challenges", halftime: "Halftime changes",
 };
 export const STAFF_FROM = "Your staff";
 

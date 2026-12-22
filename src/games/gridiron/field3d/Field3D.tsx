@@ -113,7 +113,14 @@ export function Field3D(p: Field3DProps) {
     s.renderer.setAnimationLoop((now) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      frame(dt);
+      try {
+        frame(dt);
+      } catch (e) {
+        // A picture that cannot be drawn must not stop the game: the flat view carries on from here.
+        console.error("The 3D field stopped:", e);
+        s.renderer.setAnimationLoop(null);
+        props.current.onLost?.(run.current.t);
+      }
     });
     return () => {
       gone = true;
@@ -202,6 +209,10 @@ export function Field3D(p: Field3DProps) {
     s.render({ eye: [60 * YARD + Math.sin(a) * 34, 13, 26 + Math.cos(a) * 40], target: [60 * YARD, 1, 24.4], fov: 42 }, dt);
   };
 
+  // Between plays the last one is over, even when it was skipped halfway: it must not play on under the next call.
+  useEffect(() => {
+    if (p.hold && player.current?.film) run.current = { t: player.current.length, fired: 1e9, cued: 1e9, ended: true };
+  }, [p.hold]);
   useEffect(() => {
     if (!ready || !p.film) return;
     player.current?.load(p.film, p.routes);

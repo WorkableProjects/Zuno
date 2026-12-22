@@ -59,10 +59,10 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
   const props = useRef(flat);
   props.current = flat;
   useEffect(() => {
-    if (!still) return;
+    if (!still || flat.paused) return;
     const id = window.setTimeout(() => props.current.onEnd?.(), 1700 / Math.max(1, props.current.speed));
     return () => window.clearTimeout(id);
-  }, [still, script]);
+  }, [still, script, flat.paused]);
 
   if (!look) return <FieldView {...flat} seek={flat.seek ?? resume} />;
   return (

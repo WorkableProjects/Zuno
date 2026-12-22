@@ -47,8 +47,6 @@ export function Card({ s, d }: { s: Stage; d: Extract<Segment, { lane: "card" }>
       );
     case "win-prob":
       return <WinProb s={s} d={d} />;
-    case "injury":
-      return <Shell s={s} side={d.player.side} lead={<b className="cd-num">{d.player.num}</b>}><strong>{d.player.name}<small>{d.player.pos}</small></strong><span className="cd-big">{d.name}. Out today</span><span>{d.back}</span></Shell>;
     case "timeout":
       return <Shell s={s} side={d.side}><strong>{s.teams[d.side].name} timeout<small>{d.left === 0 ? "none left" : `${d.left} left`}</small></strong><span className="cd-big">{d.reason}</span></Shell>;
     case "adjust":

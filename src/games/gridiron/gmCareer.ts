@@ -63,7 +63,6 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     deadCap: {},
     pressPending: false,
     log: [],
-    coachMode: true,
     updatedAt: Date.now(),
     rules,
   };
