@@ -38,6 +38,8 @@ export const COEF = {
     zone: { base: -0.86, yard: 0.13, far: 11, load: 0.3, settle: 0.2, cross: -0.1 },
     /** Run defense called: linebackers step up. Blitzed zones leave this much more room. */
     runD: 0.14, blitzZone: 0.1,
+    /** Six defensive backs in zone: nothing gets behind them (routes deeper than 12 yards), and long gains after the catch are cut by this much. */
+    prevent: -0.5, preventBreak: 0.45,
     /** Play action moves linebackers and safeties; more against run defense, and more when the run has been working (ctx.runThreat 0-1). */
     pa: 0.1, paRunD: 0.3, paThreat: 0.3,
     /** A fake sells better from under center with a back behind the passer. */
@@ -54,7 +56,7 @@ export const COEF = {
   /** What the spacing and timing of a concept add on top of its geometry, for every route in it. Chosen so that no concept is free money or useless on average. */
   design: {
     "Slant-Flat": 0.38, "Quick Out": -0.12, Mesh: -0.16, Stick: 0.16, "Hitch-Seam": 0.16, "Curl-Flat": 0.04, Dig: -0.04, Smash: 0, Levels: -0.02, Flood: -0.05, "Y-Cross": 0.14,
-    Verticals: 0.32, "Post-Wheel": 0.12, "Deep Cross": 0.2, Bootleg: -0.1, "Deep Shot": 0.32, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
+    Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.36, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
   } as Record<string, number>,
   /** Completion, on the logit scale. */
   catch: { base: 0.81, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
@@ -64,7 +66,7 @@ export const COEF = {
     Wind: { catch: -0.05, deep: -0.42, run: 0, fumble: 1 },
   } as Record<Weather, { catch: number; deep: number; run: number; fumble: number }>,
   /** Interceptions per attempt: a base rate, more with depth, less with separation. */
-  int: { base: 0.031, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
+  int: { base: 0.0325, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
   /** Yards after the catch. */
   yac: { base: 2.75, open: 0.62, cross: 0.9, deep: -0.02, screen: 4.6, screenBack: 2.4, screenBlitz: 2, agility: 0.025, tackle: -0.022, breakaway: 0.023, breakSpeed: 0.0016, breakYards: 18 },
   /** Chance that a rusher beats the protection before the throw. `time` is per second the concept holds the ball past 2.4. */
@@ -75,7 +77,7 @@ export const COEF = {
     formation: { Shotgun: -0.012, Singleback: 0.012, "I-Form": 0.012, Pistol: 0, Empty: 0, "Goal Line": 0.02 } as Record<Formation, number>,
   },
   /** Of pressures: how many become sacks, or a scramble. `cover` adds sacks when nobody is open. */
-  sack: { base: 0.278, awareness: -0.0026, agility: -0.0017, cover: -0.055, mean: 7, sd: 2.5, fumble: 0.115, lost: 0.55 },
+  sack: { base: 0.265, awareness: -0.0026, agility: -0.0017, cover: -0.055, mean: 7, sd: 2.5, fumble: 0.115, lost: 0.55 },
   scramble: { base: 0.1, speed: 0.004, man: 0.03, mean: 4.6, meanSpeed: 0.125, sd: 4, breakaway: 0.04 },
   /** Reading the field: how much a receiver must have to be thrown to, how sharply an average passer tells, and what awareness adds. */
   read: { need: 0.3, patience: 0.16, slope: 2.3, awareness: 0.035, order: 0.26, star: 0.016 },
@@ -103,7 +105,7 @@ export const COEF = {
       Trap: { mean: 4.02, sd: 3.3, loss: 0.09, breakaway: 0.034, speed: 0.008, power: 0, blitz: 0.85, zone: -0.15, light: 0.05 },
     } as Record<string, RunCoef>,
     /** How much run gains shrink near the goal line, and how much a familiar call costs. */
-    redZone: -0.85, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.0105, fumbleLost: 0.5,
+    redZone: -0.85, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.011, fumbleLost: 0.5,
   },
   /** Flags per snap, except where noted. `interference` is per incompletion and grows with depth; the rest of the contact fouls too. */
   flags: { falseStart: 0.023, awayNoise: 0.006, offside: 0.0135, holding: 0.039, interference: 0.02, interferenceDepth: 0.0035, contact: 0.055, roughing: 0.0075, facemask: 0.013 },
@@ -260,6 +262,7 @@ interface PassGeo {
   screen: boolean;
   blitz: boolean;
   pa: boolean;
+  prevent: boolean;
   fit: Fitted;
 }
 interface RunGeo { kind: "run"; mean: number; oddMean: number; sd: number; loss: number; breakaway: number; out: number; speed: number; power: number; sneak: boolean; fit: Fitted }
@@ -284,9 +287,11 @@ export const READS: Record<string, number[]> = {
 
 interface Runner { slot: number; route: RouteName; x: number; y: number; depth: number; cross: number; out: number; settle: boolean; vertical: boolean; x0: number }
 
+/** A drawn play the model has no table for is treated like a common one of its kind. */
+const LIKE: Record<string, string> = { screen: "Bubble", short: "Slant-Flat", medium: "Curl-Flat", deep: "Verticals", playaction: "Deep Shot" };
 /** Every route of the concept on the field, x across from the ball, y downfield. Matches the order the animation uses. */
 function routesOf(off: OffCall): Runner[] {
-  const names = CONCEPTS[off.concept] ?? CONCEPTS["Curl-Flat"];
+  const names = CONCEPTS[off.concept] ?? CONCEPTS[LIKE[off.type] ?? "Curl-Flat"];
   const wr = WR_COUNT[off.personnel];
   const te = Number(off.personnel[1]);
   const screenBack = off.concept === "RB Screen";
@@ -433,6 +438,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
       nearest.forEach((q, j) => { if (j !== i && q.zone === z.zone) load++; });
       open = o.zone.base + o.zone.yard * Math.min(o.zone.far, z.d) + o.zone.load * Math.min(2, load) + (r.settle ? o.zone.settle : 0) + (o.zone.cross * r.cross) / 10;
       if (blitz) open += o.blitzZone;
+      if (def.pkg === "Dime" && !blitz && r.depth > 12) open += o.prevent;
     }
     if (def.call === "Run D") open += o.runD;
     if (pa) open += o.pa + o.paFormation[off.formation] + (def.call === "Run D" ? o.paRunD : 0);
@@ -449,7 +455,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   const held = off.formation === "Empty" ? 0 : (te > 1 ? 1 : 0) + fb * 0.7; // extra men who can stay in
   const pressure = p.base + p.time * (time - 2.4) + p.rusher * rushers + p.blocker * held + p.formation[off.formation] + (off.formation === "Empty" ? p.empty : 0) + (off.concept === "Bootleg" ? p.boot : 0) + (def.call === "Run D" ? p.runD : 0) + (pa && blitz ? p.paBlitz : 0) + fit.pressure;
   return {
-    kind: "pass", targets, time, pressure, man, screen, blitz, pa, fit,
+    kind: "pass", targets, time, pressure, man, screen, blitz, pa, prevent: def.pkg === "Dime" && def.call === "Zone", fit,
     catch: c.catch.base + fit.catch + (screen ? c.catch.screen + (blitz ? c.catch.screenBlitz : 0) : 0),
     intMul: screen ? 0.25 : 1,
   };
@@ -599,7 +605,7 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
     const y = c.yac;
     const yac = g.screen ? y.screen + (t.slot === 4 ? y.screenBack : 0) + (g.blitz ? y.screenBlitz : 0) - 3 * seen : y.base + y.open * open + y.cross * t.cross + y.deep * drop;
     s.yac[i] = Math.max(0.6, yac + y.agility * (r.agi - 80) + y.tackle * (d.tak[t.cover] - 65) + g.fit.yac);
-    s.breakaway[i] = clamp(y.breakaway + y.breakSpeed * (r.spd - d.spd[t.cover]) * 0.5 + 0.006 * open, 0.002, 0.07);
+    s.breakaway[i] = (g.prevent ? oc.preventBreak : 1) * clamp(y.breakaway + y.breakSpeed * (r.spd - d.spd[t.cover]) * 0.5 + 0.006 * open, 0.002, 0.07);
   }
   const p = c.pressure;
   const pr = clamp(g.pressure + (long && need >= 6 ? p.passDown : 0) + p.rating * (d.rush - o.pass) + p.awareness * (q.awr - 78), p.min, p.max);

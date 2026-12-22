@@ -144,6 +144,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               <span className="num">{f.time.toFixed(1)} s</span>
               <input type="range" min={0} max={f.replayLength} step={0.05} value={Math.min(f.time, f.replayLength)} onChange={(e) => { f.setPaused(true); f.setSeek({ key: Date.now(), t: Number(e.target.value) }); }} aria-label="Scrub replay" aria-valuetext={`${f.time.toFixed(1)} of ${f.replayLength.toFixed(1)} seconds`} />
               <Seg label="Replay speed" value={f.replaySpeed} options={[[0.25, "¼×"], [0.5, "½×"], [1, "1×"]]} onChange={f.setReplaySpeed} />
+              {f.solid && <Seg label="Replay camera" value={f.replayCamera} options={[["replay", "Best angle"], ["orbit", "Free"], ["sideline", "Broadcast"], ["behind", "Behind"]]} onChange={f.setReplayCamera} />}
               <button type="button" className="btn btn-quiet" onClick={() => { f.setPaused(false); f.setSeek({ key: Date.now(), t: 0 }); }}>Restart</button>
               <button type="button" className="btn btn-primary" onClick={f.backToLive}>Back to live</button>
             </div>
@@ -309,8 +310,17 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
         </div>
       </div>
       <div id="gd-view" className="gd-pop" role="group" aria-label="Field view" hidden={!showView}>
+        {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
+        {f.solid ? (
+          <>
+            <div className="gd-pop-row"><span>Camera</span><Seg label="Camera" value={settings.camera} options={[["behind", "Behind"], ["sideline", "Broadcast"], ["all22", "All-22"]]} onChange={(camera) => f.setSettings({ ...settings, camera })} /></div>
+            {settings.camera === "behind" && <div className="gd-pop-row"><span>Zoom</span><Seg label="Zoom" value={settings.zoom} options={[["tight", "Tight"], ["standard", "Standard"], ["wide", "Wide"]]} onChange={(zoom) => f.setSettings({ ...settings, zoom })} /></div>}
+            <div className="gd-pop-row"><span>Detail</span><Seg label="Detail" value={settings.quality} options={[["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]} onChange={(quality) => f.setSettings({ ...settings, quality })} /></div>
+          </>
+        ) : (
         <div className="gd-pop-row"><span>Camera</span><Seg label="Camera" value={f.mode} options={[["follow", "Follow"], ["all22", "All-22"], ["broadcast", "Broadcast"]]} onChange={f.setMode} /></div>
-        <div className="gd-pop-row"><span>On the field</span>
+        )}
+        {!f.solid && <div className="gd-pop-row"><span>On the field</span>
           <span className="gd-checks">
             {(["routes", "coverage", "blocks", "names"] as const).map((k) => (
               <label key={k} className="gr-check">
@@ -319,7 +329,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
               </label>
             ))}
           </span>
-        </div>
+        </div>}
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
