@@ -5,6 +5,8 @@ import type { DefPlan, DefPlanPlayer, Exchange, ExchangeKind, MotionKind, OffJob
 import { schedule, spotAt, whereAt } from "./art";
 import { MAX_PTS } from "./planData";
 
+/** A handoff is really done about a second after the snap. A pitch before this leaves while the two men still touch. */
+export const CLEAR = 1.4;
 const pt = (x: number, y: number): Pt => ({ x, y });
 const tenth = (v: number) => Math.round(v * 10) / 10;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -183,7 +185,7 @@ export function addExchange(plan: PlayPlan, to: number, kind?: ExchangeKind): Pl
     const s = sgn(start.x - g0.x || plan.side);
     if (to === plan.snapTo) {
       // Back to the man who started it: he waits deep, the runner stops short of the line and tosses it back.
-      at = tenth(prev.at + 0.7);
+      at = tenth(Math.max(prev.at + 0.7, CLEAR));
       players[from] = { ...giver, job: { do: "carry", pts: [g0, pt(tenth(g0.x + 0.5), Math.min(-2.4, tenth(g0.y + 1)))] }, next: { do: "block", style: "pass" } };
       const q = plan.players[to];
       players[to] = { ...q, next: wasPassing || to === 0 ? { do: "pass", depth: 7.2 } : { do: "carry", pts: upfield(pt(0, -5), (-s) as -1 | 1, true).map(onField) } };
@@ -384,6 +386,10 @@ export function repair(plan: PlayPlan, issue: PlanIssue): { label: string; plan:
       const n = plan.exchanges.findIndex((e) => (issue.code === "noball" ? e.from === i : issue.code === "linehand" ? e.to === i : e.from === e.to));
       return n >= 0 ? { label: "Remove that exchange", plan: endWith({ ...plan, exchanges: plan.exchanges.filter((_, k) => k !== n) }, plan.passer === null ? "run" : "throw") } : null;
     }
+    case "early": {
+      const n = plan.exchanges.findIndex((e) => e.kind === "pitch" && e.to === i && e.at < CLEAR);
+      return n >= 0 ? { label: "Give them time", plan: { ...setExchange(plan, n, { at: CLEAR }), timing: Math.max(plan.timing, CLEAR + 1.3) } } : null;
+    }
     case "nothrow": return { label: `Let the man with the ball throw`, plan: endWith(plan, "throw") };
     default: return null;
   }
@@ -398,6 +404,7 @@ export function adviceFor(plan: PlayPlan): PlanIssue[] {
     const a = whereAt(t[e.from], e.at);
     const b = whereAt(t[e.to], e.at);
     const far = Math.hypot(a.x - b.x, a.y - b.y);
+    if (e.kind === "pitch" && e.at < CLEAR - 0.15 && byTime(plan).some((x) => x.to === e.from && x.kind === "handoff")) out.push({ code: "early", who: e.to, message: "The pitch comes before the handoff is done, so it will often be dropped." });
     if ((e.kind === "handoff" && far > 2) || far > 10) out.push({ code: "far", who: e.to, message: `They are ${Math.round(far)} yards apart for the ${e.kind}.`, fix: "Move their paths together, or make it a pitch." });
   }
   return out;

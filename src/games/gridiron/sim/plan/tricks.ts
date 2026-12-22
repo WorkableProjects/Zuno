@@ -51,7 +51,7 @@ export const TRICKS: TrickDef[] = [
       p[8].job = route([pt(15.5, 10), pt(16.5, 34)]);
       p[9].job = route([pt(8.5, 9), pt(-2, 13)]);
       p[10].job = protect;
-      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.45 }, { kind: "pitch", from: 6, to: 0, at: 1.15 }], passer: 0, reads: [7, 8, 9], timing: 2.7 };
+      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.45 }, { kind: "pitch", from: 6, to: 0, at: 1.4 }], passer: 0, reads: [7, 8, 9], timing: 2.7 };
     }),
   },
   {
