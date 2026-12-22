@@ -1,0 +1,193 @@
+/** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import { useEffect, useRef, useState } from "react";
+import type { PlayLogEvent } from "../sim/log/playlog";
+import { YARD } from "../sim/physics/units";
+import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
+import { kitOf } from "./kit";
+import type { StadiumTeam, TimeOfDay, Quality } from "./look";
+import type { Preset } from "./cameras";
+import { FieldStage } from "./stage";
+import type { Mark } from "./marks";
+import type { Situation } from "./turf";
+import { settle, type Weather } from "./weather";
+
+export interface Field3DProps {
+  film: Film | null;
+  home: StadiumTeam & { dome?: boolean };
+  away: StadiumTeam;
+  weather: Weather;
+  timeOfDay: TimeOfDay;
+  quality: Quality | "auto";
+  speed: number;
+  paused: boolean;
+  camera: FilmCamera;
+  preset?: Preset;
+  /** Routes on the grass before the snap. */
+  routes: boolean;
+  /** Down, distance and lines, or null between plays. */
+  situation: Omit<Situation, "color"> | null;
+  offense: 0 | 1;
+  marks?: Mark[];
+  /** Pixels covered by the scorebug. */
+  covered?: number;
+  /** Minutes of football played, for wear and settling snow. */
+  minutes?: number;
+  seek?: { key: number; t: number };
+  /** Turns the crowd up, 0 to 1. Change `key` to do it again. */
+  cheer?: { key: number; level: number };
+  screen?: HTMLCanvasElement | null;
+  onReady?: () => void;
+  onTime?: (t: number, len: number) => void;
+  onEvent?: (e: PlayLogEvent) => void;
+  onEnd?: () => void;
+  /** No WebGL2, or the graphics card gave up: the caller shows the flat view from `t`. */
+  onLost?: (t: number) => void;
+  label?: string;
+}
+
+export function canDraw3D(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    return !!c.getContext("webgl2");
+  } catch {
+    return false;
+  }
+}
+
+export function Field3D(p: Field3DProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const props = useRef(p);
+  props.current = p;
+  const stage = useRef<FieldStage | null>(null);
+  const player = useRef<FilmPlayer | null>(null);
+  const [ready, setReady] = useState(false);
+  const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
+  const run = useRef({ t: 0, fired: 0, ended: false });
+
+  useEffect(() => {
+    const o = props.current;
+    let gone = false;
+    let s: FieldStage;
+    try {
+      s = new FieldStage(canvas.current!, { home: o.home, away: o.away, dome: o.home.dome, seed: o.home.id, timeOfDay: o.timeOfDay, weather: o.weather, quality: o.quality, onLost: () => props.current.onLost?.(run.current.t) });
+    } catch {
+      props.current.onLost?.(0);
+      return;
+    }
+    stage.current = s;
+    if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
+    loadModels().then(([man, ball]) => {
+      if (gone) return;
+      player.current = new FilmPlayer(s, man, ball, [kitOf(o.home.colors, false), kitOf(o.away.colors, true)], [`h${o.home.id}`, `a${o.away.id}`]);
+      setReady(true);
+      props.current.onReady?.();
+    }, () => !gone && props.current.onLost?.(run.current.t));
+    let last = performance.now();
+    s.renderer.setAnimationLoop((now) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      frame(dt);
+    });
+    return () => {
+      gone = true;
+      s.renderer.setAnimationLoop(null);
+      player.current?.dispose();
+      player.current = null;
+      s.dispose();
+      stage.current = null;
+    };
+    // The stage lives as long as the game does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const frame = (dt: number) => {
+    const s = stage.current;
+    const f = player.current;
+    const q = props.current;
+    if (!s) return;
+    const r = run.current;
+    if (f?.film) {
+      if (!q.paused && !r.ended) {
+        const before = r.t;
+        r.t = Math.min(f.length, r.t + dt * q.speed);
+        const ev = f.film.log.events;
+        while (r.fired < ev.length && ev[r.fired].t <= r.t) {
+          const e = ev[r.fired++];
+          if (e.kind === "snap" || e.kind === "kick") s.fadeMarks();
+          q.onEvent?.(e);
+        }
+        if (Math.floor(before * 10) !== Math.floor(r.t * 10)) q.onTime?.(r.t, f.length);
+        if (r.t >= f.length) {
+          r.ended = true;
+          q.onEnd?.();
+        }
+      }
+      f.pose(r.t);
+      const h = s.canvas.clientHeight || 1;
+      const shot = f.shot({ kind: q.camera, preset: q.preset, bottom: (q.covered ?? 0) / h, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
+      if (shot) s.render(shot, q.paused ? 0 : dt);
+      return;
+    }
+    // Before the first play: a slow look around the ground.
+    const a = performance.now() / 14000;
+    s.render({ eye: [60 * YARD + Math.sin(a) * 34, 13, 26 + Math.cos(a) * 40], target: [60 * YARD, 1, 24.4], fov: 42 }, dt);
+  };
+
+  useEffect(() => {
+    if (!ready || !p.film) return;
+    player.current?.load(p.film, p.routes);
+    run.current = { t: 0, fired: 0, ended: false };
+    orbit.current = { yaw: 0, pitch: 0, zoom: 1 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.film, ready]);
+  useEffect(() => {
+    if (!p.seek) return;
+    const ev = player.current?.film?.log.events ?? [];
+    run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, ended: false };
+    player.current?.pose(p.seek.t);
+  }, [p.seek?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ready) return;
+    stage.current?.setSituation(p.situation ? { ...p.situation, color: (p.offense === 0 ? p.home : p.away).colors[0] } : null);
+  }, [ready, p.situation, p.offense, p.home, p.away]);
+  useEffect(() => {
+    if (ready) stage.current?.setMarks(p.marks ?? [], (i) => player.current?.where(i) ?? null);
+  }, [ready, p.marks, p.film]);
+  useEffect(() => stage.current?.setQuality(p.quality), [p.quality]);
+  useEffect(() => {
+    if (p.cheer) stage.current?.stadium.cheer(p.cheer.level);
+  }, [p.cheer?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => stage.current?.stadium.setScreen(p.screen ?? null), [p.screen, ready]);
+  const quarter = Math.floor((p.minutes ?? 0) / 5);
+  useEffect(() => {
+    stage.current?.turf.setWear(Math.min(1, 0.12 + (p.minutes ?? 0) / 80));
+    stage.current?.setWeather(settle(p.weather, (p.minutes ?? 0) * 6));
+  }, [quarter, p.weather]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const drag = useRef<[number, number] | null>(null);
+  return (
+    <canvas
+      ref={canvas}
+      className="gr-field3d"
+      role="img"
+      aria-label={p.label}
+      style={{ display: "block", width: "100%", height: "100%", touchAction: p.camera === "orbit" ? "none" : "manipulation" }}
+      onPointerDown={(e) => {
+        if (props.current.camera !== "orbit") return;
+        drag.current = [e.clientX, e.clientY];
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        orbit.current.yaw -= (e.clientX - drag.current[0]) * 0.006;
+        orbit.current.pitch = Math.min(1.2, Math.max(0.02, orbit.current.pitch + (e.clientY - drag.current[1]) * 0.005));
+        drag.current = [e.clientX, e.clientY];
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+      onWheel={(e) => {
+        if (props.current.camera === "orbit") orbit.current.zoom = Math.min(3, Math.max(0.35, orbit.current.zoom * Math.exp(e.deltaY * 0.001)));
+      }}
+    />
+  );
+}
