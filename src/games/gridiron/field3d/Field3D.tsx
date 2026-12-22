@@ -1,5 +1,6 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
 import { useEffect, useRef, useState } from "react";
+import type { PlayScript } from "../gmTypes";
 import type { PlayLogEvent } from "../sim/log/playlog";
 import { YARD } from "../sim/physics/units";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
@@ -39,6 +40,9 @@ export interface Field3DProps {
   onReady?: () => void;
   onTime?: (t: number, len: number) => void;
   onEvent?: (e: PlayLogEvent) => void;
+  /** Captioned moments of the same play, reported through `onCue` as they go by. */
+  cues?: PlayScript["events"];
+  onCue?: (e: PlayScript["events"][number]) => void;
   onEnd?: () => void;
   /** No WebGL2, or the graphics card gave up: the caller shows the flat view from `t`. */
   onLost?: (t: number) => void;
@@ -62,7 +66,7 @@ export function Field3D(p: Field3DProps) {
   const player = useRef<FilmPlayer | null>(null);
   const [ready, setReady] = useState(false);
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
-  const run = useRef({ t: 0, fired: 0, ended: false });
+  const run = useRef({ t: 0, fired: 0, cued: 0, ended: false });
 
   useEffect(() => {
     const o = props.current;
@@ -116,6 +120,8 @@ export function Field3D(p: Field3DProps) {
           if (e.kind === "snap" || e.kind === "kick") s.fadeMarks();
           q.onEvent?.(e);
         }
+        const cues = q.cues ?? [];
+        while (r.cued < cues.length && cues[r.cued].t <= r.t) q.onCue?.(cues[r.cued++]);
         if (Math.floor(before * 10) !== Math.floor(r.t * 10)) q.onTime?.(r.t, f.length);
         if (r.t >= f.length) {
           r.ended = true;
@@ -136,14 +142,14 @@ export function Field3D(p: Field3DProps) {
   useEffect(() => {
     if (!ready || !p.film) return;
     player.current?.load(p.film, p.routes);
-    run.current = { t: 0, fired: 0, ended: false };
+    run.current = { t: 0, fired: 0, cued: 0, ended: false };
     orbit.current = { yaw: 0, pitch: 0, zoom: 1 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.film, ready]);
   useEffect(() => {
     if (!p.seek) return;
     const ev = player.current?.film?.log.events ?? [];
-    run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, ended: false };
+    run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, cued: (props.current.cues ?? []).filter((e) => e.t < p.seek!.t).length, ended: false };
     player.current?.pose(p.seek.t);
   }, [p.seek?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

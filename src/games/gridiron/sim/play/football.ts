@@ -227,6 +227,18 @@ export class Football extends Stage {
   protected noise() {
     return (this.rand() + this.rand() + this.rand() - 1.5) * 1.15;
   }
+  /** Every change of hands, and who a defender still thinks has the ball. */
+  protected hands: Array<{ t: number; who: number }> = [];
+  protected believed(i: number): number {
+    const now = this.carrier;
+    if (now < 0 || now >= 11 || this.hands.length < 2) return now;
+    // Close enough to see the ball itself.
+    if (xz(this.players[now].com, this.players[i].com) < 2.6) return now;
+    const slow = this.delay[i] * (this.inp.plan.trick ? 1.5 + this.inp.plan.trick * this.fx(i, "biteOnFakes") : 1);
+    let who = this.hands[0].who;
+    for (const h of this.hands) if (this.t >= h.t + slow) who = h.who;
+    return this.players[who].down ? now : who;
+  }
   /** Which way the man with the ball is going. */
   protected dirOf(i: number): 1 | -1 {
     return i < 11 ? 1 : -1;
@@ -397,7 +409,13 @@ export class Football extends Stage {
       return { vel: [0, 0], face: atan2(1, 0), crouch: 0.2, arms: "stance" };
     }
     const line = i >= 1 && i <= 5;
-    return { vel: [0, 0], face: atan2(1, 0), crouch: line ? 0.75 : i === 0 && this.inp.plan.players[0].at.y > -3 ? 0.55 : 0.3, arms: line ? "ready" : "stance" };
+    if (line) return this.threePoint(this.players[i], 1);
+    return { vel: [0, 0], face: atan2(1, 0), crouch: i === 0 && this.inp.plan.players[0].at.y > -3 ? 0.55 : 0.3, arms: "stance" };
+  }
+  /** Down in a stance with a hand on the grass. */
+  protected threePoint(me: PlayerBody, dir: 1 | -1): Intent {
+    const down: V3 = [me.com[0] + dir * 0.52, 0.12, me.com[2] + dir * 0.12];
+    return { vel: [0, 0], face: atan2(dir, 0), crouch: 1, lean: 0.42, arms: "stance", handR: down };
   }
 
   protected job(i: number, me: PlayerBody, job: OffJob): Intent {
@@ -1061,7 +1079,7 @@ export class Football extends Stage {
     this.facts.passer = i;
     this.facts.timeToThrow = this.since;
     // They see the arm start back before the ball comes out.
-    this.news.push({ t: this.t - 0.2, kind: "throw", at: this.ball.pos });
+    this.news.push({ t: this.t - 0.3, kind: "throw", at: this.ball.pos });
   }
   protected throwBall(i: number, me: PlayerBody, gap: number) {
     const who = this.aimAt!.who;
@@ -1089,7 +1107,7 @@ export class Football extends Stage {
     // Error grows with distance, with a rusher in his face and on the move.
     const keyFx: EffectKey = yds < 10 ? "aimShort" : yds < 20 ? "aimMedium" : "aimDeep";
     const heat = clamp((3 - gap) / 2, 0, 1);
-    const spread = (0.014 + 0.036 * (1 - acc)) * (1 + clamp((yds - 9) / 22, 0, 1.3)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
+    const spread = (0.014 + 0.036 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.7)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
     const s = len(vel);
     const err: V3 = [this.noise() * spread * s * 0.9, this.noise() * spread * s * 0.75, this.noise() * spread * s];
     const v = add(vel, err);
@@ -1136,6 +1154,7 @@ export class Football extends Stage {
 
   // ---------- running with it ----------
   protected begin(i: number) {
+    this.hands.push({ t: this.t, who: i });
     this.carryStart = this.players[i].com;
     this.players[i].steady = (this.facts.caught ? 1 : 1.25) + 0.6 * this.q(i, "bcv") + 0.15 * this.q(i, "str");
     // Slick jersey, ball tucked: he slides off bodies rather than sticking to them.
@@ -1209,7 +1228,7 @@ export class Football extends Stage {
     // Lower the shoulder when contact is coming anyway.
     const lower = near && best < 3.2;
     // Secure it first, then run.
-    const pace = this.facts.caught?.who === i && this.t - this.pickT < 0.42 ? 0.55 : 1;
+    const pace = this.facts.caught?.who === i && this.t - this.pickT < 0.5 ? 0.5 : 1;
     return { vel: [pick[0] * me.topSpeed * pace, pick[2] * me.topSpeed * pace], arms: "carry", crouch: lower ? 0.45 : 0.05, lean: lower ? 0.25 : left < 2 * YARD ? 0.3 : 0 };
   }
   protected threat(me: PlayerBody, within: number): boolean {
@@ -1233,11 +1252,12 @@ export class Football extends Stage {
         // Travel with motion: it tells the quarterback it is man.
         if (r?.motion) to = [spot[0], 0, this.players[plan.job.on].com[2] + (spot[2] - this.at(r.motion.path[r.motion.path.length - 1])[2])];
       }
+      if (line && xz(me.com, to) < 0.3) return this.threePoint(me, -1);
       return this.toward(me, to, 4.4, { face: atan2(-1, 0), crouch: line ? 0.75 : 0.35, arms: line ? "stance" : "ready" }, 0.35);
     }
     if (this.since < 0.09 + 0.12 * (1 - this.q(i, "awr")) / this.fx(i, "firstStep") && plan.job.do === "rush") return { vel: [0, 0], crouch: 0.7, arms: "ready" };
     if (this.ball.mode === "loose") return this.scramble(me);
-    const c = this.carrier;
+    const c = this.believed(i);
     if (c >= 11) return c === i ? this.carry(i, me) : this.escort(i, me, c);
     if (this.ball.mode === "air" && this.forward && this.knows(i, "throw")) return this.airDef(i, me);
     const qb = this.inp.plan.passer ?? this.inp.plan.snapTo;
@@ -1493,6 +1513,7 @@ export class Football extends Stage {
     this.ball.set(p, noseTo([-1, 0.2, 0.001]));
     if (u >= 1) {
       this.ball.give(qb, true);
+      this.hands.push({ t: this.t, who: this.inp.plan.snapTo });
       this.snapDone = true;
       this.leg.forEach((_, i) => (this.leg[i] = 0));
     }
@@ -1535,9 +1556,9 @@ export class Football extends Stage {
       const need = (0.41 * speed * speed) / (2 * 0.28);
       const eyes = this.t - this.thrownAt > this.delay[i] ? 1 : 0.5;
       const cat = this.q(i, "cat");
-      const body = p.shock * (1.1 - 0.5 * cat) * this.fx(i, "catchContact");
+      const body = (p.shock * (1.1 - 0.5 * cat)) / this.fx(i, "catchContact");
       const crowd = this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 0.95) ? 0.5 + 0.28 * cat * this.fx(i, "catchContact") : 1;
-      const grip = (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (0.62 + 0.76 * this.rand()) * (i >= 11 ? 0.45 : 1);
+      const grip = (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (0.62 + 0.76 * this.rand()) * (i >= 11 ? 0.38 : 1);
       if (grip >= need) {
         b.pos = near;
         b.give(p, true);
