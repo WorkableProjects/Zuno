@@ -327,6 +327,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
             ))}
           </span>
         </div>}
+        <div className="gd-pop-row"><span>Stadium sound</span><Seg label="Stadium sound" value={f.soundLevel} options={[["off", "Off"], ["low", "Low"], ["full", "Full"]]} onChange={f.setSoundLevel} /></div>
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>

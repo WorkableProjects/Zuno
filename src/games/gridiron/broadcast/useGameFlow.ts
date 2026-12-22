@@ -22,7 +22,7 @@ import { commentaryFor } from "../gmCommentary";
 import { attackDir, createGame, nextDecision, runPlay, step, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
 import { getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { buildNextScript } from "../gmPlayScript";
-import { chime, crowd, hit, horn, sting, whistle, whoosh } from "../gmSfx";
+import { chime, sting, whistle, whoosh } from "../gmSfx";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
@@ -32,6 +32,7 @@ import { downText, resultOf, type Tone } from "./situation";
 import { conditions, fieldMarks, themeFor } from "./themes";
 import { useLeagueScores } from "./useLeagueScores";
 import { useOnAir } from "./useOnAir";
+import { useStadiumSound } from "./useStadiumSound";
 import { gameTime, snapView, type View } from "./view";
 
 /** idle: deciding what comes next. working: the snap is being played out in the background. presnap: the play is known, the broadcast is finishing. between: waiting for Next snap. */
@@ -422,7 +423,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
         setCmt(null);
         setCaption(`Final${g.quarter > 4 ? " (OT)" : ""}`);
         setAnnounce(`Final${g.quarter > 4 ? " after overtime" : ""}: ${g.away.name} ${g.score[1]}, ${g.home.name} ${g.score[0]}.`);
-        horn();
+        stadium.sound.finalHorn(g.score[0] > g.score[1]);
         put([eventItem(finalEvent(seenLive(g), viewRef.current), speed), ...finalShow(show, viewRef.current, seenLive(g), playerOfTheGame(g), settings.level)]);
         if (!reported.current) {
           reported.current = true;
@@ -565,25 +566,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (reviewing) return; // the call is in doubt: the footage plays without commentary
     const again = replaying || !!auto;
     if (!auto) setCaption(e.text);
-    if (e.kind === "snap") return;
-    // Pads first, then the official's whistle a beat later, as on a real field.
-    if (e.kind === "tackle" || e.kind === "sack") {
-      hit(e.kind === "sack" ? 1.2 : 1);
-      if (!again) later(() => whistle(), 260 / Math.max(1, speed));
-    } else if (e.kind === "pancake" || e.kind === "fumble") hit(0.7);
-    else if (e.kind === "kick") hit(0.45);
-    else if (e.kind === "whistle" || e.kind === "incomplete") whistle(e.kind === "incomplete" ? 0.3 : 0.42);
-    // The crowd and horn belong to the live moment, not to its replay.
+    // The sound of it comes from useStadiumSound; the cheering here is what the stands look like.
     if (again) return;
     const loud = e.kind === "touchdown" ? 1 : ["interception", "sack", "fumble"].includes(e.kind) ? 0.85 : e.kind === "catch" ? 0.5 : e.kind === "tackle" ? 0.2 : 0;
     if (loud) setCheer({ key: Date.now(), level: loud });
-    if (e.kind === "touchdown") horn();
-    else if (e.kind === "interception") crowd(1.4);
-    else if (e.kind === "sack" || (e.kind === "catch" && (recRef.current?.spec.outcome.yards ?? 0) >= 20)) crowd(1.1);
   };
 
   const snapT = script?.events.find((e) => e.kind === "snap")?.t ?? 0;
   const onTime = (t: number) => {
+    stadium.sound.time(t);
     if (reviewing && !froze.current && t >= moment.current) {
       // Freeze on the deciding instant.
       froze.current = true;
@@ -778,6 +769,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     label: `${away.name} at ${home.name}. ${caption}`,
   };
 
+  const stadium = useStadiumSound({
+    weather: g.weather, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
+    phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
+    near: paused ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
+    script: field.script, rec: shownRec, log: field.filmed ? field.film!.log : null, live: !replaying && !auto && !reviewing,
+    seek: field.seek, speed: field.speed,
+    view: !solid ? "side" : replaying || auto || reviewing ? "replay" : settings.camera === "behind" ? "behind" : "side",
+  });
+
   const bug = bugState({
     seen,
     teams: [g.home, g.away],
@@ -800,6 +800,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, simBlocked, confirmEnd, setConfirmEnd,
     clock, clockOn, setClockOn, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays,
+    soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,
   };
