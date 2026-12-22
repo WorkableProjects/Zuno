@@ -5,7 +5,8 @@ import { refusesTeam } from "../gmNegotiate";
 import { rosterLimit } from "../gmTrade";
 import { teamPlayers } from "../gmLeague";
 import { capHit, contractSummary, ovr } from "../gmPlayers";
-import { Choice, Empty, Flag, Person, PlayerName, Portrait, Rating, Ring, Roll, Scroller, Slab, Title, useDeal, useOpenPlayer } from "./parts";
+import { Btn, Choice, Empty, Flag, Person, PlayerName, Portrait, Rating, Ring, Roll, Scroller, Slab, Title, useDeal, useOpenPlayer } from "./parts";
+import { holdoutAsk, isHoldout } from "./living";
 import { capBreakdown, cash, GROUP_LABEL, moraleWord, openTalks, plural } from "./selectors";
 import { useGm } from "../screens/ui";
 
@@ -19,6 +20,7 @@ export function Contracts({ start }: { start?: string }) {
   const committed = (i: number) => roster.reduce((s, p) => s + (p.contract.years[i]?.cap ?? 0), 0) + deadMoney(c, t.id, i);
   const expiring = roster.filter((p) => !p.ps && p.contract.years.length === 1).sort((a, b) => ovr(b) - ovr(a));
   const talks = openTalks(c);
+  const out = roster.filter(isHoldout);
   const open = useOpenPlayer();
   const root = useDeal(tab, 45);
   const y0 = c.year + (OFFSEASON.includes(c.phase) && c.phase !== "resign" ? 1 : 0);
@@ -28,6 +30,7 @@ export function Contracts({ start }: { start?: string }) {
       <div className="gx-tools"><Choice small label="View" value={tab} options={[["deals", "Contracts"], ["cap", "Salary cap"]]} onChange={setTab} /></div>
       {tab === "deals" ? (
         <>
+          {out.length > 0 && <Slab title="Holding out">{out.map((p) => <Person key={p.id} p={p} sub={`He wants ${cash(holdoutAsk(c, p) ?? 0)} a year and earns ${cash(capHit(p))}. He misses games until this ends.`} right={<Btn small look="main" onClick={(e) => open(p.id, e.currentTarget)}>Open talks</Btn>} />)}</Slab>}
           <div className="gx-two">
             <Slab title={`${plural(expiring.length, "deal")} expiring this year`}>
               {expiring.length ? <div className="gx-expire">{expiring.slice(0, 8).map((p) => (

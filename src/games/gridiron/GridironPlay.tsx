@@ -6,11 +6,12 @@ import { reportEvent } from "../../lib/achievements";
 import { gameFontStyle } from "../gameFont";
 import { advance, finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
-import { addWear } from "./gmLiving";
+import { addWear, ensureLiving, newsFeed } from "./gmLiving";
 import { fullName } from "./gmPlayers";
 import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
 import { chime } from "./gmSfx";
 import type { Career, ScheduledGame } from "./gmTypes";
+import { loadSettings } from "./broadcast/settings";
 import { GameDay } from "./screens/GameDay";
 import { Playbook } from "./screens/Playbook";
 import { Ctx, DirtyCtx, type GmCtx } from "./screens/ui";
@@ -91,6 +92,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const [, setTick] = useState(0);
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1 | null } | null>(null);
+  const [launching, setLaunching] = useState(false);
+  const flight = useRef<(() => Promise<void>) | null>(null), landed = useRef<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>({ status: "saved", at: career.updatedAt || null });
   const [leaving, setLeaving] = useState<"quit" | "slots" | null>(null);
@@ -205,6 +208,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
     if (isFired(career)) { flash("You've been let go. Start a new career from Save slots."); return; }
     work(() => {
+      const learned = ensureLiving(career).nextNews;
       const year = career.year, seasons = career.history.length, hall = career.hallOfFame.length;
       const message = advance(career);
       const scenes: SceneSpec[] = [];
@@ -217,6 +221,11 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
         for (const k of ["MVP", "OPOY", "DPOY", "ROTY"]) {
           const a = h.awards[k];
           if (a?.playerId != null && (a.teamId === career.userTeam || k === "MVP") && scenes.length < 3) scenes.push(sceneFor.award({ playerId: a.playerId, big: label[k], line: a.teamId === career.userTeam ? `${me.name}, ${h.year}` : `${career.teams[a.teamId!].name}, ${h.year}` }, `${a.name} is the ${h.year} ${label[k]}.`));
+        }
+        // Abilities are earned when the season ends. The best two get their moment; the rest are in the news.
+        for (const n of newsFeed(career).filter((x) => x.id >= learned && x.kind === "ability" && x.teamId === career.userTeam && /earns |becomes a Superstar/.test(x.title)).slice(-2)) {
+          const p = n.playerId !== undefined ? career.players[n.playerId] : undefined;
+          if (p) scenes.push(sceneFor.ability({ playerId: p.id, big: / earns (.+)$/.exec(n.title)?.[1] ?? "Superstar", line: `${fullName(p)}. ${n.body}` }, `${n.title}. ${n.body}`));
         }
         for (const x of career.hallOfFame.slice(hall)) {
           const p = career.players[x.playerId];
@@ -241,8 +250,21 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     if (busyRef.current) return;
     if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
     const a = career.teams[game.away], h = career.teams[game.home];
-    void director.play(sceneFor.kickoff(a.id, h.id, `${a.name} at ${h.name}. Kickoff.`)).then(() => setLive({ game, side }));
+    const go = () => { setLaunching(false); setLive({ game, side }); };
+    // In your own stadium the camera flies from the menu to the kickoff, and the broadcast takes it from there.
+    // Its versus screen says the rest, so the short wipe only runs for people who have those shows turned off.
+    if (flight.current && game.home === career.userTeam && !game.neutral) { setLaunching(true); let done = false; landed.current = () => { if (!done) { done = true; landed.current = null; go(); } }; void flight.current().then(() => landed.current?.()); }
+    else if (loadSettings().level === "off") void director.play(sceneFor.kickoff(a.id, h.id, `${a.name} at ${h.name}. Kickoff.`)).then(go);
+    else go();
   }, [career, flash]);
+  // Any press lands the camera at once.
+  useEffect(() => {
+    if (!launching) return;
+    const land = (e: Event) => { e.preventDefault(); e.stopPropagation(); landed.current?.(); };
+    window.addEventListener("keydown", land, true);
+    window.addEventListener("pointerdown", land, true);
+    return () => { window.removeEventListener("keydown", land, true); window.removeEventListener("pointerdown", land, true); };
+  }, [launching]);
 
   const endLive = (g: GameState) => {
     if (!live) return;
@@ -320,7 +342,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
         <ShellCtx.Provider value={api}>
           <div className="gx-root" style={{ ...teamVars(t), "--team": t.colors[0], "--team-2": t.colors[1] } as React.CSSProperties}>
             {live ? <GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /> : (
-              <Shell route={route} player={player} navigate={go} save={save} against={look} render={render} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} newsOpen={news} setNews={setNews} />
+              <Shell route={route} player={player} navigate={go} save={save} against={look} render={render} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over"><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {leaving && (

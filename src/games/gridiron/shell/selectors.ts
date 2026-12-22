@@ -9,7 +9,8 @@ import { capHit, fullName, ovr, POS_GROUP } from "../gmPlayers";
 import { analyzeTrade } from "../gmTrade";
 import { refusesTeam } from "../gmNegotiate";
 import type { Career, DepthSlot, InboxItem, Player, Pos, ScheduledGame, Standing, Team, TradeOffer } from "../gmTypes";
-import { decisionsForWeek, growthOf, moodOf, type Decision } from "./living";
+import { newsFeed, undraftedWindow, type NewsItem } from "../gmLiving";
+import { askedThisWeek, decisionsForWeek, holdoutAsk, isHoldout, moodOf, readyToGrow, type Decision } from "./living";
 
 export const ROUND_NAME: Record<NonNullable<ScheduledGame["round"]>, string> = { WC: "Wild Card", DIV: "Divisional round", CONF: "Conference championship", BOWL: "Zuno Bowl" };
 export const roundLabel = (g: ScheduledGame) => (g.round ? ROUND_NAME[g.round] : `Week ${g.week}`);
@@ -139,15 +140,27 @@ function playerIn(c: Career, m: InboxItem): number | undefined {
   const id = named.get(key);
   return id !== undefined && c.players[id] ? id : undefined;
 }
+const FEED_KIND: Partial<Record<NewsItem["kind"], NewsKind>> = { trade: "trades", demand: "trades", injury: "injuries", wear: "injuries", rookie: "draft" };
+/** News that the inbox or the scores already tell in their own words. */
+const told = (n: NewsItem, c: Career, mail: Set<string>) =>
+  n.kind === "game" || ((n.kind === "injury" || n.kind === "wear" || n.kind === "holdout") && n.teamId === c.userTeam && / hurt$|breaks down|holds out/.test(n.title)) || mail.has(n.body);
+
 const mailKind = (m: InboxItem): NewsKind =>
   m.kind === "injury" ? "injuries" : m.kind === "trade" || /^Trade/.test(m.subject) ? "trades" : /draft|combine|scout/i.test(`${m.from} ${m.subject}`) ? "draft" : m.kind === "news" && /League office|Sports Network|Hall/.test(m.from) || m.kind === "media" ? "league" : "team";
 
-/** Every story: messages, finished games and draft picks. Newest first within each group. */
+/** Every story: messages, what happened around the league, finished games and draft picks. Newest first within each group. */
 export function stories(c: Career): Story[] {
   const out: Story[] = c.inbox.map((m) => {
     const kind = mailKind(m);
     return { id: `m${m.id}`, kind, when: m.week, from: m.from, title: m.subject, body: m.body, unread: !m.read, mail: m, playerId: playerIn(c, m), go: kind === "trades" && m.tradeId !== undefined && c.offers.some((o) => o.id === m.tradeId) ? "trades" : m.kind === "owner" ? "coach" : kind === "draft" ? "draft" : undefined };
   });
+  const mail = new Set(c.inbox.map((m) => m.body));
+  const feed: Story[] = newsFeed(c).filter((n) => !told(n, c, mail)).map((n) => ({
+    id: `n${n.id}`, kind: FEED_KIND[n.kind] ?? (n.teamId !== undefined && n.teamId !== c.userTeam ? "league" : "team"), when: n.week, title: n.title, body: n.body, unread: false,
+    from: { decision: "Your call", talk: "Locker room", goal: "Locker room", captain: "Locker room", growth: "Locker room", holdout: "Contracts", demand: "Trade desk", trade: "Trade desk", injury: "Team doctor", wear: "Team doctor", ability: "Coaching staff", coach: "Coaching news", rookie: "Undrafted", game: "Final" }[n.kind],
+    playerId: n.playerId !== undefined && c.players[n.playerId] ? n.playerId : undefined, game: n.gameId !== undefined ? c.schedule.find((g) => g.id === n.gameId && g.result) : undefined,
+    go: n.kind === "rookie" && undraftedWindow(c).length ? "fa" : n.kind === "coach" && n.teamId === c.userTeam ? "staff" : undefined,
+  }));
   const recent = c.schedule.filter((g) => g.result && g.week >= c.week - 1).sort((a, b) => b.week - a.week || Math.abs(a.result!.score[0] - a.result!.score[1]) - Math.abs(b.result!.score[0] - b.result!.score[1]));
   const finals: Story[] = recent.map((g) => {
     const [h, a] = g.result!.score;
@@ -163,7 +176,7 @@ export function stories(c: Career): Story[] {
   const picks: Story[] = c.picks.filter((p) => p.year === c.year && p.playerId !== undefined && c.players[p.playerId] && (p.round === 1 || p.owner === c.userTeam)).sort((a, b) => b.overall! - a.overall!).map((p) => ({
     id: `d${p.year}-${p.overall}`, kind: "draft", when: `${p.year} Draft`, from: `Round ${p.round}, pick ${p.overall}`, title: `${c.teams[p.owner].name} draft ${c.players[p.playerId!].pos} ${fullName(c.players[p.playerId!])}`, body: `Out of ${c.players[p.playerId!].college}.`, unread: false, playerId: p.playerId,
   }));
-  return [...out.slice(0, 6), ...finals, ...picks, ...out.slice(6)];
+  return [...out.slice(0, 6), ...feed.slice(0, 10), ...finals, ...picks, ...out.slice(6), ...feed.slice(10)];
 }
 
 /** The one new story worth breaking into the screen for, or null on an ordinary week. */
@@ -172,7 +185,8 @@ export function breakingStory(c: Career, since: number): Story | null {
     const m = s.mail!;
     if (m.kind === "trade") return 4;
     if (m.kind === "injury") { const p = s.playerId !== undefined ? c.players[s.playerId] : undefined; return p?.injury && p.injury.weeks >= 3 ? 3 : 0; }
-    if (/sign |retires|Hall|deadline|berth/i.test(m.subject)) return 2;
+    if (/is holding out|asks for a trade/.test(m.subject)) return 5;
+    if (/sign |trade for|retires|Hall|deadline|berth|hired away|becomes a Superstar/i.test(m.subject)) return 2;
     return m.kind === "owner" ? 1 : 0;
   };
   return stories(c).filter((s) => s.mail && s.mail.id > since).map((s) => ({ s, w: big(s) })).filter((x) => x.w > 0).sort((a, b) => b.w - a.w)[0]?.s ?? null;
@@ -184,7 +198,8 @@ export function headlines(c: Career): Headline[] {
   const list: Headline[] = [];
   const news = stories(c);
   for (const s of news.filter((x) => x.unread).slice(0, 4)) list.push({ id: s.id, text: s.title, tag: s.from, hot: true });
-  for (const s of news.filter((x) => x.game).slice(0, 8)) list.push({ id: s.id, text: s.title, tag: "Final" });
+  for (const s of news.filter((x) => /^n/.test(x.id) && x.kind !== "team").slice(0, 4)) list.push({ id: s.id, text: s.title, tag: s.from });
+  for (const s of news.filter((x) => /^g/.test(x.id)).slice(0, 8)) list.push({ id: s.id, text: s.title, tag: "Final" });
   if (c.phase === "regular" || c.phase === "playoffs") for (const [k, label] of [["pYds", "Passing"], ["rYds", "Rushing"], ["recYds", "Receiving"], ["sck", "Sacks"]] as const) {
     const top = leaders(c, k, 1)[0];
     if (top) list.push({ id: `l-${k}`, text: `${fullName(top.p)} ${top.v}${k === "sck" ? "" : " yds"}`, tag: `${label} leader` });
@@ -212,6 +227,7 @@ export interface WeekCard {
   figure?: string;
   figureNote?: string;
   playerId?: number;
+  otherId?: number;
   teamId?: number;
   offer?: TradeOffer;
   decision?: Decision;
@@ -234,8 +250,11 @@ export function weekCards(c: Career): WeekCard[] {
   const t = userTeam(c);
   const inSeason = !isOffseason(c);
   const roster = teamPlayers(t.id, c.players, true);
-  for (const d of decisionsForWeek(c)) out.push({ id: `d-${d.id}`, kind: "decision", title: d.title, body: d.body, playerId: d.playerId, decision: d, staff: d.staffPlan });
-  if (c.pressPending) {
+  const asked = askedThisWeek(c);
+  const about = (id: number) => asked.some((a) => a.playerId === id);
+  for (const d of decisionsForWeek(c)) out.push({ id: `d-${d.id}`, kind: "decision", title: d.title, body: d.body, playerId: d.playerId, otherId: d.otherId, decision: d, staff: d.staffPlan || undefined, ...figureOf(c, d) });
+  // A losing streak is already on the table: the press would only ask about it again.
+  if (c.pressPending && !asked.some((a) => a.kind === "losses")) {
     const s = PRESS_CHOICES[0];
     out.push({ id: "press", kind: "press", title: "The press is waiting", body: pressTopic(c), staff: `Your spokesman will credit the players: morale +${s.morale}.` });
   }
@@ -247,18 +266,22 @@ export function weekCards(c: Career): WeekCard[] {
       staff: v.accept ? `Your staff will accept: worth ${v.get} to you against ${v.give} given up.` : `Your staff will decline: worth ${v.get} to you against ${v.give} given up.`,
     });
   }
-  for (const p of roster.filter((x) => x.injury && !x.injury.ir && (x.injury.weeks >= 4 || severityOf(x) !== "season")).sort((a, b) => ovr(b) - ovr(a)).filter((x) => isStarter(c, x) || x.injury!.weeks >= 4).slice(0, 3)) {
+  for (const p of roster.filter((x) => x.injury && !x.injury.ir && !isHoldout(x) && !about(x.id) && (x.injury.weeks >= 4 || severityOf(x) !== "season")).sort((a, b) => ovr(b) - ovr(a)).filter((x) => isStarter(c, x) || x.injury!.weeks >= 4).slice(0, 3)) {
     const w = p.injury!.weeks;
     out.push({
       id: `i-${p.id}-${p.injury!.name}`, kind: "injury", title: `${p.last} is hurt`, body: `${p.injury!.name}. ${isStarter(c, p) ? "He is a starter." : "He is a backup."}`, playerId: p.id, figure: `${w}`, figureNote: w === 1 ? "week out" : "weeks out",
       staff: w >= 4 ? "Your staff will place him on injured reserve, which opens a roster spot." : "Your staff will rest him until he is healthy.",
     });
   }
-  const g = roster.map((p) => ({ p, g: growthOf(c, p) })).filter((x) => x.g && x.g.points > 0);
-  if (g.length) out.push({ id: "growth", kind: "growth", title: g.length === 1 ? `${g[0].p.last} is ready to improve` : `${g.length} players are ready to improve`, body: "They have earned points to spend on their ratings.", playerId: g[0].p.id, figure: `${g.reduce((s, x) => s + x.g!.points, 0)}`, figureNote: "points", go: "upgrade" });
+  const ready = readyToGrow(c);
+  if (ready.length) {
+    const n = ready.reduce((a, p) => a + p.growth!, 0);
+    out.push({ id: `growth-${n}`, kind: "growth", title: ready.length === 1 ? `${ready[0].last} is ready to improve` : `${ready.length} players are ready to improve`, body: "They have earned points to spend on their ratings.", playerId: ready[0].id, figure: `${n}`, figureNote: n === 1 ? "point" : "points", go: "upgrade", staff: "Your staff will spend every point on the ratings that matter most at each position." });
+  }
   const hot = roster.filter((p) => !p.ps && p.contract.years.length === 1 && ovr(p) >= 74 && !refusesTeam(c, p.id) && c.negotiations?.[p.id]?.status !== "signed").sort((a, b) => ovr(b) - ovr(a));
-  if (hot.length && (c.phase === "resign" || inSeason)) {
-    for (const p of hot.slice(0, c.phase === "resign" ? 3 : 1)) {
+  // The weekly decisions ask about deals until week 12. After that, a reminder every third week.
+  if (hot.length && (c.phase === "resign" || (c.phase === "regular" && c.week > 12 && c.week % 3 === 1))) {
+    for (const p of hot.filter((x) => !about(x.id)).slice(0, c.phase === "resign" ? 3 : 1)) {
       const ask = c.negotiations?.[p.id]?.ask ?? { years: askingYears(p), perYear: askingSalary(c, p), guar: 0.5 };
       const fits = ask.perYear - capHit(p) <= capSpace(c, t.id);
       out.push({
@@ -267,9 +290,20 @@ export function weekCards(c: Career): WeekCard[] {
       });
     }
   }
-  if (inSeason) out.push({ id: "practice", kind: "practice", title: "Set this week's practice", body: `Now: ${c.training.focus.toLowerCase()} focus, ${c.training.intensity.toLowerCase()} intensity.`, staff: `Your staff will run it: ${PRACTICE_STAFF}`, go: "practice" });
-  else out.push(phaseCard(c));
+  if (inSeason && !asked.length) out.push({ id: "practice", kind: "practice", title: "Set this week's practice", body: `Now: ${c.training.focus.toLowerCase()} focus, ${c.training.intensity.toLowerCase()} intensity.`, staff: `Your staff will run it: ${PRACTICE_STAFF}`, go: "practice" });
+  if (!inSeason) out.push(phaseCard(c));
   return out;
+}
+
+/** The number worth showing big on a decision. */
+function figureOf(c: Career, d: Decision): { figure?: string; figureNote?: string } {
+  const p = d.playerId !== undefined ? c.players[d.playerId] : undefined;
+  if (!p) return {};
+  if (d.kind === "wear") return { figure: `${Math.round(p.wear ?? 0)}`, figureNote: "wear out of 100" };
+  if (d.kind === "injury" && p.injury) return { figure: `${p.injury.weeks}`, figureNote: p.injury.weeks === 1 ? "week out" : "weeks out" };
+  if (d.kind === "holdout") return { figure: cash(holdoutAsk(c, p) ?? askingSalary(c, p)), figureNote: "a year is his price" };
+  if (d.kind === "contract") return { figure: cash(askingSalary(c, p)), figureNote: "a year is his ask" };
+  return { figure: `${ovr(p)}`, figureNote: p.pos };
 }
 
 export const PHASE_HELP: Record<string, string> = {
@@ -319,16 +353,17 @@ export function railItems(c: Career): RailItem[] {
   const t = userTeam(c);
   const k = rosterCounts(c, t.id);
   const all = teamPlayers(t.id, c.players, true);
-  const hurt = all.filter((p) => p.injury).length;
-  const pts = all.reduce((s, p) => s + (growthOf(c, p)?.points ?? 0), 0);
+  const hurt = all.filter((p) => p.injury && !isHoldout(p)).length;
+  const pts = readyToGrow(c).reduce((s, p) => s + p.growth!, 0);
+  const out = all.filter((p) => isHoldout(p));
   const expiring = all.filter((p) => !p.ps && p.contract.years.length === 1).length;
   const holes = Object.entries(SLOT_STARTERS).filter(([s, n]) => (t.depth[s as DepthSlot] ?? []).filter((id) => { const p = c.players[id]; return p && p.teamId === t.id && !p.injury && !p.ps; }).length < n).length;
   const pk = c.phase === "draft" ? currentPick(c) : null;
   return [
-    { id: "upgrade", label: "Upgrade", icon: "upgrade", note: pts ? `${plural(pts, "point")} to spend` : "", alert: pts > 0, locked: pts ? undefined : "Nobody has growth points to spend yet" },
+    { id: "upgrade", label: "Upgrade", icon: "upgrade", note: pts ? `${plural(pts, "point")} to spend` : "", alert: pts > 0, locked: pts ? undefined : "Nobody has points that can be spent yet" },
     { id: "depth", label: "Lineup", icon: "lineup", note: holes ? `${plural(holes, "spot")} short` : "Every spot is filled", alert: holes > 0 },
     { id: "squad", label: "Roster", icon: "roster", note: `${k.active} of ${ROSTER_MAX} active` },
-    { id: "contracts", label: "Contracts", icon: "contract", note: `${plural(expiring, "deal")} expiring` },
+    { id: "contracts", label: "Contracts", icon: "contract", note: out.length ? `${out.length === 1 ? out[0].last : `${out.length} players`} holding out` : `${plural(expiring, "deal")} expiring`, alert: out.length > 0 },
     { id: "depth:list", label: "Depth chart", icon: "depth", note: "Order every position" },
     { id: "contracts:cap", label: "Cap", icon: "cap", note: `${cash(capSpace(c, t.id))} free`, alert: capSpace(c, t.id) < 0 },
     { id: "injuries", label: "Injuries", icon: "injury", note: hurt ? `${hurt} hurt` : "Everyone is healthy", alert: hurt > 0 },
@@ -341,7 +376,7 @@ export function railItems(c: Career): RailItem[] {
 }
 
 export function health(c: Career, id = c.userTeam) {
-  const all = teamPlayers(id, c.players);
+  const all = teamPlayers(id, c.players).filter((p) => !isHoldout(p));
   const ok = all.filter((p) => !p.injury).length;
   return { pct: all.length ? Math.round((ok / all.length) * 100) : 100, hurt: all.length - ok };
 }
@@ -359,19 +394,16 @@ export function capBreakdown(c: Career) {
   return { groups: GROUPS.map((g) => ({ g, v: by[g] ?? 0 })).sort((a, b) => b.v - a.v), dead: deadMoney(c, c.userTeam), used: payroll(c, c.userTeam), free: capSpace(c, c.userTeam), cap: c.cap };
 }
 
-const WANT: Record<string, string> = { winning: "He cares most about winning.", money: "He cares most about money.", "playing time": "He cares most about playing time.", awards: "He cares most about awards.", loyalty: "He values loyalty." };
 export interface MoodCard { p: Player; value: number; word: string; why: string }
 /** The players whose mood matters most: good and unsettled first. */
 export function moodWatch(c: Career, n = 4): MoodCard[] {
+  const weight = (p: Player, mood: number) => Math.max(0, ovr(p) - 60) * (POS_GROUP[p.pos] === "ST" ? 0.3 : 1) * (110 - mood) * (p.contract.years.length === 1 ? 1.4 : 1);
   return teamPlayers(c.userTeam, c.players)
-    .map((p) => {
-      const m = moodOf(c, p);
-      const value = m?.value ?? p.morale;
-      const last = p.contract.years.length === 1;
-      const why = m ? m.wants ?? m.reason : [last ? "Last year of his contract." : "", p.focus ? WANT[p.focus] : "", !last && !p.focus ? `${isStarter(c, p) ? "Starter" : "Backup"}, ${plural(p.contract.years.length, "year")} left.` : ""].filter(Boolean).join(" ");
-      return { p, value, word: m?.label ?? moraleWord(value), why, w: Math.max(0, ovr(p) - 60) * (POS_GROUP[p.pos] === "ST" ? 0.3 : 1) * (110 - value) * (last ? 1.4 : 1) };
-    })
-    .sort((a, b) => b.w - a.w || b.p.id - a.p.id)
+    .sort((a, b) => weight(b, b.morale) - weight(a, a.morale) || a.id - b.id)
+    // Reading a mood looks at the whole table, so only the likely ones are read.
+    .slice(0, n * 4)
+    .map((p) => { const m = moodOf(c, p); return { p, value: m.value, word: m.label, why: [m.reason, m.wants].filter(Boolean).join(" ") }; })
+    .sort((a, b) => weight(b.p, b.value) - weight(a.p, a.value) || a.p.id - b.p.id)
     .slice(0, n);
 }
 
@@ -405,8 +437,6 @@ export function skillGroups(p: Player): Array<{ label: string; value: number }> 
   };
   return (p.pos === "TE" ? [["Hands", a.cat], ["Routes", a.rte], ["Blocking", avg(a.rbk, a.pbk)], ["Speed", a.spd]] as Array<[string, number]> : G[POS_GROUP[p.pos]]).map(([label, value]) => ({ label, value }));
 }
-
-export const heightText = (inches: number) => `${Math.floor(inches / 12)}'${Math.round(inches % 12)}"`;
 
 // ---------------------------------------------------------------------------
 // Finder

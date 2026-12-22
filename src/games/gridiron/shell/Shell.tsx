@@ -11,6 +11,7 @@ import { parseRoute, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, trave
 import { Btn, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
 import { advanceLabel, cash, findPeople, findTeams, headlines, oppOf, focusGame, recordOf, roundLabel, type Finding, type Headline } from "./selectors";
 import { NewsCenter } from "./News";
+import { backdropChoice, setBackdropChoice } from "./stillness";
 import { useGm } from "../screens/ui";
 
 export const SPOT: Record<Section, Spot> = { gameday: "midfield", week: "tunnel", roster: "locker", league: "high", coach: "press" };
@@ -29,11 +30,15 @@ interface Props {
   renderPlayer: (id: number) => ReactNode;
   /** The newest story worth breaking into the screen for. */
   breaking?: { id: string; title: string; tag: string; playerId?: number; go?: string } | null;
+  /** Set by the backdrop while the live stadium shows. */
+  flight?: { current: (() => Promise<void>) | null };
+  /** The camera is on its way to the kickoff: the frame steps aside. */
+  launching?: boolean;
   newsOpen: boolean;
   setNews: (open: boolean) => void;
 }
 
-export function Shell({ route, player, navigate, save, against, render, renderPlayer, breaking, newsOpen, setNews }: Props) {
+export function Shell({ route, player, navigate, save, against, render, renderPlayer, breaking, flight, launching, newsOpen, setNews }: Props) {
   const { c } = useGm();
   const { back, busy, advance } = useShell();
   const t = userTeam(c);
@@ -43,6 +48,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const [gear, setGear] = useState(false);
   const [hints, setHints] = useState<Hint[]>([]);
   const [pad, setPad] = useState(false);
+  const [still, setStill] = useState(() => backdropChoice() === "still");
 
   // The screen being left stays for one beat, as a picture of itself, and leaves in the direction you moved.
   const shown = useRef(route);
@@ -119,8 +125,8 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const names = useMemo(() => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a)).slice(0, 7).map((p) => ({ name: p.last, num: p.num })), [c, c.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="gx" data-section={section} data-pad={pad || undefined}>
-      <Backdrop spot={SPOT[section]} team={t} against={section === "gameday" ? against : null} banners={titles} names={names} />
+    <div className="gx" data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} inert={launching || undefined}>
+      <Backdrop spot={SPOT[section]} team={t} against={section === "gameday" ? against : null} banners={titles} names={names} live={!still} away={against?.team} flight={flight} />
       <HintCtx.Provider value={setHints}>
         <header className="gx-top">
           <div className="gx-id">
@@ -153,7 +159,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
         <Tabs section={section} onGo={goTab} phone badge={c.inbox.filter((m) => !m.read).length} />
       </HintCtx.Provider>
       {finder && <Finder onClose={() => setFinder(false)} navigate={navigate} save={save} />}
-      {gear && <Options save={save} onClose={() => setGear(false)} c={c} />}
+      {gear && <Options save={save} onClose={() => setGear(false)} c={c} still={still} setStill={(v) => { setBackdropChoice(v ? "still" : "live"); setStill(v); }} />}
       {newsOpen && <NewsCenter onClose={() => setNews(false)} />}
       {breaking && <Breaking key={breaking.id} b={breaking} onOpen={() => setNews(true)} />}
     </div>
@@ -286,7 +292,7 @@ function Breaking({ b, onOpen }: { b: NonNullable<Props["breaking"]>; onOpen: ()
 
 // ---------------------------------------------------------------------------
 
-function Options({ save, onClose, c }: { save: SaveView; onClose: () => void; c: Career }) {
+function Options({ save, onClose, c, still, setStill }: { save: SaveView; onClose: () => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
   const act = (f: () => void) => () => { onClose(); f(); };
   return (
     <Sheet title="Options" onClose={onClose} className="gx-options">
@@ -297,7 +303,8 @@ function Options({ save, onClose, c }: { save: SaveView; onClose: () => void; c:
         <button type="button" onClick={act(save.slots)}><CalendarDays size={20} aria-hidden="true" /><span><b>Save slots</b>Open, start or delete a career</span></button>
         <button type="button" onClick={act(save.quit)}><LogOut size={20} aria-hidden="true" /><span><b>Quit to Zuno</b>Back to the game library</span></button>
       </div>
-      <p className="gx-dim">Sound and motion follow your Zuno settings.</p>
+      <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
+      <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
     </Sheet>
   );
 }

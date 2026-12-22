@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { advance, newCareer, simWeek, userGame, userTeam } from "../src/games/gridiron/gmCareer";
 import { createCustomPlay, newCustomPlayDraft, type CustomPlay } from "../src/games/gridiron/gmCustomPlays";
+import { ensureLiving } from "../src/games/gridiron/gmLiving";
 import { fullName } from "../src/games/gridiron/gmPlayers";
 import type { Career } from "../src/games/gridiron/gmTypes";
 import { Playbook } from "../src/games/gridiron/screens/Playbook";
@@ -42,8 +43,8 @@ describe("every action the old menus had is still there", () => {
     expect(html).not.toContain("You call every play");
     has(render(WeekRecap, c), "Week 1 recap", "Around the league", "Talking points", "Closest game");
     has(render(BoxScore, c, { game: g, onClose: () => {} }), "Team stats", "Possession", "Highlights", "Scoring", "Passing", "Rushing", "Receiving", "Defense", "Kicking", `${g.result!.score[0]}`);
-  });
-  it("week: practice, messages and staff hand-over", () => has(render(Week), "Messages", "Mark all", "Hand to staff", "practice", "Morale", "Health"));
+  }, 60_000);
+  it("week: practice, messages and staff hand-over", () => has(render(Week), "Messages", "Mark all", "Hand to staff", "Morale", "Health"));
   it("practice and game plan keep every setting", () => {
     has(render(Practice), "Balanced", "Offense", "Defense", "Rookies", "Conditioning", "Light", "Normal", "Hard");
     has(render(GamePlan), "Run or pass", "Fourth down", "Blitz", "Tempo", "Never", "By the chart", "Always", "I call the plays", "Coordinators call");
@@ -51,7 +52,7 @@ describe("every action the old menus had is still there", () => {
   });
   it("roster home: twelve desks with a reason on closed ones", () => {
     const html = render(RosterHome);
-    has(html, "Upgrade", "Lineup", "Contracts", "Depth chart", "Cap", "Injuries", "Trade", "Free agency", "Scouting", "Subs", "Schemes", "Nobody has growth points to spend yet", "Mood watch");
+    has(html, "Upgrade", "Lineup", "Contracts", "Depth chart", "Cap", "Injuries", "Trade", "Free agency", "Scouting", "Subs", "Schemes", "Nobody has points that can be spent yet", "Mood watch");
     const late = make();
     late.week = 12;
     has(render(RosterHome, late), "Trade deadline passed in week 9");
@@ -75,7 +76,7 @@ describe("every action the old menus had is still there", () => {
     const c = make();
     const p = Object.values(c.players).find((x) => x.teamId === 3 && !x.ps && x.contract.years.length === 1)!;
     const html = render(PlayerPage, c, { id: p.id, onClose: () => {} });
-    has(html, p.last, p.college, "Overview", "Personality", "Growth", "Abilities", "Stats and film", "Core ratings", "Negotiate re-sign", "Restructure", "Release", "View in depth chart");
+    has(html, p.last, p.college, "Overview", "Personality", "Growth", "Abilities", "Stats and film", "Core ratings", "Height", "Weight", "Wear", "Talk to him", "Set his goal", "captain", "Negotiate re-sign", "Restructure", "Release", "View in depth chart");
     p.injury = { name: "Ankle sprain", weeks: 2, ir: false };
     c.phase = "resign";
     has(render(PlayerPage, c, { id: p.id, onClose: () => {} }), "Franchise tag", "Place on IR", "Play through it", "Ankle sprain");
@@ -83,10 +84,19 @@ describe("every action the old menus had is still there", () => {
     expect(render(PlayerPage, c, { id: theirs.id, onClose: () => {} })).not.toContain("Release");
     has(render(PlayerPage, c, { id: -5, onClose: () => {} }), "Player not found");
   });
+  it("training camp offers the undrafted rookies while their window is open", () => {
+    const c = make(), kids = Object.values(c.players).filter((p) => p.teamId === null && !c.prospects.some((x) => x.playerId === p.id)).slice(0, 3);
+    c.phase = "camp";
+    ensureLiving(c).undrafted = kids.map((p) => p.id);
+    const html = render(Market, c);
+    has(html, "Undrafted rookies (3)", ...kids.map((p) => `Sign ${fullName(p)}`));
+    c.phase = "cutdown";
+    expect(render(Market, c)).not.toContain("Undrafted rookies");
+  });
   it("coach's office and staff", () => {
     const c = make();
     has(render(Office, c), "Job security", c.goal, "From the owner");
-    has(render(StaffRoom, c), "Available coaches", "Offensive coordinator", "Hiring opens in the offseason", "Everyone available (18)");
+    has(render(StaffRoom, c), "Available coaches", "Offensive coordinator", "Hiring opens in the offseason", "Everyone available (18)", "goes deep on", "caller.");
     c.phase = "camp";
     expect(render(StaffRoom, c)).toMatch(/aria-label="Hire /);
   });

@@ -5,8 +5,9 @@ import { userTeam } from "../gmCareer";
 import { autoDepth, SLOT_POS, SLOT_STARTERS, starters, teamPlayers, teamRating } from "../gmLeague";
 import { fullName, ovr, schemeFit } from "../gmPlayers";
 import { DEPTH_SLOTS, type Career, type DepthSlot, type Player, type Team } from "../gmTypes";
-import { growthOf } from "./living";
-import { Ask, Btn, Choice, Delta, Empty, Hurt, PlayerName, Portrait, Rating, Roll, Slab, Title, useFlip, useHints, useKeys } from "./parts";
+import { isHoldout } from "./living";
+import { Badges } from "./PlayerLife";
+import { Ask, Btn, Choice, Delta, Empty, Flag, Hurt, PlayerName, Portrait, Rating, Roll, Slab, Title, useFlip, useHints, useKeys } from "./parts";
 import { gradeLetter, plural, slotRating, tierOf } from "./selectors";
 import { useDirtyGuard, useGm } from "../screens/ui";
 
@@ -174,15 +175,15 @@ export function DepthChart({ start }: { start?: string }) {
 const canTake = (d: Depth, c: Career, a: Spot, b: Spot) => swapSpots(d, c.players, a, b).ok;
 
 function SpotCard({ p, pl, at, t, on, held, over, can, backups, onPress, drag, flip }: { p?: Player; pl: Place; at: { x: number; y: number }; t: Team; on: boolean; held: boolean; over: boolean; can: boolean; backups: Player[]; onPress: () => void; drag: object; flip: string }) {
-  const { c } = useGm();
   const fit = p ? schemeFit(p, t.offScheme, t.defBase) : 0;
   const v = p ? ovr(p) : 0;
-  const pts = p ? growthOf(c, p)?.points ?? 0 : 0;
+  const pts = p?.growth ?? 0;
   return (
     <div role="button" tabIndex={0} data-flip={flip} data-spot={`${pl.slot}:${pl.i}`} className={`gx-spot is-${p ? tierOf(v) : "none"}${on ? " is-on" : ""}${held ? " is-held" : ""}${over ? " is-over" : ""}${can ? " is-can" : ""}`} style={{ left: `${pl.x}%`, "--row": pl.y, "--px": `${at.x}%`, "--py": at.y } as React.CSSProperties} onClick={onPress} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPress(); } }} aria-pressed={held}
-      aria-label={`${SLOT_NAME[pl.slot]}: ${p ? `${fullName(p)}, ${v} overall${fit ? `, scheme fit ${fit > 0 ? "+" : ""}${fit}` : ""}${p.injury ? ", injured, will be skipped" : ""}` : "empty"}`} {...drag}>
+      aria-label={`${SLOT_NAME[pl.slot]}: ${p ? `${fullName(p)}, ${v} overall${fit ? `, scheme fit ${fit > 0 ? "+" : ""}${fit}` : ""}${p.injury ? (isHoldout(p) ? ", holding out, will be skipped" : ", injured, will be skipped") : ""}${p.captain ? ", captain" : ""}` : "empty"}`} {...drag}>
       <span className="gx-spot-pos">{pl.slot}{p?.injury ? <X size={12} strokeWidth={3} aria-hidden="true" /> : pts > 0 ? <ArrowUp size={12} strokeWidth={3} aria-hidden="true" /> : null}</span>
       {p ? <Portrait player={p} /> : <span className="gx-face" />}
+      {p && <Badges p={p} max={2} />}
       <span className="gx-spot-n"><b>{p ? p.last : "Empty"}</b><strong>{p ? v : ""}</strong></span>
       <span className="gx-spot-b">{fit !== 0 ? <Delta v={fit} /> : null}<i>{backups[0] ? `${backups[0].last} ${ovr(backups[0])}` : "No backup"}</i></span>
     </div>
@@ -218,8 +219,8 @@ function SlotPanel({ slot, draft, t, held, onEdit, press, drag, setHeld }: { slo
               <li key={id} data-flip={`r${id}`} data-spot={`${slot}:${i}`} className={`${i < n ? "is-start" : ""}${i === n - 1 ? " is-cut" : ""}${h ? " is-held" : ""}`} {...drag({ slot, i })}>
                 <button type="button" className="gx-grip" aria-pressed={h} aria-label={held ? (h ? `Put ${p.last} down` : `Swap with ${p.last}`) : `Pick up ${p.last} to swap`} onClick={() => (held ? press({ slot, i }) : setHeld({ slot, i }))}><GripVertical size={18} aria-hidden="true" /></button>
                 <span className="gx-order-n">{i + 1}</span><Portrait player={p} size={42} plate />
-                <span className="gx-order-t"><PlayerName p={p} /><i>{p.pos}{i < n ? ", starts" : ""}{fit !== 0 ? <> fit <Delta v={fit} /></> : null}</i>{p.injury ? <Hurt p={p} /> : null}</span>
-                <Rating p={p} />
+                <span className="gx-order-t"><PlayerName p={p} /><i>{p.pos}{i < n ? ", starts" : ""}{fit !== 0 ? <> fit <Delta v={fit} /></> : null}</i>{isHoldout(p) ? <Flag tone="bad">Holding out</Flag> : p.injury ? <Hurt p={p} /> : null}</span>
+                <span className="gx-order-r"><Badges p={p} max={2} /><Rating p={p} /></span>
                 <span className="gx-order-b"><button type="button" disabled={i === 0} aria-label={`Move ${p.last} up`} onClick={() => move(i, i - 1)}><ArrowUp size={16} aria-hidden="true" /></button><button type="button" disabled={i === ids.length - 1} aria-label={`Move ${p.last} down`} onClick={() => move(i, i + 1)}><ArrowDown size={16} aria-hidden="true" /></button><button type="button" aria-label={`Remove ${p.last} from ${slot}`} onClick={() => onEdit(slot, ids.filter((x) => x !== id), `${fullName(p)} taken off ${slot}. Not set until you confirm.`)}><X size={16} aria-hidden="true" /></button></span>
               </li>
             );

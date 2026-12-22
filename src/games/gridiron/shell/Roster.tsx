@@ -5,8 +5,9 @@ import { hurtOf, playThrough, promotePs, PS_MAX, rosterCounts, ROSTER_MAX, sever
 import { autoDepth, teamPlayers, teamRating } from "../gmLeague";
 import { capHit, fullName, ovr, POS_GROUP, schemeFit } from "../gmPlayers";
 import { COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, type Player } from "../gmTypes";
-import { growthOf, spendGrowth } from "./living";
-import { Btn, Choice, Delta, Empty, Field, Flag, Hurt, Person, PlayerName, Portrait, Rating, Ring, Roll, Scroller, Slab, Title, toneOf, useDeal, useShell } from "./parts";
+import { growthOf, isHoldout, readyToGrow, spendAllGrowth, spendGrowth, wearOf } from "./living";
+import { Badges, wearTone } from "./PlayerLife";
+import { Bar, Btn, Choice, Delta, Empty, Field, Flag, Hurt, Person, PlayerName, Portrait, Rating, Ring, Roll, Scroller, Slab, Title, toneOf, useDeal, useShell } from "./parts";
 import { capBreakdown, cash, GROUP_LABEL, health, isStarter, morale, moodWatch, openTalks, plural, railItems } from "./selectors";
 import { sceneFor } from "./Scenes";
 import { useGm } from "../screens/ui";
@@ -108,7 +109,7 @@ export function Squad({ start }: { start?: string }) {
       </div>
       <Scroller label={squad === "ps" ? "Practice squad players" : "Active roster players"}>
         <table className="gx-table is-faces">
-          <thead><tr>{head("name", "Player")}{head("pos", "Pos")}{head("ovr", "Ovr", true)}<th>Role</th>{head("age", "Age", true)}<th className="is-n" title="Years of experience">Exp</th>{head("cap", "Cap hit", true)}<th className="is-n">Years left</th>{head("morale", "Morale", true)}<th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr>{head("name", "Player")}{head("pos", "Pos")}{head("ovr", "Ovr", true)}<th>Role</th>{head("age", "Age", true)}<th className="is-n" title="Years of experience">Exp</th>{head("cap", "Cap hit", true)}<th className="is-n">Years left</th>{head("morale", "Morale", true)}<th>Abilities</th><th className="is-n">Wear</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {list.map((p) => (
               <tr key={p.id}>
@@ -118,8 +119,9 @@ export function Squad({ start }: { start?: string }) {
                 <td className="is-n">{p.age}</td><td className="is-n">{p.yrs === 0 ? "R" : p.yrs}</td><td className="is-n">{cash(capHit(p))}</td>
                 <td className="is-n">{p.contract.years.length}{p.contract.tagged ? " (tag)" : ""}</td>
                 <td className="is-n">{p.morale}</td>
-                <td>{p.injury ? <Hurt p={p} /> : hurtOf(p) ? <Flag tone="warn">Playing hurt, -{hurtOf(p)!.penalty}</Flag> : <span className="gx-dim">Healthy</span>}</td>
-                <td className="is-act">{p.ps ? <Btn small onClick={() => update(promotePs(c, p.id))}>Promote</Btn> : p.injury && !p.injury.ir && p.injury.weeks >= 4 ? <Btn small onClick={() => update(toggleIR(c, p.id))}>Place on IR</Btn> : null}</td>
+                <td><Badges p={p} /></td><td className={`is-n gx-w-${wearTone(p.wear ?? 0)}`}>{wearOf(p).value}</td>
+                <td>{isHoldout(p) ? <Flag tone="bad">Holding out</Flag> : p.injury ? <Hurt p={p} /> : hurtOf(p) ? <Flag tone="warn">Playing hurt, -{hurtOf(p)!.penalty}</Flag> : <span className="gx-dim">Healthy</span>}</td>
+                <td className="is-act">{p.ps ? <Btn small onClick={() => update(promotePs(c, p.id))}>Promote</Btn> : p.injury && !isHoldout(p) && !p.injury.ir && p.injury.weeks >= 4 ? <Btn small onClick={() => update(toggleIR(c, p.id))}>Place on IR</Btn> : null}</td>
               </tr>
             ))}
           </tbody>
@@ -136,7 +138,8 @@ export function Squad({ start }: { start?: string }) {
 export function Injuries() {
   const { c, update } = useGm();
   const all = teamPlayers(c.userTeam, c.players, true);
-  const hurt = all.filter((p) => p.injury).sort((a, b) => a.injury!.weeks - b.injury!.weeks);
+  const hurt = all.filter((p) => p.injury && !isHoldout(p)).sort((a, b) => a.injury!.weeks - b.injury!.weeks);
+  const worn = all.filter((p) => !p.injury && (p.wear ?? 0) >= 20).sort((a, b) => b.wear! - a.wear!).slice(0, 8);
   const through = all.filter((p) => hurtOf(p));
   const hp = health(c);
   const longest = Math.max(8, ...hurt.map((p) => p.injury!.weeks));
@@ -162,6 +165,12 @@ export function Injuries() {
         })}
         {through.map((p) => <li key={p.id} data-deal><Portrait player={p} size={92} plate /><div className="gx-inj-t"><PlayerName p={p} /><span className="gx-dim">{p.pos}, <Rating p={p} /></span><Flag tone="warn">Playing through {hurtOf(p)!.name.toLowerCase()}</Flag></div><div className="gx-inj-time"><span>-{hurtOf(p)!.penalty} to every rating for {plural(hurtOf(p)!.weeks, "more week", "more weeks")}</span></div></li>)}
       </ul>
+      {worn.length > 0 && (
+        <Slab title="Carrying the most wear">
+          <ul className="gx-wornlist">{worn.map((p) => { const w = wearOf(p); return <li key={p.id}><Person p={p} sub={`${p.pos}, ${w.label.toLowerCase()}`} /><Bar value={w.value} tone={wearTone(w.value)} label={`Wear, ${fullName(p)}`} /><b>{w.value}</b><span className="gx-dim">{w.risk > 0 ? `${w.risk}% strain risk a game` : "No added risk"}</span></li>; })}</ul>
+          <p className="gx-dim">Hits add up over a season and fade with rest. A conditioning week takes off more. Above 55 a game can turn wear into an injury.</p>
+        </Slab>
+      )}
       {hurt.length > 0 && <p className="gx-dim">Injured reserve opens a roster spot and needs an injury of 4 weeks or more. Playing hurt lowers every rating and can make it worse.</p>}
     </div>
   );
@@ -170,19 +179,21 @@ export function Injuries() {
 // ---------------------------------------------------------------------------
 
 export function Upgrades() {
-  const { c } = useGm();
-  const list = teamPlayers(c.userTeam, c.players, true).map((p) => ({ p, g: growthOf(c, p) })).filter((x) => x.g && x.g.points > 0).sort((a, b) => b.g!.points - a.g!.points || ovr(b.p) - ovr(a.p));
+  const { c, update } = useGm();
+  const { save } = useShell();
+  const list = readyToGrow(c);
   const [at, setAt] = useState<number | null>(null);
-  const on = list.find((x) => x.p.id === at) ?? list[0];
+  const on = (at !== null && c.players[at]?.teamId === c.userTeam ? c.players[at] : undefined) ?? list[0];
+  const points = list.reduce((s, p) => s + p.growth!, 0);
   return (
     <div className="gx-page">
-      <Title note={<span>{list.length ? `${plural(list.length, "player")} ready` : "Nobody is ready yet"}</span>}>Upgrades</Title>
+      <Title note={list.length ? <><span>{plural(points, "point")} across {plural(list.length, "player")}</span><Btn small onClick={() => { update(spendAllGrowth(c)); save(); }}>Let the staff spend them</Btn></> : <span>Nobody is ready yet</span>}>Upgrades</Title>
       {on ? (
         <div className="gx-two">
-          <Slab title="Ready to improve"><ul className="gx-lines">{list.map(({ p, g }) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${plural(g!.points, "point")}`} onOpen={() => setAt(p.id)} right={<Rating p={p} />} /></li>)}</ul></Slab>
-          <Slab title={fullName(on.p)}><GrowthPanel p={on.p} /></Slab>
+          <Slab title="Ready to improve">{list.length ? <ul className="gx-lines">{list.slice(0, 12).map((p) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${plural(p.growth!, "point")}`} onOpen={() => setAt(p.id)} right={<Rating p={p} />} /></li>)}</ul> : <Empty>Every point is spent.</Empty>}{list.length > 12 && <p className="gx-dim">And {list.length - 12} more with fewer points.</p>}</Slab>
+          <Slab title={fullName(on)}><GrowthPanel key={on.id} p={on} /></Slab>
         </div>
-      ) : <Empty>Players earn growth points from practice and games. When someone has points, you choose which ratings go up here.</Empty>}
+      ) : <Empty>Players earn growth points from practice, games, your weekly decisions and goals they meet. When someone has points, you choose which ratings go up here.</Empty>}
     </div>
   );
 }
@@ -192,16 +203,26 @@ export function GrowthPanel({ p }: { p: Player }) {
   const { c, update } = useGm();
   const { scene, save } = useShell();
   const g = growthOf(c, p);
-  if (!g) return <Empty>He has no growth points right now. They come from practice and games.</Empty>;
+  const [msg, setMsg] = useState("");
+  if (!g) return <Empty>Only his own club can develop him.</Empty>;
+  const spend = (key: (typeof g.options)[number]) => {
+    const was = ovr(p);
+    const r = spendGrowth(c, p, key.key);
+    setMsg(r.message);
+    if (!r.ok) return;
+    update();
+    save();
+    // A single point rolls the digit. A point that lifts his overall gets its moment.
+    if (ovr(p) > was) void scene(sceneFor.upgrade({ playerId: p.id, label: "Overall", from: was, to: ovr(p) }, `${r.message} He is now ${ovr(p)} overall.`));
+  };
   return (
     <div className="gx-growth">
       <p><b className="gx-big"><Roll value={g.points} /></b> {g.points === 1 ? "point" : "points"} to spend</p>
-      <span className="gx-bar is-good"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, g.progress / 100))})` }} /></span>
+      <div className="gx-pot2"><span>Overall {g.overall}</span><Bar value={g.overall} mark={g.potential} tone="good" label="Overall rating" /><span>Can reach {g.potential}</span></div>
       <ul>{g.options.map((o) => (
-        <li key={o.key}><b>{o.label}</b><span><Roll value={o.from} /> <Delta v={o.to - o.from} /></span>
-          <Btn small look="main" disabled={!!o.blocked || o.cost > g.points} title={o.blocked} onClick={() => { const m = spendGrowth(c, p, o.key); if (!m) return; update(m); save(); void scene(sceneFor.upgrade({ playerId: p.id, label: o.label, from: o.from, to: o.to }, m)); }}>{plural(o.cost, "point")}</Btn>
-          {o.blocked && <span className="gx-dim">{o.blocked}</span>}</li>
+        <li key={o.key}><b>{o.label}</b><Roll value={o.from} /><Btn small look="main" disabled={!!o.blocked} title={o.blocked} aria-label={`Raise ${o.label} to ${o.to} for ${plural(o.cost, "point")}`} onClick={() => spend(o)}>{o.blocked ? o.blocked : `+1 for ${plural(o.cost, "point")}`}</Btn></li>
       ))}</ul>
+      {msg && <p className="gx-note" role="status">{msg}</p>}
     </div>
   );
 }

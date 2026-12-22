@@ -1,9 +1,12 @@
 /**
- * The place behind the menus: one stadium seen from five spots. This is the still version, drawn in SVG.
- * It is the only component that knows how the place is drawn, so a live 3D stage can replace its inside later.
+ * The place behind the menus: one stadium seen from five spots. It is drawn in SVG first, and the live 3D stadium takes
+ * over once it is loaded, where the device and the player's settings allow it.
  */
 import { memo, useEffect, useRef, useState } from "react";
 import type { Team } from "../gmTypes";
+import type { StadiumTeam } from "../field3d/look";
+import type { LiveBackdrop } from "./liveBackdrop";
+import { deviceNow, liveAllowed } from "./stillness";
 import { INK, mix, tonesOf } from "./theme";
 
 export type Spot = "midfield" | "tunnel" | "locker" | "high" | "press";
@@ -16,6 +19,12 @@ export interface BackdropProps {
   banners?: number[];
   /** Names on the lockers. */
   names?: Array<{ name: string; num: number }>;
+  /** Allows the live stadium. `team` must then be the whole club. */
+  live?: boolean;
+  /** Who is on the big screen beside the home club. */
+  away?: Team;
+  /** Filled in while the live stadium shows: flies the camera down to the kickoff. */
+  flight?: { current: (() => Promise<void>) | null };
 }
 
 type P = { team: BackdropProps["team"]; deep: string; raise: string; trim: string; solid: string; banners: number[]; names: Array<{ name: string; num: number }> };
@@ -189,7 +198,68 @@ const Still = memo(function Still({ spot, p }: { spot: Spot; p: P }) {
 
 const ORDER: Spot[] = ["midfield", "tunnel", "locker", "high", "press"];
 
-export function Backdrop({ spot, team, against, banners = [], names = [] }: BackdropProps) {
+/**
+ * Hangs the live stadium over the drawn one. The drawing stays until the first live picture is ready, and comes back
+ * if the graphics card gives up. Returns the box to draw in and whether the live picture is showing.
+ */
+function useLive({ spot, team, live, away, banners, names, flight }: BackdropProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const stage = useRef<LiveBackdrop | null>(null);
+  const now = useRef({ spot, names, banners, away });
+  now.current = { spot, names, banners, away };
+  const [on, setOn] = useState(false);
+  const club = live ? (team as StadiumTeam & { dome?: boolean }) : null;
+  useEffect(() => {
+    const host = box.current;
+    if (!club || !host || !liveAllowed(deviceNow())) return;
+    let gone = false;
+    let made: LiveBackdrop | null = null;
+    const drop = () => {
+      if (!made) return;
+      const x = made;
+      made = null;
+      stage.current = null;
+      if (flight) flight.current = null;
+      x.dispose();
+      x.canvas.remove();
+    };
+    const start = async () => {
+      try {
+        const m = await import("./liveBackdrop");
+        if (gone) return;
+        const canvas = document.createElement("canvas");
+        host.appendChild(canvas);
+        const o = now.current;
+        made = new m.LiveBackdrop(canvas, {
+          home: club, away: o.away, spot: o.spot, names: o.names ?? [], banners: o.banners ?? [],
+          onReady: () => { if (gone || !made) return; setOn(true); if (flight) flight.current = () => made?.fly() ?? Promise.resolve(); },
+          onLost: () => { setOn(false); window.setTimeout(drop, 0); },
+        });
+        stage.current = made;
+        made.goTo(now.current.spot);
+      } catch { host.replaceChildren(); /* the drawn stadium is still there */ }
+    };
+    // After the screen itself has painted and settled.
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(() => void start(), { timeout: 1500 }) : window.setTimeout(() => void start(), 400);
+    return () => {
+      gone = true;
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else window.clearTimeout(idle);
+      drop();
+      setOn(false);
+    };
+    // The stage lives as long as this club's menus do; everything else is passed on below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [club?.id, live]);
+  useEffect(() => { stage.current?.goTo(spot); }, [spot]);
+  const plates = names?.map((n) => n.name + n.num).join(), hung = banners?.join();
+  useEffect(() => { stage.current?.setNames(now.current.names ?? []); }, [plates]);
+  useEffect(() => { stage.current?.setBanners(now.current.banners ?? []); }, [hung]);
+  return { box, on };
+}
+
+export function Backdrop(props: BackdropProps) {
+  const { spot, team, against, banners = [], names = [] } = props;
+  const { box, on } = useLive(props);
   const t = tonesOf(team);
   const p: P = { team, deep: t.deep, raise: t.raise, trim: t.trim, solid: t.solid, banners, names };
   const sig = `${team.abbr}${team.colors.join()}${banners.join()}${names.map((n) => n.name + n.num).join()}`;
@@ -206,9 +276,10 @@ export function Backdrop({ spot, team, against, banners = [], names = [] }: Back
     return () => window.clearTimeout(id);
   }, [spot]);
   return (
-    <div className="gx-backdrop" data-spot={spot} aria-hidden="true">
-      {was && was !== spot && <div key={`${was}-out`} className="gx-bd is-out" style={{ "--dir": dir } as React.CSSProperties}><Still spot={was} p={kept.current.p} /></div>}
-      <div key={spot} className={`gx-bd${was ? " is-in" : ""}`} style={{ "--dir": dir } as React.CSSProperties}><Still spot={spot} p={kept.current.p} /></div>
+    <div className="gx-backdrop" data-spot={spot} data-live={on || undefined} aria-hidden="true">
+      {was && was !== spot && !on && <div key={`${was}-out`} className="gx-bd is-out" style={{ "--dir": dir } as React.CSSProperties}><Still spot={was} p={kept.current.p} /></div>}
+      <div key={spot} className={`gx-bd is-drawn${was && !on ? " is-in" : ""}`} style={{ "--dir": dir } as React.CSSProperties}><Still spot={spot} p={kept.current.p} /></div>
+      <div className="gx-bd-live" ref={box} />
       <div className="gx-bd-wash" style={{ opacity: against ? 1 : 0, "--l": against ? (against.side === "left" ? tonesOf(against.team).solid : t.solid) : "transparent", "--r": against ? (against.side === "right" ? tonesOf(against.team).solid : t.solid) : "transparent" } as React.CSSProperties} />
       <div className="gx-bd-shade" />
     </div>

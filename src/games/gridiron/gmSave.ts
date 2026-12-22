@@ -11,6 +11,7 @@
  */
 import { POSITIONS, type Career } from "./gmTypes";
 import { teamName } from "./gmCareer";
+import { assignOverall, makePicks } from "./gmDraft";
 import { ensureLiving } from "./gmLiving";
 import { completePlayer } from "./gmPlayers";
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
@@ -164,6 +165,12 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
     completePlayer(p);
   }
   ensureLiving(c);
+  // Careers started before 6.0 had no picks for their first draft. Give every club its own while that draft is still ahead.
+  if (c.phase !== "camp" && c.phase !== "cutdown" && c.picks.length > 0 && !c.picks.some((p) => p.year === c.year)) {
+    makePicks(c, c.year);
+    if (c.phase === "draft") assignOverall(c, c.year);
+    notes.push(`Added the missing picks for the ${c.year} draft.`);
+  }
 
   const cp = sanitizeCustomPlays(c.customPlays);
   c.customPlays = cp.plays;

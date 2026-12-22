@@ -76,7 +76,7 @@
 .gx-ico, .gx-x, .gx-back { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 3px; background: none; cursor: pointer; transition: background-color var(--t-instant); }
 .gx-ico:hover, .gx-x:hover, .gx-back:hover { background: rgba(242, 244, 241, 0.12); }
 
-.gx-sub { display: flex; gap: 2px; min-height: 0; padding: 0 24px; background: color-mix(in srgb, var(--ink) 82%, transparent); overflow-x: auto; scrollbar-width: none; }
+.gx-sub { display: flex; gap: 2px; min-height: 0; padding: 0 24px; background: color-mix(in srgb, var(--ink) 90%, transparent); overflow-x: auto; scrollbar-width: none; }
 .gx-sub::-webkit-scrollbar { display: none; }
 .gx-sub button { flex: none; position: relative; height: 40px; padding: 0 14px; border: 0; background: none; cursor: pointer; color: var(--dim); font-size: 15px; font-weight: 500; }
 .gx-sub button:first-child { margin-left: -14px; }
@@ -181,7 +181,7 @@
 .gx-ring figcaption { display: grid; line-height: 1.25; }
 .gx-ring figcaption b { font-weight: 650; font-size: 16px; }
 .gx-ring figcaption span { font-size: 13px; color: var(--dim); }
-.gx-pair { grid-template-columns: 1fr 1fr; }
+.gx-pair { display: grid; grid-template-columns: 1fr 1fr; }
 .gx-pair > .gx-slab-head { grid-column: 1 / -1; }
 
 /* --- Clubs and people ------------------------------------------------------ */
@@ -366,3 +366,15 @@ body:has(.gx[data-section]) .corner { right: 12px; bottom: 18px; z-index: 60; }
   body:has(.gx[data-section]) .corner .corner-stack { padding: 8px 0 0; margin: -8px 0 0; }
   body:has(.gx[data-section]) .corner .corner-panel { bottom: auto; top: calc(100% + 14px); left: auto; right: 0; }
 }
+
+/* The live stadium lies over the drawn one and takes its place once it has a picture. */
+.gx-bd-live { position: absolute; inset: 0; opacity: 0; transition: opacity var(--t-stage) linear; }
+.gx-bd-live canvas { display: block; width: 100%; height: 100%; }
+.gx-backdrop[data-live] .gx-bd-live { opacity: 1; }
+.gx-backdrop[data-live] .gx-bd.is-drawn { opacity: 0; transition: opacity 1ms linear var(--t-stage); }
+.gx .gx-backdrop[data-live] .gx-bd-shade { background: linear-gradient(180deg, rgba(12, 15, 13, 0.76), rgba(12, 15, 13, 0.67) 34%, rgba(12, 15, 13, 0.86)); }
+.gx[data-section]:not([data-section="gameday"]) .gx-backdrop[data-live] .gx-bd-shade { background: linear-gradient(180deg, rgba(12, 15, 13, 0.84), rgba(12, 15, 13, 0.79) 30%, rgba(12, 15, 13, 0.89)); }
+.gx-backdrop[data-live] .gx-bd-wash { mix-blend-mode: soft-light; }
+.gx > *:not(.gx-backdrop) { transition: opacity var(--t-move); }
+.gx[data-launching] > *:not(.gx-backdrop), .gx[data-launching] .gx-bd-shade, .gx[data-launching] .gx-bd-wash { opacity: 0 !important; }
+.gx-bd-shade { transition: opacity var(--t-move); }

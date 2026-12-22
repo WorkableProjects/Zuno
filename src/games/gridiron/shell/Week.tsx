@@ -7,16 +7,19 @@ import { counter, openNegotiation } from "../gmNegotiate";
 import { fullName } from "../gmPlayers";
 import { answerOffer } from "../gmTrade";
 import type { Career, Team } from "../gmTypes";
-import { handDecisionToStaff, resolveDecision } from "./living";
+import { handDecisionToStaff, resolveDecision, spendAllGrowth, teamTendencies, type DecisionKind } from "./living";
 import { MS, play } from "./motion";
-import { Btn, Choice, Empty, Mark, Portrait, Rating, Ring, Slab, Title, toneOf, useDeal, useHints, useKeys, useOpenPlayer, useTilt } from "./parts";
+import { Bar, Btn, Choice, Empty, Mark, Person, Portrait, Rating, Ring, Slab, Title, toneOf, useDeal, useHints, useKeys, useOpenPlayer, useShell, useTilt } from "./parts";
 import { Pic, type PicName } from "./Pic";
-import { health, morale, plural, staffOnOffer, weekCards, weekLabel, type WeekCard } from "./selectors";
+import { focusGame, health, morale, oppOf, plural, staffOnOffer, weekCards, weekLabel, type WeekCard } from "./selectors";
+import { sceneFor } from "./Scenes";
 import { teamVars } from "./theme";
 import { useOfferDesk } from "./Trades";
 import { useGm } from "../screens/ui";
 
 const PIC: Record<WeekCard["kind"], PicName> = { decision: "decision", press: "press", practice: "practice", trade: "trade", contract: "contract", injury: "injury", growth: "growth", phase: "phase" };
+
+const ASK_PIC: Record<DecisionKind, PicName> = { holdout: "contract", demand: "trade", injury: "injury", losses: "talk", contract: "contract", snaps: "snaps", wear: "injury", captain: "captain", young: "growth", practice: "practice", undrafted: "contract" };
 
 /** Which cards were dealt with this week. Practice and "rest him" change nothing in the career, so this is how they stay done. */
 const doneKey = (c: Career) => `gridiron.week.${c.slot}`;
@@ -30,7 +33,8 @@ function writeDone(c: Career, ids: string[]) {
 /** Does what the card's staff line promised. Returns the result to show. */
 export function runStaffPlan(c: Career, card: WeekCard): string {
   switch (card.kind) {
-    case "decision": return handDecisionToStaff(c, card.decision!.id) || card.staff!;
+    case "decision": return handDecisionToStaff(c, card.decision!.id).message;
+    case "growth": return spendAllGrowth(c);
     case "press": return pressConference(c, PRESS_CHOICES[0].id);
     case "practice": c.training.focus = "Balanced"; c.training.intensity = "Normal"; return "The staff will run a balanced week at normal intensity.";
     case "trade": return answerOffer(c, card.offer!.id, staffOnOffer(c, card.offer!).accept);
@@ -116,15 +120,24 @@ function Result({ r }: { r: { title: string; text: string } }) {
 
 function Card({ card, lead, onDone }: { card: WeekCard; lead?: boolean; onDone: (c: WeekCard, text: string) => void }) {
   const { c, go } = useGm();
+  const { scene, save } = useShell();
+  const [why, setWhy] = useState("");
   const answer = useOfferDesk();
   const open = useOpenPlayer();
   const [staff, setStaff] = useState(false);
   const p = card.playerId !== undefined ? c.players[card.playerId] : undefined;
+  const other = card.otherId !== undefined && lead ? c.players[card.otherId] : undefined;
   const { ref, ...tilt } = useTilt<HTMLElement>(lead ? 1.5 : 4);
   useLayoutEffect(() => { play(ref.current, { opacity: 0, transform: lead ? "translateY(40px) scale(.97)" : "translateX(30px)" }, { opacity: 1, transform: "none" }, { ms: 420 }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  type Pick = { label: string; stakes?: string; run: () => void };
+  type Pick = { label: string; stakes?: string; off?: boolean; run: () => void };
   const picks: Pick[] = [];
-  if (card.kind === "decision") for (const ch of card.decision!.choices) picks.push({ label: ch.label, stakes: ch.stakes, run: () => onDone(card, resolveDecision(c, card.decision!.id, ch.id) || ch.stakes) });
+  if (card.kind === "decision") for (const ch of card.decision!.choices) picks.push({ label: ch.label, stakes: ch.blocked ?? ch.stakes, off: !!ch.blocked, run: () => {
+    const r = resolveDecision(c, card.decision!.id, ch.id);
+    if (!r.ok) { setWhy(r.message); return; }
+    onDone(card, r.message);
+    save();
+    if (p && (ch.id === "pay" || ch.id === "extend")) void scene(sceneFor.signing({ playerId: p.id, line: r.message.replace(/^[^:]*: /, "") }, fullName(p)));
+  } });
   if (card.kind === "press") for (const ch of PRESS_CHOICES) picks.push({ label: ch.label, stakes: [ch.morale ? `Morale ${ch.morale > 0 ? "+" : ""}${ch.morale}` : "", ch.job ? `Job ${ch.job > 0 ? "+" : ""}${ch.job}` : ""].filter(Boolean).join(", "), run: () => onDone(card, pressConference(c, ch.id)) });
   if (card.kind === "practice") { picks.push({ label: "Keep this plan", stakes: `${c.training.focus}, ${c.training.intensity.toLowerCase()}`, run: () => onDone(card, `Practice is set: ${c.training.focus.toLowerCase()} focus at ${c.training.intensity.toLowerCase()} intensity.`) }); picks.push({ label: "Change it", run: () => go("practice") }); }
   if (card.kind === "trade") {
@@ -139,14 +152,15 @@ function Card({ card, lead, onDone }: { card: WeekCard; lead?: boolean; onDone: 
   }
   if (card.kind === "contract" && p) { picks.push({ label: "Open talks", run: () => open(p.id, ref.current?.querySelector(".gx-face")) }); picks.push({ label: "Not now", stakes: "He stays on the contracts list", run: () => onDone(card, `${fullName(p)}'s deal can wait. You'll find him under Contracts.`) }); }
   if (card.kind === "growth" || card.kind === "phase") picks.push({ label: card.kind === "growth" ? "Spend points" : "Get to it", run: () => go(card.go!) });
-  useKeys((e) => { const i = Number(e.key) - 1; if (picks[i]) { e.preventDefault(); picks[i].run(); } }, !!lead);
+  useKeys((e) => { const i = Number(e.key) - 1; if (picks[i] && !picks[i].off) { e.preventDefault(); picks[i].run(); } }, !!lead);
   const them = card.teamId !== undefined ? c.teams[card.teamId] : null;
   return (
     <article ref={ref} className={`gx-wcard is-${card.kind}${lead ? " is-lead" : ""}`} data-deal style={them ? teamVars(them) : undefined} {...tilt}>
-      <div className="gx-wcard-pic"><Pic name={PIC[card.kind]} />{p && <Portrait player={p} mood={card.kind === "injury" ? "annoyed" : "neutral"} />}{card.figure && <span className="gx-wcard-fig"><b>{card.figure}</b><i>{card.figureNote}</i></span>}</div>
+      <div className="gx-wcard-pic"><Pic name={card.decision ? ASK_PIC[card.decision.kind] : PIC[card.kind]} />{other && <Portrait player={other} className="is-other" />}{p && <Portrait player={p} mood={card.kind === "injury" || ["holdout", "demand", "wear", "injury", "snaps"].includes(card.decision?.kind ?? "") ? "annoyed" : "neutral"} />}{card.figure && <span className="gx-wcard-fig"><b>{card.figure}</b><i>{card.figureNote}</i></span>}</div>
       <div className="gx-wcard-t">
         <h2>{card.title}</h2>
         <p>{card.body}</p>
+        {why && <p className="gx-verdict is-bad" role="alert">{why}</p>}
         {staff ? (
           <div className="gx-staff" role="group" aria-label="Hand to staff">
             <UserCog size={22} aria-hidden="true" /><p>{card.staff}</p>
@@ -154,7 +168,7 @@ function Card({ card, lead, onDone }: { card: WeekCard; lead?: boolean; onDone: 
           </div>
         ) : (
           <div className="gx-wcard-do">
-            {picks.map((x, i) => <button key={x.label} type="button" className={`gx-pick${i === 0 ? " is-first" : ""}`} onClick={x.run}><b>{x.label}</b>{x.stakes && <span>{x.stakes}</span>}</button>)}
+            {picks.map((x, i) => <button key={x.label} type="button" className={`gx-pick${i === 0 ? " is-first" : ""}`} disabled={x.off} onClick={x.run}><b>{x.label}</b>{x.stakes && <span>{x.stakes}</span>}</button>)}
             {card.staff && <button type="button" className="gx-pick is-staff" onClick={() => setStaff(true)}><b>Hand to staff</b><span>See their plan first</span><ChevronRight size={16} aria-hidden="true" /></button>}
           </div>
         )}
@@ -189,6 +203,7 @@ export function GamePlan() {
   const { c, update, go } = useGm();
   const t: Team = userTeam(c);
   const r = teamRating(t, c.players);
+  const g = focusGame(c), foe = g && !g.result ? oppOf(c, g) : null;
   return (
     <div className="gx-page">
       <Title note={<Btn small onClick={() => go("schemes")}>Schemes: {t.offScheme}, {t.defBase}</Btn>}>Game plan</Title>
@@ -204,6 +219,22 @@ export function GamePlan() {
           <Slab title="What you are working with"><div className="gx-trio">{([["Offense", r.off], ["Defense", r.def], ["Special teams", r.st]] as const).map(([l, v]) => <div key={l}><Rating value={v} big /><span>{l}</span></div>)}</div></Slab>
         </div>
       </div>
+      {foe && <Habits t={foe} />}
     </div>
+  );
+}
+
+/** What the next opponent tends to call, from its coordinators and its players. */
+function Habits({ t }: { t: Team }) {
+  const { c } = useGm();
+  const h = teamTendencies(c, t.id);
+  const rows: Array<[string, number]> = [["Passes", h.passRate], ["Throws deep", h.deepRate], ["Play action", h.playActionRate], ["Screens", h.screenRate], ["Blitzes", h.blitzRate], ["Man coverage", h.manRate]];
+  return (
+    <Slab title={`What the ${t.name} like to do`} aside={<Mark team={t} size={40} />}>
+      <div className="gx-two" style={teamVars(t)}>
+        <ul className="gx-skills">{rows.map(([l, v]) => <li key={l}><span>{l}</span><Bar value={v * 100} label={l} /><b>{Math.round(v * 100)}%</b></li>)}</ul>
+        <div className="gx-stack">{h.notes.length > 0 && <ul className="gx-lines">{h.notes.map((n) => <li key={n}>{n}</li>)}</ul>}<div>{h.featured.map((id) => c.players[id]).filter(Boolean).map((p) => <Person key={p.id} p={p} sub={`${p.pos}, one of their first looks`} right={<Rating p={p} />} />)}</div></div>
+      </div>
+    </Slab>
   );
 }

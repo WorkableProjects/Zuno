@@ -1,5 +1,5 @@
 /** Pictures inside action and week cards, drawn in the club's colours. */
-export type PicName = "coach" | "watch" | "sim" | "recap" | "box" | "next" | "press" | "practice" | "trade" | "contract" | "injury" | "growth" | "phase" | "decision";
+export type PicName = "coach" | "watch" | "sim" | "recap" | "box" | "next" | "press" | "practice" | "trade" | "contract" | "injury" | "growth" | "phase" | "decision" | "captain" | "snaps" | "talk";
 
 const X = ({ x, y, s = 13 }: { x: number; y: number; s?: number }) => <path d={`M${x - s} ${y - s} L${x + s} ${y + s} M${x + s} ${y - s} L${x - s} ${y + s}`} />;
 const O = ({ x, y, r = 13 }: { x: number; y: number; r?: number }) => <circle cx={x} cy={y} r={r} />;
@@ -69,6 +69,15 @@ export function Pic({ name }: { name: PicName }) {
         <g><rect x="92" y="60" width="216" height="150" rx="12" fill="#F2F4F1" /><path d="M160 60 V34 H240 V60" fill="none" stroke="#F2F4F1" strokeWidth="14" /><path d="M200 88 V182 M153 135 H247" stroke="#D6303F" strokeWidth="32" /></g>
       )}
       {name === "growth" && <g>{[0, 1, 2].map((i) => <path key={i} d={`M100 ${206 - i * 58} L200 ${140 - i * 58} L300 ${206 - i * 58} V${168 - i * 58} L200 ${102 - i * 58} L100 ${168 - i * 58}Z`} fill={i === 2 ? "#F2F4F1" : "var(--t-trim)"} opacity={0.35 + i * 0.3} />)}</g>}
+      {name === "captain" && (
+        <g><path d="M60 70 H340 L322 120 L340 170 H60Z" fill="#F2F4F1" /><path d="M60 70 H340 L335 84 H60Z M60 156 H335 L340 170 H60Z" fill="var(--t-trim)" /><path d="M226 98 A32 30 0 1 0 226 142" fill="none" stroke="#0C0F0D" strokeWidth="17" /></g>
+      )}
+      {name === "snaps" && (
+        <g><path d="M74 44 L150 120 L74 196 M326 44 L250 120 L326 196" fill="none" stroke="#F2F4F1" strokeWidth="22" opacity=".9" /><path d="M200 30 V210" stroke="var(--t-trim)" strokeWidth="8" strokeDasharray="4 20" strokeLinecap="round" /></g>
+      )}
+      {name === "talk" && (
+        <g transform="translate(200 120) scale(.72) translate(-200 -120)"><path d="M40 40 H236 V150 H120 L84 188 V150 H40Z" fill="#F2F4F1" /><path d="M362 92 H196 V180 H296 L328 214 V180 H362Z" fill="var(--t-trim)" /><path d="M66 74 H206 M66 104 H176" stroke="#0C0F0D" strokeWidth="11" opacity=".6" /></g>
+      )}
       {name === "phase" && (
         <g><rect x="80" y="44" width="240" height="170" fill="#F2F4F1" /><rect x="80" y="44" width="240" height="42" fill="#D6303F" /><path d="M126 26 V62 M274 26 V62" stroke="#0C0F0D" strokeWidth="12" strokeLinecap="round" />{Array.from({ length: 12 }, (_, i) => <rect key={i} x={98 + (i % 4) * 54} y={100 + Math.floor(i / 4) * 36} width="42" height="26" fill={i === 6 ? "var(--t-solid)" : "#0C0F0D"} opacity={i === 6 ? 1 : 0.14} />)}</g>
       )}
