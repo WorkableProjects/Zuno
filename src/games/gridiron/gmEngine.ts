@@ -286,6 +286,26 @@ export function nextDecision(g: GameState): Decision {
   return { kind: "play", team: g.poss };
 }
 
+export function timeoutState(g: GameState, side: 0 | 1 | null, liveBall = false): { can: boolean; reason: string } {
+  if (side === null) return { can: false, reason: "Timeouts are only available when you coach." };
+  if (g.phase === "final") return { can: false, reason: "The game is over." };
+  if (liveBall) return { can: false, reason: "The ball is live." };
+  if (g.clock <= 0 && g.phase !== "pat") return { can: false, reason: "The period has ended." };
+  if (g.timeouts[side] <= 0) return { can: false, reason: "No timeouts left." };
+  return { can: true, reason: "" };
+}
+
+/** Spend a timeout now. It stops the between-play clock and cancels any planned runoff. */
+export function callTimeout(g: GameState, side: 0 | 1): boolean {
+  const state = timeoutState(g, side);
+  if (!state.can) return false;
+  g.timeouts[side]--;
+  g.running = false;
+  g.runoff = 0;
+  g.log.push(`Timeout, ${teamOf(g, side).name}.`);
+  return true;
+}
+
 /** What the offense has run today, for setting up trick plays. */
 const countsAsCall = (r: PlayRecord) => !r.spec.special && !!r.spec.off && r.spec.outcome.kind !== "penalty";
 const pastCall = (r: PlayRecord): PastCall => ({ id: r.spec.playId, type: r.spec.off!.type, concept: r.spec.off!.concept, yards: r.spec.outcome.yards });
@@ -324,10 +344,7 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   let spiking = input.off?.type === "spike";
   if (g.running) {
     const caller = input.timeout ?? chooseTimeout(g)?.side;
-    if (caller !== undefined && g.timeouts[caller] > 0) {
-      g.timeouts[caller]--;
-      g.log.push(`Timeout, ${teamOf(g, caller).name}.`);
-    } else {
+    if (caller === undefined || !callTimeout(g, caller)) {
       if (!input.off && !input.fourth) spiking = chooseSpike(g, SPIKE_RUSH)?.choice === "spike";
       if (!runClock(g, spiking ? Math.min(SPIKE_RUSH, g.runoff) : g.runoff)) return null; // the period ended while the clock ran
     }

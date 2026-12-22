@@ -18,6 +18,7 @@ import { trickSetup } from "../plays/trickCalls";
 import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/coach";
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
+import { usePad } from "../shell/input";
 
 export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
 
@@ -109,6 +110,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  usePad((action) => {
+    if (action === "timeout") flow.current.callTimeout();
+  }, () => undefined);
+
   const teams = useMemo<[typeof g.home, typeof g.away]>(() => [g.home, g.away], [g]);
   const colors = useMemo(() => matchupColors(g.home, g.away), [g]);
   const stage = useMemo(() => ({ show: f.show, teams, colors }), [f.show, teams, colors]);
@@ -129,6 +134,23 @@ export function GameDay({ game, userSide, onDone }: Props) {
         </div>
 
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} clear={clearSide(ballX)} onSkip={f.skipShow} />
+
+        {userSide !== null && (
+          <button
+            type="button"
+            className="gd-timeout"
+            onClick={f.callTimeout}
+            disabled={!f.canTimeout}
+            aria-label={`Timeout, ${g.timeouts[userSide]} left${f.timeoutWhy ? `: ${f.timeoutWhy}` : ""}`}
+            title={`${f.timeoutWhy} (T)`}
+          >
+            <Timer size={16} aria-hidden="true" />
+            <span>Timeout</span>
+            <strong>{g.timeouts[userSide]}</strong>
+            <kbd className="gr-kbd">T</kbd>
+            {!f.canTimeout && <small>{f.timeoutWhy}</small>}
+          </button>
+        )}
 
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
@@ -179,7 +201,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
           )}
           {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
           {status === "final" && !replaying && <FinalCard g={g} view={view} stage={stage} doneRef={doneRef} onDone={onDone} />}
-          <Controls f={f} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
+          <Controls f={f} g={g} userSide={userSide} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
           <button type="button" className="gd-handle" onClick={wake} hidden={stripOpen} tabIndex={-1} aria-hidden="true"><SlidersHorizontal size={18} aria-hidden="true" /></button>
         </div>
 
@@ -250,7 +272,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 }
 
 /** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
-function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
+function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; g: GameState; userSide: 0 | 1 | null; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
   const { paused, status, replaying, simBlocked, settings } = f;
   return (
     <div className="gd-controls" data-open={open || undefined}>
@@ -288,7 +310,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
             <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
           </button>
           <button type="button" className={`btn btn-quiet${f.timeoutArmed ? " is-on" : ""}`} onClick={f.callTimeout} disabled={!f.canTimeout} aria-pressed={f.timeoutArmed} title={`${f.timeoutWhy} (T)`}>
-            <Timer size={16} aria-hidden="true" /> {f.timeoutArmed ? "Timeout set" : "Timeout"}
+            <Timer size={16} aria-hidden="true" /> Timeout ({g.timeouts[userSide ?? 0]})
           </button>
         </div>
         <div className="gd-group" role="group" aria-label="Screen">

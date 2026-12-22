@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { newCareer, gameSeed } from "../src/games/gridiron/gmCareer";
-import { createGame, runPlay, step, nextDecision, type GameState } from "../src/games/gridiron/gmEngine";
+import { callTimeout, createGame, runPlay, step, nextDecision, timeoutState, type GameState } from "../src/games/gridiron/gmEngine";
 import { createCustomPlay, newCustomPlayDraft } from "../src/games/gridiron/gmCustomPlays";
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../src/games/gridiron/gmPlaybook";
 import { GameDay, accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit } from "../src/games/gridiron/screens/GameDay";
@@ -32,6 +32,28 @@ describe("game day screen", () => {
     const sg = c.schedule.find((x) => x.home === c.userTeam || x.away === c.userTeam)!;
     const html = renderToString(provide(c, createElement(GameDay, { game: sg, userSide: null, onDone: () => {} })));
     expect(html).toContain("Timeouts are only available when you coach.");
+  });
+  it("allows an immediate timeout after the whistle, in the picker, and on defense", () => {
+    const c = career();
+    const g = game(c, 0);
+    g.running = true;
+    g.clock = 300;
+    expect(timeoutState(g, 0).can).toBe(true);
+    expect(callTimeout(g, 0)).toBe(true);
+    expect(g.running).toBe(false);
+    expect(g.runoff).toBe(0);
+
+    const defense = 1 - g.poss;
+    g.running = false;
+    expect(timeoutState(g, defense).can).toBe(true);
+  });
+  it("blocks live balls and a second spend after the last timeout", () => {
+    const c = career();
+    const g = game(c, 0);
+    expect(timeoutState(g, 0, true).reason).toBe("The ball is live.");
+    g.timeouts[0] = 1;
+    expect(callTimeout(g, 0)).toBe(true);
+    expect(callTimeout(g, 0)).toBe(false);
   });
 });
 

@@ -115,7 +115,8 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   }, [step, back, setNews]);
 
   usePad((a) => {
-    if (a === "prev") step(-1);
+    if (a === "timeout") return;
+    else if (a === "prev") step(-1);
     else if (a === "next") step(1);
     else if (a === "news") setNews(true);
     else if (a === "find") setFinder(true);

@@ -19,7 +19,7 @@ import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
 import { gameSeed } from "../gmCareer";
 import { commentaryFor } from "../gmCommentary";
-import { attackDir, createGame, nextDecision, runPlay, step, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
+import { attackDir, callTimeout as callEngineTimeout, createGame, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
 import { getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { buildNextScript } from "../gmPlayScript";
 import { chime, sting, whistle, whoosh } from "../gmSfx";
@@ -185,6 +185,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const maxDeficit = useRef(0);
   const reported = useRef(false);
   const timeoutRef = useRef(false);
+  const timeoutLock = useRef(false);
   const lastScript = useRef<{ s: PlayScript; r: PlayRecord } | null>(null);
   const recRef = useRef<PlayRecord | null>(null);
   const timers = useRef(new Set<number>());
@@ -257,7 +258,6 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
    */
   const runStep = (input: StepInput = {}, play?: PlayCall) => {
     if (busy.current) return;
-    if (timeoutRef.current && userSide !== null && coaching) input = { ...input, timeout: userSide };
     timeoutRef.current = false;
     setTimeoutArmed(false);
     const ahead = { review: g.review, flags: g.challenges[0] + g.challenges[1], spots: g.timeouts[0] + g.timeouts[1], log: g.log.length };
@@ -681,12 +681,33 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
 
   const callTimeout = () => {
     if (!canTimeout) return;
-    timeoutRef.current = !timeoutRef.current;
-    setTimeoutArmed(timeoutRef.current);
-    setCaption(timeoutRef.current ? "Timeout will be called before the snap" : "Timeout cancelled");
+    if (timeoutLock.current || userSide === null) return;
+    timeoutLock.current = true;
+    if (!callEngineTimeout(g, userSide)) {
+      timeoutLock.current = false;
+      rerender();
+      return;
+    }
+    timeoutRef.current = false;
+    setTimeoutArmed(false);
+    setClock(g.rules.playClock);
+    setSeen(seenLive(g));
+    setCaption(`${g.timeouts[userSide] === 0 ? "Timeout. No timeouts left." : `Timeout. ${g.timeouts[userSide]} left.`}`);
+    setAnnounce(`Timeout, ${userSide === 0 ? g.home.name : g.away.name}. Clock stopped.`);
+    whistle();
+    air.clear();
+    const left = g.timeouts[userSide];
+    put([
+      { ...eventItem(timeoutEvent(userSide, left, viewRef.current), speed), hold: settings.level !== "off" },
+      ...timeoutCard(show, seenRef.current, userSide, left, settings.quick ? "off" : settings.level),
+    ]);
+    rerender();
+    later(() => { timeoutLock.current = false; }, 350);
   };
-  const canTimeout = coaching && status === "await" && (decision.kind === "play" || decision.kind === "fourth") && userSide !== null && g.timeouts[userSide] > 0;
-  const timeoutWhy = !coaching ? "Timeouts are only available when you coach." : status === "final" ? "The game is over." : status !== "await" ? "Available when it is your turn to call a play." : userSide !== null && g.timeouts[userSide] <= 0 ? "You are out of timeouts." : "Call a timeout before this snap.";
+  const liveBall = status === "working" || (status === "animating" && !replaying && !reviewing);
+  const timeout = timeoutState(g, coaching ? userSide : null, liveBall);
+  const canTimeout = timeout.can;
+  const timeoutWhy = timeout.reason || `Timeout. ${g.timeouts[userSide ?? 0]} left.`;
 
   const nextSnap = () => {
     if (status !== "between") return;

@@ -18,6 +18,12 @@
 .gd[data-paused] .sg *, .gd[data-paused] .bug * { animation-play-state: paused !important; }
 
 /* Controls */
+.gd-timeout { position: absolute; z-index: 7; right: 10px; bottom: 10px; display: grid; grid-template-columns: 16px auto 24px 24px; align-items: center; gap: 6px; min-height: 38px; padding: 7px 8px; border: 1px solid #3A403C; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; font: 700 14px/1 var(--bc-font); }
+.gd-timeout strong { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; background: #E6E7E3; color: #0C0F0D; }
+.gd-timeout kbd { justify-self: end; }
+.gd-timeout small { grid-column: 1 / -1; max-width: 190px; color: #C9CECA; font-size: 12px; line-height: 1.2; text-align: left; }
+.gd-timeout:disabled { border-color: #353A37; background: #171A18; color: #969D99; cursor: not-allowed; }
+.gd-timeout:disabled strong { background: #353A37; color: #C9CECA; }
 .gd-controls { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: grid; justify-items: center; gap: 6px; padding: 10px; opacity: 0; transform: translateY(-16px); pointer-events: none !important; transition: opacity 220ms var(--bc-out), transform 220ms var(--bc-out); }
 .gd-controls[data-open], .gd-controls:has(:focus-visible) { opacity: 1; transform: none; }
 .gd-controls[data-open] > *, .gd-controls:has(:focus-visible) > * { pointer-events: auto; }
