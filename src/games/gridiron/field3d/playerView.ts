@@ -146,7 +146,7 @@ export class PlayerView {
     for (const s of [1, -1]) {
       const plate = numberPlate(info.num, look.number);
       plate.matrixAutoUpdate = false;
-      plate.userData.local = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI).setPosition(0, s > 0 ? -0.06 : -0.02, s * 0.185);
+      plate.userData.local = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI).setPosition(0, s > 0 ? -0.06 : -0.1, s * 0.185);
       this.plates.push(plate);
       this.skin.add(plate);
     }

@@ -1,0 +1,217 @@
+/** Title screen with the three save slots, career import, and taking a new job. */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ArrowLeft, Plus, Trash2, Upload } from "lucide-react";
+import type { GridironFile } from "../../../game-files/schema/gridiron";
+import { newCareer } from "../gmCareer";
+import { CONF_NAMES, DEFAULT_TEAMS, DIV_NAMES, generateLeague, starters, teamRating, type TeamSeed } from "../gmLeague";
+import { fullName, ovr } from "../gmPlayers";
+import { deleteCareer, importCareerText, loadCareerResult, migrateCareer, readIndex, rebuildIndex, saveCareerResult, SLOTS, type SavedCareer, type SlotInfo } from "../gmSave";
+import type { Career, Player, Team } from "../gmTypes";
+import { Backdrop } from "./Backdrop";
+import { EASE, MS, play } from "./motion";
+import { Ask, Btn, CountUp, Mark, Rating, useDeal } from "./parts";
+import { portraitUrl } from "./portrait";
+import { ordinal } from "./selectors";
+import { teamVars } from "./theme";
+
+const HOUSE: Pick<Team, "colors" | "name" | "city" | "abbr"> = { colors: ["#1f5a33", "#FAD63C"], name: "Gridiron", city: "", abbr: "GM" };
+
+export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: () => void; onLoad: (c: Career, fresh?: boolean) => void }) {
+  const [index, setIndex] = useState<SlotInfo[]>(() => readIndex());
+  const [creating, setCreating] = useState<number | null>(null);
+  const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "delete" | "new" | "import"; slot: number } | null>(null);
+  const [busySlot, setBusySlot] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [picked, setPicked] = useState<{ ok: true; career: SavedCareer; notes: string[] } | { ok: false; error: string } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  const root = useDeal(creating === null ? "slots" : "new", 90);
+
+  const pickFile = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const r = importCareerText(await f.text());
+      setPicked(r.ok ? { ok: true, career: r.career, notes: r.warnings } : { ok: false, error: r.errors.join(" ") });
+    } catch {
+      setPicked({ ok: false, error: "That file could not be read." });
+    }
+    if (fileRef.current) fileRef.current.value = "";
+  };
+  const imported = useMemo(() => {
+    if (picked) return picked;
+    if (!file.content.career) return null;
+    const m = migrateCareer(file.content.career);
+    return m.ok ? m : { ok: false as const, error: m.error };
+  }, [file, picked]);
+
+  const refresh = useCallback(async () => { setIndex(await rebuildIndex()); setLoaded(true); }, []);
+  useEffect(() => { void refresh(); }, [refresh, creating]);
+  useEffect(() => { if (creating === null) head.current?.focus({ preventScroll: true }); }, [creating]);
+  useLayoutEffect(() => { if (creating === null) play(head.current, { opacity: 0, transform: "translateY(40px) scaleY(1.4)" }, { opacity: 1, transform: "none" }, { ms: 520, ease: EASE.slam }); }, [creating]);
+
+  const open = async (slot: number) => {
+    if (busySlot !== null) return;
+    setBusySlot(slot);
+    const r = await loadCareerResult(slot);
+    setBusySlot(null);
+    if (r.status === "ok") onLoad(r.career);
+    else if (r.status === "empty") setMsg({ text: `Slot ${slot} is empty.`, bad: true });
+    else setMsg({ text: `Slot ${slot} couldn't be read: ${r.reason} You can delete it to start over.`, bad: true });
+    if (r.status !== "ok") void refresh();
+  };
+  const doImport = async (slot: number) => {
+    if (!imported || !imported.ok || busySlot !== null) return;
+    setBusySlot(slot);
+    setConfirm(null);
+    const c: SavedCareer = { ...imported.career, slot };
+    const r = await saveCareerResult(c);
+    setBusySlot(null);
+    if (r.ok) onLoad(c);
+    else setMsg({ text: r.error ?? "Couldn't save the imported career.", bad: true });
+  };
+  const doDelete = async (slot: number) => {
+    setConfirm(null);
+    const ok = await deleteCareer(slot);
+    setMsg(ok ? { text: `Slot ${slot} deleted.`, bad: false } : { text: `Slot ${slot} couldn't be fully deleted.`, bad: true });
+    await refresh();
+  };
+
+  if (creating !== null) return (
+    <NewCareer slot={creating} teams={file.content.league?.teams ?? DEFAULT_TEAMS} onBack={() => setCreating(null)}
+      onStart={async (c) => {
+        const r = await saveCareerResult(c);
+        if (r.ok) onLoad(c, true);
+        return r.ok ? null : { error: r.error ?? "Couldn't save.", proceed: () => onLoad(c, true) };
+      }} />
+  );
+
+  const taken = (s: number) => index.some((x) => x.slot === s);
+  return (
+    <div className="gx gx-front" style={teamVars(HOUSE)}>
+      <Backdrop spot="midfield" team={HOUSE} />
+      <div className="gx-front-in" ref={root}>
+        <header>
+          <Btn look="quiet" onClick={onExit}><ArrowLeft size={18} aria-hidden="true" />Back to Zuno</Btn>
+          <h1 ref={head} tabIndex={-1} data-screen-title className="gx-logo">Gridiron GM</h1>
+          <p>Build a roster, call the plays and chase the Zuno Bowl.{file.content.league ? " This file brings its own league." : ""}</p>
+        </header>
+        {imported && (
+          <section className="gx-slab gx-import" aria-labelledby="gx-imp-t">
+            <h2 id="gx-imp-t">Imported career</h2>
+            {imported.ok ? (
+              <>
+                <p><b>{imported.career.coachName}</b>, {imported.career.teams[imported.career.userTeam].city} {imported.career.teams[imported.career.userTeam].name}, {imported.career.year}{imported.career.phase === "regular" ? `, week ${imported.career.week}` : ""}{(imported.career.customPlays?.length ?? 0) > 0 ? `, ${imported.career.customPlays!.length} custom ${imported.career.customPlays!.length === 1 ? "play" : "plays"}` : ""}</p>
+                {imported.notes.map((x) => <p key={x} className="gx-dim">{x}</p>)}
+                <p className="gx-dim">Pick a slot for it. Nothing is overwritten until you confirm.</p>
+                <div className="gx-row">{SLOTS.map((s) => <Btn key={s} disabled={busySlot !== null} onClick={() => (taken(s) ? setConfirm({ kind: "import", slot: s }) : void doImport(s))}>Load into slot {s}</Btn>)}</div>
+              </>
+            ) : <p className="gx-verdict is-bad" role="alert">This career can't be opened: {imported.error}</p>}
+          </section>
+        )}
+        <ol className="gx-saveslots" aria-busy={!loaded}>
+          {SLOTS.map((s) => {
+            const info = index.find((x) => x.slot === s);
+            const ask = confirm?.slot === s ? confirm : null;
+            const seed = info && !info.corrupt ? DEFAULT_TEAMS.find((t) => info.team === `${t.city} ${t.name}`) : undefined;
+            return (
+              <li key={s} data-deal className={info ? (info.corrupt ? "is-bad" : "is-full") : "is-empty"} style={info && !info.corrupt ? teamVars({ colors: info.colors as [string, string] }) : undefined}>
+                <span className="gx-slot-n" aria-hidden="true">{s}</span>
+                {info?.corrupt ? <><h2>Unreadable save</h2><p>{info.label}</p></>
+                  : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2><p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
+                  : <><h2>Empty slot</h2><p>{loaded ? "Pick a team and start a career here." : "Checking this slot."}</p></>}
+                {ask ? (
+                  <Ask label={`Confirm for slot ${s}`} bad yes={ask.kind === "delete" ? "Delete" : "Replace"} onNo={() => setConfirm(null)} onYes={() => (ask.kind === "delete" ? void doDelete(s) : ask.kind === "import" ? void doImport(s) : (setConfirm(null), setCreating(s)))}>
+                    <p>{ask.kind === "delete" ? `Delete slot ${s}? This can't be undone. Export it first if you want a copy.` : ask.kind === "new" ? `Start a new career in slot ${s}? The one here is replaced once the new one is saved.` : `Replace the career in slot ${s} with the imported one?`}</p>
+                  </Ask>
+                ) : (
+                  <div className="gx-row">
+                    {info && !info.corrupt && <Btn look="main" busy={busySlot === s} disabled={busySlot !== null} onClick={() => void open(s)}>{busySlot === s ? "Opening" : "Continue"}</Btn>}
+                    <Btn look={info ? "quiet" : "main"} disabled={busySlot !== null} onClick={() => (info && !info.corrupt ? setConfirm({ kind: "new", slot: s }) : setCreating(s))}><Plus size={16} aria-hidden="true" />New career{info ? " here" : ""}</Btn>
+                    {info && <Btn look="quiet" disabled={busySlot !== null} aria-label={`Delete slot ${s}`} onClick={() => setConfirm({ kind: "delete", slot: s })}><Trash2 size={16} aria-hidden="true" />Delete</Btn>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        {msg && <p className={`gx-verdict is-${msg.bad ? "bad" : "good"}`} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
+        <footer>
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label="Import career file" onChange={(e) => void pickFile(e.target.files?.[0])} />
+          <Btn onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Import career file</Btn>
+          <p className="gx-dim">Careers save by themselves after every week and every game. A slot lives in this browser. To move one, export it from the options inside a career.</p>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: TeamSeed[]; onBack: () => void; onStart: (c: Career) => Promise<{ error: string; proceed: () => void } | null> }) {
+  const [seed] = useState(() => Math.floor(Math.random() * 1e9));
+  const [name, setName] = useState("");
+  const [id, setId] = useState(0);
+  const league = useMemo(() => generateLeague(seed, teams), [seed, teams]);
+  const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
+  const ranks = useMemo(() => league.teams.map((t) => 1 + ratings.filter((r) => r.ovr > ratings[t.id].ovr).length), [league, ratings]);
+  const [starting, setStarting] = useState(false);
+  const [failure, setFailure] = useState<{ error: string; proceed: () => void } | null>(null);
+  const timer = useRef<number | null>(null), cancelled = useRef(false), built = useRef<Career | null>(null);
+  const head = useRef<HTMLHeadingElement>(null), hero = useRef<HTMLDivElement>(null);
+  useEffect(() => { head.current?.focus({ preventScroll: true }); return () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); }; }, []);
+  useLayoutEffect(() => {
+    play(hero.current?.querySelector(".gx-mark"), { opacity: 0, transform: "translateX(-30%) rotate(-12deg)" }, { opacity: 1, transform: "none" }, { ms: 480, ease: EASE.slam });
+    play(hero.current?.querySelector("h2"), { opacity: 0, transform: "translateY(40%)" }, { opacity: 1, transform: "none" }, { ms: MS.move, delay: 60 });
+  }, [id]);
+
+  const start = () => {
+    if (starting) return;
+    cancelled.current = false;
+    setStarting(true);
+    setFailure(null);
+    timer.current = window.setTimeout(async () => {
+      try {
+        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams });
+        if (cancelled.current) return;
+        const f = await onStart(built.current);
+        if (cancelled.current) return;
+        if (f) setFailure(f);
+      } catch { setFailure({ error: "Couldn't build the league. Try again.", proceed: () => undefined }); }
+      setStarting(false);
+    }, 20);
+  };
+  const cancel = () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); built.current = null; setStarting(false); };
+  const choose = (n: number) => { if (starting) return; built.current = null; setFailure(null); setId(n); };
+
+  const t = league.teams[id], r = ratings[id];
+  const stars: Player[] = useMemo(() => [...starters(t, "QB", league.players), ...Object.values(league.players).filter((p) => p.teamId === id && !["QB", "K", "P", "LS"].includes(p.pos)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 2)], [t, id, league]);
+  const task = ranks[id] <= 6 ? "Built to win now" : ranks[id] <= 14 ? "A playoff team" : ranks[id] <= 24 ? "Somewhere in the middle" : "A rebuild";
+  return (
+    <div className="gx gx-front is-new" style={teamVars(t)}>
+      <Backdrop spot="tunnel" team={t} />
+      <div className="gx-new">
+        <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1></header>
+        <div className="gx-new-hero" ref={hero}>
+          <Mark key={t.id} team={t} />
+          <div>
+            <h2 style={{ "--n": t.name.length } as CSSProperties}><span>{t.city}</span>{t.name}</h2>
+            <p>{task}. {ordinal(ranks[id])} of {league.teams.length} by rating, in the {CONF_NAMES[t.conf]} {DIV_NAMES[t.div]}.</p>
+            <dl><div><dt>Overall</dt><dd><CountUp key={`o${id}`} value={r.ovr} /></dd></div><div><dt>Offense</dt><dd><CountUp key={`f${id}`} value={r.off} /></dd></div><div><dt>Defense</dt><dd><CountUp key={`d${id}`} value={r.def} /></dd></div><div><dt>Market</dt><dd>{t.market}</dd></div><div><dt>Owner patience</dt><dd>{t.ownerPatience}</dd></div></dl>
+            <ul className="gx-new-stars">{stars.map((p) => <li key={p.id}><span className="gx-face is-plate"><img src={portraitUrl(p, t.colors)} alt="" /></span><span><b>{fullName(p)}</b><i>{p.pos}</i></span><Rating p={p} /></li>)}</ul>
+          </div>
+        </div>
+        <div className="gx-new-pick" role="radiogroup" aria-label="Franchises">
+          {([0, 1] as const).map((conf) => <div key={conf}>{[0, 1, 2, 3].map((d) => <div key={d}>{league.teams.filter((x) => x.conf === conf && x.div === d).map((x) => (
+            <button key={x.id} type="button" role="radio" aria-checked={x.id === id} aria-label={`${x.city} ${x.name}, ${ratings[x.id].ovr} overall`} disabled={starting} style={teamVars(x)} onClick={() => choose(x.id)}><Mark team={x} size={44} /><b>{x.abbr}</b><i>{ratings[x.id].ovr}</i></button>
+          ))}</div>)}</div>)}
+        </div>
+        <footer>
+          <label className="gx-field"><span>Coach name</span><input value={name} maxLength={40} autoComplete="off" disabled={starting} placeholder="Coach" onChange={(e) => { built.current = null; setName(e.target.value); }} /></label>
+          <span className="gx-dim" aria-live="polite">{failure ? failure.error : starting ? "Building the league. This takes a moment." : `Goes into slot ${slot}.`}</span>
+          {failure && <Btn look="quiet" onClick={() => failure.proceed()}>Continue without saving</Btn>}
+          {starting && <Btn look="quiet" onClick={cancel}>Cancel</Btn>}
+          <Btn look="main" className="gx-take" busy={starting} disabled={starting} onClick={start}>{starting ? "Building the league" : failure ? "Retry save" : `Coach the ${t.name}`}</Btn>
+        </footer>
+      </div>
+    </div>
+  );
+}

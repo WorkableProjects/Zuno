@@ -42,11 +42,13 @@ export function align(formation: string, personnel: string, s: -1 | 1): Pt[] {
   return out;
 }
 
+/** He carries a few yards through the cut, so he starts it early to be caught at the depth on the card. */
+const breakAt = (g: number) => (g <= 2 ? g : g <= 6 ? 0.6 + g * 0.72 : 4.9 + (g - 6) * 0.64);
 /** A library route from where he lines up. Points are absolute in the play's frame. */
 export function routePts(name: RouteName, at: Pt, outside: -1 | 1): Pt[] {
   const side = Math.abs(at.x) > 2.5 ? (at.x > 0 ? 1 : -1) : outside;
   const back = at.y < -3;
-  return ROUTES[name].slice(1).map(([g, inside]) => [g > 6 ? 6 + (g - 6) * 0.8 : g, inside] as const).map(([f, inside]) => pt(at.x - side * inside, back ? Math.max(f, at.y + 1.5) : f));
+  return ROUTES[name].slice(1).map(([g, inside]) => [breakAt(g), inside] as const).map(([f, inside]) => pt(at.x - side * inside, back ? Math.max(f, at.y + 1.5) : f));
 }
 
 const TIMING: Record<string, number> = { short: 1.0, medium: 1.75, deep: 2.35, screen: 1.35, playaction: 2.3 };
@@ -297,7 +299,7 @@ export function buildDefense(call: DefCallFull & { plan?: DefPlan }, off: PlayPl
   // Linebackers.
   const lbY = runLook ? (call.pkg === "Goal Line" ? 2.4 : 3.7) : 4.7;
   const lbX = lbs.length === 3 ? [-4.2, 0, 4.2] : lbs.length === 2 ? [-2.2, 2.2] : [0];
-  lbs.forEach((i, n) => (ps[i] = { role: "LB", at: pt(lbX[n] ?? 0, lbY), job: { do: "zone", at: pt((lbX[n] ?? 0) * 1.8, 8.5), w: 8, h: 7 } }));
+  lbs.forEach((i, n) => (ps[i] = { role: "LB", at: pt(lbX[n] ?? 0, lbY), job: { do: "zone", at: pt((lbX[n] ?? 0) * 1.8, 9.5), w: 9, h: 8 } }));
   if (three && lbs.length) ps[lbs[0]] = { role: "EDGE", at: pt(-strong * 4.6, 1.1), job: { do: "rush", lane: pt(-strong * 3.4, -2), contain: true } };
   const free = three ? lbs.slice(1) : lbs;
   if (free.length === 1) ps[free[0]].at = pt(strong * 0.5, lbY);
@@ -370,7 +372,7 @@ export function buildDefense(call: DefCallFull & { plan?: DefPlan }, off: PlayPl
     }
     const under = [...free, ...(dropper >= 0 ? [dropper] : [])].filter((i) => !sent.includes(i)).sort((a, b) => ps[a].at.x - ps[b].at.x);
     const spots = under.length >= 3 ? [-8, 0, 8] : under.length === 2 ? [-5, 5] : [0];
-    under.forEach((i, n) => (ps[i].job = { do: "zone", at: pt(spots[n] ?? 0, spots[n] === 0 ? 10 : 9), w: 9, h: 8 }));
+    under.forEach((i, n) => (ps[i].job = { do: "zone", at: pt(spots[n] ?? 0, spots[n] === 0 ? 12 : 10.5), w: 10, h: 9 }));
     sendRush(ps, sent, rand);
   }
   if (dropper >= 0 && man && ps[dropper].job.do === "rush" && !blitz) ps[dropper].job = { do: "zone", at: pt(strong * 6, 6), w: 8, h: 6 };

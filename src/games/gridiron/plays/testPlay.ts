@@ -3,6 +3,7 @@ import type { DefPlan, PlayPlan } from "../sim/plan/types";
 import type { DefCallEx } from "../gmPlayCatalog";
 import type { Career, DepthSlot, Player } from "../gmTypes";
 import { PACKAGE_ROLES } from "../gmCustomPlays";
+import { heightOf, weightOf } from "../gmPhysique";
 import { mulberry32 } from "../gmRandom";
 import { buildDefense, readOptions } from "../sim/plan/build";
 import type { PlayFacts, PlayInput, SimPlayer } from "../sim/play/football";
@@ -27,10 +28,7 @@ function typical(role: string, i: number): SimPlayer {
   const [heightIn, weightLb, more] = TYPICAL[keyFor(role)] ?? TYPICAL.LB;
   return { id: -1 - i, num: i + 1, heightIn, weightLb, r: { ...(Object.fromEntries(KEYS.map((k) => [k, 72])) as Ratings), ...more } };
 }
-function fromPlayer(p: Player, role: string): SimPlayer {
-  const [h, w] = TYPICAL[keyFor(role)] ?? TYPICAL.LB;
-  return { id: p.id, num: p.num, heightIn: p.heightIn ?? h, weightLb: p.weightLb ?? w, r: { ...p.attrs } };
-}
+const fromPlayer = (p: Player): SimPlayer => ({ id: p.id, num: p.num, heightIn: heightOf(p), weightLb: weightOf(p), r: { ...p.attrs } });
 
 const DEF_SLOTS: Record<string, DepthSlot[]> = { DL: ["LE", "DT", "RE"], EDGE: ["ROLB", "RE"], LB: ["MLB", "LOLB", "ROLB"], CB: ["CB"], NB: ["CB"], FS: ["FS"], SS: ["SS"] };
 /** The coach's own starters for these spots, with average men where the depth chart runs out. */
@@ -42,7 +40,7 @@ export function squadOf(roles: string[], career?: Pick<Career, "teams" | "player
       const p = career?.players[id];
       if (!p || used.has(id) || p.injury) continue;
       used.add(id);
-      return fromPlayer(p, role);
+      return fromPlayer(p);
     }
     return typical(role, i);
   });
