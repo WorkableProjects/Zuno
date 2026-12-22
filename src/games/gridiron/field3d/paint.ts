@@ -3,6 +3,7 @@ import * as THREE from "three";
 import antonUrl from "@fontsource/anton/files/anton-latin-400-normal.woff2?url";
 import blockUrl from "@fontsource/graduate/files/graduate-latin-400-normal.woff2?url";
 import slabUrl from "@fontsource/alfa-slab-one/files/alfa-slab-one-latin-400-normal.woff2?url";
+import { crestColors, crestOf, type CrestRole } from "../gmCrests";
 import type { LogoSpec } from "../gmTypes";
 import { readable, type StadiumTeam } from "./look";
 
@@ -36,6 +37,26 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderin
 
 /** Draws a crest centred on x, y. */
 export function drawCrest(g: CanvasRenderingContext2D, team: StadiumTeam, x: number, y: number, size: number) {
+  const drawn = crestOf(team);
+  if (drawn) {
+    const ink = crestColors(team.colors);
+    g.save();
+    g.translate(x - size / 2, y - size / 2);
+    g.scale(size / 100, size / 100);
+    g.lineJoin = "round";
+    for (const s of drawn.steps) {
+      const path = new Path2D(s.d);
+      if (s.line) {
+        g.strokeStyle = ink[s.line];
+        g.lineWidth = s.width!;
+        g.stroke(path);
+      }
+      g.fillStyle = ink[s.fill];
+      g.fill(path);
+    }
+    g.restore();
+    return;
+  }
   const two = readable(team.colors[0], team.colors[1]);
   g.save();
   g.translate(x - size / 2, y - size / 2);
@@ -146,8 +167,37 @@ export function pack(layers: Uint8Array[], w: number, h: number, anisotropy: num
   return t;
 }
 
-/** Crest outline in one layer and its letters in the other. */
-export function crestLayers(logo: LogoSpec, size: number, spread: number): [Uint8Array, Uint8Array] {
+/**
+ * The midfield crest as layers of distances. A generated crest is its outline and its letters. A drawn mark is its outline and
+ * three nested layers: everything but the first colour, then only the light and dark, then only the dark.
+ */
+export function crestLayers(team: Pick<StadiumTeam, "name" | "logo">, size: number, spread: number): Uint8Array[] {
+  const { logo } = team;
+  const drawn = crestOf(team);
+  if (drawn) {
+    const layer = (roles: CrestRole[] | null) => {
+      const [c, g] = canvas(size, size);
+      // Outside the shape every layer is solid, so its edge is cut by the outline alone.
+      if (roles) g.fillRect(0, 0, size, size);
+      g.scale(size / 100, size / 100);
+      g.lineJoin = "round";
+      // The first step is the light keyline, which the turf paints around the outline itself.
+      for (const s of drawn.steps.slice(1)) {
+        const path = new Path2D(s.d);
+        const as = (role: CrestRole) => void (g.globalCompositeOperation = !roles || roles.includes(role) ? "source-over" : "destination-out");
+        if (s.line) {
+          as(s.line);
+          g.lineWidth = s.width!;
+          g.stroke(path);
+        }
+        as(s.fill);
+        g.fill(path);
+        if (!roles) break;
+      }
+      return distances(c, spread);
+    };
+    return [layer(null), layer(["secondary", "light", "dark"]), layer(["light", "dark"]), layer(["dark"])];
+  }
   const one = (draw: (g: CanvasRenderingContext2D) => void) => {
     const [c, g] = canvas(size, size);
     g.translate(size * 0.06, size * 0.06);
