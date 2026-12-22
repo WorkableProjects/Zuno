@@ -265,6 +265,10 @@ export interface PlaySpec {
   /** Set when the snap was run through a play definition (built-in or custom) via runPlay(). */
   playId?: string;
   playName?: string;
+  /** Where across the field the ball was snapped, yards, in the offense's own frame (see nextBallY). */
+  ballY?: number;
+  /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
+  filmed?: PlayOutcome;
 }
 
 export interface PlayOutcome {
@@ -293,13 +297,17 @@ export interface PlayOutcome {
   dropped?: boolean; // incomplete: the target dropped it
 }
 
+/** The ball always has exactly one of these states. Allowed changes are listed in gmBall.ts. */
+export type BallState = "held" | "air" | "loose" | "dead";
+
 /** One frame per 0.1 s: [x, y] for 22 players (0-10 offense, 11-21 defense), then the ball. Field coords in yards: x 0..120 (end zones 0-10, 110-120), y 0..53.3. */
 export interface PlayScript {
   dt: number;
   frames: Float32Array[];
-  ballHeight: number[]; // 0 = carried, >0 in air
-  carrier: number[]; // index of the ball carrier per frame, -1 = in air / loose
-  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "interception" | "touchdown" | "pancake" | "incomplete"; text: string; at?: [number, number] }>;
+  ballHeight: number[]; // yards above the turf
+  ball: BallState[]; // who controls the ball, per frame
+  carrier: number[]; // player with the ball per frame (kept after the whistle), -1 = nobody
+  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number] }>;
   reads: number[]; // offense indexes the QB looks at
   routes: Array<{ idx: number; points: Array<[number, number]> }>;
   blocks: Array<[number, number]>; // [offIdx, defIdx]
@@ -307,7 +315,8 @@ export interface PlayScript {
   labels: string[]; // 22 jersey labels
   names: string[];
   positions: string[];
-  finalX: number; // ball spot at whistle, field coords
+  finalX: number; // official spot after the play, field coords
+  spotY: number; // the same spot across the field, in this offense's frame, before the hash rule
 }
 
 // ---------------------------------------------------------------------------

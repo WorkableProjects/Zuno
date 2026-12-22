@@ -1,15 +1,19 @@
 /**
  * Turns a resolved play (PlaySpec) into a PlayScript: 22 player paths and the ball, sampled at 10 Hz.
  * Offense players follow formations, routes and run lanes; defenders steer (man, zone, pursuit, rush).
- * The ball carrier's path ends exactly on the spot the engine recorded, so the animation is the play.
+ * The ball carrier's path ends exactly on the spot the engine recorded, so the animation is the play. The ball follows
+ * the ownership rules in gmBall.ts: it is never moved except by its carrier, a throw, a kick or a recorded fumble.
  * Generation is deterministic from the spec's seed.
  */
+import { CARRY_H, CARRY_OFFSET, GROUND_H, nextBallY, toHash } from "./gmBall";
 import { mulberry32, type Rng } from "./gmRandom";
 import { CONCEPTS, ROUTES, routeForDepth, sanitizeRoutes, scaledRoute, type RouteName } from "./gmRoutes";
 import { alongPath, lerp, lerpV, moverFor, pathLength, seek, type Mover, type Vec } from "./gmSteering";
-import type { PlayScript, PlaySpec } from "./gmTypes";
+import type { BallState, PlayScript, PlaySpec } from "./gmTypes";
 
 const DT = 0.1;
+/** Shortest time a caught ball is shown in the hands before the whistle, seconds. */
+const MIN_CONTROL = 0.25;
 const W = 53.33;
 const N = 22;
 const BALL = 22;
@@ -31,17 +35,41 @@ function timedPath(points: Vec[], t0: number, speed: number): (t: number) => Vec
   return (t) => alongPath(points, Math.max(0, t - t0) * speed);
 }
 
-/** Path that takes exactly `dur` seconds from t0, easing in. */
-function timedPathDur(points: Vec[], t0: number, dur: number): (t: number) => Vec {
-  const len = pathLength(points);
-  return (t) => {
-    const u = Math.min(1, Math.max(0, (t - t0) / Math.max(0.05, dur)));
-    const eased = u < 0.15 ? (u * u) / 0.3 : u - 0.075 + 0 * u;
-    return alongPath(points, Math.min(len, (eased / 0.925) * len));
-  };
+/** Where a carrier stands when the ball he holds is exactly on `x`. */
+const carrying = (x: number, side: 1 | -1 = 1) => x - CARRY_OFFSET * side;
+
+/** Last point where a path is `depth` yards downfield, and the path up to it. If it never gets there, he keeps going until he does. */
+export function pathToDepth(path: Vec[], x: number): Vec[] {
+  for (let i = path.length - 1; i > 0; i--) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (Math.abs(b[0] - x) < 1e-6) return path.slice(0, i + 1);
+    if ((a[0] - x) * (b[0] - x) <= 0 && a[0] !== b[0]) return [...path.slice(0, i), [x, lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0]))]];
+  }
+  // Thrown behind the line: he drifts back. Thrown past the drawing: he carries on upfield from its end.
+  const from = x < path[0][0] ? path.slice(0, 1) : path;
+  return [...from, [x, from[from.length - 1][1]]];
 }
 
-export function buildPlayScript(spec: PlaySpec): PlayScript {
+/**
+ * Build a play that follows another. Records where the ball is snapped on the spec, so a later replay of the same
+ * spec starts from the same place.
+ */
+export function buildNextScript(spec: PlaySpec, prev: { spec: PlaySpec; script: PlayScript } | null): PlayScript {
+  spec.ballY ??= nextBallY(prev, spec);
+  return buildPlayScript(spec);
+}
+
+export function buildPlayScript(played: PlaySpec): PlayScript {
+  if (played.filmed) {
+    // A reversed call changes the ruling and the spot, not what happened on the field.
+    const s = buildPlayScript({ ...played, outcome: played.filmed, filmed: undefined });
+    const abs = played.los + played.outcome.yards;
+    // Changed to a catch: spotted level with where the ball came down. Changed to incomplete: back where it was snapped.
+    const by = s.frames[played.outcome.kind === "complete" ? s.frames.length - 1 : 0][BALL * 2 + 1];
+    return { ...s, finalX: played.dir > 0 ? 10 + abs : 110 - abs, spotY: played.dir > 0 ? by : W - by };
+  }
+  const spec = played;
   const r = mulberry32(spec.seed);
   if (spec.special && spec.special !== "twopoint") return buildSpecial(spec, r);
   return buildScrimmage(spec, r);
@@ -57,7 +85,7 @@ function speedOf(spec: PlaySpec, idx: number): number {
 function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
   const out = spec.outcome;
   const los = spec.los;
-  const cy = W / 2 + (r() - 0.5) * 8;
+  const cy = toHash(spec.ballY ?? W / 2 + (r() - 0.5) * 8);
   const off = spec.off;
   const def = spec.def;
   const shotgun = !off || off.formation === "Shotgun" || off.formation === "Empty" || off.formation === "Pistol";
@@ -165,7 +193,8 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
   let whistleT = 3;
   let carrierStart = 0; // time the carrier gets the ball
   let carrierPlan: ((t: number) => Vec) | null = null;
-  const ballPlan: { throwT: number; catchT: number; from: Vec; to: Vec; holder: number; afterCatch: number; peak: number } = { throwT: -1, catchT: -1, from: [0, 0], to: [0, 0], holder: 0, afterCatch: -1, peak: 3 };
+  const ballPlan: { throwT: number; catchT: number; from: Vec; to: Vec; peak: number; fromH: number; toH: number } = { throwT: -1, catchT: -1, from: [0, 0], to: [0, 0], peak: 3, fromH: 2, toH: GROUND_H };
+  let snapped = true;
   let finalSpot: Vec = [los, cy];
   const reads: number[] = [];
 
@@ -181,37 +210,37 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
     const s = start[who];
     plans[who].fixed = (t) => (t < 0.3 ? s : [s[0] + (who < 11 ? 0.9 : -0.9) * Math.min(1, (t - 0.3) * 3), s[1]]);
     events.length = 0;
+    snapped = false;
     events.push({ t: 0.6, kind: "whistle", text: `Flag: ${out.penalty.name}` });
     whistleT = 0.6;
     finalSpot = [los, cy];
   } else if (off?.type === "kneel") {
     carrierIdx = 0;
-    carrierStart = 0;
-    const end: Vec = [los + out.yards, cy];
+    const end: Vec = [carrying(los + out.yards), cy];
     carrierPlan = (t) => lerpV(start[0], end, Math.min(1, Math.max(0, (t - snapT) / 0.6)));
     plans[0].fixed = carrierPlan;
     whistleT = snapT + 1;
-    finalSpot = end;
+    finalSpot = [los + out.yards, cy];
     events.push({ t: whistleT, kind: "whistle", text: "Kneel down" });
   } else if (off?.type === "spike") {
-    carrierIdx = 0;
     plans[0].fixed = (t) => (t < snapT + 0.3 ? start[0] : [start[0][0] - 0.8, start[0][1]]);
     ballPlan.throwT = snapT + 0.5;
     ballPlan.catchT = snapT + 0.8;
-    ballPlan.from = [los - 1.5, cy];
-    ballPlan.to = [los - 1, cy + 0.5];
-    ballPlan.peak = 0.3;
+    ballPlan.from = [start[0][0] - 0.8 + CARRY_OFFSET, start[0][1]];
+    ballPlan.to = [ballPlan.from[0] + 1, cy + 0.5];
+    ballPlan.peak = 0;
+    ballPlan.fromH = 1.6;
     whistleT = snapT + 1;
     finalSpot = [los, cy];
-    events.push({ t: snapT + 0.5, kind: "incomplete", text: "Spike" });
+    events.push({ t: ballPlan.throwT, kind: "throw", text: "Spike" }, { t: ballPlan.catchT, kind: "incomplete", text: "Spike" });
   } else if (isRunPlay && (kind === "run" || kind === "fumble" || kind === "twopoint" || (kind === "penalty"))) {
     const side = off!.side ?? 1;
     const gapOff = { A: 0.7, B: 2, C: 3.6, D: 7 }[off!.gap ?? "A"] * side;
     const rbIdx = out.carrierIdx ?? 6;
     carrierIdx = rbIdx;
     const yards = kind === "penalty" ? 2 : out.yards;
-    const end: Vec = [los + yards, finalY(cy + gapOff, yards)];
-    finalSpot = kind === "penalty" ? [los, cy] : end;
+    const end: Vec = [carrying(los + yards), finalY(cy + gapOff, yards)];
+    finalSpot = kind === "penalty" ? [los, cy] : [los + yards, end[1]];
     if (rbIdx === 0) {
       carrierStart = snapT;
       const path = runPath(start[0], end);
@@ -248,7 +277,7 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
     // 5.0: a custom play may carry hand-drawn waypoints (field yards: x from the middle, y downfield of the line) per receiver.
     const drawn = sanitizeRoutes((off as { routes?: unknown } | null)?.routes);
     const tIdx = out.targetIdx ?? order[0] ?? 7;
-    const air = out.airYards ?? (kind === "twopoint" ? 2 : 6);
+    const air = out.airYards ?? (kind === "twopoint" ? (out.good ? 2 : 1) : 6);
     const routeEnd: Record<number, Vec> = {};
     const routeSpeed: Record<number, number> = {};
     const routePts: Record<number, Vec[]> = {};
@@ -260,10 +289,10 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
       let pts: Array<[number, number]>;
       const mine = i !== 6 ? drawn?.[n] : null;
       if (mine && mine.length) {
-        // Drawn routes animate as drawn; they are not rescaled to the simulated target depth.
-        const absD: Vec[] = [s, ...mine.map((p): Vec => [los + p.y, clampY(W / 2 + p.x)])];
-        routePts[i] = absD;
-        routeEnd[i] = absD[absD.length - 1];
+        // Drawn routes are run as drawn. The target catches it on the drawing, where it reaches the depth of the throw.
+        const absD: Vec[] = [s, ...mine.map((p): Vec => [clampX(los + p.y), clampY(W / 2 + p.x)])];
+        routePts[i] = i === tIdx ? pathToDepth(absD, los + air) : absD;
+        routeEnd[i] = routePts[i][routePts[i].length - 1];
         routeSpeed[i] = speedOf(spec, i) * 0.9;
         routes.push({ idx: i, points: absD });
         if (i !== tIdx && reads.length < 2) reads.push(i);
@@ -308,12 +337,12 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
 
     if (kind === "sack" || (kind === "fumble" && out.carrierIdx === 0)) {
       const sackT = snapT + 2 + r() * 0.8;
-      const S: Vec = [los + out.yards, clampY(cy + (r() - 0.5) * 4)];
+      const S: Vec = [carrying(los + out.yards), clampY(cy + (r() - 0.5) * 4)];
       plans[0].fixed = (t) => (t < snapT ? start[0] : t < dropT ? lerpV(start[0], D, (t - snapT) / (dropT - snapT)) : lerpV(D, S, Math.min(1, (t - dropT) / (sackT - dropT))));
       carrierIdx = 0;
       carrierPlan = plans[0].fixed;
       whistleT = sackT + 0.2;
-      finalSpot = S;
+      finalSpot = [los + out.yards, S[1]];
       const sacker = out.defenderIdx ?? 0;
       const sk = 11 + sacker;
       const sStart = start[sk];
@@ -321,53 +350,57 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
       events.push({ t: sackT, kind: "sack", text: `SACK by ${spec.defPlayers[sacker]?.name ?? "the defense"}`, at: S });
     } else if (kind === "scramble") {
       const runT = snapT + 2.2;
-      const end: Vec = [los + out.yards, finalY(cy, out.yards)];
+      const end: Vec = [carrying(los + out.yards), finalY(cy, out.yards)];
       const path = runPath(D, end);
       const sp = qbSpd * 0.85;
       plans[0].fixed = (t) => (t < snapT ? start[0] : t < dropT ? lerpV(start[0], D, (t - snapT) / (dropT - snapT)) : t < runT ? D : alongPath(path, (t - runT) * sp));
       carrierIdx = 0;
       carrierPlan = plans[0].fixed;
       whistleT = runT + pathLength(path) / sp;
-      finalSpot = end;
+      finalSpot = [los + out.yards, end[1]];
     } else {
       // A throw.
       plans[0].fixed = (t) => (t < snapT ? start[0] : t < dropT ? lerpV(start[0], D, (t - snapT) / (dropT - snapT)) : D);
       ballPlan.throwT = throwT;
       ballPlan.catchT = catchT;
-      ballPlan.from = [D[0] + 0.3, D[1]];
-      ballPlan.peak = Math.min(9, 1 + flight * 3.2);
+      ballPlan.from = [D[0] + CARRY_OFFSET, D[1]];
+      ballPlan.peak = arcPeak(flight);
       events.push({ t: throwT, kind: "throw", text: `Pass to ${spec.offPlayers[tIdx]?.name ?? "a receiver"}` });
       // The target waits at his catch point if he gets there early.
       const tPts = routePts[tIdx] ?? [start[tIdx], catchPt];
       const tSp = routeSpeed[tIdx] ?? 7;
       if (kind === "complete" || kind === "twopoint" || kind === "fumble") {
-        const yards = kind === "twopoint" ? (out.good ? 2.5 : 0.5) : out.yards;
-        const end: Vec = [los + yards, finalY(catchPt[1], yards - air)];
-        finalSpot = kind === "twopoint" ? [los, cy] : end;
+        const yards = kind === "twopoint" ? (out.good ? 2.5 : 1.2) : out.yards;
+        const end: Vec = [carrying(los + yards), finalY(catchPt[1], yards - air)];
+        finalSpot = [los + yards, end[1]];
         const yac = runPath(catchPt, end);
         const sp = speedOf(spec, tIdx) * 0.88;
         carrierIdx = tIdx;
         carrierStart = catchT;
         carrierPlan = (t) => (t < catchT ? alongPath(tPts, Math.min(tLen, Math.max(0, t - snapT) * tSp)) : alongPath(yac, (t - catchT) * sp));
         plans[tIdx].fixed = carrierPlan;
-        ballPlan.to = catchPt;
-        whistleT = catchT + pathLength(yac) / sp;
+        ballPlan.to = [catchPt[0] + CARRY_OFFSET, catchPt[1]];
+        ballPlan.toH = catchHeight(spec.seed, air);
+        whistleT = catchT + Math.max(MIN_CONTROL, pathLength(yac) / sp);
         events.push({ t: catchT, kind: "catch", text: `Caught by ${spec.offPlayers[tIdx]?.name ?? "the receiver"}`, at: catchPt });
       } else if (kind === "interception") {
         const dIdx = out.defenderIdx ?? 4;
         const k = 11 + dIdx;
-        const retEnd: Vec = [out.defTouchdown ? -4 : los + air - (out.returnYards ?? 0), finalY(catchPt[1], out.returnYards ?? 0)];
+        const retTo = out.defTouchdown ? -4 : los + air - (out.returnYards ?? 0);
+        const retEnd: Vec = [carrying(retTo, -1), finalY(catchPt[1], out.returnYards ?? 0)];
         const retPath = runPath([catchPt[0] + 0.5, catchPt[1]], retEnd);
         const sp = speedOf(spec, k) * 0.85;
         const dStart = start[k];
-        ballPlan.to = [catchPt[0] + 0.5, catchPt[1]];
-        plans[k].fixed = (t) => (t < snapT ? dStart : t < catchT ? lerpV(dStart, ballPlan.to, Math.pow((t - snapT) / (catchT - snapT), 1.3)) : alongPath(retPath, (t - catchT) * sp));
+        const picked: Vec = [catchPt[0] + 0.5, catchPt[1]];
+        ballPlan.to = [picked[0] - CARRY_OFFSET, picked[1]];
+        ballPlan.toH = catchHeight(spec.seed, air);
+        plans[k].fixed = (t) => (t < snapT ? dStart : t < catchT ? lerpV(dStart, picked, Math.pow((t - snapT) / (catchT - snapT), 1.3)) : alongPath(retPath, (t - catchT) * sp));
         carrierIdx = k;
         carrierStart = catchT;
         carrierPlan = plans[k].fixed!;
         plans[tIdx].fixed = (t) => alongPath(tPts, Math.min(tLen, Math.max(0, t - snapT) * tSp));
-        whistleT = catchT + pathLength(retPath) / sp;
-        finalSpot = retEnd;
+        whistleT = catchT + Math.max(MIN_CONTROL, pathLength(retPath) / sp);
+        finalSpot = [retTo, retEnd[1]];
         events.push({ t: catchT, kind: "interception", text: `INTERCEPTED by ${spec.defPlayers[dIdx]?.name ?? "the defense"}`, at: catchPt });
       } else {
         // Incomplete (or a flag on a pass).
@@ -447,7 +480,8 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
   return simulate(spec, start, plans, {
     carrierIdx, carrierStart, whistleT, ballPlan, finalSpot, tacklerK: tacklerK === sackerK ? -1 : tacklerK, events, reads, routes, blocks,
     zones: Object.entries(zoneSpot).filter(() => !man).map(([j, at]) => ({ idx: 11 + Number(j), at })),
-    loose: kind === "fumble",
+    fumble: kind === "fumble" ? { side: out.recoveredByDefense ? "def" : "off" } : undefined,
+    snap: { t: snapped ? snapT : Infinity, dur: shotgun ? 0.3 : 0.1, from: [los, cy] },
     pancake: isRunPlay && out.yards >= 6 ? blocks[Math.floor(r() * blocks.length)]?.[0] ?? -1 : -1,
     td: !!out.touchdown || !!out.defTouchdown,
   });
@@ -459,7 +493,9 @@ interface SimOpts {
   carrierIdx: number;
   carrierStart: number;
   whistleT: number;
-  ballPlan: { throwT: number; catchT: number; from: Vec; to: Vec; holder: number; afterCatch: number; peak: number };
+  ballPlan: { throwT: number; catchT: number; from: Vec; to: Vec; peak: number; fromH: number; toH: number };
+  /** The ball waits at `from` until `t`, then travels to the first holder. Never snapped (Infinity) means a dead play or a kick off a tee. */
+  snap: { t: number; dur: number; from: Vec };
   finalSpot: Vec;
   tacklerK: number;
   events: Ev[];
@@ -467,22 +503,34 @@ interface SimOpts {
   routes: PlayScript["routes"];
   blocks: Array<[number, number]>;
   zones: Array<{ idx: number; at: Vec }>;
-  loose?: boolean;
+  /** The carrier loses the ball at the whistle time and `side` falls on it. */
+  fumble?: { side: "off" | "def" };
   pancake?: number;
   td?: boolean;
   initialHolder?: number;
+  /** Height the first holder keeps the ball at (a field goal holder has it on the turf). */
+  holdH?: number;
 }
+
+const G = 10.72; // gravity, yards/s^2
+/** Rise above the straight line between release and catch for a throw that is in the air this long. */
+const arcPeak = (flight: number) => Math.min(9, 0.2 + (G * flight * flight) / 8);
+/** Passes arrive anywhere from the belt to a high reach. Fixed per play so a replay shows the same catch. */
+const catchHeight = (seed: number, air: number) => (air <= 0 ? 1 : 1.1) + (((seed >>> 7) % 1000) / 1000) * (air <= 0 ? 0.4 : 1.2);
 
 function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): PlayScript {
   const movers: Mover[] = start.map((s, i) => moverFor(i < 11 ? spec.offPlayers[i]?.spd ?? 60 : spec.defPlayers[i - 11]?.spd ?? 60, s));
-  const total = o.whistleT + 0.9;
+  let total = o.whistleT + 0.9;
   const frames: Float32Array[] = [];
   const heights: number[] = [];
   const carriers: number[] = [];
+  const states: BallState[] = [];
+  /** Which way a player is attacking, so the ball rides on his leading side. */
+  const lead = (i: number) => (i < 11 ? CARRY_OFFSET : -CARRY_OFFSET);
+  let recover: { idx: number; from: Vec; to: Vec; at: Vec; t: number } | null = null;
   const pos: Vec[] = start.map((s) => [s[0], s[1]]);
   const toAbsX = (x: number) => (spec.dir > 0 ? 10 + x : 110 - x);
   const toAbsY = (y: number) => (spec.dir > 0 ? y : W - y);
-  let tackleLogged = false;
   const holder0 = o.initialHolder ?? 0;
   for (let step = 0; step * DT <= total + 1e-6; step++) {
     const t = step * DT;
@@ -490,7 +538,9 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
     // Scripted first.
     for (let i = 0; i < N; i++) {
       const f = plans[i].fixed;
-      if (f) {
+      if (f && recover?.idx === i) {
+        pos[i] = lerpV(recover.from, recover.to, Math.min(1, (t - o.whistleT) / (recover.t - o.whistleT)));
+      } else if (f) {
         const tt = Math.min(t, o.whistleT);
         const raw = f(tt);
         const p: Vec = [clampX(raw[0]), clampY(raw[1])];
@@ -501,7 +551,9 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
     for (let i = 0; i < N; i++) {
       if (plans[i].fixed) continue;
       const m = movers[i];
-      if (after) {
+      if (recover && i === recover.idx) {
+        m.p = lerpV(recover.from, recover.to, Math.min(1, (t - o.whistleT) / (recover.t - o.whistleT)));
+      } else if (after) {
         seek(m, m.p, DT, 0.3);
       } else if (i === o.tacklerK && o.carrierIdx >= 0 && t > o.whistleT - 1.2 && t >= o.carrierStart) {
         // Tackler converges on the carrier at the whistle.
@@ -516,7 +568,8 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
       m.p = [clampX(m.p[0]), clampY(m.p[1])];
       pos[i] = [m.p[0], m.p[1]];
     }
-    // Keep everyone apart a little (not the carrier and tackler).
+    // Keep everyone apart a little (not the carrier, the tackler or whoever falls on a fumble).
+    const placed = (i: number) => !!plans[i].fixed || i === o.tacklerK || i === recover?.idx;
     for (let i = 0; i < N; i++) {
       for (let j = i + 1; j < N; j++) {
         const dx = pos[j][0] - pos[i][0];
@@ -526,35 +579,72 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
           const push = (0.8 - d) / 2;
           const ux = dx / d;
           const uy = dy / d;
-          if (!plans[i].fixed && i !== o.tacklerK) { pos[i][0] -= ux * push; pos[i][1] -= uy * push; movers[i].p = [pos[i][0], pos[i][1]]; }
-          if (!plans[j].fixed && j !== o.tacklerK) { pos[j][0] += ux * push; pos[j][1] += uy * push; movers[j].p = [pos[j][0], pos[j][1]]; }
+          if (!placed(i)) { pos[i][0] -= ux * push; pos[i][1] -= uy * push; movers[i].p = [pos[i][0], pos[i][1]]; }
+          if (!placed(j)) { pos[j][0] += ux * push; pos[j][1] += uy * push; movers[j].p = [pos[j][0], pos[j][1]]; }
         }
       }
     }
-    // Ball.
+    // Ball. Exactly one owner at a time; see gmBall.ts for the allowed changes.
     let ball: Vec;
-    let h = 0;
+    let h = GROUND_H;
     let carrier = -1;
+    let state: BallState;
     const bp = o.ballPlan;
-    const tt = Math.min(t, o.whistleT);
-    if (o.carrierIdx >= 0 && tt >= o.carrierStart && (bp.catchT < 0 || tt >= bp.catchT)) {
+    const kicked = bp.throwT >= 0 && t >= bp.throwT - 1e-9;
+    const hasIt = (i: number): Vec => [pos[i][0] + lead(i), pos[i][1]];
+    if (t < o.snap.t && !kicked) {
+      ball = [o.snap.from[0], o.snap.from[1]];
+      state = "dead";
+    } else if (o.snap.t !== Infinity && t < o.snap.t + o.snap.dur - 1e-9) {
+      const u = (t - o.snap.t) / o.snap.dur;
+      ball = lerpV(o.snap.from, hasIt(holder0), u);
+      h = lerp(0.3, o.holdH ?? CARRY_H, u);
+      state = "air";
+    } else if (o.carrierIdx >= 0 && t >= o.carrierStart - 1e-9 && (bp.catchT < 0 || t >= bp.catchT - 1e-9)) {
       carrier = o.carrierIdx;
-      ball = [pos[carrier][0] + 0.25, pos[carrier][1]];
-      if (after || Math.abs(t - o.whistleT) < 1e-6) ball = [o.finalSpot[0], o.finalSpot[1]];
-      if (o.loose && after) {
-        const u = Math.min(1, (t - o.whistleT) / 0.5);
-        ball = [o.finalSpot[0] + 1.5 * u, o.finalSpot[1] + 2 * u];
-        h = Math.sin(u * Math.PI) * 0.6;
+      ball = hasIt(carrier);
+      h = bp.catchT < 0 ? CARRY_H : lerp(bp.toH, CARRY_H, Math.min(1, (t - bp.catchT) / 0.25));
+      state = after ? "dead" : "held";
+      if (o.fumble && after) {
+        if (!recover) {
+          // The nearest man on the side that recovers falls on it, at the yard line the engine recorded.
+          const at: Vec = [clampX(o.finalSpot[0]), clampY(o.finalSpot[1] + (o.finalSpot[1] < W / 2 ? 1.6 : -1.6))];
+          let idx = -1;
+          let bd = Infinity;
+          for (let i = o.fumble.side === "off" ? 0 : 11, n = i + 11; i < n; i++) {
+            const d = Math.hypot(pos[i][0] - at[0], pos[i][1] - at[1]);
+            if (i !== o.carrierIdx && d < bd) {
+              bd = d;
+              idx = i;
+            }
+          }
+          recover = { idx, from: [pos[idx][0], pos[idx][1]], to: [at[0] - lead(idx), at[1]], at, t: o.whistleT + Math.max(0.6, bd / 8) };
+          total = recover.t + 0.9;
+        }
+        const u = Math.min(1, (t - o.whistleT) / (recover.t - o.whistleT));
+        const from: Vec = [pos[o.carrierIdx][0] + lead(o.carrierIdx), pos[o.carrierIdx][1]];
+        ball = lerpV(from, recover.at, Math.min(1, u * 1.6));
+        h = GROUND_H + Math.abs(Math.cos(u * Math.PI * 2)) * (1 - u) * (CARRY_H - GROUND_H);
         carrier = -1;
+        state = "loose";
+        if (t >= recover.t) {
+          carrier = recover.idx;
+          ball = hasIt(carrier);
+          h = 0.3;
+          state = "dead";
+        }
       }
-    } else if (bp.throwT >= 0 && tt >= bp.throwT) {
-      const u = Math.min(1, (tt - bp.throwT) / Math.max(0.1, bp.catchT - bp.throwT));
+    } else if (kicked) {
+      const u = Math.min(1, (t - bp.throwT) / Math.max(0.1, bp.catchT - bp.throwT));
       ball = lerpV(bp.from, bp.to, u);
-      h = Math.sin(u * Math.PI) * bp.peak + (1 - u) * 1.8;
-      if (u >= 1) h = o.carrierIdx >= 0 ? 0 : 0.1;
+      h = lerp(bp.fromH, bp.toH, u) + 4 * u * (1 - u) * bp.peak;
+      state = u >= 1 - 1e-9 ? "dead" : "air";
+      if (state === "dead") h = Math.max(GROUND_H, bp.toH - (G / 2) * (t - bp.catchT) ** 2);
     } else {
       carrier = holder0;
-      ball = [pos[holder0][0] + 0.3, pos[holder0][1]];
+      ball = hasIt(holder0);
+      h = o.holdH ?? CARRY_H;
+      state = "held";
     }
     const f = new Float32Array((N + 1) * 2);
     for (let i = 0; i < N; i++) {
@@ -566,12 +656,19 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
     frames.push(f);
     heights.push(h);
     carriers.push(carrier);
-    if (!tackleLogged && t >= o.whistleT) tackleLogged = true;
+    states.push(state);
   }
   const events: Ev[] = o.events.map((e) => (e.at ? { ...e, at: [toAbsX(e.at[0]), toAbsY(e.at[1])] as [number, number] } : { ...e }));
   if (o.pancake !== undefined && o.pancake >= 0) events.push({ t: Math.max(0.8, o.carrierStart + 0.4), kind: "pancake", text: `Pancake by ${spec.offPlayers[o.pancake]?.name ?? "the line"}` });
   const endAbs: [number, number] = [toAbsX(o.finalSpot[0]), toAbsY(o.finalSpot[1])];
-  if (o.td) events.push({ t: o.whistleT, kind: "touchdown", text: "TOUCHDOWN", at: endAbs });
+  const got = recover as { idx: number; t: number } | null;
+  if (got) {
+    const lost = (o.carrierIdx < 11 ? spec.offPlayers[o.carrierIdx] : spec.defPlayers[o.carrierIdx - 11])?.name ?? "the carrier";
+    const by = (got.idx < 11 ? spec.offPlayers[got.idx] : spec.defPlayers[got.idx - 11])?.name ?? "";
+    events.push({ t: o.whistleT, kind: "fumble", text: `FUMBLE by ${lost}`, at: endAbs });
+    events.push({ t: got.t, kind: "recovery", text: `Recovered by ${by}`, at: endAbs });
+    events.push({ t: got.t, kind: o.td ? "touchdown" : "whistle", text: o.td ? "TOUCHDOWN" : `Recovered by ${by}`, at: endAbs });
+  } else if (o.td) events.push({ t: o.whistleT, kind: "touchdown", text: "TOUCHDOWN", at: endAbs });
   else if (o.carrierIdx >= 0 && !events.some((e) => e.kind === "whistle")) events.push({ t: o.whistleT, kind: o.tacklerK >= 0 ? "tackle" : "whistle", text: o.tacklerK >= 0 ? `Tackle by ${(o.tacklerK >= 11 ? spec.defPlayers[o.tacklerK - 11] : spec.offPlayers[o.tacklerK])?.name ?? ""}` : "Whistle", at: endAbs });
   else if (!events.some((e) => e.kind === "whistle")) events.push({ t: o.whistleT, kind: "whistle", text: "Whistle" });
   events.sort((a, b) => a.t - b.t);
@@ -580,6 +677,7 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
     dt: DT,
     frames,
     ballHeight: heights,
+    ball: states,
     carrier: carriers,
     events,
     reads: o.reads,
@@ -590,6 +688,7 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
     names: Array.from({ length: N }, (_, i) => all[i]?.name ?? ""),
     positions: Array.from({ length: N }, (_, i) => all[i]?.pos ?? ""),
     finalX: toAbsX(o.finalSpot[0]),
+    spotY: o.finalSpot[1],
   };
 }
 
@@ -599,11 +698,13 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
 function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
   const out = spec.outcome;
   const los = spec.los;
-  const cy = W / 2;
+  const kind = spec.special!;
+  const mid = W / 2;
+  // Punts and field goals are snapped from where the last play left the ball. Free kicks and tries use the middle.
+  const cy = kind === "punt" || kind === "fg" ? toHash(spec.ballY ?? mid) : mid;
   const start: Vec[] = new Array(N);
   const plans: Plan[] = new Array(N).fill(null).map(() => ({}));
   const events: Ev[] = [];
-  const kind = spec.special!;
   if (kind === "fg" || kind === "pat") {
     // Line, holder, kicker.
     for (let i = 1; i < 11; i++) start[i] = [los - 0.6, cy + (i - 5.5) * 1.15];
@@ -618,14 +719,16 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
     for (let j = 0; j < 11; j++) { const k = 11 + j; plans[k].target = (t) => (t < 0.5 ? start[k] : [los - 3, start[k][1] * 0.8 + cy * 0.2]); plans[k].scale = () => 0.5; }
     const dist = Math.max(1, 110 - (los - 7));
     const flight = 0.9 + dist / 35;
-    const endY = cy + (out.good ? (r() - 0.5) * 2.5 : (r() < 0.5 ? -1 : 1) * (3.4 + r() * 2));
+    const endY = mid + (out.good ? (r() - 0.5) * 2.5 : (r() < 0.5 ? -1 : 1) * (3.4 + r() * 2));
     events.push({ t: 0.4, kind: "snap", text: "Snap" });
     events.push({ t: kickT, kind: "kick", text: kind === "pat" ? "Extra point attempt" : `${out.kickDistance}-yard attempt` });
     events.push({ t: kickT + flight, kind: "whistle", text: out.good ? "It's GOOD" : "No good" });
     return simulate(spec, start, plans, {
       carrierIdx: -1, carrierStart: 0, whistleT: kickT + flight, finalSpot: [110, endY], tacklerK: -1, events, reads: [], routes: [], blocks: [], zones: [],
-      initialHolder: holderIdx,
-      ballPlan: { throwT: kickT, catchT: kickT + flight, from: [los - 7, cy], to: [111, endY], holder: holderIdx, afterCatch: -1, peak: 9 + dist / 6 },
+      initialHolder: holderIdx, holdH: 0.3,
+      snap: { t: 0.4, dur: 0.5, from: [los, cy] },
+      // The bar is 10 feet up, so a good kick has to still be above it when it gets there.
+      ballPlan: { throwT: kickT, catchT: kickT + flight, from: [los - 7 + CARRY_OFFSET, cy], to: [109.5, endY], peak: 9 + dist / 6, fromH: 0.3, toH: out.good ? 5 : 4 },
     });
   }
   if (kind === "punt") {
@@ -633,11 +736,10 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
     start[1] = [los - 0.4, cy]; // snapper
     start[0] = [los - 14, cy];
     const land = Math.min(109, los + (out.kickDistance ?? 40));
-    const catchAt: Vec = [land, cy + (r() - 0.5) * 10];
-    const retEndX = out.touchback ? 100 : out.touchdown ? 105 : 100 - ((100 - land) + (out.returnYards ?? 0)) * 1;
+    const catchAt: Vec = [carrying(land, -1), cy + (r() - 0.5) * 10];
     // In the kicking team's frame the returner runs back toward smaller x.
-    const retEnd: Vec = [out.touchdown ? -4 : out.touchback ? 100 : land - (out.returnYards ?? 0), clampY(catchAt[1] + (r() - 0.5) * 12)];
-    void retEndX;
+    const retTo = out.touchdown ? -4 : out.touchback ? 100 : land - (out.returnYards ?? 0);
+    const retEnd: Vec = [carrying(retTo, -1), clampY(catchAt[1] + (r() - 0.5) * 12)];
     for (let j = 0; j < 11; j++) start[11 + j] = j === 0 ? [Math.min(108, land + 2), catchAt[1]] : j < 7 ? [los + 1.2, cy + (j - 3.5) * 2] : [los + 12 + j * 2, cy + (j % 2 ? -8 : 8)];
     const kickT = 1.8;
     const hang = 3.6 + r() * 0.8;
@@ -645,18 +747,19 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
     const fair = !out.touchback && (out.returnYards ?? 0) === 0 && !out.touchdown;
     const sp = speedOf(spec, 11) * 0.85;
     const retPath: Vec[] = [catchAt, [lerp(catchAt[0], retEnd[0], 0.5), clampY(catchAt[1] + (r() - 0.5) * 10)], retEnd];
-    const whistleT = out.touchback ? catchT + 1 : fair ? catchT + 0.2 : catchT + pathLength(retPath) / sp;
+    const whistleT = out.touchback ? catchT + 1 : fair ? catchT + MIN_CONTROL : catchT + Math.max(MIN_CONTROL, pathLength(retPath) / sp);
     plans[0].fixed = (t) => (t < 1.2 ? start[0] : lerpV(start[0], [los - 12.5, cy], Math.min(1, (t - 1.2) / 0.6)));
     plans[11].fixed = (t) => (t < catchT ? lerpV(start[11], catchAt, Math.min(1, t / Math.max(0.5, catchT - 0.3))) : out.touchback || fair ? catchAt : alongPath(retPath, (t - catchT) * sp));
     for (let i = 1; i < 11; i++) { const k = i; plans[k].target = (t, pos) => (t < kickT ? start[k] : [pos[11][0] + 1, pos[11][1]]); plans[k].scale = (t) => (t < 0.4 ? 0 : 0.95); }
     for (let j = 1; j < 11; j++) { const k = 11 + j; plans[k].target = (t, pos) => (t < 0.4 ? start[k] : t < catchT ? [los + 10 + j * 3, start[k][1]] : [pos[11][0] - 3, pos[11][1] + (j % 2 ? -3 : 3)]); plans[k].scale = () => 0.8; }
     events.push({ t: 0.4, kind: "snap", text: "Snap" });
     events.push({ t: kickT, kind: "kick", text: `Punt, ${out.kickDistance} yards` });
-    events.push({ t: catchT, kind: fair ? "whistle" : "catch", text: out.touchback ? "Touchback" : fair ? "Fair catch" : "Fielded", at: catchAt });
+    events.push({ t: catchT, kind: out.touchback ? "whistle" : "catch", text: out.touchback ? "Touchback" : fair ? "Fair catch" : "Fielded", at: catchAt });
     const tacklerK = fair || out.touchback || out.touchdown ? -1 : 2 + Math.floor(r() * 9);
     return simulate(spec, start, plans, {
-      carrierIdx: out.touchback ? -1 : 11, carrierStart: catchT, whistleT, finalSpot: out.touchback ? catchAt : fair ? catchAt : retEnd, tacklerK, events, reads: [], routes: [], blocks: [], zones: [], td: out.touchdown,
-      ballPlan: { throwT: kickT, catchT, from: [los - 12.5, cy], to: catchAt, holder: 0, afterCatch: -1, peak: 14 + r() * 4 },
+      carrierIdx: out.touchback ? -1 : 11, carrierStart: catchT, whistleT, finalSpot: out.touchback || fair ? [land, catchAt[1]] : [retTo, retEnd[1]], tacklerK, events, reads: [], routes: [], blocks: [], zones: [], td: out.touchdown,
+      snap: { t: 0.4, dur: 0.7, from: [los, cy] },
+      ballPlan: { throwT: kickT, catchT, from: [los - 12.5 + CARRY_OFFSET, cy], to: [land, catchAt[1]], peak: 14 + r() * 4, fromH: 0.9, toH: out.touchback ? GROUND_H : 1.5 },
     });
   }
   // Kickoff / onside: offense = kicking team, kicks toward +x from `los`.
@@ -664,16 +767,17 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
   for (let i = 1; i < 11; i++) start[i] = [los - 1, 3 + ((i - 1) * (W - 6)) / 9];
   start[0] = [los - 7, cy];
   const land = onside ? los + 11 : Math.min(108, los + (out.kickDistance ?? 60));
-  const catchAt: Vec = [land, onside ? cy + 8 : cy + (r() - 0.5) * 8];
+  const catchAt: Vec = [carrying(land, -1), onside ? cy + 8 : cy + (r() - 0.5) * 8];
   for (let j = 0; j < 11; j++) start[11 + j] = j === 0 ? [Math.min(107, land + 1), catchAt[1]] : j < 6 ? [los + 12, 5 + j * 8] : [los + 25 + (j - 6) * 3, cy + (j - 8) * 7];
   const kickT = 1.2;
   const hang = onside ? 1.2 : 3.9;
   const catchT = kickT + hang;
-  const retEnd: Vec = [out.touchdown ? -4 : land - (out.returnYards ?? 0), clampY(catchAt[1] + (r() - 0.5) * 14)];
+  const retTo = out.touchdown ? -4 : land - (out.returnYards ?? 0);
+  const retEnd: Vec = [carrying(retTo, -1), clampY(catchAt[1] + (r() - 0.5) * 14)];
   const sp = speedOf(spec, 11) * 0.88;
   const retPath: Vec[] = [catchAt, [lerp(catchAt[0], retEnd[0], 0.45), clampY(catchAt[1] + (r() - 0.5) * 12)], retEnd];
   const returned = !onside && !out.touchback;
-  const whistleT = returned ? catchT + pathLength(retPath) / sp : catchT + 0.6;
+  const whistleT = returned ? catchT + Math.max(MIN_CONTROL, pathLength(retPath) / sp) : catchT + 0.6;
   plans[0].fixed = (t) => lerpV(start[0], [los, cy], Math.min(1, t / kickT));
   const recoverK = onside ? (out.recoveredByDefense ? 12 : 3) : 11;
   plans[recoverK].fixed = (t) => (t < catchT ? lerpV(start[recoverK], catchAt, Math.min(1, t / catchT)) : returned ? alongPath(retPath, (t - catchT) * sp) : catchAt);
@@ -683,10 +787,9 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
   events.push({ t: catchT, kind: returned ? "catch" : "whistle", text: onside ? (out.recoveredByDefense ? "Recovered by the receiving team" : "Kicking team recovers!") : out.touchback ? "Touchback" : "Fielded", at: catchAt });
   const tacklerK = returned && !out.touchdown ? 1 + Math.floor(r() * 10) : -1;
   return simulate(spec, start, plans, {
-    carrierIdx: returned ? recoverK : -1, carrierStart: catchT, whistleT, finalSpot: returned ? retEnd : catchAt, tacklerK: tacklerK === recoverK ? -1 : tacklerK, events, reads: [], routes: [], blocks: [], zones: [], td: out.touchdown,
+    carrierIdx: returned ? recoverK : -1, carrierStart: catchT, whistleT, finalSpot: returned ? [retTo, retEnd[1]] : [land, catchAt[1]], tacklerK: tacklerK === recoverK ? -1 : tacklerK, events, reads: [], routes: [], blocks: [], zones: [], td: out.touchdown,
     initialHolder: 0,
-    ballPlan: { throwT: kickT, catchT, from: [los, cy], to: catchAt, holder: 0, afterCatch: -1, peak: onside ? 1.2 : 16 },
+    snap: { t: Infinity, dur: 0, from: [los, cy] }, // off a tee
+    ballPlan: { throwT: kickT, catchT, from: [los, cy], to: [land, catchAt[1]], peak: onside ? 1.2 : 16, fromH: GROUND_H, toH: returned ? 1.5 : GROUND_H },
   });
 }
-
-void timedPathDur;

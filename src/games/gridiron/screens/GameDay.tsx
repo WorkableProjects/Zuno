@@ -6,7 +6,8 @@ import { gameSeed } from "../gmCareer";
 import { attackDir, clockText, createGame, fgDistance, nextDecision, quarterText, runPlay, step, type Decision, type GameState, type PlayAfter, type PlayRecord, type StepInput } from "../gmEngine";
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
-import { buildPlayScript } from "../gmPlayScript";
+import { nextBallY } from "../gmBall";
+import { buildNextScript } from "../gmPlayScript";
 import { commentaryFor, playerOfPlay, statLineFor } from "../gmCommentary";
 import { reportEvent } from "../../../lib/achievements";
 import { chime, crowd, hit, horn, whistle } from "../gmSfx";
@@ -185,6 +186,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
       return true;
     }
   });
+  /** The referee's announcement after a challenge, shown once the footage has been watched again. */
+  const [ruling, setRuling] = useState<{ title: string; text: string } | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const pendingRuling = useRef<{ title: string; text: string; rec: PlayRecord | null } | null>(null);
   const [cmt, setCmt] = useState<{ lead: string; color?: string } | null>(null);
   const [potp, setPotp] = useState<{ name: string; line: string; abbr: string } | null>(null);
   const [driveCard, setDriveCard] = useState<{ abbr: string; plays: number; yards: number; time: string; result: string } | null>(null);
@@ -211,6 +216,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const timeoutRef = useRef(false);
   const doneRef = useRef(false);
   const lastScript = useRef<{ s: PlayScript; r: PlayRecord } | null>(null);
+  const prevPlay = () => lastScript.current && { spec: lastScript.current.r.spec, script: lastScript.current.s };
   const recRef = useRef<PlayRecord | null>(null);
   const timers = useRef(new Set<number>());
   const later = (fn: () => void, ms: number) => {
@@ -255,6 +261,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
       setTimeoutArmed(false);
       const before = snapSit(g);
       beforeRef.current = before;
+      setRuling(null);
+      const review = g.review;
+      const flags = g.challenges[0] + g.challenges[1];
+      const spots = g.timeouts[0] + g.timeouts[1];
       setCmt(null);
       setPotp(null);
       setDriveCard(null);
@@ -262,8 +272,26 @@ export function GameDay({ game, userSide, onDone }: Props) {
       const r = play ? runPlay(g, { id: play.id, name: play.name, call: play.call }, input) : step(g, input);
       setFourthGo(false);
       setLast(null);
-      if (r) {
-        const s = buildPlayScript(r.spec);
+      const upheld = !r && review && spots > g.timeouts[0] + g.timeouts[1] && flags > g.challenges[0] + g.challenges[1];
+      if (review && lastScript.current && (r?.overturned || upheld)) {
+        // One snap, one ending: watch the same footage again, then hear the ruling.
+        const team = (review.team === 0 ? g.home : g.away).name;
+        pendingRuling.current = r?.overturned
+          ? { title: "Call overturned", text: `${team} challenged. The ruling on the field was ${r.overturned.from.toLowerCase()}. After review: ${r.overturned.to.toLowerCase()}.`, rec: r }
+          : { title: "Call stands", text: `${team} challenged and loses a timeout. The ruling on the field stands.`, rec: null };
+        const film = lastScript.current;
+        const moment = film.s.events.find((e) => e.kind === "catch" || e.kind === "incomplete")?.t ?? 0;
+        setReviewing(true);
+        setReplaying(false);
+        setRec(film.r);
+        setScript(film.s);
+        setSeek({ key: Date.now(), t: Math.max(0, moment - 1.4) });
+        setAnimDone(false);
+        setCaption("Under review");
+        setAnnounce(`${team} challenge the call. The play is under review.`);
+        setStatus("animating");
+      } else if (r) {
+        const s = buildNextScript(r.spec, prevPlay());
         lastScript.current = { s, r };
         recRef.current = r;
         setHasReplay(true);
@@ -366,6 +394,26 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
   const onEnd = () => {
     if (replaying) return;
+    const pr = pendingRuling.current;
+    if (pr) {
+      pendingRuling.current = null;
+      setReviewing(false);
+      setRuling({ title: pr.title, text: pr.text });
+      setCaption(pr.title);
+      setAnnounce(`${pr.title}. ${pr.text}`);
+      whistle();
+      if (pr.rec && lastScript.current) {
+        lastScript.current = { s: lastScript.current.s, r: pr.rec };
+        recRef.current = pr.rec;
+        setRec(pr.rec);
+        setLast(resultOf(pr.rec));
+        settle(pr.rec.after ? afterSit(pr.rec.after) : undefined);
+        afterPlay(pr.rec);
+      } else settle();
+      if (stepMode) setStatus("between");
+      else later(() => setStatus((s) => (s === "animating" ? "idle" : s)), 3200 / Math.max(1, speed));
+      return;
+    }
     const r = recRef.current;
     if (r) {
       const res = resultOf(r);
@@ -382,13 +430,14 @@ export function GameDay({ game, userSide, onDone }: Props) {
   };
 
   const onEvent = (e: PlayScript["events"][number]) => {
+    if (reviewing) return; // the call is in doubt: the footage plays without commentary
     setCaption(e.text);
     if (e.kind === "snap") return;
     // Pads first, then the official's whistle a beat later, as on a real field.
     if (e.kind === "tackle" || e.kind === "sack") {
       hit(e.kind === "sack" ? 1.2 : 1);
       if (!replaying) later(() => whistle(), 260 / Math.max(1, speed));
-    } else if (e.kind === "pancake") hit(0.7);
+    } else if (e.kind === "pancake" || e.kind === "fumble") hit(0.7);
     else if (e.kind === "kick") hit(0.45);
     else if (e.kind === "whistle" || e.kind === "incomplete") whistle(e.kind === "incomplete" ? 0.3 : 0.42);
     // The crowd and horn belong to the live moment, not to its replay.
@@ -400,6 +449,9 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
   const skip = (until: "drive" | "quarter" | "end") => {
     if (replaying) setReplaying(false);
+    pendingRuling.current = null;
+    setReviewing(false);
+    setRuling(null);
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current.clear();
     const startDrive = g.drives.length;
@@ -427,7 +479,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
       setRec(lastRec);
       setCaption(lastRec.text);
       setLast(resultOf(lastRec));
-      lastScript.current = { s: buildPlayScript(lastRec.spec), r: lastRec };
+      lastScript.current = { s: buildNextScript(lastRec.spec, null), r: lastRec };
       setHasReplay(true);
     }
     timeoutRef.current = false;
@@ -514,7 +566,11 @@ export function GameDay({ game, userSide, onDone }: Props) {
   // Field lines. While the play animates they come from its record; afterwards from the engine.
   const dir = attackDir(g, g.poss);
   const idleLos = dir > 0 ? 10 + g.ballOn : 110 - g.ballOn;
-  const showScript = status === "animating" || status === "between" || replaying || (script && status !== "idle");
+  const showScript = !!script;
+  // Across the field, the next snap comes from where the last play ended, moved in to the hash marks.
+  const film = lastScript.current;
+  const nextY = nextBallY(film && { spec: film.r.spec, script: film.s }, { offTeam: (g.poss === 0 ? g.home : g.away).id, special: null });
+  const spotAt: [number, number] | null = animDone && !replaying && g.phase === "play" ? [idleLos, dir > 0 ? nextY : 53.33 - nextY] : null;
   const useSpec = replaying || ((status === "animating" || status === "between") && !animDone);
   const spec = useSpec ? rec?.spec : null;
   const liveLines = g.phase === "play" && status !== "final";
@@ -619,7 +675,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
             defColors={kit(defTeam)}
             losX={losX}
             firstX={firstX}
-            speed={replaying ? replaySpeed : speed}
+            speed={replaying ? replaySpeed : reviewing ? 0.5 : speed}
             paused={paused}
             mode={mode}
             overlays={overlays}
@@ -627,10 +683,16 @@ export function GameDay({ game, userSide, onDone }: Props) {
             onTime={(t, len) => setTime((x) => (Math.abs(x.t - t) > 0.05 || x.len !== len ? { t, len } : x))}
             onEvent={onEvent}
             onEnd={onEnd}
-            idleBall={[idleLos, 26.6]}
+            spot={spotAt}
             label={`${away.name} at ${home.name}. ${caption}`}
           />
-          {replaying && <div className="gr-replay-badge" aria-hidden="true">Replay</div>}
+          {(replaying || reviewing) && <div className="gr-replay-badge" aria-hidden="true">{reviewing ? "Under review" : "Replay"}</div>}
+          {ruling && !replaying && (
+            <div className="gr-ruling" role="group" aria-label="Referee's ruling">
+              <strong>{ruling.title}</strong>
+              <span>{ruling.text}</span>
+            </div>
+          )}
           <div className={`gr-caption${replaying ? " is-replay" : ""}`}>{caption}</div>
           <div className="gr-lower" aria-live="polite" aria-atomic="true" aria-label="Commentary">
             {showLower && animDone && cmt && (

@@ -29,6 +29,8 @@ export interface PlayRecord {
   /** Engine state once the play was applied. The engine mutates the game synchronously, so a UI that animates the
    * play should show the snap situation (down/dist/ballOn above) until the animation ends, then this. */
   after?: PlayAfter;
+  /** Set when this record replaced a reviewed call. `spec.filmed` holds what the replay shows. */
+  overturned?: { from: string; to: string };
 }
 
 export interface PlayAfter {
@@ -723,7 +725,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull): PlayRecord {
   // Close calls can be reviewed.
   const close = (out.kind === "complete" && rand(g) < 0.03) || (out.kind === "incomplete" && rand(g) < 0.02);
   if (close) {
-    const alt: PlayOutcome = out.kind === "complete" ? { ...out, kind: "incomplete", yards: 0 } : { ...out, kind: "complete", yards: clamp((out.airYards ?? 5) + 2, -g.ballOn + 1, 100 - g.ballOn), tacklerIdx: out.defenderIdx };
+    const alt: PlayOutcome = out.kind === "complete" ? { ...out, kind: "incomplete", yards: 0 } : { ...out, kind: "complete", yards: clamp(out.airYards ?? 5, -g.ballOn + 1, 100 - g.ballOn), tacklerIdx: out.defenderIdx };
     const altText = text.replace(/ for .*$| incomplete.*$/, "") + (alt.kind === "complete" ? ` for ${yardText(alt.yards)} (call reversed)` : " incomplete (call reversed)");
     const challenger = out.kind === "complete" ? d : o;
     const snapshot = JSON.stringify(snapshotOf(g));
@@ -757,12 +759,23 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
   const snap = JSON.parse(rv.snapshot) as ReturnType<typeof snapshotOf>;
   const keepRs = g.rs;
   const { playsLen, ...rest } = snap;
+  const shown = g.plays[playsLen];
   Object.assign(g, rest);
   g.rs = keepRs;
   g.plays.length = playsLen;
   g.log.push(`Challenge by ${teamOf(g, rv.team).name}: the call is reversed.`);
   const before = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
-  return applyScrimmage(g, rv.ctx, rv.alt, rv.altText, rv.alt.kind === "incomplete", 5, before, teamOf(g, g.poss).abbr, rv.ctx.def!, rv.ctx.off!);
+  const rec = applyScrimmage(g, rv.ctx, rv.alt, rv.altText, rv.alt.kind === "incomplete", 5, before, teamOf(g, g.poss).abbr, rv.ctx.def!, rv.ctx.off!);
+  if (shown) {
+    // The play happened once. Keep its footage, so no replay can show a different ending.
+    rec.spec.seed = shown.spec.seed;
+    rec.spec.ballY = shown.spec.ballY;
+    rec.spec.playId = shown.spec.playId;
+    rec.spec.playName = shown.spec.playName;
+    rec.spec.filmed = shown.spec.outcome;
+  }
+  rec.overturned = rv.alt.kind === "incomplete" ? { from: "Catch", to: "Incomplete pass" } : { from: "Incomplete pass", to: "Catch" };
+  return rec;
 }
 
 function dirWord(off: OffCall): string {

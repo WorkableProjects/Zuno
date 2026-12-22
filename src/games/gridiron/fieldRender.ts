@@ -2,7 +2,8 @@
  * Canvas drawing for the live field. The static field is painted once per team pair onto an offscreen canvas
  * and drawn under a camera transform; players and the ball are drawn on top, interpolated between 10 Hz frames.
  */
-import type { PlayScript } from "./gmTypes";
+import { CARRY_H } from "./gmBall";
+import type { BallState, PlayScript } from "./gmTypes";
 
 export const FIELD_W = 120;
 export const FIELD_H = 53.33;
@@ -115,10 +116,34 @@ export interface DrawOpts {
   overlays: { routes: boolean; coverage: boolean; blocks: boolean; names: boolean };
   hover: number;
   flash: { text: string; at: [number, number]; age: number } | null;
+  /** Between plays: where the ball is while the official carries it to the next spot. Overrides the script's ball. */
+  placed?: [number, number] | null;
   /** Seconds the clip has been held past its last frame (pile-up and celebration run on this). */
   post?: number;
   /** prefers-reduced-motion: no confetti, shorter tweens. */
   reduce?: boolean;
+}
+
+/** Height that shows in the 2D view. A carried ball is level with the discs, so only what is above that counts. */
+const above = (height: number) => Math.max(0, height - CARRY_H);
+
+/** The ball grows a little with height and throws a shadow that stays on the turf. */
+function drawBall(ctx: CanvasRenderingContext2D, bx: number, by: number, height: number, r: number, zoom: number) {
+  const lift = height * zoom * 0.35;
+  const scale = 1 + Math.min(0.6, height * 0.05);
+  if (height > 0.15) {
+    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.12, 0.4 - height * 0.02)})`;
+    ctx.beginPath();
+    ctx.ellipse(bx, by + 1, Math.max(3, r * 0.45) * (1 + height * 0.03), Math.max(1.5, r * 0.18), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#7a4a22";
+  ctx.strokeStyle = "#f3e7d3";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(bx, by - lift, Math.max(3, r * 0.45) * scale, Math.max(2, r * 0.3) * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 }
 
 /** Seconds to hold the last frame so the tackle pile-up or end-zone celebration can play. */
@@ -144,7 +169,7 @@ export function project(cam: Camera, w: number, h: number, mode: CameraMode, ver
   return [w / 2 + (wx - cam.x) * cam.zoom, h / 2 + (wy - cam.y) * cam.zoom * k];
 }
 
-export function frameAt(script: PlayScript, t: number): { pos: Float32Array; height: number; carrier: number } {
+export function frameAt(script: PlayScript, t: number): { pos: Float32Array; height: number; carrier: number; ball: BallState } {
   const n = script.frames.length;
   const f = Math.max(0, Math.min(n - 1, t / script.dt));
   const i = Math.floor(f);
@@ -154,7 +179,7 @@ export function frameAt(script: PlayScript, t: number): { pos: Float32Array; hei
   const b = script.frames[j];
   const out = new Float32Array(a.length);
   for (let k = 0; k < a.length; k++) out[k] = a[k] + (b[k] - a[k]) * u;
-  return { pos: out, height: script.ballHeight[i] + (script.ballHeight[j] - script.ballHeight[i]) * u, carrier: script.carrier[i] };
+  return { pos: out, height: script.ballHeight[i] + (script.ballHeight[j] - script.ballHeight[i]) * u, carrier: script.carrier[i], ball: script.ball[i] };
 }
 
 export const duration = (s: PlayScript) => (s.frames.length - 1) * s.dt;
@@ -259,9 +284,12 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
     }
   }
   ctx.restore();
-  if (!script) return;
+  if (!script) {
+    if (o.placed) drawBall(ctx, ...project(cam, w, h, o.mode, o.vertical, o.placed[0], o.placed[1]), 0, Math.max(5, Math.min(11, cam.zoom * 0.62)), cam.zoom);
+    return;
+  }
   // Tokens in screen space so numbers stay upright.
-  const { pos, height, carrier } = frameAt(script, t);
+  const { pos, height, carrier, ball } = frameAt(script, t);
   const post = o.post ?? 0;
   const reduce = !!o.reduce;
   const len = duration(script);
@@ -288,14 +316,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
   const P = (i: number) => project(cam, w, h, o.mode, o.vertical, pos[i * 2], pos[i * 2 + 1]);
   // Ball trail while in the air.
   const throwEv = script.events.find((e) => e.kind === "throw" || e.kind === "kick");
-  if (throwEv && height > 0.2) {
+  if (throwEv && ball === "air" && t > throwEv.t) {
     ctx.strokeStyle = "rgba(255,255,255,0.35)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let tt = throwEv.t; tt <= t; tt += 0.1) {
       const f = frameAt(script, tt);
       const [x, y] = project(cam, w, h, o.mode, o.vertical, f.pos[44], f.pos[45]);
-      const lift = f.height * cam.zoom * 0.35;
+      const lift = above(f.height) * cam.zoom * 0.35;
       if (tt === throwEv.t) ctx.moveTo(x, y - lift);
       else ctx.lineTo(x, y - lift);
     }
@@ -369,23 +397,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
       ctx.restore();
     }
   }
-  // Ball: grows a little with height and throws a shadow that stays on the turf.
-  const [bx, by] = project(cam, w, h, o.mode, o.vertical, pos[44], pos[45]);
-  const lift = height * cam.zoom * 0.35;
-  const scale = 1 + Math.min(0.6, height * 0.05);
-  if (height > 0.15) {
-    ctx.fillStyle = `rgba(0,0,0,${Math.max(0.12, 0.4 - height * 0.02)})`;
-    ctx.beginPath();
-    ctx.ellipse(bx, by + 1, Math.max(3, r * 0.45) * (1 + height * 0.03), Math.max(1.5, r * 0.18), 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = "#7a4a22";
-  ctx.strokeStyle = "#f3e7d3";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.ellipse(bx, by - lift, Math.max(3, r * 0.45) * scale, Math.max(2, r * 0.3) * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  const bw = o.placed ?? [pos[44], pos[45]];
+  const [bx, by] = project(cam, w, h, o.mode, o.vertical, bw[0], bw[1]);
+  const lift = o.placed ? 0 : above(height) * cam.zoom * 0.35;
+  drawBall(ctx, bx, by, o.placed ? 0 : above(height), r, cam.zoom);
   // Confetti, only with motion allowed.
   if (celeb > 0 && !reduce && celeb < 1.8) {
     const palette = [o.offColors[0], o.offColors[1], "#ffffff", "#fad63c"];

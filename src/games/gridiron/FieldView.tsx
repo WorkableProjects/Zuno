@@ -18,8 +18,8 @@ export interface FieldViewProps {
   onTime?: (t: number, len: number) => void;
   onEvent?: (e: PlayScript["events"][number]) => void;
   onEnd?: () => void;
-  /** Rest position for the ball between plays (field coords). */
-  idleBall?: [number, number];
+  /** Where the official spots the ball for the next snap (field coords). After a play the ball is carried there. */
+  spot?: [number, number] | null;
   label?: string;
 }
 
@@ -31,6 +31,7 @@ export function FieldView(p: FieldViewProps) {
   const cam = useRef<Camera>({ x: 60, y: 26.6, zoom: 8 });
   const ended = useRef(false);
   const post = useRef(0);
+  const placing = useRef(0);
   const fired = useRef(new Set<number>());
   const flash = useRef<{ text: string; at: [number, number]; age: number } | null>(null);
   const hover = useRef(-1);
@@ -41,6 +42,7 @@ export function FieldView(p: FieldViewProps) {
   useEffect(() => {
     t.current = 0;
     post.current = 0;
+    placing.current = 0;
     ended.current = false;
     fired.current = new Set();
     flash.current = null;
@@ -105,13 +107,25 @@ export function FieldView(p: FieldViewProps) {
         q.onTime?.(t.current, len);
       }
       if (flash.current) flash.current.age += dt * Math.max(1, q.speed * 0.6);
-      const ball: [number, number] = s ? [frameAt(s, t.current).pos[44], frameAt(s, t.current).pos[45]] : q.idleBall ?? [60, 26.6];
+      let ball: [number, number] = q.spot ?? [60, 26.6];
+      let placed: [number, number] | null = s ? null : q.spot ?? null;
+      if (s) {
+        const f = frameAt(s, t.current).pos;
+        ball = [f[44], f[45]];
+        if (ended.current && q.spot) {
+          // The ball stays with the player for a moment, then the official carries it to the spot.
+          if (!q.paused) placing.current += dt * Math.max(1, q.speed);
+          const u = reduce ? 1 : Math.min(1, Math.max(0, (placing.current - 0.3) / 0.6));
+          const e = u * u * (3 - 2 * u);
+          placed = ball = [ball[0] + (q.spot[0] - ball[0]) * e, ball[1] + (q.spot[1] - ball[1]) * e];
+        } else placing.current = 0;
+      }
       const target = targetCamera(q.mode, size.w, size.h, vertical, ball[0], ball[1]);
       const k = reduce ? 1 : Math.min(1, dt * 4);
       cam.current = { x: cam.current.x + (target.x - cam.current.x) * k, y: cam.current.y + (target.y - cam.current.y) * k, zoom: cam.current.zoom + (target.zoom - cam.current.zoom) * Math.min(1, k * 1.5) };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawFrame(ctx, size.w, size.h, cam.current, field, s, t.current, {
-        mode: q.mode, vertical, losX: q.losX, firstX: q.firstX, offColors: q.offColors, defColors: q.defColors, overlays: q.overlays, hover: hover.current, flash: flash.current, post: post.current, reduce: !!reduce,
+        mode: q.mode, vertical, losX: q.losX, firstX: q.firstX, offColors: q.offColors, defColors: q.defColors, overlays: q.overlays, hover: hover.current, flash: flash.current, placed, post: post.current, reduce: !!reduce,
       });
       raf = requestAnimationFrame(loop);
     };
