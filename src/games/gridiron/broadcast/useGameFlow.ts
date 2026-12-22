@@ -641,9 +641,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (r) lastRec = r;
       trackDeficit();
     }
-    // A break is worth showing when you skipped to it, not when you skipped past it.
+    // A break is worth showing when you skipped to it, not when you skipped past it. Halftime is always shown.
     const now = nextPeriod(g);
-    if (until === "end" || (until === "drive" && !(now === 3 && atHalf && period.current < 3))) period.current = Math.max(period.current, now);
+    const toHalf = until !== "end" && now === 3 && period.current < 3;
+    if (until === "end" || (until === "drive" && !toHalf)) period.current = Math.max(period.current, now);
     else if (now > period.current + 1) period.current = now - 1;
     setCmt(null);
     if (lastRec) {
@@ -660,7 +661,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setTimeoutArmed(false);
     setFourthGo(false);
     setScript(null);
-    if (now === 3 && atHalf && period.current < 3) startBreak(3);
+    if (toHalf) startBreak(3);
     else settle(now > g.quarter ? seenAtPeriod(g, now) : undefined);
     setStatus("idle");
     setConfirmEnd(false);

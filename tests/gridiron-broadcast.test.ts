@@ -64,7 +64,7 @@ describe("event queue", () => {
 });
 
 describe("scorebug state", () => {
-  it("starts halftime on 2nd quarter breaks instead of showing 3rd 15:00", () => {
+  it("reads as halftime at the end of the 2nd quarter, not 3rd 15:00", () => {
     const c = career;
     const sg = c.schedule.find((g) => g.round === null && g.week === c.week) ?? c.schedule[0];
     const g = createGame({ home: c.teams[sg.home], away: c.teams[sg.away], players: c.players, seed: 3, week: sg.week, playoff: !!sg.round });
