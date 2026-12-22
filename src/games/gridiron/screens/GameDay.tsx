@@ -4,7 +4,7 @@ import { clockText, fgDistance, quarterText, type Decision, type GameState, type
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
 import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
-import { isSegment } from "../broadcast/director";
+import { clearSide, isSegment } from "../broadcast/director";
 import { PlayField } from "../broadcast/PlayField";
 import { Scorebug, themeVars } from "../broadcast/Scorebug";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
@@ -39,7 +39,8 @@ const isTyping = (t: EventTarget | null): boolean => {
 
 /** True for a few seconds after the pointer moves or the screen is touched. */
 function useAwake(ms: number) {
-  const [awake, setAwake] = useState(true);
+  // A phone has no room to open with the strip showing; its handle is always there instead.
+  const [awake, setAwake] = useState(() => typeof window === "undefined" || !window.matchMedia?.("(hover: none)").matches);
   const timer = useRef(0);
   const wake = () => {
     window.clearTimeout(timer.current);
@@ -127,7 +128,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
           <PlayField {...f.field} />
         </div>
 
-        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} clear={ballX < 50 ? "right" : "left"} onSkip={f.skipShow} />
+        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
@@ -255,7 +256,8 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawe
   const { paused, status, replaying, simBlocked, settings } = f;
   return (
     <div className="gd-controls" data-open={open || undefined}>
-      <div className="gd-strip" role="toolbar" aria-label="Playback controls">
+      {/* A click leaves no focus behind, or the strip could never slide away again. Keyboard presses (detail 0) keep theirs. */}
+      <div className="gd-strip" role="toolbar" aria-label="Playback controls" onClick={(e) => e.detail > 0 && (e.target as HTMLElement).closest("button")?.blur()}>
         <div className="gd-group" role="group" aria-label="Pace">
           <button type="button" className={`btn btn-quiet${paused ? " is-on" : ""}`} onClick={() => f.setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? "Resume" : "Pause"} title={`${paused ? "Resume" : "Pause"} (Space)`}>
             {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}

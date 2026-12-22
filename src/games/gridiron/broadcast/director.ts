@@ -81,6 +81,9 @@ interface Rating { off: number; def: number; ovr: number }
 export type OnAir = BugEvent | Segment;
 export const isSegment = (x: OnAir | null | undefined): x is Segment => !!x && "lane" in x;
 
+/** The side of the picture a card goes on, away from the ball. `x` is the ball on the field, 0 to 120 yards. */
+export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "left");
+
 const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({ rank: RANK.segment, ms, hold, payload });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 

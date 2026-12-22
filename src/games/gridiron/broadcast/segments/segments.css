@@ -235,7 +235,10 @@
   .ot-word { font-size: 15.4cqw; } .ot-rules { columns: 1; }
   .tr-word { flex-direction: column; justify-content: flex-start; align-items: center; padding-top: 6cqh; font-size: 27cqw; gap: 6px; font-stretch: 100%; } .tr-cup { height: 52cqh; max-width: none; } .tr-foot { padding-bottom: 60px; }
   .ch-words { right: 16px; top: 34%; } .ch-cup { height: 44cqh; right: 50%; transform: translateX(50%); animation: none; opacity: 0.95; }
-  .sg-card, .sg-card.is-left, .sg-card.is-right { left: 6px; right: 6px; max-width: none; bottom: 6px; } .cd { min-height: 78px; font-size: 15px; } .cd-lead { width: 68px; } .cd-lead svg { width: 48px; height: 48px; } .cd-num { font-size: 38px; } .cd-body { flex: 1; padding: 9px 12px 13px; gap: 4px; } .cd-body strong { font-size: 20px; } .cd-body strong small { font-size: 14px; } .cd-big { font-size: 17px; } .cd-strip { min-width: 0; } .cd-pair { min-width: 78px; padding: 6px 8px 10px; } .cd-pair b { font-size: 28px; } .cd-pair small { font-size: 13px; }
+  .sg-card, .sg-card.is-left, .sg-card.is-right { left: 6px; right: 6px; max-width: none; bottom: 6px; }
+  /* The phone's field runs bottom to top, so a ball in the lower half sends the card to the top, under the buttons. */
+  .sg-card.is-right { bottom: auto; top: 60px; }
+  .cd { min-height: 78px; font-size: 15px; } .cd-lead { width: 68px; } .cd-lead svg { width: 48px; height: 48px; } .cd-num { font-size: 38px; } .cd-body { flex: 1; padding: 9px 12px 13px; gap: 4px; } .cd-body strong { font-size: 20px; } .cd-body strong small { font-size: 14px; } .cd-big { font-size: 17px; } .cd-strip { min-width: 0; } .cd-pair { min-width: 78px; padding: 6px 8px 10px; } .cd-pair b { font-size: 28px; } .cd-pair small { font-size: 13px; }
   .cd-wp { grid-template-columns: auto auto auto minmax(0, 1fr); gap: 8px; font-size: 18px; } .cd-wp b { font-size: 30px; } .cd-wp svg { width: 100%; height: 34px; }
   .rp-tag { font-size: 17px; } .rp-how { max-width: none; right: 0; padding: 10px 14px; font-size: 15px; } .rp-how strong { font-size: 20px; }
 }
@@ -245,3 +248,4 @@
 .sg[data-reduced] .sg-wipe, .sg[data-reduced] .rp-wipe { display: none; }
 .sg[data-reduced] .sg-board *, .sg[data-reduced] .cd, .sg[data-reduced] .cd * { animation: none !important; }
 .sg[data-reduced] .ts-coin i:first-child { display: none; }
+@media (hover: none) { .sg-skip kbd { display: none; } }

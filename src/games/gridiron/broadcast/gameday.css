@@ -16,8 +16,8 @@
 
 /* Controls */
 .gd-controls { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: grid; justify-items: center; gap: 6px; padding: 10px; opacity: 0; transform: translateY(-16px); pointer-events: none !important; transition: opacity 220ms var(--bc-out), transform 220ms var(--bc-out); }
-.gd-controls[data-open], .gd-controls:focus-within { opacity: 1; transform: none; }
-.gd-controls[data-open] > *, .gd-controls:focus-within > * { pointer-events: auto; }
+.gd-controls[data-open], .gd-controls:has(:focus-visible) { opacity: 1; transform: none; }
+.gd-controls[data-open] > *, .gd-controls:has(:focus-visible) > * { pointer-events: auto; }
 .gd-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; padding: 5px 8px; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; box-shadow: 0 8px 24px rgb(0 0 0 / 0.4); }
 .gd-group { display: inline-flex; align-items: center; gap: 2px; }
 .gd-strip .btn { height: 38px; min-height: 38px; padding: 0 10px; border-radius: 4px; font: 600 15px/1 var(--bc-font); font-stretch: 86%; color: #C9CECA; }
@@ -86,3 +86,7 @@
   .gd-tag { font-size: 17px; }
   .gd-final { padding: 14px; bottom: 6px; width: calc(100% - 12px); --t1: 36px; --t2: 18px; --t3: 14px; } .gd-final .is-name { display: none; } .gd-final .is-abbr { display: inline; }
 }
+
+/* Halftime sliders get the room they need. */
+.gd .gr-call .gr-slider { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 40px; max-width: 720px; }
+.gd .gr-call > .gr-seg { align-self: flex-start; }

@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { gameSeed, newCareer } from "../src/games/gridiron/gmCareer";
 import { createGame, fgDistance, step, type GameState } from "../src/games/gridiron/gmEngine";
+import { FIELD_H, project, targetCamera } from "../src/games/gridiron/fieldRender";
 import { DEFAULT_TEAMS } from "../src/games/gridiron/gmLeague";
 import type { Career, ScheduledGame } from "../src/games/gridiron/gmTypes";
 import { watch } from "../src/games/gridiron/broadcast/dev/watch";
 import { eventItem, finalEvent, rulingEvent, shownScore, timeoutEvent, type BugEvent } from "../src/games/gridiron/broadcast/bugEvents";
 import { bugState, liveClock, seenAtSnap, seenLive, type Seen } from "../src/games/gridiron/broadcast/bugState";
 import {
-  isSegment, makeShow, needText, playoffRace, stakes, standingsAfter, teamRows, threeKeys, timeoutCard, twoMinute, type OnAir, type Segment,
+  clearSide, isSegment, makeShow, needText, playoffRace, stakes, standingsAfter, teamRows, threeKeys, timeoutCard, twoMinute, type OnAir, type Segment,
 } from "../src/games/gridiron/broadcast/director";
 import { advanceQueue, clearQueue, emptyQueue, enqueue, queueBusy, queueHolds, queueWake, RANK, skipItem, type NewItem, type Queue } from "../src/games/gridiron/broadcast/eventQueue";
 import { leagueGame, scoreAt } from "../src/games/gridiron/broadcast/league";
@@ -246,6 +247,26 @@ describe("director", () => {
     expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1);
     // Quick mode: nothing between snaps holds up the next call.
     for (const sg of career.schedule.slice(0, 10)) watch(career, sg, {}, "full", true, (b) => expect(b.items.filter((i) => isSegment(i.payload) && i.hold)).toEqual([]));
+  });
+
+  it("keeps cards off the ball on every spot, camera and screen size", () => {
+    // Stage sizes at 1440, 1024 and 390 px, with the largest card each can show (see segments.css).
+    for (const [w, h, cw, ch] of [[1440, 787, 560, 122], [1024, 655, 471, 122], [390, 703, 378, 104]] as const) {
+      const vertical = h > w * 1.15;
+      const phone = w <= 720;
+      const edge = phone ? 6 : Math.min(24, w * 0.016);
+      const low = phone ? 6 : Math.min(18, h * 0.02);
+      for (const mode of ["follow", "all22", "broadcast"] as const) {
+        for (let x = 11; x <= 109; x++) {
+          for (let y = 23.58; y <= FIELD_H - 23.58; y += 1) {
+            const [sx, sy] = project(targetCamera(mode, w, h, vertical, x, y), w, h, mode, vertical, x, y);
+            const left = clearSide(x) === "left" ? edge : w - edge - cw;
+            const covered = sx > left - 8 && sx < left + cw + 8 && (phone && clearSide(x) === "right" ? sy > 52 && sy < 60 + ch + 8 : sy > h - low - ch - 8 && sy < h - low + 8);
+            expect(covered, `${w} ${mode} ball at ${x}, ${y}`).toBe(false);
+          }
+        }
+      }
+    }
   });
 
   it("never changes the game: the same seed plays out the same at every level", () => {
