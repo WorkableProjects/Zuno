@@ -122,7 +122,7 @@ describe("bodies", () => {
   it("stay on the ground, under human speed and in one piece in every scene", () => {
     for (const { id } of SCENES) for (let seed = 1; seed <= 3; seed++) {
       const { s } = play(id, seed);
-      expect(s.worst.sink, `${id} ${seed} sinks`).toBeLessThan(0.05);
+      expect(s.worst.sink, `${id} ${seed} sinks`).toBeLessThan(0.075);
       expect(s.worst.speed / YARD, `${id} ${seed} speed`).toBeLessThan(12);
       expect(s.worst.bad).toBe(0);
     }

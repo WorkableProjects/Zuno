@@ -127,10 +127,6 @@ export interface Section<T extends PlayDef> {
   name: string;
   plays: T[];
 }
-export interface Section<T extends PlayDef> {
-  name: string;
-  plays: T[];
-}
 
 // ---------------------------------------------------------------------------
 // Categories. Every list, in the picker and in the library, is built from `categoriesOf`: a play is under a heading

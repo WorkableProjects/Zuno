@@ -133,10 +133,11 @@ describe("play picker", () => {
     expect(f({ personnel: "22" }).every((p) => p.call.personnel === "22")).toBe(true);
     expect(f({ mine: true })).toEqual([]);
     const types = sectionsFor("type", off, [], []);
-    const runs = types.find((s) => s.name === "Run")!.plays;
+    const running = ["Inside Run", "Outside Run", "Gap Run", "Draw", "Option"];
+    const runs = types.filter((s) => running.includes(s.name)).flatMap((s) => s.plays);
     expect(runs.length).toBeGreaterThan(0);
     expect(runs.every((p) => p.call.type === "run")).toBe(true);
-    expect(types.filter((s) => s.name !== "Run" && s.name !== "Trick").flatMap((s) => s.plays).every((p) => p.call.type !== "run")).toBe(true);
+    expect(types.filter((s) => !running.includes(s.name) && s.name !== "Trick plays").flatMap((s) => s.plays).every((p) => p.call.type !== "run")).toBe(true);
     expect(sectionsFor("starred", off, [], [])[0].plays).toEqual([]);
     expect(sectionsFor("starred", off, [off[2].id], [])[0].plays).toEqual([off[2]]);
     expect(sectionsFor("recent", off, [], [off[3].id, "gone"])[0].plays.map((p) => p.id)).toEqual([off[3].id]);

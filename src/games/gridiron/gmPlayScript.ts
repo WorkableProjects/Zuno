@@ -245,7 +245,7 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
       carrierStart = snapT;
       const path = runPath(start[0], end);
       carrierPlan = timedPath(path, snapT, qbSpd * 0.6);
-      whistleT = snapT + pathLength(path) / (qbSpd * 0.6);
+      whistleT = snapT + Math.max(0.7, pathLength(path) / (qbSpd * 0.6));
       plans[0].fixed = carrierPlan;
     } else {
       const handT = snapT + (shotgun ? 0.5 : 0.8);

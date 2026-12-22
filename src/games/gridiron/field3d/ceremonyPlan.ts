@@ -140,18 +140,12 @@ export function hands(out: Float32Array, k: number, offset = 0): V3 {
 
 /** Out of the tunnel, then on a slant that keeps clear of the goalpost. `s` metres along, `w` to the side. */
 const SLANT = 0.5;
-/** The foot of the goalpost at this end. */
-const POST = [-1, 24.4] as const;
 export function lane(mouth: V3, s: number, w: number): { x: number; z: number; yaw: number } {
   if (s < 1) return { x: mouth[0] + s, z: mouth[2] + w * 0.42, yaw: 0 };
   const u = smooth(clamp((s - 1) / 3, 0, 1));
   const yaw = SLANT * u;
   const along = s - 1;
-  const x = mouth[0] + 1 + Math.cos(SLANT * Math.min(1, 0.4 + 0.6 * u)) * along - Math.sin(yaw) * w;
-  const z = mouth[2] + Math.sin(yaw) * along + Math.cos(yaw) * w * (0.42 + 0.58 * u);
-  // Anybody whose path meets the goalpost goes around it.
-  const room = 0.8 * smooth(clamp(1.35 - Math.abs(x - POST[0]) / 3, 0, 1)), off = z - POST[1];
-  return { x, z: Math.abs(off) < room ? POST[1] + (off > 0 ? room : -room) : z, yaw };
+  return { x: mouth[0] + 1 + Math.cos(SLANT * Math.min(1, 0.4 + 0.6 * u)) * along - Math.sin(yaw) * w, z: mouth[2] + Math.sin(yaw) * along + Math.cos(yaw) * w * (0.42 + 0.58 * u), yaw };
 }
 const RUN = 6.6;
 const SLOT = 1.2;
@@ -174,7 +168,11 @@ export function walkoutAt(mouth: V3, i: number, stars: number, t: number): Stand
   const s = Math.min(slot, -6 + Math.max(0, go) * RUN);
   if (t > last) {
     const u = t - last - 0.12 * (row % 5);
-    if (u > 0) return { ...lane(mouth, slot + u * RUN * (0.9 + (j % 3) * 0.06), side * (WIDE + smooth(clamp(u / 2, 0, 1)) * (1.5 + (j % 4)))), pose: "run", t: u + j, speed: RUN };
+    if (u > 0) {
+      // They fan out once the goalpost is behind them.
+      const on = slot + u * RUN * (0.9 + (j % 3) * 0.06);
+      return { ...lane(mouth, on, side * (WIDE + smooth(clamp((on - 17) / 12, 0, 1)) * (1.5 + (j % 4)))), pose: "run", t: u + j, speed: RUN };
+    }
   }
   const p = lane(mouth, s, side * mix(0.7, WIDE, smooth(clamp((s + 2) / 6, 0, 1))));
   return s < slot ? { ...p, pose: "run", t: go + j, speed: RUN } : { ...p, yaw: p.yaw - side * 1.35, pose: row % 3 === 1 ? "cheer" : "clap", t: t + j * 1.7 };

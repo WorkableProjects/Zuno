@@ -155,7 +155,7 @@ export function namedDefense(call: DefCallFull, off: PlayPlan, roles: string[]):
       const r = wide.find((i) => Math.sign(at[i].x) === Math.sign(x));
       return pt(r === undefined ? x * 0.55 : at[r].x - Math.sign(x), y);
     };
-    const deepC = (i: number | undefined, side: number, x: number, w: number) => zone(i, side * x, 17, w, 18, cbAt(side, 7), true);
+    const deepC = (i: number | undefined, side: number, x: number, w: number) => zone(i, side * x, 17, w, 18, cbAt(side, call.press ? 1.6 : 7), true);
     const flatC = (i: number | undefined, side: number) => zone(i, side * 18, 5, 10, 9, cbAt(side, call.press ? 1.6 : 4.5));
     if (cover === "2" || cover === "Tampa 2") {
       flatC(strongC, s); flatC(weakC, -s);

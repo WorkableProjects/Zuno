@@ -58,6 +58,7 @@ export const COEF = {
   design: {
     "Slant-Flat": 0.70, "Quick Out": -0.12, Mesh: -0.35, Stick: 0.35, "Hitch-Seam": 0.16, "Curl-Flat": 0.04, Dig: -0.04, Smash: 0, Levels: -0.02, Flood: -0.05, "Y-Cross": 0.14,
     Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.14, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
+    Spacing: 0.22, Snag: 0.2, Fade: 0.06, Shallow: 0.18, Sail: 0.12, "Double Post": 0.2, Scissors: 0.22, Yankee: 0.24, "RPO Glance": 0.3, "RPO Stick": 0.24,
   } as Record<string, number>,
   /** Completion, on the logit scale. */
   catch: { base: 0.68, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
@@ -271,6 +272,8 @@ export type Geo = PassGeo | RunGeo;
 
 /** New run schemes are priced like the one they are closest to. */
 const RUN_LIKE: Record<string, string> = { Duo: "Power", "Split Zone": "Inside Zone", "Pin and Pull": "Outside Zone", "Speed Option": "Toss", "Read Keep": "Counter", "QB Draw": "Draw" };
+/** Yards a carry between a scheme and the one it is priced like. */
+const RUN_SHIFT: Record<string, number> = { Duo: -0.05, "Split Zone": 0.05, "Pin and Pull": 0.04, "Speed Option": -0.06, "Read Keep": 0.06, "QB Draw": -0.04 };
 
 /**
  * What a named front, coverage, pressure or stunt changes on top of its family. Small, and each is a trade: what it takes
@@ -409,7 +412,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
     const stunt = def.stunt === "pinch" ? (outsideRun ? 0.5 : -0.5) : def.stunt ? (outsideRun ? -0.15 : 0.2) : 0;
     return {
       kind: "run", sneak,
-      mean: k.mean + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * stunt,
+      mean: k.mean + (RUN_SHIFT[off.concept] ?? 0) + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * stunt,
       oddMean: w * (r.odd[off.gap ?? "A"] ?? 0),
       sd: Math.max(0.8, k.sd + w * (call.sd + gap.sd + r.boxSd * extra)),
       loss: clamp(k.loss + w * (call.loss + gap.loss + r.boxLoss * extra), 0.01, 0.3),
@@ -462,10 +465,10 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
       if (def.pkg === "Dime" && !blitz && r.depth > 12) open += o.prevent;
     }
     if (def.call === "Run D") open += o.runD;
-    if (def.cover) open += COVER_OPEN[def.cover][r.depth > 12 ? 1 : 0] + (def.press && r.depth >= 0 ? (r.depth > 12 ? 0.12 : -0.1) : 0);
+    if (def.cover) open += 0.16 + COVER_OPEN[def.cover][r.depth > 12 ? 1 : 0] + (def.press && r.depth >= 0 ? (r.depth > 12 ? 0.12 : -0.1) : 0);
     if (pa) open += o.pa + o.paFormation[off.formation] + (def.call === "Run D" ? o.paRunD : 0);
     if (screen) open = 0;
-    open += c.design[off.concept] ?? 0;
+    open += (c.design[off.concept] ?? 0) + (off.concept === "Fade" && off.type === "deep" ? 0.06 : 0);
     return { slot: r.slot, route: r.route, depth: r.depth, spread: r.depth < 0 ? 1.5 : r.depth < 6 ? 2.2 : 3, open, cross: Math.min(1, r.cross / 10), cover, man, nominal: r.slot === 4 ? 5 : (READS[off.concept] ?? [0, 1, 2, 3]).indexOf(r.slot) };
   });
   // The concept's own clock: how long its first two routes need.
