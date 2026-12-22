@@ -218,13 +218,13 @@ export class StadiumBed {
 
     if (weather === "Wind" || weather === "Snow") {
       const w = this.filter("bandpass", 420, 1.1);
-      const g = this.layer(a, w, weather === "Wind" ? 0.2 : 0.07, -0.2, this.presence, 0.61);
-      this.sway(g.gain, 0.09, weather === "Wind" ? 0.12 : 0.03);
+      const g = this.layer(a, w, weather === "Wind" ? 0.02 : 0.01, -0.2, this.presence, 0.61);
+      this.sway(g.gain, 0.09, weather === "Wind" ? 0.01 : 0.004);
       this.sway(w.frequency, 0.13, 170);
     }
     if (weather === "Rain") {
-      this.layer(c, this.filter("highpass", 2600, 0.4), 0.14, 0.3, this.presence, 1.7);
-      this.layer(b, this.filter("bandpass", 1300, 0.5), 0.05, -0.3, this.presence, 1.4);
+      this.layer(c, this.filter("highpass", 2600, 0.4), 0.05, 0.3, this.presence, 1.7);
+      this.layer(b, this.filter("bandpass", 1300, 0.5), 0.02, -0.3, this.presence, 1.4);
     }
     this.rack = new Rack(ac, this.react);
     this.next();

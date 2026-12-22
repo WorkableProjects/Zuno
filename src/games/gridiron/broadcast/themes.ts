@@ -133,7 +133,7 @@ export function conditions(kind: Weather, seed: number, week: number): Condition
   const roll = (tag: string) => hashSeed(seed, tag, week) / 4294967296;
   const base = week >= 19 ? 34 : 74 - Math.min(18, week) * 2;
   const temp = Math.round(kind === "Snow" ? 19 + roll("temp") * 12 : kind === "Rain" ? Math.max(38, base - 6) + roll("temp") * 10 : base - 6 + roll("temp") * 14);
-  const mph = Math.round(kind === "Wind" ? 18 + roll("mph") * 12 : 3 + roll("mph") * 8);
+  const mph = Math.round(kind === "Wind" ? 6 + roll("mph") * 4 : 1 + roll("mph") * 4);
   const label = kind === "Wind" ? `Wind ${mph} mph` : kind;
   return { kind, text: `${label}, ${temp}°`, temp, wind: { mph, deg: Math.round(roll("deg") * 359) } };
 }
