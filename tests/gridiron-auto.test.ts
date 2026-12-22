@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_JOBS, approve, AUTO_PRESETS, autoAdvance, autoOf, autoPresetOf, CLUB_JOBS, computerHalftime, decline, GAME_JOBS, proposals, setAuto, setCalls, settle, STAFF_FROM, staffOwns, validateAuto, type AutoJobs } from "../src/games/gridiron/gmAuto";
+import { ALL_JOBS, approve, AUTO_PRESETS, autoAdvance, autoOf, autoPresetOf, callsNote, callsPlays, CLUB_JOBS, coachJobs, computerHalftime, decline, GAME_JOBS, proposals, setAuto, setCalls, settle, STAFF_FROM, staffOwns, validateAuto, type AutoJobs } from "../src/games/gridiron/gmAuto";
 import { advance, capSpace, newCareer, PS_MAX, rosterCounts, rosterLimit } from "../src/games/gridiron/gmCareer";
 import { createGame } from "../src/games/gridiron/gmEngine";
 import { generateLeague, teamPlayers, teamRating } from "../src/games/gridiron/gmLeague";
@@ -118,6 +118,31 @@ describe("Gridiron GM jobs", () => {
     c.coachMode = false;
     expect(GAME_JOBS.every((j) => autoOf(c)[j] === "computer")).toBe(true);
     expect(CLUB_JOBS.length + GAME_JOBS.length).toBe(ALL_JOBS.length);
+  });
+
+  it("gives you the plays when you coach a game your coordinators normally call", () => {
+    for (const id of ["gm", "watch"]) {
+      const c = start();
+      setAuto(c, preset(id));
+      expect(GAME_JOBS.every((j) => coachJobs(c)[j] === "me")).toBe(true);
+      expect(callsNote(c)).toBe("You call every play");
+      // Only for that game: the job list is as you left it.
+      expect(callsPlays(c)).toBe(false);
+      expect(autoOf(c)).toEqual(preset(id));
+    }
+  });
+
+  it("hands over the plays with the switch even when another game job was already yours", () => {
+    const c = start();
+    setAuto(c, { ...preset("watch"), halftime: "me" });
+    expect(callsPlays(c)).toBe(false);
+    setCalls(c, true);
+    expect([autoOf(c).offense, autoOf(c).defense, autoOf(c).halftime, autoOf(c).fourth]).toEqual(["me", "me", "me", "computer"]);
+    // A side you gave away on purpose stays given away.
+    setAuto(c, { ...preset("all"), defense: "computer" });
+    setCalls(c, false);
+    setCalls(c, true);
+    expect([autoOf(c).offense, autoOf(c).defense]).toEqual(["me", "computer"]);
   });
 });
 

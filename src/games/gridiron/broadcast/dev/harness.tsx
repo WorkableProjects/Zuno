@@ -2,6 +2,7 @@
  * Dev page for looking at every graphic on its own. Not part of the app build (vite.config lists the pages it builds).
  *   ?show=<kind>&theme=<id>&home=0&away=1&wx=Rain&week=12   one graphic from a real seeded game
  *   ?game=coach|watch&theme=<id>                            the whole game day screen
+ *     &jobs=all|ask|coach|gm|watch                          who does what in that career
  * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
  */
 import { createRoot } from "react-dom/client";
@@ -11,6 +12,7 @@ import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
 import "../../gridiron.css";
 import "../gameday.css";
+import { AUTO_PRESETS, setAuto } from "../../gmAuto";
 import { newCareer } from "../../gmCareer";
 import type { ScheduledGame, Weather } from "../../gmTypes";
 import { GameDay } from "../../screens/GameDay";
@@ -31,6 +33,7 @@ import { watch } from "./watch";
 
 const q = new URLSearchParams(location.search);
 const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
+if (q.get("jobs")) setAuto(career, { ...AUTO_PRESETS.find((p) => p.id === q.get("jobs"))!.jobs });
 const root = createRoot(document.getElementById("root")!);
 declare global {
   interface Window {

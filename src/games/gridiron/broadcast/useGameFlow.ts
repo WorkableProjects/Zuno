@@ -19,7 +19,7 @@ import { PlayRoom } from "../sim/client";
 import { chooseFourth } from "../sim/brain/coach";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
-import { autoOf, computerHalftime, GAME_JOBS, type GameJob } from "../gmAuto";
+import { coachJobs, computerHalftime, GAME_JOBS, type GameJob } from "../gmAuto";
 import { gameSeed } from "../gmCareer";
 import { commentaryFor } from "../gmCommentary";
 import { attackDir, callTimeout as callEngineTimeout, createGame, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
@@ -53,7 +53,7 @@ const SPECIAL_CAPTION: Record<string, string> = { kickoff: "Kickoff", onside: "O
 export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledGame; userSide: 0 | 1 | null }) {
   const home = c.teams[game.home];
   const away = c.teams[game.away];
-  const calls = useMemo(() => autoOf(c), [c]);
+  const calls = useMemo(() => coachJobs(c), [c]);
   const coaching = userSide !== null && GAME_JOBS.some((j) => calls[j] === "me");
   const atHalf = coaching && calls.halftime === "me";
   // Teams are copied for the game so halftime adjustments apply to this game only.

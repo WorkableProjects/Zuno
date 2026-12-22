@@ -77,12 +77,25 @@ export function setAuto(c: Career, next: AutoJobs) {
 /** The game plan's own switch: you call plays, or your coordinators do. */
 export function setCalls(c: Career, mine: boolean) {
   c.coachMode = mine;
-  if (mine && c.auto && GAME_JOBS.every((j) => c.auto!.jobs[j] === "computer")) for (const j of GAME_JOBS) c.auto.jobs[j] = "me";
+  if (!mine || !c.auto || callsPlays(c)) return;
+  const { jobs: a } = c.auto;
+  const take: readonly GameJob[] = GAME_JOBS.every((j) => a[j] === "computer") ? GAME_JOBS : ["offense", "defense"];
+  for (const j of take) a[j] = "me";
+}
+/** You pick the plays on at least one side of the ball. */
+export function callsPlays(c: Career): boolean {
+  const a = autoOf(c);
+  return a.offense === "me" || a.defense === "me";
+}
+/** Who does what in a game you chose to coach. With every call given away it would be the same as watching, so for that game they are all yours. */
+export function coachJobs(c: Career): AutoJobs {
+  const a = autoOf(c);
+  if (GAME_JOBS.every((j) => a[j] === "computer")) for (const j of GAME_JOBS) a[j] = "me";
+  return a;
 }
 /** One line on who calls the game, for the Coach button. */
 export function callsNote(c: Career): string {
-  const a = autoOf(c), mine = GAME_JOBS.filter((j) => a[j] === "me");
-  if (!mine.length) return "Your coordinators call, you watch from the sideline";
+  const a = coachJobs(c), mine = GAME_JOBS.filter((j) => a[j] === "me");
   if (mine.length === GAME_JOBS.length) return "You call every play";
   return a.offense === "me" && a.defense === "me" ? "You call the plays, your staff do the rest" : a.offense === "me" ? "You call the offense" : a.defense === "me" ? "You call the defense" : "Your coordinators call the plays, you make the big decisions";
 }
