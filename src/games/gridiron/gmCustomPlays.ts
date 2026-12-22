@@ -43,7 +43,7 @@ import { describePlan, readDefPlan, readPlan } from "./plays/planData";
 import { align, buildDefense, buildPlan } from "./sim/plan/build";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import { conceptFromRoutes, routeReceivers, sanitizeRoutes } from "./gmRoutes";
-import type { Coverage, DefCall, DefCallFull, DefPackage, Formation, Personnel, PlayType } from "./gmTypes";
+import type { Coverage, DefBlitz, DefCall, DefCallFull, DefCover, DefFront, DefPackage, DefStunt, Formation, Personnel, PlayType } from "./gmTypes";
 
 export const CUSTOM_PLAY_SCHEMA_VERSION = 2;
 /** One limit for the game and the file format. */
@@ -53,6 +53,38 @@ export const NAME_MAX = 32;
 export const TAGLINE_MAX = 80;
 
 export type PlayUnit = "offense" | "defense";
+
+/** What a named defense says beyond package, call and shell. All optional: older saves have none of it. */
+export type NamedDef = Pick<DefCallFull, "front" | "cover" | "blitz" | "stunt" | "spy" | "press">;
+export const DEF_FRONTS: readonly DefFront[] = ["4-3", "3-4", "Bear", "46", "Tite", "Quarter"];
+export const DEF_COVERS: readonly DefCover[] = ["0", "1", "1 Robber", "2", "2 Man", "Tampa 2", "3", "3 Match", "4", "6", "8", "Prevent"];
+export const DEF_BLITZES: readonly DefBlitz[] = ["a-gap", "double-a", "sam", "edge", "corner", "nickel", "safety", "overload", "fire", "sim", "run"];
+export const DEF_STUNTS: readonly DefStunt[] = ["tex", "et", "twist", "pinch", "slant-strong", "slant-weak"];
+
+/** Only the known fields with known values, so nothing else can come in from a file. */
+export function namedOf(v: object): NamedDef {
+  const o = v as Record<string, unknown>;
+  const pick = <T extends string>(list: readonly T[], x: unknown) => list.find((y) => y === x);
+  const front = pick(DEF_FRONTS, o.front);
+  const cover = pick(DEF_COVERS, o.cover);
+  const blitz = pick(DEF_BLITZES, o.blitz);
+  const stunt = pick(DEF_STUNTS, o.stunt);
+  return { ...(front ? { front } : {}), ...(cover ? { cover } : {}), ...(blitz ? { blitz } : {}), ...(stunt ? { stunt } : {}), ...(o.spy === true ? { spy: true } : {}), ...(o.press === true ? { press: true } : {}) };
+}
+
+const MAN_COVERS: readonly DefCover[] = ["0", "1", "1 Robber", "2 Man"];
+/** After the drawing has been changed by hand: keeps the names that still describe it and drops the ones it contradicts. */
+export function fitNamed(plan: DefPlan, named: NamedDef): NamedDef {
+  const out = { ...named };
+  const man = plan.players.flatMap((p) => (p.job.do === "man" ? [p.job] : []));
+  const rushers = plan.players.filter((p) => p.job.do === "rush").length;
+  if (out.cover && MAN_COVERS.includes(out.cover) !== man.length >= 3) delete out.cover;
+  if (out.blitz && out.blitz !== "sim" && rushers < 5) delete out.blitz;
+  if (plan.players.some((p) => p.job.do === "spy")) out.spy = true;
+  else delete out.spy;
+  if (man.length) { if (man.some((j) => j.press)) out.press = true; else delete out.press; }
+  return out;
+}
 
 interface CustomBase {
   /** Stable, namespaced id: "custom-off-<slug>" / "custom-def-<slug>". Never collides with a built-in id. */
@@ -87,7 +119,7 @@ export interface CustomOffPlay extends CustomBase {
   plan: PlayPlan;
 }
 
-export interface CustomDefPlay extends CustomBase {
+export interface CustomDefPlay extends CustomBase, NamedDef {
   unit: "defense";
   pkg: DefPackage;
   call: DefCall;
@@ -99,7 +131,7 @@ export interface CustomDefPlay extends CustomBase {
 export type CustomPlay = CustomOffPlay | CustomDefPlay;
 
 /** Editable shape used by forms. Everything optional so a half-filled form is representable. */
-export interface CustomPlayDraft {
+export interface CustomPlayDraft extends NamedDef {
   unit: PlayUnit;
   name?: string;
   tagline?: string;
@@ -176,7 +208,7 @@ export function routeConceptOf(d: { formation?: Formation; personnel?: Personnel
 /** Which draft fields change the simulation, and which are display-only. For the editor UI. */
 export const SIMULATION_FIELDS: Record<PlayUnit, readonly string[]> = {
   offense: ["formation", "personnel", "type", "concept", "gap", "side"],
-  defense: ["pkg", "call", "shell"],
+  defense: ["pkg", "call", "shell", "front", "cover", "blitz", "stunt", "spy", "press"],
 };
 export const INFORMATIONAL_FIELDS: readonly string[] = ["name", "tagline", "enabled", "aiEligible"];
 
@@ -273,7 +305,7 @@ export function validateCustomPlay(draft: CustomPlayDraft, existing: readonly Cu
   const call = { pkg: draft.pkg, call: draft.call, shell: draft.shell, ...(plan ? { plan } : {}) };
   Object.assign(errors, { ...issuesToErrors(validateDefensivePlay(call)), ...errors });
   if (Object.keys(errors).length) return { ok: false, errors };
-  const fields = { pkg: call.pkg!, call: call.call!, shell: call.shell! };
+  const fields = { pkg: call.pkg!, call: call.call!, shell: call.shell!, ...namedOf(draft) };
   const play: CustomDefPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), ...fields, plan: { ...(plan ?? defPlanFromFields({ ...fields, name })), name } };
   return { ok: true, play, errors };
 }
@@ -301,7 +333,7 @@ export function draftFromBuiltIn(builtInId: string, existing: readonly CustomPla
   const o = OFF_CATALOG.find((p) => p.id === builtInId) ?? TRICK_CATALOG.find((p) => p.id === builtInId);
   if (o) return { unit: "offense", name: uniqueName("offense", `My ${o.name}`, existing), tagline: o.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: o.id, formation: o.call.formation, personnel: o.call.personnel, type: o.call.type, concept: o.call.concept, gap: o.call.gap, side: 1, ...(o.call.plan ? { plan: o.call.plan } : {}) };
   const d = DEF_CATALOG.find((p) => p.id === builtInId);
-  if (d) return { unit: "defense", name: uniqueName("defense", `My ${d.name}`, existing), tagline: d.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: d.id, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell, ...(d.like ? { defPlan: defPlanFromFields({ ...d.call, name: d.name }) } : {}) };
+  if (d) return { unit: "defense", name: uniqueName("defense", `My ${d.name}`, existing), tagline: d.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: d.id, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell, ...namedOf(d.call), ...(d.like ? { defPlan: defPlanFromFields({ ...d.call, name: d.name }) } : {}) };
   return null;
 }
 
@@ -314,7 +346,7 @@ export function patchDraft(draft: CustomPlayDraft, patch: Partial<CustomPlayDraf
   const d: CustomPlayDraft = { ...draft, ...patch };
   // Changing what the play is makes the old drawing stale; a new one is built from the fields.
   if (!("plan" in patch) && ["formation", "personnel", "type", "concept", "gap", "side", "routes"].some((k) => k in patch)) delete d.plan;
-  if (!("defPlan" in patch) && ["pkg", "call", "shell"].some((k) => k in patch)) delete d.defPlan;
+  if (!("defPlan" in patch) && SIMULATION_FIELDS.defense.some((k) => k in patch)) delete d.defPlan;
   if (d.plan || d.defPlan) return d;
   if (d.unit === "offense") {
     const f = d.formation ?? "Shotgun";
@@ -410,7 +442,7 @@ export function customToOffDef(p: CustomOffPlay): OffPlayDef {
 }
 
 export function customToDefDef(p: CustomDefPlay): DefPlayDef {
-  const call: DefPlayDef["call"] = { pkg: p.pkg, call: p.call, shell: p.shell, playId: p.id, label: p.name, plan: p.plan ?? defPlanFromFields(p) };
+  const call: DefPlayDef["call"] = { pkg: p.pkg, call: p.call, shell: p.shell, ...namedOf(p), playId: p.id, label: p.name, plan: p.plan ?? defPlanFromFields(p) };
   return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `Your own ${p.pkg.toLowerCase()} call, ${p.shell}.`, call, group: defGroup(call), tags: defTags(call), ai: p.enabled && p.aiEligible };
 }
 
@@ -502,6 +534,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
       pkg: str(e.pkg) as DefPackage | undefined,
       call: str(e.call) as DefCall | undefined,
       shell: str(e.shell) as Coverage | undefined,
+      ...(unit === "defense" ? namedOf(e) : {}),
       ...(saved ? { plan: saved } : {}),
       ...(savedDef ? { defPlan: savedDef } : {}),
     };
