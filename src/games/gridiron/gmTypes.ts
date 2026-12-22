@@ -449,6 +449,8 @@ export interface Career {
   updatedAt: number;
   /** 7.0: optional. Missing on old saves and treated as the Pro defaults. */
   rules?: GameRules;
+  /** Who does each job: you, you with a plan from the staff, or the computer. Missing means every job is yours. */
+  auto?: import("./gmAuto").AutoState;
   /** Present once God Mode has been enabled on this career. Optional for old saves. */
   god?: import("./gmGod").GodState;
 }

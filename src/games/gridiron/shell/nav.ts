@@ -30,6 +30,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   recap: { section: "league", title: "Season recap", hidden: true },
   coach: { section: "coach", title: "Coach's office", nav: "Office" },
   staff: { section: "coach", title: "Staff", nav: "Staff" },
+  auto: { section: "coach", title: "Who does what", nav: "Jobs" },
   playbook: { section: "coach", title: "Playbook", nav: "Playbook" },
   rules: { section: "coach", title: "Rules and options", nav: "Rules" },
   god: { section: "god", title: "God Mode", nav: "God Mode" },

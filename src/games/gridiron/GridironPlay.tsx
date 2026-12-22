@@ -5,8 +5,9 @@ import type { GridironFile } from "../../game-files/schema/gridiron";
 import { reportEvent } from "../../lib/achievements";
 import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
-import { advance, finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
+import { finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
+import { autoAdvance, settle } from "./gmAuto";
 import { addWear, ensureLiving, newsFeed } from "./gmLiving";
 import { fullName } from "./gmPlayers";
 import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
@@ -14,7 +15,7 @@ import type { Career, ScheduledGame } from "./gmTypes";
 import { answerCue, gmUi, gmUiSet } from "./gmUiSfx";
 import { loadSettings } from "./broadcast/settings";
 import { Playbook } from "./screens/Playbook";
-import { Ctx, DirtyCtx, type GmCtx } from "./screens/ui";
+import { Ctx, RevCtx, DirtyCtx, type GmCtx } from "./screens/ui";
 import { BoxScore } from "./shell/BoxScore";
 import { Office, StaffRoom } from "./shell/Coach";
 import { Contracts } from "./shell/Contracts";
@@ -36,6 +37,7 @@ import { Shell, type SaveView } from "./shell/Shell";
 import { teamVars } from "./shell/theme";
 import { Trades } from "./shell/Trades";
 import { GamePlan, Practice, Week } from "./shell/Week";
+import { AutoScreen, StaffNote } from "./shell/AutoScreen";
 import { RulesScreen } from "./shell/RulesScreen";
 import { GodScreen } from "./shell/GodScreen";
 import "./gridiron.css";
@@ -101,7 +103,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const [box, setBox] = useState<ScheduledGame | null>(null);
   const [news, setNews] = useState(false);
   const [look, setLook] = useState<Look>(null);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1 | null } | null>(null);
   const [launching, setLaunching] = useState(false);
@@ -229,7 +231,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     work(() => {
       const learned = ensureLiving(career).nextNews;
       const year = career.year, seasons = career.history.length, hall = career.hallOfFame.length;
-      const message = advance(career);
+      const message = autoAdvance(career);
       const scenes: SceneSpec[] = [];
       let to: string | undefined;
       const me = userTeam(career);
@@ -260,6 +262,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const doSimWeek = useCallback(() => work(() => {
     const g = userGame(career), open = !!g && !g.result;
+    settle(career);
     simWeek(career);
     const s = g?.result?.score;
     return { message: open && s ? `Final: ${career.teams[g.away].abbr} ${s[1]}, ${career.teams[g.home].abbr} ${s[0]}` : "Every game this week is final.", scenes: [] };
@@ -268,6 +271,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const launch = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
     if (busyRef.current) return;
     if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
+    // Your staff finish their work before kickoff, so the lineup on the field is theirs.
+    if (settle(career)) update();
     const a = career.teams[game.away], h = career.teams[game.home];
     const code = loadGameDay();
     const go = () => {
@@ -282,7 +287,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       void flight.current().then(() => landed.current?.());
     } else if (loadSettings().level === "off") void director.play(sceneFor.kickoff(a.id, h.id, `${a.name} at ${h.name}. Kickoff.`)).then(go);
     else go();
-  }, [career, flash]);
+  }, [career, flash, update]);
   // Any press lands the camera at once.
   useEffect(() => {
     if (!launching) return;
@@ -358,6 +363,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "coach": return <Office />;
       case "staff": return <StaffRoom />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
+      case "auto": return <AutoScreen />;
       case "rules": return <RulesScreen />;
       case "god": return <GodScreen key={arg} player={arg ? Number(arg) : undefined} />;
       default: return <Gameday onLook={setLook} />;
@@ -367,10 +373,11 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   return (
     <Ctx.Provider value={ctx}>
       <DirtyCtx.Provider value={reportDirty}>
+        <RevCtx.Provider value={tick}>
         <ShellCtx.Provider value={api}>
           <div className="gx-root" style={{ ...teamVars(t), "--team": t.colors[0], "--team-2": t.colors[1] } as React.CSSProperties}>
             {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></Suspense> : (
-              <Shell route={route} player={player} navigate={go} save={save} against={look} render={render} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
+              <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {leaving && (
@@ -392,6 +399,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
             {toast && <div className="gx-toast" role="status" aria-live="polite">{toast}</div>}
           </div>
         </ShellCtx.Provider>
+        </RevCtx.Provider>
       </DirtyCtx.Provider>
     </Ctx.Provider>
   );

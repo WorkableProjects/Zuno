@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import { aiPick, athleticScore, combineLine, currentPick, draftOrder, draftPlayer, draftProgress, needProspects, pickKey, pickLabel, potentialGrade, rookieSalary, scout, scoutedRange, SCOUT_COST, teamNeeds, upcomingPicks } from "../gmDraft";
+import { autoOf } from "../gmAuto";
 import { OFFSEASON } from "../gmCareer";
 import { teamPlayers } from "../gmLeague";
 import { heightOf, heightText, weightOf } from "../gmPhysique";
@@ -26,7 +27,8 @@ export function DraftRoom({ start }: { start?: string }) {
   const [asking, setAsking] = useState<"pick" | "rest" | null>(null);
   const night = c.phase === "draft";
   const pk = currentPick(c);
-  const mineNow = !!pk && night && pk.owner === c.userTeam;
+  const theirs = autoOf(c).draft === "computer";
+  const mineNow = !!pk && night && pk.owner === c.userTeam && !theirs;
   const board = c.prospects.filter((pr) => pos === "All" || c.players[pr.playerId].pos === pos).filter((pr) => view !== "mine" || pr.starred).sort((a, b) => a.rank - b.rank).slice(0, 120);
   const chosen = c.prospects.find((p) => p.playerId === sel) ?? board[0];
   const needs = teamNeeds(c, c.userTeam);
@@ -43,7 +45,7 @@ export function DraftRoom({ start }: { start?: string }) {
     let shown: { id: number; team: number; label: string } | null = null;
     for (let guard = 0; guard < 300; guard++) {
       const p = currentPick(c);
-      if (!p || (stop !== "end" && p.owner === c.userTeam)) break;
+      if (!p || (stop !== "end" && p.owner === c.userTeam && !(theirs && (stop === "one" || !shown)))) break;
       const id = aiPick(c, p.owner);
       if (id === null) break;
       draftPlayer(c, id);

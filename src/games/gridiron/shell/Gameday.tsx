@@ -1,6 +1,7 @@
 /** Gameday: two clubs face to face, the season along the top, and the three things you can do right now. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
+import { callsNote } from "../gmAuto";
 import { teamRating } from "../gmLeague";
 import { ovr, shortName } from "../gmPlayers";
 import type { ScheduledGame, Team } from "../gmTypes";
@@ -155,7 +156,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
     </>;
   } else if (g && mineNow && !g.result) {
     cards = <>
-      <ActionCard main pic="coach" title="Coach" note={c.coachMode ? "You call every play" : "Your coordinators call, you watch from the sideline"} onClick={() => launch(g, side)} disabled={busy} />
+      <ActionCard main pic="coach" title="Coach" note={callsNote(c)} onClick={() => launch(g, side)} disabled={busy} />
       <ActionCard pic="watch" title="Watch" note="See it live, with both sides coached for you" onClick={() => launch(g, null)} disabled={busy} />
       <ActionCard pic="sim" title={busy ? "Playing" : "Simulate"} note={others ? `Straight to the final score, here and in ${others} other games` : "Straight to the final score"} onClick={simWeek} disabled={busy} />
     </>;

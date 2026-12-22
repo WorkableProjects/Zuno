@@ -11,6 +11,8 @@ export interface GmCtx {
 }
 export const Ctx = createContext<GmCtx | null>(null);
 export const useGm = () => useContext(Ctx)!;
+/** Goes up each time the career changes, for work too slow to redo on every render. */
+export const RevCtx = createContext(0);
 
 /**
  * Screens with work in progress (a trade being built, a play being edited) report it here so the shell can

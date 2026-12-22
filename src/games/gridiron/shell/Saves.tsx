@@ -14,6 +14,8 @@ import { Ask, Btn, CountUp, Mark, Rating, useDeal } from "./parts";
 import { portraitUrl } from "./portrait";
 import { ordinal } from "./selectors";
 import { teamVars } from "./theme";
+import { AutoSetup } from "./AutoScreen";
+import { DEFAULT_JOBS, setAuto, type AutoJobs } from "../gmAuto";
 import { RulesEditor } from "./RulesScreen";
 import { validateRules, type GameRules } from "../gmRules";
 import { uiSize } from "./size";
@@ -156,6 +158,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const [name, setName] = useState("");
   const [id, setId] = useState(0);
   const [rules, setRules] = useState<GameRules>(() => validateRules());
+  const [jobs, setJobs] = useState<AutoJobs>(DEFAULT_JOBS);
   const [rulesOpen, setRulesOpen] = useState(false);
   const league = useMemo(() => generateLeague(seed, teams), [seed, teams]);
   const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
@@ -178,6 +181,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
     timer.current = window.setTimeout(async () => {
       try {
         if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams, rules });
+        setAuto(built.current, jobs);
         if (cancelled.current) return;
         const f = await onStart(built.current);
         if (cancelled.current) return;
@@ -212,6 +216,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
             <button key={x.id} type="button" role="radio" aria-checked={x.id === id} aria-label={`${x.city} ${x.name}, ${ratings[x.id].ovr} overall`} disabled={starting} style={teamVars(x)} onClick={() => choose(x.id)}><Mark team={x} size={44} /><b>{x.abbr}</b><i>{ratings[x.id].ovr}</i></button>
           ))}</div>)}</div>)}
         </div>
+        <AutoSetup jobs={jobs} onChange={setJobs} />
         <div className="gx-new-rules">
           <Btn look="quiet" onClick={() => setRulesOpen((open) => !open)} aria-expanded={rulesOpen}>{rulesOpen ? "Close rules" : "Rules and options"}</Btn>
           {rulesOpen && <RulesEditor rules={rules} onChange={changeRules} />}

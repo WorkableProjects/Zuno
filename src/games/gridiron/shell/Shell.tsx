@@ -324,6 +324,7 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
         <button type="button" onClick={act(save.exportFile)}><Download size={20} aria-hidden="true" /><span><b>Export file</b>A copy you can move or back up</span></button>
         <button type="button" onClick={act(save.slots)}><CalendarDays size={20} aria-hidden="true" /><span><b>Save slots</b>Open, start or delete a career</span></button>
         <button type="button" onClick={() => { onClose(); navigate("rules"); }}><Settings size={20} aria-hidden="true" /><span><b>Rules and options</b>Presets, game rules and season settings</span></button>
+        <button type="button" onClick={() => { onClose(); navigate("auto"); }}><Users size={20} aria-hidden="true" /><span><b>Who does what</b>Give jobs to the computer or take them back</span></button>
         {c.god?.on
           ? <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn off God Mode</b>The save keeps its God Mode mark</span></button>
           : <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn on God Mode</b>Edit any player, team or result</span></button>}

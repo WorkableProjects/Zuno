@@ -3,6 +3,7 @@ import {
   lastWeek, rosterLimit, askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, PHASE_LABEL, playoffSeedMap, pressTopic, PRESS_CHOICES, rosterCounts,
   severityOf, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
 } from "../gmCareer";
+import { staffOwns } from "../gmAuto";
 import { currentPick, pickLabel, SCOUT_COST, teamNeeds } from "../gmDraft";
 import { computeStandings, CONF_NAMES, DIV_NAMES, divisionOrder, recordText, SLOT_STARTERS, starters, teamPlayers, teamRating } from "../gmLeague";
 import { capHit, fullName, ovr, POS_GROUP } from "../gmPlayers";
@@ -293,7 +294,7 @@ export function weekCards(c: Career): WeekCard[] {
   }
   if (inSeason && !asked.length) out.push({ id: "practice", kind: "practice", title: "Set this week's practice", body: `Now: ${c.training.focus.toLowerCase()} focus, ${c.training.intensity.toLowerCase()} intensity.`, staff: `Your staff will run it: ${PRACTICE_STAFF}`, go: "practice" });
   if (!inSeason) out.push(phaseCard(c));
-  return out;
+  return out.filter((x) => !staffOwns(c, x));
 }
 
 /** The number worth showing big on a decision. */
