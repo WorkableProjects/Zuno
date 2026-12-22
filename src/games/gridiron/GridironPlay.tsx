@@ -42,6 +42,7 @@ import "./gridiron.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
 import "./shell/scenes.css";
+import { uiSize } from "./shell/size";
 
 /** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
 const loadGameDay = () => import("./screens/GameDay");
@@ -371,7 +372,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
             {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></Suspense> : (
               <Shell route={route} player={player} navigate={go} save={save} against={look} render={render} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
-            {!live && box?.result && <div className="gx gx-over"><BoxScore game={box} onClose={() => setBox(null)} /></div>}
+            {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {leaving && (
               <Stop title={saveState.status === "error" ? "Your career isn't saved" : "You have unsaved changes"} onNo={() => !savingNow && setLeaving(null)}
                 text={saveState.status === "error" ? `${saveState.error ?? "The save failed."} Export a file to keep a copy before you leave.` : "Changes since your last save will be lost if you leave now."}>
@@ -402,7 +403,7 @@ function Stop({ title, text, children, onNo }: { title: string; text: string; ch
   const was = useRef<Element | null>(null);
   useEffect(() => { was.current = document.activeElement; return () => { if (was.current instanceof HTMLElement && was.current.isConnected) was.current.focus({ preventScroll: true }); }; }, []);
   return (
-    <div className="gx gx-over"><div className="gx-stop" data-nav-scope onClick={onNo}>
+    <div className="gx gx-over" data-size={uiSize()}><div className="gx-stop" data-nav-scope onClick={onNo}>
       <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="gx-stop-t" aria-describedby="gx-stop-d" onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onNo(); }

@@ -9,10 +9,11 @@ import { Backdrop, type Spot } from "./Backdrop";
 import { moveFocus, PAD_KEYS, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
 import { parseRoute, SCREENS, SECTIONS, screensIn, sectionOf, travel, type Section } from "./nav";
-import { Ask, Btn, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
+import { Ask, Btn, Choice, HintCtx, Mark, Portrait, Sheet, typing, useShell, type Hint } from "./parts";
 import { advanceLabel, cash, findPeople, findTeams, headlines, oppOf, focusGame, recordOf, roundLabel, type Finding, type Headline } from "./selectors";
 import { NewsCenter } from "./News";
 import { backdropChoice, setBackdropChoice } from "./stillness";
+import { setUiSize, UI_SIZES, useUiSize } from "./size";
 import { useGm } from "../screens/ui";
 import { applyEdit, become } from "../gmGod";
 
@@ -51,6 +52,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const [hints, setHints] = useState<Hint[]>([]);
   const [pad, setPad] = useState(false);
   const [still, setStill] = useState(() => backdropChoice() === "still");
+  const size = useUiSize();
 
   // The screen being left stays for one beat, as a picture of itself, and leaves in the direction you moved.
   const shown = useRef(route);
@@ -133,7 +135,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const names = useMemo(() => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a)).slice(0, 7).map((p) => ({ name: p.last, num: p.num })), [c, c.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="gx" data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} inert={launching || undefined}>
+    <div className="gx" data-size={size} data-section={section} data-pad={pad || undefined} data-launching={launching || undefined} inert={launching || undefined}>
       <Backdrop spot={SPOT[section]} team={t} against={section === "gameday" ? against : null} banners={titles} names={names} live={!still} away={against?.team} flight={flight} />
       <HintCtx.Provider value={setHints}>
         <header className="gx-top">
@@ -305,6 +307,7 @@ function Breaking({ b, onOpen }: { b: NonNullable<Props["breaking"]>; onOpen: ()
 function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveView; onClose: () => void; navigate: (to: string) => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
   const act = (f: () => void) => () => { onClose(); f(); };
   const { update } = useGm();
+  const size = useUiSize();
   const [godConfirm, setGodConfirm] = useState(false);
   const toggleGod = (on: boolean) => {
     const r = applyEdit(c, { op: "god.mode", on });
@@ -329,6 +332,7 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
       {godConfirm && <Ask label="Confirm God Mode" bad={!c.god?.on} yes={c.god?.on ? "Turn off" : "Turn on"} onNo={() => setGodConfirm(false)} onYes={() => toggleGod(!c.god?.on)}>
         <p>{c.god?.on ? "The God tab goes away. Your edits stay, and so does the God Mode mark on this save." : "You can edit every player, team, contract and result in this career. The save is marked God Mode for good."}</p>
       </Ask>}
+      <div className="gx-field">Interface size<Choice label="Interface size" value={size} options={UI_SIZES} onChange={setUiSize} /></div>
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
       <details className="gx-dim">
