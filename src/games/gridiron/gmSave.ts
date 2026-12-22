@@ -17,6 +17,7 @@ import { completePlayer } from "./gmPlayers";
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { GRIDIRON_SAVE_VERSION, GRIDIRON_TYPE, sanitizeCustomPlays, type CustomPlayRecord } from "../../game-files/schema/gridiron";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
+import { validateRules } from "./gmRules";
 
 const DB = "zuno-gridiron";
 const STORE = "saves";
@@ -159,6 +160,7 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (typeof c.coachMode !== "boolean") c.coachMode = false;
   if (!isObj(c.training)) c.training = { focus: "Balanced", intensity: "Normal" };
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
+  c.rules = validateRules(isObj(c.rules) ? c.rules : undefined);
 
   for (const p of Object.values(c.players)) {
     if (!isObj(p) || !POSITIONS.includes(p.pos)) return { ok: false, error: "The save has a damaged player." };

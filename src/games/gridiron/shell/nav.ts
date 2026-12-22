@@ -31,6 +31,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   coach: { section: "coach", title: "Coach's office", nav: "Office" },
   staff: { section: "coach", title: "Staff", nav: "Staff" },
   playbook: { section: "coach", title: "Playbook", nav: "Playbook" },
+  rules: { section: "coach", title: "Rules and options", nav: "Rules" },
 };
 /** Names used before the rewrite, kept so nothing that still asks for them lands on a blank screen. */
 const OLD: Record<string, string> = { hub: "gameday", cap: "contracts", standings: "league" };

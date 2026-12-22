@@ -1,6 +1,7 @@
 /** Shared data shapes for Gridiron GM: players, teams, schedule, games and the career save. */
 import type { CustomPlay } from "./gmCustomPlays";
 import type { CustomPlayRecord } from "../../game-files/schema/gridiron";
+import type { GameRules } from "./gmRules";
 
 export const POSITIONS = ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C", "DE", "DT", "OLB", "MLB", "CB", "FS", "SS", "K", "P", "LS"] as const;
 export type Pos = (typeof POSITIONS)[number];
@@ -446,4 +447,6 @@ export interface Career {
   /** 6.0: living-league state, owned by gmLiving. */
   living?: import("./gmLiving").LivingState;
   updatedAt: number;
+  /** 7.0: optional. Missing on old saves and treated as the Pro defaults. */
+  rules?: GameRules;
 }

@@ -956,7 +956,7 @@ export function chooseFourth(g: GameState, roll: Roll | null = null): Choice<"go
   if (g.ballOn > 68) v.punt = -1; // nothing left to gain by kicking it away
   const scores = [go, v.fg, v.punt];
   const rating = teamOf(g, side).staff.OC?.rating ?? 60;
-  const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) : 0;
+  const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) * (g.userTeam === side ? 1 : g.rules.difficulty) : 0;
   const felt = [go - STAFF.fourthCaution + STAFF.fourthAggression * clamp(aggressionOf(g, side), -1.5, 1.5) + (roll ? (roll() - 0.5) * 2 * slip : 0), v.fg + (roll ? (roll() - 0.5) * 2 * slip : 0), v.punt];
   const i = best(options, felt);
   const next = Math.max(...scores.filter((_, k) => k !== i));
@@ -1025,7 +1025,7 @@ export function chooseTimeout(g: GameState): { side: Side; decision: Choice<"tim
 
 /** With the lead, and few enough opposing timeouts, kneeling ends the game with no risk at all. */
 export function canKneelOut(g: GameState): boolean {
-  if (g.quarter < 4 || g.ot || g.down >= 4 || g.score[g.poss] <= g.score[other(g.poss)]) return false;
+  if (g.quarter < 4 || g.ot || g.down >= g.rules.downs || g.score[g.poss] <= g.score[other(g.poss)]) return false;
   const snaps = 4 - g.down;
   return g.clock <= (snaps + 1) * 40 - g.timeouts[other(g.poss)] * 40 + 2 && g.clock < 125;
 }
@@ -1033,7 +1033,7 @@ export function canKneelOut(g: GameState): boolean {
 /** Give up a down to stop the clock. A spike needs about `rush` seconds to get off. */
 export function chooseSpike(g: GameState, rush: number): Choice<"spike" | "play on"> | null {
   const half = g.quarter === 2;
-  if (!g.running || g.down >= 4 || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
+  if (!g.running || g.down >= g.rules.downs || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
   const s: Stage = half ? { mode: "points", lead: 0, secs: g.clock, fgMid: kickRange(g, g.poss) } : winStage(g, g.poss);
   if (!half && s.lead > 0) return null;
   const spike = stateValue(s, g.down + 1, g.dist, g.ballOn, rush + 2);

@@ -35,6 +35,7 @@ import { Shell, type SaveView } from "./shell/Shell";
 import { teamVars } from "./shell/theme";
 import { Trades } from "./shell/Trades";
 import { GamePlan, Practice, Week } from "./shell/Week";
+import { RulesScreen } from "./shell/RulesScreen";
 import "./gridiron.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
@@ -342,6 +343,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "coach": return <Office />;
       case "staff": return <StaffRoom />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
+      case "rules": return <RulesScreen />;
       default: return <Gameday onLook={setLook} />;
     }
   };

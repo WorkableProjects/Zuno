@@ -159,7 +159,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
         <Tabs section={section} onGo={goTab} phone badge={c.inbox.filter((m) => !m.read).length} />
       </HintCtx.Provider>
       {finder && <Finder onClose={() => setFinder(false)} navigate={navigate} save={save} />}
-      {gear && <Options save={save} onClose={() => setGear(false)} c={c} still={still} setStill={(v) => { setBackdropChoice(v ? "still" : "live"); setStill(v); }} />}
+      {gear && <Options save={save} onClose={() => setGear(false)} navigate={navigate} c={c} still={still} setStill={(v) => { setBackdropChoice(v ? "still" : "live"); setStill(v); }} />}
       {newsOpen && <NewsCenter onClose={() => setNews(false)} />}
       {breaking && <Breaking key={breaking.id} b={breaking} onOpen={() => setNews(true)} />}
     </div>
@@ -292,7 +292,7 @@ function Breaking({ b, onOpen }: { b: NonNullable<Props["breaking"]>; onOpen: ()
 
 // ---------------------------------------------------------------------------
 
-function Options({ save, onClose, c, still, setStill }: { save: SaveView; onClose: () => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
+function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveView; onClose: () => void; navigate: (to: string) => void; c: Career; still: boolean; setStill: (v: boolean) => void }) {
   const act = (f: () => void) => () => { onClose(); f(); };
   return (
     <Sheet title="Options" onClose={onClose} className="gx-options">
@@ -301,6 +301,7 @@ function Options({ save, onClose, c, still, setStill }: { save: SaveView; onClos
         <button type="button" disabled={save.status === "saving"} onClick={act(save.save)}><Save size={20} aria-hidden="true" /><span><b>{save.status === "error" ? "Retry save" : `Save to slot ${c.slot}`}</b>Keeps this career on this device</span></button>
         <button type="button" onClick={act(save.exportFile)}><Download size={20} aria-hidden="true" /><span><b>Export file</b>A copy you can move or back up</span></button>
         <button type="button" onClick={act(save.slots)}><CalendarDays size={20} aria-hidden="true" /><span><b>Save slots</b>Open, start or delete a career</span></button>
+        <button type="button" onClick={() => { onClose(); navigate("rules"); }}><Settings size={20} aria-hidden="true" /><span><b>Rules and options</b>Presets, game rules and season settings</span></button>
         <button type="button" onClick={act(save.quit)}><LogOut size={20} aria-hidden="true" /><span><b>Quit to Zuno</b>Back to the game library</span></button>
       </div>
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>

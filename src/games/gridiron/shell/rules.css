@@ -1,0 +1,19 @@
+.gr-rules { display: grid; gap: 12px; padding-bottom: 24px; }
+.gr-rules-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.gr-rules-toolbar label { display: grid; gap: 6px; min-width: 220px; }
+.gr-rules select, .gr-rules input[type="number"] { min-height: 38px; }
+.gr-rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.gr-rule-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(120px, 180px) 48px; align-items: center; gap: 8px; min-height: 44px; }
+.gr-rule-row input[type="range"] { width: 100%; }
+.gr-rule-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.gr-toggle { grid-template-columns: 1fr auto; }
+.gr-toggle input { width: 44px; height: 24px; }
+.gr-changed { margin-left: 8px; color: #d8a75b; font-size: 12px; }
+.gr-changed-count { margin: 4px 0; color: #d8a75b; }
+.gx-new-rules { width: min(1100px, 100%); margin: 12px auto 0; }
+@media (max-width: 700px) {
+  .gr-rules-toolbar { align-items: stretch; }
+  .gr-rules-toolbar label { min-width: 0; flex: 1; }
+  .gr-rule-grid { grid-template-columns: 1fr; }
+  .gr-rule-row { grid-template-columns: minmax(120px, 1fr) minmax(100px, 150px) 44px; }
+}

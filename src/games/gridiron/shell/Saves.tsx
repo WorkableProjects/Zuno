@@ -13,6 +13,8 @@ import { Ask, Btn, CountUp, Mark, Rating, useDeal } from "./parts";
 import { portraitUrl } from "./portrait";
 import { ordinal } from "./selectors";
 import { teamVars } from "./theme";
+import { RulesEditor } from "./RulesScreen";
+import { validateRules, type GameRules } from "../gmRules";
 
 const HOUSE: Pick<Team, "colors" | "name" | "city" | "abbr"> = { colors: ["#1f5a33", "#FAD63C"], name: "Gridiron", city: "", abbr: "GM" };
 
@@ -150,6 +152,8 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const [seed] = useState(() => Math.floor(Math.random() * 1e9));
   const [name, setName] = useState("");
   const [id, setId] = useState(0);
+  const [rules, setRules] = useState<GameRules>(() => validateRules());
+  const [rulesOpen, setRulesOpen] = useState(false);
   const league = useMemo(() => generateLeague(seed, teams), [seed, teams]);
   const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
   const ranks = useMemo(() => league.teams.map((t) => 1 + ratings.filter((r) => r.ovr > ratings[t.id].ovr).length), [league, ratings]);
@@ -170,7 +174,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
     setFailure(null);
     timer.current = window.setTimeout(async () => {
       try {
-        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams });
+        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams, rules });
         if (cancelled.current) return;
         const f = await onStart(built.current);
         if (cancelled.current) return;
@@ -181,6 +185,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   };
   const cancel = () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); built.current = null; setStarting(false); };
   const choose = (n: number) => { if (starting) return; built.current = null; setFailure(null); setId(n); };
+  const changeRules = (next: GameRules) => { built.current = null; setRules(next); };
 
   const t = league.teams[id], r = ratings[id];
   const stars: Player[] = useMemo(() => [...starters(t, "QB", league.players), ...Object.values(league.players).filter((p) => p.teamId === id && !["QB", "K", "P", "LS"].includes(p.pos)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 2)], [t, id, league]);
@@ -203,6 +208,10 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
           {([0, 1] as const).map((conf) => <div key={conf}>{[0, 1, 2, 3].map((d) => <div key={d}>{league.teams.filter((x) => x.conf === conf && x.div === d).map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={x.id === id} aria-label={`${x.city} ${x.name}, ${ratings[x.id].ovr} overall`} disabled={starting} style={teamVars(x)} onClick={() => choose(x.id)}><Mark team={x} size={44} /><b>{x.abbr}</b><i>{ratings[x.id].ovr}</i></button>
           ))}</div>)}</div>)}
+        </div>
+        <div className="gx-new-rules">
+          <Btn look="quiet" onClick={() => setRulesOpen((open) => !open)} aria-expanded={rulesOpen}>{rulesOpen ? "Close rules" : "Rules and options"}</Btn>
+          {rulesOpen && <RulesEditor rules={rules} onChange={changeRules} />}
         </div>
         <footer>
           <label className="gx-field"><span>Coach name</span><input value={name} maxLength={40} autoComplete="off" disabled={starting} placeholder="Coach" onChange={(e) => { built.current = null; setName(e.target.value); }} /></label>

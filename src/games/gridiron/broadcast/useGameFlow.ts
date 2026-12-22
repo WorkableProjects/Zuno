@@ -51,7 +51,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const coaching = userSide !== null && c.coachMode;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching ? userSide : null }),
+    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching ? userSide : null, rules: c.rules }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -114,7 +114,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [hasReplay, setHasReplay] = useState(false);
   const [animDone, setAnimDone] = useState(true);
   const [fourthGo, setFourthGo] = useState(false);
-  const [clock, setClock] = useState(PLAY_CLOCK);
+  const [clock, setClock] = useState(() => g.rules.playClock);
   const [clockOn, setClockOn] = useState(true);
   const [halftimeOpen, setHalftimeOpen] = useState(false);
   const [timeoutArmed, setTimeoutArmed] = useState(false);
@@ -367,7 +367,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (due === 3) {
       halftimeDue.current = coaching;
       put(halftime(show, v, s, level, scores, film));
-    } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level));
+    } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level, g.rules));
     else put(quarterBreak(show, v, { ...next, score: s.score }, due - 1, level, scores));
     if (level !== "off") sting(theme.sting, 0.8);
     whistle(0.6);
@@ -444,7 +444,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const d = nextDecision(g);
     if (needsUser(d)) {
       setStatus("await");
-      setClock(PLAY_CLOCK);
+      setClock(g.rules.playClock);
       setAnnounce(
         d.kind === "challenge" ? "Replay review: you may challenge the call." :
         d.kind === "pat" ? "Your touchdown. Choose the extra point or a two-point try." :
@@ -498,7 +498,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     memory.current = out.memory;
     const items = [...items0, ...events.map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
-    if (at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
+    if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {
       warnDue.current = false;
       if (to.phase !== "final" && !to.periodOver) items.push(...twoMinute(show, v, to, settings.level));
