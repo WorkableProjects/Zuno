@@ -75,8 +75,8 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
   }
   // Fit every team under the cap.
   for (const t of c.teams) fitUnderCap(c, t.id);
-  makePicks(c, c.year + 1);
-  makePicks(c, c.year + 2);
+  // This year's picks too: the first draft is held in the first offseason.
+  for (let y = 0; y < 3; y++) makePicks(c, c.year + y);
   generateDraftClass(c, c.year + 1);
   c.coachPool = coachPool(c);
   c.goal = seasonGoal(c);

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -8,11 +8,13 @@ import type { Career, DepthSlot } from "../src/games/gridiron/gmTypes";
 import { Backdrop, type Spot } from "../src/games/gridiron/shell/Backdrop";
 import { FORMATIONS, narrow, swapSpots } from "../src/games/gridiron/shell/Depth";
 import { nearest } from "../src/games/gridiron/shell/input";
+import { moodOf as moodNow, weeklyDecisions } from "../src/games/gridiron/gmLiving";
 import * as living from "../src/games/gridiron/shell/living";
 import { Director, MS, type SeenStore } from "../src/games/gridiron/shell/motion";
 import { parseRoute, SCREENS, SECTIONS, screensIn, stepSection, travel } from "../src/games/gridiron/shell/nav";
 import { faceOf, portraitSvg, portraitUrl } from "../src/games/gridiron/shell/portrait";
 import { breakingStory, findPeople, headlines, railItems, staffOnOffer, stories, weekCards, whyItMatters, keyMatchup, focusGame } from "../src/games/gridiron/shell/selectors";
+import { liveAllowed } from "../src/games/gridiron/shell/stillness";
 import { contrast, INK, mix, teamTones, TEXT, TEXT_DIM } from "../src/games/gridiron/shell/theme";
 import { runStaffPlan } from "../src/games/gridiron/shell/Week";
 import { sceneFor } from "../src/games/gridiron/shell/Scenes";
@@ -194,12 +196,21 @@ describe("depth chart swaps", () => {
 });
 
 describe("what the menus say comes from the career", () => {
-  it("a quiet week has few cards and all of them have a plan or a place to go", () => {
+  it("a week asks two to four things, each with stakes, and never the same thing twice", () => {
     const c = make();
-    const cards = weekCards(c);
-    expect(cards.length).toBeLessThanOrEqual(2);
-    for (const x of cards) expect(x.staff ?? x.go).toBeTruthy();
-  });
+    for (let i = 0; i < 6; i++) {
+      const cards = weekCards(c), asked = cards.filter((x) => x.kind === "decision");
+      expect(asked.length).toBeGreaterThanOrEqual(2);
+      expect(asked.length).toBeLessThanOrEqual(4);
+      for (const x of asked) { expect(x.staff).toContain("They will choose"); expect(x.decision!.choices.length).toBeGreaterThanOrEqual(2); for (const k of x.decision!.choices) expect((k.blocked ?? k.stakes).length).toBeGreaterThan(5); }
+      // No older card repeats a decision about the same man, the practice week or a losing streak.
+      const men = new Set(asked.map((x) => x.playerId).filter((x) => x !== undefined));
+      expect(cards.filter((x) => (x.kind === "contract" || x.kind === "injury") && men.has(x.playerId))).toEqual([]);
+      expect(cards.some((x) => x.kind === "practice")).toBe(false);
+      if (asked.some((x) => x.decision!.kind === "losses")) expect(cards.some((x) => x.kind === "press")).toBe(false);
+      advance(c);
+    }
+  }, 60_000);
   it("cards appear for real events and staff do exactly what they said", () => {
     const c = make();
     advance(c);
@@ -207,9 +218,10 @@ describe("what the menus say comes from the career", () => {
     const mine = Object.values(c.players).find((p) => p.teamId === 3 && !p.ps)!, theirs = Object.values(c.players).find((p) => p.teamId === 9 && !p.ps)!;
     c.offers = [{ id: 77, fromTeam: 9, give: { players: [mine.id], picks: [] }, get: { players: [theirs.id], picks: [] } }];
     const hurt = Object.values(c.players).find((p) => p.teamId === 3 && !p.ps && p.id !== mine.id)!;
+    living.decisionsForWeek(c); // asked before he got hurt, so his injury has a card of its own
     hurt.injury = { name: "Knee sprain", weeks: 6, ir: false };
     const cards = weekCards(c), by = (k: string) => cards.find((x) => x.kind === k)!;
-    expect(cards.map((x) => x.kind)).toEqual(expect.arrayContaining(["press", "trade", "injury", "practice"]));
+    expect(cards.map((x) => x.kind)).toEqual(expect.arrayContaining(["press", "trade", "injury", "decision"]));
     const moraleBefore = c.players[hurt.id].morale;
     expect(by("press").staff).toContain("+3");
     runStaffPlan(c, by("press"));
@@ -223,10 +235,90 @@ describe("what the menus say comes from the career", () => {
     expect(c.offers).toHaveLength(0);
     expect(mine.teamId).toBe(v.accept ? 9 : 3);
   });
-  it("the living-league adapter answers empty until it is plugged in", () => {
-    const c = make(), p = Object.values(c.players)[0];
-    expect([living.decisionsForWeek(c), living.moodOf(c, p), living.abilitiesOf(c, p), living.growthOf(c, p), living.playerActions(c, p), living.goalsOf(c)]).toEqual([[], undefined, [], undefined, [], []]);
+  it("a decision made here is made in the league, and a blocked one stays open and says why", () => {
+    const c = make(), [d] = living.decisionsForWeek(c), open = d.choices.find((x) => !x.blocked)!;
+    const r = living.resolveDecision(c, d.id, open.id);
+    expect(r.ok).toBe(true);
+    expect(living.decisionsForWeek(c).some((x) => x.id === d.id)).toBe(false);
+    expect(living.askedThisWeek(c).some((x) => x.kind === d.kind)).toBe(true);
+    expect(weekCards(c).some((x) => x.id === `d-${d.id}`)).toBe(false);
+    expect(stories(c).some((s) => s.from === "Your call" && s.body === r.message)).toBe(true);
+    const [next] = living.decisionsForWeek(c);
+    expect(living.resolveDecision(c, next.id, "no such choice").ok).toBe(false);
+    expect(living.decisionsForWeek(c)[0].id).toBe(next.id);
   });
+  it("staff do what their plan said", () => {
+    const a = make(), [d] = living.decisionsForWeek(a), label = /They will choose "(.+?)":/.exec(d.staffPlan)![1];
+    expect(living.handDecisionToStaff(a, d.id).ok).toBe(true);
+    const made = weeklyDecisions(a).find((x) => x.id === d.id)!;
+    expect(made.choices.find((x) => x.id === made.resolved)!.label).toBe(label);
+  });
+  it("moods, talks, goals and captains reach the player", () => {
+    const c = make(), p = Object.values(c.players).find((x) => x.teamId === 3 && !x.ps)!;
+    const m = living.moodOf(c, p);
+    expect([m.value, m.label, m.reason]).toEqual([moodNow(c, p).score, moodNow(c, p).label, moodNow(c, p).reason]);
+    const ids = () => living.playerActions(c, p).filter((a) => !a.blocked).map((a) => a.id);
+    expect(ids()).toEqual(expect.arrayContaining(["talk", "captain", "goal:starter", "goal:produce", "goal:win", "goal:healthy"]));
+    for (const id of ["talk", "captain", "goal:healthy"]) expect(living.doPlayerAction(c, p, id).ok).toBe(true);
+    expect(p.captain).toBe(true);
+    expect(ids()).toEqual(["captain"]); // he can only lose the armband now
+    expect(living.goalsSet(c)).toEqual([{ p, goal: "Stay on the field for 14 games" }]);
+    const theirs = Object.values(c.players).find((x) => x.teamId === 8)!;
+    expect(living.playerActions(c, theirs)).toEqual([]);
+    expect(living.growthOf(c, theirs)).toBeUndefined();
+  });
+  it("growth points go where you say, and the staff spend the rest", () => {
+    const c = make(), mine = Object.values(c.players).filter((x) => x.teamId === 3 && !x.ps);
+    const p = mine.find((x) => living.growthOf({ ...c }, { ...x, growth: 5 })!.usable)!;
+    p.growth = 5;
+    expect(living.readyToGrow(c)[0]).toBe(p);
+    const o = living.growthOf(c, p)!.options.find((x) => !x.blocked)!;
+    expect(living.spendGrowth(c, p, o.key).ok).toBe(true);
+    expect([p.attrs[o.key], p.growth]).toEqual([o.to, 5 - o.cost]);
+    expect(weekCards(c).some((x) => x.kind === "growth" && x.staff)).toBe(true);
+    expect(railItems(c).find((x) => x.id === "upgrade")!.locked).toBeUndefined();
+    expect(living.spendAllGrowth(c)).toContain("1 player.");
+    expect(living.readyToGrow(c)).toEqual([]);
+    // Points nobody can use don't light up the desk.
+    p.growth = 3;
+    p.pot = 1;
+    expect(living.readyToGrow(c)).toEqual([]);
+  });
+  it("every player has abilities with a real number in the words, takeovers first with what earns and ends them", () => {
+    const c = make();
+    for (const p of Object.values(c.players).filter((x) => x.teamId === 3)) {
+      const list = living.abilitiesOf(p);
+      expect(list.length).toBe(p.abilities!.length);
+      for (const a of list) expect(a.text).toMatch(/\d/);
+      expect(living.abilitySlots(p).used).toBeLessThanOrEqual(living.abilitySlots(p).max);
+    }
+    const star = Object.values(c.players).find((x) => x.dev === "Superstar" && x.teamId !== null)!;
+    const [big] = living.abilitiesOf(star);
+    expect([big.tier, !!big.earn, big.lose!.length > 0]).toEqual(["takeover", true, true]);
+  });
+  it("wear, holdouts and coaches say what they mean", () => {
+    const c = make(), p = Object.values(c.players).find((x) => x.teamId === 3 && !x.ps)!;
+    p.wear = 75;
+    expect(living.wearOf(p)).toEqual({ value: 75, label: "Battered", risk: 2 });
+    p.injury = { name: "Holdout", weeks: 3, ir: false };
+    c.living!.holdouts[p.id] = { perYear: 21.5, refused: 0 };
+    expect([living.isHoldout(p), living.holdoutAsk(c, p)]).toEqual([true, 21.5]);
+    expect(weekCards(c).some((x) => x.kind === "injury" && x.playerId === p.id)).toBe(false);
+    expect(railItems(c).find((x) => x.id === "contracts")!.note).toContain("holding out");
+    expect(living.coachIdentity(c.teams[3].staff.OC!)).toMatch(/passes .* goes deep on \d+%/);
+    expect(living.coachIdentity(c.teams[3].staff.DC!)).toMatch(/blitzes \d+% .* man coverage \d+%/);
+    expect(living.coachIdentity(c.teams[3].staff.QB!)).toBeUndefined();
+  });
+  it("league news joins the stories without telling anything twice", () => {
+    const c = make();
+    for (let i = 0; i < 9; i++) advance(c);
+    const list = stories(c);
+    expect(list.some((s) => /^n/.test(s.id))).toBe(true);
+    expect(new Set(list.map((s) => s.id)).size).toBe(list.length);
+    const mail = new Set(list.filter((s) => /^m/.test(s.id)).map((s) => s.body)), feed = list.filter((s) => /^n/.test(s.id));
+    expect(feed.filter((s) => mail.has(s.body))).toEqual([]);
+    expect(new Set(feed.map((s) => s.title + s.when)).size).toBe(feed.length);
+  }, 60_000);
   it("closed desks say why", () => {
     const c = make(), at = (x: Career, id: string) => railItems(x).find((r) => r.id === id)!;
     expect(at(c, "trades").locked).toBeUndefined();
@@ -253,6 +345,22 @@ describe("what the menus say comes from the career", () => {
     const hit = findPeople(c, `${pr.first} ${pr.last}`, 200).find((f) => f.id === `p${pr.id}`)!;
     expect(hit.run).toEqual({ go: `draft:${pr.id}` });
     expect(hit.note).not.toMatch(/\d\d/);
+  });
+});
+
+describe("the live stadium", () => {
+  const ok = { choice: "auto", reduced: false, small: false, webgl2: true, slow: false } as const;
+  it("shows only where it runs well, and your choice comes first", () => {
+    expect(liveAllowed(ok)).toBe(true);
+    for (const no of [{ reduced: true }, { small: true }, { webgl2: false }, { slow: true }, { choice: "still" as const }]) expect(liveAllowed({ ...ok, ...no })).toBe(false);
+    expect(liveAllowed({ ...ok, slow: true, choice: "live" })).toBe(true);
+    for (const no of [{ reduced: true }, { small: true }, { webgl2: false }]) expect(liveAllowed({ ...ok, choice: "live", ...no })).toBe(false);
+  });
+  it("keeps three.js out of the start-up code: only the live backdrop imports it, and only on demand", () => {
+    const read = (f: string) => readFileSync(new URL(`../src/games/gridiron/shell/${f}`, import.meta.url), "utf8");
+    for (const f of readdirSync(new URL("../src/games/gridiron/shell/", import.meta.url)).filter((x) => /\.tsx?$/.test(x) && x !== "liveBackdrop.ts"))
+      for (const m of read(f).matchAll(/^import (type )?.*from "([^"]+)"/gm)) if (/field3d|^three|liveBackdrop/.test(m[2])) expect(m[1], `${f}: ${m[0]}`).toBe("type ");
+    expect(read("Backdrop.tsx")).toContain('await import("./liveBackdrop")');
   });
 });
 

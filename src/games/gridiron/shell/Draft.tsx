@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { aiPick, athleticScore, combineLine, currentPick, draftOrder, draftPlayer, draftProgress, needProspects, pickKey, pickLabel, potentialGrade, rookieSalary, scout, scoutedRange, SCOUT_COST, teamNeeds, upcomingPicks } from "../gmDraft";
 import { OFFSEASON } from "../gmCareer";
 import { teamPlayers } from "../gmLeague";
+import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { fullName } from "../gmPlayers";
 import { POSITIONS, type Career, type Prospect } from "../gmTypes";
 import { director } from "./motion";
@@ -30,7 +31,8 @@ export function DraftRoom({ start }: { start?: string }) {
   const needs = teamNeeds(c, c.userTeam);
   const fit = needProspects(c, c.userTeam, 3);
   const order = useMemo(() => (night ? [] : draftOrder(c)), [c, c.updatedAt, night]); // eslint-disable-line react-hooks/exhaustive-deps
-  const draftYear = c.year + (["draft", "fa", "combine", "resign"].includes(c.phase) ? 0 : 1);
+  // The next draft is this league year's, until it has been held.
+  const draftYear = c.year + (["camp", "cutdown"].includes(c.phase) ? 1 : 0);
   const mine = c.picks.filter((p) => p.owner === c.userTeam && p.year === draftYear && p.playerId === undefined);
   const done = draftProgress(c);
 
@@ -123,7 +125,7 @@ function Report({ pr }: { pr: Prospect }) {
   const cl = combineLine(c, pr);
   return (
     <Slab as="aside" className="gx-report gx-sticky" title="Scouting report" aside={<StarBtn pr={pr} name={fullName(p)} />}>
-      <div className="gx-report-top"><Portrait player={p} size={150} plate /><div><h3>{fullName(p)}</h3><p>{p.pos}, age {p.age}<br />{p.college}</p><p>Ranked #{pr.rank} {pr.proDay ? <Flag tone="good">Pro day</Flag> : null}</p></div></div>
+      <div className="gx-report-top"><Portrait player={p} size={150} plate /><div><h3>{fullName(p)}</h3><p>{p.pos}, age {p.age}<br />{heightText(heightOf(p))}, {weightOf(p)} lb<br />{p.college}</p><p>Ranked #{pr.rank} {pr.proDay ? <Flag tone="good">Pro day</Flag> : null}</p></div></div>
       <div className="gx-range" role="img" aria-label={`Overall between ${lo} and ${hi}`}><span>Overall</span><i><u style={{ left: `${lo}%`, width: `${Math.max(2, hi - lo)}%` }} /></i><b>{range([lo, hi])}</b></div>
       <ul className="gx-skills">{([["40 yards", cl.forty.toFixed(2), (5.4 - cl.forty) / 1.2], ["Bench", `${cl.bench}`, cl.bench / 36], ["Vertical", `${cl.vertical}`, (cl.vertical - 20) / 24], ["Shuttle", cl.shuttle.toFixed(2), (5 - cl.shuttle) / 1.1], ["Athletic score", `${athleticScore(c, pr)}`, athleticScore(c, pr) / 99]] as const).map(([l, t, v]) => <li key={l}><span>{l}</span><Bar value={v * 100} /><b>{t}</b></li>)}</ul>
       <p>Potential <b className="gx-pot">{potentialGrade(c, pr)}</b> <span className="gx-dim">{pr.scouted >= 3 ? "Fully scouted" : `${plural(3 - pr.scouted, "trip")} until it is known`}</span></p>

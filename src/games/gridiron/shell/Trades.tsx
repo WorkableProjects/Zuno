@@ -7,8 +7,10 @@ import { teamRating } from "../gmLeague";
 import { capHit, fullName, ovr } from "../gmPlayers";
 import { analyzeTrade, answerOffer, emptySide, pickAssets, proposeTrade, rosterAssets, rosterLimit, sideIsEmpty, suggestSweeteners, type TradeSide } from "../gmTrade";
 import type { Career, TradeOffer } from "../gmTypes";
-import { Btn, Choice, Empty, Hurt, Mark, PlayerName, Portrait, Rating, Sheet, Title, useShell } from "./parts";
+import { Btn, Choice, Empty, Flag, Hurt, Mark, PlayerName, Portrait, Rating, Sheet, Title, useShell } from "./parts";
 import { cash, plural, recordOf, sideText, staffOnOffer } from "./selectors";
+import { wantsTrade } from "./living";
+import { Badges } from "./PlayerLife";
 import { sceneFor, type TradeSceneData } from "./Scenes";
 import { teamVars } from "./theme";
 import { useDirtyGuard, useGm } from "../screens/ui";
@@ -168,7 +170,7 @@ function Side({ which, teamId, deal, setDeal }: { which: "give" | "get"; teamId:
       <div className="gx-tools"><Choice small label={`${which === "give" ? "Your" : "Their"} assets`} value={tab} options={[["roster", "Roster"], ["picks", "Draft picks"]]} onChange={setTab} />{tab === "roster" && <input type="search" value={q} placeholder="Name, position, number" aria-label={`Search ${which === "give" ? "your" : "their"} roster`} onChange={(e) => setQ(e.target.value)} />}</div>
       <ul className="gx-assets" tabIndex={0} aria-label={tab === "roster" ? "Roster assets" : "Draft assets"}>
         {tab === "roster" ? shown.map(({ player: p, unavailable, value }) => { const on = deal.players.includes(p.id); return (
-          <li key={p.id} className={on ? "is-in" : ""}><Portrait player={p} size={42} plate /><span><PlayerName p={p} /><i>{p.pos}, age {p.age}, {cash(capHit(p))}, {plural(p.contract.years.length, "yr", "yrs")}</i><Hurt p={p} /></span><em title="Trade value">{Math.round(value)}</em><Rating p={p} />
+          <li key={p.id} className={on ? "is-in" : ""}><Portrait player={p} size={42} plate /><span><PlayerName p={p} /><i>{p.pos}, age {p.age}, {cash(capHit(p))}, {plural(p.contract.years.length, "yr", "yrs")}</i><Badges p={p} max={2} names />{wantsTrade(c, p) && <Flag tone="warn">Wants out</Flag>}<Hurt p={p} /></span><em title="Trade value">{Math.round(value)}</em><Rating p={p} />
             <Btn small disabled={on || !!unavailable} title={unavailable ?? undefined} aria-label={`${verb} ${fullName(p)}`} onClick={() => setDeal({ ...deal, players: [...deal.players, p.id] })}>{unavailable ? "Unavailable" : on ? "Added" : verb}</Btn></li>
         ); }) : picks.map((k) => { const on = deal.picks.includes(k.key); return <li key={k.key} className={on ? "is-in" : ""}><span><b>{k.label}</b><i>Round {k.pick.round}{k.pick.owner !== k.pick.orig ? `, originally ${c.teams[k.pick.orig].name}` : ""}</i></span><em title="Trade value">{Math.round(k.value)}</em><Btn small disabled={on} aria-label={`${verb} ${k.label}`} onClick={() => setDeal({ ...deal, picks: [...deal.picks, k.key] })}>{on ? "Added" : verb}</Btn></li>; })}
         {tab === "roster" && !shown.length && <li><Empty>No players match your search.</Empty></li>}

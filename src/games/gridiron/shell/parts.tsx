@@ -323,6 +323,7 @@ export function PlayerName({ p, short, className }: { p: Player; short?: boolean
 
 export function Hurt({ p }: { p: Player }) {
   if (!p.injury) return null;
+  if (p.injury.name === "Holdout") return <Flag tone="bad">Holding out</Flag>;
   return <Flag tone="bad">{injuryTag(p)}, {p.injury.weeks} wk</Flag>;
 }
 

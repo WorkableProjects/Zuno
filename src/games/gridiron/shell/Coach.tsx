@@ -3,8 +3,8 @@ import { useState } from "react";
 import { hireCoach, OFFSEASON, userTeam } from "../gmCareer";
 import { goalMet } from "../gmRecap";
 import { STAFF_ROLES, type Coach, type StaffRole } from "../gmTypes";
-import { coachIdentity, goalsOf } from "./living";
-import { Ask, Bar, Btn, Delta, Empty, Mark, Rating, Ring, Scroller, Slab, Title, toneOf, useDeal } from "./parts";
+import { coachIdentity, goalsSet } from "./living";
+import { Ask, Btn, Delta, Empty, Mark, PlayerName, Rating, Ring, Scroller, Slab, Title, toneOf, useDeal } from "./parts";
 import { cash, plural, recordOf, table } from "./selectors";
 import { useGm } from "../screens/ui";
 
@@ -19,7 +19,7 @@ export function Office() {
   const already = inSeason && goalMet(c.goal, st.w, false, false);
   const root = useDeal("", 70);
   const owner = c.inbox.filter((m) => m.kind === "owner");
-  const goals = goalsOf(c);
+  const goals = goalsSet(c);
   const titles = c.trophies.filter((x) => /Zuno Bowl/.test(x.title)).length;
   const all = c.history.reduce((s, h) => [s[0] + h.userRecord[0], s[1] + h.userRecord[1], s[2] + h.userRecord[2]], [st.w * (inSeason ? 1 : 0), st.l * (inSeason ? 1 : 0), st.t * (inSeason ? 1 : 0)]);
   return (
@@ -32,7 +32,8 @@ export function Office() {
         </Slab>
         <div className="gx-stack">
           <Slab title="This season's goal"><p className="gx-goal" data-deal>{c.goal}</p><p>{inSeason ? `You are ${recordOf(c, t.id)}.${already ? " The goal is already met." : ""} Meeting it adds 15 to job security. Missing it costs 18.` : "The owner sets the next goal when the season starts."}</p>
-            {goals.map((g) => <div key={g.id} className="gx-goalrow"><b>{g.title}</b><Bar value={g.progress} label={g.title} /><span className="gx-dim">{g.detail}</span></div>)}</Slab>
+            </Slab>
+          <Slab title="What you have asked of players">{goals.length ? <ul className="gx-lines">{goals.map((g) => <li key={g.p.id}><PlayerName p={g.p} /> <span className="gx-dim">{g.p.pos}</span><br />{g.goal}</li>)}</ul> : <Empty>No goals set. Open a player to give him one. A goal met is worth morale and 3 growth points.</Empty>}</Slab>
           <Slab title="From the owner">{owner.length ? <ul className="gx-lines">{owner.slice(0, 3).map((m) => <li key={m.id}><b>{m.subject}</b>{m.body}</li>)}</ul> : <Empty>He hasn't written yet.</Empty>}</Slab>
         </div>
         <Slab title="Your record here"><div className="gx-tenure"><Mark team={t} size={120} /><p><strong>{all[0]}-{all[1]}{all[2] ? `-${all[2]}` : ""}</strong><span>{plural(c.history.length + (inSeason ? 1 : 0), "season")}, {plural(titles, "title")}, {t.market.toLowerCase()} market</span></p></div>
@@ -76,7 +77,6 @@ export function StaffRoom() {
 }
 
 function CoachRow({ x, than, right }: { x: Coach; than?: Coach; right?: React.ReactNode }) {
-  const { c } = useGm();
-  const who = coachIdentity(c, x);
+  const who = coachIdentity(x);
   return <div className="gx-coach"><Rating value={x.rating} big /><p><b>{x.name}</b><span>Age {x.age}, develops +{x.dev}{x.scheme ? `, ${x.scheme}` : ""}, {cash(x.salary)}</span>{who && <span>{who}</span>}</p>{than && <Delta v={x.rating - than.rating} />}{right}</div>;
 }

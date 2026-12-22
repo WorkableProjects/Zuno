@@ -6,13 +6,18 @@ import { refusesTeam } from "../gmNegotiate";
 import { fullName, ovr, POS_GROUP } from "../gmPlayers";
 import { rosterLimit } from "../gmTrade";
 import { POSITIONS } from "../gmTypes";
-import { Btn, Empty, Field, Flag, PlayerName, Portrait, Rating, Scroller, Slab, Title } from "./parts";
+import { Btn, Empty, Field, Flag, PlayerName, Portrait, Rating, Scroller, Slab, Title, useShell } from "./parts";
 import { cash, isOffseason, stories, teamNeeds } from "./selectors";
+import { signUndrafted, undraftedWindow } from "../gmLiving";
+import { heightOf, heightText, weightOf } from "../gmPhysique";
+import { Badges } from "./PlayerLife";
 import { Talks } from "./Talks";
 import { useGm } from "../screens/ui";
 
 export function Market({ start }: { start?: string }) {
   const { c, update } = useGm();
+  const { save } = useShell();
+  const rookies = undraftedWindow(c);
   const [pos, setPos] = useState("All");
   const [fits, setFits] = useState(false);
   const [need, setNeed] = useState(false);
@@ -37,6 +42,12 @@ export function Market({ start }: { start?: string }) {
         <label className="gx-check"><input type="checkbox" checked={fits} onChange={(e) => setFits(e.target.checked)} /> Fits my cap</label>
         <label className="gx-check"><input type="checkbox" checked={need} onChange={(e) => setNeed(e.target.checked)} /> Biggest needs: {needs.join(", ") || "none"}</label>
       </div>
+      {rookies.length > 0 && (
+        <Slab title={`Undrafted rookies (${rookies.length})`} aside={<span className="gx-dim">Other clubs call them when camp ends</span>}>
+          <ul className="gx-udfa">{rookies.slice(0, 12).map((x) => <li key={x.id}><Portrait player={x} size={62} plate /><span><PlayerName p={x} /><i>{x.pos}, {heightText(heightOf(x))}, {weightOf(x)} lb, {x.college}</i></span><Rating p={x} /><Btn small look="main" aria-label={`Sign ${fullName(x)}`} onClick={() => { const r = signUndrafted(c, x.id); setMsg(r.message); update(r.message); if (r.ok) save(); }}>Sign</Btn></li>)}</ul>
+          <p className="gx-dim">He joins your practice squad, or your roster when the squad is full.</p>
+        </Slab>
+      )}
       <div className="gx-market">
         <div>
           {top.length > 0 && (
@@ -45,7 +56,7 @@ export function Market({ start }: { start?: string }) {
           <Scroller label="Free agents">
             <table className="gx-table"><caption>Free agents ({all.length})</caption><thead><tr><th>Player</th><th>Pos</th><th className="is-n">Ovr</th><th className="is-n">Age</th><th className="is-n">Asking</th><th className="is-n">Years</th><th><span className="sr-only">Negotiate</span></th></tr></thead>
               <tbody>{list.map((x) => (
-                <tr key={x.id} className={sel === x.id ? "is-sel" : ""}><td><PlayerName p={x} /></td><td>{x.pos}{needs.includes(POS_GROUP[x.pos]) && <Flag tone="warn">Need</Flag>}</td><td className="is-n"><Rating p={x} /></td><td className="is-n">{x.age}</td><td className={`is-n${askingSalary(c, x) > space ? " is-bad" : ""}`}>{cash(askingSalary(c, x))}{askingSalary(c, x) > space && <span className="sr-only"> over your cap room</span>}</td><td className="is-n">{askingYears(x)}</td><td className="is-act"><Btn small onClick={() => choose(x.id)} aria-label={`Negotiate with ${fullName(x)}`}>Negotiate</Btn></td></tr>
+                <tr key={x.id} className={sel === x.id ? "is-sel" : ""}><td><PlayerName p={x} /> <Badges p={x} /></td><td>{x.pos}{needs.includes(POS_GROUP[x.pos]) && <Flag tone="warn">Need</Flag>}</td><td className="is-n"><Rating p={x} /></td><td className="is-n">{x.age}</td><td className={`is-n${askingSalary(c, x) > space ? " is-bad" : ""}`}>{cash(askingSalary(c, x))}{askingSalary(c, x) > space && <span className="sr-only"> over your cap room</span>}</td><td className="is-n">{askingYears(x)}</td><td className="is-act"><Btn small onClick={() => choose(x.id)} aria-label={`Negotiate with ${fullName(x)}`}>Negotiate</Btn></td></tr>
               ))}</tbody></table>
             {!list.length && <Empty>{!all.length ? "No free agents are available right now." : fits ? `Nobody here asks for ${cash(space)} or less. Clear the filter or clear cap space.` : "No free agents match these filters."}</Empty>}
           </Scroller>
@@ -54,7 +65,8 @@ export function Market({ start }: { start?: string }) {
           <Slab title="The table" className="gx-sticky">
             {p ? (
               <>
-                <p className="gx-lead"><PlayerName p={p} /> {p.pos} <Rating p={p} />, age {p.age}, {p.archetype}</p>
+                <p className="gx-lead"><PlayerName p={p} /> {p.pos} <Rating p={p} />, age {p.age}, {heightText(heightOf(p))}, {weightOf(p)} lb, {p.archetype}</p>
+                <Badges p={p} names />
                 {full && <Flag tone="bad">Your roster is full. Release someone first.</Flag>}
                 <Talks key={p.id} playerId={p.id} onResult={(m, signed) => { setMsg(m); if (signed) setSel(null); }} />
                 {p.yrs <= 3 && !refusesTeam(c, p.id) && <Btn onClick={() => { const m = signToPs(c, p.id); setMsg(m); update(m); }}>Sign to practice squad</Btn>}
