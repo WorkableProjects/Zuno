@@ -89,7 +89,7 @@ export function Field3D(p: Field3DProps) {
     if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
     loadModels().then(([man, ball]) => {
       if (gone) return;
-      player.current = new FilmPlayer(s, man, ball, [kitOf(o.home.colors, false), kitOf(o.away.colors, true)], [`h${o.home.id}`, `a${o.away.id}`]);
+      player.current = new FilmPlayer(s, man, ball, [{ ...kitOf(o.home.colors, false), crest: o.home }, { ...kitOf(o.away.colors, true), crest: o.away }], [`h${o.home.id}`, `a${o.away.id}`]);
       setReady(true);
       props.current.onReady?.();
     }, () => !gone && props.current.onLost?.(run.current.t));

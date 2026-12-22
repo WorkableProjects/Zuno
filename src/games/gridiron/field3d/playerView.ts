@@ -8,6 +8,9 @@ import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { CENTRE, girthOf, P, PADS, PART_COUNT, partShapes, scaleOf } from "../sim/physics/body";
 import { PART_FLOATS, type PlayLogPlayer } from "../sim/log/playlog";
 import { LB } from "../sim/physics/units";
+import { crestOf } from "../gmCrests";
+import { canvas, drawCrest } from "./paint";
+import type { StadiumTeam } from "./look";
 
 const BONE_PART: Record<string, number> = {
   Hips: P.pelvis, Spine: P.spine, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.chest, RightShoulder: P.chest, Neck: P.head, Head: P.head,
@@ -22,10 +25,12 @@ export interface TeamLook {
   helmet: string;
   stripe: string;
   number: string;
+  /** Whose logo goes on the helmet. */
+  crest?: StadiumTeam;
 }
 
 /** The model's own colours (linear), and which part of the uniform each one is. */
-const SOURCE: Array<[keyof TeamLook, number, number, number]> = [
+const SOURCE: Array<[Exclude<keyof TeamLook, "crest">, number, number, number]> = [
   ["jersey", 0.061, 0.141, 0.323], ["pants", 0.072, 0.168, 0.386], ["stripe", 0.491, 0.034, 0.051],
 ];
 /** On the helmet mesh, the grey is the shell. The same grey on the feet is just the sole. */
@@ -78,6 +83,69 @@ function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Buffer
   return all;
 }
 
+/** The team logo on both sides of the helmet, wrapped to the shell. One geometry and one texture per team. */
+const decals = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }>();
+function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh | null {
+  if (!look.crest) return null;
+  const id = `${rig.uuid}-${key}`;
+  let d = decals.get(id);
+  if (!d) {
+    // Measure the painted shell only: the face mask and chin strap stick out of it.
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    rig.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh || !m.name.includes("hat")) return;
+      const at = m.geometry.getAttribute("position");
+      const ink = m.geometry.getAttribute("color");
+      for (let i = 0; i < at.count; i++) if (Math.abs(ink.getX(i) - 0.18) + Math.abs(ink.getY(i) - 0.17) + Math.abs(ink.getZ(i) - 0.17) < 0.06) box.expandByPoint(v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld));
+    });
+    if (box.isEmpty()) return null;
+    const mid = box.getCenter(new THREE.Vector3());
+    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    const c = CENTRE[P.head];
+    const size = Math.min(half.y, half.z) * 1.25;
+    const lift = half.y * 0.13;
+    const back = half.z * -0.1;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const N = 8;
+    const drawn = !!crestOf(look.crest);
+    for (const side of [1, -1]) {
+      const start = pos.length / 3;
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+        const z = (i / N - 0.5) * size + back;
+        const y = (j / N - 0.5) * size + lift;
+        const x = half.x * Math.max(0.05, 1 - Math.abs(z / half.z) ** 2.7 - Math.abs(y / half.y) ** 2.7) ** (1 / 2.7) * 1.05 + 0.01;
+        pos.push(mid.x + side * x - c[0], mid.y + y - c[1], mid.z + z - c[2]);
+        // Drawn marks look forward on both sides; a letter has to stay readable.
+        uv.push(!drawn && side > 0 ? 1 - i / N : i / N, j / N);
+      }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const a = start + j * (N + 1) + i;
+        const [p, q, r, s] = side > 0 ? [a, a + N + 1, a + 1, a + N + 2] : [a, a + 1, a + N + 1, a + N + 2];
+        idx.push(p, q, r, r, q, s);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const [art, g] = canvas(128, 128);
+    drawCrest(g, look.crest, 64, 64, 118);
+    const map = new THREE.CanvasTexture(art);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    d = { geo, mat: new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }) };
+    decals.set(id, d);
+  }
+  const mesh = new THREE.Mesh(d.geo, d.mat);
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
 function numberPlate(num: number, colour: string): THREE.Mesh {
   const c = document.createElement("canvas");
   c.width = 128;
@@ -104,6 +172,7 @@ export class PlayerView {
   private capsules: THREE.Object3D[] = [];
   private plates: THREE.Mesh[] = [];
   private stretch: THREE.Vector3[] = [];
+  private decal: THREE.Mesh | null = null;
 
   constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
@@ -150,6 +219,9 @@ export class PlayerView {
       this.plates.push(plate);
       this.skin.add(plate);
     }
+    model.updateMatrixWorld(true);
+    this.decal = decalOf(model, look, key);
+    if (this.decal) this.skin.add(this.decal);
     const mat = new THREE.MeshStandardMaterial({ color: look.jersey, roughness: 0.7 });
     partShapes(build).forEach((s) => {
       const holder = new THREE.Group();
@@ -191,6 +263,7 @@ export class PlayerView {
       this.parts[i].compose(this.p, this.q, this.stretch[i]);
     }
     for (const { bone, part, bind } of this.bones) bone.matrixWorld.multiplyMatrices(this.parts[part], bind);
+    this.decal?.matrix.copy(this.parts[P.head]);
     for (const p of this.plates) p.matrix.multiplyMatrices(this.parts[P.chest], p.userData.local as THREE.Matrix4);
   }
 }

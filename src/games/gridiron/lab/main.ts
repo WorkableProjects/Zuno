@@ -33,8 +33,8 @@ const TEAMS: LabTeam[] = DEFAULT_TEAMS.map((t, id) => {
 const lookOf = (t: LabTeam, away: boolean): TeamLook => {
   const [a, b] = t.colors;
   return away
-    ? { jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
-    : { jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
+    ? { crest: t, jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
+    : { crest: t, jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
 };
 const SPEEDS: Array<[string, number]> = [["Full speed", 1], ["Half", 0.5], ["Quarter", 0.25]];
 const CAMERAS = { behind: "Behind", sideline: "Broadcast", all22: "All 22", kickoff: "Kickoff", orbit: "Orbit", replay: "Best replay" } as const;
