@@ -41,7 +41,6 @@ Left over from the wave merged in December 2026. "Unchecked" means nobody has lo
 - [ ] Check sidelines and playoff ceremonies together. They were built apart.
 
 ## Play page and home
-- [ ] Make the new song from [the Suno prompt](../music-prompts/gridiron.md) and replace `public/music/Gridiron GM.mp3`. The old song plays until then.
 - [ ] Unchecked: speed on real phones, keyboard and controller focus.
 
 ## Timeouts
