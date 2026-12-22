@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { BallPose } from "../src/games/gridiron/field3d/ballPose";
-import { fingerprint, frameSize, PART_FLOATS, type PlayLog } from "../src/games/gridiron/sim/log/playlog";
+import { BallPose, centered } from "../src/games/gridiron/field3d/ballPose";
+import { fingerprint, frameSize } from "../src/games/gridiron/sim/log/playlog";
 import { norm, qRot, scale, type V3 } from "../src/games/gridiron/sim/math";
 import * as M from "../src/games/gridiron/sim/math";
 import { Ball, noseTo, SPIRAL } from "../src/games/gridiron/sim/physics/ball";
@@ -47,68 +47,48 @@ const play = (id: (typeof SCENES)[number]["id"], seed: number, tune?: Parameters
   return { s, log };
 };
 
-describe("display ball rotation", () => {
-  it("turns steadily one way at 60 fps instead of aliased 90-degree strobing", () => {
-    const hz = 60;
-    const frames = 30;
-    const size = PART_FLOATS;
-    const data = new Float32Array(frames * size);
-    for (let i = 0; i < frames; i++) {
-      const o = i * size;
-      data[o] = i / hz * 20;
-      data[o + 3] = 0;
-      data[o + 4] = 0;
-      data[o + 5] = 0;
-      data[o + 6] = 1;
-    }
-    const log: PlayLog = { hz, frames, players: [], data, holder: new Int8Array(frames).fill(-1), events: [{ t: 0, kind: "throw", clean: 1 }] };
+describe("the ball on screen", () => {
+  /** Turning about the nose and the nose itself, frame by frame, from release to the catch. */
+  const flight = () => {
+    const { log } = play("catch", 91);
+    const from = Math.ceil(log.events.find((e) => e.kind === "throw")!.t * log.hz) + 2;
+    let to = from;
+    while (to < log.frames - 1 && log.holder[to] < 0) to++;
     const pose = new BallPose();
-    const a = new THREE.Quaternion();
-    const b = new THREE.Quaternion();
-    const delta = new THREE.Quaternion();
-    let positive = 0;
-    for (let i = 1; i < 20; i++) {
-      pose.pose(a, log, i / hz, i - 1, 0, null);
-      pose.pose(b, log, (i + 1) / hz, i, 0, null);
-      delta.copy(a).invert().multiply(b);
-      const half = Math.sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
-      const angle = 2 * Math.atan2(half, delta.w);
-      expect(angle).toBeGreaterThan(0.65);
-      expect(angle).toBeLessThan(0.85);
-      positive += angle;
+    const at = (f: number) => { const q = new THREE.Quaternion(); pose.pose(q, log, Math.floor(f), f % 1); return q; };
+    return { log, from, to, at };
+  };
+  const rollOf = (a: THREE.Quaternion, b: THREE.Quaternion) => { const d = a.clone().invert().multiply(b); return 2 * Math.atan2(d.x * Math.sign(d.w || 1), Math.abs(d.w)); };
+
+  it("spirals one way at a steady rate the eye can follow", () => {
+    const { from, to, at } = flight();
+    expect(to - from).toBeGreaterThan(30);
+    const first = Math.sign(rollOf(at(from), at(from + 1)));
+    for (let f = from; f < to - 3; f++) {
+      const turn = rollOf(at(f), at(f + 1)) * first;
+      expect(turn).toBeGreaterThan(0.35);
+      expect(turn).toBeLessThan(0.6);
+      // Half speed shows half the turn.
+      expect(rollOf(at(f), at(f + 0.5)) * first).toBeCloseTo(turn / 2, 1);
     }
-    expect(positive / 19).toBeGreaterThan(0.75);
   });
 
-  it("keeps the nose on velocity in a real recorded pass", () => {
-    const { log } = play("catch", 91);
-    const throwEvent = log.events.find((e) => e.kind === "throw");
-    expect(throwEvent).toBeTruthy();
-    const pose = new BallPose();
+  it("keeps the nose the physics gave it, and is back on the recording once caught", () => {
+    const { log, from, to, at } = flight();
     const size = frameSize(log.players.length);
-    const o = size - PART_FLOATS;
-    let checked = 0;
-    let worst = 1;
-    for (let i = Math.floor((throwEvent!.t + 0.08) * log.hz); i < log.frames - 8; i += 2) {
-      const t = i / log.hz;
-      if (t > throwEvent!.t + 0.8) break;
-      const holder = log.holder[i];
-      if (holder >= 0) continue;
-      const q = new THREE.Quaternion();
-      pose.pose(q, log, t, i, 0, null);
-      const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-      const start = Math.max(0, i - 2);
-      const end = Math.min(log.frames - 1, i + 7);
-      const vx = log.data[end * size + o] - log.data[start * size + o];
-      const vy = log.data[end * size + o + 1] - log.data[start * size + o + 1];
-      const vz = log.data[end * size + o + 2] - log.data[start * size + o + 2];
-      const length = Math.sqrt(vx * vx + vy * vy + vz * vz);
-      const dot = (nose.x * vx + nose.y * vy + nose.z * vz) / length;
-      worst = Math.min(worst, dot);
-      checked++;
-    }
-    expect(checked).toBeGreaterThan(10);
-    expect(worst).toBeGreaterThan(0.995);
+    const real = (i: number) => new THREE.Quaternion().fromArray(log.data, (i + 1) * size - 4);
+    const nose = (q: THREE.Quaternion) => new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    for (let i = from; i < to; i += 5) expect(nose(at(i)).dot(nose(real(i)))).toBeGreaterThan(0.9999);
+    // No jump as the hands close on it.
+    for (let i = to; i < Math.min(log.frames - 2, to + 12); i++) expect(Math.abs(rollOf(at(i), at(i + 1)) - rollOf(real(i), real(i + 1)))).toBeLessThan(0.75);
+    const later = Math.min(log.frames - 2, to + 12);
+    if (log.holder.slice(to, later + 1).every((h) => h >= 0)) expect(Math.abs(at(later).dot(real(later)))).toBeGreaterThan(0.999);
+  });
+
+  it("turns about its own middle", () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 0.17).translate(-0.14, 0.085, 0));
+    const c = new THREE.Box3().setFromObject(centered(mesh)).getCenter(new THREE.Vector3());
+    expect(c.length()).toBeLessThan(1e-6);
   });
 });
 

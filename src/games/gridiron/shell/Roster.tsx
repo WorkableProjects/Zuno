@@ -1,7 +1,7 @@
 /** Roster: the locker-room home with its rail, the full squad, injuries, upgrades and schemes. */
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, ArrowUpDown, Binoculars, ChevronsUp, CircleDollarSign, Crosshair, FileSignature, HeartPulse, LayoutGrid, Lock, Shuffle, UserPlus, Users } from "lucide-react";
-import { hurtOf, playThrough, promotePs, PS_MAX, rosterCounts, ROSTER_MAX, severityOf, SEVERITY_LABEL, toggleIR, userTeam } from "../gmCareer";
+import { hurtOf, playThrough, promotePs, PS_MAX, rosterCounts, rosterLimit, severityOf, SEVERITY_LABEL, toggleIR, userTeam } from "../gmCareer";
 import { autoDepth, teamPlayers, teamRating } from "../gmLeague";
 import { capHit, fullName, ovr, POS_GROUP, schemeFit } from "../gmPlayers";
 import { COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, type Player } from "../gmTypes";
@@ -101,7 +101,7 @@ export function Squad({ start }: { start?: string }) {
   };
   return (
     <div className="gx-page">
-      <Title note={<span>{k.active} of {ROSTER_MAX} active, {k.ps} of {PS_MAX} on the practice squad, {k.ir} on injured reserve</span>}>{squad === "ps" ? "Practice squad" : "Full roster"}</Title>
+      <Title note={<span>{k.active} of {rosterLimit(c)} active, {k.ps} of {PS_MAX} on the practice squad, {k.ir} on injured reserve</span>}>{squad === "ps" ? "Practice squad" : "Full roster"}</Title>
       <div className="gx-tools">
         <Choice small label="Squad" value={squad} options={[["active", "Active"], ["ps", "Practice squad"]]} onChange={setSquad} />
         <Choice small label="Position group" value={group} options={["All", "QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"].map((g) => [g, g] as [string, string])} onChange={setGroup} />

@@ -28,7 +28,7 @@ export const ACCEPT_MULT = 1.08;
 export const ACCEPT_FLAT = 4;
 export const acceptThreshold = (sendValue: number) => sendValue * ACCEPT_MULT + ACCEPT_FLAT;
 
-export const rosterLimit = (c: Career) => ROSTER_MAX + (OFFSEASON.includes(c.phase) && c.phase !== "cutdown" ? 37 : 0);
+export const rosterLimit = (c: Career) => (c.rules?.rosterSize ?? ROSTER_MAX) + (OFFSEASON.includes(c.phase) && c.phase !== "cutdown" ? 37 : 0);
 export const activeCount = (c: Career, teamId: number) => teamPlayers(teamId, c.players).length;
 
 // ---------------------------------------------------------------------------

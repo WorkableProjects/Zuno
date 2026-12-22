@@ -13,6 +13,8 @@ import { rate } from "./sim/fast/lineups";
 import { buildDefense, buildPlan, readOptions, fitToField } from "./sim/plan/build";
 import { buildKick } from "./sim/plan/kicks";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
+import { edge } from "./gmRules";
+import type { EffectKey } from "./sim/abilities/types";
 import type { Conditions, KickKind, PlayInput, RatingKey, SimPlayer } from "./sim/play/football";
 
 const KEYS: AttrKey[] = ["spd", "str", "agi", "awr", "cat", "rte", "thp", "tas", "tam", "tad", "rbk", "pbk", "prs", "tak", "mcv", "zcv", "bcv", "kpw", "kac"];
@@ -58,6 +60,28 @@ export interface SnapPlan {
   turn: boolean;
 }
 
+const times = (p: SimPlayer, k: EffectKey, by: number) => { p.fx = { ...p.fx, [k]: (p.fx?.[k] ?? 1) * by }; };
+/** The league's sliders, as the same multipliers abilities use. Nothing is touched while they are all at 1. */
+function bySliders(g: GameState, side: 0 | 1, off: SimPlayer[], dfn: SimPlayer[], run: boolean) {
+  const r = g.rules;
+  const attack = edge(r, side, g.mine, "offense", g.neutral);
+  const resist = edge(r, side === 0 ? 1 : 0, g.mine, "defense", g.neutral);
+  const pass = (attack * r.passing) / resist;
+  const rush = (attack * r.rushing) / resist;
+  if (pass !== 1) for (const p of off) {
+    for (const k of ["aimShort", "aimMedium", "aimDeep"] as const) times(p, k, 1 / pass);
+    times(p, "catchGrip", pass);
+  }
+  if (run && rush !== 1) for (const p of off) times(p, "anchor", rush ** 1.5);
+  if (run && rush !== 1) for (const p of dfn) times(p, "grip", 1 / rush);
+  if (resist !== 1) for (const p of dfn) times(p, "reaction", 1 / resist);
+  if (r.sacks !== 1 && !run) for (const p of dfn) times(p, "handSpeed", r.sacks ** 1.5);
+  if (r.turnover !== 1) {
+    for (const p of off) times(p, "ballSecurity", 1 / r.turnover);
+    for (const p of dfn) times(p, "catchGrip", r.turnover);
+  }
+}
+
 /** `spec` is the snap the engine is about to play: who, where, which calls. */
 export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers: Record<number, string | null> = {}): SnapPlan | null {
   const side: 0 | 1 = spec.offTeam === g.home.id ? 0 : 1;
@@ -79,6 +103,8 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const base = { seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather };
   const kind = spec.special;
   if (kind && kind !== "twopoint") {
+    const leg = g.rules.kicking;
+    if (leg !== 1) off[0].fx = { ...off[0].fx, kickPower: (off[0].fx?.kickPower ?? 1) * (1 + (leg - 1) * 0.2), kickAim: (off[0].fx?.kickAim ?? 1) / leg };
     const k = buildKick(kind as KickKind, spec.seed % 2 ? 1 : -1);
     return { input: { ...base, plan: k.plan, def: k.def, special: kind as KickKind }, plan: k.plan, def: k.def, turn: spec.dir < 0 };
   }
@@ -96,6 +122,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   // A call they have seen again and again is one they jump: quicker reads, fewer bites, faster hands.
   const seen = Math.min(1, familiarity(memoryOf(g).side[side], spec.off));
   if (seen > 0) for (const d of dfn) d.fx = { ...d.fx, reaction: (d.fx?.reaction ?? 1) * (1 - 0.45 * seen), biteOnFakes: (d.fx?.biteOnFakes ?? 1) * (1 - 0.4 * seen), handSpeed: (d.fx?.handSpeed ?? 1) * (1 + 0.5 * seen) };
+  bySliders(g, side, off, dfn, spec.off.type === "run");
   const t = other === 0 ? g.home : g.away;
   const def = buildDefense(spec.def, plan, roleList(spec.def.pkg, t.defBase), rand);
   const run = readOptions(plan, def);

@@ -768,14 +768,16 @@ function teamView(g: GameState, side: Side, role: "OC" | "DC"): Team2 {
 
 export function situationOf(g: GameState): Situation {
   return {
-    down: g.down, dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, scoreDiff: g.score[g.poss] - g.score[other(g.poss)],
+    down: downOf(g), dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, scoreDiff: g.score[g.poss] - g.score[other(g.poss)],
     timeouts: g.timeouts[g.poss], defTimeouts: g.timeouts[other(g.poss)], weather: g.weather,
   };
 }
+/** The down as a four-down coach would feel it: the last one is always fourth, however many this league gives. */
+const downOf = (g: GameState) => Math.max(1, 4 - (g.rules.downs - g.down));
 const suddenDeath = (g: GameState) => !!g.ot && g.ot.possessions[0] >= 1 && g.ot.possessions[1] >= 1;
 function winStage(g: GameState, side: Side, clock = g.clock): Stage {
   const o = other(side);
-  return { mode: "win", lead: g.score[side] - g.score[o], secs: g.quarter >= 5 ? clock : (4 - g.quarter) * 900 + clock, timeouts: [g.timeouts[side], g.timeouts[o]], sudden: suddenDeath(g), fgMid: kickRange(g, side) };
+  return { mode: "win", lead: g.score[side] - g.score[o], secs: g.quarter >= 5 ? clock : (4 - g.quarter) * g.rules.quarterMinutes * 60 + clock, timeouts: [g.timeouts[side], g.timeouts[o]], sudden: suddenDeath(g), fgMid: kickRange(g, side) };
 }
 
 /** Rosters as the staff sees them, read again when somebody important gets hurt. */
@@ -862,7 +864,7 @@ export function modelCtx(g: GameState, call: OffCall): ModelCtx {
   const diff = g.score[g.poss] - g.score[other(g.poss)];
   return {
     weather: g.weather, toGoal: 100 - g.ballOn, runThreat: call.type === "playaction" ? runThreat(n) : 0, seen: familiarity(n, call),
-    mustGain: g.down >= 3 ? g.dist : 0,
+    mustGain: downOf(g) >= 3 ? g.dist : 0,
     clutch: g.quarter >= 4 && Math.abs(diff) <= 8, desperate: g.quarter >= 4 && diff < 0 && g.clock < 120,
   };
 }
@@ -956,7 +958,7 @@ export function chooseFourth(g: GameState, roll: Roll | null = null): Choice<"go
   if (g.ballOn > 68) v.punt = -1; // nothing left to gain by kicking it away
   const scores = [go, v.fg, v.punt];
   const rating = teamOf(g, side).staff.OC?.rating ?? 60;
-  const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) * (g.userTeam === side ? 1 : g.rules.difficulty) : 0;
+  const slip = roll ? STAFF.fourthNoise * clamp((95 - rating) / 55, 0, 1) : 0;
   const felt = [go - STAFF.fourthCaution + STAFF.fourthAggression * clamp(aggressionOf(g, side), -1.5, 1.5) + (roll ? (roll() - 0.5) * 2 * slip : 0), v.fg + (roll ? (roll() - 0.5) * 2 * slip : 0), v.punt];
   const i = best(options, felt);
   const next = Math.max(...scores.filter((_, k) => k !== i));
@@ -1005,13 +1007,13 @@ export function chooseTimeout(g: GameState): { side: Side; decision: Choice<"tim
     if (half) {
       if (side === d) continue; // giving the offense more time before halftime rarely helps the defense
       const mk = (clock: number): Stage => ({ mode: "points", lead: 0, secs: clock, fgMid: kickRange(g, o) });
-      stay = stateValue(mk(g.clock), g.down, g.dist, g.ballOn, Math.min(g.clock, g.runoff));
-      stop = stateValue(mk(g.clock), g.down, g.dist, g.ballOn) - 0.12;
+      stay = stateValue(mk(g.clock), downOf(g), g.dist, g.ballOn, Math.min(g.clock, g.runoff));
+      stop = stateValue(mk(g.clock), downOf(g), g.dist, g.ballOn) - 0.12;
     } else {
       const base = winStage(g, o);
       const spent: [number, number] = side === o ? [g.timeouts[o] - 1, g.timeouts[d]] : [g.timeouts[o], g.timeouts[d] - 1];
-      stay = stateValue(base, g.down, g.dist, g.ballOn, Math.min(g.clock, g.runoff));
-      stop = stateValue({ ...base, timeouts: spent }, g.down, g.dist, g.ballOn);
+      stay = stateValue(base, downOf(g), g.dist, g.ballOn, Math.min(g.clock, g.runoff));
+      stop = stateValue({ ...base, timeouts: spent }, downOf(g), g.dist, g.ballOn);
       if (side === d) { stay = 1 - stay; stop = 1 - stop; }
       stop -= 0.004;
     }
@@ -1026,7 +1028,7 @@ export function chooseTimeout(g: GameState): { side: Side; decision: Choice<"tim
 /** With the lead, and few enough opposing timeouts, kneeling ends the game with no risk at all. */
 export function canKneelOut(g: GameState): boolean {
   if (g.quarter < 4 || g.ot || g.down >= g.rules.downs || g.score[g.poss] <= g.score[other(g.poss)]) return false;
-  const snaps = 4 - g.down;
+  const snaps = g.rules.downs - g.down;
   return g.clock <= (snaps + 1) * 40 - g.timeouts[other(g.poss)] * 40 + 2 && g.clock < 125;
 }
 
@@ -1036,8 +1038,8 @@ export function chooseSpike(g: GameState, rush: number): Choice<"spike" | "play 
   if (!g.running || g.down >= g.rules.downs || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
   const s: Stage = half ? { mode: "points", lead: 0, secs: g.clock, fgMid: kickRange(g, g.poss) } : winStage(g, g.poss);
   if (!half && s.lead > 0) return null;
-  const spike = stateValue(s, g.down + 1, g.dist, g.ballOn, rush + 2);
-  const on = stateValue(s, g.down, g.dist, g.ballOn, g.runoff);
+  const spike = stateValue(s, downOf(g) + 1, g.dist, g.ballOn, rush + 2);
+  const on = stateValue(s, downOf(g), g.dist, g.ballOn, g.runoff);
   const c = { options: ["spike" as const, "play on" as const], scores: [spike, on], choice: spike > on ? ("spike" as const) : ("play on" as const), why: spike > on ? "No timeouts left: a down is cheaper than the clock." : "There is time to run a play." };
   officeOf(g).last.spike = c;
   return c;
@@ -1056,7 +1058,7 @@ export interface CloseCall {
 export function chooseChallenge(g: GameState, r: CloseCall): Choice<"challenge" | "accept"> {
   const { offense: o, down, dist, ballOn, clock } = r.before;
   const now = winStage(g, r.team);
-  const stands = r.team === g.poss ? stateValue(now, g.down, g.dist, g.ballOn) : 1 - stateValue(winStage(g, g.poss), g.down, g.dist, g.ballOn);
+  const stands = r.team === g.poss ? stateValue(now, downOf(g), g.dist, g.ballOn) : 1 - stateValue(winStage(g, g.poss), downOf(g), g.dist, g.ballOn);
   const then = winStage(g, o, clock);
   let alt: number;
   if (r.altComplete && r.altYards >= dist && ballOn + r.altYards < 100) alt = firstDown(then, ballOn + r.altYards, 0, 6);

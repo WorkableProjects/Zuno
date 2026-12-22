@@ -435,7 +435,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
       tumble = !!deflect && t >= deflect.t;
       const kick = flightEvent.kind === "kick";
       if (kick && !/Punt/i.test(flightEvent.text)) tumble = true;
-      spin = tumble ? elapsed * 6.2 : elapsed * 46 * Math.max(0.3, flightEvent.clean ?? 1);
+      spin = tumble ? elapsed * 6.2 : elapsed * 29 * Math.max(0.3, flightEvent.clean ?? 1);
     }
   }
   drawBall(ctx, bx, by, o.placed ? 0 : above(height), r, cam.zoom, direction, spin, tumble);

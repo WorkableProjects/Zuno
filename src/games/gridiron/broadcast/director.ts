@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
 import { clockText, finishGame, type GameState, type PlayRecord } from "../gmEngine";
 import { CONF_NAMES, computeStandings, DIV_NAMES, divisionOrder, playoffSeeds, recordText, starters, teamRating } from "../gmLeague";
 import { ovr, shortName } from "../gmPlayers";
@@ -544,15 +545,14 @@ export function secondHalf(s: Show, v: View, changes: string[], level: Level): N
 
 export function overtime(s: Show, v: View, period: number, receives: 0 | 1 | null, level: Level, gameRules?: import("../gmRules").GameRules): NewItem<OnAir>[] {
   if (level === "off") return [];
-  const format = v.playoff ? gameRules?.overtimePlayoffs : gameRules?.overtimeRegular;
+  const r = validateRules(gameRules);
+  const mins = Math.round((overtimeSecs(r, v.playoff) / 60) * 10) / 10;
   const rules = [
-    `${gameRules?.quarterMinutes ?? (v.playoff ? 15 : 10)} minutes on the clock.`,
-    format === "sudden-death" ? "The first score wins." : format === "college" ? "Each team starts near the opponent's goal." : format === "ties" ? "The game can end in a tie." : "Both sides get the ball at least once.",
-    format === "ties" ? "No extra period is required." : "After that, the lead wins.",
-    v.playoff && format !== "ties" ? "Still tied? Play another period." : format !== "ties" ? "Still tied? The game ends in a tie." : "",
+    `${mins} ${mins === 1 ? "minute" : "minutes"} on the clock.`,
+    ...(overtimeOf(r, v.playoff) === "sudden-death" ? ["The first score wins."] : ["Both sides get the ball at least once.", "After that, the lead wins."]),
+    v.playoff ? "Still tied? Play another period." : "Still tied? The game ends in a tie.",
   ];
-  const textRules = rules.filter(Boolean);
-  const out = [item({ kind: "overtime", lane: "show", rules: textRules, timeouts: Math.min(gameRules?.timeoutsPerHalf ?? 2, 2), say: `Overtime. ${textRules.join(" ")}` }, shorten(level, 6400, 4800))];
+  const out = [item({ kind: "overtime", lane: "show", rules, timeouts: Math.min(r.timeoutsPerHalf, 2), say: `Overtime. ${rules.join(" ")}` }, shorten(level, 6400, 4800))];
   if (period === 5 && receives !== null) out.push(item(toss(s, v, receives, true), shorten(level, 4200, 3200)));
   return out;
 }

@@ -1,6 +1,6 @@
 /** Gameday: two clubs face to face, the season along the top, and the three things you can do right now. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, ROSTER_MAX, userTeam, weekLabel } from "../gmCareer";
+import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
 import { teamRating } from "../gmLeague";
 import { ovr, shortName } from "../gmPlayers";
 import type { ScheduledGame, Team } from "../gmTypes";
@@ -195,7 +195,7 @@ function Offseason() {
           <p className="gx-dim">{c.year} offseason</p>
           <h1 tabIndex={-1} data-screen-title>{PHASE_LABEL[c.phase]}</h1>
           <p className="gx-lead">{PHASE_HELP[c.phase]}</p>
-          {c.phase === "cutdown" && <p>Active roster {k.active} of {ROSTER_MAX}. Practice squad {k.ps} of 16.</p>}
+          {c.phase === "cutdown" && <p>Active roster {k.active} of {rosterLimit(c)}. Practice squad {k.ps} of 16.</p>}
         </div>
         <div className="gx-off-fig"><b>{card.figure}</b><span>{card.figureNote}</span></div>
       </div>

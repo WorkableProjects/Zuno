@@ -1,7 +1,7 @@
 /** The frame around every menu screen: tabs, the place behind them, the ticker, the key strip, the finder, news and options. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
-import { capSpace, rosterCounts, ROSTER_MAX, userTeam, weekLabel } from "../gmCareer";
+import { capSpace, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
 import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
 import { Backdrop, type Spot } from "./Backdrop";
@@ -136,7 +136,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
           <Tabs section={section} onGo={goTab} pad={pad} badge={c.inbox.filter((m) => !m.read).length} />
           <div className="gx-top-right">
             <dl className="gx-facts">
-              <div><dt>Active</dt><dd>{k.active}/{ROSTER_MAX}</dd></div>
+              <div><dt>Active</dt><dd>{k.active}/{rosterLimit(c)}</dd></div>
               <div className={space < 0 ? "is-bad" : ""}><dt>Cap space</dt><dd>{cash(space)}</dd></div>
             </dl>
             <button type="button" className="gx-ico" onClick={() => setFinder(true)} aria-label="Find anything"><Search size={20} aria-hidden="true" /></button>

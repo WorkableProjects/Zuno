@@ -133,6 +133,8 @@ export function payroll(c: Career, teamId: number): number {
 }
 
 export const capSpace = (c: Career, teamId: number) => c.rules?.salaryCap === false ? 10000 : Math.round((c.cap - payroll(c, teamId)) * 10) / 10;
+/** The last week on this season's schedule. A new season length starts with the next schedule. */
+export const lastWeek = (c: Career) => c.schedule.reduce((w, g) => (g.round ? w : Math.max(w, g.week)), 0) || 18;
 export const rosterLimit = (c: Career) => c.rules?.rosterSize ?? ROSTER_MAX;
 
 function addDead(c: Career, teamId: number, offset: number, amount: number) {
@@ -492,7 +494,7 @@ export function simWeek(c: Career, skipUser = false) {
   for (const g of gamesThisWeek(c)) {
     if (g.result) continue;
     if (skipUser && (g.home === c.userTeam || g.away === c.userTeam)) continue;
-    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules });
+    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null });
     recordResult(c, g, result);
   }
 }
@@ -508,7 +510,7 @@ export function advance(c: Career): string {
   if (c.phase === "regular") {
     simWeek(c);
     endOfWeek(c);
-    if (c.week >= (c.rules?.seasonLength ?? 18)) {
+    if (c.week >= lastWeek(c)) {
       startPlayoffs(c);
       return "The regular season is over. Playoffs are set.";
     }
@@ -645,20 +647,18 @@ function bumpAttrs(p: Player, amount: number, r: () => number) {
 // ---------------------------------------------------------------------------
 // Playoffs
 
+/** Playoff clubs in each conference. */
+export const playoffField = (c: Career) => (c.rules?.playoffTeams ?? 14) / 2;
 function startPlayoffs(c: Career) {
   c.phase = "playoffs";
-  c.week = 19;
+  const field = playoffField(c);
+  // Seven a side: one bye. Six: two. Four: straight to the divisional round.
+  c.week = field === 4 ? 20 : 19;
   const st = computeStandings(c.teams, c.schedule);
   for (const conf of [0, 1]) {
-    const seeds = playoffSeeds(conf, c.teams, st, c.schedule, c.seed);
-    const perConf = Math.max(2, Math.floor((c.rules?.playoffTeams ?? 14) / 2));
-    const entries = perConf;
-    const pairs: Array<[number, number]> = entries >= 6
-      ? [[1, 6], [2, 5], [3, 4]]
-      : entries === 4 ? [[1, 4], [2, 3]]
-      : entries === 2 ? [[1, 2]]
-      : [[1, 3], [2, entries]];
-    for (const [a, b] of pairs) c.schedule.push({ id: c.year * 1000 + 900 + conf * 10 + a, week: 19, home: seeds[a], away: seeds[b], round: "WC" });
+    const seeds = playoffSeeds(conf, c.teams, st, c.schedule, c.seed).slice(0, field);
+    const pairs: Array<[number, number]> = field === 4 ? [[0, 3], [1, 2]] : field === 6 ? [[2, 5], [3, 4]] : [[1, 6], [2, 5], [3, 4]];
+    for (const [a, b] of pairs) c.schedule.push({ id: c.year * 1000 + 900 + conf * 10 + a, week: c.week, home: seeds[a], away: seeds[b], round: field === 4 ? "DIV" : "WC" });
     if (seeds.includes(c.userTeam)) inbox(c, "news", "League office", "Playoff berth!", `${userTeam(c).name} are the ${["American", "National"][conf]} Conference #${seeds.indexOf(c.userTeam) + 1} seed.`);
   }
   c.log.push(`${c.year} playoffs set.`);
@@ -667,7 +667,7 @@ function startPlayoffs(c: Career) {
 export function playoffSeedMap(c: Career): Record<number, number> {
   const st = computeStandings(c.teams, c.schedule);
   const out: Record<number, number> = {};
-  for (const conf of [0, 1]) playoffSeeds(conf, c.teams, st, c.schedule, c.seed).forEach((id, i) => (out[id] = i + 1));
+  for (const conf of [0, 1]) playoffSeeds(conf, c.teams, st, c.schedule, c.seed).slice(0, playoffField(c)).forEach((id, i) => (out[id] = i + 1));
   return out;
 }
 
@@ -686,7 +686,8 @@ function nextPlayoffRound(c: Career): string {
   c.week++;
   if (round === 19) {
     for (const conf of [0, 1]) {
-      const alive = [c.teams.find((t) => t.conf === conf && seeds[t.id] === 1)!.id, ...games.filter((g) => c.teams[g.home].conf === conf).map(winnerOf)].sort((a, b) => seeds[a] - seeds[b]);
+      const won = games.filter((g) => c.teams[g.home].conf === conf).map(winnerOf);
+      const alive = [...c.teams.filter((t) => t.conf === conf && seeds[t.id] <= 4 - won.length).map((t) => t.id), ...won].sort((a, b) => seeds[a] - seeds[b]);
       c.schedule.push({ id: c.year * 1000 + 950 + conf * 10, week: 20, home: alive[0], away: alive[3], round: "DIV" });
       c.schedule.push({ id: c.year * 1000 + 951 + conf * 10, week: 20, home: alive[1], away: alive[2], round: "DIV" });
     }
@@ -1030,7 +1031,7 @@ function newSeason(c: Career) {
   c.phase = "regular";
   c.week = 1;
   c.cap = Math.round(c.cap * (1 + (c.rules?.salaryCapGrowth ?? 4.5) / 100) * 10) / 10;
-  c.schedule = buildSchedule(c.teams, c.year, c.seed, place);
+  c.schedule = buildSchedule(c.teams, c.year, c.seed, place, c.rules?.seasonLength);
   c.seasonStats = {};
   c.offers = [];
   c.negotiations = {};

@@ -3,6 +3,7 @@
  * before the first frame of it is drawn, so nothing here may read the live GameState while a play is running:
  * `Seen` is moved forward by hand, once at the snap and once when the play has ended on screen.
  */
+import { overtimeSecs, quarterSecs } from "../gmRules";
 import { attackDir, clockText, quarterText, type GameState, type PlayRecord } from "../gmEngine";
 import type { Team } from "../gmTypes";
 import { afterSit, downText, ordinal, snapOfRecord, snapSit, spotText, type Sit } from "./situation";
@@ -11,21 +12,23 @@ export interface Seen extends Sit {
   timeouts: [number, number];
   challenges: [number, number];
   twoMinuteWarning?: boolean;
+  /** Timeouts each side gets in a half. */
+  perHalf?: number;
   /** The period has run out on screen, and the next one has not been introduced yet. */
   periodOver: boolean;
 }
 
 /** The truth, for moments when nothing is waiting to be shown. */
-export const seenLive = (g: GameState): Seen => ({ ...snapSit(g), timeouts: [g.timeouts[0], g.timeouts[1]], challenges: [g.challenges[0], g.challenges[1]], twoMinuteWarning: g.rules.twoMinuteWarning, periodOver: false });
+export const seenLive = (g: GameState): Seen => ({ ...snapSit(g), timeouts: [g.timeouts[0], g.timeouts[1]], challenges: [g.challenges[0], g.challenges[1]], twoMinuteWarning: g.rules.twoMinuteWarning, perHalf: g.rules.timeoutsPerHalf, periodOver: false });
 
 /** The ball is snapped: down, spot and clock from the record, the old score, and any timeout taken before the snap. */
-export const seenAtSnap = (prev: Seen, r: PlayRecord, timeouts: [number, number] = prev.timeouts): Seen => ({ ...snapOfRecord(r, prev), timeouts, challenges: prev.challenges, twoMinuteWarning: prev.twoMinuteWarning, periodOver: false });
+export const seenAtSnap = (prev: Seen, r: PlayRecord, timeouts: [number, number] = prev.timeouts): Seen => ({ ...snapOfRecord(r, prev), timeouts, challenges: prev.challenges, twoMinuteWarning: prev.twoMinuteWarning, perHalf: prev.perHalf, periodOver: false });
 
 /** The play is over on screen. A period that ended with it stays on screen at 0:00 until its break has been shown. */
 export function seenAfter(at: Seen, r: PlayRecord): Seen {
   const a = r.after;
   if (!a) return { ...at, score: [r.score[0], r.score[1]] };
-  const s: Seen = { ...afterSit(a), timeouts: at.timeouts, challenges: at.challenges, twoMinuteWarning: at.twoMinuteWarning, periodOver: false };
+  const s: Seen = { ...afterSit(a), timeouts: at.timeouts, challenges: at.challenges, twoMinuteWarning: at.twoMinuteWarning, perHalf: at.perHalf, periodOver: false };
   if (a.quarter === r.quarter) return s;
   return { ...s, quarter: r.quarter, clock: 0, periodOver: true };
 }
@@ -42,7 +45,7 @@ export function seenAtPeriod(g: GameState, quarter: number): Seen {
   if (g.quarter >= quarter) return seenLive(g);
   const s = seenLive(g);
   s.quarter = quarter;
-  s.clock = g.rules.quarterMinutes * 60;
+  s.clock = quarter > 4 ? overtimeSecs(g.rules, g.playoff) : quarterSecs(g.rules);
   if (quarter === 3) {
     s.timeouts = [g.rules.timeoutsPerHalf, g.rules.timeoutsPerHalf];
     s.poss = g.openingKick === 0 ? 1 : 0;
@@ -139,7 +142,7 @@ export function bugState({ seen, teams, records, clock, playClock }: BugInput): 
     gainX: live ? x(Math.min(100, seen.ballOn + seen.dist)) : null,
     redZone: live && seen.ballOn >= 80,
     twoMinute: seen.twoMinuteWarning !== false && !final && (seen.quarter === 2 || seen.quarter >= 4) && secs <= 120,
-    timeoutMarks: seen.quarter > 4 ? Math.min(seen.timeouts[0], 2) : seen.timeouts[0],
+    timeoutMarks: seen.quarter > 4 ? Math.min(seen.perHalf ?? 3, 2) : seen.perHalf ?? 3,
     rightToHome: attackDir({ quarter: seen.quarter }, 0) > 0,
     final,
     say: final ? `${period}. ${score}.` : `${score}. ${period}, ${clockText(secs)} left. ${down}${spot ? ` at ${spot}` : ""}.${live ? ` ${teams[seen.poss].name} ball.` : ""}`,

@@ -1,100 +1,82 @@
+/**
+ * How the ball is turned on screen. The physics spins a pass about ten times a second, which a 60 Hz picture cannot show: at
+ * 60 degrees a frame the laces seem to jump about or stand still. So the nose, the wobble and every tumble come straight from
+ * the recording, and only the turning about the long axis is slowed to a speed the eye can follow.
+ */
 import * as THREE from "three";
 import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
 
-export type BallFlightKind = "spiral" | "punt" | "kick" | "tumble";
+/** Fastest turning about the long axis that still reads as a spiral, radians a second: a bit under five turns. */
+export const SHOWN_SPIN = 29;
+/** Once somebody has the ball, the picture eases back onto the recording over this long. */
+const SETTLE = 0.16;
+const TAU = Math.PI * 2;
 
-/** Display-only ball pose. All work is deterministic from film time and uses reusable Three.js objects. */
-export class BallPose {
-  private readonly dir = new THREE.Vector3();
-  private readonly up = new THREE.Vector3();
-  private readonly side = new THREE.Vector3();
-  private readonly basis = new THREE.Matrix4();
-  private readonly spin = new THREE.Quaternion();
-  private readonly tilt = new THREE.Quaternion();
-  private readonly heldA = new THREE.Quaternion();
-  private readonly heldB = new THREE.Quaternion();
-  private readonly fallback = new THREE.Vector3();
-
-  pose(out: THREE.Quaternion, log: PlayLog, t: number, i: number, u: number, planId: string | null = null) {
-    const size = frameSize(log.players.length);
-    const o = size - PART_FLOATS;
-    const holder = log.holder[Math.min(log.holder.length - 1, i)];
-    if (holder >= 0) {
-      this.heldA.set(log.data[i * size + o + 3], log.data[i * size + o + 4], log.data[i * size + o + 5], log.data[i * size + o + 6]);
-      const j = Math.min(log.frames - 1, i + 1);
-      this.heldB.set(log.data[j * size + o + 3], log.data[j * size + o + 4], log.data[j * size + o + 5], log.data[j * size + o + 6]);
-      out.copy(this.heldA).slerp(this.heldB, u);
-      return;
-    }
-
-    let throwT = -1;
-    let clean = 1;
-    let kickT = -1;
-    let deflectT = -1;
-    for (let n = 0; n < log.events.length; n++) {
-      const e = log.events[n];
-      if (e.kind === "throw" && throwT < 0) {
-        throwT = e.t;
-        clean = e.clean ?? 1;
-      }
-      if (e.kind === "kick" && kickT < 0) kickT = e.t;
-      if (deflectT < 0 && (e.kind === "tip" || e.kind === "interception" || e.kind === "fumble")) deflectT = e.t;
-    }
-    if (throwT < 0 && kickT < 0) {
-      this.heldA.set(log.data[i * size + o + 3], log.data[i * size + o + 4], log.data[i * size + o + 5], log.data[i * size + o + 6]);
-      const j = Math.min(log.frames - 1, i + 1);
-      this.heldB.set(log.data[j * size + o + 3], log.data[j * size + o + 4], log.data[j * size + o + 5], log.data[j * size + o + 6]);
-      out.copy(this.heldA).slerp(this.heldB, u);
-      return;
-    }
-
-    const start = Math.max(0, i - 2);
-    const end = Math.min(log.frames - 1, i + 7);
-    this.dir.set(
-      log.data[end * size + o] - log.data[start * size + o],
-      log.data[end * size + o + 1] - log.data[start * size + o + 1],
-      log.data[end * size + o + 2] - log.data[start * size + o + 2],
-    );
-    if (this.dir.lengthSq() < 1e-8) this.dir.set(1, 0, 0); else this.dir.normalize();
-
-    this.up.set(0, 1, 0);
-    if (Math.abs(this.dir.dot(this.up)) > 0.92) this.up.set(1, 0, 0);
-    this.side.crossVectors(this.dir, this.up).normalize();
-    if (this.side.lengthSq() < 1e-8) {
-      this.fallback.set(0, 0, 1);
-      this.side.crossVectors(this.dir, this.fallback).normalize();
-    }
-    this.up.crossVectors(this.side, this.dir).normalize();
-    this.basis.makeBasis(this.dir, this.up, this.side);
-    out.setFromRotationMatrix(this.basis);
-
-    const startT = throwT >= 0 ? throwT : kickT;
-    const elapsed = Math.max(0, t - startT);
-    const isKick = kickT >= 0;
-    let kind: BallFlightKind = "spiral";
-    if (isKick) {
-      kind = planId === "punt" ? "punt" : "kick";
-    }
-    if (deflectT >= 0 && t >= deflectT) kind = "tumble";
-
-    if (kind === "kick") {
-      this.spin.setFromAxisAngle(this.side, elapsed * 7.2);
-      out.premultiply(this.spin);
-    } else if (kind === "tumble") {
-      this.spin.setFromAxisAngle(this.side, elapsed * 6.2);
-      out.premultiply(this.spin);
+/** How far to turn the drawn ball back about its own nose, per recorded frame, radians. */
+export function spinBack(log: PlayLog) {
+  const size = frameSize(log.players.length);
+  const at = size - PART_FLOATS + 3;
+  const back = new Float32Array(log.frames);
+  const most = SHOWN_SPIN / log.hz;
+  const d = log.data;
+  let sum = 0;
+  let from = 0;
+  let held = 0;
+  for (let i = 1; i < log.frames; i++) {
+    if (log.holder[i] >= 0) {
+      // Whole turns look the same, so only the odd part has to be let go.
+      if (held === 0) from = sum - Math.round(sum / TAU) * TAU;
+      held++;
+      const u = Math.min(1, held / log.hz / SETTLE);
+      sum = from * (1 - u * u * (3 - 2 * u));
     } else {
-      const clampClean = Math.max(0.3, Math.min(1, clean));
-      const phase = elapsed * 46 * clampClean;
-      this.spin.setFromAxisAngle(this.dir, phase);
-      out.premultiply(this.spin);
-      if (clampClean < 0.999) {
-        const amount = (1 - clampClean) * 0.62;
-        this.tilt.setFromAxisAngle(this.side, amount * Math.sin(elapsed * 5.5));
-        out.premultiply(this.tilt);
-        this.tilt.setFromAxisAngle(this.up, amount * 0.55 * Math.sin(elapsed * 3.9 + 1));
-        out.premultiply(this.tilt);
-      }
+      held = 0;
+      const a = (i - 1) * size + at;
+      const b = i * size + at;
+      // The part of the step between two frames that turns about the nose (local x).
+      const x = d[a + 3] * d[b] - d[a] * d[b + 3] - d[a + 1] * d[b + 2] + d[a + 2] * d[b + 1];
+      const w = d[a + 3] * d[b + 3] + d[a] * d[b] + d[a + 1] * d[b + 1] + d[a + 2] * d[b + 2];
+      let roll = 2 * Math.atan2(x, w);
+      if (roll > Math.PI) roll -= TAU;
+      else if (roll < -Math.PI) roll += TAU;
+      sum += Math.sign(roll) * Math.max(0, Math.abs(roll) - most);
     }
+    back[i] = sum;
+  }
+  return back;
+}
+
+/** The model's origin is under one tip, so it has to be moved to turn about its middle and not swing round its own edge. */
+export function centered(model: THREE.Object3D): THREE.Object3D {
+  const mid = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
+  model.position.sub(mid);
+  const out = new THREE.Group();
+  out.add(model);
+  return out;
+}
+
+export class BallPose {
+  private log: PlayLog | null = null;
+  private back = new Float32Array(0);
+  private readonly next = new THREE.Quaternion();
+  private readonly roll = new THREE.Quaternion();
+
+  /** Between frame `i` and the next, `u` of the way. */
+  pose(out: THREE.Quaternion, log: PlayLog, i: number, u: number) {
+    if (log !== this.log) {
+      this.log = log;
+      this.back = spinBack(log);
+    }
+    const size = frameSize(log.players.length);
+    const a = (i + 1) * size - 4;
+    const j = Math.min(log.frames - 1, i + 1);
+    const b = (j + 1) * size - 4;
+    const d = log.data;
+    out.set(d[a], d[a + 1], d[a + 2], d[a + 3]).slerp(this.next.set(d[b], d[b + 1], d[b + 2], d[b + 3]), u);
+    // On the first frame in somebody's hands the odd part has just been dropped; a whole turn either way is the same picture.
+    let step = this.back[j] - this.back[i];
+    step -= Math.round(step / TAU) * TAU;
+    const half = -(this.back[i] + step * u) / 2;
+    out.multiply(this.roll.set(Math.sin(half), 0, 0, Math.cos(half)));
   }
 }

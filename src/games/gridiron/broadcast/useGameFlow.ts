@@ -51,7 +51,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const coaching = userSide !== null && c.coachMode;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching ? userSide : null, rules: c.rules }),
+    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching ? userSide : null, mine: userSide, rules: c.rules }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );

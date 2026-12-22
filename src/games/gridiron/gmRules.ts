@@ -1,5 +1,5 @@
 /** Serializable rules snapshot. A career stores these; each live game copies them at kickoff. */
-export type OvertimeFormat = "sudden-death" | "both-possess" | "college" | "ties";
+export type OvertimeFormat = "sudden-death" | "both-possess" | "ties";
 export type ClockMode = "normal" | "accelerated" | "running";
 export type WeatherMode = "dynamic" | "clear" | "rain" | "snow" | "wind" | "dome";
 
@@ -13,7 +13,7 @@ export interface GameRules {
   downs: number;
   yardsToGain: number;
   overtimeRegular: OvertimeFormat;
-  overtimePlayoffs: OvertimeFormat;
+  overtimePlayoffs: Exclude<OvertimeFormat, "ties">;
   touchdown: number;
   fieldGoal: number;
   safety: number;
@@ -53,17 +53,12 @@ export interface GameRules {
   salaryCapGrowth: number;
   tradeDifficulty: number;
   rosterSize: number;
-  // Kept for compatibility with the first rules draft.
-  runningClock: boolean;
-  overtime: OvertimeFormat;
-  penaltyProfile: "off" | "standard" | "strict";
-  injuryFrequency: number;
 }
 
 export const DEFAULT_RULES: GameRules = {
   quarterMinutes: 15,
   clockMode: "normal",
-  playClock: 40,
+  playClock: 25,
   twoMinuteWarning: true,
   timeoutsPerHalf: 3,
   challenges: 2,
@@ -78,7 +73,7 @@ export const DEFAULT_RULES: GameRules = {
   extraPointYards: 15,
   twoPointRule: "normal",
   kickoffSpot: 35,
-  touchbackSpot: 25,
+  touchbackSpot: 30,
   onsideKicks: true,
   noKickoff: false,
   penalties: true,
@@ -110,19 +105,18 @@ export const DEFAULT_RULES: GameRules = {
   salaryCapGrowth: 4.5,
   tradeDifficulty: 1,
   rosterSize: 53,
-  runningClock: true,
-  overtime: "both-possess",
-  penaltyProfile: "standard",
-  injuryFrequency: 1,
 };
 
 export const RULE_PRESETS: Record<string, Partial<GameRules>> = {
   "Pro default": {},
-  Quick: { quarterMinutes: 5, clockMode: "accelerated", playClock: 25, seasonLength: 18 },
-  "College-style": { overtimeRegular: "college", overtimePlayoffs: "college", downs: 4, yardsToGain: 10 },
+  Quick: { quarterMinutes: 5, clockMode: "accelerated", playClock: 20 },
+  "Old school": { overtimeRegular: "ties", overtimePlayoffs: "sudden-death", touchbackSpot: 20, challenges: 0, playoffTeams: 8, twoMinuteWarning: true },
   Arcade: { quarterMinutes: 5, clockMode: "running", penalties: false, injuries: 0, fatigue: false, injurySeverity: "light", turnover: 1.25, passing: 1.15, rushing: 1.15, kicking: 1.15 },
   Sim: { quarterMinutes: 15, clockMode: "normal", injuries: 1.25, injurySeverity: "standard", penaltyRate: 1.2, fatigue: true, difficulty: 1.1 },
 };
+
+/** Brackets the season knows how to run: 4, 6 or 7 clubs a conference. */
+export const PLAYOFF_SIZES = [8, 12, 14] as const;
 
 const num = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
@@ -132,19 +126,18 @@ const bool = (value: unknown, fallback: boolean) => typeof value === "boolean" ?
 
 export function validateRules(value?: Partial<GameRules> | null): GameRules {
   const v = value && typeof value === "object" ? value : {};
-  const runningClock = bool(v.runningClock, DEFAULT_RULES.runningClock);
-  const baseClock = runningClock ? "normal" : "normal";
   const rules: GameRules = {
     quarterMinutes: num(v.quarterMinutes, DEFAULT_RULES.quarterMinutes, 1, 15),
-    clockMode: enumValue(v.clockMode, ["normal", "accelerated", "running"], baseClock),
+    clockMode: enumValue(v.clockMode, ["normal", "accelerated", "running"], "normal"),
     playClock: num(v.playClock, DEFAULT_RULES.playClock, 10, 60),
     twoMinuteWarning: bool(v.twoMinuteWarning, DEFAULT_RULES.twoMinuteWarning),
     timeoutsPerHalf: Math.round(num(v.timeoutsPerHalf, 3, 0, 10)),
     challenges: Math.round(num(v.challenges, 2, 0, 5)),
-    downs: Math.round(num(v.downs, 4, 1, 6)),
+    downs: Math.round(num(v.downs, 4, 2, 6)),
     yardsToGain: Math.round(num(v.yardsToGain, 10, 1, 30)),
-    overtimeRegular: enumValue(v.overtimeRegular, ["sudden-death", "both-possess", "college", "ties"], enumValue(v.overtime, ["sudden-death", "both-possess", "college", "ties"], "both-possess")),
-    overtimePlayoffs: enumValue(v.overtimePlayoffs, ["sudden-death", "both-possess", "college", "ties"], "both-possess"),
+    overtimeRegular: enumValue(v.overtimeRegular, ["sudden-death", "both-possess", "ties"], "both-possess"),
+    // Someone has to go through, so a playoff game can never end level.
+    overtimePlayoffs: enumValue(v.overtimePlayoffs, ["sudden-death", "both-possess"], "both-possess"),
     touchdown: num(v.touchdown, 6, 0, 8),
     fieldGoal: num(v.fieldGoal, 3, 0, 6),
     safety: num(v.safety, 2, 0, 4),
@@ -152,7 +145,7 @@ export function validateRules(value?: Partial<GameRules> | null): GameRules {
     extraPointYards: num(v.extraPointYards, 15, 1, 40),
     twoPointRule: enumValue(v.twoPointRule, ["normal", "from-5", "from-10"], "normal"),
     kickoffSpot: num(v.kickoffSpot, 35, 20, 50),
-    touchbackSpot: num(v.touchbackSpot, 25, 20, 35),
+    touchbackSpot: num(v.touchbackSpot, 30, 20, 35),
     onsideKicks: bool(v.onsideKicks, true),
     noKickoff: bool(v.noKickoff, false),
     penalties: bool(v.penalties, true),
@@ -178,22 +171,33 @@ export function validateRules(value?: Partial<GameRules> | null): GameRules {
     cpuDefense: num(v.cpuDefense, 1, 0.5, 1.5),
     homeField: num(v.homeField, 1, 0, 2),
     seasonLength: Math.round(num(v.seasonLength, 18, 14, 18)),
-    playoffTeams: Math.round(num(v.playoffTeams, 14, 4, 14)),
+    playoffTeams: PLAYOFF_SIZES.find((n) => n >= num(v.playoffTeams, 14, 8, 14))!,
     salaryCap: bool(v.salaryCap, true),
     salaryCapAmount: num(v.salaryCapAmount, 255, 150, 400),
     salaryCapGrowth: num(v.salaryCapGrowth, 4.5, 0, 12),
     tradeDifficulty: num(v.tradeDifficulty, 1, 0.5, 2),
     rosterSize: Math.round(num(v.rosterSize, 53, 40, 60)),
-    runningClock,
-    overtime: enumValue(v.overtime, ["sudden-death", "both-possess", "college", "ties"], "both-possess"),
-    penaltyProfile: enumValue(v.penaltyProfile, ["off", "standard", "strict"], v.penalties === false ? "off" : "standard"),
-    injuryFrequency: num(v.injuryFrequency, 1, 0, 3),
   };
-  if (rules.overtimeRegular === "ties") rules.overtimeRegular = "ties";
-  if (rules.overtimePlayoffs === "ties") rules.overtimePlayoffs = "ties";
   return rules;
 }
 
-export function rulesPreset(name: string, base: GameRules = DEFAULT_RULES): GameRules {
-  return validateRules({ ...base, ...(RULE_PRESETS[name] ?? {}) });
+export function rulesPreset(name: string): GameRules {
+  return validateRules({ ...DEFAULT_RULES, ...(RULE_PRESETS[name] ?? {}) });
+}
+/** The preset these rules match exactly, or null once anything has been changed by hand. */
+export const presetOf = (r: GameRules): string | null =>
+  Object.keys(RULE_PRESETS).find((name) => { const p = rulesPreset(name); return (Object.keys(p) as Array<keyof GameRules>).every((k) => p[k] === r[k]); }) ?? null;
+
+export const quarterSecs = (r: GameRules) => Math.round(r.quarterMinutes * 60);
+/** Overtime is a full quarter in the playoffs and two thirds of one before them: 15 and 10 minutes at full length. */
+export const overtimeSecs = (r: GameRules, playoff: boolean) => (playoff ? quarterSecs(r) : Math.round((quarterSecs(r) * 2) / 3));
+export const overtimeOf = (r: GameRules, playoff: boolean): OvertimeFormat => (playoff ? r.overtimePlayoffs : r.overtimeRegular);
+
+/** How much better or worse than its ratings a side plays, from the sliders. `mine` is the coach's own side, null when neither is. */
+export function edge(r: GameRules, side: 0 | 1, mine: 0 | 1 | null, unit: "offense" | "defense", neutral = false): number {
+  const own = mine === side;
+  const base = unit === "offense" ? (own ? r.userOffense : r.cpuOffense) : (own ? r.userDefense : r.cpuDefense) * r.defense;
+  const hard = mine !== null && !own ? 1 + (r.difficulty - 1) * 0.15 : 1;
+  const home = side === 0 && !neutral ? 1 + (r.homeField - 1) * 0.04 : 1;
+  return base * hard * home;
 }

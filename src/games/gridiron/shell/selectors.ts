@@ -1,6 +1,6 @@
 /** Read-only views of the career for the menus. Nothing here changes the career or makes anything up. */
 import {
-  askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, PHASE_LABEL, playoffSeedMap, pressTopic, PRESS_CHOICES, ROSTER_MAX, rosterCounts,
+  lastWeek, rosterLimit, askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, PHASE_LABEL, playoffSeedMap, pressTopic, PRESS_CHOICES, rosterCounts,
   severityOf, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
 } from "../gmCareer";
 import { currentPick, pickLabel, SCOUT_COST, teamNeeds } from "../gmDraft";
@@ -312,7 +312,7 @@ export const PHASE_HELP: Record<string, string> = {
   fa: "Free agency is open. Other clubs sign players each time you advance.",
   draft: "Seven rounds. Run it to your pick, choose from the board, or trade the pick away.",
   camp: "Training camp. Young players develop when you advance, and coaches can still be hired.",
-  cutdown: `Trim to ${ROSTER_MAX} active and up to 16 on the practice squad. Extra players are cut for you when you advance.`,
+  cutdown: "Trim to the active roster limit and up to 16 on the practice squad. Extra players are cut for you when you advance.",
 };
 function phaseCard(c: Career): WeekCard {
   const k = rosterCounts(c, c.userTeam);
@@ -324,7 +324,7 @@ function phaseCard(c: Career): WeekCard {
     case "fa": return { ...base, figure: cash(capSpace(c, c.userTeam)), figureNote: "to spend", go: "fa" };
     case "draft": return { ...base, figure: pk ? `#${pk.overall}` : "Done", figureNote: pk ? `${c.teams[pk.owner].abbr} on the clock` : c.picks.some((p) => p.year === c.year && p.overall) ? "every pick is in" : "no picks to make this year", go: "draft" };
     case "camp": return { ...base, figure: `${teamPlayers(c.userTeam, c.players, true).filter((p) => p.yrs <= 1).length}`, figureNote: "first and second year players", go: "staff" };
-    default: return { ...base, figure: `${k.active}/${ROSTER_MAX}`, figureNote: "active", go: "squad" };
+    default: return { ...base, figure: `${k.active}/${rosterLimit(c)}`, figureNote: "active", go: "squad" };
   }
 }
 
@@ -362,7 +362,7 @@ export function railItems(c: Career): RailItem[] {
   return [
     { id: "upgrade", label: "Upgrade", icon: "upgrade", note: pts ? `${plural(pts, "point")} to spend` : "", alert: pts > 0, locked: pts ? undefined : "Nobody has points that can be spent yet" },
     { id: "depth", label: "Lineup", icon: "lineup", note: holes ? `${plural(holes, "spot")} short` : "Every spot is filled", alert: holes > 0 },
-    { id: "squad", label: "Roster", icon: "roster", note: `${k.active} of ${ROSTER_MAX} active` },
+    { id: "squad", label: "Roster", icon: "roster", note: `${k.active} of ${rosterLimit(c)} active` },
     { id: "contracts", label: "Contracts", icon: "contract", note: out.length ? `${out.length === 1 ? out[0].last : `${out.length} players`} holding out` : `${plural(expiring, "deal")} expiring`, alert: out.length > 0 },
     { id: "depth:list", label: "Depth chart", icon: "depth", note: "Order every position" },
     { id: "contracts:cap", label: "Cap", icon: "cap", note: `${cash(capSpace(c, t.id))} free`, alert: capSpace(c, t.id) < 0 },
@@ -466,7 +466,7 @@ export function findTeams(c: Career, q: string): Finding[] {
 
 export const thisWeekGames = (c: Career) => (isOffseason(c) ? [] : gamesThisWeek(c));
 export const advanceLabel = (c: Career): string => {
-  if (c.phase === "regular") return c.week >= 18 ? "Advance to the playoffs" : `Advance to week ${c.week + 1}`;
+  if (c.phase === "regular") return c.week >= lastWeek(c) ? "Advance to the playoffs" : `Advance to week ${c.week + 1}`;
   if (c.phase === "playoffs") return c.week >= 22 ? "Finish the season" : "Advance to the next round";
   if (c.phase === "cutdown") return "Start the season";
   return `Advance to ${PHASE_LABEL[OFFSEASON[OFFSEASON.indexOf(c.phase) + 1]].toLowerCase()}`;

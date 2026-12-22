@@ -1,93 +1,121 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_RULES, RULE_PRESETS, rulesPreset, validateRules, type GameRules } from "../gmRules";
-import { Btn, Choice, Slab, Title } from "./parts";
+/** League rules, sliders and season settings. The same editor is used in a career and while starting one. */
+import { DEFAULT_RULES, PLAYOFF_SIZES, presetOf, RULE_PRESETS, rulesPreset, validateRules, type GameRules } from "../gmRules";
+import { Btn, Slab, Title } from "./parts";
 import { useGm } from "../screens/ui";
 import "./rules.css";
 
-const fieldKeys = (Object.keys(DEFAULT_RULES) as Array<keyof GameRules>).filter((key) => key !== "runningClock" && key !== "overtime" && key !== "penaltyProfile" && key !== "injuryFrequency");
+type Key = keyof GameRules;
+type Row = { key: Key; label: string } & (
+  | { min: number; max: number; step?: number; show?: (v: number) => string }
+  | { options: Array<[string | number, string]> }
+  | { toggle: true }
+);
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const slider = (key: Key, label: string, min = 0.5, max = 1.5): Row => ({ key, label, min, max, step: 0.05, show: pct });
 
-function NumberRow({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void }) {
-  return (
-    <label className="gr-rule-row">
-      <span>{label}{value !== (DEFAULT_RULES[label.replaceAll(" ", "") as keyof GameRules] as number) ? " *" : ""}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <output>{step < 1 ? value.toFixed(step === 0.05 ? 2 : 1) : value}</output>
-    </label>
-  );
-}
+const SECTIONS: Array<{ title: string; note?: string; rows: Row[] }> = [
+  { title: "Clock and downs", rows: [
+    { key: "quarterMinutes", label: "Quarter length", min: 1, max: 15, show: (v) => `${v} min` },
+    { key: "clockMode", label: "Clock between plays", options: [["normal", "Normal"], ["accelerated", "Accelerated"], ["running", "Mostly running"]] },
+    { key: "playClock", label: "Time to call a play", min: 10, max: 60, step: 5, show: (v) => `${v} s` },
+    { key: "twoMinuteWarning", label: "Two-minute warning", toggle: true },
+    { key: "timeoutsPerHalf", label: "Timeouts a half", min: 0, max: 6 },
+    { key: "challenges", label: "Challenges a game", min: 0, max: 5 },
+    { key: "downs", label: "Downs in a series", min: 2, max: 6 },
+    { key: "yardsToGain", label: "Yards for a first down", min: 5, max: 20 },
+  ] },
+  { title: "Scoring", rows: [
+    { key: "touchdown", label: "Touchdown", min: 1, max: 8 },
+    { key: "fieldGoal", label: "Field goal", min: 1, max: 6 },
+    { key: "safety", label: "Safety", min: 1, max: 4 },
+    { key: "extraPoint", label: "Extra point", min: 1, max: 3 },
+    { key: "extraPointYards", label: "Extra point spot", min: 2, max: 35, show: (v) => `${v} yd line` },
+    { key: "twoPointRule", label: "Two-point try", options: [["normal", "From the 2"], ["from-5", "From the 5"], ["from-10", "From the 10"]] },
+  ] },
+  { title: "Overtime", rows: [
+    { key: "overtimeRegular", label: "Regular season", options: [["both-possess", "Both get the ball"], ["sudden-death", "First score wins"], ["ties", "None, games can tie"]] },
+    { key: "overtimePlayoffs", label: "Playoffs", options: [["both-possess", "Both get the ball"], ["sudden-death", "First score wins"]] },
+  ] },
+  { title: "Kickoffs", rows: [
+    { key: "noKickoff", label: "Skip kickoffs", toggle: true },
+    { key: "kickoffSpot", label: "Kick from", min: 20, max: 50, step: 5, show: (v) => `${v} yd line` },
+    { key: "touchbackSpot", label: "Touchback to", min: 20, max: 35, step: 5, show: (v) => `${v} yd line` },
+    { key: "onsideKicks", label: "Onside kicks", toggle: true },
+  ] },
+  { title: "Penalties", rows: [
+    { key: "penalties", label: "Penalties", toggle: true },
+    { key: "penaltyRate", label: "How often", min: 0, max: 3, step: 0.1, show: pct },
+    { key: "holding", label: "Holding", toggle: true },
+    { key: "falseStart", label: "False starts", toggle: true },
+    { key: "passInterference", label: "Pass interference", toggle: true },
+    { key: "roughing", label: "Roughing the passer", toggle: true },
+  ] },
+  { title: "Injuries, fatigue and weather", rows: [
+    slider("injuries", "Injury chance", 0, 3),
+    { key: "injurySeverity", label: "Time missed", options: [["light", "Shorter"], ["standard", "Standard"], ["severe", "Longer"]] },
+    { key: "fatigue", label: "Fatigue in games", toggle: true },
+    { key: "weatherMode", label: "Weather", options: [["dynamic", "Changes by week"], ["clear", "Always clear"], ["rain", "Always rain"], ["snow", "Always snow"], ["wind", "Always windy"], ["dome", "Indoors"]] },
+  ] },
+  { title: "Difficulty and sliders", note: "100% is the standard game. Difficulty raises or lowers every opponent you face.", rows: [
+    slider("difficulty", "Difficulty", 0.5, 2),
+    slider("homeField", "Home field", 0, 2),
+    slider("userOffense", "Your offense"), slider("userDefense", "Your defense"),
+    slider("cpuOffense", "Other offenses"), slider("cpuDefense", "Other defenses"),
+    slider("passing", "Passing"), slider("rushing", "Running"), slider("defense", "All defenses"),
+    slider("sacks", "Pass rush"), slider("turnover", "Turnovers"), slider("kicking", "Kicking"),
+  ] },
+  { title: "Season and club", note: "Season length starts with the next schedule.", rows: [
+    { key: "seasonLength", label: "Season length", min: 14, max: 18, show: (v) => `${v} weeks` },
+    { key: "playoffTeams", label: "Playoff field", options: PLAYOFF_SIZES.map((n) => [n, `${n} teams`]) },
+    { key: "salaryCap", label: "Salary cap", toggle: true },
+    { key: "salaryCapAmount", label: "Starting cap", min: 150, max: 400, step: 5, show: (v) => `$${v}M` },
+    { key: "salaryCapGrowth", label: "Cap growth a year", min: 0, max: 12, step: 0.5, show: (v) => `${v}%` },
+    slider("tradeDifficulty", "Trade price", 0.5, 2),
+    { key: "rosterSize", label: "Active roster", min: 46, max: 60 },
+  ] },
+];
 
-function ToggleRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <label className="gr-rule-row gr-toggle"><span>{label}{checked !== (DEFAULT_RULES[label.toLowerCase().replaceAll(" ", "") as keyof GameRules] as boolean) ? " *" : ""}</span><input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} /></label>;
-}
-
-function Section({ title, changed, onReset, children }: { title: string; changed: boolean; onReset: () => void; children: ReactNode }) {
-  return <Slab title={<>{title}{changed && <span className="gr-changed">Changed</span>}</>} aside={<Btn small look="quiet" onClick={onReset}>Reset section</Btn>}><div className="gr-rule-grid">{children}</div></Slab>;
+function Field({ row, rules, set }: { row: Row; rules: GameRules; set: (key: Key, value: unknown) => void }) {
+  const value = rules[row.key];
+  const name = <b>{row.label}{value !== DEFAULT_RULES[row.key] && <em>Changed</em>}</b>;
+  if ("toggle" in row) return <label className="gr-row is-toggle">{name}<input type="checkbox" checked={value as boolean} onChange={(e) => set(row.key, e.target.checked)} /></label>;
+  if ("options" in row) {
+    return (
+      <label className="gr-row">{name}
+        <select value={String(value)} onChange={(e) => set(row.key, row.options.find(([v]) => String(v) === e.target.value)![0])}>{row.options.map(([v, text]) => <option key={v} value={String(v)}>{text}</option>)}</select>
+      </label>
+    );
+  }
+  const text = row.show ? row.show(value as number) : String(value);
+  return <label className="gx-slide gr-row is-range"><span>{name}<strong>{text}</strong></span><input type="range" min={row.min} max={row.max} step={row.step ?? 1} value={value as number} aria-valuetext={text} onChange={(e) => set(row.key, Number(e.target.value))} /></label>;
 }
 
 export function RulesEditor({ rules, onChange }: { rules: GameRules; onChange: (rules: GameRules) => void }) {
-  const [preset, setPreset] = useState("Pro default");
-  const set = <K extends keyof GameRules>(key: K, value: GameRules[K]) => onChange(validateRules({ ...rules, [key]: value }));
-  const sections: Array<{ title: string; keys: Array<keyof GameRules> }> = [
-    { title: "Clock and series", keys: ["quarterMinutes", "clockMode", "playClock", "twoMinuteWarning", "timeoutsPerHalf", "challenges", "downs", "yardsToGain"] },
-    { title: "Scoring", keys: ["touchdown", "fieldGoal", "safety", "extraPoint", "extraPointYards", "twoPointRule"] },
-    { title: "Overtime", keys: ["overtimeRegular", "overtimePlayoffs"] },
-    { title: "Kicks", keys: ["kickoffSpot", "touchbackSpot", "onsideKicks", "noKickoff"] },
-    { title: "Penalties and health", keys: ["penalties", "penaltyRate", "holding", "falseStart", "passInterference", "roughing", "injuries", "injurySeverity", "fatigue"] },
-    { title: "Sliders and presentation", keys: ["weatherMode", "turnover", "passing", "rushing", "defense", "kicking", "sacks", "difficulty", "userOffense", "cpuOffense", "userDefense", "cpuDefense", "homeField"] },
-    { title: "Season and franchise", keys: ["seasonLength", "playoffTeams", "salaryCap", "salaryCapAmount", "salaryCapGrowth", "tradeDifficulty", "rosterSize"] },
-  ];
-  const reset = (keys: Array<keyof GameRules>) => onChange(validateRules(keys.reduce((next, key) => ({ ...next, [key]: DEFAULT_RULES[key] }), { ...rules })));
-  const changedKeys = useMemo(() => fieldKeys.filter((key) => rules[key] !== DEFAULT_RULES[key]), [rules]);
-
+  const set = (key: Key, value: unknown) => onChange(validateRules({ ...rules, [key]: value }));
+  const changed = (keys: Key[]) => keys.filter((k) => rules[k] !== DEFAULT_RULES[k]).length;
+  const total = changed(Object.keys(DEFAULT_RULES) as Key[]);
+  const preset = presetOf(rules);
   return (
     <div className="gr-rules">
-      <div className="gr-rules-toolbar">
-        <label><span>Preset</span><select value={preset} onChange={(e) => { setPreset(e.target.value); onChange(rulesPreset(e.target.value, rules)); }}>{Object.keys(RULE_PRESETS).map((name) => <option key={name}>{name}</option>)}</select></label>
-        <Btn look="quiet" onClick={() => onChange(validateRules())}>Reset overall</Btn>
+      <div className="gr-top">
+        <label className="gr-row"><b>Preset</b>
+          <select value={preset ?? ""} onChange={(e) => onChange(rulesPreset(e.target.value))}>
+            {preset === null && <option value="" disabled>Custom</option>}
+            {Object.keys(RULE_PRESETS).map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        <span className="gx-dim" aria-live="polite">{total ? `${total} changed from the standard game` : "The standard game"}</span>
+        <Btn look="quiet" disabled={!total} onClick={() => onChange(validateRules())}>Reset all</Btn>
       </div>
-      {sections.map((section) => (
-        <Section key={section.title} title={section.title} changed={section.keys.some((key) => rules[key] !== DEFAULT_RULES[key])} onReset={() => reset(section.keys)}>
-          {section.keys.includes("quarterMinutes") && <NumberRow label="Quarter length" value={rules.quarterMinutes} min={1} max={15} onChange={(v) => set("quarterMinutes", v)} />}
-          {section.keys.includes("clockMode") && <label className="gr-rule-row"><span>Clock</span><Choice value={rules.clockMode} options={[["normal", "Normal"], ["accelerated", "Accelerated"], ["running", "Running"]]} onChange={(v) => set("clockMode", v)} label="Clock mode" /></label>}
-          {section.keys.includes("playClock") && <NumberRow label="Play clock" value={rules.playClock} min={10} max={60} onChange={(v) => set("playClock", v)} />}
-          {section.keys.includes("twoMinuteWarning") && <ToggleRow label="Two-minute warning" checked={rules.twoMinuteWarning} onChange={(v) => set("twoMinuteWarning", v)} />}
-          {section.keys.includes("timeoutsPerHalf") && <NumberRow label="Timeouts per half" value={rules.timeoutsPerHalf} min={0} max={10} onChange={(v) => set("timeoutsPerHalf", v)} />}
-          {section.keys.includes("challenges") && <NumberRow label="Challenges" value={rules.challenges} min={0} max={5} onChange={(v) => set("challenges", v)} />}
-          {section.keys.includes("downs") && <NumberRow label="Downs per series" value={rules.downs} min={1} max={6} onChange={(v) => set("downs", v)} />}
-          {section.keys.includes("yardsToGain") && <NumberRow label="Yards to gain" value={rules.yardsToGain} min={1} max={30} onChange={(v) => set("yardsToGain", v)} />}
-          {section.keys.includes("touchdown") && <NumberRow label="Touchdown" value={rules.touchdown} min={0} max={8} onChange={(v) => set("touchdown", v)} />}
-          {section.keys.includes("fieldGoal") && <NumberRow label="Field goal" value={rules.fieldGoal} min={0} max={6} onChange={(v) => set("fieldGoal", v)} />}
-          {section.keys.includes("safety") && <NumberRow label="Safety" value={rules.safety} min={0} max={4} onChange={(v) => set("safety", v)} />}
-          {section.keys.includes("extraPoint") && <NumberRow label="Extra point" value={rules.extraPoint} min={0} max={3} onChange={(v) => set("extraPoint", v)} />}
-          {section.keys.includes("extraPointYards") && <NumberRow label="Extra-point distance" value={rules.extraPointYards} min={1} max={40} onChange={(v) => set("extraPointYards", v)} />}
-          {section.keys.includes("twoPointRule") && <label className="gr-rule-row"><span>Two-point try</span><select value={rules.twoPointRule} onChange={(e) => set("twoPointRule", e.target.value as GameRules["twoPointRule"])}><option value="normal">Normal (2 yd)</option><option value="from-5">From the 5</option><option value="from-10">From the 10</option></select></label>}
-          {section.keys.includes("overtimeRegular") && <label className="gr-rule-row"><span>Regular-season overtime</span><select value={rules.overtimeRegular} onChange={(e) => set("overtimeRegular", e.target.value as GameRules["overtimeRegular"])}><option value="sudden-death">Sudden death</option><option value="both-possess">Both possess</option><option value="college">College style</option><option value="ties">Ties</option></select></label>}
-          {section.keys.includes("overtimePlayoffs") && <label className="gr-rule-row"><span>Playoff overtime</span><select value={rules.overtimePlayoffs} onChange={(e) => set("overtimePlayoffs", e.target.value as GameRules["overtimePlayoffs"])}><option value="sudden-death">Sudden death</option><option value="both-possess">Both possess</option><option value="college">College style</option><option value="ties">Ties</option></select></label>}
-          {section.keys.includes("kickoffSpot") && <NumberRow label="Kickoff spot" value={rules.kickoffSpot} min={20} max={50} onChange={(v) => set("kickoffSpot", v)} />}
-          {section.keys.includes("touchbackSpot") && <NumberRow label="Touchback spot" value={rules.touchbackSpot} min={20} max={35} onChange={(v) => set("touchbackSpot", v)} />}
-          {section.keys.includes("onsideKicks") && <ToggleRow label="Onside kicks" checked={rules.onsideKicks} onChange={(v) => set("onsideKicks", v)} />}
-          {section.keys.includes("noKickoff") && <ToggleRow label="No kickoffs" checked={rules.noKickoff} onChange={(v) => set("noKickoff", v)} />}
-          {section.keys.includes("penalties") && <ToggleRow label="Penalties" checked={rules.penalties} onChange={(v) => set("penalties", v)} />}
-          {section.keys.includes("penaltyRate") && <NumberRow label="Penalty frequency" value={rules.penaltyRate} min={0} max={3} step={0.1} onChange={(v) => set("penaltyRate", v)} />}
-          {section.keys.includes("holding") && <ToggleRow label="Holding" checked={rules.holding} onChange={(v) => set("holding", v)} />}
-          {section.keys.includes("falseStart") && <ToggleRow label="False start" checked={rules.falseStart} onChange={(v) => set("falseStart", v)} />}
-          {section.keys.includes("passInterference") && <ToggleRow label="Pass interference" checked={rules.passInterference} onChange={(v) => set("passInterference", v)} />}
-          {section.keys.includes("roughing") && <ToggleRow label="Roughing" checked={rules.roughing} onChange={(v) => set("roughing", v)} />}
-          {section.keys.includes("injuries") && <NumberRow label="Injury frequency" value={rules.injuries} min={0} max={3} step={0.05} onChange={(v) => set("injuries", v)} />}
-          {section.keys.includes("injurySeverity") && <label className="gr-rule-row"><span>Injury severity</span><select value={rules.injurySeverity} onChange={(e) => set("injurySeverity", e.target.value as GameRules["injurySeverity"])}><option value="light">Light</option><option value="standard">Standard</option><option value="severe">Severe</option></select></label>}
-          {section.keys.includes("fatigue") && <ToggleRow label="Fatigue" checked={rules.fatigue} onChange={(v) => set("fatigue", v)} />}
-          {section.keys.includes("weatherMode") && <label className="gr-rule-row"><span>Weather</span><select value={rules.weatherMode} onChange={(e) => set("weatherMode", e.target.value as GameRules["weatherMode"])}><option value="dynamic">Dynamic</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="snow">Snow</option><option value="wind">Wind</option><option value="dome">Dome</option></select></label>}
-          {(["turnover", "passing", "rushing", "defense", "kicking", "sacks", "difficulty", "userOffense", "cpuOffense", "userDefense", "cpuDefense", "homeField"] as Array<keyof GameRules>).map((key) => section.keys.includes(key) && typeof rules[key] === "number" && <NumberRow key={key} label={key.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase()).replace("Cpu", "CPU").replace("User", "User")} value={rules[key] as number} min={key === "homeField" ? 0 : 0.5} max={key === "difficulty" ? 2 : key === "homeField" ? 2 : 1.5} step={0.05} onChange={(v) => set(key, v as never)} />)}
-          {section.keys.includes("seasonLength") && <NumberRow label="Season length" value={rules.seasonLength} min={14} max={18} onChange={(v) => set("seasonLength", v)} />}
-          {section.keys.includes("playoffTeams") && <NumberRow label="Playoff teams" value={rules.playoffTeams} min={4} max={14} step={2} onChange={(v) => set("playoffTeams", v)} />}
-          {section.keys.includes("salaryCap") && <ToggleRow label="Salary cap" checked={rules.salaryCap} onChange={(v) => set("salaryCap", v)} />}
-          {section.keys.includes("salaryCapAmount") && <NumberRow label="Salary cap amount" value={rules.salaryCapAmount} min={150} max={400} onChange={(v) => set("salaryCapAmount", v)} />}
-          {section.keys.includes("salaryCapGrowth") && <NumberRow label="Cap growth percent" value={rules.salaryCapGrowth} min={0} max={12} step={0.5} onChange={(v) => set("salaryCapGrowth", v)} />}
-          {section.keys.includes("tradeDifficulty") && <NumberRow label="Trade difficulty" value={rules.tradeDifficulty} min={0.5} max={2} step={0.05} onChange={(v) => set("tradeDifficulty", v)} />}
-          {section.keys.includes("rosterSize") && <NumberRow label="Roster size" value={rules.rosterSize} min={40} max={60} onChange={(v) => set("rosterSize", v)} />}
-        </Section>
-      ))}
-      {changedKeys.length > 0 && <p className="gr-changed-count">{changedKeys.length} setting{changedKeys.length === 1 ? "" : "s"} changed from the Pro default.</p>}
+      {SECTIONS.map(({ title, note, rows }) => {
+        const keys = rows.map((r) => r.key);
+        return (
+          <Slab key={title} title={title} aside={changed(keys) > 0 && <Btn small look="quiet" aria-label={`Reset ${title.toLowerCase()}`} onClick={() => onChange(validateRules({ ...rules, ...Object.fromEntries(keys.map((k) => [k, DEFAULT_RULES[k]])) }))}>Reset</Btn>}>
+            {note && <p className="gx-dim gr-note">{note}</p>}
+            <div className="gr-grid">{rows.map((row) => <Field key={row.key} row={row} rules={rules} set={set} />)}</div>
+          </Slab>
+        );
+      })}
     </div>
   );
 }
@@ -95,5 +123,10 @@ export function RulesEditor({ rules, onChange }: { rules: GameRules; onChange: (
 export function RulesScreen() {
   const { c, update } = useGm();
   const rules = validateRules(c.rules);
-  return <div className="gx-page"><Title>Rules and options</Title><RulesEditor rules={rules} onChange={(next) => { c.rules = next; update("Rules updated"); }} /></div>;
+  const change = (next: GameRules) => {
+    if (next.salaryCapAmount !== rules.salaryCapAmount) c.cap = Math.round((c.cap + next.salaryCapAmount - rules.salaryCapAmount) * 10) / 10;
+    c.rules = next;
+    update();
+  };
+  return <div className="gx-page"><Title note="Changes start with the next game.">Rules and options</Title><RulesEditor rules={rules} onChange={change} /></div>;
 }

@@ -984,7 +984,7 @@ export class Football extends Stage {
         yardsAfterCatch: clamp(4 + o.sep * 0.9 + (this.q(who, "agi") - 0.5) * 8, 0, 20),
         depth,
         toGo: this.inp.toGo,
-        toGoal: this.inp.los,
+        toGoal: 100 - this.inp.los,
         receiver: this.q(who, "rte") * 100,
         defender,
         arm: this.q(i, "thp"),
@@ -1002,7 +1002,7 @@ export class Football extends Stage {
     }
     const choice = chooseQuarterback(options, {
       awareness: awr,
-      clock: this.inp.toGo ? 300 : 300,
+      clock: 300,
       score: 0,
       fourth: false,
       sidelineBias: awr > 0.65 ? 0.12 : 0.24,
