@@ -6,6 +6,7 @@ import { reportEvent } from "../../lib/achievements";
 import { gameFontStyle } from "../gameFont";
 import { advance, finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
+import { addWear } from "./gmLiving";
 import { fullName } from "./gmPlayers";
 import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
 import { chime } from "./gmSfx";
@@ -246,7 +247,10 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const endLive = (g: GameState) => {
     if (!live) return;
     if (!live.game.result) {
-      if (live.side === null) recordResult(career, live.game, finishGame(g));
+      if (live.side === null) {
+        if (g.heat) addWear(career, g.heat.hits);
+        recordResult(career, live.game, finishGame(g));
+      }
       else finishLiveGame(career, live.game, g);
     }
     setLive(null);

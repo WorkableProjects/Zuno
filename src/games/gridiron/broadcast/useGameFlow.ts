@@ -24,7 +24,7 @@ import { getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook"
 import { buildNextScript } from "../gmPlayScript";
 import { chime, crowd, hit, horn, sting, whistle, whoosh } from "../gmSfx";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
-import { eventItem, eventsFor, finalEvent, rulingEvent, timeoutEvent } from "./bugEvents";
+import { eventItem, eventsFor, finalEvent, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
 import { afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
@@ -90,6 +90,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const roll = hashSeed(g.seed, "kickoff time") % 100;
     return game.round === "BOWL" ? "dusk" : game.round ? (roll < 45 ? "dusk" : "night") : roll < 55 ? "day" : roll < 70 ? "dusk" : "night";
   }, [g, game.round]);
+  const heats = useRef(new Map<PlayRecord, Snap["heat"]>());
   const reels = useRef(new Map<PlayRecord, Film>());
   const [reel, setReel] = useState<{ film: Film | null; of: PlayRecord | null }>({ film: null, of: null });
   const [cheer, setCheer] = useState<{ key: number; level: number } | undefined>();
@@ -310,6 +311,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       const s = snap?.script ?? buildNextScript(r.spec, lastScript.current && { spec: lastScript.current.r.spec, script: lastScript.current.s });
       if (snap?.script) films.current.set(r, s);
       if (snap?.film) keepReel(r, snap.film);
+      if (snap?.heat.length) heats.current.set(r, snap.heat);
       lastScript.current = { s, r };
       recRef.current = r;
       setHasReplay(true);
@@ -486,6 +488,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       const side = r.poss;
       items0.push({ ...eventItem(rulingEvent("Changed by the booth", r.booth.words, side), speed), ms: 3400 / pace });
     }
+    for (const h of (heats.current.get(r) ?? []).slice(0, 1)) {
+      const p = g.players[h.playerId];
+      if (!p) continue;
+      items0.push({ ...eventItem(takeoverEvent(h.kind === "earn", `${p.first} ${p.last}`, h.name, h.kind === "earn" ? h.text : `${h.name} is over. ${h.text}`, p.teamId === g.home.id ? 0 : 1), speed), ms: 3000 / pace });
+    }
+    heats.current.delete(r);
     const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film });
     memory.current = out.memory;
     const items = [...items0, ...events.map((e) => eventItem(e, speed)), ...out.items];

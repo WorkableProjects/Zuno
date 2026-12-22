@@ -4,8 +4,10 @@
  */
 import { nextBallY } from "./gmBall";
 import { runPlay, step, type GameState, type PlayRecord, type StepInput } from "./gmEngine";
+import { hot, warm } from "./gmHot";
 import { noSnap, snapInput, type SnapPlan } from "./gmSnap";
 import type { OffCall, PlayScript, PlaySpec } from "./gmTypes";
+import type { TakeoverEvent } from "./sim/abilities/takeover";
 import type { PlayRoom } from "./sim/client";
 import { toScript } from "./sim/log/script";
 import type { PlayPlan } from "./sim/plan/types";
@@ -19,6 +21,8 @@ export interface Snap {
   /** The same thing for the flat view. */
   script: PlayScript | null;
   played: Played | null;
+  /** Takeovers this snap switched on or off. */
+  heat: TakeoverEvent[];
 }
 export type Call = { id: string; name: string; call: OffCall };
 
@@ -51,7 +55,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
   const look = resolve(shadow(g), input, play);
   if (!look || noSnap(look)) return null;
   look.spec.ballY = nextBallY(o.prev, look.spec);
-  const snap = snapInput(g, look.spec, o.week, o.takeovers);
+  const snap = snapInput(g, look.spec, o.week, hot(g));
   if (!snap) return null;
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
 }
@@ -78,10 +82,9 @@ export interface Options {
   room: PlayRoom;
   week: number;
   prev: { spec: PlaySpec; script: PlayScript } | null;
-  takeovers?: Record<number, string | null>;
 }
 export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead): Promise<Snap> {
-  const plain = (): Snap => ({ rec: resolve(g, input, play), film: null, script: null, played: null });
+  const plain = (): Snap => ({ rec: resolve(g, input, play), film: null, script: null, played: null, heat: [] });
   if (g.review || o.room.broken) return plain();
   let ready: Ready | null;
   try {
@@ -93,7 +96,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   const { snap, played } = ready;
   const spec = ready.look.spec;
   const rec = resolve(g, { ...decided(spec, input), forced: played.result }, play);
-  if (!rec) return { rec, film: null, script: null, played: null };
+  if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
   rec.spec.ballY = spec.ballY;
   const f = played.result;
   const dir = rec.spec.dir;
@@ -103,7 +106,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   const sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
   const plan: PlayPlan = snap.plan;
   return {
-    rec, played,
+    rec, played, heat: warm(g, rec, played),
     film: { key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };

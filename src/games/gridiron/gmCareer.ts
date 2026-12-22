@@ -4,7 +4,7 @@
  */
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
 import { finishGame, simulateGame, type GameState } from "./gmEngine";
-import { addNews, endHoldout, ensureLiving, livingAfterResult, livingCamp, livingDraftDay, livingMoved, livingNewSeason, livingSeasonEnd, livingUndrafted, livingWeekEnd } from "./gmLiving";
+import { addNews, addWear, endHoldout, ensureLiving, livingAfterResult, livingCamp, livingDraftDay, livingMoved, livingNewSeason, livingSeasonEnd, livingUndrafted, livingWeekEnd } from "./gmLiving";
 import {
   autoDepth, buildSchedule, computeStandings, DEFAULT_TEAMS, divisionOrder, generateLeague, makeCoach, pct, playoffSeeds, rankTeams, recordText, teamPlayers, teamRating, type TeamSeed,
 } from "./gmLeague";
@@ -493,6 +493,7 @@ export function simWeek(c: Career, skipUser = false) {
 }
 
 export function finishLiveGame(c: Career, g: ScheduledGame, state: GameState) {
+  if (state.heat) addWear(c, state.heat.hits);
   recordResult(c, g, finishGame(state));
 }
 

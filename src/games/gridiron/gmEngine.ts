@@ -6,6 +6,7 @@
 import { defName, playName, type Situation } from "./gmPlaybook";
 import { winProb } from "./gmLeague";
 import { emptyStats, ovr, shortName } from "./gmPlayers";
+import type { Heat } from "./gmHot";
 import { describePlay } from "./gmPlayText";
 import { clamp, hashSeed } from "./gmRandom";
 import type { PlayResult } from "./sim/play/result";
@@ -145,6 +146,8 @@ export interface GameState {
   /** Habits of each staff, when the league keeps them. */
   tendencies?: [Tendencies | undefined, Tendencies | undefined];
   safetyKick: boolean;
+  /** Watched games: takeovers in progress and the hits each player has taken. */
+  heat?: Heat;
   log: string[];
 }
 

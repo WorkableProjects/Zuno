@@ -106,5 +106,7 @@ export function finalEvent(seen: Seen, v: View): BugEvent {
 }
 
 export const timeoutEvent = (side: 0 | 1, left: number, v: View): BugEvent => ({ kind: "timeout", size: "inline", side, title: `${v.teams[side].abbr} timeout`, detail: left === 0 ? "none left" : `${left} left` });
+/** A star catching fire, or cooling off. */
+export const takeoverEvent = (on: boolean, player: string, name: string, text: string, side: 0 | 1): BugEvent => ({ kind: "ruling", size: "panel", side, title: on ? `${player}: ${name}` : `${player} cools off`, detail: text });
 export const rulingEvent = (title: string, text: string, side: 0 | 1): BugEvent => ({ kind: "ruling", size: "panel", side, title, detail: text });
 
