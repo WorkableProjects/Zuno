@@ -1,6 +1,6 @@
 /** Where every screen lives. A route is a screen id with an optional argument after a colon, such as "recap:2027". */
-export type Section = "gameday" | "week" | "roster" | "league" | "coach";
-export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"]];
+export type Section = "gameday" | "week" | "roster" | "league" | "coach" | "god";
+export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"], ["god", "God"]];
 
 export interface ScreenDef { section: Section; title: string; /** Shorter label for the sub-navigation. */ nav?: string; hidden?: boolean }
 export const SCREENS: Record<string, ScreenDef> = {
@@ -32,6 +32,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   staff: { section: "coach", title: "Staff", nav: "Staff" },
   playbook: { section: "coach", title: "Playbook", nav: "Playbook" },
   rules: { section: "coach", title: "Rules and options", nav: "Rules" },
+  god: { section: "god", title: "God Mode", nav: "God Mode" },
 };
 /** Names used before the rewrite, kept so nothing that still asks for them lands on a blank screen. */
 const OLD: Record<string, string> = { hub: "gameday", cap: "contracts", standings: "league" };

@@ -15,6 +15,9 @@ import { GrowthPanel } from "./Roster";
 import { Talks } from "./Talks";
 import { teamVars } from "./theme";
 import { useGm } from "../screens/ui";
+import { applyEdit, become } from "../gmGod";
+import { POSITIONS } from "../gmTypes";
+import { Field, Sheet } from "./parts";
 
 type Tab = "overview" | "personality" | "growth" | "abilities" | "stats";
 const TABS: Array<[Tab, string]> = [["overview", "Overview"], ["personality", "Personality"], ["growth", "Growth"], ["abilities", "Abilities"], ["stats", "Stats and film"]];
@@ -28,9 +31,10 @@ export function PlayerPage({ id, onClose }: { id: number; onClose: () => void })
 }
 
 function Page({ p, onClose }: { p: Player; onClose: () => void }) {
-  const { c } = useGm();
+  const { c, update } = useGm();
   const { origin } = useShell();
   const [tab, setTab] = useState<Tab>("overview");
+  const [editOpen, setEditOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   const team = p.teamId !== null ? c.teams[p.teamId] : null;
   const mine = p.teamId === c.userTeam;
@@ -59,6 +63,12 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
 
   const feel = moodOf(c, p);
   const fit = team ? schemeFit(p, team.offScheme, team.defBase) : 0;
+  const applyPlayerEdit = (id: number, patch: Record<string, unknown>) => {
+    const r = applyEdit(c, { op: "player.set", id, patch: patch as never });
+    if (!r.ok) return;
+    become(c, r.career);
+    update("Player edited");
+  };
   const facts: Array<[string, string]> = [
     ["Age", `${p.age}`], ["Height", heightText(heightOf(p))], ["Weight", `${weightOf(p)} lb`],
     ["Experience", p.yrs === 0 ? "Rookie" : plural(p.yrs, "year")], ["College", p.college], ["Drafted", p.draft ? `${p.draft.year}, round ${p.draft.round}, #${p.draft.pick}` : "Undrafted"],
@@ -76,6 +86,7 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </div>
         <div className="gx-pp-ovr"><strong><Roll value={ovr(p)} /></strong><span>Overall</span><span className="gx-pp-dev">{p.dev === "Normal" ? "Normal development" : `${p.dev} development`}</span>{team && fit !== 0 && <span>Scheme fit <Delta v={fit} /></span>}</div>
+        {c.god?.on && <Btn className="gx-pp-god" small onClick={() => setEditOpen(true)}>Edit</Btn>}
         <button type="button" className="gx-x" onClick={onClose} aria-label="Close player"><X size={22} aria-hidden="true" /></button>
       </header>
       <div className="gx-pp-tabs" role="tablist" aria-label={`${fullName(p)} pages`}>
@@ -88,6 +99,16 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
         {tab === "abilities" && <Abilities p={p} />}
         {tab === "stats" && <Stats p={p} />}
       </div>
+      {editOpen && <Sheet title={`Edit ${fullName(p)}`} onClose={() => setEditOpen(false)}>
+        <div className="gx-god-grid">
+          <Field label="First name"><input defaultValue={p.first} onBlur={(e) => applyPlayerEdit(p.id, { first: e.target.value })} /></Field>
+          <Field label="Last name"><input defaultValue={p.last} onBlur={(e) => applyPlayerEdit(p.id, { last: e.target.value })} /></Field>
+          <Field label="Position"><select defaultValue={p.pos} onChange={(e) => applyPlayerEdit(p.id, { pos: e.target.value })}>{POSITIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Age"><input type="number" min={18} max={50} defaultValue={p.age} onBlur={(e) => applyPlayerEdit(p.id, { age: Number(e.target.value) })} /></Field>
+          <Field label="Jersey number"><input type="number" min={0} max={99} defaultValue={p.num} onBlur={(e) => applyPlayerEdit(p.id, { num: Number(e.target.value) })} /></Field>
+          <Field label="Morale"><input type="number" min={0} max={100} defaultValue={p.morale} onBlur={(e) => applyPlayerEdit(p.id, { morale: Number(e.target.value) })} /></Field>
+        </div>
+      </Sheet>}
     </div>
   );
 }

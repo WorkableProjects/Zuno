@@ -1,0 +1,31 @@
+.gx-god { max-width: 1180px; }
+.gx-god-tabs { display:flex; gap:4px; margin:12px 0; border-bottom:1px solid var(--gx-line); overflow-x:auto; }
+.gx-god-tabs button { border:0; border-bottom:2px solid transparent; background:none; color:var(--gx-muted); padding:10px 14px; font-weight:700; white-space:nowrap; }
+.gx-god-tabs button[aria-selected="true"] { color:var(--gx-text); border-bottom-color:var(--gx-team); }
+.gx-god-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+.gx-god-mark { display:inline-block; border:1px solid var(--gx-line); color:var(--gx-text); padding:3px 7px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.gx-god-layout { display:grid; grid-template-columns:minmax(220px,.8fr) minmax(420px,1.7fr); gap:12px; align-items:start; }
+.gx-god-list, .gx-god-editor { min-width:0; }
+.gx-god-filters { display:grid; grid-template-columns:1fr 180px; gap:8px; }
+.gx-god-player-list { max-height:520px; overflow:auto; display:grid; }
+.gx-god-player-list button { display:flex; justify-content:space-between; align-items:center; min-height:58px; border:0; border-bottom:1px solid var(--gx-line); background:transparent; color:var(--gx-text); text-align:left; }
+.gx-god-player-list button[aria-selected="true"] { background:var(--gx-subtle); }
+.gx-god-player-list button span { display:grid; }
+.gx-god-player-list button i { color:var(--gx-muted); font-style:normal; font-size:12px; }
+.gx-god-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.gx-god-ratings { grid-template-columns:repeat(4,minmax(0,1fr)); margin:12px 0; }
+.gx-god-check { display:flex; align-items:center; gap:8px; min-height:42px; }
+.gx-god .gx-slab { margin:0; }
+.gx-god .gx-god-layout + .gx-verdict { margin-top:8px; }
+
+@media (max-width:700px) {
+  .gx-god-layout { grid-template-columns:1fr; }
+  .gx-god-player-list { max-height:280px; }
+  .gx-god-filters, .gx-god-grid { grid-template-columns:1fr 1fr; }
+  .gx-god-ratings { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:390px) {
+  .gx-god-filters, .gx-god-grid, .gx-god-ratings { grid-template-columns:1fr; }
+  .gx-god-tabs button { padding-inline:10px; }
+  .gx-god-actions .gx-btn { flex:1 1 auto; }
+}
