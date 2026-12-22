@@ -7,6 +7,9 @@ import {
   type CustomDefPlay, type CustomOffPlay, type CustomPlay,
 } from "../src/games/gridiron/gmCustomPlays";
 import { DEF_CATALOG, OFF_CATALOG, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
+import { createGame, nextDecision, runPlay as runSnap, step } from "../src/games/gridiron/gmEngine";
+import { generateLeague } from "../src/games/gridiron/gmLeague";
+import { snapInput } from "../src/games/gridiron/gmSnap";
 import { MOTION_NAMES, addExchange, addFake, addLateral, addPoint, adviceFor, blockJob, endWith, giveRoutes, holderOf, moveDef, moveMan, ptsOf, reform, removeExchange, repair, setDefJob, setExchange, setJob, setMotion, setPts, setReads, setRoute, setSnap } from "../src/games/gridiron/plays/editPlan";
 import { planOf } from "../src/games/gridiron/plays/pickList";
 import { readPlan } from "../src/games/gridiron/plays/planData";
@@ -202,6 +205,23 @@ describe("keeping plays", () => {
   });
   it("copies built-in and trick plays", () => {
     for (const p of [...OFF_CATALOG, ...TRICK_CATALOG, ...DEF_CATALOG]) expect(createCustomPlay([], draftFromBuiltIn(p.id)!).ok, p.id).toBe(true);
+  });
+});
+
+describe("a drawn play in a real game", () => {
+  it("reaches the physics with its own plan, on both sides of the ball", () => {
+    const L = generateLeague(42);
+    const g = createGame({ home: L.teams[3], away: L.teams[4], players: L.players, seed: 77 });
+    for (let k = 0; k < 50 && nextDecision(g).kind !== "play"; k++) step(g);
+    const off = customToOffDef(make({ ...newCustomPlayDraft("offense"), name: "Lucky Flicker", plan: fleaFlicker() }).play as CustomOffPlay);
+    const def = customToDefDef(make({ ...newCustomPlayDraft("defense"), name: "Drawn D" }).play as CustomDefPlay);
+    const rec = runSnap(g, { id: off.id, name: off.name, call: off.call }, { def: def.call })!;
+    expect((rec.spec.off as typeof off.call).plan).toEqual(off.call.plan);
+    expect((rec.spec.def as typeof def.call).plan).toEqual(def.call.plan);
+    const made = snapInput(g, rec.spec, 1);
+    expect(made?.plan?.id).toBe(off.id);
+    expect(made?.plan?.exchanges).toEqual(off.call.plan!.exchanges);
+    expect(made?.def?.players.filter((p) => p.job.do === "rush").length).toBe(def.call.plan!.players.filter((p) => p.job.do === "rush").length);
   });
 });
 
