@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_RULES, RULE_PRESETS, rulesPreset, validateRules, type GameRules } from "../gmRules";
 import { Btn, Choice, Slab, Title } from "./parts";
 import { useGm } from "../screens/ui";
+import { gmUi } from "../gmUiSfx";
 import "./rules.css";
 
 const fieldKeys = (Object.keys(DEFAULT_RULES) as Array<keyof GameRules>).filter((key) => key !== "runningClock" && key !== "overtime" && key !== "penaltyProfile" && key !== "injuryFrequency");
@@ -21,7 +22,7 @@ function ToggleRow({ label, checked, onChange }: { label: string; checked: boole
 }
 
 function Section({ title, changed, onReset, children }: { title: string; changed: boolean; onReset: () => void; children: ReactNode }) {
-  return <Slab title={<>{title}{changed && <span className="gr-changed">Changed</span>}</>} aside={<Btn small look="quiet" onClick={onReset}>Reset section</Btn>}><div className="gr-rule-grid">{children}</div></Slab>;
+  return <Slab title={<>{title}{changed && <span className="gr-changed">Changed</span>}</>} aside={<Btn small look="quiet" onClick={() => { onReset(); gmUi("confirm"); }}>Reset section</Btn>}><div className="gr-rule-grid">{children}</div></Slab>;
 }
 
 export function RulesEditor({ rules, onChange }: { rules: GameRules; onChange: (rules: GameRules) => void }) {
@@ -42,8 +43,8 @@ export function RulesEditor({ rules, onChange }: { rules: GameRules; onChange: (
   return (
     <div className="gr-rules">
       <div className="gr-rules-toolbar">
-        <label><span>Preset</span><select value={preset} onChange={(e) => { setPreset(e.target.value); onChange(rulesPreset(e.target.value, rules)); }}>{Object.keys(RULE_PRESETS).map((name) => <option key={name}>{name}</option>)}</select></label>
-        <Btn look="quiet" onClick={() => onChange(validateRules())}>Reset overall</Btn>
+        <label><span>Preset</span><select value={preset} onChange={(e) => { setPreset(e.target.value); onChange(rulesPreset(e.target.value, rules)); gmUi("confirm"); }}>{Object.keys(RULE_PRESETS).map((name) => <option key={name}>{name}</option>)}</select></label>
+        <Btn look="quiet" onClick={() => { onChange(validateRules()); gmUi("save"); }}>Reset overall</Btn>
       </div>
       {sections.map((section) => (
         <Section key={section.title} title={section.title} changed={section.keys.some((key) => rules[key] !== DEFAULT_RULES[key])} onReset={() => reset(section.keys)}>

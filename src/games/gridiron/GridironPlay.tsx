@@ -79,7 +79,10 @@ function exportCareer(c: Career): string {
 export function GridironPlay({ file, onExit }: Props) {
   const [career, setCareer] = useState<Career | null>(null);
   // Everything pressed in here sounds like a football building, not like the launcher.
-  useEffect(() => registerSfxSet(gmUiSet), []);
+  useEffect(() => {
+    const unregister = registerSfxSet(gmUiSet);
+    return () => unregister();
+  }, []);
   return (
     <div className="gr-app" style={gameFontStyle("gridiron")}>
       {career

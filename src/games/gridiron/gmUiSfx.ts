@@ -285,8 +285,17 @@ export function renderGmUi(ac: BaseAudioContext, name: GmUi, gain = 1): void {
 // ---------------------------------------------------------------------------
 // Standing in for Zuno
 
-/** The soundboard is people in the room playing sounds at each other, so those stay what they are. */
-const BOARD: Record<BoardId, true> = { airhorn: true, drumroll: true, sadTrombone: true, applause: true, boing: true, rimshot: true, win: true, wrong: true };
+/** A soundboard in a room inside Gridiron is also remapped to the building. */
+const BOARD: Record<BoardId, GmUi> = {
+  airhorn: "badge",
+  drumroll: "advance",
+  sadTrombone: "tradeNo",
+  applause: "award",
+  boing: "blocked",
+  rimshot: "pickIn",
+  win: "title",
+  wrong: "blocked",
+};
 
 /** What each Zuno voice becomes in here. Anything not listed is a press. */
 const FOR: Partial<Record<Sfx, GmUi>> = {
@@ -300,7 +309,7 @@ const CARD = ".gp-card-btn";
 
 /** The cue for a Zuno voice, given the control it came from, or null to leave it alone. */
 export function cueFor(name: Sfx, el?: Element): GmUi | null {
-  if (name in BOARD) return null;
+  if (name in BOARD) return BOARD[name as BoardId];
   // A chat message arriving uses Zuno's "open" with no control behind it, and so does a dialog. A dialog is on the page by then.
   if (name === "open" && !el && !document.querySelector("[role=dialog], dialog[open]")) return "message";
   if (el && (name === "click" || name === "select")) {

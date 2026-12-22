@@ -40,7 +40,7 @@ const control = (is: string[], extra: Record<string, unknown> = {}, attrs: Recor
 
 let on: Record<string, Array<(e: unknown) => void>>;
 let dialogs: number, mutated: () => void;
-let audio: typeof Audio, sfx: typeof Sfx, manager: typeof Manager, ui: typeof Ui, stop: () => void;
+let audio: typeof Audio, sfx: typeof Sfx, manager: typeof Manager, ui: typeof Ui, board: typeof import("../src/lib/soundboard"), stop: () => void;
 const fire = (type: string, e: object) => (on[type] ?? []).forEach((f) => f(e));
 const click = (el: Element) => { fire("click", { target: el }); vi.advanceTimersByTime(30); };
 /** Sources started while `run` happened. */
@@ -64,6 +64,7 @@ beforeEach(async () => {
   sfx = await import("../src/lib/sfx");
   manager = await import("../src/lib/audioManager");
   ui = await import("../src/games/gridiron/gmUiSfx");
+  board = await import("../src/lib/soundboard");
   stop = manager.installAudioManager();
   wait(1000);
 });
@@ -118,8 +119,18 @@ describe("Gridiron's set", () => {
     for (const n of ui.GM_UI_NAMES) { wait(5000); expect(heard(() => ui.gmUi(n)), n).toBeGreaterThan(0); }
     expect(contexts).toBe(1);
   });
-  it("leaves only the soundboard to Zuno", () => {
-    expect(sfx.SFX_NAMES.filter((n) => ui.cueFor(n) === null).sort()).toEqual(["airhorn", "applause", "boing", "drumroll", "rimshot", "sadTrombone", "win", "wrong"]);
+  it("remaps every Zuno voice instead of falling back", () => {
+    expect(sfx.SFX_NAMES.filter((n) => ui.cueFor(n) === null)).toEqual([]);
+  });
+  it("remaps every soundboard cue to the Gridiron palette", () => {
+    for (const n of ["airhorn", "applause", "boing", "drumroll", "rimshot", "sadTrombone", "win", "wrong"] as const) {
+      expect(ui.cueFor(n)).not.toBeNull();
+      expect(ui.GM_UI_NAMES).toContain(ui.cueFor(n));
+    }
+  });
+  it("sends soundboard presses through the Gridiron set instead of a clip", () => {
+    wait(5000);
+    expect(heard(() => board.playBoardSound("airhorn"))).toBeGreaterThan(0);
   });
   it("tells controls apart", () => {
     expect(ui.cueFor("click", control(["button", ".gx-tabs button"]))).toBe("tab");
