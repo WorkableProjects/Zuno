@@ -1,6 +1,6 @@
 # Gridiron GM 3D Improvement Plan V2
 
-**Status:** proposed, nothing built yet.
+**Status:** Phase 0 done. Phase 1 built and measured, waiting for a go or no-go ([results](PHASE_1_RESULTS.md)).
 
 | Read | File | What it covers |
 |---|---|---|
