@@ -755,6 +755,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       situation, offense: offTeam === g.home ? 0 : 1, marks,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
+      waiting: status === "await" && !replaying && !auto,
       covered: 64, minutes: atSeconds(seen) / 60, cheer,
     } : null,
     onLost: () => setFlatOnly(true),
@@ -797,7 +798,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     replaying, hasReplay, time, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, simBlocked, confirmEnd, setConfirmEnd,
-    clock, clockOn, setClockOn, fourthGo, setFourthGo, halftimeOpen, halftimeDone, offPlays, defPlays,
+    clock, clockOn, setClockOn, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,
   };

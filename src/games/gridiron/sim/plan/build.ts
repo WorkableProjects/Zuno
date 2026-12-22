@@ -97,7 +97,7 @@ export function buildPlan(call: OffCall & { playId?: string; label?: string; pla
       const mesh = c === "Toss" ? pt(rbAt.x + side * 3.5, rbAt.y + 0.6) : pt(underCenter ? side * 0.8 : qb.x + side * 0.3, qb.y - (underCenter ? 2.6 : -0.35));
       const first = c === "Counter" ? [pt(rbAt.x - side * 0.55, rbAt.y + 0.5)] : [];
       players[6].job = { do: "carry", pts: [...first, mesh, ...(wide ? [pt(hole * 0.85, -2.6)] : []), aim, pt(aim.x + side * (wide ? 1.2 : 0.2), 5)] };
-      players[0].job = c === "Draw" ? { do: "pass", depth: 6.2 } : { do: "fake", pts: [pt(mesh.x - side * (underCenter ? 0.82 : 0.6), Math.min(qb.y, mesh.y + (underCenter ? 0.75 : 0.35)))] };
+      players[0].job = c === "Draw" ? { do: "pass", depth: 6.2 } : { do: "fake", pts: [pt(mesh.x - side * (underCenter ? 0.74 : 0.6), Math.min(qb.y, mesh.y + (underCenter ? 0.75 : 0.35)))] };
       players[0].next = { do: "fake", pts: [pt(-side * 4, qb.y - 3)] };
       plan.exchanges.push({ kind: c === "Toss" ? "pitch" : "handoff", from: 0, to: 6, at: c === "Draw" ? 0.95 : c === "Toss" ? 0.45 : c === "Counter" ? 0.5 : 0.3 });
       plan.timing = 0;

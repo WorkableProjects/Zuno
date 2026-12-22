@@ -7,6 +7,7 @@ import { defName, playName, type Situation } from "./gmPlaybook";
 import { winProb } from "./gmLeague";
 import { emptyStats, ovr, shortName } from "./gmPlayers";
 import type { Heat } from "./gmHot";
+import { aiTrick, type PastCall, type TrickSit } from "./plays/trickCalls";
 import { describePlay } from "./gmPlayText";
 import { clamp, hashSeed } from "./gmRandom";
 import type { PlayResult } from "./sim/play/result";
@@ -268,6 +269,11 @@ export function nextDecision(g: GameState): Decision {
   return { kind: "play", team: g.poss };
 }
 
+/** What the offense has run today, for setting up trick plays. */
+export const pastCalls = (g: GameState, side: 0 | 1 = g.poss): PastCall[] =>
+  g.plays.filter((r) => r.poss === side && !r.spec.special && r.spec.off && r.spec.outcome.kind !== "penalty").map((r) => ({ id: r.spec.playId, type: r.spec.off!.type, concept: r.spec.off!.concept, yards: r.spec.outcome.yards }));
+export const trickSit = (g: GameState): TrickSit => ({ down: g.down, dist: g.dist, ballOn: g.ballOn, quarter: g.quarter, clock: g.clock, diff: g.score[g.poss] - g.score[other(g.poss)] });
+
 // ---------------------------------------------------------------------------
 // Main step
 
@@ -310,7 +316,8 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   if (canKneelOut(g) || input.off?.type === "kneel") return kneel(g);
   if (spiking) return spike(g);
   // The offense lines up first; the defense answers the formation and personnel it sees, never the call.
-  const mine = input.off ? null : chooseOffense(g, roll);
+  const trick = input.off ? null : aiTrick(roll, trickSit(g), pastCalls(g), teamOf(g, g.poss).plan.aggression);
+  const mine = input.off ? null : trick ? { call: trick, why: "They have earned a surprise." } : chooseOffense(g, roll);
   const off = input.off ?? mine!.call;
   const theirs = input.def ? null : chooseDefense(g, { formation: off.formation, personnel: off.personnel }, roll);
   const def = input.def ?? theirs!.call;
@@ -1033,7 +1040,7 @@ function kickUnits(g: GameState, kicking: 0 | 1, kind: SpecialKind): { off: Play
   return { off: offPlayers, def: defPlayers };
 }
 
-function kickProb(g: GameState, dist: number, kicker: Player | undefined, side: 0 | 1): number {
+export function kickProb(g: GameState, dist: number, kicker: Player | undefined, side: 0 | 1): number {
   return logistic((kickRange(g, side, kicker) - dist) / 4.6);
 }
 
@@ -1256,7 +1263,7 @@ function fieldGoal(g: GameState, why?: string, forced?: PlayResult): PlayRecord 
 const TWO_DEF: DefCallFull = { pkg: "Goal Line", call: "Run D", shell: "Cover 1" };
 const twoChances = new WeakMap<GameState, [number, number]>();
 /** Judged once per team, the first time it comes up. */
-function twoPointChance(g: GameState, k: 0 | 1): number {
+export function twoPointChance(g: GameState, k: 0 | 1): number {
   let c = twoChances.get(g);
   if (!c) twoChances.set(g, (c = [NaN, NaN]));
   if (Number.isNaN(c[k])) {

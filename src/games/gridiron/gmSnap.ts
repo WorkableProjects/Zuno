@@ -9,7 +9,7 @@ import type { GameState, PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
 import { effectsFor, type Situation } from "./sim/abilities/effects";
 import { rate } from "./sim/fast/lineups";
-import { buildDefense, buildPlan, fitToField } from "./sim/plan/build";
+import { buildDefense, buildPlan, readOptions, fitToField } from "./sim/plan/build";
 import { buildKick } from "./sim/plan/kicks";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { Conditions, KickKind, PlayInput, RatingKey, SimPlayer } from "./sim/play/football";
@@ -88,8 +88,9 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
   const t = other === 0 ? g.home : g.away;
   const def = buildDefense(spec.def, plan, roleList(spec.def.pkg, t.defBase), rand);
+  const run = readOptions(plan, def);
   const special = spec.off.type === "kneel" ? "kneel" : spec.off.type === "spike" ? "spike" : undefined;
-  return { input: { ...base, plan, def, special }, plan, def, turn: spec.dir < 0 };
+  return { input: { ...base, plan: run, def, special }, plan: run, def, turn: spec.dir < 0 };
 }
 
 /** Plays that need no film of their own: flags before the snap. */

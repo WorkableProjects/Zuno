@@ -21,6 +21,7 @@ export interface Look3D {
   offense: 0 | 1;
   marks: Mark[];
   routes: boolean;
+  waiting: boolean;
   covered: number;
   minutes: number;
   cheer?: { key: number; level: number };
@@ -69,6 +70,7 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       paused={flat.paused}
       camera={look.camera}
       preset={look.preset}
+      waiting={look.waiting}
       routes={look.routes}
       situation={look.situation}
       offense={look.offense}

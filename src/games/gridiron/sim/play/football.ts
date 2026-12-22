@@ -817,7 +817,7 @@ export class Football extends Stage {
         this.pitch(i, e.to);
         this.moveOn(i);
       }
-    } else if (late >= 0 && (gap < (this.inp.plan.trick ? 1.05 : 1.0) || xz(this.ball.pos, to.com) < 0.92)) {
+    } else if (late >= 0 && (gap < 1.05 || xz(this.ball.pos, to.com) < 1.0)) {
       this.exchDone[n] = true;
       if (e.kind === "fake") {
         this.log("fake", e.to, i);

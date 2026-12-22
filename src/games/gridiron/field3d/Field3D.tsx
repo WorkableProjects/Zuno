@@ -25,6 +25,8 @@ export interface Field3DProps {
   preset?: Preset;
   /** Between plays: show how the last one ended instead of running it again. */
   hold?: boolean;
+  /** Waiting on a call: the camera walks up to the next snap. */
+  waiting?: boolean;
   /** Routes on the grass before the snap. */
   routes: boolean;
   /** Down, distance and lines, or null between plays. */
@@ -134,7 +136,7 @@ export function Field3D(p: Field3DProps) {
       const h = s.canvas.clientHeight || 1;
       const bottom = (q.covered ?? 0) / h;
       // Between plays the camera has already walked up to the next snap.
-      const next = q.hold && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
+      const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
       const shot = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
       if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
