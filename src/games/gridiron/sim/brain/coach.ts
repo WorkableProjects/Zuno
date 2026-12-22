@@ -658,13 +658,21 @@ function scoreDefense(sc: Scene, look: string | null, notes: Notes | null): { sc
   const { table: { nd }, def } = sc;
   const seen = expectOffense(sc, look, notes);
   const scores = def.style.slice();
+  const e = sc.exact ? null : sc.edge;
+  const { cells } = sc.common;
   // Calls that would surprise everybody are left out, unless the offense has become predictable enough to go hunting.
   const usual = look !== null && seen.repeat < 0 ? againstLook(def, sc.book.looks.indexOf(look)).p : null;
   if (usual) for (let d = 0; d < nd; d++) if (usual[d] < 0.015) scores[d] += NEVER;
   for (let k = 0; k < seen.list.length; k++) {
     const w = seen.p[k];
     if (w < 0.05) continue;
-    for (let d = 0; d < nd; d++) if (scores[d] > NEVER / 2) scores[d] -= w * cell(sc, seen.list[k], d);
+    const p = seen.list[k];
+    if (!e) { for (let d = 0; d < nd; d++) if (scores[d] > NEVER / 2) scores[d] -= w * cell(sc, p, d); continue; }
+    // The same as asking `cell` each time, reading straight along the row.
+    for (let d = 0, c = p * nd; d < nd; d++, c++) if (scores[d] > NEVER / 2) {
+      const v = cells[c] + e.v[c];
+      scores[d] -= w * (v === v ? v : cell(sc, p, d));
+    }
   }
   return { scores, seen };
 }
@@ -743,7 +751,7 @@ interface Office {
 }
 /** The latest choice of each kind in a game. */
 export interface Decisions { off?: OffChoice; def?: DefChoice; fourth?: Choice<"go" | "punt" | "fg">; pat?: Choice<"kick" | "two">; timeout?: Choice<"timeout" | "play on">; onside?: Choice<"onside" | "deep">; challenge?: Choice<"challenge" | "accept">; spike?: Choice<"spike" | "play on"> }
-const offices = noteKey<Office>("staff");
+const offices = noteKey<Office>();
 function officeOf(g: GameState): Office {
   let o = offices.get(g);
   if (!o) offices.set(g, (o = { tables: new Map(), edges: [null, null], men: [null, null], script: [null, null], scene: null, shelves: [], teams: [], habits: [], last: {} }));

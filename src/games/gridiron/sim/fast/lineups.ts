@@ -24,7 +24,7 @@ function available(g: LineupGame, p: Player | undefined, teamId: number): p is P
   return !!p && p.teamId === teamId && !p.injury && !p.ps && !p.retired && !g.out.includes(p.id);
 }
 
-const rosters = noteKey<[Player[] | null, Player[] | null]>("rosters");
+const rosters = noteKey<[Player[] | null, Player[] | null]>();
 /** Everybody on one team, found once a game: reading through the whole league takes long. */
 function rosterOf(g: LineupGame, side: Side, teamId: number): Player[] {
   const r = rosters.get(g) ?? rosters.set(g, [null, null]);
@@ -54,7 +54,7 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
 }
 
 interface Cache { ratings: Map<string, { at: number; off?: OffRatings; def?: DefRatings }>; out: number; last: number; units: Map<string, Unit>; bonus: Map<number, number> }
-const caches = noteKey<Cache>("lineups");
+const caches = noteKey<Cache>();
 /** Lineups only change when somebody is hurt, so they are worked out once until then. */
 function cacheOf(g: LineupGame): Cache {
   const out = g.out.length;

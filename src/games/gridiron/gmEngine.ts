@@ -277,7 +277,7 @@ const pastCall = (r: PlayRecord): PastCall => ({ id: r.spec.playId, type: r.spec
 export const pastCalls = (g: GameState, side: 0 | 1 = g.poss): PastCall[] => g.plays.filter((r) => r.poss === side && countsAsCall(r)).map(pastCall);
 /** The same, added up as the game goes. Counted again from the start when a play was taken back. */
 interface Tallies { n: number; last: PlayRecord | null; side: [PastTally, PastTally] }
-const tallies = noteKey<Tallies>("tricks");
+const tallies = noteKey<Tallies>();
 function pastTally(g: GameState): PastTally {
   let t = tallies.get(g);
   if (!t || t.n > g.plays.length || (t.n > 0 && g.plays[t.n - 1] !== t.last)) tallies.set(g, (t = { n: 0, last: null, side: [emptyTally(), emptyTally()] }));
@@ -405,7 +405,7 @@ function runClock(g: GameState, secs: number): boolean {
 // Scrimmage plays
 
 /** The name cards a play carries are the same all game, so every play shares them. */
-const cardsOf = noteKey<Map<number, PlaySpec["offPlayers"][number]>>("cards");
+const cardsOf = noteKey<Map<number, PlaySpec["offPlayers"][number]>>();
 function baseSpec(g: GameState, ctx: Ctx, outcome: PlayOutcome, text: string, los = g.ballOn): PlaySpec {
   const offSide = g.poss;
   const dir = attackDir(g, offSide);
@@ -644,12 +644,21 @@ function snapshotOf(g: GameState): Snapshot {
   return copyOf({ ...rest, playsLen: g.plays.length });
 }
 type Snapshot = Omit<GameState, "home" | "away" | "players" | "plays" | "review"> & { playsLen: number };
+/** Stat lines hold numbers only, so each is copied in one go. */
+function copyRows<T extends object>(rows: T): T {
+  const out = { ...rows };
+  for (const k in out) out[k] = { ...out[k] };
+  return out;
+}
 /** A deep copy of plain data. Several times faster than going through text. */
 function copyOf<T>(v: T): T {
   if (Array.isArray(v)) return v.map(copyOf) as T;
   if (v === null || typeof v !== "object") return v;
   const out = { ...v };
-  for (const k in out) if (typeof out[k] === "object") out[k] = copyOf(out[k]);
+  for (const k in out) {
+    const x = out[k];
+    if (typeof x === "object" && x !== null) out[k] = k === "stats" ? copyRows(x) : copyOf(x);
+  }
   return out;
 }
 
