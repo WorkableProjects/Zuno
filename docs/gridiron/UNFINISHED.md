@@ -29,22 +29,24 @@ Left over from the wave merged in December 2026. "Unchecked" means nobody has lo
 - [ ] Unchecked live: most job mixes, halftime, challenges, late kickoffs, the draft room with computer picks, phone size, controller.
 
 ## Playoffs and Zuno Bowl
-- [ ] On phones, the coin toss captains are partly off screen.
-- [ ] After simulating to halftime, the scorebug says "3rd 15:00".
-- [ ] Raised arms can show a small gap in the mesh.
-- [ ] Never viewed: the round intro and "champions crowned" scenes, and the reduced-motion and flat versions.
+- [ ] On phones, the coin toss captains are partly off screen. Still true of the 3D coin toss at 390px (seen: only one player at the left edge). The flat board CSS was changed but not viewed.
+- [x] After simulating to halftime, the scorebug says "3rd 15:00".
+- [ ] Raised arms can show a small gap in the mesh. Only the crowd sprites were changed, not viewed. Player meshes not checked.
+- [ ] Round intros and "champions crowned" look right at 390px and with reduced motion. Small: at 1280x720 the Wild Card title is tight to the top, and on phones the Skip button can touch the Zuno Bowl status line. Flat (no 3D) game ceremonies not viewed.
 - [ ] Look again at the 8-team bracket and Championship header on phones after the last style fixes.
-- [ ] The new styles and scenes are not covered by the shell style tests.
+- [ ] The new styles and scenes are only lightly covered by the shell style tests (playoffs.css animation check, crown scene render; no round scene render).
+
+- [ ] Phones: the closed side drawer (.gd-drawer) makes .gd 778px wide, so focusing or scrolling to something can shift the whole game sideways. Probably wants overflow: clip on .gd.
 
 ## Sidelines
 - [ ] Unchecked on screen: turnover, injury, bad-call, late-game and rain reactions, and reduced motion.
 - [ ] Check sidelines and playoff ceremonies together. They were built apart.
 
 ## Play page and home
-- [ ] Unchecked: speed on real phones, keyboard and controller focus.
+- [ ] Unchecked: speed on real phones, keyboard and controller focus. The play page looks right at 390px.
 
 ## Timeouts
-- [ ] Unchecked: the Timeout button at phone size and the controller trigger.
+- [ ] Timeout button at 390px: top right. It stays up over pregame, halftime, ceremony and final screens (says "The game is over."), and covers part of titles and the panels button. Not checked over the play picker or with a controller.
 
 ## Earlier work
 - [ ] Nobody has listened to the new menu sounds and stadium audio.

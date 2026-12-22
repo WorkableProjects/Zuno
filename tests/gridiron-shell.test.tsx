@@ -18,6 +18,7 @@ import { liveAllowed } from "../src/games/gridiron/shell/stillness";
 import { contrast, INK, mix, teamTones, TEXT, TEXT_DIM } from "../src/games/gridiron/shell/theme";
 import { runStaffPlan } from "../src/games/gridiron/shell/Week";
 import { sceneFor } from "../src/games/gridiron/shell/Scenes";
+import { CrownScene, RoundScene } from "../src/games/gridiron/shell/RoundScene";
 import { Ctx } from "../src/games/gridiron/screens/ui";
 import { Mark } from "../src/games/gridiron/shell/parts";
 
@@ -93,6 +94,16 @@ describe("motion", () => {
     expect([d.current!.still, d.current!.ms]).toEqual([true, 2200]);
     d.clear();
   });
+  it("covers playoff round and championship scene styles", () => {
+    const css = readFileSync(new URL("../src/games/gridiron/shell/playoffs.css", import.meta.url), "utf8");
+    expect(css).toContain(".rs.is-BOWL");
+    expect(css).toContain(".rs.is-crown");
+    expect(css).toContain("html[data-motion=\"reduced\"]");
+    expect(css).toContain("@media (max-width: 390px)");
+    const c = make();
+    const html = renderToString(createElement(CrownScene, { d: { champion: 3, year: c.year, score: "31-24", over: 4 }, c, at: (n: number) => n, still: true }));
+    expect(html).not.toMatch(/undefined|NaN|\[object/);
+  });
   it("a newer moment of the same kind replaces the ones still waiting", async () => {
     const d = new Director(store(), () => false);
     void d.play({ id: "z", full: 1500, summary: "" });
@@ -111,7 +122,7 @@ describe("motion", () => {
     for (const s of all) { expect(s.summary).not.toBe(""); expect((s.full >= 1500 && s.full <= 3000) || (s.full >= 5000 && s.full <= 20000), s.id).toBe(true); }
   });
   it("style sheets animate and transition nothing but transform, opacity and flat colour", () => {
-    for (const f of ["shell", "screens", "scenes"]) {
+    for (const f of ["shell", "screens", "scenes", "playoffs"]) {
       const css = readFileSync(new URL(`../src/games/gridiron/shell/${f}.css`, import.meta.url), "utf8");
       for (const m of css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]*\{[^{}]*\})+)[^{}]*\}/g)) for (const d of m[1].matchAll(/([\w-]+)\s*:/g)) expect(["transform", "opacity"], `${f}: ${m[0].slice(0, 60)}`).toContain(d[1]);
       for (const m of css.matchAll(/transition:\s*([^;}]+)/g)) for (const part of m[1].split(/,(?![^(]*\))/)) expect(["transform", "translate", "opacity", "color", "background-color", "border-color", "none"], part).toContain(part.trim().split(/\s/)[0]);
