@@ -1,4 +1,4 @@
-import { getVolume, isMuted, perceptualGain } from "./audio";
+import { getVolume, isMuted, perceptualGain, subscribeMuted } from "./audio";
 
 /**
  * Game and menu sound effects, synthesized live with Web Audio: no files to
@@ -867,6 +867,40 @@ export function openSfxVoice(level = 1, ms = 5000): { ac: BaseAudioContext; out:
     window.setTimeout(() => out.disconnect(), ms);
     lastAny = performance.now();
     return { ac: b.ac, out };
+  } catch {
+    return null;
+  }
+}
+
+/** A sustained voice: `out` follows the volume, mute and the sfx switch as they change, until `stop` is called. */
+export interface SfxBed {
+  ac: BaseAudioContext;
+  out: GainNode;
+  stop: () => void;
+}
+/**
+ * Like openSfxVoice, for sounds with no fixed length (Gridiron's stadium bed). The caller owns it: fade your own
+ * nodes first, then `stop` lets go of the listeners and the bus. Null when sound is off or not unlocked yet.
+ */
+export function openSfxBed(level = 1): SfxBed | null {
+  const loud = () => (!sfxOn || isMuted() ? 0 : level * perceptualGain(getVolume()));
+  if (loud() <= 0) return null;
+  const b = getBus();
+  if (!b || b.ac.state !== "running") return null;
+  try {
+    const out = b.ac.createGain();
+    out.gain.value = loud();
+    out.connect(b.input);
+    const follow = () => void out.gain.setTargetAtTime(loud(), b.ac.currentTime, 0.05);
+    const off = [subscribeSfx(follow), subscribeMuted(follow)];
+    return {
+      ac: b.ac,
+      out,
+      stop: () => {
+        off.forEach((f) => f());
+        out.disconnect();
+      },
+    };
   } catch {
     return null;
   }
