@@ -1,22 +1,43 @@
-/** Phase 1 physics proof: pick a scene, watch it, scrub it. The play is worked out in a worker first and only played back here. */
+/** Test bed for the physics and the stadium: pick a play, a team, the weather and a camera. The play is worked out in a worker first and only played back here. */
 import "./lab.css";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import ballUrl from "../field3d/models/american-football.glb?url";
 import playerUrl from "../field3d/models/gridiron-player.glb?url";
 import { PlayerView, type TeamLook } from "../field3d/playerView";
-import { makeTurf } from "../field3d/turf";
+import { bestAngle, project, shotAt, trackOf, type CameraKind, type Preset, type ReplayAngle, type Shot, type Track } from "../field3d/cameras";
+import type { Quality, TimeOfDay } from "../field3d/look";
+import { readable, rng } from "../field3d/look";
+import { StadiumStage, type Spot } from "../field3d/menuStage";
+import { FieldStage } from "../field3d/stage";
+import { weatherFor, type Sky } from "../field3d/weather";
+import { DEFAULT_TEAMS } from "../gmLeague";
+import type { LogoSpec, Team } from "../gmTypes";
 import { frameSize, PART_FLOATS, type PlayLogEvent } from "../sim/log/playlog";
 import { PART_COUNT } from "../sim/physics/body";
 import { SCENES, type SceneInfo } from "../sim/physics/scenes";
 import type { SimFailure, SimReply, SimRequest } from "../sim/worker";
 
-const LOOKS: TeamLook[] = [
-  { jersey: "#1E3A5F", pants: "#D8DAD4", helmet: "#1E3A5F", stripe: "#D8DAD4", number: "#F2F3EF" },
-  { jersey: "#E9EAE5", pants: "#7A2B2B", helmet: "#7A2B2B", stripe: "#E9EAE5", number: "#7A2B2B" },
-];
+type LabTeam = Pick<Team, "id" | "city" | "name" | "abbr" | "colors" | "logo" | "market" | "dome">;
+const DOMES = ["ATL", "DET", "MIN", "NO", "IND", "LV", "ARI", "HOU", "DAL", "LAS", "LAT"];
+const BIG = ["NYE", "NYK", "LAS", "LAT", "DAL", "CHI", "PHI", "HOU", "SF", "WAS", "MIA", "ATL"];
+const LITTLE = ["GB", "BUF", "JAX", "CAR", "NO", "CIN", "KC", "TEN"];
+const SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", "hex", "star", "bolt"];
+const TEAMS: LabTeam[] = DEFAULT_TEAMS.map((t, id) => {
+  const words = t.name.split(" ");
+  return {
+    ...t, id, logo: { shape: SHAPES[Math.floor(rng(id + 40)() * 6)], glyph: words.length > 1 ? words.map((w) => w[0]).join("") : t.name[0] },
+    market: BIG.includes(t.abbr) ? "Large" : LITTLE.includes(t.abbr) ? "Small" : "Medium", dome: DOMES.includes(t.abbr),
+  };
+});
+const lookOf = (t: LabTeam, away: boolean): TeamLook => {
+  const [a, b] = t.colors;
+  return away
+    ? { jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
+    : { jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
+};
 const SPEEDS: Array<[string, number]> = [["Full speed", 1], ["Half", 0.5], ["Quarter", 0.25]];
-const CAMERAS = { side: "Sideline", behind: "Behind", above: "Above" } as const;
+const CAMERAS = { behind: "Behind", sideline: "Broadcast", all22: "All 22", kickoff: "Kickoff", orbit: "Orbit", replay: "Best replay" } as const;
 type Cam = keyof typeof CAMERAS;
 
 const root = document.getElementById("lab")!;
@@ -29,7 +50,9 @@ root.innerHTML = `
       <label class="time"><input type="range" min="0" max="1" step="0.001" value="0" aria-label="Time in the play" /><output>0.00 s</output></label>
       <div class="pick" data-pick="speed" role="group" aria-label="Speed"></div>
       <div class="pick" data-pick="cam" role="group" aria-label="Camera"></div>
+      <button data-act="cheer">Cheer</button>
       <button data-act="bodies" aria-pressed="false">Physics bodies</button></div>
+    <div class="row picks"></div>
     <p class="facts"></p>
   </section>`;
 const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
@@ -39,24 +62,28 @@ const clock = $<HTMLOutputElement>("output");
 const say = $<HTMLElement>(".say");
 
 // ---------- 3D ----------
-const gl = new THREE.WebGLRenderer({ canvas, antialias: true });
-gl.shadowMap.enabled = true;
-gl.toneMapping = THREE.NeutralToneMapping;
-const world = new THREE.Scene();
-world.background = new THREE.Color("#B9C4C4");
-world.fog = new THREE.Fog("#B9C4C4", 45, 110);
-world.add(new THREE.HemisphereLight("#F3F6F2", "#47603F", 1.5));
-const sun = new THREE.DirectionalLight("#FFF6E4", 2.6);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 60 });
-sun.shadow.normalBias = 0.03;
-world.add(sun, sun.target, makeTurf());
-const eye = new THREE.PerspectiveCamera(32, 1, 0.1, 300);
+let home = TEAMS[19];
+let away = TEAMS[13];
+let sky: Sky = "clear";
+let time: TimeOfDay = "night";
+let quality: Quality | "auto" = "high";
+let wear = 0.3;
+let dome: boolean | null = null;
+let spot: Spot | "" = "";
+let preset: Preset = "standard";
+const forced = new URLSearchParams(location.search);
+if (forced.has("quality")) quality = forced.get("quality") as Quality;
+const hasDome = () => dome ?? home.dome;
+const setup = () => ({ home, away, dome: hasDome(), seed: home.id, timeOfDay: time, weather: weatherFor(sky, home.id, hasDome()), quality, wear });
+const stage = new FieldStage(canvas, { ...setup(), onLost: () => (say.textContent = "The graphics were interrupted. They come back by themselves.") });
+stage.onRestored = () => (say.textContent = "");
+/** The menu backdrop runs on its own canvas, the way the game will use it. */
+let menu: StadiumStage | null = null;
+let free: Shot | null = null;
 const loader = new GLTFLoader();
 const models = Promise.all([loader.loadAsync(playerUrl), loader.loadAsync(ballUrl)]);
 const ball = new THREE.Group();
-world.add(ball);
+stage.add(ball);
 void models.then(([, b]) => {
   b.scene.traverse((o) => (o.castShadow = true));
   ball.add(b.scene);
@@ -66,16 +93,16 @@ void models.then(([, b]) => {
 let scene: SceneInfo["id"] = "run";
 let seed = 1;
 let speed = 1;
-let cam: Cam = "side";
+let cam: Cam = "behind";
 let playing = true;
 let bodies = false;
 let now = 0;
 let shown: SimReply | null = null;
 let views: PlayerView[] = [];
 let asked = 0;
-let orbit = { yaw: 0, pitch: 0, zoom: 1 };
-const focus = new THREE.Vector3();
-let snap = true;
+let orbit = { yaw: 0.35, pitch: 0.2, zoom: 1 };
+let track: Track | null = null;
+let angle: ReplayAngle | null = null;
 
 const worker = new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" });
 const ask = () => {
@@ -97,19 +124,86 @@ worker.onmessage = async (e: MessageEvent<SimReply | SimFailure>) => {
   const [p] = await models;
   if (got.id !== asked) return;
   shown = got;
-  for (const v of views) world.remove(v.group);
-  views = shown.log.players.map((info) => new PlayerView(p.scene, info, LOOKS[info.team], String(info.team)));
-  for (const v of views) {
-    v.bodies(bodies);
-    world.add(v.group);
-  }
+  track = trackOf(shown.log);
+  angle = bestAngle(track);
+  orbit = { yaw: 0.35, pitch: 0.2, zoom: 1 };
+  dress(p.scene);
+  situation();
   now = 0;
-  snap = true;
   playing = true;
   slider.max = String((shown.log.frames - 1) / shown.log.hz);
   facts();
   paint();
 };
+
+/** Down, distance and player marks, made up from where the play starts. */
+function situation() {
+  if (!track || !shown) return;
+  const [x, , z] = track.ball;
+  stage.setSituation({ losX: x, firstX: x + track.dir * 9.144, dir: track.dir, ballZ: z, down: 1, dist: 10, playClock: 12, color: home.colors[0] });
+  const offense = shown.log.players.flatMap((p, i) => (p.team === 0 ? [i] : []));
+  const far = offense.filter((i) => [81, 10, 17, 18, 19].includes(shown!.log.players[i].num));
+  stage.setMarks([{ index: offense[offense.length - 1], kind: "star" }, ...far.map((index, n) => ({ index, kind: "receiver" as const, label: "XYABR"[n] }))], (i) => views[i]?.at ?? null);
+}
+/** Rearranges the 22 of the last play into a still formation, to judge the live camera. `dir` -1 drives the other way. */
+function formation(dir: 1 | -1 = 1, losYd = 35, ballZ = 26.67) {
+  if (!shown || shown.log.players.length < 22) return;
+  const Y = 0.9144;
+  const spots: Array<[number, number]> = [
+    [-0.6, 16], [-0.9, -3.1], [-0.7, -1.6], [-0.85, 0], [-0.7, 1.6], [-0.9, 3.1], [-0.9, 4.7], [-1.4, 9.5], [-0.6, -15], [-5.2, 2], [-4.6, 0],
+    [7, 15.5], [1, -3.6], [1, -1.2], [1, 1.2], [1, 3.8], [4.6, -2.8], [4.6, 1], [4.8, 4.8], [6, 9], [7, -14.6], [13, 0],
+  ];
+  const { log } = shown;
+  const size = frameSize(22);
+  const q = new THREE.Quaternion();
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  const first = log.data.slice(0, size);
+  for (let f = 0; f < log.frames; f++) {
+    const to = log.data.subarray(f * size, (f + 1) * size);
+    to.set(first);
+    for (let p = 0; p <= 22; p++) {
+      const o = p * PART_COUNT * PART_FLOATS;
+      const [dx, dz] = p < 22 ? spots[p] : [-0.1, 0];
+      const mx = first[o];
+      const mz = first[o + 2];
+      for (let i = 0; i < (p < 22 ? PART_COUNT : 1); i++) {
+        const k = o + i * PART_FLOATS;
+        const x = to[k] - mx;
+        const z = to[k + 2] - mz;
+        to[k] = losYd * Y + dir * (dx * Y + x);
+        to[k + 2] = ballZ * Y + dir * (dz * Y + z);
+        if (p === 22) to[k + 1] = 0.12;
+        if (dir < 0) {
+          q.set(to[k + 3], to[k + 4], to[k + 5], to[k + 6]).premultiply(turn);
+          to.set([q.x, q.y, q.z, q.w], k + 3);
+        }
+      }
+    }
+  }
+  track = trackOf(log, dir);
+  stage.setSituation({ losX: losYd * Y, firstX: (losYd + dir * 10) * Y, dir, ballZ: ballZ * Y, down: 1, dist: 10, playClock: 12, color: home.colors[0] });
+  stage.setMarks([{ index: 9, kind: "star" }, ...[8, 0, 7, 6].map((index, n) => ({ index, kind: "receiver" as const, label: "XYAB"[n] }))], (i) => views[i]?.at ?? null);
+}
+
+/** Puts both teams in their colours. */
+function dress(model: THREE.Object3D) {
+  if (!shown) return;
+  stage.remove(...views.map((v) => v.group));
+  views = shown.log.players.map((info) => new PlayerView(model, info, lookOf(info.team ? away : home, !!info.team), `${info.team ? "a" + away.id : "h" + home.id}`));
+  for (const v of views) {
+    v.bodies(bodies);
+    stage.add(v.group);
+  }
+}
+/** Rebuilds the stadium after a change of team. */
+async function rebuild() {
+  stage.setTeams(home, away, { dome: hasDome(), seed: home.id });
+  stage.setWeather(weatherFor(sky, home.id, hasDome()));
+  menu?.setTeams(home, away, { dome: hasDome(), seed: home.id });
+  dress((await models)[0].scene);
+  situation();
+  paint();
+}
 
 const SAY: Partial<Record<PlayLogEvent["kind"], (e: PlayLogEvent) => string>> = {
   throw: (e) => `Throw, ${Math.round(e.value! * 2.237)} mph`,
@@ -124,9 +218,11 @@ const SAY: Partial<Record<PlayLogEvent["kind"], (e: PlayLogEvent) => string>> = 
 function facts() {
   if (!shown) return;
   const s = shown.log.frames / shown.log.hz;
+  const { calls, triangles } = stage.renderer.info.render;
   $<HTMLElement>(".facts").innerHTML = `
     <span>Physics step <b>${shown.stepMs.toFixed(2)} ms</b> (limit 4)</span>
     <span>Whole play worked out in <b>${(shown.totalMs / 1000).toFixed(2)} s</b> for ${s.toFixed(1)} s of football</span>
+    <span>Drawing <b>${calls}</b> calls, <b>${Math.round(triangles / 1000)}k</b> triangles, <b>${stage.quality}</b> quality</span>
     <span>Seed <b>${seed}</b></span><span>Fingerprint <b>${shown.print}</b></span>
     <span>Models: <a href="https://polyfork.dev/asset/gridiron-player-9d4168">Gridiron Player by Polyfork</a> (recoloured) and <a href="https://vinish.dev/free-3d-models/">American Football by vinish.dev</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>`;
 }
@@ -154,8 +250,8 @@ const marks = [
   group("speed", SPEEDS.map(([l, v]) => [String(v), l]), () => String(speed), (v) => (speed = Number(v))),
   group("cam", Object.entries(CAMERAS), () => cam, (v) => {
     cam = v as Cam;
-    orbit = { yaw: 0, pitch: 0, zoom: 1 };
-    snap = true;
+    free = null;
+    orbit = { yaw: 0.35, pitch: 0.2, zoom: 1 };
   }),
 ];
 function paint() {
@@ -187,6 +283,62 @@ slider.oninput = () => {
   playing = false;
   paint();
 };
+$<HTMLElement>('[data-act="cheer"]').onclick = () => {
+  stage.stadium.cheer(1);
+  menu?.field.stadium.cheer(1);
+  menu?.invalidate();
+};
+
+/** One labelled drop-down. */
+function choose(label: string, items: Array<[string, string]>, get: () => string, set: (v: string) => void) {
+  const l = document.createElement("label");
+  l.textContent = label;
+  const s = document.createElement("select");
+  for (const [v, name] of items) s.add(new Option(name, v));
+  s.value = get();
+  s.onchange = () => set(s.value);
+  l.append(s);
+  $<HTMLElement>(".picks").append(l);
+}
+const names = TEAMS.map((t) => [String(t.id), `${t.city} ${t.name}`] as [string, string]);
+choose("Home", names, () => String(home.id), (v) => ((home = TEAMS[+v]), void rebuild()));
+choose("Away", names, () => String(away.id), (v) => ((away = TEAMS[+v]), void rebuild()));
+choose("Weather", [["clear", "Clear"], ["cloudy", "Cloudy"], ["rain", "Rain"], ["snow", "Snow"], ["fog", "Fog"], ["wind", "Wind"]], () => sky, (v) => {
+  sky = v as Sky;
+  stage.setWeather(weatherFor(sky, home.id, hasDome()));
+  menu?.field.setWeather(weatherFor(sky, home.id, hasDome()));
+  menu?.invalidate();
+});
+choose("Time", [["day", "Day"], ["dusk", "Dusk"], ["night", "Night"]], () => time, (v) => {
+  time = v as TimeOfDay;
+  stage.setTime(time);
+  menu?.field.setTime(time);
+  menu?.invalidate();
+});
+choose("Roof", [["", "As built"], ["1", "Dome"], ["0", "Open"]], () => "", (v) => ((dome = v ? v === "1" : null), void rebuild()));
+choose("Wear", [["0", "New"], ["0.3", "Used"], ["1", "Chewed up"]], () => String(wear), (v) => stage.turf.setWear((wear = +v)));
+choose("Zoom", [["standard", "Standard"], ["wide", "Wide"], ["tight", "Tight"]], () => preset, (v) => (preset = v as Preset));
+choose("Quality", [["auto", "Automatic"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]], () => quality, (v) => stage.setQuality((quality = v as Quality)));
+choose("Menu backdrop", [["", "Off"], ["midfield", "Midfield"], ["tunnel", "Tunnel"], ["locker", "Locker room"], ["high", "Above the bowl"], ["press", "Press box"], ["kickoff", "Fly to kickoff"]], () => spot, (v) => {
+  if (v === "kickoff") void menu?.flyToKickoff();
+  else setSpot(v as Spot);
+});
+function setSpot(v: Spot | "", instant = false) {
+  spot = v;
+  if (!v) {
+    menu?.field.canvas.remove();
+    menu?.dispose();
+    menu = null;
+    canvas.hidden = false;
+    return;
+  }
+  if (menu) return void menu.goTo(v, instant);
+  const c = document.createElement("canvas");
+  canvas.after(c);
+  canvas.hidden = true;
+  menu = new StadiumStage(c, { ...setup(), spot: v });
+}
+
 let drag: [number, number] | null = null;
 canvas.onpointerdown = (e) => {
   drag = [e.clientX, e.clientY];
@@ -194,24 +346,23 @@ canvas.onpointerdown = (e) => {
 };
 canvas.onpointermove = (e) => {
   if (!drag) return;
+  if (cam !== "orbit") {
+    if (cam === "replay" && angle) orbit = { yaw: angle.options.yaw!, pitch: angle.options.pitch!, zoom: 1 };
+    cam = "orbit";
+    paint();
+  }
   orbit.yaw -= (e.clientX - drag[0]) * 0.006;
-  orbit.pitch = Math.min(1.2, Math.max(-0.25, orbit.pitch + (e.clientY - drag[1]) * 0.005));
+  orbit.pitch = Math.min(1.45, Math.max(-0.1, orbit.pitch + (e.clientY - drag[1]) * 0.005));
   drag = [e.clientX, e.clientY];
 };
 canvas.onpointerup = canvas.onpointercancel = () => (drag = null);
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  orbit.zoom = Math.min(3, Math.max(0.35, orbit.zoom * Math.exp(e.deltaY * 0.001)));
+  orbit.zoom = Math.min(6, Math.max(0.35, orbit.zoom * Math.exp(e.deltaY * 0.001)));
 }, { passive: false });
 
-const VIEW: Record<Cam, { yaw: number; pitch: number; far: number }> = {
-  side: { yaw: 0.25, pitch: 0.14, far: 8.5 },
-  behind: { yaw: -1.35, pitch: 0.24, far: 9 },
-  above: { yaw: 0, pitch: 1.35, far: 24 },
-};
-
-function draw() {
-  if (!shown) return;
+function draw(dt: number) {
+  if (!shown || !track || menu) return;
   const { log } = shown;
   const size = frameSize(log.players.length);
   const f = Math.min(log.frames - 1, now * log.hz);
@@ -224,65 +375,70 @@ function draw() {
   ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
   ball.quaternion.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]);
 
-  // Follow the ball where there is one in play, otherwise the middle of everyone.
-  const want = new THREE.Vector3();
-  const withBall = scene !== "block" && scene !== "lines";
-  if (withBall) want.copy(ball.position).setY(0.95);
-  else {
-    for (const v of views) want.add(v.at);
-    want.divideScalar(views.length).setY(0.9);
-  }
-  if (snap) focus.copy(want);
-  else focus.lerp(want, 0.12);
-  snap = false;
-  const base = VIEW[cam];
-  const far = base.far * orbit.zoom * (scene === "lines" ? 1.8 : scene === "catch" ? 1.15 : scene === "block" ? 0.65 : 1) * Math.max(1, 1.25 / eye.aspect);
-  const yaw = base.yaw + orbit.yaw;
-  const pitch = Math.min(1.5, base.pitch + orbit.pitch);
-  eye.position.set(focus.x + Math.sin(yaw) * Math.cos(pitch) * far, focus.y + Math.sin(pitch) * far, focus.z + Math.cos(yaw) * Math.cos(pitch) * far);
-  eye.position.y = Math.max(0.3, eye.position.y);
-  eye.lookAt(focus);
-  sun.target.position.copy(focus);
-  sun.position.set(focus.x + 9, 20, focus.z + 11);
+  const { aspect } = stage;
+  const shot = free ?? (cam === "replay" && angle ? shotAt("orbit", track, now, { ...angle.options, aspect }) : shotAt(cam as CameraKind, track, now, { aspect, ...(cam === "orbit" ? orbit : { zoom: orbit.zoom, preset, bottom: 64 / Math.max(300, canvas.clientHeight) }) }));
 
   let words = "";
-  for (const e of log.events) if (e.t <= now && now - e.t < 0.9) words = SAY[e.kind]?.(e) || words;
+  for (const e of log.events) if (e.t <= now && now - e.t < 0.9) {
+    words = SAY[e.kind]?.(e) || words;
+    if (playing && now - e.t < 0.05) stage.stadium.cheer(e.kind === "catch" ? 0.9 : e.kind === "contact" ? 0.5 : 0.2);
+  }
   say.textContent = words;
   slider.value = String(now);
   clock.textContent = `${now.toFixed(2)} s`;
-  gl.render(world, eye);
+  stage.render(shot, dt);
 }
-
-function fit() {
-  const { clientWidth: w, clientHeight: h } = canvas.parentElement!;
-  gl.setPixelRatio(Math.min(2, devicePixelRatio));
-  gl.setSize(w, h, false);
-  eye.aspect = w / Math.max(1, h);
-  eye.updateProjectionMatrix();
-}
-new ResizeObserver(fit).observe(canvas.parentElement!);
 
 let last = performance.now();
-gl.setAnimationLoop((t) => {
+let told = 0;
+// `?hold` leaves the drawing to the hooks below, so slow test machines are not kept busy.
+if (!forced.has("hold")) stage.renderer.setAnimationLoop((t) => {
   const dt = Math.min(0.1, (t - last) / 1000);
   last = t;
   if (shown && playing) {
     now += dt * speed;
+    if (now > 0.9) stage.fadeMarks();
     if (now >= Number(slider.max)) {
       now = Number(slider.max);
       playing = false;
       paint();
     }
   }
-  draw();
+  draw(dt);
+  if (t - told > 1000) {
+    told = t;
+    facts();
+  }
 });
 
 // For automated checks: jump straight to a scene, seed, time and camera.
 Object.assign(window, {
   lab: {
     show: (s: SceneInfo["id"], n: number) => { scene = s; seed = n; shown = null; ask(); paint(); },
-    seek: (t: number, c?: Cam) => { playing = false; now = t; if (c) cam = c; snap = true; draw(); paint(); },
+    seek: (t: number, c?: Cam) => { playing = false; now = t; free = null; if (c) cam = c; draw(0); paint(); },
     get ready() { return shown; },
+    /** Dress the ground: any of home, away (by abbreviation), sky, time, quality, dome, wear. */
+    set: async (v: { home?: string; away?: string; sky?: Sky; time?: TimeOfDay; quality?: Quality; dome?: boolean | null; wear?: number }) => {
+      const find = (a: string) => TEAMS.find((t) => t.abbr === a)!;
+      if (v.home) home = find(v.home);
+      if (v.away) away = find(v.away);
+      if (v.dome !== undefined) dome = v.dome;
+      sky = v.sky ?? sky;
+      time = v.time ?? time;
+      wear = v.wear ?? wear;
+      if (v.quality) stage.setQuality((quality = v.quality));
+      if (v.home || v.away || v.dome !== undefined) await rebuild();
+      await stage.turf.ready;
+      stage.setTime(time);
+      stage.setWeather(weatherFor(sky, home.id, hasDome()));
+      stage.turf.setWear(wear);
+    },
+    /** Any camera at all, and one drawn picture from it. */
+    look: (s: Shot | null, dt = 0) => { playing = false; free = s; draw(dt); return { ...stage.renderer.info.render, ...stage.renderer.info.memory }; },
+    preset: (p: Preset) => (preset = p),
+    formation, draw, stage, setSpot, project, trackOf, THREE, PlayerView, models,
+    get menu() { return menu; },
+    get track() { return track; },
   },
 });
 paint();

@@ -1,0 +1,269 @@
+/** The crowd: strips of seats drawn many times, each seat with its own person. Tens of thousands of fans in one draw call. */
+import * as THREE from "three";
+import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
+import { rng, type Quality, type StadiumTeam } from "./look";
+import { canvas } from "./paint";
+
+const KINDS = 16;
+const CELL_W = 64;
+const CELL_H = 192;
+/** Metres. A strip starts this far above the step and is this tall, so there is room to stand with arms up. */
+const FROM = 0.3;
+const TALL = 1.75;
+export const SEAT = 0.56;
+
+/** Sixteen people sitting (top row) and the same sixteen on their feet (bottom row). Red is clothes, green skin, blue hair or hat. */
+function people(): THREE.DataTexture {
+  const [c, g] = canvas(KINDS * CELL_W, CELL_H * 2);
+  const r = rng(21);
+  const top = (k: number, s = 1) => `rgb(${Math.round(255 * k * s)},0,0)`;
+  const skin = (s = 1) => `rgb(0,${Math.round(255 * s)},0)`;
+  const hat = (s = 1) => `rgb(0,0,${Math.round(255 * s)})`;
+  const m = CELL_H / TALL;
+  for (let i = 0; i < KINDS; i++) {
+    const wide = 0.92 + r() * 0.22;
+    const tall = (r() - 0.5) * 0.12;
+    const cap = r() < 0.45;
+    const long = r() < 0.3;
+    const lean = (r() - 0.5) * 3;
+    const kind = Math.floor(r() * 5);
+    for (const up of [0, 1]) {
+      const head = up ? 1.6 + tall : 1.18 + tall;
+      g.save();
+      g.beginPath();
+      g.rect(i * CELL_W, up * CELL_H, CELL_W, CELL_H);
+      g.clip();
+      g.translate(i * CELL_W + CELL_W / 2 + lean, (up + 1) * CELL_H + FROM * m);
+      g.scale(m, -m);
+      const line = (pts: Array<[number, number]>, w: number, s: string) => {
+        g.strokeStyle = s;
+        g.lineWidth = w;
+        g.lineCap = g.lineJoin = "round";
+        g.beginPath();
+        pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+        g.stroke();
+      };
+      const s = 0.19 * wide;
+      const neck = head - 0.17;
+      const hip = up ? 0.85 : 0.42;
+      if (up) line([[-0.07, 0.1], [-0.07, hip], [0.07, hip], [0.07, 0.1]], 0.14, top(0.28));
+      // Trunk, darker at the sides.
+      g.fillStyle = top(0.78);
+      g.beginPath();
+      g.moveTo(-s * 0.85, hip - 0.1);
+      g.quadraticCurveTo(-s * 1.05, neck - 0.2, -s, neck - 0.09);
+      g.quadraticCurveTo(0, neck + 0.05, s, neck - 0.09);
+      g.quadraticCurveTo(s * 1.05, neck - 0.2, s * 0.85, hip - 0.1);
+      g.fill();
+      g.fillStyle = top(1);
+      g.fillRect(-s * 0.5, hip - 0.05, s, neck - hip - 0.03);
+      const sh: Array<[number, number]> = [[-s * 0.95, neck - 0.12], [s * 0.95, neck - 0.12]];
+      const armsUp = up && kind < 3;
+      if (armsUp) {
+        const reach = 0.38 + r() * 0.06;
+        line([sh[0], [-0.235, neck + 0.12], [-0.17 - r() * 0.05, neck + reach]], 0.075, top(0.88));
+        line([[-0.18, neck + reach], [-0.18, neck + reach + 0.05]], 0.08, skin(0.95));
+        line([sh[1], [0.235, neck + 0.12], [0.17 + r() * 0.05, neck + reach]], 0.075, top(0.88));
+        line([[0.18, neck + reach], [0.18, neck + reach + 0.05]], 0.08, skin(0.95));
+      } else {
+        line([sh[0], [-0.23, neck - 0.36], [-0.06, neck - 0.42]], 0.08, top(0.62));
+        line([sh[1], [0.23, neck - 0.36], [0.06, neck - 0.4]], 0.08, top(0.62));
+        line([[-0.03, neck - 0.42], [0.03, neck - 0.4]], 0.08, skin(0.85));
+      }
+      // Head.
+      line([[0, neck - 0.03], [0, neck + 0.05]], 0.09, skin(0.7));
+      if (long) {
+        g.fillStyle = hat(0.6);
+        g.beginPath();
+        g.ellipse(0, head - 0.03, 0.115, 0.16, 0, 0, 7);
+        g.fill();
+      }
+      g.fillStyle = skin();
+      g.beginPath();
+      g.ellipse(0, head, 0.085, 0.115, 0, 0, 7);
+      g.fill();
+      g.fillStyle = hat(cap ? 1 : 0.45);
+      g.beginPath();
+      g.ellipse(0, head + 0.035, 0.095, 0.095, 0, 0, Math.PI);
+      g.fill();
+      if (cap) line([[-0.08, head + 0.035], [0.08, head + 0.035]], 0.03, hat(0.7));
+      g.restore();
+    }
+  }
+  const px = g.getImageData(0, 0, c.width, c.height).data;
+  const data = new Uint8Array(px.length);
+  for (let i = 0; i < px.length; i += 4) {
+    const a = px[i + 3] / 255;
+    for (let k = 0; k < 3; k++) data[i + k] = px[i + k] * a;
+    data[i + 3] = px[i + 3];
+  }
+  const t = new THREE.DataTexture(data, c.width, c.height);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+const VERT = /* glsl */ `
+attribute vec4 iPlace; // centre and height of the step
+attribute vec4 iRun;   // along x, along z, length, seats
+attribute vec4 iMore;  // seed, shade, aisle, section (0 home, 1 visitors)
+varying vec2 vSeat;
+flat varying vec4 vMore;
+varying float vH;
+#include <fog_pars_vertex>
+void main() {
+  vec3 along = vec3(iRun.x, 0., iRun.y);
+  vec3 back = vec3(iRun.y, 0., -iRun.x);
+  vec3 at = iPlace.xyz + along * (position.x * iRun.z) + vec3(0., ${FROM.toFixed(2)} + position.y * ${TALL.toFixed(2)}, 0.);
+  // Strips lean away from a camera above them, so people keep some height when seen from the top row.
+  vec3 toCam = normalize(cameraPosition - iPlace.xyz);
+  at -= back * clamp(dot(toCam, back) * 40. + .5, -1., 1.) * clamp(toCam.y * 1.3, 0., 1.) * (position.y - .3) * 1.3;
+  vSeat = vec2((position.x + .5) * iRun.w, position.y);
+  vMore = iMore;
+  vH = position.y;
+  vec4 mvPosition = viewMatrix * vec4(at, 1.);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const FRAG = /* glsl */ `
+uniform sampler2D uPeople;
+uniform vec3 uA, uB, uC, uD, uLight;
+uniform float uTime, uCheer, uFill, uFlash, uHome;
+varying vec2 vSeat;
+flat varying vec4 vMore;
+varying float vH;
+#include <fog_pars_fragment>
+vec4 h4(float n) { return fract(sin(vec4(n, n + 17.31, n + 41.7, n + 73.9) * vec4(12.9898, 78.233, 37.719, 4.581)) * 43758.5453); }
+void main() {
+  float id = floor(vSeat.x);
+  vec2 dx = vec2(dFdx(vSeat.x) / ${KINDS}., dFdx(vSeat.y) * .5), dy = vec2(dFdy(vSeat.x) / ${KINDS}., dFdy(vSeat.y) * .5);
+  float n = mod(vMore.x * 37. + id * 1.37, 971.);
+  vec4 a = h4(n), b = h4(n + 211.);
+  if (a.x > uFill) discard;
+  // Stairs between blocks of seats.
+  if (vMore.z > .5 && id < 2.) discard;
+  float level = clamp(uCheer * 1.15 - .1 + .12 * (b.x - .5), 0., 1.);
+  float up = step(a.y, level * 1.05 + .03);
+  float jump = up * uCheer * .09 * max(0., sin(uTime * (6.5 + 2.5 * a.z) + b.y * 6.28));
+  float who = floor(a.w * ${KINDS}.);
+  vec2 q = vec2(fract(vSeat.x), vSeat.y - jump);
+  if (b.z > .5) q.x = 1. - q.x;
+  vec4 t = q.y < 0. ? vec4(0.) : textureGrad(uPeople, vec2((who + clamp(q.x, .02, .98)) / ${KINDS}., (up + 1. - q.y) * .5), dx, dy);
+  // Crisp outlines close up, soft ones when a person is only a few pixels.
+  float al = clamp((t.a - .42) / clamp(fwidth(t.a), .02, .6) + .5, 0., 1.);
+  if (al < .2) discard;
+  float k = b.x;
+  float mostly = vMore.w > .5 ? 1. - uHome : uHome;
+  vec3 one = vMore.w > .5 ? uC : uA, two = vMore.w > .5 ? uD : uB;
+  vec3 plain = k < .35 ? vec3(.5, .51, .5) : k < .6 ? vec3(.055, .06, .07) : k < .8 ? vec3(.13, .16, .22) : vec3(.33, .25, .19);
+  vec3 shirt = a.z < mostly * .74 ? one : a.z < mostly * .9 ? two * .8 : plain;
+  shirt = mix(vec3(dot(shirt, vec3(.3, .5, .2))), shirt, .82) * (.72 + .42 * b.w);
+  vec3 skin = mix(vec3(.62, .37, .24), vec3(.16, .075, .04), b.y * b.y);
+  vec3 hat = b.w < .3 ? one : b.w < .45 ? two : vec3(.035, .025, .02);
+  vec3 c = (t.r * shirt + t.g * skin + t.b * hat) / max(t.a, .01);
+  // Far away each person is a few pixels: pull colours together so the stand does not sparkle.
+  float far = smoothstep(.08, .7, fwidth(vSeat.x));
+  vec3 mean = mix(mix(vec3(.16), two, .16), one, .55) * .8;
+  c = mix(c, mean, far * .82);
+  c *= uLight * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
+  float slot = floor(uTime * 9.);
+  float pop = step(.99985 - .0009 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
+  c += vec3(2.2, 2.4, 2.8) * pop * smoothstep(.3, .0, length((q - vec2(.5, .55)) * vec2(.56, 1.75)));
+  gl_FragColor = vec4(c, al);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+
+export class Crowd {
+  readonly mesh: THREE.Mesh;
+  readonly seats: number;
+  private mat: THREE.ShaderMaterial;
+  private geo = new THREE.InstancedBufferGeometry();
+  private all: number;
+
+  constructor(plan: BowlPlan, posts: Post[], home: StadiumTeam, away: StadiumTeam, seed: number) {
+    const put: number[][] = [];
+    const run: number[][] = [];
+    const more: number[][] = [];
+    const r = rng(seed * 17 + 9);
+    let seats = 0;
+    const n = posts.length;
+    const strips: Array<{ k: number; go: () => void }> = [];
+    for (let i = 0; i < n; i++) {
+      const p = posts[i];
+      const q = posts[(i + 1) % n];
+      const dp = decksAt(plan, p);
+      const dq = decksAt(plan, q);
+      (["lower", "club", "upper"] as const).forEach((name, level) => {
+        const a: Deck | null = dp[name];
+        const b: Deck | null = dq[name] ?? a;
+        if (!a || !b) return;
+        const rows = Math.min(a.rows, b.rows);
+        const first = a.first;
+        for (let row = first; row < rows; row++) {
+          const [o, h] = rowAt(a, row + 0.45);
+          const x = outward(p, o, h);
+          const y = outward(q, o, h);
+          const long = Math.hypot(y[0] - x[0], y[2] - x[2]);
+          const count = Math.max(1, Math.round(long / SEAT));
+          // Seats tucked under the deck above get less light, and so does the back of the house.
+          const under = name === "lower" ? smooth(plan.lower - 9, plan.lower, row) * 0.5 : name === "club" ? smooth(0, plan.club, row) * 0.45 : 0;
+          const shade = (1 - under) * (1 - level * 0.07) * (0.94 + 0.12 * r());
+          const visitors = name === "upper" ? false : p.nx > 0.35 && p.nz > 0.35 && p.nx < 0.95;
+          strips.push({ k: r(), go: () => {
+            put.push([(x[0] + y[0]) / 2, h, (x[2] + y[2]) / 2, 1]);
+            run.push([(y[0] - x[0]) / long, (y[2] - x[2]) / long, long, count]);
+            more.push([Math.floor(r() * 9973), shade, i % 3 === 0 ? 1 : 0, visitors ? 1 : 0]);
+          } });
+          seats += count;
+        }
+      });
+    }
+    // Shuffled, so drawing fewer strips thins the crowd evenly instead of emptying one side.
+    strips.sort((a, b) => a.k - b.k).forEach((s) => s.go());
+    this.all = strips.length;
+    this.seats = seats;
+    this.geo.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
+    this.geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.geo.setAttribute("iPlace", new THREE.InstancedBufferAttribute(Float32Array.from(put.flat()), 4));
+    this.geo.setAttribute("iRun", new THREE.InstancedBufferAttribute(Float32Array.from(run.flat()), 4));
+    this.geo.setAttribute("iMore", new THREE.InstancedBufferAttribute(Float32Array.from(more.flat()), 4));
+    this.geo.instanceCount = this.all;
+    const c = (hex: string) => ({ value: new THREE.Color(hex) });
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: true, alphaToCoverage: true,
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        uPeople: { value: people() }, uA: c(home.colors[0]), uB: c(home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
+        uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+      },
+    });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.name = "crowd";
+  }
+  light(c: THREE.Color, flashes: number) {
+    (this.mat.uniforms.uLight.value as THREE.Color).copy(c);
+    this.mat.uniforms.uFlash.value = flashes;
+  }
+  quality(q: Quality) {
+    this.geo.instanceCount = Math.ceil(this.all * { low: 0.8, medium: 1, high: 1 }[q]);
+  }
+  update(dt: number, cheer: number) {
+    this.mat.uniforms.uTime.value = (this.mat.uniforms.uTime.value + dt) % 600;
+    this.mat.uniforms.uCheer.value = cheer;
+  }
+  dispose() {
+    (this.mat.uniforms.uPeople.value as THREE.Texture).dispose();
+    this.geo.dispose();
+    this.mat.dispose();
+  }
+}
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
