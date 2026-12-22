@@ -287,9 +287,11 @@ export const READS: Record<string, number[]> = {
 
 interface Runner { slot: number; route: RouteName; x: number; y: number; depth: number; cross: number; out: number; settle: boolean; vertical: boolean; x0: number }
 
+/** A drawn play the model has no table for is treated like a common one of its kind. */
+const LIKE: Record<string, string> = { screen: "Bubble", short: "Slant-Flat", medium: "Curl-Flat", deep: "Verticals", playaction: "Deep Shot" };
 /** Every route of the concept on the field, x across from the ball, y downfield. Matches the order the animation uses. */
 function routesOf(off: OffCall): Runner[] {
-  const names = CONCEPTS[off.concept] ?? CONCEPTS["Curl-Flat"];
+  const names = CONCEPTS[off.concept] ?? CONCEPTS[LIKE[off.type] ?? "Curl-Flat"];
   const wr = WR_COUNT[off.personnel];
   const te = Number(off.personnel[1]);
   const screenBack = off.concept === "RB Screen";

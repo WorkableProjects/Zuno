@@ -140,6 +140,7 @@ export class Stage {
     }
   }
 
+  private shaken = new Map<number, number>();
   protected tackling() {
     for (const [who, on] of this.after) {
       const a = this.players[who];
@@ -147,6 +148,8 @@ export class Stage {
       if (a.down && a.downAt < this.t - 0.25) continue;
       for (const hand of ["L", "R"] as const) {
         if (this.holds.some((h) => h.who === a && h.hand === hand)) continue;
+        // Shaken off: it takes a moment to get that hand back on him.
+        if (this.t - (this.shaken.get(a.id * 2 + (hand === "L" ? 0 : 1)) ?? -9) < 0.35) continue;
         const palm = a.hand(hand);
         let part = -1;
         let near = this.armLength;
@@ -172,6 +175,7 @@ export class Stage {
       const held = this.t - h.since;
       if (force > strong) {
         this.drop(h);
+        this.shaken.set(h.who.id * 2 + (h.hand === "L" ? 0 : 1), this.t);
         this.log("break", h.on.id, h.who.id, force);
         continue;
       }

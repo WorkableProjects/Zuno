@@ -238,6 +238,11 @@ export class Kick extends Football {
     if (b.mode === "air" && this.step % 6 === 0) this.see();
     const k = this.facts.kick!;
     const p = b.pos;
+    // Picked up off the grass: the kick is measured to where it was fielded.
+    if (!this.placed && b.mode === "held" && k.returner < 0 && this.carrier >= 11 && k.blocked < 0) {
+      k.returner = this.carrier;
+      k.land = this.yards(this.players[this.carrier].com);
+    }
     if (b.mode !== "held") {
       k.yards = Math.max(k.yards, YDS(p[0] - (this.placed ? this.spotX : this.losX)));
       if (this.placed) return this.judge(p);
