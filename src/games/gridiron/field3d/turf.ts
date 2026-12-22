@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import { clamp, mix, readable, rng, smoothstep, type StadiumTeam } from "./look";
+import { crestColors, crestOf } from "../gmCrests";
 import { canvas, crestLayers, distances, fitText, loadFonts, pack } from "./paint";
 
 const WIDTH = 160 / 3;
@@ -156,7 +157,7 @@ const blank = () => {
 const HEAD = /* glsl */ `
 varying vec3 vField;
 uniform sampler2D uGrass, uPatch, uDigits, uNames, uCrest, uMark, uWear;
-uniform vec3 uGreen, uPaint, uHome, uHome2, uAway, uAway2, uNumEdge, uMain, uTwo, uLineA, uLineB;
+uniform vec3 uGreen, uPaint, uHome, uHome2, uAway, uAway2, uNumEdge, uMain, uTwo, uCrestTwo, uCrestDark, uLineA, uLineB;
 uniform vec4 uState; // wet, snow, mow style, rain
 uniform vec3 uMarkOn; // twenties, midfield, end zone style
 uniform sampler2D uSit;
@@ -295,9 +296,17 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
     } else {
       vec4 k = cell(uCrest, m + .5, dx / 20., dy / 20.);
       float soft = blur(k.r, .04);
-      vec3 c = mix(uPaint, uTwo, edge(k.r, .32, soft));
-      c = mix(c, uMain, edge(k.r, .72, soft));
-      c = mix(c, uTwo, edge(k.g, .5, blur(k.g, .04)));
+      vec3 c;
+      if (uCrestDark.r < 0.) {
+        c = mix(uPaint, uTwo, edge(k.r, .32, soft));
+        c = mix(c, uMain, edge(k.r, .72, soft));
+        c = mix(c, uTwo, edge(k.g, .5, blur(k.g, .04)));
+      } else {
+        c = mix(uMain, uCrestTwo, edge(k.g, .5, blur(k.g, .04)));
+        c = mix(c, uPaint, edge(k.b, .5, blur(k.b, .04)));
+        c = mix(c, uCrestDark, edge(k.a, .5, blur(k.a, .04)));
+        c = mix(uPaint, c, edge(k.r, .5, soft));
+      }
       col = mix(col, mix(ground, c * (.66 + .34 * blades), hold), edge(k.r, .16, soft));
     }
   }
@@ -376,7 +385,7 @@ export class Turf {
       uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear },
       uGreen: { value: new THREE.Color("#456F42") }, uPaint: { value: new THREE.Color("#DDE0D8") },
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
-      uMain: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
+      uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
       uLineA: { value: new THREE.Color("#2F6BFF") }, uLineB: { value: new THREE.Color("#FAD63C") },
       uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
     };
@@ -414,6 +423,9 @@ export class Turf {
     set("uAway2", readable(far.colors[0], far.colors[1]));
     set("uMain", home.colors[0]);
     set("uTwo", readable(home.colors[0], home.colors[1]));
+    set("uCrestTwo", home.colors[1]);
+    if (crestOf(home)) set("uCrestDark", crestColors(home.colors).dark);
+    else (this.u.uCrestDark.value as THREE.Color).setRGB(-1, 0, 0);
     if (r() < 0.5) set("uNumEdge", home.colors[0]);
     else (this.u.uNumEdge.value as THREE.Color).setRGB(-1, 0, 0);
     this.ready = this.letter();
@@ -456,7 +468,7 @@ export class Turf {
       return distances(c, 14);
     });
     swap("uNames", pack(layers, 2048, 384, an));
-    swap("uCrest", pack(crestLayers(home.logo, 512, 14), 512, 512, an));
+    swap("uCrest", pack(crestLayers(home, 512, 14), 512, 512, an));
     this.said = "";
   }
 

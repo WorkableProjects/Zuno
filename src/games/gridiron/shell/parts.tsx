@@ -3,8 +3,9 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronLeft, X } from "lucide-react";
 import { Dialog } from "../../../components/ui/Dialog";
 import { fullName, ovr } from "../gmPlayers";
+import { crestOf } from "../gmCrests";
 import type { LogoSpec, Player, ScheduledGame, Team } from "../gmTypes";
-import { injuryTag, useGm } from "../screens/ui";
+import { CrestArt, injuryTag, useGm } from "../screens/ui";
 import { EASE, flip, MS, play, reducedMotion, type SceneSpec } from "./motion";
 import { portraitUrl, type Expression } from "./portrait";
 import { tierOf } from "./selectors";
@@ -266,7 +267,7 @@ const SHAPE: Record<LogoSpec["shape"], { d: string; cy: number }> = {
   bolt: { d: "M6 10 H94 L84 60 L50 96 L16 60 Z", cy: 46 },
 };
 /** The club's mark, drawn for any size: rim, field, a lit half and a cut letter. */
-export function Mark({ team, size, className }: { team: Pick<Team, "logo" | "colors" | "abbr">; size?: number; className?: string }) {
+export function Mark({ team, size, className }: { team: Pick<Team, "logo" | "colors" | "abbr"> & { name?: string }; size?: number; className?: string }) {
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const [a, b] = team.colors;
   const s = SHAPE[team.logo.shape];
@@ -275,6 +276,7 @@ export function Mark({ team, size, className }: { team: Pick<Team, "logo" | "col
   // A dark second colour can't carry the letter, so the letter goes light and the dark becomes its outline.
   const dark = luminance(b) < 0.09;
   const two = team.logo.glyph.length > 1;
+  if (crestOf(team)) return <svg className={`gx-mark${className ? ` ${className}` : ""}`} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><CrestArt team={team} /></svg>;
   const fs = (two ? 38 : 54) * (team.logo.shape === "star" || team.logo.shape === "diamond" ? 0.76 : 1);
   return (
     <svg className={`gx-mark${className ? ` ${className}` : ""}`} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">

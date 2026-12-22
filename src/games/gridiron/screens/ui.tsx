@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { crestColors, crestOf } from "../gmCrests";
 import type { Career, LogoSpec, Player, Team } from "../gmTypes";
 
 export interface GmCtx {
@@ -33,7 +34,14 @@ const SHAPES: Record<LogoSpec["shape"], string> = {
   bolt: "M4 3 H20 L16 12 L20 21 H4 L8 12 Z",
 };
 
+/** The drawn mark of a default club, as the inside of a 100 x 100 svg. */
+export function CrestArt({ team }: { team: Pick<Team, "colors" | "logo"> & { name?: string } }) {
+  const paint = crestColors(team.colors);
+  return <>{crestOf(team)?.steps.map((s, i) => <path key={i} d={s.d} fill={paint[s.fill]} {...(s.line && { stroke: paint[s.line], strokeWidth: s.width, strokeLinejoin: "round", paintOrder: "stroke" })} />)}</>;
+}
+
 export function TeamLogo({ team, size = 24 }: { team: Team; size?: number }) {
+  if (crestOf(team)) return <svg className="gr-logo" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"><CrestArt team={team} /></svg>;
   return (
     <svg className="gr-logo" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path d={SHAPES[team.logo.shape]} fill={team.colors[0]} stroke={team.colors[1]} strokeWidth="1.4" />
