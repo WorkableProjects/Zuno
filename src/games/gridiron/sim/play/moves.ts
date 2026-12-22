@@ -71,8 +71,8 @@ export function runMoves(me: Skills, s: RunScene): Choice[] {
     const risk = s.protect && (move === "spin" || move === "hurdle") ? 1.5 : 0;
     out.push({ move, side, chance: c, value: c * prize - (1 - c) * cost - risk });
   };
-  if (d.ahead > 0.7 && room > 1.2) put("juke", open as 1 | -1, (0.24 + 0.46 * me.agi + 0.14 * me.bcv - 0.3 * him.tak - 0.1 * him.agi) * (0.6 + 0.4 * square) * legs, 1.5);
-  if (off > 0.25 && off < 1.5 && d.ahead > -0.3) put("spin", d.side > 0 ? -1 : 1, (0.16 + 0.5 * me.agi + 0.16 * me.bcv - 0.26 * him.tak - 0.08 * him.awr) * legs, 2);
+  if (d.ahead > 0.7 && room > 1.2) put("juke", open as 1 | -1, (0.18 + 0.46 * me.agi + 0.14 * me.bcv - 0.3 * him.tak - 0.1 * him.agi) * (0.6 + 0.4 * square) * legs, 1.5);
+  if (off > 0.25 && off < 1.5 && d.ahead > -0.3) put("spin", d.side > 0 ? -1 : 1, (0.02 + 0.5 * me.agi + 0.16 * me.bcv - 0.26 * him.tak - 0.08 * him.awr) * legs, 2);
   // The ball is in his right arm, so the free hand only reaches men in front and to the left.
   if (d.side < 0.35 && off > 0.3) put("stiffarm", 1, 0.22 + 0.5 * me.str + 0.5 * heavy + 0.1 * me.bcv - 0.32 * him.str, 1);
   if (d.low && s.speed > 4.6 && d.ahead > 0.8) put("hurdle", 1, (0.24 + 0.4 * me.agi + 0.2 * me.spd + 0.1 * me.bcv - Math.max(0, me.weight - 230) / 200) * legs, 3.2);

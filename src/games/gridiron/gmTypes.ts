@@ -304,8 +304,8 @@ export interface PlaySpec {
   why?: { off?: string; def?: string };
   /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
   filmed?: PlayOutcome;
-  /** Purposeful 3D moves logged during a live physics snap. */
-  moves?: MoveName[];
+  /** The move worth talking about on a snap that was played out in 3D. */
+  move?: MoveName;
 }
 
 export interface PlayOutcome {

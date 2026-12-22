@@ -3,6 +3,7 @@
  * produce the same line, and a line never repeats the previous one when the caller passes it back as `ctx.prev`.
  * Templates use {p} (primary player), {q} (secondary player), {y} (yards), {sit} ("3rd and 6") and {off}/{def} (team abbreviations).
  */
+import type { MoveName } from "./sim/log/playlog";
 import type { PlayRecord } from "./gmEngine";
 import type { StatLine } from "./gmTypes";
 
@@ -24,18 +25,24 @@ export interface CommentaryCtx {
   seed?: number;
 }
 
-const MOVE_LINES: Record<string, string[]> = {
-  juke: ["{p} makes a clean juke and keeps moving.", "{p} cuts sharply past the tackler.", "Juke move by {p}."],
-  spin: ["{p} spins away from contact.", "{p} turns out of the tackle.", "A sharp spin keeps {p} going."],
-  stiffarm: ["{p} uses a stiff-arm.", "{p} gets separation with a straight arm.", "Stiff-arm by {p}."],
-  hurdle: ["{p} goes over the defender.", "A hurdle gets {p} past the tackle.", "{p} leaps clear."],
-  truck: ["{p} lowers the shoulder and drives through.", "Truck move by {p}.", "{p} runs through the hit."],
-  hesitate: ["{p} slows the play and finds a lane.", "A hesitation move opens room for {p}.", "{p} freezes the defender."],
-  dive: ["{p} dives forward for extra yardage.", "{p} leaves his feet to finish the run.", "A diving finish from {p}."],
-  reach: ["{p} reaches the ball toward the line.", "A reach gets {p} forward.", "{p} stretches for the spot."],
-  slide: ["{p} slides to protect the ball.", "{p} gives himself up on the slide.", "QB slide from {p}."],
-  stepout: ["{p} steps out of bounds.", "{p} gets out of bounds to stop the clock.", "Out of bounds by {p}."],
+/** A second sentence for a play the 3D field gave a real move. {m} is whoever made it. */
+export const MOVE_LINES: Partial<Record<MoveName, string[]>> = {
+  juke: ["{m} made the first man miss.", "Nice juke by {m}.", "{m} left a tackler behind with one cut."],
+  spin: ["{m} spun out of a tackle.", "Good spin move by {m}.", "{m} spun free and kept going."],
+  stiffarm: ["{m} held off a tackler with a stiff-arm.", "Strong stiff-arm by {m}.", "{m} kept one man away with a stiff-arm."],
+  hurdle: ["{m} hurdled a tackler!", "{m} went right over the top of a man.", "What a hurdle by {m}."],
+  truck: ["{m} ran right through a tackler.", "{m} lowered the shoulder and won.", "{m} ran a man over."],
+  hesitate: ["{m} slowed down, then burst past a tackler.", "A little hesitation by {m} froze a defender.", "{m} changed speeds and got by."],
+  dive: ["{m} dove for the extra yard.", "{m} laid out at the end.", "Good effort to dive forward by {m}."],
+  reach: ["{m} stretched the ball out for more.", "{m} reached for every inch.", "{m} got the ball out in front at the end."],
+  slide: ["{m} slid before the hit came.", "Smart slide by {m}.", "{m} got down safely."],
+  stepout: ["{m} got out of bounds to stop the clock.", "{m} stepped out and saved some time.", "Smart play by {m} to get to the sideline."],
+  divecatch: ["{m} laid out to catch it.", "Diving catch by {m}!", "{m} got both hands under it on a dive."],
+  jumpcatch: ["{m} went up and got it.", "Great leap by {m}.", "{m} pulled it down from up high."],
+  toetap: ["{m} got both feet down at the sideline.", "Great footwork by {m} to stay in.", "{m} tapped both feet in bounds."],
+  swat: ["{m} swatted it away.", "{m} got a hand up at the right time.", "{m} knocked it down."],
 };
+const CARRIED: CommentaryKey[] = ["runShort", "runLong", "scramble", "touchdownRun", "passComplete", "passLong", "touchdownPass"];
 
 export const PLAY_TEMPLATES: Record<CommentaryKey, string[]> = {
   runShort: [
@@ -315,14 +322,13 @@ export function commentaryFor(rec: PlayRecord, ctx: CommentaryCtx = {}): { lead:
   const variants = PLAY_TEMPLATES[key];
   const line = pick(variants, seed, (t) => fill(t, v) === ctx.prev);
   let lead = fill(line, v);
-  const move = rec.spec.moves?.find((m) => MOVE_LINES[m]);
-  if (move) {
-    const extra = fill(pick(MOVE_LINES[move], hash(seed, 51)), v);
-    if (extra && extra !== lead) lead += ` ${extra}`;
-  }
   if (lead === ctx.prev) lead = fill(variants[(variants.indexOf(line) + 1) % variants.length], v);
   // First down is announced as a second sentence when the play earned one and the main line did not say so.
   if (o.firstDown && key !== "touchdownRun" && key !== "touchdownPass" && key !== "firstDown" && (key === "passComplete" || key === "passLong" || key === "runShort" || key === "runLong" || key === "scramble")) lead += " First down.";
+  const move = rec.spec.move;
+  const by = move === "swat" ? (key === "deflected" ? nm(def, o.defenderIdx) : "") : CARRIED.includes(key) ? (isPass ? target : carrier) : "";
+  const told = move && by ? MOVE_LINES[move] : undefined;
+  if (told) lead += ` ${pick(told, hash(seed, 51)).replace("{m}", by)}`;
   const sits = situationsFor(rec, ctx);
   let color: string | undefined;
   if (sits.length) {

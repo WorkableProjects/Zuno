@@ -639,7 +639,7 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
   const o = g.poss;
   const d = other(o);
   const names = [offP.map(shortName), defP.map(shortName)] as const;
-  const say = (x: PlayOutcome) => describePlay(x, off, names[0], names[1], { passer: x.passerIdx, moves: res.facts.moves });
+  const say = (x: PlayOutcome) => describePlay(x, off, names[0], names[1], { passer: x.passerIdx, move: res.facts.move });
   let out: PlayOutcome = { ...res.outcome };
   const lost = out.kind === "interception" || (out.kind === "fumble" && !!out.recoveredByDefense);
   const flag = calledFoul(g, res.facts.flags[0]);

@@ -11,26 +11,29 @@ export function dirWord(off: Pick<OffCall, "gap" | "side">): string {
 }
 const depthWord = (air: number) => (air >= 16 ? "deep" : air >= 8 ? "over the middle" : air <= 0 ? "behind the line" : "short");
 
+const MOVE_WORDS: Partial<Record<MoveName, string>> = {
+  juke: " after a juke", spin: " after a spin move", stiffarm: " behind a stiff-arm", hurdle: ", hurdling a tackler", truck: ", running through a tackler",
+  hesitate: " after a hesitation move", dive: " on a dive", reach: ", reaching the ball out", slide: " and a slide", stepout: " and out of bounds",
+  divecatch: " on a diving catch", jumpcatch: " on a leaping catch", toetap: " on a toe-tap catch",
+};
+/** Worth a mention even when the play went nowhere. */
+const ANY_GAIN: MoveName[] = ["hurdle", "slide", "stepout", "divecatch", "jumpcatch", "toetap"];
+
 /** `off` and `def` are the names on the field, in lineup order. `passer` is who threw it. */
-export function describePlay(o: PlayOutcome, call: OffCall, off: string[], def: string[], more: { passer?: number; tackler?: number; assist?: number; handoff?: number; flea?: boolean; moves?: MoveName[] } = {}): string {
+export function describePlay(o: PlayOutcome, call: OffCall, off: string[], def: string[], more: { passer?: number; tackler?: number; assist?: number; handoff?: number; flea?: boolean; move?: MoveName | null } = {}): string {
   const who = (i: number | undefined, list: string[]) => (i !== undefined ? (list[i] ?? "") : "");
   const passer = who(more.passer ?? 0, off);
   const target = who(o.targetIdx, off);
   const runner = who(o.carrierIdx ?? 6, off);
   const by = who(o.tacklerIdx, def);
   const stop = by && !o.touchdown ? `, ${by} on the tackle` : "";
-  const move = more.moves?.find((m) => ["juke", "spin", "stiffarm", "hurdle", "truck", "hesitate", "dive", "reach", "slide", "stepout"].includes(m));
-  const moveWord: Partial<Record<MoveName, string>> = {
-    juke: "cuts on a juke", spin: "spins away", stiffarm: "gets free with a stiff-arm", hurdle: "hurdles the tackler",
-    truck: "trucks through contact", hesitate: "hesitates and finds room", dive: "dives forward",
-    reach: "reaches for the line", slide: "slides down", stepout: "steps out of bounds",
-  };
-  const withMove = (line: string) => move && moveWord[move] ? `${line}; ${moveWord[move]}` : line;
+  // Only when it fits how the play was ruled in the end.
+  const did = more.move && (o.yards >= 3 || ANY_GAIN.includes(more.move)) ? (MOVE_WORDS[more.move] ?? "") : "";
   switch (o.kind) {
-    case "run": return withMove(`${runner} ${call.concept === "Sneak" ? "sneaks" : "runs"} ${dirWord(call)} for ${yardText(o.yards)}${stop}`);
-    case "scramble": return withMove(`${runner} scrambles for ${yardText(o.yards)}${stop}`);
+    case "run": return `${runner} ${call.concept === "Sneak" ? "sneaks" : "runs"} ${dirWord(call)} for ${yardText(o.yards)}${did}${stop}`;
+    case "scramble": return `${runner} scrambles for ${yardText(o.yards)}${did}${stop}`;
     case "sack": return `${runner} sacked by ${who(o.defenderIdx, def)} for ${yardText(o.yards)}`;
-    case "complete": return `${passer} pass ${depthWord(o.airYards ?? 0)} to ${target} for ${yardText(o.yards)}${stop}`;
+    case "complete": return `${passer} pass ${depthWord(o.airYards ?? 0)} to ${target} for ${yardText(o.yards)}${did}${stop}`;
     case "incomplete": return `${passer} pass ${depthWord(o.airYards ?? 0)} to ${target} incomplete${o.dropped ? ", dropped" : o.deflected && o.defenderIdx !== undefined ? `, broken up by ${who(o.defenderIdx, def)}` : ""}`;
     case "interception": return `${passer} pass ${depthWord(o.airYards ?? 0)} intended for ${target} INTERCEPTED by ${who(o.defenderIdx, def)}${o.defTouchdown ? ", returned for a TOUCHDOWN" : `, returned ${o.returnYards ?? 0} yards`}`;
     case "fumble": return o.targetIdx !== undefined ? `${passer} pass to ${target} for ${yardText(o.yards)}` : `${runner} carries for ${yardText(o.yards)}`;
