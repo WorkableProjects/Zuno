@@ -149,7 +149,7 @@ export class Stage {
         if (this.holds.some((h) => h.who === a && h.hand === hand)) continue;
         const palm = a.hand(hand);
         let part = -1;
-        let near = 0.31;
+        let near = this.armLength;
         for (const i of GRABBABLE) {
           const d = dist(palm, b.part(i));
           if (d < near) {
@@ -181,6 +181,8 @@ export class Stage {
   }
   /** How fast hanging on wears a runner down, per second. */
   protected dragRate = 0.9;
+  /** How close a palm has to be to get hold of him, metres. */
+  protected armLength = 0.31;
   /** How hard his hands can hold, newtons. */
   protected holdOf(p: PlayerBody): number {
     return 1100 + 1300 * p.build.strength;
