@@ -2,6 +2,7 @@
 import { SLOT_POS } from "../../gmLeague";
 import { ovr, schemeFit } from "../../gmPlayers";
 import type { AttrKey, DefPackage, DepthSlot, Personnel, Player, Team } from "../../gmTypes";
+import { noteKey } from "./desk";
 import { defRatings, offRatings, type DefRatings, type OffRatings } from "./model";
 
 export type Side = 0 | 1;
@@ -46,7 +47,7 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
 }
 
 interface Cache { ratings: Map<string, { at: number; off?: OffRatings; def?: DefRatings }>; key: string; units: Map<string, Unit>; bonus: Map<number, number> }
-const caches = new WeakMap<LineupGame, Cache>();
+const caches = noteKey<Cache>("lineups");
 /** Lineups only change when somebody is hurt, so they are worked out once until then. */
 function cacheOf(g: LineupGame): Cache {
   const key = `${g.out.length}:${g.out[g.out.length - 1] ?? 0}`;
@@ -161,7 +162,7 @@ const attrsOf = (p: Player) => p.attrs;
 /** The engine's own reading of both elevens for a snap, tired legs included. Read again every few plays, since fatigue builds slowly. */
 export function onField(g: LineupGame & { plays: unknown[] }, side: Side, per: Personnel, pkg: DefPackage): { off: OffRatings; def: DefRatings } {
   const r = cacheOf(g).ratings;
-  const now = g.plays.length >> 3;
+  const now = g.plays.length >> 4;
   const ok = `${side}${per}`;
   const dk = `${side}${pkg}`;
   let o = r.get(ok);

@@ -10,6 +10,7 @@ import type { GameState } from "../../gmEngine";
 import { DEF_CATALOG, OFF_CATALOG, type DefPlayDef, type OffPlayDef } from "../../gmPlayCatalog";
 import type { Situation } from "../../gmPlaybook";
 import type { Coverage, DefCallFull, GamePlan, OffCall, OffScheme, Weather } from "../../gmTypes";
+import { noteKey } from "../fast/desk";
 import { exp, logistic } from "../fast/fastmath";
 import { defenseUnit, defRatingsOf, kickRange, offenseUnit, offRatingsOf, other, teamOf } from "../fast/lineups";
 import type { ModelCtx } from "../fast/model";
@@ -48,7 +49,7 @@ type Roll = () => number;
 /** How the staffs behave. Points unless noted. */
 export const STAFF = {
   /** Softmax temperature: a perfect and a poor coordinator. */
-  offHeat: [0.07, 0.2], defHeat: [0.07, 0.22],
+  offHeat: [0.07, 0.2], defHeat: [0.04, 0.11],
   /** How sharply the public expects teams to choose the better calls. */
   publicHeat: 0.24,
   /** Runs are worth more than their yards: they rest a defense, set up play action and avoid disaster. */
@@ -107,7 +108,6 @@ interface LookView { p: number[]; likely: number[] }
  */
 interface OffPublic {
   style: number[]; // per play: what the team likes, and NEVER for what makes no sense
-  skip: boolean[];
   prior: number[]; // chance of each play
   /** First look at every legal play, in points, and the ones worth a closer look, best first. */
   first: number[];
@@ -116,7 +116,6 @@ interface OffPublic {
 }
 interface DefPublic {
   style: number[];
-  skip: boolean[];
   /** What each play is worth against the defenses this team should bring, average players on both sides. NaN until asked. */
   versus: number[];
   /** Chance of each defense against each look, worked out when a look first comes up. */
@@ -128,7 +127,7 @@ interface Scene {
   book: Book;
   table: Table;
   /** Null when the shared values are close enough: ordinary downs, before the clock takes over. */
-  exact: { scale: number; prices: Prices; cells: number[] } | null; // scale turns the stage's values into points; cells are NaN until somebody asks
+  exact: { scale: number; prices: Prices } | null; // scale turns the stage's values into points
   common: Common;
   edge: Edge | null;
   /** How the opponent answers looks on an ordinary first and ten: the game plan the edges are judged by. */
@@ -144,10 +143,9 @@ function cell(sc: Scene, p: number, d: number): number {
   if (!x) {
     const e = sc.edge!;
     const v = e.v[c];
-    return sc.common.cells[c] + (v === v ? v : (e.v[c] = cellValue(e.table, e.prices, p, d) - plainCell(c, p, d)));
+    return known(sc.common, p, d) + (v === v ? v : (e.v[c] = cellValue(e.table, e.prices, p, d) - plainCell(c, p, d)));
   }
-  const v = x.cells[c];
-  return v === v ? v : (x.cells[c] = cellValue(sc.table, x.prices, p, d) * x.scale);
+  return cellValue(sc.table, x.prices, p, d) * x.scale;
 }
 
 /** What these players add to each play against each defense, in points, on an ordinary down. Added to the shared values. */
@@ -199,7 +197,7 @@ const NEVER = -99;
 function offStyle(b: Book, s: Situation, t: Team2): number[] {
   const out = new Array<number>(b.off.length).fill(0);
   const weather = s.weather;
-  const bad = weather === "Rain" || weather === "Snow" || weather === "Wind";
+  const bad = isBad(weather);
   const goal = s.ballOn >= 97 && s.dist <= 2;
   const short = s.dist <= 1 && s.down >= 2;
   const longNeed = s.dist >= 8 && s.down >= 3;
@@ -262,6 +260,8 @@ function soften(v: number[], heat: number): number[] {
 const fieldZone = (ballOn: number) => { let z = 0; for (const b of ZONES) if (ballOn >= b) z++; return z; };
 const ZONES = [8, 25, 60, 80, 88, 94, 97];
 const ZONE_MID = [4, 16, 42, 70, 84, 91, 95, 98];
+/** Late in a game every play is valued from scratch, so fewer get that far. */
+const CLOSE_LIST = 9;
 /** Plays that get a full look each snap. */
 const SHORT_LIST = 13;
 /** Distances that call for the same plays. */
@@ -285,7 +285,13 @@ function typical(key: number, weather?: Weather): Situation {
   };
 }
 /** Plays against defenses for average players on an ordinary day, summed up: what each play is worth against a usual mix, and what each defense gives up to each look. */
-interface Common { cells: Float32Array; play: number[]; look: Float64Array }
+interface Common { cells: Float32Array; table: Table; prices: Prices; play: number[]; look: Float32Array }
+/** One of them; worked out when somebody first asks. */
+function known(c: Common, p: number, d: number): number {
+  const i = p * c.table.nd + d;
+  const v = c.cells[i];
+  return v === v ? v : (c.cells[i] = cellValue(c.table, c.prices, p, d));
+}
 const commons = new WeakMap<Book, Map<number, Common>>();
 function commonOf(b: Book, key: number): Common {
   const s = typical(key);
@@ -299,17 +305,21 @@ function commonOf(b: Book, key: number): Common {
   const w = price(worthOf(ORDINARY, s.down, Math.min(s.dist, 100 - x), x, 38));
   const os = offStyle(b, s, PLAIN);
   const mix = soften(defStyle(b, s, PLAIN), 0.3);
-  const cells = new Float32Array(np * nd);
-  c = { cells, play: os.map(() => 0), look: new Float64Array(b.looks.length * nd) };
-  for (let p = 0; p < np; p++) if (os[p] > NEVER / 2) for (let d = 0; d < nd; d++) c.play[p] += mix[d] * (cells[p * nd + d] = cellValue(t, w, p, d));
-  const prior = soften(os.map((v, p) => v + c!.play[p]), STAFF.publicHeat);
-  const share = new Float64Array(b.looks.length);
+  c = { cells: new Float32Array(np * nd).fill(NaN), table: t, prices: w, play: os.map(() => 0), look: new Float32Array(b.looks.length * nd) };
+  // Likely defenses and likely plays are enough to know what the usual matchups are worth.
   for (let p = 0; p < np; p++) if (os[p] > NEVER / 2) {
-    const l = b.look[p];
-    share[l] += prior[p] + 1e-6;
-    for (let d = 0; d < nd; d++) c.look[l * nd + d] += (prior[p] + 1e-6) * cells[p * nd + d];
+    let sum = 0;
+    for (let d = 0; d < nd; d++) if (mix[d] > 0.03) { c.play[p] += mix[d] * known(c, p, d); sum += mix[d]; }
+    c.play[p] /= sum;
   }
-  for (let i = 0; i < c.look.length; i++) c.look[i] /= share[Math.floor(i / nd)] || 1;
+  const prior = soften(os.map((v, p) => v + c!.play[p]), STAFF.publicHeat);
+  b.inLook.forEach((plays, l) => {
+    let list = plays.filter((p) => prior[p] > 0.01);
+    if (!list.length) list = plays.filter((p) => os[p] > NEVER / 2).slice(0, 1);
+    let share = 0;
+    for (const p of list) { share += prior[p]; for (let d = 0; d < nd; d++) c!.look[l * nd + d] += prior[p] * known(c!, p, d); }
+    if (share > 0) for (let d = 0; d < nd; d++) c!.look[l * nd + d] /= share;
+  });
   m.set(key, c);
   return c;
 }
@@ -323,31 +333,36 @@ function shelf<T>(all: WeakMap<Book, Map<string, Map<number, T>>>, book: Book, h
   if (!q) { if (m.size > 600) m.clear(); m.set(habits, (q = new Map())); }
   return q;
 }
-const habitsOf = (t: Team2, weather?: Weather) => `${t.plan.passRatio}|${t.scheme}|${t.plan.blitz}|${t.coverage}|${weather ?? ""}|${t.tendencies ? JSON.stringify(t.tendencies) : ""}`;
-const offShelf = (book: Book, t: Team2, weather?: Weather) => shelf(offPublics, book, habitsOf(t, weather));
-const defShelf = (book: Book, t: Team2) => shelf(defPublics, book, habitsOf(t));
+/** Teams with nearly the same habits share what is known about them, which keeps this small: about forty kinds of offense and twenty of defense. */
+const roughly = (t: Team2): Team2 => ({ ...t, plan: { ...t.plan, passRatio: Math.round(t.plan.passRatio / 5) * 5, blitz: Math.round(t.plan.blitz / 10) * 10 } });
+const isBad = (w?: Weather) => w === "Rain" || w === "Snow" || w === "Wind";
+const wear = (t: Team2) => (t.tendencies ? JSON.stringify(t.tendencies) : "");
+const offShelf = (book: Book, t: Team2, weather?: Weather) => shelf(offPublics, book, `${Math.round(t.plan.passRatio / 5)}|${t.scheme}|${isBad(weather)}|${wear(t)}`);
+const defShelf = (book: Book, t: Team2) => shelf(defPublics, book, `${Math.round(t.plan.blitz / 10)}|${t.coverage}|${wear(t)}`);
+/** Entries kept per kind of team before starting over. */
+const SHELF = 400;
 
 function offPublic(book: Book, t: Team2, key: number, weather: Weather | undefined, kept: Map<number, OffPublic>): OffPublic {
   let q = kept.get(key);
   if (q) return q;
   const sit = typical(key, weather);
   const common = commonOf(book, key);
+  t = roughly(t);
   const style = offStyle(book, sit, t);
-  const skip = style.map((v) => v < NEVER / 2);
   const first = style.map((v, p) => v + common.play[p]);
   const prior = soften(first.slice(), STAFF.publicHeat);
-  const short = book.off.map((_, p) => p).filter((p) => !skip[p]).sort((a, b) => first[b] - first[a] || a - b).slice(0, SHORT_LIST);
-  for (let p = OFF_CATALOG.length; p < book.off.length; p++) if (!skip[p] && !short.includes(p)) short.push(p); // plays the owner drew up and wants called
-  if (kept.size > 1500) kept.clear();
-  kept.set(key, (q = { style, skip, first, prior, short, runShare: clamp(1 - t.plan.passRatio / 100 - SCHEME_PASS[t.scheme] * 0.6 - (t.tendencies?.passLean ?? 0) * 0.1, 0.2, 0.62) }));
+  const short = book.off.map((_, p) => p).filter((p) => style[p] > NEVER / 2).sort((a, b) => first[b] - first[a] || a - b).slice(0, SHORT_LIST);
+  for (let p = OFF_CATALOG.length; p < book.off.length; p++) if (style[p] > NEVER / 2 && !short.includes(p)) short.push(p); // plays the owner drew up and wants called
+  if (kept.size > SHELF) kept.clear();
+  kept.set(key, (q = { style, first, prior, short, runShare: clamp(1 - t.plan.passRatio / 100 - SCHEME_PASS[t.scheme] * 0.6 - (t.tendencies?.passLean ?? 0) * 0.1, 0.2, 0.62) }));
   return q;
 }
 function defPublic(book: Book, t: Team2, key: number, kept: Map<number, DefPublic>): DefPublic {
   let q = kept.get(key);
   if (q) return q;
-  const style = defStyle(book, typical(key), t);
-  if (kept.size > 1500) kept.clear();
-  kept.set(key, (q = { style, skip: style.map((v) => v < NEVER / 2), against: [], versus: book.off.map(() => NaN), common: commonOf(book, key) }));
+  const style = defStyle(book, typical(key), roughly(t));
+  if (kept.size > SHELF) kept.clear();
+  kept.set(key, (q = { style, against: [], versus: book.off.map(() => NaN), common: commonOf(book, key) }));
   return q;
 }
 function againstLook(q: DefPublic, l: number): LookView {
@@ -362,7 +377,7 @@ function againstLook(q: DefPublic, l: number): LookView {
 /** Defenses less likely than this are not worth a coach's time, unless they keep turning up. */
 const REMOTE = 0.065;
 
-function exactly(sit: Situation, table: Table, tempo: number, stage: Stage): Scene["exact"] {
+function exactly(sit: Situation, tempo: number, stage: Stage): Scene["exact"] {
   let scale = 1;
   if (stage.mode === "win") {
     // One point's worth of win probability here, so scores read the same all game long.
@@ -370,7 +385,7 @@ function exactly(sit: Situation, table: Table, tempo: number, stage: Stage): Sce
     const c = firstDown({ ...stage, lead: stage.lead - 1 }, sit.ballOn);
     scale = clamp(2 / Math.max(1e-6, a - c), 8, 45);
   }
-  return { scale, prices: price(worthOf(stage, sit.down, sit.dist, sit.ballOn, runoffFor(sit, tempo))), cells: new Array<number>(table.np * table.nd).fill(NaN) };
+  return { scale, prices: price(worthOf(stage, sit.down, sit.dist, sit.ballOn, runoffFor(sit, tempo))) };
 }
 
 const heatOf = (range: number[], rating: number) => range[1] + (range[0] - range[1]) * clamp((rating - 40) / 55, 0, 1);
@@ -410,14 +425,13 @@ function against(sc: Scene, p: number, plan: Plan): number {
 /** The same from what is already known: this defense's usual answer, these players' edge, then a correction for what it has shown today. */
 function quickly(sc: Scene, p: number, notes: Notes | null): number {
   const { def, common, book } = sc;
-  const nd = sc.table.nd;
   const edge = sc.edge!;
   let v = def.versus[p];
   if (v !== v) {
     const { p: chance, likely } = againstLook(def, book.look[p]);
     let sum = 0;
     v = 0;
-    for (const d of likely) { v += chance[d] * common.cells[p * nd + d]; sum += chance[d]; }
+    for (const d of likely) { v += chance[d] * known(common, p, d); sum += chance[d]; }
     def.versus[p] = v /= sum;
   }
   let e = edge.mean[p];
@@ -425,7 +439,7 @@ function quickly(sc: Scene, p: number, notes: Notes | null): number {
     const view = againstLook(sc.weekly!, book.look[p]);
     let sum = 0;
     e = 0;
-    for (const d of view.likely) { e += view.p[d] * (cell(sc, p, d) - common.cells[p * nd + d]); sum += view.p[d]; }
+    for (const d of view.likely) { e += view.p[d] * (cell(sc, p, d) - known(common, p, d)); sum += view.p[d]; }
     edge.mean[p] = e /= sum;
   }
   const usual = v + e;
@@ -466,7 +480,7 @@ function scoreOffense(sc: Scene, notes: Notes | null, script: number[] | null, e
   const { table: { np }, book, off } = sc;
   const scores = off.first.slice();
   for (let p = 0; p < np; p++) reasons[p] = R.none;
-  const list = every ? book.off.map((_, p) => p).filter((p) => !off.skip[p]) : off.short;
+  const list = every ? book.off.map((_, p) => p).filter((p) => off.style[p] > NEVER / 2) : sc.exact && book === BUILT_IN ? off.short.slice(0, CLOSE_LIST) : off.short;
   const learn = notes !== null && notes.calls.length > 0 && book === BUILT_IN;
   const threat = notes ? runThreat(notes) : 0;
   const total = notes ? notes.calls.length : 0;
@@ -577,7 +591,7 @@ function expectOffense(sc: Scene, look: string | null, notes: Notes | null): { l
   let runs = 0;
   for (let k = 0; k < n; k++) {
     const i = list[k];
-    p.push(off.skip[i] ? 1e-6 : off.prior[i] + 1e-5);
+    p.push(off.style[i] < NEVER / 2 ? 1e-6 : off.prior[i] + 1e-5);
     total += p[k];
     if (sc.table.basis.run[i]) runs += p[k];
   }
@@ -612,10 +626,13 @@ function scoreDefense(sc: Scene, look: string | null, notes: Notes | null): { sc
   const { table: { nd }, def } = sc;
   const seen = expectOffense(sc, look, notes);
   const scores = def.style.slice();
+  // Calls that would surprise everybody are left out, unless the offense has become predictable enough to go hunting.
+  const usual = look !== null && seen.repeat < 0 ? againstLook(def, sc.book.looks.indexOf(look)).p : null;
+  if (usual) for (let d = 0; d < nd; d++) if (usual[d] < 0.015) scores[d] += NEVER;
   for (let k = 0; k < seen.list.length; k++) {
     const w = seen.p[k];
-    if (w < 0.03) continue;
-    for (let d = 0; d < nd; d++) if (!def.skip[d]) scores[d] -= w * cell(sc, seen.list[k], d);
+    if (w < 0.05) continue;
+    for (let d = 0; d < nd; d++) if (scores[d] > NEVER / 2) scores[d] -= w * cell(sc, seen.list[k], d);
   }
   return { scores, seen };
 }
@@ -665,7 +682,7 @@ function looseScene(s: Situation, off: Team2, def: Team2, o: LooseOptions): Scen
   if (lastLoose && lastLoose.key === key && lastLoose.scene.book === book) return lastLoose.scene;
   const table = averageTable(book, zoneOf(s.ballOn), s.weather, mustGain(s.down, s.dist));
   const stage = stageOf(s, isWinTime(s));
-  const scene: Scene = { sit: s, book, table, exact: exactly(s, table, off.plan.tempo, stage), common: commonOf(book, k), edge: null, off: offPublic(book, off, k, s.weather, offShelf(book, off, s.weather)), def: defPublic(book, def, k, defShelf(book, def)) };
+  const scene: Scene = { sit: s, book, table, exact: exactly(s, off.plan.tempo, stage), common: commonOf(book, k), edge: null, off: offPublic(book, off, k, s.weather, offShelf(book, off, s.weather)), def: defPublic(book, def, k, defShelf(book, def)) };
   lastLoose = { key, scene };
   return scene;
 }
@@ -694,7 +711,7 @@ interface Office {
 }
 /** The latest choice of each kind in a game. */
 export interface Decisions { off?: OffChoice; def?: DefChoice; fourth?: Choice<"go" | "punt" | "fg">; pat?: Choice<"kick" | "two">; timeout?: Choice<"timeout" | "play on">; onside?: Choice<"onside" | "deep">; challenge?: Choice<"challenge" | "accept">; spike?: Choice<"spike" | "play on"> }
-const offices = new WeakMap<GameState, Office>();
+const offices = noteKey<Office>("staff");
 function officeOf(g: GameState): Office {
   let o = offices.get(g);
   if (!o) offices.set(g, (o = { tables: new Map(), edges: [null, null], men: [null, null], script: [null, null], scene: null, shelves: [], teams: [], habits: [], last: {} }));
@@ -759,7 +776,7 @@ function gameScene(g: GameState, full = false): Scene {
   const stage = !exact ? null : isWinTime(s) ? winStage(g, o) : stageOf(s, false, { fgMid: kickRange(g, o) });
   const scene: Scene = {
     sit: s, book: BUILT_IN, table, common: commonOf(BUILT_IN, k),
-    exact: stage && exactly(s, table, teamOf(g, o).plan.tempo, stage),
+    exact: stage && exactly(s, teamOf(g, o).plan.tempo, stage),
     edge: exact ? null : (office.edges[o] ??= edgeOf(table)), weekly: exact ? undefined : defPublic(BUILT_IN, office.teams[d].def, ORDINARY_KEY, office.shelves[d].def),
     off: offPublic(BUILT_IN, office.teams[o].off, k, g.weather, office.shelves[o].off), def: defPublic(BUILT_IN, office.teams[d].def, k, office.shelves[d].def),
   };

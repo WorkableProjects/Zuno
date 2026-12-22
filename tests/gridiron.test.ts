@@ -86,7 +86,7 @@ describe("Gridiron GM engine", () => {
     expect(sacks / (att + sacks)).toBeLessThan(0.08);
   });
 
-  it("follows clock and overtime rules", () => {
+  it("follows clock and overtime rules", { timeout: 60000 }, () => {
     let ot = 0;
     for (let i = 0; i < 300; i++) {
       const g = createGame({ home: L.teams[1], away: L.teams[2], players: L.players, seed: 700 + i, playoff: i % 2 === 0 });

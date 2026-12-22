@@ -5,6 +5,7 @@
 import type { GameState, PlayRecord } from "../../gmEngine";
 import { DEF_CATALOG, findBuiltinDef, findBuiltinOff, OFF_CATALOG } from "../../gmPlayCatalog";
 import type { DefCallFull, OffCall } from "../../gmTypes";
+import { noteKey } from "../fast/desk";
 import { clamp } from "../math";
 
 export type Side = 0 | 1;
@@ -52,7 +53,7 @@ export function defIndexOf(c: DefCallFull): number {
 }
 
 const notes = (): Notes => ({ calls: [], offAt: new Uint16Array(BUCKETS * OFF_CATALOG.length), defAt: new Uint16Array(BUCKETS * DEF_CATALOG.length), defAll: new Uint16Array(DEF_CATALOG.length), at: new Uint16Array(BUCKETS), runsAt: new Uint16Array(BUCKETS), runs: 0, runYards: 0, times: new Map(), total: 0, used: OFF_CATALOG.map(() => 0), count: OFF_CATALOG.map(() => 0), result: OFF_CATALOG.map(() => 0) });
-const all = new WeakMap<GameState, Memory>();
+const all = noteKey<Memory>("memory");
 
 /** Yards a play is expected to gain, and what a yard is worth, for judging whether a call is working. */
 const PAR = 5.3;
