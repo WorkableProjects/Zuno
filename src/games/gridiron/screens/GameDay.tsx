@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FastForward, Flag, Keyboard, MessageSquare, Pause, Play, Repeat, SkipForward, StepForward, Timer } from "lucide-react";
-import { FieldView } from "../FieldView";
-import { duration, type CameraMode } from "../fieldRender";
-import { gameSeed } from "../gmCareer";
-import { attackDir, clockText, createGame, fgDistance, nextDecision, quarterText, runPlay, step, type Decision, type GameState, type PlayAfter, type PlayRecord, type StepInput } from "../gmEngine";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { FastForward, Flag, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
+import { clockText, fgDistance, quarterText, type Decision, type GameState, type StepInput } from "../gmEngine";
 import { defCallFor, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
-import { nextBallY } from "../gmBall";
-import { buildNextScript } from "../gmPlayScript";
-import { commentaryFor, playerOfPlay, statLineFor } from "../gmCommentary";
-import { reportEvent } from "../../../lib/achievements";
-import { chime, crowd, hit, horn, whistle } from "../gmSfx";
-import { COVERAGES, type PlayScript, type ScheduledGame, type StatLine, type Team } from "../gmTypes";
+import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
+import { clearSide, isSegment } from "../broadcast/director";
+import { PlayField } from "../broadcast/PlayField";
+import { Scorebug, themeVars } from "../broadcast/Scorebug";
+import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
+import { LineScore } from "../broadcast/segments/parts";
+import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
+import { airDate, dateText, roundName, THEME_IDS, themeName, type ThemeSetting } from "../broadcast/themes";
+import "../broadcast/gameday.css";
+import { useGameFlow, type GameFlow } from "../broadcast/useGameFlow";
+import type { View } from "../broadcast/view";
 import { PlayPicker, type PickSit } from "./PlayPicker";
-import { Seg, TeamLogo, useGm } from "./ui";
+import { Seg, useGm } from "./ui";
+
+export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
 
 interface Props {
   game: ScheduledGame;
@@ -23,112 +27,7 @@ interface Props {
   onExit?: () => void;
 }
 
-const ordinal = (n: number) => ["", "1st", "2nd", "3rd", "4th"][n] ?? `${n}th`;
-type Status = "idle" | "animating" | "between" | "await" | "final";
-
-/** The situation shown in the scorebug. Separate from the engine, which is always one play ahead of the animation. */
-export interface Sit {
-  down: number;
-  dist: number;
-  ballOn: number;
-  poss: 0 | 1;
-  quarter: number;
-  clock: number;
-  score: [number, number];
-  phase: GameState["phase"];
-}
-export const snapSit = (g: GameState): Sit => ({ down: g.down, dist: g.dist, ballOn: g.ballOn, poss: g.poss, quarter: g.quarter, clock: g.clock, score: [g.score[0], g.score[1]], phase: g.phase });
-/** While a play animates: the snap situation the record carries, with the score from before the play. */
-export const snapOfRecord = (r: PlayRecord, before: Sit): Sit => ({
-  down: r.down,
-  dist: r.dist,
-  ballOn: r.ballOn,
-  poss: r.poss,
-  quarter: r.quarter,
-  clock: r.clock,
-  score: before.score,
-  phase: r.spec.special === "kickoff" || r.spec.special === "onside" ? "kickoff" : r.spec.special === "pat" || r.spec.special === "twopoint" ? "pat" : "play",
-});
-/** Once the play is over: the engine's own after-play snapshot. */
-export const afterSit = (a: PlayAfter): Sit => ({ down: a.down, dist: a.dist, ballOn: a.ballOn, poss: a.poss, quarter: a.quarter, clock: a.clock, score: [a.score[0], a.score[1]], phase: a.phase });
-
-export const downText = (s: Sit): string => (s.phase === "play" ? `${ordinal(s.down)} & ${s.ballOn + s.dist >= 100 ? "Goal" : s.dist}` : s.phase === "kickoff" ? "Kickoff" : s.phase === "pat" ? "Try" : "");
-
-export type Tone = "score" | "turnover" | "gain" | "neutral";
-/** A short label for a finished play, from the engine's outcome flags (never parsed from text). */
-export function resultOf(r: PlayRecord): { label: string; tone: Tone } {
-  const o = r.spec.outcome;
-  if (o.kind === "pat") return o.good ? { label: "Extra point good", tone: "score" } : { label: "Extra point missed", tone: "turnover" };
-  if (o.kind === "twopoint") return o.good ? { label: "Two-point good", tone: "score" } : { label: "Two-point stopped", tone: "turnover" };
-  if (o.kind === "fg") return o.good ? { label: "Field goal good", tone: "score" } : { label: "Field goal missed", tone: "turnover" };
-  if (o.kind === "safety" || o.safety) return { label: "Safety", tone: "score" };
-  if (o.defTouchdown) return { label: o.kind === "interception" ? "Pick-six" : "Defensive touchdown", tone: "score" };
-  if (o.touchdown) return { label: "Touchdown", tone: "score" };
-  if (o.turnoverOnDowns) return { label: "Turnover on downs", tone: "turnover" };
-  if (o.kind === "interception") return { label: "Interception", tone: "turnover" };
-  if (o.kind === "fumble" && o.recoveredByDefense) return { label: "Fumble lost", tone: "turnover" };
-  if (o.kind === "penalty" || o.penalty) return { label: o.penalty ? `Penalty: ${o.penalty.name}` : "Penalty", tone: "neutral" };
-  if (o.kind === "sack") return { label: "Sack", tone: "turnover" };
-  if (o.kind === "incomplete") return { label: o.dropped ? "Incomplete, dropped" : o.deflected ? "Incomplete, broken up" : "Incomplete", tone: "neutral" };
-  if (o.firstDown) return { label: "First down", tone: "gain" };
-  if (o.kind === "punt") return { label: o.touchback ? "Punt, touchback" : "Punt", tone: "neutral" };
-  if (o.kind === "kickoff") return { label: o.touchback ? "Touchback" : "Kickoff", tone: "neutral" };
-  if (o.kind === "kneel") return { label: "Kneel down", tone: "neutral" };
-  if (o.kind === "spike") return { label: "Spike", tone: "neutral" };
-  return { label: o.yards === 0 ? "No gain" : `${o.yards > 0 ? "+" : ""}${o.yards} yds`, tone: "neutral" };
-}
-
-// ---------------------------------------------------------------------------
-// Team colours that stay readable on the dark broadcast surfaces.
-
-const lum = (hex: string): number => {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return 0.2;
-  const v = parseInt(m[1], 16);
-  const f = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f((v >> 16) & 255) + 0.7152 * f((v >> 8) & 255) + 0.0722 * f(v & 255);
-};
-const contrast = (a: string, b: string) => {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-};
-const BUG_BG = "#0f1310";
-/** The team colour to use as an accent or line on a dark surface: primary, else secondary, else a neutral light grey. */
-export const accentOn = (colors: [string, string], bg = BUG_BG): string => (contrast(colors[0], bg) >= 3 ? colors[0] : contrast(colors[1], bg) >= 3 ? colors[1] : "#d4d8d0");
-/** Black or white, whichever reads on the colour. */
-export const inkOn = (bg: string): string => (contrast("#ffffff", bg) >= contrast("#101410", bg) ? "#ffffff" : "#101410");
-
-const cloneTeam = (t: Team): Team => ({ ...t, plan: { ...t.plan } });
-const spot = (g: GameState, s: Sit): string => {
-  if (s.ballOn === 50) return "50";
-  const own = (s.poss === 0 ? g.home : g.away).abbr;
-  const opp = (s.poss === 0 ? g.away : g.home).abbr;
-  return s.ballOn < 50 ? `${own} ${s.ballOn}` : `${opp} ${100 - s.ballOn}`;
-};
-const nameOf = (t: Team) => `${t.city} ${t.name}`;
-
-/** Snapshot of everything the side panels read, so they update when a play ends, not when the engine runs ahead. */
-interface View {
-  team: GameState["team"];
-  stats: GameState["stats"];
-  plays: PlayRecord[];
-  drives: GameState["drives"];
-  injuries: GameState["injuries"];
-  log: string[];
-  qScores: GameState["qScores"];
-}
-const snapView = (g: GameState): View => ({
-  team: [{ ...g.team[0] }, { ...g.team[1] }],
-  stats: Object.fromEntries(Object.entries(g.stats).map(([k, v]) => [k, { ...v }])) as GameState["stats"],
-  plays: g.plays.slice(),
-  drives: g.drives.map((d) => ({ ...d })),
-  injuries: g.injuries.slice(),
-  log: g.log.slice(-8),
-  qScores: [g.qScores[0].slice(), g.qScores[1].slice()],
-});
+const spot = (g: GameState, s: Sit): string => spotText([g.home, g.away], s.poss, s.ballOn);
 
 const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
@@ -138,737 +37,315 @@ const isTyping = (t: EventTarget | null): boolean => {
   return el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
 };
 
+/** True for a few seconds after the pointer moves or the screen is touched. */
+function useAwake(ms: number) {
+  // A phone has no room to open with the strip showing; its handle is always there instead.
+  const [awake, setAwake] = useState(() => typeof window === "undefined" || !window.matchMedia?.("(hover: none)").matches);
+  const timer = useRef(0);
+  const wake = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setAwake(false), ms);
+    setAwake(true);
+  };
+  useEffect(() => {
+    timer.current = window.setTimeout(() => setAwake(false), ms * 1.5);
+    return () => window.clearTimeout(timer.current);
+  }, [ms]);
+  return { awake, wake, sleep: () => setAwake(false) };
+}
+
 export function GameDay({ game, userSide, onDone }: Props) {
   const { c } = useGm();
-  const home = c.teams[game.home];
-  const away = c.teams[game.away];
-  const coaching = userSide !== null && c.coachMode;
-  // Teams are copied for the game so halftime adjustments apply to this game only.
-  const g = useMemo<GameState>(
-    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: coaching ? userSide : null }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-  const [, setTick] = useState(0);
-  const rerender = () => setTick((x) => x + 1);
-  const [status, setStatus] = useState<Status>("idle");
-  const [script, setScript] = useState<PlayScript | null>(null);
-  const [rec, setRec] = useState<PlayRecord | null>(null);
-  const [caption, setCaption] = useState("Kickoff is coming up");
-  const [announce, setAnnounce] = useState("");
-  const [speed, setSpeed] = useState(1);
-  const [replaySpeed, setReplaySpeed] = useState(0.5);
-  const [paused, setPaused] = useState(false);
-  const [stepMode, setStepMode] = useState(false);
-  const [mode, setMode] = useState<CameraMode>("follow");
-  const [overlays, setOverlays] = useState({ routes: false, coverage: false, blocks: false, names: false });
-  const [seek, setSeek] = useState<{ key: number; t: number } | undefined>();
-  const [time, setTime] = useState({ t: 0, len: 1 });
-  const [replaying, setReplaying] = useState(false);
-  const [hasReplay, setHasReplay] = useState(false);
-  const [animDone, setAnimDone] = useState(true);
-  const [fourthGo, setFourthGo] = useState(false);
-  const [clock, setClock] = useState(25);
-  const [clockOn, setClockOn] = useState(true);
-  const [halftime, setHalftime] = useState(false);
-  const [timeoutArmed, setTimeoutArmed] = useState(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  const f = useGameFlow({ c, game, userSide });
+  const { g, status, view, seen, decision, replaying, reviewing, script, air, settings, theme } = f;
   const [showKeys, setShowKeys] = useState(false);
-  const [sit, setSit] = useState<Sit>(() => snapSit(g));
-  const [view, setView] = useState<View>(() => snapView(g));
-  const [last, setLast] = useState<{ label: string; tone: Tone } | null>(null);
+  const [showView, setShowView] = useState(false);
+  const [drawer, setDrawer] = useState(false);
   const [side, setSide] = useState<"plays" | "stats" | "game">("plays");
-  const cmtKey = `gridiron.commentary.${c.slot}`;
-  const [commentOn, setCommentOn] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem(cmtKey) !== "off";
-    } catch {
-      return true;
-    }
-  });
-  /** The referee's announcement after a challenge, shown once the footage has been watched again. */
-  const [ruling, setRuling] = useState<{ title: string; text: string } | null>(null);
-  const [reviewing, setReviewing] = useState(false);
-  const pendingRuling = useRef<{ title: string; text: string; rec: PlayRecord | null } | null>(null);
-  const [cmt, setCmt] = useState<{ lead: string; color?: string } | null>(null);
-  const [potp, setPotp] = useState<{ name: string; line: string; abbr: string } | null>(null);
-  const [driveCard, setDriveCard] = useState<{ abbr: string; plays: number; yards: number; time: string; result: string } | null>(null);
-  const shownDrives = useRef(0);
-  const prevLead = useRef<string | undefined>(undefined);
-  const beforeRef = useRef<Sit | null>(null);
-  const maxDeficit = useRef(0);
-  const reported = useRef(false);
-  const toggleComment = () =>
-    setCommentOn((on) => {
-      try {
-        window.localStorage.setItem(cmtKey, on ? "off" : "on");
-      } catch {
-        /* storage unavailable: the choice lasts for this visit only */
-      }
-      return !on;
-    });
-  const mySide: 0 | 1 | null = userSide !== null ? userSide : null;
-  const trackDeficit = () => {
-    if (mySide === null) return;
-    maxDeficit.current = Math.max(maxDeficit.current, g.score[1 - mySide] - g.score[mySide]);
-  };
-  const halftimeShown = useRef(false);
-  const timeoutRef = useRef(false);
+  const { awake, wake, sleep } = useAwake(2600);
   const doneRef = useRef(false);
-  const lastScript = useRef<{ s: PlayScript; r: PlayRecord } | null>(null);
-  const prevPlay = () => lastScript.current && { spec: lastScript.current.r.spec, script: lastScript.current.s };
-  const recRef = useRef<PlayRecord | null>(null);
-  const timers = useRef(new Set<number>());
-  const later = (fn: () => void, ms: number) => {
-    const id = window.setTimeout(() => {
-      timers.current.delete(id);
-      fn();
-    }, ms);
-    timers.current.add(id);
-    return id;
-  };
-  useEffect(() => {
-    const set = timers.current;
-    return () => set.forEach((id) => window.clearTimeout(id));
-  }, []);
-
-  const offPlays = useMemo(() => getOffensivePlays(c), [c, c.customPlays]);
-  const defPlays = useMemo(() => getDefensivePlays(c), [c, c.customPlays]);
-
-  const decision: Decision = nextDecision(g);
-  const needsUser = (d: Decision): boolean => {
-    if (!coaching || userSide === null || g.phase === "final") return false;
-    if (d.kind === "play") return true;
-    if (d.kind === "fourth" || d.kind === "pat" || d.kind === "challenge") return d.team === userSide;
-    if (d.kind === "kickoff") return d.team === userSide && g.quarter >= 4 && g.score[userSide] < g.score[userSide === 0 ? 1 : 0];
-    return false;
-  };
-
-  const settle = useCallback(
-    (from?: Sit) => {
-      const s = from ?? snapSit(g);
-      setSit(s);
-      setView(snapView(g));
-      setAnimDone(true);
-    },
-    [g],
-  );
-
-  const runStep = useCallback(
-    (input: StepInput = {}, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => {
-      if (timeoutRef.current && userSide !== null && coaching) input = { ...input, timeout: userSide };
-      timeoutRef.current = false;
-      setTimeoutArmed(false);
-      const before = snapSit(g);
-      beforeRef.current = before;
-      setRuling(null);
-      const review = g.review;
-      const flags = g.challenges[0] + g.challenges[1];
-      const spots = g.timeouts[0] + g.timeouts[1];
-      setCmt(null);
-      setPotp(null);
-      setDriveCard(null);
-      // Custom and built-in plays take the same engine route; the AI never receives a custom play.
-      const r = play ? runPlay(g, { id: play.id, name: play.name, call: play.call }, input) : step(g, input);
-      setFourthGo(false);
-      setLast(null);
-      const upheld = !r && review && spots > g.timeouts[0] + g.timeouts[1] && flags > g.challenges[0] + g.challenges[1];
-      if (review && lastScript.current && (r?.overturned || upheld)) {
-        // One snap, one ending: watch the same footage again, then hear the ruling.
-        const team = (review.team === 0 ? g.home : g.away).name;
-        pendingRuling.current = r?.overturned
-          ? { title: "Call overturned", text: `${team} challenged. The ruling on the field was ${r.overturned.from.toLowerCase()}. After review: ${r.overturned.to.toLowerCase()}.`, rec: r }
-          : { title: "Call stands", text: `${team} challenged and loses a timeout. The ruling on the field stands.`, rec: null };
-        const film = lastScript.current;
-        const moment = film.s.events.find((e) => e.kind === "catch" || e.kind === "incomplete")?.t ?? 0;
-        setReviewing(true);
-        setReplaying(false);
-        setRec(film.r);
-        setScript(film.s);
-        setSeek({ key: Date.now(), t: Math.max(0, moment - 1.4) });
-        setAnimDone(false);
-        setCaption("Under review");
-        setAnnounce(`${team} challenge the call. The play is under review.`);
-        setStatus("animating");
-      } else if (r) {
-        const s = buildNextScript(r.spec, prevPlay());
-        lastScript.current = { s, r };
-        recRef.current = r;
-        setHasReplay(true);
-        setRec(r);
-        setScript(s);
-        setReplaying(false);
-        setAnimDone(false);
-        setSit(snapOfRecord(r, before));
-        setStatus("animating");
-        const sp = r.spec;
-        setCaption(sp.off ? `${sp.playName ?? sp.off.formation} · ${sp.off.concept}` : sp.special === "kickoff" ? "Kickoff" : sp.special === "onside" ? "Onside kick" : sp.special === "punt" ? "Punt" : sp.special === "fg" ? "Field goal try" : sp.special === "pat" ? "Extra point" : sp.special === "twopoint" ? "Two-point try" : "");
-      } else {
-        setStatus("idle");
-        settle();
-      }
-      rerender();
-    },
-    [g, userSide, coaching, settle],
-  );
-
-  // Drive the game: decide what happens when idle.
-  useEffect(() => {
-    if (status !== "idle" || replaying || halftime) return;
-    if (g.phase === "final") {
-      setStatus("final");
-      setCaption(`Final${g.quarter > 4 ? " (OT)" : ""}`);
-      setAnnounce(`Final${g.quarter > 4 ? " after overtime" : ""}: ${g.away.name} ${g.score[1]}, ${g.home.name} ${g.score[0]}.`);
-      horn();
-      if (!reported.current) {
-        reported.current = true;
-        if (mySide !== null && g.score[mySide] > g.score[1 - mySide]) {
-          reportEvent("gridiron", "gameWon");
-          if (maxDeficit.current >= 10) reportEvent("gridiron", "comebackWin");
-        }
-      }
-      return;
-    }
-    if (g.quarter === 3 && g.phase === "kickoff" && !halftimeShown.current && g.plays.length > 0) {
-      halftimeShown.current = true;
-      if (coaching) {
-        setHalftime(true);
-        setAnnounce("Halftime. Adjust your game plan, then start the second half.");
-        return;
-      }
-    }
-    const d = nextDecision(g);
-    if (needsUser(d)) {
-      setStatus("await");
-      setClock(25);
-      setAnnounce(
-        d.kind === "challenge" ? "Replay review: you may challenge the call." :
-        d.kind === "pat" ? "Your touchdown. Choose the extra point or a two-point try." :
-        d.kind === "kickoff" ? "Your kickoff. Kick deep or try an onside kick." :
-        d.kind === "fourth" ? `Fourth down. ${g.poss === userSide ? "Go for it, punt or kick a field goal." : ""}` :
-        `${g.poss === userSide ? "Your offense" : "Your defense"}: ${downText(snapSit(g))}. Choose a play.`,
-      );
-      return;
-    }
-    if (paused) return;
-    const id = window.setTimeout(() => runStep(), 120);
-    return () => window.clearTimeout(id);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Play clock for your call.
-  useEffect(() => {
-    if (status !== "await" || decision.kind !== "play" || paused || !clockOn || replaying) return;
-    const id = window.setInterval(() => setClock((x) => x - 1), 1000);
-    return () => window.clearInterval(id);
-  }, [status, decision.kind, paused, clockOn, replaying]);
-  useEffect(() => {
-    if (status === "await" && clock <= 0 && decision.kind === "play" && clockOn) runStep();
-  }, [clock]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /** Commentary, player of the play, drive summary and achievement moments once a live play finishes. */
-  const afterPlay = (r: PlayRecord) => {
-    const o = r.spec.outcome;
-    const offT = r.spec.offTeam === g.home.id ? g.home : g.away;
-    const defT = offT === g.home ? g.away : g.home;
-    const b = beforeRef.current;
-    const diff = b ? b.score[r.poss] - b.score[r.poss === 0 ? 1 : 0] : undefined;
-    const out = commentaryFor(r, { prev: prevLead.current, diff, off: offT.abbr, def: defT.abbr });
-    prevLead.current = out.lead;
-    setCmt({ lead: out.lead, color: out.color });
-    const pp = playerOfPlay(r);
-    setPotp(pp ? { name: pp.name, line: statLineFor(g.stats[pp.id], pp.role), abbr: (pp.role === "def" ? defT : offT).abbr } : null);
-    trackDeficit();
-    if (mySide !== null && (o.touchdown || o.defTouchdown) && (o.defTouchdown ? r.spec.defTeam : r.spec.offTeam) === c.userTeam) reportEvent("gridiron", "touchdown");
-    let done = -1;
-    for (let i = g.drives.length - 1; i >= 0; i--) if (g.drives[i].result) { done = i; break; }
-    if (done + 1 > shownDrives.current) {
-      shownDrives.current = done + 1;
-      const d = g.drives[done];
-      const a = r.after;
-      const secs = a ? (a.quarter === d.quarter ? d.startClock - a.clock : d.startClock + (a.quarter - d.quarter - 1) * 900 + (900 - a.clock)) : 0;
-      const dt = d.team === 0 ? g.home : g.away;
-      setDriveCard({ abbr: dt.abbr, plays: d.plays, yards: d.yards, time: clockText(Math.max(0, secs)), result: d.result });
-      later(() => setDriveCard(null), 4200);
-    }
-  };
-
-  const onEnd = () => {
-    if (replaying) return;
-    const pr = pendingRuling.current;
-    if (pr) {
-      pendingRuling.current = null;
-      setReviewing(false);
-      setRuling({ title: pr.title, text: pr.text });
-      setCaption(pr.title);
-      setAnnounce(`${pr.title}. ${pr.text}`);
-      whistle();
-      if (pr.rec && lastScript.current) {
-        lastScript.current = { s: lastScript.current.s, r: pr.rec };
-        recRef.current = pr.rec;
-        setRec(pr.rec);
-        setLast(resultOf(pr.rec));
-        settle(pr.rec.after ? afterSit(pr.rec.after) : undefined);
-        afterPlay(pr.rec);
-      } else settle();
-      if (stepMode) setStatus("between");
-      else later(() => setStatus((s) => (s === "animating" ? "idle" : s)), 3200 / Math.max(1, speed));
-      return;
-    }
-    const r = recRef.current;
-    if (r) {
-      const res = resultOf(r);
-      setCaption(r.text);
-      setLast(res);
-      settle(r.after ? afterSit(r.after) : undefined);
-      setAnnounce(`${r.text} ${res.label}.`);
-      afterPlay(r);
-      if (r.spec.outcome.firstDown || res.tone === "score") chime(true);
-      else if (res.tone === "turnover" && r.spec.outcome.kind !== "pat" && r.spec.outcome.kind !== "fg") chime(false);
-    } else settle();
-    if (stepMode) setStatus("between");
-    else later(() => setStatus((s) => (s === "animating" ? "idle" : s)), 900 / Math.max(1, speed));
-  };
-
-  const onEvent = (e: PlayScript["events"][number]) => {
-    if (reviewing) return; // the call is in doubt: the footage plays without commentary
-    setCaption(e.text);
-    if (e.kind === "snap") return;
-    // Pads first, then the official's whistle a beat later, as on a real field.
-    if (e.kind === "tackle" || e.kind === "sack") {
-      hit(e.kind === "sack" ? 1.2 : 1);
-      if (!replaying) later(() => whistle(), 260 / Math.max(1, speed));
-    } else if (e.kind === "pancake" || e.kind === "fumble") hit(0.7);
-    else if (e.kind === "kick") hit(0.45);
-    else if (e.kind === "whistle" || e.kind === "incomplete") whistle(e.kind === "incomplete" ? 0.3 : 0.42);
-    // The crowd and horn belong to the live moment, not to its replay.
-    if (replaying) return;
-    if (e.kind === "touchdown") horn();
-    else if (e.kind === "interception") crowd(1.4);
-    else if (e.kind === "sack" || (e.kind === "catch" && (recRef.current?.spec.outcome.yards ?? 0) >= 20)) crowd(1.1);
-  };
-
-  const skip = (until: "drive" | "quarter" | "end") => {
-    if (replaying) setReplaying(false);
-    pendingRuling.current = null;
-    setReviewing(false);
-    setRuling(null);
-    timers.current.forEach((id) => window.clearTimeout(id));
-    timers.current.clear();
-    const startDrive = g.drives.length;
-    const startQ = g.quarter;
-    let lastRec: PlayRecord | null = null;
-    let guard = 0;
-    while (g.phase !== "final" && guard++ < 1500) {
-      if (until === "drive" && g.drives.length > startDrive && g.phase !== "pat") break;
-      if (until === "quarter" && g.quarter !== startQ) break;
-      if (g.quarter === 3 && !halftimeShown.current && g.phase === "kickoff") {
-        // Coaches get their halftime adjustments unless they asked for the whole game.
-        if (coaching && until !== "end" && g.plays.length > 0) break;
-        halftimeShown.current = true;
-      }
-      const r = step(g, {});
-      if (r) lastRec = r;
-      trackDeficit();
-    }
-    shownDrives.current = g.drives.filter((d) => d.result).length;
-    setCmt(null);
-    setPotp(null);
-    setDriveCard(null);
-    if (lastRec) {
-      recRef.current = lastRec;
-      setRec(lastRec);
-      setCaption(lastRec.text);
-      setLast(resultOf(lastRec));
-      lastScript.current = { s: buildNextScript(lastRec.spec, null), r: lastRec };
-      setHasReplay(true);
-    }
-    timeoutRef.current = false;
-    setTimeoutArmed(false);
-    setFourthGo(false);
-    setScript(null);
-    settle();
-    setStatus("idle");
-    setConfirmEnd(false);
-    setAnnounce(until === "end" ? "Simulated to the end of the game." : until === "quarter" ? "Simulated to the end of the quarter." : "Simulated to the end of the drive.");
-    rerender();
-  };
-
-  const replay = () => {
-    if (!lastScript.current || status === "animating") return;
-    setScript(lastScript.current.s);
-    setRec(lastScript.current.r);
-    setReplaying(true);
-    setPaused(false);
-    setSeek({ key: Date.now(), t: 0 });
-    setAnnounce("Replaying the last play. Nothing in the game changes.");
-  };
-  const backToLive = () => {
-    setReplaying(false);
-    setSeek(undefined);
-    if (status === "idle" || status === "between") setScript(null);
-    const r = recRef.current;
-    if (r) {
-      setRec(r);
-      setCaption(r.text);
-    }
-    setAnnounce("Back to the live game.");
-  };
-
-  const callTimeout = () => {
-    if (!coaching || userSide === null || status !== "await" || (decision.kind !== "play" && decision.kind !== "fourth")) return;
-    if (g.timeouts[userSide] <= 0) return;
-    timeoutRef.current = !timeoutRef.current;
-    setTimeoutArmed(timeoutRef.current);
-    setCaption(timeoutRef.current ? "Timeout will be called before the snap" : "Timeout cancelled");
-  };
-  const canTimeout = coaching && status === "await" && (decision.kind === "play" || decision.kind === "fourth") && userSide !== null && g.timeouts[userSide] > 0;
-  const timeoutWhy = !coaching ? "Timeouts are only available when you coach." : status === "final" ? "The game is over." : status !== "await" ? "Available when it is your turn to call a play." : userSide !== null && g.timeouts[userSide] <= 0 ? "You are out of timeouts." : "Call a timeout before this snap.";
 
   // Keyboard. Number keys are owned by the play picker while you are calling a play.
-  const keys = useRef({ status, decision, replaying, canTimeout });
-  keys.current = { status, decision, replaying, canTimeout };
-  const actions = useRef({ replay, backToLive, callTimeout, runStep, toggleComment });
-  actions.current = { replay, backToLive, callTimeout, runStep, toggleComment };
+  const flow = useRef(f);
+  flow.current = f;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      const k = keys.current;
+      const k = flow.current;
       const el = e.target as HTMLElement | null;
       const key = e.key.toLowerCase();
+      const showing = isSegment(k.air.active?.payload);
       if (e.key === " ") {
         // Space belongs to a focused button or radio.
         if (el?.closest("button, a, [role='radio'], [role='tab'], summary, input")) return;
         e.preventDefault();
-        setPaused((p) => !p);
-      } else if (key === "t") actions.current.callTimeout();
-      else if (key === "r") (k.replaying ? actions.current.backToLive : actions.current.replay)();
+        k.setPaused((p) => !p);
+      } else if (key === "s" && (k.air.active || showing)) k.skipShow(e.shiftKey);
+      else if (key === "t") k.callTimeout();
+      else if (key === "r") (k.replaying ? k.backToLive : k.replay)();
       else if (key === "c") {
-        if (k.status === "await" && k.decision.kind === "challenge") actions.current.runStep({ challenge: true });
-      } else if (key === "n") {
-        if (k.status === "between") setStatus("idle");
-      } else if (key === "k" || e.key === "?") setShowKeys((s) => !s);
-      else if (key === "m") actions.current.toggleComment();
+        if (k.status === "await" && k.decision.kind === "challenge") k.runStep({ challenge: true });
+      } else if (key === "n") k.nextSnap();
+      else if (key === "d") setDrawer((d) => !d);
+      else if (key === "k" || e.key === "?") setShowKeys((x) => !x);
+      else if (key === "m") k.toggleComment();
       else if (e.key === "Escape") {
-        if (k.replaying) actions.current.backToLive();
+        if (k.replaying) k.backToLive();
+        else if (showing) k.skipShow();
         setShowKeys(false);
-        setConfirmEnd(false);
+        setShowView(false);
+        setDrawer(false);
+        k.setConfirmEnd(false);
       } else if (/^[1-4]$/.test(e.key) && k.status !== "await") {
         if (k.replaying) {
           const v = [0.25, 0.5, 1][Number(e.key) - 1];
-          if (v) setReplaySpeed(v);
-        } else setSpeed([0.5, 1, 2, 4][Number(e.key) - 1]);
+          if (v) k.setReplaySpeed(v);
+        } else k.setSpeed([0.5, 1, 2, 4][Number(e.key) - 1]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Field lines. While the play animates they come from its record; afterwards from the engine.
-  const dir = attackDir(g, g.poss);
-  const idleLos = dir > 0 ? 10 + g.ballOn : 110 - g.ballOn;
-  const showScript = !!script;
-  // Across the field, the next snap comes from where the last play ended, moved in to the hash marks.
-  const film = lastScript.current;
-  const nextY = nextBallY(film && { spec: film.r.spec, script: film.s }, { offTeam: (g.poss === 0 ? g.home : g.away).id, special: null });
-  const spotAt: [number, number] | null = animDone && !replaying && g.phase === "play" ? [idleLos, dir > 0 ? nextY : 53.33 - nextY] : null;
-  const useSpec = replaying || ((status === "animating" || status === "between") && !animDone);
-  const spec = useSpec ? rec?.spec : null;
-  const liveLines = g.phase === "play" && status !== "final";
-  const losX = spec ? (spec.dir > 0 ? 10 + spec.los : 110 - spec.los) : liveLines ? idleLos : null;
-  const firstX = spec ? (spec.special ? null : spec.dir > 0 ? 10 + spec.firstDownAt : 110 - spec.firstDownAt) : liveLines ? (dir > 0 ? 10 + Math.min(100, g.ballOn + g.dist) : 110 - Math.min(100, g.ballOn + g.dist)) : null;
-  const shown = showScript ? rec?.spec : null;
-  const offTeam = shown ? (shown.offTeam === g.home.id ? g.home : g.away) : g.poss === 0 ? g.home : g.away;
-  const defTeam = offTeam === g.home ? g.away : g.home;
-  // Home team in its colours, visitors in white.
-  const kit = (t: Team): [string, string] => (t === g.home ? t.colors : ["#f3f3ef", t.colors[0]]);
-  const teamsField = useMemo(() => ({ left: { abbr: home.abbr, colors: home.colors }, right: { abbr: away.abbr, colors: away.colors } }), [home, away]);
-
-  const ticker = useMemo(() => {
-    const others = c.schedule.filter((x) => x.week === game.week && x.id !== game.id);
-    if (others.some((x) => x.result)) {
-      return others.map((x) => {
-        const h = c.teams[x.home];
-        const a = c.teams[x.away];
-        return x.result ? `${a.abbr} ${x.result.score[1]}, ${h.abbr} ${x.result.score[0]} Final` : `${a.abbr} at ${h.abbr}`;
-      });
-    }
-    return view.drives.filter((d) => d.result).slice(-4).reverse().map((d) => `${(d.team === 0 ? g.home : g.away).abbr}: ${d.plays} plays, ${d.yards} yds, ${d.result}`);
-  }, [c.schedule, c.teams, game.week, game.id, view.drives, g]);
-  const showTicker = ticker.length > 0 && status !== "await" && !replaying && status !== "final" && !halftime;
-  const showLower = commentOn && status !== "await" && !replaying && !halftime && status !== "final";
-
-  const locked = status === "final";
-  const simBlocked = locked ? "The game is over" : status === "await" ? "Make your call first (0 lets the coordinator call it)" : "";
-  const playing = status === "animating" || (status === "idle" && !!script);
-  const lastEnded = animDone && status !== "animating";
+  const teams = useMemo<[typeof g.home, typeof g.away]>(() => [g.home, g.away], [g]);
+  const colors = useMemo(() => matchupColors(g.home, g.away), [g]);
+  const stage = useMemo(() => ({ show: f.show, teams, colors }), [f.show, teams, colors]);
+  const segment = air.active && isSegment(air.active.payload) ? air.active.payload : null;
+  const event = air.active && !isSegment(air.active.payload) ? (air.active as Parameters<typeof Scorebug>[0]["event"]) : null;
+  const pregame = f.pregame;
+  const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && f.needsUser(decision);
+  const quiet = !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
+  const scores = f.leagueScores(f.atSeconds(seen));
+  const notes = view.drives.filter((d) => d.result && d.plays > 0).slice(-3).reverse().map((d) => `${teams[d.team].abbr}: ${d.plays} play${d.plays === 1 ? "" : "s"}, ${d.yards} yards, ${d.result.toLowerCase()}`);
+  const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
+  const stripOpen = awake || f.paused || showKeys || showView || f.confirmEnd;
 
   return (
-    <div className="gr-gameday" data-status={status}>
-      <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{announce}</p>
-      <div className="gr-gd-top">
-        <Scorebug g={g} sit={sit} last={lastEnded ? last : null} />
-        <div className="gr-gd-controls" role="toolbar" aria-label="Playback controls">
-          <div className="gr-ctl-group" role="group" aria-label="Pace">
-            <button type="button" className={`btn btn-quiet gr-icon${paused ? " is-on" : ""}`} onClick={() => setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? "Resume" : "Pause"} title={`${paused ? "Resume" : "Pause"} (Space)`}>
-              {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-              <span className="gr-ctl-text">{paused ? "Paused" : "Live"}</span>
-            </button>
-            <Seg label="Speed" value={speed} options={[[0.5, "0.5×"], [1, "1×"], [2, "2×"], [4, "4×"]]} onChange={setSpeed} />
-            <button type="button" className={`btn btn-quiet${stepMode ? " is-on" : ""}`} aria-pressed={stepMode} onClick={() => setStepMode((s) => !s)} title="Stop after every play and wait for Next snap">
-              <StepForward size={16} aria-hidden="true" /> Step
-            </button>
-          </div>
-          <div className="gr-ctl-group" role="group" aria-label="Skip">
-            <button type="button" className="btn btn-quiet" onClick={() => skip("drive")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this drive"}>
-              <SkipForward size={16} aria-hidden="true" /> Drive
-            </button>
-            <button type="button" className="btn btn-quiet" onClick={() => skip("quarter")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this quarter"}>
-              <FastForward size={16} aria-hidden="true" /> Quarter
-            </button>
-            {confirmEnd ? (
-              <button type="button" className="btn btn-danger" onClick={() => skip("end")} onBlur={() => setConfirmEnd(false)} autoFocus>
-                Sim to the end?
-              </button>
-            ) : (
-              <button type="button" className="btn btn-quiet" onClick={() => setConfirmEnd(true)} disabled={!!simBlocked} title={simBlocked || "Simulate the rest of the game"}>
-                End
-              </button>
-            )}
-          </div>
-          <div className="gr-ctl-group" role="group" aria-label="Review">
-            <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? backToLive : replay} disabled={!hasReplay || (status === "animating" && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
-              <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
-            </button>
-            <button type="button" className={`btn btn-quiet${timeoutArmed ? " is-on" : ""}`} onClick={callTimeout} disabled={!canTimeout} aria-pressed={timeoutArmed} title={`${timeoutWhy} (T)`}>
-              <Timer size={16} aria-hidden="true" /> {timeoutArmed ? "Timeout set" : "Timeout"}
-            </button>
-            <button type="button" className={`btn btn-quiet${commentOn ? " is-on" : ""}`} onClick={toggleComment} aria-pressed={commentOn} title="Commentary on/off (M)">
-              <MessageSquare size={16} aria-hidden="true" /> <span className="gr-ctl-text">Commentary {commentOn ? "on" : "off"}</span>
-            </button>
-            <button type="button" className={`btn btn-quiet gr-keys-btn${showKeys ? " is-on" : ""}`} onClick={() => setShowKeys((s) => !s)} aria-expanded={showKeys} aria-controls="gr-keys" title="Keyboard shortcuts (K)">
-              <Keyboard size={16} aria-hidden="true" /> <span className="gr-ctl-text">Keys</span>
-            </button>
-          </div>
+    <div className="gr-gameday gd" data-status={status} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || undefined} style={themeVars(theme)}>
+      <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
+      <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
+        <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>
+          <PlayField {...f.field} />
         </div>
-        {showKeys && (
-          <div id="gr-keys" className="gr-keys" role="region" aria-label="Keyboard shortcuts">
-            <span><kbd className="gr-kbd">Space</kbd> pause</span>
-            <span><kbd className="gr-kbd">1</kbd>–<kbd className="gr-kbd">9</kbd> pick a play</span>
-            <span><kbd className="gr-kbd">0</kbd> coordinator</span>
-            <span><kbd className="gr-kbd">1</kbd>–<kbd className="gr-kbd">4</kbd> speed (outside play calls)</span>
-            <span><kbd className="gr-kbd">T</kbd> timeout</span>
-            <span><kbd className="gr-kbd">C</kbd> challenge</span>
-            <span><kbd className="gr-kbd">R</kbd> replay / back to live</span>
-            <span><kbd className="gr-kbd">N</kbd> next snap (step)</span>
-            <span><kbd className="gr-kbd">M</kbd> commentary on/off</span>
-            <span><kbd className="gr-kbd">Esc</kbd> close</span>
-          </div>
-        )}
-      </div>
 
-      <div className="gr-gd-main">
-        <div className={`gr-gd-stage${showTicker ? " has-ticker" : ""}`} data-camera={mode}>
-          <FieldView
-            script={showScript ? script : null}
-            teams={teamsField}
-            offColors={kit(offTeam)}
-            defColors={kit(defTeam)}
-            losX={losX}
-            firstX={firstX}
-            speed={replaying ? replaySpeed : reviewing ? 0.5 : speed}
-            paused={paused}
-            mode={mode}
-            overlays={overlays}
-            seek={seek}
-            onTime={(t, len) => setTime((x) => (Math.abs(x.t - t) > 0.05 || x.len !== len ? { t, len } : x))}
-            onEvent={onEvent}
-            onEnd={onEnd}
-            spot={spotAt}
-            label={`${away.name} at ${home.name}. ${caption}`}
-          />
-          {(replaying || reviewing) && <div className="gr-replay-badge" aria-hidden="true">{reviewing ? "Under review" : "Replay"}</div>}
-          {ruling && !replaying && (
-            <div className="gr-ruling" role="group" aria-label="Referee's ruling">
-              <strong>{ruling.title}</strong>
-              <span>{ruling.text}</span>
-            </div>
-          )}
-          <div className={`gr-caption${replaying ? " is-replay" : ""}`}>{caption}</div>
-          <div className="gr-lower" aria-live="polite" aria-atomic="true" aria-label="Commentary">
-            {showLower && animDone && cmt && (
-              <p className="gr-lower-cmt" key={cmt.lead}>
-                <span>{cmt.lead}</span>
-                {cmt.color && <span className="gr-lower-color">{cmt.color}</span>}
-              </p>
-            )}
-            {showLower && animDone && potp && (
-              <p className="gr-lower-potp" key={potp.name + potp.line}>
-                <strong>{potp.name}</strong> <span className="meta">{potp.abbr}</span>
-                {potp.line && <span className="gr-lower-line num">{potp.line}</span>}
-              </p>
-            )}
-          </div>
-          {driveCard && !replaying && status !== "await" && status !== "final" && (
-            <div className="gr-drive-over" role="group" aria-label="Drive summary">
-              <strong>{driveCard.abbr} drive</strong>
-              <span className="num">{driveCard.plays} play{driveCard.plays === 1 ? "" : "s"}, {driveCard.yards} yds, {driveCard.time}</span>
-              <span>{driveCard.result}</span>
-            </div>
-          )}
-          {showTicker && (
-            <div className="gr-ticker" role="region" aria-label={c.schedule.some((x) => x.week === game.week && x.id !== game.id && x.result) ? "Around the league" : "Drive summaries"}>
-              {ticker.map((t, i) => <span key={`${i}-${t}`}>{t}</span>)}
+        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} clear={clearSide(ballX)} onSkip={f.skipShow} />
+
+        <div className="gd-over">
+          {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
+          {quiet && !reviewing && (
+            <div className="gd-caption">
+              {f.animDone && f.cmt && f.commentOn ? (
+                <p aria-live="polite" aria-label="Commentary" key={f.cmt.lead}><strong>{f.cmt.lead}</strong>{f.cmt.color && <span>{f.cmt.color}</span>}</p>
+              ) : f.caption ? <p><strong>{f.caption}</strong></p> : null}
             </div>
           )}
           {replaying && script && (
-            <div className="gr-scrub" role="group" aria-label="Replay controls">
-              <span className="gr-scrub-tag">Replay · {replaySpeed === 0.25 ? "¼" : replaySpeed === 0.5 ? "½" : "1"}× speed</span>
-              <input type="range" min={0} max={duration(script)} step={0.05} value={Math.min(time.t, duration(script))} onChange={(e) => { setPaused(true); setSeek({ key: Date.now(), t: Number(e.target.value) }); }} aria-label="Scrub replay" aria-valuetext={`${time.t.toFixed(1)} of ${duration(script).toFixed(1)} seconds`} />
-              <Seg label="Replay speed" value={replaySpeed} options={[[0.25, "¼×"], [0.5, "½×"], [1, "1×"]]} onChange={setReplaySpeed} />
-              <button type="button" className="btn btn-quiet" onClick={() => { setPaused(false); setSeek({ key: Date.now(), t: 0 }); }}>Restart</button>
-              <button type="button" className="btn btn-primary" onClick={backToLive}>Back to live</button>
+            <div className="gd-scrub" role="group" aria-label="Replay controls">
+              <span className="num">{f.time.toFixed(1)} s</span>
+              <input type="range" min={0} max={f.replayLength} step={0.05} value={Math.min(f.time, f.replayLength)} onChange={(e) => { f.setPaused(true); f.setSeek({ key: Date.now(), t: Number(e.target.value) }); }} aria-label="Scrub replay" aria-valuetext={`${f.time.toFixed(1)} of ${f.replayLength.toFixed(1)} seconds`} />
+              <Seg label="Replay speed" value={f.replaySpeed} options={[[0.25, "¼×"], [0.5, "½×"], [1, "1×"]]} onChange={f.setReplaySpeed} />
+              <button type="button" className="btn btn-quiet" onClick={() => { f.setPaused(false); f.setSeek({ key: Date.now(), t: 0 }); }}>Restart</button>
+              <button type="button" className="btn btn-primary" onClick={f.backToLive}>Back to live</button>
             </div>
           )}
-          <div className="gr-view-toggles" role="group" aria-label="Field view">
-            <Seg label="Camera" value={mode} options={[["follow", "Follow"], ["all22", "All-22"], ["broadcast", "Broadcast"]]} onChange={setMode} />
-            {(["routes", "coverage", "blocks", "names"] as const).map((k) => (
-              <label key={k} className="gr-check">
-                <input type="checkbox" checked={overlays[k]} onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} />
-                {k === "routes" ? "Routes" : k === "coverage" ? "Coverage" : k === "blocks" ? "Blocks" : "Names"}
-              </label>
-            ))}
-          </div>
-
           {status === "between" && !replaying && (
-            <div className="gr-callbar">
-              <button type="button" className="btn btn-primary" onClick={() => setStatus("idle")} autoFocus>
+            <div className="gd-next">
+              <button type="button" className="btn btn-primary" onClick={f.nextSnap} autoFocus>
                 Next snap <kbd className="gr-kbd">N</kbd>
               </button>
             </div>
           )}
-          {status === "await" && !halftime && !replaying && needsUser(decision) && (
+          {calling && (
             <CallSheet
               g={g}
               d={decision}
-              sit={sit}
+              sit={seen}
               userSide={userSide!}
-              clock={clock}
-              clockOn={clockOn}
-              onClockOn={setClockOn}
-              fourthGo={fourthGo}
-              onFourthGo={setFourthGo}
-              onCall={runStep}
-              onTimeout={callTimeout}
-              timeoutArmed={timeoutArmed}
-              canTimeout={canTimeout}
-              offPlays={offPlays}
-              defPlays={defPlays}
+              clock={f.clock}
+              clockOn={f.clockOn}
+              onClockOn={f.setClockOn}
+              fourthGo={f.fourthGo}
+              onFourthGo={f.setFourthGo}
+              onCall={f.runStep}
+              onTimeout={f.callTimeout}
+              timeoutArmed={f.timeoutArmed}
+              canTimeout={f.canTimeout}
+              offPlays={f.offPlays}
+              defPlays={f.defPlays}
               storageKey={`gridiron.picker.${c.slot}`}
             />
           )}
-          {halftime && userSide !== null && <Halftime g={g} side={userSide} onDone={() => { setHalftime(false); setStatus("idle"); setAnnounce("Second half starting."); }} />}
-          {status === "final" && !replaying && <FinalCard g={g} view={view} doneRef={doneRef} onDone={onDone} />}
+          {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
+          {status === "final" && !replaying && <FinalCard g={g} view={view} stage={stage} doneRef={doneRef} onDone={onDone} />}
+          <Controls f={f} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
+          <button type="button" className="gd-handle" onClick={wake} hidden={stripOpen} tabIndex={-1} aria-hidden="true"><SlidersHorizontal size={18} aria-hidden="true" /></button>
         </div>
 
-        <aside className="gr-gd-side" aria-label="Game panels">
-          <div className="gr-side-tabs" role="tablist" aria-label="Game panels">
-            {([["plays", "Plays"], ["stats", "Stats"], ["game", "Game"]] as const).map(([k, l]) => (
-              <button key={k} type="button" role="tab" id={`gr-side-${k}`} aria-selected={side === k} aria-controls="gr-side-panel" tabIndex={side === k ? 0 : -1} className={side === k ? "is-on" : ""} onClick={() => setSide(k)}
-                onKeyDown={(e) => {
-                  const ks = ["plays", "stats", "game"] as const;
-                  const i = ks.indexOf(k);
-                  const to = e.key === "ArrowRight" ? ks[(i + 1) % 3] : e.key === "ArrowLeft" ? ks[(i + 2) % 3] : null;
-                  if (!to) return;
-                  e.preventDefault();
-                  setSide(to);
-                  document.getElementById(`gr-side-${to}`)?.focus();
-                }}>
-                {l}
-              </button>
-            ))}
-          </div>
-          <div id="gr-side-panel" role="tabpanel" aria-labelledby={`gr-side-${side}`} className="gr-side-body">
-            {side === "plays" && (
-              <>
-                <DriveCard g={g} view={view} playing={playing} />
-                <PlayByPlay g={g} view={view} />
-              </>
-            )}
-            {side === "stats" && <LiveStats g={g} view={view} />}
-            {side === "game" && (
-              <>
-                <section>
-                  <h3>Win probability</h3>
-                  <WinGraph g={g} view={view} />
-                </section>
-                <section>
-                  <h3>Drives</h3>
-                  <DriveList g={g} view={view} />
-                </section>
-                <section>
-                  <h3>Event log</h3>
-                  {view.log.length ? (
-                    <ul className="gr-eventlog">
-                      {view.log.slice().reverse().map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
-                    </ul>
-                  ) : (
-                    <p className="gr-empty">Nothing yet. Timeouts, reviews and warnings appear here.</p>
-                  )}
-                </section>
-              </>
-            )}
-          </div>
-        </aside>
+        <Scorebug
+          bug={f.bug}
+          teams={teams}
+          colors={colors}
+          theme={theme}
+          cond={f.cond}
+          event={event}
+          round={roundName(game, g.home.conf)}
+          date={dateText(airDate(c.year, game.week))}
+          scores={scores}
+          notes={notes}
+          reduced={f.reduced}
+          entering={!pregame && settings.level !== "off" && view.plays.length === 0}
+        />
       </div>
+
+      <aside className="gd-drawer" aria-label="Game panels" inert={!drawer}>
+        <div className="gr-side-tabs" role="tablist" aria-label="Game panels">
+          {([["plays", "Plays"], ["stats", "Stats"], ["game", "Game"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="tab" id={`gr-side-${k}`} aria-selected={side === k} aria-controls="gr-side-panel" tabIndex={side === k ? 0 : -1} className={side === k ? "is-on" : ""} onClick={() => setSide(k)}
+              onKeyDown={(e) => {
+                const ks = ["plays", "stats", "game"] as const;
+                const i = ks.indexOf(k);
+                const to = e.key === "ArrowRight" ? ks[(i + 1) % 3] : e.key === "ArrowLeft" ? ks[(i + 2) % 3] : null;
+                if (!to) return;
+                e.preventDefault();
+                setSide(to);
+                document.getElementById(`gr-side-${to}`)?.focus();
+              }}>
+              {l}
+            </button>
+          ))}
+          <button type="button" className="gd-close" onClick={() => setDrawer(false)}>Close</button>
+        </div>
+        <div id="gr-side-panel" role="tabpanel" aria-labelledby={`gr-side-${side}`} className="gr-side-body">
+          {side === "plays" && (
+            <>
+              <DriveCard g={g} view={view} seen={seen} playing={f.playing} />
+              <PlayByPlay g={g} view={view} />
+            </>
+          )}
+          {side === "stats" && <LiveStats g={g} view={view} />}
+          {side === "game" && (
+            <>
+              <section>
+                <h3>Win probability</h3>
+                <WinGraph g={g} view={view} />
+              </section>
+              <section>
+                <h3>Drives</h3>
+                <DriveList g={g} view={view} />
+              </section>
+              <section>
+                <h3>Event log</h3>
+                {view.log.length ? (
+                  <ul className="gr-eventlog">
+                    {view.log.slice().reverse().map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
+                  </ul>
+                ) : (
+                  <p className="gr-empty">Nothing yet. Timeouts, reviews and warnings appear here.</p>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
     </div>
   );
 }
 
-function Scorebug({ g, sit, last }: { g: GameState; sit: Sit; last: { label: string; tone: Tone } | null }) {
-  const final = g.phase === "final";
-  const team = (s: 0 | 1) => {
-    const t = s === 0 ? g.home : g.away;
-    const hasBall = sit.poss === s && sit.phase !== "final" && !final;
-    const accent = accentOn(t.colors);
-    return (
-      <div className={`gr-bug-team${hasBall ? " has-ball" : ""}`} style={{ "--tc": accent, "--tc-ink": inkOn(accent) } as React.CSSProperties}>
-        <TeamLogo team={t} size={24} />
-        <span className="gr-bug-abbr" title={nameOf(t)}>
-          {t.abbr}
-          {hasBall && <span className="gr-bug-ball" aria-hidden="true" />}
-          {hasBall && <span className="gr-sr"> has the ball</span>}
-        </span>
-        <span className="gr-bug-score" key={sit.score[s]}>{sit.score[s]}</span>
-        <span className="gr-bug-to" role="img" aria-label={`${t.abbr} timeouts left: ${g.timeouts[s]}`}>
-          {[0, 1, 2].map((i) => <i key={i} className={i < g.timeouts[s] ? "on" : ""} />)}
-        </span>
-      </div>
-    );
-  };
-  const down = downText(sit);
-  const where = sit.phase === "play" ? `at ${spot(g, sit)}` : "";
-  const clockStr = final ? "Final" : `${quarterText(sit.quarter)} ${clockText(sit.clock)}`;
+/** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
+function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
+  const { paused, status, replaying, simBlocked, settings } = f;
   return (
-    <div className="gr-bug" aria-label="Scorebug">
-      {team(1)}
-      {team(0)}
-      <div className="gr-bug-clock">
-        <span className="gr-bug-q">{final ? "Final" : quarterText(sit.quarter)}</span>
-        {!final && <span className="num gr-bug-time">{clockText(sit.clock)}</span>}
+    <div className="gd-controls" data-open={open || undefined}>
+      {/* A click leaves no focus behind, or the strip could never slide away again. Keyboard presses (detail 0) keep theirs. */}
+      <div className="gd-strip" role="toolbar" aria-label="Playback controls" onClick={(e) => e.detail > 0 && (e.target as HTMLElement).closest("button")?.blur()}>
+        <div className="gd-group" role="group" aria-label="Pace">
+          <button type="button" className={`btn btn-quiet${paused ? " is-on" : ""}`} onClick={() => f.setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? "Resume" : "Pause"} title={`${paused ? "Resume" : "Pause"} (Space)`}>
+            {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+            {paused ? "Paused" : "Live"}
+          </button>
+          <Seg label="Speed" value={f.speed} options={[[0.5, "0.5×"], [1, "1×"], [2, "2×"], [4, "4×"]]} onChange={f.setSpeed} />
+          <button type="button" className={`btn btn-quiet${f.stepMode ? " is-on" : ""}`} aria-pressed={f.stepMode} onClick={() => f.setStepMode((s) => !s)} title="Stop after every play and wait for Next snap">
+            <StepForward size={16} aria-hidden="true" /> Step
+          </button>
+        </div>
+        <div className="gd-group" role="group" aria-label="Skip ahead">
+          <button type="button" className="btn btn-quiet" onClick={() => f.skip("drive")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this drive"}>
+            <SkipForward size={16} aria-hidden="true" /> Drive
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={() => f.skip("quarter")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this quarter"}>
+            <FastForward size={16} aria-hidden="true" /> Quarter
+          </button>
+          {f.confirmEnd ? (
+            <button type="button" className="btn btn-danger" onClick={() => f.skip("end")} onBlur={() => f.setConfirmEnd(false)} autoFocus>
+              Sim to the end?
+            </button>
+          ) : (
+            <button type="button" className="btn btn-quiet" onClick={() => f.setConfirmEnd(true)} disabled={!!simBlocked} title={simBlocked || "Simulate the rest of the game"}>
+              End
+            </button>
+          )}
+        </div>
+        <div className="gd-group" role="group" aria-label="Review">
+          <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? f.backToLive : f.replay} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
+            <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
+          </button>
+          <button type="button" className={`btn btn-quiet${f.timeoutArmed ? " is-on" : ""}`} onClick={f.callTimeout} disabled={!f.canTimeout} aria-pressed={f.timeoutArmed} title={`${f.timeoutWhy} (T)`}>
+            <Timer size={16} aria-hidden="true" /> {f.timeoutArmed ? "Timeout set" : "Timeout"}
+          </button>
+        </div>
+        <div className="gd-group" role="group" aria-label="Screen">
+          <button type="button" className={`btn btn-quiet${f.commentOn ? " is-on" : ""}`} onClick={f.toggleComment} aria-pressed={f.commentOn} title="Commentary on/off (M)">
+            <MessageSquare size={16} aria-hidden="true" /> Commentary {f.commentOn ? "on" : "off"}
+          </button>
+          <button type="button" className={`btn btn-quiet${showView ? " is-on" : ""}`} onClick={() => setShowView(!showView)} aria-expanded={showView} aria-controls="gd-view">
+            <SlidersHorizontal size={16} aria-hidden="true" /> View
+          </button>
+          <button type="button" className={`btn btn-quiet${drawer ? " is-on" : ""}`} onClick={() => setDrawer(!drawer)} aria-expanded={drawer} title="Plays, stats and game panels (D)">
+            <PanelRight size={16} aria-hidden="true" /> Panels
+          </button>
+          <button type="button" className={`btn btn-quiet gr-keys-btn${showKeys ? " is-on" : ""}`} onClick={() => setShowKeys(!showKeys)} aria-expanded={showKeys} aria-controls="gr-keys" title="Keyboard shortcuts (K)">
+            <Keyboard size={16} aria-hidden="true" /> Keys
+          </button>
+        </div>
       </div>
-      {down && !final && (
-        <div className="gr-bug-down">
-          <span className="gr-bug-dd">{down}</span>
-          {where && <span className="gr-bug-spot">{where}</span>}
+      <div id="gd-view" className="gd-pop" role="group" aria-label="Field view" hidden={!showView}>
+        <div className="gd-pop-row"><span>Camera</span><Seg label="Camera" value={f.mode} options={[["follow", "Follow"], ["all22", "All-22"], ["broadcast", "Broadcast"]]} onChange={f.setMode} /></div>
+        <div className="gd-pop-row"><span>On the field</span>
+          <span className="gd-checks">
+            {(["routes", "coverage", "blocks", "names"] as const).map((k) => (
+              <label key={k} className="gr-check">
+                <input type="checkbox" checked={f.overlays[k]} onChange={(e) => f.setOverlays({ ...f.overlays, [k]: e.target.checked })} />
+                {k === "routes" ? "Routes" : k === "coverage" ? "Coverage" : k === "blocks" ? "Blocks" : "Names"}
+              </label>
+            ))}
+          </span>
+        </div>
+        <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
+        <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
+        <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
+        <label className="gd-pop-row"><span>Broadcast package</span>
+          <select value={settings.theme} onChange={(e) => f.setSettings({ ...settings, theme: e.target.value as ThemeSetting })}>
+            <option value="auto">Auto, by date</option>
+            {THEME_IDS.map((id) => <option key={id} value={id}>{themeName(id)}</option>)}
+          </select>
+        </label>
+      </div>
+      {showKeys && (
+        <div id="gr-keys" className="gd-pop gd-keys" role="region" aria-label="Keyboard shortcuts">
+          <span><kbd className="gr-kbd">Space</kbd> pause</span>
+          <span><kbd className="gr-kbd">S</kbd> skip what is on air (Shift: all of it)</span>
+          <span><kbd className="gr-kbd">1</kbd>–<kbd className="gr-kbd">9</kbd> pick a play</span>
+          <span><kbd className="gr-kbd">0</kbd> coordinator</span>
+          <span><kbd className="gr-kbd">1</kbd>–<kbd className="gr-kbd">4</kbd> speed (outside play calls)</span>
+          <span><kbd className="gr-kbd">T</kbd> timeout</span>
+          <span><kbd className="gr-kbd">C</kbd> challenge</span>
+          <span><kbd className="gr-kbd">R</kbd> replay / back to live</span>
+          <span><kbd className="gr-kbd">N</kbd> next snap (step)</span>
+          <span><kbd className="gr-kbd">M</kbd> commentary on/off</span>
+          <span><kbd className="gr-kbd">D</kbd> panels</span>
+          <span><kbd className="gr-kbd">Esc</kbd> close</span>
         </div>
       )}
-      {last && !final && <div className={`gr-bug-res is-${last.tone}`} key={last.label}>{last.label}</div>}
-      <div className="gr-bug-wx" title="Weather">{g.weather}</div>
-      <div className="gr-bug-sum" aria-hidden="true">
-        {clockStr}
-        {!final && down ? ` · ${down}${where ? ` ${where}` : ""}` : ""}
-        {!final ? ` · ${(sit.poss === 0 ? g.home : g.away).abbr} ball` : ""} · {g.weather}
-      </div>
     </div>
   );
 }
@@ -1006,7 +483,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
   );
 }
 
-function Halftime({ g, side, onDone }: { g: GameState; side: 0 | 1; onDone: () => void }) {
+function Halftime({ g, side, onDone }: { g: GameState; side: 0 | 1; onDone: (changes: string[]) => void }) {
   const t = side === 0 ? g.home : g.away;
   const base = useRef({ passRatio: t.plan.passRatio, aggression: t.plan.aggression, blitz: t.plan.blitz, tempo: t.plan.tempo, coverage: t.coverage });
   const [, set] = useState(0);
@@ -1045,66 +522,43 @@ function Halftime({ g, side, onDone }: { g: GameState; side: 0 | 1; onDone: () =
       <Seg label="Coverage" value={t.coverage} options={COVERAGES.map((x) => [x, x])} onChange={(v) => { t.coverage = v; set((x) => x + 1); }} />
       <p className="gr-halftime-sum" aria-live="polite">{changes.length ? `Changes: ${changes.join("; ")}.` : "No changes. You will start the second half with the same plan."}</p>
       <div className="gr-call-row">
-        <button type="button" className="btn btn-primary" onClick={onDone}>Start the second half</button>
+        <button type="button" className="btn btn-primary" onClick={() => onDone(changes)}>Start the second half</button>
         <button type="button" className="btn btn-quiet" onClick={reset} disabled={!changes.length}>Reset changes</button>
       </div>
     </div>
   );
 }
 
-function FinalCard({ g, view, doneRef, onDone }: { g: GameState; view: View; doneRef: React.MutableRefObject<boolean>; onDone: (g: GameState) => void }) {
+function FinalCard({ g, view, stage, doneRef, onDone }: { g: GameState; view: View; stage: Parameters<typeof LineScore>[0]["s"]; doneRef: React.MutableRefObject<boolean>; onDone: (g: GameState) => void }) {
   const [clicked, setClicked] = useState(false);
-  const qs = Math.max(4, view.qScores[0].length, view.qScores[1].length);
-  const cols = Array.from({ length: qs }, (_, i) => i);
+  const n = Math.max(4, view.qScores[0].length, view.qScores[1].length);
+  const line = (s: 0 | 1) => Array.from({ length: n }, (_, i) => view.qScores[s][i] ?? 0);
   return (
-    <div className="gr-final" role="group" aria-label="Final score">
-      <div>
-        <h2>
-          Final{g.quarter > 4 ? " (OT)" : ""}: {g.away.abbr} {g.score[1]}, {g.home.abbr} {g.score[0]}
-        </h2>
-        <table className="gr-table gr-table-tight gr-linescore">
-          <thead>
-            <tr>
-              <th scope="col"><span className="gr-sr">Team</span></th>
-              {cols.map((i) => <th key={i} scope="col" className="num">{i < 4 ? i + 1 : i === 4 ? "OT" : `${i - 3}OT`}</th>)}
-              <th scope="col" className="num">T</th>
-            </tr>
-          </thead>
-          <tbody>
-            {([1, 0] as const).map((s) => (
-              <tr key={s}>
-                <th scope="row">{(s === 0 ? g.home : g.away).abbr}</th>
-                {cols.map((i) => <td key={i} className="num">{view.qScores[s][i] ?? 0}</td>)}
-                <td className="num"><strong>{g.score[s]}</strong></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="gr-final-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={clicked}
-          autoFocus
-          onClick={() => {
-            if (doneRef.current) return;
-            doneRef.current = true;
-            setClicked(true);
-            onDone(g);
-          }}
-        >
-          Continue
-        </button>
-      </div>
+    <div className="gd-final" role="group" aria-label="Final score" style={{ "--n": n } as CSSProperties}>
+      <h2>Final{g.quarter > 4 ? " (OT)" : ""}</h2>
+      <LineScore s={stage} scores={[line(0), line(1)]} total={[g.score[0], g.score[1]]} />
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={clicked}
+        autoFocus
+        onClick={() => {
+          if (doneRef.current) return;
+          doneRef.current = true;
+          setClicked(true);
+          onDone(g);
+        }}
+      >
+        Continue
+      </button>
     </div>
   );
 }
 
-function DriveCard({ g, view, playing }: { g: GameState; view: View; playing: boolean }) {
+function DriveCard({ g, view, seen, playing }: { g: GameState; view: View; seen: Sit; playing: boolean }) {
   const drive = view.drives[view.drives.length - 1];
   const t = drive ? (drive.team === 0 ? g.home : g.away) : null;
-  const yards = drive ? Math.max(0, drive.result ? drive.yards : (g.poss === drive.team ? g.ballOn : drive.start) - drive.start) : 0;
+  const yards = drive ? Math.max(0, drive.result ? drive.yards : (seen.poss === drive.team && seen.phase === "play" ? seen.ballOn : drive.start) - drive.start) : 0;
   return (
     <section className="gr-drive">
       <h3>{drive && !drive.result ? "Current drive" : "Last drive"}</h3>
