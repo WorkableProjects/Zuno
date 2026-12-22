@@ -42,11 +42,13 @@ export function align(formation: string, personnel: string, s: -1 | 1): Pt[] {
   return out;
 }
 
+/** He carries a few yards through the cut, so he starts it early to be caught at the depth on the card. */
+const breakAt = (g: number) => (g <= 2 ? g : g <= 6 ? 0.6 + g * 0.72 : 4.9 + (g - 6) * 0.64);
 /** A library route from where he lines up. Points are absolute in the play's frame. */
 export function routePts(name: RouteName, at: Pt, outside: -1 | 1): Pt[] {
   const side = Math.abs(at.x) > 2.5 ? (at.x > 0 ? 1 : -1) : outside;
   const back = at.y < -3;
-  return ROUTES[name].slice(1).map(([g, inside]) => [g > 6 ? 6 + (g - 6) * 0.8 : g, inside] as const).map(([f, inside]) => pt(at.x - side * inside, back ? Math.max(f, at.y + 1.5) : f));
+  return ROUTES[name].slice(1).map(([g, inside]) => [breakAt(g), inside] as const).map(([f, inside]) => pt(at.x - side * inside, back ? Math.max(f, at.y + 1.5) : f));
 }
 
 const TIMING: Record<string, number> = { short: 1.0, medium: 1.75, deep: 2.35, screen: 1.35, playaction: 2.3 };
