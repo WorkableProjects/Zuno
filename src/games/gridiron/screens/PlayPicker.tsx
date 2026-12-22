@@ -1,118 +1,71 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, Star, X } from "lucide-react";
-import type { DefPlayDef, OffPlayDef, SitTag } from "../gmPlayCatalog";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import "@fontsource-variable/saira/wdth.css";
+import { ArrowDown, ArrowUp, FlipHorizontal2, ListFilter, Star, X } from "lucide-react";
+import type { DefPlayDef } from "../gmPlayCatalog";
+import type { DefPlan, PlayPlan } from "../sim/plan/types";
+import { DecisionArt, type DecisionPicture } from "../plays/DecisionArt";
+import { PlayArt, type OnField } from "../plays/PlayArt";
+import {
+  NO_FILTER, STANDARD_PLAN, defPlanOf, filterPlays, flippedPlay, formationOf, isOff, move, personnelOf, planOf, rowsOf, sectionsFor, situationText, suggest, TAG_LABEL, tabsFor, wantedTags,
+  type PickSit, type PlayDef, type PlayFilter, type Tab, type Unit,
+} from "../plays/pickList";
+import type { TrickSetup } from "../plays/trickCalls";
+import { usePad } from "../plays/usePad";
+import { defText, planText } from "../plays/words";
+import "../plays/picker.css";
 
-/** The situation a call is being made in. All fields are in the calling team's frame (ballOn from its own goal). */
-export interface PickSit {
-  down: number;
-  dist: number;
-  ballOn: number;
-  quarter: number;
-  clock: number;
-  /** Calling team's lead (negative when trailing). */
-  diff: number;
+export { TAG_LABEL, filterPlays, situationText, suggest, wantedTags, isOff };
+export type { PickSit, PlayDef, PlayFilter, Unit };
+
+/** One idea from the coordinator. `success` is the evaluator's estimate, 0 to 1. */
+export interface Suggestion {
+  id: string;
+  name: string;
+  call: PlayDef["call"];
+  score: number;
+  success: number;
+  why: string;
 }
-
-export type PlayDef = OffPlayDef | DefPlayDef;
-export type Unit = "offense" | "defense";
-
-export const TAG_LABEL: Record<SitTag, string> = {
-  "short-yardage": "Short yardage",
-  "goal-line": "Goal line",
-  "red-zone": "Red zone",
-  "two-minute": "Two-minute",
-  "long-yardage": "Long yardage",
-  neutral: "Any situation",
-};
-
-/** Tags the current situation asks for, most specific first. */
-export function wantedTags(s: PickSit): SitTag[] {
-  const w: SitTag[] = [];
-  const toGo = s.ballOn + s.dist >= 100;
-  if (toGo && s.ballOn >= 95) w.push("goal-line");
-  if (s.dist <= 2) w.push("short-yardage");
-  if (s.ballOn >= 80) w.push("red-zone");
-  if ((s.quarter === 2 || s.quarter === 4) && s.clock <= 120) w.push("two-minute");
-  if (s.dist >= 8 && (s.down >= 2 || s.dist >= 12)) w.push("long-yardage");
-  return w;
+/** The last snap, both sides of it. */
+export interface PreviousPlay {
+  off: { name: string; plan?: PlayPlan };
+  def: { name: string; plan?: DefPlan };
+  result: string;
+  /** Good, bad or neither for the team calling now. */
+  good?: boolean;
 }
-
-export function situationText(s: PickSit): string {
-  const w = wantedTags(s);
-  return w.length ? w.map((t) => TAG_LABEL[t]).join(" · ") : "Balanced situation";
+export type PlayCounts = Record<string, { n: number; yards: number }>;
+export interface AbilityHint {
+  /** A player whose ability suits this play. `who` is his place in the plan, for the ring on the card. */
+  good?: { text: string; who?: number };
+  /** A defender whose ability beats it. */
+  bad?: { text: string; who?: number };
 }
-
-/** Plays that fit the situation best (never more than `max`), with the reasons. Deterministic, catalog order breaks ties. */
-export function suggest<T extends PlayDef>(plays: T[], s: PickSit, max = 6): Array<{ play: T; why: SitTag[] }> {
-  const want = wantedTags(s);
-  const scored = plays.map((play, i) => {
-    const why = want.filter((t) => play.tags.includes(t));
-    // Built-ins first on ties: the user's customs are reachable through their own tab.
-    return { play, why, score: why.length * 10 - (want.indexOf(why[0] ?? "neutral") + 1) * 0.1, i };
-  });
-  const hits = scored.filter((x) => x.why.length > 0).sort((a, b) => b.score - a.score || a.i - b.i);
-  const out = hits.slice(0, max).map(({ play, why }) => ({ play, why }));
-  if (out.length < Math.min(max, 4)) {
-    for (const x of scored) {
-      if (out.length >= Math.min(max, 4)) break;
-      if (!out.some((o) => o.play.id === x.play.id) && x.play.origin !== "custom" && x.play.tags.includes("neutral")) out.push({ play: x.play, why: [] });
-    }
-  }
-  return out;
-}
-
-const isOff = (p: PlayDef): p is OffPlayDef => "formation" in p.call;
-export function metaOf(p: PlayDef): string {
-  if (isOff(p)) return `${p.call.formation} · ${p.call.personnel} personnel · ${p.call.type === "playaction" ? "play action" : p.call.type}`;
-  const c = (p as DefPlayDef).call;
-  return `${c.pkg} · ${c.call} · ${c.shell}`;
-}
-const formationOf = (p: PlayDef) => (isOff(p) ? p.call.formation : (p as DefPlayDef).call.pkg);
-const personnelOf = (p: PlayDef) => (isOff(p) ? p.call.personnel : (p as DefPlayDef).call.call);
-
-type Tab = "suggested" | "all" | "a" | "b" | "situational" | "starred" | "recent" | "custom";
-
-const OFF_RUN = ["Inside Run", "Outside Run", "Gap Run", "Draw"];
-const DEF_COVER = ["Zone", "Man", "Prevent"];
-
-export interface PlayFilter {
-  tab: Tab;
-  query: string;
-  formation: string;
-  personnel: string;
-}
-
-/** Pure list filter, exported for tests. `starred`/`recent` are play ids. */
-export function filterPlays<T extends PlayDef>(plays: T[], unit: Unit, f: PlayFilter, starred: string[], recent: string[]): T[] {
-  const q = f.query.trim().toLowerCase();
-  let list = plays;
-  if (f.tab === "a") list = plays.filter((p) => (unit === "offense" ? OFF_RUN.includes(p.group) : DEF_COVER.includes(p.group) || p.group === "Zone"));
-  else if (f.tab === "b") list = plays.filter((p) => (unit === "offense" ? !OFF_RUN.includes(p.group) : p.group === "Blitz" || p.group === "Run D"));
-  else if (f.tab === "situational") list = plays.filter((p) => p.tags.some((t) => t !== "neutral") || (unit === "defense" && (p.group === "Prevent" || p.group === "Goal Line")));
-  else if (f.tab === "starred") list = plays.filter((p) => starred.includes(p.id));
-  else if (f.tab === "recent") list = recent.map((id) => plays.find((p) => p.id === id)).filter((p): p is T => !!p);
-  else if (f.tab === "custom") list = plays.filter((p) => p.origin === "custom");
-  if (f.formation) list = list.filter((p) => formationOf(p) === f.formation);
-  if (f.personnel) list = list.filter((p) => personnelOf(p) === f.personnel);
-  if (q) list = list.filter((p) => `${p.name} ${p.tagline} ${p.group} ${metaOf(p)}`.toLowerCase().includes(q));
-  return list;
+/** Fourth down, the try after a touchdown, a kickoff or a challenge: the same three cards, one choice each. */
+export interface PickDecision {
+  kind: "fourth" | "pat" | "kickoff" | "challenge";
+  title: string;
+  text?: string;
+  options: Array<{ id: string; name: string; text: string; tag?: string; art: DecisionPicture; stat?: { value: string; label: string }; disabled?: boolean; advice?: string }>;
+  onChoose: (id: string) => void;
 }
 
 interface Prefs {
   starred: string[];
   recent: string[];
-  tab: Partial<Record<Unit, Tab>>;
+  tab: Partial<Record<Unit, string>>;
 }
 function readPrefs(key: string): Prefs {
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   try {
     const raw = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<Prefs> | null;
-    return { starred: Array.isArray(raw?.starred) ? raw!.starred.filter((x) => typeof x === "string") : [], recent: Array.isArray(raw?.recent) ? raw!.recent.filter((x) => typeof x === "string") : [], tab: raw?.tab && typeof raw.tab === "object" ? raw.tab : {} };
+    return { starred: strings(raw?.starred), recent: strings(raw?.recent), tab: raw?.tab && typeof raw.tab === "object" ? raw.tab : {} };
   } catch {
     return { starred: [], recent: [], tab: {} };
   }
 }
 
-interface Props<T extends PlayDef> {
+export interface PlayPickerProps<T extends PlayDef> {
   unit: Unit;
   plays: T[];
   sit: PickSit;
@@ -121,15 +74,110 @@ interface Props<T extends PlayDef> {
   onPick: (p: T) => void;
   onCoordinator: () => void;
   coordinatorLabel: string;
+  /** The coordinator's list, best first. Without it the tab goes by situation and shows no estimate. */
+  suggestions?: Suggestion[];
+  previous?: PreviousPlay;
+  counts?: PlayCounts;
+  abilityHint?: (p: T) => AbilityHint | null | undefined;
+  decision?: PickDecision;
+  /** Yards from the offense's left sideline, so the art sits on the right hash. */
+  ballY?: number;
+  /** Defense: the formation across the line, once it is known. */
+  look?: PlayPlan;
+  /** Names for the Player tab, by place in the plan. */
+  playerName?: (plan: PlayPlan, i: number) => string | undefined;
+  /** How far along a trick play's setup is. */
+  setup?: (p: T) => TrickSetup | null | undefined;
 }
 
-export function PlayPicker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoordinator, coordinatorLabel }: Props<T>) {
+const yards = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}`;
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+export function PlayPicker<T extends PlayDef>(props: PlayPickerProps<T>) {
+  return props.decision ? <Decision decision={props.decision} /> : <Picker {...props} />;
+}
+
+/** The team's own answer to who calls what: one line of reason, one key. */
+function Coach({ label, name, why, success, unit, onCall }: { label: string; name?: string; why: string; success?: number; unit: Unit; onCall: () => void }) {
+  return (
+    <button type="button" className="gp-coach" data-key="0" aria-keyshortcuts="0" onClick={onCall}>
+      <kbd>0</kbd>
+      <span className="gp-coach-who">{unit === "offense" ? "Offensive" : "Defensive"} coordinator</span>
+      <strong>{name ?? "Coordinator call"}</strong>
+      <span className="gp-coach-why">{name ? why : label}</span>
+      {success !== undefined && <span className="gp-odds"><b>{Math.round(success * 100)}%</b> success</span>}
+    </button>
+  );
+}
+
+function Previous({ p }: { p: PreviousPlay }) {
+  return (
+    <section className={`gp-prev${p.good === undefined ? "" : p.good ? " is-good" : " is-bad"}`} aria-label="Previous play">
+      <h3>Previous play</h3>
+      <div className="gp-prev-calls">
+        <span>{p.off.plan && <PlayArt plan={p.off.plan} aspect={1.6} />}<b>{p.off.name}</b></span>
+        <i aria-hidden="true">against</i>
+        <span>{p.def.plan && <PlayArt plan={p.off.plan ?? STANDARD_PLAN} def={p.def.plan} aspect={1.6} />}<b>{p.def.name}</b></span>
+      </div>
+      <p>{p.result}</p>
+    </section>
+  );
+}
+
+function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, flipped, count, hint, setup, why, success, show, onPick, onStar, onSelect, refTo, aspect }: {
+  play: T; plan: PlayPlan; def?: DefPlan; on: OnField; n: number; selected: boolean; starred: boolean; flipped: boolean; count?: { n: number; yards: number }; hint?: AbilityHint | null; setup?: TrickSetup | null; why: string; success?: number;
+  /** Cards far from the one in view wait with an empty field. */
+  show: boolean; onPick: () => void; onStar: () => void; onSelect: () => void; refTo: (el: HTMLButtonElement | null) => void; aspect: number;
+}) {
+  const id = useId();
+  const off = isOff(play);
+  const kind = off ? (play.call.type === "run" ? "run" : "pass") : play.call.call === "Blitz" ? "run" : "def";
+  const tag = off ? (kind === "run" ? "Run" : "Pass") : play.call.call;
+  const avg = count?.n ? count.yards / count.n : 0;
+  const times = count?.n ? `Called ${count.n === 1 ? "once" : `${count.n} times`} today, ${yards(avg)} yards ${off ? "a play" : "allowed"}.` : "Not called today.";
+  return (
+    <div className={`gp-card is-${kind}${selected ? " is-sel" : ""}`}>
+      <button ref={refTo} type="button" className="gp-card-btn" data-key={n} data-play={play.id} aria-keyshortcuts={String(n)} tabIndex={selected ? 0 : -1} aria-current={selected || undefined} aria-label={`${play.name}, ${tag.toLowerCase()}, ${formationOf(play)}`} aria-describedby={id} onClick={onPick} onFocus={onSelect} onPointerEnter={(e) => e.pointerType === "mouse" && onSelect()}>
+        <span className="gp-card-art">
+          {show && <PlayArt plan={plan} def={def} on={on} aspect={aspect} animate={selected} mark={hint?.good?.who} />}
+          <kbd aria-hidden="true">{n}</kbd>
+          {success !== undefined && <span className="gp-odds"><b>{Math.round(success * 100)}%</b> success</span>}
+        </span>
+        <span className="gp-card-foot">
+          <span className="gp-tag">{tag}</span>
+          <strong>{play.name}</strong>
+          <span className="gp-card-form">{off ? `${play.call.formation}, ${play.call.personnel}` : `${play.call.pkg}, ${play.call.shell}`}{play.origin === "custom" ? ", your play" : ""}{flipped ? ", flipped" : ""}</span>
+          <span className="gp-card-num" aria-hidden="true">{count?.n ? <><b>{count.n}</b> called <b>{yards(avg)}</b> avg</> : "New today"}</span>
+        </span>
+        <span className="gp-note">{setup ? (
+          <span className={`gp-setup${setup.ready ? " is-ready" : ""}`}><meter min={0} max={1} value={setup.level} aria-hidden="true" />{setup.ready ? "Set up. " : "Not set up. "}{setup.text}</span>
+        ) : hint?.good || hint?.bad ? (
+          <span className="gp-hint">
+            {hint.good && <span className="is-good"><ArrowUp size={14} aria-hidden="true" />{hint.good.text}</span>}
+            {hint.bad && <span className="is-bad"><ArrowDown size={14} aria-hidden="true" />{hint.bad.text}</span>}
+          </span>
+        ) : <span className="gp-why">{why}</span>}</span>
+        <span id={id} className="gp-sr">{def ? defText(def) : planText(plan)} {times} {success !== undefined ? `Estimated to work ${Math.round(success * 100)} percent of the time.` : ""}</span>
+      </button>
+      <button type="button" className="gp-star" tabIndex={selected ? 0 : -1} aria-pressed={starred} aria-label={`${starred ? "Remove" : "Add"} ${play.name} ${starred ? "from" : "to"} favorites`} title="S" onClick={onStar}><Star size={17} aria-hidden="true" fill={starred ? "currentColor" : "none"} /></button>
+    </div>
+  );
+}
+
+function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup }: PlayPickerProps<T>) {
+  const tabs = useMemo(() => tabsFor(unit), [unit]);
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs(storageKey));
-  const [tab, setTab] = useState<Tab>(prefs.tab[unit] ?? "suggested");
-  const [query, setQuery] = useState("");
-  const [formation, setFormation] = useState("");
-  const [personnel, setPersonnel] = useState("");
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [tab, setTab] = useState<Tab>(() => tabs.find(([t]) => t === prefs.tab[unit])?.[0] ?? "suggested");
+  const [filter, setFilter] = useState<PlayFilter>(NO_FILTER);
+  const [open, setOpen] = useState(false);
+  const [flipped, setFlipped] = useState(false);
+  const [sel, setSel] = useState(0);
+  const [rowInView, setRowInView] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const cards = useRef(new Map<number, HTMLButtonElement>());
+  const filterBtn = useRef<HTMLButtonElement>(null);
+  const uid = useId();
+
   const save = (next: Prefs) => {
     setPrefs(next);
     try {
@@ -138,169 +186,283 @@ export function PlayPicker<T extends PlayDef>({ unit, plays, sit, storageKey, on
       /* storage can be unavailable: favorites then last for this session only */
     }
   };
-  const pick = (p: T) => {
-    save({ ...prefs, recent: [p.id, ...prefs.recent.filter((x) => x !== p.id)].slice(0, 8) });
-    onPick(p);
-  };
-  const toggleStar = (id: string) => save({ ...prefs, starred: prefs.starred.includes(id) ? prefs.starred.filter((x) => x !== id) : [...prefs.starred, id] });
 
-  const customCount = plays.filter((p) => p.origin === "custom").length;
-  const tabs: Array<[Tab, string]> = [
-    ["suggested", "Suggested"],
-    ["all", "All"],
-    ["a", unit === "offense" ? "Run" : "Coverage"],
-    ["b", unit === "offense" ? "Pass" : "Pressure"],
-    ["situational", "Situational"],
-    ["starred", `Starred${prefs.starred.length ? ` (${prefs.starred.length})` : ""}`],
-    ["recent", "Recent"],
-    ["custom", `Custom${customCount ? ` (${customCount})` : ""}`],
-  ];
-  const changeTab = (t: Tab) => {
-    setTab(t);
-    save({ ...prefs, tab: { ...prefs.tab, [unit]: t } });
-  };
+  const filtering = !!(filter.query.trim() || filter.formation || filter.personnel || filter.mine);
+  const kept = useMemo(() => filterPlays(plays, filter), [plays, filter]);
+  const ideas = useMemo(() => {
+    const m = new Map<string, { why: string; success?: number }>();
+    if (suggestions?.length) {
+      const order: T[] = [];
+      for (const s of suggestions) {
+        const base = plays.find((p) => p.id === s.id);
+        if (!base) continue;
+        order.push(base);
+        m.set(base.id, { why: s.why, success: s.success });
+      }
+      return { order, m };
+    }
+    const got = suggest(plays, sit);
+    for (const g of got) m.set(g.play.id, { why: g.why.length ? `Fits ${g.why.map((t) => TAG_LABEL[t].toLowerCase()).join(" and ")}.` : g.play.tagline });
+    return { order: got.map((g) => g.play), m };
+  }, [suggestions, plays, sit]);
 
-  const forms = useMemo(() => [...new Set(plays.map(formationOf))], [plays]);
-  const pers = useMemo(() => [...new Set(plays.map(personnelOf))], [plays]);
-  const filtering = !!(query.trim() || formation || personnel);
-  const effectiveTab: Tab = tab === "suggested" && filtering ? "all" : tab;
-  const rows = useMemo(() => {
-    if (effectiveTab === "suggested") return suggest(plays, sit);
-    return filterPlays(plays, unit, { tab: effectiveTab, query, formation, personnel }, prefs.starred, prefs.recent).map((play) => ({ play, why: [] as SitTag[] }));
-  }, [plays, sit, unit, effectiveTab, query, formation, personnel, prefs.starred, prefs.recent]);
+  const sections = useMemo(() => {
+    if (tab === "suggested" && !filtering) return [{ name: suggestions?.length ? "Coordinator's list" : "For this situation", plays: ideas.order }];
+    if (tab === "suggested") return [{ name: "Matches", plays: kept }];
+    return sectionsFor(tab, kept, prefs.starred, prefs.recent, playerName).filter((s) => s.plays.length);
+  }, [tab, filtering, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
+  const rows = useMemo(() => rowsOf(sections), [sections]);
+  const flat = useMemo(() => rows.flatMap((r) => r.plays), [rows]);
+  const at = Math.min(sel, Math.max(0, flat.length - 1));
+  const row = Math.max(0, rows.findIndex((r) => at >= r.first && at < r.first + r.plays.length));
 
-  // Group headings for the long lists; the suggested list is flat.
-  const groups = useMemo(() => {
-    if (effectiveTab === "suggested" || effectiveTab === "recent") return [["", rows] as const];
-    const m = new Map<string, typeof rows>();
-    for (const r of rows) m.set(r.play.group, [...(m.get(r.play.group) ?? []), r]);
-    return [...m.entries()];
-  }, [rows, effectiveTab]);
-  const flat = rows.map((r) => r.play);
-
-  // Number keys 1-9 pick the visible card in that position, 0 the coordinator.
-  const flatRef = useRef(flat);
-  flatRef.current = flat;
-  const pickRef = useRef(pick);
-  pickRef.current = pick;
-  const coordRef = useRef(onCoordinator);
-  coordRef.current = onCoordinator;
+  // The art is framed for the shape the cards really have.
+  const [aspect, setAspect] = useState(1.95);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || !/^[0-9]$/.test(e.key)) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      e.preventDefault();
-      if (e.key === "0") return coordRef.current();
-      const p = flatRef.current[Number(e.key) - 1];
-      if (p) pickRef.current(p);
+    const box = list.current;
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const see = () => {
+      const a = box.querySelector(".gp-card-art");
+      if (a?.clientHeight) setAspect(Math.round((a.clientWidth / a.clientHeight) * 20) / 20);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const o = new ResizeObserver(see);
+    o.observe(box);
+    see();
+    return () => o.disconnect();
   }, []);
 
-  const onTabKey = (e: React.KeyboardEvent, i: number) => {
-    const n = tabs.length;
-    const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    tabRefs.current[to]?.focus();
-    changeTab(tabs[to][0]);
+  // Where a key press is taking the list. Until it arrives, the rows it passes are not the coach's doing.
+  const heading = useRef<{ row: number; until: number } | null>(null);
+  const showRow = useCallback((r: number, smooth = true) => {
+    const box = list.current;
+    const el = box?.children[r] as HTMLElement | undefined;
+    if (!box || !el) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    heading.current = { row: r, until: performance.now() + 900 };
+    box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: smooth && !calm ? "smooth" : "auto" });
+  }, []);
+  const select = (i: number, focus = true) => {
+    setSel(i);
+    const r = rows.findIndex((x) => i >= x.first && i < x.first + x.plays.length);
+    setRowInView(Math.max(0, r));
+    if (r !== row || rowInView !== r) showRow(r);
+    if (focus) cards.current.get(i)?.focus({ preventScroll: true });
+  };
+  const changeTab = (t: Tab) => {
+    setTab(t);
+    setSel(0);
+    setRowInView(0);
+    if (list.current) list.current.scrollTop = 0;
+    save({ ...prefs, tab: { ...prefs.tab, [unit]: t } });
+  };
+  const stepTab = (by: number) => changeTab(tabs[(tabs.findIndex(([t]) => t === tab) + by + tabs.length) % tabs.length][0]);
+  const setF = (p: Partial<PlayFilter>) => {
+    setFilter({ ...filter, ...p });
+    setSel(0);
+    setRowInView(0);
+    if (list.current) list.current.scrollTop = 0;
+  };
+  const pick = (p: T | undefined) => {
+    if (!p) return;
+    save({ ...prefs, recent: [p.id, ...prefs.recent.filter((x) => x !== p.id)].slice(0, 9) });
+    onPick(flipped ? flippedPlay(p) : p);
+  };
+  const star = (p: T | undefined) => p && save({ ...prefs, starred: prefs.starred.includes(p.id) ? prefs.starred.filter((x) => x !== p.id) : [...prefs.starred, p.id] });
+  const canFlip = unit === "offense";
+
+  /** Everything a key or a controller button can ask for. Returns false when it is not ours. */
+  const act = (key: string): boolean => {
+    if (/^[1-3]$/.test(key)) pick(rows[rowInView]?.plays[Number(key) - 1]);
+    else if (key === "0") onCoordinator();
+    else if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") select(move(rows, at, key.slice(5).toLowerCase() as "left"));
+    else if (key === "Enter") pick(flat[at]);
+    else if (key === "q") stepTab(-1);
+    else if (key === "e") stepTab(1);
+    else if (key === "f" && canFlip) setFlipped((x) => !x);
+    else if (key === "s") star(flat[at]);
+    else if (key === "/") setOpen(true);
+    else if (key === "Escape" && (open || filtering)) {
+      if (open) { setOpen(false); filterBtn.current?.focus(); }
+      else setF(NO_FILTER);
+    } else return false;
+    return true;
+  };
+  const latest = useRef(act);
+  latest.current = act;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (typing(t)) {
+        if (e.key !== "Escape") return;
+      } else if (t?.closest?.("[role=dialog],[role=alertdialog]") && !t.closest(".gp-picker")) return;
+      // A focused button answers Enter itself, and tabs use their own arrows.
+      if (e.key === "Enter" && t?.closest("button,a,summary")) return;
+      if (e.key.startsWith("Arrow") && t?.closest("[role=tablist]")) return;
+      if (!latest.current(e.key.length === 1 ? e.key.toLowerCase() : e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  usePad((k) => {
+    const key = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter", b: "Escape", x: "f", y: "s", lb: "q", rb: "e", start: "0" }[k];
+    latest.current(key);
+  });
+
+  const onScroll = () => {
+    const box = list.current;
+    if (!box) return;
+    let best = 0;
+    let gap = Infinity;
+    Array.from(box.children).forEach((el, i) => {
+      const d = Math.abs((el as HTMLElement).offsetTop - box.offsetTop - box.scrollTop);
+      if (d < gap) { gap = d; best = i; }
+    });
+    const h = heading.current;
+    if (h && performance.now() < h.until) {
+      if (best === h.row && gap < 4) heading.current = null;
+      return;
+    }
+    if (best === rowInView || !rows[best]) return;
+    setRowInView(best);
+    // Swiping to a row takes the selection with it.
+    if (gap < 4) setSel(rows[best].first + Math.min(at - (rows[row]?.first ?? 0), rows[best].plays.length - 1));
   };
 
-  let counter = 0;
-  const empty =
-    effectiveTab === "starred" ? "No starred plays yet. Use the star on a card to keep it here." :
-    effectiveTab === "recent" ? "Plays you call show up here." :
-    effectiveTab === "custom" ? "No custom plays in this career yet. Plays you design in the playbook appear here, for you to call." :
-    "No plays match these filters.";
+  const on: OnField = { los: sit.ballOn, toGo: sit.dist, ballY };
+  const plan = look ?? STANDARD_PLAN;
+  const top = suggestions?.[0];
+  const section = rows[rowInView]?.section ?? 0;
+  const empty = filtering ? "No plays match. Clear the filters to see them all." : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : tab === "recent" ? "Plays you call show up here." : "Nothing here.";
+  const forms = [...new Set(plays.map(formationOf))];
+  const pers = [...new Set(plays.map(personnelOf))];
+  const mine = plays.filter((p) => p.origin === "custom").length;
 
   return (
-    <div className="gr-picker">
-      <div className="gr-picker-top">
-        <div className="gr-picker-tabs" role="tablist" aria-label={`${unit === "offense" ? "Offensive" : "Defensive"} play lists`}>
-          {tabs.map(([t, l], i) => (
-            <button key={t} ref={(el) => { tabRefs.current[i] = el; }} type="button" role="tab" id={`gr-tab-${t}`} aria-selected={effectiveTab === t} aria-controls="gr-picker-panel" tabIndex={effectiveTab === t ? 0 : -1} className={effectiveTab === t ? "is-on" : ""} onClick={() => changeTab(t)} onKeyDown={(e) => onTabKey(e, i)}>
-              {l}
-            </button>
+    <div className="gp gp-picker" data-unit={unit}>
+      <div className="gp-top">
+        <Coach label={coordinatorLabel} name={top?.name} why={top?.why ?? ""} success={top?.success} unit={unit} onCall={onCoordinator} />
+        {previous && <Previous p={previous} />}
+      </div>
+      <div className="gp-deck">
+        <div className="gp-bar">
+          <button type="button" className="gp-step" aria-label="Previous tab" title="Q" onClick={() => stepTab(-1)}><kbd>Q</kbd></button>
+          <div className="gp-tabs" role="tablist" aria-label={`${unit === "offense" ? "Offensive" : "Defensive"} play lists`}>
+            {tabs.map(([t, l], i) => (
+              <button key={t} type="button" role="tab" id={`${uid}-${t}`} aria-selected={tab === t} aria-controls={`${uid}-panel`} tabIndex={tab === t ? 0 : -1} onClick={() => changeTab(t)} onKeyDown={(e) => {
+                const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 + tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+                if (to < 0) return;
+                e.preventDefault();
+                const next = tabs[to % tabs.length][0];
+                changeTab(next);
+                document.getElementById(`${uid}-${next}`)?.focus();
+              }}>{l}</button>
+            ))}
+          </div>
+          <label className="gp-tabpick"><span className="gp-sr">Play list</span><select value={tab} onChange={(e) => changeTab(e.target.value as Tab)}>{tabs.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select></label>
+          <button type="button" className="gp-step" aria-label="Next tab" title="E" onClick={() => stepTab(1)}><kbd>E</kbd></button>
+          <span className="gp-gap" />
+          {canFlip && <button type="button" className="gp-tool" aria-pressed={flipped} aria-keyshortcuts="F" onClick={() => setFlipped(!flipped)}><FlipHorizontal2 size={17} aria-hidden="true" /><span>Flip</span><kbd>F</kbd></button>}
+          <button ref={filterBtn} type="button" className="gp-tool" aria-expanded={open} aria-controls={`${uid}-filters`} aria-pressed={filtering} onClick={() => setOpen(!open)}><ListFilter size={17} aria-hidden="true" /><span>{filtering ? `Filtered, ${kept.length}` : "Search and filter"}</span></button>
+        </div>
+        {open && (
+          <div className="gp-filters" id={`${uid}-filters`} role="group" aria-label="Search and filters">
+            <label>Search plays<input autoFocus type="search" value={filter.query} placeholder="Name, concept or formation" onChange={(e) => setF({ query: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); select(0); } }} /></label>
+            <label>{unit === "offense" ? "Formation" : "Package"}<select value={filter.formation} onChange={(e) => setF({ formation: e.target.value })}><option value="">{unit === "offense" ? "Any formation" : "Any package"}</option>{forms.map((f) => <option key={f}>{f}</option>)}</select></label>
+            <label>{unit === "offense" ? "Personnel" : "Call type"}<select value={filter.personnel} onChange={(e) => setF({ personnel: e.target.value })}><option value="">{unit === "offense" ? "Any personnel" : "Any call"}</option>{pers.map((f) => <option key={f}>{f}</option>)}</select></label>
+            <label className="gp-check"><input type="checkbox" checked={filter.mine} onChange={(e) => setF({ mine: e.target.checked })} />Your own plays ({mine})</label>
+            <button type="button" className="gp-tool" onClick={() => { setF(NO_FILTER); setOpen(false); filterBtn.current?.focus(); }}><X size={17} aria-hidden="true" /><span>{filtering ? "Clear and close" : "Close"}</span></button>
+          </div>
+        )}
+        <div className="gp-where">
+          {sections.length > 1 ? (
+            <label><span className="gp-sr">Jump to group</span><select value={section} onChange={(e) => select(rows.find((r) => r.section === Number(e.target.value))?.first ?? 0, false)}>{sections.map((s, i) => <option key={s.name} value={i}>{s.name}, {s.plays.length}</option>)}</select></label>
+          ) : <strong>{sections[0]?.name}{tab === "suggested" && !filtering && !suggestions?.length ? `: ${situationText(sit)}` : ""}</strong>}
+          <span>{rows.length > 1 ? `Row ${rowInView + 1} of ${rows.length}` : ""}</span>
+        </div>
+        <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`} className="gp-list" ref={list} onScroll={onScroll} tabIndex={-1}>
+          {!flat.length && <p className="gp-empty" role="status">{empty}</p>}
+          {rows.map((r, ri) => (
+            <div key={ri} className="gp-row" role="group" aria-label={`${sections[r.section].name}, row ${ri + 1} of ${rows.length}`}>
+              {r.plays.map((p, k) => {
+                const i = r.first + k;
+                const idea = tab === "suggested" && !filtering ? ideas.m.get(p.id) : undefined;
+                const shown = isOff(p) ? planOf(p, flipped) : plan;
+                return (
+                  <Card key={p.id} play={p} plan={shown} def={isOff(p) ? undefined : defPlanOf(p as DefPlayDef, plan)} on={on} n={k + 1} selected={i === at} starred={prefs.starred.includes(p.id)} flipped={flipped && isOff(p)} count={counts?.[p.id]} hint={abilityHint?.(p)} setup={isOff(p) && p.group === "Trick" ? setup?.(p) : undefined}
+                    why={idea?.why ?? p.tagline} success={idea?.success} show={Math.abs(ri - rowInView) < 3} onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
+                );
+              })}
+            </div>
           ))}
         </div>
-        <div className="gr-picker-filters">
-          <label className="gr-search">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              placeholder="Search plays"
-              aria-label="Search plays"
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  if (query) setQuery("");
-                  else (e.target as HTMLInputElement).blur();
-                }
-              }}
-            />
-          </label>
-          <select aria-label={unit === "offense" ? "Formation" : "Package"} value={formation} onChange={(e) => setFormation(e.target.value)}>
-            <option value="">{unit === "offense" ? "Any formation" : "Any package"}</option>
-            {forms.map((f) => <option key={f} value={f}>{f}</option>)}
-          </select>
-          <select aria-label={unit === "offense" ? "Personnel" : "Call type"} value={personnel} onChange={(e) => setPersonnel(e.target.value)}>
-            <option value="">{unit === "offense" ? "Any personnel" : "Any call"}</option>
-            {pers.map((f) => <option key={f} value={f}>{unit === "offense" ? `${f} personnel` : f}</option>)}
-          </select>
-          {filtering && (
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => { setQuery(""); setFormation(""); setPersonnel(""); }}>
-              <X size={14} aria-hidden="true" /> Clear filters
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div id="gr-picker-panel" role="tabpanel" aria-labelledby={`gr-tab-${effectiveTab}`} className="gr-picker-list">
-        {effectiveTab === "suggested" && (
-          <p className="gr-picker-sit">
-            <strong>For this situation:</strong> {situationText(sit)}
-          </p>
-        )}
-        <button type="button" className="gr-card is-auto gr-pcard-auto" data-key="0" aria-keyshortcuts="0" onClick={onCoordinator}>
-          <strong><kbd className="gr-kbd">0</kbd>Coordinator call</strong>
-          <span className="meta">{coordinatorLabel}</span>
-        </button>
-        {rows.length === 0 ? (
-          <p className="gr-empty" role="status">{empty}</p>
-        ) : (
-          groups.map(([name, list]) => (
-            <section key={name || "list"} className="gr-picker-group" aria-label={name || undefined}>
-              {name && <h4>{name}</h4>}
-              <div className="gr-cards">
-                {list.map(({ play, why }) => {
-                  const n = ++counter;
-                  const starred = prefs.starred.includes(play.id);
-                  return (
-                    <div key={play.id} className="gr-pcard">
-                      <button type="button" className="gr-card" data-key={n <= 9 ? n : undefined} aria-keyshortcuts={n <= 9 ? String(n) : undefined} onClick={() => pick(play)}>
-                        <strong>
-                          {n <= 9 && <kbd className="gr-kbd">{n}</kbd>}
-                          {play.name}
-                          {play.origin === "custom" && <span className="gr-pcard-badge">Custom</span>}
-                        </strong>
-                        <span className="meta">{metaOf(play)}</span>
-                        <span className="gr-pcard-tag">{why.length ? `Fits: ${why.map((t) => TAG_LABEL[t]).join(", ")}` : play.tagline}</span>
-                      </button>
-                      <button type="button" className={`gr-pcard-star${starred ? " is-on" : ""}`} aria-pressed={starred} aria-label={`${starred ? "Unstar" : "Star"} ${play.name}`} onClick={() => toggleStar(play.id)}>
-                        <Star size={14} aria-hidden="true" fill={starred ? "currentColor" : "none"} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))
-        )}
+        <Keys flip={canFlip} />
       </div>
     </div>
   );
 }
+
+function Keys({ flip }: { flip: boolean }) {
+  return (
+    <p className="gp-keys" aria-hidden="true">
+      <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> call</span><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> call selected</span>{flip && <span><kbd>F</kbd> flip</span>}<span><kbd>S</kbd> favorite</span><span><kbd>/</kbd> search</span>
+    </p>
+  );
+}
+
+function Decision({ decision: d }: { decision: PickDecision }) {
+  const open = d.options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
+  const advised = d.options.findIndex((o) => o.advice && !o.disabled);
+  const [sel, setSel] = useState(advised >= 0 ? advised : (open[0] ?? 0));
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const act = (key: string): boolean => {
+    if (/^[1-9]$/.test(key) && d.options[Number(key) - 1]) { if (!d.options[Number(key) - 1].disabled) d.onChoose(d.options[Number(key) - 1].id); }
+    else if (key === "0" && advised >= 0) d.onChoose(d.options[advised].id);
+    else if (/^Arrow/.test(key)) {
+      const k = open.indexOf(sel) + (key === "ArrowLeft" || key === "ArrowUp" ? -1 : 1);
+      const to = open[Math.max(0, Math.min(open.length - 1, k))];
+      setSel(to);
+      refs.current[to]?.focus();
+    } else if (key === "Enter") { if (d.options[sel] && !d.options[sel].disabled) d.onChoose(d.options[sel].id); }
+    else return false;
+    return true;
+  };
+  const latest = useRef(act);
+  latest.current = act;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(t) || (e.key === "Enter" && t?.closest("button,a"))) return;
+      if (t?.closest?.("[role=dialog],[role=alertdialog]") && !t.closest(".gp-picker")) return;
+      if (!latest.current(e.key)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  usePad((k) => { const key = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowLeft", down: "ArrowRight", a: "Enter", b: "", x: "", y: "", lb: "", rb: "", start: "0" }[k]; if (key) latest.current(key); });
+  return (
+    <div className="gp gp-picker is-decision" data-decision={d.kind}>
+      <div className="gp-deck">
+        <header className="gp-ask"><h2>{d.title}</h2>{d.text && <p>{d.text}</p>}</header>
+        <div className="gp-list">
+          <div className="gp-row" data-count={d.options.length} role="group" aria-label={d.title}>
+            {d.options.map((o, i) => (
+              <div key={o.id} className={`gp-card is-choice${i === sel ? " is-sel" : ""}${o.disabled ? " is-off" : ""}`}>
+                <button ref={(el) => { refs.current[i] = el; }} type="button" className="gp-card-btn" data-key={i + 1} data-option={o.id} aria-keyshortcuts={String(i + 1)} disabled={o.disabled} aria-current={i === sel || undefined} onClick={() => d.onChoose(o.id)} onFocus={() => setSel(i)} onPointerEnter={(e) => e.pointerType === "mouse" && !o.disabled && setSel(i)}>
+                  <span className="gp-card-art"><DecisionArt picture={o.art} live={i === sel} /><kbd aria-hidden="true">{i + 1}</kbd>{o.stat && <span className="gp-odds"><b>{o.stat.value}</b> {o.stat.label}</span>}</span>
+                  <span className="gp-card-foot">{o.tag && <span className="gp-tag">{o.tag}</span>}<strong>{o.name}</strong><span className="gp-card-form">{o.text}</span></span>
+                  {advised >= 0 && <span className="gp-why is-advice">{o.advice && <><kbd aria-hidden="true">0</kbd> {o.advice}</>}</span>}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

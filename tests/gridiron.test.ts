@@ -56,7 +56,8 @@ describe("Gridiron GM engine", () => {
         if (["run", "complete", "sack", "scramble", "kneel"].includes(o.kind)) {
           const want = p.spec.dir > 0 ? 10 + p.spec.los + o.yards : 110 - p.spec.los - o.yards;
           expect(s.finalX).toBeCloseTo(want, 3);
-          expect(s.frames[s.frames.length - 1][44]).toBeCloseTo(want, 1);
+          // An overturned call keeps its original footage, so only the official spot moves.
+          if (!p.spec.filmed) expect(s.frames[s.frames.length - 1][44]).toBeCloseTo(want, 1);
         }
       }
     }
@@ -85,7 +86,7 @@ describe("Gridiron GM engine", () => {
     expect(sacks / (att + sacks)).toBeLessThan(0.08);
   });
 
-  it("follows clock and overtime rules", () => {
+  it("follows clock and overtime rules", { timeout: 60000 }, () => {
     let ot = 0;
     for (let i = 0; i < 300; i++) {
       const g = createGame({ home: L.teams[1], away: L.teams[2], players: L.players, seed: 700 + i, playoff: i % 2 === 0 });

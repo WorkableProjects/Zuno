@@ -1,0 +1,119 @@
+/* Game day screen: the field fills the picture, the scorebug runs along the bottom, everything else is an overlay or a drawer. */
+.gd { display: grid; grid-template-columns: minmax(0, 1fr) 0; height: 100dvh; background: #0C0F0D; overflow: hidden; }
+.gd[data-drawer] { grid-template-columns: minmax(0, 1fr) 360px; }
+.gd-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; overflow: hidden; }
+.gd-stage { grid-area: 1 / 1; position: relative; min-height: 0; background: #14291a; isolation: isolate; }
+.gd-over { grid-area: 1 / 1; position: relative; min-height: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.gd-over > * { pointer-events: auto; }
+/* Absolute items need both end lines, or they run to the edge of the whole grid. */
+.gd-main > .sg { grid-area: 1 / 1 / 2 / 2; }
+/* The bar floats over the picture; whatever sits low on the screen stays clear of it. */
+.gd-main > .bug { grid-area: 1 / 1; align-self: end; }
+.gd-over, .gd-main > .sg { margin-bottom: 70px; }
+.gd[data-pregame] .gd-main > .sg { margin-bottom: 0; }
+/* Before kickoff the show has the whole picture; the bar arrives with the kick. */
+.gd[data-pregame] .gd-main > .sg { grid-row: 1 / 3; z-index: 7; }
+.gd[data-pregame] .bug, .gd[data-pregame] .gd-caption { visibility: hidden; }
+.gd[data-pregame] .gd-over { z-index: 8; }
+.gd[data-paused] .sg *, .gd[data-paused] .bug * { animation-play-state: paused !important; }
+
+/* Controls */
+.gd-controls { position: absolute; z-index: 4; left: 0; right: 0; top: 0; display: grid; justify-items: center; gap: 6px; padding: 10px; opacity: 0; transform: translateY(-16px); pointer-events: none !important; transition: opacity 220ms var(--bc-out), transform 220ms var(--bc-out); }
+.gd-controls[data-open], .gd-controls:has(:focus-visible) { opacity: 1; transform: none; }
+.gd-controls[data-open] > *, .gd-controls:has(:focus-visible) > * { pointer-events: auto; }
+.gd-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; padding: 5px 8px; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; box-shadow: 0 8px 24px rgb(0 0 0 / 0.4); }
+.gd-group { display: inline-flex; align-items: center; gap: 2px; }
+.gd-strip .btn { height: 38px; min-height: 38px; padding: 0 10px; border-radius: 4px; font: 600 15px/1 var(--bc-font); font-stretch: 86%; color: #C9CECA; }
+.gd-strip .btn:hover:not(:disabled) { background: #262B28; color: #fff; }
+.gd-strip .btn.is-on { background: #E6E7E3; color: #0C0F0D; }
+.gd-strip .btn-danger { color: #fff; background: #B3202E; border: 0; }
+.gd-strip .btn:disabled { opacity: 0.42; }
+.gd .gd-strip .gr-seg, .gd .gd-pop .gr-seg, .gd .gd-scrub .gr-seg { padding: 0; gap: 1px; border: 0; border-radius: 4px; background: #1D211F; flex-wrap: nowrap; }
+.gd .gd-strip .gr-seg button, .gd .gd-pop .gr-seg button, .gd .gd-scrub .gr-seg button { min-height: 38px; padding: 0 10px; border-radius: 4px; color: #C9CECA; font: 600 15px/1 var(--bc-font); font-stretch: 86%; box-shadow: none; }
+.gd .gd-strip .gr-seg button.is-on, .gd .gd-pop .gr-seg button.is-on, .gd .gd-scrub .gr-seg button.is-on { background: #E6E7E3; color: #0C0F0D; }
+.gd-strip :focus-visible, .gd-pop :focus-visible { outline: 2px solid #FAD63C !important; outline-offset: 1px; }
+.gd-pop { width: min(440px, 100%); display: grid; gap: 12px; padding: 16px; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; box-shadow: 0 8px 24px rgb(0 0 0 / 0.4); font-size: 15px; }
+.gd-pop[hidden] { display: none; }
+.gd-pop-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.gd-pop p { margin: -4px 0 0; } .gd-pop .meta { color: #A5ACA8; }
+.gd-pop .gr-check, .gd-checks .gr-check { color: #E3E6E2; font-size: 15px; } .gd-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.gd .gd-pop select { min-height: 38px; background: #1D211F; color: #F2F4F1; border-color: #3A403C; }
+.gd-keys { width: min(620px, 100%); grid-template-columns: 1fr 1fr; gap: 6px 18px; } .gd-keys .gr-kbd { margin: 0 2px; background: #1D211F; color: #E3E6E2; border-color: #3A403C; }
+.gd-handle { position: absolute; right: 8px; top: 8px; z-index: 4; display: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: rgb(12 15 13 / 0.78); color: #F2F4F1; }
+@media (hover: none) { .gd-handle:not([hidden]) { display: grid; } .gd-strip .gr-keys-btn { display: none; } }
+
+/* Words over the field */
+.gd-caption { position: absolute; left: clamp(8px, 1.6vw, 22px); bottom: 14px; max-width: min(620px, 64%); pointer-events: none !important; }
+.gd-caption p { margin: 0; display: grid; gap: 3px; padding: 9px 16px 10px; background: rgb(12 15 13 / 0.88); color: #F4F5F1; font: 500 18px/1.22 var(--bc-font); font-stretch: 86%; animation: bc-in 200ms linear; }
+.gd-caption strong { font-weight: 600; } .gd-caption span { color: #B9BFBA; font-size: 16px; }
+.gd-tag { position: absolute; left: 0; top: 22px; display: flex; font: 600 22px/1 var(--bc-font); font-stretch: 84%; pointer-events: none !important; }
+.gd-tag strong { padding: 10px 16px; background: #1F55DB; color: #fff; font-weight: 700; } .gd-tag[data-kind="review"] strong { background: #0C0F0D; box-shadow: inset 6px 0 0 #D6303F; padding-left: 22px; }
+.gd-tag span { padding: 10px 16px; background: #E6E7E3; color: #0C0F0D; }
+.gd-scrub { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; font: 600 16px/1 var(--bc-font); }
+.gd-scrub input { flex: 1 1 180px; min-height: 28px; accent-color: #E6E7E3; }
+.gd-scrub .btn { height: 38px; min-height: 38px; padding: 0 14px; border-radius: 4px; font: 600 15px/1 var(--bc-font); }
+.gd-scrub .btn-quiet { color: #C9CECA; }
+.gd-next { position: absolute; right: clamp(8px, 1.6vw, 22px); bottom: 14px; }
+.gd-next .btn, .gd-final .btn { border-radius: 4px; font: 700 17px/1 var(--bc-font); background: #E6E7E3; color: #0C0F0D; }
+.gd-final .btn { background: var(--ink); color: var(--ink-text); border: 1px solid var(--ink-soft); }
+
+/* Call sheet: over the field, never over the scorebug */
+.gd .gr-call { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: min(64%, 520px); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.42); overflow-y: auto; }
+.gd .gr-call.gr-call-plays { max-height: min(66%, 560px); overflow: hidden; }
+/* A card that does not hold up the call sits above the sheet. */
+.gd[data-calling] .sg-card { bottom: auto; top: 14px; }
+
+.gd-final { position: absolute; z-index: 3; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(780px, calc(100% - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 20px; padding: 18px 22px 20px; background: var(--plate); color: var(--plate-ink); box-shadow: 0 12px 34px rgb(0 0 0 / 0.4); font: 500 18px/1.2 var(--bc-font); container: stage / inline-size; --t1: 44px; --t2: 22px; --t3: 16px; }
+.gr-app .gd-final h2 { font: 800 34px/1 var(--bc-font); font-stretch: 105%; }
+.gd-final .bd-line { grid-column: 1 / -1; grid-row: 2; } .gd-final .btn { grid-column: 2; grid-row: 1; }
+.gd-final .bd-line tbody tr { height: 54px; } .gd-final .bd-team svg { width: 44px; height: 54px; }
+
+/* Panels */
+.gd-drawer { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; visibility: hidden; background: #0F1311; color: var(--text); border-left: 1px solid #262B28; }
+.gd[data-drawer] .gd-drawer { visibility: visible; }
+.gd-drawer .gr-side-body { flex: 1; width: 100%; padding-top: 12px; }
+.gd-close { flex: none !important; padding: 0 12px; }
+
+@media (max-width: 1100px) {
+  .gd, .gd[data-drawer] { grid-template-columns: minmax(0, 1fr); }
+  .gd-drawer { position: absolute; z-index: 9; top: 0; right: 0; bottom: 0; width: min(380px, 100%); box-shadow: -14px 0 34px rgb(0 0 0 / 0.45); transform: translateX(102%); transition: transform 280ms var(--bc-out), visibility 0s 280ms; }
+  .gd[data-drawer] .gd-drawer { transform: none; transition: transform 280ms var(--bc-out); }
+}
+@media (max-width: 760px) {
+  .gd .gr-call { left: 0; right: 0; bottom: 0; max-height: 74%; padding: 12px; border-radius: 10px 10px 0 0; }
+  .gd .gr-call.gr-call-plays { max-height: 74%; }
+  .gd-controls { padding: 0; } .gd-strip { width: 100%; border-radius: 0; gap: 4px 6px; padding: 6px; } .gd-strip .btn, .gd .gd-strip .gr-seg button { min-height: 44px; height: 44px; padding: 0 9px; font-size: 14px; }
+  .gd-pop { border-radius: 0; } .gd-keys { grid-template-columns: 1fr; }
+  .gd-caption { left: 6px; right: 6px; bottom: 6px; max-width: none; } .gd-caption p { font-size: 16px; padding: 8px 12px; } .gd-caption span { font-size: 14px; }
+  .gd-scrub { left: 0; right: 0; bottom: 0; border-radius: 0; } .gd-scrub input { flex-basis: 70%; }
+  .gd-tag { font-size: 17px; }
+  .gd-final { padding: 14px; bottom: 6px; width: calc(100% - 12px); --t1: 36px; --t2: 18px; --t3: 14px; } .gd-final .is-name { display: none; } .gd-final .is-abbr { display: inline; }
+}
+
+/* Halftime sliders get the room they need. */
+.gd .gr-call .gr-slider { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 40px; max-width: 720px; }
+.gd .gr-call > .gr-seg { align-self: flex-start; }
+/* Zuno's corner button sits above the scorebug, never on it. */
+body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
+@media (max-width: 860px) {
+  body:has(.gr-gameday) .corner:not(.is-docked) { top: 8px; right: 8px; bottom: auto; flex-direction: column; }
+  body:has(.gr-gameday) .corner:not(.is-docked) .corner-stack { padding: 8px 0 0; margin: -8px 0 0; }
+  body:has(.gr-gameday) .corner:not(.is-docked) .corner-panel { top: calc(100% + 14px); bottom: auto; }
+}
+
+/* Decisions sit in the same black-and-plate language as the bar. */
+.gd .gr-call { padding: 14px 18px 16px; border: 0; border-radius: 3px; background: rgb(12 15 13 / 0.96); color: #F4F6F1; font-family: var(--bc-font); font-stretch: 90%; }
+.gd .gr-call:not(.gr-call-plays) { left: 50%; right: auto; width: min(820px, calc(100% - 24px)); transform: translateX(-50%); animation: none; }
+.gd .gr-call-title strong { font: 700 24px/1 var(--bc-font); font-stretch: 78%; }
+.gd .gr-role { display: none; }
+.gd .gr-call .meta, .gd .gr-call-sit { color: #A9B1AB; }
+.gd .gr-call .btn { border-radius: 2px; font-family: var(--bc-font); }
+.gd .gr-fourth-opt { border-radius: 2px; border-color: rgb(244 246 241 / 0.2); background: #171C19; color: #F4F6F1; }
+.gd .gr-fourth-opt:hover, .gd .gr-fourth-opt:focus-visible { outline: 3px solid #FAD63C; background: #202722; }
+/* The play picker brings its own ground; the bar already shows score, down and clock. */
+.gd .gr-call.gr-call-plays { left: 0; right: 0; bottom: 0; max-height: 100%; padding: 0 12px; gap: 6px; background: none; box-shadow: none; }
+.gr-call-plays .gr-call-title, .gr-call-plays .gr-call-sit { display: none; }
+.gr-call-plays .gr-call-head { display: flex; justify-content: flex-end; }
+.gr-call-plays .gr-call-tools { padding: 2px 6px 2px 12px; background: rgb(12 15 13 / 0.96); font-size: 14px; }
+.gd .gr-call-plays > .gr-back { align-self: flex-start; background: rgb(12 15 13 / 0.96); }
+@media (max-width: 760px) { .gd .gr-call.gr-call-plays { max-height: 86%; padding: 0; } .gd .gr-call:not(.gr-call-plays) { left: 0; width: 100%; transform: none; } }

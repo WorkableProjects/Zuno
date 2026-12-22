@@ -4,10 +4,11 @@
  */
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
 import { finishGame, simulateGame, type GameState } from "./gmEngine";
+import { addNews, addWear, endHoldout, ensureLiving, livingAfterResult, livingCamp, livingDraftDay, livingMoved, livingNewSeason, livingSeasonEnd, livingUndrafted, livingWeekEnd } from "./gmLiving";
 import {
   autoDepth, buildSchedule, computeStandings, DEFAULT_TEAMS, divisionOrder, generateLeague, makeCoach, pct, playoffSeeds, rankTeams, recordText, teamPlayers, teamRating, type TeamSeed,
 } from "./gmLeague";
-import { addStats, assignNumber, capHit, emptyStats, fullName, generatePlayer, makeContract, marketValue, ovr, passerRating, POS_GROUP, PS_TEMPLATE, ROSTER_TEMPLATE } from "./gmPlayers";
+import { abilityPremium, addStats, assignNumber, capHit, emptyStats, fullName, generatePlayer, makeContract, marketValue, ovr, passerRating, POS_GROUP, PS_TEMPLATE, ROSTER_TEMPLATE } from "./gmPlayers";
 import { buildRecap } from "./gmRecap";
 import { refusesTeam } from "./gmNegotiate";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "./gmRandom";
@@ -63,6 +64,7 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     coachMode: true,
     updatedAt: Date.now(),
   };
+  ensureLiving(c);
   // Free-agent pool.
   const r = rngFor(o.seed, "fa0");
   for (let i = 0; i < 70; i++) {
@@ -73,8 +75,8 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
   }
   // Fit every team under the cap.
   for (const t of c.teams) fitUnderCap(c, t.id);
-  makePicks(c, c.year + 1);
-  makePicks(c, c.year + 2);
+  // This year's picks too: the first draft is held in the first offseason.
+  for (let y = 0; y < 3; y++) makePicks(c, c.year + y);
   generateDraftClass(c, c.year + 1);
   c.coachPool = coachPool(c);
   c.goal = seasonGoal(c);
@@ -149,10 +151,11 @@ export function cutPlayer(c: Career, playerId: number, postJune1 = false): strin
   p.ps = false;
   p.contract = { years: [] };
   removeFromDepth(c.teams[team], playerId);
+  livingMoved(c, p);
   return `Released ${fullName(p)}. Dead money: $${guar.toFixed(1)}M.`;
 }
 
-function removeFromDepth(t: Team, playerId: number) {
+export function removeFromDepth(t: Team, playerId: number) {
   for (const k in t.depth) {
     const key = k as keyof Team["depth"];
     t.depth[key] = (t.depth[key] ?? []).filter((id) => id !== playerId);
@@ -193,7 +196,7 @@ export function franchiseTag(c: Career, playerId: number): string {
 
 export function askingSalary(c: Career, p: Player): number {
   const mood = p.teamId === c.userTeam ? (70 - p.morale) / 300 : 0;
-  return Math.round(marketValue(p.pos, ovr(p), p.age) * (1 + mood) * 10) / 10;
+  return Math.round(marketValue(p.pos, ovr(p), p.age) * (1 + mood) * abilityPremium(p) * 10) / 10;
 }
 export const askingYears = (p: Player) => (p.age >= 32 ? 1 : p.age >= 29 ? 2 : p.age >= 26 ? 4 : 5);
 
@@ -244,6 +247,7 @@ export function signPlayer(c: Career, playerId: number, teamId: number, o: Offer
     autoDepthIfAi(c, teamId);
   }
   p.morale = clamp(p.morale + 8, 0, 100);
+  endHoldout(c, p);
   return { ok: true, message: `${fullName(p)} signs: ${o.years} yr, $${o.salary}M/yr.` };
 }
 
@@ -271,8 +275,8 @@ function autoDepthIfAi(c: Career, teamId: number) {
 /** Cuts the cheapest-value veterans until a team is under the cap. */
 function fitUnderCap(c: Career, teamId: number) {
   let guard = 0;
-  while (capSpace(c, teamId) < 2 && guard++ < 30) {
-    const roster = teamPlayers(teamId, c.players).filter((p) => p.contract.years.length);
+  while (capSpace(c, teamId) < 2 && guard++ < 250) {
+    const roster = teamPlayers(teamId, c.players).filter((p) => p.contract.years.length && capHit(p) > 1);
     const worst = roster.sort((a, b) => ovr(a) / Math.max(1, capHit(a)) - ovr(b) / Math.max(1, capHit(b)))[0];
     if (!worst) break;
     // Trim the contract instead of cutting at league start.
@@ -289,7 +293,7 @@ export function playerTradeValue(p: Player): number {
   const posF = p.pos === "QB" ? 1.6 : ["K", "P", "LS"].includes(p.pos) ? 0.25 : ["DE", "OT", "WR", "CB"].includes(p.pos) ? 1.15 : 1;
   const base = Math.pow(Math.max(0, r - 50), 2.2) * 0.9;
   const surplus = (marketValue(p.pos, r, p.age) - capHit(p)) * 6;
-  return Math.max(1, base * ageF * posF + surplus);
+  return Math.max(1, base * ageF * posF * abilityPremium(p) + surplus);
 }
 
 /** Classic value chart, roughly. */
@@ -336,9 +340,11 @@ export function executeTrade(c: Career, otherTeam: number, give: { players: numb
   for (const id of get.players) { removeFromDepth(c.teams[otherTeam], id); c.players[id].teamId = c.userTeam; c.players[id].ps = false; }
   for (const k of give.picks) { const p = findPick(c, k); if (p) p.owner = otherTeam; }
   for (const k of get.picks) { const p = findPick(c, k); if (p) p.owner = c.userTeam; }
+  for (const id of [...give.players, ...get.players]) livingMoved(c, c.players[id]);
   autoDepth(c.teams[otherTeam], c.players);
   autoDepthIfAi(c, c.userTeam);
   const names = (ids: number[]) => ids.map((id) => fullName(c.players[id]));
+  addNews(c, `Trade with ${c.teams[otherTeam].abbr}`, `${[...names(give.players), ...give.picks].join(", ") || "Nothing"} out, ${[...names(get.players), ...get.picks].join(", ") || "nothing"} in.`, { kind: "trade", teamId: otherTeam, playerId: get.players[0] });
   inbox(c, "news", "League office", "Trade completed", `${userTeam(c).abbr} send ${[...names(give.players), ...give.picks].join(", ") || "nothing"} to ${c.teams[otherTeam].abbr} for ${[...names(get.players), ...get.picks].join(", ") || "nothing"}.`);
 }
 
@@ -404,6 +410,7 @@ export function hurtPenaltyFor(p: Player): number {
 export function playThrough(c: Career, playerId: number): string {
   const p = c.players[playerId] as HurtPlayer | undefined;
   if (!p || !p.injury) return "He is not injured.";
+  if (p.injury.name === "Holdout") return "He is holding out, not hurt. Settle his contract first.";
   if (p.injury.ir) return "A player on injured reserve cannot play through it.";
   const sev = severityOf(p);
   if (sev === "season") return `${fullName(p)} is out for the season. Playing through this would end his career.`;
@@ -426,7 +433,7 @@ function clearHurt(p: Player) {
   (p as HurtPlayer).hurt = null;
 }
 
-function setInjury(p: Player, name: string, weeks: number) {
+export function setInjury(p: Player, name: string, weeks: number) {
   clearHurt(p);
   p.injury = { name, weeks, ir: false, severity: injurySeverity(weeks) };
 }
@@ -472,6 +479,7 @@ export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
     for (const p of teamPlayers(c.userTeam, c.players)) p.morale = clamp(p.morale + (won ? 2 : tie ? 0 : -2), 0, 100);
     c.pressPending = true;
   }
+  livingAfterResult(c, g, result);
 }
 
 /** Simulates every unplayed game this week except, optionally, the user's. */
@@ -485,6 +493,7 @@ export function simWeek(c: Career, skipUser = false) {
 }
 
 export function finishLiveGame(c: Career, g: ScheduledGame, state: GameState) {
+  if (state.heat) addWear(c, state.heat.hits);
   recordResult(c, g, finishGame(state));
 }
 
@@ -521,15 +530,23 @@ export function advance(c: Career): string {
     }
     undrafted(c);
   }
-  if (c.phase === "camp") campProgress(c);
+  if (c.phase === "camp") {
+    campProgress(c);
+    // Your window to sign undrafted rookies closes: now the other clubs fill their practice squads.
+    for (const t of c.teams) if (t.id !== c.userTeam) fillRoster(c, t.id, true);
+  }
   if (c.phase === "cutdown") {
     for (const t of c.teams) cutdown(c, t.id);
     newSeason(c);
     return `The ${c.year} season begins.`;
   }
   c.phase = next;
+  if (next === "camp") livingCamp(c);
   if (next === "fa") aiFreeAgency(c, 1);
-  if (next === "draft") assignOverall(c, c.year);
+  if (next === "draft") {
+    assignOverall(c, c.year);
+    livingDraftDay(c);
+  }
   return PHASE_LABEL[next];
 }
 
@@ -540,7 +557,7 @@ function endOfWeek(c: Career) {
     if (p.injury) {
       p.injury.weeks--;
       if (p.injury.weeks <= 0) {
-        if (p.teamId === c.userTeam) inbox(c, "injury", "Team doctor", `${fullName(p)} cleared`, `${fullName(p)} is healthy again.${p.injury.ir ? " He's been activated from injured reserve." : ""}`);
+        if (p.teamId === c.userTeam && p.injury.name !== "Holdout") inbox(c, "injury", "Team doctor", `${fullName(p)} cleared`, `${fullName(p)} is healthy again.${p.injury.ir ? " He's been activated from injured reserve." : ""}`);
         p.injury = null;
         clearHurt(p);
         if (p.teamId !== c.userTeam) autoDepth(c.teams[p.teamId], c.players);
@@ -581,6 +598,7 @@ function endOfWeek(c: Career) {
   // AI rosters: fill holes from free agency.
   for (const t of c.teams) if (t.id !== c.userTeam) fillRoster(c, t.id, false);
   maybeTradeOffer(c);
+  livingWeekEnd(c);
   if (c.phase === "regular" && c.week % 4 === 0) {
     const st = computeStandings(c.teams, c.schedule);
     const top = rankTeams(c.teams.map((t) => t.id), c.teams, st, c.schedule, c.seed)[0];
@@ -771,6 +789,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
   }
   c.phase = "resign";
   c.week = 0;
+  livingSeasonEnd(c, st);
   offseasonDevelopment(c);
   c.scoutPoints = SCOUT_POINTS_PER_SEASON;
 }
@@ -847,6 +866,7 @@ function expireContracts(c: Career) {
       }
       if (p.teamId === c.userTeam) inbox(c, "agent", "Agent", `${fullName(p)} hits free agency`, `${fullName(p)} (${p.pos}, ${ovr(p)}) is now a free agent. You can still bid for him.`);
       removeFromDepth(c.teams[p.teamId], p.id);
+      livingMoved(c, p);
       p.teamId = null;
       p.ps = false;
       p.contract = { years: [] };
@@ -888,9 +908,8 @@ function undrafted(c: Career) {
     const p = c.players[pr.playerId];
     p.contract = { years: [] };
   }
+  livingUndrafted(c, c.prospects.map((pr) => pr.playerId));
   c.prospects = [];
-  // AI teams fill practice squads from undrafted rookies and veterans.
-  for (const t of c.teams) if (t.id !== c.userTeam) fillRoster(c, t.id, true);
 }
 
 /** Keeps an AI roster at 53 + practice squad by signing cheap free agents at positions of need. */
@@ -990,6 +1009,8 @@ function newSeason(c: Career) {
       cutPlayer(c, worst.id);
     }
     fillRoster(c, t.id, true);
+    // Nobody left worth cutting: the big deals are reworked.
+    if (capSpace(c, t.id) < 0) fitUnderCap(c, t.id);
   }
   const st = computeStandings(c.teams, c.schedule);
   const place: Record<number, number> = {};
@@ -1010,6 +1031,7 @@ function newSeason(c: Career) {
   c.coachPool = coachPool(c);
   c.goal = seasonGoal(c);
   inbox(c, "owner", "The owner", `${c.year} expectations`, `This year's goal: ${c.goal}.`);
+  livingNewSeason(c);
 }
 
 // ---------------------------------------------------------------------------

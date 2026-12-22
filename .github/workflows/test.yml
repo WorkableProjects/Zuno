@@ -1,0 +1,57 @@
+name: Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test -- --testTimeout=60000
+      - run: npm run build
+
+  # Plays the built app for real in each browser engine, at desktop and phone size.
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: chromium, device: "" }
+          - { engine: firefox, device: "" }
+          - { engine: webkit, device: "" }
+          - { engine: webkit, device: "iPhone 13" }
+          - { engine: chromium, device: "Pixel 7" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save playwright@1.63.0
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: node scripts/browser-check.mjs ${{ matrix.engine }} 8 "${{ matrix.device }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-check-${{ matrix.engine }}-${{ matrix.device || 'desktop' }}
+          path: browser-check
+          if-no-files-found: ignore

@@ -1,0 +1,119 @@
+/**
+ * Dev page for looking at every graphic on its own. Not part of the app build (vite.config lists the pages it builds).
+ *   ?show=<kind>&theme=<id>&home=0&away=1&wx=Rain&week=12   one graphic from a real seeded game
+ *   ?game=coach|watch&theme=<id>                            the whole game day screen
+ * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
+ */
+import { createRoot } from "react-dom/client";
+import "../../../../styles/tokens.css";
+import "../../../../styles/base.css";
+import "../../../../styles/themes.css";
+import "../../../../styles/a11y.css";
+import "../../gridiron.css";
+import "../gameday.css";
+import { newCareer } from "../../gmCareer";
+import type { ScheduledGame, Weather } from "../../gmTypes";
+import { GameDay } from "../../screens/GameDay";
+import { Ctx } from "../../screens/ui";
+import { eventItem, finalEvent, rulingEvent, timeoutEvent, type BugEvent } from "../bugEvents";
+import { bugState, type Seen } from "../bugState";
+import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, type OnAir } from "../director";
+import type { NewItem, QItem } from "../eventQueue";
+import { leagueGame, otherGames, scoreAt } from "../league";
+import { PlayField } from "../PlayField";
+import { Scorebug, themeVars } from "../Scorebug";
+import { SegmentLayer } from "../segments/SegmentLayer";
+import { SETTINGS_KEY } from "../settings";
+import { matchupColors } from "../situation";
+import { conditions, getTheme, type ThemeId } from "../themes";
+import { type View } from "../view";
+import { watch } from "./watch";
+
+const q = new URLSearchParams(location.search);
+const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
+const root = createRoot(document.getElementById("root")!);
+declare global {
+  interface Window {
+    __at: (ms: number) => void;
+    __ready: boolean;
+  }
+}
+window.__at = (ms) => {
+  for (const a of document.getAnimations()) {
+    a.pause();
+    a.currentTime = ms;
+  }
+};
+
+if (q.get("game")) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), theme: q.get("theme") ?? "auto" }));
+  const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
+  const g = mine[Number(q.get("n") ?? 0)];
+  const side = q.get("game") === "coach" ? (g.home === career.userTeam ? 0 : 1) : null;
+  root.render(
+    <Ctx.Provider value={{ c: career, update: () => {}, openPlayer: () => {}, go: () => {} }}>
+      <div className="gr-app"><GameDay game={g} userSide={side} onDone={(s) => { document.title = `done ${s.score.join("-")}`; }} /></div>
+    </Ctx.Provider>,
+  );
+  window.__ready = true;
+} else {
+  const kind = q.get("show") ?? "touchdown";
+  const id = (q.get("theme") ?? "regular") as ThemeId;
+  const [home, away] = [Number(q.get("home") ?? 0), Number(q.get("away") ?? 1)];
+  const round = ({ wildcard: "WC", divisional: "DIV", conference: "CONF", bowl: "BOWL" } as const)[id as "bowl"];
+  const theme = getTheme(id, career.teams[home].conf);
+  const week = Number(q.get("week") ?? (round ? { WC: 19, DIV: 20, CONF: 21, BOWL: 22 }[round] : 1));
+  if (week > 1 && !round) for (const g of career.schedule) if (g.week < week) g.result = { ...({} as NonNullable<ScheduledGame["result"]>), score: leagueGame(career, g).final };
+  const base: ScheduledGame = { id: 990001, week, home, away, round, neutral: round === "BOWL" };
+  let hit: { item: NewItem<OnAir>; view: View; seen: Seen } | null = null;
+  const inline = q.get("size");
+  for (let seed = Number(q.get("seed") ?? 1); seed < 400 && !hit; seed++) {
+    const take = (items: NewItem<OnAir>[], view: View, seen: Seen) => {
+      const i = items.find((x) => x.payload.kind === kind && (!inline || !isSegment(x.payload)));
+      if (i && !hit && (kind !== "touchdown" || (i.payload as BugEvent).detail)) hit = { item: i, view, seen };
+    };
+    const out = watch(career, base, { seed: seed * 977, playoff: !!round, neutral: base.neutral }, "full", false, (b) => take(b.items, b.view, b.to), (_d, items, v, s) => take(items, v, s), theme);
+    const show = makeShow(career, base, theme, conditions(out.g.weather, 5, week), null);
+    const end: Seen = { ...out.view.plays[out.view.plays.length - 1].after!, timeouts: [2, 1], challenges: [2, 2], periodOver: false, phase: "final", quarter: out.g.quarter, clock: 0, score: out.view.score };
+    const late: Seen = { ...end, phase: "play", quarter: 4, clock: 120, down: 2, dist: 7, ballOn: 38, poss: 1, score: [20, 17] };
+    const made: Record<string, () => NewItem<OnAir> | undefined> = {
+      final: () => eventItem(finalEvent(end, out.view)),
+      timeout: () => eventItem(timeoutEvent(1, 1, out.view)),
+      "timeout-card": () => timeoutCard(show, { ...late, clock: 43 }, 1, 1, "full")[0],
+      ruling: () => eventItem(rulingEvent("Call overturned", `${career.teams[away].name} challenged. The ruling on the field was catch. After review: incomplete pass.`, 1)),
+      "two-minute": () => twoMinute(show, out.view, late, "full")[0],
+      receive: () => kickoffCard(show, 0, "full")[0],
+      race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
+      overtime: () => overtime(show, out.view, 5, 0, "full")[0],
+      trophy: () => pregame(show, out.view, "full")[0],
+      league: () => ({ rank: 0, ms: 5000, hold: true, payload: { kind: "league", lane: "show", title: "Around the league", say: "", games: otherGames(career, { ...career.schedule[0], week }).slice(0, 15).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500)) } }),
+    };
+    if (!hit && made[kind]) {
+      const i = made[kind]();
+      if (i) hit = { item: i, view: out.view, seen: kind === "final" ? end : late };
+    }
+    if (kind === "none") hit = { item: { rank: 0, ms: 1, hold: false, payload: null as never }, view: out.view, seen: { ...late, quarter: Number(q.get("q") ?? 2), clock: Number(q.get("clock") ?? 512) } };
+  }
+  const found = hit!;
+  const teams = found.view.teams;
+  const wx = (q.get("wx") ?? "Clear") as Weather;
+  const cond = conditions(wx, 5, week);
+  const show = makeShow(career, base, theme, cond, null);
+  const item = kind === "none" ? null : ({ ...found.item, id: 1, queuedAt: 0 } as QItem<OnAir>);
+  const colors = matchupColors(teams[0], teams[1]);
+  const seg = item && isSegment(item.payload);
+  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss"].includes(kind);
+  const reduced = q.has("reduced");
+  root.render(
+    <div className="gr-app">
+      <div className="gr-gameday gd" style={themeVars(theme)} data-pregame={full || undefined}>
+        <div className="gd-main">
+          <div className="gd-stage"><PlayField film={null} filmed={false} look={null} onLost={() => undefined} script={null} teams={{ left: teams[0], right: teams[1] }} offColors={teams[0].colors} defColors={["#f3f3ef", teams[1].colors[0]]} losX={70} firstX={80} speed={1} paused={false} mode="follow" overlays={{ routes: false, coverage: false, blocks: false, names: false }} spot={[70, 26]} /></div>
+          <SegmentLayer item={seg ? item : null} stage={{ show, teams, colors }} theme={theme} reduced={reduced} clear="left" onSkip={() => {}} />
+          <Scorebug bug={bugState({ seen: found.seen, teams, records: ["4-2", "3-3"], playClock: q.has("pc") ? Number(q.get("pc")) : null })} teams={teams} colors={colors} theme={theme} cond={cond} event={item && !seg ? (item as QItem<BugEvent>) : null} reduced={reduced} />
+        </div>
+      </div>
+    </div>,
+  );
+  setTimeout(() => (window.__ready = true), 60);
+}

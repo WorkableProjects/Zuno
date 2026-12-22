@@ -15,6 +15,9 @@
  *  - DefCallFull.shell  -> man vs zone coverage, Cover 2 deep-ball bonus, safety rushers on Man Blitz
  */
 import { CONCEPTS } from "./gmRoutes";
+import { checkDefense, checkPlan } from "./sim/plan/build";
+import { TRICKS, type TrickDef } from "./sim/plan/tricks";
+import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { DefCall, DefCallFull, DefPackage, Formation, OffCall, Personnel, PlayType, Coverage } from "./gmTypes";
 
 export interface ValidationIssue {
@@ -23,18 +26,19 @@ export interface ValidationIssue {
 }
 
 export type PlayOrigin = "builtin" | "custom";
-export type OffGroup = "Inside Run" | "Outside Run" | "Gap Run" | "Draw" | "Quick Game" | "Intermediate" | "Deep Shots" | "Play Action" | "Screens";
+export type OffGroup = "Inside Run" | "Outside Run" | "Gap Run" | "Draw" | "Quick Game" | "Intermediate" | "Deep Shots" | "Play Action" | "Screens" | "Trick";
 export type DefGroup = "Zone" | "Man" | "Run D" | "Blitz" | "Prevent" | "Goal Line";
 /** Situations a play is especially suited to. Used by the coordinator and by the picker's "recommended" section. */
 export type SitTag = "short-yardage" | "goal-line" | "red-zone" | "two-minute" | "long-yardage" | "neutral";
 
-/** Extra, optional properties a call carries when it came from a custom play. The engine ignores them. */
+/** Extra, optional properties a call carries when it came from a custom or trick play. */
 export interface CallMeta {
   playId?: string;
   label?: string;
 }
-export type OffCallEx = OffCall & CallMeta;
-export type DefCallEx = DefCallFull & CallMeta;
+/** A call with a `plan` is played exactly as the plan says. The quick engine for unwatched games goes by `type`. */
+export type OffCallEx = OffCall & CallMeta & { plan?: PlayPlan };
+export type DefCallEx = DefCallFull & CallMeta & { plan?: DefPlan };
 
 export interface OffPlayDef {
   id: string;
@@ -46,6 +50,8 @@ export interface OffPlayDef {
   tags: SitTag[];
   /** May the AI coordinator pick this play? Always true for built-ins; custom plays only when the author opted in. */
   ai: boolean;
+  /** Trick plays: what has to happen first, and which ordinary look it copies. */
+  trick?: Pick<TrickDef, "setup" | "copies"> & { lean: number };
 }
 
 export interface DefPlayDef {
@@ -177,10 +183,21 @@ export const DEF_SIM_FIELDS = ["pkg", "call", "shell"] as const;
 
 const isIn = <T,>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
 
-export function validateOffensivePlay(call: Partial<OffCall> | null | undefined): ValidationIssue[] {
+/** A play with its own plan is judged by the rules of football, not by the list of concepts. */
+function planIssues(call: Partial<OffCallEx>): ValidationIssue[] {
+  const out: ValidationIssue[] = [];
+  if (!isIn(FORMATIONS, call.formation)) out.push({ field: "formation", message: "Choose a formation." });
+  if (!isIn(PERSONNELS, call.personnel)) out.push({ field: "personnel", message: "Choose a personnel grouping." });
+  if (!isIn(CALLABLE_TYPES, call.type)) out.push({ field: "type", message: "Choose a play type." });
+  for (const i of checkPlan(call.plan!)) out.push({ field: "plan", message: i.message });
+  return out;
+}
+
+export function validateOffensivePlay(call: Partial<OffCallEx> | null | undefined): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const add = (field: string, message: string) => issues.push({ field, message });
   if (!call || typeof call !== "object") return [{ field: "call", message: "Missing play call." }];
+  if (call.plan) return planIssues(call);
   const { formation, personnel, type, concept, gap, side } = call;
   if (!isIn(FORMATIONS, formation)) add("formation", "Choose a formation.");
   if (!isIn(PERSONNELS, personnel)) add("personnel", "Choose a personnel grouping.");
@@ -209,7 +226,7 @@ export function validateOffensivePlay(call: Partial<OffCall> | null | undefined)
   return issues;
 }
 
-export function validateDefensivePlay(call: Partial<DefCallFull> | null | undefined): ValidationIssue[] {
+export function validateDefensivePlay(call: Partial<DefCallEx> | null | undefined): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const add = (field: string, message: string) => issues.push({ field, message });
   if (!call || typeof call !== "object") return [{ field: "call", message: "Missing defensive call." }];
@@ -218,6 +235,7 @@ export function validateDefensivePlay(call: Partial<DefCallFull> | null | undefi
   if (!isIn(DEF_CALLS, dc)) add("call", "Choose a call.");
   if (!isIn(SHELLS, shell)) add("shell", "Choose a shell.");
   if (issues.length) return issues;
+  if (call.plan) return checkDefense(call.plan).map((i) => ({ field: "plan", message: i.message }));
   if (!PACKAGE_CALLS[pkg as DefPackage].includes(dc as DefCall)) add("call", `${pkg} cannot run ${dc} (allowed: ${PACKAGE_CALLS[pkg as DefPackage].join(", ")}).`);
   if (!CALL_SHELLS[dc as DefCall].includes(shell as Coverage)) add("shell", `${dc} cannot use ${shell} (allowed: ${CALL_SHELLS[dc as DefCall].join(", ")}).`);
   return issues;
@@ -338,6 +356,15 @@ function makeOff(row: O): OffPlayDef {
 
 export const OFF_CATALOG: readonly OffPlayDef[] = OFF_ROWS.map(makeOff);
 
+/**
+ * Trick plays. Kept out of OFF_CATALOG so nothing that picks from it at random can call one: the AI goes through
+ * `aiTrick` in plays/trickCalls.ts, which waits for the setup and stops at three a game.
+ */
+export const TRICK_CATALOG: readonly OffPlayDef[] = TRICKS.map((t) => ({
+  id: t.id, origin: "builtin", name: t.name, tagline: t.tagline, call: { ...t.call, playId: t.id, label: t.name, plan: t.plan }, group: "Trick", tags: t.tags as SitTag[], ai: false,
+  trick: { setup: t.setup, copies: t.copies, lean: t.plan.trick ?? 0.5 },
+}));
+
 // ---------------------------------------------------------------------------
 // Built-in defensive catalog. The first 8 keep the v2 order and values.
 
@@ -383,7 +410,7 @@ export const DEF_CATALOG: readonly DefPlayDef[] = DEF_ROWS.map(makeDef);
 /** Case/whitespace-insensitive key used for uniqueness checks. */
 export const nameKey = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-const offNameKeys = new Set(OFF_CATALOG.map((p) => nameKey(p.name)));
+const offNameKeys = new Set([...OFF_CATALOG, ...TRICK_CATALOG].map((p) => nameKey(p.name)));
 const defNameKeys = new Set(DEF_CATALOG.map((p) => nameKey(p.name)));
 export const isBuiltinOffName = (name: string): boolean => offNameKeys.has(nameKey(name));
 export const isBuiltinDefName = (name: string): boolean => defNameKeys.has(nameKey(name));
@@ -392,7 +419,7 @@ const sameOff = (a: OffCall, b: OffCall) => a.concept === b.concept && a.formati
 
 /** The built-in play a call corresponds to: exact match first, then same concept + formation, then concept. */
 export function findBuiltinOff(call: OffCall): OffPlayDef | undefined {
-  return OFF_CATALOG.find((p) => sameOff(p.call, call)) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept && p.call.formation === call.formation) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept);
+  return TRICK_CATALOG.find((p) => p.call.concept === call.concept) ?? OFF_CATALOG.find((p) => sameOff(p.call, call)) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept && p.call.formation === call.formation) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept);
 }
 
 export function findBuiltinDef(call: DefCallFull): DefPlayDef | undefined {

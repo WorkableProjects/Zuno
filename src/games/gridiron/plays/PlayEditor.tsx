@@ -1,0 +1,475 @@
+/** Draws a play or a defense: drag anyone, pass the ball around on a timeline, and test it in the real engine. */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import "@fontsource-variable/saira/wdth.css";
+import { ArrowDown, ArrowUp, Check, FlipHorizontal2, Redo2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { NAME_MAX, STANDARD_LOOK, TAGLINE_MAX, createCustomPlay, defPlanFromFields, planFromFields, updateCustomPlay, type CustomPlay, type CustomPlayDraft } from "../gmCustomPlays";
+import { DEF_CATALOG, FORMATION_PERSONNEL, OFF_CATALOG, PERSONNEL_LABEL, TRICK_CATALOG } from "../gmPlayCatalog";
+import type { RouteName } from "../gmRoutes";
+import type { Career, Formation } from "../gmTypes";
+import { buildPlan, checkDefense, flip, flipDefense } from "../sim/plan/build";
+import type { DefPlan, OffJob, PlanIssue, PlayPlan, Pt } from "../sim/plan/types";
+import { artOf, spotAt, trim } from "./art";
+import { BallTrack, canTake, giveTo, type Pick } from "./BallTrack";
+import {
+  MOTION_NAMES, addPoint, adviceFor, blockJob, changeDef, describeDef, holderOf, isLine, moveDef, moveJob, moveMan, moveShow, onField, pathKey, ptsOf, reform, repair, repairDef, setDefJob, setJob, setMotion, setMotionPts, setPts, setReads, setRoute,
+} from "./editPlan";
+import { CLOSE, FieldCanvas, WHOLE, type Handle } from "./FieldCanvas";
+import { planOf } from "./pickList";
+import { describePlan } from "./planData";
+import { DefenseArt, Football, Lines, Swaps } from "./PlayArt";
+import { TestPanel } from "./TestPanel";
+import { ROUTE_LABEL, defJobText, defName, jobText, routeName, spotMark, spotName } from "./words";
+import { routePts } from "../sim/plan/build";
+import "./picker.css";
+import "./editor.css";
+
+export interface PlayEditorProps {
+  draft: CustomPlayDraft;
+  /** Set when changing a play that already exists. */
+  editingId?: string;
+  customs: readonly CustomPlay[];
+  career?: Career | null;
+  onSave: (plays: CustomPlay[], play: CustomPlay) => void;
+  onCancel: () => void;
+  onDirty?: (dirty: boolean) => void;
+}
+
+type Doc = PlayPlan | DefPlan;
+/** Every change can be taken back. A drag counts as one change. */
+function useHistory<T>(first: T) {
+  const [h, setH] = useState<{ past: T[]; now: T; next: T[]; live: T | null }>({ past: [], now: first, next: [], live: null });
+  const set = useCallback((v: T) => setH((x) => (v === x.now ? { ...x, live: null } : { past: [...x.past.slice(-99), x.now], now: v, next: [], live: null })), []);
+  const preview = useCallback((v: T) => setH((x) => ({ ...x, live: v })), []);
+  const drop = useCallback(() => setH((x) => (x.live === null || x.live === x.now ? { ...x, live: null } : { past: [...x.past.slice(-99), x.now], now: x.live, next: [], live: null })), []);
+  const undo = useCallback(() => setH((x) => (x.past.length ? { past: x.past.slice(0, -1), now: x.past[x.past.length - 1], next: [x.now, ...x.next], live: null } : x)), []);
+  const redo = useCallback(() => setH((x) => (x.next.length ? { past: [...x.past, x.now], now: x.next[0], next: x.next.slice(1), live: null } : x)), []);
+  return { doc: h.live ?? h.now, now: h.now, set, preview, drop, undo, redo, canUndo: h.past.length > 0, canRedo: h.next.length > 0 };
+}
+
+const firstPlan = (d: CustomPlayDraft): PlayPlan => d.plan ?? planFromFields({ name: d.name, formation: d.formation ?? "Shotgun", personnel: d.personnel ?? "11", type: d.type ?? "medium", concept: d.concept ?? "Dig", gap: d.gap, side: d.side ?? 1, routes: d.routes });
+const firstDef = (d: CustomPlayDraft): DefPlan => d.defPlan ?? defPlanFromFields({ name: d.name, pkg: d.pkg ?? "Nickel", call: d.call ?? "Zone", shell: d.shell ?? "Cover 3" });
+const QUICK: RouteName[] = ["go", "post", "corner", "dig", "curl", "out", "slant", "hitch", "drag", "flat", "wheel", "bubble"];
+
+/** The shape of a route, small enough for a button. */
+function RouteIcon({ name }: { name: RouteName }) {
+  const pts = routePts(name, { x: 9, y: -0.8 }, 1);
+  const top = Math.max(8, ...pts.map((p) => p.y));
+  const k = 17 / top;
+  return <svg viewBox="0 0 22 22" width={22} height={22} aria-hidden="true"><path d={[{ x: 9, y: 0 }, ...pts].map((p, i) => `${i ? "L" : "M"}${Math.min(21, Math.max(1, 13 + (p.x - 9) * k * (name === "drag" ? 0.55 : 1))).toFixed(1)} ${Math.min(21, 19.5 - p.y * k).toFixed(1)}`).join("")} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+export function PlayEditor(props: PlayEditorProps) {
+  return props.draft.unit === "offense" ? <OffEditor {...props} /> : <DefEditor {...props} />;
+}
+
+interface Details {
+  name: string;
+  tagline: string;
+  enabled: boolean;
+  aiEligible: boolean;
+}
+type Pane = "man" | "play" | "test";
+
+/** The parts both editors share: name, undo, the field, the rules line, and three panels beside it. */
+function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, onCancel, editing, start, field, under, issues, good, pane, setPane, manTitle, man, play, test }: {
+  unit: "offense" | "defense"; details: Details; setDetails: (d: Partial<Details>) => void; errors: Record<string, string>; h: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
+  onFlip: () => void; onSave: () => void; dirty: boolean; onCancel: () => void; editing: boolean; start: ReactNode; field: ReactNode; under?: ReactNode;
+  issues: Array<{ issue: PlanIssue; fix: { label: string; run: () => void } | null; show?: () => void }>; good: string;
+  pane: Pane; setPane: (p: Pane) => void; manTitle: string; man: ReactNode; play: ReactNode; test: ReactNode;
+}) {
+  const uid = useId();
+  const [leaving, setLeaving] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const keys = useRef(h);
+  keys.current = h;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA)$/.test(t.tagName) && (t as HTMLInputElement).type !== "range") return;
+      e.preventDefault();
+      if (e.shiftKey) keys.current.redo();
+      else keys.current.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const tabs: Array<[Pane, string]> = [["man", manTitle], ["play", unit === "offense" ? "Whole play" : "Whole call"], ["test", "Test it"]];
+  return (
+    <div className="gp gp-ed" ref={root}>
+      <header className="gp-ed-head">
+        <label className="gp-ed-name"><span>Name</span><input value={details.name} maxLength={NAME_MAX + 8} autoComplete="off" aria-invalid={!!errors.name} aria-describedby={errors.name ? `${uid}-name` : undefined} onChange={(e) => setDetails({ name: e.target.value })} /></label>
+        {start}
+        <div className="gp-ed-tools">
+          <button type="button" className="gp-tool" onClick={h.undo} disabled={!h.canUndo} aria-keyshortcuts="Control+Z"><Undo2 size={17} aria-hidden="true" /><span>Undo</span></button>
+          <button type="button" className="gp-tool" onClick={h.redo} disabled={!h.canRedo} aria-keyshortcuts="Control+Shift+Z"><Redo2 size={17} aria-hidden="true" /><span>Redo</span></button>
+          <button type="button" className="gp-tool" onClick={onFlip}><FlipHorizontal2 size={17} aria-hidden="true" /><span>Flip</span></button>
+        </div>
+        <div className="gp-ed-save">
+          <button type="button" className="gp-tool" onClick={() => (dirty ? setLeaving(true) : onCancel())}>Cancel</button>
+          <button type="button" className="gp-go" onClick={onSave}>{editing ? "Save changes" : unit === "offense" ? "Save play" : "Save call"}</button>
+        </div>
+      </header>
+      {Object.entries(errors).length > 0 && <p id={`${uid}-name`} className="gp-ed-error" role="alert">{Object.values(errors)[0]}</p>}
+      {leaving && (
+        <div className="gp-ed-leave" role="alertdialog" aria-label="Leave without saving">
+          <p>Leave without saving your changes?</p>
+          <button type="button" autoFocus className="gp-tool" onClick={() => setLeaving(false)}>Keep editing</button>
+          <button type="button" className="gp-tool" onClick={onCancel}>Discard changes</button>
+        </div>
+      )}
+      <div className="gp-ed-body">
+        <div className="gp-ed-main">
+          {field}
+          <div className="gp-rules" role="status">
+            {issues.length ? issues.slice(0, 3).map(({ issue, fix, show }, i) => (
+              <p key={i} className="is-bad"><TriangleAlert size={17} aria-hidden="true" /><span>{issue.message} {!fix && issue.fix}</span>{show && <button type="button" className="gp-link" onClick={show}>Show him</button>}{fix && <button type="button" className="gp-tool" onClick={fix.run}>{fix.label}</button>}</p>
+            )) : <p><Check size={17} aria-hidden="true" /><span>{good}</span></p>}
+          </div>
+          {under}
+        </div>
+        <aside className="gp-ed-side">
+          <div className="gp-ed-tabs" role="tablist" aria-label="Editor panels">
+            {tabs.map(([t, l], i) => <button key={t} type="button" role="tab" id={`${uid}-${t}`} aria-controls={`${uid}-panel`} aria-selected={pane === t} tabIndex={pane === t ? 0 : -1} onClick={() => setPane(t)} onKeyDown={(e) => {
+              const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? 2 : 0;
+              if (!by) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const to = tabs[(i + by) % 3][0];
+              setPane(to);
+              document.getElementById(`${uid}-${to}`)?.focus();
+            }}>{l}</button>)}
+          </div>
+          <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${pane}`} className="gp-ed-panel">
+            <div hidden={pane !== "man"}>{man}</div>
+            <div hidden={pane !== "play"}>
+              {play}
+              <div className="gp-form">
+                <label>What it is for<input value={details.tagline} maxLength={TAGLINE_MAX} autoComplete="off" placeholder="Shown on the card" onChange={(e) => setDetails({ tagline: e.target.value })} /></label>
+                <label className="gp-check"><input type="checkbox" checked={details.enabled} onChange={(e) => setDetails({ enabled: e.target.checked })} />Show it on game day</label>
+                <label className="gp-check"><input type="checkbox" checked={details.aiEligible} onChange={(e) => setDetails({ aiEligible: e.target.checked })} />Your coordinator may call it</label>
+              </div>
+            </div>
+            <div hidden={pane !== "test"}>{test}</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+const Choice = ({ on, onClick, children, label }: { on: boolean; onClick: () => void; children: ReactNode; label?: string }) => <button type="button" className="gp-chip" aria-pressed={on} aria-label={label} onClick={onClick}>{children}</button>;
+
+function useDetails(draft: CustomPlayDraft): [Details, (d: Partial<Details>) => void] {
+  const [d, set] = useState<Details>({ name: draft.name ?? "", tagline: draft.tagline ?? "", enabled: draft.enabled !== false, aiEligible: draft.aiEligible === true });
+  return [d, (p) => set((x) => ({ ...x, ...p }))];
+}
+
+function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirty }: PlayEditorProps) {
+  const h = useHistory<PlayPlan>(useMemo(() => firstPlan(draft), [draft]));
+  const plan = h.doc;
+  const [details, setDetails] = useDetails(draft);
+  const [first] = useState(() => JSON.stringify([h.now, details]));
+  const [sel, setSel] = useState<string>("man-0");
+  const [pane, setPane] = useState<Pane>("man");
+  const [close, setClose] = useState(false);
+  const [pick, setPick] = useState<Pick>(null);
+  const [vs, setVs] = useState<"all" | "man" | "zone">("all");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [based, setBased] = useState(draft.basedOn ?? "");
+  const [concept, setConcept] = useState(draft.concept);
+  const dirty = JSON.stringify([h.now, details]) !== first;
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
+
+  const who = Number(sel.split("-")[1]);
+  const man = plan.players[who];
+  const change = (p: PlayPlan, preview?: boolean) => (preview ? h.preview(p) : h.set(p));
+  const issues = useMemo(() => adviceFor(plan), [plan]);
+  const rules = issues.filter((i) => i.code !== "far" && i.code !== "early");
+  const model = useMemo(() => {
+    const m = artOf(plan);
+    // While an option branch is open, the drawing shows that branch.
+    if (vs === "all" || man.job.do !== "route") return m;
+    const alt = man.job.vs?.[vs];
+    return alt ? { ...m, lines: m.lines.map((l) => (l.who === who && l.pts.length > 1 && l.tone !== "motion" ? { ...l, pts: [m.spots[who], ...alt] } : l)) } : m;
+  }, [plan, vs, man, who]);
+  const back = Math.min(WHOLE.y, ...plan.players.map((p) => p.at.y - 1.6));
+  const f = close ? CLOSE : { ...WHOLE, y: back, h: WHOLE.h + WHOLE.y - back };
+  const job = man.job;
+  const key = pathKey(man);
+  const route = key && man[key]?.do === "route" ? (man[key] as Extract<OffJob, { do: "route" }>) : null;
+  const pts = vs !== "all" && job.do === "route" ? (job.vs?.[vs] ?? job.pts) : ptsOf(man);
+  const putPts = (p: PlayPlan, i: number, list: Pt[]): PlayPlan => {
+    const j = p.players[i].job;
+    if (vs === "all" || j.do !== "route" || i !== who) return setPts(p, i, list);
+    return { ...p, players: p.players.map((x, k) => (k === i ? { ...x, job: { ...j, vs: { ...j.vs, [vs]: list.map(onField) } } } : x)) };
+  };
+
+  const handles: Handle[] = [
+    ...plan.players.map((p, i): Handle => {
+      const s = p.motion ? p.at : spotAt(p);
+      return { id: `man-${i}`, at: s, shape: "man", selected: who === i, label: `${spotName(plan, i)}, ${Math.abs(Math.round(s.x))} yards ${s.x < -0.5 ? "left" : s.x > 0.5 ? "right" : "from the ball"}, ${Math.abs(Math.round(s.y))} back. ${jobText(plan, i)}.${plan.reads.includes(i) ? ` Read ${plan.reads.indexOf(i) + 1}.` : ""}${pick && canTake(plan, pick, i) ? " Press Enter to give him the ball." : ""}` };
+    }),
+    ...(pick ? [] : pts.map((q, k): Handle => ({ id: `pt-${who}-${k}`, at: q, shape: "point", selected: sel === `pt-${who}-${k}`, label: `${spotName(plan, who)}, point ${k + 1} of ${pts.length}, ${Math.round(q.y)} yards downfield` }))),
+    ...(pick ? [] : (man.motion?.path ?? []).map((q, k): Handle => ({ id: `mo-${who}-${k}`, at: q, shape: "point", selected: sel === `mo-${who}-${k}`, label: `Motion point ${k + 1}, ${Math.round(q.x)} yards across` }))),
+  ];
+  const select = (id: string) => {
+    const [kind, i] = id.split("-");
+    if (pick && kind === "man" && canTake(plan, pick, Number(i))) {
+      h.set(giveTo(plan, pick, Number(i)));
+      setPick(null);
+      return;
+    }
+    if (Number(i) !== who) setVs("all");
+    setSel(id);
+    if (kind === "man" && pane === "play") setPane("man");
+  };
+  const moved = (id: string, to: Pt): PlayPlan => {
+    const [kind, i, k] = id.split("-");
+    const n = Number(i);
+    if (kind === "man") return moveMan(plan, n, to);
+    if (kind === "mo") return setMotionPts(plan, n, plan.players[n].motion!.path.map((p, x) => (x === Number(k) ? to : p)));
+    return putPts(plan, n, pts.map((p, x) => (x === Number(k) ? to : p)));
+  };
+  const remove = (id: string) => {
+    const [kind, i, k] = id.split("-");
+    if (kind === "man") return;
+    const n = Number(i);
+    if (kind === "mo") h.set(plan.players[n].motion!.path.length > 1 ? setMotionPts(plan, n, plan.players[n].motion!.path.filter((_, x) => x !== Number(k))) : setMotion(plan, n, null));
+    else h.set(putPts(plan, n, pts.filter((_, x) => x !== Number(k))));
+    setSel(`man-${n}`);
+  };
+  const add = (at?: Pt) => {
+    const next = vs !== "all" && job.do === "route" ? putPts(plan, who, [...pts, onField(at ?? { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y + 5 })]) : addPoint(plan, who, at);
+    if (next === plan) return;
+    h.set(next);
+    setSel(`pt-${who}-${vs !== "all" ? pts.length : ptsOf(next.players[who]).length - 1}`);
+  };
+
+  const startFrom = (id: string) => {
+    if (!id) return;
+    const p = [...OFF_CATALOG, ...TRICK_CATALOG].find((x) => x.id === id);
+    const own = customs.find((x) => x.id === id);
+    const next = p ? planOf(p) : own?.unit === "offense" ? own.plan : null;
+    if (!next) return;
+    setBased(p ? id : "");
+    setConcept(p?.call.concept ?? (own?.unit === "offense" ? own.concept : undefined));
+    h.set({ ...next, name: plan.name });
+    setSel("man-0");
+    setVs("all");
+  };
+  const save = () => {
+    const as = describePlan(h.now);
+    // The concept name only stands while the play is still the one it was copied from.
+    const same = based ? [...OFF_CATALOG, ...TRICK_CATALOG].find((p) => p.id === based) : undefined;
+    const untouched = same && JSON.stringify(planOf(same).players) === JSON.stringify(h.now.players);
+    const d: CustomPlayDraft = { ...draft, ...details, unit: "offense", plan: h.now, routes: undefined, formation: h.now.formation as Formation, personnel: h.now.personnel as CustomPlayDraft["personnel"], type: as.type, gap: as.gap, side: as.side, concept: untouched ? concept : "Custom", basedOn: based || undefined };
+    const r = editingId ? updateCustomPlay(customs, editingId, d) : createCustomPlay(customs, d);
+    if (r.ok) onSave(r.plays, r.play);
+    else setErrors(r.errors);
+  };
+
+  const reads = plan.reads;
+  const shift = (k: number, by: number) => { const r = [...reads]; [r[k], r[k + by]] = [r[k + by], r[k]]; h.set({ ...plan, reads: r }); };
+  const receivers = plan.players.map((_, i) => i).filter((i) => !isLine(i) && i !== plan.passer);
+  const manPanel = (
+    <div className="gp-man">
+      <div className="gp-man-head">
+        <h2>{spotName(plan, who)}</h2>
+        <p>{jobText(plan, who)}.{man.next && man.next.do !== "fake" ? ` Then: ${jobText(plan, who, man.next).toLowerCase()}.` : ""}</p>
+      </div>
+      <div className="gp-people" role="group" aria-label="Choose a player">{plan.players.map((_, i) => <Choice key={i} on={i === who} label={spotName(plan, i)} onClick={() => select(`man-${i}`)}>{["QB", "LT", "LG", "C", "RG", "RT"][i] ?? (spotMark(plan, i) === "R" ? "RB" : spotMark(plan, i) === "F" ? "FB" : spotMark(plan, i))}</Choice>)}</div>
+      {canTake(plan, "exchange", who) && <button type="button" className="gp-tool is-wide" onClick={() => h.set(giveTo(plan, "exchange", who))}><svg viewBox="-1 -1 2 2" width={18} height={18} aria-hidden="true"><Football r={0.85} /></svg>Give him the ball</button>}
+
+      {isLine(who) ? (
+        <fieldset><legend>Block</legend>{([["pass", "Pass block"], ["run", "Run block"], ["pull", "Pull"], ["screen", "Screen"]] as const).map(([s, l]) => <Choice key={s} on={job.do === "block" && job.style === s} onClick={() => h.set(setJob(plan, who, blockJob(plan, who, s)))}>{l}</Choice>)}</fieldset>
+      ) : who === plan.passer && holderOf(plan) === who ? (
+        <fieldset><legend>Before the throw</legend>
+          {([[undefined, "Drops back"], [-1, "Rolls left"], [1, "Rolls right"]] as const).map(([r, l]) => {
+            const k = job.do === "pass" ? "job" : "next";
+            const j = man[k];
+            return <Choice key={l} on={j?.do === "pass" && j.roll === r} onClick={() => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [k]: { do: "pass", depth: j?.do === "pass" ? j.depth : 7, ...(r ? { roll: r } : {}) } } : p)) })}>{l}</Choice>;
+          })}
+        </fieldset>
+      ) : (
+        <>
+          {!(who === 0 && plan.snapTo === 0) || route ? (
+            <fieldset><legend>Route</legend>
+              <div className="gp-routes">{QUICK.map((n) => <button key={n} type="button" aria-pressed={!!route && routeName(spotAt(man), route.pts) === n} onClick={() => { h.set(vs === "all" ? setRoute(plan, who, n) : putPts(plan, who, routePts(n, spotAt(man), spotAt(man).x < 0 ? -1 : 1))); }}><RouteIcon name={n} />{ROUTE_LABEL[n]}</button>)}</div>
+            </fieldset>
+          ) : null}
+          {who !== 0 && <fieldset><legend>Or block</legend>{([["pass", "Protect"], ["lead", "Lead the run"], [man.role === "WR" ? "stalk" : "run", man.role === "WR" ? "Block his man" : "Run block"]] as const).map(([s, l]) => <Choice key={s} on={job.do === "block" && job.style === s} onClick={() => h.set(setJob(plan, who, blockJob(plan, who, s)))}>{l}</Choice>)}</fieldset>}
+        </>
+      )}
+      {key && <p className="gp-tip">Tap the field to add a point. Drag points to bend the path.{pts.length > 0 && <> <button type="button" className="gp-link" onClick={() => add()}>Add a point</button> <button type="button" className="gp-link" onClick={() => remove(`pt-${who}-${pts.length - 1}`)}>Remove the last</button></>}</p>}
+      {route && (
+        <div className="gp-form">
+          <label className="gp-check"><input type="checkbox" checked={!!route.sit} onChange={(e) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, sit: e.target.checked || undefined } } : p)) })} />Stops at the end</label>
+          <label>Purpose<select value={route.role ?? ""} onChange={(e) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, role: e.target.value || undefined } } : p)) })}><option value="">Gets open</option><option value="clear">Clears out for someone else</option><option value="checkdown">Safety valve</option><option value="screen">Screen</option></select></label>
+          <label>Waits before he goes<span className="gp-range"><input type="range" min={0} max={2} step={0.1} value={route.delay ?? 0} onChange={(e) => h.preview({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, delay: Number(e.target.value) || undefined } } : p)) })} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{(route.delay ?? 0).toFixed(1)} s</b></span></label>
+          {job.do === "route" && (
+            <fieldset><legend>Changes with the coverage</legend>
+              {(["all", "man", "zone"] as const).map((v) => <Choice key={v} on={vs === v} onClick={() => {
+                setVs(v);
+                if (v !== "all" && !job.vs?.[v]) h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, job: { ...job, vs: { ...job.vs, [v]: job.pts } } } : p)) });
+              }}>{v === "all" ? "Normal route" : v === "man" ? "Against man" : "Against zone"}</Choice>)}
+              {job.vs && <button type="button" className="gp-link" onClick={() => { setVs("all"); h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, job: { ...job, vs: undefined } } : p)) }); }}>Same route every time</button>}
+            </fieldset>
+          )}
+        </div>
+      )}
+      {!isLine(who) && who !== plan.snapTo && (
+        <fieldset><legend>Before the snap</legend>
+          <Choice on={!man.motion} onClick={() => h.set(setMotion(plan, who, null))}>Stays put</Choice>
+          {MOTION_NAMES.map(([k, l]) => <Choice key={k} on={man.motion?.kind === k} onClick={() => h.set(setMotion(plan, who, k))}>{l}</Choice>)}
+          {man.motion && <label className="gp-check"><input type="checkbox" checked={!!man.motion.live} onChange={(e) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, motion: { ...p.motion!, live: e.target.checked || undefined } } : p)) })} />Still moving at the snap</label>}
+        </fieldset>
+      )}
+    </div>
+  );
+  const playPanel = (
+    <>
+      <div className="gp-form is-two">
+        <label>Formation<select value={plan.formation} onChange={(e) => { const n = e.target.value as Formation; h.set(reform(plan, n, FORMATION_PERSONNEL[n].includes(plan.personnel as never) ? plan.personnel : FORMATION_PERSONNEL[n][0])); }}>{Object.keys(FORMATION_PERSONNEL).map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label>Tempo<select value={plan.tempo ?? "normal"} onChange={(e) => h.set({ ...plan, tempo: e.target.value as PlayPlan["tempo"] })}><option value="hurry">Hurry-up</option><option value="normal">Normal</option><option value="slow">Use the clock</option></select></label>
+      </div>
+      <div className="gp-form"><label>Personnel<select value={plan.personnel} onChange={(e) => h.set(reform(plan, plan.formation, e.target.value))}>{(FORMATION_PERSONNEL[plan.formation as Formation] ?? ["11"]).map((p) => <option key={p} value={p}>{PERSONNEL_LABEL[p]}</option>)}</select></label></div>
+      {plan.passer !== null && (
+        <fieldset><legend>Who the {spotName(plan, plan.passer).toLowerCase()} looks at, in order</legend>
+          <ol className="gp-reads">
+            {reads.map((r, k) => (
+              <li key={r}><b>{k + 1}</b><span>{spotName(plan, r)}</span>
+                <button type="button" aria-label={`Move ${spotName(plan, r).toLowerCase()} up`} disabled={k === 0} onClick={() => shift(k, -1)}><ArrowUp size={16} aria-hidden="true" /></button>
+                <button type="button" aria-label={`Move ${spotName(plan, r).toLowerCase()} down`} disabled={k === reads.length - 1} onClick={() => shift(k, 1)}><ArrowDown size={16} aria-hidden="true" /></button>
+                <button type="button" aria-label={`Take ${spotName(plan, r).toLowerCase()} out of the reads`} onClick={() => h.set(setReads(plan, reads.filter((x) => x !== r)))}><X size={16} aria-hidden="true" /></button>
+              </li>
+            ))}
+          </ol>
+          {receivers.filter((i) => !reads.includes(i)).map((i) => <Choice key={i} on={false} label={`Add the ${spotName(plan, i).toLowerCase()} to the reads`} onClick={() => h.set(setReads(plan, [...reads, i]))}>Add {spotName(plan, i).toLowerCase()}</Choice>)}
+        </fieldset>
+      )}
+    </>
+  );
+  return (
+    <Shell
+      unit="offense" details={details} setDetails={(d) => { setErrors({}); setDetails(d); }} errors={errors} h={h} onFlip={() => { h.set(flip(plan)); setVs("all"); }} onSave={save} dirty={dirty} onCancel={onCancel} editing={!!editingId}
+      start={<label className="gp-ed-start"><span>Start from</span><select value={based} onChange={(e) => startFrom(e.target.value)}><option value="">This drawing</option><optgroup label="Trick plays">{TRICK_CATALOG.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup><optgroup label="Runs">{OFF_CATALOG.filter((p) => p.call.type === "run").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup><optgroup label="Passes">{OFF_CATALOG.filter((p) => p.call.type !== "run").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>{customs.some((p) => p.unit === "offense" && p.id !== editingId) && <optgroup label="Your plays">{customs.filter((p) => p.unit === "offense" && p.id !== editingId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}</select></label>}
+      field={
+        <div className="gp-ed-field">
+          <FieldCanvas f={f} toGo={10} handles={handles} picking={!!pick} label="The play. Tab to a player, then use the arrow keys to move him." onSelect={select} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={(p) => add(p)} onKey={(id, k) => (k === "add" ? add() : remove(id))}>
+            <Lines model={model} f={f} />
+            <Swaps swaps={model.swaps} />
+            {[...plan.players.keys()].sort((x, y) => Number(x === 0) - Number(y === 0)).map((i) => {
+              const p = plan.players[i];
+              const s = p.motion ? p.at : model.spots[i];
+              return (
+                <g key={i} pointerEvents="none">
+                  {p.motion && <circle cx={model.spots[i].x} cy={-model.spots[i].y} r={0.8} className="gp-ghost" />}
+                  <g transform={`translate(${s.x} ${-s.y})`} className={`gp-disc${i === model.star ? plan.passer === null ? " is-run" : " is-pass" : ""}${pick && !canTake(plan, pick, i) ? " is-dim" : ""}`}>{i === 3 ? <rect x={-0.76} y={-0.76} width={1.52} height={1.52} /> : <circle r={isLine(i) ? 0.76 : 0.98} />}<text dominantBaseline="central" textAnchor="middle">{isLine(i) ? "" : spotMark(plan, i)}</text></g>
+                </g>
+              );
+            })}
+            {plan.passer !== null && reads.map((r, k) => { const l = trim([model.spots[r], ...ptsOf(plan.players[r])], f, 2.6).at(-1)!; return <text key={r} x={l.x + 1.1} y={-l.y - 0.7} className="gp-readno">{k + 1}</text>; })}
+          </FieldCanvas>
+          <button type="button" className="gp-tool gp-zoom" onClick={() => setClose(!close)}>{close ? <ZoomOut size={17} aria-hidden="true" /> : <ZoomIn size={17} aria-hidden="true" />}{close ? "Whole field" : "Backfield"}</button>
+          {pick && <p className="gp-ed-ask" role="status">Tap the man who gets {pick === "fake" ? "the fake" : "the ball"}.</p>}
+        </div>
+      }
+      issues={issues.map((issue) => { const r = repair(plan, issue); return { issue, fix: r && { label: r.label, run: () => h.set(r.plan) }, show: issue.who !== undefined && issue.who !== who ? () => { setSel(`man-${issue.who}`); setPane("man"); } : undefined }; })}
+      good="Legal play."
+      under={<BallTrack plan={plan} pick={pick} onPick={(p) => { setPick(p); }} onChange={change} />}
+      pane={pane} setPane={setPane} manTitle="Player" man={manPanel} play={playPanel}
+      test={<TestPanel unit="offense" plan={h.now} def={null} career={career} blocked={rules[0]?.message ?? null} />}
+    />
+  );
+}
+
+function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirty }: PlayEditorProps) {
+  const h = useHistory<Doc & DefPlan>(useMemo(() => firstDef(draft), [draft]));
+  const def = h.doc;
+  const [pkg, setPkg] = useState(draft.pkg ?? "Nickel");
+  const [details, setDetails] = useDetails(draft);
+  const [first] = useState(() => JSON.stringify([h.now, details]));
+  const [sel, setSel] = useState("man-0");
+  const [pane, setPane] = useState<Pane>("man");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [based, setBased] = useState(draft.basedOn ?? "");
+  const dirty = JSON.stringify([h.now, details]) !== first;
+  useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
+  const a = def.against ?? { ...STANDARD_LOOK };
+  const off = useMemo(() => buildPlan({ ...STANDARD_LOOK, formation: a.formation as Formation, personnel: a.personnel as "11", side: a.side }), [a.formation, a.personnel, a.side]);
+  const spots = off.players.map(spotAt);
+  const who = Number(sel.split("-")[1]);
+  const man = def.players[who];
+  const job = man.job;
+  const issues = checkDefense(def, off);
+  const handles: Handle[] = [
+    ...def.players.map((p, i): Handle => ({ id: `man-${i}`, at: p.at, shape: "man", selected: who === i, label: `${defName(def, i)}, ${Math.abs(Math.round(p.at.x))} yards ${p.at.x < -0.5 ? "left" : p.at.x > 0.5 ? "right" : "from the ball"}, ${Math.round(p.at.y)} deep. ${defJobText(def, i, off)}.` })),
+    ...(job.do === "zone" ? [{ id: `job-${who}`, at: job.at, shape: "zone" as const, selected: sel.startsWith("job"), label: "Middle of his zone" }] : job.do === "rush" ? [{ id: `job-${who}`, at: { x: job.lane.x, y: Math.min(-1.6, job.lane.y) }, shape: "point" as const, selected: sel.startsWith("job"), label: "Where he rushes" }] : []),
+    ...(man.show ? [{ id: `show-${who}`, at: man.show, shape: "point" as const, selected: sel.startsWith("show"), label: "Where he shows before the snap" }] : []),
+  ];
+  const moved = (id: string, to: Pt): DefPlan => (id.startsWith("man") ? moveDef(def, Number(id.split("-")[1]), to) : id.startsWith("job") ? moveJob(def, who, to) : moveShow(def, who, to));
+  const startFrom = (id: string) => {
+    const p = DEF_CATALOG.find((x) => x.id === id);
+    const own = customs.find((x) => x.id === id);
+    if (p) { setPkg(p.call.pkg); h.set(defPlanFromFields({ name: details.name, ...p.call })); setBased(id); }
+    else if (own?.unit === "defense") { setPkg(own.pkg); h.set({ ...own.plan }); setBased(""); }
+    setSel("man-0");
+  };
+  const save = () => {
+    const d: CustomPlayDraft = { ...draft, ...details, unit: "defense", defPlan: h.now, pkg, ...describeDef(h.now), basedOn: based || undefined };
+    const r = editingId ? updateCustomPlay(customs, editingId, d) : createCustomPlay(customs, d);
+    if (r.ok) onSave(r.plays, r.play);
+    else setErrors(r.errors);
+  };
+  const as = describeDef(def);
+  const size = (k: "w" | "h", v: number, preview: boolean) => { if (job.do !== "zone") return; const next = changeDef(def, who, { job: { ...job, [k]: v } }); if (preview) h.preview(next); else h.set(next); };
+  const kinds = [["rush", "Rush"], ["man", "Man"], ["zone", "Short zone"], ["deep", "Deep zone"], ["spy", "Spy"]] as const;
+  const kind = job.do === "zone" ? (job.deep ? "deep" : "zone") : job.do;
+  return (
+    <Shell
+      unit="defense" details={details} setDetails={(d) => { setErrors({}); setDetails(d); }} errors={errors} h={h} onFlip={() => h.set(flipDefense(def))} onSave={save} dirty={dirty} onCancel={onCancel} editing={!!editingId}
+      start={<label className="gp-ed-start"><span>Start from</span><select value={based} onChange={(e) => startFrom(e.target.value)}><option value="">This drawing</option>{DEF_CATALOG.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}{customs.filter((p) => p.unit === "defense" && p.id !== editingId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+      field={
+        <div className="gp-ed-field">
+          <FieldCanvas f={WHOLE} toGo={10} handles={handles} picking={false} label="The defense. Tab to a defender, then use the arrow keys to move him." onSelect={(id) => { setSel(id); if (pane === "play") setPane("man"); }} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={(p) => { if (job.do === "zone" || job.do === "rush") h.set(moveJob(def, who, p)); }} onKey={() => undefined}>
+            <g opacity={0.75}>{off.players.map((p, i) => <circle key={i} cx={spots[i].x} cy={-spots[i].y} r={0.76} fill="none" stroke="#F4F6F1" strokeWidth={0.18} data-who={p.role} />)}</g>
+            <g pointerEvents="none"><DefenseArt def={def} off={spots} /></g>
+          </FieldCanvas>
+        </div>
+      }
+      issues={issues.map((issue) => { const r = repairDef(def, issue, off); return { issue, fix: r && { label: r.label, run: () => h.set(r.plan) } }; })}
+      good={`Sound call. ${def.players.filter((p) => p.job.do === "rush").length} rush, listed as ${as.call.toLowerCase()}, ${as.shell.toLowerCase()}.`}
+      pane={pane} setPane={setPane} manTitle="Defender"
+      man={
+        <div className="gp-man">
+          <div className="gp-man-head"><h2>{defName(def, who)}</h2><p>{defJobText(def, who, off)}.</p></div>
+          <div className="gp-people" role="group" aria-label="Choose a defender">{def.players.map((p, i) => <Choice key={i} on={i === who} label={defName(def, i)} onClick={() => setSel(`man-${i}`)}>{p.role}</Choice>)}</div>
+          <fieldset><legend>His job</legend>{kinds.map(([k, l]) => <Choice key={k} on={kind === k} onClick={() => h.set(setDefJob(def, who, k, off))}>{l}</Choice>)}</fieldset>
+          {(job.do === "man" || job.do === "spy") && (
+            <div className="gp-form">
+              <label>{job.do === "man" ? "Covers" : "Watches"}<select value={job.on} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, on: Number(e.target.value) } }))}>{(job.do === "spy" ? [0, 6, 7, 8, 9, 10] : [6, 7, 8, 9, 10]).map((i) => <option key={i} value={i}>{spotName(off, i)}</option>)}</select></label>
+              {job.do === "man" && <label className="gp-check"><input type="checkbox" checked={!!job.press} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, press: e.target.checked || undefined }, at: e.target.checked ? { x: spots[job.on].x, y: 1.6 } : man.at }))} />Press him at the line</label>}
+            </div>
+          )}
+          {job.do === "zone" && (
+            <div className="gp-form">
+              <label>Width<span className="gp-range"><input type="range" min={4} max={40} value={job.w} onChange={(e) => size("w", Number(e.target.value), true)} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{job.w} yd</b></span></label>
+              <label>Depth<span className="gp-range"><input type="range" min={4} max={30} value={job.h} onChange={(e) => size("h", Number(e.target.value), true)} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{job.h} yd</b></span></label>
+            </div>
+          )}
+          {job.do === "rush" && <div className="gp-form"><label className="gp-check"><input type="checkbox" checked={!!job.contain} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, contain: e.target.checked || undefined } }))} />Keeps the edge</label></div>}
+          <div className="gp-form"><label className="gp-check"><input type="checkbox" checked={!!man.show} onChange={(e) => h.set(changeDef(def, who, { show: e.target.checked ? { x: man.at.x, y: man.at.y > 8 ? 4 : man.at.y + 5 } : undefined }))} />Shows something else before the snap</label></div>
+          {(job.do === "zone" || job.do === "rush") && <p className="gp-tip">Tap the field to move {job.do === "zone" ? "his zone" : "his rush"}, or drag it.</p>}
+        </div>
+      }
+      play={
+        <div className="gp-form">
+          <label>Drawn against<select value={`${a.formation}|${a.personnel}`} onChange={(e) => { const [formation, personnel] = e.target.value.split("|"); h.set({ ...def, against: { formation, personnel, side: 1 } }); }}>{Object.entries(FORMATION_PERSONNEL).flatMap(([fm, ps]) => ps.map((p) => <option key={`${fm}${p}`} value={`${fm}|${p}`}>{fm}, {p}</option>))}</select></label>
+          <p className="gp-tip">In a game your men move with the receivers they cover, whatever the offense shows.</p>
+        </div>
+      }
+      test={<TestPanel unit="defense" plan={null} def={{ pkg, ...as, plan: h.now }} career={career} blocked={issues[0]?.message ?? null} />}
+    />
+  );
+}

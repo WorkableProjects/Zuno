@@ -1,67 +1,28 @@
-/* Playbook library and custom play editor. Reuses gridiron.css variables. */
-.gr-pb-note { margin: 0 0 12px; max-width: 70ch; }
-.gr-pb-bar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
-.gr-pb-filters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin-bottom: 8px; }
-.gr-pb-filters label, .gr-pb-field label { display: grid; gap: 4px; font-size: 12px; color: var(--text-3); min-width: 0; }
-.gr-pb-filters input, .gr-pb-filters select, .gr-pb-field input, .gr-pb-field select { min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; min-width: 0; width: 100%; }
-.gr-pb-filters input:focus-visible, .gr-pb-filters select:focus-visible, .gr-pb-field input:focus-visible, .gr-pb-field select:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.gr-msg.is-bad { color: var(--gr-neg); }
-.gr-pb-layout { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
-.gr-pb-side { position: sticky; top: 12px; }
-.gr-pb-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
-.gr-pb-grid > li { display: grid; gap: 8px; align-content: start; padding: 14px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface); min-width: 0; }
-.gr-pb-grid > li.is-sel { border-color: var(--ring); }
-.gr-pb-card { display: grid; gap: 6px; min-width: 0; }
-.gr-pb-card-top { display: flex; flex-wrap: wrap; gap: 6px; }
-.gr-pb-tag { padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--surface-3); color: var(--text); }
-.gr-pb-tag.is-quiet { background: var(--surface-2); color: var(--text-2); }
-.gr-pb-tag.is-info { color: var(--text-3); }
-.gr-pb-tag.is-off { border: 1px solid var(--gr-neg); color: var(--gr-neg); background: transparent; }
-.gr-pb-name { font-size: 16px; overflow-wrap: anywhere; }
-.gr-pb-tagline, .gr-pb-tags { margin: 0; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
-.gr-pb-tags { color: var(--text-3); font-size: 12px; }
-.gr-pb-facts { margin: 0; display: grid; gap: 2px; font-size: 13px; }
-.gr-pb-facts > div { display: flex; justify-content: space-between; gap: 12px; }
-.gr-pb-facts dt { color: var(--text-3); }
-.gr-pb-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
-.gr-pb-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.gr-pb-actions .btn { min-height: 40px; }
-.gr-pb-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text-2); }
-.gr-pb-check input { width: 20px; height: 20px; flex: none; margin: 0; }
-.gr-pb-form { display: grid; gap: 14px; max-width: 560px; }
-.gr-pb-field { display: grid; gap: 4px; }
-.gr-pb-field.has-error input, .gr-pb-field.has-error select { border-color: var(--gr-neg); }
-.gr-pb-err { color: var(--gr-neg); font-size: 13px; margin: 0; }
-@media (max-width: 900px) {
-  .gr-pb-layout { grid-template-columns: minmax(0, 1fr); }
-  .gr-pb-side { position: static; }
+/* Playbook library. The cards and controls come from plays/picker.css and plays/editor.css. */
+.gp-lib { background: var(--ink); padding: 18px; }
+.gp-lib-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; }
+.gp-lib-head h2 { font: 750 34px/1 var(--gp-font); font-stretch: 74%; color: var(--chalk); }
+.gp-lib-head p { margin-top: 6px; max-width: 62ch; font-size: 15px; color: var(--dim); }
+.gp-lib-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.gp-lib-actions .gp-go { display: inline-flex; align-items: center; gap: 6px; } .gp-lib-actions .gp-tool { min-height: 40px; }
+.gp-lib-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-top: 18px; padding: 12px 0; border-block: 1px solid var(--rule); }
+.gp-lib-bar label { display: grid; gap: 3px; flex: 1 1 140px; font-size: 12.5px; color: var(--dim); }
+.gp-lib-bar .gp-chip { min-height: 40px; }
+.gp-lib-count { margin: 12px 0 10px !important; color: var(--dim); }
+.gp-lib-msg { margin-top: 12px !important; padding: 9px 12px; background: #202722; border-left: 4px solid #46c47c; font-size: 15px; } .gp-lib-msg.is-bad { border-color: var(--run); }
+.gp-lib-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.gp-lib-grid > li { display: flex; flex-direction: column; min-width: 0; background: #171c19; border-radius: 3px; overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 340px; }
+.gp-lib-card { flex: 1; }
+.gp-lib-art { aspect-ratio: 1.9; background: var(--turf); }
+.gp-lib-text { display: grid; gap: 4px; padding: 10px 12px 4px; font-size: 14px; }
+.gp-lib-text h3 { display: flex; align-items: center; gap: 9px; font: 750 22px/1.05 var(--gp-font); font-stretch: 74%; color: var(--chalk); overflow-wrap: anywhere; }
+.gp-lib-text .gp-card-form { grid-column: 1; margin: 0; white-space: normal; }
+.gp-lib-row { display: flex; align-items: center; gap: 2px; padding: 8px 8px 10px 12px; } .gp-lib-row .gp-tool { margin-right: 6px; }
+.gp-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 2px; background: none; cursor: pointer; } .gp-icon:hover { background: #2f3833; } .gp-icon.is-end { margin-left: auto; }
+.gp-lib .gp-check { padding: 0 12px 10px; }
+.gp-lib-ask { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: #2a1518; } .gp-lib-ask p { flex: 1 1 100%; font-size: 14.5px; }
+@media (max-width: 720px) {
+  .gp-lib { padding: 12px 10px; }
+  .gp-lib-bar .gp-chip, .gp-lib .gp-tool, .gp-lib .gp-go { min-height: 44px; } .gp-icon { width: 44px; height: 44px; }
+  .gp-lib select, .gp-lib input[type="search"] { font-size: 16px !important; min-height: 44px !important; }
 }
-
-/* Route editor */
-.gr-re { display: grid; gap: 10px; }
-.gr-re-h { margin: 0; font-size: 14px; font-weight: 600; }
-.gr-re-recs { display: flex; flex-wrap: wrap; gap: 6px; }
-.gr-re-btn { display: grid; gap: 0; align-content: center; justify-items: center; min-width: 64px; min-height: 44px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--surface-2); color: var(--text); font-size: 13px; cursor: pointer; }
-.gr-re-btn .meta { font-size: 11px; }
-.gr-re-btn.is-on { border-color: var(--ring); background: var(--surface-3); }
-.gr-re-btn:focus-visible, .gr-re-field:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.gr-re-field { display: block; width: 100%; max-width: 520px; aspect-ratio: 50 / 45; touch-action: manipulation; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-2); cursor: crosshair; }
-.gr-re-grid { stroke: var(--hairline); stroke-width: 0.12; }
-.gr-re-los { stroke: var(--text-3); stroke-width: 0.25; }
-.gr-re-lbl, .gr-re-tag { fill: var(--text-3); font-size: 1.7px; }
-.gr-re-rec { fill: var(--surface-3); stroke: var(--text-2); stroke-width: 0.2; }
-.gr-re-route { fill: none; stroke: var(--text-3); stroke-width: 0.35; stroke-linejoin: round; stroke-linecap: round; transition: stroke 120ms; }
-.gr-re-pt { fill: var(--text-3); }
-.gr-re-sel .gr-re-route { stroke: var(--ring); stroke-width: 0.5; }
-.gr-re-sel .gr-re-pt { fill: var(--ring); }
-.gr-re-sel .gr-re-rec { stroke: var(--ring); }
-.gr-re-cursor circle { fill: none; stroke: var(--text-2); stroke-width: 0.25; }
-.gr-re-cursor line { stroke: var(--text-2); stroke-width: 0.2; }
-.gr-re-field:not(:focus-visible) .gr-re-cursor { opacity: 0.5; }
-.gr-re-bar { display: flex; flex-wrap: wrap; gap: 6px; }
-.gr-re-act { min-height: 44px; min-width: 44px; }
-.gr-pb-follow { margin: 0; font-size: 13px; color: var(--text-2); }
-@media (prefers-reduced-motion: reduce) {
-  .gr-re-route, .gr-re-btn { transition: none; }
-}
-.gr-pb-bare { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; }

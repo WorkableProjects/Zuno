@@ -1,0 +1,49 @@
+/** Broadcast settings, kept on this device. */
+import { THEME_IDS, type ThemeSetting } from "./themes";
+
+export type Level = "full" | "short" | "off";
+export interface BroadcastSettings {
+  /** How much of the show between plays: everything, the essentials, or only the scorebug. */
+  level: Level;
+  /** Keep the camera on the field: no replays or cards that hold up the next call. */
+  quick: boolean;
+  theme: ThemeSetting;
+  /** How the field is drawn. */
+  field: "3d" | "2d";
+  camera: "behind" | "sideline" | "all22";
+  zoom: "standard" | "wide" | "tight";
+  quality: "auto" | "high" | "medium" | "low";
+}
+export const SETTINGS_KEY = "gridiron.broadcast";
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto" };
+
+export function parseSettings(raw: string | null): BroadcastSettings {
+  try {
+    const v = JSON.parse(raw ?? "null") as Partial<BroadcastSettings> | null;
+    return {
+      level: v?.level === "short" || v?.level === "off" ? v.level : "full",
+      quick: v?.quick === true,
+      theme: v?.theme && (THEME_IDS as string[]).includes(v.theme) ? v.theme : "auto",
+      field: v?.field === "2d" ? "2d" : "3d",
+      camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
+      zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
+      quality: v?.quality === "high" || v?.quality === "medium" || v?.quality === "low" ? v.quality : "auto",
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+export function loadSettings(): BroadcastSettings {
+  try {
+    return parseSettings(window.localStorage.getItem(SETTINGS_KEY));
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+export function saveSettings(s: BroadcastSettings) {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable: the choice lasts for this visit only */
+  }
+}

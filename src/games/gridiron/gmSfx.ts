@@ -219,3 +219,73 @@ export function chime(good = true) {
     o.stop(s + 0.55);
   });
 }
+
+export interface StingSpec {
+  voice: "brass" | "bell" | "organ" | "strings";
+  /** Frequency of semitone 0. */
+  root: number;
+  /** [semitones from the root, start in seconds, length in seconds] */
+  notes: Array<[number, number, number]>;
+}
+const VOICES: Record<StingSpec["voice"], { waves: Array<[OscillatorType, number, number]>; attack: number; cut: number }> = {
+  // [waveform, frequency ratio, level]
+  brass: { waves: [["sawtooth", 1, 0.3], ["sawtooth", 1.004, 0.3], ["triangle", 0.5, 0.35]], attack: 0.03, cut: 1900 },
+  bell: { waves: [["sine", 1, 0.5], ["sine", 2.76, 0.18], ["sine", 5.4, 0.07]], attack: 0.004, cut: 9000 },
+  organ: { waves: [["sine", 1, 0.4], ["sine", 2, 0.22], ["sine", 3, 0.12], ["sine", 0.5, 0.3]], attack: 0.05, cut: 2400 },
+  strings: { waves: [["sawtooth", 1, 0.2], ["sawtooth", 0.996, 0.2], ["triangle", 2, 0.1]], attack: 0.025, cut: 2800 },
+};
+/** A broadcast package's short musical signature, for touchdowns, breaks and openings. */
+export function sting(spec: StingSpec, level = 1) {
+  if (!gate("sting", 1200)) return;
+  const secs = Math.max(...spec.notes.map(([, at, len]) => at + len));
+  const v = openSfxVoice(0.26 * level, (secs + 1.5) * 1000);
+  if (!v) return;
+  const { ac, out } = v;
+  const t = ac.currentTime + 0.02;
+  const voice = VOICES[spec.voice];
+  for (const [semi, at, len] of spec.notes) {
+    const f = spec.root * 2 ** (semi / 12);
+    const lp = ac.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(voice.cut * 0.4, t + at);
+    lp.frequency.linearRampToValueAtTime(voice.cut, t + at + voice.attack * 2);
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0, t + at);
+    env.gain.linearRampToValueAtTime(0.42, t + at + voice.attack);
+    env.gain.exponentialRampToValueAtTime(0.001, t + at + len + 0.35);
+    lp.connect(env).connect(out);
+    for (const [type, ratio, lvl] of voice.waves) {
+      const o = ac.createOscillator();
+      o.type = type;
+      o.frequency.value = f * ratio;
+      const g = ac.createGain();
+      g.gain.value = lvl;
+      o.connect(g).connect(lp);
+      o.start(t + at);
+      o.stop(t + at + len + 0.4);
+    }
+  }
+}
+
+/** Air moving past the lens: under a wipe opening, closing or cutting to a replay. */
+export function whoosh(len = 0.42) {
+  if (!gate("whoosh", 250)) return;
+  const v = openSfxVoice(0.3, 1500);
+  if (!v) return;
+  const { ac, out } = v;
+  const t = ac.currentTime + 0.01;
+  const n = noiseSrc(ac);
+  const f = ac.createBiquadFilter();
+  f.type = "bandpass";
+  f.Q.value = 0.9;
+  f.frequency.setValueAtTime(300, t);
+  f.frequency.exponentialRampToValueAtTime(2600, t + len * 0.6);
+  f.frequency.exponentialRampToValueAtTime(500, t + len);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.7, t + len * 0.55);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  n.connect(f).connect(g).connect(out);
+  n.start(t, Math.random());
+  n.stop(t + len + 0.05);
+}

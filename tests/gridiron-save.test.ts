@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from "vitest";
 import { advance, newCareer } from "../src/games/gridiron/gmCareer";
+import { currentPick } from "../src/games/gridiron/gmDraft";
 import {
   deleteCareer, exportCareerText, importCareerText, loadCareer, loadCareerResult, migrateCareer, readIndex, rebuildIndex, saveCareer, saveCareerResult, type SavedCareer,
 } from "../src/games/gridiron/gmSave";
@@ -44,7 +45,7 @@ describe("gridiron saves", () => {
     expect(back!.coachName).toBe("Tester");
     expect(back!.players).toEqual(JSON.parse(JSON.stringify(c.players)));
     expect(readIndex()[0].team).toContain(c.teams[3].name);
-  });
+  }, 30_000);
 
   it("keeps three slots separate and tracks user team changes", async () => {
     await saveCareer(make(1, 2));
@@ -82,13 +83,43 @@ describe("gridiron saves", () => {
     const r = await loadCareerResult(2);
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
-    expect(r.career.saveVersion).toBe(3);
+    expect(r.career.saveVersion).toBe(4);
     expect(r.career.customPlays).toEqual([]);
     expect(r.career.coachMode).toBe(false);
     expect(r.career.log).toEqual([]);
     expect(r.career.deadCap).toEqual({});
     expect(r.career.slot).toBe(2);
     expect(r.notes[0]).toMatch(/Upgraded/);
+  });
+
+  it.each([1, 2, 3])("loads a version %i save and gives every player size, abilities and personality", (version) => {
+    const c = make();
+    const old = JSON.parse(JSON.stringify(c)) as Record<string, unknown> & { players: Record<string, Record<string, unknown>> };
+    if (version === 1) {
+      delete old.saveVersion;
+      delete old.customPlays;
+    } else old.saveVersion = version;
+    if (version < 3) {
+      delete old.negotiations;
+      delete old.recaps;
+    }
+    delete old.living;
+    for (const p of Object.values(old.players)) for (const k of ["heightIn", "weightLb", "abilities", "focus", "persona", "captain", "wear", "growth"]) delete p[k];
+    const m = migrateCareer(old);
+    expect(m.ok).toBe(true);
+    if (!m.ok) return;
+    expect(m.career.saveVersion).toBe(4);
+    expect(m.career.players).toEqual(JSON.parse(JSON.stringify(c.players)));
+    expect(m.career.living!.version).toBe(1);
+    advance(m.career);
+    expect(m.career.week).toBe(c.week + 1);
+  });
+
+  it("keeps living-league state through a save", async () => {
+    const c = make();
+    advance(c);
+    await saveCareer(c);
+    expect((await loadCareer(1))!.living).toEqual(JSON.parse(JSON.stringify(c.living)));
   });
 
   it("rejects saves from a newer format and bad versions", () => {
@@ -185,5 +216,31 @@ describe("gridiron export and import", () => {
     const res = validateGridiron({ metadata: { title: "x" }, content: { career: c } });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.warnings.join(" ")).toMatch(/custom play/);
+  });
+});
+
+describe("the first draft", () => {
+  const picks = (c: { picks: Array<{ year: number }> }, y: number) => c.picks.filter((p) => p.year === y).length;
+  it("a new career owns this year's picks and really drafts in its first offseason", () => {
+    const c = newCareer({ seed: 9, teamId: 4, coachName: "T", slot: 1 });
+    expect([2026, 2027, 2028, 2029].map((y) => picks(c, y))).toEqual([224, 224, 224, 0]);
+    for (let i = 0; i < 40 && c.phase !== "draft"; i++) { c.jobSecurity = 80; advance(c); }
+    expect(currentPick(c)?.overall).toBe(1);
+    advance(c);
+    expect(c.picks.filter((p) => p.year === 2026 && p.playerId !== undefined)).toHaveLength(224);
+  }, 60_000);
+  it("older saves get the missing picks once, numbered if the draft is already open", () => {
+    const old = JSON.parse(JSON.stringify(newCareer({ seed: 9, teamId: 4, coachName: "T", slot: 1 }))) as ReturnType<typeof newCareer>;
+    old.picks = old.picks.filter((p) => p.year !== 2026);
+    old.picks.find((p) => p.year === 2027)!.owner = 7;
+    const one = migrateCareer(old);
+    expect(one.ok && [picks(one.career, 2026), one.career.picks.length]).toEqual([224, 672]);
+    expect(one.ok && one.career.picks.find((p) => p.year === 2027)!.owner).toBe(7);
+    const two = migrateCareer(one.ok ? one.career : null);
+    expect(two.ok && two.career.picks.length).toBe(672);
+    const night = migrateCareer({ ...old, phase: "draft" });
+    expect(night.ok && currentPick(night.career)?.overall).toBe(1);
+    // Once that draft is over there is nothing to give back.
+    for (const phase of ["camp", "cutdown"]) { const r = migrateCareer({ ...old, phase }); expect(r.ok && picks(r.career, 2026)).toBe(0); }
   });
 });

@@ -1,0 +1,113 @@
+/**
+ * One watched play, start to finish: the engine says who is on the field and what was called, the physics plays it out in
+ * a worker, and the engine applies what happened. If the physics cannot run, the quick model decides and nothing is lost.
+ */
+import { nextBallY } from "./gmBall";
+import { runPlay, step, type GameState, type PlayRecord, type StepInput } from "./gmEngine";
+import { hot, warm } from "./gmHot";
+import { noSnap, snapInput, type SnapPlan } from "./gmSnap";
+import type { OffCall, PlayScript, PlaySpec } from "./gmTypes";
+import type { TakeoverEvent } from "./sim/abilities/takeover";
+import type { PlayRoom } from "./sim/client";
+import { toScript } from "./sim/log/script";
+import type { PlayPlan } from "./sim/plan/types";
+import type { Played } from "./sim/play/run";
+import type { Film } from "./field3d/film";
+
+export interface Snap {
+  rec: PlayRecord | null;
+  /** The recorded play, when the physics ran. */
+  film: Film | null;
+  /** The same thing for the flat view. */
+  script: PlayScript | null;
+  played: Played | null;
+  /** Takeovers this snap switched on or off. */
+  heat: TakeoverEvent[];
+}
+export type Call = { id: string; name: string; call: OffCall };
+
+const resolve = (g: GameState, input: StepInput, play?: Call): PlayRecord | null => (play ? runPlay(g, play, input) : step(g, input));
+
+/** A copy that can be stepped without touching the real game. Players and teams are only read. */
+export function shadow(g: GameState): GameState {
+  const { players, home, away, plays, ...rest } = g;
+  return { ...structuredClone(rest), players, home, away, plays: plays.slice() } as GameState;
+}
+
+/** The choices the engine made on the copy, spelled out so the real step makes the same ones. */
+function decided(spec: PlaySpec, input: StepInput): StepInput {
+  const out: StepInput = { ...input };
+  switch (spec.special) {
+    case "punt": return { ...out, fourth: "punt" };
+    case "fg": return { ...out, fourth: "fg" };
+    case "pat": return { ...out, pat: "kick" };
+    case "twopoint": return { ...out, pat: "two", off: spec.off ?? undefined, def: spec.def ?? undefined };
+    case "kickoff": return { ...out, onside: false };
+    case "onside": return { ...out, onside: true };
+    default: return { ...out, fourth: "go", off: spec.off ?? undefined, def: spec.def ?? undefined };
+  }
+}
+
+const keyOf = (g: GameState) => `${g.plays.length}:${g.rs}:${g.quarter}:${g.clock}:${g.down}:${g.phase}`;
+interface Ready { look: PlayRecord; snap: SnapPlan; played: Played }
+/** Works out the next play without touching the game. Null when there is no snap to play. */
+async function prepare(g: GameState, input: StepInput, play: Call | undefined, o: Options): Promise<Ready | null> {
+  const look = resolve(shadow(g), input, play);
+  if (!look || noSnap(look)) return null;
+  look.spec.ballY = nextBallY(o.prev, look.spec);
+  const snap = snapInput(g, look.spec, o.week, hot(g));
+  if (!snap) return null;
+  return { look, snap, played: await o.room.play(snap.input, snap.turn) };
+}
+
+/** Starts on the next play while this one is being watched. Only useful when nobody has to make a call first. */
+export class Ahead {
+  private one: { key: string; ready: Promise<Ready | null> } | null = null;
+  start(g: GameState, o: Options) {
+    if (g.review || g.phase === "final" || o.room.broken) return;
+    const key = keyOf(g);
+    if (this.one?.key === key) return;
+    const ready = prepare(g, {}, undefined, o);
+    ready.catch(() => undefined);
+    this.one = { key, ready };
+  }
+  take(g: GameState): Promise<Ready | null> | null {
+    const o = this.one;
+    this.one = null;
+    return o && o.key === keyOf(g) ? o.ready : null;
+  }
+}
+
+export interface Options {
+  room: PlayRoom;
+  week: number;
+  prev: { spec: PlaySpec; script: PlayScript } | null;
+}
+export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead): Promise<Snap> {
+  const plain = (): Snap => ({ rec: resolve(g, input, play), film: null, script: null, played: null, heat: [] });
+  if (g.review || o.room.broken) return plain();
+  let ready: Ready | null;
+  try {
+    ready = await ((!play && !Object.keys(input).length && ahead?.take(g)) || prepare(g, input, play, o));
+  } catch {
+    return plain();
+  }
+  if (!ready) return plain();
+  const { snap, played } = ready;
+  const spec = ready.look.spec;
+  const rec = resolve(g, { ...decided(spec, input), forced: played.result }, play);
+  if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
+  rec.spec.ballY = spec.ballY;
+  const f = played.result;
+  const dir = rec.spec.dir;
+  // Where the officials put the ball down, for the flat view and the next snap.
+  const end = rec.spec.outcome.touchback ? null : f.facts.spot;
+  const x = end === null ? (dir > 0 ? 10 + (rec.after?.ballOn ?? 50) : 110 - (rec.after?.ballOn ?? 50)) : dir > 0 ? 10 + end : 110 - end;
+  const sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
+  const plan: PlayPlan = snap.plan;
+  return {
+    rec, played, heat: warm(g, rec, played),
+    film: { key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
+  };
+}

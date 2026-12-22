@@ -119,7 +119,23 @@ export interface Player {
   career: Array<{ year: number; teamId: number; stats: StatLine }>;
   awards: string[];
   retired?: boolean;
+  /** 6.0: size. Absent on older saves; read it through heightOf / weightOf in gmPhysique. */
+  heightIn?: number;
+  weightLb?: number;
+  /** 6.0: ability ids (see sim/abilities). Every player has at least a trait. */
+  abilities?: string[];
+  /** 6.0: what he cares about most, and how he is as a person. */
+  focus?: Focus;
+  persona?: Persona[];
+  captain?: boolean;
+  /** 6.0: wear from hits, 0 (fresh) to 100, carried across weeks. */
+  wear?: number;
+  /** 6.0: development points waiting to be spent. */
+  growth?: number;
 }
+
+export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
+export type Persona = "Leader" | "Quiet" | "Fiery" | "Loyal" | "Mercenary" | "Showman" | "Grinder" | "Homebody" | "Mentor" | "Short fuse";
 
 export type OffScheme = "West Coast" | "Air Raid" | "Power Run" | "Spread" | "Pro-Style";
 export type DefBase = "4-3" | "3-4";
@@ -265,6 +281,12 @@ export interface PlaySpec {
   /** Set when the snap was run through a play definition (built-in or custom) via runPlay(). */
   playId?: string;
   playName?: string;
+  /** Where across the field the ball was snapped, yards, in the offense's own frame (see nextBallY). */
+  ballY?: number;
+  /** 6.0: who coordinated what and why, for the picker, commentary and tests. */
+  why?: { off?: string; def?: string };
+  /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
+  filmed?: PlayOutcome;
 }
 
 export interface PlayOutcome {
@@ -291,15 +313,23 @@ export interface PlayOutcome {
   safety?: boolean; // the offense was tackled (or fumbled) into its own end zone
   deflected?: boolean; // incomplete: broken up by a defender
   dropped?: boolean; // incomplete: the target dropped it
+  /** 6.0: who threw it, when it was not the quarterback spot. */
+  passerIdx?: number;
+  /** 6.0: the ball was live on the ground for real, so where it was recovered is where it was recovered. */
+  live?: boolean;
 }
+
+/** The ball always has exactly one of these states. Allowed changes are listed in gmBall.ts. */
+export type BallState = "held" | "air" | "loose" | "dead";
 
 /** One frame per 0.1 s: [x, y] for 22 players (0-10 offense, 11-21 defense), then the ball. Field coords in yards: x 0..120 (end zones 0-10, 110-120), y 0..53.3. */
 export interface PlayScript {
   dt: number;
   frames: Float32Array[];
-  ballHeight: number[]; // 0 = carried, >0 in air
-  carrier: number[]; // index of the ball carrier per frame, -1 = in air / loose
-  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "interception" | "touchdown" | "pancake" | "incomplete"; text: string; at?: [number, number] }>;
+  ballHeight: number[]; // yards above the turf
+  ball: BallState[]; // who controls the ball, per frame
+  carrier: number[]; // player with the ball per frame (kept after the whistle), -1 = nobody
+  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number] }>;
   reads: number[]; // offense indexes the QB looks at
   routes: Array<{ idx: number; points: Array<[number, number]> }>;
   blocks: Array<[number, number]>; // [offIdx, defIdx]
@@ -307,7 +337,8 @@ export interface PlayScript {
   labels: string[]; // 22 jersey labels
   names: string[];
   positions: string[];
-  finalX: number; // ball spot at whistle, field coords
+  finalX: number; // official spot after the play, field coords
+  spotY: number; // the same spot across the field, in this offense's frame, before the hash rule
 }
 
 // ---------------------------------------------------------------------------
@@ -412,5 +443,7 @@ export interface Career {
   negotiations?: Record<number, Negotiation>;
   /** 5.0: recaps of finished seasons, newest last. */
   recaps?: SeasonRecap[];
+  /** 6.0: living-league state, owned by gmLiving. */
+  living?: import("./gmLiving").LivingState;
   updatedAt: number;
 }

@@ -334,3 +334,15 @@ describe("draft and contract helpers", () => {
     expect(emptySide()).toEqual({ players: [], picks: [] });
   });
 });
+
+describe("ability value", () => {
+  it("a player with more abilities is worth a little more in trade", () => {
+    const c = newCareer({ seed: 11, teamId: 0, coachName: "T", slot: 1 });
+    const p = Object.values(c.players).filter((x) => x.teamId === 1).sort((a, b) => b.attrs.awr - a.attrs.awr)[0];
+    p.abilities = [p.abilities![0]];
+    const plain = playerTradeValue(p);
+    p.abilities.push("anchor", "brick_house");
+    expect(playerTradeValue(p)).toBeGreaterThanOrEqual(plain);
+    expect(playerTradeValue(p)).toBeLessThanOrEqual(plain * 1.13);
+  });
+});
