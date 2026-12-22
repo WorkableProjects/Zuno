@@ -9,7 +9,7 @@
  * Runs: blockers against the box count at the point of attack, plus what the concept does to each front.
  */
 import { CONCEPTS, ROUTES, type RouteName } from "../../gmRoutes";
-import type { Coverage, DefBase, DefCall, DefCallFull, DefPackage, Formation, OffCall, Personnel, Weather } from "../../gmTypes";
+import type { Coverage, DefBase, DefBlitz, DefCall, DefCallFull, DefCover, DefFront, DefPackage, DefStunt, Formation, OffCall, Personnel, Weather } from "../../gmTypes";
 import { clamp } from "../math";
 import { logistic } from "./fastmath";
 import { quarterbackScore, quarterbackWeights, type QuarterbackContext, type QuarterbackOption } from "../brain/quarterback";
@@ -60,6 +60,66 @@ export const COEF = {
     Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.14, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
     Spacing: 0.22, Snag: 0.2, Fade: 0.06, Shallow: 0.18, Sail: 0.12, "Double Post": 0.2, Scissors: 0.22, Yankee: 0.24, "RPO Glance": 0.3, "RPO Stick": 0.24,
   } as Record<string, number>,
+  /**
+   * What a newer pass concept is like beyond its routes: seconds added to (or taken off) the time the ball is held, then
+   * completion (logit), interception (share) and yards after the catch.
+   */
+  own: {
+    Spacing: { time: -0.12, catch: 0.07, int: 0.88, yac: -0.8 }, Snag: { time: -0.05, catch: 0.03, int: 1, yac: -0.35 },
+    Fade: { time: 0.05, catch: -0.16, int: 0.8, yac: -2 }, Shallow: { time: 0.08, catch: 0.05, int: 0.95, yac: 0.9 },
+    Sail: { time: 0.12, catch: -0.02, int: 0.93, yac: -0.8 }, "Double Post": { time: 0.2, catch: -0.05, int: 1.2, yac: 0.8 },
+    Scissors: { time: 0.25, catch: -0.02, int: 1.12, yac: -0.2 }, Yankee: { time: 0.3, catch: -0.03, int: 1.08, yac: 0.6 },
+    Tunnel: { time: 0.15, catch: -0.05, int: 1.3, yac: 1.1 }, "RPO Glance": { time: -0.25, catch: 0, int: 1.2, yac: 0.4 },
+    "RPO Stick": { time: -0.22, catch: 0.05, int: 0.92, yac: -0.6 },
+  } as Record<string, { time: number; catch: number; int: number; yac: number }>,
+  /**
+   * Named defenses. Every entry is a trade. `short` and `deep` are added to how open a receiver is, `int` multiplies
+   * interceptions, `run` is yards a carry, `inside` and `outside` are yards on runs through the A-B or C-D gaps,
+   * `rush` is rushers gained or lost.
+   */
+  named: {
+    cover: {
+      "0": { short: 0.13, deep: 0.54, int: 1.26, run: -0.12 }, "1": { short: 0.19, deep: 0.19, int: 1.14, run: 0.06 },
+      "1 Robber": { short: 0.08, deep: 0.31, int: 1.32, run: -0.02 }, "2": { short: 0.21, deep: 0.18, int: 1.14, run: 0.08 },
+      "2 Man": { short: 0.29, deep: -0.11, int: 1.02, run: 0.24 }, "Tampa 2": { short: 0.26, deep: 0.04, int: 1.22, run: 0.14 },
+      "3": { short: 0.18, deep: 0.22, int: 1.14, run: 0.06 }, "3 Match": { short: 0.11, deep: 0.29, int: 1.19, run: 0.01 },
+      "4": { short: 0.33, deep: -0.01, int: 1.08, run: -0.1 }, "6": { short: 0.26, deep: 0.09, int: 1.12, run: 0.01 },
+      "8": { short: 0.24, deep: 0.13, int: 1.11, run: -0.02 }, Prevent: { short: 0.46, deep: -0.32, int: 0.94, run: 0.81 },
+    } as Record<DefCover, { short: number; deep: number; int: number; run: number }>,
+    front: {
+      "4-3": { box: 0, inside: 0.04, outside: -0.03, rush: 0, short: 0, deep: 0 },
+      "3-4": { box: 0, inside: 0.14, outside: -0.14, rush: -0.1, short: -0.03, deep: 0 },
+      Bear: { box: 1, inside: -0.2, outside: 0.25, rush: 0.5, short: 0.04, deep: 0.04 },
+      "46": { box: 0.8, inside: -0.08, outside: 0.12, rush: 0.5, short: 0.02, deep: 0.07 },
+      Tite: { box: 0.3, inside: -0.28, outside: 0.3, rush: -0.15, short: -0.02, deep: 0 },
+      Quarter: { box: -1.2, inside: 0.2, outside: 0, rush: -1, short: -0.05, deep: -0.05 },
+    } as Record<DefFront, { box: number; inside: number; outside: number; rush: number; short: number; deep: number }>,
+    blitz: {
+      "a-gap": { rush: 0.1, short: 0.02, deep: 0, inside: -0.3, outside: 0.15 },
+      "double-a": { rush: 0.4, short: 0.08, deep: 0.04, inside: -0.55, outside: 0.35 },
+      sam: { rush: 0, short: 0, deep: 0.02, inside: 0.1, outside: -0.25 },
+      edge: { rush: 0.05, short: 0.03, deep: -0.02, inside: 0.18, outside: -0.3 },
+      corner: { rush: 0.2, short: 0.11, deep: 0.07, inside: 0.22, outside: -0.38 },
+      nickel: { rush: 0.2, short: 0.07, deep: 0.01, inside: 0.25, outside: -0.3 },
+      safety: { rush: 0.1, short: 0.02, deep: 0.12, inside: -0.18, outside: 0.04 },
+      overload: { rush: 0.5, short: 0.12, deep: 0.08, inside: 0.06, outside: -0.1 },
+      fire: { rush: 0.3, short: -0.04, deep: 0.05, inside: -0.1, outside: -0.08 },
+      sim: { rush: -0.4, short: -0.08, deep: 0, inside: 0.05, outside: 0 },
+      run: { rush: 0.2, short: 0.1, deep: 0.09, inside: -0.45, outside: -0.2 },
+    } as Record<DefBlitz, { rush: number; short: number; deep: number; inside: number; outside: number }>,
+    /** A stunt takes time: it adds `rush` on a slow concept and much less on a quick one. It also gives up a lane. */
+    stunt: {
+      tex: { rush: 0.3, inside: 0.25, outside: -0.1 }, et: { rush: 0.36, inside: -0.1, outside: 0.3 },
+      twist: { rush: 0.2, inside: 0.3, outside: -0.04 }, pinch: { rush: 0.05, inside: -0.5, outside: 0.5 },
+      "slant-strong": { rush: 0.1, inside: 0.2, outside: -0.32 }, "slant-weak": { rush: 0.16, inside: -0.2, outside: -0.04 },
+    } as Record<DefStunt, { rush: number; inside: number; outside: number }>,
+    /** A spy gives up a rusher and stops the quarterback running: scrambles are multiplied by `scramble`, his runs lose `qbRun`. */
+    spy: { rush: -0.4, box: 0.2, scramble: 0.35, qbRun: -0.7 },
+    /** Press at the line: tighter short, beaten deep, and the routes come open later. */
+    press: { short: -0.1, deep: 0.12, time: 0.08 },
+    /** How long the ball has to be held, in seconds, before a stunt is worth its full rush. */
+    stuntFrom: 2.2, quickStunt: 0.4, slowStunt: 1.4,
+  },
   /** Completion, on the logit scale. */
   catch: { base: 0.68, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
   weather: {
@@ -104,6 +164,16 @@ export const COEF = {
       Draw: { mean: 3.87, sd: 3.7, loss: 0.105, breakaway: 0.034, speed: 0.008, power: 0, blitz: 1.35, zone: -0.1, light: 0.25 },
       Sneak: { mean: 1.7, sd: 1.15, loss: 0.02, breakaway: 0.002, speed: 0, power: 0.02, blitz: 0, zone: 0.1, light: 0.2 },
       Dive: { mean: 3.67, sd: 2.2, loss: 0.045, breakaway: 0.016, speed: 0, power: 0.03, blitz: 0.2, zone: 0.05, light: 0.3 },
+      // Two double teams: safe and heavy, punishes a light box, rarely breaks.
+      Duo: { mean: 3.96, sd: 2.55, loss: 0.058, breakaway: 0.021, speed: 0, power: 0.032, blitz: -0.15, zone: 0.2, light: 0.48 },
+      // The cut-back seal: steadier than inside zone, better against a blitz off the edge, fewer long ones.
+      "Split Zone": { mean: 4.14, sd: 3.0, loss: 0.064, breakaway: 0.026, speed: 0.006, power: 0.006, blitz: -0.35, zone: 0.12, light: 0.05 },
+      // Pullers in space: long ones, and negatives when a man comes through the gap they leave.
+      "Pin and Pull": { mean: 4.1, sd: 3.85, loss: 0.112, breakaway: 0.043, speed: 0.028, power: 0.008, blitz: 0.4, zone: -0.3, light: 0.1 },
+      // The pitch phase: the most boom or bust run in the book.
+      "Speed Option": { mean: 3.75, sd: 4.45, loss: 0.122, breakaway: 0.05, speed: 0.04, power: -0.006, blitz: 0.9, zone: -0.45, light: -0.15 },
+      "Read Keep": { mean: 4.32, sd: 3.45, loss: 0.084, breakaway: 0.032, speed: 0.014, power: 0, blitz: -0.4, zone: 0.3, light: 0.05 },
+      "QB Draw": { mean: 3.8, sd: 3.3, loss: 0.092, breakaway: 0.027, speed: 0.006, power: 0.008, blitz: 1.1, zone: 0.05, light: 0.35 },
       Trap: { mean: 4.07, sd: 3.3, loss: 0.09, breakaway: 0.034, speed: 0.008, power: 0, blitz: 0.85, zone: -0.15, light: 0.05 },
     } as Record<string, RunCoef>,
     /** How much run gains shrink near the goal line, and how much a familiar call costs. */
@@ -260,6 +330,8 @@ interface PassGeo {
   pressure: number; // everything about pressure except ratings
   catch: number; // logit
   intMul: number;
+  yac: number; // added to the mean after the catch
+  scrambleMul: number;
   man: boolean;
   screen: boolean;
   blitz: boolean;
@@ -267,27 +339,20 @@ interface PassGeo {
   prevent: boolean;
   fit: Fitted;
 }
-interface RunGeo { kind: "run"; mean: number; oddMean: number; sd: number; loss: number; breakaway: number; out: number; speed: number; power: number; sneak: boolean; fit: Fitted }
+interface RunGeo { kind: "run"; mean: number; oddMean: number; sd: number; loss: number; breakaway: number; out: number; speed: number; power: number; sneak: boolean; qb: boolean; fit: Fitted }
 export type Geo = PassGeo | RunGeo;
 
-/** New run schemes are priced like the one they are closest to. */
-const RUN_LIKE: Record<string, string> = { Duo: "Power", "Split Zone": "Inside Zone", "Pin and Pull": "Outside Zone", "Speed Option": "Toss", "Read Keep": "Counter", "QB Draw": "Draw" };
-/** Yards a carry between a scheme and the one it is priced like. */
-const RUN_SHIFT: Record<string, number> = { Duo: -0.05, "Split Zone": 0.05, "Pin and Pull": 0.04, "Speed Option": -0.06, "Read Keep": 0.06, "QB Draw": -0.04 };
-
-/**
- * What a named front, coverage, pressure or stunt changes on top of its family. Small, and each is a trade: what it takes
- * away underneath or deep it gives back somewhere else.
- */
-const BOX: Record<string, number> = { Bear: 1, "46": 0.8, Tite: 0.3, Quarter: -1.2 };
-/** [short, deep] added to how open a receiver gets. */
-const COVER_OPEN: Record<string, [number, number]> = {
-  "0": [-0.05, 0.3], "1": [0, 0], "1 Robber": [-0.1, 0.1], "2": [0, 0], "2 Man": [0.08, -0.3], "Tampa 2": [0.05, -0.15],
-  "3": [0, 0], "3 Match": [-0.08, 0.08], "4": [0.12, -0.2], "6": [0.05, -0.08], "8": [0.04, -0.06], Prevent: [0.25, -0.5],
-};
-const EXTRA_RUSH: Record<string, number> = { "a-gap": 0.1, "double-a": 0.4, sam: 0, edge: 0, corner: 0.2, nickel: 0.2, safety: 0.1, overload: 0.5, fire: 0.3, sim: -0.4, run: 0.2 };
-const rushShift = (d: DefCallFull): number =>
-  (d.blitz ? EXTRA_RUSH[d.blitz] - (d.blitz === "sim" || d.call === "Blitz" ? 0 : -1) : 0) + (d.stunt ? 0.25 : 0) - (d.spy ? 0.4 : 0) - (d.front === "Quarter" || d.cover === "Prevent" ? 1 : 0) + (d.front === "Bear" || d.front === "46" ? 0.5 : 0);
+/** Runs the quarterback keeps: his legs, not the back's, and a spy is waiting for them. */
+const QB_RUNS = ["Read Keep", "QB Draw"];
+/** Rushers a pressure, stunt, spy or front adds to what the call already sends. `time` is how long the ball is held. */
+function rushShift(d: DefCallFull, time: number, c: Coef): number {
+  const n = c.named;
+  // A named pressure on a call that is not a blitz by family still sends one more.
+  const blitz = d.blitz ? n.blitz[d.blitz].rush + (d.blitz === "sim" || d.call === "Blitz" ? 0 : 1) : 0;
+  const stunt = d.stunt ? n.stunt[d.stunt].rush * (time > n.stuntFrom ? n.slowStunt : n.quickStunt) : 0;
+  const front = d.front ? n.front[d.front].rush : 0;
+  return blitz + stunt + front + (d.spy ? n.spy.rush : 0) - (d.cover === "Prevent" && d.front !== "Quarter" ? 1 : 0);
+}
 
 const isMan = (d: DefCallFull) => d.call === "Man" || d.shell === "Cover 1" || d.shell === "Man Blitz";
 export const isManCall = isMan;
@@ -400,19 +465,24 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   const fb = off.personnel[0] === "2" ? 1 : 0;
   if (off.type === "run") {
     const r = c.run;
-    const k = r.concept[off.concept] ?? r.concept[RUN_LIKE[off.concept]] ?? r.concept["Inside Zone"];
+    const k = r.concept[off.concept] ?? r.concept["Inside Zone"];
     const call = r.call[def.call];
     const gap = r.gap[off.gap ?? "A"] ?? r.gap.A;
-    const extra = boxCount(def) + (BOX[def.front ?? ""] ?? 0) + (def.blitz === "run" ? 0.5 : 0) + (def.spy ? 0.2 : 0) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
+    const n = c.named;
+    const front = def.front ? n.front[def.front] : undefined;
+    const qb = QB_RUNS.includes(off.concept);
+    const extra = boxCount(def) + (front?.box ?? 0) + (def.blitz === "run" ? 0.5 : 0) + (def.spy ? n.spy.box : 0) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
     const zone = isMan(def) ? 0 : k.zone;
     const sneak = off.concept === "Sneak";
     const w = sneak ? 0.3 : 1; // a sneak is over before most of this matters
     const outsideRun = off.gap === "C" || off.gap === "D";
-    // A squeezed or slanting line shuts one lane and leaves another.
-    const stunt = def.stunt === "pinch" ? (outsideRun ? 0.5 : -0.5) : def.stunt ? (outsideRun ? -0.15 : 0.2) : 0;
+    // Where the front, pressure and stunt leave the lanes, and what the coverage gives a runner.
+    const lane = outsideRun ? "outside" : "inside";
+    const named = (front?.[lane] ?? 0) + (def.blitz ? n.blitz[def.blitz][lane] : 0) + (def.stunt ? n.stunt[def.stunt][lane] : 0)
+      + (def.cover ? n.cover[def.cover].run : 0) + (def.spy && qb ? n.spy.qbRun : 0) + (def.press && outsideRun ? -0.08 : def.press ? 0.04 : 0);
     return {
-      kind: "run", sneak,
-      mean: k.mean + (RUN_SHIFT[off.concept] ?? 0) + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * stunt,
+      kind: "run", sneak, qb,
+      mean: k.mean + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * named,
       oddMean: w * (r.odd[off.gap ?? "A"] ?? 0),
       sd: Math.max(0.8, k.sd + w * (call.sd + gap.sd + r.boxSd * extra)),
       loss: clamp(k.loss + w * (call.loss + gap.loss + r.boxLoss * extra), 0.01, 0.3),
@@ -465,7 +535,9 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
       if (def.pkg === "Dime" && !blitz && r.depth > 12) open += o.prevent;
     }
     if (def.call === "Run D") open += o.runD;
-    if (def.cover) open += 0.16 + COVER_OPEN[def.cover][r.depth > 12 ? 1 : 0] + (def.press && r.depth >= 0 ? (r.depth > 12 ? 0.12 : -0.1) : 0);
+    const band = r.depth > 12 ? "deep" : "short";
+    const n = c.named;
+    open += (def.cover ? n.cover[def.cover][band] : 0) + (def.front ? n.front[def.front][band] : 0) + (def.blitz ? n.blitz[def.blitz][band] : 0) + (def.press && r.depth >= 0 ? n.press[band] : 0);
     if (pa) open += o.pa + o.paFormation[off.formation] + (def.call === "Run D" ? o.paRunD : 0);
     if (screen) open = 0;
     open += (c.design[off.concept] ?? 0) + (off.concept === "Fade" && off.type === "deep" ? 0.06 : 0);
@@ -474,15 +546,17 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   // The concept's own clock: how long its first two routes need.
   const first = targets.filter((t) => t.slot < 4).slice(0, 2);
   const depth = first.length ? first.reduce((s, t) => s + Math.max(0, t.depth), 0) / first.length : 0;
-  const time = screen ? 1.7 : 1.75 + depth * 0.055 + (pa ? 0.35 : 0);
+  const own = c.own[off.concept];
+  const time = (screen ? 1.7 : 1.75 + depth * 0.055 + (pa ? 0.35 : 0)) + (own?.time ?? 0);
   const p = c.pressure;
-  const rushers = (!blitz ? 0 : def.shell === "Man Blitz" ? 2.1 : def.pkg === "Dime" ? 0.9 : 1.2) + rushShift(def);
+  const rushers = (!blitz ? 0 : def.shell === "Man Blitz" ? 2.1 : def.pkg === "Dime" ? 0.9 : 1.2) + rushShift(def, time + (def.press ? c.named.press.time : 0), c);
   const held = off.formation === "Empty" ? 0 : (te > 1 ? 1 : 0) + fb * 0.7; // extra men who can stay in
-  const pressure = p.base + p.time * (time - 2.4) + p.rusher * rushers + p.blocker * held + p.formation[off.formation] + (off.formation === "Empty" ? p.empty : 0) + (off.concept === "Bootleg" ? p.boot : 0) + (def.call === "Run D" ? p.runD : 0) + (pa && blitz ? p.paBlitz : 0) + fit.pressure;
+  const pressure = p.base + p.time * (time + (def.press ? c.named.press.time : 0) - 2.4) + p.rusher * rushers + p.blocker * held + p.formation[off.formation] + (off.formation === "Empty" ? p.empty : 0) + (off.concept === "Bootleg" ? p.boot : 0) + (def.call === "Run D" ? p.runD : 0) + (pa && blitz ? p.paBlitz : 0) + fit.pressure;
   return {
-    kind: "pass", targets, time, pressure, man, screen, blitz, pa, prevent: def.pkg === "Dime" && def.call === "Zone", fit,
-    catch: c.catch.base + fit.catch + (screen ? c.catch.screen + (blitz ? c.catch.screenBlitz : 0) : 0),
-    intMul: screen ? 0.25 : 1,
+    kind: "pass", targets, time, pressure, man, screen, blitz, pa, prevent: def.cover ? def.cover === "Prevent" : def.pkg === "Dime" && def.call === "Zone", fit,
+    yac: own?.yac ?? 0, scrambleMul: def.spy ? c.named.spy.scramble : 1,
+    catch: c.catch.base + fit.catch + (own?.catch ?? 0) + (screen ? c.catch.screen + (blitz ? c.catch.screenBlitz : 0) : 0),
+    intMul: (screen ? 0.25 : 1) * (own?.int ?? 1) * (def.cover ? c.named.cover[def.cover].int : 1),
   };
 }
 
@@ -563,7 +637,7 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
   const seen = x.seen ?? 0;
   if (g.kind === "run") {
     const r = c.run;
-    const runner = g.sneak ? (o.qb.str + o.qb.agi) / 2 + 14 : o.runner.overall;
+    const runner = g.sneak ? (o.qb.str + o.qb.agi) / 2 + 14 : g.qb ? (o.qb.spd + o.qb.agi) / 2 + 18 : o.runner.overall;
     const k = g.sneak ? 0.35 : 1;
     const edge = (o.run - d.stop) * r.line + (runner - d.backers) * r.runner;
     s.n = 0;
@@ -616,7 +690,7 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
     s.intP[i] = ip > 0.3 ? 0.3 : ip;
     const y = c.yac;
     const yac = g.screen ? y.screen + (t.slot === 4 ? y.screenBack : 0) + (g.blitz ? y.screenBlitz : 0) - 3 * seen : y.base + y.open * open + y.cross * t.cross + y.deep * drop;
-    s.yac[i] = Math.max(0.6, yac + y.agility * (r.agi - 80) + y.tackle * (d.tak[t.cover] - 65) + g.fit.yac);
+    s.yac[i] = Math.max(0.6, yac + g.yac + y.agility * (r.agi - 80) + y.tackle * (d.tak[t.cover] - 65) + g.fit.yac);
     s.breakaway[i] = (g.prevent ? oc.preventBreak : 1) * clamp(y.breakaway + y.breakSpeed * (r.spd - d.spd[t.cover]) * 0.5 + 0.006 * open, 0.002, 0.07);
     qbOptions.push({
       id: i,
@@ -663,7 +737,7 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
   }
   const manScr = g.man ? c.scramble.man : 0;
   s.sackP = g.screen ? 0 : pr * clamp(c.sack.base + c.sack.awareness * (q.awr - 78) + c.sack.agility * (q.agi - 62) + c.sack.cover * best + g.fit.sack, 0.03, 0.6);
-  s.scrambleP = g.screen ? 0 : pr * clamp(c.scramble.base + c.scramble.speed * (q.spd - 60) + manScr, 0.01, 0.5);
+  s.scrambleP = g.screen ? 0 : pr * clamp(c.scramble.base + c.scramble.speed * (q.spd - 60) + manScr, 0.01, 0.5) * g.scrambleMul;
 }
 
 /** Mean of the extra yards a broken play adds. */

@@ -3,9 +3,10 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { MAX_CUSTOM_PLAYS as FILE_LIMIT, sanitizeCustomPlays } from "../src/game-files/schema/gridiron";
 import {
-  MAX_CUSTOM_PLAYS, createCustomPlay, customToDefDef, customToOffDef, draftFromBuiltIn, draftFromCustom, exportCustomPlaysJson, importCustomPlaysJson, newCustomPlayDraft, parseCustomPlays, planFromFields, updateCustomPlay,
+  MAX_CUSTOM_PLAYS, createCustomPlay, customToDefDef, customToOffDef, draftFromBuiltIn, draftFromCustom, exportCustomPlaysJson, fitNamed, namedOf, serializeCustomPlays, importCustomPlaysJson, newCustomPlayDraft, parseCustomPlays, planFromFields, updateCustomPlay,
   type CustomDefPlay, type CustomOffPlay, type CustomPlay,
 } from "../src/games/gridiron/gmCustomPlays";
+import { averageMatchup, expected } from "../src/games/gridiron/sim/fast/model";
 import { DEF_CATALOG, OFF_CATALOG, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { createGame, nextDecision, runPlay as runSnap, step } from "../src/games/gridiron/gmEngine";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
@@ -268,5 +269,34 @@ describe("the editor screen", () => {
     for (const t of ["Quarterback", "Give the ball to", "Legal play.", "Start from", "Undo", "Redo", "Flip", "Test it 20 times", "Throws", 'role="slider"', "Your coordinator may call it"]) expect(html).toContain(t);
     const d = renderToString(createElement(PlayEditor, { draft: newCustomPlayDraft("defense"), customs: [], onSave: () => {}, onCancel: () => {} }));
     for (const t of ["Defensive end", "Deep zone", "Spy", "Shows something else before the snap", "Sound call"]) expect(d).toContain(t);
+  });
+});
+
+describe("custom copies of named defenses", () => {
+  const named = (c: object) => { const o = namedOf(c); return Object.fromEntries(Object.entries(o)); };
+
+  it("keep every name through a save, a reload and the quick simulation", () => {
+    for (const d of DEF_CATALOG.filter((x) => x.like)) {
+      const made = createCustomPlay([], draftFromBuiltIn(d.id)!);
+      if (!made.ok) throw new Error(`${d.id}: ${JSON.stringify(made.errors)}`);
+      const back = parseCustomPlays(JSON.parse(JSON.stringify(serializeCustomPlays(made.plays)))).plays[0] as CustomDefPlay;
+      const call = customToDefDef(back).call;
+      expect(named(call), d.id).toEqual(named(d.call));
+      expect(expected(OFF_CATALOG[0].call, call, averageMatchup("11", call.pkg)).yards, d.id).toBe(expected(OFF_CATALOG[0].call, d.call, averageMatchup("11", call.pkg)).yards);
+    }
+  });
+
+  it("leave older saves as they were and ignore values that are not real", () => {
+    const old = { unit: "defense", id: "custom-def-old", name: "Old Call", pkg: "Nickel", call: "Zone", shell: "Cover 3", cover: "99", stunt: 4, spy: "yes" };
+    const [p] = parseCustomPlays([old]).plays as CustomDefPlay[];
+    expect(named(p)).toEqual({});
+    expect(p).toMatchObject({ pkg: "Nickel", call: "Zone", shell: "Cover 3" });
+  });
+
+  it("drop a name the drawing no longer matches", () => {
+    const d = DEF_CATALOG.find((x) => x.id === "cover-1-spy")!;
+    const draft = draftFromBuiltIn(d.id)!;
+    const plan = { ...draft.defPlan!, players: draft.defPlan!.players.map((p) => ({ ...p, job: p.job.do === "rush" ? p.job : { do: "zone" as const, at: { x: 0, y: 9 }, w: 9, h: 8 } })) };
+    expect(fitNamed(plan, namedOf(d.call))).toEqual({});
   });
 });

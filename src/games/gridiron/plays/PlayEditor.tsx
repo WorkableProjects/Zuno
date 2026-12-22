@@ -2,11 +2,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import "@fontsource-variable/saira/wdth.css";
 import { ArrowDown, ArrowUp, Check, FlipHorizontal2, Redo2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
-import { NAME_MAX, STANDARD_LOOK, TAGLINE_MAX, createCustomPlay, defPlanFromFields, planFromFields, updateCustomPlay, type CustomPlay, type CustomPlayDraft } from "../gmCustomPlays";
-import { DEF_CATALOG, FORMATION_PERSONNEL, OFF_CATALOG, PERSONNEL_LABEL, TRICK_CATALOG } from "../gmPlayCatalog";
+import { NAME_MAX, STANDARD_LOOK, TAGLINE_MAX, createCustomPlay, DEF_BLITZES, DEF_COVERS, DEF_FRONTS, DEF_STUNTS, defPlanFromFields, fitNamed, namedOf, planFromFields, updateCustomPlay, type CustomPlay, type CustomPlayDraft, type NamedDef } from "../gmCustomPlays";
+import { coverName, DEF_CATALOG, FORMATION_PERSONNEL, OFF_CATALOG, PERSONNEL_LABEL, TRICK_CATALOG } from "../gmPlayCatalog";
 import { gmUi } from "../gmUiSfx";
 import type { RouteName } from "../gmRoutes";
-import type { Career, Formation } from "../gmTypes";
+import type { Career, Coverage, DefBlitz, DefCall, DefStunt, Formation } from "../gmTypes";
 import { buildPlan, checkDefense, flip, flipDefense } from "../sim/plan/build";
 import type { DefPlan, OffJob, PlanIssue, PlayPlan, Pt } from "../sim/plan/types";
 import { artOf, spotAt, trim } from "./art";
@@ -48,7 +48,23 @@ function useHistory<T>(first: T) {
 }
 
 const firstPlan = (d: CustomPlayDraft): PlayPlan => d.plan ?? planFromFields({ name: d.name, formation: d.formation ?? "Shotgun", personnel: d.personnel ?? "11", type: d.type ?? "medium", concept: d.concept ?? "Dig", gap: d.gap, side: d.side ?? 1, routes: d.routes });
-const firstDef = (d: CustomPlayDraft): DefPlan => d.defPlan ?? defPlanFromFields({ name: d.name, pkg: d.pkg ?? "Nickel", call: d.call ?? "Zone", shell: d.shell ?? "Cover 3" });
+/**
+ * The defense being edited: the drawing, the names that go with it, and the call and shell it was built as. Kept together
+ * so undo takes back all three. `built` stops counting once the drawing is changed by hand.
+ */
+type DefDoc = DefPlan & { named?: NamedDef; built?: { players: string; call: DefCall; shell: Coverage } };
+const defDoc = (plan: DefPlan, named: NamedDef, call: DefCall, shell: Coverage): DefDoc => ({ ...plan, named, built: { players: JSON.stringify(plan.players), call, shell } });
+const firstDef = (d: CustomPlayDraft): DefDoc => {
+  const call = { pkg: d.pkg ?? "Nickel", call: d.call ?? "Zone", shell: d.shell ?? "Cover 3", ...namedOf(d) } as const;
+  return defDoc(d.defPlan ?? defPlanFromFields({ name: d.name, ...call }), namedOf(d), call.call, call.shell);
+};
+/** What the quick simulation and the lists will be told about a drawing. */
+function described(d: DefDoc): { call: DefCall; shell: Coverage } & NamedDef {
+  if (d.built && JSON.stringify(d.players) === d.built.players) return { call: d.built.call, shell: d.built.shell, ...d.named };
+  return { ...describeDef(d), ...fitNamed(d, d.named ?? {}) };
+}
+const BLITZ_NAMES: Record<DefBlitz, string> = { "a-gap": "A gap", "double-a": "Double A gap", sam: "Strong backer", edge: "Weak edge", corner: "Corner", nickel: "Nickel", safety: "Safety", overload: "Overload", fire: "Fire zone", sim: "Sim (drops a lineman)", run: "Run blitz" };
+const STUNT_NAMES: Record<DefStunt, string> = { tex: "Tackles first, ends loop", et: "Ends first, tackles loop", twist: "Tackles cross", pinch: "Pinch inside", "slant-strong": "Slant strong", "slant-weak": "Slant weak" };
 const QUICK: RouteName[] = ["go", "post", "corner", "dig", "curl", "out", "slant", "hitch", "drag", "flat", "wheel", "bubble"];
 
 /** The shape of a route, small enough for a button. */
@@ -386,7 +402,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
 }
 
 function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirty }: PlayEditorProps) {
-  const h = useHistory<Doc & DefPlan>(useMemo(() => firstDef(draft), [draft]));
+  const h = useHistory<Doc & DefDoc>(useMemo(() => firstDef(draft), [draft]));
   const def = h.doc;
   const [pkg, setPkg] = useState(draft.pkg ?? "Nickel");
   const [details, setDetails] = useDetails(draft);
@@ -413,17 +429,29 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const startFrom = (id: string) => {
     const p = DEF_CATALOG.find((x) => x.id === id);
     const own = customs.find((x) => x.id === id);
-    if (p) { setPkg(p.call.pkg); h.set(defPlanFromFields({ name: details.name, ...p.call })); setBased(id); }
-    else if (own?.unit === "defense") { setPkg(own.pkg); h.set({ ...own.plan }); setBased(""); }
+    if (p) { setPkg(p.call.pkg); h.set(defDoc(defPlanFromFields({ name: details.name, ...p.call }), namedOf(p.call), p.call.call, p.call.shell)); setBased(id); }
+    else if (own?.unit === "defense") { setPkg(own.pkg); h.set(defDoc(own.plan, namedOf(own), own.call, own.shell)); setBased(""); }
     setSel("man-0");
   };
   const save = () => {
-    const d: CustomPlayDraft = { ...draft, ...details, unit: "defense", defPlan: h.now, pkg, ...describeDef(h.now), basedOn: based || undefined };
+    const d: CustomPlayDraft = { ...draft, ...details, unit: "defense", defPlan: h.now, pkg, front: undefined, cover: undefined, blitz: undefined, stunt: undefined, spy: undefined, press: undefined, ...described(h.now), basedOn: based || undefined };
     const r = editingId ? updateCustomPlay(customs, editingId, d) : createCustomPlay(customs, d);
     if (r.ok) onSave(r.plays, r.play);
     else { setErrors(r.errors); gmUi("blocked"); }
   };
-  const as = describeDef(def);
+  const as = described(def);
+  /** A named setting redraws all eleven from the names. Without a coverage named, the shell picks one. */
+  const rename = (patch: NamedDef) => {
+    const named = namedOf({ ...as, ...patch });
+    named.cover ??= as.shell === "Man Blitz" ? "0" : (as.shell.slice(-1) as "1" | "2" | "3");
+    const man = ["0", "1", "1 Robber", "2 Man"].includes(named.cover);
+    const call: DefCall = named.blitz && named.blitz !== "sim" ? "Blitz" : as.call === "Run D" ? "Run D" : man ? "Man" : "Zone";
+    const shell: Coverage = named.cover === "0" ? "Man Blitz" : named.cover.startsWith("1") ? "Cover 1" : ["3", "3 Match", "Prevent"].includes(named.cover) ? "Cover 3" : "Cover 2";
+    h.set(defDoc({ ...defPlanFromFields({ name: details.name, pkg, call, shell, ...named }), ...(def.against ? { against: def.against } : {}) }, named, call, shell));
+  };
+  const picker = <T extends string>(label: string, value: T | undefined, list: readonly T[], text: (v: T) => string, set: (v: T | undefined) => void) => (
+    <label>{label}<select value={value ?? ""} onChange={(e) => set((e.target.value || undefined) as T | undefined)}><option value="">Not named</option>{list.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>
+  );
   const size = (k: "w" | "h", v: number, preview: boolean) => { if (job.do !== "zone") return; const next = changeDef(def, who, { job: { ...job, [k]: v } }); if (preview) h.preview(next); else h.set(next); };
   const kinds = [["rush", "Rush"], ["man", "Man"], ["zone", "Short zone"], ["deep", "Deep zone"], ["spy", "Spy"]] as const;
   const kind = job.do === "zone" ? (job.deep ? "deep" : "zone") : job.do;
@@ -468,6 +496,13 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
         <div className="gp-form">
           <label>Drawn against<select value={`${a.formation}|${a.personnel}`} onChange={(e) => { const [formation, personnel] = e.target.value.split("|"); h.set({ ...def, against: { formation, personnel, side: 1 } }); }}>{Object.entries(FORMATION_PERSONNEL).flatMap(([fm, ps]) => ps.map((p) => <option key={`${fm}${p}`} value={`${fm}|${p}`}>{fm}, {p}</option>))}</select></label>
           <p className="gp-tip">In a game your men move with the receivers they cover, whatever the offense shows.</p>
+          {picker("Front", as.front, DEF_FRONTS, (v) => v, (front) => rename({ front }))}
+          {picker("Coverage", as.cover, DEF_COVERS, (v) => coverName({ cover: v, shell: as.shell }), (cover) => rename({ cover }))}
+          {picker("Pressure", as.blitz, DEF_BLITZES, (v) => BLITZ_NAMES[v], (blitz) => rename({ blitz }))}
+          {picker("Stunt", as.stunt, DEF_STUNTS, (v) => STUNT_NAMES[v], (stunt) => rename({ stunt }))}
+          <label className="gp-check"><input type="checkbox" checked={!!as.spy} onChange={(e) => rename({ spy: e.target.checked || undefined })} />Spy the quarterback</label>
+          <label className="gp-check"><input type="checkbox" checked={!!as.press} onChange={(e) => rename({ press: e.target.checked || undefined })} />Press the receivers</label>
+          <p className="gp-tip">Changing one of these redraws all eleven. Unwatched games use these names; live plays use the drawing.</p>
         </div>
       }
       test={<TestPanel unit="defense" plan={null} def={{ pkg, ...as, plan: h.now }} career={career} blocked={issues[0]?.message ?? null} />}

@@ -19,7 +19,7 @@ import { PlayRoom } from "../sim/client";
 import { chooseFourth } from "../sim/brain/coach";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
-import { autoOf, GAME_JOBS, type GameJob } from "../gmAuto";
+import { autoOf, computerHalftime, GAME_JOBS, type GameJob } from "../gmAuto";
 import { gameSeed } from "../gmCareer";
 import { commentaryFor } from "../gmCommentary";
 import { attackDir, callTimeout as callEngineTimeout, createGame, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
@@ -187,6 +187,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const period = useRef(1);
   const breakDue = useRef<number | null>(null);
   const halftimeDue = useRef(false);
+  /** What the staff changed at halftime, once it has; null until then. */
+  const staffChanges = useRef<string[] | null>(null);
+  const staffHalftime = () => (staffChanges.current ??= userSide !== null && calls.halftime === "computer" ? computerHalftime(g, userSide) : []);
   const opened = useRef(false);
   const signedOff = useRef(false);
   const warnDue = useRef(false);
@@ -427,7 +430,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (breakDue.current !== null) {
       const wasHalf = breakDue.current === 3 && !halftimeDue.current;
       endBreak();
-      if (wasHalf && !atHalf) put(secondHalf(show, viewRef.current, [], settings.level));
+      if (wasHalf && !atHalf) put(secondHalf(show, viewRef.current, staffHalftime(), settings.level));
       return;
     }
     if (g.phase === "final") {
@@ -637,6 +640,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (until === "quarter" && now !== start) break;
       // Coaches get their halftime adjustments unless they asked for the whole game.
       if (atHalf && until !== "end" && now === 3 && period.current < 3) break;
+      if (now >= 3) staffHalftime();
       const r = resolve(g, {});
       if (r) lastRec = r;
       trackDeficit();

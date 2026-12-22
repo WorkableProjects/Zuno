@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { FastForward, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
 import { defKey } from "../gmPlayCatalog";
+import { HALFTIME_LABELS, halftimeChanges, halftimePlan } from "../gmAuto";
 import { defCallFor, defName, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
 import { shortName } from "../gmPlayers";
 import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
@@ -544,9 +545,9 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
 
 function Halftime({ g, side, onDone }: { g: GameState; side: 0 | 1; onDone: (changes: string[]) => void }) {
   const t = side === 0 ? g.home : g.away;
-  const base = useRef({ passRatio: t.plan.passRatio, aggression: t.plan.aggression, blitz: t.plan.blitz, tempo: t.plan.tempo, coverage: t.coverage });
+  const base = useRef(halftimePlan(t));
   const [, set] = useState(0);
-  const LABELS = { passRatio: "Pass ratio", aggression: "4th-down aggression", blitz: "Blitz frequency", tempo: "Tempo" } as const;
+  const LABELS = HALFTIME_LABELS;
   const slider = (key: keyof typeof LABELS) => (
     <label key={key} className="gr-slider">
       <span>{LABELS[key]}</span>
@@ -554,10 +555,7 @@ function Halftime({ g, side, onDone }: { g: GameState; side: 0 | 1; onDone: (cha
       <span className="num">{t.plan[key]}</span>
     </label>
   );
-  const changes = [
-    ...(Object.keys(LABELS) as Array<keyof typeof LABELS>).filter((k) => t.plan[k] !== base.current[k]).map((k) => `${LABELS[k]} ${base.current[k]} → ${t.plan[k]}`),
-    ...(t.coverage !== base.current.coverage ? [`Coverage ${base.current.coverage} → ${t.coverage}`] : []),
-  ];
+  const changes = halftimeChanges(base.current, t);
   const reset = () => {
     const b = base.current;
     t.plan.passRatio = b.passRatio;
