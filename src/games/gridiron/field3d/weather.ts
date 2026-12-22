@@ -23,7 +23,7 @@ export function weatherFor(sky: Sky, seed = 1, dome = false): Weather {
   const r = rng(seed * 131 + 7);
   const turn = r() * Math.PI * 2;
   const k = r();
-  const speed = { clear: 1 + 3 * k, cloudy: 2 + 4 * k, rain: 3 + 5 * k, snow: 2 + 5 * k, fog: 0.4 + k, wind: 9 + 6 * k }[sky];
+  const speed = { clear: 0.4 + k, cloudy: 0.5 + 1.5 * k, rain: 0.8 + 1.4 * k, snow: 0.8 + 1.4 * k, fog: 0.3 + 0.4 * k, wind: 2.7 + 1.7 * k }[sky];
   const amount = 0.55 + 0.45 * r();
   return {
     sky,

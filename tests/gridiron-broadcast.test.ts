@@ -6,7 +6,7 @@ import { DEFAULT_TEAMS } from "../src/games/gridiron/gmLeague";
 import type { Career, ScheduledGame } from "../src/games/gridiron/gmTypes";
 import { watch } from "../src/games/gridiron/broadcast/dev/watch";
 import { eventItem, finalEvent, rulingEvent, shownScore, timeoutEvent, type BugEvent } from "../src/games/gridiron/broadcast/bugEvents";
-import { bugState, liveClock, seenAtSnap, seenLive, type Seen } from "../src/games/gridiron/broadcast/bugState";
+import { bugState, liveClock, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "../src/games/gridiron/broadcast/bugState";
 import {
   clearSide, isSegment, makeShow, needText, playoffRace, stakes, standingsAfter, teamRows, threeKeys, timeoutCard, twoMinute, type OnAir, type Segment,
 } from "../src/games/gridiron/broadcast/director";
@@ -64,6 +64,21 @@ describe("event queue", () => {
 });
 
 describe("scorebug state", () => {
+  it("reads as halftime at the end of the 2nd quarter, not 3rd 15:00", () => {
+    const c = career;
+    const sg = c.schedule.find((g) => g.round === null && g.week === c.week) ?? c.schedule[0];
+    const g = createGame({ home: c.teams[sg.home], away: c.teams[sg.away], players: c.players, seed: 3, week: sg.week, playoff: !!sg.round });
+    g.quarter = 2;
+    g.clock = 0;
+    g.phase = "kickoff";
+    const seen = seenAtPeriod(g, 3);
+    expect(seen.quarter).toBe(3);
+    expect(seen.clock).toBeGreaterThan(0);
+    const periodOver = bugState({ seen: { ...seen, quarter: 2, clock: 0, periodOver: true }, teams: [g.home, g.away], records: ["0-0", "0-0"] });
+    expect(periodOver.period).toBe("2nd");
+    expect(periodOver.clock).toBe("0:00");
+    expect(periodOver.down).toBe("Halftime");
+  });
   it("ends on the true score, clock and down after 1,000 random event sequences", () => {
     const rnd = random(11);
     const pool: Array<{ g: GameState; seen: Seen; events: BugEvent[]; view: View }> = [];
@@ -393,7 +408,8 @@ describe("packages", () => {
     for (let s = 0; s < 50; s++) {
       expect(conditions("Snow", s, 15).temp).toBeLessThanOrEqual(32);
       expect(conditions("Rain", s, 15).temp).toBeGreaterThan(32);
-      expect(conditions("Wind", s, 5).wind!.mph).toBeGreaterThanOrEqual(18);
+      expect(conditions("Wind", s, 5).wind!.mph).toBeGreaterThanOrEqual(6);
+      expect(conditions("Wind", s, 5).wind!.mph).toBeLessThanOrEqual(10);
       expect(conditions("Dome", s, 5).wind).toBeNull();
     }
     expect(RANK.takeover).toBeGreaterThan(RANK.segment);

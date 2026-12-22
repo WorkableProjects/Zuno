@@ -45,6 +45,19 @@ describe("Gridiron God Mode data", () => {
     if (relief.ok) expect(capSpace(relief.career, 1)).toBeGreaterThan(capSpace(on.career, 1));
   });
 
+  it("turns on in a career where the league gave two men the same jersey", () => {
+    const c = fresh();
+    const [a, b] = teamPlayers(1, c.players);
+    b.num = a.num;
+    c.teams[2].depth.QB = [a.id, ...(c.teams[2].depth.QB ?? [])];
+    const r = applyEdit(c, { op: "god.mode", on: true });
+    expect(r.ok && r.career.god?.on).toBe(true);
+    if (!r.ok) return;
+    const nums = teamPlayers(1, r.career.players).map((p) => p.num);
+    expect(new Set(nums).size).toBe(nums.length);
+    expect(r.career.teams[2].depth.QB).not.toContain(a.id);
+  });
+
   it("marks a career permanently while allowing God Mode to turn off", () => {
     const c = fresh();
     const enabled = applyEdit(c, { op: "god.mode", on: true });

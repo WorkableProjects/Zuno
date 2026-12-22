@@ -2,7 +2,7 @@
 import type { PlayOutcome } from "../../gmTypes";
 import { makeCall, review, type CloseCall, type Review, type Ruling } from "../rules/officials";
 import { YARD } from "../physics/units";
-import type { PlayLog } from "../log/playlog";
+import type { MoveName, PlayLog } from "../log/playlog";
 import type { PlayFacts, PlayInput } from "./football";
 
 export interface PlayResult {
@@ -82,7 +82,20 @@ export function closest(f: PlayFacts, inp: PlayInput): CloseCall | null {
   return found[0] ?? null;
 }
 
+/** Best to tell first. The ones that end the play or make the catch say more than one more step past a tackler. */
+const RUNNING: MoveName[] = ["hurdle", "slide", "stepout", "truck", "spin", "juke", "stiffarm", "hesitate", "reach", "dive"];
+const CATCHING: MoveName[] = ["divecatch", "toetap", "jumpcatch"];
+
+/** The one move people will remember, out of those that worked. */
+export function bestMove(f: PlayFacts, log: PlayLog): MoveName | null {
+  const did = (who: number, list: MoveName[]) => list.find((m) => log.events.some((e) => e.kind === "move" && e.move === m && e.who === who && e.clean === 1)) ?? null;
+  if (f.end === "incomplete") return f.tippedBy >= 11 ? did(f.tippedBy, ["swat"]) : null;
+  if (f.carrier < 0 || f.carrier >= 11 || f.fumble) return null;
+  return did(f.carrier, RUNNING.slice(0, 1)) ?? (f.caught?.who === f.carrier ? did(f.carrier, CATCHING) : null) ?? did(f.carrier, RUNNING);
+}
+
 export function settle(f: PlayFacts, inp: PlayInput, log: PlayLog, pre: number): PlayResult {
+  f.move = bestMove(f, log);
   const truth = toOutcome(f, inp);
   if (f.thrown && f.passer > 0 && f.passer < 11) truth.passerIdx = f.passer;
   const call = closest(f, inp);

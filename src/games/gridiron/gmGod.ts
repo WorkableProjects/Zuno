@@ -898,12 +898,31 @@ function fork(c: Career): Career {
   return { ...structuredClone(rest), players: { ...players }, schedule: schedule.slice(), seasonStats, history, ...(recaps ? { recaps } : {}), ...(customPlays ? { customPlays } : {}) } as Career;
 }
 
+/** Puts right what the league itself can leave behind (two men in one jersey, a name on the wrong depth chart), so it never blocks an edit. */
+function mend(d: Draft) {
+  const { c } = d;
+  for (const t of c.teams) {
+    const taken = new Set<number>();
+    for (const x of teamPlayers(t.id, c.players, true).filter((p) => !p.ps)) {
+      if (taken.has(x.num)) {
+        const all = new Set(teamPlayers(t.id, c.players, true).map((p) => p.num));
+        const p = own(d, x.id);
+        assignNumber(rngFor(c.seed, "godnum", p.id, t.id), p, all);
+      }
+      taken.add(c.players[x.id].num);
+    }
+    const lost = Object.values(t.depth).some((ids) => (ids ?? []).some((id) => { const p = c.players[id]; return !p || p.teamId !== t.id || p.ps || p.retired; }));
+    if (lost) settleDepth(c, t);
+  }
+}
+
 /** Applies a list of edits in order. Either all of them happen or none do. */
 export function applyEdits(c: Career, edits: readonly GodEdit[]): EditResult {
   const d: Draft = { c: fork(c), owned: new Set(), teams: new Set(), notes: [] };
   let at = 0;
   try {
     ensureLiving(d.c);
+    mend(d);
     const said = edits.map((e, i) => { at = i; return run(d, e); });
     settle(d, c);
     assertInvariant(d.c);

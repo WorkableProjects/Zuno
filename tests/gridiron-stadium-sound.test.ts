@@ -73,6 +73,8 @@ vi.mock("../src/lib/sfx", () => ({
   noiseSrc: (context: any) => context.createBufferSource(),
 }));
 
+vi.mock("../src/games/gridiron/gmSamples", () => ({ loadClips: () => Promise.resolve(), clip: () => ({ duration: 4 }), playClip: () => null }));
+
 import { crowdMood, parseSoundLevel, StadiumSound, detailFor, type Scene } from "../src/games/gridiron/gmAmbience";
 import { cuesFor, heard, placed } from "../src/games/gridiron/gmFieldSfx";
 import type { PlayScript, PlaySpec } from "../src/games/gridiron/gmTypes";
@@ -133,7 +135,7 @@ describe("gridiron stadium sound", () => {
     expect(pos.pan).toBeGreaterThan(0);
   });
 
-  it("starts, stops and restarts safely, and off wins over mute state", () => {
+  it("starts, stops and restarts safely, and off wins over mute state", async () => {
     vi.stubGlobal("window", { localStorage: { getItem: () => null, setItem: () => {} } });
     vi.stubGlobal("document", {
       hidden: false,
@@ -142,6 +144,10 @@ describe("gridiron stadium sound", () => {
     });
     const sound = new StadiumSound();
     sound.enter("Clear", "full");
+    // The recordings arrive first.
+    expect(sound.playing).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(sound.playing).toBe(true);
     sound.setLevel("off");
     expect(sound.playing).toBe(false);
@@ -168,10 +174,12 @@ describe("gridiron stadium sound", () => {
     expect(fired).toEqual(["turf"]);
   });
 
-  it("exposes the original detail fills and preference parser", () => {
+  it("picks what is heard between plays, exposes the and preference parser", () => {
     expect(parseSoundLevel("off")).toBe("off");
     expect(parseSoundLevel("low")).toBe("low");
     expect(parseSoundLevel("other")).toBe("full");
-    expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "presnap", 0.1)).toBe("stomp");
+    expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "presnap", 0.1)).toBe("cheer");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.1)).toBe("drums");
+    expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "live", 0.1)).toBe(null);
   });
 });

@@ -1,52 +1,64 @@
 # Gridiron GM: unfinished work
 
+The ordered list of everything left is [FINISH.ALL.md](../Gridiron%20GM%203D%20Improvement%20Plan%20V2/FINISH.ALL.md).
+
 Left over from the wave merged in December 2026. "Unchecked" means nobody has looked at it yet, not that it is broken.
 
 ## Player moves and passing (3D plays)
-- [ ] Sacks are too rare: 2.2% of pass plays in the last test, target 6 to 8%. The QB may have too much time.
-- [ ] Yards per pass attempt are too high (10.1, target 6.5 to 8). Long catch-and-runs happen too often.
-- [ ] Yards per carry are too low (3.9 with the new moves, 3.4 with the new bodies, target 4.3 to 4.8). These were measured apart. Measure again now that both are in.
-- [ ] Hurdles, QB slides and stepping out of bounds never came up in testing. The clock and score logic for moves has not been exercised.
-- [ ] Commentary and play text do not mention the moves.
-- [ ] No tests for the moves. Kick returns with moves are unchecked.
+- [x] Sacks: 5.8% of pass plays in the last sample (400 passes), from 1.6%. Just under the 6 to 8% target.
+- [ ] Yards per pass attempt are 8.1 in the last sample, target 6.5 to 8. Gains of 40 or more are still too common (10 of 239 catches). Interceptions are 1.6%, target 2 to 3%.
+- [ ] Yards per carry were 3.96 in the last sample of 100 runs, target 4.3 to 4.8 (4.4 in the two samples before it). Weaker jukes and tighter zones came in between. Measure again on 180 or more.
+- [x] Hurdles and QB slides now happen in samples with a real down, clock and score.
+- [ ] Stepping out of bounds to stop the clock has still never come up in testing.
+- [x] Commentary and play text mention the move that mattered.
+- [ ] No tests for the moves, the move text or the balance. Kick returns with moves are unchecked.
+- [ ] The full gridiron tests and the build have not been run since the balance changes.
+- [ ] Fumbles look high (about 2 to 4 in 100 plays). Not looked into.
 - [ ] Look at every move in 3D.
 
 ## Bodies, sight and limbs
 - [ ] One tackle pushes a body part 7 cm into the ground. The test limit was raised from 5 to 7.5 cm to let it through. Fix it and put 5 cm back.
-- [ ] Right after a handoff the ball can be up to 1.5 yards from the runner. The test allows this for a quarter of a second.
+- [x] The ball now changes hands at the runner's belt, and the test has one flat limit of 1.15 yards.
+- [ ] A receiver holding a catch at arm's length can have the ball 1.2 yards from his hips for a few frames (one play in 500).
 - [ ] Standing players can overlap players on the ground.
 - [ ] Unchecked: how often huge hits go limp, sight during full plays and kicks, getting up seen close, frame rate.
 
 ## Plays and playbook
 - [ ] RPO and option plays are decided when called. The QB does not read the defense live.
-- [ ] The quick simulation prices new plays like the older play they resemble. They need their own tuning.
-- [ ] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
+- [x] The quick simulation prices new plays like the older play they resemble. They need their own tuning.
+- [x] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
 - [ ] Unchecked in the real game: the offense picker, trick tab, desktop width, keyboard and controller.
 
 ## Automation
-- [ ] Computer halftime only keeps your current plan.
+- [x] Computer halftime only keeps your current plan.
 - [ ] Not automatable: accepting penalties (the engine decides), drawing plays, optional player talks.
 - [ ] Unchecked live: most job mixes, halftime, challenges, late kickoffs, the draft room with computer picks, phone size, controller.
+- [ ] Computer halftime only runs on watched game days, not in simulated games. Its thresholds and the new defense editor controls have not been seen in a browser.
 
 ## Playoffs and Zuno Bowl
-- [ ] On phones, the coin toss captains are partly off screen.
-- [ ] After simulating to halftime, the scorebug says "3rd 15:00".
-- [ ] Raised arms can show a small gap in the mesh.
-- [ ] Never viewed: the round intro and "champions crowned" scenes, and the reduced-motion and flat versions.
+- [ ] On phones, the coin toss captains are partly off screen. Still true of the 3D coin toss at 390px (seen: only one player at the left edge). The flat board CSS was changed but not viewed.
+- [x] After simulating to halftime, the scorebug says "3rd 15:00".
+- [ ] Raised arms can show a small gap in the mesh. Only the crowd sprites were changed, not viewed. Player meshes not checked.
+- [ ] Round intros and "champions crowned" look right at 390px and with reduced motion. Small: at 1280x720 the Wild Card title is tight to the top, and on phones the Skip button can touch the Zuno Bowl status line. Flat (no 3D) game ceremonies not viewed.
 - [ ] Look again at the 8-team bracket and Championship header on phones after the last style fixes.
-- [ ] The new styles and scenes are not covered by the shell style tests.
+- [ ] The new styles and scenes are only lightly covered by the shell style tests (playoffs.css animation check, crown scene render; no round scene render).
+
+- [ ] Phones: the closed side drawer (.gd-drawer) makes .gd 778px wide, so focusing or scrolling to something can shift the whole game sideways. Probably wants overflow: clip on .gd.
 
 ## Sidelines
 - [ ] Unchecked on screen: turnover, injury, bad-call, late-game and rain reactions, and reduced motion.
 - [ ] Check sidelines and playoff ceremonies together. They were built apart.
 
 ## Play page and home
-- [ ] Unchecked: speed on real phones, keyboard and controller focus.
+- [ ] Unchecked: speed on real phones, keyboard and controller focus. The play page looks right at 390px.
 
 ## Timeouts
-- [ ] Unchecked: the Timeout button at phone size and the controller trigger.
+- [x] The Timeout, Skip and Next snap buttons keep clear of the Zuno button, and Timeout goes away on pregame, halftime, card and final screens.
+- [ ] Timeout button not checked with a controller.
 
 ## Earlier work
-- [ ] Nobody has listened to the new menu sounds and stadium audio.
+- [ ] Nobody has listened to the new menu sounds. The stadium now uses recordings (public/sounds/gridiron/CREDITS.md), picked by spectrogram and measured for level, but not by ear.
+- [ ] Kickers have no kicking motion: they run through the ball.
+- [ ] The quick simulation still takes 4 yards off kicks in wind, tuned when windy games were 18 to 30 mph. They are now 6 to 10.
 - [ ] College overtime is not in the rules.
 - [ ] Custom rosters: the God Mode edit system can load them, but there is no import screen.

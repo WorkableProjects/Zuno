@@ -83,21 +83,24 @@ export interface Options {
   week: number;
   prev: { spec: PlaySpec; script: PlayScript } | null;
 }
-export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead): Promise<Snap> {
+/** Null when `wanted` says the game moved on while the snap was being worked out: then nothing is played. */
+export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead, wanted: () => boolean = () => true): Promise<Snap | null> {
   const plain = (): Snap => ({ rec: resolve(g, input, play), film: null, script: null, played: null, heat: [] });
   if (g.review || o.room.broken) return plain();
   let ready: Ready | null;
   try {
     ready = await ((!play && !Object.keys(input).length && ahead?.take(g)) || prepare(g, input, play, o));
   } catch {
-    return plain();
+    return wanted() ? plain() : null;
   }
+  if (!wanted()) return null;
   if (!ready) return plain();
   const { snap, played } = ready;
   const spec = ready.look.spec;
   const rec = resolve(g, { ...decided(spec, input), forced: played.result }, play);
   if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
   rec.spec.ballY = spec.ballY;
+  rec.spec.move = played.result.facts.move ?? undefined;
   const f = played.result;
   const dir = rec.spec.dir;
   // Where the officials put the ball down, for the flat view and the next snap.

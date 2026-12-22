@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ALL_JOBS, approve, AUTO_PRESETS, autoAdvance, autoOf, autoPresetOf, CLUB_JOBS, decline, GAME_JOBS, proposals, setAuto, setCalls, settle, STAFF_FROM, staffOwns, validateAuto, type AutoJobs } from "../src/games/gridiron/gmAuto";
+import { ALL_JOBS, approve, AUTO_PRESETS, autoAdvance, autoOf, autoPresetOf, CLUB_JOBS, computerHalftime, decline, GAME_JOBS, proposals, setAuto, setCalls, settle, STAFF_FROM, staffOwns, validateAuto, type AutoJobs } from "../src/games/gridiron/gmAuto";
 import { advance, capSpace, newCareer, PS_MAX, rosterCounts, rosterLimit } from "../src/games/gridiron/gmCareer";
-import { teamPlayers, teamRating } from "../src/games/gridiron/gmLeague";
+import { createGame } from "../src/games/gridiron/gmEngine";
+import { generateLeague, teamPlayers, teamRating } from "../src/games/gridiron/gmLeague";
 import { exportCareerText, importCareerText, migrateCareer } from "../src/games/gridiron/gmSave";
 import { weekCards } from "../src/games/gridiron/shell/selectors";
 import type { Career } from "../src/games/gridiron/gmTypes";
@@ -117,5 +118,22 @@ describe("Gridiron GM jobs", () => {
     c.coachMode = false;
     expect(GAME_JOBS.every((j) => autoOf(c)[j] === "computer")).toBe(true);
     expect(CLUB_JOBS.length + GAME_JOBS.length).toBe(ALL_JOBS.length);
+  });
+});
+
+describe("computer halftime", () => {
+  it("answers the first half with the settings the halftime screen offers", () => {
+    const L = generateLeague(42);
+    const g = createGame({ home: structuredClone(L.teams[0]), away: structuredClone(L.teams[1]), players: L.players, seed: 7 });
+    expect(computerHalftime(g, 0)).toEqual([]);
+    const qb = Object.values(L.players).find((p) => p.teamId === L.teams[1].id)!;
+    g.stats[qb.id] = { pAtt: 20, pCmp: 15, pYds: 220, pInt: 0, sacked: 0, rAtt: 0, rYds: 0 } as never;
+    g.score = [3, 17];
+    const before = { ...g.home.plan };
+    const changes = computerHalftime(g, 0);
+    expect(g.home.coverage).toBe("Cover 2");
+    expect(g.home.plan.passRatio).toBeGreaterThan(before.passRatio);
+    expect(g.home.plan.tempo).toBeGreaterThan(before.tempo);
+    expect(changes.join()).toContain("Pass ratio");
   });
 });

@@ -19,7 +19,7 @@ import { PlayRoom } from "../sim/client";
 import { chooseFourth } from "../sim/brain/coach";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
-import { autoOf, GAME_JOBS, type GameJob } from "../gmAuto";
+import { autoOf, computerHalftime, GAME_JOBS, type GameJob } from "../gmAuto";
 import { gameSeed } from "../gmCareer";
 import { commentaryFor } from "../gmCommentary";
 import { attackDir, callTimeout as callEngineTimeout, createGame, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
@@ -79,6 +79,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const physics = useMemo(() => (typeof Worker === "undefined" ? null : { room: new PlayRoom(), ahead: new Ahead() }), []);
   const gone = useRef(false);
   const busy = useRef(false);
+  /** Counts the times the game was moved on by hand. A snap still being worked out before that is dropped. */
+  const turn = useRef(0);
   useEffect(() => {
     gone.current = false;
     physics?.room.warm();
@@ -187,6 +189,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const period = useRef(1);
   const breakDue = useRef<number | null>(null);
   const halftimeDue = useRef(false);
+  /** What the staff changed at halftime, once it has; null until then. */
+  const staffChanges = useRef<string[] | null>(null);
+  const staffHalftime = () => (staffChanges.current ??= userSide !== null && calls.halftime === "computer" ? computerHalftime(g, userSide) : []);
   const opened = useRef(false);
   const signedOff = useRef(false);
   const warnDue = useRef(false);
@@ -280,7 +285,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     busy.current = true;
     setStatus("working");
     if (!ahead.review) setCaption(g.phase === "play" ? "Coming to the line" : "Lining up");
-    void physicsPlay(g, input, play, options(), physics.ahead).then((snap) => {
+    const mine = turn.current;
+    void physicsPlay(g, input, play, options(), physics.ahead, () => !gone.current && turn.current === mine).then((snap) => {
+      if (!snap || turn.current !== mine) return;
       busy.current = false;
       if (gone.current) return;
       present(snap.rec, ahead, snap);
@@ -427,7 +434,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (breakDue.current !== null) {
       const wasHalf = breakDue.current === 3 && !halftimeDue.current;
       endBreak();
-      if (wasHalf && !atHalf) put(secondHalf(show, viewRef.current, [], settings.level));
+      if (wasHalf && !atHalf) put(secondHalf(show, viewRef.current, staffHalftime(), settings.level));
       return;
     }
     if (g.phase === "final") {
@@ -608,6 +615,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
 
   const skip = (until: "drive" | "quarter" | "end") => {
+    turn.current++;
+    busy.current = false;
     stopTimers();
     air.clear();
     setReplaying(false);
@@ -637,13 +646,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (until === "quarter" && now !== start) break;
       // Coaches get their halftime adjustments unless they asked for the whole game.
       if (atHalf && until !== "end" && now === 3 && period.current < 3) break;
+      if (now >= 3) staffHalftime();
       const r = resolve(g, {});
       if (r) lastRec = r;
       trackDeficit();
     }
-    // A break is worth showing when you skipped to it, not when you skipped past it.
+    // A break is worth showing when you skipped to it, not when you skipped past it. Halftime is always shown.
     const now = nextPeriod(g);
-    if (until === "end" || (until === "drive" && !(now === 3 && atHalf && period.current < 3))) period.current = Math.max(period.current, now);
+    const toHalf = until !== "end" && now === 3 && period.current < 3;
+    if (until === "end" || (until === "drive" && !toHalf)) period.current = Math.max(period.current, now);
     else if (now > period.current + 1) period.current = now - 1;
     setCmt(null);
     if (lastRec) {
@@ -660,7 +671,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setTimeoutArmed(false);
     setFourthGo(false);
     setScript(null);
-    settle(now > g.quarter ? seenAtPeriod(g, now) : undefined);
+    if (toHalf) startBreak(3);
+    else settle(now > g.quarter ? seenAtPeriod(g, now) : undefined);
     setStatus("idle");
     setConfirmEnd(false);
     setAnnounce(until === "end" ? "Simulated to the end of the game." : until === "quarter" ? "Simulated to the end of the quarter." : "Simulated to the end of the drive.");

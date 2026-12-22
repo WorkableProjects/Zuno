@@ -198,15 +198,15 @@ export const noseTo = (dir: V3): Quat => {
   return qBasis(x, y, cross(x, y));
 };
 
-/** Flight of a clean spiral, stepped the same way as the real one. Calls `each` until it returns true or time runs out. */
-export function forecast(pos: V3, vel: V3, wind: V3, seconds: number, each: (t: number, p: V3, v: V3) => boolean) {
+/** Flight of a clean spiral, stepped the same way as the real one. `broad` is how side-on it flies: about 0.6 for a ball tumbling end over end. Calls `each` until it returns true or time runs out. */
+export function forecast(pos: V3, vel: V3, wind: V3, seconds: number, each: (t: number, p: V3, v: V3) => boolean, broad = 0.01) {
   let p = pos;
   let v = vel;
   const h = DT * 2;
   for (let t = h; t <= seconds; t += h) {
     const a = sub(v, wind);
     const s = len(a);
-    const drag = (0.5 * AIR * dragOf(0.01) * AREA * s) / BALL_MASS;
+    const drag = (0.5 * AIR * dragOf(broad) * AREA * s) / BALL_MASS;
     v = [v[0] - a[0] * drag * h, v[1] - (a[1] * drag + GRAVITY) * h, v[2] - a[2] * drag * h];
     p = add(p, scale(v, h));
     if (each(t, p, v)) return;

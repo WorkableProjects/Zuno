@@ -207,3 +207,26 @@ describe("fitting", () => {
     expect(JSON.stringify(COEF)).toBe(before);
   });
 });
+
+describe("named defenses and newer runs", () => {
+  const run = (id: string) => at(off(id), def("base-cover-3")).run!;
+
+  it("price every named front, coverage, pressure and stunt apart from the others", () => {
+    const base = def("base-cover-3");
+    const row = (d: DefCallFull) => ["inside-zone", "toss-sweep", "stick", "four-verticals"].map((o) => { const e = at(off(o), d); return `${e.yards.toFixed(4)}/${e.sackP.toFixed(4)}/${e.intP.toFixed(5)}`; }).join();
+    for (const [field, values] of Object.entries({ front: Object.keys(COEF.named.front), cover: Object.keys(COEF.named.cover), blitz: Object.keys(COEF.named.blitz), stunt: Object.keys(COEF.named.stunt) })) {
+      const rows = values.map((v) => row({ ...base, [field]: v }));
+      expect(new Set(rows).size, field).toBe(rows.length);
+    }
+    expect(row({ ...base, spy: true })).not.toBe(row(base));
+    expect(row({ ...base, press: true })).not.toBe(row(base));
+  });
+
+  it("make trades", () => {
+    expect(yards("inside-zone", "tite-cover-3")).toBeLessThan(yards("inside-zone", "34-cover-3"));
+    expect(yards("toss-sweep", "tite-cover-3")).toBeGreaterThan(yards("toss-sweep", "34-cover-3"));
+    expect(yards("four-verticals", "quarter-prevent")).toBeLessThan(yards("four-verticals", "cover-0-double-a"));
+    expect(run("speed-option").sd).toBeGreaterThan(run("duo").sd);
+    expect(run("speed-option").breakaway).toBeGreaterThan(run("duo").breakaway);
+  });
+});

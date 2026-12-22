@@ -2,15 +2,16 @@
  * The stadium around the game: a crowd that never stops and never audibly repeats, the weather, and the building.
  *
  * - `crowdMood` decides how loud and how keen the stands are. Pure.
- * - `StadiumBed` is the sound itself: loops of noise shaped like many voices, whose lengths share no common multiple
- *   worth hearing, drifting slowly against each other. Now and then a stomp, a drumline, an organ or the PA.
+ * - `StadiumBed` is the sound itself: recorded crowd and weather loops of different lengths, drifting slowly against
+ *   each other, with a drumline now and then. The recordings are in gmSamples.ts.
  * - `StadiumSound` owns all of it for one game. It starts when there is something to hear and takes everything down
  *   when there is not: leaving, a hidden tab, mute, sfx off, or the option set to off. It also fires the field cues
  *   from the playback time it is told, so a skip or a scrub never plays what was jumped over.
  */
 import { getVolume, isMuted, subscribeMuted } from "../../lib/audio";
 import { getSfxContext, isSfxEnabled, openSfxBed, subscribeSfx, type SfxBed } from "../../lib/sfx";
-import { burst, heard, isCrowd, placed, playCue, Rack, shout, thump, type CrowdCue, type Cue, type CueName, type FieldCue, type View } from "./gmFieldSfx";
+import { heard, isCrowd, placed, playCue, Rack, shout, type CrowdCue, type Cue, type CueName, type FieldCue, type View } from "./gmFieldSfx";
+import { clip, loadClips, type Clip } from "./gmSamples";
 import { horn, whistle } from "./gmSfx";
 import type { Team, Weather } from "./gmTypes";
 
@@ -105,41 +106,6 @@ export function crowdMood(s: Scene): Mood {
 // ---------------------------------------------------------------------------
 // The bed
 
-/** Seconds of each loop. Together they line up again only after hours. */
-const LOOPS = [7.31, 11.93, 5.87];
-const babbles = new WeakMap<BaseAudioContext, AudioBuffer[]>();
-/** Noise that rises and falls like many people talking at once, its ends blended so the loop has no seam. */
-function babble(ac: BaseAudioContext): AudioBuffer[] {
-  const have = babbles.get(ac);
-  if (have) return have;
-  const made = LOOPS.map((secs) => {
-    const n = Math.floor(ac.sampleRate * secs);
-    const over = Math.floor(ac.sampleRate * 0.4);
-    const raw = new Float32Array(n + over);
-    // Syllables: a new loudness a few times a second, eased towards.
-    let [lp, amp, aim] = [0, 0.7, 0.7];
-    const syllable = Math.floor(ac.sampleRate * 0.17);
-    const ease = 1 - Math.exp(-1 / (ac.sampleRate * 0.06));
-    for (let i = 0; i < raw.length; i++) {
-      if (i % syllable === 0) aim = 0.45 + Math.random() * 0.75;
-      amp += (aim - amp) * ease;
-      const w = Math.random() * 2 - 1;
-      lp += (w - lp) * 0.16;
-      raw[i] = (lp * 1.5 + w * 0.16) * amp;
-    }
-    const buf = ac.createBuffer(1, n, ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = raw[i];
-    for (let i = 0; i < over; i++) {
-      const u = i / over;
-      d[i] = raw[i] * Math.sqrt(u) + raw[n + i] * Math.sqrt(1 - u);
-    }
-    return buf;
-  });
-  babbles.set(ac, made);
-  return made;
-}
-
 const rooms = new WeakMap<BaseAudioContext, AudioBuffer>();
 /** The inside of a dome: two seconds of tail, darker as it goes. */
 function roof(ac: BaseAudioContext): AudioBuffer {
@@ -160,14 +126,14 @@ function roof(ac: BaseAudioContext): AudioBuffer {
   return buf;
 }
 
-export type Detail = "stomp" | "claps" | "organ" | "drums" | "pa";
-/** What might be heard next, if anything. Stomping belongs to a tense defense, music to the gaps between plays. */
+export type Detail = "drums" | "cheer";
+/** What might be heard next, if anything: a drumline in the gaps, voices rising behind a tense defense. */
 export function detailFor(m: Mood, phase: Scene["phase"], roll: number): Detail | null {
   if (phase === "live" || phase === "final") return null;
-  if (m.tension >= 0.5) return roll < 0.7 ? "stomp" : roll < 0.9 ? "claps" : null;
+  if (m.tension >= 0.5) return roll < 0.35 ? "cheer" : null;
   // The home offense is at the line: leave it quiet.
-  if (phase === "presnap" && m.level < 0.35) return roll < 0.15 ? "pa" : null;
-  return roll < 0.2 ? "organ" : roll < 0.38 ? "drums" : roll < 0.6 ? "pa" : roll < 0.75 ? "claps" : null;
+  if (phase === "presnap" && m.level < 0.35) return null;
+  return roll < 0.14 ? "drums" : null;
 }
 
 export class StadiumBed {
@@ -205,27 +171,17 @@ export class StadiumBed {
       far.delayTime.value = 0.27;
       air.connect(far).connect(this.filter("lowpass", 1100, 0.5)).connect(this.gain(0.28)).connect(this.presence);
     }
-    this.crowd = this.gain(0.1);
+    this.crowd = this.gain(0.05);
     this.crowd.connect(this.react);
-    this.bright = this.gain(0.1);
-    this.bright.connect(this.crowd);
-    const [a, b, c] = babble(ac);
-    // The bowl's low rumble, two stands of voices left and right, and the shouting on top.
-    this.layer(a, this.filter("lowpass", dome ? 420 : 330, 0.6), dome ? 0.95 : 0.7, 0, this.crowd);
-    this.layer(b, this.filter("bandpass", 560, 0.8), 0.8, -0.55, this.crowd);
-    this.layer(c, this.filter("bandpass", 940, 0.9), 0.6, 0.55, this.crowd);
-    this.layer(b, this.filter("bandpass", 2300, 0.7), 0.9, 0.2, this.bright, 1.13);
-
-    if (weather === "Wind" || weather === "Snow") {
-      const w = this.filter("bandpass", 420, 1.1);
-      const g = this.layer(a, w, weather === "Wind" ? 0.2 : 0.07, -0.2, this.presence, 0.61);
-      this.sway(g.gain, 0.09, weather === "Wind" ? 0.12 : 0.03);
-      this.sway(w.frequency, 0.13, 170);
-    }
-    if (weather === "Rain") {
-      this.layer(c, this.filter("highpass", 2600, 0.4), 0.14, 0.3, this.presence, 1.7);
-      this.layer(b, this.filter("bandpass", 1300, 0.5), 0.05, -0.3, this.presence, 1.4);
-    }
+    this.bright = this.gain(0.05);
+    this.bright.connect(this.react);
+    // People talking underneath, and the full stands over them as the moment grows.
+    this.layer("murmur", 0.5, -0.2, this.crowd);
+    this.layer("crowd", 1, 0.1, this.bright);
+    // Weather is a background: always well under the crowd.
+    if (weather === "Wind") this.layer("wind", 0.045, -0.2, this.presence);
+    if (weather === "Snow") this.layer("wind", 0.02, -0.2, this.presence);
+    if (weather === "Rain") this.layer("rain", 0.05, 0.1, this.presence);
     this.rack = new Rack(ac, this.react);
     this.next();
   }
@@ -246,16 +202,16 @@ export class StadiumBed {
     b.Q.value = q;
     return b;
   }
-  private layer(buf: AudioBuffer, shape: AudioNode, level: number, pan: number, to: AudioNode, rate = 1): GainNode {
+  private layer(name: Clip, level: number, pan: number, to: AudioNode) {
+    const buf = clip(this.ac, name);
+    if (!buf) return;
     const s = this.ac.createBufferSource();
     s.buffer = buf;
     s.loop = true;
-    s.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
     const g = this.gain(level);
-    s.connect(shape).connect(g);
     // Slow drift, set again with every detail.
     const wander = this.gain(1);
-    g.connect(wander);
+    s.connect(g).connect(wander);
     this.drift.push(wander.gain);
     let tail: AudioNode = wander;
     if (this.ac.createStereoPanner) {
@@ -267,14 +223,6 @@ export class StadiumBed {
     tail.connect(to);
     s.start(this.ac.currentTime, Math.random() * buf.duration);
     this.sources.push(s);
-    return g;
-  }
-  private sway(p: AudioParam, hz: number, depth: number) {
-    const o = this.ac.createOscillator();
-    o.frequency.value = hz * (0.8 + Math.random() * 0.4);
-    o.connect(this.gain(depth)).connect(p);
-    o.start();
-    this.sources.push(o);
   }
 
   set(mood: Mood, phase: Scene["phase"]) {
@@ -283,8 +231,8 @@ export class StadiumBed {
     this.mood = mood;
     this.phase = phase;
     const t = this.ac.currentTime;
-    this.crowd.gain.setTargetAtTime(0.05 + 0.42 * mood.level ** 1.5, t, slow);
-    this.bright.gain.setTargetAtTime(0.05 + 0.75 * mood.bright, t, slow);
+    this.crowd.gain.setTargetAtTime(0.12 + 0.16 * mood.level, t, slow);
+    this.bright.gain.setTargetAtTime(0.05 + 0.3 * mood.level ** 1.5, t, slow);
   }
   /** Steps back behind a pause, a halftime sheet or a card on air. 1 is in the seats. */
   duck(near: number) {
@@ -305,7 +253,7 @@ export class StadiumBed {
       gain.setTargetAtTime(1 - 0.8 * power, t, 0.25);
       gain.setTargetAtTime(1, t + 2.5 + 3 * power, 2.2);
     } else {
-      const up = { roar: 0.7, cheer: 0.4, swell: 0.4, boo: 0.15, gasp: -0.25, groan: -0.35 }[name];
+      const up = { roar: 0.4, cheer: 0.25, swell: 0.3, boo: 0.1, gasp: -0.25, groan: -0.35 }[name];
       gain.setTargetAtTime(1 + up * power, t, 0.2);
       gain.setTargetAtTime(1, t + (name === "roar" ? 4 : 1.2), 1.4);
     }
@@ -322,81 +270,8 @@ export class StadiumBed {
     }, 5000 + Math.random() * 6000);
   }
   detail(d: Detail) {
-    const t = this.ac.currentTime + 0.05;
-    if (d === "stomp" || d === "claps") {
-      // Thousands of feet are never quite together: a few smeared beats, quickening a little.
-      const v = this.rack.voice(d === "stomp" ? 0.3 : 0.16);
-      let at = t;
-      for (let i = 0; i < 12; i++) {
-        const level = Math.min(1, 0.35 + i * 0.08);
-        if (d === "stomp") {
-          thump(v, at, 82, 48, 0.2, 0.8 * level);
-          burst(v, at, { f: 240, type: "lowpass", q: 0.6, peak: 0.6 * level, attack: 0.02, len: 0.16 });
-        } else burst(v, at, { f: 1500, q: 0.8, peak: 0.8 * level, attack: 0.012, len: 0.09 });
-        at += 0.52 - i * 0.012;
-      }
-    } else if (d === "drums") {
-      // A drumline somewhere behind the end zone, playing a figure made up on the spot.
-      const v = this.rack.voice(0.13, -0.45);
-      const bar = Array.from({ length: 16 }, (_, i) => (i % 8 === 0 ? 1 : i % 4 === 0 ? 0.7 : Math.random() < 0.45 ? 0.4 : 0));
-      for (let i = 0; i < 48; i++) {
-        const hit = i > 44 ? 0 : bar[i % 16];
-        if (!hit) continue;
-        const at = t + i * 0.125;
-        burst(v, at, { f: 1900, q: 0.7, peak: hit * 0.6, len: 0.07 });
-        if (i % 8 === 0) thump(v, at, 95, 60, 0.2, 0.8);
-      }
-    } else if (d === "organ") {
-      // A short climb through a pentatonic scale, a different one each time.
-      const v = this.rack.voice(0.075, 0.35);
-      const scale = [0, 2, 4, 7, 9, 12, 14, 16];
-      const root = 233 * 2 ** (Math.floor(Math.random() * 5) / 12);
-      let step = Math.floor(Math.random() * 3);
-      let at = t;
-      for (let i = 0; i < 7; i++) {
-        const len = i === 6 ? 0.8 : Math.random() < 0.35 ? 0.3 : 0.16;
-        this.pipe(v, root * 2 ** (scale[step] / 12), at, len);
-        if (i === 6) this.pipe(v, (root * 2 ** (scale[step] / 12)) / 2, at, len);
-        at += len + 0.03;
-        step = Math.max(0, Math.min(scale.length - 1, step + (Math.random() < 0.7 ? 1 : -1)));
-      }
-    } else {
-      // The announcer, too far off to make out: a voice reduced to its rhythm and vowels.
-      const v = this.rack.voice(0.11, 0.15);
-      const o = this.ac.createOscillator();
-      o.type = "sawtooth";
-      const mouth = this.ac.createBiquadFilter();
-      mouth.type = "bandpass";
-      mouth.Q.value = 2.2;
-      const g = this.ac.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      let at = t;
-      const words = 8 + Math.floor(Math.random() * 6);
-      for (let i = 0; i < words; i++) {
-        const len = 0.13 + Math.random() * 0.14;
-        o.frequency.setTargetAtTime(118 + Math.random() * 34 - i * 2, at, 0.04);
-        mouth.frequency.setTargetAtTime(420 + Math.random() * 800, at, 0.03);
-        g.gain.setTargetAtTime(0.9, at, 0.02);
-        g.gain.setTargetAtTime(0.03, at + len * 0.7, 0.04);
-        at += len + (Math.random() < 0.2 ? 0.22 : 0.02);
-      }
-      g.gain.setTargetAtTime(0.0001, at, 0.05);
-      o.connect(mouth).connect(g).connect(v.out);
-      v.run(o, t, at + 0.3);
-    }
-  }
-  private pipe(v: ReturnType<Rack["voice"]>, f: number, at: number, len: number) {
-    for (const [ratio, level] of [[1, 0.5], [2, 0.25], [3, 0.12]] as const) {
-      const o = this.ac.createOscillator();
-      o.frequency.value = f * ratio;
-      const g = this.ac.createGain();
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(level, at + 0.02);
-      g.gain.setValueAtTime(level, at + len);
-      g.gain.linearRampToValueAtTime(0, at + len + 0.05);
-      o.connect(g).connect(v.out);
-      v.run(o, at, at + len + 0.07);
-    }
+    if (d === "drums") this.rack.sample("drums", 0.045, -0.45);
+    else shout(this.rack, "swell", 0.4);
   }
 
   /** Fades out, then lets go of every node and calls `done`. A stopped clock would never end the fade, so then it is at once. */
@@ -412,10 +287,10 @@ export class StadiumBed {
       done();
     };
     const at = fade > 0 && this.ac.state === "running" ? t + fade : t;
-    if (at > t) this.sources[0].onended = gone;
+    if (at > t && this.sources[0]) this.sources[0].onended = gone;
     this.rack.stop(at);
     for (const s of this.sources) s.stop(at);
-    if (at <= t) gone();
+    if (at <= t || !this.sources[0]) gone();
   }
 }
 
@@ -432,6 +307,8 @@ export class StadiumSound {
   private field: { voice: SfxBed; rack: Rack } | null = null;
   private bed: StadiumBed | null = null;
   private weather: Weather | null = null;
+  /** The context whose recordings have arrived. */
+  private loaded: BaseAudioContext | null = null;
   private off: Array<() => void> = [];
   private scene: Scene | null = null;
   private near = 1;
@@ -480,6 +357,15 @@ export class StadiumSound {
     const want = this.weather !== null && this.level !== "off" && !document.hidden && isSfxEnabled() && !isMuted() && getVolume() > 0;
     if (!want) return this.silence(document.hidden ? 0.15 : 0.6);
     if (this.bed) return;
+    const ac = getSfxContext();
+    if (ac && this.loaded !== ac) {
+      // The recordings first; whoever is still in the ground when they arrive hears them.
+      void loadClips(ac).then(() => {
+        this.loaded = ac;
+        this.sync();
+      });
+      return;
+    }
     // Null until the browser has unlocked audio; the context's own event brings us back here.
     const k = this.level === "low" ? 0.45 : 1;
     const voice = openSfxBed(k);
