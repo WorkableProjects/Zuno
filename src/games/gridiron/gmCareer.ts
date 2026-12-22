@@ -466,8 +466,8 @@ export const gameSeed = (c: Career, g: ScheduledGame) => hashSeed(c.seed, c.year
 /** Applies a finished game: stats, injuries, fatigue, morale. */
 export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   const userInvolved = g.home === c.userTeam || g.away === c.userTeam;
-  // Keep saves small: full highlights only for your games.
-  g.result = userInvolved ? result : { ...result, highlights: result.highlights.slice(-3), players: {}, log: result.log.slice(-12) };
+  // Keep saves small: full highlights only for your games, player lines for those and the playoffs.
+  g.result = userInvolved ? result : { ...result, highlights: result.highlights.slice(-3), players: g.round ? result.players : {}, log: result.log.slice(-12) };
   for (const k in result.players) {
     const id = Number(k);
     const s = (c.seasonStats[id] ??= emptyStats());

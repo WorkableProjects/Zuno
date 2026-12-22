@@ -6,12 +6,15 @@
 import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
 import { clockText, finishGame, type GameState, type PlayRecord } from "../gmEngine";
 import { CONF_NAMES, computeStandings, DIV_NAMES, divisionOrder, playoffSeeds, recordText, starters, teamRating } from "../gmLeague";
+import { heightOf, weightOf } from "../gmPhysique";
 import { ovr, shortName } from "../gmPlayers";
 import type { AttrKey, Career, DepthSlot, Player, PlayScript, ScheduledGame, Standing, Team } from "../gmTypes";
 import type { BugEvent } from "./bugEvents";
 import type { Seen } from "./bugState";
 import { RANK, type NewItem } from "./eventQueue";
+import type { Man } from "../field3d/ceremonyPlan";
 import type { LeagueScore } from "./league";
+import { party, podium, showMs, STARS, walkout } from "./playoffShow";
 import type { Level } from "./settings";
 import { ordinal, plural, spotText } from "./situation";
 import { airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
@@ -62,7 +65,12 @@ export type Segment =
   | (Base & { kind: "overtime"; lane: "show"; rules: string[]; timeouts: number })
   | (Base & { kind: "final-player"; lane: "show"; player: PlayerRef; stats: Array<[string, string]>; season: string; plays: string[] })
   | (Base & { kind: "standings"; lane: "show"; title: string; lines: string[]; rows: Array<{ teamId: number; abbr: string; name: string; record: string; side: 0 | 1 | null }> })
-  | (Base & { kind: "champions"; lane: "show"; side: 0 | 1; score: string; mvp: PlayerRef | null })
+  // Playoff ceremonies. The 3D field plays them; the flat view and reduced motion show the board each one carries.
+  | (Base & { kind: "walkout"; lane: "show"; side: 0 | 1; names: Array<{ id: number; num: number; first: string; last: string; pos: string; rating: number }>; bodies: Man[]; card: SegmentOf<"lineup"> })
+  | (Base & { kind: "coin"; lane: "show"; toss: SegmentOf<"toss">; bodies: [Man[], Man[]] })
+  | (Base & { kind: "halfshow"; lane: "show" })
+  | (Base & { kind: "podium"; lane: "show"; side: 0 | 1; score: string; bowl: boolean; title: string; mvp: PlayerRef | null; bodies: Man[] })
+  | (Base & { kind: "mvp"; lane: "show"; card: SegmentOf<"final-player">; bodies: Man[] })
   | (Base & { kind: "player"; lane: "card"; player: PlayerRef; note: string })
   | (Base & { kind: "drive"; lane: "card"; drive: DriveNow; text: string; dir: 1 | -1 })
   | (Base & { kind: "matchup"; lane: "card"; off: PlayerRef; def: PlayerRef; caught: Rate; yards: number })
@@ -194,14 +202,27 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const out: NewItem<OnAir>[] = [];
   if (bowl) out.push(item({ kind: "trophy", lane: "show", say: `${theme.name}. The trophy is in the building.` }, shorten(level, 5200, 3600)));
   out.push(item(open, shorten(level, 5200, 3800)));
-  if (level !== "full") return out;
+  const stars = game.round ? STARS[game.round] : 0;
+  if (level !== "full") {
+    // The Zuno Bowl keeps its walkouts even in the short broadcast.
+    if (bowl) out.push(item(walkout(s, 1, 1, lineup(s, 1)), showMs("walkout", 1)), item(walkout(s, 0, 1, lineup(s, 0)), showMs("walkout", 1)));
+    return out;
+  }
   const lines = stakes(s);
   const rate = (t: Team): Rating => teamRating(t, s.c.players);
   if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 5600));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
-  out.push(item(lineup(s, 1), 5200), item(lineup(s, 0), 5200));
   const t = toss(s, v, v.openingKick, false);
-  out.push(item(t, 5000));
+  if (!game.round) {
+    out.push(item(lineup(s, 1), 5200), item(lineup(s, 0), 5200), item(t, 5000));
+    return out;
+  }
+  // Wild Card weekend belongs to the home crowd. From the Divisional round on, both teams come out of the tunnel.
+  out.push(game.round === "WC" ? item(lineup(s, 1), 5200) : item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)));
+  out.push(item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)));
+  const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];
+  t.captains.forEach((list, x) => list.forEach((p, n) => { const q = s.c.players[p.id]; if (q) caps[x][n] = { num: q.num, heightIn: heightOf(q), weightLb: weightOf(q) }; }));
+  out.push(item({ kind: "coin", lane: "show", toss: t, bodies: caps, say: t.say }, showMs("coin")));
   return out;
 }
 
@@ -522,6 +543,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
     item({ kind: "half-score", lane: "show", scores: lineScore(v, 4), total: seen.score, plays: plays.slice(-7), say: `Halftime. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}.` }, shorten(level, 5800, 4600)),
     item({ kind: "team-stats", lane: "show", title: "First half", rows: teamRows(v), say: `Total yards: ${v.teams[1].name} ${v.team[1].totalYds}, ${v.teams[0].name} ${v.team[0].totalYds}.` }, shorten(level, 6200, 4400)),
   ];
+  if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: "The Zuno Bowl halftime show." }, showMs("halfshow")));
   if (level !== "full") return out;
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
@@ -573,14 +595,16 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
   const winner: 0 | 1 | null = h > a ? 0 : a > h ? 1 : null;
   const out: NewItem<OnAir>[] = [];
   const mvpRef = mvp !== null ? playerRef(v, mvp) : null;
-  if (game.round === "BOWL" && winner !== null) out.push(item({ kind: "champions", lane: "show", side: winner, score: `${Math.max(h, a)}-${Math.min(h, a)}`, mvp: mvpRef, say: `The ${s.teams[winner].city} ${s.teams[winner].name} are champions.` }, shorten(level, 8000, 5000)));
+  const bowl = game.round === "BOWL";
+  if ((bowl || (game.round === "CONF" && level === "full")) && winner !== null) out.push(item(podium(s, winner, `${Math.max(h, a)}-${Math.min(h, a)}`, mvpRef), shorten(level, showMs("podium"), 6500)));
   if (mvp !== null && mvpRef && v.stats[mvp]) {
     const x = v.stats[mvp];
     const p = v.players[mvp];
     const all: Array<[string, number]> = [["Passing yards", x.pYds], ["Touchdowns", x.pTd + x.rTd + x.recTd + x.defTd], ["Rushing yards", x.rYds], ["Receiving yards", x.recYds], ["Catches", x.rec], ["Sacks", x.sck], ["Interceptions", x.dInt], ["Tackles", x.tkl], ["Field goals", x.fgm], ["Forced fumbles", x.ff]];
     const plays = bestPlays(v, 40).filter((r) => [...r.spec.offPlayers, ...r.spec.defPlayers].some((q, i) => q.id === mvp && [r.spec.outcome.targetIdx, r.spec.outcome.carrierIdx].includes(i) && i < 11) || r.spec.defPlayers[r.spec.outcome.defenderIdx ?? -1]?.id === mvp || (r.spec.offPlayers[0]?.id === mvp && r.spec.outcome.kind === "complete")).slice(0, 2);
     const before = c.seasonStats[mvp];
-    out.push(item({ kind: "final-player", lane: "show", player: { ...mvpRef, name: `${p.first} ${p.last}` }, stats: all.filter(([, n]) => n > 0).slice(0, 4).map(([l, n]) => [l, String(n)]), season: before && !game.round ? lineOf({ ...before }) : "", plays: plays.map(howText), say: `Player of the game: ${p.first} ${p.last}. ${mvpRef.line}.` }, shorten(level, 6400, 4600)));
+    const card: SegmentOf<"final-player"> = { kind: "final-player", lane: "show", player: { ...mvpRef, name: `${p.first} ${p.last}` }, stats: all.filter(([, n]) => n > 0).slice(0, 4).map(([l, n]) => [l, String(n)]), season: before && !game.round ? lineOf({ ...before }) : "", plays: plays.map(howText), say: `Player of the game: ${p.first} ${p.last}. ${mvpRef.line}.` };
+    out.push(bowl && s.c.players[mvp] ? item({ kind: "mvp", lane: "show", card, bodies: [{ num: p.num, heightIn: heightOf(s.c.players[mvp]), weightLb: weightOf(s.c.players[mvp]) }], say: `Most valuable player: ${p.first} ${p.last}. ${mvpRef.line}.` }, shorten(level, showMs("mvp"), 4600)) : item(card, shorten(level, 6400, 4600)));
   }
   if (level === "full") {
     out.push(item({ kind: "team-stats", lane: "show", title: "Final stats", rows: teamRows(v), say: "Final team stats." }, 5400));

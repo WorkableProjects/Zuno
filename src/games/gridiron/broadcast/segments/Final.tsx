@@ -1,8 +1,6 @@
 import { TeamLogo } from "../../screens/ui";
 import type { SegmentOf } from "../director";
-import { Trophy } from "../marks";
 import { panelVars } from "../Scorebug";
-import { Confetti } from "../WipeArt";
 import { Board, i, type Stage } from "./parts";
 
 export function FinalPlayer({ s, d }: { s: Stage; d: SegmentOf<"final-player"> }) {
@@ -38,17 +36,5 @@ export function StandingsAfter({ s, d }: { s: Stage; d: SegmentOf<"standings"> }
         </ol>
       )}
     </Board>
-  );
-}
-
-export function Champions({ s, d }: { s: Stage; d: SegmentOf<"champions"> }) {
-  const t = s.teams[d.side];
-  return (
-    <div className="bd bd-champ" style={panelVars(s.colors[d.side])}>
-      <span className="ch-crest"><TeamLogo team={t} size={640} /></span>
-      <Trophy className="ch-cup" />
-      <div className="ch-words"><small>Zuno Bowl champions</small><span>{t.city}</span><strong>{t.name}</strong><em>{d.score}</em>{d.mvp && <span className="ch-mvp">{d.mvp.name}, player of the game. {d.mvp.line}</span>}</div>
-      <Confetti colors={t.colors} />
-    </div>
   );
 }

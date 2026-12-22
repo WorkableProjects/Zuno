@@ -357,7 +357,7 @@ export async function rebuildIndex(): Promise<SlotInfo[]> {
 /** A smaller copy for export: drops per-game box scores and highlights. */
 export function exportableCareer(c: Career): Career {
   const copy = JSON.parse(JSON.stringify(c)) as SavedCareer;
-  for (const g of copy.schedule) if (g.result) g.result = { ...g.result, players: g.home === c.userTeam || g.away === c.userTeam ? g.result.players : {}, highlights: [] };
+  for (const g of copy.schedule) if (g.result) g.result = { ...g.result, players: g.round || g.home === c.userTeam || g.away === c.userTeam ? g.result.players : {}, highlights: [] };
   copy.inbox = copy.inbox.slice(0, 20);
   copy.log = copy.log.slice(-50);
   copy.saveVersion = GRIDIRON_SAVE_VERSION;

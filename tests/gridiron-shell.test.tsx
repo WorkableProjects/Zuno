@@ -123,7 +123,7 @@ describe("motion", () => {
 
 describe("navigation", () => {
   it("tabs stop at both ends, with God Mode conditional", () => {
-    expect(SECTIONS.map(([, l]) => l)).toEqual(["Gameday", "Week", "Roster", "League", "Coach", "God"]);
+    expect(SECTIONS.map(([, l]) => l)).toEqual(["Gameday", "Playoffs", "Week", "Roster", "League", "Coach", "God"]);
     expect([stepSection("gameday", -1), stepSection("gameday", 1), stepSection("coach", 1)]).toEqual(["gameday", "week", "coach"]);
     expect([stepSection("coach", 1, true), stepSection("god", 1, true), stepSection("god", -1, true)]).toEqual(["god", "god", "coach"]);
   });

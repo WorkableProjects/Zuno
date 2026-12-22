@@ -133,7 +133,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
           <PlayField {...f.field} />
         </div>
 
-        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} clear={clearSide(ballX)} onSkip={f.skipShow} />
+        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
         {userSide !== null && (
           <button

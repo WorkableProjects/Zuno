@@ -13,6 +13,8 @@ import { FieldStage } from "./stage";
 import type { Mark } from "./marks";
 import type { Situation } from "./turf";
 import { settle, type Weather } from "./weather";
+import { bowlArt, Ceremony } from "./ceremony";
+import type { ShowCue, ShowRound } from "./ceremonyPlan";
 
 export interface Field3DProps {
   film: Film | null;
@@ -31,6 +33,9 @@ export interface Field3DProps {
   waiting?: boolean;
   /** Holiday or championship paint. */
   paint?: { ornament: Ornament; colour: string };
+  /** What the ground is dressed for, and the ceremony on the field right now. */
+  round?: ShowRound;
+  show?: ShowCue | null;
   /** Routes on the grass before the snap. */
   routes: boolean;
   /** Down, distance and lines, or null between plays. */
@@ -76,6 +81,7 @@ export function Field3D(p: Field3DProps) {
   props.current = p;
   const stage = useRef<FieldStage | null>(null);
   const player = useRef<FilmPlayer | null>(null);
+  const ceremony = useRef<Ceremony | null>(null);
   const [ready, setReady] = useState(false);
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false });
@@ -96,7 +102,10 @@ export function Field3D(p: Field3DProps) {
     if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
     loadModels().then(([man, ball]) => {
       if (gone) return;
-      player.current = new FilmPlayer(s, man, ball, [{ ...kitOf(o.home.colors, false), crest: o.home }, { ...kitOf(o.away.colors, true), crest: o.away }], [`h${o.home.id}`, `a${o.away.id}`]);
+      const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...kitOf(o.home.colors, false), crest: o.home }, { ...kitOf(o.away.colors, true), crest: o.away }];
+      const keys: [string, string] = [`h${o.home.id}`, `a${o.away.id}`];
+      player.current = new FilmPlayer(s, man, ball, looks, keys);
+      ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);
       props.current.onReady?.();
     }, () => !gone && props.current.onLost?.(run.current.t));
@@ -109,6 +118,8 @@ export function Field3D(p: Field3DProps) {
     return () => {
       gone = true;
       s.renderer.setAnimationLoop(null);
+      ceremony.current?.dispose();
+      ceremony.current = null;
       player.current?.dispose();
       player.current = null;
       s.dispose();
@@ -120,14 +131,39 @@ export function Field3D(p: Field3DProps) {
 
   const [ornament, colour] = [p.paint?.ornament ?? "none", p.paint?.colour ?? ""];
   useEffect(() => {
-    stage.current?.turf.setMark(ornamentArt(ornament, colour), "twenties");
+    // The Zuno Bowl belongs to nobody, so its own mark takes the place of the home crest.
+    if (ornament === "trophy") stage.current?.turf.setMark(bowlArt(colour), "midfield");
+    else stage.current?.turf.setMark(ornamentArt(ornament, colour), "twenties");
   }, [ornament, colour, ready]);
+  useEffect(() => {
+    if (ready) ceremony.current?.dressFor(p.round ?? null);
+  }, [p.round, ready]);
+  useEffect(() => {
+    const x = ceremony.current;
+    if (!ready || !x || !p.show) return;
+    player.current?.show(false);
+    stage.current?.setSituation(null);
+    x.play(p.show);
+    return () => {
+      x.clear();
+      player.current?.show(true);
+      const { situation, offense, home, away } = props.current;
+      stage.current?.setSituation(situation ? { ...situation, color: (offense === 0 ? home : away).colors[0] } : null);
+    };
+    // A cue is played once. Its key says when there is a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, p.show?.key]);
 
   const frame = (dt: number) => {
     const s = stage.current;
     const f = player.current;
     const q = props.current;
     if (!s) return;
+    if (ceremony.current?.active) {
+      const step = q.paused ? 0 : dt;
+      s.render(ceremony.current.update(step), step);
+      return;
+    }
     const r = run.current;
     if (f?.film) {
       if (!q.paused && !r.ended) {
