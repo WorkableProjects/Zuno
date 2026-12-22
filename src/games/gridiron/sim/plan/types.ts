@@ -22,8 +22,8 @@ export interface Motion {
 export type OffJob =
   /** Take the snap, set up at `depth` yards behind the line, read and throw. `roll` moves the launch point that way. */
   | { do: "pass"; depth: number; roll?: -1 | 1 }
-  /** Run through these points, absolute in the play's frame. `sit` stops at the last one instead of running on. */
-  | { do: "route"; pts: Pt[]; sit?: boolean; role?: "primary" | "clear" | "checkdown" | "screen"; delay?: number }
+  /** Run through these points, absolute in the play's frame. `sit` stops at the last one instead of running on. `vs` swaps in another path once he sees man or zone (see `readOptions`). */
+  | { do: "route"; pts: Pt[]; sit?: boolean; role?: "primary" | "clear" | "checkdown" | "screen"; delay?: number; vs?: { man?: Pt[]; zone?: Pt[] } }
   /** `pass`: protect. `run`: drive the man in the way toward `to`. `pull`/`lead`: go through `to` first, then hit the first man. */
   | { do: "block"; style: "pass" | "run" | "pull" | "lead" | "screen" | "stalk"; to?: Pt; then?: Pt[] }
   /** Carry the ball (after an exchange, or from the snap) through these points, then read the defense. */
@@ -71,6 +71,8 @@ export interface PlayPlan {
   /** Set for plays from the trick section: how much it leans on surprise, 0 to 1. */
   trick?: number;
   side: -1 | 1;
+  /** How fast the offense gets to the line for it. */
+  tempo?: "hurry" | "normal" | "slow";
 }
 
 export type DefRole = "DE" | "DT" | "NT" | "EDGE" | "LB" | "CB" | "NB" | "FS" | "SS";
@@ -92,6 +94,8 @@ export interface DefPlan {
   call: string;
   shell: string;
   players: DefPlanPlayer[];
+  /** The look a hand-drawn defense was set up against, so it can be moved to fit another one. */
+  against?: { formation: string; personnel: string; side: -1 | 1 };
 }
 
 export interface PlanIssue {
@@ -99,4 +103,6 @@ export interface PlanIssue {
   who?: number;
   message: string;
   fix?: string;
+  /** What kind of problem it is, for tools that offer to repair it. */
+  code?: string;
 }
