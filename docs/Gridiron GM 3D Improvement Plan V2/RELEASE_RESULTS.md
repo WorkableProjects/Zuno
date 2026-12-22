@@ -8,11 +8,11 @@ Sampled from partial and full games run through the real engine and the physics 
 
 | Number | Real football | Measured while tuning |
 |---|---|---|
-| Completions | 64% | 61 to 64% |
+| Completions | 64% | 58 to 64% |
 | Interceptions | 2.3% of attempts | 2 to 3% |
-| Yards per attempt | 7.0 | 7 to 9 |
-| Yards per carry | 4.3 | 3.7 to 4.3 |
-| Sacks | 6.5% | about 1 to 2%: **too low, being tuned** |
+| Yards per attempt | 7.0 | 6 to 9 |
+| Yards per carry | 4.3 | 3.7 to 4.7 |
+| Sacks | 6.5% | about 1 to 2%: **still too low** |
 
 Samples are 200 to 450 plays, so treat each figure as a range.
 
