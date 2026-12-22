@@ -119,7 +119,23 @@ export interface Player {
   career: Array<{ year: number; teamId: number; stats: StatLine }>;
   awards: string[];
   retired?: boolean;
+  /** 6.0: size. Absent on older saves; read it through heightOf / weightOf in gmPhysique. */
+  heightIn?: number;
+  weightLb?: number;
+  /** 6.0: ability ids (see sim/abilities). Every player has at least a trait. */
+  abilities?: string[];
+  /** 6.0: what he cares about most, and how he is as a person. */
+  focus?: Focus;
+  persona?: Persona[];
+  captain?: boolean;
+  /** 6.0: wear from hits, 0 (fresh) to 100, carried across weeks. */
+  wear?: number;
+  /** 6.0: development points waiting to be spent. */
+  growth?: number;
 }
+
+export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
+export type Persona = "Leader" | "Quiet" | "Fiery" | "Loyal" | "Mercenary" | "Showman" | "Grinder" | "Homebody" | "Mentor" | "Short fuse";
 
 export type OffScheme = "West Coast" | "Air Raid" | "Power Run" | "Spread" | "Pro-Style";
 export type DefBase = "4-3" | "3-4";
@@ -267,6 +283,8 @@ export interface PlaySpec {
   playName?: string;
   /** Where across the field the ball was snapped, yards, in the offense's own frame (see nextBallY). */
   ballY?: number;
+  /** 6.0: who coordinated what and why, for the picker, commentary and tests. */
+  why?: { off?: string; def?: string };
   /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
   filmed?: PlayOutcome;
 }
@@ -421,5 +439,7 @@ export interface Career {
   negotiations?: Record<number, Negotiation>;
   /** 5.0: recaps of finished seasons, newest last. */
   recaps?: SeasonRecap[];
+  /** 6.0: living-league state, owned by gmLiving. */
+  living?: import("./gmLiving").LivingState;
   updatedAt: number;
 }
