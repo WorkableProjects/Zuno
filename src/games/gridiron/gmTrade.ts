@@ -217,7 +217,7 @@ export function analyzeTrade(c: Career, otherTeam: number, give: TradeSide, get:
   const issues = validateTrade(c, otherTeam, give, get);
   const g = sideValue(c, give);
   const r = sideValue(c, get);
-  const required = acceptThreshold(r.total);
+  const required = acceptThreshold(r.total) * (c.rules?.tradeDifficulty ?? 1);
   const shortfall = Math.max(0, required - g.total);
   const hasTeam = !!c.teams[otherTeam] && otherTeam !== c.userTeam;
   const user = snapshotAfter(c, c.userTeam, give, get);

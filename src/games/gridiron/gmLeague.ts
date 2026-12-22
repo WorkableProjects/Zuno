@@ -231,7 +231,7 @@ const divTeams = (teams: Team[], conf: number, div: number) => teams.filter((t) 
  * 17-game schedule from the divisional formula, then laid into 18 weeks with byes in weeks 5-12.
  * `year` rotates the opposing divisions; `lastPlace` maps teamId -> division finish (0-3) for the place-based games.
  */
-export function buildSchedule(teams: Team[], year: number, seed: number, place?: Record<number, number>): ScheduledGame[] {
+export function buildSchedule(teams: Team[], year: number, seed: number, place?: Record<number, number>, seasonLength = 18): ScheduledGame[] {
   const finish = (t: Team) => place?.[t.id] ?? divTeams(teams, t.conf, t.div).indexOf(t);
   const pairs: Array<[number, number]> = [];
   const add = (a: number, b: number) => pairs.push([a, b]);
@@ -283,10 +283,25 @@ export function buildSchedule(teams: Team[], year: number, seed: number, place?:
     }
   }
 
+  // Shorter seasons keep the full 17-game pair pool but use only the requested number of games per club.
+  const targetGames = seasonLength === 18 ? 17 : Math.max(13, seasonLength - 1);
+  if (targetGames < 17) {
+    const r = rngFor(seed, "season-length", year);
+    const selected: Array<[number, number]> = [];
+    const degree = new Array(teams.length).fill(0);
+    for (const pair of shuffle(r, pairs.slice())) {
+      if (degree[pair[0]] >= targetGames || degree[pair[1]] >= targetGames) continue;
+      selected.push(pair);
+      degree[pair[0]]++;
+      degree[pair[1]]++;
+    }
+    pairs.length = 0;
+    pairs.push(...selected);
+  }
   // Lay out into weeks.
   for (let attempt = 0; attempt < 400; attempt++) {
     const r = rngFor(seed, "sched", year, attempt);
-    const weeks = layWeeks(r, pairs, teams.length);
+    const weeks = layWeeks(r, pairs, teams.length, seasonLength);
     if (weeks) {
       const out: ScheduledGame[] = [];
       let id = year * 1000;
@@ -297,13 +312,13 @@ export function buildSchedule(teams: Team[], year: number, seed: number, place?:
   throw new Error("Could not build a schedule");
 }
 
-function layWeeks(r: Rng, pairs: Array<[number, number]>, n: number): Array<Array<[number, number]>> | null {
+function layWeeks(r: Rng, pairs: Array<[number, number]>, n: number, seasonLength = 18): Array<Array<[number, number]>> | null {
   const remaining = shuffle(r, pairs.slice());
   const byeWeeks = shuffle(r, Array.from({ length: n }, (_, i) => i));
   const byeOf = new Map<number, number>(); // team -> week index (4..11)
   byeWeeks.forEach((t, i) => byeOf.set(t, 4 + Math.floor(i / 4)));
   const weeks: Array<Array<[number, number]>> = [];
-  for (let w = 0; w < 18; w++) {
+  for (let w = 0; w < seasonLength; w++) {
     const playing = Array.from({ length: n }, (_, i) => i).filter((t) => byeOf.get(t) !== w);
     const matching = findMatching(r, playing, remaining, w);
     if (!matching) return null;
