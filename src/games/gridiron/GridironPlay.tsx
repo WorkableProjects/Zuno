@@ -358,7 +358,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "staff": return <StaffRoom />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
       case "rules": return <RulesScreen />;
-      case "god": return <GodScreen />;
+      case "god": return <GodScreen key={arg} player={arg ? Number(arg) : undefined} />;
       default: return <Gameday onLook={setLook} />;
     }
   };

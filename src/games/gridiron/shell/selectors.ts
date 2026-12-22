@@ -16,7 +16,8 @@ export const ROUND_NAME: Record<NonNullable<ScheduledGame["round"]>, string> = {
 export const roundLabel = (g: ScheduledGame) => (g.round ? ROUND_NAME[g.round] : `Week ${g.week}`);
 export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-export const cash = (m: number) => `${m < 0 ? "-" : ""}$${Math.abs(m).toFixed(1)}M`;
+/** A team without a salary cap has 10,000 to spend, which is not a figure worth printing. */
+export const cash = (m: number) => m >= 9000 ? "No limit" : `${m < 0 ? "-" : ""}$${Math.abs(m).toFixed(1)}M`;
 export const isOffseason = (c: Career) => OFFSEASON.includes(c.phase);
 
 /** Standings are asked for by many parts of one screen, so the last answer is kept until a result changes. */
@@ -365,7 +366,7 @@ export function railItems(c: Career): RailItem[] {
     { id: "squad", label: "Roster", icon: "roster", note: `${k.active} of ${rosterLimit(c)} active` },
     { id: "contracts", label: "Contracts", icon: "contract", note: out.length ? `${out.length === 1 ? out[0].last : `${out.length} players`} holding out` : `${plural(expiring, "deal")} expiring`, alert: out.length > 0 },
     { id: "depth:list", label: "Depth chart", icon: "depth", note: "Order every position" },
-    { id: "contracts:cap", label: "Cap", icon: "cap", note: `${cash(capSpace(c, t.id))} free`, alert: capSpace(c, t.id) < 0 },
+    { id: "contracts:cap", label: "Cap", icon: "cap", note: capSpace(c, t.id) >= 9000 ? "No limit" : `${cash(capSpace(c, t.id))} free`, alert: capSpace(c, t.id) < 0 },
     { id: "injuries", label: "Injuries", icon: "injury", note: hurt ? `${hurt} hurt` : "Everyone is healthy", alert: hurt > 0 },
     { id: "trades", label: "Trade", icon: "trade", note: c.offers.length ? `${plural(c.offers.length, "offer")} waiting` : c.phase === "regular" ? `Open until week ${TRADE_DEADLINE_WEEK}` : "Open", alert: c.offers.length > 0, locked: tradeWindowOpen(c) ? undefined : c.phase === "playoffs" ? "Closed during the playoffs" : `Trade deadline passed in week ${TRADE_DEADLINE_WEEK}` },
     { id: "fa", label: "Free agency", icon: "sign", note: `${freeAgents(c).length} available` },

@@ -327,7 +327,7 @@ button.gx-club:hover span, .gx-name:hover { text-decoration: underline; text-und
   .gx-sub button { height: 44px; }
   .gx-hints { display: none; }
   .gx-tabs.is-phone { display: block; background: var(--ink); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .gx-tabs.is-phone .gx-tabs-row { display: grid; grid-template-columns: repeat(5, 1fr); }
+  .gx-tabs.is-phone .gx-tabs-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .gx-tabs.is-phone button { height: 58px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 17px; }
   .gx-tabs.is-phone .gx-tab-slab { top: 5px; bottom: 5px; }
   .gx-tabs.is-phone em { right: 14px; top: 6px; }

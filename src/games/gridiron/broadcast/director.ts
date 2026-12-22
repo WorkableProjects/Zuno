@@ -303,7 +303,8 @@ function ideas(a: After): Idea[] {
   const o = rec.spec.outcome;
   const list: Idea[] = [];
   const i = v.plays.length - 1;
-  const own = (id: number | undefined) => id !== undefined && v.stats[id] !== undefined;
+  /** He is in the box score with something worth a line. */
+  const own = (id: number | undefined) => id !== undefined && v.stats[id] !== undefined && playerRef(v, id).line !== "";
 
   for (const inj of v.injuries) {
     const p = v.players[inj.playerId];

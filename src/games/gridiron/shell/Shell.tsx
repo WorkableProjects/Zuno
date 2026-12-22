@@ -309,7 +309,7 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
     const r = applyEdit(c, { op: "god.mode", on });
     if (!r.ok) return;
     become(c, r.career);
-    update(on ? "God Mode enabled" : "God Mode disabled");
+    update(on ? "God Mode is on." : "God Mode is off.");
     setGodConfirm(false);
   };
   return (
@@ -322,11 +322,11 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
         <button type="button" onClick={() => { onClose(); navigate("rules"); }}><Settings size={20} aria-hidden="true" /><span><b>Rules and options</b>Presets, game rules and season settings</span></button>
         {c.god?.on
           ? <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn off God Mode</b>The save keeps its God Mode mark</span></button>
-          : <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>{c.god ? "Enable God Mode" : "Enable God Mode"}</b>Allow direct edits to this career</span></button>}
+          : <button type="button" onClick={() => setGodConfirm(true)}><Settings size={20} aria-hidden="true" /><span><b>Turn on God Mode</b>Edit any player, team or result</span></button>}
         <button type="button" onClick={act(save.quit)}><LogOut size={20} aria-hidden="true" /><span><b>Quit to Zuno</b>Back to the game library</span></button>
       </div>
-      {godConfirm && <Ask label="Confirm God Mode" bad={!c.god?.on} yes={c.god?.on ? "Turn off" : "Enable"} onNo={() => setGodConfirm(false)} onYes={() => toggleGod(!c.god?.on)}>
-        <p>{c.god?.on ? "Hide the God Mode tools? The save remains permanently marked." : "Enable direct career editing? This save will be permanently marked as a God Mode career."}</p>
+      {godConfirm && <Ask label="Confirm God Mode" bad={!c.god?.on} yes={c.god?.on ? "Turn off" : "Turn on"} onNo={() => setGodConfirm(false)} onYes={() => toggleGod(!c.god?.on)}>
+        <p>{c.god?.on ? "The God tab goes away. Your edits stay, and so does the God Mode mark on this save." : "You can edit every player, team, contract and result in this career. The save is marked God Mode for good."}</p>
       </Ask>}
       <label className="gx-check"><input type="checkbox" role="switch" checked={still} onChange={(e) => setStill(e.target.checked)} /> Still backdrop</label>
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
