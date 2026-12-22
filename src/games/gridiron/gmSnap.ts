@@ -1,0 +1,96 @@
+/**
+ * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
+ * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
+ */
+import { conditions } from "./broadcast/themes";
+import { heightOf, weightOf } from "./gmPhysique";
+import { hashSeed } from "./gmRandom";
+import type { GameState, PlayRecord } from "./gmEngine";
+import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
+import { effectsFor, type Situation } from "./sim/abilities/effects";
+import { rate } from "./sim/fast/lineups";
+import { buildDefense, buildPlan, fitToField } from "./sim/plan/build";
+import { buildKick } from "./sim/plan/kicks";
+import type { DefPlan, PlayPlan } from "./sim/plan/types";
+import type { Conditions, KickKind, PlayInput, RatingKey, SimPlayer } from "./sim/play/football";
+
+const KEYS: AttrKey[] = ["spd", "str", "agi", "awr", "cat", "rte", "thp", "tas", "tam", "tad", "rbk", "pbk", "prs", "tak", "mcv", "zcv", "bcv", "kpw", "kac"];
+
+/** Wind, rain and snow for this game, in the same numbers the picture uses. Wind points where the air goes, in field coordinates. */
+export function airOf(sky: Sky, seed: number, week: number): Conditions {
+  const c = conditions(sky, seed, week);
+  if (!c.wind) return { wind: [0, 0, 0], wet: 0, snow: 0 };
+  const speed = c.wind.mph * 0.447;
+  // Eight points of the compass are plenty, and need no trigonometry.
+  const d = Math.floor(((c.wind.deg % 360) / 360) * 8);
+  const h = Math.SQRT1_2;
+  const [x, z] = [[1, 0], [h, h], [0, 1], [-h, h], [-1, 0], [-h, -h], [0, -1], [h, -h]][d];
+  const roll = hashSeed(seed, "air") / 4294967296;
+  return { wind: [x * speed, 0, z * speed], wet: sky === "Rain" ? 0.6 + 0.35 * roll : sky === "Snow" ? 0.35 : 0, snow: sky === "Snow" ? 0.5 + 0.4 * roll : 0 };
+}
+
+const roleList = (pkg: string, base: string): string[] => {
+  const lb = pkg === "Nickel" ? 2 : pkg === "Dime" ? 1 : 3;
+  const cb = pkg === "Nickel" ? 3 : pkg === "Dime" ? 4 : 2;
+  return ["DL", "DL", "DL", base === "3-4" ? "EDGE" : "DL", ...Array<string>(lb).fill("LB"), ...Array.from({ length: cb }, (_, i) => (i < 2 ? "CB" : "NB")), "FS", "SS"];
+};
+
+/** The moments abilities care about, known before the snap. The rest (pressure, contact) are felt inside the play. */
+export function momentOf(g: GameState, spec: PlaySpec, offense: boolean): Situation {
+  const side = spec.offTeam === g.home.id ? 0 : 1;
+  const mine = offense ? side : 1 - side;
+  const lead = g.score[mine] - g.score[1 - mine];
+  const toGo = spec.firstDownAt - spec.los;
+  return {
+    deep: spec.off?.type === "deep", shortYardage: toGo <= 2, redZone: spec.los >= 80, thirdDown: g.down >= 3, fourthQuarter: g.quarter >= 4, trailing: lead < 0,
+    badWeather: g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind", playAction: spec.off?.type === "playaction",
+    // Worked into the body as sustained traits: they only show when the situation comes up.
+    pressured: true, clean: true, onTheRun: true, contact: true, openField: true,
+  };
+}
+
+export interface SnapPlan {
+  input: PlayInput;
+  plan: PlayPlan;
+  def: DefPlan;
+  /** The offense goes toward the left end zone. */
+  turn: boolean;
+}
+
+/** `spec` is the snap the engine is about to play: who, where, which calls. */
+export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers: Record<number, string | null> = {}): SnapPlan | null {
+  const side: 0 | 1 = spec.offTeam === g.home.id ? 0 : 1;
+  const other: 0 | 1 = side === 0 ? 1 : 0;
+  const make = (id: number, s: 0 | 1, moment: Situation): SimPlayer => {
+    const p: Player | undefined = g.players[id];
+    const fatigue = g.fatigue[id] ?? 0;
+    const r = {} as Record<RatingKey, number>;
+    for (const k of KEYS) r[k] = rate(g, p, k, s);
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx: effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null), tired: Math.min(1, fatigue / 75) };
+  };
+  const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
+  const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
+  if (off.length !== 11 || dfn.length !== 11) return null;
+  const air = airOf(g.weather, g.seed, week);
+  // Everything is simulated from the offense's side; wind has to turn with it.
+  const weather: Conditions = spec.dir > 0 ? air : { ...air, wind: [-air.wind[0], 0, -air.wind[2]] };
+  const ballY = spec.ballY ?? 160 / 6;
+  const base = { seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather };
+  const kind = spec.special;
+  if (kind && kind !== "twopoint") {
+    const k = buildKick(kind as KickKind, spec.seed % 2 ? 1 : -1);
+    return { input: { ...base, plan: k.plan, def: k.def, special: kind as KickKind }, plan: k.plan, def: k.def, turn: spec.dir < 0 };
+  }
+  if (!spec.off || !spec.def) return null;
+  const drawn = (spec.off as { routes?: Parameters<typeof buildPlan>[1] }).routes;
+  const plan = fitToField(buildPlan(spec.off, drawn), ballY);
+  let a = (spec.seed ^ 0x2545f491) >>> 0;
+  const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const t = other === 0 ? g.home : g.away;
+  const def = buildDefense(spec.def, plan, roleList(spec.def.pkg, t.defBase), rand);
+  const special = spec.off.type === "kneel" ? "kneel" : spec.off.type === "spike" ? "spike" : undefined;
+  return { input: { ...base, plan, def, special }, plan, def, turn: spec.dir < 0 };
+}
+
+/** Plays that need no film of their own: flags before the snap. */
+export const noSnap = (r: PlayRecord) => r.spec.outcome.kind === "penalty" && (r.spec.outcome.penalty?.name === "False start" || r.spec.outcome.penalty?.name === "Offside");

@@ -8,9 +8,14 @@ export interface BroadcastSettings {
   /** Keep the camera on the field: no replays or cards that hold up the next call. */
   quick: boolean;
   theme: ThemeSetting;
+  /** How the field is drawn. */
+  field: "3d" | "2d";
+  camera: "behind" | "sideline" | "all22";
+  zoom: "standard" | "wide" | "tight";
+  quality: "auto" | "high" | "medium" | "low";
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto" };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto" };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -19,6 +24,10 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       level: v?.level === "short" || v?.level === "off" ? v.level : "full",
       quick: v?.quick === true,
       theme: v?.theme && (THEME_IDS as string[]).includes(v.theme) ? v.theme : "auto",
+      field: v?.field === "2d" ? "2d" : "3d",
+      camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
+      zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
+      quality: v?.quality === "high" || v?.quality === "medium" || v?.quality === "low" ? v.quality : "auto",
     };
   } catch {
     return DEFAULT_SETTINGS;

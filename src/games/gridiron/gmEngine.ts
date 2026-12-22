@@ -6,7 +6,10 @@
 import { defName, playName, type Situation } from "./gmPlaybook";
 import { winProb } from "./gmLeague";
 import { emptyStats, ovr, shortName } from "./gmPlayers";
+import { describePlay } from "./gmPlayText";
 import { clamp, hashSeed } from "./gmRandom";
+import type { PlayResult } from "./sim/play/result";
+import { chanceOf } from "./sim/rules/verdict";
 import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, runoffFor, situationOf, type CloseCall, type Tendencies } from "./sim/brain/coach";
 import { DRIVE } from "./sim/brain/coachValue";
 import { exponential, logistic, normal } from "./sim/fast/fastmath";
@@ -35,7 +38,9 @@ export interface PlayRecord {
    * play should show the snap situation (down/dist/ballOn above) until the animation ends, then this. */
   after?: PlayAfter;
   /** Set when this record replaced a reviewed call. `spec.filmed` holds what the replay shows. */
-  overturned?: { from: string; to: string };
+  overturned?: { from: string; to: string; words?: string };
+  /** Set when the replay booth corrected the call before the next snap. */
+  booth?: { from: string; to: string; words: string };
 }
 
 export interface PlayAfter {
@@ -77,6 +82,8 @@ export interface StepInput {
   onside?: boolean;
   timeout?: 0 | 1; // team calling a timeout before the snap
   challenge?: boolean;
+  /** A snap that was already played out by the physics. The engine applies it instead of deciding the result itself. */
+  forced?: PlayResult;
 }
 
 interface Review {
@@ -88,6 +95,8 @@ interface Review {
   ctx: Ctx;
   /** What the booth can see: how likely a reversal is, and what it would change. */
   close: CloseCall;
+  /** Physics plays: what the replay shows. No chance is involved. */
+  ruling?: { overturn: boolean; words: string; from: string; to: string };
 }
 
 interface Ctx {
@@ -269,8 +278,8 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
     endOfPeriod(g);
     if ((g.phase as string) === "final") return null;
   }
-  if (g.phase === "kickoff") return kickoff(g, input.onside ?? chooseKickoff(g).choice === "onside");
-  if (g.phase === "pat") return pat(g, input.pat ?? null);
+  if (g.phase === "kickoff") return kickoff(g, input.onside ?? chooseKickoff(g).choice === "onside", input.forced);
+  if (g.phase === "pat") return pat(g, input.pat ?? null, input.forced);
 
   // Clock runs between snaps unless someone calls a timeout.
   let spiking = input.off?.type === "spike";
@@ -292,8 +301,8 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
     const mine = input.fourth ? null : chooseFourth(g, roll);
     const choice = input.fourth ?? mine!.choice;
     whyFourth = mine?.why;
-    if (choice === "punt") return punt(g, whyFourth);
-    if (choice === "fg") return fieldGoal(g, whyFourth);
+    if (choice === "punt") return punt(g, whyFourth, input.forced);
+    if (choice === "fg") return fieldGoal(g, whyFourth, input.forced);
   }
   if (canKneelOut(g) || input.off?.type === "kneel") return kneel(g);
   if (spiking) return spike(g);
@@ -305,7 +314,7 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   const why: PlaySpec["why"] = {};
   if (mine) why.off = whyFourth ? `${whyFourth} ${mine.why}` : mine.why;
   if (theirs) why.def = theirs.why;
-  return scrimmage(g, off, def, why);
+  return scrimmage(g, off, def, why, input.forced);
 }
 
 // ---------------------------------------------------------------------------
@@ -403,13 +412,14 @@ export function attackDir(g: Pick<GameState, "quarter">, side: 0 | 1): 1 | -1 {
   return (odd ? side === 0 : side === 1) ? 1 : -1;
 }
 
-function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec["why"]): PlayRecord {
+function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec["why"], forced?: PlayResult): PlayRecord {
   const o = g.poss;
   const d = other(o);
   const offU = offenseUnit(g, o, off.personnel);
   const defU = defenseUnit(g, d, def.pkg);
   const ctx: Ctx = { special: null, off, def, offIds: offU.players.map((p) => p.id), defIds: defU.players.map((p) => p.id), why };
   const snap = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
+  if (forced) return playedOut(g, ctx, forced, snap, off, offU.players, defU.players);
   const flags = COEF.flags;
 
   // Pre-snap penalties.
@@ -537,6 +547,66 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   return applyScrimmage(g, ctx, out, text, clockStops, duration, snap, off);
 }
 
+/** Applies a snap the physics already played: fouls, the call on the field, and whether anyone may challenge it. */
+function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number; dist: number; ballOn: number; clock: number; quarter: number }, off: OffCall, offP: Player[], defP: Player[]): PlayRecord {
+  const o = g.poss;
+  const d = other(o);
+  const names = [offP.map(shortName), defP.map(shortName)] as const;
+  const say = (x: PlayOutcome) => describePlay(x, off, names[0], names[1], { passer: x.passerIdx });
+  let out: PlayOutcome = { ...res.outcome };
+  const lost = out.kind === "interception" || (out.kind === "fumble" && !!out.recoveredByDefense);
+  const flag = res.facts.flags[0];
+  if (flag) {
+    const gained = lost || out.kind === "incomplete" ? 0 : out.yards;
+    const first = gained >= snap.dist;
+    if (flag.on === "off") {
+      // The defense keeps the play when it liked it better: no gain, or the ball.
+      if (!lost && gained > (snap.down >= 3 && !first ? 6 : 0)) return penaltyPlay(g, ctx, { name: flag.name, on: "off", yards: -flag.yards });
+    } else {
+      const spot = clamp(Math.round(flag.spotFoul ?? flag.yards), 1, 99 - g.ballOn);
+      if (lost || (!out.touchdown && gained < spot && !(first && gained >= spot))) return penaltyPlay(g, ctx, { name: flag.name, on: "def", yards: spot, autoFirst: flag.autoFirst });
+    }
+  }
+  const stops = res.outOfBounds || out.kind === "incomplete";
+  const seconds = clamp(Math.round(res.seconds), 2, 15);
+  const check = res.check;
+  if (check && res.alt) {
+    const scoring = !!(out.touchdown || res.alt.touchdown);
+    const late = ((g.quarter === 2 || g.quarter === 4) && g.clock <= 120) || g.quarter > 4;
+    const booth = scoring || lost || late;
+    const from = out.kind === "incomplete" ? "Incomplete pass" : out.kind === "fumble" ? "Fumble" : out.touchdown ? "Touchdown" : "Catch";
+    const to = res.alt.kind === "incomplete" ? "Incomplete pass" : res.alt.kind === "fumble" ? "Fumble" : res.alt.touchdown ? "Touchdown" : out.kind === "fumble" ? "Down by contact" : "Catch";
+    if (booth) {
+      // The booth looks at these on its own and fixes them before the next snap.
+      if (check.verdict !== "overturned") return applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
+      const filmed = out;
+      out = { ...res.alt };
+      const rec = applyScrimmage(g, ctx, out, `${say(out)} (changed by the replay booth)`, stops, seconds, snap, off);
+      rec.spec.filmed = filmed;
+      rec.booth = { from, to, words: check.words };
+      return rec;
+    }
+    // The side hurt by the call may throw the flag.
+    const helpsOffense = (x: PlayOutcome) => (x.kind === "incomplete" ? 0 : x.kind === "fumble" && x.recoveredByDefense ? -40 : x.yards + (x.touchdown ? 30 : 0));
+    const team = helpsOffense(res.alt) > helpsOffense(out) ? o : d;
+    const snapshot = JSON.stringify(snapshotOf(g));
+    const rec = applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
+    if (g.phase !== "final" && g.challenges[team] > 0 && g.timeouts[team] > 0) {
+      const staff = teamOf(g, team).staff;
+      const skill = clamp((((team === o ? staff.OC : staff.DC)?.rating ?? 60) - 40) / 59, 0, 1);
+      const advice = chanceOf(check.verdict, skill);
+      g.review = {
+        team, snapshot, alt: res.alt, altText: `${say(res.alt)} (call reversed)`, ctx,
+        callText: `Ruled ${from.toLowerCase()}. ${advice.say}`,
+        close: { team, overturn: advice.chance, before: { down: snap.down, dist: snap.dist, ballOn: snap.ballOn, clock: snap.clock, offense: o }, altYards: res.alt.yards, altComplete: res.alt.kind === "complete" },
+        ruling: { overturn: check.verdict === "overturned", words: check.words, from, to },
+      };
+    }
+    return rec;
+  }
+  return applyScrimmage(g, ctx, out, say(out), stops, seconds, snap, off);
+}
+
 function snapshotOf(g: GameState) {
   const { home: _h, away: _a, players: _p, plays: _pl, review: _r, ...rest } = g;
   return { ...rest, playsLen: g.plays.length };
@@ -547,12 +617,12 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
   g.review = null;
   if (!challenge) return null;
   g.challenges[rv.team]--;
-  const overturn = rand(g) < rv.close.overturn;
+  const overturn = rv.ruling ? rv.ruling.overturn : rand(g) < rv.close.overturn;
   if (!overturn) {
     g.timeouts[rv.team] = Math.max(0, g.timeouts[rv.team] - 1);
     g.log.push(`Challenge by ${teamOf(g, rv.team).name}: the call stands. Timeout charged.`);
     const last = g.plays[g.plays.length - 1];
-    if (last) last.text += " — Challenged: the ruling stands.";
+    if (last) last.text += ` — Challenged: ${rv.ruling ? rv.ruling.words : "the ruling stands."}`;
     return null;
   }
   const snap = JSON.parse(rv.snapshot) as ReturnType<typeof snapshotOf>;
@@ -573,7 +643,7 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
     rec.spec.playName = shown.spec.playName;
     rec.spec.filmed = shown.spec.outcome;
   }
-  rec.overturned = rv.alt.kind === "incomplete" ? { from: "Catch", to: "Incomplete pass" } : { from: "Incomplete pass", to: "Catch" };
+  rec.overturned = rv.ruling ? { from: rv.ruling.from, to: rv.ruling.to, words: rv.ruling.words } : rv.alt.kind === "incomplete" ? { from: "Catch", to: "Incomplete pass" } : { from: "Incomplete pass", to: "Catch" };
   return rec;
 }
 
@@ -644,9 +714,9 @@ function applyScrimmage(
   if (snap.down === 3) ts.thirdAtt++;
 
   // A fumble that already crossed a goal line is not a defensive recovery: the offense keeps the TD / concedes the safety.
-  if (out.kind === "fumble" && out.recoveredByDefense && (snap.ballOn + out.yards >= 100 || snap.ballOn + out.yards <= 0)) out.recoveredByDefense = false;
+  if (out.kind === "fumble" && out.recoveredByDefense && !out.live && (snap.ballOn + out.yards >= 100 || snap.ballOn + out.yards <= 0)) out.recoveredByDefense = false;
 
-  const qbId = offIds[0];
+  const qbId = offIds[out.passerIdx ?? 0];
   let scored = false;
   let fullText = text;
 
@@ -746,8 +816,15 @@ function applyScrimmage(
     return record(g, spec, fullText, snap, scored, true);
   }
   if (out.kind === "fumble" && out.recoveredByDefense) {
-    changePossession(g, clamp(100 - newSpot, 1, 99));
-    return record(g, spec, fullText, snap, false, true);
+    // Fallen on in his own end zone, it comes out to the 20.
+    const dead = !out.defTouchdown && newSpot >= 100;
+    changePossession(g, dead ? 20 : clamp(100 - newSpot, 1, 99));
+    if (out.defTouchdown) {
+      stat(g, defIds[out.defenderIdx ?? 0]).defTd++;
+      touchdown(g);
+      return record(g, spec, `${fullText}, returned for a TOUCHDOWN`, snap, true, true);
+    }
+    return record(g, spec, dead ? `${fullText}, touchback` : fullText, snap, false, true);
   }
 
   if (newSpot >= 100) {
@@ -952,7 +1029,7 @@ function kickProb(g: GameState, dist: number, kicker: Player | undefined, side: 
   return logistic((kickRange(g, side, kicker) - dist) / 4.6);
 }
 
-function kickoff(g: GameState, onside: boolean): PlayRecord {
+function kickoff(g: GameState, onside: boolean, forced?: PlayResult): PlayRecord {
   // g.poss is the kicking team here.
   const k = g.poss;
   const r = other(k);
@@ -964,7 +1041,25 @@ function kickoff(g: GameState, onside: boolean): PlayRecord {
   let text: string;
   let recvBall: number;
   let kickerKeeps = false;
-  if (onside) {
+  let keepAt = from + 11;
+  const real = forced?.facts.kick ? forced.facts : null;
+  if (real) {
+    const k2 = real.kick!;
+    const who = kicker ? shortName(kicker) : teamOf(g, k).abbr;
+    const dist = Math.max(1, Math.round(onside ? real.spot - from : Math.max(k2.land, from + 1) - from));
+    kickerKeeps = real.carrier >= 0 && real.carrier < 11;
+    const keeperScores = kickerKeeps && real.end === "touchdown";
+    if (kickerKeeps) keepAt = clamp(Math.round(real.spot), 1, 99);
+    recvBall = k2.touchback ? 30 : real.end === "touchdown" && !kickerKeeps ? 100 : clamp(Math.round(100 - real.spot), 1, 99);
+    const caught = 100 - (from + dist);
+    const man = real.carrier >= 11 ? g.players[ctx.defIds[real.carrier - 11]] : undefined;
+    out = { kind: "kickoff", yards: dist, kickDistance: dist, touchback: k2.touchback || undefined, returnYards: k2.touchback || kickerKeeps ? 0 : recvBall - caught, touchdown: recvBall >= 100 || undefined, recoveredByDefense: onside ? !kickerKeeps : undefined };
+    text = onside ? `Onside kick by ${who}${kickerKeeps ? ", RECOVERED by the kicking team!" : ", recovered by the receiving team"}`
+      : `${who} kicks ${dist} yards${k2.touchback ? ", touchback" : kickerKeeps ? `, fumbled on the return and RECOVERED by ${teamOf(g, k).abbr}` : `, ${man ? shortName(man) : "returned"} returns ${recvBall - caught} yards${recvBall >= 100 ? " for a TOUCHDOWN" : ` to the ${yardLine(recvBall)}`}`}`;
+    if (keeperScores) keepAt = 99;
+    if (recvBall >= 100 && real.carrier >= 11) stat(g, ctx.defIds[real.carrier - 11]).defTd++;
+    g.clock = Math.max(0, g.clock - (k2.touchback ? 0 : clamp(Math.round(real.seconds - 4), 1, 14)));
+  } else if (onside) {
     const success = rand(g) < 0.1;
     recvBall = 100 - (from + 11);
     out = { kind: "kickoff", yards: 11, kickDistance: 11, recoveredByDefense: !success, returnYards: 0 };
@@ -996,9 +1091,9 @@ function kickoff(g: GameState, onside: boolean): PlayRecord {
   g.safetyKick = false;
   g.phase = "play";
   if (kickerKeeps) {
-    g.ballOn = from + 11;
+    g.ballOn = keepAt;
     g.down = 1;
-    g.dist = 10;
+    g.dist = Math.min(10, 100 - keepAt);
     startDrive(g);
   } else {
     g.poss = r;
@@ -1020,7 +1115,7 @@ function kickoff(g: GameState, onside: boolean): PlayRecord {
   return record(g, spec, text, snap, false);
 }
 
-function punt(g: GameState, why?: string): PlayRecord {
+function punt(g: GameState, why?: string, forced?: PlayResult): PlayRecord {
   const k = g.poss;
   const ctx = specialUnits(g, k, "punt");
   if (why) ctx.why = { off: why };
@@ -1031,7 +1126,23 @@ function punt(g: GameState, why?: string): PlayRecord {
   let text: string;
   let out: PlayOutcome;
   let recvBall: number;
-  if (land >= 100) {
+  let kept = -1;
+  const real = forced?.facts.kick ? forced.facts : null;
+  if (real) {
+    const k2 = real.kick!;
+    const who = p ? shortName(p) : "Punt";
+    const at = Math.round(k2.land || real.spot);
+    dist = Math.max(0, at - g.ballOn);
+    recvBall = k2.touchback ? 20 : real.end === "touchdown" ? 100 : clamp(Math.round(100 - real.spot), 1, 99);
+    const man = real.carrier >= 11 ? g.players[ctx.defIds[real.carrier - 11]] : undefined;
+    // A muffed or fumbled return the punting team falls on stays theirs.
+    if (real.carrier >= 0 && real.carrier < 11 && k2.blocked < 0) kept = clamp(Math.round(real.spot), 1, 99);
+    const ret = recvBall - (100 - at);
+    out = { kind: "punt", yards: dist, kickDistance: dist, touchback: k2.touchback || undefined, returnYards: k2.touchback || k2.fair || k2.downed ? 0 : ret, touchdown: recvBall >= 100 || undefined };
+    text = k2.blocked >= 11 ? `${who} punt BLOCKED by ${shortName(g.players[ctx.defIds[k2.blocked - 11]])}${recvBall >= 100 ? ", returned for a TOUCHDOWN" : ""}`
+      : `${who} punts ${dist} yards${k2.touchback ? ", touchback" : k2.fair ? `, fair catch by ${man ? shortName(man) : "the returner"}` : k2.downed ? `, downed at the ${yardLine(recvBall)}` : kept >= 0 ? `, ${k2.muffed ? "muffed" : "fumbled"} and RECOVERED by ${teamOf(g, k).abbr}` : real.end === "out" ? ", out of bounds" : `, ${man ? shortName(man) : "returned"} returns ${ret} yards${recvBall >= 100 ? " for a TOUCHDOWN" : ""}`}`;
+    if (recvBall >= 100 && real.carrier >= 11) stat(g, ctx.defIds[real.carrier - 11]).defTd++;
+  } else if (land >= 100) {
     if (rand(g) < 0.25 && g.ballOn > 50) {
       // Downed inside the 10.
       dist = Math.max(1, 100 - g.ballOn - 1 - Math.floor(rand(g) * 8));
@@ -1060,7 +1171,16 @@ function punt(g: GameState, why?: string): PlayRecord {
     s.puntYds += dist;
   }
   const spec = baseSpec(g, ctx, out, text);
-  g.clock = Math.max(0, g.clock - 8);
+  g.clock = Math.max(0, g.clock - (real ? clamp(Math.round(real.seconds), 4, 15) : 8));
+  if (kept >= 0) {
+    closeDrive(g, "Punt");
+    g.ballOn = kept;
+    g.down = 1;
+    g.dist = Math.min(10, 100 - kept);
+    g.running = false;
+    startDrive(g);
+    return record(g, spec, text, snap, false, true);
+  }
   closeDrive(g, "Punt");
   g.poss = other(k);
   g.ballOn = recvBall;
@@ -1080,7 +1200,7 @@ function punt(g: GameState, why?: string): PlayRecord {
   return record(g, spec, text, snap, false);
 }
 
-function fieldGoal(g: GameState, why?: string): PlayRecord {
+function fieldGoal(g: GameState, why?: string, forced?: PlayResult): PlayRecord {
   const k = g.poss;
   const ctx = specialUnits(g, k, "fg");
   if (why) ctx.why = { off: why };
@@ -1089,9 +1209,11 @@ function fieldGoal(g: GameState, why?: string): PlayRecord {
   const snap = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
   let prob = kickProb(g, dist, kicker, k);
   if (g.quarter >= 4 && Math.abs(g.score[0] - g.score[1]) <= 3 && kicker) prob += (kicker.clutch - 50) / 1000;
-  const good = rand(g) < prob;
+  const real = forced?.facts.kick;
+  const good = real ? !!real.good : rand(g) < prob;
+  const missed = real ? (real.blocked >= 11 ? `BLOCKED by ${shortName(g.players[ctx.defIds[real.blocked - 11]])}` : real.miss === "post" ? "no good, off the upright" : real.miss === "short" ? "no good, short" : `no good, wide ${real.miss ?? "right"}`) : "";
   const out: PlayOutcome = { kind: "fg", yards: 0, kickDistance: dist, good };
-  const text = `${kicker ? shortName(kicker) : "The kicker"} ${dist}-yard field goal is ${good ? "GOOD" : rand(g) < 0.5 ? "no good, wide left" : "no good, wide right"}`;
+  const text = `${kicker ? shortName(kicker) : "The kicker"} ${dist}-yard field goal is ${good ? "GOOD" : missed || (rand(g) < 0.5 ? "no good, wide left" : "no good, wide right")}`;
   if (kicker) {
     const s = stat(g, kicker.id);
     s.fga++;
@@ -1135,7 +1257,7 @@ function twoPointChance(g: GameState, k: 0 | 1): number {
   }
   return c[k];
 }
-function pat(g: GameState, asked: "kick" | "two" | null): PlayRecord {
+function pat(g: GameState, asked: "kick" | "two" | null, forced?: PlayResult): PlayRecord {
   const k = g.poss;
   const kickP = Math.min(0.985, kickProb(g, 33, slotPlayers(g, k, "K", 1)[0], k) + 0.01);
   const twoP = twoPointChance(g, k);
@@ -1148,7 +1270,7 @@ function pat(g: GameState, asked: "kick" | "two" | null): PlayRecord {
   if (choice === "kick") {
     ctx = specialUnits(g, k, "pat");
     const kicker = g.players[ctx.offIds[0]];
-    const good = rand(g) < kickP;
+    const good = forced?.facts.kick ? !!forced.facts.kick.good : rand(g) < kickP;
     out = { kind: "pat", yards: 0, kickDistance: 33, good };
     text = `${kicker ? shortName(kicker) : "Extra point"} extra point is ${good ? "good" : "NO GOOD"}`;
     if (kicker) {
@@ -1166,10 +1288,12 @@ function pat(g: GameState, asked: "kick" | "two" | null): PlayRecord {
     const offU = offenseUnit(g, k, call.personnel);
     const defU = defenseUnit(g, other(k), TWO_DEF.pkg);
     ctx = { special: "twopoint", off: call, def: { ...TWO_DEF }, offIds: offU.players.map((p) => p.id), defIds: defU.players.map((p) => p.id) };
-    const good = rand(g) < twoP;
-    const tIdx = isRun ? 6 : 7;
-    out = { kind: "twopoint", yards: good ? 2 : 0, good, carrierIdx: isRun ? 6 : undefined, targetIdx: isRun ? undefined : tIdx, tacklerIdx: 4 };
-    text = `Two-point try: ${isRun ? `${shortName(offU.players[6])} runs` : `pass to ${shortName(offU.players[tIdx])}`}, ${good ? "GOOD" : "no good"}`;
+    const f = forced?.facts;
+    const good = f ? f.end === "touchdown" && f.carrier < 11 : rand(g) < twoP;
+    const ran = f ? !f.thrown : isRun;
+    const tIdx = f && f.target >= 6 ? f.target : isRun ? 6 : 7;
+    out = { kind: "twopoint", yards: good ? 2 : 0, good, carrierIdx: ran ? (f && f.carrier >= 0 && f.carrier < 11 ? f.carrier : 6) : undefined, targetIdx: ran ? undefined : tIdx, tacklerIdx: f ? (f.tackler >= 11 ? f.tackler - 11 : undefined) : 4 };
+    text = `Two-point try: ${ran ? `${shortName(offU.players[out.carrierIdx ?? 6])} runs` : `pass to ${shortName(offU.players[tIdx])}`}, ${good ? "GOOD" : "no good"}`;
     if (good) {
       g.score[k] += 2;
       addQuarterScore(g, k, 2);

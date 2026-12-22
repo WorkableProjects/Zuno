@@ -1,6 +1,6 @@
 /** Turns what physically happened on a snap into the engine's play result, including the call the officials made. */
 import type { PlayOutcome } from "../../gmTypes";
-import { makeCall, type CloseCall, type Ruling } from "../rules/officials";
+import { makeCall, review, type CloseCall, type Review, type Ruling } from "../rules/officials";
 import { YARD } from "../physics/units";
 import type { PlayLog } from "../log/playlog";
 import type { PlayFacts, PlayInput } from "./football";
@@ -15,6 +15,8 @@ export interface PlayResult {
   ruling: Ruling | null;
   /** The result if the ruling goes the other way. */
   alt: PlayOutcome | null;
+  /** What a replay review of that ruling finds. */
+  check: Review | null;
   assist: number;
   facts: PlayFacts;
 }
@@ -44,7 +46,7 @@ export function toOutcome(f: PlayFacts, inp: PlayInput, caught = f.caught !== nu
     const recSpot = clampI(f.fumble.spot - los, -los, max);
     const caughtIt = f.caught !== null && f.caught.complete !== false;
     return {
-      kind: "fumble", yards: f.end === "touchdown" ? recSpot : yards, carrierIdx: by, targetIdx: caughtIt ? by : undefined, airYards: caughtIt ? air : undefined,
+      kind: "fumble", live: true, yards: f.end === "touchdown" ? recSpot : clampI(f.spot - los, -los, max), carrierIdx: by, targetIdx: caughtIt ? by : undefined, airYards: caughtIt ? air : undefined,
       defenderIdx: d(f.fumble.forcedBy) ?? f.fumble.recovered - 11, tacklerIdx: d(f.fumble.forcedBy), recoveredByDefense: true, defTouchdown: f.end === "touchdown",
       returnYards: Math.max(0, clampI(f.fumble.spot - f.spot, 0, 110)),
     };
@@ -82,6 +84,7 @@ export function closest(f: PlayFacts, inp: PlayInput): CloseCall | null {
 
 export function settle(f: PlayFacts, inp: PlayInput, log: PlayLog, pre: number): PlayResult {
   const truth = toOutcome(f, inp);
+  if (f.thrown && f.passer > 0 && f.passer < 11) truth.passerIdx = f.passer;
   const call = closest(f, inp);
   if (call && call.kind === "sideline" && f.caught) call.t = f.caught.t + (f.caught.feet[1]?.t ?? f.caught.feet[0]?.t ?? 0);
   else if (call) call.t = pre + f.seconds;
@@ -96,7 +99,8 @@ export function settle(f: PlayFacts, inp: PlayInput, log: PlayLog, pre: number):
       alt = ruling.called === call.truth ? other : truth;
     } else ruling = null;
   }
-  return { outcome, alt, ruling, seconds: f.seconds, outOfBounds: f.end === "out", spotY: f.spotY, assist: f.assist, facts: f };
+  const check = ruling && alt ? review(log, ruling) : null;
+  return { outcome, alt, check, ruling, seconds: f.seconds, outOfBounds: f.end === "out", spotY: f.spotY, assist: f.assist, facts: f };
 }
 
 function flipSide(call: CloseCall, truth: PlayOutcome, f: PlayFacts, inp: PlayInput): PlayOutcome | null {

@@ -6,6 +6,7 @@ import { clamp, len, scale, sub, type V3 } from "../math";
 import { P } from "../physics/body";
 import { PART_FLOATS, type PlayLog, frameSize } from "../log/playlog";
 import { YARD } from "../physics/units";
+import type { Verdict } from "./verdict";
 
 /** The one fact a call hangs on. `margin` is how far it was from being the other way: metres, or seconds times three. */
 export interface CloseCall {
@@ -33,7 +34,6 @@ export interface Ruling {
   called: boolean;
   look: Look;
 }
-export type Verdict = "confirmed" | "stands" | "overturned";
 export interface Review {
   verdict: Verdict;
   /** Best broadcast angle and how clear it was. */
@@ -116,12 +116,4 @@ export function review(log: PlayLog, r: Ruling): Review {
   const reason = final ? r.call.yes : r.call.no;
   const words = verdict === "confirmed" ? `The ruling on the field is confirmed. ${reason}` : verdict === "stands" ? "The replay does not show enough to change it. The ruling on the field stands." : `The ruling on the field is overturned. ${reason}`;
   return { verdict, angle, final, words };
-}
-
-/** How likely a challenge is to win, as an assistant upstairs would judge it from the same replay. `skill` 0 to 1. */
-export function opinion(log: PlayLog, r: Ruling, skill: number): { chance: number; say: string } {
-  const v = review(log, r);
-  const truth = v.verdict === "overturned" ? 0.94 : v.verdict === "stands" ? 0.3 : 0.05;
-  const chance = truth * (0.45 + 0.55 * skill) + 0.35 * (0.55 - 0.55 * skill);
-  return { chance, say: chance > 0.65 ? "I like our chances. Throw the flag." : chance > 0.35 ? "It's close. I could see it going either way." : "I wouldn't. It looks like they got it right." };
 }
