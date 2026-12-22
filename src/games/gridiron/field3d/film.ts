@@ -11,6 +11,7 @@ import playerUrl from "./models/gridiron-player.glb?url";
 import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
 import type { FieldStage } from "./stage";
+import { BallPose } from "./ballPose";
 
 export interface Film {
   key: string;
@@ -46,6 +47,7 @@ export class FilmPlayer {
   private pool = new Map<string, PlayerView>();
   private views: PlayerView[] = [];
   private ball = new THREE.Group();
+  private readonly ballPose = new BallPose();
   readonly lines = new RouteLines();
   film: Film | null = null;
   track: Track | null = null;
@@ -113,7 +115,7 @@ export class FilmPlayer {
     this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS));
     const o = size - PART_FLOATS;
     this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
-    this.ball.quaternion.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]).slerp(new THREE.Quaternion(b[o + 3], b[o + 4], b[o + 5], b[o + 6]), u);
+    this.ballPose.pose(this.ball.quaternion, log, t, i, u, film.plan?.id ?? null);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }
   where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z } : null);

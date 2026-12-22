@@ -128,7 +128,7 @@ export interface DrawOpts {
 const above = (height: number) => Math.max(0, height - CARRY_H);
 
 /** The ball grows a little with height and throws a shadow that stays on the turf. */
-function drawBall(ctx: CanvasRenderingContext2D, bx: number, by: number, height: number, r: number, zoom: number) {
+function drawBall(ctx: CanvasRenderingContext2D, bx: number, by: number, height: number, r: number, zoom: number, direction = 0, spin = 0, tumble = false) {
   const lift = height * zoom * 0.35;
   const scale = 1 + Math.min(0.6, height * 0.05);
   if (height > 0.15) {
@@ -137,13 +137,33 @@ function drawBall(ctx: CanvasRenderingContext2D, bx: number, by: number, height:
     ctx.ellipse(bx, by + 1, Math.max(3, r * 0.45) * (1 + height * 0.03), Math.max(1.5, r * 0.18), 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.save();
+  ctx.translate(bx, by - lift);
+  ctx.rotate(direction);
   ctx.fillStyle = "#7a4a22";
   ctx.strokeStyle = "#f3e7d3";
   ctx.lineWidth = 1;
+  const rx = Math.max(3, r * 0.45) * scale;
+  const ry = Math.max(2, r * 0.3) * scale;
   ctx.beginPath();
-  ctx.ellipse(bx, by - lift, Math.max(3, r * 0.45) * scale, Math.max(2, r * 0.3) * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  if (spin !== 0) {
+    ctx.strokeStyle = "#f7f2df";
+    ctx.lineWidth = Math.max(0.8, r * 0.09);
+    ctx.lineCap = "round";
+    for (let n = -2; n <= 2; n++) {
+      const x = n * rx * 0.22;
+      const surface = tumble ? Math.sin(spin + n * 1.1) : Math.cos(spin + n * 0.95);
+      const y = surface * ry * (tumble ? 0.72 : 0.58);
+      ctx.beginPath();
+      ctx.moveTo(x - rx * 0.09, y);
+      ctx.lineTo(x + rx * 0.09, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 /** Seconds to hold the last frame so the tackle pile-up or end-zone celebration can play. */
@@ -400,7 +420,25 @@ export function drawFrame(ctx: CanvasRenderingContext2D, w: number, h: number, c
   const bw = o.placed ?? [pos[44], pos[45]];
   const [bx, by] = project(cam, w, h, o.mode, o.vertical, bw[0], bw[1]);
   const lift = o.placed ? 0 : above(height) * cam.zoom * 0.35;
-  drawBall(ctx, bx, by, o.placed ? 0 : above(height), r, cam.zoom);
+  let direction = 0;
+  let spin = 0;
+  let tumble = false;
+  if (!o.placed) {
+    const flightEvent = script.events.find((e) => e.kind === "throw" || e.kind === "kick");
+    if (flightEvent && ball === "air" && t >= flightEvent.t) {
+      const ahead = frameAt(script, Math.min(len, t + 0.12));
+      const [ax, ay] = project(cam, w, h, o.mode, o.vertical, ahead.pos[44], ahead.pos[45]);
+      const ah = above(ahead.height) * cam.zoom * 0.35;
+      direction = Math.atan2(ay - ah - (by - lift), ax - bx);
+      const elapsed = t - flightEvent.t;
+      const deflect = script.events.find((e) => (e.kind === "tip" || e.kind === "interception" || e.kind === "fumble") && e.t >= flightEvent.t);
+      tumble = !!deflect && t >= deflect.t;
+      const kick = flightEvent.kind === "kick";
+      if (kick && !/Punt/i.test(flightEvent.text)) tumble = true;
+      spin = tumble ? elapsed * 6.2 : elapsed * 46 * Math.max(0.3, flightEvent.clean ?? 1);
+    }
+  }
+  drawBall(ctx, bx, by, o.placed ? 0 : above(height), r, cam.zoom, direction, spin, tumble);
   // Confetti, only with motion allowed.
   if (celeb > 0 && !reduce && celeb < 1.8) {
     const palette = [o.offColors[0], o.offColors[1], "#ffffff", "#fad63c"];

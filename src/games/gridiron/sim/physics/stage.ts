@@ -68,8 +68,8 @@ export class Stage {
     this.ball = new Ball(this.w, ballAt);
   }
 
-  log(kind: PlayLogEvent["kind"], who?: number, by?: number, value?: number) {
-    this.events.push({ t: this.t, kind, who, by, value });
+  log(kind: PlayLogEvent["kind"], who?: number, by?: number, value?: number, clean?: number) {
+    this.events.push({ t: this.t, kind, who, by, value, clean });
   }
 
   whistle() {
@@ -84,7 +84,7 @@ export class Stage {
     const v = add(vel, error);
     const nose = noseTo(v);
     this.ball.release(v, scale(norm(v), SPIRAL), "air", nose);
-    this.log("throw", p.id, undefined, len(v));
+    this.log("throw", p.id, undefined, len(v), 1);
     return time;
   }
 

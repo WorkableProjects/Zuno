@@ -329,7 +329,7 @@ export interface PlayScript {
   ballHeight: number[]; // yards above the turf
   ball: BallState[]; // who controls the ball, per frame
   carrier: number[]; // player with the ball per frame (kept after the whistle), -1 = nobody
-  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number] }>;
+  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "tip" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number]; clean?: number }>;
   reads: number[]; // offense indexes the QB looks at
   routes: Array<{ idx: number; points: Array<[number, number]> }>;
   blocks: Array<[number, number]>; // [offIdx, defIdx]

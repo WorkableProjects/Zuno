@@ -1071,7 +1071,7 @@ export class Football extends Stage {
     const out = side > 0 ? FIELD_W - me.com[2] + 3 : me.com[2] + 3;
     const { vel } = aimThrow(this.ball.pos, () => [Math.max(me.com[0] + 6, this.losX + 3), 0.4, me.com[2] + side * out], 24, this.ball.wind);
     this.ball.release(vel, scale(norm(vel), SPIRAL), "air", noseTo(vel));
-    this.log("throw", i, undefined, len(vel));
+    this.log("throw", i, undefined, len(vel), 1);
     this.facts.throwaway = true;
     this.thrown(i);
   }
@@ -1118,7 +1118,7 @@ export class Football extends Stage {
     const v = add(vel, err);
     const clean = clamp(1 - heat * 0.35 - me.shock * 0.3, 0.3, 1);
     this.ball.release(v, scale(norm(v), SPIRAL * clean), "air", noseTo(v));
-    this.log("throw", i, who, s);
+    this.log("throw", i, who, s, clean);
     this.facts.target = who;
     this.tracker = who;
     this.catchSkill = this.q(who, "cat");

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { fingerprint } from "../src/games/gridiron/sim/log/playlog";
+import * as THREE from "three";
+import { BallPose } from "../src/games/gridiron/field3d/ballPose";
+import { fingerprint, frameSize, PART_FLOATS, type PlayLog } from "../src/games/gridiron/sim/log/playlog";
 import { norm, qRot, scale, type V3 } from "../src/games/gridiron/sim/math";
 import * as M from "../src/games/gridiron/sim/math";
 import { Ball, noseTo, SPIRAL } from "../src/games/gridiron/sim/physics/ball";
@@ -44,6 +46,71 @@ const play = (id: (typeof SCENES)[number]["id"], seed: number, tune?: Parameters
   s.destroy();
   return { s, log };
 };
+
+describe("display ball rotation", () => {
+  it("turns steadily one way at 60 fps instead of aliased 90-degree strobing", () => {
+    const hz = 60;
+    const frames = 30;
+    const size = PART_FLOATS;
+    const data = new Float32Array(frames * size);
+    for (let i = 0; i < frames; i++) {
+      const o = i * size;
+      data[o] = i / hz * 20;
+      data[o + 3] = 0;
+      data[o + 4] = 0;
+      data[o + 5] = 0;
+      data[o + 6] = 1;
+    }
+    const log: PlayLog = { hz, frames, players: [], data, holder: new Int8Array(frames).fill(-1), events: [{ t: 0, kind: "throw", clean: 1 }] };
+    const pose = new BallPose();
+    const a = new THREE.Quaternion();
+    const b = new THREE.Quaternion();
+    const delta = new THREE.Quaternion();
+    let positive = 0;
+    for (let i = 1; i < 20; i++) {
+      pose.pose(a, log, i / hz, i - 1, 0, null);
+      pose.pose(b, log, (i + 1) / hz, i, 0, null);
+      delta.copy(a).invert().multiply(b);
+      const half = Math.sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+      const angle = 2 * Math.atan2(half, delta.w);
+      expect(angle).toBeGreaterThan(0.65);
+      expect(angle).toBeLessThan(0.85);
+      positive += angle;
+    }
+    expect(positive / 19).toBeGreaterThan(0.75);
+  });
+
+  it("keeps the nose on velocity in a real recorded pass", () => {
+    const { log } = play("catch", 91);
+    const throwEvent = log.events.find((e) => e.kind === "throw");
+    expect(throwEvent).toBeTruthy();
+    const pose = new BallPose();
+    const size = frameSize(log.players.length);
+    const o = size - PART_FLOATS;
+    let checked = 0;
+    let worst = 1;
+    for (let i = Math.floor((throwEvent!.t + 0.08) * log.hz); i < log.frames - 8; i += 2) {
+      const t = i / log.hz;
+      if (t > throwEvent!.t + 0.8) break;
+      const holder = log.holder[i];
+      if (holder >= 0) continue;
+      const q = new THREE.Quaternion();
+      pose.pose(q, log, t, i, 0, null);
+      const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+      const start = Math.max(0, i - 2);
+      const end = Math.min(log.frames - 1, i + 7);
+      const vx = log.data[end * size + o] - log.data[start * size + o];
+      const vy = log.data[end * size + o + 1] - log.data[start * size + o + 1];
+      const vz = log.data[end * size + o + 2] - log.data[start * size + o + 2];
+      const length = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      const dot = (nose.x * vx + nose.y * vy + nose.z * vz) / length;
+      worst = Math.min(worst, dot);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(10);
+    expect(worst).toBeGreaterThan(0.995);
+  });
+});
 
 describe("ball flight", () => {
   it("matches the textbook distance with no air", () => {
