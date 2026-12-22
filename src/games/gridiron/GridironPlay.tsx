@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import "@fontsource-variable/saira/wdth.css";
 import type { GridironFile } from "../../game-files/schema/gridiron";
@@ -12,7 +12,6 @@ import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
 import { chime } from "./gmSfx";
 import type { Career, ScheduledGame } from "./gmTypes";
 import { loadSettings } from "./broadcast/settings";
-import { GameDay } from "./screens/GameDay";
 import { Playbook } from "./screens/Playbook";
 import { Ctx, DirtyCtx, type GmCtx } from "./screens/ui";
 import { BoxScore } from "./shell/BoxScore";
@@ -40,6 +39,10 @@ import "./gridiron.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
 import "./shell/scenes.css";
+
+/** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
+const loadGameDay = () => import("./screens/GameDay");
+const GameDay = lazy(() => loadGameDay().then((m) => ({ default: m.GameDay })));
 
 interface Props {
   file: GridironFile;
@@ -250,11 +253,18 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     if (busyRef.current) return;
     if (dirtyRef.current) { flash("Finish or undo what you have open first."); return; }
     const a = career.teams[game.away], h = career.teams[game.home];
-    const go = () => { setLaunching(false); setLive({ game, side }); };
+    const code = loadGameDay();
+    const go = () => {
+      landed.current = null;
+      code.then(() => { setLaunching(false); setLive({ game, side }); }, () => { setLaunching(false); flash("The game couldn't be loaded. Check your connection and try again."); });
+    };
     // In your own stadium the camera flies from the menu to the kickoff, and the broadcast takes it from there.
     // Its versus screen says the rest, so the short wipe only runs for people who have those shows turned off.
-    if (flight.current && game.home === career.userTeam && !game.neutral) { setLaunching(true); let done = false; landed.current = () => { if (!done) { done = true; landed.current = null; go(); } }; void flight.current().then(() => landed.current?.()); }
-    else if (loadSettings().level === "off") void director.play(sceneFor.kickoff(a.id, h.id, `${a.name} at ${h.name}. Kickoff.`)).then(go);
+    if (flight.current && game.home === career.userTeam && !game.neutral) {
+      setLaunching(true);
+      landed.current = go;
+      void flight.current().then(() => landed.current?.());
+    } else if (loadSettings().level === "off") void director.play(sceneFor.kickoff(a.id, h.id, `${a.name} at ${h.name}. Kickoff.`)).then(go);
     else go();
   }, [career, flash]);
   // Any press lands the camera at once.
@@ -341,7 +351,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       <DirtyCtx.Provider value={reportDirty}>
         <ShellCtx.Provider value={api}>
           <div className="gx-root" style={{ ...teamVars(t), "--team": t.colors[0], "--team-2": t.colors[1] } as React.CSSProperties}>
-            {live ? <GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /> : (
+            {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></Suspense> : (
               <Shell route={route} player={player} navigate={go} save={save} against={look} render={render} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over"><BoxScore game={box} onClose={() => setBox(null)} /></div>}
