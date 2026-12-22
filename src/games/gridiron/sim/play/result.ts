@@ -2,7 +2,7 @@
 import type { PlayOutcome } from "../../gmTypes";
 import { makeCall, review, type CloseCall, type Review, type Ruling } from "../rules/officials";
 import { YARD } from "../physics/units";
-import type { PlayLog } from "../log/playlog";
+import type { MoveName, PlayLog } from "../log/playlog";
 import type { PlayFacts, PlayInput } from "./football";
 
 export interface PlayResult {
