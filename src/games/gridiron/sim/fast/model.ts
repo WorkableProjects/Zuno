@@ -56,7 +56,7 @@ export const COEF = {
   /** What the spacing and timing of a concept add on top of its geometry, for every route in it. Chosen so that no concept is free money or useless on average. */
   design: {
     "Slant-Flat": 0.38, "Quick Out": -0.12, Mesh: -0.16, Stick: 0.16, "Hitch-Seam": 0.16, "Curl-Flat": 0.04, Dig: -0.04, Smash: 0, Levels: -0.02, Flood: -0.05, "Y-Cross": 0.14,
-    Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.36, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
+    Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.14, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
   } as Record<string, number>,
   /** Completion, on the logit scale. */
   catch: { base: 0.81, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
@@ -66,9 +66,9 @@ export const COEF = {
     Wind: { catch: -0.05, deep: -0.42, run: 0, fumble: 1 },
   } as Record<Weather, { catch: number; deep: number; run: number; fumble: number }>,
   /** Interceptions per attempt: a base rate, more with depth, less with separation. */
-  int: { base: 0.0325, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
+  int: { base: 0.0295, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
   /** Yards after the catch. */
-  yac: { base: 2.75, open: 0.62, cross: 0.9, deep: -0.02, screen: 4.6, screenBack: 2.4, screenBlitz: 2, agility: 0.025, tackle: -0.022, breakaway: 0.023, breakSpeed: 0.0016, breakYards: 18 },
+  yac: { base: 3.55, open: 0.62, cross: 0.9, deep: -0.02, screen: 4.6, screenBack: 2.4, screenBlitz: 2, agility: 0.025, tackle: -0.022, breakaway: 0.027, breakSpeed: 0.0016, breakYards: 19 },
   /** Chance that a rusher beats the protection before the throw. `time` is per second the concept holds the ball past 2.4. */
   pressure: { base: 0.305, rating: 0.0075, time: 0.17, rusher: 0.075, blocker: -0.035, empty: 0.05, boot: -0.06, runD: -0.03, paBlitz: 0.05, awareness: -0.0015, min: 0.04, max: 0.72,
     /** Rushers do not have to honor the run on third and long. */
@@ -77,7 +77,7 @@ export const COEF = {
     formation: { Shotgun: -0.012, Singleback: 0.012, "I-Form": 0.012, Pistol: 0, Empty: 0, "Goal Line": 0.02 } as Record<Formation, number>,
   },
   /** Of pressures: how many become sacks, or a scramble. `cover` adds sacks when nobody is open. */
-  sack: { base: 0.265, awareness: -0.0026, agility: -0.0017, cover: -0.055, mean: 7, sd: 2.5, fumble: 0.115, lost: 0.55 },
+  sack: { base: 0.268, awareness: -0.0026, agility: -0.0017, cover: -0.055, mean: 7, sd: 2.5, fumble: 0.115, lost: 0.55 },
   scramble: { base: 0.1, speed: 0.004, man: 0.03, mean: 4.6, meanSpeed: 0.125, sd: 4, breakaway: 0.04 },
   /** Reading the field: how much a receiver must have to be thrown to, how sharply an average passer tells, and what awareness adds. */
   read: { need: 0.3, patience: 0.16, slope: 2.3, awareness: 0.035, order: 0.26, star: 0.016 },
@@ -94,15 +94,15 @@ export const COEF = {
     goalLine: { A: -0.35, B: -0.3, C: 0.05, D: 0.3 } as Record<string, number>,
     formation: { Shotgun: -0.08, Singleback: 0, "I-Form": 0.08, Pistol: 0.05, Empty: -0.2, "Goal Line": -0.05 } as Record<Formation, number>,
     concept: {
-      "Inside Zone": { mean: 4.07, sd: 2.9, loss: 0.07, breakaway: 0.028, speed: 0, power: 0.01, blitz: -0.1, zone: 0.1, light: 0.1 },
-      "Outside Zone": { mean: 4.02, sd: 3.4, loss: 0.095, breakaway: 0.036, speed: 0.022, power: 0, blitz: 0.25, zone: -0.2, light: -0.1 },
-      Counter: { mean: 4.22, sd: 3.6, loss: 0.1, breakaway: 0.036, speed: 0.01, power: 0.008, blitz: -0.5, zone: 0.25, light: 0 },
-      Power: { mean: 3.92, sd: 2.9, loss: 0.07, breakaway: 0.024, speed: 0, power: 0.024, blitz: -0.3, zone: 0.15, light: 0.35 },
-      Toss: { mean: 3.82, sd: 4.1, loss: 0.125, breakaway: 0.046, speed: 0.035, power: -0.005, blitz: 0.7, zone: -0.35, light: -0.2 },
-      Draw: { mean: 3.82, sd: 3.7, loss: 0.105, breakaway: 0.034, speed: 0.008, power: 0, blitz: 1.35, zone: -0.1, light: 0.25 },
+      "Inside Zone": { mean: 4.12, sd: 2.9, loss: 0.07, breakaway: 0.028, speed: 0, power: 0.01, blitz: -0.1, zone: 0.1, light: 0.1 },
+      "Outside Zone": { mean: 4.07, sd: 3.4, loss: 0.095, breakaway: 0.036, speed: 0.022, power: 0, blitz: 0.25, zone: -0.2, light: -0.1 },
+      Counter: { mean: 4.27, sd: 3.6, loss: 0.1, breakaway: 0.036, speed: 0.01, power: 0.008, blitz: -0.5, zone: 0.25, light: 0 },
+      Power: { mean: 3.97, sd: 2.9, loss: 0.07, breakaway: 0.024, speed: 0, power: 0.024, blitz: -0.3, zone: 0.15, light: 0.35 },
+      Toss: { mean: 3.87, sd: 4.1, loss: 0.125, breakaway: 0.046, speed: 0.035, power: -0.005, blitz: 0.7, zone: -0.35, light: -0.2 },
+      Draw: { mean: 3.87, sd: 3.7, loss: 0.105, breakaway: 0.034, speed: 0.008, power: 0, blitz: 1.35, zone: -0.1, light: 0.25 },
       Sneak: { mean: 1.7, sd: 1.15, loss: 0.02, breakaway: 0.002, speed: 0, power: 0.02, blitz: 0, zone: 0.1, light: 0.2 },
-      Dive: { mean: 3.62, sd: 2.2, loss: 0.045, breakaway: 0.016, speed: 0, power: 0.03, blitz: 0.2, zone: 0.05, light: 0.3 },
-      Trap: { mean: 4.02, sd: 3.3, loss: 0.09, breakaway: 0.034, speed: 0.008, power: 0, blitz: 0.85, zone: -0.15, light: 0.05 },
+      Dive: { mean: 3.67, sd: 2.2, loss: 0.045, breakaway: 0.016, speed: 0, power: 0.03, blitz: 0.2, zone: 0.05, light: 0.3 },
+      Trap: { mean: 4.07, sd: 3.3, loss: 0.09, breakaway: 0.034, speed: 0.008, power: 0, blitz: 0.85, zone: -0.15, light: 0.05 },
     } as Record<string, RunCoef>,
     /** How much run gains shrink near the goal line, and how much a familiar call costs. */
     redZone: -0.85, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.011, fumbleLost: 0.5,

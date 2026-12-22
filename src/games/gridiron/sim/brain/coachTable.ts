@@ -198,7 +198,7 @@ function offShift(o: OffRatings, avg: OffRatings): OffShift {
 }
 
 /** One pair of teams: how each grouping differs from average. The basis moved by that, to first order, is good enough to compare calls; plays themselves always use the full model. */
-export interface Matchups { off: (p: Personnel) => OffShift; def: (p: DefPackage) => DefShift }
+export interface Matchups { off: (p: Personnel) => OffShift; def: (p: DefPackage) => DefShift; /** The same, laid out per play and per defense of the last pool asked about. */ laid?: { pool: Pool; off: OffShift[]; def: DefShift[] } }
 export function matchups(offOf: (p: Personnel) => OffRatings, defOf: (p: DefPackage) => DefRatings): Matchups {
   const off = new Map<string, OffShift>();
   const def = new Map<string, DefShift>();
@@ -224,8 +224,9 @@ export interface Table {
 }
 export function buildTable(pool: Pool, m: Matchups, ctx: ModelCtx): Table {
   const w = COEF.weather[ctx.weather ?? "Clear"];
+  if (m.laid?.pool !== pool) m.laid = { pool, off: pool.off.map((p) => m.off(p.call.personnel)), def: pool.def.map((d) => m.def(d.call.pkg)) };
   return {
-    basis: basisOf(pool, ctx.toGoal ?? 60, ctx.mustGain ?? 0), pool, np: pool.off.length, nd: pool.def.length, off: pool.off.map((p) => m.off(p.call.personnel)), def: pool.def.map((d) => m.def(d.call.pkg)),
+    basis: basisOf(pool, ctx.toGoal ?? 60, ctx.mustGain ?? 0), pool, np: pool.off.length, nd: pool.def.length, off: m.laid.off, def: m.laid.def,
     wet: w.catch, gusts: w.deep, mud: w.run, fumble: COEF.run.fumbleLost * COEF.run.fumble * w.fumble,
   };
 }

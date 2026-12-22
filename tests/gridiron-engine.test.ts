@@ -724,3 +724,25 @@ describe("regression guards", () => {
     expect(poss === 0 || poss === 1).toBe(true);
   });
 });
+
+describe("league averages", () => {
+  it("look like real football", { timeout: 120000 }, () => {
+    const n = 500;
+    const t = { pts: 0, att: 0, cmp: 0, py: 0, ra: 0, ry: 0, sk: 0, to: 0, pen: 0 };
+    for (let i = 0; i < n; i++) {
+      const a = (i * 7 + 3) % 32 === i % 32 ? (i + 1) % 32 : (i * 7 + 3) % 32;
+      const { result } = simulateGame({ home: L.teams[i % 32], away: L.teams[a], players: L.players, seed: 10000 + i });
+      t.pts += result.score[0] + result.score[1];
+      for (const x of result.team) { t.to += x.turnovers; t.pen += x.penalties; }
+      for (const s of Object.values(result.players)) { t.att += s.pAtt; t.cmp += s.pCmp; t.py += s.pYds; t.ra += s.rAtt; t.ry += s.rYds; t.sk += s.sacked; }
+    }
+    const within = (v: number, lo: number, hi: number, what: string) => { expect(v, what).toBeGreaterThan(lo); expect(v, what).toBeLessThan(hi); };
+    within(t.pts / n, 41, 47, "points");
+    within(t.cmp / t.att, 0.63, 0.665, "completions");
+    within(t.ry / t.ra, 4.1, 4.5, "yards a carry");
+    within(t.py / t.att, 6.6, 7.3, "yards an attempt");
+    within(t.sk / (t.att + t.sk), 0.058, 0.074, "sack rate");
+    within(t.to / n, 2.3, 2.9, "turnovers");
+    within(t.pen / n, 10.8, 12.4, "penalties");
+  });
+});
