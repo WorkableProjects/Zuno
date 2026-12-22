@@ -66,7 +66,7 @@ describe("scorebug situation", () => {
       expect(res.label.length).toBeGreaterThan(0);
       if (r.spec.outcome.touchdown) expect(res.label).toMatch(/Touchdown|Pick-six|Defensive touchdown/);
       if (r.spec.outcome.turnoverOnDowns) expect(res.label).toBe("Turnover on downs");
-      if (r.spec.outcome.kind === "incomplete" && !r.spec.outcome.penalty) expect(res.label).toMatch(/^Incomplete/);
+      if (r.spec.outcome.kind === "incomplete" && !r.spec.outcome.penalty && !r.spec.outcome.turnoverOnDowns) expect(res.label).toMatch(/^Incomplete/);
       seen.add(res.label);
     }
     expect(seen.has("First down")).toBe(true);
