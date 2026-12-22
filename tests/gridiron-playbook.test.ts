@@ -21,7 +21,9 @@ import {
   validateOffensivePlay,
   type Situation,
 } from "../src/games/gridiron/gmPlaybook";
+import { TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import {
+  CUSTOM_PLAY_SCHEMA_VERSION,
   createCustomPlay,
   customPlaysOf,
   deleteCustomPlay,
@@ -169,7 +171,7 @@ describe("custom play model", () => {
     let list = mk({ ...newCustomPlayDraft("offense"), name: "My Dig", concept: "Dig", type: "medium" });
     list = mk({ ...newCustomPlayDraft("defense", list), name: "My Blitz", pkg: "Dime", call: "Blitz", shell: "Cover 3" }, list);
     expect(list.map((p) => p.id)).toEqual(["custom-off-my-dig", "custom-def-my-blitz"]);
-    expect(list.every((p) => p.schema === 1 && p.enabled)).toBe(true);
+    expect(list.every((p) => p.schema === CUSTOM_PLAY_SCHEMA_VERSION && p.enabled)).toBe(true);
   });
 
   it("returns field errors for invalid drafts", () => {
@@ -267,7 +269,7 @@ describe("persistence", () => {
   it("old careers without customPlays get an empty library, and catalogs still work", () => {
     expect(customPlaysOf({})).toEqual([]);
     expect(customPlaysOf(undefined)).toEqual([]);
-    expect(getOffensivePlays({})).toHaveLength(OFF_CATALOG.length);
+    expect(getOffensivePlays({})).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length);
     expect(getDefensivePlays(null)).toHaveLength(DEF_CATALOG.length);
   });
 
@@ -300,7 +302,7 @@ describe("persistence", () => {
     const legacy = lib().map(({ schema: _s, rev: _r, ...rest }) => rest);
     const rep = parseCustomPlays(legacy);
     expect(rep.plays).toHaveLength(3);
-    expect(rep.plays.every((p) => p.schema === 1 && p.rev === 1)).toBe(true);
+    expect(rep.plays.every((p) => p.schema === CUSTOM_PLAY_SCHEMA_VERSION && p.rev === 1)).toBe(true);
     expect(rep.changed).toBe(true);
   });
 
@@ -327,8 +329,8 @@ describe("persistence", () => {
     const b = withCustomPlays({ customPlays: undefined as unknown }, []);
     expect(customPlaysOf(a)).toHaveLength(3);
     expect(customPlaysOf(b)).toHaveLength(0);
-    expect(getOffensivePlays(b)).toHaveLength(OFF_CATALOG.length);
-    expect(getOffensivePlays(a)).toHaveLength(OFF_CATALOG.length + 2);
+    expect(getOffensivePlays(b)).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length);
+    expect(getOffensivePlays(a)).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + 2);
   });
 });
 
@@ -340,7 +342,7 @@ describe("unified catalog and name resolution", () => {
     const career = { customPlays: list };
     const off = getOffensivePlays(career);
     expect(off.map((p) => p.name).slice(-1)).toEqual(["On Play"]);
-    expect(getOffensivePlays(career, { includeDisabled: true })).toHaveLength(OFF_CATALOG.length + 2);
+    expect(getOffensivePlays(career, { includeDisabled: true })).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + 2);
     expect(getDefensivePlays(career).slice(-1)[0].origin).toBe("custom");
     expect(off.slice(-1)[0].call.playId).toBe("custom-off-on-play");
   });

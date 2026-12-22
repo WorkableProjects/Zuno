@@ -170,6 +170,7 @@ export function flip(plan: PlayPlan): PlayPlan {
   const job = (j: OffJob): OffJob => {
     if (j.do === "pass") return { ...j, roll: j.roll ? ((-j.roll) as -1 | 1) : undefined };
     if (j.do === "block") return { ...j, to: j.to && m(j.to), then: j.then?.map(m) };
+    if (j.do === "route" && j.vs) return { ...j, pts: j.pts.map(m), vs: { man: j.vs.man?.map(m), zone: j.vs.zone?.map(m) } };
     return { ...j, pts: j.pts.map(m) };
   };
   // Linemen trade places so the left tackle still lines up on the left.
@@ -181,6 +182,18 @@ export function flip(plan: PlayPlan): PlayPlan {
   });
   const id = (i: number) => (i >= 1 && i <= 5 ? swap[i] : i);
   return { ...plan, players, side: (-plan.side) as -1 | 1, exchanges: plan.exchanges.map((e) => ({ ...e, from: id(e.from), to: id(e.to) })), reads: plan.reads.map(id) };
+}
+
+/** Receivers with an option route run the branch that fits the coverage on them. */
+export function readOptions(plan: PlayPlan, def: DefPlan): PlayPlan {
+  if (!plan.players.some((p) => p.job.do === "route" && p.job.vs)) return plan;
+  const players = plan.players.map((p, i): PlanPlayer => {
+    if (p.job.do !== "route" || !p.job.vs) return p;
+    const man = def.players.some((d) => d.job.do === "man" && d.job.on === i);
+    const pts = man ? p.job.vs.man : p.job.vs.zone;
+    return pts?.length ? { ...p, job: { ...p.job, pts } } : p;
+  });
+  return { ...plan, players };
 }
 
 const REACH = 26.67 - 1.4;
@@ -195,7 +208,8 @@ export function fitToField(plan: PlayPlan, ballY: number): PlayPlan {
     const by = a.x - p.at.x;
     const mv = (q: Pt) => fix(pt(q.x + by, q.y));
     const j = p.job;
-    return { ...p, at: a, job: j.do === "route" ? { ...j, pts: j.pts.map(mv) } : j };
+    const vs = j.do === "route" && j.vs ? { vs: { man: j.vs.man?.map(mv), zone: j.vs.zone?.map(mv) } } : {};
+    return { ...p, at: a, job: j.do === "route" ? { ...j, pts: j.pts.map(mv), ...vs } : j };
   };
   return { ...plan, players: plan.players.map(shift) };
 }
@@ -205,8 +219,53 @@ export function fitToField(plan: PlayPlan, ballY: number): PlayPlan {
 
 type UnitRole = "DL" | "EDGE" | "LB" | "CB" | "NB" | "FS" | "SS";
 
+const endSpot = (p: PlanPlayer) => (p.motion?.path.length ? p.motion.path[p.motion.path.length - 1] : p.at);
+const strongSide = (at: Pt[]): -1 | 1 => {
+  const out = [6, 7, 8, 9, 10].map((i) => at[i]).filter(Boolean);
+  const tight = out.filter((p) => Math.abs(p.x) <= 6 && p.y > -2.2);
+  return (Math.sign(tight.reduce((s, p) => s + p.x, 0) || out.filter((p) => Math.abs(p.x) > 6).reduce((s, p) => s + Math.sign(p.x), 0) || 1)) as -1 | 1;
+};
+
+/** A defense mirrored left to right. Receivers keep their numbers, so man coverage stays on the same people. */
+export function flipDefense(d: DefPlan): DefPlan {
+  const m = (p: Pt): Pt => pt(-p.x, p.y);
+  return {
+    ...d,
+    against: d.against && { ...d.against, side: (-d.against.side) as -1 | 1 },
+    players: d.players.map((p) => ({ ...p, at: m(p.at), show: p.show && m(p.show), job: p.job.do === "rush" ? { ...p.job, lane: m(p.job.lane) } : p.job.do === "zone" ? { ...p.job, at: m(p.job.at) } : p.job })),
+  };
+}
+
+const LIKE: Record<string, string[]> = { DL: ["DT", "NT", "DE", "EDGE"], EDGE: ["EDGE", "DE", "LB"], LB: ["LB", "EDGE", "NB", "SS"], CB: ["CB", "NB"], NB: ["NB", "CB", "SS"], FS: ["FS", "SS"], SS: ["SS", "FS", "NB"] };
+
+/** A hand-drawn defense against the offense that actually lines up: same jobs, moved with the men it covers. */
+export function fitDefense(saved: DefPlan, off: PlayPlan, roles: string[]): DefPlan {
+  const at = off.players.map(endSpot);
+  const drawn = saved.against ? align(saved.against.formation, saved.against.personnel, saved.against.side) : at;
+  const turn = strongSide(drawn) !== strongSide(at);
+  const src = turn ? flipDefense(saved) : saved;
+  const from = turn ? drawn.map((p) => pt(-p.x, p.y)) : drawn;
+  const moved = src.players.map((p): DefPlanPlayer => {
+    if (p.job.do !== "man" || !at[p.job.on] || !from[p.job.on]) return p;
+    const by = at[p.job.on].x - from[p.job.on].x;
+    return Math.abs(by) < 0.05 ? p : { ...p, at: pt(p.at.x + by, p.at.y), show: p.show && pt(p.show.x + by, p.show.y) };
+  });
+  // The men on the field come in the team's own order: give each one the job closest to his position.
+  const rank = (r: string, i: number) => { const k = (LIKE[r] ?? []).indexOf(moved[i].role); return k < 0 ? 9 : k; };
+  const pick = roles.map((r, i) => (moved[i] && rank(r, i) < 9 ? i : -1));
+  const left = moved.map((_, i) => i).filter((i) => !pick.includes(i));
+  const players = roles.map((r, n) => {
+    if (pick[n] >= 0) return moved[pick[n]];
+    const best = left.reduce((a, b) => (rank(r, b) < rank(r, a) ? b : a), left[0]);
+    left.splice(left.indexOf(best), 1);
+    return moved[best];
+  });
+  return { ...src, players };
+}
+
 /** Lines the defense up on what it can see (formation, not the call) and hands out jobs for the coverage. */
-export function buildDefense(call: DefCallFull, off: PlayPlan, roles: string[], rand: () => number): DefPlan {
+export function buildDefense(call: DefCallFull & { plan?: DefPlan }, off: PlayPlan, roles: string[], rand: () => number): DefPlan {
+  if (call.plan) return fitDefense(call.plan, off, roles);
   const at = off.players.map((p) => (p.motion ? p.motion.path[p.motion.path.length - 1] : p.at));
   const elig = [6, 7, 8, 9, 10].filter((i) => i < off.players.length);
   const wide = elig.filter((i) => Math.abs(at[i].x) > 6).sort((a, b) => at[a].x - at[b].x);
@@ -339,24 +398,24 @@ function sendRush(ps: DefPlanPlayer[], who: number[], rand: () => number) {
 
 export function checkPlan(plan: PlayPlan): PlanIssue[] {
   const out: PlanIssue[] = [];
-  const say = (message: string, who?: number, fix?: string) => out.push({ message, who, fix });
+  const say = (code: string, message: string, who?: number, fix?: string) => out.push({ code, message, who, fix });
   const ps = plan.players;
-  if (ps.length !== 11) say(`You need 11 players. This play has ${ps.length}.`);
+  if (ps.length !== 11) say("count", `You need 11 players. This play has ${ps.length}.`);
   const spot = (p: PlanPlayer) => (p.motion ? p.motion.path[p.motion.path.length - 1] : p.at);
   const onLine = ps.filter((p, i) => i !== 0 && spot(p).y > -1.1);
-  if (onLine.length < 7) say(`Only ${onLine.length} players are on the line. The rules ask for at least seven.`, undefined, "Move a receiver or tight end up to the line.");
+  if (onLine.length < 7) say("line", `Only ${onLine.length} players are on the line. The rules ask for at least seven.`, undefined, "Move a receiver or tight end up to the line.");
   ps.forEach((p, i) => {
-    if (spot(p).y > -0.3) say(`${p.role} is lined up over the ball.`, i, "Move him back behind the line.");
+    if (spot(p).y > -0.3) say("over", `${p.role} is lined up over the ball.`, i, "Move him back behind the line.");
   });
   const live = ps.filter((p) => p.motion?.live);
-  if (live.length > 1) say("Only one player may be moving when the ball is snapped.", undefined, "Let the others set for a second first.");
+  if (live.length > 1) say("live", "Only one player may be moving when the ball is snapped.", undefined, "Let the others set for a second first.");
   ps.forEach((p, i) => {
     if (!p.motion?.live) return;
     const path = [p.at, ...p.motion.path];
     const a = path[path.length - 2];
     const b = path[path.length - 1];
-    if (b.y > a.y + 0.15) say(`${p.role} is moving toward the line at the snap.`, i, "Motion at the snap must go sideways or backward.");
-    if (i >= 1 && i <= 5) say("Linemen cannot be in motion.", i);
+    if (b.y > a.y + 0.15) say("forward", `${p.role} is moving toward the line at the snap.`, i, "Motion at the snap must go sideways or backward.");
+    if (i >= 1 && i <= 5) say("linemotion", "Linemen cannot be in motion.", i);
   });
   // Ends and backs may catch a pass; the five linemen may not.
   const edgeL = onLine.reduce((a, b) => (spot(b).x < spot(a).x ? b : a), onLine[0]);
@@ -365,22 +424,44 @@ export function checkPlan(plan: PlayPlan): PlanIssue[] {
   for (const r of plan.reads) {
     const p = ps[r];
     if (!p) continue;
-    if (r >= 1 && r <= 5) say(`${p.role} is a lineman and cannot catch a forward pass.`, r, "Throw to someone else.");
-    else if (r !== 0 && spot(p).y > -1.1 && p !== edgeL && p !== edgeR) say(`${p.role} is covered up: another man is outside him on the line, so he is not eligible.`, r, "Move him a step off the line.");
-    if (r === 0 && ps[0].at.y > -3) say("A quarterback who lines up under center cannot catch a pass.", 0, "Use Shotgun or Pistol for this play.");
-    if (r === plan.passer) say("The passer cannot throw to himself.", r);
+    if (r >= 1 && r <= 5) say("lineman", `${p.role} is a lineman and cannot catch a forward pass.`, r, "Throw to someone else.");
+    else if (r !== 0 && spot(p).y > -1.1 && p !== edgeL && p !== edgeR) say("covered", `${p.role} is covered up: another man is outside him on the line, so he is not eligible.`, r, "Move him a step off the line.");
+    if (r === 0 && ps[0].at.y > -3) say("undercenter", "A quarterback who lines up under center cannot catch a pass.", 0, "Use Shotgun or Pistol for this play.");
+    if (r === plan.passer) say("selfthrow", "The passer cannot throw to himself.", r);
   }
-  if (forward && !plan.reads.length) say("Someone has to be open for the pass. Add at least one read.");
+  if (forward && !plan.reads.length) say("noreads", "Someone has to be open for the pass. Add at least one read.");
   for (const e of plan.exchanges) {
-    if (e.from === e.to) say("A player cannot hand the ball to himself.", e.from);
-    if (e.to >= 1 && e.to <= 5 && e.kind !== "fake") say("Linemen may not take a handoff in front of them.", e.to);
+    if (e.from === e.to) say("selfhand", "A player cannot hand the ball to himself.", e.from);
+    if (e.to >= 1 && e.to <= 5 && e.kind !== "fake") say("linehand", "Linemen may not take a handoff in front of them.", e.to);
+  }
+  // One forward pass, from behind the line.
+  const thrower = plan.passer === null ? undefined : ps[plan.passer];
+  if (thrower) {
+    const last = thrower.next?.do === "pass" ? null : thrower.job.do === "carry" || thrower.job.do === "fake" ? thrower.job.pts[thrower.job.pts.length - 1] : null;
+    if (last && last.y > 0) say("passline", `The ${thrower.role} is past the line when he throws. A forward pass has to come from behind it.`, plan.passer!, "Stop him behind the line first.");
   }
   // Follow the ball through the exchanges.
   let has = plan.snapTo;
   for (const e of [...plan.exchanges].filter((x) => x.kind !== "fake" && !x.afterCatch).sort((a, b) => a.at - b.at)) {
-    if (e.from !== has) say(`${ps[e.from]?.role ?? "That player"} does not have the ball at ${e.at.toFixed(1)} seconds.`, e.from, `The ball is with the ${ps[has]?.role ?? "snapper"} then.`);
+    if (e.from !== has) say("noball", `${ps[e.from]?.role ?? "That player"} does not have the ball at ${e.at.toFixed(1)} seconds.`, e.from, `The ball is with the ${ps[has]?.role ?? "snapper"} then.`);
     has = e.to;
   }
-  if (forward && plan.passer !== has) say(`The ${ps[plan.passer!]?.role ?? "passer"} never gets the ball to throw it.`, plan.passer!, "Add an exchange that ends with him.");
+  if (forward && plan.passer !== has) say("nothrow", `The ${ps[plan.passer!]?.role ?? "passer"} never gets the ball to throw it.`, plan.passer!, "Add an exchange that ends with him.");
+  return out;
+}
+
+/** The same for a hand-drawn defense. */
+export function checkDefense(plan: DefPlan, off?: PlayPlan): PlanIssue[] {
+  const out: PlanIssue[] = [];
+  const say = (code: string, message: string, who?: number, fix?: string) => out.push({ code, message, who, fix });
+  if (plan.players.length !== 11) say("count", `You need 11 defenders. This call has ${plan.players.length}.`);
+  plan.players.forEach((p, i) => {
+    if (p.at.y < 0.4) say("offside", `${p.role} is over the line of scrimmage.`, i, "Move him back to his own side.");
+  });
+  if (!plan.players.some((p) => p.job.do === "rush")) say("norush", "Nobody is rushing the passer.", undefined, "Give at least one lineman a rush.");
+  if (off && !plan.players.some((p) => p.job.do === "zone")) {
+    const open = [6, 7, 8, 9, 10].find((i) => off.players[i] && !plan.players.some((p) => (p.job.do === "man" || p.job.do === "spy") && p.job.on === i));
+    if (open !== undefined) say("open", `Nobody covers the ${off.players[open].role}, and there is no zone behind him.`, undefined, "Drop a safety into a deep zone.");
+  }
   return out;
 }

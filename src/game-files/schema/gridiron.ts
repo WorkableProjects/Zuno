@@ -17,6 +17,8 @@ export interface GridironTeamSeed {
 /** Newest career save format this build writes. 1 = original saves (no saveVersion field), 2 = adds saveVersion and customPlays, 4 = player size, abilities and the living league. */
 export const GRIDIRON_SAVE_VERSION = 4;
 export const MAX_CUSTOM_PLAYS = 200;
+/** A drawn play is about 3 KB. Anything far past that is not one. */
+export const MAX_CUSTOM_PLAN_CHARS = 20000;
 export const MAX_CUSTOM_PLAY_NAME = 40;
 export const MAX_CUSTOM_PLAY_DESCRIPTION = 400;
 const CUSTOM_PLAY_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
@@ -62,7 +64,9 @@ export function sanitizeCustomPlays(input: unknown): { plays: CustomPlayRecord[]
     const name = typeof p.name === "string" ? p.name.trim() : "";
     if (!name || name.length > MAX_CUSTOM_PLAY_NAME) return void problems.push(`${where} needs a name of 1 to ${MAX_CUSTOM_PLAY_NAME} characters.`);
     if (p.description !== undefined && (typeof p.description !== "string" || p.description.length > MAX_CUSTOM_PLAY_DESCRIPTION)) return void problems.push(`${where} has an invalid description.`);
+    if (p.plan !== undefined && (!isRecord(p.plan) || !Array.isArray(p.plan.players) || p.plan.players.length !== 11)) return void problems.push(`${where} needs a plan with 11 players.`);
     try {
+      if (p.plan !== undefined && JSON.stringify(p.plan).length > MAX_CUSTOM_PLAN_CHARS) return void problems.push(`${where} has a plan that is too large.`);
       JSON.stringify(p);
     } catch {
       return void problems.push(`${where} cannot be stored.`);

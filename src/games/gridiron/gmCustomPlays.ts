@@ -1,14 +1,13 @@
 /**
- * Custom plays: a user-authored play-call library that the live game can use exactly like a built-in play.
+ * Custom plays: a user-authored library that the live game can call exactly like a built-in play.
  *
- * Design decisions (see report T2):
- *  - Every simulation field maps onto something the engine reads (see the header of gmPlayCatalog.ts).
- *    5.0 adds optional hand-drawn `routes` for pass plays: they animate as drawn, and the result is simulated from
- *    the closest existing concept (gmRoutes conceptFromRoutes). Without routes, pass routes come from the concept.
+ *  - Every play stores the full plan (`PlayPlan` for offense, `DefPlan` for defense) and is simulated exactly as drawn.
+ *    The formation, personnel, type and concept fields next to it are for lists, filters and the quick engine.
+ *  - Plays saved before 6.0 have no plan. Reading one builds it from the concept and any drawn routes.
  *  - Storage is a plain JSON array: `career.customPlays?: CustomPlay[]`. Every function here is pure
  *    (list in, list out) so the career save can store the result directly.
- *  - Custom plays are user-only unless the author sets `aiEligible` AND the caller passes them to the
- *    coordinator (aiOffCall/aiDefCall `opts.custom`). The engine does not do that today, so the AI never uses them.
+ *  - The AI may call a play only when the author marked it (`aiEligible`) and the caller passes custom plays to the
+ *    coordinator (aiOffCall/aiDefCall `opts.custom`).
  *  - Parsing is defensive: invalid entries are dropped one by one and reported, never thrown.
  */
 import {
@@ -19,6 +18,7 @@ import {
   FORMATIONS,
   GAPS,
   OFF_CATALOG,
+  TRICK_CATALOG,
   PERSONNELS,
   SHELLS,
   conceptsForType,
@@ -38,11 +38,16 @@ import {
   type OffPlayDef,
   type ValidationIssue,
 } from "./gmPlayCatalog";
+import { MAX_CUSTOM_PLAYS } from "../../game-files/schema/gridiron";
+import { describePlan, readDefPlan, readPlan } from "./plays/planData";
+import { align, buildDefense, buildPlan } from "./sim/plan/build";
+import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import { conceptFromRoutes, routeReceivers, sanitizeRoutes } from "./gmRoutes";
 import type { Coverage, DefCall, DefPackage, Formation, Personnel, PlayType } from "./gmTypes";
 
-export const CUSTOM_PLAY_SCHEMA_VERSION = 1;
-export const MAX_CUSTOM_PLAYS = 80;
+export const CUSTOM_PLAY_SCHEMA_VERSION = 2;
+/** One limit for the game and the file format. */
+export { MAX_CUSTOM_PLAYS };
 export const NAME_MIN = 2;
 export const NAME_MAX = 32;
 export const TAGLINE_MAX = 80;
@@ -76,8 +81,10 @@ export interface CustomOffPlay extends CustomBase {
   concept: string;
   gap?: "A" | "B" | "C" | "D";
   side: -1 | 1;
-  /** 5.0: hand-drawn routes. When present they override the concept's routes in the animation and pick the effective concept. */
+  /** 5.0 drawings, kept so older versions can still show them. `plan` is what is played. */
   routes?: import("./gmTypes").CustomRoutes;
+  /** 6.0: the play itself. */
+  plan: PlayPlan;
 }
 
 export interface CustomDefPlay extends CustomBase {
@@ -85,6 +92,8 @@ export interface CustomDefPlay extends CustomBase {
   pkg: DefPackage;
   call: DefCall;
   shell: Coverage;
+  /** 6.0: the call itself. */
+  plan: DefPlan;
 }
 
 export type CustomPlay = CustomOffPlay | CustomDefPlay;
@@ -108,6 +117,42 @@ export interface CustomPlayDraft {
   pkg?: DefPackage;
   call?: DefCall;
   shell?: Coverage;
+  /** 6.0: the drawn play. Left out, one is built from the fields above. */
+  plan?: PlayPlan;
+  defPlan?: DefPlan;
+}
+
+/** The men a team without its own depth chart puts on the field for a package, front to back. */
+export const PACKAGE_ROLES: Record<DefPackage, string[]> = {
+  Base: ["DL", "DL", "DL", "DL", "LB", "LB", "LB", "CB", "CB", "FS", "SS"],
+  Nickel: ["DL", "DL", "DL", "DL", "LB", "LB", "CB", "CB", "NB", "FS", "SS"],
+  Dime: ["DL", "DL", "DL", "EDGE", "LB", "CB", "CB", "NB", "NB", "FS", "SS"],
+  "Goal Line": ["DL", "DL", "DL", "EDGE", "LB", "LB", "LB", "CB", "CB", "FS", "SS"],
+};
+
+/** Old drawings were made against a fixed set of receiver spots. Move them to where the man lines up now, same shape. */
+export function movedRoutes(f: Formation, p: Personnel, side: -1 | 1, routes: import("./gmTypes").CustomRoutes): import("./gmTypes").CustomRoutes {
+  const now = align(f, p, side).slice(7);
+  return routeReceivers(f, p).map((slot, n) => {
+    const at = now[n];
+    const mine = routes[n];
+    if (!mine?.length || !at) return null;
+    const turn = Math.sign(at.x) === Math.sign(slot.x) ? 1 : -1;
+    return mine.map((q) => ({ x: Math.min(25, Math.max(-25, at.x + (q.x - slot.x) * turn)), y: q.y }));
+  });
+}
+
+/** The plan for a play described only by its fields: what built-in plays use, plus any 5.0 drawing. */
+export function planFromFields(p: { id?: string; name?: string; formation: Formation; personnel: Personnel; type: PlayType; concept: string; gap?: "A" | "B" | "C" | "D"; side: -1 | 1; routes?: import("./gmTypes").CustomRoutes }): PlayPlan {
+  const call = { formation: p.formation, personnel: p.personnel, type: p.type, concept: p.concept, gap: p.gap, side: p.side, playId: p.id, label: p.name };
+  return readPlan(buildPlan(call, p.routes && movedRoutes(p.formation, p.personnel, p.side, p.routes)))!;
+}
+
+/** The look a defense is drawn against until the coach picks another. */
+export const STANDARD_LOOK = { formation: "Shotgun", personnel: "11", type: "medium", concept: "Dig", side: 1 } as const;
+export function defPlanFromFields(p: { name?: string; pkg: DefPackage; call: DefCall; shell: Coverage }): DefPlan {
+  const plan = buildDefense({ pkg: p.pkg, call: p.call, shell: p.shell }, buildPlan({ ...STANDARD_LOOK }), PACKAGE_ROLES[p.pkg], () => 0.45);
+  return readDefPlan({ ...plan, name: p.name ?? plan.name, against: { formation: STANDARD_LOOK.formation, personnel: STANDARD_LOOK.personnel, side: 1 } })!;
 }
 
 /** Clean drawn routes for a formation/personnel/type: none for runs, capped to the formation's receivers. */
@@ -203,21 +248,32 @@ export function validateCustomPlay(draft: CustomPlayDraft, existing: readonly Cu
   const prior = editingId ? existing.find((p) => p.id === editingId) : undefined;
   const base = { name, tagline, enabled: draft.enabled !== false, aiEligible: draft.aiEligible === true, schema: CUSTOM_PLAY_SCHEMA_VERSION, rev: (prior?.rev ?? 0) + (prior ? 1 : 1) };
   const basedOn = draft.basedOn ?? prior?.basedOn;
-  const id = prior?.id ?? makeCustomId(unit, name || "play", [...existing.map((p) => p.id), ...OFF_CATALOG.map((p) => p.id), ...DEF_CATALOG.map((p) => p.id)]);
+  const id = prior?.id ?? makeCustomId(unit, name || "play", [...existing.map((p) => p.id), ...OFF_CATALOG.map((p) => p.id), ...TRICK_CATALOG.map((p) => p.id), ...DEF_CATALOG.map((p) => p.id)]);
 
   if (unit === "offense") {
-    const routes = cleanRoutesFor(draft.formation, draft.personnel, draft.type, draft.routes);
-    const concept = routeConceptOf({ ...draft, routes }) ?? draft.concept;
-    const call = { formation: draft.formation, personnel: draft.personnel, type: draft.type, concept, gap: draft.gap, side: draft.side ?? 1 };
+    const plan = draft.plan ? readPlan(draft.plan) : null;
+    if (draft.plan && !plan) errors.plan = "This play is damaged and can't be read.";
+    const as = plan && describePlan(plan);
+    // A drawn play is described by its drawing. The type the author picked stands as long as it agrees on run or pass.
+    const type = as ? (draft.type && (draft.type === "run") === (as.type === "run") ? draft.type : as.type) : draft.type;
+    const formation = (plan?.formation as Formation | undefined) ?? draft.formation;
+    const personnel = (plan?.personnel as Personnel | undefined) ?? draft.personnel;
+    const routes = cleanRoutesFor(formation, personnel, type, draft.routes);
+    const concept = plan ? cleanName(draft.concept).slice(0, 40) || "Custom" : (routeConceptOf({ ...draft, routes }) ?? draft.concept);
+    const call = { formation, personnel, type, concept, gap: draft.gap ?? (type === "run" ? as?.gap : undefined), side: draft.side ?? as?.side ?? 1, ...(plan ? { plan } : {}) };
     Object.assign(errors, { ...issuesToErrors(validateOffensivePlay(call)), ...errors });
     if (Object.keys(errors).length) return { ok: false, errors };
-    const play: CustomOffPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), formation: call.formation!, personnel: call.personnel!, type: call.type!, concept: call.concept!, ...(call.gap && call.type === "run" ? { gap: call.gap } : {}), side: call.side, ...(routes ? { routes } : {}) };
+    const fields = { formation: formation!, personnel: personnel!, type: type!, concept: concept!, ...(call.gap && type === "run" ? { gap: call.gap } : {}), side: call.side, ...(routes ? { routes } : {}) };
+    const play: CustomOffPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), ...fields, plan: { ...(plan ?? planFromFields({ ...fields, name })), id, name } };
     return { ok: true, play, errors };
   }
-  const call = { pkg: draft.pkg, call: draft.call, shell: draft.shell };
+  const plan = draft.defPlan ? readDefPlan(draft.defPlan) : null;
+  if (draft.defPlan && !plan) errors.plan = "This call is damaged and can't be read.";
+  const call = { pkg: draft.pkg, call: draft.call, shell: draft.shell, ...(plan ? { plan } : {}) };
   Object.assign(errors, { ...issuesToErrors(validateDefensivePlay(call)), ...errors });
   if (Object.keys(errors).length) return { ok: false, errors };
-  const play: CustomDefPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), pkg: call.pkg!, call: call.call!, shell: call.shell! };
+  const fields = { pkg: call.pkg!, call: call.call!, shell: call.shell! };
+  const play: CustomDefPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), ...fields, plan: { ...(plan ?? defPlanFromFields({ ...fields, name })), name } };
   return { ok: true, play, errors };
 }
 
@@ -235,14 +291,14 @@ export function newCustomPlayDraft(unit: PlayUnit, existing: readonly CustomPlay
 
 /** Draft from an existing custom play (for editing). */
 export function draftFromCustom(play: CustomPlay): CustomPlayDraft {
-  const { id: _id, schema: _s, rev: _r, ...rest } = play;
-  return { ...rest };
+  const { id: _id, schema: _s, rev: _r, plan, ...rest } = play;
+  return play.unit === "offense" ? { ...rest, plan: play.plan } : { ...rest, defPlan: plan as DefPlan };
 }
 
 /** Copy a built-in play into an editable draft with a unique name. */
 export function draftFromBuiltIn(builtInId: string, existing: readonly CustomPlay[] = []): CustomPlayDraft | null {
-  const o = OFF_CATALOG.find((p) => p.id === builtInId);
-  if (o) return { unit: "offense", name: uniqueName("offense", `My ${o.name}`, existing), tagline: o.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: o.id, formation: o.call.formation, personnel: o.call.personnel, type: o.call.type, concept: o.call.concept, gap: o.call.gap, side: 1 };
+  const o = OFF_CATALOG.find((p) => p.id === builtInId) ?? TRICK_CATALOG.find((p) => p.id === builtInId);
+  if (o) return { unit: "offense", name: uniqueName("offense", `My ${o.name}`, existing), tagline: o.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: o.id, formation: o.call.formation, personnel: o.call.personnel, type: o.call.type, concept: o.call.concept, gap: o.call.gap, side: 1, ...(o.call.plan ? { plan: o.call.plan } : {}) };
   const d = DEF_CATALOG.find((p) => p.id === builtInId);
   if (d) return { unit: "defense", name: uniqueName("defense", `My ${d.name}`, existing), tagline: d.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: d.id, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell };
   return null;
@@ -255,6 +311,10 @@ export function draftFromBuiltIn(builtInId: string, existing: readonly CustomPla
  */
 export function patchDraft(draft: CustomPlayDraft, patch: Partial<CustomPlayDraft>): CustomPlayDraft {
   const d: CustomPlayDraft = { ...draft, ...patch };
+  // Changing what the play is makes the old drawing stale; a new one is built from the fields.
+  if (!("plan" in patch) && ["formation", "personnel", "type", "concept", "gap", "side", "routes"].some((k) => k in patch)) delete d.plan;
+  if (!("defPlan" in patch) && ["pkg", "call", "shell"].some((k) => k in patch)) delete d.defPlan;
+  if (d.plan || d.defPlan) return d;
   if (d.unit === "offense") {
     const f = d.formation ?? "Shotgun";
     const allowedP = personnelFor(f);
@@ -343,15 +403,14 @@ export function duplicateCustomPlay(list: readonly CustomPlay[], id: string): Cu
 // Catalog entries
 
 export function customToOffDef(p: CustomOffPlay): OffPlayDef {
-  const routes = cleanRoutesFor(p.formation, p.personnel, p.type, p.routes);
-  const concept = routeConceptOf({ ...p, routes }) ?? p.concept;
-  const call = { formation: p.formation, personnel: p.personnel, type: p.type, concept, ...(p.gap ? { gap: p.gap } : {}), side: p.side, playId: p.id, label: p.name, ...(routes ? { routes } : {}) };
-  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `${p.formation} ${p.personnel}, ${concept}${routes ? " (drawn routes)" : ""}`, call, group: offGroup(call), tags: offTags(call), ai: p.enabled && p.aiEligible };
+  const plan = p.plan ?? planFromFields(p);
+  const call: OffPlayDef["call"] & { routes?: unknown } = { formation: p.formation, personnel: p.personnel, type: p.type, concept: p.concept, ...(p.gap ? { gap: p.gap } : {}), side: p.side, playId: p.id, label: p.name, ...(p.routes ? { routes: p.routes } : {}), plan };
+  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `Your own play from ${p.formation}, ${p.personnel} personnel.`, call, group: plan.kind === "trick" ? "Trick" : offGroup(call), tags: offTags(call), ai: p.enabled && p.aiEligible };
 }
 
 export function customToDefDef(p: CustomDefPlay): DefPlayDef {
-  const call = { pkg: p.pkg, call: p.call, shell: p.shell, playId: p.id, label: p.name };
-  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `${p.pkg} ${p.call}, ${p.shell}`, call, group: defGroup(call), tags: defTags(call), ai: p.enabled && p.aiEligible };
+  const call: DefPlayDef["call"] = { pkg: p.pkg, call: p.call, shell: p.shell, playId: p.id, label: p.name, plan: p.plan ?? defPlanFromFields(p) };
+  return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `Your own ${p.pkg.toLowerCase()} call, ${p.shell}.`, call, group: defGroup(call), tags: defTags(call), ai: p.enabled && p.aiEligible };
 }
 
 /** What a built-in play is, for UI badges. */
@@ -395,7 +454,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
     const v = (raw as { version?: unknown }).version;
     if (v !== CUSTOM_PLAY_SCHEMA_VERSION) changed = true;
   } else if (raw !== undefined && raw !== null) dropped.push({ index: -1, reason: "Custom plays data was not a list." });
-  const takenIds = new Set<string>([...OFF_CATALOG.map((p) => p.id), ...DEF_CATALOG.map((p) => p.id)]);
+  const takenIds = new Set<string>([...OFF_CATALOG.map((p) => p.id), ...TRICK_CATALOG.map((p) => p.id), ...DEF_CATALOG.map((p) => p.id)]);
   list.forEach((entry, index) => {
     if (out.length >= MAX_CUSTOM_PLAYS) {
       dropped.push({ index, reason: "Library limit reached." });
@@ -422,6 +481,9 @@ export function parseCustomPlays(raw: unknown): ParseReport {
       name = uniqueName(unit, name, out);
       changed = true;
     }
+    const saved = unit === "offense" ? readPlan(e.plan) : null;
+    const savedDef = unit === "defense" ? readDefPlan(e.plan) : null;
+    if (e.plan === undefined || (!saved && !savedDef)) changed = true; // built below from the older fields
     const draft: CustomPlayDraft = {
       unit,
       name,
@@ -439,8 +501,16 @@ export function parseCustomPlays(raw: unknown): ParseReport {
       pkg: str(e.pkg) as DefPackage | undefined,
       call: str(e.call) as DefCall | undefined,
       shell: str(e.shell) as Coverage | undefined,
+      ...(saved ? { plan: saved } : {}),
+      ...(savedDef ? { defPlan: savedDef } : {}),
     };
-    const v = validateCustomPlay(draft, out);
+    let v = validateCustomPlay(draft, out);
+    // A drawing that breaks the rules is replaced by the play its fields describe, rather than losing the whole entry.
+    if (!v.ok && v.errors.plan) {
+      const { plan: _p, defPlan: _d, ...fields } = draft;
+      v = validateCustomPlay(fields, out);
+      changed = true;
+    }
     if (!v.ok) {
       dropped.push({ index, reason: Object.values(v.errors)[0] ?? "Invalid play." });
       return;
@@ -452,7 +522,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
     }
     takenIds.add(id);
     const rev = typeof e.rev === "number" && Number.isFinite(e.rev) && e.rev >= 1 ? Math.floor(e.rev) : 1;
-    const play = { ...v.play, id, rev } as CustomPlay;
+    const play = { ...v.play, id, rev, plan: v.play.unit === "offense" ? { ...v.play.plan, id } : v.play.plan } as CustomPlay;
     if (e.schema !== CUSTOM_PLAY_SCHEMA_VERSION) changed = true;
     out.push(play);
   });
@@ -487,8 +557,8 @@ export function importCustomPlaysJson(json: string, existing: readonly CustomPla
       break;
     }
     const name = uniqueName(p.unit, p.name, merged);
-    const id = makeCustomId(p.unit, name, [...merged.map((m) => m.id), ...OFF_CATALOG.map((b) => b.id), ...DEF_CATALOG.map((b) => b.id)]);
-    merged.push({ ...p, name, id });
+    const id = makeCustomId(p.unit, name, [...merged.map((m) => m.id), ...OFF_CATALOG.map((b) => b.id), ...TRICK_CATALOG.map((b) => b.id), ...DEF_CATALOG.map((b) => b.id)]);
+    merged.push({ ...p, name, id, plan: p.unit === "offense" ? { ...p.plan, name, id } : { ...p.plan, name } } as CustomPlay);
   }
   return { ...rep, merged };
 }
