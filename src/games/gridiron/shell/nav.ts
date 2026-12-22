@@ -47,7 +47,11 @@ export const sectionOf = (id: string): Section => SCREENS[id]?.section ?? "gamed
 export const sectionIndex = (s: Section) => SECTIONS.findIndex(([x]) => x === s);
 export const screensIn = (s: Section) => Object.entries(SCREENS).filter(([, d]) => d.section === s && !d.hidden);
 /** The section reached with Q (-1) or E (+1). It stops at both ends. */
-export const stepSection = (s: Section, dir: 1 | -1): Section => SECTIONS[Math.max(0, Math.min(SECTIONS.length - 1, sectionIndex(s) + dir))][0];
+export const stepSection = (s: Section, dir: 1 | -1, god = false): Section => {
+  const visible = SECTIONS.filter(([id]) => id !== "god" || god);
+  const at = visible.findIndex(([id]) => id === s);
+  return visible[Math.max(0, Math.min(visible.length - 1, at + dir))][0];
+};
 /** Which way the panels travel between two routes: 1 right, -1 left, 0 same place. */
 export function travel(from: string, to: string): number {
   const a = sectionIndex(sectionOf(from)), b = sectionIndex(sectionOf(to));
