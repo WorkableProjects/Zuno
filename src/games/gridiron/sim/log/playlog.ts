@@ -10,7 +10,7 @@ export interface PlayLogPlayer {
   heightIn: number;
   weightLb: number;
 }
-export type PlayLogEvent = { t: number; kind: "throw" | "catch" | "drop" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff"; who?: number; by?: number; value?: number };
+export type PlayLogEvent = { t: number; kind: "snap" | "throw" | "catch" | "drop" | "tip" | "interception" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff" | "pitch" | "fake" | "fumble" | "recovery" | "sack" | "touchdown" | "out" | "incomplete" | "kick" | "good" | "nogood" | "touchback" | "faircatch" | "flag" | "pressure" | "shed" | "pancake" | "juke" | "motion"; who?: number; by?: number; value?: number };
 
 export interface PlayLog {
   hz: number;
