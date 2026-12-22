@@ -949,6 +949,8 @@ export class Football extends Stage {
     return { sep, at, time, lane };
   }
 
+  /** Until when a rusher in his face keeps him from throwing. */
+  protected rattled = -1;
   protected passing(i: number, me: PlayerBody): Intent {
     const job = this.jobs[i];
     const depth = job.do === "pass" ? job.depth : -(YDS(me.com[0]) - 10 - this.inp.los);
@@ -973,10 +975,13 @@ export class Football extends Stage {
       return { vel: [clamp(me.comVel[0], -1.5, 1.5), clamp(me.comVel[2], -2, 2)], face: look + 0.35, arms: "cock" };
     }
 
+    // A free rusher in his face breaks the rhythm: he has to feel him, tuck it and find his feet before he can throw.
+    if (heat.gap < 1.9 && !this.heldBy(heat.who).length && this.rattled < 0) this.rattled = this.t + (0.62 - 0.4 * awr) * (0.6 + 0.8 * this.rand());
+    const calm = this.t >= this.rattled;
     const reads = this.inp.plan.reads;
     const ready = this.since > this.inp.plan.timing - 0.35 * awr;
     // Going through his reads.
-    if ((ready || (hot && this.since > 0.9)) && reads.length) {
+    if (calm && (ready || (hot && this.since > 0.9)) && reads.length) {
       if (this.readAt < 0) this.readAt = this.t;
       const dwell = 0.5 - 0.22 * awr;
       const who = reads[Math.min(this.read, reads.length - 1)];
@@ -988,7 +993,7 @@ export class Football extends Stage {
       const toBreak = j.do === "route" && this.leg[who] < 1 && j.pts.length > 1 ? xz(this.players[who].com, this.at(j.pts[0])) : 0;
       const got = j.do === "route" && (toBreak < 1.4 + 2.6 * awr || this.since > 2.6);
       if (!got && this.since < this.inp.plan.timing + 0.7 && !hot) this.readAt = this.t;
-      const need = mix(2.3, 0.9, late) - 0.15 * (hot ? 1 : 0);
+      const need = mix(2.9, 1.2, late) - 0.15 * (hot ? 1 : 0);
       const safeLane = o.lane > mix(0.95, 0.55, late);
       const inReach = xz(me.com, o.at) < (26 + 26 * this.q(i, "thp")) * YARD * 1.05;
       if (!me.down && !this.players[who].down && inReach && got && ((o.sep > need && safeLane) || (screen && o.sep > 0.2))) {

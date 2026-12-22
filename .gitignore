@@ -7,3 +7,4 @@ dist
 .env
 *.tsbuildinfo
 tests/.out/
+browser-check/
