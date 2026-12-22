@@ -1025,7 +1025,7 @@ export function chooseTimeout(g: GameState): { side: Side; decision: Choice<"tim
 
 /** With the lead, and few enough opposing timeouts, kneeling ends the game with no risk at all. */
 export function canKneelOut(g: GameState): boolean {
-  if (g.quarter < 4 || g.ot || g.down >= 4 || g.score[g.poss] <= g.score[other(g.poss)]) return false;
+  if (g.quarter < 4 || g.ot || g.down >= g.rules.downs || g.score[g.poss] <= g.score[other(g.poss)]) return false;
   const snaps = 4 - g.down;
   return g.clock <= (snaps + 1) * 40 - g.timeouts[other(g.poss)] * 40 + 2 && g.clock < 125;
 }
@@ -1033,7 +1033,7 @@ export function canKneelOut(g: GameState): boolean {
 /** Give up a down to stop the clock. A spike needs about `rush` seconds to get off. */
 export function chooseSpike(g: GameState, rush: number): Choice<"spike" | "play on"> | null {
   const half = g.quarter === 2;
-  if (!g.running || g.down >= 4 || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
+  if (!g.running || g.down >= g.rules.downs || g.timeouts[g.poss] > 0 || (!half && g.quarter !== 4) || g.clock > 40 || g.clock <= rush + 1 || g.runoff <= rush) return null;
   const s: Stage = half ? { mode: "points", lead: 0, secs: g.clock, fgMid: kickRange(g, g.poss) } : winStage(g, g.poss);
   if (!half && s.lead > 0) return null;
   const spike = stateValue(s, g.down + 1, g.dist, g.ballOn, rush + 2);

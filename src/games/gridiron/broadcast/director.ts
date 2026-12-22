@@ -542,15 +542,17 @@ export function secondHalf(s: Show, v: View, changes: string[], level: Level): N
   return [item({ kind: "adjust", lane: "card", side, title: "First half calls", lines: [`${pct}% passes, ${100 - pct}% runs`, `${(v.team[side].totalYds / x.of).toFixed(1)} yards a play`], say: `${v.teams[side].name} passed on ${pct} percent of first half plays.` }, 3400)];
 }
 
-export function overtime(s: Show, v: View, period: number, receives: 0 | 1 | null, level: Level): NewItem<OnAir>[] {
+export function overtime(s: Show, v: View, period: number, receives: 0 | 1 | null, level: Level, gameRules?: import("../gmRules").GameRules): NewItem<OnAir>[] {
   if (level === "off") return [];
+  const format = v.playoff ? gameRules?.overtimePlayoffs : gameRules?.overtimeRegular;
   const rules = [
-    `${v.playoff ? "15" : "10"} minutes on the clock.`,
-    "Both sides get the ball at least once.",
-    "After that, the lead wins.",
-    v.playoff ? "Still tied? Play another period." : "Still tied? The game ends in a tie.",
+    `${gameRules?.quarterMinutes ?? (v.playoff ? 15 : 10)} minutes on the clock.`,
+    format === "sudden-death" ? "The first score wins." : format === "college" ? "Each team starts near the opponent's goal." : format === "ties" ? "The game can end in a tie." : "Both sides get the ball at least once.",
+    format === "ties" ? "No extra period is required." : "After that, the lead wins.",
+    v.playoff && format !== "ties" ? "Still tied? Play another period." : format !== "ties" ? "Still tied? The game ends in a tie." : "",
   ];
-  const out = [item({ kind: "overtime", lane: "show", rules, timeouts: 2, say: `Overtime. ${rules.join(" ")}` }, shorten(level, 6400, 4800))];
+  const textRules = rules.filter(Boolean);
+  const out = [item({ kind: "overtime", lane: "show", rules: textRules, timeouts: Math.min(gameRules?.timeoutsPerHalf ?? 2, 2), say: `Overtime. ${textRules.join(" ")}` }, shorten(level, 6400, 4800))];
   if (period === 5 && receives !== null) out.push(item(toss(s, v, receives, true), shorten(level, 4200, 3200)));
   return out;
 }
