@@ -133,6 +133,11 @@
 .bug[data-theme="christmas"] .bug-body { box-shadow: 0 -4px 0 var(--trim); }
 .bug[data-theme="wildcard"] .bug-body, .bug[data-theme="divisional"] .bug-body { box-shadow: 0 -3px 0 var(--trim); }
 .bug[data-theme="wildcard"] .bug-crest, .bug[data-theme="divisional"] .bug-crest { background: #E6E7E3; }
+.bug-round { position: absolute; left: 0; bottom: calc(100% + 3px); padding: 3px 18px 2px 9px; background: var(--flag); color: var(--flag-text); font-size: 15px; line-height: 1.1; font-weight: 750; font-stretch: 84%; text-transform: uppercase; white-space: nowrap; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); transition: opacity 160ms linear; }
+.bug:has(.ev-take, .ev-panel) .bug-round { opacity: 0; }
+.bug[data-shape="bowl"] .bug-body { box-shadow: 0 -5px 0 var(--trim), 0 5px 0 var(--trim); }
+.bug[data-shape="bowl"] .bug-crest { background: var(--trim); }
+.bug[data-shape="bowl"] .bug-round { bottom: calc(100% + 5px); padding: 4px 24px 2px 12px; font-size: 21px; font-weight: 900; font-stretch: 112%; }
 .bug[data-theme="halloween"] .bug-crest { background: #F1DCCB; }
 .bug[data-theme="conference"] .bug-body { box-shadow: 0 -3px 0 var(--trim), 0 -4px 0 var(--ink); }
 .bug[data-theme="conference"] .bug-crest { background: var(--trim); }
@@ -163,3 +168,5 @@
 .bug[data-reduced] .bug-down[data-tone="first-down"]::before { transform: none; }
 .bug[data-reduced] .bug-lights i { animation: none !important; }
 .bug[data-reduced][data-entering] .bug-body { animation: bc-in 400ms linear !important; }
+/* On a phone the caption needs that space; the gold and copper trim still says which round it is. */
+@media (max-width: 760px) { .bug-round { display: none; } }

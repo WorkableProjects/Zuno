@@ -101,6 +101,13 @@ export class FilmPlayer {
     }
   }
 
+  /** Clears the field for a ceremony, and brings the play back after it. */
+  show(on: boolean) {
+    for (const v of this.views) v.group.visible = on;
+    this.ball.visible = on && this.film !== null;
+    this.lines.group.visible = on;
+  }
+
   pose(t: number) {
     const film = this.film;
     if (!film) return;

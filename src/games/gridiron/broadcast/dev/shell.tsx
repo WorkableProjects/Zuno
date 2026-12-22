@@ -20,14 +20,15 @@ const want = q.get("round") ?? "WC", who = q.get("who") ?? "alive";
 const c = newCareer({ seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14) } });
 while (c.phase === "regular" || (c.phase === "playoffs" && eventOf(c) !== want)) advance(c);
 const b = bracketOf(c)!, left = teamsLeft(c, b), all = c.teams.map((t) => t.id);
-const pick = {
+const picks: Record<string, () => number | undefined> = {
   alive: () => left.find((id) => c.schedule.some((g) => g.week === c.week && g.round && !g.result && (g.home === id || g.away === id))) ?? left[0],
   bowl: () => left[0],
   champion: () => all.find((id) => standingOf(c, id, b).state === "champion"),
   out: () => all.filter((id) => standingOf(c, id, b).state === "out").pop(),
   missed: () => all.find((id) => !b.seeds[id]),
   bye: () => all.find((id) => b.seeds[id] === 1),
-}[who]?.();
+};
+const pick = picks[who]?.();
 if (pick !== undefined) c.userTeam = pick;
 if (q.has("done")) simWeek(c, true);
 await saveCareer(c);

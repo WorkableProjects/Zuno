@@ -1,0 +1,267 @@
+/**
+ * What happens on the field when there is no football: the run out of the tunnel, the coin toss, the halftime show and
+ * the trophy. Plain functions of time, so every ceremony plays the same way twice and can be tested without a screen.
+ */
+import { add, clamp, mix, qAxis, qMul, qRot, QI, smooth, sub, scale, type Quat, type V3 } from "../sim/math";
+import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { FIELD } from "./look";
+import type { Shot } from "./cameras";
+
+export type ShowRound = "WC" | "DIV" | "CONF" | "BOWL";
+export interface Man { num: number; heightIn: number; weightLb: number }
+export interface ShowCue {
+  key: number;
+  kind: "walkout" | "coin" | "halfshow" | "podium" | "mvp";
+  round: ShowRound;
+  side: 0 | 1;
+  /** Players of `side`, most important first. The first `stars` are introduced one at a time. */
+  men: Man[];
+  stars: number;
+  /** The other club, for the coin toss. */
+  others?: Man[];
+  /** How much faster than written it runs. */
+  rate: number;
+}
+
+/** Later rounds get more of everything. */
+export const LEVEL: Record<ShowRound, number> = { WC: 1, DIV: 2, CONF: 3, BOWL: 4 };
+
+// ---------------------------------------------------------------------------
+// The clock of a walkout
+
+/** The team bursts out, each star gets his run, then everybody takes the field. */
+export const BURST = 3.4;
+export const STAR = 2.5;
+export const POUR = 2.8;
+export const walkoutLength = (stars: number) => BURST + stars * STAR + POUR;
+export const LENGTH: Record<Exclude<ShowCue["kind"], "walkout">, number> = { coin: 5.8, halfshow: 9, podium: 10, mvp: 6.6 };
+export const lengthOf = (c: Pick<ShowCue, "kind" | "stars">) => (c.kind === "walkout" ? walkoutLength(c.stars) : LENGTH[c.kind]);
+/** The part of a walkout on screen at `t`: -1 the burst, 0 and up a star, `stars` the last run. */
+export const walkoutBeat = (t: number, stars: number) => (t < BURST ? -1 : Math.min(stars, Math.floor((t - BURST) / STAR)));
+
+// ---------------------------------------------------------------------------
+// Bodies
+
+export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip";
+export interface Stand { x: number; y?: number; z: number; /** Heading: 0 faces down the field, a quarter turn faces the far sideline. */ yaw: number; pose: Pose; /** Seconds, offset per man. */ t: number; speed?: number }
+
+const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1];
+const PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12];
+const q3 = (x: number, y = 0, z = 0): Quat => qMul(qAxis(Y, y), qMul(qAxis(X, x), qAxis(Z, z)));
+/** Arm hanging at the side by `drop`, swung back and forth by `swing`, bent at the elbow by `bend`. */
+const arm = (side: 1 | -1, drop: number, swing: number, bend: number, out = 0): [Quat, Quat] => [qMul(qAxis(X, swing), qAxis(Z, -side * (drop - out))), qAxis(Y, -side * bend)];
+
+/** Writes one man's fourteen parts: place and turn of each, ready for `PlayerView.pose`. */
+export function writePose(out: Float32Array, s: Stand, k: number, offset = 0) {
+  const turns: Quat[] = Array.from({ length: PART_COUNT }, () => QI);
+  let air = 0;
+  const { t } = s;
+  const set = (a: number, b: number, [q, r]: [Quat, Quat]) => { turns[a] = q; turns[b] = r; };
+  if (s.pose === "run") {
+    const w = (s.speed ?? 6) * 1.55 * t;
+    const a = Math.sin(w), b = Math.cos(w);
+    turns[P.pelvis] = q3(0.16, a * 0.1);
+    turns[P.chest] = q3(0.08, -a * 0.22);
+    turns[P.head] = q3(-0.16, a * 0.1);
+    turns[P.thighL] = q3(-0.35 - a * 0.85);
+    turns[P.thighR] = q3(-0.35 + a * 0.85);
+    turns[P.shinL] = q3(0.75 - b * 0.7);
+    turns[P.shinR] = q3(0.75 + b * 0.7);
+    turns[P.footL] = q3(-0.1 + a * 0.25);
+    turns[P.footR] = q3(-0.1 - a * 0.25);
+    set(P.armL, P.foreL, arm(1, 1.3, a * 0.8, 1.5));
+    set(P.armR, P.foreR, arm(-1, 1.3, -a * 0.8, 1.5));
+    air = Math.abs(b) * 0.09;
+  } else {
+    // Weight shifting from foot to foot, so nobody stands like a statue.
+    const sway = Math.sin(t * 1.9) * 0.03;
+    const wild = s.pose === "cheer" || s.pose === "clap";
+    const hop = wild ? Math.max(0, Math.sin(t * 6.4)) : 0;
+    const bend = wild ? 0.34 * (1 - hop) : 0.1;
+    turns[P.pelvis] = q3(0.03 + bend * 0.2, 0, sway);
+    turns[P.chest] = q3(bend * 0.2, Math.sin(t * 1.1) * 0.06, -sway);
+    turns[P.head] = q3(-bend * 0.3, Math.sin(t * 0.8) * 0.22);
+    turns[P.thighL] = q3(-bend, 0, 0.09 - sway);
+    turns[P.thighR] = q3(-bend, 0, -0.09 - sway);
+    turns[P.shinL] = turns[P.shinR] = q3(bend * 2);
+    turns[P.footL] = turns[P.footR] = q3(-bend);
+    air = hop * (s.pose === "cheer" ? 0.2 : 0.09);
+    if (s.pose === "stand") {
+      set(P.armL, P.foreL, arm(1, 1.32, 0.05, 0.35));
+      set(P.armR, P.foreR, arm(-1, 1.32, 0.05, 0.35));
+    } else if (s.pose === "clap") {
+      const c = 0.5 + 0.5 * Math.sin(t * 9);
+      set(P.armL, P.foreL, arm(1, 1.05, -0.95, 1.05 + c * 0.55));
+      set(P.armR, P.foreR, arm(-1, 1.05, -0.95, 1.05 + c * 0.55));
+    } else if (s.pose === "cheer") {
+      // One fist up, or both.
+      const both = Math.sin(t * 0.7) > -0.2;
+      set(P.armL, P.foreL, arm(1, -1.05 + Math.sin(t * 6.4) * 0.16, -0.12, 0.35));
+      set(P.armR, P.foreR, both ? arm(-1, -1.05 + Math.sin(t * 6.4 + 1) * 0.16, -0.12, 0.35) : arm(-1, 1.1, -0.2, 1.5));
+    } else if (s.pose === "lift") {
+      // Both hands over his head, holding something.
+      const up = smooth(clamp(t / 1.2, 0, 1));
+      set(P.armL, P.foreL, arm(1, mix(1.0, -1.4, up), mix(-0.9, -0.42, up), mix(0.9, 0.12, up)));
+      set(P.armR, P.foreR, arm(-1, mix(1.0, -1.4, up), mix(-0.9, -0.42, up), mix(0.9, 0.12, up)));
+      turns[P.head] = q3(-0.35 * up);
+    } else {
+      // The coin leaves his thumb.
+      const flick = smooth(clamp((t - 0.9) / 0.25, 0, 1)) * (1 - smooth(clamp((t - 1.7) / 0.7, 0, 1)));
+      set(P.armL, P.foreL, arm(1, 1.32, 0.05, 0.35));
+      set(P.armR, P.foreR, arm(-1, 1.2, mix(-0.35, -1.1, flick), mix(1.35, 0.7, flick)));
+      turns[P.head] = q3(mix(0.12, -0.7, flick));
+    }
+  }
+  const at: V3[] = [], face: Quat[] = [];
+  // The rig faces the far sideline at rest; a heading of 0 faces down the field.
+  const root = qAxis(Y, Math.PI / 2 - s.yaw);
+  let low = 9;
+  for (let i = 0; i < PART_COUNT; i++) {
+    const p = PARENT[i];
+    face[i] = p < 0 ? qMul(root, turns[i]) : qMul(face[p], turns[i]);
+    const joint = p < 0 ? ([0, 0, 0] as V3) : add(at[p], qRot(face[p], scale(sub(PIVOT[i], CENTRE[p]), k)));
+    at[i] = p < 0 ? joint : add(joint, qRot(face[i], scale(sub(CENTRE[i], PIVOT[i]), k)));
+    if (i === P.footL || i === P.footR) low = Math.min(low, at[i][1]);
+  }
+  const lift = (s.y ?? 0) + air + 0.05 * k - low;
+  for (let i = 0; i < PART_COUNT; i++) out.set([at[i][0] + s.x, at[i][1] + lift, at[i][2] + s.z, ...face[i]], offset + i * 7);
+}
+/** The point between a man's palms, from what `writePose` wrote. */
+export function hands(out: Float32Array, k: number, offset = 0): V3 {
+  const palm = (part: number, side: 1 | -1): V3 => {
+    const o = offset + part * 7;
+    return add([out[o], out[o + 1], out[o + 2]], qRot([out[o + 3], out[o + 4], out[o + 5], out[o + 6]], [side * 0.17 * k, 0, 0]));
+  };
+  return scale(add(palm(P.foreL, 1), palm(P.foreR, -1)), 0.5);
+}
+
+// ---------------------------------------------------------------------------
+// Places
+
+/** Out of the tunnel, then on a slant that keeps clear of the goalpost. `s` metres along, `w` to the side. */
+const SLANT = 0.5;
+export function lane(mouth: V3, s: number, w: number): { x: number; z: number; yaw: number } {
+  if (s < 1) return { x: mouth[0] + s, z: mouth[2] + w * 0.42, yaw: 0 };
+  const u = smooth(clamp((s - 1) / 3, 0, 1));
+  const yaw = SLANT * u;
+  const along = s - 1;
+  return { x: mouth[0] + 1 + Math.cos(SLANT * Math.min(1, 0.4 + 0.6 * u)) * along - Math.sin(yaw) * w, z: mouth[2] + Math.sin(yaw) * along + Math.cos(yaw) * w * (0.42 + 0.58 * u), yaw };
+}
+const RUN = 6.6;
+const SLOT = 1.2;
+/** Half the width of the path between the two lines of men. */
+const WIDE = 2.5;
+
+/** Where each man is during a walkout. The first `stars` wait in the tunnel for their names; the rest line the way. */
+export function walkoutAt(mouth: V3, i: number, stars: number, t: number): Stand {
+  const last = BURST + stars * STAR;
+  if (i < stars) {
+    const go = t - (BURST + i * STAR + 0.15);
+    const s = go < 0 ? -9 : -3.5 + go * RUN * 0.82;
+    // Past the line he keeps running and spreads out with the others.
+    const w = (i % 2 ? 1 : -1) * 1.4 * smooth(clamp((s - 12) / 14, 0, 1));
+    return { ...lane(mouth, s, w), pose: "run", t: Math.max(0, go), speed: RUN * 0.82 };
+  }
+  const j = i - stars, side = j % 2 ? 1 : -1, row = Math.floor(j / 2);
+  const slot = 4.2 + row * SLOT;
+  const go = t - (0.7 + (row * 2 + (j % 2)) * 0.13);
+  const s = Math.min(slot, -6 + Math.max(0, go) * RUN);
+  if (t > last) {
+    const u = t - last - 0.12 * (row % 5);
+    if (u > 0) return { ...lane(mouth, slot + u * RUN * (0.9 + (j % 3) * 0.06), side * (WIDE + smooth(clamp(u / 2, 0, 1)) * (1.5 + (j % 4)))), pose: "run", t: u + j, speed: RUN };
+  }
+  const p = lane(mouth, s, side * mix(0.7, WIDE, smooth(clamp((s + 2) / 6, 0, 1))));
+  return s < slot ? { ...p, pose: "run", t: go + j, speed: RUN } : { ...p, yaw: p.yaw - side * 1.35, pose: row % 3 === 1 ? "cheer" : "clap", t: t + j * 1.7 };
+}
+
+/** Three captains a side, face to face. The home captain nearest the middle has the coin. */
+export function coinAt(side: 0 | 1, i: number, winner: 0 | 1, t: number): Stand {
+  const home = side === 0;
+  const x = FIELD.midX + (home ? -1 : 1) * 1.55, z = FIELD.midZ + [0, -1.05, 1.05][i % 3];
+  const won = t > LANDS + 0.9 && side === winner;
+  return { x: x + (home ? -1 : 1) * (i % 3 ? 0.35 : 0), z, yaw: home ? 0 : Math.PI, pose: home && i === 0 && t < LANDS ? "flip" : won ? "clap" : "stand", t: home && i === 0 && !won ? t : t + i * 2.3 + side };
+}
+const TOSS = 1.05;
+/** When the coin is lying on the grass. */
+export const LANDS = 3;
+export function coinPlace(t: number): { at: V3; spin: number } {
+  const u = clamp((t - TOSS) / (LANDS - TOSS), 0, 1);
+  const x = mix(FIELD.midX - 1.1, FIELD.midX + 0.1, u), z = FIELD.midZ + mix(-0.2, 0.1, u);
+  // Up to about five metres, then a short hop on the turf.
+  const y = u < 0.88 ? mix(1.25, 0.03, u / 0.88) + 4 * 3.7 * (u / 0.88) * (1 - u / 0.88) : 0.03 + Math.sin(((u - 0.88) / 0.12) * Math.PI) * 0.16;
+  return { at: [x, y, z], spin: u >= 1 ? Math.PI * 12 : u * Math.PI * 12 };
+}
+
+export const STAGE = { x: FIELD.midX, z: FIELD.midZ, high: 0.55, wide: 7.6, deep: 4.2 } as const;
+/** The trophy party: one man with the cup on the stage, some beside him, the rest on the grass around it. */
+export function podiumAt(i: number, t: number): Stand {
+  const { x, z, high } = STAGE;
+  if (i === 0) return { x, y: high, z: z + 0.5, yaw: Math.PI / 2, pose: "lift", t: t - LIFT };
+  if (i < 5) {
+    const w = [-1.45, 1.45, -2.65, 2.65][i - 1];
+    return { x: x + w, y: high, z: z - 0.15 - Math.abs(w) * 0.1, yaw: Math.PI / 2 - w * 0.12, pose: t > LIFT + 0.5 ? "cheer" : "clap", t: t + i * 1.9 };
+  }
+  // A horseshoe that leaves the front open for the camera.
+  const n = i - 5, side = n % 2 ? 1 : -1, row = Math.floor(n / 2);
+  const a = 0.62 + row * 0.27;
+  return { x: x + side * Math.cos(a - 0.6) * 5.6, z: z + 3.2 - row * 1.15, yaw: side > 0 ? Math.PI * 0.86 : Math.PI * 0.14, pose: n % 3 ? "cheer" : "clap", t: t + i * 1.3 };
+}
+/** The cup goes up. */
+export const LIFT = 2.6;
+
+// ---------------------------------------------------------------------------
+// Cameras
+
+const ease = (a: number, b: number, t: number) => smooth(clamp((t - a) / (b - a), 0, 1));
+const V = (x: number, y: number, z: number): V3 => [x, y, z];
+
+export function ceremonyShot(c: Pick<ShowCue, "kind" | "stars" | "round">, t: number, mouth: V3, aspect: number): Shot {
+  const tall = aspect < 0.8;
+  const open = tall ? 1.32 : 1;
+  const [mx, , mz] = mouth;
+  const { x, z } = STAGE;
+  if (c.kind === "walkout") {
+    const beat = walkoutBeat(t, c.stars);
+    if (beat < 0) {
+      // Down on the grass, looking up into the smoke.
+      const u = ease(0, BURST, t);
+      const e = lane(mouth, mix(17, 13.5, u), 0.3);
+      return { eye: V(e.x, mix(0.7, 1.35, u), e.z), target: V(mx + 1.5, mix(1.7, 0.75, u), mz + 1), fov: 38 * open };
+    }
+    if (beat < c.stars) {
+      const man = walkoutAt(mouth, beat, c.stars, t);
+      const u = (t - BURST - beat * STAR) / STAR;
+      // Backing away in front of him, a little to one side, closer as he comes through the line.
+      const away = mix(6, 3.9, ease(0.1, 1, u)), side = (beat % 2 ? -1 : 1) * 0.13;
+      const s = Math.max(0, man.x - mx);
+      const aim = V(Math.max(man.x, mx - 0.5), 1.35, man.z);
+      return { eye: V(aim[0] + Math.cos(man.yaw + side) * away, 1.05 + s * 0.012, aim[2] + Math.sin(man.yaw + side) * away), target: V(aim[0], 1.12, aim[2]), fov: 34 * open };
+    }
+    // Up and away as the whole team takes the field.
+    const u = ease(0, POUR, t - BURST - c.stars * STAR);
+    return { eye: V(mx + mix(25, 36, u), mix(3, 13, u), mz + mix(3, -7, u)), target: V(mx + mix(5, 16, u), mix(1.6, 0.5, u), mz + mix(3, 5, u)), fov: 44 * open };
+  }
+  if (c.kind === "coin") {
+    if (t < LANDS - 0.55) {
+      const u = ease(0, LANDS, t), p = coinPlace(t).at;
+      const a = mix(1.15, 1.5, u);
+      return { eye: V(x + Math.cos(a) * 6.2, 1.2, z + Math.sin(a) * 6.2), target: V(x, mix(1.35, Math.max(1.5, p[1] * 0.62), ease(TOSS - 0.2, TOSS + 0.5, t)), z), fov: 40 * open };
+    }
+    const u = ease(LANDS - 0.55, LANDS + 0.5, t);
+    if (t < LANDS + 1.05) return { eye: V(x + 0.75, mix(1.9, 0.62, u), z + mix(1.2, 0.72, u)), target: V(x + 0.1, 0.03, z + 0.1), fov: 34 };
+    const w = ease(LANDS + 1.05, LENGTH.coin, t);
+    return { eye: V(x + mix(1.2, 0.4, w), 1.5, z + mix(6.6, 7.4, w)), target: V(x, 1.15, z), fov: 36 * open };
+  }
+  if (c.kind === "halfshow") {
+    const u = ease(0, LENGTH.halfshow, t), a = mix(2.5, 0.9, u);
+    const r = mix(44, 19, ease(0.4, 6, t));
+    return { eye: V(x + Math.cos(a) * r, mix(20, 2.6, ease(0.3, 5.5, t)), z + Math.sin(a) * r * 0.8), target: V(x, mix(3, 6.4, ease(0.3, 5.5, t)), z), fov: 48 * open };
+  }
+  if (c.kind === "podium") {
+    const u = ease(0, LENGTH.podium, t), a = mix(2.05, 1.2, u), near = ease(LIFT - 1.2, LIFT + 1.6, t);
+    const r = mix(13, 6.4, near) + ease(LIFT + 3, LENGTH.podium, t) * 5.5;
+    return { eye: V(x + Math.cos(a) * r, mix(3.4, 1.7, near) + ease(LIFT + 3, LENGTH.podium, t) * 2.2, z + 0.5 + Math.sin(a) * r), target: V(x, mix(1.1, 1.25, near), z), fov: 42 * open };
+  }
+  const u = ease(0, LENGTH.mvp, t), a = mix(1.95, 1.25, u);
+  return { eye: V(x + Math.cos(a) * 4.1, 1.15, z + 0.5 + Math.sin(a) * 4.1), target: V(x, 1.75, z + 0.5), fov: 40 * open };
+}

@@ -5,11 +5,14 @@ import { isSegment, type OnAir, type Segment } from "../director";
 import { themeVars } from "../Scorebug";
 import type { Theme } from "../themes";
 import { WipeArt } from "../WipeArt";
+import { lengthOf } from "../../field3d/ceremonyPlan";
 import { LeagueMark } from "../marks";
+import { isLive } from "../playoffShow";
 import { HalfScore, League, Overtime, Performers, Quarter, Race, TeamStats, TwoMinute } from "./Breaks";
 import { Card } from "./Cards";
-import { Champions, FinalPlayer, StandingsAfter } from "./Final";
+import { FinalPlayer, StandingsAfter } from "./Final";
 import type { Stage } from "./parts";
+import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stakes, Toss, TrophyIntro } from "./Pregame";
 import "./segments.css";
 
@@ -31,7 +34,7 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
     case "overtime": return <Overtime s={s} d={d} />;
     case "final-player": return <FinalPlayer s={s} d={d} />;
     case "standings": return <StandingsAfter s={s} d={d} />;
-    case "champions": return <Champions s={s} d={d} />;
+    case "walkout": case "coin": case "halfshow": case "podium": case "mvp": return <Flat s={s} d={d} />;
   }
 }
 
@@ -40,16 +43,19 @@ interface Props {
   stage: Stage;
   theme: Theme;
   reduced: boolean;
+  /** The 3D field is playing ceremonies, so words go over the picture instead of on a board. */
+  live?: boolean;
   /** Which side of the picture is clear of the ball. */
   clear: "left" | "right";
   onSkip: (all?: boolean) => void;
 }
-export function SegmentLayer({ item, stage, theme, reduced, clear, onSkip }: Props) {
+export function SegmentLayer({ item, stage, theme, reduced, live = false, clear, onSkip }: Props) {
   const d = item && isSegment(item.payload) ? item.payload : null;
+  const over = live && isLive(d) ? d : null;
   return (
-    <div className="sg" data-theme={theme.id} data-lane={d?.lane} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
+    <div className="sg" data-theme={theme.id} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
-      {d?.lane === "show" && <div className="sg-board" key={item!.id}><BoardOf s={stage} d={d} /><div className="sg-wipe" aria-hidden="true"><WipeArt theme={theme} /></div></div>}
+      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <BoardOf s={stage} d={d} />}<div className="sg-wipe" aria-hidden="true"><WipeArt theme={theme} /></div></div>}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>

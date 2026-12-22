@@ -8,6 +8,7 @@ import type { Preset } from "../field3d/cameras";
 import type { TimeOfDay, Quality } from "../field3d/look";
 import type { Situation } from "../field3d/turf";
 import type { Weather } from "../field3d/weather";
+import type { ShowCue, ShowRound } from "../field3d/ceremonyPlan";
 import { FieldView, type FieldViewProps } from "../FieldView";
 
 export interface Look3D {
@@ -22,6 +23,8 @@ export interface Look3D {
   offense: 0 | 1;
   marks: Mark[];
   paint?: { ornament: Ornament; colour: string };
+  round?: ShowRound;
+  show?: ShowCue | null;
   routes: boolean;
   waiting: boolean;
   covered: number;
@@ -78,6 +81,8 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       offense={look.offense}
       marks={look.marks}
       paint={look.paint}
+      round={look.round}
+      show={look.show}
       covered={look.covered}
       minutes={look.minutes}
       cheer={look.cheer}

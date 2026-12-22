@@ -69,6 +69,9 @@ interface Props {
   entering?: boolean;
 }
 
+/** The playoffs hang their name on the bar for the whole game. */
+const ROUND_TAB: Partial<Record<Theme["id"], string>> = { wildcard: "Wild Card", divisional: "Divisional", conference: "Championship", bowl: "Zuno Bowl" };
+
 export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, entering }: Props) {
   const e = event?.payload ?? null;
   const inline = e?.size === "inline" ? e : null;
@@ -105,6 +108,7 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
       <p className="gr-sr">{bug.say}</p>
       {event && e && e.size !== "inline" && <EventLayer key={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
       <div className="bug-body" aria-hidden="true">
+        {ROUND_TAB[theme.id] && <span className="bug-round">{ROUND_TAB[theme.id]}</span>}
         {theme.id === "christmas" && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}
         <div className="bug-row">
           <div className="bug-teams">
