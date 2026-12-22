@@ -69,6 +69,14 @@ export interface Intent {
   arms?: "run" | "carry" | "cock" | "follow" | "ready" | "stance";
   /** Leave his feet to get there. He cannot take it back. */
   dive?: boolean;
+  /** Go down feet first. He cannot take that back either. */
+  slide?: boolean;
+  /** Take off at this many m/s. In the air he can neither steer nor push. */
+  jump?: number;
+  /** Knees up while he is off the ground. */
+  tuck?: boolean;
+  /** Turn on the spot at this rate, radians a second, instead of facing anywhere. */
+  spin?: number;
   /** Get back up when he can. */
   rise?: boolean;
 }
@@ -92,6 +100,7 @@ export function partShapes(b: Build): ShapeSpec[] {
   ];
 }
 
+const vy0 = (v: V3) => Math.max(0, v[1]);
 const side = (part: number) => (part === P.armL || part === P.foreL || part === P.thighL || part === P.shinL || part === P.footL ? 1 : -1);
 
 export class PlayerBody {
@@ -123,6 +132,10 @@ export class PlayerBody {
   wind = 1;
   private rising = -1;
   private diving = -1;
+  private sliding = -1;
+  /** When he took off, and how long that jump lasts. -1 with his feet under him. */
+  private tookOff = -1;
+  private hang = 0;
   private expect: V3 | null = null;
   private toneNow = 1;
   com: V3 = [0, 0, 0];
@@ -221,6 +234,19 @@ export class PlayerBody {
     for (const f of [P.footL, P.footR]) this.w.friction(this.parts[f], 0.7);
   }
 
+  /** Laid out in a dive, hands still out in front. */
+  stretched(t: number) { return this.diving >= 0 && t - this.diving < 0.55; }
+  get flying() { return this.tookOff >= 0; }
+  /** Push off the ground: a change of speed along his run and upward, more for the trunk than the legs. */
+  private spring(along: number, up: number, legs: number) {
+    const s = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2);
+    const go: V3 = s > 1 ? [this.comVel[0] / s, 0, this.comVel[2] / s] : qRot(qAxis([0, 1, 0], this.yaw), [0, 0, 1]);
+    for (let i = 0; i < PART_COUNT; i++) {
+      const m = (this.partMass[i] / DT) * (i >= P.thighL ? legs : 1);
+      this.w.force(this.parts[i], [go[0] * along * m, up * m, go[2] * along * m]);
+    }
+  }
+
   private f(k: EffectKey) { return this.build.fx?.[k] ?? 1; }
 
   drive(intent: Intent, t: number) {
@@ -247,6 +273,15 @@ export class PlayerBody {
     if (intent.dive && this.rising < 0) {
       this.diving = t;
       this.fall(t);
+      this.spring(clamp(this.topSpeed - Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2), 0, 1.3), 1.5, 0.45);
+      this.limp(t);
+      return;
+    }
+    if (intent.slide && this.rising < 0) {
+      this.sliding = t;
+      this.fall(t);
+      for (const f of [P.footL, P.footR]) w.friction(this.parts[f], 0.05);
+      this.spring(-1.3, -0.6, -1);
       this.limp(t);
       return;
     }
@@ -268,7 +303,7 @@ export class PlayerBody {
     const face = intent.face ?? (wantSpeed > 0.5 ? atan2(intent.vel[0], intent.vel[1]) : this.yaw);
     const maxTurn = (5 + 5 * this.build.agility) * DT;
     const accel = this.f("accel") * this.wind;
-    this.yaw += clamp(turn(this.yaw, face), -maxTurn, maxTurn);
+    this.yaw += intent.spin ? intent.spin * DT : clamp(turn(this.yaw, face), -maxTurn, maxTurn);
     const head = qAxis([0, 1, 0], this.yaw);
 
     // Feet: forward, braking and sideways push share one amount of grip.
@@ -301,6 +336,14 @@ export class PlayerBody {
       return;
     }
     const b = this.balance;
+    // Off his feet on purpose: he comes down where he was going.
+    if (intent.jump && this.tookOff < 0 && !getting && b > 0.6 && pelvisY > stand - 0.14) {
+      this.tookOff = t;
+      this.hang = (2 * intent.jump) / GRAVITY;
+      this.spring(0, intent.jump - vy0(this.comVel), 1);
+    } else if (this.tookOff >= 0 && t - this.tookOff > this.hang * 0.6 && (pelvisY < stand + 0.03 || t - this.tookOff > this.hang + 0.12)) this.tookOff = -1;
+    const flying = this.tookOff >= 0;
+    if (flying) ax = az = 0;
     this.setTone(mix(0.45, 1, b));
 
     // Lean into the push, the way the ground force has to pass through him.
@@ -311,7 +354,7 @@ export class PlayerBody {
     const f: V3 = [ax * this.mass * b, 0, az * this.mass * b];
     const vy = this.comVel[1];
     const rest = getting ? mix(Math.min(stand, 0.35 * k), stand, smooth(up)) : stand;
-    const lift = clamp(this.mass * (GRAVITY * 0.97 + (getting ? 90 : 260) * (rest - pelvisY) - 28 * vy), 0, 2.3 * this.mass * GRAVITY) * Math.min(1, b * 1.7);
+    const lift = flying ? 0 : clamp(this.mass * (GRAVITY * 0.97 + (getting ? 90 : 260) * (rest - pelvisY) - 28 * vy), 0, 2.3 * this.mass * GRAVITY) * Math.min(1, b * 1.7);
     for (const [part, s] of [[P.pelvis, 0.5], [P.spine, 0.2], [P.chest, 0.3]]) w.force(this.parts[part], [f[0] * s, lift * s, f[2] * s]);
     this.expect = [this.expect[0] + (f[0] / this.mass) * DT, 0, this.expect[2] + (f[2] / this.mass) * DT];
 
@@ -336,6 +379,12 @@ export class PlayerBody {
       // Full stretch: arms out in front, legs trailing.
       this.setTone(0.5);
       for (let i = 1; i < PART_COUNT; i++) this.w.aim(this.joints[i], i === P.armL ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], -1.35)) : i === P.armR ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], 1.35)) : QI);
+      return;
+    }
+    if (this.sliding >= 0 && t - this.sliding < 0.8) {
+      // Sitting back, one leg out and the other folded under.
+      this.setTone(0.4);
+      for (let i = 1; i < PART_COUNT; i++) this.w.aim(this.joints[i], qAxis([1, 0, 0], i === P.thighL || i === P.thighR ? -1.15 : i === P.shinL ? 1.5 : i === P.shinR ? 0.15 : 0));
       return;
     }
     this.setTone(0.07);
@@ -397,6 +446,11 @@ export class PlayerBody {
       }
       reach *= moving;
       high *= moving;
+      if (this.tookOff >= 0 && intent.tuck) {
+        // Over the top: lead leg out in front, the other heel up behind.
+        reach = (s > 0 ? 0.5 : -0.25) * k;
+        high = 0.48;
+      }
       toe *= moving;
       const wide = (0.11 + 0.1 * crouch) * (1 - 0.35 * moving * (1 - crouch)) * k * s;
       const stagger = (1 - moving) * 0.1 * s * k;
