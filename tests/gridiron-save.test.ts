@@ -82,13 +82,43 @@ describe("gridiron saves", () => {
     const r = await loadCareerResult(2);
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
-    expect(r.career.saveVersion).toBe(3);
+    expect(r.career.saveVersion).toBe(4);
     expect(r.career.customPlays).toEqual([]);
     expect(r.career.coachMode).toBe(false);
     expect(r.career.log).toEqual([]);
     expect(r.career.deadCap).toEqual({});
     expect(r.career.slot).toBe(2);
     expect(r.notes[0]).toMatch(/Upgraded/);
+  });
+
+  it.each([1, 2, 3])("loads a version %i save and gives every player size, abilities and personality", (version) => {
+    const c = make();
+    const old = JSON.parse(JSON.stringify(c)) as Record<string, unknown> & { players: Record<string, Record<string, unknown>> };
+    if (version === 1) {
+      delete old.saveVersion;
+      delete old.customPlays;
+    } else old.saveVersion = version;
+    if (version < 3) {
+      delete old.negotiations;
+      delete old.recaps;
+    }
+    delete old.living;
+    for (const p of Object.values(old.players)) for (const k of ["heightIn", "weightLb", "abilities", "focus", "persona", "captain", "wear", "growth"]) delete p[k];
+    const m = migrateCareer(old);
+    expect(m.ok).toBe(true);
+    if (!m.ok) return;
+    expect(m.career.saveVersion).toBe(4);
+    expect(m.career.players).toEqual(JSON.parse(JSON.stringify(c.players)));
+    expect(m.career.living!.version).toBe(1);
+    advance(m.career);
+    expect(m.career.week).toBe(c.week + 1);
+  });
+
+  it("keeps living-league state through a save", async () => {
+    const c = make();
+    advance(c);
+    await saveCareer(c);
+    expect((await loadCareer(1))!.living).toEqual(JSON.parse(JSON.stringify(c.living)));
   });
 
   it("rejects saves from a newer format and bad versions", () => {

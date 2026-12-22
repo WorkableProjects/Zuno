@@ -31,7 +31,9 @@ export function openNegotiation(c: Career, playerId: number): Negotiation {
   const ask: Terms = { years: askingYears(p), perYear: askingSalary(c, p), guar: 0.5 };
   // Team quality, role and loyalty live in offerInterest; compare it with a typical value to get a starting mood.
   const interest = baseline(c, playerId, ask);
-  const mood = Math.round(clamp(50 + (interest - 0.88) * 160 + (p.morale - 50) / 5, 25, 80));
+  // Personality: loyal players are patient with their own club, mercenaries and short fuses less so.
+  const temper = (p.persona?.includes("Loyal") && p.teamId === c.userTeam ? 6 : 0) - (p.persona?.includes("Short fuse") ? 6 : 0) - (p.persona?.includes("Mercenary") ? 3 : 0);
+  const mood = Math.round(clamp(50 + (interest - 0.88) * 160 + (p.morale - 50) / 5 + temper, 25, 80));
   const n: Negotiation = { playerId, round: 0, mood, ask, status: "open" };
   c.negotiations[playerId] = n;
   return n;

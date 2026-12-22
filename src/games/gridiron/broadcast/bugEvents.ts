@@ -1,0 +1,110 @@
+/** What the scorebug does when a play ends: which event, how big, and the facts on it. Pure. */
+import type { PlayRecord } from "../gmEngine";
+import { clockText } from "../gmEngine";
+import type { Seen } from "./bugState";
+import type { NewItem } from "./eventQueue";
+import { RANK } from "./eventQueue";
+import { plural, spotText } from "./situation";
+import { currentDrive, driveOf, howText, other, playerRef, type View } from "./view";
+
+export type BugEventKind =
+  | "touchdown" | "defensive-touchdown" | "return-touchdown" | "safety" | "final"
+  | "interception" | "fumble" | "field-goal" | "missed-field-goal" | "downs" | "ruling"
+  | "first-down" | "sack" | "flag" | "timeout" | "takeover" | "red-zone" | "lead" | "point" | "no-point";
+export type BugEventSize = "takeover" | "panel" | "inline";
+
+export interface BugEvent {
+  kind: BugEventKind;
+  size: BugEventSize;
+  /** Whose event it is: the scoring side, the side that took the ball, the side flagged. */
+  side: 0 | 1;
+  /** The big word. */
+  title: string;
+  /** Who and how: "J. Barr to T. Cole, 24 yards". */
+  how?: string;
+  /** The drive or the situation: "8 plays, 75 yards, 4:12". */
+  detail?: string;
+  /** The score from before, held on the bar until the event gives it back. */
+  scoreFrom?: [number, number];
+  /** Final only. */
+  winner?: 0 | 1 | null;
+}
+
+export const EVENT_MS: Record<BugEventSize, number> = { takeover: 3400, panel: 1800, inline: 900 };
+/** How far into an event the bar starts to show the new score. */
+export const REVEAL: Record<BugEventSize, number> = { takeover: 0.87, panel: 0.55, inline: 0 };
+
+export function eventItem(e: BugEvent, speed = 1): NewItem<BugEvent> {
+  const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
+  return { rank: RANK[e.size], ms: Math.round(EVENT_MS[e.size] / pace), hold: e.size !== "inline", within: e.size === "inline" ? 2600 : undefined, payload: e };
+}
+
+/** The score the bar shows while an event is on: the old one until the reveal, then always the true one. */
+export function shownScore(truth: [number, number], e: BugEvent | null, progress: number): [number, number] {
+  return e?.scoreFrom && progress < REVEAL[e.size] ? e.scoreFrom : truth;
+}
+
+function driveDetail(v: View, to: Seen, r: PlayRecord): string | undefined {
+  const d = currentDrive(v, to, driveOf(r));
+  return d && d.plays > 1 ? `${plural(d.plays, "play")}, ${plural(d.yards, "yard")}, ${clockText(d.seconds)}` : undefined;
+}
+
+/** Events for a finished play. `at` is the snap, `to` the situation after it, `v` the game including this play. */
+export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[] {
+  const o = r.spec.outcome;
+  const sp = r.spec.special;
+  const off = r.poss;
+  const def = other(off);
+  const from = at.score;
+  const gain: [number, number] = [to.score[0] - from[0], to.score[1] - from[1]];
+  const scorer: 0 | 1 | null = gain[0] > 0 ? 0 : gain[1] > 0 ? 1 : null;
+  const out: BugEvent[] = [];
+  const how = howText(r);
+
+  if (scorer !== null && gain[scorer] === 6) {
+    const kind = sp ? "return-touchdown" : scorer === off ? "touchdown" : "defensive-touchdown";
+    const id = kind === "defensive-touchdown" ? r.spec.defPlayers[o.defenderIdx ?? -1]?.id : kind === "return-touchdown" ? r.spec.defPlayers[0]?.id : r.spec.offPlayers[o.kind === "complete" || (o.kind === "fumble" && o.targetIdx !== undefined) ? o.targetIdx ?? -1 : o.carrierIdx ?? 6]?.id;
+    const line = id !== undefined ? playerRef(v, id).line : "";
+    out.push({ kind, size: "takeover", side: scorer, title: kind === "defensive-touchdown" && o.kind === "interception" ? "Pick six" : "Touchdown", how, detail: kind === "touchdown" ? driveDetail(v, to, r) : line || undefined, scoreFrom: from });
+  } else if (scorer !== null && gain[scorer] === 2 && sp !== "twopoint") {
+    out.push({ kind: "safety", size: "takeover", side: scorer, title: "Safety", how: o.kind === "sack" ? how : r.spec.offPlayers[o.carrierIdx ?? 0]?.name ? `${r.spec.offPlayers[o.carrierIdx ?? 0].name} down in the end zone` : undefined, detail: `${v.teams[scorer].name} also receive the free kick`, scoreFrom: from });
+  } else if (sp === "fg") {
+    out.push(o.good
+      ? { kind: "field-goal", size: "panel", side: off, title: "Field goal", how, scoreFrom: from }
+      : { kind: "missed-field-goal", size: "panel", side: def, title: "No good", how, detail: `${v.teams[def].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` });
+  } else if (sp === "pat" || sp === "twopoint") {
+    out.push(o.good
+      ? { kind: "point", size: "inline", side: off, title: sp === "pat" ? "Extra point good" : "Two-point try good", scoreFrom: from }
+      : { kind: "no-point", size: "inline", side: off, title: sp === "pat" ? "Extra point no good" : "Two-point try stopped" });
+  } else if (o.kind === "interception") {
+    out.push({ kind: "interception", size: "panel", side: def, title: "Interception", how, detail: to.periodOver || to.phase === "final" ? undefined : `${v.teams[def].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` });
+  } else if (o.kind === "fumble" && o.recoveredByDefense) {
+    out.push({ kind: "fumble", size: "panel", side: def, title: "Fumble lost", how, detail: to.periodOver || to.phase === "final" ? undefined : `${v.teams[def].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` });
+  } else if (o.turnoverOnDowns) {
+    out.push({ kind: "downs", size: "panel", side: def, title: "Turnover on downs", how: `Stopped on 4th & ${r.ballOn + r.dist >= 100 ? "goal" : r.dist}`, detail: to.periodOver || to.phase === "final" ? undefined : `${v.teams[def].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` });
+  } else {
+    if (o.kind === "penalty" && o.penalty) out.push({ kind: "flag", size: "inline", side: o.penalty.on === "off" ? off : def, title: o.penalty.name, detail: plural(Math.abs(o.penalty.yards), "yard") });
+    else if (o.kind === "sack") out.push({ kind: "sack", size: "inline", side: def, title: "Sack", detail: plural(-o.yards, "yard") + " lost" });
+    else if (o.firstDown) out.push({ kind: "first-down", size: "inline", side: off, title: "First down" });
+    const open = to.phase === "play" && !to.periodOver;
+    if (open && to.poss !== off && sp) out.push({ kind: "takeover", size: "inline", side: to.poss, title: `${v.teams[to.poss].abbr} ball` });
+    if (open && to.poss === off && !sp && to.ballOn >= 80 && at.ballOn < 80) out.push({ kind: "red-zone", size: "inline", side: off, title: "Red zone" });
+  }
+  // A new leader is news of its own, once the points are on the board.
+  if (scorer !== null) {
+    const lead = (s: [number, number]) => (s[0] > s[1] ? 0 : s[1] > s[0] ? 1 : null);
+    const now = lead(to.score);
+    if (now !== null && now !== lead(from) && to.phase !== "final" && from[0] + from[1] > 0) out.push({ kind: "lead", size: "inline", side: now, title: `${v.teams[now].abbr} lead by ${Math.abs(to.score[0] - to.score[1])}` });
+  }
+  return out;
+}
+
+export function finalEvent(seen: Seen, v: View): BugEvent {
+  const [h, a] = seen.score;
+  const winner = h > a ? 0 : a > h ? 1 : null;
+  return { kind: "final", size: "takeover", side: winner ?? 0, winner, title: seen.quarter > 4 ? "Final in overtime" : "Final", how: winner === null ? "The game ends in a tie" : `${v.teams[winner].city} ${v.teams[winner].name} win` };
+}
+
+export const timeoutEvent = (side: 0 | 1, left: number, v: View): BugEvent => ({ kind: "timeout", size: "inline", side, title: `${v.teams[side].abbr} timeout`, detail: left === 0 ? "none left" : `${left} left` });
+export const rulingEvent = (title: string, text: string, side: 0 | 1): BugEvent => ({ kind: "ruling", size: "panel", side, title, detail: text });
+

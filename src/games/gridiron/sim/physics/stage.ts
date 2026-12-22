@@ -18,7 +18,7 @@ export interface Spawn {
 }
 export type Brain = (s: Stage, me: PlayerBody) => Intent;
 
-interface Hold {
+export interface Hold {
   id: number;
   who: PlayerBody;
   on: PlayerBody;
@@ -46,17 +46,17 @@ export class Stage {
   /** Who is trying to catch the ball. */
   catcher: PlayerBody | null = null;
   catchSkill = 0.75;
-  private holds: Hold[] = [];
-  private intents: Intent[] = [];
-  private frames: Float32Array[] = [];
-  private holders: number[] = [];
-  private touched = new Set<string>();
-  private tried = -1;
+  protected holds: Hold[] = [];
+  protected intents: Intent[] = [];
+  protected frames: Float32Array[] = [];
+  protected holders: number[] = [];
+  protected touched = new Set<string>();
+  protected tried = -1;
   /** Worst figures seen, for the pass marks. */
   readonly worst = { speed: 0, sink: 0, ballGap: 0, grabGap: 0, bad: 0 };
   stepMs = 0;
 
-  constructor(J: JoltModule, readonly spawns: Spawn[], seed: number, ballAt: V3) {
+  constructor(protected J: JoltModule, readonly spawns: Spawn[], seed: number, ballAt: V3) {
     this.w = new World(J);
     this.rand = rng(seed);
     this.w.add({ shape: { kind: "box", half: [90, 0.5, 60], round: 0.02 }, pos: [55, -0.5, 24], mass: 0, layer: "ground", friction: 0.8, bounce: 0.35 });
@@ -89,11 +89,11 @@ export class Stage {
   }
 
   /** Where the ball will cross a height a player can reach, nearest to him. */
-  meet(p: PlayerBody): { at: V3; t: number } | null {
+  meet(p: PlayerBody, horizon = 3): { at: V3; t: number } | null {
     let best: { at: V3; t: number } | null = null;
     let score = Infinity;
     const top = p.k * 2.0;
-    forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, 3, (t, q) => {
+    forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, horizon, (t, q) => {
       if (q[1] < 0.25) return true;
       if (q[1] > top) return false;
       const run = Math.sqrt((q[0] - p.com[0]) ** 2 + (q[2] - p.com[2]) ** 2);
@@ -110,7 +110,7 @@ export class Stage {
     return best;
   }
 
-  private catching() {
+  protected catching() {
     const p = this.catcher;
     const b = this.ball;
     if (!p || p.down || b.mode !== "air" || this.t - this.tried < 0.25) return;
@@ -140,7 +140,7 @@ export class Stage {
     }
   }
 
-  private tackling() {
+  protected tackling() {
     for (const [who, on] of this.after) {
       const a = this.players[who];
       const b = this.players[on];
@@ -149,7 +149,7 @@ export class Stage {
         if (this.holds.some((h) => h.who === a && h.hand === hand)) continue;
         const palm = a.hand(hand);
         let part = -1;
-        let near = 0.31;
+        let near = this.armLength;
         for (const i of GRABBABLE) {
           const d = dist(palm, b.part(i));
           if (d < near) {
@@ -168,7 +168,7 @@ export class Stage {
     for (const p of this.players) p.burden = 0;
     for (const h of [...this.holds]) {
       const force = this.w.gripForce(h.id, DT);
-      const strong = 1100 + 1300 * h.who.build.strength;
+      const strong = this.holdOf(h.who);
       const held = this.t - h.since;
       if (force > strong) {
         this.drop(h);
@@ -176,10 +176,22 @@ export class Stage {
         continue;
       }
       // Being held wears down his footing. A hand on the leg is worst.
-      h.on.burden += (h.leg ? 0.9 : 0.5) + 0.9 * held;
+      h.on.burden += ((h.leg ? 0.9 : 0.5) + this.dragRate * held) * this.loadOn(h.on, h.who);
     }
   }
-  private drop(h: Hold) {
+  /** How fast hanging on wears a runner down, per second. */
+  protected dragRate = 0.9;
+  /** How close a palm has to be to get hold of him, metres. */
+  protected armLength = 0.31;
+  /** How hard his hands can hold, newtons. */
+  protected holdOf(p: PlayerBody): number {
+    return 1100 + 1300 * p.build.strength;
+  }
+  /** How much one pair of hands costs the runner's footing. */
+  protected loadOn(_runner: PlayerBody, _by: PlayerBody): number {
+    return 1;
+  }
+  protected drop(h: Hold) {
     this.w.release(h.id);
     this.holds = this.holds.filter((x) => x !== h);
   }
@@ -188,7 +200,7 @@ export class Stage {
   }
 
   /** Just caught it: bring both hands and the ball in to the chest before running on. */
-  private gather(p: PlayerBody, intent: Intent): Intent {
+  protected gather(p: PlayerBody, intent: Intent): Intent {
     const face = qAxis([0, 1, 0], p.yaw);
     const spot = add(p.part(P.chest), qRot(face, [-0.04, -0.1, 0.3]));
     return { ...intent, handL: add(spot, qRot(face, [0.05, 0, 0])), handR: add(spot, qRot(face, [-0.05, 0, 0])) };
@@ -216,7 +228,7 @@ export class Stage {
     if (this.step % RECORD_EVERY === 0) this.record();
   }
 
-  private contacts() {
+  protected contacts() {
     for (const c of this.w.contacts) {
       const a = this.w.owner(c.a);
       const b = this.w.owner(c.b);
@@ -241,7 +253,7 @@ export class Stage {
     }
   }
 
-  private check() {
+  protected check() {
     const s = this.w.state;
     for (const p of this.players) {
       const v = Math.sqrt(p.comVel[0] ** 2 + p.comVel[2] ** 2);
@@ -261,7 +273,7 @@ export class Stage {
     }
   }
 
-  private record() {
+  protected record() {
     const n = this.players.length;
     const f = new Float32Array(frameSize(n));
     const s = this.w.state;

@@ -118,6 +118,12 @@ export class World {
     this.tq = new J.Quat(0, 0, 0, 1);
     this.tr = new J.RVec3(0, 0, 0);
     this.sys.SetGravity(this.tv);
+    // The engine's defaults (10 and 2 passes) are meant for 60 steps a second. At 120, fewer hold the joints just as well
+    // and save a third of the time.
+    const tuning = this.sys.GetPhysicsSettings();
+    tuning.mNumVelocitySteps = 4;
+    tuning.mNumPositionSteps = 1;
+    this.sys.SetPhysicsSettings(tuning);
     // One group per owner; nothing in a group collides with itself.
     this.filter = new J.GroupFilterTable(1);
     this.filter.DisableCollision(0, 0);
@@ -338,6 +344,13 @@ export class World {
     this.tv.Set(spin[0], spin[1], spin[2]);
     body.SetAngularVelocity(this.tv);
     this.read(i);
+  }
+  /** Let a body pass through one player for a while (the ball leaving a hand), or through nobody (-1). */
+  ignore(i: number, owner: number) {
+    const g = this.bodies[i].body.GetCollisionGroup();
+    g.SetGroupFilter(this.filter);
+    g.SetGroupID(owner < 0 ? 4000 : owner);
+    g.SetSubGroupID(0);
   }
   /** Take a body out of the simulation, or put it back. A held ball is out: the solver has nothing to separate. */
   present(i: number, on: boolean) {

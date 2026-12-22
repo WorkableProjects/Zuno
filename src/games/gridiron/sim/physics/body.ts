@@ -9,6 +9,7 @@ import {
   type Quat, type V3,
 } from "../math";
 import { DT, GRAVITY, INCH, LB } from "./units";
+import type { EffectKey } from "../abilities/types";
 import type { ShapeSpec, World } from "./world";
 
 export const PARTS = ["pelvis", "spine", "chest", "head", "armL", "foreL", "armR", "foreR", "thighL", "shinL", "footL", "thighR", "shinR", "footR"] as const;
@@ -46,6 +47,8 @@ export interface Build {
   speed: number;
   strength: number;
   agility: number;
+  /** Ability multipliers on physical numbers. Missing means 1. */
+  fx?: Partial<Record<EffectKey, number>>;
 }
 
 export interface Intent {
@@ -63,7 +66,11 @@ export interface Intent {
   /** How fast those points are moving, so they stay right between decisions. */
   handVel?: V3;
   /** Arm pose when the hands have no target. */
-  arms?: "run" | "carry" | "cock" | "follow" | "ready";
+  arms?: "run" | "carry" | "cock" | "follow" | "ready" | "stance";
+  /** Leave his feet to get there. He cannot take it back. */
+  dive?: boolean;
+  /** Get back up when he can. */
+  rise?: boolean;
 }
 
 /** How much bigger than the rig he is. */
@@ -108,6 +115,14 @@ export class PlayerBody {
   downAt = -1;
   /** Tacklers' hands on him; each takes away some footing. */
   burden = 0;
+  /** Grass or turf, dry, wet or snowy: how much grip his cleats have. */
+  surface = 1;
+  /** Contact balance of a man running with the ball: how much more it takes to knock him off his feet. */
+  steady = 1;
+  /** 1 fresh, lower when tired. */
+  wind = 1;
+  private rising = -1;
+  private diving = -1;
   private expect: V3 | null = null;
   private toneNow = 1;
   com: V3 = [0, 0, 0];
@@ -116,7 +131,7 @@ export class PlayerBody {
   constructor(private w: World, readonly id: number, readonly build: Build, at: [number, number], yaw: number) {
     this.k = scaleOf(build);
     this.mass = build.weightLb * LB + PADS;
-    this.topSpeed = 6.4 + build.speed * 3.3; // 9.7 m/s is 10.6 yards a second
+    this.topSpeed = (6.4 + build.speed * 3.3) * (build.fx?.topSpeed ?? 1); // 9.7 m/s is 10.6 yards a second
     this.yaw = yaw;
     this.phase = (id * 0.37) % 1;
     const k = this.k;
@@ -206,6 +221,8 @@ export class PlayerBody {
     for (const f of [P.footL, P.footR]) this.w.friction(this.parts[f], 0.7);
   }
 
+  private f(k: EffectKey) { return this.build.fx?.[k] ?? 1; }
+
   drive(intent: Intent, t: number) {
     const { w, k } = this;
     this.measure();
@@ -218,12 +235,30 @@ export class PlayerBody {
       const brace = (3 + 4 * this.crouch + 3 * this.build.strength) * DT;
       this.shock += Math.max(0, jolt - brace);
     }
-    this.shock *= 1 - DT / 0.3;
+    this.shock *= 1 - (DT / 0.3) * this.f("balanceRecover");
     this.expect = [this.comVel[0], this.comVel[1], this.comVel[2]];
-    if (this.down) {
-      this.limp();
+    if (this.down && this.rising < 0) {
+      if (intent.rise && t - this.downAt > 0.75 && this.burden === 0 && len(this.comVel) < 2.5) this.rising = t;
+      else {
+        this.limp(t);
+        return;
+      }
+    }
+    if (intent.dive && this.rising < 0) {
+      this.diving = t;
+      this.fall(t);
+      this.limp(t);
       return;
     }
+    const up = this.rising >= 0 ? clamp((t - this.rising) / 0.95, 0, 1) : 1;
+    if (this.rising >= 0 && up >= 1) {
+      this.rising = -1;
+      this.down = false;
+      this.wobble = 0;
+      this.shock = 0;
+      for (const f of [P.footL, P.footR]) this.w.friction(this.parts[f], 0.05);
+    }
+    const getting = up < 1;
     const crouch = clamp(intent.crouch ?? 0, 0, 1);
     this.crouch = crouch;
     const speed = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2);
@@ -232,6 +267,7 @@ export class PlayerBody {
     // Heading.
     const face = intent.face ?? (wantSpeed > 0.5 ? atan2(intent.vel[0], intent.vel[1]) : this.yaw);
     const maxTurn = (5 + 5 * this.build.agility) * DT;
+    const accel = this.f("accel") * this.wind;
     this.yaw += clamp(turn(this.yaw, face), -maxTurn, maxTurn);
     const head = qAxis([0, 1, 0], this.yaw);
 
@@ -241,8 +277,8 @@ export class PlayerBody {
     const push = Math.sqrt(ax * ax + az * az);
     const along = speed > 0.5 ? (ax * this.comVel[0] + az * this.comVel[2]) / speed : push;
     // Drive fades toward top speed; braking and cutting do not.
-    const legs = along > 0 ? (5.5 + 3 * this.build.agility) * clamp(1.15 - speed / this.topSpeed, 0.1, 1) : 8.5;
-    const limit = Math.min(legs + crouch * (1 + 2 * this.build.strength), 0.95 * GRAVITY);
+    const legs = along > 0 ? (5.5 + 3 * this.build.agility) * accel * clamp(1.15 - speed / this.topSpeed, 0.1, 1) : 8.5;
+    const limit = getting ? 1.5 : Math.min((legs + crouch * (1 + 2 * this.build.strength)) * this.f("push"), 0.95 * GRAVITY) * this.surface;
     if (push > limit) {
       ax *= limit / push;
       az *= limit / push;
@@ -255,12 +291,13 @@ export class PlayerBody {
     const allowed = 0.75 + (intent.lean ?? 0) + crouch * 0.35;
     const pelvisY = this.part(P.pelvis)[1];
     const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch) - 0.03;
-    const cap = 2.6 + 1.4 * this.build.strength;
-    this.balance = clamp(1 - this.shock / cap, 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - 0.27 * this.burden, 0, 1);
+    const cap = (2.6 + 1.4 * this.build.strength) * this.f("balance") * this.steady;
+    this.balance = clamp(1 - this.shock / cap, 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - (0.27 * this.burden) / this.steady, 0, 1);
     this.wobble = this.balance < 0.35 ? this.wobble + DT : Math.max(0, this.wobble - 2 * DT);
-    if (this.wobble > 0.3 || lean > allowed + 0.45 || pelvisY < 0.5 * PIVOT[0][1] * k) {
+    if (getting) this.balance = 0.35 + 0.65 * up;
+    else if (this.wobble > 0.3 || lean > allowed + 0.45 || pelvisY < 0.5 * PIVOT[0][1] * k) {
       this.fall(t);
-      this.limp();
+      this.limp(t);
       return;
     }
     const b = this.balance;
@@ -273,7 +310,8 @@ export class PlayerBody {
 
     const f: V3 = [ax * this.mass * b, 0, az * this.mass * b];
     const vy = this.comVel[1];
-    const lift = clamp(this.mass * (GRAVITY * 0.97 + 260 * (stand - pelvisY) - 28 * vy), 0, 2.3 * this.mass * GRAVITY) * Math.min(1, b * 1.7);
+    const rest = getting ? mix(Math.min(stand, 0.35 * k), stand, smooth(up)) : stand;
+    const lift = clamp(this.mass * (GRAVITY * 0.97 + (getting ? 90 : 260) * (rest - pelvisY) - 28 * vy), 0, 2.3 * this.mass * GRAVITY) * Math.min(1, b * 1.7);
     for (const [part, s] of [[P.pelvis, 0.5], [P.spine, 0.2], [P.chest, 0.3]]) w.force(this.parts[part], [f[0] * s, lift * s, f[2] * s]);
     this.expect = [this.expect[0] + (f[0] / this.mass) * DT, 0, this.expect[2] + (f[2] / this.mass) * DT];
 
@@ -293,7 +331,13 @@ export class PlayerBody {
     for (let i = 1; i < PART_COUNT; i++) w.aim(this.joints[i], qMul(qInv(pose[PARENT[i]]), pose[i]));
   }
 
-  private limp() {
+  private limp(t: number) {
+    if (this.diving >= 0 && t - this.diving < 0.6) {
+      // Full stretch: arms out in front, legs trailing.
+      this.setTone(0.5);
+      for (let i = 1; i < PART_COUNT; i++) this.w.aim(this.joints[i], i === P.armL ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], -1.35)) : i === P.armR ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], 1.35)) : QI);
+      return;
+    }
     this.setTone(0.07);
     for (let i = 1; i < PART_COUNT; i++) {
       // Curl a little rather than going stiff or fully flat.
@@ -399,6 +443,10 @@ export class PlayerBody {
           bend = 1.75;
           inward = 0.35;
           out1 = 0.22;
+        } else if (style === "stance") {
+          swing = 0.25;
+          bend = 0.35;
+          out1 = 0.12;
         } else if (style === "ready") {
           swing = 0.7;
           bend = 1.35;

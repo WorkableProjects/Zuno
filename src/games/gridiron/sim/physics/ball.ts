@@ -26,6 +26,8 @@ export type BallMode = "held" | "air" | "loose" | "dead";
 export class Ball {
   readonly body: number;
   mode: BallMode = "dead";
+  /** Moved by hand (waiting on the turf, or on its way back from the center) instead of by the engine. */
+  scripted = false;
   holder: PlayerBody | null = null;
   pos: V3;
   rot: Quat = [0, 0, 0, 1];
@@ -37,6 +39,7 @@ export class Ball {
   private swap = -1;
   wind: V3 = [0, 0, 0];
   /** Angular momentum, and the spin last handed to the engine. */
+  private clearIn = 0;
   private angular: V3 | null = null;
   private given: V3 = [0, 0, 0];
 
@@ -59,6 +62,7 @@ export class Ball {
 
   /** Give the ball to someone. `grabbed` keeps it where it was caught and draws it in to the hands. */
   give(p: PlayerBody, grabbed: boolean) {
+    this.scripted = false;
     this.from = this.pos;
     this.fromRot = this.rot;
     this.first = grabbed ? (dist(this.pos, p.hand("L")) < dist(this.pos, p.hand("R")) ? "L" : "R") : null;
@@ -72,8 +76,13 @@ export class Ball {
 
   /** The only way out of someone's hands. */
   release(vel: V3, spin: V3, mode: "air" | "loose", rot = this.rot) {
+    this.scripted = false;
     this.w.present(this.body, true);
     this.w.place(this.body, this.pos, rot, vel, spin);
+    if (this.holder) {
+      this.w.ignore(this.body, this.holder.id);
+      this.clearIn = 0.3;
+    }
     this.rot = rot;
     this.angular = null;
     this.mode = mode;
@@ -121,7 +130,7 @@ export class Ball {
    * maths, so its turning is worked out here in small slices and handed over as one clean rotation.
    */
   fly() {
-    if (this.mode !== "air" && this.mode !== "loose") return;
+    if (this.scripted || (this.mode !== "air" && this.mode !== "loose")) return;
     const w = this.w;
     const v = sub(w.vel(this.body), this.wind);
     const s = len(v);
@@ -166,8 +175,17 @@ export class Ball {
     this.given = w.spin(this.body);
   }
 
+  /** Put it somewhere without letting the engine touch it. */
+  set(pos: V3, rot: Quat) {
+    this.w.present(this.body, false);
+    this.scripted = true;
+    this.pos = pos;
+    this.rot = rot;
+  }
+
   after() {
-    if (this.mode === "held") return;
+    if (this.mode === "held" || this.scripted) return;
+    if (this.clearIn > 0 && (this.clearIn -= DT) <= 0) this.w.ignore(this.body, -1);
     this.pos = this.w.pos(this.body);
     this.rot = this.w.rot(this.body);
   }

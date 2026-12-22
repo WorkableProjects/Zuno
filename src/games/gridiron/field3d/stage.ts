@@ -1,0 +1,410 @@
+/** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
+import * as THREE from "three";
+import type { Shot } from "./cameras";
+import { clamp, FIELD, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
+import { Stadium, SUN } from "./stadium";
+import { Marks, type Mark, type Where } from "./marks";
+import { Turf, type Situation } from "./turf";
+import { YARD } from "../sim/physics/units";
+import { airFor, Falling, weatherFor, type Weather } from "./weather";
+
+export interface StageOptions {
+  home: StadiumTeam;
+  away?: StadiumTeam;
+  dome?: boolean;
+  seed?: number;
+  timeOfDay?: TimeOfDay;
+  weather?: Weather;
+  /** "auto" starts high and steps down when frames take too long. */
+  quality?: Quality | "auto";
+  wear?: number;
+  onLost?: () => void;
+}
+
+/** What automatic quality moves through, best first. */
+export const STEPS: Array<{ quality: Quality; ratio: number; shadow: number }> = [
+  { quality: "high", ratio: 2, shadow: 2048 }, { quality: "high", ratio: 1.5, shadow: 2048 }, { quality: "medium", ratio: 1.25, shadow: 1536 },
+  { quality: "medium", ratio: 1, shadow: 1024 }, { quality: "low", ratio: 1, shadow: 1024 }, { quality: "low", ratio: 0.75, shadow: 512 },
+];
+const FIXED: Record<Quality, number> = { high: 0, medium: 2, low: 4 };
+
+/** Decides when to step down or back up from measured frame times. No drawing in here, so it can be tested. */
+export class Pace {
+  step: number;
+  private mean = 16;
+  private bad = 0;
+  private good = 0;
+  /** Steps that turned out too heavy are not tried again. */
+  private floor = 0;
+  constructor(start = 0, private last = STEPS.length - 1) {
+    this.step = start;
+  }
+  /** One frame took `ms`. Returns true when the step changed. */
+  frame(ms: number): boolean {
+    // A tab coming back from the background is not a slow frame.
+    if (ms > 400) return false;
+    this.mean += (ms - this.mean) * 0.08;
+    this.bad = this.mean > 24 ? this.bad + ms : 0;
+    this.good = this.mean < 17.4 ? this.good + ms : 0;
+    if (this.bad > 900 && this.step < this.last) {
+      this.step++;
+      this.floor = this.step;
+      this.bad = 0;
+      this.mean = 18;
+      return true;
+    }
+    if (this.good > 20000 && this.step > this.floor) {
+      this.step--;
+      this.good = 0;
+      return true;
+    }
+    return false;
+  }
+}
+
+export class FieldStage {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(40, 1, 0.2, 3200);
+  stadium!: Stadium;
+  turf!: Turf;
+  onLost: (() => void) | null;
+  onRestored: (() => void) | null = null;
+  /** Middle of the sharp shadows. Follows what the camera looks at unless you set it. */
+  focus: THREE.Vector3 | null = null;
+  private falling = new Falling();
+  private marks = new Marks();
+  private situation: Situation | null = null;
+  private hemi = new THREE.HemisphereLight();
+  private key = new THREE.DirectionalLight();
+  private fill = new THREE.DirectionalLight();
+  private rimLight = new THREE.DirectionalLight();
+  private pace: Pace;
+  private auto: boolean;
+  private env: THREE.WebGLRenderTarget | null = null;
+  private o: StageOptions;
+  private weather: Weather;
+  private time: TimeOfDay;
+  private seen: ResizeObserver;
+  private lost = false;
+  private last = 0;
+  private aim = new THREE.Vector3();
+
+  constructor(readonly canvas: HTMLCanvasElement, o: StageOptions) {
+    this.o = o;
+    this.onLost = o.onLost ?? null;
+    this.auto = (o.quality ?? "auto") === "auto";
+    const small = Math.min(innerWidth, innerHeight) < 500;
+    this.pace = new Pace(this.auto ? (small ? 1 : 0) : FIXED[o.quality as Quality]);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality !== "low", powerPreference: "high-performance" });
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = true;
+    this.time = o.timeOfDay ?? "night";
+    this.weather = o.weather ?? weatherFor("clear", o.seed ?? 1, o.dome);
+    this.scene.fog = new THREE.Fog(0, 100, 1500);
+    this.key.castShadow = true;
+    Object.assign(this.key.shadow.camera, { near: 1, far: 160 });
+    // Other lights fill in the shadow of this one.
+    this.key.shadow.intensity = 0.8;
+    this.key.shadow.normalBias = 0.03;
+    this.key.shadow.bias = -0.0003;
+    this.scene.add(this.hemi, this.key, this.key.target, this.fill, this.rimLight, this.falling.mesh, this.marks.mesh);
+    canvas.addEventListener("webglcontextlost", this.lose);
+    canvas.addEventListener("webglcontextrestored", this.restore);
+    this.build();
+    this.applyStep();
+    this.seen = new ResizeObserver(() => this.resize());
+    this.seen.observe(canvas.parentElement ?? canvas);
+    this.resize();
+  }
+  private lose = (e: Event) => {
+    e.preventDefault();
+    this.lost = true;
+    this.onLost?.();
+  };
+  private restore = () => {
+    this.lost = false;
+    this.light();
+    this.onRestored?.();
+  };
+  get isLost() {
+    return this.lost;
+  }
+  get quality(): Quality {
+    return STEPS[this.pace.step].quality;
+  }
+
+  private build() {
+    this.stadium?.dispose();
+    if (this.turf) {
+      this.scene.remove(this.turf.mesh);
+      this.turf.dispose();
+    }
+    const { home, away, dome, seed } = this.o;
+    this.stadium = new Stadium({ team: home, away, dome, seed, quality: this.quality, timeOfDay: this.time, weather: this.weather });
+    this.turf = new Turf({ home, away, seed: seed ?? home.id, anisotropy: Math.min(16, this.renderer.capabilities.getMaxAnisotropy()) });
+    if (this.o.wear !== undefined) this.turf.setWear(this.o.wear);
+    this.scene.add(this.stadium.group, this.turf.mesh);
+    this.turf.narrow = this.aspect < 0.8;
+    this.setSituation(this.situation);
+    this.light();
+  }
+
+  /** A new game: rebuilds the stadium for the home team. */
+  setTeams(home: StadiumTeam, away?: StadiumTeam, more: { dome?: boolean; seed?: number } = {}) {
+    this.o = { ...this.o, home, away, seed: undefined, dome: false, ...more };
+    if (this.o.dome) this.weather = weatherFor("clear", this.o.seed, true);
+    this.build();
+  }
+  setWeather(w: Weather) {
+    this.weather = this.stadium.dome ? weatherFor("clear", 1, true) : w;
+    this.light();
+  }
+  setTime(t: TimeOfDay) {
+    this.time = t;
+    this.light();
+  }
+  setQuality(q: Quality | "auto") {
+    this.auto = q === "auto";
+    this.pace = new Pace(q === "auto" ? this.pace.step : FIXED[q]);
+    this.applyStep();
+  }
+  get conditions(): Weather {
+    return this.weather;
+  }
+
+  /** Lines, down and distance painted on the grass, and the chains on the sideline. Null hides the paint. */
+  setSituation(s: Situation | null) {
+    this.situation = s;
+    this.turf.setSituation(s);
+    if (s) this.stadium.setChains(s.losX, s.firstX ?? (s.dir > 0 ? 110 : 10) * YARD);
+  }
+  /** Rings and badges at players' feet. `where` is asked for each player's place on every frame. */
+  setMarks(list: Mark[], where?: Where) {
+    this.marks.set(list, where);
+  }
+  /** The ball is snapped: marks fade away. */
+  fadeMarks() {
+    this.marks.fade();
+  }
+
+  private applyStep() {
+    const s = STEPS[this.pace.step];
+    this.stadium.quality(s.quality);
+    this.falling.quality(s.quality);
+    if (this.key.shadow.mapSize.x !== s.shadow) {
+      this.key.shadow.mapSize.set(s.shadow, s.shadow);
+      this.key.shadow.map?.dispose();
+      this.key.shadow.map = null;
+    }
+    this.resize();
+  }
+
+  /** Sets every light, the haze and the reflections for the time of day and weather. */
+  private light() {
+    const dome = this.stadium.dome;
+    const w = this.weather;
+    const t = this.time;
+    const soft = dome ? 0 : w.sky === "clear" || w.sky === "wind" ? 0 : w.sky === "cloudy" ? 0.7 : 0.85;
+    const air = airFor(t, w, dome);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(air.fog);
+    fog.near = air.near;
+    fog.far = air.far;
+    this.scene.background = null;
+    this.renderer.setClearColor(air.fog);
+    const set = (l: THREE.DirectionalLight, c: string, k: number) => {
+      l.color.set(c);
+      l.intensity = k;
+    };
+    if (dome) {
+      this.hemi.color.set("#E8EEF4");
+      this.hemi.groundColor.set("#A7AEAC");
+      this.hemi.intensity = 1.5;
+      set(this.key, "#FFFFFF", 2.5);
+      set(this.fill, "#E9F0FF", 1.1);
+      set(this.rimLight, "#F4F7FF", 0.9);
+    } else if (t === "day") {
+      this.hemi.color.set(soft ? "#D5DDE2" : "#BBD6EF");
+      this.hemi.groundColor.set("#878A76");
+      this.hemi.intensity = 1.35 + soft * 1.5;
+      set(this.key, "#FFEFD0", 4.7 * (1 - soft * 0.78));
+      set(this.fill, "#CFE2F5", 0.35);
+      set(this.rimLight, "#FFFFFF", 0.25);
+    } else if (t === "dusk") {
+      this.hemi.color.set("#8E9BC4");
+      this.hemi.groundColor.set("#6E5E4C");
+      this.hemi.intensity = 1.25;
+      set(this.key, "#FFC58C", 3 * (1 - soft * 0.6));
+      set(this.fill, "#C8D8FF", 1.2);
+      set(this.rimLight, "#E6EEFF", 0.9);
+    } else {
+      this.hemi.color.set("#93A6C8");
+      this.hemi.groundColor.set("#34463A");
+      this.hemi.intensity = 0.7;
+      set(this.key, "#F8FAFF", 2.5);
+      set(this.fill, "#DCE7FF", 1.05);
+      set(this.rimLight, "#E9F0FF", 0.95);
+    }
+    // Banks of lights on the other sides of the ground.
+    this.fill.position.set(-0.62, 0.62, 0.5).multiplyScalar(100);
+    this.rimLight.position.set(-0.3, 0.6, -0.78).multiplyScalar(100);
+    this.renderer.toneMappingExposure = dome ? 0.98 : { day: 0.92, dusk: 1.05, night: 1.02 }[t];
+    this.stadium.set(t, w);
+    this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
+    this.falling.set(w, t);
+    this.reflect();
+  }
+
+  /** A small picture of the surroundings for helmets and wet grass to reflect. */
+  private reflect() {
+    const s = new THREE.Scene();
+    const dome = this.stadium.dome;
+    const air = airFor(this.time, this.weather, dome);
+    const mats: THREE.MeshBasicMaterial[] = [];
+    const geos: THREE.BufferGeometry[] = [];
+    const add = (geo: THREE.BufferGeometry, c: THREE.Color, side: THREE.Side = THREE.FrontSide) => {
+      const m = new THREE.MeshBasicMaterial({ color: c, side, fog: false });
+      mats.push(m);
+      geos.push(geo);
+      const mesh = new THREE.Mesh(geo, m);
+      s.add(mesh);
+      return mesh;
+    };
+    add(new THREE.SphereGeometry(50, 24, 12), new THREE.Color(air.top).multiplyScalar(this.time === "day" && !dome ? 1.1 : 1), THREE.BackSide);
+    add(new THREE.CylinderGeometry(40, 34, 17, 32, 1, true), new THREE.Color(air.low).multiplyScalar(dome ? 2 : this.time === "day" ? 0.6 : 0.9), THREE.BackSide);
+    add(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -5, 0), new THREE.Color("#2F6B3A").multiplyScalar(this.time === "day" ? 0.9 : 0.5));
+    if (this.time !== "day" || dome) for (let i = 0; i < 6; i++) {
+      const m = add(new THREE.PlaneGeometry(8, 3.4), new THREE.Color(16, 17, 19));
+      const a = ((i + 0.5) / 6) * Math.PI * 2;
+      m.position.set(Math.cos(a) * 33, 17, Math.sin(a) * 33);
+      m.lookAt(0, 0, 0);
+    } else {
+      const m = add(new THREE.SphereGeometry(3, 12, 8), new THREE.Color(40, 36, 28));
+      m.position.set(...SUN.day).multiplyScalar(44);
+    }
+    const make = new THREE.PMREMGenerator(this.renderer);
+    const next = make.fromScene(s, 0.02);
+    make.dispose();
+    this.env?.dispose();
+    this.env = next;
+    this.scene.environment = next.texture;
+    this.scene.environmentIntensity = this.time === "day" && !dome ? 0.4 : 0.55;
+    for (const m of mats) m.dispose();
+    for (const g of geos) g.dispose();
+  }
+
+  add(...things: THREE.Object3D[]) {
+    this.scene.add(...things);
+  }
+  /** Takes things out and frees what only they used. Shapes shared with something still shown stay. */
+  remove(...things: THREE.Object3D[]) {
+    for (const t of things) this.scene.remove(t);
+    const used = new Set<object>();
+    const walk = (root: THREE.Object3D, each: (o: { dispose(): void }) => void) => root.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (m.geometry) each(m.geometry);
+      if (m.isSkinnedMesh) each(m.skeleton);
+      for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+        each(mat);
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) each(v);
+      }
+    });
+    walk(this.scene, (o) => used.add(o));
+    for (const t of things) walk(t, (o) => used.has(o) || o.dispose());
+  }
+
+  resize() {
+    if (!this.stadium) return;
+    const box = this.canvas.parentElement ?? this.canvas;
+    const w = Math.max(1, box.clientWidth);
+    const h = Math.max(1, box.clientHeight);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, STEPS[this.pace.step].ratio));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    if (this.turf.narrow !== w / h < 0.8) {
+      this.turf.narrow = w / h < 0.8;
+      this.turf.setSituation(this.situation);
+    }
+    this.camera.updateProjectionMatrix();
+    this.onResize?.();
+  }
+  onResize: (() => void) | null = null;
+  get aspect() {
+    return this.camera.aspect;
+  }
+
+  /** Points the stage's own camera. */
+  aimAt(s: Shot) {
+    this.camera.position.set(...s.eye);
+    this.aim.set(...s.target);
+    this.camera.lookAt(this.aim);
+    if (this.camera.fov !== s.fov) {
+      this.camera.fov = s.fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Draws one frame. `dt` in seconds moves the crowd, flags and rain; 0 draws a still. */
+  render(shot: Shot | THREE.PerspectiveCamera, dt: number) {
+    if (this.lost) return;
+    const now = performance.now();
+    if (this.auto && dt > 0 && this.last && this.pace.frame(now - this.last)) this.applyStep();
+    this.last = dt > 0 ? now : 0;
+    let cam = this.camera;
+    if (shot instanceof THREE.PerspectiveCamera) {
+      cam = shot;
+      cam.getWorldDirection(this.aim);
+      // Where the view meets the grass.
+      const d = this.aim.y < -0.02 ? clamp(cam.position.y / -this.aim.y, 4, 60) : 20;
+      this.aim.multiplyScalar(d).add(cam.position);
+    } else this.aimAt(shot);
+    this.stadium.look(cam.position);
+    this.stadium.update(dt);
+    this.turf.update(dt);
+    this.marks.update(dt, this.situation?.dir ?? 1);
+    this.falling.update(dt, cam, this.renderer.domElement.height);
+    this.shadows(cam);
+    this.renderer.render(this.scene, cam);
+  }
+
+  /** Fits the shadow area to what is in view: small and sharp close up, wide from the top row. */
+  private shadows(cam: THREE.PerspectiveCamera) {
+    const at = this.focus ?? this.aim;
+    const x = clamp(at.x, -4, FIELD.long + 4);
+    const z = clamp(at.z, -6, FIELD.wide + 6);
+    const far = Math.hypot(cam.position.x - x, cam.position.y, cam.position.z - z);
+    const half = clamp(Math.ceil((far * Math.tan((cam.fov * Math.PI) / 360) * Math.max(1, cam.aspect * 0.8) * 1.5) / 6) * 6, 12, 60);
+    const c = this.key.shadow.camera;
+    if (c.right !== half) {
+      Object.assign(c, { left: -half, right: half, top: half, bottom: -half });
+      c.updateProjectionMatrix();
+    }
+    // Move in whole shadow pixels so edges do not crawl.
+    const cell = (half * 2) / this.key.shadow.mapSize.x * 8;
+    const sx = Math.round(x / cell) * cell;
+    const sz = Math.round(z / cell) * cell;
+    const s = SUN[this.time];
+    this.key.target.position.set(sx, 0, sz);
+    this.key.position.set(sx + s[0] * 80, s[1] * 80, sz + s[2] * 80);
+  }
+
+  dispose() {
+    this.seen.disconnect();
+    this.canvas.removeEventListener("webglcontextlost", this.lose);
+    this.canvas.removeEventListener("webglcontextrestored", this.restore);
+    this.stadium.dispose();
+    this.scene.remove(this.turf.mesh);
+    this.turf.dispose();
+    this.scene.remove(this.falling.mesh, this.marks.mesh);
+    this.marks.dispose();
+    this.falling.dispose();
+    this.remove(...this.scene.children.filter((c) => !(c as THREE.Light).isLight));
+    this.key.shadow.dispose();
+    this.env?.dispose();
+    this.scene.environment = null;
+    this.renderer.dispose();
+  }
+}

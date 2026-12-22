@@ -3,6 +3,7 @@
  * the picture can never disagree with the simulation.
  */
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { CENTRE, girthOf, P, PADS, PART_COUNT, partShapes, scaleOf } from "../sim/physics/body";
 import { PART_FLOATS, type PlayLogPlayer } from "../sim/log/playlog";
@@ -58,6 +59,25 @@ function tint(geo: THREE.BufferGeometry, look: TeamLook, key: string, mesh: stri
   return out;
 }
 
+/** The model comes as body, helmet, shirt, trousers and shoes on one skeleton. One mesh draws five times faster. */
+const whole = new Map<string, THREE.BufferGeometry>();
+function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.BufferGeometry {
+  const id = `${rig.uuid}-${key}`;
+  const seen = whole.get(id);
+  if (seen) return seen;
+  const parts: THREE.BufferGeometry[] = [];
+  rig.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    const g = tint(m.geometry, look, key, m.name).clone();
+    for (const name of Object.keys(g.attributes)) if (!["position", "normal", "color", "skinIndex", "skinWeight"].includes(name)) g.deleteAttribute(name);
+    parts.push(g.index ? g.toNonIndexed() : g);
+  });
+  const all = mergeGeometries(parts)!;
+  whole.set(id, all);
+  return all;
+}
+
 function numberPlate(num: number, colour: string): THREE.Mesh {
   const c = document.createElement("canvas");
   c.width = 128;
@@ -97,13 +117,19 @@ export class PlayerView {
     }
     const rig = clone(model);
     rig.updateMatrixWorld(true);
+    const extra: THREE.Object3D[] = [];
+    let first: THREE.SkinnedMesh | null = null;
     rig.traverse((o) => {
       const mesh = o as THREE.SkinnedMesh;
       if (mesh.isSkinnedMesh) {
-        mesh.geometry = tint(mesh.geometry, look, key, mesh.name);
-        mesh.bindMode = "detached";
-        mesh.castShadow = true;
-        mesh.frustumCulled = false;
+        if (first) extra.push(mesh);
+        else {
+          first = mesh;
+          mesh.geometry = dressed(model, look, key);
+          mesh.bindMode = "detached";
+          mesh.castShadow = true;
+          mesh.frustumCulled = false;
+        }
       }
       if ((o as THREE.Bone).isBone) {
         o.matrixAutoUpdate = false;
@@ -115,6 +141,7 @@ export class PlayerView {
         this.bones.push({ bone: o, part, bind: new THREE.Matrix4().makeTranslation(-c[0], -c[1], -c[2]).multiply(o.matrixWorld) });
       }
     });
+    for (const o of extra) o.removeFromParent();
     this.skin.add(rig);
     for (const s of [1, -1]) {
       const plate = numberPlate(info.num, look.number);

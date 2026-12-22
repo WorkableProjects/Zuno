@@ -131,3 +131,15 @@ describe("combine", () => {
     expect(combineLine(c, c.prospects[0])).toEqual(combineLine(c, c.prospects[0]));
   });
 });
+
+describe("abilities in the franchise", () => {
+  it("gives every player a trait at the start and after a season", () => {
+    const c = fresh();
+    const check = () => {
+      for (const p of Object.values(c.players)) if (!p.retired) expect(p.abilities?.length, String(p.id)).toBeGreaterThan(0);
+    };
+    check();
+    for (let i = 0; i < 30; i++) advance(c);
+    check();
+  }, 60_000);
+});

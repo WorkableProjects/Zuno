@@ -1,0 +1,141 @@
+/** Plays a recorded snap on the stage. It only reads the film; nothing here can change what happened. */
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
+import { PART_COUNT } from "../sim/physics/body";
+import { YARD } from "../sim/physics/units";
+import type { PlayPlan, Pt } from "../sim/plan/types";
+import { bestAngle, cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track } from "./cameras";
+import ballUrl from "./models/american-football.glb?url";
+import playerUrl from "./models/gridiron-player.glb?url";
+import { PlayerView, type TeamLook } from "./playerView";
+import { RouteLines } from "./routes";
+import type { FieldStage } from "./stage";
+
+export interface Film {
+  key: string;
+  log: PlayLog;
+  /** Seconds before the snap. */
+  snap: number;
+  plan: PlayPlan | null;
+  dir: 1 | -1;
+  /** Yards from the offense's goal line, and from its left sideline. */
+  los: number;
+  ballY: number;
+  /** Which of the two sides (0 home, 1 away) each log team is. */
+  sides: [0 | 1, 0 | 1];
+}
+export type FilmCamera = "behind" | "sideline" | "all22" | "orbit" | "replay" | "kickoff";
+export interface CameraState {
+  kind: FilmCamera;
+  preset?: Preset;
+  bottom: number;
+  yaw?: number;
+  pitch?: number;
+  zoom?: number;
+}
+
+let models: Promise<[THREE.Object3D, THREE.Object3D]> | null = null;
+export function loadModels() {
+  models ??= Promise.all([playerUrl, ballUrl].map((u) => new GLTFLoader().loadAsync(u))).then(([p, b]) => [p.scene, b.scene]);
+  models.catch(() => (models = null));
+  return models;
+}
+
+export class FilmPlayer {
+  private pool = new Map<string, PlayerView>();
+  private views: PlayerView[] = [];
+  private ball = new THREE.Group();
+  readonly lines = new RouteLines();
+  film: Film | null = null;
+  track: Track | null = null;
+  private angle: ReturnType<typeof bestAngle> | null = null;
+  length = 0;
+  t = 0;
+
+  constructor(private stage: FieldStage, private model: THREE.Object3D, ball: THREE.Object3D, private looks: [TeamLook, TeamLook], private keys: [string, string]) {
+    const b = ball.clone();
+    b.traverse((o) => (o.castShadow = true));
+    this.ball.add(b);
+    this.ball.visible = false;
+    stage.add(this.ball, this.lines.group);
+  }
+
+  load(film: Film, routes: boolean) {
+    this.film = film;
+    const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
+    const place = (p: Pt): [number, number] => (film.dir > 0 ? [(x0 + p.y) * YARD, (film.ballY + p.x) * YARD] : [(x0 - p.y) * YARD, (160 / 3 - film.ballY - p.x) * YARD]);
+    const start = place({ x: 0, y: 0 });
+    this.track = trackOf(film.log, film.dir, start);
+    this.angle = null;
+    this.length = (film.log.frames - 1) / film.log.hz;
+    this.t = 0;
+    for (const v of this.views) v.group.visible = false;
+    const taken = new Map<string, number>();
+    this.views = film.log.players.map((info) => {
+      const side = film.sides[info.team];
+      const id = `${side}-${info.num}-${info.heightIn}-${info.weightLb}`;
+      const n = taken.get(id) ?? 0;
+      taken.set(id, n + 1);
+      const key = `${id}-${n}`;
+      let v = this.pool.get(key);
+      if (!v) {
+        v = new PlayerView(this.model, info, this.looks[side], this.keys[side]);
+        this.pool.set(key, v);
+        this.stage.add(v.group);
+      }
+      v.group.visible = true;
+      return v;
+    });
+    this.ball.visible = true;
+    this.lines.set(routes ? film.plan : null, place);
+    if (this.pool.size > 90) this.trim();
+    this.pose(0);
+  }
+  private trim() {
+    for (const [k, v] of this.pool) if (!v.group.visible) {
+      this.stage.remove(v.group);
+      this.pool.delete(k);
+    }
+  }
+
+  pose(t: number) {
+    const film = this.film;
+    if (!film) return;
+    this.t = t;
+    const { log } = film;
+    const size = frameSize(log.players.length);
+    const f = Math.min(log.frames - 1.001, Math.max(0, t * log.hz));
+    const i = Math.floor(f);
+    const u = f - i;
+    const a = log.data.subarray(i * size, (i + 1) * size);
+    const b = log.data.subarray((i + 1) * size, (i + 2) * size);
+    this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS));
+    const o = size - PART_FLOATS;
+    this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
+    this.ball.quaternion.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]).slerp(new THREE.Quaternion(b[o + 3], b[o + 4], b[o + 5], b[o + 6]), u);
+    this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
+  }
+  where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z } : null);
+
+  shot(c: CameraState): Shot | null {
+    const k = this.track;
+    if (!k) return null;
+    const aspect = this.stage.aspect;
+    if (c.kind === "replay") {
+      this.angle ??= bestAngle(k);
+      return shotAt("orbit", k, this.t, { ...this.angle.options, aspect, bottom: c.bottom });
+    }
+    const kind = c.kind as CameraKind;
+    // Long kicks: high enough to see it come down.
+    if (kind === "behind" && this.film && ["punt", "kickoff"].includes(this.film.plan?.id ?? "")) return cut([{ at: 0, kind: "kickoff" }, { at: this.length + 1, kind: "behind" }], k, this.t, aspect, c.bottom);
+    return shotAt(kind, k, this.t, { aspect, preset: c.preset, bottom: c.bottom, yaw: c.yaw, pitch: c.pitch, zoom: c.zoom });
+  }
+  dispose() {
+    this.lines.clear();
+    for (const v of this.pool.values()) this.stage.remove(v.group);
+    this.stage.remove(this.ball);
+    this.pool.clear();
+    this.views = [];
+  }
+}

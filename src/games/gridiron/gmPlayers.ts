@@ -1,5 +1,7 @@
-import { clamp, gauss, pick, randInt, type Rng } from "./gmRandom";
-import type { AttrKey, Attrs, Contract, DevTrait, Player, Pos, StatLine } from "./gmTypes";
+import { physiqueFor } from "./gmPhysique";
+import { clamp, gauss, hashSeed, mulberry32, pick, randInt, type Rng } from "./gmRandom";
+import { abilityOf, startingAbilities } from "./sim/abilities/defs";
+import type { AttrKey, Attrs, Contract, DevTrait, Focus, Persona, Player, Pos, StatLine } from "./gmTypes";
 
 const FIRST = [
   "Aaron", "Andre", "Austin", "Bennett", "Blake", "Brandon", "Brock", "Caleb", "Cam", "Carter", "Chase", "Cole", "Colin", "Cooper", "Dante", "Darius",
@@ -66,7 +68,7 @@ const POS_PROFILE: Record<Pos, Partial<Record<AttrKey, number>>> = {
   LS: { awr: 30, str: 20, kac: 20 },
 };
 
-const ARCHETYPES: Record<Pos, Array<[string, Partial<Record<AttrKey, number>>]>> = {
+export const ARCHETYPES: Record<Pos, Array<[string, Partial<Record<AttrKey, number>>]>> = {
   QB: [["Pocket Passer", { tam: 6, tad: 4, spd: -6 }], ["Scrambler", { spd: 14, agi: 10, tad: -4 }], ["Field General", { awr: 8, tas: 4 }], ["Gunslinger", { thp: 8, tad: 6, tas: -4 }]],
   RB: [["Power Back", { str: 12, bcv: 4, spd: -4 }], ["Elusive Back", { agi: 8, spd: 4, str: -6 }], ["Receiving Back", { cat: 14, rte: 10 }]],
   FB: [["Blocking FB", { rbk: 8 }], ["Utility FB", { cat: 8 }]],
@@ -217,7 +219,7 @@ export function generatePlayer(r: Rng, o: GenOpts): Player {
   const years = age > 31 ? randInt(r, 1, 2) : randInt(r, 1, 5);
   const salary = marketValue(o.pos, rating, age) * (0.7 + r() * 0.5);
   const yrs = Math.max(0, age - 22 + randInt(r, -1, 0));
-  return {
+  const player: Player = {
     id: o.id,
     first: pick(r, FIRST),
     last: pick(r, LAST),
@@ -242,7 +244,59 @@ export function generatePlayer(r: Rng, o: GenOpts): Player {
     draft: null,
     career: [],
     awards: [],
+    retired: false,
   };
+  return completePlayer(player);
+}
+
+const FOCI: Focus[] = ["winning", "money", "playing time", "awards", "loyalty"];
+const PERSONAS: Persona[] = ["Leader", "Quiet", "Fiery", "Loyal", "Mercenary", "Showman", "Grinder", "Homebody", "Mentor", "Short fuse"];
+/** Pairs that cannot describe the same person. */
+const CLASHES: Array<[Persona, Persona]> = [["Quiet", "Showman"], ["Quiet", "Fiery"], ["Loyal", "Mercenary"], ["Homebody", "Mercenary"]];
+
+/** What a player cares about and how he is, fixed by his id. */
+export function personalityFor(id: number): { focus: Focus; persona: Persona[] } {
+  const r = mulberry32(hashSeed("persona", id));
+  const focus = pick(r, FOCI);
+  const persona = [pick(r, PERSONAS)];
+  if (r() < 0.45) {
+    const second = pick(r, PERSONAS);
+    if (second !== persona[0] && !CLASHES.some(([a, b]) => (a === second && b === persona[0]) || (b === second && a === persona[0]))) persona.push(second);
+  }
+  return { focus, persona };
+}
+
+/** Fills in whatever a player is missing (size, abilities, personality). Used for new players and older saves; never rerolls. */
+export function completePlayer(p: Player): Player {
+  // Every player gets the same fields in the same order: the engine reads players in hot loops.
+  if (p.heightIn === undefined || p.weightLb === undefined) {
+    const size = physiqueFor(p.id, p.pos, p.archetype);
+    p.heightIn ??= size.heightIn;
+    p.weightLb ??= size.weightLb;
+  }
+  if (!Array.isArray(p.abilities) || !p.abilities.some((id) => abilityOf(id)?.tier === "trait")) {
+    const kept = Array.isArray(p.abilities) ? p.abilities.filter((id) => abilityOf(id)) : [];
+    p.abilities = [...new Set([...startingAbilities(p), ...kept])];
+  }
+  if (!p.focus || !p.persona) {
+    const who = personalityFor(p.id);
+    p.focus ??= who.focus;
+    p.persona ??= who.persona;
+  }
+  p.captain ??= false;
+  p.wear ??= 0;
+  p.growth ??= 0;
+  return p;
+}
+
+/** How much abilities add to what a player asks for and fetches: 3% each, 5% for a takeover, never more than 12%. */
+export function abilityPremium(p: Player): number {
+  let v = 0;
+  for (const id of p.abilities ?? []) {
+    const tier = abilityOf(id)?.tier;
+    v += tier === "takeover" ? 0.05 : tier === "ability" ? 0.03 : 0;
+  }
+  return 1 + Math.min(0.12, v);
 }
 
 const NUM_RANGES: Partial<Record<Pos, Array<[number, number]>>> = {
