@@ -19,6 +19,7 @@ import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import "./segments.css";
+import "../networks/boards.css";
 
 function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
   switch (d.kind) {
@@ -87,7 +88,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
   const d = item && isSegment(item.payload) ? item.payload : null;
   const over = live && isLive(d) ? d : null;
   return (
-    <div className="sg" data-theme={theme.id} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
+    <div className="sg" data-theme={theme.id} data-net={theme.net} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
       {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}

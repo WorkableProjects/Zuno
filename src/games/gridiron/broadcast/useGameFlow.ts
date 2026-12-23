@@ -40,6 +40,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
+import { NETWORKS, pickNetwork } from "./networks/networks";
 import { conditions, fieldMarks, HOLIDAYS, themeFor } from "./themes";
 import type { Holiday } from "../field3d/traditionArt";
 import { bugInfo } from "./bugLine";
@@ -93,7 +94,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setSettingsState(s);
     saveSettings(s);
   };
-  const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, setting: settings.theme, today: new Date() }), [c.year, game.week, game.round, home.conf, settings.theme]);
+  const net = pickNetwork({ seed: c.seed, year: c.year, week: game.week, setting: settings.network });
+  const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, today: new Date() }), [c.year, game.week, game.round, home.conf, net]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
   const show = useMemo(() => makeShow(c, game, theme, cond, userSide), [c, game, theme, cond, userSide]);
 
@@ -997,7 +999,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
-      covered: 122, minutes: atSeconds(seen) / 60, cheer, news,
+      covered: NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
       tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),

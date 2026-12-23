@@ -7,6 +7,7 @@ import type { ScheduledGame, Weather } from "../gmTypes";
 import { CONF_NAMES } from "../gmLeague";
 import { hashSeed } from "../gmRandom";
 import type { StingSpec } from "../gmSfx";
+import { dress, type NetworkId } from "./networks/networks";
 
 export type ThemeId = "regular" | "halloween" | "thanksgiving" | "christmas" | "stpatricks" | "july4" | "wildcard" | "divisional" | "conference" | "bowl";
 export type ThemeSetting = "auto" | ThemeId;
@@ -23,6 +24,8 @@ export type Conf = 0 | 1;
 
 export interface Theme {
   id: ThemeId;
+  /** The network it is dressed for. */
+  net: NetworkId;
   name: string;
   /** Scorebug body and show boards. */
   plate: string;
@@ -48,7 +51,7 @@ export interface Theme {
 const BASE = { plate: "#E6E7E3", plateInk: "#0C0F0D", plateSoft: "#4A504C", ink: "#0C0F0D", inkText: "#F4F5F1", inkSoft: "#AEB4AF", line: "#D3D5CF", lineText: "#1D221F", shape: "bar" as const };
 const DARK = { plate: "#1A1E1C", plateInk: "#F2F4F1", plateSoft: "#AEB5B0", ink: "#050706", inkText: "#F4F5F1", inkSoft: "#A5ACA8", line: "#0F1211", lineText: "#D5D9D5", shape: "bar" as const };
 
-const THEMES: Record<ThemeId, Theme> = {
+const THEMES: Record<ThemeId, Omit<Theme, "net">> = {
   regular: { ...BASE, id: "regular", name: "Regular season", trim: "#0C0F0D", trim2: "#A9ADA6", flag: "#0C0F0D", flagText: "#F4F5F1", wipe: "yards", sting: { voice: "brass", root: 196, notes: [[0, 0, 0.16], [7, 0.16, 0.16], [12, 0.32, 0.5]] } },
   halloween: { ...DARK, id: "halloween", name: "Halloween", plate: "#1B1512", plateInk: "#F6EDE6", plateSoft: "#C9B5A6", ink: "#0A0706", line: "#0F0B09", lineText: "#E7D3C4", trim: "#E2600F", trim2: "#5B2A12", flag: "#E2600F", flagText: "#140A05", wipe: "fog", sting: { voice: "organ", root: 146.8, notes: [[0, 0, 0.3], [6, 0.22, 0.3], [3, 0.44, 0.7], [-1, 0.44, 0.7]] } },
   thanksgiving: { ...BASE, id: "thanksgiving", name: "Thanksgiving", plate: "#EDE4D0", plateInk: "#26180D", plateSoft: "#5F4B38", ink: "#2A1A10", inkText: "#F8EFDF", inkSoft: "#D3BFA2", line: "#DCCBA8", lineText: "#2C1C10", trim: "#B4622D", trim2: "#D9A441", flag: "#8E4720", flagText: "#FDF4E3", wipe: "leaves", sting: { voice: "brass", root: 174.6, notes: [[0, 0, 0.2], [4, 0.18, 0.2], [7, 0.36, 0.2], [12, 0.54, 0.6], [4, 0.54, 0.6]] } },
@@ -67,8 +70,12 @@ const CONF_TINT: Record<Conf, Partial<Theme>> = {
   1: { name: `${CONF_NAMES[1]} championship`, plate: "#15222B", plateInk: "#EAF3F8", plateSoft: "#A9C0CD", ink: "#080F14", line: "#0D171E", lineText: "#CFE0EA", trim: "#9CC0D3", trim2: "#33596E", flag: "#2C5F78", flagText: "#F2FAFE" },
 };
 
-export function getTheme(id: ThemeId, conf: Conf = 0): Theme {
-  return id === "conference" ? { ...THEMES.conference, ...CONF_TINT[conf] } : THEMES[id];
+const worn = new Map<string, Theme>();
+export function getTheme(id: ThemeId, conf: Conf = 0, net: NetworkId = "zuno"): Theme {
+  const key = `${id}${conf}${net}`;
+  let t = worn.get(key);
+  if (!t) worn.set(key, (t = dress({ net, ...(id === "conference" ? { ...THEMES.conference, ...CONF_TINT[conf] } : THEMES[id]) }, net)));
+  return t;
 }
 /** What the settings list calls a package. */
 export const themeName = (id: ThemeId) => THEMES[id].name;
@@ -106,6 +113,7 @@ export interface ThemePick {
   round?: ScheduledGame["round"];
   conf?: Conf;
   setting?: ThemeSetting;
+  net?: NetworkId;
   /** The device's own date, for St. Patrick's Day and the 4th of July, which fall outside the season. */
   today?: Date;
 }
@@ -123,7 +131,7 @@ export function pickThemeId({ year, week, round, setting = "auto", today }: Them
   if (weekHas(year, week, utc(year, 12, 25))) return "christmas";
   return "regular";
 }
-export const themeFor = (p: ThemePick): Theme => getTheme(pickThemeId(p), p.conf ?? 0);
+export const themeFor = (p: ThemePick): Theme => getTheme(pickThemeId(p), p.conf ?? 0, p.net);
 
 export const roundName = (g: Pick<ScheduledGame, "round" | "week">, conf: Conf = 0): string =>
   g.round === "BOWL" ? "Zuno Bowl" : g.round === "CONF" ? `${CONF_NAMES[conf]} championship` : g.round === "DIV" ? "Divisional round" : g.round === "WC" ? "Wild Card round" : `Week ${g.week}`;

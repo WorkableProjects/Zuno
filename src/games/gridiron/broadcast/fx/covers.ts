@@ -17,7 +17,7 @@ export interface Paint {
 }
 export interface Kit { w: number; h: number; p: Paint; r: readonly number[]; shape: Path2D | null }
 /** `inn` covers and `out` uncovers, each 0 to 1 in turn. `t` is seconds since it began. */
-type Cover = (c: Ctx, inn: number, out: number, t: number, k: Kit) => void;
+export type Cover = (c: Ctx, inn: number, out: number, t: number, k: Kit) => void;
 
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const easeOut = (x: number) => 1 - (1 - clamp(x)) ** 4;
@@ -249,6 +249,6 @@ export const COVERS: Record<WipeKind, Cover> = { yards, frost, fog, leaves, clov
 export const COVER_MS = 3200;
 export const COVERED = 0.4;
 /** One frame, `p` from 0 to 1. */
-export function drawCover(c: Ctx, kind: WipeKind, p: number, k: Kit) {
-  COVERS[kind](c, clamp(p / COVERED), clamp((p - 0.6) / 0.4), (p * COVER_MS) / 1000, k);
+export function drawCover(c: Ctx, kind: WipeKind, p: number, k: Kit, /** Another network's own way of doing it. */ own?: Cover) {
+  (own ?? COVERS[kind])(c, clamp(p / COVERED), clamp((p - 0.6) / 0.4), (p * COVER_MS) / 1000, k);
 }
