@@ -1,6 +1,6 @@
 # Gridiron GM: everything left to finish
 
-One list of what is still open, in the order to do it. "Check" means it is built but nobody has looked at it (or listened to it) yet, not that it is broken. Ticked items were finished in polish pass 2. The per-wave notes, with finished items ticked, are in [UNFINISHED.md](../gridiron/UNFINISHED.md).
+One list of what is still open, in the order to do it. "Check" means it is built but nobody has looked at it (or listened to it) yet, not that it is broken. Ticked items were finished in polish pass 2.
 
 ## 1. Fix first: players will notice
 

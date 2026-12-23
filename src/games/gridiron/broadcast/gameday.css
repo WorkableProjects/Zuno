@@ -125,6 +125,7 @@ body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
 .gr-call-plays .gr-call-title, .gr-call-plays .gr-call-sit { display: none; }
 .gr-call-plays .gr-call-head { display: flex; justify-content: flex-end; }
 .gr-call-plays .gr-call-tools { padding: 2px 6px 2px 12px; background: rgb(12 15 13 / 0.96); font-size: 14px; }
+.gd .gr-back-row { display: flex; gap: 8px; align-self: flex-start; } .gd .gr-back-row > .btn { background: rgb(12 15 13 / 0.96); margin: 0; }
 .gd .gr-call-plays > .gr-back { align-self: flex-start; background: rgb(12 15 13 / 0.96); }
 @media (max-width: 760px) { .gd .gr-call.gr-call-plays { max-height: 86%; padding: 0; } .gd .gr-call:not(.gr-call-plays) { left: 0; width: 100%; transform: none; } }
 

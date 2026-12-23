@@ -254,9 +254,11 @@ describe("scrimmage results", () => {
     for (const e of ofKind("complete").filter(sameSide)) {
       const o = e.rec.spec.outcome;
       const ids = e.rec.spec.offPlayers.map((p) => p.id);
-      expect(statDelta(e, ids[0], "pAtt")).toBe(1);
-      expect(statDelta(e, ids[0], "pCmp")).toBe(1);
-      eq(statDelta(e, ids[0], "pYds"), o.yards);
+      // On a fake kick somebody else throws it.
+      const passer = ids[o.passerIdx ?? 0];
+      expect(statDelta(e, passer, "pAtt")).toBe(1);
+      expect(statDelta(e, passer, "pCmp")).toBe(1);
+      eq(statDelta(e, passer, "pYds"), o.yards);
       expect(statDelta(e, ids[o.targetIdx!], "rec")).toBe(1);
       eq(statDelta(e, ids[o.targetIdx!], "recYds"), o.yards);
       eq(teamDelta(e, "passYds"), o.yards);
@@ -534,7 +536,7 @@ describe("turnovers, safeties and special teams", () => {
       }
       kinds.add(e.rec.spec.special!);
       if (e.rec.spec.special === "punt") {
-        expect(o.yards).toBeGreaterThan(0);
+        if (!/BLOCKED/.test(e.rec.text)) expect(o.yards).toBeGreaterThan(0);
         expect(e.after.poss).toBe(1 - e.b.poss);
       }
       if (e.rec.spec.special === "fg" && o.good) expect(e.after.score[e.b.poss] - e.b.score[e.b.poss]).toBe(3);

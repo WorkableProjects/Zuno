@@ -124,7 +124,7 @@ export function defPlanOf(p: DefPlayDef, look: PlayPlan = STANDARD_PLAN): DefPla
 // ---------------------------------------------------------------------------
 // Sections
 
-export interface Section<T extends PlayDef> {
+export interface Section<T> {
   name: string;
   plays: T[];
 }
@@ -201,14 +201,14 @@ export function sectionsFor<T extends PlayDef>(tab: Tab, plays: T[], starred: re
   return [...m.entries()].map(([name, list]) => ({ name, plays: list })).sort((a, b) => at(a.name) - at(b.name));
 }
 
-export interface Row<T extends PlayDef> {
+export interface Row<T> {
   section: number;
   /** Position in the flat list of its first card. */
   first: number;
   plays: T[];
 }
 /** Rows of three. A new section always starts a new row. */
-export function rowsOf<T extends PlayDef>(sections: Section<T>[]): Row<T>[] {
+export function rowsOf<T>(sections: Section<T>[]): Row<T>[] {
   const out: Row<T>[] = [];
   let first = 0;
   sections.forEach((s, section) => {

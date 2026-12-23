@@ -15,8 +15,8 @@ export interface Handle {
 export const WHOLE: Frame = { x: -26.67, y: -9.4, w: 53.34, h: 27.4 };
 export const CLOSE: Frame = { x: -10, y: -7.8, w: 20, h: 10.3 };
 
-export function FieldCanvas({ f, toGo, handles, picking, label, onSelect, onMove, onDrop, onTap, onKey, children }: {
-  f: Frame; toGo: number; handles: Handle[];
+export function FieldCanvas({ f, toGo, los = 35, handles, picking, label, onSelect, onMove, onDrop, onTap, onKey, children }: {
+  f: Frame; toGo: number; los?: number; handles: Handle[];
   /** Waiting for the coach to choose a man. */
   picking: boolean; label: string;
   onSelect: (id: string) => void;
@@ -83,7 +83,7 @@ export function FieldCanvas({ f, toGo, handles, picking, label, onSelect, onMove
       }}
       onPointerCancel={() => { if (drag.current?.moved) onDrop(); drag.current = null; }}
     >
-      <Turf f={f} on={{ los: 35, toGo }} />
+      <Turf f={f} on={{ los, toGo }} />
       {children}
       {handles.map((h) => (
         <g

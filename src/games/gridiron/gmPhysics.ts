@@ -34,9 +34,22 @@ export function shadow(g: GameState): GameState {
   return { ...structuredClone(rest), players, home, away, plays: plays.slice() } as GameState;
 }
 
+/** What the side with the ball is about to do on a kicking down, worked out on a copy: you see them line up, never what they called. */
+export interface Lineup { kind: "punt" | "fg" | "pat" | "kickoff" | "onside" | "go" }
+export function lineup(g: GameState): Lineup | null {
+  if (g.review || g.phase === "final") return null;
+  const look = step({ ...shadow(g), userTeam: null });
+  if (!look) return null;
+  const s = look.spec;
+  if (s.fake) return { kind: s.fake };
+  if (s.special === "punt" || s.special === "fg" || s.special === "pat" || s.special === "kickoff" || s.special === "onside") return { kind: s.special };
+  return { kind: "go" };
+}
+
 /** The choices the engine made on the copy, spelled out so the real step makes the same ones. */
 function decided(spec: PlaySpec, input: StepInput): StepInput {
-  const out: StepInput = { ...input };
+  const out: StepInput = { ...input, kick: spec.kick, ret: spec.ret };
+  if (spec.fake) return spec.fake === "pat" ? { ...out, pat: "kick" } : { ...out, fourth: spec.fake };
   switch (spec.special) {
     case "punt": return { ...out, fourth: "punt" };
     case "fg": return { ...out, fourth: "fg" };

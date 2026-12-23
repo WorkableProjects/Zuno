@@ -279,6 +279,8 @@ export interface DefCallFull {
 export type SpecialKind = "kickoff" | "onside" | "punt" | "fg" | "pat" | "twopoint";
 
 /** Everything needed to regenerate a play's animation. Stored for highlights. */
+export interface SpecialCall { id: string; name: string; plan?: import("./sim/plan/special").SpecialPlan }
+
 export interface PlaySpec {
   id: string;
   seed: number;
@@ -302,6 +304,11 @@ export interface PlaySpec {
   ballY?: number;
   /** 6.0: who coordinated what and why, for the picker, commentary and tests. */
   why?: { off?: string; def?: string };
+  /** The special teams plays both sides ran. `plan` is there when it is not one from the book. */
+  kick?: SpecialCall;
+  ret?: SpecialCall;
+  /** They lined up to kick and did not. The snap itself is an ordinary one (or a try for two). */
+  fake?: "punt" | "fg" | "pat";
   /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
   filmed?: PlayOutcome;
   /** The move worth talking about on a snap that was played out in 3D. */

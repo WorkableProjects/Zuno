@@ -17,6 +17,7 @@ import type { JoltModule } from "../physics/world";
 import { chooseQuarterback, type QuarterbackOption } from "../brain/quarterback";
 import type { MoveName, PlayLogEvent } from "../log/playlog";
 import { FOULS, type Foul, type FoulName } from "../rules/fouls";
+import type { KickPlans } from "../plan/kicks";
 import { bestLane, escape, pocketStep, pumpBite, pumpChance, slideNow, type Lane, type Man, type QbOrders } from "../brain/pocket";
 import { lunge, pickRun, pickRush, shouldSwat, type Skills } from "./moves";
 
@@ -53,6 +54,8 @@ export interface PlayInput {
   weather: Conditions;
   /** A quarterback kneel or spike needs no contest. */
   special?: "kneel" | "spike" | KickKind;
+  /** The two special teams plays behind a kick. Left out, both sides run their standard one. */
+  kicks?: KickPlans;
   /** What the coach told his quarterback for this snap. Overrides what is drawn into the play. */
   qb?: QbOrders;
   /** Where the game stands, so players know when to stay in bounds, get out of them, or fight for the marker. */
@@ -263,6 +266,10 @@ export class Football extends Stage {
   }
   /** The man who took the snap has shown that he is running with it. */
   protected kept = false;
+  /** The coach's own play, as opposed to one from the book. */
+  protected get drawn() {
+    return this.inp.plan.id.startsWith("custom-");
+  }
   /** Every change of hands, and who a defender still thinks has the ball. */
   protected hands: Array<{ t: number; who: number }> = [];
   protected believed(i: number): number {
@@ -2050,6 +2057,19 @@ export class Football extends Stage {
       // Trust the play until the line, then his own eyes.
       if (it && me.com[0] < this.losX - 2.3 && !this.threat(me, 1.5)) return this.around(i, { ...it, arms: "carry" });
     }
+    // A path the coach drew himself is an instruction, not a suggestion for the first two steps: he runs it, bends off it for
+    // a tackler, and comes back to it. How strongly depends on how disciplined he is and how much of it is left.
+    let pull: V3 | null = null;
+    if (this.drawn && job?.do === "carry" && !this.facts.caught && this.facts.read !== "keep") {
+      const pts = this.road(job.pts);
+      while (this.leg[i] < pts.length - 1 && (xz(pts[this.leg[i]], me.com) < 1.6 || (pts[this.leg[i] + 1][0] > pts[this.leg[i]][0] && me.com[0] > pts[this.leg[i]][0]))) this.leg[i]++;
+      const to = pts[Math.min(this.leg[i], pts.length - 1)];
+      const d = flat(sub(to, me.com));
+      if (this.leg[i] < pts.length && len(d) > 1.2 && (to[0] > me.com[0] - 1 || me.com[0] < this.losX)) {
+        pull = norm(d);
+        if (!this.threat(me, 1.9)) return this.around(i, { vel: [pull[0] * me.topSpeed * 0.95, pull[2] * me.topSpeed * 0.95], arms: "carry" });
+      } else if (this.leg[i] === pts.length - 1) this.leg[i]++;
+    }
     // Caught it by the sideline: kill his momentum and drag the feet before anything else.
     if (this.pendingCatch?.who === i) {
       const out = Math.min(me.com[2], FIELD_W - me.com[2]);
@@ -2106,7 +2126,7 @@ export class Football extends Stage {
       const room = need === "stop" && line < free ? Math.min(free, line + 2.5) : Math.min(free, line);
       const gain = room * c + 0.7 * c + (line < (need === "stop" ? 12 : 7) && Math.abs(uz) > 0.2 ? (need === "stop" ? (line < free ? 3.4 : 1.4) * (0.4 + 0.6 * vis) : need === "run" ? -1.6 * vis : 0) : 0);
       const smoothTurn = 1.6 * (ux * hx + uz * hz);
-      const score = gain + smoothTurn + this.noise() * 0.9 * (1 - vis);
+      const score = gain + smoothTurn + (pull ? (3.4 + 1.6 * this.q(i, "awr")) * (ux * pull[0] + uz * pull[2]) : 0) + this.noise() * 0.9 * (1 - vis);
       if (score > best) {
         best = score;
         pick = [ux, 0, uz];

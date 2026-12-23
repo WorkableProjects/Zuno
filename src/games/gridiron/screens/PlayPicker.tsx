@@ -44,7 +44,7 @@ export interface AbilityHint {
 }
 /** Fourth down, the try after a touchdown, a kickoff or a challenge: the same three cards, one choice each. */
 export interface PickDecision {
-  kind: "fourth" | "pat" | "kickoff" | "challenge";
+  kind: "fourth" | "pat" | "kickoff" | "challenge" | "penalty";
   title: string;
   text?: string;
   options: Array<{ id: string; name: string; text: string; tag?: string; art: DecisionPicture; stat?: { value: string; label: string }; disabled?: boolean; advice?: string }>;
@@ -127,10 +127,10 @@ function Previous({ p }: { p: PreviousPlay }) {
   );
 }
 
-function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, flipped, count, hint, setup, why, success, show, onPick, onStar, onSelect, refTo, aspect }: {
+function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, flipped, count, hint, setup, why, success, show, onPick, onStar, onSelect, onHover, refTo, aspect }: {
   play: T; plan: PlayPlan; def?: DefPlan; on: OnField; n: number; selected: boolean; starred: boolean; flipped: boolean; count?: { n: number; yards: number }; hint?: AbilityHint | null; setup?: TrickSetup | null; why: string; success?: number;
   /** Cards far from the one in view wait with an empty field. */
-  show: boolean; onPick: () => void; onStar: () => void; onSelect: () => void; refTo: (el: HTMLButtonElement | null) => void; aspect: number;
+  show: boolean; onPick: () => void; onStar: () => void; onSelect: () => void; onHover: () => void; refTo: (el: HTMLButtonElement | null) => void; aspect: number;
 }) {
   const id = useId();
   const off = isOff(play);
@@ -140,7 +140,7 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
   const times = count?.n ? `Called ${count.n === 1 ? "once" : `${count.n} times`} today, ${yards(avg)} yards ${off ? "a play" : "allowed"}.` : "Not called today.";
   return (
     <div className={`gp-card is-${kind}${selected ? " is-sel" : ""}`}>
-      <button ref={refTo} type="button" className="gp-card-btn" data-key={n} data-play={play.id} aria-keyshortcuts={String(n)} tabIndex={selected ? 0 : -1} aria-current={selected || undefined} aria-label={`${play.name}, ${tag.toLowerCase()}, ${formationOf(play)}`} aria-describedby={id} onClick={onPick} onFocus={onSelect} onPointerEnter={(e) => e.pointerType === "mouse" && onSelect()}>
+      <button ref={refTo} type="button" className="gp-card-btn" data-key={n} data-play={play.id} aria-keyshortcuts={String(n)} tabIndex={selected ? 0 : -1} aria-current={selected || undefined} aria-label={`${play.name}, ${tag.toLowerCase()}, ${formationOf(play)}`} aria-describedby={id} onClick={onPick} onFocus={onSelect} onPointerEnter={(e) => e.pointerType === "mouse" && onHover()}>
         <span className="gp-card-art">
           {show && <PlayArt plan={plan} def={def} on={on} aspect={aspect} animate={selected} mark={hint?.good?.who} />}
           <kbd aria-hidden="true">{n}</kbd>
@@ -240,20 +240,28 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
 
   // Where a key press is taking the list. Until it arrives, the rows it passes are not the coach's doing.
   const heading = useRef<{ row: number; until: number } | null>(null);
-  const showRow = useCallback((r: number, smooth = true) => {
+  const showRow = useCallback((r: number, near = true) => {
     const box = list.current;
     const el = box?.children[r] as HTMLElement | undefined;
     if (!box || !el) return;
     const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     heading.current = { row: r, until: performance.now() + 900 };
-    box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: smooth && !calm ? "smooth" : "auto" });
+    box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: near && !calm ? "smooth" : "auto" });
   }, []);
   const select = (i: number, focus = true) => {
     setSel(i);
     const r = rows.findIndex((x) => i >= x.first && i < x.first + x.plays.length);
     setRowInView(Math.max(0, r));
-    if (r !== row || rowInView !== r) showRow(r);
+    if (r !== row || rowInView !== r) showRow(r, Math.abs(r - rowInView) < 4);
     if (focus) cards.current.get(i)?.focus({ preventScroll: true });
+  };
+  /**
+   * Pointing at a card marks it and nothing more. Cards also slide under a pointer that is not moving, when the list scrolls
+   * or a menu above it closes, and that must never send the list anywhere.
+   */
+  const hover = (i: number) => {
+    if (i === at || (heading.current && performance.now() < heading.current.until)) return;
+    setSel(i);
   };
   const changeTab = (t: Tab) => {
     setTab(t);
@@ -400,7 +408,7 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
                 const shown = isOff(p) ? planOf(p, flipped) : plan;
                 return (
                   <Card key={p.id} play={p} plan={shown} def={isOff(p) ? undefined : defPlanOf(p as DefPlayDef, plan)} on={on} n={k + 1} selected={i === at} starred={prefs.starred.includes(p.id)} flipped={flipped && isOff(p)} count={counts?.[p.id]} hint={abilityHint?.(p)} setup={isOff(p) && p.group === "Trick" ? setup?.(p) : undefined}
-                    why={idea?.why ?? p.tagline} success={idea?.success} show={Math.abs(ri - rowInView) < 3} onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
+                    why={idea?.why ?? p.tagline} success={idea?.success} show={Math.abs(ri - rowInView) < 3} onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} onHover={() => hover(i)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
                 );
               })}
             </div>

@@ -11,7 +11,9 @@ import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
 import { effectsFor, type Situation } from "./sim/abilities/effects";
 import { rate } from "./sim/fast/lineups";
 import { buildDefense, buildPlan, readOptions, fitToField } from "./sim/plan/build";
-import { buildKick } from "./sim/plan/kicks";
+import { buildKick, surprise } from "./sim/plan/kicks";
+import { fitSpecial } from "./sim/plan/special";
+import { answers, fakeSnap, planOfSpecial } from "./gmSpecial";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { QbOrders } from "./sim/brain/pocket";
 import { edge } from "./gmRules";
@@ -107,10 +109,19 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   if (kind && kind !== "twopoint") {
     const leg = g.rules.kicking;
     if (leg !== 1) off[0].fx = { ...off[0].fx, kickPower: (off[0].fx?.kickPower ?? 1) * (1 + (leg - 1) * 0.2), kickAim: (off[0].fx?.kickAim ?? 1) / leg };
-    const k = buildKick(kind as KickKind, spec.seed % 2 ? 1 : -1);
-    return { input: { ...base, plan: k.plan, def: k.def, special: kind as KickKind }, plan: k.plan, def: k.def, turn: spec.dir < 0 };
+    const onside = kind === "onside";
+    const use = onside ? "kickoff" : (kind as Exclude<KickKind, "onside">);
+    const back = answers(use);
+    const k = buildKick(kind as KickKind, spec.seed % 2 ? 1 : -1, { kick: planOfSpecial(spec.kick, use, onside), ret: planOfSpecial(spec.ret, back, onside) }, ballY);
+    return { input: { ...base, plan: k.plan, def: k.def, kicks: k.sp, special: kind as KickKind }, plan: k.plan, def: k.def, turn: spec.dir < 0 };
   }
   if (!spec.off || !spec.def) return null;
+  if (spec.fake) {
+    const ret = planOfSpecial(spec.ret, spec.fake === "punt" ? "puntret" : "fgblock");
+    const f = fakeSnap(fitSpecial(planOfSpecial(spec.kick, spec.fake), ballY), fitSpecial(ret, ballY));
+    surprise(dfn, ret);
+    return { input: { ...base, plan: f.off.plan, def: f.def }, plan: f.off.plan, def: f.def, turn: spec.dir < 0 };
+  }
   const drawn = (spec.off as { routes?: Parameters<typeof buildPlan>[1] }).routes;
   let plan = fitToField(buildPlan(spec.off, drawn), ballY);
   // The staff moves the first read around, so one man does not see every ball. A drawn play keeps its own order.

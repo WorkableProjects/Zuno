@@ -10,12 +10,12 @@ import type { Played } from "../sim/play/run";
 
 const CAMERAS: Array<[FilmCamera, string]> = [["behind", "Behind"], ["sideline", "Broadcast"], ["all22", "High"], ["orbit", "Free"]];
 
-export default function Run3D({ played, plan, ballY, seed, career, mine, onLost }: { played: Played; plan: PlayPlan; ballY: number; seed: number; career: Career; mine: "offense" | "defense"; onLost: () => void }) {
+export default function Run3D({ played, plan, ballY, seed, career, mine, onLost, los = 35 }: { los?: number; played: Played; plan: PlayPlan; ballY: number; seed: number; career: Career; mine: "offense" | "defense"; onLost: () => void }) {
   const [camera, setCamera] = useState<FilmCamera>("behind");
   const [seek, setSeek] = useState<{ key: number; t: number } | undefined>();
   const home = career.teams[career.userTeam];
   const away = career.teams[(career.userTeam + 1) % career.teams.length];
-  const film = useMemo<Film>(() => ({ key: `test-${seed}`, log: played.log, snap: played.snap, plan, dir: 1, los: 35, ballY, sides: mine === "offense" ? [0, 1] : [1, 0] }), [played, plan, ballY, seed, mine]);
+  const film = useMemo<Film>(() => ({ key: `test-${seed}`, log: played.log, snap: played.snap, plan, dir: 1, los, ballY, sides: mine === "offense" ? [0, 1] : [1, 0] }), [played, plan, ballY, seed, mine, los]);
   const weather = useMemo(() => weatherFor("clear", 1), []);
   return (
     <div className="gp-run3d">

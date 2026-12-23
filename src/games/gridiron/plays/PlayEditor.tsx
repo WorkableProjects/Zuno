@@ -20,6 +20,7 @@ import { arrivals, useWalk } from "./useWalk";
 import { QbOrdersForm } from "../screens/QbCall";
 import { describePlan } from "./planData";
 import { DefenseArt, Football, Lines, Swaps } from "./PlayArt";
+import { SpecialEditor } from "./SpecialEditor";
 import { MotionPanel } from "./MotionPanel";
 import { TestPanel } from "./TestPanel";
 import { LOOKS, MOVES, TRICK_KIT, addTrick, lineUp, setMove } from "./tricks";
@@ -41,7 +42,7 @@ export interface PlayEditorProps {
 
 type Doc = PlayPlan | DefPlan;
 /** Every change can be taken back. A drag counts as one change. */
-function useHistory<T>(first: T) {
+export function useHistory<T>(first: T) {
   const [h, setH] = useState<{ past: T[]; now: T; next: T[]; live: T | null }>({ past: [], now: first, next: [], live: null });
   const set = useCallback((v: T) => setH((x) => (v === x.now ? { ...x, live: null } : { past: [...x.past.slice(-99), x.now], now: v, next: [], live: null })), []);
   const preview = useCallback((v: T) => setH((x) => ({ ...x, live: v })), []);
@@ -72,8 +73,8 @@ const STUNT_NAMES: Record<DefStunt, string> = { tex: "Tackles first, ends loop",
 const QUICK: RouteName[] = ["go", "post", "corner", "dig", "curl", "out", "slant", "hitch", "drag", "flat", "wheel", "bubble"];
 
 type View = "fit" | "whole" | "back";
-/** The part of the field on screen: close around the play as it stands, in the shape the box really has. It holds still during a drag. */
-function useFrame(view: View, still: PlayPlan, def?: DefPlan | null): { box: React.RefObject<HTMLDivElement | null>; f: Frame } {
+/** The shape the field's box really has, and how much of it the buttons along its bottom edge cover. */
+export function useShape() {
   const box = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState(1.9);
   /** How much of the box the buttons along its bottom edge cover. */
@@ -87,6 +88,11 @@ function useFrame(view: View, still: PlayPlan, def?: DefPlan | null): { box: Rea
     see();
     return () => o.disconnect();
   }, []);
+  return { box, aspect, low };
+}
+/** The part of the field on screen: close around the play as it stands, in the shape the box really has. It holds still during a drag. */
+function useFrame(view: View, still: PlayPlan, def?: DefPlan | null): { box: React.RefObject<HTMLDivElement | null>; f: Frame } {
+  const { box, aspect, low } = useShape();
   const f = useMemo(() => {
     if (view === "fit") {
       // The play is fitted into what is left above the buttons.
@@ -114,20 +120,21 @@ function RouteIcon({ name }: { name: RouteName }) {
 }
 
 export function PlayEditor(props: PlayEditorProps) {
+  if (props.draft.unit === "special") return <SpecialEditor {...props} />;
   return props.draft.unit === "offense" ? <OffEditor {...props} /> : <DefEditor {...props} />;
 }
 
-interface Details {
+export interface Details {
   name: string;
   tagline: string;
   enabled: boolean;
   aiEligible: boolean;
 }
-type Pane = "man" | "motion" | "play" | "test";
+export type Pane = "man" | "motion" | "play" | "test";
 
 /** The parts both editors share: name, undo, the field, the rules line, and three panels beside it. */
-function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, onCancel, editing, start, field, under, issues, good, pane, setPane, manTitle, man, motion, play, test }: {
-  unit: "offense" | "defense"; details: Details; setDetails: (d: Partial<Details>) => void; errors: Record<string, string>; h: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
+export function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, onCancel, editing, start, field, under, issues, good, pane, setPane, manTitle, man, motion, play, test }: {
+  unit: "offense" | "defense" | "special"; details: Details; setDetails: (d: Partial<Details>) => void; errors: Record<string, string>; h: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
   onFlip: () => void; onSave: () => void; dirty: boolean; onCancel: () => void; editing: boolean; start: ReactNode; field: ReactNode; under?: ReactNode;
   issues: Array<{ issue: PlanIssue; fix: { label: string; run: () => void } | null; show?: () => void }>; good: string;
   pane: Pane; setPane: (p: Pane) => void; manTitle: string; man: ReactNode; motion?: ReactNode; play: ReactNode; test: ReactNode;
@@ -163,7 +170,7 @@ function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, on
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const tabs: Array<[Pane, string]> = [["man", manTitle], ...(motion ? [["motion", "Motion"] as [Pane, string]] : []), ["play", unit === "offense" ? "Tricks" : "Whole call"], ["test", "Test it"]];
+  const tabs: Array<[Pane, string]> = [["man", manTitle], ...(motion ? [["motion", "Motion"] as [Pane, string]] : []), ["play", unit === "offense" ? "Tricks" : unit === "special" ? "Whole play" : "Whole call"], ["test", "Test it"]];
   return (
     <div className="gp gp-ed" ref={root}>
       <header className="gp-ed-head">
@@ -176,7 +183,7 @@ function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, on
         </div>
         <div className="gp-ed-save">
           <button type="button" className="gp-tool" onClick={() => (dirty ? setLeaving(true) : onCancel())}>Cancel</button>
-          <button type="button" className="gp-go" onClick={onSave}>{editing ? "Save changes" : unit === "offense" ? "Save play" : "Save call"}</button>
+          <button type="button" className="gp-go" onClick={onSave}>{editing ? "Save changes" : unit === "defense" ? "Save call" : "Save play"}</button>
         </div>
       </header>
       {Object.entries(errors).length > 0 && <p id={`${uid}-name`} className="gp-ed-error" role="alert">{Object.values(errors)[0]}</p>}
@@ -228,9 +235,9 @@ function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, on
   );
 }
 
-const Choice = ({ on, onClick, children, label }: { on: boolean; onClick: () => void; children: ReactNode; label?: string }) => <button type="button" className="gp-chip" aria-pressed={on} aria-label={label} onClick={onClick}>{children}</button>;
+export const Choice = ({ on, onClick, children, label }: { on: boolean; onClick: () => void; children: ReactNode; label?: string }) => <button type="button" className="gp-chip" aria-pressed={on} aria-label={label} onClick={onClick}>{children}</button>;
 
-function useDetails(draft: CustomPlayDraft): [Details, (d: Partial<Details>) => void] {
+export function useDetails(draft: CustomPlayDraft): [Details, (d: Partial<Details>) => void] {
   const [d, set] = useState<Details>({ name: draft.name ?? "", tagline: draft.tagline ?? "", enabled: draft.enabled !== false, aiEligible: draft.aiEligible === true });
   return [d, (p) => set((x) => ({ ...x, ...p }))];
 }

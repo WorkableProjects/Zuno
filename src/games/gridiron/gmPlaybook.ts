@@ -6,7 +6,7 @@
  * - The coordinators themselves are in sim/brain/coach.ts; aiOffCall and aiDefCall ask them for a call between average teams.
  *   They are deterministic for a given Rng. Custom plays are only considered when the caller passes `opts.custom` AND the play is `aiEligible` and enabled.
  */
-import { customPlaysOf, customToDefDef, customToOffDef, type CustomPlay } from "./gmCustomPlays";
+import { customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, SPECIAL_CATALOG, type SpecialPlayDef, type CustomPlay } from "./gmCustomPlays";
 import {
   DEF_CATALOG,
   OFF_CATALOG,
@@ -57,6 +57,10 @@ export function getDefensivePlays(career?: CareerLike, opts: CatalogOptions = {}
 }
 
 /** The OffCall to hand to the engine for a catalog entry. */
+/** Special teams plays: the coach's own first, then the book. */
+export function getSpecialPlays(career?: CareerLike, opts: CatalogOptions = {}): SpecialPlayDef[] {
+  return [...customsFor(career ?? {}, opts.includeDisabled).flatMap((p) => (p.unit === "special" ? [customToSpecialDef(p)] : [])), ...SPECIAL_CATALOG];
+}
 export const offCallFor = (p: OffPlayDef, side: -1 | 1 = 1): OffCallEx => ({ ...p.call, side: p.call.side ?? side });
 export const defCallFor = (p: DefPlayDef): DefCallEx => ({ ...p.call });
 
@@ -121,7 +125,7 @@ function customPool(opts?: AiOptions): { off: OffPlayDef[]; def: DefPlayDef[] } 
     if (p.unit === "offense") {
       const d = customToOffDef(p);
       if (d.ai && validateOffensivePlay(d.call).length === 0) off.push(d);
-    } else {
+    } else if (p.unit === "defense") {
       const d = customToDefDef(p);
       if (d.ai && validateDefensivePlay(d.call).length === 0) def.push(d);
     }

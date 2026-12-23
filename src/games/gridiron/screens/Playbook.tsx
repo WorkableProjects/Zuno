@@ -2,10 +2,12 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
 import { coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
-  MAX_CUSTOM_PLAYS, customPlaysOf, customToDefDef, customToOffDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newCustomPlayDraft, setCustomPlayEnabled,
+  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newCustomPlayDraft, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
 } from "../gmCustomPlays";
 import { PlayArt } from "../plays/PlayArt";
+import { SpecialArt } from "../plays/SpecialArt";
+import { USE_NAME, USES, specialText, type SpecialUse } from "../sim/plan/special";
 import { PlayEditor } from "../plays/PlayEditor";
 import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf, sectionsFor, tabsFor, type ViewTab } from "../plays/pickList";
 import type { Career } from "../gmTypes";
@@ -15,11 +17,12 @@ import "../plays/picker.css";
 import "../plays/editor.css";
 import "./playbook.css";
 
-type Def = OffPlayDef | DefPlayDef;
+type Def = OffPlayDef | DefPlayDef | SpecialPlayDef;
+const isSpecial = (d: Def): d is SpecialPlayDef => "use" in d;
 type Source = "all" | "builtin" | "custom" | "fav";
 type SortKey = "name" | "category" | "fav";
 /** The same ways of sorting the book as the game day picker. The Player view needs a lineup, so it stays there. */
-const viewsFor = (unit: PlayUnit) => tabsFor(unit).filter(([t]) => !["suggested", "mine", "starred", "recent", "player"].includes(t)) as Array<[ViewTab, string]>;
+const viewsFor = (unit: PlayUnit) => tabsFor(unit === "special" ? "offense" : unit).filter(([t]) => !["suggested", "mine", "starred", "recent", "player"].includes(t)) as Array<[ViewTab, string]>;
 type CareerX = Career & { customPlays?: CustomPlay[] };
 
 const favKey = (slot: number) => `gridiron.playbook.favorites.${slot}`;
@@ -54,6 +57,12 @@ function download(name: string, text: string): boolean {
 }
 
 function LibraryCard({ def }: { def: Def }) {
+  if (isSpecial(def)) return (
+    <div className={`gp-lib-card is-${def.plan.fake ? "run" : def.use === "puntret" || def.use === "kickret" ? "pass" : "def"}`}>
+      <div className="gp-lib-art"><SpecialArt plan={def.plan} aspect={1.9} label /></div>
+      <div className="gp-lib-text"><h3><span className="gp-tag">{def.plan.fake ? "Fake" : USE_NAME[def.use]}</span>{def.name}</h3><p className="gp-card-form">{specialText(def.plan)}{def.origin === "custom" ? " Your play." : ""}</p><p>{def.tagline}</p></div>
+    </div>
+  );
   const off = isOff(def);
   const run = off && def.call.type === "run";
   const tag = off ? (run ? "Run" : "Pass") : def.call.call;
@@ -77,6 +86,7 @@ export function Playbook() {
   const setDirty = useContext(DirtyCtx);
   const customs = useMemo(() => customPlaysOf(cx), [cx.customPlays]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unit, setUnit] = useState<PlayUnit>("offense");
+  const [kind, setKind] = useState<SpecialUse>("punt");
   const [source, setSource] = useState<Source>("all");
   const [q, setQ] = useState("");
   const [view, setView] = useState<ViewTab>("type");
@@ -101,14 +111,15 @@ export function Playbook() {
 
   const items = useMemo(() => {
     const all: Array<{ def: Def; custom?: CustomPlay }> = [
-      ...customs.filter((p) => p.unit === unit).map((p) => ({ def: (p.unit === "offense" ? customToOffDef(p) : customToDefDef(p)) as Def, custom: p })),
-      ...(unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
+      ...customs.filter((p) => p.unit === unit).map((p) => ({ def: (p.unit === "offense" ? customToOffDef(p) : p.unit === "defense" ? customToDefDef(p) : customToSpecialDef(p)) as Def, custom: p })),
+      ...(unit === "special" ? SPECIAL_CATALOG : unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
     ];
     const needle = q.trim().toLowerCase();
     const out = all.filter(({ def, custom }) => {
       if (source === "builtin" && custom) return false;
       if (source === "custom" && !custom) return false;
       if (source === "fav" && !favs.includes(def.id)) return false;
+      if (isSpecial(def)) return !needle || `${def.name} ${def.tagline} ${USE_NAME[def.use]} ${specialText(def.plan)}`.toLowerCase().includes(needle);
       if (isOff(def)) {
         if (formation !== "all" && def.call.formation !== formation) return false;
         if (personnel !== "all" && def.call.personnel !== personnel) return false;
@@ -124,8 +135,9 @@ export function Playbook() {
   // Headings come from the same function as the picker's tabs.
   const sections = useMemo(() => {
     const byDef = new Map(items.map((x) => [x.def, x]));
-    return sectionsFor(view, items.map((x) => x.def), [], []).map((s) => ({ name: s.name, list: s.plays.map((d) => byDef.get(d)!) }));
-  }, [items, view]);
+    if (unit === "special") return USES.map((u) => ({ name: USE_NAME[u], list: items.filter((x) => isSpecial(x.def) && x.def.use === u) })).filter((s) => s.list.length);
+    return sectionsFor(view, items.map((x) => x.def as OffPlayDef | DefPlayDef), [], []).map((s) => ({ name: s.name, list: s.plays.map((d) => byDef.get(d)!) }));
+  }, [items, view, unit]);
   const groups = sections.map((s) => s.name);
   const shown = group === "all" ? sections : sections.filter((s) => s.name === group);
   const count = group === "all" && view !== "trick" ? items.length : shown[0]?.list.length ?? 0;
@@ -194,18 +206,19 @@ export function Playbook() {
           <p>Copy a play and change it, or start fresh: move anyone, draw your own routes, pass the ball around, and test it before Sunday.</p>
         </div>
         <div className="gp-lib-actions">
-          <button type="button" className="gp-go" onClick={() => open(newCustomPlayDraft(unit, customs))} disabled={full} title={full ? `You have ${MAX_CUSTOM_PLAYS} plays. Delete one first.` : undefined}><Plus size={17} aria-hidden="true" /> New {unit} play</button>
+          {unit === "special" && <label className="gp-newkind"><span className="gp-sr">Kind of play to make</span><select value={kind} onChange={(e) => setKind(e.target.value as SpecialUse)}>{USES.map((u) => <option key={u} value={u}>{USE_NAME[u]}</option>)}</select></label>}
+          <button type="button" className="gp-go" onClick={() => open(newCustomPlayDraft(unit, customs, kind))} disabled={full} title={full ? `You have ${MAX_CUSTOM_PLAYS} plays. Delete one first.` : undefined}><Plus size={17} aria-hidden="true" /> New {unit === "special" ? USE_NAME[kind].toLowerCase() : unit} play</button>
           <button type="button" className="gp-tool" onClick={() => fileRef.current?.click()}><Upload size={17} aria-hidden="true" />Import</button>
           <button type="button" className="gp-tool" onClick={() => exportThem(customs, "gridiron-custom-plays.json")} disabled={!customs.length} title={customs.length ? "Download your plays as a file to share" : "Create a play first"}><Download size={17} aria-hidden="true" />Export</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Import plays from a file" onChange={(e) => void importFile(e.target.files?.[0])} />
         </div>
       </header>
       <div className="gp-lib-bar">
-        <fieldset aria-label="Side of the ball">{(["offense", "defense"] as const).map((u) => <button key={u} type="button" className="gp-chip" aria-pressed={unit === u} onClick={() => switchUnit(u)}>{u === "offense" ? "Offense" : "Defense"}</button>)}</fieldset>
+        <fieldset aria-label="Side of the ball">{(["offense", "defense", "special"] as const).map((u) => <button key={u} type="button" className="gp-chip" aria-pressed={unit === u} onClick={() => switchUnit(u)}>{u === "offense" ? "Offense" : u === "defense" ? "Defense" : "Special teams"}</button>)}</fieldset>
         <fieldset aria-label="Whose plays">{([["all", "All"], ["builtin", "Built-in"], ["custom", `Yours, ${customCount}`], ["fav", "Favorites"]] as const).map(([s, l]) => <button key={s} type="button" className="gp-chip" aria-pressed={source === s} onClick={() => setSource(s)}>{l}</button>)}</fieldset>
         <label>Search<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or idea" /></label>
-        <label>View by<select value={view} onChange={(e) => { setView(e.target.value as ViewTab); setGroup("all"); }}>{viewsFor(unit).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-        <label>Category<select value={group} onChange={(e) => setGroup(e.target.value)}><option value="all">All categories</option>{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
+        {unit !== "special" && <label>View by<select value={view} onChange={(e) => { setView(e.target.value as ViewTab); setGroup("all"); }}>{viewsFor(unit).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+        <label>{unit === "special" ? "Kind" : "Category"}<select value={group} onChange={(e) => { setGroup(e.target.value); const u = USES.find((x) => USE_NAME[x] === e.target.value); if (u) setKind(u); }}><option value="all">{unit === "special" ? "All kinds" : "All categories"}</option>{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         {unit === "offense" && (
           <>
             <label>Formation<select value={formation} onChange={(e) => setFormation(e.target.value)}><option value="all">All formations</option>{FORMATIONS.map((f) => <option key={f}>{f}</option>)}</select></label>
@@ -216,7 +229,7 @@ export function Playbook() {
       </div>
       {msg && <p className={`gp-lib-msg${msg.bad ? " is-bad" : ""}`} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
       <p className="gp-lib-count" aria-live="polite">{count} play{count === 1 ? "" : "s"}{filtersOn && <> <button type="button" className="gp-link" onClick={clearFilters}>Clear filters</button></>}</p>
-      {count === 0 && <p className="gp-empty">{source === "custom" && customCount === 0 ? `You have no ${unit} plays of your own yet.` : source === "fav" && !favs.length ? "No favorites yet. Star a play to keep it here." : "No plays match these filters."}</p>}
+      {count === 0 && <p className="gp-empty">{source === "custom" && customCount === 0 ? `You have no ${unit === "special" ? "special teams" : unit} plays of your own yet.` : source === "fav" && !favs.length ? "No favorites yet. Star a play to keep it here." : "No plays match these filters."}</p>}
       {shown.map((section) => (
       <section key={section.name} className="gp-lib-section" aria-label={section.name}>
       <h3>{section.name} <span>{section.list.length}</span></h3>
