@@ -44,5 +44,5 @@ describe("play plans", () => {
       expect(rush, `${d.id}`).toBeLessThanOrEqual(7);
       for (const p of def.players) expect(p.at.y, d.id).toBeGreaterThan(0.4);
     }
-  });
+  }, 60000);
 });

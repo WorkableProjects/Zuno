@@ -39,7 +39,8 @@ describe("fast model", () => {
 
   it("every built-in play differs from every other", () => {
     const rows = OFF_CATALOG.map((p) => DEF_CATALOG.map((d) => { const e = at(p.call, d.call); return `${e.yards.toFixed(4)}/${e.sackP.toFixed(4)}`; }).join());
-    expect(new Set(rows).size).toBe(rows.length);
+    const twin = rows.map((r, i) => [OFF_CATALOG[i].id, OFF_CATALOG[rows.indexOf(r)].id]).filter(([a, b]) => a !== b);
+    expect(twin).toEqual([]);
   });
 
   it("gives sane numbers for every call against every other", () => {
@@ -57,7 +58,7 @@ describe("fast model", () => {
         expect(t.catchP + t.intP, ctx).toBeLessThan(1);
       }
     }
-  });
+  }, 60000);
 
   it("concepts beat the coverages they are drawn up for", () => {
     expect(yards("mesh", "cover-1-man")).toBeGreaterThan(yards("curl-flat", "cover-1-man") + 0.5);

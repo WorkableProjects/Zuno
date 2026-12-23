@@ -1,4 +1,5 @@
 /** God Mode's team designer: name, colours, a logo built in layers, and every part of the uniform, on a player who wears it as you work. */
+import { logoFromFile, logoFromLink, type Fetched } from "../gmLogoImage";
 import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, FlipHorizontal2, Plus, Shuffle, Trash2 } from "lucide-react";
 import { wearOf } from "../gmGear";
@@ -50,6 +51,37 @@ const Slide = ({ label, value, min, max, step = 1, onSet }: { label: string; val
 const firstDesign = (t: Team): CrestDesign => t.logo.design ?? (crestOf(t) ? { layers: [{ art: `club:${t.name}`, ink: "primary", x: 50, y: 50, size: 100 }] } : { layers: [{ art: `shape:${t.logo.shape in SHAPES ? t.logo.shape : "shield"}`, ink: "primary", edge: "dark", width: 5, x: 50, y: 50, size: 90 }, { art: `text:${t.logo.glyph}`, ink: "light", edge: "dark", width: 3, x: 50, y: 48, size: 48 }] });
 const layerName = (l: CrestLayer) => { const [k, n] = l.art.split(":"); return k === "text" ? `Letters ${n}` : k === "club" ? n : `${n[0].toUpperCase()}${n.slice(1)}`; };
 const LogoPreview = ({ team, design, size }: { team: Team; design: CrestDesign; size: number }) => <TeamLogo team={useMemo(() => ({ ...team, logo: { ...team.logo, design } }), [team, design])} size={size} />;
+
+/** A logo that is a picture: from a link, or from this device. */
+function PictureLogo({ t, set }: { t: Team; set: (p: Patch) => void }) {
+  const [link, setLink] = useState(t.logo.image?.src ?? "");
+  const [clear, setClear] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  const take = async (job: Promise<Fetched>) => {
+    setBusy(true);
+    setBad("");
+    const r = await job;
+    setBusy(false);
+    if (r.ok) set({ logo: { image: r.image } });
+    else setBad(r.reason);
+  };
+  return (
+    <section className="tu-pic" aria-label="Use a picture as the logo">
+      <h3>Use a picture</h3>
+      <form className="tu-row" onSubmit={(e) => { e.preventDefault(); if (!busy) void take(logoFromLink(link, clear)); }}>
+        <input type="url" className="tu-link" value={link} aria-label="Link to a picture" placeholder="https://example.com/logo.png" onChange={(e) => { setLink(e.target.value); setBad(""); }} />
+        <Btn small look="main" type="submit" disabled={busy || !link.trim()}>{busy ? "Loading" : "Use this link"}</Btn>
+        <Btn small disabled={busy} onClick={() => file.current?.click()}>Choose a file</Btn>
+        <input ref={file} type="file" accept="image/*" hidden aria-label="Logo picture" onChange={(e) => { const f = e.target.files?.[0]; if (f) void take(logoFromFile(f, clear)); e.target.value = ""; }} />
+      </form>
+      <label className="tu-check"><input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} />Remove a plain background</label>
+      {bad && <p className="tu-bad" role="alert">{bad}</p>}
+      {t.logo.image && <div className="tu-id"><TeamLogo team={t} size={132} /><div><p>This picture is on the helmet, the field, the scorebug and everywhere else.</p><Btn small look="quiet" onClick={() => { set({ logo: { image: null } }); setLink(""); }}>Take the picture off</Btn></div></div>}
+    </section>
+  );
+}
 
 function LogoTab({ t, set }: { t: Team; set: (p: Patch) => void }) {
   const d = useMemo(() => firstDesign(t), [t]);
@@ -134,7 +166,7 @@ export function TeamStudio({ c, t, set, text, colour }: { c: Career; t: Team; se
         <div className="tu-panel">
           {tab === "identity" && <>{text}{colour}<div className="tu-id"><TeamLogo team={t} size={92} /><div className="tu-row"><Btn small onClick={() => put(surprise())}><Shuffle size={16} /> Surprise me</Btn>{t.uniform && <Btn small look="quiet" onClick={() => set({ uniform: null })}>Back to the original uniform</Btn>}</div></div>
             <fieldset className="tu-chips"><legend>Start from another club’s uniform, in these colors</legend>{c.teams.map((o) => <button key={o.id} type="button" onClick={() => put(uniformOf(o))}>{o.abbr}</button>)}</fieldset></>}
-          {tab === "logo" && <LogoTab key={t.id} t={t} set={set} />}
+          {tab === "logo" && <><PictureLogo key={`p${t.id}`} t={t} set={set} />{!t.logo.image && <LogoTab key={t.id} t={t} set={set} />}</>}
           {tab === "helmet" && <><Chips label="Design" value={u.paint} options={SHELLS} onPick={(paint) => put({ paint })} /><Chips label="Finish" value={u.finish} options={["matte", "gloss", "metal"] as const} onPick={(finish) => put({ finish })} />{ink("Shell", u.shell[0], (i) => put({ shell: three(u.shell, 0, i) }))}{ink("Design color", u.shell[1], (i) => put({ shell: three(u.shell, 1, i) }))}{ink("Trim", u.shell[2], (i) => put({ shell: three(u.shell, 2, i) }))}{ink("Facemask", u.mask, (mask) => put({ mask }))}</>}
           {tab === "jersey" && <><Chips label="Cut" value={u.body} options={BODIES} onPick={(body) => put({ body })} /><Chips label="Sleeves" value={u.sleeve} options={SLEEVES} onPick={(sleeve) => put({ sleeve })} /><Chips label="Numbers" value={u.digits} options={DIGITS} onPick={(digits) => put({ digits })} />{ink("Jersey", kit.jersey[0], (i) => putKit({ jersey: three(kit.jersey, 0, i) }))}{ink("Second color", kit.jersey[1], (i) => putKit({ jersey: three(kit.jersey, 1, i) }))}{ink("Trim", kit.jersey[2], (i) => putKit({ jersey: three(kit.jersey, 2, i) }))}{ink("Numbers", kit.number, (number) => putKit({ number }))}{ink("Number outline", kit.edge, (edge) => putKit({ edge }))}</>}
           {tab === "legs" && <><Chips label="Stripe" value={u.leg} options={PANTS} onPick={(leg) => put({ leg })} />{ink("Pants", kit.pants[0], (i) => putKit({ pants: three(kit.pants, 0, i) }))}{ink("Stripe color", kit.pants[1], (i) => putKit({ pants: three(kit.pants, 1, i) }))}{ink("Stripe trim", kit.pants[2], (i) => putKit({ pants: three(kit.pants, 2, i) }))}{ink("Socks", kit.socks, (socks) => putKit({ socks }))}</>}

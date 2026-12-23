@@ -562,6 +562,8 @@ const DEF_RINGS: Ring[] = [
   ["dime-man", "Dime", ["", "Quarter"], ["1", "1 Robber", "2 Man"], ["press", "et", "spy"], "l"],
   ["dime-fire-zone", "Dime", [""], ["3", "1"], ["nickel", "corner", "safety", "sim", "fire"], "l"],
 ];
+/** Different words for something already in the book: the men end up doing exactly the same. */
+const TWINS = new Set(["4-3 Cover 3 Slant", "4-3 Cover 3 Tex", "4-3 Cover 3 Pinch", "4-3 Cover 3 Sam Blitz", "4-3 Cover 3 Will Blitz", "Bear Cover 1 Robber Press", "Nickel Tampa 2 Spy", "Dime Cover 1 Creeper Blitz"]);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 function ringCalls(have: Set<string>, named: Set<string>): DefPlayDef[] {
   const out: DefPlayDef[] = [];
@@ -574,7 +576,7 @@ function ringCalls(have: Set<string>, named: Set<string>): DefPlayDef[] {
     const text = `${front ? `${FRONT_WORD[front]}: ` : ""}${COVER_WORD[cover]}${how}.`;
     const def = makeMore([like, `dk-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, extra, when, cap(text)]);
     const key = defKey(def.call);
-    if (have.has(key) || named.has(nameKey(name))) continue;
+    if (have.has(key) || named.has(nameKey(name)) || TWINS.has(name)) continue;
     have.add(key);
     named.add(nameKey(name));
     out.push(def);

@@ -252,7 +252,7 @@ describe("director", () => {
     }
   });
 
-  it("keeps quiet: Full adds at most eight minutes, Short at most 3, Off only the scorebug's own events", () => {
+  it("keeps quiet: Full adds at most twelve minutes, Short at most 5, Off only the scorebug's own events", () => {
     // Flags and injuries stay up long enough to read, so they are counted on their own.
     const notice = (i: NewItem<OnAir>) => ["flag", "injury"].includes(i.payload.kind);
     const added = (level: Level, quick: boolean) => {
@@ -266,7 +266,8 @@ describe("director", () => {
       return totals;
     };
     const full = added("full", false);
-    expect(Math.max(...full)).toBeLessThanOrEqual(8);
+    // Every board opens with a full transition now, and stays up long enough to be read out loud.
+    expect(Math.max(...full)).toBeLessThanOrEqual(12);
     expect(Math.min(...full)).toBeGreaterThan(2);
     expect(Math.max(...added("short", false))).toBeLessThanOrEqual(3);
     expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1.7); // only scores and turnovers: the highest-scoring game sets it

@@ -502,9 +502,12 @@ const lettersOf = (name: string) => {
 const marks = () => (made ??= new Map(Object.entries(draw()).map(([k, v]) => [k, finish(v)])));
 /** The names of the clubs with a drawn mark, for picking one. */
 export const markNames = () => [...marks().keys()];
+const PICTURE: Crest = { body: "M8 8H92V92H8Z", steps: [] };
 const designs = new WeakMap<object, Crest | null>();
 /** The club's drawn mark: one made by hand first, then its built-in one. Null when it should get the generated crest. */
 export function crestOf(team: { name?: string; logo: LogoSpec }): Crest | null {
+  // A picture stands in for the whole drawing. Whoever draws it looks for the picture first.
+  if (team.logo.image) return PICTURE;
   const own = team.logo.design;
   if (own) {
     let c = designs.get(own);

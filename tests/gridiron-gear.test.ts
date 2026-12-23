@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { COLORS, defaultGear, gearOf, randomGear, readGear, setGear, SHELVES, wearOf, type Gear } from "../src/games/gridiron/gmGear";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { shapeOf } from "../src/games/gridiron/field3d/bodyShape";
-import { addOns, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
+import { limbUniforms } from "../src/games/gridiron/field3d/limbs";
+import { addOns, paintsOf, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
 import { dress } from "../src/games/gridiron/field3d/suit";
 import { ZONE } from "../src/games/gridiron/field3d/uniforms";
 import { kitOf } from "../src/games/gridiron/field3d/kit";
@@ -93,9 +94,14 @@ describe("on the model", () => {
     const out = dress({ geo: base, zones, pieces: Array.from(zones, () => "body" as const), cloth: () => 0 }, wear, look, shapeOf(73, 215)).getAttribute("color");
     const c = (tri: number) => "#" + new THREE.Color(out.getX(tri * 3), out.getY(tri * 3), out.getZ(tri * 3)).getHexString();
     expect(out.getX(0)).toBeCloseTo(0.5, 3);
-    expect(c(1)).toBe("#d22b36");
-    expect(c(2)).toBe("#784a2e");
-    expect(c(3)).toBe("#d9a92e");
+    // Arms, hands and feet carry only shading too: their colours are painted per pixel from the gear he wears.
+    for (const tri of [1, 2, 3]) expect(out.getX(tri * 3), c(tri)).toBeCloseTo(out.getY(tri * 3), 4);
+    const inks = paintsOf(look);
+    const paint = limbUniforms(wear, inks, new THREE.Color("#123456"));
+    expect(`#${paint.uInk.value[0].getHexString()}`).toBe("#784a2e");
+    expect(paint.uInk.value[1]).toBe(inks.red);
+    expect(paint.uInk.value[8]).toBe(inks.gold);
+    expect(paint.uOn.value[0].x + paint.uOn.value[0].y).toBe(1);
     // The uniform carries only shading: the club's paint goes on afterwards.
     expect(out.getX(12)).toBeCloseTo(out.getY(12), 4);
     expect(out.getX(12)).toBeGreaterThan(0.6);

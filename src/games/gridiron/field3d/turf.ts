@@ -2,6 +2,7 @@
  * The field. Grass, lines, numbers and logos are worked out per pixel instead of being one big picture, so they are sharp
  * from two metres up and calm (no shimmer) from the top row.
  */
+import { drawPicture, logoPicture } from "../gmLogoImage";
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import { clamp, mix, readable, rng, smoothstep, type StadiumTeam } from "./look";
@@ -298,6 +299,10 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
       col = mix(col, mix(ground, k.rgb * (.66 + .34 * blades), hold), k.a);
     } else {
       vec4 k = cell(uCrest, m + .5, dx / 20., dy / 20.);
+      if (uCrestDark.r < -1.5) {
+        // A picture: its own colours, worked into the grass.
+        col = mix(col, mix(ground, k.rgb * (.7 + .4 * blades), hold), k.a);
+      } else {
       float soft = blur(k.r, .04);
       vec3 c;
       if (uCrestDark.r < 0.) {
@@ -311,6 +316,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
         c = mix(uPaint, c, edge(k.r, .5, soft));
       }
       col = mix(col, mix(ground, c * (.66 + .34 * blades), hold), edge(k.r, .16, soft));
+      }
     }
   }
   if (uMarkOn.x > .5) {
@@ -444,7 +450,8 @@ export class Turf {
     set("uTwo", readable(home.colors[0], home.colors[1]));
     set("uCrestTwo", crestColors(home.colors, home.logo).secondary);
     set("uCrestOne", crestColors(home.colors, home.logo).primary);
-    if (crestOf(home)) set("uCrestDark", crestColors(home.colors, home.logo).dark);
+    if (logoPicture(home.logo.image)) (this.u.uCrestDark.value as THREE.Color).setRGB(-2, 0, 0);
+    else if (crestOf(home)) set("uCrestDark", crestColors(home.colors, home.logo).dark);
     else (this.u.uCrestDark.value as THREE.Color).setRGB(-1, 0, 0);
     if (r() < 0.5) set("uNumEdge", home.colors[0]);
     else (this.u.uNumEdge.value as THREE.Color).setRGB(-1, 0, 0);
@@ -488,7 +495,16 @@ export class Turf {
       return distances(c, 14);
     });
     swap("uNames", pack(layers, 2048, 384, an));
-    swap("uCrest", pack(crestLayers(home, 512, 14), 512, 512, an));
+    const picture = logoPicture(home.logo.image);
+    if (picture) {
+      const [pc, pg] = canvas(512, 512);
+      drawPicture(pg, picture, 256, 256, 460);
+      const t = new THREE.CanvasTexture(pc);
+      t.flipY = false;
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = an;
+      swap("uCrest", t);
+    } else swap("uCrest", pack(crestLayers(home, 512, 14), 512, 512, an));
     this.said = "";
   }
 

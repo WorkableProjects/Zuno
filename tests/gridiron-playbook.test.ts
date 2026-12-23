@@ -72,7 +72,7 @@ describe("built-in playbook catalog", () => {
       expect(validateOffensivePlay(p.call), p.id).toEqual([]);
       expect(p.tagline.length, p.id).toBeGreaterThan(10);
       expect(p.origin).toBe("builtin");
-      if (p.call.type !== "run") expect(CONCEPTS[p.call.concept] ?? OPTION_PLAYS.find((o) => o.id === p.id), p.id).toBeTruthy();
+      if (p.call.type !== "run") expect(CONCEPTS[p.call.concept] ?? p.call.plan, p.id).toBeTruthy();
     }
     for (const p of DEF_CATALOG) expect(validateDefensivePlay(p.call), p.id).toEqual([]);
   });
@@ -82,7 +82,7 @@ describe("built-in playbook catalog", () => {
       expect(new Set(cat.map((p) => p.id)).size).toBe(cat.length);
       expect(new Set(cat.map((p) => p.name.toLowerCase())).size).toBe(cat.length);
     }
-    const offKeys = OFF_CATALOG.map((p) => [p.call.formation, p.call.personnel, p.call.type, p.call.concept, p.call.gap ?? ""].join("|"));
+    const offKeys = OFF_CATALOG.map((p) => [p.call.formation, p.call.personnel, p.call.type, p.call.concept, p.call.gap ?? "", p.call.plan?.id ?? ""].join("|"));
     expect(new Set(offKeys).size).toBe(offKeys.length);
     const defKeys = DEF_CATALOG.map((p) => defKey(p.call));
     expect(new Set(defKeys).size).toBe(defKeys.length);

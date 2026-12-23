@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { readLogoImage } from "./gmLogoImage";
 import { readDesign, type CrestDesign } from "./gmCrestDesign";
 import { readUniform, type Uniform } from "./field3d/uniforms";
 import { askingSalary, askingYears, hurtOf, packStats, PS_MAX, removeFromDepth, setInjury, teamName } from "./gmCareer";
@@ -68,7 +69,7 @@ export interface InjurySpec { name: string; weeks: number; ir?: boolean }
 export interface PlayerSpec extends PlayerPatch { pos: Pos; overall?: number; contract?: ContractSpec; injury?: InjurySpec }
 export interface CoachPatch { name?: string; role?: StaffRole; rating?: number; dev?: number; scheme?: string; salary?: number; age?: number }
 export interface TeamPatch {
-  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null }; uniform?: Uniform | null; stadium?: string; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
+  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null; image?: import("./gmLogoImage").LogoImage | null }; uniform?: Uniform | null; stadium?: string; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
   offScheme?: Team["offScheme"]; defBase?: Team["defBase"]; coverage?: Team["coverage"]; plan?: Partial<GamePlan>;
 }
 export interface ProspectPatch { rank?: number; scouted?: number; starred?: boolean; proDay?: boolean; combine?: Partial<Prospect["combine"]> }
@@ -530,8 +531,10 @@ function setTeam(d: Draft, t: Team, x: TeamPatch) {
     t.colors = [a, b];
   }
   if (x.logo !== undefined) {
-    fields(x.logo, ["shape", "glyph", "design"], "A logo");
+    fields(x.logo, ["shape", "glyph", "design", "image"], "A logo");
     t.logo = { ...t.logo };
+    if (x.logo.image === null) delete t.logo.image;
+    else if (x.logo.image !== undefined) t.logo.image = readLogoImage(x.logo.image) ?? no("That picture cannot be used as a logo.");
     if (x.logo.design === null) delete t.logo.design;
     else if (x.logo.design !== undefined) t.logo.design = readDesign(x.logo.design) ?? no("A logo needs at least one layer that can be drawn.");
     if (x.logo.shape !== undefined) t.logo.shape = one(x.logo.shape, LOGO_SHAPES, "Logo shape");

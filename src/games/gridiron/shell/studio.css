@@ -19,3 +19,5 @@
 .tu-inks { display: flex; flex-wrap: wrap; gap: 8px 16px; } .tu-inks label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 @media (max-width: 1100px) { .tu-logo { grid-template-columns: 320px minmax(0, 1fr); } .tu-tune { grid-column: 1 / -1; } }
 @media (max-width: 760px) { .tu-body, .tu-logo { grid-template-columns: minmax(0, 1fr); } .tu-view { position: relative; top: 0; height: 50vh; } .tu-canvas { width: 100%; height: auto; aspect-ratio: 1; } }
+.tu-pic { display: grid; gap: 10px; padding-bottom: 18px; border-bottom: 1px solid var(--line); } .tu-link { flex: 1 1 260px; min-height: 40px; padding: 0 12px; background: rgba(12, 15, 13, 0.6); color: var(--tx); border: 1px solid var(--line-2); font: inherit; }
+.tu-check { display: flex; align-items: center; gap: 8px; font-size: 14px; } .tu-bad { padding: 9px 12px; background: rgba(190, 52, 40, 0.25); }

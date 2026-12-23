@@ -165,6 +165,8 @@ export interface LogoSpec {
   glyph: string; // 1-2 letters
   /** A logo made by hand in God Mode. */
   design?: import("./gmCrestDesign").CrestDesign;
+  /** A picture used as the logo. It goes before everything else. */
+  image?: import("./gmLogoImage").LogoImage;
 }
 
 export interface Team {
