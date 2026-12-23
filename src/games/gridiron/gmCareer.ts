@@ -162,7 +162,7 @@ export function cutPlayer(c: Career, playerId: number, postJune1 = false): strin
   p.ps = false;
   p.contract = { years: [] };
   removeFromDepth(c.teams[team], playerId);
-  livingMoved(c, p);
+  livingMoved(c, p, team);
   return `Released ${fullName(p)}. Dead money: $${guar.toFixed(1)}M.`;
 }
 
@@ -352,7 +352,8 @@ export function executeTrade(c: Career, otherTeam: number, give: { players: numb
   for (const id of get.players) { removeFromDepth(c.teams[otherTeam], id); c.players[id].teamId = c.userTeam; c.players[id].ps = false; }
   for (const k of give.picks) { const p = findPick(c, k); if (p) p.owner = otherTeam; }
   for (const k of get.picks) { const p = findPick(c, k); if (p) p.owner = c.userTeam; }
-  for (const id of [...give.players, ...get.players]) livingMoved(c, c.players[id]);
+  for (const id of give.players) livingMoved(c, c.players[id], c.userTeam);
+  for (const id of get.players) livingMoved(c, c.players[id], otherTeam);
   autoDepth(c.teams[otherTeam], c.players);
   autoDepthIfAi(c, c.userTeam);
   const names = (ids: number[]) => ids.map((id) => fullName(c.players[id]));
@@ -885,7 +886,7 @@ function expireContracts(c: Career) {
       }
       if (p.teamId === c.userTeam) inbox(c, "agent", "Agent", `${fullName(p)} hits free agency`, `${fullName(p)} (${p.pos}, ${ovr(p)}) is now a free agent. You can still bid for him.`);
       removeFromDepth(c.teams[p.teamId], p.id);
-      livingMoved(c, p);
+      livingMoved(c, p, p.teamId);
       p.teamId = null;
       p.ps = false;
       p.contract = { years: [] };

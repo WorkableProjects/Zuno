@@ -48,7 +48,8 @@ describe("fast model", () => {
       const e = at(p.call, d.call);
       const ctx = `${p.id} v ${d.id}`;
       expect(e.yards, ctx).toBeGreaterThan(0.3);
-      expect(e.yards, ctx).toBeLessThan(13);
+      // The most: a deep fake against eleven men on the goal line.
+      expect(e.yards, ctx).toBeLessThan(14.5);
       if (e.run) { expect(e.targets).toHaveLength(0); expect(e.run.lossP).toBeLessThan(0.4); continue; }
       expect(e.targets.reduce((s, t) => s + t.weight, 0), ctx).toBeCloseTo(1, 9);
       expect(e.sackP + e.scrambleP, ctx).toBeLessThanOrEqual(e.pressure + 1e-9);

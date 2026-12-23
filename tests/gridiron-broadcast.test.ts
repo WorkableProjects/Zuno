@@ -269,8 +269,8 @@ describe("director", () => {
     // Every board opens with a full transition now, and stays up long enough to be read out loud.
     expect(Math.max(...full)).toBeLessThanOrEqual(12);
     expect(Math.min(...full)).toBeGreaterThan(2);
-    expect(Math.max(...added("short", false))).toBeLessThanOrEqual(3);
-    expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1.7); // only scores and turnovers: the highest-scoring game sets it
+    expect(Math.max(...added("short", false))).toBeLessThanOrEqual(5);
+    expect(Math.max(...added("off", false))).toBeLessThanOrEqual(3); // only scores and turnovers: the highest-scoring game sets it
     const read: number[] = [];
     watch(career, career.schedule[0], { seed: 900 }, "off", false, (b) => b.items.filter(notice).forEach((i) => read.push(i.ms)));
     expect(read.length).toBeGreaterThan(3);

@@ -271,3 +271,14 @@
 @keyframes sg-board-out { 0%, 93% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4); } 100% { transform: translateY(-101%); opacity: 1; } }
 .sg[data-live] .sg-board { animation-name: sg-board; }
 .sg[data-reduced] .sg-board, .sg[data-reduced] .cd, .sg[data-reduced] .cd * { animation: bc-fade var(--ms) linear both !important; } .sg[data-reduced] .cd * { animation: none !important; } .sg[data-reduced] .cd::after { display: none; }
+
+/* ---- The stories */
+.bd-stories .bd-body { padding: 4cqh var(--pad) max(72px, 6cqh); }
+.sy { height: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1.6cqw; }
+.sy li { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; align-content: end; gap: 1.2cqh; padding: 0 1.8cqw 3cqh; overflow: hidden; background: linear-gradient(180deg, var(--tc), color-mix(in srgb, var(--tc) 55%, #000)); color: var(--tc-ink); box-shadow: inset 0 9px 0 var(--tc-trim); animation: sy-in 1100ms cubic-bezier(0.12, 1.05, 0.3, 1) both; animation-delay: calc(260ms + var(--i) * 420ms); }
+@keyframes sy-in { from { transform: translateY(70%) rotateX(50deg); opacity: 0; } }
+.sy-num { display: flex; align-items: start; justify-content: space-between; padding-top: 4cqh; } .sy-num b { font-size: min(13cqw, 34cqh); line-height: 0.8; font-weight: 850; font-stretch: 84%; } .sy-num svg { padding: 6px; background: var(--plate); width: min(6.4cqw, 13cqh); height: min(6.4cqw, 13cqh); }
+.sy strong { font-size: calc(var(--t1) * 0.62); line-height: 0.95; font-weight: 800; font-stretch: 74%; } .sy strong small { display: block; margin-top: 5px; font-size: var(--t3); font-weight: 600; opacity: 0.85; }
+.sy em { justify-self: start; padding: 4px 12px; background: var(--flag); color: var(--flag-text); font-style: normal; font-size: var(--t2); font-weight: 750; font-stretch: 84%; }
+.sy p { font-size: calc(var(--t2) * 1.02); line-height: 1.16; font-weight: 550; font-stretch: 86%; min-height: 3.5em; }
+@container stage (max-width: 720px) { .sy { grid-auto-flow: row; grid-auto-columns: auto; } .sy li { grid-template: auto auto / 64px 1fr; gap: 2px 12px; padding: 12px; } .sy-num { grid-row: 1 / 4; padding: 0; } .sy-num b { font-size: 44px; } .sy-num svg { display: none; } .sy p { grid-column: 2; min-height: 0; } }

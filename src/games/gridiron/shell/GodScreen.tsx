@@ -1,4 +1,5 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
+import { MIND, MIND_LIST, mindsOf } from "../gmPersona";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
@@ -206,6 +207,9 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy: () => voi
         </Grid>
         <h3>Personality</h3>
         <Row>{PERSONAS.map((x) => <Check key={x} label={x} on={!!p.persona?.includes(x)} onSet={() => set({ persona: toggle(p.persona ?? [], x) })} />)}</Row>
+        <h3>On his mind</h3>
+        <Row>{MIND_LIST.map((x) => { const now = mindsOf(p); return <Check key={x} label={MIND[x].name} on={now.some((m) => m.id === x)} onSet={(yes) => set({ minds: yes ? [{ id: x, weeks: 8, ...(x === "grudge" ? { team: c.teams.find((t) => t.id !== p.teamId)!.id } : {}) }, ...now].slice(0, 3) : now.filter((m) => m.id !== x) })} />; })}</Row>
+        {mindsOf(p).filter((m) => m.id === "grudge").map((m) => <Grid key="g"><Pick label="Grudge against" value={m.team ?? 0} options={teamOptions(c)} onSet={(team) => set({ minds: mindsOf(p).map((y) => (y.id === "grudge" ? { ...y, team } : y)) })} /></Grid>)}
         <section className="ab-set is-takeovers"><h3 className="ab-h">Takeover<small>One at most. Earned during a game.</small></h3>
           <div className="ab-grid">{abilitiesFor(p.pos, "takeover").map((a) => <AbilityCard key={a.id} a={viewOf(a)} on={have.includes(a.id)} onPick={() => set({ abilities: have.includes(a.id) ? have.filter((x) => x !== a.id) : [...have.filter((x) => abilityOf(x)?.tier !== "takeover"), a.id] })} />)}</div></section>
         <section className="ab-set is-abilities"><h3 className="ab-h">Abilities<small>{have.filter((x) => abilityOf(x)?.tier === "ability").length} chosen of {abilitiesFor(p.pos, "ability").length}</small></h3>

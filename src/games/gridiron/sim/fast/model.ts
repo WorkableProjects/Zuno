@@ -591,7 +591,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
     open += (def.cover ? n.cover[def.cover][band] : 0) + (def.front ? n.front[def.front][band] : 0) + (def.blitz ? n.blitz[def.blitz][band] : 0) + (def.press && r.depth >= 0 ? n.press[band] : 0);
     if (pa) open += o.pa + o.paFormation[off.formation] + (def.call === "Run D" ? o.paRunD : 0);
     if (screen) open = 0;
-    open += (c.design[off.concept] ?? (plan ? -0.1 : 0)) + (off.concept === "Fade" && off.type === "deep" ? 0.06 : 0);
+    open += (c.design[off.concept] ?? (plan ? 0.04 : 0)) + (off.concept === "Fade" && off.type === "deep" ? 0.06 : 0);
     return { slot: r.slot, route: r.route, depth: r.depth, spread: r.depth < 0 ? 1.5 : r.depth < 6 ? 2.2 : 3, open, cross: Math.min(1, r.cross / 10), cover, man, nominal: r.slot === 4 ? 5 : (plan ? plan.reads.map((i) => i - 7) : READS[off.concept] ?? [0, 1, 2, 3]).indexOf(r.slot) };
   });
   // The concept's own clock: how long its first two routes need.

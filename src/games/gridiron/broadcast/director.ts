@@ -3,11 +3,13 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { taleOf } from "../gmPersona";
+import { gameStories } from "../gmStories";
 import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
 import { clockText, finishGame, type GameState, type PlayRecord } from "../gmEngine";
 import { CONF_NAMES, computeStandings, DIV_NAMES, divisionOrder, playoffSeeds, recordText, starters, teamRating } from "../gmLeague";
 import { heightOf, weightOf } from "../gmPhysique";
-import { ovr, shortName } from "../gmPlayers";
+import { fullName, ovr, shortName } from "../gmPlayers";
 import type { AttrKey, Career, DepthSlot, Player, PlayScript, ScheduledGame, Standing, Team } from "../gmTypes";
 import type { BugEvent } from "./bugEvents";
 import type { Seen } from "./bugState";
@@ -53,6 +55,7 @@ export type Segment =
   | (Base & { kind: "trophy"; lane: "show" })
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
   | (Base & { kind: "stakes"; lane: "show"; lines: string[]; ratings: [Rating, Rating]; seasons: [string, string] })
+  | (Base & { kind: "stories"; lane: "show"; rows: Array<{ player: PlayerRef; title: string; text: string }> })
   | (Base & { kind: "keys"; lane: "show"; rows: KeyRow[] })
   | (Base & { kind: "lineup"; lane: "show"; side: 0 | 1; offense: UnitRow[]; defense: UnitRow[]; star: PlayerRef; coach: string })
   | (Base & { kind: "toss"; lane: "show"; winner: 0 | 1; receives: 0 | 1; captains: [PlayerRef[], PlayerRef[]]; named: boolean; overtime: boolean })
@@ -220,6 +223,9 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const lines = stakes(s);
   const rate = (t: Team): Rating => teamRating(t, s.c.players);
   if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 5600));
+  // Who to watch, and why: what these men are carrying into the game.
+  const told = gameStories(s.c, game);
+  if (told.length >= 2) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
   const t = toss(s, v, v.openingKick, false);
   if (!game.round) {
@@ -375,6 +381,14 @@ function ideas(a: After): Idea[] {
       }
       if (mo.yards >= 20) list.push({ score: 58, key: `big-${main.n}`, make: () => player(ballId!, `${mo.yards} yards on that one`) });
     }
+  }
+
+  // A man with something on his mind has just done something.
+  const doer = mo.kind === "sack" || mo.kind === "interception" ? defId : ballId;
+  if (doer !== undefined && own(doer) && !main.spec.special && to.phase === "play") {
+    const him = v.players[doer];
+    const tale = him && taleOf(him, him.teamId === show.teams[0].id ? show.teams[1].id : show.teams[0].id);
+    if (tale && tale.weight > 1 && show.c.rules?.personas !== "off") list.push({ score: 63, key: `tale-${doer}`, make: () => player(doer, tale.text) });
   }
 
   // Points off turnovers, when the side that just scored owes some of them to a takeaway.

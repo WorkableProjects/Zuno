@@ -354,8 +354,8 @@ export class StadiumSound {
     ac?.addEventListener?.("statechange", sync);
     document.addEventListener("visibilitychange", sync);
     const thunder = (e: Event) => this.bed?.thunder((e as CustomEvent<number>).detail);
-    window.addEventListener("gridiron:thunder", thunder);
-    this.off = [subscribeSfx(sync), subscribeMuted(sync), () => ac?.removeEventListener?.("statechange", sync), () => document.removeEventListener("visibilitychange", sync), () => window.removeEventListener("gridiron:thunder", thunder)];
+    window.addEventListener?.("gridiron:thunder", thunder);
+    this.off = [subscribeSfx(sync), subscribeMuted(sync), () => ac?.removeEventListener?.("statechange", sync), () => document.removeEventListener("visibilitychange", sync), () => window.removeEventListener?.("gridiron:thunder", thunder)];
     this.sync();
   }
   leave() {

@@ -2,6 +2,8 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import { shortName } from "../gmPlayers";
+import { taleOf } from "../gmPersona";
 import type { PlayPlan } from "../sim/plan/types";
 import type { Pace } from "../sim/brain/coach";
 import type { News } from "../field3d/sideline";
@@ -569,7 +571,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const diff = at.score[r.poss] - at.score[r.poss === 0 ? 1 : 0];
     const line = commentaryFor(r, { prev: prevLead.current, diff, off: offT.abbr, def: defT.abbr });
     prevLead.current = line.lead;
-    setCmt({ lead: line.lead, color: line.color });
+    // Now and then the second voice has something to say about the man himself.
+    const manId = (o.kind === "complete" ? r.spec.offPlayers[o.targetIdx ?? -1] : o.kind === "sack" || o.kind === "interception" ? r.spec.defPlayers[o.defenderIdx ?? -1] : r.spec.offPlayers[o.carrierIdx ?? -1])?.id;
+    const man = manId !== undefined && !r.spec.special ? g.players[manId] : undefined;
+    const tale = man && g.rules.personas !== "off" && hashSeed(g.seed, "aside", g.plays.length) % 9 === 0 ? taleOf(man, man.teamId === g.home.id ? g.away.id : g.home.id) : null;
+    setCmt({ lead: line.lead, color: tale ? `On ${shortName(man!)}: ${tale.text}` : line.color });
     trackDeficit();
     if (userSide !== null && (o.touchdown || o.defTouchdown) && (o.defTouchdown ? r.spec.defTeam : r.spec.offTeam) === c.userTeam) reportEvent("gridiron", "touchdown");
     const events = r.overturned ? [] : eventsFor(r, at, to, v);

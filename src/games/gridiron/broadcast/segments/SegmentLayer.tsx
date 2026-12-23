@@ -15,7 +15,7 @@ import { Card } from "./Cards";
 import { FinalPlayer, StandingsAfter } from "./Final";
 import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
-import { Keys, Lineup, Open, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
+import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import "./segments.css";
 
 function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
@@ -24,6 +24,7 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
     case "trophy": return <TrophyIntro s={s} d={d} />;
     case "open": return <Open s={s} d={d} />;
     case "stakes": return <Stakes s={s} d={d} />;
+    case "stories": return <Stories s={s} d={d} />;
     case "keys": return <Keys s={s} d={d} />;
     case "lineup": return <Lineup s={s} d={d} />;
     case "toss": return <Toss s={s} d={d} />;
@@ -45,6 +46,7 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
 function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
   switch (d.kind) {
     case "holiday": return d.title;
+    case "stories": return "The stories tonight";
     case "keys": return "Keys to the game";
     case "lineup": return "Starting lineup";
     case "stakes": return "What is at stake";

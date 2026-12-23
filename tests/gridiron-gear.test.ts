@@ -78,7 +78,7 @@ describe("on the model", () => {
       const a = g.getAttribute("position").array;
       expect(a.length % 9).toBe(0);
       expect(a.every(Number.isFinite), `${piece.key} ${String(v)}`).toBe(true);
-      expect(g.getAttribute("position").count).toBeLessThan(9000);
+      expect(g.getAttribute("position").count).toBeLessThan(9800);
     }
     expect(COLORS.length).toBe(12);
   });

@@ -159,10 +159,10 @@
 .gx-rate.is-silver { background: #c9d2cd; } .gx-rate.is-gold { background: #f3c94b; }
 .gx-rate.is-low { background: #59625d; color: var(--tx); }
 /* Past 99: molten, and it moves. */
-.gx-rate.is-beyond { color: #2a0f00; background: linear-gradient(100deg, #ff7a1a, #ffe07a 35%, #ff9d2e 60%, #ffe9a8); background-size: 240% 100%; box-shadow: 0 0 0 1px #ffd76a, 0 0 14px rgba(255, 150, 40, 0.55); animation: gx-beyond 3.6s linear infinite; }
-.gx-bar.is-beyond > i { background: linear-gradient(100deg, #ff7a1a, #ffe07a 40%, #ff9d2e 70%, #ffe9a8); background-size: 240% 100%; animation: gx-beyond 3.6s linear infinite; }
+.gx-rate.is-beyond { color: #2a0f00; background: linear-gradient(100deg, #ff7a1a, #ffe07a 35%, #ff9d2e 60%, #ffe9a8); box-shadow: 0 0 0 1px #ffd76a, 0 0 14px rgba(255, 150, 40, 0.55); animation: gx-beyond 1.8s ease-in-out infinite; }
+.gx-bar.is-beyond > i { background: linear-gradient(100deg, #ff7a1a, #ffe07a 40%, #ff9d2e 70%, #ffe9a8); animation: gx-beyond 1.8s ease-in-out infinite; }
 .gx-beyond { display: grid; gap: 6px; margin-top: 10px; } .gx-beyond li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; background: rgba(255, 150, 40, 0.14); } .gx-beyond b { color: #ffd76a; }
-@keyframes gx-beyond { to { background-position: -240% 0; } }
+@keyframes gx-beyond { 50% { opacity: 0.72; } }
 @media (prefers-reduced-motion: reduce) { .gx-rate.is-beyond, .gx-bar.is-beyond > i { animation: none; } }
 .gx-rate.is-big { min-width: 54px; height: 40px; font-size: 26px; }
 .gx-flag { display: inline-flex; align-items: center; gap: calc(5px * var(--k)); font-size: max(13px, calc(13px * var(--k))); font-weight: 600; line-height: 1.25; }
@@ -399,3 +399,8 @@ body:has(.gx[data-section]) .corner { right: 12px; bottom: 18px; z-index: 60; }
 .gx > *:not(.gx-backdrop) { transition: opacity var(--t-move); }
 .gx[data-launching] > *:not(.gx-backdrop), .gx[data-launching] .gx-bd-shade, .gx[data-launching] .gx-bd-wash { opacity: 0 !important; }
 .gx-bd-shade { transition: opacity var(--t-move); }
+
+/* Who he is */
+.gx-dna { display: grid; gap: 7px; } .gx-dna li { display: grid; gap: 2px; padding: 9px 13px; background: rgba(12, 15, 13, 0.5); box-shadow: inset 4px 0 0 var(--t-line); } .gx-dna b { font-size: 17px; font-weight: 700; } .gx-dna span { font-size: 14px; color: var(--text-2); line-height: 1.35; }
+.gx-dna li.is-good { box-shadow: inset 4px 0 0 var(--good); } .gx-dna li.is-bad { box-shadow: inset 4px 0 0 var(--bad); }
+.gx-reach { display: grid; gap: 5px; } .gx-reach li { display: grid; grid-template-columns: 116px auto 1fr; align-items: center; gap: 12px; font-size: 14px; } .gx-reach i { display: flex; gap: 3px; } .gx-reach u { width: 20px; height: 8px; background: rgba(242, 244, 241, 0.16); } .gx-reach .is-good .on { background: var(--good); } .gx-reach .is-bad .on { background: var(--bad); } .gx-reach em { font-style: normal; color: var(--text-2); }
