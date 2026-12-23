@@ -30,6 +30,7 @@ export interface Look3D {
   neutral?: boolean;
   show?: ShowCue | null;
   routes: boolean;
+  stars: boolean;
   waiting: boolean;
   covered: number;
   minutes: number;
@@ -83,6 +84,7 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       preset={look.preset}
       waiting={look.waiting}
       routes={look.routes}
+      stars={look.stars}
       situation={look.situation}
       offense={look.offense}
       marks={look.marks}

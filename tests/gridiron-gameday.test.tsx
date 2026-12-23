@@ -24,14 +24,16 @@ describe("game day screen", () => {
     const c = career();
     const sg = c.schedule.find((x) => x.home === c.userTeam || x.away === c.userTeam)!;
     const html = renderToString(provide(c, createElement(GameDay, { game: sg, userSide: sg.home === c.userTeam ? 0 : 1, onDone: () => {} })));
-    for (const t of ["Scorebug", "Playback controls", "Speed", "Replay", "Timeout", "Drive", "Quarter", "Field view", "Camera", 'role="tablist"', "Play by play", "Plays appear here"]) expect(html).toContain(t);
+    for (const t of ["Scorebug", "Playback controls", "Speed", "Replay", "End of the drive", "End of the quarter", "Settings", "Camera", 'role="tablist"', "Play by play", "Plays appear here"]) expect(html).toContain(t);
     expect(html).toContain('aria-live="polite"');
   });
   it("explains disabled controls instead of hiding them", () => {
     const c = career();
     const sg = c.schedule.find((x) => x.home === c.userTeam || x.away === c.userTeam)!;
     const html = renderToString(provide(c, createElement(GameDay, { game: sg, userSide: null, onDone: () => {} })));
-    expect(html).toContain("Timeouts are only available when you coach.");
+    // Someone only watching has no timeouts to call, so there is no button for them.
+    expect(html).not.toContain("Timeout,");
+    expect(html).toContain("Replay the last play");
   });
   it("allows an immediate timeout after the whistle, in the picker, and on defense", () => {
     const c = career();

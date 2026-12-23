@@ -1,0 +1,182 @@
+/**
+ * What each club wears. Thirty-two uniforms designed one at a time: the shell and what is painted on it, the jersey's cut,
+ * sleeves, numbers and trousers, at home and on the road. Colours are named by role, so a club that changes its colours keeps
+ * its design; a club this game has never heard of gets a design of its own from its letters.
+ */
+import { hashSeed, mulberry32 } from "../gmRandom";
+
+/** a, b: the club's two colours. d, l: the first one darker and lighter. */
+export type Ink = "a" | "b" | "d" | "l" | "w" | "k" | "s" | "g" | "c";
+export const SHELLS = ["plain", "stripe", "triple", "wide", "tapered", "wing", "fade", "halves", "slashes", "crown", "band", "scales", "flames", "bolt", "snow", "horns"] as const;
+export const BODIES = ["plain", "yoke", "sides", "pinstripe", "chest", "loops", "slant", "hem", "fade", "waves", "sash"] as const;
+export const SLEEVES = ["plain", "two", "three", "wide", "cuff", "zigzag", "checks", "raglan"] as const;
+export const PANTS = ["plain", "one", "two", "three", "tapered", "bolt", "checks", "block"] as const;
+export const DIGITS = ["block", "round", "slant", "stencil", "slab", "sharp"] as const;
+type Three = [Ink, Ink, Ink];
+export interface Kit { jersey: Three; number: Ink; edge: Ink; pants: Three; socks: Ink }
+export interface Uniform {
+  shell: Three; paint: (typeof SHELLS)[number]; finish: "matte" | "gloss" | "metal"; mask: Ink;
+  body: (typeof BODIES)[number]; sleeve: (typeof SLEEVES)[number]; leg: (typeof PANTS)[number]; digits: (typeof DIGITS)[number];
+  home: Kit; away: Kit;
+}
+type Row = [shell: string, paint: Uniform["paint"], finish: Uniform["finish"], mask: Ink, body: Uniform["body"], sleeve: Uniform["sleeve"], leg: Uniform["leg"], digits: Uniform["digits"], home: string, away: string];
+/** jersey(3) number edge pants(3) socks, one letter each. */
+const kit = (s: string): Kit => { const c = s.replace(/ /g, "").split("") as Ink[]; return { jersey: [c[0], c[1], c[2]], number: c[3], edge: c[4], pants: [c[5], c[6], c[7]], socks: c[8] }; };
+
+const ROWS: Record<string, Row> = {
+  BUF: ["wab", "snow", "matte", "a", "yoke", "two", "two", "block", "a b w  w d  w a b  a", "w a b  a b  a b w  a"],
+  MIA: ["wab", "wing", "gloss", "a", "waves", "wide", "tapered", "slant", "a l b  w b  w a b  a", "w l b  a b  a b w  b"],
+  NE: ["sad", "triple", "metal", "a", "plain", "three", "three", "slab", "a w s  w s  s a w  a", "w a s  a s  a w s  w"],
+  NYE: ["abw", "plain", "matte", "w", "sides", "cuff", "one", "sharp", "a k b  w k  k a b  k", "w a k  a k  a w k  a"],
+  BAL: ["kab", "crown", "matte", "b", "yoke", "three", "two", "slab", "a k b  b k  k b a  k", "w a b  a b  a b k  a"],
+  CIN: ["akb", "scales", "gloss", "k", "slant", "zigzag", "tapered", "sharp", "a k d  w k  k a w  k", "w a k  k a  w a k  a"],
+  CLE: ["bad", "wide", "gloss", "w", "plain", "two", "one", "block", "a b w  w b  w b a  a", "c a b  a b  a b w  b"],
+  PIT: ["kbs", "stripe", "gloss", "k", "plain", "three", "two", "stencil", "k b w  b w  b k w  k", "w k b  k b  b k w  b"],
+  HOU: ["awb", "horns", "gloss", "b", "loops", "plain", "three", "slab", "b a w  w a  w a b  a", "w a b  a b  b a w  b"],
+  IND: ["aws", "slashes", "metal", "s", "sides", "checks", "checks", "slant", "a w l  w l  w a l  a", "w a l  a l  a w l  w"],
+  JAX: ["kab", "fade", "metal", "k", "fade", "plain", "tapered", "sharp", "k a b  a b  k a b  a", "w a k  a k  a k b  k"],
+  TEN: ["abw", "stripe", "matte", "b", "chest", "wide", "one", "stencil", "a b w  w b  a b w  b", "w b a  a b  w b a  a"],
+  DEN: ["bab", "bolt", "matte", "a", "yoke", "zigzag", "bolt", "sharp", "a b w  w b  b a w  b", "w a b  b a  a b w  a"],
+  KC: ["bak", "crown", "metal", "a", "plain", "two", "two", "slab", "a b w  b w  w a b  a", "w a b  a b  a b w  b"],
+  LV: ["kgs", "wide", "metal", "g", "pinstripe", "cuff", "one", "round", "k g d  g w  k g w  k", "w g k  k g  g k w  k"],
+  LAS: ["aba", "wing", "metal", "b", "sash", "plain", "tapered", "round", "a b l  w d  b a w  a", "w a b  a b  a b w  b"],
+  DAL: ["sab", "triple", "metal", "s", "plain", "three", "two", "block", "w a s  a s  s a b  a", "a s w  w s  s a w  a"],
+  NYK: ["sab", "band", "metal", "b", "chest", "checks", "checks", "slab", "a b s  w b  s a b  b", "w a b  a b  a b s  a"],
+  PHI: ["abw", "wing", "matte", "b", "slant", "wide", "one", "round", "a b w  b k  w a b  a", "c a b  a b  a b w  b"],
+  WAS: ["aba", "stripe", "gloss", "b", "hem", "three", "three", "block", "a b w  b w  b a w  a", "w a b  a b  a b w  a"],
+  CHI: ["dbw", "slashes", "gloss", "b", "waves", "two", "two", "round", "d b w  w b  w d b  b", "w d b  d b  d b w  d"],
+  DET: ["sba", "tapered", "metal", "b", "sides", "cuff", "block", "stencil", "a b s  w b  s b a  b", "b a w  w a  s a b  a"],
+  GB: ["cab", "stripe", "gloss", "a", "yoke", "checks", "three", "slab", "a c d  c d  c a d  a", "c a d  a d  a c d  c"],
+  MIN: ["abd", "fade", "matte", "b", "waves", "zigzag", "bolt", "sharp", "a b l  w b  a b w  a", "w a b  a b  w a b  b"],
+  ATL: ["kab", "flames", "matte", "k", "fade", "plain", "tapered", "slant", "a k d  w k  k a w  k", "w a k  a k  k a w  a"],
+  CAR: ["abk", "scales", "metal", "k", "sash", "cuff", "tapered", "sharp", "k a b  a w  a k w  k", "w a k  a k  k a w  a"],
+  NO: ["bag", "halves", "metal", "a", "loops", "three", "one", "round", "a b w  b w  b a w  a", "w b a  a b  a b w  b"],
+  TB: ["dbs", "bolt", "metal", "s", "slant", "wide", "bolt", "stencil", "d s a  w s  s d a  d", "w a s  d a  d s w  a"],
+  ARI: ["cab", "horns", "matte", "a", "yoke", "zigzag", "one", "slab", "a c k  c k  c a k  a", "c a k  a k  a c k  k"],
+  LAT: ["abk", "bolt", "gloss", "b", "chest", "zigzag", "two", "slant", "a b k  w b  k a b  b", "w b a  a b  a b w  a"],
+  SF: ["gak", "triple", "metal", "k", "plain", "three", "three", "slab", "k g w  g w  g k w  k", "w g k  k g  g k w  g"],
+  SEA: ["dsa", "tapered", "matte", "s", "hem", "raglan", "block", "stencil", "a s d  w d  s a d  d", "w a s  a s  a s w  s"],
+};
+const shellOf = (s: string): Three => s.split("") as Three;
+const build = (r: Row): Uniform => ({ shell: shellOf(r[0]), paint: r[1], finish: r[2], mask: r[3], body: r[4], sleeve: r[5], leg: r[6], digits: r[7], home: kit(r[8]), away: kit(r[9]) });
+export const UNIFORMS: Record<string, Uniform> = Object.fromEntries(Object.entries(ROWS).map(([k, r]) => [k, build(r)]));
+
+/** A design for a club that is not one of the 32, always the same one for the same letters. */
+function invent(key: string): Uniform {
+  const r = mulberry32(hashSeed("uniform", key));
+  const one = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)];
+  return build([one(["abw", "wab", "kab", "sab", "bab"]), one(SHELLS), one(["matte", "gloss", "metal"] as const), one(["a", "b", "k", "w"] as const), one(BODIES), one(SLEEVES), one(PANTS), one(DIGITS), one(["a b w  w b  w a b  a", "a k b  w k  k a b  k", "a b d  b w  b a w  a"]), one(["w a b  a b  a b w  a", "w b a  a b  w a b  b"])]);
+}
+export const uniformOf = (team: { abbr?: string; name?: string }): Uniform => UNIFORMS[team.abbr ?? ""] ?? invent(`${team.abbr}${team.name}`);
+
+// ---------------------------------------------------------------------------
+// Colours
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mix = (hex: string, to: string, t: number) => { const [p, q] = [rgb(hex), rgb(to)]; return `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`; };
+export function inkHex(i: Ink, colors: readonly [string, string]): string {
+  switch (i) {
+    case "a": return colors[0];
+    case "b": return colors[1];
+    case "d": return mix(colors[0], "#05070a", 0.5);
+    case "l": return mix(colors[0], "#ffffff", 0.32);
+    case "w": return "#EDEEE9";
+    case "k": return "#15171A";
+    case "s": return "#A9B0B6";
+    case "g": return "#C9A13B";
+    default: return "#EFE6CF";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The paint, worked out for every pixel from where on the uniform it is. No textures, so an edge is sharp at any distance.
+
+export const ZONE = { shell: 20, jersey: 21, pants: 22 } as const;
+export const PAINT_VERTEX_HEAD = "attribute vec3 rest;\nattribute float zone;\nvarying vec3 vRest;\nvarying float vZone;\n";
+export const PAINT_FRAGMENT_HEAD = /* glsl */ `
+varying vec3 vRest;
+varying float vZone;
+uniform vec3 uShell[3];
+uniform vec3 uJersey[3];
+uniform vec3 uPants[3];
+uniform ivec4 uCut; // shell, body, sleeve, leg
+uniform float uGloss;
+float edge(float a, float x) { float w = max(fwidth(x), 1e-5); return smoothstep(a - w, a + w, x); }
+float band(float lo, float hi, float x) { return edge(lo, x) * (1.0 - edge(hi, x)); }
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+vec3 shellPaint(vec3 p) {
+  vec3 c = uShell[0];
+  float x = abs(p.x), y = p.y - 1.61, z = p.z;
+  int k = uCut.x;
+  if (k == 1) c = mix(c, uShell[1], band(-1.0, 0.019, x));
+  else if (k == 2) { c = mix(c, uShell[1], band(-1.0, 0.012, x)); c = mix(c, uShell[2], band(0.02, 0.031, x)); }
+  else if (k == 3) { c = mix(c, uShell[2], band(-1.0, 0.037, x)); c = mix(c, uShell[1], band(-1.0, 0.026, x)); }
+  else if (k == 4) { float w = mix(0.006, 0.04, clamp((z + 0.16) / 0.32, 0.0, 1.0)); c = mix(c, uShell[2], band(-1.0, w + 0.008, x)); c = mix(c, uShell[1], band(-1.0, w, x)); }
+  else if (k == 5) { float t = clamp((0.1 - z) / 0.25, 0.0, 1.0); float mid = 0.045 + 0.075 * t; float feather = 0.05 * t * (0.55 + 0.45 * step(0.5, fract(t * 5.0))); c = mix(c, uShell[1], step(0.045, x) * band(mid - feather, mid + 0.012, y)); }
+  else if (k == 6) { c = mix(uShell[1], uShell[0], smoothstep(-0.13, 0.07, z + 0.3 * y)); c = mix(c, uShell[2], band(-1.0, 0.009, x)); }
+  else if (k == 7) { c = mix(uShell[1], uShell[0], edge(0.0, p.x)); c = mix(c, uShell[2], band(-1.0, 0.012, x)); }
+  else if (k == 8) { float s = z + 0.55 * y; c = mix(c, uShell[1], edge(-0.03, -z - 0.02) * step(0.5, fract(s * 17.0)) * edge(0.03, x)); }
+  else if (k == 9) { c = mix(c, uShell[1], edge(0.075, y + 0.12 * z)); c = mix(c, uShell[2], band(0.062, 0.075, y + 0.12 * z)); }
+  else if (k == 10) { c = mix(c, uShell[1], 1.0 - edge(-0.045, y)); c = mix(c, uShell[2], band(-0.045, -0.032, y)); c = mix(c, uShell[2], band(-1.0, 0.014, x) * edge(-0.032, y)); }
+  else if (k == 11) { vec2 g = vec2(atan(p.x, z) * 6.5, y * 42.0); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g) - 0.5; c = mix(c, uShell[1], 0.42 * edge(0.36, length(f + vec2(0.0, 0.12)))); c = mix(c, uShell[1], band(-1.0, 0.014, x)); }
+  else if (k == 12) { float a = atan(x, z); float lick = 0.62 + 0.5 * (0.5 + 0.5 * sin(y * 58.0)) + 0.25 * sin(y * 23.0 + 1.0); c = mix(uShell[2], c, edge(lick + 0.18, a)); c = mix(uShell[1], c, edge(lick, a)); }
+  else if (k == 13) { float s = y - 0.35 * z - 0.035 * sign(fract(z * 9.0) - 0.5); c = mix(c, uShell[2], band(-0.022, 0.034, s) * edge(0.05, x)); c = mix(c, uShell[1], band(-0.012, 0.024, s) * edge(0.05, x)); }
+  else if (k == 14) { vec2 g = vec2(atan(p.x, z) * 9.0, y * 60.0); float r = hash2(floor(g)); float low = smoothstep(0.06, -0.14, y); c = mix(c, uShell[1], step(1.0 - 0.75 * low, r) * (1.0 - edge(0.34, length(fract(g) - 0.5)))); c = mix(c, uShell[1], 1.0 - edge(-0.09, y)); c = mix(c, uShell[2], band(-1.0, 0.012, x)); }
+  else if (k == 15) { vec2 q = vec2(z - 0.0, y - 0.03); float r = length(q * vec2(1.0, 1.25)); float curl = r - 0.052 - 0.03 * (atan(q.y, q.x) + 3.14159) / 6.28318; c = mix(c, uShell[2], band(-0.022, 0.022, curl) * edge(0.07, x)); c = mix(c, uShell[1], band(-0.014, 0.014, curl) * edge(0.07, x)); }
+  return c;
+}
+vec3 jerseyPaint(vec3 p) {
+  vec3 c = uJersey[0], one = uJersey[1], two = uJersey[2];
+  float x = abs(p.x), y = p.y, z = p.z;
+  int k = uCut.y;
+  float sleeve = edge(0.262, x) * step(1.16, y);
+  if (k == 1) { float line = 1.355 - 0.22 * max(0.0, 0.16 - x); c = mix(c, two, edge(line - 0.012, y)); c = mix(c, one, edge(line, y)); }
+  else if (k == 2) { float side = edge(0.0, x - 0.15 - 0.9 * abs(z)) * (1.0 - step(1.27, y)); float trim = edge(0.0, x - 0.133 - 0.9 * abs(z)) * (1.0 - step(1.27, y)); c = mix(c, two, trim); c = mix(c, one, side); }
+  else if (k == 3) c = mix(c, one, 0.8 * band(0.44, 0.56, fract(p.x * 26.0)) * (1.0 - sleeve));
+  else if (k == 4) { c = mix(c, two, band(1.352, 1.392, y) * (1.0 - sleeve)); c = mix(c, one, band(1.359, 1.385, y) * (1.0 - sleeve)); }
+  else if (k == 5) { float r = length(vec2((x - 0.255) * 1.25, y - 1.27)); float up = step(1.2, y); c = mix(c, one, band(0.105, 0.125, r) * up); c = mix(c, two, band(0.135, 0.15, r) * up); }
+  else if (k == 6) c = mix(c, two, 0.3 * step(0.5, fract((p.x * sign(z + 0.001) + y) * 11.0)) * smoothstep(1.35, 0.95, y));
+  else if (k == 7) { c = mix(c, one, 1.0 - edge(0.985, y)); c = mix(c, two, band(0.995, 1.012, y)); }
+  else if (k == 8) c = mix(one, c, smoothstep(0.95, 1.24, y));
+  else if (k == 9) { float s = y + 0.02 * sin(p.x * 26.0 + z * 9.0); c = mix(c, one, 0.75 * step(0.55, fract(s * 17.0)) * (1.0 - edge(1.07, s))); }
+  else if (k == 10) { float s = (y - 1.2) - 0.75 * p.x * sign(z + 0.001); c = mix(c, two, band(-0.055, 0.055, s) * (1.0 - sleeve)); c = mix(c, one, band(-0.04, 0.04, s) * (1.0 - sleeve)); }
+  int s = uCut.z;
+  if (s == 1) c = mix(c, one, sleeve * (band(0.306, 0.322, x) + band(0.342, 0.358, x)));
+  else if (s == 2) { c = mix(c, two, sleeve * band(0.322, 0.345, x)); c = mix(c, one, sleeve * (band(0.302, 0.316, x) + band(0.351, 0.365, x))); }
+  else if (s == 3) { c = mix(c, two, sleeve * band(0.298, 0.374, x)); c = mix(c, one, sleeve * band(0.309, 0.363, x)); }
+  else if (s == 4) { c = mix(c, one, sleeve * edge(0.352, x)); c = mix(c, two, sleeve * band(0.338, 0.352, x)); }
+  else if (s == 5) { float t = x + 0.016 * (abs(fract(atan(z, y - 1.343) * 2.4) - 0.5) * 4.0 - 1.0); c = mix(c, one, sleeve * band(0.315, 0.35, t)); }
+  else if (s == 6) { float on = step(0.5, fract(floor((x - 0.3) * 48.0) * 0.5 + floor(atan(z, y - 1.343) * 3.2) * 0.5)); c = mix(c, on > 0.5 ? one : two, sleeve * band(0.3, 0.363, x)); }
+  else if (s == 7) { float r = x - 0.13 - 0.5 * max(0.0, 1.43 - y); c = mix(c, two, step(1.12, y) * edge(-0.014, r)); c = mix(c, one, step(1.12, y) * edge(0.0, r)); }
+  // Collar.
+  float neck = length(vec2(p.x, z * 0.95));
+  c = mix(c, one, step(1.385, y) * (1.0 - edge(0.118, neck)));
+  return c;
+}
+vec3 pantsPaint(vec3 p) {
+  vec3 c = uPants[0];
+  float x = abs(p.x), y = p.y;
+  float a = atan(p.z, max(0.001, x - (y > 0.86 ? 0.04 : 0.104)));
+  float out1 = step(x > 0.12 ? 0.0 : 1.0, 0.5);
+  float s = abs(a);
+  int k = uCut.w;
+  if (k == 1) c = mix(c, uPants[1], out1 * (1.0 - edge(0.2, s)));
+  else if (k == 2) c = mix(c, uPants[1], out1 * band(0.09, 0.27, s));
+  else if (k == 3) { c = mix(c, uPants[1], out1 * (1.0 - edge(0.36, s))); c = mix(c, uPants[2], out1 * (1.0 - edge(0.13, s))); }
+  else if (k == 4) { float w = mix(0.05, 0.62, clamp((y - 0.36) / 0.6, 0.0, 1.0)); c = mix(c, uPants[2], out1 * (1.0 - edge(w + 0.1, s))); c = mix(c, uPants[1], out1 * (1.0 - edge(w, s))); }
+  else if (k == 5) { float t = a + 0.2 * sign(fract(y * 6.5) - 0.5); c = mix(c, uPants[2], out1 * (1.0 - edge(0.27, abs(t)))); c = mix(c, uPants[1], out1 * (1.0 - edge(0.18, abs(t)))); }
+  else if (k == 6) { float on = step(0.5, fract(floor(y * 26.0) * 0.5 + floor(a * 6.0) * 0.5)); c = mix(c, on > 0.5 ? uPants[1] : uPants[2], out1 * (1.0 - edge(0.33, s))); }
+  else if (k == 7) { c = mix(c, uPants[1], out1 * (1.0 - edge(0.72, s))); }
+  // Belt.
+  c = mix(c, uPants[1] * 0.6, band(0.968, 0.996, y));
+  return c;
+}
+`;
+/** After the material has read its colour. The colour carried by the corners is then only the shading in the folds. */
+export const PAINT_FRAGMENT = /* glsl */ `
+if (vZone > 19.5) {
+  vec3 paint = vZone < 20.5 ? shellPaint(vRest) : vZone < 21.5 ? jerseyPaint(vRest) : pantsPaint(vRest);
+  diffuseColor.rgb = paint * vColor.rgb;
+}
+`;
+export const PAINT_ROUGHNESS = "if (vZone > 19.5 && vZone < 20.5) roughnessFactor = uGloss; else if (vZone > 20.5) roughnessFactor = 0.88;\n";

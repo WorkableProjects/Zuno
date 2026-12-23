@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { FastForward, Headset, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
+import { FastForward, Headset, Keyboard, PanelRight, Pause, Play, Repeat, SlidersHorizontal, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, kickSit, type FlagChoice, mustGoForTwo, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
 import { defKey } from "../gmPlayCatalog";
 import { HALFTIME_LABELS, halftimeChanges, halftimePlan } from "../gmAuto";
@@ -26,7 +26,8 @@ import { callOf, rankSpecial } from "../gmSpecial";
 import { USE_NAME, type SpecialUse } from "../sim/plan/special";
 import type { SpecialPlayDef } from "../gmCustomPlays";
 import type { Lineup } from "../gmPhysics";
-import { QbCall } from "./QbCall";
+import { PaceCall, QbCall } from "./QbCall";
+import type { Pace } from "../sim/brain/coach";
 import type { QbOrders } from "../sim/brain/pocket";
 
 export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
@@ -72,6 +73,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const { g, status, view, seen, decision, replaying, reviewing, script, air, settings, theme } = f;
   const [showKeys, setShowKeys] = useState(false);
   const [showView, setShowView] = useState(false);
+  const [showSkip, setShowSkip] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [side, setSide] = useState<"plays" | "stats" | "game">("plays");
   const { awake, wake, sleep } = useAwake(2600);
@@ -137,7 +139,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const deciding = f.flagAsk !== null && !replaying && !f.sim;
   const quiet = !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
-  const stripOpen = awake || f.paused || showKeys || showView;
+  const stripOpen = awake || f.paused || showKeys || showView || showSkip;
 
   return (
     <div className="gr-gameday gd" data-status={status} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
@@ -212,6 +214,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
               fourthGo={f.fourthGo}
               onFourthGo={f.setFourthGo}
               onCall={f.runStep}
+              pace={f.tempo}
+              onPace={f.setTempo}
               orders={f.orders}
               onOrders={f.setOrders}
               onStaff={() => f.setStaffCalls(true)}
@@ -231,7 +235,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
           )}
           {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
           {status === "final" && !replaying && <FinalCard g={g} view={view} stage={stage} doneRef={doneRef} onDone={onDone} />}
-          <Controls f={f} g={g} userSide={userSide} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
+          <Controls f={f} showSkip={showSkip} setShowSkip={setShowSkip} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
           <button type="button" className="gd-handle" onClick={wake} hidden={stripOpen} tabIndex={-1} aria-hidden="true"><SlidersHorizontal size={18} aria-hidden="true" /></button>
         </div>
 
@@ -332,64 +336,47 @@ function SimCard({ f, sim }: { f: GameFlow; sim: Sim }) {
 }
 
 /** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
-function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setShowView, drawer, setDrawer }: { f: GameFlow; g: GameState; userSide: 0 | 1 | null; open: boolean; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
+function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showSkip, setShowSkip, drawer, setDrawer }: { f: GameFlow; open: boolean; showSkip: boolean; setShowSkip: (b: boolean) => void; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
   const { paused, status, replaying, simBlocked, settings } = f;
+  const skipRef = useRef<HTMLDivElement>(null);
+  /** One thing open under the bar at a time. */
+  const openOnly = (x: "skip" | "view" | "keys" | null) => { setShowSkip(x === "skip"); setShowView(x === "view"); setShowKeys(x === "keys"); };
+  useEffect(() => {
+    if (!showSkip) return;
+    const away = (e: PointerEvent) => { if (!skipRef.current?.contains(e.target as Node)) setShowSkip(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setShowSkip(false); } };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc, true);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc, true); };
+  }, [showSkip, setShowSkip]);
   return (
     <div className="gd-controls" data-open={open || undefined}>
       {/* A click leaves no focus behind, or the strip could never slide away again. Keyboard presses (detail 0) keep theirs. */}
       <div className="gd-strip" role="toolbar" aria-label="Playback controls" onClick={(e) => e.detail > 0 && (e.target as HTMLElement).closest("button")?.blur()}>
-        <div className="gd-group" role="group" aria-label="Pace">
-          <button type="button" className={`btn btn-quiet${paused ? " is-on" : ""}`} onClick={() => f.setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? "Resume" : "Pause"} title={`${paused ? "Resume" : "Pause"} (Space)`}>
-            {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-            {paused ? "Paused" : "Live"}
+        <button type="button" className={`btn btn-quiet gd-icon${paused ? " is-on" : ""}`} onClick={() => f.setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? "Resume" : "Pause"} title={`${paused ? "Resume" : "Pause"} (Space)`}>
+          {paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
+        </button>
+        <Seg label="Speed" value={f.speed} options={[[0.5, "0.5×"], [1, "1×"], [2, "2×"], [4, "4×"]]} onChange={f.setSpeed} />
+        <div className="gd-skip" ref={skipRef}>
+          <button type="button" className={`btn btn-quiet${showSkip ? " is-on" : ""}`} onClick={() => openOnly(showSkip ? null : "skip")} aria-expanded={showSkip} aria-controls="gd-skip" disabled={!!simBlocked} title={simBlocked || "Skip ahead"}>
+            <FastForward size={16} aria-hidden="true" /> Skip to
           </button>
-          <Seg label="Speed" value={f.speed} options={[[0.5, "0.5×"], [1, "1×"], [2, "2×"], [4, "4×"]]} onChange={f.setSpeed} />
-          <button type="button" className={`btn btn-quiet${f.stepMode ? " is-on" : ""}`} aria-pressed={f.stepMode} onClick={() => f.setStepMode((s) => !s)} title="Stop after every play and wait for Next snap">
-            <StepForward size={16} aria-hidden="true" /> Step
-          </button>
-        </div>
-        <div className="gd-group" role="group" aria-label="Skip ahead">
-          <button type="button" className="btn btn-quiet" onClick={() => f.skip("drive")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this drive"}>
-            <SkipForward size={16} aria-hidden="true" /> Drive
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={() => f.skip("quarter")} disabled={!!simBlocked} title={simBlocked || "Simulate to the end of this quarter"}>
-            <FastForward size={16} aria-hidden="true" /> Quarter
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={() => f.skip("end")} disabled={!!simBlocked} title={simBlocked || "Simulate the rest of the game"}>
-            End
-          </button>
-        </div>
-        {f.coaching && (
-          <div className="gd-group" role="group" aria-label="Who calls the plays">
-            <button type="button" className={`btn btn-quiet${f.staffCalls ? " is-on" : ""}`} aria-pressed={f.staffCalls} onClick={() => f.setStaffCalls(!f.staffCalls)} disabled={status === "final"} title={f.staffCalls ? "Call the plays yourself again" : "Your coordinators call every play until you take over again"}>
-              <Headset size={16} aria-hidden="true" /> {f.staffCalls ? "Coordinators calling" : "Coordinators"}
-            </button>
+          <div id="gd-skip" className="gd-skip-list" role="group" aria-label="Skip ahead" hidden={!showSkip}>
+            {([["drive", "End of the drive"], ["quarter", "End of the quarter"], ["end", "End of the game"]] as const).map(([to, l]) => <button key={to} type="button" className="btn btn-quiet" disabled={!!simBlocked} onClick={() => { openOnly(null); f.skip(to); }}>{l}</button>)}
           </div>
-        )}
-        <div className="gd-group" role="group" aria-label="Review">
-          <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? f.backToLive : f.replay} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
-            <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
-          </button>
-          <button type="button" className={`btn btn-quiet${f.timeoutArmed ? " is-on" : ""}`} onClick={f.callTimeout} disabled={!f.canTimeout} aria-pressed={f.timeoutArmed} title={`${f.timeoutWhy} (T)`}>
-            <Timer size={16} aria-hidden="true" /> Timeout ({g.timeouts[userSide ?? 0]})
-          </button>
         </div>
-        <div className="gd-group" role="group" aria-label="Screen">
-          <button type="button" className={`btn btn-quiet${f.commentOn ? " is-on" : ""}`} onClick={f.toggleComment} aria-pressed={f.commentOn} title="Commentary on/off (M)">
-            <MessageSquare size={16} aria-hidden="true" /> Commentary {f.commentOn ? "on" : "off"}
-          </button>
-          <button type="button" className={`btn btn-quiet${showView ? " is-on" : ""}`} onClick={() => setShowView(!showView)} aria-expanded={showView} aria-controls="gd-view">
-            <SlidersHorizontal size={16} aria-hidden="true" /> View
-          </button>
-          <button type="button" className={`btn btn-quiet${drawer ? " is-on" : ""}`} onClick={() => setDrawer(!drawer)} aria-expanded={drawer} title="Plays, stats and game panels (D)">
-            <PanelRight size={16} aria-hidden="true" /> Panels
-          </button>
-          <button type="button" className={`btn btn-quiet gr-keys-btn${showKeys ? " is-on" : ""}`} onClick={() => setShowKeys(!showKeys)} aria-expanded={showKeys} aria-controls="gr-keys" title="Keyboard shortcuts (K)">
-            <Keyboard size={16} aria-hidden="true" /> Keys
-          </button>
-        </div>
+        <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? f.backToLive : f.replay} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
+          <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
+        </button>
+        <span className="gd-rule" aria-hidden="true" />
+        <button type="button" className={`btn btn-quiet${drawer ? " is-on" : ""}`} onClick={() => setDrawer(!drawer)} aria-expanded={drawer} title="Plays, stats and drives (D)">
+          <PanelRight size={16} aria-hidden="true" /> Stats
+        </button>
+        <button type="button" className={`btn btn-quiet${showView ? " is-on" : ""}`} onClick={() => openOnly(showView ? null : "view")} aria-expanded={showView} aria-controls="gd-view">
+          <SlidersHorizontal size={16} aria-hidden="true" /> Settings
+        </button>
       </div>
-      <div id="gd-view" className="gd-pop" role="group" aria-label="Field view" hidden={!showView}>
+      <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
         {f.solid ? (
           <>
@@ -413,8 +400,12 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
         <div className="gd-pop-row"><span>Stadium sound</span><Seg label="Stadium sound" value={f.soundLevel} options={[["off", "Off"], ["low", "Low"], ["full", "Full"]]} onChange={f.setSoundLevel} /></div>
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
+        {f.solid && <label className="gr-check"><input type="checkbox" checked={settings.stars} onChange={(e) => f.setSettings({ ...settings, stars: e.target.checked })} /> Show who has abilities</label>}
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
+        <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>
+        <label className="gr-check"><input type="checkbox" checked={f.stepMode} onChange={(e) => f.setStepMode(e.target.checked)} /> Stop after every play</label>
+        {f.coaching && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast package</span>
           <select value={settings.theme} onChange={(e) => f.setSettings({ ...settings, theme: e.target.value as ThemeSetting })}>
@@ -422,6 +413,7 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
             {THEME_IDS.map((id) => <option key={id} value={id}>{themeName(id)}</option>)}
           </select>
         </label>
+        <button type="button" className="btn btn-quiet gr-keys-btn" onClick={() => openOnly("keys")}><Keyboard size={16} aria-hidden="true" /> Keyboard shortcuts</button>
       </div>
       {showKeys && (
         <div id="gr-keys" className="gd-pop gd-keys" role="region" aria-label="Keyboard shortcuts">
@@ -443,10 +435,10 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
   );
 }
 
-function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY }: {
+function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, pace, onPace, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY }: {
   specials: SpecialPlayDef[]; theirs: Lineup | null; callKicks: boolean; onStaffKicks: () => void;
   g: GameState; d: Decision; sit: Sit; userSide: 0 | 1; clock: number; clockOn: boolean; onClockOn: (b: boolean) => void; fourthGo: boolean; onFourthGo: (b: boolean) => void;
-  orders: QbOrders; onOrders: (o: QbOrders) => void; onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
+  orders: QbOrders; onOrders: (o: QbOrders) => void; pace: Pace | null; onPace: (p: Pace | null) => void; onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
   offPlays: ReturnType<typeof getOffensivePlays>; defPlays: ReturnType<typeof getDefensivePlays>; own: { off: ReturnType<typeof getOffensivePlays>; def: ReturnType<typeof getDefensivePlays> }; storageKey: string; ballY: number;
 }) {
   const me = userSide === 0 ? g.home : g.away;
@@ -493,6 +485,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
         <span className="num">{quarterText(sit.quarter)} {clockText(sit.clock)}</span>
       </div>
       <div className="gr-call-tools">
+        {onOffense && (d.kind === "play" || d.kind === "fourth") && <PaceCall pace={pace} onPace={onPace} />}
         {onOffense && (d.kind === "play" || (d.kind === "fourth" && fourthGo)) && <QbCall player={g.players[me.depth.QB?.[0] ?? -1]} orders={orders} onOrders={onOrders} />}
         {d.kind === "play" && (
           <label className="gr-check" title="When the clock reaches zero the coordinator calls the play">

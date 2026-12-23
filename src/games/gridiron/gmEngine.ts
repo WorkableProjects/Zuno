@@ -14,7 +14,7 @@ import type { SpecialPlan, SpecialUse } from "./sim/plan/special";
 import { clamp, hashSeed } from "./gmRandom";
 import type { PlayResult } from "./sim/play/result";
 import { chanceOf } from "./sim/rules/verdict";
-import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, runoffFor, situationOf, type CloseCall, type Tendencies } from "./sim/brain/coach";
+import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, paceFor, runoffFor, situationOf, type Pace, type CloseCall, type Tendencies } from "./sim/brain/coach";
 import { DRIVE } from "./sim/brain/coachValue";
 import { noteKey } from "./sim/fast/desk";
 import { exponential, logistic, normal } from "./sim/fast/fastmath";
@@ -90,6 +90,8 @@ export interface StepInput {
   challenge?: boolean;
   /** What you told your quarterback for this snap. Only a snap played out in 3D can follow it. */
   qb?: import("./sim/brain/pocket").QbOrders;
+  /** How fast you want your offense to go before this snap. Left out, the staff decides. */
+  pace?: Pace;
   /** A snap that was already played out by the physics. The engine applies it instead of deciding the result itself. */
   forced?: PlayResult;
   /** Special teams: the play the kicking side runs, and the one the other side answers with. */
@@ -146,6 +148,8 @@ export interface GameState {
   openingKick: 0 | 1;
   running: boolean;
   runoff: number;
+  /** How fast the offense came to the line for this snap. */
+  pace?: Pace;
   warned: boolean;
   ot: {
     possessions: [number, number]; first: 0 | 1 | null;
@@ -415,11 +419,14 @@ function advance(g: GameState, input: StepInput): PlayRecord | null {
 
   // Clock runs between snaps unless someone calls a timeout.
   let spiking = input.off?.type === "spike";
+  const pace = input.pace;
+  const planned = () => (pace ? runoffFor(situationOf(g), teamOf(g, g.poss).plan.tempo, pace) : g.runoff);
+  g.pace = pace ?? paceFor(situationOf(g));
   if (g.running) {
     const caller = input.timeout ?? chooseTimeout(g)?.side;
     if (caller === undefined || !callTimeout(g, caller)) {
       if (!input.off && !input.fourth) spiking = chooseSpike(g, SPIKE_RUSH)?.choice === "spike";
-      if (!runClock(g, spiking ? Math.min(SPIKE_RUSH, g.runoff) : g.runoff)) return null; // the period ended while the clock ran
+      if (!runClock(g, spiking ? Math.min(SPIKE_RUSH, planned()) : planned())) return null; // the period ended while the clock ran
     }
   }
   g.running = false;
@@ -932,8 +939,10 @@ function applyScrimmage(
   const ts = g.team[o];
   g.clock = Math.max(0, g.clock - Math.round(duration));
   ts.top += Math.round(duration);
-  if (g.rules.fatigue) for (const id of offIds) g.fatigue[id] = (g.fatigue[id] ?? 0) + 1;
-  if (g.rules.fatigue) for (const id of defIds) g.fatigue[id] = (g.fatigue[id] ?? 0) + 1;
+  // No huddle means no rest and nobody coming on. The defense, which does not know what is next, feels it more.
+  const [ours, theirs] = g.pace === "hurry" ? [1.35, 1.7] : g.pace === "chew" ? [0.8, 0.8] : [1, 1];
+  if (g.rules.fatigue) for (const id of offIds) g.fatigue[id] = (g.fatigue[id] ?? 0) + ours;
+  if (g.rules.fatigue) for (const id of defIds) g.fatigue[id] = (g.fatigue[id] ?? 0) + theirs;
   if (snap.down === g.rules.downs - 1) ts.thirdAtt++;
 
   // A fumble that already crossed a goal line is not a defensive recovery: the offense keeps the TD / concedes the safety.

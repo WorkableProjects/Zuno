@@ -74,8 +74,11 @@ export class Ball {
     this.carry(0);
   }
 
+  /** Sideways pull in flight, for each metre a second: a kick with a hook in it. */
+  bend = 0;
   /** The only way out of someone's hands. */
-  release(vel: V3, spin: V3, mode: "air" | "loose", rot = this.rot) {
+  release(vel: V3, spin: V3, mode: "air" | "loose", rot = this.rot, bend = 0) {
+    this.bend = bend;
     this.scripted = false;
     this.w.present(this.body, true);
     this.w.place(this.body, this.pos, rot, vel, spin);
@@ -178,7 +181,8 @@ export class Ball {
       drag += dragOf(1 - c * c) / SLICES;
     }
     this.angular = turnOf;
-    w.force(this.body, scale(dir, -0.5 * AIR * drag * AREA * s * s));
+    // A ball struck off centre is pulled across its own path until something touches it.
+    w.force(this.body, add(scale(dir, -0.5 * AIR * drag * AREA * s * s), this.mode === "air" && this.bend ? scale([-v[2], 0, v[0]], BALL_MASS * this.bend) : [0, 0, 0]));
     const d = qMul(q, qInv(start));
     const sign = d[3] < 0 ? -1 : 1;
     const half = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
@@ -211,7 +215,7 @@ export const noseTo = (dir: V3): Quat => {
 };
 
 /** Flight of a clean spiral, stepped the same way as the real one. `broad` is how side-on it flies: about 0.6 for a ball tumbling end over end. Calls `each` until it returns true or time runs out. */
-export function forecast(pos: V3, vel: V3, wind: V3, seconds: number, each: (t: number, p: V3, v: V3) => boolean, broad = 0.01) {
+export function forecast(pos: V3, vel: V3, wind: V3, seconds: number, each: (t: number, p: V3, v: V3) => boolean, broad = 0.01, bend = 0) {
   let p = pos;
   let v = vel;
   const h = DT * 2;
@@ -219,7 +223,7 @@ export function forecast(pos: V3, vel: V3, wind: V3, seconds: number, each: (t: 
     const a = sub(v, wind);
     const s = len(a);
     const drag = (0.5 * AIR * dragOf(broad) * AREA * s) / BALL_MASS;
-    v = [v[0] - a[0] * drag * h, v[1] - (a[1] * drag + GRAVITY) * h, v[2] - a[2] * drag * h];
+    v = [v[0] - (a[0] * drag + a[2] * bend) * h, v[1] - (a[1] * drag + GRAVITY) * h, v[2] - (a[2] * drag - a[0] * bend) * h];
     p = add(p, scale(v, h));
     if (each(t, p, v)) return;
   }

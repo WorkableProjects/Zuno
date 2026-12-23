@@ -44,7 +44,7 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
   host.appendChild(canvas);
   const small = matchMedia("(max-width: 760px)").matches;
   const stage = new FieldStage(canvas, { home: HOME, away: AWAY, seed: 7, timeOfDay: "night", quality: small ? "low" : "auto", onLost: o.onLost });
-  const show = new Ceremony(stage, model, [HOME, AWAY], [{ ...kitOf(HOME.colors, false), crest: HOME }, { ...kitOf(AWAY.colors, true), crest: AWAY }], ["hero-home", "hero-away"]);
+  const show = new Ceremony(stage, model, [HOME, AWAY], [{ ...kitOf(HOME, false), crest: HOME }, { ...kitOf(AWAY, true), crest: AWAY }], ["hero-home", "hero-away"]);
   // The ball lies on the grass short of the crest, laces up.
   const rest: [number, number] = [FIELD.midX - 13, FIELD.midZ + 3];
   const kickoff = new THREE.Group();

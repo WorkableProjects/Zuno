@@ -346,6 +346,12 @@ export function newCustomPlayDraft(unit: PlayUnit, existing: readonly CustomPlay
   return { unit, name, tagline: "", enabled: true, aiEligible: false, pkg: "Nickel", call: "Zone", shell: "Cover 3" };
 }
 
+/** A new play of one kind: a sound, plain one to draw over, named after its kind. */
+export function newPlayOf(unit: PlayUnit, type: { label: string; from: string; use?: SpecialUse }, existing: readonly CustomPlay[] = []): CustomPlayDraft {
+  const d = (type.use ? null : draftFromBuiltIn(type.from, existing)) ?? newCustomPlayDraft(unit, existing, type.use);
+  return { ...d, name: uniqueName(unit, `My ${type.label}`, existing), tagline: "" };
+}
+
 /** Draft from an existing custom play (for editing). */
 export function draftFromCustom(play: CustomPlay): CustomPlayDraft {
   const { id: _id, schema: _s, rev: _r, plan, ...rest } = play;

@@ -29,7 +29,11 @@ export type OffJob =
   /** Take the snap, set up at `depth` yards behind the line, read and throw. `roll` moves the launch point that way. */
   | { do: "pass"; depth: number; roll?: -1 | 1 }
   /** Run through these points, absolute in the play's frame. `sit` stops at the last one instead of running on. `vs` swaps in another path once he sees man or zone (see `readOptions`). */
-  | { do: "route"; pts: Pt[]; sit?: boolean; role?: "primary" | "clear" | "checkdown" | "screen"; delay?: number; vs?: { man?: Pt[]; zone?: Pt[] } }
+  /**
+   * `release` is the shoulder he goes past at the line, `stem` how he runs up to his break, `hot` turns it into a quick slant
+   * when five or more rush, and `chip` has him hit a rusher on his way out.
+   */
+  | { do: "route"; release?: "in" | "out"; stem?: "hard" | "easy"; hot?: boolean; chip?: boolean; pts: Pt[]; sit?: boolean; role?: "primary" | "clear" | "checkdown" | "screen"; delay?: number; vs?: { man?: Pt[]; zone?: Pt[] } }
   /** `pass`: protect. `run`: drive the man in the way toward `to`. `pull`/`lead`: go through `to` first, then hit the first man. */
   | { do: "block"; style: "pass" | "run" | "pull" | "lead" | "screen" | "stalk"; to?: Pt; then?: Pt[] }
   /** Carry the ball (after an exchange, or from the snap) through these points, then read the defense. */
@@ -86,13 +90,17 @@ export interface PlayPlan {
   qb?: QbOrders;
   /** How fast the offense gets to the line for it. */
   tempo?: "hurry" | "normal" | "slow";
+  /** On the first sound, or a long count to freeze the rush. */
+  count?: "first" | "hard";
+  /** The line slides this way in protection, and the back takes the other side. */
+  slide?: -1 | 1;
 }
 
 export type DefRole = "DE" | "DT" | "NT" | "EDGE" | "LB" | "CB" | "NB" | "FS" | "SS";
 export type DefJob =
-  | { do: "rush"; lane: Pt; contain?: boolean; delay?: number }
-  | { do: "man"; on: number; press?: boolean }
-  | { do: "zone"; at: Pt; w: number; h: number; deep?: boolean }
+  | { do: "rush"; lane: Pt; contain?: boolean; delay?: number; /** The move he goes to first. */ move?: "speed" | "power" | "spin" }
+  | { do: "man"; on: number; press?: boolean; /** Which side of the receiver he plays on. */ shade?: "in" | "out" }
+  | { do: "zone"; at: Pt; w: number; h: number; deep?: boolean; /** Watching the quarterback, or the men who come through. */ eyes?: "qb" | "men" }
   | { do: "spy"; on: number };
 export interface DefPlanPlayer {
   role: DefRole;
@@ -107,6 +115,10 @@ export interface DefPlan {
   call: string;
   shell: string;
   players: DefPlanPlayer[];
+  /** Go for the ball instead of the man. */
+  tackle?: "strip";
+  /** What everybody plays first. */
+  keys?: "run" | "pass";
   /** The look a hand-drawn defense was set up against, so it can be moved to fit another one. */
   against?: { formation: string; personnel: string; side: -1 | 1 };
 }

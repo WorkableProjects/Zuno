@@ -7,15 +7,19 @@ import * as THREE from "three";
 import { defaultGear, inkOf, INK, type Gear, type GearColor, type Wear } from "../gmGear";
 import type { PlayLogPlayer } from "../sim/log/playlog";
 import type { TeamLook } from "./playerView";
+import { morph, pieceOf, type Shape } from "./bodyShape";
+import { inkHex, ZONE } from "./uniforms";
 
 /** What each triangle of the model is, for painting. */
 export const Z = { keep: 0, skin: 1, armL: 2, armR: 3, foreL: 4, foreR: 5, handL: 6, handR: 7, sock: 8, shoe: 9, sole: 10, strap: 11, mask: 12, lip: 13 } as const;
 const near = (c: THREE.Vector3, r: number, g: number, b: number) => Math.abs(c.x - r) + Math.abs(c.y - g) + Math.abs(c.z - b) < 0.09;
 /** Reads a zone off the model's own colours and bones. `mesh` is the piece it came from, `bone` the one that moves it most. */
 export function zoneOf(mesh: string, bone: string, c: THREE.Vector3): number {
-  if (mesh.includes("hat")) return near(c, 0.58, 0.54, 0.49) ? Z.mask : near(c, 0.9, 0.92, 0.9) ? Z.strap : Z.keep;
+  if (mesh.includes("hat")) return near(c, 0.58, 0.54, 0.49) ? Z.mask : near(c, 0.9, 0.92, 0.9) ? Z.strap : ZONE.shell;
   if (mesh.includes("feet")) return bone.endsWith("Leg") && c.x > 0.5 ? Z.sock : c.x > 0.12 ? Z.shoe : Z.sole;
-  if (mesh.includes("top") || mesh.includes("bottom")) return Z.keep;
+  if (mesh.includes("bottom")) return ZONE.pants;
+  // The dark lining under the pads stays dark.
+  if (mesh.includes("top")) return c.x < 0.045 && c.y < 0.06 ? Z.keep : ZONE.jersey;
   if (bone.startsWith("Face_Mouth")) return Z.lip;
   if (!near(c, 0.69, 0.43, 0.26)) return Z.keep;
   if (bone === "LeftArm") return Z.armL;
@@ -28,51 +32,12 @@ export function zoneOf(mesh: string, bone: string, c: THREE.Vector3): number {
 }
 
 const on = (v: Gear["gloves"], s: 1 | -1) => v === "both" || v === (s > 0 ? "left" : "right");
-type Paints = Record<GearColor, THREE.Color>;
+export type Paints = Record<GearColor, THREE.Color>;
 /** The club's two colours as the uniform really shows them: away, the jersey is white and the helmet carries the first. */
-function paints(look: TeamLook): Paints {
+export function paintsOf(look: TeamLook): Paints {
   const team: [string, string] = look.colors ?? [look.helmet, look.stripe];
   const out = {} as Paints;
   for (const k of ["team", "second", ...Object.keys(INK)] as GearColor[]) out[k] = new THREE.Color(inkOf(k, team));
-  return out;
-}
-
-/** His own copy of the colours, laid over the shared geometry. */
-export function paintMan(shared: THREE.BufferGeometry, zones: Uint8Array, wear: Wear, look: TeamLook): THREE.BufferGeometry {
-  const g = wear.gear;
-  const ink = paints(look);
-  const skin = new THREE.Color(wear.skin);
-  const lip = skin.clone().multiplyScalar(0.42);
-  const from = shared.getAttribute("color");
-  const to = new Uint16Array(from.count * 3);
-  const c = new THREE.Color();
-  for (let v = 0; v < from.count; v += 3) {
-    const zone = zones[v];
-    let own: THREE.Color | null = null;
-    switch (zone) {
-      case Z.skin: own = skin; break;
-      case Z.lip: own = lip; break;
-      case Z.armL: case Z.foreL: own = on(g.sleeves, 1) ? ink[g.sleeveColor] : skin; break;
-      case Z.armR: case Z.foreR: own = on(g.sleeves, -1) ? ink[g.sleeveColor] : skin; break;
-      case Z.handL: own = on(g.gloves, 1) ? ink[g.gloveColor] : skin; break;
-      case Z.handR: own = on(g.gloves, -1) ? ink[g.gloveColor] : skin; break;
-      case Z.strap: own = ink[g.strapColor]; break;
-      case Z.shoe: own = g.cleats === "taped" ? ink.white : ink[g.cleatColor]; break;
-      case Z.sole: own = ink[g.accent]; break;
-      case Z.sock: own = g.socks === "low" ? skin : g.socks === "stripes" ? ink.white : ink[g.socks]; break;
-      default: break;
-    }
-    for (let k = v; k < v + 3; k++) {
-      if (own) c.copy(own); else c.setRGB(from.getX(k), from.getY(k), from.getZ(k));
-      // Sixteen bits: eight are not enough for dark colours in linear light.
-      to[k * 3] = c.r * 65535;
-      to[k * 3 + 1] = c.g * 65535;
-      to[k * 3 + 2] = c.b * 65535;
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(shared.attributes)) if (name !== "color") out.setAttribute(name, a);
-  out.setAttribute("color", new THREE.BufferAttribute(to, 3, true));
   return out;
 }
 
@@ -126,8 +91,16 @@ class Kit {
     }
     for (const [ring, flip] of [[rings[0], true], [rings[rings.length - 1], false]] as const) for (let s = 2; s < sides; s++) this.tri(b, c, ...(flip ? [ring[0], ring[s], ring[s - 1]] : [ring[0], ring[s - 1], ring[s]]) as P3[]);
   }
-  build(): THREE.BufferGeometry | null {
+  /** `shape` fits all of it to the man: a wristband grows with the wrist. */
+  build(shape?: Shape): THREE.BufferGeometry | null {
     if (!this.pos.length) return null;
+    if (shape) {
+      const q: [number, number, number] = [0, 0, 0];
+      for (let v = 0; v < this.pos.length / 3; v++) {
+        morph(shape, pieceOf(this.bones[this.bone[v * 4]]), this.pos[v * 3], this.pos[v * 3 + 1], this.pos[v * 3 + 2], q);
+        [this.pos[v * 3], this.pos[v * 3 + 1], this.pos[v * 3 + 2]] = q;
+      }
+    }
     const g = new THREE.BufferGeometry();
     const n = this.pos.length / 3;
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
@@ -143,15 +116,16 @@ class Kit {
 const front = (deg: number, y: number, out = 0): P3 => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * (0.134 + out), y, 0.045 + Math.cos(a) * (0.135 + out)]; };
 const arc = (y: number, wide: number, dip = 0): P3[] => Array.from({ length: 9 }, (_, i) => { const d = -wide + (i * wide) / 4; return front(d, y - dip * Math.cos((d / wide) * Math.PI * 0.5)); });
 /** How thick the forearm is, by how far out along the arm. */
-const fore = (x: number) => 0.079 - Math.max(0, x - 0.52) * 0.17;
+const fore = (x: number) => 0.0835 - Math.max(0, x - 0.52) * 0.15;
 
 /** Everything he wears that the model does not have. */
-export function addOns(wear: Wear, look: TeamLook, bones: string[]): THREE.BufferGeometry | null {
+export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shape): THREE.BufferGeometry | null {
   const g = wear.gear;
-  const ink = paints(look);
+  const ink = paintsOf(look);
   const kit = new Kit(bones);
   const black = ink.black;
-  const bar = ink[g.maskColor];
+  // A club has its own facemask color, and most men leave it alone.
+  const bar = g.maskColor === "team" && look.uni ? new THREE.Color(inkHex(look.uni.mask, look.colors!)) : ink[g.maskColor];
   const thick = 0.0062;
   const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.519, 1.56], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
   const rows = bars[g.mask];
@@ -182,7 +156,7 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[]): THREE.Buffe
 
   for (const s of [1, -1] as const) {
     const L = s > 0 ? "Left" : "Right";
-    const round = (c: THREE.Color, a: number, b: number, more = 0.004) => kit.tube(`${L}ForeArm`, c, [[s * a, 1.343, 0], [s * b, 1.343, 0]], [fore(a) + more, fore(b) + more], 10);
+    const round = (c: THREE.Color, a: number, b: number, more = 0.006) => kit.tube(`${L}ForeArm`, c, [[s * a, 1.343, 0], [s * b, 1.343, 0]], [fore(a) + more, fore(b) + more], 10);
     if (on(g.elbow, s)) { round(ink[g.elbowColor], 0.488, 0.572, 0.009); kit.box(`${L}ForeArm`, ink[g.elbowColor], [s * 0.512, 1.343, -0.079], [0.032, 0.04, 0.014]); }
     if (g.wrist === "band") round(ink[g.wristColor], 0.642, 0.686, 0.008);
     if (g.wrist === "tape") round(ink[g.wristColor], 0.652, 0.697);
@@ -228,7 +202,7 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[]): THREE.Buffe
     kit.quad("Spine", black, [-0.085, 0.965, -0.186], [0.085, 0.965, -0.186], [0.085, 0.965, -0.16], [-0.085, 0.965, -0.16]);
   }
   if (g.handwarmer) kit.tube("Hips", black, [[-0.125, 0.985, 0.17], [-0.09, 0.985, 0.2], [0.09, 0.985, 0.2], [0.125, 0.985, 0.17]], [0.045, 0.058, 0.058, 0.045], 8);
-  return kit.build();
+  return kit.build(shape);
 }
 
 // ---------------------------------------------------------------------------

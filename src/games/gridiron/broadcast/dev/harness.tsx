@@ -36,6 +36,7 @@ import { matchupColors } from "../situation";
 import { conditions, getTheme, type ThemeId } from "../themes";
 import { type View } from "../view";
 import { watch } from "./watch";
+import { wardrobe } from "./wardrobe";
 
 function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   const [n, set] = useState(0);
@@ -59,7 +60,10 @@ window.__at = (ms) => {
   }
 };
 
-if (q.has("gear")) {
+if (q.has("wardrobe")) {
+  // Every uniform, or a row of builds: ?wardrobe=home|away|bodies&from=0&n=8&turn=0.5
+  void wardrobe(root, q);
+} else if (q.has("gear")) {
   // One player's gear: ?gear=<index on the roster>
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
   root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app" style={{ padding: 16 }}><Again><GearTab p={p} canEdit /></Again></div></Ctx.Provider>);

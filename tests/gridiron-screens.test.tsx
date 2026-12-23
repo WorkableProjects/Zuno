@@ -158,7 +158,7 @@ describe("the same screens through a whole year", () => {
 describe("playbook library", () => {
   it("shows built-in plays, filters and the route-drawing note", () => {
     const html = render(Playbook);
-    for (const t of ["Playbook library", "Search", "Category", "Formation", "Personnel", "New offense play", "Copy to custom", "draw your own routes"]) expect(html).toContain(t);
+    for (const t of ["Playbook library", "Search", "Category", "Formation", "Personnel", "New play", "Copy to custom", "draw your own routes"]) expect(html).toContain(t);
   });
   it("lists saved custom plays with edit, duplicate and delete", () => {
     const c = make();

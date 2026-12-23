@@ -112,7 +112,8 @@ export function defaultGear(p: Pick<Player, "id" | "pos" | "persona">): Gear {
   const match = (w = 0.55): GearColor => (r() < w ? theme : main());
   return {
     mask: kicker ? odds(["kicker", 3], ["two", 1]) : big ? odds(["cage", 5], ["bull", 3], ["standard", 1]) : front ? odds(["cage", 4], ["standard", 3], ["bull", 1]) : qb ? odds(["two", 4], ["standard", 3]) : odds(["standard", 4], ["two", 4], ["cage", 0.6]),
-    maskColor: odds<GearColor>(["team", 4], ["second", 2], ["white", 2.4], ["black", 2.4], ["silver", 1.6]),
+    // The whole club wears one color: his own only if somebody chooses it.
+    maskColor: (r(), "team"),
     visor: kicker ? "none" : r() < (qb ? 0.1 : big ? 0.06 : front ? 0.24 : 0.46) * (0.6 + 0.4 * flash) ? odds(["clear", 5], ["smoke", 3.4], ["black", 1.6 * flash], ["ice", 0.7 * flash], ["gold", 0.6 * flash], ["rose", 0.4 * flash], ["team", 0.6 * flash]) : "none",
     mouth: kicker ? "none" : odds(["guard", 5], ["hanging", qb ? 2.4 : 2], ["none", 2.4], ["lip", fast ? 1.6 * flash : 0.3], ["fangs", 0.35 * flash]),
     mouthColor: r() < 0.4 ? "white" : match(0.4),
@@ -163,7 +164,7 @@ export function setGear(p: Player, change: Partial<Gear>) {
 export const randomGear = (p: Player, seed: number): Gear => defaultGear({ id: hashSeed("outfit", p.id, seed), pos: p.pos, persona: seed % 3 ? p.persona : ["Showman"] });
 
 /** Everything the field needs to draw one man. Plain data: it goes along with the film. */
-export interface Wear { gear: Gear; skin: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string }
+export interface Wear { /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string }
 export function wearOf(p: Player, cold = false): Wear {
   const gear = gearOf(p);
   // On a snowy day most men cover up, unless their coach has said what they wear.
@@ -174,6 +175,6 @@ export function wearOf(p: Player, cold = false): Wear {
   }
   const face = faceOf(p);
   const hair = face.hair === "locs" || face.hair === "long" ? face.hairColor : null;
-  return { gear, skin: skinOf(p), hair, key: `${p.id}-${hashSeed(JSON.stringify(gear)).toString(36)}` };
+  return { gear, skin: skinOf(p), name: p.last, hair, key: `${p.id}-${hashSeed(JSON.stringify(gear)).toString(36)}` };
 }
 export const bodyOfMan = (p: Player) => ({ num: p.num, heightIn: heightOf(p), weightLb: weightOf(p), wear: wearOf(p) });

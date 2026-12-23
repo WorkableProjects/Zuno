@@ -101,6 +101,11 @@
 .gp-form.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .gp-form label { display: grid; gap: 4px; font-size: 13px; color: var(--dim); min-width: 0; }
 .gp-form .gp-check, .gp fieldset .gp-check, .gp-lib .gp-check { display: flex; align-items: center; gap: 9px; min-height: 34px; font-size: 14.5px; color: var(--chalk); }
+.gp-kick { display: grid; gap: 10px; }
+.gp-kick svg { display: block; width: 100%; background: var(--ink); } .gp-kick text { fill: var(--dim); font: 500 3.4px/1 var(--gp-font); font-variant-numeric: tabular-nums; }
+.gp-kick-turf { fill: none; stroke: var(--dim); stroke-width: 0.35; } .gp-kick-arc { fill: none; stroke: #FAD63C; stroke-width: 0.9; stroke-linecap: round; stroke-linejoin: round; } .gp-kick-land { fill: #FAD63C; }
+.gp-kick dl { display: flex; gap: 18px; margin: 0; } .gp-kick dt { font-size: 13px; color: var(--dim); } .gp-kick dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gp-kick-short { margin: 0; font-size: 14px; color: var(--chalk); border-left: 3px solid #FAD63C; padding-left: 9px; }
 .gp-range { display: flex; align-items: center; gap: 10px; } .gp-range input { flex: 1; min-width: 0; accent-color: var(--plate); } .gp-range b { min-width: 44px; color: var(--chalk); font-variant-numeric: tabular-nums; }
 .gp-reads { width: 100%; margin: 0 0 4px; padding: 0; list-style: none; display: grid; gap: 3px; }
 .gp-reads li { display: grid; grid-template-columns: 24px minmax(0, 1fr) repeat(3, 38px); align-items: center; min-height: 40px; background: #1b211d; padding-left: 10px; font-size: 15px; }

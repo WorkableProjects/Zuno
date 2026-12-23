@@ -41,6 +41,7 @@ function offJob(v: unknown): OffJob | null {
   const zone = isRec(v.vs) ? pts(v.vs.zone) : [];
   return {
     do: "route", pts: p, ...(v.sit === true ? { sit: true } : {}), ...(role ? { role } : {}), ...(typeof v.delay === "number" ? { delay: num(v.delay, 0, 3, 0) } : {}),
+    ...(v.release === "in" || v.release === "out" ? { release: v.release } : {}), ...(v.stem === "hard" || v.stem === "easy" ? { stem: v.stem } : {}), ...(v.hot === true ? { hot: true } : {}), ...(v.chip === true ? { chip: true } : {}),
     ...(man.length || zone.length ? { vs: { ...(man.length ? { man } : {}), ...(zone.length ? { zone } : {}) } } : {}),
   };
 }
@@ -82,20 +83,20 @@ export function readPlan(v: unknown): PlayPlan | null {
   return {
     id: text(v.id, 64, "play"), name: text(v.name, 40, "Play"), formation: text(v.formation, 20, "Shotgun"), personnel, kind, players, exchanges,
     snapTo: idx(v.snapTo) ?? 0, passer: v.passer === null ? null : idx(v.passer), reads: [...new Set(v.reads.map(idx).filter((i): i is number => i !== null))],
-    timing: num(v.timing, 0, 5, 1.8), ...(typeof v.trick === "number" ? { trick: num(v.trick, 0, 1, 0.5) } : {}), side: sideOf(v.side), ...(tempo && tempo !== "normal" ? { tempo } : {}), ...(readOrders(v.qb) ? { qb: readOrders(v.qb)! } : {}),
+    timing: num(v.timing, 0, 5, 1.8), ...(typeof v.trick === "number" ? { trick: num(v.trick, 0, 1, 0.5) } : {}), side: sideOf(v.side), ...(tempo && tempo !== "normal" ? { tempo } : {}), ...(v.count === "first" || v.count === "hard" ? { count: v.count } : {}), ...(v.slide === 1 || v.slide === -1 ? { slide: v.slide } : {}), ...(readOrders(v.qb) ? { qb: readOrders(v.qb)! } : {}),
   };
 }
 
 function defJob(v: unknown): DefJob | null {
   if (!isRec(v)) return null;
-  if (v.do === "rush") return { do: "rush", lane: pt(v.lane) ?? { x: 0, y: -2 }, ...(v.contain === true ? { contain: true } : {}), ...(typeof v.delay === "number" ? { delay: num(v.delay, 0, 3, 0) } : {}) };
+  if (v.do === "rush") return { do: "rush", lane: pt(v.lane) ?? { x: 0, y: -2 }, ...(v.contain === true ? { contain: true } : {}), ...(typeof v.delay === "number" ? { delay: num(v.delay, 0, 3, 0) } : {}), ...(v.move === "speed" || v.move === "power" || v.move === "spin" ? { move: v.move } : {}) };
   if (v.do === "zone") {
     const at = pt(v.at);
-    return at && { do: "zone", at, w: num(v.w, 3, 53, 9), h: num(v.h, 3, 40, 8), ...(v.deep === true ? { deep: true } : {}) };
+    return at && { do: "zone", at, w: num(v.w, 3, 53, 9), h: num(v.h, 3, 40, 8), ...(v.deep === true ? { deep: true } : {}), ...(v.eyes === "qb" || v.eyes === "men" ? { eyes: v.eyes } : {}) };
   }
   const on = idx(v.on);
   if (on === null) return null;
-  if (v.do === "man") return { do: "man", on, ...(v.press === true ? { press: true } : {}) };
+  if (v.do === "man") return { do: "man", on, ...(v.press === true ? { press: true } : {}), ...(v.shade === "in" || v.shade === "out" ? { shade: v.shade } : {}) };
   return v.do === "spy" ? { do: "spy", on } : null;
 }
 
@@ -112,7 +113,7 @@ export function readDefPlan(v: unknown): DefPlan | null {
     players.push({ role, at, ...(show ? { show } : {}), job });
   }
   const a = isRec(v.against) && /^\d\d$/.test(text(v.against.personnel, 2)) ? { against: { formation: text(v.against.formation, 20, "Shotgun"), personnel: text(v.against.personnel, 2), side: sideOf(v.against.side) } } : {};
-  return { name: text(v.name, 40, "Defense"), pkg: text(v.pkg, 12), call: text(v.call, 12), shell: text(v.shell, 12), players, ...a };
+  return { name: text(v.name, 40, "Defense"), pkg: text(v.pkg, 12), call: text(v.call, 12), shell: text(v.shell, 12), players, ...(v.tackle === "strip" ? { tackle: "strip" as const } : {}), ...(v.keys === "run" || v.keys === "pass" ? { keys: v.keys } : {}), ...a };
 }
 
 /** Who ends up with the ball if nothing goes wrong: the first read on a pass, the last man handed it on a run. */

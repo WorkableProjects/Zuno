@@ -2,6 +2,7 @@
 import { memo, useId, useMemo } from "react";
 import { BASE, kicks, manMark, placed, specialText, type SpecialPlan, type SpecialUse } from "../sim/plan/special";
 import type { Pt } from "../sim/plan/types";
+import { kickTrack } from "../sim/play/flight";
 import type { ArtLine, ArtModel, Frame } from "./art";
 import { Football, Lines, PASS, path, RUN, Turf, viewBox, type OnField } from "./PlayArt";
 
@@ -55,8 +56,10 @@ export function specialModel(p: SpecialPlan): ArtModel {
 }
 
 /** Where the kick is aimed, as far as the picture reaches. */
-export function KickPath({ p, f }: { p: SpecialPlan; f: Frame }) {
+export function KickPath({ p, f, pow }: { p: SpecialPlan; f: Frame; pow?: number }) {
+  const track = useMemo(() => (p.aim?.to ? kickTrack(p, pow) : null), [p, pow]);
   if (!kicks(p.use) || p.fake) return null;
+  if (track) return <path d={path(track.pts)} fill="none" stroke="#FAD63C" strokeWidth={0.34} strokeDasharray="1.3 0.7" strokeLinecap="round" data-kick="drawn" />;
   const from: Pt = placed(p.use) ? { x: 0, y: -7 } : p.use === "kickoff" ? { x: 0, y: 0 } : { x: p.players[0].at.x, y: p.players[0].at.y + 2.4 };
   const kind = p.aim?.kind ?? "deep";
   const way = p.aim?.way ?? 0;

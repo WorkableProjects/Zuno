@@ -6,6 +6,7 @@ import { track } from "../physics/scenes";
 import { YARD } from "../physics/units";
 import type { JoltModule } from "../physics/world";
 import type { FoulName } from "../rules/fouls";
+import { bendOf, broadOf, drawnKick, launch, legSpeed } from "./flight";
 import { buildKick, type KickPlans } from "../plan/kicks";
 import type { Pt } from "../plan/types";
 import { FIELD_W, flat, Football, xz, YDS, type KickKind, type PlayInput } from "./football";
@@ -84,6 +85,12 @@ export class Kick extends Football {
     if (this.placed && i === 10) return this.holder(me);
     const job = this.sp.kick.players[i].job;
     if (job.do === "cover" && this.kind === "punt" && this.since > 0.05) return this.around(i, this.down(i, me) ?? this.toward(me, [me.com[0] + 5, 0, me.com[2]], me.topSpeed));
+    // Gone before the ball is: a head start down the field, and one man fewer in front of the punter.
+    if (this.kind === "punt" && job.do === "protect" && job.early && this.since > 0.75) {
+      const l = this.latches.find((x) => x.by === i);
+      if (l) this.unlatch(l, 3);
+      return this.around(i, this.toward(me, [me.com[0] + 6, 0, me.com[2]], me.topSpeed));
+    }
     return this.protect(i, me);
   }
 
@@ -175,7 +182,23 @@ export class Kick extends Football {
     let vel: V3;
     let spin: V3;
     let at: V3 = add(this.from, [0.1, 0.12, 0]);
-    if (this.kind === "punt") {
+    let bend = 0;
+    const drawn = aim.to && (this.kind === "punt" || this.kind === "kickoff") ? drawnKick(this.sp.kick) : null;
+    if (drawn) {
+      const use = this.kind as "punt" | "kickoff";
+      if (use === "punt") at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
+      // The spot he was shown, unless that is out of the back: then the last few yards of the field.
+      const down = use === "punt" ? Math.min(this.inp.los + drawn.to.y, Math.abs(drawn.to.x) > 23.5 ? 99 : 96) : this.inp.los + drawn.to.y;
+      const spot: V3 = [(10 + Math.max(this.inp.los + 8, down)) * YARD, 0, FIELD_W / 2 + drawn.to.x * YARD];
+      // The more he asks of the ball, the more there is to get wrong. He plays most of the wind.
+      const hard = err * (1 + 0.45 * Math.abs(drawn.curve) + 0.012 * Math.max(0, Math.abs(drawn.loft - 48) - 8));
+      const l = launch(at, spot, drawn.loft + this.noise() * 1.6 * hard, drawn.curve, legSpeed[use](pow) * p, broadOf(use), scale(w.wind, 0.6 + 0.3 * acc));
+      const off = this.noise() * 0.07 * hard;
+      const v = scale(l.vel, 1 + this.noise() * 0.035 * hard);
+      vel = [v[0] - v[2] * off, v[1], v[2] + v[0] * off];
+      spin = use === "punt" ? scale(norm(vel), 45) : [0, 0, -16];
+      bend = bendOf(drawn.curve) * (1 + this.noise() * 0.18 * hard);
+    } else if (this.kind === "punt") {
       at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
       const speed = (21.4 + 4.6 * pow) * p * (1 + this.noise() * 0.045 * err);
       // Closer to the goal line he takes something off and hangs it higher.
@@ -230,7 +253,7 @@ export class Kick extends Football {
     }
     this.w.ignore(this.ball.body, 0);
     this.ball.pos = at;
-    this.ball.release(vel, spin, "air", this.kind === "punt" ? noseTo(vel) : noseTo([0.2, 1, 0]));
+    this.ball.release(vel, spin, "air", this.kind === "punt" ? noseTo(vel) : noseTo([0.2, 1, 0]), bend);
     this.w.ignore(this.ball.body, 0);
     this.kicked = this.t;
     this.forward = false;
@@ -248,7 +271,7 @@ export class Kick extends Football {
       this.land = p;
       this.landT = t;
       return p[1] < 1.2 && t > 0.3;
-    });
+    }, undefined, this.ball.bend);
     if (this.land && this.backs.length > 1 && this.fielded < 0) {
       const at = this.land;
       this.returnMan = this.backs.reduce((a, b) => (xz(this.players[b].com, at) < xz(this.players[a].com, at) - (b === this.returnMan ? 0 : 2) ? b : a), this.returnMan);
@@ -281,7 +304,7 @@ export class Kick extends Football {
     if (path && xz(this.land, me.com) > 9) return this.around(i, path);
     const lane = ((job.do === "cover" || job.do === "protect") && job.lane !== undefined ? job.lane : this.inp.plan.players[i].at.x * 0.45) * YARD;
     const left = this.land[0] - me.com[0];
-    return this.around(i, this.toward(me, [this.land[0] - 1.5, 0, this.land[2] + lane * clamp(left / 25, 0, 1)], me.topSpeed));
+    return this.around(i, this.toward(me, [this.land[0] - 1.5, 0, this.land[2] + lane * clamp(left / 25, job.do === "cover" && job.contain ? 0.55 : 0, 1)], me.topSpeed));
   }
 
   protected defense(i: number, me: PlayerBody): Intent {
@@ -606,7 +629,7 @@ export class Kick extends Football {
       this.touchedBy = this.returnMan;
       k.returner = this.returnMan;
       this.log("catch", this.returnMan);
-      if (this.kind === "punt" && gap < 5.2 * YARD) {
+      if (this.kind === "punt" && gap < (this.sp.ret.field === "fair" ? 15 : this.sp.ret.field === "run" ? 1.6 : 5.2) * YARD) {
         k.fair = true;
         this.log("faircatch", this.returnMan);
         this.finish("dead", this.ball.pos);

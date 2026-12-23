@@ -215,14 +215,25 @@ export function stageOf(s: Situation, win: boolean, extra: Partial<Stage> = {}):
 }
 const isWinTime = (s: Situation) => s.quarter >= 4 || s.down >= 4;
 
-/** Clock that runs off before the next snap. */
-export function runoffFor(s: Situation, tempo = 50): number {
-  const late = s.quarter >= 4 || (s.quarter === 2 && s.clock < 120);
-  if (late && s.scoreDiff < 0) return 13;
-  if ((s.quarter === 2 || s.quarter >= 4) && s.clock < 120 && s.scoreDiff <= 0) return 16;
-  if (s.quarter === 2 && s.clock < 120) return 16;
-  if (s.quarter >= 4 && s.scoreDiff > 0 && s.clock < 420) return 40;
-  return Math.round(41 - (tempo - 50) / 5);
+/** How fast an offense goes between snaps. */
+export type Pace = "hurry" | "normal" | "chew";
+/** What a coach does with the clock when nobody tells him otherwise. */
+export function paceFor(s: Situation): Pace {
+  const half = s.quarter === 2 || s.quarter >= 4;
+  if (half && s.clock < 120 && (s.quarter === 2 || s.scoreDiff <= 0)) return "hurry";
+  // Behind in the fourth: the further behind, the sooner it starts.
+  if (s.quarter >= 4 && s.scoreDiff < 0 && (s.scoreDiff <= -9 || s.clock < 330)) return "hurry";
+  if (s.quarter === 3 && s.scoreDiff <= -20) return "hurry";
+  if (s.quarter >= 4 && s.scoreDiff > 0 && s.clock < (s.scoreDiff >= 9 ? 900 : 420)) return "chew";
+  return "normal";
+}
+/** Clock that runs off before the next snap. The play clock is 40 seconds, so it is never more than that. */
+export function runoffFor(s: Situation, tempo = 50, pace: Pace = paceFor(s)): number {
+  if (pace === "hurry") return s.scoreDiff < 0 || s.clock < 60 ? 13 : 16;
+  if (pace === "chew") return 40;
+  const usual = 37 - (tempo - 50) / 5;
+  // Behind, but with time: up to the line a little sooner.
+  return Math.round(Math.min(39, Math.max(27, s.quarter >= 4 && s.scoreDiff < 0 ? usual - 7 : usual)));
 }
 
 function schemeWeight(p: OffPlayDef, scheme: OffScheme): number {

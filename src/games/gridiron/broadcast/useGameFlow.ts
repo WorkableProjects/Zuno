@@ -2,6 +2,8 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import type { PlayPlan } from "../sim/plan/types";
+import type { Pace } from "../sim/brain/coach";
 import type { News } from "../field3d/sideline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportEvent } from "../../../lib/achievements";
@@ -53,6 +55,11 @@ export type SkipTo = "drive" | "quarter" | "end";
 export type PlayCall = { id: string; name: string; call: ReturnType<typeof offCallFor> };
 export const PLAY_CLOCK = 25;
 
+/** The tempo drawn into one of your own plays, when it has one. */
+const drawnPace = (play?: PlayCall): Pace | undefined => {
+  const t = play && "plan" in play.call ? (play.call as { plan?: PlayPlan }).plan?.tempo : undefined;
+  return t === "hurry" ? "hurry" : t === "slow" ? "chew" : undefined;
+};
 const cloneTeam = (t: Team): Team => ({ ...t, plan: { ...t.plan } });
 /** Every play comes from this one call into the engine. Custom and built-in plays take the same route; the AI never receives a custom play. */
 const resolve = (g: GameState, input: StepInput, play?: PlayCall): PlayRecord | null => (play ? runPlay(g, { id: play.id, name: play.name, call: play.call }, input) : step(g, input));
@@ -142,6 +149,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [clockOn, setClockOn] = useState(true);
   /** What you have told your quarterback. It holds until you change it. */
   const [orders, setOrders] = useState<QbOrders>({});
+  /** How fast your offense goes between snaps. Null leaves it to the staff. */
+  const [tempo, setTempo] = useState<Pace | null>(null);
   /** The move a player has just made, for the callout over the field. */
   const [moved, setMoved] = useState<{ key: number; word: string; num: number; name: string; side: 0 | 1 } | null>(null);
   const [halftimeOpen, setHalftimeOpen] = useState(false);
@@ -325,14 +334,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
    */
   const runStep = (given: StepInput = {}, play?: PlayCall) => {
     if (busy.current) return;
-    const input: StepInput = coaching && !staffCalls && g.poss === userSide && g.phase === "play" && Object.keys(orders).length ? { ...given, qb: orders } : given;
+    const mineNow = coaching && !staffCalls && g.poss === userSide && g.phase === "play";
+    const input: StepInput = mineNow ? { ...given, ...(Object.keys(orders).length ? { qb: orders } : {}), ...(tempo ?? drawnPace(play) ? { pace: tempo ?? drawnPace(play) } : {}) } : given;
     timeoutRef.current = false;
     setTimeoutArmed(false);
     const ahead = { review: g.review, flags: g.challenges[0] + g.challenges[1], spots: g.timeouts[0] + g.timeouts[1], log: g.log.length };
     if (!physics || physics.room.broken) return present(resolve(g, input, play), ahead);
     busy.current = true;
     setStatus("working");
-    if (!ahead.review) setCaption(g.phase === "play" ? "Coming to the line" : "Lining up");
+    if (!ahead.review) setCaption(g.phase === "play" ? (input.pace === "hurry" ? "No huddle" : "Coming to the line") : "Lining up");
     const mine = turn.current;
     void physicsPlay(g, input, play, options(), physics.ahead, () => !gone.current && turn.current === mine).then((snap) => {
       if (!snap || turn.current !== mine) return;
@@ -958,6 +968,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       home, away, weather, time: timeOfDay, camera: replaying ? replayCamera : auto || reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
       situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
+      stars: settings.stars,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
       covered: 122, minutes: atSeconds(seen) / 60, cheer, news,
@@ -1014,7 +1025,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     replaying, hasReplay, time, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
-    clock, clockOn, setClockOn, orders, setOrders, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
+    clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,

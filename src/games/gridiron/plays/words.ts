@@ -82,8 +82,8 @@ export function defName(plan: DefPlan, i: number): string {
 }
 export function defJobText(plan: DefPlan, i: number, off?: PlayPlan): string {
   const j = plan.players[i].job;
-  if (j.do === "rush") return j.contain ? "Rushes and keeps the edge" : "Rushes";
-  if (j.do === "man") return `Covers the ${off ? spotName(off, j.on).toLowerCase() : "receiver"}${j.press ? ", pressed" : ""}`;
+  if (j.do === "rush") return `${j.delay && j.delay >= 0.4 ? "Waits, then rushes" : "Rushes"}${j.contain ? " and keeps the edge" : ""}`;
+  if (j.do === "man") return `Covers the ${off ? spotName(off, j.on).toLowerCase() : "receiver"}${j.press ? ", pressed" : ""}${j.shade ? `, ${j.shade}side` : ""}`;
   if (j.do === "spy") return `Spies the ${off ? spotName(off, j.on).toLowerCase() : "quarterback"}`;
   return j.deep ? "Deep zone" : "Underneath zone";
 }

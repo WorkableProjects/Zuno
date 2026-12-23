@@ -1,4 +1,5 @@
 /** Special teams calls: which play each staff sends out, and what a play is worth when nobody watches it. */
+import { kickTrack } from "./sim/play/flight";
 import { hashSeed, mulberry32 } from "./gmRandom";
 import type { OffCall, PlayOutcome, SpecialCall } from "./gmTypes";
 import { describePlan } from "./plays/planData";
@@ -118,6 +119,21 @@ export function kickEdge(kick: SpecialPlan, ret: SpecialPlan): { yards: number; 
   const [k, r] = [leanOf(kick), leanOf(ret)];
   const aim = kick.aim?.kind ?? "deep";
   const way = kick.aim?.way ? 1 : 0;
+  if (kick.aim?.to) {
+    // Drawn by hand: compare it with the usual one of its kind, in distance and time in the air.
+    const t = kickTrack(kick)!;
+    const usual = kickTrack({ use: kick.use })!;
+    const wide = Math.min(1, Math.abs(t.land.x) / 15);
+    const late = t.hang - usual.hang;
+    return {
+      yards: Math.max(-26, Math.min(3, t.land.y - usual.land.y)) - 0.25 * Math.max(0, r.rush),
+      back: -4.5 * late - 1.6 * wide - 0.8 * Math.abs(kick.aim.curve ?? 0) - 0.7 * k.cover + 0.45 * r.wall + (ret.swap ? -1.5 : 0),
+      spread: ret.swap ? 5 : r.wall > 2 ? 1.5 : 0,
+      fair: Math.max(-0.2, Math.min(0.5, 0.45 * late)) + 0.03 * Math.max(0, r.rush),
+      blocked: Math.max(0, r.rush) * 0.009 * (k.protect < 0 ? 1.8 : k.protect > 0 ? 0.4 : 1) + (kick.use === "punt" && (kick.aim.loft ?? 48) < 30 ? 0.01 : 0),
+      make: 0, short: kick.use === "kickoff" && t.land.y < 63,
+    };
+  }
   return {
     yards: (aim === "high" ? -7 : 0) + (kick.use === "punt" ? -2 * way : aim === "squib" ? -17 : aim === "short" ? -6 : -3 * way) - 0.25 * Math.max(0, r.rush),
     back: (aim === "high" ? -5 : aim === "squib" ? -9 : 0) - 1.6 * way - 0.7 * k.cover + 0.45 * r.wall + (ret.swap ? -1.5 : 0),

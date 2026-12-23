@@ -9,6 +9,7 @@ import { bestAngle, cut, shotAt, trackOf, type CameraKind, type Preset, type Sho
 import ballUrl from "./models/american-football.glb?url";
 import playerUrl from "./models/gridiron-player.glb?url";
 import type { Wear } from "../gmGear";
+import { AbilityMarks } from "./abilityMarks";
 import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
 import type { FieldStage } from "./stage";
@@ -63,7 +64,7 @@ export class FilmPlayer {
     b.traverse((o) => (o.castShadow = true));
     this.ball.add(b);
     this.ball.visible = false;
-    stage.add(this.ball, this.lines.group);
+    stage.add(this.ball, this.lines.group, this.abilities.group);
   }
 
   load(film: Film, routes: boolean) {
@@ -95,6 +96,7 @@ export class FilmPlayer {
     });
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
+    this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
     if (this.pool.size > 90) this.trim();
     this.pose(0);
   }
@@ -111,6 +113,7 @@ export class FilmPlayer {
     for (const v of this.views) v.group.visible = on;
     this.ball.visible = on && this.film !== null;
     this.lines.group.visible = on;
+    this.abilities.group.visible = on && this.stars;
   }
 
   pose(t: number) {
@@ -128,7 +131,15 @@ export class FilmPlayer {
     const o = size - PART_FLOATS;
     this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.ballPose.pose(this.ball.quaternion, log, i, u);
+    this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, log.holder[i] ?? -1, performance.now() / 1000);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
+  }
+  /** Rings and badges for players with abilities. */
+  private abilities = new AbilityMarks();
+  private stars = true;
+  showStars(on: boolean) {
+    this.stars = on;
+    this.abilities.group.visible = on && this.lines.group.visible;
   }
   get ballAt() {
     return this.ball.position;
@@ -145,12 +156,14 @@ export class FilmPlayer {
     }
     const kind = c.kind as CameraKind;
     // Long kicks: high enough to see it come down.
-    if (kind === "behind" && this.film && ["punt", "kickoff"].includes(this.film.plan?.id ?? "")) return cut([{ at: 0, kind: "kickoff" }, { at: this.length + 1, kind: "behind" }], k, this.t, aspect, c.bottom);
+    if (kind === "behind" && this.film && /^(Punt|Kickoff)$/.test(this.film.plan?.formation ?? "") && !this.film.plan?.trick) return cut([{ at: 0, kind: "kickoff" }, { at: this.length + 1, kind: "behind" }], k, this.t, aspect, c.bottom);
     return shotAt(kind, k, this.t, { aspect, preset: c.preset, bottom: c.bottom, yaw: c.yaw, pitch: c.pitch, zoom: c.zoom });
   }
   dispose() {
     this.lines.clear();
     for (const v of this.pool.values()) this.stage.remove(v.group);
+    this.stage.remove(this.abilities.group);
+    this.abilities.dispose();
     this.stage.remove(this.ball);
     this.pool.clear();
     this.views = [];

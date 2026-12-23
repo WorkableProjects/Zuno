@@ -6,14 +6,17 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { CENTRE, girthOf, P, PADS, PART_COUNT, partShapes, scaleOf } from "../sim/physics/body";
+import { CENTRE, P, PART_COUNT, partShapes, scaleOf } from "../sim/physics/body";
 import { PART_FLOATS, type PlayLogPlayer } from "../sim/log/playlog";
-import { LB } from "../sim/physics/units";
 import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
+import { morph, shapeOf, type Shape } from "./bodyShape";
+import { platePicture, plateTexture } from "./numbers";
+import { clothOf, dress, suitOf, zoned, type Suit } from "./suit";
+import { inkHex, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
 import type { Wear } from "../gmGear";
-import { addOns, paintMan, visorGeometry, visorMaterial, wearFor, Z, zoneOf } from "./gear3d";
+import { addOns, visorGeometry, visorMaterial, wearFor, Z } from "./gear3d";
 
 const BONE_PART: Record<string, number> = {
   Hips: P.pelvis, Spine: P.spine, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.chest, RightShoulder: P.chest, Neck: P.head, Head: P.head,
@@ -31,43 +34,11 @@ export interface TeamLook {
   /** The club's own two colours, for gear. */
   colors?: [string, string];
   away?: boolean;
+  /** The club's design, and the kit it is wearing today. */
+  uni?: Uniform;
+  kit?: Kit;
   /** Whose logo goes on the helmet. */
   crest?: StadiumTeam;
-}
-
-/** The model's own colours (linear), and which part of the uniform each one is. */
-const SOURCE: Array<[Exclude<keyof TeamLook, "crest" | "colors" | "away">, number, number, number]> = [
-  ["jersey", 0.061, 0.141, 0.323], ["pants", 0.072, 0.168, 0.386], ["stripe", 0.491, 0.034, 0.051],
-];
-/** On the helmet mesh, the grey is the shell. The same grey on the feet is just the sole. */
-const HELMET: typeof SOURCE = [["helmet", 0.18, 0.17, 0.17]];
-
-const tinted = new Map<string, THREE.BufferGeometry>();
-function tint(geo: THREE.BufferGeometry, look: TeamLook, key: string, mesh: string): THREE.BufferGeometry {
-  const helmet = mesh.includes("hat");
-  // The model has a number printed on the shirt. Blend it in; every player gets his own.
-  const paint: TeamLook = mesh.includes("top") ? { ...look, stripe: look.jersey } : look;
-  const id = `${geo.uuid}-${key}`;
-  const seen = tinted.get(id);
-  if (seen) return seen;
-  const out = geo.clone();
-  const from = geo.getAttribute("color");
-  const to = new Float32Array(from.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < from.count; i++) {
-    const r = from.getX(i);
-    const g = from.getY(i);
-    const b = from.getZ(i);
-    c.setRGB(r, g, b);
-    for (const [part, x, y, z] of helmet ? [...SOURCE, ...HELMET] : SOURCE) {
-      const size = Math.max(x, y, z);
-      if (Math.abs(r - x) + Math.abs(g - y) + Math.abs(b - z) < 0.06 + size * 0.02) c.set(paint[part]);
-    }
-    to.set([c.r, c.g, c.b], i * 3);
-  }
-  out.setAttribute("color", new THREE.BufferAttribute(to, 3));
-  tinted.set(id, out);
-  return out;
 }
 
 /** The model has mittens. These are the bones of the fingers that replace them, after the skeleton's own. */
@@ -145,21 +116,7 @@ function withHands(g: THREE.BufferGeometry, names: string[]): THREE.BufferGeomet
 }
 
 /** The model comes as body, helmet, shirt, trousers and shoes on one skeleton. One mesh draws five times faster. */
-interface Dressed { geo: THREE.BufferGeometry; zones: Uint8Array }
-const whole = new Map<string, Dressed>();
-/** Marks every triangle with what it is, going by the model's own colours. */
-function zoned(m: THREE.SkinnedMesh): Float32Array {
-  const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
-  const [ink, at, weight] = [g.getAttribute("color"), g.getAttribute("skinIndex"), g.getAttribute("skinWeight")];
-  const out = new Float32Array(ink.count);
-  const c = new THREE.Vector3();
-  for (let v = 0; v < ink.count; v++) {
-    let best = 0;
-    for (let k = 1; k < 4; k++) if (weight.getComponent(v, k) > weight.getComponent(v, best)) best = k;
-    out[v] = v % 3 ? out[v - (v % 3)] : zoneOf(m.name, m.skeleton.bones[at.getComponent(v, best)].name, c.set(ink.getX(v), ink.getY(v), ink.getZ(v)));
-  }
-  return out;
-}
+const whole = new Map<string, Suit>();
 /** Without the model's facemask: everyone brings his own. */
 function maskless(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const zone = g.getAttribute("zone");
@@ -175,21 +132,24 @@ function maskless(g: THREE.BufferGeometry): THREE.BufferGeometry {
   }
   return out;
 }
-function dressed(rig: THREE.Object3D, look: TeamLook, key: string): Dressed {
-  const id = `${rig.uuid}-${key}`;
-  const seen = whole.get(id);
+function dressed(rig: THREE.Object3D): Suit {
+  const seen = whole.get(rig.uuid);
   if (seen) return seen;
   const parts: THREE.BufferGeometry[] = [];
+  let bones: string[] = [];
   rig.traverse((o) => {
     const m = o as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
-    const g = tint(m.geometry, look, key, m.name).clone();
+    const g = m.geometry.clone();
     for (const name of Object.keys(g.attributes)) if (!["position", "normal", "color", "skinIndex", "skinWeight"].includes(name)) g.deleteAttribute(name);
     const flat = g.index ? g.toNonIndexed() : g;
     flat.setAttribute("zone", new THREE.BufferAttribute(zoned(m), 1));
     const loose = maskless(flat);
     if (parts.length) parts.push(loose);
-    else parts.push(...withHands(loose, m.skeleton.bones.map((b) => b.name)));
+    else {
+      bones = m.skeleton.bones.map((b) => b.name);
+      parts.push(...withHands(loose, bones));
+    }
   });
   // Same storage everywhere, or they will not merge.
   for (const g of parts) for (const [name, a] of Object.entries(g.attributes)) {
@@ -197,12 +157,8 @@ function dressed(rig: THREE.Object3D, look: TeamLook, key: string): Dressed {
     for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) data[i * a.itemSize + k] = a.getComponent(i, k);
     g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
   }
-  const all = mergeGeometries(parts)!;
-  const zone = all.getAttribute("zone");
-  const zones = Uint8Array.from({ length: zone.count }, (_, i) => zone.getX(i));
-  all.deleteAttribute("zone");
-  const done = { geo: all, zones };
-  whole.set(id, done);
+  const done = suitOf(mergeGeometries(parts)!, [...bones, ...FINGERS]);
+  whole.set(rig.uuid, done);
   return done;
 }
 
@@ -269,23 +225,30 @@ function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh |
   return mesh;
 }
 
-function numberPlate(num: number, colour: string): THREE.Mesh {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  g.font = '700 118px "Arial Narrow", Arial, sans-serif';
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillStyle = colour;
-  g.fillText(String(num), 64, 70, 120);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.25), new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.4, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+/** A number on the chest or the back, wrapped round him. */
+function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
+  const kit = look.kit;
+  const ink = (i: Ink) => inkHex(i, look.colors!);
+  const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? name : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined));
+  const [wide, high] = back ? [0.29, 0.29] : [0.245, 0.245];
+  const y0 = back ? 1.262 : 1.262;
+  const geo = new THREE.PlaneGeometry(wide, high, 12, 12);
+  const at = geo.getAttribute("position");
+  const q: [number, number, number] = [0, 0, 0];
+  const c = CENTRE[P.chest];
+  for (let v = 0; v < at.count; v++) {
+    const [x, y] = [at.getX(v), y0 + at.getY(v)];
+    const deep = suit.cloth(back ? -x : x, y, back) + 0.0095;
+    morph(shape, "body", back ? -x : x, y, back ? -deep : deep, q);
+    at.setXYZ(v, q[0] - c[0], q[1] - c[1], q[2] - c[2]);
+  }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.4, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
 }
 
 /** A joint the physics does not have: where it sits on the body it hangs from, and the bones it moves. */
+/** Everything he wears that is not the uniform. */
+const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
 interface Joint { part: number; at: THREE.Vector3; size: THREE.Vector3; bones: Array<{ bone: THREE.Object3D; bind: THREE.Matrix4 }> }
 const ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const AX = new THREE.Vector3(1, 0, 0);
@@ -307,12 +270,12 @@ export class PlayerView {
   constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info)) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
     const k = scaleOf(build);
-    // The model already wears pads, so only part of the extra bulk goes into the mesh.
-    const g = k * (0.35 + 0.65 * girthOf(build, build.weightLb * LB + PADS));
+    // Height is one scale for everything. What he weighs for his height goes into the shape of every part.
+    const shape = shapeOf(info.heightIn, info.weightLb);
+    const g = k;
     for (let i = 0; i < PART_COUNT; i++) {
       this.parts.push(new THREE.Matrix4());
-      const arm = i >= P.armL && i <= P.foreR;
-      this.stretch.push(i === P.head || i === P.footL || i === P.footR ? new THREE.Vector3(k, k, k) : arm ? new THREE.Vector3(k, g, g) : new THREE.Vector3(g, k, g));
+      this.stretch.push(new THREE.Vector3(k, k, k));
     }
     const rig = clone(model);
     rig.updateMatrixWorld(true);
@@ -325,8 +288,8 @@ export class PlayerView {
         if (first) extra.push(mesh);
         else {
           first = mesh;
-          const suit = dressed(model, look, key);
-          mesh.geometry = paintMan(suit.geo, suit.zones, wear, look);
+          mesh.geometry = dress(dressed(model), wear, look, shape);
+          mesh.material = clothOf(look, key);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
           mesh.frustumCulled = false;
@@ -357,15 +320,14 @@ export class PlayerView {
         m.castShadow = shadow;
         body.parent!.add(m);
       };
-      this.own = addOns(wear, look, names);
-      hang(this.own, body.material, false);
+      this.own = addOns(wear, look, names, shape);
+      hang(this.own, trim, false);
       if (wear.gear.visor !== "none") hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }
     this.skin.add(rig);
     for (const s of [1, -1]) {
-      const plate = numberPlate(info.num, look.number);
+      const plate = numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model));
       plate.matrixAutoUpdate = false;
-      plate.userData.local = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI).setPosition(0, s > 0 ? -0.06 : -0.1, s * 0.185);
       this.plates.push(plate);
       this.skin.add(plate);
     }
@@ -547,6 +509,11 @@ export class PlayerView {
     this.q.identity().slerp(this.r, Math.min(1, most / angle));
     hand.premultiply(this.q);
   }
+  /** Where he is standing, and how high his helmet is. */
+  place() {
+    const head = this.parts[P.head].elements;
+    return { x: this.at.x, y: this.at.y, z: this.at.z, top: head[13] + 0.16 };
+  }
   /** Pose from two neighbouring frames of the log. */
   pose(a: Float32Array, b: Float32Array, u: number, offset: number) {
     for (let i = 0; i < PART_COUNT; i++) {
@@ -564,6 +531,6 @@ export class PlayerView {
     this.ball.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.details(Math.hypot(b[offset] - a[offset], b[offset + 2] - a[offset + 2]) * 60);
     this.decal?.matrix.copy(this.parts[P.head]);
-    for (const p of this.plates) p.matrix.multiplyMatrices(this.parts[P.chest], p.userData.local as THREE.Matrix4);
+    for (const p of this.plates) p.matrix.copy(this.parts[P.chest]);
   }
 }

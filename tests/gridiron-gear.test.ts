@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { COLORS, defaultGear, gearOf, randomGear, readGear, setGear, SHELVES, wearOf, type Gear } from "../src/games/gridiron/gmGear";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
-import { addOns, paintMan, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
+import { shapeOf } from "../src/games/gridiron/field3d/bodyShape";
+import { addOns, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
+import { dress } from "../src/games/gridiron/field3d/suit";
+import { ZONE } from "../src/games/gridiron/field3d/uniforms";
 import { kitOf } from "../src/games/gridiron/field3d/kit";
 
 const L = generateLeague(3);
@@ -66,11 +69,11 @@ describe("a coach's choices", () => {
 
 describe("on the model", () => {
   const BONES = ["Hips", "Spine", "Spine1", "Head", "Neck", "Face_Jaw", ...["Left", "Right"].flatMap((s) => ["ForeArm", "Hand", "Leg", "UpLeg", "Foot"].map((b) => s + b))];
-  const look = kitOf(["#102A5C", "#C8102E"], false);
+  const look = kitOf({ abbr: "NE", name: "Clippers", colors: ["#102A5C", "#C8102E"] }, false);
   it("builds every option without a broken corner", () => {
     const p = men[0];
     for (const s of SHELVES) for (const piece of s.pieces) for (const v of piece.options.length ? piece.options : [true, false]) {
-      const g = addOns({ ...wearOf(p), gear: { ...gearOf(p), [piece.key]: v } }, look, BONES)!;
+      const g = addOns({ ...wearOf(p), gear: { ...gearOf(p), [piece.key]: v } }, look, BONES, shapeOf(73, 330))!;
       const a = g.getAttribute("position").array;
       expect(a.length % 9).toBe(0);
       expect(a.every(Number.isFinite), `${piece.key} ${String(v)}`).toBe(true);
@@ -79,16 +82,23 @@ describe("on the model", () => {
     expect(COLORS.length).toBe(12);
   });
   it("paints gloves, sleeves and skin where they belong, and leaves the uniform alone", () => {
-    const zones = Uint8Array.from([Z.keep, Z.handL, Z.handR, Z.armL, Z.skin].flatMap((z) => [z, z, z]));
+    const zones = Uint8Array.from([Z.keep, Z.handL, Z.handR, Z.shoe, ZONE.jersey].flatMap((z) => [z, z, z]));
     const base = new THREE.BufferGeometry();
-    base.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(zones.length * 3), 3));
+    // Out in the light, where nothing is in shade.
+    const places = [[0, 1.6, 0.1], [0.75, 1.343, 0], [-0.75, 1.343, 0], [0.12, 0.05, 0.1], [0, 1.3, 0.16]].flatMap((p) => [p, p, p]).flat();
+    base.setAttribute("rest", new THREE.Float32BufferAttribute(places, 3));
+    base.setAttribute("position", new THREE.Float32BufferAttribute(places, 3));
     base.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(zones.length * 3).fill(0.5), 3));
-    const wear = { ...wearOf(men[0]), skin: "#784a2e", gear: { ...gearOf(men[0]), gloves: "left", gloveColor: "red", sleeves: "none" } as Gear };
-    const out = paintMan(base, zones, wear, look).getAttribute("color");
+    const wear = { ...wearOf(men[0]), skin: "#784a2e", gear: { ...gearOf(men[0]), gloves: "left", gloveColor: "red", cleats: "low", cleatColor: "gold" } as Gear };
+    const out = dress({ geo: base, zones, pieces: Array.from(zones, () => "body" as const), cloth: () => 0 }, wear, look, shapeOf(73, 215)).getAttribute("color");
     const c = (tri: number) => "#" + new THREE.Color(out.getX(tri * 3), out.getY(tri * 3), out.getZ(tri * 3)).getHexString();
     expect(out.getX(0)).toBeCloseTo(0.5, 3);
     expect(c(1)).toBe("#d22b36");
-    for (const t of [2, 3, 4]) expect(c(t)).toBe("#784a2e");
+    expect(c(2)).toBe("#784a2e");
+    expect(c(3)).toBe("#d9a92e");
+    // The uniform carries only shading: the club's paint goes on afterwards.
+    expect(out.getX(12)).toBeCloseTo(out.getY(12), 4);
+    expect(out.getX(12)).toBeGreaterThan(0.6);
     expect(zoneOf("attach-hat-mesh", "Head", new THREE.Vector3(0.58, 0.54, 0.49))).toBe(Z.mask);
   });
 });

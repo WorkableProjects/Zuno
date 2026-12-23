@@ -1,24 +1,23 @@
-/** What each side wears: home in colours, visitors in white. */
+/** What each side wears: every club's own design, home or away. */
+import type { StadiumTeam } from "./look";
 import type { TeamLook } from "./playerView";
+import { inkHex, uniformOf } from "./uniforms";
 
-const lum = (hex: string) => {
-  const v = parseInt(hex.slice(1), 16);
-  const f = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f((v >> 16) & 255) + 0.7152 * f((v >> 8) & 255) + 0.0722 * f(v & 255);
-};
-const contrast = (a: string, b: string) => {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-};
-/** `want` if it can be read on `on`, otherwise black or white. */
-export const readable = (on: string, want: string) => (contrast(on, want) >= 2.6 ? want : contrast(on, "#FFFFFF") >= contrast(on, "#101410") ? "#F4F5F1" : "#101410");
+export { readable } from "./look";
 
-export function kitOf(colors: [string, string], away: boolean): TeamLook {
-  const [a, b] = colors;
-  return away
-    ? { colors, away: true, jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
-    : { colors, jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
+export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors">, away: boolean): TeamLook {
+  const uni = uniformOf(team);
+  const kit = away ? uni.away : uni.home;
+  const { colors } = team;
+  const hex = (i: Parameters<typeof inkHex>[0]) => inkHex(i, colors);
+  return { colors, away, uni, kit, jersey: hex(kit.jersey[0]), pants: hex(kit.pants[0]), helmet: hex(uni.shell[0]), stripe: hex(kit.jersey[1]), number: hex(kit.number) };
+}
+
+const light = (hex: string) => { const f = (i: number) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(1) + 0.7152 * f(3) + 0.0722 * f(5); };
+const apart = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** Both sides of one game. The home club wears what it likes; when the visitors' road kit is too close to it, somebody brings the other one. */
+export function kitsFor(home: Parameters<typeof kitOf>[0], away: Parameters<typeof kitOf>[0]): [TeamLook, TeamLook] {
+  const pairs = ([[false, true], [false, false], [true, false], [true, true]] as const).map(([h, a]): [TeamLook, TeamLook] => [kitOf(home, h), kitOf(away, a)]);
+  const far = ([h, a]: [TeamLook, TeamLook]) => apart(h.jersey, a.jersey);
+  return pairs.find((p) => far(p) >= 2) ?? pairs.reduce((a, b) => (far(b) > far(a) ? b : a));
 }

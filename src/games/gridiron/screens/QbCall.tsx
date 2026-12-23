@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { shortName } from "../gmPlayers";
 import type { Player } from "../gmTypes";
 import type { QbOrders } from "../sim/brain/pocket";
+import type { Pace } from "../sim/brain/coach";
 import "./qb.css";
 
 const RUN = [["stay", "Stay home", "Throws it or throws it away. Runs only for his life."], ["", "His call", "Leaves when the pocket breaks down or a lane opens."], ["go", "Take off", "Runs as soon as he sees room."]] as const;
@@ -55,9 +56,8 @@ export function QbOrdersForm({ orders, onOrders }: { orders: QbOrders; onOrders:
   );
 }
 
-export function QbCall({ player, orders, onOrders }: { player: Player | undefined; orders: QbOrders; onOrders: (o: QbOrders) => void }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
+/** A popover that closes on a tap outside it or on Escape. */
+function useOutside(open: boolean, setOpen: (v: boolean) => void) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -71,7 +71,30 @@ export function QbCall({ player, orders, onOrders }: { player: Player | undefine
     window.addEventListener("pointerdown", away);
     window.addEventListener("keydown", esc, true);
     return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc, true); };
-  }, [open]);
+  }, [open, setOpen]);
+  return root;
+}
+
+const PACES = [["hurry", "Hurry up", "No huddle. About 15 seconds between snaps, and it wears out a defense that cannot substitute. Your own men tire too."], ["", "Staff’s choice", "Your staff speeds up when you trail late and slows down to protect a lead."], ["normal", "Normal", "Huddle every time, whatever the score."], ["chew", "Chew clock", "Snap it with a second left. Runners stay in bounds late in the game."]] as const;
+
+/** How fast your offense goes, next to the quarterback's orders. */
+export function PaceCall({ pace, onPace }: { pace: Pace | null; onPace: (p: Pace | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const root = useOutside(open, setOpen);
+  const now = PACES.find(([v]) => v === (pace ?? ""))!;
+  return (
+    <div className="qb-call" ref={root}>
+      <button type="button" className={`btn btn-quiet${pace ? " is-on" : ""}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}><span>Tempo</span><strong>{now[1]}</strong><ChevronDown size={16} aria-hidden="true" /></button>
+      {open && <div id={id} className="qb-pop" role="group" aria-label="Tempo of your offense"><Row label="Between snaps" value={pace ?? ""} options={PACES} onChange={(v) => onPace(v || null)} /><footer><span>Holds until you change it.</span></footer></div>}
+    </div>
+  );
+}
+
+export function QbCall({ player, orders, onOrders }: { player: Player | undefined; orders: QbOrders; onOrders: (o: QbOrders) => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const root = useOutside(open, setOpen);
   const set = Object.keys(orders).length > 0;
   return (
     <div className="qb-call" ref={root}>
