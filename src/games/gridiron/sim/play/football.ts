@@ -37,6 +37,12 @@ export interface SimPlayer {
 export interface Conditions {
   wind: V3;
   wet: number;
+  /** Fog or driving snow between him and what he is looking at, 0 to 1. */
+  murk?: number;
+  /** A hard, slick ball and stiff hands, 0 to 1. */
+  cold?: number;
+  /** Heat that drains the legs, 0 to 1. */
+  heat?: number;
   snow: number;
 }
 export type KickKind = "punt" | "kickoff" | "onside" | "fg" | "pat";
@@ -214,7 +220,7 @@ export class Football extends Stage {
     this.players.forEach((p, i) => {
       const s = this.pl[i];
       p.surface = surface;
-      p.wind = 1 - 0.18 * (s.tired ?? 0);
+      p.wind = 1 - 0.18 * (s.tired ?? 0) * (1 + 0.7 * (inp.weather.heat ?? 0));
       this.delay.push((0.46 - 0.24 * this.reads(i)) * this.fx(i, "reaction") * (i >= 11 && inp.game?.pace === "hurry" ? 1.1 + 0.15 * (1 - this.reads(i)) : 1) + this.rand() * 0.06);
       if (i === (inp.plan.passer ?? -1) && inp.plan.count === "first") this.delay[i] += 0.09;
       this.leg.push(0);
@@ -1797,7 +1803,7 @@ export class Football extends Stage {
     // Error grows with distance, with a rusher in his face and on the move.
     const keyFx: EffectKey = yds < 10 ? "aimShort" : yds < 20 ? "aimMedium" : "aimDeep";
     const heat = clamp((3 - gap) / 2, 0, 1);
-    const spread = (0.0125 + 0.034 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + (this.outside ? 0.5 * clamp((-look[2] * this.outside - 0.1) * 1.5, 0, 1) : 0)) * (1 + 0.25 * this.inp.weather.wet) * (1 + clamp(me.shock, 0, 2));
+    const spread = (0.0125 + 0.034 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + (this.outside ? 0.5 * clamp((-look[2] * this.outside - 0.1) * 1.5, 0, 1) : 0)) * (1 + 0.25 * this.inp.weather.wet + 0.12 * (this.inp.weather.cold ?? 0) + 0.5 * (this.inp.weather.murk ?? 0) * clamp((yds - 9) / 16, 0, 1)) * (1 + clamp(me.shock, 0, 2));
     const s = len(vel);
     const err: V3 = [this.noise() * spread * s * 0.9, this.noise() * spread * s * 0.75, this.noise() * spread * s];
     const v = add(vel, err);
@@ -1991,7 +1997,18 @@ export class Football extends Stage {
     }
     return this.perform(me, act);
   }
+  /** Hard cuts on bad ground: the plant foot goes out from under him now and then. A man with balance feels it coming. */
+  private slips(i: number, move: MoveName): boolean {
+    const { wet, snow } = this.inp.weather;
+    const slick = 0.09 * wet + 0.2 * snow;
+    if (slick < 0.02 || !["juke", "spin", "hesitate"].includes(move)) return false;
+    if (this.rand() > slick * (1.3 - 0.6 * this.q(i, "agi"))) return false;
+    this.players[i].shock += 1.5 + 0.8 * snow;
+    this.note("slip", i, undefined, true);
+    return true;
+  }
   protected start(i: number, a: Omit<Act, "from" | "until">, secs: number): Act {
+    if (this.slips(i, a.move)) a = { ...a, ok: false };
     const act: Act = { ...a, from: this.t, until: this.t + secs };
     this.acts[i] = act;
     this.spent[i] = act.until + 0.55 + 0.5 * (this.pl[i].tired ?? 0);
@@ -2850,7 +2867,7 @@ export class Football extends Stage {
       const cat = this.q(i, "cat");
       const body = (p.shock * (1.1 - 0.5 * cat)) / this.fx(i, "catchContact");
       const crowd = this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 0.95) ? 0.5 + 0.28 * cat * this.fx(i, "catchContact") : 1;
-      const grip = (soft ? 1.9 : 1) * (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1);
+      const grip = (soft ? 1.9 : 1) * (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet - 0.07 * (this.inp.weather.cold ?? 0) - 0.08 * (this.inp.weather.murk ?? 0)) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1);
       // Defenders arrive to knock it down. Only a few of the balls they touch are ones they can bring in.
       // A ball already knocked up in the air is a gift.
       const popped = speed < 8;

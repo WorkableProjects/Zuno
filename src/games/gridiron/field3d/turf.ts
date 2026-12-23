@@ -13,6 +13,8 @@ const WIDTH = 160 / 3;
 const APRON = 15;
 const WEAR_W = 240;
 const WEAR_H = 108;
+const TRACK_W = 600;
+const TRACK_H = 334;
 
 export interface TurfOptions {
   home: StadiumTeam;
@@ -156,7 +158,7 @@ const blank = () => {
 
 const HEAD = /* glsl */ `
 varying vec3 vField;
-uniform sampler2D uGrass, uPatch, uDigits, uNames, uCrest, uMark, uWear;
+uniform sampler2D uGrass, uPatch, uDigits, uNames, uCrest, uMark, uWear, uTrack;
 uniform vec3 uGreen, uPaint, uHome, uHome2, uAway, uAway2, uNumEdge, uMain, uTwo, uCrestTwo, uCrestOne, uCrestDark, uLineA, uLineB;
 uniform vec4 uState; // wet, snow, mow style, rain
 uniform vec3 uMarkOn; // twenties, midfield, end zone style
@@ -164,6 +166,7 @@ uniform sampler2D uSit;
 uniform vec4 uSitAt; // line of scrimmage, middle of the panel, way the offense goes, shown
 uniform vec2 uMarks; // line of scrimmage, line to gain, yards from the left end line (-99 = off)
 uniform float uTime;
+uniform vec3 uShade; // strength, and which way the clouds go
 float g_rough, g_wear, g_snow, g_puddle, g_shine;
 vec3 g_normal;
 // Share of a pixel (size f, at x) covered by a stripe from a to b. Exact at any distance, so nothing shimmers.
@@ -320,19 +323,29 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
 
   // Wet: darker and shinier, with water standing in the low spots.
   float wet = uState.x;
-  g_puddle = wet * smoothstep(.62 - wet * .16, .74 - wet * .1, n1.b * .7 + n2.a * .3) * (1. - high * .35);
-  col *= mix(1., .66, wet) * mix(1., .82, g_puddle);
-  g_rough = mix(.92, .5, wet);
+  g_puddle = wet * smoothstep(.62 - wet * .2, .74 - wet * .14, n1.b * .7 + n2.a * .3) * (1. - high * .35);
+  col *= mix(1., .54, wet) * mix(1., .72, g_puddle);
+  g_rough = mix(.92, .4, wet);
   g_rough = mix(g_rough, .17, g_puddle);
 
   // Snow fills from the ground up. The crew keeps the lines and numbers swept, so the field can always be read.
   float swept = max(max(band(mod(p.x + 2.5, 5.), 2.05, 2.95, f.x) * band(p.y, -.4, W + .4, f.y), plot), max(band(out1, -.35, .5, px), border * .35));
   float drift = uState.y * 1.5 + (n1.a - .5) * .9 + (n2.r - .5) * .7 - high * .5 - g_wear * .28 * (.6 + n2.g) - swept * 1.5 - (zoneA + zoneB) * .3;
+  // Where men have run, the green shows through.
+  float trod = uState.y > .001 ? texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r : 0.;
+  drift -= trod * (.55 + .4 * n2.g) * (1.25 - uState.y * .5);
   g_snow = uState.y > .001 ? smoothstep(.3, .52, drift) : 0.;
   vec3 fresh = vec3(.66, .7, .76) * (.8 + .22 * n2.b + .12 * n1.r) * (.9 + .1 * blades);
   col = mix(col, fresh, g_snow * .95);
   g_rough = mix(g_rough, .8, g_snow);
   g_shine = mix(mix(mix(.12, .7, wet), 1.1, g_puddle), .5, g_snow);
+
+  // Clouds passing in front of the sun.
+  if (uShade.x > 0.) {
+    vec2 q = p * .011 - uShade.yz * uTime;
+    float c = texture2D(uPatch, q).r * .65 + texture2D(uPatch, q * 2.3 + .37).b * .35;
+    col *= 1. - uShade.x * .4 * smoothstep(.42, .62, c);
+  }
 
   // Television lines: drawn on the grass, under the players.
   float on = band(p.y, 0., W, f.y);
@@ -369,6 +382,10 @@ export class Turf {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   private u: Record<string, THREE.IUniform>;
   private wear = new Uint8Array(WEAR_W * WEAR_H);
+  private tracks = new Uint8Array(TRACK_W * TRACK_H);
+  private fresh = 0;
+  private refill = 0;
+  private trod = false;
   private opts: TurfOptions;
   private gone = false;
   private turn = 0;
@@ -380,9 +397,11 @@ export class Turf {
     const an = opts.anisotropy ?? 8;
     const wear = new THREE.DataTexture(this.wear, WEAR_W, WEAR_H, THREE.RedFormat);
     wear.magFilter = wear.minFilter = THREE.LinearFilter;
+    const track = new THREE.DataTexture(this.tracks, TRACK_W, TRACK_H, THREE.RedFormat);
+    track.magFilter = track.minFilter = THREE.LinearFilter;
     this.u = {
       uGrass: { value: grassTile(an) }, uPatch: { value: patchTile(an) }, uDigits: { value: blank() }, uNames: { value: blank() }, uCrest: { value: blank() },
-      uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear },
+      uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear }, uTrack: { value: track }, uShade: { value: new THREE.Vector3() },
       uGreen: { value: new THREE.Color("#456F42") }, uPaint: { value: new THREE.Color("#DDE0D8") },
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
       uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestOne: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
@@ -554,6 +573,22 @@ export class Turf {
     s.w = clamp(rain, 0, 1);
   }
 
+  /** Cloud shadows: how strong, and the wind that moves them. */
+  setSky(shade: number, wind: readonly number[]) {
+    (this.u.uShade.value as THREE.Vector3).set(shade, wind[0] * 0.0022 + 0.0016, wind[2] * 0.0022);
+  }
+  /** A footfall in the snow. x, z in metres. */
+  track(x: number, z: number, force: number) {
+    const cx = ((x / YARD + APRON) / 150) * TRACK_W;
+    const cy = ((z / YARD + APRON) / (WIDTH + 2 * APRON)) * TRACK_H;
+    for (let j = Math.floor(cy - 1.5); j <= cy + 1.5; j++) for (let i = Math.floor(cx - 1.5); i <= cx + 1.5; i++) {
+      if (i < 0 || j < 0 || i >= TRACK_W || j >= TRACK_H) continue;
+      const d = Math.hypot(i + 0.5 - cx, j + 0.5 - cy) / 1.7;
+      if (d < 1) this.tracks[j * TRACK_W + i] = Math.min(255, this.tracks[j * TRACK_W + i] + 120 * force * (1 - d));
+    }
+    this.trod = true;
+  }
+
   /** 0 is a new field, 1 is a muddy December one. */
   setWear(amount: number) {
     for (let j = 0; j < WEAR_H; j++) for (let i = 0; i < WEAR_W; i++) {
@@ -576,6 +611,19 @@ export class Turf {
   }
 
   update(dt: number) {
+    this.fresh += dt;
+    if (this.fresh > 0.25) {
+      // New snow slowly covers the old tracks.
+      const state = this.u.uState.value as THREE.Vector4;
+      this.refill += this.fresh * state.y * 1.1;
+      this.fresh = 0;
+      if (this.refill > 1) {
+        this.refill = 0;
+        for (let i = 0; i < this.tracks.length; i++) if (this.tracks[i]) { this.tracks[i]--; this.trod = true; }
+      }
+      if (this.trod) (this.u.uTrack.value as THREE.Texture).needsUpdate = true;
+      this.trod = false;
+    }
     this.u.uTime.value = ((this.u.uTime.value as number) + dt) % 1000;
   }
 

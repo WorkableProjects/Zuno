@@ -31,6 +31,7 @@ export const MOVE_LINES: Partial<Record<MoveName, string[]>> = {
   spin: ["{m} spun out of a tackle.", "Good spin move by {m}.", "{m} spun free and kept going."],
   stiffarm: ["{m} held off a tackler with a stiff-arm.", "Strong stiff-arm by {m}.", "{m} kept one man away with a stiff-arm."],
   hurdle: ["{m} hurdled a tackler!", "{m} went right over the top of a man.", "What a hurdle by {m}."],
+  slip: ["{m} lost his footing.", "The ground gave way under {m}."],
   bighit: ["{m} blew him up.", "What a hit by {m}.", "{m} ran straight through him.", "You could hear that one from {m} in the top row."],
   gangtackle: ["{m} came in to finish it.", "Two of them on him, and {m} put him down.", "Help arrived in time: {m} was the second man in."],
   laststand: ["{m} was the last man, and he made the tackle.", "{m} saved a touchdown.", "Nobody behind {m}. He got him."],

@@ -412,7 +412,7 @@ function makeOption(o: (typeof OPTION_PLAYS)[number]): OffPlayDef {
   return { id: o.id, origin: "builtin", name: o.name, tagline: o.tagline, call, group: offGroup(o.call), tags: offTags(o.call), ai: true, like: o.like };
 }
 
-const makeBook = (b: (typeof BOOK)[number]): OffPlayDef => ({ id: b.id, origin: "builtin", name: b.name, tagline: b.tagline, call: { ...b.call, playId: b.id, label: b.name }, group: offGroup(b.call), tags: offTags(b.call), ai: true, like: b.like });
+const makeBook = (b: (typeof BOOK)[number]): OffPlayDef => ({ id: b.id, origin: "builtin", name: b.name, tagline: b.tagline, call: { ...b.call, label: b.name }, group: offGroup(b.call), tags: offTags(b.call), ai: true, like: b.like });
 
 /** The core plays first, then every variation. */
 export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...OFF_MORE.map(([like, ...row]) => ({ ...makeOff(row), like })), ...OPTION_PLAYS.map(makeOption), ...BOOK.map(makeBook)];

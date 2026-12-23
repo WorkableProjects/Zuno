@@ -178,7 +178,7 @@ export class Kick extends Football {
     const aim = this.sp.kick.aim ?? { kind: "deep", way: 0 };
     /** Sideways for every metre forward, to come down `inside` metres from the sideline on that side after `far` metres. */
     const toSide = (from: V3, far: number, inside: number) => clamp(((aim.way < 0 ? inside : FIELD_W - inside) - from[2]) / Math.max(12, far), -0.62, 0.62);
-    const cold = 1 - (0.05 * w.snow + 0.02 * w.wet) * this.fx(0, "weatherLoss");
+    const cold = 1 - (0.05 * w.snow + 0.02 * w.wet + 0.045 * (w.cold ?? 0)) * this.fx(0, "weatherLoss");
     const p = this.fx(0, "kickPower") * cold;
     // A good snap gets there on the laces and on time, wet ball or not.
     const snapped = this.free ? 1 : 0.85 + 0.15 * this.fx(3, "catchTiming");

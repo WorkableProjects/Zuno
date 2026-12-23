@@ -13,7 +13,7 @@ export interface PlayLogPlayer {
 /** Things a player can do on purpose. `clean` on the event is 1 when it worked. */
 export type MoveName =
   | "juke" | "spin" | "stiffarm" | "hurdle" | "truck" | "hesitate" | "dive" | "reach" | "slide" | "stepout"
-  | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "gangtackle" | "laststand" | "swim" | "rip" | "rushspin"
+  | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "slip" | "gangtackle" | "laststand" | "swim" | "rip" | "rushspin"
   | "pumpfake" | "scramble" | "extend" | "keep" | "give";
 export type PlayLogEvent = { t: number; kind: "snap" | "throw" | "catch" | "drop" | "tip" | "interception" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff" | "pitch" | "fake" | "fumble" | "recovery" | "sack" | "touchdown" | "out" | "incomplete" | "kick" | "good" | "nogood" | "touchback" | "faircatch" | "flag" | "pressure" | "shed" | "pancake" | "move" | "motion"; move?: MoveName; who?: number; by?: number; value?: number; clean?: number };
 

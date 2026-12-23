@@ -16,7 +16,8 @@ import { hashSeed } from "../gmRandom";
 import { canDraw3D } from "../field3d/Field3D";
 import type { Film } from "../field3d/film";
 import type { Mark } from "../field3d/marks";
-import { weatherFor, type Weather } from "../field3d/weather";
+import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
+import { dayOf } from "../gmSky";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
@@ -109,8 +110,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [flatOnly, setFlatOnly] = useState(() => !canDraw3D());
   const solid = settings.field === "3d" && !flatOnly && physics !== null;
   const weather = useMemo<Weather>(() => {
-    const sky = { Clear: "clear", Rain: "rain", Snow: "snow", Wind: "wind", Dome: "clear" } as const;
-    return { ...weatherFor(sky[g.weather], g.seed, g.weather === "Dome"), ...airOf(g.weather, g.seed, game.week) };
+    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayOf(g.weather, g.seed, game.week), airOf(g.weather, g.seed, game.week));
   }, [g, game.week]);
   const timeOfDay = useMemo(() => {
     const roll = hashSeed(g.seed, "kickoff time") % 100;

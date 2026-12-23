@@ -15,7 +15,7 @@ void main() {
 }`;
 const SKY_F = /* glsl */ `
 uniform vec3 uTop, uLow, uGlow, uSun, uSunColor;
-uniform float uStars, uCloud, uTime;
+uniform float uStars, uCloud, uTime, uFlash; uniform vec2 uDrift;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -35,10 +35,15 @@ void main() {
     c += vec3(.75, .82, 1.) * smoothstep(.12, .0, length(l + (hash(i + 7.) - .5) * .5)) * step(.93, n) * (n - .9) * 5. * uStars * smoothstep(.1, .5, h);
   }
   if (d.y > .015) {
-    vec2 p = d.xz / (d.y + .16) * 1.5 + uTime * .004;
+    vec2 p = d.xz / (d.y + .16) * 1.5 - uDrift * uTime + uTime * .002;
     float k = smoothstep(.62 - uCloud * .45, .95 - uCloud * .3, fbm(p) + .1);
     vec3 lit = mix(uGlow, uLow, .35) * (1. + .35 * fbm(p * 2.3 + 5.));
-    c = mix(c, lit, k * smoothstep(.015, .16, d.y) * .8);
+    // Thick parts are dark underneath and bright where the sun gets round the edge.
+    float deep = fbm(p * 1.7 - 3.);
+    lit *= mix(1.08, .62, smoothstep(.35, .8, deep) * uCloud);
+    lit += uSunColor * pow(s, 6.) * .3 * (1. - k * .7);
+    lit += vec3(.62, .7, 1.) * uFlash * (.35 + deep);
+    c = mix(c, lit, k * smoothstep(.015, .16, d.y) * .88);
   }
   // A little noise hides banding in dark skies.
   c += (hash(gl_FragCoord.xy) - .5) / 300.;
@@ -60,7 +65,7 @@ export class Surroundings {
     this.group.name = "surroundings";
     this.sky = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
       vertexShader: SKY_V, fragmentShader: SKY_F, side: THREE.BackSide, depthWrite: false,
-      uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSunColor: { value: new THREE.Color() }, uStars: { value: 0 }, uCloud: { value: 0 }, uTime: { value: 0 } },
+      uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSunColor: { value: new THREE.Color() }, uStars: { value: 0 }, uCloud: { value: 0 }, uTime: { value: 0 }, uFlash: { value: 0 }, uDrift: { value: new THREE.Vector2() } },
     }));
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -10;
@@ -190,7 +195,7 @@ export class Surroundings {
   }
 
   set(time: TimeOfDay, w: Weather, air: Air, sun: THREE.Vector3, dome: boolean) {
-    const u = this.sky.material.uniforms;
+    const u = this.sky.material.uniforms as Record<string, THREE.IUniform>;
     (u.uTop.value as THREE.Color).set(air.top);
     (u.uLow.value as THREE.Color).set(air.low);
     (u.uGlow.value as THREE.Color).set(air.glow);
@@ -198,12 +203,16 @@ export class Surroundings {
     const clear = w.sky === "clear" || w.sky === "wind";
     (u.uSunColor.value as THREE.Color).set(time === "dusk" ? "#FFB070" : "#FFF2D8").multiplyScalar(time === "night" || !clear || dome ? 0 : 1);
     u.uStars.value = time === "night" && clear ? 1 : 0;
-    u.uCloud.value = clear ? 0.25 : 1;
+    u.uCloud.value = w.cloud ?? (clear ? 0.25 : 1);
+    u.uDrift.value.set(w.wind[0], w.wind[2]).multiplyScalar(0.0016);
     this.town!.material.color.setScalar({ day: 3.2, dusk: 1.7, night: 1 }[time]);
     this.ground.material.emissiveIntensity = { day: 0, dusk: 0.7, night: 1.2 }[time];
     this.ground.material.color.setScalar({ day: 1, dusk: 0.6, night: 0.16 }[time]);
     this.land.material.color.setScalar({ day: 1, dusk: 0.6, night: 0.2 }[time]);
     this.town!.visible = this.land.visible = this.ground.visible = !dome;
+  }
+  flash(k: number) {
+    this.sky.material.uniforms.uFlash.value = k;
   }
   update(dt: number) {
     this.sky.material.uniforms.uTime.value += dt;

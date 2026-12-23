@@ -105,6 +105,7 @@ export function Field3D(p: Field3DProps) {
       return;
     }
     stage.current = s;
+    s.atmosphere.onThunder = (after) => window.dispatchEvent(new CustomEvent("gridiron:thunder", { detail: after }));
     if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
     loadModels().then(([man, ball]) => {
       if (gone) return;
@@ -197,6 +198,7 @@ export function Field3D(p: Field3DProps) {
           const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
           if (news) s.stadium.sidelines.react(news);
           if (e.kind === "touchdown" && e.who !== undefined) ceremony.current?.celebrate(f.film.sides[e.who < 11 ? 0 : 1]);
+          if (e.kind === "down" && e.who !== undefined) { const at = f.where(e.who); if (at) s.atmosphere.thud(at.x, at.z); }
           q.onEvent?.(e);
         }
         const cues = q.cues ?? [];
@@ -208,6 +210,7 @@ export function Field3D(p: Field3DProps) {
         }
       }
       f.pose(r.t);
+      s.live((i) => f.where(i), 22, q.paused || r.ended ? 0 : dt);
       s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, !r.ended && r.fired > 0);
       const h = s.canvas.clientHeight || 1;
       const bottom = (q.covered ?? 0) / h;
