@@ -527,7 +527,7 @@ export class Football extends Stage {
     const low = clamp((b.part(P.chest)[1] / b.k - a.part(P.chest)[1] / a.k) / 0.14, -1, 1);
     const heavy = (a.mass * (a.comVel[0] * d[0] + a.comVel[2] * d[2]) + b.mass * (b.comVel[0] * d[0] + b.comVel[2] * d[2])) / (a.mass + b.mass);
     const square = clamp((d[0] * facing[0] + d[2] * facing[2] - 0.35) / 0.65, 0, 1);
-    const luck = clamp(0.84 + 0.26 * low + 0.17 * clamp(heavy, -2, 2) + 0.42 * (square - 0.75) + (grips.length > 1 ? 0.24 : -0.08), 0.5, 1.6);
+    const luck = clamp((this.inp.special ? 1.05 : 0.84) + 0.26 * low + 0.17 * clamp(heavy, -2, 2) + 0.42 * (square - 0.75) + (grips.length > 1 ? 0.24 : -0.08), 0.5, 1.6);
     this.latches.push({ by, on, grips, work: 0, luck, run, since: this.t });
   }
   protected unlatch(l: Latch, rest: number) {
@@ -602,7 +602,7 @@ export class Football extends Stage {
     const c = this.carrier;
     if (this.whistleAt >= 0) {
       const late = this.t - this.whistleAt;
-      if (late > 0.3 && o === this.facts.carrier && !this.touched.has(`late-${d}`)) {
+      if (late > 0.42 && o === this.facts.carrier && !this.touched.has(`late-${d}`)) {
         this.touched.add(`late-${d}`);
         this.foul("Unnecessary roughness", d, closing * clamp(late / 0.5, 0, 1.4), o);
       }
@@ -1003,7 +1003,8 @@ export class Football extends Stage {
     }
     const him = this.players[mine];
     const gap = xz(him.com, me.com);
-    if (gap < 1.5) return this.meet2(i, me, mine, false);
+    // In front of a place kick the wall stands: nobody gives ground.
+    if (gap < (this.inp.special === "fg" || this.inp.special === "pat" ? 2.6 : 1.5)) return this.meet2(i, me, mine, false);
     // Set to the spot he has to come through.
     const vec = flat(sub(him.com, qb));
     const spot = add(flat(qb), scale(norm(vec), Math.max(2, Math.min(len(vec) - 0.9, 3.9))));
@@ -1025,7 +1026,7 @@ export class Football extends Stage {
       const open = rush.filter((d) => !this.latches.some((l) => l.on === d));
       const turned = this.inp.plan.slide ?? 0;
       const pairs: Array<[number, number, number]> = [];
-      for (const b of free) for (const d of open) pairs.push([b, d, Math.abs(this.players[b].com[2] + (b < 6 ? turned * 1.1 : 0) - this.players[d].com[2]) + 0.3 * xz(this.players[b].com, this.players[d].com) + (b > 5 ? 1.5 + (turned * (this.players[d].com[2] - this.inp.ballY * YARD) > 0 ? 2 : 0) : 0)]);
+      for (const b of free) for (const d of open) pairs.push([b, d, Math.abs(this.players[b].com[2] + (b < 6 ? turned * 1.1 : 0) - this.players[d].com[2]) + 0.3 * xz(this.players[b].com, this.players[d].com) + (b > 5 && !this.inp.special ? 1.5 + (turned * (this.players[d].com[2] - this.inp.ballY * YARD) > 0 ? 2 : 0) : 0)]);
       pairs.sort((x, y) => x[2] - y[2] || x[0] - y[0] || x[1] - y[1]);
       const usedB = new Set<number>();
       const usedD = new Set<number>();
@@ -2715,7 +2716,7 @@ export class Football extends Stage {
       const cat = this.q(i, "cat");
       const body = (p.shock * (1.1 - 0.5 * cat)) / this.fx(i, "catchContact");
       const crowd = this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 0.95) ? 0.5 + 0.28 * cat * this.fx(i, "catchContact") : 1;
-      const grip = (soft ? 1.9 : 1) * (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.78 : 1);
+      const grip = (soft ? 1.9 : 1) * (both ? 690 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1);
       // Defenders arrive to knock it down. Only a few of the balls they touch are ones they can bring in.
       // A ball already knocked up in the air is a gift.
       const popped = speed < 8;

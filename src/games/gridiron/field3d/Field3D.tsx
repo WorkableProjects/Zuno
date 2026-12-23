@@ -109,7 +109,7 @@ export function Field3D(p: Field3DProps) {
       if (gone) return;
       const worn = kitsFor(o.home, o.away);
       const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...worn[0], crest: o.home }, { ...worn[1], crest: o.away }];
-      const keys: [string, string] = [`h${o.home.id}`, `${worn[1].away ? "a" : "h"}${o.away.id}`];
+      const keys: [string, string] = [`${worn[0].away ? "a" : "h"}${o.home.id}`, `${worn[1].away ? "a" : "h"}${o.away.id}`];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);

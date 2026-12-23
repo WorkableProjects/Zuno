@@ -7,7 +7,8 @@ import playerUrl from "../field3d/models/gridiron-player.glb?url";
 import { PlayerView, type TeamLook } from "../field3d/playerView";
 import { bestAngle, project, shotAt, trackOf, type CameraKind, type Preset, type ReplayAngle, type Shot, type Track } from "../field3d/cameras";
 import type { Quality, TimeOfDay } from "../field3d/look";
-import { readable, rng } from "../field3d/look";
+import { rng } from "../field3d/look";
+import { kitOf } from "../field3d/kit";
 import { StadiumStage, type Spot } from "../field3d/menuStage";
 import { FieldStage } from "../field3d/stage";
 import { weatherFor, type Sky } from "../field3d/weather";
@@ -31,12 +32,7 @@ const TEAMS: LabTeam[] = DEFAULT_TEAMS.map((t, id) => {
     market: BIG.includes(t.abbr) ? "Large" : LITTLE.includes(t.abbr) ? "Small" : "Medium", dome: DOMES.includes(t.abbr),
   };
 });
-const lookOf = (t: LabTeam, away: boolean): TeamLook => {
-  const [a, b] = t.colors;
-  return away
-    ? { crest: t, jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
-    : { crest: t, jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
-};
+const lookOf = (t: LabTeam, away: boolean): TeamLook => ({ ...kitOf(t, away), crest: t });
 const SPEEDS: Array<[string, number]> = [["Full speed", 1], ["Half", 0.5], ["Quarter", 0.25]];
 const CAMERAS = { behind: "Behind", sideline: "Broadcast", all22: "All 22", kickoff: "Kickoff", orbit: "Orbit", replay: "Best replay" } as const;
 type Cam = keyof typeof CAMERAS;

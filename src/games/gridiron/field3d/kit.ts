@@ -15,9 +15,9 @@ export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors">, away:
 
 const light = (hex: string) => { const f = (i: number) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(1) + 0.7152 * f(3) + 0.0722 * f(5); };
 const apart = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-/** Both sides of one game. The home club wears what it likes; when the visitors' road kit is too close to it, they bring the other one. */
+/** Both sides of one game. The home club wears what it likes; when the visitors' road kit is too close to it, somebody brings the other one. */
 export function kitsFor(home: Parameters<typeof kitOf>[0], away: Parameters<typeof kitOf>[0]): [TeamLook, TeamLook] {
-  const h = kitOf(home, false);
-  const [road, other] = [kitOf(away, true), kitOf(away, false)];
-  return [h, apart(h.jersey, road.jersey) >= 2 || apart(h.jersey, road.jersey) >= apart(h.jersey, other.jersey) ? road : other];
+  const pairs = ([[false, true], [false, false], [true, false], [true, true]] as const).map(([h, a]): [TeamLook, TeamLook] => [kitOf(home, h), kitOf(away, a)]);
+  const far = ([h, a]: [TeamLook, TeamLook]) => apart(h.jersey, a.jersey);
+  return pairs.find((p) => far(p) >= 2) ?? pairs.reduce((a, b) => (far(b) > far(a) ? b : a));
 }

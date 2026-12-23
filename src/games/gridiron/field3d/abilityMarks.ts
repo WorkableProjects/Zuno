@@ -74,7 +74,7 @@ void main() {
   vUv2 = position.xy; vTint = tint; vFade = at.w;
   vec4 p = projectionMatrix * viewMatrix * vec4(at.xyz, 1.);
   // The same size on screen wherever he stands, within reason.
-  float s = clamp(p.w * .03, .24, 1.5);
+  float s = clamp(p.w * .026, .24, 1.35);
   vec4 q = viewMatrix * vec4(at.xyz, 1.);
   q.xy += position.xy * s;
   gl_Position = projectionMatrix * q;

@@ -329,6 +329,8 @@ describe("scrimmage results", () => {
       const o = e.rec.spec.outcome;
       const made = ["run", "complete", "scramble"].includes(o.kind) && o.yards >= e.b.dist;
       if (o.touchdown) continue;
+      // Tackled in his own end zone: two points, not a turnover on downs. In overtime that ends the game.
+      if (/SAFETY/.test(e.rec.text)) { expect(["kickoff", "final"]).toContain(e.after.phase); continue; }
       if (made) {
         ok++;
         expect(e.after.poss).toBe(e.b.poss);
@@ -463,7 +465,7 @@ describe("turnovers, safeties and special teams", () => {
       const spot = e.b.ballOn + o.airYards!;
       expect(o.yards).toBe(0);
       expect(e.after.team[e.b.poss].turnovers - e.b.team[e.b.poss].turnovers).toBe(1);
-      expect(statDelta(e, e.rec.spec.offPlayers[0].id, "pInt")).toBe(1);
+      expect(statDelta(e, e.rec.spec.offPlayers[o.passerIdx ?? 0].id, "pInt")).toBe(1);
       expect(statDelta(e, e.rec.spec.defPlayers[o.defenderIdx!].id, "dInt")).toBe(1);
       expect(e.rec.big).toBe(true);
       if (o.defTouchdown) {

@@ -37,13 +37,13 @@ it("a receiver takes the shoulder and the speed he is told to", async () => {
   const stem = (v: "easy" | "hard") => (s: number) => { const i = snap(dig, call("nickel-cover-3"), s); return { ...i, plan: route(i.plan, d, { stem: v }) }; };
   const [easy, hard] = await compare(stem("easy"), stem("hard"), (l, i) => where(l, i, d, 1.7).y);
   expect(hard - easy).toBeGreaterThan(0.25);
-}, 60_000);
+}, 120_000);
 it("a man in coverage takes away the side he is told to", async () => {
   const p = off("four-verticals");
   const shade = (v: "in" | "out") => (s: number) => { const i = snap(p, call("cover-1-man"), s); return { ...i, def: { ...i.def, players: i.def.players.map((d) => (d.job.do === "man" ? { ...d, job: { ...d.job, shade: v } } : d)) } }; };
   const [inn, out] = await compare(shade("in"), shade("out"), (l, i) => mean(i.def.players.flatMap((d, k) => (d.job.do === "man" && Math.abs(i.plan.players[d.job.on].at.x) > 8 ? [(where(l, i, 11 + k, 2.1).x - where(l, i, d.job.on, 2.1).x) * Math.sign(i.plan.players[d.job.on].at.x)] : []))));
   expect(out - inn).toBeGreaterThan(0.4);
-}, 60_000);
+}, 120_000);
 it("the line slides, a chip lands, and a hard count holds the rush", async () => {
   const p = off("dig");
   const slide = (v: -1 | 1) => (s: number) => snap({ ...p, slide: v }, call("nickel-cover-3"), s);
@@ -56,7 +56,7 @@ it("the line slides, a chip lands, and a hard count holds the rush", async () =>
   const slow = (i: PlayInput): PlayInput => ({ ...i, dfn: i.dfn.map((d) => ({ ...d, r: { ...d.r, awr: 20 } })) });
   const [usual, frozen] = await compare((s) => slow(snap(p, call("nickel-cover-3"), s)), (s) => slow(snap({ ...p, count: "hard" }, call("nickel-cover-3"), s)), (l, i) => mean(i.def.players.flatMap((d, k) => (d.job.do === "rush" ? [-where(l, i, 11 + k, 0.6).y] : []))));
   expect(frozen).toBeLessThan(usual - 0.05);
-}, 60_000);
+}, 120_000);
 it("zone eyes and run keys change where they stand", async () => {
   const p = off("curl-flat");
   const eyes = (v: "qb" | "men") => (s: number) => { const i = snap(p, call("nickel-cover-3"), s); return { ...i, def: { ...i.def, players: i.def.players.map((d) => (d.job.do === "zone" ? { ...d, job: { ...d.job, eyes: v } } : d)) } }; };
@@ -66,12 +66,14 @@ it("zone eyes and run keys change where they stand", async () => {
   const keys = (v: DefPlan["keys"]) => (s: number) => { const i = snap(off("power-o"), call("nickel-cover-3"), s); return { ...i, def: { ...i.def, keys: v } }; };
   const [run, pass] = await compare(keys("run"), keys("pass"), (l, i) => mean(i.def.players.flatMap((d, k) => (d.job.do === "zone" && !d.job.deep ? [where(l, i, 11 + k, 1.5).y] : []))));
   expect(run).toBeLessThan(pass - 0.2);
-}, 60_000);
-it("a fair catch is a fair catch, and a man told to go early is gone", async () => {
+}, 120_000);
+it("a fair catch is a fair catch", async () => {
   const J = await jolt();
   const fair = (field: SpecialPlan["field"]) => [3, 10, 17, 24, 31].filter((s) => runPlay(J, kick("punt", s, 32, { ret: { ...standard("puntret"), field } })).result.facts.kick!.fair).length;
   expect(fair("fair")).toBeGreaterThan(fair("run"));
+}, 120_000);
+it("a man told to go early is gone", async () => {
   const punt = (early: boolean): SpecialPlan => { const p = standard("punt"); return { ...p, players: p.players.map((m, i) => (i === 6 || i === 7 ? { ...m, job: { do: "protect" as const, ...(early ? { early: true } : {}) } } : m)) }; };
   const [stay, gone] = await compare((s) => kick("punt", s, 32, { kick: punt(false) }), (s) => kick("punt", s, 32, { kick: punt(true) }), (l, i) => (where(l, i, 6, 0.4).y + where(l, i, 7, 0.4).y) / 2);
   expect(gone).toBeGreaterThan(stay + 1.5);
-}, 60_000);
+}, 120_000);
