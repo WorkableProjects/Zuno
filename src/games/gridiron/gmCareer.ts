@@ -2,6 +2,7 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { mindsForSeason } from "./gmStories";
 import { bothHalftimes } from "./gmHalftime";
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
 import { finishGame, simulateGame, type GameState } from "./gmEngine";
@@ -68,6 +69,7 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     rules,
   };
   ensureLiving(c);
+  mindsForSeason(c);
   // Free-agent pool.
   const r = rngFor(o.seed, "fa0");
   for (let i = 0; i < 70; i++) {
@@ -162,7 +164,7 @@ export function cutPlayer(c: Career, playerId: number, postJune1 = false): strin
   p.ps = false;
   p.contract = { years: [] };
   removeFromDepth(c.teams[team], playerId);
-  livingMoved(c, p);
+  livingMoved(c, p, team);
   return `Released ${fullName(p)}. Dead money: $${guar.toFixed(1)}M.`;
 }
 
@@ -352,7 +354,8 @@ export function executeTrade(c: Career, otherTeam: number, give: { players: numb
   for (const id of get.players) { removeFromDepth(c.teams[otherTeam], id); c.players[id].teamId = c.userTeam; c.players[id].ps = false; }
   for (const k of give.picks) { const p = findPick(c, k); if (p) p.owner = otherTeam; }
   for (const k of get.picks) { const p = findPick(c, k); if (p) p.owner = c.userTeam; }
-  for (const id of [...give.players, ...get.players]) livingMoved(c, c.players[id]);
+  for (const id of give.players) livingMoved(c, c.players[id], c.userTeam);
+  for (const id of get.players) livingMoved(c, c.players[id], otherTeam);
   autoDepth(c.teams[otherTeam], c.players);
   autoDepthIfAi(c, c.userTeam);
   const names = (ids: number[]) => ids.map((id) => fullName(c.players[id]));
@@ -429,7 +432,7 @@ export function playThrough(c: Career, playerId: number): string {
   const penalty = hurtPenaltyFor(p);
   const delta: Partial<Attrs> = {};
   for (const k of Object.keys(p.attrs) as AttrKey[]) {
-    const next = clamp(p.attrs[k] - penalty, 1, 99);
+    const next = Math.max(1, p.attrs[k] - penalty);
     delta[k] = p.attrs[k] - next;
     p.attrs[k] = next;
   }
@@ -441,7 +444,7 @@ export function playThrough(c: Career, playerId: number): string {
 function clearHurt(p: Player) {
   const h = hurtOf(p);
   if (!h) return;
-  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  for (const k in h.delta) p.attrs[k as AttrKey] = p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0);
   (p as HurtPlayer).hurt = null;
 }
 
@@ -631,9 +634,9 @@ function weeklyProgression(c: Career, r: () => number) {
     const keys = (Object.keys(p.attrs) as AttrKey[]);
     const pickKeys = (n: number) => { const out: AttrKey[] = []; while (out.length < n) { const k = keys[Math.floor(r() * keys.length)]; if (!out.includes(k)) out.push(k); } return out; };
     if (p.age <= 25 && gp > 0 && before < p.pot) {
-      if (r() < 0.16 * (0.6 + p.work / 120)) for (const k of pickKeys(2)) p.attrs[k] = clamp(p.attrs[k] + 1 + (r() < 0.2 ? 1 : 0), 1, 99);
+      if (r() < 0.16 * (0.6 + p.work / 120)) for (const k of pickKeys(2)) p.attrs[k] = clamp(p.attrs[k] + 1 + (r() < 0.2 ? 1 : 0), 1, top99(p.attrs[k]));
     } else if (p.age >= 31) {
-      if (r() < 0.05 + (p.age - 31) * 0.02) for (const k of pickKeys(2)) p.attrs[k] = clamp(p.attrs[k] - 1 - (r() < 0.2 ? 1 : 0), 1, 99);
+      if (r() < 0.05 + (p.age - 31) * 0.02) for (const k of pickKeys(2)) p.attrs[k] = clamp(p.attrs[k] - 1 - (r() < 0.2 ? 1 : 0), 1, top99(p.attrs[k]));
     }
     const d = ovr(p) - before;
     if (d && p.teamId === c.userTeam) moves.push({ p, d });
@@ -644,9 +647,11 @@ function weeklyProgression(c: Career, r: () => number) {
   }
 }
 
+/** Practice takes a man to 99. Past it he only gets there by spending growth points, but he keeps what he has. */
+const top99 = (v: number) => (v > 99 ? v : 99);
 function bumpAttrs(p: Player, amount: number, r: () => number) {
   const keys = (Object.keys(p.attrs) as AttrKey[]).sort(() => r() - 0.5).slice(0, 3);
-  for (const k of keys) p.attrs[k] = clamp(p.attrs[k] + amount, 1, 99);
+  for (const k of keys) p.attrs[k] = clamp(p.attrs[k] + amount, 1, top99(p.attrs[k]));
 }
 
 // ---------------------------------------------------------------------------
@@ -839,9 +844,9 @@ function offseasonDevelopment(c: Career) {
     const keys = Object.keys(p.attrs) as AttrKey[];
     for (const k of keys) {
       const w = k === "spd" && delta > 0 ? 0.4 : 1;
-      p.attrs[k] = clamp(Math.round(p.attrs[k] + delta * w + gauss(r, 0, 0.8)), 1, 99);
+      p.attrs[k] = clamp(Math.round(p.attrs[k] + delta * w + gauss(r, 0, 0.8)), 1, top99(p.attrs[k]));
     }
-    if (p.age >= 30) p.attrs.spd = clamp(p.attrs.spd - randInt(r, 0, 2), 1, 99);
+    if (p.age >= 30) p.attrs.spd = clamp(p.attrs.spd - randInt(r, 0, 2), 1, top99(p.attrs.spd));
     p.age++;
     if (p.teamId !== null) p.yrs++;
     p.injury = p.injury && p.injury.weeks > 8 ? { ...p.injury, weeks: p.injury.weeks - 8 } : null;
@@ -883,7 +888,7 @@ function expireContracts(c: Career) {
       }
       if (p.teamId === c.userTeam) inbox(c, "agent", "Agent", `${fullName(p)} hits free agency`, `${fullName(p)} (${p.pos}, ${ovr(p)}) is now a free agent. You can still bid for him.`);
       removeFromDepth(c.teams[p.teamId], p.id);
-      livingMoved(c, p);
+      livingMoved(c, p, p.teamId);
       p.teamId = null;
       p.ps = false;
       p.contract = { years: [] };

@@ -1,4 +1,5 @@
 /** Lettering and logos for the turf, the walls and the big screens, all drawn in the browser from a team's own data. */
+import { drawPicture, logoPicture, logosReady } from "../gmLogoImage";
 import * as THREE from "three";
 import antonUrl from "@fontsource/anton/files/anton-latin-400-normal.woff2?url";
 import blockUrl from "@fontsource/graduate/files/graduate-latin-400-normal.woff2?url";
@@ -25,7 +26,8 @@ let fonts: Promise<void> | null = null;
 export function loadFonts(): Promise<void> {
   const get = (name: string, url: string) => new FontFace(name, `url(${url})`).load().then((f) => void document.fonts.add(f));
   fonts ??= Promise.allSettled([get("Field Tall", antonUrl), get("Field Block", blockUrl), get("Field Slab", slabUrl)]).then(() => undefined);
-  return fonts;
+  // Logos that are pictures have to be ready before anybody paints with them.
+  return fonts.then(logosReady).then(() => undefined);
 }
 
 export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -37,9 +39,11 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderin
 
 /** Draws a crest centred on x, y. */
 export function drawCrest(g: CanvasRenderingContext2D, team: StadiumTeam, x: number, y: number, size: number) {
+  const picture = logoPicture(team.logo.image);
+  if (picture) return drawPicture(g, picture, x, y, size);
   const drawn = crestOf(team);
   if (drawn) {
-    const ink = crestColors(team.colors);
+    const ink = crestColors(team.colors, team.logo);
     g.save();
     g.translate(x - size / 2, y - size / 2);
     g.scale(size / 100, size / 100);

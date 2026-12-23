@@ -3,6 +3,7 @@
  * Everything is path data on a 100 x 100 grid. A layer names a role, not a colour, so a mark follows its club's colours.
  * Clubs with another nickname or their own letters have no mark here and keep the generated crest.
  */
+import { buildCrest } from "./gmCrestDesign";
 import type { LogoSpec } from "./gmTypes";
 
 export type CrestRole = "primary" | "secondary" | "dark" | "light";
@@ -498,15 +499,28 @@ const lettersOf = (name: string) => {
   const w = name.split(" ");
   return (w.length > 1 ? w.map((x) => x[0]).join("") : name.slice(0, 1)).slice(0, 2).toUpperCase();
 };
-/** The club's drawn mark, or null when it should get the generated crest: a new nickname, or letters of its own. */
+const marks = () => (made ??= new Map(Object.entries(draw()).map(([k, v]) => [k, finish(v)])));
+/** The names of the clubs with a drawn mark, for picking one. */
+export const markNames = () => [...marks().keys()];
+const PICTURE: Crest = { body: "M8 8H92V92H8Z", steps: [] };
+const designs = new WeakMap<object, Crest | null>();
+/** The club's drawn mark: one made by hand first, then its built-in one. Null when it should get the generated crest. */
 export function crestOf(team: { name?: string; logo: LogoSpec }): Crest | null {
+  // A picture stands in for the whole drawing. Whoever draws it looks for the picture first.
+  if (team.logo.image) return PICTURE;
+  const own = team.logo.design;
+  if (own) {
+    let c = designs.get(own);
+    if (c === undefined) designs.set(own, (c = buildCrest(own, (n) => marks().get(n) ?? null)));
+    if (c) return c;
+  }
   if (!team.name || team.logo.glyph.toUpperCase() !== lettersOf(team.name)) return null;
-  made ??= new Map(Object.entries(draw()).map(([k, v]) => [k, finish(v)]));
-  return made.get(team.name) ?? null;
+  return marks().get(team.name) ?? null;
 }
 
 const LIGHT = "#F7F6F1";
-export function crestColors([primary, secondary]: [string, string]): Record<CrestRole, string> {
+/** The four inks of a mark. A logo made by hand can bring its own. */
+export function crestColors([primary, secondary]: [string, string], logo?: LogoSpec): Record<CrestRole, string> {
   const part = (i: number, ink: number) => Math.round(parseInt(primary.slice(i, i + 2), 16) * 0.2 + ink * 0.8).toString(16).padStart(2, "0");
-  return { primary, secondary, light: LIGHT, dark: `#${part(1, 9)}${part(3, 11)}${part(5, 15)}` };
+  return { primary, secondary, light: LIGHT, dark: `#${part(1, 9)}${part(3, 11)}${part(5, 15)}`, ...logo?.design?.inks };
 }

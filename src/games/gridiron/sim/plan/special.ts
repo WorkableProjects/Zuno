@@ -39,6 +39,8 @@ export type SpecialDo = SpecialJob["do"];
 export interface SpecialMan { at: Pt; job: SpecialJob }
 export type Boot = "deep" | "high" | "corner" | "short" | "squib" | "onside";
 /** Where the kick goes: how, and to which side (0 is wherever the kicker likes). */
+/** How the ball turns. `back` sits down where it lands, `roll` runs on, `knuckle` wobbles and is hard to catch. */
+export type Spin = "spiral" | "back" | "roll" | "knuckle";
 export interface Aim {
   kind: Boot;
   way: -1 | 0 | 1;
@@ -46,6 +48,9 @@ export interface Aim {
   to?: Pt;
   loft?: number;
   curve?: number;
+  spin?: Spin;
+  /** The punter runs this way first and kicks on the move. */
+  run?: -1 | 1;
 }
 /** Never kicked at all. The ball is snapped to `snapTo`, who may give it to someone, and then it is run or thrown. */
 export interface Fake { snapTo: number; passer: number | null; reads: number[]; give?: { to: number; at: number; kind: "handoff" | "pitch" } }
@@ -170,9 +175,111 @@ add("fgblock", "middle", "Middle push", "Drive the snapper and guards backward a
 add("fgblock", "edge", "Off the edge", "Fast men dive from outside while the middle holds.", 3, change(BLOCK, { 7: { at: pt(-6.4, 0.85), job: { do: "rush", lane: pt(-1.3, -4.4) } }, 8: { at: pt(6.4, 0.85), job: { do: "rush", lane: pt(1.7, -4.4) } }, 5: { at: pt(-5.3, 0.9), job: { do: "rush", lane: pt(-2.6, -4) } }, 6: { at: pt(5.3, 0.9), job: { do: "rush", lane: pt(2.6, -4) } } }));
 add("fgblock", "safe", "Watch for the fake", "Six rush. The rest cover the ends and wings.", 1.5, change(BLOCK, { 7: { at: pt(-6.5, 2.5), job: { do: "jam", on: 6 } }, 8: { at: pt(6.5, 2.5), job: { do: "jam", on: 7 } }, 5: { at: pt(-5, 4), job: { do: "stay" } }, 9: { at: pt(-4, 7) }, 10: { at: pt(4, 7) } }));
 
+// ---------------------------------------------------------------------------
+// The rest of the book: ways to line up crossed with what the kick, the rush or the return is meant to do. Coaches lean on
+// the plays above; the light weights here keep these as change-ups. Kicks aimed by hand are left to the player.
+
+type Edit = Record<number, Partial<SpecialMan>>;
+const each = (ids: number[], f: (i: number, n: number) => Partial<SpecialMan>): Edit => Object.fromEntries(ids.map((i, n) => [i, f(i, n)]));
+const go = { do: "cover" } as const;
+
+const PUNT_SETS: Array<[string, string, string, Edit]> = [
+  ["spread", "Spread", "wide splits up front so the blockers can release", each([1, 2, 4, 5, 6, 7], (_, n) => ({ at: pt([-4.2, -2.1, 2.1, 4.2, -6.4, 6.4][n], n > 3 ? -1 : -0.9) }))],
+  ["shield", "Shield", "three men in a wall in front of the punter", { 6: { at: pt(-1.6, -7), job: { do: "protect" } }, 8: { at: pt(0.2, -7.2) }, 1: { at: pt(-4.4, -0.8), job: go }, 5: { at: pt(4.4, -0.8), job: go }, 7: { at: pt(6.4, -0.9), job: go }, 9: { at: pt(-9, -0.8) } }],
+  ["over", "Gunners right", "both gunners race down the same side", { 9: { at: pt(13, -1.7) } }],
+  ["tight", "Tight gunners", "the gunners start in close and are hard to jam", { 9: { at: pt(-8.5, -0.8) }, 10: { at: pt(8.5, -0.8) } }],
+];
+const PUNT_KICKS: Array<[string, string, string, Aim, number]> = [
+  ["mid", "deep", "Kicked down the middle", { kind: "deep", way: 0 }, 0.35], ["left", "left", "Kicked to the left", { kind: "deep", way: -1 }, 0.25], ["right", "right", "Kicked to the right", { kind: "deep", way: 1 }, 0.25], ["high", "sky", "Hung up high", { kind: "high", way: 0 }, 0.3],
+  ["coffinl", "coffin left", "Aimed at the left corner", { kind: "corner", way: -1 }, 0.2],
+  ["back", "backspin", "It checks up where it lands", { kind: "deep", way: 0, to: pt(3, 39), loft: 56, spin: "back" }, 0], ["knuckle", "knuckler", "It wobbles all the way down", { kind: "deep", way: 0, to: pt(0, 41), loft: 45, spin: "knuckle" }, 0],
+  ["hook", "hook right", "It bends away from the returner", { kind: "deep", way: 1, to: pt(17, 40), loft: 48, curve: 0.9, spin: "spiral" }, 0],
+  ["rugbyr", "rugby right", "The punter runs right and rolls it", { kind: "deep", way: 1, to: pt(14, 31), loft: 30, spin: "roll", run: 1 }, 0], ["rugbyl", "rugby left", "The punter runs left and rolls it", { kind: "deep", way: -1, to: pt(-14, 31), loft: 30, spin: "roll", run: -1 }, 0],
+];
+for (const [a, name, how, edit] of PUNT_SETS) for (const [b, word, what, aim, w] of PUNT_KICKS) add("punt", `${a}-${b}`, `${name}, ${word}`, `${what}, with ${how}.`, w, change(PUNT, edit), { aim });
+const jet = (x: number): SpecialJob => ({ do: "route", pts: [pt(x, 18)] });
+add("punt", "fake-reverse", "Fake: up man sweeps", "A direct snap to the up man, who runs wide right.", 0.05, change(PUNT, { 0: { job: { do: "kick" } }, 8: { at: pt(1.4, -5.2), job: { do: "carry", pts: [pt(5, -4.6), pt(8, -1), pt(9, 5)] } } }), { fake: { snapTo: 8, passer: null, reads: [] } });
+add("punt", "fake-counter", "Fake: up man cuts back", "He takes the snap, steps right and slips out the left side.", 0.05, change(PUNT, { 0: { job: { do: "kick" } }, 8: { at: pt(1.4, -4.8), job: { do: "carry", pts: [pt(1.8, -3.6), pt(-1.8, -1.8), pt(-2.4, 4)] } } }), { fake: { snapTo: 8, passer: null, reads: [] } });
+add("punt", "fake-gunner", "Fake: throw to the gunner", "One on one outside, and nobody expects the ball.", 0.08, change(PUNT, { 0: { job: { do: "throw", depth: 12 } }, 9: { at: pt(-17, -1.4), job: { do: "route", pts: [pt(-17, 7), pt(-15.5, 6.4)] } }, 10: { at: pt(17, -1.4), job: jet(17) }, 7: { job: { do: "route", pts: [pt(5, 4), pt(9, 6)] } } }), { fake: { snapTo: 0, passer: 0, reads: [9, 7, 10] } });
+add("punt", "fake-bomb", "Fake: go deep", "The gunner runs by his man and the punter lets it fly.", 0.03, change(PUNT, { 0: { job: { do: "throw", depth: 13 } }, 10: { at: pt(17, -1.4), job: { do: "route", pts: [pt(17.4, 10), pt(17, 32)] } }, 9: { at: pt(-17, -1.4), job: jet(-17) }, 6: { job: { do: "route", pts: [pt(-4, 4), pt(-7, 7)] } } }), { fake: { snapTo: 0, passer: 0, reads: [10, 6, 9] } });
+
+const PLACE_SETS: Array<[string, string, string, Edit]> = [
+  ["wide", "Wide wings", "The wings line up wide to stretch the edge rush.", { 8: { at: pt(-5.4, -1.7) }, 9: { at: pt(5.4, -1.7) } }],
+  ["strong", "Extra man right", "A wing crosses over to help on the side they overload.", { 8: { at: pt(6, -1.8) } }],
+  ["left", "Extra man left", "A wing crosses over to help on the left.", { 9: { at: pt(-6, -1.8) } }],
+  ["squeeze", "Foot to foot", "The whole line closes its gaps.", each([1, 2, 4, 5, 6, 7, 8, 9], (_, n) => ({ at: pt([-2.05, -1, 1, 2.05, -3.1, 3.1, -4.1, 4.1][n], n > 5 ? -1.45 : -0.8) }))],
+  ["deepwings", "Deep wings", "The wings drop back to catch anyone who dives inside.", { 8: { at: pt(-4.5, -2.4) }, 9: { at: pt(4.5, -2.4) } }],
+];
+for (const use of ["fg", "pat"] as const) {
+  for (const [id, name, what, edit] of PLACE_SETS) add(use, id, name, what, 0.5, change(PLACE, edit));
+  add(use, "fake-sprint", "Fake: holder rolls out", "He takes off to the right with two men to throw to.", 0.05, change(PLACE, { 10: { job: { do: "throw", depth: 7, roll: 1 } }, 7: { job: { do: "route", pts: [pt(4.6, 3), pt(12, 5)] } }, 9: { job: { do: "route", pts: [pt(6, 4), pt(9, 14)] } } }), { fake: { snapTo: 10, passer: 10, reads: [7, 9] } });
+  add(use, "fake-wing", "Fake: wing in the flat", "A wing slips outside while everyone crashes in.", 0.05, change(PLACE, { 10: { job: { do: "throw", depth: 8 } }, 8: { job: { do: "route", pts: [pt(-7, 0.5), pt(-13, 4)] } }, 6: { job: { do: "route", pts: [pt(-4, 5), pt(-8, 14)] } } }), { fake: { snapTo: 10, passer: 10, reads: [8, 6] } });
+  add(use, "fake-left", "Fake: holder goes left", "Up and around the short side.", 0.04, change(PLACE, { 10: { job: { do: "carry", pts: [pt(-3, -6), pt(-7, -2), pt(-8, 4)] } } }), { fake: { snapTo: 10, passer: null, reads: [] } });
+  add(use, "fake-middle", "Fake: straight ahead", "He takes it right behind the snapper.", 0.03, change(PLACE, { 10: { job: { do: "carry", pts: [pt(0.6, -4), pt(0.8, 0), pt(0.8, 5)] } } }), { fake: { snapTo: 10, passer: null, reads: [] } });
+}
+
+const lanesOf = (f: (x: number, i: number) => number): Edit => each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], (i) => ({ job: { do: "cover", lane: cent(f(KICKOFF[i].at.x, i)) } }));
+const KO_SETS: Array<[string, string, string, Edit]> = [
+  ["fold", "Fold", "the outside men fold in behind the first wave", lanesOf((x) => (Math.abs(x) > 14 ? x * 0.45 : x * 0.8))],
+  ["contain", "Contain", "the two outside men stay wide and turn him back in", { 1: { job: { do: "cover", contain: true } }, 2: { job: { do: "cover", contain: true } }, 9: { job: { do: "cover", contain: true } }, 10: { job: { do: "cover", contain: true } } }],
+  ["squeeze", "Squeeze", "everyone narrows the field on the way down", lanesOf((x) => x * 0.5)],
+  ["twist", "Twist", "neighbors trade lanes to lose their blockers", lanesOf((x, i) => (i % 2 ? x + 4 : x - 4))],
+  ["fast", "Fast middle", "the four inside men run straight at the ball", { 4: { job: { do: "cover", lane: -1.5 } }, 5: { job: { do: "cover", lane: -0.5 } }, 6: { job: { do: "cover", lane: 0.5 } }, 7: { job: { do: "cover", lane: 1.5 } } }],
+];
+const KO_KICKS: Array<[string, string, string, Aim, number]> = [
+  ["deep", "deep", "Kicked as far as it will go", { kind: "deep", way: 0 }, 0.4], ["cl", "corner left", "Kicked to the left corner", { kind: "corner", way: -1 }, 0.3], ["cr", "corner right", "Kicked to the right corner", { kind: "corner", way: 1 }, 0.3], ["short", "short", "Dropped short of the goal line", { kind: "short", way: 0 }, 0.25],
+  ["hang", "high hang", "High enough for everyone to get there", { kind: "deep", way: 0, to: pt(0, 61), loft: 55, spin: "back" }, 0], ["drive", "line drive", "Low, fast and bouncing", { kind: "deep", way: -1, to: pt(-8, 50), loft: 27, spin: "roll" }, 0], ["hook", "hook right", "It starts at one man and ends at nobody", { kind: "deep", way: 1, to: pt(16, 58), loft: 45, curve: 0.9, spin: "roll" }, 0], ["knuckle", "knuckler", "It dances on the way down", { kind: "deep", way: 0, to: pt(0, 57), loft: 44, spin: "knuckle" }, 0],
+];
+for (const [a, name, how, edit] of KO_SETS) for (const [b, word, what, aim, w] of KO_KICKS) add("kickoff", `${a}-${b}`, `${name}, ${word}`, `${what} while ${how}.`, w, change(KICKOFF, edit), { aim });
+add("kickoff", "onside-left", "Onside kick left", "The same scramble, on the other side.", 0, ONSIDE.map((m) => (m.job.do === "kick" ? m : man(-m.at.x, m.at.y, m.job))), { aim: { kind: "onside", way: -1 } });
+add("kickoff", "squib-left", "Squib left", "Along the ground to the left.", 0.2, KICKOFF, { aim: { kind: "squib", way: -1 } });
+add("kickoff", "squib-right", "Squib right", "Along the ground to the right.", 0.2, KICKOFF, { aim: { kind: "squib", way: 1 } });
+
+const PR_PATHS: Array<[string, string, string, Pt[], number]> = [
+  ["left", "left", "He takes it up the left side", [pt(-4, 40), pt(-10, 31), pt(-15, 18)], -10], ["right", "right", "He takes it up the right side", [pt(4, 40), pt(10, 31), pt(15, 18)], 10], ["mid", "middle", "He goes straight up the middle", [pt(0, 38), pt(0, 26)], 0],
+  ["cutl", "cut back left", "He starts right and cuts back", [pt(5, 41), pt(2, 34), pt(-9, 24)], -7], ["cutr", "cut back right", "He starts left and cuts back", [pt(-5, 41), pt(-2, 34), pt(9, 24)], 7],
+];
+const LINE6 = [-5.2, -3.2, -1.2, 1.2, 3.2, 5.2];
+const PR_SETS: Array<[string, string, string, (x: number) => Edit, number]> = [
+  ["hold", "Hold up", "everyone blocks and nobody rushes", (x) => ({ ...each([1, 2, 3, 4, 5, 6], (_, n) => ({ job: { do: "wall", at: pt(x + LINE6[n] * 1.5, 31) } })), 7: { job: { do: "wall", at: pt(x - 3, 37) } }, 8: { job: { do: "wall", at: pt(x + 3, 37) } } }), 0.5],
+  ["four", "Four rush", "four go after the punter", (x) => ({ ...each([1, 3, 4, 6], (i) => ({ job: { do: "rush", lane: pt(LINE6[i - 1] * 0.5, -6) } })), 2: { job: { do: "wall", at: pt(x - 4, 31) } }, 5: { job: { do: "wall", at: pt(x + 4, 31) } }, 7: { job: { do: "wall", at: pt(x - 2.5, 36) } }, 8: { job: { do: "wall", at: pt(x + 2.5, 36) } } }), 0.5],
+  ["vice", "Vice", "two men on each gunner", (x) => ({ 7: { at: pt(-15.4, 2.4), job: { do: "jam", on: 9 } }, 8: { at: pt(15.4, 2.4), job: { do: "jam", on: 10 } }, ...each([2, 4, 6], (_, n) => ({ job: { do: "wall", at: pt(x + (n - 1) * 4, 33) } })) }), 0.4],
+  ["middle6", "Middle push", "three men shove the snapper back into the punter", (x) => ({ ...each([2, 3, 4], (_, n) => ({ at: pt((n - 1) * 1.3, 0.9), job: { do: "rush", lane: pt((n - 1) * 0.6, -6) } })), 1: { job: { do: "wall", at: pt(x - 5, 32) } }, 5: { job: { do: "wall", at: pt(x + 2, 32) } }, 6: { job: { do: "wall", at: pt(x + 5, 32) } } }), 0.4],
+  ["edges", "Edge rush", "two fast men come off the ends", (x) => ({ 1: { at: pt(-6.6, 0.9), job: { do: "rush", lane: pt(-2, -8) } }, 6: { at: pt(6.6, 0.9), job: { do: "rush", lane: pt(2.6, -8) } }, ...each([2, 3, 4, 5], (_, n) => ({ job: { do: "wall", at: pt(x + (n - 1.5) * 4, 32) } })) }), 0.4],
+];
+for (const [a, name, how, edit, w] of PR_SETS) for (const [b, word, what, pts, x] of PR_PATHS) add("puntret", `${a}-${b}`, `${name}, ${word}`, `${what} while ${how}.`, w / 2, change(PUNT_RET, { ...edit(x), 0: { job: { do: "return", pts } } }));
+add("puntret", "fair", "Fair catch", "Catch it and take the ball there.", 0.3, PUNT_RET, { field: "fair" });
+
+const FRONT8 = KICK_RET.slice(1, 9).map((m) => m.at.x);
+const KR_PATHS: Array<[string, string, string, Pt[], number]> = [
+  ["left", "left", "Up the left side", [pt(-9, 56), pt(-15, 48), pt(-17, 34)], -12], ["right", "right", "Up the right side", [pt(3, 56), pt(12, 48), pt(16, 34)], 11], ["mid", "middle", "Straight ahead", [pt(-1, 52), pt(0, 38)], 0],
+  ["seaml", "left seam", "Between the numbers and the hash on the left", [pt(-5, 53), pt(-7, 38)], -6], ["seamr", "right seam", "Between the numbers and the hash on the right", [pt(3, 53), pt(7, 38)], 6],
+];
+const KR_SETS: Array<[string, string, string, (x: number) => Edit]> = [
+  ["double", "Double teams", "pairs of blockers move two men out of the way", (x) => each([1, 2, 3, 4, 5, 6, 7, 8], (_, n) => ({ job: { do: "wall", at: pt(x * 0.6 + [-13, -11.4, -4, -2.2, 2.2, 4, 11.4, 13][n], 43 + (n % 2) * 1.4) } }))],
+  ["trap", "Trap", "one man is let through and hit from the side", (x) => ({ ...each([1, 2, 3, 6, 7, 8], (_, n) => ({ job: { do: "wall", at: pt(x * 0.5 + [FRONT8[0], FRONT8[1], FRONT8[2], FRONT8[5], FRONT8[6], FRONT8[7]][n] * 0.7, 43) } })), 4: { job: { do: "wall", at: pt(x + 3, 47) } }, 5: { job: { do: "wall", at: pt(x - 3, 47) } } })],
+  ["convoy", "Convoy", "four blockers drop back and run in front of him", (x) => each([3, 4, 5, 6, 9], (_, n) => ({ job: { do: "wall", at: pt(x * 0.7 + (n - 2) * 2.6, 51 - Math.abs(n - 2) * 0.8) } }))],
+  ["spread", "Spread", "blockers stay wide and open the middle", (x) => each([1, 2, 3, 4, 5, 6, 7, 8], (_, n) => ({ job: { do: "wall", at: pt(FRONT8[n] * 0.95 + x * 0.15, 40) } }))],
+];
+for (const [a, name, how, edit] of KR_SETS) for (const [b, word, what, pts, x] of KR_PATHS) add("kickret", `${a}-${b}`, `${name}, ${word}`, `${what} while ${how}.`, 0.25, change(KICK_RET, { ...edit(x), 0: { job: { do: "return", pts } } }));
+
+const BLOCKS: Array<[string, string, string, Edit]> = [
+  ["left", "Overload left", "Six men on the left of the snapper. Somebody is unblocked.", each([0, 1, 2, 3, 4, 5, 6, 7, 8], (_, n) => { const x = [-0.6, 0.6, -1.6, -2.6, 1.8, -3.7, 3.2, -4.9, -6.1][n]; return { at: pt(x, 0.85), job: { do: "rush", lane: pt(x * 0.45, -4.6) } }; })],
+  ["right", "Overload right", "Six men on the right of the snapper. Somebody is unblocked.", each([0, 1, 2, 3, 4, 5, 6, 7, 8], (_, n) => { const x = [0.6, -0.6, 1.6, 2.6, -1.8, 3.7, -3.2, 4.9, 6.1][n]; return { at: pt(x, 0.85), job: { do: "rush", lane: pt(x * 0.45, -4.6) } }; })],
+  ["ten", "Ten men", "One man stays home. Everybody else goes.", { 9: { at: pt(-0.4, 2.2), job: { do: "rush", lane: pt(-0.2, -5) } } }],
+  ["jump", "Hands up", "The inside men stop short and jump.", each([0, 1, 2, 3], (_, n) => ({ job: { do: "rush", lane: pt([0.3, -0.9, 1.6, -2.4][n], -1.4) } }))],
+  ["aim", "Two on the guard", "Two men drive the same guard back into the kicker's path.", { 2: { at: pt(1.4, 0.85), job: { do: "rush", lane: pt(0.6, -5.4) } }, 4: { at: pt(2.4, 0.85), job: { do: "rush", lane: pt(0.9, -5.4) } } }],
+  ["contain", "Ends stay home", "The middle pushes while both ends watch for the holder to run.", { 7: { at: pt(-6.2, 1.2), job: { do: "stay" } }, 8: { at: pt(6.2, 1.2), job: { do: "stay" } } }],
+  ["cross", "Cross rush", "The men over the ends trade places at the snap.", { 5: { job: { do: "rush", lane: pt(-0.8, -4.8) } }, 7: { job: { do: "rush", lane: pt(-3.2, -4) } }, 6: { job: { do: "rush", lane: pt(0.8, -4.8) } }, 8: { job: { do: "rush", lane: pt(3.2, -4) } } }],
+  ["back", "Man deep", "One man goes deep to bring back a short one.", { 10: { at: pt(0, 36), job: { do: "stay" } } }],
+];
+for (const [id, name, what, edit] of BLOCKS) add("fgblock", id, name, what, 0.4, change(BLOCK, edit));
+
 export const SPECIAL_BOOK: readonly SpecialDef[] = book;
-export const bookFor = (use: SpecialUse): SpecialDef[] => book.filter((d) => d.plan.use === use);
-export const specialById = (id: string): SpecialPlan | undefined => book.find((d) => d.plan.id === id)?.plan;
+const byUse = new Map<SpecialUse, SpecialDef[]>();
+const byId = new Map(book.map((d) => [d.plan.id, d.plan]));
+export const bookFor = (use: SpecialUse): SpecialDef[] => { let l = byUse.get(use); if (!l) byUse.set(use, (l = book.filter((d) => d.plan.use === use))); return l; };
+export const specialById = (id: string): SpecialPlan | undefined => byId.get(id);
 export const standard = (use: SpecialUse, onside = false): SpecialPlan => specialById(onside ? (use === "kickoff" ? "st-kickoff-onside" : "st-kickret-hands") : bookFor(use)[0].plan.id)!;
 
 // ---------------------------------------------------------------------------
@@ -201,7 +308,7 @@ export function flipSpecial(p: SpecialPlan): SpecialPlan {
   const players = p.players.map((x, i): SpecialMan => (fixed(i) ? { at: x.at, job: turn(x.job) } : { at: m(p.players[from[i]].at), job: turn(p.players[from[i]].job) }));
   const id = (i: number) => from[i];
   return {
-    ...p, players, ...(p.aim ? { aim: { ...p.aim, way: (-p.aim.way || 0) as Aim["way"], ...(p.aim.to ? { to: { x: -p.aim.to.x || 0, y: p.aim.to.y } } : {}), ...(p.aim.curve ? { curve: -p.aim.curve } : {}) } } : {}),
+    ...p, players, ...(p.aim ? { aim: { ...p.aim, way: (-p.aim.way || 0) as Aim["way"], ...(p.aim.to ? { to: { x: -p.aim.to.x || 0, y: p.aim.to.y } } : {}), ...(p.aim.curve ? { curve: -p.aim.curve } : {}), ...(p.aim.run ? { run: (-p.aim.run) as -1 | 1 } : {}) } } : {}),
     ...(p.fake ? { fake: { ...p.fake, snapTo: id(p.fake.snapTo), passer: p.fake.passer === null ? null : id(p.fake.passer), reads: p.fake.reads.map(id), ...(p.fake.give ? { give: { ...p.fake.give, to: id(p.fake.give.to) } } : {}) } } : {}),
   };
 }

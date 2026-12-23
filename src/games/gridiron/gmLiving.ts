@@ -4,6 +4,7 @@
  * rookie window, team tendencies and the news feed. Everything is seeded from the career, so the same choices give
  * the same league. State lives on Career.living; gmCareer calls the `living*` hooks as the calendar moves.
  */
+import { mindsAfterGame, mindsAfterWeek, mindsForSeason, mindsMoved, storiesFor, tellStory } from "./gmStories";
 import {
   capSpace, askingSalary, askingYears, inbox, pickValue, playerTradeValue, playThrough, removeFromDepth, rosterLimit, setInjury, signPlayer,
   signToPs, teamName, toggleIR, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
@@ -19,7 +20,7 @@ import { ATTR_LABELS, type AttrKey, type Career, type Coach, type DepthSlot, typ
 // ---------------------------------------------------------------------------
 // State
 
-export type DecisionKind = "holdout" | "demand" | "injury" | "losses" | "contract" | "snaps" | "wear" | "captain" | "young" | "practice" | "undrafted";
+export type DecisionKind = "holdout" | "demand" | "injury" | "losses" | "contract" | "snaps" | "wear" | "captain" | "young" | "practice" | "undrafted" | "story";
 export interface Choice {
   id: string;
   label: string;
@@ -34,6 +35,8 @@ export interface Decision {
   playerId?: number;
   /** The other player involved, such as the starter he wants to replace. */
   otherId?: number;
+  /** Stories only: which one it is. */
+  tale?: string;
   title: string;
   stakes: string;
   choices: Choice[];
@@ -41,7 +44,7 @@ export interface Decision {
   resolved?: string;
   result?: string;
 }
-export type NewsKind = "decision" | "talk" | "goal" | "captain" | "holdout" | "demand" | "trade" | "injury" | "wear" | "ability" | "coach" | "rookie" | "game" | "growth";
+export type NewsKind = "decision" | "talk" | "goal" | "captain" | "holdout" | "demand" | "trade" | "injury" | "wear" | "ability" | "coach" | "rookie" | "game" | "growth" | "story";
 export interface NewsLink {
   kind: NewsKind;
   playerId?: number;
@@ -249,7 +252,8 @@ export interface Growth {
   options: GrowthOption[];
 }
 
-const growthCost = (value: number) => (value >= 85 ? 2 : 1);
+/** Past 99 there is no ceiling, only a price: 5 points for the first one, and 3 more for each after it. */
+const growthCost = (value: number) => (value >= 99 ? 5 + 3 * (value - 99) : value >= 85 ? 2 : 1);
 
 /** A player's unspent growth points and the ratings they can raise. Only ratings that matter for his position are offered. */
 export function growthOf(_c: Career, p: Player): Growth {
@@ -259,7 +263,7 @@ export function growthOf(_c: Career, p: Player): Growth {
     const value = p.attrs[attr];
     const cost = growthCost(value);
     const after = overall(p.pos, { ...p.attrs, [attr]: value + 1 });
-    const blocked = value >= 99 ? "Already at 99." : rating >= p.pot || after > p.pot ? "He has reached his potential." : points < cost ? "Not enough points." : undefined;
+    const blocked = value < 99 && (rating >= p.pot || after > p.pot) ? "He has reached his potential." : points < cost ? "Not enough points." : undefined;
     return { attr, label: ATTR_LABELS[attr], value, cost, blocked };
   });
   return { points, overall: rating, potential: p.pot, options };
@@ -274,6 +278,7 @@ export function spendGrowth(c: Career, playerId: number, attr: AttrKey): ActionR
   if (o.blocked) return { ok: false, message: o.blocked };
   p.attrs[attr]++;
   p.growth = (p.growth ?? 0) - o.cost;
+  p.pot = Math.max(p.pot, overall(p.pos, p.attrs));
   return { ok: true, message: `${fullName(p)}: ${o.label} is now ${p.attrs[attr]}.` };
 }
 
@@ -282,10 +287,10 @@ export function autoSpendGrowth(p: Player) {
   const weights = OVR_WEIGHTS[p.pos];
   const keys = (Object.keys(weights) as AttrKey[]).sort((a, b) => weights[b]! - weights[a]!);
   let turn = 0;
-  for (let guard = 0; guard < 60 && (p.growth ?? 0) > 0 && overall(p.pos, p.attrs) < p.pot; guard++) {
+  for (let guard = 0; guard < 60 && (p.growth ?? 0) > 0 && (overall(p.pos, p.attrs) < p.pot || keys.some((k) => p.attrs[k] >= 99)); guard++) {
     const k = keys[turn++ % keys.length];
     const cost = growthCost(p.attrs[k]);
-    if (p.attrs[k] >= 99 || (p.growth ?? 0) < cost || overall(p.pos, { ...p.attrs, [k]: p.attrs[k] + 1 }) > p.pot) continue;
+    if ((p.growth ?? 0) < cost || (p.attrs[k] < 99 && overall(p.pos, { ...p.attrs, [k]: p.attrs[k] + 1 }) > p.pot)) continue;
     p.attrs[k]++;
     p.growth! -= cost;
   }
@@ -451,6 +456,7 @@ export function estimateHits(p: Player, s: StatLine | undefined): number {
 /** Hook: called for every finished game. */
 export function livingAfterResult(c: Career, g: ScheduledGame, result: GameResult) {
   const l = ensureLiving(c);
+  mindsAfterGame(c, g, result);
   for (const inj of result.injuries ?? []) {
     const p = c.players[inj.playerId];
     if (p?.teamId === c.userTeam) addNews(c, `${fullName(p)} is hurt`, `${inj.name}: out ${inj.weeks} week${inj.weeks === 1 ? "" : "s"}.`, { kind: "injury", playerId: p.id, teamId: c.userTeam, gameId: g.id });
@@ -534,8 +540,9 @@ export function endHoldout(c: Career, p: Player) {
 }
 
 /** Hook: a player was released or traded, so ties to his old club end. */
-export function livingMoved(c: Career, p: Player) {
+export function livingMoved(c: Career, p: Player, from?: number | null) {
   const l = ensureLiving(c);
+  mindsMoved(c, p, from);
   p.captain = false;
   if (p.injury?.name === "Holdout") p.injury = null;
   delete l.holdouts[p.id];
@@ -767,6 +774,7 @@ function candidates(c: Career): Candidate[] {
     ] });
     break;
   }
+  for (const s of storiesFor(c, userGame(c)).slice(0, 2)) push(s.weight, { kind: "story", tale: s.tale, playerId: s.playerId, otherId: s.otherId, title: s.title, stakes: s.stakes, choices: s.choices.map((x) => ch(x.id, x.label, x.effect)) });
   if (captains(c).length === 0 && mine.length >= 2) {
     const pool = mine.slice().sort((a, b) => (has(b, "Leader") ? 8 : 0) + ovr(b) - (has(a, "Leader") ? 8 : 0) - ovr(a)).slice(0, 2);
     push(52, { kind: "captain", playerId: pool[0].id, otherId: pool[1].id, title: "Name a captain", stakes: "A captain is happier and lifts his position group.", choices: [
@@ -810,7 +818,7 @@ export function weeklyDecisions(c: Career): Decision[] {
   const scored = pool.map((x) => ({ d: x.d, score: x.priority + r() * 8 - (l.lastKinds.includes(x.d.kind) && x.priority < 90 ? 35 : 0), urgent: x.priority >= 50 }));
   scored.sort((a, b) => b.score - a.score);
   const count = clamp(scored.filter((x) => x.urgent).length, 2, 4);
-  l.decisions = scored.slice(0, count).map(({ d }) => ({ ...d, id: `${key}:${d.kind}:${d.playerId ?? 0}` }));
+  l.decisions = scored.slice(0, count).map(({ d }) => ({ ...d, id: `${key}:${d.kind}${d.tale ?? ""}:${d.playerId ?? 0}` }));
   l.lastKinds = l.decisions.map((d) => d.kind);
   l.key = key;
   return l.decisions;
@@ -861,6 +869,7 @@ function apply(c: Career, d: Decision, choice: string): ActionResult {
   const other = d.otherId !== undefined ? c.players[d.otherId] : undefined;
   const ok = (message: string): ActionResult => ({ ok: true, message });
   const mine = roster(c);
+  if (d.kind === "story") { const said = p && d.tale ? tellStory(c, d.tale, choice, p, other, userGame(c)) : null; return said ? ok(said) : { ok: false, message: "That moment has passed." }; }
   const young = (filter: (x: Player) => boolean, n: number) => mine.filter((x) => x.age <= 26 && !x.injury && filter(x)).sort(byOvr).slice(0, n);
   switch (`${d.kind}:${choice}`) {
     case "holdout:pay": {
@@ -957,7 +966,7 @@ export function decide(c: Career, id: string, choice: string): ActionResult {
   if (!res.ok) return res;
   d.resolved = choice;
   d.result = res.message;
-  addNews(c, `${d.title}: ${option.label}`, res.message, { kind: "decision", playerId: d.playerId, teamId: c.userTeam });
+  addNews(c, `${d.title}: ${option.label}`, res.message, { kind: d.kind === "story" ? "story" : "decision", playerId: d.playerId, teamId: c.userTeam });
   return res;
 }
 
@@ -994,6 +1003,11 @@ export function staffPlan(c: Career, decision: Decision | string): StaffPlan | n
       case "captain": return ["first", "the room already follows him"];
       case "young": return d.choices.some((x) => x.id === "mentor" && !x.disabled) ? ["mentor", "he learns fastest beside a veteran"] : ["pace", "no need to rush him"];
       case "practice": return roster(c).some((x) => (x.wear ?? 0) >= 40) ? ["recovery", "too many players are sore"] : (coach?.rating ?? 60) % 2 ? ["offense", "the offense needs the work"] : ["defense", "the defense needs the work"];
+      case "story": {
+        // The staff pick what suits the man.
+        const best = d.choices.slice().sort((a, b) => ["This could", "He will not", "Hard to", "He should", "He will love"].findIndex((x) => b.effect.includes(x)) - ["This could", "He will not", "Hard to", "He should", "He will love"].findIndex((x) => a.effect.includes(x)))[0];
+        return [best.id, "that is the way to reach him"];
+      }
       case "undrafted": return p && p.pot >= 68 ? ["sign", "there is upside here"] : ["pass", "we have better options"];
     }
   })();
@@ -1040,6 +1054,7 @@ function weeklyMorale(c: Career) {
 export function livingWeekEnd(c: Career) {
   const r = rngFor(c.seed, "living", c.year, c.week, c.phase);
   weekOfWear(c, r);
+  mindsAfterWeek(c);
   weeklyGrowth(c, r);
   if (c.phase !== "regular") return;
   weeklyMorale(c);
@@ -1156,6 +1171,7 @@ export function livingCamp(c: Career) {
 export function livingNewSeason(c: Career) {
   const l = ensureLiving(c);
   l.undrafted = [];
+  mindsForSeason(c);
   l.talked = {};
   l.hits = {};
   l.watched = {};

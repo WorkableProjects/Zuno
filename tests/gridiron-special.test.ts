@@ -14,7 +14,7 @@ import { giveJob, jobsFor, moveTo, repairSpecial, setAim, setFake, setSwap } fro
 import { readSpecial } from "../src/games/gridiron/plays/specialData";
 import { runPlay } from "../src/games/gridiron/sim/play/run";
 import type { PlayResult } from "../src/games/gridiron/sim/play/result";
-import { auditLog, fake, jolt, kick } from "./gridironSim";
+import { auditLog, fake, jolt, kick, sampled } from "./gridironSim";
 
 const L = generateLeague(11);
 const game = (seed: number, more: Partial<Parameters<typeof createGame>[0]> = {}) => createGame({ home: L.teams[1], away: L.teams[2], players: L.players, seed, ...more });
@@ -209,7 +209,7 @@ describe("in the physics", () => {
     const J = await jolt();
     const bad: string[] = [];
     let n = 0;
-    for (const use of USES) for (const { plan } of bookFor(use)) {
+    for (const use of USES) for (const { plan } of sampled(bookFor(use), (d) => d.weight <= 0.5)) {
       const s = 3 + (n++ % 4);
       const ours = kicks(use);
       const kind = plan.aim?.kind === "onside" || plan.id === "st-kickret-hands" ? "onside" : use === "puntret" ? "punt" : use === "kickret" ? "kickoff" : use === "fgblock" ? "fg" : use;

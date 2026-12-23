@@ -9,7 +9,7 @@ import type { Pt } from "../sim/plan/types";
 import type { Frame } from "./art";
 import { FieldCanvas, type Handle } from "./FieldCanvas";
 import { Lines } from "./PlayArt";
-import { KickEditor } from "./KickEditor";
+import { KickEditor, kickHandles, moveKick, type Leg } from "./KickEditor";
 import { drawnKick } from "../sim/play/flight";
 import { Choice, Pick1, Shell, useDetails, useHistory, useShape, type Pane, type PlayEditorProps } from "./PlayEditor";
 import { facing, KickPath, Man, specialFrame, specialModel, spotOf, SwapMark, wayOf } from "./SpecialArt";
@@ -37,7 +37,7 @@ export function SpecialEditor({ draft, editingId, customs, career, onSave, onCan
   const dirty = JSON.stringify([h.now, details]) !== first;
   useEffect(() => { onDirty?.(dirty); return () => onDirty?.(false); }, [dirty, onDirty]);
 
-  const who = sel === "land" ? 0 : Number(sel.split("-")[1]);
+  const who = sel === "land" || sel === "bend" ? 0 : Number(sel.split("-")[1]);
   const job = plan.players[who].job;
   const pts = wayOf(plan, who);
   const spot = spotOf(plan, who);
@@ -46,9 +46,10 @@ export function SpecialEditor({ draft, editingId, customs, career, onSave, onCan
   const kick = drawnKick(plan);
   const drawn = !!plan.aim?.to;
   // The leg that will really kick it.
-  const pow = useMemo(() => {
+  const leg = useMemo((): Leg => {
     const best = Object.values(career?.players ?? {}).filter((p) => p.teamId === career!.userTeam && p.pos === (plan.use === "punt" ? "P" : "K")).sort((a, b) => ovr(b) - ovr(a))[0];
-    return best ? Math.max(0, Math.min(1, (best.attrs.kpw - 40) / 59)) : 0.6;
+    const of = (v: number) => Math.max(0, Math.min(1, (v - 40) / 59));
+    return best ? { pow: of(best.attrs.kpw), acc: of(best.attrs.kac), name: `${best.first[0]}. ${best.last}` } : { pow: 0.6, acc: 0.6 };
   }, [career, plan.use]);
   // Held still during a drag, like every other field. "Up close" is the men at the line, for returns that are 60 yards long.
   const f = useMemo((): Frame => {
@@ -70,10 +71,10 @@ export function SpecialEditor({ draft, editingId, customs, career, onSave, onCan
     ...plan.players.map((m, i): Handle => ({ id: `man-${i}`, at: m.at, shape: "man", selected: who === i, label: `${manName(plan, i)}, ${Math.abs(Math.round(m.at.x))} yards ${m.at.x < -0.5 ? "left" : m.at.x > 0.5 ? "right" : "from the ball"}. ${jobWords(plan, i)}.` })),
     ...pts.map((q, k): Handle => ({ id: `pt-${who}-${k}`, at: q, shape: "point", selected: sel === `pt-${who}-${k}`, label: `${manName(plan, who)}, point ${k + 1} of ${pts.length}` })),
     ...(spot ? [{ id: `spot-${who}`, at: spot, shape: job.do === "wall" ? "zone" as const : "point" as const, selected: sel.startsWith("spot"), label: job.do === "wall" ? "Where he blocks" : "Where he rushes" }] : []),
-    ...(drawn && kick ? [{ id: "land", at: kick.to, shape: "zone" as const, selected: sel === "land", label: `Where the kick lands: ${Math.round(kick.to.y)} yards out, ${Math.abs(Math.round(kick.to.x))} yards ${kick.to.x < 0 ? "left" : "right"} of the middle` }] : []),
+    ...kickHandles(plan, sel),
   ];
   const moved = (id: string, to: Pt): SpecialPlan => {
-    if (id === "land") return drawKick(plan, { to });
+    if (id === "land" || id === "bend") return moveKick(plan, id, to);
     const [kind, , k] = id.split("-");
     return kind === "man" ? moveTo(plan, who, to) : kind === "spot" ? moveSpot(plan, who, to) : setWay(plan, who, pts.map((p, x) => (x === Number(k) ? to : p)));
   };
@@ -121,9 +122,9 @@ export function SpecialEditor({ draft, editingId, customs, career, onSave, onCan
       start={<label className="gp-ed-start"><span>Start from</span><select value={based} onChange={(e) => startFrom(e.target.value)}><option value="">This drawing</option><optgroup label={USE_NAME[plan.use]}>{SPECIAL_CATALOG.filter((p) => p.use === plan.use).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>{own.length > 0 && <optgroup label="Your plays">{own.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}</select></label>}
       field={
         <div className="gp-ed-field" ref={box}>
-          <FieldCanvas f={f} los={plan.use === "kickoff" || plan.use === "kickret" ? 35 : plan.use === "fg" || plan.use === "fgblock" ? 70 : plan.use === "pat" ? (plan.fake ? 98 : 85) : 35} toGo={100} handles={handles} picking={false} label="The play. Tab to a player, then use the arrow keys to move him." onSelect={(id) => { setSel(id); if (id === "land") setPane("play"); else if (pane === "play") setPane("man"); }} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={add} onKey={(id, k) => (k === "add" ? add() : remove(id))}>
+          <FieldCanvas f={f} los={plan.use === "kickoff" || plan.use === "kickret" ? 35 : plan.use === "fg" || plan.use === "fgblock" ? 70 : plan.use === "pat" ? (plan.fake ? 98 : 85) : 35} toGo={100} handles={handles} picking={false} label="The play. Tab to a player, then use the arrow keys to move him." onSelect={(id) => { setSel(id); if (id === "land" || id === "bend") setPane("play"); else if (pane === "play") setPane("man"); }} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={add} onKey={(id, k) => (k === "add" ? add() : remove(id))}>
             <g opacity={0.4} pointerEvents="none">{facing(plan.use).map((q, i) => (kicks(plan.use) ? <path key={i} d={`M${q.x - 0.8} ${-q.y - 0.6}h1.6l-.8 1.4z`} fill="none" stroke="#F4F6F1" strokeWidth={0.18} /> : <circle key={i} cx={q.x} cy={-q.y} r={0.76} fill="none" stroke="#F4F6F1" strokeWidth={0.18} />))}</g>
-            <KickPath p={plan} f={f} pow={pow} />
+            <KickPath p={plan} f={f} pow={leg.pow} />
             <Lines model={model} f={f} />
             <g pointerEvents="none"><SwapMark p={plan} />{plan.players.map((m, i) => <Man key={i} p={plan} i={i} at={m.at} star={i === model.star} size={size} />)}</g>
           </FieldCanvas>
@@ -154,7 +155,7 @@ export function SpecialEditor({ draft, editingId, customs, career, onSave, onCan
           {aims && !plan.fake && (
             <>
               <fieldset><legend>The kick</legend>{aims.map(([k, l]) => <Choice key={k} on={!drawn && aim.kind === k} onClick={() => { if (view === "kick") setView("all"); change(setAim(plan, { kind: k })); }}>{l}</Choice>)}<Choice on={drawn} onClick={() => { change(drawKick(plan, {})); setView("kick"); }}>Draw it myself</Choice></fieldset>
-              {drawn && <KickEditor plan={plan} pow={pow} preview={(p) => h.preview(p)} drop={h.drop} />}
+              {drawn && <KickEditor plan={plan} leg={leg} preview={(p) => h.preview(p)} drop={h.drop} change={change} />}
               {!drawn && <fieldset><legend>Which side</legend>{([[-1, "Left"], [0, "Middle"], [1, "Right"]] as const).filter(([w]) => w !== 0 || (aim.kind !== "corner" && aim.kind !== "onside")).map(([w, l]) => <Choice key={l} on={aim.way === w} onClick={() => change(setAim(plan, { way: w }))}>{l}</Choice>)}</fieldset>}
             </>
           )}

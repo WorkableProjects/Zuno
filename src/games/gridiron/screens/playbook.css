@@ -40,3 +40,39 @@
 .gp-new-text { display: grid; gap: 3px; padding: 11px 13px 13px; } .gp-new-text b { font-size: 17px; } .gp-new-text span { color: var(--dim); font-size: 14px; line-height: 1.35; }
 .gp-new-sides .gp-new-text { padding-right: 44px; } .gp-new-sides .gp-new-text b { font-size: 21px; } .gp-new-sides button > svg { position: absolute; right: 13px; bottom: 20px; color: var(--dim); }
 @media (max-width: 760px) { .gp-new-sides { grid-template-columns: minmax(0, 1fr); } .gp-new-sides li button { grid-template-columns: 130px minmax(0, 1fr); align-items: center; align-content: center; } .gp-new-types { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-new-head h2 { font-size: 24px; } }
+
+/* Many plays at once */
+.gp-move { display: grid; gap: 16px; padding: 18px; background: var(--ink); min-height: 100%; } .gp-move h2 { font: 750 34px/1 var(--gp-font); font-stretch: 74%; }
+.gp-move > header { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.gp-move > header p { margin-top: 4px; opacity: 0.75; }
+.gp-move-list { display: grid; gap: 18px; padding-bottom: 8px; }
+.gp-move fieldset { display: block !important; width: 100%; border: 0; padding: 0; margin: 0; min-width: 0; }
+.gp-move legend { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
+.gp-move ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.gp-move li { position: relative; display: grid; align-content: start; gap: 4px; padding: 8px; border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 6px; background: rgba(0, 0, 0, 0.24); opacity: 0.62; transition: opacity 140ms, border-color 140ms; content-visibility: auto; contain-intrinsic-size: auto 190px; }
+.gp-move li.is-on { border-color: #f3c94b; opacity: 1; }
+.gp-move li > label { display: grid; gap: 4px; cursor: pointer; }
+.gp-move li > label > input { position: absolute; top: 14px; left: 14px; width: 20px; height: 20px; z-index: 1; accent-color: #f3c94b; }
+.gp-move li b { font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
+.gp-move li small { font-size: 13px; opacity: 0.8; line-height: 1.3; }
+.gp-move-art { display: block; border-radius: 4px; overflow: hidden; }
+.gp-move-art svg { display: block; width: 100%; height: auto; }
+.gp-move-pick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.gp-move-pick .gp-chip { min-height: 32px; padding: 2px 9px; font-size: 13px; }
+.gp-move > footer { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 12px 14px; border-radius: 8px; background: #141a17; box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.45); }
+.gp-move > footer strong { align-self: center; margin-right: auto; }
+.gp-move-name { display: grid; font-size: 13px; gap: 3px; }
+.gp-move-name input { width: 170px; min-height: 36px; }
+.gp-move-ask { display: inline-flex; align-items: center; gap: 8px; }
+.gp-tool.is-bad { background: #8e231b; color: #fff; }
+.gp-drop { display: grid; justify-items: center; gap: 10px; padding: 34px 20px; border: 2px dashed rgba(255, 255, 255, 0.35); border-radius: 10px; text-align: center; font-size: 18px; }
+.gp-drop.is-small { grid-template-columns: auto auto auto 1fr; align-items: center; padding: 12px 16px; font-size: 15px; text-align: left; }
+.gp-drop.is-over { border-color: #f3c94b; background: rgba(243, 201, 75, 0.12); }
+.gp-drop label { display: grid; gap: 4px; font-size: 14px; width: min(100%, 340px); justify-self: center; }
+.gp-drop.is-small label { justify-self: end; }
+.gp-drop input[type="text"] { min-height: 38px; }
+.gp-move .gp-move-bad { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 10px 14px; background: rgba(190, 52, 40, 0.22); border-radius: 6px; }
+.gp-move .gp-move-bad li { display: block; border: 0; padding: 0; background: none; opacity: 1; }
+.gp-move-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gp-move-all span { font-weight: 700; margin-right: 6px; }
+@media (max-width: 640px) { .gp-drop.is-small { grid-template-columns: auto 1fr; } .gp-drop.is-small label { grid-column: 1 / -1; justify-self: stretch; width: 100%; } .gp-move > footer { padding: 10px; } .gp-move ul { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); } }

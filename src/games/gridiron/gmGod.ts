@@ -6,6 +6,10 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
+import { readLogoImage } from "./gmLogoImage";
+import { readDesign, type CrestDesign } from "./gmCrestDesign";
+import { readUniform, type Uniform } from "./field3d/uniforms";
 import { askingSalary, askingYears, hurtOf, packStats, PS_MAX, removeFromDepth, setInjury, teamName } from "./gmCareer";
 import { pickKey } from "./gmDraft";
 import { autoDepth, makeCoach, SLOT_POS, SLOT_STARTERS, teamPlayers, teamRating } from "./gmLeague";
@@ -57,7 +61,7 @@ export interface PlayerPatch {
   first?: string; last?: string; pos?: Pos; archetype?: string; age?: number; yrs?: number; num?: number; college?: string; heightIn?: number; weightLb?: number;
   attrs?: Partial<Attrs>;
   pot?: number; dev?: DevTrait; injProne?: number; clutch?: number; work?: number; morale?: number; fatigue?: number; wear?: number; growth?: number;
-  abilities?: string[]; focus?: Focus; persona?: Persona[]; captain?: boolean; awards?: string[];
+  abilities?: string[]; focus?: Focus; persona?: Persona[]; minds?: import("./gmPersona").Mind[]; captain?: boolean; awards?: string[];
   draft?: Player["draft"];
 }
 export interface ContractSpec { years: Array<{ cap: number; guar: number }>; tagged?: boolean; rookie?: boolean }
@@ -66,7 +70,7 @@ export interface InjurySpec { name: string; weeks: number; ir?: boolean }
 export interface PlayerSpec extends PlayerPatch { pos: Pos; overall?: number; contract?: ContractSpec; injury?: InjurySpec }
 export interface CoachPatch { name?: string; role?: StaffRole; rating?: number; dev?: number; scheme?: string; salary?: number; age?: number }
 export interface TeamPatch {
-  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<LogoSpec>; stadium?: string; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
+  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null; image?: import("./gmLogoImage").LogoImage | null }; uniform?: Uniform | null; stadium?: string; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
   offScheme?: Team["offScheme"]; defBase?: Team["defBase"]; coverage?: Team["coverage"]; plan?: Partial<GamePlan>;
 }
 export interface ProspectPatch { rank?: number; scouted?: number; starred?: boolean; proDay?: boolean; combine?: Partial<Prospect["combine"]> }
@@ -121,7 +125,7 @@ export type EditResult = { ok: true; career: Career; message: string; notes: str
 
 type Range = readonly [number, number];
 export const LIMITS = {
-  rating: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 30] as Range, age: [18, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
+  rating: [1, 1_000_000] as Range, trait: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 9999] as Range, age: [18, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
   capHit: [0, 150] as Range, weeks: [1, 52] as Range, cap: [50, 2000] as Range, deadCap: [0, 500] as Range, relief: [-500, 1000] as Range, scoutPoints: [0, 9999] as Range,
   coachRating: [40, 99] as Range, coachDev: [0, 5] as Range, coachSalary: [0, 50] as Range, coachAge: [25, 90] as Range, score: [0, 99] as Range,
   contractYears: 7, name: 24, text: 60,
@@ -132,7 +136,7 @@ export const TEAM_MAX = 90;
 export const TEAM_MIN = 30;
 export const DEV_TRAITS: DevTrait[] = ["Normal", "Star", "Superstar"];
 export const FOCUSES: Focus[] = ["winning", "money", "playing time", "awards", "loyalty"];
-export const PERSONAS: Persona[] = ["Leader", "Quiet", "Fiery", "Loyal", "Mercenary", "Showman", "Grinder", "Homebody", "Mentor", "Short fuse"];
+export const PERSONAS: Persona[] = PERSONA_LIST;
 export const LOGO_SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", "hex", "star", "bolt"];
 export const MARKETS: Team["market"][] = ["Small", "Medium", "Large"];
 export const TWO_POINT: GamePlan["twoPoint"][] = ["Never", "Situational", "Always"];
@@ -204,13 +208,13 @@ function own(d: Draft, id: unknown): Player {
 /** His ratings when healthy. A player who is playing hurt carries lowered ones until he heals. */
 export function healthyAttrs(p: Player): Attrs {
   const h = hurtOf(p), out = { ...p.attrs };
-  if (h) for (const k in h.delta) out[k as AttrKey] = clamp(out[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  if (h) for (const k in h.delta) out[k as AttrKey] = clamp(out[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, Infinity);
   return out;
 }
 function writeAttrs(p: Player, next: Attrs) {
   const h = hurtOf(p);
   for (const k of ATTRS) {
-    p.attrs[k] = h ? clamp(next[k] - h.penalty, 1, 99) : next[k];
+    p.attrs[k] = h ? Math.max(1, next[k] - h.penalty) : next[k];
     if (h) h.delta[k] = next[k] - p.attrs[k];
   }
 }
@@ -222,7 +226,7 @@ export function attrsForOverall(pos: Pos, attrs: Attrs, target: number): Attrs {
     const now = overall(pos, out);
     if (now === target) break;
     // One point on every rating moves the average by a point at most, so the target is never jumped over.
-    for (const k of keys) out[k] = clamp(out[k] + (now < target ? 1 : -1), 1, 99);
+    for (const k of keys) out[k] = Math.min(target > 99 ? Infinity : Math.max(99, out[k]), Math.max(1, out[k] + (target - now)));
   }
   return out;
 }
@@ -232,7 +236,7 @@ function refitAbilities(p: Player) {
   p.abilities = [traitFor(p.pos, p.archetype).id, ...(p.abilities ?? []).filter((id) => { const a = abilityOf(id); return a && a.tier !== "trait" && a.pos.includes(p.pos); })];
 }
 
-const PLAYER_FIELDS = ["first", "last", "pos", "archetype", "age", "yrs", "num", "college", "heightIn", "weightLb", "attrs", "pot", "dev", "injProne", "clutch", "work", "morale", "fatigue", "wear", "growth", "abilities", "focus", "persona", "captain", "awards", "draft"];
+const PLAYER_FIELDS = ["first", "last", "pos", "archetype", "age", "yrs", "num", "college", "heightIn", "weightLb", "attrs", "pot", "dev", "injProne", "clutch", "work", "morale", "fatigue", "wear", "growth", "abilities", "focus", "persona", "minds", "captain", "awards", "draft"];
 
 function setPlayer(d: Draft, p: Player, x: PlayerPatch) {
   fields(x, PLAYER_FIELDS, "A player");
@@ -262,7 +266,7 @@ function setPlayer(d: Draft, p: Player, x: PlayerPatch) {
     for (const k of Object.keys(x.attrs) as AttrKey[]) next[k] = num(d, x.attrs[k], LIMITS.rating, ATTR_LABELS[k]);
     writeAttrs(p, next);
   }
-  for (const [k, label] of [["pot", "Potential"], ["injProne", "Injury proneness"], ["clutch", "Clutch"], ["work", "Work ethic"]] as const) if (x[k] !== undefined) p[k] = num(d, x[k], LIMITS.rating, label);
+  for (const [k, label] of [["pot", "Potential"], ["injProne", "Injury proneness"], ["clutch", "Clutch"], ["work", "Work ethic"]] as const) if (x[k] !== undefined) p[k] = num(d, x[k], k === "pot" ? LIMITS.rating : LIMITS.trait, label);
   for (const [k, label] of [["morale", "Morale"], ["fatigue", "Fatigue"], ["wear", "Wear"]] as const) if (x[k] !== undefined) p[k] = num(d, x[k], LIMITS.share, label);
   if (x.growth !== undefined) p.growth = num(d, x.growth, LIMITS.growth, "Growth points");
   if (x.dev !== undefined) p.dev = one(x.dev, DEV_TRAITS, "Development");
@@ -271,6 +275,11 @@ function setPlayer(d: Draft, p: Player, x: PlayerPatch) {
     const list = [...new Set(listOf(x.persona, "Personality").map((v) => one(v, PERSONAS, "Personality")))];
     if (!list.length || list.length > 3) no("Pick one to three personality traits.");
     p.persona = list;
+  }
+  if (x.minds !== undefined) {
+    const list = listOf(x.minds, "Mindset").slice(0, 3).map((v) => { const k = v as { id?: unknown; weeks?: unknown; team?: unknown }; return { id: one(k.id, MIND_LIST, "Mindset"), weeks: num(d, k.weeks, [1, 40], "Weeks"), ...(typeof k.team === "number" && d.c.teams[k.team] ? { team: k.team } : {}) }; });
+    if (list.length) p.minds = list;
+    else delete p.minds;
   }
   if (x.abilities !== undefined) {
     const list = [...new Set(listOf(x.abilities, "Abilities").map((v) => (typeof v === "string" ? abilityOf(v) : undefined) ?? no("That ability doesn't exist.")))];
@@ -331,7 +340,7 @@ function setContract(d: Draft, p: Player, spec: ContractSpec) {
 function clearHurt(p: Player) {
   const h = hurtOf(p);
   if (!h) return;
-  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, Infinity);
   (p as Player & { hurt?: null }).hurt = null;
 }
 
@@ -509,7 +518,7 @@ function hire(d: Draft, coach: Coach, t: Team) {
 // Teams and the league
 
 function setTeam(d: Draft, t: Team, x: TeamPatch) {
-  fields(x, ["city", "name", "abbr", "colors", "logo", "stadium", "dome", "market", "ownerPatience", "offScheme", "defBase", "coverage", "plan"], "A team");
+  fields(x, ["city", "name", "abbr", "colors", "logo", "uniform", "stadium", "dome", "market", "ownerPatience", "offScheme", "defBase", "coverage", "plan"], "A team");
   if (x.city !== undefined) t.city = text(x.city, "City", 30);
   if (x.name !== undefined) t.name = text(x.name, "Nickname", 30);
   if (x.stadium !== undefined) t.stadium = text(x.stadium, "Stadium", 40);
@@ -528,7 +537,12 @@ function setTeam(d: Draft, t: Team, x: TeamPatch) {
     t.colors = [a, b];
   }
   if (x.logo !== undefined) {
-    fields(x.logo, ["shape", "glyph"], "A logo");
+    fields(x.logo, ["shape", "glyph", "design", "image"], "A logo");
+    t.logo = { ...t.logo };
+    if (x.logo.image === null) delete t.logo.image;
+    else if (x.logo.image !== undefined) t.logo.image = readLogoImage(x.logo.image) ?? no("That picture cannot be used as a logo.");
+    if (x.logo.design === null) delete t.logo.design;
+    else if (x.logo.design !== undefined) t.logo.design = readDesign(x.logo.design) ?? no("A logo needs at least one layer that can be drawn.");
     if (x.logo.shape !== undefined) t.logo.shape = one(x.logo.shape, LOGO_SHAPES, "Logo shape");
     if (x.logo.glyph !== undefined) {
       const g = text(x.logo.glyph, "Logo letters", 2).toUpperCase();
@@ -536,6 +550,8 @@ function setTeam(d: Draft, t: Team, x: TeamPatch) {
       t.logo.glyph = g;
     }
   }
+  if (x.uniform === null) delete t.uniform;
+  else if (x.uniform !== undefined) t.uniform = readUniform(x.uniform) ?? no("That uniform is missing something.");
   if (x.dome !== undefined) t.dome = flag(x.dome, "Dome");
   if (x.market !== undefined) t.market = one(x.market, MARKETS, "Market");
   if (x.ownerPatience !== undefined) t.ownerPatience = num(d, x.ownerPatience, LIMITS.share, "Owner patience");

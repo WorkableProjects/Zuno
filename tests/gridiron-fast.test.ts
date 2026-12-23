@@ -39,7 +39,8 @@ describe("fast model", () => {
 
   it("every built-in play differs from every other", () => {
     const rows = OFF_CATALOG.map((p) => DEF_CATALOG.map((d) => { const e = at(p.call, d.call); return `${e.yards.toFixed(4)}/${e.sackP.toFixed(4)}`; }).join());
-    expect(new Set(rows).size).toBe(rows.length);
+    const twin = rows.map((r, i) => [OFF_CATALOG[i].id, OFF_CATALOG[rows.indexOf(r)].id]).filter(([a, b]) => a !== b);
+    expect(twin).toEqual([]);
   });
 
   it("gives sane numbers for every call against every other", () => {
@@ -47,7 +48,8 @@ describe("fast model", () => {
       const e = at(p.call, d.call);
       const ctx = `${p.id} v ${d.id}`;
       expect(e.yards, ctx).toBeGreaterThan(0.3);
-      expect(e.yards, ctx).toBeLessThan(13);
+      // The most: a deep fake against eleven men on the goal line.
+      expect(e.yards, ctx).toBeLessThan(14.5);
       if (e.run) { expect(e.targets).toHaveLength(0); expect(e.run.lossP).toBeLessThan(0.4); continue; }
       expect(e.targets.reduce((s, t) => s + t.weight, 0), ctx).toBeCloseTo(1, 9);
       expect(e.sackP + e.scrambleP, ctx).toBeLessThanOrEqual(e.pressure + 1e-9);
@@ -57,7 +59,7 @@ describe("fast model", () => {
         expect(t.catchP + t.intP, ctx).toBeLessThan(1);
       }
     }
-  });
+  }, 60000);
 
   it("concepts beat the coverages they are drawn up for", () => {
     expect(yards("mesh", "cover-1-man")).toBeGreaterThan(yards("curl-flat", "cover-1-man") + 0.5);

@@ -115,6 +115,9 @@ function InfoLine({ info, colors, still, bug }: { info: BugInfo | undefined; col
   );
 }
 
+/** How the bar itself takes the news. */
+const HIT: Partial<Record<BugEvent["kind"], "hard" | "soft" | "lead">> = { sack: "hard", interception: "hard", fumble: "hard", safety: "hard", "big-play": "soft", "first-down": "soft", "field-goal": "soft", downs: "hard", lead: "lead", takeover: "soft" };
+
 /** The playoffs hang their name on the bar for the whole game. */
 const ROUND_TAB: Partial<Record<Theme["id"], string>> = { wildcard: "Wild Card", divisional: "Divisional", conference: "Championship", bowl: "Zuno Bowl" };
 
@@ -160,12 +163,13 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, info
       data-red={bug.redZone || undefined}
       data-hurry={(!bug.final && /^0:(0\d|10)$/.test(bug.clock)) || undefined}
       data-fourth={/^4th/.test(bug.down) || undefined}
+      data-hit={e ? HIT[e.kind] : undefined}
       data-reduced={reduced || undefined}
       data-entering={entering || undefined}
       style={{ ...themeVars(theme), "--ms": `${event?.ms ?? 900}ms` } as CSSProperties}
     >
       <p className="gr-sr">{bug.say}</p>
-      {event && e && e.size !== "inline" && <EventLayer key={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
+      {event && e && e.size !== "inline" && <EventLayer key={event.id} take={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
       <div className="bug-body" aria-hidden="true">
         {ROUND_TAB[theme.id] && <span className="bug-round">{ROUND_TAB[theme.id]}</span>}
         {theme.id === "christmas" && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}
@@ -199,7 +203,7 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, info
 }
 
 /** Takeovers and half-width panels. They rise out of the bar and fold back into it. */
-function EventLayer({ e, teams, colors, theme, bug, final }: { e: BugEvent; teams: [Team, Team]; colors: [PanelColors, PanelColors]; theme: Theme; bug: BugState; final: [number, number] }) {
+function EventLayer({ e, take, teams, colors, theme, bug, final }: { take: number; e: BugEvent; teams: [Team, Team]; colors: [PanelColors, PanelColors]; theme: Theme; bug: BugState; final: [number, number] }) {
   const t = teams[e.side];
   const c = colors[e.side];
   if (e.size === "panel")
@@ -218,7 +222,7 @@ function EventLayer({ e, teams, colors, theme, bug, final }: { e: BugEvent; team
   // The drive runs toward the end zone the scoring side was attacking; everything else follows that direction.
   const dir = e.kind === "final" ? 1 : e.side === 0 ? (oddPeriod(bug) ? 1 : -1) : oddPeriod(bug) ? -1 : 1;
   return (
-    <div className={`ev-take is-${e.kind}`} data-dir={dir} style={{ ...panelVars(c), "--n": word.length } as CSSProperties} aria-hidden="true">
+    <div className={`ev-take is-${e.kind}`} data-take={take % 4} data-dir={dir} style={{ ...panelVars(c), "--n": word.length } as CSSProperties} aria-hidden="true">
       <i className="ev-run" />
       <div className="ev-open">
         <div className="ev-stage">

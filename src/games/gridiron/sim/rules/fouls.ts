@@ -31,7 +31,7 @@ export const FOULS: Record<FoulName, FoulRule> = {
   "Defensive pass interference": { on: "def", yards: 0, autoFirst: true, line: 3.2 },
   "Offensive pass interference": { on: "off", yards: 10, line: 5.5 },
   "Roughing the passer": { on: "def", yards: 15, autoFirst: true, after: true, line: 7 },
-  "Unnecessary roughness": { on: "def", yards: 15, autoFirst: true, after: true, line: 2.9, kick: 2.3 },
+  "Unnecessary roughness": { on: "def", yards: 15, autoFirst: true, after: true, line: 3.8, kick: 2.8 },
   "Facemask": { on: "def", yards: 15, autoFirst: true, after: true, line: 0.92, kick: 0.81 },
   "Horse-collar tackle": { on: "def", yards: 15, autoFirst: true, after: true, line: 0.63 },
   "Illegal block in the back": { on: "off", yards: 10, line: 1.27, kick: 1.1 },

@@ -1,0 +1,16 @@
+/* Gold and burning for takeovers, ice blue for abilities. Nothing else in the game uses the pair. */
+.ab-i { flex: none; display: block; }
+.ab-i.is-takeover { color: #2A1600; } .ab-i.is-takeover .ab-fire { fill: #F26A1B; } .ab-i.is-takeover .ab-face { fill: #FFC93A; }
+.ab-i.is-ability { color: #041523; } .ab-i.is-ability .ab-face { fill: #5CC8FF; }
+.ab-i.is-trait { color: #A9B1AB; } .ab-i.is-trait .ab-face { fill: none; stroke: #59625D; stroke-width: 3; }
+.ab-set { display: grid; gap: 10px; } .ab-set + .ab-set { margin-top: 22px; }
+.gx h3.ab-h { display: flex; align-items: baseline; gap: 10px; margin: 0; padding-bottom: 7px; font: 800 24px/1 var(--saira) !important; font-stretch: 62% !important; text-transform: uppercase; border-bottom: 3px solid currentColor; } .gx h3.ab-h small { font: 500 14px/1.2 var(--saira); font-stretch: 100%; text-transform: none; color: var(--dim); }
+.gx .is-takeovers .ab-h { color: #FFC93A; } .gx .is-abilities .ab-h { color: #5CC8FF; } .gx .is-traits .ab-h { color: #A9B1AB; }
+.ab-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 10px; }
+.ab-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 3px; background: var(--slab); color: var(--tx); text-align: left; font: inherit; }
+.ab-card b { display: block; font: 700 20px/1.1 var(--saira); font-stretch: 66%; text-transform: uppercase; } .ab-card p { margin: 5px 0 0; font-size: 14px; line-height: 1.4; } .ab-card p b { display: inline; font: 650 14px/1.4 var(--saira); font-stretch: 100%; text-transform: none; margin-right: 6px; }
+.ab-card.is-takeover { background: linear-gradient(100deg, rgb(255 201 58 / 0.2), rgb(242 106 27 / 0.08) 60%, transparent), var(--slab); border-color: #A9801A; } .ab-card.is-takeover > div > b { color: #FFC93A; }
+.ab-card.is-ability { background: rgb(92 200 255 / 0.09); border-color: #2C6484; } .ab-card.is-ability > div > b { color: #9ADEFF; }
+button.ab-card { cursor: pointer; opacity: 0.72; } button.ab-card:hover { opacity: 1; } button.ab-card[aria-pressed="true"] { opacity: 1; box-shadow: inset 0 0 0 2px currentColor; } button.ab-card.is-takeover[aria-pressed="true"] { color: #FFE9AE; box-shadow: inset 0 0 0 2px #FFC93A; } button.ab-card.is-ability[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #5CC8FF; } button.ab-card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.gx .gx-ab.is-takeover { color: #FFD973; } .gx .gx-ab.is-ability { color: #9ADEFF; }
+.gx .gx-ablines li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; } .gx .gx-ablines .is-takeover b { color: #FFC93A; } .gx .gx-ablines .is-ability b { color: #9ADEFF; }

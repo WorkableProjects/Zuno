@@ -6,6 +6,7 @@ import { Stadium, SUN } from "./stadium";
 import { Marks, type Mark, type Where } from "./marks";
 import { Turf, type Situation } from "./turf";
 import { YARD } from "../sim/physics/units";
+import { Atmosphere } from "./atmosphere";
 import { airFor, Falling, weatherFor, type Weather } from "./weather";
 
 export interface StageOptions {
@@ -73,6 +74,7 @@ export class FieldStage {
   /** Middle of the sharp shadows. Follows what the camera looks at unless you set it. */
   focus: THREE.Vector3 | null = null;
   private falling = new Falling();
+  readonly atmosphere = new Atmosphere();
   private marks = new Marks();
   private situation: Situation | null = null;
   private hemi = new THREE.HemisphereLight();
@@ -89,6 +91,8 @@ export class FieldStage {
   private lost = false;
   private last = 0;
   private aim = new THREE.Vector3();
+  /** The sky light before any lightning. */
+  private lit = 1;
 
   constructor(readonly canvas: HTMLCanvasElement, o: StageOptions) {
     this.o = o;
@@ -110,7 +114,7 @@ export class FieldStage {
     this.key.shadow.intensity = 0.8;
     this.key.shadow.normalBias = 0.03;
     this.key.shadow.bias = -0.0003;
-    this.scene.add(this.hemi, this.key, this.key.target, this.fill, this.rimLight, this.falling.mesh, this.marks.mesh);
+    this.scene.add(this.hemi, this.key, this.key.target, this.fill, this.rimLight, this.falling.mesh, this.atmosphere.group, this.marks.mesh);
     canvas.addEventListener("webglcontextlost", this.lose);
     canvas.addEventListener("webglcontextrestored", this.restore);
     this.build();
@@ -185,6 +189,10 @@ export class FieldStage {
   setMarks(list: Mark[], where?: Where) {
     this.marks.set(list, where);
   }
+  /** Lets the weather act on the men: breath, spray and tracks in the snow. */
+  live(where: Where, count: number, dt: number) {
+    this.atmosphere.people(where, count, dt, (x, z, k) => this.turf.track(x, z, k));
+  }
   /** The ball is snapped: marks fade away. */
   fadeMarks() {
     this.marks.fade();
@@ -194,6 +202,7 @@ export class FieldStage {
     const s = STEPS[this.pace.step];
     this.stadium.quality(s.quality);
     this.falling.quality(s.quality);
+    this.atmosphere.quality(s.quality);
     if (this.key.shadow.mapSize.x !== s.shadow) {
       this.key.shadow.mapSize.set(s.shadow, s.shadow);
       this.key.shadow.map?.dispose();
@@ -255,6 +264,9 @@ export class FieldStage {
     this.stadium.set(t, w);
     this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
     this.falling.set(w, t);
+    this.atmosphere.set(w, t);
+    this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6), w.wind);
+    this.lit = this.hemi.intensity;
     this.reflect();
   }
 
@@ -364,6 +376,10 @@ export class FieldStage {
     this.stadium.look(cam.position);
     this.stadium.update(dt);
     this.turf.update(dt);
+    this.atmosphere.update(dt, this.aim);
+    const bolt = this.atmosphere.flash;
+    this.hemi.intensity = this.lit + bolt * 2.2;
+    this.stadium.flash(bolt);
     this.marks.update(dt, this.situation?.dir ?? 1);
     this.falling.update(dt, cam, this.renderer.domElement.height);
     this.shadows(cam);
@@ -398,7 +414,8 @@ export class FieldStage {
     this.stadium.dispose();
     this.scene.remove(this.turf.mesh);
     this.turf.dispose();
-    this.scene.remove(this.falling.mesh, this.marks.mesh);
+    this.scene.remove(this.falling.mesh, this.atmosphere.group, this.marks.mesh);
+    this.atmosphere.dispose();
     this.marks.dispose();
     this.falling.dispose();
     this.remove(...this.scene.children.filter((c) => !(c as THREE.Light).isLight));

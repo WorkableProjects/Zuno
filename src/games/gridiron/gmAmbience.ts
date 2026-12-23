@@ -225,6 +225,26 @@ export class StadiumBed {
     this.sources.push(s);
   }
 
+  /** Thunder rolling in some seconds after the flash: a low rumble that comes in waves. */
+  thunder(after: number) {
+    const ac = this.ac;
+    const long = 4.5;
+    const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * long), ac.sampleRate);
+    const d = buf.getChannelData(0);
+    let low = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / ac.sampleRate;
+      low += (Math.random() * 2 - 1 - low) * 0.035;
+      d[i] = low * 5 * Math.min(1, t * 6) * Math.exp(-t * 0.95) * (0.55 + 0.45 * Math.sin(t * 5.3 + 2 * Math.sin(t * 2.1)));
+    }
+    const s = ac.createBufferSource();
+    s.buffer = buf;
+    const g = ac.createGain();
+    g.gain.value = 0.5;
+    s.connect(g).connect(this.presence);
+    s.start(ac.currentTime + after);
+    s.onended = () => g.disconnect();
+  }
   set(mood: Mood, phase: Scene["phase"]) {
     // The home side hushes faster than it warms up.
     const slow = mood.level < this.mood.level ? 0.35 : 0.8;
@@ -333,7 +353,9 @@ export class StadiumSound {
     const ac = getSfxContext();
     ac?.addEventListener?.("statechange", sync);
     document.addEventListener("visibilitychange", sync);
-    this.off = [subscribeSfx(sync), subscribeMuted(sync), () => ac?.removeEventListener?.("statechange", sync), () => document.removeEventListener("visibilitychange", sync)];
+    const thunder = (e: Event) => this.bed?.thunder((e as CustomEvent<number>).detail);
+    window.addEventListener?.("gridiron:thunder", thunder);
+    this.off = [subscribeSfx(sync), subscribeMuted(sync), () => ac?.removeEventListener?.("statechange", sync), () => document.removeEventListener("visibilitychange", sync), () => window.removeEventListener?.("gridiron:thunder", thunder)];
     this.sync();
   }
   leave() {

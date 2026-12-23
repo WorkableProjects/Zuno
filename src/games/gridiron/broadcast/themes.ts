@@ -2,6 +2,7 @@
  * Broadcast packages. A theme changes colour, trim, wipes, sound and the marks on the field, never where
  * information sits. Dates are real: the season opens on the Thursday after Labor Day and the rest follows.
  */
+import { dayOf } from "../gmSky";
 import type { ScheduledGame, Weather } from "../gmTypes";
 import { CONF_NAMES } from "../gmLeague";
 import { hashSeed } from "../gmRandom";
@@ -141,9 +142,13 @@ export function conditions(kind: Weather, seed: number, week: number): Condition
   if (kind === "Dome") return { kind, text: "Indoors", temp: null, wind: null };
   const roll = (tag: string) => hashSeed(seed, tag, week) / 4294967296;
   const base = week >= 19 ? 34 : 74 - Math.min(18, week) * 2;
-  const temp = Math.round(kind === "Snow" ? 19 + roll("temp") * 12 : kind === "Rain" ? Math.max(38, base - 6) + roll("temp") * 10 : base - 6 + roll("temp") * 14);
+  let temp = Math.round(kind === "Snow" ? 19 + roll("temp") * 12 : kind === "Rain" ? Math.max(38, base - 6) + roll("temp") * 10 : base - 6 + roll("temp") * 14);
+  const day = dayOf(kind, seed, week);
+  if (day.kind === "heat") temp = 88 + Math.round(roll("temp") * 9);
+  if (day.kind === "cold") temp = 14 + Math.round(roll("temp") * 14);
+  if (day.kind === "blizzard") temp = 8 + Math.round(roll("temp") * 10);
   const mph = Math.round(kind === "Wind" ? 6 + roll("mph") * 4 : 1 + roll("mph") * 4);
-  const label = kind === "Wind" ? `Wind ${mph} mph` : kind;
+  const label = kind === "Wind" ? `${dayOf(kind, seed, week).kind === "gale" ? "Gusty" : "Wind"} ${mph} mph` : dayOf(kind, seed, week).label.replace("Clear and cold", "Clear");
   return { kind, text: `${label}, ${temp}°`, temp, wind: { mph, deg: Math.round(roll("deg") * 359) } };
 }
 

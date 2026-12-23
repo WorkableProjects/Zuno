@@ -1,4 +1,6 @@
 /** Who is on the field for a call, and how good they are right now (fatigue, home field, scheme fit, coaching). */
+import { edgeOf, PERSONA_FORCE, type PersonaSetting } from "../../gmPersona";
+import { felt } from "../abilities/beyond";
 import { SLOT_POS } from "../../gmLeague";
 import { ovr, schemeFit } from "../../gmPlayers";
 import type { AttrKey, DefPackage, DepthSlot, Personnel, Player, Team } from "../../gmTypes";
@@ -14,6 +16,8 @@ export interface LineupGame {
   neutral: boolean;
   out: number[];
   fatigue: Record<number, number>;
+  playoff?: boolean;
+  rules?: { personas?: PersonaSetting };
 }
 export interface Unit { players: Player[]; roles: string[] }
 
@@ -39,13 +43,11 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
     if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) out.push(p);
     if (out.length >= count) return out;
   }
-  const pool = rosterOf(g, side, t.id).filter((p) => available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p));
   const prefs = SLOT_POS[slot];
-  pool.sort((a, b) => {
-    const ia = prefs.indexOf(a.pos);
-    const ib = prefs.indexOf(b.pos);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || ovr(b) - ovr(a);
-  });
+  // Best position first, then best man. Rated once each: this runs for every spot on the field.
+  const rated: Array<{ p: Player; at: number; o: number }> = [];
+  for (const p of rosterOf(g, side, t.id)) if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) { const at = prefs.indexOf(p.pos); rated.push({ p, at: at < 0 ? 99 : at, o: ovr(p) }); }
+  const pool = rated.sort((x, y) => x.at - y.at || y.o - x.o).map((x) => x.p);
   for (const p of pool) {
     if (out.length >= count) break;
     out.push(p);
@@ -128,12 +130,18 @@ function coachBonus(t: Team, p: Player): number {
   return ((c?.rating ?? 60) - 60) / 25 + ((coord?.rating ?? 60) - 60) / 30;
 }
 
+/** Who he is and how he feels, as points on every rating. Only what holds from the first snap to the last. */
+function mindBonus(g: LineupGame, p: Player, side: Side): number {
+  const force = PERSONA_FORCE[g.rules?.personas ?? "standard"] ?? 1;
+  return force ? 24 * edgeOf(p, { home: !g.neutral && side === 0, lead: 0, quarter: 1, playoff: !!g.playoff, opponent: teamOf(g, side === 0 ? 1 : 0).id, bad: false }, force) : 0;
+}
+
 /** Points added to every attribute of a player today. */
 function lift(g: LineupGame, p: Player, side: Side, bonus = cacheOf(g).bonus): number {
   let fixed = bonus.get(p.id);
   if (fixed === undefined) {
     const t = teamOf(g, side);
-    fixed = (!g.neutral && side === 0 ? 1.5 : 0) + schemeFit(p, t.offScheme, t.defBase) + coachBonus(t, p);
+    fixed = (!g.neutral && side === 0 ? 1.5 : 0) + schemeFit(p, t.offScheme, t.defBase) + coachBonus(t, p) + mindBonus(g, p, side);
     bonus.set(p.id, fixed);
   }
   return fixed - tired(g, p);
@@ -141,7 +149,7 @@ function lift(g: LineupGame, p: Player, side: Side, bonus = cacheOf(g).bonus): n
 const tired = (g: LineupGame, p: Player) => Math.min(6, (g.fatigue[p.id] ?? 0) * 0.12);
 
 /** Effective attribute: fatigue, home field, scheme fit and coaching. */
-export const rate = (g: LineupGame, p: Player | undefined, key: AttrKey, side: Side): number => (p ? p.attrs[key] + lift(g, p, side) : 40);
+export const rate = (g: LineupGame, p: Player | undefined, key: AttrKey, side: Side): number => (p ? felt(p.attrs[key]) + lift(g, p, side) : 40);
 
 const lifts = (g: LineupGame, u: Unit, side: Side, rested: boolean): number[] => {
   const { bonus } = cacheOf(g);
@@ -168,7 +176,19 @@ export function defRatingsOf(g: LineupGame, side: Side, pkg: DefPackage, rested 
   if (rested) ratings.set(key, { at: 0, def: r });
   return r;
 }
-const attrsOf = (p: Player) => p.attrs;
+const lifted = new WeakMap<object, { of: string; out: Player["attrs"] }>();
+const attrsOf = (p: Player): Player["attrs"] => {
+  let over = "";
+  for (const k in p.attrs) if (p.attrs[k as AttrKey] > 99) over += k + p.attrs[k as AttrKey];
+  if (!over) return p.attrs;
+  const all = JSON.stringify(p.attrs);
+  const hit = lifted.get(p);
+  if (hit?.of === all) return hit.out;
+  const out = { ...p.attrs };
+  for (const k in out) out[k as AttrKey] = felt(out[k as AttrKey]);
+  lifted.set(p, { of: all, out });
+  return out;
+};
 /** The engine's own reading of both elevens for a snap, tired legs included. Read again every few plays, since fatigue builds slowly. */
 export function onField(g: LineupGame & { plays: unknown[] }, side: Side, per: Personnel, pkg: DefPackage): { off: OffRatings; def: DefRatings } {
   const r = cacheOf(g).ratings;

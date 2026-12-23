@@ -8,9 +8,13 @@ import { EFFECT_KEYS, EFFECT_MAX, EFFECT_MIN, effectsFor, LOWER_IS_BETTER, stren
 import { activeTakeover, trackTakeover, type TakeoverState } from "../src/games/gridiron/sim/abilities/takeover";
 
 describe("ability list", () => {
-  it("has about 75 abilities with unique ids and names", () => {
+  it("has a deep list with unique ids and names, and enough for every position", () => {
     expect(ABILITY_LIST.length).toBeGreaterThanOrEqual(65);
-    expect(ABILITY_LIST.length).toBeLessThanOrEqual(85);
+    expect(ABILITY_LIST.length).toBeLessThanOrEqual(150);
+    for (const pos of POSITIONS) {
+      expect(abilitiesFor(pos, "takeover").length, `${pos} takeovers`).toBe(4);
+      expect(abilitiesFor(pos, "ability").length, `${pos} abilities`).toBeGreaterThanOrEqual(10);
+    }
     expect(new Set(ABILITY_LIST.map((a) => a.id)).size).toBe(ABILITY_LIST.length);
     expect(new Set(ABILITY_LIST.map((a) => a.name)).size).toBe(ABILITY_LIST.length);
   });

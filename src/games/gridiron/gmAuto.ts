@@ -487,7 +487,7 @@ export function decline(c: Career, job: ClubJob) {
 
 /** Which job a card on the Week screen belongs to. */
 const CARD_JOB: Record<string, ClubJob> = { press: "press", practice: "practice", trade: "offers", contract: "contracts", injury: "injuries", growth: "upgrades" };
-const ASK_JOB: Record<DecisionKind, ClubJob> = { holdout: "contracts", contract: "contracts", demand: "press", losses: "press", captain: "press", young: "press", snaps: "depth", wear: "injuries", injury: "injuries", practice: "practice", undrafted: "freeagency" };
+const ASK_JOB: Record<DecisionKind, ClubJob> = { holdout: "contracts", contract: "contracts", demand: "press", losses: "press", captain: "press", young: "press", snaps: "depth", wear: "injuries", injury: "injuries", practice: "practice", undrafted: "freeagency", story: "press" };
 /** True when the computer will deal with a card, so it does not need you. */
 export function staffOwns(c: Career, card: { kind: string; decision?: { kind: DecisionKind } }): boolean {
   const job = card.decision ? ASK_JOB[card.decision.kind] : CARD_JOB[card.kind];

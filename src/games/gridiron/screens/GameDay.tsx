@@ -9,6 +9,7 @@ import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
 import { clearSide, isSegment } from "../broadcast/director";
 import { PlayField } from "../broadcast/PlayField";
 import { panelVars, Scorebug, themeVars } from "../broadcast/Scorebug";
+import { Burst } from "../broadcast/fx/Fx";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
@@ -21,6 +22,7 @@ import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
 import { usePad } from "../shell/input";
+import { AimKick, type Breeze } from "./AimKick";
 import { SpecialPicker } from "./SpecialPicker";
 import { callOf, rankSpecial } from "../gmSpecial";
 import { USE_NAME, type SpecialUse } from "../sim/plan/special";
@@ -151,6 +153,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
+        {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
+
         {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button
             type="button"
@@ -231,6 +235,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               callKicks={settings.callKicks}
               storageKey={`gridiron.picker.${c.slot}`}
               ballY={f.nextY}
+              breeze={f.breeze}
             />
           )}
           {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
@@ -435,7 +440,8 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
   );
 }
 
-function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, pace, onPace, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY }: {
+function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, pace, onPace, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY, breeze }: {
+  breeze: Breeze;
   specials: SpecialPlayDef[]; theirs: Lineup | null; callKicks: boolean; onStaffKicks: () => void;
   g: GameState; d: Decision; sit: Sit; userSide: 0 | 1; clock: number; clockOn: boolean; onClockOn: (b: boolean) => void; fourthGo: boolean; onFourthGo: (b: boolean) => void;
   orders: QbOrders; onOrders: (o: QbOrders) => void; pace: Pace | null; onPace: (p: Pace | null) => void; onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
@@ -444,6 +450,8 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
   const me = userSide === 0 ? g.home : g.away;
   const them = userSide === 0 ? g.away : g.home;
   const onOffense = g.poss === userSide;
+  /** The punt or kickoff being aimed. */
+  const [aiming, setAiming] = useState<{ p: SpecialPlayDef; send: (kick?: ReturnType<typeof callOf>, p?: SpecialPlayDef) => void } | null>(null);
   /** Fourth down or a try, and you have chosen to kick: which one? */
   const [kicking, setKicking] = useState<"punt" | "fg" | "pat" | null>(null);
   const lead = g.score[userSide] - g.score[userSide === 0 ? 1 : 0];
@@ -524,6 +532,12 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
   /** The picker for one kind of special teams play. */
   const special = (use: SpecialUse, text: string, onside: boolean, send: (kick?: ReturnType<typeof callOf>, p?: SpecialPlayDef) => void, back?: () => void) => {
     const list = specials.filter((p) => p.use === use && (g.rules.onsideKicks || p.plan.aim?.kind !== "onside"));
+    if (aiming && aiming.p.use === use) return (
+      <div className="gr-call gr-call-plays is-aim" role="group" aria-label={title}>
+        <AimKick key={aiming.p.id} start={aiming.p.plan} kicker={g.players[me.depth[use === "punt" ? "P" : "K"]?.[0] ?? -1]} los={use === "kickoff" ? g.rules.kickoffSpot : sit.ballOn} breeze={breeze} storageKey={storageKey} onBack={() => setAiming(null)}
+          onKick={(plan) => { const p = aiming.p; setAiming(null); aiming.send(callOf({ ...plan, id: `${p.id}-aimed`, name: p.name }), { ...p, plan }); }} />
+      </div>
+    );
     const ideas = rankSpecial(use, kickSit(g, g.poss, userSide, onside), list.filter((p) => p.ai && p.origin === "custom").map((p) => p.plan)).slice(0, 6).map((x) => ({ id: x.plan.id, why: x.why }));
     return (
       <div className="gr-call gr-call-plays" role="group" aria-label={title}>
@@ -533,7 +547,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => { onStaffKicks(); send(); }}>Leave special teams to the staff</button>
         </div>
         <SpecialPicker key={use} use={use} title={USE_NAME[use]} text={text} plays={list} ideas={ideas} on={{ los: d.kind === "kickoff" ? g.rules.kickoffSpot : use === "pat" || (use === "fgblock" && d.kind === "pat") ? 100 - g.rules.extraPointYards : g.ballOn, toGo: d.kind === "fourth" ? g.dist : 100, ballY: d.kind === "fourth" ? ballY : undefined }} storageKey={storageKey}
-          onPick={(p) => send(callOf({ ...p.plan, id: p.id, name: p.name }), p)} onCoordinator={() => { const top = list.find((p) => p.id === ideas[0]?.id); send(top && callOf({ ...top.plan, id: top.id, name: top.name }), top); }} />
+          onPick={(p) => ((use === "punt" || use === "kickoff") && !p.plan.fake && p.plan.aim?.kind !== "onside" ? setAiming({ p, send }) : send(callOf({ ...p.plan, id: p.id, name: p.name }), p))} onCoordinator={() => { const top = list.find((p) => p.id === ideas[0]?.id); send(top && callOf({ ...top.plan, id: top.id, name: top.name }), top); }} />
       </div>
     );
   };

@@ -679,6 +679,9 @@ export class Stadium {
     this.crowd.light(l, dark > 0.5 ? 1 : 0);
     (this.flags.material.uniforms.uLight.value as THREE.Color).copy(l).multiplyScalar(1.3);
   }
+  flash(k: number) {
+    this.around.flash(k);
+  }
   quality(q: Quality) {
     this.crowd.quality(q);
     this.sidelines.quality(q);

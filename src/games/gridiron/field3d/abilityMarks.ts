@@ -1,7 +1,6 @@
 /**
- * Shows who the dangerous men are. A ring lies on the grass under every player with an ability, gold for a superstar, and it
- * catches fire while his takeover is on. A badge over his head says what he is good at: up before the snap, then only for
- * the man with the ball and for anyone who is burning.
+ * Shows who the dangerous men are while everybody is lined up. A ring lies on the grass under every player with an ability and
+ * an icon beside his heels says what he is good at. Takeovers are gold, and on fire while they are active. At the snap it all goes.
  */
 import * as THREE from "three";
 import { BADGES, type Badge, type Star } from "../gmStars";
@@ -68,24 +67,21 @@ void main() {
 const BADGE_V = /* glsl */ `
 attribute vec4 at; // x, y, z, fade
 attribute vec4 tint; // colour, cell
-varying vec2 vUv2; varying vec4 vTint; varying float vFade;
-uniform float uAspect;
+varying vec2 vUv2; varying vec4 vTint; varying float vFade; varying float vLevel;
+uniform float uDir;
 void main() {
-  vUv2 = position.xy; vTint = tint; vFade = at.w;
-  vec4 p = projectionMatrix * viewMatrix * vec4(at.xyz, 1.);
-  // The same size on screen wherever he stands, within reason.
-  float s = clamp(p.w * .026, .24, 1.35);
-  vec4 q = viewMatrix * vec4(at.xyz, 1.);
-  q.xy += position.xy * s;
-  gl_Position = projectionMatrix * q;
+  // Flat on the grass, upright for whoever is looking from behind the offense.
+  vUv2 = position.xy; vTint = tint; vFade = at.w; vLevel = at.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(at.x + position.y * .62 * uDir, .04, at.z + position.x * .62 * uDir, 1.);
 }`;
 const BADGE_F = /* glsl */ `
 uniform sampler2D uArt; uniform float uTime;
-varying vec2 vUv2; varying vec4 vTint; varying float vFade;
+varying vec2 vUv2; varying vec4 vTint; varying float vFade; varying float vLevel;
 void main() {
   vec2 p = vUv2;
-  // A shield cut like a home plate, point down.
-  float d = max(abs(p.x) - .72, max(p.y - .72, -p.y * .82 + abs(p.x) * .62 - .74));
+  // A hexagon for a takeover, a square for an ability: told apart by shape as well as colour.
+  vec2 q = abs(p);
+  float d = vLevel > 1.5 ? max(q.x * .866 + q.y * .5, q.y) - .8 : max(q.x, q.y) - .74;
   float w = max(fwidth(d), .004);
   float body = clamp(.5 - d / w, 0., 1.), edge = clamp(.5 - (abs(d + .07) - .06) / w, 0., 1.) * body;
   float art = texture2D(uArt, vec2((vTint.w + .5 + p.x * .62) / ${BADGES.length}., .5 + (p.y - .06) * .62)).a;
@@ -129,7 +125,7 @@ export class AbilityMarks {
       return geo;
     };
     this.rings = new THREE.Mesh(quad(this.ringAt, this.ringTint), new THREE.ShaderMaterial({ vertexShader: RING_V, fragmentShader: RING_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, uniforms: { uTime: { value: 0 } } }));
-    this.badges = new THREE.Mesh(quad(this.badgeAt, this.badgeTint), new THREE.ShaderMaterial({ vertexShader: BADGE_V, fragmentShader: BADGE_F, transparent: true, depthWrite: false, depthTest: false, uniforms: { uArt: { value: this.art }, uTime: { value: 0 }, uAspect: { value: 1 } } }));
+    this.badges = new THREE.Mesh(quad(this.badgeAt, this.badgeTint), new THREE.ShaderMaterial({ vertexShader: BADGE_V, fragmentShader: BADGE_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, uniforms: { uArt: { value: this.art }, uTime: { value: 0 }, uDir: { value: 1 } } }));
     this.badges.renderOrder = 6;
     for (const m of [this.rings, this.badges]) { m.frustumCulled = false; this.group.add(m); }
     this.group.name = "abilities";
@@ -145,17 +141,18 @@ export class AbilityMarks {
     this.ringTint.needsUpdate = this.badgeTint.needsUpdate = true;
     this.rings.geometry.instanceCount = this.badges.geometry.instanceCount = this.list.length;
   }
-  /** `after` is seconds since the snap, negative before it. */
-  update(where: (i: number) => { x: number; y: number; z: number; top: number } | null, after: number, holder: number, clock: number) {
+  /** Only for the look before the play: the moment the ball moves, `after` 0, every mark is gone. */
+  update(where: (i: number) => { x: number; z: number } | null, after: number, dir: 1 | -1, clock: number) {
+    const on = after < 0;
+    this.rings.visible = this.badges.visible = on;
+    if (!on) return;
     this.rings.material.uniforms.uTime.value = this.badges.material.uniforms.uTime.value = clock % 1000;
-    const up = Math.min(1, Math.max(0, 1 - (after - 0.25) / 0.6));
+    this.badges.material.uniforms.uDir.value = dir;
     this.list.forEach(({ i, star }, n) => {
       const p = where(i);
-      const burning = star.level === 3;
-      const live = burning || i === holder;
-      // Rings stay under everybody, quieter once the ball is moving.
-      this.ringAt.setXYZW(n, p?.x ?? 0, p?.z ?? 0, star.level, !p ? 0 : live ? 1 : 0.72 + 0.28 * up);
-      this.badgeAt.setXYZW(n, p?.x ?? 0, p ? p.top + 0.62 : 0, p?.z ?? 0, !p ? 0 : live ? 1 : up);
+      this.ringAt.setXYZW(n, p?.x ?? 0, p?.z ?? 0, star.level, p ? 1 : 0);
+      // Beside his heels, clear of the letter a receiver has behind him.
+      this.badgeAt.setXYZW(n, p ? p.x - dir * 0.95 : 0, star.level, p ? p.z + dir * 0.95 : 0, p ? 1 : 0);
     });
     this.ringAt.needsUpdate = this.badgeAt.needsUpdate = true;
   }

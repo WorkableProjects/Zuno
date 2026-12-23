@@ -579,11 +579,19 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   if (forced) return playedOut(g, ctx, forced, snap, off, offU.players, defU.players);
   const flags = COEF.flags;
 
-  // Pre-snap penalties.
+  // Pre-snap penalties: somebody moves. How likely depends on who is out there, how loud it is and the count they go on.
+  const calm = (list: Player[]) => list.reduce((n, p) => n + p.attrs.awr, 0) / Math.max(1, list.length);
+  const line = offU.players.slice(1, 6);
+  const rush = defU.players.filter((_, i) => defU.roles[i] === "DL" || defU.roles[i] === "EDGE");
+  const count = (off as OffCall & { plan?: { count?: string } }).plan?.count;
+  const jitter = clamp(1 + (63 - calm(line)) / 45, 0.45, 1.8) * (count === "hard" ? 1.35 : count === "first" ? 0.7 : 1) * (g.pace === "hurry" ? 0.85 : 1);
+  const itch = clamp(1 + (61 - calm(rush)) / 45, 0.45, 1.8) * (count === "hard" ? 2.4 : count === "first" ? 0.5 : 1);
+  /** The one who does it: the least aware more often than the rest, always the same man for the same snap. */
+  const guilty = (list: Player[]) => list.map((p, i) => ({ p, w: (hashSeed(g.seed, g.plays.length, "flinch", i) / 4294967296) * (130 - p.attrs.awr) })).sort((a, b) => b.w - a.w)[0]?.p.id;
   const pen = rand(g);
-  const start = g.rules.penalties && g.rules.falseStart ? (flags.falseStart + (!g.neutral && o === 1 ? flags.awayNoise * g.rules.homeField : 0)) * g.rules.penaltyRate : 0;
-  if (pen < start) return penaltyPlay(g, ctx, { name: "False start", on: "off", yards: -5 });
-  if (g.rules.penalties && pen < start + flags.offside * g.rules.penaltyRate) return penaltyPlay(g, ctx, { name: "Offside", on: "def", yards: 5 });
+  const start = g.rules.penalties && g.rules.falseStart ? (flags.falseStart + (!g.neutral && o === 1 ? flags.awayNoise * g.rules.homeField : 0)) * g.rules.penaltyRate * jitter : 0;
+  if (pen < start) return penaltyPlay(g, ctx, { name: "False start", on: "off", yards: -5, by: guilty(line) });
+  if (g.rules.penalties && pen < start + flags.offside * itch * g.rules.penaltyRate) return penaltyPlay(g, ctx, { name: "Offside", on: "def", yards: 5, by: guilty(rush.length ? rush : defU.players) });
 
   // What this call should do against that one, with these players.
   const e = expected(off, def, onField(g, o, off.personnel, def.pkg), modelCtx(g, off));
@@ -679,7 +687,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
         const dpi = off.type === "screen" ? 0 : flags.interference + flags.interferenceDepth * Math.max(0, airYards);
         if (g.rules.penalties && g.rules.passInterference && foul < dpi * g.rules.penaltyRate) return penaltyPlay(g, ctx, { name: "Defensive pass interference", on: "def", yards: Math.max(5, Math.min(airYards, 99 - g.ballOn)), autoFirst: true });
         if (g.rules.penalties && g.rules.holding && foul < dpi * g.rules.penaltyRate + flags.contact * g.rules.penaltyRate) return penaltyPlay(g, ctx, { name: "Defensive holding", on: "def", yards: 5, autoFirst: true });
-        if (g.rules.penalties && g.rules.roughing && foul < dpi * g.rules.penaltyRate + flags.contact * g.rules.penaltyRate + flags.roughing * g.rules.penaltyRate * (pressured ? 3 : 1)) return penaltyPlay(g, ctx, { name: "Roughing the passer", on: "def", yards: 15, autoFirst: true });
+        if (g.rules.penalties && g.rules.roughing && foul < dpi * g.rules.penaltyRate + flags.contact * g.rules.penaltyRate + (pressured ? flags.roughing * g.rules.penaltyRate * 5 : 0)) return penaltyPlay(g, ctx, { name: "Roughing the passer", on: "def", yards: 15, autoFirst: true });
         doubt = 1 - (roll - ip - pc) / detail.closeCall;
         const dropped = doubt <= 0 && rand(g) < detail.dropped;
         const pd = !dropped && rand(g) < detail.broken;
@@ -899,7 +907,7 @@ function pickTackler(g: GameState, roles: string[], pass: boolean, yards: number
   });
 }
 
-function penaltyPlay(g: GameState, ctx: Ctx, pen: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; lossOfDown?: boolean }): PlayRecord {
+function penaltyPlay(g: GameState, ctx: Ctx, pen: { by?: number; name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; lossOfDown?: boolean }): PlayRecord {
   const side = pen.on === "off" ? g.poss : other(g.poss);
   const snap = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
   let yards = pen.yards;

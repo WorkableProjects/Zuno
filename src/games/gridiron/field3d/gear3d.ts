@@ -3,10 +3,12 @@
  * socks and shoes for him, and adds the things the model does not have: facemask, visor, mouthpiece, towel, tape and pads.
  * All of it hangs on the same skeleton as his body, in two extra draws at most.
  */
+import { soften } from "./suit";
 import * as THREE from "three";
 import { defaultGear, inkOf, INK, type Gear, type GearColor, type Wear } from "../gmGear";
 import type { PlayLogPlayer } from "../sim/log/playlog";
 import type { TeamLook } from "./playerView";
+import { downTo, shellAt, skinAt } from "./head";
 import { morph, pieceOf, type Shape } from "./bodyShape";
 import { inkHex, ZONE } from "./uniforms";
 
@@ -47,6 +49,10 @@ class Kit {
   private pos: number[] = [];
   private ink: number[] = [];
   private bone: number[] = [];
+  private group: number[] = [];
+  private now = 0;
+  /** The next piece: light runs smoothly within one, never from one to another. */
+  next() { this.now = (this.now + 1) % 250; return this; }
   constructor(private bones: string[]) {}
   tri(b: string, c: THREE.Color, ...p: P3[]) {
     const k = Math.max(0, this.bones.indexOf(b));
@@ -54,10 +60,22 @@ class Kit {
       this.pos.push(...q);
       this.ink.push(c.r, c.g, c.b);
       this.bone.push(k, 0, 0, 0);
+      this.group.push(this.now);
     }
   }
   quad(b: string, c: THREE.Color, p: P3, q: P3, r: P3, s: P3) {
     this.tri(b, c, p, q, r, p, r, s);
+  }
+  /** A sheet through a grid of points, both sides showing when `back` is given. */
+  sheet(b: string, c: THREE.Color | ((i: number, j: number) => THREE.Color), rows: number, cols: number, at: (i: number, j: number) => P3) {
+    this.next();
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) this.quad(b, typeof c === "function" ? c(i, j) : c, at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
+  }
+  /** A soft band round a limb: a ring with rounded edges, as thick as it looks. */
+  cuff(b: string, c: THREE.Color, at: (t: number) => P3, r: (t: number) => number, thick: number, sides = 18) {
+    const n = 7;
+    const t = Array.from({ length: n }, (_, i) => i / (n - 1));
+    this.tube(b, c, t.map((u) => at(u)), t.map((u) => r(u) + thick * Math.sqrt(Math.max(0, 1 - Math.abs(2 * u - 1) ** 3))), sides);
   }
   box(b: string, c: THREE.Color, [x, y, z]: P3, [a, h, d]: P3) {
     const v = (i: number, j: number, k: number): P3 => [x + a * i, y + h * j, z + d * k];
@@ -70,6 +88,7 @@ class Kit {
   }
   /** A tube through some points, `r` thick at each. Its ends are open or closed by the next thing. */
   tube(b: string, c: THREE.Color, pts: P3[], r: number | number[], sides = 6) {
+    this.next();
     const dir = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3();
     const rings = pts.map((p, i) => {
       const [m, n] = [pts[Math.max(0, i - 1)], pts[Math.min(pts.length - 1, i + 1)]];
@@ -104,7 +123,7 @@ class Kit {
     const g = new THREE.BufferGeometry();
     const n = this.pos.length / 3;
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    g.computeVertexNormals();
+    soften(g, Uint8Array.from(this.group), 0.3, (z) => z);
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.ink, 3));
     g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(this.bone, 4));
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4));
@@ -113,41 +132,56 @@ class Kit {
 }
 
 /** Round the front of the helmet: 0 is straight ahead, `out` pushes it away from the face. */
-const front = (deg: number, y: number, out = 0): P3 => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * (0.134 + out), y, 0.045 + Math.cos(a) * (0.135 + out)]; };
-const arc = (y: number, wide: number, dip = 0): P3[] => Array.from({ length: 9 }, (_, i) => { const d = -wide + (i * wide) / 4; return front(d, y - dip * Math.cos((d / wide) * Math.PI * 0.5)); });
+const front = (deg: number, y: number, out = 0): P3 => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * (0.1325 + out), y, 0.05 + Math.cos(a) * (0.142 + out)]; };
+/** A bar across the front, bolted to the shell at both ends. */
+const bolt = (s: number, y: number): P3 => shellAt(downTo(y, 72), 73 * s, 0.0045);
+const arc = (y: number, _wide: number, dip = 0): P3[] => {
+  const n = 12;
+  const [l, r] = [bolt(-1, y), bolt(1, y)];
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const d = -66 + (i * 132) / n;
+    if (i === 0) return l;
+    if (i === n) return r;
+    return front(d, y - dip * Math.cos((d / 66) * Math.PI * 0.5));
+  });
+};
 /** How thick the forearm is, by how far out along the arm. */
 const fore = (x: number) => 0.0835 - Math.max(0, x - 0.52) * 0.15;
 
 /** Everything he wears that the model does not have. */
-export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shape): THREE.BufferGeometry | null {
+export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shape, skin?: (x: number, y: number, back: boolean) => number): THREE.BufferGeometry | null {
   const g = wear.gear;
   const ink = paintsOf(look);
   const kit = new Kit(bones);
   const black = ink.black;
   // A club has its own facemask color, and most men leave it alone.
   const bar = g.maskColor === "team" && look.uni ? new THREE.Color(inkHex(look.uni.mask, look.colors!)) : ink[g.maskColor];
-  const thick = 0.0062;
-  const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.519, 1.56], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
+  const thick = 0.0066;
+  const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.52, 1.566], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
   const rows = bars[g.mask];
-  rows.forEach((y, i) => kit.tube("Head", bar, arc(y, i === rows.length - 1 ? 80 : 72, i === 0 ? 0.008 : 0), thick, 5));
-  const up = (deg: number, a: number, b: number) => kit.tube("Head", bar, [front(deg, a), front(deg, (a + b) / 2, 0.003), front(deg, b)], thick, 5);
+  rows.forEach((y, i) => kit.tube("Head", bar, arc(y, i === rows.length - 1 ? 80 : 72, i === 0 ? 0.008 : 0), thick, 8));
+  const up = (deg: number, a: number, b: number) => kit.tube("Head", bar, [front(deg, a), front(deg, (a + b) / 2, 0.003), front(deg, b)], thick, 8);
+  // The side loops come up from the top bar and are bolted under the ear.
+  for (const s of [-1, 1]) { const y = rows[rows.length - 1]; kit.tube("Head", bar, [front(46 * s, y), front(52 * s, y + 0.03, 0.001), front(60 * s, y + 0.05, -0.002), shellAt(downTo(y + 0.058, 68), 68 * s, 0.004)], thick, 8); }
   if (g.mask === "two") for (const d of [-34, 34]) up(d, rows[0], rows[1]);
   if (g.mask === "standard") up(0, rows[0], rows[2]);
   if (g.mask === "cage" || g.mask === "bull") for (const d of [-17, 17]) up(d, rows[0], rows[3]);
   if (g.mask === "bull") { up(0, rows[3], 1.652); for (const d of [-44, 44]) up(d, rows[1], rows[3]); }
 
   const bite = ink[g.mouthColor];
-  if (g.mouth === "guard" || g.mouth === "fangs") kit.box("Face_Jaw", bite, [0, 1.519, 0.106], [0.027, 0.0065, 0.009]);
-  if (g.mouth === "fangs") for (const s of [-1, 1]) kit.tri("Face_Jaw", bite, [s * 0.019 - 0.006, 1.514, 0.117], [s * 0.019, 1.498, 0.117], [s * 0.019 + 0.006, 1.514, 0.117]);
-  if (g.mouth === "lip") { kit.box("Face_Jaw", bite, [0, 1.519, 0.113], [0.034, 0.017, 0.01]); kit.box("Face_Jaw", black, [0, 1.519, 0.1245], [0.022, 0.0028, 0.001]); }
+  if (g.mouth === "guard" || g.mouth === "fangs") kit.sheet("Head", bite, 3, 8, (i, j) => { const x = (j / 8 - 0.5) * 0.05, y = 1.515 + (i / 3) * 0.013; return [x, y, skinAt(x, y)[2] + 0.003]; });
+  if (g.mouth === "fangs") for (const s of [-1, 1]) { const z = skinAt(0.019, 1.514)[2] + 0.005; kit.tri("Head", bite, [s * 0.017 - 0.006, 1.516, z], [s * 0.017, 1.5, z], [s * 0.017 + 0.006, 1.516, z]); };
+  if (g.mouth === "lip") { const pad = (i: number, j: number, k: number, off: number): P3 => { const u = (j / 10 - 0.5) * 2, v = (i / 5 - 0.5) * 2; const x = u * 0.036 * k, y = 1.52 + v * 0.0175 * k * Math.sqrt(1 - 0.5 * u * u); return [x, y, skinAt(x, 1.52)[2] + off * Math.sqrt(Math.max(0.06, 1 - u ** 4)) * Math.sqrt(Math.max(0.06, 1 - v ** 4))]; }; kit.sheet("Head", bite, 5, 10, (i, j) => pad(i, j, 1, 0.012)); kit.sheet("Head", black, 1, 6, (i, j) => { const x = (j / 6 - 0.5) * 0.04; return [x, 1.5175 + i * 0.005, skinAt(x, 1.52)[2] + 0.0128]; }); }
   if (g.mouth === "hanging") { kit.box("Head", bite, [0.045, 1.452, 0.187], [0.02, 0.0075, 0.013]); kit.tube("Head", bite, [[0.045, 1.458, 0.187], front(16, rows[0])], 0.0028, 4); }
 
   if (g.eyeBlack !== "none") for (const s of [-1, 1] as const) {
     const drop = g.eyeBlack === "bars" ? 0.013 : g.eyeBlack === "streaks" ? 0.044 : 0.026;
     const [a, b] = [s * 0.03, s * 0.069];
     const [l, r] = s > 0 ? [a, b] : [b, a];
-    kit.quad("Head", black, [l, 1.585 - drop, 0.1085], [r, 1.585 - drop, 0.1015], [r, 1.585, 0.1015], [l, 1.585, 0.1085]);
-    if (g.eyeBlack === "cross") kit.quad("Head", black, [l, 1.548, 0.108], [r, 1.538, 0.1], [r, 1.553, 0.1], [l, 1.563, 0.108]);
+    /** A smear of paint lying on the cheek. */
+    const smear = (y0: number, y1: number, tilt = 0) => kit.sheet("Head", black, 5, 6, (i, j) => { const x = l + ((r - l) * j) / 6; const y = y0 + ((y1 - y0) * i) / 5 + tilt * (Math.abs(x) - 0.05); return [x, y, skinAt(x, y)[2] + 0.0011]; });
+    smear(1.588 - drop, 1.588);
+    if (g.eyeBlack === "cross") smear(1.546, 1.56, -0.2);
   }
   if (wear.hair) {
     const h = new THREE.Color(wear.hair);
@@ -156,26 +190,27 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
 
   for (const s of [1, -1] as const) {
     const L = s > 0 ? "Left" : "Right";
-    const round = (c: THREE.Color, a: number, b: number, more = 0.006) => kit.tube(`${L}ForeArm`, c, [[s * a, 1.343, 0], [s * b, 1.343, 0]], [fore(a) + more, fore(b) + more], 10);
-    if (on(g.elbow, s)) { round(ink[g.elbowColor], 0.488, 0.572, 0.009); kit.box(`${L}ForeArm`, ink[g.elbowColor], [s * 0.512, 1.343, -0.079], [0.032, 0.04, 0.014]); }
-    if (g.wrist === "band") round(ink[g.wristColor], 0.642, 0.686, 0.008);
-    if (g.wrist === "tape") round(ink[g.wristColor], 0.652, 0.697);
-    if (g.wrist === "long") round(ink[g.wristColor], 0.585, 0.697);
-    // The strap over the back of the glove, in the shoes' trim.
-    if (on(g.gloves, s)) kit.tube(`${L}Hand`, ink[g.accent], [[s * 0.7, 1.343, 0], [s * 0.717, 1.343, 0]], 0.0475, 8);
+    const arm = (x: number): P3 => [s * x, 1.343, 0];
+    const band = (c: THREE.Color, a: number, b: number, thick: number) => kit.cuff(`${L}ForeArm`, c, (t) => arm(a + (b - a) * t), (t) => fore(a + (b - a) * t) - 0.001, thick);
+    if (on(g.elbow, s)) {
+      const c = ink[g.elbowColor];
+      band(c, 0.482, 0.58, 0.007);
+      // The cup over the point of the elbow.
+      kit.sheet(`${L}ForeArm`, (i) => (i === 0 || i === 5 ? black : c), 6, 8, (i, j) => { const [u, v] = [i / 6 - 0.5, (j / 8 - 0.5) * 1.9]; const up = Math.cos(u * Math.PI) ** 0.6 * Math.cos(v * 1.5) ** 0.5; const r = fore(0.53) + 0.004 + 0.02 * (Number.isFinite(up) ? up : 0); return [s * (0.531 + u * 0.082), 1.343 + Math.sin(v) * r * s, -Math.cos(v) * r]; });
+    }
+    if (g.wrist === "band") band(ink[g.wristColor], 0.64, 0.688, 0.009);
+    if (g.wrist === "thin") { band(ink[g.wristColor], 0.662, 0.678, 0.006); band(ink[g.wristColor], 0.636, 0.652, 0.006); }
+    if (on(g.bicep, s)) kit.cuff(`${L}Arm`, ink[g.bicepColor], (t) => arm(0.35 + 0.024 * t), () => 0.0895, 0.004);
     if (g.playcard && s > 0) {
-      round(black, 0.572, 0.652, 0.007);
-      kit.box("LeftForeArm", ink.white, [0.612, 1.343 + fore(0.6) + 0.011, 0], [0.034, 0.003, 0.03]);
-      for (const z of [-0.016, 0, 0.016]) kit.box("LeftForeArm", ink.team, [0.612, 1.343 + fore(0.6) + 0.0145, z], [0.028, 0.0008, 0.0035]);
+      band(black, 0.566, 0.652, 0.008);
+      const flat = 1.343 + fore(0.6) + 0.0095;
+      kit.sheet("LeftForeArm", ink.white, 1, 4, (i, j) => [0.576 + i * 0.066, flat - ((j / 4 - 0.5) * 2) ** 2 * 0.012, (j / 4 - 0.5) * 0.078]);
+      for (let k = 0; k < 5; k++) kit.box("LeftForeArm", k % 2 ? ink.second : ink.team, [0.609, flat + 0.0012 - ((k - 2) / 2) ** 2 * 0.006, (k - 2) * 0.0125], [0.027, 0.0007, 0.0028]);
     }
     const x = s * 0.104;
-    // Stripes and cuffs are rings of their own: the model's sock is too coarse to paint a clean line on.
-    const cuff = (c: THREE.Color, a: number, b: number) => kit.tube(`${L}Leg`, c, [[x, a, 0], [x, b, 0]], [0.0775 + a * 0.05, 0.0775 + b * 0.05], 12);
-    if (g.socks === "stripes") { cuff(ink.team, 0.2, 0.232); cuff(ink.second, 0.248, 0.268); cuff(ink.team, 0.284, 0.316); }
-    if (g.socks === "low") cuff(ink.white, 0.09, 0.168);
-    if (g.socks === "team") cuff(ink.white, 0.09, 0.15);
-    if (g.cleats !== "low") kit.tube(`${L}Leg`, g.cleats === "taped" ? ink.white : ink[g.cleatColor], [[x, 0.085, -0.008], [x, 0.158, -0.004]], [0.08, 0.077], 10);
-    kit.box(`${L}Foot`, ink[g.accent], [x + s * 0.083, 0.062, 0.025], [0.003, 0.013, 0.036]);
+    const ankle = (y: number): P3 => [x, y, -0.006];
+    if (g.cleats !== "low") kit.cuff(`${L}Leg`, g.cleats === "taped" ? ink.white : ink[g.cleatColor], (t) => ankle(0.082 + 0.08 * t), (t) => 0.077 - 0.002 * t, 0.005, 16);
+    if (g.socks === "low" || g.socks === "crew") kit.cuff(`${L}Leg`, ink.white, (t) => ankle((g.socks === "low" ? 0.15 : 0.216) + 0.02 * t), () => (g.socks === "low" ? 0.081 : 0.086), 0.004, 16);
     if (on(g.knees, s)) {
       for (const d of [-1, 1]) { kit.box(`${L}Leg`, black, [x + d * 0.107, 0.4, 0], [0.009, 0.085, 0.022]); kit.box(`${L}UpLeg`, black, [x + d * 0.112, 0.56, 0], [0.009, 0.085, 0.022]); }
       kit.tube(`${L}Leg`, black, [[x, 0.33, 0], [x, 0.352, 0]], 0.103, 10);
@@ -184,24 +219,50 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
   }
 
   const cloth = ink[g.towelColor];
-  const fold = cloth.clone().multiplyScalar(0.82);
-  if (g.towel === "front" || g.towel === "back") {
-    const z = g.towel === "front" ? 1 : -1;
-    const x0 = z > 0 ? 0.075 : 0;
-    kit.box("Hips", cloth, [x0, 0.822, z * 0.157], [0.046, 0.125, 0.005]);
-    kit.box("Hips", fold, [x0 + 0.013, 0.838, z * 0.165], [0.027, 0.108, 0.004]);
-  } else if (g.towel === "side") {
-    kit.box("Hips", cloth, [0.243, 0.822, 0.015], [0.005, 0.125, 0.046]);
-    kit.box("Hips", fold, [0.251, 0.838, 0.028], [0.004, 0.108, 0.027]);
+  const fold = cloth.clone().multiplyScalar(0.8);
+  if (g.towel !== "none") {
+    // Tucked in the belt and hanging in three folds, a little wider at the bottom.
+    const n = 12;
+    const hang = (i: number, j: number, off: number): P3 => {
+      const [u, v] = [j / n - 0.5, i / 5];
+      const wide = 0.062 + 0.034 * v, wave = Math.sin(u * 14 + 0.6) * 0.007 * (0.4 + v) + off;
+      const y = 0.94 - v * 0.25 + (off ? 0.014 : 0);
+      const [a, d] = [u * wide * 1.55, 0.012 + wave];
+      return g.towel === "side" ? [0.236 + d - v * 0.012, y, 0.02 - a] : g.towel === "front" ? [0.085 + a, y, 0.152 + d - v * 0.016] : [-a, y, -0.168 - d + v * 0.02];
+    };
+    kit.sheet("Hips", (_i, j) => (j % 4 === 1 ? fold : cloth), 5, n, (i, j) => hang(i, j, 0));
+    kit.sheet("Hips", fold, 5, n, (i, j) => hang(i, n - j, -0.004));
   }
+  const surface = (x: number, y: number, back: boolean) => skin?.(x, y, back) ?? 0.15;
   if (g.backplate) {
     const c = ink[look.away ? "team" : "second"];
-    kit.quad("Spine", c, [0.085, 0.965, -0.186], [-0.085, 0.965, -0.186], [-0.115, 1.085, -0.178], [0.115, 1.085, -0.178]);
-    kit.quad("Spine", black, [0.085, 0.965, -0.186], [0.115, 1.085, -0.178], [0.115, 1.085, -0.15], [0.085, 0.965, -0.16]);
-    kit.quad("Spine", black, [-0.115, 1.085, -0.178], [-0.085, 0.965, -0.186], [-0.085, 0.965, -0.16], [-0.115, 1.085, -0.15]);
-    kit.quad("Spine", black, [-0.085, 0.965, -0.186], [0.085, 0.965, -0.186], [0.085, 0.965, -0.16], [-0.085, 0.965, -0.16]);
+    // Rounded off at the bottom, following his back, with a dark edge.
+    const place = (i: number, j: number, off: number): P3 => { const v = i / 6, u = (j / 10 - 0.5) * 2; const w = 0.118 * Math.sqrt(Math.max(0.02, 1 - (1 - v) ** 3.2)); const [px, py] = [-u * w, 0.955 + v * 0.135]; return [px, py, -(surface(px, py + 0.03, true) + off)]; };
+    kit.sheet("Spine", (i, j) => (i === 0 || j === 0 || j === 9 ? black : c), 6, 10, (i, j) => place(i, j, 0.013));
+    kit.sheet("Spine", black, 6, 10, (i, j) => place(i, 10 - j, 0.006));
   }
-  if (g.handwarmer) kit.tube("Hips", black, [[-0.125, 0.985, 0.17], [-0.09, 0.985, 0.2], [0.09, 0.985, 0.2], [0.125, 0.985, 0.17]], [0.045, 0.058, 0.058, 0.045], 8);
+  if (g.collar) {
+    const c = ink[look.away ? "team" : "black"];
+    kit.tube("Neck", c, Array.from({ length: 11 }, (_, i): P3 => { const a = Math.PI * (0.08 + (i / 10) * 0.84); return [Math.cos(a) * 0.128, 1.448 - Math.sin(a) * 0.004, -Math.sin(a) * 0.118 - 0.012]; }), Array.from({ length: 11 }, (_, i) => 0.02 + 0.017 * Math.sin((i / 10) * Math.PI)), 12);
+  }
+  if (g.handwarmer) {
+    const c = ink[g.warmerColor];
+    const dark = c.clone().multiplyScalar(0.45);
+    const n = 16;
+    // A padded pouch that lies on his belly and thins out to a strap on each side.
+    const pouch = (i: number, j: number): P3 => {
+      const u = (j / n - 0.5) * 2, v = (i / 8) * Math.PI;
+      const px = u * 0.148;
+      const fat = 0.05 * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 5)) + 0.004;
+      const tall = 0.062 * Math.sqrt(Math.max(0.05, 1 - Math.abs(u) ** 6));
+      const y = 1.005 - Math.cos(v) * tall;
+      return [px, y, surface(px * 0.96, 1.005, false) - 0.004 + Math.sin(v) ** 0.7 * fat];
+    };
+    kit.sheet("Hips", (_i, j) => (j === 0 || j === n - 1 ? dark : c), 8, n, pouch);
+    for (const d of [-1, 1]) kit.sheet("Hips", dark, 1, 6, (i, j) => { const u = j / 6; const px = d > 0 ? 0.14 + 0.06 * u : -0.2 + 0.06 * u; return [px, 0.992 + i * 0.026, surface(Math.min(0.19, Math.abs(px)), 1.005, false) + 0.006]; });
+    // The seam across the middle.
+    kit.tube("Hips", dark, Array.from({ length: 9 }, (_, i): P3 => { const p = pouch(4, 2 + i * 1.5); return [p[0], p[1], p[2] + 0.001]; }), 0.0016, 5);
+  }
   return kit.build(shape);
 }
 

@@ -371,7 +371,9 @@ describe("the live stadium", () => {
   it("keeps three.js out of the start-up code: only the live backdrop imports it, and only on demand", () => {
     const read = (f: string) => readFileSync(new URL(`../src/games/gridiron/shell/${f}`, import.meta.url), "utf8");
     for (const f of readdirSync(new URL("../src/games/gridiron/shell/", import.meta.url)).filter((x) => /\.tsx?$/.test(x) && x !== "liveBackdrop.ts"))
-      for (const m of read(f).matchAll(/^import (type )?.*from "([^"]+)"/gm)) if (/field3d|^three|liveBackdrop/.test(m[2])) expect(m[1], `${f}: ${m[0]}`).toBe("type ");
+      for (const m of read(f).matchAll(/^import (type )?.*from "([^"]+)"/gm)) if (/field3d|^three|liveBackdrop/.test(m[2]) && !m[2].endsWith("/field3d/uniforms")) expect(m[1], `${f}: ${m[0]}`).toBe("type ");
+    // The uniform designs are plain data, and have to stay that way.
+    expect(read("../field3d/uniforms.ts")).not.toMatch(/^import (?!type).*from "(three|\.\/(?!look))/m);
     expect(read("Backdrop.tsx")).toContain('await import("./liveBackdrop")');
   });
 });

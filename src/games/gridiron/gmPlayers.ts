@@ -100,7 +100,8 @@ export function overall(pos: Pos, a: Attrs): number {
     sum += a[k as AttrKey] * weight;
     tw += weight;
   }
-  return Math.round(clamp(sum / tw, 1, 99));
+  // Ratings have no ceiling, so neither does the overall.
+  return Math.round(Math.max(1, sum / tw));
 }
 
 /** 5.0: a player carrying an injury he is playing through (hurtPenalty > 0) rates lower by that many points. */
@@ -251,8 +252,9 @@ export function generatePlayer(r: Rng, o: GenOpts): Player {
 
 const FOCI: Focus[] = ["winning", "money", "playing time", "awards", "loyalty"];
 const PERSONAS: Persona[] = ["Leader", "Quiet", "Fiery", "Loyal", "Mercenary", "Showman", "Grinder", "Homebody", "Mentor", "Short fuse"];
+const DEEPER: Persona[] = ["Big game", "Chip on his shoulder", "Perfectionist", "Road warrior", "Front runner", "Ice cold", "Film junkie", "Mudder"];
 /** Pairs that cannot describe the same person. */
-const CLASHES: Array<[Persona, Persona]> = [["Quiet", "Showman"], ["Quiet", "Fiery"], ["Loyal", "Mercenary"], ["Homebody", "Mercenary"]];
+const CLASHES: Array<[Persona, Persona]> = [["Quiet", "Showman"], ["Quiet", "Fiery"], ["Loyal", "Mercenary"], ["Homebody", "Mercenary"], ["Homebody", "Road warrior"], ["Short fuse", "Ice cold"], ["Fiery", "Ice cold"], ["Leader", "Front runner"]];
 
 /** What a player cares about and how he is, fixed by his id. */
 export function personalityFor(id: number): { focus: Focus; persona: Persona[] } {
@@ -262,6 +264,12 @@ export function personalityFor(id: number): { focus: Focus; persona: Persona[] }
   if (r() < 0.45) {
     const second = pick(r, PERSONAS);
     if (second !== persona[0] && !CLASHES.some(([a, b]) => (a === second && b === persona[0]) || (b === second && a === persona[0]))) persona.push(second);
+  }
+  // One more side to about two men in five, drawn on its own so nobody's first traits change.
+  const deep = mulberry32(hashSeed("deeper", id));
+  if (deep() < 0.42) {
+    const third = pick(deep, DEEPER);
+    if (!CLASHES.some(([a, b]) => (a === third && persona.includes(b)) || (b === third && persona.includes(a)))) persona.push(third);
   }
   return { focus, persona };
 }

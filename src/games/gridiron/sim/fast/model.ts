@@ -8,6 +8,7 @@
  * players' ratings give one number, `open`. Reads, completions, interceptions and yards after the catch all follow from it.
  * Runs: blockers against the box count at the point of attack, plus what the concept does to each front.
  */
+import type { PlayPlan } from "../plan/types";
 import { CONCEPTS, ROUTES, type RouteName } from "../../gmRoutes";
 import type { Coverage, DefBase, DefBlitz, DefCall, DefCallFull, DefCover, DefFront, DefPackage, DefStunt, Formation, OffCall, Personnel, Weather } from "../../gmTypes";
 import { clamp } from "../math";
@@ -375,8 +376,56 @@ interface Runner { slot: number; route: RouteName; x: number; y: number; depth: 
 
 /** A drawn play the model has no table for is treated like a common one of its kind. */
 const LIKE: Record<string, string> = { screen: "Bubble", short: "Slant-Flat", medium: "Curl-Flat", deep: "Verticals", playaction: "Deep Shot" };
+/** A play from the deep end of the book, whose own drawing says more than its concept's name does. */
+const drawnOf = (off: OffCall): PlayPlan | null => { const p = (off as OffCall & { plan?: PlayPlan }).plan; return p && p.id.startsWith("bk-") ? p : null; };
+/** The library route nearest to a drawn one. */
+function nearestRoute(depth: number, inside: number): RouteName {
+  let best: RouteName = "hitch";
+  let d = 1e9;
+  for (const k in ROUTES) {
+    const [g, i] = ROUTES[k as RouteName][ROUTES[k as RouteName].length - 1];
+    const q = (g - depth) ** 2 + (i - inside) ** 2 * 1.6;
+    if (k !== "block" && q < d) { d = q; best = k as RouteName; }
+  }
+  return best;
+}
+/** The same reading of a play as `routesOf`, taken from where its men line up and run. */
+function drawnRoutes(plan: PlayPlan): Runner[] {
+  const out: Runner[] = [];
+  [7, 8, 9, 10, 6].forEach((i, n) => {
+    const man = plan.players[i];
+    const job = man.job.do === "route" ? man.job : man.next?.do === "route" ? man.next : null;
+    if (!job?.pts.length || !plan.reads.includes(i)) return;
+    const x0 = man.at.x * plan.side;
+    const end = job.pts[job.pts.length - 1];
+    const prev = job.pts.length > 1 ? job.pts[job.pts.length - 2] : man.at;
+    const depth = throwDepth(end.y);
+    const inside = (x0 - end.x * plan.side) * (x0 < 0 ? -1 : 1) * Math.min(1, end.y > 0 ? Math.max(0.6, depth / end.y) : 1);
+    out.push({
+      slot: n, route: nearestRoute(end.y, inside), x0, x: x0 - (x0 < 0 ? -1 : 1) * inside, y: depth, depth,
+      cross: clamp(inside, 0, 12), out: clamp(-inside, 0, 9), settle: end.y < prev.y && end.y > 0, vertical: end.y > 18,
+    });
+  });
+  return out;
+}
+/** Blockers near the man a screen goes to, the closer the better, in yards after the catch. */
+function escortOf(plan: PlayPlan): number {
+  const man = plan.players[plan.reads[0]];
+  if (!man) return 0;
+  return plan.players.slice(7).reduce((n, p) => { const d = Math.sqrt((p.at.x - man.at.x) ** 2 + (p.at.y - man.at.y) ** 2); return p !== man && p.job.do === "block" ? n + Math.max(0, 1 - d / 18) * 0.5 : n; }, -0.3);
+}
+/** What the look does for a run: men split wide empty the box, tight ones fill it, and motion makes somebody hesitate. */
+function lookOf(plan: PlayPlan | null): { box: number; mean: number } {
+  if (!plan) return { box: 0, mean: 0 };
+  let [wide, off, motion] = [0, 0, 0];
+  for (let i = 7; i <= 10; i++) { const m = plan.players[i]; wide += Math.min(16, Math.abs(m.at.x)); off += m.at.y < -1 ? 1 : 0; if (m.motion) motion = 1; }
+  const pulled = plan.players.slice(7).some((m) => m.job.do === "block" && (m.job.style === "pull" || (m.role === "WR" && m.job.style === "run")));
+  return { box: (42 - wide) * 0.012, mean: 0.18 * motion + (pulled ? 0.12 : 0) + off * 0.02 };
+}
 /** Every route of the concept on the field, x across from the ball, y downfield. Matches the order the animation uses. */
 function routesOf(off: OffCall): Runner[] {
+  const drawn = drawnOf(off);
+  if (drawn && drawn.passer !== null) return drawnRoutes(drawn);
   const names = CONCEPTS[off.concept] ?? CONCEPTS[LIKE[off.type] ?? "Curl-Flat"];
   const wr = WR_COUNT[off.personnel];
   const te = Number(off.personnel[1]);
@@ -471,7 +520,8 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
     const n = c.named;
     const front = def.front ? n.front[def.front] : undefined;
     const qb = QB_RUNS.includes(off.concept);
-    const extra = boxCount(def) + (front?.box ?? 0) + (def.blitz === "run" ? 0.5 : 0) + (def.spy ? n.spy.box : 0) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
+    const look = lookOf(drawnOf(off));
+    const extra = look.box + boxCount(def) + (front?.box ?? 0) + (def.blitz === "run" ? 0.5 : 0) + (def.spy ? n.spy.box : 0) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
     const zone = isMan(def) ? 0 : k.zone;
     const sneak = off.concept === "Sneak";
     const w = sneak ? 0.3 : 1; // a sneak is over before most of this matters
@@ -482,7 +532,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
       + (def.cover ? n.cover[def.cover].run : 0) + (def.spy && qb ? n.spy.qbRun : 0) + (def.press && outsideRun ? -0.08 : def.press ? 0.04 : 0);
     return {
       kind: "run", sneak, qb,
-      mean: k.mean + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * named,
+      mean: look.mean + k.mean + w * (r.box * extra + call.mean + r.shell[def.shell] + gap.mean + r.formation[off.formation] + zone + (def.call === "Blitz" ? k.blitz : 0) + (def.pkg === "Dime" ? k.light : 0) + (def.pkg === "Goal Line" ? r.goalLine[off.gap ?? "A"] : 0)) + fit.yards + w * named,
       oddMean: w * (r.odd[off.gap ?? "A"] ?? 0),
       sd: Math.max(0.8, k.sd + w * (call.sd + gap.sd + r.boxSd * extra)),
       loss: clamp(k.loss + w * (call.loss + gap.loss + r.boxLoss * extra), 0.01, 0.3),
@@ -498,6 +548,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   const runners = routesOf(off);
   const zones = man ? [] : zonesOf(def);
   const on = manOn(off, def);
+  const plan = drawnOf(off);
   const nearest = runners.map((r) => {
     let best = 0;
     let d = 1e9;
@@ -540,8 +591,8 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
     open += (def.cover ? n.cover[def.cover][band] : 0) + (def.front ? n.front[def.front][band] : 0) + (def.blitz ? n.blitz[def.blitz][band] : 0) + (def.press && r.depth >= 0 ? n.press[band] : 0);
     if (pa) open += o.pa + o.paFormation[off.formation] + (def.call === "Run D" ? o.paRunD : 0);
     if (screen) open = 0;
-    open += (c.design[off.concept] ?? 0) + (off.concept === "Fade" && off.type === "deep" ? 0.06 : 0);
-    return { slot: r.slot, route: r.route, depth: r.depth, spread: r.depth < 0 ? 1.5 : r.depth < 6 ? 2.2 : 3, open, cross: Math.min(1, r.cross / 10), cover, man, nominal: r.slot === 4 ? 5 : (READS[off.concept] ?? [0, 1, 2, 3]).indexOf(r.slot) };
+    open += (c.design[off.concept] ?? (plan ? 0.04 : 0)) + (off.concept === "Fade" && off.type === "deep" ? 0.06 : 0);
+    return { slot: r.slot, route: r.route, depth: r.depth, spread: r.depth < 0 ? 1.5 : r.depth < 6 ? 2.2 : 3, open, cross: Math.min(1, r.cross / 10), cover, man, nominal: r.slot === 4 ? 5 : (plan ? plan.reads.map((i) => i - 7) : READS[off.concept] ?? [0, 1, 2, 3]).indexOf(r.slot) };
   });
   // The concept's own clock: how long its first two routes need.
   const first = targets.filter((t) => t.slot < 4).slice(0, 2);
@@ -554,7 +605,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
   const pressure = p.base + p.time * (time + (def.press ? c.named.press.time : 0) - 2.4) + p.rusher * rushers + p.blocker * held + p.formation[off.formation] + (off.formation === "Empty" ? p.empty : 0) + (off.concept === "Bootleg" ? p.boot : 0) + (def.call === "Run D" ? p.runD : 0) + (pa && blitz ? p.paBlitz : 0) + fit.pressure;
   return {
     kind: "pass", targets, time, pressure, man, screen, blitz, pa, prevent: def.cover ? def.cover === "Prevent" : def.pkg === "Dime" && def.call === "Zone", fit,
-    yac: own?.yac ?? 0, scrambleMul: def.spy ? c.named.spy.scramble : 1,
+    yac: own?.yac ?? (plan && screen ? escortOf(plan) : 0), scrambleMul: def.spy ? c.named.spy.scramble : 1,
     catch: c.catch.base + fit.catch + (own?.catch ?? 0) + (screen ? c.catch.screen + (blitz ? c.catch.screenBlitz : 0) : 0),
     intMul: (screen ? 0.25 : 1) * (own?.int ?? 1) * (def.cover ? c.named.cover[def.cover].int : 1),
   };
@@ -565,7 +616,7 @@ let geoFor: Coef = COEF;
 /** Fixed part of a call against a call. Call `forgetGeometry` after changing coefficients in place. */
 export function geometry(off: OffCall, def: DefCallFull, c: Coef = COEF): Geo {
   if (c !== geoFor) { geoCache = new Map(); geoFor = c; }
-  const key = `${off.concept}|${off.type}|${off.personnel}|${off.formation}|${off.gap ?? ""}|${def.pkg}|${def.call}|${def.shell}|${def.front ?? ""}|${def.cover ?? ""}|${def.blitz ?? ""}|${def.stunt ?? ""}|${def.spy ? 1 : ""}${def.press ? "p" : ""}`;
+  const key = `${off.concept}|${off.type}|${off.personnel}|${off.formation}|${off.gap ?? ""}|${def.pkg}|${def.call}|${def.shell}|${def.front ?? ""}|${def.cover ?? ""}|${def.blitz ?? ""}|${def.stunt ?? ""}|${def.spy ? 1 : ""}${def.press ? "p" : ""}|${drawnOf(off)?.id ?? ""}`;
   let g = geoCache.get(key);
   if (!g) { if (geoCache.size > 20000) geoCache.clear(); geoCache.set(key, (g = buildGeo(off, def, c))); }
   return g;

@@ -2,6 +2,8 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import { shortName } from "../gmPlayers";
+import { taleOf } from "../gmPersona";
 import type { PlayPlan } from "../sim/plan/types";
 import type { Pace } from "../sim/brain/coach";
 import type { News } from "../field3d/sideline";
@@ -16,7 +18,8 @@ import { hashSeed } from "../gmRandom";
 import { canDraw3D } from "../field3d/Field3D";
 import type { Film } from "../field3d/film";
 import type { Mark } from "../field3d/marks";
-import { weatherFor, type Weather } from "../field3d/weather";
+import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
+import { dayOf } from "../gmSky";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
@@ -109,8 +112,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [flatOnly, setFlatOnly] = useState(() => !canDraw3D());
   const solid = settings.field === "3d" && !flatOnly && physics !== null;
   const weather = useMemo<Weather>(() => {
-    const sky = { Clear: "clear", Rain: "rain", Snow: "snow", Wind: "wind", Dome: "clear" } as const;
-    return { ...weatherFor(sky[g.weather], g.seed, g.weather === "Dome"), ...airOf(g.weather, g.seed, game.week) };
+    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayOf(g.weather, g.seed, game.week), airOf(g.weather, g.seed, game.week));
   }, [g, game.week]);
   const timeOfDay = useMemo(() => {
     const roll = hashSeed(g.seed, "kickoff time") % 100;
@@ -156,6 +158,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [halftimeOpen, setHalftimeOpen] = useState(false);
   const [timeoutArmed, setTimeoutArmed] = useState(false);
   const [seen, setSeenState] = useState<Seen>(() => seenLive(g));
+  /** The wind as your kicker feels it: with him or against him, and across. */
+  const breeze = useMemo(() => {
+    const w = airOf(g.weather, g.seed, game.week).wind;
+    const way = attackDir({ quarter: seen.quarter }, userSide ?? 0) > 0 ? 1 : -1;
+    return { down: w[0] * way, across: w[2] * way };
+  }, [g, game.week, seen.quarter, userSide]);
   const [view, setViewState] = useState<View>(() => snapView(g));
   const [last, setLast] = useState<{ label: string; tone: Tone } | null>(null);
   const [cmt, setCmt] = useState<{ lead: string; color?: string } | null>(null);
@@ -563,7 +571,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const diff = at.score[r.poss] - at.score[r.poss === 0 ? 1 : 0];
     const line = commentaryFor(r, { prev: prevLead.current, diff, off: offT.abbr, def: defT.abbr });
     prevLead.current = line.lead;
-    setCmt({ lead: line.lead, color: line.color });
+    // Now and then the second voice has something to say about the man himself.
+    const manId = (o.kind === "complete" ? r.spec.offPlayers[o.targetIdx ?? -1] : o.kind === "sack" || o.kind === "interception" ? r.spec.defPlayers[o.defenderIdx ?? -1] : r.spec.offPlayers[o.carrierIdx ?? -1])?.id;
+    const man = manId !== undefined && !r.spec.special ? g.players[manId] : undefined;
+    const tale = man && g.rules.personas !== "off" && hashSeed(g.seed, "aside", g.plays.length) % 9 === 0 ? taleOf(man, man.teamId === g.home.id ? g.away.id : g.home.id) : null;
+    setCmt({ lead: line.lead, color: tale ? `On ${shortName(man!)}: ${tale.text}` : line.color });
     trackDeficit();
     if (userSide !== null && (o.touchdown || o.defTouchdown) && (o.defTouchdown ? r.spec.defTeam : r.spec.offTeam) === c.userTeam) reportEvent("gridiron", "touchdown");
     const events = r.overturned ? [] : eventsFor(r, at, to, v);
@@ -1025,7 +1037,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     replaying, hasReplay, time, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
-    clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
+    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,

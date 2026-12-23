@@ -129,6 +129,8 @@ export interface Player {
   /** 6.0: what he cares about most, and how he is as a person. */
   focus?: Focus;
   persona?: Persona[];
+  /** What is on his mind lately: see gmPersona. */
+  minds?: import("./gmPersona").Mind[];
   captain?: boolean;
   /** 6.0: wear from hits, 0 (fresh) to 100, carried across weeks. */
   wear?: number;
@@ -139,7 +141,8 @@ export interface Player {
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
-export type Persona = "Leader" | "Quiet" | "Fiery" | "Loyal" | "Mercenary" | "Showman" | "Grinder" | "Homebody" | "Mentor" | "Short fuse";
+export type Persona = "Leader" | "Quiet" | "Fiery" | "Loyal" | "Mercenary" | "Showman" | "Grinder" | "Homebody" | "Mentor" | "Short fuse"
+  | "Big game" | "Chip on his shoulder" | "Perfectionist" | "Road warrior" | "Front runner" | "Ice cold" | "Film junkie" | "Mudder";
 
 export type OffScheme = "West Coast" | "Air Raid" | "Power Run" | "Spread" | "Pro-Style";
 export type DefBase = "4-3" | "3-4";
@@ -163,6 +166,10 @@ export type DepthSlot = (typeof DEPTH_SLOTS)[number];
 export interface LogoSpec {
   shape: "shield" | "circle" | "diamond" | "hex" | "star" | "bolt";
   glyph: string; // 1-2 letters
+  /** A logo made by hand in God Mode. */
+  design?: import("./gmCrestDesign").CrestDesign;
+  /** A picture used as the logo. It goes before everything else. */
+  image?: import("./gmLogoImage").LogoImage;
 }
 
 export interface Team {
@@ -172,6 +179,8 @@ export interface Team {
   abbr: string;
   colors: [string, string];
   logo: LogoSpec;
+  /** Helmet and uniforms made by hand in God Mode. */
+  uniform?: import("./field3d/uniforms").Uniform;
   conf: 0 | 1;
   div: 0 | 1 | 2 | 3;
   stadium: string;
@@ -334,7 +343,7 @@ export interface PlayOutcome {
   touchback?: boolean;
   recoveredByDefense?: boolean;
   /** `after`: the play counted and this was added to the end of it. `lossOfDown`: the down was used up as well. */
-  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean };
+  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean; /** Who did it, by player id. */ by?: number };
   /** A flag that was thrown and turned down: the other side liked the play better. */
   declined?: { name: string; on: "off" | "def" };
   kickDistance?: number;

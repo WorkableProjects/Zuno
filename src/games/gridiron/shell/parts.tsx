@@ -237,7 +237,7 @@ export function Ring({ value, label, center, note, tone = toneOf(value), size = 
 export function Bar({ value, tone = "team", mark, label }: { value: number; tone?: Tone; mark?: number; label?: string }) {
   const v = Math.max(0, Math.min(100, value));
   return (
-    <span className={`gx-bar is-${tone}`} role={label ? "meter" : undefined} aria-label={label} aria-valuemin={label ? 0 : undefined} aria-valuemax={label ? 100 : undefined} aria-valuenow={label ? Math.round(v) : undefined}>
+    <span className={`gx-bar is-${tone}${value > 100 || (label === undefined && value > 99) ? " is-beyond" : ""}`} role={label ? "meter" : undefined} aria-label={label} aria-valuemin={label ? 0 : undefined} aria-valuemax={label ? 100 : undefined} aria-valuenow={label ? Math.round(v) : undefined}>
       <i style={{ transform: `scaleX(${v / 100})` }} />
       {mark !== undefined && <b style={{ left: `${mark}%` }} />}
     </span>
@@ -247,7 +247,7 @@ export function Bar({ value, tone = "team", mark, label }: { value: number; tone
 /** A rating plate: the number, on a trim that says bronze, silver or gold. */
 export function Rating({ p, value, big }: { p?: Player; value?: number; big?: boolean }) {
   const v = value ?? (p ? ovr(p) : 0);
-  return <span className={`gx-rate is-${tierOf(v)}${v < 60 ? " is-low" : ""}${big ? " is-big" : ""}`}>{v}</span>;
+  return <span className={`gx-rate is-${tierOf(v)}${v > 99 ? " is-beyond" : ""}${v < 60 ? " is-low" : ""}${big ? " is-big" : ""}`}>{v}</span>;
 }
 
 export function Flag({ tone, children }: { tone: "good" | "warn" | "bad"; children: ReactNode }) {

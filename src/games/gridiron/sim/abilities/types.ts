@@ -31,4 +31,4 @@ export interface Ability {
   earn?: { stat: TakeoverStat; count: number; text: string };
   lose?: Array<{ stat: TakeoverStat; count: number; text: string }>;
 }
-export type TakeoverStat = "deepCompletion" | "completionStreak" | "sacked" | "interceptionThrown" | "run10" | "stuffed" | "catch15" | "drop" | "brokenTackle" | "sack" | "pressure" | "passBreakup" | "catchAllowed" | "tackleForLoss" | "missedTackle" | "pancake" | "sackAllowed" | "fumble";
+export type TakeoverStat = "deepCompletion" | "completionStreak" | "sacked" | "interceptionThrown" | "run10" | "stuffed" | "catch15" | "drop" | "brokenTackle" | "sack" | "pressure" | "passBreakup" | "catchAllowed" | "tackleForLoss" | "missedTackle" | "pancake" | "sackAllowed" | "fumble" | "leadRun" | "cleanPocket" | "runStop" | "coverStop" | "goodKick" | "badKick";

@@ -21,7 +21,7 @@ import { useGm } from "../screens/ui";
 
 const PIC: Record<WeekCard["kind"], PicName> = { decision: "decision", press: "press", practice: "practice", trade: "trade", contract: "contract", injury: "injury", growth: "growth", phase: "phase" };
 
-const ASK_PIC: Record<DecisionKind, PicName> = { holdout: "contract", demand: "trade", injury: "injury", losses: "talk", contract: "contract", snaps: "snaps", wear: "injury", captain: "captain", young: "growth", practice: "practice", undrafted: "contract" };
+const ASK_PIC: Record<DecisionKind, PicName> = { holdout: "contract", demand: "trade", injury: "injury", losses: "talk", contract: "contract", snaps: "snaps", wear: "injury", captain: "captain", young: "growth", practice: "practice", undrafted: "contract", story: "talk" };
 
 /** Which cards were dealt with this week. Practice and "rest him" change nothing in the career, so this is how they stay done. */
 const doneKey = (c: Career) => `gridiron.week.${c.slot}`;

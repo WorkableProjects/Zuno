@@ -159,7 +159,7 @@ export function stories(c: Career): Story[] {
   const mail = new Set(c.inbox.map((m) => m.body));
   const feed: Story[] = newsFeed(c).filter((n) => !told(n, c, mail)).map((n) => ({
     id: `n${n.id}`, kind: FEED_KIND[n.kind] ?? (n.teamId !== undefined && n.teamId !== c.userTeam ? "league" : "team"), when: n.week, title: n.title, body: n.body, unread: false,
-    from: { decision: "Your call", talk: "Locker room", goal: "Locker room", captain: "Locker room", growth: "Locker room", holdout: "Contracts", demand: "Trade desk", trade: "Trade desk", injury: "Team doctor", wear: "Team doctor", ability: "Coaching staff", coach: "Coaching news", rookie: "Undrafted", game: "Final" }[n.kind],
+    from: { decision: "Your call", talk: "Locker room", goal: "Locker room", captain: "Locker room", growth: "Locker room", holdout: "Contracts", demand: "Trade desk", trade: "Trade desk", injury: "Team doctor", wear: "Team doctor", ability: "Coaching staff", coach: "Coaching news", rookie: "Undrafted", game: "Final", story: "The story" }[n.kind],
     playerId: n.playerId !== undefined && c.players[n.playerId] ? n.playerId : undefined, game: n.gameId !== undefined ? c.schedule.find((g) => g.id === n.gameId && g.result) : undefined,
     go: n.kind === "rookie" && undraftedWindow(c).length ? "fa" : n.kind === "coach" && n.teamId === c.userTeam ? "staff" : undefined,
   }));

@@ -7,6 +7,11 @@ type ViewTransition = { finished: Promise<void>; skipTransition: () => void };
 type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => ViewTransition };
 
 let current: ViewTransition | null = null;
+let startedAt = 0;
+/** A press made while a transition was on screen. The browser gives those to the page itself, not to the button under it. */
+let caught: { x: number; y: number; at: number } | null = null;
+/** The second half of a double click on a tile is not a press on whatever the next page puts there. */
+const DOUBLE_CLICK_MS = 320;
 let generation = 0;
 
 const MORPH = "zuno-morph";
@@ -20,6 +25,29 @@ if (typeof window !== "undefined") {
     (e) => {
       lastPressed = e.target as Element;
       lastPoint = { x: e.clientX, y: e.clientY };
+      caught = null;
+      if (!current || performance.now() - startedAt < DOUBLE_CLICK_MS) return;
+      // Whoever is already pressing something has seen enough: jump to the end and let the press count.
+      caught = { x: e.clientX, y: e.clientY, at: performance.now() };
+      try {
+        current.skipTransition();
+      } catch {
+        /* already done */
+      }
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "click",
+    (e) => {
+      const press = caught;
+      caught = null;
+      if (!press || performance.now() - press.at > 900) return;
+      if (e.target !== document.documentElement && e.target !== document.body) return;
+      // Two frames: the page takes its presses back once the snapshots are gone.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.elementFromPoint(press.x, press.y)?.closest<HTMLElement>("button, a[href], [role='button'], label, input, summary")?.click();
+      }));
     },
     { capture: true, passive: true },
   );
@@ -115,6 +143,7 @@ export function withScreenTransition(direction: NavDirection, update: () => void
   };
 
   try {
+    startedAt = performance.now();
     current = doc.startViewTransition(() => {
       flushSync(update);
       if (from) {
@@ -136,4 +165,9 @@ export function withScreenTransition(direction: NavDirection, update: () => void
 /** True while a screen transition is playing (used to hold back in-page entrance motion). */
 export function transitioning(): boolean {
   return "vt" in document.documentElement.dataset;
+}
+
+/** Resolves when no screen transition is playing. Heavy work waits for it, so it never freezes one half-way. */
+export async function settled(): Promise<void> {
+  while (current) await current.finished.catch(() => undefined).then(() => new Promise((r) => setTimeout(r)));
 }

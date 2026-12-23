@@ -68,10 +68,18 @@ interface Ready { look: PlayRecord; snap: SnapPlan; played: Played }
 /** Works out the next play without touching the game. Null when there is no snap to play. */
 async function prepare(g: GameState, input: StepInput, play: Call | undefined, o: Options): Promise<Ready | null> {
   const look = resolve(shadow(g), input, play);
-  if (!look || noSnap(look)) return null;
+  if (!look) return null;
+  const pen = look.spec.outcome.penalty;
+  // Nobody snapped it, but somebody moved: show him do it.
+  const early = noSnap(look) && pen?.by !== undefined && (pen.name === "False start" || pen.name === "Offside");
+  if (noSnap(look) && !early) return null;
   look.spec.ballY = nextBallY(o.prev, look.spec);
   const snap = snapInput(g, look.spec, o.week, hot(g), input.qb);
   if (!snap) return null;
+  if (early) {
+    const [o, d] = [look.spec.offPlayers.findIndex((p) => p.id === pen!.by), look.spec.defPlayers.findIndex((p) => p.id === pen!.by)];
+    snap.input.flinch = o >= 0 ? o : d + 11;
+  }
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
 }
 
@@ -114,7 +122,9 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   // As it stood when the ball was snapped: a takeover earned on this play shows from the next one.
   const burning = hot(g);
   const spec = ready.look.spec;
-  const rec = resolve(g, { ...decided(spec, input), forced: played.result }, play);
+  // A play that never started keeps what was called on it.
+  const dead = snap.input.flinch !== undefined;
+  const rec = dead ? resolve(g, input, play) : resolve(g, { ...decided(spec, input), forced: played.result }, play);
   if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
   rec.spec.ballY = spec.ballY;
   rec.spec.move = played.result.facts.move ?? undefined;
@@ -128,8 +138,8 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   // A league that does not call it does not see it either.
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
-    rec, played, heat: warm(g, rec, played),
-    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    rec, played, heat: dead ? [] : warm(g, rec, played),
+    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

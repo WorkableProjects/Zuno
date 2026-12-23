@@ -72,7 +72,7 @@ describe("weekly decisions", () => {
           expect(res.ok, `${d.kind}:${choice.id} ${res.message}`).toBe(true);
           expect(visible(w), `${d.kind}:${choice.id}`).not.toBe(before);
           expect(decide(w, d.id, choice.id).ok).toBe(false);
-          expect(newsFeed(w).some((n) => n.kind === "decision")).toBe(true);
+          expect(newsFeed(w).some((n) => n.kind === "decision" || n.kind === "story")).toBe(true);
         }
       }
     };

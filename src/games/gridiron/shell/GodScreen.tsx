@@ -1,7 +1,8 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
+import { MIND, MIND_LIST, mindsOf } from "../gmPersona";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, LOGO_SHAPES, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
+  applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
   type ContractSpec, type GodEdit, type Place, type PlayerPatch, type TradeHalf,
 } from "../gmGod";
 import { capSpace } from "../gmCareer";
@@ -10,7 +11,10 @@ import { teamPlayers } from "../gmLeague";
 import { heightOf, weightOf } from "../gmPhysique";
 import { ARCHETYPES, emptyStats, fullName, ovr } from "../gmPlayers";
 import { validateRules } from "../gmRules";
-import { abilitiesFor } from "../sim/abilities/defs";
+import { TeamStudio } from "./TeamStudio";
+import { AbilityCard } from "./AbilityCard";
+import { viewOf } from "./living";
+import { abilitiesFor, abilityOf } from "../sim/abilities/defs";
 import { ATTR_LABELS, COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type Career, type Coach, type Pos, type StaffRole, type StatLine, type Team } from "../gmTypes";
 import { readRoster, writeRoster, type RosterPlan } from "../gmRosterFile";
 import { useGm } from "../screens/ui";
@@ -203,8 +207,13 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy: () => voi
         </Grid>
         <h3>Personality</h3>
         <Row>{PERSONAS.map((x) => <Check key={x} label={x} on={!!p.persona?.includes(x)} onSet={() => set({ persona: toggle(p.persona ?? [], x) })} />)}</Row>
-        <h3>Abilities</h3>
-        <Row>{[...abilitiesFor(p.pos, "ability"), ...abilitiesFor(p.pos, "takeover")].map((a) => <Check key={a.id} label={a.name} on={have.includes(a.id)} onSet={() => set({ abilities: toggle(have, a.id) })} />)}</Row>
+        <h3>On his mind</h3>
+        <Row>{MIND_LIST.map((x) => { const now = mindsOf(p); return <Check key={x} label={MIND[x].name} on={now.some((m) => m.id === x)} onSet={(yes) => set({ minds: yes ? [{ id: x, weeks: 8, ...(x === "grudge" ? { team: c.teams.find((t) => t.id !== p.teamId)!.id } : {}) }, ...now].slice(0, 3) : now.filter((m) => m.id !== x) })} />; })}</Row>
+        {mindsOf(p).filter((m) => m.id === "grudge").map((m) => <Grid key="g"><Pick label="Grudge against" value={m.team ?? 0} options={teamOptions(c)} onSet={(team) => set({ minds: mindsOf(p).map((y) => (y.id === "grudge" ? { ...y, team } : y)) })} /></Grid>)}
+        <section className="ab-set is-takeovers"><h3 className="ab-h">Takeover<small>One at most. Earned during a game.</small></h3>
+          <div className="ab-grid">{abilitiesFor(p.pos, "takeover").map((a) => <AbilityCard key={a.id} a={viewOf(a)} on={have.includes(a.id)} onPick={() => set({ abilities: have.includes(a.id) ? have.filter((x) => x !== a.id) : [...have.filter((x) => abilityOf(x)?.tier !== "takeover"), a.id] })} />)}</div></section>
+        <section className="ab-set is-abilities"><h3 className="ab-h">Abilities<small>{have.filter((x) => abilityOf(x)?.tier === "ability").length} chosen of {abilitiesFor(p.pos, "ability").length}</small></h3>
+          <div className="ab-grid">{abilitiesFor(p.pos, "ability").map((a) => <AbilityCard key={a.id} a={viewOf(a)} on={have.includes(a.id)} onPick={() => set({ abilities: toggle(have, a.id) })} />)}</div></section>
       </Slab>
       <ContractForm key={JSON.stringify(p.contract)} c={c} apply={apply} id={id} />
       <InjuryForm key={JSON.stringify(p.injury)} c={c} apply={apply} id={id} />
@@ -315,19 +324,15 @@ function Teams({ c, apply }: Part) {
           <Btn small look="quiet" onClick={() => apply({ op: "team.depth", id })}>Rebuild depth chart</Btn>
         </Row>
         <Grid key={id}>
-          <Text label="City" value={t.city} onSet={(city) => set({ city })} />
-          <Text label="Name" value={t.name} onSet={(name) => set({ name })} />
-          <Text label="Short name" value={t.abbr} max={4} onSet={(abbr) => set({ abbr })} />
           <Text label="Stadium" value={t.stadium} max={LIMITS.text} onSet={(stadium) => set({ stadium })} />
-          <Colour label="Main color" value={t.colors[0]} onSet={(v) => set({ colors: [v, t.colors[1]] })} />
-          <Colour label="Second color" value={t.colors[1]} onSet={(v) => set({ colors: [t.colors[0], v] })} />
-          <Pick label="Logo shape" value={t.logo.shape} options={same(LOGO_SHAPES)} onSet={(shape) => set({ logo: { shape } })} />
-          <Text label="Logo letters" value={t.logo.glyph} max={2} onSet={(glyph) => set({ logo: { glyph } })} />
           <Pick label="Market" value={t.market} options={same(MARKETS)} onSet={(market) => set({ market })} />
           <Num label="Owner patience" value={t.ownerPatience} range={LIMITS.share} onSet={(ownerPatience) => set({ ownerPatience })} />
           <Check label="Plays indoors" on={t.dome} onSet={(dome) => set({ dome })} />
         </Grid>
       </Slab>
+      <TeamStudio key={id} c={c} t={t} set={set}
+        text={<Grid><Text label="City" value={t.city} onSet={(city) => set({ city })} /><Text label="Name" value={t.name} onSet={(name) => set({ name })} /><Text label="Short name" value={t.abbr} max={4} onSet={(abbr) => set({ abbr })} /></Grid>}
+        colour={<Grid><Colour label="Main color" value={t.colors[0]} onSet={(v) => set({ colors: [v, t.colors[1]] })} /><Colour label="Second color" value={t.colors[1]} onSet={(v) => set({ colors: [t.colors[0], v] })} /></Grid>} />
       <Slab title="How they play">
         <Grid key={id}>
           <Pick label="Offense" value={t.offScheme} options={same(OFF_SCHEMES)} onSet={(offScheme) => set({ offScheme })} />

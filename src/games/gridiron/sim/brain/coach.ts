@@ -115,9 +115,19 @@ function fits(p: Version, s: Situation): number {
   const hits = want.filter((t) => p.tags.includes(t)).length;
   return (p.tags.includes("neutral") ? 1 : 0) + hits * 1.5;
 }
+/** The variations of each core play, sorted out once: the book holds hundreds. */
+const families = new WeakMap<readonly Version[], Map<string, Version[]>>();
+function familyOf<T extends Version>(varied: readonly T[], id: string): T[] {
+  let m = families.get(varied);
+  if (!m) {
+    families.set(varied, (m = new Map()));
+    for (const p of varied) { const l = m.get(p.like!); if (l) l.push(p); else m.set(p.like!, [p]); }
+  }
+  return (m.get(id) ?? []) as T[];
+}
 /** The core play and its variations with their weights. The core play leads and weighs the most. */
 function versions<T extends Version>(core: T, varied: readonly T[], s: Situation): Array<[T, number]> {
-  return [[core, 2], ...varied.filter((p) => p.like === core.id).map((p): [T, number] => [p, fits(p, s)]).filter((x) => x[1] > 0)];
+  return [[core, 2], ...familyOf(varied, core.id).map((p): [T, number] => [p, fits(p, s)]).filter((x) => x[1] > 0)];
 }
 /** `u` is 0 to 1. */
 function versionAt<T extends Version>(all: Array<[T, number]>, u: number): T {
@@ -126,9 +136,17 @@ function versionAt<T extends Version>(all: Array<[T, number]>, u: number): T {
   return all[0][0];
 }
 const bestVersion = <T extends Version>(all: Array<[T, number]>): T => all.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-/** Every id with its score: variations score as the play they vary. */
-function listed(ids: string[], scores: number[], varied: readonly Version[]): { options: string[]; scores: number[] } {
-  return { options: [...ids, ...varied.map((p) => p.id)], scores: [...scores, ...varied.map((p) => scores[ids.indexOf(p.like!)])] };
+const optionLists = new WeakMap<string[], { options: string[]; from: number[] }>();
+/** Adds every id with its score: variations score as the play they vary. Hardly anybody looks, so it is worked out when they do. */
+function listed<T extends object>(out: T, ids: string[], scores: number[], varied: readonly Version[]): T & { options: string[]; scores: number[] } {
+  let l = optionLists.get(ids);
+  if (!l) optionLists.set(ids, (l = { options: [...ids, ...varied.map((p) => p.id)], from: varied.map((p) => ids.indexOf(p.like!)) }));
+  const { options, from } = l;
+  let all: number[] | null = null;
+  return Object.defineProperties(out, {
+    options: { enumerable: true, value: options },
+    scores: { enumerable: true, get: () => (all ??= [...scores, ...from.map((i) => scores[i])]) },
+  }) as T & { options: string[]; scores: number[] };
 }
 /** The draw that picked an option, reused to pick its version, so no extra roll is taken. */
 function leftover(p: number[], i: number, roll: number): number {
@@ -666,7 +684,7 @@ function pickOffense(sc: Scene, notes: Notes | null, script: number[] | null, te
   const side: -1 | 1 = roll() < 0.5 ? -1 : 1;
   const core = sc.book.offDefs[p];
   const play = versionAt(versions(core, VARIED_OFF, sc.sit), leftover(chance, k, r));
-  return { ...listed(sc.book.labels.off, v.scores, VARIED_OFF), choice: play.id, why: play === core ? offWhy(sc, v, p, nameDef) : play.tagline, call: offCallTo(play, side) };
+  return listed({ choice: play.id, why: play === core ? offWhy(sc, v, p, nameDef) : play.tagline, call: offCallTo(play, side) }, sc.book.labels.off, v.scores, VARIED_OFF);
 }
 
 // ---------------------------------------------------------------------------
@@ -755,7 +773,7 @@ function pickDefense(sc: Scene, look: string | null, notes: Notes | null, team: 
   const d = draw(chance, r);
   const core = sc.book.defDefs[d];
   const play = versionAt(versions(core, VARIED_DEF, sc.sit), leftover(chance, d, r));
-  return { ...listed(sc.book.labels.def, v.scores, VARIED_DEF), choice: play.id, why: play === core ? defWhy(sc, d, v.seen.run, v.seen.repeat, look !== null) : play.tagline, call: { ...play.call } };
+  return listed({ choice: play.id, why: play === core ? defWhy(sc, d, v.seen.run, v.seen.repeat, look !== null) : play.tagline, call: { ...play.call } }, sc.book.labels.def, v.scores, VARIED_DEF);
 }
 
 // ---------------------------------------------------------------------------

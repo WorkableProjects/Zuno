@@ -1,4 +1,6 @@
 /** A player's page. It grows out of whatever was pressed to open it. */
+import { APPROACH, DNA, landing, MIND, mindsOf, type Approach } from "../gmPersona";
+import { beyondText } from "../sim/abilities/beyond";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Play as PlayIcon, X } from "lucide-react";
 import { cutPlayer, franchiseTag, fullStats, hurtOf, OFFSEASON, playThrough, promotePs, restructure, severityOf, SEVERITY_LABEL, tagValue, toggleIR } from "../gmCareer";
@@ -6,6 +8,8 @@ import { ATTR_LABELS, type AttrKey, type Career, type Player, type PlaySpec, typ
 import { contractSummary, fullName, ovr, OVR_WEIGHTS, passerRating, POS_GROUP, schemeFit } from "../gmPlayers";
 import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { abilitiesOf, abilitySlots, goalText, isHoldout, moodOf, wantsTrade } from "./living";
+import { AbilityIcon } from "./AbilityIcon";
+import { AbilityCard } from "./AbilityCard";
 import { Badges, Deeds, Standing, WearBar } from "./PlayerLife";
 import { MS, play, reducedMotion } from "./motion";
 import { Ask, Bar, Btn, Club, Delta, Empty, Flag, Mark, Portrait, Ring, Roll, Scroller, Slab, toneOf, useKeys, useHints, useShell } from "./parts";
@@ -117,8 +121,9 @@ function Overview({ p, mine, onClose }: { p: Player; mine: boolean; onClose: () 
       </div>
       <Slab className="gx-pp-core" title="Core ratings">
         <ul className="gx-attrs">{keys.map((k) => <li key={k} className={main.includes(k) ? "is-main" : ""}><span>{ATTR_LABELS[k]}</span><Bar value={p.attrs[k]} tone={p.attrs[k] >= 85 ? "good" : "team"} /><b>{p.attrs[k]}</b></li>)}</ul>
-        <p className="gx-dim">Ratings in bold count toward his overall.</p>
-        {abilitiesOf(p).length > 0 && <ul className="gx-ablines">{abilitiesOf(p).map((a) => <li key={a.id} className={`is-${a.tier}`}><b>{a.name}</b>{a.text}</li>)}</ul>}
+        <p className="gx-dim">Ratings in bold count toward his overall. There is no limit past 99, and every point there is worth far more.</p>
+        {keys.some((k) => beyondText(k, p.attrs[k])) && <ul className="gx-beyond">{keys.map((k) => { const t = beyondText(k, p.attrs[k]); return t && <li key={k}><b>{ATTR_LABELS[k]} {p.attrs[k]}</b><span>{t}</span></li>; })}</ul>}
+        {abilitiesOf(p).length > 0 && <ul className="gx-ablines">{abilitiesOf(p).map((a) => <li key={a.id} className={`is-${a.tier}`}><AbilityIcon id={a.id} size={34} /><span><b>{a.name}</b>{a.text}</span></li>)}</ul>}
       </Slab>
       <div className="gx-pp-right">
         <Contract p={p} />
@@ -184,7 +189,7 @@ function Actions({ p, onClose }: { p: Player; onClose: () => void }) {
   );
 }
 
-function Personality({ p, mine }: { p: Player; mine: boolean }) {
+export function Personality({ p, mine }: { p: Player; mine: boolean }) {
   const { c } = useGm();
   const m = moodOf(c, p);
   const [msg, setMsg] = useState("");
@@ -197,7 +202,9 @@ function Personality({ p, mine }: { p: Player; mine: boolean }) {
         {wantsTrade(c, p) && <p className="is-bad">He has asked to be traded.</p>}
       </Slab>
       <Slab title="Who he is">
-        {p.persona?.length ? <div className="gx-badges">{p.persona.map((x) => <span key={x} className="gx-badge">{x}</span>)}</div> : <Empty>Your staff hasn't got to know him yet.</Empty>}
+        {p.persona?.length ? <ul className="gx-dna">{p.persona.map((x) => <li key={x}><b>{x}</b><span>{DNA[x].is}{DNA[x].when ? ` ${DNA[x].when}` : ""}</span></li>)}</ul> : <Empty>Your staff hasn't got to know him yet.</Empty>}
+        {mindsOf(p).length > 0 && <><h3>On his mind</h3><ul className="gx-dna is-mind">{mindsOf(p).map((m) => <li key={m.id} className={MIND[m.id].good ? "is-good" : "is-bad"}><b>{MIND[m.id].name}</b><span>{MIND[m.id].is}{m.team !== undefined && c.teams[m.team] ? ` That is the ${c.teams[m.team].name}.` : ""} {m.weeks === 1 ? "It should pass this week." : `About ${m.weeks} weeks.`}</span></li>)}</ul></>}
+        {mine && <><h3>How to reach him</h3><ul className="gx-reach">{(Object.keys(APPROACH) as Approach[]).map((a) => { const n = landing(p, a); return <li key={a}><span>{APPROACH[a]}</span><i className={n < 0 ? "is-bad" : n > 0 ? "is-good" : ""} aria-hidden="true">{[1, 2, 3, 4].map((k) => <u key={k} className={k <= Math.abs(n) ? "on" : ""} />)}</i><em>{n >= 3 ? "Loves it" : n > 0 ? "Likes it" : n === 0 ? "No strong feeling" : n > -3 ? "Dislikes it" : "Hates it"}</em></li>; })}</ul></>}
         {goal && <p>His goal this season: {goal.toLowerCase()}.</p>}
         {mine && <div className="gx-wcard-do"><Deeds p={p} full onDone={setMsg} /></div>}
         {msg && <p className="gx-note" role="status">{msg}</p>}
@@ -222,7 +229,16 @@ function Abilities({ p }: { p: Player }) {
   return (
     <div className="gx-stack">
       <p className="gx-lead">Abilities change what his body can do in a play, by the amounts shown. They never decide the result.</p>
-      {list.length ? <ul className="gx-ablist">{list.map((a) => <li key={a.id} className={`is-${a.tier}`}><span className="gx-hexbadge" aria-hidden="true">{a.name.slice(0, 1)}</span><div><b>{a.name}</b><i>{a.tier === "trait" ? "Trait" : a.tier === "ability" ? "Ability" : "Takeover"}</i><p>{a.text}</p>{a.earn && <p><b className="gx-ab-k">Switches on</b>{a.earn}</p>}{a.lose && <p><b className="gx-ab-k">Ends</b>{a.lose.join(" Or: ")}</p>}</div></li>)}</ul> : <Empty>No abilities are on file for him.</Empty>}
+      {([["takeover", "Takeover", "Earned during a game, and it can be broken"], ["ability", "Abilities", `${room.used} of ${room.max} learned`], ["trait", "Trait", "Always on"]] as const).map(([tier, title, note]) => {
+        const some = list.filter((a) => a.tier === tier);
+        if (!some.length && tier !== "takeover") return null;
+        return (
+          <section key={tier} className={`ab-set is-${tier === "takeover" ? "takeovers" : tier === "ability" ? "abilities" : "traits"}`}>
+            <h3 className="ab-h">{title}<small>{note}</small></h3>
+            {some.length ? <ul className="ab-grid">{some.map((a) => <li key={a.id}><AbilityCard a={a} /></li>)}</ul> : <p className="gx-dim">{p.dev === "Superstar" ? "None on file." : "Only Superstars have one."}</p>}
+          </section>
+        );
+      })}
       <p className="gx-dim">{plural(room.used, "ability", "abilities")} learned of {room.max} his development allows. New ones are earned when a season ends, by outplaying his position. {p.dev === "Superstar" ? "" : "Takeovers belong to Superstars."}</p>
     </div>
   );

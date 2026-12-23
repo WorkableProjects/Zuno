@@ -2,6 +2,7 @@
  * The one place the menus read living-league systems from: weekly decisions, moods, goals, growth, abilities, wear and
  * coaches. It shapes what gmLiving, gmPhysique and the ability list know into what a screen shows, and adds no rules.
  */
+import type { Ability } from "../sim/abilities/types";
 import {
   autoSpendGrowth, captains, coordinatorIdentity, decide, delegate, ensureLiving, goalOf, GOAL_LABEL, growthOf as growthNow, MAX_CAPTAINS, moodOf as moodNow, nameCaptain, setGoal, spendGrowth as spendNow, staffPlan, talk,
   teamTendencies, wearInjuryRisk, wearLabel, weeklyDecisions, type ActionResult, type DecisionKind, type GoalKind, type Tendencies,
@@ -62,9 +63,10 @@ export function moodOf(c: Career, p: Player): Mood {
 }
 
 const TIER = { takeover: 0, ability: 1, trait: 2 };
+export const viewOf = (a: Ability): AbilityView => ({ id: a.id, name: a.name, tier: a.tier, text: a.text, earn: a.earn?.text, lose: a.lose?.map((x) => x.text) });
 /** What he can do, biggest first. */
 export function abilitiesOf(p: Player): AbilityView[] {
-  return (p.abilities ?? []).map(abilityOf).filter((a) => !!a).map((a) => ({ id: a.id, name: a.name, tier: a.tier, text: a.text, earn: a.earn?.text, lose: a.lose?.map((x) => x.text) })).sort((a, b) => TIER[a.tier] - TIER[b.tier]);
+  return (p.abilities ?? []).map(abilityOf).filter((a) => !!a).map(viewOf).sort((a, b) => TIER[a.tier] - TIER[b.tier]);
 }
 /** Learned abilities against how many his development allows. */
 export const abilitySlots = (p: Player) => ({ used: abilitiesOf(p).filter((a) => a.tier === "ability").length, max: ABILITY_SLOTS[p.dev] });
@@ -73,7 +75,7 @@ export const abilitySlots = (p: Player) => ({ used: abilitiesOf(p).filter((a) =>
 export function growthOf(c: Career, p: Player): Growth | undefined {
   if (p.teamId !== c.userTeam) return undefined;
   const g = growthNow(c, p);
-  const options = g.options.map((o) => ({ key: o.attr, label: o.label, from: o.value, to: Math.min(99, o.value + 1), cost: o.cost, blocked: o.blocked?.replace(/\.$/, "") }));
+  const options = g.options.map((o) => ({ key: o.attr, label: o.label, from: o.value, to: o.value + 1, cost: o.cost, blocked: o.blocked?.replace(/\.$/, "") }));
   return { points: g.points, overall: g.overall, potential: g.potential, options, usable: g.points > 0 && options.some((o) => !o.blocked) };
 }
 export const spendGrowth = (c: Career, p: Player, key: AttrKey): ActionResult => spendNow(c, p.id, key);

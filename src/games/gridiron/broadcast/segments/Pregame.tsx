@@ -51,6 +51,22 @@ export function Open({ s, d }: { s: Stage; d: SegmentOf<"open"> }) {
   );
 }
 
+/** Three men and what each of them is carrying into the game. */
+export function Stories({ s, d }: { s: Stage; d: SegmentOf<"stories"> }) {
+  return (
+    <Board kind="stories" tone="ink">
+      <ul className="sy">{d.rows.map((r, n) => (
+        <li key={r.player.id} style={{ ...panelVars(s.colors[r.player.side]), ...i(n) }}>
+          <span className="sy-num"><b>{r.player.num}</b><TeamLogo team={s.teams[r.player.side]} size={60} /></span>
+          <strong>{r.player.name}<small>{r.player.pos}, {s.teams[r.player.side].name}</small></strong>
+          <em>{r.title}</em>
+          <p>{r.text}</p>
+        </li>
+      ))}</ul>
+    </Board>
+  );
+}
+
 export function Stakes({ s, d }: { s: Stage; d: SegmentOf<"stakes"> }) {
   return (
     <Board kind="stakes" title="What it means" aside={`${s.teams[1].abbr} ${d.seasons[1]}, ${s.teams[0].abbr} ${d.seasons[0]}`}>

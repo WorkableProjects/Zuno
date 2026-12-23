@@ -5,6 +5,7 @@
  *   ?game=coach|watch&theme=<id>                            the whole game day screen
  * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
  */
+import { giveMind, type MindId } from "../../gmPersona";
 import { cloneElement, useEffect, useState, type ReactElement } from "react";
 import { GearTab } from "../../shell/GearTab";
 import "../../shell/shell.css";
@@ -28,6 +29,7 @@ import { bugState, type Seen } from "../bugState";
 import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, type OnAir } from "../director";
 import type { NewItem, QItem } from "../eventQueue";
 import { leagueGame, otherGames, scoreAt } from "../league";
+import { Burst } from "../fx/Fx";
 import { PlayField } from "../PlayField";
 import { Scorebug, themeVars } from "../Scorebug";
 import { SegmentLayer } from "../segments/SegmentLayer";
@@ -68,9 +70,45 @@ if (q.has("wardrobe")) {
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
   root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app" style={{ padding: 16 }}><Again><GearTab p={p} canEdit /></Again></div></Ctx.Provider>);
   window.__ready = true;
+} else if (q.has("who")) {
+  // One player's page: ?who=personality
+  void Promise.all([import("../../shell/PlayerPage"), Promise.resolve()]).then(([{ Personality }]) => {
+    const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && x.persona!.length > 1).sort((a, b) => b.attrs.awr - a.attrs.awr)[0];
+    giveMind(p, "grudge", 9, { team: 4 });
+    root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gx" data-section="club" style={{ overflow: "auto", height: "100vh", display: "block", padding: 20 }}><Again><Personality p={p} mine /></Again></div></Ctx.Provider>);
+    window.__ready = true;
+  });
+} else if (q.has("fx")) {
+  // Stills of the drawn effects: ?fx=covers | bursts
+  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes")]).then(([cv, bu, mk, th]) => {
+    const box = document.createElement("div");
+    box.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#333";
+    document.body.replaceChildren(box);
+    const kinds = ["touchdown", "touchdown", "touchdown", "touchdown", "interception", "field-goal", "big-play", "safety", "final"] as const;
+    const rows = q.get("fx") === "bursts" ? kinds.map((kind, take) => ({ theme: th.getTheme(take === 0 ? "christmas" : take === 2 ? "halloween" : take === 3 ? "stpatricks" : "regular"), kind, take })) : (["regular", "christmas", "halloween", "thanksgiving", "stpatricks", "july4", "divisional", "conference", "bowl"] as const).map((id) => ({ theme: th.getTheme(id), kind: null, take: 0 }));
+    for (const r of rows) for (const at of r.kind ? [0.35, 0.8, 1.4, 2.4, 4] : [0.16, 0.28, 0.44, 0.74, 0.88]) {
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [480, 270];
+      c.style.cssText = "width:100%;background:linear-gradient(#5c7fa8 40%,#3d7a3f 40%)";
+      box.append(c);
+      const x = c.getContext("2d")!;
+      x.scale(0.375, 0.375);
+      const k = { w: 1280, h: 720, r: cv.seeds(400, 20261), shape: mk.ORNAMENT[r.theme.id] ? new Path2D(mk.ORNAMENT[r.theme.id]) : null, p: { a: "#0B5B3F", b: "#1D3E9E", trim: r.theme.trim, trim2: r.theme.trim2, flag: r.theme.flag, ink: r.theme.ink, paper: r.theme.plate } };
+      if (r.kind) bu.drawBurst(x, { kind: r.kind, take: r.take, dir: 1, theme: r.theme.id }, at, 7.4, k);
+      else cv.drawCover(x, r.theme.wipe, at, k);
+    }
+    window.__ready = true;
+  });
+} else if (q.has("god")) {
+  // God Mode on its own: ?god=players|teams
+  void import("../../shell/GodScreen").then(({ GodScreen }) => {
+    career.god = { ...(career.god ?? {}), on: true } as typeof career.god;
+    root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gx" data-section="god" style={{ overflow: "auto", height: "100vh", display: "block" }}><Again><GodScreen /></Again></div></Ctx.Provider>);
+    window.__ready = true;
+  });
 } else if (q.has("book")) {
   // The playbook library.
-  root.render(<Ctx.Provider value={{ c: career, update: () => {}, openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Playbook /></div></Ctx.Provider>);
+  root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Again><Playbook /></Again></div></Ctx.Provider>);
   window.__ready = true;
 } else if (q.has("editor")) {
   // The play maker on its own: ?editor=offense|defense
@@ -106,6 +144,8 @@ if (q.has("wardrobe")) {
       if (i && !hit && (kind !== "touchdown" || (i.payload as BugEvent).detail)) hit = { item: i, view, seen };
     };
     const out = watch(career, base, { seed: seed * 977, playoff: !!round, neutral: base.neutral }, "full", false, (b) => take(b.items, b.view, b.to), (_d, items, v, s) => take(items, v, s), theme);
+    // Somebody to tell a story about, whatever teams were asked for.
+    if (kind === "stories") [["grudge", base.home, base.away], ["last-ride", base.away, base.home], ["hot", base.home, base.away]].forEach(([id, team, foe], n) => { const p = Object.values(career.players).filter((x) => x.teamId === team && x.pos === (["QB", "MLB", "WR"] as const)[n]).sort((a, b) => b.attrs.awr - a.attrs.awr)[0]; for (const k in p.attrs) p.attrs[k as "spd"] = Math.max(80, p.attrs[k as "spd"]); giveMind(p, id as MindId, 9, { team: foe as number }); });
     const show = makeShow(career, base, theme, conditions(out.g.weather, 5, week), null);
     const end: Seen = { ...out.view.plays[out.view.plays.length - 1].after!, timeouts: [2, 1], challenges: [2, 2], periodOver: false, phase: "final", quarter: out.g.quarter, clock: 0, score: out.view.score };
     const late: Seen = { ...end, phase: "play", quarter: 4, clock: 120, down: 2, dist: 7, ballOn: 38, poss: 1, score: [20, 17] };
@@ -132,7 +172,7 @@ if (q.has("wardrobe")) {
   const wx = (q.get("wx") ?? "Clear") as Weather;
   const cond = conditions(wx, 5, week);
   const show = makeShow(career, base, theme, cond, null);
-  const item = kind === "none" ? null : ({ ...found.item, id: 1, queuedAt: 0 } as QItem<OnAir>);
+  const item = kind === "none" ? null : ({ ...found.item, id: Number(q.get("take") ?? 1), queuedAt: 0 } as QItem<OnAir>);
   const colors = matchupColors(teams[0], teams[1]);
   const seg = item && isSegment(item.payload);
   const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
@@ -143,6 +183,7 @@ if (q.has("wardrobe")) {
         <div className="gd-main">
           <div className="gd-stage"><PlayField film={null} filmed={false} look={null} onLost={() => undefined} script={null} teams={{ left: teams[0], right: teams[1] }} offColors={teams[0].colors} defColors={["#f3f3ef", teams[1].colors[0]]} losX={70} firstX={80} speed={1} paused={false} mode="follow" overlays={{ routes: false, coverage: false, blocks: false, names: false }} spot={[70, 26]} /></div>
           <SegmentLayer item={seg ? item : null} stage={{ show, teams, colors }} theme={theme} reduced={reduced} clear="left" onSkip={() => {}} />
+          {item && !seg && !reduced && <Burst e={item.payload as BugEvent} id={item.id} ms={item.ms} theme={theme} teams={teams} colors={colors} dir={1} />}
           <Scorebug bug={bugState({ seen: found.seen, teams, records: ["4-2", "3-3"], playClock: q.has("pc") ? Number(q.get("pc")) : null })} teams={teams} colors={colors} theme={theme} cond={cond} event={item && !seg ? (item as QItem<BugEvent>) : null} reduced={reduced} />
         </div>
       </div>

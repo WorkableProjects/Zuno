@@ -99,7 +99,7 @@ export const setRead = (p: SpecialPlan, k: number, by: number): SpecialPlan => {
 
 export const setAim = (p: SpecialPlan, change: Partial<Aim>): SpecialPlan => {
   // Picking a kick from the list drops the drawing.
-  const { to: _to, loft: _loft, curve: _curve, ...plain } = p.aim ?? { kind: "deep", way: 0 };
+  const { to: _to, loft: _loft, curve: _curve, spin: _spin, run: _run, ...plain } = p.aim ?? { kind: "deep", way: 0 };
   const aim: Aim = { ...plain, ...change };
   if ((aim.kind === "corner" || aim.kind === "onside") && !aim.way) aim.way = 1;
   const was = p.aim?.kind === "onside";
@@ -109,7 +109,7 @@ export const setAim = (p: SpecialPlan, change: Partial<Aim>): SpecialPlan => {
   return { ...p, players, aim };
 };
 /** The kick by hand. Starts from what the chosen one does, and knows which side that is for the men who cover it. */
-export function drawKick(p: SpecialPlan, change: Partial<Pick<Aim, "to" | "loft" | "curve">>): SpecialPlan {
+export function drawKick(p: SpecialPlan, change: Partial<Pick<Aim, "to" | "loft" | "curve" | "spin">> & { run?: -1 | 0 | 1 }): SpecialPlan {
   const base = p.aim?.kind === "onside" ? setAim(p, { kind: "deep", way: 0 }) : p;
   const now = drawnKick(base);
   if (!now) return p;
@@ -117,7 +117,7 @@ export function drawKick(p: SpecialPlan, change: Partial<Pick<Aim, "to" | "loft"
   const at = { x: tenth(clamp(to.x, -26, 26)), y: tenth(clamp(to.y, p.use === "punt" ? 15 : 20, SPAN.far)) };
   const curve = Math.round((change.curve ?? now.curve) * 100) / 100;
   const kind = base.aim?.kind === "high" || base.aim?.kind === "squib" ? "deep" : (base.aim?.kind ?? "deep");
-  return { ...base, aim: { kind, way: at.x < -8 ? -1 : at.x > 8 ? 1 : 0, to: at, loft: Math.round(clamp(change.loft ?? now.loft, LOFT.min, LOFT.max)), ...(curve ? { curve } : {}) } };
+  return { ...base, aim: { kind, way: at.x < -8 ? -1 : at.x > 8 ? 1 : 0, to: at, loft: Math.round(clamp(change.loft ?? now.loft, LOFT.min, LOFT.max)), ...(curve ? { curve } : {}), ...((change.spin ?? base.aim?.spin) ? { spin: change.spin ?? base.aim!.spin } : {}), ...((change.run ?? base.aim?.run) && p.use === "punt" ? { run: (change.run ?? base.aim!.run) as -1 | 1 } : {}) } };
 }
 export function setSwap(p: SpecialPlan, kind: Swap["kind"] | null, to = p.swap?.to ?? (p.use === "kickret" ? 10 : 7)): SpecialPlan {
   const back = p.swap && (!kind || to !== p.swap.to) && p.players[p.swap.to].job.do === "carry" ? setMan(p, p.swap.to, BASE[p.use][p.swap.to].job) : p;

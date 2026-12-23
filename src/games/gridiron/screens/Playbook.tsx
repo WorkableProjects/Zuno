@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
 import { coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
-  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newPlayOf, setCustomPlayEnabled,
+  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, newPlayOf, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
 } from "../gmCustomPlays";
 import { PlayArt } from "../plays/PlayArt";
@@ -14,6 +14,7 @@ import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf, sectionsFor, tabsFo
 import type { Career } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { DirtyCtx, useGm } from "./ui";
+import { ImportPlays, ManagePlays } from "./PlayTransfer";
 import "../plays/picker.css";
 import "../plays/editor.css";
 import "./playbook.css";
@@ -100,7 +101,8 @@ export function Playbook() {
   const [editor, setEditor] = useState<{ id?: string; draft: CustomPlayDraft; key: number } | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  /** Exporting and importing many plays has its own page. */
+  const [moving, setMoving] = useState<"in" | "out" | null>(null);
 
   useEffect(() => { if (msg?.bad) gmUi("blocked"); }, [msg]);
   const commit = (plays: CustomPlay[], text: string) => {
@@ -173,19 +175,9 @@ export function Playbook() {
     if (!list.length) return;
     setMsg(download(file, exportCustomPlaysJson(list)) ? { text: `Exported ${list.length} play${list.length === 1 ? "" : "s"}.` } : { text: "Couldn't create the export file.", bad: true });
   };
-  const importFile = async (f: File | undefined) => {
-    if (!f) return;
-    try {
-      const rep = importCustomPlaysJson(await f.text(), customs);
-      const added = rep.merged.length - customs.length;
-      if (added > 0) commit(rep.merged, `Imported ${added} play${added === 1 ? "" : "s"}${rep.dropped.length ? `. ${rep.dropped.length} couldn't be used: ${rep.dropped[0].reason}` : "."}`);
-      else setMsg({ text: rep.dropped.length ? `Nothing imported. ${rep.dropped[0].reason}` : "That file has no plays in it.", bad: true });
-    } catch {
-      setMsg({ text: "Couldn't read that file.", bad: true });
-    }
-    if (fileRef.current) fileRef.current.value = "";
-  };
 
+  if (moving === "in") return <ImportPlays plays={customs} onClose={() => setMoving(null)} onDone={(plays, text) => { setMoving(null); setSource("custom"); commit(plays, text); }} />;
+  if (moving === "out" && customs.length) return <><ManagePlays plays={customs} onClose={() => setMoving(null)} onExport={exportThem} onChange={commit} />{msg && <p className={`gp-lib-msg${msg.bad ? " is-bad" : ""}`} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}</>;
   if (making && !editor) return <NewPlay onCancel={() => setMaking(false)} onPick={(u, t) => open(newPlayOf(u, t, customs))} />;
   if (editor)
     return (
@@ -210,9 +202,8 @@ export function Playbook() {
         </div>
         <div className="gp-lib-actions">
           <button type="button" className="gp-go" onClick={() => { setMsg(null); setMaking(true); }} disabled={full} title={full ? `You have ${MAX_CUSTOM_PLAYS} plays. Delete one first.` : undefined}><Plus size={17} aria-hidden="true" /> New play</button>
-          <button type="button" className="gp-tool" onClick={() => fileRef.current?.click()}><Upload size={17} aria-hidden="true" />Import</button>
-          <button type="button" className="gp-tool" onClick={() => exportThem(customs, "gridiron-custom-plays.json")} disabled={!customs.length} title={customs.length ? "Download your plays as a file to share" : "Create a play first"}><Download size={17} aria-hidden="true" />Export</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Import plays from a file" onChange={(e) => void importFile(e.target.files?.[0])} />
+          <button type="button" className="gp-tool" onClick={() => { setMsg(null); setMoving("in"); }}><Upload size={17} aria-hidden="true" />Import</button>
+          <button type="button" className="gp-tool" onClick={() => { setMsg(null); setMoving("out"); }} disabled={!customs.length} title={customs.length ? "Share, switch or delete many plays at once" : "Create a play first"}><Download size={17} aria-hidden="true" />Export</button>
         </div>
       </header>
       <div className="gp-lib-bar">

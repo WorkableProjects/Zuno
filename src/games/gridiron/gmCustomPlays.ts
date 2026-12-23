@@ -636,3 +636,68 @@ export function importCustomPlaysJson(json: string, existing: readonly CustomPla
   }
   return { ...rep, merged };
 }
+
+// ---------------------------------------------------------------------------
+// Many at once
+
+export interface Incoming {
+  key: string;
+  play: CustomPlay;
+  /** The file it came from. */
+  from: string;
+  /** `same`: you already have exactly this play. `name`: you have a different play by this name. */
+  state: "new" | "same" | "name";
+  /** The play of yours it matches. */
+  match?: CustomPlay;
+}
+const drawing = (p: CustomPlay): string => {
+  const { id: _i, name: _n, ...plan } = p.plan as unknown as Record<string, unknown>;
+  return JSON.stringify([p.unit, plan]);
+};
+/** Reads any number of files and says what is in them, before anything is added. */
+export function readPlayFiles(files: ReadonlyArray<{ name: string; text: string }>, existing: readonly CustomPlay[]): { plays: Incoming[]; problems: Array<{ from: string; reason: string }> } {
+  const plays: Incoming[] = [];
+  const problems: Array<{ from: string; reason: string }> = [];
+  const mine = new Map(existing.map((p) => [drawing(p), p]));
+  const seen = new Set<string>();
+  files.forEach((f, n) => {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(f.text);
+    } catch {
+      problems.push({ from: f.name, reason: "This is not a play file." });
+      return;
+    }
+    const rep = parseCustomPlays(raw);
+    for (const d of rep.dropped) problems.push({ from: f.name, reason: d.reason });
+    if (!rep.plays.length && !rep.dropped.length) problems.push({ from: f.name, reason: "There are no plays in it." });
+    rep.plays.forEach((play, i) => {
+      const art = drawing(play);
+      // The same play in two of the files counts once.
+      if (seen.has(art)) return;
+      seen.add(art);
+      const same = mine.get(art);
+      const named = existing.find((p) => p.unit === play.unit && nameKey(p.name) === nameKey(play.name));
+      plays.push({ key: `${n}-${i}`, play, from: f.name, state: same ? "same" : named ? "name" : "new", ...(same || named ? { match: same ?? named } : {}) });
+    });
+  });
+  return { plays, problems };
+}
+/** Adds the chosen plays. `replace` puts one in the place of the play of yours it matches; the rest get a free name. */
+export function mergePlays(existing: readonly CustomPlay[], chosen: ReadonlyArray<{ item: Incoming; replace?: boolean }>): { plays: CustomPlay[]; added: number; replaced: number; left: number } {
+  let out = [...existing];
+  let [added, replaced, left] = [0, 0, 0];
+  for (const { item, replace } of chosen) {
+    const at = replace && item.match ? out.findIndex((p) => p.id === item.match!.id) : -1;
+    if (at >= 0) {
+      const { id, name, enabled } = out[at];
+      out[at] = { ...item.play, id, name, enabled, plan: item.play.unit === "defense" ? { ...item.play.plan, name } : { ...item.play.plan, name, id } } as CustomPlay;
+      replaced++;
+      continue;
+    }
+    if (out.length >= MAX_CUSTOM_PLAYS) { left++; continue; }
+    out = importCustomPlaysJson(exportCustomPlaysJson([item.play]), out).merged;
+    added++;
+  }
+  return { plays: out, added, replaced, left };
+}

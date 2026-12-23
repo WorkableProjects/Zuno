@@ -6,7 +6,7 @@ import { track } from "../physics/scenes";
 import { YARD } from "../physics/units";
 import type { JoltModule } from "../physics/world";
 import type { FoulName } from "../rules/fouls";
-import { bendOf, broadOf, drawnKick, launch, legSpeed } from "./flight";
+import { bendOf, broadOf, drawnKick, hardness, launch, legSpeed, spinOf } from "./flight";
 import { buildKick, type KickPlans } from "../plan/kicks";
 import type { Pt } from "../plan/types";
 import { FIELD_W, flat, Football, xz, YDS, type KickKind, type PlayInput } from "./football";
@@ -38,6 +38,8 @@ export class Kick extends Football {
   private passedBar = false;
   /** When his leg started back, and when a punter let go of the ball. */
   private swingAt = -1;
+  /** A knuckling kick moves late, and hands miss it. */
+  private flutter = false;
   private dropAt = -1;
   private dropFrom: V3 = [0, 0, 0];
 
@@ -141,6 +143,9 @@ export class Kick extends Football {
     if (this.kind === "punt") {
       if (this.carrier !== 0) return { vel: [0, 0], face: atan2(1, 0), arms: "ready", crouch: 0.2 };
       const had = this.t - this.snapGive;
+      const out = this.sp.kick.aim?.to ? this.sp.kick.aim.run : undefined;
+      // On the move: a few strides toward the sideline first, the ball ready, gone sooner if somebody gets there.
+      if (out && had < 1.45 && !(had > 0.7 && this.heat(me).gap < 2.6)) return { vel: [1.2, out * Math.min(me.topSpeed * 0.8, 5.8)], face: atan2(1, out * 0.9), arms: "ready" };
       if (had > 1.5 || (had > 1.02 && this.heat(me).gap < 2.4)) {
         // Out in front of the kicking leg and let go, laces up.
         this.dropFrom = this.ball.pos;
@@ -173,7 +178,7 @@ export class Kick extends Football {
     const aim = this.sp.kick.aim ?? { kind: "deep", way: 0 };
     /** Sideways for every metre forward, to come down `inside` metres from the sideline on that side after `far` metres. */
     const toSide = (from: V3, far: number, inside: number) => clamp(((aim.way < 0 ? inside : FIELD_W - inside) - from[2]) / Math.max(12, far), -0.62, 0.62);
-    const cold = 1 - (0.05 * w.snow + 0.02 * w.wet) * this.fx(0, "weatherLoss");
+    const cold = 1 - (0.05 * w.snow + 0.02 * w.wet + 0.045 * (w.cold ?? 0)) * this.fx(0, "weatherLoss");
     const p = this.fx(0, "kickPower") * cold;
     // A good snap gets there on the laces and on time, wet ball or not.
     const snapped = this.free ? 1 : 0.85 + 0.15 * this.fx(3, "catchTiming");
@@ -191,13 +196,14 @@ export class Kick extends Football {
       const down = use === "punt" ? Math.min(this.inp.los + drawn.to.y, Math.abs(drawn.to.x) > 23.5 ? 99 : 96) : this.inp.los + drawn.to.y;
       const spot: V3 = [(10 + Math.max(this.inp.los + 8, down)) * YARD, 0, FIELD_W / 2 + drawn.to.x * YARD];
       // The more he asks of the ball, the more there is to get wrong. He plays most of the wind.
-      const hard = err * (1 + 0.45 * Math.abs(drawn.curve) + 0.012 * Math.max(0, Math.abs(drawn.loft - 48) - 8));
-      const l = launch(at, spot, drawn.loft + this.noise() * 1.6 * hard, drawn.curve, legSpeed[use](pow) * p, broadOf(use), scale(w.wind, 0.6 + 0.3 * acc));
+      const hard = err * hardness(drawn);
+      const l = launch(at, spot, drawn.loft + this.noise() * 1.6 * hard, drawn.curve, legSpeed[use](pow) * p, broadOf(drawn.spin), scale(w.wind, 0.6 + 0.3 * acc));
       const off = this.noise() * 0.07 * hard;
       const v = scale(l.vel, 1 + this.noise() * 0.035 * hard);
       vel = [v[0] - v[2] * off, v[1], v[2] + v[0] * off];
-      spin = use === "punt" ? scale(norm(vel), 45) : [0, 0, -16];
-      bend = bendOf(drawn.curve) * (1 + this.noise() * 0.18 * hard);
+      spin = spinOf(drawn.spin, vel);
+      this.flutter = drawn.spin === "knuckle";
+      bend = bendOf(drawn.curve) * (1 + this.noise() * 0.18 * hard) + (this.flutter ? this.noise() * 0.035 : 0);
     } else if (this.kind === "punt") {
       at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
       const speed = (21.4 + 4.6 * pow) * p * (1 + this.noise() * 0.045 * err);
@@ -253,7 +259,7 @@ export class Kick extends Football {
     }
     this.w.ignore(this.ball.body, 0);
     this.ball.pos = at;
-    this.ball.release(vel, spin, "air", this.kind === "punt" ? noseTo(vel) : noseTo([0.2, 1, 0]), bend);
+    this.ball.release(vel, spin, "air", this.kind === "punt" && (!drawn || drawn.spin === "spiral") ? noseTo(vel) : noseTo([0.2, 1, 0]), bend);
     this.w.ignore(this.ball.body, 0);
     this.kicked = this.t;
     this.forward = false;
@@ -615,7 +621,7 @@ export class Kick extends Football {
       if (hands > 0.42 || this.t - this.tries[this.returnMan] < 0.3) return;
       this.tries[this.returnMan] = this.t;
       k.land = y;
-      const sure = 0.965 + 0.03 * this.q(this.returnMan, "cat") - 0.02 * this.inp.weather.wet - (gap < 2.5 ? 0.02 : 0);
+      const sure = 0.965 + 0.03 * this.q(this.returnMan, "cat") - 0.02 * this.inp.weather.wet - (gap < 2.5 ? 0.02 : 0) - (this.flutter ? 0.09 : 0);
       if (this.rand() > sure) {
         k.muffed = true;
         this.touchedBy = this.returnMan;

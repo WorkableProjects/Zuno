@@ -1,5 +1,6 @@
 /** Weather: the numbers the physics uses, and what you see of them. */
 import * as THREE from "three";
+import type { Day } from "../gmSky";
 import { clamp, mix, rng, type Quality, type TimeOfDay, type V3 } from "./look";
 
 /** Shared with the physics. Wind is the direction the air moves, in metres a second. */
@@ -15,6 +16,12 @@ export interface Weather extends Conditions {
   fall: number;
   /** 0 is a clear view, 1 hides the far stand. */
   fog: number;
+  /** Cloud cover, 0 to 1. Left out, it goes by the sky. */
+  cloud?: number;
+  gust?: number;
+  cold?: number;
+  heat?: number;
+  thunder?: boolean;
 }
 
 /** A believable set of numbers for each kind of day. The seed varies strength and wind direction. */
@@ -33,6 +40,12 @@ export function weatherFor(sky: Sky, seed = 1, dome = false): Weather {
     fall: sky === "rain" || sky === "snow" ? amount : 0,
     fog: sky === "fog" ? 0.75 : sky === "rain" ? 0.22 : sky === "snow" ? 0.3 : sky === "cloudy" ? 0.06 : 0,
   };
+}
+
+/** The picture for a real game day: the kind of day it is, and the numbers the physics uses. */
+export function weatherOn(day: Day, air: Conditions): Weather {
+  const sky = ({ sunny: "clear", heat: "clear", cold: "clear", dome: "clear", cloudy: "cloudy", fog: "fog", breezy: "wind", gale: "wind", drizzle: "rain", rain: "rain", downpour: "rain", storm: "rain", flurries: "snow", snow: "snow", blizzard: "snow" } as const)[day.kind];
+  return { ...air, sky, fall: day.fall, fog: day.fog, cloud: day.cloud, gust: day.gust, cold: day.cold, heat: day.heat, thunder: day.thunder };
 }
 
 /** Snow that falls also settles: about four minutes from bare to white at full strength. */
@@ -154,14 +167,19 @@ export interface Air {
 /** Sky and haze for a time of day and weather. */
 export function airFor(time: TimeOfDay, w: Weather, dome: boolean): Air {
   if (dome) return { top: "#0B0D10", low: "#14181C", glow: "#1B2026", fog: new THREE.Color("#1A1F24"), near: 120, far: 900 };
-  const grey = w.sky === "clear" || w.sky === "wind" ? 0 : w.sky === "cloudy" ? 0.7 : 1;
+  const grey = w.sky === "clear" || w.sky === "wind" ? clamp(((w.cloud ?? 0.2) - 0.35) * 0.9, 0, 0.6) : w.sky === "cloudy" ? 0.7 : 1;
   const base = {
     day: ["#2F6FB5", "#A9C9E2", "#E8EEF0", "#7C8791", "#B4BCC1", "#C9CED1"],
     dusk: ["#1E2F55", "#8A6A78", "#F0A065", "#2F3643", "#6A6A72", "#8D837E"],
     night: ["#050914", "#101A2C", "#2A3345", "#0B0E14", "#1B212A", "#2C323B"],
   }[time];
   const c = (i: number) => new THREE.Color(base[i]).lerp(new THREE.Color(base[i + 3]), grey);
+  // Heat washes the sky out and yellows the haze; a hard frost makes it deep and clean.
+  const heat = w.heat ?? 0;
+  if (heat && time !== "night") base[1] = `#${new THREE.Color(base[1]).lerp(new THREE.Color("#E3D3AC"), heat * 0.6).getHexString()}`;
+  // A thunderhead is darker than any other cloud.
+  if (w.thunder) for (const i of [3, 4, 5]) base[i] = `#${new THREE.Color(base[i]).multiplyScalar(time === "night" ? 0.8 : 0.5).getHexString()}`;
   const fog = c(1).lerp(c(2), 0.35);
   if (time === "night") fog.lerp(new THREE.Color("#5B6673"), 0.3 * w.fog + 0.08);
-  return { top: `#${c(0).getHexString()}`, low: `#${c(1).getHexString()}`, glow: `#${c(2).getHexString()}`, fog, near: mix(240, 6, w.fog ** 0.4), far: 1 / mix(1 / 2400, 1 / 125, w.fog) };
+  return { top: `#${c(0).getHexString()}`, low: `#${c(1).getHexString()}`, glow: `#${c(2).getHexString()}`, fog, near: mix(240, 6, w.fog ** 0.4), far: 1 / mix(1 / 2400, w.sky === "fog" ? 1 / 82 : 1 / 125, w.fog) };
 }

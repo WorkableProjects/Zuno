@@ -15,6 +15,7 @@
  *  - DefCallFull.shell  -> man vs zone coverage, Cover 2 deep-ball bonus, safety rushers on Man Blitz
  */
 import { CONCEPTS } from "./gmRoutes";
+import { BOOK } from "./sim/plan/book";
 import { checkDefense, checkPlan } from "./sim/plan/build";
 import { coverName } from "./sim/plan/defense";
 import { OPTION_PLAYS } from "./sim/plan/options";
@@ -411,8 +412,10 @@ function makeOption(o: (typeof OPTION_PLAYS)[number]): OffPlayDef {
   return { id: o.id, origin: "builtin", name: o.name, tagline: o.tagline, call, group: offGroup(o.call), tags: offTags(o.call), ai: true, like: o.like };
 }
 
+const makeBook = (b: (typeof BOOK)[number]): OffPlayDef => ({ id: b.id, origin: "builtin", name: b.name, tagline: b.tagline, call: { ...b.call, label: b.name }, group: offGroup(b.call), tags: offTags(b.call), ai: true, like: b.like });
+
 /** The core plays first, then every variation. */
-export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...OFF_MORE.map(([like, ...row]) => ({ ...makeOff(row), like })), ...OPTION_PLAYS.map(makeOption)];
+export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...OFF_MORE.map(([like, ...row]) => ({ ...makeOff(row), like })), ...OPTION_PLAYS.map(makeOption), ...BOOK.map(makeBook)];
 
 /**
  * Trick plays. Kept out of OFF_CATALOG so nothing that picks from it at random can call one: the AI goes through
@@ -426,6 +429,7 @@ export const TRICK_CATALOG: readonly OffPlayDef[] = TRICKS.map((t) => ({
 // ---------------------------------------------------------------------------
 // Built-in defensive catalog. The first 8 keep the v2 order and values.
 
+const DEF_FIELDS = ["pkg", "call", "shell", "front", "cover", "blitz", "stunt", "spy", "press"] as const;
 type D = [id: string, name: string, pkg: DefPackage, call: DefCall, shell: Coverage, tagline: string];
 
 const DEF_ROWS: D[] = [
@@ -530,6 +534,57 @@ const DEF_MORE: DM[] = [
   ["goal-line", "goal-line-bear", "Goal Line Bear", { cover: "0", front: "Bear" }, "g", "Every gap taken, man outside, no one deep."],
 ];
 
+/**
+ * The rest of the book: every front a staff would really put with a coverage, then its stunts, pressures and disguises.
+ * Named the way they are called. Anything already listed above under a shorter name is left out.
+ */
+type Front = NonNullable<DefCallFull["front"]>;
+const FRONT_WORD: Partial<Record<Front, string>> = { "4-3": "Four linemen", "3-4": "Three linemen and two edge men", Bear: "Five on the line with the guards covered", "46": "A shifted line with a safety in the box", Tite: "Three linemen clogging the inside", Quarter: "A light three-man rush" };
+const COVER_WORD: Record<string, string> = { "0": "man on everyone and nobody deep", "1": "man with one safety deep", "1 Robber": "man with a safety stealing the middle", "2": "corners in the flat and two deep", "2 Man": "man underneath and two deep", "Tampa 2": "two deep and a linebacker down the middle", "3": "three deep and four under", "3 Match": "three deep, matching the inside men", "4": "four across deep", "6": "quarters on the strong side and a half on the weak side", "8": "quarters on the weak side and a half on the strong side" };
+const BLITZ_NAME: Record<string, [string, string]> = { "a-gap": ["Mike", "a linebacker through the middle"], "double-a": ["Double A", "two linebackers through the middle"], sam: ["Sam", "the strong side linebacker off the edge"], edge: ["Will", "the weak side linebacker off the edge"], corner: ["Cat", "a corner off the edge"], nickel: ["Slot", "the slot defender off the edge"], safety: ["Safety", "the strong safety through a gap"], overload: ["Overload", "too many men on one side"], fire: ["Fire", "two extra rushers with an end dropping out"], sim: ["Creeper", "four rushers, and not the four they expect"], run: ["Run", "both linebackers filling at the snap"] };
+const STUNT_NAME: Record<string, [string, string]> = { tex: ["Tex", "ends looping inside"], et: ["E-T", "tackles looping outside"], twist: ["Twist", "the tackles crossing"], pinch: ["Pinch", "the line squeezing in"], "slant-strong": ["Slant", "the line slanting strong"], "slant-weak": ["Slant Weak", "the line slanting weak"] };
+type Ring = [like: string, word: string, fronts: Array<Front | "">, covers: string[], extras: string[], when: string];
+const DEF_RINGS: Ring[] = [
+  ["base-cover-3", "Base", ["4-3", "3-4", "Tite"], ["3", "3 Match"], ["", "slant-strong", "tex", "press"], "n"],
+  ["base-cover-2", "Base", ["4-3", "3-4", "Tite"], ["2", "Tampa 2", "4", "6"], ["", "twist", "slant-weak"], "n"],
+  ["base-cover-1", "Base", ["4-3", "3-4", "Bear"], ["1", "1 Robber"], ["", "press", "pinch"], "ns"],
+  ["run-stack", "Base", ["4-3", "3-4", "46"], ["3"], ["pinch", "slant-strong", "slant-weak"], "s"],
+  ["base-fire-zone", "Base", ["3-4", "4-3"], ["3"], ["a-gap", "sam", "edge", "safety", "sim"], "n"],
+  ["base-zero-blitz", "Base", ["3-4"], ["0"], ["double-a", "edge", "safety"], "sr"],
+  ["cover-2-zone", "Nickel", [""], ["2", "Tampa 2", "4", "6", "8"], ["", "press", "tex", "et", "twist", "spy"], "nl"],
+  ["nickel-cover-3", "Nickel", ["", "Tite"], ["3", "3 Match"], ["", "press", "tex", "slant-weak", "spy"], "n"],
+  ["cover-1-man", "Nickel", ["", "Tite"], ["1", "1 Robber", "2 Man"], ["tex", "et", "press", "spy"], "nl"],
+  ["cover-1-blitz", "Nickel", [""], ["1", "1 Robber"], ["a-gap", "edge", "sam", "corner", "nickel"], "nl"],
+  ["fire-zone", "Nickel", [""], ["3", "3 Match"], ["a-gap", "corner", "edge", "safety", "overload"], "nl"],
+  ["cover-2-pressure", "Nickel", [""], ["2", "Tampa 2", "4", "6"], ["a-gap", "nickel", "sim", "edge"], "l"],
+  ["zero-blitz", "Nickel", [""], ["0"], ["nickel", "corner", "safety", "edge"], "nr"],
+  ["dime-cover-3", "Dime", ["", "Quarter"], ["3", "3 Match", "4", "6"], ["", "tex", "spy"], "l"],
+  ["dime-man", "Dime", ["", "Quarter"], ["1", "1 Robber", "2 Man"], ["press", "et", "spy"], "l"],
+  ["dime-fire-zone", "Dime", [""], ["3", "1"], ["nickel", "corner", "safety", "sim", "fire"], "l"],
+];
+/** Different words for something already in the book: the men end up doing exactly the same. */
+const TWINS = new Set(["4-3 Cover 3 Slant", "4-3 Cover 3 Tex", "4-3 Cover 3 Pinch", "4-3 Cover 3 Sam Blitz", "4-3 Cover 3 Will Blitz", "Bear Cover 1 Robber Press", "Nickel Tampa 2 Spy", "Dime Cover 1 Creeper Blitz",
+  "4-3 Cover 1 Robber", "3-4 Cover 1 Pinch", "3-4 Cover 1 Robber", "Nickel Cover 1 Robber Press", "Dime Cover 1 Press", "Dime Cover 1 Robber Press"]);
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+function ringCalls(have: Set<string>, named: Set<string>): DefPlayDef[] {
+  const out: DefPlayDef[] = [];
+  for (const [like, word, fronts, covers, extras, when] of DEF_RINGS) for (const front of fronts) for (const cover of covers) for (const x of extras) {
+    const [blitz, stunt] = [BLITZ_NAME[x], STUNT_NAME[x]];
+    const extra: Extra = { cover: cover as Extra["cover"], ...(front ? { front } : {}), ...(blitz ? { blitz: x as Extra["blitz"] } : stunt ? { stunt: x as Extra["stunt"] } : x === "press" ? { press: true } : x === "spy" ? { spy: true } : {}) };
+    const tail = blitz ? ` ${blitz[0]} Blitz` : stunt ? ` ${stunt[0]}` : x === "press" ? " Press" : x === "spy" ? " Spy" : "";
+    const name = `${front ? `${word === "Base" ? "" : `${word} `}${front}` : word} ${cover === "4" ? "Quarters" : cover === "Tampa 2" ? cover : `Cover ${cover}`}${tail}`;
+    const how = blitz ? `, with ${blitz[1]}` : stunt ? `, with ${stunt[1]}` : x === "press" ? ", with the corners up in their faces" : x === "spy" ? ", with one man watching the quarterback" : "";
+    const text = `${front ? `${FRONT_WORD[front]}: ` : ""}${COVER_WORD[cover]}${how}.`;
+    const def = makeMore([like, `dk-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, extra, when, cap(text)]);
+    const key = defKey(def.call);
+    if (have.has(key) || named.has(nameKey(name)) || TWINS.has(name)) continue;
+    have.add(key);
+    named.add(nameKey(name));
+    out.push(def);
+  }
+  return out;
+}
+
 function makeMore([like, id, name, extra, when, tagline]: DM): DefPlayDef {
   const base = DEF_ROWS.find((r) => r[0] === like)!;
   const c: DefCallEx = { pkg: base[2], call: base[3], shell: base[4], ...extra };
@@ -538,14 +593,15 @@ function makeMore([like, id, name, extra, when, tagline]: DM): DefPlayDef {
 }
 
 /** The core calls first, then every variation. */
-export const DEF_CATALOG: readonly DefPlayDef[] = [...DEF_ROWS.map(makeDef), ...DEF_MORE.map(makeMore)];
+const firstCalls = [...DEF_ROWS.map(makeDef), ...DEF_MORE.map(makeMore)];
+export const DEF_CATALOG: readonly DefPlayDef[] = [...firstCalls, ...ringCalls(new Set(firstCalls.map((d) => defKey(d.call))), new Set(firstCalls.map((d) => nameKey(d.name))))];
 export { coverName };
 
 // ---------------------------------------------------------------------------
 // Name helpers
 
 /** Case/whitespace-insensitive key used for uniqueness checks. */
-export const nameKey = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
+export function nameKey(s: string): string { return s.trim().replace(/\s+/g, " ").toLowerCase(); }
 
 const offNameKeys = new Set([...OFF_CATALOG, ...TRICK_CATALOG].map((p) => nameKey(p.name)));
 const defNameKeys = new Set(DEF_CATALOG.map((p) => nameKey(p.name)));
@@ -559,9 +615,8 @@ export function findBuiltinOff(call: OffCall): OffPlayDef | undefined {
   return TRICK_CATALOG.find((p) => p.call.concept === call.concept) ?? OFF_CATALOG.find((p) => sameOff(p.call, call)) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept && p.call.formation === call.formation) ?? OFF_CATALOG.find((p) => p.call.concept === call.concept);
 }
 
-const DEF_FIELDS = ["pkg", "call", "shell", "front", "cover", "blitz", "stunt", "spy", "press"] as const;
 /** Two calls with the same key are the same defense. */
-export const defKey = (c: DefCallFull): string => DEF_FIELDS.map((f) => c[f] ?? "").join("|");
+export function defKey(c: DefCallFull): string { return DEF_FIELDS.map((f) => c[f] ?? "").join("|"); }
 export function findBuiltinDef(call: DefCallFull): DefPlayDef | undefined {
   const key = defKey(call);
   return DEF_CATALOG.find((p) => defKey(p.call) === key) ?? DEF_CATALOG.find((p) => p.call.pkg === call.pkg && p.call.call === call.call && p.call.shell === call.shell);

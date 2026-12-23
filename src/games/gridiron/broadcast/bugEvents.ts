@@ -1,4 +1,5 @@
 /** What the scorebug does when a play ends: which event, how big, and the facts on it. Pure. */
+import { shortName } from "../gmPlayers";
 import type { PlayRecord } from "../gmEngine";
 import { clockText } from "../gmEngine";
 import type { Seen } from "./bugState";
@@ -10,7 +11,7 @@ import { currentDrive, driveOf, howText, other, playerRef, type View } from "./v
 export type BugEventKind =
   | "touchdown" | "defensive-touchdown" | "return-touchdown" | "safety" | "final"
   | "interception" | "fumble" | "field-goal" | "missed-field-goal" | "downs" | "ruling"
-  | "first-down" | "sack" | "flag" | "timeout" | "takeover" | "red-zone" | "lead" | "point" | "no-point" | "injury";
+  | "first-down" | "sack" | "flag" | "timeout" | "takeover" | "red-zone" | "lead" | "point" | "no-point" | "injury" | "big-play";
 export type BugEventSize = "takeover" | "panel" | "inline";
 
 export interface BugEvent {
@@ -32,14 +33,14 @@ export interface BugEvent {
   winner?: 0 | 1 | null;
 }
 
-export const EVENT_MS: Record<BugEventSize, number> = { takeover: 4800, panel: 3200, inline: 1900 };
+export const EVENT_MS: Record<BugEventSize, number> = { takeover: 7400, panel: 5200, inline: 3000 };
 /** How far into an event the bar starts to show the new score. */
-export const REVEAL: Record<BugEventSize, number> = { takeover: 0.86, panel: 0.55, inline: 0 };
+export const REVEAL: Record<BugEventSize, number> = { takeover: 0.88, panel: 0.45, inline: 0 };
 
 export function eventItem(e: BugEvent, speed = 1): NewItem<BugEvent> {
   const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
   // News that has to be read is never rushed below three seconds, however fast the game is running.
-  return { rank: RANK[e.size], ms: e.ms ? Math.max(3000, Math.round(e.ms / pace)) : Math.round(EVENT_MS[e.size] / pace), hold: e.size !== "inline", within: e.size === "inline" ? 4200 : undefined, payload: e };
+  return { rank: RANK[e.size], ms: e.ms ? Math.max(3000, Math.round(e.ms / pace)) : Math.round(EVENT_MS[e.size] / pace), hold: e.size !== "inline", within: e.size === "inline" ? 6000 : undefined, payload: e };
 }
 
 /** The score the bar shows while an event is on: the old one until the reveal, then always the true one. */
@@ -88,6 +89,7 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
   } else if (o.turnoverOnDowns) {
     out.push({ kind: "downs", size: "panel", side: def, title: "Turnover on downs", how: `Stopped on 4th & ${r.ballOn + r.dist >= 100 ? "goal" : r.dist}`, detail: to.periodOver || to.phase === "final" ? undefined : `${v.teams[def].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` });
   } else {
+    if ((o.kind === "run" || o.kind === "complete" || o.kind === "scramble") && !sp && !o.penalty && o.yards >= 20) out.push({ kind: "big-play", size: "panel", side: off, title: `${o.yards} yards`, how, detail: o.airYards && o.kind === "complete" ? `${o.airYards} in the air` : undefined, ms: 4600 });
     if (o.kind === "sack") out.push({ kind: "sack", size: "inline", side: def, title: "Sack", detail: plural(-o.yards, "yard") + " lost" });
     else if (o.firstDown && !o.penalty) out.push({ kind: "first-down", size: "inline", side: off, title: "First down" });
     const open = to.phase === "play" && !to.periodOver;
@@ -114,7 +116,7 @@ function flagEvent(pen: NonNullable<PlayRecord["spec"]["outcome"]["penalty"]>, s
   const open = to.phase === "play" && !to.periodOver;
   return {
     kind: "flag", size: "takeover", ms: 4600, side, title: "Flag on the play",
-    how: `${pen.name}, ${v.teams[side].name}`,
+    how: `${pen.name}${pen.by !== undefined && v.players[pen.by] ? `, ${shortName(v.players[pen.by])}` : ""}, ${v.teams[side].name}`,
     detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (kick ? " from the spot" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
   };
 }

@@ -5,7 +5,7 @@ import { inkHex, uniformOf } from "./uniforms";
 
 export { readable } from "./look";
 
-export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors">, away: boolean): TeamLook {
+export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors" | "uniform">, away: boolean): TeamLook {
   const uni = uniformOf(team);
   const kit = away ? uni.away : uni.home;
   const { colors } = team;

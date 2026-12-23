@@ -6,7 +6,10 @@
 import { hashSeed, mulberry32 } from "../gmRandom";
 
 /** a, b: the club's two colours. d, l: the first one darker and lighter. */
-export type Ink = "a" | "b" | "d" | "l" | "w" | "k" | "s" | "g" | "c";
+export type Role = "a" | "b" | "d" | "l" | "w" | "k" | "s" | "g" | "c";
+/** A role, or any colour at all written like #1d4ed8. */
+export type Ink = Role | `#${string}`;
+export const ROLE_NAMES: ReadonlyArray<readonly [Role, string]> = [["a", "Main"], ["b", "Second"], ["d", "Main, darker"], ["l", "Main, lighter"], ["w", "White"], ["k", "Black"], ["s", "Silver"], ["g", "Gold"], ["c", "Cream"]];
 export const SHELLS = ["plain", "stripe", "triple", "wide", "tapered", "wing", "fade", "halves", "slashes", "crown", "band", "scales", "flames", "bolt", "snow", "horns"] as const;
 export const BODIES = ["plain", "yoke", "sides", "pinstripe", "chest", "loops", "slant", "hem", "fade", "waves", "sash"] as const;
 export const SLEEVES = ["plain", "two", "three", "wide", "cuff", "zigzag", "checks", "raglan"] as const;
@@ -67,7 +70,19 @@ function invent(key: string): Uniform {
   const one = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)];
   return build([one(["abw", "wab", "kab", "sab", "bab"]), one(SHELLS), one(["matte", "gloss", "metal"] as const), one(["a", "b", "k", "w"] as const), one(BODIES), one(SLEEVES), one(PANTS), one(DIGITS), one(["a b w  w b  w a b  a", "a k b  w k  k a b  k", "a b d  b w  b a w  a"]), one(["w a b  a b  a b w  a", "w b a  a b  w a b  b"])]);
 }
-export const uniformOf = (team: { abbr?: string; name?: string }): Uniform => UNIFORMS[team.abbr ?? ""] ?? invent(`${team.abbr}${team.name}`);
+export const uniformOf = (team: { abbr?: string; name?: string; uniform?: Uniform }): Uniform => team.uniform ?? UNIFORMS[team.abbr ?? ""] ?? invent(`${team.abbr}${team.name}`);
+
+const inkOk = (v: unknown): v is Ink => typeof v === "string" && (/^[abdlwksgc]$/.test(v) || /^#[0-9a-f]{6}$/i.test(v));
+/** Reads a uniform from a save or a file. Null unless every part of it is there and makes sense. */
+export function readUniform(v: unknown): Uniform | null {
+  const u = v as Uniform | null;
+  if (!u || typeof u !== "object") return null;
+  const three = (t: unknown) => Array.isArray(t) && t.length === 3 && t.every(inkOk);
+  const kitOk = (k: Kit | undefined) => !!k && typeof k === "object" && three(k.jersey) && three(k.pants) && inkOk(k.number) && inkOk(k.edge) && inkOk(k.socks);
+  if (!three(u.shell) || !SHELLS.includes(u.paint) || !["matte", "gloss", "metal"].includes(u.finish) || !inkOk(u.mask) || !BODIES.includes(u.body) || !SLEEVES.includes(u.sleeve) || !PANTS.includes(u.leg) || !DIGITS.includes(u.digits) || !kitOk(u.home) || !kitOk(u.away)) return null;
+  const k = (x: Kit): Kit => ({ jersey: [...x.jersey], number: x.number, edge: x.edge, pants: [...x.pants], socks: x.socks });
+  return { shell: [...u.shell], paint: u.paint, finish: u.finish, mask: u.mask, body: u.body, sleeve: u.sleeve, leg: u.leg, digits: u.digits, home: k(u.home), away: k(u.away) };
+}
 
 // ---------------------------------------------------------------------------
 // Colours
@@ -75,6 +90,7 @@ export const uniformOf = (team: { abbr?: string; name?: string }): Uniform => UN
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const mix = (hex: string, to: string, t: number) => { const [p, q] = [rgb(hex), rgb(to)]; return `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`; };
 export function inkHex(i: Ink, colors: readonly [string, string]): string {
+  if (i[0] === "#") return i;
   switch (i) {
     case "a": return colors[0];
     case "b": return colors[1];
