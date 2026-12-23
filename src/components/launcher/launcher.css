@@ -98,7 +98,6 @@
   transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 .lib-art .tile-img { position: absolute; inset: 14% 10%; width: 80%; height: 72%; transition: transform 400ms var(--ease); }
-.lib-art .cover-bg { fill: transparent; }
 .lib-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .lib-build { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); }
 .lib-tile.is-build .lib-art { background: color-mix(in oklab, var(--surface) 60%, transparent); border: 2px dashed var(--border); box-shadow: none; }

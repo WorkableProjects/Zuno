@@ -543,7 +543,7 @@ function GridironScene() {
   );
 }
 
-/** The 3D play over the drawing. The drawing stays for devices that cannot carry it, and for the still-backdrop choice. */
+/** The 3D stadium over the drawing. The drawing stays for devices that cannot carry it, and for the still-backdrop choice. */
 function GridironLive() {
   const box = useRef<HTMLDivElement>(null);
   const [on, setOn] = useState(false);

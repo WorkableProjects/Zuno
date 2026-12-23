@@ -7,7 +7,7 @@
 /* The hero is dark in both themes. */
 .lx-gridiron .lx-hero { --bg: #07100c; --surface: #101a15; --surface-2: #1a2620; --text: var(--gg-chalk); --text-2: #d3dad6; --text-3: #a9b2ad; --hairline: rgb(242 244 241 / 0.2); color: var(--text); }
 .lx-gridiron .lx-stage { -webkit-mask-image: none; mask-image: none; background: #07100c; }
-.lx-gridiron .lx-stage::after { background: linear-gradient(90deg, rgb(7 16 12 / 0.9) 0, rgb(7 16 12 / 0.74) 28%, rgb(7 16 12 / 0.2) 48%, transparent 62%), linear-gradient(0deg, rgb(7 16 12 / 0.8) 0, transparent 26%); }
+.lx-gridiron .lx-stage::after { background: linear-gradient(90deg, rgb(7 16 12 / 0.9) 0, rgb(7 16 12 / 0.78) 32%, rgb(7 16 12 / 0.5) 54%, transparent 74%), linear-gradient(0deg, rgb(7 16 12 / 0.8) 0, transparent 26%); }
 
 .lx-gridiron .lx-back, .lx-gridiron .lx-chip { border-radius: 2px; backdrop-filter: none; background: rgb(7 16 12 / 0.72); color: var(--gg-chalk); }
 .lx-gridiron .lx-hero-body { gap: 16px; max-width: 620px; }
