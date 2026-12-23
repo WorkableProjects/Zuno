@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import type { Shot } from "./cameras";
 import { clamp, FIELD, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
-import { Contacts, Finish, sunWalls } from "./finish";
+import { Contacts, Finish, standsAt, sunWalls } from "./finish";
 import { Stadium, SUN } from "./stadium";
 import { Marks, type Mark, type Where } from "./marks";
 import { Turf, type Situation } from "./turf";
@@ -265,7 +265,13 @@ export class FieldStage {
     // The stands shade the field while the sun is out, longer as it goes down.
     if (this.walls) this.remove(this.walls);
     this.walls = null;
-    if (!dome && t !== "night" && soft < 0.5) this.scene.add((this.walls = sunWalls(FIELD.long, FIELD.wide, (t === "day" ? 47 : 27) + ((this.o.seed ?? this.o.home.id ?? 0) % 5) * 2)));
+    this.turf.setStands(null);
+    if (!dome && t !== "night" && soft < 0.5) {
+      const high = (t === "day" ? 47 : 27) + ((this.o.seed ?? this.o.home.id ?? 0) % 5) * 2;
+      this.scene.add((this.walls = sunWalls(FIELD.long, FIELD.wide, high)));
+      const w = standsAt(FIELD.long, FIELD.wide, high);
+      this.turf.setStands(SUN[t], w.z, w.high, w.x, w.tall);
+    }
     const { grade } = this.finish;
     const under = !dome && t !== "night" && soft < 0.5;
     grade.glow = dome ? 0.45 : { day: 0.3, dusk: 0.6, night: 0.7 }[t];
