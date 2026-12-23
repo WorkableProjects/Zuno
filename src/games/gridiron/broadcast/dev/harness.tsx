@@ -40,6 +40,7 @@ import { type View } from "../view";
 import { watch } from "./watch";
 import { wardrobe } from "./wardrobe";
 import { reel } from "./reel";
+import { life } from "./life";
 
 function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   const [n, set] = useState(0);
@@ -66,6 +67,8 @@ window.__at = (ms) => {
 if (q.has("wardrobe")) {
   // Every uniform, or a row of builds: ?wardrobe=home|away|bodies&from=0&n=8&turn=0.5
   void wardrobe(root, q);
+} else if (q.has("life")) {
+  void life(root, q, career);
 } else if (q.has("reel")) {
   void reel(root, q, career);
 } else if (q.has("gear")) {

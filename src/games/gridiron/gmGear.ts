@@ -198,7 +198,7 @@ export function setGear(p: Player, change: Partial<Gear>) {
 export const randomGear = (p: Player, seed: number): Gear => defaultGear({ id: hashSeed("outfit", p.id, seed), pos: p.pos, persona: seed % 3 ? p.persona : ["Showman"] });
 
 /** Everything the field needs to draw one man. Plain data: it goes along with the film. */
-export interface Wear { /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string }
+export interface Wear { /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string; /** Not a player: no helmet, no pads, no number. What is on his head instead. */ civil?: "cap" | "hair" }
 export function wearOf(p: Player, cold = false): Wear {
   const gear = gearOf(p);
   // On a snowy day most men cover up, unless their coach has said what they wear.

@@ -156,6 +156,7 @@ vec3 jerseyPaint(vec3 p) {
   else if (k == 8) c = mix(one, c, smoothstep(0.95, 1.24, y));
   else if (k == 9) { float s = y + 0.02 * sin(p.x * 26.0 + z * 9.0); c = mix(c, one, 0.75 * step(0.55, fract(s * 17.0)) * (1.0 - edge(1.07, s))); }
   else if (k == 10) { float s = (y - 1.2) - 0.75 * p.x * sign(z + 0.001); c = mix(c, two, band(-0.055, 0.055, s) * (1.0 - sleeve)); c = mix(c, one, band(-0.04, 0.04, s) * (1.0 - sleeve)); }
+  else if (k == 11) c = mix(c, two, step(0.5, fract((x > 0.21 ? x * 1.02 : p.x) * 13.5 + 0.25)));
   int s = uCut.z;
   if (s == 1) c = mix(c, one, sleeve * (band(0.306, 0.322, x) + band(0.342, 0.358, x)));
   else if (s == 2) { c = mix(c, two, sleeve * band(0.322, 0.345, x)); c = mix(c, one, sleeve * (band(0.302, 0.316, x) + band(0.351, 0.365, x))); }

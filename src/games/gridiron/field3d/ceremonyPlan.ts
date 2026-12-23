@@ -51,13 +51,13 @@ export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip";
 export interface Stand { x: number; y?: number; z: number; /** Heading: 0 faces down the field, a quarter turn faces the far sideline. */ yaw: number; pose: Pose; /** Seconds, offset per man. */ t: number; speed?: number }
 
 const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1];
-const PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12];
-const q3 = (x: number, y = 0, z = 0): Quat => qMul(qAxis(Y, y), qMul(qAxis(X, x), qAxis(Z, z)));
+export const PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12];
+export const q3 = (x: number, y = 0, z = 0): Quat => qMul(qAxis(Y, y), qMul(qAxis(X, x), qAxis(Z, z)));
 /** Arm hanging at the side by `drop`, swung back and forth by `swing`, bent at the elbow by `bend`. */
-const arm = (side: 1 | -1, drop: number, swing: number, bend: number, out = 0): [Quat, Quat] => [qMul(qAxis(X, swing), qAxis(Z, -side * (drop - out))), qAxis(Y, -side * bend)];
+export const arm = (side: 1 | -1, drop: number, swing: number, bend: number, out = 0): [Quat, Quat] => [qMul(qAxis(X, swing), qAxis(Z, -side * (drop - out))), qAxis(Y, -side * bend)];
 
-/** Writes one man's fourteen parts: place and turn of each, ready for `PlayerView.pose`. */
-export function writePose(out: Float32Array, s: Stand, k: number, offset = 0) {
+/** Each part turned against the one it hangs from, and how far off the ground he is. */
+export function poseTurns(s: Pick<Stand, "pose" | "t" | "speed">): { turns: Quat[]; air: number } {
   const turns: Quat[] = Array.from({ length: PART_COUNT }, () => QI);
   let air = 0;
   const { t } = s;
@@ -117,6 +117,12 @@ export function writePose(out: Float32Array, s: Stand, k: number, offset = 0) {
       turns[P.head] = q3(mix(0.12, -0.7, flick));
     }
   }
+  return { turns, air };
+}
+
+/** Writes one man's fourteen parts: place and turn of each, ready for `PlayerView.pose`. */
+export function writePose(out: Float32Array, s: Stand, k: number, offset = 0) {
+  const { turns, air } = poseTurns(s);
   const at: V3[] = [], face: Quat[] = [];
   // The rig faces the far sideline at rest; a heading of 0 faces down the field.
   const root = qAxis(Y, Math.PI / 2 - s.yaw);

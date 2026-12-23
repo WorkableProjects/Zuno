@@ -1,0 +1,393 @@
+/**
+ * What the men do when there is no ball in play: get up, walk back to the huddle, break it, run to their spots, kneel around
+ * a man who is hurt, make the signal for a flag. The physics has the plays; this has everything between them. It starts from
+ * wherever the film left each body and ends exactly on the first frame of the next film. Plain numbers, no drawing.
+ */
+import { add, atan2, clamp, mix, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, turn, type Quat, type V3 } from "../sim/math";
+import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { YARD } from "../sim/physics/units";
+import { arm, PARENT, poseTurns, q3 } from "./ceremonyPlan";
+import { FIELD, rng } from "./look";
+
+export type Act =
+  | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
+  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab";
+export type Crew = "ref" | "umpire" | "judge" | "medic";
+export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
+
+const PI = Math.PI;
+const Y: V3 = [0, 1, 0];
+/** How far each part keeps off the grass, so a man can stand, kneel or lie and never sink. */
+const THICK = PIVOT.map((_, i) => (i === P.footL || i === P.footR ? 0.05 : i === P.head ? 0.14 : i === P.chest || i === P.pelvis || i === P.spine ? 0.13 : 0.06));
+
+/** Running and walking, by how fast he goes: long arms and high knees only at speed. */
+export function gait(phase: number, speed: number, style: number): Quat[] {
+  const { turns } = poseTurns({ pose: "stand", t: 0 });
+  const k = smooth(clamp((speed - 1.2) / 4.5, 0, 1));
+  const [a, b] = [Math.sin(phase), Math.cos(phase)];
+  const step = mix(0.42, 0.88, k);
+  turns[P.pelvis] = q3(mix(0.02, 0.17, k), a * 0.09, b * 0.03);
+  turns[P.chest] = q3(mix(0.03, 0.09, k), -a * mix(0.12, 0.24, k), -b * 0.03);
+  turns[P.head] = q3(-mix(0.02, 0.16, k), a * 0.08);
+  turns[P.thighL] = q3(-mix(0.08, 0.36, k) - a * step);
+  turns[P.thighR] = q3(-mix(0.08, 0.36, k) + a * step);
+  turns[P.shinL] = q3(mix(0.24, 0.78, k) - b * mix(0.24, 0.72, k));
+  turns[P.shinR] = q3(mix(0.24, 0.78, k) + b * mix(0.24, 0.72, k));
+  turns[P.footL] = q3(-0.08 + a * 0.24);
+  turns[P.footR] = q3(-0.08 - a * 0.24);
+  const swing = mix(0.34, 0.85, k) * (0.85 + style * 0.3);
+  const bend = mix(0.28 + style * 0.25, 1.5, k);
+  [turns[P.armL], turns[P.foreL]] = arm(1, 1.3, a * swing, bend);
+  [turns[P.armR], turns[P.foreR]] = arm(-1, 1.3, -a * swing, bend);
+  return turns;
+}
+
+/** Everything he does on the spot. `seed` makes each man's version his own. */
+export function acting(act: Act, t: number, seed: number): Quat[] {
+  if (act === "clap" || act === "cheer") return poseTurns({ pose: act, t }).turns;
+  const { turns } = poseTurns({ pose: "stand", t: t + seed * 9 });
+  const set = (l: [Quat, Quat] | null, r: [Quat, Quat] | null) => {
+    if (l) [turns[P.armL], turns[P.foreL]] = l;
+    if (r) [turns[P.armR], turns[P.foreR]] = r;
+  };
+  const legs = (thigh: number, shin: number, wide = 0.12) => {
+    turns[P.thighL] = q3(-thigh, 0, wide);
+    turns[P.thighR] = q3(-thigh, 0, -wide);
+    turns[P.shinL] = turns[P.shinR] = q3(shin);
+    turns[P.footL] = turns[P.footR] = q3(thigh - shin);
+  };
+  const breath = Math.sin(t * 2.4 + seed * 7) * 0.035;
+  const akimbo = (s: 1 | -1) => arm(s, 0.92, 0.38, 1.75);
+  switch (act) {
+    case "hips":
+      set(akimbo(1), akimbo(-1));
+      turns[P.chest] = q3(-0.03 + breath);
+      break;
+    case "knees":
+      legs(0.75, 0.62, 0.2);
+      turns[P.pelvis] = q3(0.55 + breath);
+      turns[P.chest] = q3(0.22);
+      turns[P.head] = q3(-0.5, Math.sin(t * 0.7 + seed * 5) * 0.25);
+      set(arm(1, 1.25, -0.95, 0.2), arm(-1, 1.25, -0.95, 0.2));
+      break;
+    case "huddle":
+      legs(0.42, 0.42, 0.16);
+      turns[P.pelvis] = q3(0.42 + breath * 0.5);
+      turns[P.chest] = q3(0.2);
+      turns[P.head] = q3(-0.18, Math.sin(t * 0.6 + seed * 6) * 0.12);
+      set(arm(1, 0.25, -0.35, 0.35), arm(-1, 0.25, -0.35, 0.35));
+      break;
+    case "talk": {
+      // The play call: he looks from man to man, and his hands do some of the talking.
+      const beat = Math.sin(t * 3.1 + seed * 4);
+      turns[P.pelvis] = q3(0.16);
+      turns[P.chest] = q3(0.12, Math.sin(t * 1.3) * 0.25);
+      turns[P.head] = q3(-0.05, Math.sin(t * 1.3 + 0.4) * 0.45);
+      set(arm(1, 1.12, -0.5 - beat * 0.2, 1.35), arm(-1, 1.05, -0.65 + beat * 0.3, 1.2 - beat * 0.4));
+      break;
+    }
+    case "listen":
+      turns[P.head] = q3(0.12, Math.sin(t * 0.5 + seed * 8) * 0.35);
+      if (seed > 0.5) set(akimbo(1), null);
+      if (seed > 0.7 || seed < 0.2) set(null, akimbo(-1));
+      break;
+    case "kneel":
+      turns[P.thighL] = q3(-1.5, 0, 0.1);
+      turns[P.shinL] = q3(1.5);
+      turns[P.footL] = q3(0);
+      turns[P.thighR] = q3(0.02, 0, -0.08);
+      turns[P.shinR] = q3(1.52);
+      turns[P.footR] = q3(0.7);
+      turns[P.chest] = q3(0.14 + breath);
+      turns[P.head] = q3(0.28, Math.sin(t * 0.4 + seed * 6) * 0.1);
+      set(arm(1, 1.2, -0.85, 0.85), arm(-1, 1.3, -0.1, 0.5));
+      break;
+    case "tend":
+      // Down on both knees, hands on the man in front of him.
+      turns[P.thighL] = q3(-0.35, 0, 0.16);
+      turns[P.thighR] = q3(-0.35, 0, -0.16);
+      turns[P.shinL] = turns[P.shinR] = q3(1.85);
+      turns[P.footL] = turns[P.footR] = q3(0.7);
+      turns[P.pelvis] = q3(0.32);
+      turns[P.chest] = q3(0.35 + Math.sin(t * 1.7 + seed * 5) * 0.06);
+      turns[P.head] = q3(0.1, Math.sin(t * 0.8 + seed * 3) * 0.2);
+      set(arm(1, 1.05, -1 + Math.sin(t * 2.2 + seed) * 0.12, 0.4), arm(-1, 1.05, -1 - Math.sin(t * 2.6 + seed) * 0.12, 0.4));
+      break;
+    case "lie": {
+      turns[P.pelvis] = q3(-PI / 2 + 0.02, 0, 0);
+      turns[P.chest] = q3(0.04 + breath);
+      turns[P.head] = q3(0.16, Math.sin(t * 0.9 + seed * 4) * 0.3);
+      const up = 0.5 + 0.5 * Math.sin(t * 0.8 + seed * 4);
+      turns[P.thighL] = q3(-0.95 - up * 0.15, 0, 0.14);
+      turns[P.shinL] = q3(1.55 + up * 0.1);
+      turns[P.footL] = q3(-0.1);
+      turns[P.thighR] = q3(-0.03, 0, -0.14);
+      turns[P.shinR] = q3(0.08);
+      set(arm(1, 0.75, 0.05, 1.2), arm(-1, 1.02, 0.25, 0.25));
+      break;
+    }
+    case "sit":
+      legs(1.5, 1.35, 0.14);
+      turns[P.pelvis] = q3(-0.12);
+      set(arm(1, 1.2, -0.55, 0.7), arm(-1, 1.2, -0.55, 0.7));
+      turns[P.head] = q3(0.3);
+      break;
+    case "lean":
+      // Weight off one leg, arms over the shoulders of the men beside him.
+      turns[P.pelvis] = q3(0.1, 0, 0.12);
+      turns[P.thighL] = q3(-0.45, 0, 0.05);
+      turns[P.shinL] = q3(0.8);
+      set(arm(1, -0.02, -0.1, 0.55), arm(-1, -0.02, -0.1, 0.55));
+      turns[P.head] = q3(0.35);
+      break;
+    case "spot":
+      legs(1.05, 1.5, 0.2);
+      turns[P.pelvis] = q3(0.75);
+      set(arm(1, 1.2, -1.1, 0.15), arm(-1, 1.2, -1.1, 0.15));
+      break;
+    // ----- the referee
+    case "mic":
+      set(arm(1, 1.3, 0.02, 0.25), arm(-1, 1.12, 0.12, 1.25));
+      turns[P.head] = q3(0.02 + Math.sin(t * 7) * 0.02, 0);
+      break;
+    case "hold":
+      // One fist up in front of him, held by the wrist.
+      set(arm(1, 1.3, -0.85, 1.92), arm(-1, 1.3, -0.35, 2.16));
+      break;
+    case "roll": {
+      const w = t * 8;
+      set(arm(1, 1.3, -0.2 + Math.sin(w) * 0.22, 2.02 + Math.cos(w) * 0.16), arm(-1, 1.3, -0.2 - Math.sin(w) * 0.22, 2.02 - Math.cos(w) * 0.16));
+      break;
+    }
+    case "push": {
+      const u = 0.5 + 0.5 * Math.sin(t * 5);
+      set(arm(1, 1.3, mix(-0.15, -0.95, u), mix(2.2, 1.1, u)), arm(-1, 1.3, mix(-0.15, -0.95, u), mix(2.2, 1.1, u)));
+      break;
+    }
+    case "chop": {
+      const u = Math.max(0, Math.sin(t * 5.5));
+      set(arm(1, -1.4, -0.15, 1.12), arm(-1, -1.4, -0.2 + (1 - u) * 0.1, 1.36 - (1 - u) * 0.75));
+      break;
+    }
+    case "grab": {
+      // The facemask: a fist in front of his own chin, pulled down.
+      const u = 0.5 + 0.5 * Math.sin(t * 5);
+      set(arm(1, 1.3, 0.02, 0.25), arm(-1, 1.3, -1.0 + u * 0.3, 2.16));
+      break;
+    }
+    case "fold":
+      set(arm(1, 1.3, 0.12, 2.2), arm(-1, 1.3, -0.02, 2.2));
+      break;
+    case "point":
+      set(arm(1, 1.3, 0.02, 0.25), arm(-1, 0.04, -0.12, 0.04));
+      turns[P.head] = q3(0, -0.5);
+      break;
+    case "first":
+      set(arm(1, 0.04, -0.12, 0.04), arm(-1, 1.12, 0.12, 1.25));
+      turns[P.head] = q3(0, 0.5);
+      break;
+    case "wave": {
+      const u = Math.sin(t * 4.5);
+      set(arm(1, 0.7 + u * 0.35, -0.95, 0.35), arm(-1, 0.7 + u * 0.35, -0.95, 0.35));
+      break;
+    }
+    default:
+  }
+  return turns;
+}
+
+export class Body {
+  x = 0;
+  z = 0;
+  yaw = 0;
+  speed = 0;
+  /** Seconds until he starts on what he was told, and until he is off the ground. */
+  wait = 0;
+  rise = 0;
+  goal: Goal;
+  /** The first frame of the next film, and when he has to be in it. */
+  film: { data: Float32Array; at: number } | null = null;
+  /** Carried or driven: no walking. */
+  held = false;
+  readonly seed: number;
+  /** What `PlayerView.pose` reads: his fourteen parts and then the ball. */
+  readonly out = new Float32Array(PART_COUNT * 7 + 7);
+  private turns: Quat[] = acting("stand", 0, 0);
+  private high = 1;
+  private phase: number;
+  private clock = 0;
+  lift = 0;
+
+  constructor(readonly key: string, readonly side: 0 | 1, readonly k: number, readonly crew?: Crew) {
+    let h = 7;
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    this.seed = rng(h)();
+    this.phase = this.seed * 6.28;
+    this.goal = { x: 0, z: 0, yaw: 0, act: "stand", pace: 4 };
+  }
+  put(x: number, z: number, yaw: number, act: Act = "stand") {
+    Object.assign(this, { x, z, yaw, speed: 0, wait: 0, rise: 0, film: null, held: false, lift: 0 });
+    this.turns = acting(act, this.seed * 5, this.seed);
+    this.goal = { x, z, yaw, act, pace: 4 };
+    this.high = -1;
+    this.write();
+  }
+  /** Takes him over from the film, in whatever heap it left him. */
+  from(data: Float32Array, offset: number) {
+    const face = (i: number): Quat => [data[offset + i * 7 + 3], data[offset + i * 7 + 4], data[offset + i * 7 + 5], data[offset + i * 7 + 6]];
+    this.x = data[offset];
+    this.z = data[offset + 2];
+    this.high = data[offset + 1];
+    const up = qRot(face(P.chest), Y);
+    const ahead = qRot(face(P.pelvis), [0, 0, 1]);
+    // On his back or his face the hips point at the sky; the way his head lies says which way to get up.
+    const flat = up[1] < 0.55;
+    this.yaw = flat && Math.abs(ahead[1]) > 0.7 ? atan2(up[2], up[0]) : atan2(ahead[2], ahead[0]);
+    const root = qAxis(Y, PI / 2 - this.yaw);
+    this.turns = PARENT.map((p, i) => qNorm(qMul(qInv(p < 0 ? root : face(p)), face(i))));
+    this.speed = 0;
+    this.film = null;
+    this.held = false;
+    this.lift = 0;
+    const down = up[1] < 0.75 || this.high < 0.72 * this.k;
+    this.rise = down ? 0.9 + this.seed * 0.7 : 0;
+    this.wait = down ? 0.15 + this.seed * 0.9 : this.seed * 0.5;
+    this.goal = { x: this.x, z: this.z, yaw: this.yaw, act: down ? "knees" : "stand", pace: 3 };
+    this.out.set(data.subarray(offset, offset + PART_COUNT * 7));
+  }
+  go(goal: Partial<Goal>, wait = this.wait) {
+    Object.assign(this.goal, goal);
+    this.wait = wait;
+  }
+  get there() {
+    return Math.abs(this.x - this.goal.x) + Math.abs(this.z - this.goal.z) < 0.25;
+  }
+
+  update(dt: number, others: Body[]) {
+    this.clock += dt;
+    this.wait = Math.max(0, this.wait - dt);
+    if (!this.wait) this.rise = Math.max(0, this.rise - dt);
+    const g = this.goal;
+    const free = !this.held && !this.wait && !this.rise;
+    let [dx, dz] = [g.x - this.x, g.z - this.z];
+    const far = Math.sqrt(dx * dx + dz * dz);
+    if (free && far > 0.04) {
+      [dx, dz] = [dx / far, dz / far];
+      // Around anybody in the way, on his own side.
+      for (const o of others) if (o !== this && far > 0.9) {
+        const [ox, oz] = [o.x - this.x, o.z - this.z];
+        const d = Math.sqrt(ox * ox + oz * oz);
+        if (d > 1.5 || d < 0.01 || (ox * dx + oz * dz) / d < 0.35) continue;
+        const s = dx * oz - dz * ox > 0 ? -1 : 1;
+        dx += -dz * s * 0.55 * (1.5 - d);
+        dz += dx * s * 0.55 * (1.5 - d);
+      }
+      const l = Math.sqrt(dx * dx + dz * dz) || 1;
+      const want = Math.min(g.pace, Math.sqrt(2 * 4.2 * Math.max(0, far - 0.02)));
+      const heading = atan2(dz, dx);
+      const off = Math.abs(turn(this.yaw, heading));
+      // A step or two sideways or back is taken facing the same way.
+      const near = far < 1.3 && this.speed < 1.6;
+      this.speed += clamp((near ? Math.min(want, 1.5) : off > 1.2 ? Math.min(want, 1.4) : want) - this.speed, -9 * dt, 5.5 * dt);
+      this.yaw += clamp(turn(this.yaw, near ? g.yaw : heading), -6.5 * dt, 6.5 * dt);
+      const step = Math.min(far, this.speed * dt);
+      this.x += (dx / l) * step;
+      this.z += (dz / l) * step;
+    } else {
+      this.speed = Math.max(0, this.speed - 8 * dt);
+      if (!this.wait && !this.rise) this.yaw += clamp(turn(this.yaw, g.yaw), -4.5 * dt, 4.5 * dt);
+    }
+    // Two men never stand in one place.
+    if (free) for (const o of others) if (o !== this) {
+      const [ox, oz] = [this.x - o.x, this.z - o.z];
+      const d = Math.sqrt(ox * ox + oz * oz);
+      if (d < 0.62 && d > 0.001 && !(g.act === "tend" || o.goal.act === "lie" || g.act === "lean" || o.goal.act === "lean")) {
+        this.x += (ox / d) * (0.62 - d) * Math.min(1, dt * 5);
+        this.z += (oz / d) * (0.62 - d) * Math.min(1, dt * 5);
+      }
+    }
+    this.phase += this.speed * dt * mix(2.5, 1.62, smooth(clamp(this.speed / 6, 0, 1)));
+    if (!this.wait || this.goal.act === "lie") {
+      const to = this.rise ? acting("knees", this.clock, this.seed) : this.speed > 0.22 ? gait(this.phase, this.speed, this.seed) : acting(g.act, this.clock, this.seed);
+      const u = 1 - 1 / (1 + dt * (this.rise ? 3.2 : this.speed > 0.22 ? 13 : 6));
+      this.turns = this.turns.map((q, i) => qNorm(qSlerp(q, to[i], u)));
+      this.write(1 - 1 / (1 + dt * 9));
+    }
+  }
+  /** Joins the parts up again from the hips and puts the lowest of them on the grass. */
+  private write(follow = 1) {
+    const { k, out } = this;
+    const at: V3[] = [];
+    const face: Quat[] = [];
+    const root = qAxis(Y, PI / 2 - this.yaw);
+    let low = 9;
+    for (let i = 0; i < PART_COUNT; i++) {
+      const p = PARENT[i];
+      face[i] = qMul(p < 0 ? root : face[p], this.turns[i]);
+      const joint: V3 = p < 0 ? [0, 0, 0] : add(at[p], qRot(face[p], scale(sub(PIVOT[i], CENTRE[p]), k)));
+      at[i] = p < 0 ? joint : add(joint, qRot(face[i], scale(sub(CENTRE[i], PIVOT[i]), k)));
+      low = Math.min(low, at[i][1] - THICK[i] * k);
+      // The end of a shin and a forearm reach lower than their middles do.
+      if (i === P.shinL || i === P.shinR) low = Math.min(low, joint[1] - 0.05 * k);
+    }
+    const stand = -low + this.lift;
+    // Coming down is eased. Coming up is not, or he would be in the grass for a moment.
+    this.high = this.high < 0 ? stand : Math.max(stand, mix(this.high, stand, follow));
+    for (let i = 0; i < PART_COUNT; i++) {
+      const o = i * 7;
+      out[o] = at[i][0] + this.x;
+      out[o + 1] = at[i][1] + this.high;
+      out[o + 2] = at[i][2] + this.z;
+      out[o + 3] = face[i][0];
+      out[o + 4] = face[i][1];
+      out[o + 5] = face[i][2];
+      out[o + 6] = face[i][3];
+    }
+  }
+  /** Eases the last part of the way into the film's own first frame. */
+  settle(u: number, offset: number) {
+    const f = this.film;
+    if (!f || u <= 0) return;
+    for (let i = 0; i < PART_COUNT; i++) {
+      const [o, q] = [i * 7, offset + i * 7];
+      for (let c = 0; c < 3; c++) this.out[o + c] = mix(this.out[o + c], f.data[q + c], u);
+      const r = qSlerp([this.out[o + 3], this.out[o + 4], this.out[o + 5], this.out[o + 6]], [f.data[q + 3], f.data[q + 4], f.data[q + 5], f.data[q + 6]], u);
+      this.out.set(r, o + 3);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Where everybody goes
+
+export interface Spot { /** The next line of scrimmage and ball, metres. */ x: number; z: number; dir: 1 | -1 }
+/** The huddle: a ring around the call, the passer in front of it with his back to the line. */
+export function huddleAt(s: Spot, index: number, seed = 0): Goal {
+  void seed;
+  const [cx, cz] = [s.x - s.dir * 7.2 * YARD, s.z];
+  if (index === 0) return { x: cx + s.dir * 0.75, z: cz, yaw: s.dir > 0 ? PI : 0, act: "talk", pace: 4.6 };
+  // Ten men, open on the passer's side.
+  const a = ((index - 1) / 9 - 0.5) * 1.5 * PI + (s.dir > 0 ? PI : 0);
+  const r = index % 2 ? 1.72 : 1.95;
+  const [x, z] = [cx + Math.cos(a) * r, cz + Math.sin(a) * r];
+  return { x, z, yaw: atan2(cz - z, cx - x), act: index % 3 ? "huddle" : "listen", pace: 4.6 };
+}
+/** The defense waits for the call in its own loose group, the front near the ball and the corners already out wide. */
+export function waitAt(s: Spot, index: number, seed: number): Goal {
+  const toward = s.dir > 0 ? PI : 0;
+  if (index < 4) return { x: s.x + s.dir * (2.4 + seed), z: s.z + (index - 1.5) * 1.7, yaw: toward + (seed - 0.5) * 0.8, act: seed > 0.6 ? "knees" : "hips", pace: 3.4 };
+  if (index < 8) { const a = ((index - 4) / 4) * 2 * PI + 0.5; const [cx, cz] = [s.x + s.dir * 6.2, s.z]; return { x: cx + Math.cos(a) * 1.35, z: cz + Math.sin(a) * 1.35, yaw: a + PI, act: index % 2 ? "listen" : "huddle", pace: 4 }; }
+  const wide = index === 8 ? -1 : index === 9 ? 1 : 0;
+  return { x: s.x + s.dir * (wide ? 6 : 12), z: clamp(s.z + wide * 12.5, 4, FIELD.wide - 4), yaw: toward, act: seed > 0.5 ? "hips" : "listen", pace: 4.2 };
+}
+/** Off the field, to his own bench. */
+export function benchAt(side: 0 | 1, x: number, seed: number): Goal {
+  return { x: clamp(mix(x, FIELD.midX, 0.35) + (seed - 0.5) * 12, 34 * YARD, 86 * YARD), z: side === 0 ? -2.6 - seed * 1.5 : FIELD.wide + 2.6 + seed * 1.5, yaw: side === 0 ? PI / 2 : -PI / 2, act: "stand", pace: 5.4 };
+}
+export const CREW: Crew[] = ["ref", "umpire", "judge"];
+/** Where the officials stand for a snap. */
+export function officialAt(s: Spot, crew: Crew): Goal {
+  if (crew === "ref") return { x: s.x - s.dir * 13.5, z: s.z + 6.5, yaw: s.dir > 0 ? 0 : PI, act: "stand", pace: 5 };
+  if (crew === "umpire") return { x: s.x - s.dir * 13, z: s.z - 7.5, yaw: s.dir > 0 ? 0 : PI, act: "stand", pace: 5 };
+  return { x: s.x + s.dir * 21, z: s.z + 3, yaw: s.dir > 0 ? PI : 0, act: "stand", pace: 5.6 };
+}

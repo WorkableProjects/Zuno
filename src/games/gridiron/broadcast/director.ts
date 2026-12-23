@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
 import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking } from "../gmTracking";
 import { taleOf } from "../gmPersona";
 import { gameStories } from "../gmStories";
@@ -42,7 +43,7 @@ export interface Show {
   coach: 0 | 1 | null;
 }
 
-export type Lane = "show" | "card" | "replay";
+export type Lane = "show" | "card" | "replay" | "moment";
 interface Base {
   /** The one sentence a screen reader gets. */
   say: string;
@@ -89,6 +90,8 @@ export type Segment =
   | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
+  /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
+  | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
   | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
@@ -103,7 +106,7 @@ export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "l
 const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
+  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
@@ -323,6 +326,29 @@ export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts
   const how = howText(r);
   const told = stats.map((f) => `${f.label} ${f.value}${f.unit === "%" ? "%" : f.unit ? ` ${f.unit}` : ""}`).join(", ");
   return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
+}
+
+/** The flag and the injury of a play as they are seen on the field. Null when there is neither. */
+export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number; name: string; weeks: number }>, down: number, key: number): NewItem<OnAir> | null {
+  const men = [...r.spec.offPlayers, ...r.spec.defPlayers];
+  const side = (off: boolean): 0 | 1 => (off ? r.poss : r.poss ? 0 : 1);
+  const worst = [...hurt].sort((a, b) => b.weeks - a.weeks).find((h) => men.some((m) => m.id === h.playerId));
+  if (worst) {
+    const who = men.findIndex((m) => m.id === worst.playerId);
+    const p = men[who];
+    const ride = rideFor(worst.weeks);
+    const out = worst.weeks <= 1 ? "Out for the rest of the game" : worst.weeks >= 8 ? "Likely out for the season" : `Out about ${worst.weeks} weeks`;
+    const scene: SceneCue = { key, kind: "injury", who, ride };
+    return item({ kind: "moment", lane: "moment", scene, side: side(who < 11), title: "Injury timeout", who: `${p.pos} ${p.name}`, words: `${worst.name}. ${out}.`, say: `Injury timeout. ${p.name}, ${worst.name.toLowerCase()}. ${out}.` }, Math.round(sceneLength(scene) * 1000));
+  }
+  const o = r.spec.outcome;
+  const flag = o.penalty ?? o.declined;
+  if (!flag) return null;
+  const by = "by" in flag && flag.by !== undefined ? men.find((m) => m.id === flag.by) : undefined;
+  const pen = o.penalty;
+  const words = refereeWords({ name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
+  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen };
+  return item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000));
 }
 
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {

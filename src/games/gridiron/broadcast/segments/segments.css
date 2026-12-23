@@ -302,3 +302,11 @@
 @keyframes rp-close { 0%, 1% { transform: translateX(-102%); animation-timing-function: var(--bc-inout); } 70%, 100% { transform: none; } }
 @container (max-width: 640px) { .tk { top: 96px; } .tk-tile { min-width: 168px; padding: 6px 10px 6px 14px; gap: 10px; } .tk-tile dt { font-size: 13px; } .tk-tile strong { font-size: 21px; } .tk-tile.is-lead strong { font-size: 28px; } }
 .sg[data-reduced] .tk-tile, .sg[data-reduced] .tk-name { animation: tk-show 300ms linear var(--at, 0ms) both; } @keyframes tk-show { from { opacity: 0; } }
+
+/* The referee's words, and who is being helped off. Each word comes up as he says it. */
+.sg-moment { position: absolute; left: 50%; bottom: clamp(10px, 3cqh, 26px); translate: -50% 0; width: min(760px, 92cqw); font-stretch: 84%; animation: mo-in 420ms var(--bc-out) both; }
+.mo-tag { display: inline-flex; align-items: stretch; font-size: 17px; line-height: 1; } .mo-tag strong { padding: 9px 14px; background: var(--flag, #FFD23A); color: var(--flag-text, #14110A); font-weight: 700; } .is-injury .mo-tag strong { background: #C9202E; color: #fff; } .mo-tag span { padding: 9px 14px; background: var(--tc, #1c2430); color: var(--tc-ink, #fff); font-weight: 600; }
+.sg-moment p { margin: 0; padding: 14px 20px 16px; background: rgb(10 14 21 / 0.92); color: #fff; font-size: clamp(18px, 2.4cqw, 27px); line-height: 1.22; font-weight: 600; text-wrap: balance; }
+.is-flag p span { animation: mo-word 160ms linear calc(260ms + var(--w) * 190ms) both; }
+@keyframes mo-in { from { transform: translateY(40px); opacity: 0; } } @keyframes mo-word { from { opacity: 0.18; } }
+.sg[data-reduced] .sg-moment, .sg[data-reduced] .sg-moment p span { animation: none; }

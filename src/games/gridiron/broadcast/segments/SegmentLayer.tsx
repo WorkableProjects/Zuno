@@ -2,7 +2,7 @@
 import type { CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
-import { themeVars } from "../Scorebug";
+import { panelVars, themeVars } from "../Scorebug";
 import { HOLIDAYS, type Theme } from "../themes";
 import { HolidayTrim } from "../HolidayTrim";
 import { Transition } from "../fx/Fx";
@@ -99,6 +99,12 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
           {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} /><LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" /></div>
+        </div>
+      )}
+      {d?.lane === "moment" && (
+        <div className={`sg-moment is-${d.scene.kind}`} key={item!.id} style={panelVars(stage.colors[d.side])}>
+          <span className="mo-tag"><strong>{d.title}</strong><span>{d.who}</span></span>
+          <p>{d.words.split(" ").map((w, i) => <span key={i} style={{ "--w": i } as CSSProperties}>{w} </span>)}</p>
         </div>
       )}
       {d && (

@@ -143,7 +143,10 @@ function shade(zone: number, x: number, y: number, z: number): number {
 
 /** His own body in his own gear: shaped, coloured and shaded. Everything else is shared with the other men. */
 export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THREE.BufferGeometry {
-  const { geo, zones, pieces } = suit;
+  const { geo, pieces } = suit;
+  // Without a helmet its corners all fold into one point inside the head.
+  const zones = suit.zones;
+  const gone = (v: number, y: number) => !!wear.civil && y > 1.44 && (zones[v] === ZONE.shell || zones[v] === Z.strap || zones[v] === Z.mask || (zones[v] === Z.keep && geo.getAttribute("color").getX(v) < 0.02 && geo.getAttribute("color").getX(v) > 0.0065));
   const g = wear.gear;
   const ink = paintsOf(look);
   const skin = new THREE.Color(wear.skin);
@@ -157,6 +160,7 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   for (let v = 0; v < n; v++) {
     const [x, y, z] = [rest.getX(v), rest.getY(v), rest.getZ(v)];
     morph(shape, pieces[v], x, y, z, q);
+    if (gone(v, y)) { q[0] = 0; q[1] = 1.6; q[2] = 0; }
     pos.set(q, v * 3);
     const zone = zones[v];
     if (zone >= ZONE.shell) c.setRGB(1, 1, 1);
@@ -194,7 +198,7 @@ export function clothOf(look: TeamLook, club: string, wear: Wear): THREE.MeshSta
     const three = (l: readonly Ink[]) => l.map((i) => new THREE.Color(inkHex(i, look.colors!)));
     const ink = paintsOf(look);
     const sock = new THREE.Color(inkHex(kit.socks, look.colors!));
-    const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
+    const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 11 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, limbUniforms(wear, ink, sock), { uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
       s.vertexShader = PAINT_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = rest;\nvZone = zone;");

@@ -194,6 +194,31 @@ function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh |
   return mesh;
 }
 
+/** What is on the head of somebody without a helmet. It turns with the head, like a decal. */
+function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string): THREE.Mesh {
+  const bits: THREE.BufferGeometry[] = [];
+  const c = CENTRE[P.head];
+  const ink = (g: THREE.BufferGeometry, hex: string) => {
+    const flat = g.index ? g.toNonIndexed() : g;
+    flat.deleteAttribute("uv");
+    const k = new THREE.Color(hex);
+    flat.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: flat.getAttribute("position").count }, () => k.toArray()).flat(), 3));
+    bits.push(flat.translate(-c[0], -c[1], -c[2]));
+  };
+  // The back of the head, the ears, then hair, and the cap over it.
+  ink(new THREE.SphereGeometry(1, 18, 14).scale(0.082, 0.108, 0.094).translate(0, 1.622, -0.012), skin);
+  for (const s of [1, -1]) ink(new THREE.SphereGeometry(1, 8, 6).scale(0.012, 0.026, 0.018).translate(s * 0.086, 1.605, -0.005), skin);
+  ink(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56).rotateX(-0.42).scale(0.088, 0.112, 0.1).translate(0, 1.626, -0.014), hair);
+  if (kind === "cap") {
+    ink(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(-0.08).scale(0.097, 0.098, 0.112).translate(0, 1.652, -0.004), look.helmet);
+    ink(new THREE.CylinderGeometry(0.098, 0.098, 0.012, 20, 1, false, -Math.PI / 2, Math.PI).scale(0.86, 1, 0.92).rotateX(0.14).translate(0, 1.655, 0.088), look.helmet);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(bits)!, trim);
+  mesh.matrixAutoUpdate = false;
+  mesh.castShadow = true;
+  return mesh;
+}
+
 /** A number on the chest or the back, wrapped round him. */
 function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
   const kit = look.kit;
@@ -294,14 +319,14 @@ export class PlayerView {
       if (wear.gear.visor !== "none") hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }
     this.skin.add(rig);
-    for (const s of [1, -1]) {
+    if (!wear.civil) for (const s of [1, -1]) {
       const plate = numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
       plate.matrixAutoUpdate = false;
       this.plates.push(plate);
       this.skin.add(plate);
     }
     model.updateMatrixWorld(true);
-    this.decal = decalOf(model, look, key);
+    this.decal = wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
     if (this.decal) this.skin.add(this.decal);
     const mat = new THREE.MeshStandardMaterial({ color: look.jersey, roughness: 0.7 });
     partShapes(build).forEach((s) => {

@@ -111,8 +111,8 @@ describe("cameras", () => {
       expect(s.eye[1] * 1.0936).toBeGreaterThan(8.5);
       expect(s.eye[1] * 1.0936).toBeLessThan(11);
       const line = (1 - project(s, [los, 0, 24.4], 1.6)[1]) / 2;
-      expect(line).toBeGreaterThan(0.4);
-      expect(line).toBeLessThan(0.5);
+      expect(line).toBeGreaterThan(0.52);
+      expect(line).toBeLessThan(0.66);
       // Upfield is up the screen, and both outside men are in the picture.
       expect(project(s, [los + dir * 30, 0, 24.4], 1.6)[1]).toBeGreaterThan(project(s, [los, 0, 24.4], 1.6)[1]);
       for (const z of [-13, 13]) expect(Math.abs(project(s, [los - dir, 1, 24.4 + z], 1.6)[0])).toBeLessThan(1);

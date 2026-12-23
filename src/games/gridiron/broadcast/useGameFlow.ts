@@ -17,6 +17,7 @@ import { airOf } from "../gmSnap";
 import { hashSeed } from "../gmRandom";
 import { canDraw3D } from "../field3d/Field3D";
 import type { Film } from "../field3d/film";
+import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
@@ -36,7 +37,7 @@ import { chime, sting, whistle, whoosh } from "../gmSfx";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { conditions, fieldMarks, HOLIDAYS, themeFor } from "./themes";
@@ -597,7 +598,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     heats.current.delete(r);
     const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film, track: trackOf });
     memory.current = out.memory;
-    const items = [...items0, ...[...events, ...injuryEvents(fresh, v)].map((e) => eventItem(e, speed)), ...out.items];
+    // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
+    const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) : null;
+    const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2));
+    if (moment && isSegment(moment.payload) && moment.payload.kind === "moment" && moment.payload.scene.kind === "flag") refereeSays(moment.payload.words, g.seed);
+    const items = [...items0, ...(moment ? [moment] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {
@@ -931,7 +936,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setStatus("idle");
   };
   /** Ends the segment on air. `all` ends the whole run of them. */
-  const skipShow = (all = false) => (all ? air.skipAll(isSegment) : air.skip());
+  const skipShow = (all = false) => (hush(), all ? air.skipAll(isSegment) : air.skip());
 
   // Field lines and colours. While a play or its replay is on, they come from its record; otherwise from what the viewer has seen.
   const running = (status === "animating" || status === "between") && !animDone;
@@ -988,6 +993,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,
       tracking: settings.tracking && (replaying || !!auto),
+      alive: live && !replaying && !auto && !reviewing,
+      scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
       covered: 122, minutes: atSeconds(seen) / 60, cheer, news,

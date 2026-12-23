@@ -12,6 +12,8 @@ import type { Wear } from "../gmGear";
 import { AbilityMarks } from "./abilityMarks";
 import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
+import { Between } from "./between";
+import { scaleOf } from "../sim/physics/body";
 import { TrackLines } from "./tracking";
 import { trackPlay } from "../gmTracking";
 import type { FieldStage } from "./stage";
@@ -60,6 +62,10 @@ export class FilmPlayer {
   readonly tracks = new TrackLines();
   private tracked: Film | null = null;
   private showCuts: Cut[] | null = null;
+  /** Everybody between the plays. */
+  readonly life: Between;
+  private names: string[] = [];
+  private sizes: number[] = [];
   film: Film | null = null;
   track: Track | null = null;
   private angle: ReturnType<typeof bestAngle> | null = null;
@@ -70,11 +76,14 @@ export class FilmPlayer {
     const b = ball.clone();
     b.traverse((o) => (o.castShadow = true));
     this.ball.add(b);
+    this.life = new Between(stage, model);
     this.ball.visible = false;
     stage.add(this.ball, this.lines.group, this.abilities.group, this.tracks.group);
   }
 
-  load(film: Film, routes: boolean) {
+  /** `alive`: the men of the last play are still out there, and run to their places for this one. Returns the seconds that takes. */
+  load(film: Film, routes: boolean, alive = false): number {
+    if (!alive) this.life.stop();
     this.film = film;
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     const place = (p: Pt): [number, number] => (film.dir > 0 ? [(x0 + p.y) * YARD, (film.ballY + p.x) * YARD] : [(x0 - p.y) * YARD, (160 / 3 - film.ballY - p.x) * YARD]);
@@ -85,6 +94,8 @@ export class FilmPlayer {
     this.length = (film.log.frames - 1) / film.log.hz;
     this.t = 0;
     for (const v of this.views) v.group.visible = false;
+    this.names = [];
+    this.sizes = film.log.players.map((p) => scaleOf({ heightIn: p.heightIn, weightLb: p.weightLb, speed: 0, strength: 0, agility: 0 }));
     const taken = new Map<string, number>();
     this.views = film.log.players.map((info, i) => {
       const wear = film.people?.[i];
@@ -93,6 +104,7 @@ export class FilmPlayer {
       const n = taken.get(id) ?? 0;
       taken.set(id, n + 1);
       const key = `${id}-${n}`;
+      this.names.push(key);
       let v = this.pool.get(key);
       if (!v) {
         v = new PlayerView(this.model, info, this.looks[side], this.keys[side], wear);
@@ -105,8 +117,25 @@ export class FilmPlayer {
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
+    const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);
+    return wait;
+  }
+  /** The play is over and they are getting up. `instant` when it was over long ago. */
+  over(instant: boolean) {
+    if (this.film && !this.life.active) this.life.after(this.film, this.views, this.names, this.sizes, instant);
+  }
+  /** One frame of the time between plays. */
+  between(dt: number, spot: Parameters<Between["update"]>[1], offense: 0 | 1) {
+    this.life.update(dt, spot, offense, this.ball);
+    // Marks and routes belong to the first frame of the film they are lining up for.
+    if (this.film) this.lines.fade(this.life.arriving ? 1 : 0);
+    this.abilities.group.visible = false;
+  }
+  /** The officials, while the play runs. */
+  officials(dt: number) {
+    this.life.follow(dt, this.ball.position, this.where);
   }
   private trim() {
     for (const [k, v] of this.pool) if (!v.group.visible) {
@@ -120,6 +149,7 @@ export class FilmPlayer {
   show(on: boolean) {
     for (const v of this.views) v.group.visible = on;
     this.ball.visible = on && this.film !== null;
+    if (!on) this.life.stop(), this.life.hide();
     this.lines.group.visible = on;
     if (!on) this.tracks.group.visible = false;
     this.abilities.group.visible = on && this.stars;
@@ -129,6 +159,8 @@ export class FilmPlayer {
     const film = this.film;
     if (!film) return;
     this.t = t;
+    this.ball.visible = true;
+    this.abilities.group.visible = this.stars;
     const { log } = film;
     const size = frameSize(log.players.length);
     const f = Math.min(log.frames - 1.001, Math.max(0, t * log.hz));
@@ -192,6 +224,7 @@ export class FilmPlayer {
   }
   dispose() {
     this.lines.clear();
+    this.life.dispose();
     this.stage.remove(this.tracks.group);
     this.tracks.dispose();
     for (const v of this.pool.values()) this.stage.remove(v.group);
