@@ -189,7 +189,7 @@ function Actions({ p, onClose }: { p: Player; onClose: () => void }) {
   );
 }
 
-function Personality({ p, mine }: { p: Player; mine: boolean }) {
+export function Personality({ p, mine }: { p: Player; mine: boolean }) {
   const { c } = useGm();
   const m = moodOf(c, p);
   const [msg, setMsg] = useState("");

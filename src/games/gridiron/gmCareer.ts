@@ -2,6 +2,7 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { mindsForSeason } from "./gmStories";
 import { bothHalftimes } from "./gmHalftime";
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
 import { finishGame, simulateGame, type GameState } from "./gmEngine";
@@ -68,6 +69,7 @@ export function newCareer(o: { seed: number; teamId: number; coachName: string; 
     rules,
   };
   ensureLiving(c);
+  mindsForSeason(c);
   // Free-agent pool.
   const r = rngFor(o.seed, "fa0");
   for (let i = 0; i < 70; i++) {

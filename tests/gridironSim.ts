@@ -11,6 +11,17 @@ import type { SpecialPlan } from "../src/games/gridiron/sim/plan/special";
 import type { PlayPlan } from "../src/games/gridiron/sim/plan/types";
 import type { KickKind, PlayInput, SimPlayer } from "../src/games/gridiron/sim/play/football";
 
+/**
+ * The books hold hundreds of plays, and a real snap takes a second. Everyday runs play every core play and a fifth of the
+ * rest; `BOOK=all` plays everything, and `BOOK=2/6` the second sixth of it.
+ */
+export function sampled<T>(list: readonly T[], extra: (x: T) => boolean): T[] {
+  const want = process.env.BOOK;
+  if (want === "all") return [...list];
+  if (want) { const [k, n] = want.split("/").map(Number); return list.filter((_, i) => i % n === k - 1); }
+  let seen = 0;
+  return list.filter((x) => !extra(x) || seen++ % 5 === 0);
+}
 export const jolt = (): Promise<JoltModule> => loadJolt();
 const L = generateLeague(42);
 const everyone = Object.values(L.players);

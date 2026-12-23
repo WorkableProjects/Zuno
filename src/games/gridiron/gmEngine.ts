@@ -584,8 +584,8 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   const line = offU.players.slice(1, 6);
   const rush = defU.players.filter((_, i) => defU.roles[i] === "DL" || defU.roles[i] === "EDGE");
   const count = (off as OffCall & { plan?: { count?: string } }).plan?.count;
-  const jitter = clamp(1 + (72 - calm(line)) / 45, 0.45, 1.8) * (count === "hard" ? 1.35 : count === "first" ? 0.7 : 1) * (g.pace === "hurry" ? 0.85 : 1);
-  const itch = clamp(1 + (70 - calm(rush)) / 45, 0.45, 1.8) * (count === "hard" ? 2.4 : count === "first" ? 0.5 : 1);
+  const jitter = clamp(1 + (63 - calm(line)) / 45, 0.45, 1.8) * (count === "hard" ? 1.35 : count === "first" ? 0.7 : 1) * (g.pace === "hurry" ? 0.85 : 1);
+  const itch = clamp(1 + (61 - calm(rush)) / 45, 0.45, 1.8) * (count === "hard" ? 2.4 : count === "first" ? 0.5 : 1);
   /** The one who does it: the least aware more often than the rest, always the same man for the same snap. */
   const guilty = (list: Player[]) => list.map((p, i) => ({ p, w: (hashSeed(g.seed, g.plays.length, "flinch", i) / 4294967296) * (130 - p.attrs.awr) })).sort((a, b) => b.w - a.w)[0]?.p.id;
   const pen = rand(g);

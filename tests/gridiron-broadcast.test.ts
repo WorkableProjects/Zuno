@@ -184,7 +184,7 @@ describe("director", () => {
 
   it("puts every moment of the running order on air across a set of games", () => {
     const kinds = new Set<string>();
-    for (const sg of career.schedule.slice(0, 60)) {
+    for (const sg of career.schedule.slice(0, 100)) {
       watch(career, sg, { seed: sg.id * 31, playoff: sg.id % 3 === 0 }, "full", false, (b) => b.items.forEach((i) => kinds.add(i.payload.kind)), (_d, items) => items.forEach((i) => kinds.add(i.payload.kind)));
     }
     for (const k of ["open", "stakes", "keys", "walkout", "toss", "tradition", "player", "drive", "matchup", "rates", "drive-start", "turnovers", "win-prob", "injury", "replay", "quarter", "half-score", "team-stats", "performers", "overtime", "final-player", "standings", "touchdown", "defensive-touchdown", "safety", "interception", "fumble", "field-goal", "missed-field-goal", "downs", "first-down", "sack", "flag", "red-zone", "lead", "takeover"]) expect(kinds, k).toContain(k);
@@ -206,7 +206,7 @@ describe("director", () => {
           if (s.kind === "player") {
             const x = g.stats[s.player.id];
             expect(s.player.line.length).toBeGreaterThan(0);
-            for (const m of s.player.line.matchAll(/(\d+) yds/g)) expect([x.pYds, x.rYds, x.recYds]).toContain(Number(m[1]));
+            for (const m of s.player.line.matchAll(/(-?\d+) yds/g)) expect([x.pYds, x.rYds, x.recYds]).toContain(Number(m[1]));
             const tk = /(\d+) tackle/.exec(s.player.line);
             if (tk) expect(Number(tk[1])).toBe(x.tkl);
           }

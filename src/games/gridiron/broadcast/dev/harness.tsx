@@ -5,6 +5,7 @@
  *   ?game=coach|watch&theme=<id>                            the whole game day screen
  * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
  */
+import { giveMind, type MindId } from "../../gmPersona";
 import { cloneElement, useEffect, useState, type ReactElement } from "react";
 import { GearTab } from "../../shell/GearTab";
 import "../../shell/shell.css";
@@ -69,6 +70,14 @@ if (q.has("wardrobe")) {
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
   root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app" style={{ padding: 16 }}><Again><GearTab p={p} canEdit /></Again></div></Ctx.Provider>);
   window.__ready = true;
+} else if (q.has("who")) {
+  // One player's page: ?who=personality
+  void Promise.all([import("../../shell/PlayerPage"), Promise.resolve()]).then(([{ Personality }]) => {
+    const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && x.persona!.length > 1).sort((a, b) => b.attrs.awr - a.attrs.awr)[0];
+    giveMind(p, "grudge", 9, { team: 4 });
+    root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gx" data-section="club" style={{ overflow: "auto", height: "100vh", display: "block", padding: 20 }}><Again><Personality p={p} mine /></Again></div></Ctx.Provider>);
+    window.__ready = true;
+  });
 } else if (q.has("fx")) {
   // Stills of the drawn effects: ?fx=covers | bursts
   void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes")]).then(([cv, bu, mk, th]) => {
@@ -135,6 +144,8 @@ if (q.has("wardrobe")) {
       if (i && !hit && (kind !== "touchdown" || (i.payload as BugEvent).detail)) hit = { item: i, view, seen };
     };
     const out = watch(career, base, { seed: seed * 977, playoff: !!round, neutral: base.neutral }, "full", false, (b) => take(b.items, b.view, b.to), (_d, items, v, s) => take(items, v, s), theme);
+    // Somebody to tell a story about, whatever teams were asked for.
+    if (kind === "stories") [["grudge", base.home, base.away], ["last-ride", base.away, base.home], ["hot", base.home, base.away]].forEach(([id, team, foe], n) => { const p = Object.values(career.players).filter((x) => x.teamId === team && x.pos === (["QB", "MLB", "WR"] as const)[n]).sort((a, b) => b.attrs.awr - a.attrs.awr)[0]; for (const k in p.attrs) p.attrs[k as "spd"] = Math.max(80, p.attrs[k as "spd"]); giveMind(p, id as MindId, 9, { team: foe as number }); });
     const show = makeShow(career, base, theme, conditions(out.g.weather, 5, week), null);
     const end: Seen = { ...out.view.plays[out.view.plays.length - 1].after!, timeouts: [2, 1], challenges: [2, 2], periodOver: false, phase: "final", quarter: out.g.quarter, clock: 0, score: out.view.score };
     const late: Seen = { ...end, phase: "play", quarter: 4, clock: 120, down: 2, dist: 7, ballOn: 38, poss: 1, score: [20, 17] };

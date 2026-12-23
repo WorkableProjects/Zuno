@@ -43,13 +43,11 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
     if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) out.push(p);
     if (out.length >= count) return out;
   }
-  const pool = rosterOf(g, side, t.id).filter((p) => available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p));
   const prefs = SLOT_POS[slot];
-  pool.sort((a, b) => {
-    const ia = prefs.indexOf(a.pos);
-    const ib = prefs.indexOf(b.pos);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || ovr(b) - ovr(a);
-  });
+  // Best position first, then best man. Rated once each: this runs for every spot on the field.
+  const rated: Array<{ p: Player; at: number; o: number }> = [];
+  for (const p of rosterOf(g, side, t.id)) if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) { const at = prefs.indexOf(p.pos); rated.push({ p, at: at < 0 ? 99 : at, o: ovr(p) }); }
+  const pool = rated.sort((x, y) => x.at - y.at || y.o - x.o).map((x) => x.p);
   for (const p of pool) {
     if (out.length >= count) break;
     out.push(p);

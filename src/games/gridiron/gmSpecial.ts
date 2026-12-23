@@ -14,7 +14,7 @@ export const planOfSpecial = (c: SpecialCall | undefined, use: SpecialUse, onsid
 /** A play from the book travels as its name. Anything changed about it, flipped or aimed by hand, goes along in full. */
 export const callOf = (p: SpecialPlan): SpecialCall => {
   const book = specialById(p.id);
-  return { id: p.id, name: p.name, ...(book && JSON.stringify(book) === JSON.stringify(p) ? {} : { plan: p }) };
+  return { id: p.id, name: p.name, ...(book === p || (book && JSON.stringify(book) === JSON.stringify(p)) ? {} : { plan: p }) };
 };
 
 export interface KickSit {

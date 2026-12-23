@@ -4,8 +4,9 @@ import { fingerprint } from "../src/games/gridiron/sim/log/playlog";
 import type { JoltModule } from "../src/games/gridiron/sim/physics/world";
 import { buildPlan } from "../src/games/gridiron/sim/plan/build";
 import { runPlay, turnLog } from "../src/games/gridiron/sim/play/run";
-import { auditLog, jolt, snap } from "./gridironSim";
+import { auditLog, jolt, sampled, snap } from "./gridironSim";
 
+const BOOK = sampled(OFF_CATALOG, (p) => p.id.startsWith("bk-"));
 let J: JoltModule;
 beforeAll(async () => {
   J = await jolt();
@@ -14,7 +15,7 @@ beforeAll(async () => {
 describe("a full snap", () => {
   it("every catalogue play can be snapped, played and whistled dead with the ball accounted for", () => {
     const broken: string[] = [];
-    OFF_CATALOG.forEach((p, i) => {
+    BOOK.forEach((p, i) => {
       const inp = snap(buildPlan({ ...p.call, side: i % 2 ? 1 : -1 }), DEF_CATALOG[(i * 5) % DEF_CATALOG.length].call, i + 1, { ballY: [23.58, 26.67, 29.75][i % 3] });
       const { log, result } = runPlay(J, inp, 0.3);
       expect(result.facts.stuck, p.id).toBe(false);
@@ -30,7 +31,7 @@ describe("a full snap", () => {
   }, 400_000);
   it("the back gets the ball in stride on every run, from every formation and to both sides", () => {
     const slow: string[] = [];
-    for (const p of OFF_CATALOG.filter((x) => x.call.type === "run" && !["Sneak", "Draw", "QB Draw", "Read Keep", "Speed Option"].includes(x.call.concept))) // on the options he may keep it
+    for (const p of BOOK.filter((x) => x.call.type === "run" && !["Sneak", "Draw", "QB Draw", "Read Keep", "Speed Option"].includes(x.call.concept))) // on the options he may keep it
       for (const side of [1, -1] as const) {
       const plan = buildPlan({ ...p.call, side });
       const { log } = runPlay(J, snap(plan, DEF_CATALOG[0].call, side + 5), 0);

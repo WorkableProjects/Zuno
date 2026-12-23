@@ -276,8 +276,10 @@ const BLOCKS: Array<[string, string, string, Edit]> = [
 for (const [id, name, what, edit] of BLOCKS) add("fgblock", id, name, what, 0.4, change(BLOCK, edit));
 
 export const SPECIAL_BOOK: readonly SpecialDef[] = book;
-export const bookFor = (use: SpecialUse): SpecialDef[] => book.filter((d) => d.plan.use === use);
-export const specialById = (id: string): SpecialPlan | undefined => book.find((d) => d.plan.id === id)?.plan;
+const byUse = new Map<SpecialUse, SpecialDef[]>();
+const byId = new Map(book.map((d) => [d.plan.id, d.plan]));
+export const bookFor = (use: SpecialUse): SpecialDef[] => { let l = byUse.get(use); if (!l) byUse.set(use, (l = book.filter((d) => d.plan.use === use))); return l; };
+export const specialById = (id: string): SpecialPlan | undefined => byId.get(id);
 export const standard = (use: SpecialUse, onside = false): SpecialPlan => specialById(onside ? (use === "kickoff" ? "st-kickoff-onside" : "st-kickret-hands") : bookFor(use)[0].plan.id)!;
 
 // ---------------------------------------------------------------------------
