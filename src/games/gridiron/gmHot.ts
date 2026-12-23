@@ -9,12 +9,23 @@ export function snapStats(rec: PlayRecord, played: Played): Array<[number, Takeo
   const o = rec.spec.outcome;
   const f = played.result.facts;
   const out: Array<[number, TakeoverStat]> = [];
-  if (rec.spec.special || o.kind === "penalty") return out;
   const id = (i: number | undefined): number => (i === undefined || i < 0 ? -1 : i < 11 ? rec.spec.offPlayers[i]?.id ?? -1 : rec.spec.defPlayers[i - 11]?.id ?? -1);
   const d = (i: number | undefined) => (i === undefined ? -1 : id(i + 11));
   const add = (who: number, stat: TakeoverStat) => {
     if (who >= 0) out.push([who, stat]);
   };
+  if (o.kind === "penalty") return out;
+  if (rec.spec.special) {
+    // A kick belongs to the man who hits it and the man who snaps it.
+    const k = f.kick;
+    if (!k || rec.spec.special === "onside") return out;
+    const punt = rec.spec.special === "punt";
+    if (rec.spec.special === "kickoff" && k.blocked < 0) return out;
+    const net = k.yards - Math.max(0, k.returner >= 0 && !k.fair ? k.land - f.spot : 0);
+    const good = k.good ?? (punt && k.blocked < 0 && !k.touchback && (net >= 40 || k.land >= 85));
+    for (const who of [id(0), id(3)]) add(who, good ? "goodKick" : "badKick");
+    return out;
+  }
   const passer = id(o.passerIdx ?? 0);
   if (o.kind === "complete") {
     add(passer, "completionStreak");
@@ -22,6 +33,7 @@ export function snapStats(rec: PlayRecord, played: Played): Array<[number, Takeo
     if (o.yards >= 15) add(id(o.targetIdx), "catch15");
     add(d(o.defenderIdx), "catchAllowed");
   } else if (o.kind === "incomplete") {
+    add(d(o.defenderIdx), "coverStop");
     if (o.dropped) add(id(o.targetIdx), "drop");
     if (o.deflected) add(d(o.defenderIdx), "passBreakup");
   } else if (o.kind === "interception") {
@@ -34,11 +46,18 @@ export function snapStats(rec: PlayRecord, played: Played): Array<[number, Takeo
     const beat = played.log.events.filter((e) => e.kind === "shed" && o.defenderIdx !== undefined && e.who === o.defenderIdx + 11).pop();
     add(id(beat?.by), "sackAllowed");
   } else if (o.kind === "run") {
-    if (o.yards >= 10) add(id(o.carrierIdx), "run10");
-    if (o.yards <= 0) add(id(o.carrierIdx), "stuffed");
+    const blockers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((i) => i !== o.carrierIdx);
+    if (o.yards >= 10) {
+      add(id(o.carrierIdx), "run10");
+      for (const i of blockers) add(id(i), "leadRun");
+    }
+    if (o.yards <= 0) for (const i of [o.carrierIdx, ...blockers.slice(5)]) add(id(i), "stuffed");
+    if (o.yards <= 3) add(d(o.tacklerIdx), "runStop");
     if (o.yards < 0) add(d(o.tacklerIdx), "tackleForLoss");
   } else if (o.kind === "fumble") add(id(o.carrierIdx ?? o.targetIdx), "fumble");
+  if (o.kind === "scramble" && o.yards >= 10) add(id(o.carrierIdx), "run10");
   const near = played.log.events.find((e) => e.kind === "pressure");
+  if (!near && ["complete", "incomplete", "interception"].includes(o.kind)) for (const i of [1, 2, 3, 4, 5]) add(id(i), "cleanPocket");
   if (near && o.kind !== "sack") add(id(near.by), "pressure");
   if (f.brokenTackles > 0 && f.carrier >= 0 && f.carrier < 11) {
     add(id(f.carrier), "brokenTackle");

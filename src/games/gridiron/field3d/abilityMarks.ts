@@ -67,20 +67,21 @@ void main() {
 const BADGE_V = /* glsl */ `
 attribute vec4 at; // x, y, z, fade
 attribute vec4 tint; // colour, cell
-varying vec2 vUv2; varying vec4 vTint; varying float vFade;
+varying vec2 vUv2; varying vec4 vTint; varying float vFade; varying float vLevel;
 uniform float uDir;
 void main() {
   // Flat on the grass, upright for whoever is looking from behind the offense.
-  vUv2 = position.xy; vTint = tint; vFade = at.w;
+  vUv2 = position.xy; vTint = tint; vFade = at.w; vLevel = at.y;
   gl_Position = projectionMatrix * viewMatrix * vec4(at.x + position.y * .62 * uDir, .04, at.z + position.x * .62 * uDir, 1.);
 }`;
 const BADGE_F = /* glsl */ `
 uniform sampler2D uArt; uniform float uTime;
-varying vec2 vUv2; varying vec4 vTint; varying float vFade;
+varying vec2 vUv2; varying vec4 vTint; varying float vFade; varying float vLevel;
 void main() {
   vec2 p = vUv2;
-  // A shield cut like a home plate, point down.
-  float d = max(abs(p.x) - .72, max(p.y - .72, -p.y * .82 + abs(p.x) * .62 - .74));
+  // A hexagon for a takeover, a square for an ability: told apart by shape as well as colour.
+  vec2 q = abs(p);
+  float d = vLevel > 1.5 ? max(q.x * .866 + q.y * .5, q.y) - .8 : max(q.x, q.y) - .74;
   float w = max(fwidth(d), .004);
   float body = clamp(.5 - d / w, 0., 1.), edge = clamp(.5 - (abs(d + .07) - .06) / w, 0., 1.) * body;
   float art = texture2D(uArt, vec2((vTint.w + .5 + p.x * .62) / ${BADGES.length}., .5 + (p.y - .06) * .62)).a;
@@ -151,7 +152,7 @@ export class AbilityMarks {
       const p = where(i);
       this.ringAt.setXYZW(n, p?.x ?? 0, p?.z ?? 0, star.level, p ? 1 : 0);
       // Beside his heels, clear of the letter a receiver has behind him.
-      this.badgeAt.setXYZW(n, p ? p.x - dir * 0.95 : 0, 0, p ? p.z + dir * 0.95 : 0, p ? 1 : 0);
+      this.badgeAt.setXYZW(n, p ? p.x - dir * 0.95 : 0, star.level, p ? p.z + dir * 0.95 : 0, p ? 1 : 0);
     });
     this.ringAt.needsUpdate = this.badgeAt.needsUpdate = true;
   }

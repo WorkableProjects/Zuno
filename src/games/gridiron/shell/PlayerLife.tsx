@@ -3,15 +3,16 @@ import { useState } from "react";
 import type { Player } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { abilitiesOf, doPlayerAction, goalText, holdoutAsk, isHoldout, playerActions, wantsTrade, wearOf } from "./living";
+import { AbilityIcon } from "./AbilityIcon";
 import { Bar, Btn, Flag, useShell, type Tone } from "./parts";
 import { cash } from "./selectors";
 import { useGm } from "../screens/ui";
 
-/** Ability marks: gold for a takeover, white for an ability, outline for a trait. Each names itself and its number. */
+/** Ability marks: a burning gold hexagon for a takeover, a blue square for an ability, outline for a trait. Each names itself and its number. */
 export function Badges({ p, max = 3, names }: { p: Player; max?: number; names?: boolean }) {
   const list = abilitiesOf(p).filter((a) => names || a.tier !== "trait").slice(0, max);
   if (!list.length) return null;
-  return <span className="gx-abs">{list.map((a) => <span key={a.id} className={`gx-ab is-${a.tier}`} title={`${a.name}. ${a.text}`}><i aria-hidden="true">{a.name.slice(0, 1)}</i><span className={names ? "" : "sr-only"}>{a.name}</span></span>)}</span>;
+  return <span className="gx-abs">{list.map((a) => <span key={a.id} className={`gx-ab is-${a.tier}`} title={`${a.name}. ${a.text}`}><AbilityIcon id={a.id} size={names ? 24 : 21} /><span className={names ? "" : "sr-only"}>{a.name}</span></span>)}</span>;
 }
 
 export const wearTone = (v: number): Tone => (v >= 70 ? "bad" : v >= 45 ? "warn" : "good");

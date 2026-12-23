@@ -10,7 +10,9 @@ import { teamPlayers } from "../gmLeague";
 import { heightOf, weightOf } from "../gmPhysique";
 import { ARCHETYPES, emptyStats, fullName, ovr } from "../gmPlayers";
 import { validateRules } from "../gmRules";
-import { abilitiesFor } from "../sim/abilities/defs";
+import { AbilityCard } from "./AbilityCard";
+import { viewOf } from "./living";
+import { abilitiesFor, abilityOf } from "../sim/abilities/defs";
 import { ATTR_LABELS, COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type Career, type Coach, type Pos, type StaffRole, type StatLine, type Team } from "../gmTypes";
 import { readRoster, writeRoster, type RosterPlan } from "../gmRosterFile";
 import { useGm } from "../screens/ui";
@@ -203,8 +205,10 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy: () => voi
         </Grid>
         <h3>Personality</h3>
         <Row>{PERSONAS.map((x) => <Check key={x} label={x} on={!!p.persona?.includes(x)} onSet={() => set({ persona: toggle(p.persona ?? [], x) })} />)}</Row>
-        <h3>Abilities</h3>
-        <Row>{[...abilitiesFor(p.pos, "ability"), ...abilitiesFor(p.pos, "takeover")].map((a) => <Check key={a.id} label={a.name} on={have.includes(a.id)} onSet={() => set({ abilities: toggle(have, a.id) })} />)}</Row>
+        <section className="ab-set is-takeovers"><h3 className="ab-h">Takeover<small>One at most. Earned during a game.</small></h3>
+          <div className="ab-grid">{abilitiesFor(p.pos, "takeover").map((a) => <AbilityCard key={a.id} a={viewOf(a)} on={have.includes(a.id)} onPick={() => set({ abilities: have.includes(a.id) ? have.filter((x) => x !== a.id) : [...have.filter((x) => abilityOf(x)?.tier !== "takeover"), a.id] })} />)}</div></section>
+        <section className="ab-set is-abilities"><h3 className="ab-h">Abilities<small>{have.filter((x) => abilityOf(x)?.tier === "ability").length} chosen of {abilitiesFor(p.pos, "ability").length}</small></h3>
+          <div className="ab-grid">{abilitiesFor(p.pos, "ability").map((a) => <AbilityCard key={a.id} a={viewOf(a)} on={have.includes(a.id)} onPick={() => set({ abilities: toggle(have, a.id) })} />)}</div></section>
       </Slab>
       <ContractForm key={JSON.stringify(p.contract)} c={c} apply={apply} id={id} />
       <InjuryForm key={JSON.stringify(p.injury)} c={c} apply={apply} id={id} />
