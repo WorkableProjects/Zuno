@@ -75,7 +75,7 @@ export const abilitySlots = (p: Player) => ({ used: abilitiesOf(p).filter((a) =>
 export function growthOf(c: Career, p: Player): Growth | undefined {
   if (p.teamId !== c.userTeam) return undefined;
   const g = growthNow(c, p);
-  const options = g.options.map((o) => ({ key: o.attr, label: o.label, from: o.value, to: Math.min(99, o.value + 1), cost: o.cost, blocked: o.blocked?.replace(/\.$/, "") }));
+  const options = g.options.map((o) => ({ key: o.attr, label: o.label, from: o.value, to: o.value + 1, cost: o.cost, blocked: o.blocked?.replace(/\.$/, "") }));
   return { points: g.points, overall: g.overall, potential: g.potential, options, usable: g.points > 0 && options.some((o) => !o.blocked) };
 }
 export const spendGrowth = (c: Career, p: Player, key: AttrKey): ActionResult => spendNow(c, p.id, key);

@@ -1,4 +1,5 @@
 /** Who is on the field for a call, and how good they are right now (fatigue, home field, scheme fit, coaching). */
+import { felt } from "../abilities/beyond";
 import { SLOT_POS } from "../../gmLeague";
 import { ovr, schemeFit } from "../../gmPlayers";
 import type { AttrKey, DefPackage, DepthSlot, Personnel, Player, Team } from "../../gmTypes";
@@ -141,7 +142,7 @@ function lift(g: LineupGame, p: Player, side: Side, bonus = cacheOf(g).bonus): n
 const tired = (g: LineupGame, p: Player) => Math.min(6, (g.fatigue[p.id] ?? 0) * 0.12);
 
 /** Effective attribute: fatigue, home field, scheme fit and coaching. */
-export const rate = (g: LineupGame, p: Player | undefined, key: AttrKey, side: Side): number => (p ? p.attrs[key] + lift(g, p, side) : 40);
+export const rate = (g: LineupGame, p: Player | undefined, key: AttrKey, side: Side): number => (p ? felt(p.attrs[key]) + lift(g, p, side) : 40);
 
 const lifts = (g: LineupGame, u: Unit, side: Side, rested: boolean): number[] => {
   const { bonus } = cacheOf(g);
@@ -168,7 +169,19 @@ export function defRatingsOf(g: LineupGame, side: Side, pkg: DefPackage, rested 
   if (rested) ratings.set(key, { at: 0, def: r });
   return r;
 }
-const attrsOf = (p: Player) => p.attrs;
+const lifted = new WeakMap<object, { of: string; out: Player["attrs"] }>();
+const attrsOf = (p: Player): Player["attrs"] => {
+  let over = "";
+  for (const k in p.attrs) if (p.attrs[k as AttrKey] > 99) over += k + p.attrs[k as AttrKey];
+  if (!over) return p.attrs;
+  const all = JSON.stringify(p.attrs);
+  const hit = lifted.get(p);
+  if (hit?.of === all) return hit.out;
+  const out = { ...p.attrs };
+  for (const k in out) out[k as AttrKey] = felt(out[k as AttrKey]);
+  lifted.set(p, { of: all, out });
+  return out;
+};
 /** The engine's own reading of both elevens for a snap, tired legs included. Read again every few plays, since fatigue builds slowly. */
 export function onField(g: LineupGame & { plays: unknown[] }, side: Side, per: Personnel, pkg: DefPackage): { off: OffRatings; def: DefRatings } {
   const r = cacheOf(g).ratings;

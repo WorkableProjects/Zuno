@@ -1,4 +1,5 @@
 /** A player's page. It grows out of whatever was pressed to open it. */
+import { beyondText } from "../sim/abilities/beyond";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Play as PlayIcon, X } from "lucide-react";
 import { cutPlayer, franchiseTag, fullStats, hurtOf, OFFSEASON, playThrough, promotePs, restructure, severityOf, SEVERITY_LABEL, tagValue, toggleIR } from "../gmCareer";
@@ -119,7 +120,8 @@ function Overview({ p, mine, onClose }: { p: Player; mine: boolean; onClose: () 
       </div>
       <Slab className="gx-pp-core" title="Core ratings">
         <ul className="gx-attrs">{keys.map((k) => <li key={k} className={main.includes(k) ? "is-main" : ""}><span>{ATTR_LABELS[k]}</span><Bar value={p.attrs[k]} tone={p.attrs[k] >= 85 ? "good" : "team"} /><b>{p.attrs[k]}</b></li>)}</ul>
-        <p className="gx-dim">Ratings in bold count toward his overall.</p>
+        <p className="gx-dim">Ratings in bold count toward his overall. There is no limit past 99, and every point there is worth far more.</p>
+        {keys.some((k) => beyondText(k, p.attrs[k])) && <ul className="gx-beyond">{keys.map((k) => { const t = beyondText(k, p.attrs[k]); return t && <li key={k}><b>{ATTR_LABELS[k]} {p.attrs[k]}</b><span>{t}</span></li>; })}</ul>}
         {abilitiesOf(p).length > 0 && <ul className="gx-ablines">{abilitiesOf(p).map((a) => <li key={a.id} className={`is-${a.tier}`}><AbilityIcon id={a.id} size={34} /><span><b>{a.name}</b>{a.text}</span></li>)}</ul>}
       </Slab>
       <div className="gx-pp-right">

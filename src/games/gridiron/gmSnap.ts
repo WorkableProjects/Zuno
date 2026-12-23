@@ -8,6 +8,7 @@ import { buildUp, dayOf, gustAt } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
 import type { GameState, PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
+import { beyond } from "./sim/abilities/beyond";
 import { effectsFor, type Situation } from "./sim/abilities/effects";
 import { rate } from "./sim/fast/lineups";
 import { buildDefense, buildPlan, readOptions, fitToField } from "./sim/plan/build";
@@ -94,7 +95,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     const fatigue = g.fatigue[id] ?? 0;
     const r = {} as Record<RatingKey, number>;
     for (const k of KEYS) r[k] = rate(g, p, k, s);
-    const fx = effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null);
+    const fx = beyond(p?.attrs ?? {}, effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null));
     return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, tired: Math.min(1, (fatigue * fx.fatigue) / 75) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));

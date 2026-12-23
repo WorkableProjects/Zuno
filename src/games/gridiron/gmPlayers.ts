@@ -100,7 +100,8 @@ export function overall(pos: Pos, a: Attrs): number {
     sum += a[k as AttrKey] * weight;
     tw += weight;
   }
-  return Math.round(clamp(sum / tw, 1, 99));
+  // Ratings have no ceiling, so neither does the overall.
+  return Math.round(Math.max(1, sum / tw));
 }
 
 /** 5.0: a player carrying an injury he is playing through (hurtPenalty > 0) rates lower by that many points. */

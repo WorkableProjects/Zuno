@@ -158,6 +158,12 @@
 .gx-rate { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 5px; border-radius: 2px; font-weight: 750; font-size: 15px; line-height: 1; font-stretch: 118%; font-variant-numeric: tabular-nums; color: var(--ink); background: #c99263; }
 .gx-rate.is-silver { background: #c9d2cd; } .gx-rate.is-gold { background: #f3c94b; }
 .gx-rate.is-low { background: #59625d; color: var(--tx); }
+/* Past 99: molten, and it moves. */
+.gx-rate.is-beyond { color: #2a0f00; background: linear-gradient(100deg, #ff7a1a, #ffe07a 35%, #ff9d2e 60%, #ffe9a8); background-size: 240% 100%; box-shadow: 0 0 0 1px #ffd76a, 0 0 14px rgba(255, 150, 40, 0.55); animation: gx-beyond 3.6s linear infinite; }
+.gx-bar.is-beyond > i { background: linear-gradient(100deg, #ff7a1a, #ffe07a 40%, #ff9d2e 70%, #ffe9a8); background-size: 240% 100%; animation: gx-beyond 3.6s linear infinite; }
+.gx-beyond { display: grid; gap: 6px; margin-top: 10px; } .gx-beyond li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; background: rgba(255, 150, 40, 0.14); } .gx-beyond b { color: #ffd76a; }
+@keyframes gx-beyond { to { background-position: -240% 0; } }
+@media (prefers-reduced-motion: reduce) { .gx-rate.is-beyond, .gx-bar.is-beyond > i { animation: none; } }
 .gx-rate.is-big { min-width: 54px; height: 40px; font-size: 26px; }
 .gx-flag { display: inline-flex; align-items: center; gap: calc(5px * var(--k)); font-size: max(13px, calc(13px * var(--k))); font-weight: 600; line-height: 1.25; }
 .gx-flag svg { flex: none; }

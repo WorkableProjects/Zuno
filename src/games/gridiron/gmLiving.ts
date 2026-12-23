@@ -249,7 +249,8 @@ export interface Growth {
   options: GrowthOption[];
 }
 
-const growthCost = (value: number) => (value >= 85 ? 2 : 1);
+/** Past 99 there is no ceiling, only a price: 5 points for the first one, and 3 more for each after it. */
+const growthCost = (value: number) => (value >= 99 ? 5 + 3 * (value - 99) : value >= 85 ? 2 : 1);
 
 /** A player's unspent growth points and the ratings they can raise. Only ratings that matter for his position are offered. */
 export function growthOf(_c: Career, p: Player): Growth {
@@ -259,7 +260,7 @@ export function growthOf(_c: Career, p: Player): Growth {
     const value = p.attrs[attr];
     const cost = growthCost(value);
     const after = overall(p.pos, { ...p.attrs, [attr]: value + 1 });
-    const blocked = value >= 99 ? "Already at 99." : rating >= p.pot || after > p.pot ? "He has reached his potential." : points < cost ? "Not enough points." : undefined;
+    const blocked = value < 99 && (rating >= p.pot || after > p.pot) ? "He has reached his potential." : points < cost ? "Not enough points." : undefined;
     return { attr, label: ATTR_LABELS[attr], value, cost, blocked };
   });
   return { points, overall: rating, potential: p.pot, options };
@@ -274,6 +275,7 @@ export function spendGrowth(c: Career, playerId: number, attr: AttrKey): ActionR
   if (o.blocked) return { ok: false, message: o.blocked };
   p.attrs[attr]++;
   p.growth = (p.growth ?? 0) - o.cost;
+  p.pot = Math.max(p.pot, overall(p.pos, p.attrs));
   return { ok: true, message: `${fullName(p)}: ${o.label} is now ${p.attrs[attr]}.` };
 }
 
@@ -282,10 +284,10 @@ export function autoSpendGrowth(p: Player) {
   const weights = OVR_WEIGHTS[p.pos];
   const keys = (Object.keys(weights) as AttrKey[]).sort((a, b) => weights[b]! - weights[a]!);
   let turn = 0;
-  for (let guard = 0; guard < 60 && (p.growth ?? 0) > 0 && overall(p.pos, p.attrs) < p.pot; guard++) {
+  for (let guard = 0; guard < 60 && (p.growth ?? 0) > 0 && (overall(p.pos, p.attrs) < p.pot || keys.some((k) => p.attrs[k] >= 99)); guard++) {
     const k = keys[turn++ % keys.length];
     const cost = growthCost(p.attrs[k]);
-    if (p.attrs[k] >= 99 || (p.growth ?? 0) < cost || overall(p.pos, { ...p.attrs, [k]: p.attrs[k] + 1 }) > p.pot) continue;
+    if ((p.growth ?? 0) < cost || (p.attrs[k] < 99 && overall(p.pos, { ...p.attrs, [k]: p.attrs[k] + 1 }) > p.pot)) continue;
     p.attrs[k]++;
     p.growth! -= cost;
   }

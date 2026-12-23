@@ -123,7 +123,7 @@ export type EditResult = { ok: true; career: Career; message: string; notes: str
 
 type Range = readonly [number, number];
 export const LIMITS = {
-  rating: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 30] as Range, age: [18, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
+  rating: [1, 1_000_000] as Range, trait: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 9999] as Range, age: [18, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
   capHit: [0, 150] as Range, weeks: [1, 52] as Range, cap: [50, 2000] as Range, deadCap: [0, 500] as Range, relief: [-500, 1000] as Range, scoutPoints: [0, 9999] as Range,
   coachRating: [40, 99] as Range, coachDev: [0, 5] as Range, coachSalary: [0, 50] as Range, coachAge: [25, 90] as Range, score: [0, 99] as Range,
   contractYears: 7, name: 24, text: 60,
@@ -206,13 +206,13 @@ function own(d: Draft, id: unknown): Player {
 /** His ratings when healthy. A player who is playing hurt carries lowered ones until he heals. */
 export function healthyAttrs(p: Player): Attrs {
   const h = hurtOf(p), out = { ...p.attrs };
-  if (h) for (const k in h.delta) out[k as AttrKey] = clamp(out[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  if (h) for (const k in h.delta) out[k as AttrKey] = clamp(out[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, Infinity);
   return out;
 }
 function writeAttrs(p: Player, next: Attrs) {
   const h = hurtOf(p);
   for (const k of ATTRS) {
-    p.attrs[k] = h ? clamp(next[k] - h.penalty, 1, 99) : next[k];
+    p.attrs[k] = h ? Math.max(1, next[k] - h.penalty) : next[k];
     if (h) h.delta[k] = next[k] - p.attrs[k];
   }
 }
@@ -224,7 +224,7 @@ export function attrsForOverall(pos: Pos, attrs: Attrs, target: number): Attrs {
     const now = overall(pos, out);
     if (now === target) break;
     // One point on every rating moves the average by a point at most, so the target is never jumped over.
-    for (const k of keys) out[k] = clamp(out[k] + (now < target ? 1 : -1), 1, 99);
+    for (const k of keys) out[k] = Math.min(target > 99 ? Infinity : Math.max(99, out[k]), Math.max(1, out[k] + (target - now)));
   }
   return out;
 }
@@ -264,7 +264,7 @@ function setPlayer(d: Draft, p: Player, x: PlayerPatch) {
     for (const k of Object.keys(x.attrs) as AttrKey[]) next[k] = num(d, x.attrs[k], LIMITS.rating, ATTR_LABELS[k]);
     writeAttrs(p, next);
   }
-  for (const [k, label] of [["pot", "Potential"], ["injProne", "Injury proneness"], ["clutch", "Clutch"], ["work", "Work ethic"]] as const) if (x[k] !== undefined) p[k] = num(d, x[k], LIMITS.rating, label);
+  for (const [k, label] of [["pot", "Potential"], ["injProne", "Injury proneness"], ["clutch", "Clutch"], ["work", "Work ethic"]] as const) if (x[k] !== undefined) p[k] = num(d, x[k], k === "pot" ? LIMITS.rating : LIMITS.trait, label);
   for (const [k, label] of [["morale", "Morale"], ["fatigue", "Fatigue"], ["wear", "Wear"]] as const) if (x[k] !== undefined) p[k] = num(d, x[k], LIMITS.share, label);
   if (x.growth !== undefined) p.growth = num(d, x.growth, LIMITS.growth, "Growth points");
   if (x.dev !== undefined) p.dev = one(x.dev, DEV_TRAITS, "Development");
@@ -333,7 +333,7 @@ function setContract(d: Draft, p: Player, spec: ContractSpec) {
 function clearHurt(p: Player) {
   const h = hurtOf(p);
   if (!h) return;
-  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, 99);
+  for (const k in h.delta) p.attrs[k as AttrKey] = clamp(p.attrs[k as AttrKey] + (h.delta[k as AttrKey] ?? 0), 1, Infinity);
   (p as Player & { hurt?: null }).hurt = null;
 }
 
