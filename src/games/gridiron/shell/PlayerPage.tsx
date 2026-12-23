@@ -11,13 +11,14 @@ import { MS, play, reducedMotion } from "./motion";
 import { Ask, Bar, Btn, Club, Delta, Empty, Flag, Mark, Portrait, Ring, Roll, Scroller, Slab, toneOf, useKeys, useHints, useShell } from "./parts";
 import { cash, isStarter, moraleWord, plural, skillGroups, slotOf } from "./selectors";
 import { Highlight } from "./BoxScore";
+import { GearTab } from "./GearTab";
 import { GrowthPanel } from "./Roster";
 import { Talks } from "./Talks";
 import { teamVars } from "./theme";
 import { useGm } from "../screens/ui";
 
-type Tab = "overview" | "personality" | "growth" | "abilities" | "stats";
-const TABS: Array<[Tab, string]> = [["overview", "Overview"], ["personality", "Personality"], ["growth", "Growth"], ["abilities", "Abilities"], ["stats", "Stats and film"]];
+type Tab = "overview" | "personality" | "growth" | "abilities" | "gear" | "stats";
+const TABS: Array<[Tab, string]> = [["overview", "Overview"], ["personality", "Personality"], ["growth", "Growth"], ["abilities", "Abilities"], ["gear", "Gear"], ["stats", "Stats and film"]];
 
 export function PlayerPage({ id, onClose }: { id: number; onClose: () => void }) {
   const { c } = useGm();
@@ -54,7 +55,7 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
     setTab(t);
     requestAnimationFrame(() => play(body.current, { opacity: 0, transform: `translateX(${d * 34}px)` }, { opacity: 1, transform: "none" }, { ms: 220 }));
   };
-  useHints([["1-5", "Page tabs"]]);
+  useHints([["1-6", "Page tabs"]]);
   useKeys((e) => { const t = TABS[Number(e.key) - 1]; if (t) { e.preventDefault(); go(t[0]); } });
 
   const feel = moodOf(c, p);
@@ -87,6 +88,7 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
         {tab === "personality" && <Personality p={p} mine={mine} />}
         {tab === "growth" && <GrowthTab p={p} mine={mine} />}
         {tab === "abilities" && <Abilities p={p} />}
+        {tab === "gear" && <GearTab p={p} canEdit={mine || !!c.god?.on} />}
         {tab === "stats" && <Stats p={p} />}
       </div>
     </div>

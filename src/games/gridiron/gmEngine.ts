@@ -1393,7 +1393,7 @@ function specialCalls(g: GameState, k: 0 | 1, use: "punt" | "fg" | "pat" | "kick
 /** Where a kick stands, for the staff on `side`. */
 export function kickSit(g: GameState, k: 0 | 1, side: 0 | 1, onside = false): KickSit {
   const free = g.phase === "kickoff";
-  return { down: g.down, dist: free ? 10 : g.dist, ballOn: free ? g.rules.kickoffSpot : g.ballOn, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other(side)], aggression: teamOf(g, side).plan.aggression, onside, fakes: !g.ot?.college && k === side };
+  return { down: g.down, dist: free ? 10 : g.dist, ballOn: free ? g.rules.kickoffSpot : g.ballOn, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other(side)], aggression: teamOf(g, side).plan.aggression, onside, fakes: !g.ot?.college && k === side, shown: g.plays.filter((r) => r.poss === k && r.spec.fake).length };
 }
 /** They never meant to kick it. From here it is an ordinary snap by the men who were on for the kick. */
 function fakeKick(g: GameState, use: "punt" | "fg", kick: SpecialPlan, ret: SpecialPlan, why: string | undefined, forced?: PlayResult): PlayRecord {
@@ -1563,7 +1563,7 @@ function punt(g: GameState, why: string | undefined, input: StepInput): PlayReco
     const by = g.players[ctx.defIds[1 + Math.floor(rand(g) * 6)]];
     dist = 0;
     recvBall = clamp(100 - g.ballOn + 8 + Math.floor(rand(g) * 5) + (rand(g) < 0.2 ? 100 : 0), 1, 100);
-    out = { kind: "punt", yards: 0, kickDistance: 0, returnYards: 0, touchdown: recvBall >= 100 || undefined };
+    out = { kind: "punt", yards: 0, kickDistance: 0, returnYards: recvBall - (100 - g.ballOn), touchdown: recvBall >= 100 || undefined };
     text = `${p ? shortName(p) : "The"} punt BLOCKED by ${shortName(by)}${recvBall >= 100 ? ", returned for a TOUCHDOWN" : ""}`;
   } else if (land >= 100) {
     if (rand(g) < 0.25 && g.ballOn > 50) {

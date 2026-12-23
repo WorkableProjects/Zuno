@@ -134,6 +134,8 @@ export interface Player {
   wear?: number;
   /** 6.0: development points waiting to be spent. */
   growth?: number;
+  /** Pieces of equipment his coach chose for him. Everything else he picks himself: see gmGear. */
+  gear?: Partial<import("./gmGear").Gear>;
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";

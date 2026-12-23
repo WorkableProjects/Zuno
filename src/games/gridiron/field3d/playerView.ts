@@ -12,6 +12,8 @@ import { LB } from "../sim/physics/units";
 import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import type { StadiumTeam } from "./look";
+import type { Wear } from "../gmGear";
+import { addOns, paintMan, visorGeometry, visorMaterial, wearFor, Z, zoneOf } from "./gear3d";
 
 const BONE_PART: Record<string, number> = {
   Hips: P.pelvis, Spine: P.spine, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.chest, RightShoulder: P.chest, Neck: P.head, Head: P.head,
@@ -26,12 +28,15 @@ export interface TeamLook {
   helmet: string;
   stripe: string;
   number: string;
+  /** The club's own two colours, for gear. */
+  colors?: [string, string];
+  away?: boolean;
   /** Whose logo goes on the helmet. */
   crest?: StadiumTeam;
 }
 
 /** The model's own colours (linear), and which part of the uniform each one is. */
-const SOURCE: Array<[Exclude<keyof TeamLook, "crest">, number, number, number]> = [
+const SOURCE: Array<[Exclude<keyof TeamLook, "crest" | "colors" | "away">, number, number, number]> = [
   ["jersey", 0.061, 0.141, 0.323], ["pants", 0.072, 0.168, 0.386], ["stripe", 0.491, 0.034, 0.051],
 ];
 /** On the helmet mesh, the grey is the shell. The same grey on the feet is just the sole. */
@@ -109,6 +114,7 @@ function handOf(s: 1 | -1, hand: number, first: number, skin: THREE.Color): THRE
   g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => skin.toArray()).flat(), 3));
   g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(bone, 4));
   g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4));
+  g.setAttribute("zone", new THREE.Float32BufferAttribute(new Float32Array(n).fill(s > 0 ? Z.handL : Z.handR), 1));
   return g;
 }
 /** The body without its mittens. Hands come back as a list to add. */
@@ -139,8 +145,37 @@ function withHands(g: THREE.BufferGeometry, names: string[]): THREE.BufferGeomet
 }
 
 /** The model comes as body, helmet, shirt, trousers and shoes on one skeleton. One mesh draws five times faster. */
-const whole = new Map<string, THREE.BufferGeometry>();
-function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.BufferGeometry {
+interface Dressed { geo: THREE.BufferGeometry; zones: Uint8Array }
+const whole = new Map<string, Dressed>();
+/** Marks every triangle with what it is, going by the model's own colours. */
+function zoned(m: THREE.SkinnedMesh): Float32Array {
+  const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry;
+  const [ink, at, weight] = [g.getAttribute("color"), g.getAttribute("skinIndex"), g.getAttribute("skinWeight")];
+  const out = new Float32Array(ink.count);
+  const c = new THREE.Vector3();
+  for (let v = 0; v < ink.count; v++) {
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (weight.getComponent(v, k) > weight.getComponent(v, best)) best = k;
+    out[v] = v % 3 ? out[v - (v % 3)] : zoneOf(m.name, m.skeleton.bones[at.getComponent(v, best)].name, c.set(ink.getX(v), ink.getY(v), ink.getZ(v)));
+  }
+  return out;
+}
+/** Without the model's facemask: everyone brings his own. */
+function maskless(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const zone = g.getAttribute("zone");
+  const keep: number[] = [];
+  for (let v = 0; v < zone.count; v++) if (zone.getX(v) !== Z.mask) keep.push(v);
+  if (keep.length === zone.count) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const n = a.itemSize;
+    const data = name === "skinIndex" ? new Uint16Array(keep.length * n) : new Float32Array(keep.length * n);
+    keep.forEach((v, i) => { for (let k = 0; k < n; k++) data[i * n + k] = a.getComponent(v, k); });
+    out.setAttribute(name, new THREE.BufferAttribute(data, n));
+  }
+  return out;
+}
+function dressed(rig: THREE.Object3D, look: TeamLook, key: string): Dressed {
   const id = `${rig.uuid}-${key}`;
   const seen = whole.get(id);
   if (seen) return seen;
@@ -150,7 +185,9 @@ function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Buffer
     if (!m.isSkinnedMesh) return;
     const g = tint(m.geometry, look, key, m.name).clone();
     for (const name of Object.keys(g.attributes)) if (!["position", "normal", "color", "skinIndex", "skinWeight"].includes(name)) g.deleteAttribute(name);
-    const loose = g.index ? g.toNonIndexed() : g;
+    const flat = g.index ? g.toNonIndexed() : g;
+    flat.setAttribute("zone", new THREE.BufferAttribute(zoned(m), 1));
+    const loose = maskless(flat);
     if (parts.length) parts.push(loose);
     else parts.push(...withHands(loose, m.skeleton.bones.map((b) => b.name)));
   });
@@ -161,8 +198,12 @@ function dressed(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Buffer
     g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
   }
   const all = mergeGeometries(parts)!;
-  whole.set(id, all);
-  return all;
+  const zone = all.getAttribute("zone");
+  const zones = Uint8Array.from({ length: zone.count }, (_, i) => zone.getX(i));
+  all.deleteAttribute("zone");
+  const done = { geo: all, zones };
+  whole.set(id, done);
+  return done;
 }
 
 /** The team logo on both sides of the helmet, wrapped to the shell. One geometry and one texture per team. */
@@ -263,7 +304,7 @@ export class PlayerView {
   private stretch: THREE.Vector3[] = [];
   private decal: THREE.Mesh | null = null;
 
-  constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string) {
+  constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info)) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
     const k = scaleOf(build);
     // The model already wears pads, so only part of the extra bulk goes into the mesh.
@@ -284,7 +325,8 @@ export class PlayerView {
         if (first) extra.push(mesh);
         else {
           first = mesh;
-          mesh.geometry = dressed(model, look, key);
+          const suit = dressed(model, look, key);
+          mesh.geometry = paintMan(suit.geo, suit.zones, wear, look);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
           mesh.frustumCulled = false;
@@ -303,7 +345,22 @@ export class PlayerView {
     });
     for (const o of extra) o.removeFromParent();
     const body = first as THREE.SkinnedMesh | null;
-    if (body) this.grow(body, named, k, g);
+    if (body) {
+      this.grow(body, named, k, g);
+      const names = body.skeleton.bones.map((b) => b.name);
+      const hang = (geo: THREE.BufferGeometry | null, mat: THREE.Material | THREE.Material[], shadow: boolean) => {
+        if (!geo) return;
+        const m = new THREE.SkinnedMesh(geo, mat);
+        m.bindMode = "detached";
+        m.bind(body.skeleton, body.bindMatrix);
+        m.frustumCulled = false;
+        m.castShadow = shadow;
+        body.parent!.add(m);
+      };
+      this.own = addOns(wear, look, names);
+      hang(this.own, body.material, false);
+      if (wear.gear.visor !== "none") hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
+    }
     this.skin.add(rig);
     for (const s of [1, -1]) {
       const plate = numberPlate(info.num, look.number);
@@ -390,6 +447,17 @@ export class PlayerView {
   private neck!: Joint;
   private eyes!: Joint;
   private limbs: Array<{ s: 1 | -1; arm: number; fore: number; foot: number; collar: Joint; wrist: Joint; knuckles: Joint; tips: Joint; thumb: Joint; toes: Joint }> = [];
+
+  /** Lets go of what only he has. The uniform, the visor and the team's logo are shared, and stay. */
+  dispose() {
+    this.own?.dispose();
+    for (const p of this.plates) {
+      p.geometry.dispose();
+      (p.material as THREE.MeshStandardMaterial).map?.dispose();
+      (p.material as THREE.Material).dispose();
+    }
+  }
+  private own: THREE.BufferGeometry | null = null;
 
   /** Show the physics bodies instead of the uniform. */
   bodies(on: boolean) {

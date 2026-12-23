@@ -5,6 +5,9 @@
  *   ?game=coach|watch&theme=<id>                            the whole game day screen
  * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
  */
+import { cloneElement, useEffect, useState, type ReactElement } from "react";
+import { GearTab } from "../../shell/GearTab";
+import "../../shell/shell.css";
 import { createRoot } from "react-dom/client";
 import "../../../../styles/tokens.css";
 import "../../../../styles/base.css";
@@ -34,6 +37,11 @@ import { conditions, getTheme, type ThemeId } from "../themes";
 import { type View } from "../view";
 import { watch } from "./watch";
 
+function Again({ children }: { children: ReactElement<{ n?: number }> }) {
+  const [n, set] = useState(0);
+  useEffect(() => { const f = () => set((x) => x + 1); window.addEventListener("again", f); return () => window.removeEventListener("again", f); }, []);
+  return cloneElement(children, { n } as object);
+}
 const q = new URLSearchParams(location.search);
 const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
 if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
@@ -51,7 +59,12 @@ window.__at = (ms) => {
   }
 };
 
-if (q.has("book")) {
+if (q.has("gear")) {
+  // One player's gear: ?gear=<index on the roster>
+  const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
+  root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app" style={{ padding: 16 }}><Again><GearTab p={p} canEdit /></Again></div></Ctx.Provider>);
+  window.__ready = true;
+} else if (q.has("book")) {
   // The playbook library.
   root.render(<Ctx.Provider value={{ c: career, update: () => {}, openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Playbook /></div></Ctx.Provider>);
   window.__ready = true;

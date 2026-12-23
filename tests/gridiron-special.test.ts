@@ -46,6 +46,8 @@ describe("the book", () => {
     expect(rankSpecial("punt", { ...sit, dist: 2 }).some((x) => x.plan.fake)).toBe(true);
     expect(rankSpecial("kickret", { ...sit, onside: true })[0].plan.id).toBe("st-kickret-hands");
     expect(rankSpecial("kickoff", sit).some((x) => x.plan.aim?.kind === "onside")).toBe(false);
+    const share = (shown: number) => { const l = rankSpecial("fgblock", { ...sit, ballOn: 70, shown }); return l.find((x) => x.plan.id === "st-fgblock-safe")!.weight / l.reduce((n, x) => n + x.weight, 0); };
+    expect(share(1)).toBeGreaterThan(share(0) * 3);
     let fakes = 0;
     for (let s = 0; s < 600; s++) if (pickSpecial("punt", { ...sit, dist: 1 + (s % 10) }, s).plan.fake) fakes++;
     expect(fakes).toBeGreaterThan(0);

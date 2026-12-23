@@ -128,7 +128,7 @@ for (const use of ["fg", "pat"] as const) {
   const rare = use === "pat" ? 0.4 : 1;
   add(use, "standard", use === "fg" ? "Standard field goal" : "Standard extra point", "Nine men shoulder to shoulder.", 12, PLACE);
   add(use, "tight", "Tight wings", "The wings tuck in to stop a push up the middle.", 1, change(PLACE, { 8: { at: pt(-4.3, -1.3) }, 9: { at: pt(4.3, -1.3) } }));
-  add(use, "fake-pass", "Fake: holder throws", "He stands up, rolls right and finds the end or the wing.", 0.1 * rare, change(PLACE, { 10: { job: { do: "throw", depth: 7, roll: 1 } }, 7: { job: { do: "route", pts: [pt(5, 3), pt(12, 6)] } }, 9: { job: { do: "route", pts: [pt(8, 2), pt(9, 12)] } }, 6: { job: { do: "route", pts: [pt(-2, 4), pt(6, 9)] } } }), { fake: { snapTo: 10, passer: 10, reads: [7, 9, 6] } });
+  add(use, "fake-pass", "Fake: holder throws", "He stands up and throws to an end running for the corner.", 0.1 * rare, change(PLACE, { 10: { job: { do: "throw", depth: 8 } }, 7: { job: { do: "route", pts: [pt(5, 3), pt(11, 14)] } }, 6: { job: { do: "route", pts: [pt(-4, 3), pt(3, 9), pt(12, 10)] } } }), { fake: { snapTo: 10, passer: 10, reads: [7, 6] } });
   add(use, "fake-run", "Fake: holder keeps it", "Up off his knee and round the right side.", 0.1 * rare, change(PLACE, { 10: { job: { do: "carry", pts: [pt(5, -5), pt(8, -1), pt(9, 4)] } } }), { fake: { snapTo: 10, passer: null, reads: [] } });
   add(use, "fake-toss", "Fake: toss to the kicker", "The holder flips it back and the kicker runs left.", 0.03 * rare, change(PLACE, { 10: { job: { do: "stay" } }, 0: { job: { do: "carry", pts: [pt(-6, -8.6), pt(-9, -3), pt(-10, 3)] } } }), { fake: { snapTo: 10, passer: null, reads: [], give: { to: 0, at: 0.9, kind: "pitch" } } });
 }
@@ -229,6 +229,7 @@ export function playOf(p: SpecialPlan): PlayPlan {
     if (j.do === "throw") return { do: "pass", depth: j.depth, ...(j.roll ? { roll: j.roll } : {}) };
     if (j.do === "cover" && !isLine(i)) return { do: "route", pts: j.pts?.length ? j.pts : [pt(m.at.x, 14)], role: "clear" };
     // The kicker goes through the motions.
+    if (j.do === "kick" && place && f.passer !== null) return { do: "block", style: "pass" };
     if (j.do === "kick") return { do: "fake", pts: [pt(place ? -0.3 : m.at.x, m.at.y + 2.4)] };
     if (j.do === "hold" || j.do === "stay") return { do: "fake", pts: [pt(m.at.x + 0.3, m.at.y)] };
     return { do: "block", style: f.passer === null ? "run" : "pass" };
@@ -237,7 +238,7 @@ export function playOf(p: SpecialPlan): PlayPlan {
   const throws = f && f.passer !== null;
   return {
     id: p.id, name: p.name, formation: USE_NAME[p.use], personnel: "11", kind: throws ? "pass" : "run", side: side === -1 ? -1 : 1, snapTo: f ? f.snapTo : place ? 10 : 0,
-    passer: f ? f.passer : null, reads: throws ? f.reads : [], timing: throws ? 1.5 : 0, exchanges, ...(f ? { trick: 0.7 } : {}),
+    passer: f ? f.passer : null, reads: throws ? f.reads : [], timing: throws ? (place ? 1.1 : 1.4) : 0, exchanges, ...(f ? { trick: 0.7 } : {}),
     players: p.players.map((m, i) => ({ role: ROLES[i], at: m.at, job: job(m, i) })),
   };
 }
@@ -248,7 +249,8 @@ export function defenseOf(p: SpecialPlan): DefPlan {
     players: p.players.map((m): DefPlanPlayer => {
       const j = m.job;
       const deep = m.at.y > 15;
-      if (j.do === "rush") return { role: "LB", at: m.at, job: { do: "rush", lane: j.lane } };
+      // They come for a kick, hands up, and need a moment to see that the ball is still there.
+      if (j.do === "rush") return { role: "LB", at: m.at, job: { do: "rush", lane: j.lane, ...(p.use === "fgblock" ? { delay: 0.2 } : {}) } };
       if (j.do === "jam") return { role: "CB", at: m.at, job: { do: "man", on: j.on } };
       return { role: deep ? "FS" : "LB", at: m.at, job: { do: "zone", at: deep ? pt(0, Math.min(24, m.at.y)) : pt(m.at.x, Math.max(5, Math.min(9, m.at.y + 4))), w: deep ? 30 : 10, h: deep ? 14 : 9, ...(deep ? { deep: true } : {}) } };
     }),

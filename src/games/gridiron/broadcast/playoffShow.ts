@@ -1,6 +1,6 @@
 /** What only the playoffs put on air: teams out of the tunnel, the coin at midfield, halftime at the Zuno Bowl, the trophy and the MVP. */
 import { CONF_NAMES, starters } from "../gmLeague";
-import { heightOf, weightOf } from "../gmPhysique";
+import { bodyOfMan } from "../gmGear";
 import { ovr } from "../gmPlayers";
 import type { DepthSlot, Player, Pos } from "../gmTypes";
 import { lengthOf, LEVEL, type Man, type ShowCue, type ShowRound } from "../field3d/ceremonyPlan";
@@ -11,7 +11,7 @@ import type { PlayerRef } from "./view";
 /** Names called out loud in a walkout. The later the round, the more of them. */
 export const STARS: Record<ShowRound, number> = { REG: 1, WC: 1, DIV: 2, CONF: 3, BOWL: 4 };
 const CALLED: Partial<Record<Pos, string>> = { QB: "Quarterback", RB: "Running back", FB: "Fullback", WR: "Receiver", TE: "Tight end", OT: "Tackle", OG: "Guard", C: "Center", DE: "Defensive end", DT: "Defensive tackle", OLB: "Linebacker", MLB: "Linebacker", CB: "Cornerback", FS: "Safety", SS: "Safety" } as Partial<Record<Pos, string>>;
-const body = (p: Player): Man => ({ num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) });
+const body: (p: Player) => Man = bodyOfMan;
 const FIRST: DepthSlot[] = ["QB", "MLB", "WR", "RE", "RB", "CB", "LT", "FS", "TE", "DT", "LE", "LOLB", "SS", "ROLB", "C", "LG", "RG", "RT"];
 
 /** The people who run out, best known first: the quarterback, the best on each side of the ball, then the other starters. */

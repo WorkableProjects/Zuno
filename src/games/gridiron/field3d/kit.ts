@@ -19,6 +19,6 @@ export const readable = (on: string, want: string) => (contrast(on, want) >= 2.6
 export function kitOf(colors: [string, string], away: boolean): TeamLook {
   const [a, b] = colors;
   return away
-    ? { jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
-    : { jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
+    ? { colors, away: true, jersey: "#E9EAE5", pants: a, helmet: a, stripe: readable(a, b), number: readable("#E9EAE5", a) }
+    : { colors, jersey: a, pants: readable(a, "#D8DAD4"), helmet: a, stripe: readable(a, b), number: readable(a, b) };
 }

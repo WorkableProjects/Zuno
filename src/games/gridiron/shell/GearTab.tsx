@@ -1,0 +1,96 @@
+/** A player's equipment, piece by piece. He dresses himself; his coach can overrule anything. */
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Shuffle, Undo2 } from "lucide-react";
+import { COLOR_NAME, COLORS, defaultGear, gearOf, inkOf, randomGear, setGear, SHELVES, wearOf, type Gear, type GearColor, type GearKey } from "../gmGear";
+import { teamPlayers } from "../gmLeague";
+import { POS_GROUP } from "../gmPlayers";
+import { heightOf, weightOf } from "../gmPhysique";
+import type { Player } from "../gmTypes";
+import { gmUi } from "../gmUiSfx";
+import { useGm } from "../screens/ui";
+import type { Look } from "../field3d/GearView";
+import { Btn, Slab } from "./parts";
+import "./gear.css";
+
+const GearView = lazy(() => import("../field3d/GearView"));
+const LOOKS: Look[] = ["head", "arms", "feet", "whole"];
+/** A color only matters while the piece it belongs to is on. */
+const NEEDS: Partial<Record<GearKey, (g: Gear) => boolean>> = {
+  mouthColor: (g) => g.mouth !== "none", gloveColor: (g) => g.gloves !== "none", sleeveColor: (g) => g.sleeves !== "none", elbowColor: (g) => g.elbow !== "none", wristColor: (g) => g.wrist !== "none", towelColor: (g) => g.towel !== "none",
+};
+
+export function GearTab({ p, canEdit }: { p: Player; canEdit: boolean }) {
+  const { c, update } = useGm();
+  const team = c.teams[p.teamId ?? c.userTeam];
+  const [shelf, setShelf] = useState(0);
+  const [away, setAway] = useState(false);
+  const [seed, setSeed] = useState(1);
+  const [said, setSaid] = useState("");
+  /** What he had on before each change this visit. */
+  const [past, setPast] = useState<Array<Partial<Gear> | undefined>>([]);
+  const gear = gearOf(p);
+  const own = useMemo(() => defaultGear(p), [p]);
+  const wear = wearOf(p);
+  const man = useMemo(() => ({ num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }), [p]);
+  const chosen = Object.keys(p.gear ?? {}).length;
+  const change = (g: Partial<Gear>, sound: Parameters<typeof gmUi>[0] = "lockIn") => {
+    setPast((x) => [...x.slice(-29), p.gear && { ...p.gear }]);
+    setGear(p, g);
+    setSaid("");
+    gmUi(sound);
+    update();
+  };
+  const undo = () => {
+    const last = past[past.length - 1];
+    if (last) p.gear = last; else delete p.gear;
+    setPast(past.slice(0, -1));
+    update();
+  };
+  /** The pieces he was given, on other men too. Their own choices for everything else stay. */
+  const share = (who: "group" | "team") => {
+    const mates = teamPlayers(p.teamId!, c.players).filter((x) => x.id !== p.id && (who === "team" || POS_GROUP[x.pos] === POS_GROUP[p.pos]));
+    for (const x of mates) setGear(x, p.gear ?? {});
+    setSaid(`${mates.length} ${mates.length === 1 ? "teammate wears" : "teammates wear"} the same now.`);
+    gmUi("lockIn");
+    update();
+  };
+  const colors = team.colors;
+  return (
+    <div className="gx-gear">
+      <div className="gx-gear-left">
+        <Suspense fallback={<div className="gx-gear-stage"><p role="status">Getting dressed</p></div>}><GearView man={man} wear={wear} team={team} away={away} look={LOOKS[shelf]} /></Suspense>
+        <div className="gx-gear-kit" role="group" aria-label="Uniform"><button type="button" aria-pressed={!away} onClick={() => setAway(false)}>Home</button><button type="button" aria-pressed={away} onClick={() => setAway(true)}>Away</button></div>
+      </div>
+      <Slab className="gx-gear-right">
+        <div className="gx-gear-tabs" role="tablist" aria-label="Gear">{SHELVES.map((s, i) => <button key={s.name} type="button" role="tab" id={`gear-${i}`} aria-controls="gear-panel" aria-selected={shelf === i} tabIndex={shelf === i ? 0 : -1} onClick={() => setShelf(i)} onKeyDown={(e) => { const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); const n = (i + by + SHELVES.length) % SHELVES.length; setShelf(n); document.getElementById(`gear-${n}`)?.focus(); }}>{s.name}</button>)}</div>
+        <div id="gear-panel" role="tabpanel" aria-labelledby={`gear-${shelf}`} className="gx-gear-list">
+          {SHELVES[shelf].pieces.filter((x) => NEEDS[x.key]?.(gear) !== false).map((x) => {
+            const v = gear[x.key];
+            const mine = p.gear?.[x.key] !== undefined;
+            const isColor = x.options === (COLORS as readonly string[]);
+            return (
+              <fieldset key={x.key} disabled={!canEdit} data-mine={mine || undefined}>
+                <legend>{x.label}{mine && canEdit && <button type="button" onClick={() => change({ [x.key]: own[x.key] })}>His own choice</button>}</legend>
+                {isColor ? (
+                  <div className="gx-swatches">{COLORS.map((k: GearColor) => <button key={k} type="button" aria-pressed={v === k} aria-label={COLOR_NAME[k]} title={COLOR_NAME[k]} style={{ background: inkOf(k, colors) }} onClick={() => change({ [x.key]: k })} />)}</div>
+                ) : (
+                  <div className="gx-choices">{x.options.length ? x.options.map((o) => <button key={o} type="button" aria-pressed={v === o} onClick={() => change({ [x.key]: o })}>{x.names?.[o] ?? o}</button>) : [[true, "On"], [false, "Off"]].map(([o, l]) => <button key={String(o)} type="button" aria-pressed={v === o} onClick={() => change({ [x.key]: o })}>{l as string}</button>)}</div>
+                )}
+              </fieldset>
+            );
+          })}
+        </div>
+        {canEdit ? (
+          <div className="gx-gear-do">
+            <Btn small onClick={() => { change(randomGear(p, seed)); setSeed(seed + 1); }}><Shuffle size={16} aria-hidden="true" /> Surprise me</Btn>
+            <Btn small onClick={undo} disabled={!past.length}><Undo2 size={16} aria-hidden="true" /> Undo</Btn>
+            <Btn small onClick={() => change(own)} disabled={!chosen}>All his own choices</Btn>
+            <Btn small onClick={() => share("group")} disabled={!chosen}>Same for his position group</Btn>
+            <Btn small onClick={() => share("team")} disabled={!chosen}>Same for the whole team</Btn>
+          </div>
+        ) : <p className="gx-dim">He plays for another club, so he dresses himself.</p>}
+        <p className="gx-gear-said" role="status">{said || (canEdit ? (chosen ? `You chose ${chosen} ${chosen === 1 ? "piece" : "pieces"}. The rest is up to him.` : "This is how he dresses himself. Change any piece you like.") : "")}</p>
+      </Slab>
+    </div>
+  );
+}

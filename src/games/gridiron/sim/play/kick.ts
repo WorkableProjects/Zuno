@@ -225,7 +225,7 @@ export class Kick extends Football {
       const read = 0.7 + 0.25 * acc;
       const aim = (mid - at[2] - drift * read) / dx;
       const pressure = clamp((2.6 - this.heat(me).gap) / 2.6, 0, 1) * 0.3;
-      vel = [speed / u, (speed * tan) / u, (speed / u) * (aim + this.noise() * 0.041 * err * (1 + pressure))];
+      vel = [speed / u, (speed * tan) / u, (speed / u) * (aim + this.noise() * 0.19 * err * (1 + pressure))];
       spin = [this.noise() * 2, 0, -22];
     }
     this.w.ignore(this.ball.body, 0);

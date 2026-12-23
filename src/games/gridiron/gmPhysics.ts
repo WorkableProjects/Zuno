@@ -12,6 +12,7 @@ import type { PlayRoom } from "./sim/client";
 import { toScript } from "./sim/log/script";
 import type { PlayPlan } from "./sim/plan/types";
 import type { Played } from "./sim/play/run";
+import { wearOf } from "./gmGear";
 import type { Film } from "./field3d/film";
 
 export interface Snap {
@@ -125,7 +126,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
     rec, played, heat: warm(g, rec, played),
-    film: { key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => wearOf(g.players[p.id], g.weather === "Snow")), key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

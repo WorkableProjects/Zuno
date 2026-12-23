@@ -25,9 +25,13 @@ export interface KickSit {
   aggression: number;
   onside: boolean;
   fakes: boolean;
+  /** Fakes the kicking team has already shown today. */
+  shown?: number;
 }
 /** What a staff would call here, best first. The numbers are weights, not chances of working. */
 export function rankSpecial(use: SpecialUse, s: KickSit, more: readonly SpecialPlan[] = []): Array<{ plan: SpecialPlan; weight: number; why: string }> {
+  // Fooled once, they keep men home from then on.
+  const wary = 1 + 5 * (s.shown ?? 0);
   const bold = 0.4 + s.aggression / 62;
   const late = (s.quarter === 2 || s.quarter >= 4) && s.clock < 40;
   const list = [...bookFor(use), ...more.map((plan) => ({ plan, weight: 3, tagline: "" }))];
@@ -49,10 +53,12 @@ export function rankSpecial(use: SpecialUse, s: KickSit, more: readonly SpecialP
     if (use === "puntret") {
       if (key === "block") say(s.ballOn <= 12 ? 4 : s.lead < 0 && s.quarter >= 4 ? 3 : s.ballOn > 50 ? 0.3 : 1, s.ballOn <= 12 ? "They are punting from their end zone. Go get it." : "You need something to happen.");
       if (key === "safe") say(s.dist <= 3 && s.ballOn >= 38 ? 6 : 1, "Short yardage. Watch for the fake.");
+      if (key === "safe" && wary > 1) say(wary, "They have already faked one today.");
       if (s.ballOn >= 58 && (key === "wall" || key === "reverse")) say(0.2, "");
     }
     if (use === "fgblock") {
       if (key === "safe") say(s.dist <= 3 ? 2 : 0.6, "Short yardage. Watch for the fake.");
+      if (key === "safe" && wary > 1) say(wary * 1.6, "They have already faked one today.");
       if (key !== "safe" && key !== "standard" && late) say(2.5, "This kick matters. Get a hand on it.");
     }
     if (use === "kickoff") {

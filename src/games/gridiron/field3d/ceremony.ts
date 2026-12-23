@@ -183,10 +183,10 @@ export class Ceremony {
   }
 
   private man(team: 0 | 1, m: Man, n: number) {
-    const id = `${team}-${m.num}-${m.heightIn}-${m.weightLb}-${n}`;
+    const id = `${team}-${m.num}-${m.heightIn}-${m.weightLb}-${n}-${m.wear?.key ?? ""}`;
     let x = this.pool.get(id);
     if (!x) {
-      const view = new PlayerView(this.model, { team, ...m }, this.looks[team], this.keys[team]);
+      const view = new PlayerView(this.model, { team, num: m.num, heightIn: m.heightIn, weightLb: m.weightLb }, this.looks[team], this.keys[team], m.wear);
       x = { view, k: scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 }), data: new Float32Array(PART_COUNT * 7), team };
       this.pool.set(id, x);
       this.stage.add(view.group);

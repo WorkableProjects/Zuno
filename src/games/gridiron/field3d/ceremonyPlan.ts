@@ -11,7 +11,7 @@ import type { Entrance } from "./traditions";
 
 /** REG is any game before the playoffs. */
 export type ShowRound = "REG" | "WC" | "DIV" | "CONF" | "BOWL";
-export interface Man { num: number; heightIn: number; weightLb: number }
+export interface Man { num: number; heightIn: number; weightLb: number; wear?: import("../gmGear").Wear }
 export interface ShowCue {
   key: number;
   kind: "walkout" | "coin" | "halfshow" | "podium" | "mvp" | "tradition";
