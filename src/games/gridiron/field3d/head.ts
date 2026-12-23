@@ -91,8 +91,8 @@ export function skinAt(x: number, y: number, off = 0): P3 {
   return [x, y, p[2] + off];
 }
 
-/** The whole head as loose triangles on the skeleton, in the model's starting pose. `bones` are the skeleton's own. */
-export function headOf(bones: string[]): THREE.BufferGeometry {
+/** The whole head as loose triangles on the skeleton, in the model's starting pose. `bones` are the skeleton's own; `fine` is for close-ups. */
+export function headOf(bones: string[], fine = true): THREE.BufferGeometry {
   const pos: number[] = [];
   const ink: number[] = [];
   const zone: number[] = [];
@@ -119,16 +119,16 @@ export function headOf(bones: string[]): THREE.BufferGeometry {
   };
 
   // Shell, rolled edge and padding. Columns bunch up where the edge turns down in front of the ear.
-  const half = [0, 9, 18, 27, 35, 41, 45, 49, 52, 55, 58, 62, 67, 74, 84, 96, 108, 121, 135, 150, 165, 180];
+  const half = !fine ? [0, 18, 35, 44, 50, 56, 64, 80, 105, 140, 180] : [0, 9, 18, 27, 35, 41, 45, 49, 52, 55, 58, 62, 67, 74, 84, 96, 108, 121, 135, 150, 165, 180];
   const cols = [...half.slice(1, -1).reverse().map((a) => -a), ...half];
   cols.unshift(-180);
-  const ROWS = 13;
+  const ROWS = fine ? 13 : 8;
   const at = cols.map((round) => {
     const end = downTo(hem(round), round);
     const down = (t: number) => 3 + (end - 3) * t;
     const outer = Array.from({ length: ROWS + 1 }, (_, i) => shellAt(down(i / ROWS), round));
     const lip = [shellAt(end + 1.6, round, -0.003), shellAt(end + 1.4, round, -0.0105), shellAt(end - 2, round, -0.0145)];
-    const inner = [0, 0.25, 0.5, 0.75].map((t) => shellAt(end - 2 - (end - 40) * t * 0.9, round, -0.0165));
+    const inner = (fine ? [0, 0.25, 0.5, 0.75] : [0, 0.7]).map((t) => shellAt(end - 2 - (end - 40) * t * 0.9, round, -0.0165));
     return { outer, lip, inner };
   });
   const top = shellAt(0.001, 0);
@@ -143,7 +143,7 @@ export function headOf(bones: string[]): THREE.BufferGeometry {
   }
   /** A small dark opening lying on the shell. */
   const hole = (down: number, round: number, tall: number, wide: number, turn = 0) => {
-    const n = 14;
+    const n = fine ? 14 : 7;
     const p = (i: number, k: number): P3 => { const a = (i / n) * Math.PI * 2, [x, y] = [Math.cos(a) * wide * k, Math.sin(a) * tall * k]; const [c, s] = [Math.cos(turn), Math.sin(turn)]; return shellAt(down + x * s + y * c, round + (x * c - y * s) / Math.max(0.3, Math.sin(down * RAD)), k > 1 ? 0.0004 : 0.0014); };
     const mid = shellAt(down, round, 0.0012);
     for (let i = 0; i < n; i++) { quad(Z.keep, PAD, p(i, 1.28), p(i, 1), p(i + 1, 1), p(i + 1, 1.28)); tri(Z.keep, DARK, mid, p(i + 1, 1), p(i, 1)); }
@@ -158,8 +158,8 @@ export function headOf(bones: string[]): THREE.BufferGeometry {
   }
 
   // Skin. Fine across the front, coarse behind, where the helmet hides it.
-  const rounds = [-180, -140, -105, -80, -62, -50, -42, -36, -31, -26.5, -22.5, -19, -15.5, -12, -9, -6, -3, 0, 3, 6, 9, 12, 15.5, 19, 22.5, 26.5, 31, 36, 42, 50, 62, 80, 105, 140, 180];
-  const highs = [1.7, 1.685, 1.665, 1.65, 1.638, 1.631, 1.625, 1.6185, 1.612, 1.606, 1.6, 1.594, 1.588, 1.581, 1.5745, 1.569, 1.564, 1.5595, 1.555, 1.549, 1.542, 1.5365, 1.532, 1.5285, 1.525, 1.5225, 1.5205, 1.518, 1.5145, 1.51, 1.505, 1.499, 1.492, 1.485, 1.478, 1.47, 1.463, 1.4585];
+  const rounds = !fine ? [-180, -110, -70, -48, -34, -24, -16, -8, 0, 8, 16, 24, 34, 48, 70, 110, 180] : [-180, -140, -105, -80, -62, -50, -42, -36, -31, -26.5, -22.5, -19, -15.5, -12, -9, -6, -3, 0, 3, 6, 9, 12, 15.5, 19, 22.5, 26.5, 31, 36, 42, 50, 62, 80, 105, 140, 180];
+  const highs = !fine ? [1.7, 1.665, 1.638, 1.6265, 1.614, 1.6035, 1.59, 1.576, 1.5655, 1.555, 1.541, 1.5295, 1.5213, 1.513, 1.5, 1.482, 1.4585] : [1.7, 1.685, 1.665, 1.65, 1.638, 1.631, 1.625, 1.6185, 1.612, 1.606, 1.6, 1.594, 1.588, 1.581, 1.5745, 1.569, 1.564, 1.5595, 1.555, 1.549, 1.542, 1.5365, 1.532, 1.5285, 1.525, 1.5225, 1.5205, 1.518, 1.5145, 1.51, 1.505, 1.499, 1.492, 1.485, 1.478, 1.47, 1.463, 1.4585];
   for (let i = 1; i < highs.length; i++) for (let k = 1; k < rounds.length; k++) {
     const p = faceAt(highs[i - 1], rounds[k - 1]), q = faceAt(highs[i], rounds[k - 1]), r = faceAt(highs[i], rounds[k]), s = faceAt(highs[i - 1], rounds[k]);
     const [mx, my, mz] = [(p[0] + r[0]) / 2, (p[1] + r[1]) / 2, (p[2] + r[2]) / 2];
@@ -172,23 +172,26 @@ export function headOf(bones: string[]): THREE.BufferGeometry {
     // Eyes sit back in their sockets: white, iris and pupil, with a lid over them and a lash line under the lid.
     const [ex, ey, ez] = [EYE[0] * s, EYE[1], skinAt(EYE[0], EYE[1])[2] - 0.0045];
     const ball = (a: number, b: number, k = 1): P3 => [ex + Math.sin(a) * Math.cos(b) * 0.0152 * k, ey + Math.sin(b) * 0.0074 * k, ez + Math.cos(a) * Math.cos(b) * 0.0088 * k];
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) { const [a0, a1] = [(i / 8 - 0.5) * 3, ((i + 1) / 8 - 0.5) * 3], [b0, b1] = [(j / 6 - 0.5) * 2.8, ((j + 1) / 6 - 0.5) * 2.8]; quad(Z.keep, [0.62, 0.6, 0.57], ball(a0, b0), ball(a1, b0), ball(a1, b1), ball(a0, b1)); }
-    const disc = (r: number, off: number, c: readonly number[]) => { for (let i = 0; i < 14; i++) { const p = (k: number): P3 => { const a = (k / 14) * Math.PI * 2; const [x, y] = [Math.cos(a) * r, Math.min(0.0036, Math.sin(a) * r)]; return [ex - s * 0.0008 + x, ey + y, ez + 0.0088 * Math.sqrt(Math.max(0, 1 - (x / 0.0152) ** 2 - (y / 0.0074) ** 2)) + off]; }; tri(Z.keep, c, [ex - s * 0.0008, ey, ez + 0.0088 + off], p(i), p(i + 1)); } };
+    const [en, em] = fine ? [8, 6] : [4, 2];
+    for (let i = 0; i < en; i++) for (let j = 0; j < em; j++) { const [a0, a1] = [(i / en - 0.5) * 3, ((i + 1) / en - 0.5) * 3], [b0, b1] = [(j / em - 0.5) * 2.8, ((j + 1) / em - 0.5) * 2.8]; quad(Z.keep, [0.62, 0.6, 0.57], ball(a0, b0), ball(a1, b0), ball(a1, b1), ball(a0, b1)); }
+    const disc = (r: number, off: number, c: readonly number[]) => { const dn = fine ? 14 : 6; for (let i = 0; i < dn; i++) { const p = (k: number): P3 => { const a = (k / dn) * Math.PI * 2; const [x, y] = [Math.cos(a) * r, Math.min(0.0036, Math.sin(a) * r)]; return [ex - s * 0.0008 + x, ey + y, ez + 0.0088 * Math.sqrt(Math.max(0, 1 - (x / 0.0152) ** 2 - (y / 0.0074) ** 2)) + off]; }; tri(Z.keep, c, [ex - s * 0.0008, ey, ez + 0.0088 + off], p(i), p(i + 1)); } };
     disc(0.0058, 0.0007, [0.05, 0.022, 0.009]);
-    disc(0.0028, 0.0011, DARK);
-    const lid = (dy: number, off: number) => Array.from({ length: 9 }, (_, i): P3 => { const u = i / 8 - 0.5; const y = ey + dy * (1 - (2 * u) ** 2 * 0.85) - 0.0006; const x = ex + u * 0.0335; const z = skinAt(x, y)[2]; return [x, y, z + off]; });
-    tube(Z.skin, WHITE, lid(0.0074, 0.002), (i) => 0.0037 - Math.abs(i - 4) * 0.0003, 7);
-    tube(Z.keep, DARK, lid(0.0046, 0.0036), (i) => 0.0011 - Math.abs(i - 4) * 0.00014, 5);
-    tube(Z.skin, WHITE, lid(-0.0074, 0.0012), (i) => 0.0026 - Math.abs(i - 4) * 0.0003, 6);
+    if (fine) disc(0.0028, 0.0011, DARK);
+    const ln = fine ? 8 : 4;
+    const lid = (dy: number, off: number) => Array.from({ length: ln + 1 }, (_, i): P3 => { const u = i / ln - 0.5; const y = ey + dy * (1 - (2 * u) ** 2 * 0.85) - 0.0006; const x = ex + u * 0.0335; const z = skinAt(x, y)[2]; return [x, y, z + off]; });
+    tube(Z.skin, WHITE, lid(0.0074, 0.002), (i) => 0.0037 - Math.abs(i - ln / 2) * (8 / ln) * 0.0003, fine ? 7 : 4);
+    tube(Z.keep, DARK, lid(0.0046, 0.0036), (i) => 0.0011 - Math.abs(i - ln / 2) * (8 / ln) * 0.00014, fine ? 5 : 3);
+    tube(Z.skin, WHITE, lid(-0.0074, 0.0012), (i) => 0.0026 - Math.abs(i - ln / 2) * (8 / ln) * 0.0003, fine ? 6 : 3);
     // Brows, thick by the nose and thin at the temple.
     const brow = (u: number, up: number): P3 => { const x = 0.0125 + 0.047 * u; const y = 1.6235 + 0.0085 * Math.sin(Math.min(1, u * 1.25) * 1.9) - 0.006 * u * u + up * (0.0054 - 0.0028 * u) * Math.min(1, 0.45 + u * 5); const p = skinAt(x, y, 0.0016 * (1 - up * up) + 0.0006); return [p[0] * s, p[1], p[2]]; };
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) { const v = [brow(i / 9, j - 1), brow((i + 1) / 9, j - 1), brow((i + 1) / 9, j), brow(i / 9, j)] as [P3, P3, P3, P3]; if (s < 0) v.reverse(); quad(Z.keep, [0.016, 0.01, 0.007], ...v); }
+    const bn = fine ? 9 : 4;
+    for (let i = 0; i < bn; i++) for (let j = 0; j < 2; j++) { const v = [brow(i / bn, j - 1), brow((i + 1) / bn, j - 1), brow((i + 1) / bn, j), brow(i / bn, j)] as [P3, P3, P3, P3]; if (s < 0) v.reverse(); quad(Z.keep, [0.016, 0.01, 0.007], ...v); }
     // The strap runs from two snaps on the shell to the cup on his chin.
     for (const [y, round, cup] of [[1.535, 73, 1.487], [1.488, 76, 1.474]] as const) {
       const from = shellAt(downTo(y, round), round * s, 0.0055);
       const to: P3 = [0.03 * s, cup, skinAt(0.03, cup)[2] + 0.005];
       const mid: P3 = [(from[0] + to[0]) / 2 + s * 0.03, (from[1] + to[1]) / 2 - 0.003, (from[2] + to[2]) / 2 + 0.017];
-      tube(Z.strap, WHITE, Array.from({ length: 8 }, (_, i): P3 => { const t = i / 7; return [0, 1, 2].map((k) => from[k] * (1 - t) ** 2 + 2 * mid[k] * t * (1 - t) + to[k] * t * t) as P3; }), 0.0052, 6, 0.35);
+      tube(Z.strap, WHITE, Array.from({ length: fine ? 8 : 5 }, (_, i): P3 => { const t = i / (fine ? 7 : 4); return [0, 1, 2].map((k) => from[k] * (1 - t) ** 2 + 2 * mid[k] * t * (1 - t) + to[k] * t * t) as P3; }), 0.0052, fine ? 6 : 4, 0.35);
     }
   }
   const cup = (u: number, v: number, off: number): P3 => { const x = u * 0.034 * Math.sqrt(1 - 0.35 * v * v), y = 1.4805 + v * 0.0145; const p = skinAt(x, y); return [x, y, p[2] + off * (1 - 0.6 * u ** 4) * (1 - 0.5 * v ** 4)]; };

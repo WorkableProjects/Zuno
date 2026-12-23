@@ -140,8 +140,9 @@ function headless(g: THREE.BufferGeometry, mesh: string, names: string[]): THREE
   }
   return out;
 }
-function dressed(rig: THREE.Object3D): Suit {
-  const seen = whole.get(rig.uuid);
+function dressed(rig: THREE.Object3D, fine = false): Suit {
+  const id = `${rig.uuid}${fine}`;
+  const seen = whole.get(id);
   if (seen) return seen;
   const parts: THREE.BufferGeometry[] = [];
   let bones: string[] = [];
@@ -157,7 +158,7 @@ function dressed(rig: THREE.Object3D): Suit {
     if (parts.length) parts.push(loose);
     else {
       bones = m.skeleton.bones.map((b) => b.name);
-      parts.push(...withHands(loose, bones), headOf(bones));
+      parts.push(...withHands(loose, bones), headOf(bones, fine));
     }
   });
   // Same storage everywhere, or they will not merge.
@@ -167,7 +168,7 @@ function dressed(rig: THREE.Object3D): Suit {
     g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
   }
   const done = suitOf(mergeGeometries(parts)!, [...bones, ...FINGERS]);
-  whole.set(rig.uuid, done);
+  whole.set(id, done);
   return done;
 }
 
@@ -235,7 +236,7 @@ export class PlayerView {
   private stretch: THREE.Vector3[] = [];
   private decal: THREE.Mesh | null = null;
 
-  constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info)) {
+  constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info), /** For close-ups: a face with every line in it. */ fine = false) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
     const k = scaleOf(build);
     // Height is one scale for everything. What he weighs for his height goes into the shape of every part.
@@ -256,7 +257,7 @@ export class PlayerView {
         if (first) extra.push(mesh);
         else {
           first = mesh;
-          mesh.geometry = dress(dressed(model), wear, look, shape);
+          mesh.geometry = dress(dressed(model, fine), wear, look, shape);
           mesh.material = clothOf(look, key, wear);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
@@ -288,13 +289,13 @@ export class PlayerView {
         m.castShadow = shadow;
         body.parent!.add(m);
       };
-      this.own = addOns(wear, look, names, shape, dressed(model).cloth);
+      this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
       hang(this.own, trim, false);
       if (wear.gear.visor !== "none") hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }
     this.skin.add(rig);
     for (const s of [1, -1]) {
-      const plate = numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model));
+      const plate = numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
       plate.matrixAutoUpdate = false;
       this.plates.push(plate);
       this.skin.add(plate);
