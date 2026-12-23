@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Wear } from "../gmGear";
+import { hashSeed } from "../gmRandom";
 import { writePose } from "./ceremonyPlan";
 import { loadModels } from "./film";
 import { kitOf } from "./kit";
@@ -62,7 +63,7 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
       rebuild.current = () => {
         const p = now.current;
         if (view) { scene.remove(view.group); view.dispose(); }
-        view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}`, p.wear);
+        view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}${p.team.uniform || p.team.logo.design ? hashSeed("kit", JSON.stringify([p.team.uniform, p.team.logo, p.team.colors])) : p.team.colors.join("")}`, p.wear);
         scene.add(view.group);
       };
       rebuild.current();

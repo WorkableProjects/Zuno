@@ -163,6 +163,8 @@ export type DepthSlot = (typeof DEPTH_SLOTS)[number];
 export interface LogoSpec {
   shape: "shield" | "circle" | "diamond" | "hex" | "star" | "bolt";
   glyph: string; // 1-2 letters
+  /** A logo made by hand in God Mode. */
+  design?: import("./gmCrestDesign").CrestDesign;
 }
 
 export interface Team {
@@ -172,6 +174,8 @@ export interface Team {
   abbr: string;
   colors: [string, string];
   logo: LogoSpec;
+  /** Helmet and uniforms made by hand in God Mode. */
+  uniform?: import("./field3d/uniforms").Uniform;
   conf: 0 | 1;
   div: 0 | 1 | 2 | 3;
   stadium: string;

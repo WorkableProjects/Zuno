@@ -38,7 +38,7 @@ const SHAPES: Record<LogoSpec["shape"], string> = {
 
 /** The drawn mark of a default club, as the inside of a 100 x 100 svg. */
 export function CrestArt({ team }: { team: Pick<Team, "colors" | "logo"> & { name?: string } }) {
-  const paint = crestColors(team.colors);
+  const paint = crestColors(team.colors, team.logo);
   return <>{crestOf(team)?.steps.map((s, i) => <path key={i} d={s.d} fill={paint[s.fill]} {...(s.line && { stroke: paint[s.line], strokeWidth: s.width, strokeLinejoin: "round", paintOrder: "stroke" })} />)}</>;
 }
 

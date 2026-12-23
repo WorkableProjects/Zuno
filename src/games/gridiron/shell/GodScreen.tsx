@@ -1,7 +1,7 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, LOGO_SHAPES, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
+  applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
   type ContractSpec, type GodEdit, type Place, type PlayerPatch, type TradeHalf,
 } from "../gmGod";
 import { capSpace } from "../gmCareer";
@@ -10,6 +10,7 @@ import { teamPlayers } from "../gmLeague";
 import { heightOf, weightOf } from "../gmPhysique";
 import { ARCHETYPES, emptyStats, fullName, ovr } from "../gmPlayers";
 import { validateRules } from "../gmRules";
+import { TeamStudio } from "./TeamStudio";
 import { AbilityCard } from "./AbilityCard";
 import { viewOf } from "./living";
 import { abilitiesFor, abilityOf } from "../sim/abilities/defs";
@@ -319,19 +320,15 @@ function Teams({ c, apply }: Part) {
           <Btn small look="quiet" onClick={() => apply({ op: "team.depth", id })}>Rebuild depth chart</Btn>
         </Row>
         <Grid key={id}>
-          <Text label="City" value={t.city} onSet={(city) => set({ city })} />
-          <Text label="Name" value={t.name} onSet={(name) => set({ name })} />
-          <Text label="Short name" value={t.abbr} max={4} onSet={(abbr) => set({ abbr })} />
           <Text label="Stadium" value={t.stadium} max={LIMITS.text} onSet={(stadium) => set({ stadium })} />
-          <Colour label="Main color" value={t.colors[0]} onSet={(v) => set({ colors: [v, t.colors[1]] })} />
-          <Colour label="Second color" value={t.colors[1]} onSet={(v) => set({ colors: [t.colors[0], v] })} />
-          <Pick label="Logo shape" value={t.logo.shape} options={same(LOGO_SHAPES)} onSet={(shape) => set({ logo: { shape } })} />
-          <Text label="Logo letters" value={t.logo.glyph} max={2} onSet={(glyph) => set({ logo: { glyph } })} />
           <Pick label="Market" value={t.market} options={same(MARKETS)} onSet={(market) => set({ market })} />
           <Num label="Owner patience" value={t.ownerPatience} range={LIMITS.share} onSet={(ownerPatience) => set({ ownerPatience })} />
           <Check label="Plays indoors" on={t.dome} onSet={(dome) => set({ dome })} />
         </Grid>
       </Slab>
+      <TeamStudio key={id} c={c} t={t} set={set}
+        text={<Grid><Text label="City" value={t.city} onSet={(city) => set({ city })} /><Text label="Name" value={t.name} onSet={(name) => set({ name })} /><Text label="Short name" value={t.abbr} max={4} onSet={(abbr) => set({ abbr })} /></Grid>}
+        colour={<Grid><Colour label="Main color" value={t.colors[0]} onSet={(v) => set({ colors: [v, t.colors[1]] })} /><Colour label="Second color" value={t.colors[1]} onSet={(v) => set({ colors: [t.colors[0], v] })} /></Grid>} />
       <Slab title="How they play">
         <Grid key={id}>
           <Pick label="Offense" value={t.offScheme} options={same(OFF_SCHEMES)} onSet={(offScheme) => set({ offScheme })} />

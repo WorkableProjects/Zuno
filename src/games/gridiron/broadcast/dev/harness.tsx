@@ -68,6 +68,13 @@ if (q.has("wardrobe")) {
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
   root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app" style={{ padding: 16 }}><Again><GearTab p={p} canEdit /></Again></div></Ctx.Provider>);
   window.__ready = true;
+} else if (q.has("god")) {
+  // God Mode on its own: ?god=players|teams
+  void import("../../shell/GodScreen").then(({ GodScreen }) => {
+    career.god = { ...(career.god ?? {}), on: true } as typeof career.god;
+    root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gx" data-section="god" style={{ overflow: "auto", height: "100vh", display: "block" }}><Again><GodScreen /></Again></div></Ctx.Provider>);
+    window.__ready = true;
+  });
 } else if (q.has("book")) {
   // The playbook library.
   root.render(<Ctx.Provider value={{ c: career, update: () => {}, openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Playbook /></div></Ctx.Provider>);

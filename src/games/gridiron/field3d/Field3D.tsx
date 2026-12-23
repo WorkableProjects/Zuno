@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
 import type { PlayScript } from "../gmTypes";
 import type { PlayLogEvent } from "../sim/log/playlog";
@@ -109,7 +110,9 @@ export function Field3D(p: Field3DProps) {
       if (gone) return;
       const worn = kitsFor(o.home, o.away);
       const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...worn[0], crest: o.home }, { ...worn[1], crest: o.away }];
-      const keys: [string, string] = [`${worn[0].away ? "a" : "h"}${o.home.id}`, `${worn[1].away ? "a" : "h"}${o.away.id}`];
+      /** Paint is kept from game to game, so the name says exactly which paint. */
+      const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors]))}`;
+      const keys: [string, string] = [named(o.home, !!worn[0].away), named(o.away, !!worn[1].away)];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);

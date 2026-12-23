@@ -39,7 +39,7 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderin
 export function drawCrest(g: CanvasRenderingContext2D, team: StadiumTeam, x: number, y: number, size: number) {
   const drawn = crestOf(team);
   if (drawn) {
-    const ink = crestColors(team.colors);
+    const ink = crestColors(team.colors, team.logo);
     g.save();
     g.translate(x - size / 2, y - size / 2);
     g.scale(size / 100, size / 100);

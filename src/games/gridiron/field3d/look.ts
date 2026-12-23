@@ -14,6 +14,7 @@ export interface StadiumTeam {
   abbr: string;
   colors: [string, string];
   logo: LogoSpec;
+  uniform?: import("./uniforms").Uniform;
   market?: "Small" | "Medium" | "Large";
 }
 
