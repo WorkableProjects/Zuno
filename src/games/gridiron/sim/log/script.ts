@@ -7,7 +7,7 @@ import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "./playl
 const PARTS = 14;
 const KIND: Partial<Record<PlayLogEvent["kind"], PlayScript["events"][number]["kind"]>> = {
   snap: "snap", handoff: "handoff", pitch: "handoff", throw: "throw", catch: "catch", interception: "interception", fumble: "fumble", recovery: "recovery", sack: "sack",
-  touchdown: "touchdown", incomplete: "incomplete", kick: "kick", pancake: "pancake", whistle: "whistle", down: "tackle",
+  touchdown: "touchdown", incomplete: "incomplete", kick: "kick", pancake: "pancake", whistle: "whistle", down: "tackle", flag: "flag",
 };
 
 export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, def: DefPlan | null, spot: { x: number; y: number }): PlayScript {
@@ -60,6 +60,7 @@ export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, de
       case "kick": return `${nameOf(e.who)} kicks`;
       case "down": return `${nameOf(e.who)} is down`;
       case "pancake": return `${nameOf(e.by)} puts his man on the ground`;
+      case "flag": return "Flag on the play";
       default: return "Whistle";
     }
   };

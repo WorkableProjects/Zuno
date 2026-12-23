@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_JOBS, approve, AUTO_PRESETS, autoAdvance, autoOf, autoPresetOf, CLUB_JOBS, computerHalftime, decline, GAME_JOBS, proposals, setAuto, setCalls, settle, STAFF_FROM, staffOwns, validateAuto, type AutoJobs } from "../src/games/gridiron/gmAuto";
+import { approve, AUTO_PRESETS, autoAdvance, autoOf, autoPresetOf, CLUB_JOBS, computerHalftime, decline, proposals, setAuto, settle, STAFF_FROM, staffOwns, validateAuto, type AutoJobs } from "../src/games/gridiron/gmAuto";
 import { advance, capSpace, newCareer, PS_MAX, rosterCounts, rosterLimit } from "../src/games/gridiron/gmCareer";
 import { createGame } from "../src/games/gridiron/gmEngine";
 import { generateLeague, teamPlayers, teamRating } from "../src/games/gridiron/gmLeague";
@@ -25,8 +25,9 @@ describe("Gridiron GM jobs", () => {
     const a = validateAuto({ jobs: { depth: "computer", draft: "robot", offense: "ask", nope: "me" }, skip: { key: 4 }, sought: 9 }).jobs;
     expect(a.depth).toBe("computer");
     expect(a.draft).toBe("me");
-    expect(a.offense).toBe("me");
-    expect(Object.keys(a).sort()).toEqual([...ALL_JOBS].sort());
+    // Who calls the plays is decided in the game, so an old setting for it is dropped.
+    expect(a).not.toHaveProperty("offense");
+    expect(Object.keys(a).sort()).toEqual([...CLUB_JOBS].sort());
     for (const bad of [undefined, null, 3, [], "x"]) expect(autoPresetOf(validateAuto(bad).jobs)).toBe("all");
   });
 
@@ -107,17 +108,6 @@ describe("Gridiron GM jobs", () => {
     expect(JSON.stringify(c.teams[c.userTeam].plan)).toBe(plan);
     expect(ids()).toBe(roster);
     expect(staffOwns(c, { kind: "press" })).toBe(false);
-  });
-
-  it("keeps the coordinator switch and the game jobs in step", () => {
-    const c = start();
-    setAuto(c, preset("gm"));
-    expect(c.coachMode).toBe(false);
-    setCalls(c, true);
-    expect(GAME_JOBS.every((j) => autoOf(c)[j] === "me")).toBe(true);
-    c.coachMode = false;
-    expect(GAME_JOBS.every((j) => autoOf(c)[j] === "computer")).toBe(true);
-    expect(CLUB_JOBS.length + GAME_JOBS.length).toBe(ALL_JOBS.length);
   });
 });
 

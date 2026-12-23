@@ -91,7 +91,8 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     const fatigue = g.fatigue[id] ?? 0;
     const r = {} as Record<RatingKey, number>;
     for (const k of KEYS) r[k] = rate(g, p, k, s);
-    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx: effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null), tired: Math.min(1, fatigue / 75) };
+    const fx = effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null);
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, tired: Math.min(1, (fatigue * fx.fatigue) / 75) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));

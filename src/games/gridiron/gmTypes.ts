@@ -324,7 +324,10 @@ export interface PlayOutcome {
   good?: boolean; // FG/PAT/2pt success
   touchback?: boolean;
   recoveredByDefense?: boolean;
-  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean };
+  /** `after`: the play counted and this was added to the end of it. `lossOfDown`: the down was used up as well. */
+  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean };
+  /** A flag that was thrown and turned down: the other side liked the play better. */
+  declined?: { name: string; on: "off" | "def" };
   kickDistance?: number;
   /** Additive v3 flags, set by the engine so replays and the UI never have to infer them. */
   firstDown?: boolean; // the play earned a new set of downs
@@ -348,7 +351,7 @@ export interface PlayScript {
   ballHeight: number[]; // yards above the turf
   ball: BallState[]; // who controls the ball, per frame
   carrier: number[]; // player with the ball per frame (kept after the whistle), -1 = nobody
-  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "tip" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery"; text: string; at?: [number, number]; clean?: number }>;
+  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "tip" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery" | "flag"; text: string; at?: [number, number]; clean?: number }>;
   reads: number[]; // offense indexes the QB looks at
   routes: Array<{ idx: number; points: Array<[number, number]> }>;
   blocks: Array<[number, number]>; // [offIdx, defIdx]
@@ -455,7 +458,6 @@ export interface Career {
   deadCap: Record<number, number[]>; // teamId -> dead money by league year offset
   pressPending: boolean;
   log: string[];
-  coachMode: boolean;
   /** The user's own play designs (see gmCustomPlays). Absent on older saves. */
   customPlays?: CustomPlay[] | CustomPlayRecord[];
   /** 5.0: open contract talks keyed by player id. */

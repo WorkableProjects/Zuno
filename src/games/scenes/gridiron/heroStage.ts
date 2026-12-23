@@ -1,13 +1,32 @@
-/** The live stadium behind Gridiron GM's Play button. Loaded on its own, so three.js never joins the start-up code. */
+/**
+ * The night behind Gridiron GM's Play button: the ball waiting at midfield, the team coming out of the tunnel, and the
+ * stadium from above. No football is played here. Loaded on its own, so three.js never joins the start-up code.
+ */
+import * as THREE from "three";
 import type { Shot } from "../../gridiron/field3d/cameras";
-import { FilmPlayer, loadModels } from "../../gridiron/field3d/film";
+import { Ceremony } from "../../gridiron/field3d/ceremony";
+import { walkoutLength, type Man } from "../../gridiron/field3d/ceremonyPlan";
+import { loadModels } from "../../gridiron/field3d/film";
 import { kitOf } from "../../gridiron/field3d/kit";
-import type { StadiumTeam } from "../../gridiron/field3d/look";
+import { FIELD, type StadiumTeam } from "../../gridiron/field3d/look";
 import { FieldStage } from "../../gridiron/field3d/stage";
-import { heroPlay, LENGTH, LOS, MID, STILL_AT } from "./heroPlay";
 
 const HOME: StadiumTeam = { id: 7, city: "Zuno", name: "Gridiron", abbr: "ZG", colors: ["#0f5c38", "#f2b431"], logo: { shape: "shield", glyph: "ZG" }, market: "Large" };
 const AWAY: StadiumTeam = { id: 8, city: "River City", name: "Anchors", abbr: "RCA", colors: ["#8f2630", "#e9eae5"], logo: { shape: "diamond", glyph: "RC" }, market: "Medium" };
+
+/** They burst out, line the way, then pour onto the field together. */
+const TEAM: Man[] = [[12, 75, 222], [54, 74, 244], [87, 77, 252], [28, 71, 214], [11, 73, 196], [71, 78, 316], [91, 77, 272], [24, 71, 195], [55, 75, 306], [83, 72, 190], [97, 75, 308], [32, 73, 204], [66, 76, 314], [52, 74, 240], [18, 72, 188], [76, 78, 312], [41, 73, 210], [90, 76, 268]].map(([num, heightIn, weightLb]) => ({ num, heightIn, weightLb }));
+
+/** The shots in order, in seconds. The picture dips to the drawing between them. */
+const BALL = 7;
+/** A little slower than life. */
+const RATE = 0.78;
+const RUN = walkoutLength(0) / RATE;
+const SKY = 8;
+const LENGTH = BALL + RUN + SKY;
+/** For people who asked for no motion: the ball at midfield, under the lights. */
+const STILL_AT = 4;
+const DIP = 0.4;
 
 export interface HeroOptions {
   /** One picture and no movement. */
@@ -17,7 +36,7 @@ export interface HeroOptions {
   onLost: () => void;
 }
 
-/** Starts the play in `host`. Resolves to the function that takes it all down again. */
+/** Starts the night in `host`. Resolves to the function that takes it all down again. */
 export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() => void> {
   const [model, ball] = await loadModels();
   if (!host.isConnected) return () => {};
@@ -25,25 +44,39 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
   host.appendChild(canvas);
   const small = matchMedia("(max-width: 760px)").matches;
   const stage = new FieldStage(canvas, { home: HOME, away: AWAY, seed: 7, timeOfDay: "night", quality: small ? "low" : "auto", onLost: o.onLost });
-  const film = new FilmPlayer(stage, model, ball, [{ ...kitOf(HOME.colors, false), crest: HOME }, { ...kitOf(AWAY.colors, true), crest: AWAY }], ["hero-home", "hero-away"]);
-  film.load({ key: "hero", log: heroPlay(), snap: 0, plan: null, dir: 1, los: 35, ballY: 80 / 3, sides: [0, 1] }, false);
+  const show = new Ceremony(stage, model, [HOME, AWAY], [{ ...kitOf(HOME.colors, false), crest: HOME }, { ...kitOf(AWAY.colors, true), crest: AWAY }], ["hero-home", "hero-away"]);
+  // The ball lies on the grass short of the crest, laces up.
+  const rest: [number, number] = [FIELD.midX - 13, FIELD.midZ + 3];
+  const kickoff = new THREE.Group();
+  const leather = ball.clone();
+  leather.traverse((x) => (x.castShadow = true));
+  kickoff.add(leather);
+  kickoff.position.set(rest[0], 0.086, rest[1]);
+  kickoff.rotation.set(0, -1.05, 0);
+  stage.add(kickoff);
 
   let t = o.still ? STILL_AT : 0;
   let frame = 0;
   let last = 0;
   let seen = true;
 
-  /** Behind and beside the offense, drifting a little and leaning after the ball. */
-  const shot = (): Shot => {
-    const follow = Math.min(1, Math.max(0, (t - 2.8) / 2.6));
-    const ease = follow * follow * (3 - 2 * follow);
-    const drift = o.still ? 0 : Math.sin((t / LENGTH) * Math.PI * 2);
-    const tall = stage.aspect < 0.9;
-    return {
-      eye: [LOS - 17 + ease * 6, tall ? 8.5 : 5.6 + drift * 0.3, MID + 9 + drift * 0.8],
-      target: [LOS + 6 + ease * 11, 2.2, MID - 3 - ease * 2.5],
-      fov: tall ? 66 : 40,
-    };
+  const ease = (u: number) => u * u * (3 - 2 * u);
+  /** Down on the grass beside the ball, sliding past it with the stands rising behind. */
+  const byTheBall = (u: number): Shot => {
+    const a = 2.55 + 0.42 * u, far = 1.5 - 0.35 * ease(u);
+    return { eye: [rest[0] + Math.cos(a) * far, 0.34 + 0.16 * u, rest[1] + Math.sin(a) * far], target: [rest[0], 0.3, rest[1]], fov: stage.aspect < 0.9 ? 60 : 42 };
+  };
+  /** Out on the grass in front of the tunnel, giving ground and rising as they come. */
+  const door = stage.stadium.rooms.spots.tunnel.eye;
+  const mouth = [door[0] + 12.5, door[2] - 1.1];
+  const atTheTunnel = (u: number): Shot => {
+    const k = ease(u);
+    return { eye: [mouth[0] + 17 + 17 * k, 2.3 + 4.2 * k, mouth[1] + 9 - 6 * k], target: [mouth[0] + 1 + 12 * k, 2.1 - 0.7 * k, mouth[1] + 0.5 + 3.5 * k], fov: stage.aspect < 0.9 ? 62 : 40 };
+  };
+  /** Over the near stand and down toward the field, the whole ground lit up. */
+  const fromAbove = (u: number): Shot => {
+    const a = 2.2 + 0.7 * u, far = 96 - 22 * ease(u);
+    return { eye: [FIELD.midX + Math.cos(a) * far, 47 - 13 * ease(u), FIELD.midZ + Math.sin(a) * far * 0.72], target: [FIELD.midX, 4, FIELD.midZ], fov: stage.aspect < 0.9 ? 62 : 46 };
   };
   /** Moves the picture off the words: right of them on wide screens, under them on tall ones. */
   const frameUp = () => {
@@ -53,16 +86,24 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
     stage.camera.updateProjectionMatrix();
   };
   const draw = (dt: number) => {
-    film.pose(t);
-    stage.render(shot(), dt);
+    const out = t - BALL;
+    if (out >= 0 && out < RUN) {
+      if (!show.active) show.play({ key: 7, round: "BOWL", kind: "walkout", side: 0, stars: 0, men: TEAM, rate: 1 });
+      show.update(dt * RATE);
+      stage.render(atTheTunnel(out / RUN), dt);
+      return;
+    }
+    if (show.active) show.clear();
+    stage.render(out < 0 ? byTheBall(t / BALL) : fromAbove((out - RUN) / SKY), dt);
   };
   const tick = (ms: number) => {
     frame = 0;
     const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0;
     last = ms;
     t = (t + dt) % LENGTH;
-    // Dips to the drawing between snaps, so the reset is not a jump.
-    canvas.style.opacity = t > LENGTH - 0.35 || t < 0.25 ? "0.15" : "1";
+    // Dips to the drawing at each cut.
+    const near = Math.min(...[0, BALL, BALL + RUN, LENGTH].map((cut) => Math.abs(t - cut)));
+    canvas.style.opacity = near < DIP ? "0.12" : "1";
     draw(dt);
     play();
   };
@@ -102,7 +143,7 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
     watch.disconnect();
     document.removeEventListener("visibilitychange", visibility);
     stage.onResize = null;
-    film.dispose();
+    show.dispose();
     stage.dispose();
     // Browsers keep only a few graphics contexts; the game about to start needs one.
     stage.renderer.forceContextLoss();

@@ -61,6 +61,28 @@ const ABILITIES: Ability[] = [
   skill("cold_leg", "Cold Weather Leg", ["K", "P"], "badWeather", { weatherLoss: 0.7 }, "Wind and cold cost him 30% less power."),
   skill("corner_pin", "Sideline Pin", ["P"], "always", { kickAim: 0.82 }, "His punts stray 18% less."),
   skill("frost_snap", "Weatherproof Snap", ["LS"], "badWeather", { weatherLoss: 0.75, catchTiming: 0.85 }, "In bad weather, he loses 25% less and snaps with 15% less error."),
+  skill("moon_ball", "Moon Ball", ["QB"], "deep", { aimDeep: 0.8, armSpeed: 1.06 }, "On deep calls, he misses by 20% less and throws 6% faster."),
+  skill("chain_mover", "Chain Mover", ["QB"], "thirdDown", { aimShort: 0.8, aimMedium: 0.85 }, "On third down, short throws miss by 20% less and medium ones by 15% less."),
+  skill("last_drive", "Last Drive", ["QB"], "fourthQuarter", { aimMedium: 0.82, release: 0.92 }, "In the fourth quarter, medium throws miss by 18% less and come out 8% sooner."),
+  skill("needle", "Needle", ["QB"], "redZone", { aimShort: 0.75, aimPressure: 0.88 }, "Near the goal line, short throws miss by 25% less and pressure costs him 12% less."),
+  skill("pile_mover", "Pile Mover", ["RB", "FB"], "shortYardage", { push: 1.18, balance: 1.1 }, "With two yards or less to go, he pushes 18% harder and stays 10% more balanced."),
+  skill("strongbox", "Strongbox", ["RB", "FB", "TE"], "contact", { ballSecurity: 1.35 }, "It takes a hit 35% harder to knock the ball loose."),
+  skill("fresh_legs", "Fresh Legs", ["RB"], "fourthQuarter", { accel: 1.08, balance: 1.12 }, "In the fourth quarter, he bursts 8% quicker and stays 12% more balanced."),
+  skill("lead_hammer", "Lead Hammer", ["FB", "TE"], "always", { push: 1.14, handSpeed: 1.1 }, "He blocks with 14% more push and places his hands 10% faster."),
+  skill("double_move", "Double Move", ["WR"], "deep", { cutLoss: 0.76, topSpeed: 1.02 }, "On deep calls, he loses 24% less speed on cuts and runs 2% faster."),
+  skill("sure_thing", "Sure Thing", ["WR", "TE"], "thirdDown", { catchGrip: 1.2, catchContact: 1.15 }, "On third down, he grips the ball 20% better and holds it through contact 15% better."),
+  skill("end_zone_magnet", "End Zone Magnet", ["WR", "TE"], "redZone", { catchContact: 1.22, accel: 1.06 }, "Near the goal line, he holds the ball through contact 22% better and bursts 6% quicker."),
+  skill("dancing_bear", "Dancing Bear", OL, "always", { accel: 1.1, handSpeed: 1.12 }, "He moves his feet 10% quicker and his hands 12% faster."),
+  skill("surge", "Surge", OL, "shortYardage", { push: 1.2 }, "With two yards or less to go, he drives his man 20% harder."),
+  skill("bull_rush", "Bull Rush", [...DL, "OLB"], "always", { push: 1.15 }, "He pushes blockers back 15% harder."),
+  skill("closer", "Closer", [...DL, "OLB"], "fourthQuarter", { firstStep: 1.14, accel: 1.07 }, "In the fourth quarter, he is 14% quicker off the snap and closes 7% quicker."),
+  skill("downhill", "Downhill", LB, "shortYardage", { accel: 1.12, hitForce: 1.15 }, "With two yards or less to go, he fills 12% quicker and hits 15% harder."),
+  skill("green_dog", "Green Dog", ["MLB"], "always", { reaction: 0.87 }, "He reads the play and moves 13% sooner."),
+  skill("stay_home", "Stay Home", ["CB", ...SAF], "playAction", { biteOnFakes: 0.7, reaction: 0.92 }, "Against play action, he bites 30% less and reacts 8% sooner."),
+  skill("ball_thief", "Ball Thief", ["CB", ...SAF], "deep", { catchGrip: 1.25, reaction: 0.9 }, "On deep balls, he grips 25% better and reacts 10% sooner."),
+  skill("no_fly_zone", "No-Fly Zone", ["CB", ...SAF], "redZone", { reaction: 0.84 }, "Near the goal line, he reacts 16% sooner."),
+  skill("ice_veins", "Ice Veins", ["K"], "fourthQuarter", { kickAim: 0.75 }, "In the fourth quarter, his kicks stray 25% less."),
+  skill("hang_time", "Hang Time", ["P"], "always", { kickPower: 1.06 }, "His punts carry 6% more power."),
 ];
 
 type Stat = NonNullable<Ability["earn"]>["stat"];
@@ -85,6 +107,14 @@ const TAKEOVERS: Ability[] = [
     ["tackleForLoss", 2, "Make 2 tackles for loss."], [["missedTackle", 2, "He misses 2 tackles."]]),
   takeover("lights_out", "Lights Out", ["CB", "FS"], "always", { reaction: 0.75, catchGrip: 1.15 }, "He reacts 25% sooner and grips the ball 15% better.",
     ["passBreakup", 2, "Break up 2 passes."], [["catchAllowed", 3, "He gives up 3 catches."]]),
+  takeover("surgeon", "Surgeon", ["QB"], "always", { aimShort: 0.75, aimMedium: 0.8 }, "Short throws miss by 25% less and medium ones by 20% less.",
+    ["completionStreak", 8, "Complete 8 passes."], [["interceptionThrown", 1, "He throws 1 interception."], ["sacked", 2, "He is sacked 2 times."]]),
+  takeover("wrecking_ball", "Wrecking Ball", ["RB", "FB"], "always", { push: 1.2, balance: 1.15 }, "He pushes 20% harder and stays 15% more balanced.",
+    ["brokenTackle", 3, "Break a tackle on 3 plays."], [["stuffed", 3, "He is stuffed 3 times."], ["fumble", 1, "He fumbles 1 time."]]),
+  takeover("motor", "Motor", [...DL, "OLB"], "always", { firstStep: 1.15, accel: 1.1 }, "He is 15% quicker off the snap and closes 10% quicker.",
+    ["pressure", 3, "Pressure the quarterback 3 times."], [["missedTackle", 2, "He misses 2 tackles."]]),
+  takeover("above_the_rim", "Above the Rim", ["WR", "TE"], "always", { catchContact: 1.25, accel: 1.06 }, "He holds the ball through contact 25% better and bursts 6% quicker.",
+    ["catch15", 2, "Make 2 catches of 15 yards or more."], [["drop", 1, "He drops 1 pass."], ["fumble", 1, "He fumbles 1 time."]]),
 ];
 
 export const ABILITY_LIST: Ability[] = [...TRAITS, ...ABILITIES, ...TAKEOVERS];

@@ -29,10 +29,20 @@ Left over from the wave merged in December 2026. "Unchecked" means nobody has lo
 - [x] Custom copies of new defenses count as the basic call in the quick simulation, and the editor has no front, coverage, blitz or stunt controls.
 - [ ] Unchecked in the real game: the offense picker, trick tab, desktop width, keyboard and controller.
 
+- [x] Double Reverse, Reverse Flea Flicker and Halfback Pass work in 3D: every exchange connects and tosses are caught.
+- [ ] Several trick plays are all or nothing: a loss or a touchdown, with little between (Double Reverse, Starburst, Reverse).
+- [x] Every ability effect is read by the 3D plays, and a test keeps it that way.
+
+## Flags
+- [x] Fouls on watched plays are judged from contact, grips and timing (sim/rules/fouls.ts), not rolled. The lines were set from 941 snaps.
+- [x] Fouls on punts, kickoffs and field goals, watched or not. Extra points and onside kicks are left alone.
+- [ ] Kick catch interference is judged but never came up in 200 watched kicks: the coverage does not get there early enough.
+
 ## Automation
 - [x] Computer halftime only keeps your current plan.
 - [ ] Not automatable: accepting penalties (the engine decides), drawing plays, optional player talks.
-- [ ] Unchecked live: most job mixes, halftime, challenges, late kickoffs, the draft room with computer picks, phone size, controller.
+- [x] Who calls the plays is a button in the game, not a job. Every coached game starts with you.
+- [ ] Unchecked live: challenges, late kickoffs, the draft room with computer picks, phone size, controller.
 - [ ] Computer halftime only runs on watched game days, not in simulated games. Its thresholds and the new defense editor controls have not been seen in a browser.
 
 ## Playoffs and Zuno Bowl

@@ -180,7 +180,7 @@ export function LibTile({ item, active, onSelect, onOpen, index }: { item: RailI
           <TileCover gameType={item.gameType} />
         )}
       </span>
-      <span className="lib-name" style={item.kind === "build" ? undefined : gameFontStyle(item.gameType)}>{item.kind === "build" ? "Build a game" : item.title}</span>
+      <span className="lib-name" data-game={item.gameType} style={item.kind === "build" ? undefined : gameFontStyle(item.gameType, "title")}>{item.kind === "build" ? "Build a game" : item.title}</span>
     </button>
   );
 }

@@ -19,6 +19,7 @@ import { planOf } from "./pickList";
 import { describePlan } from "./planData";
 import { DefenseArt, Football, Lines, Swaps } from "./PlayArt";
 import { TestPanel } from "./TestPanel";
+import { LOOKS, MOVES, TRICK_KIT, addTrick, lineUp, setMove } from "./tricks";
 import { ROUTE_LABEL, defJobText, defName, jobText, routeName, spotMark, spotName } from "./words";
 import { routePts } from "../sim/plan/build";
 import "./picker.css";
@@ -111,7 +112,7 @@ function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, on
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const tabs: Array<[Pane, string]> = [["man", manTitle], ["play", unit === "offense" ? "Whole play" : "Whole call"], ["test", "Test it"]];
+  const tabs: Array<[Pane, string]> = [["man", manTitle], ["play", unit === "offense" ? "Play and tricks" : "Whole call"], ["test", "Test it"]];
   return (
     <div className="gp gp-ed" ref={root}>
       <header className="gp-ed-head">
@@ -313,6 +314,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
           {!(who === 0 && plan.snapTo === 0) || route ? (
             <fieldset><legend>Route</legend>
               <div className="gp-routes">{QUICK.map((n) => <button key={n} type="button" aria-pressed={!!route && routeName(spotAt(man), route.pts) === n} onClick={() => { h.set(vs === "all" ? setRoute(plan, who, n) : putPts(plan, who, routePts(n, spotAt(man), spotAt(man).x < 0 ? -1 : 1))); }}><RouteIcon name={n} />{ROUTE_LABEL[n]}</button>)}</div>
+              <div className="gp-more" role="group" aria-label="Double moves">{MOVES.map((m) => <button key={m.id} type="button" className="gp-chip" onClick={() => { const next = setMove(plan, who, m.id); h.set(vs === "all" ? next : putPts(plan, who, ptsOf(next.players[who]))); }}>{m.name}</button>)}</div>
             </fieldset>
           ) : null}
           {who !== 0 && <fieldset><legend>Or block</legend>{([["pass", "Protect"], ["lead", "Lead the run"], [man.role === "WR" ? "stalk" : "run", man.role === "WR" ? "Block his man" : "Run block"]] as const).map(([s, l]) => <Choice key={s} on={job.do === "block" && job.style === s} onClick={() => h.set(setJob(plan, who, blockJob(plan, who, s)))}>{l}</Choice>)}</fieldset>}
@@ -344,8 +346,16 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
       )}
     </div>
   );
+  const big = (next: PlayPlan) => { h.set({ ...next, name: plan.name }); setVs("all"); setPick(null); };
   const playPanel = (
     <>
+      <fieldset><legend>Add a trick</legend>
+        <p className="gp-tip">Works on any play. Everyone who is not part of it keeps his job, and Undo takes it back.</p>
+        <div className="gp-kit">{TRICK_KIT.map((t) => <button key={t.id} type="button" onClick={() => big(addTrick(plan, t.id))}><b>{t.name}</b><span>{t.note}</span></button>)}</div>
+      </fieldset>
+      <fieldset><legend>Line up as</legend>
+        <div className="gp-kit">{LOOKS.map((l) => <button key={l.id} type="button" onClick={() => big(lineUp(plan, l.id))}><b>{l.name}</b><span>{l.note}</span></button>)}</div>
+      </fieldset>
       <div className="gp-form is-two">
         <label>Formation<select value={plan.formation} onChange={(e) => { const n = e.target.value as Formation; h.set(reform(plan, n, FORMATION_PERSONNEL[n].includes(plan.personnel as never) ? plan.personnel : FORMATION_PERSONNEL[n][0])); }}>{Object.keys(FORMATION_PERSONNEL).map((x) => <option key={x}>{x}</option>)}</select></label>
         <label>Tempo<select value={plan.tempo ?? "normal"} onChange={(e) => h.set({ ...plan, tempo: e.target.value as PlayPlan["tempo"] })}><option value="hurry">Hurry-up</option><option value="normal">Normal</option><option value="slow">Use the clock</option></select></label>

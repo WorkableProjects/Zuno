@@ -146,3 +146,9 @@
   .gp-ed input:not([type="checkbox"]):not([type="range"]), .gp-ed select { font-size: 16px; min-height: 44px; }
   .gp-step-card > button:last-child { width: 40px; height: 40px; }
 }
+.gp-kit { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 6px; width: 100%; }
+.gp-kit button { display: grid; gap: 3px; align-content: start; padding: 9px 10px; border: 1px solid var(--rule); border-radius: 2px; background: #1b211d; color: var(--chalk); text-align: left; cursor: pointer; }
+.gp-kit button:hover { border-color: var(--rule-2); } .gp-kit b { font-size: 14.5px; font-weight: 650; } .gp-kit span { font-size: 13px; line-height: 1.25; color: var(--dim); }
+.gp-more { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; margin-top: 6px; }
+.gp-chip { min-height: 34px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 2px; background: #1b211d; color: var(--chalk); font-size: 13px; cursor: pointer; } .gp-chip:hover { border-color: var(--rule-2); }
+.gp-run3d { display: grid; gap: 8px; } .gp-run3d-field { aspect-ratio: 16 / 10; min-height: 220px; background: #14291a; overflow: hidden; }

@@ -19,7 +19,7 @@ import type { Level } from "./settings";
 import { ordinal, plural, spotText } from "./situation";
 import { airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
 import {
-  bestPlays, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, sideOfTeam, thirdDown, wpBefore,
+  bestPlays, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, thirdDown, wpBefore,
   type DriveNow, type PlayerRef, type Rate, type View,
 } from "./view";
 
@@ -78,7 +78,6 @@ export type Segment =
   | (Base & { kind: "drive-start"; lane: "card"; side: 0 | 1; spot: string; text: string })
   | (Base & { kind: "turnovers"; lane: "card"; rows: Array<{ side: 0 | 1; won: number; points: number }> })
   | (Base & { kind: "win-prob"; lane: "card"; side: 0 | 1; from: number; to: number; path: number[] })
-  | (Base & { kind: "injury"; lane: "card"; player: PlayerRef; name: string; back: string })
   | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
@@ -326,14 +325,6 @@ function ideas(a: After): Idea[] {
   const i = v.plays.length - 1;
   /** He is in the box score with something worth a line. */
   const own = (id: number | undefined) => id !== undefined && v.stats[id] !== undefined && playerRef(v, id).line !== "";
-
-  for (const inj of v.injuries) {
-    const p = v.players[inj.playerId];
-    const side = sideOfTeam(v, p?.teamId);
-    if (!p || side === null) continue;
-    const back = inj.weeks >= 18 ? "Out for the season" : `Expected back in ${plural(inj.weeks, "week")}`;
-    list.push({ score: 95, key: `inj-${inj.playerId}`, make: () => ({ kind: "injury", lane: "card", player: { ...playerRef(v, p.id), side }, name: inj.name, back, say: `Injury. ${shortName(p)}, ${inj.name.toLowerCase()}. Out for the rest of this game. ${back}.` }) });
-  }
 
   // A swing in win probability, told after the extra point if it came on a touchdown.
   const told = memory.scorer && rec.spec.special ? memory.scorer : null;

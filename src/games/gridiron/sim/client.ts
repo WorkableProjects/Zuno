@@ -64,6 +64,12 @@ export class PlayRoom {
   warm() {
     if (!this.broken && typeof Worker !== "undefined") this.start();
   }
+  /** Forgets every play still being worked out, so the next one asked for is the next one done. */
+  reset() {
+    if (!this.waiting.size) return;
+    this.drop(new Error("The game moved on."));
+    this.warm();
+  }
   /** Lets the worker go. Asking for another play starts a new one. */
   close() {
     this.drop(new Error("The game is over."));

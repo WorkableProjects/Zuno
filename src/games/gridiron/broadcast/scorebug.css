@@ -1,68 +1,92 @@
-/* The scorebug: one small floating bar, low and centred, the same information at every size. */
-.bug { position: relative; z-index: 6; container: bug / inline-size; width: min(640px, calc(100% - 20px)); margin: 0 auto 14px; color: var(--plate-ink); --row: 46px; user-select: none; pointer-events: none; }
-.bug-body { position: relative; z-index: 1; background: var(--ink); box-shadow: 0 6px 18px rgb(0 0 0 / 0.38); }
-.bug-row { display: grid; grid-template-columns: minmax(0, 1fr) 148px 104px 92px; height: var(--row); overflow: hidden; }
+/* The scorebug: two decks leaning the same way, low and centred, with the same information at every size.
+   The body is skewed once; anything with words in it carries .bug-up, which stands it back upright. */
+.bug { position: relative; z-index: 6; container: bug / inline-size; width: min(620px, calc(100% - 36px)); margin: 0 auto 14px; color: var(--plate-ink); --deck: 52px; --strip: 30px; --row: 30px; --lean: 14deg; user-select: none; pointer-events: none; }
+.bug-body { position: relative; z-index: 1; transform: skewX(calc(var(--lean) * -1)); filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.42)); --rim: transparent; }
+.bug-up { display: inline-block; transform: skewX(var(--lean)); }
+.bug-deck { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px; height: var(--deck); padding: 3px; background: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-text) 26%, transparent), 0 -3px 0 var(--rim); }
 
 /* Clubs */
-.bug-teams { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; background: var(--ink); }
-.bug-team { position: relative; display: flex; align-items: stretch; min-width: 0; background: var(--tc); color: var(--tc-ink); overflow: hidden; }
-.bug-crest { flex: none; width: 40px; display: grid; place-items: center; background: var(--plate); }
-.bug-crest svg { width: 30px; height: 30px; }
-.bug-id { flex: 1; min-width: 0; display: grid; align-content: center; gap: 4px; padding-left: 9px; }
-.bug-name { font-size: 22px; line-height: 0.9; font-weight: 700; font-stretch: 82%; text-transform: uppercase; white-space: nowrap; }
-.bug-to { display: flex; gap: 3px; }
-.bug-to i { width: 11px; height: 3px; background: currentColor; opacity: 0.28; transform-origin: left; transition: opacity 500ms linear, transform 500ms var(--bc-out); }
+.bug-team { position: relative; display: flex; gap: 3px; min-width: 0; color: var(--tc-ink); }
+.bug-team.is-home { flex-direction: row-reverse; }
+.bug-slab { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 86%, #fff) 0, var(--tc) 42%, color-mix(in srgb, var(--tc) 80%, #000) 100%); }
+.is-home .bug-slab { flex-direction: row-reverse; }
+.bug-to { flex: none; width: 7px; display: grid; gap: 3px; }
+.bug-to i { background: #F4F5F1; opacity: 0.2; transition: opacity 500ms linear; }
 .bug-to i.on { opacity: 1; }
-.is-lit .bug-to i { animation: bug-blink 300ms steps(2) 2; }
-@keyframes bug-blink { from { opacity: 0.2; } }
-.bug-score { flex: none; min-width: 42px; padding: 0 9px 0 4px; display: flex; align-items: center; justify-content: flex-end; font-size: 32px; font-weight: 700; font-stretch: 92%; }
-.bug-team.has-ball .bug-name::after { content: ""; display: inline-block; width: 11px; height: 7px; margin-left: 6px; border-radius: 50%; background: currentColor; vertical-align: 5px; }
-.bug-team.is-lit::before { content: ""; position: absolute; inset: 0; background: var(--tc-ink); opacity: 0; animation: bug-lit var(--ms) linear both; }
-.bug-team.is-scored::before { content: ""; position: absolute; inset: 0; background: var(--tc-ink); opacity: 0; animation: bug-lit 620ms linear both !important; }
-@keyframes bug-lit { 0% { opacity: 0; } 12% { opacity: 0.32; } 100% { opacity: 0; } }
+.is-lit .bug-to i { animation: bug-blink 300ms steps(2) 3; }
+@keyframes bug-blink { from { opacity: 0.15; } }
+.bug-crest { flex: none; align-self: stretch; width: 62px; display: grid; place-items: center; background: var(--plate); }
+.is-away .bug-crest { margin-left: -4px; } .is-home .bug-crest { margin-right: -4px; }
+.bug-crest svg { display: block; width: 40px; height: 40px; }
+.bug-id { flex: 1; min-width: 0; padding: 0 11px; display: grid; gap: 3px; }
+.is-home .bug-id { justify-items: end; }
+.bug-name { font-size: 23px; line-height: 0.85; font-weight: 800; font-stretch: 86%; text-transform: uppercase; white-space: nowrap; }
+.bug-rec { font-size: 13px; line-height: 1; font-weight: 500; font-stretch: 90%; opacity: 0.86; white-space: nowrap; }
+.bug-score { position: relative; flex: none; min-width: 58px; padding: 0 14px 0 6px; display: flex; justify-content: flex-end; font-size: 41px; line-height: 1; font-weight: 800; font-stretch: 96%; animation: bug-punch 420ms var(--bc-out); }
+.is-home .bug-score { padding: 0 6px 0 14px; justify-content: flex-start; }
+@keyframes bug-punch { from { transform: skewX(var(--lean)) scale(1.5); } }
+/* The ball sits by the score of whoever has it, and a yellow frame draws itself around his side. */
+.bug-ball { position: absolute; top: 50%; right: 3px; width: 7px; height: 7px; margin-top: -3px; border-radius: 50%; background: currentColor; opacity: 0; transform: scale(0); transition: opacity 160ms linear, transform 260ms var(--bc-out); }
+.is-home .bug-ball { right: auto; left: 3px; }
+.has-ball .bug-ball { opacity: 1; transform: none; }
+.bug-frame { position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--bc-yellow); animation: bug-frame 520ms var(--bc-out); }
+@keyframes bug-frame { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.is-home .bug-frame { animation-name: bug-frame-r; }
+@keyframes bug-frame-r { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+.bug-chev { position: absolute; top: 0; height: 100%; width: auto; aspect-ratio: 90 / 40; fill: var(--bc-yellow); }
+.bug-arrive { left: 0; z-index: 2; animation: bug-run 640ms cubic-bezier(0.5, 0, 0.3, 1) both; }
+@keyframes bug-run { from { transform: translateX(-110%); } to { transform: translateX(420px); } }
+.is-home .bug-arrive { left: auto; right: 0; animation-name: bug-run-r; }
+@keyframes bug-run-r { from { transform: translateX(110%) scaleX(-1); } to { transform: translateX(-420px) scaleX(-1); } }
+/* Light crosses the side with the ball now and then, and floods a side that has just scored. */
+.bug-shine { position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.42), transparent); transform: translateX(-120%); }
+.has-ball .bug-shine { animation: bug-shine 9s 1.2s linear infinite; }
+@keyframes bug-shine { 0% { transform: translateX(-120%); } 9%, 100% { transform: translateX(330%); } }
+.is-scored .bug-shine { width: 60%; background: linear-gradient(90deg, transparent, #fff, transparent); animation: bug-shine-once 520ms linear 2 !important; }
+@keyframes bug-shine-once { from { transform: translateX(-120%); } to { transform: translateX(200%); } }
+.is-lit .bug-slab::after, .is-scored .bug-slab::after { content: ""; position: absolute; inset: 0; background: var(--tc-ink); opacity: 0; animation: bug-lit 900ms linear both; }
+@keyframes bug-lit { 0%, 40% { opacity: 0; } 12%, 52% { opacity: 0.4; } 100% { opacity: 0; } }
 
 /* Clock and down */
-.bug-clock { display: grid; grid-template-columns: auto 1fr 34px; align-items: center; gap: 7px; padding-left: 11px; background: var(--ink); color: var(--ink-text); }
-.bug-q { font-size: 14px; font-weight: 600; font-stretch: 82%; color: var(--ink-soft); animation: bc-in 300ms linear; white-space: nowrap; }
-.bug-time { font-size: 23px; line-height: 1; font-weight: 600; font-stretch: 90%; justify-self: center; }
-.bug-pc { align-self: stretch; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: color-mix(in srgb, var(--ink) 84%, var(--ink-text)); opacity: 0; transition: opacity 180ms linear; }
-.bug-pc[data-on] { opacity: 1; }
-.bug-pc.is-low { background: #D6303F; color: #fff; font-size: 20px; font-weight: 700; }
-.bug[data-two] .bug-clock { box-shadow: inset 0 3px 0 #D6303F; }
-.bug[data-two] .bug-time { font-weight: 700; }
-.bug[data-final] .bug-q { grid-column: 1 / -1; justify-self: center; margin-left: -11px; font-size: 20px; font-weight: 700; color: var(--ink-text); }
-.bug[data-final] .bug-pc, .bug[data-final] .bug-spot, .bug[data-final] .bug-down { display: none; }
-.bug[data-final] .bug-clock { grid-column: 2 / -1; }
+.bug-strip { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px; width: calc(100% - 22px); height: var(--strip); margin-left: 6px; background: color-mix(in srgb, var(--ink) 74%, var(--ink-text)); }
+.bug-clock { display: grid; grid-template-columns: auto 1fr 40px; align-items: center; gap: 10px; padding-left: 20px; background: var(--ink); color: var(--ink-text); }
+.bug-q { font-size: 17px; line-height: 1; font-weight: 600; font-stretch: 88%; color: var(--ink-soft); white-space: nowrap; animation: bug-stand 300ms var(--bc-out); }
+@keyframes bug-stand { from { transform: skewX(var(--lean)) translateY(90%); opacity: 0; } }
+.bug-time { font-size: 22px; line-height: 1; font-weight: 700; font-stretch: 94%; justify-self: center; }
+.bug-pc { align-self: stretch; display: grid; place-items: center; font-size: 17px; font-weight: 700; background: color-mix(in srgb, var(--ink) 80%, var(--ink-text)); opacity: 0; transform: scaleX(0); transform-origin: right; transition: opacity 120ms linear, transform 260ms var(--bc-out); }
+.bug-pc[data-on] { opacity: 1; transform: none; }
+.bug-pc.is-low { background: #D6303F; color: #fff; }
+.bug[data-two] .bug-clock { box-shadow: inset 0 -3px 0 #D6303F; }
+.bug[data-final] .bug-q { grid-column: 1 / -1; justify-self: center; margin-left: -20px; font-size: 20px; font-weight: 800; color: var(--ink-text); }
+.bug[data-final] .bug-pc, .bug[data-final] .bug-down { display: none; }
+.bug[data-final] .bug-clock { grid-column: 1 / -1; }
 
-.bug-down { position: relative; display: grid; align-items: center; overflow: hidden; padding-left: 3px; background: var(--ink); color: var(--ink-text); }
+.bug-down { position: relative; display: grid; align-items: center; overflow: hidden; background: var(--ink); color: var(--ink-text); }
 /* The yellow edge is the line to gain. A first down pushes it across the plate. */
-.bug-down::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--bc-yellow); transform-origin: left; transform: scaleX(0.03); }
-.bug[data-final] .bug-down::before { display: none; }
-.bug-dd { position: relative; display: grid; justify-items: center; gap: 1px; padding: 0 4px; text-align: center; animation: bug-dd 260ms var(--bc-out); }
-@keyframes bug-dd { from { transform: translateY(70%); opacity: 0; } }
-.bug-dd strong { font-size: 20px; line-height: 0.95; font-weight: 700; font-stretch: 82%; white-space: nowrap; }
-.bug-dd em { font-style: normal; font-weight: 400; font-size: 0.8em; padding: 0 0.2em; }
-.bug-dd small { font-size: 12px; line-height: 1; font-weight: 500; font-stretch: 80%; color: var(--ink-soft); white-space: nowrap; }
-.bug-down[data-tone] .bug-dd strong { font-size: 16px; }
+.bug-down::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--bc-yellow); transform-origin: left; transform: scaleX(0.02); }
+.bug-dd { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 0 8px; text-align: center; animation: bug-stand 280ms var(--bc-out); }
+.bug-dd strong { font-size: 20px; line-height: 1; font-weight: 700; font-stretch: 88%; text-transform: uppercase; white-space: nowrap; }
+.bug-dd em { font-style: normal; font-weight: 600; font-size: 0.8em; padding: 0 0.28em; }
+.bug-dd small { font-size: 13px; line-height: 1; font-weight: 500; font-stretch: 82%; white-space: nowrap; }
+.bug-down[data-tone] .bug-dd strong { font-size: 18px; }
 .bug-down[data-tone="first-down"] { color: #0C0F0D; }
 .bug-down[data-tone="first-down"]::before { animation: bug-gain var(--ms) var(--bc-inout) both; }
-@keyframes bug-gain { 0% { transform: scaleX(0.03); } 24%, 100% { transform: scaleX(1); } }
-.bug-down[data-tone="flag"], .bug-down[data-tone="sack"], .bug-down[data-tone="no-point"], .bug-down[data-tone="red-zone"], .bug-down[data-tone="point"] { background: var(--ink-text); color: var(--ink); }
-.bug-down[data-tone="flag"] .bug-dd small, .bug-down[data-tone="sack"] .bug-dd small { color: inherit; }
-.bug-down[data-tone="flag"] .bug-dd strong { font-size: 13px; font-stretch: 70%; white-space: normal; }
+@keyframes bug-gain { 0% { transform: scaleX(0.02); } 24%, 100% { transform: scaleX(1); } }
+.bug-gain { left: 0; animation: bug-run 700ms cubic-bezier(0.5, 0, 0.3, 1) both; }
+.bug-down[data-tone="first-down"] .bug-gain { fill: #0C0F0D; } .bug-down[data-tone="red-zone"] .bug-gain { fill: #fff; }
+.bug-down[data-tone="no-point"], .bug-down[data-tone="point"] { background: var(--ink-text); color: var(--ink); }
 .bug-down[data-tone="red-zone"], .bug-down[data-tone="sack"] { background: #C8283A; color: #fff; }
 
-.bug-spot { display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--plate); font-size: 17px; font-weight: 600; font-stretch: 80%; white-space: nowrap; }
-.bug-spot:empty { display: none; }
-.bug-row:has(.bug-spot:empty) { grid-template-columns: minmax(0, 1fr) 148px 104px; }
-.bug-spot span { animation: bc-in 240ms linear; }
+.bug-spot { display: grid; place-items: center; min-width: 88px; padding: 0 12px; background: var(--plate); font-size: 16px; font-weight: 700; font-stretch: 84%; white-space: nowrap; }
+.bug-spot > .bug-up { display: flex; align-items: center; gap: 6px; }
+.bug-spot .bug-up > span { animation: bc-in 240ms linear; }
 .bug-arrow { width: 0; height: 0; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; }
-.bug-spot[data-dir="1"] { flex-direction: row-reverse; }
+.bug-spot[data-dir="1"] > .bug-up { flex-direction: row-reverse; }
 .bug-spot[data-dir="-1"] .bug-arrow { transform: rotate(180deg); }
 .bug[data-red] .bug-spot { background: #C8283A; color: #fff; }
 
 /* ---------------------------------------------------------------- takeover */
-.ev-take { --h: 176px; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: var(--h); color: var(--tc-ink); }
+.ev-take { --h: 176px; position: absolute; z-index: 3; left: -14px; right: -22px; bottom: 0; height: var(--h); color: var(--tc-ink); clip-path: polygon(30px 0, 100% 0, calc(100% - 30px) 100%, 0 100%); }
 /* First the drive runs down the field rule into the end zone. */
 .ev-run { position: absolute; left: 0; right: 0; bottom: var(--row); height: 9px; background: var(--tc); box-shadow: 0 -3px 0 var(--tc-trim); transform-origin: left; animation: ev-run var(--ms) linear both; }
 .ev-take[data-dir="-1"] .ev-run { transform-origin: right; }
@@ -77,12 +101,12 @@
 .ev-ghost { position: absolute; top: 50%; right: -4cqw; margin-top: -150px; opacity: 0.2; animation: ev-drift var(--ms) linear both; }
 .ev-take[data-dir="-1"] .ev-ghost { right: auto; left: -4cqw; }
 @keyframes ev-drift { from { transform: translateX(6cqw) rotate(-6deg); } to { transform: translateX(-3cqw) rotate(0deg); } }
-.ev-word { position: absolute; left: 0; right: 0; top: calc(var(--h) * 0.1); display: flex; justify-content: center; font-size: min(calc(var(--h) * 0.6), calc(94cqw / (var(--n) * 0.79))); line-height: 0.98; font-weight: 800; font-stretch: 125%; text-transform: uppercase; }
+.ev-word { position: absolute; left: 0; right: 0; top: calc(var(--h) * 0.1); display: flex; justify-content: center; font-size: min(calc(var(--h) * 0.6), calc(86cqw / (var(--n) * 0.79))); line-height: 0.98; font-weight: 800; font-stretch: 125%; text-transform: uppercase; }
 .ev-word b { display: inline-block; overflow: hidden; font-weight: inherit; }
 .ev-word b > i { display: block; font-style: normal; animation: ev-letter var(--ms) linear both; animation-delay: calc(var(--i) * 26ms); }
 @keyframes ev-letter { 0%, 12% { transform: translateY(104%) scaleX(0.5); animation-timing-function: var(--bc-out); } 28%, 100% { transform: none; } }
 /* A solid floor, so a package's artwork never runs behind small text. */
-.ev-facts { position: absolute; left: 0; right: 0; bottom: 0; min-height: calc(var(--h) * 0.31); padding: 0 3cqw calc(var(--h) * 0.05); background: var(--tc); display: flex; align-items: center; gap: 2.4cqw; font-size: 15px; font-weight: 500; font-stretch: 88%; animation: ev-facts var(--ms) linear both; }
+.ev-facts { position: absolute; left: 0; right: 0; bottom: 0; min-height: calc(var(--h) * 0.31); padding: 0 48px calc(var(--h) * 0.05) 28px; background: var(--tc); display: flex; align-items: center; gap: 2.4cqw; font-size: 15px; font-weight: 500; font-stretch: 88%; animation: ev-facts var(--ms) linear both; }
 @keyframes ev-facts { 0%, 24% { transform: translateY(90px); opacity: 0; animation-timing-function: var(--bc-out); } 38%, 100% { transform: none; opacity: 1; } }
 .ev-team { display: inline-flex; align-items: center; gap: 12px; padding: 6px 18px 6px 10px; background: var(--plate); color: var(--plate-ink); font-weight: 700; font-stretch: 76%; text-transform: uppercase; white-space: nowrap; }
 .ev-how { font-weight: 700; }
@@ -103,23 +127,26 @@
 .ev-final small { grid-column: 1 / -1; padding: calc(var(--h) * 0.045) 3cqw; font-size: 14px; line-height: 1; font-weight: 600; }
 
 /* ---------------------------------------------------------------- half-width panels */
-.ev-panel { position: absolute; z-index: 0; bottom: 100%; width: 100%; height: 62px; overflow: hidden; color: var(--tc-ink); }
+.ev-panel { position: absolute; z-index: 0; bottom: 100%; width: 100%; height: 62px; overflow: hidden; color: var(--tc-ink); clip-path: polygon(36px 0, 100% 0, calc(100% - 20px) 100%, 20px 100%); }
 .ev-panel.on-away { left: 0; } .ev-panel.on-home { right: 0; }
 .ev-panel-in { height: 100%; display: flex; align-items: stretch; background: var(--tc); box-shadow: inset 0 4px 0 var(--tc-trim); animation: ev-panel var(--ms) linear both; }
 @keyframes ev-panel { 0% { transform: translateY(101%); animation-timing-function: var(--bc-out); } 18%, 84% { transform: none; animation-timing-function: var(--bc-inout); } 100% { transform: translateY(101%); } }
 .on-home .ev-panel-in { flex-direction: row-reverse; text-align: right; }
-.ev-crest { flex: none; width: 62px; margin-top: 4px; display: grid; place-items: center; background: var(--plate); }
-.ev-words { flex: 1; min-width: 0; display: grid; align-content: center; gap: 4px; padding: 4px 16px 0; }
+.ev-crest { flex: none; width: 90px; margin-top: 4px; display: grid; place-items: center; background: var(--plate); }
+.ev-words { flex: 1; min-width: 0; display: grid; align-content: center; gap: 4px; padding: 4px 28px 0; }
 .ev-words strong { overflow: hidden; text-overflow: ellipsis; font-size: 23px; line-height: 0.95; font-weight: 800; font-stretch: 96%; white-space: nowrap; }
 .ev-words span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.15; font-weight: 500; font-stretch: 86%; }
 .ev-crest svg { width: 40px; height: 40px; }
 .ev-panel.is-ruling .ev-panel-in { background: var(--ink); color: var(--ink-text); box-shadow: inset 0 6px 0 var(--trim); }
 
-/* The bar puts itself together before kickoff. */
-.bug[data-entering] .bug-row > * { animation: bug-build 620ms var(--bc-out) both; }
-.bug[data-entering] .bug-row { overflow: hidden; }
-.bug[data-entering] .bug-row > :nth-child(1) { animation-delay: 120ms; } .bug[data-entering] .bug-row > :nth-child(3) { animation-delay: 200ms; } .bug[data-entering] .bug-row > :nth-child(4) { animation-delay: 260ms; } .bug[data-entering] .bug-row > :nth-child(5) { animation-delay: 320ms; }
-@keyframes bug-build { from { transform: translateY(140%); } }
+/* Before kickoff the two sides slam together, then the strip drops out from under them. */
+.bug[data-entering] .bug-team { animation: bug-meet 560ms 120ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.bug[data-entering] .bug-team.is-home { animation-name: bug-meet-r; }
+.bug[data-entering] .bug-deck { animation: bc-in 120ms linear both; }
+.bug[data-entering] .bug-strip { animation: bug-drop 380ms 620ms var(--bc-out) both; }
+@keyframes bug-meet { from { transform: translateX(-130%); opacity: 0; } }
+@keyframes bug-meet-r { from { transform: translateX(130%); opacity: 0; } }
+@keyframes bug-drop { from { transform: translateY(-100%); } }
 
 /* ---------------------------------------------------------------- packages */
 .bug-lights { position: absolute; left: 0; right: 0; top: -2px; display: flex; justify-content: space-between; pointer-events: none; }
@@ -127,19 +154,19 @@
 .bug-lights i { position: relative; width: 5px; height: 8px; border-radius: 40% 40% 50% 50%; background: #E9D9A6; animation: bug-twinkle 2.4s steps(1) infinite; animation-delay: calc(var(--i) * -0.6s); }
 .bug-lights i:nth-child(3n) { background: #D8333F; } .bug-lights i:nth-child(3n + 1) { background: #4FA873; }
 @keyframes bug-twinkle { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.4; } }
-.bug[data-theme="halloween"] .bug-body { box-shadow: 0 -4px 0 var(--trim); }
-.bug[data-theme="thanksgiving"] .bug-body { box-shadow: 0 -4px 0 var(--trim), 0 -7px 0 var(--trim-2); }
-.bug[data-theme="stpatricks"] .bug-body { box-shadow: 0 -3px 0 var(--trim-2), 0 -7px 0 var(--trim); }
-.bug[data-theme="christmas"] .bug-body { box-shadow: 0 -4px 0 var(--trim); }
-.bug[data-theme="wildcard"] .bug-body, .bug[data-theme="divisional"] .bug-body { box-shadow: 0 -3px 0 var(--trim); }
+.bug[data-theme="halloween"] .bug-body { --rim: var(--trim); }
+.bug[data-theme="thanksgiving"] .bug-body { --rim: var(--trim); }
+.bug[data-theme="stpatricks"] .bug-body { --rim: var(--trim-2); }
+.bug[data-theme="christmas"] .bug-body { --rim: var(--trim); }
+.bug[data-theme="wildcard"] .bug-body, .bug[data-theme="divisional"] .bug-body { --rim: var(--trim); }
 .bug[data-theme="wildcard"] .bug-crest, .bug[data-theme="divisional"] .bug-crest { background: #E6E7E3; }
-.bug-round { position: absolute; left: 0; bottom: calc(100% + 3px); padding: 3px 18px 2px 9px; background: var(--flag); color: var(--flag-text); font-size: 15px; line-height: 1.1; font-weight: 750; font-stretch: 84%; text-transform: uppercase; white-space: nowrap; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 100%, 0 100%); transition: opacity 160ms linear; }
+.bug-round { position: absolute; left: 0; bottom: calc(100% + 3px); padding: 3px 14px 2px; background: var(--flag); color: var(--flag-text); font-size: 15px; line-height: 1.1; font-weight: 750; font-stretch: 84%; text-transform: uppercase; white-space: nowrap; transition: opacity 160ms linear; }
 .bug:has(.ev-take, .ev-panel) .bug-round { opacity: 0; }
-.bug[data-shape="bowl"] .bug-body { box-shadow: 0 -5px 0 var(--trim), 0 5px 0 var(--trim); }
+.bug[data-shape="bowl"] .bug-body { --rim: var(--trim); }
 .bug[data-shape="bowl"] .bug-crest { background: var(--trim); }
-.bug[data-shape="bowl"] .bug-round { bottom: calc(100% + 5px); padding: 4px 24px 2px 12px; font-size: 21px; font-weight: 900; font-stretch: 112%; }
+.bug[data-shape="bowl"] .bug-round { bottom: calc(100% + 5px); padding: 4px 18px 2px; font-size: 21px; font-weight: 900; font-stretch: 112%; }
 .bug[data-theme="halloween"] .bug-crest { background: #F1DCCB; }
-.bug[data-theme="conference"] .bug-body { box-shadow: 0 -3px 0 var(--trim), 0 -4px 0 var(--ink); }
+.bug[data-theme="conference"] .bug-body { --rim: var(--trim); }
 .bug[data-theme="conference"] .bug-crest { background: var(--trim); }
 
 /* Weather, on top of any package */
@@ -147,26 +174,30 @@
 .bug[data-wx="Snow"] .bug-body::before { content: ""; position: absolute; left: 0; right: 0; top: -11px; height: 15px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='15' viewBox='0 0 360 15'%3E%3Cpath d='M0 7C14 2 26 5 40 4s28-4 46-1 26 4 44 1 34-4 52 0 30 3 48 0 36-3 54 1 28 2 44 0 22 0 32 2v3c-10 1-14 5-24 4s-16-4-28-3-18 6-32 4-20-5-34-4-20 5-36 4-18-5-32-4-24 6-38 4-16-5-30-4-20 4-34 4S14 9 0 10z' fill='%23FBFDFE'/%3E%3C/svg%3E") repeat-x; }
 
 /* ---------------------------------------------------------------- sizes */
-@container bug (max-width: 560px) {
-  .bug-row, .bug-row:has(.bug-spot:empty) { grid-template-columns: minmax(0, 1fr) 106px 74px; }
-  .bug-spot { display: none; }
-  .bug-crest { width: 30px; } .bug-crest svg { width: 23px; height: 23px; }
-  .bug-id { padding-left: 6px; } .bug-name { font-size: 17px; } .bug-to i { width: 8px; }
-  .bug-team.has-ball .bug-name::after { width: 8px; height: 5px; margin-left: 3px; vertical-align: 4px; }
-  .bug-score { min-width: 28px; padding: 0 5px 0 2px; font-size: 23px; }
-  .bug-clock { grid-template-columns: auto 1fr 24px; gap: 4px; padding-left: 6px; } .bug-q { font-size: 11px; } .bug-time { font-size: 17px; } .bug-pc { font-size: 13px; } .bug-pc.is-low { font-size: 15px; }
-  .bug-dd strong { font-size: 16px; } .bug-down[data-tone] .bug-dd strong { font-size: 13px; } .bug-dd small { font-size: 10px; }
+@container bug (max-width: 480px) {
+  .bug-deck { height: 44px; } .bug-strip { height: 26px; width: calc(100% - 18px); grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); margin-left: 5px; }
+  .bug-spot, .bug-rec { display: none; }
+  .bug-to { width: 5px; } .bug-crest { width: 42px; } .bug-crest svg { width: 28px; height: 28px; }
+  .bug-id { padding: 0 6px; } .bug-name { font-size: 17px; }
+  .bug-score { min-width: 40px; font-size: 30px; padding: 0 11px 0 3px; } .is-home .bug-score { padding: 0 3px 0 11px; } .bug-ball { width: 6px; height: 6px; }
+  .bug-clock { grid-template-columns: auto 1fr 28px; gap: 5px; padding-left: 13px; } .bug-q { font-size: 13px; } .bug-time { font-size: 17px; } .bug-pc { font-size: 14px; }
+  .bug-dd strong { font-size: 16px; } .bug-down[data-tone] .bug-dd strong { font-size: 14px; } .bug-dd small { font-size: 11px; }
   .ev-take { --h: 150px; } .ev-facts { font-size: 13px; } .ev-detail { display: none; }
   .ev-final span b { font-size: 17px; } .ev-words strong { font-size: 19px; } .ev-words span { font-size: 13px; }
 }
 
 /* Reduced motion: everything the moving version says, in cross-fades. */
 .bug[data-reduced] .ev-take, .bug[data-reduced] .ev-panel-in { animation: bc-fade var(--ms) linear both !important; }
-.bug[data-reduced] .ev-take :not(svg, svg *), .bug[data-reduced] .bug-row *, .bug[data-reduced] .bug-row *::before { animation: none !important; }
+.bug[data-reduced] .ev-take :not(svg, svg *), .bug[data-reduced] .bug-body *, .bug[data-reduced] .bug-body *::before, .bug[data-reduced] .bug-body *::after { animation: none !important; }
+.bug[data-reduced] .bug-chev { display: none; }
 .bug[data-reduced] .ev-run { display: none; }
-.bug[data-reduced] .bug-dd, .bug[data-reduced] .bug-q { animation: bc-in 240ms linear !important; }
+.bug[data-reduced] .bug-body .bug-dd, .bug[data-reduced] .bug-body .bug-q { animation: bc-in 240ms linear !important; }
 .bug[data-reduced] .bug-down[data-tone="first-down"]::before { transform: none; }
 .bug[data-reduced] .bug-lights i { animation: none !important; }
 .bug[data-reduced][data-entering] .bug-body { animation: bc-in 400ms linear !important; }
 /* On a phone the caption needs that space; the gold and copper trim still says which round it is. */
 @media (max-width: 760px) { .bug-round { display: none; } }
+
+/* The two screens that stop everything: yellow for a flag, white and red for a man down. */
+.ev-take.is-flag { --tc: #F6D02F !important; --tc-ink: #17150A !important; --tc-trim: #17150A !important; }
+.ev-take.is-injury { --tc: #F4F5F1 !important; --tc-ink: #17150A !important; --tc-trim: #C4252F !important; }

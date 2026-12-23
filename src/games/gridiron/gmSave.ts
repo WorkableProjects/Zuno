@@ -160,7 +160,8 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (typeof c.jobSecurity !== "number") c.jobSecurity = 70;
   if (typeof c.goal !== "string") c.goal = "";
   if (typeof c.pressPending !== "boolean") c.pressPending = false;
-  if (typeof c.coachMode !== "boolean") c.coachMode = false;
+  // Who calls the plays used to be a setting. Every game you coach now starts with you.
+  delete (c as { coachMode?: unknown }).coachMode;
   if (!isObj(c.training)) c.training = { focus: "Balanced", intensity: "Normal" };
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
   c.rules = validateRules(isObj(c.rules) ? c.rules : undefined);

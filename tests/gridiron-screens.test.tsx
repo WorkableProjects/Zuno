@@ -47,7 +47,9 @@ describe("every action the old menus had is still there", () => {
   it("week: practice, messages and staff hand-over", () => has(render(Week), "Messages", "Mark all", "Hand to staff", "Morale", "Health"));
   it("practice and game plan keep every setting", () => {
     has(render(Practice), "Balanced", "Offense", "Defense", "Rookies", "Conditioning", "Light", "Normal", "Hard");
-    has(render(GamePlan), "Run or pass", "Fourth down", "Blitz", "Tempo", "Never", "By the chart", "Always", "I call the plays", "Coordinators call");
+    has(render(GamePlan), "Run or pass", "Fourth down", "Blitz", "Tempo", "Never", "By the chart", "Always");
+    // Who calls the plays is a button inside the game, not a setting.
+    expect(render(GamePlan)).not.toContain("Coordinators call");
     has(render(Schemes), "West Coast", "Air Raid", "Power Run", "Spread", "Pro-Style", "4-3", "3-4", "Cover 1", "Cover 2", "Cover 3", "Man Blitz");
   });
   it("roster home: twelve desks with a reason on closed ones", () => {

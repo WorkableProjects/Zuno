@@ -25,6 +25,8 @@ export interface GameEngine {
   appearance: { accentColor: string; backgroundPreset: BackgroundPreset };
   /** In-game display font (self-hosted, lazy loaded by games/gameFont.ts). Omitted games use the shell display face. */
   font?: { id: string; family: string };
+  /** The lettering of its logo, where that differs from the font inside the game. */
+  titleFont?: { id: string; family: string };
   validate: (raw: Record<string, unknown>) => ValidationResult<GameFile>;
   /** Decorative scene drawn behind the dashboard for this engine. */
   artwork: "board" | "cards" | "statements" | "hands" | "deck" | "sketch" | "survey" | null;
@@ -251,6 +253,7 @@ const engines: GameEngine[] = [
     hasBuilder: false,
     appearance: { accentColor: "#22C55E", backgroundPreset: "tide" },
     font: { id: "graduate", family: "Graduate" },
+    titleFont: { id: "big-shoulders-stencil", family: "Big Shoulders Stencil" },
     validate: validateGridiron as GameEngine["validate"],
     artwork: null,
     players: "solo",

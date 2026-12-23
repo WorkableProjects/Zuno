@@ -28,6 +28,9 @@
 .launcher .lib-tile:focus-visible .lib-art { outline: 2px solid var(--text); outline-offset: 4px; }
 
 .launcher .lib-name { font: 600 17px / 1.25 var(--game-font, var(--font-ui)); letter-spacing: 0; transform: none !important; }
+/* Condensed stencil capitals need more size than the other names to carry the same weight. */
+.launcher .lib-name[data-game="gridiron"] { font-size: 25px; font-weight: 900; line-height: 0.85; letter-spacing: 0.02em; text-transform: uppercase; }
+.launcher .lib-art .tile-render { inset: 7% 6%; width: 88%; height: 86%; object-fit: contain; }
 .launcher .lib-tile:hover .lib-name, .launcher .lib-tile.is-active .lib-name { color: color-mix(in oklab, var(--game) 55%, var(--text)); }
 [data-theme="light"] .launcher .lib-tile:hover .lib-name, [data-theme="light"] .launcher .lib-tile.is-active .lib-name { color: var(--game-ink); }
 
