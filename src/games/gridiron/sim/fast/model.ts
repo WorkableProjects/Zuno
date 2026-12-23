@@ -51,7 +51,7 @@ export const COEF = {
     /** Third and fourth down with less than that: everybody is close, so the short throws are contested. */
     crowd: -0.3,
     /** Less field to defend near the goal line. */
-    redZone: -1.05,
+    redZone: -2.2,
     /** The defense has seen this call too often (ctx.seen 0-1). */
     seen: -0.6,
   },
@@ -178,7 +178,9 @@ export const COEF = {
       Trap: { mean: 4.07, sd: 3.3, loss: 0.09, breakaway: 0.034, speed: 0.008, power: 0, blitz: 0.85, zone: -0.15, light: 0.05 },
     } as Record<string, RunCoef>,
     /** How much run gains shrink near the goal line, and how much a familiar call costs. */
-    redZone: -0.85, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.011, fumbleLost: 0.5,
+    /** What the deeper books add to an ordinary carry. */
+    lift: 0.17,
+    redZone: -2, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.011, fumbleLost: 0.5,
   },
   /** Flags per snap, except where noted. `interference` is per incompletion and grows with depth; the rest of the contact fouls too. */
   flags: { falseStart: 0.022, awayNoise: 0.006, offside: 0.0128, holding: 0.037, interference: 0.0185, interferenceDepth: 0.0035, contact: 0.051, roughing: 0.0075, facemask: 0.013, kicker: 0.012, fairCatch: 0.008, returnBlock: 0.075 },
@@ -692,7 +694,7 @@ export function solve(g: Geo, m: Matchup, x: ModelCtx, s: Scratch, c: Coef = COE
     const k = g.sneak ? 0.35 : 1;
     const edge = (o.run - d.stop) * r.line + (runner - d.backers) * r.runner;
     s.n = 0;
-    s.mean = g.mean + (d.base === "3-4" ? g.oddMean : 0) + k * edge + g.speed * (o.runner.spd - 85) + g.power * (o.runner.str - 70) + w.run + r.redZone * near * k + (x.mustGain && x.mustGain <= 2 ? r.short * k : 0) + r.seen * seen * k;
+    s.mean = g.mean + r.lift + (d.base === "3-4" ? g.oddMean : 0) + k * edge + g.speed * (o.runner.spd - 85) + g.power * (o.runner.str - 70) + w.run + r.redZone * near * k + (x.mustGain && x.mustGain <= 2 ? r.short * k : 0) + r.seen * seen * k;
     s.sd = g.sd;
     s.lossP = clamp(g.loss - 0.004 * edge + 0.03 * seen, 0.005, 0.35);
     s.breakP = Math.max(0.0005, g.breakaway + (g.sneak ? 0 : (o.runner.spd - 85) * 0.0012) - 0.012 * seen);
