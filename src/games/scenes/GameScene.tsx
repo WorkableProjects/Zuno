@@ -1,3 +1,4 @@
+import { settled } from "../../lib/screenTransition";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./scenes.css";
 import { reducedMotion } from "../gridiron/shell/motion";
@@ -565,10 +566,21 @@ function GridironLive() {
         })
         .catch(() => { /* the drawn stadium is still there */ });
     };
-    // After the page has painted and its buttons are ready.
-    const wait = window.setTimeout(start, 250);
+    // Building the ground takes the whole machine for a moment. It waits until the page has finished arriving, and then for a
+    // quiet spell with nobody moving or pressing anything.
+    let wait = 0;
+    const quiet = ["pointermove", "pointerdown", "keydown", "wheel"] as const;
+    const limit = performance.now() + 6000;
+    const later = () => {
+      window.clearTimeout(wait);
+      wait = window.setTimeout(() => { hush(); start(); }, 450);
+    };
+    const nudge = () => { if (performance.now() < limit) later(); };
+    const hush = () => quiet.forEach((k) => window.removeEventListener(k, nudge));
+    void settled().then(() => { if (gone) return; quiet.forEach((k) => window.addEventListener(k, nudge, { passive: true })); later(); });
     return () => {
       gone = true;
+      hush();
       window.clearTimeout(wait);
       stop?.();
       setOn(false);

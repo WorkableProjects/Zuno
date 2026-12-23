@@ -131,7 +131,7 @@ export class FilmPlayer {
     const o = size - PART_FLOATS;
     this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.ballPose.pose(this.ball.quaternion, log, i, u);
-    this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, log.holder[i] ?? -1, performance.now() / 1000);
+    this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, film.dir, performance.now() / 1000);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }
   /** Rings and badges for players with abilities. */

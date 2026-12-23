@@ -59,7 +59,7 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
         r.setScissor(i * w, 0, w, innerHeight);
         v.group.visible = true;
         rings.set([{ badge: BADGES[i % BADGES.length], level: ((i % 3) + 1) as 1, name: "" }]);
-        rings.update(() => v.place(), -1, 0, 3.3 + i);
+        rings.update(() => v.place(), -1, -1, 3.3 + i);
         rings.group.visible = bodies;
         r.render(scene, cam);
         v.group.visible = false;
