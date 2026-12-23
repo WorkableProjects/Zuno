@@ -18,7 +18,7 @@ describe("play categories", () => {
     const plays: PlayDef[] = unit === "offense" ? [...getOffensivePlays({}), ...copies] : getDefensivePlays({});
     it(`puts every ${unit} play under exactly the headings it belongs to, in every tab`, () => {
       for (const [tab] of tabsFor(unit)) {
-        if (tab === "suggested" || tab === "starred" || tab === "recent") continue;
+        if (tab === "suggested" || tab === "mine" || tab === "starred" || tab === "recent") continue;
         const view = tab as ViewTab;
         const sections = sectionsFor(tab, plays, [], []);
         for (const p of plays) {

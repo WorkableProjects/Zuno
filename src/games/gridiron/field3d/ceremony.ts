@@ -9,16 +9,18 @@ import { PART_COUNT, scaleOf } from "../sim/physics/body";
 import { WALL } from "./bowl";
 import type { Shot } from "./cameras";
 import {
-  BURST, ceremonyShot, coinAt, coinPlace, hands, LEVEL, lengthOf, LIFT, podiumAt, STAGE, STAR, walkoutAt, walkoutBeat, walkoutLength, writePose,
+  POUR, BURST, ceremonyShot, coinAt, coinPlace, hands, LEVEL, lengthOf, LIFT, podiumAt, STAGE, STAR, traditionAt, walkoutAt, walkoutBeat, walkoutLength, writePose,
   type Man, type ShowCue, type ShowRound, type Stand,
 } from "./ceremonyPlan";
 import { FIELD, readable, rng, type Quality, type StadiumTeam, type V3 } from "./look";
 import { canvas, drawCrest, fitText, loadFonts } from "./paint";
 import { Beam, Particles, type Bit } from "./particles";
+import { buildHoliday, buildProp, effect, HOLIDAY_FX, type Built, type Holiday } from "./traditionArt";
+import { traditionFor } from "./traditions";
 import type { FieldStage } from "./stage";
 
-const METAL: Record<ShowRound, string> = { WC: "#E6E7E3", DIV: "#C9D3DE", CONF: "#D8A07C", BOWL: "#D9B65B" };
-const WORDS: Record<ShowRound, string> = { WC: "WILD CARD", DIV: "DIVISIONAL", CONF: "CHAMPIONSHIP", BOWL: "ZUNO BOWL" };
+const METAL: Record<ShowRound, string> = { REG: "#E6E7E3", WC: "#E6E7E3", DIV: "#C9D3DE", CONF: "#D8A07C", BOWL: "#D9B65B" };
+const WORDS: Record<ShowRound, string> = { REG: "", WC: "WILD CARD", DIV: "DIVISIONAL", CONF: "CHAMPIONSHIP", BOWL: "ZUNO BOWL" };
 /** Everyone on the field for a ceremony, by picture quality. */
 const CROWD: Record<Quality, number> = { high: 22, medium: 16, low: 10 };
 const SHARE: Record<Quality, number> = { high: 1, medium: 0.65, low: 0.35 };
@@ -89,6 +91,12 @@ function trophy(round: ShowRound): THREE.Group {
 }
 
 export class Ceremony {
+  /** What stands by the home tunnel, and the seconds left of its moment after a home score. */
+  private prop: Built | null = null;
+  private day: Holiday = "none";
+  private bursts: Array<{ p: Particles; t: number }> = [];
+  private hit = 0;
+  private clock = 0;
   private pool = new Map<string, { view: PlayerView; k: number; data: Float32Array; team: 0 | 1 }>();
   private dress = new THREE.Group();
   private set = new THREE.Group();
@@ -98,7 +106,7 @@ export class Ceremony {
   private coin: THREE.Mesh | null = null;
   private cue: ShowCue | null = null;
   private men: Array<{ m: ReturnType<Ceremony["man"]>; at: (t: number) => Stand }> = [];
-  /** A follow spot. It hangs over every playoff game, switched off, because adding a light mid-game would rebuild every material. */
+  /** A follow spot. It hangs over every game, switched off, because adding a light mid-game would rebuild every material. */
   private spot = new THREE.SpotLight("#FFF6E4", 0, 90, 0.34, 0.7, 1.6);
   private bright = 1;
   private cheered = -9;
@@ -115,12 +123,24 @@ export class Ceremony {
   }
 
   /** What a playoff ground wears all game: the arch over the tunnel and boards along the walls. Null takes it down. */
-  dressFor(round: ShowRound | null) {
+  dressFor(round: ShowRound | null, day: Holiday = "none", neutral = false) {
     this.stage.remove(this.dress);
     this.dress = new THREE.Group();
     this.stage.remove(this.spot, this.spot.target);
-    if (!round) return;
     this.stage.add(this.spot, this.spot.target);
+    this.day = day;
+    this.prop = null;
+    const m = this.mouth;
+    if (!neutral) {
+      // The home club's own, all season long.
+      const [a, b] = this.teams[0].colors;
+      this.prop = buildProp(traditionFor(this.teams[0]).prop, a, b);
+      this.prop.group.position.set(m[0], 0, m[2]);
+      this.dress.add(this.prop.group);
+    }
+    const extra = buildHoliday(day);
+    if (extra) { extra.position.set(m[0], 0, m[2]); this.dress.add(extra); }
+    if (!round || round === "REG") { this.stage.add(this.dress); return; }
     const paint = METAL[round], level = LEVEL[round];
     const ink = new THREE.MeshStandardMaterial({ color: "#0E0D0A", roughness: 0.6 });
     const metal = new THREE.MeshStandardMaterial({ color: paint, metalness: 0.85, roughness: 0.35 });
@@ -131,7 +151,8 @@ export class Ceremony {
       g.fillStyle = paint; g.fillRect(0, 0, 1024, 12); g.fillRect(0, 148, 1024, 12);
       fitText(g, WORDS[round], 512, 82, 940, 112, round === "BOWL" ? "slab" : "tall", 0.03);
     }) });
-    const high = 3.4 + level * 0.25;
+    // The round's own arch stands over whatever the home club has built.
+    const high = (this.prop ? 7 : 3.4) + level * 0.25;
     for (const s of [-1, 1]) {
       box(0.55, high, 0.55, ink, x + 0.9, high / 2, z + s * 3.1);
       box(0.6, 0.16, 0.6, metal, x + 0.9, 0.5, z + s * 3.1);
@@ -162,16 +183,39 @@ export class Ceremony {
   }
 
   private man(team: 0 | 1, m: Man, n: number) {
-    const id = `${team}-${m.num}-${m.heightIn}-${m.weightLb}-${n}`;
+    const id = `${team}-${m.num}-${m.heightIn}-${m.weightLb}-${n}-${m.wear?.key ?? ""}`;
     let x = this.pool.get(id);
     if (!x) {
-      const view = new PlayerView(this.model, { team, ...m }, this.looks[team], this.keys[team]);
+      const view = new PlayerView(this.model, { team, num: m.num, heightIn: m.heightIn, weightLb: m.weightLb }, this.looks[team], this.keys[team], m.wear);
       x = { view, k: scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 }), data: new Float32Array(PART_COUNT * 7), team };
       this.pool.set(id, x);
       this.stage.add(view.group);
     }
     x.view.group.visible = true;
     return x;
+  }
+
+  /** The home crowd's moment after a touchdown: the prop comes alive and goes off, while the football goes on. */
+  celebrate(side: 0 | 1) {
+    const r = rng(Math.floor(this.clock * 1000) + 11), share = SHARE[this.stage.quality] * 0.8, m = this.mouth;
+    const own = this.teams[side].colors.map((c) => new THREE.Color(c));
+    const list: Particles[] = side === 0 && this.prop ? traditionFor(this.teams[0]).fx.map((f) => effect(f, m, own[0], own[1], 0, 2.6, r, share)) : [];
+    const h = HOLIDAY_FX[this.day], day = h.colors.map((c) => new THREE.Color(c));
+    if (side === 0) for (const f of h.fx) list.push(effect(f, m, day[0], day[1], 0.2, 3, r, share));
+    for (const p of list) { this.stage.add(p.mesh); this.bursts.push({ p, t: 0 }); }
+    if (side === 0) this.hit = 4.5;
+  }
+  /** One frame of ordinary football: the prop idles, and a celebration burns out. */
+  idle(dt: number) {
+    this.clock += dt;
+    this.hit = Math.max(0, this.hit - dt);
+    this.move(Math.min(1, this.hit));
+    for (const b of this.bursts) b.p.t = b.t += dt;
+    for (const b of this.bursts.filter((x) => x.t > 9)) this.stage.remove(b.p.mesh);
+    this.bursts = this.bursts.filter((x) => x.t <= 9);
+  }
+  private move(hit: number) {
+    for (const f of this.prop?.moving ?? []) f(this.clock, hit);
   }
 
   play(cue: ShowCue) {
@@ -221,9 +265,14 @@ export class Ceremony {
         : { at: [STAGE.x + (r() - 0.5) * 34, 13 + r() * 5, STAGE.z + (r() - 0.5) * 30], v: [0, 0, 0], born: start + 0.4 + r() * 7, life: 14, size: 0.045 + r() * 0.03, color };
     }) }));
 
+    // Nobody from the benches wanders between the tunnel and the camera.
+    this.stage.stadium.sidelines.group.visible = cue.kind !== "walkout" && cue.kind !== "tradition";
     if (cue.kind === "walkout") {
       const end = walkoutLength(cue.stars), low: V3 = [mouth[0] + 0.6, 0.1, mouth[2]];
-      for (let i = 0; i < n; i++) this.men.push({ m: this.man(cue.side, cue.men[i], i), at: (t) => walkoutAt(mouth, i, cue.stars, t) });
+      for (let i = 0; i < n; i++) this.men.push({ m: this.man(cue.side, cue.men[i], i), at: (t) => walkoutAt(mouth, i, cue.stars, t, cue.entrance) });
+      // The club's own effects at home; a visiting team brings only its smoke.
+      if (cue.side === 0 && this.prop) for (const f of traditionFor(team).fx) { add(effect(f, mouth, own[0], own[1], 0.2, 2.8, r, share)); add(effect(f, mouth, own[0], own[1], end - POUR, end - 0.4, r, share * 0.7)); }
+      this.holiday(add, mouth, 0.4, end - 1, r, share);
       smoke([[low[0], 0.1, low[2] - 2], [low[0], 0.1, low[2] + 2], [low[0] - 1.5, 0.6, low[2]]], 0, 2.6, [3, 0.9, 0.9], 50 + level * 14);
       // After the burst it hangs behind the men being introduced, not over them.
       smoke([[low[0] - 2.5, 0.1, low[2] - 1.6], [low[0] - 2.5, 0.1, low[2] + 1.6]], 2, end - 1.5, [0.5, 1.1, 0.7], 40 + level * 10, 0.6, 0.8);
@@ -236,6 +285,12 @@ export class Ceremony {
         fountain([[mouth[0] + 1.2, 4.9, mouth[2] - 3], [mouth[0] + 1.2, 4.9, mouth[2] + 3]], BURST - 0.6, end, 7.5, [gold, white]);
         shells([1.4, 1.8, end - 2.6, end - 2.2, end - 1.8, end - 1.2], [gold, own[0], white]);
       }
+    } else if (cue.kind === "tradition") {
+      const at = this.prop?.look.at ?? [0.9, 2.4, 0];
+      for (let i = 0; i < Math.min(n, 13); i++) this.men.push({ m: this.man(cue.side, cue.men[i], i), at: (t) => traditionAt(mouth, at, i, t) });
+      for (const f of traditionFor(team).fx) { add(effect(f, mouth, own[0], own[1], 0.9, 3, r, share)); add(effect(f, mouth, own[0], own[1], 3.2, 5.4, r, share)); }
+      this.holiday(add, mouth, 0.6, 5, r, share);
+      for (let i = 0; i < 2; i++) light([mouth[0] + 20, 27, i ? -26 : FIELD.wide + 26], white, 2.2, 1.6);
     } else if (cue.kind === "coin") {
       const others = cue.others ?? [];
       const winner = cue.side;
@@ -279,6 +334,11 @@ export class Ceremony {
     }
     this.stage.add(this.set);
     this.pose();
+  }
+
+  private holiday(add: (p: Particles) => void, m: V3, from: number, to: number, r: () => number, share: number) {
+    const h = HOLIDAY_FX[this.day], c = h.colors.map((x) => new THREE.Color(x));
+    for (const f of h.fx) add(effect(f, m, c[0], c[1], from, to, r, share * 0.8));
   }
 
   /** The trophy stage, with a wall in the winners' colours behind it. At halftime it is round and stands alone. */
@@ -341,7 +401,7 @@ export class Ceremony {
         const o = (i / 8) * Math.PI * 2 + Math.sin(t * 0.9) * 0.7, out = 13 + Math.sin(t * 1.4 + i) * 9;
         return b.aim(STAGE.x + Math.cos(o) * out, 26, STAGE.z + Math.sin(o) * out);
       }
-      const base = cue.kind === "walkout" ? this.at.set(this.mouth[0] + 12, 0, this.mouth[2] + 4) : this.at.set(STAGE.x, 0, STAGE.z);
+      const base = cue.kind === "walkout" || cue.kind === "tradition" ? this.at.set(this.mouth[0] + 12, 0, this.mouth[2] + 4) : this.at.set(STAGE.x, 0, STAGE.z);
       const wide = cue.kind === "halfshow" ? 17 : 8, a = t * (0.55 + (i % 3) * 0.17) + i * 1.7;
       // At halftime half of them point into the air and cross.
       if (cue.kind === "halfshow" && i % 2) return b.aim(base.x + Math.sin(a) * 24, 17, base.z + Math.cos(a * 0.8) * 12);
@@ -359,12 +419,16 @@ export class Ceremony {
   update(dt: number): Shot {
     const cue = this.cue!;
     this.t += dt * cue.rate;
+    this.clock += dt * cue.rate;
+    const own = cue.side === 0 && (cue.kind === "walkout" || cue.kind === "tradition");
+    this.move(own ? Math.min(1, Math.max(0, cue.kind === "tradition" ? (this.t - 0.7) / 0.8 : this.t < 3.2 ? this.t / 0.6 : 0)) : 0);
     this.pose();
     const level = LEVEL[cue.round];
     // Later rounds turn the house lights down further and lean on the follow spot.
     const dark = cue.kind === "coin" ? 0.95 - level * 0.05 : cue.kind === "podium" || cue.kind === "mvp" ? 0.6 : cue.kind === "halfshow" ? 0.3 : [1, 0.8, 0.58, 0.44, 0.32][level];
     this.stage.renderer.toneMappingExposure = this.bright * dark;
-    const on = cue.kind === "walkout" ? this.follow() : STAGE;
+    const near = this.prop?.look.at ?? [0.9, 2.4, 0];
+    const on = cue.kind === "walkout" ? this.follow() : cue.kind === "tradition" ? { x: this.mouth[0] + near[0], z: this.mouth[2] + near[2] } : STAGE;
     this.spot.target.position.set(on.x, 1, on.z);
     this.spot.position.set(on.x + (cue.kind === "walkout" ? 15 : 5), 13, on.z + (cue.kind === "walkout" ? 5 : 15));
     this.spot.intensity = cue.kind === "coin" ? 260 : (cue.kind === "halfshow" ? 1500 : 620) * (1 / dark - 0.72);
@@ -374,13 +438,14 @@ export class Ceremony {
       this.cheered = beat;
       this.stage.stadium.cheer(Math.min(1, 0.45 + level * 0.14));
     }
-    return ceremonyShot(cue, Math.min(this.t, lengthOf(cue)), this.mouth, this.stage.aspect);
+    return ceremonyShot(cue, Math.min(this.t, lengthOf(cue)), this.mouth, this.stage.aspect, this.prop?.look);
   }
 
   /** Puts the field back the way football needs it. The players are kept for next time. */
   clear() {
     if (!this.cue) return;
     this.stage.renderer.toneMappingExposure = this.bright;
+    this.stage.stadium.sidelines.group.visible = true;
     this.spot.intensity = 0;
     this.stage.remove(this.set);
     for (const x of this.pool.values()) x.view.group.visible = false;
@@ -392,6 +457,8 @@ export class Ceremony {
   }
   dispose() {
     this.clear();
+    for (const b of this.bursts) this.stage.remove(b.p.mesh);
+    this.bursts = [];
     this.stage.remove(this.dress, this.spot, this.spot.target);
     for (const x of this.pool.values()) this.stage.remove(x.view.group);
     this.pool.clear();

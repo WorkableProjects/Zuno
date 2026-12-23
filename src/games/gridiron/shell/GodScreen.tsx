@@ -1,7 +1,7 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  applyEdit, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, LOGO_SHAPES, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
+  applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, LOGO_SHAPES, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
   type ContractSpec, type GodEdit, type Place, type PlayerPatch, type TradeHalf,
 } from "../gmGod";
 import { capSpace } from "../gmCareer";
@@ -12,12 +12,13 @@ import { ARCHETYPES, emptyStats, fullName, ovr } from "../gmPlayers";
 import { validateRules } from "../gmRules";
 import { abilitiesFor } from "../sim/abilities/defs";
 import { ATTR_LABELS, COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type Career, type Coach, type Pos, type StaffRole, type StatLine, type Team } from "../gmTypes";
+import { readRoster, writeRoster, type RosterPlan } from "../gmRosterFile";
 import { useGm } from "../screens/ui";
 import { cash } from "./selectors";
 import { Ask, Btn, Choice, Empty, Field, Slab, Title } from "./parts";
 import "./god.css";
 
-type Apply = (e: GodEdit) => boolean;
+type Apply = (edit: GodEdit | GodEdit[]) => boolean;
 interface Part { c: Career; apply: Apply }
 
 /** Careers as they were before each edit, newest last. Kept with the career object, so leaving the screen does not lose them. */
@@ -60,7 +61,7 @@ export function GodScreen({ player }: { player?: number }) {
   const history = past.get(c) ?? [];
 
   const apply: Apply = (edit) => {
-    const r = applyEdit(c, edit);
+    const r = applyEdits(c, Array.isArray(edit) ? edit : [edit]);
     if (!r.ok) { setSaid({ text: r.reason, bad: true }); return false; }
     past.set(c, [...history, structuredClone(c)].slice(-UNDO_MAX));
     become(c, r.career);
@@ -493,6 +494,7 @@ function League({ c, apply }: Part) {
           <Pick label="Owner's goal" value={c.goal} options={same([...new Set([c.goal, ...GOALS])])} onSet={(goal) => set({ goal })} />
         </Grid>
       </Slab>
+      <RosterFile c={c} apply={apply} />
       <Slab title="Scores">
         <Row><Pick label="Week" value={week} options={weeks.map((w) => [w, String(w)] as const)} onSet={setWeek} /></Row>
         <ul className="gx-god-rows">
@@ -543,6 +545,46 @@ function League({ c, apply }: Part) {
         </Row>
       </Slab>
     </div>
+  );
+}
+
+/** Bring in a league somebody made elsewhere, or take this one out as a starting point. */
+function RosterFile({ c, apply }: Part) {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<RosterPlan | null>(null);
+  const [error, setError] = useState("");
+  const look = (raw: string) => {
+    setText(raw);
+    setFound(null);
+    setError("");
+    if (!raw.trim()) return;
+    const r = readRoster(c, raw);
+    if (r.ok) setFound(r.plan);
+    else setError(r.reason);
+  };
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(writeRoster(c), null, 1)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gridiron-roster-${c.year}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  return (
+    <Slab title="Custom roster" aside={<Btn small onClick={save}>Save this league as a file</Btn>}>
+      <p className="gx-dim">Names, colors, players and ratings for any number of teams. The easiest way to make one is to save this league, change the file, and load it here. Teams and players the file leaves out stay as they are.</p>
+      <Row>
+        <Field label="Roster file"><input type="file" accept=".json,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(look); }} /></Field>
+      </Row>
+      <Field label="Or paste it"><textarea className="gx-god-paste" rows={4} spellCheck={false} value={text} onChange={(e) => look(e.target.value)} /></Field>
+      {error && <p className="gx-god-said is-bad" role="alert">{error}</p>}
+      {found && (
+        <Row>
+          <span role="status">{found.say}</span>
+          <Btn small look="main" onClick={() => { if (apply(found.edits)) look(""); }}>Load it</Btn>
+        </Row>
+      )}
+    </Slab>
   );
 }
 

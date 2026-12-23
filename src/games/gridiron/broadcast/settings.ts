@@ -13,9 +13,12 @@ export interface BroadcastSettings {
   camera: "behind" | "sideline" | "all22";
   zoom: "standard" | "wide" | "tight";
   quality: "auto" | "high" | "medium" | "low";
+  /** Whether the coach is asked about these, or the staff takes care of them. */
+  callKicks: boolean;
+  callFlags: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto" };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -28,6 +31,8 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
       zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
       quality: v?.quality === "high" || v?.quality === "medium" || v?.quality === "low" ? v.quality : "auto",
+      callKicks: v?.callKicks !== false,
+      callFlags: v?.callFlags !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

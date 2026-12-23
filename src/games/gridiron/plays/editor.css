@@ -23,7 +23,7 @@
 
 .gp-ed-field { position: sticky; top: 0; z-index: 4; background: var(--turf); }
 .gp-field { display: block; width: 100%; height: auto; touch-action: none; user-select: none; cursor: crosshair; }
-.gp-zoom { position: absolute; right: 10px; bottom: 10px; background: rgba(12, 15, 13, 0.88) !important; }
+.gp-zoom { position: absolute; z-index: 2; right: 10px; top: 10px; display: flex; gap: 1px; background: rgba(12, 15, 13, 0.88); border-radius: 2px; } .gp-zoom button { min-height: 36px; padding: 0 12px; border: 0; background: none; color: var(--chalk); font: 600 14px/1 var(--gp-font); font-stretch: 86%; cursor: pointer; } .gp-zoom button[aria-pressed="true"] { background: var(--plate); color: var(--ink); }
 .gp-ed-ask { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 16px; border-radius: 2px; background: var(--plate); color: var(--ink); font-weight: 650; font-size: 16px; pointer-events: none; }
 .gp-handle { cursor: grab; outline: none !important; }
 .gp-handle:active { cursor: grabbing; }
@@ -73,6 +73,7 @@
 .gp-mark:nth-of-type(even) b { bottom: 53px; }
 
 .gp-ed-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--rule); }
+.gp-ed-tabs[data-n="4"] { grid-template-columns: repeat(4, 1fr); }
 .gp-ed-tabs button { min-height: 48px; border: 0; background: none; cursor: pointer; font-size: 18px; font-weight: 650; font-stretch: 74%; color: var(--dim); }
 .gp-ed-tabs button:hover { color: var(--chalk); }
 .gp-ed-tabs button[aria-selected="true"] { background: var(--plate); color: var(--ink); }
@@ -152,3 +153,36 @@
 .gp-more { display: flex; flex-wrap: wrap; gap: 5px; width: 100%; margin-top: 6px; }
 .gp-chip { min-height: 34px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 2px; background: #1b211d; color: var(--chalk); font-size: 13px; cursor: pointer; } .gp-chip:hover { border-color: var(--rule-2); }
 .gp-run3d { display: grid; gap: 8px; } .gp-run3d-field { aspect-ratio: 16 / 10; min-height: 220px; background: #14291a; overflow: hidden; }
+
+/* Walking a play through, and a defense to draw against. */
+.gp-walk { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 150px); }
+.gp-walk .gp-tool, .gp-walk label { min-height: 38px; background: rgba(12, 15, 13, 0.88) !important; } .gp-walk label { display: flex; align-items: center; gap: 8px; padding-left: 10px; font-size: 14px; color: var(--dim); } .gp-walk select { width: auto !important; max-width: 190px; min-height: 38px !important; border: 0 !important; background: transparent !important; } .gp-walk select option { background: #181d1a; }
+.gp-walk input { width: clamp(90px, 22cqw, 260px); accent-color: var(--plate); } .gp-walk b { min-width: 46px; font-variant-numeric: tabular-nums; font-size: 15px; text-shadow: 0 1px 2px #000; }
+.gp-when { font: 650 1.12px/1 var(--gp-font); fill: #fff; paint-order: stroke; stroke: rgba(12, 15, 13, 0.8); stroke-width: 0.34px; }
+.gp-copy { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); } .gp-copy svg { flex: none; } .gp-copy select { flex: 1; }
+.gp-orders { display: grid; gap: 14px; margin-top: 14px; }
+.gp-orders .qb-row > div { width: 100%; }
+@container (max-width: 640px) { .gp-walk { left: 6px; bottom: 6px; max-width: calc(100% - 118px); } .gp-walk label span { display: none; } .gp-walk label { padding: 0; } .gp-walk select { max-width: 104px; } .gp-when { font-size: 1.5px; } }
+
+/* Motion: one row a man, on a clock that runs out at the snap. */
+.gp-motion { display: grid; gap: 16px; }
+.gp-mo { width: 100%; display: grid; gap: 10px; } .gp-mo-scale { position: relative; height: 16px; } .gp-mo-scale i { position: absolute; transform: translateX(-50%); font-style: normal; font-size: 12.5px; color: var(--dim); font-variant-numeric: tabular-nums; } .gp-mo-scale i:first-child { transform: translateX(-100%); color: var(--chalk); }
+.gp-mo-row { display: grid; gap: 6px; padding: 8px; background: #1b211d; border-radius: 2px; } .gp-mo-row.is-on { outline: 2px solid var(--yellow); }
+.gp-mo-name { justify-self: start; padding: 2px 0; border: 0; background: none; font-size: 15.5px; font-weight: 700; color: var(--chalk); cursor: pointer; }
+.gp-mo-lane { position: relative; height: 34px; background: linear-gradient(90deg, #262e29, #2f3833); box-shadow: inset -2px 0 0 var(--chalk); touch-action: none; }
+.gp-mo-bar { position: absolute; top: 4px; bottom: 4px; min-width: 40px; display: grid; place-items: center; background: var(--plate); color: var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: ew-resize; border-radius: 2px; touch-action: none; } .gp-mo-bar[data-live] { background: var(--yellow); cursor: default; }
+.gp-mo-set { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .gp-mo-set select { width: auto !important; min-height: 34px !important; font-size: 14px !important; } .gp-mo-x { margin-left: auto; width: 34px; height: 34px; display: grid; place-items: center; border: 0; background: none; cursor: pointer; }
+.gp-mo-add { display: inline-flex; align-items: center; gap: 5px; }
+
+/* On a wide screen the editor is exactly as tall as the window: field, then rules, then the ball, all in view. */
+@container (min-width: 941px) {
+  .gp-ed-body { height: calc(var(--ed-high, 100dvh) - 74px); min-height: 440px; align-items: stretch; overflow: hidden; }
+  .gp-ed-main { display: flex; flex-direction: column; min-height: 0; }
+  .gp-ed-field { position: relative; flex: 1 1 0; min-height: 190px; overflow: hidden; } .gp-ed-field .gp-field { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .gp-ed-side { min-height: 0; display: flex; flex-direction: column; } .gp-ed-tabs { flex: none; } .gp-ed-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .gp-rules { flex: none; padding: 2px 16px; } .gp-rules p { min-height: 34px; }
+  .gp-ball { flex: none; padding: 8px 16px 2px; } .gp-time { padding: 44px 44px 24px 14px; }
+}
+.gp-ed { padding-bottom: 0; } .gp-ed-head { padding: 8px 16px; } .gp-ed-tabs button { font-size: 16.5px; }
+@container (max-width: 940px) { .gp-ed-field { height: min(52dvh, 74cqw); } .gp-ed-field .gp-field { height: 100%; } }
+@container (max-width: 640px) { .gp-zoom button { min-height: 40px; padding: 0 9px; font-size: 13px; } }

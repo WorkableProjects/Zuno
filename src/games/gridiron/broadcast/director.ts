@@ -14,10 +14,11 @@ import type { Seen } from "./bugState";
 import { RANK, type NewItem } from "./eventQueue";
 import type { Man } from "../field3d/ceremonyPlan";
 import type { LeagueScore } from "./league";
-import { party, podium, showMs, STARS, walkout } from "./playoffShow";
+import type { Entrance } from "../field3d/traditions";
+import { party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
 import type { Level } from "./settings";
 import { ordinal, plural, spotText } from "./situation";
-import { airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
+import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
 import {
   bestPlays, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, thirdDown, wpBefore,
   type DriveNow, type PlayerRef, type Rate, type View,
@@ -66,9 +67,12 @@ export type Segment =
   | (Base & { kind: "final-player"; lane: "show"; player: PlayerRef; stats: Array<[string, string]>; season: string; plays: string[] })
   | (Base & { kind: "standings"; lane: "show"; title: string; lines: string[]; rows: Array<{ teamId: number; abbr: string; name: string; record: string; side: 0 | 1 | null }> })
   // Playoff ceremonies. The 3D field plays them; the flat view and reduced motion show the board each one carries.
-  | (Base & { kind: "walkout"; lane: "show"; side: 0 | 1; names: Array<{ id: number; num: number; first: string; last: string; pos: string; rating: number }>; bodies: Man[]; card: SegmentOf<"lineup"> })
+  | (Base & { kind: "walkout"; lane: "show"; side: 0 | 1; entrance: Entrance; tradition: { name: string; line: string }; names: Array<{ id: number; num: number; first: string; last: string; pos: string; rating: number }>; bodies: Man[]; card: SegmentOf<"lineup"> })
   | (Base & { kind: "coin"; lane: "show"; toss: SegmentOf<"toss">; bodies: [Man[], Man[]] })
   | (Base & { kind: "halfshow"; lane: "show" })
+  /** The home crowd's own ritual, by the tunnel. */
+  | (Base & { kind: "tradition"; lane: "show"; side: 0 | 1; title: string; line: string; bodies: Man[] })
+  | (Base & { kind: "holiday"; lane: "show"; title: string; line: string })
   | (Base & { kind: "podium"; lane: "show"; side: 0 | 1; score: string; bowl: boolean; title: string; mvp: PlayerRef | null; bodies: Man[] })
   | (Base & { kind: "mvp"; lane: "show"; card: SegmentOf<"final-player">; bodies: Man[] })
   | (Base & { kind: "player"; lane: "card"; player: PlayerRef; note: string })
@@ -200,8 +204,10 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const open: Segment = { kind: "open", lane: "show", round, date, stadium: game.neutral ? "Neutral site" : teams[0].stadium, weather: cond.text, say: `${round}. ${teams[1].city} ${teams[1].name} at ${teams[0].city} ${teams[0].name}. ${cond.text}.` };
   const out: NewItem<OnAir>[] = [];
   if (bowl) out.push(item({ kind: "trophy", lane: "show", say: `${theme.name}. The trophy is in the building.` }, shorten(level, 5200, 3600)));
+  const hello = GREETING[theme.id];
+  if (hello) out.push(item({ kind: "holiday", lane: "show", title: hello[0], line: hello[1], say: `${hello[0]}. ${hello[1]}` }, shorten(level, 4400, 3000)));
   out.push(item(open, shorten(level, 5200, 3800)));
-  const stars = game.round ? STARS[game.round] : 0;
+  const stars = STARS[game.round ?? "REG"];
   if (level !== "full") {
     // The Zuno Bowl keeps its walkouts even in the short broadcast.
     if (bowl) out.push(item(walkout(s, 1, 1, lineup(s, 1)), showMs("walkout", 1)), item(walkout(s, 0, 1, lineup(s, 0)), showMs("walkout", 1)));
@@ -213,7 +219,8 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
   const t = toss(s, v, v.openingKick, false);
   if (!game.round) {
-    out.push(item(lineup(s, 1), 5200), item(lineup(s, 0), 5200), item(t, 5000));
+    // Every game has its walkouts: the visitors first, then the home side the way that club has always done it.
+    out.push(item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)), item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)), item(t, 5000));
     return out;
   }
   // Wild Card weekend belongs to the home crowd. From the Divisional round on, both teams come out of the tunnel.
@@ -479,6 +486,8 @@ export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level:
   return [
     item({ kind: "quarter", lane: "show", quarter: ended, scores: lineScore(v, 4), total: seen.score, yards, leaders, next, wind: s.cond.wind, say: `End of the ${ordinal(ended)} quarter. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}. ${next}` }, shorten(level, 6400, 4600)),
     ...(level === "full" ? leagueSegment("Around the league", league, 4800) : []),
+    // The fourth quarter belongs to the home crowd.
+    ...(ended === 3 && level === "full" && !s.game.neutral ? [item(tradition(s), showMs("tradition"))] : []),
   ];
 }
 
@@ -561,13 +570,15 @@ export function overtime(s: Show, v: View, period: number, receives: 0 | 1 | nul
   if (level === "off") return [];
   const r = validateRules(gameRules);
   const mins = Math.round((overtimeSecs(r, v.playoff) / 60) * 10) / 10;
-  const rules = [
+  const college = overtimeOf(r, v.playoff) === "college";
+  const round = period - 4;
+  const rules = college ? (round >= 3 ? ["One play each from the 2, for two points.", "Still level? They go again."] : ["Each side gets the ball at the 25. No clock.", round === 2 ? "A touchdown has to be followed by a two-point try." : "Still tied? Play another round.", "The lead after both turns wins."]) : [
     `${mins} ${mins === 1 ? "minute" : "minutes"} on the clock.`,
     ...(overtimeOf(r, v.playoff) === "sudden-death" ? ["The first score wins."] : ["Both sides get the ball at least once.", "After that, the lead wins."]),
     v.playoff ? "Still tied? Play another period." : "Still tied? The game ends in a tie.",
   ];
   const out = [item({ kind: "overtime", lane: "show", rules, timeouts: Math.min(r.timeoutsPerHalf, 2), say: `Overtime. ${rules.join(" ")}` }, shorten(level, 6400, 4800))];
-  if (period === 5 && receives !== null) out.push(item(toss(s, v, receives, true), shorten(level, 4200, 3200)));
+  if (period === 5 && !college && receives !== null) out.push(item(toss(s, v, receives, true), shorten(level, 4200, 3200)));
   return out;
 }
 

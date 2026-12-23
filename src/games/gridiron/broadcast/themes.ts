@@ -7,10 +7,17 @@ import { CONF_NAMES } from "../gmLeague";
 import { hashSeed } from "../gmRandom";
 import type { StingSpec } from "../gmSfx";
 
-export type ThemeId = "regular" | "halloween" | "thanksgiving" | "christmas" | "stpatricks" | "wildcard" | "divisional" | "conference" | "bowl";
+export type ThemeId = "regular" | "halloween" | "thanksgiving" | "christmas" | "stpatricks" | "july4" | "wildcard" | "divisional" | "conference" | "bowl";
 export type ThemeSetting = "auto" | ThemeId;
-export const THEME_IDS: ThemeId[] = ["regular", "halloween", "thanksgiving", "christmas", "stpatricks", "wildcard", "divisional", "conference", "bowl"];
-export type WipeKind = "yards" | "fog" | "leaves" | "frost" | "clover" | "shards" | "metal" | "foil";
+export const THEME_IDS: ThemeId[] = ["regular", "halloween", "thanksgiving", "christmas", "stpatricks", "july4", "wildcard", "divisional", "conference", "bowl"];
+/** Packages for a day of the year, which dress everything down to the timeouts. */
+export const HOLIDAYS: ReadonlySet<ThemeId> = new Set<ThemeId>(["halloween", "thanksgiving", "christmas", "stpatricks", "july4"]);
+/** What a holiday says when the broadcast opens. */
+export const GREETING: Partial<Record<ThemeId, [string, string]>> = {
+  halloween: ["Halloween", "Costumes in the stands and nothing friendly on the field."], thanksgiving: ["Happy Thanksgiving", "Football first. Then dinner."], christmas: ["Merry Christmas", "One present each, and somebody goes home without it."],
+  stpatricks: ["Happy St. Patrick's Day", "Everybody is a little bit green tonight."], july4: ["Happy Fourth of July", "Football, and then the fireworks. Or during."],
+};
+export type WipeKind = "fireworks" | "yards" | "fog" | "leaves" | "frost" | "clover" | "shards" | "metal" | "foil";
 export type Conf = 0 | 1;
 
 export interface Theme {
@@ -46,6 +53,7 @@ const THEMES: Record<ThemeId, Theme> = {
   thanksgiving: { ...BASE, id: "thanksgiving", name: "Thanksgiving", plate: "#EDE4D0", plateInk: "#26180D", plateSoft: "#5F4B38", ink: "#2A1A10", inkText: "#F8EFDF", inkSoft: "#D3BFA2", line: "#DCCBA8", lineText: "#2C1C10", trim: "#B4622D", trim2: "#D9A441", flag: "#8E4720", flagText: "#FDF4E3", wipe: "leaves", sting: { voice: "brass", root: 174.6, notes: [[0, 0, 0.2], [4, 0.18, 0.2], [7, 0.36, 0.2], [12, 0.54, 0.6], [4, 0.54, 0.6]] } },
   christmas: { ...BASE, id: "christmas", name: "Christmas", plate: "#ECEFEA", plateInk: "#10251B", plateSoft: "#46564D", ink: "#12382A", inkText: "#F5F8F4", inkSoft: "#BBD0C4", line: "#0F2E22", lineText: "#E3EEE7", trim: "#A5202B", trim2: "#E9D9A6", flag: "#A5202B", flagText: "#FFF6F1", wipe: "frost", sting: { voice: "bell", root: 523.3, notes: [[4, 0, 0.4], [4, 0.18, 0.4], [4, 0.36, 0.5], [7, 0.62, 0.4], [0, 0.8, 0.9]] } },
   stpatricks: { ...BASE, id: "stpatricks", name: "St. Patrick's Day", plate: "#E9EDE2", plateInk: "#0C2114", plateSoft: "#44564A", ink: "#0B3B22", inkText: "#F4F8F0", inkSoft: "#B4D0BE", line: "#D5DDC9", lineText: "#12301F", trim: "#1E8A45", trim2: "#B08D3C", flag: "#137038", flagText: "#F6FBF2", wipe: "clover", sting: { voice: "strings", root: 293.7, notes: [[0, 0, 0.14], [2, 0.12, 0.14], [4, 0.24, 0.14], [7, 0.36, 0.14], [9, 0.48, 0.14], [12, 0.6, 0.5]] } },
+  july4: { ...BASE, id: "july4", name: "4th of July", plate: "#EEF0F4", plateInk: "#0E1A38", plateSoft: "#45506E", ink: "#101F4A", inkText: "#F5F7FC", inkSoft: "#BAC5E6", line: "#0C1838", lineText: "#E3E8F6", trim: "#C4232F", trim2: "#2B4FB5", flag: "#B3202E", flagText: "#FFF6F1", wipe: "fireworks", sting: { voice: "brass", root: 233.1, notes: [[0, 0, 0.16], [0, 0.18, 0.1], [4, 0.3, 0.16], [7, 0.46, 0.2], [12, 0.66, 0.7], [4, 0.66, 0.7]] } },
   wildcard: { ...DARK, id: "wildcard", name: "Wild Card", trim: "#D7DBD6", trim2: "#5C635F", flag: "#E6E7E3", flagText: "#0C0F0D", wipe: "shards", sting: { voice: "brass", root: 164.8, notes: [[0, 0, 0.14], [0, 0.16, 0.14], [7, 0.32, 0.2], [10, 0.52, 0.6]] } },
   divisional: { ...DARK, id: "divisional", name: "Divisional", plate: "#1B2027", plateInk: "#F1F4F6", plateSoft: "#AFB7C0", ink: "#07090C", line: "#101419", lineText: "#D4DAE0", trim: "#C9CFD6", trim2: "#4D5966", flag: "#C9CFD6", flagText: "#0C1015", wipe: "shards", sting: { voice: "brass", root: 164.8, notes: [[0, 0, 0.14], [3, 0.16, 0.14], [7, 0.32, 0.2], [12, 0.52, 0.7], [3, 0.52, 0.7]] } },
   conference: { ...DARK, id: "conference", name: "Conference championship", trim: "#D8A07C", trim2: "#7A3F26", flag: "#8A4527", flagText: "#FFF5EE", wipe: "metal", sting: { voice: "brass", root: 146.8, notes: [[0, 0, 0.3], [7, 0.26, 0.3], [12, 0.52, 0.3], [16, 0.78, 0.9], [7, 0.78, 0.9]] } },
@@ -97,7 +105,7 @@ export interface ThemePick {
   round?: ScheduledGame["round"];
   conf?: Conf;
   setting?: ThemeSetting;
-  /** The device's own date, for St. Patrick's Day, which falls outside the season. */
+  /** The device's own date, for St. Patrick's Day and the 4th of July, which fall outside the season. */
   today?: Date;
 }
 export function pickThemeId({ year, week, round, setting = "auto", today }: ThemePick): ThemeId {
@@ -105,6 +113,7 @@ export function pickThemeId({ year, week, round, setting = "auto", today }: Them
   // The Zuno Bowl is never dressed as anything else.
   if (round === "BOWL") return "bowl";
   if (today && today.getMonth() === 2 && today.getDate() === 17) return "stpatricks";
+  if (today && today.getMonth() === 6 && today.getDate() === 4) return "july4";
   if (round === "CONF") return "conference";
   if (round === "DIV") return "divisional";
   if (round === "WC") return "wildcard";
@@ -146,7 +155,7 @@ export interface FieldMarks {
   /** What is painted at midfield: the home club's own mark, or the package's. */
   midfield: "home" | "bowl" | "conference" | "round";
   /** A small painted ornament beside the 25-yard numbers, or none. */
-  ornament: "none" | "pumpkin" | "leaf" | "snowflake" | "clover" | "star" | "trophy";
+  ornament: "none" | "pumpkin" | "leaf" | "snowflake" | "clover" | "firework" | "star" | "trophy";
   /** Words along the sideline borders, or null for none. */
   borderText: string | null;
   /** Paint. `paint` is safe on turf #2F6B3A and #2A6134; `edge` outlines it. */
@@ -164,8 +173,8 @@ export interface FieldMarks {
 }
 /** Paint for the 3D field. The line to gain is the same yellow in every package. */
 export function fieldMarks(t: Theme): FieldMarks {
-  const ornament = ({ regular: "none", halloween: "pumpkin", thanksgiving: "leaf", christmas: "snowflake", stpatricks: "clover", wildcard: "star", divisional: "star", conference: "star", bowl: "trophy" } as const)[t.id];
-  const paint = ({ regular: "#F4F5F1", halloween: "#FF9A4D", thanksgiving: "#F2CF86", christmas: "#FFFFFF", stpatricks: "#D9F2C4", wildcard: "#E6E7E3", divisional: "#DDE3EA", conference: "", bowl: "#F2D584" } as const)[t.id] || (t.trim2 === "#33596E" ? "#C6E2F0" : "#F1C3A4");
+  const ornament = ({ regular: "none", halloween: "pumpkin", thanksgiving: "leaf", christmas: "snowflake", stpatricks: "clover", july4: "firework", wildcard: "star", divisional: "star", conference: "star", bowl: "trophy" } as const)[t.id];
+  const paint = ({ regular: "#F4F5F1", halloween: "#FF9A4D", thanksgiving: "#F2CF86", christmas: "#FFFFFF", stpatricks: "#D9F2C4", july4: "#FFFFFF", wildcard: "#E6E7E3", divisional: "#DDE3EA", conference: "", bowl: "#F2D584" } as const)[t.id] || (t.trim2 === "#33596E" ? "#C6E2F0" : "#F1C3A4");
   return {
     theme: t.id,
     midfield: t.id === "bowl" ? "bowl" : t.id === "conference" ? "conference" : t.id === "wildcard" || t.id === "divisional" ? "round" : "home",

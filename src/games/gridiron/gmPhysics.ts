@@ -12,6 +12,7 @@ import type { PlayRoom } from "./sim/client";
 import { toScript } from "./sim/log/script";
 import type { PlayPlan } from "./sim/plan/types";
 import type { Played } from "./sim/play/run";
+import { wearOf } from "./gmGear";
 import type { Film } from "./field3d/film";
 
 export interface Snap {
@@ -34,9 +35,22 @@ export function shadow(g: GameState): GameState {
   return { ...structuredClone(rest), players, home, away, plays: plays.slice() } as GameState;
 }
 
+/** What the side with the ball is about to do on a kicking down, worked out on a copy: you see them line up, never what they called. */
+export interface Lineup { kind: "punt" | "fg" | "pat" | "kickoff" | "onside" | "go" }
+export function lineup(g: GameState): Lineup | null {
+  if (g.review || g.phase === "final") return null;
+  const look = step({ ...shadow(g), userTeam: null });
+  if (!look) return null;
+  const s = look.spec;
+  if (s.fake) return { kind: s.fake };
+  if (s.special === "punt" || s.special === "fg" || s.special === "pat" || s.special === "kickoff" || s.special === "onside") return { kind: s.special };
+  return { kind: "go" };
+}
+
 /** The choices the engine made on the copy, spelled out so the real step makes the same ones. */
 function decided(spec: PlaySpec, input: StepInput): StepInput {
-  const out: StepInput = { ...input };
+  const out: StepInput = { ...input, kick: spec.kick, ret: spec.ret };
+  if (spec.fake) return spec.fake === "pat" ? { ...out, pat: "kick" } : { ...out, fourth: spec.fake };
   switch (spec.special) {
     case "punt": return { ...out, fourth: "punt" };
     case "fg": return { ...out, fourth: "fg" };
@@ -55,7 +69,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
   const look = resolve(shadow(g), input, play);
   if (!look || noSnap(look)) return null;
   look.spec.ballY = nextBallY(o.prev, look.spec);
-  const snap = snapInput(g, look.spec, o.week, hot(g));
+  const snap = snapInput(g, look.spec, o.week, hot(g), input.qb);
   if (!snap) return null;
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
 }
@@ -112,7 +126,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
     rec, played, heat: warm(g, rec, played),
-    film: { key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => wearOf(g.players[p.id], g.weather === "Snow")), key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

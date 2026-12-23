@@ -15,8 +15,8 @@ export interface Handle {
 export const WHOLE: Frame = { x: -26.67, y: -9.4, w: 53.34, h: 27.4 };
 export const CLOSE: Frame = { x: -10, y: -7.8, w: 20, h: 10.3 };
 
-export function FieldCanvas({ f, toGo, handles, picking, label, onSelect, onMove, onDrop, onTap, onKey, children }: {
-  f: Frame; toGo: number; handles: Handle[];
+export function FieldCanvas({ f, toGo, los = 35, handles, picking, label, onSelect, onMove, onDrop, onTap, onKey, children }: {
+  f: Frame; toGo: number; los?: number; handles: Handle[];
   /** Waiting for the coach to choose a man. */
   picking: boolean; label: string;
   onSelect: (id: string) => void;
@@ -70,7 +70,9 @@ export function FieldCanvas({ f, toGo, handles, picking, label, onSelect, onMove
         const slack = (5 * f.w) / svg.current!.getBoundingClientRect().width;
         if (!d.moved && Math.hypot(p.x - d.from.x, p.y - d.from.y) < slack) return;
         d.moved = true;
-        if (d.id && !picking) onMove(d.id, { x: p.x + d.off.x, y: p.y + d.off.y });
+        // Half yards by hand, anything at all with Shift held.
+        const snap = (v: number) => (e.shiftKey ? v : Math.round(v * 2) / 2);
+        if (d.id && !picking) onMove(d.id, { x: snap(p.x + d.off.x), y: snap(p.y + d.off.y) });
       }}
       onPointerUp={(e) => {
         const d = drag.current;
@@ -81,7 +83,7 @@ export function FieldCanvas({ f, toGo, handles, picking, label, onSelect, onMove
       }}
       onPointerCancel={() => { if (drag.current?.moved) onDrop(); drag.current = null; }}
     >
-      <Turf f={f} on={{ los: 35, toGo }} />
+      <Turf f={f} on={{ los, toGo }} />
       {children}
       {handles.map((h) => (
         <g

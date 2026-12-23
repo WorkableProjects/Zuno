@@ -1,4 +1,5 @@
 /** What a play card draws, worked out from the plan alone. PlayArt turns this into SVG; the editor draws the same lines. */
+import { motionTime } from "../sim/plan/motion";
 import type { DefPlan, Exchange, OffJob, PlayPlan, Pt } from "../sim/plan/types";
 import { ballTo } from "./planData";
 
@@ -129,8 +130,9 @@ export function schedule(plan: PlayPlan): Track[] {
     const track: Track = [];
     if (p.motion?.path.length) {
       const path = [p.at, ...p.motion.path];
-      const secs = lengthOf(path) / (p.motion.kind === "jet" || p.motion.kind === "orbit" ? 5.9 : 3.9);
-      const end = p.motion.live ? 0 : -0.8;
+      const time = motionTime(p.motion, p.at);
+      const secs = time.start - time.end;
+      const end = -time.end;
       let d = 0;
       path.forEach((q, k) => {
         d += k ? d2(q, path[k - 1]) : 0;

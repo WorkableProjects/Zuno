@@ -58,7 +58,7 @@ export function planText(plan: PlayPlan): string {
   });
   for (const e of [...plan.exchanges].filter((x) => !x.afterCatch).sort((a, b) => a.at - b.at)) {
     const to = spotName(plan, e.to).toLowerCase();
-    parts.push(e.kind === "fake" ? `fake to the ${to}` : `${e.kind === "handoff" ? "handoff" : "pitch"} to the ${to}`);
+    parts.push(e.read === "pitch" ? `pitch to the ${to} or keep it` : e.read ? `read the ${e.read === "end" ? "end" : "box"}, then hand it to the ${to} or ${plan.passer === null ? "keep it" : "throw"}` : e.kind === "fake" ? `fake to the ${to}` : `${e.kind === "handoff" ? "handoff" : "pitch"} to the ${to}`);
   }
   if (plan.passer !== null) {
     const r = plan.reads.slice(0, 2).map((i) => `the ${spotName(plan, i).toLowerCase()} (${jobText(plan, i, plan.players[i].job.do === "route" ? plan.players[i].job : (plan.players[i].next ?? plan.players[i].job)).toLowerCase()})`);

@@ -1,5 +1,5 @@
 /** Serializable rules snapshot. A career stores these; each live game copies them at kickoff. */
-export type OvertimeFormat = "sudden-death" | "both-possess" | "ties";
+export type OvertimeFormat = "sudden-death" | "both-possess" | "college" | "ties";
 export type ClockMode = "normal" | "accelerated" | "running";
 export type WeatherMode = "dynamic" | "clear" | "rain" | "snow" | "wind" | "dome";
 
@@ -111,6 +111,7 @@ export const RULE_PRESETS: Record<string, Partial<GameRules>> = {
   "Pro default": {},
   Quick: { quarterMinutes: 5, clockMode: "accelerated", playClock: 20 },
   "Old school": { overtimeRegular: "ties", overtimePlayoffs: "sudden-death", touchbackSpot: 20, challenges: 0, playoffTeams: 8, twoMinuteWarning: true },
+  College: { overtimeRegular: "college", overtimePlayoffs: "college", timeoutsPerHalf: 3, challenges: 1, extraPointYards: 3, touchbackSpot: 25 },
   Arcade: { quarterMinutes: 5, clockMode: "running", penalties: false, injuries: 0, fatigue: false, injurySeverity: "light", turnover: 1.25, passing: 1.15, rushing: 1.15, kicking: 1.15 },
   Sim: { quarterMinutes: 15, clockMode: "normal", injuries: 1.25, injurySeverity: "standard", penaltyRate: 1.2, fatigue: true, difficulty: 1.1 },
 };
@@ -135,9 +136,9 @@ export function validateRules(value?: Partial<GameRules> | null): GameRules {
     challenges: Math.round(num(v.challenges, 2, 0, 5)),
     downs: Math.round(num(v.downs, 4, 2, 6)),
     yardsToGain: Math.round(num(v.yardsToGain, 10, 1, 30)),
-    overtimeRegular: enumValue(v.overtimeRegular, ["sudden-death", "both-possess", "ties"], "both-possess"),
+    overtimeRegular: enumValue(v.overtimeRegular, ["sudden-death", "both-possess", "college", "ties"], "both-possess"),
     // Someone has to go through, so a playoff game can never end level.
-    overtimePlayoffs: enumValue(v.overtimePlayoffs, ["sudden-death", "both-possess"], "both-possess"),
+    overtimePlayoffs: enumValue(v.overtimePlayoffs, ["sudden-death", "both-possess", "college"], "both-possess"),
     touchdown: num(v.touchdown, 6, 0, 8),
     fieldGoal: num(v.fieldGoal, 3, 0, 6),
     safety: num(v.safety, 2, 0, 4),

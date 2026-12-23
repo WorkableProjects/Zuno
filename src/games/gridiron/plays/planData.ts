@@ -1,6 +1,7 @@
 /** Reads plans from files and saves: anything that is not a sound plan comes back as null, and numbers are kept on the field. */
 import type { DefJob, DefPlan, DefPlanPlayer, DefRole, Exchange, MotionKind, OffJob, OffRole, PlanPlayer, PlayPlan, Pt } from "../sim/plan/types";
 import type { OffCall, PlayType } from "../gmTypes";
+import type { QbOrders } from "../sim/brain/pocket";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => !!v && typeof v === "object" && !Array.isArray(v);
@@ -44,6 +45,13 @@ function offJob(v: unknown): OffJob | null {
   };
 }
 
+/** The quarterback's orders, or null when there are none worth keeping. */
+export function readOrders(v: unknown): QbOrders | null {
+  if (!isRec(v)) return null;
+  const out: QbOrders = { ...(v.run === "stay" || v.run === "go" ? { run: v.run } : {}), ...(v.pump === true ? { pump: true } : {}), ...(v.slide === "early" || v.slide === "fight" ? { slide: v.slide } : {}) };
+  return Object.keys(out).length ? out : null;
+}
+
 export function readPlan(v: unknown): PlayPlan | null {
   if (!isRec(v) || !Array.isArray(v.players) || v.players.length !== 11 || !Array.isArray(v.exchanges) || !Array.isArray(v.reads)) return null;
   const players: PlanPlayer[] = [];
@@ -56,7 +64,7 @@ export function readPlan(v: unknown): PlayPlan | null {
     const next = raw.next === undefined ? null : offJob(raw.next);
     const path = isRec(raw.motion) ? pts(raw.motion.path) : [];
     const kind = isRec(raw.motion) ? MOTIONS.find((k) => k === (raw.motion as Rec).kind) : undefined;
-    players.push({ role, at, ...(kind && path.length ? { motion: { kind, path, ...((raw.motion as Rec).live === true ? { live: true } : {}) } } : {}), job, ...(next ? { next } : {}) });
+    players.push({ role, at, ...(kind && path.length ? { motion: { kind, path, ...((raw.motion as Rec).live === true ? { live: true } : {}), ...((raw.motion as Rec).pace === "easy" || (raw.motion as Rec).pace === "fast" ? { pace: (raw.motion as Rec).pace as "easy" | "fast" } : {}), ...(typeof (raw.motion as Rec).set === "number" ? { set: num((raw.motion as Rec).set, 1, 5, 1) } : {}) } } : {}), job, ...(next ? { next } : {}) });
   }
   const exchanges: Exchange[] = [];
   for (const raw of v.exchanges.slice(0, 8)) {
@@ -65,7 +73,7 @@ export function readPlan(v: unknown): PlayPlan | null {
     const to = idx(raw.to);
     const kind = (["handoff", "pitch", "lateral", "fake"] as const).find((k) => k === raw.kind);
     if (from === null || to === null || !kind) return null;
-    exchanges.push({ kind, from, to, at: num(raw.at, 0, 6, 0.5), ...(raw.afterCatch === true ? { afterCatch: true } : {}) });
+    exchanges.push({ kind, from, to, at: num(raw.at, 0, 6, 0.5), ...(raw.afterCatch === true ? { afterCatch: true } : {}), ...(raw.read === "end" || raw.read === "box" || raw.read === "pitch" ? { read: raw.read } : {}) });
   }
   const kind = (["run", "pass", "screen", "playaction", "trick"] as const).find((k) => k === v.kind);
   const personnel = text(v.personnel, 2);
@@ -74,7 +82,7 @@ export function readPlan(v: unknown): PlayPlan | null {
   return {
     id: text(v.id, 64, "play"), name: text(v.name, 40, "Play"), formation: text(v.formation, 20, "Shotgun"), personnel, kind, players, exchanges,
     snapTo: idx(v.snapTo) ?? 0, passer: v.passer === null ? null : idx(v.passer), reads: [...new Set(v.reads.map(idx).filter((i): i is number => i !== null))],
-    timing: num(v.timing, 0, 5, 1.8), ...(typeof v.trick === "number" ? { trick: num(v.trick, 0, 1, 0.5) } : {}), side: sideOf(v.side), ...(tempo && tempo !== "normal" ? { tempo } : {}),
+    timing: num(v.timing, 0, 5, 1.8), ...(typeof v.trick === "number" ? { trick: num(v.trick, 0, 1, 0.5) } : {}), side: sideOf(v.side), ...(tempo && tempo !== "normal" ? { tempo } : {}), ...(readOrders(v.qb) ? { qb: readOrders(v.qb)! } : {}),
   };
 }
 

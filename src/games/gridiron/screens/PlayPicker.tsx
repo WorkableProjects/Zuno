@@ -44,7 +44,7 @@ export interface AbilityHint {
 }
 /** Fourth down, the try after a touchdown, a kickoff or a challenge: the same three cards, one choice each. */
 export interface PickDecision {
-  kind: "fourth" | "pat" | "kickoff" | "challenge";
+  kind: "fourth" | "pat" | "kickoff" | "challenge" | "penalty";
   title: string;
   text?: string;
   options: Array<{ id: string; name: string; text: string; tag?: string; art: DecisionPicture; stat?: { value: string; label: string }; disabled?: boolean; advice?: string }>;
@@ -69,6 +69,8 @@ function readPrefs(key: string): Prefs {
 export interface PlayPickerProps<T extends PlayDef> {
   unit: Unit;
   plays: T[];
+  /** Every play the coach has made, switched off or not. Left out, they are found among `plays`. */
+  own?: T[];
   sit: PickSit;
   /** localStorage key for per-device favorites and recents. */
   storageKey: string;
@@ -125,10 +127,10 @@ function Previous({ p }: { p: PreviousPlay }) {
   );
 }
 
-function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, flipped, count, hint, setup, why, success, show, onPick, onStar, onSelect, refTo, aspect }: {
+function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, flipped, count, hint, setup, why, success, show, onPick, onStar, onSelect, onHover, refTo, aspect }: {
   play: T; plan: PlayPlan; def?: DefPlan; on: OnField; n: number; selected: boolean; starred: boolean; flipped: boolean; count?: { n: number; yards: number }; hint?: AbilityHint | null; setup?: TrickSetup | null; why: string; success?: number;
   /** Cards far from the one in view wait with an empty field. */
-  show: boolean; onPick: () => void; onStar: () => void; onSelect: () => void; refTo: (el: HTMLButtonElement | null) => void; aspect: number;
+  show: boolean; onPick: () => void; onStar: () => void; onSelect: () => void; onHover: () => void; refTo: (el: HTMLButtonElement | null) => void; aspect: number;
 }) {
   const id = useId();
   const off = isOff(play);
@@ -138,7 +140,7 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
   const times = count?.n ? `Called ${count.n === 1 ? "once" : `${count.n} times`} today, ${yards(avg)} yards ${off ? "a play" : "allowed"}.` : "Not called today.";
   return (
     <div className={`gp-card is-${kind}${selected ? " is-sel" : ""}`}>
-      <button ref={refTo} type="button" className="gp-card-btn" data-key={n} data-play={play.id} aria-keyshortcuts={String(n)} tabIndex={selected ? 0 : -1} aria-current={selected || undefined} aria-label={`${play.name}, ${tag.toLowerCase()}, ${formationOf(play)}`} aria-describedby={id} onClick={onPick} onFocus={onSelect} onPointerEnter={(e) => e.pointerType === "mouse" && onSelect()}>
+      <button ref={refTo} type="button" className="gp-card-btn" data-key={n} data-play={play.id} aria-keyshortcuts={String(n)} tabIndex={selected ? 0 : -1} aria-current={selected || undefined} aria-label={`${play.name}, ${tag.toLowerCase()}, ${formationOf(play)}`} aria-describedby={id} onClick={onPick} onFocus={onSelect} onPointerEnter={(e) => e.pointerType === "mouse" && onHover()}>
         <span className="gp-card-art">
           {show && <PlayArt plan={plan} def={def} on={on} aspect={aspect} animate={selected} mark={hint?.good?.who} />}
           <kbd aria-hidden="true">{n}</kbd>
@@ -165,7 +167,7 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
   );
 }
 
-function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup }: PlayPickerProps<T>) {
+function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup }: PlayPickerProps<T>) {
   const tabs = useMemo(() => tabsFor(unit), [unit]);
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs(storageKey));
   const [tab, setTab] = useState<Tab>(() => tabs.find(([t]) => t === prefs.tab[unit])?.[0] ?? "suggested");
@@ -189,7 +191,11 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
   };
 
   const filtering = !!(filter.query.trim() || filter.formation || filter.personnel || filter.mine);
-  const kept = useMemo(() => filterPlays(plays, filter), [plays, filter]);
+  const own = useMemo(() => given ?? plays.filter((p) => p.origin === "custom"), [given, plays]);
+  // A search looks through everything there is, whichever tab is open, and puts your own plays first.
+  const everything = useMemo(() => [...own, ...plays.filter((p) => p.origin !== "custom")], [own, plays]);
+  const seeking = !!filter.query.trim() || filter.mine;
+  const kept = useMemo(() => filterPlays(seeking || tab === "mine" ? everything : plays, filter), [everything, plays, filter, seeking, tab]);
   const ideas = useMemo(() => {
     const m = new Map<string, { why: string; success?: number }>();
     if (suggestions?.length) {
@@ -209,9 +215,9 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
 
   const sections = useMemo(() => {
     if (tab === "suggested" && !filtering) return [{ name: suggestions?.length ? "Coordinator's list" : "For this situation", plays: ideas.order }];
-    if (tab === "suggested") return [{ name: "Matches", plays: kept }];
+    if (tab === "suggested" || (seeking && tab !== "mine")) return [{ name: "Matches", plays: kept }];
     return sectionsFor(tab, kept, prefs.starred, prefs.recent, playerName).filter((s) => s.plays.length);
-  }, [tab, filtering, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
+  }, [tab, filtering, seeking, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
   const rows = useMemo(() => rowsOf(sections), [sections]);
   const flat = useMemo(() => rows.flatMap((r) => r.plays), [rows]);
   const at = Math.min(sel, Math.max(0, flat.length - 1));
@@ -234,20 +240,28 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
 
   // Where a key press is taking the list. Until it arrives, the rows it passes are not the coach's doing.
   const heading = useRef<{ row: number; until: number } | null>(null);
-  const showRow = useCallback((r: number, smooth = true) => {
+  const showRow = useCallback((r: number, near = true) => {
     const box = list.current;
     const el = box?.children[r] as HTMLElement | undefined;
     if (!box || !el) return;
     const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     heading.current = { row: r, until: performance.now() + 900 };
-    box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: smooth && !calm ? "smooth" : "auto" });
+    box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: near && !calm ? "smooth" : "auto" });
   }, []);
   const select = (i: number, focus = true) => {
     setSel(i);
     const r = rows.findIndex((x) => i >= x.first && i < x.first + x.plays.length);
     setRowInView(Math.max(0, r));
-    if (r !== row || rowInView !== r) showRow(r);
+    if (r !== row || rowInView !== r) showRow(r, Math.abs(r - rowInView) < 4);
     if (focus) cards.current.get(i)?.focus({ preventScroll: true });
+  };
+  /**
+   * Pointing at a card marks it and nothing more. Cards also slide under a pointer that is not moving, when the list scrolls
+   * or a menu above it closes, and that must never send the list anywhere.
+   */
+  const hover = (i: number) => {
+    if (i === at || (heading.current && performance.now() < heading.current.until)) return;
+    setSel(i);
   };
   const changeTab = (t: Tab) => {
     setTab(t);
@@ -337,10 +351,10 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
   const plan = look ?? STANDARD_PLAN;
   const top = suggestions?.[0];
   const section = rows[rowInView]?.section ?? 0;
-  const empty = filtering ? "No plays match. Clear the filters to see them all." : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : tab === "recent" ? "Plays you call show up here." : "Nothing here.";
+  const empty = filtering ? "No plays match. Clear the filters to see them all." : tab === "mine" ? `You have not made any ${unit === "offense" ? "plays" : "defensive calls"} yet. Draw one in the Playbook between games, and it will be here.` : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : tab === "recent" ? "Plays you call show up here." : "Nothing here.";
   const forms = [...new Set(plays.map(formationOf))];
   const pers = [...new Set(plays.map(personnelOf))];
-  const mine = plays.filter((p) => p.origin === "custom").length;
+  const mine = own.length;
 
   return (
     <div className="gp gp-picker" data-unit={unit}>
@@ -360,7 +374,7 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
                 const next = tabs[to % tabs.length][0];
                 changeTab(next);
                 document.getElementById(`${uid}-${next}`)?.focus();
-              }}>{l}</button>
+              }}>{l}{t === "mine" && mine > 0 && <small className="gp-tabn">{mine}</small>}</button>
             ))}
           </div>
           <label className="gp-tabpick"><span className="gp-sr">Play list</span><select value={tab} onChange={(e) => changeTab(e.target.value as Tab)}>{tabs.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select></label>
@@ -394,7 +408,7 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
                 const shown = isOff(p) ? planOf(p, flipped) : plan;
                 return (
                   <Card key={p.id} play={p} plan={shown} def={isOff(p) ? undefined : defPlanOf(p as DefPlayDef, plan)} on={on} n={k + 1} selected={i === at} starred={prefs.starred.includes(p.id)} flipped={flipped && isOff(p)} count={counts?.[p.id]} hint={abilityHint?.(p)} setup={isOff(p) && p.group === "Trick" ? setup?.(p) : undefined}
-                    why={idea?.why ?? p.tagline} success={idea?.success} show={Math.abs(ri - rowInView) < 3} onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
+                    why={idea?.why ?? p.tagline} success={idea?.success} show={Math.abs(ri - rowInView) < 3} onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} onHover={() => hover(i)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
                 );
               })}
             </div>

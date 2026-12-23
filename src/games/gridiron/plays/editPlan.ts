@@ -1,7 +1,8 @@
 /** Everything the play editor can do to a play, as plain functions: plan in, plan out. The screen only decides when. */
 import type { RouteName } from "../gmRoutes";
 import { align, checkPlan, routePts } from "../sim/plan/build";
-import type { DefPlan, DefPlanPlayer, Exchange, ExchangeKind, MotionKind, OffJob, PlanIssue, PlanPlayer, PlayPlan, Pt } from "../sim/plan/types";
+import { MAX_SET, motionTime, movers, SET } from "../sim/plan/motion";
+import type { DefPlan, DefPlanPlayer, Exchange, ExchangeKind, Motion, MotionKind, OffJob, PlanIssue, PlanPlayer, PlayPlan, Pt } from "../sim/plan/types";
 import { schedule, spotAt, whereAt } from "./art";
 import { MAX_PTS } from "./planData";
 
@@ -113,6 +114,13 @@ export function blockJob(plan: PlayPlan, i: number, style: Extract<OffJob, { do:
 }
 
 export const MOTION_NAMES: Array<[MotionKind, string]> = [["jet", "Jet"], ["orbit", "Orbit"], ["short", "Short"], ["across", "Across"], ["return", "Return"], ["trade", "Trade"], ["shift", "Shift"]];
+/** Nobody can walk through his own line: a man who crosses the ball that close to it goes behind it, and steps back up at the end. */
+function around(plan: PlayPlan, i: number, path: Pt[], deep = -2.7): Pt[] {
+  const { x, y } = plan.players[i].at;
+  const end = path[path.length - 1];
+  if (path.length > 1 || y < -2.2 || end.y < -2.2 || x * end.x > 0) return path;
+  return [pt(x - sgn(x) * 1.2, deep), pt(end.x - sgn(end.x) * 1.2, deep), end];
+}
 /** Puts a man in motion. His route starts where the motion ends. */
 export function setMotion(plan: PlayPlan, i: number, kind: MotionKind | null): PlayPlan {
   const p = plan.players[i];
@@ -125,19 +133,90 @@ export function setMotion(plan: PlayPlan, i: number, kind: MotionKind | null): P
     jet: [pt(s * 3.6, Math.min(-2.6, back + 1.1))], orbit: [pt(s * 4, back - 1.4), pt(-s * 1, back - 2.4)], short: [pt(x - s * 4, y)], across: [pt(-x, y)], return: [pt(x - s * 6, y), pt(x - s * 1, y)], trade: [pt(-x, y)], shift: [pt(x - s * 6, y)],
   };
   const live = kind === "jet" || kind === "orbit" || kind === "short" || kind === "return";
-  const path = paths[kind].map(onField);
+  const path = around(plan, i, paths[kind]).map(onField);
   const dx = path[path.length - 1].x - was.x;
-  let out = withMan(plan, i, (m) => ({ ...m, motion: { kind, path, ...(live ? { live } : {}) }, job: slide(m.job, dx) }));
+  // His pace is his own; whether he is still moving goes with the kind.
+  let out = withMan(plan, i, (m) => ({ ...m, motion: { kind, path, ...(live ? { live } : {}), ...(m.motion?.pace ? { pace: m.motion.pace } : {}), ...(!live && m.motion?.set ? { set: m.motion.set } : {}) }, job: slide(m.job, dx) }));
   // Only one man may still be moving at the snap: the others get there early.
   if (live) out = { ...out, players: out.players.map((m, k) => (k !== i && m.motion?.live ? { ...m, motion: { ...m.motion, live: undefined } } : m)) };
-  return out;
+  return stagger(out);
+}
+/** When one man will still be moving at the snap, the others have to be done, and set for a second, before he leaves. */
+export function stagger(plan: PlayPlan): PlayPlan {
+  const last = movers(plan).find((m) => m.live);
+  if (!last) return plan;
+  const need = tenth(Math.min(MAX_SET, last.start + SET + 0.05));
+  return { ...plan, players: plan.players.map((p) => (p.motion && !p.motion.live && motionTime(p.motion, p.at).end < need ? { ...p, motion: { ...p.motion, set: need } } : p)) };
+}
+/** How fast he goes, how early, and whether he is still going when the ball is snapped. */
+export function setMotionTiming(plan: PlayPlan, i: number, change: { pace?: Motion["pace"]; set?: number; live?: boolean }): PlayPlan {
+  const m = plan.players[i].motion;
+  if (!m) return plan;
+  const next: Motion = { ...m, ...change, live: (change.live ?? m.live) || undefined, ...(change.set !== undefined ? { set: tenth(clamp(change.set, SET, MAX_SET)) } : {}) };
+  let out = withMan(plan, i, (p) => ({ ...p, motion: next }));
+  if (change.live) out = { ...out, players: out.players.map((p, k) => (k !== i && p.motion?.live ? { ...p, motion: { ...p.motion, live: undefined } } : p)) };
+  return stagger(out);
+}
+
+export const GROUP_MOTIONS = [
+  { id: "swap", name: "Trade sides", note: "Two inside men cross the ball and change places." },
+  { id: "bunch", name: "Shift to a bunch", note: "Everybody out wide squeezes in together." },
+  { id: "spread", name: "Shift to spread", note: "The backs, and tight ends off the line, run out wide." },
+  { id: "shift-jet", name: "Shift, then jet", note: "Two men move and set. Then one goes across at the snap." },
+  { id: "windmill", name: "Windmill", note: "One man goes around the back while another crosses in front." },
+  { id: "still", name: "Nobody moves", note: "Takes out every motion." },
+] as const;
+export type GroupMotion = (typeof GROUP_MOTIONS)[number]["id"];
+/** Puts several men in motion at once, with times that keep it legal. Nobody changes whether he is on the line. */
+export function groupMotion(plan: PlayPlan, id: GroupMotion): PlayPlan {
+  let out = plan;
+  for (let i = 6; i <= 10; i++) if (out.players[i].motion) out = setMotion(out, i, null);
+  if (id === "still") return out;
+  const men = [6, 7, 8, 9, 10].filter((i) => i !== plan.snapTo && i !== plan.passer && !plan.exchanges.some((e) => !e.afterCatch && e.to === i));
+  const at = (i: number) => out.players[i].at;
+  const wide = men.filter((i) => Math.abs(at(i).x) > 4).sort((a, b) => Math.abs(at(a).x) - Math.abs(at(b).x));
+  const s = plan.side;
+  // A man who ends up inside another on the line would no longer be allowed to catch a pass.
+  const send = (i: number | undefined, x: number, more: Partial<Motion> = {}, y?: number) => {
+    if (i === undefined) return;
+    out = setMotion(out, i, more.kind ?? "shift");
+    out = setMotionPts(out, i, around(out, i, [pt(clamp(x, -23, 23), y ?? at(i).y)], more.live === undefined && more.set ? -3.7 : -2.7));
+    out = setMotionTiming(out, i, { live: !!more.live, pace: more.pace, set: more.set ?? SET });
+  };
+  if (id === "swap") {
+    const l = wide.find((i) => at(i).x < 0), r = wide.find((i) => at(i).x > 0);
+    if (l !== undefined && r !== undefined) {
+      const [a, b] = [at(l).x, at(r).x];
+      send(l, b);
+      send(r, a, { set: 1.3 });
+    } else send(wide[0], -(wide[0] === undefined ? 0 : at(wide[0]).x));
+  } else if (id === "bunch") for (const side of [-1, 1]) wide.filter((i) => at(i).x * side > 0).forEach((i, n) => send(i, side * (6.6 + n * 1.7)));
+  else if (id === "spread") men.filter((i) => ["RB", "FB", "TE"].includes(plan.players[i].role) && at(i).y <= -1.1).forEach((i, n) => send(i, (n % 2 ? -s : s) * (13 + n), { pace: "fast", set: 1 + n * 0.4 }));
+  else if (id === "shift-jet") {
+    const jet = wide.find((i) => at(i).y < -1.1) ?? wide[0];
+    wide.filter((i) => i !== jet).slice(0, 2).forEach((i) => send(i, at(i).x - Math.sign(at(i).x) * 4));
+    if (jet !== undefined) out = setMotion(out, jet, "jet");
+  } else {
+    const [a, b] = [...wide].sort((x, y) => at(x).y - at(y).y);
+    if (b !== undefined) send(b, -at(b).x, { set: 1 });
+    if (a !== undefined) out = setMotion(out, a, "orbit");
+  }
+  // Whoever would leave the formation illegal stays where he is.
+  // The fewest men are held back, and the one in motion at the snap goes last.
+  const base = checkPlan(plan).length;
+  for (let n = 0; n < 5 && checkPlan(out).length > base; n++) {
+    const tries = movers(out).map((m) => { const next = setMotion(out, m.who, null); return { next, cost: checkPlan(next).length * 10 + (m.live ? 5 : 0) }; });
+    if (!tries.length) break;
+    out = tries.reduce((x, y) => (y.cost < x.cost ? y : x)).next;
+  }
+  return stagger(out);
 }
 export const setMotionPts = (plan: PlayPlan, i: number, path: Pt[]): PlayPlan => {
   const m = plan.players[i].motion;
   if (!m || !path.length) return plan;
   const end = onField(path[path.length - 1]);
   const dx = end.x - spotAt(plan.players[i]).x;
-  return withMan(plan, i, (p) => ({ ...p, motion: { ...m, path: path.slice(0, 4).map(onField) }, job: slide(p.job, dx) }));
+  return withMan(plan, i, (p) => ({ ...p, motion: { ...m, path: path.slice(0, 6).map(onField) }, job: slide(p.job, dx) }));
 };
 
 // ---------------------------------------------------------------------------
@@ -244,6 +323,29 @@ export function removeExchange(plan: PlayPlan, n: number): PlayPlan {
   return endWith({ ...out, players: out.players.map((p, i) => (i === holderOf(out) ? { ...p, next: undefined, job: out.exchanges.some((e) => e.to === i) ? p.job : ({ do: "pass", depth: 7 } as OffJob) } : p)) }, wasPassing ? "throw" : "run");
 }
 export const setExchange = (plan: PlayPlan, n: number, change: Partial<Pick<Exchange, "at" | "kind">>): PlayPlan => settleKind({ ...plan, exchanges: plan.exchanges.map((e, k) => (k === n ? { ...e, ...change, at: Math.round(clamp(change.at ?? e.at, 0, 4) * 20) / 20 } : e)) });
+
+/** Whether an exchange is decided on the field, and by whom. */
+export function setRead(plan: PlayPlan, n: number, live: boolean): PlayPlan {
+  return { ...plan, exchanges: plan.exchanges.map((e, k) => {
+    if (k !== n) return e;
+    const { read: _r, ...rest } = e;
+    return live ? { ...rest, read: e.kind === "pitch" ? "pitch" as const : plan.passer === null ? "end" as const : "box" as const } : rest;
+  }) };
+}
+/** Only the man who takes the snap has a read, and only off a fake to a back or a pitch. */
+export const canRead = (plan: PlayPlan, e: Exchange): boolean => !e.afterCatch && e.from === plan.snapTo && plan.snapTo === 0 && ((e.kind === "fake" && plan.players[e.to].job.do === "fake") || (e.kind === "pitch" && plan.passer === null && plan.exchanges.length === 1));
+
+/** One man's route on another, turned around when they line up on opposite sides of the ball. */
+export function copyRoute(plan: PlayPlan, from: number, to: number): PlayPlan {
+  const k = pathKey(plan.players[from]);
+  const j = k && plan.players[from][k];
+  if (!j || j.do !== "route" || isLine(to) || to === from || to === plan.passer) return plan;
+  const a = spotAt(plan.players[from]);
+  const b = spotAt(plan.players[to]);
+  const m = a.x * b.x < 0 ? -1 : 1;
+  const over = (p: Pt) => onField(pt(b.x + (p.x - a.x) * m, p.y));
+  return setJob(plan, to, { ...j, pts: j.pts.map(over), ...(j.vs ? { vs: { man: j.vs.man?.map(over), zone: j.vs.zone?.map(over) } } : {}) });
+}
 
 const DEEP: RouteName[] = ["go", "post", "dig", "drag"];
 /** Routes for every receiver who has nothing to do. */
@@ -374,6 +476,7 @@ export function repair(plan: PlayPlan, issue: PlanIssue): { label: string; plan:
       const path = [p.at, ...p.motion.path];
       return { label: "Flatten the motion", plan: withMan(plan, i, (m) => ({ ...m, motion: { ...m.motion!, path: [...m.motion!.path.slice(0, -1), pt(path[path.length - 1].x, path[path.length - 2].y)] } })) };
     }
+    case "reset": return { label: "Send the others earlier", plan: stagger(plan) };
     case "linemotion": return p ? { label: "Keep him still", plan: withMan(plan, i, (m) => ({ ...m, motion: undefined })) } : null;
     case "lineman":
     case "selfthrow": return { label: "Take him out of the reads", plan: dropRead() };
@@ -399,6 +502,9 @@ export function repair(plan: PlayPlan, issue: PlanIssue): { label: string; plan:
 export function adviceFor(plan: PlayPlan): PlanIssue[] {
   const out = checkPlan(plan);
   const t = schedule(plan);
+  const last = movers(plan).find((m) => m.live);
+  const late = last && movers(plan).find((m) => !m.live && m.end < last.start + SET - 0.05);
+  if (late) out.push({ code: "reset", who: late.who, message: "Everyone else has to be set for a second before the man in motion leaves." });
   for (const e of plan.exchanges) {
     if (e.afterCatch || e.kind === "fake") continue;
     const a = whereAt(t[e.from], e.at);

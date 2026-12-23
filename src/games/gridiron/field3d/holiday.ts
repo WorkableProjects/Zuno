@@ -1,5 +1,5 @@
 /** The holiday or championship ornament painted on the grass, one flat colour like any other field paint. */
-export type Ornament = "none" | "pumpkin" | "leaf" | "snowflake" | "clover" | "star" | "trophy";
+export type Ornament = "none" | "pumpkin" | "leaf" | "snowflake" | "clover" | "firework" | "star" | "trophy";
 
 const S = 512;
 export function ornamentArt(kind: Ornament, paint: string): HTMLCanvasElement | null {
@@ -61,6 +61,18 @@ export function ornamentArt(kind: Ornament, paint: string): HTMLCanvasElement | 
     c.moveTo(0, 0);
     c.quadraticCurveTo(20, 130, 70, 215);
     c.stroke();
+  } else if (kind === "firework") {
+    c.lineWidth = 17;
+    for (let i = 0; i < 16; i++) {
+      const long = i % 2 ? 0.72 : 1;
+      c.beginPath();
+      c.moveTo(0, -62);
+      c.lineTo(0, -170 * long);
+      c.stroke();
+      oval(0, -215 * long, 17, 17);
+      c.rotate(Math.PI / 8);
+    }
+    shape(Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 18 : 44; return [Math.sin((i * Math.PI) / 5) * r, -Math.cos((i * Math.PI) / 5) * r]; }));
   } else if (kind === "star") {
     shape(Array.from({ length: 10 }, (_, i) => {
       const r = i % 2 ? 92 : 225;

@@ -33,8 +33,8 @@ const SECTIONS: Array<{ title: string; note?: string; rows: Row[] }> = [
     { key: "twoPointRule", label: "Two-point try", options: [["normal", "From the 2"], ["from-5", "From the 5"], ["from-10", "From the 10"]] },
   ] },
   { title: "Overtime", rows: [
-    { key: "overtimeRegular", label: "Regular season", options: [["both-possess", "Both get the ball"], ["sudden-death", "First score wins"], ["ties", "None, games can tie"]] },
-    { key: "overtimePlayoffs", label: "Playoffs", options: [["both-possess", "Both get the ball"], ["sudden-death", "First score wins"]] },
+    { key: "overtimeRegular", label: "Regular season", options: [["both-possess", "Both get the ball"], ["sudden-death", "First score wins"], ["college", "College: turns from the 25"], ["ties", "None, games can tie"]] },
+    { key: "overtimePlayoffs", label: "Playoffs", options: [["both-possess", "Both get the ball"], ["sudden-death", "First score wins"], ["college", "College: turns from the 25"]] },
   ] },
   { title: "Kickoffs", rows: [
     { key: "noKickoff", label: "Skip kickoffs", toggle: true },

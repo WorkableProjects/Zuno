@@ -22,7 +22,7 @@
 .lv-man { position: absolute; left: 0; bottom: 10cqh; display: flex; align-items: stretch; max-width: 70cqw; background: var(--ink); color: var(--ink-text); clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%); }
 .lv-man b { display: grid; place-items: center; min-width: 1.35em; padding: 0 0.14em; background: var(--tc); color: var(--tc-ink); font-size: clamp(72px, 15cqh, 170px); line-height: 0.94; font-weight: 900; font-stretch: 66%; }
 .lv-man > span { display: grid; align-content: center; padding: 1.2cqh 5.4cqw 1.2cqh 2cqw; } .lv-man small { font-size: clamp(18px, 2cqw, 32px); }
-.lv-man strong { font-size: clamp(38px, 8.6cqh, 100px); line-height: 0.88; font-weight: 850; font-stretch: 62%; text-transform: uppercase; } .lv-man em { margin-top: 0.4em; color: var(--trim); }
+.lv-man strong { font-size: clamp(38px, 8.6cqh, 100px); line-height: 0.88; font-weight: 850; font-stretch: 62%; text-transform: uppercase; } .lv-man em { margin-top: 0.4em; color: var(--ink-soft); }
 .lv-man.is-right { left: auto; right: 0; flex-direction: row-reverse; animation-name: lv-right; clip-path: polygon(0 0, 100% 0, 100% 100%, 28px 100%); } .lv-man.is-right > span { padding: 1.2cqh 2cqw 1.2cqh 5.4cqw; text-align: right; }
 
 .lv-foot { position: absolute; left: 0; bottom: 10cqh; display: flex; align-items: center; gap: 1.6cqw; min-height: 84px; padding: 8px 60px 8px 3cqw; background: var(--tc); color: var(--tc-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 30px) 100%, 0 100%); }
@@ -47,3 +47,21 @@
   .lv-mvp { bottom: 10cqh; grid-template-columns: auto minmax(0, 1fr); } .lv-mvp-t { font-size: 40px; padding: 0 12px; } .lv-mvp-n { padding: 10px 12px; } .lv-mvp-n b { font-size: 52px; } .sg .lv-mvp dl { grid-column: 1 / -1; justify-content: space-around; padding: 10px 8px; } .lv-mvp dt { max-width: 11ch; text-align: center; }
 }
 .sg[data-reduced] :is(.lv-slam, .lv-man, .lv-foot, .lv-title, .lv-mvp) { animation: none; }
+
+/* A club's own tradition. */
+.lv-trad { position: absolute; left: 0; bottom: 10cqh; display: flex; align-items: center; gap: 1.8cqw; max-width: 78cqw; padding: 14px 70px 16px 3cqw; background: var(--tc); color: var(--tc-ink); clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%); box-shadow: inset 0 6px 0 var(--tc-trim); animation: lv-left calc(var(--stay) * var(--s)) linear calc(var(--from) * var(--s)) both; }
+.lv-trad svg { flex: none; } .lv-trad span { display: grid; gap: 0.3em; } .lv-trad small { font-size: clamp(16px, 1.7cqw, 26px); } .lv-trad strong { font-size: clamp(38px, 6.4cqw, 96px); line-height: 0.86; font-weight: 900; font-stretch: 74%; text-transform: uppercase; } .lv-trad em { font-size: clamp(16px, 1.8cqw, 28px); line-height: 1.2; font-weight: 550; }
+.lv-foot em { max-width: 46ch; line-height: 1.15; }
+.bd-trad { position: absolute; inset: 0; background: var(--tc); color: var(--tc-ink); } .bd-trad .ch-words strong { font-size: min(26cqh, calc(84cqw / (var(--n) * 0.52))) !important; } .bd-trad .ch-words em { max-width: 40ch; font-size: clamp(18px, 2.4cqw, 38px); line-height: 1.2; }
+@container stage (max-width: 720px) { .lv-trad { bottom: 12cqh; right: 0; max-width: none; padding: 12px 40px 14px 14px; gap: 12px; } .lv-trad svg { width: 62px; height: 62px; } .lv-trad strong { font-size: 40px; } }
+.sg[data-reduced] .lv-trad { animation: none; }
+
+/* A holiday says hello. */
+.bd-day { position: absolute; inset: 0; overflow: hidden; background: var(--ink); color: var(--ink-text); display: grid; align-content: center; justify-items: center; gap: 2cqh; text-align: center; }
+.bd-day .wipe-art { opacity: 0.55; } .dy-badge { position: relative; width: min(30cqh, 34cqw); height: min(30cqh, 34cqw); animation: dy-in 900ms var(--bc-out) both; }
+@keyframes dy-in { from { transform: translateY(-40cqh) rotate(-14deg); } }
+.dy-words { position: relative; display: grid; gap: 1.2cqh; justify-items: center; } .dy-words strong { font-size: min(22cqh, calc(90cqw / (var(--n) * 0.56))); line-height: 0.88; font-weight: 900; font-stretch: 82%; text-transform: uppercase; animation: bc-in 500ms 200ms linear both; } .dy-words span { font: 550 clamp(18px, 2.3cqw, 36px)/1.2 var(--bc-font); color: var(--ink-soft); animation: bc-in 500ms 500ms linear both; }
+.dy-teams { position: relative; display: inline-flex; align-items: center; gap: 16px; margin-top: 2cqh; padding: 8px 20px; background: var(--flag); color: var(--flag-text); font: 700 clamp(17px, 2cqw, 30px)/1 var(--bc-font); font-stretch: 84%; }
+.sg[data-reduced] .dy-badge, .sg[data-reduced] .dy-words * { animation: none; }
+/* The Skip button keeps to its own corner, clear of the line along the bottom. */
+@container stage (max-width: 720px) { .bd-trophy .tr-foot { padding-right: 130px; } }

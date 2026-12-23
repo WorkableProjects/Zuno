@@ -42,6 +42,8 @@ import { MAX_CUSTOM_PLAYS } from "../../game-files/schema/gridiron";
 import { describePlan, readDefPlan, readPlan } from "./plays/planData";
 import { align, buildDefense, buildPlan } from "./sim/plan/build";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
+import { readSpecial } from "./plays/specialData";
+import { checkSpecial, SPECIAL_BOOK, specialById, specialText, standard, USE_NAME, type SpecialPlan, type SpecialUse } from "./sim/plan/special";
 import { conceptFromRoutes, routeReceivers, sanitizeRoutes } from "./gmRoutes";
 import type { Coverage, DefBlitz, DefCall, DefCallFull, DefCover, DefFront, DefPackage, DefStunt, Formation, Personnel, PlayType } from "./gmTypes";
 
@@ -52,7 +54,7 @@ export const NAME_MIN = 2;
 export const NAME_MAX = 32;
 export const TAGLINE_MAX = 80;
 
-export type PlayUnit = "offense" | "defense";
+export type PlayUnit = "offense" | "defense" | "special";
 
 /** What a named defense says beyond package, call and shell. All optional: older saves have none of it. */
 export type NamedDef = Pick<DefCallFull, "front" | "cover" | "blitz" | "stunt" | "spy" | "press">;
@@ -128,7 +130,14 @@ export interface CustomDefPlay extends CustomBase, NamedDef {
   plan: DefPlan;
 }
 
-export type CustomPlay = CustomOffPlay | CustomDefPlay;
+/** A punt, a kick or what the team does about one. */
+export interface CustomSpecialPlay extends CustomBase {
+  unit: "special";
+  use: SpecialUse;
+  plan: SpecialPlan;
+}
+
+export type CustomPlay = CustomOffPlay | CustomDefPlay | CustomSpecialPlay;
 
 /** Editable shape used by forms. Everything optional so a half-filled form is representable. */
 export interface CustomPlayDraft extends NamedDef {
@@ -152,6 +161,9 @@ export interface CustomPlayDraft extends NamedDef {
   /** 6.0: the drawn play. Left out, one is built from the fields above. */
   plan?: PlayPlan;
   defPlan?: DefPlan;
+  /** Special teams: when it is used, and the drawing. */
+  use?: SpecialUse;
+  special?: SpecialPlan;
 }
 
 /** The men a team without its own depth chart puts on the field for a package, front to back. */
@@ -209,6 +221,7 @@ export function routeConceptOf(d: { formation?: Formation; personnel?: Personnel
 export const SIMULATION_FIELDS: Record<PlayUnit, readonly string[]> = {
   offense: ["formation", "personnel", "type", "concept", "gap", "side"],
   defense: ["pkg", "call", "shell", "front", "cover", "blitz", "stunt", "spy", "press"],
+  special: ["use"],
 };
 export const INFORMATIONAL_FIELDS: readonly string[] = ["name", "tagline", "enabled", "aiEligible"];
 
@@ -227,7 +240,8 @@ export function slugify(name: string): string {
   return s || "play";
 }
 
-const prefix = (unit: PlayUnit) => (unit === "offense" ? "custom-off-" : "custom-def-");
+const prefix = (unit: PlayUnit) => (unit === "offense" ? "custom-off-" : unit === "defense" ? "custom-def-" : "custom-st-");
+const isSpecialName = (name: string) => SPECIAL_BOOK.some((d) => nameKey(d.plan.name) === nameKey(name));
 
 /** Deterministic id: slug of the name, suffixed -2, -3... until unused. */
 export function makeCustomId(unit: PlayUnit, name: string, taken: Iterable<string>): string {
@@ -239,7 +253,7 @@ export function makeCustomId(unit: PlayUnit, name: string, taken: Iterable<strin
 
 function nameTaken(unit: PlayUnit, name: string, plays: readonly CustomPlay[], ignoreId?: string): boolean {
   const key = nameKey(name);
-  if (unit === "offense" ? isBuiltinOffName(name) : isBuiltinDefName(name)) return true;
+  if (isBuiltinNameFor(unit, name)) return true;
   return plays.some((p) => p.unit === unit && p.id !== ignoreId && nameKey(p.name) === key);
 }
 
@@ -268,7 +282,7 @@ function issuesToErrors(issues: ValidationIssue[]): FieldErrors {
 export function validateCustomPlay(draft: CustomPlayDraft, existing: readonly CustomPlay[] = [], editingId?: string): ValidateResult {
   const errors: FieldErrors = {};
   const unit = draft.unit;
-  if (unit !== "offense" && unit !== "defense") return { ok: false, errors: { unit: "Choose offense or defense." } };
+  if (unit !== "offense" && unit !== "defense" && unit !== "special") return { ok: false, errors: { unit: "Choose offense or defense." } };
   const name = cleanName(draft.name);
   if (name.length < NAME_MIN) errors.name = `Name must be at least ${NAME_MIN} characters.`;
   else if (name.length > NAME_MAX) errors.name = `Name must be ${NAME_MAX} characters or fewer.`;
@@ -300,6 +314,15 @@ export function validateCustomPlay(draft: CustomPlayDraft, existing: readonly Cu
     const play: CustomOffPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), ...fields, plan: { ...(plan ?? planFromFields({ ...fields, name })), id, name } };
     return { ok: true, play, errors };
   }
+  if (unit === "special") {
+    const plan = readSpecial(draft.special ?? (draft.use ? standard(draft.use) : null));
+    if (!plan) return { ok: false, errors: { ...errors, plan: "This play is damaged and can't be read." } };
+    const wrong = checkSpecial(plan)[0];
+    if (wrong) errors.plan ??= wrong.message;
+    if (Object.keys(errors).length) return { ok: false, errors };
+    const play: CustomSpecialPlay = { ...base, id, unit, ...(basedOn ? { basedOn } : {}), use: plan.use, plan: { ...plan, id, name } };
+    return { ok: true, play, errors };
+  }
   const plan = draft.defPlan ? readDefPlan(draft.defPlan) : null;
   if (draft.defPlan && !plan) errors.plan = "This call is damaged and can't be read.";
   const call = { pkg: draft.pkg, call: draft.call, shell: draft.shell, ...(plan ? { plan } : {}) };
@@ -310,13 +333,14 @@ export function validateCustomPlay(draft: CustomPlayDraft, existing: readonly Cu
   return { ok: true, play, errors };
 }
 
-const isBuiltinNameFor = (unit: PlayUnit, name: string) => (unit === "offense" ? isBuiltinOffName(name) : isBuiltinDefName(name));
+const isBuiltinNameFor = (unit: PlayUnit, name: string) => (unit === "offense" ? isBuiltinOffName(name) : unit === "defense" ? isBuiltinDefName(name) : isSpecialName(name));
 
 // ---------------------------------------------------------------------------
 // Drafts
 
 /** A valid starting draft for a new play, with a unique name. */
-export function newCustomPlayDraft(unit: PlayUnit, existing: readonly CustomPlay[] = []): CustomPlayDraft {
+export function newCustomPlayDraft(unit: PlayUnit, existing: readonly CustomPlay[] = [], use: SpecialUse = "punt"): CustomPlayDraft {
+  if (unit === "special") return { unit, use, special: standard(use), name: uniqueName(unit, `My ${USE_NAME[use]}`, existing), tagline: "", enabled: true, aiEligible: false };
   const name = uniqueName(unit, unit === "offense" ? "Custom Pass" : "Custom Call", existing);
   if (unit === "offense") return { unit, name, tagline: "", enabled: true, aiEligible: false, formation: "Shotgun", personnel: "11", type: "short", concept: "Slant-Flat", side: 1 };
   return { unit, name, tagline: "", enabled: true, aiEligible: false, pkg: "Nickel", call: "Zone", shell: "Cover 3" };
@@ -325,6 +349,7 @@ export function newCustomPlayDraft(unit: PlayUnit, existing: readonly CustomPlay
 /** Draft from an existing custom play (for editing). */
 export function draftFromCustom(play: CustomPlay): CustomPlayDraft {
   const { id: _id, schema: _s, rev: _r, plan, ...rest } = play;
+  if (play.unit === "special") return { ...rest, special: play.plan } as CustomPlayDraft;
   return play.unit === "offense" ? { ...rest, plan: play.plan } : { ...rest, defPlan: plan as DefPlan };
 }
 
@@ -332,6 +357,8 @@ export function draftFromCustom(play: CustomPlay): CustomPlayDraft {
 export function draftFromBuiltIn(builtInId: string, existing: readonly CustomPlay[] = []): CustomPlayDraft | null {
   const o = OFF_CATALOG.find((p) => p.id === builtInId) ?? TRICK_CATALOG.find((p) => p.id === builtInId);
   if (o) return { unit: "offense", name: uniqueName("offense", `My ${o.name}`, existing), tagline: o.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: o.id, formation: o.call.formation, personnel: o.call.personnel, type: o.call.type, concept: o.call.concept, gap: o.call.gap, side: 1, ...(o.call.plan ? { plan: o.call.plan } : {}) };
+  const s = specialById(builtInId);
+  if (s) return { unit: "special", use: s.use, special: s, name: uniqueName("special", `My ${s.name}`.replace("My Fake:", "Fake,").replace(/[^A-Za-z0-9 '.\-/&()+]/g, ""), existing), tagline: (SPECIAL_BOOK.find((x) => x.plan === s)?.tagline ?? "").slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: s.id };
   const d = DEF_CATALOG.find((p) => p.id === builtInId);
   if (d) return { unit: "defense", name: uniqueName("defense", `My ${d.name}`, existing), tagline: d.tagline.slice(0, TAGLINE_MAX), enabled: true, aiEligible: false, basedOn: d.id, pkg: d.call.pkg, call: d.call.call, shell: d.call.shell, ...namedOf(d.call), ...(d.like ? { defPlan: defPlanFromFields({ ...d.call, name: d.name }) } : {}) };
   return null;
@@ -347,7 +374,7 @@ export function patchDraft(draft: CustomPlayDraft, patch: Partial<CustomPlayDraf
   // Changing what the play is makes the old drawing stale; a new one is built from the fields.
   if (!("plan" in patch) && ["formation", "personnel", "type", "concept", "gap", "side", "routes"].some((k) => k in patch)) delete d.plan;
   if (!("defPlan" in patch) && SIMULATION_FIELDS.defense.some((k) => k in patch)) delete d.defPlan;
-  if (d.plan || d.defPlan) return d;
+  if (d.plan || d.defPlan || d.unit === "special") return d;
   if (d.unit === "offense") {
     const f = d.formation ?? "Shotgun";
     const allowedP = personnelFor(f);
@@ -446,6 +473,11 @@ export function customToDefDef(p: CustomDefPlay): DefPlayDef {
   return { id: p.id, origin: "custom", name: p.name, tagline: p.tagline || `Your own ${p.pkg.toLowerCase()} call, ${p.shell}.`, call, group: defGroup(call), tags: defTags(call), ai: p.enabled && p.aiEligible };
 }
 
+/** One special teams play on the lists: built in or the coach's own. */
+export interface SpecialPlayDef { id: string; origin: "builtin" | "custom"; name: string; tagline: string; use: SpecialUse; plan: SpecialPlan; ai: boolean }
+export const customToSpecialDef = (p: CustomSpecialPlay): SpecialPlayDef => ({ id: p.id, origin: "custom", name: p.name, tagline: p.tagline || specialText(p.plan), use: p.use, plan: { ...p.plan, id: p.id, name: p.name }, ai: p.enabled && p.aiEligible });
+export const SPECIAL_CATALOG: readonly SpecialPlayDef[] = SPECIAL_BOOK.map((d) => ({ id: d.plan.id, origin: "builtin", name: d.plan.name, tagline: d.tagline, use: d.plan.use, plan: d.plan, ai: true }));
+
 /** What a built-in play is, for UI badges. */
 export const builtinFor = { off: findBuiltinOff, def: findBuiltinDef };
 
@@ -498,7 +530,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
       return;
     }
     const e = entry as Record<string, unknown>;
-    const unit = e.unit === "offense" || e.unit === "defense" ? e.unit : undefined;
+    const unit = e.unit === "offense" || e.unit === "defense" || e.unit === "special" ? e.unit : undefined;
     if (!unit) {
       dropped.push({ index, reason: "Unknown play unit." });
       return;
@@ -516,7 +548,8 @@ export function parseCustomPlays(raw: unknown): ParseReport {
     }
     const saved = unit === "offense" ? readPlan(e.plan) : null;
     const savedDef = unit === "defense" ? readDefPlan(e.plan) : null;
-    if (e.plan === undefined || (!saved && !savedDef)) changed = true; // built below from the older fields
+    const savedSpecial = unit === "special" ? readSpecial(e.plan) : null;
+    if (e.plan === undefined || (!saved && !savedDef && !savedSpecial)) changed = true; // built below from the older fields
     const draft: CustomPlayDraft = {
       unit,
       name,
@@ -537,6 +570,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
       ...(unit === "defense" ? namedOf(e) : {}),
       ...(saved ? { plan: saved } : {}),
       ...(savedDef ? { defPlan: savedDef } : {}),
+      ...(savedSpecial ? { special: savedSpecial, use: savedSpecial.use } : {}),
     };
     let v = validateCustomPlay(draft, out);
     // A drawing that breaks the rules is replaced by the play its fields describe, rather than losing the whole entry.
@@ -556,7 +590,7 @@ export function parseCustomPlays(raw: unknown): ParseReport {
     }
     takenIds.add(id);
     const rev = typeof e.rev === "number" && Number.isFinite(e.rev) && e.rev >= 1 ? Math.floor(e.rev) : 1;
-    const play = { ...v.play, id, rev, plan: v.play.unit === "offense" ? { ...v.play.plan, id } : v.play.plan } as CustomPlay;
+    const play = { ...v.play, id, rev, plan: v.play.unit === "defense" ? v.play.plan : { ...v.play.plan, id } } as CustomPlay;
     if (e.schema !== CUSTOM_PLAY_SCHEMA_VERSION) changed = true;
     out.push(play);
   });
@@ -592,7 +626,7 @@ export function importCustomPlaysJson(json: string, existing: readonly CustomPla
     }
     const name = uniqueName(p.unit, p.name, merged);
     const id = makeCustomId(p.unit, name, [...merged.map((m) => m.id), ...OFF_CATALOG.map((b) => b.id), ...TRICK_CATALOG.map((b) => b.id), ...DEF_CATALOG.map((b) => b.id)]);
-    merged.push({ ...p, name, id, plan: p.unit === "offense" ? { ...p.plan, name, id } : { ...p.plan, name } } as CustomPlay);
+    merged.push({ ...p, name, id, plan: p.unit === "defense" ? { ...p.plan, name } : { ...p.plan, name, id } } as CustomPlay);
   }
   return { ...rep, merged };
 }

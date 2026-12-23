@@ -5,6 +5,7 @@
  * the ownership rules in gmBall.ts: it is never moved except by its carrier, a throw, a kick or a recorded fumble.
  * Generation is deterministic from the spec's seed.
  */
+import { planOfSpecial } from "./gmSpecial";
 import { CARRY_H, CARRY_OFFSET, GROUND_H, nextBallY, toHash } from "./gmBall";
 import { mulberry32, type Rng } from "./gmRandom";
 import { CONCEPTS, ROUTES, routeForDepth, sanitizeRoutes, scaledRoute, type RouteName } from "./gmRoutes";
@@ -695,6 +696,11 @@ function simulate(spec: PlaySpec, start: Vec[], plans: Plan[], o: SimOpts): Play
 // ---------------------------------------------------------------------------
 // Special teams
 
+/** The formation that was really called, for the flat view. */
+function lineUp(start: Vec[], spec: PlaySpec, los: number, cy: number) {
+  const use = spec.special as "punt" | "fg" | "pat";
+  planOfSpecial(spec.kick, use).players.forEach((m, i) => { start[i] = [los + m.at.y, clampY(cy + m.at.x)]; });
+}
 function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
   const out = spec.outcome;
   const los = spec.los;
@@ -709,13 +715,14 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
     // Line, holder, kicker.
     for (let i = 1; i < 11; i++) start[i] = [los - 0.6, cy + (i - 5.5) * 1.15];
     start[0] = [los - 9.5, cy - 1.8];
-    const holderIdx = 1;
+    const holderIdx = 10;
+    lineUp(start, spec, los, cy);
     start[holderIdx] = [los - 7, cy];
     for (let j = 0; j < 11; j++) start[11 + j] = j < 9 ? [los + 1, cy + (j - 4) * 1.3] : [los + 8 + j, cy + (j === 9 ? -6 : 6)];
     const kickT = 1.35;
     plans[0].fixed = (t) => (t < 0.9 ? start[0] : lerpV(start[0], [los - 7.6, cy - 0.3], Math.min(1, (t - 0.9) / 0.45)));
     plans[holderIdx].fixed = () => start[holderIdx];
-    for (let i = 2; i < 11; i++) { const s = start[i]; plans[i].fixed = (t) => (t < 0.5 ? s : [s[0] - 0.4, s[1]]); }
+    for (let i = 1; i < 10; i++) { const s = start[i]; plans[i].fixed = (t) => (t < 0.5 ? s : [s[0] - 0.4, s[1]]); }
     for (let j = 0; j < 11; j++) { const k = 11 + j; plans[k].target = (t) => (t < 0.5 ? start[k] : [los - 3, start[k][1] * 0.8 + cy * 0.2]); plans[k].scale = () => 0.5; }
     const dist = Math.max(1, 110 - (los - 7));
     const flight = 0.9 + dist / 35;
@@ -733,7 +740,7 @@ function buildSpecial(spec: PlaySpec, r: Rng): PlayScript {
   }
   if (kind === "punt") {
     for (let i = 2; i < 11; i++) start[i] = [los - 0.6, cy + (i - 6) * 1.6];
-    start[1] = [los - 0.4, cy]; // snapper
+    lineUp(start, spec, los, cy);
     start[0] = [los - 14, cy];
     const land = Math.min(109, los + (out.kickDistance ?? 40));
     const catchAt: Vec = [carrying(land, -1), cy + (r() - 0.5) * 10];

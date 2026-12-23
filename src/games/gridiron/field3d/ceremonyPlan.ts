@@ -7,11 +7,14 @@ import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
 import { FIELD } from "./look";
 import type { Shot } from "./cameras";
 
-export type ShowRound = "WC" | "DIV" | "CONF" | "BOWL";
-export interface Man { num: number; heightIn: number; weightLb: number }
+import type { Entrance } from "./traditions";
+
+/** REG is any game before the playoffs. */
+export type ShowRound = "REG" | "WC" | "DIV" | "CONF" | "BOWL";
+export interface Man { num: number; heightIn: number; weightLb: number; wear?: import("../gmGear").Wear }
 export interface ShowCue {
   key: number;
-  kind: "walkout" | "coin" | "halfshow" | "podium" | "mvp";
+  kind: "walkout" | "coin" | "halfshow" | "podium" | "mvp" | "tradition";
   round: ShowRound;
   side: 0 | 1;
   /** Players of `side`, most important first. The first `stars` are introduced one at a time. */
@@ -19,12 +22,14 @@ export interface ShowCue {
   stars: number;
   /** The other club, for the coin toss. */
   others?: Man[];
+  /** How the club comes out. */
+  entrance?: Entrance;
   /** How much faster than written it runs. */
   rate: number;
 }
 
 /** Later rounds get more of everything. */
-export const LEVEL: Record<ShowRound, number> = { WC: 1, DIV: 2, CONF: 3, BOWL: 4 };
+export const LEVEL: Record<ShowRound, number> = { REG: 1, WC: 1, DIV: 2, CONF: 3, BOWL: 4 };
 
 // ---------------------------------------------------------------------------
 // The clock of a walkout
@@ -34,7 +39,7 @@ export const BURST = 3.4;
 export const STAR = 2.5;
 export const POUR = 2.8;
 export const walkoutLength = (stars: number) => BURST + stars * STAR + POUR;
-export const LENGTH: Record<Exclude<ShowCue["kind"], "walkout">, number> = { coin: 5.8, halfshow: 9, podium: 10, mvp: 6.6 };
+export const LENGTH: Record<Exclude<ShowCue["kind"], "walkout">, number> = { coin: 5.8, halfshow: 9, podium: 10, mvp: 6.6, tradition: 6.4 };
 export const lengthOf = (c: Pick<ShowCue, "kind" | "stars">) => (c.kind === "walkout" ? walkoutLength(c.stars) : LENGTH[c.kind]);
 /** The part of a walkout on screen at `t`: -1 the burst, 0 and up a star, `stars` the last run. */
 export const walkoutBeat = (t: number, stars: number) => (t < BURST ? -1 : Math.min(stars, Math.floor((t - BURST) / STAR)));
@@ -153,7 +158,7 @@ const SLOT = 1.2;
 const WIDE = 2.5;
 
 /** Where each man is during a walkout. The first `stars` wait in the tunnel for their names; the rest line the way. */
-export function walkoutAt(mouth: V3, i: number, stars: number, t: number): Stand {
+export function walkoutAt(mouth: V3, i: number, stars: number, t: number, entrance: Entrance = "lines"): Stand {
   const last = BURST + stars * STAR;
   if (i < stars) {
     const go = t - (BURST + i * STAR + 0.15);
@@ -163,19 +168,26 @@ export function walkoutAt(mouth: V3, i: number, stars: number, t: number): Stand
     return { ...lane(mouth, s, w), pose: "run", t: Math.max(0, go), speed: RUN * 0.82 };
   }
   const j = i - stars, side = j % 2 ? 1 : -1, row = Math.floor(j / 2);
-  const slot = 4.2 + row * SLOT;
-  const go = t - (0.7 + (row * 2 + (j % 2)) * 0.13);
-  const s = Math.min(slot, -6 + Math.max(0, go) * RUN);
+  // Where each entrance puts him, how fast he gets there, and when he sets off. The middle is always left open for the names.
+  const round = (row / 10) * Math.PI;
+  const [slot, far, pace, wait] =
+    entrance === "wedge" ? [12.4 - row * 0.95, 1.5 + row * 0.42, RUN, 0.55 + row * 0.12]
+    : entrance === "circle" ? [8.6 - Math.cos(round) * 4.4, 1.6 + Math.sin(round) * 2.4, RUN, 0.6 + row * 0.12]
+    : entrance === "march" ? [4.2 + row * SLOT, WIDE, 3.7, 0.15 + row * 0.1]
+    : entrance === "storm" ? [13.2 - row * 1.05, 1.5 + ((j * 7) % 5) * 0.55, RUN * 1.12, 0.35 + ((j * 5) % 7) * 0.05]
+    : [4.2 + row * SLOT, WIDE, RUN, 0.7 + (row * 2 + (j % 2)) * 0.13];
+  const go = t - wait;
+  const s = Math.min(slot, (entrance === "march" ? -3 - row * 0.4 : -6) + Math.max(0, go) * pace);
   if (t > last) {
     const u = t - last - 0.12 * (row % 5);
     if (u > 0) {
       // They fan out once the goalpost is behind them.
       const on = slot + u * RUN * (0.9 + (j % 3) * 0.06);
-      return { ...lane(mouth, on, side * (WIDE + smooth(clamp((on - 17) / 12, 0, 1)) * (1.5 + (j % 4)))), pose: "run", t: u + j, speed: RUN };
+      return { ...lane(mouth, on, side * (far + smooth(clamp((on - 17) / 12, 0, 1)) * (1.5 + (j % 4)))), pose: "run", t: u + j, speed: RUN };
     }
   }
-  const p = lane(mouth, s, side * mix(0.7, WIDE, smooth(clamp((s + 2) / 6, 0, 1))));
-  return s < slot ? { ...p, pose: "run", t: go + j, speed: RUN } : { ...p, yaw: p.yaw - side * 1.35, pose: row % 3 === 1 ? "cheer" : "clap", t: t + j * 1.7 };
+  const p = lane(mouth, s, side * mix(0.7, far, smooth(clamp((s + 2) / 6, 0, 1))));
+  return s < slot ? { ...p, pose: "run", t: go + j, speed: pace } : { ...p, yaw: p.yaw - side * 1.35, pose: row % 3 === 1 || entrance === "storm" || (entrance === "circle" && row % 2) ? "cheer" : "clap", t: t + j * 1.7 };
 }
 
 /** Three captains a side, face to face. The home captain nearest the middle has the coin. */
@@ -219,7 +231,14 @@ export const LIFT = 2.6;
 const ease = (a: number, b: number, t: number) => smooth(clamp((t - a) / (b - a), 0, 1));
 const V = (x: number, y: number, z: number): V3 => [x, y, z];
 
-export function ceremonyShot(c: Pick<ShowCue, "kind" | "stars" | "round">, t: number, mouth: V3, aspect: number): Shot {
+/** Where the men stand who have come out to see the tradition: a loose arc behind it, facing the crowd's side. */
+export function traditionAt(mouth: V3, at: V3, i: number, t: number): Stand {
+  const u = (i % 8) / 7 - 0.5;
+  const back = i >= 8 ? 1.3 : 0;
+  return { x: mouth[0] + at[0] - 1.9 - back + Math.abs(u) * 1.3, z: mouth[2] + at[2] + u * 6.4 + (back ? 0.4 : 0), yaw: -u * 0.5, pose: (i + Math.floor(t / 2)) % 3 ? "cheer" : "clap", t: t + i * 1.37 };
+}
+
+export function ceremonyShot(c: Pick<ShowCue, "kind" | "stars" | "round">, t: number, mouth: V3, aspect: number, prop?: { at: V3; back: number }): Shot {
   const tall = aspect < 0.8;
   const open = tall ? 1.32 : 1;
   const [mx, , mz] = mouth;
@@ -245,16 +264,24 @@ export function ceremonyShot(c: Pick<ShowCue, "kind" | "stars" | "round">, t: nu
     const u = ease(0, POUR, t - BURST - c.stars * STAR);
     return { eye: V(mx + mix(25, 36, u), mix(3, 13, u), mz + mix(3, -7, u)), target: V(mx + mix(5, 16, u), mix(1.6, 0.5, u), mz + mix(3, 5, u)), fov: 44 * open };
   }
+  if (c.kind === "tradition") {
+    const at = prop?.at ?? [0.9, 2.4, 0];
+    const u = ease(0, LENGTH.tradition, t), a = mix(-0.55, 0.38, u), r = (prop?.back ?? 10) * mix(1.12, 0.82, ease(0, 4, t)) * (tall ? 1.25 : 1);
+    const px = mouth[0] + at[0], pz = mouth[2] + at[2];
+    return { eye: V(px + Math.cos(a) * r, mix(0.8, 2, u), pz + Math.sin(a) * r), target: V(px, at[1] + 0.3, pz), fov: 42 * open };
+  }
   if (c.kind === "coin") {
+    // Both sets of captains fit across a phone only from further back.
+    const wide = tall ? 1.55 : 1;
     if (t < LANDS - 0.55) {
       const u = ease(0, LANDS, t), p = coinPlace(t).at;
       const a = mix(1.15, 1.5, u);
-      return { eye: V(x + Math.cos(a) * 6.2, 1.2, z + Math.sin(a) * 6.2), target: V(x, mix(1.35, Math.max(1.5, p[1] * 0.62), ease(TOSS - 0.2, TOSS + 0.5, t)), z), fov: 40 * open };
+      return { eye: V(x + Math.cos(a) * 6.2 * wide, 1.2, z + Math.sin(a) * 6.2 * wide), target: V(x, mix(1.35, Math.max(1.5, p[1] * 0.62), ease(TOSS - 0.2, TOSS + 0.5, t)), z), fov: 40 * open };
     }
     const u = ease(LANDS - 0.55, LANDS + 0.5, t);
     if (t < LANDS + 1.05) return { eye: V(x + 0.75, mix(1.9, 0.62, u), z + mix(1.2, 0.72, u)), target: V(x + 0.1, 0.03, z + 0.1), fov: 34 };
     const w = ease(LANDS + 1.05, LENGTH.coin, t);
-    return { eye: V(x + mix(1.2, 0.4, w), 1.5, z + mix(6.6, 7.4, w)), target: V(x, 1.15, z), fov: 36 * open };
+    return { eye: V(x + mix(1.2, 0.4, w), 1.5, z + mix(6.6, 7.4, w) * wide), target: V(x, 1.15, z), fov: 36 * open };
   }
   if (c.kind === "halfshow") {
     const u = ease(0, LENGTH.halfshow, t), a = mix(2.5, 0.9, u);

@@ -73,6 +73,9 @@ export function faceOf(p: Pick<Player, "id" | "pos">): Face {
   };
 }
 
+/** His skin tone, for the field: the same as in the portrait. */
+export const skinOf = (p: Pick<Player, "id" | "pos">): string => SKIN[faceOf(p).skin][0];
+
 const n = (v: number) => Math.round(v * 10) / 10;
 
 /** The whole portrait as an SVG string. Same player, same age, same club: same string. */

@@ -304,7 +304,7 @@ export function commentaryFor(rec: PlayRecord, ctx: CommentaryCtx = {}): { lead:
   const off = rec.spec.offPlayers;
   const def = rec.spec.defPlayers;
   const nm = (arr: typeof off, i?: number) => (i === undefined ? "" : arr[i]?.name ?? "");
-  const qb = off[0]?.name ?? "";
+  const qb = off[o.passerIdx ?? 0]?.name ?? "";
   const target = nm(off, o.targetIdx) || nm(off, o.carrierIdx) || qb;
   const carrier = nm(off, o.carrierIdx) || nm(off, o.targetIdx) || qb;
   const isPass = key === "passComplete" || key === "passLong" || key === "touchdownPass" || key === "incomplete" || key === "dropped" || key === "deflected" || key === "interception" || key === "pickSix";
@@ -329,6 +329,9 @@ export function commentaryFor(rec: PlayRecord, ctx: CommentaryCtx = {}): { lead:
   const by = move === "swat" ? (key === "deflected" ? nm(def, o.defenderIdx) : "") : CARRIED.includes(key) ? (isPass ? target : carrier) : "";
   const told = move && by ? MOVE_LINES[move] : undefined;
   if (told) lead += ` ${pick(told, hash(seed, 51)).replace("{m}", by)}`;
+  // The endings can make two different lines the same again.
+  if (lead === ctx.prev) lead = fill(variants[(variants.indexOf(line) + 1) % variants.length], v) + lead.slice(fill(line, v).length);
+  if (rec.spec.fake) lead = `It's a fake ${rec.spec.fake === "punt" ? "punt" : "kick"}! ${lead}`;
   const sits = situationsFor(rec, ctx);
   let color: string | undefined;
   if (sits.length) {

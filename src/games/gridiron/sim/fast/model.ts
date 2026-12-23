@@ -128,7 +128,7 @@ export const COEF = {
     Wind: { catch: -0.05, deep: -0.42, run: 0, fumble: 1 },
   } as Record<Weather, { catch: number; deep: number; run: number; fumble: number }>,
   /** Interceptions per attempt: a base rate, more with depth, less with separation. */
-  int: { base: 0.0295, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
+  int: { base: 0.0302, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },
   /** Yards after the catch. */
   yac: { base: 5.35, open: 0.62, cross: 0.9, deep: -0.02, screen: 4.6, screenBack: 2.4, screenBlitz: 2, agility: 0.025, tackle: -0.022, breakaway: 0.027, breakSpeed: 0.0016, breakYards: 19 },
   /** Chance that a rusher beats the protection before the throw. `time` is per second the concept holds the ball past 2.4. */

@@ -134,6 +134,8 @@ export interface Player {
   wear?: number;
   /** 6.0: development points waiting to be spent. */
   growth?: number;
+  /** Pieces of equipment his coach chose for him. Everything else he picks himself: see gmGear. */
+  gear?: Partial<import("./gmGear").Gear>;
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
@@ -279,6 +281,8 @@ export interface DefCallFull {
 export type SpecialKind = "kickoff" | "onside" | "punt" | "fg" | "pat" | "twopoint";
 
 /** Everything needed to regenerate a play's animation. Stored for highlights. */
+export interface SpecialCall { id: string; name: string; plan?: import("./sim/plan/special").SpecialPlan }
+
 export interface PlaySpec {
   id: string;
   seed: number;
@@ -302,6 +306,11 @@ export interface PlaySpec {
   ballY?: number;
   /** 6.0: who coordinated what and why, for the picker, commentary and tests. */
   why?: { off?: string; def?: string };
+  /** The special teams plays both sides ran. `plan` is there when it is not one from the book. */
+  kick?: SpecialCall;
+  ret?: SpecialCall;
+  /** They lined up to kick and did not. The snap itself is an ordinary one (or a try for two). */
+  fake?: "punt" | "fg" | "pat";
   /** Set when a review reversed the call: what was really seen on the field. Replays show this, never the new ruling. */
   filmed?: PlayOutcome;
   /** The move worth talking about on a snap that was played out in 3D. */
@@ -351,7 +360,7 @@ export interface PlayScript {
   ballHeight: number[]; // yards above the turf
   ball: BallState[]; // who controls the ball, per frame
   carrier: number[]; // player with the ball per frame (kept after the whistle), -1 = nobody
-  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "tip" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery" | "flag"; text: string; at?: [number, number]; clean?: number }>;
+  events: Array<{ t: number; kind: "snap" | "handoff" | "throw" | "catch" | "tackle" | "whistle" | "sack" | "kick" | "tip" | "interception" | "touchdown" | "pancake" | "incomplete" | "fumble" | "recovery" | "flag" | "move"; /** On a move: which one, and the man who made it (0 to 21). */ move?: MoveName; who?: number; text: string; at?: [number, number]; clean?: number }>;
   reads: number[]; // offense indexes the QB looks at
   routes: Array<{ idx: number; points: Array<[number, number]> }>;
   blocks: Array<[number, number]>; // [offIdx, defIdx]

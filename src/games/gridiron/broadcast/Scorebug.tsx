@@ -2,11 +2,13 @@
  * The scorebug: two leaning decks. The clubs meet in the middle of the top one; the clock, down and spot run below.
  * Bigger moments open out of it.
  */
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Team } from "../gmTypes";
 import { TeamLogo } from "../screens/ui";
 import { REVEAL, shownScore, type BugEvent } from "./bugEvents";
+import type { BugInfo } from "./bugLine";
 import type { BugState } from "./bugState";
+import { HolidayTrim } from "./HolidayTrim";
 import type { QItem } from "./eventQueue";
 import type { PanelColors } from "./situation";
 import type { Conditions, Theme } from "./themes";
@@ -71,14 +73,52 @@ interface Props {
   cond: Conditions;
   event: QItem<BugEvent> | null;
   reduced: boolean;
+  /** The line under the bar. Left out while the ball is live, and it folds away. */
+  info?: BugInfo;
+  /** A flag is down and nobody has said for what yet. */
+  flag?: boolean;
   /** Set once, at the start, when the bar assembles itself on screen. */
   entering?: boolean;
+}
+
+/** One fact at a time, changing every few seconds. The play that just ended comes first. */
+function InfoLine({ info, colors, still, bug }: { info: BugInfo | undefined; colors: [PanelColors, PanelColors]; still: boolean; bug: BugState }) {
+  const [n, setN] = useState(0);
+  const stamp = info ? `${info.last?.label ?? ""}|${bug.down}|${bug.spot}` : "";
+  const items = info ? [...(info.last ? [{ key: "last", tag: info.last.label, text: "", tone: info.last.tone, side: undefined }] : []), ...info.lines.map((l) => ({ ...l, tone: undefined }))] : [];
+  useEffect(() => setN(0), [stamp]);
+  useEffect(() => {
+    if (items.length < 2) return;
+    const id = window.setTimeout(() => setN((x) => (x + 1) % items.length), n === 0 && info?.last ? 2600 : 4600);
+    return () => window.clearTimeout(id);
+  }, [n, stamp, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = items[Math.min(n, items.length - 1)];
+  // The last words stay on it while it folds away.
+  const held = useRef(now);
+  if (now) held.current = now;
+  const at = now ?? held.current;
+  // The drive, drawn along the field the way it is on screen.
+  const goal = bug.dir > 0 ? 110 : 10, x = (v: number) => `${((v - 10) / 100) * 100}%`;
+  const from = info && info.from !== null ? (bug.dir > 0 ? 10 + info.from : 110 - info.from) : null;
+  const ball = bug.ballX;
+  return (
+    <div className="bug-line" data-open={(now && !bug.final) || undefined} data-still={still || undefined}>
+      <span className="bug-fact bug-up" key={at?.key ?? "none"} data-tone={at?.tone} style={at?.side !== undefined ? panelVars(colors[at.side]) : undefined}>{at && <>{at.side !== undefined && <i />}<b>{at.tag}</b>{at.text}</>}</span>
+      {ball !== null && (
+        <span className="bug-field">
+          {from !== null && Math.abs(ball - from) > 0.5 && <i className="is-drive" style={{ left: x(Math.min(from, ball)), width: `${Math.abs(ball - from)}%` }} />}
+          {bug.gainX !== null && bug.gainX !== goal && <i className="is-gain" style={{ left: x(bug.gainX) }} />}
+          <i className="is-ball" style={{ left: x(ball) }} />
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** The playoffs hang their name on the bar for the whole game. */
 const ROUND_TAB: Partial<Record<Theme["id"], string>> = { wildcard: "Wild Card", divisional: "Divisional", conference: "Championship", bowl: "Zuno Bowl" };
 
-export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, entering }: Props) {
+export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, info, flag, entering }: Props) {
   const e = event?.payload ?? null;
   const inline = e?.size === "inline" ? e : null;
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);
@@ -88,8 +128,10 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
     const t = bug.teams[s];
     const mine = inline && inline.side === s && (inline.kind === "timeout" || inline.kind === "takeover" || inline.kind === "lead");
     const ball = poss === s;
+    const plus = scored === s && e?.scoreFrom ? bug.teams[s].score - e.scoreFrom[s] : 0;
+    const lost = bug.final && bug.teams[s].score < bug.teams[s === 0 ? 1 : 0].score;
     return (
-      <div className={`bug-team ${s === 0 ? "is-home" : "is-away"}${mine ? " is-lit" : scored === s ? " is-scored" : ""}${ball ? " has-ball" : ""}`} style={panelVars(colors[s])}>
+      <div className={`bug-team ${s === 0 ? "is-home" : "is-away"}${mine ? " is-lit" : scored === s ? " is-scored" : ""}${ball ? " has-ball" : ""}${lost ? " is-beaten" : ""}`} style={panelVars(colors[s])}>
         <span className="bug-to">{Array.from({ length: bug.timeoutMarks }, (_, i) => <i key={i} className={i < t.timeouts ? "on" : ""} />)}</span>
         <span className="bug-slab">
           {ball && <Chevrons key="ball" className="bug-arrive" />}
@@ -99,6 +141,7 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
             <span className="bug-rec">{t.record}</span>
           </span>
           <span className="bug-score bug-up" key={`${s}-${score[s]}`}><Roll text={String(score[s])} /><i className="bug-ball" /></span>
+          {plus > 0 && <span className="bug-plus bug-up" key={`p${event!.id}`}>+{plus}</span>}
           <i className="bug-shine" />
         </span>
         {ball && <i className="bug-frame" />}
@@ -115,6 +158,8 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
       data-final={bug.final || undefined}
       data-two={bug.twoMinute || undefined}
       data-red={bug.redZone || undefined}
+      data-hurry={(!bug.final && /^0:(0\d|10)$/.test(bug.clock)) || undefined}
+      data-fourth={/^4th/.test(bug.down) || undefined}
       data-reduced={reduced || undefined}
       data-entering={entering || undefined}
       style={{ ...themeVars(theme), "--ms": `${event?.ms ?? 900}ms` } as CSSProperties}
@@ -124,6 +169,7 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
       <div className="bug-body" aria-hidden="true">
         {ROUND_TAB[theme.id] && <span className="bug-round">{ROUND_TAB[theme.id]}</span>}
         {theme.id === "christmas" && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}
+        <HolidayTrim id={theme.id} />
         <div className="bug-deck">
           {team(1)}
           {team(0)}
@@ -134,18 +180,19 @@ export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, ente
             {!bug.final && <span className="bug-time bug-up"><Roll text={bug.clock} /></span>}
             <span className={`bug-pc${bug.playClockLow ? " is-low" : ""}`} data-on={bug.playClock !== null || undefined}><span className="bug-up">{bug.playClock !== null ? <Roll text={String(bug.playClock)} /> : null}</span></span>
           </div>
-          <div className="bug-down" data-tone={inline ? inline.kind : undefined}>
+          <div className="bug-down" data-tone={inline ? inline.kind : flag ? "flag" : undefined}>
             {(inline?.kind === "first-down" || inline?.kind === "red-zone") && <Chevrons key={event!.id} className="bug-gain" />}
-            <span className="bug-dd bug-up" key={inline ? `e${event!.id}` : bug.down}>
+            <span className="bug-dd bug-up" key={inline ? `e${event!.id}` : flag ? "flag" : bug.down}>
               {inline ? (
                 <><strong>{inline.title}</strong>{inline.detail && <small>{inline.detail}</small>}</>
-              ) : bug.final ? <strong>Final</strong> : /&/.test(bug.down) ? (
+              ) : flag ? <strong>Flag</strong> : bug.final ? <strong>Final</strong> : /&/.test(bug.down) ? (
                 <strong>{bug.down.split(" & ")[0]}<em>&amp;</em>{bug.down.split(" & ")[1]}</strong>
               ) : <strong>{bug.down}</strong>}
             </span>
           </div>
           {bug.spot && <div className="bug-spot" data-dir={bug.dir}><span className="bug-up"><i className="bug-arrow" /><span key={bug.spot}>{bug.spot}</span></span></div>}
         </div>
+        <InfoLine info={info} colors={colors} still={reduced} bug={bug} />
       </div>
     </section>
   );

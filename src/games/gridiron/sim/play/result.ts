@@ -51,6 +51,8 @@ export function toOutcome(f: PlayFacts, inp: PlayInput, caught = f.caught !== nu
       returnYards: Math.max(0, clampI(f.fumble.spot - f.spot, 0, 110)),
     };
   }
+  // Thrown backward, it was never a pass: whoever ends up with it has run with it.
+  if (f.thrown && !f.caught && !f.fumble && f.end !== "incomplete" && f.carrier >= 0 && f.carrier < 11 && f.carrier !== f.passer) return { kind: "run", yards, touchdown: (f.end === "touchdown") || undefined, tacklerIdx: f.end === "touchdown" ? undefined : d(f.tackler), carrierIdx: f.carrier };
   const lost = f.fumble !== null && !f.caught && f.thrown && !caught;
   if (f.thrown && (f.end === "incomplete" || !caught) && !lost) {
     return { kind: "incomplete", yards: 0, airYards: air, targetIdx: target, defenderIdx: d(f.tippedBy) ?? d(f.tackler), deflected: f.tippedBy >= 11, dropped: f.dropped && f.tippedBy < 0 };
@@ -91,7 +93,8 @@ export function bestMove(f: PlayFacts, log: PlayLog): MoveName | null {
   const did = (who: number, list: MoveName[]) => list.find((m) => log.events.some((e) => e.kind === "move" && e.move === m && e.who === who && e.clean === 1)) ?? null;
   if (f.end === "incomplete") return f.tippedBy >= 11 ? did(f.tippedBy, ["swat"]) : null;
   if (f.carrier < 0 || f.carrier >= 11 || f.fumble) return null;
-  return did(f.carrier, RUNNING.slice(0, 1)) ?? (f.caught?.who === f.carrier ? did(f.carrier, CATCHING) : null) ?? did(f.carrier, RUNNING);
+  const pump = f.thrown && f.caught ? did(f.passer, ["pumpfake"]) : null;
+  return (did(f.carrier, RUNNING.slice(0, 1)) ?? (f.caught?.who === f.carrier ? did(f.carrier, CATCHING) : null) ?? pump) ?? did(f.carrier, RUNNING);
 }
 
 export function settle(f: PlayFacts, inp: PlayInput, log: PlayLog, pre: number): PlayResult {

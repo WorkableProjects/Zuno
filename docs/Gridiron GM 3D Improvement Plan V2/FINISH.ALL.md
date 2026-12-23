@@ -1,11 +1,11 @@
 # Gridiron GM: everything left to finish
 
-One list of what is still open, in the order to do it. "Check" means it is built but nobody has looked at it (or listened to it) yet, not that it is broken. The per-wave notes, with finished items ticked, are in [UNFINISHED.md](../gridiron/UNFINISHED.md).
+One list of what is still open, in the order to do it. "Check" means it is built but nobody has looked at it (or listened to it) yet, not that it is broken. Ticked items were finished in polish pass 2.
 
 ## 1. Fix first: players will notice
 
-- [ ] **Kicking motion.** Kickers and punters run through the ball. They need a plant, a leg swing and a follow-through, with the ball leaving off the foot. Punters need a drop.
-- [ ] **Phones: the game can slide sideways.** The closed side drawer makes `.gd` 778 px wide. Try `overflow: clip` on `.gd`.
+- [x] **Kicking motion.** Kickers and punters run through the ball. They need a plant, a leg swing and a follow-through, with the ball leaving off the foot. Punters need a drop.
+- [x] **Phones: the game can slide sideways.** The closed side drawer makes `.gd` 778 px wide. Try `overflow: clip` on `.gd`.
 - [ ] **Phones: coin toss captains are partly off screen** at 390 px.
 - [ ] **Phones: the Skip button can touch the Zuno Bowl status line.**
 - [ ] **Raised arms can show a small gap in the mesh.**
@@ -26,7 +26,7 @@ Measure on 180 or more runs and 400 or more passes.
 | Fumbles | 2 to 4 in 100 plays | Not looked into, seems high |
 
 - [ ] Runners never step out of bounds to stop the clock.
-- [ ] The quick simulation takes 4 yards off kicks in wind. That was tuned for 18 to 30 mph; windy games are now 6 to 10.
+- [x] The quick simulation takes 4 yards off kicks in wind. That was tuned for 18 to 30 mph; windy games are now 6 to 10.
 
 ## 3. Physics accuracy
 
@@ -35,15 +35,15 @@ Measure on 180 or more runs and 400 or more passes.
 
 ## 4. Features not built
 
-- [ ] RPO and option plays are decided when called. The quarterback should read the defense live.
-- [ ] Computer halftime adjustments only happen on watched game days, not in simulated games.
+- [x] RPO and option plays are decided when called. The quarterback should read the defense live.
+- [x] Computer halftime adjustments only happen on watched game days, not in simulated games.
 - [ ] Accepting or declining penalties: the engine decides. Drawing plays and optional player talks can't be handed to the computer.
-- [ ] College overtime in the rules.
-- [ ] Custom rosters: God Mode can load them, but there is no import screen.
+- [x] College overtime in the rules.
+- [x] Custom rosters: God Mode can load them, but there is no import screen.
 
 ## 5. Tests to write
 
-- [ ] Player moves, the text that names them, and the balance numbers above.
+- [x] Player moves, the text that names them, and the balance numbers above.
 - [ ] Kick returns with moves.
 - [ ] A round intro scene. Only the crown scene is covered.
 - [ ] Skipping ahead while a snap is being worked out. Fixed and checked in a browser, with no automatic test.

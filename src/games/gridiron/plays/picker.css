@@ -167,3 +167,14 @@
 }
 @media (hover: none) { .gp-coach > kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { .gp-picker { animation: none; } .gp-star { transition: none; } }
+
+.gp-tabn { margin-left: 6px; font-size: 0.78em; font-weight: 600; opacity: 0.75; font-variant-numeric: tabular-nums; }
+/* Eleven tabs do not always fit: the row slides under the finger instead of running into the buttons beside it. */
+.gp-tabs { overflow-x: auto; scrollbar-width: none; } .gp-tabs::-webkit-scrollbar { display: none; } .gp-tabs button { flex: none; }
+/* With the search open there is always a row of results in view, however short the window. */
+.gp-deck:has(.gp-filters) { overflow-y: auto; } .gp-deck:has(.gp-filters) .gp-list { min-height: 190px; flex-shrink: 0; } .gp-filters { padding: 8px 0; gap: 8px 12px; }
+
+/* Special teams plays. */
+.gp-spmark { font: 700 0.95px "Saira Variable", sans-serif; }
+.gp-swapto { display: flex; align-items: center; gap: 10px; margin-top: 10px; width: 100%; font-size: 15px; }
+.gp-swapto select { flex: 1; min-width: 0; }

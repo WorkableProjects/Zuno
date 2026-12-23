@@ -1,0 +1,94 @@
+/** What players wear: sensible without anyone touching it, and entirely up to the coach when he wants. */
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { COLORS, defaultGear, gearOf, randomGear, readGear, setGear, SHELVES, wearOf, type Gear } from "../src/games/gridiron/gmGear";
+import { generateLeague } from "../src/games/gridiron/gmLeague";
+import { addOns, paintMan, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
+import { kitOf } from "../src/games/gridiron/field3d/kit";
+
+const L = generateLeague(3);
+const men = Object.values(L.players).filter((p) => p.teamId !== null);
+const share = (list: typeof men, f: (g: Gear) => boolean) => list.filter((p) => f(gearOf(p))).length / list.length;
+const at = (...pos: string[]) => men.filter((p) => pos.includes(p.pos));
+
+describe("how players dress themselves", () => {
+  it("gives everyone a look that stays the same, and hardly any two alike", () => {
+    for (const p of men.slice(0, 50)) expect(defaultGear(p)).toEqual(defaultGear(p));
+    const looks = new Set(men.map((p) => JSON.stringify(gearOf(p))));
+    expect(looks.size / men.length).toBeGreaterThan(0.97);
+  });
+  it("suits the position", () => {
+    expect(share(at("WR", "CB"), (g) => g.gloves === "both")).toBeGreaterThan(0.85);
+    expect(share(at("QB"), (g) => g.gloves === "both")).toBeLessThan(0.3);
+    expect(share(at("QB"), (g) => g.playcard)).toBeGreaterThan(0.6);
+    expect(share(at("K", "P"), (g) => g.gloves !== "none" || g.visor !== "none" || g.sleeves !== "none")).toBe(0);
+    expect(share(at("OT", "OG", "C"), (g) => g.mask === "cage" || g.mask === "bull")).toBeGreaterThan(0.75);
+    expect(share(at("WR", "CB", "RB"), (g) => g.visor !== "none")).toBeGreaterThan(share(at("OT", "OG", "C"), (g) => g.visor !== "none") * 2);
+  });
+  it("keeps most of the field in ordinary colors", () => {
+    const plain = ["team", "second", "white", "black", "silver"];
+    expect(share(men, (g) => plain.includes(g.cleatColor) && plain.includes(g.gloveColor))).toBeGreaterThan(0.72);
+  });
+});
+
+describe("a coach's choices", () => {
+  it("saves only what he changed, and forgets a piece put back", () => {
+    const p = { ...men[7] };
+    delete p.gear;
+    const own = defaultGear(p);
+    const visor = own.visor === "gold" ? "ice" : "gold";
+    setGear(p, { visor });
+    expect(p.gear).toEqual({ visor });
+    expect(gearOf(p)).toEqual({ ...own, visor });
+    expect(JSON.parse(JSON.stringify(p)).gear).toEqual({ visor });
+    setGear(p, { visor: own.visor });
+    expect(p.gear).toBeUndefined();
+  });
+  it("ignores anything that is not gear", () => {
+    expect(readGear({ visor: "laser", gloves: "both", hat: "yes", backplate: "true" })).toEqual({ gloves: "both" });
+    expect(readGear("x")).toBeUndefined();
+    const p = { ...men[3], gear: { visor: "laser" } as unknown as Partial<Gear> };
+    expect(gearOf(p)).toEqual(defaultGear(p));
+  });
+  it("offers every piece in the editor", () => {
+    expect(SHELVES.flatMap((s) => s.pieces.map((x) => x.key)).sort()).toEqual(Object.keys(defaultGear(men[0])).sort());
+    expect(randomGear(men[0], 1)).not.toEqual(randomGear(men[0], 2));
+  });
+  it("covers up in the snow unless told otherwise", () => {
+    const wr = at("WR", "CB", "RB");
+    const cold = wr.filter((p) => wearOf(p, true).gear.sleeves === "both").length;
+    expect(cold).toBeGreaterThan(wr.filter((p) => wearOf(p).gear.sleeves === "both").length);
+    const p = { ...wr.find((x) => wearOf(x, true).gear.sleeves === "both" && defaultGear(x).sleeves !== "none")! };
+    p.gear = { sleeves: "none" };
+    expect(wearOf(p, true).gear.sleeves).toBe("none");
+  });
+});
+
+describe("on the model", () => {
+  const BONES = ["Hips", "Spine", "Spine1", "Head", "Neck", "Face_Jaw", ...["Left", "Right"].flatMap((s) => ["ForeArm", "Hand", "Leg", "UpLeg", "Foot"].map((b) => s + b))];
+  const look = kitOf(["#102A5C", "#C8102E"], false);
+  it("builds every option without a broken corner", () => {
+    const p = men[0];
+    for (const s of SHELVES) for (const piece of s.pieces) for (const v of piece.options.length ? piece.options : [true, false]) {
+      const g = addOns({ ...wearOf(p), gear: { ...gearOf(p), [piece.key]: v } }, look, BONES)!;
+      const a = g.getAttribute("position").array;
+      expect(a.length % 9).toBe(0);
+      expect(a.every(Number.isFinite), `${piece.key} ${String(v)}`).toBe(true);
+      expect(g.getAttribute("position").count).toBeLessThan(9000);
+    }
+    expect(COLORS.length).toBe(12);
+  });
+  it("paints gloves, sleeves and skin where they belong, and leaves the uniform alone", () => {
+    const zones = Uint8Array.from([Z.keep, Z.handL, Z.handR, Z.armL, Z.skin].flatMap((z) => [z, z, z]));
+    const base = new THREE.BufferGeometry();
+    base.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(zones.length * 3), 3));
+    base.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(zones.length * 3).fill(0.5), 3));
+    const wear = { ...wearOf(men[0]), skin: "#784a2e", gear: { ...gearOf(men[0]), gloves: "left", gloveColor: "red", sleeves: "none" } as Gear };
+    const out = paintMan(base, zones, wear, look).getAttribute("color");
+    const c = (tri: number) => "#" + new THREE.Color(out.getX(tri * 3), out.getY(tri * 3), out.getZ(tri * 3)).getHexString();
+    expect(out.getX(0)).toBeCloseTo(0.5, 3);
+    expect(c(1)).toBe("#d22b36");
+    for (const t of [2, 3, 4]) expect(c(t)).toBe("#784a2e");
+    expect(zoneOf("attach-hat-mesh", "Head", new THREE.Vector3(0.58, 0.54, 0.49))).toBe(Z.mask);
+  });
+});

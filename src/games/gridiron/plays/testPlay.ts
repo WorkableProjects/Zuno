@@ -9,6 +9,7 @@ import { buildDefense, readOptions } from "../sim/plan/build";
 import type { PlayFacts, PlayInput, SimPlayer } from "../sim/play/football";
 import type { PlayOutcome } from "../gmTypes";
 import type { PlayReply, PlayRequest, SimFailure } from "../sim/worker";
+import { judgeSpecial, specialInput, type SpecialSetup } from "./specialTest";
 import type { Played } from "../sim/play/run";
 
 export const MAX_RUNS = 50;
@@ -20,6 +21,7 @@ const TYPICAL: Record<string, [number, number, Partial<Ratings>]> = {
   QB: [75, 220, { spd: 70, thp: 84, tas: 80, tam: 77, tad: 74, awr: 78 }], LINE: [77, 312, { spd: 56, agi: 60, str: 82, rbk: 77, pbk: 77 }], RB: [70, 212, { spd: 85, agi: 84, bcv: 79 }], FB: [72, 245, { spd: 74, str: 78, rbk: 70 }],
   WR: [73, 200, { spd: 86, agi: 84, cat: 79, rte: 78 }], TE: [77, 252, { spd: 78, str: 77, cat: 75, rbk: 66 }],
   DL: [75, 292, { spd: 68, str: 81, prs: 77, tak: 76 }], EDGE: [76, 258, { spd: 80, str: 78, prs: 79, tak: 76 }], LB: [74, 238, { spd: 80, tak: 79, zcv: 72, mcv: 68 }],
+  K: [72, 192, { kpw: 82, kac: 80, spd: 60 }], P: [74, 210, { kpw: 80, kac: 78, spd: 64, thp: 62 }], LS: [74, 242, { spd: 62, str: 76, pbk: 70 }], PR: [70, 188, { spd: 90, agi: 89, cat: 78, bcv: 80 }],
   CB: [71, 192, { spd: 87, agi: 86, mcv: 78, zcv: 77 }], NB: [70, 188, { spd: 86, agi: 86, mcv: 76, zcv: 76 }], FS: [73, 202, { spd: 85, tak: 75, zcv: 78, mcv: 72 }], SS: [73, 212, { spd: 83, tak: 78, zcv: 76, mcv: 72 }],
 };
 const keyFor = (role: string) => (["LT", "LG", "C", "RG", "RT"].includes(role) ? "LINE" : role);
@@ -53,14 +55,17 @@ export interface TestSetup {
   /** Whose side the coach's own players are on. */
   mine: "offense" | "defense";
   career?: Pick<Career, "teams" | "players" | "userTeam"> | null;
+  /** A special teams play instead: then `plan` and `def` are not used. */
+  special?: SpecialSetup;
 }
 /** Everything the engine needs for one run. The same seed gives the same run. */
 export function inputFor(s: TestSetup, seed: number): PlayInput {
+  if (s.special) return specialInput(s.special, seed, (roles, mine) => squadOf(roles, mine ? s.career : null));
   const rand = mulberry32(seed);
   const roles = PACKAGE_ROLES[s.def.pkg];
   const def: DefPlan = buildDefense(s.def, s.plan, roles, rand);
   return {
-    seed, plan: readOptions(s.plan, def), def, off: squadOf(s.plan.players.map((p) => p.role), s.mine === "offense" ? s.career : null), dfn: squadOf(roles, s.mine === "defense" ? s.career : null),
+    seed, plan: { ...readOptions(s.plan, def), ...(s.mine === "offense" && !s.plan.id.startsWith("custom-") ? { id: `custom-${s.plan.id}` } : {}) }, def, off: squadOf(s.plan.players.map((p) => p.role), s.mine === "offense" ? s.career : null), dfn: squadOf(roles, s.mine === "defense" ? s.career : null),
     los: 35, toGo: 10, ballY: 80 / 3 + (rand() < 0.33 ? -3 : rand() < 0.5 ? 3 : 0), weather: { wind: [0, 0, 0], wet: 0, snow: 0 },
   };
 }
@@ -157,7 +162,7 @@ export function runTest(setup: TestSetup, n: number, onRun: (r: TestRun) => void
         return fail(new Error(e.data.error));
       }
       const { result } = e.data.played;
-      onRun({ seed: seedOf(e.data.id), ...judge(result.outcome, result.facts, setup.plan) });
+      onRun({ seed: seedOf(e.data.id), ...(setup.special ? judgeSpecial(setup.special, result.outcome, result.facts) : judge(result.outcome, result.facts, setup.plan)) });
       if (--left === 0) return stop();
       feed(w);
     };

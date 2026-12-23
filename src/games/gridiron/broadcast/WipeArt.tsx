@@ -22,6 +22,10 @@ export function WipeArt({ theme }: { theme: Theme }) {
       {theme.wipe === "shards" && [0, 1, 2, 3, 4].map((i) => <i key={i} className="shard" style={v({ "--i": i })} />)}
       {theme.wipe === "metal" && <><i className="brush" /><i className="sheen" /><i className="sheen is-2" /></>}
       {theme.wipe === "foil" && <>{Array.from({ length: 14 }, (_, i) => <i key={i} className="facet" style={v({ "--i": i })} />)}<i className="sheen" /></>}
+      {theme.wipe === "fog" && SPOTS.filter((_, i) => i % 2 === 0).map(([x, y, k, , d], i) => <svg key={`b${i}`} className="bat" viewBox="0 0 40 20" style={v({ left: `${x}%`, top: `${y}%`, "--k": k, "--d": d })}><path d={shape} /></svg>)}
+      {theme.wipe === "fireworks" && SPOTS.filter((_, i) => i % 2 === 1).map(([x, y, k, , d], i) => (
+        <svg key={i} className="boom" viewBox="-20 -20 40 40" style={v({ left: `${x}%`, top: `${y}%`, "--k": k, "--d": d })}>{Array.from({ length: 14 }, (_, n) => <path key={n} d="M0 -4V-18" transform={`rotate(${(n * 360) / 14})`} stroke={["#FFFFFF", "#FF5A63", "#8FB0FF"][(n + i) % 3]} strokeWidth="1.600" strokeLinecap="round" />)}</svg>
+      ))}
       {(theme.wipe === "leaves" || theme.wipe === "clover" || theme.wipe === "frost") &&
         SPOTS.map(([x, y, k, r, d], i) => (
           <svg key={i} className="bit" viewBox="0 0 40 40" style={v({ left: `${x}%`, top: `${y}%`, "--k": k, "--r": `${r}deg`, "--d": d, "--n": i % 3 })}>

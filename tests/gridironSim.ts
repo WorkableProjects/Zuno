@@ -6,7 +6,8 @@ import { loadJolt } from "../src/games/gridiron/sim/physics/load";
 import type { JoltModule } from "../src/games/gridiron/sim/physics/world";
 import { YARD } from "../src/games/gridiron/sim/physics/units";
 import { buildDefense, fitToField, rolesFor } from "../src/games/gridiron/sim/plan/build";
-import { buildKick } from "../src/games/gridiron/sim/plan/kicks";
+import { buildKick, surprise, type KickPlans } from "../src/games/gridiron/sim/plan/kicks";
+import type { SpecialPlan } from "../src/games/gridiron/sim/plan/special";
 import type { PlayPlan } from "../src/games/gridiron/sim/plan/types";
 import type { KickKind, PlayInput, SimPlayer } from "../src/games/gridiron/sim/play/football";
 
@@ -35,14 +36,22 @@ export function snap(plan: PlayPlan, call: DefCallFull, seed: number, more: Part
   const fitted = fitToField(plan, ballY);
   return { seed, plan: fitted, def: buildDefense(call, fitted, roles, rand), off: lineup(seed % 32, rolesFor(plan.personnel)), dfn: lineup((seed + 9) % 32, roles), los: 40, toGo: 10, ballY, weather: FAIR, ...more };
 }
-export function kick(kind: KickKind, seed: number, los: number): PlayInput {
-  const { plan, def } = buildKick(kind, seed % 2 ? 1 : -1);
+/** The men on the field for a kick, in the order special teams plays number them. */
+const KICKING = (place: boolean) => (place ? ["K", "LT", "LG", "LS", "RG", "RT", "TE", "TE", "TE", "FB", "QB"] : ["LB", "LB", "LS", "LB", "LB", "TE", "TE", "SS", "CB", "CB"]);
+export function kick(kind: KickKind, seed: number, los: number, called: Partial<KickPlans> = {}): PlayInput {
+  const { plan, def, sp } = buildKick(kind, seed % 2 ? 1 : -1, called);
   const place = kind === "fg" || kind === "pat";
   return {
-    seed, plan, def, los, toGo: 10, ballY: 26.67, weather: FAIR, special: kind,
-    off: lineup(seed % 32, [kind === "punt" ? "P" : "K", "LS", ...(place ? ["LG", "RG", "LT", "RT", "TE", "TE", "C", "FB", "QB"] : ["LB", "LB", "SS", "FS", "TE", "TE", "RB", "CB", "CB"])]),
+    seed, plan, def, kicks: sp, los, toGo: 10, ballY: 26.67, weather: FAIR, special: kind,
+    off: lineup(seed % 32, place ? KICKING(true) : [kind === "punt" ? "P" : "K", ...KICKING(false)]),
     dfn: lineup((seed + 9) % 32, place ? ["DL", "DL", "EDGE", "EDGE", "DL", "LB", "LB", "CB", "CB", "SS", "FS"] : ["WR", "LB", "LB", "SS", "FS", "TE", "TE", "CB", "CB", "RB", "RB"]),
   };
+}
+/** A fake is an ordinary snap out of a kicking formation. */
+export function fake(kick_: SpecialPlan, ret: SpecialPlan, seed: number, los = 40): PlayInput {
+  const at = kick(kick_.use as KickKind, seed, los, { kick: kick_, ret });
+  surprise(at.dfn, ret);
+  return { ...at, special: undefined, kicks: undefined, toGo: 4 };
 }
 
 /** The rules every ball must follow, on every frame of a film. Returns what was broken. */

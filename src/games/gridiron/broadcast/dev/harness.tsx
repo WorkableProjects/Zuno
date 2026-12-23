@@ -1,9 +1,13 @@
 /**
  * Dev page for looking at every graphic on its own. Not part of the app build (vite.config lists the pages it builds).
  *   ?show=<kind>&theme=<id>&home=0&away=1&wx=Rain&week=12   one graphic from a real seeded game
+ *   ?editor=offense|defense|punt|kickret...                              the play maker
  *   ?game=coach|watch&theme=<id>                            the whole game day screen
  * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
  */
+import { cloneElement, useEffect, useState, type ReactElement } from "react";
+import { GearTab } from "../../shell/GearTab";
+import "../../shell/shell.css";
 import { createRoot } from "react-dom/client";
 import "../../../../styles/tokens.css";
 import "../../../../styles/base.css";
@@ -11,8 +15,12 @@ import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
 import "../../gridiron.css";
 import "../gameday.css";
+import { draftFromBuiltIn, newCustomPlayDraft } from "../../gmCustomPlays";
+import { PlayEditor } from "../../plays/PlayEditor";
+import { USES } from "../../sim/plan/special";
 import { newCareer } from "../../gmCareer";
 import type { ScheduledGame, Weather } from "../../gmTypes";
+import { Playbook } from "../../screens/Playbook";
 import { GameDay } from "../../screens/GameDay";
 import { Ctx } from "../../screens/ui";
 import { eventItem, finalEvent, rulingEvent, timeoutEvent, type BugEvent } from "../bugEvents";
@@ -29,8 +37,14 @@ import { conditions, getTheme, type ThemeId } from "../themes";
 import { type View } from "../view";
 import { watch } from "./watch";
 
+function Again({ children }: { children: ReactElement<{ n?: number }> }) {
+  const [n, set] = useState(0);
+  useEffect(() => { const f = () => set((x) => x + 1); window.addEventListener("again", f); return () => window.removeEventListener("again", f); }, []);
+  return cloneElement(children, { n } as object);
+}
 const q = new URLSearchParams(location.search);
 const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
+if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
 const root = createRoot(document.getElementById("root")!);
 declare global {
   interface Window {
@@ -45,8 +59,23 @@ window.__at = (ms) => {
   }
 };
 
-if (q.get("game")) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), theme: q.get("theme") ?? "auto" }));
+if (q.has("gear")) {
+  // One player's gear: ?gear=<index on the roster>
+  const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
+  root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app" style={{ padding: 16 }}><Again><GearTab p={p} canEdit /></Again></div></Ctx.Provider>);
+  window.__ready = true;
+} else if (q.has("book")) {
+  // The playbook library.
+  root.render(<Ctx.Provider value={{ c: career, update: () => {}, openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Playbook /></div></Ctx.Provider>);
+  window.__ready = true;
+} else if (q.has("editor")) {
+  // The play maker on its own: ?editor=offense|defense
+  const kind = USES.find((u) => u === q.get("editor"));
+  const unit = kind ? "special" as const : q.get("editor") === "defense" ? "defense" as const : "offense" as const;
+  root.render(<div className="gr-app"><PlayEditor draft={{ ...(q.get("from") ? draftFromBuiltIn(q.get("from")!)! : newCustomPlayDraft(unit, [], kind)), name: "Test play" }} customs={[]} career={career} onSave={() => {}} onCancel={() => {}} /></div>);
+  window.__ready = true;
+} else if (q.get("game")) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), theme: q.get("theme") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
   const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
   const g = mine[Number(q.get("n") ?? 0)];
   const side = q.get("game") === "coach" ? (g.home === career.userTeam ? 0 : 1) : null;
@@ -102,7 +131,7 @@ if (q.get("game")) {
   const item = kind === "none" ? null : ({ ...found.item, id: 1, queuedAt: 0 } as QItem<OnAir>);
   const colors = matchupColors(teams[0], teams[1]);
   const seg = item && isSegment(item.payload);
-  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss"].includes(kind);
+  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
   const reduced = q.has("reduced");
   root.render(
     <div className="gr-app">

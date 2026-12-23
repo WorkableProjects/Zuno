@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { FastForward, Headset, Keyboard, MessageSquare, PanelRight, Pause, Play, Repeat, SkipForward, SlidersHorizontal, StepForward, Timer } from "lucide-react";
-import { clockText, fgDistance, kickProb, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
+import { clockText, fgDistance, kickProb, kickSit, type FlagChoice, mustGoForTwo, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
 import { defKey } from "../gmPlayCatalog";
 import { HALFTIME_LABELS, halftimeChanges, halftimePlan } from "../gmAuto";
 import { defCallFor, defName, getDefensivePlays, getOffensivePlays, offCallFor } from "../gmPlaybook";
@@ -8,7 +8,7 @@ import { shortName } from "../gmPlayers";
 import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
 import { clearSide, isSegment } from "../broadcast/director";
 import { PlayField } from "../broadcast/PlayField";
-import { Scorebug, themeVars } from "../broadcast/Scorebug";
+import { panelVars, Scorebug, themeVars } from "../broadcast/Scorebug";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
@@ -21,6 +21,13 @@ import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
 import { usePad } from "../shell/input";
+import { SpecialPicker } from "./SpecialPicker";
+import { callOf, rankSpecial } from "../gmSpecial";
+import { USE_NAME, type SpecialUse } from "../sim/plan/special";
+import type { SpecialPlayDef } from "../gmCustomPlays";
+import type { Lineup } from "../gmPhysics";
+import { QbCall } from "./QbCall";
+import type { QbOrders } from "../sim/brain/pocket";
 
 export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
 
@@ -127,12 +134,13 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const event = air.active && !isSegment(air.active.payload) ? (air.active as Parameters<typeof Scorebug>[0]["event"]) : null;
   const pregame = f.pregame;
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
-  const quiet = !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
+  const deciding = f.flagAsk !== null && !replaying && !f.sim;
+  const quiet = !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
   const stripOpen = awake || f.paused || showKeys || showView;
 
   return (
-    <div className="gr-gameday gd" data-status={status} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || undefined} style={themeVars(theme)}>
+    <div className="gr-gameday gd" data-status={status} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
       <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
       <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
         <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>
@@ -141,7 +149,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
-        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !f.sim && status !== "final" && (
+        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"
@@ -161,6 +169,9 @@ export function GameDay({ game, userSide, onDone }: Props) {
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
           {f.flagUp && !replaying && !reviewing && !f.sim && <div className="gd-tag" data-kind="flag"><strong>Flag</strong><span>Flag on the play</span></div>}
+          {f.moved && (f.playing || replaying) && !reviewing && !f.sim && (
+            <div key={f.moved.key} className="gd-move" style={panelVars(colors[f.moved.side])} aria-hidden="true"><b>{f.moved.num}</b><span><small>{f.moved.name}</small><strong>{f.moved.word}</strong></span></div>
+          )}
           {quiet && !reviewing && (
             <div className="gd-caption">
               {f.animDone && f.cmt && f.commentOn ? (
@@ -188,6 +199,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               </button>
             </div>
           )}
+          {deciding && userSide !== null && <FlagCall g={g} ask={f.flagAsk!} side={userSide} storageKey={`gridiron.picker.${c.slot}`} onChoose={f.answerFlag} onStaff={() => { f.setSettings({ ...settings, callFlags: false }); f.answerFlag(f.flagAsk!.advice); }} />}
           {calling && (
             <CallSheet
               g={g}
@@ -200,12 +212,19 @@ export function GameDay({ game, userSide, onDone }: Props) {
               fourthGo={f.fourthGo}
               onFourthGo={f.setFourthGo}
               onCall={f.runStep}
+              orders={f.orders}
+              onOrders={f.setOrders}
               onStaff={() => f.setStaffCalls(true)}
               onTimeout={f.callTimeout}
               timeoutArmed={f.timeoutArmed}
               canTimeout={f.canTimeout}
               offPlays={f.offPlays}
               defPlays={f.defPlays}
+              own={f.own}
+              specials={f.specials}
+              theirs={decision.kind !== "play" && decision.kind !== "final" && decision.team !== userSide ? f.theirs() : null}
+              onStaffKicks={() => f.setSettings({ ...settings, callKicks: false })}
+              callKicks={settings.callKicks}
               storageKey={`gridiron.picker.${c.slot}`}
               ballY={f.nextY}
             />
@@ -220,6 +239,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         <Scorebug
           bug={f.bug}
+          info={status === "animating" && !f.animDone ? undefined : f.info}
+          flag={f.flagUp && !replaying && !reviewing}
           teams={teams}
           colors={colors}
           theme={theme}
@@ -392,6 +413,8 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
         <div className="gd-pop-row"><span>Stadium sound</span><Seg label="Stadium sound" value={f.soundLevel} options={[["off", "Off"], ["low", "Low"], ["full", "Full"]]} onChange={f.setSoundLevel} /></div>
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
+        {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
+        {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast package</span>
           <select value={settings.theme} onChange={(e) => f.setSettings({ ...settings, theme: e.target.value as ThemeSetting })}>
@@ -420,14 +443,17 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
   );
 }
 
-function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, storageKey, ballY }: {
+function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY }: {
+  specials: SpecialPlayDef[]; theirs: Lineup | null; callKicks: boolean; onStaffKicks: () => void;
   g: GameState; d: Decision; sit: Sit; userSide: 0 | 1; clock: number; clockOn: boolean; onClockOn: (b: boolean) => void; fourthGo: boolean; onFourthGo: (b: boolean) => void;
-  onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
-  offPlays: ReturnType<typeof getOffensivePlays>; defPlays: ReturnType<typeof getDefensivePlays>; storageKey: string; ballY: number;
+  orders: QbOrders; onOrders: (o: QbOrders) => void; onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
+  offPlays: ReturnType<typeof getOffensivePlays>; defPlays: ReturnType<typeof getDefensivePlays>; own: { off: ReturnType<typeof getOffensivePlays>; def: ReturnType<typeof getDefensivePlays> }; storageKey: string; ballY: number;
 }) {
   const me = userSide === 0 ? g.home : g.away;
   const them = userSide === 0 ? g.away : g.home;
   const onOffense = g.poss === userSide;
+  /** Fourth down or a try, and you have chosen to kick: which one? */
+  const [kicking, setKicking] = useState<"punt" | "fg" | "pat" | null>(null);
   const lead = g.score[userSide] - g.score[userSide === 0 ? 1 : 0];
   const dd = downText(sit);
   const seen = g.plays.length;
@@ -454,11 +480,11 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
   }, [g, userSide, seen]);
   const past = useMemo(() => pastCalls(g, userSide), [g, userSide, seen]);
   const field = sit.phase === "play" ? `${dd} at ${spot(g, sit)}` : dd;
-  const title = d.kind === "challenge" ? "Replay review" : d.kind === "pat" ? "After the touchdown" : d.kind === "kickoff" ? "Kickoff" : d.kind === "fourth" && !fourthGo ? "Fourth down" : onOffense ? "Call your offense" : "Call your defense";
+  const title = theirs && theirs.kind !== "go" ? "Special teams" : theirs ? "They are going for it" : kicking ? USE_NAME[kicking] : d.kind === "challenge" ? "Replay review" : d.kind === "pat" ? "After the touchdown" : d.kind === "kickoff" ? "Kickoff" : d.kind === "fourth" && !fourthGo ? "Fourth down" : onOffense ? "Call your offense" : "Call your defense";
   const head = (
     <div className="gr-call-head">
       <div className="gr-call-title">
-        <span className={`gr-role ${onOffense ? "is-off" : "is-def"}`}>{d.kind === "challenge" || d.kind === "pat" || d.kind === "kickoff" ? "Decision" : onOffense ? "Offense" : "Defense"}</span>
+        <span className={`gr-role ${onOffense ? "is-off" : "is-def"}`}>{(theirs && theirs.kind !== "go") || kicking || (d.kind === "kickoff" && callKicks) ? "Special teams" : d.kind === "challenge" || d.kind === "pat" || d.kind === "kickoff" ? "Decision" : onOffense ? "Offense" : "Defense"}</span>
         <strong>{title}</strong>
       </div>
       <div className="gr-call-sit" aria-label="Situation">
@@ -467,6 +493,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
         <span className="num">{quarterText(sit.quarter)} {clockText(sit.clock)}</span>
       </div>
       <div className="gr-call-tools">
+        {onOffense && (d.kind === "play" || (d.kind === "fourth" && fourthGo)) && <QbCall player={g.players[me.depth.QB?.[0] ?? -1]} orders={orders} onOrders={onOrders} />}
         {d.kind === "play" && (
           <label className="gr-check" title="When the clock reaches zero the coordinator calls the play">
             <input type="checkbox" checked={clockOn} onChange={(e) => onClockOn(e.target.checked)} /> Play clock
@@ -501,6 +528,32 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
       onChoose: (id) => onCall({ challenge: id === "throw" }),
     });
   }
+  /** The picker for one kind of special teams play. */
+  const special = (use: SpecialUse, text: string, onside: boolean, send: (kick?: ReturnType<typeof callOf>, p?: SpecialPlayDef) => void, back?: () => void) => {
+    const list = specials.filter((p) => p.use === use && (g.rules.onsideKicks || p.plan.aim?.kind !== "onside"));
+    const ideas = rankSpecial(use, kickSit(g, g.poss, userSide, onside), list.filter((p) => p.ai && p.origin === "custom").map((p) => p.plan)).slice(0, 6).map((x) => ({ id: x.plan.id, why: x.why }));
+    return (
+      <div className="gr-call gr-call-plays" role="group" aria-label={title}>
+        {head}
+        <div className="gr-back-row">
+          {back && <button type="button" className="btn btn-quiet btn-sm gr-back" onClick={back}>Back</button>}
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => { onStaffKicks(); send(); }}>Leave special teams to the staff</button>
+        </div>
+        <SpecialPicker key={use} use={use} title={USE_NAME[use]} text={text} plays={list} ideas={ideas} on={{ los: d.kind === "kickoff" ? g.rules.kickoffSpot : use === "pat" || (use === "fgblock" && d.kind === "pat") ? 100 - g.rules.extraPointYards : g.ballOn, toGo: d.kind === "fourth" ? g.dist : 100, ballY: d.kind === "fourth" ? ballY : undefined }} storageKey={storageKey}
+          onPick={(p) => send(callOf({ ...p.plan, id: p.id, name: p.name }), p)} onCoordinator={() => { const top = list.find((p) => p.id === ideas[0]?.id); send(top && callOf({ ...top.plan, id: top.id, name: top.name }), top); }} />
+      </div>
+    );
+  };
+  if (theirs && theirs.kind !== "go") {
+    const k = theirs.kind;
+    if (k === "punt") return special("puntret", `They line up to punt, fourth and ${sit.dist} at ${spot(g, sit)}.`, false, (ret) => onCall({ fourth: "punt", ret }));
+    if (k === "fg") return special("fgblock", `They line up for a ${fgDistance(sit.ballOn)}-yard field goal, fourth and ${sit.dist}.`, false, (ret) => onCall({ fourth: "fg", ret }));
+    if (k === "pat") return special("fgblock", "They line up for the extra point.", false, (ret) => onCall({ pat: "kick", ret }));
+    return special("kickret", k === "onside" ? "They are bunched on one side of the ball. It looks like an onside kick." : "They are kicking off to you.", k === "onside", (ret) => onCall({ onside: k === "onside", ret }));
+  }
+  if (d.kind === "kickoff" && callKicks) return special("kickoff", lead < 0 && g.quarter >= 4 ? "You trail late. An onside kick can win the ball back." : "Kick it to them.", false, (kick, p) => onCall({ kick, onside: p ? p.plan.aim?.kind === "onside" : undefined }));
+  if (kicking === "pat") return special("pat", "Worth 1 point. A fake is worth 2.", false, (kick) => onCall({ pat: "kick", kick }), () => setKicking(null));
+  if (kicking) return special(kicking, kicking === "fg" ? `${fgDistance(sit.ballOn)} yards, for 3 points. Fourth and ${sit.dist}.` : `Fourth and ${sit.dist} at ${spot(g, sit)}.`, false, (kick) => onCall({ fourth: kicking, kick }), () => setKicking(null));
   if (d.kind === "pat") {
     const kicker = kickProb(g, 33, g.players[me.depth.K?.[0] ?? -1], userSide);
     const two = twoPointChance(g, userSide);
@@ -508,10 +561,10 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
     return choose({
       kind: "pat", title, text: lead === 0 ? "The game is tied." : lead > 0 ? `You lead by ${lead}.` : `You trail by ${-lead}.`,
       options: [
-        { id: "kick", name: "Extra point", text: "Worth 1 point.", art: { kind: "kick", from: 85, to: 110, goal: true, short: true }, stat: { value: `${Math.round(Math.min(0.985, kicker + 0.01) * 100)}%`, label: "good" }, advice: advice.choice === "kick" ? advice.why : undefined },
-        { id: "two", name: "Go for two", text: "One play from the 2. Worth 2 points.", art: { kind: "stand", at: 98 }, stat: { value: `${Math.round(two * 100)}%`, label: "good" }, advice: advice.choice === "two" ? advice.why : undefined },
-      ],
-      onChoose: (id) => onCall({ pat: id === "two" ? "two" : "kick" }),
+        { id: "kick", name: "Extra point", text: "Worth 1 point.", art: { kind: "kick" as const, from: 85, to: 110, goal: true, short: true }, stat: { value: `${Math.round(Math.min(0.985, kicker + 0.01) * 100)}%`, label: "good" }, advice: advice.choice === "kick" ? advice.why : undefined },
+        { id: "two", name: "Go for two", text: "One play from the 2. Worth 2 points.", art: { kind: "stand" as const, at: 98 }, stat: { value: `${Math.round(two * 100)}%`, label: "good" }, advice: advice.choice === "two" ? advice.why : undefined },
+      ].filter((o) => o.id === "two" || !mustGoForTwo(g)),
+      onChoose: (id) => (id === "kick" && callKicks ? setKicking("pat") : onCall({ pat: id === "two" ? "two" : "kick" })),
     });
   }
   if (d.kind === "kickoff")
@@ -523,7 +576,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
       ],
       onChoose: (id) => onCall({ onside: id === "onside" }),
     });
-  if (d.kind === "fourth" && !fourthGo) {
+  if (d.kind === "fourth" && !fourthGo && onOffense) {
     const toGo = sit.ballOn + sit.dist >= 100 ? "the goal line" : `${sit.dist} yard${sit.dist === 1 ? "" : "s"}`;
     const fg = fgDistance(sit.ballOn);
     const good = kickProb(g, fg, g.players[me.depth.K?.[0] ?? -1], userSide);
@@ -533,10 +586,10 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
       kind: "fourth", title, text: `Fourth and ${sit.dist} at ${spot(g, sit)}.`,
       options: [
         { id: "go", name: "Go for it", text: `Need ${toGo}. Miss and they take over here.`, art: { kind: "stand", at: sit.ballOn }, advice: tip("go") },
-        { id: "punt", name: "Punt", text: "Give up the ball and flip the field.", art: { kind: "kick", from: sit.ballOn, to: Math.min(96, sit.ballOn + 45) }, advice: tip("punt") },
+        ...(g.ot?.college ? [] : [{ id: "punt", name: "Punt", text: "Give up the ball and flip the field.", art: { kind: "kick", from: sit.ballOn, to: Math.min(96, sit.ballOn + 45) } as const, advice: tip("punt") }]),
         { id: "fg", name: "Field goal", text: `${fg} yards, for 3 points.`, art: { kind: "kick", from: sit.ballOn, to: 110, goal: true }, stat: { value: `${Math.round(good * 100)}%`, label: "good" }, advice: tip("fg") },
       ],
-      onChoose: (id) => (id === "go" ? onFourthGo(true) : onCall({ fourth: id === "fg" ? "fg" : "punt" })),
+      onChoose: (id) => (id === "go" ? onFourthGo(true) : callKicks ? setKicking(id === "fg" ? "fg" : "punt") : onCall({ fourth: id === "fg" ? "fg" : "punt" })),
     });
   }
   const extra: StepInput = d.kind === "fourth" ? { fourth: "go" } : {};
@@ -545,7 +598,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
   return (
     <div className="gr-call gr-call-plays" role="group" aria-label={title}>
       {head}
-      {d.kind === "fourth" && (
+      {d.kind === "fourth" && onOffense && (
         <button type="button" className="btn btn-quiet btn-sm gr-back" onClick={() => onFourthGo(false)}>Back to fourth-down options</button>
       )}
       {onOffense ? (
@@ -553,6 +606,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
           key="off"
           unit="offense"
           plays={offPlays}
+          own={own.off}
           sit={pickSit}
           storageKey={storageKey}
           suggestions={ideas}
@@ -569,6 +623,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
           key="def"
           unit="defense"
           plays={defPlays}
+          own={own.def}
           sit={pickSit}
           storageKey={storageKey}
           suggestions={ideas}
@@ -576,10 +631,41 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
           previous={previous}
           ballY={ballY}
           coordinatorLabel="Let the defensive coordinator pick"
-          onCoordinator={() => onCall({})}
-          onPick={(p) => onCall({ def: defCallFor(p) })}
+          onCoordinator={() => onCall(extra)}
+          onPick={(p) => onCall({ ...extra, def: defCallFor(p) })}
         />
       )}
+    </div>
+  );
+}
+
+/** A flag on the last play that is yours to take or turn down, with where each answer leaves the game. */
+function FlagCall({ g, ask, side, storageKey, onChoose, onStaff }: { g: GameState; ask: FlagChoice; side: 0 | 1; storageKey: string; onChoose: (c: "accept" | "decline") => void; onStaff: () => void }) {
+  const who = ask.on === "off" ? "the offense" : "the defense";
+  const after = (r: FlagChoice["accept"]) => {
+    const a = r.after!;
+    const team = a.poss === side ? "You" : "They";
+    if (a.phase === "final") return "The game is over.";
+    if (a.phase === "kickoff" || a.phase === "pat") return r.scoring ? "The score counts." : "Next is a kickoff.";
+    const at = spotText([g.home, g.away], a.poss, a.ballOn);
+    return a.turnoverOnDowns || (a.poss !== r.poss) ? `${team} take over at ${at}.` : `${team} have ${downText({ ...a, phase: "play" } as Sit)} at ${at}.`;
+  };
+  const pen = ask.accept.spec.outcome.penalty;
+  const yards = pen ? Math.abs(pen.yards) : 0;
+  return (
+    <div className="gr-call gr-call-plays" role="group" aria-label="Penalty">
+      <div className="gr-call-head">
+        <div className="gr-call-title"><span className="gr-role is-def">Decision</span><strong>Accept the penalty?</strong></div>
+        <div className="gr-call-tools"><button type="button" className="btn btn-quiet" onClick={onStaff}><Headset size={16} aria-hidden="true" /> Let the staff decide penalties</button></div>
+      </div>
+      <PlayPicker unit="offense" plays={[]} sit={{ down: 1, dist: 10, ballOn: 50, quarter: 1, clock: 0, diff: 0 }} storageKey={storageKey} onPick={() => undefined} onCoordinator={() => undefined} coordinatorLabel="" decision={{
+        kind: "penalty", title: `${ask.name.replace(/^(Offensive|Defensive) /, "").replace(/^./, (x) => x.toUpperCase())} on ${who}`, text: ask.decline.text,
+        options: [
+          { id: "accept", name: `Accept${yards ? `, ${yards} yards` : ""}`, text: after(ask.accept), art: { kind: "flag" }, advice: ask.advice === "accept" ? "Your staff would take it." : undefined },
+          { id: "decline", name: "Decline", text: after(ask.decline), art: { kind: "stand", at: ask.decline.after?.ballOn }, advice: ask.advice === "decline" ? "Your staff would keep the play." : undefined },
+        ],
+        onChoose: (id) => onChoose(id === "accept" ? "accept" : "decline"),
+      }} />
     </div>
   );
 }

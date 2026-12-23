@@ -8,12 +8,15 @@ import type { PlayPlan, Pt } from "../sim/plan/types";
 import { bestAngle, cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track } from "./cameras";
 import ballUrl from "./models/american-football.glb?url";
 import playerUrl from "./models/gridiron-player.glb?url";
+import type { Wear } from "../gmGear";
 import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
 import type { FieldStage } from "./stage";
 import { BallPose, centered } from "./ballPose";
 
 export interface Film {
+  /** What each man wears, in the order of the log. Left out, they are dressed by size. */
+  people?: Wear[];
   key: string;
   log: PlayLog;
   /** Seconds before the snap. */
@@ -74,15 +77,16 @@ export class FilmPlayer {
     this.t = 0;
     for (const v of this.views) v.group.visible = false;
     const taken = new Map<string, number>();
-    this.views = film.log.players.map((info) => {
+    this.views = film.log.players.map((info, i) => {
+      const wear = film.people?.[i];
       const side = film.sides[info.team];
-      const id = `${side}-${info.num}-${info.heightIn}-${info.weightLb}`;
+      const id = `${side}-${info.num}-${info.heightIn}-${info.weightLb}-${wear?.key ?? ""}`;
       const n = taken.get(id) ?? 0;
       taken.set(id, n + 1);
       const key = `${id}-${n}`;
       let v = this.pool.get(key);
       if (!v) {
-        v = new PlayerView(this.model, info, this.looks[side], this.keys[side]);
+        v = new PlayerView(this.model, info, this.looks[side], this.keys[side], wear);
         this.pool.set(key, v);
         this.stage.add(v.group);
       }
@@ -97,6 +101,7 @@ export class FilmPlayer {
   private trim() {
     for (const [k, v] of this.pool) if (!v.group.visible) {
       this.stage.remove(v.group);
+      v.dispose();
       this.pool.delete(k);
     }
   }

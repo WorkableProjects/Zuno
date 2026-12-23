@@ -1,47 +1,21 @@
-/** Special teams alignments, on the same plan format as every other play. */
-import type { DefPlan, OffRole, PlayPlan, Pt } from "./types";
-import type { KickKind } from "../play/football";
+/** Puts the two special teams plays of a kick on the same plan format as every other snap. */
+import type { KickKind, SimPlayer } from "../play/football";
+import { defenseOf, fitSpecial, playOf, standard, type SpecialPlan } from "./special";
+import type { DefPlan, PlayPlan } from "./types";
 
-const pt = (x: number, y: number): Pt => ({ x, y });
-
-/** Kicker first, long snapper second, then nine others; the returner is the first man on the other side. */
-export function buildKick(kind: KickKind, side: -1 | 1 = 1): { plan: PlayPlan; def: DefPlan } {
-  const off: Pt[] = [];
-  const def: Pt[] = [];
-  if (kind === "punt") {
-    off.push(pt(0.4, -14.5), pt(0, -0.55));
-    for (const x of [-1.5, 1.5, -3.0, 3.0]) off.push(pt(x, -0.9));
-    off.push(pt(-4.5, -1.7), pt(4.5, -1.7), pt(1.4, -5.5), pt(-17, -0.8), pt(17, -0.8));
-    def.push(pt(0, 46));
-    for (const x of [-5.2, -3.2, -1.2, 1.2, 3.2, 5.2]) def.push(pt(x, 0.9));
-    def.push(pt(-3, 5), pt(3, 5), pt(-17, 1.4), pt(17, 1.4));
-  } else if (kind === "fg" || kind === "pat") {
-    off.push(pt(-side * 1.8, -9.6), pt(0, -0.55));
-    for (const x of [-1.1, 1.1, -2.3, 2.3, -3.5, 3.5]) off.push(pt(x, -0.8));
-    off.push(pt(-4.7, -1.5), pt(4.7, -1.5), pt(0.5, -7.2));
-    for (const x of [0.3, -0.9, 1.6, -2.4, 3, -3.9, 4.4, -5.6, 6]) def.push(pt(x, 0.85));
-    def.push(pt(-2.5, 5), pt(3, 6));
-  } else if (kind === "kickoff") {
-    // The current rules: coverage and blockers line up close together and nobody moves until the ball comes down.
-    off.push(pt(-2.2, -7), pt(-21, 25));
-    for (const x of [-16.5, -12, -7.5, -3, 3, 7.5, 12, 16.5, 21]) off.push(pt(x, 25));
-    def.push(pt(-5, 62));
-    for (const x of [-20, -14.5, -9, -3.5, 3.5, 9, 14.5, 20]) def.push(pt(x, 30.6));
-    def.push(pt(-8, 34), pt(9, 61));
-  } else {
-    off.push(pt(-1.5, -6), pt(-19, -1.2));
-    for (const x of [-4, 3, 6, 9, 12, 15, 18, 21, -10]) off.push(pt(x, -1.2));
-    def.push(pt(0, 42));
-    for (const x of [-16, -8, -2, 4, 8, 12, 16, 20]) def.push(pt(x, 10.8 + (Math.abs(x) % 5) * 0.4));
-    def.push(pt(10, 17), pt(2, 19));
-  }
-  const roles: OffRole[] = ["QB", "C", "LG", "RG", "LT", "RT", "TE", "TE", "FB", "WR", "WR"];
-  const holder = kind === "fg" || kind === "pat" ? 10 : 0;
-  return {
-    plan: {
-      id: kind, name: kind, formation: kind, personnel: "", kind: "run", side, snapTo: holder, passer: null, reads: [], timing: 0, exchanges: [],
-      players: off.map((at, i) => ({ role: roles[i], at, job: { do: "block", style: "pass" } })),
-    },
-    def: { name: kind, pkg: "", call: "", shell: "", players: def.map((at) => ({ role: "LB", at, job: { do: "rush", lane: pt(at.x * 0.7, -4) } })) },
-  };
+/** Eleven men who came out for a kick. Whoever was told to watch for a fake is ready for one; the rest believe it for a moment. */
+export function surprise(dfn: SimPlayer[], ret: SpecialPlan) {
+  dfn.forEach((d, i) => {
+    const ready = ret.players[i].job.do === "stay" || (ret.use === "fgblock" && ret.players[i].job.do === "jam");
+    d.fx = { ...d.fx, reaction: (d.fx?.reaction ?? 1) * (ready ? 1.05 : 2), biteOnFakes: (d.fx?.biteOnFakes ?? 1) * (ready ? 0.9 : 1.6) };
+  });
+}
+export interface KickPlans { kick: SpecialPlan; ret: SpecialPlan }
+/** Without a play named, each side runs its standard one. */
+export function buildKick(kind: KickKind, side: -1 | 1 = 1, called: Partial<KickPlans> = {}, ballY = 160 / 6): { plan: PlayPlan; def: DefPlan; sp: KickPlans } {
+  const onside = kind === "onside";
+  const use = onside ? "kickoff" : kind;
+  const kick = fitSpecial(called.kick ?? standard(use, onside), ballY);
+  const ret = fitSpecial(called.ret ?? standard(kind === "punt" ? "puntret" : use === "kickoff" ? "kickret" : "fgblock", onside), ballY);
+  return { plan: { ...playOf(kick), side: kick.aim?.way || side }, def: defenseOf(ret), sp: { kick, ret } };
 }

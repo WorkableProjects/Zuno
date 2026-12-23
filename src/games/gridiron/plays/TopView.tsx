@@ -10,7 +10,7 @@ import type { Frame } from "./art";
 import { Football, INK, PASS, RUN, Turf, viewBox } from "./PlayArt";
 
 const CHALK = "#F4F6F1";
-const SAY: Partial<Record<string, string>> = { snap: "Snap", handoff: "Handoff", pitch: "Pitch", throw: "Throw", catch: "Catch", interception: "Intercepted", fumble: "Fumble", recovery: "Recovered", sack: "Sack", drop: "Dropped", tip: "Tipped", incomplete: "Incomplete", down: "Down", out: "Out of bounds", touchdown: "Touchdown", pressure: "Pressure" };
+const SAY: Partial<Record<string, string>> = { kick: "Kick", faircatch: "Fair catch", touchback: "Touchback", good: "Good", nogood: "No good", fake: "Fake", snap: "Snap", handoff: "Handoff", pitch: "Pitch", throw: "Throw", catch: "Catch", interception: "Intercepted", fumble: "Fumble", recovery: "Recovered", sack: "Sack", drop: "Dropped", tip: "Tipped", incomplete: "Incomplete", down: "Down", out: "Out of bounds", touchdown: "Touchdown", pressure: "Pressure" };
 
 export function TopView({ played, plan, ballY, los = 35, toGo = 10 }: { played: Played; plan: PlayPlan; ballY: number; los?: number; toGo?: number }) {
   const { log } = played;
@@ -71,7 +71,7 @@ export function TopView({ played, plan, ballY, los = 35, toGo = 10 }: { played: 
         <Turf f={f} on={{ los, toGo, ballY }} />
         {log.players.map((p, i) => (
           <g key={i} data-body={i}>
-            {p.team === 0 ? <circle r={0.72} fill={i === plan.passer ? PASS : plan.passer === null && i === 6 ? RUN : CHALK} stroke={INK} strokeWidth={0.16} /> : <path d="M-.82 -.62h1.64l-.82 1.5z" fill={INK} stroke="#fff" strokeWidth={0.17} strokeLinejoin="round" />}
+            {p.team === 0 ? <circle r={0.72} fill={i === plan.passer ? PASS : plan.passer === null && plan.personnel !== "" && i === 6 && !/^(Punt|Field goal|Extra point|Kickoff)$/.test(plan.formation) ? RUN : CHALK} stroke={INK} strokeWidth={0.16} /> : <path d="M-.82 -.62h1.64l-.82 1.5z" fill={INK} stroke="#fff" strokeWidth={0.17} strokeLinejoin="round" />}
           </g>
         ))}
         <g data-ball=""><Football r={0.62} /></g>
