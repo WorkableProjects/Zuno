@@ -188,19 +188,31 @@ export function flip(plan: PlayPlan): PlayPlan {
     return { role: p.role, at: m(from.at), motion: from.motion && { ...from.motion, path: from.motion.path.map(m) }, job: job(from.job), next: from.next && job(from.next) };
   });
   const id = (i: number) => (i >= 1 && i <= 5 ? swap[i] : i);
-  return { ...plan, players, side: (-plan.side) as -1 | 1, exchanges: plan.exchanges.map((e) => ({ ...e, from: id(e.from), to: id(e.to) })), reads: plan.reads.map(id) };
+  return { ...plan, players, side: (-plan.side) as -1 | 1, ...(plan.slide ? { slide: (-plan.slide) as -1 | 1 } : {}), exchanges: plan.exchanges.map((e) => ({ ...e, from: id(e.from), to: id(e.to) })), reads: plan.reads.map(id) };
 }
 
 /** Receivers with an option route run the branch that fits the coverage on them. */
 export function readOptions(plan: PlayPlan, def: DefPlan): PlayPlan {
-  if (!plan.players.some((p) => p.job.do === "route" && p.job.vs)) return plan;
+  if (!plan.players.some((p) => p.job.do === "route" && (p.job.vs || p.job.hot || p.job.release))) return plan;
+  const blitz = def.players.filter((p) => p.job.do === "rush").length >= 5;
+  const hot: number[] = [];
   const players = plan.players.map((p, i): PlanPlayer => {
-    if (p.job.do !== "route" || !p.job.vs) return p;
+    if (p.job.do !== "route") return p;
+    const at = p.motion?.path.at(-1) ?? p.at;
+    const inward = at.x > 0 ? -1 : 1;
+    if (p.job.hot && blitz) {
+      hot.push(i);
+      return { ...p, job: { do: "route", pts: Math.abs(at.x) < 3 && at.y < -2 ? [pt(at.x - inward * 4, -0.5), pt(at.x - inward * 8, 2.5)] : [pt(at.x, 2.5), pt(at.x + inward * 6, 6.5)] } };
+    }
+    /** Around one shoulder of the man over him, then on with the route. */
+    const past = (q: Pt[]): Pt[] => (p.job.do === "route" && p.job.release && at.y > -3 ? [pt(at.x + (p.job.release === "in" ? inward : -inward) * 1.2, 1.4), ...q] : q);
+    if (!p.job.vs) return p.job.release ? { ...p, job: { ...p.job, pts: past(p.job.pts) } } : p;
     const man = def.players.some((d) => d.job.do === "man" && d.job.on === i);
     const pts = man ? p.job.vs.man : p.job.vs.zone;
-    return pts?.length ? { ...p, job: { ...p.job, pts } } : p;
+    return { ...p, job: { ...p.job, pts: past(pts?.length ? pts : p.job.pts) } };
   });
-  return { ...plan, players };
+  // Five are coming: the hot man first, and right now.
+  return hot.length ? { ...plan, players, reads: [...hot, ...plan.reads.filter((r) => !hot.includes(r))], timing: Math.min(plan.timing, 0.7) } : { ...plan, players };
 }
 
 const REACH = 26.67 - 1.4;

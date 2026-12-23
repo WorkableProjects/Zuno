@@ -2,12 +2,13 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
 import { coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
-  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newCustomPlayDraft, setCustomPlayEnabled,
+  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, importCustomPlaysJson, newPlayOf, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
 } from "../gmCustomPlays";
 import { PlayArt } from "../plays/PlayArt";
 import { SpecialArt } from "../plays/SpecialArt";
-import { USE_NAME, USES, specialText, type SpecialUse } from "../sim/plan/special";
+import { USE_NAME, USES, specialText } from "../sim/plan/special";
+import { NewPlay } from "../plays/NewPlay";
 import { PlayEditor } from "../plays/PlayEditor";
 import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf, sectionsFor, tabsFor, type ViewTab } from "../plays/pickList";
 import type { Career } from "../gmTypes";
@@ -86,7 +87,7 @@ export function Playbook() {
   const setDirty = useContext(DirtyCtx);
   const customs = useMemo(() => customPlaysOf(cx), [cx.customPlays]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unit, setUnit] = useState<PlayUnit>("offense");
-  const [kind, setKind] = useState<SpecialUse>("punt");
+  const [making, setMaking] = useState(false);
   const [source, setSource] = useState<Source>("all");
   const [q, setQ] = useState("");
   const [view, setView] = useState<ViewTab>("type");
@@ -185,12 +186,14 @@ export function Playbook() {
     if (fileRef.current) fileRef.current.value = "";
   };
 
+  if (making && !editor) return <NewPlay onCancel={() => setMaking(false)} onPick={(u, t) => open(newPlayOf(u, t, customs))} />;
   if (editor)
     return (
       <PlayEditor
         key={editor.key} draft={editor.draft} editingId={editor.id} customs={customs} career={c} onDirty={setDirty} onCancel={() => setEditor(null)}
         onSave={(plays, play) => {
           setEditor(null);
+          setMaking(false);
           setUnit(play.unit);
           setSource("custom");
           commit(plays, editor.id ? `Saved ${play.name}.` : `Created ${play.name}. It is ready for game day.`);
@@ -206,8 +209,7 @@ export function Playbook() {
           <p>Copy a play and change it, or start fresh: move anyone, draw your own routes, pass the ball around, and test it before Sunday.</p>
         </div>
         <div className="gp-lib-actions">
-          {unit === "special" && <label className="gp-newkind"><span className="gp-sr">Kind of play to make</span><select value={kind} onChange={(e) => setKind(e.target.value as SpecialUse)}>{USES.map((u) => <option key={u} value={u}>{USE_NAME[u]}</option>)}</select></label>}
-          <button type="button" className="gp-go" onClick={() => open(newCustomPlayDraft(unit, customs, kind))} disabled={full} title={full ? `You have ${MAX_CUSTOM_PLAYS} plays. Delete one first.` : undefined}><Plus size={17} aria-hidden="true" /> New {unit === "special" ? USE_NAME[kind].toLowerCase() : unit} play</button>
+          <button type="button" className="gp-go" onClick={() => { setMsg(null); setMaking(true); }} disabled={full} title={full ? `You have ${MAX_CUSTOM_PLAYS} plays. Delete one first.` : undefined}><Plus size={17} aria-hidden="true" /> New play</button>
           <button type="button" className="gp-tool" onClick={() => fileRef.current?.click()}><Upload size={17} aria-hidden="true" />Import</button>
           <button type="button" className="gp-tool" onClick={() => exportThem(customs, "gridiron-custom-plays.json")} disabled={!customs.length} title={customs.length ? "Download your plays as a file to share" : "Create a play first"}><Download size={17} aria-hidden="true" />Export</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Import plays from a file" onChange={(e) => void importFile(e.target.files?.[0])} />
@@ -218,7 +220,7 @@ export function Playbook() {
         <fieldset aria-label="Whose plays">{([["all", "All"], ["builtin", "Built-in"], ["custom", `Yours, ${customCount}`], ["fav", "Favorites"]] as const).map(([s, l]) => <button key={s} type="button" className="gp-chip" aria-pressed={source === s} onClick={() => setSource(s)}>{l}</button>)}</fieldset>
         <label>Search<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or idea" /></label>
         {unit !== "special" && <label>View by<select value={view} onChange={(e) => { setView(e.target.value as ViewTab); setGroup("all"); }}>{viewsFor(unit).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
-        <label>{unit === "special" ? "Kind" : "Category"}<select value={group} onChange={(e) => { setGroup(e.target.value); const u = USES.find((x) => USE_NAME[x] === e.target.value); if (u) setKind(u); }}><option value="all">{unit === "special" ? "All kinds" : "All categories"}</option>{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
+        <label>{unit === "special" ? "Kind" : "Category"}<select value={group} onChange={(e) => { setGroup(e.target.value); }}><option value="all">{unit === "special" ? "All kinds" : "All categories"}</option>{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         {unit === "offense" && (
           <>
             <label>Formation<select value={formation} onChange={(e) => setFormation(e.target.value)}><option value="all">All formations</option>{FORMATIONS.map((f) => <option key={f}>{f}</option>)}</select></label>

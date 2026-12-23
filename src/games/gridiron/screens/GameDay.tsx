@@ -26,7 +26,8 @@ import { callOf, rankSpecial } from "../gmSpecial";
 import { USE_NAME, type SpecialUse } from "../sim/plan/special";
 import type { SpecialPlayDef } from "../gmCustomPlays";
 import type { Lineup } from "../gmPhysics";
-import { QbCall } from "./QbCall";
+import { PaceCall, QbCall } from "./QbCall";
+import type { Pace } from "../sim/brain/coach";
 import type { QbOrders } from "../sim/brain/pocket";
 
 export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
@@ -212,6 +213,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
               fourthGo={f.fourthGo}
               onFourthGo={f.setFourthGo}
               onCall={f.runStep}
+              pace={f.tempo}
+              onPace={f.setTempo}
               orders={f.orders}
               onOrders={f.setOrders}
               onStaff={() => f.setStaffCalls(true)}
@@ -444,10 +447,10 @@ function Controls({ f, g, userSide, open, showKeys, setShowKeys, showView, setSh
   );
 }
 
-function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY }: {
+function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, onFourthGo, orders, onOrders, pace, onPace, onCall, onStaff, onTimeout, timeoutArmed, canTimeout, offPlays, defPlays, own, specials, theirs, callKicks, onStaffKicks, storageKey, ballY }: {
   specials: SpecialPlayDef[]; theirs: Lineup | null; callKicks: boolean; onStaffKicks: () => void;
   g: GameState; d: Decision; sit: Sit; userSide: 0 | 1; clock: number; clockOn: boolean; onClockOn: (b: boolean) => void; fourthGo: boolean; onFourthGo: (b: boolean) => void;
-  orders: QbOrders; onOrders: (o: QbOrders) => void; onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
+  orders: QbOrders; onOrders: (o: QbOrders) => void; pace: Pace | null; onPace: (p: Pace | null) => void; onStaff: () => void; onCall: (i: StepInput, play?: { id: string; name: string; call: ReturnType<typeof offCallFor> }) => void; onTimeout: () => void; timeoutArmed: boolean; canTimeout: boolean;
   offPlays: ReturnType<typeof getOffensivePlays>; defPlays: ReturnType<typeof getDefensivePlays>; own: { off: ReturnType<typeof getOffensivePlays>; def: ReturnType<typeof getDefensivePlays> }; storageKey: string; ballY: number;
 }) {
   const me = userSide === 0 ? g.home : g.away;
@@ -494,6 +497,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
         <span className="num">{quarterText(sit.quarter)} {clockText(sit.clock)}</span>
       </div>
       <div className="gr-call-tools">
+        {onOffense && (d.kind === "play" || d.kind === "fourth") && <PaceCall pace={pace} onPace={onPace} />}
         {onOffense && (d.kind === "play" || (d.kind === "fourth" && fourthGo)) && <QbCall player={g.players[me.depth.QB?.[0] ?? -1]} orders={orders} onOrders={onOrders} />}
         {d.kind === "play" && (
           <label className="gr-check" title="When the clock reaches zero the coordinator calls the play">

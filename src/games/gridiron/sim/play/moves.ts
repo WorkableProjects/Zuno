@@ -112,7 +112,7 @@ export function lunge(s: { gap: number; goal: boolean; held: boolean; near: numb
 export interface Rusher { prs: number; str: number; agi: number; awr: number; weight: number }
 export interface Blocker { pbk: number; str: number; agi: number; weight: number }
 /** A pass rusher's answer to the man in front of him: over, under or around, whichever this blocker handles worst. */
-export function pickRush(me: Rusher, him: Blocker, edge: boolean, rand: () => number): { move: "swim" | "rip" | "rushspin"; chance: number } {
+export function pickRush(me: Rusher, him: Blocker, edge: boolean, rand: () => number, first?: "speed" | "power" | "spin"): { move: "swim" | "rip" | "rushspin"; chance: number } {
   const quick = me.agi - him.agi;
   const strong = me.str - him.str;
   const base = 0.3 + 0.42 * (me.prs - him.pbk);
@@ -121,6 +121,11 @@ export function pickRush(me: Rusher, him: Blocker, edge: boolean, rand: () => nu
     { move: "rip" as const, chance: base + 0.28 * strong + (edge ? 0.05 : 0) },
     { move: "rushspin" as const, chance: base - 0.06 + 0.4 * quick + 0.1 * me.agi },
   ];
+  // Told what to go to first, he does. A blocker who has seen it all day is a little readier for it.
+  if (first) {
+    const x = list[first === "speed" ? 0 : first === "power" ? 1 : 2];
+    return { move: x.move, chance: clamp(x.chance - 0.03, 0.06, 0.75) };
+  }
   const blur = 0.3 * (1 - 0.7 * me.awr);
   let best = list[0];
   let top = -9;

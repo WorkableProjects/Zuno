@@ -24,8 +24,8 @@ function job(v: unknown): SpecialJob | null {
   const lane = num(v.lane, -26, 26);
   switch (v.do) {
     case "kick": case "hold": case "stay": return { do: v.do };
-    case "protect": return { do: "protect", ...(lane !== null ? { lane } : {}) };
-    case "cover": return { do: "cover", ...(lane !== null ? { lane } : {}), ...(p.length ? { pts: p } : {}) };
+    case "protect": return { do: "protect", ...(lane !== null ? { lane } : {}), ...(v.early === true ? { early: true } : {}) };
+    case "cover": return { do: "cover", ...(lane !== null ? { lane } : {}), ...(p.length ? { pts: p } : {}), ...(v.contain === true ? { contain: true } : {}) };
     case "rush": { const l = pt(v.lane); return l && { do: "rush", lane: l }; }
     case "wall": { const at = pt(v.at); return at && { do: "wall", at }; }
     case "jam": { const on = idx(v.on); return on === null ? null : { do: "jam", on }; }
@@ -51,7 +51,12 @@ export function readSpecial(v: unknown): SpecialPlan | null {
   if (isRec(v.aim)) {
     const kind = BOOTS.find((b) => b === (v.aim as Rec).kind);
     const way = (v.aim as Rec).way;
-    if (kind && kicks(use)) out.aim = { kind, way: way === 1 || way === -1 ? way : 0 };
+    if (kind && kicks(use)) {
+      const a = v.aim as Rec;
+      const to = kind !== "onside" && (use === "punt" || use === "kickoff") ? pt(a.to) : null;
+      const [loft, curve] = [num(a.loft, 18, 68), num(a.curve, -1, 1)];
+      out.aim = { kind, way: way === 1 || way === -1 ? way : 0, ...(to ? { to, ...(loft !== null ? { loft } : {}), ...(curve ? { curve } : {}) } : {}) };
+    }
   }
   if (isRec(v.fake) && kicks(use) && use !== "kickoff") {
     const f = v.fake;
@@ -70,6 +75,7 @@ export function readSpecial(v: unknown): SpecialPlan | null {
     const kind = (["reverse", "fake", "lateral"] as const).find((k) => k === (v.swap as Rec).kind);
     if (to && kind) out.swap = { to, kind };
   }
+  if (use === "puntret" && (v.field === "fair" || v.field === "run")) out.field = v.field;
   // The man who kicks is always the first one: without him there is no kick.
   if (kicks(use) && !out.fake && out.players[0].job.do !== "kick") out.players[0] = { ...out.players[0], job: { do: "kick" } };
   if ((use === "fg" || use === "pat") && !out.fake && out.players[10].job.do !== "hold") out.players[10] = BASE.fg[10];

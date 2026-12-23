@@ -170,7 +170,7 @@ export function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, di
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const tabs: Array<[Pane, string]> = [["man", manTitle], ...(motion ? [["motion", "Motion"] as [Pane, string]] : []), ["play", unit === "offense" ? "Tricks" : unit === "special" ? "Whole play" : "Whole call"], ["test", "Test it"]];
+  const tabs: Array<[Pane, string]> = [["man", manTitle], ...(motion ? [["motion", "Motion"] as [Pane, string]] : []), ["play", unit === "offense" || unit === "special" ? "Whole play" : "Whole call"], ["test", "Test it"]];
   return (
     <div className="gp gp-ed" ref={root}>
       <header className="gp-ed-head">
@@ -236,6 +236,11 @@ export function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, di
 }
 
 export const Choice = ({ on, onClick, children, label }: { on: boolean; onClick: () => void; children: ReactNode; label?: string }) => <button type="button" className="gp-chip" aria-pressed={on} aria-label={label} onClick={onClick}>{children}</button>;
+
+/** A question with a few short answers, one of them always chosen. */
+export function Pick1<T extends string | number>({ legend, value, options, onPick, tip }: { legend: string; value: T | undefined; options: ReadonlyArray<readonly [T | undefined, string]>; onPick: (v: T | undefined) => void; tip?: string }) {
+  return <fieldset><legend>{legend}</legend>{options.map(([v, l]) => <Choice key={l} on={value === v} onClick={() => onPick(v)}>{l}</Choice>)}{tip && <p className="gp-tip">{tip}</p>}</fieldset>;
+}
 
 export function useDetails(draft: CustomPlayDraft): [Details, (d: Partial<Details>) => void] {
   const [d, set] = useState<Details>({ name: draft.name ?? "", tagline: draft.tagline ?? "", enabled: draft.enabled !== false, aiEligible: draft.aiEligible === true });
@@ -355,6 +360,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const times = useMemo(() => (vs === "all" ? arrivals(plan, who, pts) : []), [plan, who, pts, vs]);
   const giveRouteTo = plan.players.map((_, i) => i).filter((i) => !isLine(i) && i !== who && i !== plan.passer);
   const shift = (k: number, by: number) => { const r = [...reads]; [r[k], r[k + by]] = [r[k + by], r[k]]; h.set({ ...plan, reads: r }); };
+  const putRoute = (more: Partial<Extract<OffJob, { do: "route" }>>) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route!, ...more } } : p)) });
   const receivers = plan.players.map((_, i) => i).filter((i) => !isLine(i) && i !== plan.passer);
   const manPanel = (
     <div className="gp-man">
@@ -376,6 +382,13 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
             return <Choice key={l} on={j?.do === "pass" && j.roll === r} onClick={() => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [k]: { do: "pass", depth: j?.do === "pass" ? j.depth : 7, ...(r ? { roll: r } : {}) } } : p)) })}>{l}</Choice>;
           })}
         </fieldset>
+        {(() => {
+          const k = job.do === "pass" ? "job" : "next";
+          const j = man[k];
+          if (j?.do !== "pass") return null;
+          const deep = (v: number) => ({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [k]: { ...j, depth: v } } : p)) });
+          return <div className="gp-form"><label>How deep he sets up<span className="gp-range"><input type="range" min={3} max={12} step={0.5} value={j.depth} onChange={(e) => h.preview(deep(Number(e.target.value)))} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{j.depth} yd</b></span></label></div>;
+        })()}
         {who === 0 && <div className="gp-orders"><p className="gp-tip">What he is told on this play. Orders you give on game day come first.</p><QbOrdersForm orders={plan.qb ?? {}} onOrders={(qb) => h.set({ ...plan, qb: Object.keys(qb).length ? qb : undefined })} /></div>}
         </>
       ) : (
@@ -397,6 +410,10 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
         <div className="gp-form">
           <label className="gp-check"><input type="checkbox" checked={!!route.sit} onChange={(e) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, sit: e.target.checked || undefined } } : p)) })} />Stops at the end</label>
           <label>Purpose<select value={route.role ?? ""} onChange={(e) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, role: e.target.value || undefined } } : p)) })}><option value="">Gets open</option><option value="clear">Clears out for someone else</option><option value="checkdown">Safety valve</option><option value="screen">Screen</option></select></label>
+          <Pick1 legend="Off the line" value={route.release} options={[[undefined, "His choice"], ["in", "Past the inside shoulder"], ["out", "Past the outside shoulder"]]} onPick={(release) => putRoute({ release })} />
+          <Pick1 legend="Up to his break" value={route.stem} options={[["easy", "Eases, then bursts"], [undefined, "Normal"], ["hard", "Full speed"]]} onPick={(stem) => putRoute({ stem })} tip={route.stem === "easy" ? "Hides the break and cuts sharper. Takes longer to get there." : route.stem === "hard" ? "Gets there sooner with a rounder cut." : undefined} />
+          <label className="gp-check"><input type="checkbox" checked={!!route.hot} onChange={(e) => putRoute({ hot: e.target.checked || undefined })} />Quick throw to him when five or more rush</label>
+          {(man.role === "RB" || man.role === "FB" || man.role === "TE") && <label className="gp-check"><input type="checkbox" checked={!!route.chip} onChange={(e) => putRoute({ chip: e.target.checked || undefined })} />Hits a rusher on his way out</label>}
           <label>Waits before he goes<span className="gp-range"><input type="range" min={0} max={2} step={0.1} value={route.delay ?? 0} onChange={(e) => h.preview({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, delay: Number(e.target.value) || undefined } } : p)) })} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{(route.delay ?? 0).toFixed(1)} s</b></span></label>
           {job.do === "route" && (
             <fieldset><legend>Changes with the coverage</legend>
@@ -421,17 +438,12 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const big = (next: PlayPlan) => { h.set({ ...next, name: plan.name }); setVs("all"); setPick(null); };
   const playPanel = (
     <>
-      <fieldset><legend>Add a trick</legend>
-        <p className="gp-tip">Works on any play. Everyone who is not part of it keeps his job, and Undo takes it back.</p>
-        <div className="gp-kit">{TRICK_KIT.map((t) => <button key={t.id} type="button" onClick={() => big(addTrick(plan, t.id))}><b>{t.name}</b><span>{t.note}</span></button>)}</div>
-      </fieldset>
-      <fieldset><legend>Line up as</legend>
-        <div className="gp-kit">{LOOKS.map((l) => <button key={l.id} type="button" onClick={() => big(lineUp(plan, l.id))}><b>{l.name}</b><span>{l.note}</span></button>)}</div>
-      </fieldset>
       <div className="gp-form is-two">
         <label>Formation<select value={plan.formation} onChange={(e) => { const n = e.target.value as Formation; h.set(reform(plan, n, FORMATION_PERSONNEL[n].includes(plan.personnel as never) ? plan.personnel : FORMATION_PERSONNEL[n][0])); }}>{Object.keys(FORMATION_PERSONNEL).map((x) => <option key={x}>{x}</option>)}</select></label>
         <label>Tempo<select value={plan.tempo ?? "normal"} onChange={(e) => h.set({ ...plan, tempo: e.target.value as PlayPlan["tempo"] })}><option value="hurry">Hurry-up</option><option value="normal">Normal</option><option value="slow">Use the clock</option></select></label>
       </div>
+      <Pick1 legend="Snap count" value={plan.count} options={[["first", "First sound"], [undefined, "Normal"], ["hard", "Hard count"]]} onPick={(count) => h.set({ ...plan, count })} tip={plan.count === "first" ? "The rush is a beat late. So is your quarterback’s first look." : plan.count === "hard" ? "Rushers who listen instead of watching the ball get off late. Smart ones do not." : undefined} />
+      {plan.passer !== null && <Pick1 legend="Protection" value={plan.slide} options={[[-1, "Line slides left"], [undefined, "Each man his own"], [1, "Line slides right"]]} onPick={(slide) => h.set({ ...plan, slide })} tip={plan.slide ? "The back looks after the other side." : undefined} />}
       <div className="gp-form"><label>Personnel<select value={plan.personnel} onChange={(e) => h.set(reform(plan, plan.formation, e.target.value))}>{(FORMATION_PERSONNEL[plan.formation as Formation] ?? ["11"]).map((p) => <option key={p} value={p}>{PERSONNEL_LABEL[p]}</option>)}</select></label></div>
       {plan.passer !== null && (
         <fieldset><legend>Who the {spotName(plan, plan.passer).toLowerCase()} looks at, in order</legend>
@@ -447,6 +459,13 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
           {receivers.filter((i) => !reads.includes(i)).map((i) => <Choice key={i} on={false} label={`Add the ${spotName(plan, i).toLowerCase()} to the reads`} onClick={() => h.set(setReads(plan, [...reads, i]))}>Add {spotName(plan, i).toLowerCase()}</Choice>)}
         </fieldset>
       )}
+      <fieldset><legend>Add a trick</legend>
+        <p className="gp-tip">Works on any play. Everyone who is not part of it keeps his job, and Undo takes it back.</p>
+        <div className="gp-kit">{TRICK_KIT.map((t) => <button key={t.id} type="button" onClick={() => big(addTrick(plan, t.id))}><b>{t.name}</b><span>{t.note}</span></button>)}</div>
+      </fieldset>
+      <fieldset><legend>Line up as</legend>
+        <div className="gp-kit">{LOOKS.map((l) => <button key={l.id} type="button" onClick={() => big(lineUp(plan, l.id))}><b>{l.name}</b><span>{l.note}</span></button>)}</div>
+      </fieldset>
     </>
   );
   return (
@@ -540,7 +559,7 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
     const man = ["0", "1", "1 Robber", "2 Man"].includes(named.cover);
     const call: DefCall = named.blitz && named.blitz !== "sim" ? "Blitz" : as.call === "Run D" ? "Run D" : man ? "Man" : "Zone";
     const shell: Coverage = named.cover === "0" ? "Man Blitz" : named.cover.startsWith("1") ? "Cover 1" : ["3", "3 Match", "Prevent"].includes(named.cover) ? "Cover 3" : "Cover 2";
-    h.set(defDoc({ ...defPlanFromFields({ name: details.name, pkg, call, shell, ...named }), ...(def.against ? { against: def.against } : {}) }, named, call, shell));
+    h.set(defDoc({ ...defPlanFromFields({ name: details.name, pkg, call, shell, ...named }), ...(def.against ? { against: def.against } : {}), ...(def.keys ? { keys: def.keys } : {}), ...(def.tackle ? { tackle: def.tackle } : {}) }, named, call, shell));
   };
   const picker = <T extends string>(label: string, value: T | undefined, list: readonly T[], text: (v: T) => string, set: (v: T | undefined) => void) => (
     <label>{label}<select value={value ?? ""} onChange={(e) => set((e.target.value || undefined) as T | undefined)}><option value="">Not named</option>{list.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>
@@ -573,15 +592,19 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
             <div className="gp-form">
               <label>{job.do === "man" ? "Covers" : "Watches"}<select value={job.on} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, on: Number(e.target.value) } }))}>{(job.do === "spy" ? [0, 6, 7, 8, 9, 10] : [6, 7, 8, 9, 10]).map((i) => <option key={i} value={i}>{spotName(off, i)}</option>)}</select></label>
               {job.do === "man" && <label className="gp-check"><input type="checkbox" checked={!!job.press} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, press: e.target.checked || undefined }, at: e.target.checked ? { x: spots[job.on].x, y: 1.6 } : man.at }))} />Press him at the line</label>}
+              {job.do === "man" && <Pick1 legend="Which side he takes away" value={job.shade} options={[["in", "Inside"], [undefined, "His choice"], ["out", "Outside"]]} onPick={(shade) => h.set(changeDef(def, who, { job: { ...job, shade } }))} tip={job.shade ? `Harder to beat to the ${job.shade}side, easier the other way. Have help there.` : undefined} />}
             </div>
           )}
           {job.do === "zone" && (
             <div className="gp-form">
               <label>Width<span className="gp-range"><input type="range" min={4} max={40} value={job.w} onChange={(e) => size("w", Number(e.target.value), true)} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{job.w} yd</b></span></label>
               <label>Depth<span className="gp-range"><input type="range" min={4} max={30} value={job.h} onChange={(e) => size("h", Number(e.target.value), true)} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{job.h} yd</b></span></label>
+              <Pick1 legend="What he watches" value={job.eyes} options={[["qb", "The quarterback"], [undefined, "Both"], ["men", "The receivers"]]} onPick={(eyes) => h.set(changeDef(def, who, { job: { ...job, eyes } }))} tip={job.eyes === "qb" ? "Breaks on the throw sooner and leaves more room around him." : job.eyes === "men" ? "Stays tight on whoever comes through and sees the throw late." : undefined} />
             </div>
           )}
-          {job.do === "rush" && <div className="gp-form"><label className="gp-check"><input type="checkbox" checked={!!job.contain} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, contain: e.target.checked || undefined } }))} />Keeps the edge</label></div>}
+          {job.do === "rush" && <div className="gp-form"><label className="gp-check"><input type="checkbox" checked={!!job.contain} onChange={(e) => h.set(changeDef(def, who, { job: { ...job, contain: e.target.checked || undefined } }))} />Keeps the edge</label>
+            <Pick1 legend="His first move" value={job.move} options={[[undefined, "Whatever is open"], ["speed", "Speed, over the top"], ["power", "Power, underneath"], ["spin", "Spin"]]} onPick={(move) => h.set(changeDef(def, who, { job: { ...job, move } }))} />
+            <label>Waits before he comes<span className="gp-range"><input type="range" min={0} max={1.5} step={0.1} value={job.delay ?? 0} onChange={(e) => h.preview(changeDef(def, who, { job: { ...job, delay: Number(e.target.value) || undefined } }))} onPointerUp={h.drop} onKeyUp={h.drop} onBlur={h.drop} /><b>{(job.delay ?? 0).toFixed(1)} s</b></span></label></div>}
           <div className="gp-form"><label className="gp-check"><input type="checkbox" checked={!!man.show} onChange={(e) => h.set(changeDef(def, who, { show: e.target.checked ? { x: man.at.x, y: man.at.y > 8 ? 4 : man.at.y + 5 } : undefined }))} />Shows something else before the snap</label></div>
           {(job.do === "zone" || job.do === "rush") && <p className="gp-tip">Tap the field to move {job.do === "zone" ? "his zone" : "his rush"}, or drag it.</p>}
         </div>
@@ -590,6 +613,8 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
         <div className="gp-form">
           <label>Drawn against<select value={`${a.formation}|${a.personnel}`} onChange={(e) => { const [formation, personnel] = e.target.value.split("|"); h.set({ ...def, against: { formation, personnel, side: 1 } }); }}>{Object.entries(FORMATION_PERSONNEL).flatMap(([fm, ps]) => ps.map((p) => <option key={`${fm}${p}`} value={`${fm}|${p}`}>{fm}, {p}</option>))}</select></label>
           <p className="gp-tip">In a game your men move with the receivers they cover, whatever the offense shows.</p>
+          <Pick1 legend="What everybody plays first" value={def.keys} options={[["run", "Run first"], [undefined, "Read it"], ["pass", "Pass first"]]} onPick={(keys) => h.set({ ...def, keys })} tip={def.keys === "run" ? "Quicker to the ball on a run. Play action hurts more." : def.keys === "pass" ? "Hard to fool with play action. Late to a run." : undefined} />
+          <Pick1 legend="Tackling" value={def.tackle} options={[[undefined, "Wrap up"], ["strip", "Go for the ball"]]} onPick={(tackle) => h.set({ ...def, tackle })} tip={def.tackle ? "More fumbles, and more missed tackles." : undefined} />
           {picker("Front", as.front, DEF_FRONTS, (v) => v, (front) => rename({ front }))}
           {picker("Coverage", as.cover, DEF_COVERS, (v) => coverName({ cover: v, shell: as.shell }), (cover) => rename({ cover }))}
           {picker("Pressure", as.blitz, DEF_BLITZES, (v) => BLITZ_NAMES[v], (blitz) => rename({ blitz }))}

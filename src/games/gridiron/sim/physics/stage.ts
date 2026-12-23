@@ -107,7 +107,7 @@ export class Stage {
         best = { at: q, t };
       }
       return false;
-    });
+    }, undefined, this.ball.bend);
     return best;
   }
 
@@ -295,9 +295,9 @@ export class Stage {
   }
 
   /** Play until a second after the whistle, or the time limit. */
-  run(limit: number, tail = 1.6): PlayLog {
+  run(limit: number, tail: number | (() => number) = 1.6): PlayLog {
     const t0 = performance.now();
-    while (this.t < limit && !(this.whistleAt >= 0 && this.t > this.whistleAt + tail)) this.tick();
+    while (this.t < limit && !(this.whistleAt >= 0 && this.t > this.whistleAt + (typeof tail === "number" ? tail : tail()))) this.tick();
     this.stepMs = (performance.now() - t0) / Math.max(1, this.step);
     const size = frameSize(this.players.length);
     const data = new Float32Array(size * this.frames.length);

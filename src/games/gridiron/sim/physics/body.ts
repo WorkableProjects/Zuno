@@ -101,13 +101,18 @@ export const scaleOf = (b: Build) => (b.heightIn * INCH) / RIG_HEIGHT;
 /** How much thicker, given his mass in pads. */
 export const girthOf = (b: Build, mass: number) => clamp(Math.sqrt((mass / 100) * (1.85 / (scaleOf(b) * RIG_HEIGHT))), 0.85, 1.3);
 
+/** 0 for a lean man, 1 for the heaviest there are, by weight for height. */
+export const heftOf = (b: Pick<Build, "heightIn" | "weightLb">) => clamp(((b.weightLb * 703) / (b.heightIn * b.heightIn) - 27) / 15, 0, 1);
+
 export function partShapes(b: Build): ShapeSpec[] {
   const k = scaleOf(b);
   const girth = girthOf(b, b.weightLb * LB + PADS);
+  // The middle carries the extra weight of a heavy man, so he takes up the room he should in a pile.
+  const belly = 1 + 0.32 * heftOf(b);
   const cap = (half: number, radius: number, along: "x" | "y"): ShapeSpec => ({ kind: "capsule", half: half * k, radius: radius * girth * k, along });
   const foot: ShapeSpec = { kind: "box", half: [0.045 * k, 0.045 * k, 0.13 * k], round: 0.02 };
   return [
-    cap(0.06, 0.12, "x"), cap(0.05, 0.12, "x"),
+    cap(0.06, 0.12 * mix(1, belly, 0.4), "x"), cap(0.05, 0.12 * belly, "x"),
     { kind: "box", half: [0.2 * k * girth, 0.12 * k, 0.12 * k * girth], round: 0.05 },
     { kind: "sphere", radius: 0.15 },
     cap(0.08, 0.05, "x"), cap(0.13, 0.042, "x"), cap(0.08, 0.05, "x"), cap(0.13, 0.042, "x"),
@@ -160,6 +165,8 @@ export class PlayerBody {
   readonly mass: number;
   readonly k: number;
   readonly topSpeed: number;
+  private readonly heft: number;
+  private clock = 0;
   private joints: number[] = [];
   private shapes: ShapeSpec[] = [];
   private partMass: number[] = [];
@@ -171,6 +178,8 @@ export class PlayerBody {
   /** How much of the balance force is available, 0 to 1. */
   balance = 1;
   private wobble = 0;
+  /** How much of his movement is backward or sideways to the way he faces, 0 to 1. */
+  private crab = 0;
   private crouch = 0;
   down = false;
   downAt = -1;
@@ -205,6 +214,7 @@ export class PlayerBody {
     this.mass = build.weightLb * LB + PADS;
     this.topSpeed = (6.4 + build.speed * 3.3) * (build.fx?.topSpeed ?? 1); // 9.7 m/s is 10.6 yards a second
     this.yaw = yaw;
+    this.heft = heftOf(build);
     this.phase = (id * 0.37) % 1;
     const k = this.k;
     const shapes = (this.shapes = partShapes(build));
@@ -326,6 +336,7 @@ export class PlayerBody {
   private f(k: EffectKey) { return this.build.fx?.[k] ?? 1; }
 
   drive(intent: Intent, t: number) {
+    this.clock = t;
     const { w, k } = this;
     this.measure();
     // What other people did to him since the last step.
@@ -416,7 +427,9 @@ export class PlayerBody {
     const lean = acos(clamp(upP[1] * 0.6 + upC[1] * 0.4, -1, 1));
     const allowed = 0.75 + (intent.lean ?? 0) + crouch * 0.35;
     const pelvisY = this.part(P.pelvis)[1];
-    const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch) - 0.03;
+    // Up and down with every step, a little more for a heavy man, and lower when he is going backward or sliding along.
+    const bob = 0.016 * (1 + 0.6 * this.heft) * k * cos(4 * PI * this.phase) * smooth((speed - 1) / 3) * (1 - crouch);
+    const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch - 0.05 * this.crab) - 0.03 + bob;
     this.balance = clamp(1 - this.shock / this.stout(), 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - (0.27 * this.burden) / this.steady, 0, 1);
     this.wobble = this.balance < 0.35 ? this.wobble + DT : Math.max(0, this.wobble - 2 * DT);
     if (getting) this.balance = 0.35 + 0.65 * up;
@@ -614,19 +627,30 @@ export class PlayerBody {
     const out: Quat[] = new Array(PART_COUNT).fill(QI);
     const back = qInv(head);
     // Stride. The foot on the ground moves back exactly as fast as he moves forward, so it does not slide.
-    const cycle = (1.0 + 0.4 * speed) * k;
+    // Big men take shorter, quicker steps. Going backward or sideways everybody does.
+    const cycle = (1.0 + 0.4 * speed) * k * (1 - 0.1 * this.heft) * (1 - 0.24 * this.crab);
     const contact = Math.min((0.62 + 0.036 * speed) * k, cycle * 0.62);
     const duty = contact / cycle;
     this.phase = (this.phase + (speed / cycle) * DT) % 1;
     const moving = smooth((speed - 0.25) / 0.7);
     const go = speed > 0.2 ? norm(qRot(back, [this.comVel[0], 0, this.comVel[2]]), [0, 0, 1]) : ([0, 0, 1] as V3);
     const sway = sin(this.phase * 2 * PI);
+    const backing = clamp(-go[2], 0, 1) * moving;
+    const across = clamp(Math.abs(go[0]) - 0.45, 0, 0.55) / 0.55 * moving;
+    this.crab += (Math.max(backing, across) - this.crab) * Math.min(1, 9 * DT);
+    // Standing, nobody is a statue: he breathes and shifts from foot to foot.
+    const idle = (1 - moving) * (1 - 0.7 * crouch);
+    const breath = 0.022 * sin(this.clock * 2.1 + this.id * 1.7) * idle;
+    const shift = 0.035 * sin(this.clock * 0.75 + this.id * 2.3) * idle;
+    // Weight goes over the foot he is on. The heavier he is, the more it shows.
+    const rock = (0.02 + 0.05 * this.heft) * sway * moving * clamp(speed / 4, 0, 1) + shift;
 
-    const tilt = qMul(qAxis([1, 0, 0], pitch), qAxis([0, 0, 1], roll));
-    const twist = 0.13 * sway * moving;
+    pitch += 0.2 * backing;
+    const tilt = qMul(qAxis([1, 0, 0], pitch), qAxis([0, 0, 1], roll - rock));
+    const twist = (0.1 + 0.05 * clamp(speed / 8, 0, 1)) * sway * moving;
     out[P.pelvis] = qMul(tilt, qAxis([0, 1, 0], -twist));
     out[P.spine] = qMul(qAxis([1, 0, 0], pitch * 1.08), qAxis([0, 0, 1], roll * 0.9));
-    out[P.chest] = qMul(qMul(qAxis([1, 0, 0], pitch * 1.15), qAxis([0, 0, 1], roll * 0.8)), qAxis([0, 1, 0], twist * 1.3));
+    out[P.chest] = qMul(qMul(qAxis([1, 0, 0], pitch * 1.15 + breath), qAxis([0, 0, 1], roll * 0.8 + rock * 0.7)), qAxis([0, 1, 0], twist * 1.7));
     // Eyes stay level, on what he is watching. The shoulders come round a little to help the neck.
     this.watch(intent.look, head);
     if (!intent.handL && !intent.handR) out[P.chest] = qMul(qAxis([0, 1, 0], this.gaze[0] * 0.2), out[P.chest]);
@@ -663,14 +687,16 @@ export class PlayerBody {
         high = 0.1 * (1 - q) + up * sin(PI * Math.min(1, q * 1.08)) * (1 - 0.3 * q);
         toe = mix(0.75, -0.12, smooth(q * 1.4));
       }
-      reach *= moving;
-      high *= moving;
+      reach *= moving * (1 - 0.12 * this.crab);
+      high *= moving * (1 - 0.35 * backing);
       if (this.tookOff >= 0 && intent.tuck) {
         // Over the top: lead leg out in front, the other heel up behind.
         reach = (s > 0 ? 0.5 : -0.25) * k;
         high = 0.48;
       }
       toe *= moving;
+      // Backpedalling he is up on his toes.
+      toe = mix(toe, 0.38, backing);
       let bias = 0;
       let go2 = 0;
       if (intent.kick !== undefined) {
@@ -700,7 +726,7 @@ export class PlayerBody {
         toe = s > 0 ? 0 : 0.7 * smooth((q - 0.45) / 0.3);
         go2 = 1;
       }
-      const wide = (0.11 + 0.1 * crouch) * (1 - 0.35 * moving * (1 - crouch)) * k * s;
+      const wide = (0.11 + 0.035 * this.heft + 0.05 * this.crab + 0.1 * crouch) * (1 - 0.35 * moving * (1 - crouch) * (1 - this.crab)) * k * s;
       const stagger = (1 - moving) * 0.1 * s * k;
       const target: V3 = [wide + bias + (intent.kick !== undefined || go2 ? 0 : go[0] * reach), -pelvisY + 0.09 * k + high * k, (intent.kick !== undefined || go2 ? reach : go[2] * reach) + (intent.kick !== undefined || go2 ? 0 : stagger)];
       const { mid, end } = twoBone(hip, target, THIGH * k, SHIN * k, [0.12 * s, 0.1, 1]);
@@ -739,8 +765,9 @@ export class PlayerBody {
         flex = perp(d, d2);
       } else {
         const style = intent.arms ?? "run";
-        let swing = -s * sway * Math.min(1, 0.3 + 0.075 * speed) * moving;
-        let bend = mix(0.45, 1.65, moving);
+        let swing = -s * sway * Math.min(1.12, 0.3 + 0.09 * speed) * moving * (1 - 0.45 * this.crab);
+        // The elbow opens as the arm goes back and closes as it comes up.
+        let bend = mix(0.45, 1.62 + 0.28 * -s * sway, moving);
         // Off balance, the arms come out to save him.
         let out1 = 0.2 + 0.6 * (1 - this.balance);
         let inward = 0;

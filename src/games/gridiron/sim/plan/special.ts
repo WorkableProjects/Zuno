@@ -17,9 +17,9 @@ export type SpecialJob =
   /** Kneels and puts the ball down. */
   | { do: "hold" }
   /** Blocks until the ball is gone, then runs down his lane. */
-  | { do: "protect"; lane?: number }
+  | { do: "protect"; lane?: number; /** Lets his man go and leaves before the ball is kicked. */ early?: boolean }
   /** Goes the moment he may: through these points, then to the ball, `lane` yards to one side of it until he is close. */
-  | { do: "cover"; lane?: number; pts?: Pt[] }
+  | { do: "cover"; lane?: number; pts?: Pt[]; /** Stays in his lane so nothing gets outside him. */ contain?: boolean }
   /** Comes after the kick through this spot. */
   | { do: "rush"; lane: Pt }
   /** Stays on one man of the kicking team, by index. */
@@ -39,7 +39,14 @@ export type SpecialDo = SpecialJob["do"];
 export interface SpecialMan { at: Pt; job: SpecialJob }
 export type Boot = "deep" | "high" | "corner" | "short" | "squib" | "onside";
 /** Where the kick goes: how, and to which side (0 is wherever the kicker likes). */
-export interface Aim { kind: Boot; way: -1 | 0 | 1 }
+export interface Aim {
+  kind: Boot;
+  way: -1 | 0 | 1;
+  /** Drawn by hand: where it comes down (yards from the middle of the field and past the ball), the angle it leaves at in degrees, and how it bends, -1 left to 1 right. */
+  to?: Pt;
+  loft?: number;
+  curve?: number;
+}
 /** Never kicked at all. The ball is snapped to `snapTo`, who may give it to someone, and then it is run or thrown. */
 export interface Fake { snapTo: number; passer: number | null; reads: number[]; give?: { to: number; at: number; kind: "handoff" | "pitch" } }
 /** Something between the returner and another man: a real reverse, a pretend one, or a toss across the field. */
@@ -58,6 +65,8 @@ export interface SpecialPlan {
   aim?: Aim;
   fake?: Fake;
   swap?: Swap;
+  /** What the returner does under pressure. Left out, he decides. */
+  field?: "fair" | "run";
 }
 
 const cent = (v: number) => Math.round(v * 100) / 100;
@@ -192,7 +201,7 @@ export function flipSpecial(p: SpecialPlan): SpecialPlan {
   const players = p.players.map((x, i): SpecialMan => (fixed(i) ? { at: x.at, job: turn(x.job) } : { at: m(p.players[from[i]].at), job: turn(p.players[from[i]].job) }));
   const id = (i: number) => from[i];
   return {
-    ...p, players, ...(p.aim ? { aim: { ...p.aim, way: (-p.aim.way || 0) as Aim["way"] } } : {}),
+    ...p, players, ...(p.aim ? { aim: { ...p.aim, way: (-p.aim.way || 0) as Aim["way"], ...(p.aim.to ? { to: { x: -p.aim.to.x || 0, y: p.aim.to.y } } : {}), ...(p.aim.curve ? { curve: -p.aim.curve } : {}) } } : {}),
     ...(p.fake ? { fake: { ...p.fake, snapTo: id(p.fake.snapTo), passer: p.fake.passer === null ? null : id(p.fake.passer), reads: p.fake.reads.map(id), ...(p.fake.give ? { give: { ...p.fake.give, to: id(p.fake.give.to) } } : {}) } } : {}),
   };
 }
@@ -283,7 +292,7 @@ export const manMark = (p: Pick<SpecialPlan, "use">, i: number): string => (p.us
 export function jobWords(p: SpecialPlan, i: number): string {
   const j = p.players[i].job;
   switch (j.do) {
-    case "kick": return p.fake ? "Pretends to kick" : { deep: "Kicks it deep", high: "Kicks it high and short", corner: "Aims for the corner", short: "Lands it short of the goal line", squib: "Kicks it low", onside: "Kicks it ten yards" }[p.aim?.kind ?? "deep"];
+    case "kick": return p.fake ? "Pretends to kick" : p.aim?.to ? "Puts it where it is drawn" : { deep: "Kicks it deep", high: "Kicks it high and short", corner: "Aims for the corner", short: "Lands it short of the goal line", squib: "Kicks it low", onside: "Kicks it ten yards" }[p.aim?.kind ?? "deep"];
     case "hold": return "Holds";
     case "protect": return p.fake || placed(p.use) ? "Blocks" : "Blocks, then covers";
     case "cover": return "Covers the kick";
