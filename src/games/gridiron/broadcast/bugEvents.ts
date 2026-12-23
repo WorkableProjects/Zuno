@@ -1,4 +1,5 @@
 /** What the scorebug does when a play ends: which event, how big, and the facts on it. Pure. */
+import { shortName } from "../gmPlayers";
 import type { PlayRecord } from "../gmEngine";
 import { clockText } from "../gmEngine";
 import type { Seen } from "./bugState";
@@ -114,7 +115,7 @@ function flagEvent(pen: NonNullable<PlayRecord["spec"]["outcome"]["penalty"]>, s
   const open = to.phase === "play" && !to.periodOver;
   return {
     kind: "flag", size: "takeover", ms: 4600, side, title: "Flag on the play",
-    how: `${pen.name}, ${v.teams[side].name}`,
+    how: `${pen.name}${pen.by !== undefined && v.players[pen.by] ? `, ${shortName(v.players[pen.by])}` : ""}, ${v.teams[side].name}`,
     detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (kick ? " from the spot" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
   };
 }

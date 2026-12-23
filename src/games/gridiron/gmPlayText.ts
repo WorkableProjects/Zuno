@@ -12,7 +12,7 @@ export function dirWord(off: Pick<OffCall, "gap" | "side">): string {
 const depthWord = (air: number) => (air >= 16 ? "deep" : air >= 8 ? "over the middle" : air <= 0 ? "behind the line" : "short");
 
 const MOVE_WORDS: Partial<Record<MoveName, string>> = {
-  juke: " after a juke", spin: " after a spin move", stiffarm: " behind a stiff-arm", hurdle: ", hurdling a tackler", truck: ", running through a tackler",
+  juke: " after a juke", spin: " after a spin move", stiffarm: " behind a stiff-arm", hurdle: ", hurdling a tackler", truck: ", running through a tackler", bighit: ", stopped by a huge hit", gangtackle: ", gang tackled", laststand: ", caught by the last man",
   hesitate: " after a hesitation move", dive: " on a dive", reach: ", reaching the ball out", slide: " and a slide", stepout: " and out of bounds",
   pumpfake: " after a pump fake",
   divecatch: " on a diving catch", jumpcatch: " on a leaping catch", toetap: " on a toe-tap catch",
