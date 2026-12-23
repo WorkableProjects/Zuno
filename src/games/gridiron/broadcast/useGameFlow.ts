@@ -33,7 +33,10 @@ import { getDefensivePlays, getOffensivePlays, getSpecialPlays, offCallFor } fro
 import { buildNextScript } from "../gmPlayScript";
 import type { QbOrders } from "../sim/brain/pocket";
 import { CALLOUT } from "../sim/log/script";
-import { chime, sting, whistle, whoosh } from "../gmSfx";
+import { chime, whistle, whoosh } from "../gmSfx";
+import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
+import { RIDE } from "../field3d/scenePlan";
+import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
@@ -327,6 +330,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setFlagUp(false);
     setMoved(null);
     air.clear();
+    if (live && p.film && speed < 4 && !p.r.spec.special) breakHuddle();
     setRec(p.r);
     setScript(p.s);
     if (p.film) setReel({ film: p.film, of: p.r });
@@ -468,7 +472,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       put(halftime(show, v, s, level, scores, film, trackOf).filter((i) => !solid || !isSegment(i.payload) || i.payload.kind !== "replay" || reels.current.has(i.payload.rec)));
     } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level, g.rules));
     else put(quarterBreak(show, v, { ...next, score: s.score }, due - 1, level, scores));
-    if (level !== "off") sting(theme.sting, 0.8);
+    if (level !== "off") signature(theme.sting, theme.net, 0.8);
     whistle(0.6);
     setAnnounce(due === 3 ? "Halftime." : due > 4 ? "Overtime." : `End of the ${due - 1 === 1 ? "first" : "third"} quarter.`);
   };
@@ -501,7 +505,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       opened.current = true;
       const items = pregame(show, viewRef.current, settings.level);
       if (items.length) {
-        sting(theme.sting);
+        signature(theme.sting, theme.net);
         put([...items, ...kickoffCard(show, g.openingKick === 0 ? 1 : 0, settings.level)]);
         return;
       }
@@ -613,7 +617,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     }
     put(items);
     if (events[0]?.size === "takeover") {
-      sting(theme.sting);
+      signature(theme.sting, theme.net);
       whoosh();
     } else if (events[0]?.size === "panel") whoosh(0.3);
   };
@@ -892,6 +896,41 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     }
     setAnnounce("Back to the live game.");
   };
+
+  // What a stoppage and a replay sound like, timed with the picture. They stop with it.
+  const onNow = air.active;
+  useEffect(() => {
+    const d = onNow && isSegment(onNow.payload) ? onNow.payload : null;
+    if (!d || frozenGame) return;
+    const ids: number[] = [];
+    const at = (ms: number, f: () => void) => ids.push(window.setTimeout(f, Math.max(0, ms)));
+    if (d.kind === "moment") {
+      if (d.scene.kind === "flag") micOn();
+      else {
+        const ride = d.scene.ride ?? "walk";
+        const r = RIDE[ride];
+        if (ride !== "walk") {
+          at(r.come * 1000 - 900, () => { engine(r.stop - r.come + 1.4, ride === "ambulance"); if (ride === "ambulance") siren(2.7); });
+          at(r.off * 1000, () => engine(2.6, ride === "ambulance"));
+        }
+        at(r.off * 1000 - 200, () => applause());
+      }
+    } else if (d.kind === "replay") {
+      const slow = d.pace.find((p) => p.rate < 0.5);
+      if (slow) { at(clockAt(d.pace, slow.from) - 120, slowDown); at(clockAt(d.pace, slow.to), speedUp); }
+      for (const f of d.stats) at(clockAt(d.pace, f.at), () => tile(theme.net));
+    }
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [onNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The home stand before a third down it wants, and the organ now and then in the quiet.
+  const askKey = `${seen.quarter}:${seen.clock}:${seen.down}:${seen.ballOn}`;
+  useEffect(() => {
+    if (seen.phase !== "play" || seen.periodOver || replaying || sim || frozenGame || speed >= 4 || g.neutral) return;
+    if (status !== "await" && status !== "idle") return;
+    const roll = hashSeed(g.seed, "stand", askKey) % 100;
+    if (seen.poss === 1 && seen.down === 3 && roll < 70) stompClap(roll < 30 ? 4 : 3);
+    else if (seen.down === 1 && roll < 7) organ(roll % 3);
+  }, [askKey, status === "await"]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A replay the director called for. The live field comes back when it ends or is skipped.
   const autoId = auto && air.active ? air.active.id : 0;
