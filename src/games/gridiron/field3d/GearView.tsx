@@ -1,6 +1,7 @@
 /** One player on a turntable, in the uniform and gear he will wear on Sunday: the same model as the field. */
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Wear } from "../gmGear";
 import { writePose } from "./ceremonyPlan";
 import { loadModels } from "./film";
@@ -32,8 +33,12 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.15;
     const scene = new THREE.Scene();
+    const pm = new THREE.PMREMGenerator(r);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.5;
+    pm.dispose();
     const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
-    scene.add(new THREE.HemisphereLight("#EAF2FF", "#39443C", 1.7));
+    scene.add(new THREE.HemisphereLight("#EAF2FF", "#39443C", 1));
     const key = new THREE.DirectionalLight("#FFF4E0", 3);
     key.position.set(2.4, 4, 3.4);
     const rim = new THREE.DirectionalLight("#CFE0FF", 2.2);
@@ -57,7 +62,7 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
       rebuild.current = () => {
         const p = now.current;
         if (view) { scene.remove(view.group); view.dispose(); }
-        view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team.colors, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}`, p.wear);
+        view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}`, p.wear);
         scene.add(view.group);
       };
       rebuild.current();

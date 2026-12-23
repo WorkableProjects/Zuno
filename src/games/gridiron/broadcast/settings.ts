@@ -16,9 +16,11 @@ export interface BroadcastSettings {
   /** Whether the coach is asked about these, or the staff takes care of them. */
   callKicks: boolean;
   callFlags: boolean;
+  /** Rings and badges for players with abilities. */
+  stars: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -33,6 +35,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       quality: v?.quality === "high" || v?.quality === "medium" || v?.quality === "low" ? v.quality : "auto",
       callKicks: v?.callKicks !== false,
       callFlags: v?.callFlags !== false,
+      stars: v?.stars !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

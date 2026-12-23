@@ -12,6 +12,7 @@ import type { PlayRoom } from "./sim/client";
 import { toScript } from "./sim/log/script";
 import type { PlayPlan } from "./sim/plan/types";
 import type { Played } from "./sim/play/run";
+import { starOf } from "./gmStars";
 import { wearOf } from "./gmGear";
 import type { Film } from "./field3d/film";
 
@@ -110,6 +111,8 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!wanted()) return null;
   if (!ready) return plain();
   const { snap, played } = ready;
+  // As it stood when the ball was snapped: a takeover earned on this play shows from the next one.
+  const burning = hot(g);
   const spec = ready.look.spec;
   const rec = resolve(g, { ...decided(spec, input), forced: played.result }, play);
   if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
@@ -126,7 +129,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
     rec, played, heat: warm(g, rec, played),
-    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => wearOf(g.players[p.id], g.weather === "Snow")), key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

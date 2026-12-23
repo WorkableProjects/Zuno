@@ -6,7 +6,8 @@ import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import type { PlayLog, PlayLogEvent } from "../sim/log/playlog";
 import { Mesher, tone, type Rgb } from "./mesher";
-import { FIELD, readable, rng, type Quality, type StadiumTeam } from "./look";
+import { FIELD, rng, type Quality, type StadiumTeam } from "./look";
+import { kitsFor } from "./kit";
 import { figureMaterials, Figures, GEAR } from "./sidelineBody";
 import type { Weather } from "./weather";
 
@@ -64,10 +65,12 @@ export function sidelineCast(home: StadiumTeam, away: StadiumTeam, seed: number)
     out.push({ role, side, hx: x, hd: d, turn, x, d, face: 0, size: 1, seed: r(), n, stride: 0, top: "#22262A", legs: "#22262A", head: "#22262A", trim: "#E6E8E3", skin: SKINS[Math.floor(r() * SKINS.length)], ...look });
   };
   const y = (yards: number) => yards * YARD;
+  const kits = kitsFor(home, away);
   [home, away].forEach((t, i) => {
     const side = i as 0 | 1;
     const [one, two] = t.colors;
-    const kit = side ? { top: "#E6E8E3", legs: one, head: one, trim: one } : { top: one, legs: readable(one, "#D9DBD5"), head: one, trim: readable(one, two) };
+    const worn = kits[side];
+    const kit = { top: worn.jersey, legs: worn.pants, head: worn.helmet, trim: worn.stripe };
     const player = (role: Role, x: number, d: number, turn?: number) => add(role, side, x, d, { ...kit, size: 1.02 + r() * 0.11 }, turn);
     // Watching from the front, spread along the box with gaps to walk through.
     for (let k = 0; k < 16; k++) player("line", y(36 + k * 3.15 + r() * 2), 2.3 + r() * 1.5);

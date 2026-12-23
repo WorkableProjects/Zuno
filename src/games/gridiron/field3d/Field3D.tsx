@@ -5,7 +5,7 @@ import type { PlayLogEvent } from "../sim/log/playlog";
 import { YARD } from "../sim/physics/units";
 import { sidelineNews, type News } from "./sideline";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
-import { kitOf } from "./kit";
+import { kitsFor } from "./kit";
 import type { StadiumTeam, TimeOfDay, Quality } from "./look";
 import type { Holiday } from "./traditionArt";
 import { ornamentArt, type Ornament } from "./holiday";
@@ -45,6 +45,8 @@ export interface Field3DProps {
   situation: Omit<Situation, "color"> | null;
   offense: 0 | 1;
   marks?: Mark[];
+  /** Rings and badges for players with abilities. On unless told otherwise. */
+  stars?: boolean;
   /** Pixels covered by the scorebug. */
   covered?: number;
   /** Minutes of football played, for wear and settling snow. */
@@ -105,8 +107,9 @@ export function Field3D(p: Field3DProps) {
     if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
     loadModels().then(([man, ball]) => {
       if (gone) return;
-      const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...kitOf(o.home.colors, false), crest: o.home }, { ...kitOf(o.away.colors, true), crest: o.away }];
-      const keys: [string, string] = [`h${o.home.id}`, `a${o.away.id}`];
+      const worn = kitsFor(o.home, o.away);
+      const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...worn[0], crest: o.home }, { ...worn[1], crest: o.away }];
+      const keys: [string, string] = [`h${o.home.id}`, `${worn[1].away ? "a" : "h"}${o.away.id}`];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);
@@ -164,6 +167,8 @@ export function Field3D(p: Field3DProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, p.show?.key]);
 
+  useEffect(() => player.current?.showStars(p.stars !== false), [ready, p.stars]);
+
   const frame = (dt: number) => {
     const s = stage.current;
     const f = player.current;
@@ -185,7 +190,7 @@ export function Field3D(p: Field3DProps) {
           const e = ev[r.fired++];
           if (e.kind === "snap" || e.kind === "kick") s.fadeMarks();
           if (e.kind === "snap" || e.kind === "kick") snapX.current = f.ballAt.x;
-          const kicking = ["punt", "kickoff"].includes(f.film.plan?.id ?? "");
+          const kicking = /^(Punt|Kickoff)$/.test(f.film.plan?.formation ?? "") && !f.film.plan?.trick;
           const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
           if (news) s.stadium.sidelines.react(news);
           if (e.kind === "touchdown" && e.who !== undefined) ceremony.current?.celebrate(f.film.sides[e.who < 11 ? 0 : 1]);

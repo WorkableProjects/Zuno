@@ -1,0 +1,73 @@
+/** Dev only: men side by side, to compare uniforms and builds. */
+import { useEffect, useRef } from "react";
+import type { Root } from "react-dom/client";
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { writePose } from "../../field3d/ceremonyPlan";
+import { loadModels } from "../../field3d/film";
+import { kitOf } from "../../field3d/kit";
+import { PlayerView } from "../../field3d/playerView";
+import { AbilityMarks } from "../../field3d/abilityMarks";
+import { BADGES } from "../../gmStars";
+import { wearFor } from "../../field3d/gear3d";
+import { generateLeague } from "../../gmLeague";
+import { PART_COUNT, scaleOf } from "../../sim/physics/body";
+
+const TEAMS = generateLeague(1).teams;
+const MEN = [[70, 178, 21], [71, 195, 24], [70, 225, 28], [75, 220, 9], [77, 250, 88], [74, 245, 54], [76, 275, 95], [78, 315, 74], [76, 345, 99]] as const;
+export async function wardrobe(root: Root, q: URLSearchParams) {
+  const [model] = await loadModels();
+  const bodies = q.get("wardrobe") === "bodies";
+  const away = q.get("wardrobe") === "away";
+  const from = Number(q.get("from") ?? 0), n = bodies ? MEN.length : Number(q.get("n") ?? 8), turn = Number(q.get("turn") ?? 0.5);
+  function Row() {
+    const ref = useRef<HTMLCanvasElement>(null);
+    useEffect(() => {
+      const r = new THREE.WebGLRenderer({ canvas: ref.current!, antialias: true, preserveDrawingBuffer: true });
+      r.setSize(innerWidth, innerHeight, false);
+      r.toneMapping = THREE.ACESFilmicToneMapping;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#3f6f47");
+      scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.5;
+      const sun = new THREE.DirectionalLight("#fff4e0", 3);
+      sun.position.set(3, 5, 6);
+      scene.add(sun, new THREE.HemisphereLight("#eaf2ff", "#39443c", 0.8));
+      const rings = new AbilityMarks();
+      scene.add(rings.group);
+      for (let i = 0; i < n; i++) {
+        const [heightIn, weightLb, num] = bodies ? MEN[i] : [74, 218, 10 + ((from + i) * 7) % 80];
+        const team = TEAMS[bodies ? 3 : (from + i) % 32];
+        const info = { team: 0 as const, num, heightIn, weightLb };
+        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}`, { ...wearFor(info), name: team.name });
+        const d = new Float32Array(PART_COUNT * 7 + 7);
+        writePose(d, { x: 0, z: 0, yaw: 0, pose: "stand", t: 1 }, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }));
+        d.set([6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
+        v.pose(d, d, 0, 0);
+        const spin = new THREE.Group();
+        spin.add(v.group);
+        // Bones are placed in the world by hand, so the camera goes round each man instead.
+        scene.add(spin);
+        v.group.visible = false;
+        const w = innerWidth / n;
+        const cam = new THREE.PerspectiveCamera(26, w / innerHeight, 0.1, 30);
+        cam.position.set(Math.cos(turn) * (bodies ? 6 : 4.9), bodies ? 2.6 : 1.15, Math.sin(turn) * (bodies ? 6 : 4.9));
+        cam.lookAt(0, bodies ? 1.15 : 0.98, 0);
+        if (i === 0) r.autoClear = false;
+        r.setScissorTest(true);
+        r.setViewport(i * w, 0, w, innerHeight);
+        r.setScissor(i * w, 0, w, innerHeight);
+        v.group.visible = true;
+        rings.set([{ badge: BADGES[i % BADGES.length], level: ((i % 3) + 1) as 1, name: "" }]);
+        rings.update(() => v.place(), -1, 0, 3.3 + i);
+        rings.group.visible = bodies;
+        r.render(scene, cam);
+        v.group.visible = false;
+      }
+      window.__ready = true;
+      document.title = "drawn";
+    }, []);
+    return <canvas ref={ref} style={{ width: "100vw", height: "100vh", display: "block" }} />;
+  }
+  root.render(<Row />);
+}
