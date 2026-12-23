@@ -198,7 +198,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   float mow = clamp(sin(p.x * .6283185) / (f.x * .7 + .035), -1., 1.) * clamp(2.2 - f.x * .8, 0., 1.);
   if (uState.z > .5) mow = mix(mow, mow * clamp(sin(p.y * 3.14159 / 5.3333) / (f.y * .7 + .035), -1., 1.), .999);
   // Mown grass looks lighter when it leans away from you, so the stripes swap as the camera goes round.
-  mow *= .12 + .06 * abs(view.x);
+  mow *= .17 + .09 * abs(view.x);
   vec3 grass = uGreen * (.42 + .58 * blades) * (1. + mow * inside) * (.88 + .24 * n1.r) * (.94 + .12 * n2.g);
   grass = mix(grass, grass * vec3(1.16, 1.04, .82), .35 * n1.g);
   grass *= mix(.86, 1., inside);

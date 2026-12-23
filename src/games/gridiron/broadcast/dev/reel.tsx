@@ -24,7 +24,7 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
   const room = new PlayRoom();
   let prev: Options["prev"] = null;
   let hit: Snap | null = null;
-  for (let i = 0; i < 70 && g.phase !== "final"; i++) {
+  for (let i = 0; i < 45 && g.phase !== "final"; i++) {
     const r = await physicsPlay(g, {}, undefined, { room, week: 3, prev });
     if (!r?.rec) continue;
     prev = r.script ? { spec: r.rec.spec, script: r.script } : null;

@@ -172,7 +172,7 @@ void main() {
   c = mix(c, mean, far * .82);
   c *= uLight * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
   float slot = floor(uTime * 9.);
-  float pop = step(.99985 - .0009 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
+  float pop = step(.9996 - .0016 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
   c += vec3(2.2, 2.4, 2.8) * pop * smoothstep(.3, .0, length((q - vec2(.5, .55)) * vec2(.56, 1.75)));
   gl_FragColor = vec4(c, al);
   #include <tonemapping_fragment>
@@ -214,7 +214,8 @@ export class Crowd {
           const count = Math.max(1, Math.round(long / SEAT));
           // Seats tucked under the deck above get less light, and so does the back of the house.
           const under = name === "lower" ? smooth(plan.lower - 9, plan.lower, row) * 0.5 : name === "club" ? smooth(0, plan.club, row) * 0.45 : 0;
-          const shade = (1 - under) * (1 - level * 0.07) * (0.94 + 0.12 * r());
+          // Every deck is brightest at the rail and falls away toward its back wall; sections differ a little.
+          const shade = (1 - under) * (1.12 - 0.34 * ((row - first) / Math.max(1, rows - first))) * (0.93 + 0.14 * (((i * 7919) % 13) / 13)) * (1 - level * 0.07) * (0.94 + 0.12 * r());
           const visitors = name === "upper" ? false : p.nx > 0.35 && p.nz > 0.35 && p.nx < 0.95;
           strips.push({ k: r(), go: () => {
             put.push([(x[0] + y[0]) / 2, h, (x[2] + y[2]) / 2, 1]);

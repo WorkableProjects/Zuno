@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import type { Shot } from "./cameras";
 import { clamp, FIELD, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
+import { Contacts, Finish, sunWalls } from "./finish";
 import { Stadium, SUN } from "./stadium";
 import { Marks, type Mark, type Where } from "./marks";
 import { Turf, type Situation } from "./turf";
@@ -23,9 +24,9 @@ export interface StageOptions {
 }
 
 /** What automatic quality moves through, best first. */
-export const STEPS: Array<{ quality: Quality; ratio: number; shadow: number }> = [
-  { quality: "high", ratio: 2, shadow: 2048 }, { quality: "high", ratio: 1.5, shadow: 2048 }, { quality: "medium", ratio: 1.25, shadow: 1536 },
-  { quality: "medium", ratio: 1, shadow: 1024 }, { quality: "low", ratio: 1, shadow: 1024 }, { quality: "low", ratio: 0.75, shadow: 512 },
+export const STEPS: Array<{ quality: Quality; ratio: number; shadow: number; /** Samples for smooth edges in the finished picture; left out, the picture goes straight to the screen. */ finish?: number }> = [
+  { quality: "high", ratio: 2, shadow: 2048, finish: 4 }, { quality: "high", ratio: 1.5, shadow: 2048, finish: 4 }, { quality: "medium", ratio: 1.25, shadow: 1536, finish: 4 },
+  { quality: "medium", ratio: 1, shadow: 1024, finish: 2 }, { quality: "low", ratio: 1, shadow: 1024 }, { quality: "low", ratio: 0.75, shadow: 512 },
 ];
 const FIXED: Record<Quality, number> = { high: 0, medium: 2, low: 4 };
 
@@ -76,6 +77,9 @@ export class FieldStage {
   private falling = new Falling();
   readonly atmosphere = new Atmosphere();
   private marks = new Marks();
+  private finish = new Finish();
+  private contacts = new Contacts();
+  private walls: THREE.Group | null = null;
   private situation: Situation | null = null;
   private hemi = new THREE.HemisphereLight();
   private key = new THREE.DirectionalLight();
@@ -114,7 +118,7 @@ export class FieldStage {
     this.key.shadow.intensity = 0.8;
     this.key.shadow.normalBias = 0.03;
     this.key.shadow.bias = -0.0003;
-    this.scene.add(this.hemi, this.key, this.key.target, this.fill, this.rimLight, this.falling.mesh, this.atmosphere.group, this.marks.mesh);
+    this.scene.add(this.hemi, this.key, this.key.target, this.fill, this.rimLight, this.falling.mesh, this.atmosphere.group, this.marks.mesh, this.contacts.mesh);
     canvas.addEventListener("webglcontextlost", this.lose);
     canvas.addEventListener("webglcontextrestored", this.restore);
     this.build();
@@ -191,6 +195,7 @@ export class FieldStage {
   }
   /** Lets the weather act on the men: breath, spray and tracks in the snow. */
   live(where: Where, count: number, dt: number) {
+    this.contacts.set(where, count);
     this.atmosphere.people(where, count, dt, (x, z, k) => this.turf.track(x, z, k));
   }
   /** The ball is snapped: marks fade away. */
@@ -239,14 +244,14 @@ export class FieldStage {
       this.hemi.color.set(soft ? "#D5DDE2" : "#BBD6EF");
       this.hemi.groundColor.set("#878A76");
       this.hemi.intensity = 1.35 + soft * 1.5;
-      set(this.key, "#FFEFD0", 4.7 * (1 - soft * 0.78));
+      set(this.key, "#FFEBC4", 5.6 * (1 - soft * 0.78));
       set(this.fill, "#CFE2F5", 0.35);
-      set(this.rimLight, "#FFFFFF", 0.25);
+      set(this.rimLight, "#FFFFFF", 0.5);
     } else if (t === "dusk") {
       this.hemi.color.set("#8E9BC4");
       this.hemi.groundColor.set("#6E5E4C");
       this.hemi.intensity = 1.25;
-      set(this.key, "#FFC58C", 3 * (1 - soft * 0.6));
+      set(this.key, "#FFB676", 4.1 * (1 - soft * 0.6));
       set(this.fill, "#C8D8FF", 1.2);
       set(this.rimLight, "#E6EEFF", 0.9);
     } else {
@@ -255,12 +260,25 @@ export class FieldStage {
       this.hemi.intensity = 0.7;
       set(this.key, "#F8FAFF", 2.5);
       set(this.fill, "#DCE7FF", 1.05);
-      set(this.rimLight, "#E9F0FF", 0.95);
+      set(this.rimLight, "#E9F0FF", 1.7);
     }
+    // The stands shade the field while the sun is out, longer as it goes down.
+    if (this.walls) this.remove(this.walls);
+    this.walls = null;
+    if (!dome && t !== "night" && soft < 0.5) this.scene.add((this.walls = sunWalls(FIELD.long, FIELD.wide, (t === "day" ? 47 : 27) + ((this.o.seed ?? this.o.home.id ?? 0) % 5) * 2)));
+    const { grade } = this.finish;
+    const under = !dome && t !== "night" && soft < 0.5;
+    grade.glow = dome ? 0.45 : { day: 0.3, dusk: 0.6, night: 0.7 }[t];
+    grade.contrast = soft ? 0.1 : { day: 0.24, dusk: 0.22, night: 0.2 }[t];
+    grade.vibrance = soft ? 0.05 : 0.16;
+    grade.corners = t === "night" || dome ? 0.36 : 0.24;
+    grade.low.setRGB(...(dome ? [0, 0.002, 0.008] : { day: [0.002, 0.004, 0.012], dusk: [0.016, 0.004, 0.02], night: [0, 0.004, 0.02] }[t]) as [number, number, number], THREE.LinearSRGBColorSpace);
+    grade.high.setRGB(...(dome ? [0.004, 0.004, 0] : { day: [0.02, 0.012, -0.008], dusk: [0.045, 0.016, -0.02], night: [0.002, 0.006, 0.012] }[t]) as [number, number, number], THREE.LinearSRGBColorSpace);
+    this.key.shadow.intensity = under ? 0.86 : 0.8;
     // Banks of lights on the other sides of the ground.
     this.fill.position.set(-0.62, 0.62, 0.5).multiplyScalar(100);
     this.rimLight.position.set(-0.3, 0.6, -0.78).multiplyScalar(100);
-    this.renderer.toneMappingExposure = dome ? 0.98 : { day: 0.92, dusk: 1.05, night: 1.02 }[t];
+    this.renderer.toneMappingExposure = dome ? 1.04 : { day: 1.08, dusk: 1.14, night: 1.08 }[t];
     this.stadium.set(t, w);
     this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
     this.falling.set(w, t);
@@ -383,7 +401,9 @@ export class FieldStage {
     this.marks.update(dt, this.situation?.dir ?? 1);
     this.falling.update(dt, cam, this.renderer.domElement.height);
     this.shadows(cam);
-    this.renderer.render(this.scene, cam);
+    const { finish } = STEPS[this.pace.step];
+    if (finish) this.finish.render(this.renderer, this.scene, cam, finish);
+    else this.renderer.render(this.scene, cam);
   }
 
   /** Fits the shadow area to what is in view: small and sharp close up, wide from the top row. */
@@ -417,6 +437,8 @@ export class FieldStage {
     this.scene.remove(this.falling.mesh, this.atmosphere.group, this.marks.mesh);
     this.atmosphere.dispose();
     this.marks.dispose();
+    this.finish.dispose();
+    this.contacts.dispose();
     this.falling.dispose();
     this.remove(...this.scene.children.filter((c) => !(c as THREE.Light).isLight));
     this.key.shadow.dispose();
