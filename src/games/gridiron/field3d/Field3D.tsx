@@ -3,6 +3,7 @@ import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
 import type { PlayScript } from "../gmTypes";
 import type { PlayLogEvent } from "../sim/log/playlog";
+import { rateAt, type Pace } from "../gmTracking";
 import { YARD } from "../sim/physics/units";
 import { sidelineNews, type News } from "./sideline";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
@@ -26,6 +27,10 @@ export interface Field3DProps {
   timeOfDay: TimeOfDay;
   quality: Quality | "auto";
   speed: number;
+  /** Speed by the part of the play, for replays. Takes the place of `speed`. */
+  pace?: Pace[];
+  /** Field tracking drawn over the play. */
+  tracking?: boolean;
   paused: boolean;
   camera: FilmCamera;
   preset?: Preset;
@@ -121,8 +126,10 @@ export function Field3D(p: Field3DProps) {
     }, () => !gone && props.current.onLost?.(run.current.t));
     let last = performance.now();
     s.renderer.setAnimationLoop((now) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
+      // A replay is timed with the words over it, so a slow device drops pictures rather than falling behind.
+      const dt = Math.min(props.current.pace ? 0.6 : 0.1, (now - last) / 1000);
       last = now;
+      if (import.meta.env.DEV && "__still" in window) return;
       try {
         frame(dt);
       } catch (e) {
@@ -132,6 +139,8 @@ export function Field3D(p: Field3DProps) {
         props.current.onLost?.(run.current.t);
       }
     });
+    // For the screenshot page: stops time and draws exactly one moment.
+    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { for (let i = 0; i < sec * 30; i++) frame(1 / 30); } });
     return () => {
       gone = true;
       s.renderer.setAnimationLoop(null);
@@ -188,7 +197,7 @@ export function Field3D(p: Field3DProps) {
     if (f?.film) {
       if (!q.paused && !r.ended) {
         const before = r.t;
-        r.t = Math.min(f.length, r.t + dt * q.speed);
+        r.t = Math.min(f.length, r.t + dt * (q.pace ? rateAt(q.pace, r.t) : q.speed));
         const ev = f.film.log.events;
         while (r.fired < ev.length && ev[r.fired].t <= r.t) {
           const e = ev[r.fired++];
@@ -217,6 +226,7 @@ export function Field3D(p: Field3DProps) {
       // Between plays the camera has already walked up to the next snap.
       const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
       const shot = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
+      f.tracking(!!q.tracking, shot?.fov);
       if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
     }

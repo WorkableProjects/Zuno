@@ -18,9 +18,11 @@ export interface BroadcastSettings {
   callFlags: boolean;
   /** Rings and badges for players with abilities. */
   stars: boolean;
+  /** Speed trails, tags and measured numbers on replays. */
+  tracking: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -36,6 +38,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       callKicks: v?.callKicks !== false,
       callFlags: v?.callFlags !== false,
       stars: v?.stars !== false,
+      tracking: v?.tracking !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -11,6 +11,8 @@ import { PlayField } from "../broadcast/PlayField";
 import { panelVars, Scorebug, themeVars } from "../broadcast/Scorebug";
 import { Burst } from "../broadcast/fx/Fx";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
+import { TrackTiles } from "../broadcast/segments/TrackTiles";
+import { tiles } from "../gmTracking";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
 import { THEME_IDS, themeName, type ThemeSetting } from "../broadcast/themes";
@@ -185,6 +187,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               ) : f.caption ? <p><strong>{f.caption}</strong></p> : null}
             </div>
           )}
+          {replaying && f.tracked && <TrackTiles stats={tiles(f.tracked)} time={f.time} />}
           {replaying && script && (
             <div className="gd-scrub" role="group" aria-label="Replay controls">
               <span className="num">{f.time.toFixed(1)} s</span>
@@ -406,6 +409,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         {f.solid && <label className="gr-check"><input type="checkbox" checked={settings.stars} onChange={(e) => f.setSettings({ ...settings, stars: e.target.checked })} /> Show who has abilities</label>}
+        <label className="gr-check"><input type="checkbox" checked={settings.tracking} onChange={(e) => f.setSettings({ ...settings, tracking: e.target.checked })} /> Field tracking on replays</label>
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
         <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>

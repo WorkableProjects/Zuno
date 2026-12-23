@@ -1,0 +1,196 @@
+/** Field tracking drawn over a replay: the path a man ran in the colour of his speed, the ball's flight, the gap at the catch and a tag that follows him. */
+import * as THREE from "three";
+import { ballOf, placeOf, speedOf, trackPlay, type Tracking } from "../gmTracking";
+import type { PlayLog } from "../sim/log/playlog";
+import { canvas } from "./paint";
+
+/** Slow is blue, quick is yellow, flat out is red. */
+const HEAT: Array<[number, THREE.Color]> = [[5, new THREE.Color("#2E6BFF")], [10, new THREE.Color("#22D3EE")], [14, new THREE.Color("#FFD84A")], [18, new THREE.Color("#FF7A2F")], [21, new THREE.Color("#FF2E4C")]];
+function heat(mph: number, out: THREE.Color): THREE.Color {
+  if (mph <= HEAT[0][0]) return out.copy(HEAT[0][1]);
+  for (let i = 1; i < HEAT.length; i++) if (mph <= HEAT[i][0]) return out.copy(HEAT[i - 1][1]).lerp(HEAT[i][1], (mph - HEAT[i - 1][0]) / (HEAT[i][0] - HEAT[i - 1][0]));
+  return out.copy(HEAT[HEAT.length - 1][1]);
+}
+const STEP = 1 / 20;
+const HALF = 0.17;
+
+class Tag {
+  readonly sprite: THREE.Sprite;
+  private readonly g: CanvasRenderingContext2D;
+  private readonly art: HTMLCanvasElement;
+  private readonly map: THREE.CanvasTexture;
+  private shown = "";
+  constructor() {
+    [this.art, this.g] = canvas(768, 128);
+    this.map = new THREE.CanvasTexture(this.art);
+    this.map.colorSpace = THREE.SRGBColorSpace;
+    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, sizeAttenuation: false }));
+    this.sprite.center.set(0.5, 0);
+    this.sprite.renderOrder = 40;
+  }
+  say(name: string, value: string, color: string) {
+    const key = `${name}|${value}|${color}`;
+    if (key === this.shown) return;
+    this.shown = key;
+    const { g } = this;
+    g.clearRect(0, 0, 768, 128);
+    g.font = "600 condensed 44px 'Dutch Display Sans', 'Arial Narrow', Arial, sans-serif";
+    const a = name ? g.measureText(name).width + 40 : 0;
+    g.font = "700 condensed 56px 'Dutch Display Sans', 'Arial Narrow', Arial, sans-serif";
+    const b = g.measureText(value).width + 44;
+    const x = (768 - a - b) / 2;
+    g.fillStyle = "rgba(9,13,20,.9)";
+    g.fillRect(x, 14, a + b, 76);
+    g.fillStyle = color;
+    g.fillRect(x + a, 14, b, 76);
+    g.beginPath();
+    g.moveTo(368, 90); g.lineTo(400, 90); g.lineTo(384, 112);
+    g.fillStyle = a > 384 - x ? "rgba(9,13,20,.9)" : color;
+    g.fill();
+    g.textBaseline = "middle";
+    g.fillStyle = "#fff";
+    if (name) { g.font = "600 condensed 44px 'Dutch Display Sans', 'Arial Narrow', Arial, sans-serif"; g.fillText(name, x + 20, 54); }
+    g.font = "700 condensed 56px 'Dutch Display Sans', 'Arial Narrow', Arial, sans-serif";
+    g.fillStyle = "#0A0E15";
+    g.fillText(value, x + a + 22, 55);
+    this.map.needsUpdate = true;
+  }
+  /** `share` of the picture's height, whatever the lens. */
+  size(fov: number, share: number) {
+    const h = 2 * Math.tan((fov * Math.PI) / 360) * share;
+    this.sprite.scale.set(h * 6, h, 1);
+  }
+  dispose() {
+    this.map.dispose();
+    this.sprite.material.dispose();
+  }
+}
+
+export class TrackLines {
+  readonly group = new THREE.Group();
+  private track: Tracking | null = null;
+  private log: PlayLog | null = null;
+  private names: string[] = [];
+  private trails: Array<{ mesh: THREE.Mesh; from: number; count: number }> = [];
+  private arcs: Array<{ mesh: THREE.Mesh; from: number; to: number; count: number; per: number }> = [];
+  private gap: THREE.Mesh | null = null;
+  private readonly ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
+  private readonly man = new Tag();
+  private readonly room = new Tag();
+  private readonly tint = new THREE.Color();
+
+  constructor() {
+    this.group.visible = false;
+    this.ring.position.y = 0.04;
+    this.ring.renderOrder = 5;
+    this.group.add(this.ring, this.man.sprite, this.room.sprite);
+  }
+
+  set(play: { log: PlayLog; snap: number; dir: 1 | -1; los: number; names?: string[] }) {
+    this.clear();
+    this.log = play.log;
+    this.names = play.names ?? play.log.players.map((p) => `#${p.num}`);
+    const t = (this.track = trackPlay(play));
+    for (const s of t.stretches) this.trail(s.who, Math.max(0, s.from), Math.min(t.over, s.to));
+    for (const f of t.flights) this.arc(f.from, f.to);
+    if (t.gap) this.between(t.gap);
+  }
+  private trail(who: number, from: number, to: number) {
+    const n = Math.max(2, Math.ceil((to - from) / STEP));
+    const at = Array.from({ length: n + 1 }, (_, i) => placeOf(this.log!, who, from + ((to - from) * i) / n));
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const [a, b] = [at[Math.max(0, i - 2)], at[Math.min(n, i + 2)]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [sx, sz] = l > 0.02 ? [(-(b[1] - a[1]) / l) * HALF, ((b[0] - a[0]) / l) * HALF] : [HALF, 0];
+      const c = heat(speedOf(this.log!, who, from + ((to - from) * i) / n), this.tint);
+      for (const s of [1, -1]) {
+        pos.push(at[i][0] + sx * s, 0, at[i][1] + sz * s);
+        col.push(c.r, c.g, c.b, Math.min(1, i / 6) * 0.9);
+      }
+      if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+    g.setIndex(idx);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    mesh.position.y = 0.034;
+    mesh.renderOrder = 4;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    this.trails.push({ mesh, from, count: n });
+  }
+  private arc(from: number, to: number) {
+    if (to - from < 0.15) return;
+    const n = Math.max(6, Math.ceil((to - from) * 24));
+    const pts = Array.from({ length: n + 1 }, (_, i) => new THREE.Vector3(...ballOf(this.log!, from + ((to - from) * i) / n)));
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 0.055, 6);
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false }));
+    mesh.renderOrder = 6;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+    this.arcs.push({ mesh, from, to, count: n, per: 36 });
+  }
+  private between({ a, b, at }: NonNullable<Tracking["gap"]>) {
+    const [p, q] = [placeOf(this.log!, a, at), placeOf(this.log!, b, at)];
+    const l = Math.max(0.2, Math.hypot(q[0] - p[0], q[1] - p[1]));
+    this.gap = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.13).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    this.gap.position.set((p[0] + q[0]) / 2, 0.045, (p[1] + q[1]) / 2);
+    this.gap.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]);
+    this.gap.renderOrder = 6;
+    this.group.add(this.gap);
+  }
+
+  /** `fov` of the lens, so the tags keep their size through every cut. */
+  update(t: number, fov: number, aspect: number) {
+    const k = this.track;
+    const log = this.log;
+    if (!k || !log || !this.group.visible) return;
+    for (const r of this.trails) r.mesh.geometry.setDrawRange(0, Math.max(0, Math.min(r.count, Math.floor((t - r.from) / STEP))) * 6);
+    for (const a of this.arcs) a.mesh.geometry.setDrawRange(0, Math.floor(Math.max(0, Math.min(1, (t - a.from) / (a.to - a.from))) * a.count) * a.per);
+    const on = [...k.stretches].reverse().find((s) => t >= s.from && t <= s.to + 0.5);
+    const share = aspect < 1 ? 0.045 : 0.085;
+    const live = !!on && t >= k.snap && t <= k.over + 0.6;
+    this.ring.visible = this.man.sprite.visible = live;
+    if (live) {
+      const [x, z] = placeOf(log, on.who, t);
+      const mph = speedOf(log, on.who, Math.min(t, k.over));
+      heat(mph, this.tint);
+      (this.ring.material as THREE.MeshBasicMaterial).color.copy(this.tint);
+      this.ring.position.set(x, 0.04, z);
+      this.man.say(this.names[on.who] ?? "", `${mph.toFixed(1)} mph`, `#${this.tint.getHexString()}`);
+      this.man.sprite.position.set(x, 2.25, z);
+      this.man.size(fov, share);
+    }
+    const gapOn = !!k.gap && !!this.gap && t >= k.gap.at && t < k.gap.at + 0.55;
+    if (this.gap) this.gap.visible = gapOn;
+    this.room.sprite.visible = gapOn;
+    if (gapOn) {
+      this.room.say("", `${k.gap!.yards.toFixed(1)} yds`, "#FFFFFF");
+      // Beside the man, not on top of his own tag.
+      this.room.sprite.position.copy(this.gap!.position).setY(0.12);
+      this.room.size(fov, share * 0.8);
+    }
+  }
+  private clear() {
+    for (const m of [...this.trails.map((x) => x.mesh), ...this.arcs.map((x) => x.mesh), ...(this.gap ? [this.gap] : [])]) {
+      this.group.remove(m);
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.trails = [];
+    this.arcs = [];
+    this.gap = null;
+    this.track = null;
+  }
+  dispose() {
+    this.clear();
+    this.man.dispose();
+    this.room.dispose();
+    this.ring.geometry.dispose();
+    (this.ring.material as THREE.Material).dispose();
+  }
+}

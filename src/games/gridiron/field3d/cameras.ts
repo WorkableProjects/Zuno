@@ -169,7 +169,9 @@ export const fovFor = (tall: number, across: number, aspect: number) => clamp(Ma
 export type Preset = "standard" | "wide" | "tight";
 /** Metres back from the ball, metres up, and the least vertical angle. */
 const BEHIND: Record<Preset, { back: number; high: number; fov: number }> = {
-  standard: { back: 12, high: 5.4, fov: 58 }, wide: { back: 14, high: 6.6, fov: 62 }, tight: { back: 9.6, high: 4.3, fov: 52 },
+  // Standard stands where football games put it: well behind and above the passer with a long lens, the line across the middle
+  // third, both safeties in the picture and the stands along the top.
+  standard: { back: 22.5, high: 8.9, fov: 38 }, wide: { back: 29, high: 12, fov: 41 }, tight: { back: 15.5, high: 6.2, fov: 38 },
 };
 export interface CameraOptions {
   aspect: number;
@@ -185,6 +187,8 @@ export interface CameraOptions {
   close?: boolean;
 }
 
+/** How far up the picture the horizon sits, from the middle to the top edge. */
+const HORIZON = 0.86;
 /** Between plays: the same place the behind camera will stand for the next snap. */
 export function waitShot(at: { losX: number; ballZ: number; dir: 1 | -1 }, o: CameraOptions): Shot {
   const { back, high, fov } = BEHIND[o.preset ?? "standard"];
@@ -192,7 +196,7 @@ export function waitShot(at: { losX: number; ballZ: number; dir: 1 | -1 }, o: Ca
   const up = high * Math.sqrt(tall);
   const eye: V3 = [at.losX - at.dir * back * tall, up, at.ballZ];
   const angle = clamp(fovFor(fov, 60, o.aspect), fov, 75);
-  return { eye, target: [eye[0] + at.dir * 20, up - 20 * Math.tan((angle * RAD) / 2) * (0.74 + (o.bottom ?? 0) * 0.5), eye[2]], fov: angle };
+  return { eye, target: [eye[0] + at.dir * 20, up - 20 * Math.tan((angle * RAD) / 2) * (HORIZON + (o.bottom ?? 0) * 0.5), eye[2]], fov: angle };
 }
 
 /** The shot for one camera at one moment. */
@@ -217,19 +221,28 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
     const along = Math.min(gone * 0.94 + away * 0.25, (ball[0] - start) * d + 1.5, (calm[0] - start) * d + 1) - behind;
     const up = high * Math.sqrt(tall) * zoom + 2.4 * deep;
     // Wide enough for the split receivers before the snap, a little closer once a runner has the ball.
-    const angle = clamp(fovFor(fov, k.wide ? (2 * Math.atan(k.wide / (Math.hypot(back * tall, high) - 1))) / RAD : 60, aspect), fov, 75) - 5 * smoothstep(2, 14, gone) * (1 - Math.min(1, deep)) + 5 * Math.min(1, deep);
+    // The outside men may stand on the edge of the picture; the lens never goes so wide that the field bends.
+    const angle = clamp(fovFor(fov, k.wide ? (2 * Math.atan((k.wide * 0.86) / (Math.hypot(back * tall, high) - 1))) / RAD : 60, aspect), fov, aspect < 1 ? 75 : fov + 9) - 4 * smoothstep(2, 14, gone) * (1 - Math.min(1, deep)) + 4 * Math.min(1, deep);
     const eye: V3 = [start + d * along, up, spot + (slow[2] - spot) * 0.88];
     // Pitch comes from where the horizon should sit: near the top, so the grass fills the frame.
-    const level = Math.tan((angle * RAD) / 2) * (0.74 + (o.bottom ?? 0) * 0.5);
+    const level = Math.tan((angle * RAD) / 2) * (HORIZON + (o.bottom ?? 0) * 0.5);
     s = { eye, target: [eye[0] + d * 20, up - 20 * level, eye[2] + (calm[2] - slow[2]) * 0.5], fov: angle };
   } else if (kind === "sideline") {
-    // The broadcast camera: high on the near side, trucks a little, pans and zooms with the play.
+    // The game camera of a broadcast: high over the near sideline on a long lens. It trucks a little, leads the man who is
+    // running, opens up for a ball in the air, and pushes in once somebody is wrapped up.
     const [cx, , hx] = sample(k.crowd, 4, k, t);
-    const eye: V3 = [mix(FIELD.midX, slow[0], 0.8), 18.5, FIELD.wide + 27];
-    const focus: V3 = [mix(calm[0], clamp(cx, calm[0] - 7, calm[0] + 7), 0.45), 0.8 + clamp(calm[1] - 2, 0, 10) * 0.35, mix(slow[2], calm[2], 0.5) - 1.2];
+    const ahead = sample(k.slow, 3, k, t + 0.45) as V3;
+    const lead = clamp((ahead[0] - slow[0]) * 1.7, -5.5, 5.5);
+    const eye: V3 = [mix(FIELD.midX, slow[0], 0.87), 17.5, FIELD.wide + 27];
+    const still = 1 - smoothstep(0.6, 3.5, Math.abs(ahead[0] - slow[0]) + Math.abs(ahead[2] - slow[2]));
+    const set = 1 - smoothstep(1.5, 7, Math.abs(slow[0] - k.start[0]));
+    const air = smoothstep(2.6, 7, calm[1]);
+    // Before the snap: the whole formation and the safeties. After it: the ball, with room to run into.
+    const focus: V3 = [mix(calm[0] + lead, clamp(cx + k.dir * 2.5, calm[0] - 8, calm[0] + 8), 0.35 + 0.35 * set), 0.9 + clamp(calm[1] - 2, 0, 10) * 0.35, mix(slow[2], calm[2], 0.5) - 1];
     const far = Math.hypot(...sub(focus, eye));
-    const half = clamp(hx * 0.62 + 6.5, o.close ? 5.5 : 9.5, 17) * zoom;
-    s = { eye, target: focus, fov: fovFor(11, (2 * Math.atan(half / far)) / RAD, aspect) };
+    const open = clamp(hx * 0.66 + 7.5, o.close ? 5.5 : 12, 19);
+    const half = (mix(open, o.close ? 5.5 : 9.5, still * (1 - set) * (1 - air)) + 2.5 * air) * zoom;
+    s = { eye, target: focus, fov: fovFor(10, (2 * Math.atan(half / far)) / RAD, aspect) };
     if (aspect < 1) s.fov = Math.min(s.fov, 44);
   } else if (kind === "all22") {
     const [cx, cz, hx, hz] = sample(k.crowd, 4, k, t);

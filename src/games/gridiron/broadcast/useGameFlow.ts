@@ -17,6 +17,7 @@ import { airOf } from "../gmSnap";
 import { hashSeed } from "../gmRandom";
 import { canDraw3D } from "../field3d/Field3D";
 import type { Film } from "../field3d/film";
+import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
 import { dayOf } from "../gmSky";
@@ -429,6 +430,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
 
   /** Film is heavy: keep the last few snaps and the biggest ones for the breaks. */
+  /** What field tracking measured on a play there is film of. */
+  const trackOf = (r: PlayRecord): Tracking | null => {
+    const f = settings.tracking ? reels.current.get(r) : undefined;
+    return f ? trackPlay(f) : null;
+  };
   const keepReel = (r: PlayRecord, film: Film) => {
     const m = reels.current;
     m.set(r, film);
@@ -456,7 +462,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const scores = leagueScores(atSeconds(s));
     if (due === 3) {
       halftimeDue.current = atHalf;
-      put(halftime(show, v, s, level, scores, film));
+      put(halftime(show, v, s, level, scores, film, trackOf).filter((i) => !solid || !isSegment(i.payload) || i.payload.kind !== "replay" || reels.current.has(i.payload.rec)));
     } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level, g.rules));
     else put(quarterBreak(show, v, { ...next, score: s.score }, due - 1, level, scores));
     if (level !== "off") sting(theme.sting, 0.8);
@@ -589,7 +595,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       items0.push({ ...eventItem(takeoverEvent(h.kind === "earn", `${p.first} ${p.last}`, h.name, h.kind === "earn" ? h.text : `${h.name} is over. ${h.text}`, p.teamId === g.home.id ? 0 : 1), speed), ms: 3000 / pace });
     }
     heats.current.delete(r);
-    const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film });
+    const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film, track: trackOf });
     memory.current = out.memory;
     const items = [...items0, ...[...events, ...injuryEvents(fresh, v)].map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
@@ -943,7 +949,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   // Home team in its colours, visitors in white.
   const kit = (t: Team): [string, string] => (t === g.home ? t.colors : ["#f3f3ef", t.colors[0]]);
   const teamsField = useMemo(() => ({ left: { abbr: home.abbr, colors: home.colors }, right: { abbr: away.abbr, colors: away.colors } }), [home, away]);
-  const autoSeek = useMemo(() => (auto ? { key: autoId, t: auto.from } : undefined), [autoId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const autoSeek = useMemo(() => (auto ? { key: autoId, t: auto.pace[0]?.from ?? 0 } : undefined), [autoId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showing3 = auto && reels.current.has(auto.rec) ? { film: reels.current.get(auto.rec)!, of: auto.rec } : reel;
   const shownRec = auto ? auto.rec : lastScript.current?.s === script ? lastScript.current?.r : rec;
@@ -977,10 +983,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     film: showing3.film,
     filmed: shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
-      home, away, weather, time: timeOfDay, camera: replaying ? replayCamera : auto || reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
+      home, away, weather, time: timeOfDay, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
       situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,
+      tracking: settings.tracking && (replaying || !!auto),
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
       covered: 122, minutes: atSeconds(seen) / 60, cheer, news,
@@ -993,7 +1000,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     defColors: kit(defTeam),
     losX: spec ? (spec.dir > 0 ? 10 + spec.los : 110 - spec.los) : liveLines ? los : null,
     firstX: spec ? (spec.special ? null : spec.dir > 0 ? 10 + spec.firstDownAt : 110 - spec.firstDownAt) : liveLines ? (dir > 0 ? 10 + Math.min(100, seen.ballOn + seen.dist) : 110 - Math.min(100, seen.ballOn + seen.dist)) : null,
-    speed: auto ? auto.rate : replaying ? replaySpeed : reviewing ? 0.5 : speed,
+    pace: auto ? auto.pace : undefined,
+    speed: auto ? 0.9 : replaying ? replaySpeed : reviewing ? 0.5 : speed,
     paused: frozenGame || frozen,
     mode,
     overlays: auto ? { ...overlays, routes: true } : overlays,
@@ -1034,7 +1042,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     g, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
     status, bug, info, pregame: pregameOn, seen, view, last: animDone && status !== "animating" ? last : null, rec, script, caption, announce, cmt, animDone, reviewing, frozen, flagUp,
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
-    replaying, hasReplay, time, setSeek, replay, backToLive, commentOn, toggleComment,
+    replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
     breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,

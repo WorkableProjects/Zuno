@@ -34,6 +34,7 @@ export interface Look3D {
   waiting: boolean;
   covered: number;
   minutes: number;
+  tracking?: boolean;
   cheer?: { key: number; level: number };
   news?: News & { key: number };
   tense?: boolean;
@@ -79,6 +80,8 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       timeOfDay={look.time}
       quality={look.quality}
       speed={flat.speed}
+      pace={flat.pace}
+      tracking={look.tracking}
       paused={flat.paused}
       camera={look.camera}
       preset={look.preset}

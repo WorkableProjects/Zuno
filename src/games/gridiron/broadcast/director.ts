@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking } from "../gmTracking";
 import { taleOf } from "../gmPersona";
 import { gameStories } from "../gmStories";
 import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
@@ -88,7 +89,7 @@ export type Segment =
   | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
-  | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; from: number; to: number; rate: number; label: string; how: string; facts: string[] });
+  | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
 interface Rating { off: number; def: number; ovr: number }
@@ -263,8 +264,10 @@ export interface Memory {
   scorer: { rec: PlayRecord; wpFrom: number } | null;
   /** Replays shown so far. A wild game gets choosier, so the show never eats into it. */
   replays: number;
+  /** The play the last one showed. */
+  replayed: number;
 }
-export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0 });
+export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0, replayed: -9 });
 
 export interface After {
   show: Show;
@@ -281,6 +284,8 @@ export interface After {
   script: (r: PlayRecord) => PlayScript;
   /** Measurements a physics play adds (throw speed, separation). Shown only when present. */
   facts?: string[];
+  /** Field tracking for a play there is film of. */
+  track?: (r: PlayRecord) => Tracking | null;
 }
 
 
@@ -305,17 +310,19 @@ const keyMoment = (s: PlayScript): number => {
   }
   return 0;
 };
-/** The part of a play worth seeing again, slowed down, never longer than about five seconds. */
-export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts: string[] = []): NewItem<OnAir> {
+/** Milliseconds of transition at each end of a replay. */
+const REPLAY_OUT = 700;
+/** The whole play from the snap to the whistle, slow around the moment that decided it, with what field tracking measured. */
+export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts: string[] = [], track: Tracking | null = null): NewItem<OnAir> {
   const end = (script.frames.length - 1) * script.dt;
-  const snap = script.events.find((e) => e.kind === "snap")?.t ?? 0;
-  const from = Math.max(snap, Math.min(keyMoment(script) - 1.6, end - 3));
-  const rate = 0.6;
-  const to = Math.min(end, from + 3);
+  const at = (kinds: string[]) => script.events.filter((e) => kinds.includes(e.kind)).at(-1)?.t;
+  const pace = paces(track ?? { snap: script.events.find((e) => e.kind === "snap" || e.kind === "kick")?.t ?? 0, over: at(["whistle", "tackle", "touchdown", "incomplete", "sack"]) ?? end, key: keyMoment(script) }, end);
   const o = r.spec.outcome;
-  const own = o.kind === "complete" && o.airYards !== undefined ? [`${o.airYards} yards in the air`, ...(o.yards > o.airYards ? [`${o.yards - o.airYards} after the catch`] : [])] : [];
+  const stats = track ? tiles(track) : [];
+  const own = !stats.length && o.kind === "complete" && o.airYards !== undefined ? [`${o.airYards} yards in the air`, ...(o.yards > o.airYards ? [`${o.yards - o.airYards} after the catch`] : [])] : [];
   const how = howText(r);
-  return item({ kind: "replay", lane: "replay", rec: r, script, from, to, rate, label, how, facts: [...own, ...facts].slice(0, 3), say: `Replay. ${how}.` }, Math.round(((to - from) / rate) * 1000) + 500);
+  const told = stats.map((f) => `${f.label} ${f.value}${f.unit === "%" ? "%" : f.unit ? ` ${f.unit}` : ""}`).join(", ");
+  return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
 }
 
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {
@@ -457,10 +464,14 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
   if (level === "off" || a.inDoubt || to.phase === "final") return { items: [], memory: next() };
   const items: NewItem<OnAir>[] = [];
   const turnover = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
-  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : o.yards >= 25 && !rec.spec.special && memory.replays < 6)) {
+  // Points and turnovers, long gains, and plays field tracking says you do not see every day.
+  const track = o.kind === "penalty" || rec.spec.special ? null : a.track?.(rec) ?? null;
+  const rare = track && rec.n - memory.replayed > 3 ? rarePlay(track) : null;
+  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null) && memory.replays < 9)) {
     memory.replays++;
+    memory.replayed = rec.n;
     const script = a.script(rec);
-    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : `${o.yards}-yard gain`, a.facts));
+    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : rare ?? `${o.yards}-yard gain`, a.facts, track ?? a.track?.(rec) ?? null));
   }
   const gap = rec.n - memory.card;
   const best = ideas(a)
@@ -551,7 +562,7 @@ export function playoffRace(s: Show): SegmentOf<"race"> | null {
   return { kind: "race", lane: "show", conf: CONF_NAMES[conf], rows, say: `${CONF_NAMES[conf]} playoff race. ${rows.slice(0, 3).map((r) => `${r.seed}, ${r.name}`).join(". ")}.` };
 }
 
-export function halftime(s: Show, v: View, seen: Seen, level: Level, league: LeagueScore[], script: (r: PlayRecord) => PlayScript): NewItem<OnAir>[] {
+export function halftime(s: Show, v: View, seen: Seen, level: Level, league: LeagueScore[], script: (r: PlayRecord) => PlayScript, track?: (r: PlayRecord) => Tracking | null): NewItem<OnAir>[] {
   if (level === "off") return [];
   const plays = v.plays.map((r, i) => ({ r, before: i ? v.plays[i - 1].score : ([0, 0] as [number, number]) })).filter((x) => x.r.scoring && x.r.spec.special !== "pat" && x.r.spec.special !== "twopoint").map(({ r, before }) => {
     const side: 0 | 1 = r.score[0] > before[0] ? 0 : 1;
@@ -565,7 +576,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
   if (level !== "full") return out;
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
-  for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`));
+  for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`, [], track?.(r) ?? null));
   const race = playoffRace(s);
   if (race) out.push(item(race, 5600));
   out.push(...leagueSegment("Halftime scores", league, 5200));

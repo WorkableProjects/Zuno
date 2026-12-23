@@ -6,6 +6,8 @@ import { themeVars } from "../Scorebug";
 import { HOLIDAYS, type Theme } from "../themes";
 import { HolidayTrim } from "../HolidayTrim";
 import { Transition } from "../fx/Fx";
+import { clockAt } from "../../gmTracking";
+import { TrackTiles } from "./TrackTiles";
 import { WipeArt } from "../WipeArt";
 import { lengthOf } from "../../field3d/ceremonyPlan";
 import { LeagueMark } from "../marks";
@@ -62,6 +64,14 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
   }
 }
 
+/** When the slow part of a replay is on screen. */
+function slowOf(d: Extract<Segment, { lane: "replay" }>): CSSProperties | null {
+  const p = d.pace.find((x) => x.rate < 0.5);
+  if (!p) return null;
+  const from = clockAt(d.pace, p.from);
+  return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, p.to) - from)}ms` } as CSSProperties;
+}
+
 interface Props {
   item: QItem<OnAir> | null;
   stage: Stage;
@@ -84,8 +94,10 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
+          {!reduced && slowOf(d) && <span className="rp-slow" style={slowOf(d)!} aria-hidden="true"><b>Slow motion</b></span>}
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
+          {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} /><LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" /></div>
         </div>
       )}

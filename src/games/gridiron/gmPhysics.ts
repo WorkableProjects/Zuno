@@ -139,7 +139,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
     rec, played, heat: dead ? [] : warm(g, rec, played),
-    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, names: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => g.players[p.id]?.last ?? p.name), plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }
