@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { defaultGear, inkOf, INK, type Gear, type GearColor, type Wear } from "../gmGear";
 import type { PlayLogPlayer } from "../sim/log/playlog";
 import type { TeamLook } from "./playerView";
+import { downTo, shellAt, skinAt } from "./head";
 import { morph, pieceOf, type Shape } from "./bodyShape";
 import { inkHex, ZONE } from "./uniforms";
 
@@ -131,8 +132,19 @@ class Kit {
 }
 
 /** Round the front of the helmet: 0 is straight ahead, `out` pushes it away from the face. */
-const front = (deg: number, y: number, out = 0): P3 => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * (0.134 + out), y, 0.045 + Math.cos(a) * (0.135 + out)]; };
-const arc = (y: number, wide: number, dip = 0): P3[] => Array.from({ length: 9 }, (_, i) => { const d = -wide + (i * wide) / 4; return front(d, y - dip * Math.cos((d / wide) * Math.PI * 0.5)); });
+const front = (deg: number, y: number, out = 0): P3 => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * (0.1325 + out), y, 0.05 + Math.cos(a) * (0.142 + out)]; };
+/** A bar across the front, bolted to the shell at both ends. */
+const bolt = (s: number, y: number): P3 => shellAt(downTo(y, 72), 73 * s, 0.0045);
+const arc = (y: number, _wide: number, dip = 0): P3[] => {
+  const n = 12;
+  const [l, r] = [bolt(-1, y), bolt(1, y)];
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const d = -66 + (i * 132) / n;
+    if (i === 0) return l;
+    if (i === n) return r;
+    return front(d, y - dip * Math.cos((d / 66) * Math.PI * 0.5));
+  });
+};
 /** How thick the forearm is, by how far out along the arm. */
 const fore = (x: number) => 0.0835 - Math.max(0, x - 0.52) * 0.15;
 
@@ -144,28 +156,32 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
   const black = ink.black;
   // A club has its own facemask color, and most men leave it alone.
   const bar = g.maskColor === "team" && look.uni ? new THREE.Color(inkHex(look.uni.mask, look.colors!)) : ink[g.maskColor];
-  const thick = 0.0062;
-  const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.519, 1.56], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
+  const thick = 0.0066;
+  const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.52, 1.566], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
   const rows = bars[g.mask];
   rows.forEach((y, i) => kit.tube("Head", bar, arc(y, i === rows.length - 1 ? 80 : 72, i === 0 ? 0.008 : 0), thick, 8));
   const up = (deg: number, a: number, b: number) => kit.tube("Head", bar, [front(deg, a), front(deg, (a + b) / 2, 0.003), front(deg, b)], thick, 8);
+  // The side loops come up from the top bar and are bolted under the ear.
+  for (const s of [-1, 1]) { const y = rows[rows.length - 1]; kit.tube("Head", bar, [front(46 * s, y), front(52 * s, y + 0.03, 0.001), front(60 * s, y + 0.05, -0.002), shellAt(downTo(y + 0.058, 68), 68 * s, 0.004)], thick, 8); }
   if (g.mask === "two") for (const d of [-34, 34]) up(d, rows[0], rows[1]);
   if (g.mask === "standard") up(0, rows[0], rows[2]);
   if (g.mask === "cage" || g.mask === "bull") for (const d of [-17, 17]) up(d, rows[0], rows[3]);
   if (g.mask === "bull") { up(0, rows[3], 1.652); for (const d of [-44, 44]) up(d, rows[1], rows[3]); }
 
   const bite = ink[g.mouthColor];
-  if (g.mouth === "guard" || g.mouth === "fangs") kit.box("Face_Jaw", bite, [0, 1.519, 0.106], [0.027, 0.0065, 0.009]);
-  if (g.mouth === "fangs") for (const s of [-1, 1]) kit.tri("Face_Jaw", bite, [s * 0.019 - 0.006, 1.514, 0.117], [s * 0.019, 1.498, 0.117], [s * 0.019 + 0.006, 1.514, 0.117]);
-  if (g.mouth === "lip") { kit.box("Face_Jaw", bite, [0, 1.519, 0.113], [0.034, 0.017, 0.01]); kit.box("Face_Jaw", black, [0, 1.519, 0.1245], [0.022, 0.0028, 0.001]); }
+  if (g.mouth === "guard" || g.mouth === "fangs") kit.sheet("Head", bite, 3, 8, (i, j) => { const x = (j / 8 - 0.5) * 0.05, y = 1.515 + (i / 3) * 0.013; return [x, y, skinAt(x, y)[2] + 0.003]; });
+  if (g.mouth === "fangs") for (const s of [-1, 1]) { const z = skinAt(0.019, 1.514)[2] + 0.005; kit.tri("Head", bite, [s * 0.017 - 0.006, 1.516, z], [s * 0.017, 1.5, z], [s * 0.017 + 0.006, 1.516, z]); };
+  if (g.mouth === "lip") { const pad = (i: number, j: number, k: number, off: number): P3 => { const u = (j / 10 - 0.5) * 2, v = (i / 5 - 0.5) * 2; const x = u * 0.036 * k, y = 1.52 + v * 0.0175 * k * Math.sqrt(1 - 0.5 * u * u); return [x, y, skinAt(x, 1.52)[2] + off * Math.sqrt(Math.max(0.06, 1 - u ** 4)) * Math.sqrt(Math.max(0.06, 1 - v ** 4))]; }; kit.sheet("Head", bite, 5, 10, (i, j) => pad(i, j, 1, 0.012)); kit.sheet("Head", black, 1, 6, (i, j) => { const x = (j / 6 - 0.5) * 0.04; return [x, 1.5175 + i * 0.005, skinAt(x, 1.52)[2] + 0.0128]; }); }
   if (g.mouth === "hanging") { kit.box("Head", bite, [0.045, 1.452, 0.187], [0.02, 0.0075, 0.013]); kit.tube("Head", bite, [[0.045, 1.458, 0.187], front(16, rows[0])], 0.0028, 4); }
 
   if (g.eyeBlack !== "none") for (const s of [-1, 1] as const) {
     const drop = g.eyeBlack === "bars" ? 0.013 : g.eyeBlack === "streaks" ? 0.044 : 0.026;
     const [a, b] = [s * 0.03, s * 0.069];
     const [l, r] = s > 0 ? [a, b] : [b, a];
-    kit.quad("Head", black, [l, 1.585 - drop, 0.1085], [r, 1.585 - drop, 0.1015], [r, 1.585, 0.1015], [l, 1.585, 0.1085]);
-    if (g.eyeBlack === "cross") kit.quad("Head", black, [l, 1.548, 0.108], [r, 1.538, 0.1], [r, 1.553, 0.1], [l, 1.563, 0.108]);
+    /** A smear of paint lying on the cheek. */
+    const smear = (y0: number, y1: number, tilt = 0) => kit.sheet("Head", black, 5, 6, (i, j) => { const x = l + ((r - l) * j) / 6; const y = y0 + ((y1 - y0) * i) / 5 + tilt * (Math.abs(x) - 0.05); return [x, y, skinAt(x, y)[2] + 0.0011]; });
+    smear(1.588 - drop, 1.588);
+    if (g.eyeBlack === "cross") smear(1.546, 1.56, -0.2);
   }
   if (wear.hair) {
     const h = new THREE.Color(wear.hair);

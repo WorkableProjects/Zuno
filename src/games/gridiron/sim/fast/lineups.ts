@@ -1,4 +1,5 @@
 /** Who is on the field for a call, and how good they are right now (fatigue, home field, scheme fit, coaching). */
+import { edgeOf, PERSONA_FORCE, type PersonaSetting } from "../../gmPersona";
 import { felt } from "../abilities/beyond";
 import { SLOT_POS } from "../../gmLeague";
 import { ovr, schemeFit } from "../../gmPlayers";
@@ -15,6 +16,8 @@ export interface LineupGame {
   neutral: boolean;
   out: number[];
   fatigue: Record<number, number>;
+  playoff?: boolean;
+  rules?: { personas?: PersonaSetting };
 }
 export interface Unit { players: Player[]; roles: string[] }
 
@@ -129,12 +132,18 @@ function coachBonus(t: Team, p: Player): number {
   return ((c?.rating ?? 60) - 60) / 25 + ((coord?.rating ?? 60) - 60) / 30;
 }
 
+/** Who he is and how he feels, as points on every rating. Only what holds from the first snap to the last. */
+function mindBonus(g: LineupGame, p: Player, side: Side): number {
+  const force = PERSONA_FORCE[g.rules?.personas ?? "standard"] ?? 1;
+  return force ? 24 * edgeOf(p, { home: !g.neutral && side === 0, lead: 0, quarter: 1, playoff: !!g.playoff, opponent: teamOf(g, side === 0 ? 1 : 0).id, bad: false }, force) : 0;
+}
+
 /** Points added to every attribute of a player today. */
 function lift(g: LineupGame, p: Player, side: Side, bonus = cacheOf(g).bonus): number {
   let fixed = bonus.get(p.id);
   if (fixed === undefined) {
     const t = teamOf(g, side);
-    fixed = (!g.neutral && side === 0 ? 1.5 : 0) + schemeFit(p, t.offScheme, t.defBase) + coachBonus(t, p);
+    fixed = (!g.neutral && side === 0 ? 1.5 : 0) + schemeFit(p, t.offScheme, t.defBase) + coachBonus(t, p) + mindBonus(g, p, side);
     bonus.set(p.id, fixed);
   }
   return fixed - tired(g, p);

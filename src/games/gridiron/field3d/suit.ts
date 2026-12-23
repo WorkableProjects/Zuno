@@ -147,7 +147,7 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   const g = wear.gear;
   const ink = paintsOf(look);
   const skin = new THREE.Color(wear.skin);
-  const lip = skin.clone().multiplyScalar(0.42);
+  const lip = skin.clone().multiply(new THREE.Color(0.74, 0.46, 0.44));
   const [rest, from] = [geo.getAttribute("rest"), geo.getAttribute("color")];
   const n = rest.count;
   const pos = new Float32Array(n * 3);

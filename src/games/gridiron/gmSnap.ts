@@ -2,6 +2,8 @@
  * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
  * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
  */
+import { hashSeed } from "./gmRandom";
+import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
 import { familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
 import { buildUp, dayOf, gustAt } from "./gmSky";
@@ -56,6 +58,12 @@ export function momentOf(g: GameState, spec: PlaySpec, offense: boolean): Situat
   };
 }
 
+/** The moment as the men feel it: where they are, how it stands and who is across from them. */
+export const moodMoment = (g: GameState, side: 0 | 1): Moment => ({
+  home: !g.neutral && side === 0, lead: g.score[side] - g.score[1 - side], quarter: g.quarter, playoff: g.playoff, opponent: side === 0 ? g.away.id : g.home.id,
+  bad: g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind", night: hashSeed(g.seed, "kickoff time") % 100 >= 70,
+});
+
 export interface SnapPlan {
   input: PlayInput;
   plan: PlayPlan;
@@ -96,6 +104,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     const r = {} as Record<RatingKey, number>;
     for (const k of KEYS) r[k] = rate(g, p, k, s);
     const fx = beyond(p?.attrs ?? {}, effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null));
+    if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1));
     return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, tired: Math.min(1, (fatigue * fx.fatigue) / 75) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));

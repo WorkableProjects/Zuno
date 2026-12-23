@@ -56,6 +56,9 @@ const SECTIONS: Array<{ title: string; note?: string; rows: Row[] }> = [
     { key: "fatigue", label: "Fatigue in games", toggle: true },
     { key: "weatherMode", label: "Weather", options: [["dynamic", "Changes by week"], ["clear", "Always clear"], ["rain", "Always rain"], ["snow", "Always snow"], ["wind", "Always windy"], ["dome", "Indoors"]] },
   ] },
+  { title: "Personalities", note: "Who a player is decides when he rises, how he takes what you tell him and what makes the news.", rows: [
+    { key: "personas", label: "How much it shows", options: [["off", "Off"], ["subtle", "A little"], ["standard", "Standard"], ["wild", "Drama"]] },
+  ] },
   { title: "Difficulty and sliders", note: "100% is the standard game. Difficulty raises or lowers every opponent you face.", rows: [
     slider("difficulty", "Difficulty", 0.5, 2),
     slider("homeField", "Home field", 0, 2),

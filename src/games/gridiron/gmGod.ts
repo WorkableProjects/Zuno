@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
 import { readLogoImage } from "./gmLogoImage";
 import { readDesign, type CrestDesign } from "./gmCrestDesign";
 import { readUniform, type Uniform } from "./field3d/uniforms";
@@ -60,7 +61,7 @@ export interface PlayerPatch {
   first?: string; last?: string; pos?: Pos; archetype?: string; age?: number; yrs?: number; num?: number; college?: string; heightIn?: number; weightLb?: number;
   attrs?: Partial<Attrs>;
   pot?: number; dev?: DevTrait; injProne?: number; clutch?: number; work?: number; morale?: number; fatigue?: number; wear?: number; growth?: number;
-  abilities?: string[]; focus?: Focus; persona?: Persona[]; captain?: boolean; awards?: string[];
+  abilities?: string[]; focus?: Focus; persona?: Persona[]; minds?: import("./gmPersona").Mind[]; captain?: boolean; awards?: string[];
   draft?: Player["draft"];
 }
 export interface ContractSpec { years: Array<{ cap: number; guar: number }>; tagged?: boolean; rookie?: boolean }
@@ -135,7 +136,7 @@ export const TEAM_MAX = 90;
 export const TEAM_MIN = 30;
 export const DEV_TRAITS: DevTrait[] = ["Normal", "Star", "Superstar"];
 export const FOCUSES: Focus[] = ["winning", "money", "playing time", "awards", "loyalty"];
-export const PERSONAS: Persona[] = ["Leader", "Quiet", "Fiery", "Loyal", "Mercenary", "Showman", "Grinder", "Homebody", "Mentor", "Short fuse"];
+export const PERSONAS: Persona[] = PERSONA_LIST;
 export const LOGO_SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", "hex", "star", "bolt"];
 export const MARKETS: Team["market"][] = ["Small", "Medium", "Large"];
 export const TWO_POINT: GamePlan["twoPoint"][] = ["Never", "Situational", "Always"];
@@ -235,7 +236,7 @@ function refitAbilities(p: Player) {
   p.abilities = [traitFor(p.pos, p.archetype).id, ...(p.abilities ?? []).filter((id) => { const a = abilityOf(id); return a && a.tier !== "trait" && a.pos.includes(p.pos); })];
 }
 
-const PLAYER_FIELDS = ["first", "last", "pos", "archetype", "age", "yrs", "num", "college", "heightIn", "weightLb", "attrs", "pot", "dev", "injProne", "clutch", "work", "morale", "fatigue", "wear", "growth", "abilities", "focus", "persona", "captain", "awards", "draft"];
+const PLAYER_FIELDS = ["first", "last", "pos", "archetype", "age", "yrs", "num", "college", "heightIn", "weightLb", "attrs", "pot", "dev", "injProne", "clutch", "work", "morale", "fatigue", "wear", "growth", "abilities", "focus", "persona", "minds", "captain", "awards", "draft"];
 
 function setPlayer(d: Draft, p: Player, x: PlayerPatch) {
   fields(x, PLAYER_FIELDS, "A player");
@@ -274,6 +275,11 @@ function setPlayer(d: Draft, p: Player, x: PlayerPatch) {
     const list = [...new Set(listOf(x.persona, "Personality").map((v) => one(v, PERSONAS, "Personality")))];
     if (!list.length || list.length > 3) no("Pick one to three personality traits.");
     p.persona = list;
+  }
+  if (x.minds !== undefined) {
+    const list = listOf(x.minds, "Mindset").slice(0, 3).map((v) => { const k = v as { id?: unknown; weeks?: unknown; team?: unknown }; return { id: one(k.id, MIND_LIST, "Mindset"), weeks: num(d, k.weeks, [1, 40], "Weeks"), ...(typeof k.team === "number" && d.c.teams[k.team] ? { team: k.team } : {}) }; });
+    if (list.length) p.minds = list;
+    else delete p.minds;
   }
   if (x.abilities !== undefined) {
     const list = [...new Set(listOf(x.abilities, "Abilities").map((v) => (typeof v === "string" ? abilityOf(v) : undefined) ?? no("That ability doesn't exist.")))];

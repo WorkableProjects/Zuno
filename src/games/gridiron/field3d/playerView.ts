@@ -16,6 +16,7 @@ import { clothOf, dress, suitOf, zoned, type Suit } from "./suit";
 import { inkHex, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
 import type { Wear } from "../gmGear";
+import { decalGeometry, headOf } from "./head";
 import { addOns, visorGeometry, visorMaterial, wearFor, Z } from "./gear3d";
 
 const BONE_PART: Record<string, number> = {
@@ -117,12 +118,19 @@ function withHands(g: THREE.BufferGeometry, names: string[]): THREE.BufferGeomet
 
 /** The model comes as body, helmet, shirt, trousers and shoes on one skeleton. One mesh draws five times faster. */
 const whole = new Map<string, Suit>();
-/** Without the model's facemask: everyone brings his own. */
-function maskless(g: THREE.BufferGeometry): THREE.BufferGeometry {
+/** Without the head the model came with: helmet, mask, strap and face are all made in head.ts. */
+function headless(g: THREE.BufferGeometry, mesh: string, names: string[]): THREE.BufferGeometry | null {
   const zone = g.getAttribute("zone");
   const keep: number[] = [];
-  for (let v = 0; v < zone.count; v++) if (zone.getX(v) !== Z.mask) keep.push(v);
+  const [at, weight] = [g.getAttribute("skinIndex"), g.getAttribute("skinWeight")];
+  const mine = (v: number) => {
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (weight.getComponent(v, k) > weight.getComponent(v, best)) best = k;
+    return /^(Head|Face_)/.test(names[at.getComponent(v, best)] ?? "");
+  };
+  if (!mesh.includes("hat")) for (let v = 0; v < zone.count; v += 3) if (!mine(v) || !mine(v + 1) || !mine(v + 2)) keep.push(v, v + 1, v + 2);
   if (keep.length === zone.count) return g;
+  if (!keep.length) return null;
   const out = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
     const n = a.itemSize;
@@ -144,11 +152,12 @@ function dressed(rig: THREE.Object3D): Suit {
     for (const name of Object.keys(g.attributes)) if (!["position", "normal", "color", "skinIndex", "skinWeight"].includes(name)) g.deleteAttribute(name);
     const flat = g.index ? g.toNonIndexed() : g;
     flat.setAttribute("zone", new THREE.BufferAttribute(zoned(m), 1));
-    const loose = maskless(flat);
+    const loose = headless(flat, m.name, m.skeleton.bones.map((b) => b.name));
+    if (!loose) return;
     if (parts.length) parts.push(loose);
     else {
       bones = m.skeleton.bones.map((b) => b.name);
-      parts.push(...withHands(loose, bones));
+      parts.push(...withHands(loose, bones), headOf(bones));
     }
   });
   // Same storage everywhere, or they will not merge.
@@ -169,54 +178,13 @@ function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh |
   const id = `${rig.uuid}-${key}`;
   let d = decals.get(id);
   if (!d) {
-    // Measure the painted shell only: the face mask and chin strap stick out of it.
-    const box = new THREE.Box3();
-    const v = new THREE.Vector3();
-    rig.traverse((o) => {
-      const m = o as THREE.SkinnedMesh;
-      if (!m.isSkinnedMesh || !m.name.includes("hat")) return;
-      const at = m.geometry.getAttribute("position");
-      const ink = m.geometry.getAttribute("color");
-      for (let i = 0; i < at.count; i++) if (Math.abs(ink.getX(i) - 0.18) + Math.abs(ink.getY(i) - 0.17) + Math.abs(ink.getZ(i) - 0.17) < 0.06) box.expandByPoint(v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld));
-    });
-    if (box.isEmpty()) return null;
-    const mid = box.getCenter(new THREE.Vector3());
-    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-    const c = CENTRE[P.head];
-    const size = Math.min(half.y, half.z) * 1.25;
-    const lift = half.y * 0.13;
-    const back = half.z * -0.1;
-    const pos: number[] = [];
-    const uv: number[] = [];
-    const idx: number[] = [];
-    const N = 8;
-    const drawn = !!crestOf(look.crest);
-    for (const side of [1, -1]) {
-      const start = pos.length / 3;
-      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-        const z = (i / N - 0.5) * size + back;
-        const y = (j / N - 0.5) * size + lift;
-        const x = half.x * Math.max(0.05, 1 - Math.abs(z / half.z) ** 2.7 - Math.abs(y / half.y) ** 2.7) ** (1 / 2.7) * 1.05 + 0.01;
-        pos.push(mid.x + side * x - c[0], mid.y + y - c[1], mid.z + z - c[2]);
-        // Drawn marks look forward on both sides; a letter has to stay readable.
-        uv.push(!drawn && side > 0 ? 1 - i / N : i / N, j / N);
-      }
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const a = start + j * (N + 1) + i;
-        const [p, q, r, s] = side > 0 ? [a, a + N + 1, a + 1, a + N + 2] : [a, a + 1, a + N + 1, a + N + 2];
-        idx.push(p, q, r, r, q, s);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const [art, g] = canvas(128, 128);
-    drawCrest(g, look.crest, 64, 64, 118);
+    // Drawn marks look forward on both sides; a letter has to stay readable.
+    const geo = decalGeometry(CENTRE[P.head], !crestOf(look.crest));
+    const [art, g] = canvas(256, 256);
+    drawCrest(g, look.crest, 128, 128, 240);
     const map = new THREE.CanvasTexture(art);
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
+    map.anisotropy = 8;
     d = { geo, mat: new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }) };
     decals.set(id, d);
   }

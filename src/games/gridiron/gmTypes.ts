@@ -129,6 +129,8 @@ export interface Player {
   /** 6.0: what he cares about most, and how he is as a person. */
   focus?: Focus;
   persona?: Persona[];
+  /** What is on his mind lately: see gmPersona. */
+  minds?: import("./gmPersona").Mind[];
   captain?: boolean;
   /** 6.0: wear from hits, 0 (fresh) to 100, carried across weeks. */
   wear?: number;
@@ -139,7 +141,8 @@ export interface Player {
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
-export type Persona = "Leader" | "Quiet" | "Fiery" | "Loyal" | "Mercenary" | "Showman" | "Grinder" | "Homebody" | "Mentor" | "Short fuse";
+export type Persona = "Leader" | "Quiet" | "Fiery" | "Loyal" | "Mercenary" | "Showman" | "Grinder" | "Homebody" | "Mentor" | "Short fuse"
+  | "Big game" | "Chip on his shoulder" | "Perfectionist" | "Road warrior" | "Front runner" | "Ice cold" | "Film junkie" | "Mudder";
 
 export type OffScheme = "West Coast" | "Air Raid" | "Power Run" | "Spread" | "Pro-Style";
 export type DefBase = "4-3" | "3-4";

@@ -34,6 +34,8 @@ export interface GameRules {
   injurySeverity: "standard" | "light" | "severe";
   fatigue: boolean;
   weatherMode: WeatherMode;
+  /** How much who a player is shows on the field and off it. */
+  personas: "off" | "subtle" | "standard" | "wild";
   turnover: number;
   passing: number;
   rushing: number;
@@ -86,6 +88,7 @@ export const DEFAULT_RULES: GameRules = {
   injurySeverity: "standard",
   fatigue: true,
   weatherMode: "dynamic",
+  personas: "standard",
   turnover: 1,
   passing: 1,
   rushing: 1,
@@ -159,6 +162,7 @@ export function validateRules(value?: Partial<GameRules> | null): GameRules {
     injurySeverity: enumValue(v.injurySeverity, ["standard", "light", "severe"], "standard"),
     fatigue: bool(v.fatigue, true),
     weatherMode: enumValue(v.weatherMode, ["dynamic", "clear", "rain", "snow", "wind", "dome"], "dynamic"),
+    personas: enumValue(v.personas, ["off", "subtle", "standard", "wild"], "standard"),
     turnover: num(v.turnover, 1, 0.5, 1.5),
     passing: num(v.passing, 1, 0.5, 1.5),
     rushing: num(v.rushing, 1, 0.5, 1.5),
