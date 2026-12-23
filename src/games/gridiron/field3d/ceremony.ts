@@ -265,6 +265,8 @@ export class Ceremony {
         : { at: [STAGE.x + (r() - 0.5) * 34, 13 + r() * 5, STAGE.z + (r() - 0.5) * 30], v: [0, 0, 0], born: start + 0.4 + r() * 7, life: 14, size: 0.045 + r() * 0.03, color };
     }) }));
 
+    // Nobody from the benches wanders between the tunnel and the camera.
+    this.stage.stadium.sidelines.group.visible = cue.kind !== "walkout" && cue.kind !== "tradition";
     if (cue.kind === "walkout") {
       const end = walkoutLength(cue.stars), low: V3 = [mouth[0] + 0.6, 0.1, mouth[2]];
       for (let i = 0; i < n; i++) this.men.push({ m: this.man(cue.side, cue.men[i], i), at: (t) => walkoutAt(mouth, i, cue.stars, t, cue.entrance) });
@@ -443,6 +445,7 @@ export class Ceremony {
   clear() {
     if (!this.cue) return;
     this.stage.renderer.toneMappingExposure = this.bright;
+    this.stage.stadium.sidelines.group.visible = true;
     this.spot.intensity = 0;
     this.stage.remove(this.set);
     for (const x of this.pool.values()) x.view.group.visible = false;

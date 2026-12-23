@@ -2,7 +2,7 @@
  * The scorebug: two leaning decks. The clubs meet in the middle of the top one; the clock, down and spot run below.
  * Bigger moments open out of it.
  */
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Team } from "../gmTypes";
 import { TeamLogo } from "../screens/ui";
 import { REVEAL, shownScore, type BugEvent } from "./bugEvents";
@@ -92,13 +92,17 @@ function InfoLine({ info, colors, still, bug }: { info: BugInfo | undefined; col
     const id = window.setTimeout(() => setN((x) => (x + 1) % items.length), n === 0 && info?.last ? 2600 : 4600);
     return () => window.clearTimeout(id);
   }, [n, stamp, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const at = items[Math.min(n, items.length - 1)];
+  const now = items[Math.min(n, items.length - 1)];
+  // The last words stay on it while it folds away.
+  const held = useRef(now);
+  if (now) held.current = now;
+  const at = now ?? held.current;
   // The drive, drawn along the field the way it is on screen.
   const goal = bug.dir > 0 ? 110 : 10, x = (v: number) => `${((v - 10) / 100) * 100}%`;
   const from = info && info.from !== null ? (bug.dir > 0 ? 10 + info.from : 110 - info.from) : null;
   const ball = bug.ballX;
   return (
-    <div className="bug-line" data-open={(at && !bug.final) || undefined} data-still={still || undefined}>
+    <div className="bug-line" data-open={(now && !bug.final) || undefined} data-still={still || undefined}>
       <span className="bug-fact bug-up" key={at?.key ?? "none"} data-tone={at?.tone} style={at?.side !== undefined ? panelVars(colors[at.side]) : undefined}>{at && <>{at.side !== undefined && <i />}<b>{at.tag}</b>{at.text}</>}</span>
       {ball !== null && (
         <span className="bug-field">

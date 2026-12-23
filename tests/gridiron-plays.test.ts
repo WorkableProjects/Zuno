@@ -30,7 +30,8 @@ describe("a full snap", () => {
   }, 400_000);
   it("the back gets the ball in stride on every run, from every formation and to both sides", () => {
     const slow: string[] = [];
-    for (const p of OFF_CATALOG.filter((x) => x.call.type === "run" && !["Sneak", "Draw", "QB Draw", "Read Keep"].includes(x.call.concept))) for (const side of [1, -1] as const) {
+    for (const p of OFF_CATALOG.filter((x) => x.call.type === "run" && !["Sneak", "Draw", "QB Draw", "Read Keep", "Speed Option"].includes(x.call.concept))) // on the options he may keep it
+      for (const side of [1, -1] as const) {
       const plan = buildPlan({ ...p.call, side });
       const { log } = runPlay(J, snap(plan, DEF_CATALOG[0].call, side + 5), 0);
       const at = (k: string) => log.events.find((e) => e.kind === k)?.t ?? 99;
