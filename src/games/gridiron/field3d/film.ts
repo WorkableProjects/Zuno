@@ -14,6 +14,7 @@ import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
 import { Between } from "./between";
 import { scaleOf } from "../sim/physics/body";
+import { Styles } from "./style";
 import { TrackLines } from "./tracking";
 import { trackPlay } from "../gmTracking";
 import type { FieldStage } from "./stage";
@@ -62,6 +63,9 @@ export class FilmPlayer {
   readonly tracks = new TrackLines();
   private tracked: Film | null = null;
   private showCuts: Cut[] | null = null;
+  private styles: Styles | null = null;
+  private carried = new THREE.Quaternion();
+  private v = new THREE.Vector3();
   /** Everybody between the plays. */
   readonly life: Between;
   private names: string[] = [];
@@ -117,6 +121,7 @@ export class FilmPlayer {
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
+    this.styles = new Styles(film.log, film.key, this.sizes);
     const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);
@@ -168,10 +173,19 @@ export class FilmPlayer {
     const u = f - i;
     const a = log.data.subarray(i * size, (i + 1) * size);
     const b = log.data.subarray((i + 1) * size, (i + 2) * size);
-    this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS));
+    const holder = log.holder[i];
+    let along = false;
+    this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS, (parts) => { if (this.styles!.apply(parts, n, t, n === holder)) along = true; }));
     const o = size - PART_FLOATS;
     this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.ballPose.pose(this.ball.quaternion, log, i, u);
+    // The ball goes where the hand that holds it was drawn.
+    if (along) {
+      const { from, at, turn } = this.styles!.shift;
+      this.carried.set(turn[0], turn[1], turn[2], turn[3]);
+      this.ball.position.sub(this.v.set(from[0], from[1], from[2])).applyQuaternion(this.carried).add(this.v.set(at[0], at[1], at[2]));
+      this.ball.quaternion.premultiply(this.carried);
+    }
     this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, film.dir, performance.now() / 1000);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }

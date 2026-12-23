@@ -421,6 +421,7 @@ export class PlayerView {
     this.skin.visible = !on;
   }
 
+  private drawn = new Float32Array(PART_COUNT * PART_FLOATS);
   private p = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private r = new THREE.Quaternion();
@@ -509,11 +510,20 @@ export class PlayerView {
     return { x: this.at.x, y: this.at.y, z: this.at.z, top: head[13] + 0.16 };
   }
   /** Pose from two neighbouring frames of the log. */
-  pose(a: Float32Array, b: Float32Array, u: number, offset: number) {
+  pose(a: Float32Array, b: Float32Array, u: number, offset: number, /** Changes the parts before they are drawn. */ touch?: (parts: Float32Array) => void) {
+    const d = this.drawn;
     for (let i = 0; i < PART_COUNT; i++) {
       const o = offset + i * PART_FLOATS;
-      this.p.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
+      const to = i * PART_FLOATS;
+      for (let c = 0; c < 3; c++) d[to + c] = a[o + c] + (b[o + c] - a[o + c]) * u;
       this.q.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]).slerp(this.r.set(b[o + 3], b[o + 4], b[o + 5], b[o + 6]), u);
+      d[to + 3] = this.q.x; d[to + 4] = this.q.y; d[to + 5] = this.q.z; d[to + 6] = this.q.w;
+    }
+    touch?.(d);
+    for (let i = 0; i < PART_COUNT; i++) {
+      const o = i * PART_FLOATS;
+      this.p.set(d[o], d[o + 1], d[o + 2]);
+      this.q.set(d[o + 3], d[o + 4], d[o + 5], d[o + 6]);
       this.turns[i].copy(this.q);
       if (i === P.pelvis) this.at.copy(this.p);
       this.capsules[i].matrix.compose(this.p, this.q, this.one);

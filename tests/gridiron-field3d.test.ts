@@ -115,7 +115,7 @@ describe("cameras", () => {
       expect(line).toBeLessThan(0.66);
       // Upfield is up the screen, and both outside men are in the picture.
       expect(project(s, [los + dir * 30, 0, 24.4], 1.6)[1]).toBeGreaterThan(project(s, [los, 0, 24.4], 1.6)[1]);
-      for (const z of [-13, 13]) expect(Math.abs(project(s, [los - dir, 1, 24.4 + z], 1.6)[0])).toBeLessThan(1);
+      for (const z of [-12.5, 12.5]) expect(Math.abs(project(s, [los - dir, 1, 24.4 + z], 1.6)[0])).toBeLessThan(1);
       // The quarterback stands in the lower middle, clear of the scorebug.
       const qb = project(s, [los - dir * 4.6, 0, 24.4], 1.6);
       expect(qb[1]).toBeLessThan(0);

@@ -222,7 +222,7 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
     const up = high * Math.sqrt(tall) * zoom + 2.4 * deep;
     // Wide enough for the split receivers before the snap, a little closer once a runner has the ball.
     // The outside men may stand on the edge of the picture; the lens never goes so wide that the field bends.
-    const angle = clamp(fovFor(fov, k.wide ? (2 * Math.atan((k.wide * 0.86) / (Math.hypot(back * tall, high) - 1))) / RAD : 60, aspect), fov, aspect < 1 ? 75 : fov + 9) - 4 * smoothstep(2, 14, gone) * (1 - Math.min(1, deep)) + 4 * Math.min(1, deep);
+    const angle = clamp(fovFor(fov, k.wide ? (2 * Math.atan((k.wide * 0.86) / (Math.hypot(back * tall, high) - 1))) / RAD : 64, aspect), fov, aspect < 1 ? 75 : fov + 9) - 4 * smoothstep(2, 14, gone) * (1 - Math.min(1, deep)) + 4 * Math.min(1, deep);
     const eye: V3 = [start + d * along, up, spot + (slow[2] - spot) * 0.88];
     // Pitch comes from where the horizon should sit: near the top, so the grass fills the frame.
     const level = Math.tan((angle * RAD) / 2) * (HORIZON + (o.bottom ?? 0) * 0.5);

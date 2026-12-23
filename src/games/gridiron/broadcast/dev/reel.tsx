@@ -48,7 +48,7 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
     const [now, setNow] = useState(0);
     const seek = useMemo(() => ({ key: n, t: q.has("at") ? Number(q.get("at")) : d.pace[0].from }), [n]);
     const look = useMemo(() => ({ losX: x(s.los) * YARD, firstX: x(s.firstDownAt) * YARD, dir: s.dir, ballZ: 24, down: rec.down, dist: rec.dist, playClock: null }), []);
-    Object.assign(window, { __again: () => again((v) => v + 1), __reel: { now, track, pace: d.pace, ms: item.ms, how: d.how } });
+    Object.assign(window, { __again: () => again((v) => v + 1), __reel: { now, events: film.log.events, track, pace: d.pace, ms: item.ms, how: d.how } });
     return (
       <div className="gr-app"><div className="gr-gameday gd" style={themeVars(theme)}><div className="gd-main">
         <div className="gd-stage"><PlayField film={film} filmed look={{ home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "show", preset: "standard", quality: (q.get("quality") as never) ?? "high", situation: look, offense: s.offTeam === home.id ? 0 : 1, marks: [], routes: true, stars: true, waiting: false, covered: 40, minutes: 20, tracking: !q.has("plain") }}

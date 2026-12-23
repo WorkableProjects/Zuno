@@ -257,7 +257,9 @@ export function Field3D(p: Field3DProps) {
       const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
       const shot = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
       f.tracking(!!q.tracking, shot?.fov);
-      if (shot) s.render(shot, q.paused ? 0 : dt);
+      const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;
+      if (from) s.render(from(f.where((window as unknown as { __who: number }).__who))!, 0);
+      else if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
     }
     // Before the first play: a slow look around the ground.
