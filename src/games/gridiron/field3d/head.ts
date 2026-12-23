@@ -44,7 +44,14 @@ function hem(round: number): number {
   return front * (1 - t) + side * t;
 }
 /** The angle from the crown at which the shell reaches a height. */
+const downs = new Map<string, number>();
 export function downTo(y: number, round: number): number {
+  const key = `${y.toFixed(4)},${round.toFixed(1)}`;
+  let d = downs.get(key);
+  if (d === undefined) downs.set(key, (d = solveDown(y, round)));
+  return d;
+}
+function solveDown(y: number, round: number): number {
   let [a, b] = [5, 172];
   for (let i = 0; i < 26; i++) { const m = (a + b) / 2; if (shellAt(m, round)[1] > y) a = m; else b = m; }
   return (a + b) / 2;
@@ -84,11 +91,19 @@ function faceAt(y: number, round: number): P3 {
   return [x, y, z];
 }
 /** The front of the face at a place across and up. */
+const depths = new Map<string, number>();
 export function skinAt(x: number, y: number, off = 0): P3 {
+  // Every man has the same face underneath, and the same places on it are asked for again and again.
+  const key = `${Math.abs(x).toFixed(4)},${y.toFixed(4)}`;
+  let z = depths.get(key);
+  if (z === undefined) depths.set(key, (z = solveSkin(x, y)));
+  return [x, y, z + off];
+}
+function solveSkin(x: number, y: number): number {
   let [a, b] = [0, 85];
   for (let i = 0; i < 22; i++) { const m = (a + b) / 2; if (faceAt(y, m)[0] < Math.abs(x)) a = m; else b = m; }
   const p = faceAt(y, (a + b) / 2);
-  return [x, y, p[2] + off];
+  return p[2];
 }
 
 /** The whole head as loose triangles on the skeleton, in the model's starting pose. `bones` are the skeleton's own; `fine` is for close-ups. */
