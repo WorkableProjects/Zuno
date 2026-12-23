@@ -560,11 +560,19 @@ const DEF_RINGS: Ring[] = [
   ["zero-blitz", "Nickel", [""], ["0"], ["nickel", "corner", "safety", "edge"], "nr"],
   ["dime-cover-3", "Dime", ["", "Quarter"], ["3", "3 Match", "4", "6"], ["", "tex", "spy"], "l"],
   ["dime-man", "Dime", ["", "Quarter"], ["1", "1 Robber", "2 Man"], ["press", "et", "spy"], "l"],
+  ["base-cover-3", "Base", ["4-3", "3-4", "Tite"], ["3 Match", "8"], ["et", "twist", "spy"], "n"],
+  ["base-cover-2", "Base", ["4-3", "3-4"], ["Tampa 2", "6"], ["press", "tex", "pinch"], "n"],
+  ["base-fire-zone", "Base", ["4-3", "3-4", "Tite"], ["2", "1"], ["overload", "corner", "sim"], "n"],
+  ["cover-2-zone", "Nickel", ["Tite"], ["2", "4", "6", "8"], ["", "tex", "et"], "nl"],
+  ["fire-zone", "Nickel", ["Tite"], ["3", "3 Match"], ["a-gap", "edge", "sim", "nickel"], "nl"],
+  ["dime-cover-3", "Dime", ["", "Quarter"], ["2", "Tampa 2", "8"], ["", "et", "twist", "press"], "l"],
+  ["dime-fire-zone", "Dime", ["Quarter"], ["3", "2"], ["overload", "edge", "sim", "nickel"], "l"],
   ["dime-fire-zone", "Dime", [""], ["3", "1"], ["nickel", "corner", "safety", "sim", "fire"], "l"],
 ];
 /** Different words for something already in the book: the men end up doing exactly the same. */
 const TWINS = new Set(["4-3 Cover 3 Slant", "4-3 Cover 3 Tex", "4-3 Cover 3 Pinch", "4-3 Cover 3 Sam Blitz", "4-3 Cover 3 Will Blitz", "Bear Cover 1 Robber Press", "Nickel Tampa 2 Spy", "Dime Cover 1 Creeper Blitz",
-  "4-3 Cover 1 Robber", "3-4 Cover 1 Pinch", "3-4 Cover 1 Robber", "Nickel Cover 1 Robber Press", "Dime Cover 1 Press", "Dime Cover 1 Robber Press"]);
+  "4-3 Cover 1 Robber", "3-4 Cover 1 Pinch", "3-4 Cover 1 Robber", "Nickel Cover 1 Robber Press", "Dime Cover 1 Press", "Dime Cover 1 Robber Press",
+  "4-3 Cover 1 Cat Blitz", "Dime Cover 1 Cat Blitz"]);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 function ringCalls(have: Set<string>, named: Set<string>): DefPlayDef[] {
   const out: DefPlayDef[] = [];

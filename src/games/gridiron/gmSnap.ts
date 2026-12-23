@@ -4,7 +4,7 @@
  */
 import { hashSeed } from "./gmRandom";
 import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
-import { familiarity, memoryOf } from "./sim/brain/coachMemory";
+import { caughtOn, familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
 import { buildUp, dayOf, gustAt } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
@@ -146,11 +146,16 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   let a = (spec.seed ^ 0x2545f491) >>> 0;
   const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
   // A call they have seen again and again is one they jump: quicker reads, fewer bites, faster hands.
-  const seen = Math.min(1, familiarity(memoryOf(g).side[side], spec.off));
+  const seen = Math.min(1, Math.max(familiarity(memoryOf(g).side[side], spec.off), caughtOn(memoryOf(g).side[side], spec.off)));
   if (seen > 0) for (const d of dfn) d.fx = { ...d.fx, reaction: (d.fx?.reaction ?? 1) * (1 - 0.45 * seen), biteOnFakes: (d.fx?.biteOnFakes ?? 1) * (1 - 0.4 * seen), handSpeed: (d.fx?.handSpeed ?? 1) * (1 + 0.5 * seen) };
+  // Fool them once. After that everybody is looking for the next one.
+  const shown = g.plays.filter((r) => r.poss === side && (r.spec.off as { plan?: PlayPlan } | null)?.plan?.trick).length;
+  if (shown > 0) for (const d of dfn) d.fx = { ...d.fx, reaction: (d.fx?.reaction ?? 1) * Math.max(0.78, 1 - 0.07 * shown), biteOnFakes: (d.fx?.biteOnFakes ?? 1) * Math.max(0.4, 1 - 0.2 * shown) };
   bySliders(g, side, off, dfn, spec.off.type === "run");
   const t = other === 0 ? g.home : g.away;
   const def = buildDefense(spec.def, plan, roleList(spec.def.pkg, t.defBase), rand);
+  // Once they know it they play it: the run is filled, the throw is waited for. They guess wrong often enough to be human.
+  if (!def.keys && seen > 0.3 && rand() < seen) def.keys = spec.off.type === "run" ? "run" : "pass";
   const run = readOptions(plan, def);
   const special = spec.off.type === "kneel" ? "kneel" : spec.off.type === "spike" ? "spike" : undefined;
   return { input: { ...base, plan: run, def, special, ...(qb && Object.keys(qb).length ? { qb } : {}) }, plan: run, def, turn: spec.dir < 0 };

@@ -16,7 +16,7 @@ import { exp, logistic } from "../fast/fastmath";
 import { defenseUnit, defRatingsOf, kickRange, offenseUnit, offRatingsOf, other, teamOf } from "../fast/lineups";
 import type { ModelCtx } from "../fast/model";
 import { clamp } from "../math";
-import { bucketOf, CORE_DEF, CORE_OFF, familiarity, knownBy, lookOf, memoryOf, offIndexOf, runThreat, type Notes, type Side } from "./coachMemory";
+import { bucketOf, caughtOn, CORE_DEF, CORE_OFF, familiarity, knownBy, lookOf, memoryOf, offIndexOf, runThreat, type Notes, type Side } from "./coachMemory";
 import { AVERAGE_TEAMS, buildTable, cellValue, mainTarget, matchups, price, successWorth, worthOf, yardWorth, type Matchups, type Pool, type Prices, type Table } from "./coachTable";
 import { conceded, DRIVE, firstDown, fieldGoal, fourthValues, scored, stateValue, theirBall, type Stage } from "./coachValue";
 
@@ -945,7 +945,7 @@ export function modelCtx(g: GameState, call: OffCall): ModelCtx {
   const n = memoryOf(g).side[g.poss];
   const diff = g.score[g.poss] - g.score[other(g.poss)];
   return {
-    weather: g.weather, toGoal: 100 - g.ballOn, runThreat: call.type === "playaction" ? runThreat(n) : 0, seen: familiarity(n, call),
+    weather: g.weather, toGoal: 100 - g.ballOn, runThreat: call.type === "playaction" ? runThreat(n) : 0, seen: Math.max(familiarity(n, call), 0.6 * caughtOn(n, call)),
     mustGain: downOf(g) >= 3 ? g.dist : 0,
     clutch: g.quarter >= 4 && Math.abs(diff) <= 8, desperate: g.quarter >= 4 && diff < 0 && g.clock < 120,
   };

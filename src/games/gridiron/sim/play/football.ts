@@ -221,7 +221,7 @@ export class Football extends Stage {
       const s = this.pl[i];
       p.surface = surface;
       p.wind = 1 - 0.18 * (s.tired ?? 0) * (1 + 0.7 * (inp.weather.heat ?? 0));
-      this.delay.push((0.46 - 0.24 * this.reads(i)) * this.fx(i, "reaction") * (i >= 11 && inp.game?.pace === "hurry" ? 1.1 + 0.15 * (1 - this.reads(i)) : 1) + this.rand() * 0.06);
+      this.delay.push((i < 11 ? 0.46 - 0.24 * this.reads(i) : 0.43 - 0.235 * this.reads(i)) * this.fx(i, "reaction") * (i >= 11 && inp.game?.pace === "hurry" ? 1.1 + 0.15 * (1 - this.reads(i)) : 1) + this.rand() * 0.06);
       if (i === (inp.plan.passer ?? -1) && inp.plan.count === "first") this.delay[i] += 0.09;
       this.leg.push(0);
       this.cool.push(0);
@@ -289,12 +289,43 @@ export class Football extends Stage {
     // Close enough to see the ball itself.
     if (xz(this.players[now].com, this.players[i].com) < (this.inp.plan.trick && this.inp.plan.passer === null && this.hands.length > 2 && this.hands.length < 4 ? 1.7 : 2.6) && (i < 11 || this.inView(i, this.ball.pos))) return now;
     // Two real changes of hands on a run (reverses) turn the whole pursuit the wrong way; one is easier to follow.
-    const turns = this.inp.plan.passer === null && this.inp.plan.exchanges.filter((e) => e.kind !== "fake").length > 1 ? 3.4 : 1;
-    const slow = this.delay[i] * (this.inp.plan.trick ? 1.5 + turns * this.inp.plan.trick * this.fx(i, "biteOnFakes") : 1);
+    // His own man has it: he was going with him anyway.
+    const job = i >= 11 ? this.inp.def.players[i - 11].job : null;
+    if (job?.do === "man" && job.on === now && this.t >= this.hands[this.hands.length - 1].t + this.delay[i]) return now;
+    // Somebody always stays home, and a man who has it figured out does not chase the first fake.
+    if (i >= 11 && this.home(i)) return this.t >= this.hands[this.hands.length - 1].t + this.delay[i] * (0.9 + 0.5 * (this.inp.plan.trick ?? 0)) ? now : this.hands[Math.max(0, this.hands.length - 2)].who;
+    const turns = this.inp.plan.passer === null && this.inp.plan.exchanges.filter((e) => e.kind !== "fake").length > 1 ? 1.75 : 0.7;
+    const slow = this.delay[i] * (this.inp.plan.trick ? 1.25 + turns * this.inp.plan.trick * this.fx(i, "biteOnFakes") : 1);
     let who = this.hands[0].who;
     // By the third change of hands nobody trusts his first look any more, and they wait for the ball to declare itself.
     this.hands.forEach((h, n) => { if (this.t >= h.t + (n >= 3 ? this.delay[i] * 0.8 : slow)) who = h.who; });
     return this.players[who].down ? now : who;
+  }
+  /** Nobody on his side stands deeper than he does. */
+  protected last(i: number): boolean {
+    const y = this.inp.def.players[i - 11].at.y;
+    return y > 8 && this.inp.def.players.every((d) => d.at.y <= y);
+  }
+  /** A defensive back on the side the play is leaving: he holds it until the ball is really gone. */
+  protected away(i: number, flow: number): boolean {
+    const { at } = this.inp.def.players[i - 11];
+    return at.y > 4.5 && at.x * flow < -3;
+  }
+  /** Decided once a play: who keeps his place for the reverse, the throwback and the man left alone. */
+  protected staying: boolean[] | null = null;
+  /** The backside edge, the deepest man, and whoever is sharp enough to smell it. */
+  protected home(i: number): boolean {
+    if (!this.staying) {
+      const first = this.hands[this.hands.length > 1 ? 1 : 0]?.who ?? 6;
+      const flow = Math.sign(this.players[first].comVel[2]) || this.inp.plan.side;
+      const spots = this.inp.def.players.map((d, n) => ({ n: n + 11, x: d.at.y, z: d.at.x, job: d.job }));
+      const deepest = spots.reduce((a, b) => (b.x > a.x ? b : a)).n;
+      // The widest man near the line on the side everybody is running away from.
+      const edge = spots.filter((q) => q.x < 6 && q.z * flow < 0).reduce((a, b) => (Math.abs(b.z) > Math.abs(a?.z ?? 0) ? b : a), spots[0]).n;
+      const lean = this.inp.plan.trick ?? 0;
+      this.staying = this.players.map((_, d) => d >= 11 && (d === deepest || (d === edge && this.rand() < 0.62 + 0.36 * this.q(d, "awr")) || (this.away(d, flow) && this.rand() < 0.45 + 0.45 * this.q(d, "awr")) || this.rand() < (0.12 + 0.42 * this.q(d, "awr") * this.q(d, "awr")) * (1 - 0.35 * lean) / this.fx(d, "biteOnFakes")));
+    }
+    return this.staying[i];
   }
   /** Which way the man with the ball is going. */
   protected dirOf(i: number): 1 | -1 {
@@ -1243,7 +1274,8 @@ export class Football extends Stage {
           // Bigger bites from men who are slower to read it.
           const deep = this.inp.def.players[d - 11].job;
           const fooled = this.rand() < (0.85 - 0.6 * this.q(d, "awr")) * this.fx(d, "biteOnFakes") * (this.inp.def.keys === "run" ? 1.35 : this.inp.def.keys === "pass" ? 0.55 : 1);
-          if (fooled && !(deep.do === "zone" && deep.deep && this.rand() < 0.5)) this.bite[d] = this.t + 0.45 + 0.75 * (1 - this.q(d, "awr"));
+          // The deep man is the last to believe a fake: behind him there is nobody.
+          if (fooled && !(((deep.do === "zone" && deep.deep) || this.last(d)) && this.rand() < 0.78)) this.bite[d] = this.t + 0.45 + 0.75 * (1 - this.q(d, "awr"));
         }
         const nx = this.inp.plan.players[e.to].next;
         if (nx) {
@@ -2396,7 +2428,7 @@ export class Football extends Stage {
       if (this.inp.plan.kind !== "run" || this.since > 1.5) return this.toward(me, [Math.min(me.com[0], this.losX + 5), 0, mix(me.com[2], r.com[2], 0.5)], 3, { face: atan2(-1, 0) }, 0.4);
     }
     const skill = this.q(i, "mcv");
-    const lag = (0.06 + 0.2 * (1 - skill)) * this.fx(i, "reaction");
+    const lag = (0.045 + 0.17 * (1 - skill)) * this.fx(i, "reaction");
     const h = this.seenPos[on];
     const back = Math.min(h.length - 1, Math.floor(lag / (4 * DT)));
     const p = h[h.length - 1 - back] ?? r.com;
