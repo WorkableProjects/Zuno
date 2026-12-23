@@ -163,6 +163,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   /** The move a player has just made, for the callout over the field. */
   const [moved, setMoved] = useState<{ key: number; word: string; num: number; name: string; side: 0 | 1 } | null>(null);
   const [halftimeOpen, setHalftimeOpen] = useState(false);
+  // Your captains go out for the toss before the show. Handing the game to the staff leaves it to them.
+  const [tossOpen, setTossOpen] = useState(() => userSide !== null && settings.level === "full" && !settings.quick && !g.plays.length);
   const [timeoutArmed, setTimeoutArmed] = useState(false);
   const [seen, setSeenState] = useState<Seen>(() => seenLive(g));
   /** The wind as your kicker feels it: with him or against him, and across. */
@@ -303,6 +305,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     g.userTeam = on ? null : userSide;
     setFourthGo(false);
     if (on) halftimeDue.current = false;
+    if (on) setTossOpen(false);
     if (on && halftimeOpen) halftimeDone(staffHalftime(true));
     else if (status === "await") setStatus("idle");
     setAnnounce(on ? "Your coordinators are calling the plays." : "You are calling the plays.");
@@ -488,6 +491,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     period.current = due;
     setSeen(seenAtPeriod(g, due));
   };
+  const tossDone = () => {
+    setTossOpen(false);
+    setView();
+    setSeen(seenLive(g));
+  };
   const halftimeDone = (changes: string[]) => {
     setHalftimeOpen(false);
     breakDue.current = null;
@@ -500,7 +508,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
 
   // Drive the game: decide what happens when idle.
   useEffect(() => {
-    if (status !== "idle" || replaying || halftimeOpen || sim) return;
+    if (status !== "idle" || replaying || halftimeOpen || tossOpen || sim) return;
     if (!opened.current) {
       opened.current = true;
       const items = pregame(show, viewRef.current, settings.level);
@@ -1093,7 +1101,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
-    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
+    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,

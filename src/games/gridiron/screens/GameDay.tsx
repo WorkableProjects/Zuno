@@ -1,3 +1,4 @@
+import { TossCall } from "../broadcast/TossCall";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { FastForward, Headset, Keyboard, PanelRight, Pause, Play, Repeat, SlidersHorizontal, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, kickSit, type FlagChoice, mustGoForTwo, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
@@ -241,6 +242,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               breeze={f.breeze}
             />
           )}
+          {f.tossOpen && userSide !== null && <TossCall g={g} side={userSide} onDone={f.tossDone} />}
           {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
           {status === "final" && !replaying && <FinalCard g={g} view={view} stage={stage} doneRef={doneRef} onDone={onDone} />}
           <Controls f={f} showSkip={showSkip} setShowSkip={setShowSkip} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />

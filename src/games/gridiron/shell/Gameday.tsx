@@ -5,13 +5,17 @@ import { teamRating } from "../gmLeague";
 import { ovr, shortName } from "../gmPlayers";
 import type { ScheduledGame, Team } from "../gmTypes";
 import { EASE, play, reducedMotion } from "./motion";
-import { Btn, CountUp, Mark, PlayerName, Portrait, Rating, useDeal, useHints, useShell, useTilt } from "./parts";
+import { Bar, Btn, CountUp, Mark, PlayerName, Portrait, Rating, toneOf, useDeal, useHints, useShell, useTilt } from "./parts";
 import { PlayoffWeek } from "./Playoffs";
 import { Pic, type PicName } from "./Pic";
 import {
-  advanceLabel, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, PHASE_HELP, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
+  advanceLabel, cash, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, PHASE_HELP, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
 } from "./selectors";
 import { teamVars } from "./theme";
+import { clubOf } from "../gmOwner";
+import { campOf } from "../gmCamp";
+import { radioShow, type Line } from "../gmRadio";
+import { hush, say } from "../gmVoice";
 import { useGm } from "../screens/ui";
 
 /** The strip and the matchup share the game being looked at with the frame, which tints the stadium to match. */
@@ -36,9 +40,64 @@ function Season({ onLook }: { onLook?: (t: Look) => void }) {
   return (
     <div className="gx-gd">
       <Strip games={games} at={g?.id ?? -1} now={now?.id ?? -1} onPick={setId} />
-      {g && opp ? <Matchup key={g.id} g={g} /> : <h1 className="gx-gd-none" tabIndex={-1} data-screen-title>No games on the schedule</h1>}
+      <div className="gx-hub">
+        {g && opp ? <Matchup key={g.id} g={g} /> : <h1 className="gx-gd-none" tabIndex={-1} data-screen-title>No games on the schedule</h1>}
+        <aside className="gx-hub-l" aria-label="Your club"><DivisionPanel /><ClubPanel /></aside>
+        <aside className="gx-hub-r" aria-label="Your week"><TodoPanel /><StarsPanel /></aside>
+      </div>
       <Actions g={g ?? null} back={() => now && setId(now.id)} />
     </div>
+  );
+}
+
+/** The race you are in, four clubs deep. */
+function DivisionPanel() {
+  const { c, go } = useGm();
+  const d = divisionPlace(c), st = table(c);
+  return (
+    <section className="gx-hp" data-deal>
+      <button type="button" className="gx-hp-h" onClick={() => go("league")}><b>{d.name}</b><span>{ordinal(d.place)}</span></button>
+      <ol className="gx-hp-div">{d.order.map((id) => <li key={id} className={id === c.userTeam ? "is-me" : ""} style={teamVars(c.teams[id])}><Mark team={c.teams[id]} size={22} /><b>{c.teams[id].name}</b><span>{recordOf(c, id)}</span><i className={st[id].streak > 0 ? "is-up" : st[id].streak < 0 ? "is-down" : ""}>{st[id].streak ? `${st[id].streak > 0 ? "W" : "L"}${Math.abs(st[id].streak)}` : ""}</i></li>)}</ol>
+    </section>
+  );
+}
+function ClubPanel() {
+  const { c, go } = useGm();
+  const club = clubOf(c), job = Math.round(c.jobSecurity);
+  return (
+    <section className="gx-hp" data-deal>
+      <button type="button" className="gx-hp-h" onClick={() => go("owner")}><b>The club</b><span className={club.cash < 0 ? "is-bad" : ""}>{cash(club.cash)}</span></button>
+      <dl className="gx-hp-bars">
+        <div><dt>Job security</dt><dd>{job}</dd><Bar value={job} tone={toneOf(job, 60, 30)} /></div>
+        <div><dt>Fans</dt><dd>{Math.round(club.fans)}</dd><Bar value={club.fans} tone={toneOf(club.fans, 60, 30)} /></div>
+      </dl>
+      <p className="gx-dim">{c.goal}</p>
+    </section>
+  );
+}
+/** What is waiting on you, most urgent first. */
+function TodoPanel() {
+  const { c, go } = useGm();
+  const all = weekCards(c), list = all.slice(0, 4);
+  return (
+    <section className="gx-hp" data-deal>
+      <button type="button" className="gx-hp-h" onClick={() => go("week")}><b>On your desk</b><span>{all.length || "Clear"}</span></button>
+      {list.length ? <ul className="gx-hp-todo">{list.map((x) => <li key={x.id}><button type="button" onClick={() => go(x.go ?? "week")}><b>{x.title}</b>{x.figure && <span>{x.figure}</span>}</button></li>)}</ul> : <p className="gx-dim">Nothing needs you before kickoff.</p>}
+    </section>
+  );
+}
+/** Your best man at each thing so far. Before week one, your best players. */
+function StarsPanel() {
+  const { c, go } = useGm();
+  const mine = Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps);
+  const stat = (k: "pYds" | "rYds" | "recYds" | "sck") => mine.map((p) => ({ p, v: c.seasonStats[p.id]?.[k] ?? 0 })).sort((a, b) => b.v - a.v)[0];
+  const rows = ([["Passing", stat("pYds")], ["Rushing", stat("rYds")], ["Receiving", stat("recYds")], ["Sacks", stat("sck")]] as const).filter(([, x]) => x && x.v > 0);
+  const best = mine.slice().sort((a, b) => ovr(b) - ovr(a)).slice(0, 4);
+  return (
+    <section className="gx-hp" data-deal>
+      <button type="button" className="gx-hp-h" onClick={() => go(rows.length ? "leaders" : "roster")}><b>{rows.length ? "Team leaders" : "Best players"}</b></button>
+      <ul className="gx-hp-stars">{rows.length ? rows.map(([k, x]) => <li key={k}><Portrait player={x.p} size={34} /><p><PlayerName p={x.p} /><span>{k}</span></p><strong>{x.v.toLocaleString("en-US")}</strong></li>) : best.map((p) => <li key={p.id}><Portrait player={p} size={34} /><p><PlayerName p={p} /><span>{p.pos}</span></p><Rating p={p} /></li>)}</ul>
+    </section>
   );
 }
 
@@ -186,6 +245,7 @@ function Offseason() {
   const root = useDeal(c.phase, 70);
   const k = rosterCounts(c, t.id);
   const last = c.history[c.history.length - 1];
+  const open = campOf(c)?.battles.filter((b) => b.winner === undefined).length ?? 0;
   return (
     <div className="gx-off" ref={root}>
       <ol className="gx-phases" aria-label="Offseason calendar">
@@ -203,7 +263,7 @@ function Offseason() {
       </div>
       <div className="gx-acts">
         <ActionCard main pic={c.phase === "resign" ? "contract" : c.phase === "fa" ? "contract" : c.phase === "camp" ? "practice" : c.phase === "cutdown" ? "box" : "watch"} title={{ resign: "Re-sign players", combine: "Scout prospects", fa: "Sign players", draft: "Enter the draft room", camp: "Hire coaches", cutdown: "Trim the roster" }[c.phase as "fa"] ?? "Open"} note={card.body} onClick={() => go(card.go!)} />
-        <ActionCard pic="recap" title="Season recap" note={last ? `${last.year}: ${last.userFinish.toLowerCase()}` : "Your first recap lands when a season ends"} onClick={() => go(last ? `recap:${last.year}` : "history")} />
+        {c.phase === "camp" ? <ActionCard pic="practice" title="Camp battles" note={open ? `${plural(open, "job")} still to win` : "Every job is settled"} onClick={() => go("camp")} /> : <ActionCard pic="recap" title="Season recap" note={last ? `${last.year}: ${last.userFinish.toLowerCase()}` : "Your first recap lands when a season ends"} onClick={() => go(last ? `recap:${last.year}` : "history")} />}
         <ActionCard pic="next" title={c.phase === "cutdown" ? "Start the season" : "Advance"} note={busy ? "Working on it" : advanceLabel(c)} onClick={advance} disabled={busy} />
       </div>
     </div>
@@ -230,6 +290,26 @@ function Fired() {
 // ---------------------------------------------------------------------------
 
 /** The week in a run of slabs: your result, every score, who starred, who leads the races and who is in. */
+/** The Monday call-in show. It reads itself out on a voice that lives on this device; the words are always there. */
+function Radio({ lines }: { lines: Line[] }) {
+  const [at, setAt] = useState(-1);
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => () => hush(), []);
+  useEffect(() => {
+    if (at < 0) return;
+    if (at >= lines.length) { setAt(-1); return; }
+    list.current?.children[at]?.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    return say(lines[at].text, lines[at].who === "host" ? 1.18 : lines[at].who === "analyst" ? 0.7 : 0.9 + (at % 3) * 0.14, () => setAt((x) => x + 1));
+  }, [at, lines]);
+  if (!lines.length) return null;
+  return (
+    <section className="gx-slab gx-radio" data-deal>
+      <header className="gx-slab-head"><h2>Monday call-in show</h2><Btn small onClick={() => { if (at >= 0) { hush(); setAt(-1); } else setAt(0); }}>{at >= 0 ? "Stop" : "Play the show"}</Btn></header>
+      <ol ref={list} className="gx-radio-l" tabIndex={0} aria-label="What was said">{lines.map((l, i) => <li key={i} className={`is-${l.who}${i === at ? " is-on" : ""}`}><b>{l.name}</b><p>{l.text}</p></li>)}</ol>
+    </section>
+  );
+}
+
 export function WeekRecap() {
   const { c, go } = useGm();
   const { simWeek, openGame, busy, advance } = useShell();
@@ -243,6 +323,8 @@ export function WeekRecap() {
   const close = done.slice().sort((a, b) => Math.abs(a.result!.score[0] - a.result!.score[1]) - Math.abs(b.result!.score[0] - b.result!.score[1]))[0];
   const hurt = mine?.result?.injuries.filter((i) => c.players[i.playerId]) ?? [];
   const d = divisionPlace(c);
+  // Written once for a set of results, so the show does not restart when something else on the page changes.
+  const show = useMemo(() => radioShow(c, games), [c.year, c.week, done.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!done.length) return (
     <div className="gx-page"><header className="gx-title"><h1 tabIndex={-1} data-screen-title>Weekly recap</h1></header><p className="gx-empty">No games have finished this week. The recap fills in as they do.</p></div>
   );
@@ -259,7 +341,8 @@ export function WeekRecap() {
           </button>
         );
       })()}
-      <div className="gx-wr-grid">
+      <Radio lines={show} />
+      <div className={`gx-wr-grid${mvp ? "" : " is-short"}`}>
         {mvp && <section className="gx-slab gx-wr-star" data-deal style={mvp.teamId !== null ? teamVars(c.teams[mvp.teamId]) : undefined}><h2>Player of the game</h2><Portrait player={mvp} size={190} /><p><PlayerName p={mvp} /><span>{mvp.pos}, {ovr(mvp)} overall</span></p></section>}
         <section className="gx-slab" data-deal>
           <h2>Around the league</h2>

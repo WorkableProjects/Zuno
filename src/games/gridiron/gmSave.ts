@@ -10,6 +10,8 @@
  * `migrateCareer` upgrades anything older and fills defaults for missing optional fields.
  */
 import { validateAuto } from "./gmAuto";
+import { validateCamp } from "./gmCamp";
+import { validateClub } from "./gmOwner";
 import { POSITIONS, type Career } from "./gmTypes";
 import { teamName } from "./gmCareer";
 import { assignOverall, makePicks } from "./gmDraft";
@@ -166,6 +168,8 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (typeof c.updatedAt !== "number") c.updatedAt = 0;
   c.rules = validateRules(isObj(c.rules) ? c.rules : undefined);
   if (c.auto !== undefined) c.auto = validateAuto(c.auto);
+  if (c.club !== undefined) { c.club = validateClub(c.club, c.teams[c.userTeam]); if (typeof c.clubTeam !== "number") c.clubTeam = c.userTeam; }
+  if (c.camp !== undefined) c.camp = validateCamp(c.camp);
   cleanGod(c);
 
   for (const p of Object.values(c.players)) {

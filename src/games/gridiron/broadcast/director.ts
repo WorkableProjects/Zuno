@@ -193,7 +193,7 @@ function lineup(s: Show, side: 0 | 1): SegmentOf<"lineup"> {
   return { kind: "lineup", lane: "show", side, offense, defense, star, coach: oc, say: `${t.city} ${t.name} starting lineup. ${offense[0]?.name ?? ""} at quarterback.` };
 }
 
-function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean): SegmentOf<"toss"> {
+function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {
   const pick = (side: 0 | 1) => {
     const t = s.teams[side];
     const mine = Object.values(s.c.players).filter((p) => p.teamId === t.id && !p.ps && !p.injury && !p.retired && !["K", "P", "LS"].includes(p.pos));
@@ -202,8 +202,8 @@ function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean): SegmentOf<"to
   };
   const [h, a] = [pick(0), pick(1)];
   // At kickoff the winner defers and kicks; in overtime the winner takes the ball.
-  const receives = overtime ? winner : other(winner);
-  return { kind: "toss", lane: "show", winner, receives, captains: [h.list, a.list], named: h.flagged && a.flagged, overtime, say: `${s.teams[winner].name} win the toss${overtime ? " and take the ball" : " and defer"}. ${s.teams[receives].name} receive.` };
+  const receives = takes ? winner : other(winner);
+  return { kind: "toss", lane: "show", winner, receives, captains: [h.list, a.list], named: h.flagged && a.flagged, overtime, say: `${s.teams[winner].name} win the toss${takes ? " and take the ball" : " and defer"}. ${s.teams[receives].name} receive.` };
 }
 
 export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
@@ -231,7 +231,7 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const told = gameStories(s.c, game);
   if (told.length >= 2) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
-  const t = toss(s, v, v.openingKick, false);
+  const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
   if (!game.round) {
     // Every game has its walkouts: the visitors first, then the home side the way that club has always done it.
     out.push(item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)), item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)), item(t, 5000));

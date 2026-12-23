@@ -74,7 +74,7 @@ export function whyItMatters(c: Career, g: ScheduledGame): string {
     if (them.id === lead.id && gap === 0) return `You and the ${them.name} have the same record at the top of the ${d.name}.`;
     if (them.id === lead.id) return `The ${them.name} lead the ${d.name} by ${plural(gap, "game")}. Win and you close on them.`;
     if (lead.id === me.id) return `You lead the ${d.name}. The ${them.name} are trying to catch you.`;
-    return `A ${d.name} game against the ${them.name}, and division record breaks ties.`;
+    return `${/^[AEIOU]/.test(d.name) ? "An" : "A"} ${d.name} game against the ${them.name}, and division record breaks ties.`;
   }
   if (played >= 8) {
     const seeds = playoffSeedMap(c);

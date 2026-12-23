@@ -12,6 +12,8 @@ import {
 } from "./gmLeague";
 import { abilityPremium, addStats, assignNumber, capHit, emptyStats, fullName, generatePlayer, makeContract, marketValue, ovr, passerRating, POS_GROUP, PS_TEMPLATE, ROSTER_TEMPLATE } from "./gmPlayers";
 import { buildRecap } from "./gmRecap";
+import { closeCamp } from "./gmCamp";
+import { closeSeason, closeWeek, healChance, trainingLift } from "./gmOwner";
 import { refusesTeam } from "./gmNegotiate";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "./gmRandom";
 import type {
@@ -546,6 +548,7 @@ export function advance(c: Career): string {
     undrafted(c);
   }
   if (c.phase === "camp") {
+    closeCamp(c);
     campProgress(c);
     // Your window to sign undrafted rookies closes: now the other clubs fill their practice squads.
     for (const t of c.teams) if (t.id !== c.userTeam) fillRoster(c, t.id, true);
@@ -567,10 +570,13 @@ export function advance(c: Career): string {
 
 function endOfWeek(c: Career) {
   const r = rngFor(c.seed, "week", c.year, c.week);
+  // Your own medical center gets some men back sooner.
+  const heal = healChance(c), care = rngFor(c.seed, "medical", c.year, c.week);
   for (const p of Object.values(c.players)) {
     if (p.teamId === null) continue;
     if (p.injury) {
       p.injury.weeks--;
+      if (heal > 0 && p.teamId === c.userTeam && p.injury.weeks > 0 && p.injury.name !== "Holdout" && care() < heal) p.injury.weeks--;
       if (p.injury.weeks <= 0) {
         if (p.teamId === c.userTeam && p.injury.name !== "Holdout") inbox(c, "injury", "Team doctor", `${fullName(p)} cleared`, `${fullName(p)} is healthy again.${p.injury.ir ? " He's been activated from injured reserve." : ""}`);
         p.injury = null;
@@ -602,7 +608,7 @@ function endOfWeek(c: Career) {
   for (const p of teamPlayers(c.userTeam, c.players, true)) {
     if (p.injury) continue;
     const inFocus = tr.focus === "Rookies" ? p.yrs <= 1 : tr.focus === "Conditioning" ? false : focusGroups[tr.focus].includes(POS_GROUP[p.pos]);
-    if (inFocus && r() < 0.12 * mult * (0.5 + p.work / 100) * (tr.focus === "Balanced" ? 0.6 : 1) && ovr(p) < p.pot) bumpAttrs(p, 1, r);
+    if (inFocus && r() < 0.12 * trainingLift(c) * mult * (0.5 + p.work / 100) * (tr.focus === "Balanced" ? 0.6 : 1) && ovr(p) < p.pot) bumpAttrs(p, 1, r);
     if (tr.focus === "Conditioning") p.fatigue = 0;
     if (tr.intensity === "Hard" && r() < 0.004 * (0.5 + p.injProne / 60)) {
       const weeks = 1 + Math.floor(r() * 3);
@@ -613,6 +619,7 @@ function endOfWeek(c: Career) {
   // AI rosters: fill holes from free agency.
   for (const t of c.teams) if (t.id !== c.userTeam) fillRoster(c, t.id, false);
   maybeTradeOffer(c);
+  closeWeek(c);
   livingWeekEnd(c);
   if (c.phase === "regular" && c.week % 4 === 0) {
     const st = computeStandings(c.teams, c.schedule);
@@ -1054,6 +1061,7 @@ function newSeason(c: Career) {
   c.goal = seasonGoal(c);
   inbox(c, "owner", "The owner", `${c.year} expectations`, `This year's goal: ${c.goal}.`);
   livingNewSeason(c);
+  closeSeason(c);
 }
 
 // ---------------------------------------------------------------------------

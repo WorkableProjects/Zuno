@@ -9,10 +9,10 @@
   --e-out: cubic-bezier(0.16, 1, 0.3, 1);
   --t-instant: 80ms; --t-quick: 180ms; --t-move: 320ms; --t-stage: 700ms;
   /* Interface size, from Options: every chrome and Gameday measure is multiplied by this. Large is 1. */
-  --k: 0.8;
+  --k: 0.7;
 }
-.gx[data-size="standard"] { --k: 0.9; }
-.gx[data-size="large"] { --k: 1; }
+.gx[data-size="standard"] { --k: 0.82; }
+.gx[data-size="large"] { --k: 0.96; }
 .gx {
   /* The parts of Zuno's own look that the play editor and dialogs read, moved onto this ground. */
   --bg: var(--ink); --surface: var(--slab); --surface-2: color-mix(in srgb, var(--tx) 7%, var(--slab)); --surface-3: color-mix(in srgb, var(--tx) 15%, var(--slab));

@@ -11,7 +11,7 @@ import { addPast, aiTrick, emptyTally, type PastCall, type PastTally, type Trick
 import { describePlay } from "./gmPlayText";
 import { callOf, fakeSnap, kickEdge, pickSpecial, planOfSpecial, quickFake, type KickSit } from "./gmSpecial";
 import type { SpecialPlan, SpecialUse } from "./sim/plan/special";
-import { clamp, hashSeed } from "./gmRandom";
+import { clamp, hashSeed, rngFor } from "./gmRandom";
 import type { PlayResult } from "./sim/play/result";
 import { chanceOf } from "./sim/rules/verdict";
 import { canKneelOut, chooseChallenge, chooseDefense, chooseFourth, chooseKickoff, chooseOffense, chooseSpike, chooseTimeout, chooseTry, modelCtx, rostersChanged, paceFor, runoffFor, situationOf, type Pace, type CloseCall, type Tendencies } from "./sim/brain/coach";
@@ -146,6 +146,8 @@ export interface GameState {
   challenges: [number, number];
   phase: "kickoff" | "play" | "pat" | "final";
   openingKick: 0 | 1;
+  /** The opening coin toss, once somebody has called it: who won, and whether they took the ball instead of deferring. */
+  toss?: { winner: 0 | 1; takes: boolean };
   running: boolean;
   runoff: number;
   /** How fast the offense came to the line for this snap. */
@@ -257,6 +259,19 @@ export function createGame(input: GameInput): GameState {
   g.openingKick = rand(g) < 0.5 ? 0 : 1;
   g.poss = g.openingKick;
   return g;
+}
+
+export type Coin = "heads" | "tails";
+/** How the coin lands. The visitors call it. */
+export const coinFace = (g: GameState): Coin => (rngFor(g.seed, "coin")() < 0.5 ? "heads" : "tails");
+/** The visitors' call when the computer makes it. */
+export const coinCall = (g: GameState): Coin => (rngFor(g.seed, "coin call")() < 0.5 ? "heads" : "tails");
+/** Settles the toss before the first kickoff. The winner takes the ball now, or defers and gets it after halftime. */
+export function settleToss(g: GameState, winner: 0 | 1, takes: boolean) {
+  if (g.plays.length || g.quarter !== 1 || g.phase !== "kickoff") return;
+  g.toss = { winner, takes };
+  g.openingKick = takes ? other(winner) : winner;
+  g.poss = g.openingKick;
 }
 
 // ---------------------------------------------------------------------------

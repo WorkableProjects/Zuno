@@ -484,6 +484,11 @@ export interface Career {
   recaps?: SeasonRecap[];
   /** 6.0: living-league state, owned by gmLiving. */
   living?: import("./gmLiving").LivingState;
+  /** 8.0: the business side of your club, and whose it is. Opened the first time it is read. */
+  club?: import("./gmOwner").Club;
+  clubTeam?: number;
+  /** 8.0: this summer's position battles. */
+  camp?: import("./gmCamp").CampState;
   updatedAt: number;
   /** 7.0: optional. Missing on old saves and treated as the Pro defaults. */
   rules?: GameRules;

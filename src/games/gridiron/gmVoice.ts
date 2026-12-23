@@ -25,4 +25,25 @@ export function announce(text: string, seed = 0) {
     /* no voices here: the caption is enough */
   }
 }
+/** Reads one line of a show, then says so. Without a voice it waits about as long as the line takes to read. Returns the way to stop it. */
+export function say(text: string, pitch: number, done: () => void): () => void {
+  let over = false;
+  const end = () => { if (!over) { over = true; window.clearTimeout(id); done(); } };
+  let id = window.setTimeout(end, 1400 + text.length * 62);
+  const level = loadSoundLevel();
+  try {
+    voice ??= level !== "off" && "speechSynthesis" in window ? pick() : null;
+    if (voice && level !== "off") {
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = voice;
+      u.pitch = pitch;
+      u.volume = level === "low" ? 0.4 : 0.9;
+      u.onend = end;
+      window.clearTimeout(id);
+      id = window.setTimeout(end, 5000 + text.length * 130);
+      window.speechSynthesis.speak(u);
+    }
+  } catch { /* the words are on screen */ }
+  return () => { over = true; window.clearTimeout(id); hush(); };
+}
 export const hush = () => { try { window.speechSynthesis?.cancel(); } catch { /* nothing to stop */ } };
