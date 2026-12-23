@@ -132,7 +132,8 @@ describe("Gridiron GM rules", () => {
     expect(short.plays / base.plays).toBeGreaterThan(0.28);
     expect(short.plays / base.plays).toBeLessThan(0.45);
     expect(run({ clockMode: "running" }).plays).toBeLessThan(base.plays);
-    expect(run({ quarterMinutes: 3, overtimeRegular: "ties" }).ties).toBeGreaterThan(run({ quarterMinutes: 3, overtimeRegular: "sudden-death" }).ties);
+    // Only about one game in ten is level after four quarters, so it takes a few hundred to compare them.
+    expect(run({ quarterMinutes: 3, overtimeRegular: "ties" }, 240).ties).toBeGreaterThan(run({ quarterMinutes: 3, overtimeRegular: "sudden-death" }, 240).ties);
     expect(validateRules({ overtimePlayoffs: "ties" } as never).overtimePlayoffs).toBe("both-possess");
   });
 
