@@ -25,7 +25,16 @@ function Walkout({ s, d }: { s: Stage; d: SegmentOf<"walkout"> }) {
           <b>{n.num}</b><span><small>{n.first}</small><strong>{n.last}</strong><em>{n.pos}, rated {n.rating}</em></span>
         </div>
       ))}
-      <div className="lv-foot" style={at(end + 0.2, POUR - 0.3)}><TeamLogo team={t} size={76} /><strong>{t.city} {t.name}</strong><em>{s.show.records[d.side]}</em></div>
+      <div className="lv-foot" style={at(end + 0.2, POUR - 0.3)}><TeamLogo team={t} size={76} /><strong>{d.side === 0 ? d.tradition.name : `${t.city} ${t.name}`}</strong><em>{d.side === 0 ? d.tradition.line : s.show.records[d.side]}</em></div>
+    </div>
+  );
+}
+
+function TraditionLive({ s, d }: { s: Stage; d: SegmentOf<"tradition"> }) {
+  const t = s.teams[d.side];
+  return (
+    <div style={panelVars(s.colors[d.side])}>
+      <div className="lv-trad" style={at(0.5, 5.6)}><TeamLogo team={t} size={110} /><span><small>{t.city} {t.name}</small><strong style={{ "--n": d.title.length } as CSSProperties}>{d.title}</strong><em>{d.line}</em></span></div>
     </div>
   );
 }
@@ -75,7 +84,7 @@ export function Live({ s, d, ms, length }: { s: Stage; d: SegmentOf<LiveKind>; m
   return (
     <div className={`lv is-${d.kind}`} style={{ "--s": `${ms / length}ms` } as CSSProperties}>
       <i className="lv-shade" aria-hidden="true" />
-      {d.kind === "walkout" ? <Walkout s={s} d={d} /> : d.kind === "coin" ? <Coin s={s} d={d} /> : d.kind === "halfshow" ? <HalfShow s={s} /> : d.kind === "podium" ? <Podium s={s} d={d} /> : <Mvp s={s} d={d} />}
+      {d.kind === "tradition" ? <TraditionLive s={s} d={d} /> : d.kind === "walkout" ? <Walkout s={s} d={d} /> : d.kind === "coin" ? <Coin s={s} d={d} /> : d.kind === "halfshow" ? <HalfShow s={s} /> : d.kind === "podium" ? <Podium s={s} d={d} /> : <Mvp s={s} d={d} />}
     </div>
   );
 }
@@ -95,6 +104,10 @@ export function Champions({ s, d }: { s: Stage; d: SegmentOf<"podium"> }) {
 /** The same moments without a 3D field, or with motion turned down. */
 export function Flat({ s, d }: { s: Stage; d: Extract<Segment, { kind: LiveKind }> }) {
   if (d.kind === "walkout") return <Lineup s={s} d={d.card} />;
+  if (d.kind === "tradition") {
+    const t = s.teams[d.side];
+    return <div className="bd bd-trad" style={panelVars(s.colors[d.side])}><span className="ch-crest"><TeamLogo team={t} size={640} /></span><div className="ch-words"><small>{t.city} {t.name}</small><strong style={{ "--n": d.title.length } as CSSProperties}>{d.title}</strong><em>{d.line}</em></div></div>;
+  }
   if (d.kind === "coin") return <Toss s={s} d={d.toss} />;
   if (d.kind === "podium") return <Champions s={s} d={d} />;
   if (d.kind === "mvp") return <FinalPlayer s={s} d={d.card} />;

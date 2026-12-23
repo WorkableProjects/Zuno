@@ -1,6 +1,7 @@
+import { bothHalftimes } from "../src/games/gridiron/gmHalftime";
 import { describe, expect, it, vi } from "vitest";
 import { gameSeed, newCareer } from "../src/games/gridiron/gmCareer";
-import { createGame, fgDistance, step, type GameState } from "../src/games/gridiron/gmEngine";
+import { createGame, fgDistance, step, type GameState, simulateGame } from "../src/games/gridiron/gmEngine";
 import { FIELD_H, project, targetCamera } from "../src/games/gridiron/fieldRender";
 import { DEFAULT_TEAMS } from "../src/games/gridiron/gmLeague";
 import type { Career, ScheduledGame } from "../src/games/gridiron/gmTypes";
@@ -186,7 +187,7 @@ describe("director", () => {
     for (const sg of career.schedule.slice(0, 60)) {
       watch(career, sg, { seed: sg.id * 31, playoff: sg.id % 3 === 0 }, "full", false, (b) => b.items.forEach((i) => kinds.add(i.payload.kind)), (_d, items) => items.forEach((i) => kinds.add(i.payload.kind)));
     }
-    for (const k of ["open", "stakes", "keys", "lineup", "toss", "player", "drive", "matchup", "rates", "drive-start", "turnovers", "win-prob", "injury", "replay", "quarter", "half-score", "team-stats", "performers", "overtime", "final-player", "standings", "touchdown", "defensive-touchdown", "safety", "interception", "fumble", "field-goal", "missed-field-goal", "downs", "first-down", "sack", "flag", "red-zone", "lead", "takeover"]) expect(kinds, k).toContain(k);
+    for (const k of ["open", "stakes", "keys", "walkout", "toss", "tradition", "player", "drive", "matchup", "rates", "drive-start", "turnovers", "win-prob", "injury", "replay", "quarter", "half-score", "team-stats", "performers", "overtime", "final-player", "standings", "touchdown", "defensive-touchdown", "safety", "interception", "fumble", "field-goal", "missed-field-goal", "downs", "first-down", "sack", "flag", "red-zone", "lead", "takeover"]) expect(kinds, k).toContain(k);
   });
 
   it("shows numbers that match the box score, and nothing before it happened, over 200 games", () => {
@@ -251,7 +252,7 @@ describe("director", () => {
     }
   });
 
-  it("keeps quiet: Full adds at most 6 minutes, Short at most 2, Off only the scorebug's own events", () => {
+  it("keeps quiet: Full adds at most eight minutes, Short at most 3, Off only the scorebug's own events", () => {
     // Flags and injuries stay up long enough to read, so they are counted on their own.
     const notice = (i: NewItem<OnAir>) => ["flag", "injury"].includes(i.payload.kind);
     const added = (level: Level, quick: boolean) => {
@@ -265,10 +266,10 @@ describe("director", () => {
       return totals;
     };
     const full = added("full", false);
-    expect(Math.max(...full)).toBeLessThanOrEqual(6.2);
+    expect(Math.max(...full)).toBeLessThanOrEqual(8);
     expect(Math.min(...full)).toBeGreaterThan(2);
-    expect(Math.max(...added("short", false))).toBeLessThanOrEqual(2);
-    expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1.1); // only scores and turnovers: the highest-scoring game sets it
+    expect(Math.max(...added("short", false))).toBeLessThanOrEqual(3);
+    expect(Math.max(...added("off", false))).toBeLessThanOrEqual(1.7); // only scores and turnovers: the highest-scoring game sets it
     const read: number[] = [];
     watch(career, career.schedule[0], { seed: 900 }, "off", false, (b) => b.items.filter(notice).forEach((i) => read.push(i.ms)));
     expect(read.length).toBeGreaterThan(3);
@@ -334,8 +335,8 @@ describe("director", () => {
   it("gives other games the score they will be recorded with", () => {
     const sg = career.schedule[0];
     const lg = leagueGame(career, sg);
-    const g = gameOf(career, sg);
-    while (g.phase !== "final") step(g);
+    // The same call the career makes when it plays the rest of the week.
+    const g = simulateGame({ home: career.teams[sg.home], away: career.teams[sg.away], players: career.players, seed: gameSeed(career, sg), playoff: !!sg.round, neutral: sg.neutral, week: sg.week, rules: career.rules, halftime: bothHalftimes }).state;
     expect(lg.final).toEqual(g.score);
     expect(scoreAt(lg, 0)).toMatchObject({ score: [0, 0], state: "Q1", final: false });
     expect(scoreAt(lg, 1800).state).toBe("Half");

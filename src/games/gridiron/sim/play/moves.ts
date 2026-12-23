@@ -99,14 +99,6 @@ export function pickRun(me: Skills, s: RunScene, rand: () => number): Choice | n
   return best;
 }
 
-/** Should a quarterback in the open field get down before he is hit? */
-export function shouldSlide(me: Skills, s: { gap: number; ahead: number; toGoal: number; toMarker: number; down: number; behind: boolean }): boolean {
-  if (s.toGoal < 5 || s.ahead < -0.4) return false;
-  // Late downs: the marker comes first. Behind late, so does everything else.
-  if (s.toMarker > 0 && (s.toMarker < 2.5 || s.down >= 3 || (s.behind && s.down >= 2))) return false;
-  return s.gap < 2.1 + 1.3 * me.awr - 0.5 * me.str;
-}
-
 /** Dive or reach for the goal line or the marker. `gap` is metres from the ball to the line. */
 export function lunge(s: { gap: number; goal: boolean; held: boolean; near: number; crowd: number; down: number; protect: boolean }): "dive" | "reach" | null {
   if (s.gap <= 0.05) return null;

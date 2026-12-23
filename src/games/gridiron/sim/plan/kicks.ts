@@ -16,9 +16,10 @@ export function buildKick(kind: KickKind, side: -1 | 1 = 1): { plan: PlayPlan; d
     for (const x of [-5.2, -3.2, -1.2, 1.2, 3.2, 5.2]) def.push(pt(x, 0.9));
     def.push(pt(-3, 5), pt(3, 5), pt(-17, 1.4), pt(17, 1.4));
   } else if (kind === "fg" || kind === "pat") {
-    off.push(pt(-side * 1.8, -9.6), pt(0, -0.55));
+    // Right-footed: he comes from the left, and the holder kneels on the other side of the ball, out of his way.
+    off.push(pt(-1.8, -9.6), pt(0, -0.55));
     for (const x of [-1.1, 1.1, -2.3, 2.3, -3.5, 3.5]) off.push(pt(x, -0.8));
-    off.push(pt(-4.7, -1.5), pt(4.7, -1.5), pt(0.5, -7.2));
+    off.push(pt(-4.7, -1.5), pt(4.7, -1.5), pt(0.8, -7.1));
     for (const x of [0.3, -0.9, 1.6, -2.4, 3, -3.9, 4.4, -5.6, 6]) def.push(pt(x, 0.85));
     def.push(pt(-2.5, 5), pt(3, 6));
   } else if (kind === "kickoff") {

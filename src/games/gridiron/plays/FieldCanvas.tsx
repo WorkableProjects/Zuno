@@ -70,7 +70,9 @@ export function FieldCanvas({ f, toGo, handles, picking, label, onSelect, onMove
         const slack = (5 * f.w) / svg.current!.getBoundingClientRect().width;
         if (!d.moved && Math.hypot(p.x - d.from.x, p.y - d.from.y) < slack) return;
         d.moved = true;
-        if (d.id && !picking) onMove(d.id, { x: p.x + d.off.x, y: p.y + d.off.y });
+        // Half yards by hand, anything at all with Shift held.
+        const snap = (v: number) => (e.shiftKey ? v : Math.round(v * 2) / 2);
+        if (d.id && !picking) onMove(d.id, { x: snap(p.x + d.off.x), y: snap(p.y + d.off.y) });
       }}
       onPointerUp={(e) => {
         const d = drag.current;

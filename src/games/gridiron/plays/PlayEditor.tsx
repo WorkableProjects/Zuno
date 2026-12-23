@@ -1,7 +1,7 @@
 /** Draws a play or a defense: drag anyone, pass the ball around on a timeline, and test it in the real engine. */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import "@fontsource-variable/saira/wdth.css";
-import { ArrowDown, ArrowUp, Check, FlipHorizontal2, Redo2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, FlipHorizontal2, Pause, Play, Redo2, TriangleAlert, Undo2, X } from "lucide-react";
 import { NAME_MAX, STANDARD_LOOK, TAGLINE_MAX, createCustomPlay, DEF_BLITZES, DEF_COVERS, DEF_FRONTS, DEF_STUNTS, defPlanFromFields, fitNamed, namedOf, planFromFields, updateCustomPlay, type CustomPlay, type CustomPlayDraft, type NamedDef } from "../gmCustomPlays";
 import { coverName, DEF_CATALOG, FORMATION_PERSONNEL, OFF_CATALOG, PERSONNEL_LABEL, TRICK_CATALOG } from "../gmPlayCatalog";
 import { gmUi } from "../gmUiSfx";
@@ -9,15 +9,18 @@ import type { RouteName } from "../gmRoutes";
 import type { Career, Coverage, DefBlitz, DefCall, DefStunt, Formation } from "../gmTypes";
 import { buildPlan, checkDefense, flip, flipDefense } from "../sim/plan/build";
 import type { DefPlan, OffJob, PlanIssue, PlayPlan, Pt } from "../sim/plan/types";
-import { artOf, spotAt, trim } from "./art";
+import { artOf, frameOf, spotAt, trim, type Frame } from "./art";
 import { BallTrack, canTake, giveTo, type Pick } from "./BallTrack";
 import {
-  MOTION_NAMES, addPoint, adviceFor, blockJob, changeDef, describeDef, holderOf, isLine, moveDef, moveJob, moveMan, moveShow, onField, pathKey, ptsOf, reform, repair, repairDef, setDefJob, setJob, setMotion, setMotionPts, setPts, setReads, setRoute,
+  MOTION_NAMES, addPoint, adviceFor, blockJob, changeDef, copyRoute, describeDef, holderOf, isLine, moveDef, moveJob, moveMan, moveShow, onField, pathKey, ptsOf, reform, repair, repairDef, setDefJob, setJob, setMotion, setMotionPts, setPts, setReads, setRoute,
 } from "./editPlan";
 import { CLOSE, FieldCanvas, WHOLE, type Handle } from "./FieldCanvas";
-import { planOf } from "./pickList";
+import { defPlanOf, planOf } from "./pickList";
+import { arrivals, useWalk } from "./useWalk";
+import { QbOrdersForm } from "../screens/QbCall";
 import { describePlan } from "./planData";
 import { DefenseArt, Football, Lines, Swaps } from "./PlayArt";
+import { MotionPanel } from "./MotionPanel";
 import { TestPanel } from "./TestPanel";
 import { LOOKS, MOVES, TRICK_KIT, addTrick, lineUp, setMove } from "./tricks";
 import { ROUTE_LABEL, defJobText, defName, jobText, routeName, spotMark, spotName } from "./words";
@@ -68,6 +71,40 @@ const BLITZ_NAMES: Record<DefBlitz, string> = { "a-gap": "A gap", "double-a": "D
 const STUNT_NAMES: Record<DefStunt, string> = { tex: "Tackles first, ends loop", et: "Ends first, tackles loop", twist: "Tackles cross", pinch: "Pinch inside", "slant-strong": "Slant strong", "slant-weak": "Slant weak" };
 const QUICK: RouteName[] = ["go", "post", "corner", "dig", "curl", "out", "slant", "hitch", "drag", "flat", "wheel", "bubble"];
 
+type View = "fit" | "whole" | "back";
+/** The part of the field on screen: close around the play as it stands, in the shape the box really has. It holds still during a drag. */
+function useFrame(view: View, still: PlayPlan, def?: DefPlan | null): { box: React.RefObject<HTMLDivElement | null>; f: Frame } {
+  const box = useRef<HTMLDivElement>(null);
+  const [aspect, setAspect] = useState(1.9);
+  /** How much of the box the buttons along its bottom edge cover. */
+  const [low, setLow] = useState(0.12);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const see = () => { if (el.clientHeight <= 40) return; setAspect(Math.round((el.clientWidth / el.clientHeight) * 50) / 50); setLow(Math.round((52 / el.clientHeight) * 50) / 50); };
+    const o = new ResizeObserver(see);
+    o.observe(el);
+    see();
+    return () => o.disconnect();
+  }, []);
+  const f = useMemo(() => {
+    if (view === "fit") {
+      // The play is fitted into what is left above the buttons.
+      const g = frameOf(still, aspect / (1 - low), def ?? undefined);
+      const h = g.h / (1 - low);
+      return { ...g, y: g.y - (h - g.h), h };
+    }
+    const base = view === "back" ? CLOSE : { ...WHOLE, y: Math.min(WHOLE.y, ...still.players.map((p) => p.at.y - 1.6)) };
+    const [w, high] = base.w / base.h > aspect ? [base.w, base.w / aspect] : [base.h * aspect, base.h];
+    return { x: base.x - (w - base.w) / 2, y: base.y, w, h: high };
+  }, [view, still, aspect, low, def]);
+  return { box, f };
+}
+const VIEWS: Array<[View, string]> = [["fit", "Fit the play"], ["whole", "Whole field"], ["back", "Backfield"]];
+const ViewPick = ({ view, set, back = true }: { view: View; set: (v: View) => void; back?: boolean }) => (
+  <div className="gp-zoom" role="group" aria-label="How much of the field to show">{VIEWS.filter(([v]) => back || v !== "back").map(([v, l]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => set(v)}>{l}</button>)}</div>
+);
+
 /** The shape of a route, small enough for a button. */
 function RouteIcon({ name }: { name: RouteName }) {
   const pts = routePts(name, { x: 9, y: -0.8 }, 1);
@@ -86,20 +123,34 @@ interface Details {
   enabled: boolean;
   aiEligible: boolean;
 }
-type Pane = "man" | "play" | "test";
+type Pane = "man" | "motion" | "play" | "test";
 
 /** The parts both editors share: name, undo, the field, the rules line, and three panels beside it. */
-function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, onCancel, editing, start, field, under, issues, good, pane, setPane, manTitle, man, play, test }: {
+function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, onCancel, editing, start, field, under, issues, good, pane, setPane, manTitle, man, motion, play, test }: {
   unit: "offense" | "defense"; details: Details; setDetails: (d: Partial<Details>) => void; errors: Record<string, string>; h: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
   onFlip: () => void; onSave: () => void; dirty: boolean; onCancel: () => void; editing: boolean; start: ReactNode; field: ReactNode; under?: ReactNode;
   issues: Array<{ issue: PlanIssue; fix: { label: string; run: () => void } | null; show?: () => void }>; good: string;
-  pane: Pane; setPane: (p: Pane) => void; manTitle: string; man: ReactNode; play: ReactNode; test: ReactNode;
+  pane: Pane; setPane: (p: Pane) => void; manTitle: string; man: ReactNode; motion?: ReactNode; play: ReactNode; test: ReactNode;
 }) {
   const uid = useId();
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const keys = useRef(h);
   keys.current = h;
+  // The whole editor fits the window: the field gives way first, so the ball's controls and the panels never fall off the bottom.
+  useEffect(() => {
+    const fit = () => {
+      const el = root.current;
+      if (!el) return;
+      let y = 0;
+      for (let o: HTMLElement | null = el; o; o = o.offsetParent as HTMLElement | null) y += o.offsetTop;
+      const scroller = el.closest<HTMLElement>("[data-scroll], main") ?? document.documentElement;
+      el.style.setProperty("--ed-high", `${Math.max(520, window.innerHeight - Math.min(260, Math.max(0, scroller === document.documentElement ? y : el.getBoundingClientRect().top + scroller.scrollTop)) - 6)}px`);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
@@ -112,7 +163,7 @@ function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, on
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const tabs: Array<[Pane, string]> = [["man", manTitle], ["play", unit === "offense" ? "Play and tricks" : "Whole call"], ["test", "Test it"]];
+  const tabs: Array<[Pane, string]> = [["man", manTitle], ...(motion ? [["motion", "Motion"] as [Pane, string]] : []), ["play", unit === "offense" ? "Tricks" : "Whole call"], ["test", "Test it"]];
   return (
     <div className="gp gp-ed" ref={root}>
       <header className="gp-ed-head">
@@ -147,19 +198,20 @@ function Shell({ unit, details, setDetails, errors, h, onFlip, onSave, dirty, on
           {under}
         </div>
         <aside className="gp-ed-side">
-          <div className="gp-ed-tabs" role="tablist" aria-label="Editor panels">
+          <div className="gp-ed-tabs" data-n={tabs.length} role="tablist" aria-label="Editor panels">
             {tabs.map(([t, l], i) => <button key={t} type="button" role="tab" id={`${uid}-${t}`} aria-controls={`${uid}-panel`} aria-selected={pane === t} tabIndex={pane === t ? 0 : -1} onClick={() => setPane(t)} onKeyDown={(e) => {
-              const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? 2 : 0;
+              const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? tabs.length - 1 : 0;
               if (!by) return;
               e.preventDefault();
               e.stopPropagation();
-              const to = tabs[(i + by) % 3][0];
+              const to = tabs[(i + by) % tabs.length][0];
               setPane(to);
               document.getElementById(`${uid}-${to}`)?.focus();
             }}>{l}</button>)}
           </div>
           <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${pane}`} className="gp-ed-panel">
             <div hidden={pane !== "man"}>{man}</div>
+            {motion && <div hidden={pane !== "motion"}>{motion}</div>}
             <div hidden={pane !== "play"}>
               {play}
               <div className="gp-form">
@@ -190,7 +242,11 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const [first] = useState(() => JSON.stringify([h.now, details]));
   const [sel, setSel] = useState<string>("man-0");
   const [pane, setPane] = useState<Pane>("man");
-  const [close, setClose] = useState(false);
+  const [zoom, setZoom] = useState<View>("fit");
+  const walk = useWalk(plan);
+  /** A defense lined up across from the drawing, to draw against. */
+  const [faced, setFaced] = useState("");
+  const facing = useMemo(() => { const d = DEF_CATALOG.find((x) => x.id === faced); return d ? defPlanOf(d, plan) : null; }, [faced, plan]);
   const [pick, setPick] = useState<Pick>(null);
   const [vs, setVs] = useState<"all" | "man" | "zone">("all");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -203,7 +259,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const man = plan.players[who];
   const change = (p: PlayPlan, preview?: boolean) => (preview ? h.preview(p) : h.set(p));
   const issues = useMemo(() => adviceFor(plan), [plan]);
-  const rules = issues.filter((i) => i.code !== "far" && i.code !== "early");
+  const rules = issues.filter((i) => i.code !== "far" && i.code !== "early" && i.code !== "reset");
   const model = useMemo(() => {
     const m = artOf(plan);
     // While an option branch is open, the drawing shows that branch.
@@ -211,8 +267,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
     const alt = man.job.vs?.[vs];
     return alt ? { ...m, lines: m.lines.map((l) => (l.who === who && l.pts.length > 1 && l.tone !== "motion" ? { ...l, pts: [m.spots[who], ...alt] } : l)) } : m;
   }, [plan, vs, man, who]);
-  const back = Math.min(WHOLE.y, ...plan.players.map((p) => p.at.y - 1.6));
-  const f = close ? CLOSE : { ...WHOLE, y: back, h: WHOLE.h + WHOLE.y - back };
+  const { box, f } = useFrame(zoom, h.now, facing);
   const job = man.job;
   const key = pathKey(man);
   const route = key && man[key]?.do === "route" ? (man[key] as Extract<OffJob, { do: "route" }>) : null;
@@ -229,7 +284,8 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
       return { id: `man-${i}`, at: s, shape: "man", selected: who === i, label: `${spotName(plan, i)}, ${Math.abs(Math.round(s.x))} yards ${s.x < -0.5 ? "left" : s.x > 0.5 ? "right" : "from the ball"}, ${Math.abs(Math.round(s.y))} back. ${jobText(plan, i)}.${plan.reads.includes(i) ? ` Read ${plan.reads.indexOf(i) + 1}.` : ""}${pick && canTake(plan, pick, i) ? " Press Enter to give him the ball." : ""}` };
     }),
     ...(pick ? [] : pts.map((q, k): Handle => ({ id: `pt-${who}-${k}`, at: q, shape: "point", selected: sel === `pt-${who}-${k}`, label: `${spotName(plan, who)}, point ${k + 1} of ${pts.length}, ${Math.round(q.y)} yards downfield` }))),
-    ...(pick ? [] : (man.motion?.path ?? []).map((q, k): Handle => ({ id: `mo-${who}-${k}`, at: q, shape: "point", selected: sel === `mo-${who}-${k}`, label: `Motion point ${k + 1}, ${Math.round(q.x)} yards across` }))),
+    // On the motion panel everybody's path can be taken hold of, elsewhere only his.
+    ...(pick ? [] : plan.players.flatMap((p, i) => (i === who || pane === "motion" ? (p.motion?.path ?? []).map((q, k): Handle => ({ id: `mo-${i}-${k}`, at: q, shape: "point", selected: sel === `mo-${i}-${k}`, label: `${spotName(plan, i)}, motion point ${k + 1}, ${Math.round(q.x)} yards across` })) : []))),
   ];
   const select = (id: string) => {
     const [kind, i] = id.split("-");
@@ -241,6 +297,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
     if (Number(i) !== who) setVs("all");
     setSel(id);
     if (kind === "man" && pane === "play") setPane("man");
+    if (kind === "mo" && pane !== "motion") setPane("motion");
   };
   const moved = (id: string, to: Pt): PlayPlan => {
     const [kind, i, k] = id.split("-");
@@ -288,6 +345,8 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   };
 
   const reads = plan.reads;
+  const times = useMemo(() => (vs === "all" ? arrivals(plan, who, pts) : []), [plan, who, pts, vs]);
+  const giveRouteTo = plan.players.map((_, i) => i).filter((i) => !isLine(i) && i !== who && i !== plan.passer);
   const shift = (k: number, by: number) => { const r = [...reads]; [r[k], r[k + by]] = [r[k + by], r[k]]; h.set({ ...plan, reads: r }); };
   const receivers = plan.players.map((_, i) => i).filter((i) => !isLine(i) && i !== plan.passer);
   const manPanel = (
@@ -302,6 +361,7 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
       {isLine(who) ? (
         <fieldset><legend>Block</legend>{([["pass", "Pass block"], ["run", "Run block"], ["pull", "Pull"], ["screen", "Screen"]] as const).map(([s, l]) => <Choice key={s} on={job.do === "block" && job.style === s} onClick={() => h.set(setJob(plan, who, blockJob(plan, who, s)))}>{l}</Choice>)}</fieldset>
       ) : who === plan.passer && holderOf(plan) === who ? (
+        <>
         <fieldset><legend>Before the throw</legend>
           {([[undefined, "Drops back"], [-1, "Rolls left"], [1, "Rolls right"]] as const).map(([r, l]) => {
             const k = job.do === "pass" ? "job" : "next";
@@ -309,6 +369,8 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
             return <Choice key={l} on={j?.do === "pass" && j.roll === r} onClick={() => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [k]: { do: "pass", depth: j?.do === "pass" ? j.depth : 7, ...(r ? { roll: r } : {}) } } : p)) })}>{l}</Choice>;
           })}
         </fieldset>
+        {who === 0 && <div className="gp-orders"><p className="gp-tip">What he is told on this play. Orders you give on game day come first.</p><QbOrdersForm orders={plan.qb ?? {}} onOrders={(qb) => h.set({ ...plan, qb: Object.keys(qb).length ? qb : undefined })} /></div>}
+        </>
       ) : (
         <>
           {!(who === 0 && plan.snapTo === 0) || route ? (
@@ -321,6 +383,9 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
         </>
       )}
       {key && <p className="gp-tip">Tap the field to add a point. Drag points to bend the path.{pts.length > 0 && <> <button type="button" className="gp-link" onClick={() => add()}>Add a point</button> <button type="button" className="gp-link" onClick={() => remove(`pt-${who}-${pts.length - 1}`)}>Remove the last</button></>}</p>}
+      {route && (
+        <label className="gp-copy"><Copy size={16} aria-hidden="true" /><span>Run the same route with</span><select value="" onChange={(e) => { if (e.target.value) h.set(copyRoute(plan, who, Number(e.target.value))); }}><option value="">Choose a man</option>{giveRouteTo.map((i) => <option key={i} value={i}>{spotName(plan, i)}</option>)}</select></label>
+      )}
       {route && (
         <div className="gp-form">
           <label className="gp-check"><input type="checkbox" checked={!!route.sit} onChange={(e) => h.set({ ...plan, players: plan.players.map((p, i) => (i === who ? { ...p, [key!]: { ...route, sit: e.target.checked || undefined } } : p)) })} />Stops at the end</label>
@@ -382,28 +447,37 @@ function OffEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
       unit="offense" details={details} setDetails={(d) => { setErrors({}); setDetails(d); }} errors={errors} h={h} onFlip={() => { h.set(flip(plan)); setVs("all"); }} onSave={save} dirty={dirty} onCancel={onCancel} editing={!!editingId}
       start={<label className="gp-ed-start"><span>Start from</span><select value={based} onChange={(e) => startFrom(e.target.value)}><option value="">This drawing</option><optgroup label="Trick plays">{TRICK_CATALOG.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup><optgroup label="Runs">{OFF_CATALOG.filter((p) => p.call.type === "run").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup><optgroup label="Passes">{OFF_CATALOG.filter((p) => p.call.type !== "run").map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>{customs.some((p) => p.unit === "offense" && p.id !== editingId) && <optgroup label="Your plays">{customs.filter((p) => p.unit === "offense" && p.id !== editingId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}</select></label>}
       field={
-        <div className="gp-ed-field">
-          <FieldCanvas f={f} toGo={10} handles={handles} picking={!!pick} label="The play. Tab to a player, then use the arrow keys to move him." onSelect={select} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={(p) => add(p)} onKey={(id, k) => (k === "add" ? add() : remove(id))}>
-            <Lines model={model} f={f} />
-            <Swaps swaps={model.swaps} />
+        <div className="gp-ed-field" ref={box}>
+          <FieldCanvas f={f} toGo={10} handles={walk.now ? [] : handles} picking={!!pick} label="The play. Tab to a player, then use the arrow keys to move him." onSelect={select} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={(p) => (walk.now ? walk.stop() : pane === "motion" ? man.motion && h.set(setMotionPts(plan, who, [...man.motion.path, p])) : add(p))} onKey={(id, k) => (k === "add" ? add() : remove(id))}>
+            {facing && <g pointerEvents="none" opacity={0.85}><DefenseArt def={facing} off={model.spots} /></g>}
+            <g opacity={walk.now ? 0.45 : 1}><Lines model={model} f={f} /></g>
+            {!walk.now && <Swaps swaps={model.swaps} />}
+            {!walk.now && !pick && pts.map((q, k) => times[k] != null && <text key={`t${k}`} x={q.x + 1.05} y={-q.y + 1.5} className="gp-when" pointerEvents="none">{`${Math.max(0, Math.round(q.y))} yd, ${times[k]!.toFixed(1)} s`}</text>)}
             {[...plan.players.keys()].sort((x, y) => Number(x === 0) - Number(y === 0)).map((i) => {
               const p = plan.players[i];
-              const s = p.motion ? p.at : model.spots[i];
+              const s = walk.now ? walk.now.men[i] : p.motion ? p.at : model.spots[i];
               return (
                 <g key={i} pointerEvents="none">
-                  {p.motion && <circle cx={model.spots[i].x} cy={-model.spots[i].y} r={0.8} className="gp-ghost" />}
+                  {p.motion && !walk.now && <circle cx={model.spots[i].x} cy={-model.spots[i].y} r={0.8} className="gp-ghost" />}
                   <g transform={`translate(${s.x} ${-s.y})`} className={`gp-disc${i === model.star ? plan.passer === null ? " is-run" : " is-pass" : ""}${pick && !canTake(plan, pick, i) ? " is-dim" : ""}`}>{i === 3 ? <rect x={-0.76} y={-0.76} width={1.52} height={1.52} /> : <circle r={isLine(i) ? 0.76 : 0.98} />}<text dominantBaseline="central" textAnchor="middle">{isLine(i) ? "" : spotMark(plan, i)}</text></g>
                 </g>
               );
             })}
-            {plan.passer !== null && reads.map((r, k) => { const l = trim([model.spots[r], ...ptsOf(plan.players[r])], f, 2.6).at(-1)!; return <text key={r} x={l.x + 1.1} y={-l.y - 0.7} className="gp-readno">{k + 1}</text>; })}
+            {walk.now && <g transform={`translate(${walk.now.ball.x.toFixed(2)} ${(-walk.now.ball.y - walk.now.ball.up * 0.5).toFixed(2)})`} pointerEvents="none"><Football r={0.62 + walk.now.ball.up * 0.08} /></g>}
+            {!walk.now && plan.passer !== null && reads.map((r, k) => { const l = trim([model.spots[r], ...ptsOf(plan.players[r])], f, 2.6).at(-1)!; return <text key={r} x={l.x + 1.1} y={-l.y - 0.7} className="gp-readno">{k + 1}</text>; })}
           </FieldCanvas>
-          <button type="button" className="gp-tool gp-zoom" onClick={() => setClose(!close)}>{close ? <ZoomOut size={17} aria-hidden="true" /> : <ZoomIn size={17} aria-hidden="true" />}{close ? "Whole field" : "Backfield"}</button>
+          <ViewPick view={zoom} set={setZoom} />
+          <div className="gp-walk" role="group" aria-label="Walk it through">
+            <button type="button" className="gp-tool" onClick={walk.playing ? walk.pause : walk.play}>{walk.playing ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}{walk.playing ? "Pause" : "Walk it through"}</button>
+            {walk.now && <><input type="range" min={walk.from} max={walk.to} step={0.02} value={walk.now.t} aria-label="Seconds after the snap" aria-valuetext={`${walk.now.t.toFixed(1)} seconds`} onChange={(e) => walk.seek(Number(e.target.value))} /><b>{walk.now.t.toFixed(1)} s</b><button type="button" className="gp-tool" onClick={walk.stop}>Edit</button></>}
+            {!walk.now && <label><span>Against</span><select value={faced} onChange={(e) => setFaced(e.target.value)}><option value="">Nobody</option>{DEF_CATALOG.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+          </div>
           {pick && <p className="gp-ed-ask" role="status">Tap the man who gets {pick === "fake" ? "the fake" : "the ball"}.</p>}
         </div>
       }
       issues={issues.map((issue) => { const r = repair(plan, issue); return { issue, fix: r && { label: r.label, run: () => h.set(r.plan) }, show: issue.who !== undefined && issue.who !== who ? () => { setSel(`man-${issue.who}`); setPane("man"); } : undefined }; })}
       good="Legal play."
+      motion={<MotionPanel plan={plan} who={who} onSelect={(i) => { setSel(`man-${i}`); setVs("all"); }} onChange={h.set} onPreview={h.preview} onDrop={h.drop} />}
       under={<BallTrack plan={plan} pick={pick} onPick={(p) => { setPick(p); }} onChange={change} />}
       pane={pane} setPane={setPane} manTitle="Player" man={manPanel} play={playPanel}
       test={<TestPanel unit="offense" plan={h.now} def={null} career={career} blocked={rules[0]?.message ?? null} />}
@@ -426,6 +500,8 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
   const a = def.against ?? { ...STANDARD_LOOK };
   const off = useMemo(() => buildPlan({ ...STANDARD_LOOK, formation: a.formation as Formation, personnel: a.personnel as "11", side: a.side }), [a.formation, a.personnel, a.side]);
   const spots = off.players.map(spotAt);
+  const [zoom, setZoom] = useState<View>("fit");
+  const { box, f } = useFrame(zoom, off, h.now);
   const who = Number(sel.split("-")[1]);
   const man = def.players[who];
   const job = man.job;
@@ -470,8 +546,9 @@ function DefEditor({ draft, editingId, customs, career, onSave, onCancel, onDirt
       unit="defense" details={details} setDetails={(d) => { setErrors({}); setDetails(d); }} errors={errors} h={h} onFlip={() => h.set(flipDefense(def))} onSave={save} dirty={dirty} onCancel={onCancel} editing={!!editingId}
       start={<label className="gp-ed-start"><span>Start from</span><select value={based} onChange={(e) => startFrom(e.target.value)}><option value="">This drawing</option>{DEF_CATALOG.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}{customs.filter((p) => p.unit === "defense" && p.id !== editingId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       field={
-        <div className="gp-ed-field">
-          <FieldCanvas f={WHOLE} toGo={10} handles={handles} picking={false} label="The defense. Tab to a defender, then use the arrow keys to move him." onSelect={(id) => { setSel(id); if (pane === "play") setPane("man"); }} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={(p) => { if (job.do === "zone" || job.do === "rush") h.set(moveJob(def, who, p)); }} onKey={() => undefined}>
+        <div className="gp-ed-field" ref={box}>
+          <ViewPick view={zoom} set={setZoom} back={false} />
+          <FieldCanvas f={f} toGo={10} handles={handles} picking={false} label="The defense. Tab to a defender, then use the arrow keys to move him." onSelect={(id) => { setSel(id); if (pane === "play") setPane("man"); }} onMove={(id, to) => h.preview(moved(id, to))} onDrop={h.drop} onTap={(p) => { if (job.do === "zone" || job.do === "rush") h.set(moveJob(def, who, p)); }} onKey={() => undefined}>
             <g opacity={0.75}>{off.players.map((p, i) => <circle key={i} cx={spots[i].x} cy={-spots[i].y} r={0.76} fill="none" stroke="#F4F6F1" strokeWidth={0.18} data-who={p.role} />)}</g>
             <g pointerEvents="none"><DefenseArt def={def} off={spots} /></g>
           </FieldCanvas>

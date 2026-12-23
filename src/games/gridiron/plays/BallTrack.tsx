@@ -2,7 +2,7 @@
 import { useRef } from "react";
 import { Plus, X } from "lucide-react";
 import type { ExchangeKind, PlayPlan } from "../sim/plan/types";
-import { addExchange, addFake, addLateral, endWith, holderOf, isLine, removeExchange, setExchange, setSnap } from "./editPlan";
+import { addExchange, addFake, addLateral, canRead, setRead, endWith, holderOf, isLine, removeExchange, setExchange, setSnap } from "./editPlan";
 import { spotName } from "./words";
 
 const SPAN = 4;
@@ -35,6 +35,12 @@ export function BallTrack({ plan, pick, onPick, onChange }: { plan: PlayPlan; pi
           <div key={n} className="gp-step-card" data-exchange={e.kind}>
             <span>{e.afterCatch ? "Lateral" : e.kind === "fake" ? "Fake" : <select aria-label={`Kind of exchange ${n + 1}`} value={e.kind} onChange={(v) => onChange(setExchange(plan, n, { kind: v.target.value as ExchangeKind }))}><option value="handoff">Handoff</option><option value="pitch">Pitch</option></select>}</span>
             <b>to {spotName(plan, e.to)}</b>
+            {canRead(plan, e) && (
+              <select aria-label={`Who decides on the ${KIND[e.kind].toLowerCase()}`} value={e.read ? "live" : ""} onChange={(v) => onChange(setRead(plan, n, v.target.value === "live"))}>
+                <option value="">every time</option>
+                <option value="live">{e.kind === "pitch" ? "or keeps, by the end" : plan.passer === null ? "or gives, by the end" : "or gives, by the box"}</option>
+              </select>
+            )}
             <button type="button" aria-label={`Remove the ${KIND[e.kind].toLowerCase()} to the ${spotName(plan, e.to).toLowerCase()}`} onClick={() => onChange(removeExchange(plan, n))}><X size={16} aria-hidden="true" /></button>
           </div>
         ))}

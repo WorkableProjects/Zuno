@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Team } from "../gmTypes";
 import { Field3D } from "../field3d/Field3D";
 import type { Film, FilmCamera } from "../field3d/film";
+import type { Holiday } from "../field3d/traditionArt";
 import type { Ornament } from "../field3d/holiday";
 import type { Mark } from "../field3d/marks";
 import type { Preset } from "../field3d/cameras";
@@ -25,6 +26,8 @@ export interface Look3D {
   marks: Mark[];
   paint?: { ornament: Ornament; colour: string };
   round?: ShowRound;
+  holiday?: Holiday;
+  neutral?: boolean;
   show?: ShowCue | null;
   routes: boolean;
   waiting: boolean;
@@ -85,6 +88,8 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       marks={look.marks}
       paint={look.paint}
       round={look.round}
+      holiday={look.holiday}
+      neutral={look.neutral}
       show={look.show}
       covered={look.covered}
       minutes={look.minutes}

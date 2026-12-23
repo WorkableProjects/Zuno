@@ -55,7 +55,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
   const look = resolve(shadow(g), input, play);
   if (!look || noSnap(look)) return null;
   look.spec.ballY = nextBallY(o.prev, look.spec);
-  const snap = snapInput(g, look.spec, o.week, hot(g));
+  const snap = snapInput(g, look.spec, o.week, hot(g), input.qb);
   if (!snap) return null;
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
 }

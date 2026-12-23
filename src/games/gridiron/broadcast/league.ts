@@ -2,6 +2,7 @@
  * Scores from the other games of the week, as they stand at the same moment. The league works out the rest of the
  * week from fixed seeds, so playing those games ahead here gives the same scores they will be recorded with.
  */
+import { bothHalftimes } from "../gmHalftime";
 import { gameSeed } from "../gmCareer";
 import { quarterText, simulateGame } from "../gmEngine";
 import type { Career, ScheduledGame } from "../gmTypes";
@@ -32,7 +33,7 @@ export const otherGames = (c: Career, game: ScheduledGame) => c.schedule.filter(
 export function leagueGame(c: Career, g: ScheduledGame): LeagueGame {
   const base = { id: g.id, away: c.teams[g.away].abbr, home: c.teams[g.home].abbr };
   if (g.result) return { ...base, frames: [], final: g.result.score, finalText: g.result.ot ? "Final/OT" : "Final", recorded: true };
-  const { state, result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week });
+  const { state, result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, halftime: bothHalftimes });
   const frames = state.plays.map((r) => ({
     at: gameTime(r.quarter, r.after && r.after.quarter === r.quarter ? r.after.clock : 0, !!g.round),
     quarter: r.quarter,

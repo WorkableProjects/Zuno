@@ -1,6 +1,6 @@
 /** Punts, kickoffs and place kicks with real bodies: the ball has to clear the rush, the posts are solid, and returns are live. */
-import { add, atan2, clamp, dist, len, norm, scale, sub, type V3 } from "../math";
-import type { Intent, PlayerBody } from "../physics/body";
+import { add, atan2, clamp, dist, len, lerp3, norm, scale, sub, type V3 } from "../math";
+import { STRIKE, type Intent, type PlayerBody } from "../physics/body";
 import { forecast, noseTo } from "../physics/ball";
 import { track } from "../physics/scenes";
 import { YARD } from "../physics/units";
@@ -11,6 +11,9 @@ import { FIELD_W, flat, Football, xz, YDS, type KickKind, type PlayInput } from 
 const BAR = 3.05;
 const POST = 2.82;
 const END = 120 * YARD;
+/** Seconds a swing takes, and how far into it the foot really gets to the ball: a leg is a heavy thing and follows its muscles late. */
+const SWINGS = { punt: 0.56, place: 0.6 };
+const MEETS = { punt: 0.69, place: STRIKE + 0.13 };
 
 export class Kick extends Football {
   private kind: KickKind;
@@ -23,6 +26,10 @@ export class Kick extends Football {
   private returnMan = 11;
   private grounded = -1;
   private passedBar = false;
+  /** When his leg started back, and when a punter let go of the ball. */
+  private swingAt = -1;
+  private dropAt = -1;
+  private dropFrom: V3 = [0, 0, 0];
 
   constructor(J: JoltModule, inp: PlayInput) {
     super(J, inp);
@@ -83,23 +90,42 @@ export class Kick extends Football {
 
   private kicker(me: PlayerBody): Intent {
     const t = this.since;
+    const SWING = SWINGS[this.kind === "punt" ? "punt" : "place"];
+    if (this.swingAt >= 0) {
+      const u = (this.t - this.swingAt) / SWING;
+      // The ball leaves when the foot gets to it: low for a place kick, about knee high for a punt.
+      const meets = MEETS[this.kind === "punt" ? "punt" : "place"];
+      if (this.kicked < 0 && u >= meets) this.strike(me);
+      if (u < 1) return { vel: [u < STRIKE ? Math.min(3, Math.max(1.6, me.comVel[0])) : 1.3, 0], face: atan2(1, 0), kick: u, lean: u < STRIKE ? -0.06 : 0.12, arms: "ready" };
+    }
     if (this.kicked >= 0) return this.free && this.t - this.kicked > 1.2 ? this.cover(0, me) : { vel: [1.5, 0], arms: "ready" };
     if (this.kind === "punt") {
       if (this.carrier !== 0) return { vel: [0, 0], face: atan2(1, 0), arms: "ready", crouch: 0.2 };
       const had = this.t - this.snapGive;
-      if (had > 1.75 || (had > 1.25 && this.heat(me).gap < 2.2)) this.strike(me);
+      if (had > 1.5 || (had > 1.02 && this.heat(me).gap < 2.4)) {
+        // Out in front of the kicking leg and let go, laces up.
+        this.dropFrom = this.ball.pos;
+        this.dropAt = this.swingAt = this.t;
+        return { vel: [2.3, 0], face: atan2(1, 0), kick: 0, arms: "ready" };
+      }
       return { vel: [had > 0.7 ? 2.3 : 0.6, 0], face: atan2(1, 0), arms: "ready" };
     }
-    const target: V3 = [this.spotX - 0.25, 0, this.from[2]];
-    const go = this.free ? t > 0.15 : this.snapDone && t > 0.75;
+    // The plant foot lands beside the ball, so the kicking leg swings straight through it.
+    const target: V3 = [this.spotX - 0.16, 0, this.from[2] - 0.14];
+    const go = this.free ? t > 0.15 : this.snapDone && t > 0.52;
     if (!go) return { vel: [0, 0], face: atan2(1, 0), arms: "stance" };
-    if (xz(target, me.com) < 0.55 || me.com[0] > target[0]) {
-      this.strike(me);
-      return { vel: [2, 0], arms: "run" };
+    const pace = len(flat(me.comVel));
+    if (xz(target, me.com) < Math.max(0.3, pace * MEETS.place * SWING * 0.72) || me.com[0] > target[0]) {
+      this.swingAt = this.t;
+      return { vel: [Math.min(3, pace), 0], face: atan2(1, 0), kick: 0, arms: "ready" };
     }
     return this.toward(me, target, this.free ? 5.6 : 4.4, { arms: "run" });
   }
 
+  /** A dropped ball on its way from his hands to his foot. */
+  private dropped(me: PlayerBody, u: number): V3 {
+    return lerp3(add(this.dropFrom, [(me.com[0] - this.dropFrom[0] + 0.3) * u, 0, 0]), [me.com[0] + 0.45, 0.42, me.com[2] + 0.12], u * u);
+  }
   /** The kick itself: leg speed from power, direction and contact from accuracy. */
   private strike(me: PlayerBody) {
     const pow = this.q(0, "kpw");
@@ -115,7 +141,7 @@ export class Kick extends Football {
     let spin: V3;
     let at: V3 = add(this.from, [0.1, 0.12, 0]);
     if (this.kind === "punt") {
-      at = [me.com[0] + 0.7, 0.95, me.com[2] + 0.1];
+      at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
       const speed = (21.4 + 4.6 * pow) * p * (1 + this.noise() * 0.045 * err);
       // Closer to the goal line he takes something off and hangs it higher.
       const room = 100 - this.yards(at) - 6;
@@ -349,6 +375,11 @@ export class Kick extends Football {
   }
 
   protected contacts() {
+    // Out of his hands and on its way to his foot. It is still his ball: hit now, he goes down with it.
+    if (this.dropAt >= 0 && this.kicked < 0 && this.carrier === 0) {
+      this.ball.pos = this.dropped(this.players[0], clamp((this.t - this.dropAt) / (SWINGS.punt * MEETS.punt), 0, 1));
+      this.ball.rot = noseTo([1, 0.12, 0.1]);
+    }
     // The base game reads contact only while somebody could be hit with the ball. A kick in the air has its own rules.
     if (this.kicked >= 0 && this.ball.mode === "air") for (const c of this.w.contacts) {
       const [a, b] = [this.w.owner(c.a), this.w.owner(c.b)];

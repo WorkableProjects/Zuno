@@ -164,7 +164,7 @@ describe("the picker", () => {
   it("lays every tab out in rows of three and reaches every card with the arrows", () => {
     const plays = getOffensivePlays({});
     for (const [tab] of tabsFor("offense")) {
-      if (tab === "suggested") continue;
+      if (tab === "suggested" || tab === "mine") continue;
       const sections = sectionsFor(tab, plays, plays.slice(0, 5).map((p) => p.id), plays.slice(0, 7).map((p) => p.id));
       const rows = rowsOf(sections);
       const total = sections.reduce((n, s) => n + s.plays.length, 0);

@@ -11,9 +11,9 @@
 .bug-slab { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 86%, #fff) 0, var(--tc) 42%, color-mix(in srgb, var(--tc) 80%, #000) 100%); }
 .is-home .bug-slab { flex-direction: row-reverse; }
 .bug-to { flex: none; width: 7px; display: grid; gap: 3px; }
-.bug-to i { background: #F4F5F1; opacity: 0.2; transition: opacity 500ms linear; }
+.bug-to i { background: #F4F5F1; opacity: 0.2; transition: opacity 820ms linear; }
 .bug-to i.on { opacity: 1; }
-.is-lit .bug-to i { animation: bug-blink 300ms steps(2) 3; }
+.is-lit .bug-to i { animation: bug-blink 500ms steps(2) 3; }
 @keyframes bug-blink { from { opacity: 0.15; } }
 .bug-crest { flex: none; align-self: stretch; width: 62px; display: grid; place-items: center; background: var(--plate); }
 .is-away .bug-crest { margin-left: -4px; } .is-home .bug-crest { margin-right: -4px; }
@@ -22,19 +22,19 @@
 .is-home .bug-id { justify-items: end; }
 .bug-name { font-size: 23px; line-height: 0.85; font-weight: 800; font-stretch: 86%; text-transform: uppercase; white-space: nowrap; }
 .bug-rec { font-size: 13px; line-height: 1; font-weight: 500; font-stretch: 90%; opacity: 0.86; white-space: nowrap; }
-.bug-score { position: relative; flex: none; min-width: 58px; padding: 0 14px 0 6px; display: flex; justify-content: flex-end; font-size: 41px; line-height: 1; font-weight: 800; font-stretch: 96%; animation: bug-punch 420ms var(--bc-out); }
+.bug-score { position: relative; flex: none; min-width: 58px; padding: 0 14px 0 6px; display: flex; justify-content: flex-end; font-size: 41px; line-height: 1; font-weight: 800; font-stretch: 96%; animation: bug-punch 690ms var(--bc-out); }
 .is-home .bug-score { padding: 0 6px 0 14px; justify-content: flex-start; }
 @keyframes bug-punch { from { transform: skewX(var(--lean)) scale(1.5); } }
 /* The ball sits by the score of whoever has it, and a yellow frame draws itself around his side. */
-.bug-ball { position: absolute; top: 50%; right: 3px; width: 7px; height: 7px; margin-top: -3px; border-radius: 50%; background: currentColor; opacity: 0; transform: scale(0); transition: opacity 160ms linear, transform 260ms var(--bc-out); }
+.bug-ball { position: absolute; top: 50%; right: 3px; width: 7px; height: 7px; margin-top: -3px; border-radius: 50%; background: currentColor; opacity: 0; transform: scale(0); transition: opacity 160ms linear, transform 430ms var(--bc-out); }
 .is-home .bug-ball { right: auto; left: 3px; }
 .has-ball .bug-ball { opacity: 1; transform: none; }
-.bug-frame { position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--bc-yellow); animation: bug-frame 520ms var(--bc-out); }
+.bug-frame { position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--bc-yellow); animation: bug-frame 860ms var(--bc-out); }
 @keyframes bug-frame { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 .is-home .bug-frame { animation-name: bug-frame-r; }
 @keyframes bug-frame-r { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 .bug-chev { position: absolute; top: 0; height: 100%; width: auto; aspect-ratio: 90 / 40; fill: var(--bc-yellow); }
-.bug-arrive { left: 0; z-index: 2; animation: bug-run 640ms cubic-bezier(0.5, 0, 0.3, 1) both; }
+.bug-arrive { left: 0; z-index: 2; animation: bug-run 1060ms cubic-bezier(0.5, 0, 0.3, 1) both; }
 @keyframes bug-run { from { transform: translateX(-110%); } to { transform: translateX(420px); } }
 .is-home .bug-arrive { left: auto; right: 0; animation-name: bug-run-r; }
 @keyframes bug-run-r { from { transform: translateX(110%) scaleX(-1); } to { transform: translateX(-420px) scaleX(-1); } }
@@ -42,18 +42,18 @@
 .bug-shine { position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.42), transparent); transform: translateX(-120%); }
 .has-ball .bug-shine { animation: bug-shine 9s 1.2s linear infinite; }
 @keyframes bug-shine { 0% { transform: translateX(-120%); } 9%, 100% { transform: translateX(330%); } }
-.is-scored .bug-shine { width: 60%; background: linear-gradient(90deg, transparent, #fff, transparent); animation: bug-shine-once 520ms linear 2 !important; }
+.is-scored .bug-shine { width: 60%; background: linear-gradient(90deg, transparent, #fff, transparent); animation: bug-shine-once 860ms linear 2 !important; }
 @keyframes bug-shine-once { from { transform: translateX(-120%); } to { transform: translateX(200%); } }
-.is-lit .bug-slab::after, .is-scored .bug-slab::after { content: ""; position: absolute; inset: 0; background: var(--tc-ink); opacity: 0; animation: bug-lit 900ms linear both; }
+.is-lit .bug-slab::after, .is-scored .bug-slab::after { content: ""; position: absolute; inset: 0; background: var(--tc-ink); opacity: 0; animation: bug-lit 1480ms linear both; }
 @keyframes bug-lit { 0%, 40% { opacity: 0; } 12%, 52% { opacity: 0.4; } 100% { opacity: 0; } }
 
 /* Clock and down */
 .bug-strip { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px; width: calc(100% - 22px); height: var(--strip); margin-left: 6px; background: color-mix(in srgb, var(--ink) 74%, var(--ink-text)); }
 .bug-clock { display: grid; grid-template-columns: auto 1fr 40px; align-items: center; gap: 10px; padding-left: 20px; background: var(--ink); color: var(--ink-text); }
-.bug-q { font-size: 17px; line-height: 1; font-weight: 600; font-stretch: 88%; color: var(--ink-soft); white-space: nowrap; animation: bug-stand 300ms var(--bc-out); }
+.bug-q { font-size: 17px; line-height: 1; font-weight: 600; font-stretch: 88%; color: var(--ink-soft); white-space: nowrap; animation: bug-stand 500ms var(--bc-out); }
 @keyframes bug-stand { from { transform: skewX(var(--lean)) translateY(90%); opacity: 0; } }
 .bug-time { font-size: 22px; line-height: 1; font-weight: 700; font-stretch: 94%; justify-self: center; }
-.bug-pc { align-self: stretch; display: grid; place-items: center; font-size: 17px; font-weight: 700; background: color-mix(in srgb, var(--ink) 80%, var(--ink-text)); opacity: 0; transform: scaleX(0); transform-origin: right; transition: opacity 120ms linear, transform 260ms var(--bc-out); }
+.bug-pc { align-self: stretch; display: grid; place-items: center; font-size: 17px; font-weight: 700; background: color-mix(in srgb, var(--ink) 80%, var(--ink-text)); opacity: 0; transform: scaleX(0); transform-origin: right; transition: opacity 120ms linear, transform 430ms var(--bc-out); }
 .bug-pc[data-on] { opacity: 1; transform: none; }
 .bug-pc.is-low { background: #D6303F; color: #fff; }
 .bug[data-two] .bug-clock { box-shadow: inset 0 -3px 0 #D6303F; }
@@ -64,22 +64,22 @@
 .bug-down { position: relative; display: grid; align-items: center; overflow: hidden; background: var(--ink); color: var(--ink-text); }
 /* The yellow edge is the line to gain. A first down pushes it across the plate. */
 .bug-down::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--bc-yellow); transform-origin: left; transform: scaleX(0.02); }
-.bug-dd { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 0 8px; text-align: center; animation: bug-stand 280ms var(--bc-out); }
+.bug-dd { position: relative; display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 0 8px; text-align: center; animation: bug-stand 460ms var(--bc-out); }
 .bug-dd strong { font-size: 20px; line-height: 1; font-weight: 700; font-stretch: 88%; text-transform: uppercase; white-space: nowrap; }
 .bug-dd em { font-style: normal; font-weight: 600; font-size: 0.8em; padding: 0 0.28em; }
 .bug-dd small { font-size: 13px; line-height: 1; font-weight: 500; font-stretch: 82%; white-space: nowrap; }
 .bug-down[data-tone] .bug-dd strong { font-size: 18px; }
 .bug-down[data-tone="first-down"] { color: #0C0F0D; }
 .bug-down[data-tone="first-down"]::before { animation: bug-gain var(--ms) var(--bc-inout) both; }
-@keyframes bug-gain { 0% { transform: scaleX(0.02); } 24%, 100% { transform: scaleX(1); } }
-.bug-gain { left: 0; animation: bug-run 700ms cubic-bezier(0.5, 0, 0.3, 1) both; }
+@keyframes bug-gain { 0% { transform: scaleX(0.02); } 42%, 100% { transform: scaleX(1); } }
+.bug-gain { left: 0; animation: bug-run 1160ms cubic-bezier(0.5, 0, 0.3, 1) both; }
 .bug-down[data-tone="first-down"] .bug-gain { fill: #0C0F0D; } .bug-down[data-tone="red-zone"] .bug-gain { fill: #fff; }
 .bug-down[data-tone="no-point"], .bug-down[data-tone="point"] { background: var(--ink-text); color: var(--ink); }
 .bug-down[data-tone="red-zone"], .bug-down[data-tone="sack"] { background: #C8283A; color: #fff; }
 
 .bug-spot { display: grid; place-items: center; min-width: 88px; padding: 0 12px; background: var(--plate); font-size: 16px; font-weight: 700; font-stretch: 84%; white-space: nowrap; }
 .bug-spot > .bug-up { display: flex; align-items: center; gap: 6px; }
-.bug-spot .bug-up > span { animation: bc-in 240ms linear; }
+.bug-spot .bug-up > span { animation: bc-in 400ms linear; }
 .bug-arrow { width: 0; height: 0; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; }
 .bug-spot[data-dir="1"] > .bug-up { flex-direction: row-reverse; }
 .bug-spot[data-dir="-1"] .bug-arrow { transform: rotate(180deg); }
@@ -94,8 +94,8 @@
 /* Then the bar opens: a curtain that rises while what is behind it holds still. */
 .ev-open { position: absolute; inset: 0; overflow: hidden; animation: ev-open var(--ms) linear both; }
 .ev-stage { position: absolute; inset: 0; overflow: hidden; background: var(--tc); animation: ev-hold var(--ms) linear both; }
-@keyframes ev-open { 0%, 7% { transform: translateY(101%); animation-timing-function: var(--bc-out); } 20%, 75% { transform: none; animation-timing-function: var(--bc-inout); } 88%, 100% { transform: translateY(101%); } }
-@keyframes ev-hold { 0%, 7% { transform: translateY(-101%); animation-timing-function: var(--bc-out); } 20%, 75% { transform: none; animation-timing-function: var(--bc-inout); } 88%, 100% { transform: translateY(-101%); } }
+@keyframes ev-open { 0%, 8% { transform: translateY(101%); animation-timing-function: var(--bc-out); } 27%, 78% { transform: none; animation-timing-function: var(--bc-inout); } 88%, 100% { transform: translateY(101%); } }
+@keyframes ev-hold { 0%, 8% { transform: translateY(-101%); animation-timing-function: var(--bc-out); } 27%, 78% { transform: none; animation-timing-function: var(--bc-inout); } 88%, 100% { transform: translateY(-101%); } }
 .ev-lip { position: absolute; left: 0; right: 0; top: 0; height: 9px; background: var(--tc-trim); }
 .ev-lip::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, var(--tc) 0 2px, transparent 2px 8.3334%); opacity: 0.8; }
 .ev-ghost { position: absolute; top: 50%; right: -4cqw; margin-top: -150px; opacity: 0.2; animation: ev-drift var(--ms) linear both; }
@@ -103,11 +103,11 @@
 @keyframes ev-drift { from { transform: translateX(6cqw) rotate(-6deg); } to { transform: translateX(-3cqw) rotate(0deg); } }
 .ev-word { position: absolute; left: 0; right: 0; top: calc(var(--h) * 0.1); display: flex; justify-content: center; font-size: min(calc(var(--h) * 0.6), calc(86cqw / (var(--n) * 0.79))); line-height: 0.98; font-weight: 800; font-stretch: 125%; text-transform: uppercase; }
 .ev-word b { display: inline-block; overflow: hidden; font-weight: inherit; }
-.ev-word b > i { display: block; font-style: normal; animation: ev-letter var(--ms) linear both; animation-delay: calc(var(--i) * 26ms); }
-@keyframes ev-letter { 0%, 12% { transform: translateY(104%) scaleX(0.5); animation-timing-function: var(--bc-out); } 28%, 100% { transform: none; } }
+.ev-word b > i { display: block; font-style: normal; animation: ev-letter var(--ms) linear both; animation-delay: calc(var(--i) * 55ms); }
+@keyframes ev-letter { 0%, 14% { transform: translateY(104%) scaleX(0.5); animation-timing-function: var(--bc-out); } 36%, 100% { transform: none; } }
 /* A solid floor, so a package's artwork never runs behind small text. */
 .ev-facts { position: absolute; left: 0; right: 0; bottom: 0; min-height: calc(var(--h) * 0.31); padding: 0 48px calc(var(--h) * 0.05) 28px; background: var(--tc); display: flex; align-items: center; gap: 2.4cqw; font-size: 15px; font-weight: 500; font-stretch: 88%; animation: ev-facts var(--ms) linear both; }
-@keyframes ev-facts { 0%, 24% { transform: translateY(90px); opacity: 0; animation-timing-function: var(--bc-out); } 38%, 100% { transform: none; opacity: 1; } }
+@keyframes ev-facts { 0%, 28% { transform: translateY(90px); opacity: 0; animation-timing-function: var(--bc-out); } 46%, 100% { transform: none; opacity: 1; } }
 .ev-team { display: inline-flex; align-items: center; gap: 12px; padding: 6px 18px 6px 10px; background: var(--plate); color: var(--plate-ink); font-weight: 700; font-stretch: 76%; text-transform: uppercase; white-space: nowrap; }
 .ev-how { font-weight: 700; }
 .ev-detail { margin-left: auto; }
@@ -117,8 +117,8 @@
 .ev-final > strong { grid-column: 1 / -1; padding: calc(var(--h) * 0.04) 3cqw; font-size: calc(var(--h) * 0.15); line-height: 1; font-weight: 700; font-stretch: 110%; }
 .ev-final > span { display: flex; align-items: center; gap: 1.6cqw; padding: 0 3cqw; background: var(--tc); color: var(--tc-ink); animation: ev-side var(--ms) linear both; }
 .ev-final > span:nth-of-type(2) { flex-direction: row-reverse; animation-name: ev-side-r; }
-@keyframes ev-side { 0%, 14% { transform: translateX(-102%); animation-timing-function: var(--bc-out); } 32%, 100% { transform: none; } }
-@keyframes ev-side-r { 0%, 14% { transform: translateX(102%); animation-timing-function: var(--bc-out); } 32%, 100% { transform: none; } }
+@keyframes ev-side { 0%, 14% { transform: translateX(-102%); animation-timing-function: var(--bc-out); } 40%, 100% { transform: none; } }
+@keyframes ev-side-r { 0%, 14% { transform: translateX(102%); animation-timing-function: var(--bc-out); } 40%, 100% { transform: none; } }
 .ev-final svg { flex: none; padding: 6px; background: var(--plate); width: calc(var(--h) * 0.24); height: calc(var(--h) * 0.24); }
 .ev-final span b { font-size: 24px; line-height: 1; font-weight: 700; font-stretch: 70%; text-transform: uppercase; white-space: nowrap; }
 .ev-final em { margin-left: auto; font-style: normal; font-size: calc(var(--h) * 0.4); line-height: 1; font-weight: 800; }
@@ -130,7 +130,7 @@
 .ev-panel { position: absolute; z-index: 0; bottom: 100%; width: 100%; height: 62px; overflow: hidden; color: var(--tc-ink); clip-path: polygon(36px 0, 100% 0, calc(100% - 20px) 100%, 20px 100%); }
 .ev-panel.on-away { left: 0; } .ev-panel.on-home { right: 0; }
 .ev-panel-in { height: 100%; display: flex; align-items: stretch; background: var(--tc); box-shadow: inset 0 4px 0 var(--tc-trim); animation: ev-panel var(--ms) linear both; }
-@keyframes ev-panel { 0% { transform: translateY(101%); animation-timing-function: var(--bc-out); } 18%, 84% { transform: none; animation-timing-function: var(--bc-inout); } 100% { transform: translateY(101%); } }
+@keyframes ev-panel { 0% { transform: translateY(101%); animation-timing-function: var(--bc-out); } 24%, 84% { transform: none; animation-timing-function: var(--bc-inout); } 100% { transform: translateY(101%); } }
 .on-home .ev-panel-in { flex-direction: row-reverse; text-align: right; }
 .ev-crest { flex: none; width: 90px; margin-top: 4px; display: grid; place-items: center; background: var(--plate); }
 .ev-words { flex: 1; min-width: 0; display: grid; align-content: center; gap: 4px; padding: 4px 28px 0; }
@@ -140,10 +140,10 @@
 .ev-panel.is-ruling .ev-panel-in { background: var(--ink); color: var(--ink-text); box-shadow: inset 0 6px 0 var(--trim); }
 
 /* Before kickoff the two sides slam together, then the strip drops out from under them. */
-.bug[data-entering] .bug-team { animation: bug-meet 560ms 120ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.bug[data-entering] .bug-team { animation: bug-meet 920ms 120ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
 .bug[data-entering] .bug-team.is-home { animation-name: bug-meet-r; }
 .bug[data-entering] .bug-deck { animation: bc-in 120ms linear both; }
-.bug[data-entering] .bug-strip { animation: bug-drop 380ms 620ms var(--bc-out) both; }
+.bug[data-entering] .bug-strip { animation: bug-drop 630ms 1020ms var(--bc-out) both; }
 @keyframes bug-meet { from { transform: translateX(-130%); opacity: 0; } }
 @keyframes bug-meet-r { from { transform: translateX(130%); opacity: 0; } }
 @keyframes bug-drop { from { transform: translateY(-100%); } }
@@ -191,13 +191,95 @@
 .bug[data-reduced] .ev-take :not(svg, svg *), .bug[data-reduced] .bug-body *, .bug[data-reduced] .bug-body *::before, .bug[data-reduced] .bug-body *::after { animation: none !important; }
 .bug[data-reduced] .bug-chev { display: none; }
 .bug[data-reduced] .ev-run { display: none; }
-.bug[data-reduced] .bug-body .bug-dd, .bug[data-reduced] .bug-body .bug-q { animation: bc-in 240ms linear !important; }
+.bug[data-reduced] .bug-body .bug-dd, .bug[data-reduced] .bug-body .bug-q { animation: bc-in 400ms linear !important; }
 .bug[data-reduced] .bug-down[data-tone="first-down"]::before { transform: none; }
 .bug[data-reduced] .bug-lights i { animation: none !important; }
-.bug[data-reduced][data-entering] .bug-body { animation: bc-in 400ms linear !important; }
+.bug[data-reduced][data-entering] .bug-body { animation: bc-in 660ms linear !important; }
 /* On a phone the caption needs that space; the gold and copper trim still says which round it is. */
 @media (max-width: 760px) { .bug-round { display: none; } }
 
 /* The two screens that stop everything: yellow for a flag, white and red for a man down. */
 .ev-take.is-flag { --tc: #F6D02F !important; --tc-ink: #17150A !important; --tc-trim: #17150A !important; }
 .ev-take.is-injury { --tc: #F4F5F1 !important; --tc-ink: #17150A !important; --tc-trim: #C4252F !important; }
+
+/* ---------------------------------------------------------------- the line under the bar */
+.bug-line { position: relative; width: calc(100% - 44px); height: 0; margin-left: 12px; overflow: hidden; background: var(--plate); color: var(--plate-ink); transition: height 430ms var(--bc-out); }
+.bug-line[data-open] { height: 24px; } .bug-line[data-still] { transition: none; }
+.bug-fact { position: absolute; inset: 0 12px 3px 14px; display: flex; align-items: center; gap: 8px; font-size: 14.5px; line-height: 1; font-weight: 550; font-stretch: 86%; white-space: nowrap; animation: bug-stand 500ms var(--bc-out); }
+.bug-fact b { font-weight: 750; } .bug-fact i { flex: none; width: 5px; height: 14px; background: var(--tc); box-shadow: 0 0 0 1px color-mix(in srgb, var(--plate-ink) 35%, transparent); }
+.bug-fact[data-tone="score"] b, .bug-fact[data-tone="gain"] b, .bug-fact[data-tone="turnover"] b { padding: 2px 8px; margin-left: -8px; }
+.bug-fact[data-tone="gain"] b { background: var(--bc-yellow); color: #0C0F0D; } .bug-fact[data-tone="score"] b { background: var(--plate-ink); color: var(--plate); } .bug-fact[data-tone="turnover"] b { background: #C8283A; color: #fff; }
+/* The field itself, three pixels high: where the drive began, where the ball is, where it has to get to. */
+.bug-field { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--plate-ink) 22%, var(--plate)); }
+.bug-field i { position: absolute; top: 0; bottom: 0; transition: left 820ms var(--bc-out), width 820ms var(--bc-out); } .bug-field .is-drive { background: var(--plate-ink); } .bug-field .is-gain { width: 3px; background: #D9A400; } .bug-field .is-ball { width: 7px; margin-left: -3px; background: #8A4B2A; box-shadow: 0 0 0 1px var(--plate); }
+
+/* ---------------------------------------------------------------- finish */
+.bug-deck { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 88%, #fff), var(--ink) 40%); }
+.bug-slab::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), inset 0 -8px 12px -8px rgb(0 0 0 / 0.5); }
+.bug-crest { box-shadow: 3px 0 0 var(--tc-trim), inset 0 -10px 14px -10px rgb(0 0 0 / 0.28); } .is-home .bug-crest { box-shadow: -3px 0 0 var(--tc-trim), inset 0 -10px 14px -10px rgb(0 0 0 / 0.28); }
+.bug-crest svg { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35)); }
+.bug-score { text-shadow: 0 1px 0 rgb(0 0 0 / 0.25); }
+/* The points as they go up, in front of the name. */
+.bug-plus { position: absolute; z-index: 3; right: 66px; top: 50%; margin-top: -15px; padding: 3px 9px; background: var(--tc-ink); color: var(--tc); font-size: 24px; line-height: 1; font-weight: 850; animation: bug-plus 3140ms var(--bc-out) both; } .is-home .bug-plus { right: auto; left: 66px; }
+@keyframes bug-plus { 0% { transform: skewX(var(--lean)) translateY(34px); } 16%, 76% { transform: skewX(var(--lean)); opacity: 1; } 100% { transform: skewX(var(--lean)) translateY(-34px); opacity: 0; } }
+.bug-team.is-beaten .bug-slab { filter: saturate(0.45) brightness(0.72); transition: filter 990ms linear; }
+/* Ten seconds left: the clock itself says so. */
+.bug[data-hurry] .bug-time { color: #FF8088; } .bug[data-hurry] .bug-clock { box-shadow: inset 0 -3px 0 #D6303F; }
+.bug[data-fourth] .bug-down:not([data-tone])::before { background: #E2403F; }
+.bug-down[data-tone="flag"] { background: #F6D02F; color: #17150A; } .bug-down[data-tone="flag"] .bug-dd strong { font-size: 21px; letter-spacing: 0.04em; animation: bug-blink 690ms steps(2) 4; }
+.bug-pc.is-low { animation: bug-pulse 1s steps(2) infinite; } @keyframes bug-pulse { 50% { background: #8E1722; } }
+
+/* ---------------------------------------------------------------- holidays: each one its own build */
+.day { position: absolute; inset: 0; z-index: 4; pointer-events: none; } .day i, .day svg { position: absolute; display: block; }
+.day-badge { left: 50%; top: -21px; width: 38px; height: 38px; margin-left: -19px; transform: skewX(var(--lean)); filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.5)); }
+.day-top { left: 0; right: 0; bottom: 100%; height: 16px; background-repeat: repeat-x; } .day-under { left: 12px; right: 32px; top: calc(100% - 1px); height: 15px; background-repeat: repeat-x; }
+.bug[data-theme="halloween"], .bug[data-theme="thanksgiving"], .bug[data-theme="christmas"], .bug[data-theme="stpatricks"], .bug[data-theme="july4"] { margin-top: 24px; margin-bottom: 18px; }
+:is(.bug[data-theme="halloween"], .bug[data-theme="thanksgiving"], .bug[data-theme="christmas"], .bug[data-theme="stpatricks"], .bug[data-theme="july4"]) .bug-to { width: 14px; padding: 1px; }
+:is(.bug[data-theme="halloween"], .bug[data-theme="thanksgiving"], .bug[data-theme="christmas"], .bug[data-theme="stpatricks"], .bug[data-theme="july4"]) .bug-to i { background: var(--pip, #F4F5F1); mask: var(--pip-shape) center / contain no-repeat; -webkit-mask: var(--pip-shape) center / contain no-repeat; }
+
+/* Christmas: rounded like wrapped boxes, snow on the roof, lights along the edge, candy cane under the strip. */
+.bug[data-theme="christmas"] { --lean: 0deg; --pip: #FFD75A; --pip-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M5 0h4v3c3 1 4 4 3 7-1 3-3 4-5 4s-4-1-5-4c-1-3 0-6 3-7z' fill='%23000'/%3E%3C/svg%3E"); }
+.bug[data-theme="christmas"] .bug-to i:nth-child(2) { background: #FF6B6B; } .bug[data-theme="christmas"] .bug-to i:nth-child(3) { background: #7FE0A2; }
+.bug[data-theme="christmas"] .bug-deck { border-radius: 10px 10px 0 0; } .bug[data-theme="christmas"] .is-away .bug-slab { border-radius: 7px 0 0 0; } .bug[data-theme="christmas"] .is-home .bug-slab { border-radius: 0 7px 0 0; }
+.bug[data-theme="christmas"] .bug-strip { width: calc(100% - 24px); margin-left: 12px; } .bug[data-theme="christmas"] .bug-line { width: calc(100% - 24px); }
+.is-christmas .day-top { bottom: calc(100% - 5px); left: 6px; right: 6px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='16' viewBox='0 0 180 16'%3E%3Cpath d='M0 16V8c10-6 20-2 30-3s18-5 30-1 22 0 34-2 20 4 32 2 18-4 28-1 18 3 26 5v8z' fill='%23FBFDFE'/%3E%3Cpath d='M0 11c10-5 20-1 30-2s18-4 30 0 22 0 34-2 20 4 32 2 18-3 28 0 18 2 26 3' fill='none' stroke='%23C9DCE8' stroke-width='1.2'/%3E%3C/svg%3E"); }
+.is-christmas .day-under { left: 12px; right: 12px; height: 5px; background: repeating-linear-gradient(115deg, #D8333F 0 9px, #FBFDFE 9px 18px); border-radius: 0 0 5px 5px; }
+.bug[data-theme="christmas"] .bug-lights { top: auto; bottom: 0; z-index: 2; height: 0; } .bug[data-theme="christmas"] .bug-lights { top: 52px; bottom: auto; }
+
+/* Halloween: paint running off the bottom, bats over the top, eyes that flicker. */
+.bug[data-theme="halloween"] { --lean: 9deg; --pip: #FF9A3C; --pip-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M6 0h2v2c4-1 6 2 6 6s-3 6-7 6-7-2-7-6 2-7 6-6z' fill='%23000'/%3E%3C/svg%3E"); }
+.is-halloween .day-top { display: none; } .is-halloween .day-under { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='15' viewBox='0 0 120 15'%3E%3Cpath d='M0 0h120v3c-4 0-5 8-8 8s-3-6-8-6-5 3-9 3-4 7-7 7-3-9-9-9-7 4-11 4-5-4-10-4-4 8-8 8-4-7-9-7-6 3-10 3-5-4-9-4-5 7-8 7-3-6-7-6S4 4 0 4z' fill='%23E2600F'/%3E%3C/svg%3E"); }
+.bug[data-theme="halloween"] .bug-deck { box-shadow: inset 0 0 0 1px #E2600F, 0 0 22px 2px rgb(226 96 15 / 0.35); }
+.bug[data-theme="halloween"] .bug-time { color: #FF9F4D; }
+.is-halloween .day-glow { animation: day-flicker 3.4s steps(1) infinite; } @keyframes day-flicker { 0%, 61%, 66%, 100% { opacity: 1; } 58%, 64% { opacity: 0.35; } }
+.day-bat { left: 0; top: -26px; width: 30px; height: 15px; color: #17100C; animation: day-bat 11s linear infinite; animation-delay: calc(var(--i) * 0.5s + 1.5s); opacity: 0; filter: drop-shadow(0 0 1px #E2600F); }
+@keyframes day-bat { 0% { left: -6%; top: -10px; opacity: 1; transform: scaleY(1); } 5% { transform: scaleY(0.45); } 10% { top: -34px; transform: scaleY(1); } 15% { transform: scaleY(0.45); } 20% { top: -14px; transform: scaleY(1); } 25% { transform: scaleY(0.45); } 32% { left: 103%; top: -38px; opacity: 1; } 33%, 100% { left: 103%; opacity: 0; } }
+
+/* Thanksgiving: stitched leather, a garland of leaves, squarer than the rest. */
+.bug[data-theme="thanksgiving"] { --lean: 4deg; --pip: #E9B75A; --pip-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M7 0c4 3 6 6 5 9-1 2-3 2-4 2v3H6v-3c-1 0-3 0-4-2C1 6 3 3 7 0z' fill='%23000'/%3E%3C/svg%3E"); }
+.is-thanksgiving .day-top { height: 20px; bottom: calc(100% - 8px); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='20' viewBox='0 0 150 20'%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(10 12) rotate(-30) scale(1)' fill='%23C0561F'/%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(30 11) rotate(20) scale(0.85)' fill='%23D9A441'/%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(50 13) rotate(80) scale(1)' fill='%238E3B1B'/%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(70 10) rotate(-70) scale(0.9)' fill='%23B4622D'/%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(90 13) rotate(10) scale(1)' fill='%23D9A441'/%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(110 11) rotate(140) scale(0.85)' fill='%23C0561F'/%3E%3Cpath d='M0 -9c2 2 1 4 3 5 2 0 3-1 4 0-1 2-2 3-1 5 0 2 3 2 3 4-2 1-4 0-5 2l-1 4h-6l-1-4c-1-2-3-1-5-2 0-2 3-2 3-4 1-2 0-3-1-5 1-1 2 0 4 0 2-1 1-3 3-5z' transform='translate(132 12) rotate(-15) scale(1.05)' fill='%238E3B1B'/%3E%3C/svg%3E"); } .is-thanksgiving .day-under { display: none; }
+.bug[data-theme="thanksgiving"] .bug-strip { background: #7E4C28; } .bug[data-theme="thanksgiving"] .bug-clock, .bug[data-theme="thanksgiving"] .bug-down:not([data-tone]) { outline: 1.5px dashed rgb(248 239 223 / 0.42); outline-offset: -4px; }
+
+/* St. Patrick's: a gold knot along the roof, coins for timeouts, a rainbow under it all. */
+.bug[data-theme="stpatricks"] { --pip: #E8C25A; --pip-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M7 6c-3-1-4-4-2-5.500C6-.2 7 1 7 2c0-1 1-2.200 2-1.500C11 2 10 5 7 6zm1 1c1-3 4-4 5.500-2 .7 1-.5 2-1.500 2 1 0 2.200 1 1.500 2C12 11 9 10 8 7zM6 7c-1-3-4-4-5.500-2-.7 1 .5 2 1.500 2-1 0-2.200 1-1.500 2C2 11 5 10 6 7zm0 1h2l1.500 6h-2z' fill='%23000'/%3E%3C/svg%3E"); }
+.is-stpatricks .day-top { height: 10px; background-color: #0B3B22; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E%3Cpath d='M0 5C4-2 10-2 14 5s10 7 14 0' fill='none' stroke='%230B3B22' stroke-width='4.6'/%3E%3Cpath d='M0 5c4 7 10 7 14 0s10-7 14 0' fill='none' stroke='%230B3B22' stroke-width='4.6'/%3E%3Cpath d='M0 5c4 7 10 7 14 0s10-7 14 0' fill='none' stroke='%23E8C25A' stroke-width='2.4'/%3E%3Cpath d='M0 5C4-2 10-2 14 5s10 7 14 0' fill='none' stroke='%23E8C25A' stroke-width='2.4'/%3E%3C/svg%3E"); } .is-stpatricks .day-badge { top: -27px; }
+.is-stpatricks .day-under { height: 6px; background: linear-gradient(180deg, #D6303F 0 1px, #E2761F 1px 2px, #F0C63A 2px 3px, #2FA35A 3px 4px, #2B6FD6 4px 5px, #7A3FB3 5px 6px); }
+.bug[data-theme="stpatricks"] .bug-body { --rim: transparent; } .bug[data-theme="stpatricks"] .bug-frame { box-shadow: inset 0 0 0 3px #E8C25A; }
+
+/* The Fourth: bunting off the bottom, stars for timeouts, rockets over the top. */
+.bug[data-theme="july4"] { --lean: 17deg; --pip: #FFFFFF; --pip-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M7 0l2 4.6 5 .4-3.800 3.200L11.400 13 7 10.400 2.600 13l1.200-4.800L0 5l5-.4z' fill='%23000'/%3E%3C/svg%3E"); }
+.is-july4 .day-under { height: 18px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='104' height='18' viewBox='0 0 104 18'%3E%3Cpath d='M0 0h104C96 18 60 18 52 1 44 18 8 18 0 0z' fill='%23C4232F'/%3E%3Cpath d='M7 0h90C88 13 60 12 52 0 44 12 16 13 7 0z' fill='%23F4F5F1'/%3E%3Cpath d='M15 0h74C80 8 60 8 52 0 44 8 24 8 15 0z' fill='%231F3F8F'/%3E%3Ccircle cx='26' cy='2.6' r='1.2' fill='%23fff'/%3E%3Ccircle cx='34' cy='3.4' r='1.2' fill='%23fff'/%3E%3Ccircle cx='70' cy='3.4' r='1.2' fill='%23fff'/%3E%3Ccircle cx='78' cy='2.6' r='1.2' fill='%23fff'/%3E%3C/svg%3E"); } .is-july4 .day-top { height: 4px; background: linear-gradient(180deg, #C4232F 0 2px, #F4F5F1 2px 4px); }
+.is-july4 .day-badge { top: -24px; }
+.day-burst { top: -52px; left: calc(16% + var(--i) * 32%); width: 58px; height: 58px; margin-left: -29px; opacity: 0; animation: day-burst 9s linear infinite; animation-delay: calc(var(--i) * 1.4s + 1s); }
+@keyframes day-burst { 0% { transform: translateY(40px) scale(0.05); opacity: 0; } 7% { transform: translateY(6px) scale(0.12); opacity: 1; } 17% { transform: scale(1); opacity: 0.95; } 30%, 100% { transform: translateY(5px) scale(1.1); opacity: 0; } }
+
+/* The same dressing on the full boards. */
+.sg > .day { z-index: 5; --lean: 0deg; } .sg > .day .day-top { top: 0; bottom: auto; left: 0; right: 0; } .sg > .day.is-christmas .day-top { transform: scaleY(-1.6); transform-origin: center; } .sg > .day .day-badge, .sg > .day .day-under, .sg > .day .day-burst, .sg > .day .day-bat { display: none; }
+
+@container bug (max-width: 480px) {
+  .bug-line { width: calc(100% - 36px); } .bug-line[data-open] { height: 21px; } .bug-fact { font-size: 12.5px; gap: 6px; left: 10px; }
+  .bug-plus { right: 46px; font-size: 18px; margin-top: -12px; } .is-home .bug-plus { left: 46px; }
+  .day-badge { width: 30px; height: 30px; margin-left: -15px; top: -17px; } .bug[data-theme="christmas"] .bug-lights { top: 44px; }
+  :is(.bug[data-theme="halloween"], .bug[data-theme="thanksgiving"], .bug[data-theme="christmas"], .bug[data-theme="stpatricks"], .bug[data-theme="july4"]) .bug-to { width: 11px; padding: 1px 0; }
+}
+.bug[data-reduced] .day-bat, .bug[data-reduced] .day-burst { display: none; } .bug[data-reduced] .bug-plus { animation: bc-fade 3140ms linear both !important; }

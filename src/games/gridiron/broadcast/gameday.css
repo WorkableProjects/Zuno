@@ -1,5 +1,6 @@
 /* Game day screen: the field fills the picture, the scorebug runs along the bottom, everything else is an overlay or a drawer. */
-.gd { display: grid; grid-template-columns: minmax(0, 1fr) 0; height: 100dvh; background: #0C0F0D; overflow: hidden; }
+/* Clipped, not hidden: a closed drawer must never be something the page can scroll to. */
+.gd { display: grid; grid-template-columns: minmax(0, 1fr) 0; height: 100dvh; background: #0C0F0D; overflow: hidden; overflow: clip; }
 .gd[data-drawer] { grid-template-columns: minmax(0, 1fr) 360px; }
 .gd-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; overflow: hidden; }
 .gd-stage { grid-area: 1 / 1; position: relative; min-height: 0; background: #14291a; isolation: isolate; }
@@ -9,7 +10,7 @@
 .gd-main > .sg { grid-area: 1 / 1 / 2 / 2; }
 /* The bar floats over the picture; whatever sits low on the screen stays clear of it. */
 .gd-main > .bug { grid-area: 1 / 1; align-self: end; }
-.gd-over, .gd-main > .sg { margin-bottom: 104px; }
+.gd-over, .gd-main > .sg { margin-bottom: 128px; }
 .gd[data-pregame] .gd-main > .sg { margin-bottom: 0; }
 /* Before kickoff the show has the whole picture; the bar arrives with the kick. */
 .gd[data-pregame] .gd-main > .sg { grid-row: 1 / 3; z-index: 7; }
@@ -18,7 +19,7 @@
 .gd[data-paused] .sg *, .gd[data-paused] .bug * { animation-play-state: paused !important; }
 
 /* Controls */
-.gd-timeout { position: absolute; z-index: 7; right: 12px; bottom: 116px; display: grid; grid-template-columns: 16px auto 24px 24px; align-items: center; gap: 6px; min-height: 38px; padding: 7px 8px; border: 1px solid #3A403C; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; font: 700 14px/1 var(--bc-font); }
+.gd-timeout { position: absolute; z-index: 7; right: 12px; bottom: 140px; display: grid; grid-template-columns: 16px auto 24px 24px; align-items: center; gap: 6px; min-height: 38px; padding: 7px 8px; border: 1px solid #3A403C; border-radius: 6px; background: #0C0F0D; color: #F2F4F1; font: 700 14px/1 var(--bc-font); }
 .gd-timeout strong { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; background: #E6E7E3; color: #0C0F0D; }
 .gd-timeout kbd { justify-self: end; }
 .gd-timeout small { grid-column: 1 / -1; max-width: 190px; color: #C9CECA; font-size: 12px; line-height: 1.2; text-align: left; }
@@ -59,7 +60,7 @@
 .gd-scrub input { flex: 1 1 180px; min-height: 28px; accent-color: #E6E7E3; }
 .gd-scrub .btn { height: 38px; min-height: 38px; padding: 0 14px; border-radius: 4px; font: 600 15px/1 var(--bc-font); }
 .gd-scrub .btn-quiet { color: #C9CECA; }
-.gd-next { position: absolute; right: 12px; bottom: 116px; }
+.gd-next { position: absolute; right: 12px; bottom: 140px; }
 .gd-next .btn, .gd-final .btn { border-radius: 4px; font: 700 17px/1 var(--bc-font); background: #E6E7E3; color: #0C0F0D; }
 .gd-final .btn { background: var(--ink); color: var(--ink-text); border: 1px solid var(--ink-soft); }
 
@@ -88,7 +89,7 @@
 @media (max-width: 760px) {
   .gd .gr-call { left: 0; right: 0; bottom: 0; max-height: 74%; padding: 12px; border-radius: 10px 10px 0 0; }
   .gd .gr-call.gr-call-plays { max-height: 74%; }
-  .gd-timeout { min-height: 44px; bottom: 142px; } .gd-timeout kbd { display: none; } .gd-timeout { grid-template-columns: 16px auto 24px; }
+  .gd-timeout { min-height: 44px; bottom: 156px; } .gd-timeout kbd { display: none; } .gd-timeout { grid-template-columns: 16px auto 24px; }
   .gd-controls { padding: 0; } .gd-strip { width: 100%; border-radius: 0; gap: 4px 6px; padding: 6px; } .gd-strip .btn, .gd .gd-strip .gr-seg button { min-height: 44px; height: 44px; padding: 0 9px; font-size: 14px; }
   .gd-pop { border-radius: 0; } .gd-keys { grid-template-columns: 1fr; }
   .gd-caption { left: 6px; right: 6px; bottom: 6px; max-width: none; } .gd-caption p { font-size: 16px; padding: 8px 12px; } .gd-caption span { font-size: 14px; }
@@ -141,3 +142,11 @@ body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
 .gd-staff strong { color: #FFF; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .gd-staff:focus-visible, .gd-sim :focus-visible { outline: 2px solid #FAD63C; outline-offset: 2px; }
 .gd-tag[data-kind="flag"] strong { background: #F6D02F; color: #17150A; }
+
+/* A move, called out as it happens: number, name, what he did. */
+.gd-move { position: absolute; z-index: 2; left: 0; top: 74px; display: flex; align-items: stretch; pointer-events: none !important; font-family: var(--bc-font); clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); background: #0C0F0D; color: #F4F5F1; animation: gd-move 1900ms linear both; }
+.gd-move b { display: grid; place-items: center; min-width: 58px; padding: 0 12px; background: var(--tc); color: var(--tc-ink); font-size: 30px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: inset -4px 0 0 var(--tc-trim); }
+.gd-move span { display: grid; gap: 1px; padding: 8px 32px 9px 14px; } .gd-move small { font-size: 14px; line-height: 1.1; font-weight: 500; font-stretch: 84%; color: #B9BFBA; } .gd-move strong { font-size: 23px; line-height: 1; font-weight: 750; font-stretch: 80%; white-space: nowrap; }
+@keyframes gd-move { 0% { transform: translateX(-104%); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); } 14%, 84% { transform: none; opacity: 1; animation-timing-function: linear; } 100% { transform: none; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gd-move { animation-name: bc-fade; } }
+@media (max-width: 760px) { .gr-call-plays .gr-call-tools { flex-wrap: wrap; } .gd-move { top: 58px; } .gd-move b { min-width: 46px; font-size: 24px; } .gd-move strong { font-size: 19px; } }

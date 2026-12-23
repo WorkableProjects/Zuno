@@ -32,14 +32,14 @@ export interface BugEvent {
   winner?: 0 | 1 | null;
 }
 
-export const EVENT_MS: Record<BugEventSize, number> = { takeover: 3400, panel: 1800, inline: 900 };
+export const EVENT_MS: Record<BugEventSize, number> = { takeover: 4800, panel: 3200, inline: 1900 };
 /** How far into an event the bar starts to show the new score. */
-export const REVEAL: Record<BugEventSize, number> = { takeover: 0.87, panel: 0.55, inline: 0 };
+export const REVEAL: Record<BugEventSize, number> = { takeover: 0.86, panel: 0.55, inline: 0 };
 
 export function eventItem(e: BugEvent, speed = 1): NewItem<BugEvent> {
   const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
   // News that has to be read is never rushed below three seconds, however fast the game is running.
-  return { rank: RANK[e.size], ms: e.ms ? Math.max(3000, Math.round(e.ms / pace)) : Math.round(EVENT_MS[e.size] / pace), hold: e.size !== "inline", within: e.size === "inline" ? 2600 : undefined, payload: e };
+  return { rank: RANK[e.size], ms: e.ms ? Math.max(3000, Math.round(e.ms / pace)) : Math.round(EVENT_MS[e.size] / pace), hold: e.size !== "inline", within: e.size === "inline" ? 4200 : undefined, payload: e };
 }
 
 /** The score the bar shows while an event is on: the old one until the reveal, then always the true one. */

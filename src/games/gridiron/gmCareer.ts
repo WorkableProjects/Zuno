@@ -2,6 +2,7 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { bothHalftimes } from "./gmHalftime";
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
 import { finishGame, simulateGame, type GameState } from "./gmEngine";
 import { addNews, addWear, endHoldout, ensureLiving, livingAfterResult, livingCamp, livingDraftDay, livingMoved, livingNewSeason, livingSeasonEnd, livingUndrafted, livingWeekEnd } from "./gmLiving";
@@ -498,7 +499,7 @@ export function simWeek(c: Career, skipUser = false) {
   for (const g of gamesThisWeek(c)) {
     if (g.result) continue;
     if (skipUser && (g.home === c.userTeam || g.away === c.userTeam)) continue;
-    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null });
+    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null, halftime: bothHalftimes });
     recordResult(c, g, result);
   }
 }

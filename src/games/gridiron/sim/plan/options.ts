@@ -1,6 +1,6 @@
 /**
- * Option, RPO-style and quarterback runs. The decision is made in the huddle, not read on the field: the line blocks
- * one thing, the fake sells it, and the ball goes where the play says.
+ * Option, RPO and quarterback runs. The quarterback reads one defender on the field: the end on a read option, the box on
+ * an RPO, the pitch man on a speed option. The line blocks the run every time.
  */
 import type { OffCall } from "../../gmTypes";
 import { LINE_X } from "./build";
@@ -35,21 +35,21 @@ const meshFake = (p: PlanPlayer[]) => {
 };
 
 export const OPTION_PLAYS: OptionDef[] = [
-  make("read-keep", "counter", "Read Keep", "Fake the inside run, then the quarterback keeps it around the back side.", "run", "Read Keep", "C", (p) => {
+  make("read-keep", "counter", "Read Keep", "The quarterback reads the end: hand it off inside, or keep it around him.", "run", "Read Keep", "C", (p) => {
     runBlock(p, -1.2);
     p[6].job = fake(pt(0.4, -4.6), pt(-2.4, -1), pt(-3, 3));
     p[0].job = carry(pt(0.8, -5), pt(4.8, -3.4), pt(6.4, 1), pt(7, 7));
     p[10].job = { do: "block", style: "lead", to: pt(6, 0.5), then: [pt(7.5, 5)] };
-    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.45 }], passer: null, reads: [], timing: 0 };
+    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.45, read: "end" }], passer: null, reads: [], timing: 0 };
   }),
-  make("speed-option", "toss-sweep", "Speed Option", "Quarterback attacks the end and pitches to the back outside him.", "run", "Speed Option", "D", (p) => {
+  make("speed-option", "toss-sweep", "Speed Option", "Quarterback attacks the end, then pitches or keeps, whichever the end gives up.", "run", "Speed Option", "D", (p) => {
     runBlock(p, 1.8);
     p[0].job = carry(pt(2.6, -4.4), pt(5.4, -2.8));
     p[0].next = fake(pt(7, 1));
     p[6].at = pt(-1.7, -5.2);
     p[6].job = carry(pt(1.5, -6.6), pt(6, -5.6), pt(11, -2), pt(13, 6));
     p[10].job = { do: "block", style: "run", to: pt(6.5, 3) };
-    return { exchanges: [{ kind: "pitch", from: 0, to: 6, at: 1.0 }], passer: null, reads: [], timing: 0 };
+    return { exchanges: [{ kind: "pitch", from: 0, to: 6, at: 1.0, read: "pitch" }], passer: null, reads: [], timing: 0 };
   }),
   make("qb-draw", "draw", "QB Draw", "Everyone looks like a pass, then the quarterback runs up the middle.", "run", "QB Draw", "A", (p) => {
     for (let i = 1; i <= 5; i++) p[i].job = { do: "block", style: "pass" };
@@ -61,23 +61,23 @@ export const OPTION_PLAYS: OptionDef[] = [
     p[10].job = route([pt(5, 8), pt(10, 14)]);
     return { exchanges: [], passer: null, reads: [], timing: 0 };
   }),
-  make("rpo-glance", "slant-flat", "RPO Glance", "Run look up front, then a quick slant behind the linebackers.", "short", "RPO Glance", undefined, (p) => {
+  make("rpo-glance", "slant-flat", "RPO Glance", "Hand it off against a light box, or throw the slant behind a heavy one.", "short", "RPO Glance", undefined, (p) => {
     runBlock(p, 0.5);
     meshFake(p);
     p[0].next = { do: "pass", depth: 5.2 };
     p[8].job = route([pt(15.5, 3), pt(9, 10)], { role: "primary" });
     p[7].job = route([pt(-15.5, 6), pt(-15, 5)], { sit: true });
     p[9].job = route([pt(13, 1), pt(18, 2)]);
-    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.3 }], passer: 0, reads: [8, 7, 9], timing: 1.0 };
+    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.3, read: "box" }], passer: 0, reads: [8, 7, 9], timing: 1.0 };
   }),
-  make("rpo-bubble", "wr-bubble", "RPO Bubble", "Zone fake inside and the ball goes to the slot backing out wide.", "screen", "RPO Bubble", undefined, (p) => {
+  make("rpo-bubble", "wr-bubble", "RPO Bubble", "Inside zone if they are light, the bubble to the slot if they load up.", "screen", "RPO Bubble", undefined, (p) => {
     runBlock(p, -0.8);
     meshFake(p);
     p[0].next = { do: "pass", depth: 5 };
     p[9].job = route([pt(9.8, -2.6), pt(13.5, -1.6)], { role: "screen" });
-    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.3 }], passer: 0, reads: [9], timing: 0.8 };
+    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.3, read: "box" }], passer: 0, reads: [9], timing: 0.8 };
   }),
-  make("rpo-stick", "stick", "RPO Stick", "Run fake with a stick route and a flat to the tight end's side.", "short", "RPO Stick", undefined, (p) => {
+  make("rpo-stick", "stick", "RPO Stick", "Inside run or the stick route, depending on how many men are in the box.", "short", "RPO Stick", undefined, (p) => {
     runBlock(p, -0.6);
     meshFake(p);
     p[0].next = { do: "pass", depth: 5.4 };
@@ -85,6 +85,6 @@ export const OPTION_PLAYS: OptionDef[] = [
     p[9].job = route([pt(10, 1), pt(17, 2.5)]);
     p[8].job = route([pt(15.5, 14), pt(15.5, 24)]);
     p[7].job = route([pt(-15.5, 5), pt(-11, 8)]);
-    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.3 }], passer: 0, reads: [10, 9, 7], timing: 1.0 };
+    return { exchanges: [{ kind: "fake", from: 0, to: 6, at: 0.3, read: "box" }], passer: 0, reads: [10, 9, 7], timing: 1.0 };
   }),
 ];

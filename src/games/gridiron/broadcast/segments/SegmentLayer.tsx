@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
 import { themeVars } from "../Scorebug";
-import type { Theme } from "../themes";
+import { HOLIDAYS, type Theme } from "../themes";
+import { HolidayTrim } from "../HolidayTrim";
 import { WipeArt } from "../WipeArt";
 import { lengthOf } from "../../field3d/ceremonyPlan";
 import { LeagueMark } from "../marks";
@@ -13,11 +14,12 @@ import { Card } from "./Cards";
 import { FinalPlayer, StandingsAfter } from "./Final";
 import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
-import { Keys, Lineup, Open, Stakes, Toss, TrophyIntro } from "./Pregame";
+import { Keys, Lineup, Open, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import "./segments.css";
 
 function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
   switch (d.kind) {
+    case "holiday": return <HolidayOpen s={s} d={d} />;
     case "trophy": return <TrophyIntro s={s} d={d} />;
     case "open": return <Open s={s} d={d} />;
     case "stakes": return <Stakes s={s} d={d} />;
@@ -34,7 +36,7 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
     case "overtime": return <Overtime s={s} d={d} />;
     case "final-player": return <FinalPlayer s={s} d={d} />;
     case "standings": return <StandingsAfter s={s} d={d} />;
-    case "walkout": case "coin": case "halfshow": case "podium": case "mvp": return <Flat s={s} d={d} />;
+    case "walkout": case "coin": case "halfshow": case "podium": case "mvp": case "tradition": return <Flat s={s} d={d} />;
   }
 }
 
@@ -56,6 +58,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
     <div className="sg" data-theme={theme.id} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
       {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <BoardOf s={stage} d={d} />}<div className="sg-wipe" aria-hidden="true"><WipeArt theme={theme} /></div></div>}
+      {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>

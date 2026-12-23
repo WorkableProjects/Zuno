@@ -63,11 +63,11 @@ export const isOff = (p: PlayDef): p is OffPlayDef => "formation" in p.call;
 export const isRun = (p: OffPlayDef) => p.call.type === "run";
 const TYPE_NAME: Record<string, string> = { run: "Run", short: "Short pass", medium: "Medium pass", deep: "Deep pass", screen: "Screen", playaction: "Play action" };
 
-export type Tab = "suggested" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
+export type Tab = "suggested" | "mine" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
 export function tabsFor(unit: Unit): Array<[Tab, string]> {
   return unit === "offense"
-    ? [["suggested", "Suggestions"], ["type", "Play type"], ["formation", "Formation"], ["situation", "Situation"], ["concept", "Concept"], ["personnel", "Personnel"], ["player", "Player"], ["trick", "Trick plays"], ["starred", "Favorites"], ["recent", "Recent"]]
-    : [["suggested", "Suggestions"], ["concept", "Coverage"], ["formation", "Front"], ["personnel", "Pressure"], ["situation", "Situation"], ["type", "Call type"], ["starred", "Favorites"], ["recent", "Recent"]];
+    ? [["suggested", "Suggestions"], ["mine", "Your plays"], ["type", "Play type"], ["formation", "Formation"], ["situation", "Situation"], ["concept", "Concept"], ["personnel", "Personnel"], ["player", "Player"], ["trick", "Trick plays"], ["starred", "Favorites"], ["recent", "Recent"]]
+    : [["suggested", "Suggestions"], ["mine", "Your calls"], ["concept", "Coverage"], ["formation", "Front"], ["personnel", "Pressure"], ["situation", "Situation"], ["type", "Call type"], ["starred", "Favorites"], ["recent", "Recent"]];
 }
 
 export interface PlayFilter {
@@ -89,7 +89,8 @@ export function filterPlays<T extends PlayDef>(plays: T[], f: PlayFilter): T[] {
     if (f.personnel && personnelOf(p) !== f.personnel) return false;
     if (!words.length) return true;
     const c = isOff(p) ? `${p.call.formation} ${p.call.personnel} ${p.call.concept} ${TYPE_NAME[p.call.type] ?? ""}` : `${p.call.pkg} ${p.call.call} ${p.call.shell} ${coverName(p.call)} ${p.call.front ?? ""} ${p.call.blitz ?? ""} ${p.call.stunt ? "stunt" : ""} ${p.call.spy ? "spy" : ""}`;
-    const all = `${p.name} ${p.tagline} ${p.group} ${c}`.toLowerCase();
+    // Your own plays also answer to "my", "mine", "custom" and "your plays".
+    const all = `${p.name} ${p.tagline} ${p.group} ${c}${p.origin === "custom" ? " my mine your yours own custom plays" : ""}`.toLowerCase();
     return words.every((w) => all.includes(w));
   });
 }
@@ -182,6 +183,11 @@ export function categoriesOf(p: PlayDef, view: ViewTab, who?: (plan: PlayPlan, i
 
 export function sectionsFor<T extends PlayDef>(tab: Tab, plays: T[], starred: readonly string[], recent: readonly string[], who?: (plan: PlayPlan, i: number) => string | undefined): Section<T>[] {
   if (tab === "starred") return [{ name: "Favorites", plays: plays.filter((p) => starred.includes(p.id)) }];
+  if (tab === "mine") {
+    const own = plays.filter((p) => p.origin === "custom");
+    const run = own.filter((p) => isOff(p) && isRun(p)), pass = own.filter((p) => isOff(p) && !isRun(p)), def = own.filter((p) => !isOff(p));
+    return [{ name: "Your passes", plays: pass }, { name: "Your runs", plays: run }, { name: "Your calls", plays: def }].filter((s) => s.plays.length);
+  }
   if (tab === "recent") return [{ name: "Recent", plays: recent.map((id) => plays.find((p) => p.id === id)).filter((p): p is T => !!p) }];
   if (tab === "suggested") return [{ name: "All plays", plays }];
   const m = new Map<string, T[]>();

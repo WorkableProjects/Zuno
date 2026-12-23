@@ -110,6 +110,7 @@ export class Ball {
     if (!this.first) {
       this.pos = tuck.pos;
       this.rot = tuck.rot;
+      this.reachIn();
       return;
     }
     // Into the hand that caught it, then across to the carrying arm once the hands are together.
@@ -123,6 +124,17 @@ export class Ball {
     this.pos = lerp3(inHand, tuck.pos, u);
     this.rot = qSlerp(this.fromRot, tuck.rot, u);
     if (u >= 1) this.first = null;
+    this.reachIn();
+  }
+  /** At full stretch the ball is never further out than a standing man's arms really go. */
+  private reachIn() {
+    const p = this.holder!;
+    if (p.down) return;
+    const hip = p.part(P.pelvis);
+    const x = this.pos[0] - hip[0];
+    const z = this.pos[2] - hip[2];
+    const l = Math.sqrt(x * x + z * z);
+    if (l > 1) this.pos = [hip[0] + x / l, this.pos[1], hip[2] + z / l];
   }
 
   /**

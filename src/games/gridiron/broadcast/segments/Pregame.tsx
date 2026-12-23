@@ -3,6 +3,8 @@ import { TeamLogo } from "../../screens/ui";
 import type { SegmentOf, UnitRow } from "../director";
 import { LeagueMark, Trophy, WindArrow } from "../marks";
 import { panelVars } from "../Scorebug";
+import { HolidayBadge } from "../HolidayTrim";
+import { WipeArt } from "../WipeArt";
 import { Board, i, Man, type Stage } from "./parts";
 
 export function TrophyIntro({ s }: { s: Stage; d: SegmentOf<"trophy"> }) {
@@ -11,6 +13,18 @@ export function TrophyIntro({ s }: { s: Stage; d: SegmentOf<"trophy"> }) {
       <strong className="tr-word"><span>Zuno</span><span>Bowl</span></strong>
       <Trophy className="tr-cup" />
       <span className="tr-foot">{s.teams[1].name} and {s.teams[0].name}, {s.show.c.year} season</span>
+    </div>
+  );
+}
+
+export function HolidayOpen({ s, d }: { s: Stage; d: SegmentOf<"holiday"> }) {
+  const { theme } = s.show;
+  return (
+    <div className="bd bd-day" data-tone="ink">
+      <WipeArt theme={theme} />
+      <HolidayBadge id={theme.id} className="dy-badge" />
+      <div className="dy-words"><strong style={{ "--n": d.title.length } as CSSProperties}>{d.title}</strong><span>{d.line}</span></div>
+      <span className="dy-teams"><TeamLogo team={s.teams[1]} size={64} />{s.teams[1].name} at {s.teams[0].name}<TeamLogo team={s.teams[0]} size={64} /></span>
     </div>
   );
 }

@@ -2,12 +2,17 @@
 import type { BallState, PlayScript, PlaySpec } from "../../gmTypes";
 import { YARD } from "../physics/units";
 import type { DefPlan, PlayPlan, Pt } from "../plan/types";
-import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "./playlog";
+import { frameSize, PART_FLOATS, type MoveName, type PlayLog, type PlayLogEvent } from "./playlog";
 
 const PARTS = 14;
 const KIND: Partial<Record<PlayLogEvent["kind"], PlayScript["events"][number]["kind"]>> = {
   snap: "snap", handoff: "handoff", pitch: "handoff", throw: "throw", catch: "catch", interception: "interception", fumble: "fumble", recovery: "recovery", sack: "sack",
-  touchdown: "touchdown", incomplete: "incomplete", kick: "kick", pancake: "pancake", whistle: "whistle", down: "tackle", flag: "flag",
+  touchdown: "touchdown", incomplete: "incomplete", kick: "kick", pancake: "pancake", whistle: "whistle", down: "tackle", flag: "flag", move: "move",
+};
+/** Moves worth calling out while they happen. The rest are left for the replay. */
+export const CALLOUT: Partial<Record<MoveName, string>> = {
+  pumpfake: "Pump fake", scramble: "Scramble", extend: "Out of the pocket", keep: "Keeps it", slide: "Slide", stepout: "Out of bounds", juke: "Juke", spin: "Spin move", stiffarm: "Stiff-arm", hurdle: "Hurdle",
+  truck: "Truck", hesitate: "Hesitation", divecatch: "Diving catch", jumpcatch: "High-point catch", toetap: "Toe tap", swat: "Pass breakup",
 };
 
 export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, def: DefPlan | null, spot: { x: number; y: number }): PlayScript {
@@ -60,6 +65,7 @@ export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, de
       case "kick": return `${nameOf(e.who)} kicks`;
       case "down": return `${nameOf(e.who)} is down`;
       case "pancake": return `${nameOf(e.by)} puts his man on the ground`;
+      case "move": return `${nameOf(e.who)}: ${CALLOUT[e.move!]!.toLowerCase()}`;
       case "flag": return "Flag on the play";
       default: return "Whistle";
     }
@@ -67,7 +73,7 @@ export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, de
   const sacked = log.events.some((e) => e.kind === "sack");
   return {
     dt: step / log.hz, frames, ballHeight, ball, carrier,
-    events: log.events.filter((e) => KIND[e.kind] && !(e.kind === "down" && sacked)).map((e) => ({ t: e.t, kind: KIND[e.kind]!, text: say(e) })),
+    events: log.events.filter((e) => KIND[e.kind] && (e.kind !== "move" || (CALLOUT[e.move!] !== undefined && (e.clean === 1 || e.move === "pumpfake"))) && !(e.kind === "down" && sacked)).map((e) => ({ t: e.t, kind: KIND[e.kind]!, text: say(e), ...(e.kind === "move" ? { move: e.move, who: e.who } : {}) })),
     reads: plan?.reads ?? [],
     routes: plan ? plan.players.flatMap((p, idx) => (p.job.do === "route" || p.job.do === "carry" ? [{ idx, points: [p.at, ...p.job.pts].map(at) }] : [])) : [],
     blocks: [],

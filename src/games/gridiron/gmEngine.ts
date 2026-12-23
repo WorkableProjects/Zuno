@@ -86,6 +86,8 @@ export interface StepInput {
   onside?: boolean;
   timeout?: 0 | 1; // team calling a timeout before the snap
   challenge?: boolean;
+  /** What you told your quarterback for this snap. Only a snap played out in 3D can follow it. */
+  qb?: import("./sim/brain/pocket").QbOrders;
   /** A snap that was already played out by the physics. The engine applies it instead of deciding the result itself. */
   forced?: PlayResult;
 }
@@ -137,7 +139,11 @@ export interface GameState {
   running: boolean;
   runoff: number;
   warned: boolean;
-  ot: { possessions: [number, number]; first: 0 | 1 | null } | null;
+  ot: {
+    possessions: [number, number]; first: 0 | 1 | null;
+    /** College rules: whose turn it is from the 25, and whether he is first or second this round. No clock runs. */
+    college?: { round: number; team: 0 | 1; second: boolean };
+  } | null;
   stats: Record<number, StatLine>;
   team: [TeamGameStats, TeamGameStats];
   plays: PlayRecord[];
@@ -169,6 +175,8 @@ export interface GameInput {
   neutral?: boolean;
   week?: number;
   userTeam?: 0 | 1 | null;
+  /** Called once at the half of a simulated game, for the staffs to adjust. */
+  halftime?: (g: GameState) => void;
   mine?: 0 | 1 | null;
   tendencies?: [Tendencies | undefined, Tendencies | undefined];
   rules?: GameRules;
@@ -332,7 +340,11 @@ const SPIKE_RUSH = 5;
 
 export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   if (g.phase === "final") return null;
-  if (g.review) return resolveReview(g, input.challenge ?? chooseChallenge(g, g.review.close).choice === "challenge");
+  if (g.review) {
+    const rec = resolveReview(g, input.challenge ?? chooseChallenge(g, g.review.close).choice === "challenge");
+    if (g.ot?.college && !g.review) collegeTurn(g, g.clock);
+    return rec;
+  }
   if (g.clock <= 0 && g.phase !== "pat") {
     endOfPeriod(g);
     if ((g.phase as string) === "final") return null;
@@ -355,8 +367,14 @@ export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
   let whyFourth: string | undefined;
   if (g.down === g.rules.downs && !spiking) {
     const mine = input.fourth ? null : chooseFourth(g, roll);
-    const choice = input.fourth ?? mine!.choice;
+    let choice = input.fourth ?? mine!.choice;
     whyFourth = mine?.why;
+    if (g.ot?.college) {
+      // Nobody punts from here, and the second team knows exactly what it needs.
+      const need = g.score[other(g.poss)] - g.score[g.poss];
+      if (!input.fourth) choice = g.ot.college.second && need > g.rules.fieldGoal ? "go" : choice === "punt" || (g.ot.college.second && need < g.rules.fieldGoal) ? "fg" : choice;
+      else if (choice === "punt") choice = "fg";
+    }
     if (choice === "punt") return punt(g, whyFourth, input.forced);
     if (choice === "fg") return fieldGoal(g, whyFourth, input.forced);
   }
@@ -418,6 +436,7 @@ export function runPlay(g: GameState, play: PlayDefinition | OffCall, opts: Omit
 
 /** Runs the clock between snaps. Returns false if the quarter ended. */
 function runClock(g: GameState, secs: number): boolean {
+  if (g.ot?.college) return true;
   const before = g.clock;
   const clockSecs = g.rules.clockMode === "accelerated" ? Math.round(secs * 1.35)
     : g.rules.clockMode === "running" ? (secs > 0 ? secs + 7 : 0)
@@ -1093,10 +1112,62 @@ function touchdown(g: GameState) {
 
 /** Overtime is over once both teams have had the ball and the score is not level, or on any score in sudden death. */
 function otDecided(g: GameState): boolean {
-  if (!g.ot) return false;
+  if (!g.ot || g.ot.college) return false;
   if (overtimeOf(g.rules, g.playoff) === "sudden-death") return g.score[0] !== g.score[1];
   const [a, b] = g.ot.possessions;
   return a >= 1 && b >= 1 && g.score[0] !== g.score[1];
+}
+
+/** After a touchdown from the second round on, one point is not on offer. */
+export const mustGoForTwo = (g: Pick<GameState, "ot">): boolean => (g.ot?.college?.round ?? 0) >= 2;
+const COLLEGE_SPOT = 75;
+/** Puts a team at the other side's 25, or at the two for the shootout that starts in the third round. */
+function collegeStart(g: GameState, team: 0 | 1) {
+  const c = g.ot!.college!;
+  c.team = team;
+  g.poss = team;
+  g.ot!.possessions[team]++;
+  g.running = false;
+  g.safetyKick = false;
+  if (c.round >= 3) {
+    g.ballOn = 98;
+    g.phase = "pat";
+    return;
+  }
+  g.ballOn = COLLEGE_SPOT;
+  g.down = 1;
+  g.dist = Math.min(g.rules.yardsToGain, 100 - g.ballOn);
+  g.phase = "play";
+  startDrive(g);
+}
+/** Whose turn it is after a play under college rules: the same team's, the other's, a new round's, or nobody's. */
+function collegeTurn(g: GameState, clock: number) {
+  const c = g.ot!.college!;
+  g.clock = clock;
+  if (g.phase === "final") return;
+  const o = other(c.team);
+  // The defense scored, or the second team is already in front: there is nothing left to play for.
+  if (g.phase === "pat" && (g.poss !== c.team || (c.second && g.score[c.team] > g.score[o]))) {
+    g.phase = "final";
+    return;
+  }
+  if (g.phase === "pat" || (g.phase === "play" && g.poss === c.team)) return;
+  closeDrive(g, "End of possession");
+  if (!c.second) {
+    // A safety or a return settles it at once.
+    if (g.score[o] > g.score[c.team]) { g.phase = "final"; return; }
+    c.second = true;
+    collegeStart(g, o);
+  } else if (g.score[0] !== g.score[1]) g.phase = "final";
+  else {
+    // Whoever went second goes first in the next round.
+    c.round++;
+    c.second = false;
+    g.quarter++;
+    g.timeouts = [Math.min(1, g.rules.timeoutsPerHalf), Math.min(1, g.rules.timeoutsPerHalf)];
+    g.log.push("Another overtime period.");
+    collegeStart(g, c.team);
+  }
 }
 
 function noteOtScore(g: GameState, _side: 0 | 1) {
@@ -1138,6 +1209,7 @@ function record(g: GameState, spec: PlaySpec, text: string, snap: { down: number
   };
   if (rec.big) spec.label = scoring ? "Score" : turnover ? "Turnover" : spec.outcome.kind === "sack" ? "Sack" : "Big play";
   g.plays.push(rec);
+  if (g.ot?.college && !g.review) collegeTurn(g, snap.clock);
   if (g.clock <= 0 && g.phase === "play" && !g.review) endOfPeriod(g);
   rec.after = {
     down: g.down, dist: g.dist, ballOn: g.ballOn, poss: g.poss, phase: g.phase, quarter: g.quarter, clock: g.clock,
@@ -1344,7 +1416,7 @@ function punt(g: GameState, why?: string, forced?: PlayResult): PlayRecord {
   if (why) ctx.why = { off: why };
   const p = g.players[ctx.offIds[0]];
   const snap = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
-  let dist = Math.round(gauss(g, 46 + (rate(g, p, "kpw", k) - 75) / 5 - (g.weather === "Wind" ? 4 : 0), 6));
+  let dist = Math.round(gauss(g, 46 + (rate(g, p, "kpw", k) - 75) / 5 - (g.weather === "Wind" ? 1.5 : 0), 6));
   const land = g.ballOn + dist;
   let text: string;
   let out: PlayOutcome;
@@ -1499,7 +1571,7 @@ function pat(g: GameState, asked: "kick" | "two" | null, forced?: PlayResult): P
   const kickP = Math.min(0.985, kickProb(g, g.rules.extraPointYards + 18, slotPlayers(g, k, "K", 1)[0], k) + 0.01);
   const twoP = twoPointChance(g, k);
   const staff = asked ? null : chooseTry(g, kickP, twoP);
-  const choice = asked ?? staff!.choice;
+  const choice = mustGoForTwo(g) ? "two" : asked ?? staff!.choice;
   const patSpot = choice === "kick" ? 100 - g.rules.extraPointYards : g.rules.twoPointRule === "from-5" ? 95 : g.rules.twoPointRule === "from-10" ? 90 : 98;
   const snap = { down: 0, dist: 0, ballOn: patSpot, clock: g.clock, quarter: g.quarter };
   let out: PlayOutcome;
@@ -1615,6 +1687,14 @@ function endOfPeriod(g: GameState) {
   g.clock = overtimeSecs(g.rules, g.playoff);
   g.timeouts = [Math.min(g.rules.timeoutsPerHalf, 2), Math.min(g.rules.timeoutsPerHalf, 2)];
   g.warned = false;
+  if (!g.ot && overtimeOf(g.rules, g.playoff) === "college") {
+    const first = rand(g) < 0.5 ? 0 : 1;
+    g.ot = { possessions: [0, 0], first, college: { round: 1, team: first, second: false } };
+    g.timeouts = [Math.min(1, g.rules.timeoutsPerHalf), Math.min(1, g.rules.timeoutsPerHalf)];
+    g.log.push("Overtime.");
+    collegeStart(g, first);
+    return;
+  }
   if (!g.ot) {
     const kicker = rand(g) < 0.5 ? 0 : 1;
     g.ot = { possessions: [0, 0], first: null };
@@ -1645,7 +1725,17 @@ export const quarterText = (q: number) => (q <= 4 ? `Q${q}` : q === 5 ? "OT" : `
 export function simulateGame(input: GameInput): { result: GameResult; state: GameState } {
   const g = createGame({ ...input, userTeam: null });
   let guard = 0;
-  while (g.phase !== "final" && guard++ < 1200) step(g);
+  let half = !input.halftime;
+  while (g.phase !== "final" && guard++ < 1200) {
+    if (!half && g.quarter >= 3) {
+      half = true;
+      // The plan changes for this game only, so it is changed on a copy of each club.
+      g.home = { ...g.home, plan: { ...g.home.plan } };
+      g.away = { ...g.away, plan: { ...g.away.plan } };
+      input.halftime!(g);
+    }
+    step(g);
+  }
   return { result: finishGame(g), state: g };
 }
 

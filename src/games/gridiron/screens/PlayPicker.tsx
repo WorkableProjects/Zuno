@@ -69,6 +69,8 @@ function readPrefs(key: string): Prefs {
 export interface PlayPickerProps<T extends PlayDef> {
   unit: Unit;
   plays: T[];
+  /** Every play the coach has made, switched off or not. Left out, they are found among `plays`. */
+  own?: T[];
   sit: PickSit;
   /** localStorage key for per-device favorites and recents. */
   storageKey: string;
@@ -165,7 +167,7 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
   );
 }
 
-function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup }: PlayPickerProps<T>) {
+function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup }: PlayPickerProps<T>) {
   const tabs = useMemo(() => tabsFor(unit), [unit]);
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs(storageKey));
   const [tab, setTab] = useState<Tab>(() => tabs.find(([t]) => t === prefs.tab[unit])?.[0] ?? "suggested");
@@ -189,7 +191,11 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
   };
 
   const filtering = !!(filter.query.trim() || filter.formation || filter.personnel || filter.mine);
-  const kept = useMemo(() => filterPlays(plays, filter), [plays, filter]);
+  const own = useMemo(() => given ?? plays.filter((p) => p.origin === "custom"), [given, plays]);
+  // A search looks through everything there is, whichever tab is open, and puts your own plays first.
+  const everything = useMemo(() => [...own, ...plays.filter((p) => p.origin !== "custom")], [own, plays]);
+  const seeking = !!filter.query.trim() || filter.mine;
+  const kept = useMemo(() => filterPlays(seeking || tab === "mine" ? everything : plays, filter), [everything, plays, filter, seeking, tab]);
   const ideas = useMemo(() => {
     const m = new Map<string, { why: string; success?: number }>();
     if (suggestions?.length) {
@@ -209,9 +215,9 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
 
   const sections = useMemo(() => {
     if (tab === "suggested" && !filtering) return [{ name: suggestions?.length ? "Coordinator's list" : "For this situation", plays: ideas.order }];
-    if (tab === "suggested") return [{ name: "Matches", plays: kept }];
+    if (tab === "suggested" || (seeking && tab !== "mine")) return [{ name: "Matches", plays: kept }];
     return sectionsFor(tab, kept, prefs.starred, prefs.recent, playerName).filter((s) => s.plays.length);
-  }, [tab, filtering, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
+  }, [tab, filtering, seeking, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
   const rows = useMemo(() => rowsOf(sections), [sections]);
   const flat = useMemo(() => rows.flatMap((r) => r.plays), [rows]);
   const at = Math.min(sel, Math.max(0, flat.length - 1));
@@ -337,10 +343,10 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
   const plan = look ?? STANDARD_PLAN;
   const top = suggestions?.[0];
   const section = rows[rowInView]?.section ?? 0;
-  const empty = filtering ? "No plays match. Clear the filters to see them all." : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : tab === "recent" ? "Plays you call show up here." : "Nothing here.";
+  const empty = filtering ? "No plays match. Clear the filters to see them all." : tab === "mine" ? `You have not made any ${unit === "offense" ? "plays" : "defensive calls"} yet. Draw one in the Playbook between games, and it will be here.` : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : tab === "recent" ? "Plays you call show up here." : "Nothing here.";
   const forms = [...new Set(plays.map(formationOf))];
   const pers = [...new Set(plays.map(personnelOf))];
-  const mine = plays.filter((p) => p.origin === "custom").length;
+  const mine = own.length;
 
   return (
     <div className="gp gp-picker" data-unit={unit}>
@@ -360,7 +366,7 @@ function Picker<T extends PlayDef>({ unit, plays, sit, storageKey, onPick, onCoo
                 const next = tabs[to % tabs.length][0];
                 changeTab(next);
                 document.getElementById(`${uid}-${next}`)?.focus();
-              }}>{l}</button>
+              }}>{l}{t === "mine" && mine > 0 && <small className="gp-tabn">{mine}</small>}</button>
             ))}
           </div>
           <label className="gp-tabpick"><span className="gp-sr">Play list</span><select value={tab} onChange={(e) => changeTab(e.target.value as Tab)}>{tabs.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select></label>

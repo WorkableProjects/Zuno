@@ -1,6 +1,7 @@
 /**
  * Dev page for looking at every graphic on its own. Not part of the app build (vite.config lists the pages it builds).
  *   ?show=<kind>&theme=<id>&home=0&away=1&wx=Rain&week=12   one graphic from a real seeded game
+ *   ?editor=offense|defense                                the play maker
  *   ?game=coach|watch&theme=<id>                            the whole game day screen
  * window.__at(ms) freezes every animation at that moment; window.__kinds lists what can be shown.
  */
@@ -11,6 +12,8 @@ import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
 import "../../gridiron.css";
 import "../gameday.css";
+import { newCustomPlayDraft } from "../../gmCustomPlays";
+import { PlayEditor } from "../../plays/PlayEditor";
 import { newCareer } from "../../gmCareer";
 import type { ScheduledGame, Weather } from "../../gmTypes";
 import { GameDay } from "../../screens/GameDay";
@@ -45,7 +48,12 @@ window.__at = (ms) => {
   }
 };
 
-if (q.get("game")) {
+if (q.has("editor")) {
+  // The play maker on its own: ?editor=offense|defense
+  const unit = q.get("editor") === "defense" ? "defense" as const : "offense" as const;
+  root.render(<div className="gr-app"><PlayEditor draft={{ ...newCustomPlayDraft(unit), name: "Test play" }} customs={[]} career={career} onSave={() => {}} onCancel={() => {}} /></div>);
+  window.__ready = true;
+} else if (q.get("game")) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), theme: q.get("theme") ?? "auto" }));
   const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
   const g = mine[Number(q.get("n") ?? 0)];
@@ -102,7 +110,7 @@ if (q.get("game")) {
   const item = kind === "none" ? null : ({ ...found.item, id: 1, queuedAt: 0 } as QItem<OnAir>);
   const colors = matchupColors(teams[0], teams[1]);
   const seg = item && isSegment(item.payload);
-  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss"].includes(kind);
+  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
   const reduced = q.has("reduced");
   root.render(
     <div className="gr-app">

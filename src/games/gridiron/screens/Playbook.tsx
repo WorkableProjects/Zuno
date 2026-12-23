@@ -19,7 +19,7 @@ type Def = OffPlayDef | DefPlayDef;
 type Source = "all" | "builtin" | "custom" | "fav";
 type SortKey = "name" | "category" | "fav";
 /** The same ways of sorting the book as the game day picker. The Player view needs a lineup, so it stays there. */
-const viewsFor = (unit: PlayUnit) => tabsFor(unit).filter(([t]) => !["suggested", "starred", "recent", "player"].includes(t)) as Array<[ViewTab, string]>;
+const viewsFor = (unit: PlayUnit) => tabsFor(unit).filter(([t]) => !["suggested", "mine", "starred", "recent", "player"].includes(t)) as Array<[ViewTab, string]>;
 type CareerX = Career & { customPlays?: CustomPlay[] };
 
 const favKey = (slot: number) => `gridiron.playbook.favorites.${slot}`;

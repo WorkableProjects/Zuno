@@ -7,6 +7,7 @@ import { sidelineNews, type News } from "./sideline";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
 import { kitOf } from "./kit";
 import type { StadiumTeam, TimeOfDay, Quality } from "./look";
+import type { Holiday } from "./traditionArt";
 import { ornamentArt, type Ornament } from "./holiday";
 import { waitShot, type Preset } from "./cameras";
 import { FieldStage } from "./stage";
@@ -35,6 +36,8 @@ export interface Field3DProps {
   paint?: { ornament: Ornament; colour: string };
   /** What the ground is dressed for, and the ceremony on the field right now. */
   round?: ShowRound;
+  holiday?: Holiday;
+  neutral?: boolean;
   show?: ShowCue | null;
   /** Routes on the grass before the snap. */
   routes: boolean;
@@ -143,8 +146,8 @@ export function Field3D(p: Field3DProps) {
     else stage.current?.turf.setMark(ornamentArt(ornament, colour), "twenties");
   }, [ornament, colour, ready]);
   useEffect(() => {
-    if (ready) ceremony.current?.dressFor(p.round ?? null);
-  }, [p.round, ready]);
+    if (ready) ceremony.current?.dressFor(p.round ?? null, p.holiday ?? "none", p.neutral);
+  }, [p.round, p.holiday, p.neutral, ready]);
   useEffect(() => {
     const x = ceremony.current;
     if (!ready || !x || !p.show) return;
@@ -171,6 +174,7 @@ export function Field3D(p: Field3DProps) {
       s.render(ceremony.current.update(step), step);
       return;
     }
+    ceremony.current?.idle(q.paused ? 0 : dt);
     const r = run.current;
     if (f?.film) {
       if (!q.paused && !r.ended) {
@@ -184,6 +188,7 @@ export function Field3D(p: Field3DProps) {
           const kicking = ["punt", "kickoff"].includes(f.film.plan?.id ?? "");
           const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
           if (news) s.stadium.sidelines.react(news);
+          if (e.kind === "touchdown" && e.who !== undefined) ceremony.current?.celebrate(f.film.sides[e.who < 11 ? 0 : 1]);
           q.onEvent?.(e);
         }
         const cues = q.cues ?? [];

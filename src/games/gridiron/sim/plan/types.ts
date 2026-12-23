@@ -3,6 +3,8 @@
  * this. Positions are yards in the offense's own frame: x across the field from the ball (+ is the offense's right),
  * y downfield from the line of scrimmage (- is the backfield).
  */
+import type { QbOrders } from "../brain/pocket";
+
 export interface Pt {
   x: number;
   y: number;
@@ -17,6 +19,10 @@ export interface Motion {
   path: Pt[];
   /** Still moving when the ball is snapped (sideways or backward only). */
   live?: boolean;
+  /** Slower or faster than the kind usually is. */
+  pace?: "easy" | "fast";
+  /** Seconds he has been set when the ball is snapped, so one man can go before another. At least one; ignored when `live`. */
+  set?: number;
 }
 
 export type OffJob =
@@ -49,6 +55,11 @@ export interface Exchange {
   at: number;
   /** Laterals after a catch: how far downfield the carrier goes first. */
   afterCatch?: boolean;
+  /**
+   * The quarterback decides on the field. On a fake: `end` reads the unblocked end, `box` counts the men near the ball, and the
+   * back really gets it when they say so. On a pitch, `pitch`: he keeps it when the end goes with the back.
+   */
+  read?: "end" | "box" | "pitch";
 }
 
 export interface PlayPlan {
@@ -71,6 +82,8 @@ export interface PlayPlan {
   /** Set for plays from the trick section: how much it leans on surprise, 0 to 1. */
   trick?: number;
   side: -1 | 1;
+  /** What the quarterback is told to do with his legs and his arm on this play. */
+  qb?: QbOrders;
   /** How fast the offense gets to the line for it. */
   tempo?: "hurry" | "normal" | "slow";
 }

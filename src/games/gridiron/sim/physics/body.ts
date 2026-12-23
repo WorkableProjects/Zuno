@@ -66,7 +66,11 @@ export interface Intent {
   /** How fast those points are moving, so they stay right between decisions. */
   handVel?: V3;
   /** Arm pose when the hands have no target. */
-  arms?: "run" | "carry" | "cock" | "follow" | "ready" | "stance";
+  arms?: "run" | "carry" | "cock" | "follow" | "pump" | "ready" | "stance";
+  /** A kick in progress, 0 with the leg drawn back to 1 at the top of the follow-through. The ball leaves at `STRIKE`. */
+  kick?: number;
+  /** A throw in progress, 0 with the ball at his chest to 1 with the arm across his body. The ball leaves at `RELEASE`. */
+  throw?: number;
   /** World point he is watching. His head turns to it as far as a neck can. */
   look?: V3;
   /** Leave his feet to get there. He cannot take it back. */
@@ -83,6 +87,10 @@ export interface Intent {
   rise?: boolean;
 }
 
+/** The point of a throw where the ball leaves the hand. */
+export const RELEASE = 0.58;
+/** The point of a kick where the foot meets the ball. */
+export const STRIKE = 0.46;
 /** Seconds from the grass back to his feet. */
 const RISE = 1.05;
 /** A hit this far past what knocks him down leaves him loose for a moment. Nearly every fall is a controlled one. */
@@ -117,6 +125,28 @@ const armFrames = (s: number, d: V3, d2: V3, flex = perp(d, d2)): [Quat, Quat] =
   };
   return [frame(d, flex), frame(d2, cross(cross(d, flex), d2))];
 };
+const V3S = (x: number, y: number, z: number): V3 => norm([x, y, z]);
+/**
+ * The arms of a right-handed throw, at the points of the motion: ball up by the ear with the front hand out at the target;
+ * elbow up and the forearm laid back; the ball gone, arm high and long; down across the body to the other hip.
+ * Upper arm and forearm, for the throwing arm and then the front one, in the chest's frame.
+ */
+const THROW: Array<{ at: number; arm: [V3, V3]; front: [V3, V3]; twist: number }> = [
+  { at: 0, arm: [V3S(-0.45, -0.85, 0.25), V3S(0.25, 0.25, 0.95)], front: [V3S(0.45, -0.85, 0.25), V3S(-0.25, 0.25, 0.95)], twist: 0 },
+  { at: 0.22, arm: [V3S(-0.82, 0.05, -0.45), V3S(-0.1, 0.96, 0.05)], front: [V3S(0.8, -0.05, 0.55), V3S(0.35, 0.1, 0.92)], twist: -0.55 },
+  { at: 0.42, arm: [V3S(-0.9, 0.3, 0.05), V3S(-0.3, 0.5, -0.8)], front: [V3S(0.85, -0.25, 0.2), V3S(0.3, 0.05, 0.95)], twist: -0.25 },
+  { at: RELEASE, arm: [V3S(-0.52, 0.62, 0.58), V3S(-0.18, 0.8, 0.58)], front: [V3S(0.5, -0.8, -0.2), V3S(-0.2, 0.2, 0.95)], twist: 0.3 },
+  { at: 0.74, arm: [V3S(-0.1, 0.05, 0.99), V3S(0.35, -0.35, 0.87)], front: [V3S(0.45, -0.85, -0.3), V3S(-0.3, 0.25, 0.9)], twist: 0.5 },
+  { at: 1, arm: [V3S(0.12, -0.72, 0.68), V3S(0.72, -0.62, 0.3)], front: [V3S(0.45, -0.88, -0.2), V3S(-0.35, 0.2, 0.9)], twist: 0.35 },
+];
+function throwAt(u: number) {
+  let k = 1;
+  while (k < THROW.length - 1 && THROW[k].at < u) k++;
+  const [a, b] = [THROW[k - 1], THROW[k]];
+  const x = smooth(clamp((u - a.at) / (b.at - a.at), 0, 1));
+  const lim = (p: [V3, V3], q: [V3, V3]): [V3, V3] => [norm(lerp3(p[0], q[0], x)), norm(lerp3(p[1], q[1], x))];
+  return { arm: lim(a.arm, b.arm), front: lim(a.front, b.front), twist: mix(a.twist, b.twist, x) };
+}
 /** Resting arms in the chest's frame for a left arm: upper arm, then forearm. Face down, face up, and the other hand of each. */
 const REST: V3[][] = [
   [[0.82, 0.3, 0.2], [0.1, 0.95, 0.3]], [[0.6, -0.75, 0.2], [0.35, -0.85, 0.4]],
@@ -221,12 +251,25 @@ export class PlayerBody {
     const i = s === "L" ? P.foreL : P.foreR;
     return add(this.part(i), qRot(this.w.rot(this.parts[i]), [side(i) * PALM * this.k, 0, 0]));
   }
+  /** The ground pushes back on whatever a hard fall has driven into it, before anybody can see it. */
+  private pushOut() {
+    for (let i = 0; i < PART_COUNT; i++) {
+      const deep = this.depth(i) - 0.022;
+      if (deep <= 0) continue;
+      const vy = this.w.vel(this.parts[i])[1];
+      this.w.force(this.parts[i], [0, this.partMass[i] * clamp(4200 * deep - 60 * Math.min(0, vy), 0, 420), 0]);
+    }
+  }
   /** How far any part of him is below the grass, metres. */
   sunk(): number {
     let low = 0;
-    this.shapes.forEach((s, i) => {
+    for (let i = 0; i < PART_COUNT; i++) low = Math.max(low, this.depth(i));
+    return low;
+  }
+  private depth(i: number): number {
+      const s = this.shapes[i];
       const y = this.part(i)[1];
-      if (y > 0.4) return;
+      if (y > 0.4) return 0;
       const q = this.w.rot(this.parts[i]);
       let r = 0;
       if (s.kind === "sphere") r = s.radius;
@@ -236,9 +279,7 @@ export class PlayerBody {
         r = s.round;
         for (let a = 0; a < 3; a++) r += (s.half[a] - s.round) * Math.abs(qRot(q, [a === 0 ? 1 : 0, a === 1 ? 1 : 0, a === 2 ? 1 : 0])[1]);
       }
-      if (r - y > low) low = r - y;
-    });
-    return low;
+      return r - y;
   }
   private measure() {
     const c: V3 = [0, 0, 0];
@@ -298,6 +339,7 @@ export class PlayerBody {
     }
     this.shock *= 1 - (DT / 0.3) * this.f("balanceRecover");
     this.expect = [this.comVel[0], this.comVel[1], this.comVel[2]];
+    if (this.down) this.pushOut();
     if (this.down && this.rising < 0) {
       if (intent.rise && t - this.downAt > 0.75 && this.burden === 0 && len(this.comVel) < 2.5) {
         this.rising = t;
@@ -324,7 +366,8 @@ export class PlayerBody {
       this.sliding = t;
       this.fall(t);
       for (const f of [P.footL, P.footR]) w.friction(this.parts[f], 0.05);
-      this.spring(-1.3, -0.6, -1);
+      // He faces the way he is going, whatever he was doing a moment ago.
+      this.yaw = atan2(this.comVel[0], this.comVel[2]);
       this.grounded(t);
       return;
     }
@@ -445,10 +488,27 @@ export class PlayerBody {
       for (let i = 1; i < PART_COUNT; i++) w.aim(this.joints[i], i === P.armL ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], -1.35)) : i === P.armR ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], 1.35)) : i === P.head ? qAxis([1, 0, 0], -0.4) : QI);
       return;
     }
-    if (this.sliding >= 0 && t - this.sliding < 0.8) {
-      // Sitting back, one leg out and the other folded under.
-      this.setTone(0.4);
-      for (let i = 1; i < PART_COUNT; i++) this.w.aim(this.joints[i], qAxis([1, 0, 0], i === P.thighL || i === P.thighR ? -1.15 : i === P.shinL ? 1.5 : i === P.shinR ? 0.15 : 0));
+    if (this.sliding >= 0 && t - this.sliding < 1.1) {
+      // Feet first: sitting back on one hip, that shin folded under, the other leg out in front with the toes up. Ball high and
+      // tight, the free hand up off the grass so nobody breaks a wrist.
+      const gone = t - this.sliding;
+      const u = smooth(gone / 0.22);
+      if (gone < 0.75) this.sitBack(gone);
+      this.setTone(mix(0.9, 0.55, smooth((t - this.sliding - 0.5) / 0.4)));
+      const under = this.id % 2 ? 1 : -1;
+      for (let i = 1; i < PART_COUNT; i++) {
+        if (i >= P.armL && i <= P.foreR) continue;
+        const own = side(i) === under;
+        const bend = i === P.thighL || i === P.thighR ? (own ? -0.85 : -0.55) * u : i === P.shinL || i === P.shinR ? (own ? 1.9 : 0.12) * u : i === P.footL || i === P.footR ? (own ? 0.5 : -0.3) * u : i === P.head ? 0.42 * u : 0.14 * u;
+        w.aim(this.joints[i], i === P.thighL || i === P.thighR ? qMul(qAxis([0, 0, 1], (own ? 0.34 : 0.08) * side(i) * u), qAxis([1, 0, 0], bend)) : qAxis([1, 0, 0], bend));
+      }
+      for (const [arm, fore] of [[P.armL, P.foreL], [P.armR, P.foreR]]) {
+        const s = side(arm);
+        const [d, d2] = s < 0 ? [norm([0.3 * s, -0.95, -0.1]), norm([-0.35 * s, 0.1, 0.9])] : [norm([0.85 * s, 0.25, 0.25]), norm([0.35 * s, 0.85, 0.35])];
+        const [a, f] = armFrames(s, d, d2);
+        w.aim(this.joints[arm], a);
+        w.aim(this.joints[fore], qMul(qInv(a), f));
+      }
       return;
     }
     const since = t - this.downAt;
@@ -503,6 +563,27 @@ export class PlayerBody {
       w.aim(this.joints[fore], qMul(qInv(a), f));
     }
   }
+  /** Hips down and shoulders back in one move, so his feet get there first and his head last. */
+  private sitBack(gone: number) {
+    const { w, k } = this;
+    const lean = 1.02 * smooth(gone / 0.3);
+    const head = qAxis([0, 1, 0], this.yaw);
+    for (const [i, share] of [[P.pelvis, 1], [P.spine, 0.95], [P.chest, 0.82]]) {
+      const err = qVec(qMul(qMul(head, qAxis([1, 0, 0], -lean * share)), qInv(w.rot(this.parts[i]))));
+      const spin = w.spin(this.parts[i]);
+      const I = this.inertia[i];
+      const tq: V3 = [0, 0, 0];
+      for (let a = 0; a < 3; a++) tq[a] = I * (2400 * err[a] - 80 * spin[a]);
+      const m = len(tq);
+      const max = 320 * (this.mass / 100);
+      w.torque(this.parts[i], m > max ? scale(tq, max / m) : tq);
+    }
+    // The legs let him down; they do not drop him.
+    const hip = this.part(P.pelvis)[1];
+    const want = mix(0.92, 0.17, smooth(gone / 0.36)) * k;
+    const lift = clamp(this.mass * (GRAVITY + 260 * (want - hip) - 28 * this.comVel[1]), 0, 1.7 * this.mass * GRAVITY) * (1 - smooth((gone - 0.4) / 0.2));
+    for (const [part, s] of [[P.pelvis, 0.6], [P.spine, 0.2], [P.chest, 0.2]]) w.force(this.parts[part], [0, lift * s, 0]);
+  }
   private setTone(x: number) {
     if (Math.abs(x - this.toneNow) < 0.02) return;
     this.toneNow = x;
@@ -551,6 +632,15 @@ export class PlayerBody {
     if (!intent.handL && !intent.handR) out[P.chest] = qMul(qAxis([0, 1, 0], this.gaze[0] * 0.2), out[P.chest]);
     out[P.head] = qMul(qAxis([0, 1, 0], this.gaze[0]), qAxis([1, 0, 0], pitch * 0.25 + this.gaze[1]));
 
+    // A throw comes from the ground up: hips first, then the shoulders, then the arm.
+    const throwing = intent.throw === undefined ? null : throwAt(intent.throw);
+    if (throwing) {
+      const hips = throwAt(Math.min(1, intent.throw! + 0.1)).twist;
+      out[P.pelvis] = qMul(tilt, qAxis([0, 1, 0], hips * 0.45));
+      out[P.spine] = qMul(qAxis([0, 1, 0], throwing.twist * 0.6), out[P.spine]);
+      out[P.chest] = qMul(qMul(qAxis([0, 1, 0], throwing.twist), qAxis([1, 0, 0], 0.2 * smooth((intent.throw! - 0.45) / 0.3) - 0.1 * smooth(intent.throw! / 0.3) * (1 - smooth((intent.throw! - 0.4) / 0.2)))), out[P.chest]);
+    }
+
     // Legs.
     const pelvisY = this.part(P.pelvis)[1];
     for (const [thigh, shin, foot, off] of [[P.thighL, P.shinL, P.footL, 0], [P.thighR, P.shinR, P.footR, 0.5]]) {
@@ -581,9 +671,38 @@ export class PlayerBody {
         high = 0.48;
       }
       toe *= moving;
+      let bias = 0;
+      let go2 = 0;
+      if (intent.kick !== undefined) {
+        const q = intent.kick;
+        if (s > 0) {
+          // The plant foot, beside the ball and still under him while the other leg comes through.
+          reach = mix(0.16, -0.3, smooth(q)) * k;
+          high = 0;
+          toe = 0.5 * smooth((q - 0.5) / 0.5);
+        } else {
+          // Drawn back with the heel up, whipped through the ball, then on up in front of him.
+          const back2 = smooth(q / 0.22);
+          const through = smooth((q - 0.22) / (STRIKE - 0.22));
+          const after = smooth((q - STRIKE) / (0.92 - STRIKE));
+          reach = (mix(mix(0, -0.62, back2), 0.12, through) + 0.72 * after) * k;
+          high = mix(mix(0, 0.42, back2), 0.06, through) + 0.82 * after;
+          toe = mix(0.6, 0.85, through);
+        }
+        bias = s > 0 ? -0.02 : 0;
+      }
+      if (throwing && speed < 2.6) {
+        // Weight on the back foot, a short step at the target, and the back heel comes up as the hips go through.
+        const q = intent.throw!;
+        const step = smooth((q - 0.12) / 0.34);
+        reach = (s > 0 ? mix(0.04, 0.3, step) : mix(-0.1, -0.24, step) + 0.12 * smooth((q - 0.72) / 0.28)) * k;
+        high = s > 0 ? 0.07 * sin(PI * clamp((q - 0.12) / 0.34, 0, 1)) : 0.07 * smooth((q - 0.5) / 0.3);
+        toe = s > 0 ? 0 : 0.7 * smooth((q - 0.45) / 0.3);
+        go2 = 1;
+      }
       const wide = (0.11 + 0.1 * crouch) * (1 - 0.35 * moving * (1 - crouch)) * k * s;
       const stagger = (1 - moving) * 0.1 * s * k;
-      const target: V3 = [wide + go[0] * reach, -pelvisY + 0.09 * k + high * k, go[2] * reach + stagger];
+      const target: V3 = [wide + bias + (intent.kick !== undefined || go2 ? 0 : go[0] * reach), -pelvisY + 0.09 * k + high * k, (intent.kick !== undefined || go2 ? reach : go[2] * reach) + (intent.kick !== undefined || go2 ? 0 : stagger)];
       const { mid, end } = twoBone(hip, target, THIGH * k, SHIN * k, [0.12 * s, 0.1, 1]);
       const d1 = norm(sub(mid, hip));
       const d2 = norm(sub(end, mid));
@@ -615,6 +734,9 @@ export class PlayerBody {
         d2 = norm(sub(end, mid));
         flex = perp(d, d2);
         base = chestNow;
+      } else if (throwing) {
+        [d, d2] = s < 0 ? throwing.arm : throwing.front;
+        flex = perp(d, d2);
       } else {
         const style = intent.arms ?? "run";
         let swing = -s * sway * Math.min(1, 0.3 + 0.075 * speed) * moving;
@@ -635,14 +757,19 @@ export class PlayerBody {
           swing = 0.7;
           bend = 1.35;
           out1 = 0.35;
-        } else if ((style === "cock" || style === "follow") && s > 0) {
-          swing = style === "cock" ? 0.9 : 0.1;
+        } else if ((style === "cock" || style === "follow" || style === "pump") && s > 0) {
+          swing = style === "cock" ? 0.9 : style === "pump" ? 0.5 : 0.1;
           bend = 1.3;
         }
         if (style === "cock" && s < 0) {
           d = norm([-0.85, 0.15, -0.45]);
           flex = perp(d, [0, 1, 0.1]);
           bend = 1.75;
+        } else if (style === "pump" && s < 0) {
+          // The arm comes through and stops at the ear with the ball still in it.
+          d = norm([-0.62, 0.3, 0.55]);
+          flex = perp(d, [0.35, 0.9, 0.5]);
+          bend = 1.2;
         } else if (style === "follow" && s < 0) {
           d = norm([-0.25, 0.35, 0.9]);
           flex = perp(d, [0.4, -1, 0.2]);
