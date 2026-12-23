@@ -9,6 +9,7 @@ import { COVERAGES, type ScheduledGame, type StatLine } from "../gmTypes";
 import { clearSide, isSegment } from "../broadcast/director";
 import { PlayField } from "../broadcast/PlayField";
 import { panelVars, Scorebug, themeVars } from "../broadcast/Scorebug";
+import { Burst } from "../broadcast/fx/Fx";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
@@ -151,6 +152,8 @@ export function GameDay({ game, userSide, onDone }: Props) {
         </div>
 
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
+
+        {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 
         {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button

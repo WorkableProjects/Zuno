@@ -15,7 +15,7 @@ import { RANK, type NewItem } from "./eventQueue";
 import type { Man } from "../field3d/ceremonyPlan";
 import type { LeagueScore } from "./league";
 import type { Entrance } from "../field3d/traditions";
-import { party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
+import { isLive, party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
 import type { Level } from "./settings";
 import { ordinal, plural, spotText } from "./situation";
 import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
@@ -96,7 +96,11 @@ export const isSegment = (x: OnAir | null | undefined): x is Segment => !!x && "
 /** The side of the picture a card goes on, away from the ball. `x` is the ball on the field, 0 to 120 yards. */
 export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "left");
 
-const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({ rank: RANK.segment, ms, hold, payload });
+const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
+  rank: RANK.segment, hold, payload,
+  // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
+  ms: isLive(payload) || payload.lane === "replay" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
+});
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
 export function makeShow(c: Career, game: ScheduledGame, theme: Theme, cond: Conditions, coach: 0 | 1 | null): Show {
