@@ -77,7 +77,7 @@ if (q.has("wardrobe")) {
   });
 } else if (q.has("book")) {
   // The playbook library.
-  root.render(<Ctx.Provider value={{ c: career, update: () => {}, openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Playbook /></div></Ctx.Provider>);
+  root.render(<Ctx.Provider value={{ c: career, update: () => window.dispatchEvent(new Event("again")), openPlayer: () => {}, go: () => {} }}><div className="gr-app"><Again><Playbook /></Again></div></Ctx.Provider>);
   window.__ready = true;
 } else if (q.has("editor")) {
   // The play maker on its own: ?editor=offense|defense
