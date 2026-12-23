@@ -289,7 +289,7 @@ export class PlayerView {
         else {
           first = mesh;
           mesh.geometry = dress(dressed(model), wear, look, shape);
-          mesh.material = clothOf(look, key);
+          mesh.material = clothOf(look, key, wear);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
           mesh.frustumCulled = false;
@@ -320,7 +320,7 @@ export class PlayerView {
         m.castShadow = shadow;
         body.parent!.add(m);
       };
-      this.own = addOns(wear, look, names, shape);
+      this.own = addOns(wear, look, names, shape, dressed(model).cloth);
       hang(this.own, trim, false);
       if (wear.gear.visor !== "none") hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }

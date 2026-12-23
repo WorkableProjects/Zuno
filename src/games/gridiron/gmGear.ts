@@ -18,9 +18,16 @@ const FACEMASK = ["two", "standard", "cage", "bull", "kicker"] as const;
 const VISOR = ["none", "clear", "smoke", "black", "ice", "gold", "rose", "team"] as const;
 const MOUTH = ["none", "guard", "hanging", "fangs", "lip"] as const;
 const SIDES = ["none", "left", "right", "both"] as const;
-const WRIST = ["none", "band", "tape", "long"] as const;
+const WRIST = ["none", "band", "tape", "long", "thin"] as const;
+// The order of these is the order of the patterns in field3d/limbs.ts.
+export const GLOVE_STYLES = ["solid", "palm", "bands", "camo", "digital", "fade", "scales", "flames", "splatter"] as const;
+export const SLEEVE_STYLES = ["solid", "stripe", "bands", "camo", "digital", "fade", "scales", "flames", "splatter"] as const;
+export const CLEAT_STYLES = ["solid", "toe", "camo", "digital", "fade", "scales", "flames", "splatter"] as const;
+const CUFF = ["short", "long", "strap"] as const;
+const LENGTH = ["full", "elbow", "forearm"] as const;
+const FINGERS = ["none", "two", "all"] as const;
 const SHOE = ["low", "high", "taped"] as const;
-const SOCK = ["team", "white", "black", "stripes", "low"] as const;
+export const SOCK = ["team", "white", "black", "stripes", "low", "crew", "stirrup", "bold"] as const;
 const TOWEL = ["none", "front", "side", "back"] as const;
 const EYES = ["none", "bars", "streaks", "cross"] as const;
 const KNEE = ["none", "left", "right", "both"] as const;
@@ -54,11 +61,25 @@ export interface Gear {
   /** Muff on the front of the belt. */
   handwarmer: boolean;
   knees: (typeof KNEE)[number];
+  gloveStyle: (typeof GLOVE_STYLES)[number];
+  gloveTrim: GearColor;
+  gloveCuff: (typeof CUFF)[number];
+  sleeveStyle: (typeof SLEEVE_STYLES)[number];
+  sleeveTrim: GearColor;
+  sleeveLength: (typeof LENGTH)[number];
+  fingers: (typeof FINGERS)[number];
+  bicep: (typeof SIDES)[number];
+  bicepColor: GearColor;
+  cleatStyle: (typeof CLEAT_STYLES)[number];
+  /** A thick collar behind the neck, for men who hit head on. */
+  collar: boolean;
+  warmerColor: GearColor;
 }
 export type GearKey = keyof Gear;
 
 interface Piece { key: GearKey; label: string; options: readonly string[]; names?: Record<string, string> }
 const sides = { none: "None", left: "Left", right: "Right", both: "Both" };
+const PATTERN = { solid: "Solid", palm: "Two-tone", stripe: "Side stripe", bands: "Bands", camo: "Camo", digital: "Digital camo", fade: "Fade", scales: "Scales", flames: "Flames", splatter: "Splatter", toe: "Toe cap" };
 /** The editor's shelves: what there is, in the order a man gets dressed from the top. */
 export const SHELVES: Array<{ name: string; pieces: Piece[] }> = [
   { name: "Head", pieces: [
@@ -68,19 +89,20 @@ export const SHELVES: Array<{ name: string; pieces: Piece[] }> = [
     { key: "strapColor", label: "Chin strap", options: COLORS }, { key: "eyeBlack", label: "Eye black", options: EYES, names: { none: "None", bars: "Bars", streaks: "Streaks", cross: "Smeared" } },
   ] },
   { name: "Arms and hands", pieces: [
-    { key: "gloves", label: "Gloves", options: SIDES, names: sides }, { key: "gloveColor", label: "Glove color", options: COLORS },
-    { key: "sleeves", label: "Arm sleeves", options: SIDES, names: sides }, { key: "sleeveColor", label: "Sleeve color", options: COLORS },
+    { key: "gloves", label: "Gloves", options: SIDES, names: sides }, { key: "gloveStyle", label: "Glove design", options: GLOVE_STYLES, names: PATTERN }, { key: "gloveColor", label: "Glove color", options: COLORS }, { key: "gloveTrim", label: "Palm and trim", options: COLORS }, { key: "gloveCuff", label: "Cuff", options: CUFF, names: { short: "Short", long: "Long", strap: "Strap" } }, { key: "fingers", label: "Finger tape", options: FINGERS, names: { none: "None", two: "Two fingers", all: "All of them" } },
+    { key: "sleeves", label: "Arm sleeves", options: SIDES, names: sides }, { key: "sleeveStyle", label: "Sleeve design", options: SLEEVE_STYLES, names: PATTERN }, { key: "sleeveColor", label: "Sleeve color", options: COLORS }, { key: "sleeveTrim", label: "Second color", options: COLORS }, { key: "sleeveLength", label: "Sleeve length", options: LENGTH, names: { full: "Full arm", elbow: "Past the elbow", forearm: "Forearm only" } },
+    { key: "bicep", label: "Biceps bands", options: SIDES, names: sides }, { key: "bicepColor", label: "Band color", options: COLORS },
     { key: "elbow", label: "Elbow pads", options: SIDES, names: sides }, { key: "elbowColor", label: "Elbow color", options: COLORS },
-    { key: "wrist", label: "Wrists", options: WRIST, names: { none: "Bare", band: "Sweatbands", tape: "Tape", long: "Long tape" } }, { key: "wristColor", label: "Wrist color", options: COLORS },
+    { key: "wrist", label: "Wrists", options: WRIST, names: { none: "Bare", band: "Sweatbands", tape: "Tape", long: "Long tape", thin: "Thin bands" } }, { key: "wristColor", label: "Wrist color", options: COLORS },
     { key: "playcard", label: "Play card on the wrist", options: [] },
   ] },
   { name: "Legs and feet", pieces: [
-    { key: "cleats", label: "Cleats", options: SHOE, names: { low: "Low", high: "High top", taped: "Taped over" } }, { key: "cleatColor", label: "Cleat color", options: COLORS }, { key: "accent", label: "Sole and trim", options: COLORS },
-    { key: "socks", label: "Socks", options: SOCK, names: { team: "Team", white: "White", black: "Black", stripes: "Striped", low: "Pushed down" } }, { key: "knees", label: "Knee braces", options: KNEE, names: sides },
+    { key: "cleats", label: "Cleats", options: SHOE, names: { low: "Low", high: "High top", taped: "Taped over" } }, { key: "cleatStyle", label: "Cleat design", options: CLEAT_STYLES, names: PATTERN }, { key: "cleatColor", label: "Cleat color", options: COLORS }, { key: "accent", label: "Sole and trim", options: COLORS },
+    { key: "socks", label: "Socks", options: SOCK, names: { team: "Team", white: "White", black: "Black", stripes: "Striped", low: "Pushed down", crew: "Crew", stirrup: "Stirrups", bold: "Bold band" } }, { key: "knees", label: "Knee braces", options: KNEE, names: sides },
   ] },
   { name: "Body", pieces: [
     { key: "towel", label: "Towel", options: TOWEL, names: { none: "None", front: "Front", side: "Hip", back: "Back" } }, { key: "towelColor", label: "Towel color", options: COLORS },
-    { key: "backplate", label: "Back plate", options: [] }, { key: "handwarmer", label: "Hand warmer", options: [] },
+    { key: "backplate", label: "Back plate", options: [] }, { key: "handwarmer", label: "Hand warmer", options: [] }, { key: "warmerColor", label: "Hand warmer color", options: COLORS }, { key: "collar", label: "Neck roll", options: [] },
   ] },
 ];
 const PIECES = new Map(SHELVES.flatMap((s) => s.pieces.map((p) => [p.key, p] as const)));
@@ -137,6 +159,18 @@ export function defaultGear(p: Pick<Player, "id" | "pos" | "persona">): Gear {
     backplate: r() < (pos === "RB" || pos === "WR" ? 0.34 : fast ? 0.2 : front ? 0.1 : 0) * (0.7 + 0.3 * flash),
     handwarmer: false,
     knees: big && r() < 0.62 ? odds(["both", 3], ["left", 1], ["right", 1]) : "none",
+    gloveStyle: odds(["solid", 3], ["palm", 5], ["bands", 0.5 * flash], ["camo", 0.6 * flash], ["digital", 0.6 * flash], ["fade", 0.9 * flash], ["scales", 0.4 * flash], ["flames", 0.3 * flash], ["splatter", 0.4 * flash]),
+    gloveTrim: match(0.35),
+    gloveCuff: big ? odds(["strap", 4], ["long", 1]) : odds(["short", 4], ["strap", 3], ["long", 1]),
+    sleeveStyle: odds(["solid", 7], ["stripe", 1.2 * flash], ["bands", 0.4 * flash], ["camo", 0.6 * flash], ["digital", 0.5 * flash], ["fade", 0.8 * flash], ["scales", 0.3 * flash], ["flames", 0.25 * flash], ["splatter", 0.2 * flash]),
+    sleeveTrim: match(0.3),
+    sleeveLength: odds(["full", 6], ["elbow", 1], ["forearm", fast ? 2 : 1]),
+    fingers: big || front ? odds(["none", 3], ["two", 1.4], ["all", 0.8]) : odds(["none", 9], ["two", 1]),
+    bicep: r() < (fast || front ? 0.22 : 0.04) ? odds([one, 1], ["both", 2]) : "none",
+    bicepColor: odds(["white", 3], ["black", 3], ["team", 2]),
+    cleatStyle: odds(["solid", 5], ["toe", 1.6], ["fade", 1 * flash], ["camo", 0.3 * flash], ["digital", 0.3 * flash], ["scales", 0.25 * flash], ["flames", 0.2 * flash], ["splatter", 0.35 * flash]),
+    collar: (pos === "MLB" || pos === "FB") && r() < 0.16,
+    warmerColor: odds(["black", 4], ["team", 3], ["white", 1]),
   };
 }
 

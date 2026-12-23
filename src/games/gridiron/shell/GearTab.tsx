@@ -16,7 +16,7 @@ const GearView = lazy(() => import("../field3d/GearView"));
 const LOOKS: Look[] = ["head", "arms", "feet", "whole"];
 /** A color only matters while the piece it belongs to is on. */
 const NEEDS: Partial<Record<GearKey, (g: Gear) => boolean>> = {
-  mouthColor: (g) => g.mouth !== "none", gloveColor: (g) => g.gloves !== "none", sleeveColor: (g) => g.sleeves !== "none", elbowColor: (g) => g.elbow !== "none", wristColor: (g) => g.wrist !== "none", towelColor: (g) => g.towel !== "none",
+  mouthColor: (g) => g.mouth !== "none", gloveColor: (g) => g.gloves !== "none", gloveStyle: (g) => g.gloves !== "none", gloveTrim: (g) => g.gloves !== "none", gloveCuff: (g) => g.gloves !== "none", sleeveColor: (g) => g.sleeves !== "none", sleeveStyle: (g) => g.sleeves !== "none", sleeveLength: (g) => g.sleeves !== "none", sleeveTrim: (g) => g.sleeves !== "none" && g.sleeveStyle !== "solid", bicepColor: (g) => g.bicep !== "none", cleatStyle: (g) => g.cleats !== "taped", warmerColor: (g) => g.handwarmer, elbowColor: (g) => g.elbow !== "none", wristColor: (g) => g.wrist !== "none", towelColor: (g) => g.towel !== "none",
 };
 
 export function GearTab({ p, canEdit }: { p: Player; canEdit: boolean }) {

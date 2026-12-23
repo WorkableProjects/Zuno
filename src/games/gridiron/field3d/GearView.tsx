@@ -12,7 +12,7 @@ import { PlayerView } from "./playerView";
 import { PART_COUNT, scaleOf } from "../sim/physics/body";
 
 export type Look = "whole" | "head" | "arms" | "feet";
-const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.12, far: 2 }, feet: { y: 0.32, far: 1.6 } };
+const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.06, far: 2.55 }, feet: { y: 0.32, far: 1.6 } };
 
 export default function GearView({ man, wear, team, away, look }: { man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: StadiumTeam; away: boolean; look: Look }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -56,6 +56,7 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
     let turn = 0.4;
     let clock = 0;
     let spun = false;
+    let zoom = 1;
     const shot = { ...SHOT.whole };
     let begin = performance.now();
     loadModels().then(([model]) => {
@@ -90,18 +91,20 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
       const k = still ? 1 : Math.min(1, dt * 6);
       shot.y += (to.y - shot.y) * k;
       shot.far += (to.far - shot.far) * k;
-      const far = shot.far * Math.max(1, 0.62 / cam.aspect);
+      const far = shot.far * zoom * Math.max(1, 0.62 / cam.aspect);
       cam.position.set(Math.cos(turn) * far, shot.y + 0.12 * far, Math.sin(turn) * far);
       cam.lookAt(0, shot.y, 0);
       cam.updateProjectionMatrix();
       r.render(scene, cam);
     });
+    const wheel = (e: WheelEvent) => { e.preventDefault(); zoom = Math.min(1.35, Math.max(0.45, zoom * (e.deltaY > 0 ? 1.08 : 0.925))); };
     let from: { x: number; turn: number } | null = null;
     const down = (e: PointerEvent) => { from = { x: e.clientX, turn }; spun = true; el.setPointerCapture(e.pointerId); };
     const move = (e: PointerEvent) => { if (from) turn = from.turn + (e.clientX - from.x) * 0.011; };
     const up = () => { from = null; };
     const keys = (e: KeyboardEvent) => {
       const by = e.key === "ArrowLeft" ? -0.3 : e.key === "ArrowRight" ? 0.3 : 0;
+      if (e.key === "+" || e.key === "=" || e.key === "-") { zoom = Math.min(1.35, Math.max(0.45, zoom * (e.key === "-" ? 1.1 : 0.9))); e.preventDefault(); return; }
       if (!by) return;
       spun = true;
       turn += by;
@@ -112,6 +115,7 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("keydown", keys);
+    el.addEventListener("wheel", wheel, { passive: false });
     return () => {
       gone = true;
       rebuild.current = () => undefined;
@@ -123,7 +127,7 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
   useEffect(() => rebuild.current(), [wear.key, away, team, man.num]);
   return (
     <div className="gx-gear-stage" data-state={state}>
-      <canvas ref={canvas} tabIndex={0} role="img" aria-label="The player in his gear. Drag, or use the left and right arrow keys, to turn him." />
+      <canvas ref={canvas} tabIndex={0} role="img" aria-label="The player in his gear. Drag, or use the left and right arrow keys, to turn him. Scroll, or press plus and minus, to move closer." />
       {state === "loading" && <p role="status">Getting dressed</p>}
       {state === "none" && <p>This device cannot show the 3D player. Your choices still count.</p>}
     </div>

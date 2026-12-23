@@ -1,4 +1,5 @@
 /** The uniformed body: one shared, smoothed model, shaped and shaded for each man, and painted for each club by the material. */
+import { LIMB_FRAGMENT, LIMB_HEAD, limbUniforms } from "./limbs";
 import * as THREE from "three";
 import type { Wear } from "../gmGear";
 import { morph, pieceOf, type Piece, type Shape } from "./bodyShape";
@@ -29,14 +30,14 @@ export function zoned(m: THREE.SkinnedMesh): Float32Array {
   return out;
 }
 
+/** Things that touch without being one surface. */
+const SAME = (z: number): number => (z === ZONE.shell ? 1 : z === ZONE.jersey ? 2 : z === ZONE.pants ? 3 : z === Z.shoe || z === Z.sole ? 4 : z === Z.sock ? 5 : z === Z.strap ? 6 : 0);
 /** Rounds the low-poly corners off with light: neighbours share a normal unless they meet at a real edge or belong to different things. */
-export function soften(g: THREE.BufferGeometry, zones: Uint8Array, crease = 0.42) {
+export function soften(g: THREE.BufferGeometry, zones: Uint8Array, crease = 0.42, kind = SAME) {
   const p = g.getAttribute("position");
   const flat = new Float32Array(p.count * 3);
   const [a, b, c, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const near = new Map<string, number[]>();
-  /** Things that touch without being one surface. */
-  const kind = (z: number) => (z === ZONE.shell ? 1 : z === ZONE.jersey ? 2 : z === ZONE.pants ? 3 : z === Z.shoe || z === Z.sole ? 4 : z === Z.sock ? 5 : z === Z.strap ? 6 : 0);
   for (let v = 0; v < p.count; v += 3) {
     a.fromBufferAttribute(p, v); b.fromBufferAttribute(p, v + 1); c.fromBufferAttribute(p, v + 2);
     // Not normalised: bigger faces have more say.
@@ -56,17 +57,50 @@ export function soften(g: THREE.BufferGeometry, zones: Uint8Array, crease = 0.42
     for (const j of list) {
       a.fromArray(flat, j * 3);
       const l = a.length();
-      if (l > 0 && a.dot(mine) / l > crease) n.add(a);
+      // Cloth has no hard edges: the folds modelled into the shirt only showed as cracks.
+      if (l > 0 && a.dot(mine) / l > (kind === SAME && zones[k] === ZONE.jersey ? -0.35 : crease)) n.add(a);
     }
     (n.lengthSq() ? n : mine).normalize().toArray(out, k * 3);
   }
   g.setAttribute("normal", new THREE.BufferAttribute(out, 3));
 }
 
+/** The model came with a number built into the front and back of its shirt. Loose pieces that small are folded away to nothing. */
+function dropNumber(g: THREE.BufferGeometry, zones: Uint8Array) {
+  const p = g.getAttribute("position");
+  const root = new Map<string, string>();
+  const find = (k: string): string => { let r = k; while (root.get(r) !== r) r = root.get(r)!; root.set(k, r); return r; };
+  const name = (v: number) => `${Math.round(p.getX(v) * 2000)},${Math.round(p.getY(v) * 2000)},${Math.round(p.getZ(v) * 2000)}`;
+  for (let v = 0; v < p.count; v += 3) {
+    if (zones[v] !== ZONE.jersey) continue;
+    const k = [name(v), name(v + 1), name(v + 2)];
+    for (const x of k) if (!root.has(x)) root.set(x, x);
+    root.set(find(k[1]), find(k[0]));
+    root.set(find(k[2]), find(k[0]));
+  }
+  const size = new Map<string, THREE.Box3>();
+  const at = new THREE.Vector3();
+  for (let v = 0; v < p.count; v++) {
+    if (zones[v] !== ZONE.jersey) continue;
+    const r = find(name(v));
+    if (!size.has(r)) size.set(r, new THREE.Box3());
+    size.get(r)!.expandByPoint(at.fromBufferAttribute(p, v));
+  }
+  const s = new THREE.Vector3();
+  for (let v = 0; v < p.count; v += 3) {
+    if (zones[v] !== ZONE.jersey) continue;
+    const box = size.get(find(name(v)))!;
+    box.getSize(s);
+    if (s.x > 0.24 || s.y > 0.36 || s.z > 0.16 || Math.abs(box.min.x + box.max.x) > 0.4 || box.min.y < 0.9) continue;
+    for (let k = 1; k < 3; k++) p.setXYZ(v + k, p.getX(v), p.getY(v), p.getZ(v));
+  }
+}
+
 /** Finishes the merged model: zones out of the way, smooth light, and the starting place of every corner kept for the paint. */
 export function suitOf(all: THREE.BufferGeometry, bones: string[]): Suit {
   const zone = all.getAttribute("zone");
   const zones = Uint8Array.from({ length: zone.count }, (_, i) => zone.getX(i));
+  dropNumber(all, zones);
   soften(all, zones);
   all.setAttribute("rest", all.getAttribute("position"));
   const [at, weight] = [all.getAttribute("skinIndex"), all.getAttribute("skinWeight")];
@@ -114,14 +148,12 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   const ink = paintsOf(look);
   const skin = new THREE.Color(wear.skin);
   const lip = skin.clone().multiplyScalar(0.42);
-  const on = (v: string, s: 1 | -1) => v === "both" || v === (s > 0 ? "left" : "right");
   const [rest, from] = [geo.getAttribute("rest"), geo.getAttribute("color")];
   const n = rest.count;
   const pos = new Float32Array(n * 3);
   const to = new Uint16Array(n * 3);
   const c = new THREE.Color();
   const q: [number, number, number] = [0, 0, 0];
-  const sock = look.kit ? new THREE.Color(inkHex(look.kit.socks, look.colors!)) : ink.team;
   for (let v = 0; v < n; v++) {
     const [x, y, z] = [rest.getX(v), rest.getY(v), rest.getZ(v)];
     morph(shape, pieces[v], x, y, z, q);
@@ -131,14 +163,9 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
     else switch (zone) {
       case Z.skin: c.copy(skin); break;
       case Z.lip: c.copy(lip); break;
-      case Z.armL: case Z.foreL: c.copy(on(g.sleeves, 1) ? ink[g.sleeveColor] : skin); break;
-      case Z.armR: case Z.foreR: c.copy(on(g.sleeves, -1) ? ink[g.sleeveColor] : skin); break;
-      case Z.handL: c.copy(on(g.gloves, 1) ? ink[g.gloveColor] : skin); break;
-      case Z.handR: c.copy(on(g.gloves, -1) ? ink[g.gloveColor] : skin); break;
+      // Arms, socks and shoes are painted pixel by pixel afterwards.
+      case Z.armL: case Z.foreL: case Z.armR: case Z.foreR: case Z.handL: case Z.handR: case Z.shoe: case Z.sole: case Z.sock: c.setRGB(1, 1, 1); break;
       case Z.strap: c.copy(ink[g.strapColor]); break;
-      case Z.shoe: c.copy(g.cleats === "taped" ? ink.white : ink[g.cleatColor]); break;
-      case Z.sole: c.copy(ink[g.accent]); break;
-      case Z.sock: c.copy(g.socks === "low" ? skin : g.socks === "stripes" ? ink.white : g.socks === "team" ? sock : ink[g.socks]); break;
       default: c.setRGB(from.getX(v), from.getY(v), from.getZ(v));
     }
     c.multiplyScalar(zone === Z.keep || zone === Z.lip ? 1 : shade(zone, x, y, z));
@@ -156,25 +183,30 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
 
 const GLOSS = { matte: 0.6, gloss: 0.24, metal: 0.32 } as const;
 const cloth = new Map<string, THREE.MeshStandardMaterial>();
-/** One material a club and a kit. */
-export function clothOf(look: TeamLook, key: string): THREE.MeshStandardMaterial {
+/** One material a man and a kit. They all share one program, so another man costs a few numbers. */
+export function clothOf(look: TeamLook, club: string, wear: Wear): THREE.MeshStandardMaterial {
+  const key = `${club}|${wear.key}`;
   const seen = cloth.get(key);
   if (seen) return seen;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   const [u, kit] = [look.uni, look.kit];
   if (u && kit) {
     const three = (l: readonly Ink[]) => l.map((i) => new THREE.Color(inkHex(i, look.colors!)));
+    const ink = paintsOf(look);
+    const sock = new THREE.Color(inkHex(kit.socks, look.colors!));
     const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      Object.assign(s.uniforms, limbUniforms(wear, ink, sock), { uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
       s.vertexShader = PAINT_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = rest;\nvZone = zone;");
-      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + s.fragmentShader
-        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}`)
+      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + s.fragmentShader
+        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}`)
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (vZone > 19.5 && vZone < 20.5) metalnessFactor = uMetal;");
     };
     m.customProgramCacheKey = () => "gridiron-uniform";
   }
+  // Men come and go over a career; the ones long gone make room.
+  if (cloth.size > 260) { const old = cloth.keys().next().value!; cloth.get(old)!.dispose(); cloth.delete(old); }
   cloth.set(key, m);
   return m;
 }
