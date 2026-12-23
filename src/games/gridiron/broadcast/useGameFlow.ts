@@ -156,6 +156,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [halftimeOpen, setHalftimeOpen] = useState(false);
   const [timeoutArmed, setTimeoutArmed] = useState(false);
   const [seen, setSeenState] = useState<Seen>(() => seenLive(g));
+  /** The wind as your kicker feels it: with him or against him, and across. */
+  const breeze = useMemo(() => {
+    const w = airOf(g.weather, g.seed, game.week).wind;
+    const way = attackDir({ quarter: seen.quarter }, userSide ?? 0) > 0 ? 1 : -1;
+    return { down: w[0] * way, across: w[2] * way };
+  }, [g, game.week, seen.quarter, userSide]);
   const [view, setViewState] = useState<View>(() => snapView(g));
   const [last, setLast] = useState<{ label: string; tone: Tone } | null>(null);
   const [cmt, setCmt] = useState<{ lead: string; color?: string } | null>(null);
@@ -1025,7 +1031,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     replaying, hasReplay, time, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
-    clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
+    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,

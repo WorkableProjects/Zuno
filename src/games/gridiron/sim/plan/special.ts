@@ -39,6 +39,8 @@ export type SpecialDo = SpecialJob["do"];
 export interface SpecialMan { at: Pt; job: SpecialJob }
 export type Boot = "deep" | "high" | "corner" | "short" | "squib" | "onside";
 /** Where the kick goes: how, and to which side (0 is wherever the kicker likes). */
+/** How the ball turns. `back` sits down where it lands, `roll` runs on, `knuckle` wobbles and is hard to catch. */
+export type Spin = "spiral" | "back" | "roll" | "knuckle";
 export interface Aim {
   kind: Boot;
   way: -1 | 0 | 1;
@@ -46,6 +48,9 @@ export interface Aim {
   to?: Pt;
   loft?: number;
   curve?: number;
+  spin?: Spin;
+  /** The punter runs this way first and kicks on the move. */
+  run?: -1 | 1;
 }
 /** Never kicked at all. The ball is snapped to `snapTo`, who may give it to someone, and then it is run or thrown. */
 export interface Fake { snapTo: number; passer: number | null; reads: number[]; give?: { to: number; at: number; kind: "handoff" | "pitch" } }
@@ -201,7 +206,7 @@ export function flipSpecial(p: SpecialPlan): SpecialPlan {
   const players = p.players.map((x, i): SpecialMan => (fixed(i) ? { at: x.at, job: turn(x.job) } : { at: m(p.players[from[i]].at), job: turn(p.players[from[i]].job) }));
   const id = (i: number) => from[i];
   return {
-    ...p, players, ...(p.aim ? { aim: { ...p.aim, way: (-p.aim.way || 0) as Aim["way"], ...(p.aim.to ? { to: { x: -p.aim.to.x || 0, y: p.aim.to.y } } : {}), ...(p.aim.curve ? { curve: -p.aim.curve } : {}) } } : {}),
+    ...p, players, ...(p.aim ? { aim: { ...p.aim, way: (-p.aim.way || 0) as Aim["way"], ...(p.aim.to ? { to: { x: -p.aim.to.x || 0, y: p.aim.to.y } } : {}), ...(p.aim.curve ? { curve: -p.aim.curve } : {}), ...(p.aim.run ? { run: (-p.aim.run) as -1 | 1 } : {}) } } : {}),
     ...(p.fake ? { fake: { ...p.fake, snapTo: id(p.fake.snapTo), passer: p.fake.passer === null ? null : id(p.fake.passer), reads: p.fake.reads.map(id), ...(p.fake.give ? { give: { ...p.fake.give, to: id(p.fake.give.to) } } : {}) } } : {}),
   };
 }

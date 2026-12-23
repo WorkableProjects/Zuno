@@ -55,7 +55,7 @@ export function readSpecial(v: unknown): SpecialPlan | null {
       const a = v.aim as Rec;
       const to = kind !== "onside" && (use === "punt" || use === "kickoff") ? pt(a.to) : null;
       const [loft, curve] = [num(a.loft, 18, 68), num(a.curve, -1, 1)];
-      out.aim = { kind, way: way === 1 || way === -1 ? way : 0, ...(to ? { to, ...(loft !== null ? { loft } : {}), ...(curve ? { curve } : {}) } : {}) };
+      out.aim = { kind, way: way === 1 || way === -1 ? way : 0, ...(to ? { to, ...(loft !== null ? { loft } : {}), ...(curve ? { curve } : {}), ...(a.spin === "spiral" || a.spin === "back" || a.spin === "roll" || a.spin === "knuckle" ? { spin: a.spin } : {}), ...(use === "punt" && (a.run === 1 || a.run === -1) ? { run: a.run } : {}) } : {}) };
     }
   }
   if (isRec(v.fake) && kicks(use) && use !== "kickoff") {

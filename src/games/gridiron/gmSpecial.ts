@@ -11,7 +11,11 @@ export const planOfSpecial = (c: SpecialCall | undefined, use: SpecialUse, onsid
   const p = c?.plan ?? (c && specialById(c.id));
   return p && p.use === use ? p : standard(use, onside);
 };
-export const callOf = (p: SpecialPlan): SpecialCall => ({ id: p.id, name: p.name, ...(specialById(p.id) ? {} : { plan: p }) });
+/** A play from the book travels as its name. Anything changed about it, flipped or aimed by hand, goes along in full. */
+export const callOf = (p: SpecialPlan): SpecialCall => {
+  const book = specialById(p.id);
+  return { id: p.id, name: p.name, ...(book && JSON.stringify(book) === JSON.stringify(p) ? {} : { plan: p }) };
+};
 
 export interface KickSit {
   down: number;
@@ -126,10 +130,10 @@ export function kickEdge(kick: SpecialPlan, ret: SpecialPlan): { yards: number; 
     const wide = Math.min(1, Math.abs(t.land.x) / 15);
     const late = t.hang - usual.hang;
     return {
-      yards: Math.max(-26, Math.min(3, t.land.y - usual.land.y)) - 0.25 * Math.max(0, r.rush),
+      yards: Math.max(-26, Math.min(3, t.land.y - usual.land.y)) + (kick.aim.spin === "roll" ? 3 : kick.aim.spin === "back" ? -1 : 0) - 0.25 * Math.max(0, r.rush),
       back: -4.5 * late - 1.6 * wide - 0.8 * Math.abs(kick.aim.curve ?? 0) - 0.7 * k.cover + 0.45 * r.wall + (ret.swap ? -1.5 : 0),
       spread: ret.swap ? 5 : r.wall > 2 ? 1.5 : 0,
-      fair: Math.max(-0.2, Math.min(0.5, 0.45 * late)) + 0.03 * Math.max(0, r.rush),
+      fair: Math.max(-0.2, Math.min(0.5, 0.45 * late)) + (kick.aim.spin === "back" ? 0.08 : 0) + 0.03 * Math.max(0, r.rush),
       blocked: Math.max(0, r.rush) * 0.009 * (k.protect < 0 ? 1.8 : k.protect > 0 ? 0.4 : 1) + (kick.use === "punt" && (kick.aim.loft ?? 48) < 30 ? 0.01 : 0),
       make: 0, short: kick.use === "kickoff" && t.land.y < 63,
     };
