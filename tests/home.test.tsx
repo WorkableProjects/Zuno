@@ -13,13 +13,14 @@ const props = { items: [], engines: [], files: [], selectedId: "", onSelect: () 
 const html = () => renderToString(createElement(HomeView, props)).replace(/<!-- -->/g, "");
 
 describe("Home screen", () => {
-  it("signed out: only the Library button", () => {
+  it("signed out: only the Library and Zuno Radio buttons", () => {
     state.profile = null;
     const h = html();
     expect(h).toContain("Library");
     expect(h).not.toContain("Achievements");
     expect(h).not.toContain("Edit profile");
-    expect((h.match(/<button/g) ?? []).length).toBe(1);
+    expect((h.match(/<button/g) ?? []).length).toBe(2);
+    expect(h).toContain("ZUNO RADIO");
   });
   it("still loading: nothing yet", () => {
     state.profile = undefined;

@@ -25,11 +25,28 @@ const TRACKS: Record<SoundTheme, string[]> = {
   upcycle: ["UPCYCLE.mp3"],
 };
 
+/** A song on Zuno Radio. `file` is its place under public/music. */
+export interface Song { file: string; title: string; artist: string; /** Seconds. */ secs: number; /** Played only when somebody picks it, never by the shuffle. */ mature?: true }
+const calm = (title: string, secs: number): Song => ({ file: `background/${title}.mp3`, title, artist: "HoliznaCC0", secs });
+const older = (file: string, title: string, artist: string, secs: number): Song => ({ file: `Background Music/13+/${file}.mp3`, title, artist, secs, mature: true });
+/** Every song in Zuno that is not a game's own. A new one needs its file and a line here. */
+export const RADIO: readonly Song[] = [
+  calm("Bubbles", 148), calm("One Night In France", 195), calm("Tranquil Mindscape", 154), calm("Tokyo Sunset", 139), calm("Doodles", 138), calm("Warm Fuzz", 173),
+  calm("Calm Currents", 148), calm("Lucid", 145), calm("Walking Away", 156), calm("Shimmer", 181), calm("Still Life", 135), calm("Theta Frequency", 127),
+  older("1-01 Everything Is Racist", "Everything Is Racist", "Rucka Rucka Ali", 159),
+  older("1-02 Peein' on the French", "Peein' on the French", "Rucka Rucka Ali", 205),
+  older("1-09 Full of Crap", "Full of Crap", "Rucka Rucka Ali", 89),
+  older("1-12 Talking Chinese (feat. DJ Not Nice)", "Talking Chinese", "Rucka Rucka Ali, DJ Not Nice", 227),
+  older("1-16 Feel the Bern (When You Pee)", "Feel the Bern (When You Pee)", "Rucka Rucka Ali", 221),
+  older("1-22 Can't Stop Stealing", "Can't Stop Stealing", "Rucka Rucka Ali", 242),
+  older("Arthur Morgan - Not Like Dutch (ft. John & Dutch) [Official Music Video]", "Not Like Dutch (ft. John & Dutch)", "SurplusPotatoes", 183),
+  older("Baby Baby Baby Oil ~ Rucka Rucka Ali", "Baby Baby Baby Oil", "Rucka Rucka Ali", 231),
+];
 /**
- * Menu music: the home screen, the library and settings, and nowhere else. The songs in public/music/background play one after
- * another in a new order each visit. They step aside for hover and game-page music and pick up where they left off.
+ * Menu music: the home screen, the library and settings, and nowhere else. The songs for everybody play one after another in a
+ * new order each visit. They step aside for hover and game-page music and pick up where they left off.
  */
-export const MENU_TRACKS = ["Bubbles", "One Night In France", "Tranquil Mindscape", "Tokyo Sunset", "Doodles", "Warm Fuzz", "Calm Currents", "Lucid", "Walking Away", "Shimmer", "Still Life", "Theta Frequency"] as const;
+export const MENU_TRACKS: readonly string[] = RADIO.filter((x) => !x.mature).map((x) => x.file);
 const MENU_KEY = "zuno.menumusic";
 /** It sits under the game tracks. */
 const MENU_LEVEL = 0.5;
@@ -72,6 +89,8 @@ let menuWanted = readMenuWanted();
 /** The songs still to come, next one last, and the one that is on. */
 let menuQueue: string[] = [];
 let menuSong = "";
+/** What played before, newest last, for going back. */
+let menuPast: string[] = [];
 /** Songs that would not load, in a row: after a whole round of them the menu gives up and stays silent. */
 let menuMisses = 0;
 const players = new Map<SoundTheme, HTMLAudioElement | null>();
@@ -161,8 +180,13 @@ export function shuffled(songs: readonly string[], last: string, random: () => n
 }
 function cueSong(a: HTMLAudioElement) {
   if (!menuQueue.length) menuQueue = shuffled(MENU_TRACKS, menuSong);
-  menuSong = menuQueue.pop()!;
-  a.src = `${import.meta.env.BASE_URL}music/background/${encodeURIComponent(menuSong)}.mp3`;
+  tune(a, menuQueue.pop()!);
+}
+/** Its address. Plus signs and ampersands stay as they are: not every server turns them back. */
+export const songUrl = (file: string) => `${import.meta.env.BASE_URL}music/${encodeURI(file).replace(/[#?]/g, encodeURIComponent)}`;
+function tune(a: HTMLAudioElement, file: string) {
+  menuSong = file;
+  a.src = songUrl(file);
 }
 const menuHeard = () => menuOn && menuWanted && !muted && !playing && !held;
 
@@ -189,17 +213,76 @@ function menuPlayer(): HTMLAudioElement | null {
   return menuAudio;
 }
 
+const remember = () => { if (menuSong) menuPast = [...menuPast, menuSong].slice(-30); };
 /** On to the next song. */
 export function nextMenuSong() {
   const a = menuAudio;
   if (!a) return;
   a.pause();
+  remember();
   cueSong(a);
   syncMenu(FADE_IN_MS);
   listeners.forEach((l) => l());
 }
 /** The song that can be heard now, or null. */
-export const menuSongNow = (): string | null => (menuAudio && menuSong && menuHeard() ? menuSong : null);
+export const menuSongNow = (): string | null => (menuAudio && menuHeard() ? songOf(menuSong)?.title ?? null : null);
+const songOf = (file: string) => RADIO.find((x) => x.file === file);
+
+// ---------- Zuno Radio: the same player, with somebody at the dial ----------
+
+/** The file of the song that is on the dial, playing or not. */
+export const radioSong = (): string => menuSong;
+export const isRadioPlaying = () => !!menuAudio && menuHeard();
+/** Where it is and how long it is, in seconds. */
+export const radioClock = (): { at: number; secs: number } => ({ at: menuAudio?.currentTime ?? 0, secs: Number.isFinite(menuAudio?.duration) ? menuAudio!.duration : songOf(menuSong)?.secs ?? 0 });
+/** Turns on whatever would keep a song that was asked for from being heard. */
+function soundOn() {
+  if (volume === 0) setVolume(DEFAULT_VOLUME);
+  if (muted) setMuted(false);
+  if (!menuWanted) setMenuMusicOn(true);
+}
+/** Plays one song now. When it ends the shuffle goes on. */
+export function playSong(file: string) {
+  if (!songOf(file)) return;
+  const a = menuPlayer();
+  if (!a) return;
+  if (file !== menuSong) {
+    a.pause();
+    remember();
+    tune(a, file);
+    menuQueue = menuQueue.filter((x) => x !== file);
+  }
+  soundOn();
+  syncMenu(250);
+  listeners.forEach((l) => l());
+}
+export function toggleRadio() {
+  if (isRadioPlaying()) setMenuMusicOn(false);
+  else {
+    menuPlayer();
+    soundOn();
+    syncMenu(250);
+    listeners.forEach((l) => l());
+  }
+}
+/** Back to the start of the song, or, in its first seconds, to the one before. */
+export function previousSong() {
+  const a = menuAudio;
+  if (!a) return;
+  const before = menuPast.at(-1);
+  if (a.currentTime > 3 || !before) {
+    a.currentTime = 0;
+    return;
+  }
+  menuPast = menuPast.slice(0, -1);
+  a.pause();
+  tune(a, before);
+  syncMenu(250);
+  listeners.forEach((l) => l());
+}
+export function seekRadio(at: number) {
+  if (menuAudio && Number.isFinite(menuAudio.duration)) menuAudio.currentTime = Math.max(0, Math.min(menuAudio.duration - 0.25, at));
+}
 export const isMenuMusicOn = () => menuWanted;
 /** The person's own choice about menu music. Game music keeps its own rules. */
 export function setMenuMusicOn(on: boolean) {
