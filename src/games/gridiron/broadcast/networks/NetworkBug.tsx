@@ -9,7 +9,7 @@ import { Arcade, Chalk, Gala, Press, Varsity } from "./Fresh";
 import { cls, Facts, Final, Inline, Letters, Mark, Plus, quarterLeft, round, Timeouts, v, type Shown } from "./pieces";
 import "@fontsource-variable/unbounded/wght.css";
 import "@fontsource-variable/outfit/wght.css";
-import "@fontsource-variable/doto/wght.css";
+import "@fontsource/doto/latin-900.css";
 import "@fontsource/bungee/latin-400.css";
 import "../broadcast.css";
 import "./prime.css";

@@ -1,5 +1,5 @@
 /* Zuno Vision. A scoreboard that hangs from the roof. Lit dots on black, marquees that never stop, and a board that turns over. */
-.nb-vision { container: nb / inline-size; align-self: start; --f: "Doto Variable", "Saira Variable", monospace; --n2: "Saira Variable", sans-serif; width: 100%; font-family: var(--f); color: var(--plate-ink); }
+.nb-vision { container: nb / inline-size; align-self: start; --f: "Doto", "Saira Variable", monospace; --n2: "Saira Variable", sans-serif; width: 100%; font-family: var(--f); color: var(--plate-ink); }
 .vi-hang { position: relative; width: min(800px, calc(100% - 24px)); margin: 0 auto; padding-top: 16px; perspective: 1300px; transform-origin: 50% -200px; }
 .vi-cable { position: absolute; top: -20px; left: 13%; width: 4px; height: 44px; background: linear-gradient(90deg, #15181B, #6D757C, #15181B); } .vi-cable.is-2 { left: auto; right: 13%; }
 .vi-board { position: relative; transform-style: preserve-3d; transition: transform 700ms cubic-bezier(0.6, 0, 0.2, 1); }

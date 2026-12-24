@@ -2,7 +2,7 @@
 .sg[data-net="prime"] { --bc-font: "Unbounded Variable", "Saira Variable", sans-serif; font-family: var(--bc-font); }
 .sg[data-net="classic"] { --bc-font: "Saira Variable", sans-serif; --loud: "Bungee", "Anton", sans-serif; }
 .sg[data-net="one"] { --bc-font: "Outfit Variable", system-ui, sans-serif; font-family: var(--bc-font); }
-.sg[data-net="vision"] { --bc-font: "Saira Variable", sans-serif; --dots: "Doto Variable", monospace; }
+.sg[data-net="vision"] { --bc-font: "Saira Variable", sans-serif; --dots: "Doto", monospace; }
 
 /* ---- Prime: dark glass over the picture, thin rules of light, everything rises */
 [data-net="prime"] .bd { background: radial-gradient(120% 90% at 50% 112%, color-mix(in srgb, var(--trim) 34%, transparent), transparent 60%), linear-gradient(180deg, var(--plate), var(--ink)); font-size: calc(var(--t3) * 0.86); }

@@ -1,5 +1,5 @@
 /* Zuno Arcade. Square corners, hard pixels, no easing: everything moves in steps. */
-.nb-arcade { container: nb / inline-size; align-self: start; --f: "Jersey 10", "Doto Variable", monospace; width: 100%; padding: 12px 14px 0; font-family: var(--f); font-weight: 400; color: #fff; }
+.nb-arcade { container: nb / inline-size; align-self: start; --f: "Jersey 10", "Doto", monospace; width: 100%; padding: 12px 14px 0; font-family: var(--f); font-weight: 400; color: #fff; }
 .ar-top { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 122px minmax(0, 1fr); gap: 0 8px; width: min(1180px, 100%); margin: 0 auto; }
 .ar-team { position: relative; display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 9px; background: var(--plate); box-shadow: 0 -4px 0 #fff, 0 4px 0 #fff, -4px 0 0 #fff, 4px 0 0 #fff, 0 8px 0 rgb(0 0 0 / 0.45), 4px 8px 0 rgb(0 0 0 / 0.45); } .ar-team.is-home { flex-direction: row-reverse; }
 .ar-crest { display: grid; place-items: center; width: 48px; height: 48px; background: var(--tc); box-shadow: inset 4px 4px 0 rgb(255 255 255 / 0.32), inset -4px -4px 0 rgb(0 0 0 / 0.32); flex: none; } .ar-crest svg, .ar-crest img { width: 38px; height: 38px; }
