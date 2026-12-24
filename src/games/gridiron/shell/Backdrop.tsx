@@ -209,6 +209,11 @@ function useLive({ spot, team, live, away, banners, names, flight }: BackdropPro
   now.current = { spot, names, banners, away };
   const [on, setOn] = useState(false);
   const club = live ? (team as StadiumTeam & { dome?: boolean }) : null;
+  // A stadium that was redesigned is built again on the way to the next screen, not at every change.
+  const plan = JSON.stringify([club?.arena, club?.dome]), latest = useRef(plan);
+  latest.current = plan;
+  const [built, setBuilt] = useState(plan);
+  useEffect(() => { setBuilt(latest.current); }, [spot]);
   useEffect(() => {
     const host = box.current;
     if (!club || !host || !liveAllowed(deviceNow())) return;
@@ -249,7 +254,7 @@ function useLive({ spot, team, live, away, banners, names, flight }: BackdropPro
     };
     // The stage lives as long as this club's menus do; everything else is passed on below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [club?.id, live]);
+  }, [club?.id, live, built]);
   useEffect(() => { stage.current?.goTo(spot); }, [spot]);
   const plates = names?.map((n) => n.name + n.num).join(), hung = banners?.join();
   useEffect(() => { stage.current?.setNames(now.current.names ?? []); }, [plates]);

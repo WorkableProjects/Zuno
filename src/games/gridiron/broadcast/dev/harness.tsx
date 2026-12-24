@@ -79,6 +79,24 @@ if (q.has("wardrobe")) {
   void reel(root, q, career);
 } else if (q.has("bugs")) {
   root.render(bugs(career, getTheme((q.get("theme") ?? "regular") as ThemeId), q));
+} else if (q.has("arena")) {
+  // Stadiums: __arena(team index, view, time, design).
+  const { FieldStage } = await import("../../field3d/stage");
+  const { FIELD } = await import("../../field3d/look");
+  const el = document.createElement("canvas");
+  el.style.cssText = "display:block;width:100vw;height:100vh";
+  document.body.replaceChildren(el);
+  let stage: InstanceType<typeof FieldStage> | null = null;
+  (window as never as { __arena: unknown }).__arena = async (n: number, view: string, time = "day", more: { dome?: boolean; arena?: object } = {}) => {
+    const t = { ...career.teams[n], ...more }, away = career.teams[(n + 9) % 32];
+    if (!stage) stage = new FieldStage(el, { home: t, away, dome: t.dome, seed: t.id, timeOfDay: time as never, quality: "medium" } as never);
+    else { stage.setTeams(t, away, { dome: t.dome, seed: t.id }); stage.setTime(time as never); }
+    await new Promise((r) => setTimeout(r, 250));
+    const s = stage.stadium, X = FIELD.midX, Z = FIELD.midZ;
+    const shot = view === "air" ? { eye: [X - 105, s.rim + 95, Z + 185], target: [X, 8, Z - 6], fov: 42 } : view === "field" ? { eye: [X - 30, 5, Z + 30], target: [X + 14, 15, Z - 40], fov: 66 } : view === "roof" ? { eye: [X - 40, 4, Z + 22], target: [X + 12, 36, Z - 22], fov: 78 } : { eye: [X, 24, Z + 62], target: [X, 7, Z - 20], fov: 60 };
+    for (let i = 0; i < 2; i++) stage.render(shot as never, 0.1);
+    return [t.name, t.dome, s.design.roof, s.design.indoor, s.rim.toFixed(0)].join(" ");
+  };
 } else if (q.has("motion")) {
   // One quarterback, held still: __motion(preset id, second, left).
   const { PRESETS } = await import("../../gmMotion");

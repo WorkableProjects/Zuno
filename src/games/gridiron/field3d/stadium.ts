@@ -1,11 +1,13 @@
 /** The whole stadium: seats, crowd, posts, lights, screens, sidelines. Every team gets its own from the seed and market. */
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
-import { decksAt, outward, planBowl, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
+import { bigArches, ceilingFrame, ceilingSlice, facade, landmark, lightTowers, roofSlice, type Site } from "./arena";
+import { inkOf, stadiumOf, type StadiumDesign } from "../gmStadium";
+import { decksAt, outward, planFrom, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
 import { Crowd, SEAT } from "./crowd";
 import { Sidelines } from "./sideline";
 import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3 } from "./look";
-import { dim, Mesher, tone, type Rgb } from "./mesher";
+import { blend, dim, Mesher, tone, type Rgb } from "./mesher";
 import { canvas, drawCrest, fitText, loadFonts } from "./paint";
 import { Rooms, tunnelCut, type Plate } from "./rooms";
 import { Surroundings } from "./surroundings";
@@ -91,6 +93,7 @@ export class Stadium {
   readonly posts = ring();
   readonly rim: number;
   readonly dome: boolean;
+  readonly design: StadiumDesign;
   readonly rooms: Rooms;
   readonly sidelines: Sidelines;
   readonly seed: number;
@@ -119,7 +122,8 @@ export class Stadium {
     const away = o.away ?? team;
     this.seed = o.seed ?? team.id ?? 1;
     this.dome = !!o.dome;
-    this.plan = planBowl(this.seed, team.market ?? "Medium", this.dome);
+    this.design = stadiumOf(team);
+    this.plan = planFrom(this.design, team.market ?? "Medium", this.dome);
     this.rim = Math.max(...this.posts.map((p) => rimAt(this.plan, p)[1]));
     this.group.name = "stadium";
     const lights: Array<[number, number, number, number]> = [];
@@ -191,16 +195,26 @@ export class Stadium {
     const panes = new Mesher();
     const ribbon = new Mesher();
     const screens = new Mesher();
-    const steel = tone({ pale: "#B9BDB9", dark: "#4E5456", brick: "#8A5B48" }[plan.steel]);
+    const { design } = this;
+    const paint = (k: "seatA" | "seatB" | "wall") => tone(inkOf(design[k], team.colors));
+    const steel = tone(inkOf(design.steel, team.colors));
+    const site: Site = { shell, lamps, panes, glows, plan, posts, rim: this.rim, design, colors: team.colors };
     const concrete = tone("#838784");
     const shade = tone("#3A3E40");
     const one = tone(team.colors[0]);
-    const two = tone(team.colors[1]);
-    const seatColor = (i: number, deck: number): Rgb => {
-      if (plan.seats === "one") return one;
-      if (plan.seats === "two") return deck ? two : one;
-      if (plan.seats === "grey") return tone("#59605F");
-      return [one, two, tone("#59605F")][(i + deck) % 3];
+    const [seatA, seatB, pads] = [paint("seatA"), paint("seatB"), paint("wall")];
+    const seatColor = (i: number, deck: number, u: number): Rgb => {
+      const grey = tone("#59605F");
+      switch (plan.seats) {
+        case "one": return seatA;
+        case "two": return deck ? seatB : seatA;
+        case "grey": return grey;
+        case "stripes": return i % 2 ? seatB : seatA;
+        case "checks": return (i + Math.floor(u * 5)) % 2 ? seatB : seatA;
+        case "rings": return Math.floor(u * 5) % 2 ? seatB : seatA;
+        case "fade": return blend(seatA, seatB, u);
+        default: return [seatA, seatB, grey][(i + deck) % 3];
+      }
     };
     const n = posts.length;
     let along = 0;
@@ -217,7 +231,7 @@ export class Stadium {
 
       if (!p.tunnel) {
         // Padded wall with a white rail and a gap between pads.
-        flat(shell, [0, 0], [0, WALL.high], [dim(one, 0.55), dim(one, 0.55), one, one]);
+        flat(shell, [0, 0], [0, WALL.high], [dim(pads, 0.55), dim(pads, 0.55), pads, pads]);
         flat(shell, [0, WALL.high], [0, WALL.high + 0.1], tone("#D9DBD6"));
         flat(shell, [0, WALL.high + 0.1], [0.45, WALL.high + 0.1], concrete);
       } else tunnelCut(shell, p, q, (r) => rowAt(dq.lower, r), concrete, one);
@@ -225,13 +239,12 @@ export class Stadium {
       const surface = (a: Deck, b: Deck, deck: number) => {
         const rows = Math.min(a.rows, b.rows);
         const cut = 5;
-        const col = seatColor(Math.floor(i / 3), deck);
         for (let k = 0; k < cut; k++) {
           const r0 = a.first + ((rows - a.first) * k) / cut;
           const r1 = a.first + ((rows - a.first) * (k + 1)) / cut;
           const under = (r: number) => (deck === 0 && r > rows - 8 && dp.upper ? 0.5 : 1);
-          const c0 = dim(col, under(r0));
-          const c1 = dim(col, under(r1));
+          const c0 = dim(seatColor(Math.floor(i / 3), deck, plan.seats === "fade" ? k / cut : (k + 0.5) / cut), under(r0));
+          const c1 = dim(seatColor(Math.floor(i / 3), deck, plan.seats === "fade" ? (k + 1) / cut : (k + 0.5) / cut), under(r1));
           const [o0, h0] = rowAt(a, r0);
           const [o1, h1] = rowAt(a, r1);
           const far0 = wide / SEAT;
@@ -279,8 +292,8 @@ export class Stadium {
         // Back wall, its coping, and the outside of the building.
         flat(shell, [o, h], [o, h + 1.5], concrete);
         flat(shell, [o, h + 1.5], [o + 0.8, h + 1.5], tone("#C6C9C5"));
-        const rib = i % 2 ? 1 : 0.86;
-        flat(shell, [o + 0.8, h + 1.5], [o + 2.2, 0], [dim(steel, rib), dim(steel, rib), dim(steel, rib * 0.4), dim(steel, rib * 0.4)]);
+        const [o2, h2] = rowAt(twin[k], rows);
+        facade(site, i, p, q, o, h, o2, h2);
       });
       // Close the side of a deck where the next piece has none.
       for (const [a, b, who] of [[dp.upper, dq.upper, p], [dq.upper, dp.upper, q], [dp.club, dq.club, p], [dq.club, dp.club, q]] as Array<[Deck | null, Deck | null, Post]>) {
@@ -317,103 +330,55 @@ export class Stadium {
           if (k === 0 && i % 2 === 0) glows.push([at[0], at[1], at[2], 5]);
         }
       }
-      if (plan.shape === "dome") this.domePiece(shell, lamps, panes, glows, i, p, q);
+      if (plan.shape === "dome") ceilingSlice(site, i, p, q);
+      else if (!plan.canopy) roofSlice(site, i, p, q);
     }
 
-    // ---------- Towers ----------
-    if (!plan.canopy && plan.shape !== "dome") {
-      const high = this.rim + 17;
-      for (const k of [11, 25, 39, 55, 69, 83]) {
-        const p = posts[k % n];
-        const [o] = rimAt(plan, p);
-        const at = outward(p, o + 5, 0);
-        const w = 1.3;
-        for (const [a, b] of [[-w, -w], [w, -w], [w, w], [-w, w]]) shell.tube([[at[0] + a * 1.5, 0, at[2] + b * 1.5], [at[0] + a * 0.6, high, at[2] + b * 0.6]], 0.16, steel, 4);
-        for (let y = 8; y < high - 3; y += 6) {
-          const s = 1.5 - (0.9 * y) / high;
-          shell.box([at[0], y, at[2]], [w * 2 * s, 0.14, w * 2 * s], dim(steel, 0.8), 0, false);
-        }
-        // Six rows of lamps in a frame, tipped toward the field.
-        const inn = new THREE.Vector3(FIELD.midX - at[0], -high * 0.9, FIELD.midZ - at[2]).normalize();
-        const side = new THREE.Vector3().crossVectors(inn, new THREE.Vector3(0, 1, 0)).normalize();
-        const up = new THREE.Vector3().crossVectors(side, inn).normalize();
-        const point = (u: number, v: number, f: number): V3 => {
-          const q = new THREE.Vector3(at[0], high + 2, at[2]).addScaledVector(side, u).addScaledVector(up, v).addScaledVector(inn, f);
-          return [q.x, q.y, q.z];
-        };
-        const panel = (m: Mesher, u0: number, v0: number, u1: number, v1: number, f: number, c: Rgb) => m.quad(point(u0, v0, f), point(u1, v0, f), point(u1, v1, f), point(u0, v1, f), c);
-        panel(shell, -6.2, -3.4, 6.2, 3.4, 0, tone("#202426"));
-        for (let a = 0; a < 9; a++) for (let b = 0; b < 5; b++) panel(lamps, -5.9 + a * 1.32, -3.1 + b * 1.27, -4.8 + a * 1.32, -2.05 + b * 1.27, 0.2, [5, 5.2, 5.6]);
-        glows.push([...point(0, 0, 0.6), 15]);
-      }
-    }
+    // ---------- Lights, arches, beams and the thing in the corner ----------
+    if (plan.shape === "dome") ceilingFrame(site);
+    else { if (!plan.canopy) lightTowers(site); bigArches(site); }
+    landmark(site);
 
     // ---------- Big screens ----------
-    const size = { Small: 24, Medium: 30, Large: 39 }[plan.market];
-    for (const end of [1, -1]) {
-      const p = posts[end > 0 ? 3 : 33 + 14];
-      const open = decksAt(plan, { ...p, tunnel: false });
-      const w = end > 0 ? size : size * 0.72;
+    const size = ({ Small: 24, Medium: 30, Large: 39 }[plan.market] * design.screenSize) / 100;
+    const indoors = plan.shape === "dome";
+    /** One board: where its middle is, how wide, and which way it faces. */
+    const board = (x: number, low: number, z: number, w: number, nx: number, nz: number, posts2: "legs" | "wires" | "none") => {
       const h = w / 3;
-      const [ro, rh] = rimAt(plan, { ...p, tunnel: false });
-      let out = ro + 1.5;
-      let low = rh + 1.6;
-      if (plan.shape === "dome") {
-        out = (open.upper?.out ?? ro) - 6;
-        low = rh + 1.5;
-      } else if (!open.upper) low = rh + 3.5;
-      const x = FIELD.midX + end * (FIELD.long / 2 + WALL.end + out);
-      const z = FIELD.midZ;
-      const face = -end;
-      // Seen from the field: u runs left to right.
-      const sx = (u: number, y: number, f: number): V3 => [x + f * face, y, z + (face < 0 ? u : -u)];
-      screens.quad(sx(-w / 2, low, 0.8), sx(w / 2, low, 0.8), sx(w / 2, low + h, 0.8), sx(-w / 2, low + h, 0.8), [1, 1, 1]);
-      shell.box([x, low + h / 2, z], [0.7, h + 1.4, w + 1.4], tone("#15181A"), 0, false);
-      shell.box([x + face * 0.1, low + h + 1.6, z], [0.7, 1.7, w * 0.55], one, 0, false);
-      if (plan.shape === "dome") for (const s of [-0.35, 0.35]) shell.tube([[x, low + h, z + s * w], [x, low + h + 14, z + s * w]], 0.12, steel, 4);
-      else for (const s of [-0.36, 0.36]) shell.tube([[x - face * 0.8, 0, z + s * w], [x - face * 0.8, low + h, z + s * w]], 0.5, steel, 6);
-      glows.push([x + face, low + h / 2, z, 0.01]);
+      // Seen from the front: u runs left to right.
+      const at = (u: number, y: number, f: number): V3 => [x + nx * f + nz * u, y, z + nz * f - nx * u];
+      screens.quad(at(-w / 2, low, 0.8), at(w / 2, low, 0.8), at(w / 2, low + h, 0.8), at(-w / 2, low + h, 0.8), [1, 1, 1]);
+      const turn = Math.atan2(nx, nz);
+      shell.box([x, low + h / 2, z], [w + 1.4, h + 1.4, 0.7], tone("#15181A"), turn, false);
+      shell.box([x + nx * 0.1, low + h + 1.6, z + nz * 0.1], [w * 0.55, 1.7, 0.7], one, turn, false);
+      if (posts2 !== "none") for (const s of [-0.36, 0.36]) shell.tube(posts2 === "wires" ? [at(s * w, low + h, 0), at(s * w, low + h + 14, 0)] : [at(s * w, 0, -0.8), at(s * w, low + h, -0.8)], posts2 === "wires" ? 0.12 : 0.5, steel, 5);
+      glows.push([...at(0, low + h / 2, 1), 0.01]);
+    };
+    const behind = (post: number, w: number) => {
+      const p = { ...posts[post % posts.length], tunnel: false };
+      const open = decksAt(plan, p), [ro, rh] = rimAt(plan, p);
+      const flat = design.indoor === "truss";
+      const out = indoors ? (open.upper?.out ?? ro) - (flat ? 13 : 6) : ro + 1.5, low = indoors ? rh + (flat ? -w / 3 - 1 : 1.5) : open.upper ? rh + 1.6 : rh + 3.5;
+      const c = outward(p, out, 0), end = Math.abs(p.nx) > 0.99;
+      board(c[0], low, end ? FIELD.midZ : c[2], w, -p.nx, -p.nz, indoors ? "wires" : "legs");
+    };
+    if (design.screens === "center" && indoors) {
+      // Four boards back to back over midfield, high above any punt.
+      const w = Math.min(30, size * 0.72), low = this.rim + (design.indoor === "truss" ? -8 : 1.5);
+      for (const [nx, nz] of [[0, 1], [0, -1]]) board(FIELD.midX, low, FIELD.midZ + nz * 6, w * 1.25, nx, nz, "wires");
+      for (const [nx, nz] of [[1, 0], [-1, 0]]) board(FIELD.midX + nx * w * 0.62, low, FIELD.midZ, w * 0.42, nx, nz, "none");
+      const hoop = (y: number, k: number): V3[] => Array.from({ length: 33 }, (_, i) => [FIELD.midX + Math.cos((i / 32) * Math.PI * 2) * w * 0.86 * k, y, FIELD.midZ + Math.sin((i / 32) * Math.PI * 2) * w * 0.5 * k]);
+      shell.tube(hoop(low - 1.2, 1), 0.5, one, 6);
+      lamps.tube(hoop(low - 1.9, 0.98), 0.12, dim(one, 5), 4);
+    } else if (design.screens === "corners") for (const post of [55, 77, 11, 39]) behind(post, size * (post > 45 ? 0.8 : 0.6));
+    else {
+      behind(3, size * (design.screens === "one" ? 1.2 : 1));
+      if (design.screens !== "one") behind(47, size * 0.72);
     }
 
     const uprights = this.goalposts(one);
     this.props(metal, one);
     return { shell, seats, metal, posts: uprights, lamps, panes, ribbon, screens };
-  }
-
-  /** One slice of the dome: roof panels, the truss under them and the lights that hang from it. */
-  private domePiece(shell: Mesher, lamps: Mesher, panes: Mesher, glows: Array<[number, number, number, number]>, i: number, p: Post, q: Post) {
-    const base = this.rim + 5;
-    const rise = 17;
-    const inner = 0.4;
-    const at = (who: Post, k: number, drop = 0): V3 => {
-      const [o] = rimAt(this.plan, who);
-      const e = outward(who, o + 2, 0);
-      const y = base + rise * (1 - ((k - inner) / (1 - inner)) ** 2) - drop;
-      return [FIELD.midX + (e[0] - FIELD.midX) * k, y, FIELD.midZ + (e[2] - FIELD.midZ) * k];
-    };
-    const skin = tone("#A9B0B2");
-    const steps = [1, 0.86, 0.72, 0.56, inner];
-    const [ro, rh] = rimAt(this.plan, p);
-    shell.quad(outward(p, ro + 2, rh), outward(q, ro + 2, rh), at(q, 1), at(p, 1), dim(skin, 0.5));
-    for (let k = 0; k < 4; k++) {
-      const a = 0.6 + 0.12 * k + (i % 2) * 0.1;
-      shell.quad(at(p, steps[k]), at(q, steps[k]), at(q, steps[k + 1]), at(p, steps[k + 1]), [dim(skin, a), dim(skin, a), dim(skin, a + 0.1), dim(skin, a + 0.1)]);
-    }
-    // Pale skylight in the middle.
-    const c: V3 = [FIELD.midX, base + rise + 0.5, FIELD.midZ];
-    panes.quad(at(p, inner), at(q, inner), c, c, [0.34, 0.42, 0.54]);
-    const steel = tone("#C3C8C8");
-    if (i % 4 === 0) {
-      shell.tube(steps.map((k) => at(p, k, 1.6)), 0.28, steel, 5);
-      shell.tube([at(p, inner, 1.6), [FIELD.midX, base + rise - 1.6, FIELD.midZ]], 0.2, steel, 5);
-      for (let k = 0; k < 4; k++) shell.tube([at(p, steps[k], 1.6), at(p, (steps[k] + steps[k + 1]) / 2, 0.1), at(p, steps[k + 1], 1.6)], 0.12, steel, 4);
-    }
-    for (const k of [0.72, inner]) shell.tube([at(p, k, 1.6), at(q, k, 1.6)], 0.3, steel, 5);
-    if (i % 2 === 0) {
-      const l = at(p, 0.72, 2.4);
-      lamps.box(l, [1.7, 0.3, 1.7], [5, 5.2, 5.5], 0, false);
-      if (i % 4 === 0) glows.push([...l, 5.5]);
-    }
   }
 
   /** Crossbar 10 ft up and 18 ft 6 in wide, uprights 35 ft above it, on a post set back behind the end line. */

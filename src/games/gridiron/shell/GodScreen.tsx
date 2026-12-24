@@ -11,6 +11,7 @@ import { teamPlayers } from "../gmLeague";
 import { heightOf, weightOf } from "../gmPhysique";
 import { ARCHETYPES, emptyStats, fullName, ovr } from "../gmPlayers";
 import { validateRules } from "../gmRules";
+import { StadiumDesigner } from "./StadiumEditor";
 import { TeamStudio } from "./TeamStudio";
 import { AbilityCard } from "./AbilityCard";
 import { viewOf } from "./living";
@@ -333,6 +334,7 @@ function Teams({ c, apply }: Part) {
       <TeamStudio key={id} c={c} t={t} set={set}
         text={<Grid><Text label="City" value={t.city} onSet={(city) => set({ city })} /><Text label="Name" value={t.name} onSet={(name) => set({ name })} /><Text label="Short name" value={t.abbr} max={4} onSet={(abbr) => set({ abbr })} /></Grid>}
         colour={<Grid><Colour label="Main color" value={t.colors[0]} onSet={(v) => set({ colors: [v, t.colors[1]] })} /><Colour label="Second color" value={t.colors[1]} onSet={(v) => set({ colors: [t.colors[0], v] })} /></Grid>} />
+      <Slab title={`The stadium of the ${t.name}`}><StadiumDesigner key={id} c={c} t={t} onChange={(p) => set(p)} /></Slab>
       <Slab title="How they play">
         <Grid key={id}>
           <Pick label="Offense" value={t.offScheme} options={same(OFF_SCHEMES)} onSet={(offScheme) => set({ offScheme })} />

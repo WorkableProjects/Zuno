@@ -16,6 +16,8 @@ export interface StadiumTeam {
   logo: LogoSpec;
   uniform?: import("./uniforms").Uniform;
   market?: "Small" | "Medium" | "Large";
+  /** A stadium somebody designed for them: see gmStadium. */
+  arena?: Partial<import("../gmStadium").StadiumDesign>;
 }
 
 /** The playing field in metres: x runs down it, z across it. */

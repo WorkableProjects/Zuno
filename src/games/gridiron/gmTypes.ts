@@ -188,6 +188,8 @@ export interface Team {
   conf: 0 | 1;
   div: 0 | 1 | 2 | 3;
   stadium: string;
+  /** The building, when the coach or God Mode drew one. Left out, the club has its own: see gmStadium. */
+  arena?: Partial<import("./gmStadium").StadiumDesign>;
   dome: boolean;
   ownerPatience: number; // 0-100
   market: "Small" | "Medium" | "Large";

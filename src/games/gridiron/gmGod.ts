@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { readStadium } from "./gmStadium";
 import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
 import { readLogoImage } from "./gmLogoImage";
 import { readDesign, type CrestDesign } from "./gmCrestDesign";
@@ -70,7 +71,7 @@ export interface InjurySpec { name: string; weeks: number; ir?: boolean }
 export interface PlayerSpec extends PlayerPatch { pos: Pos; overall?: number; contract?: ContractSpec; injury?: InjurySpec }
 export interface CoachPatch { name?: string; role?: StaffRole; rating?: number; dev?: number; scheme?: string; salary?: number; age?: number }
 export interface TeamPatch {
-  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null; image?: import("./gmLogoImage").LogoImage | null }; uniform?: Uniform | null; stadium?: string; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
+  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null; image?: import("./gmLogoImage").LogoImage | null }; uniform?: Uniform | null; stadium?: string; arena?: Partial<import("./gmStadium").StadiumDesign> | null; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
   offScheme?: Team["offScheme"]; defBase?: Team["defBase"]; coverage?: Team["coverage"]; plan?: Partial<GamePlan>;
 }
 export interface ProspectPatch { rank?: number; scouted?: number; starred?: boolean; proDay?: boolean; combine?: Partial<Prospect["combine"]> }
@@ -518,7 +519,7 @@ function hire(d: Draft, coach: Coach, t: Team) {
 // Teams and the league
 
 function setTeam(d: Draft, t: Team, x: TeamPatch) {
-  fields(x, ["city", "name", "abbr", "colors", "logo", "uniform", "stadium", "dome", "market", "ownerPatience", "offScheme", "defBase", "coverage", "plan"], "A team");
+  fields(x, ["city", "name", "abbr", "colors", "logo", "uniform", "stadium", "arena", "dome", "market", "ownerPatience", "offScheme", "defBase", "coverage", "plan"], "A team");
   if (x.city !== undefined) t.city = text(x.city, "City", 30);
   if (x.name !== undefined) t.name = text(x.name, "Nickname", 30);
   if (x.stadium !== undefined) t.stadium = text(x.stadium, "Stadium", 40);
@@ -552,6 +553,8 @@ function setTeam(d: Draft, t: Team, x: TeamPatch) {
   }
   if (x.uniform === null) delete t.uniform;
   else if (x.uniform !== undefined) t.uniform = readUniform(x.uniform) ?? no("That uniform is missing something.");
+  if (x.arena === null) delete t.arena;
+  else if (x.arena !== undefined) t.arena = readStadium(x.arena) ?? no("That stadium has nothing in it.");
   if (x.dome !== undefined) t.dome = flag(x.dome, "Dome");
   if (x.market !== undefined) t.market = one(x.market, MARKETS, "Market");
   if (x.ownerPatience !== undefined) t.ownerPatience = num(d, x.ownerPatience, LIMITS.share, "Owner patience");
