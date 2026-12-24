@@ -29,7 +29,7 @@ describe("a full snap", () => {
       expect(o.yards).toBeLessThanOrEqual(60);
       expect(result.facts.maxSpeed / 0.9144, p.id).toBeLessThan(12);
       // Officials can miss a foot on the line: then what really happened is there for a challenge.
-      const missed = result.ruling?.kind === "sideline" && result.ruling.called !== result.ruling.truth;
+      const missed = result.ruling?.call.kind === "sideline" && result.ruling.called !== result.ruling.call.truth;
       if (o.kind === "complete" && missed) expect(result.alt?.kind, p.id).toBe("incomplete");
       else if (o.kind === "complete") expect(result.facts.caught?.complete, p.id).toBe(true);
     });
