@@ -127,6 +127,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
             return (
               <li key={s} data-deal className={info ? (info.corrupt ? "is-bad" : "is-full") : "is-empty"} style={info && !info.corrupt ? teamVars({ colors: info.colors as [string, string] }) : undefined}>
                 <span className="gx-slot-n" aria-hidden="true">{s}</span>
+                {info && !info.corrupt && info.logo && <span className="gx-slot-mark" aria-hidden="true"><Mark team={{ name: seed?.name ?? info.team, abbr: info.abbr ?? "", colors: info.colors as [string, string], logo: info.logo }} size={190} /></span>}
                 {info?.corrupt ? <><h2>Unreadable save</h2><p>{info.label}</p></>
                   : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2>{info.god && <p className="gx-god-mark">God Mode</p>}<p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
                   : <><h2>Empty slot</h2><p>{loaded ? "Start a career here, in the Zuno league or the NFL." : "Checking this slot."}</p></>}
