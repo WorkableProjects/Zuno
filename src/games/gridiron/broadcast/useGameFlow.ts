@@ -740,7 +740,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       const res = resultOf(r);
       // The sky is part of the story when it turns: said once, after a play, on the line under the picture.
       const turned = g.weather === "Dome" ? null : skyNews(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60);
-      setCaption(turned && turned !== skySaid.current ? `${r.text} ${turned}.` : r.text);
+      // So is a man who was flattened and does not get straight up.
+      const worst = r.blows?.[0], flat = worst && worst.force >= 8 ? g.players[worst.id] : undefined, by = worst?.by !== undefined ? g.players[worst.by] : undefined;
+      const slow = flat && !g.injuries.some((x) => x.playerId === flat.id) ? worst!.kind === "pancake" ? ` ${flat.last} is put flat on his back${by ? ` by ${by.last}` : ""}.` : ` ${flat.last} is slow to get up${by ? ` after that hit from ${by.last}` : ""}.` : "";
+      setCaption(turned && turned !== skySaid.current ? `${r.text} ${turned}.` : `${r.text}${slow}`);
       if (turned) skySaid.current = turned;
       setLast(res);
       // What the film cannot show the benches: a flag, or a man who stays down.
@@ -1143,7 +1146,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const simBlocked = locked ? "The game is over" : "";
 
   return {
-    g, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
+    g, refresh: rerender, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
     status, bug, info, pregame: pregameOn, seen, view, last: animDone && status !== "animating" ? last : null, rec, script, caption, announce, cmt, animDone, reviewing, frozen, flagUp,
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
     replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,

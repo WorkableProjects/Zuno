@@ -17,6 +17,10 @@ export interface LineupGame {
   neutral: boolean;
   out: number[];
   fatigue: Record<number, number>;
+  body?: Record<number, number>;
+  rest?: number[];
+  sit?: number[];
+  shift?: number;
   playoff?: boolean;
   rules?: { personas?: PersonaSetting };
 }
@@ -39,11 +43,15 @@ function rosterOf(g: LineupGame, side: Side, teamId: number): Player[] {
 export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: number, exclude: number[] = []): Player[] {
   const t = teamOf(g, side);
   const out: Player[] = [];
+  // Men getting their breath back wait until everybody else who can play here has been asked.
+  const off = (id: number) => !!(g.rest?.includes(id) || g.sit?.includes(id));
+  const waiting: Player[] = [];
   for (const id of t.depth[slot] ?? []) {
     const p = g.players[id];
-    if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) out.push(p);
+    if (available(g, p, t.id) && !exclude.includes(p.id) && !out.includes(p)) (off(id) ? waiting : out).push(p);
     if (out.length >= count) return out;
   }
+  for (const p of waiting) { out.push(p); if (out.length >= count) return out; }
   const prefs = SLOT_POS[slot];
   // Best position first, then best man. Rated once each: this runs for every spot on the field.
   const rated: Array<{ p: Player; at: number; o: number }> = [];
@@ -56,15 +64,15 @@ export function slotPlayers(g: LineupGame, side: Side, slot: DepthSlot, count: n
   return out;
 }
 
-interface Cache { ratings: Map<string, { at: number; off?: OffRatings; def?: DefRatings }>; out: number; last: number; units: Map<string, Unit>; bonus: Map<number, number> }
+interface Cache { shift: number; ratings: Map<string, { at: number; off?: OffRatings; def?: DefRatings }>; out: number; last: number; units: Map<string, Unit>; bonus: Map<number, number> }
 const caches = noteKey<Cache>();
 /** Lineups only change when somebody is hurt, so they are worked out once until then. */
 function cacheOf(g: LineupGame): Cache {
   const out = g.out.length;
   const last = out ? g.out[out - 1] : 0;
   let c = caches.get(g);
-  if (!c) caches.set(g, (c = { out, last, ratings: new Map(), units: new Map(), bonus: new Map() }));
-  else if (c.out !== out || c.last !== last) { c.out = out; c.last = last; c.units.clear(); c.ratings.clear(); }
+  if (!c) caches.set(g, (c = { shift: g.shift ?? 0, out, last, ratings: new Map(), units: new Map(), bonus: new Map() }));
+  else if (c.out !== out || c.last !== last || c.shift !== (g.shift ?? 0)) { c.shift = g.shift ?? 0; c.out = out; c.last = last; c.units.clear(); c.ratings.clear(); }
   return c;
 }
 
@@ -147,7 +155,8 @@ function lift(g: LineupGame, p: Player, side: Side, bonus = cacheOf(g).bonus): n
   }
   return fixed - tired(g, p);
 }
-const tired = (g: LineupGame, p: Player) => Math.min(6, (g.fatigue[p.id] ?? 0) * 0.12);
+/** Points off every rating: tired legs, and a body that has been hit. */
+const tired = (g: LineupGame, p: Player) => Math.min(6, (g.fatigue[p.id] ?? 0) * 0.12) + Math.max(0, (g.body?.[p.id] ?? 0) - 18) * 0.11;
 
 /** Effective attribute: fatigue, home field, scheme fit and coaching. */
 export const rate = (g: LineupGame, p: Player | undefined, key: AttrKey, side: Side): number => (p ? felt(p.attrs[key]) + lift(g, p, side) : 40);

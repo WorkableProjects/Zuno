@@ -73,6 +73,8 @@ export function snapStats(rec: PlayRecord, played: Played): Array<[number, Takeo
 export function snapHits(rec: PlayRecord, played: Played): Record<number, number> {
   const out: Record<number, number> = {};
   for (const e of played.log.events) {
+    // Put on his back: as much as a head-on tackle.
+    if (e.kind === "pancake") { const p = e.who === undefined || e.who < 0 ? undefined : e.who < 11 ? rec.spec.offPlayers[e.who] : rec.spec.defPlayers[e.who - 11]; if (p) out[p.id] = (out[p.id] ?? 0) + 8; }
     if (e.kind !== "contact" || (e.value ?? 0) < 2.5) continue;
     for (const i of [e.who, e.by]) {
       const p = i === undefined || i < 0 ? undefined : i < 11 ? rec.spec.offPlayers[i] : rec.spec.defPlayers[i - 11];

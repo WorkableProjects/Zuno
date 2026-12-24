@@ -60,8 +60,8 @@ function lookOf(id) {
   // Studio light flattens the range: stretch it a little before finding the nearest shade.
   const L = 118 + (x.l - 122) * 1.12;
   const skin = SKIN_L.map((v, i) => [Math.abs(v - L), i]).sort((a, b) => a[0] - b[0])[0][1];
-  const beard = x.chin > 0.7 ? "full" : x.chin > 0.4 ? "boxed" : x.chin > 0.18 || x.lip > 0.3 ? "goatee" : x.chin > 0.08 ? "stubble" : "none";
-  const hair = x.long > 0.42 ? (skin >= 3 ? "locs" : "long") : x.capped ? null : x.top < 0.12 ? "buzz" : skin >= 3 ? "fade" : "crop";
+  const beard = x.chin > 0.92 ? "full" : x.chin > 0.7 ? "boxed" : x.chin > 0.42 ? "goatee" : x.chin > 0.16 ? "stubble" : "none";
+  const hair = x.long > 0.8 ? (skin >= 3 ? "locs" : "long") : x.capped ? null : x.top < 0.12 ? "buzz" : skin >= 3 ? "fade" : "crop";
   return { s: skin, b: beard, ...(hair ? { h: hair } : {}) };
 }
 

@@ -604,7 +604,7 @@ describe("clock and overtime", () => {
 
   it("plays overtime by the rules and never ends a regular-season game with an invalid state", { timeout: 120000 }, () => {
     let otGames = 0, ties = 0;
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 800; i++) {
       const playoff = i % 2 === 0;
       const g = createGame({ ...teamsFor(i), players: L.players, seed: 700 + i, playoff });
       let guard = 0;
@@ -627,7 +627,7 @@ describe("clock and overtime", () => {
       const r = finishGame(g);
       expect(r.ot).toBe(g.quarter > 4);
     }
-    expect(otGames).toBeGreaterThan(5);
+    expect(otGames).toBeGreaterThan(10);
     expect(ties + otGames).toBeGreaterThan(0);
   });
 

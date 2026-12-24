@@ -2,6 +2,7 @@
  * One watched play, start to finish: the engine says who is on the field and what was called, the physics plays it out in
  * a worker, and the engine applies what happened. If the physics cannot run, the quick model decides and nothing is lost.
  */
+import { afterSnap, measured } from "./gmBody";
 import { nextBallY } from "./gmBall";
 import { runPlay, step, type GameState, type PlayRecord, type StepInput } from "./gmEngine";
 import { hot, warm } from "./gmHot";
@@ -139,6 +140,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   setStance(played.log);
   // A league that does not call it does not see it either.
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
+  if (!dead) afterSnap(g, rec, rec.spec.special ? [] : measured(rec, played));
   return {
     rec, played, heat: dead ? [] : warm(g, rec, played),
     film: { kick: !!(rec.spec.special || rec.spec.fake), people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, names: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => g.players[p.id]?.last ?? p.name), plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },

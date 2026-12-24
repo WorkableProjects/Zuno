@@ -3,6 +3,7 @@
  * in the game, so the same seed and the same calls give the same game. Every snap is resolved into a PlaySpec,
  * which gmPlayScript turns into the 22-player animation.
  */
+import { afterSnap, bodyOf, breather, guessed, start } from "./gmBody";
 import { OFF_CATALOG } from "./gmPlayCatalog";
 import { KEEPERS, PUSHES } from "./sim/plan/league";
 import { picked } from "./gmSpecialists";
@@ -29,6 +30,8 @@ import type {
 import { edge, overtimeOf, overtimeSecs, quarterSecs, validateRules, type GameRules } from "./gmRules";
 
 export interface PlayRecord {
+  /** The hits on this snap people will talk about, hardest first. */
+  blows?: import("./gmBody").Blow[];
   n: number;
   quarter: number;
   clock: number; // clock at the snap
@@ -172,6 +175,13 @@ export interface GameState {
   out: number[]; // injured during this game
   injuries: Array<{ playerId: number; name: string; weeks: number }>;
   fatigue: Record<number, number>;
+  /** What the hits have done to each man today, 0 to 100: see gmBody. */
+  body?: Record<number, number>;
+  /** Off the field for a breather, by the staff; told to sit, or to stay in, by the coach. `shift` counts the changes. */
+  rest?: number[];
+  sit?: number[];
+  keep?: number[];
+  shift?: number;
   review: Review | null;
   userTeam: 0 | 1 | null; // side whose decisions come from the caller
   /** The coach's own club, whether or not he is calling this game. Sliders are read by it. */
@@ -269,6 +279,7 @@ export function createGame(input: GameInput): GameState {
   // Coin toss: the winner defers, so the loser kicks... the toss winner receives the second-half kick.
   g.openingKick = rand(g) < 0.5 ? 0 : 1;
   g.poss = g.openingKick;
+  if (rules.fatigue) for (const t of [input.home, input.away]) for (const l of Object.values(t.depth)) for (const id of l ?? []) { const v = start(input.players[id]); if (v) (g.body ??= {})[id] = v; }
   return g;
 }
 
@@ -516,7 +527,9 @@ function advance(g: GameState, input: StepInput): PlayRecord | null {
   const why: PlaySpec["why"] = {};
   if (mine) why.off = whyFourth ? `${whyFourth} ${mine.why}` : mine.why;
   if (theirs) why.def = theirs.why;
-  return scrimmage(g, off, def, why, input.forced);
+  const rec = scrimmage(g, off, def, why, input.forced);
+  if (!input.forced) afterSnap(g, rec, guessed(g, rec));
+  return rec;
 }
 
 // ---------------------------------------------------------------------------
@@ -1191,7 +1204,7 @@ function maybeInjure(g: GameState, ids: number[]) {
   for (const id of ids) {
     const p = g.players[id];
     if (!p || g.out.includes(id)) continue;
-    const chance = g.rules.injuries * 0.0014 * (0.5 + p.injProne / 60) * (1 + (g.fatigue[id] ?? 0) / 80);
+    const chance = g.rules.injuries * 0.0014 * (0.5 + p.injProne / 60) * (0.82 + (g.fatigue[id] ?? 0) / 80 + bodyOf(g, id) / 38);
     if (rand(g) < chance) {
       const roll = rand(g);
       const usual = roll < 0.55 ? 1 : roll < 0.75 ? 2 : roll < 0.9 ? 2 + Math.floor(rand(g) * 5) : 6 + Math.floor(rand(g) * 12);
@@ -1926,6 +1939,7 @@ function endOfPeriod(g: GameState) {
   }
   if (q === 2) {
     closeDrive(g, "End of half");
+    breather(g);
     g.quarter = 3;
     g.clock = quarterSecs(g.rules);
     g.timeouts = [g.rules.timeoutsPerHalf, g.rules.timeoutsPerHalf];

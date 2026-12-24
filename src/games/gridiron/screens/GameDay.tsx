@@ -1,3 +1,4 @@
+import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
 import { bookFor } from "../nfl/books";
 import { TossCall } from "../broadcast/TossCall";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -85,7 +86,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const [showView, setShowView] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const [side, setSide] = useState<"plays" | "stats" | "game">("plays");
+  const [side, setSide] = useState<"plays" | "stats" | "bodies" | "game">("plays");
   const { awake, wake, sleep } = useAwake(2600);
   const doneRef = useRef(false);
 
@@ -272,12 +273,12 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
       <aside className="gd-drawer" aria-label="Game panels" inert={!drawer}>
         <div className="gr-side-tabs" role="tablist" aria-label="Game panels">
-          {([["plays", "Plays"], ["stats", "Stats"], ["game", "Game"]] as const).map(([k, l]) => (
+          {([["plays", "Plays"], ["stats", "Stats"], ["bodies", "Condition"], ["game", "Game"]] as const).map(([k, l]) => (
             <button key={k} type="button" role="tab" id={`gr-side-${k}`} aria-selected={side === k} aria-controls="gr-side-panel" tabIndex={side === k ? 0 : -1} className={side === k ? "is-on" : ""} onClick={() => setSide(k)}
               onKeyDown={(e) => {
-                const ks = ["plays", "stats", "game"] as const;
+                const ks = ["plays", "stats", "bodies", "game"] as const;
                 const i = ks.indexOf(k);
-                const to = e.key === "ArrowRight" ? ks[(i + 1) % 3] : e.key === "ArrowLeft" ? ks[(i + 2) % 3] : null;
+                const to = e.key === "ArrowRight" ? ks[(i + 1) % 4] : e.key === "ArrowLeft" ? ks[(i + 3) % 4] : null;
                 if (!to) return;
                 e.preventDefault();
                 setSide(to);
@@ -296,6 +297,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
             </>
           )}
           {side === "stats" && <LiveStats g={g} view={view} />}
+          {side === "bodies" && <Bodies g={g} mine={userSide} onDuty={(id, d) => { setDuty(g, id, d); f.refresh(); }} />}
           {side === "game" && (
             <>
               <section>
@@ -321,6 +323,27 @@ export function GameDay({ game, userSide, onDone }: Props) {
         </div>
       </aside>
     </div>
+  );
+}
+
+/** How everybody is holding up, worst first, and the coach's word on his own men. */
+function Bodies({ g, mine, onDuty }: { g: GameState; mine: 0 | 1 | null; onDuty: (id: number, d: "auto" | "sit" | "keep") => void }) {
+  const [side, setSide] = useState<0 | 1>(mine ?? 0);
+  const t = side === 0 ? g.home : g.away;
+  const men = Object.keys({ ...g.body, ...g.fatigue }).map((k) => g.players[Number(k)]).filter((p) => p && p.teamId === t.id && !g.out.includes(p.id)).map((p) => ({ p, body: bodyOf(g, p.id), all: spent(g, p.id) })).sort((a, b) => b.all - a.all).slice(0, 16);
+  return (
+    <section className="gd-bodies">
+      <h3>How they are holding up</h3>
+      <p className="meta">Hits add up, and a heavy one costs more than many small ones. Worn men play worse and get hurt more. {g.rules.fatigue ? "The staff rests them when somebody can fill in." : "Tiredness is switched off in the rules."}</p>
+      <div className="gd-bodies-who" role="group" aria-label="Team">{([1, 0] as const).map((x) => <button key={x} type="button" className="btn btn-quiet btn-sm" aria-pressed={side === x} onClick={() => setSide(x)}>{(x ? g.away : g.home).name}</button>)}</div>
+      {!men.length && <p className="gr-empty">Nobody has a mark on him yet.</p>}
+      <ul>{men.map(({ p, body, all }) => { const d = dutyOf(g, p.id), off = g.rest?.includes(p.id) || d === "sit"; return (
+        <li key={p.id} data-worn={all >= 60 || undefined}>
+          <span><b>{p.last}</b> {p.pos}<small>{off ? "On the bench" : bodyWord(body)}</small></span>
+          <i role="img" aria-label={`${Math.round(all)} of 100 worn`}><u style={{ transform: `scaleX(${all / 100})` }} /></i>
+          {mine === side && <span className="gd-bodies-do" role="group" aria-label={`Orders for ${p.last}`}>{([["auto", "Staff"], ["sit", "Rest"], ["keep", "Keep in"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={d === k} onClick={() => onDuty(p.id, k)}>{l}</button>)}</span>}
+        </li>); })}</ul>
+    </section>
   );
 }
 

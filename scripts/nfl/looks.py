@@ -1,6 +1,6 @@
 """Reads a skin shade, hair and beard for each player from the portrait on EA's ratings page.
 
-    python3 scripts/nfl/looks.py <dir with snapshot.json>
+    python3 scripts/nfl/looks.py <dir with snapshot.json> [--cached]
 
 Small copies are kept in <dir>/portraits, outside git. Only the numbers in looks.json are used by the game, never a picture.
 """
@@ -47,7 +47,8 @@ def look(p):
             "top": round(dark(hair, 0.6), 2), "long": round(dark(sides, 0.5), 2), "hair": [int(v) for v in np.median(hair, axis=0)] if len(hair) else None, "capped": len(hair) > 0 and float(np.ptp(np.median(hair, axis=0))) > 70}
 
 t = time.time()
-with ThreadPoolExecutor(3) as ex: list(ex.map(fetch, P))
+if "--cached" not in sys.argv:
+    with ThreadPoolExecutor(3) as ex: list(ex.map(fetch, P))
 out = [x for x in map(look, P) if x]
 json.dump(out, open(f"{D}/looks.json", "w"))
 print(len(out), "of", len(P), "read in", round(time.time() - t), "s")
