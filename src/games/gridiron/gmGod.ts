@@ -128,8 +128,37 @@ export type GodEdit =
   | { op: "hall.remove"; player: number }
   | { op: "heal.all"; team?: number }
   | { op: "morale.max"; team?: number }
+  /** The same change to everybody it fits. */
+  | { op: "players.bulk"; who: Crowd; change: BulkChange }
+  /** His ratings, build, abilities and character become the other man's. The name, the number and the contract stay his. */
+  | { op: "player.like"; id: number; from: number }
+  | { op: "league.scenario"; id: Scenario; team?: number }
   | { op: "god.mode"; on: boolean }
   | { op: "god.noCap"; on: boolean };
+
+/** Which players: a team or the whole league, a side of the ball or a position, and between which overalls and ages. */
+export interface Crowd { team?: number | "fa"; group?: "all" | "offense" | "defense" | Pos; min?: number; max?: number; older?: number; younger?: number }
+export interface BulkChange { add?: number; overall?: number; age?: number; pot?: number; growth?: number; dev?: DevTrait; morale?: number; fresh?: boolean; pay?: number; ability?: string }
+export type Scenario = "shuffle" | "level" | "young" | "super" | "stars";
+export const SCENARIOS: Array<[Scenario, string, string]> = [
+  ["shuffle", "Shuffle the league", "Every team gets a new roster, position by position, as if they had all been drafted again."],
+  ["level", "Dead even", "Every team's best is as good as every other team's best, all the way down the depth chart."],
+  ["young", "Year one", "Nobody is older than 24, and everybody still has room to grow."],
+  ["super", "Superteam", "The team you choose trades like for like until it has the best man at every spot."],
+  ["stars", "League of legends", "Every starter is a Superstar with a takeover."],
+];
+const OFFENSE: Pos[] = ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C"];
+/** Everybody a bulk edit would touch. */
+export function crowdOf(c: Career, w: Crowd): Player[] {
+  const drafted = new Set(c.prospects.map((p) => p.playerId));
+  return Object.values(c.players).filter((p) => {
+    if (p.retired || drafted.has(p.id) || (w.team === "fa" ? p.teamId !== null : w.team === undefined ? p.teamId === null : p.teamId !== w.team)) return false;
+    const off = OFFENSE.includes(p.pos), kick = p.pos === "K" || p.pos === "P" || p.pos === "LS";
+    if (w.group && w.group !== "all" && (w.group === "offense" ? !off : w.group === "defense" ? off || kick : p.pos !== w.group)) return false;
+    const o = overall(p.pos, healthyAttrs(p));
+    return o >= (w.min ?? -Infinity) && o <= (w.max ?? Infinity) && p.age >= (w.older ?? -Infinity) && p.age <= (w.younger ?? Infinity);
+  });
+}
 
 export type EditResult = { ok: true; career: Career; message: string; notes: string[] } | { ok: false; reason: string; at: number };
 
@@ -851,6 +880,44 @@ function run(d: Draft, e: GodEdit): string {
       return n ? `${n} ${n === 1 ? "player" : "players"} healed. Everyone is fresh.` : "Everyone is healthy and fresh.";
     }
     case "morale.max": if (e.team !== undefined) team(d, e.team); for (const x of people(c, e.team)) if (x.morale < 100) own(d, x.id).morale = 100; return "Morale is at 100.";
+    case "players.bulk": {
+      fields(e.who, ["team", "group", "min", "max", "older", "younger"], "The group");
+      fields(e.change, ["add", "overall", "age", "pot", "growth", "dev", "morale", "fresh", "pay", "ability"], "The change");
+      if (!Object.keys(e.change).length) no("Pick something to change.");
+      if (typeof e.who.team === "number") team(d, e.who.team);
+      const list = crowdOf(c, e.who), x = e.change, ability = x.ability === undefined ? undefined : abilityOf(x.ability) ?? no("That ability doesn't exist.");
+      const fit = ability ? list.filter((p) => ability.pos.includes(p.pos)) : list;
+      if (!fit.length) no("No players match that.");
+      for (const { id } of fit) {
+        const p = own(d, id), now = () => overall(p.pos, healthyAttrs(p));
+        if (x.overall !== undefined) writeAttrs(p, attrsForOverall(p.pos, healthyAttrs(p), Math.round(clamp(x.overall, ...LIMITS.rating))));
+        if (x.add !== undefined) writeAttrs(p, attrsForOverall(p.pos, healthyAttrs(p), Math.round(clamp(now() + x.add, ...LIMITS.rating))));
+        if (x.pot !== undefined) p.pot = Math.round(clamp(p.pot + x.pot, ...LIMITS.rating));
+        p.pot = Math.max(p.pot, now());
+        if (x.age !== undefined) p.age = Math.round(clamp(p.age + x.age, ...LIMITS.age));
+        if (x.growth !== undefined) p.growth = Math.round(clamp((p.growth ?? 0) + x.growth, ...LIMITS.growth));
+        if (x.dev !== undefined) p.dev = one(x.dev, DEV_TRAITS, "Development");
+        if (x.morale !== undefined) p.morale = Math.round(clamp(x.morale, ...LIMITS.share));
+        if (x.fresh) { heal(d, p); p.wear = 0; p.fatigue = 0; }
+        if (x.pay !== undefined) p.contract = { ...p.contract, years: p.contract.years.map((y) => { const k = clamp(x.pay!, 0, 500) / 100, cap = Math.round(clamp(y.cap * k, ...LIMITS.capHit) * 10) / 10; return { cap, guar: Math.min(cap, Math.round(y.guar * k * 10) / 10) }; }) };
+        if (ability && !(p.abilities ?? []).includes(ability.id)) p.abilities = [...(p.abilities ?? []).filter((a) => ability.tier !== "takeover" || abilityOf(a)?.tier !== "takeover"), ability.id];
+      }
+      const by = (n: number) => `${n > 0 ? "+" : ""}${n}`;
+      const what = [x.add !== undefined && `overall ${by(x.add)}`, x.overall !== undefined && `overall set to ${x.overall}`, x.pot !== undefined && `potential ${by(x.pot)}`, x.age !== undefined && `age ${by(x.age)}`, x.growth !== undefined && `${by(x.growth)} upgrade points`, x.dev && `development ${x.dev}`, x.morale !== undefined && `morale set to ${x.morale}`, x.fresh && "healed and rested", x.pay !== undefined && `pay at ${x.pay}%`, ability && ability.name].filter(Boolean).join(", ");
+      return `${fit.length} player${fit.length === 1 ? "" : "s"}: ${what}.`;
+    }
+    case "player.like": {
+      const p = own(d, e.id), from = c.players[e.from] ?? no("That player isn't in the league any more.");
+      if (p.id === from.id) no("Pick somebody else to copy.");
+      p.pos = from.pos;
+      p.archetype = from.archetype;
+      writeAttrs(p, healthyAttrs(from));
+      for (const k of ["pot", "dev", "work", "clutch", "injProne", "heightIn", "weightLb"] as const) (p as unknown as Record<string, unknown>)[k] = from[k];
+      p.abilities = [...(from.abilities ?? [])];
+      if (from.persona) p.persona = [...from.persona];
+      return `${fullName(p)} plays like ${fullName(from)} now.`;
+    }
+    case "league.scenario": return scenario(d, one(e.id, SCENARIOS.map(([id]) => id), "The scenario"), e.team);
     case "god.mode": { const g = godOf(c); g.on = flag(e.on, "God mode"); return g.on ? "God mode is on. This career is marked." : "God mode is off. The mark stays on this career."; }
     case "god.noCap": {
       const g = godOf(c), l = ensureLiving(c);
@@ -870,6 +937,51 @@ const listed = (p: Player, slot: DepthSlot) => SLOT_POS[slot].includes(p.pos) ||
 const LINES: DepthSlot[][] = [["LT", "RT", "LG", "RG", "C"], ["LE", "RE", "DT"], ["MLB", "LOLB", "ROLB"], ["CB", "FS", "SS"]];
 
 /** Computer teams get a fresh chart. Yours keeps your order: men who left come out, gaps are filled from below. */
+/** The league as it might have been. Players are swapped like for like, so every team keeps enough men at every position. */
+function scenario(d: Draft, id: Scenario, who?: number): string {
+  const { c } = d, all = c.teams.flatMap((t) => teamPlayers(t.id, c.players, true).filter((p) => !p.ps).map((p) => p.id));
+  const at = (pid: number) => c.players[pid], rate = (pid: number) => overall(at(pid).pos, healthyAttrs(at(pid)));
+  if (id === "young") { for (const x of all) { const p = own(d, x); if (p.age > 24) { p.age = 21 + (p.id % 4); p.yrs = Math.min(p.yrs, p.age - 21); } p.pot = Math.max(p.pot, rate(x) + 6); } return "Nobody is older than 24."; }
+  if (id === "stars") {
+    let n = 0;
+    for (const t of c.teams) for (const [slot, ids] of Object.entries(t.depth)) for (const x of (ids ?? []).slice(0, SLOT_STARTERS[slot as DepthSlot] ?? 1)) {
+      const p = own(d, x), big = takeoverFor(p);
+      p.dev = "Superstar"; n++;
+      if (big && !(p.abilities ?? []).some((a) => abilityOf(a)?.tier === "takeover")) p.abilities = [...(p.abilities ?? []), big.id];
+    }
+    return `${n} starters are Superstars.`;
+  }
+  /** Two men change places: team, number and contract are the place's, the rest is the man's. */
+  const swap = (a: number, b: number) => {
+    const p = own(d, a), q = own(d, b), [ta, tb] = [p.teamId!, q.teamId!];
+    if (ta === tb) return;
+    for (const x of [p, q]) { removeFromDepth(c.teams[x.teamId!], x.id); livingMoved(c, x); forget(d, x.id); x.captain = false; }
+    [p.teamId, q.teamId] = [tb, ta]; [p.num, q.num] = [q.num, p.num]; [p.contract, q.contract] = [q.contract, p.contract];
+    d.teams.add(ta); d.teams.add(tb);
+  };
+  if (id === "super") {
+    const t = team(d, who ?? c.userTeam), mine = new Set(all.filter((x) => at(x).teamId === t.id));
+    for (const pos of POSITIONS) {
+      const best = all.filter((x) => at(x).pos === pos).sort((a, b) => rate(b) - rate(a)), have = [...mine].filter((x) => at(x).pos === pos), want = best.slice(0, have.length);
+      const leave = have.filter((x) => !want.includes(x));
+      want.filter((x) => !mine.has(x)).forEach((x, i) => swap(leave[i], x));
+    }
+    return `The ${t.name} have the best man at every spot.`;
+  }
+  const r = rngFor(c.seed, "scenario", c.god?.edits ?? 0, c.year);
+  for (const pos of POSITIONS) {
+    const men = all.filter((x) => at(x).pos === pos);
+    if (id === "level") {
+      // Ranked inside each team; every rank gets the league's average for it.
+      const byTeam = c.teams.map((t) => men.filter((x) => at(x).teamId === t.id).sort((a, b) => rate(b) - rate(a)));
+      for (let k = 0; k < Math.max(...byTeam.map((l) => l.length)); k++) {
+        const row = byTeam.map((l) => l[k]).filter((x) => x !== undefined), mean = Math.round(row.reduce((n, x) => n + rate(x), 0) / row.length);
+        for (const x of row) { const p = own(d, x); writeAttrs(p, attrsForOverall(p.pos, healthyAttrs(p), mean)); p.pot = Math.max(p.pot, mean); }
+      }
+    } else for (let i = men.length - 1; i > 0; i--) swap(men[i], men[Math.floor(r() * (i + 1))]);
+  }
+  return id === "level" ? "Every team is as good as the next." : "Every team has a new roster.";
+}
 function settleDepth(c: Career, t: Team) {
   const old = t.depth;
   autoDepth(t, c.players);

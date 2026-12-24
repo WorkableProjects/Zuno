@@ -193,3 +193,4 @@
 .st-action { min-height: 44px; min-width: 44px; }
 #st-a11y .segment { min-height: 44px; min-width: 44px; }
 #st-a11y .st-field + .st-field, #st-a11y .st-list { margin-top: var(--sp-3); }
+.st-song { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-2); }

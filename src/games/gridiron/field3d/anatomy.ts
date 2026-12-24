@@ -106,12 +106,55 @@ const ARMS = [
 /** Deltoid cap, biceps, the horseshoe of the triceps, and the muscles that turn the wrist. */
 const ARM_HILLS: Hill[] = [[0.1, 0.245, 0.75, 0.045, 0.01], [Math.PI / 2 + 0.1, 0.372, 0.55, 0.045, 0.012], [-Math.PI / 2 - 0.35, 0.345, 0.4, 0.055, 0.009], [-Math.PI / 2 + 0.45, 0.36, 0.35, 0.05, 0.008], [0.55, 0.52, 0.45, 0.045, 0.009], [Math.PI - 0.4, 0.53, 0.5, 0.05, 0.006], [-Math.PI / 2, 0.46, 0.3, 0.018, 0.005]];
 
+// Up the trunk: height, how far the middle is forward, then front, side and back. Loose cloth to the ribs, the rim of the pads
+// standing out over it, the plates of the chest, and in to the collar.
+const TRUNK = [
+  [0.945, 0, 0.118, 0.225, 0.124], [0.985, 0, 0.138, 0.24, 0.14], [1.02, 0, 0.156, 0.25, 0.157], [1.05, 0, 0.156, 0.248, 0.156], [1.09, 0, 0.15, 0.24, 0.148], [1.15, 0, 0.15, 0.236, 0.146], [1.195, 0, 0.154, 0.238, 0.15], [1.215, 0, 0.165, 0.243, 0.16],
+  [1.25, 0, 0.174, 0.246, 0.17], [1.3, 0, 0.18, 0.244, 0.178], [1.35, 0, 0.178, 0.238, 0.182], [1.395, 0, 0.164, 0.224, 0.176], [1.428, -0.003, 0.142, 0.2, 0.16], [1.452, -0.006, 0.12, 0.16, 0.138], [1.468, -0.008, 0.105, 0.124, 0.118], [1.474, -0.008, 0.098, 0.112, 0.108], [1.462, -0.008, 0.092, 0.104, 0.1], [1.43, -0.008, 0.088, 0.098, 0.096],
+];
+// Out along the sleeve: how far the middle is up and forward, then top, front, underneath and back. The cap of the pad, then the hem, then in to the arm.
+const SLEEVE = [
+  [0.12, 0, 0, 0.1, 0.1, 0.07, 0.1], [0.17, 0, 0, 0.114, 0.128, 0.09, 0.128], [0.22, 0, 0, 0.119, 0.138, 0.108, 0.138], [0.27, 0, 0, 0.118, 0.137, 0.118, 0.137], [0.315, 0, 0, 0.11, 0.129, 0.12, 0.129],
+  [0.35, 0, 0, 0.099, 0.117, 0.117, 0.117], [0.385, 0, 0, 0.088, 0.106, 0.112, 0.106], [0.402, 0, 0, 0.085, 0.103, 0.11, 0.103],
+];
+/** The jersey, pulled over the pads. */
+function shirt(clay: Clay, fine: boolean) {
+  const up = (y: number): Array<[string, number]> => {
+    const a = smooth(1, 1.09, y), b = smooth(1.1, 1.2, y), c = smooth(1.19, 1.29, y);
+    return [["Hips", 1 - a], ["Spine", a * (1 - b)], ["Spine1", b * (1 - c)], ["Spine2", c]];
+  };
+  const last = TRUNK.length - 3, body = rows(TRUNK.slice(0, last), fine ? 30 : 15).concat(TRUNK.slice(last));
+  const first = clay.zone.length;
+  clay.loft(body.map(([y, z, f, w, b]) => ({ at: [0, y, z], r: [f, w, b, w], box: 0.86, zone: ZONE.jersey, bones: up(y) }) as Ring), fine ? 48 : 26, [0, 0, 1], [1, 0, 0], false, (a, ring) => {
+    const y = ring.at[1], front = Math.max(0, Math.cos(a)), back = Math.max(0, -Math.cos(a)), side = Math.sin(a);
+    // Two plates in front with a channel between, two over the shoulder blades, and the cloth hanging in behind the belt.
+    const plate = smooth(1.2, 1.25, y) * smooth(1.45, 1.38, y);
+    return [plate * (0.007 * front * Math.exp(-(((Math.abs(side) - 0.42) / 0.26) ** 2)) - 0.006 * front * Math.exp(-((side / 0.1) ** 2)) + 0.008 * back * Math.exp(-(((Math.abs(side) - 0.45) / 0.26) ** 2)) - 0.005 * back * Math.exp(-((side / 0.12) ** 2))) + 0.006 * Math.exp(-(((y - 1.03) / 0.03) ** 2)) * (0.5 + 0.5 * Math.cos(a * 5 + 1)), 0];
+  });
+  // The neck is cut lower in front.
+  for (let v = first; v < clay.zone.length; v++) { const y = clay.pos[v * 3 + 1], z = clay.pos[v * 3 + 2]; if (y > 1.4 && z > 0) clay.pos[v * 3 + 1] = y - 0.03 * smooth(1.4, 1.465, y) * smooth(0.02, 0.1, z); }
+  for (const s of [1, -1]) {
+    const side = s > 0 ? "Left" : "Right";
+    // The hem turns under and closes on the arm.
+    const cap = rows(SLEEVE, fine ? 16 : 8).concat([[0.401, 0, 0, 0.08, 0.098, 0.104, 0.098], [0.385, 0, 0, 0.07, 0.08, 0.08, 0.08], [0.36, 0, 0, 0.056, 0.06, 0.06, 0.06]]);
+    clay.loft(cap.map(([x, cy, cz, t, f, u, k]) => {
+      const arm = 0.92 * smooth(0.19, 0.345, x), root = smooth(0.25, 0.15, x);
+      return { at: [s * x, ARM + cy, cz], r: [t, f, u, k], box: 0.92, zone: ZONE.jersey, bones: [[`${side}Arm`, arm], [`${side}Shoulder`, (1 - arm) * (1 - root * 0.6)], ["Spine2", (1 - arm) * root * 0.6]] } as Ring;
+    }), fine ? 34 : 18, [0, 1, 0], [0, 0, 1], s < 0, (a, ring) => {
+      const x = Math.abs(ring.at[0]);
+      // Cloth gathers under the arm and flares a little at the hem.
+      return [0.004 * Math.max(0, -Math.cos(a)) * Math.sin(a * 7 + x * 40) * smooth(0.2, 0.3, x) + 0.003 * smooth(0.36, 0.4, x) * Math.sin(a * 4 + 1), 0];
+    });
+  }
+}
+
 export function anatomyOf(names: string[], fine: boolean): THREE.BufferGeometry {
   const clay = new Clay(names);
   const [legN, legS, armN, armS, handS] = fine ? [40, 36, 40, 30, 10] : [20, 18, 20, 14, 6];
+  shirt(clay, fine);
   // Hips and seat, one piece under the shirt.
-  const HIPS = [[1.075, 0, 0.13, 0.206, 0.128], [1.02, 0, 0.125, 0.206, 0.127], [0.965, 0, 0.124, 0.212, 0.14], [0.915, 0, 0.12, 0.214, 0.149], [0.87, 0, 0.104, 0.196, 0.128], [0.838, 0, 0.074, 0.13, 0.08], [0.822, 0, 0.03, 0.05, 0.03]];
-  clay.loft(rows(HIPS, fine ? 18 : 10).map(([y, z, f, w, b]) => ({ at: [0, y, z], r: [f, w, b, w], zone: ZONE.pants, bones: [["Hips", 1]] })), fine ? 40 : 24, [0, 0, 1], [1, 0, 0], true, (a, ring) => {
+  const HIPS = [[0.99, 0, 0.12, 0.19, 0.122], [1.003, 0, 0.147, 0.212, 0.15], [0.998, 0, 0.151, 0.216, 0.155], [0.965, 0, 0.144, 0.216, 0.152], [0.915, 0, 0.12, 0.214, 0.149], [0.87, 0, 0.104, 0.196, 0.128], [0.838, 0, 0.074, 0.13, 0.08], [0.822, 0, 0.03, 0.05, 0.03]];
+  clay.loft(HIPS.slice(0, 2).concat(rows(HIPS.slice(2), fine ? 18 : 10)).map(([y, z, f, w, b]) => ({ at: [0, y, z], r: [f, w, b, w], zone: ZONE.pants, bones: [["Hips", 1]] })), fine ? 40 : 24, [0, 0, 1], [1, 0, 0], true, (a, ring) => {
     // Two halves behind, and a hollow between them.
     const back = Math.cos(a) < 0 ? -Math.cos(a) : 0, split = Math.exp(-((Math.sin(a) / 0.13) ** 2)) * back;
     return [-0.02 * split * smooth(1.01, 0.93, ring.at[1]) + 0.006 * back * (1 - split) * Math.exp(-(((ring.at[1] - 0.93) / 0.05) ** 2)), 0];

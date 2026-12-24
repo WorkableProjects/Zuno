@@ -163,10 +163,9 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   for (let v = 0; v < n; v++) {
     let [x, y, z] = [rest.getX(v), rest.getY(v), rest.getZ(v)];
     if (zones[v] === ZONE.jersey) {
-      // Tucked in at the belt, and squared off over the shoulder pads.
+      // Tucked in at the belt.
       const tuck = smooth(1.09, 0.955, y), s = Math.abs(x);
       if (s < 0.3) { x *= 1 - 0.2 * tuck; z *= 1 - 0.03 * tuck; }
-      y += 0.017 * smooth(0.09, 0.17, s) * smooth(0.345, 0.27, s) * smooth(1.3, 1.4, y);
     }
     morph(shape, pieces[v], x, y, z, q);
     if (gone(v, y)) { q[0] = 0; q[1] = 1.6; q[2] = 0; }
@@ -196,6 +195,23 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   return out;
 }
 
+/**
+ * What a lamp and an even sky leave out. A painted helmet mirrors the sky, the dark of the stands and the bank of lights above
+ * them; cloth has a nap that catches light at the edge; skin lets some of it through, and it comes out red.
+ */
+const SHINE = /* glsl */ `
+{
+  float nv = clamp(dot(normal, normalize(vViewPosition)), 0., 1.), rim = 1. - nv;
+  vec3 room = (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .35) / max(diffuseColor.rgb, vec3(.06));
+  if (vZone > 19.5 && vZone < 20.5) {
+    vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz, r = reflect(-normalize(vViewPosition), normal);
+    float y = dot(r, up), sharp = mix(.05, .3, smoothstep(.24, .6, uGloss));
+    float sky = smoothstep(.1 - sharp, .1 + sharp, y) * (.75 + .25 * y), lamps = smoothstep(.2 - sharp, .24, y) * smoothstep(.42 + sharp, .36, y);
+    outgoingLight += room * (.045 + .95 * pow(rim, 5.)) * (sky + lamps * 1.6 + .12) * mix(1.25, .45, smoothstep(.24, .6, uGloss));
+  } else if (vZone > 20.5) outgoingLight += diffuseColor.rgb * room * pow(rim, 2.5) * .22;
+  else if (vZone < 7.5 && vZone > .5) outgoingLight += diffuseColor.rgb * room * vec3(1.15, .5, .32) * pow(rim, 2.) * .3;
+}
+`;
 const GLOSS = { matte: 0.6, gloss: 0.24, metal: 0.32 } as const;
 const cloth = new Map<string, THREE.MeshStandardMaterial>();
 /** One material a man and a kit. They all share one program, so another man costs a few numbers. */
@@ -217,6 +233,7 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
         .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}\n${wetBody("(vZone > 19.5 && vZone < 20.5 ? 1. : 0.)", "(vZone < 5.5 ? 1. : 0.)", "(vZone > 5.5 && vZone < 10.5 ? .12 : 1.)")}`)
+        .replace("#include <opaque_fragment>", `${SHINE}\n#include <opaque_fragment>`)
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (vZone > 19.5 && vZone < 20.5) metalnessFactor = uMetal;");
     };
     m.customProgramCacheKey = () => "gridiron-uniform";

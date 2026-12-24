@@ -44,6 +44,7 @@ import { StadiumScreen } from "./shell/StadiumEditor";
 import { OwnerOffice } from "./shell/Owner";
 import { GamePlan, Practice, Week } from "./shell/Week";
 import { AutoScreen, StaffNote } from "./shell/AutoScreen";
+import { NoteBar } from "./shell/NoteBar";
 import { RulesScreen } from "./shell/RulesScreen";
 import { GodScreen } from "./shell/GodScreen";
 import "./gridiron.css";
@@ -411,7 +412,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
         <ShellCtx.Provider value={api}>
           <div className="gx-root" style={{ ...teamVars(t), "--team": t.colors[0], "--team-2": t.colors[1] } as React.CSSProperties}>
             {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></Suspense> : (
-              <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
+              <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} /><NoteBar route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {!live && choosing && <Suspense fallback={null}><div className="gx gx-over" data-size={uiSize()}><BroadcastPick {...choosing} onClose={() => setChoosing(null)} onPick={() => { const at = choosing; setChoosing(null); kickoff(at.game, at.side); }} /></div></Suspense>}

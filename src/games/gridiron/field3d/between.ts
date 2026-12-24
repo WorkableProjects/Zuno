@@ -10,7 +10,7 @@ import type { Film } from "./film";
 import { benchAt, Body, CREW, huddleAt, officialAt, waitAt, type Crew, type Spot } from "./life";
 import { FIELD } from "./look";
 import { PlayerView, type TeamLook } from "./playerView";
-import { refereeAct, refereeSpot, RIDE, sceneLength, sceneShot, type SceneCue } from "./scenePlan";
+import { refereeAct, refereeSpot, RIDE, sceneLength, sceneShot, SCUFFLE, type SceneCue } from "./scenePlan";
 import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
 import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
@@ -36,6 +36,10 @@ export class Between {
   private men = new Map<string, Man>();
   private crew: Array<{ body: Body; view: PlayerView }> = [];
   private medics: Array<{ body: Body; view: PlayerView }> = [];
+  /** The two who started it, and the coach who has had enough. */
+  private pair: [Man, Man] | null = null;
+  private coaches = new Map<string, { body: Body; view: PlayerView }>();
+  private coach: { body: Body; view: PlayerView } | null = null;
   private ride: Vehicle | null = null;
   private rideKind = "";
   private scene: SceneCue | null = null;
@@ -256,6 +260,8 @@ export class Between {
       }
       return;
     }
+    if (cue.kind === "scuffle") return this.scuffle(cue);
+    if (cue.kind === "tirade") return this.tirade(cue);
     const m = [...this.men.values()].find((x) => x.index === cue.who);
     if (!m) { this.scene = null; return; }
     this.hurt = m;
@@ -298,13 +304,47 @@ export class Between {
       this.ride.group.visible = true;
     }
   }
+  /** Two men who have had enough of each other, and everybody who comes running. */
+  private scuffle(cue: SceneCue) {
+    const up = [...this.men.values()].filter((m) => m.index >= 0);
+    const first = up.find((m) => m.index === cue.who) ?? up.find((m) => m.index > 0 && m.index < 6) ?? up[0];
+    const foes = up.filter((m) => m.body.side !== first?.body.side), gap = (m: Man) => Math.hypot(m.body.x - first.body.x, m.body.z - first.body.z);
+    const second = foes.sort((a, b) => gap(a) - gap(b))[0];
+    if (!first || !second) { this.scene = null; return; }
+    this.pair = [first, second];
+    this.at = { x: clamp((first.body.x + second.body.x) / 2, 6, FIELD.long - 6), z: clamp((first.body.z + second.body.z) / 2, 5, FIELD.wide - 5) };
+    this.pair.forEach((m, i) => { const s = i ? 1 : -1; m.body.put(this.at.x + s * 0.62, this.at.z, i ? Math.PI : 0, "yell"); });
+    // The rest have seen it start and turn round.
+    let n = 0;
+    for (const m of up) if (m !== first && m !== second) {
+      const { body } = m, a = (n++ / 20) * Math.PI * 2 + body.seed * 0.5, r = 6 + body.seed * 5;
+      body.put(this.at.x + Math.cos(a) * r, clamp(this.at.z - Math.abs(Math.sin(a)) * r, 1, FIELD.wide - 1), a + Math.PI, "hips");
+    }
+  }
+  private tirade(cue: SceneCue) {
+    const side = cue.side ?? 0, color = cue.color ?? "#22262A", out = side === 0 ? 1 : -1;
+    let c = this.coaches.get(color);
+    if (!c) { c = this.person({ ...uni("plain", color, "#1B1E22"), helmet: color }, `coach${color.slice(1)}`, "coach", 3 + this.coaches.size, true); this.coaches.set(color, c); }
+    this.coach = c;
+    c.view.group.visible = true;
+    // Clear of the chains and the markers, which stand level with the ball.
+    const near = this.spot?.x ?? FIELD.midX;
+    this.at = { x: clamp(near + (near > FIELD.midX ? -8 : 8), 20, FIELD.long - 20), z: side === 0 ? -0.5 : FIELD.wide + 0.5 };
+    const face = out * Math.PI / 2;
+    c.body.put(this.at.x + 1.6, this.at.z - out * 0.5, face, "storm");
+    c.body.go({ x: this.at.x + 0.15, z: this.at.z, yaw: face, act: "yell", pace: 2.6 }, 0);
+    const judge = this.officials()[this.crew.length - 1].body;
+    judge.put(this.at.x - 0.1, this.at.z + out * 1.05, -face, "listen");
+  }
   /** Ends the scene. Whoever was carried off does not come back. */
   private end() {
     if (!this.scene) return;
     if (this.hurt) { this.hurt.view.group.visible = this.st < 1; for (const x of this.medics) x.view.group.visible = false; }
     if (this.ride) this.ride.group.visible = false;
+    if (this.coach) this.coach.view.group.visible = false;
     this.scene = null;
     this.hurt = null;
+    this.pair = this.coach = null;
     this.placed = "";
   }
   get playing() {
@@ -370,6 +410,42 @@ export class Between {
       this.crew[0].body.goal.act = refereeAct(scene, this.st);
       return;
     }
+    const past = (at: number) => this.st >= at && this.st - dt < at;
+    if (scene.kind === "tirade" && this.coach) {
+      const { body } = this.coach, judge = this.crew[this.crew.length - 1].body;
+      if (past(2.3)) body.go({ act: "storm" }, 0);
+      if (past(3.7)) { body.go({ act: "yell", x: body.x + 0.3 }, 0); judge.go({ act: "wave" }, 0); }
+      if (past(4.7)) judge.go({ act: "fold" }, 0);
+      if (past(5.4)) body.go({ act: "argue" }, 0);
+      return;
+    }
+    if (scene.kind === "scuffle" && this.pair) {
+      const [a, b] = this.pair.map((m) => m.body), { x, z } = this.at;
+      if (past(SCUFFLE.grab)) for (const m of [a, b]) m.go({ act: "grapple" }, 0);
+      if (this.st > SCUFFLE.grab && this.st < SCUFFLE.apart) {
+        // They turn each other round, half a step at a time.
+        const w = (this.st - SCUFFLE.grab) * 0.5 + Math.sin(this.st * 3) * 0.12, d = 0.36 + 0.02 * Math.sin(this.st * 9);
+        [a, b].forEach((m, i) => { const q = w + (i ? 0 : Math.PI); m.x = m.goal.x = x + Math.cos(q) * d; m.z = m.goal.z = z + Math.sin(q) * d; m.yaw = m.goal.yaw = q + Math.PI; });
+      }
+      if (past(SCUFFLE.crowd)) {
+        const by = [...this.men.values()].filter((m) => m.index >= 0 && !this.pair!.includes(m)).sort((p, q) => Math.hypot(p.body.x - x, p.body.z - z) - Math.hypot(q.body.x - x, q.body.z - z));
+        by.forEach((m, i) => { const q = Math.PI / 2 + 0.85 + (((i * 7) % by.length) / Math.max(1, by.length - 1)) * (Math.PI * 2 - 1.7), r = i < 6 ? 1.75 : 3.1 + (i % 3) * 0.7; m.body.go({ x: x + Math.cos(q) * r, z: z + Math.sin(q) * r, yaw: atan2(-Math.sin(q), -Math.cos(q)), act: i < 6 ? "restrain" : i % 3 ? "argue" : "yell", pace: 6.2 }, m.body.seed * 0.3); });
+        this.crew.forEach((c, i) => { c.body.put(x + (i - 1) * 4.5, z - 5, Math.PI / 2); c.body.go({ x: x + (i - 1) * 1.1, z: z - 0.9, yaw: Math.PI / 2, act: "wave", pace: 6 }, 0.2); });
+      }
+      if (past(SCUFFLE.apart)) {
+        const w = Math.atan2(b.z - z, b.x - x);
+        [a, b].forEach((m, i) => {
+          const q = i ? w : w + Math.PI, [cx, cz] = [Math.cos(q), Math.sin(q)];
+          m.go({ x: x + cx * 2.5, z: z + cz * 2.5, yaw: q + Math.PI, act: "yell", pace: 1.5 }, 0);
+          // His own side has him: one in front with a hand on his chest, one behind with his arms round him.
+          const own = [...this.men.values()].filter((o) => o.index >= 0 && !this.pair!.includes(o) && o.body.side === m.side).sort((p, r) => Math.hypot(p.body.x - m.x, p.body.z - m.z) - Math.hypot(r.body.x - m.x, r.body.z - m.z)).slice(0, 2);
+          own.forEach((o, k) => o.body.go({ x: x + cx * (k ? 3.05 : 1.85), z: z + cz * (k ? 3.05 : 1.85), yaw: k ? q + Math.PI : q, act: "restrain", pace: 3.4 }, 0));
+        });
+        this.crew.forEach((c, i) => c.body.go({ x: x + (i - 1) * 0.8, z: z + (i % 2 ? 0.5 : -0.5), yaw: i ? 0 : Math.PI, act: i ? "wave" : "fold", pace: 4 }, 0));
+      }
+      if (past(6.2)) for (const m of [a, b]) m.go({ act: "hips" }, 0);
+      return;
+    }
     if (scene.ride === "walk" && this.hurt && this.st > RIDE.walk.on) {
       const b = this.hurt.body;
       const near = b.side === 0 ? -1 : 1;
@@ -393,7 +469,7 @@ export class Between {
     this.t += dt;
     const arriving = this.arriving;
     if (arriving) this.left -= dt;
-    else if (!this.scene || this.scene.kind === "flag") {
+    else if (!this.scene || this.scene.kind === "flag" || this.scene.kind === "tirade") {
       // The scorers have their moment first.
       if (this.t > 3.6 && this.t - dt <= 3.6) this.placed = "";
       this.send(spot, offense, hurry);
@@ -402,7 +478,7 @@ export class Between {
     const all = [...this.men.values()].map((m) => m.body);
     const crew = this.officials();
     if (!arriving) for (const { body } of crew) {
-      if (this.scene?.kind === "flag" && body.crew === "ref") continue;
+      if ((this.scene?.kind === "flag" && body.crew === "ref") || (this.scene?.kind === "scuffle") || (this.scene?.kind === "tirade" && body === crew[crew.length - 1].body)) continue;
       const s = this.spot ?? spot;
       if (!s) continue;
       // One of them puts the ball down where the next play starts.
@@ -410,7 +486,7 @@ export class Between {
       if (body.x === 0) { const g = officialAt(s, body.crew!); body.put(g.x, g.z, g.yaw); }
       body.go(down ? { x: spot.x + spot.dir * 0.75, z: spot.z, yaw: spot.dir > 0 ? Math.PI : 0, act: body.there ? "spot" : "stand", pace: 5.5 } : officialAt(s, body.crew!), 0);
     }
-    const everyone = [...all, ...crew.map((c) => c.body), ...(this.hurt ? this.medics.map((m) => m.body) : [])];
+    const everyone = [...all, ...crew.map((c) => c.body), ...(this.hurt ? this.medics.map((m) => m.body) : []), ...(this.coach ? [this.coach.body] : [])];
     for (const m of this.men.values()) {
       m.body.update(dt, everyone);
       if (arriving && m.index >= 0) {
@@ -424,6 +500,7 @@ export class Between {
       this.draw(m, ball);
     }
     for (const c of crew) { c.body.update(dt, everyone); this.draw(c, ball); }
+    if (this.coach) { this.coach.body.update(dt, everyone); this.draw(this.coach, ball); }
     if (this.hurt) for (const m of this.medics) { m.body.update(dt, everyone); this.draw(m, ball); }
     // The ball: with whoever had it, then on the grass for the next snap.
     const log = this.film.log;

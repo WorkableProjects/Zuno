@@ -7,7 +7,11 @@ import type { Act } from "./life";
 export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
-  kind: "injury" | "flag";
+  /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind. */
+  kind: "injury" | "flag" | "scuffle" | "tirade";
+  /** Tirade: whose coach, in his club's color. */
+  side?: 0 | 1;
+  color?: string;
   /** Hurt: which man of the film, and how he leaves. */
   who?: number;
   ride?: Ride;
@@ -20,11 +24,13 @@ export interface SceneCue {
   dir?: 1 | -1;
   words?: number;
 }
-const LENGTH: Record<Ride | "flag", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6 };
+const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6, scuffle: 7.4, tirade: 6.4 };
+/** Seconds: words first, then hands, then everybody else arrives, then they are pulled apart. */
+export const SCUFFLE = { grab: 0.9, crowd: 1.7, apart: 4.2 } as const;
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** Long enough for him to finish: about four and a half words a second, and a beat. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 3.1 + 1.2) : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 3.1 + 1.2) : c.kind === "scuffle" || c.kind === "tirade" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -52,6 +58,17 @@ export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, 
   if (c.kind === "flag") {
     const u = smooth(clamp(t / 6, 0, 1));
     return { eye: V(at.x + mix(0.75, 0.3, u), 1.52, at.z + mix(3.9, 3.2, u) * open), target: V(at.x, 1.4, at.z), fov: 36 };
+  }
+  if (c.kind === "tirade") {
+    // The two of them nose to nose, from the side, creeping in.
+    const u = smooth(clamp(t / LENGTH.tirade, 0, 1)), out = c.side === 1 ? -1 : 1;
+    return { eye: V(at.x + mix(-3.3, -2.5, u) * open, 1.62, at.z + out * mix(1.7, 1.35, u) * open), target: V(at.x, 1.34, at.z + out * 0.42), fov: 38 };
+  }
+  if (c.kind === "scuffle") {
+    const u = t / LENGTH.scuffle, wide = smooth(clamp((t - SCUFFLE.crowd) / 1.4, 0, 1)), a = Math.PI / 2 + mix(-0.5, 0.45, u), far = mix(3.7, 7.2, wide) * open;
+    // Somebody is holding this camera, and he is jogging.
+    const shake = 0.03 * (1 - wide);
+    return { eye: V(at.x + Math.cos(a) * far, mix(1.55, 2.5, wide) + shake * Math.sin(t * 11), at.z + Math.sin(a) * far), target: V(at.x + shake * Math.sin(t * 7), mix(1.25, 1.05, wide), at.z), fov: 40 };
   }
   const r = RIDE[c.ride ?? "walk"];
   const u = smooth(clamp(t / sceneLength(c), 0, 1));

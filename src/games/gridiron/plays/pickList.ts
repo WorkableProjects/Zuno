@@ -63,7 +63,7 @@ export const isOff = (p: PlayDef): p is OffPlayDef => "formation" in p.call;
 export const isRun = (p: OffPlayDef) => p.call.type === "run";
 const TYPE_NAME: Record<string, string> = { run: "Run", short: "Short pass", medium: "Medium pass", deep: "Deep pass", screen: "Screen", playaction: "Play action" };
 
-export type Tab = "suggested" | "club" | "mine" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
+export type Tab = "suggested" | "kicks" | "club" | "mine" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
 /** `club` is the name of the team whose own playbook gets a tab: NFL mode. */
 export function tabsFor(unit: Unit, club?: string): Array<[Tab, string]> {
   const own: Array<[Tab, string]> = club ? [["club", `${club} plays`]] : [];
@@ -184,6 +184,7 @@ export function categoriesOf(p: PlayDef, view: ViewTab, who?: (plan: PlayPlan, i
 }
 
 export function sectionsFor<T extends PlayDef>(tab: Tab, plays: T[], starred: readonly string[], recent: readonly string[], who?: (plan: PlayPlan, i: number) => string | undefined): Section<T>[] {
+  if (tab === "kicks") return [];
   if (tab === "starred") return [{ name: "Favorites", plays: plays.filter((p) => starred.includes(p.id)) }];
   if (tab === "club") return [{ name: "Known for", plays }];
   if (tab === "mine") {

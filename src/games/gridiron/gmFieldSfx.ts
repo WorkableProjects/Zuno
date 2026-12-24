@@ -6,6 +6,7 @@
  *
  * There is no quarterback cadence: synthesized shouts sounded like a machine, so the line is left to the pads.
  */
+import { cadence, grunt, heckler, impact, pick } from "./gmVoices";
 import { clip, type Clip } from "./gmSamples";
 import { noiseSrc } from "./gmSfx";
 import type { PlayScript, PlaySpec } from "./gmTypes";
@@ -13,7 +14,7 @@ import { frameSize, PART_FLOATS, type PlayLog } from "./sim/log/playlog";
 
 export type FieldCue =
   | "snap" | "pads" | "hit" | "turf" | "step" | "handoff" | "throw" | "spiral" | "catch" | "drop" | "tip" | "bounce"
-  | "fumble" | "pile" | "kick" | "doink" | "sideline";
+  | "fumble" | "pile" | "kick" | "doink" | "sideline" | "count" | "grunt";
 export type CrowdCue = "cheer" | "groan" | "gasp" | "boo" | "roar" | "hush" | "swell";
 export type CueName = FieldCue | CrowdCue | "whistle" | "horn";
 export interface Cue {
@@ -59,6 +60,8 @@ export function cuesFor({ script: s, spec, poss, neutral = false, down, log }: P
   const holder = (t: number) => (s.ball[frame(t)] === "held" ? s.carrier[frame(t)] : -1);
   const first = (...kinds: string[]) => s.events.find((e) => kinds.includes(e.kind));
   const snapT = first("snap", "kick")?.t ?? 0;
+  // The quarterback's count, timed so that the last word is the snap.
+  if (!spec.special && snapT > 0.55) add(Math.max(0, snapT - 1.35), "count", 0.7, undefined, Math.min(1.35, snapT));
 
   // On the grass.
   if (log) {
@@ -282,7 +285,7 @@ export class Rack {
     return {
       ac: this.ac,
       out: g,
-      run: (src, from, to) => {
+      run: (src, from, to, skip) => {
         left++;
         this.live.add(src);
         src.onended = () => {
@@ -293,13 +296,13 @@ export class Rack {
           g.disconnect();
           this.voices--;
         };
-        src.start(from);
+        if (skip) (src as AudioBufferSourceNode).start(from, skip); else src.start(from);
         src.stop(to);
       },
     };
   }
   /** A recording, once. False when it has not loaded. */
-  sample(name: Clip, level: number, pan = 0, wait = 0, rate = 1): boolean {
+  sample(name: Clip, level: number, pan = 0, wait = 0, rate = 1, from = 0): boolean {
     const buffer = clip(this.ac, name);
     if (!buffer) return false;
     const v = this.voice(level, pan);
@@ -308,7 +311,7 @@ export class Rack {
     src.playbackRate.value = rate;
     src.connect(v.out);
     const t = this.ac.currentTime + 0.006 + wait;
-    v.run(src, t, t + buffer.duration / rate + 0.02);
+    v.run(src, t, t + Math.max(0.05, buffer.duration - from) / rate + 0.02, from);
     return true;
   }
   stop(at: number) {
@@ -318,7 +321,8 @@ export class Rack {
 export interface Voice {
   ac: BaseAudioContext;
   out: GainNode;
-  run: (src: AudioScheduledSourceNode, from: number, to: number) => void;
+  /** `skip` starts a recording that many seconds in. */
+  run: (src: AudioScheduledSourceNode, from: number, to: number, skip?: number) => void;
 }
 
 const vary = (k: number) => 1 + (Math.random() * 2 - 1) * k;
@@ -442,7 +446,16 @@ export function playCue(rack: Rack, name: FieldCue, power: number, o: { wait?: n
   if (rack.voices >= MAX_VOICES * 1.5 || (rack.voices >= MAX_VOICES && power < 0.7)) return false;
   const p = o.pitch ?? 1;
   const real = RECORDED[name];
-  if (real) return rack.sample(real.clips[Math.floor(Math.random() * real.clips.length)], real.level * (0.3 + 0.7 * power) * (o.near ?? 1), o.pan, o.wait, p * vary(0.1) * (real.rate ?? 1));
+  if (real) {
+    // The recording is one layer. What cracks, creaks and thuds round it is made new each time, so three clips never sound like three clips.
+    const near = o.near ?? 1, blow = name === "hit" || name === "fumble";
+    if (blow || (name === "pads" && power > 0.45)) impact(rack, blow ? power : power * 0.45, o.pan ?? 0, near, o.wait, p);
+    if (blow && Math.random() < 0.25 + 0.5 * power) grunt(rack, power, o.pan ?? 0, near, (o.wait ?? 0) + 0.02, p);
+    if (name === "kick") { const v = rack.voice(0.35 * near, o.pan), t = rack.ac.currentTime + 0.006 + (o.wait ?? 0); thump(v, t, 150 * vary(0.12) * p, 62, 0.13, 0.9); burst(v, t, { f: 1100 * vary(0.2) * p, q: 1.2, peak: 0.4, len: 0.03 }); }
+    return rack.sample(pick(name, real.clips), real.level * (0.3 + 0.7 * power) * near * vary(0.12), o.pan, o.wait, p * vary(blow ? 0.17 : 0.13) * (real.rate ?? 1));
+  }
+  if (name === "count") { cadence(rack, o.near ?? 1, o.pan ?? 0, o.dur ?? 1, o.wait); return true; }
+  if (name === "grunt") { grunt(rack, power, o.pan ?? 0, o.near ?? 1, o.wait, p); return true; }
   const v = rack.voice(0.55 * (LEVEL[name] ?? 0) * (0.35 + 0.65 * power) * (o.near ?? 1), o.pan);
   DESIGNS[name]?.(v, rack.ac.currentTime + 0.006 + (o.wait ?? 0), power, p * vary(0.04), o.dur ?? 1);
   return true;
@@ -457,8 +470,14 @@ const SHOUTS: Record<Exclude<CrowdCue, "hush">, { clips: Clip[]; level: number }
   gasp: { clips: ["gasp"], level: 0.12 },
   boo: { clips: ["boo"], level: 0.13 },
 };
+/** What the other end of the ground is doing meanwhile. */
+const FAR: Record<Exclude<CrowdCue, "hush">, Clip[]> = { cheer: ["cheer2", "cheer", "roar"], roar: ["cheer", "cheer2", "roar"], swell: ["cheer", "cheer2"], groan: ["gasp", "groan"], gasp: ["groan", "gasp"], boo: ["boo", "groan"] };
 export function shout(rack: Rack, name: CrowdCue, power: number, wait = 0) {
   if (name === "hush") return;
   const s = SHOUTS[name];
-  rack.sample(s.clips[Math.floor(Math.random() * s.clips.length)], s.level * (0.35 + 0.65 * power), (Math.random() - 0.5) * 0.4, wait, 0.96 + Math.random() * 0.08);
+  // Two sections of the ground, each on a recording of its own or another part of the same one, a moment and a tone apart.
+  const level = s.level * (0.35 + 0.65 * power), a = pick(name, s.clips), other = pick(`${name} far`, FAR[name]);
+  rack.sample(a, level * (0.75 + 0.35 * Math.random()), -0.1 - Math.random() * 0.4, wait, 0.9 + Math.random() * 0.2, Math.random() * 0.25);
+  rack.sample(other, level * (0.3 + 0.4 * Math.random()), 0.1 + Math.random() * 0.5, wait + 0.06 + Math.random() * 0.22, 0.86 + Math.random() * 0.26, Math.random() * 0.9);
+  if (power > 0.6 && Math.random() < 0.6) heckler(rack, 1.2);
 }

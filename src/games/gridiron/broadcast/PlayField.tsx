@@ -47,6 +47,7 @@ export interface Look3D {
   cheer?: { key: number; level: number };
   news?: News & { key: number };
   tense?: boolean;
+  loud?: string;
 }
 export type PlayFieldProps = FieldViewProps & {
   /** The snap on the field: the one being played, or the last one between plays. */
@@ -116,6 +117,7 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       cheer={look.cheer}
       news={look.news}
       tense={look.tense}
+              loud={look.loud}
       seek={flat.seek}
       cues={cues}
       onTime={(t, len) => {

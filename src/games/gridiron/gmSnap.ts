@@ -52,7 +52,7 @@ export function momentOf(g: GameState, spec: PlaySpec, offense: boolean): Situat
   const lead = g.score[mine] - g.score[1 - mine];
   const toGo = spec.firstDownAt - spec.los;
   return {
-    deep: spec.off?.type === "deep", shortYardage: toGo <= 2, redZone: spec.los >= 80, thirdDown: g.down >= 3, fourthQuarter: g.quarter >= 4, trailing: lead < 0,
+    deep: spec.off?.type === "deep", shortYardage: toGo <= 2, redZone: spec.los >= 80, thirdDown: g.down >= 3, fourthQuarter: g.quarter >= 4, trailing: lead < 0, leading: lead > 0, backedUp: spec.los <= 12, opening: g.quarter === 1, twoMinute: (g.quarter === 2 || g.quarter >= 4) && g.clock <= 120, fourthDown: g.down === 4,
     badWeather: g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind", playAction: spec.off?.type === "playaction",
     // Worked into the body as sustained traits: they only show when the situation comes up.
     pressured: true, clean: true, onTheRun: true, contact: true, openField: true,

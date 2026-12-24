@@ -9,11 +9,10 @@ import { activeTakeover, trackTakeover, type TakeoverState } from "../src/games/
 
 describe("ability list", () => {
   it("has a deep list with unique ids and names, and enough for every position", () => {
-    expect(ABILITY_LIST.length).toBeGreaterThanOrEqual(65);
-    expect(ABILITY_LIST.length).toBeLessThanOrEqual(150);
+    expect(ABILITY_LIST.length).toBeGreaterThan(200);
     for (const pos of POSITIONS) {
-      expect(abilitiesFor(pos, "takeover").length, `${pos} takeovers`).toBe(4);
-      expect(abilitiesFor(pos, "ability").length, `${pos} abilities`).toBeGreaterThanOrEqual(10);
+      expect(abilitiesFor(pos, "takeover").length, `${pos} takeovers`).toBeGreaterThanOrEqual(5);
+      expect(abilitiesFor(pos, "ability").length, `${pos} abilities`).toBeGreaterThanOrEqual(13);
     }
     expect(new Set(ABILITY_LIST.map((a) => a.id)).size).toBe(ABILITY_LIST.length);
     expect(new Set(ABILITY_LIST.map((a) => a.name)).size).toBe(ABILITY_LIST.length);

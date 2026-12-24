@@ -2,6 +2,7 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import { setGame, type GamePatch } from "../gmGodGame";
 import { ovr, shortName } from "../gmPlayers";
 import { bodyOfMan } from "../gmGear";
 import { starOf } from "../gmStars";
@@ -40,13 +41,14 @@ import { buildNextScript } from "../gmPlayScript";
 import type { QbOrders } from "../sim/brain/pocket";
 import { CALLOUT } from "../sim/log/script";
 import { chime, whistle, whoosh } from "../gmSfx";
+import { ranting, scrum } from "../gmTempers";
 import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
-import { REFEREE_SPEAKS, RIDE } from "../field3d/scenePlan";
+import { REFEREE_SPEAKS, RIDE, SCUFFLE } from "../field3d/scenePlan";
 import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
+import { momentOf, temperOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -238,6 +240,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [flagUp, setFlagUp] = useState(false);
   const froze = useRef(false);
   const moment = useRef(0);
+  const tempers = useRef<Tempers>({ fights: 0, rants: 0, last: -99 });
   const pendingRuling = useRef<{ title: string; text: string; side: 0 | 1; rec: PlayRecord | null } | null>(null);
   /** The play on screen has already ended once. Two clocks can report the same whistle. */
   const ended = useRef(false);
@@ -652,7 +655,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
     const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) : null;
     const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2));
-    const items = [...items0, ...(moment ? [moment] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...out.items];
+    // Somebody has had enough. Never on top of an injury.
+    const calm = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim && !fresh.length && to.phase !== "final" && !to.periodOver;
+    const temper = calm ? temperOf(r, v, film(r), tempers.current, Math.abs(to.score[0] - to.score[1]) <= 8 && to.quarter >= 3, r.n + 1, (hashSeed(g.seed, "temper", r.n) % 1000) / 1000, (hashSeed(g.seed, "temper2", r.n) % 1000) / 1000) : null;
+    if (temper && temper.payload.kind === "moment") { const f = temper.payload.scene.kind === "scuffle"; tempers.current = { fights: tempers.current.fights + (f ? 1 : 0), rants: tempers.current.rants + (f ? 0 : 1), last: r.n + 1 }; }
+    const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {
@@ -957,6 +964,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (d.kind === "moment") {
       // He walks out, switches his microphone on, and only then talks.
       if (d.scene.kind === "flag") { const { words } = d; at(1050, micOn); at(REFEREE_SPEAKS * 1000, () => refereeSays(words, g.seed)); }
+      else if (d.scene.kind === "scuffle") { at(100, () => ranting(2, 3.4)); at(SCUFFLE.grab * 1000, scrum); at(SCUFFLE.crowd * 1000, whistle); at(SCUFFLE.apart * 1000, whistle); }
+      else if (d.scene.kind === "tirade") at(500, () => ranting(1, 5));
       else {
         const ride = d.scene.ride ?? "walk";
         const r = RIDE[ride];
@@ -992,6 +1001,20 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     return () => whoosh(0.3);
   }, [autoId]);
 
+  /** God Mode: the game as somebody would rather have it. Only between plays. */
+  const godReady = status === "await" && !sim;
+  const godSet = (x: GamePatch): string | null => {
+    if (!godReady) return "Changes wait until the play is over.";
+    const no = setGame(g, x);
+    if (no) return no;
+    air.clear();
+    setClock(g.rules.playClock);
+    setFourthGo(false);
+    setSeen(seenLive(g));
+    setCaption("God Mode changed the game.");
+    rerender();
+    return null;
+  };
   const callTimeout = () => {
     if (!canTimeout) return;
     if (timeoutLock.current || userSide === null) return;
@@ -1098,6 +1121,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
       covered: theme.tv ? STATIONS[theme.tv].covered : NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
+      loud: status !== "final" && seen.phase === "play" && seen.poss === 1 && seen.down >= 3 && !game.neutral ? `${seen.quarter}-${seen.down}-${seen.ballOn}` : undefined,
       tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),
@@ -1121,7 +1145,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
 
   const stadium = useStadiumSound({
-    weather: g.weather, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
+    weather: g.weather, home, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
     phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
     near: frozenGame ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
     script: field.script, rec: shownRec, log: field.filmed ? field.film!.log : null, live: !replaying && !auto && !reviewing,
@@ -1154,7 +1178,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
     breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
-    callTimeout, canTimeout, timeoutArmed, timeoutWhy,
+    callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,
   };
 }

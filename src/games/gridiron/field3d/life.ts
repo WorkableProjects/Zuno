@@ -11,8 +11,9 @@ import { FIELD, rng } from "./look";
 
 export type Act =
   | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
-  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab";
-export type Crew = "ref" | "umpire" | "judge" | "medic";
+  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab"
+  | "yell" | "grapple" | "restrain" | "argue" | "storm";
+export type Crew = "ref" | "umpire" | "judge" | "medic" | "coach";
 export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
 
 const PI = Math.PI;
@@ -186,6 +187,50 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       set(arm(1, 0.04, -0.12, 0.04), arm(-1, 1.12, 0.12, 1.25));
       turns[P.head] = q3(0, 0.5);
       break;
+    // ----- tempers
+    case "yell": {
+      // Chin out, leaning in, one finger going at the other man and the other arm thrown wide every few words.
+      const beat = Math.sin(t * 7.5 + seed * 5), wide = smooth(clamp(Math.sin(t * 1.9 + seed * 4) * 2, 0, 1));
+      turns[P.pelvis] = q3(0.14 + beat * 0.03);
+      turns[P.chest] = q3(0.16 + beat * 0.05, Math.sin(t * 1.9 + seed * 4) * 0.2);
+      turns[P.head] = q3(-0.12 + beat * 0.08, Math.sin(t * 2.6) * 0.08);
+      set(arm(1, mix(0.95, -0.15, wide), mix(-0.6, -0.3, wide), mix(1.5, 0.45, wide)), arm(-1, 1.22, -1.72 + beat * 0.26, 0.3 + beat * 0.25));
+      turns[P.thighL] = q3(-0.32, 0, 0.1); turns[P.shinL] = q3(0.3); turns[P.thighR] = q3(0.16, 0, -0.1); turns[P.shinR] = q3(0.18);
+      break;
+    }
+    case "grapple": {
+      // Two fists full of jersey, pads down, driving and being driven.
+      const heave = Math.sin(t * 4.6 + seed * 3);
+      legs(0.5, 0.55, 0.2);
+      turns[P.thighR] = q3(0.05 + heave * 0.12, 0, -0.16);
+      turns[P.pelvis] = q3(0.36 + heave * 0.06, heave * 0.1);
+      turns[P.chest] = q3(0.14, heave * 0.22);
+      turns[P.head] = q3(-0.28, -heave * 0.16);
+      set(arm(1, 1.15, -1.32 + heave * 0.12, 0.62 + heave * 0.25), arm(-1, 1.15, -1.22 - heave * 0.12, 0.62 - heave * 0.25));
+      break;
+    }
+    case "restrain":
+      // Arms round a man from behind or a hand flat on his chest, sitting back against him.
+      legs(0.4, 0.5, 0.2);
+      turns[P.pelvis] = q3(0.05 + breath);
+      set(arm(1, 0.95, -1.15, 0.75), arm(-1, 0.95, -1.15, 0.75));
+      break;
+    case "argue": {
+      const u = 0.5 + 0.5 * Math.sin(t * 3.4 + seed * 5);
+      turns[P.chest] = q3(0.05, Math.sin(t * 1.6 + seed) * 0.18);
+      turns[P.head] = q3(-0.08, Math.sin(t * 3) * 0.2);
+      set(arm(1, 0.75, -0.35 - u * 0.3, 1.0 - u * 0.3), arm(-1, 0.75, -0.35 - u * 0.3, 1.0 - u * 0.3));
+      break;
+    }
+    case "storm": {
+      // Both arms up and slammed down again. He cannot believe it.
+      const c = (t * 0.75 + 0.05) % 1, u = smooth(clamp(c < 0.12 ? c / 0.12 : (0.58 - c) / 0.1, 0, 1));
+      turns[P.pelvis] = q3(mix(0.2, -0.1, u));
+      turns[P.chest] = q3(mix(0.16, -0.16, u));
+      turns[P.head] = q3(mix(0.1, -0.35, u));
+      set(arm(1, mix(1.15, -0.95, u), mix(-0.25, -0.35, u), mix(0.55, 0.45, u)), arm(-1, mix(1.15, -0.95, u), mix(-0.25, -0.35, u), mix(0.55, 0.45, u)));
+      break;
+    }
     case "wave": {
       const u = Math.sin(t * 4.5);
       set(arm(1, 0.7 + u * 0.35, -0.95, 0.35), arm(-1, 0.7 + u * 0.35, -0.95, 0.35));
@@ -301,7 +346,7 @@ export class Body {
     if (free) for (const o of others) if (o !== this) {
       const [ox, oz] = [this.x - o.x, this.z - o.z];
       const d = Math.sqrt(ox * ox + oz * oz);
-      if (d < 0.62 && d > 0.001 && !(g.act === "tend" || o.goal.act === "lie" || g.act === "lean" || o.goal.act === "lean")) {
+      if (d < 0.62 && d > 0.001 && !(g.act === "tend" || o.goal.act === "lie" || g.act === "lean" || o.goal.act === "lean" || g.act === "restrain" || o.goal.act === "restrain")) {
         this.x += (ox / d) * (0.62 - d) * Math.min(1, dt * 5);
         this.z += (oz / d) * (0.62 - d) * Math.min(1, dt * 5);
       }
