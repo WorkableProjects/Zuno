@@ -35,7 +35,7 @@ export type OffJob =
    */
   | { do: "route"; release?: "in" | "out"; stem?: "hard" | "easy"; hot?: boolean; chip?: boolean; pts: Pt[]; sit?: boolean; role?: "primary" | "clear" | "checkdown" | "screen"; delay?: number; vs?: { man?: Pt[]; zone?: Pt[] } }
   /** `pass`: protect. `run`: drive the man in the way toward `to`. `pull`/`lead`: go through `to` first, then hit the first man. */
-  | { do: "block"; style: "pass" | "run" | "pull" | "lead" | "screen" | "stalk"; to?: Pt; then?: Pt[] }
+  | { do: "block"; style: "pass" | "run" | "pull" | "lead" | "screen" | "stalk"; to?: Pt; then?: Pt[]; /** Both hands on the back of the man with the ball, and drive. */ shove?: true }
   /** Carry the ball (after an exchange, or from the snap) through these points, then read the defense. */
   | { do: "carry"; pts: Pt[] }
   /** Act: run these points as if carrying or blocking. */

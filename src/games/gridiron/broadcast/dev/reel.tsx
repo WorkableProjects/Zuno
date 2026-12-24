@@ -1,4 +1,5 @@
 /** Dev only: finds a real play of the wanted kind and puts its replay on air. ?reel=td|int|sack|big|any&seed=3&theme=...&at=4.2 */
+import { OFF_CATALOG } from "../../gmPlayCatalog";
 import { useMemo, useState } from "react";
 import type { Root } from "react-dom/client";
 import { trackPlay } from "../../gmTracking";
@@ -25,7 +26,9 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
   let prev: Options["prev"] = null;
   let hit: Snap | null = null;
   for (let i = 0; i < 45 && g.phase !== "final"; i++) {
-    const r = await physicsPlay(g, {}, undefined, { room, week: 3, prev });
+    // ?play=tush-push runs that play whenever there is a snap.
+    const ask = q.get("play") && g.phase === "play" ? OFF_CATALOG.find((p) => p.id === q.get("play")) : undefined;
+    const r = await physicsPlay(g, {}, ask && { id: ask.id, name: ask.name, call: { ...ask.call, side: 1 } } as never, { room, week: 3, prev });
     if (!r?.rec) continue;
     prev = r.script ? { spec: r.rec.spec, script: r.script } : null;
     const o = r.rec.spec.outcome;

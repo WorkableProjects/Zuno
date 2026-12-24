@@ -29,7 +29,7 @@ export const LEAGUE_PLAYS: OptionDef[] = [
     p[0].job = carry(pt(0.3, 0.6), pt(0.4, 3));
     let n = 0;
     for (let i = 6; i < 11; i++) {
-      if (p[i].role === "RB" || p[i].role === "FB") { const s = n++ ? 0.75 : -0.65; p[i].at = pt(s * 1.7, -2.7); p[i].job = lead(pt(s, -0.9), pt(s * 0.6, 2.4)); }
+      if (p[i].role === "RB" || p[i].role === "FB") { const s = n++ ? 0.75 : -0.65; p[i].at = pt(s * 1.7, -2.7); p[i].at = pt(s * 0.62, -2.35); p[i].job = { ...lead(pt(s, -0.9), pt(s * 0.6, 2.4)), shove: true } as OffJob; }
       if (p[i].role === "TE") p[i].job = { do: "block", style: "run", to: pt(p[i].at.x * 0.86, 1.8) };
     }
     return none;

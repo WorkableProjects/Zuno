@@ -919,7 +919,23 @@ export class Football extends Stage {
   }
 
   // ---------- blocking ----------
+  /** Who is pushing the man with the ball this instant, and how hard. */
+  protected behind = new Map<number, { by: PlayerBody; on: PlayerBody; newtons: number; until: number }>();
+  /** Up against the runner's back with both hands, legs going. It is one more man's weight in the pile, and it moves it. */
+  protected push(i: number, me: PlayerBody): Intent {
+    const c = this.carrier >= 0 && this.carrier < 11 ? this.carrier : 0, him = this.players[c];
+    if (him.down || this.whistleAt >= 0) return { vel: [0, 0], arms: "ready" };
+    const side = Math.sign(me.com[2] - him.com[2]) || (i % 2 ? 1 : -1);
+    // Shoulder to shoulder with the other one, right behind him.
+    const at: V3 = [him.com[0] - 0.5, 0, him.com[2] + side * 0.24], gap = xz(at, me.com), d = norm(flat(sub(at, me.com)), [1, 0, 0]);
+    const near = xz(him.com, me.com) < 1.15 && me.com[0] < him.com[0] - 0.12, held = this.t > this.pre && c === this.carrier;
+    if (near && held) this.behind.set(i, { by: me, on: him, newtons: (260 + 340 * me.build.strength) * this.fx(i, "push"), until: this.t + 0.07 });
+    const vel: [number, number] = near ? [Math.max(2.6, him.comVel[0] + 1.5), d[2] * 1.5] : [d[0] * Math.min(me.topSpeed, 2.2 + gap * 5), d[2] * Math.min(me.topSpeed, 2.2 + gap * 5)];
+    const back = (s: 1 | -1): V3 => [him.com[0] - 0.13, him.com[1] - 0.06, him.com[2] + s * 0.13];
+    return near ? { vel, face: atan2(1, 0), crouch: 0.42, arms: "ready", handL: back(-1), handR: back(1), handVel: him.comVel } : { vel, face: atan2(1, 0), crouch: 0.25, arms: "ready" };
+  }
   protected block(i: number, me: PlayerBody, job: Extract<OffJob, { do: "block" }>): Intent {
+    if (job.shove) return this.push(i, me);
     const run = job.style !== "pass" && job.style !== "screen";
     if (job.style === "pull" || job.style === "lead" || job.style === "screen") {
       const wait = job.style === "screen" ? 0.95 : 0;
@@ -2935,6 +2951,10 @@ export class Football extends Stage {
       const c = this.carrier;
       for (const [who, on] of [...this.after]) if (on !== c) this.after.delete(who);
     }
+    // Through the hips, low: a push up high only tips him over.
+    let pushed = 0;
+    for (const { by, on, newtons, until } of this.behind.values()) { if (this.t > until || on.down || by.down) continue; pushed++; this.w.force(on.parts[P.pelvis], [newtons * 0.7, newtons * 0.1, 0]); this.w.force(on.parts[P.chest], [newtons * 0.3, 0, 0]); this.w.force(by.parts[P.pelvis], [-newtons * 0.35, 0, 0]); }
+    if (pushed && !this.events.some((e) => e.kind === "move" && e.move === "tushpush")) this.note("tushpush", this.carrier, undefined, true);
     if (this.shove && this.t < this.shove.until) {
       const { by, on, dir, newtons } = this.shove;
       this.w.force(on.parts[P.chest], scale(dir, newtons));
@@ -3288,7 +3308,7 @@ export class Football extends Stage {
       const held = this.holds.filter((x) => x.on === h).length;
       // Three or more on top of him counts as held too, even while the pile is still leaning.
       const foes = this.players.filter((p) => p.id < 11 !== h.id < 11 && !p.down && xz(p.com, h.com) < 1.15).length;
-      this.stall = (held >= 2 && sp < 1.1) || (foes >= 3 && sp < 2.8) ? this.stall + DT : Math.max(0, this.stall - 2 * DT);
+      this.stall = (held >= 2 && sp < 1.1) || (foes >= 3 && sp < 2.8) ? this.stall + DT * (this.jobs.some((j, k) => k < 11 && j.do === "block" && j.shove && !this.players[k].down) ? 0.85 : 1) : Math.max(0, this.stall - 2 * DT);
       if (this.stall > 0.7) {
         this.finish("tackle", [this.best * dir, b.pos[1], b.pos[2]]);
         return;

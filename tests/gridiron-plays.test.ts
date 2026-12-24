@@ -69,3 +69,15 @@ describe("a full snap", () => {
     expect(a.log.data[0]).toBeCloseTo(x, 3);
   }, 60_000);
 });
+it("on the Tush Push the backs really push, and it is worth having", () => {
+  const push = OFF_CATALOG.find((x) => x.id === "tush-push")!;
+  let made = 0;
+  for (let seed = 1; seed <= 5; seed++) {
+    const plan = buildPlan({ ...push.call, side: 1 });
+    expect(plan.players.filter((m) => m.job.do === "block" && m.job.shove)).toHaveLength(2);
+    const { log, result } = runPlay(J, snap(plan, DEF_CATALOG[seed * 7].call, seed), 0);
+    expect(log.events.some((e) => e.move === "tushpush"), `seed ${seed}`).toBe(true);
+    if (result.outcome.yards >= 1) made++;
+  }
+  expect(made).toBeGreaterThanOrEqual(4);
+}, 60_000);
