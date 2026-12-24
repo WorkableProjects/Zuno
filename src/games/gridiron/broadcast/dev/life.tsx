@@ -7,6 +7,9 @@ import { dayOf } from "../../gmSky";
 import { airOf } from "../../gmSnap";
 import { weatherOn } from "../../field3d/weather";
 import type { SceneCue } from "../../field3d/scenePlan";
+import { bodyOfMan } from "../../gmGear";
+import { defenseUnit, offenseUnit } from "../../sim/fast/lineups";
+import type { UnitCue } from "../../field3d/between";
 import type { Career } from "../../gmTypes";
 import { PlayRoom } from "../../sim/client";
 import { YARD } from "../../sim/physics/units";
@@ -22,7 +25,8 @@ export async function life(root: Root, q: URLSearchParams, c: Career) {
     const s = await physicsPlay(g, {}, undefined, { room, week: 3, prev });
     if (!s?.rec) continue;
     prev = s.script ? { spec: s.rec.spec, script: s.script } : null;
-    if (!s.film || s.rec.spec.special || (list.length === 0 && i < Number(q.get("skip") ?? 2))) continue;
+    if (!s.film || (s.rec.spec.special && !(q.has("kicks") && !list.length)) || (list.length === 1 && q.has("kicks") && s.rec.spec.offTeam === list[0].s.rec!.spec.offTeam && s.rec.spec.special) || (!q.has("kicks") && list.length === 0 && i < Number(q.get("skip") ?? 2))) continue;
+    if (q.has("kicks") && !list.length && !s.rec.spec.special) continue;
     const p = s.rec.spec;
     const x = (yd: number) => (p.dir > 0 ? 10 + yd : 110 - yd) * YARD;
     list.push({ s, off: p.offTeam === home.id ? 0 : 1, spot: { losX: x(p.los), firstX: x(p.firstDownAt), dir: p.dir, ballZ: (p.dir > 0 ? p.ballY! : 160 / 3 - p.ballY!) * YARD, down: s.rec.down, dist: s.rec.dist, playClock: null } });
@@ -32,12 +36,19 @@ export async function life(root: Root, q: URLSearchParams, c: Career) {
   function Page() {
     const [n, set] = useState(0);
     const [ended, end] = useState(false);
+    const [introOn, setIntro] = useState(true);
     const [scene, cue] = useState<SceneCue | null>(null);
     const it = list[n];
     const spot = useMemo(() => (ended ? list[n + 1] : list[n]).spot, [n, ended]);
-    Object.assign(window, { __next: () => { set((v) => v + 1); end(false); cue(null); }, __scene: (s: SceneCue | null) => cue(s), __ended: ended, __n: n });
+    Object.assign(window, { __next: () => { set((v) => v + 1); end(false); cue(null); }, __scene: (s: SceneCue | null) => cue(s), __ended: ended, __intro: (v: boolean) => setIntro(v), __n: n });
+    const after = list[n + 1];
+    const unit = useMemo<UnitCue | null>(() => {
+      if (!ended || !after || (!it.s.rec!.spec.special && after.off === it.off)) return null;
+      const men = [...offenseUnit(g, after.off, "11").players, ...defenseUnit(g, after.off === 0 ? 1 : 0, "Base").players];
+      return { key: `${n}`, offense: after.off, men: men.map((p) => ({ ...bodyOfMan(p) })) };
+    }, [ended, n]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
-      <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended, covered: 100, minutes: 20, alive: true, scene }}
+      <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended, covered: 100, minutes: 20, alive: true, scene, unit, intro: !!unit && introOn, hurry: q.has("hurry") }}
         onLost={() => console.error("lost")} script={it.s.script} teams={{ left: home, right: away }} offColors={home.colors} defColors={away.colors} losX={50} firstX={60} speed={1} paused={false} mode="broadcast" overlays={{ routes: true, coverage: false, blocks: false, names: false }} onEnd={() => end(true)} label="" /></div></div></div></div>
     );
   }

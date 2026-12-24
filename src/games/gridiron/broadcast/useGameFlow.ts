@@ -2,10 +2,14 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
-import { shortName } from "../gmPlayers";
+import { ovr, shortName } from "../gmPlayers";
+import { bodyOfMan } from "../gmGear";
+import { starOf } from "../gmStars";
+import { defenseUnit, offenseUnit } from "../sim/fast/lineups";
+import type { UnitCue } from "../field3d/between";
 import { taleOf } from "../gmPersona";
 import type { PlayPlan } from "../sim/plan/types";
-import type { Pace } from "../sim/brain/coach";
+import { paceFor, situationOf, type Pace } from "../sim/brain/coach";
 import type { News } from "../field3d/sideline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportEvent } from "../../../lib/achievements";
@@ -40,7 +44,7 @@ import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -506,6 +510,26 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setAnnounce("Second half starting.");
   };
 
+  // An offense that is about to run its first real play of a possession. Kicks never get this, and neither does a drive under way.
+  const lastRec = lastScript.current?.r;
+  const unitDue = animDone && !sim && seen.phase === "play" && !seen.periodOver && !!lastRec && (!!lastRec.spec.special || lastRec.poss !== seen.poss) ? `${lastRec.n}:${seen.poss}` : null;
+  const shownUnits = useRef(new Set<string>());
+  const unit = useMemo<UnitCue | null>(() => {
+    if (!unitDue || !live) return null;
+    const o = seenRef.current.poss;
+    const men = [...offenseUnit(g, o, "11").players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
+    return men.length < 22 ? null : { key: unitDue, offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
+  }, [unitDue, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The graphic that goes with it: each offense once a half. */
+  const introFor = () => {
+    const at = seenRef.current;
+    const key = `${at.poss}:${at.quarter <= 2 ? 1 : at.quarter <= 4 ? 2 : at.quarter}`;
+    if (!unitDue || settings.level !== "full" || settings.quick || speed >= 4 || shownUnits.current.has(key)) return null;
+    shownUnits.current.add(key);
+    const u = offenseUnit(g, at.poss, "11");
+    return unitIntro(show, at.poss, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: ovr(p) })), at);
+  };
+
   // Drive the game: decide what happens when idle.
   useEffect(() => {
     if (status !== "idle" || replaying || halftimeOpen || tossOpen || sim) return;
@@ -550,6 +574,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const due = nextPeriod(g);
     if (due > period.current) {
       startBreak(due);
+      return;
+    }
+    const intro = introFor();
+    if (intro) {
+      whoosh();
+      put([intro]);
       return;
     }
     const d = nextDecision(g);
@@ -1030,6 +1060,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     [losYd, firstYd, way, downSeen, distSeen, ballSpot, status, clockOn, clock, seen.ballOn, spec],
   );
 
+  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.kind === "unit";
+  // No huddle, by your order or because the clock says so.
+  const hurrying = seen.phase === "play" && !unitDue && (seen.poss === userSide && !staffCalls ? tempo === "hurry" : paceFor(situationOf({ ...g, quarter: seen.quarter, clock: seen.clock, down: seen.down, dist: seen.dist, ballOn: seen.ballOn, poss: seen.poss, score: seen.score } as GameState)) === "hurry");
+
   const onAir = live && air.active && isSegment(air.active.payload) ? air.active : null;
   const show3 = useMemo(() => (onAir ? cueFor(onAir.payload as Segment, game.round, onAir.id, onAir.ms) : null), [onAir?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1044,6 +1078,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       tracking: settings.tracking && (replaying || !!auto),
       alive: live && !replaying && !auto && !reviewing,
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
+      // The men wait on the sideline until the broadcast has caught up, so that their walk is seen.
+      unit: air.holding && !(onUnit) ? null : unit,
+      intro: onUnit,
+      hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
       covered: NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,

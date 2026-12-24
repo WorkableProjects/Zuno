@@ -4,9 +4,9 @@
  * jolting when he is hit. It reads the recording and changes nothing in it. Every man has habits of his own, and every play
  * varies them a little, but the same moment of the same film always looks the same.
  */
-import { add, clamp, cross, dot, mix, norm, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
+import { add, clamp, cross, dot, lerp3, mix, norm, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../sim/log/playlog";
-import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { armFrames, CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
 import { arm, PARENT } from "./ceremonyPlan";
 import { rng } from "./look";
 
@@ -15,6 +15,16 @@ const Y: V3 = [0, 1, 0];
 const bump = (t: number, a: number, b: number, c: number, d: number) => (t <= a || t >= d ? 0 : t < b ? smooth((t - a) / (b - a)) : t > c ? 1 - smooth((t - c) / (d - c)) : 1);
 
 interface Habit { lean: number; twist: number; sink: number; loose: number; air: number; load: number; follow: number; tilt: number; bounce: number }
+/** Where a quarterback keeps the ball, in the frame of his chest: by the throwing shoulder, off his pads, nose up. A right-hander's. */
+const HOLD: V3 = [-0.13, 0.01, 0.31];
+const NOSE = norm([-0.3, 0.86, 0.36]);
+const HOLD_TURN: Quat = (() => { const c = cross([1, 0, 0], NOSE); return qNorm([c[0], c[1], c[2], 1 + NOSE[0]]); })();
+/** Palms: the throwing hand behind the ball and the other one on the front of it. */
+const PALMS: Record<1 | -1, V3> = { [-1]: [-0.075, -0.025, -0.045], 1: [0.075, -0.01, 0.03] };
+const PAIR = Array.from({ length: PART_COUNT }, (_, p) => (p === P.armL ? P.armR : p === P.armR ? P.armL : p === P.foreL ? P.foreR : p === P.foreR ? P.foreL : p === P.thighL ? P.thighR : p === P.thighR ? P.thighL : p === P.shinL ? P.shinR : p === P.shinR ? P.shinL : p === P.footL ? P.footR : p === P.footR ? P.footL : p));
+const flip = (v: V3): V3 => [-v[0], v[1], v[2]];
+const flipTurn = (q: Quat): Quat => [q[0], -q[1], -q[2], q[3]];
+
 interface Moment { t: number; kind: string; at: number; value: number; other: number }
 
 export class Styles {
@@ -27,7 +37,7 @@ export class Styles {
   /** How far the ball is carried along with the hand that holds it. */
   readonly shift: { at: V3; turn: Quat; from: V3 } = { at: [0, 0, 0], turn: [0, 0, 0, 1], from: [0, 0, 0] };
 
-  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[]) {
+  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[], /** The first man is a quarterback, and this is his hand. */ private readonly passer: { left: boolean } | null = null) {
     let h = 11;
     for (let i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
     this.size = frameSize(log.players.length);
@@ -45,6 +55,56 @@ export class Styles {
       if (e.kind === "contact") put(e.by, e, e.who ?? -1);
     }
     this.rel = log.events.find((e) => e.kind === "snap" || e.kind === "kick")?.t ?? 0;
+    if (passer) this.pocket();
+  }
+  /** When he has the ball in his own hands with a throw or a handoff still to come: from, to. */
+  private readonly keeps: Array<[number, number]> = [];
+  /** Where the ball was drawn when it left his hand, against where the film has it. */
+  private readonly leaves: Array<{ t: number; off: V3 }> = [];
+  private pocket() {
+    const { log, size } = this;
+    let from = -1;
+    for (let f = 0; f <= log.frames; f++) {
+      const has = f < log.frames && log.holder[f] === 0;
+      if (has && from < 0) from = f;
+      if (has || from < 0) continue;
+      const to = (f - 1) / log.hz;
+      this.keeps.push([from / log.hz, to]);
+      from = -1;
+      if (!this.passer!.left || f >= log.frames) continue;
+      const o = (f - 1) * size;
+      this.apply(log.data.slice(o, o + PART_COUNT * PART_FLOATS), 0, to, true);
+      this.leaves.push({ t: to, off: sub(this.shift.at, this.shift.from) });
+    }
+  }
+  /** A left-hander's ball leaves from the other side of him. It is back on the film's own line in a moment. */
+  drift(t: number): V3 | null {
+    for (const { t: at, off } of this.leaves) if (t >= at && t < at + 0.4) return scale(off, 1 - smooth((t - at) / 0.4));
+    return null;
+  }
+  private ballAt(t: number): { at: V3; turn: Quat } {
+    const { log, size } = this;
+    const f = clamp(t * log.hz, 0, log.frames - 1);
+    const a = Math.floor(f), b = Math.min(log.frames - 1, a + 1), u = f - a;
+    const [o, q] = [(a + 1) * size - PART_FLOATS, (b + 1) * size - PART_FLOATS];
+    const d = log.data;
+    return { at: [0, 1, 2].map((c) => mix(d[o + c], d[q + c], u)) as V3, turn: qSlerp([d[o + 3], d[o + 4], d[o + 5], d[o + 6]], [d[q + 3], d[q + 4], d[q + 5], d[q + 6]], u) };
+  }
+  /** How much of the two-handed hold is on: gathered after the snap, gone before the arm goes back or the ball is handed over. */
+  private holdOn(t: number, speed: number, stands: number): number {
+    const k = this.keeps.find(([a, b]) => t >= a && t <= b);
+    if (!k) return 0;
+    let w = smooth((t - k[0]) / 0.26) * stands * (1 - smooth((speed - 4.6) / 1.4));
+    for (const e of this.lives[0]) {
+      const u = t - e.t;
+      if (e.kind === "throw" || e.kind === "pitch") w *= u < 0 ? 1 - smooth((u + 0.52) / 0.16) : 1;
+      else if (e.kind === "pumpfake") w *= 1 - bump(u, -0.12, 0.02, 0.3, 0.52);
+      else if (e.kind === "fake" || e.kind === "extend") w *= 1 - bump(u, -0.5, -0.3, 0.15, 0.4);
+    }
+    // Reaching it out to somebody else, or on his way down with it.
+    const end = this.log.events.find((e) => (e.kind === "handoff" || e.kind === "sack" || e.kind === "fumble") && e.t >= k[0] && e.t <= k[1] + 0.2);
+    if (end) w *= 1 - smooth((t - end.t + 0.5) / 0.2);
+    return w;
   }
 
   private place(i: number, t: number): V3 {
@@ -138,6 +198,10 @@ export class Styles {
     if (follow) { pitch += follow * 0.46 * h.follow; roll += follow * h.tilt * 0.6; yaw += follow * 0.55 * h.follow; sink += follow * 0.03; head += follow * 0.12; }
     if (still) { const q = 1 - still; pitch *= q; roll *= q; yaw *= q; }
 
+    // Side-on in the pocket, the front shoulder toward the field.
+    const hold = this.passer && i === 0 && holds ? this.holdOn(t, speed, stands) : 0;
+    yaw -= hold * 0.4;
+
     const pieces: Array<[number, Quat]> = [];
     const about = (axis: V3, angle: number): Quat => qAxis(axis, angle);
     const lean = (share: number, twist: number): Quat => qMul(about(Y, yaw * twist), qMul(about(r, pitch * share + dot(jolt, f) * share), about(f, -roll * share - dot(jolt, r) * share)));
@@ -181,6 +245,36 @@ export class Styles {
       rot[p] = qNorm(to);
       const hinge = add(pos[q], qRot(rot[q], joint.get(p)!));
       pos[p] = add(hinge, qRot(rot[p], scale(sub(CENTRE[p], PIVOT[p]), k)));
+    }
+    let ball: { at: V3; turn: Quat } | null = null;
+    let was: { at: V3; turn: Quat } | null = null;
+    if (before) {
+      was = { at: before.at, turn: before.turn };
+      if (this.passer && i === 0) {
+        was = this.ballAt(t);
+        // With the arm that carries it, as the film has it, and then up into both hands.
+        const turned = qNorm(qMul(rot[P.foreR], qInv(before.turn)));
+        ball = { at: add(pos[P.foreR], qRot(turned, sub(was.at, before.at))), turn: qMul(turned, was.turn) };
+        if (hold > 0.001) {
+          const pat = 0.012 * Math.sin(t * 7.1 + h.bounce);
+          const spot = add(HOLD, [0, pat + 0.02 * (h.air - 0.5), 0]);
+          const chest = rot[P.chest];
+          const at = add(pos[P.chest], qRot(chest, scale(spot, k)));
+          const turn = qMul(chest, HOLD_TURN);
+          ball = { at: lerp3(ball.at, at, hold), turn: qSlerp(ball.turn, turn, hold) };
+          for (const [s, ua, fa] of [[1, P.armL, P.foreL], [-1, P.armR, P.foreR]] as const) {
+            const shoulder = add(pos[P.chest], qRot(chest, scale(sub(PIVOT[ua], CENTRE[P.chest]), k)));
+            const palm = scale(sub(add(spot, PALMS[s]), sub(PIVOT[ua], CENTRE[P.chest])), k);
+            const { mid, end } = twoBone([0, 0, 0], palm, 0.255 * k, 0.278 * k, [0.55 * s, -0.85, -0.25]);
+            const [a, b] = armFrames(s, norm(mid), norm(sub(end, mid)));
+            rot[ua] = qNorm(qSlerp(rot[ua], qMul(chest, a), hold));
+            rot[fa] = qNorm(qSlerp(rot[fa], qMul(chest, b), hold));
+            pos[ua] = add(shoulder, qRot(rot[ua], scale(sub(CENTRE[ua], PIVOT[ua]), k)));
+            const elbow = add(shoulder, qRot(rot[ua], scale(sub(PIVOT[fa], PIVOT[ua]), k)));
+            pos[fa] = add(elbow, qRot(rot[fa], scale(sub(CENTRE[fa], PIVOT[fa]), k)));
+          }
+        }
+      }
     }
 
     // Legs: the hips sank but the feet stay where the film has them. In the air they are his own.
@@ -226,12 +320,31 @@ export class Styles {
       }
     }
 
+    // A left-hander is the same man in a mirror: everything but his hips changes sides.
+    const mirror = this.passer?.left && i === 0;
+    const hips = pos[P.pelvis], way = rot[P.pelvis], back = qInv(way);
+    const over = (at: V3): V3 => add(hips, qRot(way, flip(qRot(back, sub(at, hips)))));
+    const turnOver = (q: Quat): Quat => qNorm(qMul(way, flipTurn(qMul(back, q))));
+    if (mirror && ball) {
+      const since = this.keeps.find(([a, b]) => t >= a && t <= b)?.[0] ?? t;
+      const w = smooth((t - since) / 0.14);
+      ball = { at: lerp3(ball.at, over(ball.at), w), turn: qSlerp(ball.turn, turnOver(ball.turn), w) };
+    }
     for (let p = 0; p < PART_COUNT; p++) {
       const o = p * PART_FLOATS;
-      for (let c = 0; c < 3; c++) d[o + c] = pos[p][c];
-      for (let c = 0; c < 4; c++) d[o + 3 + c] = rot[p][c];
+      const from = mirror ? PAIR[p] : p;
+      const at = mirror ? over(pos[from]) : pos[from];
+      const turn = mirror ? turnOver(rot[from]) : rot[from];
+      for (let c = 0; c < 3; c++) d[o + c] = at[c];
+      for (let c = 0; c < 4; c++) d[o + 3 + c] = turn[c];
     }
     if (!before) return false;
+    if (ball && was) {
+      this.shift.from = was.at;
+      this.shift.at = ball.at;
+      this.shift.turn = qNorm(qMul(ball.turn, qInv(was.turn)));
+      return true;
+    }
     this.shift.from = before.at;
     this.shift.at = pos[P.foreR];
     this.shift.turn = qNorm(qMul(rot[P.foreR], qInv(before.turn)));

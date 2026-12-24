@@ -42,6 +42,7 @@ import { watch } from "./watch";
 import { wardrobe } from "./wardrobe";
 import { reel } from "./reel";
 import { life } from "./life";
+import { bugs } from "./bugs";
 
 function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   const [n, set] = useState(0);
@@ -52,6 +53,7 @@ const q = new URLSearchParams(location.search);
 const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno");
 const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
 if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
+if (q.has("lefty")) for (const p of Object.values(career.players)) if (p.pos === "QB") p.gear = { ...p.gear, throws: "left" };
 const root = createRoot(document.getElementById("root")!);
 declare global {
   interface Window {
@@ -73,6 +75,8 @@ if (q.has("wardrobe")) {
   void life(root, q, career);
 } else if (q.has("reel")) {
   void reel(root, q, career);
+} else if (q.has("bugs")) {
+  root.render(bugs(career, getTheme((q.get("theme") ?? "regular") as ThemeId), q));
 } else if (q.has("gear")) {
   // One player's gear: ?gear=<index on the roster>
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];

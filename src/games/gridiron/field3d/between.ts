@@ -15,10 +15,14 @@ import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
 import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
 
-interface Man { body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number }
+interface Man { body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
+/** The two elevens for a new possession, the offense first. `intro` while the broadcast presents them. */
+export interface UnitCue { key: string; offense: 0 | 1; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
 const SIZE = PART_COUNT * 7;
 /** Seconds to line up: long enough to see them run, short enough to keep the game moving. */
-const LEAST = 1.7, MOST = 3.5;
+const LEAST = 1.7;
+/** As fast as anybody runs to the line, metres a second, and how long past the plan the film waits for the last man. */
+const HURRY = 8.4, GRACE = 2.5;
 
 const uni = (body: string, top: string, legs: string): Pick<TeamLook, "uni" | "kit" | "colors" | "jersey" | "pants" | "stripe" | "number"> => {
   const kit = { jersey: [top, top, "#121416"], number: "#121416", edge: "#121416", pants: [legs, "#121416", "#121416"], socks: "#121416" };
@@ -45,6 +49,8 @@ export class Between {
   private long = 0;
   private spot: Spot | null = null;
   private placed = "";
+  /** Where everybody stood for the last snap, against the ball: how they line up again when there is no huddle. */
+  private form: Array<{ x: number; z: number; yaw: number }> | null = null;
   /** Who is up and about: false while the film plays. */
   active = false;
 
@@ -72,12 +78,19 @@ export class Between {
   after(film: Film, views: PlayerView[], keys: string[], ks: number[], instant: boolean) {
     this.film = film;
     this.active = true;
-    this.left = 0;
+    this.fresh = false;
+    this.left = this.long = 0;
     this.t = 0;
     this.placed = "";
     const size = frameSize(film.log.players.length);
     const end = (film.log.frames - 1) * size;
     this.men.clear();
+    // The shape they came out in last time, seen from the ball.
+    const b0 = size - 7, d0 = film.log.data;
+    this.form = film.kick ? null : film.log.players.map((_, i) => {
+      const o = i * SIZE;
+      return { x: (d0[o] - d0[b0]) * film.dir, z: (d0[o + 2] - d0[b0 + 2]) * film.dir, yaw: (film.sides[film.log.players[i].team] === film.sides[0]) === film.dir > 0 ? 0 : Math.PI };
+    });
     views.forEach((view, i) => {
       const body = new Body(keys[i], film.sides[film.log.players[i].team], ks[i]);
       body.from(film.log.data, end + i * SIZE);
@@ -86,16 +99,17 @@ export class Between {
     if (instant) this.t = 99;
   }
   /** Tells everybody where to go for the next snap, once, and again when that changes. */
-  private send(spot: Spot | null, offense: 0 | 1) {
-    const id = `${spot?.x.toFixed(1)},${spot?.z.toFixed(1)},${spot?.dir},${offense}`;
+  private send(spot: Spot | null, offense: 0 | 1, hurry: boolean) {
+    const id = `${spot?.x.toFixed(1)},${spot?.z.toFixed(1)},${spot?.dir},${offense},${hurry}`;
     if (id === this.placed) return;
     this.placed = id;
     this.spot = spot;
-    const scorer = this.film!.log.events.find((e) => e.kind === "touchdown")?.who;
+    const scorer = this.fresh ? undefined : this.film!.log.events.find((e) => e.kind === "touchdown")?.who;
     const hero = scorer === undefined ? null : [...this.men.values()].find((m) => m.index === scorer) ?? null;
     let n = 0;
     for (const m of this.men.values()) {
       const { body } = m;
+      if (m.index < 0) { body.go(benchAt(body.side, body.x, body.seed)); continue; }
       const had = m.index < 11 ? 0 : 1;
       const stays = spot && (body.side === offense) === (had === 0);
       if (hero && this.t < 1 && body.side === hero.body.side) {
@@ -103,19 +117,74 @@ export class Between {
         const [hx, hz] = [clamp(hero.body.x, 4, FIELD.long - 4), clamp(hero.body.z, 3, FIELD.wide - 3)];
         body.go(m === hero ? { x: hx, z: hz, act: "cheer", pace: 2 } : { x: hx + Math.cos(a) * (1.25 + (n % 3) * 0.45), z: hz + Math.sin(a) * (1.25 + (n % 3) * 0.45), yaw: a + Math.PI, act: n % 3 ? "cheer" : "clap", pace: 7 });
       } else if (!stays) body.go(benchAt(body.side, body.x, body.seed));
-      else if (had === 0) body.go(huddleAt(spot, m.index));
+      else if (hurry && this.form) {
+        // No huddle: straight to the ball, at a run, and down where he lines up.
+        const f = this.form[m.index];
+        const wait = body.wait * 0.4;
+        body.rise = Math.min(body.rise, 0.6);
+        body.go({ x: spot.x + f.x * spot.dir, z: clamp(spot.z + f.z * spot.dir, 1, FIELD.wide - 1), yaw: f.yaw + (spot.dir === this.film!.dir ? 0 : Math.PI), act: had === 0 && m.index > 0 && m.index < 6 ? "knees" : "stand", pace: HURRY }, wait);
+      } else if (had === 0) body.go(huddleAt(spot, m.index));
       else body.go(waitAt(spot, m.index - 11, body.seed));
       if (this.t > 50) body.put(body.goal.x, body.goal.z, body.goal.yaw, body.goal.act);
     }
   }
 
-  /** The next play is known: they break the huddle and run to where its film starts. Returns how long that takes. */
-  arrive(film: Film, views: PlayerView[], keys: string[], ks: number[]): number {
+  private fresh = false;
+  /** An offense comes up: both elevens jog on from their own sidelines, the offense to its huddle. The others walk off. */
+  bring(cue: UnitCue, spot: Spot, views: PlayerView[], keys: string[], ks: number[]) {
+    this.end();
+    const now = new Map<string, Man>();
+    views.forEach((view, i) => {
+      const side: 0 | 1 = i < 11 ? cue.offense : cue.offense === 0 ? 1 : 0;
+      const old = this.men.get(keys[i]);
+      const body = old?.body ?? new Body(keys[i], side, ks[i]);
+      const goal = i < 11 ? huddleAt(spot, i) : waitAt(spot, i - 11, body.seed);
+      if (!old) {
+        // Out of the bench in a loose bunch, the first of them already running.
+        const out = side === 0 ? -1 : FIELD.wide + 1;
+        const row = i % 11;
+        body.put(clamp(mix(goal.x, spot.x, 0.6) + ((row % 4) - 1.5) * 1.5 + (body.seed - 0.5), 6, FIELD.long - 6), out + (side === 0 ? -1 : 1) * (Math.floor(row / 4) * 1.4 + body.seed), side === 0 ? Math.PI / 2 : -Math.PI / 2);
+        body.speed = 3;
+        view.group.visible = true;
+      }
+      const far = Math.hypot(goal.x - body.x, goal.z - body.z);
+      body.go({ ...goal, pace: clamp(far / (3.3 + body.seed * 0.7), 3, 7.6) }, old ? body.wait : (i % 11) * 0.05);
+      now.set(keys[i], { body, view, index: i });
+    });
+    for (const [k, m] of this.men) if (!now.has(k)) { m.index = -1; m.body.go(benchAt(m.body.side, m.body.x, m.body.seed)); now.set(k, m); }
+    this.men = now;
+    this.form = null;
+    this.fresh = true;
+    this.active = true;
+    this.t = Math.max(this.t, 4);
+    this.spot = spot;
+    this.placed = `${spot.x.toFixed(1)},${spot.z.toFixed(1)},${spot.dir},${cue.offense},false`;
+  }
+  /** The offense coming on, seen from the far side of its huddle with the bench behind it. */
+  introShot(aspect: number): Shot | null {
+    const { spot } = this;
+    const men = [...this.men.values()].filter((m) => m.index >= 0 && m.index < 11);
+    if (!spot || men.length < 11) return null;
+    const from = men[0].body.side === 0 ? 1 : -1;
+    const [hx, hz] = [spot.x - spot.dir * 7.2 * YARD, spot.z];
+    const mean = men.reduce((n, m) => n + m.body.z, 0) / 11;
+    const near = clamp(Math.abs(mean - hz) / 20, 0, 1);
+    const wide = clamp(1.6 / aspect, 1, 1.8);
+    return { eye: [hx - spot.dir * mix(4.4, 2.2, near) * wide, mix(2.5, 2, near), clamp(hz + from * 8.6 * wide, -5, FIELD.wide + 5)], target: [hx + spot.dir * 0.4, mix(0.72, 1, near), mix(hz, mean, mix(0.55, 0.9, near))], fov: mix(40, 21, near) };
+  }
+
+  /**
+   * The next play is known: they break the huddle, or run up from wherever they are, to where its film starts. Nobody is ever
+   * moved there: the film waits for the last man. A new man takes the place of the one he comes in for. Kicking teams are
+   * simply out there, the way a broadcast cuts to them. Returns about how long it takes.
+   */
+  arrive(film: Film, views: PlayerView[], keys: string[], ks: number[], kick: boolean): number {
     const size = frameSize(film.log.players.length);
     const old = this.men;
     const now = new Map<string, Man>();
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     this.end();
+    const leaving = [...old].filter(([k, m]) => !keys.includes(k) && m.index >= 0 && !m.body.held);
     let most = 0;
     views.forEach((view, i) => {
       const o = i * SIZE;
@@ -123,31 +192,40 @@ export class Between {
       const [x, z] = [d[o], d[o + 2]];
       const q = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]];
       const yaw = atan2(1 - 2 * (q[0] * q[0] + q[1] * q[1]), 2 * (q[0] * q[2] + q[3] * q[1]));
-      const seen = this.active ? old.get(keys[i]) : undefined;
+      const seen = this.active && !kick ? old.get(keys[i]) : undefined;
       const body = seen?.body ?? new Body(keys[i], film.sides[film.log.players[i].team], ks[i]);
-      if (!seen) {
-        // A fresh man comes on from his own sideline, already running. When nobody was up yet, they break the huddle.
-        const from = this.active ? benchAt(body.side, x, body.seed) : { ...(i < 11 ? huddleAt : waitAt)({ x: x0 * YARD, z: d2(d, size), dir: film.dir }, i % 11, body.seed) };
-        const reach = Math.min(1, 21 / Math.max(1, Math.hypot(from.x - x, from.z - z)));
-        body.put(mix(x, from.x, reach), mix(z, from.z, reach), atan2(z - from.z, x - from.x));
-        body.speed = 4;
+      if (kick) body.put(x, z, yaw);
+      else if (!seen) {
+        const at = leaving.findIndex(([, m]) => m.body.side === body.side && m.index < 11 === i < 11);
+        const from = at >= 0 ? leaving.splice(at, 1)[0][1].body : (i < 11 ? huddleAt : waitAt)({ x: x0 * YARD, z: d2(d, size), dir: film.dir }, i % 11, body.seed);
+        body.put(from.x, from.z, from.yaw);
+        if (from instanceof Body) body.speed = from.speed;
       }
       body.film = { data: d, at: 0 };
-      body.go({ x, z, yaw, act: "stand" }, seen ? 0.1 + body.seed * 0.35 : 0);
-      body.rise = Math.min(body.rise, 0.5);
-      most = Math.max(most, Math.hypot(body.x - x, body.z - z) / 7.4 + body.wait + body.rise);
-      now.set(keys[i], { body, view, index: i });
+      body.go({ x, z, yaw, act: "stand" }, seen ? Math.min(body.wait, 0.3) + body.seed * 0.2 : 0);
+      body.rise = Math.min(body.rise, 0.7);
+      most = Math.max(most, Math.hypot(body.x - x, body.z - z) / HURRY + body.wait + body.rise);
+      now.set(keys[i], { body, view, index: i, set: 0 });
     });
-    this.long = this.left = clamp(most + 0.9, LEAST, MOST);
+    this.long = this.left = kick ? 0.7 : Math.max(LEAST, most + 1.5);
     for (const { body } of now.values()) {
       const far = Math.hypot(body.x - body.goal.x, body.z - body.goal.z);
-      body.goal.pace = clamp(far / Math.max(0.6, this.long - 0.95 - body.wait - body.rise), 2.2, 9);
+      // Everybody has room to spare but the man with the furthest to go.
+      body.goal.pace = clamp(far / Math.max(0.6, this.long - 1.4 - body.wait - body.rise), 2.4, HURRY + 0.4);
     }
-    // Men whose work is done walk off.
-    for (const [k, m] of old) if (!now.has(k) && this.active) { m.index = -1; m.body.go(benchAt(m.body.side, m.body.x, m.body.seed), 0); m.view.group.visible = true; now.set(k, m); }
+    // Men whose work is done are out of the picture, or on their way off.
+    for (const [k, m] of old) if (!now.has(k) && this.active) {
+      const off = kick || !leaving.some(([x]) => x === k) && m.index >= 0;
+      m.index = -1;
+      if (off) { m.view.group.visible = false; continue; }
+      m.body.go(benchAt(m.body.side, m.body.x, m.body.seed), 0);
+      m.view.group.visible = true;
+      now.set(k, m);
+    }
     this.men = now;
     this.film = film;
     this.active = true;
+    this.fresh = false;
     this.t = 0;
     this.spot = { x: x0 * YARD, z: d2(film.log.data, size), dir: film.dir };
     for (const { body } of this.officials()) {
@@ -158,7 +236,7 @@ export class Between {
     return this.long;
   }
   get arriving() {
-    return this.left > 0;
+    return this.long > 0;
   }
 
   play(cue: SceneCue | null) {
@@ -309,16 +387,16 @@ export class Between {
   }
 
   /** One frame between plays. */
-  update(dt: number, spot: Spot | null, offense: 0 | 1, ball: THREE.Object3D) {
+  update(dt: number, spot: Spot | null, offense: 0 | 1, ball: THREE.Object3D, hurry = false) {
     if (!this.active || !this.film) return;
     this.group.visible = true;
     this.t += dt;
-    const arriving = this.left > 0;
-    if (arriving) this.left = Math.max(0, this.left - dt);
+    const arriving = this.arriving;
+    if (arriving) this.left -= dt;
     else if (!this.scene || this.scene.kind === "flag") {
       // The scorers have their moment first.
       if (this.t > 3.6 && this.t - dt <= 3.6) this.placed = "";
-      this.send(spot, offense);
+      this.send(spot, offense, hurry);
     }
     this.direct(dt);
     const all = [...this.men.values()].map((m) => m.body);
@@ -333,10 +411,16 @@ export class Between {
       body.go(down ? { x: spot.x + spot.dir * 0.75, z: spot.z, yaw: spot.dir > 0 ? Math.PI : 0, act: body.there ? "spot" : "stand", pace: 5.5 } : officialAt(s, body.crew!), 0);
     }
     const everyone = [...all, ...crew.map((c) => c.body), ...(this.hurt ? this.medics.map((m) => m.body) : [])];
-    const u = arriving ? smooth(clamp((0.55 - this.left) / 0.5, 0, 1)) : 0;
     for (const m of this.men.values()) {
       m.body.update(dt, everyone);
-      if (arriving && m.index >= 0) m.body.settle(u, m.index * SIZE);
+      if (arriving && m.index >= 0) {
+        // Into his stance once he is there, and not before. A man who cannot get there is helped at the very end.
+        const { body } = m;
+        const near = Math.hypot(body.x - body.goal.x, body.z - body.goal.z);
+        if ((near < 0.3 && body.speed < 1.1 && !body.rise) || this.left < -GRACE) m.set = Math.min(1, (m.set ?? 0) + dt / 0.45);
+        body.settle(smooth(m.set ?? 0), m.index * SIZE);
+      }
+      if (m.index < 0 && m.body.there) m.view.group.visible = false;
       this.draw(m, ball);
     }
     for (const c of crew) { c.body.update(dt, everyone); this.draw(c, ball); }
@@ -352,7 +436,7 @@ export class Between {
       ball.visible = !!spot && this.t > 3.1 && this.scene?.kind !== "injury";
       if (spot) { ball.position.set(spot.x, 0.1, spot.z); ball.quaternion.setFromAxisAngle(UP, 0); }
     }
-    if (arriving && this.left <= 0) this.ready();
+    if (arriving && this.left <= this.long - 0.3 && [...this.men.values()].every((m) => m.index < 0 || (m.set ?? 0) >= 1)) this.ready();
   }
   private draw(m: { body: Body; view: PlayerView }, ball: THREE.Object3D) {
     const { out } = m.body;
@@ -363,6 +447,8 @@ export class Between {
   }
   /** Everybody is set: the film takes over. */
   private ready() {
+    this.left = 0;
+    this.long = 0;
     for (const [k, m] of this.men) if (m.index < 0) { m.view.group.visible = false; this.men.delete(k); }
     this.active = false;
   }
@@ -400,7 +486,7 @@ export class Between {
   stop() {
     this.end();
     this.active = false;
-    this.left = 0;
+    this.left = this.long = 0;
     for (const m of this.men.values()) if (m.index < 0) m.view.group.visible = false;
     this.men.clear();
   }

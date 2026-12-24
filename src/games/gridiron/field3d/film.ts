@@ -12,7 +12,7 @@ import type { Wear } from "../gmGear";
 import { AbilityMarks } from "./abilityMarks";
 import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
-import { Between } from "./between";
+import { Between, type UnitCue } from "./between";
 import { scaleOf } from "../sim/physics/body";
 import { Styles } from "./style";
 import { TrackLines } from "./tracking";
@@ -36,6 +36,8 @@ export interface Film {
   sides: [0 | 1, 0 | 1];
   /** Last names for the tracking tags, in the order of the log. */
   names?: string[];
+  /** A kick, or a fake one: another unit altogether. */
+  kick?: boolean;
 }
 export type FilmCamera = "behind" | "sideline" | "all22" | "orbit" | "replay" | "kickoff" | "show";
 export interface CameraState {
@@ -102,38 +104,47 @@ export class FilmPlayer {
     this.sizes = film.log.players.map((p) => scaleOf({ heightIn: p.heightIn, weightLb: p.weightLb, speed: 0, strength: 0, agility: 0 }));
     const taken = new Map<string, number>();
     this.views = film.log.players.map((info, i) => {
-      const wear = film.people?.[i];
-      const side = film.sides[info.team];
-      const id = `${side}-${info.num}-${info.heightIn}-${info.weightLb}-${wear?.key ?? ""}`;
-      const n = taken.get(id) ?? 0;
-      taken.set(id, n + 1);
-      const key = `${id}-${n}`;
+      const [v, key] = this.viewOf(info, film.sides[info.team], film.people?.[i], taken);
       this.names.push(key);
-      let v = this.pool.get(key);
-      if (!v) {
-        v = new PlayerView(this.model, info, this.looks[side], this.keys[side], wear);
-        this.pool.set(key, v);
-        this.stage.add(v.group);
-      }
-      v.group.visible = true;
       return v;
     });
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
-    this.styles = new Styles(film.log, film.key, this.sizes);
-    const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes) : 0;
+    this.styles = new Styles(film.log, film.key, this.sizes, film.people?.[0]?.passer ? { left: film.people[0].gear.throws === "left" } : null);
+    const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes, !!film.kick) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);
     return wait;
+  }
+  /** One man as he is drawn, made the first time he plays. */
+  private viewOf(info: { num: number; heightIn: number; weightLb: number }, side: 0 | 1, wear: Wear | undefined, taken: Map<string, number>): [PlayerView, string] {
+    const id = `${side}-${info.num}-${info.heightIn}-${info.weightLb}-${wear?.key ?? ""}`;
+    const n = taken.get(id) ?? 0;
+    taken.set(id, n + 1);
+    const key = `${id}-${n}`;
+    let v = this.pool.get(key);
+    if (!v) {
+      v = new PlayerView(this.model, { ...info, team: side }, this.looks[side], this.keys[side], wear);
+      this.pool.set(key, v);
+      this.stage.add(v.group);
+    }
+    v.group.visible = true;
+    return [v, key];
+  }
+  /** A new offense, and the defense it will see, come on for their first snap. */
+  bring(cue: UnitCue, spot: Parameters<Between["bring"]>[1]) {
+    const taken = new Map<string, number>();
+    const all = cue.men.map((m, i) => this.viewOf(m, i < 11 ? cue.offense : cue.offense === 0 ? 1 : 0, m.wear, taken));
+    this.life.bring(cue, spot, all.map(([v]) => v), all.map(([, k]) => k), cue.men.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })));
   }
   /** The play is over and they are getting up. `instant` when it was over long ago. */
   over(instant: boolean) {
     if (this.film && !this.life.active) this.life.after(this.film, this.views, this.names, this.sizes, instant);
   }
   /** One frame of the time between plays. */
-  between(dt: number, spot: Parameters<Between["update"]>[1], offense: 0 | 1) {
-    this.life.update(dt, spot, offense, this.ball);
+  between(dt: number, spot: Parameters<Between["update"]>[1], offense: 0 | 1, hurry = false) {
+    this.life.update(dt, spot, offense, this.ball, hurry);
     // Marks and routes belong to the first frame of the film they are lining up for.
     if (this.film) this.lines.fade(this.life.arriving ? 1 : 0);
     this.abilities.group.visible = false;
@@ -186,6 +197,8 @@ export class FilmPlayer {
       this.ball.position.sub(this.v.set(from[0], from[1], from[2])).applyQuaternion(this.carried).add(this.v.set(at[0], at[1], at[2]));
       this.ball.quaternion.premultiply(this.carried);
     }
+    const off = along ? null : this.styles!.drift(t);
+    if (off) this.ball.position.add(this.v.set(off[0], off[1], off[2]));
     this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, film.dir, performance.now() / 1000);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }

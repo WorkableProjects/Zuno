@@ -10,6 +10,7 @@ import type { OffCall, PlayScript, PlaySpec } from "./gmTypes";
 import type { TakeoverEvent } from "./sim/abilities/takeover";
 import type { PlayRoom } from "./sim/client";
 import { toScript } from "./sim/log/script";
+import { setStance } from "./sim/log/playlog";
 import type { PlayPlan } from "./sim/plan/types";
 import type { Played } from "./sim/play/run";
 import { starOf } from "./gmStars";
@@ -135,11 +136,12 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   const x = end === null ? (dir > 0 ? 10 + (rec.after?.ballOn ?? 50) : 110 - (rec.after?.ballOn ?? 50)) : dir > 0 ? 10 + end : 110 - end;
   const sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
   const plan: PlayPlan = snap.plan;
+  setStance(played.log);
   // A league that does not call it does not see it either.
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
   return {
     rec, played, heat: dead ? [] : warm(g, rec, played),
-    film: { people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, names: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => g.players[p.id]?.last ?? p.name), plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    film: { kick: !!(rec.spec.special || rec.spec.fake), people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, names: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => g.players[p.id]?.last ?? p.name), plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

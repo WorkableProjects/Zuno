@@ -43,7 +43,7 @@ export interface Show {
   coach: 0 | 1 | null;
 }
 
-export type Lane = "show" | "card" | "replay" | "moment";
+export type Lane = "show" | "card" | "replay" | "moment" | "unit";
 interface Base {
   /** The one sentence a screen reader gets. */
   say: string;
@@ -91,6 +91,8 @@ export type Segment =
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
+  /** An offense comes on for the first time in a half: who they are, where they line up. */
+  | (Base & { kind: "unit"; lane: "unit"; side: 0 | 1; title: string; note: string; rows: UnitRow[] })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
   | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
@@ -106,7 +108,7 @@ export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "l
 const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
+  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
@@ -191,6 +193,14 @@ function lineup(s: Show, side: 0 | 1): SegmentOf<"lineup"> {
   const star: PlayerRef = { id: p.id, name: `${p.first} ${p.last}`, pos: p.pos, num: p.num, side, line: `Rated ${best.rating}` };
   const oc = s.c.userTeam === t.id && s.coach === side ? s.c.coachName : "";
   return { kind: "lineup", lane: "show", side, offense, defense, star, coach: oc, say: `${t.city} ${t.name} starting lineup. ${offense[0]?.name ?? ""} at quarterback.` };
+}
+
+/** "Here is the offense": shown once a half for each side, when it is about to run a real play. */
+export function unitIntro(s: Show, side: 0 | 1, rows: UnitRow[], at: Seen): NewItem<OnAir> {
+  const t = s.teams[side];
+  const need = at.score[side] - at.score[side === 0 ? 1 : 0];
+  const note = `${t.offScheme}, starting at ${spotText(s.teams, side, at.ballOn)}${at.quarter >= 3 && need < 0 ? `, down ${-need}` : ""}`;
+  return item({ kind: "unit", lane: "unit", side, title: `${t.city} offense`, note, rows, say: `The ${t.name} offense. ${rows[0]?.name ?? ""} at quarterback.` }, 5200);
 }
 
 function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {

@@ -64,7 +64,7 @@ export function GearTab({ p, canEdit }: { p: Player; canEdit: boolean }) {
       <Slab className="gx-gear-right">
         <div className="gx-gear-tabs" role="tablist" aria-label="Gear">{SHELVES.map((s, i) => <button key={s.name} type="button" role="tab" id={`gear-${i}`} aria-controls="gear-panel" aria-selected={shelf === i} tabIndex={shelf === i ? 0 : -1} onClick={() => setShelf(i)} onKeyDown={(e) => { const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); const n = (i + by + SHELVES.length) % SHELVES.length; setShelf(n); document.getElementById(`gear-${n}`)?.focus(); }}>{s.name}</button>)}</div>
         <div id="gear-panel" role="tabpanel" aria-labelledby={`gear-${shelf}`} className="gx-gear-list">
-          {SHELVES[shelf].pieces.filter((x) => NEEDS[x.key]?.(gear) !== false).map((x) => {
+          {SHELVES[shelf].pieces.filter((x) => NEEDS[x.key]?.(gear) !== false && (x.key !== "throws" || p.pos === "QB")).map((x) => {
             const v = gear[x.key];
             const mine = p.gear?.[x.key] !== undefined;
             const isColor = x.options === (COLORS as readonly string[]);

@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import type { UnitCue } from "./between";
 import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
 import type { PlayScript } from "../gmTypes";
@@ -41,6 +42,12 @@ export interface Field3DProps {
   waiting?: boolean;
   /** The live game: between plays the men get up, huddle and line up. Off for replays, reviews and reduced motion. */
   alive?: boolean;
+  /** A possession that is about to start: its two elevens come on. */
+  unit?: UnitCue | null;
+  /** The broadcast is presenting that offense. */
+  intro?: boolean;
+  /** No huddle: they go straight to the line. */
+  hurry?: boolean;
   /** Somebody is hurt, or the referee is talking. */
   scene?: SceneCue | null;
   /** Holiday or championship paint. */
@@ -101,6 +108,7 @@ export function Field3D(p: Field3DProps) {
   const [ready, setReady] = useState(false);
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false, /** It ended before this film came back on screen. */ stale: false });
+  const brought = useRef("");
   /** Where the ball was snapped, x in metres. */
   const snapX = useRef(0);
 
@@ -214,11 +222,12 @@ export function Field3D(p: Field3DProps) {
       }
       if (r.ended) {
         f.over(r.stale);
+        if (q.unit && spot && brought.current !== q.unit.key) { brought.current = q.unit.key; f.bring(q.unit, spot); }
         f.life.play(q.scene ?? null);
-        f.between(step, spot, q.offense);
+        f.between(step, spot, q.offense, q.hurry);
         s.live((i) => f.where(i), 22, step);
         s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, false);
-        const shot = f.life.shot(s.aspect) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
+        const shot = f.life.shot(s.aspect) ?? (q.intro ? f.life.introShot(s.aspect) : null) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
         if (shot) s.render(shot, step);
         return;
       }
