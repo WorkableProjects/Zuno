@@ -19,9 +19,11 @@ const q = new URLSearchParams(location.search);
 const want = q.get("round") ?? "WC", who = q.get("who") ?? "alive";
 const c = newCareer({ seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14) } });
 // ?god=1: the first week, with God Mode on.
+const early = q.has("god") || q.has("week");
 if (q.has("god")) c.god = { ...(c.god ?? {}), on: true } as typeof c.god;
-while (!q.has("god") && c.phase === "regular" || (!q.has("god") && c.phase === "playoffs" && eventOf(c) !== want)) advance(c);
-const b = bracketOf(c)!, left = b ? teamsLeft(c, b) : [], all = c.teams.map((t) => t.id);
+for (let i = 1; i < Number(q.get("week") ?? 1); i++) advance(c);
+while (!early && c.phase === "regular" || (!early && c.phase === "playoffs" && eventOf(c) !== want)) advance(c);
+const b = early ? null! : bracketOf(c)!, left = b ? teamsLeft(c, b) : [], all = c.teams.map((t) => t.id);
 const picks: Record<string, () => number | undefined> = {
   alive: () => left.find((id) => c.schedule.some((g) => g.week === c.week && g.round && !g.result && (g.home === id || g.away === id))) ?? left[0],
   bowl: () => left[0],
@@ -32,6 +34,7 @@ const picks: Record<string, () => number | undefined> = {
 };
 const pick = b ? picks[who]?.() : undefined;
 if (pick !== undefined) c.userTeam = pick;
+if (q.has("camp")) c.phase = "camp";
 if (q.has("done")) simWeek(c, true);
 await saveCareer(c);
 createRoot(document.getElementById("root")!).render(<GridironPlay file={blankGridironFile()} onExit={() => undefined} />);

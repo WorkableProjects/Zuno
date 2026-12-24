@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawFrame, duration, frameAt, hitTest, holdAfter, paintField, targetCamera, type Camera, type CameraMode, type FieldTeams } from "./fieldRender";
 import type { PlayScript } from "./gmTypes";
+import { rateAt, type Pace } from "./gmTracking";
 
 export interface FieldViewProps {
   script: PlayScript | null;
@@ -10,6 +11,8 @@ export interface FieldViewProps {
   losX: number | null;
   firstX: number | null;
   speed: number;
+  /** Speed by the part of the play, for replays. Takes the place of `speed`. */
+  pace?: Pace[];
   paused: boolean;
   mode: CameraMode;
   overlays: { routes: boolean; coverage: boolean; blocks: boolean; names: boolean };
@@ -86,7 +89,7 @@ export function FieldView(p: FieldViewProps) {
       if (s) {
         const len = duration(s);
         if (!q.paused && !ended.current) {
-          t.current = Math.min(len, t.current + dt * q.speed);
+          t.current = Math.min(len, t.current + dt * (q.pace ? rateAt(q.pace, t.current) : q.speed));
           s.events.forEach((e, i) => {
             if (!fired.current.has(i) && e.t <= t.current) {
               fired.current.add(i);

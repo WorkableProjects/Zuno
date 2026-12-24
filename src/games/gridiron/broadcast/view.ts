@@ -17,6 +17,7 @@ export interface View {
   seed: number;
   /** The side that kicked off to start the game. */
   openingKick: 0 | 1;
+  toss?: GameState["toss"];
   team: [TeamGameStats, TeamGameStats];
   stats: Record<number, StatLine>;
   plays: PlayRecord[];
@@ -50,6 +51,7 @@ export function snapView(g: GameState): View {
     neutral: g.neutral,
     seed: g.seed,
     openingKick: g.openingKick,
+    toss: g.toss,
     team: [{ ...g.team[0] }, { ...g.team[1] }],
     stats: Object.fromEntries(Object.entries(g.stats).map(([k, v]) => [k, { ...v }])) as Record<number, StatLine>,
     plays: g.plays.slice(),

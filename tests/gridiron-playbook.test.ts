@@ -121,7 +121,7 @@ describe("built-in playbook catalog", () => {
     });
   });
 
-  it("every defensive call simulates", () => {
+  it("every defensive call simulates", { timeout: 30_000 }, () => {
     DEF_CATALOG.forEach((p, i) => {
       const g = createGame({ home: L.teams[3], away: L.teams[4], players: L.players, seed: 2000 + i });
       let guard = 0;

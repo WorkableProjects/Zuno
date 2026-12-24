@@ -38,6 +38,8 @@ import { breakingStory } from "./shell/selectors";
 import { Shell, type SaveView } from "./shell/Shell";
 import { teamVars } from "./shell/theme";
 import { Trades } from "./shell/Trades";
+import { CampBattles } from "./shell/Camp";
+import { OwnerOffice } from "./shell/Owner";
 import { GamePlan, Practice, Week } from "./shell/Week";
 import { AutoScreen, StaffNote } from "./shell/AutoScreen";
 import { RulesScreen } from "./shell/RulesScreen";
@@ -380,6 +382,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "records": return <Records />;
       case "recap": return <SeasonRecap year={Number(arg) || undefined} />;
       case "coach": return <Office />;
+      case "owner": return <OwnerOffice />;
+      case "camp": return <CampBattles />;
       case "staff": return <StaffRoom />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
       case "auto": return <AutoScreen />;

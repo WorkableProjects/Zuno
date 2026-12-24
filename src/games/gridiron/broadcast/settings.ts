@@ -1,5 +1,5 @@
 /** Broadcast settings, kept on this device. */
-import { THEME_IDS, type ThemeSetting } from "./themes";
+import { NETWORK_IDS, type NetworkSetting } from "./networks/networks";
 
 export type Level = "full" | "short" | "off";
 export interface BroadcastSettings {
@@ -7,7 +7,8 @@ export interface BroadcastSettings {
   level: Level;
   /** Keep the camera on the field: no replays or cards that hold up the next call. */
   quick: boolean;
-  theme: ThemeSetting;
+  /** Which network has the game. Its seasonal dress is not a choice. */
+  network: NetworkSetting;
   /** How the field is drawn. */
   field: "3d" | "2d";
   camera: "behind" | "sideline" | "all22";
@@ -18,9 +19,11 @@ export interface BroadcastSettings {
   callFlags: boolean;
   /** Rings and badges for players with abilities. */
   stars: boolean;
+  /** Speed trails, tags and measured numbers on replays. */
+  tracking: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, theme: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -28,7 +31,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
     return {
       level: v?.level === "short" || v?.level === "off" ? v.level : "full",
       quick: v?.quick === true,
-      theme: v?.theme && (THEME_IDS as string[]).includes(v.theme) ? v.theme : "auto",
+      network: v?.network && (NETWORK_IDS as string[]).includes(v.network) ? v.network : "auto",
       field: v?.field === "2d" ? "2d" : "3d",
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
       zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
@@ -36,6 +39,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       callKicks: v?.callKicks !== false,
       callFlags: v?.callFlags !== false,
       stars: v?.stars !== false,
+      tracking: v?.tracking !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -3,6 +3,7 @@ import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
 import type { PlayScript } from "../gmTypes";
 import type { PlayLogEvent } from "../sim/log/playlog";
+import { rateAt, type Pace } from "../gmTracking";
 import { YARD } from "../sim/physics/units";
 import { sidelineNews, type News } from "./sideline";
 import { FilmPlayer, loadModels, type Film, type FilmCamera } from "./film";
@@ -17,6 +18,7 @@ import type { Situation } from "./turf";
 import { settle, type Weather } from "./weather";
 import { bowlArt, Ceremony } from "./ceremony";
 import type { ShowCue, ShowRound } from "./ceremonyPlan";
+import type { SceneCue } from "./scenePlan";
 
 export interface Field3DProps {
   film: Film | null;
@@ -26,6 +28,10 @@ export interface Field3DProps {
   timeOfDay: TimeOfDay;
   quality: Quality | "auto";
   speed: number;
+  /** Speed by the part of the play, for replays. Takes the place of `speed`. */
+  pace?: Pace[];
+  /** Field tracking drawn over the play. */
+  tracking?: boolean;
   paused: boolean;
   camera: FilmCamera;
   preset?: Preset;
@@ -33,6 +39,10 @@ export interface Field3DProps {
   hold?: boolean;
   /** Waiting on a call: the camera walks up to the next snap. */
   waiting?: boolean;
+  /** The live game: between plays the men get up, huddle and line up. Off for replays, reviews and reduced motion. */
+  alive?: boolean;
+  /** Somebody is hurt, or the referee is talking. */
+  scene?: SceneCue | null;
   /** Holiday or championship paint. */
   paint?: { ornament: Ornament; colour: string };
   /** What the ground is dressed for, and the ceremony on the field right now. */
@@ -90,7 +100,7 @@ export function Field3D(p: Field3DProps) {
   const ceremony = useRef<Ceremony | null>(null);
   const [ready, setReady] = useState(false);
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
-  const run = useRef({ t: 0, fired: 0, cued: 0, ended: false });
+  const run = useRef({ t: 0, fired: 0, cued: 0, ended: false, /** It ended before this film came back on screen. */ stale: false });
   /** Where the ball was snapped, x in metres. */
   const snapX = useRef(0);
 
@@ -121,8 +131,10 @@ export function Field3D(p: Field3DProps) {
     }, () => !gone && props.current.onLost?.(run.current.t));
     let last = performance.now();
     s.renderer.setAnimationLoop((now) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
+      // A replay is timed with the words over it, so a slow device drops pictures rather than falling behind.
+      const dt = Math.min(props.current.pace ? 0.6 : 0.1, (now - last) / 1000);
       last = now;
+      if (import.meta.env.DEV && "__still" in window) return;
       try {
         frame(dt);
       } catch (e) {
@@ -132,6 +144,8 @@ export function Field3D(p: Field3DProps) {
         props.current.onLost?.(run.current.t);
       }
     });
+    // For the screenshot page: stops time and draws exactly one moment.
+    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = () => undefined; for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0) });
     return () => {
       gone = true;
       s.renderer.setAnimationLoop(null);
@@ -185,10 +199,34 @@ export function Field3D(p: Field3DProps) {
     }
     ceremony.current?.idle(q.paused ? 0 : dt);
     const r = run.current;
+    if (f?.film && q.alive) {
+      const h = s.canvas.clientHeight || 1;
+      const bottom = (q.covered ?? 0) / h;
+      const spot = q.situation ? { x: q.situation.losX, z: q.situation.ballZ, dir: q.situation.dir } : null;
+      const step = q.paused ? 0 : dt * Math.max(1, q.speed);
+      if (f.life.arriving) {
+        // They run to their spots; the film starts when everybody is set.
+        f.between(step, spot, q.offense);
+        const shot = f.shot({ kind: q.camera, preset: q.preset, bottom });
+        s.live((i) => f.where(i), 22, step);
+        if (shot) s.render(shot, step);
+        return;
+      }
+      if (r.ended) {
+        f.over(r.stale);
+        f.life.play(q.scene ?? null);
+        f.between(step, spot, q.offense);
+        s.live((i) => f.where(i), 22, step);
+        s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, false);
+        const shot = f.life.shot(s.aspect) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
+        if (shot) s.render(shot, step);
+        return;
+      }
+    } else if (f) f.life.hide();
     if (f?.film) {
       if (!q.paused && !r.ended) {
         const before = r.t;
-        r.t = Math.min(f.length, r.t + dt * q.speed);
+        r.t = Math.min(f.length, r.t + dt * (q.pace ? rateAt(q.pace, r.t) : q.speed));
         const ev = f.film.log.events;
         while (r.fired < ev.length && ev[r.fired].t <= r.t) {
           const e = ev[r.fired++];
@@ -202,7 +240,7 @@ export function Field3D(p: Field3DProps) {
           q.onEvent?.(e);
         }
         const cues = q.cues ?? [];
-        while (r.cued < cues.length && cues[r.cued].t <= r.t) q.onCue?.(cues[r.cued++]);
+        while (r.cued < cues.length && cues[r.cued].t <= r.t) { const cue = cues[r.cued++]; q.onCue?.(cue); }
         if (Math.floor(before * 10) !== Math.floor(r.t * 10)) q.onTime?.(r.t, f.length);
         if (r.t >= f.length) {
           r.ended = true;
@@ -210,6 +248,7 @@ export function Field3D(p: Field3DProps) {
         }
       }
       f.pose(r.t);
+      if (q.alive) f.officials(q.paused ? 0 : dt * q.speed);
       s.live((i) => f.where(i), 22, q.paused || r.ended ? 0 : dt);
       s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, !r.ended && r.fired > 0);
       const h = s.canvas.clientHeight || 1;
@@ -217,7 +256,10 @@ export function Field3D(p: Field3DProps) {
       // Between plays the camera has already walked up to the next snap.
       const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
       const shot = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
-      if (shot) s.render(shot, q.paused ? 0 : dt);
+      f.tracking(!!q.tracking, shot?.fov);
+      const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;
+      if (from) s.render(from(f.where((window as unknown as { __who: number }).__who))!, 0);
+      else if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
     }
     // Before the first play: a slow look around the ground.
@@ -227,19 +269,20 @@ export function Field3D(p: Field3DProps) {
 
   // Between plays the last one is over, even when it was skipped halfway: it must not play on under the next call.
   useEffect(() => {
-    if (p.hold && player.current?.film) run.current = { t: player.current.length, fired: 1e9, cued: 1e9, ended: true };
+    if (p.hold && player.current?.film && !run.current.ended) run.current = { t: player.current.length, fired: 1e9, cued: 1e9, ended: true, stale: true };
   }, [p.hold]);
   useEffect(() => {
     if (!ready || !p.film) return;
-    player.current?.load(p.film, p.routes);
-    run.current = p.hold ? { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true } : { t: 0, fired: 0, cued: 0, ended: false };
+    player.current?.load(p.film, p.routes, !!p.alive && !p.hold);
+    run.current = p.hold ? { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true, stale: true } : { t: 0, fired: 0, cued: 0, ended: false, stale: false };
     orbit.current = { yaw: 0, pitch: 0, zoom: 1 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.film, ready]);
   useEffect(() => {
     if (!p.seek) return;
     const ev = player.current?.film?.log.events ?? [];
-    run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, cued: (props.current.cues ?? []).filter((e) => e.t < p.seek!.t).length, ended: false };
+    run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, cued: (props.current.cues ?? []).filter((e) => e.t < p.seek!.t).length, ended: false, stale: false };
+    player.current?.life.stop();
     player.current?.pose(p.seek.t);
   }, [p.seek?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

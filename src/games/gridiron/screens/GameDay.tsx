@@ -1,3 +1,4 @@
+import { TossCall } from "../broadcast/TossCall";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { FastForward, Headset, Keyboard, PanelRight, Pause, Play, Repeat, SlidersHorizontal, Timer } from "lucide-react";
 import { clockText, fgDistance, kickProb, kickSit, type FlagChoice, mustGoForTwo, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
@@ -11,9 +12,11 @@ import { PlayField } from "../broadcast/PlayField";
 import { panelVars, Scorebug, themeVars } from "../broadcast/Scorebug";
 import { Burst } from "../broadcast/fx/Fx";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
+import { TrackTiles } from "../broadcast/segments/TrackTiles";
+import { tiles } from "../gmTracking";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
-import { THEME_IDS, themeName, type ThemeSetting } from "../broadcast/themes";
+import { NETWORK_IDS, NETWORKS, type NetworkSetting } from "../broadcast/networks/networks";
 import "../broadcast/gameday.css";
 import { useGameFlow, type GameFlow, type Sim } from "../broadcast/useGameFlow";
 import type { View } from "../broadcast/view";
@@ -144,7 +147,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const stripOpen = awake || f.paused || showKeys || showView || showSkip;
 
   return (
-    <div className="gr-gameday gd" data-status={status} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
+    <div className="gr-gameday gd" data-status={status} data-net={theme.net} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
       <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
       <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
         <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>
@@ -185,6 +188,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               ) : f.caption ? <p><strong>{f.caption}</strong></p> : null}
             </div>
           )}
+          {replaying && f.tracked && <TrackTiles stats={tiles(f.tracked)} time={f.time} />}
           {replaying && script && (
             <div className="gd-scrub" role="group" aria-label="Replay controls">
               <span className="num">{f.time.toFixed(1)} s</span>
@@ -238,6 +242,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               breeze={f.breeze}
             />
           )}
+          {f.tossOpen && userSide !== null && <TossCall g={g} side={userSide} onDone={f.tossDone} />}
           {f.halftimeOpen && userSide !== null && <Halftime g={g} side={userSide} onDone={f.halftimeDone} />}
           {status === "final" && !replaying && <FinalCard g={g} view={view} stage={stage} doneRef={doneRef} onDone={onDone} />}
           <Controls f={f} showSkip={showSkip} setShowSkip={setShowSkip} open={stripOpen} showKeys={showKeys} setShowKeys={setShowKeys} showView={showView} setShowView={setShowView} drawer={drawer} setDrawer={setDrawer} />
@@ -342,7 +347,7 @@ function SimCard({ f, sim }: { f: GameFlow; sim: Sim }) {
 
 /** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
 function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showSkip, setShowSkip, drawer, setDrawer }: { f: GameFlow; open: boolean; showSkip: boolean; setShowSkip: (b: boolean) => void; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
-  const { paused, status, replaying, simBlocked, settings } = f;
+  const { paused, status, replaying, simBlocked, settings, theme } = f;
   const skipRef = useRef<HTMLDivElement>(null);
   /** One thing open under the bar at a time. */
   const openOnly = (x: "skip" | "view" | "keys" | null) => { setShowSkip(x === "skip"); setShowView(x === "view"); setShowKeys(x === "keys"); };
@@ -406,18 +411,20 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         {f.solid && <label className="gr-check"><input type="checkbox" checked={settings.stars} onChange={(e) => f.setSettings({ ...settings, stars: e.target.checked })} /> Show who has abilities</label>}
+        <label className="gr-check"><input type="checkbox" checked={settings.tracking} onChange={(e) => f.setSettings({ ...settings, tracking: e.target.checked })} /> Field tracking on replays</label>
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
         <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>
         <label className="gr-check"><input type="checkbox" checked={f.stepMode} onChange={(e) => f.setStepMode(e.target.checked)} /> Stop after every play</label>
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
-        <label className="gd-pop-row"><span>Broadcast package</span>
-          <select value={settings.theme} onChange={(e) => f.setSettings({ ...settings, theme: e.target.value as ThemeSetting })}>
-            <option value="auto">Auto, by date</option>
-            {THEME_IDS.map((id) => <option key={id} value={id}>{themeName(id)}</option>)}
+        <label className="gd-pop-row"><span>Broadcast network</span>
+          <select value={settings.network} onChange={(e) => f.setSettings({ ...settings, network: e.target.value as NetworkSetting })}>
+            <option value="auto">A different one every game</option>
+            {NETWORK_IDS.map((id) => <option key={id} value={id}>{NETWORKS[id].name}</option>)}
           </select>
         </label>
+        <p className="meta">{NETWORKS[theme.net].about}. {theme.id === "regular" ? "Holidays and the playoffs dress it up on their own." : `Dressed for ${theme.name}.`}</p>
         <button type="button" className="btn btn-quiet gr-keys-btn" onClick={() => openOnly("keys")}><Keyboard size={16} aria-hidden="true" /> Keyboard shortcuts</button>
       </div>
       {showKeys && (

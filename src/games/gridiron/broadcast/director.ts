@@ -3,6 +3,8 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
+import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking } from "../gmTracking";
 import { taleOf } from "../gmPersona";
 import { gameStories } from "../gmStories";
 import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
@@ -41,7 +43,7 @@ export interface Show {
   coach: 0 | 1 | null;
 }
 
-export type Lane = "show" | "card" | "replay";
+export type Lane = "show" | "card" | "replay" | "moment";
 interface Base {
   /** The one sentence a screen reader gets. */
   say: string;
@@ -88,7 +90,9 @@ export type Segment =
   | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
-  | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; from: number; to: number; rate: number; label: string; how: string; facts: string[] });
+  /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
+  | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
+  | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
 interface Rating { off: number; def: number; ovr: number }
@@ -102,7 +106,7 @@ export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "l
 const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
+  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
@@ -189,7 +193,7 @@ function lineup(s: Show, side: 0 | 1): SegmentOf<"lineup"> {
   return { kind: "lineup", lane: "show", side, offense, defense, star, coach: oc, say: `${t.city} ${t.name} starting lineup. ${offense[0]?.name ?? ""} at quarterback.` };
 }
 
-function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean): SegmentOf<"toss"> {
+function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {
   const pick = (side: 0 | 1) => {
     const t = s.teams[side];
     const mine = Object.values(s.c.players).filter((p) => p.teamId === t.id && !p.ps && !p.injury && !p.retired && !["K", "P", "LS"].includes(p.pos));
@@ -198,8 +202,8 @@ function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean): SegmentOf<"to
   };
   const [h, a] = [pick(0), pick(1)];
   // At kickoff the winner defers and kicks; in overtime the winner takes the ball.
-  const receives = overtime ? winner : other(winner);
-  return { kind: "toss", lane: "show", winner, receives, captains: [h.list, a.list], named: h.flagged && a.flagged, overtime, say: `${s.teams[winner].name} win the toss${overtime ? " and take the ball" : " and defer"}. ${s.teams[receives].name} receive.` };
+  const receives = takes ? winner : other(winner);
+  return { kind: "toss", lane: "show", winner, receives, captains: [h.list, a.list], named: h.flagged && a.flagged, overtime, say: `${s.teams[winner].name} win the toss${takes ? " and take the ball" : " and defer"}. ${s.teams[receives].name} receive.` };
 }
 
 export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
@@ -227,7 +231,7 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const told = gameStories(s.c, game);
   if (told.length >= 2) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
-  const t = toss(s, v, v.openingKick, false);
+  const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
   if (!game.round) {
     // Every game has its walkouts: the visitors first, then the home side the way that club has always done it.
     out.push(item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)), item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)), item(t, 5000));
@@ -263,8 +267,10 @@ export interface Memory {
   scorer: { rec: PlayRecord; wpFrom: number } | null;
   /** Replays shown so far. A wild game gets choosier, so the show never eats into it. */
   replays: number;
+  /** The play the last one showed. */
+  replayed: number;
 }
-export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0 });
+export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0, replayed: -9 });
 
 export interface After {
   show: Show;
@@ -281,6 +287,8 @@ export interface After {
   script: (r: PlayRecord) => PlayScript;
   /** Measurements a physics play adds (throw speed, separation). Shown only when present. */
   facts?: string[];
+  /** Field tracking for a play there is film of. */
+  track?: (r: PlayRecord) => Tracking | null;
 }
 
 
@@ -305,17 +313,42 @@ const keyMoment = (s: PlayScript): number => {
   }
   return 0;
 };
-/** The part of a play worth seeing again, slowed down, never longer than about five seconds. */
-export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts: string[] = []): NewItem<OnAir> {
+/** Milliseconds of transition at each end of a replay. */
+const REPLAY_OUT = 700;
+/** The whole play from the snap to the whistle, slow around the moment that decided it, with what field tracking measured. */
+export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts: string[] = [], track: Tracking | null = null): NewItem<OnAir> {
   const end = (script.frames.length - 1) * script.dt;
-  const snap = script.events.find((e) => e.kind === "snap")?.t ?? 0;
-  const from = Math.max(snap, Math.min(keyMoment(script) - 1.6, end - 3));
-  const rate = 0.6;
-  const to = Math.min(end, from + 3);
+  const at = (kinds: string[]) => script.events.filter((e) => kinds.includes(e.kind)).at(-1)?.t;
+  const pace = paces(track ?? { snap: script.events.find((e) => e.kind === "snap" || e.kind === "kick")?.t ?? 0, over: at(["whistle", "tackle", "touchdown", "incomplete", "sack"]) ?? end, key: keyMoment(script) }, end);
   const o = r.spec.outcome;
-  const own = o.kind === "complete" && o.airYards !== undefined ? [`${o.airYards} yards in the air`, ...(o.yards > o.airYards ? [`${o.yards - o.airYards} after the catch`] : [])] : [];
+  const stats = track ? tiles(track) : [];
+  const own = !stats.length && o.kind === "complete" && o.airYards !== undefined ? [`${o.airYards} yards in the air`, ...(o.yards > o.airYards ? [`${o.yards - o.airYards} after the catch`] : [])] : [];
   const how = howText(r);
-  return item({ kind: "replay", lane: "replay", rec: r, script, from, to, rate, label, how, facts: [...own, ...facts].slice(0, 3), say: `Replay. ${how}.` }, Math.round(((to - from) / rate) * 1000) + 500);
+  const told = stats.map((f) => `${f.label} ${f.value}${f.unit === "%" ? "%" : f.unit ? ` ${f.unit}` : ""}`).join(", ");
+  return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
+}
+
+/** The flag and the injury of a play as they are seen on the field. Null when there is neither. */
+export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number; name: string; weeks: number }>, down: number, key: number): NewItem<OnAir> | null {
+  const men = [...r.spec.offPlayers, ...r.spec.defPlayers];
+  const side = (off: boolean): 0 | 1 => (off ? r.poss : r.poss ? 0 : 1);
+  const worst = [...hurt].sort((a, b) => b.weeks - a.weeks).find((h) => men.some((m) => m.id === h.playerId));
+  if (worst) {
+    const who = men.findIndex((m) => m.id === worst.playerId);
+    const p = men[who];
+    const ride = rideFor(worst.weeks);
+    const out = worst.weeks <= 1 ? "Out for the rest of the game" : worst.weeks >= 8 ? "Likely out for the season" : `Out about ${worst.weeks} weeks`;
+    const scene: SceneCue = { key, kind: "injury", who, ride };
+    return item({ kind: "moment", lane: "moment", scene, side: side(who < 11), title: "Injury timeout", who: `${p.pos} ${p.name}`, words: `${worst.name}. ${out}.`, say: `Injury timeout. ${p.name}, ${worst.name.toLowerCase()}. ${out}.` }, Math.round(sceneLength(scene) * 1000));
+  }
+  const o = r.spec.outcome;
+  const flag = o.penalty ?? o.declined;
+  if (!flag) return null;
+  const by = "by" in flag && flag.by !== undefined ? men.find((m) => m.id === flag.by) : undefined;
+  const pen = o.penalty;
+  const words = refereeWords({ name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
+  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen };
+  return item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000));
 }
 
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {
@@ -457,10 +490,14 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
   if (level === "off" || a.inDoubt || to.phase === "final") return { items: [], memory: next() };
   const items: NewItem<OnAir>[] = [];
   const turnover = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
-  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : o.yards >= 25 && !rec.spec.special && memory.replays < 6)) {
+  // Points and turnovers, long gains, and plays field tracking says you do not see every day.
+  const track = o.kind === "penalty" || rec.spec.special ? null : a.track?.(rec) ?? null;
+  const rare = track && rec.n - memory.replayed > 3 ? rarePlay(track) : null;
+  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null) && memory.replays < 9)) {
     memory.replays++;
+    memory.replayed = rec.n;
     const script = a.script(rec);
-    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : `${o.yards}-yard gain`, a.facts));
+    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : rare ?? `${o.yards}-yard gain`, a.facts, track ?? a.track?.(rec) ?? null));
   }
   const gap = rec.n - memory.card;
   const best = ideas(a)
@@ -551,7 +588,7 @@ export function playoffRace(s: Show): SegmentOf<"race"> | null {
   return { kind: "race", lane: "show", conf: CONF_NAMES[conf], rows, say: `${CONF_NAMES[conf]} playoff race. ${rows.slice(0, 3).map((r) => `${r.seed}, ${r.name}`).join(". ")}.` };
 }
 
-export function halftime(s: Show, v: View, seen: Seen, level: Level, league: LeagueScore[], script: (r: PlayRecord) => PlayScript): NewItem<OnAir>[] {
+export function halftime(s: Show, v: View, seen: Seen, level: Level, league: LeagueScore[], script: (r: PlayRecord) => PlayScript, track?: (r: PlayRecord) => Tracking | null): NewItem<OnAir>[] {
   if (level === "off") return [];
   const plays = v.plays.map((r, i) => ({ r, before: i ? v.plays[i - 1].score : ([0, 0] as [number, number]) })).filter((x) => x.r.scoring && x.r.spec.special !== "pat" && x.r.spec.special !== "twopoint").map(({ r, before }) => {
     const side: 0 | 1 = r.score[0] > before[0] ? 0 : 1;
@@ -565,7 +602,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
   if (level !== "full") return out;
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
-  for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`));
+  for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`, [], track?.(r) ?? null));
   const race = playoffRace(s);
   if (race) out.push(item(race, 5600));
   out.push(...leagueSegment("Halftime scores", league, 5200));

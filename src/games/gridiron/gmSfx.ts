@@ -87,7 +87,7 @@ export function chime(good = true) {
 }
 
 export interface StingSpec {
-  voice: "brass" | "bell" | "organ" | "strings";
+  voice: "brass" | "bell" | "organ" | "strings" | "glass" | "arcade" | "mallet" | "scoreboard";
   /** Frequency of semitone 0. */
   root: number;
   /** [semitones from the root, start in seconds, length in seconds] */
@@ -99,6 +99,11 @@ const VOICES: Record<StingSpec["voice"], { waves: Array<[OscillatorType, number,
   bell: { waves: [["sine", 1, 0.5], ["sine", 2.76, 0.18], ["sine", 5.4, 0.07]], attack: 0.004, cut: 9000 },
   organ: { waves: [["sine", 1, 0.4], ["sine", 2, 0.22], ["sine", 3, 0.12], ["sine", 0.5, 0.3]], attack: 0.05, cut: 2400 },
   strings: { waves: [["sawtooth", 1, 0.2], ["sawtooth", 0.996, 0.2], ["triangle", 2, 0.1]], attack: 0.025, cut: 2800 },
+  // The other networks' bands: slow glass over a low drone, a cabinet full of square waves, wooden bars, and a scoreboard.
+  glass: { waves: [["sine", 1, 0.42], ["sine", 2.01, 0.16], ["triangle", 0.5, 0.3], ["sine", 3.98, 0.06]], attack: 0.16, cut: 5200 },
+  arcade: { waves: [["square", 1, 0.11], ["sawtooth", 1.006, 0.1], ["square", 0.5, 0.12]], attack: 0.004, cut: 5200 },
+  mallet: { waves: [["sine", 1, 0.6], ["sine", 3.93, 0.14], ["triangle", 1, 0.12]], attack: 0.002, cut: 7000 },
+  scoreboard: { waves: [["square", 1, 0.17], ["square", 1.5, 0.05]], attack: 0.002, cut: 4200 },
 };
 /** A broadcast package's short musical signature, for touchdowns, breaks and openings. */
 export function sting(spec: StingSpec, level = 1) {

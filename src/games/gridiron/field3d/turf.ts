@@ -167,6 +167,8 @@ uniform sampler2D uSit;
 uniform vec4 uSitAt; // line of scrimmage, middle of the panel, way the offense goes, shown
 uniform vec2 uMarks; // line of scrimmage, line to gain, yards from the left end line (-99 = off)
 uniform float uTime;
+uniform vec3 uSun; // the way to it, or nothing when the stands throw no shade
+uniform vec4 uStand; // near wall: how far across and how high, right wall: how far along and how high; metres
 uniform vec3 uShade; // strength, and which way the clouds go
 float g_rough, g_wear, g_snow, g_puddle, g_shine;
 vec3 g_normal;
@@ -198,7 +200,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   float mow = clamp(sin(p.x * .6283185) / (f.x * .7 + .035), -1., 1.) * clamp(2.2 - f.x * .8, 0., 1.);
   if (uState.z > .5) mow = mix(mow, mow * clamp(sin(p.y * 3.14159 / 5.3333) / (f.y * .7 + .035), -1., 1.), .999);
   // Mown grass looks lighter when it leans away from you, so the stripes swap as the camera goes round.
-  mow *= .12 + .06 * abs(view.x);
+  mow *= .17 + .09 * abs(view.x);
   vec3 grass = uGreen * (.42 + .58 * blades) * (1. + mow * inside) * (.88 + .24 * n1.r) * (.94 + .12 * n2.g);
   grass = mix(grass, grass * vec3(1.16, 1.04, .82), .35 * n1.g);
   grass *= mix(.86, 1., inside);
@@ -407,7 +409,7 @@ export class Turf {
     track.magFilter = track.minFilter = THREE.LinearFilter;
     this.u = {
       uGrass: { value: grassTile(an) }, uPatch: { value: patchTile(an) }, uDigits: { value: blank() }, uNames: { value: blank() }, uCrest: { value: blank() },
-      uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear }, uTrack: { value: track }, uShade: { value: new THREE.Vector3() },
+      uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear }, uTrack: { value: track }, uShade: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uStand: { value: new THREE.Vector4() },
       uGreen: { value: new THREE.Color("#456F42") }, uPaint: { value: new THREE.Color("#DDE0D8") },
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
       uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestOne: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
@@ -423,7 +425,19 @@ export class Turf {
         .replace("#include <map_fragment>", `fieldPaint(diffuseColor.rgb, vField.xz / ${YARD}, normalize(vField - cameraPosition));`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = g_rough;")
         // Dry grass has no shine of its own.
-        .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular *= g_shine; reflectedLight.indirectSpecular *= g_shine;")
+        .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+          if (uSun.y > 0.) {
+            // The shadow picture only reaches a little way round the play. Past its edge the grass works the same shade out by itself.
+            float near = 0.;
+            #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+              vec3 sc = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
+              near = step(0., sc.x) * step(sc.x, 1.) * step(0., sc.y) * step(sc.y, 1.);
+            #endif
+            float wall = uStand.y - (uStand.x - vField.z) / uSun.z * uSun.y, side = uStand.w - (uStand.z - vField.x) / uSun.x * uSun.y;
+            float lost = max(smoothstep(-.12, .12, wall), smoothstep(-.12, .12, side)) * (1. - near);
+            reflectedLight.directDiffuse *= 1. - .8 * lost;
+          }
+          reflectedLight.directSpecular *= g_shine; reflectedLight.indirectSpecular *= g_shine;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(g_normal, 0.)).xyz);");
     };
     const geo = new THREE.PlaneGeometry((120 + APRON * 2) * YARD, (WIDTH + APRON * 2) * YARD);
@@ -590,6 +604,11 @@ export class Turf {
   }
 
   /** Cloud shadows: how strong, and the wind that moves them. */
+  /** The stands that shade the field, the same ones the sun's own shadow knows. Null for none. */
+  setStands(sun: readonly number[] | null, wide = 0, high = 0, long = 0, tall = 0) {
+    (this.u.uSun.value as THREE.Vector3).set(sun?.[0] ?? 0, sun?.[1] ?? 0, sun?.[2] ?? 0);
+    (this.u.uStand.value as THREE.Vector4).set(wide, high, long, tall);
+  }
   setSky(shade: number, wind: readonly number[]) {
     (this.u.uShade.value as THREE.Vector3).set(shade, wind[0] * 0.0022 + 0.0016, wind[2] * 0.0022);
   }

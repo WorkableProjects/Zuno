@@ -22,6 +22,7 @@ export interface Notes {
   runs: number;
   runYards: number;
   times: Map<string, number>; // by play key, custom plays included
+  gained: Map<string, number>; // yards by play key
   total: number;
   used: number[]; // by catalog index, flagged snaps included
   count: number[]; // by catalog index
@@ -56,7 +57,7 @@ export function defIndexOf(c: DefCallFull): number {
   return i ?? Math.max(0, coreOf(CORE_DEF, findBuiltinDef(c) ?? CORE_DEF[0]));
 }
 
-const notes = (): Notes => ({ calls: [], offAt: new Uint16Array(BUCKETS * CORE_OFF.length), defAt: new Uint16Array(BUCKETS * CORE_DEF.length), defAll: new Uint16Array(CORE_DEF.length), at: new Uint16Array(BUCKETS), runsAt: new Uint16Array(BUCKETS), runs: 0, runYards: 0, times: new Map(), total: 0, used: CORE_OFF.map(() => 0), count: CORE_OFF.map(() => 0), result: CORE_OFF.map(() => 0) });
+const notes = (): Notes => ({ calls: [], offAt: new Uint16Array(BUCKETS * CORE_OFF.length), defAt: new Uint16Array(BUCKETS * CORE_DEF.length), defAll: new Uint16Array(CORE_DEF.length), at: new Uint16Array(BUCKETS), runsAt: new Uint16Array(BUCKETS), runs: 0, runYards: 0, gained: new Map(), times: new Map(), total: 0, used: CORE_OFF.map(() => 0), count: CORE_OFF.map(() => 0), result: CORE_OFF.map(() => 0) });
 const all = noteKey<Memory>();
 
 /** Yards a play is expected to gain, and what a yard is worth, for judging whether a call is working. */
@@ -77,6 +78,7 @@ export function memoryOf(g: GameState): Memory {
     t.total++;
     t.used[i]++;
     t.times.set(key, (t.times.get(key) ?? 0) + 1);
+    if (o.kind !== "penalty") t.gained.set(key, (t.gained.get(key) ?? 0) + clamp(o.yards, 0, 25));
     if (o.kind === "penalty") continue; // seen, but it says nothing about how the play works
     const bad = o.kind === "interception" || (o.kind === "fumble" && o.recoveredByDefense);
     const result = bad ? -0.6 : clamp((o.yards - PAR) * YARD, -0.4, 0.5);
@@ -102,5 +104,15 @@ export const runThreat = (n: Notes): number => (n.runs < 2 ? 0 : clamp(((n.runYa
 export function familiarity(n: Notes, call: OffCall): number {
   const times = n.times.get(playKey(call)) ?? 0;
   return times < 4 ? 0 : knownBy(times, n.total);
+}
+/**
+ * How well the eleven men across from it know a play, 0 to 1. The second time is a coincidence; by the fourth or fifth they call
+ * it out before the snap. A play that keeps gaining is remembered sooner. Plays from the book and your own count alike.
+ */
+export function caughtOn(n: Notes, call: OffCall): number {
+  const times = n.times.get(playKey(call)) ?? 0;
+  if (times < 2) return 0;
+  const hurt = clamp((n.gained.get(playKey(call)) ?? 0) / times / 12, 0, 1);
+  return clamp((times - 1.4 - n.total * 0.045 + hurt) / 6, 0, 0.85);
 }
 export const knownBy = (times: number, total: number): number => clamp((times - Math.max(3, total * 0.12)) / 22, 0, 1);

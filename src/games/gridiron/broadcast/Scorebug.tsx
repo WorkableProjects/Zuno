@@ -2,107 +2,36 @@
  * The scorebug: two leaning decks. The clubs meet in the middle of the top one; the clock, down and spot run below.
  * Bigger moments open out of it.
  */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import type { Team } from "../gmTypes";
 import { TeamLogo } from "../screens/ui";
-import { REVEAL, shownScore, type BugEvent } from "./bugEvents";
+import type { BugEvent } from "./bugEvents";
+import { HIT, panelVars, Roll, ROUND_TAB, themeVars, useFact, useReveal, type BugProps } from "./bugParts";
+import { NetworkBug } from "./networks/NetworkBug";
 import type { BugInfo } from "./bugLine";
 import type { BugState } from "./bugState";
 import { HolidayTrim } from "./HolidayTrim";
-import type { QItem } from "./eventQueue";
 import type { PanelColors } from "./situation";
-import type { Conditions, Theme } from "./themes";
+import type { Theme } from "./themes";
 import { WipeArt } from "./WipeArt";
 import "@fontsource-variable/saira/wdth.css";
 import "./broadcast.css";
 import "./scorebug.css";
-
-export const themeVars = (t: Theme): CSSProperties =>
-  ({
-    "--plate": t.plate, "--plate-ink": t.plateInk, "--plate-soft": t.plateSoft, "--ink": t.ink, "--ink-text": t.inkText, "--ink-soft": t.inkSoft, "--line": t.line, "--line-text": t.lineText,
-    "--trim": t.trim, "--trim-2": t.trim2, "--flag": t.flag, "--flag-text": t.flagText, "--bc-mark-cut": t.plate,
-  }) as CSSProperties;
-export const panelVars = (p: PanelColors): CSSProperties => ({ "--tc": p.bg, "--tc-ink": p.ink, "--tc-trim": p.trim }) as CSSProperties;
-
-/** Digits on drums: each one rolls to its new value. */
-export function Roll({ text }: { text: string }) {
-  return (
-    <span className="roll" aria-hidden="true">
-      {[...text].map((ch, i) => {
-        const n = "0123456789".indexOf(ch);
-        // Keyed from the right, so "9" to "10" adds a drum instead of re-reading every digit.
-        const key = text.length - i;
-        return n < 0 ? (
-          <span key={`s${key}`} className="roll-sep">{ch}</span>
-        ) : (
-          <span key={`d${key}`} className="roll-drum">
-            <span className="roll-strip" style={{ transform: `translateY(${-n * 10}%)` }}>
-              {"0123456789".split("").map((d) => <b key={d}>{d}</b>)}
-            </span>
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-/** How far into the event on air we are, in the two steps the bar cares about: before and after its reveal. */
-function useReveal(item: QItem<BugEvent> | null, truth: [number, number]): { score: [number, number]; scored: 0 | 1 | null } {
-  const [done, setDone] = useState(0);
-  const id = item?.id ?? 0;
-  useEffect(() => {
-    if (!item?.payload.scoreFrom) return;
-    const t = window.setTimeout(() => setDone(id), item.ms * REVEAL[item.payload.size]);
-    return () => window.clearTimeout(t);
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const out = !!item && done === id;
-  return { score: shownScore(truth, item?.payload ?? null, out ? 1 : 0), scored: out ? item.payload.side : null };
-}
 
 /** Three arrowheads that run across a plate: the ball has moved, or the chains have. */
 const Chevrons = ({ className }: { className: string }) => (
   <svg className={`bug-chev ${className}`} viewBox="0 0 90 40" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{[0, 26, 52].map((x) => <path key={x} d={`M${x} 0h14l14 20-14 20h-14l14-20z`} />)}</svg>
 );
 
-interface Props {
-  bug: BugState;
-  /** [home, away] */
-  teams: [Team, Team];
-  colors: [PanelColors, PanelColors];
-  theme: Theme;
-  cond: Conditions;
-  event: QItem<BugEvent> | null;
-  reduced: boolean;
-  /** The line under the bar. Left out while the ball is live, and it folds away. */
-  info?: BugInfo;
-  /** A flag is down and nobody has said for what yet. */
-  flag?: boolean;
-  /** Set once, at the start, when the bar assembles itself on screen. */
-  entering?: boolean;
-}
-
 /** One fact at a time, changing every few seconds. The play that just ended comes first. */
 function InfoLine({ info, colors, still, bug }: { info: BugInfo | undefined; colors: [PanelColors, PanelColors]; still: boolean; bug: BugState }) {
-  const [n, setN] = useState(0);
-  const stamp = info ? `${info.last?.label ?? ""}|${bug.down}|${bug.spot}` : "";
-  const items = info ? [...(info.last ? [{ key: "last", tag: info.last.label, text: "", tone: info.last.tone, side: undefined }] : []), ...info.lines.map((l) => ({ ...l, tone: undefined }))] : [];
-  useEffect(() => setN(0), [stamp]);
-  useEffect(() => {
-    if (items.length < 2) return;
-    const id = window.setTimeout(() => setN((x) => (x + 1) % items.length), n === 0 && info?.last ? 2600 : 4600);
-    return () => window.clearTimeout(id);
-  }, [n, stamp, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const now = items[Math.min(n, items.length - 1)];
-  // The last words stay on it while it folds away.
-  const held = useRef(now);
-  if (now) held.current = now;
-  const at = now ?? held.current;
+  const { at, open } = useFact(info, bug);
   // The drive, drawn along the field the way it is on screen.
   const goal = bug.dir > 0 ? 110 : 10, x = (v: number) => `${((v - 10) / 100) * 100}%`;
   const from = info && info.from !== null ? (bug.dir > 0 ? 10 + info.from : 110 - info.from) : null;
   const ball = bug.ballX;
   return (
-    <div className="bug-line" data-open={(now && !bug.final) || undefined} data-still={still || undefined}>
+    <div className="bug-line" data-open={open || undefined} data-still={still || undefined}>
       <span className="bug-fact bug-up" key={at?.key ?? "none"} data-tone={at?.tone} style={at?.side !== undefined ? panelVars(colors[at.side]) : undefined}>{at && <>{at.side !== undefined && <i />}<b>{at.tag}</b>{at.text}</>}</span>
       {ball !== null && (
         <span className="bug-field">
@@ -115,13 +44,14 @@ function InfoLine({ info, colors, still, bug }: { info: BugInfo | undefined; col
   );
 }
 
-/** How the bar itself takes the news. */
-const HIT: Partial<Record<BugEvent["kind"], "hard" | "soft" | "lead">> = { sack: "hard", interception: "hard", fumble: "hard", safety: "hard", "big-play": "soft", "first-down": "soft", "field-goal": "soft", downs: "hard", lead: "lead", takeover: "soft" };
+export { panelVars, themeVars, Roll } from "./bugParts";
 
-/** The playoffs hang their name on the bar for the whole game. */
-const ROUND_TAB: Partial<Record<Theme["id"], string>> = { wildcard: "Wild Card", divisional: "Divisional", conference: "Championship", bowl: "Zuno Bowl" };
+/** The scorebug of whichever network has the game. */
+export function Scorebug(p: BugProps) {
+  return p.theme.net === "zuno" ? <MainBug {...p} /> : <NetworkBug {...p} />;
+}
 
-export function Scorebug({ bug, teams, colors, theme, cond, event, reduced, info, flag, entering }: Props) {
+function MainBug({ bug, teams, colors, theme, cond, event, reduced, info, flag, entering }: BugProps) {
   const e = event?.payload ?? null;
   const inline = e?.size === "inline" ? e : null;
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);

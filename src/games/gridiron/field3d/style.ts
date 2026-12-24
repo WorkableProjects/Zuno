@@ -1,0 +1,247 @@
+/**
+ * How a man carries himself. The physics decides where everybody goes, who falls and who has the ball; this only bends the
+ * drawn body the way a person would while doing it: leaning into a run, loading up a throw, trailing his legs in the air,
+ * jolting when he is hit. It reads the recording and changes nothing in it. Every man has habits of his own, and every play
+ * varies them a little, but the same moment of the same film always looks the same.
+ */
+import { add, clamp, cross, dot, mix, norm, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
+import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../sim/log/playlog";
+import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { arm, PARENT } from "./ceremonyPlan";
+import { rng } from "./look";
+
+const Y: V3 = [0, 1, 0];
+/** Up from 0 at `a` to 1 at `b`, and back to 0 at `d` from `c`. */
+const bump = (t: number, a: number, b: number, c: number, d: number) => (t <= a || t >= d ? 0 : t < b ? smooth((t - a) / (b - a)) : t > c ? 1 - smooth((t - c) / (d - c)) : 1);
+
+interface Habit { lean: number; twist: number; sink: number; loose: number; air: number; load: number; follow: number; tilt: number; bounce: number }
+interface Moment { t: number; kind: string; at: number; value: number; other: number }
+
+export class Styles {
+  private readonly habits: Habit[];
+  private readonly lives: Moment[][];
+  private readonly size: number;
+  private readonly rel: number;
+  private readonly pos: V3[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0]);
+  private readonly rot: Quat[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0, 1]);
+  /** How far the ball is carried along with the hand that holds it. */
+  readonly shift: { at: V3; turn: Quat; from: V3 } = { at: [0, 0, 0], turn: [0, 0, 0, 1], from: [0, 0, 0] };
+
+  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[]) {
+    let h = 11;
+    for (let i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
+    this.size = frameSize(log.players.length);
+    this.habits = log.players.map((p, i) => {
+      // Mostly who he is, and a little of the day.
+      const own = rng(p.num * 7919 + p.heightIn * 101 + p.weightLb * 13 + p.team * 5);
+      const day = rng(h + i * 97);
+      const v = (from: number, to: number) => mix(from, to, own() * 0.7 + day() * 0.3);
+      return { lean: v(0.75, 1.3), twist: v(0.6, 1.35), sink: v(0.7, 1.35), loose: v(0.5, 1.4), air: day(), load: v(0.7, 1.3), follow: v(0.55, 1.45), tilt: v(-0.16, 0.2), bounce: own() * 6.3 };
+    });
+    this.lives = log.players.map(() => []);
+    const put = (who: number | undefined, e: PlayLogEvent, other: number) => { if (who !== undefined && who >= 0 && this.lives[who]) this.lives[who].push({ t: e.t, kind: e.move ?? e.kind, at: e.t, value: e.value ?? 0, other }); };
+    for (const e of log.events) {
+      put(e.who, e, e.by ?? -1);
+      if (e.kind === "contact") put(e.by, e, e.who ?? -1);
+    }
+    this.rel = log.events.find((e) => e.kind === "snap" || e.kind === "kick")?.t ?? 0;
+  }
+
+  private place(i: number, t: number): V3 {
+    const { log, size } = this;
+    const f = clamp(t * log.hz, 0, log.frames - 1);
+    const a = Math.floor(f);
+    const b = Math.min(log.frames - 1, a + 1);
+    const o = i * PART_COUNT * PART_FLOATS;
+    return [0, 1, 2].map((c) => mix(log.data[a * size + o + c], log.data[b * size + o + c], f - a)) as V3;
+  }
+
+  /** Bends the fourteen parts in `d` (place and turn of each) for man `i` at `t`. Returns true when he carries the ball along. */
+  apply(d: Float32Array, i: number, t: number, holds: boolean): boolean {
+    const { pos, rot } = this;
+    const h = this.habits[i];
+    const k = this.scales[i];
+    for (let p = 0; p < PART_COUNT; p++) {
+      const o = p * PART_FLOATS;
+      pos[p] = [d[o], d[o + 1], d[o + 2]];
+      rot[p] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]];
+    }
+    const up = qRot(rot[P.chest], Y)[1];
+    // On his way down or on the ground the physics knows best.
+    const stands = smooth((up - 0.62) / 0.22);
+    const front = qRot(rot[P.pelvis], [0, 0, 1]);
+    const f = norm([front[0], 0, front[2]], [1, 0, 0]);
+    const r: V3 = cross(Y, f);
+    const [p0, p1, p2] = [this.place(i, t - 0.16), this.place(i, t), this.place(i, t + 0.16)];
+    const v = scale(sub(p2, p0), 1 / 0.32);
+    const a = scale(add(sub(p2, scale(p1, 2)), p0), 1 / (0.16 * 0.16));
+    const speed = Math.hypot(v[0], v[2]);
+    const live = smooth((t - this.rel) / 0.35);
+
+    let pitch = 0, roll = 0, yaw = 0, sink = 0, head = 0, look = 0;
+    // Men who have hold of each other keep the shapes the physics gave them.
+    let free = 1;
+    let jolt: V3 = [0, 0, 0];
+    let flail = 0;
+    const mine = this.lives[i];
+    let load = 0, follow = 0, dive = 0, slide = 0, still = 0;
+    for (const e of mine) {
+      const u = t - e.t;
+      if (u < -1 || u > 1.6) continue;
+      switch (e.kind) {
+        case "grip": free = Math.min(free, 1 - 0.85 * bump(u, -0.1, 0.05, 0.5, 0.9)); break;
+        case "contact": {
+          free = Math.min(free, 1 - 0.6 * bump(u, -0.08, 0, 0.2, 0.55));
+          if (u < 0 || u > 0.8 || e.value < 2.4 || e.other < 0) break;
+          const from = this.place(e.other, e.t);
+          const me = this.place(i, e.t);
+          const way = norm([me[0] - from[0], 0, me[2] - from[2]], f);
+          const hard = clamp((e.value - 1.8) * 0.062, 0, 0.42) * Math.sin(Math.min(1, u / 0.12) * 1.57) * Math.exp(-Math.max(0, u - 0.08) * 6.5);
+          jolt = add(jolt, scale(way, hard));
+          flail = Math.max(flail, hard * 1.6);
+          break;
+        }
+        case "throw": load = Math.max(load, bump(u, -0.42, -0.13, -0.05, 0.05)); follow = Math.max(follow, bump(u, -0.02, 0.2, 0.34, 0.85)); break;
+        case "pumpfake": load = Math.max(load, 0.6 * bump(u, -0.1, 0.12, 0.2, 0.45)); break;
+        case "catch": case "interception": case "recovery": case "handoff": still = Math.max(still, bump(u, -0.3, -0.05, 0.06, 0.3)); break;
+        case "dive": case "divecatch": case "divetackle": case "reach": dive = Math.max(dive, bump(u, -0.05, 0.15, 0.6, 1.1)); break;
+        case "slide": slide = Math.max(slide, bump(u, 0, 0.25, 1, 1.5)); break;
+        // The eyes go the other way first.
+        case "juke": case "hesitate": look += 0.55 * bump(u, -0.32, -0.16, -0.05, 0.12) * (h.air > 0.5 ? 1 : -1); sink += 0.07 * bump(u, -0.2, 0, 0.08, 0.3); break;
+        case "truck": case "stiffarm": pitch += 0.2 * bump(u, -0.2, 0, 0.15, 0.45); sink += 0.05 * bump(u, -0.2, 0, 0.15, 0.45); break;
+        default:
+      }
+    }
+    // Two men in each other's way without a grip: their pads must not pass through each other either.
+    const calm = free * stands * live;
+
+    // Leaning: into the run, and into the turn, as hard as he is really speeding up.
+    const along = dot(a, f), across = dot(a, r);
+    const run = smooth((speed - 1.5) / 5);
+    pitch += calm * h.lean * clamp(run * 0.15 + along * 0.022, -0.16, 0.34);
+    roll += calm * h.lean * clamp(across * 0.024, -0.3, 0.3);
+    head = -pitch * 0.62;
+    // The shoulders turn against the hips by what his legs are really doing.
+    const legs = qRot(rot[P.thighL], Y), other = qRot(rot[P.thighR], Y);
+    const stride = clamp(dot(sub(other, legs), f), -1.4, 1.4);
+    yaw += calm * h.twist * run * stride * 0.2;
+    roll += calm * run * stride * 0.03 * h.loose;
+    // Hips: lower at speed, and on his toes when he waits with the ball or watches it.
+    const wait = calm * (1 - smooth((speed - 0.6) / 1.6));
+    const beat = Math.sin(t * 9.2 + h.bounce);
+    sink += h.sink * (calm * run * 0.035 + wait * (0.045 + 0.016 * beat));
+    pitch += wait * 0.07 * h.sink;
+    roll += wait * 0.025 * Math.sin(t * 4.6 + h.bounce);
+
+    // The throw: weight back and shoulder down, then all of it over the front leg.
+    if (load) { pitch -= load * 0.13 * h.load; roll -= load * (0.12 + h.tilt * 0.5) * h.load; yaw -= load * 0.2 * h.load; sink += load * 0.04; }
+    if (follow) { pitch += follow * 0.46 * h.follow; roll += follow * h.tilt * 0.6; yaw += follow * 0.55 * h.follow; sink += follow * 0.03; head += follow * 0.12; }
+    if (still) { const q = 1 - still; pitch *= q; roll *= q; yaw *= q; }
+
+    const pieces: Array<[number, Quat]> = [];
+    const about = (axis: V3, angle: number): Quat => qAxis(axis, angle);
+    const lean = (share: number, twist: number): Quat => qMul(about(Y, yaw * twist), qMul(about(r, pitch * share + dot(jolt, f) * share), about(f, -roll * share - dot(jolt, r) * share)));
+    if (Math.abs(pitch) + Math.abs(roll) + Math.abs(yaw) + Math.abs(look) + Math.abs(jolt[0]) + Math.abs(jolt[2]) > 1e-4) {
+      pieces.push([P.spine, lean(0.5, 0.45)], [P.chest, lean(0.5, 0.55)]);
+    }
+
+    // Everything above the waist follows what it hangs from.
+    const before = holds ? { at: pos[P.foreR], turn: rot[P.foreR] } : null;
+    const upper = [P.spine, P.chest, P.head, P.armL, P.foreL, P.armR, P.foreR];
+    const local = new Map<number, Quat>();
+    const joint = new Map<number, V3>();
+    for (const p of upper) {
+      const q = PARENT[p];
+      local.set(p, qMul(qInv(rot[q]), rot[p]));
+      // The recording's own offsets are kept, so loose joints stay as loose as they were.
+      joint.set(p, qRot(qInv(rot[q]), sub(add(pos[p], qRot(rot[p], scale(sub(PIVOT[p], CENTRE[p]), k))), pos[q])));
+    }
+    const drop = clamp(sink, -0.02, 0.17) * k * stands;
+    if (drop) pos[P.pelvis] = [pos[P.pelvis][0], pos[P.pelvis][1] - drop, pos[P.pelvis][2]];
+    const extra = new Map(pieces);
+    // The free hand: out in front to aim, tucked in on the way through, thrown wide by a hit.
+    const aim = load * 0.75;
+    const tuck = follow * 0.6;
+    if (aim > 0.01 || tuck > 0.01) {
+      const [ua, fa] = aim > tuck ? arm(1, 0.42, -1.2, 0.35) : arm(1, 1.25, 0.25, 1.75);
+      const w = Math.max(aim, tuck) * (holds && aim > tuck ? smooth((t - (mine.find((e) => e.kind === "throw")?.t ?? t) + 0.32) / 0.12) : 1);
+      local.set(P.armL, qSlerp(local.get(P.armL)!, ua, w));
+      local.set(P.foreL, qSlerp(local.get(P.foreL)!, fa, w));
+    }
+    if (flail > 0.02 && !holds) for (const [p, s] of [[P.armL, 1], [P.armR, -1]] as const) local.set(p, qMul(qAxis([0, 0, 1], s * flail * h.loose), local.get(p)!));
+    if (dive > 0.01 && up < 0.75) extra.set(P.chest, qMul(about(r, -0.22 * dive), extra.get(P.chest) ?? [0, 0, 0, 1]));
+    for (const p of upper) {
+      const q = PARENT[p];
+      const base = qMul(rot[q], local.get(p)!);
+      const x = extra.get(p);
+      const old = rot[p];
+      let to = x ? qMul(x, base) : base;
+      // His eyes stay on the game: the head gives back most of the lean.
+      if (p === P.head) to = qMul(about(Y, look - yaw * 0.7 + (dot(jolt, r)) * 0.4), qMul(about(r, head - dot(jolt, f) * 1.1), qMul(about(f, roll * 0.55), qSlerp(old, base, 0.35 + 0.65 * smooth((Math.abs(jolt[0]) + Math.abs(jolt[2])) * 6)))));
+      rot[p] = qNorm(to);
+      const hinge = add(pos[q], qRot(rot[q], joint.get(p)!));
+      pos[p] = add(hinge, qRot(rot[p], scale(sub(CENTRE[p], PIVOT[p]), k)));
+    }
+
+    // Legs: the hips sank but the feet stay where the film has them. In the air they are his own.
+    // A running stride leaves the ground too, but only a jump takes the hips up with it.
+    const low = Math.min(pos[P.footL][1], pos[P.footR][1]) - 0.05 * k;
+    const air = smooth((low - 0.1) / 0.2) * smooth((pos[P.pelvis][1] - 1.06 * k) / (0.2 * k));
+    for (const [s, th, sh, ft] of [[1, P.thighL, P.shinL, P.footL], [-1, P.thighR, P.shinR, P.footR]] as const) {
+      const hip = add(pos[P.pelvis], qRot(rot[P.pelvis], scale(sub(PIVOT[th], CENTRE[P.pelvis]), k)));
+      const lead = (h.air > 0.5) === (s > 0);
+      if (air > 0.01 || dive > 0.01 || slide > 0.01) {
+        // Knees by habit: one up and one behind, both tucked, or a scissor.
+        const kind = Math.floor(h.air * 6) % 3;
+        const [hipBend, knee] = slide > 0.01 ? (lead ? [-1.1, 0.25] : [-0.9, 1.9]) : dive > 0.01 && up < 0.7 ? (lead ? [0.12, 0.35] : [0.3, 0.95]) : kind === 0 ? (lead ? [-1.15, 1.5] : [0.28, 0.75]) : kind === 1 ? [-0.75, 1.35] : lead ? [-0.7, 0.4] : [0.42, 0.55];
+        const w = Math.max(air * 0.7, dive * 0.55 * (up < 0.7 ? 1 : 0), slide * 0.8);
+        const thigh = qMul(rot[P.pelvis], qMul(qAxis([1, 0, 0], hipBend), qAxis([0, 0, 1], s * 0.07)));
+        const shin = qMul(thigh, qAxis([1, 0, 0], knee));
+        const keep = qMul(qInv(rot[sh]), rot[ft]);
+        rot[th] = qNorm(qSlerp(rot[th], thigh, w));
+        rot[sh] = qNorm(qSlerp(rot[sh], shin, w));
+        rot[ft] = qNorm(qMul(rot[sh], keep));
+        pos[th] = add(hip, qRot(rot[th], scale(sub(CENTRE[th], PIVOT[th]), k)));
+        const kneeAt = add(hip, qRot(rot[th], scale(sub(PIVOT[sh], PIVOT[th]), k)));
+        pos[sh] = add(kneeAt, qRot(rot[sh], scale(sub(CENTRE[sh], PIVOT[sh]), k)));
+        const ankle = add(kneeAt, qRot(rot[sh], scale(sub(PIVOT[ft], PIVOT[sh]), k)));
+        pos[ft] = add(ankle, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k)));
+        // Never into the grass.
+        const deep = 0.05 * k - pos[ft][1];
+        if (deep > 0) for (const q of [th, sh, ft]) pos[q] = [pos[q][0], pos[q][1] + deep, pos[q][2]];
+      } else if (drop > 0.001 || follow > 0.05) {
+        // The back foot comes off the ground as he finishes the throw.
+        const kick = s < 0 ? follow * 0.24 * h.follow : 0;
+        const ankle = add(pos[ft], qRot(rot[ft], scale(sub(PIVOT[ft], CENTRE[ft]), k)));
+        const to: V3 = [ankle[0] - f[0] * kick * 0.5, ankle[1] + kick, ankle[2] - f[2] * kick * 0.5];
+        const [long, short] = [Math.abs(PIVOT[sh][1] - PIVOT[th][1]) * k, Math.abs(PIVOT[ft][1] - PIVOT[sh][1]) * k];
+        const was = qRot(rot[th], [0, 0, 1]);
+        const { mid, end } = twoBone(hip, to, long, short, was);
+        const aimAt = (from: V3, dest: V3, old: Quat): Quat => { const now = qRot(old, [0, -1, 0]); return qNorm(qMul(between(now, norm(sub(dest, from), now)), old)); };
+        rot[th] = aimAt(hip, mid, rot[th]);
+        rot[sh] = aimAt(mid, end, rot[sh]);
+        pos[th] = add(hip, qRot(rot[th], scale(sub(CENTRE[th], PIVOT[th]), k)));
+        pos[sh] = add(mid, qRot(rot[sh], scale(sub(CENTRE[sh], PIVOT[sh]), k)));
+        if (kick > 0.01) { rot[ft] = qNorm(qMul(about(r, kick * 2.6), rot[ft])); pos[ft] = add(end, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k))); }
+      }
+    }
+
+    for (let p = 0; p < PART_COUNT; p++) {
+      const o = p * PART_FLOATS;
+      for (let c = 0; c < 3; c++) d[o + c] = pos[p][c];
+      for (let c = 0; c < 4; c++) d[o + 3 + c] = rot[p][c];
+    }
+    if (!before) return false;
+    this.shift.from = before.at;
+    this.shift.at = pos[P.foreR];
+    this.shift.turn = qNorm(qMul(rot[P.foreR], qInv(before.turn)));
+    return true;
+  }
+}
+
+/** The shortest turn that takes one direction to another. */
+function between(a: V3, b: V3): Quat {
+  const c = cross(a, b);
+  const w = 1 + dot(a, b);
+  return w < 1e-5 ? [1, 0, 0, 0] : qNorm([c[0], c[1], c[2], w]);
+}

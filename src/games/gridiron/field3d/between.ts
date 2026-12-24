@@ -1,0 +1,416 @@
+/** Draws what life.ts decides: the players between plays, the officials all game long, and the help that comes for a man who is hurt. */
+import * as THREE from "three";
+import { defaultGear, type Wear } from "../gmGear";
+import { atan2, clamp, mix, smooth } from "../sim/math";
+import { frameSize } from "../sim/log/playlog";
+import { PART_COUNT, scaleOf } from "../sim/physics/body";
+import { YARD } from "../sim/physics/units";
+import type { Shot } from "./cameras";
+import type { Film } from "./film";
+import { benchAt, Body, CREW, huddleAt, officialAt, waitAt, type Crew, type Spot } from "./life";
+import { FIELD } from "./look";
+import { PlayerView, type TeamLook } from "./playerView";
+import { refereeAct, refereeSpot, RIDE, sceneLength, sceneShot, type SceneCue } from "./scenePlan";
+import type { FieldStage } from "./stage";
+import type { Uniform } from "./uniforms";
+import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
+
+interface Man { body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number }
+const SIZE = PART_COUNT * 7;
+/** Seconds to line up: long enough to see them run, short enough to keep the game moving. */
+const LEAST = 1.7, MOST = 3.5;
+
+const uni = (body: string, top: string, legs: string): Pick<TeamLook, "uni" | "kit" | "colors" | "jersey" | "pants" | "stripe" | "number"> => {
+  const kit = { jersey: [top, top, "#121416"], number: "#121416", edge: "#121416", pants: [legs, "#121416", "#121416"], socks: "#121416" };
+  return { uni: { shell: ["#121416", "#121416", "#121416"], paint: "plain", finish: "matte", mask: "k", body, sleeve: "plain", leg: "plain", digits: "block", home: kit, away: kit } as unknown as Uniform, kit: kit as never, colors: ["#121416", "#F2F3EE"], jersey: top, pants: legs, stripe: "#121416", number: "#121416" };
+};
+const REF: TeamLook = { ...uni("referee", "#F2F3EE", "#17191C"), helmet: "#121416" };
+const MEDIC: TeamLook = { ...uni("plain", "#21506B", "#A79878"), helmet: "#21506B" };
+
+export class Between {
+  readonly group = new THREE.Group();
+  private men = new Map<string, Man>();
+  private crew: Array<{ body: Body; view: PlayerView }> = [];
+  private medics: Array<{ body: Body; view: PlayerView }> = [];
+  private ride: Vehicle | null = null;
+  private rideKind = "";
+  private scene: SceneCue | null = null;
+  private st = 0;
+  private hurt: Man | null = null;
+  private at = { x: FIELD.midX, z: FIELD.midZ };
+  private film: Film | null = null;
+  private t = 0;
+  /** Seconds left until everybody is set, or 0 when nobody is lining up. */
+  private left = 0;
+  private long = 0;
+  private spot: Spot | null = null;
+  private placed = "";
+  /** Who is up and about: false while the film plays. */
+  active = false;
+
+  constructor(private stage: FieldStage, private model: THREE.Object3D) {
+    stage.add(this.group);
+    this.group.visible = false;
+  }
+
+  private person(look: TeamLook, key: string, crew: Crew, i: number, cap: boolean) {
+    const [heightIn, weightLb] = [70 + ((i * 7) % 4), 168 + ((i * 13) % 16)];
+    const wear: Wear = {
+      gear: { ...defaultGear({ id: 40 + i, pos: "K" }), sleeves: "none", gloves: "none", elbow: "none", wrist: "none", bicep: "none", socks: "black", cleats: "low" as never, cleatColor: "black", cleatStyle: "solid", accent: "black", towel: "none", knees: "none", eyeBlack: "none", mouth: "none", collar: false, backplate: false, handwarmer: false, playcard: false } as Wear["gear"],
+      skin: ["#c98f63", "#8a5836", "#e3b48c", "#5d3822"][i % 4], hair: ["#2A1D14", "#15110E", "#5A4632", "#15110E"][i % 4], civil: cap ? "cap" : "hair", key: `${key}${i}`,
+    };
+    const view = new PlayerView(this.model, { team: 0, num: 0, heightIn, weightLb }, look, key, wear, crew === "ref");
+    this.group.add(view.group);
+    return { body: new Body(`${key}${i}`, 0, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }), crew), view };
+  }
+  private officials() {
+    if (!this.crew.length) this.crew = CREW.slice(0, this.stage.quality === "low" ? 1 : 3).map((c, i) => this.person(REF, "official", c, i, true));
+    return this.crew;
+  }
+
+  /** The play is over: everybody in the film gets up and goes where the next one starts. */
+  after(film: Film, views: PlayerView[], keys: string[], ks: number[], instant: boolean) {
+    this.film = film;
+    this.active = true;
+    this.left = 0;
+    this.t = 0;
+    this.placed = "";
+    const size = frameSize(film.log.players.length);
+    const end = (film.log.frames - 1) * size;
+    this.men.clear();
+    views.forEach((view, i) => {
+      const body = new Body(keys[i], film.sides[film.log.players[i].team], ks[i]);
+      body.from(film.log.data, end + i * SIZE);
+      this.men.set(keys[i], { body, view, index: i });
+    });
+    if (instant) this.t = 99;
+  }
+  /** Tells everybody where to go for the next snap, once, and again when that changes. */
+  private send(spot: Spot | null, offense: 0 | 1) {
+    const id = `${spot?.x.toFixed(1)},${spot?.z.toFixed(1)},${spot?.dir},${offense}`;
+    if (id === this.placed) return;
+    this.placed = id;
+    this.spot = spot;
+    const scorer = this.film!.log.events.find((e) => e.kind === "touchdown")?.who;
+    const hero = scorer === undefined ? null : [...this.men.values()].find((m) => m.index === scorer) ?? null;
+    let n = 0;
+    for (const m of this.men.values()) {
+      const { body } = m;
+      const had = m.index < 11 ? 0 : 1;
+      const stays = spot && (body.side === offense) === (had === 0);
+      if (hero && this.t < 1 && body.side === hero.body.side) {
+        const a = (n++ / 11) * Math.PI * 2;
+        const [hx, hz] = [clamp(hero.body.x, 4, FIELD.long - 4), clamp(hero.body.z, 3, FIELD.wide - 3)];
+        body.go(m === hero ? { x: hx, z: hz, act: "cheer", pace: 2 } : { x: hx + Math.cos(a) * (1.25 + (n % 3) * 0.45), z: hz + Math.sin(a) * (1.25 + (n % 3) * 0.45), yaw: a + Math.PI, act: n % 3 ? "cheer" : "clap", pace: 7 });
+      } else if (!stays) body.go(benchAt(body.side, body.x, body.seed));
+      else if (had === 0) body.go(huddleAt(spot, m.index));
+      else body.go(waitAt(spot, m.index - 11, body.seed));
+      if (this.t > 50) body.put(body.goal.x, body.goal.z, body.goal.yaw, body.goal.act);
+    }
+  }
+
+  /** The next play is known: they break the huddle and run to where its film starts. Returns how long that takes. */
+  arrive(film: Film, views: PlayerView[], keys: string[], ks: number[]): number {
+    const size = frameSize(film.log.players.length);
+    const old = this.men;
+    const now = new Map<string, Man>();
+    const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
+    this.end();
+    let most = 0;
+    views.forEach((view, i) => {
+      const o = i * SIZE;
+      const d = film.log.data;
+      const [x, z] = [d[o], d[o + 2]];
+      const q = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]];
+      const yaw = atan2(1 - 2 * (q[0] * q[0] + q[1] * q[1]), 2 * (q[0] * q[2] + q[3] * q[1]));
+      const seen = this.active ? old.get(keys[i]) : undefined;
+      const body = seen?.body ?? new Body(keys[i], film.sides[film.log.players[i].team], ks[i]);
+      if (!seen) {
+        // A fresh man comes on from his own sideline, already running. When nobody was up yet, they break the huddle.
+        const from = this.active ? benchAt(body.side, x, body.seed) : { ...(i < 11 ? huddleAt : waitAt)({ x: x0 * YARD, z: d2(d, size), dir: film.dir }, i % 11, body.seed) };
+        const reach = Math.min(1, 21 / Math.max(1, Math.hypot(from.x - x, from.z - z)));
+        body.put(mix(x, from.x, reach), mix(z, from.z, reach), atan2(z - from.z, x - from.x));
+        body.speed = 4;
+      }
+      body.film = { data: d, at: 0 };
+      body.go({ x, z, yaw, act: "stand" }, seen ? 0.1 + body.seed * 0.35 : 0);
+      body.rise = Math.min(body.rise, 0.5);
+      most = Math.max(most, Math.hypot(body.x - x, body.z - z) / 7.4 + body.wait + body.rise);
+      now.set(keys[i], { body, view, index: i });
+    });
+    this.long = this.left = clamp(most + 0.9, LEAST, MOST);
+    for (const { body } of now.values()) {
+      const far = Math.hypot(body.x - body.goal.x, body.z - body.goal.z);
+      body.goal.pace = clamp(far / Math.max(0.6, this.long - 0.95 - body.wait - body.rise), 2.2, 9);
+    }
+    // Men whose work is done walk off.
+    for (const [k, m] of old) if (!now.has(k) && this.active) { m.index = -1; m.body.go(benchAt(m.body.side, m.body.x, m.body.seed), 0); m.view.group.visible = true; now.set(k, m); }
+    this.men = now;
+    this.film = film;
+    this.active = true;
+    this.t = 0;
+    this.spot = { x: x0 * YARD, z: d2(film.log.data, size), dir: film.dir };
+    for (const { body } of this.officials()) {
+      const g = officialAt(this.spot, body.crew!);
+      if (Math.hypot(body.x - g.x, body.z - g.z) > 26 || body.x === 0) body.put(g.x, g.z, g.yaw);
+      else body.go(g, 0);
+    }
+    return this.long;
+  }
+  get arriving() {
+    return this.left > 0;
+  }
+
+  play(cue: SceneCue | null) {
+    if (cue?.key === this.scene?.key) return;
+    this.end();
+    if (!cue) return;
+    this.scene = cue;
+    this.st = 0;
+    if (cue.kind === "flag") {
+      const ref = this.officials()[0].body;
+      this.at = refereeSpot(this.spot);
+      ref.put(this.at.x, this.at.z, Math.PI / 2, "mic");
+      // The picture cuts to him, so nobody sees the others step out of the shot.
+      for (const m of this.men.values()) {
+        const { body } = m;
+        if (Math.abs(body.x - this.at.x) < 2.6 && body.z > this.at.z - 1.2 && body.z < this.at.z + 7) { body.x = this.at.x + (body.x < this.at.x ? -3 : 3); body.z = Math.min(body.z, this.at.z - 0.5); }
+      }
+      return;
+    }
+    const m = [...this.men.values()].find((x) => x.index === cue.who);
+    if (!m) { this.scene = null; return; }
+    this.hurt = m;
+    const { body } = m;
+    this.at = { x: clamp(body.x, 5, FIELD.long - 5), z: clamp(body.z, 3, FIELD.wide - 3) };
+    body.rise = 0;
+    body.go({ x: body.x, z: body.z, act: "lie" }, 0);
+    if (!this.medics.length) this.medics = [0, 1].map((i) => this.person(MEDIC, "medic", "medic", i + 5, i === 0));
+    const near = body.z < FIELD.midZ ? -1 : 1;
+    this.medics.forEach((x, i) => {
+      x.view.group.visible = true;
+      x.body.put(this.at.x + (i ? 3 : -2), near < 0 ? -1.5 : FIELD.wide + 1.5, near < 0 ? Math.PI / 2 : -Math.PI / 2);
+      x.body.speed = 4;
+      const s = i ? 1 : -1;
+      const [cx, cz] = [Math.cos(body.yaw + Math.PI / 2) * 0.72 * s, Math.sin(body.yaw + Math.PI / 2) * 0.72 * s];
+      x.body.go({ x: body.x + cx, z: body.z + cz, yaw: atan2(-cz, -cx), act: "tend", pace: 6.4 }, i * 0.2);
+    });
+    // His own side takes a knee around him. The others give them room.
+    const by = [...this.men.values()].filter((x) => x !== m && x.index >= 0).sort((a, b) => Math.hypot(a.body.x - body.x, a.body.z - body.z) - Math.hypot(b.body.x - body.x, b.body.z - body.z));
+    let [mine, theirs] = [0, 0];
+    const back = this.at.x > FIELD.midX ? 1 : -1;
+    for (const x of by) {
+      const ours = x.body.side === body.side;
+      const n = ours ? mine++ : theirs++;
+      // The ring is open toward the camera and the way in for the cart.
+      const a = ours ? Math.PI * (0.92 + (n % 7) * 0.1) + (n > 6 ? 0.05 * Math.PI : 0) : Math.PI * (0.88 + n * 0.066);
+      const r = ours ? 3.1 + Math.floor(n / 7) * 1.2 : 7 + (n % 2);
+      const [px, pz] = [this.at.x + Math.cos(a) * r * 1.15 * back, this.at.z + Math.sin(a) * r];
+      x.body.go({ x: px, z: clamp(pz, 1, FIELD.wide - 1), yaw: atan2(this.at.z - pz, this.at.x - px), act: ours || n < 5 ? "kneel" : "hips", pace: ours ? 3.6 : 2.6 }, 0.1 + x.body.seed * 0.5);
+      // The picture cuts here: they are already on their way, and out of the camera's line.
+      if (!x.body.rise) { x.body.x = mix(x.body.x, px, 0.62); x.body.z = mix(x.body.z, clamp(pz, 1, FIELD.wide - 1), 0.62); } else { x.body.x = mix(x.body.x, px, 0.4); x.body.z = Math.min(x.body.z, this.at.z + 0.6); }
+    }
+    if (cue.ride !== "walk" && cue.ride) {
+      if (!this.ride || this.rideKind !== cue.ride) {
+        if (this.ride) { this.group.remove(this.ride.group); dropVehicle(this.ride); }
+        this.ride = buildVehicle(cue.ride);
+        this.rideKind = cue.ride;
+        this.group.add(this.ride.group);
+      }
+      this.ride.group.visible = true;
+    }
+  }
+  /** Ends the scene. Whoever was carried off does not come back. */
+  private end() {
+    if (!this.scene) return;
+    if (this.hurt) { this.hurt.view.group.visible = this.st < 1; for (const x of this.medics) x.view.group.visible = false; }
+    if (this.ride) this.ride.group.visible = false;
+    this.scene = null;
+    this.hurt = null;
+    this.placed = "";
+  }
+  get playing() {
+    return this.scene !== null;
+  }
+
+  private drive(dt: number) {
+    const { ride, scene, hurt } = this;
+    if (!ride || !scene || !hurt || scene.kind !== "injury" || scene.ride === "walk") return;
+    const r = RIDE[scene.ride!];
+    const back = this.at.x > FIELD.midX ? 1 : -1;
+    const park = { x: this.at.x + back * (scene.ride === "cart" ? 2.4 : 4.6), z: this.at.z + 1.2 };
+    const from = { x: clamp(park.x + back * 46, -7, FIELD.long + 7), z: FIELD.midZ + 9 };
+    const g = ride.group;
+    const [px, pz] = [g.position.x, g.position.z];
+    let yaw = atan2(park.z - from.z, park.x - from.x);
+    if (this.st < r.stop) {
+      const u = clamp((this.st - r.come + 1.6) / (r.stop - r.come + 1.6), 0, 1);
+      const e = 1 - (1 - u) * (1 - u);
+      g.position.set(mix(from.x, park.x, e), 0, mix(from.z, park.z, e));
+    } else if (this.st < r.off) g.position.set(park.x, 0, park.z);
+    else {
+      // Round past the group and away along the near side.
+      const u = clamp((this.st - r.off) / (sceneLength(scene) - r.off + 0.4), 0, 1);
+      const e = u * u * 0.9 + u * 0.1;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const p1 = { x: park.x + c * 3, z: park.z + s * 3 + 7 }, p2 = { x: clamp(park.x + back * 30, -6, FIELD.long + 6), z: FIELD.wide + 3 };
+      const v = 1 - e;
+      g.position.set(v * v * park.x + 2 * v * e * p1.x + e * e * p2.x, 0, v * v * park.z + 2 * v * e * p1.z + e * e * p2.z);
+      yaw = atan2(2 * v * (p1.z - park.z) + 2 * e * (p2.z - p1.z), 2 * v * (p1.x - park.x) + 2 * e * (p2.x - p1.x));
+    }
+    g.rotation.y = -yaw;
+    const gone = Math.hypot(g.position.x - px, g.position.z - pz);
+    if (gone < 3) for (const w of ride.wheels) w.rotation.z -= gone / ride.radius;
+    flashLamps(ride, this.st);
+    // Two men lift him on.
+    const lift = r.on - 1.5;
+    if (this.st > lift) {
+      const u = smooth(clamp((this.st - lift) / 1.5, 0, 1));
+      const [sx, sy] = ride.seat;
+      const [tx, tz] = [g.position.x + Math.cos(yaw) * sx, g.position.z + Math.sin(yaw) * sx];
+      const b = hurt.body;
+      if (!b.held) { b.held = true; b.goal.act = scene.ride === "cart" ? "sit" : "lie"; this.lifted = { x: b.x, z: b.z }; }
+      b.x = mix(this.lifted.x, tx, u);
+      b.z = mix(this.lifted.z, tz, u);
+      b.lift = mix(0, sy, u) + Math.sin(u * Math.PI) * 0.35;
+      b.goal.yaw = scene.ride === "cart" ? yaw + Math.PI : yaw;
+      if (scene.ride === "ambulance" && this.st > r.on + 0.5) hurt.view.group.visible = false;
+      this.medics.forEach((m, i) => {
+        if (this.st < r.on) m.body.go({ x: b.x + Math.cos(yaw) * 0.2, z: b.z + (i ? 0.75 : -0.75), yaw: i ? -Math.PI / 2 : Math.PI / 2, act: "spot", pace: 2.4 }, 0);
+        else m.body.go({ ...benchAt(b.z < FIELD.midZ ? 0 : 1, m.body.x, m.body.seed), pace: 3 }, 0);
+      });
+    }
+    void dt;
+  }
+  private lifted = { x: 0, z: 0 };
+
+  private direct(dt: number) {
+    const { scene } = this;
+    if (!scene) return;
+    this.st += dt;
+    if (scene.kind === "flag") {
+      this.crew[0].body.goal.act = refereeAct(scene, this.st);
+      return;
+    }
+    if (scene.ride === "walk" && this.hurt && this.st > RIDE.walk.on) {
+      const b = this.hurt.body;
+      const near = b.side === 0 ? -1 : 1;
+      if (b.goal.act !== "lean") {
+        b.rise = 0.7;
+        b.goal.act = "lean";
+        // He gets a hand from everybody.
+        for (const m of this.men.values()) if (m !== this.hurt && m.index >= 0) m.body.go({ act: "clap" }, m.body.seed * 0.5);
+      }
+      b.go({ x: b.x, z: b.z + near * 8, yaw: near < 0 ? -Math.PI / 2 : Math.PI / 2, pace: 1.25 }, 0);
+      this.medics.forEach((m, i) => { m.body.go({ x: b.x + (i ? 0.62 : -0.62), z: b.z + near * 0.6, yaw: b.yaw, act: "lean", pace: 1.6 }, 0); });
+    }
+    if (this.st > RIDE[scene.ride ?? "walk"].off && scene.ride !== "walk") for (const m of this.men.values()) if (m !== this.hurt && m.index >= 0 && m.body.goal.act === "kneel") m.body.go({ act: "clap" }, m.body.seed * 0.7);
+    this.drive(dt);
+  }
+
+  /** One frame between plays. */
+  update(dt: number, spot: Spot | null, offense: 0 | 1, ball: THREE.Object3D) {
+    if (!this.active || !this.film) return;
+    this.group.visible = true;
+    this.t += dt;
+    const arriving = this.left > 0;
+    if (arriving) this.left = Math.max(0, this.left - dt);
+    else if (!this.scene || this.scene.kind === "flag") {
+      // The scorers have their moment first.
+      if (this.t > 3.6 && this.t - dt <= 3.6) this.placed = "";
+      this.send(spot, offense);
+    }
+    this.direct(dt);
+    const all = [...this.men.values()].map((m) => m.body);
+    const crew = this.officials();
+    if (!arriving) for (const { body } of crew) {
+      if (this.scene?.kind === "flag" && body.crew === "ref") continue;
+      const s = this.spot ?? spot;
+      if (!s) continue;
+      // One of them puts the ball down where the next play starts.
+      const down = body.crew === "judge" && this.t > 0.6 && this.t < 5 && spot;
+      if (body.x === 0) { const g = officialAt(s, body.crew!); body.put(g.x, g.z, g.yaw); }
+      body.go(down ? { x: spot.x + spot.dir * 0.75, z: spot.z, yaw: spot.dir > 0 ? Math.PI : 0, act: body.there ? "spot" : "stand", pace: 5.5 } : officialAt(s, body.crew!), 0);
+    }
+    const everyone = [...all, ...crew.map((c) => c.body), ...(this.hurt ? this.medics.map((m) => m.body) : [])];
+    const u = arriving ? smooth(clamp((0.55 - this.left) / 0.5, 0, 1)) : 0;
+    for (const m of this.men.values()) {
+      m.body.update(dt, everyone);
+      if (arriving && m.index >= 0) m.body.settle(u, m.index * SIZE);
+      this.draw(m, ball);
+    }
+    for (const c of crew) { c.body.update(dt, everyone); this.draw(c, ball); }
+    if (this.hurt) for (const m of this.medics) { m.body.update(dt, everyone); this.draw(m, ball); }
+    // The ball: with whoever had it, then on the grass for the next snap.
+    const log = this.film.log;
+    if (arriving) {
+      const o = frameSize(log.players.length) - 7;
+      ball.position.set(log.data[o], log.data[o + 1], log.data[o + 2]);
+      ball.quaternion.set(log.data[o + 3], log.data[o + 4], log.data[o + 5], log.data[o + 6]);
+      ball.visible = true;
+    } else if (this.t > 0.9) {
+      ball.visible = !!spot && this.t > 3.1 && this.scene?.kind !== "injury";
+      if (spot) { ball.position.set(spot.x, 0.1, spot.z); ball.quaternion.setFromAxisAngle(UP, 0); }
+    }
+    if (arriving && this.left <= 0) this.ready();
+  }
+  private draw(m: { body: Body; view: PlayerView }, ball: THREE.Object3D) {
+    const { out } = m.body;
+    out[SIZE] = ball.position.x;
+    out[SIZE + 1] = ball.position.y;
+    out[SIZE + 2] = ball.position.z;
+    m.view.pose(out, out, 0, 0);
+  }
+  /** Everybody is set: the film takes over. */
+  private ready() {
+    for (const [k, m] of this.men) if (m.index < 0) { m.view.group.visible = false; this.men.delete(k); }
+    this.active = false;
+  }
+  /** While the film plays only the officials are ours: they follow the ball and keep out of the way. */
+  follow(dt: number, ball: THREE.Vector3, where: (i: number) => { x: number; z: number } | null) {
+    const s = this.spot;
+    if (!s || !this.crew.length) return;
+    this.group.visible = true;
+    const gone = (ball.x - s.x) * s.dir;
+    for (const { body, view } of this.crew) {
+      const g = officialAt(s, body.crew!);
+      const along = body.crew === "judge" ? Math.max(0, gone - 11) : clamp(gone * 0.75, -3, 60);
+      let [x, z] = [g.x + s.dir * along, g.z];
+      for (let i = 0; i < 22; i++) {
+        const p = where(i);
+        if (!p) continue;
+        const [dx, dz] = [body.x - p.x, body.z - p.z];
+        const d = Math.hypot(dx, dz);
+        if (d < 4 && d > 0.01) { x = body.x + (dx / d) * 4; z = body.z + (dz / d) * 4; }
+      }
+      body.go({ x: clamp(x, -3, FIELD.long + 3), z: clamp(z, 1.5, FIELD.wide - 1.5), yaw: atan2(ball.z - body.z, ball.x - body.x), act: "stand", pace: 7.5 }, 0);
+      body.update(dt, []);
+      const { out } = body;
+      out[SIZE] = ball.x; out[SIZE + 1] = ball.y; out[SIZE + 2] = ball.z;
+      view.pose(out, out, 0, 0);
+    }
+  }
+  shot(aspect: number): Shot | null {
+    return this.scene ? sceneShot(this.scene, this.st, this.at, aspect, this.at.x > FIELD.midX ? 1 : -1) : null;
+  }
+  /** Out of sight for replays and ceremonies. */
+  hide() {
+    this.group.visible = false;
+  }
+  stop() {
+    this.end();
+    this.active = false;
+    this.left = 0;
+    for (const m of this.men.values()) if (m.index < 0) m.view.group.visible = false;
+    this.men.clear();
+  }
+  dispose() {
+    this.stop();
+    for (const x of [...this.crew, ...this.medics]) x.view.dispose();
+    if (this.ride) dropVehicle(this.ride);
+    this.stage.remove(this.group);
+  }
+}
+const UP = new THREE.Vector3(0, 1, 0);
+/** Where the ball lies across the field in the first frame. */
+const d2 = (data: Float32Array, size: number) => data[size - 7 + 2];

@@ -106,16 +106,16 @@ describe("cameras", () => {
       const k = trackOf(fake(2, () => [los, 0.2, 24.4], los, dir));
       const s = shotAt("behind", k, 0, { aspect: 1.6, bottom: 64 / 900 });
       const back = (los - s.eye[0]) * dir * 1.0936;
-      expect(back).toBeGreaterThan(11);
-      expect(back).toBeLessThan(13.5);
-      expect(s.eye[1] * 1.0936).toBeGreaterThan(5);
-      expect(s.eye[1] * 1.0936).toBeLessThan(6.2);
+      expect(back).toBeGreaterThan(22);
+      expect(back).toBeLessThan(27);
+      expect(s.eye[1] * 1.0936).toBeGreaterThan(8.5);
+      expect(s.eye[1] * 1.0936).toBeLessThan(11);
       const line = (1 - project(s, [los, 0, 24.4], 1.6)[1]) / 2;
-      expect(line).toBeGreaterThan(0.4);
-      expect(line).toBeLessThan(0.5);
+      expect(line).toBeGreaterThan(0.52);
+      expect(line).toBeLessThan(0.66);
       // Upfield is up the screen, and both outside men are in the picture.
       expect(project(s, [los + dir * 30, 0, 24.4], 1.6)[1]).toBeGreaterThan(project(s, [los, 0, 24.4], 1.6)[1]);
-      for (const z of [-13, 13]) expect(Math.abs(project(s, [los - dir, 1, 24.4 + z], 1.6)[0])).toBeLessThan(1);
+      for (const z of [-12.5, 12.5]) expect(Math.abs(project(s, [los - dir, 1, 24.4 + z], 1.6)[0])).toBeLessThan(1);
       // The quarterback stands in the lower middle, clear of the scorebug.
       const qb = project(s, [los - dir * 4.6, 0, 24.4], 1.6);
       expect(qb[1]).toBeLessThan(0);

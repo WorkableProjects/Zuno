@@ -140,7 +140,7 @@ export function Toss({ s, d }: { s: Stage; d: SegmentOf<"toss"> }) {
   return (
     <Board kind="toss" title={d.overtime ? "Overtime coin toss" : "Coin toss"}>
       <div className="ts-coin" style={panelVars(s.colors[d.winner])}><i><LeagueMark size={96} ink="var(--plate-ink)" /></i><i className="is-face"><TeamLogo team={w} size={120} /></i></div>
-      <p className="ts-call"><strong>{w.name} win the toss</strong><span>{d.overtime ? `They take the ball first.` : `They defer. ${s.teams[d.receives].city} gets the ball first.`}</span></p>
+      <p className="ts-call"><strong>{w.name} win the toss</strong><span>{d.receives === d.winner ? `They take the ball first.` : `They defer. ${s.teams[d.receives].city} gets the ball first.`}</span></p>
       <div className="ts-caps">
         {([1, 0] as const).map((x) => (
           <section key={x}><h3>{s.teams[x].abbr} {d.named ? "captains" : "at midfield"}</h3>{d.captains[x].map((p) => <Man key={p.id} s={s} p={p} />)}</section>

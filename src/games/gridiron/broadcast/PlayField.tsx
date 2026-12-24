@@ -10,6 +10,7 @@ import type { TimeOfDay, Quality } from "../field3d/look";
 import type { Situation } from "../field3d/turf";
 import type { Weather } from "../field3d/weather";
 import type { News } from "../field3d/sideline";
+import type { SceneCue } from "../field3d/scenePlan";
 import type { ShowCue, ShowRound } from "../field3d/ceremonyPlan";
 import { FieldView, type FieldViewProps } from "../FieldView";
 
@@ -34,6 +35,9 @@ export interface Look3D {
   waiting: boolean;
   covered: number;
   minutes: number;
+  alive?: boolean;
+  scene?: SceneCue | null;
+  tracking?: boolean;
   cheer?: { key: number; level: number };
   news?: News & { key: number };
   tense?: boolean;
@@ -79,6 +83,10 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       timeOfDay={look.time}
       quality={look.quality}
       speed={flat.speed}
+      pace={flat.pace}
+      tracking={look.tracking}
+      alive={look.alive}
+      scene={look.scene}
       paused={flat.paused}
       camera={look.camera}
       preset={look.preset}

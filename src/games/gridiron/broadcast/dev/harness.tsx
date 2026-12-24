@@ -35,10 +35,13 @@ import { Scorebug, themeVars } from "../Scorebug";
 import { SegmentLayer } from "../segments/SegmentLayer";
 import { SETTINGS_KEY } from "../settings";
 import { matchupColors } from "../situation";
-import { conditions, getTheme, type ThemeId } from "../themes";
+import type { NetworkId } from "../networks/networks";
+import { conditions, getTheme as themeOf, type ThemeId } from "../themes";
 import { type View } from "../view";
 import { watch } from "./watch";
 import { wardrobe } from "./wardrobe";
+import { reel } from "./reel";
+import { life } from "./life";
 
 function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   const [n, set] = useState(0);
@@ -46,6 +49,7 @@ function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   return cloneElement(children, { n } as object);
 }
 const q = new URLSearchParams(location.search);
+const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno");
 const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
 if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
 const root = createRoot(document.getElementById("root")!);
@@ -65,6 +69,10 @@ window.__at = (ms) => {
 if (q.has("wardrobe")) {
   // Every uniform, or a row of builds: ?wardrobe=home|away|bodies&from=0&n=8&turn=0.5
   void wardrobe(root, q);
+} else if (q.has("life")) {
+  void life(root, q, career);
+} else if (q.has("reel")) {
+  void reel(root, q, career);
 } else if (q.has("gear")) {
   // One player's gear: ?gear=<index on the roster>
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
@@ -80,12 +88,12 @@ if (q.has("wardrobe")) {
   });
 } else if (q.has("fx")) {
   // Stills of the drawn effects: ?fx=covers | bursts
-  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes")]).then(([cv, bu, mk, th]) => {
+  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes"), import("../fx/netfx")]).then(([cv, bu, mk, th, nf]) => {
     const box = document.createElement("div");
     box.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#333";
     document.body.replaceChildren(box);
     const kinds = ["touchdown", "touchdown", "touchdown", "touchdown", "interception", "field-goal", "big-play", "safety", "final"] as const;
-    const rows = q.get("fx") === "bursts" ? kinds.map((kind, take) => ({ theme: th.getTheme(take === 0 ? "christmas" : take === 2 ? "halloween" : take === 3 ? "stpatricks" : "regular"), kind, take })) : (["regular", "christmas", "halloween", "thanksgiving", "stpatricks", "july4", "divisional", "conference", "bowl"] as const).map((id) => ({ theme: th.getTheme(id), kind: null, take: 0 }));
+    const rows = q.get("fx") === "bursts" ? kinds.map((kind, take) => ({ theme: th.getTheme(take === 0 ? "christmas" : take === 2 ? "halloween" : take === 3 ? "stpatricks" : "regular", 0, (q.get("net") as NetworkId) ?? "zuno"), kind, take })) : (["regular", "christmas", "halloween", "thanksgiving", "stpatricks", "july4", "divisional", "conference", "bowl"] as const).map((id) => ({ theme: th.getTheme(id, 0, (q.get("net") as NetworkId) ?? "zuno"), kind: null, take: 0 }));
     for (const r of rows) for (const at of r.kind ? [0.35, 0.8, 1.4, 2.4, 4] : [0.16, 0.28, 0.44, 0.74, 0.88]) {
       const c = document.createElement("canvas");
       [c.width, c.height] = [480, 270];
@@ -94,8 +102,10 @@ if (q.has("wardrobe")) {
       const x = c.getContext("2d")!;
       x.scale(0.375, 0.375);
       const k = { w: 1280, h: 720, r: cv.seeds(400, 20261), shape: mk.ORNAMENT[r.theme.id] ? new Path2D(mk.ORNAMENT[r.theme.id]) : null, p: { a: "#0B5B3F", b: "#1D3E9E", trim: r.theme.trim, trim2: r.theme.trim2, flag: r.theme.flag, ink: r.theme.ink, paper: r.theme.plate } };
-      if (r.kind) bu.drawBurst(x, { kind: r.kind, take: r.take, dir: 1, theme: r.theme.id }, at, 7.4, k);
-      else cv.drawCover(x, r.theme.wipe, at, k);
+      const own = r.theme.net === "zuno" ? undefined : r.theme.net;
+      if (r.kind && own) nf.drawNetBurst(own, x, { kind: r.kind, take: r.take, dir: 1, theme: r.theme.id }, at, 7.4, k);
+      else if (r.kind) bu.drawBurst(x, { kind: r.kind, take: r.take, dir: 1, theme: r.theme.id }, at, 7.4, k);
+      else cv.drawCover(x, r.theme.wipe, at, k, own && nf.NET_COVER[own]);
     }
     window.__ready = true;
   });
@@ -117,7 +127,7 @@ if (q.has("wardrobe")) {
   root.render(<div className="gr-app"><PlayEditor draft={{ ...(q.get("from") ? draftFromBuiltIn(q.get("from")!)! : newCustomPlayDraft(unit, [], kind)), name: "Test play" }} customs={[]} career={career} onSave={() => {}} onCancel={() => {}} /></div>);
   window.__ready = true;
 } else if (q.get("game")) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), theme: q.get("theme") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), network: q.get("net") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
   const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
   const g = mine[Number(q.get("n") ?? 0)];
   const side = q.get("game") === "coach" ? (g.home === career.userTeam ? 0 : 1) : null;
@@ -179,7 +189,7 @@ if (q.has("wardrobe")) {
   const reduced = q.has("reduced");
   root.render(
     <div className="gr-app">
-      <div className="gr-gameday gd" style={themeVars(theme)} data-pregame={full || undefined}>
+      <div className="gr-gameday gd" data-net={theme.net} style={themeVars(theme)} data-pregame={full || undefined}>
         <div className="gd-main">
           <div className="gd-stage"><PlayField film={null} filmed={false} look={null} onLost={() => undefined} script={null} teams={{ left: teams[0], right: teams[1] }} offColors={teams[0].colors} defColors={["#f3f3ef", teams[1].colors[0]]} losX={70} firstX={80} speed={1} paused={false} mode="follow" overlays={{ routes: false, coverage: false, blocks: false, names: false }} spot={[70, 26]} /></div>
           <SegmentLayer item={seg ? item : null} stage={{ show, teams, colors }} theme={theme} reduced={reduced} clear="left" onSkip={() => {}} />

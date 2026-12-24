@@ -150,6 +150,7 @@ const fore = (x: number) => 0.0835 - Math.max(0, x - 0.52) * 0.15;
 
 /** Everything he wears that the model does not have. */
 export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shape, skin?: (x: number, y: number, back: boolean) => number): THREE.BufferGeometry | null {
+  if (wear.civil) return null;
   const g = wear.gear;
   const ink = paintsOf(look);
   const kit = new Kit(bones);

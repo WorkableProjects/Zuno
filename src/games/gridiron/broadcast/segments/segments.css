@@ -282,3 +282,31 @@
 .sy em { justify-self: start; padding: 4px 12px; background: var(--flag); color: var(--flag-text); font-style: normal; font-size: var(--t2); font-weight: 750; font-stretch: 84%; }
 .sy p { font-size: calc(var(--t2) * 1.02); line-height: 1.16; font-weight: 550; font-stretch: 86%; min-height: 3.5em; }
 @container stage (max-width: 720px) { .sy { grid-auto-flow: row; grid-auto-columns: auto; } .sy li { grid-template: auto auto / 64px 1fr; gap: 2px 12px; padding: 12px; } .sy-num { grid-row: 1 / 4; padding: 0; } .sy-num b { font-size: 44px; } .sy-num svg { display: none; } .sy p { grid-column: 2; min-height: 0; } }
+
+/* Field tracking: numbers measured from the film, each arriving when the picture has just shown it. */
+.tk { position: absolute; right: clamp(10px, 2cqw, 28px); top: calc(clamp(10px, 3cqh, 26px) + 46px); display: grid; justify-items: end; gap: 6px; font-stretch: 84%; pointer-events: none; }
+.tk-name { padding: 6px 12px; background: #0A0E15; color: #7FE3FF; font-size: 15px; line-height: 1; font-weight: 650; animation: tk-in 520ms var(--bc-out, ease-out) 760ms both; }
+.tk dl { display: grid; gap: 6px; margin: 0; }
+.tk-tile { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; min-width: 236px; padding: 9px 14px 9px 18px; background: rgb(10 14 21 / 0.92); color: #fff; animation: tk-in 460ms var(--bc-out, ease-out) var(--at, 0ms) both; }
+.tk-tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: #7FE3FF; }
+.tk-tile dt { font-size: 15px; line-height: 1.15; color: #B9C4D3; } .tk-tile dd { margin: 0; display: flex; align-items: baseline; gap: 5px; } .tk-tile strong { font-size: 30px; line-height: 0.95; font-weight: 750; font-variant-numeric: tabular-nums; } .tk-tile dd span { font-size: 14px; color: #B9C4D3; }
+.tk-tile.is-lead { background: #7FE3FF; color: #06121C; transform-origin: 100% 50%; } .tk-tile.is-lead dt, .tk-tile.is-lead dd span { color: #0B2A3B; } .tk-tile.is-lead strong { font-size: 44px; } .tk-tile.is-lead::before { background: #06121C; }
+.tk-tile.is-off { visibility: hidden; animation: none; } .tk[data-scrub] .tk-tile, .tk[data-scrub] .tk-name { animation-delay: 0ms; }
+@keyframes tk-in { from { transform: translateX(110%); opacity: 0; } }
+.rp-slow { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgb(3 6 12 / 0.62)); animation: rp-slow var(--long) linear var(--from) both; }
+.rp-slow b { position: absolute; left: 0; top: calc(clamp(10px, 3cqh, 26px) + 50px); padding: 7px 14px; background: #7FE3FF; color: #06121C; font-size: 15px; line-height: 1; font-weight: 700; font-stretch: 84%; }
+@keyframes rp-slow { 0%, 100% { opacity: 0; } 9%, 90% { opacity: 1; } }
+/* The transition takes the same time however long the play is. */
+.rp-wipe { animation: rp-open 760ms linear both, rp-close 640ms linear calc(var(--ms) - 640ms) forwards; }
+@keyframes rp-open { 0% { transform: translateX(-102%); animation-timing-function: var(--bc-inout); } 38% { transform: none; } 52% { transform: none; animation-timing-function: var(--bc-inout); } 100% { transform: translateX(102%); } }
+@keyframes rp-close { 0%, 1% { transform: translateX(-102%); animation-timing-function: var(--bc-inout); } 70%, 100% { transform: none; } }
+@container (max-width: 640px) { .tk { top: 96px; } .tk-tile { min-width: 168px; padding: 6px 10px 6px 14px; gap: 10px; } .tk-tile dt { font-size: 13px; } .tk-tile strong { font-size: 21px; } .tk-tile.is-lead strong { font-size: 28px; } }
+.sg[data-reduced] .tk-tile, .sg[data-reduced] .tk-name { animation: tk-show 300ms linear var(--at, 0ms) both; } @keyframes tk-show { from { opacity: 0; } }
+
+/* The referee's words, and who is being helped off. Each word comes up as he says it. */
+.sg-moment { position: absolute; left: 50%; bottom: clamp(10px, 3cqh, 26px); translate: -50% 0; width: min(760px, 92cqw); font-stretch: 84%; animation: mo-in 420ms var(--bc-out) both; }
+.mo-tag { display: inline-flex; align-items: stretch; font-size: 17px; line-height: 1; } .mo-tag strong { padding: 9px 14px; background: var(--flag, #FFD23A); color: var(--flag-text, #14110A); font-weight: 700; } .is-injury .mo-tag strong { background: #C9202E; color: #fff; } .mo-tag span { padding: 9px 14px; background: var(--tc, #1c2430); color: var(--tc-ink, #fff); font-weight: 600; }
+.sg-moment p { margin: 0; padding: 14px 20px 16px; background: rgb(10 14 21 / 0.92); color: #fff; font-size: clamp(18px, 2.4cqw, 27px); line-height: 1.22; font-weight: 600; text-wrap: balance; }
+.is-flag p span { animation: mo-word 160ms linear calc(260ms + var(--w) * 190ms) both; }
+@keyframes mo-in { from { transform: translateY(40px); opacity: 0; } } @keyframes mo-word { from { opacity: 0.18; } }
+.sg[data-reduced] .sg-moment, .sg[data-reduced] .sg-moment p span { animation: none; }

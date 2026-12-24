@@ -9,6 +9,7 @@ import type { PanelColors } from "../situation";
 import { HOLIDAYS, type Theme } from "../themes";
 import { BIG, drawBurst } from "./bursts";
 import { COVER_MS, COVERED, drawCover, seeds, type Ctx, type Kit, type Paint } from "./covers";
+import { drawNetBurst, NET_COVER } from "./netfx";
 import "./fx.css";
 
 const SEEDS = seeds(400, 20261);
@@ -63,10 +64,10 @@ export function Transition({ theme, colors, label, still, children }: { theme: T
     <>
       {shown && children}
       {!over && (
-        <div className="fx-cover" data-theme={theme.id} aria-hidden="true" style={{ "--fx": `${COVER_MS}ms` } as CSSProperties}>
-          <Drawn ms={COVER_MS} theme={theme} a={colors[0].bg} b={colors[1].bg} draw={(c, s, k) => drawCover(c, theme.wipe, (s * 1000) / COVER_MS, k)} />
+        <div className="fx-cover" data-theme={theme.id} data-net={theme.net} aria-hidden="true" style={{ "--fx": `${COVER_MS}ms` } as CSSProperties}>
+          <Drawn ms={COVER_MS} theme={theme} a={colors[0].bg} b={colors[1].bg} draw={(c, s, k) => drawCover(c, theme.wipe, (s * 1000) / COVER_MS, k, theme.net === "zuno" ? undefined : NET_COVER[theme.net])} />
           <span className="fx-mark">
-            <span className="fx-spin">{HOLIDAYS.has(theme.id) ? <HolidayBadge id={theme.id} /> : <LeagueMark size={220} ink="#F4F5F1" cut={theme.ink} />}</span>
+            <span className="fx-spin">{theme.net === "zuno" && HOLIDAYS.has(theme.id) ? <HolidayBadge id={theme.id} /> : <LeagueMark size={220} ink="#F4F5F1" cut={theme.ink} />}</span>
             {label && <strong>{label}</strong>}
           </span>
         </div>
@@ -82,11 +83,11 @@ export function Burst({ e, id, ms, theme, teams, colors, dir }: { e: BugEvent; i
   const score = /touchdown|final|safety/.test(e.kind);
   const word = e.kind === "defensive-touchdown" && e.title === "Pick six" ? "PICK SIX" : e.kind === "big-play" ? e.title.toUpperCase() : null;
   return (
-    <div className={`fx-burst is-${e.kind}`} data-take={id % 4} data-theme={theme.id} aria-hidden="true" style={{ "--tc": c.bg, "--tc-ink": c.ink, "--tc-trim": c.trim, "--ms": `${ms}ms` } as CSSProperties}>
-      <Drawn ms={ms} theme={theme} a={c.bg} b={c.trim} draw={(ctx, s, k) => drawBurst(ctx, { kind: e.kind, take: id, dir, theme: theme.id }, s, end, k)} />
-      {(score || /interception|fumble|downs/.test(e.kind)) && <span className="fx-crest"><span><TeamLogo team={teams[e.side]} size={280} /></span></span>}
+    <div className={`fx-burst is-${e.kind}`} data-take={id % 4} data-theme={theme.id} data-net={theme.net} aria-hidden="true" style={{ "--tc": c.bg, "--tc-ink": c.ink, "--tc-trim": c.trim, "--ms": `${ms}ms` } as CSSProperties}>
+      <Drawn ms={ms} theme={theme} a={c.bg} b={c.trim} draw={(ctx, s, k) => { const m = { kind: e.kind, take: id, dir, theme: theme.id }; if (theme.net === "zuno") drawBurst(ctx, m, s, end, k); else drawNetBurst(theme.net, ctx, m, s, end, k); }} />
+      {theme.net === "zuno" && (score || /interception|fumble|downs/.test(e.kind)) && <span className="fx-crest"><span><TeamLogo team={teams[e.side]} size={280} /></span></span>}
       {e.kind === "safety" && <b className="fx-two">2</b>}
-      {word && <strong className="fx-word">{[...word].map((ch, i) => <i key={i} style={{ "--i": i } as CSSProperties}>{ch === " " ? "\u00a0" : ch}</i>)}</strong>}
+      {theme.net === "zuno" && word && <strong className="fx-word">{[...word].map((ch, i) => <i key={i} style={{ "--i": i } as CSSProperties}>{ch === " " ? "\u00a0" : ch}</i>)}</strong>}
     </div>
   );
 }

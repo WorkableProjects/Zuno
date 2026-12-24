@@ -5,13 +5,18 @@ import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
 import { PART_COUNT } from "../sim/physics/body";
 import { YARD } from "../sim/physics/units";
 import type { PlayPlan, Pt } from "../sim/plan/types";
-import { bestAngle, cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track } from "./cameras";
+import { bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track } from "./cameras";
 import ballUrl from "./models/american-football.glb?url";
 import playerUrl from "./models/gridiron-player.glb?url";
 import type { Wear } from "../gmGear";
 import { AbilityMarks } from "./abilityMarks";
 import { PlayerView, type TeamLook } from "./playerView";
 import { RouteLines } from "./routes";
+import { Between } from "./between";
+import { scaleOf } from "../sim/physics/body";
+import { Styles } from "./style";
+import { TrackLines } from "./tracking";
+import { trackPlay } from "../gmTracking";
 import type { FieldStage } from "./stage";
 import { BallPose, centered } from "./ballPose";
 
@@ -29,8 +34,10 @@ export interface Film {
   ballY: number;
   /** Which of the two sides (0 home, 1 away) each log team is. */
   sides: [0 | 1, 0 | 1];
+  /** Last names for the tracking tags, in the order of the log. */
+  names?: string[];
 }
-export type FilmCamera = "behind" | "sideline" | "all22" | "orbit" | "replay" | "kickoff";
+export type FilmCamera = "behind" | "sideline" | "all22" | "orbit" | "replay" | "kickoff" | "show";
 export interface CameraState {
   kind: FilmCamera;
   preset?: Preset;
@@ -53,6 +60,16 @@ export class FilmPlayer {
   private ball = new THREE.Group();
   private readonly ballPose = new BallPose();
   readonly lines = new RouteLines();
+  readonly tracks = new TrackLines();
+  private tracked: Film | null = null;
+  private showCuts: Cut[] | null = null;
+  private styles: Styles | null = null;
+  private carried = new THREE.Quaternion();
+  private v = new THREE.Vector3();
+  /** Everybody between the plays. */
+  readonly life: Between;
+  private names: string[] = [];
+  private sizes: number[] = [];
   film: Film | null = null;
   track: Track | null = null;
   private angle: ReturnType<typeof bestAngle> | null = null;
@@ -63,20 +80,26 @@ export class FilmPlayer {
     const b = ball.clone();
     b.traverse((o) => (o.castShadow = true));
     this.ball.add(b);
+    this.life = new Between(stage, model);
     this.ball.visible = false;
-    stage.add(this.ball, this.lines.group, this.abilities.group);
+    stage.add(this.ball, this.lines.group, this.abilities.group, this.tracks.group);
   }
 
-  load(film: Film, routes: boolean) {
+  /** `alive`: the men of the last play are still out there, and run to their places for this one. Returns the seconds that takes. */
+  load(film: Film, routes: boolean, alive = false): number {
+    if (!alive) this.life.stop();
     this.film = film;
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     const place = (p: Pt): [number, number] => (film.dir > 0 ? [(x0 + p.y) * YARD, (film.ballY + p.x) * YARD] : [(x0 - p.y) * YARD, (160 / 3 - film.ballY - p.x) * YARD]);
     const start = place({ x: 0, y: 0 });
     this.track = trackOf(film.log, film.dir, start);
     this.angle = null;
+    this.showCuts = null;
     this.length = (film.log.frames - 1) / film.log.hz;
     this.t = 0;
     for (const v of this.views) v.group.visible = false;
+    this.names = [];
+    this.sizes = film.log.players.map((p) => scaleOf({ heightIn: p.heightIn, weightLb: p.weightLb, speed: 0, strength: 0, agility: 0 }));
     const taken = new Map<string, number>();
     this.views = film.log.players.map((info, i) => {
       const wear = film.people?.[i];
@@ -85,6 +108,7 @@ export class FilmPlayer {
       const n = taken.get(id) ?? 0;
       taken.set(id, n + 1);
       const key = `${id}-${n}`;
+      this.names.push(key);
       let v = this.pool.get(key);
       if (!v) {
         v = new PlayerView(this.model, info, this.looks[side], this.keys[side], wear);
@@ -97,8 +121,26 @@ export class FilmPlayer {
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
+    this.styles = new Styles(film.log, film.key, this.sizes);
+    const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);
+    return wait;
+  }
+  /** The play is over and they are getting up. `instant` when it was over long ago. */
+  over(instant: boolean) {
+    if (this.film && !this.life.active) this.life.after(this.film, this.views, this.names, this.sizes, instant);
+  }
+  /** One frame of the time between plays. */
+  between(dt: number, spot: Parameters<Between["update"]>[1], offense: 0 | 1) {
+    this.life.update(dt, spot, offense, this.ball);
+    // Marks and routes belong to the first frame of the film they are lining up for.
+    if (this.film) this.lines.fade(this.life.arriving ? 1 : 0);
+    this.abilities.group.visible = false;
+  }
+  /** The officials, while the play runs. */
+  officials(dt: number) {
+    this.life.follow(dt, this.ball.position, this.where);
   }
   private trim() {
     for (const [k, v] of this.pool) if (!v.group.visible) {
@@ -112,7 +154,9 @@ export class FilmPlayer {
   show(on: boolean) {
     for (const v of this.views) v.group.visible = on;
     this.ball.visible = on && this.film !== null;
+    if (!on) this.life.stop(), this.life.hide();
     this.lines.group.visible = on;
+    if (!on) this.tracks.group.visible = false;
     this.abilities.group.visible = on && this.stars;
   }
 
@@ -120,6 +164,8 @@ export class FilmPlayer {
     const film = this.film;
     if (!film) return;
     this.t = t;
+    this.ball.visible = true;
+    this.abilities.group.visible = this.stars;
     const { log } = film;
     const size = frameSize(log.players.length);
     const f = Math.min(log.frames - 1.001, Math.max(0, t * log.hz));
@@ -127,12 +173,28 @@ export class FilmPlayer {
     const u = f - i;
     const a = log.data.subarray(i * size, (i + 1) * size);
     const b = log.data.subarray((i + 1) * size, (i + 2) * size);
-    this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS));
+    const holder = log.holder[i];
+    let along = false;
+    this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS, (parts) => { if (this.styles!.apply(parts, n, t, n === holder)) along = true; }));
     const o = size - PART_FLOATS;
     this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.ballPose.pose(this.ball.quaternion, log, i, u);
+    // The ball goes where the hand that holds it was drawn.
+    if (along) {
+      const { from, at, turn } = this.styles!.shift;
+      this.carried.set(turn[0], turn[1], turn[2], turn[3]);
+      this.ball.position.sub(this.v.set(from[0], from[1], from[2])).applyQuaternion(this.carried).add(this.v.set(at[0], at[1], at[2]));
+      this.ball.quaternion.premultiply(this.carried);
+    }
     this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, film.dir, performance.now() / 1000);
     this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
+  }
+  /** Field tracking over a replay. Built the first time it is wanted: most plays are never seen again. */
+  tracking(on: boolean, fov = 40) {
+    this.tracks.group.visible = on && this.film !== null;
+    if (!on || !this.film) return;
+    if (this.tracked !== this.film) this.tracks.set((this.tracked = this.film));
+    this.tracks.update(this.t, fov, this.stage.aspect);
   }
   /** Rings and badges for players with abilities. */
   private abilities = new AbilityMarks();
@@ -154,13 +216,31 @@ export class FilmPlayer {
       this.angle ??= bestAngle(k);
       return shotAt("orbit", k, this.t, { ...this.angle.options, aspect, bottom: c.bottom });
     }
+    if (c.kind === "show") {
+      this.showCuts ??= this.wholePlay(k);
+      return cut(this.showCuts, k, this.t, aspect, c.bottom);
+    }
     const kind = c.kind as CameraKind;
     // Long kicks: high enough to see it come down.
     if (kind === "behind" && this.film && /^(Punt|Kickoff)$/.test(this.film.plan?.formation ?? "") && !this.film.plan?.trick) return cut([{ at: 0, kind: "kickoff" }, { at: this.length + 1, kind: "behind" }], k, this.t, aspect, c.bottom);
     return shotAt(kind, k, this.t, { aspect, preset: c.preset, bottom: c.bottom, yaw: c.yaw, pitch: c.pitch, zoom: c.zoom });
   }
+  /** The whole play: a camera on a wire over the offense, down beside the man at the moment that mattered, then up again and after him. */
+  private wholePlay(k: Track): Cut[] {
+    const { key, over } = trackPlay(this.film!);
+    const behind = this.film!.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    const near = bestAngle(k, key).options;
+    return [
+      { at: 0, kind: "orbit", options: { yaw: behind, pitch: 0.52, zoom: 2.3 } },
+      { at: Math.max(0.01, key - 0.8), kind: "orbit", options: { ...near, zoom: 1.15 } },
+      ...(over - key > 0.9 ? [{ at: key + 0.75, kind: "orbit" as const, options: { yaw: behind + 0.5 * this.film!.dir, pitch: 0.36, zoom: 1.7 }, glide: 0.7 }] : []),
+    ];
+  }
   dispose() {
     this.lines.clear();
+    this.life.dispose();
+    this.stage.remove(this.tracks.group);
+    this.tracks.dispose();
     for (const v of this.pool.values()) this.stage.remove(v.group);
     this.stage.remove(this.abilities.group);
     this.abilities.dispose();

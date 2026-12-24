@@ -2,10 +2,12 @@
 import type { CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
-import { themeVars } from "../Scorebug";
+import { panelVars, themeVars } from "../Scorebug";
 import { HOLIDAYS, type Theme } from "../themes";
 import { HolidayTrim } from "../HolidayTrim";
 import { Transition } from "../fx/Fx";
+import { clockAt } from "../../gmTracking";
+import { TrackTiles } from "./TrackTiles";
 import { WipeArt } from "../WipeArt";
 import { lengthOf } from "../../field3d/ceremonyPlan";
 import { LeagueMark } from "../marks";
@@ -17,6 +19,7 @@ import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import "./segments.css";
+import "../networks/boards.css";
 
 function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
   switch (d.kind) {
@@ -62,6 +65,14 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
   }
 }
 
+/** When the slow part of a replay is on screen. */
+function slowOf(d: Extract<Segment, { lane: "replay" }>): CSSProperties | null {
+  const p = d.pace.find((x) => x.rate < 0.5);
+  if (!p) return null;
+  const from = clockAt(d.pace, p.from);
+  return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, p.to) - from)}ms` } as CSSProperties;
+}
+
 interface Props {
   item: QItem<OnAir> | null;
   stage: Stage;
@@ -77,16 +88,24 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
   const d = item && isSegment(item.payload) ? item.payload : null;
   const over = live && isLive(d) ? d : null;
   return (
-    <div className="sg" data-theme={theme.id} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
+    <div className="sg" data-theme={theme.id} data-net={theme.net} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
       {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
+          {!reduced && slowOf(d) && <span className="rp-slow" style={slowOf(d)!} aria-hidden="true"><b>Slow motion</b></span>}
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
+          {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} /><LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" /></div>
+        </div>
+      )}
+      {d?.lane === "moment" && (
+        <div className={`sg-moment is-${d.scene.kind}`} key={item!.id} style={panelVars(stage.colors[d.side])}>
+          <span className="mo-tag"><strong>{d.title}</strong><span>{d.who}</span></span>
+          <p>{d.words.split(" ").map((w, i) => <span key={i} style={{ "--w": i } as CSSProperties}>{w} </span>)}</p>
         </div>
       )}
       {d && (
