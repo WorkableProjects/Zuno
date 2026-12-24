@@ -172,10 +172,10 @@ export function autoDepth(t: Team, players: Record<number, Player>) {
   const startersTaken = new Set<number>();
   const uniqueGroups: DepthSlot[][] = [["LT", "RT", "LG", "RG", "C"], ["LE", "RE", "DT"], ["MLB", "LOLB", "ROLB"], ["CB", "FS", "SS"]];
   for (const group of uniqueGroups) {
-    // Everybody at his own position first. Only then does somebody move over to fill a hole, or because he is far better.
+    // Real rosters are uneven, so NFL clubs put everybody at his own position first. Only then does somebody move over to fill a hole, or because he is far better.
     const own = new Map<DepthSlot, Player[]>();
     for (const slot of group) {
-      const men = roster.filter((p) => SLOT_POS[slot][0] === p.pos && !p.injury && !startersTaken.has(p.id)).sort((a, b) => score(b, slot) - score(a, slot)).slice(0, SLOT_STARTERS[slot]);
+      const men = roster.filter((p) => t.nfl && SLOT_POS[slot][0] === p.pos && !p.injury && !startersTaken.has(p.id)).sort((a, b) => score(b, slot) - score(a, slot)).slice(0, SLOT_STARTERS[slot]);
       men.forEach((p) => startersTaken.add(p.id));
       own.set(slot, men);
     }

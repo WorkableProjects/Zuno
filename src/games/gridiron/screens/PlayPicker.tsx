@@ -89,6 +89,8 @@ export interface PlayPickerProps<T extends PlayDef> {
   look?: PlayPlan;
   /** Names for the Player tab, by place in the plan. */
   playerName?: (plan: PlayPlan, i: number) => string | undefined;
+  /** NFL mode: the club's own playbook, on a tab of its own. */
+  club?: { name: string; ids: readonly string[] };
   /** How far along a trick play's setup is. */
   setup?: (p: T) => TrickSetup | null | undefined;
 }
@@ -167,8 +169,8 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
   );
 }
 
-function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup }: PlayPickerProps<T>) {
-  const tabs = useMemo(() => tabsFor(unit), [unit]);
+function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup, club }: PlayPickerProps<T>) {
+  const tabs = useMemo(() => tabsFor(unit, club?.name), [unit, club?.name]);
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs(storageKey));
   const [tab, setTab] = useState<Tab>(() => tabs.find(([t]) => t === prefs.tab[unit])?.[0] ?? "suggested");
   const [filter, setFilter] = useState<PlayFilter>(NO_FILTER);
@@ -215,9 +217,10 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
 
   const sections = useMemo(() => {
     if (tab === "suggested" && !filtering) return [{ name: suggestions?.length ? "Coordinator's list" : "For this situation", plays: ideas.order }];
+    if (tab === "club" && !seeking) return [{ name: `What the ${club?.name} are known for`, plays: (club?.ids ?? []).flatMap((id) => kept.filter((p) => p.id === id)) }];
     if (tab === "suggested" || (seeking && tab !== "mine")) return [{ name: "Matches", plays: kept }];
     return sectionsFor(tab, kept, prefs.starred, prefs.recent, playerName).filter((s) => s.plays.length);
-  }, [tab, filtering, seeking, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
+  }, [club, tab, filtering, seeking, suggestions, ideas, kept, prefs.starred, prefs.recent, playerName]);
   const rows = useMemo(() => rowsOf(sections), [sections]);
   const flat = useMemo(() => rows.flatMap((r) => r.plays), [rows]);
   const at = Math.min(sel, Math.max(0, flat.length - 1));

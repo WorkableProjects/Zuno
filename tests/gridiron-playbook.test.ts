@@ -22,7 +22,7 @@ import {
   validateOffensivePlay,
   type Situation,
 } from "../src/games/gridiron/gmPlaybook";
-import { defKey, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
+import { defKey, CLOCK_CATALOG, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import {
   CUSTOM_PLAY_SCHEMA_VERSION,
   createCustomPlay,
@@ -270,7 +270,7 @@ describe("persistence", () => {
   it("old careers without customPlays get an empty library, and catalogs still work", () => {
     expect(customPlaysOf({})).toEqual([]);
     expect(customPlaysOf(undefined)).toEqual([]);
-    expect(getOffensivePlays({})).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length);
+    expect(getOffensivePlays({})).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + CLOCK_CATALOG.length);
     expect(getDefensivePlays(null)).toHaveLength(DEF_CATALOG.length);
   });
 
@@ -330,8 +330,8 @@ describe("persistence", () => {
     const b = withCustomPlays({ customPlays: undefined as unknown }, []);
     expect(customPlaysOf(a)).toHaveLength(3);
     expect(customPlaysOf(b)).toHaveLength(0);
-    expect(getOffensivePlays(b)).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length);
-    expect(getOffensivePlays(a)).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + 2);
+    expect(getOffensivePlays(b)).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + CLOCK_CATALOG.length);
+    expect(getOffensivePlays(a)).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + CLOCK_CATALOG.length + 2);
   });
 });
 
@@ -343,7 +343,7 @@ describe("unified catalog and name resolution", () => {
     const career = { customPlays: list };
     const off = getOffensivePlays(career);
     expect(off.map((p) => p.name).slice(-1)).toEqual(["On Play"]);
-    expect(getOffensivePlays(career, { includeDisabled: true })).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + 2);
+    expect(getOffensivePlays(career, { includeDisabled: true })).toHaveLength(OFF_CATALOG.length + TRICK_CATALOG.length + CLOCK_CATALOG.length + 2);
     expect(getDefensivePlays(career).slice(-1)[0].origin).toBe("custom");
     expect(off.slice(-1)[0].call.playId).toBe("custom-off-on-play");
   });

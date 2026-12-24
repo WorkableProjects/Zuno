@@ -1,3 +1,4 @@
+import { bookFor } from "../nfl/books";
 import { TossCall } from "../broadcast/TossCall";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { FastForward, Headset, Keyboard, PanelRight, Pause, Play, Repeat, SlidersHorizontal, Timer } from "lucide-react";
@@ -35,6 +36,9 @@ import type { Lineup } from "../gmPhysics";
 import { PaceCall, QbCall } from "./QbCall";
 import type { Pace } from "../sim/brain/coach";
 import type { QbOrders } from "../sim/brain/pocket";
+
+/** The plays every team has, at the end of every club's own list. */
+const LEAGUE_IDS = ["tush-push", "quarterback-throwback", "hail-mary", "qb-spike", "qb-kneel"];
 
 export { accentOn, afterSit, downText, inkOn, resultOf, snapOfRecord, snapSit, type Sit, type Tone } from "../broadcast/situation";
 
@@ -468,6 +472,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
   const lead = g.score[userSide] - g.score[userSide === 0 ? 1 : 0];
   const dd = downText(sit);
   const seen = g.plays.length;
+  const bookTab = (unit: "off" | "def") => { const t = userSide === 0 ? g.home : g.away, b = bookFor(t); return b ? { name: t.name, ids: unit === "off" ? [...b.off, ...LEAGUE_IDS.filter((id) => !b.off.includes(id))] : b.def } : undefined; };
   const ideas = useMemo(() => (d.kind === "play" || d.kind === "fourth" ? suggest(g, userSide, 9) : []), [g, userSide, d.kind, seen]);
   const counts = useMemo<PlayCounts>(() => {
     const out: PlayCounts = {};
@@ -631,6 +636,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
         <PlayPicker
           key="off"
           unit="offense"
+          club={bookTab("off")}
           plays={offPlays}
           own={own.off}
           sit={pickSit}
@@ -648,6 +654,7 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
         <PlayPicker
           key="def"
           unit="defense"
+          club={bookTab("def")}
           plays={defPlays}
           own={own.def}
           sit={pickSit}

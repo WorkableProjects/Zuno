@@ -18,6 +18,7 @@ import { CONCEPTS } from "./gmRoutes";
 import { BOOK } from "./sim/plan/book";
 import { checkDefense, checkPlan } from "./sim/plan/build";
 import { coverName } from "./sim/plan/defense";
+import { CLOCK_PLAYS, LEAGUE_PLAYS } from "./sim/plan/league";
 import { OPTION_PLAYS } from "./sim/plan/options";
 import { TRICKS, type TrickDef } from "./sim/plan/tricks";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
@@ -29,7 +30,7 @@ export interface ValidationIssue {
 }
 
 export type PlayOrigin = "builtin" | "custom";
-export type OffGroup = "Inside Run" | "Outside Run" | "Gap Run" | "Draw" | "Quick Game" | "Intermediate" | "Deep Shots" | "Play Action" | "Screens" | "Option" | "RPO" | "Trick";
+export type OffGroup = "Inside Run" | "Outside Run" | "Gap Run" | "Draw" | "Quick Game" | "Intermediate" | "Deep Shots" | "Play Action" | "Screens" | "Option" | "RPO" | "Trick" | "Clock";
 export type DefGroup = "Zone" | "Man" | "Run D" | "Blitz" | "Prevent" | "Goal Line";
 /** Situations a play is especially suited to. Used by the coordinator and by the picker's "recommended" section. */
 export type SitTag = "short-yardage" | "goal-line" | "red-zone" | "two-minute" | "long-yardage" | "neutral";
@@ -283,8 +284,8 @@ export function offGroup(call: OffCall): OffGroup {
   }
 }
 
-const OPTION_CONCEPTS = ["Read Keep", "Speed Option", "QB Draw"];
-const SHORT_YARDAGE_RUNS = ["Dive", "Sneak", "Power", "Trap", "Inside Zone", "Duo"];
+const OPTION_CONCEPTS = ["Read Keep", "Speed Option", "QB Draw", "QB Power", "QB Counter"];
+const SHORT_YARDAGE_RUNS = ["Dive", "Sneak", "Tush Push", "QB Power", "Power", "Trap", "Inside Zone", "Duo"];
 const SHORT_YARDAGE_PASSES = ["Stick", "Slant-Flat", "Smash", "Snag"];
 const RED_ZONE_MEDIUM = ["Smash", "Flood", "Curl-Flat", "Y-Cross"];
 const RED_ZONE_PA = ["Bootleg", "PA Cross", "Flood"];
@@ -415,7 +416,7 @@ function makeOption(o: (typeof OPTION_PLAYS)[number]): OffPlayDef {
 const makeBook = (b: (typeof BOOK)[number]): OffPlayDef => ({ id: b.id, origin: "builtin", name: b.name, tagline: b.tagline, call: { ...b.call, label: b.name }, group: offGroup(b.call), tags: offTags(b.call), ai: true, like: b.like });
 
 /** The core plays first, then every variation. */
-export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...OFF_MORE.map(([like, ...row]) => ({ ...makeOff(row), like })), ...OPTION_PLAYS.map(makeOption), ...BOOK.map(makeBook)];
+export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...OFF_MORE.map(([like, ...row]) => ({ ...makeOff(row), like })), ...OPTION_PLAYS.map(makeOption), ...LEAGUE_PLAYS.map(makeOption), ...BOOK.map(makeBook)];
 
 /**
  * Trick plays. Kept out of OFF_CATALOG so nothing that picks from it at random can call one: the AI goes through
@@ -424,6 +425,11 @@ export const OFF_CATALOG: readonly OffPlayDef[] = [...OFF_ROWS.map(makeOff), ...
 export const TRICK_CATALOG: readonly OffPlayDef[] = TRICKS.map((t) => ({
   id: t.id, origin: "builtin", name: t.name, tagline: t.tagline, call: { ...t.call, playId: t.id, label: t.name, plan: t.plan }, group: "Trick", tags: t.tags as SitTag[], ai: false,
   trick: { setup: t.setup, copies: t.copies, lean: t.plan.trick ?? 0.5 },
+}));
+
+/** Spike and kneel: not plays anybody draws up, but a coach calls them. The staff decides for itself when to do either. */
+export const CLOCK_CATALOG: readonly OffPlayDef[] = CLOCK_PLAYS.map((p) => ({
+  id: p.id, origin: "builtin", name: p.name, tagline: p.tagline, call: { ...p.call, playId: p.id, label: p.name }, group: "Clock", tags: ["two-minute"], ai: false,
 }));
 
 // ---------------------------------------------------------------------------

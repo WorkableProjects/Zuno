@@ -3,6 +3,8 @@
  * in the game, so the same seed and the same calls give the same game. Every snap is resolved into a PlaySpec,
  * which gmPlayScript turns into the 22-player animation.
  */
+import { OFF_CATALOG } from "./gmPlayCatalog";
+import { KEEPERS, PUSHES } from "./sim/plan/league";
 import { picked } from "./gmSpecialists";
 import { defName, playName, type Situation } from "./gmPlaybook";
 import { winProb } from "./gmLeague";
@@ -467,8 +469,9 @@ function advance(g: GameState, input: StepInput): PlayRecord | null {
   if (canKneelOut(g) || input.off?.type === "kneel") return kneel(g);
   if (spiking) return spike(g);
   // The offense lines up first; the defense answers the formation and personnel it sees, never the call.
-  const trick = input.off ? null : aiTrick(roll, trickSit(g), pastTally(g), teamOf(g, g.poss).plan.aggression);
-  const mine = input.off ? null : trick ? { call: trick, why: "They have earned a surprise." } : chooseOffense(g, roll);
+  const heave = !input.off && lastHeave(g);
+  const trick = input.off || heave ? null : aiTrick(roll, trickSit(g), pastTally(g), teamOf(g, g.poss).plan.aggression);
+  const mine = input.off ? null : heave ? { call: heaveCall(), why: "Last chance. Everybody to the goal line." } : trick ? { call: trick, why: "They have earned a surprise." } : chooseOffense(g, roll);
   const off = input.off ?? mine!.call;
   const theirs = input.def ? null : chooseDefense(g, { formation: off.formation, personnel: off.personnel }, roll);
   const def = input.def ?? theirs!.call;
@@ -628,7 +631,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
     const push = (g.rules.rushing * attack) / resist;
     r.mean *= push;
     r.breakaway *= push;
-    const carrierIdx = off.concept === "Sneak" ? 0 : 6;
+    const carrierIdx = KEEPERS.has(off.concept) ? 0 : 6;
     const carrier = offU.players[carrierIdx];
     let yards = rand(g) < r.lossP ? -Math.round(1 + rand(g) * 3) : Math.round(gauss(g, r.mean, r.sd));
     if (rand(g) < r.breakaway) yards += Math.round(8 + expo(g, COEF.run.breakYards));
@@ -641,7 +644,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
     }
     clockStops = rand(g) < r.outP; // out of bounds
     duration = 4 + Math.min(6, Math.abs(yards) / 6);
-    text = `${shortName(carrier)} ${off.concept === "Sneak" ? "sneaks" : "runs"} ${dirWord(off)} for ${yardText(yards)}`;
+    text = `${shortName(carrier)} ${PUSHES.has(off.concept) ? (off.concept === "Sneak" ? "sneaks" : "is pushed") : "runs"} ${dirWord(off)} for ${yardText(yards)}`;
     if (out.kind === "run" && yards < 15 && rand(g) < (g.rules.penalties ? flags.facemask * g.rules.penaltyRate : 0)) return penaltyPlay(g, ctx, { name: "Facemask", on: "def", yards: 15, autoFirst: true });
   } else {
     const pressured = rand(g) < Math.min(0.95, e.pressure * g.rules.sacks);
@@ -1828,6 +1831,15 @@ function pat(g: GameState, asked: "kick" | "two" | null, input: StepInput): Play
   g.running = false;
   if (g.ot && otDecided(g)) g.phase = "final";
   return record(g, spec, text, snap, !!out.good);
+}
+
+/** Found the first time it is needed. */
+let heave_: OffCall | null = null;
+const heaveCall = (): OffCall => (heave_ ??= OFF_CATALOG.find((p) => p.id === "hail-mary")!.call);
+/** The last snap of a half, too far for a kick and near enough to reach, with something to gain. */
+function lastHeave(g: GameState): boolean {
+  const diff = g.score[g.poss] - g.score[other(g.poss)];
+  return g.clock <= 8 && g.clock > 0 && !g.ot && g.ballOn >= 34 && g.ballOn <= 74 && (g.quarter === 2 || (g.quarter === 4 && diff < 0 && diff >= -(g.rules.touchdown + 2)));
 }
 
 function kneel(g: GameState): PlayRecord {

@@ -33,7 +33,7 @@ export function describePlay(o: PlayOutcome, call: OffCall, off: string[], def: 
   switch (o.kind) {
     // On an option the ball may go the other way from the call: the back inside when it is handed off.
     case "run": if ((o.carrierIdx ?? 6) !== 0 && (call.concept === "Read Keep" || call.concept.startsWith("RPO"))) call = { ...call, gap: "A" };
-      return `${runner} ${call.concept === "Sneak" ? "sneaks" : "runs"} ${dirWord(call)} for ${yardText(o.yards)}${did}${stop}`;
+      return `${runner} ${call.concept === "Tush Push" ? "is pushed" : call.concept === "Sneak" ? "sneaks" : "runs"} ${dirWord(call)} for ${yardText(o.yards)}${did}${stop}`;
     case "scramble": return `${runner} scrambles for ${yardText(o.yards)}${did}${stop}`;
     case "sack": return `${runner} sacked by ${who(o.defenderIdx, def)} for ${yardText(o.yards)}`;
     case "complete": return `${passer} pass ${depthWord(o.airYards ?? 0)} to ${target} for ${yardText(o.yards)}${did}${stop}`;

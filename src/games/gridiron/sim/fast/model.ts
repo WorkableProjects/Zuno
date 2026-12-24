@@ -8,6 +8,7 @@
  * players' ratings give one number, `open`. Reads, completions, interceptions and yards after the catch all follow from it.
  * Runs: blockers against the box count at the point of attack, plus what the concept does to each front.
  */
+import { PUSHES } from "../plan/league";
 import type { PlayPlan } from "../plan/types";
 import { CONCEPTS, ROUTES, type RouteName } from "../../gmRoutes";
 import type { Coverage, DefBase, DefBlitz, DefCall, DefCallFull, DefCover, DefFront, DefPackage, DefStunt, Formation, OffCall, Personnel, Weather } from "../../gmTypes";
@@ -57,6 +58,8 @@ export const COEF = {
   },
   /** What the spacing and timing of a concept add on top of its geometry, for every route in it. Chosen so that no concept is free money or useless on average. */
   design: {
+    // Five in one crowd with everybody waiting for it: it comes down about one time in twelve.
+    "Hail Mary": -0.85,
     "Slant-Flat": 0.70, "Quick Out": -0.12, Mesh: -0.35, Stick: 0.35, "Hitch-Seam": 0.16, "Curl-Flat": 0.04, Dig: -0.04, Smash: 0, Levels: -0.02, Flood: -0.05, "Y-Cross": 0.14,
     Verticals: 0.38, "Post-Wheel": 0.18, "Deep Cross": 0.26, Bootleg: -0.1, "Deep Shot": 0.14, "PA Cross": 0.12, "RB Screen": 0.5, Bubble: -0.1,
     Spacing: 0.22, Snag: 0.2, Fade: 0.06, Shallow: 0.18, Sail: 0.12, "Double Post": 0.2, Scissors: 0.22, Yankee: 0.24, "RPO Glance": 0.3, "RPO Stick": 0.24,
@@ -164,6 +167,10 @@ export const COEF = {
       Toss: { mean: 3.87, sd: 4.1, loss: 0.125, breakaway: 0.046, speed: 0.035, power: -0.005, blitz: 0.7, zone: -0.35, light: -0.2 },
       Draw: { mean: 3.87, sd: 3.7, loss: 0.105, breakaway: 0.034, speed: 0.008, power: 0, blitz: 1.35, zone: -0.1, light: 0.25 },
       Sneak: { mean: 1.7, sd: 1.15, loss: 0.02, breakaway: 0.002, speed: 0, power: 0.02, blitz: 0, zone: 0.1, light: 0.2 },
+      // Two men shoving: a little more than a plain sneak, and nearly never stopped for nothing.
+      "Tush Push": { mean: 2.35, sd: 1.05, loss: 0.012, breakaway: 0.001, speed: 0, power: 0.024, blitz: 0, zone: 0.05, light: 0.15 },
+      "QB Power": { mean: 3.85, sd: 2.8, loss: 0.075, breakaway: 0.022, speed: 0.004, power: 0.02, blitz: -0.2, zone: 0.15, light: 0.4 },
+      "QB Counter": { mean: 4.1, sd: 3.5, loss: 0.1, breakaway: 0.034, speed: 0.014, power: 0.004, blitz: -0.4, zone: 0.25, light: 0.1 },
       Dive: { mean: 3.67, sd: 2.2, loss: 0.045, breakaway: 0.016, speed: 0, power: 0.03, blitz: 0.2, zone: 0.05, light: 0.3 },
       // Two double teams: safe and heavy, punishes a light box, rarely breaks.
       Duo: { mean: 3.96, sd: 2.55, loss: 0.058, breakaway: 0.021, speed: 0, power: 0.032, blitz: -0.15, zone: 0.2, light: 0.48 },
@@ -346,7 +353,7 @@ interface RunGeo { kind: "run"; mean: number; oddMean: number; sd: number; loss:
 export type Geo = PassGeo | RunGeo;
 
 /** Runs the quarterback keeps: his legs, not the back's, and a spy is waiting for them. */
-const QB_RUNS = ["Read Keep", "QB Draw"];
+const QB_RUNS = ["Read Keep", "QB Draw", "QB Power", "QB Counter"];
 /** Rushers a pressure, stunt, spy or front adds to what the call already sends. `time` is how long the ball is held. */
 function rushShift(d: DefCallFull, time: number, c: Coef): number {
   const n = c.named;
@@ -525,7 +532,7 @@ function buildGeo(off: OffCall, def: DefCallFull, c: Coef): Geo {
     const look = lookOf(drawnOf(off));
     const extra = look.box + boxCount(def) + (front?.box ?? 0) + (def.blitz === "run" ? 0.5 : 0) + (def.spy ? n.spy.box : 0) - (5 + te + fb * 0.85) - 1; // one more defender than blockers is normal
     const zone = isMan(def) ? 0 : k.zone;
-    const sneak = off.concept === "Sneak";
+    const sneak = PUSHES.has(off.concept);
     const w = sneak ? 0.3 : 1; // a sneak is over before most of this matters
     const outsideRun = off.gap === "C" || off.gap === "D";
     // Where the front, pressure and stunt leave the lanes, and what the coverage gives a runner.

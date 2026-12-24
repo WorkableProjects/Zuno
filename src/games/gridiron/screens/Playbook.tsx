@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
-import { coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
+import { CLOCK_CATALOG, coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
   MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, newPlayOf, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
@@ -115,7 +115,7 @@ export function Playbook() {
   const items = useMemo(() => {
     const all: Array<{ def: Def; custom?: CustomPlay }> = [
       ...customs.filter((p) => p.unit === unit).map((p) => ({ def: (p.unit === "offense" ? customToOffDef(p) : p.unit === "defense" ? customToDefDef(p) : customToSpecialDef(p)) as Def, custom: p })),
-      ...(unit === "special" ? SPECIAL_CATALOG : unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
+      ...(unit === "special" ? SPECIAL_CATALOG : unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG, ...CLOCK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
     ];
     const needle = q.trim().toLowerCase();
     const out = all.filter(({ def, custom }) => {

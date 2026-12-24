@@ -6,6 +6,7 @@
  * Nobody cheats. The offense scores plays against the coverages it expects; the defense is told the formation and personnel,
  * never the call. Scores are in points, so 0.1 is a small edge and 1 is a big one.
  */
+import { bookFor, type TeamBook } from "../../nfl/books";
 import type { GameState } from "../../gmEngine";
 import { DEF_CATALOG, OFF_CATALOG, type DefPlayDef, type OffPlayDef, type SitTag } from "../../gmPlayCatalog";
 import { flip } from "../plan/build";
@@ -126,8 +127,16 @@ function familyOf<T extends Version>(varied: readonly T[], id: string): T[] {
   return (m.get(id) ?? []) as T[];
 }
 /** The core play and its variations with their weights. The core play leads and weighs the most. */
-function versions<T extends Version>(core: T, varied: readonly T[], s: Situation): Array<[T, number]> {
-  return [[core, 2], ...familyOf(varied, core.id).map((p): [T, number] => [p, fits(p, s)]).filter((x) => x[1] > 0)];
+function versions<T extends Version>(core: T, varied: readonly T[], s: Situation, team?: Team2): Array<[T, number]> {
+  const known = team?.book && ("formation" in core.call ? team.book.off : team.book.def);
+  /** A club calls what it is known for far more often. Nobody runs a statue on purpose, and the heave has its own moment. */
+  const taste = (p: T): number => {
+    const concept = "concept" in p.call ? p.call.concept : "";
+    if (concept === "Hail Mary") return 0;
+    const legs = concept === "QB Power" || concept === "QB Counter" ? Math.max(0, (team?.legs ?? 0.3) * 1.6 - 0.35) : concept === "Tush Push" ? 1.5 : 1;
+    return legs * (known?.includes(p.id) ? 6 : 1);
+  };
+  return [[core, 2 * (known?.includes(core.id) ? 3 : 1)], ...familyOf(varied, core.id).map((p): [T, number] => [p, fits(p, s) * taste(p)]).filter((x) => x[1] > 0)];
 }
 /** `u` is 0 to 1. */
 function versionAt<T extends Version>(all: Array<[T, number]>, u: number): T {
@@ -163,7 +172,7 @@ function offCallTo(play: OffPlayDef, side: -1 | 1): OffCall {
 // ---------------------------------------------------------------------------
 // The moment, as numbers
 
-interface Team2 { plan: GamePlan; scheme: OffScheme; coverage: Coverage; rating: number; tendencies?: Tendencies }
+interface Team2 { plan: GamePlan; scheme: OffScheme; coverage: Coverage; rating: number; tendencies?: Tendencies; /** NFL mode: the club's own playbook. */ book?: TeamBook; club?: string; /** How much of a runner the quarterback is, 0 to 1. */ legs?: number }
 /** Chance of each defense against one look, and the ones likely enough to plan for. */
 interface LookView { p: number[]; likely: number[] }
 /**
@@ -177,6 +186,7 @@ interface OffPublic {
   first: number[];
   short: number[];
   runShare: number; // the mix it plans for
+  hold: number; // how firmly it goes back to that mix
 }
 interface DefPublic {
   style: number[];
@@ -268,6 +278,8 @@ function schemeWeight(p: OffPlayDef, scheme: OffScheme): number {
 const SCHEME_PASS: Record<OffScheme, number> = { "West Coast": 0.04, "Air Raid": 0.12, "Power Run": -0.12, Spread: 0.04, "Pro-Style": 0 };
 
 const NEVER = -99;
+/** Twice as often is +1, half as often is -1, straight lines between. */
+const log2ish = (x: number) => (x >= 1 ? Math.min(1.2, x - 1) : Math.max(-1.2, (x - 1) * 2));
 /** What a team likes and what makes no sense right now. Known to anyone who watches film. */
 function offStyle(b: Book, s: Situation, t: Team2): number[] {
   const out = new Array<number>(b.off.length).fill(0);
@@ -278,15 +290,16 @@ function offStyle(b: Book, s: Situation, t: Team2): number[] {
   const longNeed = s.dist >= 8 && s.down >= 3;
   const late = s.quarter === 4 && s.clock < 300;
   const hurry = s.clock < 120 && ((s.quarter === 4 && s.scoreDiff <= 0) || s.quarter === 2);
-  const lean = STAFF.passLean * ((t.plan.passRatio - 57) / 100 + SCHEME_PASS[t.scheme] + (t.tendencies?.passLean ?? 0) * 0.15);
+  const lean = STAFF.passLean * ((t.plan.passRatio - 57) / 100 + (t.book ? 0 : SCHEME_PASS[t.scheme]) + (t.tendencies?.passLean ?? 0) * 0.15);
   for (let i = 0; i < out.length; i++) {
     const p = b.offDefs[i];
     const c = p.call;
     const run = c.type === "run";
     let v = STAFF.scheme * schemeWeight(p, t.scheme) + (run ? STAFF.runBias - lean : lean) + STAFF.favourite * (t.tendencies?.favourites?.[c.concept] ?? 0);
+    if (t.book) v += 0.09 * log2ish(t.book.lean[p.group] ?? 1) + 0.05 * log2ish(t.book.form[c.formation] ?? 1) + (t.book.off.includes(p.id) ? 0.06 : 0);
     if (c.formation === GOAL_LINE_ONLY) v += goal ? 0 : s.ballOn >= 94 ? -0.2 : short ? -0.25 : NEVER;
     else if (goal) v += NEVER;
-    if (c.concept === "Sneak" && s.dist > 1) v += NEVER;
+    if ((c.concept === "Sneak" || c.concept === "Tush Push") && s.dist > 1) v += NEVER;
     if (c.personnel === "22" && !short && s.ballOn < 90) v -= 0.12;
     if (c.type === "deep" && s.ballOn > 80) v += NEVER; // the routes need more field than there is
     if (longNeed) v += run ? -0.35 : c.type === "medium" || c.type === "deep" ? 0.22 : c.type === "screen" ? -0.15 : 0;
@@ -311,7 +324,8 @@ function defStyle(b: Book, s: Situation, t: Team2): number[] {
   for (let i = 0; i < out.length; i++) {
     const c = b.def[i].call;
     let v = 0;
-    if (c.shell === t.coverage) v += STAFF.shell;
+    if (t.book) v += STAFF.shell * 2.2 * ((t.book.shell[c.shell] ?? 0.1) - 0.25) + (t.book.def.includes(b.defDefs[i].id) ? 0.05 : 0);
+    else if (c.shell === t.coverage) v += STAFF.shell;
     if (c.call === "Blitz") v += blitz + (t.coverage === "Man Blitz" ? STAFF.shell : 0) - (s.down === 1 ? 0.05 : 0);
     if (c.pkg === "Goal Line") v += goal ? 0.55 : s.dist <= 1 && s.down >= 3 && s.ballOn >= 88 ? -0.1 : NEVER;
     if (c.call === "Run D") v += long && s.down >= 2 ? -0.3 : s.dist <= 2 ? 0.2 : s.quarter === 4 && s.clock < 300 && s.scoreDiff > 0 ? 0.12 : 0;
@@ -426,7 +440,7 @@ function shelf<T>(all: WeakMap<Book, Map<string, Map<number, T>>>, book: Book, h
 /** Teams with nearly the same habits share what is known about them, which keeps this small: about forty kinds of offense and twenty of defense. */
 const roughly = (t: Team2): Team2 => ({ ...t, plan: { ...t.plan, passRatio: Math.round(t.plan.passRatio / 5) * 5, blitz: Math.round(t.plan.blitz / 10) * 10 } });
 const isBad = (w?: Weather) => w === "Rain" || w === "Snow" || w === "Wind";
-const wear = (t: Team2) => (t.tendencies ? JSON.stringify(t.tendencies) : "");
+const wear = (t: Team2) => `${t.club ?? ""}${t.tendencies ? JSON.stringify(t.tendencies) : ""}`;
 const offShelf = (book: Book, t: Team2, weather?: Weather) => shelf(offPublics, book, `${Math.round(t.plan.passRatio / 5)}|${t.scheme}|${isBad(weather)}|${wear(t)}`);
 const defShelf = (book: Book, t: Team2) => shelf(defPublics, book, `${Math.round(t.plan.blitz / 10)}|${t.coverage}|${wear(t)}`);
 /** Entries kept per kind of team before starting over. */
@@ -444,7 +458,7 @@ function offPublic(book: Book, t: Team2, key: number, weather: Weather | undefin
   const short = book.off.map((_, p) => p).filter((p) => style[p] > NEVER / 2).sort((a, b) => first[b] - first[a] || a - b).slice(0, SHORT_LIST);
   for (let p = CORE_OFF.length; p < book.off.length; p++) if (style[p] > NEVER / 2 && !short.includes(p)) short.push(p); // plays the owner drew up and wants called
   if (kept.size > SHELF) kept.clear();
-  kept.set(key, (q = { style, first, prior, short, runShare: clamp(1 - t.plan.passRatio / 100 - SCHEME_PASS[t.scheme] * 0.6 - (t.tendencies?.passLean ?? 0) * 0.1, 0.2, 0.62) }));
+  kept.set(key, (q = { style, first, prior, short, hold: t.book ? 2.6 : 1, runShare: clamp(1 - t.plan.passRatio / 100 - (t.book ? 0 : SCHEME_PASS[t.scheme] * 0.6) - (t.tendencies?.passLean ?? 0) * 0.1, 0.2, 0.62) }));
   return q;
 }
 function defPublic(book: Book, t: Team2, key: number, kept: Map<number, DefPublic>): DefPublic {
@@ -594,7 +608,7 @@ function scoreOffense(sc: Scene, notes: Notes | null, script: number[] | null, e
   const cap = Math.max(1, Math.floor(STAFF.maxShare * Math.max((notes?.total ?? 0) + 1, STAFF.shareOver)));
   // Predictable teams get stopped, so a staff that has drifted from its plan leans back toward it.
   const s = sc.sit;
-  const steer = learn && s.quarter <= 3 && s.down <= 2 ? STAFF.balance * clamp((notes.runs + 6 * off.runShare) / (total + 6) - off.runShare, -0.3, 0.3) : 0;
+  const steer = learn && s.quarter <= 3 && s.down <= 2 ? STAFF.balance * off.hold * clamp((notes.runs + 6 * off.runShare) / (total + 6) - off.runShare, -0.3, 0.3) : 0;
   const plans: Array<Plan | undefined> = [];
   for (let k = 0; k < list.length; k++) {
     const p = list[k];
@@ -683,7 +697,7 @@ function pickOffense(sc: Scene, notes: Notes | null, script: number[] | null, te
   const p = v.list[k];
   const side: -1 | 1 = roll() < 0.5 ? -1 : 1;
   const core = sc.book.offDefs[p];
-  const play = versionAt(versions(core, VARIED_OFF, sc.sit), leftover(chance, k, r));
+  const play = versionAt(versions(core, VARIED_OFF, sc.sit, team), leftover(chance, k, r));
   return listed({ choice: play.id, why: play === core ? offWhy(sc, v, p, nameDef) : play.tagline, call: offCallTo(play, side) }, sc.book.labels.off, v.scores, VARIED_OFF);
 }
 
@@ -772,7 +786,7 @@ function pickDefense(sc: Scene, look: string | null, notes: Notes | null, team: 
   const r = roll();
   const d = draw(chance, r);
   const core = sc.book.defDefs[d];
-  const play = versionAt(versions(core, VARIED_DEF, sc.sit), leftover(chance, d, r));
+  const play = versionAt(versions(core, VARIED_DEF, sc.sit, team), leftover(chance, d, r));
   return listed({ choice: play.id, why: play === core ? defWhy(sc, d, v.seen.run, v.seen.repeat, look !== null) : play.tagline, call: { ...play.call } }, sc.book.labels.def, v.scores, VARIED_DEF);
 }
 
@@ -845,7 +859,8 @@ const namesOf = (g: GameState, def: Side): NameDef => (pkg, i) => defenseUnit(g,
 
 function teamView(g: GameState, side: Side, role: "OC" | "DC"): Team2 {
   const t = teamOf(g, side);
-  return { plan: t.plan, scheme: t.offScheme, coverage: t.coverage, rating: t.staff[role]?.rating ?? 60, tendencies: g.tendencies?.[side] };
+  const book = bookFor(t), qb = g.players[t.depth.QB?.[0] ?? -1];
+  return { plan: t.plan, scheme: t.offScheme, coverage: t.coverage, rating: t.staff[role]?.rating ?? 60, tendencies: g.tendencies?.[side], ...(book ? { book, club: t.abbr } : {}), legs: qb ? clamp((qb.attrs.spd - 68) / 26, 0, 1) : 0.3 };
 }
 
 export function situationOf(g: GameState): Situation {
@@ -992,7 +1007,7 @@ export function suggest(g: GameState, side: Side, n = 5): Suggestion[] {
       const view = againstLook(sc.def, sc.book.look[i]);
       for (let d = 0; d < nd; d++) { const q = view.p[d]; s += q * cellValue(sc.table, ok, i, d); y += q * cellValue(sc.table, yd, i, d); }
       const core = sc.book.offDefs[i];
-      const play = bestVersion(versions(core, VARIED_OFF, sc.sit));
+      const play = bestVersion(versions(core, VARIED_OFF, sc.sit, teamView(g, side, "OC")));
       return { id: play.id, name: play.name, call: { ...play.call }, score: score - mean, success: s, yards: y, why: play === core ? offWhy(sc, v, i, names) : play.tagline };
     });
   }
@@ -1004,7 +1019,7 @@ export function suggest(g: GameState, side: Side, n = 5): Suggestion[] {
     let y = 0;
     e.list.forEach((p, k) => { s += e.p[k] * cellValue(sc.table, ok, p, i); y += e.p[k] * cellValue(sc.table, yd, p, i); });
     const core = sc.book.defDefs[i];
-    const play = bestVersion(versions(core, VARIED_DEF, sc.sit));
+    const play = bestVersion(versions(core, VARIED_DEF, sc.sit, teamView(g, side, "DC")));
     return { id: play.id, name: play.name, call: { ...play.call }, score: score - mean, success: 1 - s, yards: y, why: play === core ? defWhy(sc, i, e.run, -1, false) : play.tagline };
   });
 }

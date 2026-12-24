@@ -10,6 +10,7 @@ import { customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, SPEC
 import {
   DEF_CATALOG,
   OFF_CATALOG,
+  CLOCK_CATALOG,
   TRICK_CATALOG,
   findBuiltinDef,
   findBuiltinOff,
@@ -48,7 +49,7 @@ function customsFor(career: CareerLike, includeDisabled?: boolean): CustomPlay[]
 /** Built-in offensive plays, then the trick plays, followed by the career's valid, enabled custom plays. Never empty. */
 export function getOffensivePlays(career?: CareerLike, opts: CatalogOptions = {}): OffPlayDef[] {
   const customs = customsFor(career, opts.includeDisabled).flatMap((p) => (p.unit === "offense" ? [customToOffDef(p)] : []));
-  return [...OFF_CATALOG, ...TRICK_CATALOG, ...customs];
+  return [...OFF_CATALOG, ...TRICK_CATALOG, ...CLOCK_CATALOG, ...customs];
 }
 
 export function getDefensivePlays(career?: CareerLike, opts: CatalogOptions = {}): DefPlayDef[] {

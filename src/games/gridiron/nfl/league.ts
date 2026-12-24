@@ -8,6 +8,7 @@ import { rngFor } from "../gmRandom";
 import type { Gear } from "../gmGear";
 import { MOTION_KEYS, type QbMotion } from "../gmMotion";
 import type { AttrKey, Attrs, Player, Pos, Staff, StaffRole, Team } from "../gmTypes";
+import { bookFor } from "./books";
 import { NFL_CLUBS } from "./clubs";
 import STAFF from "./staff.json";
 
@@ -60,7 +61,7 @@ export function nflLeague(data: NflData, seed: number): LeagueBuild {
     const boss = real[0];
     staff.OC!.scheme = s.off;
     staff.DC!.scheme = s.def;
-    const [passRatio, aggression, blitz, tempo] = s.plan;
+    const [passRatio, aggression, blitz, tempo] = bookFor({ nfl: true, abbr: s.abbr })?.plan ?? s.plan;
     return {
       id, city: s.city, name: s.name, abbr: s.abbr, colors: s.colors, logo: { shape: "shield", glyph: s.name[0], image: { data: `nfl/${s.abbr}.webp` } }, nfl: true,
       conf: (id < 16 ? 0 : 1) as 0 | 1, div: (Math.floor(id / 4) % 4) as 0 | 1 | 2 | 3, stadium: s.stadium, dome: s.dome, ownerPatience: 30 + Math.floor(r() * 55), market: s.market,
