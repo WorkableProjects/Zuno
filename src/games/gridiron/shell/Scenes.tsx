@@ -1,4 +1,5 @@
 /** Big moments. Each one shows something that has already happened and been saved. Any key or tap moves on. */
+import { BOWL } from "../gmWords";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { fullName, ovr } from "../gmPlayers";
 import type { Career, Player, Team } from "../gmTypes";
@@ -19,7 +20,7 @@ export const sceneFor = {
   trade: (d: TradeSceneData, other: string): SceneSpec => ({ id: "trade", full: 2800, summary: `Trade with ${other} complete. You sent ${d.give.join(", ") || "nothing"} and got ${d.get.join(", ") || "nothing"}.`, data: d }),
   signing: (d: PersonSceneData, name: string): SceneSpec => ({ id: "signing", full: 2600, summary: `${name} signs. ${d.line}`, data: d }),
   pick: (d: PersonSceneData, summary: string, mine: boolean): SceneSpec => ({ id: mine ? "pick-mine" : "pick", full: mine ? 6000 : 1700, short: 2600, summary, data: d, replaces: !mine }),
-  title: (year: number, name: string): SceneSpec => ({ id: "title", full: 11000, short: 4000, summary: `${name} win the ${year} Zuno Bowl. A banner now hangs in your stadium.`, data: { year } }),
+  title: (year: number, name: string): SceneSpec => ({ id: "title", full: 11000, short: 4000, summary: `${name} win the ${year} ${BOWL}. A banner now hangs in your stadium.`, data: { year } }),
   award: (d: PersonSceneData, summary: string): SceneSpec => ({ id: "award", full: 6500, short: 2800, summary, data: d }),
   hired: (coach: string, team: string): SceneSpec => ({ id: "hired", full: 5200, short: 2200, summary: `${coach} takes over the ${team}.`, data: { on: true } }),
   fired: (coach: string, team: string): SceneSpec => ({ id: "fired", full: 5200, short: 2600, summary: `The ${team} have let ${coach} go.`, data: { on: false } }),

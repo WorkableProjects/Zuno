@@ -2,6 +2,7 @@
  * Reads every Madden NFL 27 player rating from EA's public ratings page, once, and keeps a checked snapshot.
  *
  *   node scripts/nfl/scrape.mjs [--out=dir] [--label=2026-W15] [--fresh]
+ *   node scripts/nfl/scrape.mjs --out=dir --add=madden-ratings-week-8     adds men who were on that week's list and are not on this one (hurt, mostly)
  *
  * INIT, DISCOVER (page 1: week, count, pages), FETCH (one page a second or so, retried with backoff), PARSE, VALIDATE,
  * then PROMOTE: the snapshot is written beside the old one and swapped in, so a bad run never replaces a good file.
@@ -30,13 +31,14 @@ const finish = (status, note) => {
 };
 
 let bad = 0;
+const older = arg("add", "");
 async function fetchPage(n) {
-  const file = join(OUT, "raw", `page-${n}.html.gz`);
+  const file = join(OUT, "raw", `${older ? `${older}-` : ""}page-${n}.html.gz`);
   if (!process.argv.includes("--fresh") && existsSync(file)) return gunzipSync(readFileSync(file)).toString();
   for (let go = 0; go < 5; go++) {
     let after = 0;
     try {
-      const r = await fetch(`${PAGE}?page=${n}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; ratings-snapshot/1.0)", accept: "text/html" }, signal: AbortSignal.timeout(30000) });
+      const r = await fetch(`${PAGE}?page=${n}${older ? `&iteration=${older}` : ""}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; ratings-snapshot/1.0)", accept: "text/html" }, signal: AbortSignal.timeout(30000) });
       if (r.ok) { const t = await r.text(); writeFileSync(file, gzipSync(t)); bad = 0; await wait(700 + Math.random() * 500); return t; }
       after = Number(r.headers.get("retry-after")) || 0;
       if (![429, 502, 503, 504].includes(r.status)) go = 9;
@@ -77,6 +79,14 @@ try {
   const players = [...seen.values()], teams = new Set(players.map((p) => p.team).filter(Boolean));
   const fails = [];
   if (Math.abs(players.length - first.total) > first.total * 0.02) fails.push(`${players.length} players read, ${first.total} expected`);
+  if (older) {
+    if (fails.length) finish("FAILED_SAFE", fails.join("; "));
+    const file = join(OUT, "snapshot.json"), snap = JSON.parse(readFileSync(file, "utf8")), have = new Set(snap.players.map((p) => p.id));
+    const extra = players.filter((p) => !have.has(p.id) && p.pos && p.team).map((p) => ({ ...p, from: older }));
+    writeFileSync(`${file}.new`, JSON.stringify({ ...snap, players: [...snap.players, ...extra] }));
+    renameSync(`${file}.new`, file);
+    finish("SUCCEEDED", `${extra.length} added: ${extra.sort((a, b) => b.ovr - a.ovr).slice(0, 25).map((p) => `${p.first} ${p.last} ${p.ovr}`).join(", ")}`);
+  }
   if (teams.size < 32) fails.push(`${teams.size} teams`);
   const holes = players.filter((p) => !p.first && !p.last || !p.pos || !(p.ovr > 0 && p.ovr <= 99) || !(p.height > 60) || !(p.weight > 140) || Object.keys(p.stats).length < 40);
   if (holes.length > 10) fails.push(`${holes.length} players with holes, e.g. ${JSON.stringify(holes[0]).slice(0, 300)}`);

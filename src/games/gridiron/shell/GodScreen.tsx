@@ -1,8 +1,9 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
+import { BOWL } from "../gmWords";
 import { MIND, MIND_LIST, mindsOf } from "../gmPersona";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  applyEdits, become, DEV_TRAITS, FOCUSES, GOALS, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
+  applyEdits, become, DEV_TRAITS, FOCUSES, goalsOf, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
   type ContractSpec, type GodEdit, type Place, type PlayerPatch, type TradeHalf,
 } from "../gmGod";
 import { capSpace } from "../gmCareer";
@@ -480,7 +481,7 @@ function League({ c, apply }: Part) {
   const [record, setRecord] = useState(RECORD_KEYS[0]);
   const [value, setValue] = useState(5000);
   const [who, setWho] = useState<number | null>(null);
-  const [title, setTitle] = useState("Zuno Bowl champions");
+  const [title, setTitle] = useState(`${BOWL} champions`);
   const [year, setYear] = useState(c.year);
   const [hall, setHall] = useState<number | null>(null);
   const weeks = [...new Set(c.schedule.map((g) => g.week))].sort((a, b) => a - b);
@@ -498,7 +499,7 @@ function League({ c, apply }: Part) {
           <Text label="Coach name" value={c.coachName} max={40} onSet={(coachName) => set({ coachName })} />
           <Num label="Job security" value={Math.round(c.jobSecurity)} range={LIMITS.share} onSet={(jobSecurity) => set({ jobSecurity })} />
           <Num label="Scouting points" value={c.scoutPoints} range={LIMITS.scoutPoints} onSet={(scoutPoints) => set({ scoutPoints })} />
-          <Pick label="Owner's goal" value={c.goal} options={same([...new Set([c.goal, ...GOALS])])} onSet={(goal) => set({ goal })} />
+          <Pick label="Owner's goal" value={c.goal} options={same([...new Set([c.goal, ...goalsOf(c)])])} onSet={(goal) => set({ goal })} />
         </Grid>
       </Slab>
       <RosterFile c={c} apply={apply} />

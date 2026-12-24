@@ -1,4 +1,5 @@
 /** The coach's office: the job, the goal, the owner, and the staff. */
+import { BIG_GAME } from "../gmWords";
 import { useState } from "react";
 import { hireCoach, OFFSEASON, userTeam } from "../gmCareer";
 import { goalMet } from "../gmRecap";
@@ -20,7 +21,7 @@ export function Office() {
   const root = useDeal("", 70);
   const owner = c.inbox.filter((m) => m.kind === "owner");
   const goals = goalsSet(c);
-  const titles = c.trophies.filter((x) => /Zuno Bowl/.test(x.title)).length;
+  const titles = c.trophies.filter((x) => BIG_GAME.test(x.title)).length;
   const all = c.history.reduce((s, h) => [s[0] + h.userRecord[0], s[1] + h.userRecord[1], s[2] + h.userRecord[2]], [st.w * (inSeason ? 1 : 0), st.l * (inSeason ? 1 : 0), st.t * (inSeason ? 1 : 0)]);
   return (
     <div className="gx-page" ref={root}>

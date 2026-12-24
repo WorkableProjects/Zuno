@@ -2,6 +2,7 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { bowlOf } from "./gmWords";
 import { assign } from "./gmSpecialists";
 import { SPECIAL_JOBS } from "./gmTypes";
 import { mindsForSeason } from "./gmStories";
@@ -35,11 +36,12 @@ export const PHASE_LABEL: Record<Phase, string> = {
 };
 export const OFFSEASON: Phase[] = ["resign", "combine", "fa", "draft", "camp", "cutdown"];
 
-export function newCareer(o: { seed: number; teamId: number; coachName: string; slot: number; teams?: TeamSeed[]; rules?: import("./gmRules").GameRules }): Career {
-  const L = generateLeague(o.seed, o.teams ?? DEFAULT_TEAMS);
+export function newCareer(o: { seed: number; teamId: number; coachName: string; slot: number; teams?: TeamSeed[]; rules?: import("./gmRules").GameRules; /** A league that is already built: NFL mode. */ league?: import("./gmLeague").LeagueBuild }): Career {
+  const L = o.league ?? generateLeague(o.seed, o.teams ?? DEFAULT_TEAMS);
   const rules = validateRules(o.rules);
   const c: Career = {
     version: 1,
+    ...(L.teams[0].nfl ? { mode: "nfl" as const } : {}),
     seed: o.seed,
     slot: o.slot,
     coachName: o.coachName.trim() || "Coach",
@@ -109,7 +111,7 @@ export function inbox(c: Career, kind: InboxItem["kind"], from: string, subject:
 
 export function weekLabel(c: Career): string {
   if (c.phase === "regular") return `${c.year} Week ${c.week}`;
-  if (c.phase === "playoffs") return `${c.year} ${["Wild Card", "Divisional", "Conference", "Zuno Bowl"][c.week - 19] ?? "Playoffs"}`;
+  if (c.phase === "playoffs") return `${c.year} ${["Wild Card", "Divisional", "Conference", bowlOf(c)][c.week - 19] ?? "Playoffs"}`;
   return `${c.year} ${PHASE_LABEL[c.phase]}`;
 }
 
@@ -122,7 +124,7 @@ function coachPool(c: Career): Coach[] {
 function seasonGoal(c: Career): string {
   const ratings = c.teams.map((t) => ({ id: t.id, r: teamRating(t, c.players).ovr })).sort((a, b) => b.r - a.r);
   const rank = ratings.findIndex((x) => x.id === c.userTeam);
-  return rank < 6 ? "Win the Zuno Bowl" : rank < 14 ? "Make the playoffs" : rank < 24 ? "Finish .500 or better" : "Show progress: win 6 games";
+  return rank < 6 ? `Win the ${bowlOf(c)}` : rank < 14 ? "Make the playoffs" : rank < 24 ? "Finish .500 or better" : "Show progress: win 6 games";
 }
 
 // ---------------------------------------------------------------------------
@@ -712,7 +714,7 @@ function nextPlayoffRound(c: Career): string {
     const bowl = games[0];
     const champ = winnerOf(bowl);
     endSeason(c, champ, champ === bowl.home ? bowl.away : bowl.home);
-    return `${teamName(c, champ)} win the Zuno Bowl!`;
+    return `${teamName(c, champ)} win the ${bowlOf(c)}!`;
   }
   c.week++;
   if (round === 19) {
@@ -733,7 +735,7 @@ function nextPlayoffRound(c: Career): string {
   }
   const champs = games.map(winnerOf);
   c.schedule.push({ id: c.year * 1000 + 999, week: 22, home: champs[0], away: champs[1], round: "BOWL", neutral: true });
-  return "The Zuno Bowl";
+  return `The ${bowlOf(c)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -781,7 +783,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
   const seeds = playoffSeedMap(c);
   const userPlayoff = c.schedule.filter((g) => g.round && (g.home === c.userTeam || g.away === c.userTeam));
   const lastRound = userPlayoff[userPlayoff.length - 1];
-  const finish = champ === c.userTeam ? "Won the Zuno Bowl" : lastRound ? `Lost in the ${{ WC: "Wild Card round", DIV: "Divisional round", CONF: "Conference championship", BOWL: "Zuno Bowl" }[lastRound.round!]}` : seeds[c.userTeam] ? "Playoffs" : "Missed the playoffs";
+  const finish = champ === c.userTeam ? `Won the ${bowlOf(c)}` : lastRound ? `Lost in the ${{ WC: "Wild Card round", DIV: "Divisional round", CONF: "Conference championship", BOWL: bowlOf(c) }[lastRound.round!]}` : seeds[c.userTeam] ? "Playoffs" : "Missed the playoffs";
   c.history.push({
     year: c.year,
     champion: champ,
@@ -798,7 +800,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
     userFinish: finish,
     standings: c.teams.map((t) => ({ teamId: t.id, w: st[t.id].w, l: st[t.id].l, t: st[t.id].t })),
   });
-  if (champ === c.userTeam) c.trophies.push({ year: c.year, title: "Zuno Bowl champions" });
+  if (champ === c.userTeam) c.trophies.push({ year: c.year, title: `${bowlOf(c)} champions` });
   const divWinner = divisionOrder(userTeam(c).conf, userTeam(c).div, c.teams, st, c.schedule, c.seed)[0] === c.userTeam;
   if (divWinner) c.trophies.push({ year: c.year, title: "Division champions" });
   // Franchise records.
@@ -835,7 +837,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
 }
 
 function goalAchieved(_c: Career, goal: string, wins: number, _finish: string, champ: boolean, playoffs: boolean): boolean {
-  if (goal.startsWith("Win the Zuno")) return champ;
+  if (/^Win the (Zuno|Super)/.test(goal)) return champ;
   if (goal.startsWith("Make the playoffs")) return playoffs;
   if (goal.startsWith("Finish .500")) return wins >= 9;
   return wins >= 6;

@@ -1,4 +1,5 @@
 /** The frame around every menu screen: tabs, the place behind them, the ticker, the key strip, the finder, news and options. */
+import { BIG_GAME } from "../gmWords";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Medal, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
 import { capSpace, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
@@ -132,7 +133,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   const space = capSpace(c, t.id);
   // A playoff week dresses the whole frame. In the offseason only the Playoffs tab keeps the bowl's colours.
   const event = eventOf(c) ?? (section === "playoffs" && playoffsSet(c) ? "BOWL" : null);
-  const titles = useMemo(() => c.trophies.filter((x) => /Zuno Bowl/.test(x.title)).map((x) => x.year), [c, c.trophies.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const titles = useMemo(() => c.trophies.filter((x) => BIG_GAME.test(x.title)).map((x) => x.year), [c, c.trophies.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = useMemo(() => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a)).slice(0, 7).map((p) => ({ name: p.last, num: p.num })), [c, c.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

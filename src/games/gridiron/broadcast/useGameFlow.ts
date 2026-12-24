@@ -49,7 +49,8 @@ import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeS
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
-import { conditions, fieldMarks, HOLIDAYS, themeFor } from "./themes";
+import { pickStation, STATIONS } from "./networks/stations";
+import { conditions, fieldMarks, HOLIDAYS, pickThemeId, themeFor } from "./themes";
 import type { Holiday } from "../field3d/traditionArt";
 import { bugInfo } from "./bugLine";
 import { cueFor, isLive } from "./playoffShow";
@@ -103,7 +104,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     saveSettings(s);
   };
   const net = pickNetwork({ seed: c.seed, year: c.year, week: game.week, setting: settings.network });
-  const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, today: new Date() }), [c.year, game.week, game.round, home.conf, net]);
+  const tv = home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
+  const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
   const show = useMemo(() => makeShow(c, game, theme, cond, userSide), [c, game, theme, cond, userSide]);
 
@@ -1090,7 +1092,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
-      covered: NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
+      covered: theme.tv ? STATIONS[theme.tv].covered : NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
       tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),

@@ -10,10 +10,13 @@ import type { Career, Player, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop } from "./Backdrop";
 import { EASE, MS, play } from "./motion";
-import { Ask, Btn, CountUp, Mark, Rating, useDeal } from "./parts";
+import { Ask, Btn, Choice, CountUp, Mark, Rating, useDeal } from "./parts";
 import { portraitUrl } from "./portrait";
 import { ordinal } from "./selectors";
 import { teamVars } from "./theme";
+import { speak } from "../gmWords";
+import { loadNfl, nflLeague, type NflData } from "../nfl/league";
+import { NFL_CLUBS } from "../nfl/clubs";
 import { AutoSetup } from "./AutoScreen";
 import { DEFAULT_JOBS, setAuto, type AutoJobs } from "../gmAuto";
 import { RulesEditor } from "./RulesScreen";
@@ -120,7 +123,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
           {SLOTS.map((s) => {
             const info = index.find((x) => x.slot === s);
             const ask = confirm?.slot === s ? confirm : null;
-            const seed = info && !info.corrupt ? DEFAULT_TEAMS.find((t) => info.team === `${t.city} ${t.name}`) : undefined;
+            const seed = info && !info.corrupt ? [...DEFAULT_TEAMS, ...NFL_CLUBS].find((t) => info.team === `${t.city} ${t.name}`) : undefined;
             return (
               <li key={s} data-deal className={info ? (info.corrupt ? "is-bad" : "is-full") : "is-empty"} style={info && !info.corrupt ? teamVars({ colors: info.colors as [string, string] }) : undefined}>
                 <span className="gx-slot-n" aria-hidden="true">{s}</span>
@@ -160,12 +163,22 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const [rules, setRules] = useState<GameRules>(() => validateRules());
   const [jobs, setJobs] = useState<AutoJobs>(DEFAULT_JOBS);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const league = useMemo(() => generateLeague(seed, teams), [seed, teams]);
-  const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
-  const ranks = useMemo(() => league.teams.map((t) => 1 + ratings.filter((r) => r.ovr > ratings[t.id].ovr).length), [league, ratings]);
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<{ error: string; proceed: () => void } | null>(null);
   const timer = useRef<number | null>(null), cancelled = useRef(false), built = useRef<Career | null>(null);
+  const [mode, setMode] = useState<"zuno" | "nfl">("zuno");
+  const [nfl, setNfl] = useState<NflData | "wait" | "failed" | null>(null);
+  const own = teams === DEFAULT_TEAMS;
+  const real = mode === "nfl" && nfl && typeof nfl === "object" ? nfl : null;
+  const league = useMemo(() => (real ? nflLeague(real, seed) : generateLeague(seed, teams)), [seed, teams, real]);
+  speak(real ? "nfl" : undefined);
+  const pickLeague = (m: "zuno" | "nfl") => {
+    if (starting) return;
+    built.current = null; setFailure(null); setMode(m);
+    if (m === "nfl" && (nfl === null || nfl === "failed")) { setNfl("wait"); loadNfl().then(setNfl, () => { setNfl("failed"); setMode("zuno"); }); }
+  };
+  const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
+  const ranks = useMemo(() => league.teams.map((t) => 1 + ratings.filter((r) => r.ovr > ratings[t.id].ovr).length), [league, ratings]);
   const head = useRef<HTMLHeadingElement>(null), hero = useRef<HTMLDivElement>(null);
   useEffect(() => { head.current?.focus({ preventScroll: true }); return () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); }; }, []);
   useLayoutEffect(() => {
@@ -180,7 +193,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
     setFailure(null);
     timer.current = window.setTimeout(async () => {
       try {
-        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams, rules });
+        if (!built.current) built.current = newCareer({ seed, teamId: id, coachName: name.trim() || "Coach", slot, teams, rules, ...(real ? { league: nflLeague(real, seed) } : {}) });
         setAuto(built.current, jobs);
         if (cancelled.current) return;
         const f = await onStart(built.current);
@@ -201,7 +214,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
     <div className="gx gx-front is-new" data-size={uiSize()} style={teamVars(t)}>
       <Backdrop spot="tunnel" team={t} />
       <div className="gx-new">
-        <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1></header>
+        <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1>{own && <Choice label="League" value={mode} options={[["zuno", "Zuno league"], ["nfl", "NFL"]]} onChange={pickLeague} />}<span className="gx-dim" role="status">{nfl === "wait" ? "Loading the NFL." : nfl === "failed" ? "The NFL rosters could not be loaded. Try again." : real ? `${real.players.length} players, rated by Madden NFL 27, ${real.week}.` : ""}</span></header>
         <div className="gx-new-hero" ref={hero}>
           <Mark key={t.id} team={t} />
           <div>

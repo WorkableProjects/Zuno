@@ -11,12 +11,15 @@ export interface LogoImage {
 const SIDE = 256;
 /** About 150 kB. Bigger pictures are shrunk until they fit. */
 const MOST = 200_000;
+/** The real clubs' logos come with the game, so a save only names the file. */
+const SHIPPED = /^nfl\/[A-Z0-9]{2,5}\.webp$/;
+export const pictureUrl = (l: LogoImage): string => (SHIPPED.test(l.data) ? `${import.meta.env?.BASE_URL ?? "/"}${l.data}` : l.data);
 const OK = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 
 /** Reads a logo picture from a save or a form. Null when it is not one. */
 export function readLogoImage(v: unknown): LogoImage | null {
   const x = v as Partial<LogoImage> | null;
-  if (!x || typeof x !== "object" || typeof x.data !== "string" || x.data.length > MOST || !OK.test(x.data)) return null;
+  if (!x || typeof x !== "object" || typeof x.data !== "string" || x.data.length > MOST || !(OK.test(x.data) || SHIPPED.test(x.data))) return null;
   const src = typeof x.src === "string" ? webLink(x.src) : null;
   return { data: x.data, ...(src ? { src } : {}) };
 }
@@ -39,7 +42,7 @@ export function logoPicture(l: LogoImage | undefined): HTMLImageElement | null {
   if (!img) {
     if (cache.size > 80) cache.clear();
     img = new Image();
-    img.src = l.data;
+    img.src = pictureUrl(l);
     cache.set(l.data, img);
     const done: Promise<unknown> = img.decode().catch(() => undefined).finally(() => waiting.delete(done));
     waiting.add(done);

@@ -1,4 +1,5 @@
 /** Where every screen lives. A route is a screen id with an optional argument after a colon, such as "recap:2027". */
+import { BOWL } from "../gmWords";
 import type { Career } from "../gmTypes";
 
 export type Section = "gameday" | "playoffs" | "week" | "roster" | "league" | "coach" | "god";
@@ -14,7 +15,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   weekrecap: { section: "gameday", title: "Weekly recap", nav: "Weekly recap" },
   playoffs: { section: "playoffs", title: "Playoffs", nav: "Bracket" },
   playoffgames: { section: "playoffs", title: "Playoff games", nav: "Games" },
-  road: { section: "playoffs", title: "Path to the Zuno Bowl", nav: "Path" },
+  road: { section: "playoffs", get title() { return `Path to the ${BOWL}`; }, nav: "Path" },
   playoffleaders: { section: "playoffs", title: "Playoff leaders", nav: "Leaders" },
   week: { section: "week", title: "This week", nav: "This week" },
   camp: { section: "week", title: "Camp battles", nav: "Camp" },

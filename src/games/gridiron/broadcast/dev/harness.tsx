@@ -36,6 +36,7 @@ import { SegmentLayer } from "../segments/SegmentLayer";
 import { SETTINGS_KEY } from "../settings";
 import { matchupColors } from "../situation";
 import type { NetworkId } from "../networks/networks";
+import type { Station } from "../networks/stations";
 import { conditions, getTheme as themeOf, type ThemeId } from "../themes";
 import { type View } from "../view";
 import { offenseUnit } from "../../sim/fast/lineups";
@@ -51,8 +52,9 @@ function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   return cloneElement(children, { n } as object);
 }
 const q = new URLSearchParams(location.search);
-const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno");
-const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
+const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno", (q.get("tv") as Station | null) ?? undefined);
+const real = q.has("nfl") ? await import("../../nfl/league") : null;
+const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9, ...(real ? { league: real.nflLeague(await real.loadNfl(), 7) } : {}) });
 if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
 if (q.get("style")) { const { PRESETS } = await import("../../gmMotion"); for (const p of Object.values(career.players)) if (p.pos === "QB") p.motion = PRESETS.find((x) => x.id === q.get("style"))!.motion; }
 if (q.has("lefty")) for (const p of Object.values(career.players)) if (p.pos === "QB") p.gear = { ...p.gear, throws: "left" };

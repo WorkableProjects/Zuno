@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { BOWL, speak } from "../gmWords";
 import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
 import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking, headline, titleOf } from "../gmTracking";
 import { taleOf } from "../gmPersona";
@@ -113,6 +114,7 @@ const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
 export function makeShow(c: Career, game: ScheduledGame, theme: Theme, cond: Conditions, coach: 0 | 1 | null): Show {
+  speak(c.mode);
   const standings = computeStandings(c.teams, c.schedule);
   const teams: [Team, Team] = [c.teams[game.home], c.teams[game.away]];
   return { c, game, teams, standings, records: [recordText(standings[game.home]), recordText(standings[game.away])], theme, cond, coach };
@@ -129,7 +131,7 @@ export function stakes(s: Show): string[] {
   const { c, game, teams, standings } = s;
   const out: string[] = [];
   if (game.round === "BOWL") out.push(`The winner is the ${c.year} champion.`);
-  else if (game.round === "CONF") out.push("The winner goes to the Zuno Bowl.");
+  else if (game.round === "CONF") out.push(`The winner goes to the ${BOWL}.`);
   else if (game.round === "DIV") out.push("The winner plays for the conference championship.");
   else if (game.round === "WC") out.push("The loser's season ends today.");
   if (!game.round && sameDivision(teams[0], teams[1])) out.push(`Division game in the ${CONF_NAMES[teams[0].conf]} ${DIV_NAMES[teams[0].div]}.`);
@@ -610,7 +612,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
     item({ kind: "half-score", lane: "show", scores: lineScore(v, 4), total: seen.score, plays: plays.slice(-7), say: `Halftime. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}.` }, shorten(level, 5800, 4600)),
     item({ kind: "team-stats", lane: "show", title: "First half", rows: teamRows(v), say: `Total yards: ${v.teams[1].name} ${v.team[1].totalYds}, ${v.teams[0].name} ${v.team[0].totalYds}.` }, shorten(level, 6200, 4400)),
   ];
-  if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: "The Zuno Bowl halftime show." }, showMs("halfshow")));
+  if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: `The ${BOWL} halftime show.` }, showMs("halfshow")));
   if (level !== "full") return out;
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
@@ -690,7 +692,7 @@ export function standingsAfter(s: Show, seen: Seen): SegmentOf<"standings"> | nu
   if (game.round) {
     if (h === a) return null;
     const [w, l] = h > a ? [teams[0], teams[1]] : [teams[1], teams[0]];
-    const where = { WC: "the Divisional round", DIV: `the ${CONF_NAMES[w.conf]} championship`, CONF: "the Zuno Bowl", BOWL: "" }[game.round];
+    const where = { WC: "the Divisional round", DIV: `the ${CONF_NAMES[w.conf]} championship`, CONF: `the ${BOWL}`, BOWL: "" }[game.round];
     if (!where) return null;
     const lines = [`${w.city} advances to ${where}.`, `${l.city} finishes ${recordText(s.standings[l.id])}.`];
     return { kind: "standings", lane: "show", title: roundName(game, teams[0].conf), lines, rows: [], say: lines.join(" ") };

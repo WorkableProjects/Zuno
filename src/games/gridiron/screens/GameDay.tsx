@@ -17,6 +17,7 @@ import { tiles } from "../gmTracking";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
 import { NETWORK_IDS, NETWORKS, type NetworkSetting } from "../broadcast/networks/networks";
+import { STATION_IDS, STATIONS, type StationSetting } from "../broadcast/networks/stations";
 import "../broadcast/gameday.css";
 import { useGameFlow, type GameFlow, type Sim } from "../broadcast/useGameFlow";
 import type { View } from "../broadcast/view";
@@ -147,7 +148,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const stripOpen = awake || f.paused || showKeys || showView || showSkip;
 
   return (
-    <div className="gr-gameday gd" data-status={status} data-net={theme.net} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
+    <div className="gr-gameday gd" data-status={status} data-net={theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
       <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
       <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
         <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>
@@ -419,12 +420,15 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast network</span>
-          <select value={settings.network} onChange={(e) => f.setSettings({ ...settings, network: e.target.value as NetworkSetting })}>
+          {theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>
+            <option value="auto">Whoever has the game</option>
+            {STATION_IDS.map((id) => <option key={id} value={id}>{STATIONS[id].name}</option>)}
+          </select> : <select value={settings.network} onChange={(e) => f.setSettings({ ...settings, network: e.target.value as NetworkSetting })}>
             <option value="auto">A different one every game</option>
             {NETWORK_IDS.map((id) => <option key={id} value={id}>{NETWORKS[id].name}</option>)}
-          </select>
+          </select>}
         </label>
-        <p className="meta">{NETWORKS[theme.net].about}. {theme.id === "regular" ? "Holidays and the playoffs dress it up on their own." : `Dressed for ${theme.name}.`}</p>
+        <p className="meta">{theme.tv ? STATIONS[theme.tv].about : NETWORKS[theme.net].about}. {theme.id === "regular" ? "Holidays and the playoffs dress it up on their own." : `Dressed for ${theme.name}.`}</p>
         <button type="button" className="btn btn-quiet gr-keys-btn" onClick={() => openOnly("keys")}><Keyboard size={16} aria-hidden="true" /> Keyboard shortcuts</button>
       </div>
       {showKeys && (

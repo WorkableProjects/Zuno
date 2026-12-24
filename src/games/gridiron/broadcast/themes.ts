@@ -2,12 +2,14 @@
  * Broadcast packages. A theme changes colour, trim, wipes, sound and the marks on the field, never where
  * information sits. Dates are real: the season opens on the Thursday after Labor Day and the rest follows.
  */
+import { BOWL } from "../gmWords";
 import { dayOf } from "../gmSky";
 import type { ScheduledGame, Weather } from "../gmTypes";
 import { CONF_NAMES } from "../gmLeague";
 import { hashSeed } from "../gmRandom";
 import type { StingSpec } from "../gmSfx";
 import { dress, type NetworkId } from "./networks/networks";
+import { STATIONS, tune, type Station } from "./networks/stations";
 
 export type ThemeId = "regular" | "halloween" | "thanksgiving" | "christmas" | "stpatricks" | "july4" | "wildcard" | "divisional" | "conference" | "bowl";
 export type ThemeSetting = "auto" | ThemeId;
@@ -26,6 +28,8 @@ export interface Theme {
   id: ThemeId;
   /** The network it is dressed for. */
   net: NetworkId;
+  /** NFL mode: the station that carries the game, over the show of `net`. */
+  tv?: Station;
   name: string;
   /** Scorebug body and show boards. */
   plate: string;
@@ -61,20 +65,25 @@ const THEMES: Record<ThemeId, Omit<Theme, "net">> = {
   wildcard: { ...DARK, id: "wildcard", name: "Wild Card", trim: "#D7DBD6", trim2: "#5C635F", flag: "#E6E7E3", flagText: "#0C0F0D", wipe: "shards", sting: { voice: "brass", root: 164.8, notes: [[0, 0, 0.14], [0, 0.16, 0.14], [7, 0.32, 0.2], [10, 0.52, 0.6]] } },
   divisional: { ...DARK, id: "divisional", name: "Divisional", plate: "#1B2027", plateInk: "#F1F4F6", plateSoft: "#AFB7C0", ink: "#07090C", line: "#101419", lineText: "#D4DAE0", trim: "#C9CFD6", trim2: "#4D5966", flag: "#C9CFD6", flagText: "#0C1015", wipe: "shards", sting: { voice: "brass", root: 164.8, notes: [[0, 0, 0.14], [3, 0.16, 0.14], [7, 0.32, 0.2], [12, 0.52, 0.7], [3, 0.52, 0.7]] } },
   conference: { ...DARK, id: "conference", name: "Conference championship", trim: "#D8A07C", trim2: "#7A3F26", flag: "#8A4527", flagText: "#FFF5EE", wipe: "metal", sting: { voice: "brass", root: 146.8, notes: [[0, 0, 0.3], [7, 0.26, 0.3], [12, 0.52, 0.3], [16, 0.78, 0.9], [7, 0.78, 0.9]] } },
-  bowl: { ...DARK, id: "bowl", name: "Zuno Bowl", plate: "#15130D", plateInk: "#F8F1DC", plateSoft: "#CDBF98", ink: "#080704", inkText: "#FBF4DF", inkSoft: "#CDBF98", line: "#0D0B06", lineText: "#EADDB8", trim: "#D9B65B", trim2: "#7D6221", flag: "#D9B65B", flagText: "#17120A", wipe: "foil", shape: "bowl", sting: { voice: "brass", root: 130.8, notes: [[0, 0, 0.36], [7, 0.3, 0.36], [12, 0.6, 0.36], [16, 0.9, 0.3], [19, 1.15, 1.3], [12, 1.15, 1.3], [7, 1.15, 1.3]] } },
+  bowl: { ...DARK, id: "bowl", get name() { return BOWL; }, plate: "#15130D", plateInk: "#F8F1DC", plateSoft: "#CDBF98", ink: "#080704", inkText: "#FBF4DF", inkSoft: "#CDBF98", line: "#0D0B06", lineText: "#EADDB8", trim: "#D9B65B", trim2: "#7D6221", flag: "#D9B65B", flagText: "#17120A", wipe: "foil", shape: "bowl", sting: { voice: "brass", root: 130.8, notes: [[0, 0, 0.36], [7, 0.3, 0.36], [12, 0.6, 0.36], [16, 0.9, 0.3], [19, 1.15, 1.3], [12, 1.15, 1.3], [7, 1.15, 1.3]] } },
 };
 
 /** The conference games are cast in the conference's own metal: copper for the American side, blued steel for the National. */
 const CONF_TINT: Record<Conf, Partial<Theme>> = {
-  0: { name: `${CONF_NAMES[0]} championship`, plate: "#2A1A13", plateInk: "#FBEDE4", plateSoft: "#D5B6A3", ink: "#120A07", line: "#1A100B", lineText: "#EBD3C5", trim: "#D8A07C", trim2: "#7A3F26", flag: "#8A4527", flagText: "#FFF5EE" },
-  1: { name: `${CONF_NAMES[1]} championship`, plate: "#15222B", plateInk: "#EAF3F8", plateSoft: "#A9C0CD", ink: "#080F14", line: "#0D171E", lineText: "#CFE0EA", trim: "#9CC0D3", trim2: "#33596E", flag: "#2C5F78", flagText: "#F2FAFE" },
+  0: { get name() { return `${CONF_NAMES[0]} championship`; }, plate: "#2A1A13", plateInk: "#FBEDE4", plateSoft: "#D5B6A3", ink: "#120A07", line: "#1A100B", lineText: "#EBD3C5", trim: "#D8A07C", trim2: "#7A3F26", flag: "#8A4527", flagText: "#FFF5EE" },
+  1: { get name() { return `${CONF_NAMES[1]} championship`; }, plate: "#15222B", plateInk: "#EAF3F8", plateSoft: "#A9C0CD", ink: "#080F14", line: "#0D171E", lineText: "#CFE0EA", trim: "#9CC0D3", trim2: "#33596E", flag: "#2C5F78", flagText: "#F2FAFE" },
 };
 
 const worn = new Map<string, Theme>();
-export function getTheme(id: ThemeId, conf: Conf = 0, net: NetworkId = "zuno"): Theme {
-  const key = `${id}${conf}${net}`;
+export function getTheme(id: ThemeId, conf: Conf = 0, network: NetworkId = "zuno", tv?: Station): Theme {
+  const net = tv ? STATIONS[tv].skin : network, key = `${id}${conf}${net}${tv ?? ""}`;
   let t = worn.get(key);
-  if (!t) worn.set(key, (t = dress({ net, ...(id === "conference" ? { ...THEMES.conference, ...CONF_TINT[conf] } : THEMES[id]) }, net)));
+  if (!t) {
+    t = dress({ net, ...(id === "conference" ? { ...THEMES.conference, ...CONF_TINT[conf] } : THEMES[id]) }, net);
+    if (tv) t = tune(t, tv);
+    // Names change with the league, so a look is only kept for the league it was made for.
+    worn.set(key, t);
+  }
   return t;
 }
 /** What the settings list calls a package. */
@@ -114,6 +123,7 @@ export interface ThemePick {
   conf?: Conf;
   setting?: ThemeSetting;
   net?: NetworkId;
+  tv?: Station;
   /** The device's own date, for St. Patrick's Day and the 4th of July, which fall outside the season. */
   today?: Date;
 }
@@ -131,10 +141,10 @@ export function pickThemeId({ year, week, round, setting = "auto", today }: Them
   if (weekHas(year, week, utc(year, 12, 25))) return "christmas";
   return "regular";
 }
-export const themeFor = (p: ThemePick): Theme => getTheme(pickThemeId(p), p.conf ?? 0, p.net);
+export const themeFor = (p: ThemePick): Theme => getTheme(pickThemeId(p), p.conf ?? 0, p.net, p.tv);
 
 export const roundName = (g: Pick<ScheduledGame, "round" | "week">, conf: Conf = 0): string =>
-  g.round === "BOWL" ? "Zuno Bowl" : g.round === "CONF" ? `${CONF_NAMES[conf]} championship` : g.round === "DIV" ? "Divisional round" : g.round === "WC" ? "Wild Card round" : `Week ${g.week}`;
+  g.round === "BOWL" ? BOWL : g.round === "CONF" ? `${CONF_NAMES[conf]} championship` : g.round === "DIV" ? "Divisional round" : g.round === "WC" ? "Wild Card round" : `Week ${g.week}`;
 
 // ---------------------------------------------------------------------------
 // Weather. The engine knows the kind of weather; the reading that goes with it is fixed by the game's seed.

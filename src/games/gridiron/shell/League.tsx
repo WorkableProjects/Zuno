@@ -1,4 +1,5 @@
 /** League: standings, bracket, scores, leaders, awards, seasons, the Hall and the record book. */
+import { BIG_GAME, BOWL } from "../gmWords";
 import { useMemo, useState } from "react";
 import { Eye } from "lucide-react";
 import { awardRace, leaders, playoffField, playoffSeedMap } from "../gmCareer";
@@ -184,7 +185,7 @@ export function Seasons() {
   return (
     <div className="gx-page">
       <Title>Seasons and trophies</Title>
-      <Slab title="Trophy room">{c.trophies.length ? <ul className="gx-cabinet">{c.trophies.map((t, i) => <li key={i} className={/Zuno Bowl/.test(t.title) ? "is-title" : ""}><Trophy size={/Zuno Bowl/.test(t.title) ? 130 : 96} /><b>{t.year}</b><span>{t.title}</span></li>)}</ul> : <Empty>No trophies yet. Division titles and Zuno Bowls land here.</Empty>}</Slab>
+      <Slab title="Trophy room">{c.trophies.length ? <ul className="gx-cabinet">{c.trophies.map((t, i) => <li key={i} className={BIG_GAME.test(t.title) ? "is-title" : ""}><Trophy size={BIG_GAME.test(t.title) ? 130 : 96} /><b>{t.year}</b><span>{t.title}</span></li>)}</ul> : <Empty>No trophies yet. Division titles and {BOWL}s land here.</Empty>}</Slab>
       {c.history.length ? (
         <Scroller label="Past seasons"><table className="gx-table"><thead><tr><th>Year</th><th>Your record</th><th>Finish</th><th>Champion</th><th>MVP</th><th>Coach of the Year</th><th><span className="sr-only">Recap</span></th></tr></thead><tbody>
           {c.history.slice().reverse().map((h) => <tr key={h.year}><td>{h.year}</td><td>{recordText({ w: h.userRecord[0], l: h.userRecord[1], t: h.userRecord[2] })}</td><td>{h.userFinish}</td><td>{h.champion !== null ? <Club team={c.teams[h.champion]} full /> : ""}</td><td>{h.awards.MVP?.name ?? ""}</td><td>{h.awards.COY?.name ?? ""}</td><td className="is-act"><Btn small onClick={() => go(`recap:${h.year}`)} aria-label={`${h.year} season recap`}>Recap</Btn></td></tr>)}

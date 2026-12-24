@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { bowlOf } from "./gmWords";
 import { readStadium } from "./gmStadium";
 import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
 import { readLogoImage } from "./gmLogoImage";
@@ -142,7 +143,7 @@ export const LOGO_SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", 
 export const MARKETS: Team["market"][] = ["Small", "Medium", "Large"];
 export const TWO_POINT: GamePlan["twoPoint"][] = ["Never", "Situational", "Always"];
 /** The goals an owner can set. They are matched by their first words when the season is judged. */
-export const GOALS = ["Win the Zuno Bowl", "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"];
+export const goalsOf = (c: Career) => [`Win the ${bowlOf(c)}`, "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"] as const;
 export const RECORD_KEYS = ["Passing yards (season)", "Passing TDs (season)", "Rushing yards (season)", "Receiving yards (season)", "Sacks (season)", "Interceptions (season)"];
 export const STAT_LABELS: Record<keyof StatLine, string> = {
   gp: "Games", pAtt: "Pass attempts", pCmp: "Completions", pYds: "Passing yards", pTd: "Passing touchdowns", pInt: "Interceptions thrown", sacked: "Times sacked",
@@ -356,7 +357,7 @@ function retirePlayer(c: Career, p: Player) {
 function seasonGoal(c: Career): string {
   const ratings = c.teams.map((t) => ({ id: t.id, rating: teamRating(t, c.players).ovr })).sort((a, b) => b.rating - a.rating);
   const rank = ratings.findIndex((x) => x.id === c.userTeam);
-  return rank < 6 ? GOALS[0] : rank < 14 ? GOALS[1] : rank < 24 ? GOALS[2] : GOALS[3];
+  return goalsOf(c)[rank < 6 ? 0 : rank < 14 ? 1 : rank < 24 ? 2 : 3];
 }
 
 function heal(d: Draft, p: Player) {
@@ -751,7 +752,7 @@ function run(d: Draft, e: GodEdit): string {
       if (x.coachName !== undefined) c.coachName = text(x.coachName, "Coach name", 40);
       if (x.jobSecurity !== undefined) c.jobSecurity = num(d, x.jobSecurity, LIMITS.share, "Job security");
       if (x.scoutPoints !== undefined) c.scoutPoints = num(d, x.scoutPoints, LIMITS.scoutPoints, "Scouting points");
-      if (x.goal !== undefined) c.goal = one(x.goal, GOALS, "Goal");
+      if (x.goal !== undefined) c.goal = one(x.goal, goalsOf(c), "Goal");
       if (x.cap !== undefined) c.cap = num(d, x.cap, LIMITS.cap, "League cap", 1);
       return "Career updated.";
     }

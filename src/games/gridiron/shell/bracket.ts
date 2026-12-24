@@ -1,4 +1,5 @@
 /** Read-only views of the playoffs: the bracket for any field size, who is still in, each club's road and the leaders. */
+import { BOWL } from "../gmWords";
 import { computeStandings, CONF_NAMES, playoffSeeds, recordText } from "../gmLeague";
 import type { Career, Player, ScheduledGame, StatLine } from "../gmTypes";
 import { playoffsSet } from "./nav";
@@ -6,7 +7,7 @@ import type { Headline } from "./selectors";
 
 export type Round = NonNullable<ScheduledGame["round"]>;
 export const ROUND_ORDER: Round[] = ["WC", "DIV", "CONF", "BOWL"];
-export const ROUND_TITLE: Record<Round, string> = { WC: "Wild Card", DIV: "Divisional", CONF: "Conference", BOWL: "Zuno Bowl" };
+export const ROUND_TITLE: Record<Round, string> = { WC: "Wild Card", DIV: "Divisional", CONF: "Conference", get BOWL() { return BOWL; } };
 const CONFS = [0, 1] as const;
 
 export const winnerOf = (g: ScheduledGame): number | null => (g.result ? (g.result.score[0] > g.result.score[1] ? g.home : g.away) : null);
@@ -71,10 +72,10 @@ export function statusLine(c: Career, id: number): string {
   if (!b) return "";
   const s = standingOf(c, id, b);
   if (s.state === "missed") return `${t.city} missed the playoffs.`;
-  if (s.state === "champion") return `${t.city} won the Zuno Bowl.`;
+  if (s.state === "champion") return `${t.city} won the ${BOWL}.`;
   if (s.last) {
     const g = s.last, o = c.teams[winnerOf(g)!], [h, a] = g.result!.score;
-    return `${t.city} lost to the ${o.name} ${Math.max(h, a)}-${Math.min(h, a)} in the ${g.round === "BOWL" ? "Zuno Bowl" : g.round === "CONF" ? "conference championship" : `${ROUND_TITLE[g.round!]} round`}.`;
+    return `${t.city} lost to the ${o.name} ${Math.max(h, a)}-${Math.min(h, a)} in the ${g.round === "BOWL" ? BOWL : g.round === "CONF" ? "conference championship" : `${ROUND_TITLE[g.round!]} round`}.`;
   }
   const next = playoffGames(c).find((g) => !g.result && (g.home === id || g.away === id));
   if (next) { const o = c.teams[next.home === id ? next.away : next.home]; return `${t.city} ${next.neutral ? "face" : next.home === id ? "host" : "visit"} the ${o.name} next.`; }

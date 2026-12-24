@@ -1,4 +1,5 @@
 /** The playoff ceremonies on air. When the 3D field is playing one, these are the names over the picture; without it they are full boards. */
+import { BOWL } from "../../gmWords";
 import type { CSSProperties } from "react";
 import { TeamLogo } from "../../screens/ui";
 import { BURST, LANDS, LIFT, POUR, STAR } from "../../field3d/ceremonyPlan";
@@ -52,8 +53,8 @@ function Coin({ s, d }: { s: Stage; d: SegmentOf<"coin"> }) {
 function HalfShow({ s }: { s: Stage }) {
   return (
     <>
-      <div className="lv-title" style={at(0.5, 2.7)}><small>Zuno Bowl {s.show.c.year}</small><strong>Halftime</strong></div>
-      <div className="lv-foot is-ink" style={at(3.5, 5)}><LeagueMark size={52} ink="var(--flag)" cut="var(--ink)" /><strong>Zuno Bowl halftime show</strong></div>
+      <div className="lv-title" style={at(0.5, 2.7)}><small>{BOWL} {s.show.c.year}</small><strong>Halftime</strong></div>
+      <div className="lv-foot is-ink" style={at(3.5, 5)}><LeagueMark size={52} ink="var(--flag)" cut="var(--ink)" /><strong>{BOWL} halftime show</strong></div>
     </>
   );
 }
@@ -63,7 +64,7 @@ function Podium({ s, d }: { s: Stage; d: SegmentOf<"podium"> }) {
   return (
     <div style={panelVars(s.colors[d.side])}>
       <div className="lv-slam is-low" style={at(LIFT + 0.1, 7)}><TeamLogo team={t} size={200} /><span><small>{d.title}</small><strong style={{ "--n": t.name.length } as CSSProperties}>{t.name}</strong><em>{d.score}</em></span></div>
-      <div className="lv-foot is-ink" style={at(0.3, LIFT - 0.4)}><LeagueMark size={52} ink="var(--flag)" cut="var(--ink)" /><strong>{d.bowl ? "The Zuno Bowl trophy" : "Conference trophy"}</strong></div>
+      <div className="lv-foot is-ink" style={at(0.3, LIFT - 0.4)}><LeagueMark size={52} ink="var(--flag)" cut="var(--ink)" /><strong>{d.bowl ? `The ${BOWL} trophy` : "Conference trophy"}</strong></div>
     </div>
   );
 }

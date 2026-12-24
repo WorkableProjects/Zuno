@@ -1,4 +1,5 @@
 /** Read-only views of the career for the menus. Nothing here changes the career or makes anything up. */
+import { BOWL } from "../gmWords";
 import {
   lastWeek, rosterLimit, askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, PHASE_LABEL, playoffSeedMap, pressTopic, PRESS_CHOICES, rosterCounts,
   gameSeed, severityOf, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
@@ -17,7 +18,7 @@ import type { Career, DepthSlot, InboxItem, Player, Pos, ScheduledGame, Standing
 import { newsFeed, undraftedWindow, type NewsItem } from "../gmLiving";
 import { askedThisWeek, decisionsForWeek, holdoutAsk, isHoldout, moodOf, readyToGrow, type Decision } from "./living";
 
-export const ROUND_NAME: Record<NonNullable<ScheduledGame["round"]>, string> = { WC: "Wild Card", DIV: "Divisional round", CONF: "Conference championship", BOWL: "Zuno Bowl" };
+export const ROUND_NAME: Record<NonNullable<ScheduledGame["round"]>, string> = { WC: "Wild Card", DIV: "Divisional round", CONF: "Conference championship", get BOWL() { return BOWL; } };
 export const roundLabel = (g: ScheduledGame) => (g.round ? ROUND_NAME[g.round] : `Week ${g.week}`);
 export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -140,6 +140,8 @@ export interface Player {
   gear?: Partial<import("./gmGear").Gear>;
   /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
   motion?: import("./gmMotion").QbMotion;
+  /** His face, where it is known. The rest of it still comes from his id: see shell/portrait. */
+  look?: { skin: number; hair?: string; beard?: string };
   /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */
   gait?: Partial<import("./gmGait").Gait>;
 }
@@ -185,6 +187,8 @@ export interface Team {
   abbr: string;
   colors: [string, string];
   logo: LogoSpec;
+  /** One of the 32 real clubs (NFL mode): its uniforms, building, playbook and songs come from ./nfl. */
+  nfl?: boolean;
   /** Helmet and uniforms made by hand in God Mode. */
   uniform?: import("./field3d/uniforms").Uniform;
   conf: 0 | 1;
@@ -203,6 +207,8 @@ export interface Team {
   /** Men the coach picked for special teams jobs. A job left out is Auto: the depth chart decides. */
   specialists?: Partial<Record<SpecialJob, number>>;
   staff: Staff;
+  /** NFL mode: the head coach as he really is. Your own club has you instead. */
+  coach?: { name: string; rating: number; age: number };
 }
 
 export type StaffRole = "OC" | "DC" | "ST" | "QB" | "RB" | "WR" | "OL" | "DL" | "LB" | "DB";
@@ -459,6 +465,8 @@ export interface Standing {
 
 export interface Career {
   version: 1;
+  /** Which league this is. Left out, it is the Zuno league. */
+  mode?: "nfl";
   seed: number;
   slot: number;
   coachName: string;
