@@ -9,6 +9,8 @@ export interface Shape {
   arm: number; fore: number; hand: number; thigh: number; calf: number; neck: number;
   /** Width, front and back of the trunk at each height in `LEVELS`. */
   wide: number[]; front: number[]; back: number[];
+  /** How much of the muscle shows: most on a strong lean man, little on a very heavy one. */
+  cut: number;
   /** Body mass index, for anyone who wants one number. */
   bmi: number;
 }
@@ -16,8 +18,8 @@ export interface Shape {
 const LEVELS = [0.86, 1.02, 1.15, 1.29, 1.42];
 /** Four builds: a wiry one, the model, a big strong one and a very big one. */
 const AT = [24.5, 30, 36, 44];
-const T: Record<Exclude<keyof Shape, "wide" | "front" | "back" | "bmi">, number[]> = {
-  arm: [0.7, 1, 1.38, 1.62], fore: [0.74, 1, 1.26, 1.44], hand: [0.92, 1, 1.1, 1.18], thigh: [0.76, 1, 1.32, 1.6], calf: [0.74, 1, 1.26, 1.46], neck: [0.8, 1, 1.34, 1.55],
+const T: Record<Exclude<keyof Shape, "wide" | "front" | "back" | "bmi" | "cut">, number[]> = {
+  arm: [0.7, 1, 1.38, 1.62], fore: [0.74, 1, 1.26, 1.44], hand: [0.92, 1, 1.1, 1.18], thigh: [0.76, 1, 1.32, 1.6], calf: [0.74, 1, 1.26, 1.46], neck: [0.84, 1, 1.17, 1.26],
 };
 const WIDE = [[0.8, 1, 1.26, 1.5], [0.76, 0.97, 1.32, 1.68], [0.8, 0.99, 1.28, 1.56], [0.88, 1, 1.17, 1.32], [0.92, 1, 1.13, 1.23]];
 const FRONT = [[0.8, 1, 1.28, 1.66], [0.74, 0.97, 1.52, 2.2], [0.78, 0.99, 1.45, 2.02], [0.86, 1, 1.22, 1.5], [0.93, 1, 1.1, 1.2]];
@@ -33,7 +35,7 @@ const smooth = (a: number, b: number, x: number) => { const u = Math.min(1, Math
 export function shapeOf(heightIn: number, weightLb: number): Shape {
   const bmi = (weightLb * 703) / (heightIn * heightIn);
   const at = (row: readonly number[]) => between(AT, row, bmi);
-  return { bmi, arm: at(T.arm), fore: at(T.fore), hand: at(T.hand), thigh: at(T.thigh), calf: at(T.calf), neck: at(T.neck), wide: WIDE.map(at), front: FRONT.map(at), back: BACK.map(at) };
+  return { bmi, cut: between([23, 27, 31, 35, 40, 45], [0.55, 0.95, 1.25, 1.05, 0.5, 0.15], bmi), arm: at(T.arm), fore: at(T.fore), hand: at(T.hand), thigh: at(T.thigh), calf: at(T.calf), neck: at(T.neck), wide: WIDE.map(at), front: FRONT.map(at), back: BACK.map(at) };
 }
 
 export type Piece = "body" | "neck" | "handL" | "handR" | "rigid";
@@ -44,7 +46,7 @@ const LEG_X = 0.104;
 /** Moves one point. `out` is written and returned. */
 export function morph(s: Shape, piece: Piece, x: number, y: number, z: number, out: [number, number, number]): [number, number, number] {
   if (piece === "rigid") { out[0] = x; out[1] = y; out[2] = z; return out; }
-  if (piece === "neck") { out[0] = x * s.neck; out[1] = y; out[2] = z * s.neck; return out; }
+  if (piece === "neck") { const k = 1 + (s.neck - 1) * smooth(1.55, 1.46, y); out[0] = x * k; out[1] = y; out[2] = z * k; return out; }
   if (piece !== "body") { out[0] = x; out[1] = ARM_Y + (y - ARM_Y) * s.hand; out[2] = z * s.hand; return out; }
   const side = Math.abs(x);
   const sign = x < 0 ? -1 : 1;

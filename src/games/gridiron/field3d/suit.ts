@@ -1,4 +1,5 @@
 /** The uniformed body: one shared, smoothed model, shaped and shaded for each man, and painted for each club by the material. */
+import { RELIEF_HEAD, RELIEF_NORMAL, RELIEF_ROUGHNESS } from "./creases";
 import { LIMB_FRAGMENT, LIMB_HEAD, limbUniforms } from "./limbs";
 import * as THREE from "three";
 import type { Wear } from "../gmGear";
@@ -153,14 +154,23 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   const lip = skin.clone().multiply(new THREE.Color(0.74, 0.46, 0.44));
   const [rest, from] = [geo.getAttribute("rest"), geo.getAttribute("color")];
   const n = rest.count;
+  const [swell, normal] = [geo.getAttribute("swell"), geo.getAttribute("normal")];
   const pos = new Float32Array(n * 3);
   const to = new Uint16Array(n * 3);
   const c = new THREE.Color();
   const q: [number, number, number] = [0, 0, 0];
   for (let v = 0; v < n; v++) {
-    const [x, y, z] = [rest.getX(v), rest.getY(v), rest.getZ(v)];
+    let [x, y, z] = [rest.getX(v), rest.getY(v), rest.getZ(v)];
+    if (zones[v] === ZONE.jersey) {
+      // Tucked in at the belt, and squared off over the shoulder pads.
+      const tuck = smooth(1.09, 0.955, y), s = Math.abs(x);
+      if (s < 0.3) { x *= 1 - 0.2 * tuck; z *= 1 - 0.03 * tuck; }
+      y += 0.017 * smooth(0.09, 0.17, s) * smooth(0.345, 0.27, s) * smooth(1.3, 1.4, y);
+    }
     morph(shape, pieces[v], x, y, z, q);
     if (gone(v, y)) { q[0] = 0; q[1] = 1.6; q[2] = 0; }
+    const more = swell ? swell.getX(v) * (shape.cut - 0.55) : 0;
+    if (more) { q[0] += normal.getX(v) * more; q[1] += normal.getY(v) * more; q[2] += normal.getZ(v) * more; }
     pos.set(q, v * 3);
     const zone = zones[v];
     if (zone >= ZONE.shell) c.setRGB(1, 1, 1);
@@ -179,7 +189,7 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
     to[v * 3 + 2] = c.b * 65535;
   }
   const out = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(geo.attributes)) if (name !== "color" && name !== "position") out.setAttribute(name, a);
+  for (const [name, a] of Object.entries(geo.attributes)) if (name !== "color" && name !== "position" && name !== "swell") out.setAttribute(name, a);
   out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   out.setAttribute("color", new THREE.BufferAttribute(to, 3, true));
   return out;
@@ -188,8 +198,8 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
 const GLOSS = { matte: 0.6, gloss: 0.24, metal: 0.32 } as const;
 const cloth = new Map<string, THREE.MeshStandardMaterial>();
 /** One material a man and a kit. They all share one program, so another man costs a few numbers. */
-export function clothOf(look: TeamLook, club: string, wear: Wear): THREE.MeshStandardMaterial {
-  const key = `${club}|${wear.key}`;
+export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THREE.MeshStandardMaterial {
+  const tone = Math.round(cut * 4) / 4, key = `${club}|${wear.key}|${tone}`;
   const seen = cloth.get(key);
   if (seen) return seen;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
@@ -200,11 +210,12 @@ export function clothOf(look: TeamLook, club: string, wear: Wear): THREE.MeshSta
     const sock = new THREE.Color(inkHex(kit.socks, look.colors!));
     const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 11 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, limbUniforms(wear, ink, sock), { uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      Object.assign(s.uniforms, limbUniforms(wear, ink, sock), { uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
       s.vertexShader = PAINT_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = rest;\nvZone = zone;");
-      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + s.fragmentShader
+      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + RELIEF_HEAD + s.fragmentShader
         .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}`)
-        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}`)
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (vZone > 19.5 && vZone < 20.5) metalnessFactor = uMetal;");
     };
     m.customProgramCacheKey = () => "gridiron-uniform";
