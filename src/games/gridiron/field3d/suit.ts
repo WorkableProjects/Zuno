@@ -16,6 +16,10 @@ export interface Suit {
   pieces: Piece[];
   /** How far out the shirt is at a place on his chest (or, `back`, between his shoulder blades). */
   cloth(x: number, y: number, back: boolean): number;
+  /** How many corners, from the first, make his outline. What comes after them (face, padding, fingers, soles) never shows in a shadow. */
+  outline: number;
+  /** The outline and his skin: all there is to see of him from across the field. */
+  far: number;
 }
 
 /** Marks every triangle with what it is, going by the model's own colours. */
@@ -98,8 +102,25 @@ function dropNumber(g: THREE.BufferGeometry, zones: Uint8Array) {
   }
 }
 
+/** Puts the triangles that make a man's outline first. */
+function outlineFirst(g: THREE.BufferGeometry): [number, number] {
+  const zone = g.getAttribute("zone"), at = g.getAttribute("position"), n = zone.count, first: number[] = [], rest: number[] = [];
+  const outer = (v: number) => {
+    const z = zone.getX(v), x = Math.abs(at.getX(v));
+    return z === ZONE.shell || z === ZONE.jersey || z === ZONE.pants || (z >= Z.armL && z <= Z.foreR) || ((z === Z.handL || z === Z.handR) && x < 0.785) || z === Z.sock || z === Z.shoe;
+  };
+  const bare: number[] = [];
+  for (let v = 0; v < n; v += 3) (outer(v) ? first : zone.getX(v) === Z.skin || zone.getX(v) === Z.handL || zone.getX(v) === Z.handR || zone.getX(v) === Z.sole ? bare : rest).push(v);
+  const order = first.concat(bare, rest);
+  for (const a of Object.values(g.attributes)) {
+    const w = a.itemSize * 3, was = (a.array as Float32Array).slice();
+    order.forEach((from, to) => { (a.array as Float32Array).set(was.subarray(from * a.itemSize, from * a.itemSize + w), to * w); });
+  }
+  return [first.length * 3, (first.length + bare.length) * 3];
+}
 /** Finishes the merged model: zones out of the way, smooth light, and the starting place of every corner kept for the paint. */
 export function suitOf(all: THREE.BufferGeometry, bones: string[]): Suit {
+  const [outline, far] = outlineFirst(all);
   const zone = all.getAttribute("zone");
   const zones = Uint8Array.from({ length: zone.count }, (_, i) => zone.getX(i));
   dropNumber(all, zones);
@@ -128,7 +149,7 @@ export function suitOf(all: THREE.BufferGeometry, bones: string[]): Suit {
     }
     return best;
   };
-  return { geo: all, zones, pieces, cloth };
+  return { geo: all, zones, pieces, cloth, outline, far };
 }
 
 const smooth = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };

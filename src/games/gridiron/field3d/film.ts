@@ -88,6 +88,7 @@ export class FilmPlayer {
     this.ball.add(b);
     this.life = new Between(stage, model);
     this.ball.visible = false;
+    stage.cullers.add(this.cull);
     stage.add(this.ball, this.lines.group, this.abilities.group, this.tracks.group);
   }
 
@@ -286,7 +287,9 @@ export class FilmPlayer {
   private near: ReturnType<typeof bestAngle>["options"] | null = null;
   private chase: number | null = null;
   private chaseT = 0;
+  private readonly cull = (view: THREE.Frustum) => { for (const v of this.pool.values()) if (v.group.visible) v.cull(view); };
   dispose() {
+    this.stage.cullers.delete(this.cull);
     this.lines.clear();
     this.life.dispose();
     this.stage.remove(this.tracks.group);

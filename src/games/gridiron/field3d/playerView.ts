@@ -262,6 +262,15 @@ export class PlayerView {
           mesh.material = clothOf(look, key, wear, shape.cut);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
+          // A shadow is only his outline.
+          const { outline, far } = this.make.suit;
+          // From across the field nobody can see the padding inside his helmet or the lines round his eyes.
+          if (!fine) {
+            mesh.onBeforeRender = (_r, _s, cam, geo) => { if (cam.position.distanceToSquared(this.at) > 26 * 26) geo.setDrawRange(0, far); };
+            mesh.onAfterRender = (_r, _s, _c, geo) => geo.setDrawRange(0, Infinity);
+          }
+          mesh.onBeforeShadow = (_r, _o, _c, _s, geo) => geo.setDrawRange(0, outline);
+          mesh.onAfterShadow = (_r, _o, _c, _s, geo) => geo.setDrawRange(0, Infinity);
           mesh.frustumCulled = false;
         }
       }
@@ -438,6 +447,13 @@ export class PlayerView {
     if (on) h.path = null;
   }
 
+  private readonly round = new THREE.Sphere();
+  /** Leaves him out of the picture when neither he nor his shadow can be in it. */
+  cull(view: THREE.Frustum) {
+    this.round.center.copy(this.at);
+    this.round.radius = 4.5;
+    this.skin.visible = !this.shell.visible && (view.intersectsSphere(this.round) || !!this.hat?.group.visible);
+  }
   /** Show the physics bodies instead of the uniform. */
   bodies(on: boolean) {
     this.shell.visible = on;

@@ -526,14 +526,21 @@ export class Styles {
         const { mid, end } = twoBone(hip, x.ankle, 0.43 * k, 0.38 * k, add(x.way, out));
         const [q1, q2] = [frame(sub(hip, mid), x.way), frame(sub(mid, end), x.way)];
         const heading = qAxis(Y, Math.atan2(x.way[0], x.way[2]));
-        rot[th] = qNorm(qSlerp(rot[th], q1, runs));
-        rot[sh] = qNorm(qSlerp(rot[sh], q2, runs));
+        const settle = (w: number, upper2: Quat, lower: Quat) => {
+          rot[th] = qNorm(qSlerp(rot[th], upper2, w));
+          rot[sh] = qNorm(qSlerp(rot[sh], lower, w));
+          pos[th] = add(hip, qRot(rot[th], scale(sub(CENTRE[th], PIVOT[th]), k)));
+          const knee = add(hip, qRot(rot[th], scale(sub(PIVOT[sh], PIVOT[th]), k)));
+          pos[sh] = add(knee, qRot(rot[sh], scale(sub(CENTRE[sh], PIVOT[sh]), k)));
+          const ankle = add(knee, qRot(rot[sh], scale(sub(PIVOT[ft], PIVOT[sh]), k)));
+          pos[ft] = add(ankle, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k)));
+          return ankle;
+        };
         rot[ft] = qNorm(qSlerp(rot[ft], qMul(heading, qAxis([1, 0, 0], x.toe)), runs));
-        pos[th] = add(hip, qRot(rot[th], scale(sub(CENTRE[th], PIVOT[th]), k)));
-        const knee = add(hip, qRot(rot[th], scale(sub(PIVOT[sh], PIVOT[th]), k)));
-        pos[sh] = add(knee, qRot(rot[sh], scale(sub(CENTRE[sh], PIVOT[sh]), k)));
-        const ankle = add(knee, qRot(rot[sh], scale(sub(PIVOT[ft], PIVOT[sh]), k)));
-        pos[ft] = add(ankle, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k)));
+        const ankle = settle(runs, q1, q2);
+        // Halfway between standing and striding the two can meet under the grass. The foot goes on top of it.
+        const deep = 0.045 * k - pos[ft][1];
+        if (deep > 0.004) { const raised = twoBone(hip, [ankle[0], ankle[1] + deep, ankle[2]], 0.43 * k, 0.38 * k, add(x.way, out)); settle(1, frame(sub(hip, raised.mid), x.way), frame(sub(raised.mid, raised.end), x.way)); }
       });
     }
     for (const [s, th, sh, ft] of runs > 0.6 ? [] : [[1, P.thighL, P.shinL, P.footL], [-1, P.thighR, P.shinR, P.footR]] as const) {
@@ -560,7 +567,7 @@ export class Styles {
         if (deep > 0) for (const q of [th, sh, ft]) pos[q] = [pos[q][0], pos[q][1] + deep, pos[q][2]];
       } else if (drop > 0.001 || follow > 0.05 || set > 0.01 || stepUp > 0.01 || swung > 0.01 || (own && run * calm > 0.05)) {
         // The back foot comes off the ground as he finishes the throw.
-        const kick = s < 0 ? follow * (qb ? 0.5 * (qb.leg / 100) : 0.24 * h.follow) : 0;
+        const kick = s < 0 ? follow * (qb ? 0.3 * (qb.leg / 100) : 0.15 * h.follow) : 0;
         // Feet where he likes them, and the front one out toward the target as he throws.
         const wide = qb ? set * s * ((qb.width - 40) / 60) * 0.13 * k : 0;
         const fore = qb ? (set * s * ((qb.stagger - 50) / 50) * 0.17 + (s > 0 ? stepUp * 0.3 : 0)) * k : 0;

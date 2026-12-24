@@ -66,7 +66,7 @@ export const RELIEF_NORMAL = /* glsl */ `
     vec3 r1 = cross(py, normal), r2 = cross(normal, px);
     float det = dot(px, r1) * faceDirection;
     vec3 slope = sign(det) * (clamp(dFdx(h), -.004, .004) * r1 + clamp(dFdy(h), -.004, .004) * r2);
-    normal = normalize(abs(det) * normal - slope * 1.15);
+    normal = normalize(abs(det) * normal - slope * 1.5);
   }
 }
 `;

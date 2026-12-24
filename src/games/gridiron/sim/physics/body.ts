@@ -434,7 +434,7 @@ export class PlayerBody {
     this.balance = clamp(1 - this.shock / this.stout(), 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - (0.27 * this.burden) / this.steady, 0, 1);
     this.wobble = this.balance < 0.35 ? this.wobble + DT : Math.max(0, this.wobble - 2 * DT);
     if (getting) this.balance = 0.35 + 0.65 * up;
-    else if (this.wobble > (this.burden ? 0.3 : 0.55) || (lean > allowed + 0.45 && (this.burden > 0 || this.wobble > 0.14)) || pelvisY < 0.5 * PIVOT[0][1] * k) {
+    else if (this.wobble > (this.burden ? 0.3 : 0.55) || (lean > allowed + (this.burden > 0 ? 0.45 : 0.72) && (this.burden > 0 || this.wobble > 0.14)) || pelvisY < 0.5 * PIVOT[0][1] * k) {
       this.fall(t);
       this.grounded(t);
       return;
@@ -472,7 +472,8 @@ export class PlayerBody {
       const tq: V3 = [0, 0, 0];
       for (let a = 0; a < 3; a++) tq[a] = I * (2400 * err[a] - 80 * spin[a]);
       const m = len(tq);
-      const max = 260 * (this.mass / 100) * mix(0.25, 1, b);
+      // With nobody holding him he catches himself: the worse he leans the harder he works at it.
+      const max = 260 * (this.mass / 100) * mix(this.burden > 0 ? 0.25 : 0.7, 1, b);
       w.torque(this.parts[i], m > max ? scale(tq, max / m) : tq);
     }
     for (let i = 1; i < PART_COUNT; i++) w.aim(this.joints[i], qMul(qInv(pose[PARENT[i]]), pose[i]));
