@@ -26,12 +26,12 @@ const TRACKS: Record<SoundTheme, string[]> = {
 };
 
 /**
- * Lobby music for the launcher. It loops softly while no game's track is
- * playing, steps aside for hover and game-page music, and comes back after.
- * Add the file at public/music/Menu Lofi.mp3; until then this is silence.
+ * Menu music: the home screen, the library and settings, and nowhere else. The songs in public/music/background play one after
+ * another in a new order each visit. They step aside for hover and game-page music and pick up where they left off.
  */
-const MENU_TRACK = "Menu Lofi.mp3";
-/** The menu loop sits under the game tracks. */
+export const MENU_TRACKS = ["Bubbles", "One Night In France", "Tranquil Mindscape", "Tokyo Sunset", "Doodles", "Warm Fuzz", "Calm Currents", "Lucid", "Walking Away", "Shimmer", "Still Life", "Theta Frequency"] as const;
+const MENU_KEY = "zuno.menumusic";
+/** It sits under the game tracks. */
 const MENU_LEVEL = 0.5;
 
 export const SOUND_THEMES = Object.keys(TRACKS) as SoundTheme[];
@@ -68,6 +68,12 @@ let level = 1;
 const gain = () => perceptualGain(volume) * MUSIC_MAX * level;
 let menuOn = false;
 let menuAudio: HTMLAudioElement | null | undefined;
+let menuWanted = readMenuWanted();
+/** The songs still to come, next one last, and the one that is on. */
+let menuQueue: string[] = [];
+let menuSong = "";
+/** Songs that would not load, in a row: after a whole round of them the menu gives up and stays silent. */
+let menuMisses = 0;
 const players = new Map<SoundTheme, HTMLAudioElement | null>();
 const listeners = new Set<() => void>();
 
@@ -76,6 +82,14 @@ function readMuted(): boolean {
     return localStorage.getItem(MUTE_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+function readMenuWanted(): boolean {
+  try {
+    return localStorage.getItem(MENU_KEY) !== "0";
+  } catch {
+    return true;
   }
 }
 
@@ -135,17 +149,39 @@ export function subscribeMuted(listener: () => void): () => void {
 
 const menuGain = () => perceptualGain(volume) * MUSIC_MAX * MENU_LEVEL;
 
+/** Every song once in a new order, and never the one that just played again first. */
+export function shuffled(songs: readonly string[], last: string, random: () => number = Math.random): string[] {
+  const out = [...songs];
+  for (let i = out.length - 1; i > 0; i--) {
+    const k = Math.floor(random() * (i + 1));
+    [out[i], out[k]] = [out[k], out[i]];
+  }
+  if (out.length > 1 && out[out.length - 1] === last) out.unshift(out.pop()!);
+  return out;
+}
+function cueSong(a: HTMLAudioElement) {
+  if (!menuQueue.length) menuQueue = shuffled(MENU_TRACKS, menuSong);
+  menuSong = menuQueue.pop()!;
+  a.src = `${import.meta.env.BASE_URL}music/background/${encodeURIComponent(menuSong)}.mp3`;
+}
+const menuHeard = () => menuOn && menuWanted && !muted && !playing && !held;
+
 function menuPlayer(): HTMLAudioElement | null {
   if (menuAudio !== undefined) return menuAudio;
   try {
-    const a = new Audio(`${import.meta.env.BASE_URL}music/${encodeURIComponent(MENU_TRACK)}`);
+    const a = new Audio();
     a.preload = "auto";
-    a.loop = true;
     a.volume = 0;
+    a.addEventListener("playing", () => (menuMisses = 0));
+    a.addEventListener("ended", () => nextMenuSong());
     a.addEventListener("error", () => {
-      // Missing file: the menu stays silent.
-      menuAudio = null;
+      if (++menuMisses >= MENU_TRACKS.length) {
+        menuAudio = null;
+        menuSong = "";
+        listeners.forEach((l) => l());
+      } else nextMenuSong();
     });
+    cueSong(a);
     menuAudio = a;
   } catch {
     menuAudio = null;
@@ -153,15 +189,39 @@ function menuPlayer(): HTMLAudioElement | null {
   return menuAudio;
 }
 
-/** Play the menu loop when it should be heard; otherwise fade it out (keeping its place). */
+/** On to the next song. */
+export function nextMenuSong() {
+  const a = menuAudio;
+  if (!a) return;
+  a.pause();
+  cueSong(a);
+  syncMenu(FADE_IN_MS);
+  listeners.forEach((l) => l());
+}
+/** The song that can be heard now, or null. */
+export const menuSongNow = (): string | null => (menuAudio && menuSong && menuHeard() ? menuSong : null);
+export const isMenuMusicOn = () => menuWanted;
+/** The person's own choice about menu music. Game music keeps its own rules. */
+export function setMenuMusicOn(on: boolean) {
+  menuWanted = on;
+  try {
+    localStorage.setItem(MENU_KEY, on ? "1" : "0");
+  } catch {
+    /* storage unavailable: the choice lasts for this visit */
+  }
+  syncMenu(on ? FADE_IN_MS : FADE_OUT_MS);
+  listeners.forEach((l) => l());
+}
+
+/** Play the menu music when it should be heard; otherwise fade it out (keeping its place). */
 function syncMenu(fadeMs = CROSSFADE_MS) {
   if (typeof window === "undefined") return;
-  const want = menuOn && !muted && !playing && !held;
+  const want = menuHeard();
   const a = want ? menuPlayer() : menuAudio;
   if (!a) return;
   if (!want) {
     if (!a.paused) fadeTo(a, 0, fadeMs, () => {
-      if (!(menuOn && !muted && !playing && !held)) a.pause();
+      if (!menuHeard()) a.pause();
     });
     return;
   }
@@ -178,11 +238,12 @@ function syncMenu(fadeMs = CROSSFADE_MS) {
   }
 }
 
-/** The launcher turns the lobby music on; game screens turn it off. */
+/** The main menu, library and settings turn it on; every other screen turns it off. */
 export function setMenuMusic(on: boolean) {
   if (menuOn === on) return;
   menuOn = on;
   syncMenu(on ? FADE_IN_MS : FADE_OUT_MS);
+  listeners.forEach((l) => l());
 }
 
 export function setSoundTheme(next: SoundTheme) {
@@ -336,6 +397,8 @@ export function unlockAudio() {
       a.muted = false;
     }
   });
+  // The menu song was refused before this press. It is allowed now.
+  syncMenu(FADE_IN_MS);
 }
 
 /** Warm up every track so none has to load when the music starts. */

@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, Leaf, LogOut, Monitor, Moon, Smartphone, Star, Sun, Sunset, Waves, Volume2, VolumeX } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Waves, Volume2, VolumeX } from "lucide-react";
 import { THEMES } from "../../app/themes";
 import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type RailPosition, type Theme } from "../../app/storage";
-import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
+import { getVolume, isMenuMusicOn, isMuted, menuSongNow, nextMenuSong, setMenuMusicOn, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
 import { setSfxEnabled } from "../../lib/sfx";
 import { logOut, useProfile } from "../../lib/profile";
 import "./settings.css";
@@ -74,6 +74,8 @@ const DEVICE_OPTIONS = [
 /** The Settings page, a section of the launcher. Profile editing lives on the Profile page. */
 export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail, onTour }: Props) {
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
+  const menuMusic = useSyncExternalStore(subscribeMuted, isMenuMusicOn);
+  const song = useSyncExternalStore(subscribeMuted, menuSongNow);
   const [volume, setVol] = useState(getVolume);
   const [sfxOn, setSfxOn] = useState(loadSfxOn);
   const [motion, setMotion] = useState<Motion>(loadMotion);
@@ -146,8 +148,15 @@ export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail, o
           <Card id="sound" title="Sound">
             <div className="st-list" data-nav-row="30">
               <Toggle on={!muted} label="Music" onChange={(on) => setMuted(!on)} />
+              <Toggle on={menuMusic && !muted} label="Menu music" onChange={(on) => { if (on && muted) setMuted(false); setMenuMusicOn(on); }} />
               <Toggle on={sfxOn} label="Sound effects" onChange={chooseSfx} />
             </div>
+            {song && (
+              <div className="st-song">
+                <span>Now playing: <strong>{song}</strong></span>
+                <button type="button" className="btn btn-quiet st-action" onClick={nextMenuSong}><SkipForward size={16} aria-hidden="true" /> Next song</button>
+              </div>
+            )}
             <label className="settings-range" data-nav-row="31">
               {volume === 0 || muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
               <input

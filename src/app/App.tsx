@@ -364,8 +364,9 @@ export function App() {
   }, []);
 
   useEffect(() => installHoverSounds(), []);
-  const onLauncher = screen.name === "dashboard" || screen.name === "game";
-  useEffect(() => setMenuMusic(onLauncher), [onLauncher]);
+  // Menu music belongs to the main menu, the library and settings only.
+  const inMenus = screen.name === "dashboard" && (section === "home" || section === "library" || section === "settings");
+  useEffect(() => setMenuMusic(inMenus), [inMenus]);
   useEffect(() => installClickSounds(), []);
   useEffect(() => installRipples(), []);
   useEffect(() => installMotionGovernor(), []);
