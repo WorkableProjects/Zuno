@@ -12,3 +12,5 @@ dialog:has(.bp-sheet), [role="dialog"]:has(.bp-sheet) { width: min(1560px, calc(
 .bp-mid { position: absolute; left: 50%; top: 57%; translate: -50% -50%; transform: perspective(420px) rotateX(52deg); opacity: 0.94; }
 .bp-name { display: grid; gap: 3px; padding: 11px 14px 13px; } .bp-name b { font-size: 21px; line-height: 1; font-weight: 750; font-stretch: 62%; text-transform: uppercase; } .bp-name > span { color: var(--text-2); font-size: 14px; line-height: 1.35; }
 @media (max-width: 760px) { .bp-grid { gap: 12px; } }
+
+.bp-closet { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; overflow-x: auto; scrollbar-width: thin; } .bp-closet > b { flex: none; margin-right: 8px; font-size: 16px; } .bp-closet button { display: grid; justify-items: center; gap: 4px; flex: none; min-width: 92px; padding: 7px 8px 8px; border: 1px solid var(--line); background: #59635c; color: #fff; font-size: 13px; cursor: pointer; } .bp-closet svg { width: 46px; height: 57px; } .bp-closet button[aria-checked="true"] { outline: 3px solid var(--tx); outline-offset: -1px; } .bp-closet button:hover { background: #6b766e; }

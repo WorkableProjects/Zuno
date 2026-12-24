@@ -189,6 +189,10 @@ export interface Team {
   logo: LogoSpec;
   /** One of the 32 real clubs (NFL mode): its uniforms, building, playbook and songs come from ./nfl. */
   nfl?: boolean;
+  /** NFL mode: which of the club's uniforms it has on today, by its place in ./nfl/uniforms. Only set on the copy that plays. */
+  wear?: number;
+  /** NFL mode: the uniforms the coach laid out for home and road games. Left out, the usual ones. */
+  closet?: { home?: number; away?: number };
   /** Helmet and uniforms made by hand in God Mode. */
   uniform?: import("./field3d/uniforms").Uniform;
   conf: 0 | 1;

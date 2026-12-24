@@ -79,9 +79,48 @@ const HOMES: Record<string, Row> = {
   Goldmen: ["horseshoe", 28, 8, 22, 70, "canopy", "truss", "g", "glass", "k", "stripes", "k", "g", "a", "banks", "one", 115, "bridge", "bands", "natural", "frame", "k", "crest"],
   Sasquatch: ["horseshoe", 28, 7, 25, 40, "arches", "glass", "w", "ribs", "a", "one", "b", "a", "a", "banks", "one", 105, "pines", "wide", "deep", "plain", "a", "huge"],
 };
-interface Club { id?: number; name: string; market?: "Small" | "Medium" | "Large"; arena?: Partial<StadiumDesign> }
+/**
+ * The real buildings, for NFL mode: 30 of them for 32 clubs. As near as this game's parts go: how many decks, how they fall
+ * away behind the end zones, what is overhead, the colour of the seats and the walls, and what stands outside.
+ */
+const REAL: Record<string, Row> = {
+  BUF: ["bowl", 30, 8, 24, 10, "canopy", "dome", "k", "brick", "#8c9196", "one", "b", "a", "a", "ring", "ends", 130, "none", "bands", "natural", "frame", "a", "crest"],
+  MIA: ["bowl", 30, 9, 22, 5, "sails", "glass", "w", "columns", "w", "one", "a", "b", "a", "masts", "corners", 125, "palms", "bands", "bright", "frame", "a", "crest"],
+  NE: ["horseshoe", 30, 10, 26, 40, "open", "dome", "s", "glass", "s", "one", "a", "s", "a", "towers", "ends", 140, "lighthouse", "wide", "deep", "frame", "a", "crest"],
+  NYJ: ["bowl", 30, 10, 28, 5, "open", "dome", "s", "ribs", "s", "grey", "s", "s", "#0f4a37", "ring", "corners", 130, "none", "bands", "deep", "frame", "a", "crest"],
+  BAL: ["bowl", 30, 10, 26, 55, "open", "dome", "a", "brick", "#8a4f3d", "one", "a", "a", "a", "banks", "ends", 125, "none", "wide", "deep", "frame", "a", "crest"],
+  CIN: ["horseshoe", 29, 8, 26, 60, "canopy", "dome", "w", "ribs", "w", "one", "#33363a", "b", "k", "banks", "ends", 110, "bridge", "bands", "deep", "slashes", "a", "crest"],
+  CLE: ["horseshoe", 30, 8, 24, 35, "open", "dome", "s", "ribs", "s", "one", "b", "b", "a", "banks", "ends", 140, "none", "bands", "natural", "bare", "b", "none"],
+  PIT: ["horseshoe", 31, 8, 26, 75, "open", "dome", "k", "ribs", "#4a4f55", "one", "b", "b", "k", "banks", "one", 125, "bridge", "bands", "natural", "slashes", "b", "crest"],
+  HOU: ["bowl", 30, 10, 27, 20, "wings", "truss", "s", "glass", "s", "two", "a", "b", "a", "ring", "ends", 150, "none", "wide", "deep", "frame", "a", "crest"],
+  IND: ["horseshoe", 28, 9, 24, 35, "wings", "truss", "s", "brick", "#a5694a", "one", "a", "a", "a", "ring", "corners", 115, "none", "bands", "bright", "frame", "a", "crest"],
+  JAX: ["horseshoe", 30, 9, 24, 60, "open", "dome", "s", "ribs", "s", "one", "a", "k", "k", "towers", "ends", 150, "bridge", "bands", "bright", "frame", "a", "crest"],
+  TEN: ["sidelines", 30, 9, 28, 30, "open", "dome", "s", "ribs", "s", "one", "b", "a", "b", "banks", "ends", 125, "bridge", "bands", "natural", "frame", "b", "crest"],
+  DEN: ["bowl", 30, 9, 28, 50, "open", "dome", "s", "glass", "s", "one", "b", "a", "b", "banks", "ends", 135, "rocks", "bands", "natural", "frame", "a", "crest"],
+  KC: ["bowl", 32, 5, 28, 85, "open", "dome", "w", "ribs", "#c9c4b8", "one", "a", "b", "a", "banks", "ends", 125, "none", "wide", "natural", "slashes", "a", "crest"],
+  LV: ["horseshoe", 28, 10, 24, 30, "halo", "glass", "k", "glass", "k", "one", "#2a2d31", "k", "k", "ring", "corners", 115, "torch", "wide", "deep", "frame", "k", "crest"],
+  LAC: ["bowl", 30, 10, 26, 15, "sails", "glass", "w", "glass", "w", "mixed", "s", "w", "#23272c", "masts", "center", 150, "palms", "bands", "bright", "frame", "a", "crest"],
+  DAL: ["bowl", 29, 10, 28, 10, "arches", "spine", "s", "glass", "s", "one", "#7d8790", "s", "a", "ring", "center", 150, "none", "bands", "deep", "frame", "a", "huge"],
+  NYG: ["bowl", 30, 10, 28, 5, "open", "dome", "s", "ribs", "s", "grey", "s", "s", "#12306e", "ring", "corners", 130, "none", "bands", "deep", "frame", "a", "crest"],
+  PHI: ["horseshoe", 30, 9, 26, 55, "wings", "dome", "a", "brick", "#7d4b3c", "one", "a", "a", "a", "banks", "ends", 125, "none", "wide", "natural", "frame", "a", "crest"],
+  WAS: ["bowl", 31, 9, 26, 35, "open", "dome", "a", "columns", "c", "two", "a", "b", "a", "towers", "ends", 110, "none", "bands", "natural", "slashes", "a", "crest"],
+  CHI: ["sidelines", 28, 8, 24, 20, "open", "glass", "s", "columns", "c", "one", "#2c3e57", "b", "a", "masts", "ends", 100, "wheel", "bands", "natural", "frame", "a", "crest"],
+  DET: ["horseshoe", 28, 9, 22, 30, "wings", "truss", "s", "brick", "#7a4a3a", "one", "a", "a", "a", "ring", "ends", 140, "none", "bands", "bright", "frame", "a", "crest"],
+  GB: ["bowl", 32, 5, 12, 55, "open", "dome", "a", "brick", "#7b4a37", "one", "a", "b", "a", "banks", "ends", 125, "pines", "bands", "natural", "slashes", "a", "small"],
+  MIN: ["bowl", 28, 10, 24, 20, "wings", "glass", "k", "glass", "k", "one", "a", "a", "a", "ring", "ends", 140, "none", "bands", "deep", "frame", "a", "crest"],
+  ATL: ["bowl", 28, 10, 26, 10, "halo", "petals", "s", "panels", "s", "one", "a", "k", "k", "ring", "center", 150, "wheel", "bands", "deep", "frame", "k", "crest"],
+  CAR: ["bowl", 30, 9, 26, 20, "open", "dome", "k", "columns", "k", "one", "a", "a", "k", "towers", "ends", 130, "none", "bands", "deep", "frame", "a", "crest"],
+  NO: ["bowl", 30, 8, 28, 0, "canopy", "dome", "g", "panels", "#b79c6b", "mixed", "a", "s", "k", "ring", "ends", 145, "none", "bands", "deep", "slashes", "k", "crest"],
+  TB: ["bowl", 30, 8, 24, 65, "open", "dome", "s", "columns", "c", "one", "a", "a", "b", "towers", "ends", 140, "masts", "bands", "bright", "frame", "b", "crest"],
+  ARI: ["bowl", 28, 9, 24, 15, "wings", "quilt", "s", "panels", "#b9bdc0", "one", "a", "a", "a", "ring", "ends", 125, "rocks", "bands", "bright", "frame", "a", "crest"],
+  LAR: ["bowl", 30, 10, 26, 15, "sails", "glass", "w", "glass", "w", "mixed", "s", "w", "#23272c", "masts", "center", 150, "palms", "bands", "bright", "frame", "a", "crest"],
+  SF: ["sidelines", 32, 9, 22, 20, "open", "dome", "w", "glass", "w", "one", "a", "a", "a", "banks", "ends", 130, "none", "bands", "bright", "frame", "a", "crest"],
+  SEA: ["horseshoe", 29, 9, 26, 70, "arches", "dome", "w", "ribs", "w", "one", "a", "b", "a", "banks", "one", 125, "none", "bands", "deep", "frame", "a", "crest"],
+};
+interface Club { id?: number; abbr?: string; nfl?: boolean; name: string; market?: "Small" | "Medium" | "Large"; arena?: Partial<StadiumDesign> }
 /** The building a club had before anybody drew another: its own, or for a new club one put together from its number. */
 export function homeOf(t: Club): StadiumDesign {
+  if (t.nfl && REAL[t.abbr ?? ""]) return built(REAL[t.abbr!]);
   if (HOMES[t.name]) return built(HOMES[t.name]);
   const r = rngFor("stadium", t.id ?? 0, t.name);
   const names = Object.keys(HOMES);

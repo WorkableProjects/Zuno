@@ -131,16 +131,22 @@ function dressed(rig: THREE.Object3D, fine = false): Suit {
 export const suitFor = (rig: THREE.Object3D, fine = false): Suit => dressed(rig, fine);
 
 /** The team logo on both sides of the helmet, wrapped to the shell. One geometry and one texture per team. */
+/** Logos with letters in them: the same way round on both sides. */
+const READS = new Set(["GB", "NYG", "NYJ", "SF", "KC", "PIT", "LV", "TEN", "WAS", "CHI", "HOU", "BAL"]);
 const decals = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }>();
 function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh | null {
   if (!look.crest) return null;
+  // A real club's set may carry another picture on the helmet, or none at all.
+  const mark = (look.uni as { crest?: string | null } | undefined)?.crest;
+  if (mark === null) return null;
+  const crest = mark ? { ...look.crest, logo: { ...look.crest.logo, image: { data: `nfl/${mark}.webp` } } } : look.crest;
   const id = `${rig.uuid}-${key}`;
   let d = decals.get(id);
   if (!d) {
     // Drawn marks look forward on both sides; a letter has to stay readable.
-    const geo = decalGeometry(CENTRE[P.head], !crestOf(look.crest));
+    const geo = decalGeometry(CENTRE[P.head], !crestOf(crest) || (!!crest.nfl && READS.has(crest.abbr)));
     const [art, g] = canvas(256, 256);
-    drawCrest(g, look.crest, 128, 128, 240);
+    drawCrest(g, crest, 128, 128, 240);
     const map = new THREE.CanvasTexture(art);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;

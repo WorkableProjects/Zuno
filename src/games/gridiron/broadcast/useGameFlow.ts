@@ -49,6 +49,7 @@ import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeS
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
+import { dressed } from "../nfl/uniforms";
 import { pickStation, STATIONS } from "./networks/stations";
 import { conditions, fieldMarks, HOLIDAYS, pickThemeId, themeFor } from "./themes";
 import type { Holiday } from "../field3d/traditionArt";
@@ -90,7 +91,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const atHalf = coaching && !staffCalls;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: userSide, mine: userSide, rules: c.rules }),
+    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night"); return createGame({ home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: userSide, mine: userSide, rules: c.rules }); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );

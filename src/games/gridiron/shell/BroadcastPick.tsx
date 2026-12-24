@@ -13,6 +13,7 @@ import { matchupColors } from "../broadcast/situation";
 import { conditions, themeFor } from "../broadcast/themes";
 import { TeamLogo } from "../screens/ui";
 import { useGm } from "../screens/ui";
+import { setsOf } from "../nfl/uniforms";
 import { Btn, Sheet } from "./parts";
 import { recordOf } from "./selectors";
 import "../broadcast/gameday.css";
@@ -23,7 +24,7 @@ const WIDE = 1000;
 const SEEN: Seen = { quarter: 2, clock: 512, down: 2, dist: 7, ballOn: 62, poss: 0, phase: "play", score: [17, 14], timeouts: [3, 2], challenges: [2, 2], perHalf: 3, periodOver: false } as Seen;
 
 export default function BroadcastPick({ game, side, onPick, onClose }: { game: ScheduledGame; side: 0 | 1; onPick: () => void; onClose: () => void }) {
-  const { c } = useGm();
+  const { c, update } = useGm();
   const saved = useMemo(loadSettings, []);
   const [now, setNow] = useState<NetworkId | Station | null>(null);
   const [turn, setTurn] = useState(0);
@@ -56,6 +57,14 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
   return (
     <Sheet title="Choose your broadcast" className="bp-sheet" onClose={onClose} note={<Btn small onClick={() => choose("auto")}>{nfl ? "Whoever has the game" : "Surprise me"}</Btn>}>
       {season && <p className="bp-note">This week they are all dressed for the occasion: {season}.</p>}
+      {nfl && (() => {
+        const me = teams[side], where = side === 0 ? "home" as const : "away" as const, on = me.closet?.[where] ?? (side === 0 ? 0 : 1);
+        return <div className="bp-closet" role="radiogroup" aria-label="Your uniform"><b>Your uniform</b>{setsOf(me.abbr).map((s, i) => { const k = s.home, hex = (n: string) => n; return (
+          <button key={s.name} type="button" role="radio" aria-checked={i === on} onClick={() => { me.closet = { ...me.closet, [where]: i }; update(); }}>
+            <svg viewBox="0 0 60 74" aria-hidden="true"><path d="M20 3c-7 0-11 5-11 11 0 4 1 7 3 9h9l1-4h9V13c0-6-4-10-11-10z" fill={hex(s.shell[0])} transform="translate(9 0)" /><path d="M20 27h20l12 6-4 11-6-2v14H18V42l-6 2-4-11z" fill={hex(k.jersey[0])} /><path d="M9 39l4 1.500 1-3.500-4-1.700zM51 39l-4 1.500-1-3.500 4-1.700z" fill={hex(k.jersey[1])} /><text x="30" y="49" textAnchor="middle" fontSize="13" fontWeight="800" fill={hex(k.number)}>1</text><path d="M18 57h24l-1 16h-9l-2-9-2 9h-9z" fill={hex(k.pants[0])} /></svg>
+            <span>{s.name}</span>
+          </button>); })}</div>;
+      })()}
       <div className="bp-grid" ref={grid}>
         {ids.map((id, i) => {
           const theme = looks[i], about = nfl ? STATIONS[id as Station] : NETWORKS[id as NetworkId];

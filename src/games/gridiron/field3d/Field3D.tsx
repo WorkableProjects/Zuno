@@ -131,7 +131,7 @@ export function Field3D(p: Field3DProps) {
       const worn = kitsFor(o.home, o.away);
       const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...worn[0], crest: o.home }, { ...worn[1], crest: o.away }];
       /** Paint is kept from game to game, so the name says exactly which paint. */
-      const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors]))}`;
+      const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors, t.nfl, t.wear]))}`;
       const keys: [string, string] = [named(o.home, !!worn[0].away), named(o.away, !!worn[1].away)];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);

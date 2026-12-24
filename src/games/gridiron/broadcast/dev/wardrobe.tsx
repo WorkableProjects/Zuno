@@ -11,6 +11,9 @@ import { AbilityMarks } from "../../field3d/abilityMarks";
 import { BADGES } from "../../gmStars";
 import { wearFor } from "../../field3d/gear3d";
 import { generateLeague } from "../../gmLeague";
+import { logoPicture, logosReady } from "../../gmLogoImage";
+import { NFL_CLUBS } from "../../nfl/clubs";
+import { NFL_SETS } from "../../nfl/uniforms";
 import { PART_COUNT, scaleOf } from "../../sim/physics/body";
 
 const TEAMS = generateLeague(1).teams;
@@ -26,7 +29,10 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
   };
   const bodies = q.get("wardrobe") === "bodies";
   const away = q.get("wardrobe") === "away";
-  const from = Number(q.get("from") ?? 0), n = bodies ? MEN.length : Number(q.get("n") ?? 8), turn = Number(q.get("turn") ?? 0.5);
+  // ?wardrobe&nfl=KC.0,KC.1,SEA.3 : real clubs, set by set.
+  const real = q.get("nfl")?.split(",").map((x) => { const [abbr, set] = x.split("."), k = NFL_CLUBS.find((t) => t.abbr === abbr)!; return { ...TEAMS[0], ...k, nfl: true, wear: Number(set), logo: { ...TEAMS[0].logo, image: { data: `nfl/${abbr}.webp` } } }; });
+  if (real) { real.forEach((t) => { logoPicture(t.logo.image); const m = NFL_SETS[t.abbr][t.wear]?.crest; if (m) logoPicture({ data: `nfl/${m}.webp` }); }); await logosReady(); }
+  const from = Number(q.get("from") ?? 0), n = real ? real.length : bodies ? MEN.length : Number(q.get("n") ?? 8), turn = Number(q.get("turn") ?? 0.5);
   function Row() {
     const ref = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
@@ -44,9 +50,9 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
       scene.add(rings.group);
       for (let i = 0; i < n; i++) {
         const [heightIn, weightLb, num] = bodies ? MEN[i] : [74, 218, 10 + ((from + i) * 7) % 80];
-        const team = TEAMS[bodies ? 3 : (from + i) % 32];
+        const team = real ? real[i] : TEAMS[bodies ? 3 : (from + i) % 32];
         const info = { team: 0 as const, num, heightIn, weightLb };
-        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}`, { ...wearFor(info), name: team.name }, q.has("fine"));
+        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}${real ? team.wear : ""}`, { ...wearFor(info), name: team.name }, q.has("fine"));
         const d = new Float32Array(PART_COUNT * 7 + 7);
         writePose(d, { x: 0, z: 0, yaw: 0, pose: "stand", t: 1 }, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }));
         d.set([6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
