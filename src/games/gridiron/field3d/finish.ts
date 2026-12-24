@@ -59,6 +59,8 @@ void main() {
 
 export class Finish {
   readonly grade: Grade = { glow: 0.5, contrast: 0.12, vibrance: 0.14, low: new THREE.Color(0, 0, 0), high: new THREE.Color(0, 0, 0), corners: 0.3 };
+  /** 0 on air, 1 in a replay: deeper, closer in the corners, a little less colour. */
+  film = 0;
   private main: THREE.WebGLRenderTarget | null = null;
   private small: THREE.WebGLRenderTarget[] = [];
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -117,10 +119,10 @@ export class Finish {
     u.uSoft.value = a.texture;
     u.uWide.value = c.texture;
     u.uExposure.value = r.toneMappingExposure;
-    u.uGlow.value = g.glow;
-    u.uContrast.value = g.contrast;
-    u.uVibrance.value = g.vibrance;
-    u.uCorners.value = g.corners;
+    u.uGlow.value = g.glow + 0.25 * this.film;
+    u.uContrast.value = g.contrast + 0.16 * this.film;
+    u.uVibrance.value = g.vibrance - 0.14 * this.film;
+    u.uCorners.value = g.corners + 0.26 * this.film;
     u.uTime.value = (u.uTime.value + 1.7) % 97;
     this.draw(r, last, main.texture, null);
     r.shadowMap.autoUpdate = auto;

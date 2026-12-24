@@ -1,4 +1,5 @@
 /** Who is on the field for a call, and how good they are right now (fatigue, home field, scheme fit, coaching). */
+import { picked } from "../../gmSpecialists";
 import { edgeOf, PERSONA_FORCE, type PersonaSetting } from "../../gmPersona";
 import { felt } from "../abilities/beyond";
 import { SLOT_POS } from "../../gmLeague";
@@ -203,7 +204,7 @@ export function onField(g: LineupGame & { plays: unknown[] }, side: Side, per: P
 }
 
 /** The distance this team's kicker makes half the time today. */
-export function kickRange(g: LineupGame & { weather: string }, side: Side, kicker: Player | undefined = keptUnit(g, side ? "1kick" : "0kick", () => ({ players: slotPlayers(g, side, "K", 1), roles: [] })).players[0]): number {
+export function kickRange(g: LineupGame & { weather: string }, side: Side, kicker: Player | undefined = keptUnit(g, side ? "1kick" : "0kick", () => ({ players: [picked(teamOf(g, side), "k", g.players, (p) => !g.out.includes(p.id)) ?? slotPlayers(g, side, "K", 1)[0]].filter((p) => !!p), roles: [] })).players[0]): number {
   const wind = g.weather === "Wind" ? 1.5 : g.weather === "Snow" ? 3 : g.weather === "Rain" ? 1 : 0;
   return 56 + (rate(g, kicker, "kpw", side) - 75) / 4 + (rate(g, kicker, "kac", side) - 75) / 7 - wind;
 }

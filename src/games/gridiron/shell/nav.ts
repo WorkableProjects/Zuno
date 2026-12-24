@@ -23,6 +23,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   roster: { section: "roster", title: "Roster", nav: "Overview" },
   squad: { section: "roster", title: "Full roster", nav: "Players" },
   depth: { section: "roster", title: "Depth chart", nav: "Depth chart" },
+  specialists: { section: "roster", title: "Special teams", nav: "Special teams" },
   upgrade: { section: "roster", title: "Upgrades", nav: "Upgrades" },
   contracts: { section: "roster", title: "Contracts and cap", nav: "Contracts" },
   injuries: { section: "roster", title: "Injuries", nav: "Injuries" },

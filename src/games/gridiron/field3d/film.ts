@@ -5,7 +5,7 @@ import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
 import { PART_COUNT } from "../sim/physics/body";
 import { YARD } from "../sim/physics/units";
 import type { PlayPlan, Pt } from "../sim/plan/types";
-import { bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track } from "./cameras";
+import { bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track, ballAt } from "./cameras";
 import ballUrl from "./models/american-football.glb?url";
 import playerUrl from "./models/gridiron-player.glb?url";
 import type { Wear } from "../gmGear";
@@ -16,7 +16,9 @@ import { Between, type UnitCue } from "./between";
 import { scaleOf } from "../sim/physics/body";
 import { Styles } from "./style";
 import { TrackLines } from "./tracking";
-import { trackPlay } from "../gmTracking";
+import { FREEZE, trackPlay } from "../gmTracking";
+import { hashSeed } from "../gmRandom";
+import { clamp, smooth } from "../sim/math";
 import type { FieldStage } from "./stage";
 import { BallPose, centered } from "./ballPose";
 
@@ -64,7 +66,6 @@ export class FilmPlayer {
   readonly lines = new RouteLines();
   readonly tracks = new TrackLines();
   private tracked: Film | null = null;
-  private showCuts: Cut[] | null = null;
   private styles: Styles | null = null;
   private carried = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -96,7 +97,7 @@ export class FilmPlayer {
     const start = place({ x: 0, y: 0 });
     this.track = trackOf(film.log, film.dir, start);
     this.angle = null;
-    this.showCuts = null;
+    this.near = this.chase = null;
     this.length = (film.log.frames - 1) / film.log.hz;
     this.t = 0;
     for (const v of this.views) v.group.visible = false;
@@ -230,25 +231,50 @@ export class FilmPlayer {
       return shotAt("orbit", k, this.t, { ...this.angle.options, aspect, bottom: c.bottom });
     }
     if (c.kind === "show") {
-      this.showCuts ??= this.wholePlay(k);
-      return cut(this.showCuts, k, this.t, aspect, c.bottom);
+      return cut(this.wholePlay(k), k, this.t, aspect, c.bottom);
     }
     const kind = c.kind as CameraKind;
     // Long kicks: high enough to see it come down.
     if (kind === "behind" && this.film && /^(Punt|Kickoff)$/.test(this.film.plan?.formation ?? "") && !this.film.plan?.trick) return cut([{ at: 0, kind: "kickoff" }, { at: this.length + 1, kind: "behind" }], k, this.t, aspect, c.bottom);
     return shotAt(kind, k, this.t, { aspect, preset: c.preset, bottom: c.bottom, yaw: c.yaw, pitch: c.pitch, zoom: c.zoom });
   }
-  /** The whole play: a camera on a wire over the offense, down beside the man at the moment that mattered, then up again and after him. */
+  /**
+   * The whole play, told like a film. It opens wide on a wire, low behind the passer, or high above like the coaches see it. As
+   * the play winds down into its moment the camera comes in close and goes round it while the men all but stand still. Then it
+   * runs after him, or climbs away. Which of them, and which way round, belongs to the play: the same replay is always the same.
+   */
   private wholePlay(k: Track): Cut[] {
-    const { key, over } = trackPlay(this.film!);
-    const behind = this.film!.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-    const near = bestAngle(k, key).options;
+    const film = this.film!, t = this.t;
+    const { key, over } = trackPlay(film);
+    const behind = film.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    this.near ??= bestAngle(k, key).options;
+    const near = this.near;
+    const seed = hashSeed("shots", film.key);
+    const [a, b] = [Math.max(0.01, key - 0.8), key + 0.7];
+    const u = clamp((t - (key - FREEZE)) / (2 * FREEZE), 0, 1);
+    const round = (seed % 2 ? 1 : -1) * 0.62;
+    const push = clamp(t / Math.max(0.5, a), 0, 1);
+    const open = [
+      { yaw: behind, pitch: 0.52 - 0.1 * push, zoom: 2.5 - 0.6 * push },
+      { yaw: behind + 0.28 * film.dir, pitch: 0.1 + 0.05 * push, zoom: 1.5 - 0.25 * push },
+      { yaw: behind, pitch: 1.12 - 0.5 * push * push, zoom: 3.1 - 1.1 * push },
+      { yaw: 0.35 * film.dir, pitch: 0.2, zoom: 2 - 0.5 * push },
+    ][(seed >>> 3) % 4];
+    // After him: the camera falls in behind the way he is going.
+    const [p, q] = [ballAt(k, Math.max(0, t - 0.6)), ballAt(k, Math.min(k.seconds, t + 0.6))];
+    const goes = Math.hypot(q[0] - p[0], q[2] - p[2]) > 1.6 ? Math.atan2(p[0] - q[0], p[2] - q[2]) : null;
+    if (goes !== null) this.chase = this.chase === null || Math.abs(t - this.chaseT) > 0.5 ? goes : this.chase + (((goes - this.chase + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * clamp((t - this.chaseT) * 2.4, 0, 1);
+    this.chaseT = t;
+    const end = (seed >>> 5) % 3 === 0 ? { yaw: behind + 0.5 * film.dir, pitch: 0.36, zoom: 1.7 } : { yaw: this.chase ?? behind, pitch: 0.17, zoom: 1.05 };
     return [
-      { at: 0, kind: "orbit", options: { yaw: behind, pitch: 0.52, zoom: 2.3 } },
-      { at: Math.max(0.01, key - 0.8), kind: "orbit", options: { ...near, zoom: 1.15 } },
-      ...(over - key > 0.9 ? [{ at: key + 0.75, kind: "orbit" as const, options: { yaw: behind + 0.5 * this.film!.dir, pitch: 0.36, zoom: 1.7 }, glide: 0.7 }] : []),
+      { at: 0, kind: "orbit", options: open },
+      { at: a, kind: "orbit", options: { ...near, yaw: (near.yaw ?? 0) + round * (smooth(u) - 0.5) * 2, pitch: Math.max(0.08, (near.pitch ?? 0.2) * 0.8), zoom: 1.12 - 0.2 * smooth(u) }, glide: (seed >>> 7) % 2 ? 0.35 : 0 },
+      ...(over - key > 0.9 ? [{ at: b, kind: "orbit" as const, options: end, glide: 0.75 }] : []),
     ];
   }
+  private near: ReturnType<typeof bestAngle>["options"] | null = null;
+  private chase: number | null = null;
+  private chaseT = 0;
   dispose() {
     this.lines.clear();
     this.life.dispose();

@@ -39,7 +39,7 @@ import type { QbOrders } from "../sim/brain/pocket";
 import { CALLOUT } from "../sim/log/script";
 import { chime, whistle, whoosh } from "../gmSfx";
 import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
-import { RIDE } from "../field3d/scenePlan";
+import { REFEREE_SPEAKS, RIDE } from "../field3d/scenePlan";
 import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
@@ -645,7 +645,6 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
     const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) : null;
     const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2));
-    if (moment && isSegment(moment.payload) && moment.payload.kind === "moment" && moment.payload.scene.kind === "flag") refereeSays(moment.payload.words, g.seed);
     const items = [...items0, ...(moment ? [moment] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
@@ -943,7 +942,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const ids: number[] = [];
     const at = (ms: number, f: () => void) => ids.push(window.setTimeout(f, Math.max(0, ms)));
     if (d.kind === "moment") {
-      if (d.scene.kind === "flag") micOn();
+      // He walks out, switches his microphone on, and only then talks.
+      if (d.scene.kind === "flag") { const { words } = d; at(1050, micOn); at(REFEREE_SPEAKS * 1000, () => refereeSays(words, g.seed)); }
       else {
         const ride = d.scene.ride ?? "walk";
         const r = RIDE[ride];
@@ -958,7 +958,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (slow) { at(clockAt(d.pace, slow.from) - 120, slowDown); at(clockAt(d.pace, slow.to), speedUp); }
       for (const f of d.stats) at(clockAt(d.pace, f.at), () => tile(theme.net));
     }
-    return () => ids.forEach((id) => window.clearTimeout(id));
+    return () => { ids.forEach((id) => window.clearTimeout(id)); if (d.kind === "moment") hush(); };
   }, [onNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The home stand before a third down it wants, and the organ now and then in the quiet.
   const askKey = `${seen.quarter}:${seen.clock}:${seen.down}:${seen.ballOn}`;

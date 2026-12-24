@@ -206,6 +206,7 @@ export function Field3D(p: Field3DProps) {
       return;
     }
     ceremony.current?.idle(q.paused ? 0 : dt);
+    s.cinema(q.camera === "show", dt);
     const r = run.current;
     if (f?.film && q.alive) {
       const h = s.canvas.clientHeight || 1;

@@ -4,7 +4,7 @@
  * something to say; quiet stretches are intentional.
  */
 import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
-import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking } from "../gmTracking";
+import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking, headline, titleOf } from "../gmTracking";
 import { taleOf } from "../gmPersona";
 import { gameStories } from "../gmStories";
 import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
@@ -94,7 +94,7 @@ export type Segment =
   /** An offense comes on for the first time in a half: who they are, where they line up. */
   | (Base & { kind: "unit"; lane: "unit"; side: 0 | 1; title: string; note: string; rows: UnitRow[] })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
-  | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
+  | (Base & { kind: "replay"; lane: "replay"; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
 interface Rating { off: number; def: number; ovr: number }
@@ -334,8 +334,10 @@ export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts
   const stats = track ? tiles(track) : [];
   const own = !stats.length && o.kind === "complete" && o.airYards !== undefined ? [`${o.airYards} yards in the air`, ...(o.yards > o.airYards ? [`${o.yards - o.airYards} after the catch`] : [])] : [];
   const how = howText(r);
+  const title = track ? titleOf(track) : null;
+  const star = track ? headline(track) : null;
   const told = stats.map((f) => `${f.label} ${f.value}${f.unit === "%" ? "%" : f.unit ? ` ${f.unit}` : ""}`).join(", ");
-  return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
+  return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, title, stamp: star && star.rare >= 0.3 ? { label: star.label, value: star.value, unit: star.unit } : null, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${title ? `${title}. ` : ""}${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
 }
 
 /** The flag and the injury of a play as they are seen on the field. Null when there is neither. */
@@ -357,7 +359,7 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   const by = "by" in flag && flag.by !== undefined ? men.find((m) => m.id === flag.by) : undefined;
   const pen = o.penalty;
   const words = refereeWords({ name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
-  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen };
+  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen, dir: r.spec.dir, words: words.split(" ").length };
   return item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000));
 }
 

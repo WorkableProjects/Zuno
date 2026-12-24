@@ -68,10 +68,18 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
 
 /** When the slow part of a replay is on screen. */
 function slowOf(d: Extract<Segment, { lane: "replay" }>): CSSProperties | null {
-  const p = d.pace.find((x) => x.rate < 0.5);
+  const slow = d.pace.filter((x) => x.rate < 0.6);
+  if (!slow.length) return null;
+  const from = clockAt(d.pace, slow[0].from);
+  return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, slow[slow.length - 1].to) - from)}ms` } as CSSProperties;
+}
+
+/** When the film all but stops. */
+function freezeOf(d: Extract<Segment, { lane: "replay" }>): CSSProperties | null {
+  const p = d.pace.find((x) => x.rate < 0.1);
   if (!p) return null;
   const from = clockAt(d.pace, p.from);
-  return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, p.to) - from)}ms` } as CSSProperties;
+  return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, p.to) - from + 500)}ms` } as CSSProperties;
 }
 
 interface Props {
@@ -96,6 +104,9 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
+          {!reduced && <><i className="rp-bar" /><i className="rp-bar is-low" /></>}
+          {d.title && <strong className="rp-title" style={{ "--n": d.title.length } as CSSProperties}>{d.title}</strong>}
+          {!reduced && freezeOf(d) && d.stamp && <span className="rp-stamp" style={freezeOf(d)!} aria-hidden="true"><b>{d.stamp.value}<i>{d.stamp.unit}</i></b><small>{d.stamp.label}</small></span>}
           {!reduced && slowOf(d) && <span className="rp-slow" style={slowOf(d)!} aria-hidden="true"><b>Slow motion</b></span>}
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>

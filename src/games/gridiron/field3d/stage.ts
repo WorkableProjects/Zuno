@@ -194,6 +194,10 @@ export class FieldStage {
     this.marks.set(list, where);
   }
   /** Lets the weather act on the men: breath, spray and tracks in the snow. */
+  /** The look of a replay, eased in and out. */
+  cinema(on: boolean, dt: number) {
+    this.finish.film += ((on ? 1 : 0) - this.finish.film) * Math.min(1, dt * 5);
+  }
   live(where: Where, count: number, dt: number) {
     this.contacts.set(where, count);
     this.atmosphere.people(where, count, dt, (x, z, k) => this.turf.track(x, z, k));

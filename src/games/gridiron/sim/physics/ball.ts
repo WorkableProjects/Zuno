@@ -79,6 +79,7 @@ export class Ball {
   /** The only way out of someone's hands. */
   release(vel: V3, spin: V3, mode: "air" | "loose", rot = this.rot, bend = 0) {
     this.bend = bend;
+    this.broad = 0.01;
     this.scripted = false;
     this.w.present(this.body, true);
     this.w.place(this.body, this.pos, rot, vel, spin);
@@ -118,8 +119,9 @@ export class Ball {
     }
     // Into the hand that caught it, then across to the carrying arm once the hands are together.
     const palm = this.holder.hand(this.first);
-    const other = this.holder.hand("R");
-    if (this.swap < 0 && this.since > 0.12 && dist(palm, other) < 0.2) this.swap = this.since;
+    const other = this.holder.hand(this.first === "L" ? "R" : "L");
+    // The other hand comes to it before it goes anywhere, unless that hand is busy.
+    if (this.swap < 0 && this.since > 0.12 && (dist(palm, other) < 0.24 || this.since > 0.42)) this.swap = this.since;
     const near = lerp3(this.from, palm, 0.75 * smooth(this.since / 0.12));
     if (this.since < 0.12) this.from = add(this.from, scale(this.holder.comVel, dt));
     const inHand = this.since < 0.12 ? near : lerp3(palm, add(palm, scale(norm(sub(this.holder.part(P.chest), palm)), 0.06)), 1);
@@ -144,6 +146,8 @@ export class Ball {
    * Air forces and turning for the coming step. A spiral turns half a radian per step, too coarse for the engine's own gyro
    * maths, so its turning is worked out here in small slices and handed over as one clean rotation.
    */
+  /** How side-on it has really been flying, over about the last half turn: 0 for a clean spiral, about 0.5 end over end. */
+  broad = 0.01;
   fly() {
     if (this.scripted || (this.mode !== "air" && this.mode !== "loose")) return;
     const w = this.w;
@@ -160,6 +164,7 @@ export class Ball {
     }
     let q = start;
     let drag = 0;
+    let flat = 0;
     const h = DT / SLICES;
     const spinOf = (l: V3, n: V3) => add(scale(l, 1 / ACROSS), scale(n, (1 / ALONG - 1 / ACROSS) * dot(l, n)));
     const push = (l: V3, n: V3) => {
@@ -179,8 +184,10 @@ export class Ball {
       turnOf = add(turnOf, scale(push(lm, nm), h));
       const c = dot(nm, dir);
       drag += dragOf(1 - c * c) / SLICES;
+      flat += (1 - c * c) / SLICES;
     }
     this.angular = turnOf;
+    this.broad += (flat - this.broad) * Math.min(1, DT / 0.12);
     // A ball struck off centre is pulled across its own path until something touches it.
     w.force(this.body, add(scale(dir, -0.5 * AIR * drag * AREA * s * s), this.mode === "air" && this.bend ? scale([-v[2], 0, v[0]], BALL_MASS * this.bend) : [0, 0, 0]));
     const d = qMul(q, qInv(start));

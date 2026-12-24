@@ -15,7 +15,8 @@ export interface TrackedPlay {
   los: number;
 }
 export type FactKey =
-  | "speed" | "air" | "chance" | "separation" | "time-to-throw" | "after-catch" | "broken" | "after-contact" | "behind-line" | "ground" | "sack-time" | "closing" | "hit" | "range" | "hang" | "kick" | "passer-speed";
+  | "speed" | "air" | "chance" | "separation" | "time-to-throw" | "after-catch" | "broken" | "after-contact" | "behind-line" | "ground" | "sack-time" | "closing" | "hit" | "range" | "hang" | "kick" | "passer-speed"
+  | "throw-speed" | "arc" | "receiver-speed" | "rush" | "crowd" | "pocket" | "passer-ran" | "burst" | "cuts" | "beaten" | "pursuit" | "kick-speed" | "kick-height";
 export interface Fact {
   key: FactKey;
   label: string;
@@ -183,13 +184,31 @@ function measure({ log, snap: before, dir, los }: TrackedPlay): Tracking {
     const rush = nearestTo(log, by, pass.t).yards;
     add("time-to-throw", "Time to throw", wait, "sec", pass.t, wait < 2.2 ? rarity(wait, 2.2, 1.4) * 0.5 : rarity(wait, 3.4, 5.5) * 0.7, wait.toFixed(2));
     const rolling = speedOf(log, by, pass.t);
+    // The ball itself, over the first instant out of his hand and at the top of its flight.
+    const [r0, r1] = [ballOf(log, pass.t + 0.03), ballOf(log, pass.t + 0.13)];
+    const fired = Math.hypot(r1[0] - r0[0], r1[1] - r0[1], r1[2] - r0[2]) / 0.1 / MPH;
+    add("throw-speed", "Throw speed", fired, "mph", pass.t + 0.15, rarity(fired, 49, 60) * 0.85);
+    add("rush", "Nearest rusher at the throw", rush, "yds", pass.t, rarity(rush, 1.6, 0.6) * 0.75);
+    let clean = pass.t;
+    for (let t = snap + 0.4; t < pass.t; t += 0.1) if (nearestTo(log, by, t).yards < 2.2) { clean = t; break; }
+    if (clean - snap > 1.4) add("pocket", clean < pass.t ? "Pocket held for" : "Clean pocket", clean - snap, "sec", pass.t, rarity(clean - snap, 3, 4.6) * 0.6, (clean - snap).toFixed(2));
+    const roamed = covered(log, by, snap, pass.t);
+    if (roamed > 11) add("passer-ran", "Ran before the throw", roamed, "yds", pass.t, rarity(roamed, 13, 30) * 0.85);
     if (rolling > 9) add("passer-speed", "Passer speed at the throw", rolling, "mph", pass.t, rarity(rolling, 9, 16) * 0.8);
     if (taken) {
       const [a, b] = [ballOf(log, pass.t), ballOf(log, taken.t)];
       const air = Math.hypot(b[0] - a[0], b[2] - a[2]) / YARD;
       const near = nearestTo(log, target, taken.t);
       add("air", "Air distance", air, "yds", taken.t, rarity(air, 28, 58));
+      let top = 0;
+      for (let t = pass.t; t <= taken.t; t += 0.04) top = Math.max(top, ballOf(log, t)[1]);
+      if (top > 4) add("arc", "Top of the throw", (top / YARD) * 3, "ft", taken.t, rarity((top / YARD) * 3, 26, 52) * 0.6, whole((top / YARD) * 3));
       if (!picked) {
+        const legs = fastest(log, target, Math.max(snap, taken.t - 2.5), taken.t);
+        if (legs.mph > 13) add("receiver-speed", "Speed on the route", legs.mph, "mph", legs.at, rarity(legs.mph, 18, 21.5) * 0.7);
+        let around = 0;
+        for (let i = 11; i < 22; i++) if (between(log, target, i, taken.t) < 3) around++;
+        if (around > 1) add("crowd", "Defenders within 3 yards", around, "", taken.t, rarity(around, 1, 4) * 0.85, whole(around));
         gap = { at: taken.t, a: target, b: near.who, yards: near.yards };
         add("separation", "Separation", near.yards, "yds", taken.t, near.yards < 1.2 ? 0.45 : rarity(near.yards, 4.5, 10) * 0.6);
         const chance = catchChance(air, near.yards, rush, Math.min(b[2] / YARD, 160 / 3 - b[2] / YARD)) * 100;
@@ -206,6 +225,8 @@ function measure({ log, snap: before, dir, los }: TrackedPlay): Tracking {
     if (sack.by !== undefined) {
       const f = fastest(log, sack.by, Math.max(snap, sack.t - 1.2), sack.t);
       add("closing", "Closing speed", f.mph, "mph", sack.t, rarity(f.mph, 12, 18) * 0.8);
+      const ran = covered(log, sack.by, snap, sack.t);
+      if (ran > 6) add("pursuit", "Distance to get there", ran, "yds", sack.t, rarity(ran, 9, 20) * 0.6);
     }
   }
   if (runner && !sack && !(boot && runner.who === boot.who)) {
@@ -218,6 +239,26 @@ function measure({ log, snap: before, dir, los }: TrackedPlay): Tracking {
     const ran = covered(log, runner.who, runner.from, over);
     if (taken && !picked && runner.who === target && gained >= 1) add("after-catch", "After the catch", gained, "yds", over, rarity(gained, 9, 35) * 0.9);
     if (ran > 15 && ran > Math.abs(gained) + 6) add("ground", "Distance he ran", ran, "yds", over, rarity(ran / Math.max(8, gained), 1.5, 3) * 0.6);
+    // How quickly he got going, how often he changed his mind, and who he left behind.
+    let off = -1;
+    for (let t = runner.from; t <= over; t += 0.05) { const v = speedOf(log, runner.who, t); if (off < 0 && v < 6) off = t; else if (off >= 0 && v >= 15) { add("burst", "To 15 mph in", t - off, "sec", t, rarity(t - off, 1.5, 0.8) * 0.7, (t - off).toFixed(2)); break; } else if (v < 5) off = t; }
+    let turns = 0, heading: number | null = null;
+    for (let t = runner.from + 0.2; t < over - 0.2; t += 0.2) {
+      const [p, q] = [placeOf(log, runner.who, t - 0.2), placeOf(log, runner.who, t + 0.2)];
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.9) continue;
+      const now = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      if (heading === null) { heading = now; continue; }
+      const by = Math.abs(((now - heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+      if (by > 0.72) { turns++; heading = now; } else if (by < 0.25) heading = now;
+    }
+    if (turns > 1) add("cuts", "Changes of direction", turns, "", over, rarity(turns, 2, 6) * 0.7, whole(turns));
+    let beat = 0;
+    for (let i = runner.who < 11 ? 11 : 0, n = 0; n < 11; i++, n++) {
+      let close = false;
+      for (let t = runner.from; t <= over - 0.4 && !close; t += 0.15) close = between(log, runner.who, i, t) < 1.7 && ((placeOf(log, i, t)[0] - placeOf(log, runner.who, t)[0]) * way) > -0.4;
+      if (close && between(log, runner.who, i, over) > 3.2 && ((placeOf(log, i, over)[0] - b[0]) * way) < 0) beat++;
+    }
+    if (beat) add("beaten", "Defenders left behind", beat, "", over, rarity(beat, 1, 6) * 0.9, whole(beat));
     // First contact by the other side while he had it.
     const hits = ev.filter((e) => e.kind === "contact" && e.t > runner.from + 0.05 && e.t <= over && (e.who === runner.who || e.by === runner.who));
     if (hits.length) {
@@ -244,6 +285,12 @@ function measure({ log, snap: before, dir, los }: TrackedPlay): Tracking {
   if (punt) {
     const [a, b] = [ballOf(log, punt.from), ballOf(log, punt.to)];
     add("hang", "Hang time", punt.to - punt.from, "sec", punt.to, rarity(punt.to - punt.from, 4.1, 5.1) * 0.7, (punt.to - punt.from).toFixed(2));
+    const [k0, k1] = [ballOf(log, punt.from + 0.05), ballOf(log, punt.from + 0.15)];
+    const struck = Math.hypot(k1[0] - k0[0], k1[1] - k0[1], k1[2] - k0[2]) / 0.1 / MPH;
+    add("kick-speed", "Speed off the foot", struck, "mph", punt.from + 0.2, rarity(struck, 62, 78) * 0.6);
+    let peak = 0;
+    for (let t = punt.from; t <= punt.to; t += 0.05) peak = Math.max(peak, ballOf(log, t)[1]);
+    if (peak > 6) add("kick-height", "Top of the kick", (peak / YARD) * 3, "ft", punt.to, rarity((peak / YARD) * 3, 62, 95) * 0.6, whole((peak / YARD) * 3));
     add("kick", "Kick distance", Math.hypot(b[0] - a[0], b[2] - a[2]) / YARD, "yds", punt.to, 0.1, whole(Math.hypot(b[0] - a[0], b[2] - a[2]) / YARD));
   }
 
@@ -258,7 +305,7 @@ const sub2 = (a: [number, number], b: [number, number]): [number, number] => [a[
 /** The number the replay is about. */
 export const headline = (t: Tracking): Fact | null => t.facts.reduce<Fact | null>((a, b) => (!a || b.rare > a.rare ? b : a), null);
 /** The headline and the next most telling, in the order the film shows them. */
-export function tiles(t: Tracking, n = 4): Fact[] {
+export function tiles(t: Tracking, n = 5): Fact[] {
   return [...t.facts].sort((a, b) => b.rare - a.rare).slice(0, n).sort((a, b) => a.at - b.at);
 }
 /** Why an ordinary play is worth a replay all the same, or null. */
@@ -280,8 +327,26 @@ export function rarePlay(t: Tracking): string | null {
   }
 }
 
+/** A name for the replay, from the number that makes it worth remembering. The same play is always called the same. */
+const TITLES: Partial<Record<FactKey, string[]>> = {
+  speed: ["Gone", "Catch Him If You Can", "Wheels"], air: ["The Rocket", "From Way Downtown", "Rainmaker"], chance: ["No Business Catching That", "Somehow", "Against the Odds"],
+  separation: ["All Alone", "Nobody Home", "Wide Open Spaces"], "time-to-throw": ["All Day", "Catch and Fire", "The Clock in His Head"], "after-catch": ["Catch and Go", "The Rest Was Legs", "More Where That Came From"],
+  broken: ["Can't Bring Him Down", "Slippery", "Four Hands Were Not Enough"], "after-contact": ["Refuses to Go Down", "Carrying Passengers", "Second Effort"], ground: ["The Long Way Round", "Scenic Route"],
+  "sack-time": ["Blink and It's Over", "Home Before the Ball"], closing: ["Shot Out of a Cannon", "Bad Intentions"], hit: ["The Collision", "Felt That Up Here", "Thunder"], range: ["Ballhawk", "Where Did He Come From?"],
+  hang: ["Touch the Sky", "Still Up There"], "passer-speed": ["On the Run", "Throwing on the Fly"], "throw-speed": ["Fastball", "On a Rope"], arc: ["Moonshot", "Dropped From the Roof"], "receiver-speed": ["Track Meet", "Behind Everybody"],
+  rush: ["Nerves of Steel", "Standing in the Fire"], crowd: ["Needle and Thread", "In Traffic"], pocket: ["Time to Read a Book", "The Wall"], "passer-ran": ["Houdini", "Not Done Yet"], burst: ["Zero to Gone", "Lit the Fuse"],
+  cuts: ["Ankles", "Dizzy", "Sharp Turns"], beaten: ["Left Them All", "One After Another"], pursuit: ["Never Gave Up on It"], "kick-speed": ["The Big Foot"], "kick-height": ["Into the Lights"],
+};
+export function titleOf(t: Tracking): string | null {
+  const f = headline(t);
+  const list = f && f.rare >= 0.3 ? TITLES[f.key] : undefined;
+  return list ? list[Math.round(f!.n * 10) % list.length] : null;
+}
+
 /** A stretch of film and how fast it runs: 1 is real time. */
 export interface Pace { from: number; to: number; rate: number }
+/** Seconds of film either side of the moment that go by almost standing still. */
+export const FREEZE = 0.065;
 /** How a replay runs: the whole play, nearly real time, slow around the moment it turned on, and a beat after it is over. */
 export function paces(t: Pick<Tracking, "snap" | "over" | "key">, length: number): Pace[] {
   const from = Math.max(0, t.snap - 0.9);
@@ -290,7 +355,9 @@ export function paces(t: Pick<Tracking, "snap" | "over" | "key">, length: number
   const b = clamp(t.key + 0.65, a, to);
   // Long runs back are let go a little faster, so the whole play still fits.
   const quick = to - from > 9 ? 1.25 : 0.9;
-  return [{ from, to: a, rate: quick }, { from: a, to: b, rate: 0.36 }, { from: b, to, rate: quick }].filter((p) => p.to - p.from > 0.01);
+  // It winds down into the moment, all but stops there while the camera goes round it, and winds up again.
+  const [c, d] = [clamp(t.key - FREEZE, a, b), clamp(t.key + FREEZE, a, b)];
+  return [{ from, to: a, rate: quick }, { from: a, to: (a + c) / 2, rate: 0.5 }, { from: (a + c) / 2, to: c, rate: 0.3 }, { from: c, to: d, rate: 0.07 }, { from: d, to: (d + b) / 2, rate: 0.3 }, { from: (d + b) / 2, to: b, rate: 0.5 }, { from: b, to, rate: quick }].filter((p) => p.to - p.from > 0.01);
 }
 export const rateAt = (all: Pace[], t: number): number => (all.find((p) => t < p.to) ?? all[all.length - 1])?.rate ?? 1;
 /** Milliseconds from the start of the replay until the film reaches `t`. */

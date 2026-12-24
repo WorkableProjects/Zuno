@@ -116,6 +116,13 @@ export class Styles {
     return [0, 1, 2].map((c) => mix(log.data[a * size + o + c], log.data[b * size + o + c], f - a)) as V3;
   }
 
+  /** How firmly both hands are on a ball he has just caught, or is about to: up to meet it, closed on it, and let go once it is tucked. */
+  private grab(i: number, t: number): number {
+    let w = 0;
+    for (const e of this.lives[i]) if (e.kind === "catch" || e.kind === "interception") w = Math.max(w, bump(t - e.t, -0.2, -0.05, 0.24, 0.5));
+    return w;
+  }
+
   /** Bends the fourteen parts in `d` (place and turn of each) for man `i` at `t`. Returns true when he carries the ball along. */
   apply(d: Float32Array, i: number, t: number, holds: boolean): boolean {
     const { pos, rot } = this;
@@ -274,6 +281,35 @@ export class Styles {
             pos[fa] = add(elbow, qRot(rot[fa], scale(sub(CENTRE[fa], PIVOT[fa]), k)));
           }
         }
+      }
+    }
+
+    // Catching: palms on either side of the ball, as far as his arms really go.
+    const grab = !hold && stands > 0.3 ? this.grab(i, t) * stands : 0;
+    if (grab > 0.01) {
+      const at = ball?.at ?? (before ? add(pos[P.foreR], qRot(qNorm(qMul(rot[P.foreR], qInv(before.turn))), sub(this.ballAt(t).at, before.at))) : this.ballAt(t).at);
+      const chest = rot[P.chest], into = qInv(chest);
+      const b = scale(qRot(into, sub(at, pos[P.chest])), 1 / k);
+      for (const [s, ua, fa] of [[1, P.armL, P.foreL], [-1, P.armR, P.foreR]] as const) {
+        const root = sub(PIVOT[ua], CENTRE[P.chest]);
+        // The hands close from the sides, a little behind the ball, thumbs together when it is high.
+        const palm = sub(add(b, [s * 0.082, b[1] > 0.3 ? -0.02 : -0.035, -0.03]), root);
+        const far = Math.sqrt(dot(palm, palm));
+        const w = grab * (1 - smooth((far - 0.55) / 0.22));
+        if (w < 0.01) continue;
+        const { mid, end } = twoBone([0, 0, 0], scale(palm, k * Math.min(1, 0.528 / far)), 0.255 * k, 0.278 * k, [0.6 * s, -0.8, -0.2]);
+        const [a, f2] = armFrames(s, norm(mid), norm(sub(end, mid)));
+        rot[ua] = qNorm(qSlerp(rot[ua], qMul(chest, a), w));
+        rot[fa] = qNorm(qSlerp(rot[fa], qMul(chest, f2), w));
+        pos[ua] = add(add(pos[P.chest], qRot(chest, scale(root, k))), qRot(rot[ua], scale(sub(CENTRE[ua], PIVOT[ua]), k)));
+        const elbow = add(add(pos[P.chest], qRot(chest, scale(root, k))), qRot(rot[ua], scale(sub(PIVOT[fa], PIVOT[ua]), k)));
+        pos[fa] = add(elbow, qRot(rot[fa], scale(sub(CENTRE[fa], PIVOT[fa]), k)));
+      }
+      if (before && !ball) {
+        // The arm that carries it has moved to the ball, so the ball stays where it was and is not dragged along.
+        const own = this.ballAt(t);
+        was = own;
+        ball = { at, turn: own.turn };
       }
     }
 

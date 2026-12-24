@@ -2738,12 +2738,12 @@ export class Football extends Stage {
   }
 
   // ---------- loose ball ----------
-  protected scramble(me: PlayerBody): Intent {
+  protected scramble(me: PlayerBody, far = false): Intent {
     const b = this.ball.pos;
     const v = this.w.vel(this.ball.body);
     const d = xz(b, me.com);
-    if (d > 16) return this.toward(me, b, 3);
-    const it = this.toward(me, [b[0] + v[0] * 0.25, 0, b[2] + v[2] * 0.25], me.topSpeed, { crouch: d < 1.8 ? 0.95 : 0, lean: d < 1.8 ? 0.6 : 0 });
+    if (d > 16 && !far) return this.toward(me, b, 3);
+    const it = this.toward(me, [b[0] + v[0] * clamp(d / 9, 0.25, 0.8), 0, b[2] + v[2] * clamp(d / 9, 0.25, 0.8)], me.topSpeed, { crouch: d < 1.8 ? 0.95 : 0, lean: d < 1.8 ? 0.6 : 0 });
     if (d < 1.3) {
       it.handL = b;
       it.handR = b;

@@ -161,6 +161,8 @@ export interface GamePlan {
 
 /** Depth chart slots. Positions plus returners and snappers. */
 export const DEPTH_SLOTS = ["QB", "RB", "FB", "WR", "TE", "LT", "LG", "C", "RG", "RT", "LE", "DT", "RE", "LOLB", "MLB", "ROLB", "CB", "FS", "SS", "K", "P", "LS", "KR", "PR"] as const;
+export const SPECIAL_JOBS = ["kr", "kr2", "pr", "kos", "k", "p", "ls", "h"] as const;
+export type SpecialJob = (typeof SPECIAL_JOBS)[number];
 export type DepthSlot = (typeof DEPTH_SLOTS)[number];
 
 export interface LogoSpec {
@@ -192,6 +194,8 @@ export interface Team {
   coverage: Coverage;
   plan: GamePlan;
   depth: Partial<Record<DepthSlot, number[]>>;
+  /** Men the coach picked for special teams jobs. A job left out is Auto: the depth chart decides. */
+  specialists?: Partial<Record<SpecialJob, number>>;
   staff: Staff;
 }
 

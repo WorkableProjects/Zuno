@@ -6,7 +6,7 @@ import { track } from "../physics/scenes";
 import { YARD } from "../physics/units";
 import type { JoltModule } from "../physics/world";
 import type { FoulName } from "../rules/fouls";
-import { bendOf, broadOf, drawnKick, hardness, launch, legSpeed, spinOf } from "./flight";
+import { bendOf, broadOf, drawnKick, hardness, launch, legSpeed, spinOf, type Drawn } from "./flight";
 import { buildKick, type KickPlans } from "../plan/kicks";
 import type { Pt } from "../plan/types";
 import { FIELD_W, flat, Football, xz, YDS, type KickKind, type PlayInput } from "./football";
@@ -166,6 +166,15 @@ export class Kick extends Football {
     return this.toward(me, target, this.free ? 5.6 : 4.4, { arms: "run" });
   }
 
+  /** A kick for the corner is aimed at a spot like any drawn one: the pylon when his leg reaches it, or else deep and tight to the sideline. */
+  private cornered(aim: { kind: string; way: number }): Drawn | null {
+    if (aim.kind !== "corner" || !aim.way) return null;
+    if (this.kind === "kickoff") return { to: { x: aim.way * 19.5, y: 59 }, loft: 46, curve: 0, spin: "back", run: 0 };
+    if (this.kind !== "punt") return null;
+    const room = 100 - this.inp.los;
+    return room <= 54 ? { to: { x: aim.way * 27.5, y: room - 6 }, loft: 48, curve: 0, spin: "spiral", run: 0 } : { to: { x: aim.way * 21.5, y: 46 }, loft: 50, curve: 0, spin: "spiral", run: 0 };
+  }
+
   /** A dropped ball on its way from his hands to his foot. */
   private dropped(me: PlayerBody, u: number): V3 {
     return lerp3(add(this.dropFrom, [(me.com[0] - this.dropFrom[0] + 0.3) * u, 0, 0]), [me.com[0] + 0.45, 0.42, me.com[2] + 0.12], u * u);
@@ -188,7 +197,7 @@ export class Kick extends Football {
     let spin: V3;
     let at: V3 = add(this.from, [0.1, 0.12, 0]);
     let bend = 0;
-    const drawn = aim.to && (this.kind === "punt" || this.kind === "kickoff") ? drawnKick(this.sp.kick) : null;
+    const drawn = aim.to && (this.kind === "punt" || this.kind === "kickoff") ? drawnKick(this.sp.kick) : this.cornered(aim);
     if (drawn) {
       const use = this.kind as "punt" | "kickoff";
       if (use === "punt") at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
@@ -277,10 +286,17 @@ export class Kick extends Football {
       this.land = p;
       this.landT = t;
       return p[1] < 1.2 && t > 0.3;
-    }, undefined, this.ball.bend);
-    if (this.land && this.backs.length > 1 && this.fielded < 0) {
+    }, this.ball.broad, this.ball.bend);
+    if (this.land && this.fielded < 0 && !this.placed && this.touchedBy < 11) {
+      // Whoever can be under it first has it. When it is short or wide of the men back there, that is one of the men in front.
       const at = this.land;
-      this.returnMan = this.backs.reduce((a, b) => (xz(this.players[b].com, at) < xz(this.players[a].com, at) - (b === this.returnMan ? 0 : 2) ? b : a), this.returnMan);
+      const eta = (b: number) => Math.max(0, xz(this.players[b].com, at) - 0.8) / this.players[b].topSpeed + (this.players[b].down ? 3 : 0.3) + (b === this.returnMan ? -0.25 : 0);
+      const first = (list: number[]) => list.reduce((a, b) => (eta(b) < eta(a) ? b : a), list[0]);
+      this.returnMan = first(this.backs);
+      if (this.kind === "kickoff" && eta(this.returnMan) > this.landT + 0.35) {
+        const near = first(Array.from({ length: 11 }, (_, d) => 11 + d));
+        if (eta(near) < eta(this.returnMan) - 0.5) this.returnMan = near;
+      }
     }
   }
 
@@ -334,6 +350,9 @@ export class Kick extends Football {
     if (this.kicked < 0 || this.placed) {
       // A punter's steps give away the side: the returner is on his way before the ball is.
       const way = this.sp.kick.aim?.way ?? 0;
+      // One rolling out to kick on the run gives away more: it will come out low and short, so the returner creeps up and over.
+      const run = this.sp.kick.aim?.to ? this.sp.kick.aim.run ?? 0 : 0;
+      if (run && this.kind === "punt" && i === this.returnMan && this.snapDone && this.since > 1.15 - 0.3 * this.q(i, "awr")) return this.toward(me, [this.losX + 36 * YARD, 0, FIELD_W / 2 + run * 11 * YARD], me.topSpeed * 0.8, { face: atan2(-1, 0), arms: "ready" }, 0.6);
       if (way && this.kind === "punt" && i === this.returnMan && this.swingAt >= 0 && this.kicked < 0) return { vel: [0, way * me.topSpeed * (0.4 + 0.5 * this.q(i, "awr"))], arms: "ready" };
       if (this.free || (plan.at.y > 3 && job.do !== "rush" && job.do !== "jam")) return { vel: [0, 0], face: atan2(-1, 0), arms: "ready", crouch: 0.3 };
       if (this.kicked >= 0) return { vel: [0, 0], arms: "ready" };
@@ -359,6 +378,8 @@ export class Kick extends Football {
       }
       return this.rush(i, me, job.lane, false, 0);
     }
+    // It came down in front of him. He plays the bounce if he can have it in his hands before they are on him.
+    if (this.ball.mode === "loose" && i === this.returnMan && this.fielded < 0 && this.touchedBy < 11 && this.playable(me)) return this.scramble(me, true);
     if (this.ball.mode === "loose") {
       const near = xz(this.ball.pos, me.com);
       if (this.kind === "punt" && this.touchedBy < 11) return near < 4 ? this.toward(me, add(me.com, scale(norm(flat(sub(me.com, this.ball.pos))), 3)), 4) : { vel: [0, 0] };
@@ -452,16 +473,32 @@ export class Kick extends Football {
     return this.escort(i, me, c);
   }
 
+  /** A ball on the ground he can get to first, with room to do something with it. Near his own goal line he lets it go. */
+  private playable(me: PlayerBody): boolean {
+    const b = this.ball.pos, y = this.yards(b);
+    if (this.free) return y < 100;
+    const cover = this.nearest(b, 0, 11);
+    const them = cover >= 0 ? xz(this.players[cover].com, b) : 40;
+    const him = xz(me.com, b);
+    return y < 92 && him < 26 && him / me.topSpeed + (this.chasing ? 0.1 : 0.45) < them / 8.2;
+  }
+  private get chasing() { return this.grounded >= 0 && this.t - this.grounded > 0.3; }
+
   private settle(me: PlayerBody): Intent {
     if (!this.land) return { vel: [0, 0], face: atan2(-1, 0) };
     const left = this.landT - 0;
     const deep = this.yards(this.land);
     if (this.kind === "punt" && deep > 92 && left > 0.2) return this.toward(me, [this.land[0] - 5, 0, this.land[2] + 4], 3, { face: atan2(-1, 0) }, 0.4);
-    if (left < 0.6) {
+    // The last stretch is run at the ball itself, not at the spot on the grass.
+    if (left < (xz(this.land, me.com) > 2.5 ? 1.5 : 0.7)) {
       const m = this.meet(me, 1.2);
       if (m) return { ...track(me, m.at, m.t, this.w.vel(this.ball.body)), face: atan2(-1, 0) };
     }
-    return this.toward(me, [this.land[0] + 0.25, 0, this.land[2]], me.topSpeed, { face: atan2(-1, 0), arms: "ready" }, 0.22);
+    // As fast as it takes to be there and still, half a second before the ball: a sprint when it is far, a glide when it is not.
+    const go = flat(sub([this.land[0] + 0.3, 0, this.land[2]], me.com));
+    const far = len(go);
+    const pace = Math.min(me.topSpeed, Math.max(far / Math.max(0.2, left - 0.5), 1.2 * far), Math.sqrt(2 * 5.2 * far));
+    return { vel: far < 0.05 ? [0, 0] : [(go[0] / far) * pace, (go[2] / far) * pace], face: far > 5 ? atan2(go[0], go[2]) : atan2(-1, 0), arms: far > 5 ? "run" : "ready", look: this.ball.pos };
   }
 
   tick() {
@@ -618,10 +655,10 @@ export class Kick extends Football {
       const gap = cover >= 0 ? xz(this.players[cover].com, p.com) : 20;
       const k = this.facts.kick!;
       const hands = Math.min(dist(this.ball.pos, p.hand("L")), dist(this.ball.pos, p.hand("R")));
-      if (hands > 0.42 || this.t - this.tries[this.returnMan] < 0.3) return;
+      if (hands > 0.5 || this.t - this.tries[this.returnMan] < 0.3) return;
       this.tries[this.returnMan] = this.t;
       k.land = y;
-      const sure = 0.965 + 0.03 * this.q(this.returnMan, "cat") - 0.02 * this.inp.weather.wet - (gap < 2.5 ? 0.02 : 0) - (this.flutter ? 0.09 : 0);
+      const sure = 0.972 + 0.026 * this.q(this.returnMan, "cat") - 0.02 * this.inp.weather.wet - (gap < 2.5 ? 0.02 : 0) - (this.flutter ? 0.09 : 0);
       if (this.rand() > sure) {
         k.muffed = true;
         this.touchedBy = this.returnMan;
@@ -635,7 +672,9 @@ export class Kick extends Football {
       this.touchedBy = this.returnMan;
       k.returner = this.returnMan;
       this.log("catch", this.returnMan);
-      if (this.kind === "punt" && gap < (this.sp.ret.field === "fair" ? 15 : this.sp.ret.field === "run" ? 1.6 : 5.2) * YARD) {
+      // A great returner trusts his feet with a man almost on him. Another one waves his arm.
+      const nerve = clamp(((this.q(this.returnMan, "agi") + this.q(this.returnMan, "spd") + this.q(this.returnMan, "bcv")) / 3 - 0.45) * 2, 0, 1);
+      if (this.kind === "punt" && gap < (this.sp.ret.field === "fair" ? 15 : this.sp.ret.field === "run" ? 1.6 : 4.4 - 2.2 * nerve) * YARD) {
         k.fair = true;
         this.log("faircatch", this.returnMan);
         this.finish("dead", this.ball.pos);

@@ -2,6 +2,8 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { assign } from "./gmSpecialists";
+import { SPECIAL_JOBS } from "./gmTypes";
 import { mindsForSeason } from "./gmStories";
 import { bothHalftimes } from "./gmHalftime";
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
@@ -175,6 +177,7 @@ export function removeFromDepth(t: Team, playerId: number) {
     const key = k as keyof Team["depth"];
     t.depth[key] = (t.depth[key] ?? []).filter((id) => id !== playerId);
   }
+  for (const j of SPECIAL_JOBS) if (t.specialists?.[j] === playerId) assign(t, j, null);
 }
 
 /** Converts half of this year's cap hit into a bonus spread over the remaining years. */
