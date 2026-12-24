@@ -145,7 +145,7 @@ if (q.has("wardrobe")) {
     box.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#333";
     document.body.replaceChildren(box);
     const kinds = ["touchdown", "touchdown", "touchdown", "touchdown", "interception", "field-goal", "big-play", "safety", "final"] as const;
-    const rows = q.get("fx") === "bursts" ? kinds.map((kind, take) => ({ theme: th.getTheme(take === 0 ? "christmas" : take === 2 ? "halloween" : take === 3 ? "stpatricks" : "regular", 0, (q.get("net") as NetworkId) ?? "zuno", (q.get("tv") as Station | null) ?? undefined), kind, take })) : (["regular", "christmas", "halloween", "thanksgiving", "stpatricks", "july4", "divisional", "conference", "bowl"] as const).map((id) => ({ theme: th.getTheme(id, 0, (q.get("net") as NetworkId) ?? "zuno", (q.get("tv") as Station | null) ?? undefined), kind: null, take: 0 }));
+    const rows = q.get("fx") === "season" ? th.THEME_IDS.map((id) => ({ theme: th.getTheme(id, 0, "zuno", (q.get("tv") as Station | null) ?? undefined), kind: "touchdown" as const, take: 1 })) : q.get("fx") === "bursts" ? kinds.map((kind, take) => ({ theme: th.getTheme(take === 0 ? "christmas" : take === 2 ? "halloween" : take === 3 ? "stpatricks" : "regular", 0, (q.get("net") as NetworkId) ?? "zuno", (q.get("tv") as Station | null) ?? undefined), kind, take })) : (["regular", "christmas", "halloween", "thanksgiving", "stpatricks", "july4", "wildcard", "divisional", "conference", "bowl"] as const).map((id) => ({ theme: th.getTheme(id, 0, (q.get("net") as NetworkId) ?? "zuno", (q.get("tv") as Station | null) ?? undefined), kind: null, take: 0 }));
     for (const r of rows) for (const at of r.kind ? [0.35, 0.8, 1.4, 2.4, 4] : [0.16, 0.28, 0.44, 0.74, 0.88]) {
       const c = document.createElement("canvas");
       [c.width, c.height] = [480, 270];
@@ -153,7 +153,7 @@ if (q.has("wardrobe")) {
       box.append(c);
       const x = c.getContext("2d")!;
       x.scale(0.375, 0.375);
-      const k = { w: 1280, h: 720, r: cv.seeds(400, 20261), shape: mk.ORNAMENT[r.theme.id] ? new Path2D(mk.ORNAMENT[r.theme.id]) : null, p: { a: "#0B5B3F", b: "#1D3E9E", trim: r.theme.trim, trim2: r.theme.trim2, flag: r.theme.flag, ink: r.theme.ink, paper: r.theme.plate } };
+      const k = { w: 1280, h: 720, r: cv.seeds(400, 20261), shape: mk.ORNAMENT[r.theme.id] ? new Path2D(mk.ORNAMENT[r.theme.id]) : null, p: { a: "#0B5B3F", b: "#1D3E9E", trim: r.theme.trim, trim2: r.theme.trim2, flag: r.theme.flag, ink: r.theme.ink, paper: r.theme.plate }, theme: r.theme.id };
       const own = r.theme.tv ?? (r.theme.net === "zuno" ? undefined : r.theme.net);
       if (r.kind && own) nf.drawNetBurst(own, x, { kind: r.kind, take: r.take, dir: 1, theme: r.theme.id }, at, 7.4, k);
       else if (r.kind) bu.drawBurst(x, { kind: r.kind, take: r.take, dir: 1, theme: r.theme.id }, at, 7.4, k);

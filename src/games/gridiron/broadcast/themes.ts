@@ -78,7 +78,7 @@ const CONF_TINT: Record<Conf, Partial<Theme>> = {
 
 const worn = new Map<string, Theme>();
 export function getTheme(id: ThemeId, conf: Conf = 0, network: NetworkId = "zuno", tv?: Station): Theme {
-  const net = tv ? STATIONS[tv].skin : network, key = `${id}${conf}${net}${tv ?? ""}`;
+  const net = tv ? STATIONS[tv].skin : network, key = `${BOWL}${id}${conf}${net}${tv ?? ""}`;
   let t = worn.get(key);
   if (!t) {
     t = dress({ net, ...(id === "conference" ? { ...THEMES.conference, ...CONF_TINT[conf] } : THEMES[id]) }, net);

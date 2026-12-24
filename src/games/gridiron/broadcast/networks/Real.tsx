@@ -82,6 +82,7 @@ export function RealBug(s: Shown) {
       {event && e && e.size !== "inline" && (
         <div className={`tv-big is-${e.size} is-${e.kind}`} data-take={event.id % 3} key={event.id} style={panelVars(colors[e.side])} aria-hidden="true">
           <span className="tv-sweep">{Array.from({ length: 6 }, (_, i) => <i key={i} style={v({ "--i": i })} />)}</span>
+          {theme.id !== "regular" && <span className="tv-sn">{mark && <img src={mark} alt="" />}{day && Array.from({ length: 12 }, (_, i) => <span key={i} style={v({ "--i": i, "--x": `${(i * 61.8) % 100}%` })}><Mark theme={theme} size={34} /></span>)}{theme.id === "bowl" && Array.from({ length: 22 }, (_, i) => <b key={i} style={v({ "--i": i, "--x": `${(i * 61.8) % 100}%` })} />)}</span>}
           {e.kind === "final" ? <Final s={s} e={e} /> : <><span className="tv-ghost"><TeamLogo team={teams[e.side]} size={280} /></span><span className="tv-badge"><TeamLogo team={teams[e.side]} size={150} /></span><Letters word={e.title} /><Facts e={e} team={teams[e.side]} /></>}
         </div>
       )}

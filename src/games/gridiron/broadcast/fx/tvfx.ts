@@ -8,6 +8,7 @@ import type { Moment } from "./bursts";
 import { back, clamp, easeIn, easeInOut, easeOut, step, tint, type Cover, type Ctx, type Kit } from "./covers";
 import type { Burst } from "./freshfx";
 import { lit, mark, put, shade } from "./netfx";
+import { drawSeason, inkOf } from "./seasons";
 
 const TAU = Math.PI * 2;
 const hole = (c: Ctx, f: () => void) => { c.save(); c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; f(); c.restore(); };
@@ -17,10 +18,10 @@ const down = (c: Ctx, y: number, h: number, a: string, b: string) => { const g =
 const across = (c: Ctx, x: number, w: number, a: string, b: string) => { const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
 const ring = (c: Ctx, x: number, y: number, r: number, w: number, color: string) => { if (r <= 0 || w <= 0) return; c.beginPath(); c.arc(x, y, r, 0, TAU); c.lineWidth = w; c.strokeStyle = color; c.stroke(); };
 const far = (k: Kit) => Math.sqrt(k.w * k.w + k.h * k.h) / 2;
-/** The season's own shape, floating over whatever is there. Nothing on an ordinary Sunday. */
-const season = (c: Ctx, k: Kit, t: number, a: number, n = 12) => { if (!k.shape || a <= 0) return; for (let i = 0; i < n; i++) { c.globalAlpha = a; put(c, k.w * (0.05 + (0.9 * i) / (n - 1)), k.h * ((i % 2 ? 0.14 : 0.86) + 0.03 * Math.sin(t * 2 + i)), Math.sin(t + i) * 0.4, 1, () => mark(c, k, k.h * (0.09 + 0.05 * k.r[i]), i % 3 ? k.p.trim : k.p.trim2)); } c.globalAlpha = 1; };
 /** The season over a transition, while it holds. */
-const hold = (f: Cover): Cover => (c, inn, out, t, k) => { f(c, inn, out, t, k); season(c, k, t, clamp((inn - 0.75) / 0.2) * (1 - clamp(out / 0.35))); };
+const hold = (st: Station, f: Cover): Cover => (c, inn, out, t, k) => { f(c, inn, out, t, k); drawSeason(st, c, k, t, clamp((inn - 0.7) / 0.2) * (1 - clamp(out / 0.3))); };
+/** A celebration in season: all of it for a score, only what flies past for everything else. */
+const dressed = (st: Station, f: Burst): Burst => (c, m, t, up, k) => { const big = /touchdown|safety|final/.test(m.kind); if (big) drawSeason(st, c, k, t, up); f(c, m, t, up, k); drawSeason(st, c, k, t + 3, big ? up * 0.9 : clamp(t / 0.3) * clamp((2.4 - t) / 0.5), true); };
 
 const posts = (c: Ctx, k: Kit, u: number, color: string, w: number) => {
   const x = k.w / 2, y = k.h * 0.74, s = k.h * 0.24, line = (ax: number, ay: number, bx: number, by: number, v: number) => { if (v <= 0) return; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + (bx - ax) * clamp(v), ay + (by - ay) * clamp(v)); c.stroke(); };
@@ -58,7 +59,7 @@ const cbsBurst: Burst = (c, m, t, up, k) => {
   // Rings turn against each other, in broken arcs, and every so often one goes out over the whole picture.
   for (let i = 0; i < 8; i++) { const r = k.h * (0.14 + i * 0.085) * back(clamp((t - i * 0.05) / 0.5)), n = 3 + (i % 3), spin = t * (i % 2 ? 0.8 : -0.6) * (m.take % 2 ? -1 : 1); c.lineWidth = 17 - i; c.strokeStyle = [k.p.a, "#FFFFFF", k.p.b, k.p.trim][i % 4]; c.globalAlpha = up * (0.95 - i * 0.07); for (let j = 0; j < n; j++) { c.beginPath(); c.arc(x, y, Math.max(0, r), spin + (j / n) * TAU, spin + ((j + 0.68) / n) * TAU); c.stroke(); } }
   for (let i = 0; i < 4; i++) { const u = (t - 0.5 - i * 1.2) / 1.2; if (u > 0 && u < 1) { c.globalAlpha = 1 - u; ring(c, x, y, k.w * 0.75 * easeOut(u), 20 * (1 - u) + 2, "#fff"); } }
-  c.globalAlpha = 1; season(c, k, t, up);
+  c.globalAlpha = 1;
 };
 
 // ---------------------------------------------------------------------------
@@ -92,7 +93,7 @@ const foxBurst: Burst = (c, m, t, up, k) => {
   // Two beams cross behind the word like girders, and the sparks keep coming.
   for (const s of [-1, 1]) { const u = back(clamp((t - (s > 0 ? 0.12 : 0)) / 0.45)); put(c, k.w / 2, k.h * 0.42, s * (0.5 + (m.take % 3) * 0.12), 1, () => { const w = k.w * 1.5; c.globalAlpha = up; c.beginPath(); c.rect(-w / 2 + s * (1 - u) * k.w * 1.4, -k.h * 0.075, w, k.h * 0.15); steel(c, -w / 2, -k.h * 0.075, w, k.h * 0.15, s > 0 ? k.p.a : k.p.trim, k, s + 5); }); }
   c.globalAlpha = 1; for (let i = 0; i < 7; i++) bang(0.4 + i * 0.75, k.w * (0.15 + 0.7 * k.r[i + 20]), k.h * (0.2 + 0.4 * k.r[i + 30]), 36);
-  season(c, k, t, up);
+ 
 };
 
 // ---------------------------------------------------------------------------
@@ -102,26 +103,28 @@ const FEATHERS = ["#F2C230", "#EF7A1E", "#D9293B", "#7A55B5", "#2C7BD1", "#2FA85
 /** One long feather from its quill at 0, 0 straight up. */
 const feather = (c: Ctx, len: number, w: number, color: string, eye = true) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-w * 0.35, -len * 0.4, -w * 0.62, -len * 0.75, -w * 0.5, -len * 0.9); c.bezierCurveTo(-w * 0.35, -len * 1.03, w * 0.35, -len * 1.03, w * 0.5, -len * 0.9); c.bezierCurveTo(w * 0.62, -len * 0.75, w * 0.35, -len * 0.4, 0, 0); c.closePath(); c.fillStyle = down(c, -len, len, tint(color, 0.18), tint(color, -0.3)); c.fill(); if (eye) { c.fillStyle = "rgba(255,255,255,.28)"; c.beginPath(); c.ellipse(0, -len * 0.83, w * 0.17, len * 0.06, 0, 0, TAU); c.fill(); } };
 const nbcCover: Cover = (c, inn, out, t, k) => {
+  const plumes = inkOf(k, FEATHERS);
   const len = k.h * 1.75 + k.w * 0.12, n = 12, [x, y] = [k.w / 2, k.h * 1.22];
   // The fan opens feather by feather over a metal sky, and folds away to the other side.
   if (inn > 0.7) { c.globalAlpha = clamp((inn - 0.7) / 0.2) * (1 - clamp((out - 0.1) / 0.3)); c.fillStyle = down(c, 0, k.h, k.p.ink, k.p.paper); c.fillRect(0, 0, k.w, k.h); c.globalAlpha = 1; }
   const open = easeInOut(inn), shut = easeInOut(out);
   for (let i = 0; i < n; i++) {
     const place = -1.36 + (i / (n - 1)) * 2.72, a = -1.9 + (place + 1.9) * open + (1.95 - place) * shut;
-    put(c, x, y, a, 1, () => feather(c, len, k.h * 0.62, i === 0 ? k.p.a : i === n - 1 ? k.p.b : FEATHERS[i % 6]));
+    put(c, x, y, a, 1, () => feather(c, len, k.h * 0.62, i === 0 ? k.p.a : i === n - 1 ? k.p.b : plumes[i % 6]));
   }
   if (inn > 0.6 && out < 0.3) { c.globalAlpha = clamp((inn - 0.6) / 0.3) * (1 - out * 3.3); c.fillStyle = down(c, k.h * 0.8, k.h * 0.2, "#F3F5F7", "#8D96A0"); c.beginPath(); c.ellipse(x, k.h * 1.12, k.h * 0.52, k.h * 0.32, 0, 0, TAU); c.fill(); c.globalAlpha = 1; }
   void t;
 };
 const nbcBurst: Burst = (c, m, t, up, k) => {
+  const plumes = inkOf(k, FEATHERS);
   const [x, y] = [k.w / 2, k.h * 0.72];
-  if (isTurn(m) || m.kind === "sack") { const u = clamp(t / 0.5), o = clamp((t - 1.3) / 0.7); c.globalAlpha = 1 - o; for (let i = 0; i < 6; i++) put(c, x + (i - 2.5) * 30 * o * 8, y + o * o * k.h * 0.6, (-0.9 + i * 0.36) * (1 - easeOut(u)) + (i - 2.5) * o * 1.4, 1, () => feather(c, k.h * 0.56, k.h * 0.15, m.kind === "sack" ? ["#C9D3DE", "#8B939D"][i % 2] : FEATHERS[i])); c.globalAlpha = 1; return; }
-  if (isKick(m)) { const good = m.kind === "field-goal"; c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.8, "#E9C767", 12); const u = clamp((t - 0.2) / 1.1), [bx, by] = flight(k, u, good, m.dir); for (let i = 0; i < 6; i++) { const [tx, ty] = flight(k, Math.max(0, u - i * 0.035), good, m.dir); c.fillStyle = FEATHERS[i]; c.beginPath(); c.arc(tx, ty, 26 - i * 3, 0, TAU); c.fill(); } c.fillStyle = "#fff"; c.beginPath(); c.arc(bx, by, 14, 0, TAU); c.fill(); if (good && t > 1.2) for (let i = 0; i < 6; i++) put(c, x, k.h * 0.3, -1.25 + i * 0.5, easeOut((t - 1.2) / 0.5), () => feather(c, k.h * 0.26, k.h * 0.09, FEATHERS[i])); c.globalAlpha = 1; return; }
-  if (m.kind === "big-play") { for (let i = 0; i < 6; i++) { const u = (t - i * 0.05) / 1.1; if (u <= 0 || u >= 1) continue; const a = easeOut(u); c.globalAlpha = 1 - u * u; c.strokeStyle = FEATHERS[i]; c.lineWidth = k.h * 0.03; c.beginPath(); for (let j = 0; j <= 24; j++) { const v = (j / 24) * a, px = m.dir > 0 ? v : 1 - v, py = k.h * (0.36 + i * 0.045 + 0.05 * Math.sin(v * 7 - t * 3)); if (j) c.lineTo(px * k.w, py); else c.moveTo(px * k.w, py); } c.stroke(); } c.globalAlpha = 1; return; }
+  if (isTurn(m) || m.kind === "sack") { const u = clamp(t / 0.5), o = clamp((t - 1.3) / 0.7); c.globalAlpha = 1 - o; for (let i = 0; i < 6; i++) put(c, x + (i - 2.5) * 30 * o * 8, y + o * o * k.h * 0.6, (-0.9 + i * 0.36) * (1 - easeOut(u)) + (i - 2.5) * o * 1.4, 1, () => feather(c, k.h * 0.56, k.h * 0.15, m.kind === "sack" ? ["#C9D3DE", "#8B939D"][i % 2] : plumes[i])); c.globalAlpha = 1; return; }
+  if (isKick(m)) { const good = m.kind === "field-goal"; c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.8, "#E9C767", 12); const u = clamp((t - 0.2) / 1.1), [bx, by] = flight(k, u, good, m.dir); for (let i = 0; i < 6; i++) { const [tx, ty] = flight(k, Math.max(0, u - i * 0.035), good, m.dir); c.fillStyle = plumes[i]; c.beginPath(); c.arc(tx, ty, 26 - i * 3, 0, TAU); c.fill(); } c.fillStyle = "#fff"; c.beginPath(); c.arc(bx, by, 14, 0, TAU); c.fill(); if (good && t > 1.2) for (let i = 0; i < 6; i++) put(c, x, k.h * 0.3, -1.25 + i * 0.5, easeOut((t - 1.2) / 0.5), () => feather(c, k.h * 0.26, k.h * 0.09, plumes[i])); c.globalAlpha = 1; return; }
+  if (m.kind === "big-play") { for (let i = 0; i < 6; i++) { const u = (t - i * 0.05) / 1.1; if (u <= 0 || u >= 1) continue; const a = easeOut(u); c.globalAlpha = 1 - u * u; c.strokeStyle = plumes[i]; c.lineWidth = k.h * 0.03; c.beginPath(); for (let j = 0; j <= 24; j++) { const v = (j / 24) * a, px = m.dir > 0 ? v : 1 - v, py = k.h * (0.36 + i * 0.045 + 0.05 * Math.sin(v * 7 - t * 3)); if (j) c.lineTo(px * k.w, py); else c.moveTo(px * k.w, py); } c.stroke(); } c.globalAlpha = 1; return; }
   shade(c, k, 0.42 * up);
   // A great fan breathes behind the word while loose feathers come down.
-  const n = 11; for (let i = 0; i < n; i++) { const u = back(clamp((t - Math.abs(i - 5) * 0.05) / 0.6)); c.globalAlpha = up * 0.95; put(c, x, y, (-1.35 + (i / (n - 1)) * 2.7) * u + Math.sin(t * 1.6 + i * 0.4) * 0.025, 0.2 + 0.8 * u, () => feather(c, k.h * 0.68, k.h * 0.17, i % 2 ? FEATHERS[(i >> 1) % 6] : i % 4 ? k.p.a : k.p.trim)); }
-  for (let i = 0; i < 26; i++) { const u = (t - 0.4 - k.r[i] * 3) / 2.6; if (u <= 0 || u >= 1) continue; c.globalAlpha = up * Math.min(1, (1 - u) * 3); put(c, k.w * k.r[i + 40] + Math.sin(u * 7 + i) * 60, u * k.h * 1.1, Math.sin(u * 7 + i) * 1.1, 1, () => (k.shape && i % 2 ? mark(c, k, 44, k.p.trim) : feather(c, 74, 22, FEATHERS[i % 6], false))); }
+  const n = 11; for (let i = 0; i < n; i++) { const u = back(clamp((t - Math.abs(i - 5) * 0.05) / 0.6)); c.globalAlpha = up * 0.95; put(c, x, y, (-1.35 + (i / (n - 1)) * 2.7) * u + Math.sin(t * 1.6 + i * 0.4) * 0.025, 0.2 + 0.8 * u, () => feather(c, k.h * 0.68, k.h * 0.17, i % 2 ? plumes[(i >> 1) % 6] : i % 4 ? k.p.a : k.p.trim)); }
+  for (let i = 0; i < 26; i++) { const u = (t - 0.4 - k.r[i] * 3) / 2.6; if (u <= 0 || u >= 1) continue; c.globalAlpha = up * Math.min(1, (1 - u) * 3); put(c, k.w * k.r[i + 40] + Math.sin(u * 7 + i) * 60, u * k.h * 1.1, Math.sin(u * 7 + i) * 1.1, 1, () => (k.shape && i % 2 ? mark(c, k, 44, k.p.trim) : feather(c, 74, 22, plumes[i % 6], false))); }
   c.globalAlpha = 1; void m.take;
 };
 
@@ -148,7 +151,7 @@ const tnfBurst: Burst = (c, m, t, up, k) => {
   shade(c, k, 0.5 * up);
   // Down a tunnel of slanted frames, always faster.
   lit(c, () => { for (let i = 0; i < 13; i++) { const u = (i / 13 + t * (0.28 + 0.05 * (m.take % 3))) % 1, z = u * u * 1.5, w = k.w * z, h = k.h * z; c.globalAlpha = up * Math.min(1, u * 2.2) * 0.9; c.strokeStyle = neon[i % 3]; c.lineWidth = 2 + 13 * u; lean(c, k.w / 2 - w / 2 - h * 0.12, k.h * 0.42 - h / 2, w, h, h * 0.24); c.stroke(); } });
-  streaks(c, k, t, up, 1, 30, neon); c.globalAlpha = 1; season(c, k, t, up);
+  streaks(c, k, t, up, 1, 30, neon); c.globalAlpha = 1;
 };
 
 // ---------------------------------------------------------------------------
@@ -178,7 +181,7 @@ const espnBurst: Burst = (c, m, t, up, k) => {
   shade(c, k, 0.52 * up);
   // A wall of level meters jumps with the crowd, and a red line keeps scanning it.
   const n = 40, w = k.w / n; for (let i = 0; i < n; i++) { const lv = (0.25 + 0.75 * Math.abs(Math.sin(i * 0.55 + t * (2.4 + 0.5 * (m.take % 3))) * Math.sin(i * 0.21 - t * 1.7))) * clamp(t / 0.4 - (Math.abs(i - n / 2) / n) * 0.6), top = Math.floor(17 * lv); for (let j = 0; j < top; j++) for (const s of [-1, 1]) { c.globalAlpha = up * (0.9 - j * 0.035); c.fillStyle = j > 12 ? "#fff" : j > 8 ? k.p.trim : i % 2 ? k.p.a : tint(k.p.a, 0.18); c.fillRect(i * w + 2, k.h * 0.42 + s * j * row - (s < 0 ? row : 0) + 2, w - 4, row - 4); } }
-  lit(c, () => { const x = ((t * 0.55) % 1) * k.w * 1.2 - k.w * 0.1; c.globalAlpha = up * 0.8; c.fillStyle = across(c, x - 160, 160, "transparent", k.p.trim); c.fillRect(x - 160, 0, 160, k.h); }); c.globalAlpha = 1; season(c, k, t, up);
+  lit(c, () => { const x = ((t * 0.55) % 1) * k.w * 1.2 - k.w * 0.1; c.globalAlpha = up * 0.8; c.fillStyle = across(c, x - 160, 160, "transparent", k.p.trim); c.fillRect(x - 160, 0, 160, k.h); }); c.globalAlpha = 1;
 };
 
 // ---------------------------------------------------------------------------
@@ -187,24 +190,26 @@ const espnBurst: Burst = (c, m, t, up, k) => {
 /** A shield `s` tall around 0, 0. */
 const shield = (c: Ctx, s: number) => { const w = s * 0.42, h = s * 0.5; c.beginPath(); c.moveTo(0, -h); c.bezierCurveTo(w * 0.35, -h * 0.8, w * 0.75, -h * 0.78, w, -h * 0.9); c.lineTo(w, h * 0.22); c.bezierCurveTo(w, h * 0.62, w * 0.4, h * 0.72, 0, h); c.bezierCurveTo(-w * 0.4, h * 0.72, -w, h * 0.62, -w, h * 0.22); c.lineTo(-w, -h * 0.9); c.bezierCurveTo(-w * 0.75, -h * 0.78, -w * 0.35, -h * 0.8, 0, -h); c.closePath(); };
 const NAVY = "#0B1B36", RED = "#D50A2B";
+/** Navy, white and red, or the season's own. */
+const inks = (k: Kit): [string, string, string] => (k.theme && k.theme !== "regular" ? [k.p.ink, "#FFFFFF", k.p.trim] : [NAVY, "#FFFFFF", RED]);
 const nflnCover: Cover = (c, inn, out, t, k) => {
-  const [x, y, big] = [k.w / 2, k.h / 2, k.w * 2.7], list = [NAVY, "#FFFFFF", RED, k.p.a, "#FFFFFF", k.p.b, k.p.paper];
+  const [x, y, big] = [k.w / 2, k.h / 2, k.w * 2.7], [navy, , red] = inks(k), list = [navy, "#FFFFFF", red, k.p.a, "#FFFFFF", k.p.b, k.p.paper];
   c.save(); if (out > 0) { c.beginPath(); c.rect(0, 0, k.w, k.h); c.clip(); }
   // Shield after shield comes at the camera. The last one opens in the middle.
   list.forEach((color, i) => { const u = easeIn(step(inn, i, list.length, 0.46)); if (u > 0) put(c, x, y, 0, 1, () => { shield(c, big * u); c.fillStyle = color; c.fill(); }); });
   if (inn > 0.8) { c.globalAlpha = 0.16; for (let i = 0; i < 5; i++) put(c, x, y, 0, 1, () => { shield(c, k.h * (0.5 + i * 0.42 + ((t * 0.3) % 0.42))); c.lineWidth = 5; c.strokeStyle = "#fff"; c.stroke(); }); c.globalAlpha = 1; }
-  if (out > 0) { const s = big * easeIn(out) + 1; hole(c, () => put(c, x, y, 0, 1, () => { shield(c, s); c.fill(); })); put(c, x, y, 0, 1, () => { shield(c, s * 1.05); c.lineWidth = s * 0.05; c.strokeStyle = "#fff"; c.stroke(); shield(c, s * 1.12); c.lineWidth = s * 0.04; c.strokeStyle = RED; c.stroke(); }); }
+  if (out > 0) { const s = big * easeIn(out) + 1; hole(c, () => put(c, x, y, 0, 1, () => { shield(c, s); c.fill(); })); put(c, x, y, 0, 1, () => { shield(c, s * 1.05); c.lineWidth = s * 0.05; c.strokeStyle = "#fff"; c.stroke(); shield(c, s * 1.12); c.lineWidth = s * 0.04; c.strokeStyle = red; c.stroke(); }); }
   c.restore();
 };
 const nflnBurst: Burst = (c, m, t, up, k) => {
-  const [x, y] = [k.w / 2, k.h * 0.42];
+  const [x, y] = [k.w / 2, k.h * 0.42], [navy, , red] = inks(k);
   if (isTurn(m) || m.kind === "sack") { const a = clamp((2 - t) / 0.3); if (a <= 0) return; const s = k.h * 0.62 * back(clamp(t / 0.35)), split = m.kind === "sack" ? 0 : easeOut((t - 0.7) / 0.5) * k.w * 0.09; for (const d of [-1, 1]) { c.save(); c.globalAlpha = a; c.translate(x + d * split, y + (d > 0 ? split * 0.4 : 0)); c.rotate(d * split * 0.0016); c.beginPath(); c.moveTo(0, -k.h); c.lineTo(d * k.w, -k.h); c.lineTo(d * k.w, k.h); c.lineTo(0, k.h); for (let i = 6; i >= 0; i--) c.lineTo((i % 2 ? 22 : -22) * (split ? 1 : 0), -s * 0.6 + (i / 6) * s * 1.2); c.clip(); shield(c, s); c.fillStyle = k.p.a; c.fill(); c.lineWidth = 14; c.strokeStyle = "#fff"; c.stroke(); c.restore(); } return; }
-  if (isKick(m)) { const good = m.kind === "field-goal", u = clamp((t - 0.2) / 1), [bx, by, s] = flight(k, u, good, m.dir); c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.6, "#fff", 13); put(c, bx, by, t * 6, s, () => { shield(c, 90); c.fillStyle = good ? NAVY : RED; c.fill(); c.lineWidth = 7; c.strokeStyle = "#fff"; c.stroke(); }); c.globalAlpha = 1; return; }
+  if (isKick(m)) { const good = m.kind === "field-goal", u = clamp((t - 0.2) / 1), [bx, by, s] = flight(k, u, good, m.dir); c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.6, "#fff", 13); put(c, bx, by, t * 6, s, () => { shield(c, 90); c.fillStyle = good ? navy : red; c.fill(); c.lineWidth = 7; c.strokeStyle = "#fff"; c.stroke(); }); c.globalAlpha = 1; return; }
   if (m.kind === "big-play") { for (let i = 0; i < 7; i++) { const u = (t - i * 0.07) / 1; if (u <= 0 || u >= 1) continue; c.globalAlpha = (1 - i / 8) * (1 - u * 0.4); put(c, k.w * (m.dir > 0 ? u : 1 - u), k.h * 0.45, 0, 1 - i * 0.09, () => { shield(c, k.h * 0.4); if (i) { c.lineWidth = 8; c.strokeStyle = i % 2 ? "#fff" : k.p.a; c.stroke(); } else { c.fillStyle = k.p.a; c.fill(); c.lineWidth = 9; c.strokeStyle = "#fff"; c.stroke(); } }); } c.globalAlpha = 1; return; }
   shade(c, k, 0.38 * up);
   // Flag stripes roll behind, stars come out of the shield.
-  for (let i = 0; i < 9; i++) { c.globalAlpha = up * 0.75 * clamp(t / 0.4 - i * 0.05); c.fillStyle = i % 2 ? "#fff" : i % 4 ? k.p.a : RED; c.beginPath(); for (let j = 0; j <= 30; j++) { const px = (j / 30) * k.w; c.lineTo(px, k.h * (0.1 + i * 0.075) + 20 * Math.sin(j * 0.32 - t * 3.2)); } for (let j = 30; j >= 0; j--) { const px = (j / 30) * k.w; c.lineTo(px, k.h * (0.1 + (i + 0.62) * 0.075) + 20 * Math.sin(j * 0.32 - t * 3.2)); } c.fill(); }
-  put(c, x, y, 0, back(clamp((t - 0.1) / 0.5)), () => { c.globalAlpha = up; shield(c, k.h * 0.74); c.fillStyle = NAVY; c.fill(); c.lineWidth = 16; c.strokeStyle = "#fff"; c.stroke(); });
+  for (let i = 0; i < 9; i++) { c.globalAlpha = up * 0.75 * clamp(t / 0.4 - i * 0.05); c.fillStyle = i % 2 ? "#fff" : i % 4 ? k.p.a : red; c.beginPath(); for (let j = 0; j <= 30; j++) { const px = (j / 30) * k.w; c.lineTo(px, k.h * (0.1 + i * 0.075) + 20 * Math.sin(j * 0.32 - t * 3.2)); } for (let j = 30; j >= 0; j--) { const px = (j / 30) * k.w; c.lineTo(px, k.h * (0.1 + (i + 0.62) * 0.075) + 20 * Math.sin(j * 0.32 - t * 3.2)); } c.fill(); }
+  put(c, x, y, 0, back(clamp((t - 0.1) / 0.5)), () => { c.globalAlpha = up; shield(c, k.h * 0.74); c.fillStyle = navy; c.fill(); c.lineWidth = 16; c.strokeStyle = "#fff"; c.stroke(); });
   for (let i = 0; i < 30; i++) { const u = (t - 0.3 - k.r[i] * 3.2) / 1.6; if (u <= 0 || u >= 1) continue; const a = (i / 30) * TAU * (m.take % 2 ? 3 : 1); c.globalAlpha = up * (1 - u); put(c, x + Math.cos(a) * u * k.w * 0.55, y + Math.sin(a) * u * k.h * 0.6, u * 3, 0.4 + u, () => { if (k.shape) return mark(c, k, 50, "#fff"); c.beginPath(); for (let j = 0; j < 10; j++) { const q = j % 2 ? 9 : 22, b = (j / 10) * TAU - TAU / 4; c.lineTo(Math.cos(b) * q, Math.sin(b) * q); } c.closePath(); c.fillStyle = "#fff"; c.fill(); }); }
   c.globalAlpha = 1;
 };
@@ -213,7 +218,7 @@ const nflnBurst: Burst = (c, m, t, up, k) => {
 // Netflix: threads of light
 
 const WARM = ["#FF2B3A", "#B1060F", "#FF7A2F", "#7A0A5C", "#FFB23C", "#E5143C", "#3F2BD6", "#FF4F7B"];
-const thread = (k: Kit, i: number) => (k.shape ? [k.p.trim, k.p.trim2, k.p.a, k.p.b][i % 4] : i % 7 === 0 ? k.p.a : i % 11 === 0 ? k.p.b : WARM[i % 8]);
+const thread = (k: Kit, i: number) => (k.theme && k.theme !== "regular" ? (i % 7 === 0 ? k.p.a : i % 11 === 0 ? k.p.b : inkOf(k, WARM)[i % 6]) : i % 7 === 0 ? k.p.a : i % 11 === 0 ? k.p.b : WARM[i % 8]);
 const netflixCover: Cover = (c, inn, out, t, k) => {
   const n = 64, w = k.w / n;
   if (inn > 0.6) { c.fillStyle = "#0A0607"; c.globalAlpha = clamp((inn - 0.6) / 0.25) * (1 - clamp(out / 0.3)); c.fillRect(0, 0, k.w, k.h); c.globalAlpha = 1; }
@@ -235,26 +240,27 @@ const netflixBurst: Burst = (c, m, t, up, k) => {
   shade(c, k, 0.58 * up);
   // A curtain of threads sways, parted around the word, with a slow bloom behind.
   lit(c, () => { const n = 90; for (let i = 0; i < n; i++) { const p = i / (n - 1) - 0.5, bow = Math.sin(t * 1.5 + i * 0.22 * (m.take % 2 ? -1 : 1)), h = k.h * (0.45 + 0.55 * Math.abs(p) * 2) * easeOut((t - Math.abs(p) * 0.5) / 0.6); if (h <= 0) continue; const x = k.w * (0.5 + p * 1.05) + bow * 13, y = k.h * 0.42; const g = c.createLinearGradient(0, y - h / 2, 0, y + h / 2); g.addColorStop(0, "transparent"); g.addColorStop(0.5 + 0.2 * bow, thread(k, i)); g.addColorStop(1, "transparent"); c.globalAlpha = up * (0.35 + 0.65 * Math.abs(p) * 2); c.fillStyle = g; c.fillRect(x, y - h / 2, 5 + 4 * k.r[i], h); } });
-  c.globalAlpha = 1; season(c, k, t, up);
+  c.globalAlpha = 1;
 };
 
 // ---------------------------------------------------------------------------
 // YouTube: a button and a bar
 
+const inSeason = (k: Kit) => !!k.theme && k.theme !== "regular";
 const play = (c: Ctx, s: number) => { c.beginPath(); c.moveTo(-s * 0.42, -s * 0.5); c.lineTo(s * 0.5, 0); c.lineTo(-s * 0.42, s * 0.5); c.closePath(); };
 const ytCover: Cover = (c, inn, out, t, k) => {
   const [x, y] = [k.w / 2, k.h / 2], button = clamp(inn / 0.4), grow = easeInOut((inn - 0.5) / 0.5);
   // The button pops up, somebody presses it, and it becomes the whole picture.
   const press = inn > 0.36 && inn < 0.5 ? 0.86 : 1, bw = (k.h * 0.52 * back(button) * press) * (1 - grow) + (k.w + 60) * grow, bh = (k.h * 0.36 * back(button) * press) * (1 - grow) + (k.h + 60) * grow;
-  round(c, x - bw / 2, y - bh / 2, bw, bh, k.h * 0.1 * (1 - grow)); c.fillStyle = k.shape ? k.p.trim : k.p.a; c.fill();
+  round(c, x - bw / 2, y - bh / 2, bw, bh, k.h * 0.1 * (1 - grow)); c.fillStyle = inSeason(k) ? k.p.trim : k.p.a; c.fill();
   if (grow > 0) for (let i = 0; i < 3; i++) { const u = easeOut((inn - 0.62 - i * 0.09) / 0.25); if (u <= 0) continue; round(c, x - (k.w * u) / 2 - 30, y - ((k.h + 60) * u) / 2, k.w * u + 60, (k.h + 60) * u, k.h * 0.5 * (1 - u)); c.fillStyle = [k.p.b, k.p.paper, k.p.ink][i]; c.fill(); }
   if (grow < 0.6) { c.globalAlpha = 1 - grow / 0.6; put(c, x, y, 0, back(button) * press, () => { play(c, k.h * 0.17); c.fillStyle = "#fff"; c.fill(); }); c.globalAlpha = 1; }
   // The red bar fills along the bottom while it holds.
-  if (inn > 0.85) { const u = clamp((t - 1) / 0.9 + 0.15); c.fillStyle = "rgba(255,255,255,.3)"; c.fillRect(0, k.h * 0.955, k.w, 12); c.fillStyle = k.shape ? k.p.trim : "#FF0033"; c.fillRect(0, k.h * 0.955, k.w * u, 12); c.beginPath(); c.arc(k.w * u, k.h * 0.955 + 6, 17, 0, TAU); c.fill(); }
+  if (inn > 0.85) { const u = clamp((t - 1) / 0.9 + 0.15); c.fillStyle = "rgba(255,255,255,.3)"; c.fillRect(0, k.h * 0.955, k.w, 12); c.fillStyle = inSeason(k) ? k.p.trim : "#FF0033"; c.fillRect(0, k.h * 0.955, k.w * u, 12); c.beginPath(); c.arc(k.w * u, k.h * 0.955 + 6, 17, 0, TAU); c.fill(); }
   if (out > 0) hole(c, () => put(c, x - k.w * 0.1 * out, y, 0, 1, () => { play(c, k.w * 3.4 * easeIn(out)); c.fill(); }));
 };
 const ytBurst: Burst = (c, m, t, up, k) => {
-  const red = k.shape ? k.p.trim : "#FF0033";
+  const red = inSeason(k) ? k.p.trim : "#FF0033";
   if (isTurn(m) || m.kind === "sack") { const a = clamp((1.9 - t) / 0.3), s = back(clamp(t / 0.3)) * k.h * 0.4; if (a <= 0) return; c.globalAlpha = a; round(c, k.w / 2 - s * 0.72, k.h * 0.42 - s / 2, s * 1.44, s, s * 0.28); c.fillStyle = m.kind === "sack" ? "#0F0F0F" : k.p.a; c.fill(); c.fillStyle = "#fff"; if (m.kind === "sack") { c.fillRect(k.w / 2 - s * 0.2, k.h * 0.42 - s * 0.24, s * 0.13, s * 0.48); c.fillRect(k.w / 2 + s * 0.07, k.h * 0.42 - s * 0.24, s * 0.13, s * 0.48); } else put(c, k.w / 2, k.h * 0.42, Math.PI * easeInOut((t - 0.35) / 0.5), 1, () => { play(c, s * 0.5); c.fill(); }); c.globalAlpha = 1; return; }
   if (isKick(m)) { const good = m.kind === "field-goal", u = clamp((t - 0.2) / 1), [x, y, s] = flight(k, u, good, m.dir); c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.6, "#fff", 16); posts(c, k, t / 0.6, red, 7); put(c, x, y, 0, s, () => { round(c, -46, -32, 92, 64, 18); c.fillStyle = good ? red : "#0F0F0F"; c.fill(); play(c, 32); c.fillStyle = "#fff"; c.fill(); }); c.globalAlpha = 1; return; }
   if (m.kind === "big-play") { for (let i = 0; i < 3; i++) { const u = t / 1.2 - i * 0.12; if (u <= 0 || u >= 1) continue; put(c, k.w / 2 + m.dir * (i - 1) * k.h * 0.26, k.h * 0.45, m.dir > 0 ? 0 : Math.PI, 0.7 + 0.3 * back(u * 2.5), () => { play(c, k.h * 0.27); c.globalAlpha = Math.sin(u * Math.PI); c.fillStyle = i === 1 ? red : "#fff"; c.fill(); }); } c.globalAlpha = 1; return; }
@@ -266,5 +272,5 @@ const ytBurst: Burst = (c, m, t, up, k) => {
 };
 
 const all = <T,>(cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T): Record<Station, T> => ({ cbs, fox, nbc, tnf, espn, nfln, netflix, yt });
-export const TV_COVER = all<Cover>(hold(cbsCover), hold(foxCover), hold(nbcCover), hold(tnfCover), hold(espnCover), hold(nflnCover), hold(netflixCover), hold(ytCover));
-export const TV_BURST = all<Burst>(cbsBurst, foxBurst, nbcBurst, tnfBurst, espnBurst, nflnBurst, netflixBurst, ytBurst);
+export const TV_COVER = all<Cover>(hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover));
+export const TV_BURST = all<Burst>(dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst));

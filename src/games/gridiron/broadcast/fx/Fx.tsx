@@ -29,7 +29,7 @@ function Drawn({ ms, theme, a, b, draw, className }: { ms: number; theme: Theme;
     const [w, h] = [el.clientWidth, el.clientHeight];
     el.width = Math.round(w * scale);
     el.height = Math.round(h * scale);
-    const kit: Kit = { w, h, p: paintOf(theme, a, b), r: SEEDS, shape: ORNAMENT[theme.id] && typeof Path2D !== "undefined" ? new Path2D(ORNAMENT[theme.id]) : null };
+    const kit: Kit = { w, h, p: paintOf(theme, a, b), r: SEEDS, shape: ORNAMENT[theme.id] && typeof Path2D !== "undefined" ? new Path2D(ORNAMENT[theme.id]) : null, theme: theme.id };
     const from = performance.now();
     let id = 0;
     const frame = (t: number) => {

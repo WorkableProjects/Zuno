@@ -14,6 +14,8 @@ import type { Career } from "../src/games/gridiron/gmTypes";
 import { seeds } from "../src/games/gridiron/broadcast/fx/covers";
 import { drawNetBurst, NET_COVER } from "../src/games/gridiron/broadcast/fx/network";
 import { arrange } from "../src/games/gridiron/gmShowSfx";
+import { TrophyIntro } from "../src/games/gridiron/broadcast/segments/Pregame";
+import { speak } from "../src/games/gridiron/gmWords";
 import { Scorebug } from "../src/games/gridiron/broadcast/Scorebug";
 import { bugState } from "../src/games/gridiron/broadcast/bugState";
 import { pickStation, STATION_IDS } from "../src/games/gridiron/broadcast/networks/stations";
@@ -121,6 +123,24 @@ describe("every station is a broadcast of its own", () => {
       const all = STATION_IDS.map((n) => { let out = ""; for (const take of [0, 1, 2]) for (const dir of [1, -1] as const) for (let t = 0; t < 7.4; t += 0.23) out += calls((c) => drawNetBurst(n, c, { kind, take, dir, theme: "regular" }, t, 7.4, kit)).join(); return out; });
       expect(new Set(all).size, kind).toBe(8);
     }
+  });
+  it("wears every holiday and every round of the playoffs its own way, transitions and celebrations both", () => {
+    const seen = new Set<string>();
+    for (const theme of THEME_IDS) for (const n of STATION_IDS) {
+      const t = getTheme(theme, 0, "zuno", n), k = { ...kit, theme, shape: {} as Path2D, p: { ...kit.p, trim: t.trim, trim2: t.trim2, ink: t.ink, paper: t.plate } };
+      let cover = "", burst = "";
+      for (let p = 0; p <= 1.001; p += 0.1) cover += calls((c) => NET_COVER[n](c, Math.min(1, p / 0.4), Math.max(0, Math.min(1, (p - 0.6) / 0.4)), p * 3.2, k)).join();
+      for (const kind of ["touchdown", "sack", "field-goal"] as const) for (let at = 0; at < 7; at += 0.7) burst += calls((c) => drawNetBurst(n, c, { kind, take: 1, dir: 1, theme }, at, 7.4, k)).join();
+      seen.add(cover); seen.add(burst);
+    }
+    expect(seen.size).toBe(THEME_IDS.length * STATION_IDS.length * 2);
+  });
+  it("calls the last game the Super Bowl, on the boards and in the news", () => {
+    const s = { teams: [c.teams[13], c.teams[7]], show: { c }, colors: matchupColors(c.teams[13], c.teams[7]) } as never;
+    const word = () => renderToString(<TrophyIntro s={s} d={{} as never} />).replace(/<[^>]+>/g, " ");
+    speak("nfl"); expect(word()).toMatch(/Super\s+Bowl/); expect(getTheme("bowl", 0, "zuno", "cbs").name).toBe("Super Bowl");
+    speak(undefined); expect(word()).toMatch(/Zuno\s+Bowl/);
+    speak("nfl");
   });
   it("has its own sound, boards, cards, replay and scorebug takeover", () => {
     const css = readFileSync("src/games/gridiron/broadcast/networks/tvboards.css", "utf8");

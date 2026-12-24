@@ -4,6 +4,7 @@ import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
 import { panelVars, themeVars } from "../Scorebug";
 import { HOLIDAYS, showOf, type Theme } from "../themes";
+import { SeasonMark } from "../networks/SeasonMark";
 import { NetMark } from "../networks/NetMark";
 import { HolidayTrim } from "../HolidayTrim";
 import { Transition } from "../fx/Fx";
@@ -103,6 +104,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
       {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
+      {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>

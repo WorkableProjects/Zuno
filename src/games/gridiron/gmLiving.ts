@@ -638,7 +638,7 @@ export function cpuTrade(c: Career, r: Rng): boolean {
       autoDepth(c.teams[seller], c.players);
       const body = `${teamName(c, buyer)} get ${target.pos} ${fullName(target)} (${ovr(target)}) from ${teamName(c, seller)} for ${paid.map((p) => pickLabel(p, c.teams)).join(", ")}${back ? ` and ${back.pos} ${fullName(back)}` : ""}.`;
       addNews(c, `Trade: ${fullName(target)} to ${c.teams[buyer].abbr}`, body, { kind: "trade", playerId: target.id, teamId: buyer });
-      if (ovr(target) >= 78) inbox(c, "news", "Zuno Sports Network", `${c.teams[buyer].name} trade for ${fullName(target)}`, body);
+      if (ovr(target) >= 78) inbox(c, "news", (c.mode === "nfl" ? "NFL Network" : "Zuno Sports Network"), `${c.teams[buyer].name} trade for ${fullName(target)}`, body);
       return true;
     }
   }

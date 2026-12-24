@@ -29,7 +29,7 @@ export function RoundScene({ d, c, at, still }: { d: RoundSceneData; c: Career; 
         <Banks at={at} />
         <div className="rs-half is-away" style={teamVars(a)} data-in={`left ${at(2000)} 520`}><Mark team={a} size={420} /><b>{a.name}</b></div>
         <div className="rs-half is-home" style={teamVars(h)} data-in={`right ${at(2000)} 520`}><Mark team={h} size={420} /><b>{h.name}</b></div>
-        <div className="rs-plate" data-in={`slam ${at(3600)} 420`}><i /><h2><span>Zuno</span><span>Bowl</span></h2><i /></div>
+        <div className="rs-plate" data-in={`slam ${at(3600)} 420`}><i /><h2><span>{BOWL.split(" ")[0]}</span><span>Bowl</span></h2><i /></div>
         <p data-in={`up ${at(4500)} 500`}>{c.year} season. {statusLine(c, c.userTeam)}</p>
         {!still && <Foil cols={["#d9b65b", "#f8f1dc", "#a98a3a", a.colors[0], h.colors[0]]} />}
       </div>
