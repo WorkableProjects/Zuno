@@ -26,7 +26,7 @@ export interface BroadcastSettings {
   tracking: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "high", callKicks: true, callFlags: true, stars: true, tracking: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -39,8 +39,8 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       field: v?.field === "2d" ? "2d" : "3d",
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
       zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
-      // High unless somebody chose otherwise. Files from before that carry the old default, automatic, which nobody chose.
-      quality: v?.quality === "medium" || v?.quality === "low" || (v?.quality === "auto" && (v.v ?? 1) >= 2) ? v.quality : "high",
+      // For a short while (v 2) high was the default, so a "high" from then was not chosen by anybody.
+      quality: v?.quality === "medium" || v?.quality === "low" || (v?.quality === "high" && v.v !== 2) ? v.quality : "auto",
       callKicks: v?.callKicks !== false,
       callFlags: v?.callFlags !== false,
       stars: v?.stars !== false,
@@ -59,7 +59,7 @@ export function loadSettings(): BroadcastSettings {
 }
 export function saveSettings(s: BroadcastSettings) {
   try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...s, v: 2 }));
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...s, v: 3 }));
   } catch {
     /* storage unavailable: the choice lasts for this visit only */
   }
