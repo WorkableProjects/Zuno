@@ -2,7 +2,7 @@ import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
 import { bookFor } from "../nfl/books";
 import { TossCall } from "../broadcast/TossCall";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { FastForward, Headset, Keyboard, PanelRight, Pause, Play, Repeat, SlidersHorizontal, Timer } from "lucide-react";
+import { FastForward, Headset, Keyboard, PanelRight, Pause, Play, Repeat, SlidersHorizontal, Zap, Timer } from "lucide-react";
 import { clockText, fgDistance, kickoffMan, kickProb, placeKicker, punterOf, kickSit, type FlagChoice, mustGoForTwo, pastCalls, quarterText, twoPointChance, type Decision, type GameState, type StepInput } from "../gmEngine";
 import { defKey } from "../gmPlayCatalog";
 import { HALFTIME_LABELS, halftimeChanges, halftimePlan } from "../gmAuto";
@@ -27,6 +27,7 @@ import { trickSetup } from "../plays/trickCalls";
 import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/coach";
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
+import { GodPanel } from "./GodPanel";
 import { usePad } from "../shell/input";
 import { AimKick, type Breeze } from "./AimKick";
 import { SpecialPicker } from "./SpecialPicker";
@@ -378,7 +379,9 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
   const { paused, status, replaying, simBlocked, settings, theme } = f;
   const skipRef = useRef<HTMLDivElement>(null);
   /** One thing open under the bar at a time. */
-  const openOnly = (x: "skip" | "view" | "keys" | null) => { setShowSkip(x === "skip"); setShowView(x === "view"); setShowKeys(x === "keys"); };
+  const { c } = useGm();
+  const [showGod, setShowGod] = useState(false);
+  const openOnly = (x: "skip" | "view" | "keys" | "god" | null) => { setShowGod(x === "god"); setShowSkip(x === "skip"); setShowView(x === "view"); setShowKeys(x === "keys"); };
   useEffect(() => {
     if (!showSkip) return;
     const away = (e: PointerEvent) => { if (!skipRef.current?.contains(e.target as Node)) setShowSkip(false); };
@@ -388,7 +391,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
     return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc, true); };
   }, [showSkip, setShowSkip]);
   return (
-    <div className="gd-controls" data-open={open || undefined}>
+    <div className="gd-controls" data-open={open || showGod || undefined}>
       {/* A click leaves no focus behind, or the strip could never slide away again. Keyboard presses (detail 0) keep theirs. */}
       <div className="gd-strip" role="toolbar" aria-label="Playback controls" onClick={(e) => e.detail > 0 && (e.target as HTMLElement).closest("button")?.blur()}>
         <button type="button" className={`btn btn-quiet gd-icon${paused ? " is-on" : ""}`} onClick={() => f.setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? "Resume" : "Pause"} title={`${paused ? "Resume" : "Pause"} (Space)`}>
@@ -413,7 +416,9 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         <button type="button" className={`btn btn-quiet${showView ? " is-on" : ""}`} onClick={() => openOnly(showView ? null : "view")} aria-expanded={showView} aria-controls="gd-view">
           <SlidersHorizontal size={16} aria-hidden="true" /> Settings
         </button>
+        {c.god?.on && <button type="button" className={`btn btn-quiet${showGod ? " is-on" : ""}`} onClick={() => openOnly(showGod ? null : "god")} aria-expanded={showGod}><Zap size={16} aria-hidden="true" /> God</button>}
       </div>
+      {showGod && <GodPanel key={`${f.g.plays.length}`} g={f.g} ready={f.godReady} onSet={f.godSet} onClose={() => openOnly(null)} />}
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
         {f.solid ? (

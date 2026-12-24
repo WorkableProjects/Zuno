@@ -75,10 +75,10 @@ function headless(g: THREE.BufferGeometry, mesh: string, names: string[]): THREE
   }
   return out;
 }
-/** What stays of the old model: shirt, neck and head. */
+/** What stays of the old model: the neck, and the new head. */
 function onlyShirt(g: THREE.BufferGeometry): THREE.BufferGeometry | null {
   const [zone, p] = [g.getAttribute("zone"), g.getAttribute("position")];
-  const old = (v: number) => { const z = zone.getX(v); return (z >= Z.armL && z <= Z.sole) || z === ZONE.pants || (z === Z.skin && p.getY(v) < 1.38); };
+  const old = (v: number) => { const z = zone.getX(v); return (z >= Z.armL && z <= Z.sole) || z === ZONE.pants || z === ZONE.jersey || (z === Z.keep && p.getY(v) < 1.46) || (z === Z.skin && p.getY(v) < 1.38); };
   const keep: number[] = [];
   for (let v = 0; v < zone.count; v += 3) if (!(old(v) && old(v + 1) && old(v + 2))) keep.push(v, v + 1, v + 2);
   if (keep.length === zone.count) return g;

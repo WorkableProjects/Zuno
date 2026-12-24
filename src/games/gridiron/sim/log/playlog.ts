@@ -13,7 +13,7 @@ export interface PlayLogPlayer {
 /** Things a player can do on purpose. `clean` on the event is 1 when it worked. */
 export type MoveName =
   | "juke" | "spin" | "stiffarm" | "hurdle" | "truck" | "hesitate" | "dive" | "reach" | "slide" | "stepout"
-  | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "slip" | "gangtackle" | "tushpush" | "laststand" | "swim" | "rip" | "rushspin"
+  | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "slip" | "gangtackle" | "tushpush" | "vault" | "leap" | "pylon" | "coverup" | "lateral" | "batdown" | "jumproute" | "fallon" | "scoop" | "giveup" | "laststand" | "swim" | "rip" | "rushspin"
   | "onehand" | "jumpcut" | "pancakeblock" | "cutblock" | "bull" | "punchout" | "sidearm" | "jumpthrow" | "divethrow" | "pumpfake" | "scramble" | "extend" | "keep" | "give";
 /** The ways a pass can leave a hand. */
 export type ThrowHow = "pocket" | "pressure" | "run" | "sidearm" | "jump" | "dive";

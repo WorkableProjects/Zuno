@@ -162,8 +162,8 @@ vec3 jerseyPaint(vec3 p) {
   else if (k == 10) { float s = (y - 1.2) - 0.75 * p.x * sign(z + 0.001); c = mix(c, two, band(-0.055, 0.055, s) * (1.0 - sleeve)); c = mix(c, one, band(-0.04, 0.04, s) * (1.0 - sleeve)); }
   else if (k == 11) c = mix(c, two, step(0.5, fract((x > 0.21 ? x * 1.02 : p.x) * 13.5 + 0.25)));
   int s = uCut.z;
-  // The sleeve is a cap over the shoulder with a hem under it. u runs down it: 0.30 at the top of the cap, 0.38 at its foot, 0.39 on the hem.
-  float u = x > 0.377 ? 0.39 : 0.30 + (1.375 - y) * 0.5;
+  // u runs out along the sleeve: 0.30 where the cap of the pad begins, 0.39 on the hem.
+  float u = 0.30 + (x - 0.262) * 0.65;
   if (s == 1) c = mix(c, one, sleeve * (band(0.318, 0.333, u) + band(0.35, 0.365, u)));
   else if (s == 2) { c = mix(c, two, sleeve * band(0.334, 0.352, u)); c = mix(c, one, sleeve * (band(0.316, 0.33, u) + band(0.356, 0.37, u))); }
   else if (s == 3) { c = mix(c, two, sleeve * band(0.316, 0.374, u)); c = mix(c, one, sleeve * band(0.326, 0.364, u)); }

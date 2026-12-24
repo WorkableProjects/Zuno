@@ -4,7 +4,7 @@ import { BOWL } from "../gmWords";
 import { MIND, MIND_LIST, mindsOf } from "../gmPersona";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  applyEdits, become, DEV_TRAITS, FOCUSES, goalsOf, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
+  applyEdits, become, crowdOf, SCENARIOS, type BulkChange, type Crowd, type Scenario, DEV_TRAITS, FOCUSES, goalsOf, LIMITS, MARKETS, PERSONAS, RECORD_KEYS, schemesFor, scoreLocked, STAT_LABELS, TWO_POINT,
   type ContractSpec, type GodEdit, type Place, type PlayerPatch, type TradeHalf,
 } from "../gmGod";
 import { capSpace } from "../gmCareer";
@@ -28,9 +28,12 @@ import "./god.css";
 type Apply = (edit: GodEdit | GodEdit[]) => boolean;
 interface Part { c: Career; apply: Apply }
 
+/** What each edit was called, in step with `past`; and what has been taken back and can be done again. */
+const named = new WeakMap<Career, string[]>();
+const ahead = new WeakMap<Career, Array<{ career: Career; name: string }>>();
 /** Careers as they were before each edit, newest last. Kept with the career object, so leaving the screen does not lose them. */
 const past = new WeakMap<Career, Career[]>();
-const UNDO_MAX = 10;
+const UNDO_MAX = 20;
 
 // ---------------------------------------------------------------------------
 // Inputs. They hold what is being typed and hand it over on Enter or when focus leaves.
@@ -59,41 +62,60 @@ const Row = ({ children }: { children: ReactNode }) => <div className="gx-god-ro
 
 // ---------------------------------------------------------------------------
 
-const TABS = [["players", "Players"], ["teams", "Teams"], ["staff", "Staff"], ["money", "Money"], ["trades", "Trades"], ["league", "League"]] as const;
+const TABS = [["players", "Players"], ["many", "Many at once"], ["teams", "Teams"], ["staff", "Staff"], ["money", "Money"], ["trades", "Trades"], ["league", "League"]] as const;
 
 export function GodScreen({ player }: { player?: number }) {
   const { c, update } = useGm();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("players");
   const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
-  const history = past.get(c) ?? [];
+  const history = past.get(c) ?? [], names = named.get(c) ?? [], undone = ahead.get(c) ?? [];
+  const [log, setLog] = useState(false);
 
   const apply: Apply = (edit) => {
     const r = applyEdits(c, Array.isArray(edit) ? edit : [edit]);
     if (!r.ok) { setSaid({ text: r.reason, bad: true }); return false; }
     past.set(c, [...history, structuredClone(c)].slice(-UNDO_MAX));
+    named.set(c, [...names, r.message].slice(-UNDO_MAX));
+    ahead.delete(c);
     become(c, r.career);
     setSaid({ text: [r.message, ...r.notes].join(" "), bad: false });
     update();
     return true;
   };
-  const undo = () => {
-    const was = history[history.length - 1];
+  /** Back to how things were before edit `i`, taking everything after it along. */
+  const undo = (i = history.length - 1) => {
+    const was = history[i];
     if (!was) return;
-    past.set(c, history.slice(0, -1));
+    const steps = [...history.slice(i + 1), structuredClone(c)];
+    ahead.set(c, [...steps.map((career, k) => ({ career, name: names[i + k] ?? "" })), ...(ahead.get(c) ?? [])].slice(0, UNDO_MAX));
+    past.set(c, history.slice(0, i));
+    named.set(c, names.slice(0, i));
     become(c, was);
-    setSaid({ text: "Undone.", bad: false });
+    setSaid({ text: steps.length > 1 ? `${steps.length} changes undone.` : "Undone.", bad: false });
+    update();
+  };
+  const redo = () => {
+    const [next, ...rest] = ahead.get(c) ?? [];
+    if (!next) return;
+    past.set(c, [...history, structuredClone(c)].slice(-UNDO_MAX));
+    named.set(c, [...names, next.name].slice(-UNDO_MAX));
+    ahead.set(c, rest);
+    become(c, next.career);
+    setSaid({ text: `Done again: ${next.name}`, bad: false });
     update();
   };
 
   if (!c.god?.on) return <div className="gx-page"><Title>God Mode</Title><Empty>God Mode is off. Turn it on from Options.</Empty></div>;
   return (
     <div className="gx-page gx-god">
-      <Title note={<Btn small disabled={!history.length} onClick={undo}>Undo{history.length ? ` (${history.length})` : ""}</Btn>}>God Mode</Title>
+      <Title note={<><Btn small look="quiet" disabled={!history.length} aria-expanded={log} onClick={() => setLog(!log)}>Changes</Btn><Btn small disabled={!undone.length} onClick={redo}>Redo</Btn><Btn small disabled={!history.length} onClick={() => undo()}>Undo{history.length ? ` (${history.length})` : ""}</Btn></>}>God Mode</Title>
+      {log && history.length > 0 && <Slab title="Changes"><ul className="gx-god-rows">{names.map((n, i) => <li key={i}><span>{n}</span><Btn small look="quiet" onClick={() => undo(i)}>Go back to before this</Btn></li>).reverse()}</ul></Slab>}
       <div className="gx-god-top">
         <Choice label="What to edit" value={tab} options={TABS} onChange={(v) => { setTab(v); setSaid(null); }} />
         <p className={`gx-god-said${said?.bad ? " is-bad" : ""}`} role={said?.bad ? "alert" : "status"}>{said?.text ?? "Changes are kept as you leave each field."}</p>
       </div>
       {tab === "players" && <Players c={c} apply={apply} start={player} />}
+      {tab === "many" && <Many c={c} apply={apply} />}
       {tab === "teams" && <Teams c={c} apply={apply} />}
       {tab === "staff" && <Staff c={c} apply={apply} />}
       {tab === "money" && <Money c={c} apply={apply} />}
@@ -166,6 +188,8 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy: () => voi
   const p = c.players[id];
   const [ask, setAsk] = useState<"retire" | "delete" | null>(null);
   const [award, setAward] = useState("");
+  const [like, setLike] = useState<string | null>(null);
+  const alike = like && like.trim().length > 1 ? Object.values(c.players).filter((x) => x.id !== id && fullName(x).toLowerCase().includes(like.trim().toLowerCase())).sort((a, b) => ovr(b) - ovr(a)).slice(0, 6) : [];
   const set = (patch: PlayerPatch) => apply({ op: "player.set", id, patch });
   const prospect = c.prospects.find((x) => x.playerId === id);
   const at = prospect ? "draft" : p.teamId === null ? "fa" : `${p.teamId}${p.ps ? "ps" : ""}`;
@@ -179,6 +203,7 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy: () => voi
           <Num label="Set overall" value={ovr(p)} range={LIMITS.rating} onSet={(target) => apply({ op: "player.overall", id, target })} />
           <Btn small onClick={() => apply({ op: "player.max", id })}>Max him out</Btn>
           <Btn small onClick={copy}>Duplicate</Btn>
+          <Btn small onClick={() => setLike(like === null ? "" : null)}>Make him play like...</Btn>
           {!p.retired && <Btn small look="bad" onClick={() => setAsk("retire")}>Retire</Btn>}
           <Btn small look="bad" onClick={() => setAsk("delete")}>Delete</Btn>
         </Row>
@@ -195,6 +220,10 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy: () => voi
           <Text label="College" value={p.college} max={LIMITS.text} onSet={(college) => set({ college })} />
         </Grid>
       </Slab>
+      {like !== null && <Slab title={`${fullName(p)} plays like`}>
+        <Field label="Whose game"><input type="search" value={like} onChange={(e) => setLike(e.target.value)} placeholder="A player's name" /></Field>
+        <ul className="gx-god-list">{alike.map((x) => <li key={x.id}><button type="button" onClick={() => { if (apply({ op: "player.like", id, from: x.id })) setLike(null); }}><b>{fullName(x)}</b><span>{x.pos}{x.teamId !== null ? `, ${c.teams[x.teamId].abbr}` : ""}</span><strong>{ovr(x)}</strong></button></li>)}</ul>
+      </Slab>}
       {ask && (
         <Ask label={ask === "retire" ? "Retire player" : "Delete player"} bad yes={ask === "retire" ? "Retire" : "Delete"} onNo={() => setAsk(null)} onYes={() => { apply({ op: ask === "retire" ? "player.retire" : "player.delete", id }); setAsk(null); }}>
           <p>{ask === "retire" ? `${fullName(p)} leaves the league and keeps his history.` : `${fullName(p)} is taken out of the league. If records or old games name him, he is kept as retired.`} Undo brings him back.</p>
@@ -304,6 +333,53 @@ function StatsForm({ c, apply, id }: Part & { id: number }) {
       </Row>
       <Grid>{(Object.keys(STAT_LABELS) as Array<keyof StatLine>).map((k) => <Num key={`${year}-${k}`} label={STAT_LABELS[k]} value={stats[k]} range={[0, 9999]} onSet={(v) => set({ [k]: v })} />)}</Grid>
     </Slab>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Many at once
+
+const CHANGES: Array<[string, string, readonly [number, number] | null, number]> = [
+  ["add", "Raise or lower overall by", [-60, 60], 5], ["overall", "Set overall to", LIMITS.rating, 85], ["pot", "Raise or lower potential by", [-60, 60], 5], ["age", "Change age by", [-20, 20], -2],
+  ["growth", "Give upgrade points", [0, 999], 10], ["morale", "Set morale to", LIMITS.share, 100], ["pay", "Set pay to this % of what it is", [0, 500], 50], ["dev", "Set development to", null, 0], ["fresh", "Heal and rest them", null, 0], ["ability", "Give an ability", null, 0],
+];
+function Many({ c, apply }: Part) {
+  const [team, setTeam] = useState<string>(String(c.userTeam)), [group, setGroup] = useState<"all" | "offense" | "defense" | Pos>("all");
+  const [min, setMin] = useState(1), [max, setMax] = useState(999), [younger, setYounger] = useState(50);
+  const [kind, setKind] = useState("add"), [n, setN] = useState(5), [dev, setDev] = useState(DEV_TRAITS[1]), [club, setClub] = useState(c.userTeam), [sure, setSure] = useState<Scenario | null>(null);
+  const who: Crowd = { ...(team === "all" ? {} : { team: team === "fa" ? "fa" as const : Number(team) }), group, min, max, younger };
+  const list = crowdOf(c, who), top = list.map((p) => ({ p, o: ovr(p) })).sort((a, b) => b.o - a.o).slice(0, 6);
+  const skills = abilitiesFor(POSITIONS.includes(group as Pos) ? (group as Pos) : "QB", "ability"), [skill, setSkill] = useState(""), chosen = skills.some((a) => a.id === skill) ? skill : skills[0]?.id;
+  const [, , range] = CHANGES.find(([k]) => k === kind)!;
+  const change: BulkChange = kind === "dev" ? { dev } : kind === "fresh" ? { fresh: true } : kind === "ability" ? { ability: chosen } : { [kind]: n };
+  return (
+    <div className="gx-god-stack">
+      <Slab title="Change many players" aside={<strong>{list.length} player{list.length === 1 ? "" : "s"}</strong>}>
+        <Grid>
+          <Pick label="Who" value={team} options={[["all", "Every team"], ["fa", "Free agents"], ...teamOptions(c).map(([v, l]) => [String(v), l] as const)]} onSet={setTeam} />
+          <Pick label="Which of them" value={group} options={[["all", "Everyone"], ["offense", "Offense"], ["defense", "Defense"], ...same(POSITIONS)]} onSet={setGroup} />
+          <Num label="Overall from" value={min} range={LIMITS.rating} onSet={setMin} />
+          <Num label="Overall to" value={max} range={LIMITS.rating} onSet={setMax} />
+          <Num label="Oldest" value={younger} range={LIMITS.age} onSet={setYounger} />
+        </Grid>
+        {top.length > 0 && <p className="gx-dim">{top.map(({ p, o }) => `${fullName(p)} ${o}`).join(", ")}{list.length > top.length ? ` and ${list.length - top.length} more` : ""}</p>}
+        <Row>
+          <Pick label="Change" value={kind} options={CHANGES.map(([k, l]) => [k, l] as const)} onSet={(k) => { setKind(k); setN(CHANGES.find(([x]) => x === k)![3]); }} />
+          {range && <Num key={kind} label="Amount" value={n} range={range} onSet={setN} />}
+          {kind === "dev" && <Pick label="Development" value={dev} options={same(DEV_TRAITS)} onSet={setDev} />}
+          {kind === "ability" && <Pick label="Ability" value={chosen ?? ""} options={skills.map((a) => [a.id, a.name] as const)} onSet={setSkill} />}
+          <Btn small look="main" disabled={!list.length} onClick={() => apply({ op: "players.bulk", who, change })}>Change {list.length}</Btn>
+        </Row>
+        {kind === "ability" && !POSITIONS.includes(group as Pos) && <p className="gx-dim">Pick a position above to see its abilities.</p>}
+      </Slab>
+      <Slab title="Rewrite the league">
+        <ul className="gx-god-rows">{SCENARIOS.map(([id, name, text]) => (
+          <li key={id}><span><b>{name}</b><br />{text}</span>
+            {id === "super" && <Pick label="Team" value={club} options={teamOptions(c)} onSet={setClub} />}
+            <Btn small look={sure === id ? "main" : "quiet"} onClick={() => { if (sure !== id) { setSure(id); return; } setSure(null); apply({ op: "league.scenario", id, team: club }); }}>{sure === id ? "Yes, do it" : "Do it"}</Btn></li>
+        ))}</ul>
+      </Slab>
+    </div>
   );
 }
 

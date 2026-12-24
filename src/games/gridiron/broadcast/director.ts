@@ -367,6 +367,32 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   return item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000));
 }
 
+/** How often it has boiled over already: nobody fights on every play. */
+export interface Tempers { fights: number; rants: number; last: number }
+const HOT = /roughing|personal|unnecessary|facemask|horse/i;
+/**
+ * Whether somebody loses his temper after this play, and who. Rough fouls and big hits start fights, more so late in a close
+ * game. A flag that costs a coach a lot, or a ball given away, brings him down the sideline to an official.
+ */
+export function temperOf(r: PlayRecord, v: View, film: PlayScript | null, t: Tempers, close: boolean, key: number, roll: number, second: number): NewItem<OnAir> | null {
+  if (r.spec.special || key - t.last < 9) return null;
+  const o = r.spec.outcome, pen = o.penalty, edge = close ? 1.6 : 1;
+  const hit = film?.events.some((e) => e.kind === "move" && (e.move === "bighit" || e.move === "pancakeblock") && e.clean) ?? false;
+  if (t.fights < 2 && roll < ((pen && HOT.test(pen.name) ? 0.5 : hit ? 0.05 : 0.004) * edge)) {
+    const men = [...r.spec.offPlayers, ...r.spec.defPlayers], who = pen?.by !== undefined ? men.findIndex((m) => m.id === pen.by) : 1 + Math.floor(second * 5), man = men[Math.max(0, who)];
+    const scene: SceneCue = { key, kind: "scuffle", who: Math.max(0, who) }, side: 0 | 1 = who < 11 ? r.poss : r.poss ? 0 : 1;
+    const words = ["They have to be pulled apart.", "Both sides come running.", "The officials step in between them.", "That one kept going after the whistle."][Math.floor(second * 4)];
+    return item({ kind: "moment", lane: "moment", scene, side, title: "Tempers flare", who: v.teams[side].name, words, say: `${man.name} is in the middle of it. ${words}` }, Math.round(sceneLength(scene) * 1000));
+  }
+  const mad: 0 | 1 = pen ? (pen.on === "off" ? r.poss : r.poss ? 0 : 1) : r.poss, gave = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
+  if (t.rants < 3 && roll < ((pen && (pen.yards >= 10 || pen.autoFirst) ? 0.34 : gave ? 0.1 : 0) * edge)) {
+    const scene: SceneCue = { key, kind: "tirade", side: mad, color: v.teams[mad].colors[0] };
+    const words = pen ? [`He wants to know who saw ${pen.name.toLowerCase()}.`, "He has not stopped talking since the flag.", "He would like a word about that one."][Math.floor(second * 3)] : ["He thinks he was fouled before the ball came loose.", "He wanted a flag, and he is telling them so."][Math.floor(second * 2)];
+    return item({ kind: "moment", lane: "moment", scene, side: mad, title: `${v.teams[mad].name} head coach`, who: "Not happy", words, say: `The ${v.teams[mad].name} head coach is letting the official have it. ${words}` }, Math.round(sceneLength(scene) * 1000));
+  }
+  return null;
+}
+
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {
   const before = s.c.seasonStats[id];
   const now = v.stats[id];

@@ -219,7 +219,7 @@ export class Styles {
         case "throw": load = Math.max(load, bump(u, -0.42, -0.13, -0.05, 0.05)); follow = Math.max(follow, bump(u, -0.02, 0.2, 0.34, 0.85)); break;
         case "pumpfake": load = Math.max(load, 0.6 * bump(u, -0.1, 0.12, 0.2, 0.45)); break;
         case "catch": case "interception": case "recovery": case "handoff": still = Math.max(still, bump(u, -0.3, -0.05, 0.06, 0.3)); break;
-        case "dive": case "divecatch": case "divetackle": case "reach": dive = Math.max(dive, bump(u, -0.05, 0.15, 0.6, 1.1)); break;
+        case "dive": case "divecatch": case "divetackle": case "reach": case "pylon": case "fallon": dive = Math.max(dive, bump(u, -0.05, 0.15, 0.6, 1.1)); break;
         case "slide": slide = Math.max(slide, bump(u, 0, 0.25, 1, 1.5)); break;
         // The eyes go the other way first.
         case "juke": case "hesitate": look += 0.55 * bump(u, -0.32, -0.16, -0.05, 0.12) * (h.air > 0.5 ? 1 : -1); sink += 0.07 * bump(u, -0.2, 0, 0.08, 0.3); break;
