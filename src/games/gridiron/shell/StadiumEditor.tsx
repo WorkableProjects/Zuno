@@ -7,6 +7,7 @@ import type { Angle } from "../field3d/StadiumView";
 import type { Career, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { userTeam } from "../gmCareer";
+import { seatsAt } from "../gmOwner";
 import { useGm } from "../screens/ui";
 import { Btn, Slab, Title } from "./parts";
 import "./stadium.css";
@@ -71,7 +72,7 @@ export function StadiumDesigner({ c, t, onChange }: { c: Career; t: Team; onChan
       <Slab className="ar-side">
         <div className="ar-id">
           <label>Name<input type="text" maxLength={40} key={t.stadium} defaultValue={t.stadium} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t.stadium) onChange({ stadium: v }); else e.target.value = t.stadium; }} /></label>
-          <p><b>{capacityOf(shown, t.dome).toLocaleString("en-US")}</b> seats</p>
+          {t.id === c.userTeam && c.club ? <p><b>{seatsAt(c.club.built.seats).toLocaleString("en-US")}</b> seats <span>Add more in the owner's office</span></p> : <p><b>{capacityOf(shown, t.dome).toLocaleString("en-US")}</b> seats</p>}
         </div>
         <div className="ar-start">
           <label>Start from <select value="" onChange={(e) => from(e.target.value)}><option value="">a club's stadium</option>{c.teams.map((x) => <option key={x.id} value={x.id}>{x.city} {x.name}</option>)}</select></label>

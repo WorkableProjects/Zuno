@@ -8,7 +8,7 @@ import { COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, type Player } from "../gm
 import { growthOf, isHoldout, readyToGrow, spendAllGrowth, spendGrowth, wearOf } from "./living";
 import { Badges, wearTone } from "./PlayerLife";
 import { Bar, Btn, Choice, Delta, Empty, Field, Flag, Hurt, Person, PlayerName, Portrait, Rating, Ring, Roll, Scroller, Slab, Title, toneOf, useDeal, useShell } from "./parts";
-import { capBreakdown, cash, GROUP_LABEL, health, isStarter, morale, moodWatch, openTalks, plural, railItems } from "./selectors";
+import { capBreakdown, cash, GROUP_LABEL, health, isStarter, morale, moodWatch, openTalks, plural, railItems, thinnest } from "./selectors";
 import { sceneFor } from "./Scenes";
 import { useGm } from "../screens/ui";
 
@@ -171,6 +171,9 @@ export function Injuries() {
           <p className="gx-dim">Hits add up over a season and fade with rest. A conditioning week takes off more. Above 55 a game can turn wear into an injury.</p>
         </Slab>
       )}
+      <Slab title="Hardest to replace" aside={<span>Healthy starters and the next man up</span>}>
+        <ul className="gx-thin">{thinnest(c).map(({ p, next, drop }) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${ovr(p)} overall`} />{next ? <Person p={next} sub={`${next.pos}, ${ovr(next)} overall`} /> : <span className="gx-dim">Nobody behind him</span>}<b className={drop >= 12 ? "is-bad" : ""}>{next ? (drop > 0 ? `-${drop}` : "Even") : "None"}</b></li>)}</ul>
+      </Slab>
       {hurt.length > 0 && <p className="gx-dim">Injured reserve opens a roster spot and needs an injury of 4 weeks or more. Playing hurt lowers every rating and can make it worse.</p>}
     </div>
   );

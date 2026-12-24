@@ -52,9 +52,9 @@ export function Specialists({ start }: { start?: string }) {
                   const p = doing(t, j, c.players), yours = !!picked(t, j, c.players);
                   const hurt = !yours && t.specialists?.[j] !== undefined ? c.players[t.specialists[j]!] : undefined;
                   return (
-                    <button key={j} type="button" className="gx-job" aria-pressed={j === job} onClick={() => { setJob(j); setEveryone(false); }}>
-                      {p ? <Portrait player={p} size={64} plate /> : <span className="gx-job-none" />}
-                      <span className="gx-job-t"><b>{JOB_INFO[j].name}</b><span>{p ? fullName(p) : "Nobody"}</span><i>{hurt ? `Auto while ${hurt.last} is out` : yours ? "Your pick" : "Auto"}</i></span>
+                    <button key={j} type="button" className="gx-stjob" aria-pressed={j === job} onClick={() => { setJob(j); setEveryone(false); }}>
+                      {p ? <Portrait player={p} size={64} plate /> : <span className="gx-stjob-none" />}
+                      <span className="gx-stjob-t"><b>{JOB_INFO[j].name}</b><span>{p ? fullName(p) : "Nobody"}</span><i>{hurt ? `Auto while ${hurt.last} is out` : yours ? "Your pick" : "Auto"}</i></span>
                       {p && <Rating value={jobScore(p, j)} />}
                     </button>
                   );
@@ -72,7 +72,7 @@ export function Specialists({ start }: { start?: string }) {
                 <li key={p.id} data-flip={`j${p.id}`} className={p === now ? "is-on" : ""}>
                   <button type="button" aria-pressed={mine === p.id} disabled={!!p.injury && mine !== p.id} aria-label={`Make ${fullName(p)} the ${info.name.toLowerCase()}`} onClick={() => mine !== p.id && name(p.id)}>
                     <Portrait player={p} size={42} plate />
-                    <span className="gx-job-t"><b>{fullName(p)}</b><i>{p.pos}{COUNTS[job].map(([k, l]) => `, ${l} ${Math.round(p.attrs[k])}`).join("")}</i>{p.injury ? <Hurt p={p} /> : starts(p) && job !== "k" && job !== "p" && job !== "ls" ? <i>Also a starter</i> : null}</span>
+                    <span className="gx-stjob-t"><b>{fullName(p)}</b><i>{p.pos}{COUNTS[job].map(([k, l]) => `, ${l} ${Math.round(p.attrs[k])}`).join("")}</i>{p.injury ? <Hurt p={p} /> : starts(p) && job !== "k" && job !== "p" && job !== "ls" ? <i>Also a starter</i> : null}</span>
                     <Rating value={jobScore(p, job)} />
                   </button>
                 </li>

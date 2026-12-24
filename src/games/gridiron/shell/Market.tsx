@@ -7,7 +7,7 @@ import { fullName, ovr, POS_GROUP } from "../gmPlayers";
 import { gmUi } from "../gmUiSfx";
 import { rosterLimit } from "../gmTrade";
 import { POSITIONS } from "../gmTypes";
-import { Btn, Empty, Field, Flag, PlayerName, Portrait, Rating, Scroller, Slab, Title, useShell } from "./parts";
+import { Btn, Empty, Field, Flag, Person, PlayerName, Portrait, Rating, Scroller, Slab, Title, useShell } from "./parts";
 import { cash, isOffseason, stories, teamNeeds } from "./selectors";
 import { signUndrafted, undraftedWindow } from "../gmLiving";
 import { heightOf, heightText, weightOf } from "../gmPhysique";
@@ -35,6 +35,7 @@ export function Market({ start }: { start?: string }) {
   const full = active >= rosterLimit(c);
   const choose = (id: number) => { setSel(id); setMsg(""); if (window.innerWidth <= 1240) requestAnimationFrame(() => table.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" })); };
   const top = list.slice(0, 5);
+  const fixes = needs.flatMap((n) => { const x = all.filter((y) => POS_GROUP[y.pos] === n).sort((a, b) => Number(askingSalary(c, b) <= space) - Number(askingSalary(c, a) <= space) || ovr(b) - ovr(a))[0]; return x ? [{ n, p: x }] : []; });
   return (
     <div className="gx-page">
       <Title note={<span className="gx-home-r"><b className={space < 0 ? "is-bad" : ""}>{cash(space)}</b><i>Cap space</i><b>{active}/{rosterLimit(c)}</b><i>Active</i></span>}>Free agency</Title>
@@ -72,7 +73,10 @@ export function Market({ start }: { start?: string }) {
                 <Talks key={p.id} playerId={p.id} onResult={(m, signed) => { setMsg(m); if (signed) setSel(null); }} />
                 {p.yrs <= 3 && !refusesTeam(c, p.id) && <Btn onClick={() => { const m = signToPs(c, p.id); setMsg(m); update(m); }}>Sign to practice squad</Btn>}
               </>
-            ) : <Empty>Pick a player to make an offer. Players weigh money, guarantees, your record and whether they will start.</Empty>}
+            ) : <>
+              <p className="gx-dim">Pick a player to make an offer. Players weigh money, guarantees, your record and whether they will start.</p>
+              {fixes.length > 0 && <><h3 className="gx-h3">Best fit for your needs</h3><ul className="gx-prac is-one">{fixes.map(({ n, p: x }) => <li key={n}><Person p={x} sub={`${x.pos}, ${ovr(x)} overall, asks ${cash(askingSalary(c, x))}`} onOpen={() => choose(x.id)} /><b>{n}</b><span className="gx-dim">need</span></li>)}</ul></>}
+            </>}
             {msg && <p className="gx-note" role="status">{msg}</p>}
           </Slab>
           {gone.length > 0 && isOffseason(c) && <Slab title="Off the board"><ul className="gx-lines">{gone.map((s) => <li key={s.id}>{s.title}</li>)}</ul></Slab>}

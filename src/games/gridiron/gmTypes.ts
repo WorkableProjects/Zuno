@@ -239,6 +239,8 @@ export interface GameResult {
   ot: boolean;
   team: [TeamGameStats, TeamGameStats];
   players: Record<number, StatLine>;
+  /** The best man on offense and on defense, kept for every game when the full lines are not. */
+  stars?: Array<{ id: number; line: StatLine }>;
   highlights: PlaySpec[];
   injuries: Array<{ playerId: number; name: string; weeks: number }>;
   weather: Weather;

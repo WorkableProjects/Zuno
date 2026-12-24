@@ -25,7 +25,7 @@ import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
-import { dayAt, dayOf } from "../gmSky";
+import { dayAt, dayOf, skyNews } from "../gmSky";
 import { hourOf, kickoffAt, partOf, sunAt } from "../gmSun";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
@@ -135,6 +135,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [reel, setReel] = useState<{ film: Film | null; of: PlayRecord | null }>({ film: null, of: null });
   const [cheer, setCheer] = useState<{ key: number; level: number } | undefined>();
   const [news, setNews] = useState<(News & { key: number }) | undefined>();
+  /** The last thing said about the weather. */
+  const skySaid = useRef("");
   /** Injuries the benches have already seen. */
   const hurt = useRef(g.injuries.length);
 
@@ -732,7 +734,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const r = recRef.current;
     if (r) {
       const res = resultOf(r);
-      setCaption(r.text);
+      // The sky is part of the story when it turns: said once, after a play, on the line under the picture.
+      const turned = g.weather === "Dome" ? null : skyNews(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60);
+      setCaption(turned && turned !== skySaid.current ? `${r.text} ${turned}.` : r.text);
+      if (turned) skySaid.current = turned;
       setLast(res);
       // What the film cannot show the benches: a flag, or a man who stays down.
       const flag = r.spec.outcome.penalty;

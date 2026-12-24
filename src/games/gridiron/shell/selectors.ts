@@ -1,12 +1,16 @@
 /** Read-only views of the career for the menus. Nothing here changes the career or makes anything up. */
 import {
   lastWeek, rosterLimit, askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, PHASE_LABEL, playoffSeedMap, pressTopic, PRESS_CHOICES, rosterCounts,
-  severityOf, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
+  gameSeed, severityOf, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
 } from "../gmCareer";
 import { staffOwns } from "../gmAuto";
 import { currentPick, pickLabel, SCOUT_COST, teamNeeds } from "../gmDraft";
 import { computeStandings, CONF_NAMES, DIV_NAMES, divisionOrder, recordText, SLOT_STARTERS, starters, teamPlayers, teamRating } from "../gmLeague";
+import { pickWeather } from "../gmEngine";
 import { capHit, fullName, ovr, POS_GROUP } from "../gmPlayers";
+import { validateRules } from "../gmRules";
+import { dayNote, dayOf } from "../gmSky";
+import { clockWords, kickoffAt } from "../gmSun";
 import { analyzeTrade } from "../gmTrade";
 import { refusesTeam } from "../gmNegotiate";
 import type { Career, DepthSlot, InboxItem, Player, Pos, ScheduledGame, Standing, Team, TradeOffer } from "../gmTypes";
@@ -339,6 +343,25 @@ export function isStarter(c: Career, p: Player): boolean {
   for (const k in d) if ((d[k as DepthSlot] ?? []).slice(0, SLOT_STARTERS[k as DepthSlot]).includes(p.id)) return true;
   return false;
 }
+/** When a game starts and what the sky will do: the same day the game itself is played on. */
+export function forecast(c: Career, g: ScheduledGame): { time: string; sky: string; note: string | null } {
+  const seed = gameSeed(c, g), home = c.teams[g.home], mode = validateRules(c.rules).weatherMode;
+  const sky = g.result?.weather ?? (mode === "dome" ? "Dome" : mode === "dynamic" ? pickWeather(home, seed, g.week) : mode === "clear" ? "Clear" : mode === "rain" ? "Rain" : mode === "snow" ? "Snow" : "Wind");
+  const day = dayOf(sky, seed, g.week);
+  return { time: clockWords(kickoffAt(seed, g.week, g.round).hour), sky: day.label, note: dayNote(day) };
+}
+/** The starters you could least afford to lose: how far it is down to the next man at his position. */
+export const thinnest = (c: Career, n = 6) => gaps(c).sort((a, b) => b.drop - a.drop || ovr(b.p) - ovr(a.p)).slice(0, n);
+/** The jobs nearest to changing hands. */
+export const tightest = (c: Career, n = 8) => gaps(c).filter((x) => x.next).sort((a, b) => a.drop - b.drop || ovr(b.p) - ovr(a.p)).slice(0, n);
+function gaps(c: Career): Array<{ p: Player; next: Player | null; drop: number }> {
+  const squad = teamPlayers(c.userTeam, c.players).filter((p) => !p.injury), first = squad.filter((p) => isStarter(c, p) && !["K", "P", "LS"].includes(p.pos)), rest = squad.filter((p) => !isStarter(c, p));
+  return first.map((p) => {
+    const next = rest.filter((x) => x.pos === p.pos).sort((a, b) => ovr(b) - ovr(a))[0] ?? null;
+    return { p, next, drop: next ? ovr(p) - ovr(next) : 99 };
+  });
+}
+
 export function slotOf(c: Career, p: Player): DepthSlot | null {
   if (p.teamId === null) return null;
   const d = c.teams[p.teamId].depth;

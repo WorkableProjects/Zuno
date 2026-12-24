@@ -387,10 +387,13 @@ function maybeTradeOffer(c: Career) {
     const pv = playerTradeValue(p);
     if (pv < want * 0.8) { get.players.push(p.id); v += pv; break; }
   }
-  for (const pk of theirPicks.reverse()) {
-    if (v >= want * 0.95) break;
+  // A handful of picks that add up, not a bag of late ones: the biggest that still fits, three at most.
+  for (const pk of theirPicks) {
+    if (v >= want * 0.92 || get.picks.length >= 3) break;
+    const pv = pickValue(c, pk);
+    if (v + pv > want * 1.12) continue;
     get.picks.push(pickKey(pk));
-    v += pickValue(c, pk);
+    v += pv;
   }
   if (v < want * 0.85) return;
   const offer: TradeOffer = { id: c.nextId++, fromTeam: from.id, give: { players: [target.id], picks: [] }, get };
@@ -469,12 +472,22 @@ export function userGame(c: Career): ScheduledGame | null {
   return gamesThisWeek(c).find((g) => g.home === c.userTeam || g.away === c.userTeam) ?? null;
 }
 
+const FOCUS_GROUPS: Record<string, string[]> = { Offense: ["QB", "RB", "WR", "OL"], Defense: ["DL", "LB", "DB"], Balanced: ["QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"], Rookies: [], Conditioning: [] };
+/** How likely one of your players is to get better in this week's practice, 0 to 1. Someone at his ceiling still takes part and gains nothing. */
+export function practiceChance(c: Career, p: Player): number {
+  const { focus, intensity } = c.training;
+  const inFocus = focus === "Rookies" ? p.yrs <= 1 : focus === "Conditioning" ? false : FOCUS_GROUPS[focus].includes(POS_GROUP[p.pos]);
+  return inFocus ? 0.12 * trainingLift(c) * (intensity === "Hard" ? 1.6 : intensity === "Light" ? 0.5 : 1) * (0.5 + p.work / 100) * (focus === "Balanced" ? 0.6 : 1) : 0;
+}
+
 export const gameSeed = (c: Career, g: ScheduledGame) => hashSeed(c.seed, c.year, g.id);
 
 /** Applies a finished game: stats, injuries, fatigue, morale. */
 export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   const userInvolved = g.home === c.userTeam || g.away === c.userTeam;
   // Keep saves small: full highlights only for your games, player lines for those and the playoffs.
+  const topOf = (pos: readonly string[]) => Object.entries(result.players).map(([id, line]) => ({ id: Number(id), line })).filter((x) => pos.includes(c.players[x.id]?.pos)).sort((a, b) => statScore(c.players[b.id], b.line) - statScore(c.players[a.id], a.line))[0];
+  result.stars = [topOf(["QB", "RB", "FB", "WR", "TE"]), topOf(["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"])].filter((x) => !!x).map((x) => ({ id: x.id, line: { ...x.line } }));
   g.result = userInvolved ? result : { ...result, highlights: result.highlights.slice(-3), players: g.round ? result.players : {}, log: result.log.slice(-12) };
   for (const k in result.players) {
     const id = Number(k);
@@ -606,12 +619,10 @@ function endOfWeek(c: Career) {
   weeklyProgression(c, r);
   // Training for your team.
   const tr = c.training;
-  const focusGroups: Record<string, string[]> = { Offense: ["QB", "RB", "WR", "OL"], Defense: ["DL", "LB", "DB"], Balanced: ["QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"], Rookies: [], Conditioning: [] };
-  const mult = tr.intensity === "Hard" ? 1.6 : tr.intensity === "Light" ? 0.5 : 1;
   for (const p of teamPlayers(c.userTeam, c.players, true)) {
     if (p.injury) continue;
-    const inFocus = tr.focus === "Rookies" ? p.yrs <= 1 : tr.focus === "Conditioning" ? false : focusGroups[tr.focus].includes(POS_GROUP[p.pos]);
-    if (inFocus && r() < 0.12 * trainingLift(c) * mult * (0.5 + p.work / 100) * (tr.focus === "Balanced" ? 0.6 : 1) && ovr(p) < p.pot) bumpAttrs(p, 1, r);
+    const chance = practiceChance(c, p);
+    if (chance > 0 && r() < chance && ovr(p) < p.pot) bumpAttrs(p, 1, r);
     if (tr.focus === "Conditioning") p.fatigue = 0;
     if (tr.intensity === "Hard" && r() < 0.004 * (0.5 + p.injProne / 60)) {
       const weeks = 1 + Math.floor(r() * 3);
@@ -728,30 +739,27 @@ function nextPlayoffRound(c: Career): string {
 // ---------------------------------------------------------------------------
 // Season end, awards, history
 
-function statScore(p: Player, s: StatLine): number {
+export function statScore(p: Player, s: StatLine): number {
   return s.pYds / 25 + s.pTd * 4 - s.pInt * 2 + s.rYds / 10 + s.rTd * 6 + s.recYds / 10 + s.recTd * 6 + s.sck * 5 + s.dInt * 6 + s.tkl * 0.8 + s.ff * 3 + s.pd * 1.5 + s.defTd * 6 + s.fgm * 1.5 + ovr(p) * 0.6;
 }
 
+/** Everybody still in the race for each trophy, best first, by the same sums that hand it out at the end. */
+export function awardRace(c: Career): { MVP: Player[]; OPOY: Player[]; DPOY: Player[]; ROTY: Player[] } {
+  const st = computeStandings(c.teams, c.schedule);
+  const players = Object.values(c.players).filter((p) => p.teamId !== null && c.seasonStats[p.id]);
+  const order = (filter: (p: Player) => boolean, score: (p: Player, s: StatLine) => number = statScore) =>
+    players.filter(filter).map((p) => ({ p, v: score(p, c.seasonStats[p.id]) + pct(st[p.teamId!].w, st[p.teamId!].l, st[p.teamId!].t) * 30 })).sort((a, b) => b.v - a.v).map((x) => x.p);
+  const MVP = order((p) => p.pos === "QB" || p.pos === "RB", (p, s) => statScore(p, s) + (p.pos === "QB" ? passerRating(s) * 0.6 : 0));
+  return {
+    MVP, OPOY: order((p) => ["QB", "RB", "WR", "TE"].includes(p.pos) && p !== MVP[0]),
+    DPOY: order((p) => ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"].includes(p.pos)), ROTY: order((p) => p.yrs === 0),
+  };
+}
 function endSeason(c: Career, champ: number, runnerUp: number) {
   const st = computeStandings(c.teams, c.schedule);
   const players = Object.values(c.players).filter((p) => p.teamId !== null && c.seasonStats[p.id]);
-  const best = (filter: (p: Player) => boolean, score: (p: Player, s: StatLine) => number = statScore) => {
-    let top: Player | null = null;
-    let v = -1e9;
-    for (const p of players) {
-      if (!filter(p)) continue;
-      const winBonus = pct(st[p.teamId!].w, st[p.teamId!].l, st[p.teamId!].t) * 30;
-      const x = score(p, c.seasonStats[p.id]) + winBonus;
-      if (x > v) { v = x; top = p; }
-    }
-    return top;
-  };
-  const offense = (p: Player) => ["QB", "RB", "WR", "TE"].includes(p.pos);
-  const defense = (p: Player) => ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"].includes(p.pos);
-  const mvp = best((p) => p.pos === "QB" || p.pos === "RB", (p, s) => statScore(p, s) + (p.pos === "QB" ? passerRating(s) * 0.6 : 0));
-  const opoy = best((p) => offense(p) && p !== mvp);
-  const dpoy = best(defense);
-  const roty = best((p) => p.yrs === 0);
+  const race = awardRace(c);
+  const [mvp, opoy, dpoy, roty] = [race.MVP[0] ?? null, race.OPOY[0] ?? null, race.DPOY[0] ?? null, race.ROTY[0] ?? null];
   const improvement = (id: number) => {
     const prev = c.history[c.history.length - 1]?.standings.find((x) => x.teamId === id);
     return st[id].w - (prev ? prev.w : 8);

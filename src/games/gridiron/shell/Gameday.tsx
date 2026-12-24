@@ -12,6 +12,8 @@ import {
   advanceLabel, cash, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, PHASE_HELP, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
 } from "./selectors";
 import { teamVars } from "./theme";
+import { powerRankings, starsOf } from "./races";
+import { forecast } from "./selectors";
 import { clubOf } from "../gmOwner";
 import { campOf } from "../gmCamp";
 import { radioShow, type Line } from "../gmRadio";
@@ -160,6 +162,7 @@ export function Matchup({ g, why }: { g: ScheduledGame; /** Said in place of wha
       <div className="gx-mu-name"><span>{t.city}</span><b style={{ "--n": t.name.length } as CSSProperties}>{t.name}</b><em>{recordOf(c, t.id)}{table(c)[t.id].streak ? `, ${table(c)[t.id].streak > 0 ? `won ${table(c)[t.id].streak}` : `lost ${-table(c)[t.id].streak}`}` : ""}</em></div>
     </div>
   );
+  const air = forecast(c, g);
   const chip = (label: string, a: number, b: number, i: number) => (
     <div className="gx-vs-row" key={label}><CountUp className={a > b ? "is-up" : ""} value={a} delay={i * 90} /><span>{label}</span><CountUp className={b > a ? "is-up" : ""} value={b} delay={i * 90} /></div>
   );
@@ -173,6 +176,7 @@ export function Matchup({ g, why }: { g: ScheduledGame; /** Said in place of wha
           <div className="gx-mu-score"><CountUp value={g.result.score[1]} className={g.result.score[1] >= g.result.score[0] ? "is-up" : ""} /><span>{g.result.ot ? "Final, OT" : "Final"}</span><CountUp value={g.result.score[0]} className={g.result.score[0] >= g.result.score[1] ? "is-up" : ""} /></div>
         ) : <div className="gx-vs">{chip("Ovr", ra.ovr, rh.ovr, 0)}{chip("Off", ra.off, rh.off, 1)}{chip("Def", ra.def, rh.def, 2)}</div>}
         <p className="gx-dim">{g.neutral ? "Neutral field" : `${home.stadium}${home.dome ? ", indoors" : ""}`}</p>
+        <p className="gx-mu-sky"><b>{air.time}</b>{home.dome ? "" : air.sky}</p>
       </div>
       {side(home, true)}
       <div className="gx-why">
@@ -323,6 +327,8 @@ export function WeekRecap() {
   const close = done.slice().sort((a, b) => Math.abs(a.result!.score[0] - a.result!.score[1]) - Math.abs(b.result!.score[0] - b.result!.score[1]))[0];
   const hurt = mine?.result?.injuries.filter((i) => c.players[i.playerId]) ?? [];
   const d = divisionPlace(c);
+  const stars = useMemo(() => starsOf(c, done), [c.year, c.week, done.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ranks = useMemo(() => powerRankings(c), [c.year, c.week, done.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // Written once for a set of results, so the show does not restart when something else on the page changes.
   const show = useMemo(() => radioShow(c, games), [c.year, c.week, done.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!done.length) return (
@@ -341,6 +347,13 @@ export function WeekRecap() {
           </button>
         );
       })()}
+      {week.round === undefined && <div className="gx-wk">
+        {([["Offensive player of the week", stars.offense], ["Defensive player of the week", stars.defense]] as const).map(([name, x]) => x && x.p.teamId !== null && (
+          <section key={name} className="gx-wk-star" data-deal style={teamVars(c.teams[x.p.teamId])}><Portrait player={x.p} size={168} /><div><h2>{name}</h2><PlayerName p={x.p} /><span>{x.p.pos}, {c.teams[x.p.teamId].name}</span><p>{x.line}</p></div></section>))}
+        <section className="gx-slab gx-wk-power" data-deal><h2>Power rankings</h2>
+          <ol>{[...ranks.slice(0, 8), ...(ranks.findIndex((r) => r.id === c.userTeam) > 7 ? [ranks.find((r) => r.id === c.userTeam)!] : [])].map((r) => <li key={r.id} className={r.id === c.userTeam ? "is-you" : ""}><b>{ranks.indexOf(r) + 1}</b><i className={r.up ? (r.up > 0 ? "is-up" : "is-down") : ""}>{r.up === null || r.up === 0 ? <span className="sr-only">Same place</span> : <><span aria-hidden="true">{r.up > 0 ? "▲" : "▼"}</span>{Math.abs(r.up)}<span className="sr-only"> {r.up > 0 ? "up" : "down"}</span></>}</i><Mark team={c.teams[r.id]} size={28} /><strong>{c.teams[r.id].name}</strong><em>{r.record}</em><span>{r.why}</span></li>)}</ol>
+        </section>
+      </div>}
       <Radio lines={show} />
       <div className={`gx-wr-grid${mvp ? "" : " is-short"}`}>
         {mvp && <section className="gx-slab gx-wr-star" data-deal style={mvp.teamId !== null ? teamVars(c.teams[mvp.teamId]) : undefined}><h2>Player of the game</h2><Portrait player={mvp} size={190} /><p><PlayerName p={mvp} /><span>{mvp.pos}, {ovr(mvp)} overall</span></p></section>}
