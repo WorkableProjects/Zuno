@@ -45,7 +45,9 @@ describe("builds", () => {
     const arm = [180, 215, 260, 320].map((w) => at(73, w, 0.4, 1.343, 0.08)[2]);
     const thigh = [180, 215, 260, 320].map((w) => at(73, w, 0.2, 0.65, 0)[0]);
     for (const row of [belly, arm, thigh]) for (let i = 1; i < 4; i++) expect(row[i]).toBeGreaterThan(row[i - 1] * 1.05);
-    expect(belly[3] / belly[0]).toBeGreaterThan(2);
+    // Broad, and deep in the middle, but not a ball.
+    expect(belly[3] / belly[0]).toBeGreaterThan(1.8);
+    expect(belly[3] / belly[0]).toBeLessThan(2.05);
   });
   it("has no seams: a small step on the body is a small step on the man", () => {
     for (const w of [170, 230, 350]) for (let y = 0.02; y < 1.5; y += 0.01) for (const x of [0.05, 0.12, 0.2, 0.28]) {
