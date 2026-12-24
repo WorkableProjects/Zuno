@@ -109,6 +109,8 @@ describe("the throwing hand", () => {
       for (let t = one.snap + 0.45; t < to - 0.6; t += 0.05) {
         const f = Math.round(t * one.log.hz);
         if (one.log.holder[f] !== 0) continue;
+        // A pump fake is one-handed by design, until the ball is back.
+        if (one.log.events.some((e) => e.kind === "move" && e.move === "pumpfake" && t > e.t - 0.05 && t < e.t + 0.62)) continue;
         const d = one.log.data.slice(f * SIZE, f * SIZE + MAN);
         s.apply(d, 0, t, true);
         // Which side of his breastbone the ball is on: his own left is where the left shoulder is.
@@ -118,7 +120,7 @@ describe("the throwing hand", () => {
         apart = Math.max(apart, Math.hypot(d[P.foreL * 7] - s.shift.at[0], d[P.foreL * 7 + 1] - s.shift.at[1], d[P.foreL * 7 + 2] - s.shift.at[2]), Math.hypot(d[P.foreR * 7] - s.shift.at[0], d[P.foreR * 7 + 1] - s.shift.at[1], d[P.foreR * 7 + 2] - s.shift.at[2]));
         n++;
       }
-      expect(n).toBeGreaterThan(1);
+      expect(n).toBeGreaterThan(12);
       return { x: sum / n, apart };
     };
     const [r, l] = [side(false), side(true)];
