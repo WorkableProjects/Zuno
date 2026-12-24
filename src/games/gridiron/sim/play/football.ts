@@ -1552,6 +1552,7 @@ export class Football extends Stage {
   /** Which side he has left the pocket on, still looking to throw. 0 while he is in it. */
   protected outside: -1 | 0 | 1 = 0;
   protected outAt = -1;
+  private itch: boolean | null = null;
   protected drilled = new Set<number>();
   protected pump: { at: number; who: number; sold: boolean } | null = null;
   /** When he next thinks about showing one. */
@@ -1722,18 +1723,19 @@ export class Football extends Stage {
     if (this.cockAt >= 0) return this.passing(i, me);
 
     // Is there somewhere to go? A set quarterback asks only once the rush or the clock makes him.
-    const late = this.since - this.inp.plan.timing - 1.1 + 0.6 * legs;
-    // Nobody has to stay in there: a man who can move starts looking for grass while the rush is still a step or two away.
-    const uneasy = heat.gap < 2.5 + 1.5 * legs && legs > 0.35;
+    const late = this.since - this.inp.plan.timing - 1.1;
+    // Nobody has to stay in there: on some plays a man who can move looks for grass while the rush is still a step or two away.
+    this.itch ??= this.rand() < 0.8 * legs * legs;
+    const uneasy = this.itch && heat.gap < 3.7;
     const right = FIELD_W - me.com[2];
     if (this.inp.plan.kind !== "screen" && !this.inp.plan.trick && this.since > 1.1 && (hot || uneasy || this.outside || late > 0 || this.orders.run === "go")) {
       const lane = this.laneNow(me);
       const men = this.around22(me, 9);
       const clear = (s: 1 | -1) => Math.min(s > 0 ? right : me.com[2], ...men.filter((m) => m.x < 3.5 && m.z * s > -0.4 && !m.held).map((m) => Math.max(0, m.z * s)));
       const side: 1 | -1 = roll ?? (clear(1) + (this.q(i, "awr") > 0.3 ? 1.2 : 0) >= clear(-1) ? 1 : -1);
-      const what = escape({ lane, behind: this.losX - me.com[0], toMarker: this.losX + this.inp.toGo * YARD - me.com[0], down: this.inp.game?.down ?? 1, gap: heat.gap, late: this.outside ? late + 0.6 : late, legs, awr, outside: clear(side), orders: this.orders });
+      const what = escape({ restless: this.itch, lane, behind: this.losX - me.com[0], toMarker: this.losX + this.inp.toGo * YARD - me.com[0], down: this.inp.game?.down ?? 1, gap: heat.gap, late: this.outside ? late + 0.6 : late, legs, awr, outside: clear(side), orders: this.orders });
       if (what === "run" && this.rand() < (this.outside ? 0.3 : 0.12 + 0.3 * legs)) return this.takeOff(i, me);
-      if (what === "extend" && !this.outside && this.rand() < 0.1 + 0.5 * legs) {
+      if (what === "extend" && !this.outside && this.rand() < 0.1 + 0.35 * legs) {
         this.outside = side;
         this.outAt = this.t;
         this.facts.extended = true;
