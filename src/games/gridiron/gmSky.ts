@@ -54,6 +54,59 @@ export function dayOf(sky: Weather, seed: number, week: number): Day {
   }
 }
 
+/** A slow, smooth wander between 0 and 1. The same for the same game on every machine. */
+function drift(seed: number, tag: string, at: number): number {
+  const i = Math.floor(at), u = at - i, a = hashSeed(seed, tag, i) / 4294967296, b = hashSeed(seed, tag, i + 1) / 4294967296;
+  return a + (b - a) * u * u * (3 - 2 * u);
+}
+const hill = (x: number) => (x <= 0 || x >= 1 ? 0 : 16 * x * x * (1 - x) * (1 - x));
+/** Some fair days turn: a shower comes over. From which minute of football, for how long, and how hard. */
+export function showerOf(d: Pick<Day, "kind">, seed: number, week: number): { from: number; long: number; fall: number } | null {
+  if (d.kind !== "sunny" && d.kind !== "cloudy") return null;
+  const r = hashSeed(seed, "shower", week) / 4294967296;
+  return r < (d.kind === "cloudy" ? 0.26 : 0.07) ? { from: 8 + 30 * (hashSeed(seed, "shower at") / 4294967296), long: 14 + 12 * (hashSeed(seed, "shower long") / 4294967296), fall: 0.3 + 0.35 * (hashSeed(seed, "shower hard") / 4294967296) } : null;
+}
+/** The same day after so many minutes of football. Clouds come and go, rain has its lulls, fog lifts, and the wind rises and drops. */
+export function dayAt(d: Day, seed: number, week: number, minutes: number): Day {
+  if (d.kind === "dome") return d;
+  const slow = drift(seed, "slow sky", minutes / 13 + week), quick = drift(seed, "quick sky", minutes / 5), w = slow * 0.7 + quick * 0.3;
+  const out: Day = { ...d, gust: clamp(d.gust * (0.55 + 0.9 * quick), 0, 1) };
+  if (d.fall > 0) {
+    // It never quite stops in a downpour. Drizzle and flurries do.
+    const least = d.kind === "downpour" || d.kind === "blizzard" || d.kind === "storm" ? 0.5 : 0;
+    out.fall = clamp(d.fall * Math.max(least, (w - 0.16) * 1.75), 0, 1);
+    out.cloud = clamp(d.cloud - (1 - w) * 0.18, 0.55, 1);
+    out.fog = clamp(d.fog * (0.45 + 0.8 * w), 0, 1);
+    out.thunder = d.thunder && out.fall > 0.4;
+  } else if (d.kind === "fog") {
+    out.fog = clamp(d.fog * (1 - (minutes / 60) * 0.75) * (0.85 + 0.3 * w), 0, 1);
+    out.cloud = clamp(d.cloud - (minutes / 60) * 0.35, 0.3, 1);
+  } else {
+    out.cloud = clamp(d.cloud + (w - 0.5) * (d.kind === "cloudy" ? 0.45 : 0.62), 0.02, 0.95);
+    const s = showerOf(d, seed, week);
+    if (s) {
+      const x = (minutes - s.from) / s.long;
+      // The sky closes before the first drop and opens after the last one.
+      out.cloud = Math.max(out.cloud, 0.95 * hill((minutes - s.from + s.long * 0.35) / (s.long * 1.7)) ** 0.5);
+      out.fall = s.fall * hill(x);
+      const soaked = clamp(x, 0, 1) * s.fall * 0.95;
+      out.wet = clamp(soaked - Math.max(0, minutes - s.from - s.long) / 60, 0, 1);
+    }
+  }
+  return out;
+}
+/** What the sky is doing now that it wasn't a little while ago, in a few words, or null. */
+export function skyNews(d: Day, seed: number, week: number, minutes: number, before = 4): string | null {
+  const [now, was] = [dayAt(d, seed, week, minutes), dayAt(d, seed, week, Math.max(0, minutes - before))];
+  const white = d.kind === "snow" || d.kind === "flurries" || d.kind === "blizzard", it = white ? "snow" : "rain";
+  if (now.fall > 0.06 && was.fall <= 0.06) return `The ${it} is ${minutes > before && !d.fall ? "moving in" : "back"}`;
+  if (now.fall <= 0.04 && was.fall > 0.04) return `The ${it} has stopped`;
+  if (now.fall > was.fall + 0.28) return `The ${it} is getting heavier`;
+  if (d.kind === "fog" && now.fog < 0.35 && was.fog >= 0.35) return "The fog is lifting";
+  if (!d.fall && now.cloud < 0.3 && was.cloud > 0.55) return "The clouds are breaking up";
+  return null;
+}
+
 /** Rain keeps soaking the grass and snow keeps covering it. `minutes` is game time played. */
 export function buildUp(d: Pick<Day, "fall" | "wet" | "snow" | "kind">, minutes: number): { wet: number; snow: number } {
   const white = d.kind === "flurries" || d.kind === "snow" || d.kind === "blizzard";

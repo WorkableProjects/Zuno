@@ -174,12 +174,12 @@ export class Contacts {
 
 /** The stands as the sun sees them: walls nobody can see that shade the grass and everybody on it. */
 export const standsAt = (long: number, wide: number, high: number) => ({ z: wide + 13, high, x: long + 14, tall: high * 0.86 });
-export function sunWalls(long: number, wide: number, high: number): THREE.Group {
+export function sunWalls(long: number, wide: number, high: number, sx = 1, sz = 1): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
   const wall = (w: number, h: number, x: number, y: number, z: number, turn: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = turn; m.castShadow = true; m.frustumCulled = false; g.add(m); };
-  // The near side and the right end, all the way round the corner between them.
-  wall(long + 60, high, long * 0.5, high / 2, wide + 13, 0);
-  wall(wide + 26, high * 0.86, long + 14, high * 0.43, wide * 0.5, Math.PI / 2);
+  // The side and the end the sun is behind, all the way round the corner between them.
+  wall(long + 60, high, long * 0.5, high / 2, sz > 0 ? wide + 13 : -13, 0);
+  wall(wide + 26, high * 0.86, sx > 0 ? long + 14 : -14, high * 0.43, wide * 0.5, Math.PI / 2);
   return g;
 }

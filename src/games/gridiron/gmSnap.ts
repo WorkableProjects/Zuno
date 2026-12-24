@@ -6,7 +6,7 @@ import { hashSeed } from "./gmRandom";
 import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
 import { caughtOn, familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
-import { buildUp, dayOf, gustAt } from "./gmSky";
+import { dayAt, buildUp, dayOf, gustAt } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
 import type { GameState, PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
@@ -34,8 +34,8 @@ export function airOf(sky: Sky, seed: number, week: number, minutes = 0): Condit
   const d = Math.floor(((c.wind.deg % 360) / 360) * 8);
   const h = Math.SQRT1_2;
   const [x, z] = [[1, 0], [h, h], [0, 1], [-h, h], [-1, 0], [-h, -h], [0, -1], [h, -h]][d];
-  const day = dayOf(sky, seed, week);
-  return { wind: [x * speed, 0, z * speed], ...buildUp(day, minutes), ...(day.fog > 0.4 ? { murk: day.fog } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
+  const base = dayOf(sky, seed, week), day = dayAt(base, seed, week, minutes), grass = base.fall ? buildUp(base, minutes) : { wet: day.wet, snow: 0 };
+  return { wind: [x * speed, 0, z * speed], ...grass, ...(day.fog > 0.4 ? { murk: day.fog } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
 }
 
 const roleList = (pkg: string, base: string): string[] => {
@@ -112,7 +112,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   if (off.length !== 11 || dfn.length !== 11) return null;
   const played = (Math.min(4, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60);
   const still = airOf(g.weather, g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes));
-  const blow = gustAt(dayOf(g.weather, g.seed, week), spec.seed);
+  const blow = gustAt(dayAt(dayOf(g.weather, g.seed, week), g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes)), spec.seed);
   const air: Conditions = { ...still, wind: [still.wind[0] * blow, 0, still.wind[2] * blow] };
   // Everything is simulated from the offense's side; wind has to turn with it.
   const weather: Conditions = spec.dir > 0 ? air : { ...air, wind: [-air.wind[0], 0, -air.wind[2]] };

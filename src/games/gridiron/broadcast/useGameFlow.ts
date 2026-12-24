@@ -25,7 +25,8 @@ import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
-import { dayOf } from "../gmSky";
+import { dayAt, dayOf } from "../gmSky";
+import { hourOf, kickoffAt, partOf, sunAt } from "../gmSun";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
@@ -122,13 +123,13 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   }, [physics]);
   const [flatOnly, setFlatOnly] = useState(() => !canDraw3D());
   const solid = settings.field === "3d" && !flatOnly && physics !== null;
+  /** Minutes of football gone, as if quarters were fifteen long. The sky and the sun go by it, in half-minute steps. */
+  const gone60 = Math.floor((((Math.min(5, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60)) * 30) / Math.max(1, g.rules.quarterMinutes)) / 2;
   const weather = useMemo<Weather>(() => {
-    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayOf(g.weather, g.seed, game.week), airOf(g.weather, g.seed, game.week));
-  }, [g, game.week]);
-  const timeOfDay = useMemo(() => {
-    const roll = hashSeed(g.seed, "kickoff time") % 100;
-    return game.round === "BOWL" ? "dusk" : game.round ? (roll < 45 ? "dusk" : "night") : roll < 55 ? "day" : roll < 70 ? "dusk" : "night";
-  }, [g, game.round]);
+    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), airOf(g.weather, g.seed, game.week, gone60));
+  }, [g, game.week, gone60]);
+  const sun = useMemo(() => sunAt(hourOf(kickoffAt(g.seed, game.week, game.round).hour, gone60), game.week, home.city, home.id), [g, game.week, game.round, gone60, home]);
+  const timeOfDay = partOf(sun);
   const heats = useRef(new Map<PlayRecord, Snap["heat"]>());
   const reels = useRef(new Map<PlayRecord, Film>());
   const [reel, setReel] = useState<{ film: Film | null; of: PlayRecord | null }>({ film: null, of: null });
@@ -1071,7 +1072,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     film: showing3.film,
     filmed: shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
-      home, away, weather, time: timeOfDay, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
+      home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
       situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,

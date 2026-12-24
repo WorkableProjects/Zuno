@@ -20,6 +20,8 @@ export interface Look3D {
   away: Team;
   weather: Weather;
   time: TimeOfDay;
+  /** Where the sun is now. Left out, the light stays as `time` has it. */
+  sun?: import("../gmSun").Sun;
   camera: FilmCamera;
   preset: Preset;
   quality: Quality | "auto";
@@ -85,6 +87,7 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       away={look.away}
       weather={look.weather}
       timeOfDay={look.time}
+      sun={look.sun}
       quality={look.quality}
       speed={flat.speed}
       pace={flat.pace}

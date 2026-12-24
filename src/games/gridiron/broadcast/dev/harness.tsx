@@ -89,11 +89,19 @@ if (q.has("wardrobe")) {
   let stage: InstanceType<typeof FieldStage> | null = null;
   (window as never as { __arena: unknown }).__arena = async (n: number, view: string, time = "day", more: { dome?: boolean; arena?: object } = {}) => {
     const t = { ...career.teams[n], ...more }, away = career.teams[(n + 9) % 32];
-    if (!stage) stage = new FieldStage(el, { home: t, away, dome: t.dome, seed: t.id, timeOfDay: time as never, quality: "medium" } as never);
-    else { stage.setTeams(t, away, { dome: t.dome, seed: t.id }); stage.setTime(time as never); }
+    if (!stage) stage = new FieldStage(el, { home: t, away, dome: t.dome, seed: t.id, timeOfDay: (time.includes("w") ? "day" : time) as never, quality: "medium" } as never);
+    else { stage.setTeams(t, away, { dome: t.dome, seed: t.id }); if (!time.includes("w")) stage.setTime(time as never); }
+    if (time.includes("w")) {
+      // "16.5w14c0.3r0.4": the hour, the week, clouds and rain.
+      const [, h, wk, , cl, , ra] = /^([\d.]+)w(\d+)(c([\d.]+))?(r([\d.]+))?/.exec(time)!;
+      const { sunAt } = await import("../../gmSun");
+      const { weatherFor } = await import("../../field3d/weather");
+      stage.setWeather({ ...weatherFor(ra ? "rain" : "clear", Number(wk)), cloud: Number(cl ?? 0.25), ...(ra ? { fall: Number(ra) } : {}) });
+      stage.setSun(sunAt(Number(h), Number(wk), t.city, t.id));
+    }
     await new Promise((r) => setTimeout(r, 250));
     const s = stage.stadium, X = FIELD.midX, Z = FIELD.midZ;
-    const shot = view === "air" ? { eye: [X - 105, s.rim + 95, Z + 185], target: [X, 8, Z - 6], fov: 42 } : view === "field" ? { eye: [X - 30, 5, Z + 30], target: [X + 14, 15, Z - 40], fov: 66 } : view === "roof" ? { eye: [X - 40, 4, Z + 22], target: [X + 12, 36, Z - 22], fov: 78 } : { eye: [X, 24, Z + 62], target: [X, 7, Z - 20], fov: 60 };
+    const shot = view === "air" ? { eye: [X - 105, s.rim + 95, Z + 185], target: [X, 8, Z - 6], fov: 42 } : view === "field" ? { eye: [X - 30, 5, Z + 30], target: [X + 14, 15, Z - 40], fov: 66 } : view === "bench" ? { eye: [X - 13, 1.9, 8], target: [X + 2, 1.5, -12], fov: 46 } : view === "crowd" ? { eye: [X - 6, 6, 4], target: [X + 4, 7.5, -22], fov: 38 } : view === "roof" ? { eye: [X - 40, 4, Z + 22], target: [X + 12, 36, Z - 22], fov: 78 } : { eye: [X, 24, Z + 62], target: [X, 7, Z - 20], fov: 60 };
     for (let i = 0; i < 2; i++) stage.render(shot as never, 0.1);
     return [t.name, t.dome, s.design.roof, s.design.indoor, s.rim.toFixed(0)].join(" ");
   };

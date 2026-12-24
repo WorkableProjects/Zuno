@@ -27,6 +27,7 @@ export interface Field3DProps {
   away: StadiumTeam;
   weather: Weather;
   timeOfDay: TimeOfDay;
+  sun?: import("../gmSun").Sun;
   quality: Quality | "auto";
   speed: number;
   /** Speed by the part of the play, for replays. Takes the place of `speed`. */
@@ -317,8 +318,10 @@ export function Field3D(p: Field3DProps) {
   const quarter = Math.floor((p.minutes ?? 0) / 5);
   useEffect(() => {
     stage.current?.turf.setWear(Math.min(1, 0.12 + (p.minutes ?? 0) / 80));
-    stage.current?.setWeather(settle(p.weather, (p.minutes ?? 0) * 6));
-  }, [quarter, p.weather]); // eslint-disable-line react-hooks/exhaustive-deps
+    // With a sun of its own the game keeps the weather too: it has already soaked in.
+    stage.current?.setWeather(p.sun ? p.weather : settle(p.weather, (p.minutes ?? 0) * 6));
+  }, [quarter, p.weather, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.sun) stage.current?.setSun(p.sun); }, [p.sun, ready]);
 
   const drag = useRef<[number, number] | null>(null);
   return (

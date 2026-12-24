@@ -44,7 +44,7 @@ export function weatherFor(sky: Sky, seed = 1, dome = false): Weather {
 
 /** The picture for a real game day: the kind of day it is, and the numbers the physics uses. */
 export function weatherOn(day: Day, air: Conditions): Weather {
-  const sky = ({ sunny: "clear", heat: "clear", cold: "clear", dome: "clear", cloudy: "cloudy", fog: "fog", breezy: "wind", gale: "wind", drizzle: "rain", rain: "rain", downpour: "rain", storm: "rain", flurries: "snow", snow: "snow", blizzard: "snow" } as const)[day.kind];
+  const sky: Sky = day.fall > 0.03 && (day.kind === "sunny" || day.kind === "cloudy") ? "rain" : ({ sunny: "clear", heat: "clear", cold: "clear", dome: "clear", cloudy: "cloudy", fog: "fog", breezy: "wind", gale: "wind", drizzle: "rain", rain: "rain", downpour: "rain", storm: "rain", flurries: "snow", snow: "snow", blizzard: "snow" } as const)[day.kind];
   return { ...air, sky, fall: day.fall, fog: day.fog, cloud: day.cloud, gust: day.gust, cold: day.cold, heat: day.heat, thunder: day.thunder };
 }
 
@@ -165,9 +165,22 @@ export interface Air {
   far: number;
 }
 /** Sky and haze for a time of day and weather. */
-export function airFor(time: TimeOfDay, w: Weather, dome: boolean): Air {
+const ONE: Record<TimeOfDay, readonly [number, number, number]> = { day: [1, 0, 0], dusk: [0, 1, 0], night: [0, 0, 1] };
+/** How grey the light is: 0 with the sun out, near 1 under a solid lid of cloud. */
+export const softOf = (w: Weather): number => { const c = clamp(((w.cloud ?? { clear: 0.2, wind: 0.35, cloudy: 0.8, fog: 0.9, rain: 1, snow: 1 }[w.sky]) - 0.42) / 0.45, 0, 1) * 0.85; return w.sky === "rain" || w.sky === "snow" ? Math.max(c, 0.55 + 0.3 * w.fall) : c; };
+/** Between day, dusk and night: the light changes little by little while a game goes on. */
+export function airFor(time: TimeOfDay, w: Weather, dome: boolean, blend: readonly [number, number, number] = ONE[time]): Air {
+  const parts = (["day", "dusk", "night"] as const).map((t, i) => [airAt(t, w, dome), blend[i]] as const).filter(([, k]) => k > 0.004);
+  if (parts.length === 1) return parts[0][0];
+  const total = parts.reduce((n, [, k]) => n + k, 0);
+  const col = (f: (a: Air) => THREE.Color) => { const c = new THREE.Color(0, 0, 0); for (const [a, k] of parts) { const x = f(a); c.r += (x.r * k) / total; c.g += (x.g * k) / total; c.b += (x.b * k) / total; } return c; };
+  const hex = (f: (a: Air) => string) => `#${col((a) => new THREE.Color(f(a))).getHexString()}`;
+  const num = (f: (a: Air) => number) => parts.reduce((n, [a, k]) => n + (f(a) * k) / total, 0);
+  return { top: hex((a) => a.top), low: hex((a) => a.low), glow: hex((a) => a.glow), fog: col((a) => a.fog), near: num((a) => a.near), far: num((a) => a.far) };
+}
+function airAt(time: TimeOfDay, w: Weather, dome: boolean): Air {
   if (dome) return { top: "#0B0D10", low: "#14181C", glow: "#1B2026", fog: new THREE.Color("#1A1F24"), near: 120, far: 900 };
-  const grey = w.sky === "clear" || w.sky === "wind" ? clamp(((w.cloud ?? 0.2) - 0.35) * 0.9, 0, 0.6) : w.sky === "cloudy" ? 0.7 : 1;
+  const grey = w.sky === "fog" ? 1 : clamp(softOf(w) * 1.12, 0, 1);
   const base = {
     day: ["#2F6FB5", "#A9C9E2", "#E8EEF0", "#7C8791", "#B4BCC1", "#C9CED1"],
     dusk: ["#1E2F55", "#8A6A78", "#F0A065", "#2F3643", "#6A6A72", "#8D837E"],

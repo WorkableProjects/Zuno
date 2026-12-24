@@ -445,7 +445,7 @@ export class Turf {
               vec3 sc = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
               near = step(0., sc.x) * step(sc.x, 1.) * step(0., sc.y) * step(sc.y, 1.);
             #endif
-            float wall = uStand.y - (uStand.x - vField.z) / uSun.z * uSun.y, side = uStand.w - (uStand.z - vField.x) / uSun.x * uSun.y;
+            float wall = uStand.y - max(0., (uStand.x - vField.z) / uSun.z) * uSun.y, side = uStand.w - max(0., (uStand.z - vField.x) / uSun.x) * uSun.y;
             float lost = max(smoothstep(-.12, .12, wall), smoothstep(-.12, .12, side)) * (1. - near);
             reflectedLight.directDiffuse *= 1. - .8 * lost;
           }

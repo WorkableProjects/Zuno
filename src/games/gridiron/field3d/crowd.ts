@@ -115,6 +115,9 @@ attribute vec4 iMore;  // seed, shade, aisle, section (0 home, 1 visitors)
 varying vec2 vSeat;
 flat varying vec4 vMore;
 varying float vH;
+varying float vSun;
+uniform vec3 uSunDir;
+uniform vec4 uStand; // where the shading stand is and how high: side, then end
 #include <fog_pars_vertex>
 void main() {
   vec3 along = vec3(iRun.x, 0., iRun.y);
@@ -126,17 +129,22 @@ void main() {
   vSeat = vec2((position.x + .5) * iRun.w, position.y);
   vMore = iMore;
   vH = position.y;
+  // The sun reaches a seat when it clears the stand opposite, and never one with its own stand between.
+  vec3 s = iPlace.xyz + vec3(0., 1., 0.);
+  float side = uStand.y - max(0., (uStand.x - s.z) / uSunDir.z) * uSunDir.y, end_ = uStand.w - max(0., (uStand.z - s.x) / uSunDir.x) * uSunDir.y;
+  vSun = uSunDir.y > .06 ? smoothstep(-.8, .8, s.y - max(side, end_)) : 0.;
   vec4 mvPosition = viewMatrix * vec4(at, 1.);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const FRAG = /* glsl */ `
 uniform sampler2D uPeople;
-uniform vec3 uA, uB, uC, uD, uLight;
+uniform vec3 uA, uB, uC, uD, uLight, uSunC;
 uniform float uTime, uCheer, uFill, uFlash, uHome;
 varying vec2 vSeat;
 flat varying vec4 vMore;
 varying float vH;
+varying float vSun;
 #include <fog_pars_fragment>
 vec4 h4(float n) { return fract(sin(vec4(n, n + 17.31, n + 41.7, n + 73.9) * vec4(12.9898, 78.233, 37.719, 4.581)) * 43758.5453); }
 void main() {
@@ -170,7 +178,9 @@ void main() {
   float far = smoothstep(.08, .7, fwidth(vSeat.x));
   vec3 mean = mix(mix(vec3(.16), two, .16), one, .55) * .8;
   c = mix(c, mean, far * .82);
-  c *= uLight * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
+  // A striped shirt here, a scarf there, a number on the chest: small things that make a face in the crowd.
+  if (far < .7 && t.r > .5) { if (b.z < .16) c *= .72 + .56 * step(.5, fract(q.y * 13.)); else if (b.z < .3 && q.y > .46 + up * .24 && q.y < .53 + up * .24) c = two * .8; else if (b.z < .52 && abs(q.x - .5) < .1 && abs(q.y - (.36 + up * .24)) < .06) c = mix(c, two, .75 * (1. - far)); }
+  c *= (uLight + uSunC * vSun) * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
   float slot = floor(uTime * 9.);
   float pop = step(.9996 - .0016 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
   c += vec3(2.2, 2.4, 2.8) * pop * smoothstep(.3, .0, length((q - vec2(.5, .55)) * vec2(.56, 1.75)));
@@ -242,7 +252,7 @@ export class Crowd {
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uPeople: { value: people() }, uA: c(home.colors[0]), uB: c(home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
-        uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -252,6 +262,13 @@ export class Crowd {
   light(c: THREE.Color, flashes: number) {
     (this.mat.uniforms.uLight.value as THREE.Color).copy(c);
     this.mat.uniforms.uFlash.value = flashes;
+  }
+  /** Sunshine on the seats that have it. */
+  sun(dir: readonly number[], stand: readonly number[], c: THREE.Color) {
+    const u = this.mat.uniforms;
+    (u.uSunDir.value as THREE.Vector3).set(dir[0], dir[1], dir[2]);
+    (u.uStand.value as THREE.Vector4).set(stand[0], stand[1], stand[2], stand[3]);
+    (u.uSunC.value as THREE.Color).copy(c);
   }
   quality(q: Quality) {
     this.geo.instanceCount = Math.ceil(this.all * { low: 0.8, medium: 1, high: 1 }[q]);
