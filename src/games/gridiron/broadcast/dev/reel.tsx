@@ -36,7 +36,7 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
   const { rec, film, script } = hit as { rec: NonNullable<Snap["rec"]>; film: NonNullable<Snap["film"]>; script: NonNullable<Snap["script"]> };
   const track = trackPlay(film);
   const item = { ...replayOf(rec, script, "Dev replay", [], track), id: 1, queuedAt: 0 };
-  const theme = getTheme((q.get("theme") as ThemeId) ?? "regular");
+  const theme = getTheme((q.get("theme") as ThemeId) ?? "regular", 0, "zuno", (q.get("tv") as never) ?? undefined);
   const show = makeShow(c, c.schedule[0], theme, conditions(g.weather, 5, 3), null);
   const s = rec.spec;
   const x = (yd: number) => (s.dir > 0 ? 10 + yd : 110 - yd);

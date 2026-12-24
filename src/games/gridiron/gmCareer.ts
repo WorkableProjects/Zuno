@@ -653,7 +653,7 @@ function endOfWeek(c: Career) {
   if (c.phase === "regular" && c.week % 4 === 0) {
     const st = computeStandings(c.teams, c.schedule);
     const top = rankTeams(c.teams.map((t) => t.id), c.teams, st, c.schedule, c.seed)[0];
-    inbox(c, "media", "Zuno Sports Network", `Power rankings, week ${c.week}`, `${teamName(c, top)} sit on top at ${recordText(st[top])}. Your ${userTeam(c).name} are ${recordText(st[c.userTeam])}.`);
+    inbox(c, "media", (c.mode === "nfl" ? "NFL Network" : "Zuno Sports Network"), `Power rankings, week ${c.week}`, `${teamName(c, top)} sit on top at ${recordText(st[top])}. Your ${userTeam(c).name} are ${recordText(st[c.userTeam])}.`);
   }
 }
 
@@ -953,7 +953,7 @@ function aiFreeAgency(c: Career, rounds: number) {
       const target = pool.find((p) => p.teamId === null && (needs.includes(p.pos) || ovr(p) >= 72) && askingSalary(c, p) <= capSpace(c, t.id) - 3);
       if (!target) continue;
       signPlayer(c, target.id, t.id, { years: askingYears(target), salary: askingSalary(c, target), guarantee: 0.4, incentives: 0 }, true);
-      if (ovr(target) >= 74) inbox(c, "news", "Zuno Sports Network", `${t.abbr} sign ${fullName(target)}`, `${teamName(c, t.id)} land ${target.pos} ${fullName(target)} (${ovr(target)}).`);
+      if (ovr(target) >= 74) inbox(c, "news", (c.mode === "nfl" ? "NFL Network" : "Zuno Sports Network"), `${t.abbr} sign ${fullName(target)}`, `${teamName(c, t.id)} land ${target.pos} ${fullName(target)} (${ovr(target)}).`);
     }
   }
 }

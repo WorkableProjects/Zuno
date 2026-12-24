@@ -6,10 +6,11 @@ import type { BugEvent } from "../bugEvents";
 import { HolidayBadge } from "../HolidayTrim";
 import { LeagueMark, ORNAMENT } from "../marks";
 import type { PanelColors } from "../situation";
-import { HOLIDAYS, type Theme } from "../themes";
+import { HOLIDAYS, showOf, type Theme } from "../themes";
 import { BIG, drawBurst } from "./bursts";
 import { COVER_MS, COVERED, drawCover, seeds, type Ctx, type Kit, type Paint } from "./covers";
 import { drawNetBurst, NET_COVER } from "./network";
+import { NetMark } from "../networks/NetMark";
 import "./fx.css";
 
 const SEEDS = seeds(400, 20261);
@@ -28,7 +29,7 @@ function Drawn({ ms, theme, a, b, draw, className }: { ms: number; theme: Theme;
     const [w, h] = [el.clientWidth, el.clientHeight];
     el.width = Math.round(w * scale);
     el.height = Math.round(h * scale);
-    const kit: Kit = { w, h, p: paintOf(theme, a, b), r: SEEDS, shape: ORNAMENT[theme.id] && typeof Path2D !== "undefined" ? new Path2D(ORNAMENT[theme.id]) : null };
+    const kit: Kit = { w, h, p: paintOf(theme, a, b), r: SEEDS, shape: ORNAMENT[theme.id] && typeof Path2D !== "undefined" ? new Path2D(ORNAMENT[theme.id]) : null, theme: theme.id };
     const from = performance.now();
     let id = 0;
     const frame = (t: number) => {
@@ -51,7 +52,7 @@ function Drawn({ ms, theme, a, b, draw, className }: { ms: number; theme: Theme;
 
 /** Covers the picture, then shows `children` underneath as it opens. */
 export function Transition({ theme, colors, label, still, children }: { theme: Theme; colors: [PanelColors, PanelColors]; label?: string; still?: boolean; children: ReactNode }) {
-  const skip = still || typeof window === "undefined";
+  const skip = still || typeof window === "undefined", show = showOf(theme);
   const [shown, setShown] = useState(skip);
   const [over, setOver] = useState(skip);
   useEffect(() => {
@@ -64,10 +65,10 @@ export function Transition({ theme, colors, label, still, children }: { theme: T
     <>
       {shown && children}
       {!over && (
-        <div className="fx-cover" data-theme={theme.id} data-net={theme.net} aria-hidden="true" style={{ "--fx": `${COVER_MS}ms` } as CSSProperties}>
-          <Drawn ms={COVER_MS} theme={theme} a={colors[0].bg} b={colors[1].bg} draw={(c, s, k) => drawCover(c, theme.wipe, (s * 1000) / COVER_MS, k, theme.net === "zuno" ? undefined : NET_COVER[theme.net])} />
+        <div className="fx-cover" data-theme={theme.tv ? undefined : theme.id} data-net={show} aria-hidden="true" style={{ "--fx": `${COVER_MS}ms` } as CSSProperties}>
+          <Drawn ms={COVER_MS} theme={theme} a={colors[0].bg} b={colors[1].bg} draw={(c, s, k) => drawCover(c, theme.wipe, (s * 1000) / COVER_MS, k, show === "zuno" ? undefined : NET_COVER[show])} />
           <span className="fx-mark">
-            <span className="fx-spin">{theme.net === "zuno" && HOLIDAYS.has(theme.id) ? <HolidayBadge id={theme.id} /> : <LeagueMark size={220} ink="#F4F5F1" cut={theme.ink} />}</span>
+            <span className="fx-spin">{theme.tv ? <NetMark theme={theme} /> : theme.net === "zuno" && HOLIDAYS.has(theme.id) ? <HolidayBadge id={theme.id} /> : <LeagueMark size={220} ink="#F4F5F1" cut={theme.ink} />}</span>
             {label && <strong>{label}</strong>}
           </span>
         </div>
@@ -79,12 +80,12 @@ export function Transition({ theme, colors, label, still, children }: { theme: T
 /** The whole picture reacts to a score, a turnover or a long play, behind the scorebug's own words. */
 export function Burst({ e, id, ms, theme, teams, colors, dir }: { e: BugEvent; id: number; ms: number; theme: Theme; teams: [Team, Team]; colors: [PanelColors, PanelColors]; dir: 1 | -1 }) {
   if (!BIG.has(e.kind)) return null;
-  const c = colors[e.side], end = ms / 1000;
+  const c = colors[e.side], end = ms / 1000, show = showOf(theme);
   const score = /touchdown|final|safety/.test(e.kind);
   const word = e.kind === "defensive-touchdown" && e.title === "Pick six" ? "PICK SIX" : e.kind === "big-play" ? e.title.toUpperCase() : null;
   return (
-    <div className={`fx-burst is-${e.kind}`} data-take={id % 4} data-theme={theme.id} data-net={theme.net} aria-hidden="true" style={{ "--tc": c.bg, "--tc-ink": c.ink, "--tc-trim": c.trim, "--ms": `${ms}ms` } as CSSProperties}>
-      <Drawn ms={ms} theme={theme} a={c.bg} b={c.trim} draw={(ctx, s, k) => { const m = { kind: e.kind, take: id, dir, theme: theme.id }; if (theme.net === "zuno") drawBurst(ctx, m, s, end, k); else drawNetBurst(theme.net, ctx, m, s, end, k); }} />
+    <div className={`fx-burst is-${e.kind}`} data-take={id % 4} data-theme={theme.id} data-net={show} aria-hidden="true" style={{ "--tc": c.bg, "--tc-ink": c.ink, "--tc-trim": c.trim, "--ms": `${ms}ms` } as CSSProperties}>
+      <Drawn ms={ms} theme={theme} a={c.bg} b={c.trim} draw={(ctx, s, k) => { const m = { kind: e.kind, take: id, dir, theme: theme.id }; if (show === "zuno") drawBurst(ctx, m, s, end, k); else drawNetBurst(show, ctx, m, s, end, k); }} />
       {theme.net === "zuno" && (score || /interception|fumble|downs/.test(e.kind)) && <span className="fx-crest"><span><TeamLogo team={teams[e.side]} size={280} /></span></span>}
       {e.kind === "safety" && <b className="fx-two">2</b>}
       {theme.net === "zuno" && word && <strong className="fx-word">{[...word].map((ch, i) => <i key={i} style={{ "--i": i } as CSSProperties}>{ch === " " ? "\u00a0" : ch}</i>)}</strong>}

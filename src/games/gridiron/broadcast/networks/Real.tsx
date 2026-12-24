@@ -6,6 +6,7 @@ import { HOLIDAYS } from "../themes";
 import { cls, downOf, Facts, Final, Inline, Letters, Mark, Plus, round, Timeouts, v, type Shown } from "./pieces";
 import { roundMark, STATIONS, type Station } from "./stations";
 import "@fontsource-variable/figtree/wght.css";
+import "@fontsource/anton/latin-400.css";
 import "./real.css";
 
 const Score = ({ s, x }: { s: Shown; x: 0 | 1 }) => <span className="tv-score" key={`${x}-${s.score[x]}`}><Roll text={String(s.score[x])} /></span>;
@@ -39,14 +40,14 @@ const nbc = (s: Shown) => <>
   <div className="nbc-foot" data-side={s.poss ?? undefined} style={panelVars(s.colors[s.poss ?? 0])}><i /><Down s={s} /><i /></div>
 </>;
 const tnf = (s: Shown) => <>
-  <Team s={s} x={1}><Logo s={s} x={1} size={74} /><Score s={s} x={1} /><Timeouts s={s} side={1} /></Team>
+  <Team s={s} x={1}><Logo s={s} x={1} size={74} /><Abbr s={s} x={1} /><Score s={s} x={1} /><Timeouts s={s} side={1} /></Team>
   <div className="tnf-mid"><span className="tnf-net">{s.theme.id === "bowl" ? "SB" : s.theme.id === "regular" ? "TNF" : "NFL"}</span><Down s={s} /><Period s={s} /><span className="tnf-time"><Clock s={s} /><Pc s={s} /></span></div>
-  <Team s={s} x={0}><Score s={s} x={0} /><Logo s={s} x={0} size={74} /><Timeouts s={s} side={0} /></Team>
+  <Team s={s} x={0}><Score s={s} x={0} /><Abbr s={s} x={0} /><Logo s={s} x={0} size={74} /><Timeouts s={s} side={0} /></Team>
 </>;
 const espn = (s: Shown) => <>
   <span className="espn-net"><b>ESPN</b>{s.theme.id === "regular" ? "MNF" : "NFL"}</span>
-  <Team s={s} x={1}><Timeouts s={s} side={1} /><Logo s={s} x={1} size={104} /><Score s={s} x={1} /></Team>
-  <Team s={s} x={0}><Score s={s} x={0} /><Logo s={s} x={0} size={104} /><Timeouts s={s} side={0} /></Team>
+  <Team s={s} x={1}><Timeouts s={s} side={1} /><Logo s={s} x={1} size={104} /><Abbr s={s} x={1} /><Score s={s} x={1} /></Team>
+  <Team s={s} x={0}><Score s={s} x={0} /><Abbr s={s} x={0} /><Logo s={s} x={0} size={104} /><Timeouts s={s} side={0} /></Team>
   <div className="espn-time"><Period s={s} /><Clock s={s} /><Pc s={s} /></div>
   <div className="espn-down" style={panelVars(s.colors[s.poss ?? 0])}><Down s={s} /></div>
 </>;
@@ -81,6 +82,7 @@ export function RealBug(s: Shown) {
       {event && e && e.size !== "inline" && (
         <div className={`tv-big is-${e.size} is-${e.kind}`} data-take={event.id % 3} key={event.id} style={panelVars(colors[e.side])} aria-hidden="true">
           <span className="tv-sweep">{Array.from({ length: 6 }, (_, i) => <i key={i} style={v({ "--i": i })} />)}</span>
+          {theme.id !== "regular" && <span className="tv-sn">{mark && <img src={mark} alt="" />}{day && Array.from({ length: 12 }, (_, i) => <span key={i} style={v({ "--i": i, "--x": `${(i * 61.8) % 100}%` })}><Mark theme={theme} size={34} /></span>)}{theme.id === "bowl" && Array.from({ length: 22 }, (_, i) => <b key={i} style={v({ "--i": i, "--x": `${(i * 61.8) % 100}%` })} />)}</span>}
           {e.kind === "final" ? <Final s={s} e={e} /> : <><span className="tv-ghost"><TeamLogo team={teams[e.side]} size={280} /></span><span className="tv-badge"><TeamLogo team={teams[e.side]} size={150} /></span><Letters word={e.title} /><Facts e={e} team={teams[e.side]} /></>}
         </div>
       )}

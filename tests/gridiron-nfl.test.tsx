@@ -1,5 +1,5 @@
 /** NFL mode: the data, the league it builds, its looks, its stations and its playbooks. */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { advance, capSpace, newCareer } from "../src/games/gridiron/gmCareer";
@@ -11,11 +11,16 @@ import { ovr } from "../src/games/gridiron/gmPlayers";
 import { exportableCareer, migrateCareer } from "../src/games/gridiron/gmSave";
 import { stadiumOf } from "../src/games/gridiron/gmStadium";
 import type { Career } from "../src/games/gridiron/gmTypes";
+import { seeds } from "../src/games/gridiron/broadcast/fx/covers";
+import { drawNetBurst, NET_COVER } from "../src/games/gridiron/broadcast/fx/network";
+import { arrange } from "../src/games/gridiron/gmShowSfx";
+import { TrophyIntro } from "../src/games/gridiron/broadcast/segments/Pregame";
+import { speak } from "../src/games/gridiron/gmWords";
 import { Scorebug } from "../src/games/gridiron/broadcast/Scorebug";
 import { bugState } from "../src/games/gridiron/broadcast/bugState";
 import { pickStation, STATION_IDS } from "../src/games/gridiron/broadcast/networks/stations";
 import { matchupColors } from "../src/games/gridiron/broadcast/situation";
-import { conditions, getTheme, type ThemeId } from "../src/games/gridiron/broadcast/themes";
+import { conditions, getTheme, THEME_IDS, type ThemeId } from "../src/games/gridiron/broadcast/themes";
 import { kitsFor } from "../src/games/gridiron/field3d/kit";
 import { readUniform } from "../src/games/gridiron/field3d/uniforms";
 import { bookFor } from "../src/games/gridiron/nfl/books";
@@ -97,6 +102,65 @@ describe("looks", () => {
     expect(["nbc", "espn", "tnf"]).toContain(pickStation({ ...p, slot: "night", awayConf: 0 }));
     expect(pickStation({ ...p, awayConf: 0, game: { week: 22, id: 9, round: "BOWL" } })).toBe("espn");
     expect(pickStation({ ...p, awayConf: 0, setting: "yt" })).toBe("yt");
+  });
+});
+
+describe("every station is a broadcast of its own", () => {
+  const calls = (draw: (c: CanvasRenderingContext2D) => void) => {
+    const log: string[] = [];
+    const c = new Proxy({} as Record<string, unknown>, {
+      get: (_t, k: string) => (/^create/.test(k) ? () => ({ addColorStop: () => undefined }) : (...a: unknown[]) => { log.push(`${k}(${a.map((x) => (typeof x === "number" ? x.toFixed(1) : "")).join()})`); if (a.some((x) => typeof x === "number" && !Number.isFinite(x))) throw new Error(`${k} ${a.join()}`); if ((k === "arc" && Number(a[2]) < 0) || (k === "ellipse" && (Number(a[2]) < 0 || Number(a[3]) < 0))) throw new Error(`${k} radius ${a.join()}`); }),
+      set: () => true,
+    });
+    draw(c as never);
+    return log;
+  };
+  const kit = { w: 1280, h: 720, r: seeds(400, 1), shape: null, p: { a: "#E31837", b: "#0B2265", trim: "#FFC93C", trim2: "#FFFFFF", flag: "#FFC93C", ink: "#081223", paper: "#12233B" } };
+  it("covers the picture and celebrates in eight different ways, at every moment of it", () => {
+    const covers = STATION_IDS.map((n) => { let all = ""; for (let p = 0; p <= 1.001; p += 0.05) all += calls((c) => NET_COVER[n](c, Math.min(1, p / 0.4), Math.max(0, Math.min(1, (p - 0.6) / 0.4)), p * 3.2, kit)).join(); return all; });
+    expect(new Set(covers).size).toBe(8);
+    for (const kind of ["touchdown", "interception", "sack", "field-goal", "missed-field-goal", "big-play", "safety", "final"] as const) {
+      const all = STATION_IDS.map((n) => { let out = ""; for (const take of [0, 1, 2]) for (const dir of [1, -1] as const) for (let t = 0; t < 7.4; t += 0.23) out += calls((c) => drawNetBurst(n, c, { kind, take, dir, theme: "regular" }, t, 7.4, kit)).join(); return out; });
+      expect(new Set(all).size, kind).toBe(8);
+    }
+  });
+  it("wears every holiday and every round of the playoffs its own way, transitions and celebrations both", () => {
+    const seen = new Set<string>();
+    for (const theme of THEME_IDS) for (const n of STATION_IDS) {
+      const t = getTheme(theme, 0, "zuno", n), k = { ...kit, theme, shape: {} as Path2D, p: { ...kit.p, trim: t.trim, trim2: t.trim2, ink: t.ink, paper: t.plate } };
+      let cover = "", burst = "";
+      for (let p = 0; p <= 1.001; p += 0.1) cover += calls((c) => NET_COVER[n](c, Math.min(1, p / 0.4), Math.max(0, Math.min(1, (p - 0.6) / 0.4)), p * 3.2, k)).join();
+      for (const kind of ["touchdown", "sack", "field-goal"] as const) for (let at = 0; at < 7; at += 0.7) burst += calls((c) => drawNetBurst(n, c, { kind, take: 1, dir: 1, theme }, at, 7.4, k)).join();
+      seen.add(cover); seen.add(burst);
+    }
+    expect(seen.size).toBe(THEME_IDS.length * STATION_IDS.length * 2);
+  });
+  it("calls the last game the Super Bowl, on the boards and in the news", () => {
+    const s = { teams: [c.teams[13], c.teams[7]], show: { c }, colors: matchupColors(c.teams[13], c.teams[7]) } as never;
+    const word = () => renderToString(<TrophyIntro s={s} d={{} as never} />).replace(/<[^>]+>/g, " ");
+    speak("nfl"); expect(word()).toMatch(/Super\s+Bowl/); expect(getTheme("bowl", 0, "zuno", "cbs").name).toBe("Super Bowl");
+    speak(undefined); expect(word()).toMatch(/Zuno\s+Bowl/);
+    speak("nfl");
+  });
+  it("has its own sound, boards, cards, replay and scorebug takeover", () => {
+    const css = readFileSync("src/games/gridiron/broadcast/networks/tvboards.css", "utf8");
+    const tune = { voice: "brass" as const, root: 220, notes: [[0, 0, 0.3], [4, 0.3, 0.3], [7, 0.6, 0.5]] as Array<[number, number, number]> };
+    expect(new Set(STATION_IDS.map((n) => JSON.stringify(arrange(tune, n)))).size).toBe(8);
+    for (const id of THEME_IDS) for (const n of STATION_IDS) { const t = arrange(getTheme(id).sting, n); for (const [note, at, len] of t.notes) { const f = t.root * 2 ** (note / 12); expect(f, `${id} ${n}`).toBeGreaterThan(40); expect(f, `${id} ${n}`).toBeLessThan(6000); expect(at + len, `${id} ${n}`).toBeLessThan(9); } }
+    const moves = (find: (n: string) => RegExp) => new Set(STATION_IDS.map((n) => css.match(find(n))?.[1] ?? `none for ${n}`));
+    for (const f of [(n: string) => new RegExp(`\\.sg\\[data-net="${n}"\\] \\.bd-head h2 \\{[^}]*animation: ([\\w-]+)`), (n: string) => new RegExp(`\\.sg\\[data-net="${n}"\\] \\.sg-card \\.cd \\{[^}]*animation: ([\\w-]+)`), (n: string) => new RegExp(`\\[data-net="${n}"\\] \\.rp-wipe \\{[^}]*animation-name: ([\\w-]+)`)]) {
+      const m = moves(f);
+      expect(m.size).toBe(8);
+      expect([...m].filter((x) => x.startsWith("none"))).toEqual([]);
+    }
+    for (const n of STATION_IDS) expect(css, n).toContain(`.nb-tv[data-tv="${n}"]`);
+  });
+  it("prints both clubs' letters wherever there is room beside the logo", () => {
+    const teams = [c.teams[13], c.teams[7]] as [typeof c.teams[0], typeof c.teams[0]];
+    for (const tv of ["nbc", "tnf", "espn", "nfln", "netflix", "yt"] as const) {
+      const html = renderToString(<Scorebug bug={bugState({ seen: { quarter: 1, clock: 358, down: 1, dist: 10, ballOn: 40, poss: 1, phase: "play", score: [7, 0], timeouts: [3, 3], challenges: [2, 2], perHalf: 3, periodOver: false } as never, teams, records: ["9-2", "7-4"], playClock: 9 })} teams={teams} colors={matchupColors(...teams)} theme={getTheme("regular", 0, "zuno", tv)} cond={conditions("Clear", 1, 3)} event={null} reduced={false} />);
+      for (const t of teams) expect(html, tv).toContain(`<b>${t.abbr}</b>`);
+    }
   });
 });
 

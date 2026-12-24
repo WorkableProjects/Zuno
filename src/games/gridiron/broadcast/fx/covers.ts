@@ -2,7 +2,7 @@
  * The transitions. Every package covers the whole picture in its own way, holds for a beat with its mark in the middle, and
  * uncovers what comes next. Drawn on a canvas from fixed seeds, so the same package always moves the same way.
  */
-import type { WipeKind } from "../themes";
+import type { ThemeId, WipeKind } from "../themes";
 
 export type Ctx = CanvasRenderingContext2D;
 export interface Paint {
@@ -15,7 +15,7 @@ export interface Paint {
   ink: string;
   paper: string;
 }
-export interface Kit { w: number; h: number; p: Paint; r: readonly number[]; shape: Path2D | null }
+export interface Kit { w: number; h: number; p: Paint; r: readonly number[]; shape: Path2D | null; /** The season on air. */ theme?: ThemeId }
 /** `inn` covers and `out` uncovers, each 0 to 1 in turn. `t` is seconds since it began. */
 export type Cover = (c: Ctx, inn: number, out: number, t: number, k: Kit) => void;
 

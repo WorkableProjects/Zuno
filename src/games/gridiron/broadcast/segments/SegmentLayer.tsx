@@ -3,7 +3,9 @@ import type { CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
 import { panelVars, themeVars } from "../Scorebug";
-import { HOLIDAYS, type Theme } from "../themes";
+import { HOLIDAYS, showOf, type Theme } from "../themes";
+import { SeasonMark } from "../networks/SeasonMark";
+import { NetMark } from "../networks/NetMark";
 import { HolidayTrim } from "../HolidayTrim";
 import { Transition } from "../fx/Fx";
 import { clockAt } from "../../gmTracking";
@@ -21,6 +23,7 @@ import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } f
 import { UnitCard } from "./Unit";
 import "./segments.css";
 import "../networks/boards.css";
+import "../networks/tvboards.css";
 
 function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
   switch (d.kind) {
@@ -97,10 +100,11 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
   const d = item && isSegment(item.payload) ? item.payload : null;
   const over = live && isLive(d) ? d : null;
   return (
-    <div className="sg" data-theme={theme.id} data-net={theme.net} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
+    <div className="sg" data-theme={theme.id} data-net={showOf(theme)} data-tv={theme.tv} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
       {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
+      {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
@@ -111,7 +115,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
           {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
-          <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} /><LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" /></div>
+          <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} />{theme.tv ? <NetMark theme={theme} /> : <LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" />}</div>
         </div>
       )}
       {d?.lane === "unit" && <UnitCard key={item!.id} s={stage} d={d} />}

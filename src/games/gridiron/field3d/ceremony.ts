@@ -2,6 +2,7 @@
  * The playoffs on the field: teams out of the tunnel, the coin toss, halftime at the Zuno Bowl, the trophy and the MVP.
  * The plan (ceremonyPlan.ts) says where everybody is; this draws it, along with the smoke, lights, fire and paper.
  */
+import { BOWL } from "../gmWords";
 import * as THREE from "three";
 import type { TeamLook } from "./playerView";
 import { PlayerView } from "./playerView";
@@ -20,7 +21,7 @@ import { traditionFor } from "./traditions";
 import type { FieldStage } from "./stage";
 
 const METAL: Record<ShowRound, string> = { REG: "#E6E7E3", WC: "#E6E7E3", DIV: "#C9D3DE", CONF: "#D8A07C", BOWL: "#D9B65B" };
-const WORDS: Record<ShowRound, string> = { REG: "", WC: "WILD CARD", DIV: "DIVISIONAL", CONF: "CHAMPIONSHIP", BOWL: "ZUNO BOWL" };
+const WORDS: Record<ShowRound, string> = { REG: "", WC: "WILD CARD", DIV: "DIVISIONAL", CONF: "CHAMPIONSHIP", get BOWL() { return BOWL.toUpperCase(); } };
 /** Everyone on the field for a ceremony, by picture quality. */
 const CROWD: Record<Quality, number> = { high: 22, medium: 16, low: 10 };
 const SHARE: Record<Quality, number> = { high: 1, medium: 0.65, low: 0.35 };
@@ -60,7 +61,7 @@ export function bowlArt(paint: string): HTMLCanvasElement {
     g.fill();
     g.fillRect(0, 432, 1024, 250);
     g.fillStyle = "#0E0B05";
-    fitText(g, "ZUNO BOWL", 512, 557, 940, 230, "slab");
+    fitText(g, BOWL.toUpperCase(), 512, 557, 940, 230, "slab");
     g.fillStyle = paint;
     fitText(g, "CHAMPIONSHIP", 512, 768, 560, 84, "tall", 0.08);
   };
