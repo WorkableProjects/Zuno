@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { ritualOf } from "../nfl/rituals";
 import { BOWL, speak } from "../gmWords";
 import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
 import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking, headline, titleOf } from "../gmTracking";
@@ -90,6 +91,7 @@ export type Segment =
   | (Base & { kind: "win-prob"; lane: "card"; side: 0 | 1; from: number; to: number; path: number[] })
   | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
+  | (Base & { kind: "ritual"; lane: "card"; side: 0 | 1; title: string; text: string })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
   /** An offense comes on for the first time in a half: who they are, where they line up. */
@@ -397,6 +399,12 @@ function ideas(a: After): Idea[] {
     const up: 0 | 1 = rec.wp > wpFrom ? 0 : 1;
     const f = (x: number) => Math.round((up === 0 ? x : 1 - x) * 100);
     list.push({ score: 82, key: `wp-${i}`, make: () => ({ kind: "win-prob", lane: "card", side: up, from: f(wpFrom), to: f(rec.wp), path: v.plays.map((r) => (up === 0 ? r.wp : 1 - r.wp)), say: `${v.teams[up].name} win probability goes from ${f(wpFrom)} to ${f(rec.wp)} percent.` }) });
+  }
+
+  // The first touchdown at home belongs to the people who came: what they do is told once, and again late if they get another.
+  if (!show.game.neutral && rec.spec.outcome.touchdown && rec.poss === 0 && to.poss === 0 && !rec.spec.special) {
+    const n = v.plays.filter((r) => r.poss === 0 && r.spec.outcome.touchdown && !r.spec.special).length, own = ritualOf(v.teams[0], n);
+    if (n === 1 || n === 4) list.push({ score: 90, key: `ritual-${n}`, make: () => ({ kind: "ritual", lane: "card", side: 0, title: own.score.name, text: own.score.words, say: `${own.score.name}. ${own.score.words}` }) });
   }
 
   // The man of the play. A scorer waits for the extra point, so his card does not hold it up.

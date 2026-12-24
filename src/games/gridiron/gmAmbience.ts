@@ -8,6 +8,8 @@
  *   when there is not: leaving, a hidden tab, mute, sfx off, or the option set to off. It also fires the field cues
  *   from the playback time it is told, so a skip or a scrub never plays what was jumped over.
  */
+import { Bag, heckler, perform, type ChantId } from "./gmVoices";
+import { ritualOf } from "./nfl/rituals";
 import { getVolume, isMuted, subscribeMuted } from "../../lib/audio";
 import { getSfxContext, isSfxEnabled, openSfxBed, subscribeSfx, type SfxBed } from "../../lib/sfx";
 import { heard, isCrowd, placed, playCue, Rack, shout, type CrowdCue, type Cue, type CueName, type FieldCue, type View } from "./gmFieldSfx";
@@ -126,17 +128,18 @@ function roof(ac: BaseAudioContext): AudioBuffer {
   return buf;
 }
 
-export type Detail = "drums" | "cheer";
+export type Detail = "drums" | "cheer" | "voice" | "beat";
 /** What might be heard next, if anything: a drumline in the gaps, voices rising behind a tense defense. */
 export function detailFor(m: Mood, phase: Scene["phase"], roll: number): Detail | null {
   if (phase === "live" || phase === "final") return null;
-  if (m.tension >= 0.5) return roll < 0.35 ? "cheer" : null;
+  if (m.tension >= 0.5) return roll < 0.3 ? "cheer" : roll < 0.5 ? "voice" : null;
   // The home offense is at the line: leave it quiet.
   if (phase === "presnap" && m.level < 0.35) return null;
-  return roll < 0.14 ? "drums" : null;
+  return roll < 0.1 ? "drums" : roll < 0.4 ? "voice" : roll < 0.5 && m.level > 0.4 ? "beat" : null;
 }
 
 export class StadiumBed {
+  private readonly beats = new Bag<ChantId>(["stomp", "letsgo", "bigdrum", "noise"]);
   private readonly rack: Rack;
   private readonly crowd: GainNode;
   private readonly bright: GainNode;
@@ -287,9 +290,19 @@ export class StadiumBed {
       const d = this.near >= 0.7 ? detailFor(this.mood, this.phase, Math.random()) : null;
       if (d) this.detail(d);
       this.next();
-    }, 5000 + Math.random() * 6000);
+    }, 2600 + Math.random() * 6400);
+  }
+  /** The stands sing. Returns how many seconds it takes them. */
+  chant(id: ChantId, power: number, wait = 0): number {
+    const secs = perform(this.rack, id, power, wait);
+    const t = this.ac.currentTime + wait, { gain } = this.react;
+    gain.setTargetAtTime(0.82, t, 0.3);
+    gain.setTargetAtTime(1, t + secs, 0.8);
+    return secs;
   }
   detail(d: Detail) {
+    if (d === "voice") return heckler(this.rack, 1);
+    if (d === "beat") { perform(this.rack, this.beats.next(), 0.42); return; }
     if (d === "drums") this.rack.sample("drums", 0.045, -0.45);
     else shout(this.rack, "swell", 0.4);
   }
@@ -343,6 +356,11 @@ export class StadiumSound {
   private view: View = "behind";
   private readonly ball: [number, number] = [60, 26.7];
   private readonly lastAt = new Map<CueName, number>();
+  /** Whose ground it is, and how often its people have been heard. */
+  private home: { nfl?: boolean; abbr: string; name: string } | null = null;
+  private turns = 0;
+  private quiet = 0;
+  private stood = "";
 
   /** Entering the ground. Every enter is paired with a leave, however often React repeats them. */
   enter(weather: Weather, level: SoundLevel) {
@@ -363,6 +381,18 @@ export class StadiumSound {
     this.off = [];
     this.weather = null;
     this.sync();
+  }
+  /** Whose people these are: they bring their own songs. */
+  setHome(t: { nfl?: boolean; abbr: string; name: string }) {
+    this.home = t;
+  }
+  /** The ground takes up its own chant, unless it is still busy with the last. */
+  private sing(when: "score" | "stand", wait: number, power: number) {
+    if (!this.bed || !this.home || !this.voice) return;
+    const now = this.voice.ac.currentTime;
+    if (now + wait < this.quiet) return;
+    const mine = ritualOf(this.home, this.turns++), odd = when === "stand" && this.turns % 3 === 0;
+    this.quiet = now + wait + this.bed.chant(odd ? "defense" : mine[when].chant, power, wait) + (when === "stand" ? 9 : 2);
   }
   setLevel(v: SoundLevel) {
     if (v === this.level) return;
@@ -413,6 +443,9 @@ export class StadiumSound {
   setScene(s: Scene) {
     this.scene = s;
     this.apply();
+    // They get up for a down that matters, once, before the snap.
+    const down = `${s.quarter}-${s.down}-${s.ballOn}-${s.score}`;
+    if (s.phase === "presnap" && !s.neutral && !s.kick && s.poss === 1 && s.down >= 3 && down !== this.stood && s.score[0] - s.score[1] > -17) { this.stood = down; this.sing("stand", 0.3, s.down === 4 || s.quarter >= 4 ? 1 : 0.75); }
   }
   private apply() {
     if (this.scene) this.bed?.set(crowdMood(this.scene), this.scene.phase);
@@ -467,7 +500,7 @@ export class StadiumSound {
     const level = this.level === "low" ? 0.6 : 1;
     if (c.name === "whistle") return whistle(c.power < 0.8 ? 0.3 : 0.42, wait, level);
     if (c.name === "horn") return horn(wait, level);
-    if (isCrowd(c.name)) return this.bed.answer(c.name, c.power, wait);
+    if (isCrowd(c.name)) { if (c.name === "roar" && c.power >= 1 && this.live) this.sing("score", wait + 2.4, 1); return this.bed.answer(c.name, c.power, wait); }
     const { pan, near } = placed(c.at, this.ball, this.view, this.dir);
     playCue(this.field.rack, c.name as FieldCue, c.power, { wait, pan, near, pitch: this.speed < 1 ? 0.55 + 0.45 * this.speed : 1, dur: c.dur && c.dur / this.speed });
   }

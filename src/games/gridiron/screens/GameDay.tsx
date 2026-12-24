@@ -649,16 +649,14 @@ function CallSheet({ g, d, sit, userSide, clock, clockOn, onClockOn, fourthGo, o
       {d.kind === "fourth" && onOffense && (
         <button type="button" className="btn btn-quiet btn-sm gr-back" onClick={() => onFourthGo(false)}>Back to fourth-down options</button>
       )}
-      {d.kind === "play" && onOffense && (
-        <div className="gr-back-row" role="group" aria-label="Kick on this down">
-          {!g.ot?.college && <button type="button" className="btn btn-quiet btn-sm" onClick={() => kickNow("punt")}>Punt</button>}
-          <button type="button" className="btn btn-quiet btn-sm" onClick={() => kickNow("fg")}>Field goal, {fgDistance(sit.ballOn)} yards ({Math.round(kickProb(g, fgDistance(sit.ballOn), placeKicker(g, userSide), userSide) * 100)}%)</button>
-        </div>
-      )}
       {onOffense ? (
         <PlayPicker
           key="off"
           unit="offense"
+          kicks={[
+            { id: "fg", name: "Field goal", text: `${fgDistance(sit.ballOn)} yards, for 3 points. Blocks and fakes come next.`, value: `${Math.round(kickProb(g, fgDistance(sit.ballOn), placeKicker(g, userSide), userSide) * 100)}% good`, art: { kind: "kick", from: sit.ballOn, to: 110, goal: true }, onPick: () => kickNow("fg") },
+            ...(g.ot?.college ? [] : [{ id: "punt", name: "Punt", text: sit.down < 4 ? "Kick it away early and catch them out of place." : "Give up the ball and flip the field.", art: { kind: "kick" as const, from: sit.ballOn, to: Math.min(96, sit.ballOn + 45) }, onPick: () => kickNow("punt") }]),
+          ]}
           club={bookTab("off")}
           plays={offPlays}
           own={own.off}

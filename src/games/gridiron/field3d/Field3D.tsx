@@ -78,6 +78,8 @@ export interface Field3DProps {
   news?: News & { key: number };
   /** Late in a close game. */
   tense?: boolean;
+  /** A down the home crowd wants to win. Something new each time, so each one is answered once. */
+  loud?: string;
   onReady?: () => void;
   onTime?: (t: number, len: number) => void;
   onEvent?: (e: PlayLogEvent) => void;
@@ -246,7 +248,7 @@ export function Field3D(p: Field3DProps) {
           const kicking = /^(Punt|Kickoff)$/.test(f.film.plan?.formation ?? "") && !f.film.plan?.trick;
           const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
           if (news) s.stadium.sidelines.react(news);
-          if (e.kind === "touchdown" && e.who !== undefined) ceremony.current?.celebrate(f.film.sides[e.who < 11 ? 0 : 1]);
+          if (e.kind === "touchdown" && e.who !== undefined) { const by = f.film.sides[e.who < 11 ? 0 : 1]; ceremony.current?.celebrate(by); if (by === 0 && !props.current.neutral) s.stadium.sing("score"); }
           if (e.kind === "down" && e.who !== undefined) { const at = f.where(e.who); if (at) s.atmosphere.thud(at.x, at.z); }
           q.onEvent?.(e);
         }
@@ -308,6 +310,8 @@ export function Field3D(p: Field3DProps) {
     if (p.news) stage.current?.stadium.sidelines.react(p.news);
   }, [p.news?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => stage.current?.stadium.sidelines.setTense(!!p.tense), [p.tense, ready]);
+  // On their feet for a third down.
+  useEffect(() => { if (ready && p.loud && !p.neutral) stage.current?.stadium.sing("stand"); }, [p.loud, p.neutral, ready]);
   useEffect(() => {
     if (ready) stage.current?.stadium.sidelines.possession();
   }, [p.offense]); // eslint-disable-line react-hooks/exhaustive-deps

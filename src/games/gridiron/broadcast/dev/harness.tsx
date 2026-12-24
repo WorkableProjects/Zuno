@@ -102,6 +102,7 @@ if (q.has("wardrobe")) {
       stage.setSun(sunAt(Number(h), Number(wk), t.city, t.id));
     }
     await new Promise((r) => setTimeout(r, 250));
+    (window as never as { __stage: unknown }).__stage = stage;
     const s = stage.stadium, X = FIELD.midX, Z = FIELD.midZ;
     const shot = view === "air" ? { eye: [X - 105, s.rim + 95, Z + 185], target: [X, 8, Z - 6], fov: 42 } : view === "field" ? { eye: [X - 30, 5, Z + 30], target: [X + 14, 15, Z - 40], fov: 66 } : view === "bench" ? { eye: [X - 13, 1.9, 8], target: [X + 2, 1.5, -12], fov: 46 } : view === "crowd" ? { eye: [X - 6, 6, 4], target: [X + 4, 7.5, -22], fov: 38 } : view === "roof" ? { eye: [X - 40, 4, Z + 22], target: [X + 12, 36, Z - 22], fov: 78 } : { eye: [X, 24, Z + 62], target: [X, 7, Z - 20], fov: 60 };
     for (let i = 0; i < 2; i++) stage.render(shot as never, 0.1);

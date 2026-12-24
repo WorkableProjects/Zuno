@@ -51,6 +51,8 @@ export function Card({ s, d }: { s: Stage; d: Extract<Segment, { lane: "card" }>
       return <Shell s={s} side={d.side}><strong>{s.teams[d.side].name} timeout<small>{d.left === 0 ? "none left" : `${d.left} left`}</small></strong><span className="cd-big">{d.reason}</span></Shell>;
     case "adjust":
       return <Shell s={s} side={d.side}><strong>{d.title}</strong>{d.lines.map((l) => <span key={l} className="cd-big">{l}</span>)}</Shell>;
+    case "ritual":
+      return <Shell s={s} side={d.side}><strong>{d.title}</strong><span className="cd-big">{d.text}</span></Shell>;
     case "receive":
       return <Shell s={s} side={d.side}><strong>Kickoff</strong><span className="cd-big">{d.text}</span></Shell>;
   }

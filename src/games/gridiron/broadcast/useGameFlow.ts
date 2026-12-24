@@ -1098,6 +1098,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
       covered: theme.tv ? STATIONS[theme.tv].covered : NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
+      loud: status !== "final" && seen.phase === "play" && seen.poss === 1 && seen.down >= 3 && !game.neutral ? `${seen.quarter}-${seen.down}-${seen.ballOn}` : undefined,
       tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),
@@ -1121,7 +1122,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
 
   const stadium = useStadiumSound({
-    weather: g.weather, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
+    weather: g.weather, home, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
     phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
     near: frozenGame ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
     script: field.script, rec: shownRec, log: field.filmed ? field.film!.log : null, live: !replaying && !auto && !reviewing,

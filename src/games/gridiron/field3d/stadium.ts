@@ -1,4 +1,5 @@
 /** The whole stadium: seats, crowd, posts, lights, screens, sidelines. Every team gets its own from the seed and market. */
+import { ritualOf } from "../nfl/rituals";
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import { bigArches, ceilingFrame, ceilingSlice, facade, landmark, lightTowers, roofSlice, type Site } from "./arena";
@@ -643,6 +644,12 @@ export class Stadium {
 
   // ---------- What the rest of the game calls ----------
 
+  /** What the people of this ground do together: after a touchdown, or to win a third down. */
+  sing(when: "score" | "stand") {
+    const own = ritualOf(this.o.team, this.sung += when === "score" ? 1 : 0), x = own[when];
+    this.crowd.rite(x.rite, when === "score" ? 9 : 5, when === "score" ? 0.92 : 0.6, { towels: 1, claps: 1.9, arms: 0.55, bounce: 2.1, lights: 1 }[x.rite], own.cloth ?? this.o.team.colors[1]);
+  }
+  private sung = 0;
   /** The crowd's mood right now, 0 to 1. It settles back by itself. */
   cheer(level: number) {
     this.hype = Math.max(this.hype, clamp(level, 0, 1));

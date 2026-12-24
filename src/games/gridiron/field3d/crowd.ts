@@ -1,4 +1,5 @@
 /** The crowd: strips of seats drawn many times, each seat with its own person. Tens of thousands of fans in one draw call. */
+import type { Rite } from "../nfl/rituals";
 import * as THREE from "three";
 import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
 import { rng, type Quality, type StadiumTeam } from "./look";
@@ -141,6 +142,8 @@ const FRAG = /* glsl */ `
 uniform sampler2D uPeople;
 uniform vec3 uA, uB, uC, uD, uLight, uSunC;
 uniform float uTime, uCheer, uFill, uFlash, uHome;
+uniform vec4 uRite; // what the home stands are doing together, how many of them, and the beat
+uniform vec3 uCloth;
 varying vec2 vSeat;
 flat varying vec4 vMore;
 varying float vH;
@@ -157,13 +160,20 @@ void main() {
   if (vMore.z > .5 && id < 2.) discard;
   float level = clamp(uCheer * 1.15 - .1 + .12 * (b.x - .5), 0., 1.);
   float up = step(a.y, level * 1.05 + .03);
-  float jump = up * uCheer * .09 * max(0., sin(uTime * (6.5 + 2.5 * a.z) + b.y * 6.28));
+  // Together: hands meeting on the beat, arms up and swaying, or everybody off the ground at once.
+  float joins = vMore.w > .5 ? 0. : step(b.w * 1.02, uRite.y), beat = fract(uTime * uRite.z), on = joins * step(.5, uRite.x);
+  if (on > .5) up = uRite.x < 1.5 ? 1. : uRite.x < 2.5 ? step(beat, .42) : 1.;
+  float jump = on * step(3.5, uRite.x) * step(uRite.x, 4.5) * .13 * abs(sin(beat * 3.1416)) + up * uCheer * .09 * max(0., sin(uTime * (6.5 + 2.5 * a.z) + b.y * 6.28));
   float who = floor(a.w * ${KINDS}.);
   vec2 q = vec2(fract(vSeat.x), vSeat.y - jump);
+  if (on > .5 && uRite.x > 2.5 && uRite.x < 3.5) q.x += (q.y - .3) * .3 * sin(beat * 6.2832);
   if (b.z > .5) q.x = 1. - q.x;
   vec4 t = q.y < 0. ? vec4(0.) : textureGrad(uPeople, vec2((who + clamp(q.x, .02, .98)) / ${KINDS}., (up + 1. - q.y) * .5), dx, dy);
   // Crisp outlines close up, soft ones when a person is only a few pixels.
   float al = clamp((t.a - .42) / clamp(fwidth(t.a), .02, .6) + .5, 0., 1.);
+  // A towel over the head, going round.
+  float cloth = 0.;
+  if (on > .5 && uRite.x < 1.5 && b.w < .8) { float w = uTime * (11. + 4. * a.z) + b.y * 6.28; vec2 h = vec2(fract(vSeat.x) - .5 - .2 * cos(w), vSeat.y - .9 - .045 * sin(w)); h.x += h.y * 1.4 * sin(w); cloth = step(abs(h.x), .19) * step(abs(h.y), .075); al = max(al, cloth); }
   if (al < .2) discard;
   float k = b.x;
   float mostly = vMore.w > .5 ? 1. - uHome : uHome;
@@ -181,6 +191,8 @@ void main() {
   // A striped shirt here, a scarf there, a number on the chest: small things that make a face in the crowd.
   if (far < .7 && t.r > .5) { if (b.z < .16) c *= .72 + .56 * step(.5, fract(q.y * 13.)); else if (b.z < .3 && q.y > .46 + up * .24 && q.y < .53 + up * .24) c = two * .8; else if (b.z < .52 && abs(q.x - .5) < .1 && abs(q.y - (.36 + up * .24)) < .06) c = mix(c, two, .75 * (1. - far)); }
   c *= (uLight + uSunC * vSun) * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
+  c = mix(c, uCloth * (uLight + uSunC * vSun) * (.72 + .28 * sin(uTime * 13. + n)), cloth);
+  if (on > .5 && uRite.x > 4.5 && b.z < .7) c += vec3(1.5, 1.55, 1.7) * smoothstep(.09, .0, length((vec2(fract(vSeat.x), vSeat.y) - vec2(.5 + .1 * sin(uTime * 2. + n), .84)) * vec2(.56, 1.)));
   float slot = floor(uTime * 9.);
   float pop = step(.9996 - .0016 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
   c += vec3(2.2, 2.4, 2.8) * pop * smoothstep(.3, .0, length((q - vec2(.5, .55)) * vec2(.56, 1.75)));
@@ -252,7 +264,7 @@ export class Crowd {
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uPeople: { value: people() }, uA: c(home.colors[0]), uB: c(home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
-        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -273,7 +285,20 @@ export class Crowd {
   quality(q: Quality) {
     this.geo.instanceCount = Math.ceil(this.all * { low: 0.8, medium: 1, high: 1 }[q]);
   }
+  /** The home stands do something together for `secs`, `share` of them, `pace` times a second. */
+  rite(kind: Rite, secs: number, share: number, pace: number, cloth?: string) {
+    const u = this.mat.uniforms;
+    this.left = secs; this.share = share;
+    (u.uRite.value as THREE.Vector4).set({ towels: 1, claps: 2, arms: 3, bounce: 4, lights: 5 }[kind], 0, pace, 0);
+    if (cloth) (u.uCloth.value as THREE.Color).set(cloth);
+  }
+  private left = 0;
+  private share = 0;
   update(dt: number, cheer: number) {
+    const rite = this.mat.uniforms.uRite.value as THREE.Vector4;
+    this.left = Math.max(0, this.left - dt);
+    rite.y += ((this.left > 0 ? this.share : 0) - rite.y) * Math.min(1, dt * 1.6);
+    if (rite.y < 0.01 && !this.left) rite.x = 0;
     this.mat.uniforms.uTime.value = (this.mat.uniforms.uTime.value + dt) % 600;
     this.mat.uniforms.uCheer.value = cheer;
   }

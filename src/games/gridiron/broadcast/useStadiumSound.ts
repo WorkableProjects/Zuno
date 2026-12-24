@@ -9,6 +9,8 @@ import type { Seen } from "./bugState";
 
 interface Heard {
   weather: Weather;
+  /** Whose ground it is. */
+  home: Team;
   market: Team["market"];
   playoff: boolean;
   neutral: boolean;
@@ -38,6 +40,7 @@ export function useStadiumSound(h: Heard) {
   };
   const { seen, phase, script, live, seek, near, speed, view } = h;
   useEffect(() => {
+    sound.setHome(now.current.home);
     sound.enter(now.current.weather, loadSoundLevel());
     return () => sound.leave();
   }, [sound]);

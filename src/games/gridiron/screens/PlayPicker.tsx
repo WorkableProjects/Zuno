@@ -91,6 +91,8 @@ export interface PlayPickerProps<T extends PlayDef> {
   playerName?: (plan: PlayPlan, i: number) => string | undefined;
   /** NFL mode: the club's own playbook, on a tab of its own. */
   club?: { name: string; ids: readonly string[] };
+  /** Kicks the coach can call instead of a play, on any down. They get a tab of their own. */
+  kicks?: Array<{ id: string; name: string; text: string; art: DecisionPicture; value?: string; onPick: () => void }>;
   /** How far along a trick play's setup is. */
   setup?: (p: T) => TrickSetup | null | undefined;
 }
@@ -169,10 +171,12 @@ function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, fl
   );
 }
 
-function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup, club }: PlayPickerProps<T>) {
-  const tabs = useMemo(() => tabsFor(unit, club?.name), [unit, club?.name]);
+function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, onPick, onCoordinator, coordinatorLabel, suggestions, previous, counts, abilityHint, ballY, look, playerName, setup, club, kicks }: PlayPickerProps<T>) {
+  const kicking = !!kicks?.length;
+  const tabs = useMemo((): Array<[Tab, string]> => { const l = [...tabsFor(unit, club?.name)] as Array<[Tab, string]>; if (kicking) l.splice(1, 0, ["kicks", "Kicks"]); return l; }, [unit, club?.name, kicking]);
   const [prefs, setPrefs] = useState<Prefs>(() => readPrefs(storageKey));
   const [tab, setTab] = useState<Tab>(() => tabs.find(([t]) => t === prefs.tab[unit])?.[0] ?? "suggested");
+  const onKicks = tab === "kicks" && kicking;
   const [filter, setFilter] = useState<PlayFilter>(NO_FILTER);
   const [open, setOpen] = useState(false);
   const [flipped, setFlipped] = useState(false);
@@ -216,6 +220,7 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
   }, [suggestions, plays, sit]);
 
   const sections = useMemo(() => {
+    if (tab === "kicks") return [];
     if (tab === "suggested" && !filtering) return [{ name: suggestions?.length ? "Coordinator's list" : "For this situation", plays: ideas.order }];
     if (tab === "club" && !seeking) return [{ name: `What the ${club?.name} are known for`, plays: (club?.ids ?? []).flatMap((id) => kept.filter((p) => p.id === id)) }];
     if (tab === "suggested" || (seeking && tab !== "mine")) return [{ name: "Matches", plays: kept }];
@@ -291,7 +296,8 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
 
   /** Everything a key or a controller button can ask for. Returns false when it is not ours. */
   const act = (key: string): boolean => {
-    if (/^[1-3]$/.test(key)) pick(rows[rowInView]?.plays[Number(key) - 1]);
+    if (onKicks && /^[1-3]$/.test(key)) kicks![Number(key) - 1]?.onPick();
+    else if (/^[1-3]$/.test(key)) pick(rows[rowInView]?.plays[Number(key) - 1]);
     else if (key === "0") onCoordinator();
     else if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") select(move(rows, at, key.slice(5).toLowerCase() as "left"));
     else if (key === "Enter") pick(flat[at]);
@@ -402,7 +408,10 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
           <span>{rows.length > 1 ? `Row ${rowInView + 1} of ${rows.length}` : ""}</span>
         </div>
         <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`} className="gp-list" ref={list} onScroll={onScroll} tabIndex={-1}>
-          {!flat.length && <p className="gp-empty" role="status">{empty}</p>}
+          {onKicks && <div className="gp-row gp-kicks" role="group" aria-label="Kicks">{kicks!.map((k, i) => (
+            <button key={k.id} type="button" className="gp-kick" onClick={k.onPick}><DecisionArt picture={k.art} /><span><kbd aria-hidden="true">{i + 1}</kbd><b>{k.name}</b>{k.value && <em>{k.value}</em>}</span><small>{k.text}</small></button>
+          ))}</div>}
+          {!flat.length && !onKicks && <p className="gp-empty" role="status">{empty}</p>}
           {rows.map((r, ri) => (
             <div key={ri} className="gp-row" role="group" aria-label={`${sections[r.section].name}, row ${ri + 1} of ${rows.length}`}>
               {r.plays.map((p, k) => {

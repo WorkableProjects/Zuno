@@ -179,7 +179,10 @@ describe("gridiron stadium sound", () => {
     expect(parseSoundLevel("low")).toBe("low");
     expect(parseSoundLevel("other")).toBe("full");
     expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "presnap", 0.1)).toBe("cheer");
-    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.1)).toBe("drums");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.05)).toBe("drums");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.2)).toBe("voice");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.45)).toBe("beat");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.9)).toBe(null);
     expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "live", 0.1)).toBe(null);
   });
 });
