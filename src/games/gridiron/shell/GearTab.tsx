@@ -10,6 +10,7 @@ import { gmUi } from "../gmUiSfx";
 import { useGm } from "../screens/ui";
 import type { Look } from "../field3d/GearView";
 import { Btn, Slab } from "./parts";
+import { GaitEditor } from "./GaitEditor";
 import { MotionEditor } from "./MotionEditor";
 import "./gear.css";
 
@@ -24,7 +25,7 @@ export function GearTab({ p, canEdit, start }: { p: Player; canEdit: boolean; st
   const { c, update } = useGm();
   const team = c.teams[p.teamId ?? c.userTeam];
   const [shelf, setShelf] = useState(0);
-  const [moves, setMoves] = useState(p.pos === "QB" && start === "motion");
+  const [moves, setMoves] = useState<"motion" | "gait" | null>(p.pos === "QB" && start === "motion" ? "motion" : null);
   const [away, setAway] = useState(false);
   const [seed, setSeed] = useState(1);
   const [said, setSaid] = useState("");
@@ -58,7 +59,8 @@ export function GearTab({ p, canEdit, start }: { p: Player; canEdit: boolean; st
     update();
   };
   const colors = team.colors;
-  if (moves) return <MotionEditor p={p} canEdit={canEdit} onGear={() => setMoves(false)} />;
+  if (moves === "motion") return <MotionEditor p={p} canEdit={canEdit} onGear={() => setMoves(null)} onGait={() => setMoves("gait")} />;
+  if (moves === "gait") return <GaitEditor p={p} canEdit={canEdit} onGear={() => setMoves(null)} onMotion={p.pos === "QB" ? () => setMoves("motion") : undefined} />;
   return (
     <div className="gx-gear">
       <div className="gx-gear-left">
@@ -66,7 +68,7 @@ export function GearTab({ p, canEdit, start }: { p: Player; canEdit: boolean; st
         <div className="gx-gear-kit" role="group" aria-label="Uniform"><button type="button" aria-pressed={!away} onClick={() => setAway(false)}>Home</button><button type="button" aria-pressed={away} onClick={() => setAway(true)}>Away</button></div>
       </div>
       <Slab className="gx-gear-right">
-        {p.pos === "QB" && <div className="gx-gear-kind" role="group" aria-label="What to change"><button type="button" aria-pressed="true">Gear</button><button type="button" aria-pressed="false" onClick={() => setMoves(true)}>Stance and throw</button></div>}
+        <div className="gx-gear-kind" role="group" aria-label="What to change"><button type="button" aria-pressed="true">Gear</button>{p.pos === "QB" && <button type="button" aria-pressed="false" onClick={() => setMoves("motion")}>Stance and throw</button>}<button type="button" aria-pressed="false" onClick={() => setMoves("gait")}>How he moves</button></div>
         <div className="gx-gear-tabs" role="tablist" aria-label="Gear">{SHELVES.map((s, i) => <button key={s.name} type="button" role="tab" id={`gear-${i}`} aria-controls="gear-panel" aria-selected={shelf === i} tabIndex={shelf === i ? 0 : -1} onClick={() => setShelf(i)} onKeyDown={(e) => { const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!by) return; e.preventDefault(); e.stopPropagation(); const n = (i + by + SHELVES.length) % SHELVES.length; setShelf(n); document.getElementById(`gear-${n}`)?.focus(); }}>{s.name}</button>)}</div>
         <div id="gear-panel" role="tabpanel" aria-labelledby={`gear-${shelf}`} className="gx-gear-list">
           {SHELVES[shelf].pieces.filter((x) => NEEDS[x.key]?.(gear) !== false && (x.key !== "throws" || p.pos === "QB")).map((x) => {

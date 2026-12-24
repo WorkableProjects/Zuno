@@ -14,7 +14,7 @@ import { Btn, Slab } from "./parts";
 const GearView = lazy(() => import("../field3d/GearView"));
 const PARTS = Object.keys(DIALS) as MotionPart[];
 
-export function MotionEditor({ p, canEdit, onGear }: { p: Player; canEdit: boolean; onGear: () => void }) {
+export function MotionEditor({ p, canEdit, onGear, onGait }: { p: Player; canEdit: boolean; onGear: () => void; onGait?: () => void }) {
   const { c, update } = useGm();
   const team = c.teams[p.teamId ?? c.userTeam];
   const [part, setPart] = useState<MotionPart>("stance");
@@ -77,7 +77,7 @@ export function MotionEditor({ p, canEdit, onGear }: { p: Player; canEdit: boole
         <div className="gx-gear-kit" role="group" aria-label="What he shows"><button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>{DIALS[part].name}</button><button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>Whole play</button></div>
       </div>
       <Slab className="gx-gear-right">
-        <div className="gx-gear-kind" role="group" aria-label="What to change"><button type="button" aria-pressed="false" onClick={onGear}>Gear</button><button type="button" aria-pressed="true">Stance and throw</button></div>
+        <div className="gx-gear-kind" role="group" aria-label="What to change"><button type="button" aria-pressed="false" onClick={onGear}>Gear</button><button type="button" aria-pressed="true">Stance and throw</button>{onGait && <button type="button" aria-pressed="false" onClick={onGait}>How he moves</button>}</div>
         <fieldset disabled={!canEdit}>
           <legend>Start from</legend>
           <div className="gx-presets">

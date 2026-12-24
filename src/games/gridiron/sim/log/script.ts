@@ -11,7 +11,7 @@ const KIND: Partial<Record<PlayLogEvent["kind"], PlayScript["events"][number]["k
 };
 /** Moves worth calling out while they happen. The rest are left for the replay. */
 export const CALLOUT: Partial<Record<MoveName, string>> = {
-  sidearm: "Sidearm", jumpthrow: "Jump throw", divethrow: "Diving throw", pumpfake: "Pump fake", scramble: "Scramble", extend: "Out of the pocket", keep: "Keeps it", slide: "Slide", stepout: "Out of bounds", juke: "Juke", spin: "Spin move", stiffarm: "Stiff-arm", hurdle: "Hurdle",
+  onehand: "One-handed catch", jumpcut: "Jump cut", pancakeblock: "Pancake block", cutblock: "Cut block", bull: "Bull rush", punchout: "Punch-out", sidearm: "Sidearm", jumpthrow: "Jump throw", divethrow: "Diving throw", pumpfake: "Pump fake", scramble: "Scramble", extend: "Out of the pocket", keep: "Keeps it", slide: "Slide", stepout: "Out of bounds", juke: "Juke", spin: "Spin move", stiffarm: "Stiff-arm", hurdle: "Hurdle",
   truck: "Truck", bighit: "Big hit", slip: "Lost his footing", gangtackle: "Gang tackle", laststand: "Touchdown-saving tackle", hesitate: "Hesitation", divecatch: "Diving catch", jumpcatch: "High-point catch", toetap: "Toe tap", swat: "Pass breakup",
 };
 

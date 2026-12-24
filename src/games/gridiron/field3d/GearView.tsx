@@ -7,7 +7,8 @@ import { hashSeed } from "../gmRandom";
 import type { QbMotion } from "../gmMotion";
 import { BallPose } from "./ballPose";
 import { writePose } from "./ceremonyPlan";
-import { motionFilm, WINDOW, type Scene } from "./motionFilm";
+import type { Gait } from "../gmGait";
+import { GAIT_WINDOW, gaitFilm, motionFilm, WINDOW, type GaitScene, type Scene } from "./motionFilm";
 import { Styles } from "./style";
 import { frameSize, type ThrowHow } from "../sim/log/playlog";
 import { loadModels } from "./film";
@@ -18,7 +19,7 @@ import { PART_COUNT, scaleOf } from "../sim/physics/body";
 
 export type Look = "whole" | "head" | "arms" | "feet";
 /** A quarterback at work instead of standing still: which part of it, how, and with which hand. */
-export interface Act { scene: Scene; motion: QbMotion; left: boolean; how?: ThrowHow; /** Held still at this second. */ at?: number }
+export interface Act { scene: Scene; /** Anybody else at work: how he moves, and doing what. */ gait?: { dials: Gait; scene: GaitScene; oneHand?: boolean }; motion?: QbMotion; left: boolean; how?: ThrowHow; /** Held still at this second. */ at?: number }
 const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.06, far: 2.55 }, feet: { y: 0.32, far: 1.6 } };
 
 export default function GearView({ man, wear, team, away, look, act }: { act?: Act;  man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: StadiumTeam; away: boolean; look: Look }) {
@@ -68,7 +69,7 @@ export default function GearView({ man, wear, team, away, look, act }: { act?: A
     let work: { of: Act; film: ReturnType<typeof motionFilm>; style: Styles } | null = null;
     let at = 0;
     /** How far he has run: the camera stays with him, and lines on the ground show it. */
-    let side = 0;
+    let side = 0, ahead = 0;
     const ground = new THREE.GridHelper(40, 40, "#39443c", "#232b26");
     ground.position.y = 0.001;
     scene.add(ground);
@@ -109,12 +110,12 @@ export default function GearView({ man, wear, team, away, look, act }: { act?: A
         ball.visible = !!act;
         if (!act) view.pose(data, data, 0, 0);
         else {
-          if (!work || work.of.motion !== act.motion || work.of.left !== act.left || work.of.how !== act.how) {
-            const film = work && work.of.how === act.how ? work.film : motionFilm(m, act.how);
-            work = { of: act, film, style: new Styles(film, "motion", [scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })], { left: act.left, motion: act.motion }) };
+          if (!work || work.of.motion !== act.motion || work.of.left !== act.left || work.of.how !== act.how || work.of.gait !== act.gait) {
+            const film = act.gait ? (work?.of.gait?.scene === act.gait.scene && work.of.gait.oneHand === act.gait.oneHand ? work.film : gaitFilm(m, act.gait.scene, act.gait.oneHand)) : work && work.of.how === act.how ? work.film : motionFilm(m, act.how);
+            work = { of: act, film, style: new Styles(film, "motion", [scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })], act.gait ? null : { left: act.left, motion: act.motion }, act.gait ? [act.gait.dials] : []) };
           }
           const { film, style } = work;
-          const win = WINDOW[act.scene];
+          const win = act.gait ? GAIT_WINDOW[act.gait.scene] : WINDOW[act.scene];
           // Without motion: the moment that says the most, held still.
           at = act.at !== undefined ? act.at : still ? (act.scene === "stance" ? 1 : act.scene === "pocket" ? 2.9 : 4.02) : at + dt * win.rate;
           if (at >= win.to || at < win.from) at = win.from;
@@ -132,18 +133,20 @@ export default function GearView({ man, wear, team, away, look, act }: { act?: A
           } else { const off = style.drift(at); if (off) ball.position.add(new THREE.Vector3(...off)); }
           // He may be on the move: the camera stays with him.
           side = a[2] + (b[2] - a[2]) * (f - i);
+          ahead = act.gait ? a[0] + (b[0] - a[0]) * (f - i) : 0;
         }
       }
-      if (!now.current.act) side = 0;
-      ground.visible = now.current.act?.how === "run";
-      floor.position.z = side;
+      if (!now.current.act) side = ahead = 0;
+      ground.visible = now.current.act?.how === "run" || !!now.current.act?.gait;
+      floor.position.set(ahead, 0.002, side);
+      ground.position.x = Math.round(ahead);
       const to = SHOT[now.current.look];
       const k = still ? 1 : Math.min(1, dt * 6);
       shot.y += (to.y - shot.y) * k;
       shot.far += (to.far - shot.far) * k;
       const far = (now.current.act ? (now.current.act.how === "jump" ? 5.4 : 4.6) : shot.far) * zoom * Math.max(1, 0.62 / cam.aspect);
-      cam.position.set(Math.cos(turn) * far, shot.y + 0.12 * far, side + Math.sin(turn) * far);
-      cam.lookAt(0, shot.y, side);
+      cam.position.set(ahead + Math.cos(turn) * far, shot.y + 0.12 * far, side + Math.sin(turn) * far);
+      cam.lookAt(ahead, shot.y, side);
       cam.updateProjectionMatrix();
       r.render(scene, cam);
     });

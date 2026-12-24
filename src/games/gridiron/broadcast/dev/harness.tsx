@@ -114,6 +114,15 @@ if (q.has("wardrobe")) {
   const root = createRoot(document.getElementById("root")!);
   (window as never as { __motion: unknown }).__motion = (id: string, at: number, left = false, how = "pocket") => root.render(
     <div className="gx-gear" style={{ display: "block", position: "relative", height: "100vh" }}><GearView man={{ num: qb.num, heightIn: 76, weightLb: 225 }} wear={wearOf(qb)} team={career.teams[qb.teamId!]} away={false} look="whole" act={{ scene: "all", at, left, how: how as never, motion: PRESETS.find((x) => x.id === id)!.motion }} /></div>);
+} else if (q.has("gait")) {
+  // One man, held still: __gait(preset id, scene, second).
+  const { GAITS } = await import("../../gmGait");
+  const { wearOf } = await import("../../gmGear");
+  const GearView = (await import("../../field3d/GearView")).default;
+  const p = Object.values(career.players).find((x) => x.pos === (q.get("pos") ?? "WR") && x.teamId === 0)!;
+  const root = createRoot(document.getElementById("root")!);
+  (window as never as { __motion: unknown }).__motion = (id: string, at: number, _l: boolean, scene = "run") => root.render(
+    <div className="gx-gear" style={{ display: "block", position: "relative", height: "100vh" }}><GearView man={{ num: p.num, heightIn: 73, weightLb: 208 }} wear={wearOf(p)} team={career.teams[0]} away={false} look="whole" act={{ scene: "all", at, left: false, gait: { dials: GAITS.find((x) => x.id === id)!.gait, scene: scene as never, oneHand: scene === "catch" && id === "dancer" } }} /></div>);
 } else if (q.has("gear")) {
   // One player's gear: ?gear=<index on the roster>
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];

@@ -140,6 +140,8 @@ export interface Player {
   gear?: Partial<import("./gmGear").Gear>;
   /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
   motion?: import("./gmMotion").QbMotion;
+  /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */
+  gait?: Partial<import("./gmGait").Gait>;
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";

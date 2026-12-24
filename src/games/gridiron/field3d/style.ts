@@ -7,6 +7,7 @@
 import { add, clamp, cross, dot, lerp3, mix, norm, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent, type ThrowHow } from "../sim/log/playlog";
 import { armFrames, CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import type { Gait } from "../gmGait";
 import { motionFor, type QbMotion } from "../gmMotion";
 import { arm, PARENT } from "./ceremonyPlan";
 import { rng } from "./look";
@@ -41,7 +42,7 @@ export class Styles {
   /** How far the ball is carried along with the hand that holds it. */
   readonly shift: { at: V3; turn: Quat; from: V3 } = { at: [0, 0, 0], turn: [0, 0, 0, 1], from: [0, 0, 0] };
 
-  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[], /** The first man is a quarterback, and this is his hand. */ private readonly passer: { left: boolean; motion?: QbMotion } | null = null) {
+  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[], /** The first man is a quarterback, and this is his hand. */ private readonly passer: { left: boolean; motion?: QbMotion } | null = null, /** How each of them moves, when it is known. */ private readonly gaits: Array<Gait | undefined> = []) {
     const thrown = log.events.find((e) => e.kind === "throw" && e.who === 0);
     this.how = thrown?.how ?? "pocket";
     this.own = passer?.motion ? motionFor(passer.motion, this.how) : null;
@@ -166,7 +167,7 @@ export class Styles {
   /** How firmly both hands are on a ball he has just caught, or is about to: up to meet it, closed on it, and let go once it is tucked. */
   private grab(i: number, t: number): number {
     let w = 0;
-    for (const e of this.lives[i]) if (e.kind === "catch" || e.kind === "interception") w = Math.max(w, bump(t - e.t, -0.2, -0.05, 0.24, 0.5));
+    for (const e of this.lives[i]) if (e.kind === "catch" || e.kind === "interception") w = Math.max(w, bump(t - e.t, -0.2 - 0.0016 * ((this.gaits[i]?.reach ?? 50) - 50), -0.05, 0.24, 0.5));
     return w;
   }
 
@@ -249,6 +250,36 @@ export class Styles {
 
     // The throw: weight back and shoulder down, then all of it over the front leg.
     if (load) { pitch -= load * 0.13 * h.load; roll -= load * (0.12 + h.tilt * 0.5) * h.load; yaw -= load * 0.2 * h.load; sink += load * 0.04; }
+    const own = this.gaits[i];
+    /** One of his own dials, from -1 to 1. */
+    const dial = (k: keyof Gait) => (own ? (own[k] - 50) / 50 : 0);
+    if (own) {
+      // Upright or low, rolling or still: the way he runs.
+      pitch += calm * run * dial("lean") * 0.17;
+      roll += calm * run * stride * 0.07 * dial("sway");
+      yaw += calm * run * stride * 0.1 * dial("sway");
+      sink += calm * run * dial("lean") * 0.025;
+      head = -pitch * 0.62;
+    }
+    // Holding his ground against another man.
+    const met = own && !holds ? mine.find((e) => e.kind === "contact" && e.other >= 0 && e.t > this.rel) : undefined;
+    if (met) {
+      const u = t - met.t;
+      sink += bump(u, -0.25, 0.05, 0.9, 1.5) * stands * Math.max(0, 0.025 + 0.055 * dial("sit"));
+      // He strikes with his hands and his hips come through behind them.
+      pitch += bump(u, -0.16, -0.01, 0.06, 0.28) * stands * 0.16 * Math.max(0, 0.4 + dial("punch"));
+    }
+    // A kicker's leg, and everything that goes with it.
+    const boot = mine.find((e) => e.kind === "kick");
+    const swung = boot ? bump(t - boot.t, -0.06, 0.16, 0.3, 0.72) * stands : 0, wound = boot ? bump(t - boot.t, -0.34, -0.12, -0.04, 0.05) * stands : 0;
+    if (boot) {
+      const lay = 0.5 + 0.5 * dial("back");
+      pitch += wound * 0.1 - swung * (0.05 + 0.26 * lay);
+      roll += (wound * 0.16 + swung * 0.2) * (0.7 + 0.5 * dial("balance"));
+      yaw += swung * 0.35 - wound * 0.25;
+      head += swung * 0.2;
+      sink -= swung * Math.max(0, 0.05 + 0.13 * dial("hop"));
+    }
     const qb = i === 0 ? this.own : null;
     const [finish, turnIn] = qb ? [mix(0.35, 1.6, qb.follow / 100), mix(0.25, 1.75, qb.hips / 100)] : [h.follow, 1];
     if (qb && load) yaw -= load * 0.2 * h.load * (turnIn - 1);
@@ -293,7 +324,7 @@ export class Styles {
       // The recording's own offsets are kept, so loose joints stay as loose as they were.
       joint.set(p, qRot(qInv(rot[q]), sub(add(pos[p], qRot(rot[p], scale(sub(PIVOT[p], CENTRE[p]), k))), pos[q])));
     }
-    const drop = clamp(sink, -0.02, 0.17 + set * 0.36 + hold * 0.12) * k * stands;
+    const drop = clamp(sink, -0.02 - swung * 0.18, 0.17 + set * 0.36 + hold * 0.12) * k * stands;
     if (drop) pos[P.pelvis] = [pos[P.pelvis][0], pos[P.pelvis][1] - drop, pos[P.pelvis][2]];
     // In a squat the hips go back as well as down.
     if (qb && set > 0.001) { const sit = -0.15 * set * (qb.squat / 100) * k; pos[P.pelvis] = [pos[P.pelvis][0] + f[0] * sit, pos[P.pelvis][1], pos[P.pelvis][2] + f[2] * sit]; }
@@ -304,6 +335,20 @@ export class Styles {
     if (aim > 0.01 || tuck > 0.01) {
       const [ua, fa] = aim > tuck ? arm(1, 0.42, -1.2, 0.35) : arm(1, 1.25, 0.25, 1.75);
       const w = Math.max(aim, tuck) * (holds && aim > tuck ? smooth((t - (mine.find((e) => e.kind === "throw")?.t ?? t) + 0.32) / 0.12) : 1);
+      local.set(P.armL, qSlerp(local.get(P.armL)!, ua, w));
+      local.set(P.foreL, qSlerp(local.get(P.foreL)!, fa, w));
+    }
+    // The arms: how hard he swings them, and where the ball rides.
+    if (own && run * calm > 0.05 && !aim) for (const [ua, fa, s] of [[P.armL, P.foreL, 1], [P.armR, P.foreR, -1]] as const) {
+      if (s < 0 && holds) {
+        const tight = dial("ball"), w = calm * run;
+        local.set(ua, qMul(qAxis([1, 0, 0], -0.24 * tight * w), local.get(ua)!));
+        local.set(fa, qMul(local.get(fa)!, qAxis([0, 1, 0], -0.34 * tight * w)));
+      } else local.set(ua, qMul(qAxis([1, 0, 0], s * stride * 0.42 * dial("arms") * calm * run), local.get(ua)!));
+    }
+    // The far arm goes out and up to balance a kick.
+    if (swung + wound > 0.01) {
+      const [ua, fa] = arm(1, mix(0.7, 1.75, 0.5 + 0.5 * dial("balance")), 0.25, 0.4), w = Math.max(swung, wound * 0.8);
       local.set(P.armL, qSlerp(local.get(P.armL)!, ua, w));
       local.set(P.foreL, qSlerp(local.get(P.foreL)!, fa, w));
     }
@@ -382,10 +427,15 @@ export class Styles {
       const at = ball?.at ?? (before ? add(pos[P.foreR], qRot(qNorm(qMul(rot[P.foreR], qInv(before.turn))), sub(this.ballAt(t).at, before.at))) : this.ballAt(t).at);
       const chest = rot[P.chest], into = qInv(chest);
       const b = scale(qRot(into, sub(at, pos[P.chest])), 1 / k);
+      // One hand: the one on the ball's side. The other stays out of it until the ball is his.
+      const basket = Math.max(0, 0.45 + 0.55 * dial("basket")) * (1 - smooth((b[2] - 0.08) / 0.24));
+      const alone = mine.find((e) => e.kind === "onehand" && t > e.t - 0.1 && t < e.t + 1.1);
+      const single = alone && !mine.some((e) => (e.kind === "catch" || e.kind === "interception") && t > e.t + 0.16) ? (holds ? -1 : b[0] >= 0 ? 1 : -1) : 0;
       for (const [s, ua, fa] of [[1, P.armL, P.foreL], [-1, P.armR, P.foreR]] as const) {
         const root = sub(PIVOT[ua], CENTRE[P.chest]);
         // The hands close from the sides, a little behind the ball, thumbs together when it is high.
-        const palm = sub(add(b, [s * 0.082, b[1] > 0.3 ? -0.02 : -0.035, -0.03]), root);
+        if (single && s !== single) continue;
+        const palm = sub(add(b, [s * (single ? 0.02 : 0.082), (b[1] > 0.3 ? -0.02 : -0.035) - 0.055 * basket, -0.03 + 0.03 * basket]), root);
         const far = Math.sqrt(dot(palm, palm));
         const w = grab * (1 - smooth((far - 0.55) / 0.22));
         if (w < 0.01) continue;
@@ -431,14 +481,19 @@ export class Styles {
         // Never into the grass.
         const deep = 0.05 * k - pos[ft][1];
         if (deep > 0) for (const q of [th, sh, ft]) pos[q] = [pos[q][0], pos[q][1] + deep, pos[q][2]];
-      } else if (drop > 0.001 || follow > 0.05 || set > 0.01 || stepUp > 0.01) {
+      } else if (drop > 0.001 || follow > 0.05 || set > 0.01 || stepUp > 0.01 || swung > 0.01 || (own && run * calm > 0.05)) {
         // The back foot comes off the ground as he finishes the throw.
         const kick = s < 0 ? follow * (qb ? 0.5 * (qb.leg / 100) : 0.24 * h.follow) : 0;
         // Feet where he likes them, and the front one out toward the target as he throws.
         const wide = qb ? set * s * ((qb.width - 40) / 60) * 0.13 * k : 0;
         const fore = qb ? (set * s * ((qb.stagger - 50) / 50) * 0.17 + (s > 0 ? stepUp * 0.3 : 0)) * k : 0;
         const ankle = add(pos[ft], qRot(rot[ft], scale(sub(PIVOT[ft], CENTRE[ft]), k)));
-        const to: V3 = [ankle[0] - f[0] * kick * 0.5 + r[0] * wide + f[0] * fore, ankle[1] + kick, ankle[2] - f[2] * kick * 0.5 + r[2] * wide + f[2] * fore];
+        // Knees and heels: a foot already off the ground comes higher, and one behind him comes up toward his seat.
+        const off = Math.max(0, ankle[1] - 0.13 * k), behindHim = Math.max(0, -dot(sub(ankle, hip), f));
+        const lift = own ? calm * run * (off * 0.55 * dial("knees") + Math.min(0.22, off * 0.9) * smooth(behindHim / 0.35) * 0.7 * dial("heel")) : 0;
+        // The kicking foot finishes high; with a hop the other one leaves the grass as well.
+        const high = swung * (s < 0 ? 0.3 * Math.max(0, 0.45 + dial("leg")) : 0.24 * Math.max(0, dial("hop")));
+        const to: V3 = [ankle[0] - f[0] * kick * 0.5 + r[0] * wide + f[0] * fore, ankle[1] + kick + lift + high, ankle[2] - f[2] * kick * 0.5 + r[2] * wide + f[2] * fore];
         const [long, short] = [Math.abs(PIVOT[sh][1] - PIVOT[th][1]) * k, Math.abs(PIVOT[ft][1] - PIVOT[sh][1]) * k];
         const was = qRot(rot[th], [0, 0, 1]);
         const { mid, end } = twoBone(hip, to, long, short, was);
@@ -447,7 +502,7 @@ export class Styles {
         rot[sh] = aimAt(mid, end, rot[sh]);
         pos[th] = add(hip, qRot(rot[th], scale(sub(CENTRE[th], PIVOT[th]), k)));
         pos[sh] = add(mid, qRot(rot[sh], scale(sub(CENTRE[sh], PIVOT[sh]), k)));
-        if (kick > 0.01 || wide || fore) { rot[ft] = qNorm(qMul(about(r, kick * 2.6), rot[ft])); pos[ft] = add(end, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k))); }
+        if (kick > 0.01 || wide || fore || lift > 1e-4 || high > 1e-4) { rot[ft] = qNorm(qMul(about(r, kick * 2.6), rot[ft])); pos[ft] = add(end, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k))); }
       }
     }
 

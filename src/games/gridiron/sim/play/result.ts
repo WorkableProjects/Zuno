@@ -85,8 +85,8 @@ export function closest(f: PlayFacts, inp: PlayInput): CloseCall | null {
 }
 
 /** Best to tell first. The ones that end the play or make the catch say more than one more step past a tackler. */
-const RUNNING: MoveName[] = ["hurdle", "slide", "stepout", "truck", "spin", "juke", "stiffarm", "hesitate", "reach", "dive"];
-const CATCHING: MoveName[] = ["divecatch", "toetap", "jumpcatch"];
+const RUNNING: MoveName[] = ["hurdle", "slide", "stepout", "truck", "spin", "jumpcut", "juke", "stiffarm", "hesitate", "reach", "dive"];
+const CATCHING: MoveName[] = ["onehand", "divecatch", "toetap", "jumpcatch"];
 
 /** The one move people will remember, out of those that worked. */
 export function bestMove(f: PlayFacts, log: PlayLog): MoveName | null {

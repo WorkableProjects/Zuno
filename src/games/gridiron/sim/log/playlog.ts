@@ -14,7 +14,7 @@ export interface PlayLogPlayer {
 export type MoveName =
   | "juke" | "spin" | "stiffarm" | "hurdle" | "truck" | "hesitate" | "dive" | "reach" | "slide" | "stepout"
   | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "slip" | "gangtackle" | "laststand" | "swim" | "rip" | "rushspin"
-  | "sidearm" | "jumpthrow" | "divethrow" | "pumpfake" | "scramble" | "extend" | "keep" | "give";
+  | "onehand" | "jumpcut" | "pancakeblock" | "cutblock" | "bull" | "punchout" | "sidearm" | "jumpthrow" | "divethrow" | "pumpfake" | "scramble" | "extend" | "keep" | "give";
 /** The ways a pass can leave a hand. */
 export type ThrowHow = "pocket" | "pressure" | "run" | "sidearm" | "jump" | "dive";
 export type PlayLogEvent = { t: number; kind: "snap" | "throw" | "catch" | "drop" | "tip" | "interception" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff" | "pitch" | "fake" | "fumble" | "recovery" | "sack" | "touchdown" | "out" | "incomplete" | "kick" | "good" | "nogood" | "touchback" | "faircatch" | "flag" | "pressure" | "shed" | "pancake" | "move" | "motion"; move?: MoveName; who?: number; by?: number; value?: number; clean?: number; /** Throws: which kind. */ how?: ThrowHow };
