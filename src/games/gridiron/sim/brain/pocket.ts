@@ -136,7 +136,9 @@ export function escape(s: Escape): "run" | "extend" | "stay" {
   if (stay) price += s.gap < 1.6 && s.legs > 0.35 ? 3 : 20;
   if (past > Math.max(go ? 1 : 1.8, price)) return "run";
   // Outside, both are still possible.
-  if (!stay && s.gap < 2.7 && s.outside > 3.2 + 2 * (1 - s.legs) && s.legs + 0.3 * s.awr > 0.38) return "extend";
+  // Good legs feel it coming sooner and need less room. With time gone and nobody open, he moves to give somebody a chance.
+  const uneasy = s.gap < 2.7 + 1.3 * s.legs || (s.late > 0.35 && s.legs > 0.4);
+  if (!stay && uneasy && s.outside > 2.8 + 2.2 * (1 - s.legs) && s.legs + 0.3 * s.awr > 0.34) return "extend";
   return "stay";
 }
 
