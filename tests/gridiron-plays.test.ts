@@ -28,7 +28,10 @@ describe("a full snap", () => {
       expect(Number.isInteger(o.yards), p.id).toBe(true);
       expect(o.yards).toBeLessThanOrEqual(60);
       expect(result.facts.maxSpeed / 0.9144, p.id).toBeLessThan(12);
-      if (o.kind === "complete") expect(result.facts.caught?.complete, p.id).toBe(true);
+      // Officials can miss a foot on the line: then what really happened is there for a challenge.
+      const missed = result.ruling?.kind === "sideline" && result.ruling.called !== result.ruling.truth;
+      if (o.kind === "complete" && missed) expect(result.alt?.kind, p.id).toBe("incomplete");
+      else if (o.kind === "complete") expect(result.facts.caught?.complete, p.id).toBe(true);
     });
     expect(broken).toEqual([]);
   }, 400_000);
