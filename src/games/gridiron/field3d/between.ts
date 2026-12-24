@@ -135,12 +135,13 @@ export class Between {
 
   private fresh = false;
   /** An offense comes up: both elevens jog on from their own sidelines, the offense to its huddle. The others walk off. */
-  bring(cue: UnitCue, spot: Spot, views: PlayerView[], keys: string[], ks: number[]) {
+  bring(cue: UnitCue, spot: Spot, views: PlayerView[], keys: string[], ks: number[], presented = false) {
     this.end();
     const now = new Map<string, Man>();
     views.forEach((view, i) => {
       const side: 0 | 1 = i < 11 ? cue.offense : cue.offense === 0 ? 1 : 0;
-      const old = this.men.get(keys[i]);
+      // Presented, they all come from the sideline together, also the ones who were already out there.
+      const old = presented ? undefined : this.men.get(keys[i]);
       const body = old?.body ?? new Body(keys[i], side, ks[i]);
       const goal = i < 11 ? huddleAt(spot, i) : waitAt(spot, i - 11, body.seed);
       if (!old) {
@@ -169,12 +170,13 @@ export class Between {
     const { spot } = this;
     const men = [...this.men.values()].filter((m) => m.index >= 0 && m.index < 11);
     if (!spot || men.length < 11) return null;
-    const from = men[0].body.side === 0 ? 1 : -1;
-    const [hx, hz] = [spot.x - spot.dir * 7.2 * YARD, spot.z];
-    const mean = men.reduce((n, m) => n + m.body.z, 0) / 11;
-    const near = clamp(Math.abs(mean - hz) / 20, 0, 1);
-    const wide = clamp(1.6 / aspect, 1, 1.8);
-    return { eye: [hx - spot.dir * mix(4.4, 2.2, near) * wide, mix(2.5, 2, near), clamp(hz + from * 8.6 * wide, -5, FIELD.wide + 5)], target: [hx + spot.dir * 0.4, mix(0.72, 1, near), mix(hz, mean, mix(0.55, 0.9, near))], fov: mix(40, 21, near) };
+    // Walking backwards in front of them, low, from their sideline to the huddle. They keep to the lower part of the picture:
+    // the names are above them.
+    const from = men[0].body.side === 0 ? 1 : -1, wide = clamp(1.6 / aspect, 1, 1.8);
+    const mx = men.reduce((n, m) => n + m.body.x, 0) / 11, mz = men.reduce((n, m) => n + m.body.z, 0) / 11;
+    const there = clamp(1 - Math.abs(mz - spot.z) / 20, 0, 1);
+    const eye: Shot["eye"] = [mx - spot.dir * mix(2.2, 4.6, there) * wide, mix(1.75, 2.3, there), clamp(mz + from * mix(8.2, 9, there) * wide, -5, FIELD.wide + 5)];
+    return { eye, target: [mx + spot.dir * 0.4, mix(2, 1.75, there), mz], fov: 40 };
   }
 
   /**

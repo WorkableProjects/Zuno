@@ -226,7 +226,9 @@ export function Field3D(p: Field3DProps) {
       }
       if (r.ended) {
         f.over(r.stale);
-        if (q.unit && spot && brought.current !== q.unit.key) { brought.current = q.unit.key; f.bring(q.unit, spot); }
+        // While they are presented they come out of the tunnel again, whatever they were doing: the picture has cut to it.
+        const unit = q.unit ? `${q.unit.key}${q.intro ? " presented" : ""}` : null;
+        if (q.unit && unit && spot && brought.current !== unit && brought.current !== `${unit} presented`) { brought.current = unit; f.bring(q.unit, spot, q.intro); }
         f.life.play(q.scene ?? null);
         f.between(step, spot, q.offense, q.hurry);
         s.live((i) => f.where(i), 22, step);

@@ -134,10 +134,10 @@ export class FilmPlayer {
     return [v, key];
   }
   /** A new offense, and the defense it will see, come on for their first snap. */
-  bring(cue: UnitCue, spot: Parameters<Between["bring"]>[1]) {
+  bring(cue: UnitCue, spot: Parameters<Between["bring"]>[1], presented = false) {
     const taken = new Map<string, number>();
     const all = cue.men.map((m, i) => this.viewOf(m, i < 11 ? cue.offense : cue.offense === 0 ? 1 : 0, m.wear, taken));
-    this.life.bring(cue, spot, all.map(([v]) => v), all.map(([, k]) => k), cue.men.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })));
+    this.life.bring(cue, spot, all.map(([v]) => v), all.map(([, k]) => k), cue.men.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })), presented);
   }
   /** The play is over and they are getting up. `instant` when it was over long ago. */
   over(instant: boolean) {
