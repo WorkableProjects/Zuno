@@ -427,3 +427,8 @@
 .gx-h3 { margin: 6px 0 0; font-size: 17px; font-weight: 650; }
 .gx-mu-coach { display: block; margin-top: calc(6px * var(--k)); font-size: max(13px, calc(14px * var(--k))); color: var(--text-2); }
 @media (max-width: 760px) { .gx-new > header { flex-wrap: wrap; row-gap: 8px; } .gx-new > header h1 { flex: 1 0 auto; white-space: nowrap; } .gx-new > header > .gx-dim { flex-basis: 100%; } .gx-new > header > .gx-dim:empty { display: none; } }
+
+.gx-leagues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } .gx-leagues > button { display: grid; gap: 22px; align-content: space-between; min-height: 300px; padding: 24px; border: 0; background: var(--slab); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gx-leagues > button:hover:not(:disabled), .gx-leagues > button:focus-visible { background: #f2f4f1; color: #0c0f0d; } .gx-leagues > button:disabled { cursor: progress; opacity: 0.6; } .gx-leagues b { display: block; margin-bottom: 6px; font-size: 40px; line-height: 1; } .gx-league-marks { display: grid; grid-template-columns: repeat(4, 64px); gap: 14px; }
+@media (max-width: 720px) { .gx-leagues { grid-template-columns: minmax(0, 1fr); } .gx-leagues > button { min-height: 0; padding: 16px; gap: 14px; } .gx-leagues b { font-size: 30px; } .gx-league-marks { grid-template-columns: repeat(4, 48px); gap: 10px; } .gx-league-marks > :nth-child(n + 5) { display: none; } }
+.gx-league-marks svg { width: 100%; height: auto; }

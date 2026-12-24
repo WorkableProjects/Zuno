@@ -104,7 +104,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
         <header>
           <Btn look="quiet" onClick={onExit}><ArrowLeft size={18} aria-hidden="true" />Back to Zuno</Btn>
           <h1 ref={head} tabIndex={-1} data-screen-title className="gx-logo">Gridiron GM</h1>
-          <p>Build a roster, call the plays and chase the Zuno Bowl.{file.content.league ? " This file brings its own league." : ""}</p>
+          <p>Coach in the Zuno league or the NFL. Build a roster, call the plays and win it all.{file.content.league ? " This file brings its own league." : ""}</p>
         </header>
         {imported && (
           <section className="gx-slab gx-import" aria-labelledby="gx-imp-t">
@@ -129,7 +129,7 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
                 <span className="gx-slot-n" aria-hidden="true">{s}</span>
                 {info?.corrupt ? <><h2>Unreadable save</h2><p>{info.label}</p></>
                   : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2>{info.god && <p className="gx-god-mark">God Mode</p>}<p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
-                  : <><h2>Empty slot</h2><p>{loaded ? "Pick a team and start a career here." : "Checking this slot."}</p></>}
+                  : <><h2>Empty slot</h2><p>{loaded ? "Start a career here, in the Zuno league or the NFL." : "Checking this slot."}</p></>}
                 {ask ? (
                   <Ask label={`Confirm for slot ${s}`} bad yes={ask.kind === "delete" ? "Delete" : "Replace"} onNo={() => setConfirm(null)} onYes={() => (ask.kind === "delete" ? void doDelete(s) : ask.kind === "import" ? void doImport(s) : (setConfirm(null), setCreating(s)))}>
                     <p>{ask.kind === "delete" ? `Delete slot ${s}? This can't be undone. Export it first if you want a copy.` : ask.kind === "new" ? `Start a new career in slot ${s}? The one here is replaced once the new one is saved.` : `Replace the career in slot ${s} with the imported one?`}</p>
@@ -156,6 +156,40 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
   );
 }
 
+/** The first question of a new career: which league. */
+export function PickLeague({ teams, own, state, onBack, onPick }: { teams: TeamSeed[]; own: boolean; state: "wait" | "failed" | null; onBack: () => void; onPick: (m: "zuno" | "nfl") => void }) {
+  const head = useRef<HTMLHeadingElement>(null);
+  const root = useDeal("league", 90);
+  useEffect(() => { head.current?.focus({ preventScroll: true }); }, []);
+  const lists = useMemo(() => {
+    const zuno = generateLeague(1, teams).teams;
+    return { zuno, nfl: NFL_CLUBS.map((t, i) => ({ ...zuno[i], ...t, nfl: true, logo: { ...zuno[i].logo, image: { data: `nfl/${t.abbr}.webp` } } })) };
+  }, [teams]);
+  const marks = (kind: "zuno" | "nfl") => <span className="gx-league-marks" aria-hidden="true">{[13, 2, 17, 24, 6, 29, 9, 20].map((i) => <Mark key={i} team={lists[kind][i]} size={64} />)}</span>;
+  return (
+    <div className="gx gx-front" data-size={uiSize()} style={teamVars(HOUSE)}>
+      <Backdrop spot="tunnel" team={HOUSE} />
+      <div className="gx-front-in" ref={root}>
+        <header>
+          <Btn look="quiet" onClick={onBack}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn>
+          <h1 ref={head} tabIndex={-1} data-screen-title className="gx-logo">Choose your league</h1>
+        </header>
+        <div className="gx-leagues">
+          <button type="button" data-deal disabled={state === "wait"} onClick={() => onPick("zuno")}>
+            {marks("zuno")}
+            <span><b>{own ? "Zuno league" : "This file's league"}</b>32 original teams with invented players. Every career starts with new ones.</span>
+          </button>
+          <button type="button" data-deal disabled={state === "wait"} onClick={() => onPick("nfl")}>
+            {marks("nfl")}
+            <span><b>NFL</b>{state === "wait" ? "Loading the rosters." : "32 real clubs with their players, uniforms, stadiums and coaches."}</span>
+          </button>
+        </div>
+        <p className={state === "failed" ? "gx-verdict is-bad" : "gx-dim"} role="status">{state === "failed" ? "The NFL rosters could not be loaded. Check your connection and pick NFL again." : state === "wait" ? "Loading the NFL." : "A career stays in the league it starts in. The other save slots can use a different one."}</p>
+      </div>
+    </div>
+  );
+}
+
 function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: TeamSeed[]; onBack: () => void; onStart: (c: Career) => Promise<{ error: string; proceed: () => void } | null> }) {
   const [seed] = useState(() => Math.floor(Math.random() * 1e9));
   const [name, setName] = useState("");
@@ -166,7 +200,8 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<{ error: string; proceed: () => void } | null>(null);
   const timer = useRef<number | null>(null), cancelled = useRef(false), built = useRef<Career | null>(null);
-  const [mode, setMode] = useState<"zuno" | "nfl">("zuno");
+  /** Nothing until he has said which league: that question has a screen to itself. */
+  const [mode, setMode] = useState<"zuno" | "nfl" | null>(null);
   const [nfl, setNfl] = useState<NflData | "wait" | "failed" | null>(null);
   const own = teams === DEFAULT_TEAMS;
   const real = mode === "nfl" && nfl && typeof nfl === "object" ? nfl : null;
@@ -174,13 +209,14 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   speak(real ? "nfl" : undefined);
   const pickLeague = (m: "zuno" | "nfl") => {
     if (starting) return;
-    built.current = null; setFailure(null); setMode(m);
-    if (m === "nfl" && (nfl === null || nfl === "failed")) { setNfl("wait"); loadNfl().then(setNfl, () => { setNfl("failed"); setMode("zuno"); }); }
+    built.current = null; setFailure(null); setMode(m); setId(0);
+    if (m === "nfl" && (nfl === null || nfl === "failed")) { setNfl("wait"); loadNfl().then(setNfl, () => { setNfl("failed"); setMode(null); }); }
   };
   const ratings = useMemo(() => league.teams.map((t) => teamRating(t, league.players)), [league]);
   const ranks = useMemo(() => league.teams.map((t) => 1 + ratings.filter((r) => r.ovr > ratings[t.id].ovr).length), [league, ratings]);
   const head = useRef<HTMLHeadingElement>(null), hero = useRef<HTMLDivElement>(null);
-  useEffect(() => { head.current?.focus({ preventScroll: true }); return () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); }; }, []);
+  useEffect(() => { head.current?.focus({ preventScroll: true }); }, [mode, real]);
+  useEffect(() => { return () => { cancelled.current = true; if (timer.current !== null) window.clearTimeout(timer.current); }; }, []);
   useLayoutEffect(() => {
     play(hero.current?.querySelector(".gx-mark"), { opacity: 0, transform: "translateX(-30%) rotate(-12deg)" }, { opacity: 1, transform: "none" }, { ms: 480, ease: EASE.slam });
     play(hero.current?.querySelector("h2"), { opacity: 0, transform: "translateY(40%)" }, { opacity: 1, transform: "none" }, { ms: MS.move, delay: 60 });
@@ -210,11 +246,12 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
   const t = league.teams[id], r = ratings[id];
   const stars: Player[] = useMemo(() => [...starters(t, "QB", league.players), ...Object.values(league.players).filter((p) => p.teamId === id && !["QB", "K", "P", "LS"].includes(p.pos)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 2)], [t, id, league]);
   const task = ranks[id] <= 6 ? "Built to win now" : ranks[id] <= 14 ? "A playoff team" : ranks[id] <= 24 ? "Somewhere in the middle" : "A rebuild";
+  if (mode === null || (mode === "nfl" && !real)) return <PickLeague teams={teams} own={own} state={nfl === "wait" ? "wait" : nfl === "failed" ? "failed" : null} onBack={onBack} onPick={pickLeague} />;
   return (
     <div className="gx gx-front is-new" data-size={uiSize()} style={teamVars(t)}>
       <Backdrop spot="tunnel" team={t} />
       <div className="gx-new">
-        <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1>{own && <Choice label="League" value={mode} options={[["zuno", "Zuno league"], ["nfl", "NFL"]]} onChange={pickLeague} />}<span className="gx-dim" role="status">{nfl === "wait" ? "Loading the NFL." : nfl === "failed" ? "The NFL rosters could not be loaded. Try again." : real ? `${real.players.length} players, rated by Madden NFL 27, ${real.week}.` : ""}</span></header>
+        <header><Btn look="quiet" onClick={onBack} disabled={starting}><ArrowLeft size={18} aria-hidden="true" />Save slots</Btn><h1 ref={head} tabIndex={-1} data-screen-title>Take a job</h1>{<Choice label="League" value={mode ?? "zuno"} options={[["zuno", own ? "Zuno league" : "File league"], ["nfl", "NFL"]]} onChange={pickLeague} />}<span className="gx-dim" role="status">{nfl === "wait" ? "Loading the NFL." : nfl === "failed" ? "The NFL rosters could not be loaded. Try again." : real ? `${real.players.length} players, rated by Madden NFL 27, ${real.week}.` : ""}</span></header>
         <div className="gx-new-hero" ref={hero}>
           <Mark key={t.id} team={t} />
           <div>

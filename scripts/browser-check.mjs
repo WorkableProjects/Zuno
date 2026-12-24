@@ -55,6 +55,7 @@ try {
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Play Gridiron GM/ }).first().click();
   await page.getByRole("button", { name: /New career/i }).first().click();
+  await page.getByRole("button", { name: /^Zuno league/i }).click();
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /^Coach the/i }).first().click();
   await page.waitForTimeout(3000);

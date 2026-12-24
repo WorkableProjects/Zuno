@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { advance, capSpace, newCareer } from "../src/games/gridiron/gmCareer";
 import { createGame, runPlay, step } from "../src/games/gridiron/gmEngine";
-import { starters, teamPlayers } from "../src/games/gridiron/gmLeague";
+import { DEFAULT_TEAMS, starters, teamPlayers } from "../src/games/gridiron/gmLeague";
 import { pictureUrl, readLogoImage } from "../src/games/gridiron/gmLogoImage";
 import { CLOCK_CATALOG, DEF_CATALOG, OFF_CATALOG, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { ovr } from "../src/games/gridiron/gmPlayers";
@@ -22,7 +22,7 @@ import { bookFor } from "../src/games/gridiron/nfl/books";
 import { loadNfl, nflLeague, type NflData } from "../src/games/gridiron/nfl/league";
 import { NFL_SETS } from "../src/games/gridiron/nfl/uniforms";
 import { abilityOf } from "../src/games/gridiron/sim/abilities/defs";
-import { Saves } from "../src/games/gridiron/shell/Saves";
+import { PickLeague, Saves } from "../src/games/gridiron/shell/Saves";
 
 let data: NflData, c: Career;
 const who = (last: string, first: string) => Object.values(c.players).find((p) => p.last === last && p.first === first)!;
@@ -120,7 +120,15 @@ describe("plays", () => {
   });
 });
 
-it("the new career screen offers the NFL", () => {
-  const html = renderToString(<Saves file={{ content: {} } as never} onExit={() => undefined} onLoad={() => undefined} />);
-  expect(html).toContain("Gridiron");
+it("a new career asks which league first, with a panel for each", () => {
+  const front = renderToString(<Saves file={{ content: {} } as never} onExit={() => undefined} onLoad={() => undefined} />);
+  expect(front).toContain("the Zuno league or the NFL");
+  for (const own of [true, false]) {
+    const html = renderToString(<PickLeague teams={DEFAULT_TEAMS} own={own} state={null} onBack={() => undefined} onPick={() => undefined} />);
+    expect(html).toContain("Choose your league");
+    expect(html).toContain(own ? "<b>Zuno league</b>" : "league</b>");
+    expect(html).toContain("<b>NFL</b>");
+    expect(html).toContain("nfl/KC.webp");
+  }
+  expect(renderToString(<PickLeague teams={DEFAULT_TEAMS} own state="failed" onBack={() => undefined} onPick={() => undefined} />)).toContain("could not be loaded");
 });
