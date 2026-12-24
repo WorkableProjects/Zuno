@@ -138,6 +138,8 @@ export interface Player {
   growth?: number;
   /** Pieces of equipment his coach chose for him. Everything else he picks himself: see gmGear. */
   gear?: Partial<import("./gmGear").Gear>;
+  /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
+  motion?: import("./gmMotion").QbMotion;
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";

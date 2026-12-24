@@ -54,6 +54,7 @@ const q = new URLSearchParams(location.search);
 const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno");
 const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
 if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
+if (q.get("style")) { const { PRESETS } = await import("../../gmMotion"); for (const p of Object.values(career.players)) if (p.pos === "QB") p.motion = PRESETS.find((x) => x.id === q.get("style"))!.motion; }
 if (q.has("lefty")) for (const p of Object.values(career.players)) if (p.pos === "QB") p.gear = { ...p.gear, throws: "left" };
 const root = createRoot(document.getElementById("root")!);
 declare global {
@@ -78,6 +79,15 @@ if (q.has("wardrobe")) {
   void reel(root, q, career);
 } else if (q.has("bugs")) {
   root.render(bugs(career, getTheme((q.get("theme") ?? "regular") as ThemeId), q));
+} else if (q.has("motion")) {
+  // One quarterback, held still: __motion(preset id, second, left).
+  const { PRESETS } = await import("../../gmMotion");
+  const { wearOf } = await import("../../gmGear");
+  const GearView = (await import("../../field3d/GearView")).default;
+  const qb = Object.values(career.players).find((p) => p.pos === "QB" && p.teamId === Number(q.get("home") ?? 0))!;
+  const root = createRoot(document.getElementById("root")!);
+  (window as never as { __motion: unknown }).__motion = (id: string, at: number, left = false, how = "pocket") => root.render(
+    <div className="gx-gear" style={{ display: "block", position: "relative", height: "100vh" }}><GearView man={{ num: qb.num, heightIn: 76, weightLb: 225 }} wear={wearOf(qb)} team={career.teams[qb.teamId!]} away={false} look="whole" act={{ scene: "all", at, left, how: how as never, motion: PRESETS.find((x) => x.id === id)!.motion }} /></div>);
 } else if (q.has("gear")) {
   // One player's gear: ?gear=<index on the roster>
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];

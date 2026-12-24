@@ -112,7 +112,7 @@ export class FilmPlayer {
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
-    this.styles = new Styles(film.log, film.key, this.sizes, film.people?.[0]?.passer ? { left: film.people[0].gear.throws === "left" } : null);
+    this.styles = new Styles(film.log, film.key, this.sizes, film.people?.[0]?.passer ? { left: film.people[0].gear.throws === "left", motion: film.people[0].motion } : null);
     const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes, !!film.kick) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);

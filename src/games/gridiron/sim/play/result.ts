@@ -93,7 +93,7 @@ export function bestMove(f: PlayFacts, log: PlayLog): MoveName | null {
   const did = (who: number, list: MoveName[]) => list.find((m) => log.events.some((e) => e.kind === "move" && e.move === m && e.who === who && e.clean === 1)) ?? null;
   if (f.end === "incomplete") return f.tippedBy >= 11 ? did(f.tippedBy, ["swat"]) : null;
   if (f.carrier < 0 || f.carrier >= 11 || f.fumble) return null;
-  const pump = f.thrown && f.caught ? did(f.passer, ["pumpfake"]) : null;
+  const pump = f.thrown && f.caught ? did(f.passer, ["divethrow", "jumpthrow", "sidearm", "pumpfake"]) : null;
   return (did(f.carrier, RUNNING.slice(0, 1)) ?? (f.caught?.who === f.carrier ? did(f.carrier, CATCHING) : null) ?? pump) ?? did(f.carrier, RUNNING);
 }
 
