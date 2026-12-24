@@ -3,6 +3,7 @@
  * error or a game that stops moving.
  *
  *   node scripts/browser-check.mjs <chromium|firefox|webkit> [states] [device name] [url]
+ *   NETWORK=prime|classic|one|vision|zuno holds it to one broadcast network; otherwise the game picks.
  */
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -39,11 +40,11 @@ try {
   page.on("console", (m) => {
     if (m.type() === "error" && !/AudioContext|audio|favicon|Failed to load resource|WebGL|GL Driver/i.test(m.text())) problems.push(`Console: ${m.text().slice(0, 300)}`);
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((network) => {
     localStorage.setItem("zuno.device", "desktop");
     localStorage.setItem("zuno.tour.done", "1");
-    localStorage.setItem("gridiron.broadcast", JSON.stringify({ level: "off", quick: true, quality: "low" }));
-  });
+    localStorage.setItem("gridiron.broadcast", JSON.stringify({ level: "off", quick: true, quality: "low", ...(network ? { network } : {}) }));
+  }, process.env.NETWORK ?? "");
   await page.goto(url);
   await page.waitForTimeout(2000);
   await page.mouse.click(640, 360);
@@ -64,7 +65,8 @@ try {
   // The game runs at the size asked for: small by default, since these machines draw 3D in software.
   await page.setViewportSize(device ? pw.devices[device].viewport : { width: 640, height: 400 });
   await page.keyboard.press("4");
-  const bug = page.locator(".bug .gr-sr");
+  // Every network has its own scorebug, and each says its state in words.
+  const bug = page.locator(".bug .gr-sr, .nb .gr-sr").first();
   let last = "";
   let moved = Date.now();
   let seen = 0;
