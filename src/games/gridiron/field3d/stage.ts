@@ -1,4 +1,5 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
+import { SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
 import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
@@ -92,6 +93,7 @@ export class FieldStage {
   private env: THREE.WebGLRenderTarget | null = null;
   private o: StageOptions;
   private weather: Weather;
+  private readonly at = new THREE.Vector3();
   private time: TimeOfDay;
   private seen: ResizeObserver;
   private lost = false;
@@ -309,6 +311,9 @@ export class FieldStage {
     this.stadium.set(t, w, this.sky ?? undefined);
     this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
     this.falling.set(w, t);
+    SOAKED.value.set(w.sky === "rain" ? clamp(w.wet, 0, 1) : 0, w.sky === "snow" ? clamp(w.fall * 0.7 + w.snow * 0.3, 0, 0.9) : 0, w.sky === "rain" ? w.fall : 0, SOAKED.value.w);
+    this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
+    this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);
     this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6) * (sunny ? 1 : 0.15), w.wind);
     this.lit = this.hemi.intensity;
@@ -426,6 +431,8 @@ export class FieldStage {
     this.hemi.intensity = this.lit + bolt * 2.2;
     this.stadium.flash(bolt);
     this.marks.update(dt, this.situation?.dir ?? 1);
+    SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
+    this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
     this.falling.update(dt, cam, this.renderer.domElement.height);
     this.shadows(cam);
     const { finish } = STEPS[this.pace.step];

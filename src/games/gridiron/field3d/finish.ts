@@ -26,8 +26,32 @@ void main() {
   c += (texture2D(uFrom, vUv + uStep * 3.231).rgb + texture2D(uFrom, vUv - uStep * 3.231).rgb) * .0703;
   gl_FragColor = vec4(c, 1.);
 }`;
+/** How far away the thing in a pixel is, in metres. */
+const DISTANCE = /* glsl */ `
+float away(vec2 at) { float z = texture2D(uDepth, at).x * 2. - 1.; return 2. * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }`;
+/** Where things meet, less light gets in: under pads, between linemen, where a shoe meets the grass. Half size; the last step smooths it. */
+const SHADE = /* glsl */ `
+varying vec2 vUv; uniform sampler2D uFrom, uDepth; uniform vec2 uStep, uLens, uView;
+${DISTANCE}
+vec3 spot(vec2 at) { return vec3((at * 2. - 1.) * uView, -1.) * away(at); }
+void main() {
+  vec3 p = spot(vUv); float d = -p.z;
+  if (d > 130.) { gl_FragColor = vec4(1., d, 0., 1.); return; }
+  vec3 r = spot(vUv + vec2(uStep.x, 0.)) - p, l = p - spot(vUv - vec2(uStep.x, 0.)), u = spot(vUv + vec2(0., uStep.y)) - p, b = p - spot(vUv - vec2(0., uStep.y));
+  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
+  float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), dark = 0.;
+  // About a forearm's length around the spot, never a smear over half the picture.
+  float wide = min(.42 / d / uView.y * .5, .09);
+  for (int i = 0; i < 12; i++) {
+    float k = (float(i) + .5) / 12., a = turn + float(i) * 2.39996;
+    vec3 v = spot(vUv + vec2(cos(a) * uView.y / uView.x, sin(a)) * k * wide) - p;
+    float q = dot(v, v);
+    dark += max(0., dot(v, n) - .012 - .0022 * d) / (q + .02) * smoothstep(.36, .05, q);
+  }
+  gl_FragColor = vec4(clamp(1. - dark * .11, .3, 1.), d, 0., 1.);
+}`;
 const LAST = /* glsl */ `
-varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
+varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide, uDepth, uShade; uniform vec2 uPixel, uLens; uniform vec3 uHaze; uniform vec4 uFall; uniform float uFocus, uOpen, uCrisp; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
 vec3 neutral(vec3 c) {
   const float start = .8 - .04, fall = .15;
   c *= uExposure;
@@ -40,8 +64,37 @@ vec3 neutral(vec3 c) {
   float g = 1. - 1. / (fall * (peak - next) + 1.);
   return mix(c, vec3(next), g);
 }
+${DISTANCE}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float drift(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
   vec3 c = texture2D(uFrom, vUv).rgb;
+  float far = away(vUv);
+  // Contact shade: four neighbours of the half-size picture, only those at the same distance.
+  float shade = 0., sum = 0.;
+  for (int i = 0; i < 9; i++) { vec2 o = vUv + (vec2(mod(float(i), 3.), floor(float(i) / 3.)) - 1.) * uPixel * 2.; vec2 s = texture2D(uShade, o).rg; float w = exp(-abs(s.g - far) / (.04 * far + .02)); shade += s.r * w; sum += w; }
+  shade = sum > .01 ? shade / sum : 1.;
+  // A lens sharpens a little; a long one in a replay lets go of whatever is far behind the play.
+  vec3 round4 = vec3(0.);
+  for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., mod(float(i), 2.) < .5 ? -1. : 1.); round4 += min(texture2D(uFrom, vUv + o * uPixel * .7).rgb, vec3(4.)); }
+  vec3 crisp = min(c, vec3(4.)) - round4 * .25;
+  c = max(c + clamp(crisp, -.16, .16) * uCrisp, vec3(0.));
+  float loose = uOpen * smoothstep(1.5, 5., far / max(uFocus, 1.));
+  if (loose > .02) {
+    vec3 b = c; float n = 1.;
+    for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 14.) * loose * 9.; vec2 o = vUv + vec2(cos(a), sin(a)) * r * uPixel; float w = smoothstep(uFocus * 1.3, uFocus * 2., away(o)); b += min(texture2D(uFrom, o).rgb, vec3(8.)) * w; n += w; }
+    c = b / n;
+  }
+  c *= mix(vec3(1.), vec3(shade), .85);
+  // Rain and snow thicken with distance and come over in sheets, blown along by the wind.
+  if (uFall.x > .001) {
+    float deep = 1. - exp(-min(far, 260.) / mix(150., 70., uFall.x));
+    vec2 q = vec2(vUv.x * uPixel.y / uPixel.x, vUv.y);
+    float sheet = drift(vec2(q.x * 2.2 - q.y * uFall.z * .5 + uFall.w * .35 * uFall.z, q.y * .7 + uFall.w * .5)) * .65 + drift(vec2(q.x * 6. + uFall.w * .8 * uFall.z, q.y * 1.4 + uFall.w)) * .35;
+    float lines = uFall.y > .5 ? 0. : drift(vec2((q.x - q.y * uFall.z * .12) * 210., q.y * 5. + uFall.w * 9.)) * drift(vec2((q.x - q.y * uFall.z * .12) * 90., q.y * 3. + uFall.w * 7.));
+    c = mix(c, uHaze, clamp(deep * uFall.x * (.16 + .5 * sheet * sheet), 0., .6));
+    c += uHaze * lines * deep * uFall.x * .32;
+  }
   c += (texture2D(uSoft, vUv).rgb * .55 + texture2D(uWide, vUv).rgb * .75) * uGlow / uExposure;
   c = neutral(c);
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
@@ -57,16 +110,24 @@ void main() {
   gl_FragColor = vec4(c, 1.);
 }`;
 
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 export class Finish {
   readonly grade: Grade = { glow: 0.5, contrast: 0.12, vibrance: 0.14, low: new THREE.Color(0, 0, 0), high: new THREE.Color(0, 0, 0), corners: 0.3 };
   /** 0 on air, 1 in a replay: deeper, closer in the corners, a little less colour. */
   film = 0;
+  /** What comes down between here and there: how hard, 1 for snow, the wind across, seconds. And the colour of the air. */
+  readonly fall = new THREE.Vector4();
+  readonly haze = new THREE.Color(0.5, 0.5, 0.5);
+  /** Metres to the play. */
+  focus = 20;
+  private dim: THREE.WebGLRenderTarget | null = null;
   private main: THREE.WebGLRenderTarget | null = null;
   private small: THREE.WebGLRenderTarget[] = [];
   private readonly quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly pass: Record<"bright" | "blur" | "last", THREE.ShaderMaterial>;
+  private readonly pass: Record<"bright" | "blur" | "shade" | "last", THREE.ShaderMaterial>;
   private size = new THREE.Vector2();
 
   constructor() {
@@ -74,7 +135,8 @@ export class Finish {
     this.pass = {
       bright: make(BRIGHT, { uFrom: { value: null }, uStep: { value: new THREE.Vector2() }, uExposure: { value: 1 } }),
       blur: make(BLUR, { uFrom: { value: null }, uStep: { value: new THREE.Vector2() } }),
-      last: make(LAST, { uFrom: { value: null }, uSoft: { value: null }, uWide: { value: null }, uExposure: { value: 1 }, uGlow: { value: 0 }, uContrast: { value: 0 }, uVibrance: { value: 0 }, uCorners: { value: 0 }, uTime: { value: 0 }, uLow: { value: this.grade.low }, uHigh: { value: this.grade.high } }),
+      shade: make(SHADE, { uFrom: { value: null }, uDepth: { value: null }, uStep: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() } }),
+      last: make(LAST, { uDepth: { value: null }, uShade: { value: null }, uPixel: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uHaze: { value: this.haze }, uFall: { value: this.fall }, uFocus: { value: 20 }, uOpen: { value: 0 }, uCrisp: { value: 0.55 }, uFrom: { value: null }, uSoft: { value: null }, uWide: { value: null }, uExposure: { value: 1 }, uGlow: { value: 0 }, uContrast: { value: 0 }, uVibrance: { value: 0 }, uCorners: { value: 0 }, uTime: { value: 0 }, uLow: { value: this.grade.low }, uHigh: { value: this.grade.high } }),
     };
     // One triangle over the whole picture.
     const g = new THREE.BufferGeometry();
@@ -89,7 +151,8 @@ export class Finish {
     const { x, y } = this.size;
     if (this.main && this.main.width === x && this.main.height === y && this.main.samples === samples) return;
     this.free();
-    this.main = new THREE.WebGLRenderTarget(x, y, { type: THREE.HalfFloatType, samples });
+    this.main = new THREE.WebGLRenderTarget(x, y, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(x, y, THREE.UnsignedIntType) });
+    this.dim = new THREE.WebGLRenderTarget(Math.max(2, x >> 1), Math.max(2, y >> 1), { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const at = (n: number) => new THREE.WebGLRenderTarget(Math.max(2, Math.round(x / n)), Math.max(2, Math.round(y / n)), { type: THREE.HalfFloatType, depthBuffer: false });
     this.small = [at(4), at(4), at(12), at(12)];
   }
@@ -100,7 +163,7 @@ export class Finish {
     r.setRenderTarget(to);
     r.render(this.scene, this.cam);
   }
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, samples: number) {
+  render(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, samples: number) {
     this.fit(r, samples);
     const main = this.main!;
     const [a, b, c, d] = this.small;
@@ -108,7 +171,11 @@ export class Finish {
     r.render(scene, cam);
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
-    const { bright, blur, last } = this.pass;
+    const { bright, blur, shade, last } = this.pass;
+    const tall = Math.tan((cam.fov * Math.PI) / 360);
+    for (const m of [shade, last]) { m.uniforms.uDepth.value = main.depthTexture; (m.uniforms.uLens.value as THREE.Vector2).set(cam.near, cam.far); }
+    (shade.uniforms.uView.value as THREE.Vector2).set(tall * cam.aspect, tall);
+    this.draw(r, shade, main.texture, this.dim, 1 / main.width, 1 / main.height);
     bright.uniforms.uExposure.value = r.toneMappingExposure;
     this.draw(r, bright, main.texture, a, 1 / main.width, 1 / main.height);
     this.draw(r, blur, a.texture, b, 1 / a.width, 0);
@@ -116,6 +183,10 @@ export class Finish {
     this.draw(r, blur, a.texture, d, 1 / c.width, 0);
     this.draw(r, blur, d.texture, c, 0, 1 / c.height);
     const u = last.uniforms, g = this.grade;
+    u.uShade.value = this.dim!.texture;
+    (u.uPixel.value as THREE.Vector2).set(1 / main.width, 1 / main.height);
+    u.uFocus.value = this.focus;
+    u.uOpen.value = this.film * clamp01(1 - this.focus / 70);
     u.uSoft.value = a.texture;
     u.uWide.value = c.texture;
     u.uExposure.value = r.toneMappingExposure;
@@ -128,7 +199,10 @@ export class Finish {
     r.shadowMap.autoUpdate = auto;
   }
   private free() {
+    this.main?.depthTexture?.dispose();
     this.main?.dispose();
+    this.dim?.dispose();
+    this.dim = null;
     for (const t of this.small) t.dispose();
     this.main = null;
     this.small = [];
