@@ -1,9 +1,9 @@
-/** The five networks: another one every game, each wearing every season, and all of it readable. */
+/** The ten networks: another one every game, each wearing every season, and all of it readable. */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { newCareer } from "../src/games/gridiron/gmCareer";
 import { bugState, type Seen } from "../src/games/gridiron/broadcast/bugState";
-import { drawNetBurst, NET_COVER } from "../src/games/gridiron/broadcast/fx/netfx";
+import { drawNetBurst, NET_COVER } from "../src/games/gridiron/broadcast/fx/network";
 import { seeds, type Ctx, type Kit } from "../src/games/gridiron/broadcast/fx/covers";
 import { contrast, NETWORK_IDS, NETWORKS, pickNetwork } from "../src/games/gridiron/broadcast/networks/networks";
 import { Scorebug } from "../src/games/gridiron/broadcast/Scorebug";
@@ -15,18 +15,18 @@ const teams: [typeof c.teams[0], typeof c.teams[0]] = [c.teams[0], c.teams[1]];
 const seen: Seen = { phase: "play", quarter: 2, clock: 512, down: 2, dist: 7, ballOn: 38, poss: 1, score: [20, 17], timeouts: [2, 1], challenges: [2, 2], periodOver: false } as Seen;
 
 describe("networks", () => {
-  it("never puts two games in a row on the same one, and uses all five", () => {
+  it("never puts two games in a row on the same one, and uses all ten", () => {
     for (const seed of [1, 7, 99]) for (const year of [2026, 2027, 2031]) {
       const season = Array.from({ length: 22 }, (_, w) => pickNetwork({ seed, year, week: w + 1 }));
       season.slice(1).forEach((id, i) => expect(id, `${seed} ${year} week ${i + 2}`).not.toBe(season[i]));
-      expect(new Set(season).size).toBe(5);
+      expect(new Set(season).size).toBe(10);
     }
     expect(pickNetwork({ seed: 1, year: 2026, week: 3, setting: "classic" })).toBe("classic");
   });
   it("wears every season on every network, always readable and always its own", () => {
     for (const id of THEME_IDS) {
       const looks = NETWORK_IDS.map((n) => getTheme(id, 0, n));
-      expect(new Set(looks.map((t) => `${t.plate}${t.trim}${t.ink}`)).size, id).toBeGreaterThanOrEqual(4);
+      expect(new Set(looks.map((t) => `${t.plate}${t.trim}${t.ink}`)).size, id).toBeGreaterThanOrEqual(9);
       for (const t of looks) for (const [ink, on] of [[t.plateInk, t.plate], [t.plateSoft, t.plate], [t.inkText, t.ink], [t.inkSoft, t.ink], [t.lineText, t.line], [t.flagText, t.flag]]) expect(contrast(ink, on), `${id} on ${t.net}: ${ink} on ${on}`).toBeGreaterThanOrEqual(4.4);
     }
     for (const n of NETWORK_IDS) expect(new Set(THEME_IDS.map((id) => JSON.stringify([getTheme(id, 0, n).trim, getTheme(id, 0, n).plate, getTheme(id, 0, n).ink]))).size, n).toBeGreaterThanOrEqual(8);

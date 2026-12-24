@@ -152,3 +152,8 @@ body:has(.gr-gameday) .corner:not(.is-docked) { right: 12px; bottom: 12px; }
 @keyframes gd-move { 0% { transform: translateX(-104%); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); } 14%, 84% { transform: none; opacity: 1; animation-timing-function: linear; } 100% { transform: none; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .gd-move { animation-name: bc-fade; } }
 @media (max-width: 760px) { .gr-call-plays .gr-call-tools { flex-wrap: wrap; } .gd-move { top: 58px; } .gd-move b { min-width: 46px; font-size: 24px; } .gd-move strong { font-size: 19px; } }
+
+/* Nothing the scorebug says may lie over the call sheet or the replay controls, and the controls leave the call's own tools alone. */
+.gd:is([data-calling], :has(.gd-scrub)) :is(.on-fact, .bug-under-fact) { display: none; }
+.gd:has(.gd-scrub) .gd-timeout { display: none; }
+@media (min-width: 761px) { .gd[data-calling] .gd-controls { justify-items: start; } }

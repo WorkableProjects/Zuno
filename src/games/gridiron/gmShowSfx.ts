@@ -88,6 +88,11 @@ const TILE: Record<NetworkId, Hit[]> = {
   prime: [{ at: 0, len: 0.5, gain: 0.5, f: 1568, wave: "sine" }, { at: 0.05, len: 0.6, gain: 0.3, f: 2349, wave: "sine" }],
   classic: [{ at: 0, len: 0.07, gain: 0.5, f: 520, wave: "square" }, { at: 0.08, len: 0.1, gain: 0.5, f: 1040, wave: "square" }],
   one: [{ at: 0, len: 0.16, gain: 0.8, f: 620, to: 980, wave: "sine" }],
+  press: [{ at: 0, len: 0.04, gain: 0.8, f: 2100, wave: "noise", q: 1.2 }, { at: 0.07, len: 0.05, gain: 0.8, f: 1500, wave: "noise", q: 1.2 }, { at: 0.16, len: 0.4, gain: 0.35, f: 1976, wave: "sine" }],
+  arcade: [{ at: 0, len: 0.07, gain: 0.4, f: 988, wave: "square" }, { at: 0.07, len: 0.26, gain: 0.4, f: 1319, wave: "square" }],
+  chalk: [{ at: 0, len: 0.13, gain: 0.8, f: 3600, to: 2600, wave: "noise", q: 2.6 }, { at: 0.17, len: 0.09, gain: 0.8, f: 3200, to: 3900, wave: "noise", q: 2.6 }],
+  varsity: [{ at: 0, len: 0.08, gain: 0.9, f: 240, wave: "noise", q: 0.8 }, { at: 0.1, len: 0.2, gain: 0.5, f: 392, wave: "triangle" }],
+  gala: [{ at: 0, len: 0.7, gain: 0.4, f: 1047, wave: "sine" }, { at: 0.03, len: 0.7, gain: 0.3, f: 1319, wave: "sine" }, { at: 0.06, len: 0.8, gain: 0.25, f: 1976, wave: "sine" }],
   vision: [0, 0.05, 0.1].map((at, i) => ({ at, len: 0.045, gain: 0.45, f: 1500 + i * 340, wave: "square" as const })),
 };
 /** One of the measured numbers lands. */
@@ -101,6 +106,17 @@ export function arrange(s: StingSpec, net: NetworkId): StingSpec {
   if (net === "prime") return { voice: "glass", root: s.root / 2, notes: [[0, 0, end + 1.4], [7, 0, end + 1.4], ...s.notes.map(([n, at, len]): [number, number, number] => [n + 12, at * 1.7, len * 1.8 + 0.4]), [top + 24, end * 1.7, 1.5]] };
   if (net === "classic") return { voice: "arcade", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): Array<[number, number, number]> => [[n, at, len * 0.7], [n + 4, at, len * 0.7], [n + 7, at, len * 0.7]]), [0, end + 0.05, 0.12], [0, end + 0.2, 0.12], [12, end + 0.35, 0.5]] };
   if (net === "one") return { voice: "mallet", root: s.root * 2, notes: [...s.notes.map(([n, at]): [number, number, number] => [n, at * 0.8, 0.3]), ...s.notes.map(([n, at]): [number, number, number] => [n + 12, at * 0.8 + 0.09, 0.3]), [top + 12, end * 0.8 + 0.1, 0.6]] };
+  type N = [number, number, number];
+  // A newsreel march, tapped out underneath.
+  if (net === "press") return { voice: "march", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): N[] => [[n, at, len * 0.8], [n - 5, at, len * 0.8]]), ...Array.from({ length: Math.ceil(end / 0.16) }, (_, i): N => [i % 4 ? -12 : -17, i * 0.16, 0.05]), [top + 5, end + 0.06, 0.6]] };
+  // One channel of a very small computer, playing chords by running up them.
+  if (net === "arcade") return { voice: "chip", root: s.root * 2, notes: [...s.notes.flatMap(([n, at, len]): N[] => Array.from({ length: Math.max(3, Math.round(len / 0.05)) }, (_, i): N => [n + [0, 4, 7, 12][i % 4], at + i * 0.05, 0.045])), [top + 12, end + 0.04, 0.08], [top + 16, end + 0.12, 0.08], [top + 19, end + 0.2, 0.4]] };
+  // Somebody whistling the fight song in an empty classroom.
+  if (net === "chalk") return { voice: "flute", root: s.root * 2, notes: [...s.notes.map(([n, at, len]): N => [n + 12, at * 1.15, len * 1.1]), [top + 7, end * 1.15 + 0.04, 0.14], [top + 12, end * 1.15 + 0.2, 0.55]] };
+  // The marching band: melody, the low brass a fifth down, and the bass drum's own notes.
+  if (net === "varsity") return { voice: "band", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): N[] => [[n, at, len], [n + 12, at, len], [n - 12, at, len * 0.6]]), [top, end + 0.08, 0.14], [top + 5, end + 0.24, 0.14], [top + 12, end + 0.4, 0.8], [0, end + 0.4, 0.8]] };
+  // After dinner: a vibraphone, unhurried, with a rich last chord.
+  if (net === "gala") return { voice: "vibes", root: s.root, notes: [...s.notes.map(([n, at, len]): N => [n + 12, at * 1.5, len + 0.5]), ...[0, 4, 11, 14, 18].map((n, i): N => [n, end * 1.5 + i * 0.07, 1.6])] };
   return { voice: "scoreboard", root: s.root * 2, notes: s.notes.flatMap(([n, at, len]): Array<[number, number, number]> => Array.from({ length: Math.max(2, Math.round(len / 0.075)) }, (_, i) => [n + (i % 2 ? 12 : 0), at + i * 0.075, 0.05])) };
 }
 export const signature = (s: StingSpec, net: NetworkId, vol = 1) => sting(arrange(s, net), vol);

@@ -1,14 +1,12 @@
-/** The scorebugs of the other four networks. Same facts as the main one, told by four different machines. */
-import type { CSSProperties, ReactNode } from "react";
-import type { Team } from "../../gmTypes";
+/** The scorebugs of every network but the main one. Same facts as the main one, told by four different machines. */
 import { TeamLogo } from "../../screens/ui";
-import type { BugEvent } from "../bugEvents";
-import { driveOn, HIT, panelVars, Roll, ROUND_TAB, themeVars, useFact, useReveal, type BugProps } from "../bugParts";
-import type { BugState } from "../bugState";
+import { driveOn, HIT, panelVars, Roll, themeVars, useFact, useReveal, type BugProps } from "../bugParts";
 import { ORNAMENT } from "../marks";
 import type { PanelColors } from "../situation";
-import { HOLIDAYS, type Theme } from "../themes";
+import { HOLIDAYS } from "../themes";
 import { NETWORKS } from "./networks";
+import { Arcade, Chalk, Gala, Press, Varsity } from "./Fresh";
+import { cls, Facts, Final, Inline, Letters, Mark, Plus, quarterLeft, round, Timeouts, v, type Shown } from "./pieces";
 import "@fontsource-variable/unbounded/wght.css";
 import "@fontsource-variable/outfit/wght.css";
 import "@fontsource-variable/doto/wght.css";
@@ -19,26 +17,15 @@ import "./classic.css";
 import "./one.css";
 import "./vision.css";
 
-const v = (o: Record<string, string | number>) => o as CSSProperties;
-/** The day's own mark, as a plain shape each network lights, stamps or spins in its own way. */
-const Mark = ({ theme, size, className }: { theme: Theme; size?: number; className?: string }) => {
-  const d = ORNAMENT[theme.id];
-  return d ? <svg className={className} viewBox="0 0 40 40" width={size} height={size} aria-hidden="true"><path d={d} /></svg> : null;
-};
-const round = (t: Theme) => ROUND_TAB[t.id];
-const downOf = (b: BugState): ReactNode => (/&/.test(b.down) ? <>{b.down.split(" & ")[0]}<em>&amp;</em>{b.down.split(" & ")[1]}</> : b.final ? "Final" : b.down);
-/** Seconds left on "12:34" as a share of a fifteen-minute quarter. */
-const quarterLeft = (clock: string) => { const [m, s] = clock.split(":").map(Number); return Number.isFinite(m) && Number.isFinite(s) ? Math.min(1, (m * 60 + s) / 900) : 0; };
-
 export function NetworkBug(p: BugProps) {
   const { bug, theme, event, reduced, entering, flag, cond } = p;
   const e = event?.payload ?? null;
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);
   const inline = e?.size === "inline" ? e : null;
   const s: Shown = { ...p, score, scored, inline, e, poss: bug.teams[0].hasBall ? 0 : bug.teams[1].hasBall ? 1 : null };
-  const Bug = { prime: Prime, classic: Classic, one: One, vision: Vision, zuno: Prime }[theme.net];
+  const Bug = { prime: Prime, classic: Classic, one: One, vision: Vision, press: Press, arcade: Arcade, chalk: Chalk, varsity: Varsity, gala: Gala, zuno: Prime }[theme.net];
   return (
-    <section className={`nb nb-${theme.net}`} aria-label="Scorebug" data-theme={theme.id} data-day={HOLIDAYS.has(theme.id) || undefined} data-wx={cond.kind}
+    <section className={`nb nb-${theme.net}`} aria-label="Scorebug" data-at={NETWORKS[theme.net].top ? "top" : undefined} data-theme={theme.id} data-day={HOLIDAYS.has(theme.id) || undefined} data-wx={cond.kind}
       data-final={bug.final || undefined} data-two={bug.twoMinute || undefined} data-red={bug.redZone || undefined} data-fourth={/^4th/.test(bug.down) || undefined}
       data-hurry={(!bug.final && /^0:(0\d|10)$/.test(bug.clock)) || undefined} data-flag={flag || undefined}
       data-hit={e ? HIT[e.kind] : undefined} data-side={e ? e.side : undefined} data-event={e && e.size !== "inline" ? e.size : undefined} data-reduced={reduced || undefined} data-entering={entering || undefined}
@@ -48,26 +35,6 @@ export function NetworkBug(p: BugProps) {
     </section>
   );
 }
-interface Shown extends BugProps { score: [number, number]; scored: 0 | 1 | null; inline: BugEvent | null; e: BugEvent | null; poss: 0 | 1 | null }
-const cls = (s: Shown, side: 0 | 1) => `${side === 0 ? "is-home" : "is-away"}${s.poss === side ? " has-ball" : ""}${s.scored === side ? " is-scored" : ""}${s.inline && s.inline.side === side && /timeout|takeover|lead/.test(s.inline.kind) ? " is-lit" : ""}${s.bug.final && s.bug.teams[side].score < s.bug.teams[side ? 0 : 1].score ? " is-beaten" : ""}`;
-const Timeouts = ({ s, side }: { s: Shown; side: 0 | 1 }) => <span className="nb-to">{Array.from({ length: s.bug.timeoutMarks }, (_, i) => <i key={i} className={i < s.bug.teams[side].timeouts ? "on" : ""} />)}</span>;
-const Plus = ({ s, side }: { s: Shown; side: 0 | 1 }) => (s.scored === side && s.e?.scoreFrom ? <b className="nb-plus" key={`p${s.event!.id}`}>+{s.bug.teams[side].score - s.e.scoreFrom[side]}</b> : null);
-/** What a network's big moment says, in the shape it wants it. */
-const Letters = ({ word }: { word: string }) => <strong className="nb-word" style={v({ "--n": word.length })}>{[...word].map((ch, i) => <b key={i} data-ch={ch} style={v({ "--i": i })}>{ch === " " ? "\u00a0" : ch}</b>)}</strong>;
-function Facts({ e, team }: { e: BugEvent; team: Team }) {
-  return <span className="nb-facts"><b>{team.city} {team.name}</b>{e.how && <span>{e.how}</span>}{e.detail && <span>{e.detail}</span>}</span>;
-}
-function Final({ s, e }: { s: Shown; e: BugEvent }) {
-  return (
-    <div className="nb-final">
-      <strong>{e.title}</strong>
-      {([1, 0] as const).map((x) => <span key={x} className={e.winner === x ? "is-win" : ""} style={panelVars(s.colors[x])}><TeamLogo team={s.teams[x]} size={54} /><b>{s.teams[x].name}</b><em>{s.bug.teams[x].score}</em></span>)}
-      <small>{e.how}</small>
-    </div>
-  );
-}
-const Inline = ({ s }: { s: Shown }) => (s.inline ? <span className="nb-news" key={`n${s.event!.id}`} data-tone={s.inline.kind}><strong>{s.inline.title}</strong>{s.inline.detail && <small>{s.inline.detail}</small>}</span> : s.flag ? <span className="nb-news" key="flag" data-tone="flag"><strong>Flag</strong></span> : <span className="nb-dd" key={s.bug.down}>{downOf(s.bug)}</span>);
-
 // ---------------------------------------------------------------------------
 // Prime: a ribbon of glass from edge to edge. Its rim is the field, and the ball is a light running along it.
 
@@ -136,7 +103,7 @@ function Classic(s: Shown) {
           </div>
         ))}
         {s.poss !== null && <span className="cl-ball" data-row={s.poss === 1 ? 0 : 1}><svg viewBox="0 0 28 18"><path d="M1 9C5 2.500 10 .8 14 .8S23 2.500 27 9c-4 6.500-9 8.200-13 8.200S5 15.500 1 9z" fill="#9A5228" stroke="#4A220B" /><path d="M9 9h10M11 6.800v4.400M14 6.800v4.400M17 6.800v4.400" stroke="#fff" strokeWidth="1.4" /></svg></span>}
-        <div className="cl-time"><b key={bug.period}>{bug.period}</b><span>{bug.final ? "" : bug.clock}</span><em data-low={bug.playClockLow || undefined}>{bug.playClock ?? ""}</em></div>
+        <div className="cl-time"><b key={bug.period}>{bug.period}</b><span>{bug.final ? "" : bug.clock}</span>{bug.playClock !== null && <em data-low={bug.playClockLow || undefined}>{bug.playClock}</em>}</div>
         <div className="cl-down" data-tone={s.inline?.kind ?? (s.flag ? "flag" : undefined)}><Inline s={s} />{bug.spot && !s.inline && <small>{bug.spot}</small>}</div>
         <div className="cl-drop" data-open={fact.open || undefined}><span key={fact.at?.key ?? "none"} data-tone={fact.at?.tone}>{fact.at && <><b>{fact.at.tag}</b> {fact.at.text}</>}</span></div>
       </div>
@@ -161,6 +128,7 @@ function Classic(s: Shown) {
 
 function Ring({ r, share, className }: { r: number; share: number; className: string }) {
   const long = 2 * Math.PI * r;
+  if (share <= 0) return null;
   return <circle className={className} cx="60" cy="60" r={r} pathLength={long} strokeDasharray={`${long * Math.max(0, Math.min(1, share))} ${long}`} transform="rotate(-90 60 60)" />;
 }
 function One(s: Shown) {
@@ -183,14 +151,14 @@ function One(s: Shown) {
           {e.kind === "final" ? <Final s={s} e={e} /> : <><span className="on-badge"><TeamLogo team={teams[e.side]} size={150} /></span><Letters word={e.title} /><Facts e={e} team={teams[e.side]} /></>}
         </div>
       )}
-      <div className="on-fact" data-open={fact.open || undefined} aria-hidden="true"><span key={fact.at?.key ?? "none"} data-tone={fact.at?.tone}>{fact.at && <><b>{fact.at.tag}</b> {fact.at.text}</>}</span></div>
+      <div className="on-fact" data-open={fact.open || undefined} aria-hidden="true"><span key={fact.at?.key ?? "none"} data-tone={fact.at?.tone}>{fact.at && <><b>{fact.at.tag}</b>{fact.at.text && <i>{fact.at.text}</i>}</>}</span></div>
       <div className="on-row" aria-hidden="true">
         {wing(1)}
         <div className="on-hub" data-low={bug.playClockLow || undefined}>
           <svg viewBox="0 0 120 120"><circle className="on-track" cx="60" cy="60" r="54" /><Ring className="on-quarter" r={54} share={bug.final ? 0 : quarterLeft(bug.clock)} /><Ring className="on-play" r={46} share={bug.playClock === null ? 0 : bug.playClock / 40} /></svg>
           {ORNAMENT[theme.id] && <span className="on-moon"><Mark theme={theme} size={22} /></span>}
           {s.poss !== null && <span className="on-needle" data-side={s.poss} />}
-          <span className="on-clock"><b key={bug.period}>{bug.period}</b>{bug.final ? <strong>F</strong> : <strong><Roll text={bug.clock} /></strong>}{bug.playClock !== null && <em>:{String(bug.playClock).padStart(2, "0")}</em>}</span>
+          <span className="on-clock"><b key={bug.period}>{bug.period}</b>{!bug.final && <strong data-long={bug.clock.length > 4 || undefined}><Roll text={bug.clock} /></strong>}{bug.playClock !== null && <em>:{String(bug.playClock).padStart(2, "0")}</em>}</span>
         </div>
         {wing(0)}
       </div>
@@ -208,6 +176,8 @@ function Vision(s: Shown) {
   const drive = driveOn(info, bug);
   const all = fact.items.map((f) => `${f.tag}${f.text ? ` ${f.text}` : ""}`);
   const crawl = [round(theme), NETWORKS.vision.name, `${bug.teams[1].name} ${bug.teams[1].record}`, `${bug.teams[0].name} ${bug.teams[0].record}`, ...all.slice(info?.last ? 1 : 0)].filter(Boolean).join("   •   ");
+  // Long enough to fill the strip twice over, so it never shows a gap.
+  const loop = `${crawl}   •   `.repeat(Math.max(1, Math.ceil(110 / crawl.length)));
   const block = (x: 0 | 1) => (
     <div className={`vi-team ${cls(s, x)}`} style={panelVars(colors[x])}>
       <span className="vi-crest"><TeamLogo team={teams[x]} size={44} /></span>
@@ -224,7 +194,7 @@ function Vision(s: Shown) {
           {ORNAMENT[theme.id] && <><span className="vi-lamp"><Mark theme={theme} size={34} /></span><span className="vi-lamp is-2"><Mark theme={theme} size={34} /></span></>}
           {block(1)}
           <div className="vi-core">
-            <span className="vi-clock"><small>{bug.period}</small>{!bug.final && <b>{bug.clock}</b>}<em data-low={bug.playClockLow || undefined}>{bug.playClock !== null ? String(bug.playClock).padStart(2, "0") : ""}</em></span>
+            <span className="vi-clock"><small>{bug.period}</small>{!bug.final && <b>{bug.clock.split(":")[0]}{bug.clock.includes(":") && <i className="vi-colon" />}{bug.clock.split(":")[1]}</b>}<em data-low={bug.playClockLow || undefined}>{bug.playClock !== null ? String(bug.playClock).padStart(2, "0") : ""}</em></span>
             <span className="vi-down" data-tone={s.inline?.kind ?? (s.flag ? "flag" : undefined)}><Inline s={s} /></span>
             <span className="vi-field">{Array.from({ length: 50 }, (_, i) => { const at = i * 2 + 1; const on = drive && at >= Math.min(drive.from, drive.ball) && at <= Math.max(drive.from, drive.ball); return <i key={i} className={drive && Math.abs(at - drive.ball) <= 1 ? "is-ball" : drive?.gain !== null && drive && Math.abs(at - drive.gain!) <= 1 ? "is-gain" : on ? "is-on" : ""} />; })}</span>
           </div>
@@ -235,7 +205,7 @@ function Vision(s: Shown) {
             {e.kind === "final" ? <Final s={s} e={e} /> : <><span className="vi-crest"><TeamLogo team={teams[e.side]} size={74} /></span><Letters word={e.title} /><span className="vi-run"><span>{[`${teams[e.side].city} ${teams[e.side].name}`, e.how, e.detail].filter(Boolean).join("   •   ")}</span></span></>}
           </div>
         )}
-        <div className="vi-crawl"><span key={crawl}><i>{crawl}</i><i>{crawl}</i></span></div>
+        <div className="vi-crawl"><span key={crawl} style={v({ "--long": `${Math.round(loop.length * 0.26)}s` })}><i>{loop}</i><i>{loop}</i></span></div>
       </div>
     </div>
   );

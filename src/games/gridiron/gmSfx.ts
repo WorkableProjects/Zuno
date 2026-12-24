@@ -87,7 +87,7 @@ export function chime(good = true) {
 }
 
 export interface StingSpec {
-  voice: "brass" | "bell" | "organ" | "strings" | "glass" | "arcade" | "mallet" | "scoreboard";
+  voice: "brass" | "bell" | "organ" | "strings" | "glass" | "arcade" | "mallet" | "scoreboard" | "march" | "chip" | "flute" | "band" | "vibes";
   /** Frequency of semitone 0. */
   root: number;
   /** [semitones from the root, start in seconds, length in seconds] */
@@ -103,6 +103,11 @@ const VOICES: Record<StingSpec["voice"], { waves: Array<[OscillatorType, number,
   glass: { waves: [["sine", 1, 0.42], ["sine", 2.01, 0.16], ["triangle", 0.5, 0.3], ["sine", 3.98, 0.06]], attack: 0.16, cut: 5200 },
   arcade: { waves: [["square", 1, 0.11], ["sawtooth", 1.006, 0.1], ["square", 0.5, 0.12]], attack: 0.004, cut: 5200 },
   mallet: { waves: [["sine", 1, 0.6], ["sine", 3.93, 0.14], ["triangle", 1, 0.12]], attack: 0.002, cut: 7000 },
+  march: { waves: [["sawtooth", 1, 0.22], ["square", 0.5, 0.16], ["triangle", 2, 0.1]], attack: 0.012, cut: 1500 },
+  chip: { waves: [["square", 1, 0.2], ["square", 2, 0.06]], attack: 0.001, cut: 9000 },
+  flute: { waves: [["sine", 1, 0.55], ["triangle", 1, 0.16], ["sine", 2, 0.07]], attack: 0.045, cut: 3600 },
+  band: { waves: [["sawtooth", 1, 0.2], ["sawtooth", 1.005, 0.2], ["square", 2, 0.05], ["triangle", 0.5, 0.35]], attack: 0.018, cut: 2600 },
+  vibes: { waves: [["sine", 1, 0.5], ["sine", 4, 0.13], ["sine", 0.5, 0.22]], attack: 0.003, cut: 6000 },
   scoreboard: { waves: [["square", 1, 0.17], ["square", 1.5, 0.05]], attack: 0.002, cut: 4200 },
 };
 /** A broadcast package's short musical signature, for touchdowns, breaks and openings. */

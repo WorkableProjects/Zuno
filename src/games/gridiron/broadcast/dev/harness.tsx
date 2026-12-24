@@ -26,7 +26,7 @@ import { GameDay } from "../../screens/GameDay";
 import { Ctx } from "../../screens/ui";
 import { eventItem, finalEvent, rulingEvent, timeoutEvent, type BugEvent } from "../bugEvents";
 import { bugState, type Seen } from "../bugState";
-import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, type OnAir } from "../director";
+import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, unitIntro, type OnAir } from "../director";
 import type { NewItem, QItem } from "../eventQueue";
 import { leagueGame, otherGames, scoreAt } from "../league";
 import { Burst } from "../fx/Fx";
@@ -38,6 +38,7 @@ import { matchupColors } from "../situation";
 import type { NetworkId } from "../networks/networks";
 import { conditions, getTheme as themeOf, type ThemeId } from "../themes";
 import { type View } from "../view";
+import { offenseUnit } from "../../sim/fast/lineups";
 import { watch } from "./watch";
 import { wardrobe } from "./wardrobe";
 import { reel } from "./reel";
@@ -92,7 +93,7 @@ if (q.has("wardrobe")) {
   });
 } else if (q.has("fx")) {
   // Stills of the drawn effects: ?fx=covers | bursts
-  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes"), import("../fx/netfx")]).then(([cv, bu, mk, th, nf]) => {
+  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes"), import("../fx/network")]).then(([cv, bu, mk, th, nf]) => {
     const box = document.createElement("div");
     box.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#333";
     document.body.replaceChildren(box);
@@ -172,6 +173,7 @@ if (q.has("wardrobe")) {
       receive: () => kickoffCard(show, 0, "full")[0],
       race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
+      unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr })), { ...late, ballOn: 25 }); },
       trophy: () => pregame(show, out.view, "full")[0],
       league: () => ({ rank: 0, ms: 5000, hold: true, payload: { kind: "league", lane: "show", title: "Around the league", say: "", games: otherGames(career, { ...career.schedule[0], week }).slice(0, 15).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500)) } }),
     };
