@@ -486,7 +486,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       put(halftime(show, v, s, level, scores, film, trackOf).filter((i) => !solid || !isSegment(i.payload) || i.payload.kind !== "replay" || reels.current.has(i.payload.rec)));
     } else if (due > 4) put(overtime(show, v, due, overtimeReceiver(g), level, g.rules));
     else put(quarterBreak(show, v, { ...next, score: s.score }, due - 1, level, scores));
-    if (level !== "off") signature(theme.sting, theme.net, 0.8);
+    if (level !== "off") signature(theme.sting, theme.tv ?? theme.net, 0.8);
     whistle(0.6);
     setAnnounce(due === 3 ? "Halftime." : due > 4 ? "Overtime." : `End of the ${due - 1 === 1 ? "first" : "third"} quarter.`);
   };
@@ -544,7 +544,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       opened.current = true;
       const items = pregame(show, viewRef.current, settings.level);
       if (items.length) {
-        signature(theme.sting, theme.net);
+        signature(theme.sting, theme.tv ?? theme.net);
         put([...items, ...kickoffCard(show, g.openingKick === 0 ? 1 : 0, settings.level)]);
         return;
       }
@@ -661,7 +661,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     }
     put(items);
     if (events[0]?.size === "takeover") {
-      signature(theme.sting, theme.net);
+      signature(theme.sting, theme.tv ?? theme.net);
       whoosh();
     } else if (events[0]?.size === "panel") whoosh(0.3);
   };
@@ -969,7 +969,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     } else if (d.kind === "replay") {
       const slow = d.pace.find((p) => p.rate < 0.5);
       if (slow) { at(clockAt(d.pace, slow.from) - 120, slowDown); at(clockAt(d.pace, slow.to), speedUp); }
-      for (const f of d.stats) at(clockAt(d.pace, f.at), () => tile(theme.net));
+      for (const f of d.stats) at(clockAt(d.pace, f.at), () => tile(theme.tv ?? theme.net));
     }
     return () => { ids.forEach((id) => window.clearTimeout(id)); if (d.kind === "moment") hush(); };
   }, [onNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps

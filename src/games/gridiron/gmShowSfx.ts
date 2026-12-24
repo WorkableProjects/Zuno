@@ -5,6 +5,7 @@
  */
 import { openSfxVoice } from "../../lib/sfx";
 import type { NetworkId } from "./broadcast/networks/networks";
+import type { Station } from "./broadcast/networks/stations";
 import { loadSoundLevel } from "./gmAmbience";
 import { noiseSrc, sting, type StingSpec } from "./gmSfx";
 
@@ -83,7 +84,15 @@ export const applause = (secs = 3.2) => play("applause", 4000, applausePlan(secs
 export const slowDown = () => play("slow", 900, [{ at: 0, len: 0.7, gain: 0.7, f: 900, to: 90, wave: "noise", q: 1.4 }, { at: 0, len: 0.8, gain: 0.8, f: 130, to: 38, wave: "sine" }], 0.24);
 export const speedUp = () => play("fast", 900, [{ at: 0, len: 0.4, gain: 0.7, f: 160, to: 2200, wave: "noise", q: 1.4 }], 0.16);
 
-const TILE: Record<NetworkId, Hit[]> = {
+const TILE: Record<NetworkId | Station, Hit[]> = {
+  cbs: [{ at: 0, len: 0.22, gain: 0.6, f: 740, wave: "sine" }, { at: 0.07, len: 0.3, gain: 0.4, f: 1110, wave: "sine" }],
+  fox: [{ at: 0, len: 0.16, gain: 0.9, f: 180, to: 70, wave: "triangle" }, { at: 0, len: 0.05, gain: 0.7, f: 2600, wave: "noise", q: 1 }],
+  nbc: [0, 0.09, 0.18].map((at, i) => ({ at, len: 0.5, gain: 0.4, f: [784, 988, 1175][i], wave: "sine" as const })),
+  tnf: [{ at: 0, len: 0.14, gain: 0.5, f: 420, to: 2400, wave: "sine" }, { at: 0.1, len: 0.2, gain: 0.3, f: 2400, wave: "triangle" }],
+  espn: [{ at: 0, len: 0.05, gain: 0.5, f: 1760, wave: "square" }, { at: 0.06, len: 0.05, gain: 0.35, f: 1760, wave: "square" }],
+  nfln: [{ at: 0, len: 0.09, gain: 0.7, f: 330, wave: "triangle" }, { at: 0.1, len: 0.18, gain: 0.6, f: 495, wave: "triangle" }],
+  netflix: [{ at: 0, len: 0.5, gain: 0.9, f: 110, to: 72, wave: "sine" }],
+  yt: [{ at: 0, len: 0.07, gain: 0.8, f: 520, to: 1100, wave: "sine" }],
   zuno: [{ at: 0, len: 0.12, gain: 0.6, f: 1180, wave: "triangle" }],
   prime: [{ at: 0, len: 0.5, gain: 0.5, f: 1568, wave: "sine" }, { at: 0.05, len: 0.6, gain: 0.3, f: 2349, wave: "sine" }],
   classic: [{ at: 0, len: 0.07, gain: 0.5, f: 520, wave: "square" }, { at: 0.08, len: 0.1, gain: 0.5, f: 1040, wave: "square" }],
@@ -96,10 +105,10 @@ const TILE: Record<NetworkId, Hit[]> = {
   vision: [0, 0.05, 0.1].map((at, i) => ({ at, len: 0.045, gain: 0.45, f: 1500 + i * 340, wave: "square" as const })),
 };
 /** One of the measured numbers lands. */
-export const tile = (net: NetworkId) => play("tile", 90, TILE[net], 0.09);
+export const tile = (net: NetworkId | Station) => play("tile", 90, TILE[net], 0.09);
 
 /** A season's tune in a network's own arrangement: the same notes, another band. */
-export function arrange(s: StingSpec, net: NetworkId): StingSpec {
+export function arrange(s: StingSpec, net: NetworkId | Station): StingSpec {
   if (net === "zuno") return s;
   const end = Math.max(...s.notes.map(([, at, len]) => at + len));
   const top = Math.max(...s.notes.map(([n]) => n));
@@ -107,6 +116,15 @@ export function arrange(s: StingSpec, net: NetworkId): StingSpec {
   if (net === "classic") return { voice: "arcade", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): Array<[number, number, number]> => [[n, at, len * 0.7], [n + 4, at, len * 0.7], [n + 7, at, len * 0.7]]), [0, end + 0.05, 0.12], [0, end + 0.2, 0.12], [12, end + 0.35, 0.5]] };
   if (net === "one") return { voice: "mallet", root: s.root * 2, notes: [...s.notes.map(([n, at]): [number, number, number] => [n, at * 0.8, 0.3]), ...s.notes.map(([n, at]): [number, number, number] => [n + 12, at * 0.8 + 0.09, 0.3]), [top + 12, end * 0.8 + 0.1, 0.6]] };
   type N = [number, number, number];
+  // The stations of NFL mode. The tunes are the game's own; only the band changes.
+  if (net === "cbs") return { voice: "brass", root: s.root, notes: [[-12, 0, end * 1.1], ...s.notes.flatMap(([n, at, len]): N[] => [[n, at * 1.1, len], [n + 7, at * 1.1, len]]), [top + 12, end * 1.1 + 0.06, 0.8]] };
+  if (net === "fox") return { voice: "march", root: s.root * 0.75, notes: [...Array.from({ length: Math.ceil(end / 0.2) }, (_, i): N => [-12, i * 0.2, 0.09]), ...s.notes.flatMap(([n, at, len]): N[] => [[n, at, len * 0.8], [n + 12, at, len * 0.5]]), [0, end + 0.05, 0.1], [0, end + 0.2, 0.1], [12, end + 0.35, 0.7]] };
+  if (net === "nbc") return { voice: "strings", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): N[] => [[n, at * 1.3, len * 1.5], [n + 4, at * 1.3 + 0.03, len * 1.5]]), [top + 5, end * 1.3, 0.3], [top + 12, end * 1.3 + 0.25, 1.1]] };
+  if (net === "tnf") return { voice: "arcade", root: s.root / 2, notes: [...Array.from({ length: Math.ceil(end / 0.12) }, (_, i): N => [i % 2 ? 7 : 0, i * 0.12, 0.08]), ...s.notes.map(([n, at, len]): N => [n + 24, at, len]), [24, end + 0.04, 0.9]] };
+  if (net === "espn") return { voice: "brass", root: s.root * 1.12, notes: [...s.notes.flatMap(([n, at, len]): N[] => [[n, at * 0.85, len * 0.45], [n, at * 0.85 + 0.09, len * 0.35], [n - 12, at * 0.85, len * 0.8]]), [top + 5, end * 0.85 + 0.04, 0.5]] };
+  if (net === "nfln") return { voice: "band", root: s.root * 0.9, notes: [[0, 0, 0.1], [0, 0.12, 0.1], ...s.notes.flatMap(([n, at, len]): N[] => [[n, at + 0.26, len], [n - 5, at + 0.26, len]]), [top + 7, end + 0.32, 0.8]] };
+  if (net === "netflix") return { voice: "organ", root: Math.max(46, s.root / 4), notes: [[0, 0, 0.32], [0, 0.42, 1.8], ...s.notes.map(([n, at, len]): N => [n + 24, 0.62 + at * 1.2, len * 1.2]), [12, 0.42, 1.8]] };
+  if (net === "yt") return { voice: "mallet", root: s.root * 1.5, notes: [...s.notes.map(([n, at]): N => [n, at * 0.7, 0.18]), [top + 4, end * 0.7 + 0.05, 0.14], [top + 9, end * 0.7 + 0.16, 0.14], [top + 16, end * 0.7 + 0.27, 0.4]] };
   // A newsreel march, tapped out underneath.
   if (net === "press") return { voice: "march", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): N[] => [[n, at, len * 0.8], [n - 5, at, len * 0.8]]), ...Array.from({ length: Math.ceil(end / 0.16) }, (_, i): N => [i % 4 ? -12 : -17, i * 0.16, 0.05]), [top + 5, end + 0.06, 0.6]] };
   // One channel of a very small computer, playing chords by running up them.
@@ -119,4 +137,4 @@ export function arrange(s: StingSpec, net: NetworkId): StingSpec {
   if (net === "gala") return { voice: "vibes", root: s.root, notes: [...s.notes.map(([n, at, len]): N => [n + 12, at * 1.5, len + 0.5]), ...[0, 4, 11, 14, 18].map((n, i): N => [n, end * 1.5 + i * 0.07, 1.6])] };
   return { voice: "scoreboard", root: s.root * 2, notes: s.notes.flatMap(([n, at, len]): Array<[number, number, number]> => Array.from({ length: Math.max(2, Math.round(len / 0.075)) }, (_, i) => [n + (i % 2 ? 12 : 0), at + i * 0.075, 0.05])) };
 }
-export const signature = (s: StingSpec, net: NetworkId, vol = 1) => sting(arrange(s, net), vol);
+export const signature = (s: StingSpec, net: NetworkId | Station, vol = 1) => sting(arrange(s, net), vol);

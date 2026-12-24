@@ -28,6 +28,8 @@ export interface Theme {
   id: ThemeId;
   /** The network it is dressed for. */
   net: NetworkId;
+  /** Which conference a championship is for. */
+  conf?: Conf;
   /** NFL mode: the station that carries the game, over the show of `net`. */
   tv?: Station;
   name: string;
@@ -80,7 +82,7 @@ export function getTheme(id: ThemeId, conf: Conf = 0, network: NetworkId = "zuno
   let t = worn.get(key);
   if (!t) {
     t = dress({ net, ...(id === "conference" ? { ...THEMES.conference, ...CONF_TINT[conf] } : THEMES[id]) }, net);
-    if (tv) t = tune(t, tv);
+    if (tv) t = { ...tune(t, tv), conf };
     // Names change with the league, so a look is only kept for the league it was made for.
     worn.set(key, t);
   }
@@ -214,3 +216,5 @@ export function fieldMarks(t: Theme): FieldMarks {
     downText: t.inkText,
   };
 }
+/** Whose show is on: a station of NFL mode, or one of the game's own networks. */
+export const showOf = (t: Theme): NetworkId | Station => t.tv ?? t.net;
