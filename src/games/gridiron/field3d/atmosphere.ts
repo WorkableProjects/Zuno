@@ -118,18 +118,20 @@ void main() { float d = length(vQ); float a = vUp > .5 ? smoothstep(1., .2, d) *
 
     // Fog in banks that roll through at different speeds, thickest near the grass.
     this.banks = own(new THREE.Mesh(seeds(quad(new THREE.InstancedBufferGeometry()), 60, 11), mat(/* glsl */ `
-attribute vec4 rnd; uniform float uTime, uFog; uniform vec2 uWind; varying vec2 vQ; varying float vA, vSeed;
+attribute vec4 rnd; uniform float uTime, uFog; uniform vec2 uWind; varying vec2 vQ; varying float vA, vSeed, vH;
 void main() {
   vec2 box = vec2(170., 100.); vec2 c = vec2(${(FIELD.long / 2).toFixed(1)}, ${(FIELD.wide / 2).toFixed(1)});
   vec2 at = mod(rnd.xy * box + (uWind * .55 + vec2(.5, .15)) * uTime * (.6 + rnd.z), box) - box * .5 + c;
   float size = 13. + 13. * rnd.w; vec3 p = vec3(at.x, .4 + size * .2 * rnd.z, at.y); vec4 v = viewMatrix * vec4(p, 1.);
-  v.xy += position.xy * vec2(size, size * .34); vQ = position.xy; vSeed = rnd.x * 60.;
+  v.xy += position.xy * vec2(size, size * .34); vH = p.y + position.y * size * .34 * viewMatrix[1][1]; vQ = position.xy; vSeed = rnd.x * 60.;
   vec2 edge = abs(at - c) / (box * .5); vA = uFog * smoothstep(1., .8, max(edge.x, edge.y)) * smoothstep(6., 26., -v.z) * (1. - .45 * smoothstep(50., 110., -v.z));
   gl_Position = projectionMatrix * v;
 }`, /* glsl */ `
-uniform vec3 uColor; uniform float uTime, uFlash, uDim; varying vec2 vQ; varying float vA, vSeed;${NOISE}
-void main() { float d = 1. - dot(vQ, vQ); if (d <= 0.) discard;
-  float n = fbm(vQ * vec2(2.2, 1.3) + vec2(vSeed + uTime * .06, vSeed)); gl_FragColor = vec4(uColor * (uDim * .92 + uFlash * .5), smoothstep(0., .7, d) * smoothstep(.3, .9, n) * vA * .27);${END}`)), 8);
+uniform vec3 uColor; uniform float uTime, uFlash, uDim; varying vec2 vQ; varying float vA, vSeed, vH;${NOISE}
+void main() { float d = 1. - dot(vQ, vQ); 
+  // Gone before it meets the grass, so no bank ends in a straight line across the field.
+  float low = smoothstep(.1, 2.6, vH); if (d <= 0. || low <= 0. || vA < .01) discard;
+  float n = fbm(vQ * vec2(2.2, 1.3) + vec2(vSeed + uTime * .06, vSeed)); gl_FragColor = vec4(uColor * (uDim * .92 + uFlash * .5), smoothstep(0., .7, d) * smoothstep(.3, .9, n) * vA * low * .36);${END}`)), 8);
 
     // Snow snakes and dust: streaks hugging the ground, blown the way the wind goes.
     const flat = new THREE.PlaneGeometry(FIELD.long + 30, FIELD.wide + 26).rotateX(-Math.PI / 2).translate(FIELD.long / 2, 0.09, FIELD.wide / 2);
@@ -181,7 +183,7 @@ void main() {
   quality(q: Quality) {
     const k = { low: 0.35, medium: 0.7, high: 1 }[q];
     (this.splash.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(900 * k);
-    (this.banks.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(60 * (0.4 + 0.6 * k));
+    (this.banks.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(36 * (0.4 + 0.6 * k));
     this.drift.userData.off = q === "low";
     this.sheets.userData.off = q === "low";
     if (this.w) this.set(this.w, this.time);

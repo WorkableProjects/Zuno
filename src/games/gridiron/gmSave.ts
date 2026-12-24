@@ -12,7 +12,7 @@
 import { validateAuto } from "./gmAuto";
 import { validateCamp } from "./gmCamp";
 import { validateClub } from "./gmOwner";
-import { POSITIONS, type Career } from "./gmTypes";
+import { POSITIONS, type Career, type LogoSpec } from "./gmTypes";
 import { teamName } from "./gmCareer";
 import { assignOverall, makePicks } from "./gmDraft";
 import { ensureLiving } from "./gmLiving";
@@ -39,6 +39,9 @@ export interface SlotInfo {
   label: string;
   updatedAt: number;
   colors: [string, string];
+  /** Its mark, for the save slots. A large picture is left out. */
+  abbr?: string;
+  logo?: LogoSpec;
   god?: boolean;
   year?: number;
   saveVersion?: number;
@@ -313,6 +316,8 @@ function infoOf(c: Career): SlotInfo {
     label: `${c.year} · ${c.phase === "regular" ? `Week ${c.week}` : c.phase}`,
     updatedAt: c.updatedAt,
     colors: t.colors,
+    abbr: t.abbr,
+    logo: (t.logo.image?.data.length ?? 0) > 40_000 ? { ...t.logo, image: undefined } : t.logo,
     year: c.year,
     saveVersion: GRIDIRON_SAVE_VERSION,
     god: c.god !== undefined,

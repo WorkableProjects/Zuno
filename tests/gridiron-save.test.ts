@@ -45,6 +45,7 @@ describe("gridiron saves", () => {
     expect(back!.coachName).toBe("Tester");
     expect(back!.players).toEqual(JSON.parse(JSON.stringify(c.players)));
     expect(readIndex()[0].team).toContain(c.teams[3].name);
+    expect(readIndex()[0]).toMatchObject({ abbr: c.teams[3].abbr, logo: c.teams[3].logo });
   }, 30_000);
 
   it("keeps three slots separate and tracks user team changes", async () => {

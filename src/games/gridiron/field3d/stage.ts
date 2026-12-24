@@ -1,4 +1,5 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
+import { gpuNow, START, type Gpu } from "./gpu";
 import { SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
@@ -27,11 +28,19 @@ export interface StageOptions {
 }
 
 /** What automatic quality moves through, best first. */
-export const STEPS: Array<{ quality: Quality; ratio: number; shadow: number; /** Samples for smooth edges in the finished picture; left out, the picture goes straight to the screen. */ finish?: number }> = [
-  { quality: "high", ratio: 2, shadow: 2048, finish: 4 }, { quality: "high", ratio: 1.5, shadow: 2048, finish: 4 }, { quality: "medium", ratio: 1.25, shadow: 1536, finish: 4 },
-  { quality: "medium", ratio: 1, shadow: 1024, finish: 2 }, { quality: "low", ratio: 1, shadow: 1024 }, { quality: "low", ratio: 0.75, shadow: 512 },
+export const STEPS: Array<{ quality: Quality; ratio: number; shadow: number; /** Samples for smooth edges in the finished picture; left out, the picture goes straight to the screen. */ finish?: number; /** The most pixels it draws, in millions, however sharp the screen is. */ most: number }> = [
+  { quality: "high", ratio: 2, shadow: 2048, finish: 4, most: 3 }, { quality: "high", ratio: 1.5, shadow: 2048, finish: 4, most: 2.2 }, { quality: "medium", ratio: 1.25, shadow: 1536, finish: 4, most: 1.7 },
+  { quality: "medium", ratio: 1, shadow: 1024, finish: 2, most: 1.3 }, { quality: "low", ratio: 1.2, shadow: 1024, most: 1.5 }, { quality: "low", ratio: 0.75, shadow: 512, most: 0.9 },
 ];
 const FIXED: Record<Quality, number> = { high: 0, medium: 2, low: 4 };
+
+/** Drawn pixels for every pixel of the page: as sharp as the screen, up to what the step allows. A sharp laptop screen would ask for four times the work. */
+export function ratioFor(w: number, h: number, screen: number, step: (typeof STEPS)[number], share = 1): number {
+  const room = Math.sqrt((step.most * 1e6) / Math.max(1, w * h));
+  return Math.max(0.5, Math.min(screen, step.ratio, room) * share);
+}
+/** How much of that a detail somebody chose himself is drawn at when the device falls behind: the picture gets softer, nothing is left out of it. */
+export const SHARES = [1, 0.84, 0.7, 0.58];
 
 /** Decides when to step down or back up from measured frame times. No drawing in here, so it can be tested. */
 export class Pace {
@@ -41,7 +50,7 @@ export class Pace {
   private good = 0;
   /** Steps that turned out too heavy are not tried again. */
   private floor = 0;
-  constructor(start = 0, private last = STEPS.length - 1) {
+  constructor(start = 0, readonly last = STEPS.length - 1) {
     this.step = start;
   }
   /** One frame took `ms`. Returns true when the step changed. */
@@ -89,6 +98,10 @@ export class FieldStage {
   private fill = new THREE.DirectionalLight();
   private rimLight = new THREE.DirectionalLight();
   private pace: Pace;
+  /** Through SHARES, for a detail that is not automatic. */
+  private share: Pace;
+  readonly gpu: Gpu;
+  private odd = false;
   private auto: boolean;
   private env: THREE.WebGLRenderTarget | null = null;
   private o: StageOptions;
@@ -107,8 +120,11 @@ export class FieldStage {
     this.onLost = o.onLost ?? null;
     this.auto = (o.quality ?? "auto") === "auto";
     const small = Math.min(innerWidth, innerHeight) < 500;
-    this.pace = new Pace(this.auto ? (small ? 1 : 0) : FIXED[o.quality as Quality]);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: o.quality !== "low", powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.gpu = gpuNow(this.renderer.getContext());
+    const from = START[this.gpu];
+    this.pace = new Pace(this.auto ? Math.max(small ? 1 : 0, from.step) : FIXED[o.quality as Quality]);
+    this.share = new Pace(from.share, SHARES.length - 1);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -199,6 +215,7 @@ export class FieldStage {
   setQuality(q: Quality | "auto") {
     this.auto = q === "auto";
     this.pace = new Pace(q === "auto" ? this.pace.step : FIXED[q]);
+    this.share = new Pace(START[this.gpu].share, SHARES.length - 1);
     this.applyStep();
   }
   get conditions(): Weather {
@@ -383,7 +400,7 @@ export class FieldStage {
     const box = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, box.clientWidth);
     const h = Math.max(1, box.clientHeight);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, STEPS[this.pace.step].ratio));
+    this.renderer.setPixelRatio(ratioFor(w, h, devicePixelRatio, STEPS[this.pace.step], this.auto ? 1 : SHARES[this.share.step]));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     if (this.turf.narrow !== w / h < 0.8) {
@@ -413,7 +430,7 @@ export class FieldStage {
   render(shot: Shot | THREE.PerspectiveCamera, dt: number) {
     if (this.lost) return;
     const now = performance.now();
-    if (this.auto && dt > 0 && this.last && this.pace.frame(now - this.last)) this.applyStep();
+    if (dt > 0 && this.last) { if (this.auto) { if (this.pace.frame(now - this.last)) this.applyStep(); } else if (this.share.frame(now - this.last)) this.resize(); }
     this.last = dt > 0 ? now : 0;
     let cam = this.camera;
     if (shot instanceof THREE.PerspectiveCamera) {
@@ -434,7 +451,10 @@ export class FieldStage {
     SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
     this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
     this.falling.update(dt, cam, this.renderer.domElement.height);
-    this.shadows(cam);
+    // Shadows every other frame while things move: nobody can tell, and it is almost half of all the shapes there are to draw.
+    this.odd = !this.odd;
+    this.renderer.shadowMap.autoUpdate = false;
+    if (dt === 0 || this.odd) { this.shadows(cam); this.renderer.shadowMap.needsUpdate = true; }
     const { finish } = STEPS[this.pace.step];
     if (finish) this.finish.render(this.renderer, this.scene, cam, finish);
     else this.renderer.render(this.scene, cam);

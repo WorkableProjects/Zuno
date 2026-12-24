@@ -1,3 +1,4 @@
+import { gpuOf, START } from "../src/games/gridiron/field3d/gpu";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -5,7 +6,7 @@ import { decksAt, planBowl, ring, standHeight, WALL } from "../src/games/gridiro
 import { ballAt, bestAngle, cut, isSafe, keepClear, project, shotAt, trackOf, type CameraKind, type Preset, type Track } from "../src/games/gridiron/field3d/cameras";
 import { contrast, FIELD, readable } from "../src/games/gridiron/field3d/look";
 import { Move } from "../src/games/gridiron/field3d/menuStage";
-import { Pace, STEPS } from "../src/games/gridiron/field3d/stage";
+import { Pace, STEPS, ratioFor, SHARES } from "../src/games/gridiron/field3d/stage";
 import { wearAt } from "../src/games/gridiron/field3d/turf";
 import { settle, weatherFor, type Sky } from "../src/games/gridiron/field3d/weather";
 import { DEFAULT_TEAMS } from "../src/games/gridiron/gmLeague";
@@ -229,6 +230,33 @@ describe("automatic quality", () => {
     expect(p.step).toBe(STEPS.length - 1);
     for (let i = 0; i < 4000; i++) p.frame(16);
     expect(p.step).toBe(STEPS.length - 1);
+  });
+});
+
+describe("pixels", () => {
+  it("knows a built-in laptop chip from a graphics card, on Windows and elsewhere, and starts it lighter", () => {
+    const shared = ["ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)", "Adreno (TM) 740", "Mali-G78"];
+    const fast = ["ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (AMD, AMD Radeon RX 6700 XT (0x000073DF) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", "ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)", ""];
+    for (const n of shared) expect(gpuOf(n), n).toBe("shared");
+    for (const n of fast) expect(gpuOf(n), n).toBe("fast");
+    for (const n of ["ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"]) expect(gpuOf(n), n).toBe("none");
+    expect(START.shared.step).toBeGreaterThan(START.fast.step);
+    expect(START.none.share).toBeLessThan(SHARES.length);
+  });
+  it("never draws more than a step allows, however sharp or large the screen, and as sharp as the screen when there is room", () => {
+    for (const s of STEPS) for (const [w, h, screen] of [[1000, 620, 2], [1728, 1000, 2], [2560, 1300, 2], [3840, 2000, 1], [390, 700, 3]]) {
+      const r = ratioFor(w, h, screen, s);
+      expect(r).toBeLessThanOrEqual(Math.max(0.5, Math.min(screen, s.ratio)));
+      if (r > 0.5) expect((w * h * r * r) / 1e6).toBeLessThanOrEqual(s.most + 0.001);
+    }
+    expect(ratioFor(1000, 620, 2, STEPS[0])).toBe(2);
+    expect(ratioFor(1728, 1000, 2, STEPS[0])).toBeGreaterThan(1.2);
+  });
+  it("gives up sharpness a little at a time when a chosen detail is too much, and never more than half", () => {
+    const p = new Pace(0, SHARES.length - 1), seen = new Set<number>();
+    for (let i = 0; i < 400; i++) { p.frame(45); seen.add(p.step); }
+    expect([...seen]).toEqual(SHARES.map((_, i) => i));
+    expect(Math.min(...SHARES)).toBeGreaterThan(0.5);
   });
 });
 

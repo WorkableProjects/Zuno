@@ -28,7 +28,9 @@ void main() {
 }`;
 /** How far away the thing in a pixel is, in metres. */
 const DISTANCE = /* glsl */ `
-float away(vec2 at) { float z = texture2D(uDepth, at).x * 2. - 1.; return 2. * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }`;
+// Read without working out how fast the picture changes: Windows spends long on that inside loops and branches, for nothing.
+#define tex(s, p) textureLod(s, p, 0.)
+float away(vec2 at) { float z = tex(uDepth, at).x * 2. - 1.; return 2. * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }`;
 /** Where things meet, less light gets in: under pads, between linemen, where a shoe meets the grass. Half size; the last step smooths it. */
 const SHADE = /* glsl */ `
 varying vec2 vUv; uniform sampler2D uFrom, uDepth; uniform vec2 uStep, uLens, uView;
@@ -42,13 +44,13 @@ void main() {
   float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), dark = 0.;
   // About a forearm's length around the spot, never a smear over half the picture.
   float wide = min(.42 / d / uView.y * .5, .09);
-  for (int i = 0; i < 12; i++) {
-    float k = (float(i) + .5) / 12., a = turn + float(i) * 2.39996;
+  for (int i = 0; i < 8; i++) {
+    float k = (float(i) + .5) / 8., a = turn + float(i) * 2.39996;
     vec3 v = spot(vUv + vec2(cos(a) * uView.y / uView.x, sin(a)) * k * wide) - p;
     float q = dot(v, v);
     dark += max(0., dot(v, n) - .012 - .0022 * d) / (q + .02) * smoothstep(.36, .05, q);
   }
-  gl_FragColor = vec4(clamp(1. - dark * .11, .3, 1.), d, 0., 1.);
+  gl_FragColor = vec4(clamp(1. - dark * .165, .3, 1.), d, 0., 1.);
 }`;
 const LAST = /* glsl */ `
 varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide, uDepth, uShade; uniform vec2 uPixel, uLens; uniform vec3 uHaze; uniform vec4 uFall; uniform float uFocus, uOpen, uCrisp; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
@@ -68,21 +70,21 @@ ${DISTANCE}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float drift(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main() {
-  vec3 c = texture2D(uFrom, vUv).rgb;
+  vec3 c = tex(uFrom, vUv).rgb;
   float far = away(vUv);
   // Contact shade: four neighbours of the half-size picture, only those at the same distance.
   float shade = 0., sum = 0.;
-  for (int i = 0; i < 9; i++) { vec2 o = vUv + (vec2(mod(float(i), 3.), floor(float(i) / 3.)) - 1.) * uPixel * 2.; vec2 s = texture2D(uShade, o).rg; float w = exp(-abs(s.g - far) / (.04 * far + .02)); shade += s.r * w; sum += w; }
+  for (int i = 0; i < 5; i++) { vec2 o = vUv + (i < 4 ? vec2(i < 2 ? -1. : 1., mod(float(i), 2.) < .5 ? -1. : 1.) : vec2(0.)) * uPixel * 2.; vec2 s = tex(uShade, o).rg; float w = exp(-abs(s.g - far) / (.04 * far + .02)); shade += s.r * w; sum += w; }
   shade = sum > .01 ? shade / sum : 1.;
   // A lens sharpens a little; a long one in a replay lets go of whatever is far behind the play.
   vec3 round4 = vec3(0.);
-  for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., mod(float(i), 2.) < .5 ? -1. : 1.); round4 += min(texture2D(uFrom, vUv + o * uPixel * .7).rgb, vec3(4.)); }
+  for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., mod(float(i), 2.) < .5 ? -1. : 1.); round4 += min(tex(uFrom, vUv + o * uPixel * .7).rgb, vec3(4.)); }
   vec3 crisp = min(c, vec3(4.)) - round4 * .25;
   c = max(c + clamp(crisp, -.16, .16) * uCrisp, vec3(0.));
   float loose = uOpen * smoothstep(1.5, 5., far / max(uFocus, 1.));
   if (loose > .02) {
     vec3 b = c; float n = 1.;
-    for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 14.) * loose * 9.; vec2 o = vUv + vec2(cos(a), sin(a)) * r * uPixel; float w = smoothstep(uFocus * 1.3, uFocus * 2., away(o)); b += min(texture2D(uFrom, o).rgb, vec3(8.)) * w; n += w; }
+    for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 14.) * loose * 9.; vec2 o = vUv + vec2(cos(a), sin(a)) * r * uPixel; float w = smoothstep(uFocus * 1.3, uFocus * 2., away(o)); b += min(tex(uFrom, o).rgb, vec3(8.)) * w; n += w; }
     c = b / n;
   }
   c *= mix(vec3(1.), vec3(shade), .85);
@@ -95,7 +97,7 @@ void main() {
     c = mix(c, uHaze, clamp(deep * uFall.x * (.16 + .5 * sheet * sheet), 0., .6));
     c += uHaze * lines * deep * uFall.x * .32;
   }
-  c += (texture2D(uSoft, vUv).rgb * .55 + texture2D(uWide, vUv).rgb * .75) * uGlow / uExposure;
+  c += (tex(uSoft, vUv).rgb * .55 + tex(uWide, vUv).rgb * .75) * uGlow / uExposure;
   c = neutral(c);
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
   float l = dot(c, vec3(.2126, .7152, .0722));

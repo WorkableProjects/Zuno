@@ -432,3 +432,6 @@
 .gx-leagues > button:hover:not(:disabled), .gx-leagues > button:focus-visible { background: #f2f4f1; color: #0c0f0d; } .gx-leagues > button:disabled { cursor: progress; opacity: 0.6; } .gx-leagues b { display: block; margin-bottom: 6px; font-size: 40px; line-height: 1; } .gx-league-marks { display: grid; grid-template-columns: repeat(4, 64px); gap: 14px; }
 @media (max-width: 720px) { .gx-leagues { grid-template-columns: minmax(0, 1fr); } .gx-leagues > button { min-height: 0; padding: 16px; gap: 14px; } .gx-leagues b { font-size: 30px; } .gx-league-marks { grid-template-columns: repeat(4, 48px); gap: 10px; } .gx-league-marks > :nth-child(n + 5) { display: none; } }
 .gx-league-marks svg { width: 100%; height: auto; }
+
+.gx-saveslots > li:has(.gx-slot-mark) .gx-slot-n { font-size: 74px; top: 2px; right: 14px; opacity: 0.4; } .gx-slot-mark { position: absolute; right: 22px; top: 52px; pointer-events: none; } .gx-slot-mark svg { display: block; width: clamp(110px, 11vw, 180px); height: clamp(110px, 11vw, 180px); filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.45)); }
+@media (max-width: 720px) { .gx-slot-mark { right: 12px; top: 30px; } .gx-slot-mark svg { width: 104px; height: 104px; } .gx-saveslots > li:has(.gx-slot-mark) .gx-slot-n { font-size: 40px; top: 0; } }
