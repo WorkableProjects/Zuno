@@ -2,10 +2,14 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
-import { shortName } from "../gmPlayers";
+import { ovr, shortName } from "../gmPlayers";
+import { bodyOfMan } from "../gmGear";
+import { starOf } from "../gmStars";
+import { defenseUnit, offenseUnit } from "../sim/fast/lineups";
+import type { UnitCue } from "../field3d/between";
 import { taleOf } from "../gmPersona";
 import type { PlayPlan } from "../sim/plan/types";
-import type { Pace } from "../sim/brain/coach";
+import { paceFor, situationOf, type Pace } from "../sim/brain/coach";
 import type { News } from "../field3d/sideline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportEvent } from "../../../lib/achievements";
@@ -21,12 +25,14 @@ import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
-import { dayOf } from "../gmSky";
+import { dayAt, dayOf, skyNews } from "../gmSky";
+import { hourOf, kickoffAt, partOf, sunAt } from "../gmSun";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
 import type { PlayFieldProps } from "./PlayField";
 import { computerHalftime } from "../gmAuto";
 import { gameSeed } from "../gmCareer";
+import { fateOf } from "../gmFate";
 import { commentaryFor } from "../gmCommentary";
 import { attackDir, callTimeout as callEngineTimeout, createGame, decideFlag, flagChoice, type FlagChoice, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
 import { getDefensivePlays, getOffensivePlays, getSpecialPlays, offCallFor } from "../gmPlaybook";
@@ -35,16 +41,18 @@ import type { QbOrders } from "../sim/brain/pocket";
 import { CALLOUT } from "../sim/log/script";
 import { chime, whistle, whoosh } from "../gmSfx";
 import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
-import { RIDE } from "../field3d/scenePlan";
+import { REFEREE_SPEAKS, RIDE } from "../field3d/scenePlan";
 import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { momentOf, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
-import { conditions, fieldMarks, HOLIDAYS, themeFor } from "./themes";
+import { dressed } from "../nfl/uniforms";
+import { pickStation, STATIONS } from "./networks/stations";
+import { conditions, fieldMarks, HOLIDAYS, pickThemeId, themeFor } from "./themes";
 import type { Holiday } from "../field3d/traditionArt";
 import { bugInfo } from "./bugLine";
 import { cueFor, isLive } from "./playoffShow";
@@ -84,7 +92,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const atHalf = coaching && !staffCalls;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => createGame({ home: cloneTeam(home), away: cloneTeam(away), players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: userSide, mine: userSide, rules: c.rules }),
+    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night"); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: userSide, mine: userSide, rules: c.rules }); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -98,7 +106,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     saveSettings(s);
   };
   const net = pickNetwork({ seed: c.seed, year: c.year, week: game.week, setting: settings.network });
-  const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, today: new Date() }), [c.year, game.week, game.round, home.conf, net]);
+  const tv = home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
+  const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
   const show = useMemo(() => makeShow(c, game, theme, cond, userSide), [c, game, theme, cond, userSide]);
 
@@ -118,18 +127,20 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   }, [physics]);
   const [flatOnly, setFlatOnly] = useState(() => !canDraw3D());
   const solid = settings.field === "3d" && !flatOnly && physics !== null;
+  /** Minutes of football gone, as if quarters were fifteen long. The sky and the sun go by it, in half-minute steps. */
+  const gone60 = Math.floor((((Math.min(5, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60)) * 30) / Math.max(1, g.rules.quarterMinutes)) / 2;
   const weather = useMemo<Weather>(() => {
-    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayOf(g.weather, g.seed, game.week), airOf(g.weather, g.seed, game.week));
-  }, [g, game.week]);
-  const timeOfDay = useMemo(() => {
-    const roll = hashSeed(g.seed, "kickoff time") % 100;
-    return game.round === "BOWL" ? "dusk" : game.round ? (roll < 45 ? "dusk" : "night") : roll < 55 ? "day" : roll < 70 ? "dusk" : "night";
-  }, [g, game.round]);
+    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), airOf(g.weather, g.seed, game.week, gone60));
+  }, [g, game.week, gone60]);
+  const sun = useMemo(() => sunAt(hourOf(kickoffAt(g.seed, game.week, game.round).hour, gone60), game.week, home.city, home.id), [g, game.week, game.round, gone60, home]);
+  const timeOfDay = partOf(sun);
   const heats = useRef(new Map<PlayRecord, Snap["heat"]>());
   const reels = useRef(new Map<PlayRecord, Film>());
   const [reel, setReel] = useState<{ film: Film | null; of: PlayRecord | null }>({ film: null, of: null });
   const [cheer, setCheer] = useState<{ key: number; level: number } | undefined>();
   const [news, setNews] = useState<(News & { key: number }) | undefined>();
+  /** The last thing said about the weather. */
+  const skySaid = useRef("");
   /** Injuries the benches have already seen. */
   const hurt = useRef(g.injuries.length);
 
@@ -506,6 +517,26 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setAnnounce("Second half starting.");
   };
 
+  // An offense that is about to run its first real play of a possession. Kicks never get this, and neither does a drive under way.
+  const lastRec = lastScript.current?.r;
+  const unitDue = animDone && !sim && seen.phase === "play" && !seen.periodOver && !!lastRec && (!!lastRec.spec.special || lastRec.poss !== seen.poss) ? `${lastRec.n}:${seen.poss}` : null;
+  const shownUnits = useRef(new Set<string>());
+  const unit = useMemo<UnitCue | null>(() => {
+    if (!unitDue || !live) return null;
+    const o = seenRef.current.poss;
+    const men = [...offenseUnit(g, o, "11").players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
+    return men.length < 22 ? null : { key: unitDue, offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
+  }, [unitDue, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The graphic that goes with it: each offense once a half. */
+  const introFor = () => {
+    const at = seenRef.current;
+    const key = `${at.poss}:${at.quarter <= 2 ? 1 : at.quarter <= 4 ? 2 : at.quarter}`;
+    if (!unitDue || settings.level !== "full" || settings.quick || speed >= 4 || shownUnits.current.has(key)) return null;
+    shownUnits.current.add(key);
+    const u = offenseUnit(g, at.poss, "11");
+    return unitIntro(show, at.poss, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: ovr(p) })), at);
+  };
+
   // Drive the game: decide what happens when idle.
   useEffect(() => {
     if (status !== "idle" || replaying || halftimeOpen || tossOpen || sim) return;
@@ -550,6 +581,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const due = nextPeriod(g);
     if (due > period.current) {
       startBreak(due);
+      return;
+    }
+    const intro = introFor();
+    if (intro) {
+      whoosh();
+      put([intro]);
       return;
     }
     const d = nextDecision(g);
@@ -615,7 +652,6 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
     const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) : null;
     const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2));
-    if (moment && isSegment(moment.payload) && moment.payload.kind === "moment" && moment.payload.scene.kind === "flag") refereeSays(moment.payload.words, g.seed);
     const items = [...items0, ...(moment ? [moment] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
@@ -702,7 +738,13 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const r = recRef.current;
     if (r) {
       const res = resultOf(r);
-      setCaption(r.text);
+      // The sky is part of the story when it turns: said once, after a play, on the line under the picture.
+      const turned = g.weather === "Dome" ? null : skyNews(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60);
+      // So is a man who was flattened and does not get straight up.
+      const worst = r.blows?.[0], flat = worst && worst.force >= 8 ? g.players[worst.id] : undefined, by = worst?.by !== undefined ? g.players[worst.by] : undefined;
+      const slow = flat && !g.injuries.some((x) => x.playerId === flat.id) ? worst!.kind === "pancake" ? ` ${flat.last} is put flat on his back${by ? ` by ${by.last}` : ""}.` : ` ${flat.last} is slow to get up${by ? ` after that hit from ${by.last}` : ""}.` : "";
+      setCaption(turned && turned !== skySaid.current ? `${r.text} ${turned}.` : `${r.text}${slow}`);
+      if (turned) skySaid.current = turned;
       setLast(res);
       // What the film cannot show the benches: a flag, or a man who stays down.
       const flag = r.spec.outcome.penalty;
@@ -913,7 +955,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const ids: number[] = [];
     const at = (ms: number, f: () => void) => ids.push(window.setTimeout(f, Math.max(0, ms)));
     if (d.kind === "moment") {
-      if (d.scene.kind === "flag") micOn();
+      // He walks out, switches his microphone on, and only then talks.
+      if (d.scene.kind === "flag") { const { words } = d; at(1050, micOn); at(REFEREE_SPEAKS * 1000, () => refereeSays(words, g.seed)); }
       else {
         const ride = d.scene.ride ?? "walk";
         const r = RIDE[ride];
@@ -928,7 +971,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (slow) { at(clockAt(d.pace, slow.from) - 120, slowDown); at(clockAt(d.pace, slow.to), speedUp); }
       for (const f of d.stats) at(clockAt(d.pace, f.at), () => tile(theme.net));
     }
-    return () => ids.forEach((id) => window.clearTimeout(id));
+    return () => { ids.forEach((id) => window.clearTimeout(id)); if (d.kind === "moment") hush(); };
   }, [onNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The home stand before a third down it wants, and the organ now and then in the quiet.
   const askKey = `${seen.quarter}:${seen.clock}:${seen.down}:${seen.ballOn}`;
@@ -1030,6 +1073,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     [losYd, firstYd, way, downSeen, distSeen, ballSpot, status, clockOn, clock, seen.ballOn, spec],
   );
 
+  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.kind === "unit";
+  // No huddle, by your order or because the clock says so.
+  const hurrying = seen.phase === "play" && !unitDue && (seen.poss === userSide && !staffCalls ? tempo === "hurry" : paceFor(situationOf({ ...g, quarter: seen.quarter, clock: seen.clock, down: seen.down, dist: seen.dist, ballOn: seen.ballOn, poss: seen.poss, score: seen.score } as GameState)) === "hurry");
+
   const onAir = live && air.active && isSegment(air.active.payload) ? air.active : null;
   const show3 = useMemo(() => (onAir ? cueFor(onAir.payload as Segment, game.round, onAir.id, onAir.ms) : null), [onAir?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1037,16 +1084,20 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     film: showing3.film,
     filmed: shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
-      home, away, weather, time: timeOfDay, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
+      home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
       situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,
       tracking: settings.tracking && (replaying || !!auto),
       alive: live && !replaying && !auto && !reviewing,
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
+      // The men wait on the sideline until the broadcast has caught up, so that their walk is seen.
+      unit: air.holding && !(onUnit) ? null : unit,
+      intro: onUnit,
+      hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,
-      covered: NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
+      covered: theme.tv ? STATIONS[theme.tv].covered : NETWORKS[theme.net].covered, minutes: atSeconds(seen) / 60, cheer, news,
       tense: status !== "final" && seen.quarter >= 4 && seen.clock <= 300 && Math.abs(seen.score[0] - seen.score[1]) <= 8,
     } : null,
     onLost: () => setFlatOnly(true),
@@ -1095,7 +1146,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const simBlocked = locked ? "The game is over" : "";
 
   return {
-    g, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
+    g, refresh: rerender, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
     status, bug, info, pregame: pregameOn, seen, view, last: animDone && status !== "animating" ? last : null, rec, script, caption, announce, cmt, animDone, reviewing, frozen, flagUp,
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
     replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,

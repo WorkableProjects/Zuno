@@ -53,8 +53,7 @@ export const DEFAULT_TEAMS: TeamSeed[] = [
 /** Default-league markets that play indoors (domes and roofs). */
 const DOMES = new Set(["ATL", "DET", "MIN", "NO", "IND", "LV", "ARI", "HOU", "DAL", "LAS", "LAT"]);
 
-export const CONF_NAMES = ["American Conference", "National Conference"] as const;
-export const CONF_SHORT = ["AC", "NC"] as const;
+export { CONF_NAMES } from "./gmWords";
 export const DIV_NAMES = ["East", "North", "South", "West"] as const;
 const SHAPES = ["shield", "circle", "diamond", "hex", "star", "bolt"] as const;
 const COACH_FIRST = ["Bill", "Andy", "Sean", "Kyle", "Mike", "Dan", "Ron", "Pete", "Gus", "Hal", "Lou", "Vic", "Ray", "Joe", "Ed", "Frank", "Tom", "Wes"];
@@ -173,10 +172,19 @@ export function autoDepth(t: Team, players: Record<number, Player>) {
   const startersTaken = new Set<number>();
   const uniqueGroups: DepthSlot[][] = [["LT", "RT", "LG", "RG", "C"], ["LE", "RE", "DT"], ["MLB", "LOLB", "ROLB"], ["CB", "FS", "SS"]];
   for (const group of uniqueGroups) {
+    // Real rosters are uneven, so NFL clubs put everybody at his own position first. Only then does somebody move over to fill a hole, or because he is far better.
+    const own = new Map<DepthSlot, Player[]>();
+    for (const slot of group) {
+      const men = roster.filter((p) => t.nfl && SLOT_POS[slot][0] === p.pos && !p.injury && !startersTaken.has(p.id)).sort((a, b) => score(b, slot) - score(a, slot)).slice(0, SLOT_STARTERS[slot]);
+      men.forEach((p) => startersTaken.add(p.id));
+      own.set(slot, men);
+    }
     for (const slot of group) {
       const need = SLOT_STARTERS[slot];
-      const cands = roster.filter((p) => score(p, slot) >= 0 && !startersTaken.has(p.id)).sort((a, b) => score(b, slot) - score(a, slot));
+      const mine = own.get(slot)!;
+      const cands = roster.filter((p) => score(p, slot) >= 0 && (!startersTaken.has(p.id) || mine.includes(p))).sort((a, b) => score(b, slot) + (mine.includes(b) ? 4 : 0) - score(a, slot) - (mine.includes(a) ? 4 : 0));
       const starters = cands.slice(0, need);
+      mine.forEach((p) => startersTaken.delete(p.id));
       starters.forEach((p) => startersTaken.add(p.id));
       const rest = roster.filter((p) => score(p, slot) >= 0 && !starters.includes(p)).sort((a, b) => score(b, slot) - score(a, slot));
       used.set(slot, [...starters, ...rest].slice(0, need + 3).map((p) => p.id));

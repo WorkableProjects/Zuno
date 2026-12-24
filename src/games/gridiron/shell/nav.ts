@@ -1,4 +1,5 @@
 /** Where every screen lives. A route is a screen id with an optional argument after a colon, such as "recap:2027". */
+import { BOWL } from "../gmWords";
 import type { Career } from "../gmTypes";
 
 export type Section = "gameday" | "playoffs" | "week" | "roster" | "league" | "coach" | "god";
@@ -14,7 +15,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   weekrecap: { section: "gameday", title: "Weekly recap", nav: "Weekly recap" },
   playoffs: { section: "playoffs", title: "Playoffs", nav: "Bracket" },
   playoffgames: { section: "playoffs", title: "Playoff games", nav: "Games" },
-  road: { section: "playoffs", title: "Path to the Zuno Bowl", nav: "Path" },
+  road: { section: "playoffs", get title() { return `Path to the ${BOWL}`; }, nav: "Path" },
   playoffleaders: { section: "playoffs", title: "Playoff leaders", nav: "Leaders" },
   week: { section: "week", title: "This week", nav: "This week" },
   camp: { section: "week", title: "Camp battles", nav: "Camp" },
@@ -23,6 +24,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   roster: { section: "roster", title: "Roster", nav: "Overview" },
   squad: { section: "roster", title: "Full roster", nav: "Players" },
   depth: { section: "roster", title: "Depth chart", nav: "Depth chart" },
+  specialists: { section: "roster", title: "Special teams", nav: "Special teams" },
   upgrade: { section: "roster", title: "Upgrades", nav: "Upgrades" },
   contracts: { section: "roster", title: "Contracts and cap", nav: "Contracts" },
   injuries: { section: "roster", title: "Injuries", nav: "Injuries" },
@@ -41,6 +43,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   recap: { section: "league", title: "Season recap", hidden: true },
   coach: { section: "coach", title: "Coach's office", nav: "Office" },
   owner: { section: "coach", title: "Owner's office", nav: "Owner" },
+  stadium: { section: "coach", title: "Stadium", nav: "Stadium" },
   staff: { section: "coach", title: "Staff", nav: "Staff" },
   auto: { section: "coach", title: "Who does what", nav: "Jobs" },
   playbook: { section: "coach", title: "Playbook", nav: "Playbook" },

@@ -27,14 +27,15 @@ describe("field tracking", () => {
         expect(x.at).toBeGreaterThanOrEqual(0);
         expect(x.at).toBeLessThanOrEqual(end);
         expect(x.value).not.toMatch(/NaN|undefined/);
-        if (x.unit === "mph" && x.key !== "hit") expect(x.n).toBeLessThan(24);
+        if (x.key === "throw-speed" || x.key === "kick-speed") expect(x.n).toBeLessThan(100);
+        else if (x.unit === "mph" && x.key !== "hit") expect(x.n).toBeLessThan(24);
       }
       expect(t.facts.some((x) => x.key === "sack-time")).toBe(log.events.some((e) => e.kind === "sack"));
       if (t.gap) expect(t.gap.yards * YARD).toBeCloseTo(Math.hypot(placeOf(log, t.gap.a, t.gap.at)[0] - placeOf(log, t.gap.b, t.gap.at)[0], placeOf(log, t.gap.a, t.gap.at)[1] - placeOf(log, t.gap.b, t.gap.at)[1]), 3);
       const wait = t.facts.find((x) => x.key === "time-to-throw");
       if (wait) expect(wait.n).toBeCloseTo(f.timeToThrow, 0);
       expect(ballOf(log, t.key).every(Number.isFinite)).toBe(true);
-      expect(tiles(t).length).toBeLessThanOrEqual(4);
+      expect(tiles(t).length).toBeLessThanOrEqual(5);
     }
   });
   it("shows the whole play: from before the snap to after the whistle, slow only around the key moment", () => {

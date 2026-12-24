@@ -2,6 +2,8 @@
  * What a player wears. Every player has a look of his own, worked out from who he is: his position, his personality and
  * his id, so it never changes by itself. A coach can overrule any piece of it, and only those pieces are saved.
  */
+import { gaitOf } from "./gmGait";
+import { motionOf } from "./gmMotion";
 import { hashSeed, mulberry32 } from "./gmRandom";
 import { heightOf, weightOf } from "./gmPhysique";
 import type { Player, Pos } from "./gmTypes";
@@ -32,6 +34,7 @@ const TOWEL = ["none", "front", "side", "back"] as const;
 const EYES = ["none", "bars", "streaks", "cross"] as const;
 const KNEE = ["none", "left", "right", "both"] as const;
 
+const HAND = ["right", "left"] as const;
 export interface Gear {
   mask: (typeof FACEMASK)[number];
   maskColor: GearColor;
@@ -74,6 +77,8 @@ export interface Gear {
   /** A thick collar behind the neck, for men who hit head on. */
   collar: boolean;
   warmerColor: GearColor;
+  /** The hand he throws with. */
+  throws: (typeof HAND)[number];
 }
 export type GearKey = keyof Gear;
 
@@ -94,7 +99,7 @@ export const SHELVES: Array<{ name: string; pieces: Piece[] }> = [
     { key: "bicep", label: "Biceps bands", options: SIDES, names: sides }, { key: "bicepColor", label: "Band color", options: COLORS },
     { key: "elbow", label: "Elbow pads", options: SIDES, names: sides }, { key: "elbowColor", label: "Elbow color", options: COLORS },
     { key: "wrist", label: "Wrists", options: WRIST, names: { none: "Bare", band: "Sweatbands", tape: "Tape", long: "Long tape", thin: "Thin bands" } }, { key: "wristColor", label: "Wrist color", options: COLORS },
-    { key: "playcard", label: "Play card on the wrist", options: [] },
+    { key: "playcard", label: "Play card on the wrist", options: [] }, { key: "throws", label: "Throwing hand", options: HAND, names: { right: "Right", left: "Left" } },
   ] },
   { name: "Legs and feet", pieces: [
     { key: "cleats", label: "Cleats", options: SHOE, names: { low: "Low", high: "High top", taped: "Taped over" } }, { key: "cleatStyle", label: "Cleat design", options: CLEAT_STYLES, names: PATTERN }, { key: "cleatColor", label: "Cleat color", options: COLORS }, { key: "accent", label: "Sole and trim", options: COLORS },
@@ -171,6 +176,8 @@ export function defaultGear(p: Pick<Player, "id" | "pos" | "persona">): Gear {
     cleatStyle: odds(["solid", 5], ["toe", 1.6], ["fade", 1 * flash], ["camo", 0.3 * flash], ["digital", 0.3 * flash], ["scales", 0.25 * flash], ["flames", 0.2 * flash], ["splatter", 0.35 * flash]),
     collar: (pos === "MLB" || pos === "FB") && r() < 0.16,
     warmerColor: odds(["black", 4], ["team", 3], ["white", 1]),
+    // About one quarterback in ten. Born with it, so it has nothing to do with how he dresses.
+    throws: qb && hashSeed("hand", p.id) % 10 === 3 ? "left" : "right",
   };
 }
 
@@ -195,10 +202,10 @@ export function setGear(p: Player, change: Partial<Gear>) {
   else delete p.gear;
 }
 /** A whole new outfit, as if somebody else of his position had dressed. */
-export const randomGear = (p: Player, seed: number): Gear => defaultGear({ id: hashSeed("outfit", p.id, seed), pos: p.pos, persona: seed % 3 ? p.persona : ["Showman"] });
+export const randomGear = (p: Player, seed: number): Gear => ({ ...defaultGear({ id: hashSeed("outfit", p.id, seed), pos: p.pos, persona: seed % 3 ? p.persona : ["Showman"] }), throws: gearOf(p).throws });
 
 /** Everything the field needs to draw one man. Plain data: it goes along with the film. */
-export interface Wear { /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string; /** Not a player: no helmet, no pads, no number. What is on his head instead. */ civil?: "cap" | "hair" }
+export interface Wear { /** He is a quarterback: how he holds and throws the ball is his own. */ passer?: boolean; /** How he stands and throws. */ motion?: import("./gmMotion").QbMotion; /** How he moves. */ gait?: import("./gmGait").Gait; /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string; /** Not a player: no helmet, no pads, no number. What is on his head instead. */ civil?: "cap" | "hair" }
 export function wearOf(p: Player, cold = false): Wear {
   const gear = gearOf(p);
   // On a snowy day most men cover up, unless their coach has said what they wear.
@@ -209,6 +216,6 @@ export function wearOf(p: Player, cold = false): Wear {
   }
   const face = faceOf(p);
   const hair = face.hair === "locs" || face.hair === "long" ? face.hairColor : null;
-  return { gear, skin: skinOf(p), name: p.last, hair, key: `${p.id}-${hashSeed(JSON.stringify(gear)).toString(36)}` };
+  return { gait: gaitOf(p), ...(p.pos === "QB" ? { passer: true, motion: motionOf(p) } : {}), gear, skin: skinOf(p), name: p.last, hair, key: `${p.id}-${hashSeed(JSON.stringify(gear)).toString(36)}` };
 }
 export const bodyOfMan = (p: Player) => ({ num: p.num, heightIn: heightOf(p), weightLb: weightOf(p), wear: wearOf(p) });

@@ -1,10 +1,10 @@
 /** Week: cards for what needs you, one after another, plus practice and the game plan. */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronRight, UserCog } from "lucide-react";
-import { playThrough, pressConference, PRESS_CHOICES, severityOf, toggleIR, userTeam } from "../gmCareer";
-import { teamRating } from "../gmLeague";
+import { playThrough, practiceChance, pressConference, PRESS_CHOICES, severityOf, toggleIR, userTeam } from "../gmCareer";
+import { teamPlayers, teamRating } from "../gmLeague";
 import { counter, openNegotiation } from "../gmNegotiate";
-import { fullName } from "../gmPlayers";
+import { fullName, ovr } from "../gmPlayers";
 import { answerOffer } from "../gmTrade";
 import type { Career, Team } from "../gmTypes";
 import { handDecisionToStaff, resolveDecision, spendAllGrowth, teamTendencies, type DecisionKind } from "./living";
@@ -188,6 +188,10 @@ const LOAD = [["Light", "Half the improvement and no practice injuries."], ["Nor
 export function Practice() {
   const { c, update } = useGm();
   const root = useDeal("", 45);
+  const squad = teamPlayers(c.userTeam, c.players, true).filter((p) => !p.injury);
+  const up = squad.map((p) => ({ p, v: practiceChance(c, p) })).filter((x) => x.v > 0 && ovr(x.p) < x.p.pot).sort((a, b) => b.v - a.v || ovr(b.p) - ovr(a.p));
+  const expect = up.reduce((n, x) => n + x.v, 0);
+  const tired = squad.filter((p) => (p.wear ?? 0) > 0 || p.fatigue > 0).sort((a, b) => (b.wear ?? 0) + b.fatigue - (a.wear ?? 0) - a.fatigue);
   return (
     <div className="gx-page" ref={root}>
       <Title note={<span>Applies when the week ends</span>}>Practice</Title>
@@ -198,6 +202,15 @@ export function Practice() {
       <div className="gx-bigpicks is-three" role="radiogroup" aria-label="Intensity">
         {LOAD.map(([f, note], i) => <button key={f} type="button" role="radio" aria-checked={c.training.intensity === f} data-deal onClick={() => { c.training.intensity = f; update(); }}><i aria-hidden="true">{[0, 1, 2].map((k) => <u key={k} className={k <= i ? "is-on" : ""} />)}</i><b>{f}</b><span>{note}</span></button>)}
       </div>
+      {c.training.focus === "Conditioning" ? (
+        <Slab title="Who it helps most" aside={<span>Fatigue goes to zero, wear drops 4 more</span>}>
+          {tired.length ? <ul className="gx-prac">{tired.slice(0, 8).map((p) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${ovr(p)} overall`} /><b>{p.wear ?? 0}</b><span className="gx-dim">wear</span></li>)}</ul> : <Empty>Everyone is fresh. A week on something else would do more.</Empty>}
+        </Slab>
+      ) : (
+        <Slab title="Who can improve this week" aside={<span>{expect < 0.5 ? "Probably nobody" : `About ${plural(Math.round(expect), "player")} should`}</span>}>
+          {up.length ? <ul className="gx-prac">{up.slice(0, 8).map(({ p, v }) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${ovr(p)} overall`} /><b>{Math.round(v * 100)}%</b><span className="gx-dim">chance</span></li>)}</ul> : <Empty>Nobody this work reaches has room left to grow. Pick another focus.</Empty>}
+        </Slab>
+      )}
     </div>
   );
 }

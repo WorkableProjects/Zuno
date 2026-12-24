@@ -63,11 +63,13 @@ export const isOff = (p: PlayDef): p is OffPlayDef => "formation" in p.call;
 export const isRun = (p: OffPlayDef) => p.call.type === "run";
 const TYPE_NAME: Record<string, string> = { run: "Run", short: "Short pass", medium: "Medium pass", deep: "Deep pass", screen: "Screen", playaction: "Play action" };
 
-export type Tab = "suggested" | "mine" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
-export function tabsFor(unit: Unit): Array<[Tab, string]> {
+export type Tab = "suggested" | "club" | "mine" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
+/** `club` is the name of the team whose own playbook gets a tab: NFL mode. */
+export function tabsFor(unit: Unit, club?: string): Array<[Tab, string]> {
+  const own: Array<[Tab, string]> = club ? [["club", `${club} plays`]] : [];
   return unit === "offense"
-    ? [["suggested", "Suggestions"], ["mine", "Your plays"], ["type", "Play type"], ["formation", "Formation"], ["situation", "Situation"], ["concept", "Concept"], ["personnel", "Personnel"], ["player", "Player"], ["trick", "Trick plays"], ["starred", "Favorites"], ["recent", "Recent"]]
-    : [["suggested", "Suggestions"], ["mine", "Your calls"], ["concept", "Coverage"], ["formation", "Front"], ["personnel", "Pressure"], ["situation", "Situation"], ["type", "Call type"], ["starred", "Favorites"], ["recent", "Recent"]];
+    ? [["suggested", "Suggestions"], ...own, ["mine", "Your plays"], ["type", "Play type"], ["formation", "Formation"], ["situation", "Situation"], ["concept", "Concept"], ["personnel", "Personnel"], ["player", "Player"], ["trick", "Trick plays"], ["starred", "Favorites"], ["recent", "Recent"]]
+    : [["suggested", "Suggestions"], ...own, ["mine", "Your calls"], ["concept", "Coverage"], ["formation", "Front"], ["personnel", "Pressure"], ["situation", "Situation"], ["type", "Call type"], ["starred", "Favorites"], ["recent", "Recent"]];
 }
 
 export interface PlayFilter {
@@ -183,6 +185,7 @@ export function categoriesOf(p: PlayDef, view: ViewTab, who?: (plan: PlayPlan, i
 
 export function sectionsFor<T extends PlayDef>(tab: Tab, plays: T[], starred: readonly string[], recent: readonly string[], who?: (plan: PlayPlan, i: number) => string | undefined): Section<T>[] {
   if (tab === "starred") return [{ name: "Favorites", plays: plays.filter((p) => starred.includes(p.id)) }];
+  if (tab === "club") return [{ name: "Known for", plays }];
   if (tab === "mine") {
     const own = plays.filter((p) => p.origin === "custom");
     const run = own.filter((p) => isOff(p) && isRun(p)), pass = own.filter((p) => isOff(p) && !isRun(p)), def = own.filter((p) => !isOff(p));

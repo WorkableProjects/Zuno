@@ -1,8 +1,10 @@
 /** Training camp: two men, one job, three sessions. */
 import { campOf, edge, runSession, SESSIONS, tally, testsFor, type Battle } from "../gmCamp";
 import { ATTR_LABELS } from "../gmTypes";
+import { ovr } from "../gmPlayers";
+import { tightest } from "./selectors";
 import { useGm } from "../screens/ui";
-import { Btn, Empty, PlayerName, Portrait, Rating, Slab, Title, useDeal } from "./parts";
+import { Btn, Empty, Person, PlayerName, Portrait, Rating, Slab, Title, useDeal } from "./parts";
 
 export function CampBattles() {
   const { c } = useGm();
@@ -11,7 +13,10 @@ export function CampBattles() {
   return (
     <div className="gx-page" ref={root}>
       <Title note={<span>Best of {SESSIONS}. The winner starts</span>}>Camp battles</Title>
-      {!camp ? <Empty>Battles are settled in training camp, after the draft. The closest jobs on your roster will be here.</Empty>
+      {!camp ? <>
+        <p className="gx-lead">Battles are settled in training camp, after the draft. If it opened today, these are the jobs worth watching.</p>
+        <Slab title="Closest jobs"><ul className="gx-thin">{tightest(c).map(({ p, next, drop }) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${ovr(p)}, starts`} /><Person p={next!} sub={`${next!.pos}, ${ovr(next!)}, behind him`} /><b>{drop > 0 ? `+${drop}` : drop === 0 ? "Even" : drop}</b></li>)}</ul></Slab>
+      </>
         : !camp.battles.length ? <Empty>No job is close enough to fight over this summer.</Empty>
         : <div className="gx-battles">{camp.battles.map((b, i) => <Fight key={`${b.a}-${b.b}`} b={b} i={i} />)}</div>}
     </div>

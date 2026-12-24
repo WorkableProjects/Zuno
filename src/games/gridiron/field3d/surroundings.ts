@@ -4,7 +4,7 @@ import { FIELD, rng, type TimeOfDay } from "./look";
 import type { Market } from "./bowl";
 import { Mesher, tone } from "./mesher";
 import { canvas } from "./paint";
-import type { Air, Weather } from "./weather";
+import { softOf, type Air, type Weather } from "./weather";
 
 const SKY_V = /* glsl */ `
 varying vec3 vDir;
@@ -15,7 +15,7 @@ void main() {
 }`;
 const SKY_F = /* glsl */ `
 uniform vec3 uTop, uLow, uGlow, uSun, uSunColor;
-uniform float uStars, uCloud, uTime, uFlash; uniform vec2 uDrift;
+uniform float uStars, uCloud, uTime, uFlash, uKind; uniform vec2 uDrift; uniform vec3 uMoon;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -34,8 +34,13 @@ void main() {
     float n = hash(i);
     c += vec3(.75, .82, 1.) * smoothstep(.12, .0, length(l + (hash(i + 7.) - .5) * .5)) * step(.93, n) * (n - .9) * 5. * uStars * smoothstep(.1, .5, h);
   }
+  float mo = dot(d, uMoon);
+  if (uStars > 0. && mo > .99985) { vec2 q = d.xz * 90.; c = mix(c, vec3(.92, .93, .88) * (.82 + .3 * noise(q)), smoothstep(.99985, .9999, mo) * uStars); }
+  c += vec3(.5, .56, .7) * pow(max(mo, 0.), 700.) * .35 * uStars;
   if (d.y > .015) {
     vec2 p = d.xz / (d.y + .16) * 1.5 - uDrift * uTime + uTime * .002;
+    // Heaps, long streaks combed out by the wind, or a quilt of small ones: every game has its own.
+    if (uKind > 1.5) p *= 2.5; else if (uKind > .5) p = vec2(p.x * .42 + p.y * .2, p.y * 1.9 - p.x * .5);
     float k = smoothstep(.62 - uCloud * .45, .95 - uCloud * .3, fbm(p) + .1);
     vec3 lit = mix(uGlow, uLow, .35) * (1. + .35 * fbm(p * 2.3 + 5.));
     // Thick parts are dark underneath and bright where the sun gets round the edge.
@@ -58,6 +63,8 @@ export class Surroundings {
   private town: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   private land: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   private windows: THREE.CanvasTexture;
+  /** The same buildings by day: stone, brick and glass with nobody's lamps on. */
+  private daylit: THREE.CanvasTexture;
   private ground: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   private maps: THREE.CanvasTexture[];
 
@@ -65,7 +72,7 @@ export class Surroundings {
     this.group.name = "surroundings";
     this.sky = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
       vertexShader: SKY_V, fragmentShader: SKY_F, side: THREE.BackSide, depthWrite: false,
-      uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSunColor: { value: new THREE.Color() }, uStars: { value: 0 }, uCloud: { value: 0 }, uTime: { value: 0 }, uFlash: { value: 0 }, uDrift: { value: new THREE.Vector2() } },
+      uniforms: { uKind: { value: seed % 3 }, uMoon: { value: new THREE.Vector3(Math.cos(seed * 1.7), 0.55 + (seed % 5) * 0.06, Math.sin(seed * 1.7)).normalize() }, uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSunColor: { value: new THREE.Color() }, uStars: { value: 0 }, uCloud: { value: 0 }, uTime: { value: (seed * 137) % 4000 }, uFlash: { value: 0 }, uDrift: { value: new THREE.Vector2() } },
     }));
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -10;
@@ -94,6 +101,21 @@ export class Surroundings {
     this.windows = new THREE.CanvasTexture(c);
     this.windows.colorSpace = THREE.SRGBColorSpace;
     this.windows.anisotropy = 4;
+    const [dc, dg] = canvas(512, 512);
+    for (let f = 0; f < 8; f++) {
+      const x0 = (f % 4) * 128, y0 = Math.floor(f / 4) * 256, glass = f % 3 === 1;
+      dg.fillStyle = ["#A8A296", "#5E7C94", "#9A7B66", "#B9B4A8", "#54708A", "#8C8478", "#C3BBAA", "#6B8296"][f];
+      dg.fillRect(x0, y0, 128, 256);
+      const w = glass ? 9 : 11 + (f % 3) * 3, h = glass ? 9 : 12 + (f % 2) * 3;
+      for (let y = 5; y < 250; y += h) for (let x = 4; x < 122; x += w) {
+        const c = 0.7 + r() * 0.5;
+        dg.fillStyle = glass ? `rgb(${120 * c},${158 * c},${186 * c})` : `rgb(${52 * c},${64 * c},${76 * c})`;
+        dg.fillRect(x0 + x, y0 + y, glass ? w - 1.5 : w - 5, glass ? h - 1.5 : h - 5);
+      }
+    }
+    this.daylit = new THREE.CanvasTexture(dc);
+    this.daylit.colorSpace = THREE.SRGBColorSpace;
+    this.daylit.anisotropy = 4;
     const m = new Mesher();
     const many = { Small: 26, Medium: 85, Large: 150 }[market];
     const centre = r() * Math.PI * 2;
@@ -194,21 +216,24 @@ export class Surroundings {
     this.group.add(this.land);
   }
 
-  set(time: TimeOfDay, w: Weather, air: Air, sun: THREE.Vector3, dome: boolean) {
+  set(time: TimeOfDay, w: Weather, air: Air, sun: THREE.Vector3, dome: boolean, m: readonly number[] = { day: [1, 0, 0], dusk: [0, 1, 0], night: [0, 0, 1] }[time]) {
+    const num = (a: number, b: number, c: number) => a * m[0] + b * m[1] + c * m[2];
     const u = this.sky.material.uniforms as Record<string, THREE.IUniform>;
     (u.uTop.value as THREE.Color).set(air.top);
     (u.uLow.value as THREE.Color).set(air.low);
     (u.uGlow.value as THREE.Color).set(air.glow);
     (u.uSun.value as THREE.Vector3).copy(sun);
-    const clear = w.sky === "clear" || w.sky === "wind";
-    (u.uSunColor.value as THREE.Color).set(time === "dusk" ? "#FFB070" : "#FFF2D8").multiplyScalar(time === "night" || !clear || dome ? 0 : 1);
-    u.uStars.value = time === "night" && clear ? 1 : 0;
+    const soft = softOf(w), clear = soft < 0.6;
+    (u.uSunColor.value as THREE.Color).set("#FFF2D8").lerp(new THREE.Color("#FF9A50"), Math.min(1, m[1] * 1.3)).multiplyScalar(dome || sun.y < -0.04 ? 0 : 1 - soft / 0.85);
+    u.uStars.value = clear ? Math.max(0, m[2] - 0.45) * 1.8 * (1 - soft) : 0;
     u.uCloud.value = w.cloud ?? (clear ? 0.25 : 1);
+    u.uKind.value = Math.floor(Math.abs(w.wind[0] * 977 + w.wind[2] * 571)) % 3;
     u.uDrift.value.set(w.wind[0], w.wind[2]).multiplyScalar(0.0016);
-    this.town!.material.color.setScalar({ day: 3.2, dusk: 1.7, night: 1 }[time]);
-    this.ground.material.emissiveIntensity = { day: 0, dusk: 0.7, night: 1.2 }[time];
-    this.ground.material.color.setScalar({ day: 1, dusk: 0.6, night: 0.16 }[time]);
-    this.land.material.color.setScalar({ day: 1, dusk: 0.6, night: 0.2 }[time]);
+    this.town!.material.color.setScalar(num(1.05, 1.15, 1));
+    this.town!.material.map = m[0] > 0.45 ? this.daylit : this.windows;
+    this.ground.material.emissiveIntensity = num(0, 0.7, 1.2);
+    this.ground.material.color.setScalar(num(1, 0.6, 0.16));
+    this.land.material.color.setScalar(num(1, 0.6, 0.2));
     this.town!.visible = this.land.visible = this.ground.visible = !dome;
   }
   flash(k: number) {
@@ -219,6 +244,7 @@ export class Surroundings {
   }
   dispose() {
     this.windows.dispose();
+    this.daylit.dispose();
     for (const m of this.maps) m.dispose();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;

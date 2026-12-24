@@ -122,7 +122,7 @@ export function partShapes(b: Build): ShapeSpec[] {
 
 const vy0 = (v: V3) => Math.max(0, v[1]);
 /** An upper arm and forearm pointing along `d` and `d2`, the elbow folding the way elbows do. */
-const armFrames = (s: number, d: V3, d2: V3, flex = perp(d, d2)): [Quat, Quat] => {
+export const armFrames = (s: number, d: V3, d2: V3, flex = perp(d, d2)): [Quat, Quat] => {
   const frame = (dir: V3, fl: V3): Quat => {
     const z = perp(dir, fl);
     const x = scale(dir, s);

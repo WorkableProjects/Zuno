@@ -1,6 +1,7 @@
+import { bookFor } from "../nfl/books";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
-import { coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
+import { CLOCK_CATALOG, coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
   MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, newPlayOf, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
@@ -21,7 +22,7 @@ import "./playbook.css";
 
 type Def = OffPlayDef | DefPlayDef | SpecialPlayDef;
 const isSpecial = (d: Def): d is SpecialPlayDef => "use" in d;
-type Source = "all" | "builtin" | "custom" | "fav";
+type Source = "all" | "club" | "builtin" | "custom" | "fav";
 type SortKey = "name" | "category" | "fav";
 /** The same ways of sorting the book as the game day picker. The Player view needs a lineup, so it stays there. */
 const viewsFor = (unit: PlayUnit) => tabsFor(unit === "special" ? "offense" : unit).filter(([t]) => !["suggested", "mine", "starred", "recent", "player"].includes(t)) as Array<[ViewTab, string]>;
@@ -90,6 +91,7 @@ export function Playbook() {
   const [unit, setUnit] = useState<PlayUnit>("offense");
   const [making, setMaking] = useState(false);
   const [source, setSource] = useState<Source>("all");
+  const mine = cx.teams[cx.userTeam], ownBook = bookFor(mine), club = ownBook ? { name: mine.name, ids: ownBook } : null;
   const [q, setQ] = useState("");
   const [view, setView] = useState<ViewTab>("type");
   const [group, setGroup] = useState("all");
@@ -115,10 +117,11 @@ export function Playbook() {
   const items = useMemo(() => {
     const all: Array<{ def: Def; custom?: CustomPlay }> = [
       ...customs.filter((p) => p.unit === unit).map((p) => ({ def: (p.unit === "offense" ? customToOffDef(p) : p.unit === "defense" ? customToDefDef(p) : customToSpecialDef(p)) as Def, custom: p })),
-      ...(unit === "special" ? SPECIAL_CATALOG : unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
+      ...(unit === "special" ? SPECIAL_CATALOG : unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG, ...CLOCK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
     ];
     const needle = q.trim().toLowerCase();
     const out = all.filter(({ def, custom }) => {
+      if (source === "club" && (custom || !(unit === "offense" ? club?.ids.off : club?.ids.def)?.includes(def.id))) return false;
       if (source === "builtin" && custom) return false;
       if (source === "custom" && !custom) return false;
       if (source === "fav" && !favs.includes(def.id)) return false;
@@ -208,7 +211,7 @@ export function Playbook() {
       </header>
       <div className="gp-lib-bar">
         <fieldset aria-label="Side of the ball">{(["offense", "defense", "special"] as const).map((u) => <button key={u} type="button" className="gp-chip" aria-pressed={unit === u} onClick={() => switchUnit(u)}>{u === "offense" ? "Offense" : u === "defense" ? "Defense" : "Special teams"}</button>)}</fieldset>
-        <fieldset aria-label="Whose plays">{([["all", "All"], ["builtin", "Built-in"], ["custom", `Yours, ${customCount}`], ["fav", "Favorites"]] as const).map(([s, l]) => <button key={s} type="button" className="gp-chip" aria-pressed={source === s} onClick={() => setSource(s)}>{l}</button>)}</fieldset>
+        <fieldset aria-label="Whose plays">{([["all", "All"], ...(club && unit !== "special" ? [["club", club.name] as const] : []), ["builtin", "Built-in"], ["custom", `Yours, ${customCount}`], ["fav", "Favorites"]] as const).map(([s, l]) => <button key={s} type="button" className="gp-chip" aria-pressed={source === s} onClick={() => setSource(s)}>{l}</button>)}</fieldset>
         <label>Search<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or idea" /></label>
         {unit !== "special" && <label>View by<select value={view} onChange={(e) => { setView(e.target.value as ViewTab); setGroup("all"); }}>{viewsFor(unit).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         <label>{unit === "special" ? "Kind" : "Category"}<select value={group} onChange={(e) => { setGroup(e.target.value); }}><option value="all">{unit === "special" ? "All kinds" : "All categories"}</option>{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>

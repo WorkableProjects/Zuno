@@ -146,7 +146,8 @@ const arc = (y: number, _wide: number, dip = 0): P3[] => {
   });
 };
 /** How thick the forearm is, by how far out along the arm. */
-const fore = (x: number) => 0.0835 - Math.max(0, x - 0.52) * 0.15;
+const FORE = [[0.44, 0.063], [0.48, 0.0625], [0.535, 0.071], [0.585, 0.0615], [0.635, 0.048], [0.675, 0.0405], [0.7, 0.039]] as const;
+const fore = (x: number) => { let i = 0; while (i < FORE.length - 2 && FORE[i + 1][0] < x) i++; const [a, b] = [FORE[i], FORE[i + 1]]; return a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0]))); };
 
 /** Everything he wears that the model does not have. */
 export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shape, skin?: (x: number, y: number, back: boolean) => number): THREE.BufferGeometry | null {
@@ -201,7 +202,7 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
     }
     if (g.wrist === "band") band(ink[g.wristColor], 0.64, 0.688, 0.009);
     if (g.wrist === "thin") { band(ink[g.wristColor], 0.662, 0.678, 0.006); band(ink[g.wristColor], 0.636, 0.652, 0.006); }
-    if (on(g.bicep, s)) kit.cuff(`${L}Arm`, ink[g.bicepColor], (t) => arm(0.35 + 0.024 * t), () => 0.0895, 0.004);
+    if (on(g.bicep, s)) kit.cuff(`${L}Arm`, ink[g.bicepColor], (t) => arm(0.35 + 0.024 * t), () => 0.0775, 0.004);
     if (g.playcard && s > 0) {
       band(black, 0.566, 0.652, 0.008);
       const flat = 1.343 + fore(0.6) + 0.0095;
@@ -210,12 +211,13 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
     }
     const x = s * 0.104;
     const ankle = (y: number): P3 => [x, y, -0.006];
-    if (g.cleats !== "low") kit.cuff(`${L}Leg`, g.cleats === "taped" ? ink.white : ink[g.cleatColor], (t) => ankle(0.082 + 0.08 * t), (t) => 0.077 - 0.002 * t, 0.005, 16);
-    if (g.socks === "low" || g.socks === "crew") kit.cuff(`${L}Leg`, ink.white, (t) => ankle((g.socks === "low" ? 0.15 : 0.216) + 0.02 * t), () => (g.socks === "low" ? 0.081 : 0.086), 0.004, 16);
+    if (g.cleats !== "low") kit.cuff(`${L}Leg`, g.cleats === "taped" ? ink.white : ink[g.cleatColor], (t) => ankle(0.082 + 0.08 * t), (t) => 0.0505 + 0.003 * t, 0.006, 16);
+    if (g.socks === "low" || g.socks === "crew") kit.cuff(`${L}Leg`, ink.white, (t) => ankle((g.socks === "low" ? 0.15 : 0.216) + 0.02 * t), () => (g.socks === "low" ? 0.0485 : 0.0565), 0.004, 16);
     if (on(g.knees, s)) {
-      for (const d of [-1, 1]) { kit.box(`${L}Leg`, black, [x + d * 0.107, 0.4, 0], [0.009, 0.085, 0.022]); kit.box(`${L}UpLeg`, black, [x + d * 0.112, 0.56, 0], [0.009, 0.085, 0.022]); }
-      kit.tube(`${L}Leg`, black, [[x, 0.33, 0], [x, 0.352, 0]], 0.103, 10);
-      kit.tube(`${L}UpLeg`, black, [[x, 0.6, 0], [x, 0.625, 0]], 0.115, 10);
+      for (const d of [-1, 1]) { kit.box(`${L}Leg`, black, [x + d * 0.082, 0.4, -0.006], [0.007, 0.075, 0.019]); kit.box(`${L}UpLeg`, black, [x + d * 0.09, 0.56, 0], [0.007, 0.08, 0.02]); }
+      kit.cuff(`${L}Leg`, black, (t) => [x, 0.325 + 0.03 * t, -0.012], () => 0.073, 0.006, 11);
+      for (const d of [-1, 1]) kit.tube(`${L}Leg`, ink.white, [[x + d * 0.087, 0.478, -0.003], [x + d * 0.094, 0.478, -0.003]], 0.017, 8);
+      kit.cuff(`${L}UpLeg`, black, (t) => [x, 0.6 + 0.03 * t, 0.002], () => 0.0925, 0.006, 11);
     }
   }
 
@@ -229,7 +231,7 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
       const wide = 0.062 + 0.034 * v, wave = Math.sin(u * 14 + 0.6) * 0.007 * (0.4 + v) + off;
       const y = 0.94 - v * 0.25 + (off ? 0.014 : 0);
       const [a, d] = [u * wide * 1.55, 0.012 + wave];
-      return g.towel === "side" ? [0.236 + d - v * 0.012, y, 0.02 - a] : g.towel === "front" ? [0.085 + a, y, 0.152 + d - v * 0.016] : [-a, y, -0.168 - d + v * 0.02];
+      return g.towel === "side" ? [0.222 + d - v * 0.012, y, 0.02 - a] : g.towel === "front" ? [0.085 + a, y, 0.152 + d - v * 0.016] : [-a, y, -0.168 - d + v * 0.02];
     };
     kit.sheet("Hips", (_i, j) => (j % 4 === 1 ? fold : cloth), 5, n, (i, j) => hang(i, j, 0));
     kit.sheet("Hips", fold, 5, n, (i, j) => hang(i, n - j, -0.004));

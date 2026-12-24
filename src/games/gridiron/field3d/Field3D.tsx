@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import type { UnitCue } from "./between";
 import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
 import type { PlayScript } from "../gmTypes";
@@ -26,6 +27,7 @@ export interface Field3DProps {
   away: StadiumTeam;
   weather: Weather;
   timeOfDay: TimeOfDay;
+  sun?: import("../gmSun").Sun;
   quality: Quality | "auto";
   speed: number;
   /** Speed by the part of the play, for replays. Takes the place of `speed`. */
@@ -41,6 +43,12 @@ export interface Field3DProps {
   waiting?: boolean;
   /** The live game: between plays the men get up, huddle and line up. Off for replays, reviews and reduced motion. */
   alive?: boolean;
+  /** A possession that is about to start: its two elevens come on. */
+  unit?: UnitCue | null;
+  /** The broadcast is presenting that offense. */
+  intro?: boolean;
+  /** No huddle: they go straight to the line. */
+  hurry?: boolean;
   /** Somebody is hurt, or the referee is talking. */
   scene?: SceneCue | null;
   /** Holiday or championship paint. */
@@ -101,6 +109,7 @@ export function Field3D(p: Field3DProps) {
   const [ready, setReady] = useState(false);
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false, /** It ended before this film came back on screen. */ stale: false });
+  const brought = useRef("");
   /** Where the ball was snapped, x in metres. */
   const snapX = useRef(0);
 
@@ -122,7 +131,7 @@ export function Field3D(p: Field3DProps) {
       const worn = kitsFor(o.home, o.away);
       const looks: ConstructorParameters<typeof FilmPlayer>[3] = [{ ...worn[0], crest: o.home }, { ...worn[1], crest: o.away }];
       /** Paint is kept from game to game, so the name says exactly which paint. */
-      const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors]))}`;
+      const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors, t.nfl, t.wear]))}`;
       const keys: [string, string] = [named(o.home, !!worn[0].away), named(o.away, !!worn[1].away)];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
@@ -198,6 +207,7 @@ export function Field3D(p: Field3DProps) {
       return;
     }
     ceremony.current?.idle(q.paused ? 0 : dt);
+    s.cinema(q.camera === "show", dt);
     const r = run.current;
     if (f?.film && q.alive) {
       const h = s.canvas.clientHeight || 1;
@@ -214,11 +224,12 @@ export function Field3D(p: Field3DProps) {
       }
       if (r.ended) {
         f.over(r.stale);
+        if (q.unit && spot && brought.current !== q.unit.key) { brought.current = q.unit.key; f.bring(q.unit, spot); }
         f.life.play(q.scene ?? null);
-        f.between(step, spot, q.offense);
+        f.between(step, spot, q.offense, q.hurry);
         s.live((i) => f.where(i), 22, step);
         s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, false);
-        const shot = f.life.shot(s.aspect) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
+        const shot = f.life.shot(s.aspect) ?? (q.intro ? f.life.introShot(s.aspect) : null) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
         if (shot) s.render(shot, step);
         return;
       }
@@ -307,8 +318,10 @@ export function Field3D(p: Field3DProps) {
   const quarter = Math.floor((p.minutes ?? 0) / 5);
   useEffect(() => {
     stage.current?.turf.setWear(Math.min(1, 0.12 + (p.minutes ?? 0) / 80));
-    stage.current?.setWeather(settle(p.weather, (p.minutes ?? 0) * 6));
-  }, [quarter, p.weather]); // eslint-disable-line react-hooks/exhaustive-deps
+    // With a sun of its own the game keeps the weather too: it has already soaked in.
+    stage.current?.setWeather(p.sun ? p.weather : settle(p.weather, (p.minutes ?? 0) * 6));
+  }, [quarter, p.weather, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.sun) stage.current?.setSun(p.sun); }, [p.sun, ready]);
 
   const drag = useRef<[number, number] | null>(null);
   return (

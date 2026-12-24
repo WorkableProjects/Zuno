@@ -1,3 +1,4 @@
+import { KEEPERS } from "../src/games/gridiron/sim/plan/league";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { fingerprint } from "../src/games/gridiron/sim/log/playlog";
@@ -12,6 +13,8 @@ beforeAll(async () => {
   J = await jolt();
 });
 
+/** Drawn for the quarterback, with nobody to hand it to. */
+const keeps = (x: (typeof BOOK)[number]) => KEEPERS.has(x.call.concept ?? "") && !buildPlan({ ...x.call, side: 1 }).exchanges.length;
 describe("a full snap", () => {
   it("every catalogue play can be snapped, played and whistled dead with the ball accounted for", () => {
     const broken: string[] = [];
@@ -25,13 +28,16 @@ describe("a full snap", () => {
       expect(Number.isInteger(o.yards), p.id).toBe(true);
       expect(o.yards).toBeLessThanOrEqual(60);
       expect(result.facts.maxSpeed / 0.9144, p.id).toBeLessThan(12);
-      if (o.kind === "complete") expect(result.facts.caught?.complete, p.id).toBe(true);
+      // Officials can miss a foot on the line: then what really happened is there for a challenge.
+      const missed = result.ruling?.call.kind === "sideline" && result.ruling.called !== result.ruling.call.truth;
+      if (o.kind === "complete" && missed) expect(result.alt?.kind, p.id).toBe("incomplete");
+      else if (o.kind === "complete") expect(result.facts.caught?.complete, p.id).toBe(true);
     });
     expect(broken).toEqual([]);
   }, 400_000);
   it("the back gets the ball in stride on every run, from every formation and to both sides", () => {
     const slow: string[] = [];
-    for (const p of BOOK.filter((x) => x.call.type === "run" && !["Sneak", "Draw", "QB Draw", "Read Keep", "Speed Option"].includes(x.call.concept))) // on the options he may keep it
+    for (const p of BOOK.filter((x) => x.call.type === "run" && !keeps(x) && !["Draw", "Read Keep", "Speed Option"].includes(x.call.concept))) // on the options he may keep it
       for (const side of [1, -1] as const) {
       const plan = buildPlan({ ...p.call, side });
       const { log } = runPlay(J, snap(plan, DEF_CATALOG[0].call, side + 5), 0);
@@ -41,6 +47,15 @@ describe("a full snap", () => {
     }
     expect(slow).toEqual([]);
   }, 400_000);
+  it("the quarterback runs it himself on the plays drawn for him", () => {
+    const own = BOOK.filter(keeps);
+    expect(own.map((x) => x.id)).toEqual(expect.arrayContaining(["tush-push", "qb-power", "qb-counter"]));
+    for (const p of own) {
+      const { log, result } = runPlay(J, snap(buildPlan({ ...p.call, side: 1 }), DEF_CATALOG[0].call, 6), 0);
+      expect(log.events.some((e) => e.kind === "handoff" || e.kind === "pitch" || e.kind === "throw"), p.id).toBe(false);
+      expect(result.facts.carrier, p.id).toBe(0);
+    }
+  }, 60_000);
   it("gives the same film for the same snap, and a turned film is the same play the other way", () => {
     const inp = snap(buildPlan({ ...OFF_CATALOG[6].call, side: 1 }), DEF_CATALOG[2].call, 4);
     const a = runPlay(J, inp, 0.2);

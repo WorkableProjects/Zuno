@@ -6,6 +6,7 @@ export const WALL = { side: 11, end: 13, high: 1.35, corner: 15 } as const;
 export const TUNNEL = { rows: 9, high: 3.5, deep: 24, room: 15 } as const;
 
 export type Shape = "bowl" | "horseshoe" | "sidelines" | "dome";
+import type { StadiumDesign } from "../gmStadium";
 export type Market = "Small" | "Medium" | "Large";
 
 export interface BowlPlan {
@@ -18,8 +19,10 @@ export interface BowlPlan {
   upper: number;
   /** How much the upper deck drops toward the ends, 0 to 1. */
   dip: number;
-  seats: "one" | "two" | "grey" | "mixed";
+  seats: StadiumDesign["seats"];
   steel: "pale" | "dark" | "brick";
+  /** What the designer asked for. Left out in the plain bowls the camera tests use. */
+  design?: StadiumDesign;
   fill: number;
 }
 
@@ -49,6 +52,12 @@ export function planBowl(seed: number, market: Market, dome: boolean): BowlPlan 
     lower: market === "Small" ? 25 : 28 + Math.floor(r() * 4), club: market === "Large" ? 9 : 0, upper: { Small: 15, Medium: 21, Large: 25 }[market] + Math.floor(r() * 4),
     dip: shape === "bowl" ? 0.2 + r() * 0.35 : 0.3 + r() * 0.3,
   };
+}
+
+/** The bowl a design asks for. */
+export function planFrom(d: StadiumDesign, market: Market, dome: boolean): BowlPlan {
+  const base = { design: d, market, seats: d.seats, steel: "pale" as const, lower: d.lower, club: d.club, upper: Math.max(dome ? 12 : 0, d.upper), dip: d.dip / 100, fill: { Small: 0.9, Medium: 0.94, Large: 0.97 }[market] };
+  return dome ? { ...base, shape: "dome", canopy: false, dip: Math.min(0.55, base.dip) } : { ...base, shape: d.shape, canopy: d.roof === "canopy" };
 }
 
 /** Points round the ring, evenly spaced along the straights and close together round the corners. */

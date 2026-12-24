@@ -1,4 +1,5 @@
 /** 5.0: season recap. Pure: turns a finished season into a GM grade, stat leaders and a few memorable moments. */
+import { bowlOf } from "./gmWords";
 import { leaders, payroll } from "./gmCareer";
 import type { Career, SeasonRecap, SeasonRecord, StatLine } from "./gmTypes";
 import { fullName } from "./gmPlayers";
@@ -12,12 +13,12 @@ export function gradeFromScore(score: number): string {
 }
 
 const FINISH_POINTS: Array<[RegExp, number]> = [
-  [/^Won the Zuno Bowl/, 30], [/Zuno Bowl$/, 25], [/Conference championship$/, 20], [/Divisional round$/, 15], [/Wild Card round$/, 10], [/^Playoffs/, 10],
+  [/^Won the (Zuno|Super) Bowl/, 30], [/(Zuno|Super) Bowl$/, 25], [/Conference championship$/, 20], [/Divisional round$/, 15], [/Wild Card round$/, 10], [/^Playoffs/, 10],
 ];
 export const finishPoints = (finish: string) => FINISH_POINTS.find(([r]) => r.test(finish))?.[1] ?? 0;
 
 export function goalMet(goal: string, wins: number, champ: boolean, playoffs: boolean): boolean {
-  if (goal.startsWith("Win the Zuno")) return champ;
+  if (/^Win the (Zuno|Super)/.test(goal)) return champ;
   if (goal.startsWith("Make the playoffs")) return playoffs;
   if (goal.startsWith("Finish .500")) return wins >= 9;
   return wins >= 6;
@@ -78,7 +79,7 @@ export function buildRecap(c: Career, record: SeasonRecord): SeasonRecap {
     }
     if (big) moments.push(big.text);
   }
-  moments.push(champ ? "Won the Zuno Bowl." : `Season ended: ${record.userFinish.charAt(0).toLowerCase()}${record.userFinish.slice(1)}.`);
+  moments.push(champ ? `Won the ${bowlOf(c)}.` : `Season ended: ${record.userFinish.charAt(0).toLowerCase()}${record.userFinish.slice(1)}.`);
   for (const [k, a] of Object.entries(record.awards)) {
     if (a.teamId === c.userTeam && a.name !== "—") moments.push(`${a.name} won ${AWARD_LABEL[k] ?? k}.`);
   }

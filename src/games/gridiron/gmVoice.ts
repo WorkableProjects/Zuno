@@ -19,7 +19,7 @@ export function announce(text: string, seed = 0) {
     u.rate = 1.02;
     // Each crew chief has his own.
     u.pitch = 0.72 + (seed % 4) * 0.08;
-    u.volume = level === "low" ? 0.4 : 0.9;
+    u.volume = level === "low" ? 0.16 : 0.36;
     window.speechSynthesis.speak(u);
   } catch {
     /* no voices here: the caption is enough */

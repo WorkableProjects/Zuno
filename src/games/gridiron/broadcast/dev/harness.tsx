@@ -26,7 +26,7 @@ import { GameDay } from "../../screens/GameDay";
 import { Ctx } from "../../screens/ui";
 import { eventItem, finalEvent, rulingEvent, timeoutEvent, type BugEvent } from "../bugEvents";
 import { bugState, type Seen } from "../bugState";
-import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, type OnAir } from "../director";
+import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, unitIntro, type OnAir } from "../director";
 import type { NewItem, QItem } from "../eventQueue";
 import { leagueGame, otherGames, scoreAt } from "../league";
 import { Burst } from "../fx/Fx";
@@ -36,12 +36,15 @@ import { SegmentLayer } from "../segments/SegmentLayer";
 import { SETTINGS_KEY } from "../settings";
 import { matchupColors } from "../situation";
 import type { NetworkId } from "../networks/networks";
+import type { Station } from "../networks/stations";
 import { conditions, getTheme as themeOf, type ThemeId } from "../themes";
 import { type View } from "../view";
+import { offenseUnit } from "../../sim/fast/lineups";
 import { watch } from "./watch";
 import { wardrobe } from "./wardrobe";
 import { reel } from "./reel";
 import { life } from "./life";
+import { bugs } from "./bugs";
 
 function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   const [n, set] = useState(0);
@@ -49,9 +52,12 @@ function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   return cloneElement(children, { n } as object);
 }
 const q = new URLSearchParams(location.search);
-const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno");
-const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9 });
+const getTheme = (id: ThemeId, conf: 0 | 1 = 0) => themeOf(id, conf, (q.get("net") as NetworkId) ?? "zuno", (q.get("tv") as Station | null) ?? undefined);
+const real = q.has("nfl") ? await import("../../nfl/league") : null;
+const career = newCareer({ seed: 7, teamId: Number(q.get("user") ?? 2), coachName: "Dutch", slot: 9, ...(real ? { league: real.nflLeague(await real.loadNfl(), 7) } : {}) });
 if (q.has("flags")) career.rules = { ...career.rules!, penaltyRate: 3 };
+if (q.get("style")) { const { PRESETS } = await import("../../gmMotion"); for (const p of Object.values(career.players)) if (p.pos === "QB") p.motion = PRESETS.find((x) => x.id === q.get("style"))!.motion; }
+if (q.has("lefty")) for (const p of Object.values(career.players)) if (p.pos === "QB") p.gear = { ...p.gear, throws: "left" };
 const root = createRoot(document.getElementById("root")!);
 declare global {
   interface Window {
@@ -73,6 +79,52 @@ if (q.has("wardrobe")) {
   void life(root, q, career);
 } else if (q.has("reel")) {
   void reel(root, q, career);
+} else if (q.has("bugs")) {
+  root.render(bugs(career, getTheme((q.get("theme") ?? "regular") as ThemeId), q));
+} else if (q.has("arena")) {
+  // Stadiums: __arena(team index, view, time, design).
+  const { FieldStage } = await import("../../field3d/stage");
+  const { FIELD } = await import("../../field3d/look");
+  const el = document.createElement("canvas");
+  el.style.cssText = "display:block;width:100vw;height:100vh";
+  document.body.replaceChildren(el);
+  let stage: InstanceType<typeof FieldStage> | null = null;
+  (window as never as { __arena: unknown }).__arena = async (n: number, view: string, time = "day", more: { dome?: boolean; arena?: object } = {}) => {
+    const t = { ...career.teams[n], ...more }, away = career.teams[(n + 9) % 32];
+    if (!stage) stage = new FieldStage(el, { home: t, away, dome: t.dome, seed: t.id, timeOfDay: (time.includes("w") ? "day" : time) as never, quality: "medium" } as never);
+    else { stage.setTeams(t, away, { dome: t.dome, seed: t.id }); if (!time.includes("w")) stage.setTime(time as never); }
+    if (time.includes("w")) {
+      // "16.5w14c0.3r0.4": the hour, the week, clouds and rain.
+      const [, h, wk, , cl, , ra] = /^([\d.]+)w(\d+)(c([\d.]+))?(r([\d.]+))?/.exec(time)!;
+      const { sunAt } = await import("../../gmSun");
+      const { weatherFor } = await import("../../field3d/weather");
+      stage.setWeather({ ...weatherFor(ra ? "rain" : "clear", Number(wk)), cloud: Number(cl ?? 0.25), ...(ra ? { fall: Number(ra) } : {}) });
+      stage.setSun(sunAt(Number(h), Number(wk), t.city, t.id));
+    }
+    await new Promise((r) => setTimeout(r, 250));
+    const s = stage.stadium, X = FIELD.midX, Z = FIELD.midZ;
+    const shot = view === "air" ? { eye: [X - 105, s.rim + 95, Z + 185], target: [X, 8, Z - 6], fov: 42 } : view === "field" ? { eye: [X - 30, 5, Z + 30], target: [X + 14, 15, Z - 40], fov: 66 } : view === "bench" ? { eye: [X - 13, 1.9, 8], target: [X + 2, 1.5, -12], fov: 46 } : view === "crowd" ? { eye: [X - 6, 6, 4], target: [X + 4, 7.5, -22], fov: 38 } : view === "roof" ? { eye: [X - 40, 4, Z + 22], target: [X + 12, 36, Z - 22], fov: 78 } : { eye: [X, 24, Z + 62], target: [X, 7, Z - 20], fov: 60 };
+    for (let i = 0; i < 2; i++) stage.render(shot as never, 0.1);
+    return [t.name, t.dome, s.design.roof, s.design.indoor, s.rim.toFixed(0)].join(" ");
+  };
+} else if (q.has("motion")) {
+  // One quarterback, held still: __motion(preset id, second, left).
+  const { PRESETS } = await import("../../gmMotion");
+  const { wearOf } = await import("../../gmGear");
+  const GearView = (await import("../../field3d/GearView")).default;
+  const qb = Object.values(career.players).find((p) => p.pos === "QB" && p.teamId === Number(q.get("home") ?? 0))!;
+  const root = createRoot(document.getElementById("root")!);
+  (window as never as { __motion: unknown }).__motion = (id: string, at: number, left = false, how = "pocket") => root.render(
+    <div className="gx-gear" style={{ display: "block", position: "relative", height: "100vh" }}><GearView man={{ num: qb.num, heightIn: 76, weightLb: 225 }} wear={wearOf(qb)} team={career.teams[qb.teamId!]} away={false} look="whole" act={{ scene: "all", at, left, how: how as never, motion: PRESETS.find((x) => x.id === id)!.motion }} /></div>);
+} else if (q.has("gait")) {
+  // One man, held still: __gait(preset id, scene, second).
+  const { GAITS } = await import("../../gmGait");
+  const { wearOf } = await import("../../gmGear");
+  const GearView = (await import("../../field3d/GearView")).default;
+  const p = Object.values(career.players).find((x) => x.pos === (q.get("pos") ?? "WR") && x.teamId === 0)!;
+  const root = createRoot(document.getElementById("root")!);
+  (window as never as { __motion: unknown }).__motion = (id: string, at: number, _l: boolean, scene = "run") => root.render(
+    <div className="gx-gear" style={{ display: "block", position: "relative", height: "100vh" }}><GearView man={{ num: p.num, heightIn: 73, weightLb: 208 }} wear={wearOf(p)} team={career.teams[0]} away={false} look="whole" act={{ scene: "all", at, left: false, gait: { dials: GAITS.find((x) => x.id === id)!.gait, scene: scene as never, oneHand: scene === "catch" && id === "dancer" } }} /></div>);
 } else if (q.has("gear")) {
   // One player's gear: ?gear=<index on the roster>
   const p = Object.values(career.players).filter((x) => x.teamId === career.userTeam && (!q.get("pos") || x.pos === q.get("pos")))[Number(q.get("gear") || 0)];
@@ -88,7 +140,7 @@ if (q.has("wardrobe")) {
   });
 } else if (q.has("fx")) {
   // Stills of the drawn effects: ?fx=covers | bursts
-  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes"), import("../fx/netfx")]).then(([cv, bu, mk, th, nf]) => {
+  void Promise.all([import("../fx/covers"), import("../fx/bursts"), import("../marks"), import("../themes"), import("../fx/network")]).then(([cv, bu, mk, th, nf]) => {
     const box = document.createElement("div");
     box.style.cssText = "display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#333";
     document.body.replaceChildren(box);
@@ -168,6 +220,7 @@ if (q.has("wardrobe")) {
       receive: () => kickoffCard(show, 0, "full")[0],
       race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
+      unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr })), { ...late, ballOn: 25 }); },
       trophy: () => pregame(show, out.view, "full")[0],
       league: () => ({ rank: 0, ms: 5000, hold: true, payload: { kind: "league", lane: "show", title: "Around the league", say: "", games: otherGames(career, { ...career.schedule[0], week }).slice(0, 15).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500)) } }),
     };

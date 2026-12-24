@@ -72,6 +72,8 @@ export function runMoves(me: Skills, s: RunScene): Choice[] {
     out.push({ move, side, chance: c, value: c * prize - (1 - c) * cost - risk });
   };
   if (d.ahead > 0.7 && room > 1.2) put("juke", open as 1 | -1, (0.13 + 0.46 * me.agi + 0.14 * me.bcv - 0.3 * him.tak - 0.1 * him.agi) * (0.6 + 0.4 * square) * legs, 1.5);
+  // Both feet off the ground and a yard to the side: it needs speed, room and good legs, and it is ugly when it fails.
+  if (d.ahead > 1.3 && d.ahead < 3.4 && room > 2 && s.speed > 3.6) put("jumpcut", open as 1 | -1, (-0.06 + 0.62 * me.agi + 0.12 * me.spd + 0.08 * me.bcv - 0.26 * him.tak - 0.12 * him.agi - Math.max(0, me.weight - 218) / 260) * (0.55 + 0.45 * square) * legs, 2.3);
   if (off > 0.25 && off < 1.5 && d.ahead > -0.3) put("spin", d.side > 0 ? -1 : 1, (0.02 + 0.5 * me.agi + 0.16 * me.bcv - 0.26 * him.tak - 0.08 * him.awr) * legs, 2);
   // The ball is in his right arm, so the free hand only reaches men in front and to the left.
   if (d.side < 0.35 && off > 0.3) put("stiffarm", 1, 0.22 + 0.5 * me.str + 0.5 * heavy + 0.1 * me.bcv - 0.32 * him.str, 1);
@@ -112,14 +114,16 @@ export function lunge(s: { gap: number; goal: boolean; held: boolean; near: numb
 export interface Rusher { prs: number; str: number; agi: number; awr: number; weight: number }
 export interface Blocker { pbk: number; str: number; agi: number; weight: number }
 /** A pass rusher's answer to the man in front of him: over, under or around, whichever this blocker handles worst. */
-export function pickRush(me: Rusher, him: Blocker, edge: boolean, rand: () => number, first?: "speed" | "power" | "spin"): { move: "swim" | "rip" | "rushspin"; chance: number } {
+export function pickRush(me: Rusher, him: Blocker, edge: boolean, rand: () => number, first?: "speed" | "power" | "spin"): { move: "swim" | "rip" | "rushspin" | "bull"; chance: number } {
   const quick = me.agi - him.agi;
   const strong = me.str - him.str;
   const base = 0.3 + 0.42 * (me.prs - him.pbk);
-  const list = [
+  const list: Array<{ move: "swim" | "rip" | "rushspin" | "bull"; chance: number }> = [
     { move: "swim" as const, chance: base + 0.28 * quick },
     { move: "rip" as const, chance: base + 0.28 * strong + (edge ? 0.05 : 0) },
     { move: "rushspin" as const, chance: base - 0.06 + 0.4 * quick + 0.1 * me.agi },
+    // Straight through him: all legs and weight.
+    { move: "bull" as const, chance: base - 0.05 + 0.42 * strong + (me.weight - him.weight) / 260 },
   ];
   // Told what to go to first, he does. A blocker who has seen it all day is a little readier for it.
   if (first) {

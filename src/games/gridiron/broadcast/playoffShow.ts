@@ -1,4 +1,5 @@
 /** What only the playoffs put on air: teams out of the tunnel, the coin at midfield, halftime at the Zuno Bowl, the trophy and the MVP. */
+import { BOWL } from "../gmWords";
 import { CONF_NAMES, starters } from "../gmLeague";
 import { bodyOfMan } from "../gmGear";
 import { ovr } from "../gmPlayers";
@@ -45,8 +46,8 @@ export function party(s: Show, side: 0 | 1, first: number | null): Man[] {
 }
 export function podium(s: Show, side: 0 | 1, score: string, mvp: PlayerRef | null): SegmentOf<"podium"> {
   const t = s.teams[side], bowl = s.game.round === "BOWL";
-  const title = bowl ? "Zuno Bowl champions" : `${CONF_NAMES[t.conf]} champions`;
-  return { kind: "podium", lane: "show", side, score, bowl, title, mvp, bodies: party(s, side, bowl ? mvp?.id ?? null : null), say: bowl ? `The ${t.city} ${t.name} are champions.` : `The ${t.city} ${t.name} are going to the Zuno Bowl.` };
+  const title = bowl ? `${BOWL} champions` : `${CONF_NAMES[t.conf]} champions`;
+  return { kind: "podium", lane: "show", side, score, bowl, title, mvp, bodies: party(s, side, bowl ? mvp?.id ?? null : null), say: bowl ? `The ${t.city} ${t.name} are champions.` : `The ${t.city} ${t.name} are going to the ${BOWL}.` };
 }
 
 /** Shows that the 3D field plays itself. Everything else on air covers the picture. */

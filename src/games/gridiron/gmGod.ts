@@ -6,6 +6,9 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { cleanFates, MOST_RULES, WHEN_NAME } from "./gmFate";
+import { bowlOf } from "./gmWords";
+import { readStadium } from "./gmStadium";
 import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
 import { readLogoImage } from "./gmLogoImage";
 import { readDesign, type CrestDesign } from "./gmCrestDesign";
@@ -38,6 +41,8 @@ export interface GodState {
   noCap?: boolean;
   /** Extra cap room by team, $M. */
   relief?: Record<number, number>;
+  /** Games and seasons whose winner is already decided. */
+  fates?: import("./gmFate").Fates;
 }
 
 /** Repairs the god mode state of a loaded career. A career without one is left alone. */
@@ -48,9 +53,13 @@ export function cleanGod(c: Career) {
   const relief: Record<number, number> = {};
   if (g.relief && typeof g.relief === "object") for (const t of c.teams) { const v = n(g.relief[t.id], 0); if (v) relief[t.id] = v; }
   c.god = { on: g.on === true, since: n(g.since, c.year), edits: n(g.edits, 0), noCap: g.noCap === true, relief };
+  const fates = cleanFates(g.fates, c.teams.length, c.year);
+  if (fates) c.god.fates = fates;
 }
 
 const godOf = (c: Career): GodState => (c.god ??= { on: false, since: c.year, edits: 0, noCap: false, relief: {} });
+
+const fatesOf = (c: Career) => { const g = godOf(c); if (!g.fates) g.fates = { rules: [], games: {}, year: c.year }; if (g.fates.year !== c.year) { g.fates.games = {}; g.fates.year = c.year; } return g.fates; };
 
 // ---------------------------------------------------------------------------
 // Edits
@@ -70,7 +79,7 @@ export interface InjurySpec { name: string; weeks: number; ir?: boolean }
 export interface PlayerSpec extends PlayerPatch { pos: Pos; overall?: number; contract?: ContractSpec; injury?: InjurySpec }
 export interface CoachPatch { name?: string; role?: StaffRole; rating?: number; dev?: number; scheme?: string; salary?: number; age?: number }
 export interface TeamPatch {
-  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null; image?: import("./gmLogoImage").LogoImage | null }; uniform?: Uniform | null; stadium?: string; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
+  city?: string; name?: string; abbr?: string; colors?: [string, string]; logo?: Partial<Pick<LogoSpec, "shape" | "glyph">> & { design?: CrestDesign | null; image?: import("./gmLogoImage").LogoImage | null }; uniform?: Uniform | null; stadium?: string; arena?: Partial<import("./gmStadium").StadiumDesign> | null; dome?: boolean; market?: Team["market"]; ownerPatience?: number;
   offScheme?: Team["offScheme"]; defBase?: Team["defBase"]; coverage?: Team["coverage"]; plan?: Partial<GamePlan>;
 }
 export interface ProspectPatch { rank?: number; scouted?: number; starred?: boolean; proDay?: boolean; combine?: Partial<Prospect["combine"]> }
@@ -107,6 +116,10 @@ export type GodEdit =
   | { op: "prospect.set"; id: number; patch: ProspectPatch }
   | { op: "prospects.reveal" }
   | { op: "game.score"; id: number; home: number; away: number }
+  | { op: "fate.game"; id: number; winner: number | null }
+  | { op: "fate.add"; team: number; win: boolean; when: import("./gmFate").FateWhen; from?: number; to?: number; every?: boolean }
+  | { op: "fate.remove"; id: number }
+  | { op: "fate.clear" }
   | { op: "record.set"; key: string; value: number; year: number; player: number }
   | { op: "record.remove"; key: string }
   | { op: "trophy.add"; year: number; title: string }
@@ -141,7 +154,7 @@ export const LOGO_SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", 
 export const MARKETS: Team["market"][] = ["Small", "Medium", "Large"];
 export const TWO_POINT: GamePlan["twoPoint"][] = ["Never", "Situational", "Always"];
 /** The goals an owner can set. They are matched by their first words when the season is judged. */
-export const GOALS = ["Win the Zuno Bowl", "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"];
+export const goalsOf = (c: Career) => [`Win the ${bowlOf(c)}`, "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"] as const;
 export const RECORD_KEYS = ["Passing yards (season)", "Passing TDs (season)", "Rushing yards (season)", "Receiving yards (season)", "Sacks (season)", "Interceptions (season)"];
 export const STAT_LABELS: Record<keyof StatLine, string> = {
   gp: "Games", pAtt: "Pass attempts", pCmp: "Completions", pYds: "Passing yards", pTd: "Passing touchdowns", pInt: "Interceptions thrown", sacked: "Times sacked",
@@ -355,7 +368,7 @@ function retirePlayer(c: Career, p: Player) {
 function seasonGoal(c: Career): string {
   const ratings = c.teams.map((t) => ({ id: t.id, rating: teamRating(t, c.players).ovr })).sort((a, b) => b.rating - a.rating);
   const rank = ratings.findIndex((x) => x.id === c.userTeam);
-  return rank < 6 ? GOALS[0] : rank < 14 ? GOALS[1] : rank < 24 ? GOALS[2] : GOALS[3];
+  return goalsOf(c)[rank < 6 ? 0 : rank < 14 ? 1 : rank < 24 ? 2 : 3];
 }
 
 function heal(d: Draft, p: Player) {
@@ -518,7 +531,7 @@ function hire(d: Draft, coach: Coach, t: Team) {
 // Teams and the league
 
 function setTeam(d: Draft, t: Team, x: TeamPatch) {
-  fields(x, ["city", "name", "abbr", "colors", "logo", "uniform", "stadium", "dome", "market", "ownerPatience", "offScheme", "defBase", "coverage", "plan"], "A team");
+  fields(x, ["city", "name", "abbr", "colors", "logo", "uniform", "stadium", "arena", "dome", "market", "ownerPatience", "offScheme", "defBase", "coverage", "plan"], "A team");
   if (x.city !== undefined) t.city = text(x.city, "City", 30);
   if (x.name !== undefined) t.name = text(x.name, "Nickname", 30);
   if (x.stadium !== undefined) t.stadium = text(x.stadium, "Stadium", 40);
@@ -552,6 +565,8 @@ function setTeam(d: Draft, t: Team, x: TeamPatch) {
   }
   if (x.uniform === null) delete t.uniform;
   else if (x.uniform !== undefined) t.uniform = readUniform(x.uniform) ?? no("That uniform is missing something.");
+  if (x.arena === null) delete t.arena;
+  else if (x.arena !== undefined) t.arena = readStadium(x.arena) ?? no("That stadium has nothing in it.");
   if (x.dome !== undefined) t.dome = flag(x.dome, "Dome");
   if (x.market !== undefined) t.market = one(x.market, MARKETS, "Market");
   if (x.ownerPatience !== undefined) t.ownerPatience = num(d, x.ownerPatience, LIMITS.share, "Owner patience");
@@ -748,7 +763,7 @@ function run(d: Draft, e: GodEdit): string {
       if (x.coachName !== undefined) c.coachName = text(x.coachName, "Coach name", 40);
       if (x.jobSecurity !== undefined) c.jobSecurity = num(d, x.jobSecurity, LIMITS.share, "Job security");
       if (x.scoutPoints !== undefined) c.scoutPoints = num(d, x.scoutPoints, LIMITS.scoutPoints, "Scouting points");
-      if (x.goal !== undefined) c.goal = one(x.goal, GOALS, "Goal");
+      if (x.goal !== undefined) c.goal = one(x.goal, goalsOf(c), "Goal");
       if (x.cap !== undefined) c.cap = num(d, x.cap, LIMITS.cap, "League cap", 1);
       return "Career updated.";
     }
@@ -779,6 +794,26 @@ function run(d: Draft, e: GodEdit): string {
       c.schedule[at] = { ...g, result: { ...r, score: [home, away], quarters: [requarter(r.quarters?.[0] ?? [], home), requarter(r.quarters?.[1] ?? [], away)] } };
       return `Final changed: ${c.teams[g.away].abbr} ${away}, ${c.teams[g.home].abbr} ${home}.`;
     }
+    case "fate.game": {
+      const g = c.schedule.find((x) => x.id === e.id) ?? no("That game isn't on the schedule.");
+      if (g.result) no("That game has been played. Change its score instead.");
+      const f = fatesOf(c);
+      if (e.winner === null) { delete f.games[g.id]; return "That game is decided on the field."; }
+      if (e.winner !== g.home && e.winner !== g.away) no("Pick one of the two teams.");
+      f.games[g.id] = e.winner;
+      return `The ${c.teams[e.winner].name} will win that game.`;
+    }
+    case "fate.add": {
+      if (!c.teams[e.team]) no("Pick a team.");
+      const f = fatesOf(c), when = one(e.when, ["season", "regular", "playoffs", "weeks"] as const, "When");
+      if (f.rules.length >= MOST_RULES) no("That is as many rules as there is room for. Remove one first.");
+      const span = when === "weeks" ? { from: num(d, e.from, [1, 22], "From week"), to: num(d, e.to, [1, 22], "To week") } : {};
+      if (span.from !== undefined && span.to! < span.from) no("The last week comes before the first.");
+      f.rules.push({ id: 1 + Math.max(0, ...f.rules.map((r) => r.id)), team: e.team, win: e.win === true, when, ...span, year: e.every ? null : c.year });
+      return `The ${c.teams[e.team].name} will ${e.win ? "win" : "lose"}: ${when === "weeks" ? `weeks ${span.from} to ${span.to}` : WHEN_NAME[when].toLowerCase()}, ${e.every ? "every season" : c.year}.`;
+    }
+    case "fate.remove": { const f = fatesOf(c), at = f.rules.findIndex((r) => r.id === e.id); if (at < 0) no("That rule isn't there."); f.rules.splice(at, 1); return "Rule removed."; }
+    case "fate.clear": delete godOf(c).fates; return "Every game is decided on the field again.";
     case "record.set": {
       const key = one(e.key, RECORD_KEYS, "Record"), p = c.players[e.player] ?? no("Pick who holds the record.");
       c.records[key] = { value: num(d, e.value, [1, 9999], "Record"), playerId: p.id, year: num(d, e.year, [1950, c.year], "Year"), name: fullName(p) };

@@ -1,4 +1,5 @@
 /** What every network's scorebug is made of: the numbers, when a score may be shown, and the fact of the moment. */
+import { BOWL } from "../gmWords";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Team } from "../gmTypes";
 import { REVEAL, shownScore, type BugEvent } from "./bugEvents";
@@ -71,7 +72,7 @@ export interface BugProps {
 export const HIT: Partial<Record<BugEvent["kind"], "hard" | "soft" | "lead">> = { sack: "hard", interception: "hard", fumble: "hard", safety: "hard", "big-play": "soft", "first-down": "soft", "field-goal": "soft", downs: "hard", lead: "lead", takeover: "soft" };
 
 /** The playoffs hang their name on the bar for the whole game. */
-export const ROUND_TAB: Partial<Record<Theme["id"], string>> = { wildcard: "Wild Card", divisional: "Divisional", conference: "Championship", bowl: "Zuno Bowl" };
+export const ROUND_TAB: Partial<Record<Theme["id"], string>> = { wildcard: "Wild Card", divisional: "Divisional", conference: "Championship", get bowl() { return BOWL; } };
 
 
 /** One fact at a time, changing every few seconds. The play that just ended comes first. */

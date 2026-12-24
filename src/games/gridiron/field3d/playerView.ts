@@ -13,9 +13,10 @@ import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
 import { clothOf, dress, suitOf, zoned, type Suit } from "./suit";
-import { inkHex, type Ink, type Kit, type Uniform } from "./uniforms";
+import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
 import type { Wear } from "../gmGear";
+import { anatomyOf } from "./anatomy";
 import { decalGeometry, headOf } from "./head";
 import { addOns, visorGeometry, visorMaterial, wearFor, Z } from "./gear3d";
 
@@ -50,72 +51,6 @@ const KNUCKLE = [0.768, 1.343, 0] as const;
 const FINGERTIP = [0.808, 1.343, 0] as const;
 const THUMB = [0.712, 1.332, 0.046] as const;
 
-/** A hand with four fingers and a thumb, palm down, as loose triangles in the starting pose. */
-function handOf(s: 1 | -1, hand: number, first: number, skin: THREE.Color): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const bone: number[] = [];
-  const quad = (b: number, ...v: number[][]) => {
-    // Mirrored for the right hand, so its corners run the other way round.
-    const [p, q, u, w] = s > 0 ? v : [v[3], v[2], v[1], v[0]];
-    for (const c of [p, q, u, p, u, w]) {
-      pos.push(c[0] * s, c[1], c[2]);
-      bone.push(b, 0, 0, 0);
-    }
-  };
-  /** A tapered box from one end to the other; each end is centre, half height and half width. */
-  const block = (b: number, a: number[], z: number[]) => {
-    const ring = ([x, y, d, h, w]: number[]) => [[x, y - h, d - w], [x, y - h, d + w], [x, y + h, d + w], [x, y + h, d - w]];
-    const [m, n] = [ring(a), ring(z)];
-    for (let i = 0; i < 4; i++) quad(b, m[i], n[i], n[(i + 1) % 4], m[(i + 1) % 4]);
-    quad(b, m[0], m[1], m[2], m[3]);
-    quad(b, n[3], n[2], n[1], n[0]);
-  };
-  const y = WRIST[1];
-  block(hand, [0.68, y, 0, 0.034, 0.042], [0.772, y, 0, 0.026, 0.06]);
-  for (let f = 0; f < 4; f++) {
-    const d = 0.0445 - f * 0.0297;
-    const long = [0.04, 0.047, 0.042, 0.03][f];
-    block(first, [0.764, y, d, 0.017, 0.0135], [FINGERTIP[0] + 0.004, y, d, 0.0155, 0.013]);
-    block(first + 1, [FINGERTIP[0], y, d, 0.0155, 0.013], [FINGERTIP[0] + long, y, d, 0.011, 0.01]);
-  }
-  block(first + 2, [0.705, y - 0.008, 0.045, 0.018, 0.02], [0.775, y - 0.016, 0.09, 0.012, 0.012]);
-  const n = pos.length / 3;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => skin.toArray()).flat(), 3));
-  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(bone, 4));
-  g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4));
-  g.setAttribute("zone", new THREE.Float32BufferAttribute(new Float32Array(n).fill(s > 0 ? Z.handL : Z.handR), 1));
-  return g;
-}
-/** The body without its mittens. Hands come back as a list to add. */
-function withHands(g: THREE.BufferGeometry, names: string[]): THREE.BufferGeometry[] {
-  const at = g.getAttribute("skinIndex");
-  const weight = g.getAttribute("skinWeight");
-  const ink = g.getAttribute("color");
-  const mine = [names.indexOf("LeftHand"), names.indexOf("RightHand")];
-  const skin = new THREE.Color();
-  const isHand = (v: number) => {
-    for (let k = 0; k < 4; k++) if (weight.getComponent(v, k) > 0.5) return mine.includes(at.getComponent(v, k));
-    return false;
-  };
-  const keep: number[] = [];
-  for (let v = 0; v < at.count; v += 3) {
-    if (isHand(v) && isHand(v + 1) && isHand(v + 2)) skin.setRGB(ink.getX(v), ink.getY(v), ink.getZ(v));
-    else keep.push(v, v + 1, v + 2);
-  }
-  if (keep.length === at.count) return [g];
-  const out = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(g.attributes)) {
-    const n = a.itemSize;
-    const data = new Float32Array(keep.length * n);
-    keep.forEach((v, i) => { for (let k = 0; k < n; k++) data[i * n + k] = a.getComponent(v, k); });
-    out.setAttribute(name, name === "skinIndex" ? new THREE.BufferAttribute(Uint16Array.from(data), n) : new THREE.BufferAttribute(data, n));
-  }
-  return [out, handOf(1, mine[0], names.length, skin), handOf(-1, mine[1], names.length + 3, skin)];
-}
-
 /** The model comes as body, helmet, shirt, trousers and shoes on one skeleton. One mesh draws five times faster. */
 const whole = new Map<string, Suit>();
 /** Without the head the model came with: helmet, mask, strap and face are all made in head.ts. */
@@ -140,6 +75,22 @@ function headless(g: THREE.BufferGeometry, mesh: string, names: string[]): THREE
   }
   return out;
 }
+/** What stays of the old model: shirt, neck and head. */
+function onlyShirt(g: THREE.BufferGeometry): THREE.BufferGeometry | null {
+  const [zone, p] = [g.getAttribute("zone"), g.getAttribute("position")];
+  const old = (v: number) => { const z = zone.getX(v); return (z >= Z.armL && z <= Z.sole) || z === ZONE.pants || (z === Z.skin && p.getY(v) < 1.38); };
+  const keep: number[] = [];
+  for (let v = 0; v < zone.count; v += 3) if (!(old(v) && old(v + 1) && old(v + 2))) keep.push(v, v + 1, v + 2);
+  if (keep.length === zone.count) return g;
+  if (!keep.length) return null;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const n = a.itemSize, data = name === "skinIndex" ? new Uint16Array(keep.length * n) : new Float32Array(keep.length * n);
+    keep.forEach((v, i) => { for (let k = 0; k < n; k++) data[i * n + k] = a.getComponent(v, k); });
+    out.setAttribute(name, new THREE.BufferAttribute(data, n));
+  }
+  return out;
+}
 function dressed(rig: THREE.Object3D, fine = false): Suit {
   const id = `${rig.uuid}${fine}`;
   const seen = whole.get(id);
@@ -158,9 +109,13 @@ function dressed(rig: THREE.Object3D, fine = false): Suit {
     if (parts.length) parts.push(loose);
     else {
       bones = m.skeleton.bones.map((b) => b.name);
-      parts.push(...withHands(loose, bones), headOf(bones, fine));
+      parts.push(loose, headOf(bones, fine));
     }
   });
+  // The model gave him its shirt. Arms, hands, legs and shoes are made in anatomy.ts.
+  const kept = parts.map((g) => onlyShirt(g)).filter((g): g is THREE.BufferGeometry => !!g);
+  parts.splice(0, parts.length, ...kept, anatomyOf([...bones, ...FINGERS], fine));
+  for (const g of parts) if (!g.getAttribute("swell")) g.setAttribute("swell", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count), 1));
   // Same storage everywhere, or they will not merge.
   for (const g of parts) for (const [name, a] of Object.entries(g.attributes)) {
     const data = name === "skinIndex" ? new Uint16Array(a.count * a.itemSize) : new Float32Array(a.count * a.itemSize);
@@ -172,17 +127,26 @@ function dressed(rig: THREE.Object3D, fine = false): Suit {
   return done;
 }
 
+/** The shared body, for anyone who wants to look at it on its own. */
+export const suitFor = (rig: THREE.Object3D, fine = false): Suit => dressed(rig, fine);
+
 /** The team logo on both sides of the helmet, wrapped to the shell. One geometry and one texture per team. */
+/** Logos with letters in them: the same way round on both sides. */
+const READS = new Set(["GB", "NYG", "NYJ", "SF", "KC", "PIT", "LV", "TEN", "WAS", "CHI", "HOU", "BAL"]);
 const decals = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material }>();
 function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh | null {
   if (!look.crest) return null;
+  // A real club's set may carry another picture on the helmet, or none at all.
+  const mark = (look.uni as { crest?: string | null } | undefined)?.crest;
+  if (mark === null) return null;
+  const crest = mark ? { ...look.crest, logo: { ...look.crest.logo, image: { data: `nfl/${mark}.webp` } } } : look.crest;
   const id = `${rig.uuid}-${key}`;
   let d = decals.get(id);
   if (!d) {
     // Drawn marks look forward on both sides; a letter has to stay readable.
-    const geo = decalGeometry(CENTRE[P.head], !crestOf(look.crest));
+    const geo = decalGeometry(CENTRE[P.head], !crestOf(crest) || (!!crest.nfl && READS.has(crest.abbr)));
     const [art, g] = canvas(256, 256);
-    drawCrest(g, look.crest, 128, 128, 240);
+    drawCrest(g, crest, 128, 128, 240);
     const map = new THREE.CanvasTexture(art);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
@@ -283,7 +247,7 @@ export class PlayerView {
         else {
           first = mesh;
           mesh.geometry = dress(dressed(model, fine), wear, look, shape);
-          mesh.material = clothOf(look, key, wear);
+          mesh.material = clothOf(look, key, wear, shape.cut);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
           mesh.frustumCulled = false;

@@ -167,9 +167,9 @@ export const TRICKS: TrickDef[] = [
     }),
   },
   {
-    id: "quarterback-throwback", name: "Throwback to the Quarterback", tagline: "Direct snap, a pitch, and nobody is covering the quarterback.", setup: "Goal line and fourth down.", tags: ["goal-line", "red-zone"], copies: "run",
+    id: "quarterback-throwback", name: "Philly Special", tagline: "Direct snap, a pitch to the end coming round, and he throws it to the quarterback nobody covered.", setup: "Goal line and fourth down.", tags: ["goal-line", "red-zone"], copies: "run",
     call: call("Shotgun", "11", "playaction", "Quarterback Throwback"),
-    plan: base("quarterback-throwback", "Throwback to the Quarterback", "Shotgun", "11", "trick", 0.95, (p) => {
+    plan: base("quarterback-throwback", "Philly Special", "Shotgun", "11", "trick", 0.95, (p) => {
       p[0].at = pt(4.4, -4.6);
       p[0].job = route([pt(5.4, -2.6), pt(9.5, 4), pt(10.5, 9)], { delay: 0.7 });
       p[6].at = pt(0, -5);

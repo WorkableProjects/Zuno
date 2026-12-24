@@ -15,7 +15,12 @@ export interface StadiumTeam {
   colors: [string, string];
   logo: LogoSpec;
   uniform?: import("./uniforms").Uniform;
+  /** NFL mode: a real club, and which of its uniforms it has on today. */
+  nfl?: boolean;
+  wear?: number;
   market?: "Small" | "Medium" | "Large";
+  /** A stadium somebody designed for them: see gmStadium. */
+  arena?: Partial<import("../gmStadium").StadiumDesign>;
 }
 
 /** The playing field in metres: x runs down it, z across it. */

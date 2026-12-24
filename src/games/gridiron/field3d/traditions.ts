@@ -87,4 +87,41 @@ export function traditionOf(team: Pick<StadiumTeam, "abbr" | "name" | "city">, o
 }
 const NAMES = Object.fromEntries(DEFAULT_TEAMS.map((x) => [x.abbr, x.name]));
 /** A club's tradition as it stands today: its own while it keeps its name, a fitting one once it has been renamed. */
-export const traditionFor = (team: Pick<StadiumTeam, "abbr" | "name" | "city">): Tradition => traditionOf(team, NAMES[team.abbr] === team.name);
+export const traditionFor = (team: Pick<StadiumTeam, "abbr" | "name" | "city">): Tradition => NFL_WAYS[`${team.abbr} ${team.name}`] ?? traditionOf(team, NAMES[team.abbr] === team.name);
+
+
+/** The real clubs run out to what their own fans know, with the props this game has. */
+const NFL_WAYS: Record<string, Tradition> = {
+  "BUF Bills": t("Let's Go Buffalo", "drifts", "storm", ["snow", "fog"], "The stands bounce, the snow flies and Buffalo runs out.", "The whole building is jumping for the fourth."),
+  "MIA Dolphins": t("Fins Up", "wave", "wedge", ["water", "smoke2"], "Water arches over the tunnel and every hand makes a fin.", "Fins up, all four sides."),
+  "NE Patriots": t("The Muskets", "cannons", "lines", ["smoke"], "The militia in the end zone fires a volley as the team runs out.", "Another volley. The lighthouse beam turns red."),
+  "NYJ Jets": t("The Chant", "towers", "wedge", ["smoke", "streamers"], "Four letters, one at a time, louder each time, and then they run.", "The chant goes round the bowl again."),
+  "BAL Ravens": t("The Nest", "towers", "march", ["smoke", "flame"], "Purple smoke, a dance at the mouth of the tunnel, then the rest of them.", "Seventy thousand voices, one low roar."),
+  "CIN Bengals": t("Rule the Jungle", "towers", "wedge", ["leaves", "smoke2"], "The jungle opens and the orange helmets come through it.", "Who dey think is going to beat them in the fourth?"),
+  "CLE Browns": t("The Pound", "towers", "storm", ["dust", "smoke"], "The end zone barks them all the way to midfield.", "The Pound is on its feet, barking."),
+  "PIT Steelers": t("The Towels", "anvil", "march", ["gold", "embers"], "A sea of gold towels turns before the first man is out.", "The towels come out for the fourth and do not stop."),
+  "HOU Texans": t("Bull Pen", "towers", "storm", ["flame", "smoke2"], "Flames on both sides and the horns up in every row.", "The horns go up for the fourth."),
+  "IND Colts": t("The Anvil", "anvil", "lines", ["sparks", "smoke"], "A guest swings the hammer, the anvil rings, and they run.", "The hammer comes down again."),
+  "JAX Jaguars": t("Duval", "wave", "wedge", ["water", "smoke2"], "One long shout of the county's name, and they are out.", "The shout goes up again, longer."),
+  "TEN Titans": t("The Sword", "towers", "lines", ["flame", "smoke"], "A sword goes into the ground at midfield and the fire answers.", "The flames go up for the fourth."),
+  "DEN Broncos": t("Thunder", "towers", "storm", ["dust", "smoke"], "A white horse goes the length of the field and they follow the dust.", "The south stands stamp until the steel shakes."),
+  "KC Chiefs": t("The Drum", "bell", "wedge", ["flame", "embers"], "One guest beats the drum and the loudest stadium there is joins in.", "The drum starts again for the fourth."),
+  "LV Raiders": t("The Torch", "beacon", "march", ["flame", "smoke"], "The torch is lit above the end zone and the black shirts walk out.", "The torch burns higher for the fourth."),
+  "LAC Chargers": t("Bolt Up", "towers", "storm", ["smoke2", "sparks"], "The lights go out, one crack of thunder, and they are there.", "Lightning runs round the ring of lights."),
+  "DAL Cowboys": t("The Star", "towers", "lines", ["smoke", "gold"], "The curtain lifts, the star lights up and they run through it.", "The big screen fills with stars."),
+  "NYG Giants": t("Big Blue", "towers", "lines", ["smoke", "streamers"], "The blue helmets come out of the smoke in two straight lines.", "The defense chant starts at both ends."),
+  "PHI Eagles": t("Fly", "towers", "wedge", ["smoke", "streamers"], "An eagle comes down out of the upper deck and the song starts.", "They sing it again. All of them."),
+  "WAS Commanders": t("The March", "towers", "march", ["smoke", "gold"], "The band plays them out of the tunnel.", "The band strikes up for the fourth."),
+  "CHI Bears": t("Bear Down", "towers", "lines", ["fog", "smoke"], "Fog off the lake, the old fight song, and the wishbone on every sleeve.", "The song again. The lake wind does the rest."),
+  "DET Lions": t("The Roar", "towers", "storm", ["flame", "smoke"], "Blue flame, one roar, and the oldest fight song in the league.", "The roof holds all of the noise in."),
+  "GB Packers": t("The Tundra", "drifts", "lines", ["fog", "snow"], "Out over the old bricks in the tunnel and onto the grass.", "Breath hangs over every row for the fourth."),
+  "MIN Vikings": t("Skol", "mast", "march", ["smoke", "snow"], "The great horn sounds and every pair of hands claps once.", "One clap. Then another. Then seventy thousand."),
+  "ATL Falcons": t("Rise Up", "towers", "wedge", ["flame", "smoke"], "The roof opens like a lens and the train horn blows.", "The horn blows for the fourth."),
+  "CAR Panthers": t("Keep Pounding", "bell", "wedge", ["smoke2", "sparks"], "A guest beats the drum six times and the crowd answers.", "Keep. Pounding. Both sides of the ground."),
+  "NO Saints": t("Who Dat", "towers", "march", ["beads", "gold"], "A brass band, a chant older than the roof, and beads from every deck.", "The horns come back in for the fourth."),
+  "TB Buccaneers": t("The Ship", "mast", "storm", ["smoke", "gold"], "The guns on the ship go off, once for every point.", "All guns for the fourth."),
+  "ARI Cardinals": t("The Nest", "towers", "wedge", ["dust", "flame"], "The desert light goes red and they come through it.", "Red all the way round for the fourth."),
+  "LAR Rams": t("The Horn", "towers", "wedge", ["gold", "smoke2"], "One long note on the horn and the lights chase it round the bowl.", "The horn sounds for the fourth."),
+  "SF 49ers": t("The Foghorn", "bell", "lines", ["fog", "gold"], "The foghorn from the bay, low and long, and then red and gold.", "The foghorn again."),
+  "SEA Seahawks": t("The Twelfth", "towers", "wedge", ["rain", "smoke2"], "A flag goes up at the south end, a hawk flies ahead of them, and it is already too loud.", "The ground is shaking. They measure it."),
+};

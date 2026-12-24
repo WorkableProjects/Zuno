@@ -1,4 +1,5 @@
 /** The playoffs section: the bracket, every game, one club's road to the Zuno Bowl, and the leaders. It reads the same for a club that is in, out, or was never there. */
+import { BOWL } from "../gmWords";
 import { useState, type CSSProperties } from "react";
 import { Eye } from "lucide-react";
 import { userGame } from "../gmCareer";
@@ -35,7 +36,7 @@ export function PlayoffBracket() {
 function RoundColumn({ r, b }: { r: Round; b: Tree }) {
   const { c } = useGm();
   const now = eventOf(c) === r;
-  if (r === "BOWL") return <section className={`po-round is-BOWL${now ? " is-now" : ""}`}><h2>Zuno Bowl</h2><BowlTie s={b.slots.find((x) => x.round === "BOWL")!} b={b} /></section>;
+  if (r === "BOWL") return <section className={`po-round is-BOWL${now ? " is-now" : ""}`}><h2>{BOWL}</h2><BowlTie s={b.slots.find((x) => x.round === "BOWL")!} b={b} /></section>;
   return (
     <section className={`po-round is-${r}${now ? " is-now" : ""}`}>
       <h2>{ROUND_TITLE[r]}</h2>
@@ -115,9 +116,9 @@ export function PlayoffGames({ at }: { at?: number }) {
   const open = b.slots.filter((s) => s.round === round && !s.game);
   return (
     <div className="gx-page po" ref={root}>
-      <Title note={<Choice small label="Round" value={round} options={b.rounds.map((r) => [r, ROUND_TITLE[r]] as const)} onChange={setRound} />}>{round === "BOWL" ? "Zuno Bowl" : `${ROUND_TITLE[round]} games`}</Title>
+      <Title note={<Choice small label="Round" value={round} options={b.rounds.map((r) => [r, ROUND_TITLE[r]] as const)} onChange={setRound} />}>{round === "BOWL" ? BOWL + "" : `${ROUND_TITLE[round]} games`}</Title>
       <div className="po-games" data-n={list.length}>{list.map((g) => <GameCard key={g.id} g={g} b={b} picked={g.id === at} />)}</div>
-      {open.length > 0 && <section className="gx-slab"><h2>{list.length ? "Still to be drawn" : "Not drawn yet"}</h2><ul className="gx-lines">{open.map((s) => <li key={s.key}><b>{s.home !== null ? c.teams[s.home].name : s.conf === null ? "Zuno Bowl" : confName(s.conf)}</b>{s.home !== null && s.round !== "BOWL" ? `Host the ${s.note.toLowerCase()}.` : `${s.note}.`}</li>)}</ul></section>}
+      {open.length > 0 && <section className="gx-slab"><h2>{list.length ? "Still to be drawn" : "Not drawn yet"}</h2><ul className="gx-lines">{open.map((s) => <li key={s.key}><b>{s.home !== null ? c.teams[s.home].name : s.conf === null ? BOWL + "" : confName(s.conf)}</b>{s.home !== null && s.round !== "BOWL" ? `Host the ${s.note.toLowerCase()}.` : `${s.note}.`}</li>)}</ul></section>}
     </div>
   );
 }
@@ -180,7 +181,7 @@ export function Road({ at }: { at?: number }) {
   const all = Object.keys(b.seeds).map(Number).sort((x, y) => c.teams[x].conf - c.teams[y].conf || b.seeds[x] - b.seeds[y]);
   return (
     <div className="gx-page po" ref={root}>
-      <Title note={<label className="gx-field"><span>Team</span><select value={id} onChange={(e) => setId(Number(e.target.value))}>{([0, 1] as const).map((x) => <optgroup key={x} label={confName(x)}>{all.filter((i) => c.teams[i].conf === x).map((i) => <option key={i} value={i}>{b.seeds[i]}. {c.teams[i].city} {c.teams[i].name}{i === c.userTeam ? " (you)" : ""}</option>)}</optgroup>)}</select></label>}>Path to the Zuno Bowl</Title>
+      <Title note={<label className="gx-field"><span>Team</span><select value={id} onChange={(e) => setId(Number(e.target.value))}>{([0, 1] as const).map((x) => <optgroup key={x} label={confName(x)}>{all.filter((i) => c.teams[i].conf === x).map((i) => <option key={i} value={i}>{b.seeds[i]}. {c.teams[i].city} {c.teams[i].name}{i === c.userTeam ? " (you)" : ""}</option>)}</optgroup>)}</select></label>}>Path to the {BOWL}</Title>
       {!b.seeds[c.userTeam] && <p className="gx-dim">{statusLine(c, c.userTeam)} Pick any team in the field to follow its road.</p>}
       <div className="po-road-top" style={teamVars(t)}><Mark team={t} size={84} /><span><b>{t.city} {t.name}</b><i>{confName(t.conf as 0 | 1)} No. {b.seeds[id]} seed, {regularRecord(c, id)}</i></span><p>{statusLine(c, id)}</p></div>
       <ol className="po-road" style={{ ...teamVars(t), "--legs": legs.length } as CSSProperties} data-state={s.state}>
@@ -199,7 +200,7 @@ export function Road({ at }: { at?: number }) {
             </li>
           );
         })}
-        <li className={`po-zone${s.state === "champion" ? " is-champ" : ""}`} aria-label={s.state === "champion" ? "Champions" : "The title"}><span>{s.state === "champion" ? "Champions" : "Zuno Bowl"}</span></li>
+        <li className={`po-zone${s.state === "champion" ? " is-champ" : ""}`} aria-label={s.state === "champion" ? "Champions" : "The title"}><span>{s.state === "champion" ? "Champions" : BOWL}</span></li>
       </ol>
     </div>
   );

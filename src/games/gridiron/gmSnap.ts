@@ -2,13 +2,14 @@
  * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
  * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
  */
+import { gaitOf } from "./gmGait";
 import { hashSeed } from "./gmRandom";
 import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
 import { caughtOn, familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
-import { buildUp, dayOf, gustAt } from "./gmSky";
+import { dayAt, buildUp, dayOf, gustAt } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
-import type { GameState, PlayRecord } from "./gmEngine";
+import { tilt, type GameState, type PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
 import { beyond } from "./sim/abilities/beyond";
 import { effectsFor, type Situation } from "./sim/abilities/effects";
@@ -34,8 +35,8 @@ export function airOf(sky: Sky, seed: number, week: number, minutes = 0): Condit
   const d = Math.floor(((c.wind.deg % 360) / 360) * 8);
   const h = Math.SQRT1_2;
   const [x, z] = [[1, 0], [h, h], [0, 1], [-h, h], [-1, 0], [-h, -h], [0, -1], [h, -h]][d];
-  const day = dayOf(sky, seed, week);
-  return { wind: [x * speed, 0, z * speed], ...buildUp(day, minutes), ...(day.fog > 0.4 ? { murk: day.fog } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
+  const base = dayOf(sky, seed, week), day = dayAt(base, seed, week, minutes), grass = base.fall ? buildUp(base, minutes) : { wet: day.wet, snow: 0 };
+  return { wind: [x * speed, 0, z * speed], ...grass, ...(day.fog > 0.4 ? { murk: day.fog } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
 }
 
 const roleList = (pkg: string, base: string): string[] => {
@@ -76,8 +77,8 @@ const times = (p: SimPlayer, k: EffectKey, by: number) => { p.fx = { ...p.fx, [k
 /** The league's sliders, as the same multipliers abilities use. Nothing is touched while they are all at 1. */
 function bySliders(g: GameState, side: 0 | 1, off: SimPlayer[], dfn: SimPlayer[], run: boolean) {
   const r = g.rules;
-  const attack = edge(r, side, g.mine, "offense", g.neutral);
-  const resist = edge(r, side === 0 ? 1 : 0, g.mine, "defense", g.neutral);
+  const attack = edge(r, side, g.mine, "offense", g.neutral) * tilt(g, side);
+  const resist = edge(r, side === 0 ? 1 : 0, g.mine, "defense", g.neutral) * tilt(g, side === 0 ? 1 : 0);
   const pass = (attack * r.passing) / resist;
   const rush = (attack * r.rushing) / resist;
   if (pass !== 1) for (const p of off) {
@@ -105,14 +106,14 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     for (const k of KEYS) r[k] = rate(g, p, k, s);
     const fx = beyond(p?.attrs ?? {}, effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null));
     if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1));
-    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, tired: Math.min(1, (fatigue * fx.fatigue) / 75) };
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), tired: Math.min(1, (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
   if (off.length !== 11 || dfn.length !== 11) return null;
   const played = (Math.min(4, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60);
   const still = airOf(g.weather, g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes));
-  const blow = gustAt(dayOf(g.weather, g.seed, week), spec.seed);
+  const blow = gustAt(dayAt(dayOf(g.weather, g.seed, week), g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes)), spec.seed);
   const air: Conditions = { ...still, wind: [still.wind[0] * blow, 0, still.wind[2] * blow] };
   // Everything is simulated from the offense's side; wind has to turn with it.
   const weather: Conditions = spec.dir > 0 ? air : { ...air, wind: [-air.wind[0], 0, -air.wind[2]] };

@@ -1,6 +1,7 @@
 /**
  * Generated portraits. Every player id maps to one invented face: skin tone, head shape, features, hair and facial hair.
- * Age adds lines and grey, position adds bulk, and the jersey takes the club's colours. Nothing is modelled on a real person.
+ * Age adds lines and grey, position adds bulk, and the jersey takes the club's colours. In NFL mode the skin, hair and beard
+ * follow the player; the features are still invented.
  */
 import { mulberry32, hashSeed } from "../gmRandom";
 import type { Player, Pos } from "../gmTypes";
@@ -53,18 +54,21 @@ const EYES_ANY = ["#3b2415", "#4a2d18", "#5c6b3a", "#4d6f86", "#6d5a3a"];
 
 const BULK: Partial<Record<Pos, number>> = { OT: 1, OG: 1, C: 1, DT: 1, DE: 0.7, FB: 0.65, TE: 0.5, MLB: 0.6, OLB: 0.5, LS: 0.6, RB: 0.4, SS: 0.35, QB: 0.3, FS: 0.2, CB: 0.1, WR: 0.1, K: 0, P: 0 };
 
-export function faceOf(p: Pick<Player, "id" | "pos">): Face {
+export function faceOf(p: Pick<Player, "id" | "pos" | "look">): Face {
   const r = mulberry32(hashSeed("face", p.id));
   const pick = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)];
   const range = (a: number, b: number) => a + r() * (b - a);
   const bulk = BULK[p.pos] ?? 0.3;
-  const skin = Math.floor(r() * SKIN.length);
+  const rolled = Math.floor(r() * SKIN.length), known = p.look?.skin;
+  const skin = typeof known === "number" && known >= 0 && known < SKIN.length ? Math.floor(known) : rolled;
   const dark = skin >= 4;
   let hair: HairStyle = pick(HAIR);
   if (dark && (hair === "swept" || hair === "long" || hair === "flat")) hair = pick(["fade", "waves", "locs"] as const);
   if (!dark && skin < 3 && (hair === "waves" || hair === "locs" || hair === "rows")) hair = pick(["crop", "swept", "buzz"] as const);
+  if (p.look?.hair && (HAIR as readonly string[]).includes(p.look.hair)) hair = p.look.hair as HairStyle;
+  const beardFor = (b: BeardStyle): BeardStyle => (p.look?.beard && (BEARD as readonly string[]).includes(p.look.beard) ? (p.look.beard as BeardStyle) : b);
   return {
-    skin, hair, beard: pick(BEARD),
+    skin, hair, beard: beardFor(pick(BEARD)),
     hairColor: dark ? pick(HAIR_DARK) : pick(HAIR_ANY), eye: dark ? pick(EYES_ANY.slice(0, 2)) : pick(EYES_ANY),
     cheek: range(41, 47) + bulk * 7, jaw: range(26, 36) + bulk * 9, chin: range(181, 191) + bulk * 2, neck: range(27, 32) + bulk * 14,
     brow: range(3.6, 6.4), browTilt: range(-2.5, 3), nose: range(10, 16) + bulk * 2, noseLen: range(27, 34),
@@ -74,12 +78,12 @@ export function faceOf(p: Pick<Player, "id" | "pos">): Face {
 }
 
 /** His skin tone, for the field: the same as in the portrait. */
-export const skinOf = (p: Pick<Player, "id" | "pos">): string => SKIN[faceOf(p).skin][0];
+export const skinOf = (p: Pick<Player, "id" | "pos" | "look">): string => SKIN[faceOf(p).skin][0];
 
 const n = (v: number) => Math.round(v * 10) / 10;
 
 /** The whole portrait as an SVG string. Same player, same age, same club: same string. */
-export function portraitSvg(p: Pick<Player, "id" | "pos" | "age">, colors: readonly [string, string] | null, mood: Expression = "neutral"): string {
+export function portraitSvg(p: Pick<Player, "id" | "pos" | "age" | "look">, colors: readonly [string, string] | null, mood: Expression = "neutral"): string {
   const f = faceOf(p);
   const [base, shade, deep, light, lipC] = SKIN[f.skin];
   const grey = p.age >= 34 ? Math.min(0.5, (p.age - 33) * 0.08) : 0;

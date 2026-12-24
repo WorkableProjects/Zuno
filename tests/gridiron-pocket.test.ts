@@ -40,6 +40,12 @@ describe("in the pocket", () => {
     expect(escape(at({ lane: { x: 1, z: 0, gain: 3, time: 1 }, outside: 8 }))).toBe("extend");
     expect(escape(at({ lane: { x: 1, z: 0, gain: 3, time: 1 }, outside: 8, legs: 0.05, awr: 0.1 }))).toBe("stay");
   });
+  it("leaves sooner on a restless play, and never when told to stay", () => {
+    const calm = { lane: { x: 1, z: 0, gain: 3, time: 1 }, outside: 8, gap: 3.3 };
+    expect(escape(at(calm))).toBe("stay");
+    expect(escape(at({ ...calm, restless: true }))).toBe("extend");
+    expect(escape(at({ ...calm, restless: true, orders: { run: "stay" } }))).toBe("stay");
+  });
   it("pumps only with time to do it", () => {
     const p = { gap: 5, sitting: 3, deep: true, spare: 1, awr: 0.7, wet: 0 };
     expect(pumpChance(p)).toBeGreaterThan(0);

@@ -138,6 +138,12 @@ export interface Player {
   growth?: number;
   /** Pieces of equipment his coach chose for him. Everything else he picks himself: see gmGear. */
   gear?: Partial<import("./gmGear").Gear>;
+  /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
+  motion?: import("./gmMotion").QbMotion;
+  /** His face, where it is known. The rest of it still comes from his id: see shell/portrait. */
+  look?: { skin: number; hair?: string; beard?: string };
+  /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */
+  gait?: Partial<import("./gmGait").Gait>;
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
@@ -161,6 +167,8 @@ export interface GamePlan {
 
 /** Depth chart slots. Positions plus returners and snappers. */
 export const DEPTH_SLOTS = ["QB", "RB", "FB", "WR", "TE", "LT", "LG", "C", "RG", "RT", "LE", "DT", "RE", "LOLB", "MLB", "ROLB", "CB", "FS", "SS", "K", "P", "LS", "KR", "PR"] as const;
+export const SPECIAL_JOBS = ["kr", "kr2", "pr", "kos", "k", "p", "ls", "h"] as const;
+export type SpecialJob = (typeof SPECIAL_JOBS)[number];
 export type DepthSlot = (typeof DEPTH_SLOTS)[number];
 
 export interface LogoSpec {
@@ -179,11 +187,19 @@ export interface Team {
   abbr: string;
   colors: [string, string];
   logo: LogoSpec;
+  /** One of the 32 real clubs (NFL mode): its uniforms, building, playbook and songs come from ./nfl. */
+  nfl?: boolean;
+  /** NFL mode: which of the club's uniforms it has on today, by its place in ./nfl/uniforms. Only set on the copy that plays. */
+  wear?: number;
+  /** NFL mode: the uniforms the coach laid out for home and road games. Left out, the usual ones. */
+  closet?: { home?: number; away?: number };
   /** Helmet and uniforms made by hand in God Mode. */
   uniform?: import("./field3d/uniforms").Uniform;
   conf: 0 | 1;
   div: 0 | 1 | 2 | 3;
   stadium: string;
+  /** The building, when the coach or God Mode drew one. Left out, the club has its own: see gmStadium. */
+  arena?: Partial<import("./gmStadium").StadiumDesign>;
   dome: boolean;
   ownerPatience: number; // 0-100
   market: "Small" | "Medium" | "Large";
@@ -192,7 +208,11 @@ export interface Team {
   coverage: Coverage;
   plan: GamePlan;
   depth: Partial<Record<DepthSlot, number[]>>;
+  /** Men the coach picked for special teams jobs. A job left out is Auto: the depth chart decides. */
+  specialists?: Partial<Record<SpecialJob, number>>;
   staff: Staff;
+  /** NFL mode: the head coach as he really is. Your own club has you instead. */
+  coach?: { name: string; rating: number; age: number };
 }
 
 export type StaffRole = "OC" | "DC" | "ST" | "QB" | "RB" | "WR" | "OL" | "DL" | "LB" | "DB";
@@ -229,6 +249,8 @@ export interface GameResult {
   ot: boolean;
   team: [TeamGameStats, TeamGameStats];
   players: Record<number, StatLine>;
+  /** The best man on offense and on defense, kept for every game when the full lines are not. */
+  stars?: Array<{ id: number; line: StatLine }>;
   highlights: PlaySpec[];
   injuries: Array<{ playerId: number; name: string; weeks: number }>;
   weather: Weather;
@@ -447,6 +469,8 @@ export interface Standing {
 
 export interface Career {
   version: 1;
+  /** Which league this is. Left out, it is the Zuno league. */
+  mode?: "nfl";
   seed: number;
   slot: number;
   coachName: string;

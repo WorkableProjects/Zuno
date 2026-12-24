@@ -44,6 +44,11 @@ export const MOVE_LINES: Partial<Record<MoveName, string[]>> = {
   divecatch: ["{m} laid out to catch it.", "Diving catch by {m}!", "{m} got both hands under it on a dive."],
   jumpcatch: ["{m} went up and got it.", "Great leap by {m}.", "{m} pulled it down from up high."],
   toetap: ["{m} got both feet down at the sideline.", "Great footwork by {m} to stay in.", "{m} tapped both feet in bounds."],
+  onehand: ["{m} caught it with one hand!", "One hand. {m} made that look easy.", "{m} reached out with one paw and it stuck."],
+  jumpcut: ["{m} jumped sideways out of trouble.", "What a cut by {m}, a full step to the side in the air."],
+  sidearm: ["{m} dropped his arm and slung it round the rush.", "Sidearm from {m}, and it got there."],
+  jumpthrow: ["{m} left his feet to get it over the hands.", "A jump throw from {m}!"],
+  divethrow: ["{m} got it out as he was going down!", "Falling, hit, and {m} still completed it."],
   swat: ["{m} swatted it away.", "{m} got a hand up at the right time.", "{m} knocked it down."],
 };
 const CARRIED: CommentaryKey[] = ["runShort", "runLong", "scramble", "touchdownRun", "passComplete", "passLong", "touchdownPass"];

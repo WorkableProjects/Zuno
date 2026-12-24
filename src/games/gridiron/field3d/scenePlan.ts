@@ -16,9 +16,15 @@ export interface SceneCue {
   first?: boolean;
   against?: 0 | 1;
   declined?: boolean;
+  /** Which way the offense was going, and how many words he has to say. */
+  dir?: 1 | -1;
+  words?: number;
 }
 const LENGTH: Record<Ride | "flag", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6 };
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride">) => LENGTH[c.kind === "flag" ? "flag" : c.ride ?? "walk"];
+/** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
+export const REFEREE_SPEAKS = 1.4;
+/** Long enough for him to finish: about four and a half words a second, and a beat. */
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 3.1 + 1.2) : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -27,11 +33,17 @@ export const RIDE = { cart: { come: 1.6, stop: 4.4, on: 6.6, off: 7.8 }, ambulan
 
 /** What the referee is doing. */
 export function refereeAct(c: SceneCue, t: number): Act {
-  if (t < 1) return "mic";
-  if (t < 3.1) return c.signal ?? "mic";
-  if (c.declined) return t < 4.9 ? "wave" : "mic";
-  return t < 4.9 ? (c.first ? "first" : "point") : "mic";
+  if (t < REFEREE_SPEAKS + 0.25) return "mic";
+  if (t < REFEREE_SPEAKS + 2.3) return c.signal ?? "mic";
+  const till = REFEREE_SPEAKS + 4.3;
+  if (t > till) return "mic";
+  if (c.declined) return "wave";
+  // The arm goes out toward the way the ball will be moved: back against the offense, on against the defense, and on for a first down.
+  const way = (c.against === 0 && !c.first ? -1 : 1) * (c.dir ?? 1);
+  return armToward(way);
 }
+/** He faces the camera on the near side, so his left hand is the one toward the right end of the field. */
+export const armToward = (way: number): Act => (way > 0 ? "first" : "point");
 
 /** `at` is where it is happening, `back` the way the vehicle comes from. */
 export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, aspect: number, back: 1 | -1 = 1): Shot {

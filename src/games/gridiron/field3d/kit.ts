@@ -1,12 +1,15 @@
 /** What each side wears: every club's own design, home or away. */
 import type { StadiumTeam } from "./look";
 import type { TeamLook } from "./playerView";
+import { setsOf } from "../nfl/uniforms";
 import { inkHex, uniformOf } from "./uniforms";
 
 export { readable } from "./look";
 
-export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors" | "uniform">, away: boolean): TeamLook {
-  const uni = uniformOf(team);
+export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors" | "uniform" | "nfl" | "wear">, away: boolean): TeamLook {
+  // A real club puts on a whole set, helmet and all: the one laid out for today, or home and road.
+  const sets = team.nfl && !team.uniform ? setsOf(team.abbr) : null;
+  const uni = sets ? sets[team.wear ?? (away ? 1 : 0)] ?? sets[0] : uniformOf(team);
   const kit = away ? uni.away : uni.home;
   const { colors } = team;
   const hex = (i: Parameters<typeof inkHex>[0]) => inkHex(i, colors);

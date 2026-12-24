@@ -20,6 +20,7 @@ import { BoxScore } from "./shell/BoxScore";
 import { Office, StaffRoom } from "./shell/Coach";
 import { Contracts } from "./shell/Contracts";
 import { DepthChart } from "./shell/Depth";
+import { Specialists } from "./shell/Specialists";
 import { DraftRoom } from "./shell/Draft";
 import { Gameday, WeekRecap, type Look } from "./shell/Gameday";
 import { Awards, Bracket, HallOfFame, Leaders, Records, Scores, Seasons, Standings } from "./shell/League";
@@ -39,6 +40,7 @@ import { Shell, type SaveView } from "./shell/Shell";
 import { teamVars } from "./shell/theme";
 import { Trades } from "./shell/Trades";
 import { CampBattles } from "./shell/Camp";
+import { StadiumScreen } from "./shell/StadiumEditor";
 import { OwnerOffice } from "./shell/Owner";
 import { GamePlan, Practice, Week } from "./shell/Week";
 import { AutoScreen, StaffNote } from "./shell/AutoScreen";
@@ -52,6 +54,7 @@ import "./shell/playoffs.css";
 import { uiSize } from "./shell/size";
 
 /** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
+const BroadcastPick = lazy(() => import("./shell/BroadcastPick"));
 const loadGameDay = () => import("./screens/GameDay");
 const GameDay = lazy(() => loadGameDay().then((m) => ({ default: m.GameDay })));
 
@@ -285,9 +288,15 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     return { message: open && s ? `Final: ${career.teams[g.away].abbr} ${s[1]}, ${career.teams[g.home].abbr} ${s[0]}` : "Every game this week is final.", scenes: [] };
   }), [career, work]);
 
+  /** Coaching starts with a question: which network has the game. */
+  const [choosing, setChoosing] = useState<{ game: ScheduledGame; side: 0 | 1 } | null>(null);
   const launch = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
     if (busyRef.current) return;
     if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
+    if (side === null) kickoff(game, side);
+    else { void loadGameDay(); setChoosing({ game, side }); }
+  }, [flash]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kickoff = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
     // Your staff finish their work before kickoff, so the lineup on the field is theirs.
     if (settle(career)) update();
     const a = career.teams[game.away], h = career.teams[game.home];
@@ -365,6 +374,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "roster": return <RosterHome />;
       case "squad": return <Squad key={arg} start={arg} />;
       case "depth": return <DepthChart key={arg} start={arg} />;
+      case "specialists": return <Specialists key={arg} start={arg} />;
       case "upgrade": return <Upgrades />;
       case "contracts": return <Contracts key={arg} start={arg} />;
       case "injuries": return <Injuries />;
@@ -384,6 +394,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "coach": return <Office />;
       case "owner": return <OwnerOffice />;
       case "camp": return <CampBattles />;
+      case "stadium": return <StadiumScreen />;
       case "staff": return <StaffRoom />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
       case "auto": return <AutoScreen />;
@@ -403,6 +414,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
               <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
+            {!live && choosing && <Suspense fallback={null}><div className="gx gx-over" data-size={uiSize()}><BroadcastPick {...choosing} onClose={() => setChoosing(null)} onPick={() => { const at = choosing; setChoosing(null); kickoff(at.game, at.side); }} /></div></Suspense>}
             {leaving && (
               <Stop title={saveState.status === "error" ? "Your career isn't saved" : "You have unsaved changes"} onNo={() => !savingNow && setLeaving(null)}
                 text={saveState.status === "error" ? `${saveState.error ?? "The save failed."} Export a file to keep a copy before you leave.` : "Changes since your last save will be lost if you leave now."}>

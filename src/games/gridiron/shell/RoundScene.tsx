@@ -1,4 +1,5 @@
 /** The start of each playoff round and the crowning of a champion. Every round is a bigger show than the last. */
+import { BOWL } from "../gmWords";
 import type { CSSProperties } from "react";
 import type { Career } from "../gmTypes";
 import type { SceneSpec } from "./motion";
@@ -8,10 +9,10 @@ import { teamVars } from "./theme";
 
 export interface RoundSceneData { round: Round }
 export interface CrownSceneData { champion: number; year: number; score: string; over: number }
-const HOW: Record<Round, [full: number, short: number, title: string]> = { WC: [5600, 2600, "Wild Card"], DIV: [6000, 2600, "Divisional"], CONF: [7000, 3000, "Championship Sunday"], BOWL: [10500, 4200, "Zuno Bowl"] };
+const HOW: Record<Round, [full: number, short: number, title: string]> = { WC: [5600, 2600, "Wild Card"], DIV: [6000, 2600, "Divisional"], CONF: [7000, 3000, "Championship Sunday"], get BOWL(): [number, number, string] { return [10500, 4200, BOWL]; } };
 
 export const roundScene = (round: Round, summary: string): SceneSpec => ({ id: `round-${round}`, full: HOW[round][0], short: HOW[round][1], summary, data: { round } satisfies RoundSceneData });
-export const crownScene = (d: CrownSceneData, name: string): SceneSpec => ({ id: "crowned", full: 7000, short: 3200, summary: `${name} win the ${d.year} Zuno Bowl, ${d.score}.`, data: d });
+export const crownScene = (d: CrownSceneData, name: string): SceneSpec => ({ id: "crowned", full: 7000, short: 3200, summary: `${name} win the ${d.year} ${BOWL}, ${d.score}.`, data: d });
 
 type At = (ms: number) => number;
 const Banks = ({ at }: { at: At }) => <div className="rs-banks">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} data-in={`fade ${at(150 + i * 260)} 120`}>{Array.from({ length: 10 }, (_, k) => <b key={k} />)}</i>)}</div>;

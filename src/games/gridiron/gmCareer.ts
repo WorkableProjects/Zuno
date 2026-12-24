@@ -2,6 +2,10 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { fateOf } from "./gmFate";
+import { bowlOf } from "./gmWords";
+import { assign } from "./gmSpecialists";
+import { SPECIAL_JOBS } from "./gmTypes";
 import { mindsForSeason } from "./gmStories";
 import { bothHalftimes } from "./gmHalftime";
 import { aiPick, assignOverall, currentPick, draftPlayer, generateDraftClass, makePicks, pickKey, SCOUT_POINTS_PER_SEASON } from "./gmDraft";
@@ -33,11 +37,12 @@ export const PHASE_LABEL: Record<Phase, string> = {
 };
 export const OFFSEASON: Phase[] = ["resign", "combine", "fa", "draft", "camp", "cutdown"];
 
-export function newCareer(o: { seed: number; teamId: number; coachName: string; slot: number; teams?: TeamSeed[]; rules?: import("./gmRules").GameRules }): Career {
-  const L = generateLeague(o.seed, o.teams ?? DEFAULT_TEAMS);
+export function newCareer(o: { seed: number; teamId: number; coachName: string; slot: number; teams?: TeamSeed[]; rules?: import("./gmRules").GameRules; /** A league that is already built: NFL mode. */ league?: import("./gmLeague").LeagueBuild }): Career {
+  const L = o.league ?? generateLeague(o.seed, o.teams ?? DEFAULT_TEAMS);
   const rules = validateRules(o.rules);
   const c: Career = {
     version: 1,
+    ...(L.teams[0].nfl ? { mode: "nfl" as const } : {}),
     seed: o.seed,
     slot: o.slot,
     coachName: o.coachName.trim() || "Coach",
@@ -107,7 +112,7 @@ export function inbox(c: Career, kind: InboxItem["kind"], from: string, subject:
 
 export function weekLabel(c: Career): string {
   if (c.phase === "regular") return `${c.year} Week ${c.week}`;
-  if (c.phase === "playoffs") return `${c.year} ${["Wild Card", "Divisional", "Conference", "Zuno Bowl"][c.week - 19] ?? "Playoffs"}`;
+  if (c.phase === "playoffs") return `${c.year} ${["Wild Card", "Divisional", "Conference", bowlOf(c)][c.week - 19] ?? "Playoffs"}`;
   return `${c.year} ${PHASE_LABEL[c.phase]}`;
 }
 
@@ -120,7 +125,7 @@ function coachPool(c: Career): Coach[] {
 function seasonGoal(c: Career): string {
   const ratings = c.teams.map((t) => ({ id: t.id, r: teamRating(t, c.players).ovr })).sort((a, b) => b.r - a.r);
   const rank = ratings.findIndex((x) => x.id === c.userTeam);
-  return rank < 6 ? "Win the Zuno Bowl" : rank < 14 ? "Make the playoffs" : rank < 24 ? "Finish .500 or better" : "Show progress: win 6 games";
+  return rank < 6 ? `Win the ${bowlOf(c)}` : rank < 14 ? "Make the playoffs" : rank < 24 ? "Finish .500 or better" : "Show progress: win 6 games";
 }
 
 // ---------------------------------------------------------------------------
@@ -175,6 +180,7 @@ export function removeFromDepth(t: Team, playerId: number) {
     const key = k as keyof Team["depth"];
     t.depth[key] = (t.depth[key] ?? []).filter((id) => id !== playerId);
   }
+  for (const j of SPECIAL_JOBS) if (t.specialists?.[j] === playerId) assign(t, j, null);
 }
 
 /** Converts half of this year's cap hit into a bonus spread over the remaining years. */
@@ -384,10 +390,13 @@ function maybeTradeOffer(c: Career) {
     const pv = playerTradeValue(p);
     if (pv < want * 0.8) { get.players.push(p.id); v += pv; break; }
   }
-  for (const pk of theirPicks.reverse()) {
-    if (v >= want * 0.95) break;
+  // A handful of picks that add up, not a bag of late ones: the biggest that still fits, three at most.
+  for (const pk of theirPicks) {
+    if (v >= want * 0.92 || get.picks.length >= 3) break;
+    const pv = pickValue(c, pk);
+    if (v + pv > want * 1.12) continue;
     get.picks.push(pickKey(pk));
-    v += pickValue(c, pk);
+    v += pv;
   }
   if (v < want * 0.85) return;
   const offer: TradeOffer = { id: c.nextId++, fromTeam: from.id, give: { players: [target.id], picks: [] }, get };
@@ -466,12 +475,22 @@ export function userGame(c: Career): ScheduledGame | null {
   return gamesThisWeek(c).find((g) => g.home === c.userTeam || g.away === c.userTeam) ?? null;
 }
 
+const FOCUS_GROUPS: Record<string, string[]> = { Offense: ["QB", "RB", "WR", "OL"], Defense: ["DL", "LB", "DB"], Balanced: ["QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"], Rookies: [], Conditioning: [] };
+/** How likely one of your players is to get better in this week's practice, 0 to 1. Someone at his ceiling still takes part and gains nothing. */
+export function practiceChance(c: Career, p: Player): number {
+  const { focus, intensity } = c.training;
+  const inFocus = focus === "Rookies" ? p.yrs <= 1 : focus === "Conditioning" ? false : FOCUS_GROUPS[focus].includes(POS_GROUP[p.pos]);
+  return inFocus ? 0.12 * trainingLift(c) * (intensity === "Hard" ? 1.6 : intensity === "Light" ? 0.5 : 1) * (0.5 + p.work / 100) * (focus === "Balanced" ? 0.6 : 1) : 0;
+}
+
 export const gameSeed = (c: Career, g: ScheduledGame) => hashSeed(c.seed, c.year, g.id);
 
 /** Applies a finished game: stats, injuries, fatigue, morale. */
 export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   const userInvolved = g.home === c.userTeam || g.away === c.userTeam;
   // Keep saves small: full highlights only for your games, player lines for those and the playoffs.
+  const topOf = (pos: readonly string[]) => Object.entries(result.players).map(([id, line]) => ({ id: Number(id), line })).filter((x) => pos.includes(c.players[x.id]?.pos)).sort((a, b) => statScore(c.players[b.id], b.line) - statScore(c.players[a.id], a.line))[0];
+  result.stars = [topOf(["QB", "RB", "FB", "WR", "TE"]), topOf(["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"])].filter((x) => !!x).map((x) => ({ id: x.id, line: { ...x.line } }));
   g.result = userInvolved ? result : { ...result, highlights: result.highlights.slice(-3), players: g.round ? result.players : {}, log: result.log.slice(-12) };
   for (const k in result.players) {
     const id = Number(k);
@@ -499,12 +518,24 @@ export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   livingAfterResult(c, g, result);
 }
 
+/**
+ * One game on the quick model. When God Mode has said who wins, the same afternoon is played over until it happens by itself;
+ * a team that cannot do it on its own gets help.
+ */
+export function playOut(c: Career, g: ScheduledGame, more: Partial<Parameters<typeof simulateGame>[0]> = {}): ReturnType<typeof simulateGame> {
+  const input = { home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, ...more };
+  const fate = fateOf(c, g);
+  if (fate === null) return simulateGame(input);
+  for (let reroll = 0; reroll < 14; reroll++) { const r = simulateGame({ ...input, reroll }); if (r.result.score[fate] > r.result.score[fate === 0 ? 1 : 0]) return r; }
+  return simulateGame({ ...input, fate });
+}
+
 /** Simulates every unplayed game this week except, optionally, the user's. */
 export function simWeek(c: Career, skipUser = false) {
   for (const g of gamesThisWeek(c)) {
     if (g.result) continue;
     if (skipUser && (g.home === c.userTeam || g.away === c.userTeam)) continue;
-    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null, halftime: bothHalftimes });
+    const { result } = playOut(c, g, { mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null, halftime: bothHalftimes });
     recordResult(c, g, result);
   }
 }
@@ -603,12 +634,10 @@ function endOfWeek(c: Career) {
   weeklyProgression(c, r);
   // Training for your team.
   const tr = c.training;
-  const focusGroups: Record<string, string[]> = { Offense: ["QB", "RB", "WR", "OL"], Defense: ["DL", "LB", "DB"], Balanced: ["QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"], Rookies: [], Conditioning: [] };
-  const mult = tr.intensity === "Hard" ? 1.6 : tr.intensity === "Light" ? 0.5 : 1;
   for (const p of teamPlayers(c.userTeam, c.players, true)) {
     if (p.injury) continue;
-    const inFocus = tr.focus === "Rookies" ? p.yrs <= 1 : tr.focus === "Conditioning" ? false : focusGroups[tr.focus].includes(POS_GROUP[p.pos]);
-    if (inFocus && r() < 0.12 * trainingLift(c) * mult * (0.5 + p.work / 100) * (tr.focus === "Balanced" ? 0.6 : 1) && ovr(p) < p.pot) bumpAttrs(p, 1, r);
+    const chance = practiceChance(c, p);
+    if (chance > 0 && r() < chance && ovr(p) < p.pot) bumpAttrs(p, 1, r);
     if (tr.focus === "Conditioning") p.fatigue = 0;
     if (tr.intensity === "Hard" && r() < 0.004 * (0.5 + p.injProne / 60)) {
       const weeks = 1 + Math.floor(r() * 3);
@@ -698,7 +727,7 @@ function nextPlayoffRound(c: Career): string {
     const bowl = games[0];
     const champ = winnerOf(bowl);
     endSeason(c, champ, champ === bowl.home ? bowl.away : bowl.home);
-    return `${teamName(c, champ)} win the Zuno Bowl!`;
+    return `${teamName(c, champ)} win the ${bowlOf(c)}!`;
   }
   c.week++;
   if (round === 19) {
@@ -719,36 +748,33 @@ function nextPlayoffRound(c: Career): string {
   }
   const champs = games.map(winnerOf);
   c.schedule.push({ id: c.year * 1000 + 999, week: 22, home: champs[0], away: champs[1], round: "BOWL", neutral: true });
-  return "The Zuno Bowl";
+  return `The ${bowlOf(c)}`;
 }
 
 // ---------------------------------------------------------------------------
 // Season end, awards, history
 
-function statScore(p: Player, s: StatLine): number {
+export function statScore(p: Player, s: StatLine): number {
   return s.pYds / 25 + s.pTd * 4 - s.pInt * 2 + s.rYds / 10 + s.rTd * 6 + s.recYds / 10 + s.recTd * 6 + s.sck * 5 + s.dInt * 6 + s.tkl * 0.8 + s.ff * 3 + s.pd * 1.5 + s.defTd * 6 + s.fgm * 1.5 + ovr(p) * 0.6;
 }
 
+/** Everybody still in the race for each trophy, best first, by the same sums that hand it out at the end. */
+export function awardRace(c: Career): { MVP: Player[]; OPOY: Player[]; DPOY: Player[]; ROTY: Player[] } {
+  const st = computeStandings(c.teams, c.schedule);
+  const players = Object.values(c.players).filter((p) => p.teamId !== null && c.seasonStats[p.id]);
+  const order = (filter: (p: Player) => boolean, score: (p: Player, s: StatLine) => number = statScore) =>
+    players.filter(filter).map((p) => ({ p, v: score(p, c.seasonStats[p.id]) + pct(st[p.teamId!].w, st[p.teamId!].l, st[p.teamId!].t) * 30 })).sort((a, b) => b.v - a.v).map((x) => x.p);
+  const MVP = order((p) => p.pos === "QB" || p.pos === "RB", (p, s) => statScore(p, s) + (p.pos === "QB" ? passerRating(s) * 0.6 : 0));
+  return {
+    MVP, OPOY: order((p) => ["QB", "RB", "WR", "TE"].includes(p.pos) && p !== MVP[0]),
+    DPOY: order((p) => ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"].includes(p.pos)), ROTY: order((p) => p.yrs === 0),
+  };
+}
 function endSeason(c: Career, champ: number, runnerUp: number) {
   const st = computeStandings(c.teams, c.schedule);
   const players = Object.values(c.players).filter((p) => p.teamId !== null && c.seasonStats[p.id]);
-  const best = (filter: (p: Player) => boolean, score: (p: Player, s: StatLine) => number = statScore) => {
-    let top: Player | null = null;
-    let v = -1e9;
-    for (const p of players) {
-      if (!filter(p)) continue;
-      const winBonus = pct(st[p.teamId!].w, st[p.teamId!].l, st[p.teamId!].t) * 30;
-      const x = score(p, c.seasonStats[p.id]) + winBonus;
-      if (x > v) { v = x; top = p; }
-    }
-    return top;
-  };
-  const offense = (p: Player) => ["QB", "RB", "WR", "TE"].includes(p.pos);
-  const defense = (p: Player) => ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"].includes(p.pos);
-  const mvp = best((p) => p.pos === "QB" || p.pos === "RB", (p, s) => statScore(p, s) + (p.pos === "QB" ? passerRating(s) * 0.6 : 0));
-  const opoy = best((p) => offense(p) && p !== mvp);
-  const dpoy = best(defense);
-  const roty = best((p) => p.yrs === 0);
+  const race = awardRace(c);
+  const [mvp, opoy, dpoy, roty] = [race.MVP[0] ?? null, race.OPOY[0] ?? null, race.DPOY[0] ?? null, race.ROTY[0] ?? null];
   const improvement = (id: number) => {
     const prev = c.history[c.history.length - 1]?.standings.find((x) => x.teamId === id);
     return st[id].w - (prev ? prev.w : 8);
@@ -770,7 +796,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
   const seeds = playoffSeedMap(c);
   const userPlayoff = c.schedule.filter((g) => g.round && (g.home === c.userTeam || g.away === c.userTeam));
   const lastRound = userPlayoff[userPlayoff.length - 1];
-  const finish = champ === c.userTeam ? "Won the Zuno Bowl" : lastRound ? `Lost in the ${{ WC: "Wild Card round", DIV: "Divisional round", CONF: "Conference championship", BOWL: "Zuno Bowl" }[lastRound.round!]}` : seeds[c.userTeam] ? "Playoffs" : "Missed the playoffs";
+  const finish = champ === c.userTeam ? `Won the ${bowlOf(c)}` : lastRound ? `Lost in the ${{ WC: "Wild Card round", DIV: "Divisional round", CONF: "Conference championship", BOWL: bowlOf(c) }[lastRound.round!]}` : seeds[c.userTeam] ? "Playoffs" : "Missed the playoffs";
   c.history.push({
     year: c.year,
     champion: champ,
@@ -787,7 +813,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
     userFinish: finish,
     standings: c.teams.map((t) => ({ teamId: t.id, w: st[t.id].w, l: st[t.id].l, t: st[t.id].t })),
   });
-  if (champ === c.userTeam) c.trophies.push({ year: c.year, title: "Zuno Bowl champions" });
+  if (champ === c.userTeam) c.trophies.push({ year: c.year, title: `${bowlOf(c)} champions` });
   const divWinner = divisionOrder(userTeam(c).conf, userTeam(c).div, c.teams, st, c.schedule, c.seed)[0] === c.userTeam;
   if (divWinner) c.trophies.push({ year: c.year, title: "Division champions" });
   // Franchise records.
@@ -824,7 +850,7 @@ function endSeason(c: Career, champ: number, runnerUp: number) {
 }
 
 function goalAchieved(_c: Career, goal: string, wins: number, _finish: string, champ: boolean, playoffs: boolean): boolean {
-  if (goal.startsWith("Win the Zuno")) return champ;
+  if (/^Win the (Zuno|Super)/.test(goal)) return champ;
   if (goal.startsWith("Make the playoffs")) return playoffs;
   if (goal.startsWith("Finish .500")) return wins >= 9;
   return wins >= 6;

@@ -21,7 +21,7 @@ it("gives every season's tune to every network's own band", () => {
   for (const id of THEME_IDS) {
     const { sting } = getTheme(id);
     const all = NETWORK_IDS.map((n) => arrange(sting, n));
-    expect(new Set(all.map((s) => s.voice)).size, id).toBe(5);
+    expect(new Set(all.map((s) => s.voice)).size, id).toBe(10);
     for (const s of all) for (const [n, at, len] of s.notes) {
       const f = s.root * 2 ** (n / 12);
       expect(f, `${id} ${s.voice}`).toBeGreaterThan(40);

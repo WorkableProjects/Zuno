@@ -11,15 +11,28 @@ import { AbilityMarks } from "../../field3d/abilityMarks";
 import { BADGES } from "../../gmStars";
 import { wearFor } from "../../field3d/gear3d";
 import { generateLeague } from "../../gmLeague";
+import { logoPicture, logosReady } from "../../gmLogoImage";
+import { NFL_CLUBS } from "../../nfl/clubs";
+import { NFL_SETS } from "../../nfl/uniforms";
 import { PART_COUNT, scaleOf } from "../../sim/physics/body";
 
 const TEAMS = generateLeague(1).teams;
 const MEN = [[70, 178, 21], [71, 195, 24], [70, 225, 28], [75, 220, 9], [77, 250, 88], [74, 245, 54], [76, 275, 95], [78, 315, 74], [76, 345, 99]] as const;
 export async function wardrobe(root: Root, q: URLSearchParams) {
   const [model] = await loadModels();
+  (window as never as { __tris: unknown }).__tris = async () => { const { suitFor } = await import("../../field3d/playerView"); return [false, true].map((f) => suitFor(model, f).geo.getAttribute("position").count / 3); };
+  (window as never as { __zones: unknown }).__zones = async () => {
+    const { suitFor } = await import("../../field3d/playerView");
+    const s = suitFor(model), p = s.geo.getAttribute("rest"), out: Record<string, number[]> = {};
+    for (let v = 0; v < p.count; v++) { const z = s.zones[v], x = Math.abs(p.getX(v)), y = p.getY(v), arm = z > 1.5 && z < 7.5, k = `${z}:${(arm ? Math.round(x * 25) / 25 : Math.round(y * 20) / 20).toFixed(2)}`; const b = (out[k] ??= [9, -9, 9, -9, 0]); b[0] = Math.min(b[0], arm ? y : x); b[1] = Math.max(b[1], arm ? y : x); b[2] = Math.min(b[2], p.getZ(v)); b[3] = Math.max(b[3], p.getZ(v)); b[4]++; }
+    return Object.fromEntries(Object.entries(out).map(([k, b]) => [k, b.map((n) => +n.toFixed(3)).join(" ")]));
+  };
   const bodies = q.get("wardrobe") === "bodies";
   const away = q.get("wardrobe") === "away";
-  const from = Number(q.get("from") ?? 0), n = bodies ? MEN.length : Number(q.get("n") ?? 8), turn = Number(q.get("turn") ?? 0.5);
+  // ?wardrobe&nfl=KC.0,KC.1,SEA.3 : real clubs, set by set.
+  const real = q.get("nfl")?.split(",").map((x) => { const [abbr, set] = x.split("."), k = NFL_CLUBS.find((t) => t.abbr === abbr)!; return { ...TEAMS[0], ...k, nfl: true, wear: Number(set), logo: { ...TEAMS[0].logo, image: { data: `nfl/${abbr}.webp` } } }; });
+  if (real) { real.forEach((t) => { logoPicture(t.logo.image); const m = NFL_SETS[t.abbr][t.wear]?.crest; if (m) logoPicture({ data: `nfl/${m}.webp` }); }); await logosReady(); }
+  const from = Number(q.get("from") ?? 0), n = real ? real.length : bodies ? MEN.length : Number(q.get("n") ?? 8), turn = Number(q.get("turn") ?? 0.5);
   function Row() {
     const ref = useRef<HTMLCanvasElement>(null);
     useEffect(() => {
@@ -37,9 +50,9 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
       scene.add(rings.group);
       for (let i = 0; i < n; i++) {
         const [heightIn, weightLb, num] = bodies ? MEN[i] : [74, 218, 10 + ((from + i) * 7) % 80];
-        const team = TEAMS[bodies ? 3 : (from + i) % 32];
+        const team = real ? real[i] : TEAMS[bodies ? 3 : (from + i) % 32];
         const info = { team: 0 as const, num, heightIn, weightLb };
-        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}`, { ...wearFor(info), name: team.name });
+        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}${real ? team.wear : ""}`, { ...wearFor(info), name: team.name }, q.has("fine"));
         const d = new Float32Array(PART_COUNT * 7 + 7);
         writePose(d, { x: 0, z: 0, yaw: 0, pose: "stand", t: 1 }, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }));
         d.set([6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
@@ -53,6 +66,7 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
         const cam = new THREE.PerspectiveCamera(26, w / innerHeight, 0.1, 30);
         cam.position.set(Math.cos(turn) * (bodies ? 6 : 4.9), bodies ? 2.6 : 1.15, Math.sin(turn) * (bodies ? 6 : 4.9));
         cam.lookAt(0, bodies ? 1.15 : 0.98, 0);
+        if (q.has("zoom")) { const [y, far] = q.get("zoom")!.split(":").map(Number); cam.position.set(Math.cos(turn) * far, y + far * 0.1, Math.sin(turn) * far); cam.lookAt(0, y, 0); }
         if (i === 0) r.autoClear = false;
         r.setScissorTest(true);
         r.setViewport(i * w, 0, w, innerHeight);

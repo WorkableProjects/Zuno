@@ -1,14 +1,17 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
+import { SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
-import { clamp, FIELD, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
+import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
 import { Contacts, Finish, standsAt, sunWalls } from "./finish";
+import type { Sun } from "../gmSun";
+import { partOf } from "../gmSun";
 import { Stadium, SUN } from "./stadium";
 import { Marks, type Mark, type Where } from "./marks";
 import { Turf, type Situation } from "./turf";
 import { YARD } from "../sim/physics/units";
 import { Atmosphere } from "./atmosphere";
-import { airFor, Falling, weatherFor, type Weather } from "./weather";
+import { airFor, Falling, weatherFor, type Weather, softOf } from "./weather";
 
 export interface StageOptions {
   home: StadiumTeam;
@@ -90,6 +93,7 @@ export class FieldStage {
   private env: THREE.WebGLRenderTarget | null = null;
   private o: StageOptions;
   private weather: Weather;
+  private readonly at = new THREE.Vector3();
   private time: TimeOfDay;
   private seen: ResizeObserver;
   private lost = false;
@@ -170,7 +174,25 @@ export class FieldStage {
     this.weather = this.stadium.dome ? weatherFor("clear", 1, true) : w;
     this.light();
   }
+  /** The real sun, when somebody keeps the time. Left out, there is one fixed sun for day and one for dusk. */
+  private sky: Sun | null = null;
+  /** Moves the sun. Small steps cost nothing until they add up to something you can see. */
+  setSun(sun: Sun) {
+    const was = this.sky;
+    if (was && Math.abs(was.up - sun.up) + Math.abs(was.dir[0] - sun.dir[0]) * 40 < 0.3) return;
+    this.sky = sun;
+    this.time = partOf(sun);
+    this.light();
+  }
+  private get mixed(): readonly [number, number, number] {
+    return this.sky?.mix ?? ({ day: [1, 0, 0], dusk: [0, 1, 0], night: [0, 0, 1] } as const)[this.time];
+  }
+  /** Where the strongest light comes from: the sun while it clears the stands, the floodlights after that. */
+  private get from(): V3 {
+    return this.sky ? (this.sky.up > 5 ? this.sky.dir : SUN.night) : SUN[this.time];
+  }
   setTime(t: TimeOfDay) {
+    this.sky = null;
     this.time = t;
     this.light();
   }
@@ -194,6 +216,10 @@ export class FieldStage {
     this.marks.set(list, where);
   }
   /** Lets the weather act on the men: breath, spray and tracks in the snow. */
+  /** The look of a replay, eased in and out. */
+  cinema(on: boolean, dt: number) {
+    this.finish.film += ((on ? 1 : 0) - this.finish.film) * Math.min(1, dt * 5);
+  }
   live(where: Where, count: number, dt: number) {
     this.contacts.set(where, count);
     this.atmosphere.people(where, count, dt, (x, z, k) => this.turf.track(x, z, k));
@@ -221,18 +247,23 @@ export class FieldStage {
     const dome = this.stadium.dome;
     const w = this.weather;
     const t = this.time;
-    const soft = dome ? 0 : w.sky === "clear" || w.sky === "wind" ? 0 : w.sky === "cloudy" ? 0.7 : 0.85;
-    const air = airFor(t, w, dome);
+    const soft = dome ? 0 : softOf(w);
+    const m = this.mixed;
+    /** One number, or one colour, for the light there is now. */
+    const num = (day: number, dusk: number, night: number) => day * m[0] + dusk * m[1] + night * m[2];
+    const col = (day: string, dusk: string, night: string) => { const c = new THREE.Color(0, 0, 0); [day, dusk, night].forEach((h, k) => { const x = new THREE.Color(h); c.r += x.r * m[k]; c.g += x.g * m[k]; c.b += x.b * m[k]; }); return c; };
+    const air = airFor(t, w, dome, m);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.copy(air.fog);
     fog.near = air.near;
     fog.far = air.far;
     this.scene.background = null;
     this.renderer.setClearColor(air.fog);
-    const set = (l: THREE.DirectionalLight, c: string, k: number) => {
+    const set = (l: THREE.DirectionalLight, c: string | THREE.Color, k: number) => {
       l.color.set(c);
       l.intensity = k;
     };
+    const up = this.sky?.up ?? (t === "day" ? 51 : t === "dusk" ? 25 : -20), sunny = !dome && up > 5;
     if (dome) {
       this.hemi.color.set("#E8EEF4");
       this.hemi.groundColor.set("#A7AEAC");
@@ -240,56 +271,51 @@ export class FieldStage {
       set(this.key, "#FFFFFF", 2.5);
       set(this.fill, "#E9F0FF", 1.1);
       set(this.rimLight, "#F4F7FF", 0.9);
-    } else if (t === "day") {
-      this.hemi.color.set(soft ? "#D5DDE2" : "#BBD6EF");
-      this.hemi.groundColor.set("#878A76");
-      this.hemi.intensity = 1.35 + soft * 1.5;
-      set(this.key, "#FFEBC4", 5.6 * (1 - soft * 0.78));
-      set(this.fill, "#CFE2F5", 0.35);
-      set(this.rimLight, "#FFFFFF", 0.5);
-    } else if (t === "dusk") {
-      this.hemi.color.set("#8E9BC4");
-      this.hemi.groundColor.set("#6E5E4C");
-      this.hemi.intensity = 1.25;
-      set(this.key, "#FFB676", 4.1 * (1 - soft * 0.6));
-      set(this.fill, "#C8D8FF", 1.2);
-      set(this.rimLight, "#E6EEFF", 0.9);
     } else {
-      this.hemi.color.set("#93A6C8");
-      this.hemi.groundColor.set("#34463A");
-      this.hemi.intensity = 0.7;
-      set(this.key, "#F8FAFF", 2.5);
-      set(this.fill, "#DCE7FF", 1.05);
-      set(this.rimLight, "#E9F0FF", 1.7);
+      this.hemi.color.copy(col("#BBD6EF", "#8E9BC4", "#93A6C8")).lerp(new THREE.Color("#D5DDE2"), soft * m[0]);
+      this.hemi.groundColor.copy(col("#878A76", "#6E5E4C", "#34463A"));
+      this.hemi.intensity = num(1.35 + soft * 1.5, 1.25, 0.7);
+      if (sunny) {
+        // White overhead, gold in the late afternoon, copper just above the stands.
+        const warm = clamp((up - 5) / 40, 0, 1), sun = new THREE.Color("#FF9A55").lerp(new THREE.Color("#FFC98A"), clamp(warm * 2.6, 0, 1)).lerp(new THREE.Color("#FFF1D6"), clamp((warm - 0.3) * 1.6, 0, 1));
+        set(this.key, sun, mix(2.7, 5.7, clamp((up - 5) / 26, 0, 1)) * (1 - soft * 0.8));
+      } else set(this.key, "#F8FAFF", num(2.2, 2.3, 2.5));
+      set(this.fill, col("#CFE2F5", "#C8D8FF", "#DCE7FF"), num(0.35, 1.2, 1.05));
+      set(this.rimLight, col("#FFFFFF", "#E6EEFF", "#E9F0FF"), num(0.5, 0.9, 1.7));
     }
-    // The stands shade the field while the sun is out, longer as it goes down.
+    // The stands shade the field while the sun is out, longer as it goes down, from whichever side it is on.
     if (this.walls) this.remove(this.walls);
     this.walls = null;
     this.turf.setStands(null);
-    if (!dome && t !== "night" && soft < 0.5) {
-      const high = (t === "day" ? 47 : 27) + ((this.o.seed ?? this.o.home.id ?? 0) % 5) * 2;
-      this.scene.add((this.walls = sunWalls(FIELD.long, FIELD.wide, high)));
+    if (sunny && soft < 0.45) {
+      const d = this.from, high = (this.sky ? clamp(this.stadium.rim * 0.92, 18, 46) : (t === "day" ? 47 : 27) + ((this.o.seed ?? this.o.home.id ?? 0) % 5) * 2);
+      const [sx, sz] = [d[0] >= 0 ? 1 : -1, d[2] >= 0 ? 1 : -1];
+      this.scene.add((this.walls = sunWalls(FIELD.long, FIELD.wide, high, sx, sz)));
       const w = standsAt(FIELD.long, FIELD.wide, high);
-      this.turf.setStands(SUN[t], w.z, w.high, w.x, w.tall);
+      const off = (v: number, s: number) => s * Math.max(0.02, Math.abs(v));
+      this.turf.setStands([off(d[0], sx), d[1], off(d[2], sz)], sz > 0 ? w.z : -13, w.high, sx > 0 ? w.x : -14, w.tall);
     }
     const { grade } = this.finish;
-    const under = !dome && t !== "night" && soft < 0.5;
-    grade.glow = dome ? 0.45 : { day: 0.3, dusk: 0.6, night: 0.7 }[t];
-    grade.contrast = soft ? 0.1 : { day: 0.24, dusk: 0.22, night: 0.2 }[t];
-    grade.vibrance = soft ? 0.05 : 0.16;
-    grade.corners = t === "night" || dome ? 0.36 : 0.24;
-    grade.low.setRGB(...(dome ? [0, 0.002, 0.008] : { day: [0.002, 0.004, 0.012], dusk: [0.016, 0.004, 0.02], night: [0, 0.004, 0.02] }[t]) as [number, number, number], THREE.LinearSRGBColorSpace);
-    grade.high.setRGB(...(dome ? [0.004, 0.004, 0] : { day: [0.02, 0.012, -0.008], dusk: [0.045, 0.016, -0.02], night: [0.002, 0.006, 0.012] }[t]) as [number, number, number], THREE.LinearSRGBColorSpace);
+    const under = sunny && soft < 0.45;
+    grade.glow = dome ? 0.45 : num(0.3, 0.6, 0.7);
+    grade.contrast = dome ? 0.2 : mix(num(0.24, 0.22, 0.2), 0.1, clamp(soft * 1.5, 0, 1));
+    grade.vibrance = mix(0.16, 0.05, clamp(soft * 1.5, 0, 1));
+    grade.corners = dome ? 0.36 : num(0.24, 0.26, 0.36);
+    grade.low.setRGB(...(dome ? [0, 0.002, 0.008] : [num(0.002, 0.016, 0), 0.004, num(0.012, 0.02, 0.02)]) as [number, number, number], THREE.LinearSRGBColorSpace);
+    grade.high.setRGB(...(dome ? [0.004, 0.004, 0] : [num(0.02, 0.045, 0.002), num(0.012, 0.016, 0.006), num(-0.008, -0.02, 0.012)]) as [number, number, number], THREE.LinearSRGBColorSpace);
     this.key.shadow.intensity = under ? 0.86 : 0.8;
     // Banks of lights on the other sides of the ground.
     this.fill.position.set(-0.62, 0.62, 0.5).multiplyScalar(100);
     this.rimLight.position.set(-0.3, 0.6, -0.78).multiplyScalar(100);
-    this.renderer.toneMappingExposure = dome ? 1.04 : { day: 1.08, dusk: 1.14, night: 1.08 }[t];
-    this.stadium.set(t, w);
+    this.renderer.toneMappingExposure = dome ? 1.04 : num(1.08, 1.14, 1.08);
+    this.stadium.set(t, w, this.sky ?? undefined);
     this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
     this.falling.set(w, t);
+    SOAKED.value.set(w.sky === "rain" ? clamp(w.wet, 0, 1) : 0, w.sky === "snow" ? clamp(w.fall * 0.7 + w.snow * 0.3, 0, 0.9) : 0, w.sky === "rain" ? w.fall : 0, SOAKED.value.w);
+    this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
+    this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);
-    this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6), w.wind);
+    this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6) * (sunny ? 1 : 0.15), w.wind);
     this.lit = this.hemi.intensity;
     this.reflect();
   }
@@ -298,7 +324,7 @@ export class FieldStage {
   private reflect() {
     const s = new THREE.Scene();
     const dome = this.stadium.dome;
-    const air = airFor(this.time, this.weather, dome);
+    const air = airFor(this.time, this.weather, dome, this.mixed);
     const mats: THREE.MeshBasicMaterial[] = [];
     const geos: THREE.BufferGeometry[] = [];
     const add = (geo: THREE.BufferGeometry, c: THREE.Color, side: THREE.Side = THREE.FrontSide) => {
@@ -319,7 +345,7 @@ export class FieldStage {
       m.lookAt(0, 0, 0);
     } else {
       const m = add(new THREE.SphereGeometry(3, 12, 8), new THREE.Color(40, 36, 28));
-      m.position.set(...SUN.day).multiplyScalar(44);
+      m.position.set(...this.from).multiplyScalar(44);
     }
     const make = new THREE.PMREMGenerator(this.renderer);
     const next = make.fromScene(s, 0.02);
@@ -405,6 +431,8 @@ export class FieldStage {
     this.hemi.intensity = this.lit + bolt * 2.2;
     this.stadium.flash(bolt);
     this.marks.update(dt, this.situation?.dir ?? 1);
+    SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
+    this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
     this.falling.update(dt, cam, this.renderer.domElement.height);
     this.shadows(cam);
     const { finish } = STEPS[this.pace.step];
@@ -428,7 +456,7 @@ export class FieldStage {
     const cell = (half * 2) / this.key.shadow.mapSize.x * 8;
     const sx = Math.round(x / cell) * cell;
     const sz = Math.round(z / cell) * cell;
-    const s = SUN[this.time];
+    const s = this.from;
     this.key.target.position.set(sx, 0, sz);
     this.key.position.set(sx + s[0] * 80, s[1] * 80, sz + s[2] * 80);
   }

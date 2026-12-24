@@ -1,16 +1,19 @@
 /** League: standings, bracket, scores, leaders, awards, seasons, the Hall and the record book. */
+import { BIG_GAME, BOWL } from "../gmWords";
 import { useMemo, useState } from "react";
 import { Eye } from "lucide-react";
-import { leaders, playoffField, playoffSeedMap } from "../gmCareer";
+import { awardRace, leaders, playoffField, playoffSeedMap } from "../gmCareer";
 import { computeStandings, CONF_NAMES, DIV_NAMES, divisionOrder, playoffSeeds, recordText } from "../gmLeague";
+import { fullName, ovr } from "../gmPlayers";
 import type { Player, StatLine } from "../gmTypes";
 import { Score } from "./Gameday";
-import { Btn, Choice, Club, Empty, Mark, PlayerName, Portrait, Scroller, Slab, Title, useClimb, useDeal, useOpenPlayer, useShell } from "./parts";
+import { Btn, Choice, Club, Empty, Mark, PlayerName, Portrait, Rating, Scroller, Slab, Title, useClimb, useDeal, useOpenPlayer, useShell } from "./parts";
 import { playoffsSet } from "./nav";
 import { PlayoffBracket } from "./Playoffs";
 import { plural, roundLabel, table } from "./selectors";
 import { Trophy } from "./Scenes";
 import { teamVars } from "./theme";
+import { gameLine, inTheHunt } from "./races";
 import { useGm } from "../screens/ui";
 
 const FIELD_NOTE: Record<number, string> = { 4: "Four teams in each conference make it.", 6: "Six teams in each conference make it and the top two seeds rest a week.", 7: "Seven teams in each conference make it and the top seed rests a week." };
@@ -61,7 +64,9 @@ export function Bracket() {
   return (
     <div className="gx-page"><Title>Playoff picture</Title>
       <p className="gx-lead">{c.schedule.some((g) => g.result) ? "If the season ended today, these teams would be in." : "The bracket is set after week 18. For now every team has the same chance."}</p>
-      <div className="gx-two">{[0, 1].map((x) => <Slab key={x} title={CONF_NAMES[x]}><ol className="gx-field7">{seeds[x].map((id, i) => <li key={id} className={id === c.userTeam ? "is-you" : ""}><b className="gx-seed">{i + 1}</b><Club team={c.teams[id]} full size={34} /><span>{recordText(st[id])}{i < (field === 7 ? 1 : field === 6 ? 2 : 0) ? ", rests a week" : ""}</span></li>)}</ol></Slab>)}</div></div>
+      <div className="gx-two">{[0, 1].map((x) => <Slab key={x} title={CONF_NAMES[x]}><ol className="gx-field7">{seeds[x].map((id, i) => <li key={id} className={id === c.userTeam ? "is-you" : ""}><b className="gx-seed">{i + 1}</b><Club team={c.teams[id]} full size={34} /><span>{recordText(st[id])}{i < (field === 7 ? 1 : field === 6 ? 2 : 0) ? ", rests a week" : ""}</span></li>)}</ol></Slab>)}</div>
+      {c.schedule.some((g) => g.result) && <div className="gx-two">{[0, 1].map((x) => <Slab key={x} title="In the hunt"><ol className="gx-hunt">{inTheHunt(c, x, field).slice(0, 6).map((h) => <li key={h.id} className={`${h.id === c.userTeam ? "is-you" : ""}${h.out ? " is-out" : ""}`}><Club team={c.teams[h.id]} full /><span>{h.record}</span><b>{h.out ? "Out" : h.behind === 0 ? "Level, loses the tiebreak" : `${h.behind % 1 ? h.behind.toFixed(1) : h.behind} back`}</b></li>)}</ol></Slab>)}</div>}
+    </div>
   );
 }
 
@@ -114,6 +119,27 @@ export function Leaders() {
 
 // ---------------------------------------------------------------------------
 
+const RACE = [["MVP", "Most valuable player"], ["OPOY", "Offensive player"], ["DPOY", "Defensive player"], ["ROTY", "Rookie"]] as const;
+/** The chase for every trophy as it stands: the leader, and who can still catch him. */
+function AwardRace() {
+  const { c } = useGm();
+  const open = useOpenPlayer();
+  const race = useMemo(() => awardRace(c), [c, c.week, c.schedule]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!race.MVP.length) return <div className="gx-allclear"><Trophy size={190} /><Empty>Awards are handed out when a season ends. The races open after week 1: what a player does counts, and so does winning.</Empty></div>;
+  return (
+    <div className="gx-race">{RACE.map(([k, name]) => {
+      const [top, ...rest] = race[k].slice(0, 5);
+      if (!top) return null;
+      return (
+        <section key={k} style={top.teamId !== null ? teamVars(c.teams[top.teamId]) : undefined} className={k === "MVP" ? "is-mvp" : ""}>
+          <h2>{name}{k === "MVP" ? "" : " of the Year"}</h2>
+          <button type="button" className="gx-race-top" onClick={(e) => open(top.id, e.currentTarget.querySelector(".gx-face"))}><Portrait player={top} size={k === "MVP" ? 230 : 150} /><span><i>Leads the race</i><b>{fullName(top)}</b><em>{top.pos}, {c.teams[top.teamId!].name}</em><u>{gameLine(top, c.seasonStats[top.id])}</u></span></button>
+          <ol start={2}>{rest.map((p, i) => <li key={p.id}><i>{i + 2}</i><PlayerName p={p} /><span>{c.teams[p.teamId!].abbr}</span><em>{gameLine(p, c.seasonStats[p.id]).split(", ").slice(0, 2).join(", ")}</em></li>)}</ol>
+        </section>);
+    })}</div>
+  );
+}
+
 const AWARD: Record<string, string> = { MVP: "MVP", OPOY: "Offensive player", DPOY: "Defensive player", ROTY: "Rookie", COY: "Coach", AllPro: "All-Pro team" };
 export function Awards() {
   const { c } = useGm();
@@ -121,11 +147,13 @@ export function Awards() {
   const seasons = c.history.slice().reverse();
   const [year, setYear] = useState(seasons[0]?.year ?? 0);
   const keys = Object.keys(AWARD).filter((k) => f === "all" || f === k);
-  if (!seasons.length) return <div className="gx-page"><Title>Awards</Title><div className="gx-allclear"><Trophy size={190} /><Empty>Awards are handed out when a season ends.</Empty></div></div>;
+  const racing = (c.phase === "regular" || c.phase === "playoffs") && c.schedule.some((g) => g.result);
+  if (!seasons.length) return <div className="gx-page"><Title>Awards</Title><AwardRace /></div>;
   const s = seasons.find((x) => x.year === year) ?? seasons[0];
   return (
     <div className="gx-page">
       <Title>Awards</Title>
+      {racing && <><h2 className="gx-h2">{c.year}, the race so far</h2><AwardRace /><h2 className="gx-h2">Past winners</h2></>}
       <div className="gx-tools"><label className="gx-field"><span>Season</span><select value={s.year} onChange={(e) => setYear(Number(e.target.value))}>{seasons.map((x) => <option key={x.year}>{x.year}</option>)}</select></label><Choice small label="Award filter" value={f} options={[["all", "All"], ...Object.entries(AWARD)] as Array<[string, string]>} onChange={setF} /></div>
       <div className="gx-awards">{keys.filter((k) => k !== "AllPro").map((k) => {
         const a = s.awards[k], p = a?.playerId != null ? c.players[a.playerId] : undefined, t = a?.teamId != null ? c.teams[a.teamId] : undefined;
@@ -136,17 +164,33 @@ export function Awards() {
   );
 }
 
+/** The first chapter, while it is still being written. */
+function SoFar() {
+  const { c } = useGm();
+  const { openGame } = useShell();
+  const games = c.schedule.filter((g) => g.home === c.userTeam || g.away === c.userTeam).sort((a, b) => a.week - b.week);
+  if (!games.length) return <Empty>Finish a season to start the history.</Empty>;
+  return (
+    <Slab title={`${c.year}, so far`} aside={<b>{recordText(computeStandings(c.teams, c.schedule)[c.userTeam])}</b>}>
+      <ol className="gx-sofar">{games.map((g) => {
+        const home = g.home === c.userTeam, opp = c.teams[home ? g.away : g.home], s = g.result ? (home ? g.result.score : [g.result.score[1], g.result.score[0]]) : null, r = s ? (s[0] > s[1] ? "W" : s[0] < s[1] ? "L" : "T") : null;
+        return <li key={g.id} className={r ? `is-${r}` : g.week === c.week ? "is-next" : ""}><button type="button" disabled={!g.result} onClick={() => openGame(g)}><i>{roundLabel(g)}</i><Mark team={opp} size={46} /><b>{s ? `${r} ${s[0]}-${s[1]}` : g.week === c.week ? "Up next" : home ? "Home" : "Away"}</b><span>{home ? "" : "at "}{opp.name}</span></button></li>;
+      })}</ol>
+      <p className="gx-dim">When the season is over it becomes the first line in your history.</p>
+    </Slab>
+  );
+}
 export function Seasons() {
   const { c, go } = useGm();
   return (
     <div className="gx-page">
       <Title>Seasons and trophies</Title>
-      <Slab title="Trophy room">{c.trophies.length ? <ul className="gx-cabinet">{c.trophies.map((t, i) => <li key={i} className={/Zuno Bowl/.test(t.title) ? "is-title" : ""}><Trophy size={/Zuno Bowl/.test(t.title) ? 130 : 96} /><b>{t.year}</b><span>{t.title}</span></li>)}</ul> : <Empty>No trophies yet. Division titles and Zuno Bowls land here.</Empty>}</Slab>
+      <Slab title="Trophy room">{c.trophies.length ? <ul className="gx-cabinet">{c.trophies.map((t, i) => <li key={i} className={BIG_GAME.test(t.title) ? "is-title" : ""}><Trophy size={BIG_GAME.test(t.title) ? 130 : 96} /><b>{t.year}</b><span>{t.title}</span></li>)}</ul> : <Empty>No trophies yet. Division titles and {BOWL}s land here.</Empty>}</Slab>
       {c.history.length ? (
         <Scroller label="Past seasons"><table className="gx-table"><thead><tr><th>Year</th><th>Your record</th><th>Finish</th><th>Champion</th><th>MVP</th><th>Coach of the Year</th><th><span className="sr-only">Recap</span></th></tr></thead><tbody>
           {c.history.slice().reverse().map((h) => <tr key={h.year}><td>{h.year}</td><td>{recordText({ w: h.userRecord[0], l: h.userRecord[1], t: h.userRecord[2] })}</td><td>{h.userFinish}</td><td>{h.champion !== null ? <Club team={c.teams[h.champion]} full /> : ""}</td><td>{h.awards.MVP?.name ?? ""}</td><td>{h.awards.COY?.name ?? ""}</td><td className="is-act"><Btn small onClick={() => go(`recap:${h.year}`)} aria-label={`${h.year} season recap`}>Recap</Btn></td></tr>)}
         </tbody></table></Scroller>
-      ) : <Empty>Finish a season to start the history.</Empty>}
+      ) : <SoFar />}
     </div>
   );
 }
@@ -164,11 +208,13 @@ export function careerTotals(p: Player): StatLine {
 
 export function HallOfFame() {
   const { c } = useGm();
+  const watch = useMemo(() => Object.values(c.players).filter((p) => !p.retired && p.teamId !== null && !["K", "P", "LS"].includes(p.pos) && p.yrs >= 5).sort((a, b) => ovr(b) + b.awards.length * 4 + b.yrs * 0.8 - (ovr(a) + a.awards.length * 4 + a.yrs * 0.8)).slice(0, 10), [c]);
   const list = c.hallOfFame.slice().sort((a, b) => b.year - a.year);
   return (
     <div className="gx-page">
       <Title note={<span>{plural(list.length, "member")}</span>}>Hall of Fame</Title>
-      {!list.length && <div className="gx-allclear"><Trophy size={190} /><Empty>Great careers end here. Players are inducted five years after they retire.</Empty></div>}
+      {!list.length && <p className="gx-lead">Great careers end here, five years after a player retires. Nobody is in yet. These are the ones building a case.</p>}
+      <div className="gx-two gx-watch">{!list.length && watch.map((p) => <article key={p.id} style={p.teamId !== null ? teamVars(c.teams[p.teamId]) : undefined}><Portrait player={p} size={92} plate /><div><PlayerName p={p} /><span>{p.pos}, age {p.age}, {p.teamId !== null ? c.teams[p.teamId].name : "free agent"}</span><i>{p.yrs > 0 ? `${plural(p.yrs, "season")} in the league` : "Rookie"}{p.awards.length ? `, ${plural(p.awards.length, "honor")}` : ""}</i></div><Rating p={p} /></article>)}</div>
       <div className="gx-hall">{list.map((h) => {
         const p = c.players[h.playerId], tot = p ? careerTotals(p) : null;
         return <article key={h.playerId}>{p ? <Portrait player={p} size={150} /> : <Trophy size={110} />}<div><h2>{p ? <PlayerName p={p} /> : h.name}</h2><span className="gx-dim">{h.pos}, class of {h.year}{p ? `, ${plural(p.career.length, "season")}` : ""}</span>{tot && <dl>{CAREER_COLS[careerGroup(h.pos)].map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{tot[k] ?? 0}</dd></div>)}</dl>}{p && p.awards.length > 0 && <p>{p.awards.slice(0, 5).join(", ")}{p.awards.length > 5 ? ` and ${p.awards.length - 5} more` : ""}</p>}{!p && <p className="gx-dim">Career details are no longer on file.</p>}</div></article>;
@@ -185,13 +231,16 @@ export function Records() {
     const all = Object.values(c.players).filter((p) => p.career.length).map((p) => ({ p, t: careerTotals(p) }));
     return CAREER_RECORDS.map(([k, label]) => { let top: { p: Player; v: number } | null = null; for (const x of all) { const v = x.t[k] ?? 0; if (v > 0 && (!top || v > top.v)) top = { p: x.p, v }; } return top ? { label, ...top } : null; }).filter((x): x is NonNullable<typeof x> => !!x);
   }, [c, c.history.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const games = c.schedule.filter((g) => g.result && !g.round && (g.home === c.userTeam || g.away === c.userTeam)).length, all = c.schedule.filter((g) => !g.round && (g.home === c.userTeam || g.away === c.userTeam)).length;
+  const marks = STATS.flatMap(([k, label]) => { const [top] = leaders(c, k, 1, c.userTeam); return top && top.v > 0 && games ? [{ label, p: top.p, v: top.v, pace: Math.round((top.v / games) * all) }] : []; });
+  const league = STATS.flatMap(([k, label]) => { const [top] = leaders(c, k, 1); return top && top.v > 0 ? [{ label, p: top.p, v: top.v }] : []; });
   const row = (label: string, v: number, who: React.ReactNode, sub: string) => <li key={label}><strong>{v}</strong><span><b>{label}</b>{who}<i>{sub}</i></span></li>;
   return (
     <div className="gx-page">
       <Title>Records</Title>
       <div className="gx-two">
-        <Slab title="Your club, single season">{season.length ? <ul className="gx-records">{season.map(([k, r]) => row(k.replace(/ \(season\)$/, "").replace("TDs", "touchdowns"), r.value, c.players[r.playerId] ? <PlayerName p={c.players[r.playerId]} /> : r.name, `${r.year}`))}</ul> : <Empty>Records are set at the end of each season.</Empty>}</Slab>
-        <Slab title="Career leaders, whole league">{career.length ? <ul className="gx-records">{career.map((x) => row(x.label, x.v, <PlayerName p={x.p} />, `${x.p.pos}${x.p.retired ? ", retired" : ""}`))}</ul> : <Empty>Career totals appear after the first season.</Empty>}</Slab>
+        <Slab title="Your club, single season">{season.length ? <ul className="gx-records">{season.map(([k, r]) => row(k.replace(/ \(season\)$/, "").replace("TDs", "touchdowns"), r.value, c.players[r.playerId] ? <PlayerName p={c.players[r.playerId]} /> : r.name, `${r.year}`))}</ul> : <><p className="gx-dim">The first marks go in the book when this season ends. This is what they would be.</p><ul className="gx-records">{marks.map((m) => row(m.label, m.v, <PlayerName p={m.p} />, `On pace for ${m.pace}`))}</ul>{!marks.length && <Empty>Nothing to write down before week 1.</Empty>}</>}</Slab>
+        <Slab title="Career leaders, whole league">{career.length ? <ul className="gx-records">{career.map((x) => row(x.label, x.v, <PlayerName p={x.p} />, `${x.p.pos}${x.p.retired ? ", retired" : ""}`))}</ul> : <><p className="gx-dim">Career totals start with the end of this season. For now, the best in the league this year.</p><ul className="gx-records">{league.map((x) => row(x.label, x.v, <PlayerName p={x.p} />, `${x.p.pos}, ${x.p.teamId !== null ? c.teams[x.p.teamId].name : "free agent"}`))}</ul></>}</Slab>
       </div>
     </div>
   );

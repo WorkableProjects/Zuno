@@ -10,6 +10,7 @@ import type { TimeOfDay, Quality } from "../field3d/look";
 import type { Situation } from "../field3d/turf";
 import type { Weather } from "../field3d/weather";
 import type { News } from "../field3d/sideline";
+import type { UnitCue } from "../field3d/between";
 import type { SceneCue } from "../field3d/scenePlan";
 import type { ShowCue, ShowRound } from "../field3d/ceremonyPlan";
 import { FieldView, type FieldViewProps } from "../FieldView";
@@ -19,6 +20,8 @@ export interface Look3D {
   away: Team;
   weather: Weather;
   time: TimeOfDay;
+  /** Where the sun is now. Left out, the light stays as `time` has it. */
+  sun?: import("../gmSun").Sun;
   camera: FilmCamera;
   preset: Preset;
   quality: Quality | "auto";
@@ -37,6 +40,9 @@ export interface Look3D {
   minutes: number;
   alive?: boolean;
   scene?: SceneCue | null;
+  unit?: UnitCue | null;
+  intro?: boolean;
+  hurry?: boolean;
   tracking?: boolean;
   cheer?: { key: number; level: number };
   news?: News & { key: number };
@@ -81,12 +87,16 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       away={look.away}
       weather={look.weather}
       timeOfDay={look.time}
+      sun={look.sun}
       quality={look.quality}
       speed={flat.speed}
       pace={flat.pace}
       tracking={look.tracking}
       alive={look.alive}
       scene={look.scene}
+      unit={look.unit}
+      intro={look.intro}
+      hurry={look.hurry}
       paused={flat.paused}
       camera={look.camera}
       preset={look.preset}

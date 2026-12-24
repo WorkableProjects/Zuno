@@ -1,3 +1,5 @@
+import { pictureUrl } from "../gmLogoImage";
+import { speak } from "../gmWords";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { crestColors, crestOf } from "../gmCrests";
 import type { Career, LogoSpec, Player, Team } from "../gmTypes";
@@ -10,7 +12,7 @@ export interface GmCtx {
   go: (screen: string) => void;
 }
 export const Ctx = createContext<GmCtx | null>(null);
-export const useGm = () => useContext(Ctx)!;
+export const useGm = () => { const g = useContext(Ctx)!; if (g) speak(g.c.mode); return g; };
 /** Goes up each time the career changes, for work too slow to redo on every render. */
 export const RevCtx = createContext(0);
 
@@ -39,7 +41,7 @@ const SHAPES: Record<LogoSpec["shape"], string> = {
 /** The drawn mark of a default club, as the inside of a 100 x 100 svg. */
 export function CrestArt({ team }: { team: Pick<Team, "colors" | "logo"> & { name?: string } }) {
   const paint = crestColors(team.colors, team.logo);
-  if (team.logo.image) return <image href={team.logo.image.data} x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid meet" />;
+  if (team.logo.image) return <image href={pictureUrl(team.logo.image)} x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid meet" />;
   return <>{crestOf(team)?.steps.map((s, i) => <path key={i} d={s.d} fill={paint[s.fill]} {...(s.line && { stroke: paint[s.line], strokeWidth: s.width, strokeLinejoin: "round", paintOrder: "stroke" })} />)}</>;
 }
 

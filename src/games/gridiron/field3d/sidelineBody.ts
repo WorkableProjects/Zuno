@@ -1,4 +1,5 @@
 /** The bodies on the sidelines: two low-detail shapes with joints, bent in the vertex shader. */
+import { SOAKED, WET_HEAD, wetBody } from "./wet";
 import * as THREE from "three";
 import { Mesher, type Rgb } from "./mesher";
 import type { V3 } from "./look";
@@ -126,11 +127,14 @@ void bend(inout vec3 p, inout vec3 n, vec3 code) {
 export function figureMaterials(): { skin: THREE.MeshStandardMaterial; shadow: THREE.MeshDepthMaterial } {
   const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
   skin.onBeforeCompile = (s) => {
+    s.uniforms.uSoaked = SOAKED;
+    s.fragmentShader = WET_HEAD + s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${wetBody("0.", "0.")}`);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
         attribute vec3 iCol;
         attribute vec2 iCol2;
         ${BEND}
+        varying vec3 vStand;
         vec3 posed;`)
       .replace("#include <color_vertex>", `float w = floor(color.r * 8. + .5);
         float packed = w < .5 ? iCol.x : w < 1.5 ? iCol.y : w < 2.5 ? iCol.z : w < 3.5 ? iCol2.y : iCol2.x;
@@ -139,7 +143,7 @@ export function figureMaterials(): { skin: THREE.MeshStandardMaterial; shadow: T
       .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
         posed = position;
         bend(posed, objectNormal, color);`)
-      .replace("#include <begin_vertex>", "vec3 transformed = posed;");
+      .replace("#include <begin_vertex>", "vec3 transformed = posed; vStand = position + iCol2.xyx * .001;");
   };
   const shadow = new THREE.MeshDepthMaterial();
   shadow.onBeforeCompile = (s) => {

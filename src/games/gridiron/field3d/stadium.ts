@@ -1,15 +1,20 @@
 /** The whole stadium: seats, crowd, posts, lights, screens, sidelines. Every team gets its own from the seed and market. */
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
-import { decksAt, outward, planBowl, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
+import { bigArches, ceilingFrame, ceilingSlice, facade, landmark, lightTowers, roofSlice, type Site } from "./arena";
+import { inkOf, stadiumOf, type StadiumDesign } from "../gmStadium";
+import { decksAt, outward, planFrom, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
 import { Crowd, SEAT } from "./crowd";
+import { Fans } from "./fans";
+import { standsAt } from "./finish";
 import { Sidelines } from "./sideline";
 import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3 } from "./look";
-import { dim, Mesher, tone, type Rgb } from "./mesher";
+import { blend, dim, Mesher, tone, type Rgb } from "./mesher";
 import { canvas, drawCrest, fitText, loadFonts } from "./paint";
 import { Rooms, tunnelCut, type Plate } from "./rooms";
 import { Surroundings } from "./surroundings";
-import { airFor, weatherFor, type Weather } from "./weather";
+import { softOf, airFor, weatherFor, type Weather } from "./weather";
+import type { Sun } from "../gmSun";
 
 export interface StadiumOptions {
   team: StadiumTeam;
@@ -91,10 +96,12 @@ export class Stadium {
   readonly posts = ring();
   readonly rim: number;
   readonly dome: boolean;
+  readonly design: StadiumDesign;
   readonly rooms: Rooms;
   readonly sidelines: Sidelines;
   readonly seed: number;
   private crowd: Crowd;
+  private fans: Fans;
   private around: Surroundings;
   private lamps: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private panes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -119,7 +126,8 @@ export class Stadium {
     const away = o.away ?? team;
     this.seed = o.seed ?? team.id ?? 1;
     this.dome = !!o.dome;
-    this.plan = planBowl(this.seed, team.market ?? "Medium", this.dome);
+    this.design = stadiumOf(team);
+    this.plan = planFrom(this.design, team.market ?? "Medium", this.dome);
     this.rim = Math.max(...this.posts.map((p) => rimAt(this.plan, p)[1]));
     this.group.name = "stadium";
     const lights: Array<[number, number, number, number]> = [];
@@ -144,13 +152,15 @@ export class Stadium {
     this.screen = this.mesh(built.screens, new THREE.MeshBasicMaterial({ map: this.screenArt }), "screens");
 
     this.crowd = new Crowd(this.plan, this.posts, team, away, this.seed);
+    this.fans = new Fans(this.plan, this.posts, team, away, this.seed);
+    this.makeComfort();
     this.sidelines = new Sidelines(team, away, this.seed);
     const low = rowAt(decksAt(this.plan, { ...this.posts[0], end: 0, nx: 0, tunnel: false }).lower, this.plan.lower);
     this.rooms = new Rooms(team, this.posts, { out: low[0] - 3, high: low[1] + 2.3 });
     this.around = new Surroundings(this.seed, this.plan.market);
     this.glow = this.makeGlow(lights);
     this.flags = this.makeFlags();
-    this.group.add(this.crowd.mesh, this.sidelines.group, this.rooms.group, this.around.group, this.glow, this.flags);
+    this.group.add(this.crowd.mesh, this.fans.mesh, this.sidelines.group, this.rooms.group, this.around.group, this.glow, this.flags);
     this.drawScreen();
     this.quality(o.quality ?? "high");
     this.set(o.timeOfDay ?? "night", o.weather ?? weatherFor("clear", this.seed));
@@ -159,6 +169,7 @@ export class Stadium {
       this.ribbonArt.image = this.ribbonCanvas();
       this.ribbonArt.needsUpdate = true;
       if (!this.borrowed) this.drawScreen();
+      this.fans.redraw(team, away, this.seed);
       this.rooms.setNames(this.names);
     });
   }
@@ -191,16 +202,26 @@ export class Stadium {
     const panes = new Mesher();
     const ribbon = new Mesher();
     const screens = new Mesher();
-    const steel = tone({ pale: "#B9BDB9", dark: "#4E5456", brick: "#8A5B48" }[plan.steel]);
+    const { design } = this;
+    const paint = (k: "seatA" | "seatB" | "wall") => tone(inkOf(design[k], team.colors));
+    const steel = tone(inkOf(design.steel, team.colors));
+    const site: Site = { shell, lamps, panes, glows, plan, posts, rim: this.rim, design, colors: team.colors };
     const concrete = tone("#838784");
     const shade = tone("#3A3E40");
     const one = tone(team.colors[0]);
-    const two = tone(team.colors[1]);
-    const seatColor = (i: number, deck: number): Rgb => {
-      if (plan.seats === "one") return one;
-      if (plan.seats === "two") return deck ? two : one;
-      if (plan.seats === "grey") return tone("#59605F");
-      return [one, two, tone("#59605F")][(i + deck) % 3];
+    const [seatA, seatB, pads] = [paint("seatA"), paint("seatB"), paint("wall")];
+    const seatColor = (i: number, deck: number, u: number): Rgb => {
+      const grey = tone("#59605F");
+      switch (plan.seats) {
+        case "one": return seatA;
+        case "two": return deck ? seatB : seatA;
+        case "grey": return grey;
+        case "stripes": return i % 2 ? seatB : seatA;
+        case "checks": return (i + Math.floor(u * 5)) % 2 ? seatB : seatA;
+        case "rings": return Math.floor(u * 5) % 2 ? seatB : seatA;
+        case "fade": return blend(seatA, seatB, u);
+        default: return [seatA, seatB, grey][(i + deck) % 3];
+      }
     };
     const n = posts.length;
     let along = 0;
@@ -217,7 +238,7 @@ export class Stadium {
 
       if (!p.tunnel) {
         // Padded wall with a white rail and a gap between pads.
-        flat(shell, [0, 0], [0, WALL.high], [dim(one, 0.55), dim(one, 0.55), one, one]);
+        flat(shell, [0, 0], [0, WALL.high], [dim(pads, 0.55), dim(pads, 0.55), pads, pads]);
         flat(shell, [0, WALL.high], [0, WALL.high + 0.1], tone("#D9DBD6"));
         flat(shell, [0, WALL.high + 0.1], [0.45, WALL.high + 0.1], concrete);
       } else tunnelCut(shell, p, q, (r) => rowAt(dq.lower, r), concrete, one);
@@ -225,13 +246,12 @@ export class Stadium {
       const surface = (a: Deck, b: Deck, deck: number) => {
         const rows = Math.min(a.rows, b.rows);
         const cut = 5;
-        const col = seatColor(Math.floor(i / 3), deck);
         for (let k = 0; k < cut; k++) {
           const r0 = a.first + ((rows - a.first) * k) / cut;
           const r1 = a.first + ((rows - a.first) * (k + 1)) / cut;
           const under = (r: number) => (deck === 0 && r > rows - 8 && dp.upper ? 0.5 : 1);
-          const c0 = dim(col, under(r0));
-          const c1 = dim(col, under(r1));
+          const c0 = dim(seatColor(Math.floor(i / 3), deck, plan.seats === "fade" ? k / cut : (k + 0.5) / cut), under(r0));
+          const c1 = dim(seatColor(Math.floor(i / 3), deck, plan.seats === "fade" ? (k + 1) / cut : (k + 0.5) / cut), under(r1));
           const [o0, h0] = rowAt(a, r0);
           const [o1, h1] = rowAt(a, r1);
           const far0 = wide / SEAT;
@@ -242,6 +262,10 @@ export class Stadium {
       surface(dp.lower, dq.lower, 0);
       if (dp.club && dq.club) surface(dp.club, dq.club, 1);
       if (dp.upper && dq.upper) surface(dp.upper, dq.upper, 2);
+
+      // Handrails up the stairs, and one along the front of every deck.
+      if (i % 3 === 0) for (const d of [dp.lower, dp.club, dp.upper]) if (d && !p.tunnel) { const at = (r: number): V3 => { const [o, h] = rowAt(d, r), a = outward(p, o, h + 1), b = outward(q, o, h + 1), u = 1 / Math.max(1, wide / SEAT); return [a[0] + (b[0] - a[0]) * u, a[1], a[2] + (b[2] - a[2]) * u]; }; const top = d.rows - 1; if (top > d.first + 4) shell.tube([at(d.first + 1), at((d.first + top) / 2), at(top)], 0.035, tone("#D7DAD6"), 3); }
+      for (const [a, b] of [[dp.upper, dq.upper], [dp.club, dq.club]] as Array<[Deck | null, Deck | null]>) if (a && b) for (const y of [0.55, 0.95]) shell.tube([outward(p, a.out - 0.05, a.high + y), outward(q, b.out - 0.05, b.high + y)], 0.035, tone("#C9CDCB"), 3);
 
       // What is above and behind the last row of each deck.
       const stack = [dp.lower, dp.club && dq.club ? dp.club : null, dp.upper && dq.upper ? dp.upper : null].filter((d): d is Deck => !!d);
@@ -279,8 +303,8 @@ export class Stadium {
         // Back wall, its coping, and the outside of the building.
         flat(shell, [o, h], [o, h + 1.5], concrete);
         flat(shell, [o, h + 1.5], [o + 0.8, h + 1.5], tone("#C6C9C5"));
-        const rib = i % 2 ? 1 : 0.86;
-        flat(shell, [o + 0.8, h + 1.5], [o + 2.2, 0], [dim(steel, rib), dim(steel, rib), dim(steel, rib * 0.4), dim(steel, rib * 0.4)]);
+        const [o2, h2] = rowAt(twin[k], rows);
+        facade(site, i, p, q, o, h, o2, h2);
       });
       // Close the side of a deck where the next piece has none.
       for (const [a, b, who] of [[dp.upper, dq.upper, p], [dq.upper, dp.upper, q], [dp.club, dq.club, p], [dq.club, dp.club, q]] as Array<[Deck | null, Deck | null, Post]>) {
@@ -317,103 +341,55 @@ export class Stadium {
           if (k === 0 && i % 2 === 0) glows.push([at[0], at[1], at[2], 5]);
         }
       }
-      if (plan.shape === "dome") this.domePiece(shell, lamps, panes, glows, i, p, q);
+      if (plan.shape === "dome") ceilingSlice(site, i, p, q);
+      else if (!plan.canopy) roofSlice(site, i, p, q);
     }
 
-    // ---------- Towers ----------
-    if (!plan.canopy && plan.shape !== "dome") {
-      const high = this.rim + 17;
-      for (const k of [11, 25, 39, 55, 69, 83]) {
-        const p = posts[k % n];
-        const [o] = rimAt(plan, p);
-        const at = outward(p, o + 5, 0);
-        const w = 1.3;
-        for (const [a, b] of [[-w, -w], [w, -w], [w, w], [-w, w]]) shell.tube([[at[0] + a * 1.5, 0, at[2] + b * 1.5], [at[0] + a * 0.6, high, at[2] + b * 0.6]], 0.16, steel, 4);
-        for (let y = 8; y < high - 3; y += 6) {
-          const s = 1.5 - (0.9 * y) / high;
-          shell.box([at[0], y, at[2]], [w * 2 * s, 0.14, w * 2 * s], dim(steel, 0.8), 0, false);
-        }
-        // Six rows of lamps in a frame, tipped toward the field.
-        const inn = new THREE.Vector3(FIELD.midX - at[0], -high * 0.9, FIELD.midZ - at[2]).normalize();
-        const side = new THREE.Vector3().crossVectors(inn, new THREE.Vector3(0, 1, 0)).normalize();
-        const up = new THREE.Vector3().crossVectors(side, inn).normalize();
-        const point = (u: number, v: number, f: number): V3 => {
-          const q = new THREE.Vector3(at[0], high + 2, at[2]).addScaledVector(side, u).addScaledVector(up, v).addScaledVector(inn, f);
-          return [q.x, q.y, q.z];
-        };
-        const panel = (m: Mesher, u0: number, v0: number, u1: number, v1: number, f: number, c: Rgb) => m.quad(point(u0, v0, f), point(u1, v0, f), point(u1, v1, f), point(u0, v1, f), c);
-        panel(shell, -6.2, -3.4, 6.2, 3.4, 0, tone("#202426"));
-        for (let a = 0; a < 9; a++) for (let b = 0; b < 5; b++) panel(lamps, -5.9 + a * 1.32, -3.1 + b * 1.27, -4.8 + a * 1.32, -2.05 + b * 1.27, 0.2, [5, 5.2, 5.6]);
-        glows.push([...point(0, 0, 0.6), 15]);
-      }
-    }
+    // ---------- Lights, arches, beams and the thing in the corner ----------
+    if (plan.shape === "dome") ceilingFrame(site);
+    else { if (!plan.canopy) lightTowers(site); bigArches(site); }
+    landmark(site);
 
     // ---------- Big screens ----------
-    const size = { Small: 24, Medium: 30, Large: 39 }[plan.market];
-    for (const end of [1, -1]) {
-      const p = posts[end > 0 ? 3 : 33 + 14];
-      const open = decksAt(plan, { ...p, tunnel: false });
-      const w = end > 0 ? size : size * 0.72;
+    const size = ({ Small: 24, Medium: 30, Large: 39 }[plan.market] * design.screenSize) / 100;
+    const indoors = plan.shape === "dome";
+    /** One board: where its middle is, how wide, and which way it faces. */
+    const board = (x: number, low: number, z: number, w: number, nx: number, nz: number, posts2: "legs" | "wires" | "none") => {
       const h = w / 3;
-      const [ro, rh] = rimAt(plan, { ...p, tunnel: false });
-      let out = ro + 1.5;
-      let low = rh + 1.6;
-      if (plan.shape === "dome") {
-        out = (open.upper?.out ?? ro) - 6;
-        low = rh + 1.5;
-      } else if (!open.upper) low = rh + 3.5;
-      const x = FIELD.midX + end * (FIELD.long / 2 + WALL.end + out);
-      const z = FIELD.midZ;
-      const face = -end;
-      // Seen from the field: u runs left to right.
-      const sx = (u: number, y: number, f: number): V3 => [x + f * face, y, z + (face < 0 ? u : -u)];
-      screens.quad(sx(-w / 2, low, 0.8), sx(w / 2, low, 0.8), sx(w / 2, low + h, 0.8), sx(-w / 2, low + h, 0.8), [1, 1, 1]);
-      shell.box([x, low + h / 2, z], [0.7, h + 1.4, w + 1.4], tone("#15181A"), 0, false);
-      shell.box([x + face * 0.1, low + h + 1.6, z], [0.7, 1.7, w * 0.55], one, 0, false);
-      if (plan.shape === "dome") for (const s of [-0.35, 0.35]) shell.tube([[x, low + h, z + s * w], [x, low + h + 14, z + s * w]], 0.12, steel, 4);
-      else for (const s of [-0.36, 0.36]) shell.tube([[x - face * 0.8, 0, z + s * w], [x - face * 0.8, low + h, z + s * w]], 0.5, steel, 6);
-      glows.push([x + face, low + h / 2, z, 0.01]);
+      // Seen from the front: u runs left to right.
+      const at = (u: number, y: number, f: number): V3 => [x + nx * f + nz * u, y, z + nz * f - nx * u];
+      screens.quad(at(-w / 2, low, 0.8), at(w / 2, low, 0.8), at(w / 2, low + h, 0.8), at(-w / 2, low + h, 0.8), [1, 1, 1]);
+      const turn = Math.atan2(nx, nz);
+      shell.box([x, low + h / 2, z], [w + 1.4, h + 1.4, 0.7], tone("#15181A"), turn, false);
+      shell.box([x + nx * 0.1, low + h + 1.6, z + nz * 0.1], [w * 0.55, 1.7, 0.7], one, turn, false);
+      if (posts2 !== "none") for (const s of [-0.36, 0.36]) shell.tube(posts2 === "wires" ? [at(s * w, low + h, 0), at(s * w, low + h + 14, 0)] : [at(s * w, 0, -0.8), at(s * w, low + h, -0.8)], posts2 === "wires" ? 0.12 : 0.5, steel, 5);
+      glows.push([...at(0, low + h / 2, 1), 0.01]);
+    };
+    const behind = (post: number, w: number) => {
+      const p = { ...posts[post % posts.length], tunnel: false };
+      const open = decksAt(plan, p), [ro, rh] = rimAt(plan, p);
+      const flat = design.indoor === "truss";
+      const out = indoors ? (open.upper?.out ?? ro) - (flat ? 13 : 6) : ro + 1.5, low = indoors ? rh + (flat ? -w / 3 - 1 : 1.5) : open.upper ? rh + 1.6 : rh + 3.5;
+      const c = outward(p, out, 0), end = Math.abs(p.nx) > 0.99;
+      board(c[0], low, end ? FIELD.midZ : c[2], w, -p.nx, -p.nz, indoors ? "wires" : "legs");
+    };
+    if (design.screens === "center" && indoors) {
+      // Four boards back to back over midfield, high above any punt.
+      const w = Math.min(30, size * 0.72), low = this.rim + (design.indoor === "truss" ? -8 : 1.5);
+      for (const [nx, nz] of [[0, 1], [0, -1]]) board(FIELD.midX, low, FIELD.midZ + nz * 6, w * 1.25, nx, nz, "wires");
+      for (const [nx, nz] of [[1, 0], [-1, 0]]) board(FIELD.midX + nx * w * 0.62, low, FIELD.midZ, w * 0.42, nx, nz, "none");
+      const hoop = (y: number, k: number): V3[] => Array.from({ length: 33 }, (_, i) => [FIELD.midX + Math.cos((i / 32) * Math.PI * 2) * w * 0.86 * k, y, FIELD.midZ + Math.sin((i / 32) * Math.PI * 2) * w * 0.5 * k]);
+      shell.tube(hoop(low - 1.2, 1), 0.5, one, 6);
+      lamps.tube(hoop(low - 1.9, 0.98), 0.12, dim(one, 5), 4);
+    } else if (design.screens === "corners") for (const post of [55, 77, 11, 39]) behind(post, size * (post > 45 ? 0.8 : 0.6));
+    else {
+      behind(3, size * (design.screens === "one" ? 1.2 : 1));
+      if (design.screens !== "one") behind(47, size * 0.72);
     }
 
     const uprights = this.goalposts(one);
     this.props(metal, one);
     return { shell, seats, metal, posts: uprights, lamps, panes, ribbon, screens };
-  }
-
-  /** One slice of the dome: roof panels, the truss under them and the lights that hang from it. */
-  private domePiece(shell: Mesher, lamps: Mesher, panes: Mesher, glows: Array<[number, number, number, number]>, i: number, p: Post, q: Post) {
-    const base = this.rim + 5;
-    const rise = 17;
-    const inner = 0.4;
-    const at = (who: Post, k: number, drop = 0): V3 => {
-      const [o] = rimAt(this.plan, who);
-      const e = outward(who, o + 2, 0);
-      const y = base + rise * (1 - ((k - inner) / (1 - inner)) ** 2) - drop;
-      return [FIELD.midX + (e[0] - FIELD.midX) * k, y, FIELD.midZ + (e[2] - FIELD.midZ) * k];
-    };
-    const skin = tone("#A9B0B2");
-    const steps = [1, 0.86, 0.72, 0.56, inner];
-    const [ro, rh] = rimAt(this.plan, p);
-    shell.quad(outward(p, ro + 2, rh), outward(q, ro + 2, rh), at(q, 1), at(p, 1), dim(skin, 0.5));
-    for (let k = 0; k < 4; k++) {
-      const a = 0.6 + 0.12 * k + (i % 2) * 0.1;
-      shell.quad(at(p, steps[k]), at(q, steps[k]), at(q, steps[k + 1]), at(p, steps[k + 1]), [dim(skin, a), dim(skin, a), dim(skin, a + 0.1), dim(skin, a + 0.1)]);
-    }
-    // Pale skylight in the middle.
-    const c: V3 = [FIELD.midX, base + rise + 0.5, FIELD.midZ];
-    panes.quad(at(p, inner), at(q, inner), c, c, [0.34, 0.42, 0.54]);
-    const steel = tone("#C3C8C8");
-    if (i % 4 === 0) {
-      shell.tube(steps.map((k) => at(p, k, 1.6)), 0.28, steel, 5);
-      shell.tube([at(p, inner, 1.6), [FIELD.midX, base + rise - 1.6, FIELD.midZ]], 0.2, steel, 5);
-      for (let k = 0; k < 4; k++) shell.tube([at(p, steps[k], 1.6), at(p, (steps[k] + steps[k + 1]) / 2, 0.1), at(p, steps[k + 1], 1.6)], 0.12, steel, 4);
-    }
-    for (const k of [0.72, inner]) shell.tube([at(p, k, 1.6), at(q, k, 1.6)], 0.3, steel, 5);
-    if (i % 2 === 0) {
-      const l = at(p, 0.72, 2.4);
-      lamps.box(l, [1.7, 0.3, 1.7], [5, 5.2, 5.5], 0, false);
-      if (i % 4 === 0) glows.push([...l, 5.5]);
-    }
   }
 
   /** Crossbar 10 ft up and 18 ft 6 in wide, uprights 35 ft above it, on a post set back behind the end line. */
@@ -440,6 +416,23 @@ export class Stadium {
       m.tube([[back, 0, z], [back, 1.85, z]], 0.24, pad, 12);
       return m;
     });
+  }
+
+  /** Heaters for a frozen night and misters for a baking one: only out when they are needed. */
+  private comfort: { hot: THREE.Mesh; cold: THREE.Mesh; glow: THREE.Mesh } | null = null;
+  private makeComfort() {
+    const [cold, glow, hot] = [new Mesher(), new Mesher(), new Mesher()], steel = tone("#AEB4B5");
+    for (const s of [0, 1]) for (const yard of [39.5, 50.5, 69.5, 80.5]) {
+      const x = yard * YARD, d = (v: number) => (s ? FIELD.wide + v : -v);
+      cold.tube([[x, 0.4, d(9.7)], [x, 0.4, d(8.9)]], [0.34, 0.42], tone("#C24A1E"), 14);
+      cold.box([x, 0.12, d(9.4)], [0.7, 0.24, 1], tone("#2A2E30"));
+      glow.tube([[x, 0.4, d(8.89)], [x, 0.4, d(8.86)]], [0.36, 0.05], [5, 1.7, 0.35], 14);
+      hot.tube([[x, 0, d(9.6)], [x, 2.2, d(9.6)], [x, 2.35, d(9.1)]], 0.05, steel, 6);
+      hot.tube([[x - 0.5, 2.35, d(9.1)], [x + 0.5, 2.35, d(9.1)]], 0.06, steel, 6);
+      hot.shape(new THREE.ConeGeometry(1.7, 0.6, 8).translate(x + 1.6, 2.8, d(9)), tone(this.o.team.colors[0]));
+      hot.tube([[x + 1.6, 0, d(9)], [x + 1.6, 2.7, d(9)]], 0.05, steel, 6);
+    }
+    this.comfort = { cold: this.mesh(cold, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), "heaters"), glow: this.mesh(glow, new THREE.MeshBasicMaterial({ vertexColors: true }), "heat"), hot: this.mesh(hot, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), "misters") };
   }
 
   /** Pylons, benches, water tables and the like. */
@@ -470,14 +463,32 @@ export class Stadium {
       // Kicking net and equipment trunks.
       m.box([(82) * YARD, 0.45, z(9.4)], [1.8, 0.9, 0.8], dim(one, 0.6));
       m.box([(36) * YARD, 0.45, z(9.8)], [1.6, 0.9, 0.8], tone("#1D2122"));
+      const out = s ? 1 : -1, grey = tone("#9BA2A3"), dark = tone("#23282A");
+      // The medical tent: a ribbed blue arch that folds up from the ground.
+      { const x = 31 * YARD, arch = (dx: number, k: number): V3 => { const a = (k / 8) * Math.PI; return [x + dx, Math.sin(a) * 2.3, z(8.6) + Math.cos(a) * 1.25 * out]; };
+        for (let j = 0; j < 5; j++) for (let k = 0; k < 8; k++) m.quad(arch(-1.6 + j * 0.64, k), arch(-1.6 + (j + 1) * 0.64, k), arch(-1.6 + (j + 1) * 0.64, k + 1), arch(-1.6 + j * 0.64, k + 1), dim(one, 0.75 + 0.3 * (j % 2)));
+        for (let j = 0; j <= 5; j++) m.tube(Array.from({ length: 9 }, (_, k) => arch(-1.6 + j * 0.64, k)), 0.03, grey, 4);
+        for (const e of [-1.6, 1.6]) for (let k = 0; k < 8; k++) m.quad(arch(e, k), arch(e, k + 1), [x + e, 0, z(8.6)], [x + e, 0, z(8.6)], dim(one, 0.55)); }
+      // Drum fans, a table of tablets, ball bags and a rack of helmets.
+      for (const x of [47 * YARD, 73 * YARD]) { m.tube([[x, 1.05, z(9.5)], [x, 1.05, z(9.2)]], 0.62, dark, 18); m.tube([[x, 1.05, z(9.19)], [x, 1.05, z(9.17)]], [0.56, 0.1], grey, 18); for (const e of [-0.45, 0.45]) m.tube([[x + e, 0, z(9.35)], [x + e * 0.8, 0.6, z(9.35)]], 0.04, grey, 4); }
+      { const x = 55 * YARD; m.box([x, 0.95, z(9.7)], [2.6, 0.06, 0.6], tone("#D8DBD8")); for (const e of [-1.1, 0, 1.1]) { m.box([x + e, 0.47, z(9.7)], [0.06, 0.94, 0.5], grey); m.box([x + e * 0.8, 1.16, z(9.72)], [0.42, 0.3, 0.05], dark); m.box([x + e * 0.8, 1.16, z(9.69)], [0.36, 0.24, 0.02], tone("#6FB4E8", 1.3)); } }
+      { const x = 65.5 * YARD; for (const y of [0.5, 1.05]) { m.box([x, y, z(9.8)], [2.4, 0.05, 0.4], grey); for (let k = 0; k < 6; k++) m.shape(new THREE.SphereGeometry(0.15, 10, 7).translate(x - 1 + k * 0.4, y + 0.16, z(9.8)), one); } for (const e of [-1.2, 1.2]) m.box([x + e, 0.7, z(9.8)], [0.05, 1.4, 0.4], grey); }
+      for (const x of [41, 79]) for (let k = 0; k < 4; k++) m.shape(new THREE.SphereGeometry(0.14, 9, 6).scale(1.5, 1, 1).translate(x * YARD + (k % 2) * 0.4, 0.14 + (k > 1 ? 0.2 : 0), z(7.4)), tone("#7B4325"));
+      // A television camera on a cart, with its man up behind it.
+      { const x = (s ? 24 : 97) * YARD, y = 1.5; m.box([x, 0.5, z(8.9)], [2.6, 0.35, 1.4], dark); for (const a of [-0.9, 0.9]) for (const b of [-0.6, 0.6]) m.tube([[x + a, 0.24, z(8.9 + b) - 0.09], [x + a, 0.24, z(8.9 + b) + 0.09]], 0.24, tone("#111314"), 10);
+        m.tube([[x, 0.6, z(8.9)], [x, y + 0.6, z(8.9)]], 0.1, grey, 8); m.box([x, y + 0.85, z(8.7)], [0.42, 0.42, 0.95], tone("#2C3235")); m.tube([[x, y + 0.85, z(8.25)], [x, y + 0.85, z(7.8)]], [0.17, 0.2], tone("#0E1011"), 12);
+        m.box([x + 0.75, 1.25, z(9.2)], [0.42, 1.15, 0.3], tone("#30373B")); m.shape(new THREE.SphereGeometry(0.14, 9, 7).translate(x + 0.75, 2, z(9.2)), tone("#C08E6C")); }
     }
   }
 
+  private readonly seatSun = { dir: { value: new THREE.Vector3() }, stand: { value: new THREE.Vector4() }, on: { value: 0 } };
   private addSeats(m: Mesher) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRow = uv;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;").replace("#include <color_fragment>", `
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRow = uv; vAt = position;");
+      Object.assign(s.uniforms, { uSunDir: this.seatSun.dir, uStand: this.seatSun.stand, uSunOn: this.seatSun.on });
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;\nuniform vec3 uSunDir;\nuniform vec4 uStand;\nuniform float uSunOn;").replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        if (uSunOn > 0.) { float side = uStand.y - max(0., (uStand.x - vAt.z) / uSunDir.z) * uSunDir.y, end_ = uStand.w - max(0., (uStand.z - vAt.x) / uSunDir.x) * uSunDir.y; reflectedLight.directDiffuse *= mix(1., smoothstep(-.8, .8, vAt.y - max(side, end_)), .8 * uSunOn); }`).replace("#include <color_fragment>", `
         vec2 w = max(fwidth(vRow), vec2(1e-4));
         float r = fract(vRow.y), k = clamp(1.4 - w.y * 1.2, 0., 1.);
         float back = smoothstep(.38 - w.y * .5, .38 + w.y * .5, r);
@@ -660,23 +671,38 @@ export class Stadium {
   setChains(scrimmage: number, gain: number) {
     this.sidelines.setChains(scrimmage, gain);
   }
-  set(time: TimeOfDay, w: Weather) {
+  set(time: TimeOfDay, w: Weather, sky?: Sun) {
+    const m = sky?.mix ?? { day: [1, 0, 0], dusk: [0, 1, 0], night: [0, 0, 1] }[time];
+    const num = (a: number, b: number, c: number) => a * m[0] + b * m[1] + c * m[2];
     this.sidelines.weather(w);
+    if (this.comfort) { this.comfort.hot.visible = !this.dome && (w.heat ?? 0) > 0.2; this.comfort.cold.visible = this.comfort.glow.visible = !this.dome && ((w.cold ?? 0) > 0.3 || w.sky === "snow"); }
     const inside = this.dome;
-    const dark = inside ? 0.85 : { day: 0, dusk: 0.55, night: 1 }[time];
+    // The lights are switched on once the sun is down to the top of the stands, or when the sky goes dark.
+    const dark = inside ? 0.85 : Math.max(num(0, 0.6, 1), sky && sky.up < 16 ? 0.35 : 0, (w.sky === "rain" || w.sky === "snow") && w.fall > 0.4 ? 0.5 : 0);
     this.wind.set(...w.wind);
-    this.sun.set(...SUN[time]);
-    this.around.set(time, w, airFor(time, w, inside), this.sun, inside);
+    this.sun.set(...(sky?.dir ?? SUN[time]));
+    this.around.set(time, w, airFor(time, w, inside, m as [number, number, number]), this.sun, inside, m);
     const grey = w.fog;
     this.lamps.material.color.setScalar(0.35 + 0.65 * dark);
     (this.glow.material.uniforms.uColor.value as THREE.Color).set("#DCE8FF").multiplyScalar(dark * (0.75 + grey * 0.5));
     this.glow.material.uniforms.uGrow.value = 1 + grey * 1.4;
-    this.panes.material.color.setScalar(inside ? 1 : { day: 0.4, dusk: 0.9, night: 1.15 }[time]);
+    this.panes.material.color.setScalar(inside ? (this.design.indoor === "dome" ? 1 : num(1.35, 0.8, 0.28)) : num(0.4, 0.9, 1.15));
     this.ribbon.material.color.setScalar(1.25);
     this.screen.material.color.setScalar(time === "day" && !inside ? 1.15 : 1.2);
-    const l = inside ? new THREE.Color(0.6, 0.62, 0.66) : { day: new THREE.Color(1.5, 1.44, 1.32), dusk: new THREE.Color(0.66, 0.6, 0.6), night: new THREE.Color(0.5, 0.53, 0.6) }[time];
-    if (!inside && time === "day") l.multiplyScalar(1 - 0.35 * Math.min(1, grey * 2 + (w.sky === "cloudy" ? 0.6 : 0)));
-    this.crowd.light(l, dark > 0.5 ? 1 : 0);
+    const l = inside ? new THREE.Color(0.6, 0.62, 0.66) : new THREE.Color(num(1.5, 0.72, 0.5), num(1.44, 0.62, 0.53), num(1.32, 0.58, 0.6));
+    if (!inside) l.multiplyScalar(1 - 0.35 * m[0] * Math.min(1, grey * 2 + softOf(w)));
+    // With the sun out the shade is darker and the light has a direction.
+    const up = sky?.up ?? (time === "day" ? 51 : time === "dusk" ? 25 : -20), dir = this.sun, shine = inside || up < 4 ? 0 : (1 - softOf(w)) * clamp(up / 25, 0.35, 1);
+    const [sx, sz] = [dir.x >= 0 ? 1 : -1, dir.z >= 0 ? 1 : -1], st = standsAt(FIELD.long, FIELD.wide, clamp(this.rim * 0.92, 18, 46));
+    const stand = [sz > 0 ? st.z : -13, st.high, sx > 0 ? st.x : -14, st.tall], aim = [sx * Math.max(0.02, Math.abs(dir.x)), dir.y, sz * Math.max(0.02, Math.abs(dir.z))];
+    const gold = new THREE.Color("#FF9A55").lerp(new THREE.Color("#FFF0D2"), clamp((up - 4) / 24, 0, 1)).multiplyScalar(1.25 * shine);
+    const shade = l.clone().multiplyScalar(1 - 0.36 * shine);
+    this.crowd.light(shade, dark > 0.5 ? 1 : 0);
+    this.crowd.sun(aim, stand, gold);
+    this.seatSun.dir.value.set(aim[0], aim[1], aim[2]);
+    this.seatSun.stand.value.set(stand[0], stand[1], stand[2], stand[3]);
+    this.seatSun.on.value = shine;
+    this.fans.light(shade.clone().lerp(gold, 0.35 * shine).addScalar(0.12));
     (this.flags.material.uniforms.uLight.value as THREE.Color).copy(l).multiplyScalar(1.3);
   }
   flash(k: number) {
@@ -684,6 +710,7 @@ export class Stadium {
   }
   quality(q: Quality) {
     this.crowd.quality(q);
+    this.fans.share({ low: 0.35, medium: 0.8, high: 1 }[q]);
     this.sidelines.quality(q);
   }
   /** Draws only what a camera at this spot can see: the rooms are hidden from the field and the other way round. */
@@ -697,7 +724,7 @@ export class Stadium {
     });
     this.rooms.inner.visible = inside || eye.y < 30;
     this.rooms.press.visible = eye.z > FIELD.wide + WALL.side + 18 && Math.abs(eye.x - FIELD.midX) < 9;
-    this.crowd.mesh.visible = !locker;
+    this.crowd.mesh.visible = this.fans.mesh.visible = !locker;
     this.around.group.visible = !locker;
     this.sidelines.group.visible = !locker;
     this.glow.visible = !locker;
@@ -717,6 +744,7 @@ export class Stadium {
     this.hype = Math.max(0, this.hype - dt * 0.16 * (0.4 + this.hype));
     const cheer = this.excitement;
     this.crowd.update(dt, cheer);
+    this.fans.update(dt, cheer);
     this.sidelines.update(dt, this.hype);
     this.around.update(dt);
     this.ribbonArt.offset.x = (this.ribbonArt.offset.x + dt * 0.012) % 1;
@@ -726,6 +754,7 @@ export class Stadium {
     this.gone = true;
     this.group.removeFromParent();
     this.crowd.dispose();
+    this.fans.dispose();
     this.sidelines.dispose();
     this.rooms.dispose();
     this.around.dispose();

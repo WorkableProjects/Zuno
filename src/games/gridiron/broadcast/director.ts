@@ -3,8 +3,9 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { BOWL, speak } from "../gmWords";
 import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
-import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking } from "../gmTracking";
+import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking, headline, titleOf } from "../gmTracking";
 import { taleOf } from "../gmPersona";
 import { gameStories } from "../gmStories";
 import { overtimeOf, overtimeSecs, validateRules } from "../gmRules";
@@ -43,7 +44,7 @@ export interface Show {
   coach: 0 | 1 | null;
 }
 
-export type Lane = "show" | "card" | "replay" | "moment";
+export type Lane = "show" | "card" | "replay" | "moment" | "unit";
 interface Base {
   /** The one sentence a screen reader gets. */
   say: string;
@@ -91,8 +92,10 @@ export type Segment =
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
+  /** An offense comes on for the first time in a half: who they are, where they line up. */
+  | (Base & { kind: "unit"; lane: "unit"; side: 0 | 1; title: string; note: string; rows: UnitRow[] })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
-  | (Base & { kind: "replay"; lane: "replay"; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
+  | (Base & { kind: "replay"; lane: "replay"; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
 interface Rating { off: number; def: number; ovr: number }
@@ -106,11 +109,12 @@ export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "l
 const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
+  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
 export function makeShow(c: Career, game: ScheduledGame, theme: Theme, cond: Conditions, coach: 0 | 1 | null): Show {
+  speak(c.mode);
   const standings = computeStandings(c.teams, c.schedule);
   const teams: [Team, Team] = [c.teams[game.home], c.teams[game.away]];
   return { c, game, teams, standings, records: [recordText(standings[game.home]), recordText(standings[game.away])], theme, cond, coach };
@@ -127,7 +131,7 @@ export function stakes(s: Show): string[] {
   const { c, game, teams, standings } = s;
   const out: string[] = [];
   if (game.round === "BOWL") out.push(`The winner is the ${c.year} champion.`);
-  else if (game.round === "CONF") out.push("The winner goes to the Zuno Bowl.");
+  else if (game.round === "CONF") out.push(`The winner goes to the ${BOWL}.`);
   else if (game.round === "DIV") out.push("The winner plays for the conference championship.");
   else if (game.round === "WC") out.push("The loser's season ends today.");
   if (!game.round && sameDivision(teams[0], teams[1])) out.push(`Division game in the ${CONF_NAMES[teams[0].conf]} ${DIV_NAMES[teams[0].div]}.`);
@@ -191,6 +195,14 @@ function lineup(s: Show, side: 0 | 1): SegmentOf<"lineup"> {
   const star: PlayerRef = { id: p.id, name: `${p.first} ${p.last}`, pos: p.pos, num: p.num, side, line: `Rated ${best.rating}` };
   const oc = s.c.userTeam === t.id && s.coach === side ? s.c.coachName : "";
   return { kind: "lineup", lane: "show", side, offense, defense, star, coach: oc, say: `${t.city} ${t.name} starting lineup. ${offense[0]?.name ?? ""} at quarterback.` };
+}
+
+/** "Here is the offense": shown once a half for each side, when it is about to run a real play. */
+export function unitIntro(s: Show, side: 0 | 1, rows: UnitRow[], at: Seen): NewItem<OnAir> {
+  const t = s.teams[side];
+  const need = at.score[side] - at.score[side === 0 ? 1 : 0];
+  const note = `${t.offScheme}, starting at ${spotText(s.teams, side, at.ballOn)}${at.quarter >= 3 && need < 0 ? `, down ${-need}` : ""}`;
+  return item({ kind: "unit", lane: "unit", side, title: `${t.city} offense`, note, rows, say: `The ${t.name} offense. ${rows[0]?.name ?? ""} at quarterback.` }, 5200);
 }
 
 function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {
@@ -324,8 +336,10 @@ export function replayOf(r: PlayRecord, script: PlayScript, label: string, facts
   const stats = track ? tiles(track) : [];
   const own = !stats.length && o.kind === "complete" && o.airYards !== undefined ? [`${o.airYards} yards in the air`, ...(o.yards > o.airYards ? [`${o.yards - o.airYards} after the catch`] : [])] : [];
   const how = howText(r);
+  const title = track ? titleOf(track) : null;
+  const star = track ? headline(track) : null;
   const told = stats.map((f) => `${f.label} ${f.value}${f.unit === "%" ? "%" : f.unit ? ` ${f.unit}` : ""}`).join(", ");
-  return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
+  return item({ kind: "replay", lane: "replay", rec: r, script, pace, label, how, title, stamp: star && star.rare >= 0.3 ? { label: star.label, value: star.value, unit: star.unit } : null, facts: [...own, ...facts].slice(0, 3), stats, say: `Replay. ${title ? `${title}. ` : ""}${how}.${told ? ` ${told}.` : ""}` }, Math.round(clockAt(pace, end)) + REPLAY_OUT);
 }
 
 /** The flag and the injury of a play as they are seen on the field. Null when there is neither. */
@@ -347,7 +361,7 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   const by = "by" in flag && flag.by !== undefined ? men.find((m) => m.id === flag.by) : undefined;
   const pen = o.penalty;
   const words = refereeWords({ name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
-  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen };
+  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen, dir: r.spec.dir, words: words.split(" ").length };
   return item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000));
 }
 
@@ -598,7 +612,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
     item({ kind: "half-score", lane: "show", scores: lineScore(v, 4), total: seen.score, plays: plays.slice(-7), say: `Halftime. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}.` }, shorten(level, 5800, 4600)),
     item({ kind: "team-stats", lane: "show", title: "First half", rows: teamRows(v), say: `Total yards: ${v.teams[1].name} ${v.team[1].totalYds}, ${v.teams[0].name} ${v.team[0].totalYds}.` }, shorten(level, 6200, 4400)),
   ];
-  if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: "The Zuno Bowl halftime show." }, showMs("halfshow")));
+  if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: `The ${BOWL} halftime show.` }, showMs("halfshow")));
   if (level !== "full") return out;
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
@@ -678,7 +692,7 @@ export function standingsAfter(s: Show, seen: Seen): SegmentOf<"standings"> | nu
   if (game.round) {
     if (h === a) return null;
     const [w, l] = h > a ? [teams[0], teams[1]] : [teams[1], teams[0]];
-    const where = { WC: "the Divisional round", DIV: `the ${CONF_NAMES[w.conf]} championship`, CONF: "the Zuno Bowl", BOWL: "" }[game.round];
+    const where = { WC: "the Divisional round", DIV: `the ${CONF_NAMES[w.conf]} championship`, CONF: `the ${BOWL}`, BOWL: "" }[game.round];
     if (!where) return null;
     const lines = [`${w.city} advances to ${where}.`, `${l.city} finishes ${recordText(s.standings[l.id])}.`];
     return { kind: "standings", lane: "show", title: roundName(game, teams[0].conf), lines, rows: [], say: lines.join(" ") };

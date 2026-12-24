@@ -1,5 +1,6 @@
 /** Broadcast settings, kept on this device. */
 import { NETWORK_IDS, type NetworkSetting } from "./networks/networks";
+import { STATION_IDS, type StationSetting } from "./networks/stations";
 
 export type Level = "full" | "short" | "off";
 export interface BroadcastSettings {
@@ -9,6 +10,8 @@ export interface BroadcastSettings {
   quick: boolean;
   /** Which network has the game. Its seasonal dress is not a choice. */
   network: NetworkSetting;
+  /** NFL mode: the station, or whoever really has the game. */
+  station: StationSetting;
   /** How the field is drawn. */
   field: "3d" | "2d";
   camera: "behind" | "sideline" | "all22";
@@ -23,7 +26,7 @@ export interface BroadcastSettings {
   tracking: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -32,6 +35,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       level: v?.level === "short" || v?.level === "off" ? v.level : "full",
       quick: v?.quick === true,
       network: v?.network && (NETWORK_IDS as string[]).includes(v.network) ? v.network : "auto",
+      station: v?.station && (STATION_IDS as string[]).includes(v.station) ? v.station : "auto",
       field: v?.field === "2d" ? "2d" : "3d",
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
       zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",

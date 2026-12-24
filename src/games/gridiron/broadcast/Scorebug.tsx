@@ -48,7 +48,7 @@ export { panelVars, themeVars, Roll } from "./bugParts";
 
 /** The scorebug of whichever network has the game. */
 export function Scorebug(p: BugProps) {
-  return p.theme.net === "zuno" ? <MainBug {...p} /> : <NetworkBug {...p} />;
+  return p.theme.net === "zuno" && !p.theme.tv ? <MainBug {...p} /> : <NetworkBug {...p} />;
 }
 
 function MainBug({ bug, teams, colors, theme, cond, event, reduced, info, flag, entering }: BugProps) {

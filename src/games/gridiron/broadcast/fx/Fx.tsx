@@ -9,7 +9,7 @@ import type { PanelColors } from "../situation";
 import { HOLIDAYS, type Theme } from "../themes";
 import { BIG, drawBurst } from "./bursts";
 import { COVER_MS, COVERED, drawCover, seeds, type Ctx, type Kit, type Paint } from "./covers";
-import { drawNetBurst, NET_COVER } from "./netfx";
+import { drawNetBurst, NET_COVER } from "./network";
 import "./fx.css";
 
 const SEEDS = seeds(400, 20261);

@@ -4,7 +4,13 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Wear } from "../gmGear";
 import { hashSeed } from "../gmRandom";
+import type { QbMotion } from "../gmMotion";
+import { BallPose } from "./ballPose";
 import { writePose } from "./ceremonyPlan";
+import type { Gait } from "../gmGait";
+import { GAIT_WINDOW, gaitFilm, motionFilm, WINDOW, type GaitScene, type Scene } from "./motionFilm";
+import { Styles } from "./style";
+import { frameSize, type ThrowHow } from "../sim/log/playlog";
 import { loadModels } from "./film";
 import { kitOf } from "./kit";
 import type { StadiumTeam } from "./look";
@@ -12,13 +18,15 @@ import { PlayerView } from "./playerView";
 import { PART_COUNT, scaleOf } from "../sim/physics/body";
 
 export type Look = "whole" | "head" | "arms" | "feet";
+/** A quarterback at work instead of standing still: which part of it, how, and with which hand. */
+export interface Act { scene: Scene; /** Anybody else at work: how he moves, and doing what. */ gait?: { dials: Gait; scene: GaitScene; oneHand?: boolean }; motion?: QbMotion; left: boolean; how?: ThrowHow; /** Held still at this second. */ at?: number }
 const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.06, far: 2.55 }, feet: { y: 0.32, far: 1.6 } };
 
-export default function GearView({ man, wear, team, away, look }: { man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: StadiumTeam; away: boolean; look: Look }) {
+export default function GearView({ man, wear, team, away, look, act }: { act?: Act;  man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: StadiumTeam; away: boolean; look: Look }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "none">("loading");
-  const now = useRef({ man, wear, team, away, look });
-  now.current = { man, wear, team, away, look };
+  const now = useRef({ man, wear, team, away, look, act });
+  now.current = { man, wear, team, away, look, act };
   const rebuild = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -53,14 +61,27 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
     let view: PlayerView | null = null;
     const data = new Float32Array(PART_COUNT * 7 + 7);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    let turn = 0.4;
+    let turn = now.current.act ? 0.95 : 0.4;
+    const ball = new THREE.Group();
+    const ballPose = new BallPose();
+    ball.visible = false;
+    scene.add(ball);
+    let work: { of: Act; film: ReturnType<typeof motionFilm>; style: Styles } | null = null;
+    let at = 0;
+    /** How far he has run: the camera stays with him, and lines on the ground show it. */
+    let side = 0, ahead = 0;
+    const ground = new THREE.GridHelper(40, 40, "#39443c", "#232b26");
+    ground.position.y = 0.001;
+    scene.add(ground);
+    const carry = new THREE.Quaternion();
     let clock = 0;
     let spun = false;
     let zoom = 1;
     const shot = { ...SHOT.whole };
     let begin = performance.now();
-    loadModels().then(([model]) => {
+    loadModels().then(([model, football]) => {
       if (gone) return;
+      ball.add(football.clone());
       rebuild.current = () => {
         const p = now.current;
         if (view) { scene.remove(view.group); view.dispose(); }
@@ -79,21 +100,53 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
       cam.aspect = w / h;
       clock += dt;
       // The whole man goes all the way round. For a close look he only sways, so what you are choosing stays in view.
-      if (!spun && !still) turn = now.current.look === "whole" ? turn + dt * 0.45 : turn + (0.55 * Math.sin(clock * 0.6) - turn) * Math.min(1, dt * 3);
+      if (!spun && !still) turn = now.current.act ? turn + (0.95 + 0.4 * Math.sin(clock * 0.35) - turn) * Math.min(1, dt * 3) : now.current.look === "whole" ? turn + dt * 0.45 : turn + (0.55 * Math.sin(clock * 0.6) - turn) * Math.min(1, dt * 3);
       if (view) {
         const m = now.current.man;
         writePose(data, { x: 0, z: 0, yaw: 0, pose: "stand", t: still ? 1 : t / 1000 }, scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 }));
         // He looks straight ahead: nothing on the ground to watch.
         data.set([Math.sin(1.5708) * 6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
-        view.pose(data, data, 0, 0);
+        const act = now.current.act;
+        ball.visible = !!act;
+        if (!act) view.pose(data, data, 0, 0);
+        else {
+          if (!work || work.of.motion !== act.motion || work.of.left !== act.left || work.of.how !== act.how || work.of.gait !== act.gait) {
+            const film = act.gait ? (work?.of.gait?.scene === act.gait.scene && work.of.gait.oneHand === act.gait.oneHand ? work.film : gaitFilm(m, act.gait.scene, act.gait.oneHand)) : work && work.of.how === act.how ? work.film : motionFilm(m, act.how);
+            work = { of: act, film, style: new Styles(film, "motion", [scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })], act.gait ? null : { left: act.left, motion: act.motion }, act.gait ? [act.gait.dials] : []) };
+          }
+          const { film, style } = work;
+          const win = act.gait ? GAIT_WINDOW[act.gait.scene] : WINDOW[act.scene];
+          // Without motion: the moment that says the most, held still.
+          at = act.at !== undefined ? act.at : still ? (act.scene === "stance" ? 1 : act.scene === "pocket" ? 2.9 : 4.02) : at + dt * win.rate;
+          if (at >= win.to || at < win.from) at = win.from;
+          const f = Math.min(film.frames - 2, at * film.hz), i = Math.floor(f), size = frameSize(1), o = size - 7;
+          const [a, b] = [film.data.subarray(i * size, (i + 1) * size), film.data.subarray((i + 1) * size, (i + 2) * size)];
+          let along = false;
+          view.pose(a, b, f - i, 0, (parts) => { along = style.apply(parts, 0, at, film.holder[i] === 0); });
+          ball.position.set(a[o] + (b[o] - a[o]) * (f - i), a[o + 1] + (b[o + 1] - a[o + 1]) * (f - i), a[o + 2] + (b[o + 2] - a[o + 2]) * (f - i));
+          ballPose.pose(ball.quaternion, film, i, f - i);
+          if (along) {
+            const { from: was, at: is, turn: q } = style.shift;
+            carry.set(q[0], q[1], q[2], q[3]);
+            ball.position.sub(new THREE.Vector3(...was)).applyQuaternion(carry).add(new THREE.Vector3(...is));
+            ball.quaternion.premultiply(carry);
+          } else { const off = style.drift(at); if (off) ball.position.add(new THREE.Vector3(...off)); }
+          // He may be on the move: the camera stays with him.
+          side = a[2] + (b[2] - a[2]) * (f - i);
+          ahead = act.gait ? a[0] + (b[0] - a[0]) * (f - i) : 0;
+        }
       }
+      if (!now.current.act) side = ahead = 0;
+      ground.visible = now.current.act?.how === "run" || !!now.current.act?.gait;
+      floor.position.set(ahead, 0.002, side);
+      ground.position.x = Math.round(ahead);
       const to = SHOT[now.current.look];
       const k = still ? 1 : Math.min(1, dt * 6);
       shot.y += (to.y - shot.y) * k;
       shot.far += (to.far - shot.far) * k;
-      const far = shot.far * zoom * Math.max(1, 0.62 / cam.aspect);
-      cam.position.set(Math.cos(turn) * far, shot.y + 0.12 * far, Math.sin(turn) * far);
-      cam.lookAt(0, shot.y, 0);
+      const far = (now.current.act ? (now.current.act.how === "jump" ? 5.4 : 4.6) : shot.far) * zoom * Math.max(1, 0.62 / cam.aspect);
+      cam.position.set(ahead + Math.cos(turn) * far, shot.y + 0.12 * far, side + Math.sin(turn) * far);
+      cam.lookAt(ahead, shot.y, side);
       cam.updateProjectionMatrix();
       r.render(scene, cam);
     });
@@ -127,7 +180,7 @@ export default function GearView({ man, wear, team, away, look }: { man: { num: 
   useEffect(() => rebuild.current(), [wear.key, away, team, man.num]);
   return (
     <div className="gx-gear-stage" data-state={state}>
-      <canvas ref={canvas} tabIndex={0} role="img" aria-label="The player in his gear. Drag, or use the left and right arrow keys, to turn him. Scroll, or press plus and minus, to move closer." />
+      <canvas ref={canvas} tabIndex={0} role="img" aria-label={`${act ? "The quarterback at work" : "The player in his gear"}. Drag, or use the left and right arrow keys, to turn him. Scroll, or press plus and minus, to move closer.`} />
       {state === "loading" && <p role="status">Getting dressed</p>}
       {state === "none" && <p>This device cannot show the 3D player. Your choices still count.</p>}
     </div>

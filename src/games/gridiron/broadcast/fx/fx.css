@@ -33,4 +33,10 @@
 .fx-cover[data-net="prime"] .fx-mark strong { background: none; color: #fff; font-family: "Unbounded Variable", sans-serif; font-weight: 300; text-shadow: 0 0 34px rgb(255 255 255 / 0.65); }
 .fx-cover[data-net="classic"] .fx-mark strong { border: 5px solid; border-color: #fff #7C8496 #59617A #EEF1F6; background: linear-gradient(180deg, #FFE98A, #FFC629 45%, #C98A00); color: #0B0E1C; font-family: "Bungee", sans-serif; font-weight: 400; }
 .fx-cover[data-net="one"] .fx-mark strong { border-radius: 2em; background: #fff; color: #101318; font-family: "Outfit Variable", sans-serif; text-transform: none; }
-.fx-cover[data-net="vision"] .fx-mark { align-content: end; padding-bottom: 5cqh; } .fx-cover[data-net="vision"] .fx-spin { display: none; } .fx-cover[data-net="vision"] .fx-mark strong { background: #040506; color: var(--trim); font-family: "Doto Variable", monospace; font-weight: 900; box-shadow: 0 0 0 4px #2B3035; }
+.fx-cover[data-net="vision"] .fx-mark { align-content: end; padding-bottom: 5cqh; } .fx-cover[data-net="vision"] .fx-spin { display: none; } .fx-cover[data-net="vision"] .fx-mark strong { background: #040506; color: var(--trim); font-family: "Doto", monospace; font-weight: 900; box-shadow: 0 0 0 4px #2B3035; }
+
+.fx-cover[data-net="press"] .fx-mark strong { padding: 0.18em 0.6em; border: 5px double #1B1714; background: #F4ECDA; color: #1B1714; font-family: "Abril Fatface", serif; font-weight: 400; rotate: -2deg; }
+.fx-cover[data-net="arcade"] .fx-mark strong { border: 6px solid #fff; background: #05030F; color: var(--trim); font-family: "Jersey 10", monospace; font-weight: 400; font-size: 1.3em; line-height: 0.9; }
+.fx-cover[data-net="chalk"] .fx-mark strong { background: none; color: #F6F4EA; font-family: "Cabin Sketch", cursive; font-weight: 700; text-shadow: 0 0 2px #F6F4EA; }
+.fx-cover[data-net="varsity"] .fx-mark strong { padding: 0.24em 1.1em; background: var(--trim); color: var(--flag-text); font-family: "Graduate", serif; font-weight: 400; clip-path: polygon(0 0, 100% 0, calc(100% - 0.5em) 50%, 100% 100%, 0 100%, 0.5em 50%); }
+.fx-cover[data-net="gala"] .fx-mark strong { background: #0B0908; color: var(--trim); font-family: "Limelight", serif; font-weight: 400; box-shadow: 0 0 0 2px var(--trim), 0 0 0 8px #0B0908, 0 0 0 9px var(--trim); }

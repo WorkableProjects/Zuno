@@ -3,6 +3,7 @@
  * from two metres up and calm (no shimmer) from the top row.
  */
 import { drawPicture, logoPicture } from "../gmLogoImage";
+import { inkOf, MOWS, stadiumOf } from "../gmStadium";
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import { clamp, mix, readable, rng, smoothstep, type StadiumTeam } from "./look";
@@ -162,6 +163,8 @@ varying vec3 vField;
 uniform sampler2D uGrass, uPatch, uDigits, uNames, uCrest, uMark, uWear, uTrack;
 uniform vec3 uGreen, uPaint, uHome, uHome2, uAway, uAway2, uNumEdge, uMain, uTwo, uCrestTwo, uCrestOne, uCrestDark, uLineA, uLineB;
 uniform vec4 uState; // wet, snow, mow style, rain
+uniform vec4 uLook; // mowing, size of the crest, colour of the end zones on (1) or grass (0)
+uniform vec3 uZone, uZone2;
 uniform vec3 uMarkOn; // twenties, midfield, end zone style
 uniform sampler2D uSit;
 uniform vec4 uSitAt; // line of scrimmage, middle of the panel, way the offense goes, shown
@@ -198,7 +201,13 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   float high = g1.g * .7 + g2.g * .3;
   float inside = band(p.x, 0., 120., f.x) * band(p.y, 0., W, f.y);
   float mow = clamp(sin(p.x * .6283185) / (f.x * .7 + .035), -1., 1.) * clamp(2.2 - f.x * .8, 0., 1.);
-  if (uState.z > .5) mow = mix(mow, mow * clamp(sin(p.y * 3.14159 / 5.3333) / (f.y * .7 + .035), -1., 1.), .999);
+  // The groundskeeper's own pattern.
+  float mowSoft = max(f.x, f.y) * .7 + .035, mowFar = clamp(2.2 - f.x * .8, 0., 1.);
+  if (uLook.x > 4.5) mow = 0.;
+  else if (uLook.x > 3.5) mow = clamp(sin(p.x * .6283185 + sin(p.y * .24) * 1.5) / mowSoft, -1., 1.) * mowFar;
+  else if (uLook.x > 2.5) mow = clamp(sin((p.x + p.y) * .444) / mowSoft, -1., 1.) * mowFar;
+  else if (uLook.x > 1.5) mow *= clamp(sin(p.y * 3.14159 / 5.3333) / (f.y * .7 + .035), -1., 1.);
+  else if (uLook.x > .5) mow = clamp(sin(p.x * .31415927) / (f.x * .7 + .035), -1., 1.) * mowFar;
   // Mown grass looks lighter when it leans away from you, so the stripes swap as the camera goes round.
   mow *= .17 + .09 * abs(view.x);
   vec3 grass = uGreen * (.42 + .58 * blades) * (1. + mow * inside) * (.88 + .24 * n1.r) * (.94 + .12 * n2.g);
@@ -233,10 +242,12 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
     vec4 n = cell(uNames, at, dx.yx * s, dy.yx * s);
     float d = far ? n.g : n.r;
     float soft = blur(d, .05);
-    vec3 a = far ? uAway : uHome, b = far ? uAway2 : uHome2;
+    vec3 a = far ? uAway : uZone, b = far ? uAway2 : uZone2;
     vec2 q = vec2(p.y, far ? p.x - 110. : p.x);
     vec3 c = a;
-    if (uMarkOn.z > 1.5) c = mix(a, mix(a, b, .16), ticks(q.x + q.y, 4., 2., f.x + f.y));
+    if (uMarkOn.z > 3.5) c = mix(a, b, smoothstep(0., 1., q.y / 10. + sin(q.x * .6) * .05) * .7);
+    else if (uMarkOn.z > 2.5) c = mix(a, mix(a, b, .5), abs(ticks(q.x, 5., 2.5, f.y) - ticks(q.y, 5., 2.5, f.x)));
+    else if (uMarkOn.z > 1.5) c = mix(a, mix(a, b, .16), ticks(q.x + q.y, 4., 2., f.x + f.y));
     else if (uMarkOn.z > .5) {
       float in1 = band(q.x, .9, W - .9, f.y) * band(q.y, .9, 9.1, f.x), in2 = band(q.x, 1.25, W - 1.25, f.y) * band(q.y, 1.25, 8.75, f.x);
       c = mix(a, b, in1 - in2);
@@ -244,6 +255,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
     c = mix(c, uPaint, edge(d, .27, soft));
     c = mix(c, a * .45, edge(d, .37, soft));
     c = mix(c, b, edge(d, .5, soft));
+    if (uLook.z < .5) c = mix(col / (.62 + .38 * blades), uPaint, edge(d, .27, soft));
     float cover = (zoneA + zoneB) * mix(.95, .62, bare) * (.86 + .2 * high);
     col = mix(col, c * (.62 + .38 * blades), clamp(cover, 0., 1.));
   }
@@ -294,10 +306,10 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   col = mix(col, uPaint * (.72 + .28 * blades), clamp(white * hold, 0., 1.));
 
   // Midfield crest, or a holiday or title mark in its place.
-  vec2 m = (p - vec2(60., W * .5)) / 20.;
+  vec2 m = (p - vec2(60., W * .5)) / 20. / (uMarkOn.y > .5 ? 1. : uLook.y);
   if (max(abs(m.x), abs(m.y)) < .5) {
     if (uMarkOn.y > .5) {
-      vec4 k = cell(uMark, m + .5, dx / 20., dy / 20.);
+      vec4 k = cell(uMark, m + .5, dx / (20. * uLook.y), dy / (20. * uLook.y));
       col = mix(col, mix(ground, k.rgb * (.66 + .34 * blades), hold), k.a);
     } else {
       vec4 k = cell(uCrest, m + .5, dx / 20., dy / 20.);
@@ -414,7 +426,7 @@ export class Turf {
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
       uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestOne: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
       uLineA: { value: new THREE.Color("#2F6BFF") }, uLineB: { value: new THREE.Color("#FAD63C") },
-      uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
+      uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uLook: { value: new THREE.Vector4(0, 1, 1, 0) }, uZone: { value: new THREE.Color() }, uZone2: { value: new THREE.Color() }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
     mat.onBeforeCompile = (s) => {
@@ -433,7 +445,7 @@ export class Turf {
               vec3 sc = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
               near = step(0., sc.x) * step(sc.x, 1.) * step(0., sc.y) * step(sc.y, 1.);
             #endif
-            float wall = uStand.y - (uStand.x - vField.z) / uSun.z * uSun.y, side = uStand.w - (uStand.z - vField.x) / uSun.x * uSun.y;
+            float wall = uStand.y - max(0., (uStand.x - vField.z) / uSun.z) * uSun.y, side = uStand.w - max(0., (uStand.z - vField.x) / uSun.x) * uSun.y;
             float lost = max(smoothstep(-.12, .12, wall), smoothstep(-.12, .12, side)) * (1. - near);
             reflectedLight.directDiffuse *= 1. - .8 * lost;
           }
@@ -453,9 +465,15 @@ export class Turf {
     this.opts = { ...this.opts, home, away };
     const far = away ?? home;
     const r = rng((this.opts.seed ?? 1) + 5);
-    (this.u.uState.value as THREE.Vector4).z = r() < 0.3 ? 1 : 0;
-    (this.u.uMarkOn.value as THREE.Vector3).z = Math.floor(r() * 3);
+    const look = stadiumOf(home);
+    (this.u.uLook.value as THREE.Vector4).set(MOWS.indexOf(look.mow), { crest: 1, huge: 1.5, small: 0.66, none: 0.001 }[look.mid], look.zones === "bare" ? 0 : 1, 0);
+    (this.u.uMarkOn.value as THREE.Vector3).z = Math.max(0, ["plain", "frame", "slashes", "checks", "fade"].indexOf(look.zones));
     const set = (name: string, c: string) => (this.u[name].value as THREE.Color).set(c);
+    const zone = inkOf(look.zoneInk, home.colors), other = zone.toLowerCase() === home.colors[0].toLowerCase() ? home.colors[1] : home.colors[0];
+    set("uZone", zone);
+    set("uZone2", readable(zone, other));
+    set("uGreen", { natural: "#456F42", deep: "#335F38", bright: "#5A8A43", dry: "#6F7A45", club: "#456F42" }[look.grass]);
+    if (look.grass === "club") (this.u.uGreen.value as THREE.Color).set(home.colors[0]).lerp(new THREE.Color("#456F42"), 0.22);
     set("uHome", home.colors[0]);
     set("uHome2", readable(home.colors[0], home.colors[1]));
     set("uAway", far.colors[0]);

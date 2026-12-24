@@ -1,4 +1,5 @@
 /** The season in review. */
+import { BOWL } from "../gmWords";
 import { buildRecap } from "../gmRecap";
 import { recordText } from "../gmLeague";
 import type { Career, SeasonRecap as Recap } from "../gmTypes";
@@ -32,7 +33,7 @@ export function SeasonRecap({ year }: { year?: number }) {
       <Title>{r.year} season recap</Title>
       <section className="gx-recap-top" data-deal>
         {won ? <Trophy size={210} /> : <Mark team={me} size={190} />}
-        <div><strong>{recordText({ w, l, t })}</strong><p>{r.userFinish}.</p>{champ && !won && <p className="gx-dim">The <Club team={champ} full /> won the Zuno Bowl.</p>}</div>
+        <div><strong>{recordText({ w, l, t })}</strong><p>{r.userFinish}.</p>{champ && !won && <p className="gx-dim">The <Club team={champ} full /> won the {BOWL}.</p>}</div>
         <div className="gx-grade" role="img" aria-label={`GM grade ${r.gmGrade}`}><span>GM grade</span><b>{r.gmGrade}</b></div>
       </section>
       <div className="gx-recap-grid">

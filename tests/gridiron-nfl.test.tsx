@@ -1,0 +1,126 @@
+/** NFL mode: the data, the league it builds, its looks, its stations and its playbooks. */
+import { existsSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { renderToString } from "react-dom/server";
+import { advance, capSpace, newCareer } from "../src/games/gridiron/gmCareer";
+import { createGame, runPlay, step } from "../src/games/gridiron/gmEngine";
+import { starters, teamPlayers } from "../src/games/gridiron/gmLeague";
+import { pictureUrl, readLogoImage } from "../src/games/gridiron/gmLogoImage";
+import { CLOCK_CATALOG, DEF_CATALOG, OFF_CATALOG, TRICK_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
+import { ovr } from "../src/games/gridiron/gmPlayers";
+import { exportableCareer, migrateCareer } from "../src/games/gridiron/gmSave";
+import { stadiumOf } from "../src/games/gridiron/gmStadium";
+import type { Career } from "../src/games/gridiron/gmTypes";
+import { Scorebug } from "../src/games/gridiron/broadcast/Scorebug";
+import { bugState } from "../src/games/gridiron/broadcast/bugState";
+import { pickStation, STATION_IDS } from "../src/games/gridiron/broadcast/networks/stations";
+import { matchupColors } from "../src/games/gridiron/broadcast/situation";
+import { conditions, getTheme, type ThemeId } from "../src/games/gridiron/broadcast/themes";
+import { kitsFor } from "../src/games/gridiron/field3d/kit";
+import { readUniform } from "../src/games/gridiron/field3d/uniforms";
+import { bookFor } from "../src/games/gridiron/nfl/books";
+import { loadNfl, nflLeague, type NflData } from "../src/games/gridiron/nfl/league";
+import { NFL_SETS } from "../src/games/gridiron/nfl/uniforms";
+import { abilityOf } from "../src/games/gridiron/sim/abilities/defs";
+import { Saves } from "../src/games/gridiron/shell/Saves";
+
+let data: NflData, c: Career;
+const who = (last: string, first: string) => Object.values(c.players).find((p) => p.last === last && p.first === first)!;
+beforeAll(async () => { data = await loadNfl(); c = newCareer({ seed: 11, teamId: 13, coachName: "T", slot: 1, league: nflLeague(data, 11) }); });
+
+describe("the league", () => {
+  it("has 32 real clubs with full, legal rosters under the cap and a starter at every spot", () => {
+    expect(c.mode).toBe("nfl");
+    expect(c.teams.map((t) => t.abbr)).toHaveLength(new Set(c.teams.map((t) => t.abbr)).size);
+    for (const t of c.teams) {
+      const active = teamPlayers(t.id, c.players), all = teamPlayers(t.id, c.players, true);
+      expect(active.length, t.abbr).toBe(53);
+      expect(all.length - active.length, t.abbr).toBeLessThanOrEqual(16);
+      expect(capSpace(c, t.id), t.abbr).toBeGreaterThanOrEqual(0);
+      for (const slot of ["QB", "RB", "WR", "TE", "LT", "LG", "C", "RG", "RT", "LE", "DT", "RE", "MLB", "LOLB", "ROLB", "CB", "FS", "SS", "K", "P", "LS"] as const) expect(starters(t, slot, c.players).length, `${t.abbr} ${slot}`).toBeGreaterThan(0);
+      expect(t.staff.OC!.name && t.staff.DC!.name && t.coach!.name, t.abbr).toBeTruthy();
+    }
+  });
+  it("keeps ratings, sizes, takeovers and the gifts past 99", () => {
+    const mahomes = who("Mahomes", "Patrick"), skattebo = who("Skattebo", "Cam");
+    expect(mahomes.attrs.thp).toBeGreaterThan(99);
+    expect(skattebo.attrs.str).toBeGreaterThan(99);
+    expect([mahomes.heightIn, mahomes.weightLb]).toEqual([74, 225]);
+    expect(mahomes.abilities!.filter((a) => abilityOf(a)!.tier === "takeover")).toHaveLength(1);
+    expect(mahomes.motion).toBeTruthy();
+    expect(who("Penix Jr", "Michael").gear!.throws).toBe("left");
+    const takeovers = Object.values(c.players).filter((p) => p.teamId !== null && p.id <= data.players.length && p.abilities!.some((a) => abilityOf(a)!.tier === "takeover"));
+    expect(takeovers.length).toBe(data.players.filter((r) => r[13] === 2).length);
+    for (const r of data.players) { expect(r[11].every((v) => v >= 15 && v <= 120), r[1]).toBe(true); expect(r[12].every((a) => abilityOf(a)?.pos.includes(r[3])), `${r[0]} ${r[1]}`).toBe(true); }
+    expect(ovr(who("Garrett", "Myles"))).toBeGreaterThanOrEqual(99);
+  });
+  it("plays on, saves and loads like any career", () => {
+    const x = structuredClone(c);
+    for (let i = 0; i < 3; i++) advance(x);
+    const r = migrateCareer(JSON.parse(JSON.stringify(exportableCareer(x))));
+    if (!r.ok) throw new Error(r.error);
+    const back = r.career;
+    expect(back.mode).toBe("nfl");
+    expect(back.teams[13].nfl).toBe(true);
+    expect(back.teams[13].logo.image!.data).toBe("nfl/KC.webp");
+  }, 60000);
+});
+
+describe("looks", () => {
+  it("has a logo file, home, road and other uniforms, and a building for every club", () => {
+    for (const t of c.teams) {
+      expect(readLogoImage(t.logo.image), t.abbr).toEqual({ data: `nfl/${t.abbr}.webp` });
+      expect(existsSync(`public/nfl/${t.abbr}.webp`), t.abbr).toBe(true);
+      expect(pictureUrl(t.logo.image!)).toContain("nfl/");
+      expect(NFL_SETS[t.abbr].length, t.abbr).toBeGreaterThanOrEqual(3);
+      for (const s of NFL_SETS[t.abbr]) { expect(readUniform(s), `${t.abbr} ${s.name}`).not.toBeNull(); if (s.crest) expect(existsSync(`public/nfl/${s.crest}.webp`), s.crest).toBe(true); }
+      expect(stadiumOf(t)).toBeTruthy();
+    }
+    expect(stadiumOf(c.teams[13])).not.toEqual(stadiumOf({ ...c.teams[13], nfl: undefined, name: "Monarchs" }));
+  });
+  it("never sends two sides out in the same colour", () => {
+    for (const h of c.teams) for (const a of [c.teams[(h.id + 5) % 32], c.teams[(h.id + 17) % 32]]) { const [x, y] = kitsFor(h, a); expect(x.jersey, `${a.abbr} at ${h.abbr}`).not.toBe(y.jersey); }
+  });
+  it("draws every station's scorebug for every kind of day", () => {
+    const teams = [c.teams[13], c.teams[7]] as [typeof c.teams[0], typeof c.teams[0]];
+    for (const tv of STATION_IDS) for (const id of ["regular", "halloween", "thanksgiving", "christmas", "stpatricks", "july4", "wildcard", "divisional", "conference", "bowl"] as ThemeId[]) {
+      const html = renderToString(<Scorebug bug={bugState({ seen: { quarter: 2, clock: 90, down: 3, dist: 7, ballOn: 40, poss: 1, phase: "play", score: [14, 10], timeouts: [3, 2], challenges: [2, 2], perHalf: 3, periodOver: false } as never, teams, records: ["9-2", "7-4"], playClock: 9 })} teams={teams} colors={matchupColors(...teams)} theme={getTheme(id, 0, "zuno", tv)} cond={conditions("Clear", 1, 3)} event={null} reduced={false} />);
+      expect(html, `${tv} ${id}`).toContain(`data-tv="${tv}"`);
+      const mark = { wildcard: "playoffs", divisional: "playoffs", conference: "afc", bowl: "bowl" }[id as "bowl"];
+      if (mark) expect(html, `${tv} ${id}`).toContain(`nfl/${mark}.webp`);
+    }
+  });
+  it("gives games to the station that would have them", () => {
+    const p = { seed: 1, year: 2026, theme: "regular" as ThemeId, slot: "late" as const, game: { week: 5, id: 3 } };
+    expect(pickStation({ ...p, awayConf: 0 })).toBe("cbs");
+    expect(pickStation({ ...p, awayConf: 1 })).toBe("fox");
+    expect(["nbc", "espn", "tnf"]).toContain(pickStation({ ...p, slot: "night", awayConf: 0 }));
+    expect(pickStation({ ...p, awayConf: 0, game: { week: 22, id: 9, round: "BOWL" } })).toBe("espn");
+    expect(pickStation({ ...p, awayConf: 0, setting: "yt" })).toBe("yt");
+  });
+});
+
+describe("plays", () => {
+  it("every club's book holds plays that exist", () => {
+    const off = new Set([...OFF_CATALOG, ...TRICK_CATALOG, ...CLOCK_CATALOG].map((p) => p.id)), def = new Set(DEF_CATALOG.map((p) => p.id));
+    for (const t of c.teams) { const b = bookFor(t)!; expect(b.off.length, t.abbr).toBeGreaterThan(6); expect(b.off.filter((i) => !off.has(i)), t.abbr).toEqual([]); expect(b.def.filter((i) => !def.has(i)), t.abbr).toEqual([]); }
+    expect(bookFor({ abbr: "KC" })).toBeUndefined();
+  });
+  it("every team in either league has the push, the Philly Special, the heave, the spike and the kneel", () => {
+    const all = [...OFF_CATALOG, ...TRICK_CATALOG, ...CLOCK_CATALOG].map((p) => p.name);
+    for (const n of ["Tush Push", "Philly Special", "Hail Mary", "Quarterback Spike", "Quarterback Kneel"]) expect(all).toContain(n);
+  });
+  it("a spike stops the clock and costs a down; a kneel loses a yard and lets it run", () => {
+    const start = () => { const g = createGame({ home: c.teams[0], away: c.teams[1], players: c.players, seed: 5, week: 2 }); while (g.phase !== "play") step(g, {}); g.down = 1; g.dist = 10; g.ballOn = 40; g.running = true; return g; };
+    const call = (id: string) => CLOCK_CATALOG.find((p) => p.id === id)!.call;
+    const s = start(); runPlay(s, { id: "qb-spike", call: call("qb-spike") });
+    expect([s.down, s.ballOn, s.running]).toEqual([2, 40, false]);
+    const k = start(); runPlay(k, { id: "qb-kneel", call: call("qb-kneel") });
+    expect([k.down, k.ballOn, k.running]).toEqual([2, 39, true]);
+  });
+});
+
+it("the new career screen offers the NFL", () => {
+  const html = renderToString(<Saves file={{ content: {} } as never} onExit={() => undefined} onLoad={() => undefined} />);
+  expect(html).toContain("Gridiron");
+});

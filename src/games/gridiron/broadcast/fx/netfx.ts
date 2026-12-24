@@ -1,14 +1,13 @@
-/** Transitions and celebrations of the other four networks, drawn frame by frame from fixed seeds like the main one's. */
-import type { NetworkId } from "../networks/networks";
+/** Transitions and celebrations of Prime, Classic, One and Vision, drawn frame by frame from fixed seeds like the main one's. */
 import type { Moment } from "./bursts";
 import { back, clamp, easeIn, easeInOut, easeOut, star, step, tint, type Cover, type Ctx, type Kit } from "./covers";
 
 const TAU = Math.PI * 2;
-const put = (c: Ctx, x: number, y: number, turn: number, s: number, f: () => void) => { c.save(); c.translate(x, y); c.rotate(turn); c.scale(s, s); f(); c.restore(); };
+export const put = (c: Ctx, x: number, y: number, turn: number, s: number, f: () => void) => { c.save(); c.translate(x, y); c.rotate(turn); c.scale(s, s); f(); c.restore(); };
 /** The day's ornament around the middle of the brush. `line` draws it as an outline. */
-const mark = (c: Ctx, k: Kit, size: number, color: string, line = 0) => { if (!k.shape) { c.beginPath(); c.arc(0, 0, size / 5, 0, TAU); c.fillStyle = color; if (!line) c.fill(); return; } c.save(); c.scale(size / 40, size / 40); c.translate(-20, -20); if (line) { c.lineWidth = line; c.strokeStyle = color; c.stroke(k.shape); } else { c.fillStyle = color; c.fill(k.shape); } c.restore(); };
-const lit = (c: Ctx, f: () => void) => { c.save(); c.globalCompositeOperation = "lighter"; f(); c.restore(); };
-const shade = (c: Ctx, k: Kit, a: number) => { c.fillStyle = `rgba(3,5,10,${clamp(a)})`; c.fillRect(0, 0, k.w, k.h); };
+export const mark = (c: Ctx, k: Kit, size: number, color: string, line = 0) => { if (!k.shape) { c.beginPath(); c.arc(0, 0, size / 5, 0, TAU); c.fillStyle = color; if (!line) c.fill(); return; } c.save(); c.scale(size / 40, size / 40); c.translate(-20, -20); if (line) { c.lineWidth = line; c.strokeStyle = color; c.stroke(k.shape); } else { c.fillStyle = color; c.fill(k.shape); } c.restore(); };
+export const lit = (c: Ctx, f: () => void) => { c.save(); c.globalCompositeOperation = "lighter"; f(); c.restore(); };
+export const shade = (c: Ctx, k: Kit, a: number) => { c.fillStyle = `rgba(3,5,10,${clamp(a)})`; c.fillRect(0, 0, k.w, k.h); };
 
 // ---------------------------------------------------------------------------
 // Prime: glass and light, always up and down
@@ -169,9 +168,5 @@ const visionBurst = (c: Ctx, m: Moment, t: number, up: number, k: Kit) => {
   });
 };
 
-export const NET_COVER: Record<Exclude<NetworkId, "zuno">, Cover> = { prime: primeCover, classic: classicCover, one: oneCover, vision: visionCover };
-const BURST = { prime: primeBurst, classic: classicBurst, one: oneBurst, vision: visionBurst };
-/** One frame of a celebration, `t` seconds in, `end` seconds long. */
-export function drawNetBurst(net: Exclude<NetworkId, "zuno">, c: Ctx, m: Moment, t: number, end: number, k: Kit) {
-  BURST[net](c, m, t, clamp(t / 0.3) * clamp((end - t) / 0.9), k);
-}
+export const OLD_COVER = { prime: primeCover, classic: classicCover, one: oneCover, vision: visionCover };
+export const OLD_BURST = { prime: primeBurst, classic: classicBurst, one: oneBurst, vision: visionBurst };

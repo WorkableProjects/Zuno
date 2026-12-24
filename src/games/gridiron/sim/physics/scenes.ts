@@ -200,18 +200,18 @@ export function track(me: PlayerBody, at: V3, t: number, coming: V3): Intent {
   const need = Math.max(0, d - 0.3) / Math.max(0.08, t);
   const v = Math.min(me.topSpeed, need);
   const go = norm([dx, 0, dz], [1, 0, 0]);
-  const reaching = t < 0.42;
-  const span = 0.09;
+  const reaching = t < 0.52;
+  const span = 0.075;
   const out: Intent = { vel: [go[0] * v, go[2] * v], arms: "run", look: add(at, scale(coming, -t)) };
   if (!reaching) return out;
   // Turn the chest toward the ball as it comes in.
   const toBall = to(at[0] - me.part(P.chest)[0], at[2] - me.part(P.chest)[2]);
-  out.face = me.yaw + clamp(turn(me.yaw, toBall), -0.9, 0.9);
+  out.face = me.yaw + clamp(turn(me.yaw, toBall), -1.15, 1.15);
   // Palms either side of the ball's path, so it flies in between them.
   let right: V3 = norm([-coming[2], 0, coming[0]], [0, 0, 1]);
   const mine = qRot(qAxis([0, 1, 0], me.yaw), [-1, 0, 0]);
   if (right[0] * mine[0] + right[2] * mine[2] < 0) right = scale(right, -1);
-  const ready = smooth((0.42 - t) / 0.2);
+  const ready = smooth((0.52 - t) / 0.24);
   const from = add(me.part(P.chest), scale(norm(sub(sub(at, scale(me.comVel, t)), me.part(P.chest))), 0.4));
   // Where the ball will be as seen from his moving body, so the hands are already there when it comes.
   const p = add(from, scale(sub(sub(at, scale(me.comVel, t)), from), ready));
