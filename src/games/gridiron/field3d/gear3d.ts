@@ -158,7 +158,10 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
   const black = ink.black;
   // A club has its own facemask color, and most men leave it alone.
   const bar = g.maskColor === "team" && look.uni ? new THREE.Color(inkHex(look.uni.mask, look.colors!)) : ink[g.maskColor];
-  const thick = 0.0066;
+  const thick = 0.0052;
+  // The bumper over his brow, in the color that shows on his helmet.
+  { const shellInk = look.uni ? new THREE.Color(inkHex(look.uni.shell[0], look.colors!)) : ink.white, pale = shellInk.r + shellInk.g + shellInk.b > 1.5, c = pale ? ink.team : ink.white;
+    kit.sheet("Head", (i, j) => (i === 0 || i === 4 || j === 0 || j === 11 ? c.clone().multiplyScalar(0.82) : c), 5, 12, (i, j) => { const u = (j / 12 - 0.5) * 2, v = i / 5; return shellAt(downTo(1.668 + v * (0.026 - 0.006 * u * u), u * 21), u * (21 - 4 * v), 0.0015 + 0.005 * Math.sin(Math.PI * Math.min(1, Math.max(0, v))) ** 0.5 * (1 - u ** 6)); }); }
   const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.52, 1.566], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
   const rows = bars[g.mask];
   rows.forEach((y, i) => kit.tube("Head", bar, arc(y, i === rows.length - 1 ? 80 : 72, i === 0 ? 0.008 : 0), thick, 8));

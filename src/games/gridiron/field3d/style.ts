@@ -4,13 +4,14 @@
  * jolting when he is hit. It reads the recording and changes nothing in it. Every man has habits of his own, and every play
  * varies them a little, but the same moment of the same film always looks the same.
  */
-import { add, clamp, cross, dot, lerp3, mix, norm, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
+import { add, clamp, cross, dot, lerp3, mix, norm, qAxis, qBasis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent, type ThrowHow } from "../sim/log/playlog";
 import { armFrames, CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
 import type { Gait } from "../gmGait";
 import { motionFor, type QbMotion } from "../gmMotion";
 import { arm, PARENT } from "./ceremonyPlan";
 import { rng } from "./look";
+import { Strides } from "./stride";
 
 const Y: V3 = [0, 1, 0];
 /** Up from 0 at `a` to 1 at `b`, and back to 0 at `d` from `c`. */
@@ -36,6 +37,7 @@ export class Styles {
   private readonly habits: Habit[];
   private readonly lives: Moment[][];
   private readonly size: number;
+  private readonly strides: Strides;
   private readonly rel: number;
   private readonly pos: V3[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0]);
   private readonly rot: Quat[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0, 1]);
@@ -49,6 +51,7 @@ export class Styles {
     let h = 11;
     for (let i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
     this.size = frameSize(log.players.length);
+    this.strides = new Strides(log, scales);
     this.habits = log.players.map((p, i) => {
       // Mostly who he is, and a little of the day.
       const own = rng(p.num * 7919 + p.heightIn * 101 + p.weightLb * 13 + p.team * 5);
@@ -171,6 +174,32 @@ export class Styles {
     return w;
   }
 
+  /** The trunk as it was over a tenth of a second instead of at one instant, and whatever hangs from it along with it. */
+  private even(i: number, t: number, w: number) {
+    const { log, size, pos, rot } = this, trunk = [P.pelvis, P.spine, P.chest, P.head], o = i * PART_COUNT * PART_FLOATS, d = log.data;
+    const was = trunk.map((p) => ({ at: pos[p], turn: rot[p] }));
+    const f = clamp(t * log.hz, 0, log.frames - 1), step = log.hz * 0.026;
+    for (const p of trunk) {
+      const q: Quat = [0, 0, 0, 0], at: V3 = [0, 0, 0];
+      let sum = 0;
+      for (let n = -2; n <= 2; n++) {
+        const g = clamp(f + n * step, 0, log.frames - 1), a = Math.floor(g), b = Math.min(log.frames - 1, a + 1), u = g - a, e = 3 - Math.abs(n), x = a * size + o + p * PART_FLOATS, y = b * size + o + p * PART_FLOATS;
+        const sign = d[x + 3] * rot[p][0] + d[x + 4] * rot[p][1] + d[x + 5] * rot[p][2] + d[x + 6] * rot[p][3] < 0 ? -1 : 1, next = d[y + 3] * rot[p][0] + d[y + 4] * rot[p][1] + d[y + 5] * rot[p][2] + d[y + 6] * rot[p][3] < 0 ? -1 : 1;
+        for (let c = 0; c < 4; c++) q[c] += e * mix(d[x + 3 + c] * sign, d[y + 3 + c] * next, u);
+        for (let c = 0; c < 3; c++) at[c] += e * mix(d[x + c], d[y + c], u);
+        sum += e;
+      }
+      rot[p] = qNorm(qSlerp(rot[p], qNorm(q), w));
+      // Only up and down: where he is on the field is the film's business.
+      pos[p] = [pos[p][0], mix(pos[p][1], at[1] / sum, w), pos[p][2]];
+    }
+    const carry = (parts: number[], n: number) => {
+      const p = trunk[n], turn = qNorm(qMul(rot[p], qInv(was[n].turn)));
+      for (const q of parts) { pos[q] = add(pos[p], qRot(turn, sub(pos[q], was[n].at))); rot[q] = qNorm(qMul(turn, rot[q])); }
+    };
+    carry([P.armL, P.foreL, P.armR, P.foreR], 2);
+  }
+
   /** Bends the fourteen parts in `d` (place and turn of each) for man `i` at `t`. Returns true when he carries the ball along. */
   apply(d: Float32Array, i: number, t: number, holds: boolean): boolean {
     const { pos, rot } = this;
@@ -181,6 +210,10 @@ export class Styles {
       pos[p] = [d[o], d[o + 1], d[o + 2]];
       rot[p] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]];
     }
+    // A running trunk rides level. What the physics shakes out of it from one frame to the next is evened out, unless he is hit.
+    const shaken = this.lives[i].reduce((w, e) => (e.kind === "contact" || e.kind === "grip" ? Math.max(w, bump(t - e.t, -0.12, 0, 0.3, 0.6)) : w), 0);
+    const steady = (1 - shaken) * smooth((qRot(rot[P.chest], Y)[1] - 0.72) / 0.15);
+    if (steady > 0.01) this.even(i, t, steady);
     const up = qRot(rot[P.chest], Y)[1];
     // On his way down or on the ground the physics knows best.
     const stands = smooth((up - 0.62) / 0.22);
@@ -346,6 +379,18 @@ export class Styles {
         local.set(fa, qMul(local.get(fa)!, qAxis([0, 1, 0], -0.34 * tight * w)));
       } else local.set(ua, qMul(qAxis([1, 0, 0], s * stride * 0.42 * dial("arms") * calm * run), local.get(ua)!));
     }
+    // Free arms swing against his legs, elbows bent: hand to the chin, elbow back past the ribs. A hand that is up for something stays up.
+    const busy = mine.some((e) => ["stiffarm", "swat", "batdown", "punchout", "bighit", "swim", "rip", "bull", "rushspin", "jumpcatch", "divecatch", "onehand", "throw", "pumpfake", "tushpush"].includes(e.kind) && Math.abs(t - e.t) < 0.75);
+    const striding = calm * smooth((speed - 2.2) / 2.2) * smooth((dot(norm(v, f), f) - 0.55) / 0.3);
+    if (striding > 0.02 && !busy && !(this.passer && i === 0 && holds)) for (const [ua, fa, s] of [[P.armL, P.foreL, 1], [P.armR, P.foreR, -1]] as const) {
+      if (s < 0 && holds) continue;
+      const w = striding * (1 - smooth((pos[fa][1] - pos[P.chest][1] - 0.02 * k) / (0.14 * k)));
+      if (w < 0.02) continue;
+      const go = Math.cos(this.strides.phase(i, t) * 2 * Math.PI - 0.35) * s, hard = mix(0.42, 0.78, smooth((speed - 3) / 5)) * (1 + 0.35 * dial("arms"));
+      const [x, y] = arm(s, 1.32, go * hard + 0.12, 1.62 - go * 0.24);
+      local.set(ua, qSlerp(local.get(ua)!, x, w));
+      local.set(fa, qSlerp(local.get(fa)!, y, w));
+    }
     // The far arm goes out and up to balance a kick.
     if (swung + wound > 0.01) {
       const [ua, fa] = arm(1, mix(0.7, 1.75, 0.5 + 0.5 * dial("balance")), 0.25, 0.4), w = Math.max(swung, wound * 0.8);
@@ -459,7 +504,39 @@ export class Styles {
     // A running stride leaves the ground too, but only a jump takes the hips up with it.
     const low = Math.min(pos[P.footL][1], pos[P.footR][1]) - 0.05 * k;
     const air = smooth((low - 0.1) / 0.2) * smooth((pos[P.pelvis][1] - 1.06 * k) / (0.2 * k));
-    for (const [s, th, sh, ft] of [[1, P.thighL, P.shinL, P.footL], [-1, P.thighR, P.shinR, P.footR]] as const) {
+    // Running, his feet are where his footfalls are. The one on the grass does not move until he is past it.
+    const kicks = boot ? bump(t - boot.t, -0.55, -0.3, 0.6, 0.95) : 0;
+    const runs = calm * smooth((speed - 1.3) / 1.1) * (1 - Math.max(air, dive, slide, kicks, Math.min(1, follow * 1.5), Math.min(1, load * 1.5), Math.min(1, stepUp * 2)));
+    if (runs > 0.01) {
+      const feet = ([1, -1] as const).map((s) => this.strides.foot(i, s, t));
+      // The hips give a little so that a leg never has to stretch to reach its own footprint.
+      let give = 0;
+      const long = 0.795 * k;
+      feet.forEach((x, n) => {
+        const hip = add(pos[P.pelvis], qRot(rot[P.pelvis], scale(sub(PIVOT[n ? P.thighR : P.thighL], CENTRE[P.pelvis]), k)));
+        const [dx, dz] = [x.ankle[0] - hip[0], x.ankle[2] - hip[2]], flat = dx * dx + dz * dz;
+        if (x.planted) give = Math.max(give, hip[1] - x.ankle[1] - Math.sqrt(Math.max(0.09, long * long - flat)));
+      });
+      const down = clamp(give, 0, 0.09 * k) * runs;
+      if (down) for (const p of [P.pelvis, ...upper]) pos[p] = [pos[p][0], pos[p][1] - down, pos[p][2]];
+      feet.forEach((x, n) => {
+        const [s, th, sh, ft] = n ? [-1, P.thighR, P.shinR, P.footR] as const : [1, P.thighL, P.shinL, P.footL] as const;
+        const hip = add(pos[P.pelvis], qRot(rot[P.pelvis], scale(sub(PIVOT[th], CENTRE[P.pelvis]), k)));
+        const out: V3 = [x.way[2] * s * 0.12, 0.1, -x.way[0] * s * 0.12];
+        const { mid, end } = twoBone(hip, x.ankle, 0.43 * k, 0.38 * k, add(x.way, out));
+        const [q1, q2] = [frame(sub(hip, mid), x.way), frame(sub(mid, end), x.way)];
+        const heading = qAxis(Y, Math.atan2(x.way[0], x.way[2]));
+        rot[th] = qNorm(qSlerp(rot[th], q1, runs));
+        rot[sh] = qNorm(qSlerp(rot[sh], q2, runs));
+        rot[ft] = qNorm(qSlerp(rot[ft], qMul(heading, qAxis([1, 0, 0], x.toe)), runs));
+        pos[th] = add(hip, qRot(rot[th], scale(sub(CENTRE[th], PIVOT[th]), k)));
+        const knee = add(hip, qRot(rot[th], scale(sub(PIVOT[sh], PIVOT[th]), k)));
+        pos[sh] = add(knee, qRot(rot[sh], scale(sub(CENTRE[sh], PIVOT[sh]), k)));
+        const ankle = add(knee, qRot(rot[sh], scale(sub(PIVOT[ft], PIVOT[sh]), k)));
+        pos[ft] = add(ankle, qRot(rot[ft], scale(sub(CENTRE[ft], PIVOT[ft]), k)));
+      });
+    }
+    for (const [s, th, sh, ft] of runs > 0.6 ? [] : [[1, P.thighL, P.shinL, P.footL], [-1, P.thighR, P.shinR, P.footR]] as const) {
       const hip = add(pos[P.pelvis], qRot(rot[P.pelvis], scale(sub(PIVOT[th], CENTRE[P.pelvis]), k)));
       const lead = (h.air > 0.5) === (s > 0);
       if (air > 0.01 || dive > 0.01 || slide > 0.01) {
@@ -538,6 +615,11 @@ export class Styles {
   }
 }
 
+/** A bone that points up along `y`, its front toward `z`. */
+function frame(y: V3, z: V3): Quat {
+  const b = norm(y, [0, 1, 0]), x = norm(cross(b, z), [1, 0, 0]);
+  return qBasis(x, b, cross(x, b));
+}
 /** The shortest turn that takes one direction to another. */
 function between(a: V3, b: V3): Quat {
   const c = cross(a, b);

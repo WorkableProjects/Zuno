@@ -348,7 +348,8 @@ export class PlayerBody {
       const brace = (3 + 4 * this.crouch + 3 * this.build.strength) * DT;
       this.shock += Math.max(0, jolt - brace);
     }
-    this.shock *= 1 - (DT / 0.3) * this.f("balanceRecover");
+    // With nobody hanging on him he gets his feet back under him sooner: a stumble, and on he goes.
+    this.shock *= 1 - (DT / (this.burden ? 0.3 : 0.2)) * this.f("balanceRecover");
     this.expect = [this.comVel[0], this.comVel[1], this.comVel[2]];
     if (this.down) this.pushOut();
     if (this.down && this.rising < 0) {
@@ -433,7 +434,7 @@ export class PlayerBody {
     this.balance = clamp(1 - this.shock / this.stout(), 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - (0.27 * this.burden) / this.steady, 0, 1);
     this.wobble = this.balance < 0.35 ? this.wobble + DT : Math.max(0, this.wobble - 2 * DT);
     if (getting) this.balance = 0.35 + 0.65 * up;
-    else if (this.wobble > 0.3 || lean > allowed + 0.45 || pelvisY < 0.5 * PIVOT[0][1] * k) {
+    else if (this.wobble > (this.burden ? 0.3 : 0.55) || (lean > allowed + 0.45 && (this.burden > 0 || this.wobble > 0.14)) || pelvisY < 0.5 * PIVOT[0][1] * k) {
       this.fall(t);
       this.grounded(t);
       return;
@@ -683,7 +684,8 @@ export class PlayerBody {
       } else {
         const q = (u - duty) / (1 - duty);
         reach = contact * mix(-0.58, 0.42, smooth(q));
-        const up = 0.1 + 0.05 * speed;
+        // Heels come up behind him to the height of his knees at a sprint, not to his back.
+        const up = 0.09 + 0.03 * speed;
         high = 0.1 * (1 - q) + up * sin(PI * Math.min(1, q * 1.08)) * (1 - 0.3 * q);
         toe = mix(0.75, -0.12, smooth(q * 1.4));
       }

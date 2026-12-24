@@ -146,6 +146,8 @@ export class Ball {
    * Air forces and turning for the coming step. A spiral turns half a radian per step, too coarse for the engine's own gyro
    * maths, so its turning is worked out here in small slices and handed over as one clean rotation.
    */
+  /** How hard the ground holds on to a ball rolling over it: dry grass, less when it is wet, far more in snow. */
+  grass = 1.5;
   /** How side-on it has really been flying, over about the last half turn: 0 for a clean spiral, about 0.5 end over end. */
   broad = 0.01;
   fly() {
@@ -190,6 +192,8 @@ export class Ball {
     this.broad += (flat - this.broad) * Math.min(1, DT / 0.12);
     // A ball struck off centre is pulled across its own path until something touches it.
     w.force(this.body, add(scale(dir, -0.5 * AIR * drag * AREA * s * s), this.mode === "air" && this.bend ? scale([-v[2], 0, v[0]], BALL_MASS * this.bend) : [0, 0, 0]));
+    // Rolling: long grass takes the speed out of it, and it settles instead of sliding on for ever.
+    if (this.mode === "loose" && this.pos[1] < 0.16) { const g = w.vel(this.body); w.force(this.body, [-g[0] * BALL_MASS * this.grass, 0, -g[2] * BALL_MASS * this.grass]); }
     const d = qMul(q, qInv(start));
     const sign = d[3] < 0 ? -1 : 1;
     const half = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);

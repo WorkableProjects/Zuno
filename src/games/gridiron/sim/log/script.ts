@@ -11,7 +11,7 @@ const KIND: Partial<Record<PlayLogEvent["kind"], PlayScript["events"][number]["k
 };
 /** Moves worth calling out while they happen. The rest are left for the replay. */
 export const CALLOUT: Partial<Record<MoveName, string>> = {
-  leap: "Over the top", pylon: "Dives for the pylon", lateral: "Lateral!", batdown: "Batted at the line", jumproute: "Jumped the route", fallon: "Falls on it", scoop: "Scoops it up", giveup: "Goes down to end it", tushpush: "Push from behind", vault: "Hurdles the man down",
+  leap: "Over the top", pylon: "Dives for the pylon", lateral: "Lateral!", batdown: "Batted at the line", jumproute: "Jumped the route", fallon: "Falls on it", scoop: "Scoops it up", giveup: "Goes down to end it", tushpush: "Push from behind", helmetoff: "Knocked his helmet off", vault: "Hurdles the man down",
   onehand: "One-handed catch", jumpcut: "Jump cut", pancakeblock: "Pancake block", cutblock: "Cut block", bull: "Bull rush", punchout: "Punch-out", sidearm: "Sidearm", jumpthrow: "Jump throw", divethrow: "Diving throw", pumpfake: "Pump fake", scramble: "Scramble", extend: "Out of the pocket", keep: "Keeps it", slide: "Slide", stepout: "Out of bounds", juke: "Juke", spin: "Spin move", stiffarm: "Stiff-arm", hurdle: "Hurdle",
   truck: "Truck", bighit: "Big hit", slip: "Lost his footing", gangtackle: "Gang tackle", laststand: "Touchdown-saving tackle", hesitate: "Hesitation", divecatch: "Diving catch", jumpcatch: "High-point catch", toetap: "Toe tap", swat: "Pass breakup",
 };
