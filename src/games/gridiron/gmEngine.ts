@@ -129,6 +129,10 @@ interface Ctx {
 }
 
 export interface GameState {
+  /** God Mode: the side that has to win. */
+  fate?: 0 | 1;
+  /** How often time was put back for it. */
+  again?: number;
   seed: number;
   rs: number; // rng state
   home: Team;
@@ -184,6 +188,9 @@ export interface GameState {
 const emptyTeamStats = (): TeamGameStats => ({ firstDowns: 0, totalYds: 0, passYds: 0, rushYds: 0, turnovers: 0, penalties: 0, penYds: 0, top: 0, sacks: 0, thirdAtt: 0, thirdConv: 0 });
 
 export interface GameInput {
+  /** God Mode: the side that has to win, and which roll of the dice this is. */
+  fate?: 0 | 1 | null;
+  reroll?: number;
   home: Team;
   away: Team;
   players: Record<number, Player>;
@@ -220,7 +227,8 @@ export function createGame(input: GameInput): GameState {
     : "Wind";
   const g: GameState = {
     seed,
-    rs: seed ^ 0x5bd1e995,
+    ...(input.fate === 0 || input.fate === 1 ? { fate: input.fate } : {}),
+    rs: input.reroll ? hashSeed(seed, "again", input.reroll) : seed ^ 0x5bd1e995,
     home: input.home,
     away: input.away,
     players: input.players,
@@ -368,7 +376,37 @@ export const trickSit = (g: GameState): TrickSit => ({ down: g.down, dist: g.dis
 /** Seconds it takes to line up and spike the ball. */
 const SPIKE_RUSH = 5;
 
+/**
+ * How much a side plays above itself when God Mode says it wins: hardly at all while things go its way, more and more as
+ * time runs out on it.
+ */
+export function tilt(g: GameState, side: 0 | 1): number {
+  if (g.fate === undefined || side !== g.fate) return 1;
+  const q = g.rules.quarterMinutes * 60, gone = Math.min(1, ((Math.min(4, g.quarter) - 1) * q + Math.max(0, q - g.clock)) / (4 * q)), lead = g.score[side] - g.score[side === 0 ? 1 : 0];
+  const short = Math.min(28, Math.max(0, 3 + 5 * gone - lead));
+  return lead > 17 ? 1 : 1.04 + (short / 28) * (0.9 + 3.6 * gone * gone) + (g.quarter > 4 ? 0.5 : 0) + 0.25 * (g.again ?? 0);
+}
+/** The game is over and the wrong side won it, or nobody did. The officials find some time, and the right side has the ball. */
+function reopen(g: GameState) {
+  const f = g.fate!;
+  g.phase = "play";
+  if (g.clock <= 0) g.clock = 24;
+  g.running = false;
+  g.poss = f;
+  g.again = (g.again ?? 0) + 1;
+  g.ballOn = Math.min(95, 60 + 4 * g.again);
+  g.down = 1;
+  g.dist = Math.min(g.rules.yardsToGain, 100 - g.ballOn);
+  if (g.timeouts[f] < 1) g.timeouts[f] = 1;
+  g.log.push(`The officials put ${g.clock} seconds back on the clock.`);
+}
+const denied = (g: GameState) => g.phase === "final" && g.fate !== undefined && g.score[g.fate] <= g.score[g.fate === 0 ? 1 : 0];
 export function step(g: GameState, input: StepInput = {}): PlayRecord | null {
+  const r = oneStep(g, input);
+  if (denied(g)) reopen(g);
+  return r;
+}
+function oneStep(g: GameState, input: StepInput = {}): PlayRecord | null {
   asks.delete(g);
   if (!input.forced || g.userTeam === null || g.review) return advance(g, input);
   // Watched, with a coach in the chair: if there is a flag that is his to take or turn down, both endings are worked out.
@@ -624,8 +662,8 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   let duration = 5;
   let doubt = 0; // 0-1: how close the ruling was
 
-  const attack = edge(g.rules, o, g.mine, "offense", g.neutral);
-  const resist = edge(g.rules, d, g.mine, "defense", g.neutral);
+  const attack = edge(g.rules, o, g.mine, "offense", g.neutral) * tilt(g, o);
+  const resist = edge(g.rules, d, g.mine, "defense", g.neutral) * tilt(g, d);
   if (e.run) {
     const r = e.run;
     const push = (g.rules.rushing * attack) / resist;

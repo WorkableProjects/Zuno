@@ -1,4 +1,5 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
+import { fateOf, WHEN_NAME, type FateWhen } from "../gmFate";
 import { BOWL } from "../gmWords";
 import { MIND, MIND_LIST, mindsOf } from "../gmPersona";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -503,6 +504,7 @@ function League({ c, apply }: Part) {
         </Grid>
       </Slab>
       <RosterFile c={c} apply={apply} />
+      <ForceWins c={c} apply={apply} />
       <Slab title="Scores">
         <Row><Pick label="Week" value={week} options={weeks.map((w) => [w, String(w)] as const)} onSet={setWeek} /></Row>
         <ul className="gx-god-rows">
@@ -553,6 +555,36 @@ function League({ c, apply }: Part) {
         </Row>
       </Slab>
     </div>
+  );
+}
+
+/** Who wins is already written: one game at a time, or a team's weeks, regular season, playoffs or whole year. */
+function ForceWins({ c, apply }: Part) {
+  const [team, setTeam] = useState(c.userTeam), [win, setWin] = useState<"win" | "lose">("win"), [when, setWhen] = useState<FateWhen>("season"), [from, setFrom] = useState(Math.min(18, Math.max(1, c.week))), [to, setTo] = useState(18), [every, setEvery] = useState<"this" | "every">("this");
+  const open = c.schedule.filter((g) => !g.result), weeks = [...new Set(open.map((g) => g.week))].sort((a, b) => a - b);
+  const [wk, setWk] = useState<number | null>(null), week = wk !== null && weeks.includes(wk) ? wk : weeks[0];
+  const f = c.god?.fates, rules = f?.rules ?? [], clubs = c.teams.slice().sort((a, b) => a.city.localeCompare(b.city)).map((t) => [t.id, `${t.city} ${t.name}`] as const);
+  return (
+    <Slab title="Force wins" aside={(rules.length > 0 || Object.keys(f?.games ?? {}).length > 0) && <Btn small look="quiet" onClick={() => apply({ op: "fate.clear" })}>Clear everything</Btn>}>
+      <p className="gx-dim">Decide games before they are played, for any team. Simulated games come out that way by themselves. In a game you coach or watch, that side plays better and better until it is ahead. A single game beats a rule, and a narrower rule beats a wider one.</p>
+      <Row>
+        <Pick label="Team" value={team} options={clubs} onSet={setTeam} />
+        <Pick label="They" value={win} options={[["win", "Win"], ["lose", "Lose"]]} onSet={setWin} />
+        <Pick label="When" value={when} options={(Object.keys(WHEN_NAME) as FateWhen[]).map((k) => [k, WHEN_NAME[k]] as const)} onSet={setWhen} />
+        {when === "weeks" && <><Num label="From week" value={from} range={[1, 22]} onSet={setFrom} /><Num label="To week" value={to} range={[1, 22]} onSet={setTo} /></>}
+        <Pick label="Season" value={every} options={[["this", `${c.year} only`], ["every", "Every season"]]} onSet={setEvery} />
+        <Btn small look="main" onClick={() => apply({ op: "fate.add", team, win: win === "win", when, ...(when === "weeks" ? { from, to } : {}), every: every === "every" })}>Add</Btn>
+      </Row>
+      {rules.length > 0 && <ul className="gx-god-rows">{rules.map((r) => <li key={r.id}><span><b>{c.teams[r.team].name} {r.win ? "win" : "lose"}</b>: {r.when === "weeks" ? `weeks ${r.from} to ${r.to}` : WHEN_NAME[r.when].toLowerCase()}, {r.year ?? "every season"}</span><Btn small look="quiet" aria-label={`Remove the rule for the ${c.teams[r.team].name}`} onClick={() => apply({ op: "fate.remove", id: r.id })}>Remove</Btn></li>)}</ul>}
+      {week !== undefined && <>
+        <Row><Pick label="Game by game, week" value={week} options={weeks.map((w) => [w, String(w)] as const)} onSet={setWk} /></Row>
+        <ul className="gx-god-rows">{open.filter((g) => g.week === week).map((g) => {
+          const own = f?.year === c.year ? f.games[g.id] : undefined, side = fateOf(c, g), due = side === null ? null : side === 0 ? g.home : g.away;
+          return <li key={g.id}><span>{c.teams[g.away].name} at {c.teams[g.home].name}{due !== null && own === undefined ? <i className="gx-dim">, {c.teams[due].name} by rule</i> : null}</span>
+            <Choice small label={`Who wins, ${c.teams[g.away].name} at ${c.teams[g.home].name}`} value={own === g.away ? "away" : own === g.home ? "home" : "none"} options={[["away", c.teams[g.away].abbr], ["none", "Open"], ["home", c.teams[g.home].abbr]]} onChange={(v) => apply({ op: "fate.game", id: g.id, winner: v === "away" ? g.away : v === "home" ? g.home : null })} /></li>;
+        })}</ul>
+      </>}
+    </Slab>
   );
 }
 

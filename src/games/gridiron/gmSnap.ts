@@ -9,7 +9,7 @@ import { caughtOn, familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
 import { dayAt, buildUp, dayOf, gustAt } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
-import type { GameState, PlayRecord } from "./gmEngine";
+import { tilt, type GameState, type PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
 import { beyond } from "./sim/abilities/beyond";
 import { effectsFor, type Situation } from "./sim/abilities/effects";
@@ -77,8 +77,8 @@ const times = (p: SimPlayer, k: EffectKey, by: number) => { p.fx = { ...p.fx, [k
 /** The league's sliders, as the same multipliers abilities use. Nothing is touched while they are all at 1. */
 function bySliders(g: GameState, side: 0 | 1, off: SimPlayer[], dfn: SimPlayer[], run: boolean) {
   const r = g.rules;
-  const attack = edge(r, side, g.mine, "offense", g.neutral);
-  const resist = edge(r, side === 0 ? 1 : 0, g.mine, "defense", g.neutral);
+  const attack = edge(r, side, g.mine, "offense", g.neutral) * tilt(g, side);
+  const resist = edge(r, side === 0 ? 1 : 0, g.mine, "defense", g.neutral) * tilt(g, side === 0 ? 1 : 0);
   const pass = (attack * r.passing) / resist;
   const rush = (attack * r.rushing) / resist;
   if (pass !== 1) for (const p of off) {

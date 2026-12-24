@@ -159,7 +159,7 @@ export function Matchup({ g, why }: { g: ScheduledGame; /** Said in place of wha
   const side = (t: Team, home: boolean) => (
     <div className={`gx-mu-side ${home ? "is-home" : "is-away"}`} style={teamVars(t)}>
       <div className="gx-mu-mark"><Mark team={t} /><i className="gx-sweep" aria-hidden="true" /></div>
-      <div className="gx-mu-name"><span>{t.city}</span><b style={{ "--n": t.name.length } as CSSProperties}>{t.name}</b><em>{recordOf(c, t.id)}{table(c)[t.id].streak ? `, ${table(c)[t.id].streak > 0 ? `won ${table(c)[t.id].streak}` : `lost ${-table(c)[t.id].streak}`}` : ""}</em></div>
+      <div className="gx-mu-name"><span>{t.city}</span><b style={{ "--n": t.name.length } as CSSProperties}>{t.name}</b><em>{recordOf(c, t.id)}{table(c)[t.id].streak ? `, ${table(c)[t.id].streak > 0 ? `won ${table(c)[t.id].streak}` : `lost ${-table(c)[t.id].streak}`}` : ""}</em>{t.coach && <small className="gx-mu-coach">{t.id === c.userTeam ? c.coachName === "Coach" ? "Your team" : `Coach ${c.coachName}` : t.coach.name}</small>}</div>
     </div>
   );
   const air = forecast(c, g);

@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { cleanFates, MOST_RULES, WHEN_NAME } from "./gmFate";
 import { bowlOf } from "./gmWords";
 import { readStadium } from "./gmStadium";
 import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
@@ -40,6 +41,8 @@ export interface GodState {
   noCap?: boolean;
   /** Extra cap room by team, $M. */
   relief?: Record<number, number>;
+  /** Games and seasons whose winner is already decided. */
+  fates?: import("./gmFate").Fates;
 }
 
 /** Repairs the god mode state of a loaded career. A career without one is left alone. */
@@ -50,9 +53,13 @@ export function cleanGod(c: Career) {
   const relief: Record<number, number> = {};
   if (g.relief && typeof g.relief === "object") for (const t of c.teams) { const v = n(g.relief[t.id], 0); if (v) relief[t.id] = v; }
   c.god = { on: g.on === true, since: n(g.since, c.year), edits: n(g.edits, 0), noCap: g.noCap === true, relief };
+  const fates = cleanFates(g.fates, c.teams.length, c.year);
+  if (fates) c.god.fates = fates;
 }
 
 const godOf = (c: Career): GodState => (c.god ??= { on: false, since: c.year, edits: 0, noCap: false, relief: {} });
+
+const fatesOf = (c: Career) => { const g = godOf(c); if (!g.fates) g.fates = { rules: [], games: {}, year: c.year }; if (g.fates.year !== c.year) { g.fates.games = {}; g.fates.year = c.year; } return g.fates; };
 
 // ---------------------------------------------------------------------------
 // Edits
@@ -109,6 +116,10 @@ export type GodEdit =
   | { op: "prospect.set"; id: number; patch: ProspectPatch }
   | { op: "prospects.reveal" }
   | { op: "game.score"; id: number; home: number; away: number }
+  | { op: "fate.game"; id: number; winner: number | null }
+  | { op: "fate.add"; team: number; win: boolean; when: import("./gmFate").FateWhen; from?: number; to?: number; every?: boolean }
+  | { op: "fate.remove"; id: number }
+  | { op: "fate.clear" }
   | { op: "record.set"; key: string; value: number; year: number; player: number }
   | { op: "record.remove"; key: string }
   | { op: "trophy.add"; year: number; title: string }
@@ -783,6 +794,26 @@ function run(d: Draft, e: GodEdit): string {
       c.schedule[at] = { ...g, result: { ...r, score: [home, away], quarters: [requarter(r.quarters?.[0] ?? [], home), requarter(r.quarters?.[1] ?? [], away)] } };
       return `Final changed: ${c.teams[g.away].abbr} ${away}, ${c.teams[g.home].abbr} ${home}.`;
     }
+    case "fate.game": {
+      const g = c.schedule.find((x) => x.id === e.id) ?? no("That game isn't on the schedule.");
+      if (g.result) no("That game has been played. Change its score instead.");
+      const f = fatesOf(c);
+      if (e.winner === null) { delete f.games[g.id]; return "That game is decided on the field."; }
+      if (e.winner !== g.home && e.winner !== g.away) no("Pick one of the two teams.");
+      f.games[g.id] = e.winner;
+      return `The ${c.teams[e.winner].name} will win that game.`;
+    }
+    case "fate.add": {
+      if (!c.teams[e.team]) no("Pick a team.");
+      const f = fatesOf(c), when = one(e.when, ["season", "regular", "playoffs", "weeks"] as const, "When");
+      if (f.rules.length >= MOST_RULES) no("That is as many rules as there is room for. Remove one first.");
+      const span = when === "weeks" ? { from: num(d, e.from, [1, 22], "From week"), to: num(d, e.to, [1, 22], "To week") } : {};
+      if (span.from !== undefined && span.to! < span.from) no("The last week comes before the first.");
+      f.rules.push({ id: 1 + Math.max(0, ...f.rules.map((r) => r.id)), team: e.team, win: e.win === true, when, ...span, year: e.every ? null : c.year });
+      return `The ${c.teams[e.team].name} will ${e.win ? "win" : "lose"}: ${when === "weeks" ? `weeks ${span.from} to ${span.to}` : WHEN_NAME[when].toLowerCase()}, ${e.every ? "every season" : c.year}.`;
+    }
+    case "fate.remove": { const f = fatesOf(c), at = f.rules.findIndex((r) => r.id === e.id); if (at < 0) no("That rule isn't there."); f.rules.splice(at, 1); return "Rule removed."; }
+    case "fate.clear": delete godOf(c).fates; return "Every game is decided on the field again.";
     case "record.set": {
       const key = one(e.key, RECORD_KEYS, "Record"), p = c.players[e.player] ?? no("Pick who holds the record.");
       c.records[key] = { value: num(d, e.value, [1, 9999], "Record"), playerId: p.id, year: num(d, e.year, [1950, c.year], "Year"), name: fullName(p) };

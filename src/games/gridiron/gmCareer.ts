@@ -2,6 +2,7 @@
  * The career: season calendar, weekly sims, injuries, cap and contracts, free agency, trades, the offseason,
  * development, awards and history. All state lives in one Career object that is saved as JSON.
  */
+import { fateOf } from "./gmFate";
 import { bowlOf } from "./gmWords";
 import { assign } from "./gmSpecialists";
 import { SPECIAL_JOBS } from "./gmTypes";
@@ -517,12 +518,24 @@ export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
   livingAfterResult(c, g, result);
 }
 
+/**
+ * One game on the quick model. When God Mode has said who wins, the same afternoon is played over until it happens by itself;
+ * a team that cannot do it on its own gets help.
+ */
+export function playOut(c: Career, g: ScheduledGame, more: Partial<Parameters<typeof simulateGame>[0]> = {}): ReturnType<typeof simulateGame> {
+  const input = { home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, ...more };
+  const fate = fateOf(c, g);
+  if (fate === null) return simulateGame(input);
+  for (let reroll = 0; reroll < 14; reroll++) { const r = simulateGame({ ...input, reroll }); if (r.result.score[fate] > r.result.score[fate === 0 ? 1 : 0]) return r; }
+  return simulateGame({ ...input, fate });
+}
+
 /** Simulates every unplayed game this week except, optionally, the user's. */
 export function simWeek(c: Career, skipUser = false) {
   for (const g of gamesThisWeek(c)) {
     if (g.result) continue;
     if (skipUser && (g.home === c.userTeam || g.away === c.userTeam)) continue;
-    const { result } = simulateGame({ home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round, neutral: g.neutral, week: g.week, rules: c.rules, mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null, halftime: bothHalftimes });
+    const { result } = playOut(c, g, { mine: g.home === c.userTeam ? 0 : g.away === c.userTeam ? 1 : null, halftime: bothHalftimes });
     recordResult(c, g, result);
   }
 }

@@ -219,7 +219,7 @@ function NewCareer({ slot, teams, onBack, onStart }: { slot: number; teams: Team
           <Mark key={t.id} team={t} />
           <div>
             <h2 style={{ "--n": t.name.length } as CSSProperties}><span>{t.city}</span>{t.name}</h2>
-            <p>{task}. {ordinal(ranks[id])} of {league.teams.length} by rating, in the {CONF_NAMES[t.conf]} {DIV_NAMES[t.div]}.</p>
+            <p>{task}. {ordinal(ranks[id])} of {league.teams.length} by rating, in the {CONF_NAMES[t.conf]} {DIV_NAMES[t.div]}.{t.coach ? ` You take over from ${t.coach.name}.` : ""}</p>
             <dl><div><dt>Overall</dt><dd><CountUp key={`o${id}`} value={r.ovr} /></dd></div><div><dt>Offense</dt><dd><CountUp key={`f${id}`} value={r.off} /></dd></div><div><dt>Defense</dt><dd><CountUp key={`d${id}`} value={r.def} /></dd></div><div><dt>Market</dt><dd>{t.market}</dd></div><div><dt>Owner patience</dt><dd>{t.ownerPatience}</dd></div></dl>
             <ul className="gx-new-stars">{stars.map((p) => <li key={p.id}><span className="gx-face is-plate"><img src={portraitUrl(p, t.colors)} alt="" /></span><span><b>{fullName(p)}</b><i>{p.pos}</i></span><Rating p={p} /></li>)}</ul>
           </div>

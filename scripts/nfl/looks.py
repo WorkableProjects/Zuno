@@ -4,7 +4,7 @@
 
 Small copies are kept in <dir>/portraits, outside git. Only the numbers in looks.json are used by the game, never a picture.
 """
-import io, json, os, sys, time, random, urllib.request
+import io, json, os, sys, time, random, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
@@ -23,6 +23,9 @@ def fetch(p):
             u = p["portrait"].split("?")[0] + "?im=FaceCrop,padding=0.7;Resize,width=120"
             b = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (compatible; ratings-snapshot/1.0)"}), timeout=25).read()
             Image.open(io.BytesIO(b)).load(); open(f, "wb").write(b); time.sleep(0.3 + random.random() * 0.3); return
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404): return  # no portrait for him
+            time.sleep(2 ** go)
         except Exception: time.sleep(2 ** go)
 
 def look(p):
