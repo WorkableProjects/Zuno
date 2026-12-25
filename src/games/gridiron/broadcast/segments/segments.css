@@ -202,7 +202,7 @@
 @keyframes rp-wipe { 0% { transform: translateX(-102%); animation-timing-function: var(--bc-inout); } 5% { transform: none; } 7% { transform: none; animation-timing-function: var(--bc-inout); } 13% { transform: translateX(102%); } 13.1%, 91% { transform: translateX(-102%); animation-timing-function: var(--bc-inout); } 97%, 100% { transform: none; } }
 
 .sg-skip { position: absolute; right: clamp(8px, 1.6cqw, 22px); bottom: clamp(8px, 2cqh, 18px); display: flex; gap: 6px; pointer-events: auto; }
-.sg[data-lane="card"] .sg-skip, .sg[data-lane="replay"] .sg-skip { bottom: auto; top: clamp(10px, 3cqh, 26px); }
+.sg[data-lane="card"] .sg-skip, .sg[data-lane="replay"] .sg-skip, .sg[data-lane="unit"] .sg-skip { bottom: auto; top: clamp(10px, 3cqh, 26px); }
 .sg-skip button { min-height: 40px; padding: 0 14px; border: 1px solid var(--ink-soft); border-radius: 3px; background: var(--ink); color: var(--ink-text); font: 600 16px/1 var(--bc-font); font-stretch: 88%; cursor: pointer; } .sg-skip button:hover { background: color-mix(in srgb, var(--ink) 80%, var(--ink-text)); } .sg-skip button:focus-visible { outline: 3px solid var(--bc-yellow); outline-offset: 2px; }
 .sg-skip kbd { margin-left: 6px; font: inherit; opacity: 0.7; }
 

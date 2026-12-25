@@ -20,7 +20,7 @@ import { FinalPlayer, StandingsAfter } from "./Final";
 import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
-import { UnitCard } from "./Unit";
+import { UnitCard, WalkOnCard } from "./Unit";
 import "./segments.css";
 import "../networks/boards.css";
 import "../networks/tvboards.css";
@@ -118,7 +118,8 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} />{theme.tv ? <NetMark theme={theme} /> : <LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" />}</div>
         </div>
       )}
-      {d?.lane === "unit" && <UnitCard key={item!.id} s={stage} d={d} />}
+      {d?.kind === "unit" && <UnitCard key={item!.id} s={stage} d={d} />}
+      {d?.kind === "walkon" && <WalkOnCard key={item!.id} s={stage} d={d} />}
       {d?.lane === "moment" && (
         <div className={`sg-moment is-${d.scene.kind}`} key={item!.id} style={panelVars(stage.colors[d.side])}>
           <span className="mo-tag"><strong>{d.title}</strong><span>{d.who}</span></span>

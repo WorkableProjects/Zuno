@@ -48,7 +48,7 @@ import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { momentOf, temperOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
+import { momentOf, temperOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro, walkOn } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -527,16 +527,17 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const atOnce = skipped || settings.quick || speed >= 4;
   const unitDue = animDone && !sim && seen.phase === "play" && !seen.periodOver && !!lastRec && (skipped || !!lastRec.spec.special || lastRec.poss !== seen.poss) ? `${lastRec.n}:${seen.poss}` : null;
   const shownUnits = useRef(new Set<string>());
+  const lastTopic = useRef("");
   const unit = useMemo<UnitCue | null>(() => {
     if (!unitDue || !live) return null;
     const o = seenRef.current.poss;
     const men = [...offenseUnit(g, o, "11").players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
     return men.length < 22 ? null : { key: `${unitDue}${atOnce ? " huddled" : ""}`, ...(atOnce ? { huddled: true } : {}), offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
   }, [unitDue, live, atOnce]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Which presentation is still to come for this offense: each gets one a half. Null when there will be none. */
+  /** Which presentation is still to come for this offense: its lineup on the first drive, a word about the game on every later one. Null when there will be none. */
   const introKey = () => {
     const at = seenRef.current;
-    const key = `${at.poss}:${at.quarter <= 2 ? 1 : at.quarter <= 4 ? 2 : at.quarter}`;
+    const key = viewRef.current.drives.some((d) => d.team === at.poss && d.result) ? `drive:${unitDue}` : `lineup:${at.poss}`;
     return !unitDue || atOnce || settings.level !== "full" || shownUnits.current.has(key) ? null : key;
   };
   /** The graphic that goes with it. */
@@ -544,6 +545,14 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const at = seenRef.current;
     const key = introKey();
     if (!key) return null;
+    if (key.startsWith("drive:")) {
+      const turn = [...shownUnits.current].filter((k) => k.startsWith("drive:")).length;
+      shownUnits.current.add(key);
+      // Everybody starts somewhere else in the list, so two games in a row do not tell the same story.
+      const next = walkOn(show, viewRef.current, at.poss, at, leagueScores(atSeconds(at)), turn + (Math.abs(g.seed) % 6), lastTopic.current);
+      if (isSegment(next.payload) && next.payload.kind === "walkon") lastTopic.current = next.payload.topic;
+      return next;
+    }
     shownUnits.current.add(key);
     const u = offenseUnit(g, at.poss, "11");
     return unitIntro(show, at.poss, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: ovr(p) })), at);
@@ -1112,7 +1121,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     [losYd, firstYd, way, downSeen, distSeen, ballSpot, status, clockOn, clock, seen.ballOn, spec],
   );
 
-  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.kind === "unit";
+  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.lane === "unit";
   // No huddle, by your order or because the clock says so.
   const hurrying = seen.phase === "play" && !unitDue && (seen.poss === userSide && !staffCalls ? tempo === "hurry" : paceFor(situationOf({ ...g, quarter: seen.quarter, clock: seen.clock, down: seen.down, dist: seen.dist, ballOn: seen.ballOn, poss: seen.poss, score: seen.score } as GameState)) === "hurry");
 
