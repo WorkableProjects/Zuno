@@ -276,7 +276,7 @@ export class StadiumBed {
       gain.setTargetAtTime(1 - 0.8 * power, t, 0.25);
       gain.setTargetAtTime(1, t + 2.5 + 3 * power, 2.2);
     } else {
-      const up = { roar: 0.4, cheer: 0.25, swell: 0.3, boo: 0.1, gasp: -0.25, groan: -0.35 }[name];
+      const up = { roar: 0.4, cheer: 0.25, swell: 0.3, boo: 0.1, gasp: -0.25, groan: -0.35, ohh: 0.3 }[name];
       gain.setTargetAtTime(1 + up * power, t, 0.2);
       gain.setTargetAtTime(1, t + (name === "roar" ? 4 : 1.2), 1.4);
     }
@@ -333,7 +333,7 @@ export class StadiumBed {
 /** Script seconds in one tick beyond which the playhead was moved, not played. */
 const JUMP = 0.8;
 /** Real seconds between two of the same cue. */
-const GAP: Partial<Record<CueName, number>> = { pads: 0.05, hit: 0.09, turf: 0.1, step: 0.12, whistle: 0.6, cheer: 0.7, groan: 0.7, roar: 2, boo: 1.5, gasp: 0.6 };
+const GAP: Partial<Record<CueName, number>> = { pads: 0.05, hit: 0.09, turf: 0.1, step: 0.12, whistle: 0.6, cheer: 0.7, groan: 0.7, roar: 2, boo: 1.5, gasp: 0.6, ohh: 0.8, boom: 0.25 };
 
 export class StadiumSound {
   private voice: SfxBed | null = null;

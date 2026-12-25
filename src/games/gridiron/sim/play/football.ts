@@ -2966,14 +2966,14 @@ export class Football extends Stage {
    * down to wrap. It hurts when it lands. When it does not he is past the play, so only some try, and only once each.
    */
   private wantsBigHit(i: number, me: PlayerBody, him: PlayerBody, gap: number, front: number): boolean {
-    if (gap < 1.7 || gap > 3.4 || front < 0.4 || this.judged.has(i) || this.gaveUp || (this.inp.special ? false : i < 11)) return false;
+    if (gap < 1.5 || gap > 3.8 || front < 0.3 || this.judged.has(i) || this.gaveUp || (this.inp.special ? false : i < 11)) return false;
     const lead = clamp(gap / 11, 0.1, 0.35);
     const go = norm(flat(sub(add(him.com, scale(him.comVel, lead)), me.com)), [1, 0, 0]);
     const mine = dot3(flat(me.comVel), go);
     const closing = mine - dot3(flat(him.comVel), go);
-    if (mine < 4.6 || closing < 8) return false;
+    if (mine < 4.2 || closing < 7) return false;
     this.judged.add(i);
-    const nerve = 0.12 + 0.3 * this.q(i, "tak") + 1.1 * (this.fx(i, "hitForce") - 1) + 0.2 * clamp((this.pl[i].weightLb - 190) / 60, 0, 1);
+    const nerve = 0.3 + 0.3 * this.q(i, "tak") + 1.1 * (this.fx(i, "hitForce") - 1) + 0.2 * clamp((this.pl[i].weightLb - 190) / 60, 0, 1);
     if (this.rand() > nerve) return false;
     this.launch.set(i, { until: this.t + gap / closing + 0.2, go });
     return true;
@@ -3333,8 +3333,11 @@ export class Football extends Stage {
     if (lands) {
       this.launch.delete(by);
       // His whole weight arrives at once, under the pads.
-      this.players[c].shock += clamp((force - 5) * 0.2, 0, 1.6);
-      this.note("bighit", by, c, true);
+      this.players[c].shock += clamp((force - 5) * 0.3, 0, 2.4);
+      // Up through the pads and out the other side: the runner goes back where he came from.
+      const go = through!.go;
+      if (this.whistleAt < 0) this.shove = { by: this.players[by], on: this.players[c], dir: norm([go[0], 0.2, go[2]]), newtons: clamp(700 + 230 * (force - 5), 700, 2300), until: this.t + 0.075 };
+      this.note("bighit", by, c, true).value = force;
     }
     // Bent over, crown of the helmet first, into a man he could have tackled with his shoulder.
     if (c < 11 && by >= 11 && !this.inp.special && this.whistleAt < 0) {
@@ -3360,7 +3363,7 @@ export class Football extends Stage {
       }
     }
     const qb = c === this.inp.plan.passer && !this.facts.thrown && this.players[c].com[0] < this.losX && !this.escaping;
-    const carryHold = (qb ? 11 : 15.5) * (0.8 + 0.45 * this.q(c, "bcv") + 0.15 * this.q(c, "str")) * this.fx(c, "ballSecurity") * this.exposed(c) * (1 - 0.14 * this.inp.weather.wet) * (1 - 0.12 * (this.pl[c].tired ?? 0));
+    const carryHold = (lands ? 0.86 : 1) * (qb ? 11 : 15.5) * (0.8 + 0.45 * this.q(c, "bcv") + 0.15 * this.q(c, "str")) * this.fx(c, "ballSecurity") * this.exposed(c) * (1 - 0.14 * this.inp.weather.wet) * (1 - 0.12 * (this.pl[c].tired ?? 0));
     // Where the hat, the shoulder or a fist lands decides it as much as how hard: on the ball, or a foot away from it.
     const r = clamp(0.03 + 1.25 * this.offBall(by), 0, 1);
     // A tackler close enough to the ball may swing at it instead of wrapping up.
@@ -3369,7 +3372,7 @@ export class Football extends Stage {
       this.punched.add(by);
       if (this.rand() < 0.06 + 0.14 * this.q(by, "tak") * this.q(by, "awr")) fist = this.note("punchout", by, c);
     }
-    if (force * (by >= 11 && this.inp.def.tackle === "strip" ? 1.7 : 1) * (fist ? 1.45 : 1) > carryHold * (0.62 + (qb ? 10 : 22) * r)) { this.knockLoose(c, by, force); if (fist && this.facts.fumble?.by === c) fist.clean = 1; }
+    if (force * (by >= 11 && this.inp.def.tackle === "strip" ? 1.7 : 1) * (fist ? 1.45 : 1) > carryHold * (lands && !qb ? 0.4 + 5 * r : 0.62 + (qb ? 10 : 22) * r)) { this.knockLoose(c, by, force); if (fist && this.facts.fumble?.by === c) fist.clean = 1; }
   }
   private punched = new Set<number>();
   /** How far the nearest hard part of this man, helmet or forearm, is from the ball, in metres. */
@@ -3549,7 +3552,7 @@ export class Football extends Stage {
     }
     // The hardest hit of all can take his hat off with it. The play is over with that, so nobody runs without one.
     const blow = end === "tackle" && c >= 0 ? [...this.events].reverse().find((e) => e.kind === "move" && e.move === "bighit" && e.by === c && this.t - e.t < 1.4) : undefined;
-    if (blow && f.hitForce > 8 && this.rand() < 0.14) this.events.splice(this.events.indexOf(blow) + 1, 0, { t: blow.t, kind: "move", move: "helmetoff", who: c, by: blow.who, clean: 1 });
+    if (blow && f.hitForce > 9 && this.rand() < 0.045) this.events.splice(this.events.indexOf(blow) + 1, 0, { t: blow.t, kind: "move", move: "helmetoff", who: c, by: blow.who, clean: 1 });
     // One man stood between him and the end zone, and brought him down.
     if (f.tackler >= 0 && end !== "touchdown" && this.stood.has(f.tackler) && c >= 0 && Math.abs(this.players[c].com[0] - this.losX) > 12 * YARD) this.note("laststand", f.tackler, c, true);
     this.log(end === "touchdown" ? "touchdown" : end === "out" ? "out" : "whistle", c >= 0 ? c : undefined, f.tackler >= 0 ? f.tackler : undefined);

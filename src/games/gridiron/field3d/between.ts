@@ -1,4 +1,5 @@
 /** Draws what life.ts decides: the players between plays, the officials all game long, and the help that comes for a man who is hurt. */
+import { impactsOf } from "../sim/log/impacts";
 import * as THREE from "three";
 import { defaultGear, type Wear } from "../gmGear";
 import { atan2, clamp, mix, smooth } from "../sim/math";
@@ -100,8 +101,35 @@ export class Between {
       body.from(film.log.data, end + i * SIZE);
       this.men.set(keys[i], { body, view, index: i });
     });
+    // The man who made the play of it, and the one he made it on.
+    const list = film.kick || film.log.events.some((e) => e.kind === "touchdown") ? [] : impactsOf(film.log), last = film.log.events.at(-1)?.t ?? 0;
+    const best = list.filter((x) => x.power >= 0.58 && last - x.t < 4).sort((a, b) => b.power - a.power)[0];
+    this.star = !instant && best ? { index: best.who, on: best.on, power: best.power } : null;
+    if (this.star?.on !== undefined && ["hit", "sack", "strip", "truck", "pancake"].includes(best!.kind)) {
+      // He stays down for a while, and he does not jump up when he goes.
+      const him = this.men.get(keys[this.star.on]);
+      if (him) him.body.rise = Math.max(him.body.rise, 1.4) + 1.6 * best!.power;
+    }
     if (instant) this.t = 99;
   }
+  /** After a crushing play the picture goes to the man who made it, while his own come running. Low, moving in. */
+  starShot(aspect: number): Shot | null {
+    if (!this.star || this.star.power < 0.72 || this.star.angle === undefined || this.scene || this.t < 0.45 || this.t > 3) return null;
+    const m = [...this.men.values()].find((x) => x.index === this.star!.index);
+    if (!m) return null;
+    const { x, z } = m.body, u = smooth(clamp((this.t - 0.45) / 2.4, 0, 1));
+    const a = (this.star.angle ?? m.body.yaw) + 0.3 - 0.45 * u, far = mix(5.4, 4, u) * (aspect < 0.8 ? 1.4 : 1);
+    // Whoever would walk through the picture is left out of it for as long as it lasts.
+    const [dx, dz] = [Math.sin(a), Math.cos(a)];
+    for (const o of this.men.values()) {
+      if (o === m) continue;
+      const [rx, rz] = [o.body.x - x, o.body.z - z], along = rx * dx + rz * dz;
+      if (along > 0.55 && along < far + 1.5 && Math.abs(rx * dz - rz * dx) < 0.6 + along * 0.42 && o.view.group.visible) { o.view.group.visible = false; this.unseen.push(o.view); }
+    }
+    return { eye: [x + dx * far, mix(1.05, 1.3, u), z + dz * far], target: [x, 1.22, z], fov: 38 };
+  }
+  private unseen: PlayerView[] = [];
+  private star: { index: number; on?: number; power: number; angle?: number; x?: number; z?: number } | null = null;
   /** Tells everybody where to go for the next snap, once, and again when that changes. */
   private send(spot: Spot | null, offense: 0 | 1, hurry: boolean) {
     const id = `${spot?.x.toFixed(1)},${spot?.z.toFixed(1)},${spot?.dir},${offense},${hurry}`;
@@ -110,9 +138,32 @@ export class Between {
     this.spot = spot;
     const scorer = this.fresh ? undefined : this.film!.log.events.find((e) => e.kind === "touchdown")?.who;
     const hero = scorer === undefined ? null : [...this.men.values()].find((m) => m.index === scorer) ?? null;
+    // A big play gets its moment too: he lets the place have a look at him, and the nearest of his own come and hit him on the helmet.
+    const star = hero || hurry || this.fresh || !this.star || this.t >= 1 ? null : [...this.men.values()].find((m) => m.index === this.star!.index) ?? null;
+    const near = star ? [...this.men.values()].filter((m) => m !== star && m.index >= 0 && m.body.side === star.body.side && !m.body.rise).sort((a, b) => Math.hypot(a.body.x - star.body.x, a.body.z - star.body.z) - Math.hypot(b.body.x - star.body.x, b.body.z - star.body.z)).slice(0, this.star!.power >= 0.8 ? 5 : 3) : [];
+    // Out of the pile, the way that leads away from everybody, and there he turns it on. That is also where the camera is.
+    const mind = this.star!;
+    if (star && mind.angle === undefined) {
+      const { x, z } = star.body;
+      mind.angle = Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2).map((a) => {
+        const [dx, dz] = [Math.sin(a), Math.cos(a)], [ex, ez] = [x + dx * 8, z + dz * 8];
+        const met = [...this.men.values()].reduce((c, o) => { if (o === star || o.index < 0) return c; const [rx, rz] = [o.body.x - x, o.body.z - z], along = rx * dx + rz * dz; return along > -0.2 && along < 9 && Math.abs(rx * dz - rz * dx) < 1 + along * 0.32 ? c + 1 / (1 + along * 0.12) : c; }, 0);
+        // The next huddle forms behind the ball, and everybody is on his way there.
+        const back = spot ? -dx * spot.dir : 0;
+        return { a, cost: met + 1.6 * back + (ex < 1 || ex > FIELD.long - 1 || ez < -4 || ez > FIELD.wide + 4 ? 6 : 0) };
+      }).sort((p, q) => p.cost - q.cost)[0].a;
+      mind.x = clamp(x + Math.sin(mind.angle) * 2, 2, FIELD.long - 2);
+      mind.z = clamp(z + Math.cos(mind.angle) * 2, 1, FIELD.wide - 1);
+    }
     let n = 0;
     for (const m of this.men.values()) {
       const { body } = m;
+      if (star && (m === star || near.includes(m))) {
+        const [x, z, way] = [mind.x!, mind.z!, mind.angle!], a = way + Math.PI + (near.indexOf(m) - (near.length - 1) / 2) * 0.62;
+        body.rise = Math.min(body.rise, 0.35);
+        body.go(m === star ? { x, z, yaw: way, act: "flex", pace: 6.5 } : { x: x + Math.sin(a) * 1.25, z: z + Math.cos(a) * 1.25, yaw: way + (near.indexOf(m) % 2 ? 0.5 : -0.5), act: near.indexOf(m) % 2 ? "clap" : "cheer", pace: 7 }, m === star ? 0 : 0.15 + near.indexOf(m) * 0.1);
+        continue;
+      }
       if (m.index < 0) { body.go(benchAt(body.side, body.x, body.seed)); continue; }
       const had = m.index < 11 ? 0 : 1;
       const stays = spot && (body.side === offense) === (had === 0);
@@ -467,6 +518,7 @@ export class Between {
 
   /** One frame between plays. */
   update(dt: number, spot: Spot | null, offense: 0 | 1, ball: THREE.Object3D, hurry = false) {
+    for (const v of this.unseen.splice(0)) v.group.visible = true;
     if (!this.active || !this.film) return;
     this.group.visible = true;
     this.t += dt;
@@ -475,6 +527,7 @@ export class Between {
     else if (!this.scene || this.scene.kind === "flag" || this.scene.kind === "tirade") {
       // The scorers have their moment first.
       if (this.t > 3.6 && this.t - dt <= 3.6) this.placed = "";
+      if (this.star && this.t > 3 && this.t - dt <= 3) { this.star = null; this.placed = ""; }
       this.send(spot, offense, hurry);
     }
     this.direct(dt);

@@ -1,3 +1,4 @@
+import type { Impact } from "../sim/log/impacts";
 import { useEffect, useRef, useState } from "react";
 import type { Team } from "../gmTypes";
 import { Field3D } from "../field3d/Field3D";
@@ -44,6 +45,9 @@ export interface Look3D {
   intro?: boolean;
   hurry?: boolean;
   tracking?: boolean;
+  /** The picture reacts to big hits, and says when there is one. */
+  impact?: boolean;
+  onImpact?: (x: Impact) => void;
   cheer?: { key: number; level: number };
   news?: News & { key: number };
   tense?: boolean;
@@ -93,6 +97,8 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
       speed={flat.speed}
       pace={flat.pace}
       tracking={look.tracking}
+      impact={look.impact}
+      onImpact={look.onImpact}
       alive={look.alive}
       scene={look.scene}
       unit={look.unit}

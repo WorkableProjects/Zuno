@@ -2,6 +2,9 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import type { Struck } from "./Impact";
+import { holdsIt } from "../gmMomentum";
+import { FELT, impactWord, type Impact as Hit } from "../sim/log/impacts";
 import { setGame, type GamePatch } from "../gmGodGame";
 import { ovr, shortName } from "../gmPlayers";
 import { bodyOfMan } from "../gmGear";
@@ -174,6 +177,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   /** How fast your offense goes between snaps. Null leaves it to the staff. */
   const [tempo, setTempo] = useState<Pace | null>(null);
   /** The move a player has just made, for the callout over the field. */
+  /** The hit on screen right now, and who the game is leaning toward. */
+  const [struck, setStruck] = useState<Struck | null>(null);
+  const [momentum, setMomentum] = useState<ReturnType<typeof holdsIt>>(null);
   const [moved, setMoved] = useState<{ key: number; word: string; num: number; name: string; side: 0 | 1 } | null>(null);
   const [halftimeOpen, setHalftimeOpen] = useState(false);
   // Your captains go out for the toss before the show. Handing the game to the staff leaves it to them.
@@ -346,6 +352,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     ended.current = false;
     setFlagUp(false);
     setMoved(null);
+    setStruck(null);
     air.clear();
     if (live && p.film && speed < 4 && !p.r.spec.special) breakHuddle();
     setRec(p.r);
@@ -759,7 +766,15 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     }
     wrapUp();
   };
+  /** Two men really met: say who, and how hard. */
+  const onImpact = (x: Hit) => {
+    if (x.power < 0.4 || reviewing || replaying || !shown) return;
+    const p = [...shown.offPlayers, ...shown.defPlayers][x.who];
+    if (!p || (x.kind === "tackle" && x.power < FELT)) return;
+    setStruck({ key: Date.now(), word: impactWord(x), num: p.num, name: p.name, side: g.players[p.id]?.teamId === g.home.id ? 0 : 1, power: x.power, body: ["hit", "sack", "strip", "truck", "tackle", "pancake", "stiffarm", "stand"].includes(x.kind) });
+  };
   const wrapUp = () => {
+    setMomentum(holdsIt(g.momentum ?? 0));
     const r = recRef.current;
     setSkipped(false);
     if (r) {
@@ -1136,6 +1151,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,
+      impact: settings.impact,
+      onImpact,
       tracking: settings.tracking && (replaying || !!auto),
       alive: live && !replaying && !auto && !reviewing,
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
@@ -1201,7 +1218,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
-    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
+    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,

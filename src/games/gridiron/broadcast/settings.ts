@@ -24,9 +24,11 @@ export interface BroadcastSettings {
   stars: boolean;
   /** Speed trails, tags and measured numbers on replays. */
   tracking: boolean;
+  /** Big hits: the clock catches, the camera is knocked and the picture flashes. */
+  impact: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true, impact: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -45,6 +47,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       callFlags: v?.callFlags !== false,
       stars: v?.stars !== false,
       tracking: v?.tracking !== false,
+      impact: v?.impact !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

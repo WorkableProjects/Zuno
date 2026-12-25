@@ -1,4 +1,6 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import { Jolt } from "./jolt";
+import { advance, felt, FELT, impactsOf, type Impact } from "../sim/log/impacts";
 import type { UnitCue } from "./between";
 import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +36,10 @@ export interface Field3DProps {
   pace?: Pace[];
   /** Field tracking drawn over the play. */
   tracking?: boolean;
+  /** The clock, the camera and the ground react to big hits. */
+  impact?: boolean;
+  /** A moment people feel has just happened. */
+  onImpact?: (x: Impact) => void;
   paused: boolean;
   camera: FilmCamera;
   preset?: Preset;
@@ -112,6 +118,7 @@ export function Field3D(p: Field3DProps) {
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false, /** It ended before this film came back on screen. */ stale: false });
   const brought = useRef("");
+  const jolt = useRef(new Jolt());
   /** Where the ball was snapped, x in metres. */
   const snapX = useRef(0);
 
@@ -156,7 +163,7 @@ export function Field3D(p: Field3DProps) {
       }
     });
     // For the screenshot page: stops time and draws exactly one moment.
-    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = () => undefined; for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0) });
+    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = () => undefined; for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0), gridironAt: () => [run.current.t, player.current?.film ? impactsOf(player.current.film.log) : []] });
     return () => {
       gone = true;
       s.renderer.setAnimationLoop(null);
@@ -233,7 +240,7 @@ export function Field3D(p: Field3DProps) {
         f.between(step, spot, q.offense, q.hurry);
         s.live((i) => f.where(i), 22, step);
         s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, false);
-        const shot = f.life.shot(s.aspect) ?? (q.intro ? f.life.introShot(s.aspect) : null) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
+        const shot = f.life.shot(s.aspect) ?? (q.impact !== false && !q.hold && !q.waiting && q.speed <= 2 ? f.life.starShot(s.aspect) : null) ?? (q.intro ? f.life.introShot(s.aspect) : null) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
         if (shot) s.render(shot, step);
         return;
       }
@@ -241,7 +248,18 @@ export function Field3D(p: Field3DProps) {
     if (f?.film) {
       if (!q.paused && !r.ended) {
         const before = r.t;
-        r.t = Math.min(f.length, r.t + dt * (q.pace ? rateAt(q.pace, r.t) : q.speed));
+        // Live, the clock catches for an instant when two men really meet.
+        const list = q.alive && !q.pace ? impactsOf(f.film.log) : [], show = q.impact !== false;
+        r.t = Math.min(f.length, q.pace ? r.t + dt * rateAt(q.pace, r.t) : advance(show ? felt(list) : [], r.t, dt, q.speed));
+        for (const x of list) if (x.t > before && x.t <= r.t && q.speed <= 2) {
+          const at = f.where(x.on ?? x.who), won = f.film.sides[x.who < 11 ? 0 : 1];
+          q.onImpact?.(x);
+          if (show && x.power >= 0.3) jolt.current.hit(x.power >= FELT ? x.power : x.power * 0.6, x.power >= FELT && x.kind !== "pancake" ? at : null);
+          if (at) s.atmosphere.blast(at.x, at.z, x.power);
+          // Everybody is on his feet for one of their own. For the other side it is a sharp breath.
+          if (x.power >= 0.4) s.stadium.cheer(won === 0 || q.neutral ? 0.35 + 0.6 * x.power : 0.25 + 0.2 * x.power);
+          if (x.power >= FELT) s.stadium.sidelines.react({ kind: "big", side: won });
+        }
         const ev = f.film.log.events;
         while (r.fired < ev.length && ev[r.fired].t <= r.t) {
           const e = ev[r.fired++];
@@ -270,7 +288,8 @@ export function Field3D(p: Field3DProps) {
       const bottom = (q.covered ?? 0) / h;
       // Between plays the camera has already walked up to the next snap.
       const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
-      const shot = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
+      const steady = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
+      const shot = steady && !next ? jolt.current.apply(steady, q.paused ? 0 : dt) : steady;
       f.tracking(!!q.tracking, shot?.fov);
       const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;
       if (from) s.render(from(f.where((window as unknown as { __who: number }).__who))!, 0);
@@ -288,6 +307,7 @@ export function Field3D(p: Field3DProps) {
   }, [p.hold]);
   useEffect(() => {
     if (!ready || !p.film) return;
+    jolt.current.clear();
     player.current?.load(p.film, p.routes, !!p.alive && !p.hold);
     run.current = p.hold ? { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true, stale: true } : { t: 0, fired: 0, cued: 0, ended: false, stale: false };
     orbit.current = { yaw: 0, pitch: 0, zoom: 1 };

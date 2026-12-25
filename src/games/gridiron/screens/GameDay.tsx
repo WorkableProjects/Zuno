@@ -1,3 +1,4 @@
+import { Impact, Momentum } from "../broadcast/Impact";
 import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
 import { bookFor } from "../nfl/books";
 import { TossCall } from "../broadcast/TossCall";
@@ -185,7 +186,9 @@ export function GameDay({ game, userSide, onDone }: Props) {
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
           {f.flagUp && !replaying && !reviewing && !f.sim && <div className="gd-tag" data-kind="flag"><strong>Flag</strong><span>Flag on the play</span></div>}
-          {f.moved && (f.playing || replaying) && !reviewing && !f.sim && (
+          {f.struck && f.playing && !replaying && !reviewing && !f.sim && <Impact key={f.struck.key} hit={f.struck} vars={panelVars(colors[f.struck.side])} flash={settings.impact} />}
+          {f.momentum && quiet && !f.sim && !reviewing && <Momentum team={(f.momentum.side === 0 ? g.home : g.away).name} level={f.momentum.level} vars={panelVars(colors[f.momentum.side])} />}
+          {f.moved && !f.struck && (f.playing || replaying) && !reviewing && !f.sim && (
             <div key={f.moved.key} className="gd-move" style={panelVars(colors[f.moved.side])} aria-hidden="true"><b>{f.moved.num}</b><span><small>{f.moved.name}</small><strong>{f.moved.word}</strong></span></div>
           )}
           {quiet && !reviewing && (
@@ -444,6 +447,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         {f.solid && <label className="gr-check"><input type="checkbox" checked={settings.stars} onChange={(e) => f.setSettings({ ...settings, stars: e.target.checked })} /> Show who has abilities</label>}
+        <label className="gr-check"><input type="checkbox" checked={settings.impact} onChange={(e) => f.setSettings({ ...settings, impact: e.target.checked })} /> Big hits: slow motion, camera shake and flash</label>
         <label className="gr-check"><input type="checkbox" checked={settings.tracking} onChange={(e) => f.setSettings({ ...settings, tracking: e.target.checked })} /> Field tracking on replays</label>
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}

@@ -6,7 +6,8 @@
  *
  * There is no quarterback cadence: synthesized shouts sounded like a machine, so the line is left to the pads.
  */
-import { cadence, grunt, heckler, impact, pick } from "./gmVoices";
+import { cadence, grunt, heckler, impact, pick, sing } from "./gmVoices";
+import { FELT, impactsOf } from "./sim/log/impacts";
 import { clip, type Clip } from "./gmSamples";
 import { noiseSrc } from "./gmSfx";
 import type { PlayScript, PlaySpec } from "./gmTypes";
@@ -14,8 +15,8 @@ import { frameSize, PART_FLOATS, type PlayLog } from "./sim/log/playlog";
 
 export type FieldCue =
   | "snap" | "pads" | "hit" | "turf" | "step" | "handoff" | "throw" | "spiral" | "catch" | "drop" | "tip" | "bounce"
-  | "fumble" | "pile" | "kick" | "doink" | "sideline" | "count" | "grunt";
-export type CrowdCue = "cheer" | "groan" | "gasp" | "boo" | "roar" | "hush" | "swell";
+  | "fumble" | "pile" | "kick" | "doink" | "sideline" | "count" | "grunt" | "boom";
+export type CrowdCue = "cheer" | "groan" | "gasp" | "boo" | "roar" | "hush" | "swell" | "ohh";
 export type CueName = FieldCue | CrowdCue | "whistle" | "horn";
 export interface Cue {
   /** Seconds into the script. */
@@ -29,7 +30,7 @@ export interface Cue {
   dur?: number;
 }
 
-const CROWD = new Set<CueName>(["cheer", "groan", "gasp", "boo", "roar", "hush", "swell"]);
+const CROWD = new Set<CueName>(["cheer", "groan", "gasp", "boo", "roar", "hush", "swell", "ohh"]);
 export const isCrowd = (n: CueName): n is CrowdCue => CROWD.has(n);
 
 export interface PlayHeard {
@@ -74,6 +75,7 @@ export function cuesFor({ script: s, spec, poss, neutral = false, down, log }: P
         case "handoff": case "pitch": add(e.t, "handoff", 0.4, at); break;
         case "contact": {
           const h = holder(e.t);
+          // The big ones have a sound of their own, below.
           if (h >= 0 && (h === e.who || h === e.by)) add(e.t, "hit", 0.3 + (v - 1) / 9, at);
           else add(e.t, "pads", 0.15 + v / 11, at);
           break;
@@ -91,6 +93,13 @@ export function cuesFor({ script: s, spec, poss, neutral = false, down, log }: P
         case "kick": add(e.t, "kick", 0.4 + v / 50, at); break;
         case "nogood": if (offTheUpright(log, e.t, spec.dir)) add(e.t, "doink", 0.9, placeOf(e.t)); break;
       }
+    }
+    for (const x of impactsOf(log)) {
+      if (x.power < 0.4 || x.kind === "grab" || x.kind === "breakup" || x.kind === "pick") continue;
+      const body = x.kind !== "ankles" && x.kind !== "hurdle" && x.kind !== "stiffarm";
+      if (body) add(x.t, "boom", x.power, placeOf(x.t, x.on ?? x.who));
+      // The whole ground lets out the same breath, whoever it was.
+      if (x.power >= FELT || !body) add(x.t + 0.1, "ohh", body ? x.power : x.power * 0.8);
     }
   } else {
     for (const e of s.events) {
@@ -359,7 +368,7 @@ export function thump(v: Voice, t: number, from: number, to: number, len: number
 /** Level of each cue before power and distance. */
 const LEVEL: Partial<Record<FieldCue, number>> = {
   snap: 0.45, step: 0.12, handoff: 0.2, throw: 0.3, spiral: 0.16, catch: 0.6, drop: 0.45, tip: 0.5, bounce: 0.45,
-  doink: 0.6, sideline: 0.4,
+  doink: 0.6, sideline: 0.4, boom: 1,
 };
 
 /** `p` is the pitch: below 1 in slow motion, where everything is also stretched to match. */
@@ -416,6 +425,15 @@ const DESIGNS: Partial<Record<FieldCue, (v: Voice, t: number, power: number, p: 
       burst(v, t + (at * vary(0.05)) / p, { f: 600 * p, q: 0.9, peak: 0.35 * 0.5 ** i, len: 0.04 / p });
     });
   },
+  // Two hundred kilos stopping at once: a crack on top, the pads folding, and a floor you feel in the seat.
+  boom: (v, t, power, p) => {
+    thump(v, t, (96 + 20 * power) * p, 30, 0.34 + 0.34 * power, 0.55 + 0.4 * power);
+    thump(v, t + 0.012, 190 * vary(0.1) * p, 70, 0.12, 0.5 * power);
+    burst(v, t, { f: 3100 * vary(0.2) * p, q: 1.1, peak: 0.35 + 0.45 * power, len: 0.03 });
+    burst(v, t + 0.006, { f: 420 * vary(0.2) * p, q: 0.7, type: "lowpass", peak: 0.5 + 0.4 * power, len: 0.16 + 0.12 * power });
+    // Straps, buckles and a loose chin guard.
+    for (let i = 0; i < 2 + Math.round(3 * power); i++) burst(v, t + 0.03 + 0.09 * Math.random(), { f: 2600 + 2600 * Math.random(), q: 4, peak: 0.12 * power, len: 0.03 });
+  },
   // A hollow steel tube, struck.
   doink: (v, t, _, p) => {
     for (const [f, peak, len] of [[211, 0.4, 1.3], [447, 0.32, 1.1], [782, 0.22, 0.8], [1213, 0.12, 0.5]] as const) thump(v, t, f * p * 1.004, f * p, len / p, peak);
@@ -469,9 +487,10 @@ const SHOUTS: Record<Exclude<CrowdCue, "hush">, { clips: Clip[]; level: number }
   groan: { clips: ["groan"], level: 0.22 },
   gasp: { clips: ["gasp"], level: 0.12 },
   boo: { clips: ["boo"], level: 0.13 },
+  ohh: { clips: ["gasp"], level: 0.17 },
 };
 /** What the other end of the ground is doing meanwhile. */
-const FAR: Record<Exclude<CrowdCue, "hush">, Clip[]> = { cheer: ["cheer2", "cheer", "roar"], roar: ["cheer", "cheer2", "roar"], swell: ["cheer", "cheer2"], groan: ["gasp", "groan"], gasp: ["groan", "gasp"], boo: ["boo", "groan"] };
+const FAR: Record<Exclude<CrowdCue, "hush">, Clip[]> = { cheer: ["cheer2", "cheer", "roar"], roar: ["cheer", "cheer2", "roar"], swell: ["cheer", "cheer2"], groan: ["gasp", "groan"], gasp: ["groan", "gasp"], boo: ["boo", "groan"], ohh: ["groan", "gasp"] };
 export function shout(rack: Rack, name: CrowdCue, power: number, wait = 0) {
   if (name === "hush") return;
   const s = SHOUTS[name];
@@ -479,5 +498,11 @@ export function shout(rack: Rack, name: CrowdCue, power: number, wait = 0) {
   const level = s.level * (0.35 + 0.65 * power), a = pick(name, s.clips), other = pick(`${name} far`, FAR[name]);
   rack.sample(a, level * (0.75 + 0.35 * Math.random()), -0.1 - Math.random() * 0.4, wait, 0.9 + Math.random() * 0.2, Math.random() * 0.25);
   rack.sample(other, level * (0.3 + 0.4 * Math.random()), 0.1 + Math.random() * 0.5, wait + 0.06 + Math.random() * 0.22, 0.86 + Math.random() * 0.26, Math.random() * 0.9);
+  if (name === "ohh") {
+    // Seventy thousand people wincing on one vowel: up, then down.
+    const v = rack.voice(0.12 * (0.4 + 0.6 * power), 0), t = rack.ac.currentTime + 0.006 + wait, f = 168 * vary(0.08);
+    sing(v, t, { at: 0, len: 0.26 + 0.12 * power, f, to: f * 1.22, vowel: "o", people: 6, peak: 0.8 });
+    sing(v, t, { at: 0.24 + 0.1 * power, len: 0.5 + 0.35 * power, f: f * 1.2, to: f * 0.78, vowel: "o", people: 6, peak: 0.7 });
+  }
   if (power > 0.6 && Math.random() < 0.6) heckler(rack, 1.2);
 }

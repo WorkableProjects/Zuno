@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { CRUSHING, impactWord } from "../sim/log/impacts";
 import { ritualOf } from "../nfl/rituals";
 import { BOWL, speak } from "../gmWords";
 import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
@@ -586,11 +587,13 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
   // Points and turnovers, long gains, and plays field tracking says you do not see every day.
   const track = o.kind === "penalty" || rec.spec.special ? null : a.track?.(rec) ?? null;
   const rare = track && rec.n - memory.replayed > 3 ? rarePlay(track) : null;
-  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null) && memory.replays < 9)) {
+  // A hit like that is one they always show again.
+  const crush = o.kind !== "penalty" && !rec.spec.special && rec.n - memory.replayed > 2 ? a.script(rec).impacts?.find((x) => x.power >= CRUSHING && (x.kind === "hit" || x.kind === "truck")) : undefined;
+  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null || crush) && memory.replays < 9)) {
     memory.replays++;
     memory.replayed = rec.n;
     const script = a.script(rec);
-    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : rare ?? `${o.yards}-yard gain`, a.facts, track ?? a.track?.(rec) ?? null));
+    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : crush ? impactWord(crush) : rare ?? `${o.yards}-yard gain`, a.facts, track ?? a.track?.(rec) ?? null));
   }
   const gap = rec.n - memory.card;
   const best = ideas(a)

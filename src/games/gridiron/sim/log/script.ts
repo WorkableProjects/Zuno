@@ -1,4 +1,5 @@
 /** The same film for the flat 2D view: positions of 22 men and the ball ten times a second. Nothing here changes a result. */
+import { impactsOf } from "./impacts";
 import type { BallState, PlayScript, PlaySpec } from "../../gmTypes";
 import { YARD } from "../physics/units";
 import type { DefPlan, PlayPlan, Pt } from "../plan/types";
@@ -75,6 +76,7 @@ export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, de
   return {
     dt: step / log.hz, frames, ballHeight, ball, carrier,
     events: log.events.filter((e) => KIND[e.kind] && (e.kind !== "move" || (CALLOUT[e.move!] !== undefined && (e.clean === 1 || e.move === "pumpfake"))) && !(e.kind === "down" && sacked)).map((e) => ({ t: e.t, kind: KIND[e.kind]!, text: say(e), ...(e.kind === "move" ? { move: e.move, who: e.who } : {}) })),
+    impacts: impactsOf(log),
     reads: plan?.reads ?? [],
     routes: plan ? plan.players.flatMap((p, idx) => (p.job.do === "route" || p.job.do === "carry" ? [{ idx, points: [p.at, ...p.job.pts].map(at) }] : [])) : [],
     blocks: [],

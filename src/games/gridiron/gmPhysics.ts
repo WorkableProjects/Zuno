@@ -2,6 +2,8 @@
  * One watched play, start to finish: the engine says who is on the field and what was called, the physics plays it out in
  * a worker, and the engine applies what happened. If the physics cannot run, the quick model decides and nothing is lost.
  */
+import { jolted } from "./gmMomentum";
+import { FELT, impactsOf } from "./sim/log/impacts";
 import { NAMELESS } from "./sim/rules/fouls";
 import { afterSnap, measured } from "./gmBody";
 import { nextBallY } from "./gmBall";
@@ -142,6 +144,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   setStance(played.log);
   // A league that does not call it does not see it either.
   if (!rec.spec.outcome.penalty && !rec.spec.outcome.declined) played.log.events = played.log.events.filter((e) => e.kind !== "flag");
+  if (!dead) for (const x of impactsOf(played.log)) if (x.power >= FELT) g.momentum = jolted(g.momentum ?? 0, x, rec.poss);
   if (!dead) afterSnap(g, rec, rec.spec.special ? [] : measured(rec, played));
   return {
     rec, played, heat: dead ? [] : warm(g, rec, played),

@@ -2,6 +2,7 @@
  * Field tracking: what a replay can tell you that the eye cannot. Every number is measured from the recorded play (where each
  * body and the ball really were), so a replay never says anything the film does not show. Only the catch chance is a model.
  */
+import { CRUSHING, impactsOf } from "./sim/log/impacts";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "./sim/log/playlog";
 import { PART_COUNT } from "./sim/physics/body";
 import { MPH, YARD } from "./sim/physics/units";
@@ -297,7 +298,8 @@ function measure({ log, snap: before, dir, los }: TrackedPlay): Tracking {
   const loose = find("fumble");
   // A long run turns where he got away: the last man he shook, or the last one who touched him.
   const free = runner && over - runner.from > 3 ? ev.filter((e) => (e.kind === "break" || e.kind === "contact") && e.who !== undefined && (e.who === runner.who || e.by === runner.who) && e.t > runner.from + 0.3 && e.t < over - 2).at(-1)?.t : undefined;
-  const key = picked?.t ?? loose?.t ?? sack?.t ?? (pass ? taken?.t : undefined) ?? free ?? taken?.t ?? find("touchdown")?.t ?? BALL_WAYS.map((k) => find(k)?.t).find((x) => x !== undefined) ?? snap;
+  const crush = impactsOf(log).find((x) => x.power >= CRUSHING && (x.kind === "hit" || x.kind === "truck"));
+  const key = picked?.t ?? loose?.t ?? sack?.t ?? crush?.t ?? (pass ? taken?.t : undefined) ?? free ?? taken?.t ?? find("touchdown")?.t ?? BALL_WAYS.map((k) => find(k)?.t).find((x) => x !== undefined) ?? snap;
   return { snap, over, key, stretches, flights, gap, facts: facts.sort((a, b) => a.at - b.at) };
 }
 const sub2 = (a: [number, number], b: [number, number]): [number, number] => [a[0] - b[0], a[1] - b[1]];

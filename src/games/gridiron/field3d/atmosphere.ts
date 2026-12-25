@@ -23,10 +23,11 @@ const seeds = (g: THREE.InstancedBufferGeometry, n: number, seed: number) => {
   return g;
 };
 const PUFFS = 320;
-type Puff = "breath" | "snow" | "water" | "dust";
+type Puff = "breath" | "snow" | "water" | "dust" | "turf" | "sweat";
 const LOOKS: Record<Puff, { color: string; size: number; life: number; a: number }> = {
   breath: { color: "#E9EEF4", size: 0.2, life: 1.1, a: 0.34 }, snow: { color: "#F2F6FB", size: 0.2, life: 0.75, a: 0.8 },
   water: { color: "#C9D6E0", size: 0.13, life: 0.42, a: 0.62 }, dust: { color: "#9C8C6A", size: 0.22, life: 0.8, a: 0.3 },
+  turf: { color: "#4B6A34", size: 0.06, life: 0.75, a: 0.95 }, sweat: { color: "#EEF4F8", size: 0.045, life: 0.5, a: 0.8 },
 };
 
 export class Atmosphere {
@@ -271,6 +272,21 @@ void main() {
       const v = 1 + 1.8 * this.rand();
       this.puff(kind, [x + Math.cos(a) * 0.3, 0.08, z + Math.sin(a) * 0.3], [Math.cos(a) * v, 1.2 + 1.6 * this.rand(), Math.sin(a) * v], 0.8 + 0.8 * this.rand());
     }
+  }
+
+  /** Two men meeting at full speed: sweat off the helmets, and whatever their cleats tear out of the ground. */
+  blast(x: number, z: number, power: number) {
+    if (!this.w || this.calm) return;
+    const wet = this.w.snow > 0.12 ? "snow" as const : this.w.sky === "rain" && this.w.wet > 0.4 ? "water" as const : null;
+    const spray = (kind: Puff, n: number, high: number, out: number, up: number) => {
+      for (let k = 0; k < n; k++) {
+        const a = this.rand() * 6.283, v = out * (0.35 + 0.65 * this.rand());
+        this.puff(kind, [x + Math.cos(a) * 0.2, high + 0.25 * this.rand(), z + Math.sin(a) * 0.2], [Math.cos(a) * v, up * (0.4 + 0.6 * this.rand()), Math.sin(a) * v], 0.7 + 0.8 * this.rand());
+      }
+    };
+    spray("sweat", Math.round(16 * power), 1.45, 3.4, 1.8);
+    spray(wet ?? "turf", Math.round(22 * power), 0.06, 2.6, 3.2);
+    if (!wet) spray("dust", Math.round(8 * power), 0.12, 1.5, 0.7);
   }
 
   private strike() {

@@ -11,7 +11,7 @@ import { FIELD, rng } from "./look";
 
 export type Act =
   | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
-  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown"
+  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown" | "flex"
   | "yell" | "grapple" | "restrain" | "argue" | "storm";
 export type Crew = "ref" | "umpire" | "judge" | "medic" | "coach";
 export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
@@ -179,6 +179,16 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
     case "fold":
       set(arm(1, 1.3, 0.12, 2.2), arm(-1, 1.3, -0.02, 2.2));
       break;
+    case "flex": {
+      // Both arms up and bent, chest out, letting everybody have a look at him.
+      const u = Math.sin(t * 5.2 + seed * 4), lean = smooth(clamp(t * 1.6, 0, 1));
+      turns[P.pelvis] = q3(-0.06 * lean, 0, 0);
+      turns[P.chest] = q3(-0.16 * lean + u * 0.05, Math.sin(t * 1.7) * 0.22);
+      turns[P.head] = q3(-0.12 + u * 0.1, Math.sin(t * 1.7 + 0.6) * 0.3);
+      set(arm(1, 0.12 + u * 0.12, -1.25, 1.95 + u * 0.16), arm(-1, 0.12 + u * 0.12, -1.25, 1.95 + u * 0.16));
+      legs(0.22, 0.24, 0.22);
+      break;
+    }
     case "wide":
       // Both arms straight out from the shoulders.
       set(arm(1, 0.04, -0.12, 0.04), arm(-1, 0.04, -0.12, 0.04));

@@ -2,6 +2,7 @@
  * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
  * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
  */
+import { dazedOf } from "./gmBody";
 import { crewFor, DEAD_BALL } from "./sim/rules/fouls";
 import { gritOf } from "./gmGrit";
 import { gaitOf } from "./gmGait";
@@ -107,8 +108,11 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     const r = {} as Record<RatingKey, number>;
     for (const k of KEYS) r[k] = rate(g, p, k, s);
     const fx = beyond(p?.attrs ?? {}, effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null));
+    // Still seeing two of everything: slower to read it, and the ball is easier to get at.
+    const foggy = dazedOf(g, id);
+    if (foggy) { fx.reaction *= 1 + 0.14 * foggy; fx.ballSecurity *= 1 - 0.12 * foggy; fx.balance *= 1 - 0.1 * foggy; }
     if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1));
-    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)) } : {}), tired: Math.min(1, (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)) } : {}), tired: Math.min(1, 0.32 * dazedOf(g, id) + (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
