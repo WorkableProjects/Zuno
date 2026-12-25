@@ -20,7 +20,8 @@ export function nearest(from: Box, to: Box[], dir: Dir): number {
     if (forward <= 1 || ahead < -Math.min(12, (dir === "left" || dir === "right" ? from.right - from.left : from.bottom - from.top) / 2)) return;
     const overlap = dir === "left" || dir === "right" ? Math.min(from.bottom, r.bottom) - Math.max(from.top, r.top) : Math.min(from.right, r.right) - Math.max(from.left, r.left);
     const side = dir === "left" || dir === "right" ? Math.abs(y - cy) : Math.abs(x - cx);
-    const s = Math.max(0, ahead) + (overlap > 0 ? side * 0.25 : side * 2.2 + 60);
+    // Sideways stays in its own row for as long as there is something in it.
+    const s = Math.max(0, ahead) + (overlap > 0 ? side * 0.25 : side * 2.2 + (dir === "left" || dir === "right" ? 5000 : 60));
     if (s < score) { score = s; best = i; }
   });
   return best;
@@ -43,6 +44,17 @@ const stopsIn = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElem
 function go(el: HTMLElement) {
   el.focus({ preventScroll: true });
   el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // Under a bar that stays put it is on the page but not in sight: bring it out from there.
+  const b = el.getBoundingClientRect(), over = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+  if (over && !el.contains(over) && !over.contains(el) && !bar(el)) el.scrollIntoView({ block: "center", inline: "nearest" });
+}
+/** The bar that stays put while the page scrolls, if this is in one. */
+function bar(el: HTMLElement): HTMLElement | null {
+  for (let e: HTMLElement | null = el; e && e !== document.body; e = e.parentElement) {
+    // A layer over the whole screen is a page, not a bar.
+    if (/fixed|sticky/.test(getComputedStyle(e).position) && e.clientHeight < innerHeight * 0.5) return e;
+  }
+  return null;
 }
 
 /** Sets a field the way a hand would, so that whoever listens hears it. */
@@ -83,7 +95,9 @@ export function movePad(dir: Dir, root: HTMLElement = padRoot()): boolean {
   const stops = stopsIn(root);
   if (!stops.length) return false;
   if (!here || here === document.body || !root.contains(here) || !seen(here)) { go(stops.find((s) => s.hasAttribute("data-nav-default")) ?? stops[0]); return true; }
-  const rest = stops.filter((s) => s !== here && !s.contains(here));
+  // From such a bar, only what is in sight counts: the page goes on underneath it.
+  const from = bar(here), sight = (s: HTMLElement) => { const b = s.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; };
+  const rest = stops.filter((s) => s !== here && !s.contains(here) && (!from || from.contains(s) || sight(s)));
   const i = nearest(here.getBoundingClientRect(), rest.map((e) => e.getBoundingClientRect()), dir);
   if (i < 0) return false;
   go(rest[i]);
