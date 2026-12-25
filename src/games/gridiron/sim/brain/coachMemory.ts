@@ -42,7 +42,9 @@ export const CORE_OFF = OFF_CATALOG.filter((p) => !p.like);
 export const CORE_DEF = DEF_CATALOG.filter((p) => !p.like);
 const coreOf = <T extends { id: string; like?: string }>(core: T[], p: T): number => core.findIndex((x) => x.id === (p.like ?? p.id));
 
-const offIndex = new Map(OFF_CATALOG.map((p) => [playKey(p.call), coreOf(CORE_OFF, p)]));
+// A variation can look exactly like another core play on paper (two kinds of Levels). The core play keeps its own count, so it
+// comes last here: otherwise its calls would be written down as somebody else's and nothing would ever hold it back.
+const offIndex = new Map([...OFF_CATALOG.filter((p) => p.like), ...CORE_OFF].map((p) => [playKey(p.call), coreOf(CORE_OFF, p)]));
 const defIndex = new Map(CORE_DEF.map((p, i) => [`${p.call.pkg}|${p.call.call}|${p.call.shell}`, i]));
 export function offIndexOf(c: OffCall, key = playKey(c)): number {
   let i = offIndex.get(key);

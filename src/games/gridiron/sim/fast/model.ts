@@ -186,7 +186,7 @@ export const COEF = {
     } as Record<string, RunCoef>,
     /** How much run gains shrink near the goal line, and how much a familiar call costs. */
     /** What the deeper books add to an ordinary carry. */
-    lift: 0.17,
+    lift: 0.24,
     redZone: -2, short: -0.55, seen: -1.6, breakYards: 15, fumble: 0.011, fumbleLost: 0.5,
   },
   /** Flags per snap, except where noted. `interference` is per incompletion and grows with depth; the rest of the contact fouls too. */
