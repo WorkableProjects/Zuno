@@ -219,6 +219,8 @@ export interface CameraOptions {
   zoom?: number;
   /** Somebody is playing: the camera of a football game. 0 is the usual place, 1 all the way back to see the whole play drawn out. */
   hands?: number;
+  /** While playing: right behind the passer instead of the standard place. */
+  tightHands?: boolean;
   /** Set for replays: closer to the action. */
   close?: boolean;
 }
@@ -227,7 +229,7 @@ export interface CameraOptions {
  * While somebody plays. The far one is measured off a Madden picture with the play art up: its yard lines and hash marks only fit a
  * camera 22.4 m behind the line and 8 m up, looking 16.5 degrees down through a 52 degree lens. Usually it stands closer and lower, with the lens just wide enough for the widest receiver.
  */
-const HANDS = { near: { back: 18, high: 6.4, fov: 45, down: 15 }, far: { back: 22.4, high: 8, fov: 52, down: 16.5 } };
+const HANDS = { close: { back: 14, high: 5.3, fov: 48, down: 14.5 }, near: { back: 18, high: 6.4, fov: 45, down: 15 }, far: { back: 22.4, high: 8, fov: 52, down: 16.5 } };
 /** How much of the picture its own scorebug covers there. */
 const THEIR_BUG = 0.065;
 /** How far up the picture the horizon sits, from the middle to the top edge. */
@@ -252,7 +254,7 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
   let s: Shot;
   if (kind === "behind") {
     // The classic view: twelve yards or so behind the ball, looking up the field, so the offense always attacks up the screen.
-    const far = clamp(o.hands ?? 0, 0, 1), own = (n: "back" | "high" | "fov" | "down") => mix(HANDS.near[n], HANDS.far[n], far);
+    const far = clamp(o.hands ?? 0, 0, 1), own = (n: "back" | "high" | "fov" | "down") => mix(HANDS[o.tightHands ? "close" : "near"][n], HANDS.far[n], far);
     const { back, high, fov } = o.hands === undefined ? BEHIND[o.preset ?? "standard"] : { back: own("back"), high: own("high"), fov: own("fov") };
     const [start, spot] = k.start;
     const d = k.dir;
@@ -262,7 +264,9 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
     const away = clamp((calm[0] - slow[0]) * d, 0, 20);
     const deep = smoothstep(2.6, 9, calm[1]) + smoothstep(4, 16, away) * 0.5;
     const behind = back * tall * zoom * (1 + 0.12 * deep);
-    const along = Math.min(gone * 0.94 + away * 0.25, (ball[0] - start) * d + 1.5, (calm[0] - start) * d + 1) - behind;
+    // Backing up with a passer who drops: the close camera lets him come nearer before it gives way.
+    const near = o.hands !== undefined && o.tightHands ? mix(3.6, 0, far) : 0;
+    const along = Math.min((gone > 0 ? gone * 0.94 : Math.min(0, gone * 0.94 + near)) + away * 0.25, (ball[0] - start) * d + 1.5 + near, (calm[0] - start) * d + 1 + near) - behind;
     const up = high * Math.sqrt(tall) * zoom + 2.4 * deep;
     // Wide enough for the split receivers before the snap, a little closer once a runner has the ball.
     // The outside men may stand on the edge of the picture; the lens never goes so wide that the field bends.

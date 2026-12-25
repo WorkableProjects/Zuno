@@ -312,6 +312,20 @@ describe("the camera while you play", () => {
     // Closer: a man on the line is bigger.
     const tall = (hands: number) => { const s = shotAt("behind", k, 0.4, { aspect, bottom: 0.065, hands }); return project(s, [losX, 1.9, z], aspect)[1] - project(s, [losX, 0, z], aspect)[1]; };
     expect(tall(0)).toBeGreaterThan(tall(1) * 1.15);
+    // The close one is closer still, with the quarterback and the back beside him in the picture.
+    const near = (tightHands: boolean, yards: number) => { const s = shotAt("behind", k, 0.4, { aspect, bottom: 0.065, hands: 0, tightHands }), x = losX + yards * 0.9144; return project(s, [x, 1.9, z], aspect)[1] - project(s, [x, 0, z], aspect)[1]; };
+    expect(near(true, -5)).toBeGreaterThan(near(false, -5) * 1.2);
+    const close = shotAt("behind", k, 0.4, { aspect, bottom: 0.065, hands: 0, tightHands: true });
+    expect((1 - project(close, [losX - 6 * 0.9144, 0, z], aspect)[1]) / 2).toBeLessThan(0.93);
+    // A receiver out of sight keeps his button in the picture, on his own side; one in sight keeps it over his head.
+    const { pullIn } = await import("../src/games/gridiron/field3d/floats");
+    for (const side of [-1, 1]) {
+      const at: [number, number, number] = [losX, 2.55, z + side * 24], [dx, dz] = pullIn(at, close, aspect), seen = project(close, [at[0] + dx, at[1], at[2] + dz], aspect)[0];
+      expect(Math.abs(project(close, at, aspect)[0])).toBeGreaterThan(1);
+      expect(Math.abs(seen)).toBeLessThan(0.98);
+      expect(Math.sign(seen)).toBe(Math.sign(project(close, at, aspect)[0]));
+    }
+    expect(pullIn([losX, 2.55, z + 3], close, aspect).map(Math.abs)).toEqual([0, 0]);
     // The quarterback is in both.
     for (const h of [0, 1]) expect(down(h, -5)).toBeLessThan(0.93);
   });

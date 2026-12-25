@@ -3,7 +3,7 @@
  * and what the buttons ask of the screen (a timeout, the camera, the crowd) is passed on. What the play comes to is decided by the
  * same rules as any other.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { rumble, usePadFeed } from "../control/dualsense";
 import type { Film, LiveFilm } from "../field3d/film";
 import type { Badge, Float } from "../field3d/floats";
@@ -28,6 +28,8 @@ export interface Asks {
   /** Each thing that happens, as it happens, and where on the field, in yards. */
   event: (e: PlayLogEvent, at: [number, number], look: PlayRecord) => void;
   paused: (toggle: true) => void;
+  /** The close camera rather than the standard one. */
+  close: boolean;
 }
 export interface Playing { film: Film; look: PlayRecord; state: LiveState; side: 0 | 1; /** Seconds left at the line, and gone since the snap. */ clock: number; since: number; /** What he can check to, for the pictures in the menus. */ setup: LiveSetup; plan: PlayPlan }
 
@@ -37,6 +39,7 @@ export function useLivePlay(asks: Asks) {
   const live = useRef<{ film: Film; hands: LiveFilm; going: boolean; held: boolean } | null>(null);
   const ask = useRef(asks);
   ask.current = asks;
+  useEffect(() => { if (live.current) live.current.hands.close = asks.close; }, [asks.close]);
   const last = useRef<PadState>(REST);
 
   usePadFeed(now !== null, (s) => {
@@ -71,7 +74,7 @@ export function useLivePlay(asks: Asks) {
       } else if (s.sheet === "passing") s.targets.forEach((index, n) => list.push({ index, badge: s.buttons[n] as Badge }));
       return list;
     };
-    const hands: LiveFilm = { me: first.state!.me, floats: signs(first.state!), rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, lit: null, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
+    const hands: LiveFilm = { me: first.state!.me, floats: signs(first.state!), rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, lit: null, zoom: 1, close: ask.current.close, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
     let state = first.state!, snapAt = -1, shown = "";
     const film = { ...filmOf(log, 1e6), live: hands };
     const tell = () => {

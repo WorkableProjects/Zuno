@@ -66,6 +66,8 @@ export interface LiveFilm {
   /** Asked for by the hands: the plays drawn on the grass, and how the camera stands. */
   art: boolean;
   zoom: number;
+  /** The camera right behind him instead of the standard one. */
+  close: boolean;
   vision: boolean;
   /** Whose controls these are right now, and the signs over and under the men. */
   me: number;
@@ -183,10 +185,10 @@ export class FilmPlayer {
       this.man = this.man ? { x: this.man.x + (at.x - this.man.x) * k, z: this.man.z + (at.z - this.man.z) * k } : at;
       shot = returnShot(this.man, track.dir, track, this.t, aspect, bottom);
     } else if (kick) shot = shotAt("kickoff", track, this.t, { aspect, bottom });
-    else shot = shotAt("behind", track, this.t, { aspect, bottom, hands: this.wide, zoom: live.zoom });
+    else shot = shotAt("behind", track, this.t, { aspect, bottom, hands: this.wide, tightHands: live.close, zoom: live.zoom });
     this.floats.group.visible = true;
     this.floats.set(live.floats);
-    this.floats.update(this.where, track.dir, shot.fov);
+    this.floats.update(this.where, track.dir, shot, aspect);
     return shot;
   }
   private growing: ReturnType<typeof liveTrack> | null = null;

@@ -453,6 +453,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
         {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={[["coach", "Coach"], ["play", "Play (PS5 controller)"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
         {f.coaching && settings.control === "play" && !f.pad && <p className="gd-pop-note">Connect a DualSense and press any button on it. Until then you coach.</p>}
+        {f.playable && <div className="gd-pop-row"><span>Playing camera</span><Seg label="Playing camera" value={settings.playCam} options={[["close", "Close"], ["standard", "Standard"]]} onChange={(playCam) => f.setSettings({ ...settings, playCam })} /></div>}
         {f.playable && <div className="gd-pop-row"><span>Button hints</span><Seg label="Button hints" value={settings.hints ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(v) => f.setSettings({ ...settings, hints: v === "on" })} /></div>}
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
         {f.solid ? (
