@@ -35,18 +35,21 @@ float away(vec2 at) { float z = tex(uDepth, at).x * 2. - 1.; return 2. * uLens.x
 const SHADE = /* glsl */ `
 varying vec2 vUv; uniform sampler2D uFrom, uDepth; uniform vec2 uStep, uLens, uView;
 ${DISTANCE}
-vec3 spot(vec2 at) { return vec3((at * 2. - 1.) * uView, -1.) * away(at); }
+// By whole pixels of the full picture, and always the middle of one. This picture is half the size, so its own places fall on the
+// seam between two: rounded now one way and now the other, flat grass came out in dark lines across the screen.
+vec3 spot(vec2 px) { vec2 at = (px + .5) * uStep; return vec3((at * 2. - 1.) * uView, -1.) * away(at); }
 void main() {
-  vec3 p = spot(vUv); float d = -p.z;
+  vec2 here = floor(vUv / uStep + .25);
+  vec3 p = spot(here); float d = -p.z;
   if (d > 130.) { gl_FragColor = vec4(1., d, 0., 1.); return; }
-  vec3 r = spot(vUv + vec2(uStep.x, 0.)) - p, l = p - spot(vUv - vec2(uStep.x, 0.)), u = spot(vUv + vec2(0., uStep.y)) - p, b = p - spot(vUv - vec2(0., uStep.y));
+  vec3 r = spot(here + vec2(1., 0.)) - p, l = p - spot(here - vec2(1., 0.)), u = spot(here + vec2(0., 1.)) - p, b = p - spot(here - vec2(0., 1.));
   vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
   float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), dark = 0.;
   // About a forearm's length around the spot, never a smear over half the picture.
   float wide = min(.42 / d / uView.y * .5, .09);
   for (int i = 0; i < 8; i++) {
     float k = (float(i) + .5) / 8., a = turn + float(i) * 2.39996;
-    vec3 v = spot(vUv + vec2(cos(a) * uView.y / uView.x, sin(a)) * k * wide) - p;
+    vec3 v = spot(here + floor(vec2(cos(a) * uView.y / uView.x, sin(a)) * k * wide / uStep + .5)) - p;
     float q = dot(v, v);
     dark += max(0., dot(v, n) - .012 - .0022 * d) / (q + .02) * smoothstep(.36, .05, q);
   }

@@ -89,3 +89,6 @@
 .nb-tv[data-theme="bowl"] :is(.cbs-mid .tv-down, .nx-crown, .espn-net, .nfln-net) { background: linear-gradient(170deg, #FFFFFF, #AEB6BF 48%, #E9EDF0 56%, #868F99); color: #101316; } .nb-tv[data-theme="bowl"] .nbc-hub { border-color: #EEF1F4; box-shadow: 0 0 22px rgb(255 255 255 / 0.45), inset 0 0 0 2px #0B0D10; }
 @container nb (min-width: 1000px) { .tv-round { position: absolute; right: calc(100% + 16px); bottom: 0; margin: 0; } .tv-round img { height: 78px; } .tv-wrap:has(.tv-nfln, .tv-espn) .tv-round { position: static; margin-bottom: 7px; } .tv-wrap:has(.tv-nfln, .tv-espn) .tv-round img { height: 58px; } .nb-tv[data-theme="bowl"] .tv-wrap { overflow: visible; } .nb-tv[data-theme="bowl"] .tv-bar { overflow: clip; overflow-clip-margin: 6px; } .nb-tv[data-theme="bowl"] :is(.tv-nbc, .tv-fox, .tv-netflix)::after { display: none; } }
 .nx-crown .tv-pc, .nb-tv .nx-crown .tv-pc { color: #fff; } .nb-tv .nx-crown .tv-pc[data-low] { color: #FF5148; } .nb-tv[data-day] .yt-foot { background: linear-gradient(180deg, color-mix(in srgb, var(--trim) 34%, #0F0F0F), #0F0F0F); color: #fff; }
+
+/* A flag is black on yellow on every station, whatever that station puts behind the down. */
+.nb.nb-tv .tv-down.tv-down[data-tone="flag"], .nb-tv.nb-tv[data-theme] .tv-down.tv-down[data-tone="flag"] { background: #FFD21F; color: #14120A; }

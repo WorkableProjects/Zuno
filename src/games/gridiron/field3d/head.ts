@@ -163,11 +163,18 @@ export function headOf(bones: string[], fine = true): THREE.BufferGeometry {
     const mid = shellAt(down, round, 0.0012);
     for (let i = 0; i < n; i++) { quad(Z.keep, PAD, p(i, 1.28), p(i, 1), p(i + 1, 1), p(i + 1, 1.28)); tri(Z.keep, DARK, mid, p(i + 1, 1), p(i, 1)); }
   };
+  /** A cut in the shell, pointed at both ends, with the padding showing dark inside. */
+  const slit = (down: number, round: number, long: number, wide: number, turn: number) => {
+    const n = fine ? 8 : 4, [c, d] = [Math.cos(turn), Math.sin(turn)];
+    const p = (u: number, v: number): P3 => { const [x, y] = [u * long, v * wide * (1 - Math.abs(u) ** 1.6)]; return shellAt(down + x * d + y * c, round + (x * c - y * d) / Math.max(0.2, Math.sin(down * RAD)), 0.0014); };
+    for (let i = 0; i < n; i++) { const [a, b] = [(i / n) * 2 - 1, ((i + 1) / n) * 2 - 1]; quad(Z.keep, DARK, p(a, -1), p(a, 1), p(b, 1), p(b, -1)); quad(Z.keep, DARK, p(a, 1), p(a, -1), p(b, -1), p(b, 1)); }
+  };
   for (const s of [-1, 1]) {
     hole(downTo(1.545, 96), s * 96, 4.4, 4.4);
-    hole(38, s * 32, 4.6, 1.3, s * 0.5);
-    hole(50, s * 152, 5, 1.4, -s * 0.2);
-    hole(74, s * 160, 5, 1.4, -s * 0.2);
+    // Slits, not holes: one over each temple and two behind.
+    slit(47, s * 40, 5.4, 1.15, s * 0.9);
+    slit(50, s * 152, 5.6, 1, -s * 0.35);
+    slit(72, s * 160, 5.6, 1, -s * 0.35);
     // Where the mask is bolted on.
     hole(downTo(1.6, 70), s * 70, 1.5, 1.5);
   }

@@ -29,7 +29,7 @@ export interface StageOptions {
 
 /** What automatic quality moves through, best first. */
 export const STEPS: Array<{ quality: Quality; ratio: number; shadow: number; /** Samples for smooth edges in the finished picture; left out, the picture goes straight to the screen. */ finish?: number; /** The most pixels it draws, in millions, however sharp the screen is. */ most: number }> = [
-  { quality: "high", ratio: 2, shadow: 2048, finish: 4, most: 3 }, { quality: "high", ratio: 1.5, shadow: 2048, finish: 4, most: 2.2 }, { quality: "medium", ratio: 1.25, shadow: 1536, finish: 4, most: 1.7 },
+  { quality: "high", ratio: 2, shadow: 2048, finish: 4, most: 2.6 }, { quality: "high", ratio: 1.5, shadow: 2048, finish: 4, most: 2 }, { quality: "medium", ratio: 1.25, shadow: 1536, finish: 4, most: 1.7 },
   { quality: "medium", ratio: 1, shadow: 1024, finish: 2, most: 1.3 }, { quality: "low", ratio: 1.2, shadow: 1024, most: 1.5 }, { quality: "low", ratio: 0.75, shadow: 512, most: 0.9 },
 ];
 const FIXED: Record<Quality, number> = { high: 0, medium: 2, low: 4 };
@@ -84,6 +84,10 @@ export class FieldStage {
   turf!: Turf;
   onLost: (() => void) | null;
   onRestored: (() => void) | null = null;
+  /** Told what can be seen before every picture, by whoever would rather not draw the rest. */
+  readonly cullers = new Set<(view: THREE.Frustum) => void>();
+  private readonly view = new THREE.Frustum();
+  private readonly sees = new THREE.Matrix4();
   /** Middle of the sharp shadows. Follows what the camera looks at unless you set it. */
   focus: THREE.Vector3 | null = null;
   private falling = new Falling();
@@ -454,6 +458,11 @@ export class FieldStage {
     // Shadows every other frame while things move: nobody can tell, and it is almost half of all the shapes there are to draw.
     this.odd = !this.odd;
     this.renderer.shadowMap.autoUpdate = false;
+    if (this.cullers.size) {
+      cam.updateMatrixWorld();
+      this.view.setFromProjectionMatrix(this.sees.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      for (const f of this.cullers) f(this.view);
+    }
     if (dt === 0 || this.odd) { this.shadows(cam); this.renderer.shadowMap.needsUpdate = true; }
     const { finish } = STEPS[this.pace.step];
     if (finish) this.finish.render(this.renderer, this.scene, cam, finish);

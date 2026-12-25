@@ -530,11 +530,17 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const men = [...offenseUnit(g, o, "11").players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
     return men.length < 22 ? null : { key: unitDue, offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
   }, [unitDue, live]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The graphic that goes with it: each offense once a half. */
-  const introFor = () => {
+  /** Which presentation is still to come for this offense: each gets one a half. Null when there will be none. */
+  const introKey = () => {
     const at = seenRef.current;
     const key = `${at.poss}:${at.quarter <= 2 ? 1 : at.quarter <= 4 ? 2 : at.quarter}`;
-    if (!unitDue || settings.level !== "full" || settings.quick || speed >= 4 || shownUnits.current.has(key)) return null;
+    return !unitDue || settings.level !== "full" || settings.quick || speed >= 4 || shownUnits.current.has(key) ? null : key;
+  };
+  /** The graphic that goes with it. */
+  const introFor = () => {
+    const at = seenRef.current;
+    const key = introKey();
+    if (!key) return null;
     shownUnits.current.add(key);
     const u = offenseUnit(g, at.poss, "11");
     return unitIntro(show, at.poss, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: ovr(p) })), at);
@@ -1114,8 +1120,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       tracking: settings.tracking && (replaying || !!auto),
       alive: live && !replaying && !auto && !reviewing,
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
-      // The men wait on the sideline until the broadcast has caught up, so that their walk is seen.
-      unit: air.holding && !(onUnit) ? null : unit,
+      // The men wait on the sideline until the broadcast has caught up and presents them, so that their walk is seen.
+      unit: !onUnit && (air.holding || introKey() !== null) ? null : unit,
       intro: onUnit,
       hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,

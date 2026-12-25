@@ -7,6 +7,7 @@ import { ACHIEVEMENTS, RARITY_LABEL, getProgress, subscribeProgress, type Progre
 import { findCosmetic } from "../../lib/cosmetics";
 import type { RailItem } from "../dashboard/railItems";
 import type { Section } from "./Launcher";
+import { RadioButton } from "./Radio";
 import "./home.css";
 
 interface Props {
@@ -30,9 +31,9 @@ function useAchievementProgress(): ProgressMap {
 }
 
 /**
- * Home: who you are and what you've earned, then one way into the games.
+ * Home: who you are and what you've earned, then the ways into the games and the radio.
  * Signed in: picture with its decoration, styled name, equipped cosmetics, achievements, Library.
- * Signed out: just the Library button.
+ * Signed out: just the Library and Zuno Radio buttons.
  */
 export function HomeView({ onSection, gridRef }: Props) {
   const profile = useProfile();
@@ -48,11 +49,14 @@ export function HomeView({ onSection, gridRef }: Props) {
   }, [progress]);
 
   const library = (
-    <button type="button" className="btn btn-primary hm2-library" onClick={() => onSection("library")} data-nav-row="0">
-      <LayoutGrid size={20} strokeWidth={2} />
-      Library
-      <ArrowRight size={18} strokeWidth={2} />
-    </button>
+    <div className="hm2-go">
+      <button type="button" className="btn btn-primary hm2-library" onClick={() => onSection("library")} data-nav-row="0">
+        <LayoutGrid size={20} strokeWidth={2} />
+        Library
+        <ArrowRight size={18} strokeWidth={2} />
+      </button>
+      <RadioButton />
+    </div>
   );
 
   // Still loading the account: show nothing rather than flashing the signed-out screen.

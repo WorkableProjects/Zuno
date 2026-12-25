@@ -12,12 +12,13 @@ import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
-import { clothOf, dress, suitOf, zoned, type Suit } from "./suit";
+import { clothOf, dress, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
 import type { Wear } from "../gmGear";
 import { anatomyOf } from "./anatomy";
 import { decalGeometry, headOf } from "./head";
+import { helmetOf, maskOf, Tumble } from "./loose";
 import { addOns, visorGeometry, visorMaterial, wearFor, Z } from "./gear3d";
 
 const BONE_PART: Record<string, number> = {
@@ -43,6 +44,8 @@ export interface TeamLook {
   crest?: StadiumTeam;
 }
 
+/** How big the head and helmet are drawn, next to the size they are modelled at. */
+const HEAD = 0.88;
 /** The model has mittens. These are the bones of the fingers that replace them, after the skeleton's own. */
 const FINGERS = ["LeftKnuckles", "LeftFingertips", "LeftThumb", "RightKnuckles", "RightFingertips", "RightThumb"] as const;
 /** Rig positions of the joints that exist only on screen, for the left side. */
@@ -188,8 +191,8 @@ function numberPlate(num: number, look: TeamLook, back: boolean, name: string | 
   const kit = look.kit;
   const ink = (i: Ink) => inkHex(i, look.colors!);
   const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? name : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined));
-  const [wide, high] = back ? [0.29, 0.29] : [0.245, 0.245];
-  const y0 = back ? 1.262 : 1.262;
+  const [wide, high] = back ? [0.29, 0.29] : [0.262, 0.262];
+  const y0 = back ? 1.262 : 1.222;
   const geo = new THREE.PlaneGeometry(wide, high, 12, 12);
   const at = geo.getAttribute("position");
   const q: [number, number, number] = [0, 0, 0];
@@ -224,6 +227,12 @@ export class PlayerView {
   private plates: THREE.Mesh[] = [];
   private stretch: THREE.Vector3[] = [];
   private decal: THREE.Mesh | null = null;
+  private readonly make: { suit: Suit; wear: Wear; look: TeamLook; shape: Shape };
+  /** How far his shirt hangs behind him, in the frame of his chest, and how it ripples. */
+  private readonly sway: THREE.Vector4;
+  private readonly drift = new THREE.Vector3();
+  private readonly was = new THREE.Vector3();
+  private swayed = 0;
 
   constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info), /** For close-ups: a face with every line in it. */ fine = false) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
@@ -231,10 +240,13 @@ export class PlayerView {
     // Height is one scale for everything. What he weighs for his height goes into the shape of every part.
     const shape = shapeOf(info.heightIn, info.weightLb);
     const g = k;
+    this.make = { suit: dressed(model, fine), wear, look, shape };
     for (let i = 0; i < PART_COUNT; i++) {
       this.parts.push(new THREE.Matrix4());
       this.stretch.push(new THREE.Vector3(k, k, k));
     }
+    // A helmet is a head and an inch of padding: next to his shoulders it is smaller than one thinks.
+    this.stretch[P.head].multiplyScalar(HEAD);
     const rig = clone(model);
     rig.updateMatrixWorld(true);
     const extra: THREE.Object3D[] = [];
@@ -250,6 +262,15 @@ export class PlayerView {
           mesh.material = clothOf(look, key, wear, shape.cut);
           mesh.bindMode = "detached";
           mesh.castShadow = true;
+          // A shadow is only his outline.
+          const { outline, far } = this.make.suit;
+          // From across the field nobody can see the padding inside his helmet or the lines round his eyes.
+          if (!fine) {
+            mesh.onBeforeRender = (_r, _s, cam, geo) => { if (cam.position.distanceToSquared(this.at) > 26 * 26) geo.setDrawRange(0, far); };
+            mesh.onAfterRender = (_r, _s, _c, geo) => geo.setDrawRange(0, Infinity);
+          }
+          mesh.onBeforeShadow = (_r, _o, _c, _s, geo) => geo.setDrawRange(0, outline);
+          mesh.onAfterShadow = (_r, _o, _c, _s, geo) => geo.setDrawRange(0, Infinity);
           mesh.frustumCulled = false;
         }
       }
@@ -265,22 +286,25 @@ export class PlayerView {
       }
     });
     for (const o of extra) o.removeFromParent();
+    this.sway = first ? swayOf((first as THREE.SkinnedMesh).material as THREE.Material) : new THREE.Vector4(0, 0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
     if (body) {
       this.grow(body, named, k, g);
       const names = body.skeleton.bones.map((b) => b.name);
       const hang = (geo: THREE.BufferGeometry | null, mat: THREE.Material | THREE.Material[], shadow: boolean) => {
-        if (!geo) return;
+        if (!geo) return null;
         const m = new THREE.SkinnedMesh(geo, mat);
         m.bindMode = "detached";
         m.bind(body.skeleton, body.bindMatrix);
         m.frustumCulled = false;
         m.castShadow = shadow;
         body.parent!.add(m);
+        return m;
       };
       this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
-      hang(this.own, trim, false);
-      if (wear.gear.visor !== "none") hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
+      this.body = body;
+      this.gear = hang(this.own, trim, false);
+      if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }
     this.skin.add(rig);
     if (!wear.civil) for (const s of [1, -1]) {
@@ -333,10 +357,10 @@ export class PlayerView {
         return [{ bone, bind: new THREE.Matrix4().makeTranslation(-at[0], -at[1], -at[2]).multiply(bone.matrixWorld) }];
       }),
     });
-    const same = this.stretch[P.head];
+    const same = this.stretch[P.chest], skull = this.stretch[P.head];
     this.waist = joint(P.spine, [0, 1.05, 0], this.stretch[P.spine], "Spine");
     this.neck = joint(P.chest, [0, 1.42, 0], same, "Neck");
-    this.eyes = joint(P.head, [0, 1.604, 0.02], same, "Face_EyeL", "Face_EyeR");
+    this.eyes = joint(P.head, [0, 1.604, 0.02], skull, "Face_EyeL", "Face_EyeR");
     const palm = new THREE.Vector3(k, (k + g) / 2, (k + g) / 2);
     for (const s of [1, -1] as const) {
       const side = s > 0 ? "Left" : "Right";
@@ -371,6 +395,7 @@ export class PlayerView {
   /** Lets go of what only he has. The uniform, the visor and the team's logo are shared, and stay. */
   dispose() {
     this.own?.dispose();
+    if (this.hat) { this.hat.bare.dispose(); this.hat.gearBare?.dispose(); for (const m of this.hat.group.children) (m as THREE.Mesh).geometry.dispose(); this.hat.hair.geometry.dispose(); }
     for (const p of this.plates) {
       p.geometry.dispose();
       (p.material as THREE.MeshStandardMaterial).map?.dispose();
@@ -378,7 +403,57 @@ export class PlayerView {
     }
   }
   private own: THREE.BufferGeometry | null = null;
+  private body: THREE.SkinnedMesh | null = null;
+  private gear: THREE.SkinnedMesh | null = null;
+  private glass: THREE.SkinnedMesh | null = null;
+  /** His helmet once it has been off, and the two sets of him, with and without. */
+  private hat: { group: THREE.Group; bare: THREE.BufferGeometry; with: THREE.BufferGeometry; gearBare: THREE.BufferGeometry | null; hair: THREE.Mesh; path: Tumble | null; from: number } | null = null;
+  /** `since` seconds after a blow took his helmet off, moving at `vel` when it did; null while he still has it on. */
+  helmet(since: number | null, vel: THREE.Vector3, seed = 1) {
+    if (since === null || since < 0) {
+      if (this.hat?.group.visible) this.wearIt(true);
+      return;
+    }
+    const { body, make } = this;
+    if (!body) return;
+    if (!this.hat) {
+      const bones = body.skeleton.bones.map((b) => b.name), split = this.own ? maskOf(this.own, bones.indexOf("Head")) : null, group = new THREE.Group();
+      group.matrixAutoUpdate = false;
+      const shell = new THREE.Mesh(helmetOf(make.suit), body.material);
+      shell.castShadow = true;
+      group.add(shell);
+      if (split) group.add(new THREE.Mesh(split.mask, trim));
+      const hair = hatOf("hair", make.wear.hair ?? "#1B1410", make.look, make.wear.skin);
+      this.hat = { group, bare: dress(make.suit, { ...make.wear, civil: "hair" }, make.look, make.shape), with: body.geometry, gearBare: split?.rest ?? null, hair, path: null, from: -1 };
+      this.skin.add(group, hair);
+      group.visible = hair.visible = false;
+    }
+    const h = this.hat, size = this.stretch[P.head].x;
+    if (!h.group.visible) {
+      this.wearIt(false);
+      if (!h.path) { const at = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); this.parts[P.head].decompose(at, q, s); at.y += 0.05; h.path = new Tumble(at, q, vel, 0.135 * size, seed); }
+    }
+    h.path!.read(since, this.v, this.q);
+    h.group.matrix.compose(this.v, this.q, this.stretch[P.head]);
+    h.hair.matrix.copy(this.parts[P.head]);
+    this.decal?.matrix.copy(h.group.matrix);
+  }
+  private wearIt(on: boolean) {
+    const h = this.hat!;
+    this.body!.geometry = on ? h.with : h.bare;
+    if (this.gear && h.gearBare) this.gear.geometry = on ? this.own! : h.gearBare;
+    if (this.glass) this.glass.visible = on;
+    h.group.visible = h.hair.visible = !on;
+    if (on) h.path = null;
+  }
 
+  private readonly round = new THREE.Sphere();
+  /** Leaves him out of the picture when neither he nor his shadow can be in it. */
+  cull(view: THREE.Frustum) {
+    this.round.center.copy(this.at);
+    this.round.radius = 4.5;
+    this.skin.visible = !this.shell.visible && (view.intersectsSphere(this.round) || !!this.hat?.group.visible);
+  }
   /** Show the physics bodies instead of the uniform. */
   bodies(on: boolean) {
     this.shell.visible = on;
@@ -468,6 +543,24 @@ export class PlayerView {
     this.q.identity().slerp(this.r, Math.min(1, most / angle));
     hand.premultiply(this.q);
   }
+  /**
+   * The shirt is not part of him. It hangs from the pads and the belt: when he speeds up it stays behind, when he stops it goes
+   * on, and at a run it ripples. Told to the material as one push and one amount; the cloth in between gives the most.
+   */
+  private shirt() {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - this.swayed), { v, w, sway, drift } = this;
+    v.setFromMatrixPosition(this.parts[P.spine]);
+    if (dt <= 0 || this.swayed === 0 || v.distanceToSquared(this.was) > 4) { this.was.copy(v); this.swayed = now; return; }
+    w.copy(v).sub(this.was).divideScalar(Math.max(dt, 1 / 120));
+    this.was.copy(v);
+    this.swayed = now;
+    const speed = Math.min(10, w.length()), e = 1 - Math.exp(-dt * 7);
+    // `drift` follows his speed a moment late. The difference is what pulls at the cloth.
+    drift.lerp(w, e);
+    w.sub(drift).multiplyScalar(-0.012).addScaledVector(drift, -0.0011).clampLength(0, 0.03).applyQuaternion(this.r.copy(this.turns[P.spine]).invert());
+    const s = 1 - Math.exp(-dt * 14);
+    sway.set(sway.x + (w.x - sway.x) * s, sway.y + (w.y - sway.y) * s, sway.z + (w.z - sway.z) * s, sway.w + (0.0007 * speed - sway.w) * s);
+  }
   /** Where he is standing, and how high his helmet is. */
   place() {
     const head = this.parts[P.head].elements;
@@ -498,7 +591,10 @@ export class PlayerView {
     const o = a.length - PART_FLOATS;
     this.ball.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.details(Math.hypot(b[offset] - a[offset], b[offset + 2] - a[offset + 2]) * 60);
-    this.decal?.matrix.copy(this.parts[P.head]);
+    // With his helmet off the logo lies where the helmet does, and his hair goes with his head.
+    if (this.hat?.group.visible) this.hat.hair.matrix.copy(this.parts[P.head]);
+    else this.decal?.matrix.copy(this.parts[P.head]);
+    this.shirt();
     for (const p of this.plates) p.matrix.copy(this.parts[P.chest]);
   }
 }

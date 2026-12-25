@@ -3207,7 +3207,10 @@ export class Football extends Stage {
         return;
       }
       // Off the hands, still alive until it hits the ground.
-      b.release(add(scale(v, 0.22), [this.noise() * 1.6, 1.2 + this.rand() * 1.8, this.noise() * 1.6]), scale(this.w.spin(b.body), 0.25), "air");
+      // It comes off the hand the way it met it: some of its own speed kept, thrown back off the palm, and carried by the swing.
+      const palm = p.hand(dist(p.hand("L"), b.pos) < dist(p.hand("R"), b.pos) ? "L" : "R"), away = norm(sub(b.pos, palm), [0, 1, 0]), into = Math.min(0, dot3(sub(v, p.comVel), away));
+      const off = add(add(scale(v, 0.3), scale(p.comVel, 0.25)), scale(away, -into * 0.32));
+      b.release([off[0] + this.noise() * 1.1, clamp(off[1], -1, 2) + 0.9 + this.rand() * 1.5, off[2] + this.noise() * 1.1], add(scale(this.w.spin(b.body), 0.25), [this.noise() * 8, this.noise() * 6, this.noise() * 8]), "air");
       if (i < 11) {
         if (this.forward && both) this.facts.dropped = true;
         this.log("drop", i, undefined, speed);
@@ -3344,7 +3347,9 @@ export class Football extends Stage {
     if (this.facts.fumble) return;
     this.fumbled(c, by);
     this.log("fumble", c, by, force);
-    const v = add(scale(this.players[c].comVel, 0.6), [this.noise() * 2.6, 1.2 + this.rand() * 1.6, this.noise() * 2.6]);
+    // It squirts out on the far side of whoever knocked it loose, and faster the harder he came.
+    const him = this.players[c], hit = this.players[by], way = hit ? norm(flat(sub(him.com, hit.com)), [1, 0, 0]) : ([0, 0, 0] as V3);
+    const v = add(add(scale(him.comVel, 0.55), scale(way, clamp(force * 0.16, 0, 2.2))), [this.noise() * 1.7, 1.1 + this.rand() * 1.6, this.noise() * 1.7]);
     this.ball.release(v, [this.noise() * 14, this.noise() * 8, this.noise() * 14], "loose");
   }
   protected fumbled(by: number, forcedBy: number) {
@@ -3508,6 +3513,9 @@ export class Football extends Stage {
       const passer = this.inp.plan.passer;
       if (c === passer && !f.thrown && end !== "touchdown" && f.spot < this.inp.los && !f.fumble) f.sack = f.tackler;
     }
+    // The hardest hit of all can take his hat off with it. The play is over with that, so nobody runs without one.
+    const blow = end === "tackle" && c >= 0 ? [...this.events].reverse().find((e) => e.kind === "move" && e.move === "bighit" && e.by === c && this.t - e.t < 1.4) : undefined;
+    if (blow && f.hitForce > 8 && this.rand() < 0.14) this.events.splice(this.events.indexOf(blow) + 1, 0, { t: blow.t, kind: "move", move: "helmetoff", who: c, by: blow.who, clean: 1 });
     // One man stood between him and the end zone, and brought him down.
     if (f.tackler >= 0 && end !== "touchdown" && this.stood.has(f.tackler) && c >= 0 && Math.abs(this.players[c].com[0] - this.losX) > 12 * YARD) this.note("laststand", f.tackler, c, true);
     this.log(end === "touchdown" ? "touchdown" : end === "out" ? "out" : "whistle", c >= 0 ? c : undefined, f.tackler >= 0 ? f.tackler : undefined);

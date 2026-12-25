@@ -149,7 +149,7 @@ vec3 jerseyPaint(vec3 p) {
   vec3 c = uJersey[0], one = uJersey[1], two = uJersey[2];
   float x = abs(p.x), y = p.y, z = p.z;
   int k = uCut.y;
-  float sleeve = edge(0.262, x) * step(1.16, y);
+  float sleeve = edge(0.255, x) * step(1.16, y);
   if (k == 1) { float line = 1.355 - 0.22 * max(0.0, 0.16 - x); c = mix(c, two, edge(line - 0.012, y)); c = mix(c, one, edge(line, y)); }
   else if (k == 2) { float side = edge(0.0, x - 0.15 - 0.9 * abs(z)) * (1.0 - step(1.27, y)); float trim = edge(0.0, x - 0.133 - 0.9 * abs(z)) * (1.0 - step(1.27, y)); c = mix(c, two, trim); c = mix(c, one, side); }
   else if (k == 3) c = mix(c, one, 0.8 * band(0.44, 0.56, fract(p.x * 26.0)) * (1.0 - sleeve));
@@ -163,7 +163,7 @@ vec3 jerseyPaint(vec3 p) {
   else if (k == 11) c = mix(c, two, step(0.5, fract((x > 0.21 ? x * 1.02 : p.x) * 13.5 + 0.25)));
   int s = uCut.z;
   // u runs out along the sleeve: 0.30 where the cap of the pad begins, 0.39 on the hem.
-  float u = 0.30 + (x - 0.262) * 0.65;
+  float u = 0.30 + (x - 0.255) * 0.78;
   if (s == 1) c = mix(c, one, sleeve * (band(0.318, 0.333, u) + band(0.35, 0.365, u)));
   else if (s == 2) { c = mix(c, two, sleeve * band(0.334, 0.352, u)); c = mix(c, one, sleeve * (band(0.316, 0.33, u) + band(0.356, 0.37, u))); }
   else if (s == 3) { c = mix(c, two, sleeve * band(0.316, 0.374, u)); c = mix(c, one, sleeve * band(0.326, 0.364, u)); }
@@ -179,7 +179,11 @@ vec3 jerseyPaint(vec3 p) {
   else if (s == 13) { float t = u - 0.33 + 0.24 * abs(z); c = mix(c, two, sleeve * edge(0.0, t)); c = mix(c, one, sleeve * edge(0.017, t)); }
   // Collar.
   float neck = length(vec2(p.x, z * 0.95));
-  c = mix(c, one, step(1.385, y) * (1.0 - edge(0.118, neck)));
+  float vee = z > 0.0 ? 0.088 * max(0.0, 1.0 - x / 0.075) * smoothstep(0.015, 0.075, z) : 0.0;
+  c = mix(c, one, edge(1.444, y + vee) * (1.0 - step(0.15, neck)));
+  // Seams: down from the V over the pads, and round the shoulder.
+  float seam = band(-0.0011, 0.0011, y - 1.335 + 0.36 * x) * step(0.0, z) * step(x, 0.2) + band(-0.0011, 0.0011, x - 0.232) * step(1.2, y);
+  c *= 1.0 - 0.28 * clamp(seam, 0.0, 1.0);
   return c;
 }
 vec3 pantsPaint(vec3 p) {

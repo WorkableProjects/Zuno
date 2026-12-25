@@ -16,6 +16,10 @@ export interface Suit {
   pieces: Piece[];
   /** How far out the shirt is at a place on his chest (or, `back`, between his shoulder blades). */
   cloth(x: number, y: number, back: boolean): number;
+  /** How many corners, from the first, make his outline. What comes after them (face, padding, fingers, soles) never shows in a shadow. */
+  outline: number;
+  /** The outline and his skin: all there is to see of him from across the field. */
+  far: number;
 }
 
 /** Marks every triangle with what it is, going by the model's own colours. */
@@ -98,8 +102,25 @@ function dropNumber(g: THREE.BufferGeometry, zones: Uint8Array) {
   }
 }
 
+/** Puts the triangles that make a man's outline first. */
+function outlineFirst(g: THREE.BufferGeometry): [number, number] {
+  const zone = g.getAttribute("zone"), at = g.getAttribute("position"), n = zone.count, first: number[] = [], rest: number[] = [];
+  const outer = (v: number) => {
+    const z = zone.getX(v), x = Math.abs(at.getX(v));
+    return z === ZONE.shell || z === ZONE.jersey || z === ZONE.pants || (z >= Z.armL && z <= Z.foreR) || ((z === Z.handL || z === Z.handR) && x < 0.785) || z === Z.sock || z === Z.shoe;
+  };
+  const bare: number[] = [];
+  for (let v = 0; v < n; v += 3) (outer(v) ? first : zone.getX(v) === Z.skin || zone.getX(v) === Z.handL || zone.getX(v) === Z.handR || zone.getX(v) === Z.sole ? bare : rest).push(v);
+  const order = first.concat(bare, rest);
+  for (const a of Object.values(g.attributes)) {
+    const w = a.itemSize * 3, was = (a.array as Float32Array).slice();
+    order.forEach((from, to) => { (a.array as Float32Array).set(was.subarray(from * a.itemSize, from * a.itemSize + w), to * w); });
+  }
+  return [first.length * 3, (first.length + bare.length) * 3];
+}
 /** Finishes the merged model: zones out of the way, smooth light, and the starting place of every corner kept for the paint. */
 export function suitOf(all: THREE.BufferGeometry, bones: string[]): Suit {
+  const [outline, far] = outlineFirst(all);
   const zone = all.getAttribute("zone");
   const zones = Uint8Array.from({ length: zone.count }, (_, i) => zone.getX(i));
   dropNumber(all, zones);
@@ -128,7 +149,7 @@ export function suitOf(all: THREE.BufferGeometry, bones: string[]): Suit {
     }
     return best;
   };
-  return { geo: all, zones, pieces, cloth };
+  return { geo: all, zones, pieces, cloth, outline, far };
 }
 
 const smooth = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
@@ -165,7 +186,7 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
     if (zones[v] === ZONE.jersey) {
       // Tucked in at the belt.
       const tuck = smooth(1.09, 0.955, y), s = Math.abs(x);
-      if (s < 0.3) { x *= 1 - 0.2 * tuck; z *= 1 - 0.03 * tuck; }
+      if (s < 0.3) { x *= 1 - 0.06 * tuck; }
     }
     morph(shape, pieces[v], x, y, z, q);
     if (gone(v, y)) { q[0] = 0; q[1] = 1.6; q[2] = 0; }
@@ -212,6 +233,16 @@ const SHINE = /* glsl */ `
   else if (vZone < 7.5 && vZone > .5) outgoingLight += diffuseColor.rgb * room * vec3(1.15, .5, .32) * pow(rim, 2.) * .3;
 }
 `;
+const FLAP = { value: 0 };
+/** What pushes the shirt of whoever wears this material: x, y, z in metres and how much it ripples. */
+export const swayOf = (m: THREE.Material): THREE.Vector4 => (m.userData.sway ??= new THREE.Vector4(0, 0, 0, 0));
+/** Cloth gives most between the pads and the belt, and a little at the sleeves. */
+export const SWAY = /* glsl */ `
+if (zone > 20.5 && zone < 21.5) {
+  float side = abs(rest.x), loose = smoothstep(1.27, 1.13, rest.y) * smoothstep(.965, 1.04, rest.y) * step(side, .3) + .35 * smoothstep(.28, .35, side);
+  transformed += uSway.xyz * loose + normal * uSway.w * loose * (sin(uFlap * 17. + rest.y * 46. + rest.x * 13.) + .6 * sin(uFlap * 23. + rest.x * 34. + rest.z * 21.));
+}`;
+export const flap = (t: number) => { FLAP.value = t % 600; };
 const GLOSS = { matte: 0.6, gloss: 0.24, metal: 0.32 } as const;
 const cloth = new Map<string, THREE.MeshStandardMaterial>();
 /** One material a man and a kit. They all share one program, so another man costs a few numbers. */
@@ -227,8 +258,8 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
     const sock = new THREE.Color(inkHex(kit.socks, look.colors!));
     const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 11 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, limbUniforms(wear, ink, sock), { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
-      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvRest = rest;\nvStand = rest;\nvZone = zone;");
+      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP }, limbUniforms(wear, ink, sock), { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
       s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + RELIEF_HEAD + WET_HEAD + s.fragmentShader
         .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}`)

@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
-import { PART_COUNT } from "../sim/physics/body";
+import { P, PART_COUNT } from "../sim/physics/body";
+import { flap } from "./suit";
 import { YARD } from "../sim/physics/units";
 import type { PlayPlan, Pt } from "../sim/plan/types";
 import { bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track, ballAt } from "./cameras";
@@ -67,6 +68,8 @@ export class FilmPlayer {
   readonly tracks = new TrackLines();
   private tracked: Film | null = null;
   private styles: Styles | null = null;
+  /** Whose helmet comes off in this film, and when. */
+  private hats: Array<{ t: number; who: number }> = [];
   private carried = new THREE.Quaternion();
   private v = new THREE.Vector3();
   /** Everybody between the plays. */
@@ -85,6 +88,7 @@ export class FilmPlayer {
     this.ball.add(b);
     this.life = new Between(stage, model);
     this.ball.visible = false;
+    stage.cullers.add(this.cull);
     stage.add(this.ball, this.lines.group, this.abilities.group, this.tracks.group);
   }
 
@@ -109,6 +113,8 @@ export class FilmPlayer {
       this.names.push(key);
       return v;
     });
+    this.hats = film.log.events.flatMap((e) => (e.kind === "move" && e.move === "helmetoff" && e.who !== undefined ? [{ t: e.t + 0.03, who: e.who }] : []));
+    for (const v of this.views) v.helmet(null, this.v);
     this.ball.visible = true;
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
@@ -134,10 +140,10 @@ export class FilmPlayer {
     return [v, key];
   }
   /** A new offense, and the defense it will see, come on for their first snap. */
-  bring(cue: UnitCue, spot: Parameters<Between["bring"]>[1]) {
+  bring(cue: UnitCue, spot: Parameters<Between["bring"]>[1], presented = false) {
     const taken = new Map<string, number>();
     const all = cue.men.map((m, i) => this.viewOf(m, i < 11 ? cue.offense : cue.offense === 0 ? 1 : 0, m.wear, taken));
-    this.life.bring(cue, spot, all.map(([v]) => v), all.map(([, k]) => k), cue.men.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })));
+    this.life.bring(cue, spot, all.map(([v]) => v), all.map(([, k]) => k), cue.men.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })), presented);
   }
   /** The play is over and they are getting up. `instant` when it was over long ago. */
   over(instant: boolean) {
@@ -188,6 +194,12 @@ export class FilmPlayer {
     const holder = log.holder[i];
     let along = false;
     this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS, (parts) => { if (this.styles!.apply(parts, n, t, n === holder)) along = true; }));
+    flap(performance.now() / 1000);
+    for (const { t: at, who } of this.hats) {
+      const v = this.views[who], e = Math.min(log.frames - 2, Math.max(1, Math.round(at * log.hz))), q = who * PART_COUNT * PART_FLOATS + P.head * PART_FLOATS, d = log.data;
+      const go = (c: number) => ((d[(e + 1) * size + q + c] - d[(e - 1) * size + q + c]) * log.hz) / 2;
+      v?.helmet(t - at, this.v.set(go(0) * 0.7, 2.6 + Math.abs(go(1)) * 0.2, go(2) * 0.7), Math.round(at * 1000) + who);
+    }
     const o = size - PART_FLOATS;
     this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.ballPose.pose(this.ball.quaternion, log, i, u);
@@ -275,7 +287,9 @@ export class FilmPlayer {
   private near: ReturnType<typeof bestAngle>["options"] | null = null;
   private chase: number | null = null;
   private chaseT = 0;
+  private readonly cull = (view: THREE.Frustum) => { for (const v of this.pool.values()) if (v.group.visible) v.cull(view); };
   dispose() {
+    this.stage.cullers.delete(this.cull);
     this.lines.clear();
     this.life.dispose();
     this.stage.remove(this.tracks.group);

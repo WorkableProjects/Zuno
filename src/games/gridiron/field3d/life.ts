@@ -26,14 +26,14 @@ export function gait(phase: number, speed: number, style: number): Quat[] {
   const { turns } = poseTurns({ pose: "stand", t: 0 });
   const k = smooth(clamp((speed - 1.2) / 4.5, 0, 1));
   const [a, b] = [Math.sin(phase), Math.cos(phase)];
-  const step = mix(0.42, 0.88, k);
+  const step = mix(0.42, 0.78, k);
   turns[P.pelvis] = q3(mix(0.02, 0.17, k), a * 0.09, b * 0.03);
   turns[P.chest] = q3(mix(0.03, 0.09, k), -a * mix(0.12, 0.24, k), -b * 0.03);
   turns[P.head] = q3(-mix(0.02, 0.16, k), a * 0.08);
   turns[P.thighL] = q3(-mix(0.08, 0.36, k) - a * step);
   turns[P.thighR] = q3(-mix(0.08, 0.36, k) + a * step);
-  turns[P.shinL] = q3(mix(0.24, 0.78, k) - b * mix(0.24, 0.72, k));
-  turns[P.shinR] = q3(mix(0.24, 0.78, k) + b * mix(0.24, 0.72, k));
+  turns[P.shinL] = q3(mix(0.24, 0.62, k) - b * mix(0.2, 0.46, k));
+  turns[P.shinR] = q3(mix(0.24, 0.62, k) + b * mix(0.2, 0.46, k));
   turns[P.footL] = q3(-0.08 + a * 0.24);
   turns[P.footR] = q3(-0.08 - a * 0.24);
   const swing = mix(0.34, 0.85, k) * (0.85 + style * 0.3);

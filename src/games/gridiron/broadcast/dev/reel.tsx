@@ -37,6 +37,8 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
     if (want === "any" || (want === "td" && o.touchdown) || (want === "int" && o.kind === "interception") || (want === "sack" && o.kind === "sack") || (want === "big" && o.yards >= 18) || (want === "pass" && o.kind === "complete" && o.yards > 8)) break;
   }
   const { rec, film, script } = hit as { rec: NonNullable<Snap["rec"]>; film: NonNullable<Snap["film"]>; script: NonNullable<Snap["script"]> };
+  // ?hat=1: whoever is tackled loses his helmet.
+  if (q.has("hat")) { const e = film.log.events.find((x) => x.kind === "whistle" || x.kind === "sack" || x.kind === "down"); if (e) film.log.events.push({ t: e.t - 0.35, kind: "move", move: "helmetoff", who: Math.max(0, film.log.holder[Math.round((e.t - 0.4) * film.log.hz)]), clean: 1 }); }
   const track = trackPlay(film);
   const item = { ...replayOf(rec, script, "Dev replay", [], track), id: 1, queuedAt: 0 };
   const theme = getTheme((q.get("theme") as ThemeId) ?? "regular", 0, "zuno", (q.get("tv") as never) ?? undefined);
