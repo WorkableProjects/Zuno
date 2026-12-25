@@ -14,7 +14,7 @@ import { TileCover } from "../dashboard/GameTile";
 import type { RailItem } from "../dashboard/railItems";
 import { GAME_INFO } from "./gameInfo";
 import { HomeView } from "./HomeView";
-import { RadioButton } from "./Radio";
+import { NowPlaying, RadioButton } from "./Radio";
 import "../dashboard/dashboard.css";
 import "./launcher.css";
 import "./library.css";
@@ -89,7 +89,7 @@ export function LauncherShell({ section, onSection, children, accent, rail }: { 
   const Chevron = rail === "right" ? (collapsed ? ChevronLeft : ChevronRight) : collapsed ? ChevronRight : ChevronLeft;
   const idx = nav.findIndex((n) => n.id === section);
   return (
-    <div className={`launcher game-scope rail-${rail}${collapsed ? " is-collapsed" : ""}`} style={{ "--game": accent } as React.CSSProperties}>
+    <div className={`launcher game-scope rail-${rail}${section !== null ? " has-np" : ""}${collapsed ? " is-collapsed" : ""}`} style={{ "--game": accent } as React.CSSProperties}>
       <aside className="lx-side" aria-label="Zuno">
         <span className="lx-shadow lx-shadow-full" aria-hidden="true" />
         <span className="lx-shadow lx-shadow-mini" aria-hidden="true" />
@@ -126,6 +126,8 @@ export function LauncherShell({ section, onSection, children, accent, rail }: { 
         </button>
       </aside>
       <div className="lx-main">{children}</div>
+      {/* The main menu only: a game page has music of its own. */}
+      {section !== null && <NowPlaying />}
     </div>
   );
 }
