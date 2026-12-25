@@ -23,6 +23,18 @@ export function spots(rows: UnitRow[]): Array<UnitRow & { col: number; row: numb
   });
 }
 
+/** The band they walk on over for every later drive: a few numbers, big enough to read at a glance. */
+export function WalkOnCard({ s, d }: { s: Stage; d: SegmentOf<"walkon"> }) {
+  return (
+    <div className="un is-facts" style={panelVars(s.colors[d.side])}>
+      <header className="un-head"><span className="un-crest"><TeamLogo team={s.teams[d.side]} size={54} /></span><span><strong>{d.title}</strong><small>{d.note}</small></span></header>
+      <ul className="un-field">
+        {d.facts.map((x, i) => <li key={i} style={{ "--i": i } as CSSProperties}><b>{x.value}</b><small>{x.label}</small></li>)}
+      </ul>
+    </div>
+  );
+}
+
 export function UnitCard({ s, d }: { s: Stage; d: SegmentOf<"unit"> }) {
   const t = s.teams[d.side];
   const men = spots(d.rows);

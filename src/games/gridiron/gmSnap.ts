@@ -2,6 +2,8 @@
  * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
  * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
  */
+import { crewFor, DEAD_BALL } from "./sim/rules/fouls";
+import { gritOf } from "./gmGrit";
 import { gaitOf } from "./gmGait";
 import { hashSeed } from "./gmRandom";
 import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
@@ -106,7 +108,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     for (const k of KEYS) r[k] = rate(g, p, k, s);
     const fx = beyond(p?.attrs ?? {}, effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null));
     if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1));
-    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), tired: Math.min(1, (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)) } : {}), tired: Math.min(1, (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
@@ -118,7 +120,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   // Everything is simulated from the offense's side; wind has to turn with it.
   const weather: Conditions = spec.dir > 0 ? air : { ...air, wind: [-air.wind[0], 0, -air.wind[2]] };
   const ballY = spec.ballY ?? 160 / 6;
-  const base = { seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
+  const base = { crew: crewFor(g.seed).lean, seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
   const kind = spec.special;
   if (kind && kind !== "twopoint") {
     const leg = g.rules.kicking;
@@ -163,4 +165,4 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
 }
 
 /** Plays that need no film of their own: flags before the snap. */
-export const noSnap = (r: PlayRecord) => r.spec.outcome.kind === "penalty" && (r.spec.outcome.penalty?.name === "False start" || r.spec.outcome.penalty?.name === "Offside");
+export const noSnap = (r: PlayRecord) => r.spec.outcome.kind === "penalty" && DEAD_BALL.has(r.spec.outcome.penalty?.name ?? "");

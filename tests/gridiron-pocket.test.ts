@@ -4,6 +4,7 @@ import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { describePlay } from "../src/games/gridiron/gmPlayText";
 import { planOf } from "../src/games/gridiron/plays/pickList";
 import { bestLane, escape, pocketStep, pumpBite, pumpChance, slideNow, type Escape, type Man, type Slide } from "../src/games/gridiron/sim/brain/pocket";
+import { gritOf } from "../src/games/gridiron/gmGrit";
 import { runPlay } from "../src/games/gridiron/sim/play/run";
 import { auditLog, jolt, kick, snap } from "./gridironSim";
 
@@ -64,6 +65,28 @@ describe("in the pocket", () => {
     expect(slideNow({ ...run, toGoal: 3 })).toBe(false);
     expect(slideNow({ ...run, orders: { slide: "fight" } })).toBe(false);
     expect(slideNow({ ...run, orders: { slide: "fight" }, protect: true })).toBe(true);
+  });
+  it("keeps running while it is open, and only then does it matter who he is", () => {
+    for (const grit of [0.1, 0.5, 0.95]) expect(slideNow({ ...run, lane: 8, grit })).toBe(false);
+    const hole = { ...run, lane: 2.4 };
+    expect(slideNow({ ...hole, grit: 0.2 })).toBe(true);
+    expect(slideNow({ ...hole, grit: 0.75 })).toBe(false);
+    // One man left: a tough one takes him on. In a crowd only the toughest goes on.
+    const shut = { ...run, lane: 0 };
+    expect(slideNow({ ...shut, grit: 0.6 })).toBe(false);
+    expect(slideNow({ ...shut, grit: 0.6, others: 1 })).toBe(true);
+    expect(slideNow({ ...shut, grit: 0.95, others: 2 })).toBe(false);
+    expect(slideNow({ ...shut, grit: 0.95, others: 3 })).toBe(true);
+    // Nobody goes down for one yard, and nobody goes down with the man still far off.
+    expect(slideNow({ ...shut, gained: 1 })).toBe(false);
+    expect(slideNow({ ...shut, gap: 5.5 })).toBe(false);
+  });
+  it("knows a scrambler from a pocket passer", () => {
+    const attrs = (spd: number, str: number) => ({ spd, str, bcv: 60 }) as never;
+    const bull = gritOf({ archetype: "Scrambler", attrs: attrs(88, 72), persona: ["Fiery"] }, 238), statue = gritOf({ archetype: "Pocket Passer", attrs: attrs(62, 58), persona: ["Quiet"] }, 218);
+    expect(bull).toBeGreaterThan(0.8);
+    expect(statue).toBeLessThan(0.35);
+    expect(gritOf({ archetype: "Scrambler", attrs: attrs(88, 72) }, 238, 1, 1)).toBeLessThan(gritOf({ archetype: "Scrambler", attrs: attrs(88, 72) }, 238));
   });
 });
 

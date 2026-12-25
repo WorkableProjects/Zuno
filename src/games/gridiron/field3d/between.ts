@@ -17,7 +17,7 @@ import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles"
 
 interface Man { body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
 /** The two elevens for a new possession, the offense first. `intro` while the broadcast presents them. */
-export interface UnitCue { key: string; offense: 0 | 1; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
+export interface UnitCue { key: string; /** They are in the huddle already: nobody saw them walk. */ huddled?: boolean; offense: 0 | 1; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
 const SIZE = PART_COUNT * 7;
 /** Seconds to line up: long enough to see them run, short enough to keep the game moving. */
 const LEAST = 1.7;
@@ -144,7 +144,7 @@ export class Between {
       const old = presented ? undefined : this.men.get(keys[i]);
       const body = old?.body ?? new Body(keys[i], side, ks[i]);
       const goal = i < 11 ? huddleAt(spot, i) : waitAt(spot, i - 11, body.seed);
-      if (!old) {
+      if (!old && !cue.huddled) {
         // Out of the bench in a loose bunch, the first of them already running.
         const out = side === 0 ? -1 : FIELD.wide + 1;
         const row = i % 11;
@@ -153,10 +153,11 @@ export class Between {
         view.group.visible = true;
       }
       const far = Math.hypot(goal.x - body.x, goal.z - body.z);
+      if (cue.huddled) { body.put(goal.x, goal.z, goal.yaw, goal.act); body.speed = 0; view.group.visible = true; }
       body.go({ ...goal, pace: clamp(far / (3.3 + body.seed * 0.7), 3, 7.6) }, old ? body.wait : (i % 11) * 0.05);
       now.set(keys[i], { body, view, index: i });
     });
-    for (const [k, m] of this.men) if (!now.has(k)) { m.index = -1; m.body.go(benchAt(m.body.side, m.body.x, m.body.seed)); now.set(k, m); }
+    for (const [k, m] of this.men) if (!now.has(k)) { m.index = -1; const b = benchAt(m.body.side, m.body.x, m.body.seed); if (cue.huddled) m.body.put(b.x, b.z, b.yaw, b.act); m.body.go(b); now.set(k, m); }
     this.men = now;
     this.form = null;
     this.fresh = true;
@@ -184,7 +185,7 @@ export class Between {
    * moved there: the film waits for the last man. A new man takes the place of the one he comes in for. Kicking teams are
    * simply out there, the way a broadcast cuts to them. Returns about how long it takes.
    */
-  arrive(film: Film, views: PlayerView[], keys: string[], ks: number[], kick: boolean): number {
+  arrive(film: Film, views: PlayerView[], keys: string[], ks: number[], kick: boolean, opening: Float32Array = film.log.data): number {
     const size = frameSize(film.log.players.length);
     const old = this.men;
     const now = new Map<string, Man>();
@@ -207,7 +208,7 @@ export class Between {
         body.put(from.x, from.z, from.yaw);
         if (from instanceof Body) body.speed = from.speed;
       }
-      body.film = { data: d, at: 0 };
+      body.film = { data: opening, at: 0 };
       body.go({ x, z, yaw, act: "stand" }, seen ? Math.min(body.wait, 0.3) + body.seed * 0.2 : 0);
       body.rise = Math.min(body.rise, 0.7);
       most = Math.max(most, Math.hypot(body.x - x, body.z - z) / HURRY + body.wait + body.rise);
@@ -495,7 +496,7 @@ export class Between {
         // Into his stance once he is there, and not before. A man who cannot get there is helped at the very end.
         const { body } = m;
         const near = Math.hypot(body.x - body.goal.x, body.z - body.goal.z);
-        if ((near < 0.3 && body.speed < 1.1 && !body.rise) || this.left < -GRACE) m.set = Math.min(1, (m.set ?? 0) + dt / 0.45);
+        if ((near < 0.3 && body.speed < 1.1 && !body.rise) || this.left < -GRACE) m.set = Math.min(1, (m.set ?? 0) + dt / (m.index === 0 ? 0.75 : 0.45)); // a quarterback takes his time getting into his own stance
         body.settle(smooth(m.set ?? 0), m.index * SIZE);
       }
       if (m.index < 0 && m.body.there) m.view.group.visible = false;

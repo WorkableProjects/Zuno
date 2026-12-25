@@ -48,7 +48,7 @@ import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { momentOf, temperOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
+import { momentOf, temperOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro, walkOn } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -522,25 +522,37 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
 
   // An offense that is about to run its first real play of a possession. Kicks never get this, and neither does a drive under way.
   const lastRec = lastScript.current?.r;
-  const unitDue = animDone && !sim && seen.phase === "play" && !seen.periodOver && !!lastRec && (!!lastRec.spec.special || lastRec.poss !== seen.poss) ? `${lastRec.n}:${seen.poss}` : null;
+  /** Something was skipped since the last play was watched to its end: nobody walks on, they are simply in the huddle. */
+  const [skipped, setSkipped] = useState(false);
+  const atOnce = skipped || settings.quick || speed >= 4;
+  const unitDue = animDone && !sim && seen.phase === "play" && !seen.periodOver && !!lastRec && (skipped || !!lastRec.spec.special || lastRec.poss !== seen.poss) ? `${lastRec.n}:${seen.poss}` : null;
   const shownUnits = useRef(new Set<string>());
+  const lastTopic = useRef("");
   const unit = useMemo<UnitCue | null>(() => {
     if (!unitDue || !live) return null;
     const o = seenRef.current.poss;
     const men = [...offenseUnit(g, o, "11").players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
-    return men.length < 22 ? null : { key: unitDue, offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
-  }, [unitDue, live]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Which presentation is still to come for this offense: each gets one a half. Null when there will be none. */
+    return men.length < 22 ? null : { key: `${unitDue}${atOnce ? " huddled" : ""}`, ...(atOnce ? { huddled: true } : {}), offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
+  }, [unitDue, live, atOnce]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Which presentation is still to come for this offense: its lineup on the first drive, a word about the game on every later one. Null when there will be none. */
   const introKey = () => {
     const at = seenRef.current;
-    const key = `${at.poss}:${at.quarter <= 2 ? 1 : at.quarter <= 4 ? 2 : at.quarter}`;
-    return !unitDue || settings.level !== "full" || settings.quick || speed >= 4 || shownUnits.current.has(key) ? null : key;
+    const key = viewRef.current.drives.some((d) => d.team === at.poss && d.result) ? `drive:${unitDue}` : `lineup:${at.poss}`;
+    return !unitDue || atOnce || settings.level !== "full" || shownUnits.current.has(key) ? null : key;
   };
   /** The graphic that goes with it. */
   const introFor = () => {
     const at = seenRef.current;
     const key = introKey();
     if (!key) return null;
+    if (key.startsWith("drive:")) {
+      const turn = [...shownUnits.current].filter((k) => k.startsWith("drive:")).length;
+      shownUnits.current.add(key);
+      // Everybody starts somewhere else in the list, so two games in a row do not tell the same story.
+      const next = walkOn(show, viewRef.current, at.poss, at, leagueScores(atSeconds(at)), turn + (Math.abs(g.seed) % 6), lastTopic.current);
+      if (isSegment(next.payload) && next.payload.kind === "walkon") lastTopic.current = next.payload.topic;
+      return next;
+    }
     shownUnits.current.add(key);
     const u = offenseUnit(g, at.poss, "11");
     return unitIntro(show, at.poss, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: ovr(p) })), at);
@@ -749,6 +761,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
   const wrapUp = () => {
     const r = recRef.current;
+    setSkipped(false);
     if (r) {
       const res = resultOf(r);
       // The sky is part of the story when it turns: said once, after a play, on the line under the picture.
@@ -825,6 +838,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       setSim({ until, stage: "ask", score: [seen.score[0], seen.score[1]], quarter: seen.quarter, clock: seen.clock, plays: 0, text: "", news: [] });
       return;
     }
+    setSkipped(true);
     const drive = driveSeen();
     const inBreak = breakDue.current !== null;
     turn.current++;
@@ -969,7 +983,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const at = (ms: number, f: () => void) => ids.push(window.setTimeout(f, Math.max(0, ms)));
     if (d.kind === "moment") {
       // He walks out, switches his microphone on, and only then talks.
-      if (d.scene.kind === "flag") { const { words } = d; at(1050, micOn); at(REFEREE_SPEAKS * 1000, () => refereeSays(words, g.seed)); }
+      if (d.scene.kind === "flag") { const { words } = d; at(1050, micOn); const id = onNow!.id; at(REFEREE_SPEAKS * 1000, () => {
+          // The picture stays on him until his last word, then a beat, whatever the voice of this device needs.
+          let on = 0;
+          const stop = () => window.clearInterval(on);
+          if (refereeSays(words, g.seed, () => { stop(); air.keep(id, 900); })) { air.keep(id, 2500, true); on = window.setInterval(() => air.keep(id, 2500, true), 700); ids.push(on); }
+        }); }
       else if (d.scene.kind === "scuffle") { at(100, () => ranting(2, 3.4)); at(SCUFFLE.grab * 1000, scrum); at(SCUFFLE.crowd * 1000, whistle); at(SCUFFLE.apart * 1000, whistle); }
       else if (d.scene.kind === "tirade") at(500, () => ranting(1, 5));
       else {
@@ -986,7 +1005,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (slow) { at(clockAt(d.pace, slow.from) - 120, slowDown); at(clockAt(d.pace, slow.to), speedUp); }
       for (const f of d.stats) at(clockAt(d.pace, f.at), () => tile(theme.tv ?? theme.net));
     }
-    return () => { ids.forEach((id) => window.clearTimeout(id)); if (d.kind === "moment") hush(); };
+    return () => { ids.forEach((id) => { window.clearTimeout(id); window.clearInterval(id); }); if (d.kind === "moment") hush(); };
   }, [onNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The home stand before a third down it wants, and the organ now and then in the quiet.
   const askKey = `${seen.quarter}:${seen.clock}:${seen.down}:${seen.ballOn}`;
@@ -1057,7 +1076,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setStatus("idle");
   };
   /** Ends the segment on air. `all` ends the whole run of them. */
-  const skipShow = (all = false) => (hush(), all ? air.skipAll(isSegment) : air.skip());
+  const skipShow = (all = false) => (hush(), setSkipped(true), all ? air.skipAll(isSegment) : air.skip());
 
   // Field lines and colours. While a play or its replay is on, they come from its record; otherwise from what the viewer has seen.
   const running = (status === "animating" || status === "between") && !animDone;
@@ -1102,7 +1121,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     [losYd, firstYd, way, downSeen, distSeen, ballSpot, status, clockOn, clock, seen.ballOn, spec],
   );
 
-  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.kind === "unit";
+  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.lane === "unit";
   // No huddle, by your order or because the clock says so.
   const hurrying = seen.phase === "play" && !unitDue && (seen.poss === userSide && !staffCalls ? tempo === "hurry" : paceFor(situationOf({ ...g, quarter: seen.quarter, clock: seen.clock, down: seen.down, dist: seen.dist, ballOn: seen.ballOn, poss: seen.poss, score: seen.score } as GameState)) === "hurry");
 

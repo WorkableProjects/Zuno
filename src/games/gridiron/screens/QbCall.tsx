@@ -9,7 +9,7 @@ import "./qb.css";
 
 const RUN = [["stay", "Stay home", "Throws it or throws it away. Runs only for his life."], ["", "His call", "Leaves when the pocket breaks down or a lane opens."], ["go", "Take off", "Runs as soon as he sees room."]] as const;
 const PUMP = [["", "His call", "Shows it now and then, when he has time and somebody is sitting on the route."], ["yes", "Pump it", "Shows the first read once before he throws. Needs protection."]] as const;
-const SLIDE = [["early", "Get down", "Slides before anyone is near him, even short of the marker."], ["", "His call", "Slides once he has what he can get safely."], ["fight", "Every yard", "No sliding. More yards, more hits, more fumbles."]] as const;
+const SLIDE = [["early", "Get down", "Slides before anyone is near him, even short of the marker."], ["", "His call", "Runs while it is open. Then he slides or takes the hit, depending on who he is."], ["fight", "Every yard", "No sliding. More yards, more hits, more fumbles."]] as const;
 
 /** The orders in a few words, for the button. */
 export function ordersText(o: QbOrders): string {

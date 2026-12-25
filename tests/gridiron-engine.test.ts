@@ -225,7 +225,7 @@ describe("incomplete passes", () => {
 
 describe("scrimmage results", () => {
   it("complete passes and runs move the ball by exactly their yards and set the next down", () => {
-    const list = [...ofKind("complete"), ...ofKind("run"), ...ofKind("scramble")].filter((e) => sameSide(e) && e.after.phase === "play");
+    const list = [...ofKind("complete"), ...ofKind("run"), ...ofKind("scramble")].filter((e) => sameSide(e) && e.after.phase === "play" && !e.rec.spec.outcome.penalty);
     expect(list.length).toBeGreaterThan(2000);
     let firsts = 0, shorts = 0;
     for (const e of list) {
@@ -400,7 +400,7 @@ describe("penalties", () => {
       for (const e of list) {
         checkPenalty(e);
         if (e.rec.spec.outcome.yards !== 0) expect(Math.sign(e.rec.spec.outcome.yards)).toBe(sign);
-        if (name === "False start" ? e.b.ballOn > 5 : e.b.ballOn < 95) expect(e.rec.spec.outcome.yards).toBe(sign * 5);
+        if (name === "False start" ? e.b.ballOn >= 10 : e.b.ballOn <= 90) expect(e.rec.spec.outcome.yards).toBe(sign * 5);
         else expect(Math.abs(e.rec.spec.outcome.yards)).toBeLessThanOrEqual(5);
         expect(e.after.clock).toBe(e.rec.clock); // the flag costs no game time
         if (name === "False start") {
@@ -417,6 +417,20 @@ describe("penalties", () => {
     }
   });
 
+  it("a flag after the whistle leaves the play standing and moves the ball from there", () => {
+    const list = [...ofKind("complete"), ...ofKind("run"), ...ofKind("scramble")].filter((e) => sameSide(e) && e.after.phase === "play" && e.rec.spec.outcome.penalty?.after);
+    expect(list.length).toBeGreaterThan(0);
+    for (const e of list) {
+      const { yards, penalty } = e.rec.spec.outcome, spot = e.b.ballOn + yards, ours = penalty!.on === "off";
+      expect(penalty!.yards, e.rec.text).toBe(ours ? -Math.min(15, Math.floor(spot / 2)) : Math.min(15, Math.floor((100 - spot) / 2)));
+      expect(e.after.ballOn).toBe(spot + penalty!.yards);
+      if (!ours) { expect(e.after.down).toBe(1); continue; }
+      const first = yards >= e.b.dist;
+      expect(e.after.down).toBe(first ? 1 : e.b.down + 1);
+      expect(e.after.dist).toBe(Math.min((first ? Math.min(10, 100 - spot) : e.b.dist - yards) - penalty!.yards, 100 - e.after.ballOn));
+    }
+  });
+
   it("offensive holding wipes out the gain, replays the down and adds 10 (or half the distance)", () => {
     const list = penaltyOf("Offensive holding");
     expect(list.length).toBeGreaterThan(20);
@@ -426,7 +440,7 @@ describe("penalties", () => {
       if (e.b.ballOn > 1) expect(e.rec.spec.outcome.yards).toBeLessThan(0);
       expect(e.rec.spec.outcome.firstDown).toBeFalsy();
       expect(e.after.dist).toBeGreaterThan(e.b.dist - 1);
-      if (e.b.ballOn > 10) expect(e.rec.spec.outcome.yards).toBe(-10);
+      if (e.b.ballOn >= 20) expect(e.rec.spec.outcome.yards).toBe(-10);
       else expect(e.rec.spec.outcome.yards).toBeGreaterThanOrEqual(-Math.floor(e.b.ballOn / 2));
       expect(e.after.dist).toBe(Math.min(e.b.dist - e.rec.spec.outcome.yards, 100 - e.after.ballOn));
     }

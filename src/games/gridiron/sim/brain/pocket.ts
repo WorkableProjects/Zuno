@@ -122,6 +122,8 @@ export interface Escape {
   outside: number;
   /** A play he would rather make with his legs: now and then for a runner, hardly ever for anybody else. */
   restless?: boolean;
+  /** 0 to 1: how much he likes to run through people. Half when nobody says. */
+  grit?: number;
   orders?: QbOrders;
 }
 /** Tuck it and go, get outside and keep looking, or stay where he is. */
@@ -134,6 +136,7 @@ export function escape(s: Escape): "run" | "extend" | "stay" {
   if (s.gap < 2.6) price -= 1.6;
   if (s.down >= 3) price += past >= s.toMarker - s.behind ? -2.5 : s.gap < 2 ? 0 : 2;
   else if (past >= s.toMarker - s.behind) price -= 1;
+  price -= 1.6 * ((s.grit ?? 0.5) - 0.5);
   if (go) price -= 3;
   if (stay) price += s.gap < 1.6 && s.legs > 0.35 ? 3 : 20;
   if (past > Math.max(go ? 1 : 1.8, price)) return "run";
@@ -186,11 +189,20 @@ export interface Slide {
   awr: number;
   str: number;
   speed: number;
+  /** Metres past the line of scrimmage. */
+  gained?: number;
+  /** Metres his best way through still gives him before anybody gets there. */
+  lane?: number;
+  /** Free men near him besides the nearest. */
+  others?: number;
+  /** 0 to 1: gets down when the grass runs out, or fights for every yard. Half when nobody says. */
+  grit?: number;
   orders?: QbOrders;
 }
 /**
- * Get down now? A slide takes about four tenths of a second, so it has to start before the hit does. Smart players see it
- * coming sooner. He gives up yards, never a first down he can reach.
+ * Get down now? Not while there is grass: he runs until somebody has him, and only then does it matter who he is. A careful
+ * man slides just before the hit. A tougher one takes on the last man, the toughest goes through a crowd. He gives up yards,
+ * never a first down he can reach.
  */
 export function slideNow(s: Slide): boolean {
   if (s.speed < 2.6 || s.toGoal < 4.6) return false;
@@ -203,5 +215,14 @@ export function slideNow(s: Slide): boolean {
   // Someone chasing from behind only matters once he is close enough to grab.
   if (s.ahead < -0.4 && s.gap > 1.5) return false;
   const until = (s.gap - 0.7) / Math.max(1.2, s.closing);
-  return until < (early ? 1.05 : 0.5) + 0.32 * s.awr - 0.14 * s.str + (s.protect ? 0.2 : 0);
+  if (early || s.protect) return until < (early ? 1.05 : 0.7) + 0.32 * s.awr - 0.14 * s.str;
+  const grit = s.grit ?? 0.5;
+  // Room to run: a tougher man goes for a smaller hole.
+  if ((s.lane ?? 0) > 4.2 - 2.6 * grit) return false;
+  // Nobody slides for a yard, unless he always looks after himself first.
+  if ((s.gained ?? 9) < 3 && grit > 0.35) return false;
+  const others = s.others ?? 0;
+  if (grit > 0.85 ? others < 3 : grit > 0.7 ? others < 2 : grit > 0.55 && others < 1) return false;
+  // The slide itself takes about four tenths of a second, so it starts just before the hit would.
+  return until < 0.4 + 0.12 * s.awr - 0.1 * grit;
 }

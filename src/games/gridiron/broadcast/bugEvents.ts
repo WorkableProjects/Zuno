@@ -1,4 +1,5 @@
 /** What the scorebug does when a play ends: which event, how big, and the facts on it. Pure. */
+import { NAMELESS } from "../sim/rules/fouls";
 import { shortName } from "../gmPlayers";
 import type { PlayRecord } from "../gmEngine";
 import { clockText } from "../gmEngine";
@@ -114,10 +115,11 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
 /** A flag: what it was, who did it, what it costs and where that leaves the offense. */
 function flagEvent(pen: NonNullable<PlayRecord["spec"]["outcome"]["penalty"]>, side: 0 | 1, to: Seen, v: View, kick: boolean): BugEvent {
   const open = to.phase === "play" && !to.periodOver;
+  if (pen.offset) return { kind: "flag", size: "takeover", ms: 4600, side, title: "Offsetting penalties", how: `${pen.name}, ${v.teams[side].name}. ${pen.offset.name}, ${v.teams[other(side)].name}`, detail: `The down is replayed${open ? `. ${downText(to)}` : ""}` };
   return {
     kind: "flag", size: "takeover", ms: 4600, side, title: "Flag on the play",
-    how: `${pen.name}${pen.by !== undefined && v.players[pen.by] ? `, ${shortName(v.players[pen.by])}` : ""}, ${v.teams[side].name}`,
-    detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (kick ? " from the spot" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
+    how: `${pen.name}${pen.by !== undefined && !NAMELESS.has(pen.name) && v.players[pen.by] ? `, ${shortName(v.players[pen.by])}` : ""}, ${v.teams[side].name}`,
+    detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (kick ? " from the spot" : pen.on === "off" ? " after the play" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
   };
 }
 /** Players hurt on the last play: who, what, and how long he is expected to miss. */

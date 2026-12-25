@@ -96,6 +96,8 @@ export type Segment =
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
   /** An offense comes on for the first time in a half: who they are, where they line up. */
   | (Base & { kind: "unit"; lane: "unit"; side: 0 | 1; title: string; note: string; rows: UnitRow[] })
+  /** Every drive after that: they walk on over a word about the game, or about the rest of the league. */
+  | (Base & { kind: "walkon"; lane: "unit"; side: 0 | 1; topic: string; title: string; note: string; facts: Array<{ value: string; label: string }> })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
   | (Base & { kind: "replay"; lane: "replay"; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
@@ -199,12 +201,52 @@ function lineup(s: Show, side: 0 | 1): SegmentOf<"lineup"> {
   return { kind: "lineup", lane: "show", side, offense, defense, star, coach: oc, say: `${t.city} ${t.name} starting lineup. ${offense[0]?.name ?? ""} at quarterback.` };
 }
 
-/** "Here is the offense": shown once a half for each side, when it is about to run a real play. */
+/** "Here is the offense": shown once a game for each side, when it is about to run its first real play. */
 export function unitIntro(s: Show, side: 0 | 1, rows: UnitRow[], at: Seen): NewItem<OnAir> {
   const t = s.teams[side];
   const need = at.score[side] - at.score[side === 0 ? 1 : 0];
   const note = `${t.offScheme}, starting at ${spotText(s.teams, side, at.ballOn)}${at.quarter >= 3 && need < 0 ? `, down ${-need}` : ""}`;
   return item({ kind: "unit", lane: "unit", side, title: `${t.city} offense`, note, rows, say: `The ${t.name} offense. ${rows[0]?.name ?? ""} at quarterback.` }, 5200);
+}
+
+/**
+ * What is on screen while they walk on for a later drive. `turn` counts these: the subject changes every time, and one that
+ * has nothing to say yet, or was told last time (`before`), is passed over. Everything comes from what the viewer has already seen.
+ */
+export function walkOn(s: Show, v: View, side: 0 | 1, at: Seen, league: LeagueScore[], turn: number, before = ""): NewItem<OnAir> {
+  const t = s.teams[side], foe = other(side), them = s.teams[foe], [mine, theirs] = [v.team[side], v.team[foe]];
+  const start = `${t.name} ball at ${spotText(s.teams, side, at.ballOn)}`;
+  type Card = { topic: string; title: string; note: string; facts: Array<{ value: string; label: string }> };
+  const f = (value: string | number, label: string) => ({ value: String(value), label });
+  const topics: Array<() => Card | null> = [
+    () => {
+      const last = v.drives.filter((d) => d.team === side && d.result && d.plays > 0).slice(-3);
+      return last.length ? { topic: "drives", title: `${t.name} drives`, note: start, facts: last.reverse().map((d, i) => f(d.result, `${i ? (i === 1 ? "Before that" : "Earlier") : "Last drive"}: ${d.plays} ${d.plays === 1 ? "play" : "plays"}, ${d.yards} yards`)) } : null;
+    },
+    // The scores change all evening, so it starts with a different game each time.
+    () => {
+      if (league.length < 2) return null;
+      const from = (turn * 2) % league.length, list = league.slice(from).concat(league.slice(0, from)).slice(0, 4);
+      return { topic: "league", title: "Around the league", note: start, facts: list.map((g) => f(`${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}`, g.state)) };
+    },
+    () => {
+      const qb = leaderIn(v, side, "pYds");
+      const more = performers(v, 4, side).filter((p) => p.id !== qb?.id).slice(0, 2);
+      const list = [...(qb ? [qb] : []), ...more].filter((p) => p.line);
+      return list.length ? { topic: "leaders", title: `${t.city} leaders`, note: start, facts: list.map((p) => f(p.line, `${p.name}, ${p.pos}`)) } : null;
+    },
+    () => (mine.totalYds + theirs.totalYds > 60 ? { topic: "yards", title: "The game so far", note: `${t.abbr} first, then ${them.abbr}`, facts: [f(`${mine.totalYds} to ${theirs.totalYds}`, "Total yards"), f(`${mine.firstDowns} to ${theirs.firstDowns}`, "First downs"), f(`${clockText(mine.top)} to ${clockText(theirs.top)}`, "Possession"), f(`${mine.turnovers} to ${theirs.turnovers}`, "Turnovers")] } : null),
+    () => (mine.thirdAtt >= 3 ? { topic: "third", title: `${t.city} on offense`, note: start, facts: [f(`${mine.thirdConv} of ${mine.thirdAtt}`, "Third downs"), f(mine.rushYds, "Rushing yards"), f(mine.passYds, "Passing yards"), f(mine.penalties, `Penalties for ${mine.penYds} yards`)] } : null),
+    () => {
+      const list = performers(v, 3, foe).filter((p) => p.line && !["QB", "RB", "FB", "WR", "TE"].includes(p.pos)).slice(0, 3);
+      return list.length ? { topic: "defense", title: `Watch the ${them.name} defense`, note: start, facts: list.map((p) => f(p.line, `${p.name}, ${p.pos}`)) } : null;
+    },
+  ];
+  let card: Card | null = null;
+  for (let i = 0; i < topics.length && !card; i++) { const x = topics[(turn + i) % topics.length](); if (x && x.topic !== before) card = x; }
+  // Nothing has happened yet that is worth a number: who they are this season.
+  card ??= { topic: "season", title: `${t.city} ${t.name}`, note: start, facts: [f(s.records[side], `${t.abbr} this season`), f(s.records[foe], `${them.abbr} this season`)] };
+  return item({ kind: "walkon", lane: "unit", side, ...card, say: `${card.title}. ${card.facts.map((x) => `${x.label}: ${x.value}`).join(". ")}.` }, 5600);
 }
 
 function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {
@@ -362,9 +404,12 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   if (!flag) return null;
   const by = "by" in flag && flag.by !== undefined ? men.find((m) => m.id === flag.by) : undefined;
   const pen = o.penalty;
-  const words = refereeWords({ name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
-  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen, dir: r.spec.dir, words: words.split(" ").length };
-  return item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000));
+  const other = pen?.offset, also = other ? men.find((m) => m.id === other.by) : undefined;
+  // Marked off short of the usual five, ten or fifteen: the goal line was too close.
+  const half = !!pen && !other && pen.name !== "Defensive pass interference" && pen.yards % 5 !== 0;
+  const words = refereeWords({ half, ...(other ? { offset: { ...other, num: also?.num } } : {}), name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
+  const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen || !!other, dir: r.spec.dir, words: words.split(" ").length };
+  return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000)) };
 }
 
 /** How often it has boiled over already: nobody fights on every play. */

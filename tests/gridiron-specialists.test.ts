@@ -5,6 +5,7 @@ import { generateLeague, teamPlayers } from "../src/games/gridiron/gmLeague";
 import { callOf } from "../src/games/gridiron/gmSpecial";
 import { assign, doing, picked, tidySpecialists } from "../src/games/gridiron/gmSpecialists";
 import { bookFor } from "../src/games/gridiron/sim/plan/special";
+import { eligible, setChart } from "../src/games/gridiron/shell/Depth";
 import { SPECIAL_JOBS } from "../src/games/gridiron/gmTypes";
 
 const league = () => { const l = generateLeague(11); return { ...l, me: l.teams[1], men: teamPlayers(l.teams[1].id, l.players).filter((p) => !p.ps && !p.injury) }; };
@@ -57,6 +58,35 @@ describe("special teams jobs", () => {
     expect(l.me.specialists?.pr).toBeUndefined();
     assign(l.me, "kr2", null);
     expect(l.me.specialists).toBeUndefined();
+  });
+});
+
+describe("returners from the depth chart", () => {
+  it("lets anybody on the roster return, and the newest choice counts", () => {
+    const l = league(), lineman = l.men.find((p) => p.pos === "OT")!, qb = l.men.find((p) => p.pos === "QB")!, wr = l.men.find((p) => p.pos === "WR")!;
+    for (const p of l.men) for (const slot of ["KR", "PR"] as const) expect(eligible(p, slot)).toBe(true);
+    // Named on the special teams page first, then changed in the chart: the chart wins.
+    assign(l.me, "kr", wr.id); assign(l.me, "pr", wr.id); assign(l.me, "kr2", lineman.id);
+    setChart(l.me, { ...l.me.depth, KR: [lineman.id, ...(l.me.depth.KR ?? [])], PR: [qb.id, ...(l.me.depth.PR ?? [])] });
+    expect(doing(l.me, "kr", l.players)?.id).toBe(lineman.id);
+    expect(doing(l.me, "kr2", l.players)?.id).not.toBe(lineman.id);
+    expect(doing(l.me, "pr", l.players)?.id).toBe(qb.id);
+    // And they really go back there in the game.
+    const seen = new Set<string>();
+    for (let seed = 4; seed < 12 && seen.size < 2; seed++) {
+      const g = start(l, seed);
+      for (let i = 0; i < 400 && g.phase !== "final"; i++) {
+        const r = step(g);
+        if (!r?.spec.special || r.spec.offTeam === l.me.id) continue;
+        if (r.spec.special === "kickoff" && !g.out.includes(lineman.id)) { expect(r.spec.defPlayers[0].id).toBe(lineman.id); seen.add("kr"); }
+        if (r.spec.special === "punt" && !g.out.includes(qb.id)) { expect(r.spec.defPlayers[0].id).toBe(qb.id); seen.add("pr"); }
+      }
+    }
+    expect([...seen].sort()).toEqual(["kr", "pr"]);
+    // Changing something else leaves a named man alone.
+    assign(l.me, "pr", wr.id);
+    setChart(l.me, { ...l.me.depth, WR: [...l.me.depth.WR!].reverse() });
+    expect(doing(l.me, "pr", l.players)?.id).toBe(wr.id);
   });
 });
 

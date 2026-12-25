@@ -5,7 +5,8 @@ import { userTeam } from "../gmCareer";
 import { autoDepth, SLOT_POS, SLOT_STARTERS, starters, teamPlayers, teamRating } from "../gmLeague";
 import { fullName, ovr, schemeFit } from "../gmPlayers";
 import { gmUi } from "../gmUiSfx";
-import { DEPTH_SLOTS, type Career, type DepthSlot, type Player, type Team } from "../gmTypes";
+import { assign, jobScore, picked } from "../gmSpecialists";
+import { DEPTH_SLOTS, type Career, type DepthSlot, type Player, type SpecialJob, type Team } from "../gmTypes";
 import { isHoldout } from "./living";
 import { Badges } from "./PlayerLife";
 import { Ask, Btn, Choice, Delta, Empty, Flag, Hurt, PlayerName, Portrait, Rating, Roll, Slab, Title, useFlip, useHints, useKeys } from "./parts";
@@ -16,7 +17,22 @@ export type Depth = Partial<Record<DepthSlot, number[]>>;
 export interface Spot { slot: DepthSlot; i: number }
 
 /** Whether a player may be listed at a slot. Returners and snappers take anyone, as the engine does. */
-export const eligible = (p: Player, slot: DepthSlot) => SLOT_POS[slot].includes(p.pos) || slot === "KR" || slot === "PR" || slot === "LS";
+export const eligible = (p: Player, slot: DepthSlot) => SLOT_POS[slot].includes(p.pos) || !!JOB_OF[slot];
+/** Jobs anybody on the roster may be given, whatever he plays. */
+const JOB_OF: Partial<Record<DepthSlot, SpecialJob>> = { KR: "kr", PR: "pr", LS: "ls" };
+/**
+ * Puts a new chart in force. A man named on the special teams page comes before the chart, so when the chart's own first
+ * man for that job changes, the newer choice counts and the old one is let go.
+ */
+export function setChart(t: Team, next: Depth) {
+  for (const [slot, job] of Object.entries(JOB_OF) as Array<[DepthSlot, SpecialJob]>) {
+    const first = next[slot]?.[0];
+    if (first !== t.depth[slot]?.[0] && t.specialists?.[job] !== undefined && t.specialists[job] !== first) assign(t, job, null);
+  }
+  // Two men go back for a kickoff: he can't be both of them.
+  if (next.KR?.[0] !== t.depth.KR?.[0] && t.specialists?.kr2 !== undefined && t.specialists.kr2 === next.KR?.[0]) assign(t, "kr2", null);
+  t.depth = next as Team["depth"];
+}
 
 /** Swaps two spots without touching the career. Returns the new chart, or why it can't be done. */
 export function swapSpots(depth: Depth, players: Career["players"], a: Spot, b: Spot): { ok: true; depth: Depth } | { ok: false; why: string } {
@@ -110,7 +126,7 @@ export function DepthChart({ start }: { start?: string }) {
   const edit = (slot: DepthSlot, ids: number[], m: string) => { setDraft({ ...draft, [slot]: ids }); setNote(m); };
   const confirm = () => {
     gmUi("lockIn");
-    t.depth = clone(draft);
+    setChart(t, clone(draft));
     update(`Lineup set.${then.ovr !== now.ovr ? ` Team rating ${now.ovr} to ${then.ovr}.` : ""}`);
     setNote("Lineup set.");
   };
@@ -139,7 +155,7 @@ export function DepthChart({ start }: { start?: string }) {
         </span>}>Depth chart</Title>
       <div className="gx-tools">
         <Choice small label="View" value={view} options={[["field", "Formation"], ["list", "Every position"]]} onChange={setView} />
-        {view === "field" && <Choice small label="Unit" value={unit} options={[["offense", "Offense"], ["defense", "Defense"], ["returns", "Special teams"], ["specialists", "Specialists"]]} onChange={(u) => { setUnit(u); setSel(FORMATIONS[u][form[u]].find((p) => p.slot === "QB" || p.slot === "MLB")?.slot ?? FORMATIONS[u][form[u]][0].slot); }} />}
+        {view === "field" && <Choice small label="Unit" value={unit} options={[["offense", "Offense"], ["defense", "Defense"], ["returns", "Returners"], ["specialists", "Kickers"]]} onChange={(u) => { setUnit(u); setSel(FORMATIONS[u][form[u]].find((p) => p.slot === "QB" || p.slot === "MLB")?.slot ?? FORMATIONS[u][form[u]][0].slot); }} />}
         {view === "field" && Object.keys(FORMATIONS[unit]).length > 1 && <Choice small label="Formation" value={form[unit]} options={Object.keys(FORMATIONS[unit]).map((f) => [f, f] as [string, string])} onChange={(f) => setForm({ ...form, [unit]: f })} />}
         <Btn small look="quiet" onClick={() => setReset(true)}>Auto-fill depth chart</Btn>
       </div>
@@ -198,8 +214,14 @@ function SlotPanel({ slot, draft, t, held, onEdit, press, drag, setHeld }: { slo
   const ids = draft[slot] ?? [];
   const n = SLOT_STARTERS[slot];
   const was = slotRating(userTeam(c), slot, c.players), v = slotRating(t, slot, c.players);
-  const pool = teamPlayers(t.id, c.players).filter((p) => eligible(p, slot) && !ids.includes(p.id)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 10);
-  const [add, setAdd] = useState(false);
+  const job = JOB_OF[slot];
+  const named = job ? picked(userTeam(c), job, c.players) : undefined;
+  const pool = teamPlayers(t.id, c.players).filter((p) => eligible(p, slot) && !ids.includes(p.id)).sort((a, b) => (job ? jobScore(b, job) - jobScore(a, job) : 0) || ovr(b) - ovr(a));
+  // Open to everybody: the whole roster is on the list, best at the job first, and whoever you pick gets it.
+  const [add, setAdd] = useState(!!job);
+  const [find, setFind] = useState("");
+  const hits = find.trim() ? pool.filter((p) => `${fullName(p)} ${p.pos} ${p.num}`.toLowerCase().includes(find.trim().toLowerCase())) : pool;
+  const shown = job ? hits : hits.slice(0, 10);
   const move = (from: number, to: number) => {
     if (to < 0 || to >= ids.length) return;
     const l = ids.slice();
@@ -230,8 +252,12 @@ function SlotPanel({ slot, draft, t, held, onEdit, press, drag, setHeld }: { slo
           })}
         </ol>
       </div>
-      <Btn small aria-expanded={add} onClick={() => setAdd(!add)}><Plus size={15} aria-hidden="true" />Add a player</Btn>
-      {add && (pool.length ? <ul className="gx-pool">{pool.map((p) => <li key={p.id}><button type="button" aria-label={`Add ${fullName(p)} to ${slot}`} onClick={() => onEdit(slot, [...ids, p.id], `${fullName(p)} added at ${slot}. Not set until you confirm.`)}><Plus size={15} aria-hidden="true" /><span>{fullName(p)}<i>{p.pos}{p.injury ? ", hurt" : ""}</i></span><Rating p={p} /></button></li>)}</ul> : <Empty>Every eligible player is already listed.</Empty>)}
+      <Btn small aria-expanded={add} onClick={() => setAdd(!add)}><Plus size={15} aria-hidden="true" />{job ? "Choose any player" : "Add a player"}</Btn>
+      {add && job && <label className="gx-poolfind"><span className="gr-sr">Search your roster</span><input type="search" value={find} placeholder="Name, number or position" onChange={(e) => setFind(e.target.value)} /></label>}
+      {add && (shown.length ? <ul className={`gx-pool${job ? " is-open" : ""}`}>{shown.map((p) => <li key={p.id}><button type="button" aria-label={job ? `Make ${fullName(p)} the ${SLOT_NAME[slot].toLowerCase()}` : `Add ${fullName(p)} to ${slot}`} onClick={() => (job
+        ? onEdit(slot, [p.id, ...ids], `${fullName(p)} is first at ${SLOT_NAME[slot].toLowerCase()}. Not set until you confirm.`)
+        : onEdit(slot, [...ids, p.id], `${fullName(p)} added at ${slot}. Not set until you confirm.`))}><Plus size={15} aria-hidden="true" /><span>{fullName(p)}<i>{p.pos}{p.injury ? ", hurt" : ""}</i></span>{job ? <Rating value={jobScore(p, job)} /> : <Rating p={p} />}</button></li>)}</ul> : <Empty>{find.trim() ? "Nobody by that name." : "Every eligible player is already listed."}</Empty>)}
+      {named && named.id !== ids[0] && <p className="gx-dim">{fullName(named)} is named for this on the Special teams page and plays ahead of the chart. Put somebody new first here and he takes over.</p>}
       <p className="gx-dim">{plural(n, "starter")}. On gameday the first healthy players from the top play. Injured and practice squad players are skipped.</p>
     </Slab>
   );

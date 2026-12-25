@@ -2,6 +2,7 @@
  * One watched play, start to finish: the engine says who is on the field and what was called, the physics plays it out in
  * a worker, and the engine applies what happened. If the physics cannot run, the quick model decides and nothing is lost.
  */
+import { NAMELESS } from "./sim/rules/fouls";
 import { afterSnap, measured } from "./gmBody";
 import { nextBallY } from "./gmBall";
 import { runPlay, step, type GameState, type PlayRecord, type StepInput } from "./gmEngine";
@@ -73,7 +74,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
   if (!look) return null;
   const pen = look.spec.outcome.penalty;
   // Nobody snapped it, but somebody moved: show him do it.
-  const early = noSnap(look) && pen?.by !== undefined && (pen.name === "False start" || pen.name === "Offside");
+  const early = noSnap(look) && pen?.by !== undefined;
   if (noSnap(look) && !early) return null;
   look.spec.ballY = nextBallY(o.prev, look.spec);
   const snap = snapInput(g, look.spec, o.week, hot(g), input.qb);
@@ -81,6 +82,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
   if (early) {
     const [o, d] = [look.spec.offPlayers.findIndex((p) => p.id === pen!.by), look.spec.defPlayers.findIndex((p) => p.id === pen!.by)];
     snap.input.flinch = o >= 0 ? o : d + 11;
+    if (NAMELESS.has(pen!.name)) snap.input.still = true;
   }
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
 }

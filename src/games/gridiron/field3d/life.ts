@@ -11,7 +11,7 @@ import { FIELD, rng } from "./look";
 
 export type Act =
   | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
-  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab"
+  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown"
   | "yell" | "grapple" | "restrain" | "argue" | "storm";
 export type Crew = "ref" | "umpire" | "judge" | "medic" | "coach";
 export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
@@ -178,6 +178,14 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
     }
     case "fold":
       set(arm(1, 1.3, 0.12, 2.2), arm(-1, 1.3, -0.02, 2.2));
+      break;
+    case "wide":
+      // Both arms straight out from the shoulders.
+      set(arm(1, 0.04, -0.12, 0.04), arm(-1, 0.04, -0.12, 0.04));
+      break;
+    case "crown":
+      // Both hands on top of his head.
+      set(arm(1, -0.4, -1.45, 2.35), arm(-1, -0.4, -1.45, 2.35));
       break;
     case "point":
       set(arm(1, 1.3, 0.02, 0.25), arm(-1, 0.04, -0.12, 0.04));

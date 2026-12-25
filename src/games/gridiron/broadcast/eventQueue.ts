@@ -12,6 +12,8 @@ export interface QItem<T> {
   ms: number;
   /** The next snap waits for this item. */
   hold: boolean;
+  /** Nothing cuts in on it: a man is talking. */
+  firm?: boolean;
   /** Dropped if it has not started this many ms after it was queued: old news is not shown. */
   within?: number;
   queuedAt: number;
@@ -22,7 +24,7 @@ export interface Queue<T> {
   waiting: QItem<T>[];
   nextId: number;
 }
-export type NewItem<T> = Pick<QItem<T>, "rank" | "ms" | "hold" | "payload"> & { within?: number };
+export type NewItem<T> = Pick<QItem<T>, "rank" | "ms" | "hold" | "payload"> & { within?: number; firm?: boolean };
 
 export const emptyQueue = <T>(): Queue<T> => ({ active: null, waiting: [], nextId: 1 });
 
@@ -38,7 +40,7 @@ export function enqueue<T>(q: Queue<T>, items: NewItem<T>[], now: number): Queue
   let id = q.nextId;
   const waiting = [...q.waiting, ...items.map((i) => ({ ...i, id: id++, queuedAt: now }))].sort((a, b) => b.rank - a.rank || a.id - b.id);
   const next = { ...q, waiting, nextId: id };
-  return !q.active || waiting[0].rank > q.active.item.rank ? start(next, now) : next;
+  return !q.active || (waiting[0].rank > q.active.item.rank && !q.active.item.firm) ? start(next, now) : next;
 }
 
 /** Moves on to the next item when the current one has had its time. */
@@ -48,6 +50,8 @@ export function advanceQueue<T>(q: Queue<T>, now: number): Queue<T> {
   return out;
 }
 
+/** Gives the item on air until `until`, more or less than it had. Nothing happens when it is no longer on. */
+export const holdUntil = <T>(q: Queue<T>, id: number, until: number): Queue<T> => (q.active?.item.id === id ? { ...q, active: { ...q.active, item: { ...q.active.item, ms: Math.max(0, until - q.active.since) } } } : q);
 /** Ends the item on air. */
 export const skipItem = <T>(q: Queue<T>, now: number): Queue<T> => (q.active ? start(q, now) : q);
 /** Ends the item on air and everything waiting that `also` matches. */

@@ -8,6 +8,7 @@ import { airOf } from "../../gmSnap";
 import { weatherOn } from "../../field3d/weather";
 import type { SceneCue } from "../../field3d/scenePlan";
 import { bodyOfMan } from "../../gmGear";
+import { PRESETS } from "../../gmMotion";
 import { defenseUnit, offenseUnit } from "../../sim/fast/lineups";
 import type { UnitCue } from "../../field3d/between";
 import type { Career } from "../../gmTypes";
@@ -17,6 +18,9 @@ import { PlayField } from "../PlayField";
 
 export async function life(root: Root, q: URLSearchParams, c: Career) {
   const [home, away] = [c.teams[Number(q.get("home") ?? 0)], c.teams[Number(q.get("away") ?? 1)]];
+  // ?stance=powerlifter: every quarterback stands like that.
+  const own = q.get("stance") && PRESETS.find((m) => m.id === q.get("stance"));
+  if (own) for (const p of Object.values(c.players)) if (p.pos === "QB") p.motion = own.motion;
   const g = createGame({ home, away, players: c.players, seed: Number(q.get("seed") ?? 3), rules: c.rules });
   const room = new PlayRoom();
   let prev: Options["prev"] = null;
@@ -45,7 +49,7 @@ export async function life(root: Root, q: URLSearchParams, c: Career) {
     const unit = useMemo<UnitCue | null>(() => {
       if (!ended || !after || (!it.s.rec!.spec.special && after.off === it.off)) return null;
       const men = [...offenseUnit(g, after.off, "11").players, ...defenseUnit(g, after.off === 0 ? 1 : 0, "Base").players];
-      return { key: `${n}`, offense: after.off, men: men.map((p) => ({ ...bodyOfMan(p) })) };
+      return { key: `${n}`, ...(q.has("huddled") ? { huddled: true } : {}), offense: after.off, men: men.map((p) => ({ ...bodyOfMan(p) })) };
     }, [ended, n]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
       <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended, covered: 100, minutes: 20, alive: true, scene, unit, intro: !!unit && introOn, hurry: q.has("hurry") }}

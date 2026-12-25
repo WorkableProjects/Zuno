@@ -46,7 +46,7 @@ describe("flags thrown during the play", () => {
   it("is declined when the other side likes the play better, and says so", () => {
     const { g, o, rec } = flagged("Offensive holding", { kind: "incomplete", yards: 0, targetIdx: 7 });
     expect(o.kind).toBe("incomplete");
-    expect(o.declined).toEqual({ name: "Offensive holding", on: "off" });
+    expect(o.declined).toMatchObject({ name: "Offensive holding", on: "off" });
     expect(g.down).toBe(2);
     const at = seenAtSnap(seenLive(g), rec);
     expect(eventsFor(rec, at, seenAfter(at, rec), snapView(g)).find((e) => e.kind === "flag")).toMatchObject({ title: "Flag declined" });
