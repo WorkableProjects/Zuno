@@ -70,7 +70,7 @@ describe("every action the old menus had is still there", () => {
     has(render(Injuries, c), fullName(p), "Knee sprain", "Place on IR", "Play through it", "Back in 5 weeks");
   });
   it("depth chart: formation, list, auto-fill, reorder, remove and add", () => {
-    has(render(DepthChart), "Auto-fill depth chart", "Formation", "Every position", "Special teams", "Specialists", "Add a player", "Remove", "Pick up", "Move");
+    has(render(DepthChart), "Auto-fill depth chart", "Formation", "Every position", "Returners", "Kickers", "Add a player", "Remove", "Pick up", "Move");
     has(render(DepthChart, make(), { start: "list" }), "Long snapper", "Kick returner", "Punt returner");
     has(render(DepthChart, make(), { start: "MLB" }), "Middle backer", "Nickel");
   });
