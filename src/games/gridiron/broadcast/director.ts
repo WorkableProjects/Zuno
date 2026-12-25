@@ -27,7 +27,7 @@ import type { Level } from "./settings";
 import { ordinal, plural, spotText } from "./situation";
 import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
 import {
-  bestPlays, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, thirdDown, wpBefore,
+  bestPlays, greatest, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, thirdDown, wpBefore,
   type DriveNow, type PlayerRef, type Rate, type View,
 } from "./view";
 
@@ -100,7 +100,7 @@ export type Segment =
   /** Every drive after that: they walk on over a word about the game, or about the rest of the league. */
   | (Base & { kind: "walkon"; lane: "unit"; side: 0 | 1; topic: string; title: string; note: string; facts: Array<{ value: string; label: string }> })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
-  | (Base & { kind: "replay"; lane: "replay"; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
+  | (Base & { kind: "replay"; lane: "replay"; /** One of a countdown: the rest of it can be skipped as well. */ reel?: boolean; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
 interface Rating { off: number; def: number; ovr: number }
@@ -741,7 +741,18 @@ export function playerOfTheGame(g: GameState): number | null {
   return finishGame({ ...g, stats: Object.fromEntries(Object.entries(g.stats).map(([k, x]) => [k, { ...x }])) }).mvp;
 }
 
-export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, level: Level): NewItem<OnAir>[] {
+/** What there is to show of a play afterwards. `power` is null when nobody filmed it. */
+export interface Footage { power: (r: PlayRecord) => number | null; script: (r: PlayRecord) => PlayScript; track?: (r: PlayRecord) => Tracking | null }
+/** The countdown after the final whistle: third, second, and the play of the game. */
+export function playsOfTheGame(v: View, f: Footage): NewItem<OnAir>[] {
+  const best = greatest(v, 3, f.power);
+  return best.map((r, i) => {
+    const x = replayOf(r, f.script(r), i === 0 ? "Play of the game" : `No. ${i + 1} play of the game`, [`${ordinal(r.quarter)} quarter`], f.track?.(r) ?? null);
+    return { ...x, payload: { ...(x.payload as SegmentOf<"replay">), reel: true } };
+  }).reverse();
+}
+
+export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, level: Level, footage?: Footage): NewItem<OnAir>[] {
   if (level === "off") return [];
   const { c, game } = s;
   const [h, a] = seen.score;
@@ -750,6 +761,7 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
   const mvpRef = mvp !== null ? playerRef(v, mvp) : null;
   const bowl = game.round === "BOWL";
   if ((bowl || (game.round === "CONF" && level === "full")) && winner !== null) out.push(item(podium(s, winner, `${Math.max(h, a)}-${Math.min(h, a)}`, mvpRef), shorten(level, showMs("podium"), 6500)));
+  if (footage && level === "full") out.push(...playsOfTheGame(v, footage));
   if (mvp !== null && mvpRef && v.stats[mvp]) {
     const x = v.stats[mvp];
     const p = v.players[mvp];

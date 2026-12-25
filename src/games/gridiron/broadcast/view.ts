@@ -212,6 +212,23 @@ export function bestPlays(v: View, n: number, when: (r: PlayRecord) => boolean =
     .map((x) => x.r);
 }
 
+/** How much of a moment a play was: what it did to the game, and what it felt like. `power` is its hardest hit or best catch, 0 to 1. */
+export function worthOf(r: PlayRecord, swing: number, power: number): number {
+  const o = r.spec.outcome;
+  if (o.kind === "penalty" || o.kind === "kneel" || o.kind === "spike") return 0;
+  const taken = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
+  return 2.2 * Math.min(0.5, swing) + 0.55 * power + (o.touchdown || o.defTouchdown ? 0.3 : 0) + (taken ? 0.22 : 0) + (o.kind === "sack" ? 0.08 : 0) + Math.min(0.4, Math.max(0, o.yards - 12) / 90);
+}
+/** The plays people will talk about tomorrow, the best of them first. Only ones `power` knows: null means there is no footage. */
+export function greatest(v: View, n: number, power: (r: PlayRecord) => number | null): PlayRecord[] {
+  return v.plays
+    .flatMap((r, i) => { const p = power(r); return p === null || r.overturned ? [] : [{ r, worth: worthOf(r, Math.abs(r.wp - wpBefore(v, i)), p) }]; })
+    .filter((x) => x.worth >= 0.35)
+    .sort((a, b) => b.worth - a.worth || a.r.n - b.r.n)
+    .slice(0, n)
+    .map((x) => x.r);
+}
+
 /** How a scoring or big play happened, in a few words: "J. Barr to T. Cole, 24 yards". */
 export function howText(r: PlayRecord): string {
   const o = r.spec.outcome;

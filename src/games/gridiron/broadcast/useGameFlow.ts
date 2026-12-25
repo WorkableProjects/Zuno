@@ -4,7 +4,8 @@
  */
 import type { Struck } from "./Impact";
 import { holdsIt } from "../gmMomentum";
-import { FELT, impactWord, type Impact as Hit } from "../sim/log/impacts";
+import { worthOf } from "./view";
+import { FELT, impactsOf, impactWord, type Impact as Hit } from "../sim/log/impacts";
 import { setGame, type GamePatch } from "../gmGodGame";
 import { ovr, shortName } from "../gmPlayers";
 import { bodyOfMan } from "../gmGear";
@@ -83,6 +84,9 @@ const drawnPace = (play?: PlayCall): Pace | undefined => {
   return t === "hurry" ? "hurry" : t === "slow" ? "chew" : undefined;
 };
 const cloneTeam = (t: Team): Team => ({ ...t, plan: { ...t.plan } });
+/** The hardest hit, or the best catch, in a play somebody filmed. */
+const powerOf = (f: Film): number => impactsOf(f.log).reduce((m, x) => Math.max(m, x.power), 0);
+
 /** Every play comes from this one call into the engine. Custom and built-in plays take the same route; the AI never receives a custom play. */
 const resolve = (g: GameState, input: StepInput, play?: PlayCall): PlayRecord | null => (play ? runPlay(g, { id: play.id, name: play.name, call: play.call }, input) : step(g, input));
 
@@ -469,7 +473,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const keepReel = (r: PlayRecord, film: Film) => {
     const m = reels.current;
     m.set(r, film);
-    const spare = [...m.keys()].slice(0, -2).sort((a, b) => Number(a.big) - Number(b.big) || a.n - b.n);
+    // The best of them stay for halftime and the end of the game. The last two always do.
+    const plays = viewRef.current.plays, swing = (x: PlayRecord) => Math.abs(x.wp - (plays[x.n - 1]?.wp ?? 0.5));
+    const spare = [...m.keys()].slice(0, -2).map((x) => ({ x, worth: worthOf(x, swing(x), powerOf(m.get(x)!)) })).sort((a, b) => a.worth - b.worth || a.x.n - b.x.n).map((a) => a.x);
     while (m.size > 8 && spare.length) m.delete(spare.shift()!);
   };
 
@@ -593,7 +599,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
         setCaption(`Final${g.quarter > 4 ? " (OT)" : ""}`);
         setAnnounce(`Final${g.quarter > 4 ? " after overtime" : ""}: ${g.away.name} ${g.score[1]}, ${g.home.name} ${g.score[0]}.`);
         stadium.sound.finalHorn(g.score[0] > g.score[1]);
-        put([eventItem(finalEvent(seenLive(g), viewRef.current), speed), ...finalShow(show, viewRef.current, seenLive(g), playerOfTheGame(g), settings.level)]);
+        put([eventItem(finalEvent(seenLive(g), viewRef.current), speed), ...finalShow(show, viewRef.current, seenLive(g), playerOfTheGame(g), settings.level, settings.quick ? undefined : { power: (r) => { const f = reels.current.get(r); return f ? powerOf(f) : solid ? null : 0; }, script: film, track: trackOf })]);
         if (!reported.current) {
           reported.current = true;
           if (userSide !== null && g.score[userSide] > g.score[1 - userSide]) {

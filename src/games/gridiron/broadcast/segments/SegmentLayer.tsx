@@ -128,7 +128,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
       )}
       {d && (
         <div className="sg-skip">
-          {d.lane === "show" && <button type="button" onClick={() => onSkip(true)}>Skip all</button>}
+          {(d.lane === "show" || (d.lane === "replay" && d.reel)) && <button type="button" onClick={() => onSkip(true)}>Skip all</button>}
           <button type="button" onClick={() => onSkip()} aria-keyshortcuts="s">Skip <kbd>S</kbd></button>
         </div>
       )}
