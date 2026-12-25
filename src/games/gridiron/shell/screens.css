@@ -435,3 +435,7 @@
 
 .gx-saveslots > li:has(.gx-slot-mark) .gx-slot-n { font-size: 74px; top: 2px; right: 14px; opacity: 0.4; } .gx-slot-mark { position: absolute; right: 22px; top: 52px; pointer-events: none; } .gx-slot-mark svg { display: block; width: clamp(110px, 11vw, 180px); height: clamp(110px, 11vw, 180px); filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.45)); }
 @media (max-width: 720px) { .gx-slot-mark { right: 12px; top: 30px; } .gx-slot-mark svg { width: 104px; height: 104px; } .gx-saveslots > li:has(.gx-slot-mark) .gx-slot-n { font-size: 40px; top: 0; } }
+
+/* The whole roster, for the jobs anybody may have. */
+.gx-pool.is-open { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.gx-poolfind { display: block; margin: 8px 0; } .gx-poolfind input { width: 100%; min-height: 42px; }
