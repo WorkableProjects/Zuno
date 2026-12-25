@@ -126,6 +126,7 @@ function SharedGameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJ
               </>
             )}
           </div>
+          {gameType === "gridiron" && <PadCard />}
           {info?.gallery && (
             <div className="lx-thumbs">
               {info.gallery.slice(0, 3).map((g) => (
@@ -135,7 +136,6 @@ function SharedGameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJ
               ))}
             </div>
           )}
-          {gameType === "gridiron" && <PadCard />}
           <p className="lx-note meta">
             {online ? (
               <>

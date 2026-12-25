@@ -43,6 +43,7 @@ export function useLivePlay(asks: Asks) {
     last.current = s;
     if (s.b & bit("options") && !(was & bit("options"))) ask.current.paused(true);
     const l = live.current;
+    if (l && !l.going && s.b & bit("cross") && !(was & bit("cross"))) l.hands.rush = true;
     if (l?.going && !l.held) line.current?.pad(s);
   });
 
@@ -58,7 +59,7 @@ export function useLivePlay(asks: Asks) {
     const got = await room.live(snap.input, snap.turn, setup);
     const { hz, players, bit: first } = got.begun, size = frameSize(players.length), room4 = Math.ceil(LONGEST * hz);
     const log: PlayLog = { hz, frames: 0, players, data: new Float32Array(size * room4), holder: new Int8Array(room4), events: [] };
-    const hands: LiveFilm = { leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
+    const hands: LiveFilm = { rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
     let state = first.state!, snapAt = -1, shown = "";
     const film = { ...filmOf(log, 1e6), live: hands };
     const tell = () => {

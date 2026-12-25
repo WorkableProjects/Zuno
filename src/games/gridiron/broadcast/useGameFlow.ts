@@ -56,7 +56,7 @@ import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
-import { momentOf, temperOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro, walkOn } from "./director";
+import { momentOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro, walkOn } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -756,7 +756,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const calm = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim && !fresh.length && to.phase !== "final" && !to.periodOver;
     const temper = calm ? temperOf(r, v, film(r), tempers.current, Math.abs(to.score[0] - to.score[1]) <= 8 && to.quarter >= 3, r.n + 1, (hashSeed(g.seed, "temper", r.n) % 1000) / 1000, (hashSeed(g.seed, "temper2", r.n) % 1000) / 1000) : null;
     if (temper && temper.payload.kind === "moment") { const f = temper.payload.scene.kind === "scuffle"; tempers.current = { fights: tempers.current.fights + (f ? 1 : 0), rants: tempers.current.rants + (f ? 0 : 1), last: r.n + 1 }; }
-    const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...out.items];
+    const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...(calm && !moment && !temper ? [greetingOf(r, v, r.n + 1, (hashSeed(g.seed, "greet", r.n) % 1000) / 1000)].filter((x) => x !== null) : []), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {
@@ -866,6 +866,11 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       hurt.current = g.injuries.length;
       if (down) setNews({ key: Date.now(), kind: "injury", side: down.teamId === g.home.id ? 0 : 1 });
       else if (flag) setNews({ key: Date.now(), kind: "badcall", side: flag.on === "off" ? r.poss : r.poss ? 0 : 1 });
+      else {
+        // An ordinary play still means something to the two men who called it.
+        const { outcome: o, special } = r.spec, other: 0 | 1 = r.poss ? 0 : 1, big = o.touchdown || o.defTouchdown || ["interception", "fumble", "sack"].includes(o.kind);
+        if (!special && !big && r.down > 0) { if (o.firstDown || o.yards >= 8) setNews({ key: Date.now(), kind: "gain", side: r.poss }); else if (o.yards <= 1 || r.down >= 3) setNews({ key: Date.now(), kind: "stop", side: other }); }
+      }
       const at = atSnap.current;
       const to = seenAfter(at, r);
       settle(to);
@@ -1079,6 +1084,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
         }); }
       else if (d.scene.kind === "scuffle") { at(100, () => ranting(2, 3.4)); at(SCUFFLE.grab * 1000, scrum); at(SCUFFLE.crowd * 1000, whistle); at(SCUFFLE.apart * 1000, whistle); }
       else if (d.scene.kind === "tirade") at(500, () => ranting(1, 5));
+      else if (d.scene.kind === "greet") at(200, () => applause());
       else {
         const ride = d.scene.ride ?? "walk";
         const r = RIDE[ride];

@@ -227,7 +227,8 @@ export function Field3D(p: Field3DProps) {
       const step = q.paused ? 0 : dt * Math.max(1, q.speed);
       if (f.life.arriving) {
         // They run to their spots; the film starts when everybody is set.
-        f.between(step, spot, q.offense);
+        if (f.film.live?.rush) f.life.stop();
+        else f.between(step, spot, q.offense);
         if (!f.life.arriving) f.film.live?.ready();
         const shot = f.shot({ kind: q.camera, preset: q.preset, bottom });
         s.live((i) => f.where(i), 22, step);

@@ -13,7 +13,7 @@ export interface HudProps { state: LiveState; name: string; num: number; pos: st
 
 export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets }: HudProps) {
   const sheet = sheetOf(state.sheet), rows = SHORT[state.sheet].map((t) => sheet.rows.find((r) => r.text === t)).filter((r): r is Row => !!r)
-    .map((r) => (state.sheet === "air" && r.more ? { ...r, more: undefined, text: (defense ? r.more[0] : r.text).replace(/^\w+: /, "").replace(/^\w/, (c) => c.toUpperCase()) } : r));
+    .map((r) => (state.sheet === "air" && r.more ? { ...r, more: undefined, text: (defense ? r.more[0] : r.text).replace(/^\w+: /, "").replace(/^\w/, (c) => c.toUpperCase()) } : r.text.startsWith("Slide") ? { ...r, more: undefined, text: "Slide, hold to dive" } : r));
   return (
     <div className="ph" data-set={state.set || undefined}>
       <div className="ph-me" key={state.me}><b>{num}</b><span><strong>{name}</strong><small>{pos}{state.locked ? ", locked" : ""}</small></span></div>

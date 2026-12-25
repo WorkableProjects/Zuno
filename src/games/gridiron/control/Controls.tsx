@@ -10,7 +10,7 @@ const SPOT: Record<string, [number, number]> = {
   ls: [212, 226], l3: [212, 226], rs: [388, 226], r3: [388, 226],
 };
 const base = (k: Key) => (k.startsWith("ls") ? "ls" : k.startsWith("rs") ? "rs" : k);
-const left = (r: Row) => SPOT[base(r.keys[r.keys.length > 1 && r.note !== "double" ? r.keys.length - 1 : 0])][0] <= 300;
+const left = (r: Row) => (r.keys[0] === "l2" && r.keys[1] === "rs-up") || SPOT[base(r.keys[r.keys.length > 1 && r.note !== "double" ? r.keys.length - 1 : 0])][0] <= 300;
 
 function Drawing({ lit }: { lit: Set<string> }) {
   const on = (k: string) => (lit.has(k) ? "cs-b is-on" : "cs-b");

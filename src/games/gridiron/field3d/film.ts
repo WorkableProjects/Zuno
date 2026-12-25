@@ -53,6 +53,8 @@ export interface LiveFilm {
   /** Everybody is in his place: the play may begin. */
   ready: () => void;
   over: boolean;
+  /** He does not want to watch them walk to the line. */
+  rush: boolean;
   /** The plan as it stands, and a number that changes with it. */
   plan: PlayPlan | null;
   changed: number;

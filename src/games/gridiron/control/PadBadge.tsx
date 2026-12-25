@@ -9,7 +9,7 @@ export function PadCard() {
   return (
     <div className="pb-card">
       <PsMark size={34} />
-      <p><strong>Play it on a PS5 controller</strong><span>Every player is yours to control, with the button layout football players already know. Connect a DualSense by cable or Bluetooth and press any button. Other controllers work in the menus, and coaching needs no controller at all.</span></p>
+      <p><strong>Play it on a PS5 controller</strong><span>Connect a DualSense by cable or Bluetooth, press any button, and every player is yours to control. You can still coach without one.</span></p>
     </div>
   );
 }

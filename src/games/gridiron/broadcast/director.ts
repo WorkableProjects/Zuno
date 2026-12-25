@@ -439,6 +439,17 @@ export function temperOf(r: PlayRecord, v: View, film: PlayScript | null, t: Tem
   return null;
 }
 
+/** After a touchdown: the head coach meets the men who scored it on their way off. */
+export function greetingOf(r: PlayRecord, v: View, key: number, roll: number): NewItem<OnAir> | null {
+  const o = r.spec.outcome;
+  if (!o.touchdown && !o.defTouchdown) return null;
+  const side: 0 | 1 = o.defTouchdown ? (r.poss ? 0 : 1) : r.poss, drive = v.drives.at(-1);
+  const who = o.defTouchdown ? 11 + (o.defenderIdx ?? 0) : o.kind === "complete" ? o.targetIdx ?? 7 : o.carrierIdx ?? 6;
+  const scene: SceneCue = { key, kind: "greet", side, color: v.teams[side].colors[0], who };
+  const words = o.defTouchdown ? "A touchdown from his defense, and a hand on every helmet." : drive && drive.team === side && drive.plays > 5 ? `${drive.plays} plays, and every man of them gets a hand on the helmet.` : ["He is waiting for them on the sideline.", "Helmet taps all round.", "That is just how he drew it up."][Math.floor(roll * 3)];
+  return item({ kind: "moment", lane: "moment", scene, side, title: `${v.teams[side].name} head coach`, who: "All smiles", words, say: words }, Math.round(sceneLength(scene) * 1000));
+}
+
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {
   const before = s.c.seasonStats[id];
   const now = v.stats[id];

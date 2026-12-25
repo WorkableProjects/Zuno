@@ -11,7 +11,7 @@ import type { Film } from "./film";
 import { benchAt, Body, CREW, huddleAt, officialAt, waitAt, type Crew, type Spot } from "./life";
 import { FIELD } from "./look";
 import { PlayerView, type TeamLook } from "./playerView";
-import { refereeAct, refereeSpot, RIDE, sceneLength, sceneShot, SCUFFLE, type SceneCue } from "./scenePlan";
+import { refereeAct, refereeSpot, RIDE, sceneLength, sceneShot, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
 import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
 import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
@@ -316,6 +316,7 @@ export class Between {
     }
     if (cue.kind === "scuffle") return this.scuffle(cue);
     if (cue.kind === "tirade") return this.tirade(cue);
+    if (cue.kind === "greet") return this.greet(cue);
     const m = [...this.men.values()].find((x) => x.index === cue.who);
     if (!m) { this.scene = null; return; }
     this.hurt = m;
@@ -375,12 +376,38 @@ export class Between {
       body.put(this.at.x + Math.cos(a) * r, clamp(this.at.z - Math.abs(Math.sin(a)) * r, 1, FIELD.wide - 1), a + Math.PI, "hips");
     }
   }
-  private tirade(cue: SceneCue) {
-    const side = cue.side ?? 0, color = cue.color ?? "#22262A", out = side === 0 ? 1 : -1;
+  /** The men who scored come off past their coach, and every one of them gets a hand on the helmet. */
+  private greet(cue: SceneCue) {
+    const side = cue.side ?? 0, out = side === 0 ? 1 : -1, c = this.coachOf(cue);
+    const near = this.men.size ? [...this.men.values()][0].body.x : FIELD.midX, way = near > FIELD.midX ? 1 : -1;
+    this.at = { x: clamp(near, 26, FIELD.long - 26), z: side === 0 ? 0.5 : FIELD.wide - 0.5 };
+    c.body.put(this.at.x, this.at.z, (out * Math.PI) / 2, "tap");
+    c.body.clock = 0;
+    const own = [...this.men.values()].filter((m) => m.index >= 0 && m.body.side === side);
+    // The scorer leads them in.
+    own.sort((a, b) => (a.index === cue.who ? -1 : b.index === cue.who ? 1 : a.index - b.index));
+    own.forEach((m, i) => {
+      const { body } = m;
+      if (body.rise) body.rise = 0;
+      if (i >= GREET.men) { body.put(this.at.x + way * (9 + (i % 3) * 1.3), clamp(this.at.z + out * (4 + (i % 4) * 1.6), 1, FIELD.wide - 1), way > 0 ? Math.PI : 0, i % 2 ? "clap" : "cheer"); return; }
+      const pace = 2.3;
+      body.put(this.at.x + way * pace * GREET.beat * (i + 1), this.at.z + out * (0.74 + 0.05 * (i % 2)), way > 0 ? Math.PI : 0);
+      body.speed = pace;
+      body.go({ x: this.at.x - way * 9, z: this.at.z - out * 2.6, yaw: way > 0 ? Math.PI : 0, act: "clap", pace }, 0);
+    });
+    // Nobody else walks through the picture.
+    for (const m of this.men.values()) if (m.body.side !== side && Math.hypot(m.body.x - this.at.x, m.body.z - this.at.z) < 9) m.body.put(this.at.x + way * 16, clamp(this.at.z + out * 14, 1, FIELD.wide - 1), 0);
+  }
+  private coachOf(cue: SceneCue) {
+    const color = cue.color ?? "#22262A";
     let c = this.coaches.get(color);
     if (!c) { c = this.person({ ...uni("plain", color, "#1B1E22"), helmet: color }, `coach${color.slice(1)}`, "coach", 3 + this.coaches.size, true); this.coaches.set(color, c); }
     this.coach = c;
     c.view.group.visible = true;
+    return c;
+  }
+  private tirade(cue: SceneCue) {
+    const side = cue.side ?? 0, out = side === 0 ? 1 : -1, c = this.coachOf(cue);
     // Clear of the chains and the markers, which stand level with the ball.
     const near = this.spot?.x ?? FIELD.midX;
     this.at = { x: clamp(near + (near > FIELD.midX ? -8 : 8), 20, FIELD.long - 20), z: side === 0 ? -0.5 : FIELD.wide + 0.5 };

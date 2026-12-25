@@ -32,7 +32,7 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
   const pad = useDualSense();
   const [sheets, setSheets] = useState(false);
   const part = saved.control === "coach" || (saved.control === "auto" && !pad) ? "coach" : "play";
-  const setPart = (control: "play" | "coach") => { const s = { ...saved, control }; setSaved(s); saveSettings(s); gmUi("select" as never); };
+  const setPart = (control: "play" | "coach") => { const s = { ...saved, control }; setSaved(s); saveSettings(s); gmUi("tab"); };
   const [now, setNow] = useState<NetworkId | Station | null>(null);
   const [turn, setTurn] = useState(0);
   const grid = useRef<HTMLDivElement>(null);

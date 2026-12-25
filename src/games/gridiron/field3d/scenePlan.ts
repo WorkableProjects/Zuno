@@ -8,9 +8,9 @@ import type { Act } from "./life";
 export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
-  /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind. */
-  kind: "injury" | "flag" | "scuffle" | "tirade";
-  /** Tirade: whose coach, in his club's color. */
+  /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind; a coach meets the men who have just scored. */
+  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet";
+  /** Tirade and greeting: whose coach, in his club's color. */
   side?: 0 | 1;
   color?: string;
   /** Hurt: which man of the film, and how he leaves. */
@@ -25,13 +25,15 @@ export interface SceneCue {
   dir?: 1 | -1;
   words?: number;
 }
-const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6, scuffle: 7.4, tirade: 6.4 };
+const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade" | "greet", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6, scuffle: 7.4, tirade: 6.4, greet: 5.4 };
+/** A greeting: seconds from one helmet to the next, and how many he gets to. */
+export const GREET = { beat: 0.85, men: 5 } as const;
 /** Seconds: words first, then hands, then everybody else arrives, then they are pulled apart. */
 export const SCUFFLE = { grab: 0.9, crowd: 1.7, apart: 4.2 } as const;
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -64,6 +66,11 @@ export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, 
     // The two of them nose to nose, from the side, creeping in.
     const u = smooth(clamp(t / LENGTH.tirade, 0, 1)), out = c.side === 1 ? -1 : 1;
     return { eye: V(at.x + mix(-3.3, -2.5, u) * open, 1.62, at.z + out * mix(1.7, 1.35, u) * open), target: V(at.x, 1.34, at.z + out * 0.42), fov: 38 };
+  }
+  if (c.kind === "greet") {
+    // From the way they are going, low and close: their faces, his hand, and the whole sideline running away behind them.
+    const u = smooth(clamp(t / LENGTH.greet, 0, 1)), out = c.side === 1 ? -1 : 1;
+    return { eye: V(at.x - back * mix(3.5, 2.8, u) * open, 1.66, at.z + out * mix(2.5, 2.1, u) * open), target: V(at.x + back * 0.35, 1.45, at.z + out * 0.45), fov: 38 };
   }
   if (c.kind === "scuffle") {
     const u = t / LENGTH.scuffle, wide = smooth(clamp((t - SCUFFLE.crowd) / 1.4, 0, 1)), a = Math.PI / 2 + mix(-0.5, 0.45, u), far = mix(3.7, 7.2, wide) * open;

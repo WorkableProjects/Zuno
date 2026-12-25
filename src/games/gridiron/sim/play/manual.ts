@@ -409,6 +409,9 @@ function byHand<T extends Player>(Base: T) {
       const { me } = this.state, c = this.carrier;
       if (!this.snapDone && this.since < 0 && !this.kicking) return this.o.side === 0 ? (this.state.locked && me > 5 ? "receiver" : "preoff") : "predef";
       if (c === me) return me === this.inp.plan.passer && !this.facts.thrown && !this.escaping && this.players[me].com[0] < this.losX + 0.2 && !this.kicking ? "passing" : "ballcarrier";
+      if (this.kicking && c < 0) return "air";
+      // The ball is on its way back from the center.
+      if (!this.snapDone && !this.kicking) return this.o.side === 1 ? "coverage" : me > 5 ? "receiver" : this.inp.plan.passer === me ? "passing" : "ballcarrier";
       if (this.ball.mode === "air" && (this.forward || this.kicking)) return "air";
       if (this.onMine(c)) return !this.facts.thrown && c === this.inp.plan.passer && this.jobs[me]?.do === "route" ? "receiver" : "blocking";
       if (this.heldBy(me).length) return "engaged";

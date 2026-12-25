@@ -169,7 +169,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const pregame = f.pregame;
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
   const deciding = f.flagAsk !== null && !replaying && !f.sim;
-  const quiet = !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
+  const quiet = !f.hands && !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
   pressing.current = { busy: deciding || f.halftimeOpen || f.tossOpen || status === "final" || f.sim !== null || f.paused, picking: calling, sheets };
   const you = f.hands ? [...f.hands.look.spec.offPlayers, ...f.hands.look.spec.defPlayers][f.hands.state.me] : null;
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
@@ -190,7 +190,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 
-        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
+        {userSide !== null && !f.hands && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"
