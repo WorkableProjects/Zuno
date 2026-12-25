@@ -672,7 +672,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   }
   // The play clock beats a slow quarterback, more so in somebody else's noise, and now and then the huddle has a man too many.
   if (g.rules.penalties && g.rules.falseStart) {
-    const slow = 0.0044 * clamp(1 + (66 - offU.players[0].attrs.awr) / 40, 0.4, 1.9) * (!g.neutral && o === 1 ? 1 + 0.4 * g.rules.homeField : 1) * (g.pace === "chew" ? 1.8 : g.pace === "hurry" ? 0.3 : 1) * crewFor(g.seed).lean.order * g.rules.penaltyRate;
+    const slow = 0.0036 * clamp(1 + (66 - offU.players[0].attrs.awr) / 40, 0.4, 1.9) * (!g.neutral && o === 1 ? 1 + 0.4 * g.rules.homeField : 1) * (g.pace === "chew" ? 1.8 : g.pace === "hurry" ? 0.3 : 1) * crewFor(g.seed).lean.order * g.rules.penaltyRate;
     if (pen < early + slow) return penaltyPlay(g, ctx, { name: "Delay of game", on: "off", yards: -5, by: offU.players[0].id });
     if (pen < early + slow + 0.0005 * g.rules.penaltyRate) return penaltyPlay(g, ctx, { name: "Illegal substitution", on: "off", yards: -5, by: offU.players[0].id });
   }
@@ -831,16 +831,16 @@ function paperFoul(g: GameState, off: OffCall, offP: Player[], defP: Player[], o
   const hit = (p: number) => (roll -= p * much) < 0;
   if (r.falseStart) {
     const moves = !!(off as OffCall & { plan?: { players?: Array<{ motion?: unknown }> } }).plan?.players?.some((p) => p.motion);
-    if (hit(0.0036)) return { name: "Illegal formation", on: "off", yards: 5, by: 1 };
-    if (hit(moves ? 0.006 : 0.0012)) return { name: moves && roll % 0.002 < -0.001 ? "Illegal motion" : "Illegal shift", on: "off", yards: 5, by: 7 };
-    if (hit(0.0018)) return { name: "Too many men on the field", on: "def", yards: 5, by: 11 };
+    if (hit(0.0028)) return { name: "Illegal formation", on: "off", yards: 5, by: 1 };
+    if (hit(moves ? 0.005 : 0.0009)) return { name: moves && roll % 0.002 < -0.001 ? "Illegal motion" : "Illegal shift", on: "off", yards: 5, by: 7 };
+    if (hit(0.0012)) return { name: "Too many men on the field", on: "def", yards: 5, by: 11 };
   }
   if (!r.roughing || out.touchdown || out.kind === "fumble" || out.kind === "interception") return undefined;
   // Some men cannot help themselves after a big play.
   const mouth = (list: Player[], base: number) => list.map((p, i) => ({ i, w: (hashSeed(g.seed, g.plays.length, "mouth", i) / 4294967296) * (0.4 + (p.persona ?? []).filter((x) => x === "Showman" || x === "Fiery" || x === "Short fuse").length) })).sort((a, b) => b.w - a.w)[0].i + base;
   const name = seeded(g, "words") < 0.55 ? "Taunting" : "Unsportsmanlike conduct";
-  if (out.yards >= 12 && hit(0.012)) return { name, on: "off", yards: 15, after: true, by: mouth(offP, 0) };
-  if ((out.kind === "sack" || out.kind === "incomplete" || out.yards <= 0) && hit(0.0032)) return { name, on: "def", yards: 15, autoFirst: true, after: true, by: mouth(defP, 11) };
+  if (out.yards >= 12 && hit(0.007)) return { name, on: "off", yards: 15, after: true, by: mouth(offP, 0) };
+  if ((out.kind === "sack" || out.kind === "incomplete" || out.yards <= 0) && hit(0.0018)) return { name, on: "def", yards: 15, autoFirst: true, after: true, by: mouth(defP, 11) };
   return undefined;
 }
 /** A foul seen on the field, if this league calls it. */
