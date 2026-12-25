@@ -6,6 +6,7 @@
 import { useRef, useState } from "react";
 import { rumble, usePadFeed } from "../control/dualsense";
 import type { Film, LiveFilm } from "../field3d/film";
+import type { Float } from "../field3d/floats";
 import type { Mark } from "../field3d/marks";
 import type { InHand } from "../gmPhysics";
 import type { PlayRecord } from "../gmEngine";
@@ -59,7 +60,18 @@ export function useLivePlay(asks: Asks) {
     const got = await room.live(snap.input, snap.turn, setup);
     const { hz, players, bit: first } = got.begun, size = frameSize(players.length), room4 = Math.ceil(LONGEST * hz);
     const log: PlayLog = { hz, frames: 0, players, data: new Float32Array(size * room4), holder: new Int8Array(room4), events: [] };
-    const hands: LiveFilm = { rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
+    const people = [...look.spec.offPlayers, ...look.spec.defPlayers];
+    // The middle linebacker is the one the line counts from.
+    const mike = setup.side === 0 ? snap.def.players.map((p, i) => ({ i, p })).filter((x) => x.p.role === "LB").sort((a, b) => Math.abs(a.p.at.x) - Math.abs(b.p.at.x))[0]?.i : undefined;
+    const signs = (s: LiveState): Float[] => {
+      const list: Float[] = [], name = (i: number) => people[i]?.name.replace(/^\S+\s+/, "") ?? "";
+      if (s.set) {
+        if (setup.side === 0) { s.targets.forEach((index, n) => list.push({ index, badge: MARKS[n], name: name(index) })); if (!s.targets.includes(s.me)) list.push({ index: s.me, name: name(s.me) }); if (mike !== undefined && mike >= 0) list.push({ index: 11 + mike, badge: "mike" }); }
+        else list.push({ index: s.me, name: name(s.me) });
+      } else if (s.sheet === "passing") s.targets.forEach((index, n) => list.push({ index, badge: MARKS[n] }));
+      return list;
+    };
+    const hands: LiveFilm = { me: first.state!.me, floats: signs(first.state!), rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
     let state = first.state!, snapAt = -1, shown = "";
     const film = { ...filmOf(log, 1e6), live: hands };
     const tell = () => {
@@ -77,7 +89,7 @@ export function useLivePlay(asks: Asks) {
       if (b.snap >= 0 && snapAt < 0) { snapAt = b.snap; film.snap = b.snap; }
       if (b.plan && setup.side === 0) { hands.plan = b.plan; hands.changed++; }
       if (b.def && setup.side === 1) { hands.def = b.def; hands.changed++; }
-      if (b.state) { state = b.state; hands.art = state.art; }
+      if (b.state) { state = b.state; hands.art = state.art; hands.me = state.me; hands.floats = signs(state); }
       const o = (log.frames - 1) * size;
       for (const e of b.events) {
         log.events.push(e);
@@ -109,9 +121,7 @@ export function useLivePlay(asks: Asks) {
   /** Walks away from the snap: a timeout, a change of men, or the game moving on. */
   const stop = () => { const l = line.current; if (!l) return; l.stop(); clear(); };
 
-  const marks: Mark[] = now ? [
-    { index: now.state.me, kind: "you" as const },
-    ...(now.side === 0 && ((now.state.set && !now.state.locked) || now.state.sheet === "passing") ? now.state.targets.map((index, n) => ({ index, kind: MARKS[n], ...(MARKS[n] === "r1" ? { label: "R1" } : {}) })) : []),
-  ] : [];
+  // The buttons float over their heads. Only the man he has is marked on the grass.
+  const marks: Mark[] = now ? [{ index: now.state.me, kind: "you" }] : [];
   return { now, play, stop, hold, clear, marks };
 }

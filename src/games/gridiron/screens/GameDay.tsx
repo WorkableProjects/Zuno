@@ -176,7 +176,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const stripOpen = awake || f.paused || showKeys || showView || showSkip;
 
   return (
-    <div className="gr-gameday gd" data-status={status} data-net={theme.tv ?? theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
+    <div className="gr-gameday gd" data-status={status} data-net={theme.tv ?? theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} data-hands={f.hands ? "" : undefined} style={themeVars(theme)}>
       <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
       <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
         <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>

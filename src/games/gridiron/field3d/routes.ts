@@ -4,20 +4,45 @@ import type { DefPlan, PlayPlan, Pt } from "../sim/plan/types";
 
 const COLORS = { primary: "#2F6BFF", clear: "#F2F4F1", checkdown: "#8FB4FF", screen: "#2F6BFF", run: "#D6303F", motion: "#F2F4F1" } as const;
 
+/** On a controller, held up over the grass: the first read red, the short ones blue, everybody else yellow, blockers a grey bar. */
+const HELD = { primary: "#E0303C", clear: "#F3D53A", checkdown: "#3D6BF0", screen: "#3D6BF0", block: "#B9BEC4" } as const;
+/** Breaks drawn as corners: the line runs straight until just before each one, and straight again just after. */
+const sharp = (pts: Pt[]): Pt[] => pts.flatMap((p, i) => {
+  if (!i || i === pts.length - 1) return [p];
+  const near = (q: Pt): Pt => { const l = Math.hypot(q.x - p.x, q.y - p.y) || 1, k = Math.min(0.45, l / 3) / l; return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }; };
+  return [near(pts[i - 1]), p, near(pts[i + 1])];
+});
 export class RouteLines {
   readonly group = new THREE.Group();
   private mats: THREE.MeshBasicMaterial[] = [];
   private geos: THREE.BufferGeometry[] = [];
 
   /** `x`, `z` in metres for a point of the plan. */
-  set(plan: PlayPlan | null, place: (p: Pt) => [number, number]) {
+  set(plan: PlayPlan | null, place: (p: Pt) => [number, number], held = false) {
     this.clear();
     if (!plan) return;
+    if (held) return this.held(plan, place);
     plan.players.forEach((p, i) => {
       if (p.motion) this.ribbon([p.at, ...p.motion.path].map(place), COLORS.motion, 0.07, true, false);
       const from = p.motion ? p.motion.path[p.motion.path.length - 1] : p.at;
       if (p.job.do === "route") this.ribbon([from, ...p.job.pts].map(place), plan.reads[0] === i ? COLORS.primary : p.job.role === "checkdown" ? COLORS.checkdown : COLORS.clear, plan.reads[0] === i ? 0.17 : 0.11, false, true);
       else if (p.job.do === "carry") this.ribbon([from, ...p.job.pts].map(place), COLORS.run, 0.17, false, true);
+    });
+  }
+
+  private held(plan: PlayPlan, place: (p: Pt) => [number, number]) {
+    plan.players.forEach((p, i) => {
+      const from = p.motion ? p.motion.path[p.motion.path.length - 1] : p.at, { job } = p;
+      if (p.motion) this.ribbon([p.at, ...p.motion.path].map(place), COLORS.motion, 0.08, true, false);
+      if (job.do === "route" && job.pts.length) {
+        const end = job.pts[job.pts.length - 1], short = job.role === "checkdown" || job.role === "screen" || end.y < 4;
+        this.ribbon(sharp([from, ...job.pts]).map(place), plan.reads[0] === i ? HELD.primary : short ? HELD.checkdown : HELD.clear, 0.19, false, true);
+      } else if (job.do === "carry") this.ribbon([from, ...job.pts].map(place), HELD.primary, 0.19, false, true);
+      else if (job.do === "block") {
+        const y = from.y + 0.9;
+        this.ribbon([from, { x: from.x, y }].map(place), HELD.block, 0.12, false, false);
+        this.ribbon([{ x: from.x - 0.55, y }, { x: from.x + 0.55, y }].map(place), HELD.block, 0.12, false, false);
+      }
     });
   }
 

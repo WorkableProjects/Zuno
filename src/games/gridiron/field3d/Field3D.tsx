@@ -230,7 +230,7 @@ export function Field3D(p: Field3DProps) {
         if (f.film.live?.rush) f.life.stop();
         else f.between(step, spot, q.offense);
         if (!f.life.arriving) f.film.live?.ready();
-        const shot = f.shot({ kind: q.camera, preset: q.preset, bottom });
+        const shot = f.hands(s.aspect, bottom, dt) ?? f.shot({ kind: q.camera, preset: q.preset, bottom });
         s.live((i) => f.where(i), 22, step);
         if (shot) s.render(shot, step);
         return;
@@ -298,7 +298,7 @@ export function Field3D(p: Field3DProps) {
       // Between plays the camera has already walked up to the next snap.
       const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
       const sees = f.film.live;
-      const steady = next ?? f.shot({ kind: sees?.vision && r.t < f.film.snap ? "all22" : sees ? "behind" : q.camera, preset: q.preset, bottom, ...(sees ? { zoom: sees.zoom } : { zoom: orbit.current.zoom }), yaw: orbit.current.yaw, pitch: orbit.current.pitch });
+      const steady = next ?? (sees ? f.hands(s.aspect, bottom, dt) : null) ?? f.shot({ kind: q.camera, preset: q.preset, bottom, zoom: orbit.current.zoom, yaw: orbit.current.yaw, pitch: orbit.current.pitch });
       const shot = steady && !next ? jolt.current.apply(steady, q.paused ? 0 : dt) : steady;
       f.tracking(!!q.tracking, shot?.fov);
       const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;

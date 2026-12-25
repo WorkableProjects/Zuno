@@ -224,3 +224,25 @@ describe("playing it", () => {
     }
   }, 60000);
 });
+
+describe("the camera while you play", () => {
+  it("stands where Madden's does with the play art up, and closer without it", async () => {
+    const { project, shotAt, trackOf } = await import("../src/games/gridiron/field3d/cameras");
+    const p = new LivePlay(J, input("short", 5), false, setup(0));
+    p.start();
+    for (let i = 0; i < 40; i++) p.step(1 / 60);
+    const log = (p as unknown as { f: { film(): Parameters<typeof trackOf>[0] } }).f.film(), losX = 50 * 0.9144, z = 26.67 * 0.9144;
+    p.destroy();
+    const k = trackOf(log, 1, [losX, z]), aspect = 2000 / 1125;
+    /** How far down the picture a yard line is, 0 at the top, 1 at the bottom. */
+    const down = (hands: number, yards: number) => (1 - project(shotAt("behind", k, 0.4, { aspect, bottom: 0.065, hands }), [losX + yards * 0.9144, 0, z], aspect)[1]) / 2;
+    // Off the picture: the line at 635 of 1125, ten yards behind it near 900, the back of the end zone (13 on) at 490.
+    expect(down(1, 0)).toBeCloseTo(635 / 1125, 1);
+    expect(down(1, 13)).toBeCloseTo(490 / 1125, 1);
+    // Closer: a man on the line is bigger.
+    const tall = (hands: number) => { const s = shotAt("behind", k, 0.4, { aspect, bottom: 0.065, hands }); return project(s, [losX, 1.9, z], aspect)[1] - project(s, [losX, 0, z], aspect)[1]; };
+    expect(tall(0)).toBeGreaterThan(tall(1) * 1.15);
+    // The quarterback is in both.
+    for (const h of [0, 1]) expect(down(h, -5)).toBeLessThan(0.93);
+  });
+});
