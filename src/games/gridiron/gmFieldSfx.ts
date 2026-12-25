@@ -11,7 +11,7 @@ import { FELT, impactsOf } from "./sim/log/impacts";
 import { clip, type Clip } from "./gmSamples";
 import { noiseSrc } from "./gmSfx";
 import type { PlayScript, PlaySpec } from "./gmTypes";
-import { frameSize, PART_FLOATS, type PlayLog } from "./sim/log/playlog";
+import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "./sim/log/playlog";
 
 export type FieldCue =
   | "snap" | "pads" | "hit" | "turf" | "step" | "handoff" | "throw" | "spiral" | "catch" | "drop" | "tip" | "bounce"
@@ -46,6 +46,28 @@ export interface PlayHeard {
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const WIDE = 160 / 3;
+
+/** The sounds of a play that is being played right now, one event at a time. `mine` is whether the home side is behind it. */
+export function cueOf(e: PlayLogEvent, at: [number, number], homeBall: boolean): Cue[] {
+  const c = (name: CueName, power: number, t = 0): Cue => (isCrowd(name) || name === "whistle" ? { t, name, power } : { t, name, power, at });
+  switch (e.kind) {
+    case "snap": return [c("snap", 0.7), c("pads", 0.55, 0.22)];
+    case "handoff": return [c("handoff", 0.5)];
+    case "throw": return [c("throw", clamp((e.value ?? 18) / 28, 0.3, 1))];
+    case "kick": return [c("kick", 0.9)];
+    case "catch": return [c("catch", 0.7), c(homeBall ? "cheer" : "groan", 0.45, 0.1)];
+    case "drop": case "tip": return [c(e.kind, 0.6)];
+    case "contact": return (e.value ?? 0) > 2.6 ? [c((e.value ?? 0) > 6 ? "hit" : "pads", clamp((e.value ?? 0) / 11, 0.2, 1))] : [];
+    case "move": return e.move === "bighit" && e.clean ? [c("boom", 0.9), c("ohh", 0.7, 0.05)] : ["juke", "hurdle", "stiffarm", "truck", "spin"].includes(e.move ?? "") && e.clean ? [c("swell", 0.5)] : [];
+    case "down": return [c("turf", 0.7)];
+    case "fumble": return [c("fumble", 0.9), c("gasp", 0.9)];
+    case "interception": return [c("catch", 0.8), c(homeBall ? "groan" : "roar", 0.9, 0.1)];
+    case "sack": return [c(homeBall ? "groan" : "roar", 0.7)];
+    case "touchdown": return [c(homeBall ? "roar" : "hush", 1)];
+    case "whistle": return [c("whistle", 0.8, 0.1)];
+    default: return [];
+  }
+}
 
 /** Every sound of one play, in order. Pure: the same play always gives the same list. */
 export function cuesFor({ script: s, spec, poss, neutral = false, down, log }: PlayHeard): Cue[] {

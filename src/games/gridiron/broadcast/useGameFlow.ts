@@ -21,8 +21,12 @@ import { reportEvent } from "../../../lib/achievements";
 import { isReducedMotion } from "../../../lib/reducedMotion";
 import { duration, type CameraMode } from "../fieldRender";
 import { nextBallY } from "../gmBall";
-import { Ahead, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
-import { airOf } from "../gmSnap";
+import { Ahead, CalledOff, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
+import { useDualSense } from "../control/dualsense";
+import { cueOf } from "../gmFieldSfx";
+import { setDuty } from "../gmBody";
+import { useLivePlay } from "./useLivePlay";
+import { airOf, lineCalls } from "../gmSnap";
 import { hashSeed } from "../gmRandom";
 import { canDraw3D } from "../field3d/Field3D";
 import type { Film } from "../field3d/film";
@@ -335,6 +339,39 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setAnnounce(on ? "Your coordinators are calling the plays." : "You are calling the plays.");
   };
 
+  // ---------- playing it yourself ----------
+  const pad = useDualSense();
+  /** The players are yours: a PS5 controller is connected, you have not chosen to coach, and there is a field to play on. */
+  const playable = coaching && solid && pad && settings.control !== "coach";
+  const inHand = playable && !staffCalls && !sim;
+  const inHandRef = useRef(inHand);
+  inHandRef.current = inHand;
+  /** What the snap being played was called with, in case it is started over with other men. */
+  const called = useRef<{ given: StepInput; play?: PlayCall }>({ given: {} });
+  const acts = useRef<{ timeout: () => void; again: () => void }>({ timeout: () => undefined, again: () => undefined });
+  const hands = useLivePlay({
+    paused: () => setPaused((p) => !p),
+    call: (x) => {
+      if (x.do === "timeout") acts.current.timeout();
+      else if (x.do === "tempo") setTempo(x.to === "normal" ? null : x.to);
+      else if (x.do === "crowd") { setCheer({ key: Date.now(), level: x.quiet ? 0.05 : 0.9 }); stadium.sound.now([{ t: 0, name: x.quiet ? "hush" : "cheer", power: 0.7 }]); }
+      else if (x.do === "sub") {
+        const spec = hands.now?.look.spec, man = spec && [...spec.offPlayers, ...spec.defPlayers][x.index];
+        if (man) { setDuty(g, man.id, "sit"); acts.current.again(); }
+      }
+    },
+    event: (e, at, look) => {
+      const people = [...look.spec.offPlayers, ...look.spec.defPlayers], homeBall = look.spec.offTeam === g.home.id;
+      stadium.sound.now(cueOf(e, at, homeBall));
+      const word = e.kind === "move" && e.move && e.clean ? CALLOUT[e.move] : undefined, p = e.who === undefined ? undefined : people[e.who];
+      if (word && p) setMoved({ key: Date.now(), word, num: p.num, name: p.name, side: g.players[p.id]?.teamId === g.home.id ? 0 : 1 });
+      if (e.kind === "flag") setFlagUp(true);
+      const loud = e.kind === "touchdown" ? 1 : ["interception", "sack", "fumble"].includes(e.kind) ? 0.85 : e.kind === "catch" ? 0.5 : 0;
+      if (loud) setCheer({ key: Date.now(), level: loud });
+    },
+  });
+  useEffect(() => hands.hold(frozenGame), [frozenGame, hands.now !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Shows run at reading speed; only fast-forward shortens them.
   const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
   // Ceremonies need the 3D field and motion. Without them each becomes a board, at a board's length, and the halftime show is dropped.
@@ -362,6 +399,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setRec(p.r);
     setScript(p.s);
     if (p.film) setReel({ film: p.film, of: p.r });
+    hands.clear();
     setSeek(undefined);
     setReplaying(false);
     setAnimDone(false);
@@ -388,13 +426,41 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     setStatus("working");
     if (!ahead.review) setCaption(g.phase === "play" ? (input.pace === "hurry" ? "No huddle" : "Coming to the line") : "Lining up");
     const mine = turn.current;
-    void physicsPlay(g, input, play, options(), physics.ahead, () => !gone.current && turn.current === mine).then((snap) => {
+    called.current = { given, play };
+    if (inHand) { setMoved(null); setFlagUp(false); air.clear(); }
+    void physicsPlay(g, input, play, { ...options(), ...(inHand ? { hands: playIt } : {}) }, inHand ? undefined : physics.ahead, () => !gone.current && turn.current === mine).catch((e: unknown) => {
+      // Called off at the line: the same down is still to come.
+      if (!(e instanceof CalledOff)) throw e;
+      if (turn.current === mine && busy.current) { busy.current = false; setStatus("idle"); }
+      return null;
+    }).then((snap) => {
       if (!snap || turn.current !== mine) return;
       busy.current = false;
       if (gone.current) return;
       present(snap.rec, ahead, snap);
     });
   };
+  /** One snap in your own hands. */
+  const playIt: InHand = (snap, look, film) => {
+    const attack = (look.spec.offTeam === g.home.id ? 0 : 1) === userSide, kick = !!look.spec.special && look.spec.special !== "twopoint";
+    const setup = lineCalls(g, look.spec, attack ? 0 : 1, snap.plan, offPlays, defPlays, Math.max(12, clockOn ? clock : g.rules.playClock));
+    return hands.play(physics!.room, setup, kick && !attack && !["fg", "pat"].includes(look.spec.special!), snap, look, film);
+  };
+  /** Off the field without a play: the snap that was being played is dropped. */
+  const walkAway = () => {
+    if (!hands.now) return false;
+    turn.current++;
+    hands.stop();
+    busy.current = false;
+    setStatus("idle");
+    return true;
+  };
+  acts.current = {
+    timeout: () => { if (hands.now?.state.set && userSide !== null && g.timeouts[userSide] > 0 && walkAway()) later(() => callTimeoutRef.current(), 0); },
+    again: () => { const { given, play } = called.current; if (walkAway()) later(() => againRef.current(given, play), 0); },
+  };
+  const againRef = useRef(runStep);
+  againRef.current = runStep;
   const options = () => ({ room: physics!.room, week: game.week, prev: lastScript.current && { spec: lastScript.current.r.spec, script: lastScript.current.s } });
 
   const present = (r: PlayRecord | null, ahead: { review: GameState["review"]; flags: number; spots: number; log: number }, snap?: Snap) => {
@@ -451,7 +517,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       if (stopped) asides.push(...twoMinute(show, v, at, settings.level));
       pendingPlay.current = { r, s, film: snap?.film ?? null };
       // Get going on the next snap while this one is watched.
-      if (physics && !flagChoice(g) && !needsUser(nextDecision(g))) physics.ahead.start(g, options());
+      if (physics && !inHandRef.current && !flagChoice(g) && !needsUser(nextDecision(g))) physics.ahead.start(g, options());
       if (asides.length) {
         put(asides);
         if (stopped) whistle();
@@ -863,7 +929,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const drive = driveSeen();
     const inBreak = breakDue.current !== null;
     turn.current++;
-    // A snap still being worked out would hold up the next one.
+    // A snap still being worked out, or played, would hold up the next one.
+    hands.stop();
     if (busy.current) physics?.room.reset();
     busy.current = false;
     stopTimers();
@@ -1061,6 +1128,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     rerender();
     return null;
   };
+  const callTimeoutRef = useRef<() => void>(() => undefined);
   const callTimeout = () => {
     if (!canTimeout) return;
     if (timeoutLock.current || userSide === null) return;
@@ -1086,6 +1154,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     rerender();
     later(() => { timeoutLock.current = false; }, 350);
   };
+  callTimeoutRef.current = callTimeout;
   const liveBall = sim !== null || status === "working" || (status === "animating" && !replaying && !reviewing);
   const timeout = timeoutState(g, userSide, liveBall);
   const canTimeout = timeout.can;
@@ -1121,6 +1190,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const shownRec = auto ? auto.rec : lastScript.current?.s === script ? lastScript.current?.r : rec;
   const plan = showing3.film?.plan;
   // A badge for everyone who may catch it, and a ring under the best player on the field.
+  const handMarks = useMemo<Mark[]>(() => hands.marks, [JSON.stringify(hands.marks)]); // eslint-disable-line react-hooks/exhaustive-deps
   const marks = useMemo<Mark[]>(() => {
     const of = showing3.of;
     if (!of || replaying || auto || animDone) return [];
@@ -1150,11 +1220,12 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const show3 = useMemo(() => (onAir ? cueFor(onAir.payload as Segment, game.round, onAir.id, onAir.ms) : null), [onAir?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const field: PlayFieldProps = {
-    film: showing3.film,
-    filmed: shownScript !== null && showing3.of === shownRec && showing3.film !== null,
+    film: hands.now?.film ?? showing3.film,
+    playing: hands.now !== null,
+    filmed: hands.now !== null || shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
       home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
-      situation, offense: offTeam === g.home ? 0 : 1, marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
+      situation, offense: offTeam === g.home ? 0 : 1, marks: hands.now ? handMarks : marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,
       impact: settings.impact,
@@ -1196,7 +1267,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     weather: g.weather, home, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
     phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
     near: frozenGame ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
-    script: field.script, rec: shownRec, log: field.filmed ? field.film!.log : null, live: !replaying && !auto && !reviewing,
+    script: field.script, rec: shownRec, log: field.filmed && !hands.now ? field.film!.log : null, live: !replaying && !auto && !reviewing,
     seek: field.seek, speed: field.speed,
     view: !solid ? "side" : replaying || auto || reviewing ? "replay" : settings.camera === "behind" ? "behind" : "side",
   });
@@ -1205,8 +1276,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     seen,
     teams: [g.home, g.away],
     records: show.records,
-    clock: running && rec && !reviewing ? liveClock(rec, sinceSnap) : undefined,
-    playClock: status === "await" && decision.kind === "play" && clockOn ? clock : null,
+    clock: hands.now ? Math.max(0, seen.clock - (hands.now.look.spec.special ? 0 : Math.floor(hands.now.since))) : running && rec && !reviewing ? liveClock(rec, sinceSnap) : undefined,
+    playClock: hands.now?.state.set ? hands.now.clock : status === "await" && decision.kind === "play" && clockOn ? clock : null,
   });
 
   const info = bugInfo(view, seen, animDone && status !== "animating" ? last : null);
@@ -1227,6 +1298,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,
+    hands: hands.now, playable, pad, inHand,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,
   };
 }

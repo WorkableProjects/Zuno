@@ -119,6 +119,8 @@ export function Field3D(p: Field3DProps) {
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false, /** It ended before this film came back on screen. */ stale: false });
   const brought = useRef("");
   const jolt = useRef(new Jolt());
+  /** The moments of a play that is still being made, worked out again when something has happened. */
+  const hits = useRef<{ n: number; list: Impact[] }>({ n: -1, list: [] });
   /** Where the ball was snapped, x in metres. */
   const snapX = useRef(0);
 
@@ -226,6 +228,7 @@ export function Field3D(p: Field3DProps) {
       if (f.life.arriving) {
         // They run to their spots; the film starts when everybody is set.
         f.between(step, spot, q.offense);
+        if (!f.life.arriving) f.film.live?.ready();
         const shot = f.shot({ kind: q.camera, preset: q.preset, bottom });
         s.live((i) => f.where(i), 22, step);
         if (shot) s.render(shot, step);
@@ -249,12 +252,17 @@ export function Field3D(p: Field3DProps) {
       if (!q.paused && !r.ended) {
         const before = r.t;
         // Live, the clock catches for an instant when two men really meet.
-        const list = q.alive && !q.pace ? impactsOf(f.film.log) : [], show = q.impact !== false;
-        r.t = Math.min(f.length, q.pace ? r.t + dt * rateAt(q.pace, r.t) : advance(show ? felt(list) : [], r.t, dt, q.speed));
+        const now = f.film.live;
+        f.grow();
+        if (now && hits.current.n !== f.film.log.events.length) hits.current = { n: f.film.log.events.length, list: impactsOf({ ...f.film.log }) };
+        const list = now ? hits.current.list : q.alive && !q.pace ? impactsOf(f.film.log) : [], show = q.impact !== false;
+        // Live, the picture stays two frames behind the bodies: near enough to feel at once, far enough to be smooth.
+        if (now) { const want = Math.max(0, f.length - (now.over ? 0 : 0.034)), late = want - r.t; r.t = late > 0.3 || late < 0 ? Math.max(r.t, want) : Math.min(want, r.t + dt * (1 + Math.max(-0.5, Math.min(1, late * 8 - 0.13)))); }
+        else r.t = Math.min(f.length, q.pace ? r.t + dt * rateAt(q.pace, r.t) : advance(show ? felt(list) : [], r.t, dt, q.speed));
         for (const x of list) if (x.t > before && x.t <= r.t && q.speed <= 2) {
           const at = f.where(x.on ?? x.who), won = f.film.sides[x.who < 11 ? 0 : 1];
           q.onImpact?.(x);
-          if (show && x.power >= 0.3) jolt.current.hit(x.power >= FELT ? x.power : x.power * 0.6, x.power >= FELT && x.kind !== "pancake" ? at : null);
+          if (show && x.power >= 0.3) jolt.current.hit(x.power >= FELT ? x.power : x.power * 0.6, x.power >= FELT && x.kind !== "pancake" && !now ? at : null);
           if (at) s.atmosphere.blast(at.x, at.z, x.power);
           // Everybody is on his feet for one of their own. For the other side it is a sharp breath.
           if (x.power >= 0.4) s.stadium.cheer(won === 0 || q.neutral ? 0.35 + 0.6 * x.power : 0.25 + 0.2 * x.power);
@@ -263,7 +271,7 @@ export function Field3D(p: Field3DProps) {
         const ev = f.film.log.events;
         while (r.fired < ev.length && ev[r.fired].t <= r.t) {
           const e = ev[r.fired++];
-          if (e.kind === "snap" || e.kind === "kick") s.fadeMarks();
+          if (!now && (e.kind === "snap" || e.kind === "kick")) s.fadeMarks();
           if (e.kind === "snap" || e.kind === "kick") snapX.current = f.ballAt.x;
           const kicking = /^(Punt|Kickoff)$/.test(f.film.plan?.formation ?? "") && !f.film.plan?.trick;
           const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
@@ -275,7 +283,7 @@ export function Field3D(p: Field3DProps) {
         const cues = q.cues ?? [];
         while (r.cued < cues.length && cues[r.cued].t <= r.t) { const cue = cues[r.cued++]; q.onCue?.(cue); }
         if (Math.floor(before * 10) !== Math.floor(r.t * 10)) q.onTime?.(r.t, f.length);
-        if (r.t >= f.length) {
+        if (now ? now.over && r.t >= f.length - 0.001 : r.t >= f.length) {
           r.ended = true;
           q.onEnd?.();
         }
@@ -288,7 +296,8 @@ export function Field3D(p: Field3DProps) {
       const bottom = (q.covered ?? 0) / h;
       // Between plays the camera has already walked up to the next snap.
       const next = (q.hold || q.waiting) && r.ended && q.camera === "behind" && q.situation ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : null;
-      const steady = next ?? f.shot({ kind: q.camera, preset: q.preset, bottom, yaw: orbit.current.yaw, pitch: orbit.current.pitch, zoom: orbit.current.zoom });
+      const sees = f.film.live;
+      const steady = next ?? f.shot({ kind: sees?.vision && r.t < f.film.snap ? "all22" : sees ? "behind" : q.camera, preset: q.preset, bottom, ...(sees ? { zoom: sees.zoom } : { zoom: orbit.current.zoom }), yaw: orbit.current.yaw, pitch: orbit.current.pitch });
       const shot = steady && !next ? jolt.current.apply(steady, q.paused ? 0 : dt) : steady;
       f.tracking(!!q.tracking, shot?.fov);
       const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;
@@ -308,7 +317,9 @@ export function Field3D(p: Field3DProps) {
   useEffect(() => {
     if (!ready || !p.film) return;
     jolt.current.clear();
-    player.current?.load(p.film, p.routes, !!p.alive && !p.hold);
+    player.current?.load(p.film, p.routes, !!p.alive && !p.hold && !p.film.watched);
+    if (p.film.live && !player.current?.life.arriving) p.film.live.ready();
+    if (p.film.watched) { const end = Math.max(0, (player.current?.length ?? 0) - 0.02); run.current = { t: end, fired: 1e9, cued: 1e9, ended: false, stale: false }; return; }
     run.current = p.hold ? { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true, stale: true } : { t: 0, fired: 0, cued: 0, ended: false, stale: false };
     orbit.current = { yaw: 0, pitch: 0, zoom: 1 };
     // eslint-disable-next-line react-hooks/exhaustive-deps

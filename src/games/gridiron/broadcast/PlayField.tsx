@@ -56,6 +56,8 @@ export interface Look3D {
 export type PlayFieldProps = FieldViewProps & {
   /** The snap on the field: the one being played, or the last one between plays. */
   film: Film | null;
+  /** Somebody is playing this one: the film is still being made. */
+  playing?: boolean;
   /** Whether the script being played is that film. Flags before the snap have none. */
   filmed: boolean;
   look: Look3D | null;
@@ -66,7 +68,7 @@ export type PlayFieldProps = FieldViewProps & {
  * The one place the game day screen draws the field: the 3D stadium, or the flat view when 3D is off or the device
  * cannot draw it. Both play the same recorded snap from the same clock.
  */
-export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProps) {
+export function PlayField({ film, filmed, playing = false, look, onLost, ...flat }: PlayFieldProps) {
   const at = useRef(0);
   // A 3D view that gives up hands over to the flat one at the same moment of the play.
   const [resume, setResume] = useState<{ key: number; t: number } | undefined>();
@@ -87,7 +89,7 @@ export function PlayField({ film, filmed, look, onLost, ...flat }: PlayFieldProp
   return (
     <Field3D
       film={film}
-      hold={script === null || !filmed}
+      hold={!playing && (script === null || !filmed)}
       home={look.home}
       away={look.away}
       weather={look.weather}

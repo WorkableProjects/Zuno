@@ -14,7 +14,7 @@ import type { OffCall, PlayScript, PlaySpec } from "./gmTypes";
 import type { TakeoverEvent } from "./sim/abilities/takeover";
 import type { PlayRoom } from "./sim/client";
 import { toScript } from "./sim/log/script";
-import { setStance } from "./sim/log/playlog";
+import { setStance, type PlayLog } from "./sim/log/playlog";
 import type { PlayPlan } from "./sim/plan/types";
 import type { Played } from "./sim/play/run";
 import { starOf } from "./gmStars";
@@ -69,6 +69,10 @@ function decided(spec: PlaySpec, input: StepInput): StepInput {
 }
 
 const keyOf = (g: GameState) => `${g.plays.length}:${g.rs}:${g.quarter}:${g.clock}:${g.down}:${g.phase}`;
+/** Plays a snap with a person in it. Null when it was called off at the line. */
+export type InHand = (snap: SnapPlan, look: PlayRecord, film: (log: PlayLog, at: number) => Film) => Promise<Played | null>;
+/** The snap was called off: nothing was played, and the same down is still to come. */
+export class CalledOff extends Error {}
 interface Ready { look: PlayRecord; snap: SnapPlan; played: Played }
 /** Works out the next play without touching the game. Null when there is no snap to play. */
 async function prepare(g: GameState, input: StepInput, play: Call | undefined, o: Options): Promise<Ready | null> {
@@ -86,7 +90,17 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
     snap.input.flinch = o >= 0 ? o : d + 11;
     if (NAMELESS.has(pen!.name)) snap.input.still = true;
   }
+  if (o.hands && !early) {
+    const played = await o.hands(snap, look, (log, at) => filmOf(g, look, log, at, snap.plan, hot(g)));
+    if (!played) throw new CalledOff();
+    return { look, snap, played };
+  }
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
+}
+/** The recording with everything the picture needs to know about who is in it. */
+function filmOf(g: GameState, rec: PlayRecord, log: PlayLog, snap: number, plan: PlayPlan, burning: ReturnType<typeof hot>): Film {
+  const men = [...rec.spec.offPlayers, ...rec.spec.defPlayers], sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
+  return { kick: !!(rec.spec.special || rec.spec.fake), people: men.map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log, snap, names: men.map((p) => g.players[p.id]?.last ?? p.name), plan, dir: rec.spec.dir, los: rec.spec.los, ballY: rec.spec.ballY ?? 160 / 6, sides };
 }
 
 /** Starts on the next play while this one is being watched. Only useful when nobody has to make a call first. */
@@ -111,6 +125,8 @@ export interface Options {
   room: PlayRoom;
   week: number;
   prev: { spec: PlaySpec; script: PlayScript } | null;
+  /** Set when somebody is playing this one himself. */
+  hands?: InHand;
 }
 /** Null when `wanted` says the game moved on while the snap was being worked out: then nothing is played. */
 export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead, wanted: () => boolean = () => true): Promise<Snap | null> {
@@ -119,7 +135,8 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   let ready: Ready | null;
   try {
     ready = await ((!play && !Object.keys(input).length && ahead?.take(g)) || prepare(g, input, play, o));
-  } catch {
+  } catch (e) {
+    if (e instanceof CalledOff) throw e;
     return wanted() ? plain() : null;
   }
   if (!wanted()) return null;
@@ -139,7 +156,6 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   // Where the officials put the ball down, for the flat view and the next snap.
   const end = rec.spec.outcome.touchback ? null : f.facts.spot;
   const x = end === null ? (dir > 0 ? 10 + (rec.after?.ballOn ?? 50) : 110 - (rec.after?.ballOn ?? 50)) : dir > 0 ? 10 + end : 110 - end;
-  const sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
   const plan: PlayPlan = snap.plan;
   setStance(played.log);
   // A league that does not call it does not see it either.
@@ -148,7 +164,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!dead) afterSnap(g, rec, rec.spec.special ? [] : measured(rec, played));
   return {
     rec, played, heat: dead ? [] : warm(g, rec, played),
-    film: { kick: !!(rec.spec.special || rec.spec.fake), people: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log: played.log, snap: dead ? 99 : played.snap, names: [...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => g.players[p.id]?.last ?? p.name), plan, dir, los: rec.spec.los, ballY: spec.ballY ?? 160 / 6, sides },
+    film: { ...filmOf(g, rec, played.log, dead ? 99 : played.snap, plan, burning), ...(o.hands && !dead ? { watched: true } : {}) },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

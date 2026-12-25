@@ -486,6 +486,10 @@ export class StadiumSound {
       this.fire(c, Math.max(0, c.t - t) / Math.max(0.1, this.speed));
     }
   }
+  /** Something that has just happened in a play nobody has seen the end of. */
+  now(cues: Cue[]) {
+    for (const c of cues) this.fire(c, c.t);
+  }
   private fire(c: Cue, wait: number) {
     // The hush at the line ends with the snap, whether or not anything can be heard yet.
     if (this.live && this.scene?.phase === "presnap" && (c.name === "snap" || c.name === "kick")) this.setScene({ ...this.scene, phase: "live" });

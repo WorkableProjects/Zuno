@@ -1,3 +1,4 @@
+import { PadSquare } from "../../games/gridiron/control/PadBadge";
 import { ZunoMark } from "../brand/Logo";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, House, LayoutGrid, Plus, Search, Settings, ShieldCheck, X } from "lucide-react";
@@ -183,6 +184,7 @@ export function LibTile({ item, active, onSelect, onOpen, index }: { item: RailI
         ) : (
           <TileCover gameType={item.gameType} />
         )}
+        {item.kind === "engine" && item.gameType === "gridiron" && <PadSquare />}
       </span>
       <span className="lib-name" data-game={item.gameType} style={item.kind === "build" ? undefined : gameFontStyle(item.gameType, "title")}>{item.kind === "build" ? "Build a game" : item.title}</span>
     </button>

@@ -14,3 +14,8 @@ dialog:has(.bp-sheet), [role="dialog"]:has(.bp-sheet) { width: min(1560px, calc(
 @media (max-width: 760px) { .bp-grid { gap: 12px; } }
 
 .bp-closet { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; overflow-x: auto; scrollbar-width: thin; } .bp-closet > b { flex: none; margin-right: 8px; font-size: 16px; } .bp-closet button { display: grid; justify-items: center; gap: 4px; flex: none; min-width: 92px; padding: 7px 8px 8px; border: 1px solid var(--line); background: #59635c; color: #fff; font-size: 13px; cursor: pointer; } .bp-closet svg { width: 46px; height: 57px; } .bp-closet button[aria-checked="true"] { outline: 3px solid var(--tx); outline-offset: -1px; } .bp-closet button:hover { background: #6b766e; }
+
+.bp-part { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: center; margin-bottom: 18px; }
+.bp-part [role="radio"] { display: grid; gap: 2px; min-height: 64px; padding: 12px 18px; border: 2px solid transparent; border-radius: 12px; background: rgb(255 255 255 / 0.07); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bp-part [role="radio"]:hover { background: rgb(255 255 255 / 0.12); } .bp-part [aria-checked="true"] { border-color: currentColor; background: rgb(255 255 255 / 0.14); } .bp-part b { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; } .bp-part span { font-size: 0.9375rem; opacity: 0.85; }
+@media (max-width: 760px) { .bp-part { grid-template-columns: 1fr; } }

@@ -23,6 +23,10 @@ import { fitSpecial } from "./sim/plan/special";
 import { answers, fakeSnap, planOfSpecial } from "./gmSpecial";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { QbOrders } from "./sim/brain/pocket";
+import type { LiveSetup } from "./sim/play/manual";
+import type { DefPlayDef, OffPlayDef } from "./gmPlayCatalog";
+import { dutyOf } from "./gmBody";
+import { shortName } from "./gmPlayers";
 import { edge } from "./gmRules";
 import type { EffectKey } from "./sim/abilities/types";
 import type { Conditions, KickKind, PlayInput, RatingKey, SimPlayer } from "./sim/play/football";
@@ -166,6 +170,47 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const run = readOptions(plan, def);
   const special = spec.off.type === "kneel" ? "kneel" : spec.off.type === "spike" ? "spike" : undefined;
   return { input: { ...base, plan: run, def, special, ...(qb && Object.keys(qb).length ? { qb } : {}) }, plan: run, def, turn: spec.dir < 0 };
+}
+
+/** What somebody who is playing this snap himself can check to at the line: plays from the same men and the same look. */
+export function lineCalls(g: GameState, spec: PlaySpec, side: 0 | 1, plan: PlayPlan, offPlays: readonly OffPlayDef[], defPlays: readonly DefPlayDef[], clock: number): LiveSetup {
+  const out: LiveSetup = { side, audibles: [], defAudibles: [], covers: [], subs: [], clock };
+  if (spec.special && spec.special !== "twopoint") return out;
+  const { off, def } = spec, ballY = spec.ballY ?? 160 / 6;
+  let a = (spec.seed ^ 0x1b873593) >>> 0;
+  const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
+  if (side === 0 && off) {
+    const same = offPlays.filter((p) => p.call.formation === off.formation && p.call.personnel === off.personnel && p.name !== plan.name);
+    // One of each kind, starting with the kinds that are not what was called.
+    for (const want of [["run"], ["short", "screen"], ["medium", "playaction"], ["deep"]]) {
+      const list = same.filter((p) => want.includes(p.call.type) && !out.audibles.some((x) => x.name === p.name)), p = list[Math.floor(rand() * list.length)] ?? same.find((x) => !out.audibles.some((y) => y.name === x.name));
+      if (p) out.audibles.push({ name: p.name, plan: fitToField(buildPlan({ ...p.call, side: off.side ?? 1 } as never), ballY) });
+    }
+    const team = spec.offTeam;
+    for (const [i, p] of spec.offPlayers.entries()) {
+      const man = g.players[p.id];
+      if (i < 6 || !man || out.subs.length >= 4) continue;
+      const fresh = Object.values(g.players).some((x) => x.teamId === team && x.pos === man.pos && !x.ps && !spec.offPlayers.some((o) => o.id === x.id) && dutyOf(g, x.id) !== "sit");
+      if (fresh) out.subs.push({ index: i, text: `Rest ${shortName(man)}` });
+    }
+  }
+  if (side === 1 && def) {
+    const t = spec.defTeam === g.home.id ? g.home : g.away, roles = roleList(def.pkg, t.defBase), same = defPlays.filter((p) => p.call.pkg === def.pkg);
+    const build = (p: DefPlayDef) => ({ name: p.name, plan: buildDefense(p.call, plan, roles, rand) });
+    for (const fits of [(p: DefPlayDef) => p.call.shell === "Cover 1", (p: DefPlayDef) => p.call.shell === "Cover 2", (p: DefPlayDef) => p.call.shell === "Cover 3", (p: DefPlayDef) => p.call.cover === "4" || p.call.call === "Zone"]) {
+      const p = same.find((x) => fits(x) && !out.covers.some((y) => y.name === x.name));
+      if (p) out.covers.push(build(p));
+    }
+    for (const kind of ["Blitz", "Man", "Zone", "Run D"] as const) {
+      const list = same.filter((p) => p.call.call === kind && ![...out.covers, ...out.defAudibles].some((x) => x.name === p.name)), p = list[Math.floor(rand() * list.length)];
+      if (p) out.defAudibles.push(build(p));
+    }
+    for (const [i, p] of spec.defPlayers.entries()) {
+      const man = g.players[p.id];
+      if (man && out.subs.length < 4 && (g.fatigue[p.id] ?? 0) > 25 && Object.values(g.players).some((x) => x.teamId === spec.defTeam && x.pos === man.pos && !x.ps && !spec.defPlayers.some((o) => o.id === x.id))) out.subs.push({ index: i + 11, text: `Rest ${shortName(man)}` });
+    }
+  }
+  return out;
 }
 
 /** Plays that need no film of their own: flags before the snap. */

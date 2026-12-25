@@ -108,6 +108,40 @@ export function trackOf(log: PlayLog, dir?: 1 | -1, spot?: [number, number]): Tr
   };
 }
 
+/** The same reading of a film that is still being made. The camera follows a moment behind, on a spring, because nobody knows what comes next. */
+export function liveTrack(log: PlayLog, dir: 1 | -1, start: [number, number]): Track & { grow(): void } {
+  const n = log.players.length, size = frameSize(n), room = Math.floor(log.data.length / size), { hz } = log;
+  const k: Track & { grow(): void } = {
+    start, wide: 0, hz, frames: 0, seconds: 0, dir, ball: new Float32Array(room * 3), hips: new Float32Array(room * n * 3), players: n, events: log.events,
+    calm: new Float32Array(room * 3), slow: new Float32Array(room * 3), crowd: new Float32Array(room * 4),
+    grow() {
+      for (; k.frames < Math.min(room, log.frames); k.frames++) {
+        const f = k.frames, o = f * size, b = o + size - PART_FLOATS, d = log.data;
+        const box = [1e9, -1e9, 1e9, -1e9];
+        for (let p = 0; p < n; p++) {
+          const h = o + p * PART_COUNT * PART_FLOATS;
+          for (let c = 0; c < 3; c++) k.hips[(f * n + p) * 3 + c] = d[h + c];
+          box[0] = Math.min(box[0], d[h]); box[1] = Math.max(box[1], d[h]); box[2] = Math.min(box[2], d[h + 2]); box[3] = Math.max(box[3], d[h + 2]);
+          if (!f && log.players[p].team === 0 && Math.abs(d[h] - d[b]) < 12) k.wide = Math.max(k.wide, Math.abs(d[h + 2] - d[b + 2]) + 1.5);
+        }
+        for (let c = 0; c < 3; c++) {
+          const now = d[b + c];
+          k.ball[f * 3 + c] = now;
+          // Twice evened out: no jerk when he cuts, and hardly a step behind.
+          const a = f ? k.calm[(f - 1) * 3 + c] : now, s = f ? k.slow[(f - 1) * 3 + c] : now;
+          k.calm[f * 3 + c] = a + (now - a) * (1 - Math.exp(-1 / (hz * 0.11)));
+          k.slow[f * 3 + c] = s + (k.calm[f * 3 + c] - s) * (1 - Math.exp(-1 / (hz * 0.24)));
+        }
+        const want = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2, (box[1] - box[0]) / 2, (box[3] - box[2]) / 2];
+        for (let c = 0; c < 4; c++) { const w = f ? k.crowd[(f - 1) * 4 + c] : want[c]; k.crowd[f * 4 + c] = w + (want[c] - w) * (1 - Math.exp(-1 / (hz * 0.4))); }
+      }
+      k.seconds = Math.max(0, (k.frames - 1) / hz);
+    },
+  };
+  k.grow();
+  return k;
+}
+
 function sample(a: Float32Array, stride: number, k: Track, t: number): number[] {
   const f = clamp(t * k.hz, 0, k.frames - 1);
   const i = Math.min(k.frames - 1, Math.floor(f));

@@ -13,16 +13,23 @@ const SETTLE = 0.16;
 const TAU = Math.PI * 2;
 
 /** How far to turn the drawn ball back about its own nose, per recorded frame, radians. */
-export function spinBack(log: PlayLog) {
+export const spinBack = (log: PlayLog) => new Unspin(log).grow();
+/** The same, kept up with a film that is still being made. */
+class Unspin {
+  private back: Float32Array<ArrayBuffer>;
+  private sum = 0;
+  private from = 0;
+  private held = 0;
+  private seen = 1;
+  constructor(private log: PlayLog) { this.back = new Float32Array(Math.max(log.frames, Math.floor(log.data.length / frameSize(log.players.length)))); }
+  grow(): Float32Array<ArrayBuffer> {
+  const { log, back } = this;
   const size = frameSize(log.players.length);
   const at = size - PART_FLOATS + 3;
-  const back = new Float32Array(log.frames);
   const most = SHOWN_SPIN / log.hz;
   const d = log.data;
-  let sum = 0;
-  let from = 0;
-  let held = 0;
-  for (let i = 1; i < log.frames; i++) {
+  let { sum, from, held } = this;
+  for (let i = this.seen; i < log.frames; i++) {
     if (log.holder[i] >= 0) {
       // Whole turns look the same, so only the odd part has to be let go.
       if (held === 0) from = sum - Math.round(sum / TAU) * TAU;
@@ -43,7 +50,9 @@ export function spinBack(log: PlayLog) {
     }
     back[i] = sum;
   }
+  Object.assign(this, { sum, from, held, seen: Math.max(this.seen, log.frames) });
   return back;
+  }
 }
 
 /** The model's origin is under one tip, so it has to be moved to turn about its middle and not swing round its own edge. */
@@ -58,6 +67,8 @@ export function centered(model: THREE.Object3D): THREE.Object3D {
 export class BallPose {
   private log: PlayLog | null = null;
   private back = new Float32Array(0);
+  private un: Unspin | null = null;
+  private seen = 0;
   private readonly next = new THREE.Quaternion();
   private readonly roll = new THREE.Quaternion();
 
@@ -65,8 +76,10 @@ export class BallPose {
   pose(out: THREE.Quaternion, log: PlayLog, i: number, u: number) {
     if (log !== this.log) {
       this.log = log;
-      this.back = spinBack(log);
+      this.un = new Unspin(log);
+      this.seen = 0;
     }
+    if (log.frames !== this.seen) { this.back = this.un!.grow(); this.seen = log.frames; }
     const size = frameSize(log.players.length);
     const a = (i + 1) * size - 4;
     const j = Math.min(log.frames - 1, i + 1);

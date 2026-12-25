@@ -1,6 +1,6 @@
 /** The play drawn on the grass before the snap: each man's line in the colour of his job, fading as it is run. */
 import * as THREE from "three";
-import type { PlayPlan, Pt } from "../sim/plan/types";
+import type { DefPlan, PlayPlan, Pt } from "../sim/plan/types";
 
 const COLORS = { primary: "#2F6BFF", clear: "#F2F4F1", checkdown: "#8FB4FF", screen: "#2F6BFF", run: "#D6303F", motion: "#F2F4F1" } as const;
 
@@ -19,6 +19,17 @@ export class RouteLines {
       if (p.job.do === "route") this.ribbon([from, ...p.job.pts].map(place), plan.reads[0] === i ? COLORS.primary : p.job.role === "checkdown" ? COLORS.checkdown : COLORS.clear, plan.reads[0] === i ? 0.17 : 0.11, false, true);
       else if (p.job.do === "carry") this.ribbon([from, ...p.job.pts].map(place), COLORS.run, 0.17, false, true);
     });
+  }
+
+  /** Where each defender is going: rushers forward, men in coverage to their man, zones to their spot. */
+  defense(def: DefPlan, place: (p: Pt) => [number, number], where: (i: number) => { x: number; z: number } | null) {
+    this.clear();
+    for (const p of def.players) {
+      const from = place(p.at), j = p.job, man = j.do === "man" || j.do === "spy" ? where(j.on) : null;
+      const to = j.do === "rush" ? place({ x: j.lane.x, y: Math.max(-4, j.lane.y) }) : j.do === "zone" ? place(j.at) : man ? ([man.x, man.z] as [number, number]) : null;
+      if (!to || Math.hypot(to[0] - from[0], to[1] - from[1]) < 0.8) continue;
+      this.ribbon([from, to], j.do === "rush" ? COLORS.run : (j.do === "zone" ? COLORS.checkdown : COLORS.clear), 0.1, j.do !== "rush", true);
+    }
   }
 
   private ribbon(pts: Array<[number, number]>, color: string, half: number, dashed: boolean, arrow: boolean) {

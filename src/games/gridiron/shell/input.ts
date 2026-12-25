@@ -1,5 +1,7 @@
 /** Arrow-key and controller movement: focus goes to the nearest control in the direction pressed. */
 import { useEffect, useRef } from "react";
+import { findDualSense } from "../control/dualsense";
+import { isDualSense } from "../sim/control/pad";
 
 const STOPS = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 export type Dir = "left" | "right" | "up" | "down";
@@ -28,7 +30,7 @@ export function nearest(from: { left: number; top: number; right: number; bottom
 
 export function moveFocus(dir: Dir): boolean {
   const scopes = document.querySelectorAll<HTMLElement>("[data-nav-scope]");
-  const root = scopes.length ? scopes[scopes.length - 1] : document.querySelector<HTMLElement>(".gx");
+  const root = scopes.length ? scopes[scopes.length - 1] : document.querySelector<HTMLElement>(".gx") ?? document.querySelector<HTMLElement>(".gr-gameday .gd-over");
   if (!root) return false;
   const stops = Array.from(root.querySelectorAll<HTMLElement>(STOPS)).filter((e) => e.tabIndex >= 0 && seen(e) && !(e.getAttribute("role") === "region" && e.scrollWidth <= e.clientWidth + 1));
   if (!stops.length) return false;
@@ -43,8 +45,11 @@ export function moveFocus(dir: Dir): boolean {
 }
 
 export const PAD_KEYS: Record<string, string> = { Q: "LB", E: "RB", Enter: "A", Esc: "B", N: "Y", "Ctrl K": "X", Arrows: "Pad" };
+/** The same buttons by the names a PS5 controller gives them. */
+const PS_KEYS: Record<string, string> = { Q: "L1", E: "R1", Enter: "✕", Esc: "○", N: "△", "Ctrl K": "□", Arrows: "D-pad" };
+export const padKey = (k: string): string => (findDualSense() ? PS_KEYS[k] : PAD_KEYS[k]) ?? k;
 export type PadAction = "left" | "right" | "up" | "down" | "select" | "back" | "news" | "find" | "prev" | "next" | "menu" | "timeout";
-const BUTTON: Partial<Record<number, PadAction>> = { 0: "select", 1: "back", 2: "find", 3: "news", 4: "prev", 5: "next", 6: "timeout", 9: "menu", 12: "up", 13: "down", 14: "left", 15: "right" };
+const BUTTON: Partial<Record<number, PadAction>> = { 0: "select", 1: "back", 2: "find", 3: "news", 4: "prev", 5: "next", 6: "timeout", 9: "menu", 17: "timeout", 12: "up", 13: "down", 14: "left", 15: "right" };
 
 /** Reads a connected controller. Does nothing, and costs nothing, until one is plugged in. */
 export function usePad(on: (a: PadAction) => void, active: (used: boolean) => void) {
@@ -62,7 +67,7 @@ export function usePad(on: (a: PadAction) => void, active: (used: boolean) => vo
     const loop = (t: number) => {
       const pad = Array.from(navigator.getGamepads?.() ?? []).find(Boolean);
       if (!pad) { raf = 0; return; }
-      pad.buttons.forEach((b, i) => { const a = BUTTON[i]; if (a) fire(`b${i}`, b.pressed, a, t, i >= 12); });
+      pad.buttons.forEach((b, i) => { const a = i === 6 && isDualSense(pad.id) ? undefined : BUTTON[i]; if (a) fire(`b${i}`, b.pressed, a, t, i >= 12); });
       const [x = 0, y = 0] = pad.axes;
       fire("x-", x < -0.6, "left", t, true); fire("x+", x > 0.6, "right", t, true);
       fire("y-", y < -0.6, "up", t, true); fire("y+", y > 0.6, "down", t, true);

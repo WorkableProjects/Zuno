@@ -4,6 +4,7 @@
  * jolting when he is hit. It reads the recording and changes nothing in it. Every man has habits of his own, and every play
  * varies them a little, but the same moment of the same film always looks the same.
  */
+import { LiveStrides } from "./liveStride";
 import { add, clamp, cross, dot, lerp3, mix, norm, qAxis, qBasis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent, type ThrowHow } from "../sim/log/playlog";
 import { armFrames, CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
@@ -33,25 +34,27 @@ const flipTurn = (q: Quat): Quat => [q[0], -q[1], -q[2], q[3]];
 
 interface Moment { t: number; kind: string; at: number; value: number; other: number }
 
+/** Longer than any play. */
+const NEVER = 1e6;
 export class Styles {
   private readonly habits: Habit[];
   private readonly lives: Moment[][];
   private readonly size: number;
-  private readonly strides: Strides;
-  private readonly rel: number;
+  private readonly strides: Pick<Strides, "speed" | "phase" | "foot">;
+  private rel: number;
   private readonly pos: V3[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0]);
   private readonly rot: Quat[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0, 1]);
   /** How far the ball is carried along with the hand that holds it. */
   readonly shift: { at: V3; turn: Quat; from: V3 } = { at: [0, 0, 0], turn: [0, 0, 0, 1], from: [0, 0, 0] };
 
-  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[], /** The first man is a quarterback, and this is his hand. */ private readonly passer: { left: boolean; motion?: QbMotion } | null = null, /** How each of them moves, when it is known. */ private readonly gaits: Array<Gait | undefined> = []) {
+  constructor(private readonly log: PlayLog, key: string, private readonly scales: number[], /** The first man is a quarterback, and this is his hand. */ private readonly passer: { left: boolean; motion?: QbMotion } | null = null, /** How each of them moves, when it is known. */ private readonly gaits: Array<Gait | undefined> = [], /** The film is still being made: what is not known yet is guessed from the last pictures. */ private readonly live = false) {
     const thrown = log.events.find((e) => e.kind === "throw" && e.who === 0);
     this.how = thrown?.how ?? "pocket";
     this.own = passer?.motion ? motionFor(passer.motion, this.how) : null;
     let h = 11;
     for (let i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
     this.size = frameSize(log.players.length);
-    this.strides = new Strides(log, scales);
+    this.strides = live ? new LiveStrides(log, scales) : new Strides(log, scales);
     this.habits = log.players.map((p, i) => {
       // Mostly who he is, and a little of the day.
       const own = rng(p.num * 7919 + p.heightIn * 101 + p.weightLb * 13 + p.team * 5);
@@ -68,11 +71,44 @@ export class Styles {
     this.rel = log.events.find((e) => e.kind === "snap" || e.kind === "kick")?.t ?? 0;
     const [me, snapper] = [this.place(0, this.rel), log.players.length > 4 ? this.place(3, this.rel) : null];
     this.gun = !snapper || Math.hypot(me[0] - snapper[0], me[2] - snapper[2]) > 2.2;
-    if (passer) this.pocket();
+    if (passer && !live) this.pocket();
+  }
+  private heard = 0;
+  private seen = 0;
+  private windup: { t: number; kind: string; at: number; value: number; other: number } | null = null;
+  /** More of the film has arrived. `leaves` is when the ball is about to leave the passer's hand, or -1. */
+  grow(leaves: number) {
+    const { log } = this;
+    if (this.strides instanceof LiveStrides) this.strides.grow();
+    for (; this.heard < log.events.length; this.heard++) {
+      const e = log.events[this.heard];
+      if (e.kind === "snap" || e.kind === "kick") this.rel = e.t;
+      if (e.kind === "throw" && e.who === 0) this.how = e.how ?? "pocket";
+      const put = (who: number | undefined, other: number) => { if (who !== undefined && who >= 0 && this.lives[who]) this.lives[who].push({ t: e.t, kind: e.move ?? e.kind, at: e.t, value: e.value ?? 0, other } as never); };
+      put(e.who, e.by ?? -1);
+      if (e.kind === "contact") put(e.by, e.who ?? -1);
+    }
+    // The arm goes back before anybody has thrown anything.
+    const mine = this.lives[0] as unknown as Array<{ t: number; kind: string; at: number; value: number; other: number }>;
+    if (this.windup) { const n = mine.indexOf(this.windup); if (n >= 0) mine.splice(n, 1); this.windup = null; }
+    if (leaves >= 0 && !mine.some((e) => e.kind === "throw")) mine.push((this.windup = { t: leaves, kind: "throw", at: leaves, value: 0, other: -1 }));
+    if (!this.passer) return;
+    for (; this.seen < log.frames; this.seen++) {
+      const has = log.holder[this.seen] === 0, open = this.keeps.at(-1), t = this.seen / log.hz;
+      if (has && (!open || open[1] < NEVER)) this.keeps.push([t, NEVER]);
+      else if (!has && open && open[1] === NEVER) {
+        open[1] = t - 1 / log.hz;
+        if (this.passer.left || this.own) {
+          const o = (this.seen - 1) * this.size;
+          this.apply(log.data.slice(o, o + PART_COUNT * PART_FLOATS), 0, open[1], true);
+          this.leaves.push({ t: open[1], off: sub(this.shift.at, this.shift.from) });
+        }
+      }
+    }
   }
   /** The quarterback's own way of standing and throwing, and whether he waits for the snap away from the center. */
   private readonly own: QbMotion | null;
-  private readonly how: ThrowHow;
+  private how: ThrowHow;
   private readonly gun: boolean;
   /** Seconds his arm needs from the start of the windup to the release. */
   private readonly wind = () => (this.own ? mix(0.24, 0.52, this.own.windup / 100) : 0.46);
@@ -160,6 +196,12 @@ export class Styles {
 
   private place(i: number, t: number): V3 {
     const { log, size } = this;
+    const end = (log.frames - 1) / log.hz;
+    if (this.live && t > end && log.frames > 6) {
+      // Not filmed yet: he goes on the way he was going.
+      const a = this.place(i, end - 5 / log.hz), b = this.place(i, end), k = ((t - end) * log.hz) / 5;
+      return [b[0] + (b[0] - a[0]) * k, b[1], b[2] + (b[2] - a[2]) * k];
+    }
     const f = clamp(t * log.hz, 0, log.frames - 1);
     const a = Math.floor(f);
     const b = Math.min(log.frames - 1, a + 1);

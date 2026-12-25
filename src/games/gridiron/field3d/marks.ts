@@ -5,7 +5,7 @@ import { canvas, fitText } from "./paint";
 export interface Mark {
   /** Player index in the play log. */
   index: number;
-  kind: "star" | "receiver";
+  kind: "star" | "receiver" | "you" | "cross" | "circle" | "square" | "triangle" | "r1";
   /** One or two characters: the button or letter for this receiver. */
   label?: string;
   color?: string;
@@ -13,6 +13,9 @@ export interface Mark {
 /** Where a player is right now, in metres. */
 export type Where = (index: number) => { x: number; z: number } | null;
 
+/** The four marks on a PlayStation controller, about the middle of a 64 pixel square. */
+const SHAPES: Partial<Record<Mark["kind"], string>> = { cross: "M-14-14L14 14M14-14L-14 14", circle: "M0-16A16 16 0 1 0 .1-16Z", square: "M-14-14H14V14H-14Z", triangle: "M0-17L17 13H-17Z" };
+const TINT: Partial<Record<Mark["kind"], string>> = { star: "#FAD63C", you: "#FFFFFF", cross: "#3E8BF0", circle: "#EE4259", square: "#DB56D2", triangle: "#17B79F" };
 const MAX = 12;
 const FADE = 0.7;
 const VERT = /* glsl */ `
@@ -98,8 +101,17 @@ export class Marks {
     g.fillStyle = "#FFFFFF";
     const k = new THREE.Color();
     this.list.forEach((m, i) => {
-      if (m.label) fitText(g, m.label.slice(0, 2), i * 64 + 32, 32, 40, 34, "tall");
-      k.set(m.color ?? (m.kind === "star" ? "#FAD63C" : "#F2F3EF"));
+      const shape = SHAPES[m.kind];
+      if (shape) {
+        g.save();
+        g.translate(i * 64 + 32, 32);
+        g.lineWidth = 7;
+        g.lineJoin = g.lineCap = "round";
+        g.strokeStyle = "#FFFFFF";
+        g.stroke(new Path2D(shape));
+        g.restore();
+      } else if (m.label) fitText(g, m.label.slice(0, 2), i * 64 + 32, 32, 40, 34, "tall");
+      k.set(m.color ?? TINT[m.kind] ?? "#F2F3EF");
       this.tint.setXYZW(i, k.r, k.g, k.b, i);
     });
     this.text.needsUpdate = true;
@@ -121,9 +133,9 @@ export class Marks {
     u.uDir.value = dir;
     this.list.forEach((m, i) => {
       const p = this.where(m.index);
-      const star = m.kind === "star";
+      const star = m.kind === "star" || m.kind === "you", button = !!SHAPES[m.kind] || m.kind === "r1";
       // Badges sit just behind the heels, on the camera's side, so the player never hides his own letter.
-      if (p) this.at.setXYZW(i, p.x - (star ? 0 : dir * 1.05), p.z, star ? 0.98 : 0.52, star ? 0 : 1);
+      if (p) this.at.setXYZW(i, p.x - (star ? 0 : dir * 1.05), p.z, star ? 0.98 : button ? 0.74 : 0.52, star ? 0 : 1);
       else this.at.setXYZW(i, 0, 0, 0, 0);
     });
     this.at.needsUpdate = true;

@@ -7,7 +7,7 @@ import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
-import { moveFocus, PAD_KEYS, usePad } from "./input";
+import { moveFocus, padKey, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
 import { parseRoute, playoffsSet, screenOffered, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, visibleSections, type Section } from "./nav";
 import { EventBand, EventScenery } from "./EventDress";
@@ -168,7 +168,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
           <NextUp c={c} busy={busy} onAdvance={advance} />
         </footer>
         <div className="gx-hints" role="note" aria-label="Keys on this screen">
-          {strip.map(([key, label]) => <span key={key + label}><kbd>{pad ? PAD_KEYS[key] ?? key : key}</kbd>{label}</span>)}
+          {strip.map(([key, label]) => <span key={key + label}><kbd>{pad ? padKey(key) : key}</kbd>{label}</span>)}
         </div>
         <Tabs section={section} onGo={goTab} phone badge={c.inbox.filter((m) => !m.read).length} />
       </HintCtx.Provider>

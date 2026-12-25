@@ -1,0 +1,868 @@
+/**
+ * A down of football with a person on the field. The same bodies, brains and rules as any other play: one man at a time takes his
+ * orders from a controller, everyone else goes on thinking for himself, and a man who is let go of thinks for himself again.
+ * What his hands ask for still has to come off: his ratings, the man in front of him and the timing decide that.
+ */
+import { add, atan2, clamp, len, norm, scale, sub, type V3 } from "../math";
+import { P, type Intent, type PlayerBody } from "../physics/body";
+import { track } from "../physics/scenes";
+import { chase } from "../physics/stage";
+import { YARD } from "../physics/units";
+import type { MoveName } from "../log/playlog";
+import { flip } from "../plan/build";
+import { preSnap } from "../plan/motion";
+import type { DefPlan, PlayPlan } from "../plan/types";
+import { ADJUST, COACH, DEFADJUST, DEFCOACH, DEFROUTE, GLOBAL, HOT, hotDefender, hotRoute, KEYS, PROTECT, shiftDefense, targetsOf, type Menu, type Pick } from "../control/menus";
+import { isWay, PadReader, REST, stick, TAP, type Btn, type PadEvent, type PadState } from "../control/pad";
+import { TARGETS, type SheetId } from "../control/scheme";
+import { Football, FIELD_W, flat, xz, YDS, type Latch, type PlayInput } from "./football";
+import { Kick } from "./kick";
+import { runMoves } from "./moves";
+import type { JoltModule } from "../physics/world";
+
+export interface Calls<T> { name: string; plan: T }
+export interface LiveSetup {
+  /** 0 plays offense (or kicks), 1 plays defense (or returns). */
+  side: 0 | 1;
+  /** What he can change to at the line. */
+  audibles: Calls<PlayPlan>[];
+  defAudibles: Calls<DefPlan>[];
+  covers: Calls<DefPlan>[];
+  /** Backups by name for the men who may come out: their place in the lineup. */
+  subs: Array<{ index: number; text: string }>;
+  /** Seconds on the play clock. */
+  clock: number;
+}
+/** What the screen needs to know, sent when it changes. */
+export interface LiveState {
+  me: number;
+  locked: boolean;
+  sheet: SheetId;
+  /** Before the snap. */
+  set: boolean;
+  menu: Menu | null;
+  /** Who each pass button goes to, first to fifth. */
+  targets: number[];
+  /** Drawn on the grass while it is asked for. */
+  art: boolean;
+  /** The arm is back: how hard so far, 0 to 1. */
+  power: number;
+  note: string;
+  /** Goes up when the plan on the field changes. */
+  changed: number;
+}
+/** Things the screen has to do for him. */
+export type LiveCall = { do: "timeout" } | { do: "sub"; index: number } | { do: "zoom"; by: 1 | -1 } | { do: "vision" } | { do: "crowd"; quiet: boolean } | { do: "tempo"; to: "hurry" | "normal" | "chew" };
+
+export interface Live {
+  setup(o: LiveSetup): void;
+  pad(s: PadState): void;
+  readonly state: LiveState;
+  readonly calls: LiveCall[];
+  /** The arm is on its way: when the ball will leave, or -1. */
+  readonly leaves: number;
+}
+const NEVER = 1e6;
+const MOVE_SECS: Partial<Record<MoveName, number>> = { juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.62, truck: 0.5, hesitate: 0.52, reach: 0.5 };
+const EMPTY: LiveSetup = { side: 0, audibles: [], defAudibles: [], covers: [], subs: [], clock: 25 };
+
+type Player = new (J: JoltModule, inp: PlayInput) => Football;
+function byHand<T extends Player>(Base: T) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return class extends (Base as any as new (J: JoltModule, inp: PlayInput) => Football) implements Live {
+    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], art: false, power: 0, note: "", changed: 0 };
+    calls: LiveCall[] = [];
+    protected u = new PadReader();
+    protected o: LiveSetup = EMPTY;
+    protected raw: PadState = REST;
+    /** Things his thumbs have done since the man last decided. */
+    protected todo: PadEvent[] = [];
+    /** He has moved the stick since he took this man over. Until then the man carries on by himself. */
+    protected drove = false;
+    protected had = -1;
+    protected wasSnapped = false;
+    protected hotFor = -1;
+    protected motioned = false;
+    protected going = false;
+    protected audibled = false;
+    protected showAt = 0;
+    protected coolUntil = 0;
+    protected pressed: { b: Btn; at: number; up: number } | null = null;
+    protected high = 0;
+    protected put: V3 = [0, 0, 0];
+    protected strip = -1;
+    protected calm = -1;
+    protected gripped = 1;
+    protected hopping: { until: number; go: V3 } | null = null;
+    protected release: { move: MoveName; at: number } | null = null;
+    protected proud = -1;
+    protected tookOff = false;
+    protected base: DefPlan | null = null;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    constructor(...a: any[]) {
+      super(a[0], a[1]);
+      this.players.forEach((p, i) => {
+        const ai = this.brains[i];
+        this.brains[i] = (s, me) => {
+          if (i !== this.state.me) return ai(s, me);
+          const it = this.mine(i, p);
+          return it ? this.eyes(i, p, it) : ai(s, me);
+        };
+      });
+    }
+    setup(o: LiveSetup) {
+      this.o = o;
+      // The plans are his to change: nothing here may touch the call the engine made.
+      this.inp.plan = structuredClone(this.inp.plan);
+      this.inp.def = structuredClone(this.inp.def);
+      this.base = structuredClone(this.inp.def);
+      this.jobs = this.inp.plan.players.map((p) => p.job);
+      if (!this.kicking) this.pre = o.side === 0 ? NEVER : this.t + this.theirCount();
+      this.showAt = 1.8 + this.rand() * 4;
+      this.take(this.first());
+      this.state.targets = targetsOf(this.inp.plan);
+    }
+    protected get kicking() { return !!this.inp.special && !["kneel", "spike"].includes(this.inp.special); }
+    protected onMine(i: number) { return i >= 0 && i < 11 === (this.o.side === 0); }
+    /** The other quarterback takes his time, so there is time to answer what he shows. */
+    protected theirCount() { return Math.min(this.o.clock - 1, (this.inp.game?.pace === "hurry" ? 2.2 : 4.2) + this.rand() * 4 + preSnap(this.inp.plan)); }
+    /** Whom he starts with: the quarterback, the middle linebacker, or the man back deep. */
+    protected first(): number {
+      if (this.kicking) return this.o.side === 1 && !["fg", "pat"].includes(this.inp.special!) ? 11 : this.o.side === 0 ? 0 : 16;
+      if (this.o.side === 0) return this.inp.plan.passer ?? this.inp.plan.snapTo;
+      const backs = this.inp.def.players.map((p, i) => ({ i: i + 11, p })).filter((x) => x.p.role === "LB");
+      return (backs.sort((a, b) => Math.abs(a.p.at.x) - Math.abs(b.p.at.x))[0] ?? { i: 15 }).i;
+    }
+    protected take(i: number, note = "") {
+      this.state.me = i;
+      this.state.note = note;
+      this.drove = false;
+      this.release = null;
+    }
+    steered(i: number) { return i === this.state.me; }
+    pad(s: PadState) {
+      this.raw = s;
+      for (const e of this.u.read(s, this.t)) if (!this.line(e)) this.todo.push(e);
+      if (this.todo.length > 12) this.todo.splice(0, this.todo.length - 12);
+    }
+    get leaves() { return this.cockAt >= 0 && this.aimAt && this.ball.holder ? this.cockAt + 0.4 * this.fx(this.inp.plan.passer ?? 0, "release") : -1; }
+
+    // ---------- the stick on the field ----------
+    /** Up the screen is the way the camera looks: with the offense, or with him when he is bringing a kick back. */
+    protected get way() { return this.kicking && this.o.side === 1 && !["fg", "pat"].includes(this.inp.special!) ? -1 : 1; }
+    protected get thumb() { return stick(this.raw.lx, this.raw.ly); }
+    protected aimed(x: number, y: number): V3 { return [y * this.way, 0, x * this.way]; }
+    protected steer(me: PlayerBody, more: Partial<Intent> = {}, share = 1): Intent {
+      const s = this.thumb, go = this.aimed(s.x, s.y);
+      const strafe = this.u.held("l2"), top = me.topSpeed * share * (strafe ? 0.64 : this.u.held("r2") ? 1 : 0.82);
+      const it: Intent = { vel: [go[0] * top, go[2] * top], ...more };
+      if (strafe) { const at = this.ball.pos; it.face = atan2(at[0] - me.com[0], at[2] - me.com[2]); it.crouch = 0.25; }
+      return it;
+    }
+    protected next(...k: Array<PadEvent["k"]>): PadEvent | undefined {
+      const n = this.todo.findIndex((e) => k.includes(e.k));
+      return n < 0 ? undefined : this.todo.splice(n, 1)[0];
+    }
+
+    // ---------- at the line ----------
+    /** Buttons that mean something for the whole side, not for one man. True when it was one. */
+    protected line(e: PadEvent): boolean {
+      if (this.whistleAt >= 0) return true;
+      if (e.k === "down" && e.b === "l3" && e.again) {
+        this.state.locked = !this.state.locked;
+        this.state.note = this.state.locked ? "Player locked" : "Player unlocked";
+        return true;
+      }
+      const before = !this.snapDone && this.since < 0 && !this.kicking;
+      if (!before) {
+        if (e.k !== "down") return false;
+        // Another man: the one the stick points at, or the one nearest to the ball.
+        const engaged = this.o.side === 1 && this.heldBy(this.state.me).length > 0;
+        const wants = engaged ? e.b === "cross" : e.b === "circle";
+        const has = this.carrier === this.state.me, throwing = this.state.me === this.inp.plan.passer && !this.facts.thrown && has;
+        if (wants && !has && !throwing) { this.swap(); return true; }
+        return false;
+      }
+      if (this.state.menu) return this.choose(e);
+      if (e.k === "flick") {
+        if (this.o.side === 0) { if (e.way === "down") this.calls.push({ do: "crowd", quiet: true }); else if (e.way === "up") this.calls.push({ do: "crowd", quiet: false }); return true; }
+        if (isWay(e.way, "left") || isWay(e.way, "right")) this.shift(isWay(e.way, "left") ? "lineL" : "lineR", `Line shifts ${isWay(e.way, "left") ? "left" : "right"}`);
+        else this.shift(e.way === "up" ? "spread" : "pinch", e.way === "up" ? "Line spreads out" : "Line pinches in");
+        return true;
+      }
+      if (e.k !== "down") return e.k === "up";
+      const open = (m: Menu) => { this.state.menu = m; };
+      switch (e.b) {
+        case "up": this.calls.push({ do: "zoom", by: 1 }); return true;
+        case "down": this.calls.push({ do: "zoom", by: -1 }); return true;
+        case "left": this.calls.push({ do: "vision" }); return true;
+        case "right": if (this.o.subs.length) open({ id: "subs", title: "Give him a breather", options: this.o.subs.slice(0, 4).map((x, n) => ({ key: TARGETS[n], text: x.text })) }); return true;
+        case "touch": this.calls.push({ do: "timeout" }); return true;
+        case "circle": this.swap(); return true;
+        default:
+      }
+      if (this.o.side === 0) switch (e.b) {
+        case "cross": this.snapNow(); return true;
+        case "r1": this.fakeSnap(); return true;
+        case "l2": open(PROTECT); return true;
+        case "l1": open(ADJUST); return true;
+        case "triangle": open({ id: "who", title: "Hot route: choose a receiver", options: this.state.targets.map((i, n) => ({ key: TARGETS[n], text: `Number ${this.pl[i].num}` })) }); return true;
+        case "square": if (this.o.audibles.length) open(this.list("audible", "Audible", this.o.audibles)); return true;
+        case "r3": open(COACH); return true;
+        default: return false;
+      }
+      switch (e.b) {
+        case "cross": open(DEFROUTE); return true;
+        case "r1": open(KEYS); return true;
+        case "l2": open(GLOBAL); return true;
+        case "l1": open(DEFADJUST); return true;
+        case "triangle": if (this.o.covers.length) open(this.list("cover", "Coverage audible", this.o.covers)); return true;
+        case "square": if (this.o.defAudibles.length) open(this.list("defaudible", "Audible", this.o.defAudibles)); return true;
+        case "r3": open(DEFCOACH); return true;
+        default: return false;
+      }
+    }
+    protected list(id: Menu["id"], title: string, from: Array<{ name: string }>): Menu {
+      return { id, title, options: from.slice(0, 4).map((x, n) => ({ key: TARGETS[n], text: x.name })) };
+    }
+    /** An open menu takes everything: one press answers it, the same button or a wrong one closes it. */
+    protected choose(e: PadEvent): boolean {
+      if (e.k === "up" || e.k === "roll") return true;
+      const m = this.state.menu!;
+      const way = e.k === "flick" ? (isWay(e.way, "up") ? "up" : isWay(e.way, "down") ? "down" : isWay(e.way, "left") ? "left" : "right") : null;
+      const key: Pick = e.k === "flick" ? (`r${way}` as Pick) : e.b;
+      // Either stick answers where the right one has no meaning of its own.
+      const o = m.options.find((x) => x.key === key) ?? (way ? m.options.find((x) => x.key === way) : undefined);
+      this.pickNow(m, o);
+      return true;
+    }
+    protected pickNow(m: Menu, o: Menu["options"][number] | undefined) {
+      this.state.menu = null;
+      if (!o) return;
+      this.state.note = o.text;
+      const plan = this.inp.plan, n = m.options.indexOf(o), dir = o.key;
+      const every = (r: string) => this.state.targets.forEach((i) => this.reroute(i, r));
+      switch (m.id) {
+        case "who": this.hotFor = this.state.targets[n]; this.state.menu = { id: "route", title: `Number ${this.pl[this.hotFor].num}`, options: HOT }; return;
+        case "route": this.reroute(this.hotFor, HOT[n].route); break;
+        case "protect":
+          if (dir === "left" || dir === "right") plan.slide = dir === "left" ? -1 : 1;
+          else for (let i = 6; i < 11; i++) if (["RB", "FB", "TE"].includes(plan.players[i].role)) this.reroute(i, dir === "up" ? "block" : "outR");
+          break;
+        case "adjust":
+          if (n === 0) this.state.targets.forEach((i) => this.reroute(i, plan.players[i].at.x > 0 ? "slantL" : "slantR"));
+          else if (n < 3) every(n === 1 ? "hitch" : "go");
+          else this.state.targets.forEach((i, k) => this.reroute(i, k < 2 ? "go" : "block"));
+          break;
+        case "audible": this.callPlay(this.o.audibles[n].plan); break;
+        case "coach":
+          if (dir === "right") this.callPlay(flip(plan));
+          else this.calls.push({ do: "tempo", to: dir === "up" ? "hurry" : dir === "down" ? "chew" : "normal" });
+          break;
+        case "subs": this.calls.push({ do: "sub", index: this.o.subs[n].index }); break;
+        case "global": this.shift(({ up: "over", down: "under", left: "inside", right: "outside" } as Record<string, string>)[dir], o.text); break;
+        case "defadjust": this.shift(({ up: "off", down: "press", left: "backL", right: "backR", square: "backPinch", triangle: "backSpread" } as Record<string, string>)[dir], o.text); break;
+        case "keys":
+          this.inp.def.keys = dir === "up" ? "pass" : dir === "down" ? "run" : undefined;
+          this.inp.def.tackle = dir === "left" ? "strip" : undefined;
+          break;
+        case "defcoach": if (dir === "right") this.callDefense(this.base!); else this.shift(({ up: "spread", down: "pinch", left: "blitz" } as Record<string, string>)[dir], o.text); break;
+        case "cover": this.callDefense(this.o.covers[n].plan); break;
+        case "defaudible": this.callDefense(this.o.defAudibles[n].plan); break;
+        case "defroute": {
+          const me = this.players[this.state.me], near = this.state.targets.reduce((a, b) => (xz(this.players[b].com, me.com) < xz(this.players[a].com, me.com) ? b : a), this.state.targets[0] ?? 7);
+          hotDefender(this.inp.def, this.state.me - 11, ({ down: "blitz", up: "deep", left: "left", right: "right", cross: "hook", circle: "man", square: "spy" } as Record<string, string>)[dir], near);
+          break;
+        }
+        default:
+      }
+      this.state.changed++;
+    }
+    protected reroute(i: number, how: string) {
+      const p = this.inp.plan.players[i], at = { x: YDS(this.players[i].com[2]) - this.inp.ballY, y: YDS(this.players[i].com[0] - this.losX) };
+      // Somebody who has a handoff or a fake to make keeps it.
+      if (this.inp.plan.exchanges.some((x) => x.to === i || x.from === i)) return;
+      p.job = this.jobs[i] = hotRoute(at, how);
+      const { reads } = this.inp.plan;
+      if (p.job.do === "route" && !reads.includes(i)) reads.push(i);
+      if (p.job.do !== "route") this.inp.plan.reads = reads.filter((x) => x !== i);
+      this.state.targets = targetsOf(this.inp.plan, this.jobs);
+    }
+    protected callPlay(plan: PlayPlan) {
+      this.inp.plan = structuredClone(plan);
+      this.jobs = this.inp.plan.players.map((p) => p.job);
+      this.exchDone = this.inp.plan.exchanges.map(() => false);
+      this.audibled = true;
+      this.motioned = false;
+      this.facts.passer = this.inp.plan.passer ?? -1;
+      this.leg.fill(0);
+      this.state.targets = targetsOf(this.inp.plan);
+      const run = this.inp.plan.players.find((p) => p.job.do === "carry");
+      this.hole = this.at(run?.job.do === "carry" ? run.job.pts.reduce((a, b) => (Math.abs(b.y - 0.8) < Math.abs(a.y - 0.8) ? b : a)) : { x: 0, y: 0.8 });
+      this.take(this.first(), this.state.note);
+      // The defense sees it and turns its men to the new look.
+      for (const d of this.inp.def.players) if (d.job.do === "man" && this.jobs[d.job.on]?.do === "block" && d.job.on < 6) d.job.on = this.state.targets[0] ?? 7;
+    }
+    protected callDefense(d: DefPlan) {
+      this.inp.def = structuredClone(d);
+      for (const p of this.inp.def.players) p.show = undefined;
+      this.state.changed++;
+    }
+    protected shift(how: string, note: string) { shiftDefense(this.inp.def, how); this.state.note = note; this.state.changed++; }
+    protected snapNow() {
+      const moves = this.inp.plan.players.some((p) => p.motion?.path.length) && !this.motioned && !this.audibled;
+      if (moves && !this.going) { this.going = true; this.pre = this.t + preSnap(this.inp.plan) + 0.35; this.state.note = "Motion"; return; }
+      this.pre = Math.min(this.pre, this.t + 0.1);
+    }
+    /** A hard count. Poor readers lean, and a defense that is hiding something may give it away. */
+    protected fakeSnap() {
+      this.state.note = "Hard count";
+      this.log("fake", this.inp.plan.passer ?? 0);
+      this.inp.plan.count = "hard";
+      for (let d = 11; d < 22; d++) {
+        const p = this.inp.def.players[d - 11];
+        if (this.rand() > 0.35 + 0.5 * this.q(d, "awr")) { if (p.show) p.show = undefined; this.lurch.set(d, this.t + 0.3); }
+      }
+    }
+    protected lurch = new Map<number, number>();
+    protected swap() {
+      const { me } = this.state, s = this.thumb, from = this.players[me].com, before = !this.snapDone && this.since < 0;
+      const [a, b] = this.o.side === 0 ? [0, 11] : [11, 22];
+      const list: number[] = [];
+      for (let i = a; i < b; i++) if (i !== me && !this.players[i].down && !(this.o.side === 0 && i > 0 && i < 6 && before)) list.push(i);
+      if (!list.length) return;
+      const go = this.aimed(s.x, s.y);
+      const spot = this.ball.mode === "air" && this.catchSpot ? this.catchSpot : this.ball.pos;
+      let to = list[0], best = 1e9;
+      for (const i of list) {
+        const d = flat(sub(this.players[i].com, from)), gap = len(d);
+        const cost = Math.abs(s.x) + Math.abs(s.y) > 0.4 ? gap * (1.6 - (d[0] * go[0] + d[2] * go[2]) / Math.max(0.1, gap)) + (d[0] * go[0] + d[2] * go[2] < 0 ? 50 : 0)
+          : before ? (((i - me + 22) % 11) || 11) : xz(this.players[i].com, spot) + (this.heldBy(i).length ? 6 : 0);
+        if (cost < best) { best = cost; to = i; }
+      }
+      this.take(to);
+    }
+
+    protected stance(i: number): Intent {
+      const p = this.inp.plan.players[i], me = this.players[i];
+      // After a change of play, or before a motion of his own, he stands where the plan has him.
+      if (this.audibled && !this.kicking) {
+        const to = this.at(p.at);
+        if (xz(me.com, to) > 0.3 && !(p.motion && this.pre < NEVER)) return this.toward(me, to, 4.6, { face: atan2(1, 0), arms: "ready" }, 0.3);
+      }
+      return super.stance(i);
+    }
+
+    // ---------- every tick ----------
+    tick() {
+      const s = this.state;
+      if (this.step % 4 === 0 && s.me >= 0) {
+        const before = !this.snapDone && this.since < 0;
+        s.set = before && !this.kicking;
+        if (before && !this.kicking) this.atTheLine();
+        else s.menu = null;
+        const h = this.carrier;
+        // The man with the ball is his, unless he asked to stay with another one.
+        if (!s.locked && this.onMine(h) && h !== s.me && !(h === this.inp.plan.snapTo && !this.snapDone) && this.whistleAt < 0) this.take(h);
+        else if (!s.locked && this.o.side === 0 && this.had >= 0 && this.had < 11 && h < 0 && this.ball.mode === "air" && this.forward && this.tracker >= 0 && !this.kicking && s.me !== this.tracker) this.take(this.tracker);
+        if (this.snapDone && !this.wasSnapped) {
+          this.wasSnapped = true;
+          this.todo.length = 0;
+          if (!s.locked && this.o.side === 0 && !this.kicking) this.take(this.inp.plan.snapTo);
+        }
+        this.had = h;
+        s.sheet = this.sheet();
+        s.art = before ? this.u.held("r2") : false;
+        s.power = this.pressed && this.cockAt >= 0 ? clamp((this.pressed.up >= 0 ? this.pressed.up - this.pressed.at : this.t - this.pressed.at) / 0.36, 0, 1) : 0;
+        if (this.step % 240 === 0) s.note = "";
+      }
+      super.tick();
+    }
+    /** The other side has its say at the line too: it shifts, checks to something else, and stops pretending. */
+    protected atTheLine() {
+      if (this.o.clock - this.t < 0.2 && this.pre > this.t + 0.2) this.pre = this.t + 0.05;
+      if (this.t > this.showAt) {
+        this.showAt = this.t + 3 + this.rand() * 6;
+        if (this.o.side === 0) {
+          const hidden = this.inp.def.players.filter((p) => p.show), roll = this.rand();
+          if (hidden.length) hidden[Math.floor(this.rand() * hidden.length)].show = undefined;
+          else if (roll < 0.3) shiftDefense(this.inp.def, this.rand() < 0.5 ? "lineL" : "lineR");
+          else if (roll < 0.45) shiftDefense(this.inp.def, this.rand() < 0.5 ? "backL" : "backR");
+          else if (roll < 0.55) shiftDefense(this.inp.def, "press");
+        } else if (this.inp.plan.kind !== "run" && !this.inp.plan.trick && !this.going) {
+          // Five or more coming and a quarterback who sees it: somebody runs hot.
+          const rush = this.inp.def.players.filter((p) => !p.show && p.job.do === "rush").length, qb = this.inp.plan.passer ?? 0;
+          if (rush > 4 && this.rand() < 0.75 * this.reads(qb) && this.state.targets.length) this.reroute(this.state.targets[Math.floor(this.rand() * Math.min(3, this.state.targets.length))], this.rand() < 0.5 ? "slantL" : "hitch"), this.log("fake", qb);
+          else if (this.rand() < 0.3) this.log("fake", qb);
+        }
+      }
+      if (this.state.menu) {
+        // The left stick answers as well as the right.
+        const p = this.thumb, k = Math.abs(p.x) > Math.abs(p.y) ? (p.x > 0 ? "right" : "left") : p.y > 0 ? "up" : "down";
+        if (Math.abs(p.x) + Math.abs(p.y) > 0.75 && !this.leaned) { this.leaned = true; this.pickNow(this.state.menu, this.state.menu.options.find((x) => x.key === k)); }
+      }
+      if (Math.abs(this.thumb.x) + Math.abs(this.thumb.y) < 0.3) this.leaned = false;
+    }
+    protected leaned = false;
+    protected sheet(): SheetId {
+      const { me } = this.state, c = this.carrier;
+      if (!this.snapDone && this.since < 0 && !this.kicking) return this.o.side === 0 ? (this.state.locked && me > 5 ? "receiver" : "preoff") : "predef";
+      if (c === me) return me === this.inp.plan.passer && !this.facts.thrown && !this.escaping && this.players[me].com[0] < this.losX + 0.2 && !this.kicking ? "passing" : "ballcarrier";
+      if (this.ball.mode === "air" && (this.forward || this.kicking)) return "air";
+      if (this.onMine(c)) return !this.facts.thrown && c === this.inp.plan.passer && this.jobs[me]?.do === "route" ? "receiver" : "blocking";
+      if (this.heldBy(me).length) return "engaged";
+      return c === this.inp.plan.passer && !this.facts.thrown && !this.escaping && this.inp.def.players[me - 11]?.job.do !== "rush" ? "coverage" : "pursuit";
+    }
+
+    // ---------- the man he has ----------
+    /** What his thumbs want of this man. Null leaves it to the man himself. */
+    protected mine(i: number, me: PlayerBody): Intent | null {
+      if (this.whistleAt >= 0 || me.down) { this.todo.length = 0; return null; }
+      const s = this.thumb, pushing = Math.abs(s.x) + Math.abs(s.y) > 0;
+      if (pushing) this.drove = true;
+      if (!this.snapDone && this.since < 0) return this.kicking ? null : this.waiting(i, me);
+      if (this.kicking && !this.live()) return null;
+      const c = this.carrier;
+      // The release comes with the snap, before the ball has even got to the passer.
+      if (c < 0 && !this.snapDone && i > 5 && i < 11 && this.jobs[i].do === "route" && this.state.locked) return this.releasing(i, me, pushing);
+      if (this.ball.mode === "loose") return pushing && xz(this.ball.pos, me.com) > 1.8 ? this.steer(me) : null;
+      if (i === this.facts.passer && this.throwing && this.t < this.throwing.gone + 0.42) return null;
+      if (c === i) {
+        if (this.inp.special === "kneel" || this.inp.special === "spike") return null;
+        if (!this.kicking) {
+          const e = this.inp.plan.exchanges.findIndex((x, n) => !this.exchDone[n] && x.from === i && !x.afterCatch);
+          if (e >= 0) return null;
+          if (this.inp.plan.passer === i && !this.facts.thrown && !this.escaping && this.facts.read !== "give" && me.com[0] < this.losX + 0.2) return this.inPocket(i, me);
+        }
+        return this.carrying(i, me);
+      }
+      if (this.ball.mode === "air" && (this.forward || this.kicking)) return this.underIt(i, me);
+      if (this.ball.mode === "air") return null;
+      if (c >= 0 && this.onMine(c)) return this.helping(i, me, c);
+      if (c >= 0) return this.defending(i, me, c);
+      return null;
+    }
+    /** On kicks: whether the ball is away, so that a man can be steered at all. */
+    protected live() { return this.events.some((e) => e.kind === "kick"); }
+
+    protected waiting(i: number, me: PlayerBody): Intent | null {
+      const s = this.thumb;
+      if ((this.lurch.get(i) ?? 0) > this.t) return { vel: [-0.6, 0], face: atan2(-1, 0), crouch: 0.8, arms: "stance" };
+      if (this.state.menu || this.leaned) return null;
+      if (this.o.side === 0) {
+        if (i < 6 || this.state.locked) {
+          if (this.state.locked && i > 5) this.tookOff = s.y > 0.5;
+          return this.tookOff && i > 5 ? { vel: [0, 0], face: atan2(1, 0), crouch: 0.55, lean: 0.22, arms: "stance" } : null;
+        }
+        if (Math.abs(s.x) < 0.45) return null;
+        // In motion: along the line or behind it, and never toward it.
+        const p = this.inp.plan.players[i], to = Math.sign(s.x), edge = to > 0 ? FIELD_W - me.com[2] : me.com[2];
+        if (!this.motioned) { this.motioned = true; this.log("motion", i); }
+        const y = Math.min(p.at.y, -1.2), x = YDS(me.com[2]) - this.inp.ballY, by = x - p.at.x;
+        const job = this.jobs[i];
+        if ("pts" in job && job.pts && !this.inp.plan.exchanges.some((e) => e.to === i)) p.job = this.jobs[i] = { ...job, pts: job.pts.map((q) => ({ ...q, x: q.x + by })) } as typeof job;
+        p.at = { x, y };
+        p.motion = undefined;
+        for (const d of this.inp.def.players) if (d.job.do === "man" && d.job.on === i) { d.show = undefined; d.at = { x: d.at.x + by, y: d.at.y }; }
+        return { vel: [clamp((this.losX + y * YARD - me.com[0]) * 2, -1.5, 0.4), edge < 1.6 ? 0 : to * 4.8], arms: "run" };
+      }
+      const d = this.inp.def.players[i - 11];
+      if (!d || Math.abs(s.x) + Math.abs(s.y) < 0.2) return null;
+      const go = this.aimed(s.x, s.y);
+      d.show = undefined;
+      d.at = { x: YDS(me.com[2]) - this.inp.ballY, y: Math.max(0.8, YDS(me.com[0] - this.losX)) };
+      return { vel: [me.com[0] < this.losX + 0.9 && go[0] < 0 ? 0 : go[0] * 4.8, go[2] * 4.8], face: atan2(-1, 0), arms: "ready", crouch: 0.25 };
+    }
+
+    // ---------- throwing ----------
+    protected inPocket(i: number, me: PlayerBody): Intent {
+      const s = this.thumb, aiming = this.u.held("l2");
+      for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
+        if (e.k === "up" && this.pressed?.b === e.b && this.pressed.up < 0) this.pressed.up = this.t;
+        if (e.k === "flick" && aiming) this.direct(i, me, e.x, e.y);
+        if (e.k !== "down") continue;
+        if (e.b === "r3") { this.cockAt = -1; this.aimAt = null; this.throwaway(i, me); return { vel: [0, 0], arms: "follow" }; }
+        const n = TARGETS.indexOf(e.b), who = n < 0 ? undefined : this.state.targets[n];
+        if (who === undefined) continue;
+        if (this.cockAt >= 0 && e.again && this.pressed?.b === e.b) {
+          // The second tap: he shows it and keeps it.
+          this.cockAt = -1;
+          this.aimAt = null;
+          this.pressed = null;
+          this.pump = { at: this.t - 0.1, who, sold: false };
+          this.facts.pumps++;
+          this.note("pumpfake", i, who);
+        } else if (this.cockAt < 0 && !this.pump && this.since > 0.3) {
+          this.aimAt = { who, speed: 0 };
+          this.cockAt = this.t;
+          this.pressed = { b: e.b, at: this.t, up: -1 };
+          this.facts.separation = this.openness(me.com, who).sep;
+          this.pickThrow(i, me, who, this.heat(me).gap);
+        }
+      }
+      if (this.pump) return this.pumping(i, me);
+      this.high = this.u.held("l1") ? 0.55 : 0;
+      const at = this.aimed(s.x, s.y);
+      this.put = aiming ? [at[0] * 1.5, 0, at[2] * 1.5] : [0, 0, 0];
+      const x = YDS(me.com[2]) - this.inp.ballY, side = Math.sign(x) as 1 | -1;
+      if (!this.outside && Math.abs(x) > 4.4 && this.since > 0.8) { this.outside = side; this.outAt = this.t; this.facts.extended = true; this.note("extend", i, undefined, true); }
+      if (this.cockAt >= 0) return this.passing(i, me);
+      const heat = this.heat(me);
+      if (heat.gap < 2.5) this.facts.pressure = Math.max(this.facts.pressure, this.since);
+      if (heat.gap < 2.2 && this.since > 0.8 && !this.events.some((e) => e.kind === "pressure")) this.log("pressure", i, heat.who);
+      if ((Math.abs(s.x) + Math.abs(s.y) === 0 || aiming)) {
+        // Hands off the stick: he takes his drop and stands in there.
+        const job = this.jobs[i], depth = job.do === "pass" ? job.depth : 5;
+        const back = !this.drove && me.com[0] > this.losX - depth * YARD + 0.4;
+        return this.twoHands(me, { vel: [back ? -4.4 : 0, (this.t * 2.3) % 1 < 0.5 ? 0.4 : -0.4], face: atan2(1, 0), arms: "ready", crouch: 0.08 });
+      }
+      const run = this.u.held("r2"), it = this.steer(me, { arms: run ? "carry" : "ready" }, run ? 1 : 0.72);
+      return run ? it : this.twoHands(me, { ...it, face: atan2(1, 0) });
+    }
+    /** The nearest receiver is waved to where the stick points. */
+    protected direct(i: number, me: PlayerBody, x: number, y: number) {
+      const list = this.state.targets.filter((r) => !this.players[r].down);
+      if (!list.length) return;
+      const who = list.reduce((a, b) => (xz(this.players[b].com, me.com) < xz(this.players[a].com, me.com) ? b : a));
+      const p = this.players[who].com, at = { x: YDS(p[2]) - this.inp.ballY, y: YDS(p[0] - this.losX) };
+      this.jobs[who] = { do: "route", pts: [{ x: at.x + x * 5, y: at.y + y * 5 }, { x: at.x + x * 16, y: at.y + y * 16 }] };
+      this.drilled.add(who);
+      this.leg[who] = 0;
+      this.note("playmaker", i, who, true);
+    }
+    protected touch(usual: number, arm: number, metres: number) {
+      if (!this.steered(this.facts.passer) || !this.pressed) return usual;
+      const held = (this.pressed.up >= 0 ? this.pressed.up : this.t) - this.pressed.at;
+      this.pressed = null;
+      // Just far enough, up in the air and over people; or everything he has, on a line.
+      const soft = Math.min(usual, Math.max(10.5, Math.sqrt(9.81 * metres) * 1.13));
+      return held < 0.13 ? soft : held > 0.3 ? arm : soft + (Math.min(arm, usual * 1.08) - soft) * ((held - 0.13) / 0.17);
+    }
+    protected putAt(): V3 { return this.steered(this.facts.passer) ? [this.put[0], this.high, this.put[2]] : [0, 0, 0]; }
+
+    // ---------- running ----------
+    protected carrying(i: number, me: PlayerBody): Intent | null {
+      const dir = this.dirOf(i);
+      if (this.inp.plan.passer === i && !this.facts.thrown && !this.escaping && !this.kicking) this.takeOff(i, me);
+      else if (i === this.inp.plan.snapTo && this.inp.plan.passer === null && !this.kept && this.since > 0.4 && len(flat(me.comVel)) > 1.4) { this.kept = true; this.tell("run"); }
+      // Getting his feet down by the sideline is instinct.
+      if (this.pendingCatch && Math.min(me.com[2], FIELD_W - me.com[2]) < 1.4 && this.how2[i] !== "rac") { this.toes ??= this.how2[i] === "possession" || this.rand() < 0.3 + 0.5 * this.q(i, "awr"); return null; }
+      const u = this.u;
+      for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
+        if (e.k === "roll") this.tryMove(i, me, "spin", e.side);
+        else if (e.k === "flick") {
+          if (u.held("l2") && isWay(e.way, "up")) this.tryMove(i, me, "reach", 1);
+          else if (e.way === "up") this.tryMove(i, me, "truck", 1);
+          else if (e.way === "down") this.tryMove(i, me, "hesitate", 1);
+          else this.tryMove(i, me, "juke", this.sideOf(me, e.x, e.y));
+        } else if (e.k === "up") {
+          if (e.b === "square" && e.held < TAP) return this.getDown(i, me);
+        } else switch (e.b) {
+          case "triangle": this.tryMove(i, me, "hurdle", 1); break;
+          case "circle": this.tryMove(i, me, "spin", this.thumb.x < 0 ? -1 : 1); break;
+          case "cross": if (!u.held("l2")) this.tryMove(i, me, "stiffarm", 1); break;
+          case "l1": if (this.toss(i, me)) return { vel: [me.comVel[0], me.comVel[2]], arms: "ready" }; break;
+          default:
+        }
+      }
+      if (u.held("square") && u.age("square", this.t) >= TAP && this.t > this.coolUntil) {
+        this.coolUntil = this.t + 2;
+        const s = this.thumb, go = s.x || s.y ? norm(this.aimed(s.x, s.y)) : ([dir, 0, 0] as V3);
+        this.note("dive", i, undefined, true);
+        return { vel: [go[0] * me.topSpeed, go[2] * me.topSpeed], dive: true };
+      }
+      const act = this.acts[i];
+      if (act && this.t < act.until) return this.perform(me, act);
+      this.acts[i] = null;
+      // X, R2 and L2 together: he shows it to everybody, one hand on the ball.
+      if (u.held("cross") && u.held("r2") && u.held("l2")) {
+        if (this.t > this.proud + 1.5) this.note("showboat", i, undefined, true);
+        this.proud = this.t;
+        return this.steer(me, { arms: "run", face: undefined, crouch: 0, handR: add(me.part(P.chest), [dir * 0.1, 0.55, 0.45]), handVel: me.comVel }, 0.9);
+      }
+      const fresh = this.facts.caught?.who === i ? (this.t - this.pickT < 0.55 && this.how2[i] !== "rac" ? 0.6 : 0.9) : 1;
+      if (u.held("r1")) {
+        this.wrapped = i;
+        this.wrapTill = this.t + 0.1;
+        return this.twoHands(me, this.steer(me, { arms: "carry", crouch: 0.35, lean: 0.2 }, 0.9 * fresh));
+      }
+      const near = this.threat(me, 1.6);
+      const it = this.steer(me, { arms: "carry", crouch: near ? 0.3 : 0.05, lean: near ? 0.15 : 0 }, fresh);
+      it.face = undefined;
+      return it;
+    }
+    /** Which side of the way he is running a push of the stick is on. */
+    protected sideOf(me: PlayerBody, x: number, y: number): 1 | -1 {
+      const v = flat(me.comVel), go = len(v) > 1.5 ? norm(v) : ([this.dirOf(me.id), 0, 0] as V3), to = this.aimed(x, y);
+      return -go[2] * to[0] + go[0] * to[2] >= 0 ? 1 : -1;
+    }
+    protected tryMove(i: number, me: PlayerBody, move: MoveName, side: 1 | -1) {
+      const now = this.acts[i];
+      // A stick on its way round starts out as a juke.
+      const turned = move === "spin" && now?.move === "juke" && this.t - now.from < 0.16;
+      if ((now && this.t < now.until && !turned) || (this.t < this.coolUntil && !turned)) return;
+      const dir = this.dirOf(i), v = flat(me.comVel), speed = len(v), s = this.thumb;
+      const head = speed > 1.5 ? norm(v) : s.x || s.y ? norm(this.aimed(s.x, s.y)) : ([dir, 0, 0] as V3);
+      const [from, to] = i < 11 ? [11, 22] : [0, 11];
+      let who = -1, near = 4.2, crowd = 0, spot = { ahead: 9, side: 0 };
+      for (let d = from; d < to; d++) {
+        const p = this.players[d];
+        if (p.down && !p.stretched(this.t)) continue;
+        const r = flat(sub(p.com, me.com)), gap = len(r), ahead = r[0] * head[0] + r[2] * head[2];
+        if (ahead < -0.5 || gap > 4.5) continue;
+        crowd++;
+        if (gap < near) { near = gap; who = d; spot = { ahead, side: -r[0] * head[2] + r[2] * head[0] }; }
+      }
+      const secs = MOVE_SECS[move] ?? 0.45;
+      let ok = who < 0;
+      if (who >= 0 && move !== "reach") {
+        const him = this.players[who], rel = sub(him.comVel, me.comVel), d = flat(sub(him.com, me.com));
+        const closing = -(rel[0] * d[0] + rel[2] * d[2]) / Math.max(0.1, near), low = him.stretched(this.t) || him.part(P.chest)[1] < 1.08 * him.k;
+        const could = runMoves(this.skills(i), { threat: { ...spot, closing, low, skills: this.skills(who) }, crowd: crowd - 1, roomL: 4, roomR: 4, speed, toGoal: 30, toMarker: -1, down: 1, protect: false }).find((c) => c.move === move);
+        // The right move for the man in front of him, made as he arrives. Too early or too late and he is not fooled.
+        const when = near < 0.9 ? 0.45 : near < 2.9 ? 1 : 0.6;
+        ok = this.rand() < clamp((could ? could.chance * 1.2 + 0.1 : 0.16) * when, 0.03, 0.93);
+      } else if (move === "reach") ok = true;
+      const act = this.start(i, { move, side, on: who, ok, go: head, note: this.note(move, i, who >= 0 ? who : undefined, ok && who >= 0) }, secs);
+      this.coolUntil = act.until + 0.16 + 0.2 * (this.pl[i].tired ?? 0);
+      if (ok && who >= 0 && move !== "reach") this.beaten(act, this.players[who], head, secs, this.q(i, "str"));
+    }
+    protected getDown(i: number, me: PlayerBody): Intent {
+      this.note(i === (this.inp.plan.passer ?? this.inp.plan.snapTo) ? "slide" : "giveup", i, undefined, true);
+      this.gaveUp = true;
+      this.slidAt = this.t;
+      return { vel: [me.comVel[0], me.comVel[2]], slide: true };
+    }
+    protected toss(i: number, me: PlayerBody): boolean {
+      const [a, b] = i < 11 ? [0, 11] : [11, 22], dir = this.dirOf(i);
+      let to = -1, best = 12;
+      for (let k = a; k < b; k++) {
+        const p = this.players[k], gap = xz(p.com, me.com);
+        if (k !== i && !p.down && !(k > 0 && k < 6) && gap < best && gap > 1 && (p.com[0] - me.com[0]) * dir < -0.2) { best = gap; to = k; }
+      }
+      if (to < 0) return false;
+      this.note("lateral", i, to, true);
+      this.pitch(i, to);
+      return true;
+    }
+    protected exposed(c: number): number { return c === this.state.me && this.t - this.proud < 0.3 ? 0.5 : super.exposed(c); }
+
+    // ---------- the ball is up ----------
+    protected underIt(i: number, me: PlayerBody): Intent | null {
+      const off = i < 11 === (this.o.side === 0 && !this.kicking) && i < 11;
+      for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
+        if (e.k !== "down") continue;
+        if (off) {
+          if (e.b === "triangle") this.how2[i] = "aggressive";
+          else if (e.b === "square") { this.how2[i] = "rac"; this.note("rac", i, undefined, true); }
+          else if (e.b === "cross") { this.how2[i] = "possession"; this.note("possession", i, undefined, true); }
+          else if (e.b === "l1") this.how2[i] = "spectacular";
+        } else if (e.b === "triangle") this.hawk = this.t + 3;
+        else if (e.b === "square" && !(this.swatting[i] > this.t)) { this.swatting[i] = this.t + 1.2; this.hawk = -1; this.note("swat", i, this.tracker >= 0 ? this.tracker : undefined); }
+        else if (e.b === "cross") { this.hitHim = this.t + 2.5; this.hawk = -1; }
+      }
+      const m = this.meet(me), s = this.thumb, pushing = Math.abs(s.x) + Math.abs(s.y) > 0;
+      if (off || this.kicking) {
+        const how = this.how2[i], high = this.highBall(me);
+        if (how === "aggressive" && high && !me.flying && high.t < high.jump / 9.81 + 0.07 && this.t >= (this.spent[i] ?? 0)) {
+          this.note("jumpcatch", i, undefined);
+          this.spent[i] = this.t + 0.8;
+          return { ...track(me, high.at, high.t, this.w.vel(this.ball.body)), jump: high.jump };
+        }
+        if (how === "spectacular" && m && m.t < 0.42) {
+          const miss = xz(m.at, add(me.com, scale(flat(me.comVel), m.t)));
+          if (miss > 0.8 && miss < 1.9 && this.t >= (this.spent[i] ?? 0)) { this.note("divecatch", i); this.spent[i] = this.t + 2; return { ...track(me, m.at, m.t, this.w.vel(this.ball.body)), dive: true }; }
+          if (!(this.oneHand[i] > this.t)) { this.oneHand[i] = this.t + 0.7; this.note("onehand", i); }
+        }
+        // He goes to the ball himself until he is told otherwise, and always for the last step.
+        if (!pushing || !this.drove || (m && m.t < 0.55 && xz(m.at, me.com) < 2.4)) return null;
+        const it = this.steer(me);
+        if (m && xz(m.at, me.com) < 3.5) it.look = this.ball.pos;
+        return it;
+      }
+      if (this.u.held("l1") || (!this.drove && this.hawk < this.t && this.hitHim < this.t)) return null;
+      if (this.hawk > this.t && m && xz(m.at, me.com) < 9) return this.goUp(i, me, m) ?? track(me, m.at, m.t, this.w.vel(this.ball.body));
+      if (this.hitHim > this.t && this.tracker >= 0 && this.tracker < 11) {
+        const him = this.players[this.tracker], gap = xz(him.com, me.com), left = m ? m.t : 0;
+        return this.toward(me, add(him.com, scale(him.comVel, clamp(Math.max(gap / 9, left * 0.6), 0, 0.8))), me.topSpeed, { crouch: gap < 2 ? 0.4 : 0, lean: gap < 1.6 ? 0.3 : 0 });
+      }
+      if (m && m.t < 0.45 && xz(m.at, me.com) < 1.7) return null;
+      return this.steer(me);
+    }
+    protected hawk = -1;
+    protected hitHim = -1;
+    protected handsOf(i: number): number {
+      if (i !== this.state.me) return super.handsOf(i);
+      return { possession: 1.14, aggressive: 1.08, spectacular: 1, rac: 0.94 }[this.how2[i] ?? "spectacular"];
+    }
+
+    // ---------- a teammate has it ----------
+    protected helping(i: number, me: PlayerBody, c: number): Intent | null {
+      const s = this.thumb, pushing = Math.abs(s.x) + Math.abs(s.y) > 0, job = i < 11 ? this.jobs[i] : null;
+      if (job?.do === "route" && !this.facts.thrown && c === this.inp.plan.passer && !this.escaping) return this.releasing(i, me, pushing);
+      // A back on his way to a handoff has somewhere to be.
+      if (this.inp.plan.exchanges.some((e, n) => !this.exchDone[n] && e.to === i)) return null;
+      const foe = this.nearest(me.com, i < 11 ? 11 : 0, i < 11 ? 22 : 11), him = foe >= 0 ? this.players[foe] : null, gap = him ? xz(him.com, me.com) : 99;
+      for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
+        if (e.k !== "flick" || !him || gap > 2.3 || this.t < this.coolUntil) continue;
+        this.coolUntil = this.t + 1.4;
+        const d = norm(flat(sub(him.com, me.com)), [1, 0, 0]);
+        if (isWay(e.way, "down")) { this.cuts.push({ on: foe, until: this.t + 0.7, note: this.note("cutblock", i, foe) }); return { vel: [d[0] * me.topSpeed, d[2] * me.topSpeed], dive: true, crouch: 1 }; }
+        const ok = this.rand() < clamp(0.36 + 0.5 * (this.q(i, "rbk") - this.q(foe, "str")) + (this.pl[i].weightLb - this.pl[foe].weightLb) / 260 + 0.3, 0.08, 0.85);
+        this.note("impactblock", i, foe, ok);
+        if (ok) { him.shock += 2.4; this.shove = { by: me, on: him, dir: norm([d[0], 0.15, d[2]]), newtons: 900 + 700 * me.build.strength, until: this.t + 0.08 }; }
+        else this.cool[i] = this.t + 0.7;
+      }
+      const l = this.latchOf(i);
+      if (l) {
+        const it = this.drive(i, me, l.on, true);
+        if (pushing) { const go = this.aimed(s.x, s.y), k = this.u.held("r2") ? 1 : 0.6; it.vel = [it.vel[0] * 0.4 + go[0] * 2.2 * k, it.vel[1] * 0.4 + go[2] * 2.2 * k]; }
+        if (this.u.held("r2")) l.work = Math.max(0, l.work - 0.004);
+        return it;
+      }
+      if (!pushing || !this.drove) return null;
+      if (him && gap < 1.5 && !(i < 6 && this.facts.thrown)) return this.meet2(i, me, foe, true);
+      return this.steer(me, { arms: "ready" });
+    }
+    /** Off the line: four ways to get past the man in front of him, then the route is his. */
+    protected releasing(i: number, me: PlayerBody, pushing: boolean): Intent | null {
+      const u = this.since;
+      if (!this.release && u < 0.65) {
+        const e = this.todo.find((x) => x.k === "flick" || (x.k === "down" && x.b === "cross"));
+        const move: MoveName | null = this.u.held("l2") ? "footfire" : this.u.held("r2") ? "justgo" : e?.k === "flick" ? "hopstep" : e ? "changeup" : null;
+        if (move) {
+          this.release = { move, at: this.t };
+          const d = this.nearest(me.com, 11, 22), close = d >= 0 && xz(this.players[d].com, me.com) < 3;
+          const ok = !close || this.rand() < clamp(0.3 + 0.5 * this.q(i, "rte") + 0.25 * me.build.agility - 0.55 * this.q(d, "mcv") + (this.tookOff && move === "justgo" ? 0.12 : 0), 0.08, 0.85);
+          this.note(move, i, close ? d : undefined, ok && close);
+          if (ok && close) this.sold.set(d, { until: this.t + 0.4, vel: [0.6, -Math.sign(this.thumb.x || 1) * 1.4] });
+          if (e?.k === "flick") this.hopping = { until: this.t + 0.28, go: this.aimed(e.x, 0.25) };
+        }
+      }
+      this.todo.length = 0;
+      const r = this.release, k = r ? this.t - r.at : 9;
+      if (this.hopping && this.t < this.hopping.until) return { vel: [this.hopping.go[0] * 5, this.hopping.go[2] * 5.6], face: atan2(1, 0), crouch: 0.3, arms: "run" };
+      if (r?.move === "footfire" && k < 0.34) return { vel: [0.9, (this.t * 9) % 1 < 0.5 ? 1.3 : -1.3], face: atan2(1, 0), crouch: 0.35, arms: "run" };
+      if (r?.move === "changeup" && k < 0.5) return { vel: [me.topSpeed * 0.45, this.thumb.x * 2], arms: "run" };
+      if (!pushing || !this.drove || u < 0.25) return null;
+      return this.steer(me, { arms: "run" });
+    }
+
+    // ---------- defense ----------
+    protected defending(i: number, me: PlayerBody, c: number): Intent | null {
+      const him = this.players[c], gap = xz(him.com, me.com), s = this.thumb, pushing = Math.abs(s.x) + Math.abs(s.y) > 0;
+      const held = this.heldBy(i), loaded = this.launch.get(i);
+      if (loaded && this.t < loaded.until) return this.hunt(i, me, c);
+      if ((this.hop.get(i) ?? 0) > this.t) return i >= 11 ? this.rush(i, me, { x: 0, y: -6 }, false, c) : null;
+      const act = this.acts[i];
+      const go0 = norm(flat(sub(him.com, me.com)), [-1, 0, 0]);
+      if (act && this.t < act.until && held.length) return this.performRush(me, act, go0);
+      for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
+        if (e.k === "up") continue;
+        if (held.length) { const it = this.engagedMove(i, me, held[0], go0, e, c, gap); if (it) return it; continue; }
+        if (e.k === "roll") continue;
+        if (e.k === "flick") {
+          const b = this.blockerNear(i, me, gap);
+          if (b >= 0) { this.blowUp(i, me, b); continue; }
+          if (gap > 4.2 || this.t < this.coolUntil) continue;
+          this.coolUntil = this.t + 1;
+          const lead = clamp(gap / 11, 0.05, 0.35), to = norm(flat(sub(add(him.com, scale(him.comVel, lead)), me.com)), go0);
+          if (e.way === "up") { this.launch.set(i, { until: this.t + clamp(gap / 8, 0.12, 0.45) + 0.12, go: to }); this.judged.add(i); return this.hunt(i, me, c); }
+          if (e.way === "down") { this.note("cutstick", i, c, gap < 2); if (gap < 1.7) him.shock += 0.7; this.reach(i, him); return this.leaves0(me, him, to, true); }
+          if (isWay(e.way, "left")) { this.note("divetackle", i, c); this.reach(i, him); return this.leaves0(me, him, to, false); }
+          this.calm = this.t + 0.8;
+          this.note("wrap", i, c, gap < 2.2);
+          continue;
+        }
+        if (e.b === "square" && this.t > this.coolUntil) { this.coolUntil = this.t + 1.2; this.note("divetackle", i, c); this.reach(i, him); return this.leaves0(me, him, gap < 3 ? norm(flat(sub(add(him.com, scale(him.comVel, 0.18)), me.com)), go0) : pushing ? norm(this.aimed(s.x, s.y)) : go0, false); }
+        if (e.b === "r1") this.strip = this.t + 0.6;
+        if (e.b === "triangle" && this.aimAt && gap < 6 && this.t > this.coolUntil) { this.coolUntil = this.t + 1.2; this.hop.set(i, this.t + 0.55); this.note("batdown", i, c); }
+      }
+      if (this.u.held("l1")) return null;
+      if (held.length) {
+        const b = this.players[held[0].by], d = pushing ? norm(this.aimed(s.x, s.y)) : go0, v = (1.6 + 1.9 * this.q(i, "str")) * (this.u.held("r2") ? 1.15 : 0.9);
+        if (this.u.held("r2")) held[0].work += 0.0035 * (0.5 + this.q(i, "prs"));
+        this.reach(i, him);
+        const it: Intent = { vel: [d[0] * v, d[2] * v], face: atan2(go0[0], go0[2]), crouch: 0.6, lean: 0.15, arms: "ready" };
+        if (gap > 1.5) this.handsOn(it, b, b.part(P.chest), norm(flat(sub(b.com, me.com))));
+        return it;
+      }
+      // Up on a receiver at the line: hands on him.
+      if (this.u.held("cross") && !this.facts.thrown && c === this.inp.plan.passer && i >= 11) {
+        const r = this.state.targets.reduce((a, b) => (xz(this.players[b].com, me.com) < xz(this.players[a].com, me.com) ? b : a), this.state.targets[0] ?? 7), man = this.players[r];
+        if (xz(man.com, me.com) < 2.4 && man.com[0] < this.losX + 5 * YARD) {
+          const d = norm(flat(sub(man.com, me.com)), [-1, 0, 0]), it: Intent = { vel: [d[0] * 2.4 + 0.6, d[2] * 3.2], face: atan2(d[0], d[2]), crouch: 0.35, arms: "ready" };
+          this.handsOn(it, man, man.part(P.chest), d);
+          return it;
+        }
+      }
+      const selling = this.sold.get(i);
+      if (selling && this.t < selling.until && !this.holding(i) && this.calm < this.t) { this.after.delete(i); return { vel: selling.vel, crouch: 0.35, arms: "ready" }; }
+      if (!this.drove) return null;
+      const slow = this.u.held("cross") || this.calm > this.t;
+      if (slow) this.calm = Math.max(this.calm, this.t + 0.05);
+      if (!pushing && gap > 2) return { vel: [0, 0], face: atan2(go0[0], go0[2]), crouch: 0.3, arms: "ready" };
+      const it = this.steer(me, { arms: gap < 4 ? "ready" : "run", ...(slow ? { crouch: 0.5 } : {}) }, slow ? 0.62 : 1);
+      if (gap < 2.1) {
+        // Arms round him when he gets there, and the last step helps him find his man.
+        this.reach(i, him);
+        const wrap = chase(c)(this, me), toward = it.vel[0] * go0[0] + it.vel[1] * go0[2];
+        if (wrap.handL) Object.assign(it, { handL: wrap.handL, handR: wrap.handR, handVel: wrap.handVel, crouch: wrap.crouch, lean: wrap.lean });
+        if (toward > 0 || !pushing) { const k = pushing ? 0.45 : 1; it.vel = [it.vel[0] * (1 - k) + wrap.vel[0] * k, it.vel[1] * (1 - k) + wrap.vel[1] * k]; }
+      }
+      return it;
+    }
+    protected leaves0(me: PlayerBody, him: PlayerBody, to: V3, low: boolean): Intent {
+      const legs = him.part(low ? P.shinL : P.pelvis);
+      return { vel: [to[0] * me.topSpeed, to[2] * me.topSpeed], dive: true, handL: legs, handR: him.part(low ? P.shinR : P.pelvis), handVel: him.comVel };
+    }
+    protected engagedMove(i: number, me: PlayerBody, l: Latch, go: V3, e: PadEvent, c: number, gap: number): Intent | null {
+      if (e.k === "down") {
+        if (e.b === "triangle" && gap < 7) { this.hop.set(i, this.t + 0.55); this.note("batdown", i, c); return null; }
+        if (e.b !== "circle" || this.t < this.coolUntil) return null;
+        this.coolUntil = this.t + 0.7;
+        // Off the block and to the ball: strength against strength, better the longer he has worked at it.
+        const b = l.by, chance = 0.22 + 0.4 * l.work + 0.4 * (this.q(i, "str") - (l.run ? this.q(b, "rbk") : this.q(b, "pbk")));
+        if (this.rand() < clamp(chance, 0.05, 0.85)) l.work = 1;
+        return null;
+      }
+      if (e.k === "up" || this.t < this.coolUntil) return null;
+      const move: MoveName = e.k === "roll" ? "rushspin" : e.way === "up" ? "bull" : e.way === "down" ? "longarm" : e.way.startsWith("up") ? "club" : e.way.startsWith("down") ? "swim" : "rip";
+      const b = l.by, quick = me.build.agility - this.players[b].build.agility, strong = this.q(i, "str") - this.q(b, "str"), heavy = (this.pl[i].weightLb - this.pl[b].weightLb) / 260;
+      const base = 0.34 + 0.42 * (this.q(i, "prs") - this.q(b, l.run ? "rbk" : "pbk"));
+      const by: Partial<Record<MoveName, number>> = { swim: 0.28 * quick, rushspin: 0.4 * quick + 0.04, rip: 0.28 * strong, club: 0.2 * strong + 0.12 * quick, bull: 0.42 * strong + heavy, longarm: 0.3 * strong + (this.pl[i].heightIn - this.pl[b].heightIn) / 40 };
+      // The same thing twice is easier to stop.
+      const again = this.lastRush === move ? 0.12 : 0;
+      this.lastRush = move;
+      this.coolUntil = this.t + 0.95;
+      return this.rushWith(i, me, l, go, move, this.rand() < clamp(base + (by[move] ?? 0) - again, 0.06, 0.8));
+    }
+    protected lastRush: MoveName | null = null;
+    /** A blocker who is closer than the ball, coming to get him. */
+    protected blockerNear(i: number, me: PlayerBody, gap: number): number {
+      const [a, b] = i < 11 ? [11, 22] : [0, 11], c = this.carrier;
+      let who = -1, near = Math.min(2.2, gap - 0.3);
+      for (let k = a; k < b; k++) if (k !== c && !this.players[k].down) { const d = xz(this.players[k].com, me.com); if (d < near) { near = d; who = k; } }
+      return who;
+    }
+    protected blowUp(i: number, me: PlayerBody, b: number) {
+      if (this.t < this.coolUntil) return;
+      this.coolUntil = this.t + 1.1;
+      const him = this.players[b], ok = this.rand() < clamp(0.3 + 0.5 * (this.q(i, "str") - this.q(b, "rbk")) + 0.3 * this.q(i, "tak") + (this.pl[i].weightLb - this.pl[b].weightLb) / 260, 0.08, 0.85);
+      this.note("blowup", i, b, ok);
+      if (!ok) return;
+      him.shock += 1.9;
+      this.cool[b] = this.t + 1.3;
+      const d = norm(flat(sub(him.com, me.com)), [-1, 0, 0]);
+      this.shove = { by: me, on: him, dir: d, newtons: 700 + 700 * me.build.strength, until: this.t + 0.08 };
+    }
+    protected strips(by: number): boolean { return by === this.state.me && this.t < this.strip; }
+    protected holdOf(p: PlayerBody): number {
+      if (p.id !== this.state.me) return super.holdOf(p);
+      return super.holdOf(p) * (this.t < this.strip ? 0.72 : this.calm > this.t ? 1.22 : 1);
+    }
+  };
+}
+export const LiveFootball = byHand(Football);
+export const LiveKick = byHand(Kick);
