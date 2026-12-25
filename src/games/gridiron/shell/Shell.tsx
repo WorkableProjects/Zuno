@@ -217,7 +217,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
   }, [section, visible.length]);
   return (
     <nav ref={root} data-n={visible.length} className={phone ? "gx-tabs is-phone" : "gx-tabs"} aria-label={phone ? "Sections, bottom bar" : "Sections"}>
-      {!phone && <kbd aria-hidden="true">{pad ? "LB" : "Q"}</kbd>}
+      {!phone && <kbd aria-hidden="true">{pad ? padKey("Q") : "Q"}</kbd>}
       <div className="gx-tabs-row">
         <span ref={slab} className="gx-tab-slab" aria-hidden="true" />
         {visible.map(([id, label]) => {
@@ -231,7 +231,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
           );
         })}
       </div>
-      {!phone && <kbd aria-hidden="true">{pad ? "RB" : "E"}</kbd>}
+      {!phone && <kbd aria-hidden="true">{pad ? padKey("E") : "E"}</kbd>}
     </nav>
   );
 }
