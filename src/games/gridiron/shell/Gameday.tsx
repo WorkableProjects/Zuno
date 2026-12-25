@@ -220,7 +220,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
     </>;
   } else if (g && mineNow && !g.result) {
     cards = <>
-      <ActionCard main pic="coach" title="Coach" note="You call every play. Hand them to your coordinators any time" onClick={() => launch(g, side)} disabled={busy} />
+      <ActionCard main pic="coach" title="Coach" note="Call every play, or run them yourself on a PS5 controller" onClick={() => launch(g, side)} disabled={busy} />
       <ActionCard pic="watch" title="Watch" note="See it live, with both sides coached for you" onClick={() => launch(g, null)} disabled={busy} />
       <ActionCard pic="sim" title={busy ? "Playing" : "Simulate"} note={others ? `Straight to the final score, here and in ${others} other games` : "Straight to the final score"} onClick={simWeek} disabled={busy} />
     </>;

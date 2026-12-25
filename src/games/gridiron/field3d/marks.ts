@@ -5,7 +5,7 @@ import { canvas, fitText } from "./paint";
 export interface Mark {
   /** Player index in the play log. */
   index: number;
-  kind: "star" | "receiver";
+  kind: "star" | "receiver" | "you";
   /** One or two characters: the button or letter for this receiver. */
   label?: string;
   color?: string;
@@ -121,7 +121,7 @@ export class Marks {
     u.uDir.value = dir;
     this.list.forEach((m, i) => {
       const p = this.where(m.index);
-      const star = m.kind === "star";
+      const star = m.kind !== "receiver";
       // Badges sit just behind the heels, on the camera's side, so the player never hides his own letter.
       if (p) this.at.setXYZW(i, p.x - (star ? 0 : dir * 1.05), p.z, star ? 0.98 : 0.52, star ? 0 : 1);
       else this.at.setXYZW(i, 0, 0, 0, 0);

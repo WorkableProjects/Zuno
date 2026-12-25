@@ -16,6 +16,9 @@ import { useGm } from "../screens/ui";
 import { setsOf } from "../nfl/uniforms";
 import { Btn, Sheet } from "./parts";
 import { recordOf } from "./selectors";
+import { useDualSense } from "../control/dualsense";
+import { ControlSheets } from "../control/Controls";
+import { PsMark } from "../control/PadBadge";
 import "../broadcast/gameday.css";
 import "./broadcastPick.css";
 
@@ -25,7 +28,11 @@ const SEEN: Seen = { quarter: 2, clock: 512, down: 2, dist: 7, ballOn: 62, poss:
 
 export default function BroadcastPick({ game, side, onPick, onClose }: { game: ScheduledGame; side: 0 | 1; onPick: () => void; onClose: () => void }) {
   const { c, update } = useGm();
-  const saved = useMemo(loadSettings, []);
+  const [saved, setSaved] = useState(loadSettings);
+  const pad = useDualSense();
+  const [sheets, setSheets] = useState(false);
+  const part = saved.control === "coach" || (saved.control === "auto" && !pad) ? "coach" : "play";
+  const setPart = (control: "play" | "coach") => { const s = { ...saved, control }; setSaved(s); saveSettings(s); gmUi("tab"); };
   const [now, setNow] = useState<NetworkId | Station | null>(null);
   const [turn, setTurn] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -56,6 +63,12 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
   const season = looks[0].id === "regular" ? null : looks[0].name;
   return (
     <Sheet title="Choose your broadcast" className="bp-sheet" onClose={onClose} note={<Btn small onClick={() => choose("auto")}>{nfl ? "Whoever has the game" : "Surprise me"}</Btn>}>
+      <div className="bp-part" role="radiogroup" aria-label="Your part in this game">
+        <button type="button" role="radio" aria-checked={part === "coach"} onClick={() => setPart("coach")}><b>Coach it</b><span>You call the plays and your team runs them.</span></button>
+        <button type="button" role="radio" aria-checked={part === "play"} onClick={() => setPart("play")}><b><PsMark size={20} /> Play it</b><span>{pad ? "Your PS5 controller is ready. You control the players." : "Needs a PS5 controller. Connect one and press any button."}</span></button>
+        <Btn small onClick={() => setSheets(true)}>Controls</Btn>
+      </div>
+      {sheets && <ControlSheets onClose={() => setSheets(false)} />}
       {season && <p className="bp-note">This week they are all dressed for the occasion: {season}.</p>}
       {nfl && (() => {
         const me = teams[side], where = side === 0 ? "home" as const : "away" as const, on = me.closet?.[where] ?? (side === 0 ? 0 : 1);

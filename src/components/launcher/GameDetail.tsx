@@ -10,6 +10,7 @@ import { useEscape } from "../navigation/spatialNav";
 import { GAME_INFO } from "./gameInfo";
 import { PlayButton } from "../ui/PlayButton";
 import "./gridironDetail.css";
+import { PadCard } from "../../games/gridiron/control/PadBadge";
 import { UpcycleDetail } from "../../games/upcycle/landing/UpcycleDetail";
 
 interface Props {
@@ -125,6 +126,7 @@ function SharedGameDetail({ gameType, onBack, onLoad, onBuild, onHostOnline, onJ
               </>
             )}
           </div>
+          {gameType === "gridiron" && <PadCard />}
           {info?.gallery && (
             <div className="lx-thumbs">
               {info.gallery.slice(0, 3).map((g) => (

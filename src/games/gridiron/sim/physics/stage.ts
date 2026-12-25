@@ -299,17 +299,27 @@ export class Stage {
     const t0 = performance.now();
     while (this.t < limit && !(this.whistleAt >= 0 && this.t > this.whistleAt + (typeof tail === "number" ? tail : tail()))) this.tick();
     this.stepMs = (performance.now() - t0) / Math.max(1, this.step);
-    const size = frameSize(this.players.length);
-    const data = new Float32Array(size * this.frames.length);
-    this.frames.forEach((f, i) => data.set(f, i * size));
+    return this.film();
+  }
+  /** What has been recorded so far, from frame `from` on, with its clock starting there. */
+  film(from = 0): PlayLog {
+    const size = frameSize(this.players.length), frames = this.frames.slice(from), t0 = (from * RECORD_EVERY) / HZ;
+    const data = new Float32Array(size * frames.length);
+    frames.forEach((f, i) => data.set(f, i * size));
     return {
       hz: HZ / RECORD_EVERY,
-      frames: this.frames.length,
-      players: this.spawns.map((s) => ({ team: s.team, num: s.num, heightIn: s.build.heightIn, weightLb: s.build.weightLb })),
+      frames: frames.length,
+      players: this.men(),
       data,
-      holder: Int8Array.from(this.holders),
-      events: this.events,
+      holder: Int8Array.from(this.holders.slice(from)),
+      events: from ? this.events.filter((e) => e.t >= t0).map((e) => ({ ...e, t: e.t - t0 })) : this.events,
     };
+  }
+  /** Pictures taken so far, and copies of the ones from `n` on. */
+  recorded(): number { return this.frames.length; }
+  since0(n: number): { frames: Float32Array[]; holders: number[] } { return { frames: this.frames.slice(n).map((f) => f.slice()), holders: this.holders.slice(n) }; }
+  men(): PlayLog["players"] {
+    return this.spawns.map((s) => ({ team: s.team, num: s.num, heightIn: s.build.heightIn, weightLb: s.build.weightLb }));
   }
 
   destroy() {

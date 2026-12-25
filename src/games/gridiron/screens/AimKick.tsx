@@ -7,6 +7,9 @@ import { FieldCanvas } from "../plays/FieldCanvas";
 import { KickEditor, kickHandles, moveKick, type Leg } from "../plays/KickEditor";
 import { KickPath } from "../plays/SpecialArt";
 import { drawKick } from "../plays/editSpecial";
+import { usePad } from "../plays/usePad";
+import { useDualSense } from "../control/dualsense";
+import { Glyph } from "../control/Glyph";
 import { drawnKick, kickSpread } from "../sim/play/flight";
 import type { Aim, SpecialPlan } from "../sim/plan/special";
 import "../plays/picker.css";
@@ -50,6 +53,15 @@ export function AimKick({ start, kicker, los, breeze, storageKey, onKick, onBack
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
   }, [onBack]);
+  const pad = useDualSense();
+  // On a controller the stick or the arrows walk the mark over the field, two yards at a time.
+  usePad((b) => {
+    const by = { left: [-2, 0], right: [2, 0], up: [0, 2], down: [0, -2] }[b as "left"];
+    if (by) change(drawKick(plan, { to: { x: Math.max(-26, Math.min(26, k.to.x + by[0])), y: Math.max(8, Math.min(110 - los, k.to.y + by[1])) } }));
+    else if (b === "a") go.current();
+    else if (b === "b") onBack();
+    else if (b === "x" && last) change(drawKick({ ...plan, aim: last }, {}));
+  });
   // From behind the kicker to the back of the end zone.
   const top = Math.min(80, 112 - los);
   const box = useRef<HTMLDivElement>(null);
@@ -84,6 +96,7 @@ export function AimKick({ start, kicker, los, breeze, storageKey, onKick, onBack
           </div>
         </header>
         <div className="gk-panel"><KickEditor plan={plan} leg={leg} los={los} preview={setLive} drop={drop} change={change} /></div>
+        {pad && <p className="gk-pad"><Glyph k="ls" size={24} /> Aim <Glyph k="cross" size={24} /> {start.use === "punt" ? "Punt" : "Kick"}{last && <><Glyph k="square" size={24} /> Last kick</>} <Glyph k="circle" size={24} /> Back</p>}
         <footer><button type="button" className="gp-tool" onClick={onBack}>Back</button><button type="button" className="gp-go gk-go" ref={(el) => el?.focus({ preventScroll: true })} onClick={kick}>{start.use === "punt" ? "Punt it" : "Kick it"}</button></footer>
       </div>
     </div>

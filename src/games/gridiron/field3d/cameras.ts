@@ -108,6 +108,40 @@ export function trackOf(log: PlayLog, dir?: 1 | -1, spot?: [number, number]): Tr
   };
 }
 
+/** The same reading of a film that is still being made. The camera follows a moment behind, on a spring, because nobody knows what comes next. */
+export function liveTrack(log: PlayLog, dir: 1 | -1, start: [number, number]): Track & { grow(): void } {
+  const n = log.players.length, size = frameSize(n), room = Math.floor(log.data.length / size), { hz } = log;
+  const k: Track & { grow(): void } = {
+    start, wide: 0, hz, frames: 0, seconds: 0, dir, ball: new Float32Array(room * 3), hips: new Float32Array(room * n * 3), players: n, events: log.events,
+    calm: new Float32Array(room * 3), slow: new Float32Array(room * 3), crowd: new Float32Array(room * 4),
+    grow() {
+      for (; k.frames < Math.min(room, log.frames); k.frames++) {
+        const f = k.frames, o = f * size, b = o + size - PART_FLOATS, d = log.data;
+        const box = [1e9, -1e9, 1e9, -1e9];
+        for (let p = 0; p < n; p++) {
+          const h = o + p * PART_COUNT * PART_FLOATS;
+          for (let c = 0; c < 3; c++) k.hips[(f * n + p) * 3 + c] = d[h + c];
+          box[0] = Math.min(box[0], d[h]); box[1] = Math.max(box[1], d[h]); box[2] = Math.min(box[2], d[h + 2]); box[3] = Math.max(box[3], d[h + 2]);
+          if (!f && log.players[p].team === 0 && Math.abs(d[h] - d[b]) < 12) k.wide = Math.max(k.wide, Math.abs(d[h + 2] - d[b + 2]) + 1.5);
+        }
+        for (let c = 0; c < 3; c++) {
+          const now = d[b + c];
+          k.ball[f * 3 + c] = now;
+          // Twice evened out: no jerk when he cuts, and hardly a step behind.
+          const a = f ? k.calm[(f - 1) * 3 + c] : now, s = f ? k.slow[(f - 1) * 3 + c] : now;
+          k.calm[f * 3 + c] = a + (now - a) * (1 - Math.exp(-1 / (hz * 0.11)));
+          k.slow[f * 3 + c] = s + (k.calm[f * 3 + c] - s) * (1 - Math.exp(-1 / (hz * 0.24)));
+        }
+        const want = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2, (box[1] - box[0]) / 2, (box[3] - box[2]) / 2];
+        for (let c = 0; c < 4; c++) { const w = f ? k.crowd[(f - 1) * 4 + c] : want[c]; k.crowd[f * 4 + c] = w + (want[c] - w) * (1 - Math.exp(-1 / (hz * 0.4))); }
+      }
+      k.seconds = Math.max(0, (k.frames - 1) / hz);
+    },
+  };
+  k.grow();
+  return k;
+}
+
 function sample(a: Float32Array, stride: number, k: Track, t: number): number[] {
   const f = clamp(t * k.hz, 0, k.frames - 1);
   const i = Math.min(k.frames - 1, Math.floor(f));
@@ -183,10 +217,19 @@ export interface CameraOptions {
   yaw?: number;
   pitch?: number;
   zoom?: number;
+  /** Somebody is playing: the camera of a football game. 0 is the usual place, 1 all the way back to see the whole play drawn out. */
+  hands?: number;
   /** Set for replays: closer to the action. */
   close?: boolean;
 }
 
+/**
+ * While somebody plays. The far one is measured off a Madden picture with the play art up: its yard lines and hash marks only fit a
+ * camera 22.4 m behind the line and 8 m up, looking 16.5 degrees down through a 52 degree lens. Usually it stands closer and lower, with the lens just wide enough for the widest receiver.
+ */
+const HANDS = { near: { back: 18, high: 6.4, fov: 45, down: 15 }, far: { back: 22.4, high: 8, fov: 52, down: 16.5 } };
+/** How much of the picture its own scorebug covers there. */
+const THEIR_BUG = 0.065;
 /** How far up the picture the horizon sits, from the middle to the top edge. */
 const HORIZON = 0.86;
 /** Between plays: the same place the behind camera will stand for the next snap. */
@@ -209,7 +252,8 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
   let s: Shot;
   if (kind === "behind") {
     // The classic view: twelve yards or so behind the ball, looking up the field, so the offense always attacks up the screen.
-    const { back, high, fov } = BEHIND[o.preset ?? "standard"];
+    const far = clamp(o.hands ?? 0, 0, 1), own = (n: "back" | "high" | "fov" | "down") => mix(HANDS.near[n], HANDS.far[n], far);
+    const { back, high, fov } = o.hands === undefined ? BEHIND[o.preset ?? "standard"] : { back: own("back"), high: own("high"), fov: own("fov") };
     const [start, spot] = k.start;
     const d = k.dir;
     const tall = clamp(1.45 / aspect, 1, 1.75);
@@ -222,10 +266,11 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
     const up = high * Math.sqrt(tall) * zoom + 2.4 * deep;
     // Wide enough for the split receivers before the snap, a little closer once a runner has the ball.
     // The outside men may stand on the edge of the picture; the lens never goes so wide that the field bends.
-    const angle = clamp(fovFor(fov, k.wide ? (2 * Math.atan((k.wide * 0.86) / (Math.hypot(back * tall, high) - 1))) / RAD : 64, aspect), fov, aspect < 1 ? 75 : fov + 9) - 4 * smoothstep(2, 14, gone) * (1 - Math.min(1, deep)) + 4 * Math.min(1, deep);
+    const angle = clamp(fovFor(fov, k.wide ? (2 * Math.atan((k.wide * (o.hands === undefined ? 0.86 : 1.06)) / (Math.hypot(back * tall, high) - 1))) / RAD : 64, aspect), fov, aspect < 1 ? 75 : fov + (o.hands === undefined ? 9 : mix(9, 3, far))) - 4 * smoothstep(2, 14, gone) * (1 - Math.min(1, deep)) + 4 * Math.min(1, deep);
     const eye: V3 = [start + d * along, up, spot + (slow[2] - spot) * 0.88];
     // Pitch comes from where the horizon should sit: near the top, so the grass fills the frame.
-    const level = Math.tan((angle * RAD) / 2) * (HORIZON + (o.bottom ?? 0) * 0.5);
+    const half = Math.tan((angle * RAD) / 2);
+    const level = o.hands === undefined ? half * (HORIZON + (o.bottom ?? 0) * 0.5) : Math.tan(own("down") * RAD) + half * Math.max(0, (o.bottom ?? 0) - THEIR_BUG) * 0.7;
     s = { eye, target: [eye[0] + d * 20, up - 20 * level, eye[2] + (calm[2] - slow[2]) * 0.5], fov: angle };
   } else if (kind === "sideline") {
     // The game camera of a broadcast: high over the near sideline on a long lens. It trucks a little, leads the man who is
@@ -269,6 +314,11 @@ export function shotAt(kind: CameraKind, k: Track, t: number, o: CameraOptions):
   }
   s.eye = keepClear(s.eye);
   return holdBall(s, ball, aspect, o.bottom);
+}
+/** Waiting for a kick, and bringing it back: behind the man who has it coming, looking up the field at them. `d` is the way he will run. */
+export function returnShot(man: { x: number; z: number }, d: 1 | -1, k: Track, t: number, aspect: number, bottom = 0): Shot {
+  const eye: V3 = keepClear([man.x - d * 15.5, 6.3, mix(FIELD.midZ, man.z, 0.86)]);
+  return holdBall({ eye, target: [eye[0] + d * 20, eye[1] - 20 * Math.tan(14 * RAD), eye[2]], fov: aspect < 1 ? 70 : 50 }, ballAt(k, t), aspect, bottom);
 }
 /** Keeps an eye point out of the wall and the seats: low cameras stay on the grass, higher ones may lean over the front rows. */
 export function keepClear(e: V3): V3 {

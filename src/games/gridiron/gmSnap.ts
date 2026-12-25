@@ -2,6 +2,7 @@
  * The bridge between the rules engine and the physics. The engine decides who is on the field and what was called; this
  * turns that into a simulation input, and the simulation's film back into a result the engine can apply.
  */
+import { dazedOf } from "./gmBody";
 import { crewFor, DEAD_BALL } from "./sim/rules/fouls";
 import { gritOf } from "./gmGrit";
 import { gaitOf } from "./gmGait";
@@ -22,6 +23,10 @@ import { fitSpecial } from "./sim/plan/special";
 import { answers, fakeSnap, planOfSpecial } from "./gmSpecial";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { QbOrders } from "./sim/brain/pocket";
+import type { LiveSetup } from "./sim/play/manual";
+import type { DefPlayDef, OffPlayDef } from "./gmPlayCatalog";
+import { dutyOf } from "./gmBody";
+import { shortName } from "./gmPlayers";
 import { edge } from "./gmRules";
 import type { EffectKey } from "./sim/abilities/types";
 import type { Conditions, KickKind, PlayInput, RatingKey, SimPlayer } from "./sim/play/football";
@@ -107,8 +112,11 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     const r = {} as Record<RatingKey, number>;
     for (const k of KEYS) r[k] = rate(g, p, k, s);
     const fx = beyond(p?.attrs ?? {}, effectsFor(p?.abilities, moment, Math.min(100, fatigue * 1.4), takeovers[id] ?? null));
+    // Still seeing two of everything: slower to read it, and the ball is easier to get at.
+    const foggy = dazedOf(g, id);
+    if (foggy) { fx.reaction *= 1 + 0.14 * foggy; fx.ballSecurity *= 1 - 0.12 * foggy; fx.balance *= 1 - 0.1 * foggy; }
     if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1));
-    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)) } : {}), tired: Math.min(1, (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)) } : {}), tired: Math.min(1, 0.32 * dazedOf(g, id) + (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
@@ -162,6 +170,47 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const run = readOptions(plan, def);
   const special = spec.off.type === "kneel" ? "kneel" : spec.off.type === "spike" ? "spike" : undefined;
   return { input: { ...base, plan: run, def, special, ...(qb && Object.keys(qb).length ? { qb } : {}) }, plan: run, def, turn: spec.dir < 0 };
+}
+
+/** What somebody who is playing this snap himself can check to at the line: plays from the same men and the same look. */
+export function lineCalls(g: GameState, spec: PlaySpec, side: 0 | 1, plan: PlayPlan, offPlays: readonly OffPlayDef[], defPlays: readonly DefPlayDef[], clock: number): LiveSetup {
+  const out: LiveSetup = { side, audibles: [], defAudibles: [], covers: [], subs: [], clock };
+  if (spec.special && spec.special !== "twopoint") return out;
+  const { off, def } = spec, ballY = spec.ballY ?? 160 / 6;
+  let a = (spec.seed ^ 0x1b873593) >>> 0;
+  const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
+  if (side === 0 && off) {
+    const same = offPlays.filter((p) => p.call.formation === off.formation && p.call.personnel === off.personnel && p.name !== plan.name);
+    // One of each kind, starting with the kinds that are not what was called.
+    for (const want of [["run"], ["short", "screen"], ["medium", "playaction"], ["deep"]]) {
+      const list = same.filter((p) => want.includes(p.call.type) && !out.audibles.some((x) => x.name === p.name)), p = list[Math.floor(rand() * list.length)] ?? same.find((x) => !out.audibles.some((y) => y.name === x.name));
+      if (p) out.audibles.push({ name: p.name, plan: fitToField(buildPlan({ ...p.call, side: off.side ?? 1 } as never), ballY) });
+    }
+    const team = spec.offTeam;
+    for (const [i, p] of spec.offPlayers.entries()) {
+      const man = g.players[p.id];
+      if (i < 6 || !man || out.subs.length >= 4) continue;
+      const fresh = Object.values(g.players).some((x) => x.teamId === team && x.pos === man.pos && !x.ps && !spec.offPlayers.some((o) => o.id === x.id) && dutyOf(g, x.id) !== "sit");
+      if (fresh) out.subs.push({ index: i, text: `Rest ${shortName(man)}` });
+    }
+  }
+  if (side === 1 && def) {
+    const t = spec.defTeam === g.home.id ? g.home : g.away, roles = roleList(def.pkg, t.defBase), same = defPlays.filter((p) => p.call.pkg === def.pkg);
+    const build = (p: DefPlayDef) => ({ name: p.name, plan: buildDefense(p.call, plan, roles, rand) });
+    for (const fits of [(p: DefPlayDef) => p.call.shell === "Cover 1", (p: DefPlayDef) => p.call.shell === "Cover 2", (p: DefPlayDef) => p.call.shell === "Cover 3", (p: DefPlayDef) => p.call.cover === "4" || p.call.call === "Zone"]) {
+      const p = same.find((x) => fits(x) && !out.covers.some((y) => y.name === x.name));
+      if (p) out.covers.push(build(p));
+    }
+    for (const kind of ["Blitz", "Man", "Zone", "Run D"] as const) {
+      const list = same.filter((p) => p.call.call === kind && ![...out.covers, ...out.defAudibles].some((x) => x.name === p.name)), p = list[Math.floor(rand() * list.length)];
+      if (p) out.defAudibles.push(build(p));
+    }
+    for (const [i, p] of spec.defPlayers.entries()) {
+      const man = g.players[p.id];
+      if (man && out.subs.length < 4 && (g.fatigue[p.id] ?? 0) > 25 && Object.values(g.players).some((x) => x.teamId === spec.defTeam && x.pos === man.pos && !x.ps && !spec.defPlayers.some((o) => o.id === x.id))) out.subs.push({ index: i + 11, text: `Rest ${shortName(man)}` });
+    }
+  }
+  return out;
 }
 
 /** Plays that need no film of their own: flags before the snap. */

@@ -1,3 +1,4 @@
+import { Impact, Momentum } from "../broadcast/Impact";
 import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
 import { bookFor } from "../nfl/books";
 import { TossCall } from "../broadcast/TossCall";
@@ -28,7 +29,9 @@ import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
 import { GodPanel } from "./GodPanel";
-import { usePad } from "../shell/input";
+import { moveFocus, usePad } from "../shell/input";
+import { PlayHud } from "../control/PlayHud";
+import { ControlSheets } from "../control/Controls";
 import { AimKick, type Breeze } from "./AimKick";
 import { SpecialPicker } from "./SpecialPicker";
 import { callOf, rankSpecial } from "../gmSpecial";
@@ -137,8 +140,25 @@ export function GameDay({ game, userSide, onDone }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [sheets, setSheets] = useState(false);
+  const pressing = useRef({ busy: false, picking: false, sheets: false });
   usePad((action) => {
-    if (action === "timeout") flow.current.callTimeout();
+    const k = flow.current, on = pressing.current;
+    // While a play is live the controller belongs to the men on the field.
+    if (k.hands || on.sheets) return;
+    if (action === "timeout") return k.callTimeout();
+    // The play sheet reads the controller itself.
+    if (on.picking) return;
+    if (action === "menu") return k.setPaused((p) => !p);
+    if (action === "select") {
+      // X skips whatever the broadcast is showing.
+      if (k.air.active && isSegment(k.air.active.payload)) return k.skipShow();
+      if (k.status === "between") return k.nextSnap();
+      if (on.busy) { const at = document.activeElement as HTMLElement | null; if (at?.closest(".gr-gameday")) at.click(); else moveFocus("down"); }
+      return;
+    }
+    if (action === "back") { if (k.replaying) k.backToLive(); else if (k.sim) k.resume(); return; }
+    if (on.busy && (action === "left" || action === "right" || action === "up" || action === "down")) moveFocus(action);
   }, () => undefined);
 
   const teams = useMemo<[typeof g.home, typeof g.away]>(() => [g.home, g.away], [g]);
@@ -149,23 +169,28 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const pregame = f.pregame;
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
   const deciding = f.flagAsk !== null && !replaying && !f.sim;
-  const quiet = !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
+  const quiet = !f.hands && !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
+  pressing.current = { busy: f.halftimeOpen || f.tossOpen || status === "final" || f.sim !== null || f.paused, picking: calling || deciding, sheets };
+  const you = f.hands ? [...f.hands.look.spec.offPlayers, ...f.hands.look.spec.defPlayers][f.hands.state.me] : null;
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
   const stripOpen = awake || f.paused || showKeys || showView || showSkip;
 
   return (
-    <div className="gr-gameday gd" data-status={status} data-net={theme.tv ?? theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} style={themeVars(theme)}>
+    <div className="gr-gameday gd" data-status={status} data-net={theme.tv ?? theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} data-hands={f.hands ? "" : undefined} style={themeVars(theme)}>
       <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
       <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
         <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>
           <PlayField {...f.field} />
         </div>
 
+        {f.hands && !f.sim && <PlayHud state={f.hands.state} name={you?.name ?? ""} num={you?.num ?? 0} pos={(you && g.players[you.id]?.pos) ?? ""} clock={f.hands.clock} hints={settings.hints} defense={f.hands.side === 1} onSheets={() => { f.setPaused(true); setSheets(true); }} />}
+        {sheets && <ControlSheets at={f.hands?.state.sheet} onClose={() => { setSheets(false); f.setPaused(false); }} />}
+
         <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
         {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 
-        {userSide !== null && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
+        {userSide !== null && !f.hands && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"
@@ -185,7 +210,9 @@ export function GameDay({ game, userSide, onDone }: Props) {
         <div className="gd-over">
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
           {f.flagUp && !replaying && !reviewing && !f.sim && <div className="gd-tag" data-kind="flag"><strong>Flag</strong><span>Flag on the play</span></div>}
-          {f.moved && (f.playing || replaying) && !reviewing && !f.sim && (
+          {f.struck && f.playing && !replaying && !reviewing && !f.sim && <Impact key={f.struck.key} hit={f.struck} vars={panelVars(colors[f.struck.side])} flash={settings.impact} />}
+          {f.momentum && quiet && !f.sim && !reviewing && <Momentum team={(f.momentum.side === 0 ? g.home : g.away).name} level={f.momentum.level} vars={panelVars(colors[f.momentum.side])} />}
+          {f.moved && !f.struck && (f.playing || replaying) && !reviewing && !f.sim && (
             <div key={f.moved.key} className="gd-move" style={panelVars(colors[f.moved.side])} aria-hidden="true"><b>{f.moved.num}</b><span><small>{f.moved.name}</small><strong>{f.moved.word}</strong></span></div>
           )}
           {quiet && !reviewing && (
@@ -420,6 +447,9 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
       </div>
       {showGod && <GodPanel key={`${f.g.plays.length}`} g={f.g} ready={f.godReady} onSet={f.godSet} onClose={() => openOnly(null)} />}
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
+        {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={[["coach", "Coach"], ["play", "Play (PS5 controller)"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
+        {f.coaching && settings.control === "play" && !f.pad && <p className="gd-pop-note">Connect a DualSense and press any button on it. Until then you coach.</p>}
+        {f.playable && <div className="gd-pop-row"><span>Button hints</span><Seg label="Button hints" value={settings.hints ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(v) => f.setSettings({ ...settings, hints: v === "on" })} /></div>}
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
         {f.solid ? (
           <>
@@ -444,6 +474,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         <div className="gd-pop-row"><span>Broadcast</span><Seg label="Broadcast" value={settings.level} options={[["full", "Full"], ["short", "Short"], ["off", "Off"]]} onChange={(level) => f.setSettings({ ...settings, level })} /></div>
         <p className="meta">{settings.level === "full" ? "Pregame, halftime, replays and cards between plays." : settings.level === "short" ? "Openings, breaks and the result, kept brief." : "Only the scorebug."}</p>
         {f.solid && <label className="gr-check"><input type="checkbox" checked={settings.stars} onChange={(e) => f.setSettings({ ...settings, stars: e.target.checked })} /> Show who has abilities</label>}
+        <label className="gr-check"><input type="checkbox" checked={settings.impact} onChange={(e) => f.setSettings({ ...settings, impact: e.target.checked })} /> Big hits: slow motion, camera shake and flash</label>
         <label className="gr-check"><input type="checkbox" checked={settings.tracking} onChange={(e) => f.setSettings({ ...settings, tracking: e.target.checked })} /> Field tracking on replays</label>
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
         {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}

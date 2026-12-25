@@ -86,7 +86,12 @@ export class Strides {
     const k = this.scales[i] ?? 1, list = this.falls[i][side > 0 ? 0 : 1], v = this.speed(i, t);
     let n = 0;
     while (n < list.length - 2 && list[n + 1].on <= t) n++;
-    const a = list[n], b = list[n + 1] ?? a;
+    return footOf(list[n], list[n + 1] ?? list[n], t, v, k);
+  }
+}
+/** Between one footfall and the next: on the spot, or on its way through. */
+export function footOf(a: Fall, b: Fall, t: number, v: number, k: number): Foot {
+  {
     const fast = smooth((v - 2) / 5);
     const lands = mix(-0.22, 0.06, fast), leaves = mix(0.55, 0.95, fast);
     /** The ankle, with the ball of the foot on the spot and the toe pointing down by `toe`. */

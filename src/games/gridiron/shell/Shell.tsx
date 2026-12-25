@@ -7,7 +7,7 @@ import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
-import { moveFocus, PAD_KEYS, usePad } from "./input";
+import { moveFocus, padKey, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
 import { parseRoute, playoffsSet, screenOffered, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, visibleSections, type Section } from "./nav";
 import { EventBand, EventScenery } from "./EventDress";
@@ -117,7 +117,8 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   }, [step, back, setNews]);
 
   usePad((a) => {
-    if (a === "timeout") return;
+    // The control sheets read the controller themselves, and a sheet over the menu keeps the tabs where they are.
+    if (a === "timeout" || document.querySelector(".cs") || ((a === "prev" || a === "next") && document.querySelector(".gx-over"))) return;
     else if (a === "prev") step(-1);
     else if (a === "next") step(1);
     else if (a === "news") setNews(true);
@@ -168,7 +169,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
           <NextUp c={c} busy={busy} onAdvance={advance} />
         </footer>
         <div className="gx-hints" role="note" aria-label="Keys on this screen">
-          {strip.map(([key, label]) => <span key={key + label}><kbd>{pad ? PAD_KEYS[key] ?? key : key}</kbd>{label}</span>)}
+          {strip.map(([key, label]) => <span key={key + label}><kbd>{pad ? padKey(key) : key}</kbd>{label}</span>)}
         </div>
         <Tabs section={section} onGo={goTab} phone badge={c.inbox.filter((m) => !m.read).length} />
       </HintCtx.Provider>
@@ -216,7 +217,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
   }, [section, visible.length]);
   return (
     <nav ref={root} data-n={visible.length} className={phone ? "gx-tabs is-phone" : "gx-tabs"} aria-label={phone ? "Sections, bottom bar" : "Sections"}>
-      {!phone && <kbd aria-hidden="true">{pad ? "LB" : "Q"}</kbd>}
+      {!phone && <kbd aria-hidden="true">{pad ? padKey("Q") : "Q"}</kbd>}
       <div className="gx-tabs-row">
         <span ref={slab} className="gx-tab-slab" aria-hidden="true" />
         {visible.map(([id, label]) => {
@@ -230,7 +231,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
           );
         })}
       </div>
-      {!phone && <kbd aria-hidden="true">{pad ? "RB" : "E"}</kbd>}
+      {!phone && <kbd aria-hidden="true">{pad ? padKey("E") : "E"}</kbd>}
     </nav>
   );
 }

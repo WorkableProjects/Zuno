@@ -9,10 +9,11 @@ import { YARD } from "../sim/physics/units";
 import { arm, PARENT, poseTurns, q3 } from "./ceremonyPlan";
 import { FIELD, rng } from "./look";
 
+import { GREET } from "./scenePlan";
 export type Act =
   | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
-  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown"
-  | "yell" | "grapple" | "restrain" | "argue" | "storm";
+  | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown" | "flex"
+  | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap";
 export type Crew = "ref" | "umpire" | "judge" | "medic" | "coach";
 export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
 
@@ -179,6 +180,16 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
     case "fold":
       set(arm(1, 1.3, 0.12, 2.2), arm(-1, 1.3, -0.02, 2.2));
       break;
+    case "flex": {
+      // Both arms up and bent, chest out, letting everybody have a look at him.
+      const u = Math.sin(t * 5.2 + seed * 4), lean = smooth(clamp(t * 1.6, 0, 1));
+      turns[P.pelvis] = q3(-0.06 * lean, 0, 0);
+      turns[P.chest] = q3(-0.16 * lean + u * 0.05, Math.sin(t * 1.7) * 0.22);
+      turns[P.head] = q3(-0.12 + u * 0.1, Math.sin(t * 1.7 + 0.6) * 0.3);
+      set(arm(1, 0.12 + u * 0.12, -1.25, 1.95 + u * 0.16), arm(-1, 0.12 + u * 0.12, -1.25, 1.95 + u * 0.16));
+      legs(0.22, 0.24, 0.22);
+      break;
+    }
     case "wide":
       // Both arms straight out from the shoulders.
       set(arm(1, 0.04, -0.12, 0.04), arm(-1, 0.04, -0.12, 0.04));
@@ -195,6 +206,16 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       set(arm(1, 0.04, -0.12, 0.04), arm(-1, 1.12, 0.12, 1.25));
       turns[P.head] = q3(0, 0.5);
       break;
+    case "tap": {
+      // A hand on every helmet that comes past, and a word for each of them.
+      const beat = GREET.beat, u = ((t + beat * 0.5) % beat) / beat - 0.5, hit = Math.exp(-((u / 0.13) ** 2)), n = Math.floor((t + beat * 0.5) / beat);
+      turns[P.pelvis] = q3(0.05 + hit * 0.05);
+      turns[P.chest] = q3(0.05 + hit * 0.08, 0.16 - hit * 0.3);
+      turns[P.head] = q3(-0.03 + 0.1 * Math.sin(t * 7), Math.sin(n * 2.1) * 0.12);
+      // Now and then with both hands, one on each side of the helmet.
+      set(n % 3 === 1 ? arm(1, 1.22, -2.1 + hit * 0.34, 0.42 - hit * 0.2) : arm(1, 1.2, -0.45, 1.5), arm(-1, 1.22, -2.2 + hit * 0.4, 0.5 - hit * 0.3));
+      break;
+    }
     // ----- tempers
     case "yell": {
       // Chin out, leaning in, one finger going at the other man and the other arm thrown wide every few words.
@@ -268,7 +289,7 @@ export class Body {
   private turns: Quat[] = acting("stand", 0, 0);
   private high = 1;
   private phase: number;
-  private clock = 0;
+  clock = 0;
   lift = 0;
 
   constructor(readonly key: string, readonly side: 0 | 1, readonly k: number, readonly crew?: Crew) {

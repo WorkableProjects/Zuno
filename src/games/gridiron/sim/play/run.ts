@@ -32,11 +32,13 @@ export function runPlay(J: JoltModule, inp: PlayInput, tail = 1.6): Played {
 
 /** Film shot for a team going the other way: the whole field turned half a circle. */
 export function turnLog(log: PlayLog): PlayLog {
-  const size = frameSize(log.players.length);
-  const d = log.data;
+  turnFrames(log.data, frameSize(log.players.length), log.frames);
+  return log;
+}
+export function turnFrames(d: Float32Array, size: number, frames: number) {
   const L = 120 * YARD;
   const W = (160 / 3) * YARD;
-  for (let f = 0; f < log.frames; f++) for (let o = f * size; o < (f + 1) * size; o += PART_FLOATS) {
+  for (let f = 0; f < frames; f++) for (let o = f * size; o < (f + 1) * size; o += PART_FLOATS) {
     d[o] = L - d[o];
     d[o + 2] = W - d[o + 2];
     // Half a turn about the vertical, applied after the body's own rotation.
@@ -49,5 +51,4 @@ export function turnLog(log: PlayLog): PlayLog {
     d[o + 5] = -x;
     d[o + 6] = -y;
   }
-  return log;
 }

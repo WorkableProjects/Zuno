@@ -15,6 +15,11 @@ export type BlowKind = "hit" | "big" | "pancake";
 export interface Blow { id: number; /** Kilonewtons at the worst moment. */ force: number; kind: BlowKind; by?: number }
 /** From here a hit is one people talk about. */
 export const HEAVY = 6.5;
+/** From here a man does not know where he is for a few plays. */
+export const DAZING = 9.4;
+const DAZE = 5;
+/** 0 to 1: how much of a hit is still in him. */
+export const dazedOf = (g: Pick<GameState, "dazed">, id: number): number => (g.dazed?.[id] ?? 0) / DAZE;
 
 const LIMIT: Partial<Record<Pos, number>> = { RB: 38, FB: 44, DE: 40, DT: 38, WR: 40, TE: 42, OLB: 44, MLB: 50, CB: 48, FS: 52, SS: 50, OT: 62, OG: 62, C: 68, QB: 200, K: 200, P: 200, LS: 200 };
 export const bodyOf = (g: Pick<GameState, "body">, id: number): number => g.body?.[id] ?? 0;
@@ -67,6 +72,8 @@ export function afterSnap(g: GameState, rec: PlayRecord, blows: Blow[]): void {
   if (!g.rules.fatigue) return;
   const body = (g.body ??= {}), on = new Set([...rec.spec.offPlayers, ...rec.spec.defPlayers].map((p) => p.id));
   rec.blows = blows.filter((b) => b.kind !== "hit").sort((a, b) => b.force - a.force).slice(0, 3);
+  if (g.dazed) for (const id of Object.keys(g.dazed).map(Number)) if (--g.dazed[id] <= 0) delete g.dazed[id];
+  for (const b of blows) if (b.kind === "big" && b.force >= DAZING) (g.dazed ??= {})[b.id] = DAZE;
   for (const b of blows) { const p = g.players[b.id]; if (p) body[b.id] = Math.min(100, (body[b.id] ?? 0) + cost(p, b.force)); }
   for (const id of g.rest ?? []) { if (body[id]) body[id] = Math.max(start(g.players[id]), body[id] - 0.45); g.fatigue[id] = Math.max(0, (g.fatigue[id] ?? 0) - 2.2); }
   rotate(g, on);

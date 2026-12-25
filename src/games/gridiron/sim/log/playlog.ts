@@ -14,6 +14,7 @@ export interface PlayLogPlayer {
 export type MoveName =
   | "juke" | "spin" | "stiffarm" | "hurdle" | "truck" | "hesitate" | "dive" | "reach" | "slide" | "stepout"
   | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "slip" | "gangtackle" | "helmetoff" | "tushpush" | "vault" | "leap" | "pylon" | "coverup" | "lateral" | "batdown" | "jumproute" | "fallon" | "scoop" | "giveup" | "laststand" | "swim" | "rip" | "rushspin"
+  | "club" | "longarm" | "blowup" | "impactblock" | "footfire" | "justgo" | "changeup" | "hopstep" | "showboat" | "possession" | "rac" | "cutstick" | "wrap" | "playmaker"
   | "onehand" | "jumpcut" | "pancakeblock" | "cutblock" | "bull" | "punchout" | "sidearm" | "jumpthrow" | "divethrow" | "pumpfake" | "scramble" | "extend" | "keep" | "give";
 /** The ways a pass can leave a hand. */
 export type ThrowHow = "pocket" | "pressure" | "run" | "sidearm" | "jump" | "dive";

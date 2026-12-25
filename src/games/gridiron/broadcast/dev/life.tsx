@@ -52,7 +52,7 @@ export async function life(root: Root, q: URLSearchParams, c: Career) {
       return { key: `${n}`, ...(q.has("huddled") ? { huddled: true } : {}), offense: after.off, men: men.map((p) => ({ ...bodyOfMan(p) })) };
     }, [ended, n]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
-      <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended, covered: 100, minutes: 20, alive: true, scene, unit, intro: !!unit && introOn, hurry: q.has("hurry") }}
+      <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended && !q.has("free"), covered: 100, minutes: 20, alive: true, scene, unit, intro: !!unit && introOn, hurry: q.has("hurry") }}
         onLost={() => console.error("lost")} script={it.s.script} teams={{ left: home, right: away }} offColors={home.colors} defColors={away.colors} losX={50} firstX={60} speed={1} paused={false} mode="broadcast" overlays={{ routes: true, coverage: false, blocks: false, names: false }} onEnd={() => end(true)} label="" /></div></div></div></div>
     );
   }

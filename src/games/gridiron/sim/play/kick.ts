@@ -19,29 +19,29 @@ const SWINGS = { punt: 0.56, place: 0.6 };
 const MEETS = { punt: 0.69, place: STRIKE + 0.13 };
 
 export class Kick extends Football {
-  private kind: KickKind;
-  private kicked = -1;
-  private from: V3;
-  private spotX: number;
-  private land: V3 | null = null;
-  private landT = 0;
-  private touchedBy = -1;
+  protected kind: KickKind;
+  protected kicked = -1;
+  protected from: V3;
+  protected spotX: number;
+  protected land: V3 | null = null;
+  protected landT = 0;
+  protected touchedBy = -1;
   /** Who fields it. With two men back, whoever is nearer to where it comes down. */
-  private returnMan = 11;
-  private sp: KickPlans;
-  private backs: number[];
+  protected returnMan = 11;
+  protected sp: KickPlans;
+  protected backs: number[];
   /** Men who have reached their place in the return, and whether the reverse (or its fake) has happened. */
-  private placedMen = new Set<number>();
-  private swapped = false;
-  private fielded = -1;
-  private grounded = -1;
-  private passedBar = false;
+  protected placedMen = new Set<number>();
+  protected swapped = false;
+  protected fielded = -1;
+  protected grounded = -1;
+  protected passedBar = false;
   /** When his leg started back, and when a punter let go of the ball. */
-  private swingAt = -1;
+  protected swingAt = -1;
   /** A knuckling kick moves late, and hands miss it. */
-  private flutter = false;
-  private dropAt = -1;
-  private dropFrom: V3 = [0, 0, 0];
+  protected flutter = false;
+  protected dropAt = -1;
+  protected dropFrom: V3 = [0, 0, 0];
 
   constructor(J: JoltModule, inp: PlayInput) {
     super(J, inp);
@@ -97,7 +97,7 @@ export class Kick extends Football {
   }
 
   /** The points drawn for a man covering a kick, before he goes to the ball. */
-  private down(i: number, me: PlayerBody): Intent | null {
+  protected down(i: number, me: PlayerBody): Intent | null {
     const job = this.sp.kick.players[i].job;
     return job.do === "cover" && job.pts?.length ? this.follow(i, this.road(job.pts), me.topSpeed, 0.7) : null;
   }
@@ -108,13 +108,13 @@ export class Kick extends Football {
     return add(me.com, scale(flat(me.comVel), t));
   }
   /** Where a spot drawn against the waiting returner is now that the ball has picked the real place. */
-  private onReturn(p: Pt, home: Pt = this.sp.ret.players[this.backs[0] - 11].at): V3 {
+  protected onReturn(p: Pt, home: Pt = this.sp.ret.players[this.backs[0] - 11].at): V3 {
     const at = this.fielded >= 0 ? this.caughtAt : (this.land ?? this.players[this.returnMan].com);
     return [clamp(at[0] + (p.y - home.y) * YARD, 6 * YARD, 114 * YARD), 0, clamp(at[2] + (p.x - home.x) * YARD, 1.5, FIELD_W - 1.5)];
   }
-  private caughtAt: V3 = [0, 0, 0];
+  protected caughtAt: V3 = [0, 0, 0];
 
-  private holder(me: PlayerBody): Intent {
+  protected holder(me: PlayerBody): Intent {
     const spot = this.from;
     const it: Intent = { vel: [0, 0], face: atan2(1, 0), crouch: 1, arms: "ready" };
     if (this.carrier === 10 && this.kicked < 0) {
@@ -129,7 +129,7 @@ export class Kick extends Football {
     return it;
   }
 
-  private kicker(me: PlayerBody): Intent {
+  protected kicker(me: PlayerBody): Intent {
     const t = this.since;
     const SWING = SWINGS[this.kind === "punt" ? "punt" : "place"];
     if (this.swingAt >= 0) {
@@ -167,7 +167,7 @@ export class Kick extends Football {
   }
 
   /** A kick for the corner is aimed at a spot like any drawn one: the pylon when his leg reaches it, or else deep and tight to the sideline. */
-  private cornered(aim: { kind: string; way: number }): Drawn | null {
+  protected cornered(aim: { kind: string; way: number }): Drawn | null {
     if (aim.kind !== "corner" || !aim.way) return null;
     if (this.kind === "kickoff") return { to: { x: aim.way * 19.5, y: 59 }, loft: 46, curve: 0, spin: "back", run: 0 };
     if (this.kind !== "punt") return null;
@@ -176,11 +176,11 @@ export class Kick extends Football {
   }
 
   /** A dropped ball on its way from his hands to his foot. */
-  private dropped(me: PlayerBody, u: number): V3 {
+  protected dropped(me: PlayerBody, u: number): V3 {
     return lerp3(add(this.dropFrom, [(me.com[0] - this.dropFrom[0] + 0.3) * u, 0, 0]), [me.com[0] + 0.45, 0.42, me.com[2] + 0.12], u * u);
   }
   /** The kick itself: leg speed from power, direction and contact from accuracy. */
-  private strike(me: PlayerBody) {
+  protected strike(me: PlayerBody) {
     const pow = this.q(0, "kpw");
     const acc = this.q(0, "kac");
     const w = this.inp.weather;
@@ -281,7 +281,7 @@ export class Kick extends Football {
     this.see();
   }
   /** Where it will come down, refreshed as it flies. */
-  private see() {
+  protected see() {
     forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, 6, (t, p) => {
       this.land = p;
       this.landT = t;
@@ -301,7 +301,7 @@ export class Kick extends Football {
   }
 
   /** Get to where the ball is going, in lanes, then break down on the returner. */
-  private cover(i: number, me: PlayerBody): Intent {
+  protected cover(i: number, me: PlayerBody): Intent {
     if (this.free && this.kind === "kickoff" && this.grounded < 0 && this.carrier < 0) return { vel: [0, 0], face: atan2(1, 0), arms: "ready", crouch: 0.4 };
     if (this.ball.mode === "loose") {
       const live = this.free || this.touchedBy >= 11;
@@ -400,7 +400,7 @@ export class Kick extends Football {
   }
 
   /** Along the drawn return until somebody is on him; then his own eyes take over. */
-  private running(i: number, me: PlayerBody): Intent {
+  protected running(i: number, me: PlayerBody): Intent {
     const job = this.sp.ret.players[i - 11].job;
     const swap = this.sp.ret.swap;
     if (swap && !this.swapped && i === this.returnMan && this.fielded >= 0) this.exchangeOnReturn(i, me, 11 + swap.to, swap.kind);
@@ -413,7 +413,7 @@ export class Kick extends Football {
     return this.carry(i, me);
   }
   /** The man the returner is about to meet, or throw to. */
-  private partner(i: number, me: PlayerBody, c: number): Intent | null {
+  protected partner(i: number, me: PlayerBody, c: number): Intent | null {
     const swap = this.sp.ret.swap;
     if (!swap || this.swapped || 11 + swap.to !== i || c !== this.returnMan || this.t - this.fielded > 3.2) return null;
     const him = this.players[c];
@@ -426,7 +426,7 @@ export class Kick extends Football {
     const soon = clamp(xz(him.com, me.com) / 8, 0.05, 0.6);
     return this.toward(me, add(add(him.com, scale(flat(him.comVel), soon)), [0.5, 0, 0]), me.topSpeed * 0.8, { arms: "ready" });
   }
-  private exchangeOnReturn(i: number, me: PlayerBody, to: number, kind: "reverse" | "fake" | "lateral") {
+  protected exchangeOnReturn(i: number, me: PlayerBody, to: number, kind: "reverse" | "fake" | "lateral") {
     const mate = this.players[to];
     const held = this.t - this.fielded;
     // Not worth it with somebody already on him.
@@ -462,7 +462,7 @@ export class Kick extends Football {
     this.leg[to] = 1;
   }
   /** Get to his place in the return first, hitting anyone who crosses his face, then go with the runner. */
-  private lead(i: number, me: PlayerBody, c: number): Intent {
+  protected lead(i: number, me: PlayerBody, c: number): Intent {
     const job = this.sp.ret.players[i - 11].job;
     if (job.do === "wall" && !this.placedMen.has(i) && this.fielded >= 0 && this.t - this.fielded < 1.8 && !this.latchOf(i)) {
       const to = this.onReturn(job.at);
@@ -474,7 +474,7 @@ export class Kick extends Football {
   }
 
   /** A ball on the ground he can get to first, with room to do something with it. Near his own goal line he lets it go. */
-  private playable(me: PlayerBody): boolean {
+  protected playable(me: PlayerBody): boolean {
     const b = this.ball.pos, y = this.yards(b);
     if (this.free) return y < 100;
     const cover = this.nearest(b, 0, 11);
@@ -484,7 +484,7 @@ export class Kick extends Football {
   }
   private get chasing() { return this.grounded >= 0 && this.t - this.grounded > 0.3; }
 
-  private settle(me: PlayerBody): Intent {
+  protected settle(me: PlayerBody): Intent {
     if (!this.land) return { vel: [0, 0], face: atan2(-1, 0) };
     const left = this.landT - 0;
     const deep = this.yards(this.land);
@@ -544,14 +544,14 @@ export class Kick extends Football {
   }
 
   /** The return begins here, and everything drawn for it moves to this spot. */
-  private fieldedBy(p: PlayerBody) {
+  protected fieldedBy(p: PlayerBody) {
     this.fielded = this.t;
     this.caughtAt = p.com;
     this.leg[p.id] = 0;
   }
 
   /** Up and through, or not. */
-  private judge(p: V3) {
+  protected judge(p: V3) {
     const k = this.facts.kick!;
     const v = this.w.vel(this.ball.body);
     if (!this.passedBar && p[0] >= END) {

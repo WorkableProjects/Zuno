@@ -12,7 +12,7 @@ import { figureMaterials, Figures, GEAR } from "./sidelineBody";
 import type { Weather } from "./weather";
 
 export type Role = "line" | "talk" | "bench" | "rest" | "warm" | "kicker" | "unit" | "head" | "coord" | "poscoach" | "trainer" | "ballboy" | "official" | "chain" | "photo";
-export type Kind = "td" | "big" | "turnover" | "good" | "nogood" | "injury" | "badcall";
+export type Kind = "td" | "big" | "turnover" | "good" | "nogood" | "injury" | "badcall" | "gain" | "stop";
 /** Something that happened, and which side it was good for (0 home, 1 away). For an injury or a bad call: the side it happened to. */
 export interface News {
   kind: Kind;
@@ -136,7 +136,9 @@ const hash = (a: number, b: number) => {
 };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const turnTo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const HOLD: Record<Kind, number> = { td: 9, big: 4, turnover: 6, good: 4, nogood: 4, injury: 10, badcall: 6 };
+const HOLD: Record<Kind, number> = { td: 9, big: 4, turnover: 6, good: 4, nogood: 4, injury: 10, badcall: 6, gain: 3.4, stop: 3.4 };
+/** How the head coach and his coordinators take an ordinary play. Everybody else goes on with what they were doing. */
+interface Heart { glad: boolean; since: number; until: number; way: number }
 
 export class Sidelines {
   readonly group = new THREE.Group();
@@ -264,8 +266,15 @@ export class Sidelines {
     this.cold = w.sky === "snow" || this.wet || w.snow > 0;
     this.heaters.visible = w.sky === "snow" || w.snow > 0 || this.wet;
   }
+  private hearts: [Heart | null, Heart | null] = [null, null];
   react({ kind, side }: News) {
     const toward = this.at.x;
+    if (kind === "gain" || kind === "stop") {
+      // A good play for one of them is a bad one for the other.
+      for (const s of [0, 1] as const) this.hearts[s] = { glad: s === side, since: this.t, until: this.t + HOLD[kind], way: Math.floor(this.t * 7 + s) % 3 };
+      return;
+    }
+    this.hearts = [null, null];
     const put = (s: 0 | 1, mood: Mood, big: number) => (this.moods[s] = { mood, big, since: this.t, until: this.t + HOLD[kind], toward });
     const other = side ? 0 : 1;
     if (kind === "injury") {
@@ -593,8 +602,33 @@ export class Sidelines {
         x = clamp(bx + Math.sin(t * 0.23) * 4.5, 35 * YARD, 85 * YARD);
         left(0.35, 0.05, 1.45);
         w[J.headPitch] = pick(3, 3) === 0 ? 0.4 : 0;
-        const doing = pick(4, 5);
-        if (doing === 0) right(1, -0.35, 1.9);
+        const heart = side === null || this.t > (this.hearts[side]?.until ?? -1) ? null : this.hearts[side]!, doing = pick(4, 5);
+        if (heart) {
+          const u = this.t - heart.since;
+          w[J.headPitch] = 0;
+          if (heart.glad) {
+            // A pump of the fist, a clap, or a word and a pointed finger for the man who made it.
+            if (heart.way === 0) { const k = Math.max(0, Math.sin(Math.min(u, 1.5) * 8.4)); right(1.1 + k * 0.7, 0.05, 1.9 - k * 0.5); w[J.kneeL] = w[J.kneeR] = 0.2 * k; w[J.twist] = 0.3 * k; }
+            else if (heart.way === 1) clap();
+            else { right(1.55, 0.1, 0.1 + 0.3 * Math.max(0, wave(9))); w[J.headPitch] = 0.12 * Math.max(0, wave(5)); }
+          } else if (heart.way === 0) {
+            // Both arms thrown out: what was that?
+            const k = clamp(u * 4, 0, 1) * (u < 2.2 ? 1 : 0.3);
+            arms(0.5 * k, 1.15 * k, 0.6);
+            w[J.headYaw] = wave(2.6) * 0.5 * k;
+          } else if (heart.way === 1) {
+            // The sheet comes down hard against his leg, and he turns away.
+            const k = u < 0.5 ? u * 2 : Math.max(0, 1 - (u - 0.5) * 7);
+            right(2.4 * k, 0.1, 0.9);
+            w[J.lean] = u > 0.55 ? 0.2 : 0;
+            if (u > 1) { face = 1.9; hips(); w[J.headPitch] = 0.35; }
+          } else {
+            // Down with his hands on his knees, looking at the grass.
+            w[J.lean] = 0.75; w[J.kneeL] = w[J.kneeR] = 0.45; w[J.legL] = w[J.legR] = 0.22; w[J.drop] = 0.06;
+            arms(0.95, 0.12, 0.25);
+            w[J.headPitch] = 0.3 + 0.12 * wave(3);
+          }
+        } else if (doing === 0) right(1, -0.35, 1.9);
         else if (doing === 1) right(1.5 + wave(5) * 0.2, 0.35, 0.4);
         else if (doing === 2) (left(0.9, -0.25, 1.9), right(0.6, -0.1, 1.6));
         break;
@@ -701,6 +735,24 @@ export class Sidelines {
         if (p.role === "head" || p.role === "coord") {
           w[J.jump] *= 0.3;
           right(2.5, 0.2, 1.2 + wave(10) * 0.7);
+          if (p.role === "head" && big >= 0.8) {
+            if (since < 1.6) { arms(2.9, 0.35, 0.15); w[J.jump] = hop * 0.2; }
+            else if (since < 3.2) {
+              // Straight to his coordinator, and arms round him.
+              x = p.hx + (p.side ? 2 : -2) * 1.4;
+              speed = 3.4;
+              if (since > 2.4) { arms(1.25, -0.2, 0.9); w[J.lean] = 0.14; }
+            } else {
+              // Then down the line of them, a hand on every helmet.
+              gear &= ~GEAR.sheet;
+              x = clamp(p.hx + (p.side ? -1 : 1) * (since - 3.2) * 1.5, 34 * YARD, 86 * YARD);
+              d = 1.35;
+              speed = 1.7;
+              face = Math.PI;
+              right(1.95 + 0.4 * Math.max(0, wave(7.4)), 0.05, 0.35);
+              left(0.3, 0.05, 1.3);
+            }
+          }
         }
       } else if (mood.mood === "sad") {
         const way = Math.floor(p.seed * 13) % 4;
@@ -715,6 +767,23 @@ export class Sidelines {
         } else arms(seated ? 1.3 : 0, 0.08, seated ? 1.9 : 0.1);
         w[J.headYaw] = wave(2.3) * 0.3;
         d = seated ? d : p.hd + 0.4;
+        if (p.role === "head" && big >= 0.8) {
+          w[J.headPitch] = w[J.lean] = 0;
+          if (since < 1.1) arms(2.5, 0.75, 2.3);
+          else if (since < 2) {
+            // Off comes the headset, and down it goes.
+            gear &= ~GEAR.set;
+            const k = clamp((since - 1.1) / 0.45, 0, 1);
+            right(2.7 * (1 - k) + 0.3 * k, 0.15, 0.5);
+            w[J.lean] = 0.4 * k;
+          } else {
+            gear &= ~GEAR.set;
+            x = p.hx + wave(0.9) * 2.2;
+            speed = 2;
+            if (wave(0.45) > 0) hips(); else right(1.4 + wave(8) * 0.3, 0.3, 0.3);
+            w[J.headYaw] = wave(1.4) * 0.6;
+          }
+        }
       } else if (mood.mood === "mad") {
         if (seated && p.seed > 0.4) {
           w.fill(0);

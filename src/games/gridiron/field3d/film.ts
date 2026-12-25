@@ -5,8 +5,9 @@ import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
 import { P, PART_COUNT } from "../sim/physics/body";
 import { flap } from "./suit";
 import { YARD } from "../sim/physics/units";
-import type { PlayPlan, Pt } from "../sim/plan/types";
-import { bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track, ballAt } from "./cameras";
+import type { DefPlan, PlayPlan, Pt } from "../sim/plan/types";
+import { Floats, type Float } from "./floats";
+import { liveTrack, returnShot, bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track, ballAt } from "./cameras";
 import ballUrl from "./models/american-football.glb?url";
 import playerUrl from "./models/gridiron-player.glb?url";
 import type { Wear } from "../gmGear";
@@ -39,8 +40,36 @@ export interface Film {
   sides: [0 | 1, 0 | 1];
   /** Last names for the tracking tags, in the order of the log. */
   names?: string[];
+  /** Still being made: the log grows while it is shown, and `hear` hands over what the hands need to see. */
+  live?: LiveFilm;
+  /** Shown as it ended: he has just played it himself. */
+  watched?: boolean;
   /** A kick, or a fake one: another unit altogether. */
   kick?: boolean;
+}
+/** What a play somebody is in brings along with its film. */
+export interface LiveFilm {
+  /** When the ball is about to leave the passer's hand, or -1. */
+  leaves: number;
+  /** Everybody is in his place: the play may begin. */
+  ready: () => void;
+  over: boolean;
+  /** He does not want to watch them walk to the line. */
+  rush: boolean;
+  /** The plan as it stands, and a number that changes with it. */
+  plan: PlayPlan | null;
+  changed: number;
+  /** Drawn instead when he is on defense: his own side only. */
+  def: DefPlan | null;
+  /** Asked for by the hands: the plays drawn on the grass, and how the camera stands. */
+  art: boolean;
+  zoom: number;
+  vision: boolean;
+  /** Whose controls these are right now, and the signs over and under the men. */
+  me: number;
+  floats: Float[];
+  /** The camera looks the other way: he is bringing a kick back. */
+  back: boolean;
 }
 export type FilmCamera = "behind" | "sideline" | "all22" | "orbit" | "replay" | "kickoff" | "show";
 export interface CameraState {
@@ -89,7 +118,7 @@ export class FilmPlayer {
     this.life = new Between(stage, model);
     this.ball.visible = false;
     stage.cullers.add(this.cull);
-    stage.add(this.ball, this.lines.group, this.abilities.group, this.tracks.group);
+    stage.add(this.floats.group, this.ball, this.lines.group, this.abilities.group, this.tracks.group);
   }
 
   /** `alive`: the men of the last play are still out there, and run to their places for this one. Returns the seconds that takes. */
@@ -99,7 +128,11 @@ export class FilmPlayer {
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     const place = (p: Pt): [number, number] => (film.dir > 0 ? [(x0 + p.y) * YARD, (film.ballY + p.x) * YARD] : [(x0 - p.y) * YARD, (160 / 3 - film.ballY - p.x) * YARD]);
     const start = place({ x: 0, y: 0 });
-    this.track = trackOf(film.log, film.dir, start);
+    const { live } = film;
+    this.place = place;
+    this.growing = live ? liveTrack(film.log, live.back ? (film.dir > 0 ? -1 : 1) : film.dir, start) : null;
+    this.track = this.growing ?? trackOf(film.log, film.dir, start);
+    this.drawn = live?.def ? -1 : live?.changed ?? 0;
     this.angle = null;
     this.near = this.chase = null;
     this.length = (film.log.frames - 1) / film.log.hz;
@@ -116,13 +149,52 @@ export class FilmPlayer {
     this.hats = film.log.events.flatMap((e) => (e.kind === "move" && e.move === "helmetoff" && e.who !== undefined ? [{ t: e.t + 0.03, who: e.who }] : []));
     for (const v of this.views) v.helmet(null, this.v);
     this.ball.visible = true;
-    this.lines.set(routes ? film.plan : null, place);
+    this.lines.set(live ? live.plan : routes ? film.plan : null, place, !!live);
+    this.floats.group.visible = !!live;
+    this.wide = 0;
+    this.man = null;
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
-    this.styles = new Styles(film.log, film.key, this.sizes, film.people?.[0]?.passer ? { left: film.people[0].gear.throws === "left", motion: film.people[0].motion } : null, film.people?.map((w) => w?.gait));
+    this.styles = new Styles(film.log, film.key, this.sizes, film.people?.[0]?.passer ? { left: film.people[0].gear.throws === "left", motion: film.people[0].motion } : null, film.people?.map((w) => w?.gait), !!live);
+    if (live) this.styles.grow(-1);
     const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes, !!film.kick, this.opening()) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);
     return wait;
+  }
+  readonly floats = new Floats();
+  /** How far back the camera has gone to show the play, 0 to 1. */
+  private wide = 0;
+  /** Where the man bringing a kick back is, followed on a spring: the camera does not jump when it is another man. */
+  private man: { x: number; z: number } | null = null;
+  /** The camera of somebody who is playing. Holding the play art up takes it back; letting go brings it in again. */
+  hands(aspect: number, bottom: number, dt: number): Shot | null {
+    const { film, track } = this, live = film?.live;
+    if (!film || !live || !track) return null;
+    this.wide += ((live.art ? 1 : 0) - this.wide) * (1 - Math.exp(-dt * 9));
+    const kick = !!film.kick && /^(Punt|Kickoff)$/.test(film.plan?.formation ?? "");
+    let shot: Shot;
+    if (live.vision && this.t < film.snap) shot = shotAt("all22", track, this.t, { aspect, bottom });
+    else if (live.back && kick) {
+      const at = this.where(live.me) ?? { x: track.start[0], z: track.start[1] }, k = 1 - Math.exp(-dt * 7);
+      this.man = this.man ? { x: this.man.x + (at.x - this.man.x) * k, z: this.man.z + (at.z - this.man.z) * k } : at;
+      shot = returnShot(this.man, track.dir, track, this.t, aspect, bottom);
+    } else if (kick) shot = shotAt("kickoff", track, this.t, { aspect, bottom });
+    else shot = shotAt("behind", track, this.t, { aspect, bottom, hands: this.wide, zoom: live.zoom });
+    this.floats.set(live.floats);
+    this.floats.update(this.where, track.dir, shot.fov);
+    return shot;
+  }
+  private growing: ReturnType<typeof liveTrack> | null = null;
+  private place: (p: Pt) => [number, number] = () => [0, 0];
+  private drawn = 0;
+  /** Takes in what has been filmed since the last picture. */
+  grow() {
+    const { film } = this, live = film?.live;
+    if (!film || !live) return;
+    this.length = (film.log.frames - 1) / film.log.hz;
+    this.growing?.grow();
+    this.styles?.grow(live.leaves);
+    if (live.changed !== this.drawn) { this.drawn = live.changed; if (live.def) this.lines.defense(live.def, this.place, (n) => this.where(n)); else this.lines.set(live.plan, this.place, true); }
   }
   /** Everybody as the film first shows him, his own stance and all: what they settle into, so that nothing jumps when it starts. */
   private opening(): Float32Array {
@@ -163,7 +235,8 @@ export class FilmPlayer {
   between(dt: number, spot: Parameters<Between["update"]>[1], offense: 0 | 1, hurry = false) {
     this.life.update(dt, spot, offense, this.ball, hurry);
     // Marks and routes belong to the first frame of the film they are lining up for.
-    if (this.film) this.lines.fade(this.life.arriving ? 1 : 0);
+    if (this.film) this.lines.fade(this.life.arriving && !this.film.live ? 1 : 0);
+    if (!this.life.arriving) this.floats.group.visible = false;
     this.abilities.group.visible = false;
   }
   /** The officials, while the play runs. */
@@ -184,6 +257,7 @@ export class FilmPlayer {
     this.ball.visible = on && this.film !== null;
     if (!on) this.life.stop(), this.life.hide();
     this.lines.group.visible = on;
+    this.floats.group.visible = on && !!this.film?.live;
     if (!on) this.tracks.group.visible = false;
     this.abilities.group.visible = on && this.stars;
   }
@@ -223,7 +297,7 @@ export class FilmPlayer {
     const off = along ? null : this.styles!.drift(t);
     if (off) this.ball.position.add(this.v.set(off[0], off[1], off[2]));
     this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, film.dir, performance.now() / 1000);
-    this.lines.fade(t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
+    this.lines.fade(film.live ? (t < film.snap ? this.wide : 0) : t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }
   /** Field tracking over a replay. Built the first time it is wanted: most plays are never seen again. */
   tracking(on: boolean, fov = 40) {
@@ -304,6 +378,8 @@ export class FilmPlayer {
     this.life.dispose();
     this.stage.remove(this.tracks.group);
     this.tracks.dispose();
+    this.stage.remove(this.floats.group);
+    this.floats.dispose();
     for (const v of this.pool.values()) this.stage.remove(v.group);
     this.stage.remove(this.abilities.group);
     this.abilities.dispose();

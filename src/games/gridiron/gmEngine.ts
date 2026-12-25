@@ -3,6 +3,7 @@
  * in the game, so the same seed and the same calls give the same game. Every snap is resolved into a PlaySpec,
  * which gmPlayScript turns into the 22-player animation.
  */
+import { carried, swing } from "./gmMomentum";
 import { crewFor, DEAD_BALL, type Foul } from "./sim/rules/fouls";
 import { afterSnap, bodyOf, breather, guessed, start } from "./gmBody";
 import { OFF_CATALOG } from "./gmPlayCatalog";
@@ -178,6 +179,10 @@ export interface GameState {
   fatigue: Record<number, number>;
   /** What the hits have done to each man today, 0 to 100: see gmBody. */
   body?: Record<number, number>;
+  /** Plays until a man who was hit very hard is himself again. */
+  dazed?: Record<number, number>;
+  /** -100 to 100: which way the game is leaning. Up is the home side. See gmMomentum. */
+  momentum?: number;
   /** Off the field for a breather, by the staff; told to sit, or to stay in, by the coach. `shift` counts the changes. */
   rest?: number[];
   sit?: number[];
@@ -393,7 +398,8 @@ const SPIKE_RUSH = 5;
  * time runs out on it.
  */
 export function tilt(g: GameState, side: 0 | 1): number {
-  if (g.fate === undefined || side !== g.fate) return 1;
+  const roll = carried(g.momentum, side);
+  if (g.fate === undefined || side !== g.fate) return roll;
   const q = g.rules.quarterMinutes * 60, gone = Math.min(1, ((Math.min(4, g.quarter) - 1) * q + Math.max(0, q - g.clock)) / (4 * q)), lead = g.score[side] - g.score[side === 0 ? 1 : 0];
   const short = Math.min(28, Math.max(0, 3 + 5 * gone - lead));
   return lead > 17 ? 1 : 1.04 + (short / 28) * (0.9 + 3.6 * gone * gone) + (g.quarter > 4 ? 0.5 : 0) + 0.25 * (g.again ?? 0);
@@ -1432,6 +1438,7 @@ function record(g: GameState, spec: PlaySpec, text: string, snap: { down: number
   };
   if (rec.big) spec.label = scoring ? "Score" : turnover ? "Turnover" : spec.outcome.kind === "sack" ? "Sack" : "Big play";
   g.plays.push(rec);
+  g.momentum = swing(g.momentum ?? 0, rec, snap.quarter);
   if (g.ot?.college && !g.review) collegeTurn(g, snap.clock);
   if (g.clock <= 0 && g.phase === "play" && !g.review) endOfPeriod(g);
   rec.after = {

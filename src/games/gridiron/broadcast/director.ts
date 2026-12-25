@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { CRUSHING, impactWord } from "../sim/log/impacts";
 import { ritualOf } from "../nfl/rituals";
 import { BOWL, speak } from "../gmWords";
 import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
@@ -26,7 +27,7 @@ import type { Level } from "./settings";
 import { ordinal, plural, spotText } from "./situation";
 import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
 import {
-  bestPlays, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, thirdDown, wpBefore,
+  bestPlays, greatest, currentDrive, howText, leaderIn, lineOf, other, passCalls, performers, playerRef, pointsOffTurnovers, quarterYards, redZone, SIDES, thirdDown, wpBefore,
   type DriveNow, type PlayerRef, type Rate, type View,
 } from "./view";
 
@@ -99,7 +100,7 @@ export type Segment =
   /** Every drive after that: they walk on over a word about the game, or about the rest of the league. */
   | (Base & { kind: "walkon"; lane: "unit"; side: 0 | 1; topic: string; title: string; note: string; facts: Array<{ value: string; label: string }> })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
-  | (Base & { kind: "replay"; lane: "replay"; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
+  | (Base & { kind: "replay"; lane: "replay"; /** One of a countdown: the rest of it can be skipped as well. */ reel?: boolean; title: string | null; /** The number worth stopping the film for. */ stamp: { label: string; value: string; unit: string } | null; rec: PlayRecord; script: PlayScript; pace: Pace[]; label: string; how: string; facts: string[]; /** What field tracking measured, in the order the film shows it. */ stats: Fact[] });
 export type SegmentKind = Segment["kind"];
 export type SegmentOf<K extends SegmentKind> = Extract<Segment, { kind: K }>;
 interface Rating { off: number; def: number; ovr: number }
@@ -438,6 +439,17 @@ export function temperOf(r: PlayRecord, v: View, film: PlayScript | null, t: Tem
   return null;
 }
 
+/** After a touchdown: the head coach meets the men who scored it on their way off. */
+export function greetingOf(r: PlayRecord, v: View, key: number, roll: number): NewItem<OnAir> | null {
+  const o = r.spec.outcome;
+  if (!o.touchdown && !o.defTouchdown) return null;
+  const side: 0 | 1 = o.defTouchdown ? (r.poss ? 0 : 1) : r.poss, drive = v.drives.at(-1);
+  const who = o.defTouchdown ? 11 + (o.defenderIdx ?? 0) : o.kind === "complete" ? o.targetIdx ?? 7 : o.carrierIdx ?? 6;
+  const scene: SceneCue = { key, kind: "greet", side, color: v.teams[side].colors[0], who };
+  const words = o.defTouchdown ? "A touchdown from his defense, and a hand on every helmet." : drive && drive.team === side && drive.plays > 5 ? `${drive.plays} plays, and every man of them gets a hand on the helmet.` : ["He is waiting for them on the sideline.", "Helmet taps all round.", "That is just how he drew it up."][Math.floor(roll * 3)];
+  return item({ kind: "moment", lane: "moment", scene, side, title: `${v.teams[side].name} head coach`, who: "All smiles", words, say: words }, Math.round(sceneLength(scene) * 1000));
+}
+
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {
   const before = s.c.seasonStats[id];
   const now = v.stats[id];
@@ -586,11 +598,13 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
   // Points and turnovers, long gains, and plays field tracking says you do not see every day.
   const track = o.kind === "penalty" || rec.spec.special ? null : a.track?.(rec) ?? null;
   const rare = track && rec.n - memory.replayed > 3 ? rarePlay(track) : null;
-  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null) && memory.replays < 9)) {
+  // A hit like that is one they always show again.
+  const crush = o.kind !== "penalty" && !rec.spec.special && rec.n - memory.replayed > 2 ? a.script(rec).impacts?.find((x) => x.power >= CRUSHING && (x.kind === "hit" || x.kind === "truck")) : undefined;
+  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null || crush) && memory.replays < 9)) {
     memory.replays++;
     memory.replayed = rec.n;
     const script = a.script(rec);
-    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : rare ?? `${o.yards}-yard gain`, a.facts, track ?? a.track?.(rec) ?? null));
+    items.push(replayOf(rec, script, scored ? "Touchdown" : turnover ? "Turnover" : crush ? impactWord(crush) : rare ?? `${o.yards}-yard gain`, a.facts, track ?? a.track?.(rec) ?? null));
   }
   const gap = rec.n - memory.card;
   const best = ideas(a)
@@ -738,7 +752,18 @@ export function playerOfTheGame(g: GameState): number | null {
   return finishGame({ ...g, stats: Object.fromEntries(Object.entries(g.stats).map(([k, x]) => [k, { ...x }])) }).mvp;
 }
 
-export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, level: Level): NewItem<OnAir>[] {
+/** What there is to show of a play afterwards. `power` is null when nobody filmed it. */
+export interface Footage { power: (r: PlayRecord) => number | null; script: (r: PlayRecord) => PlayScript; track?: (r: PlayRecord) => Tracking | null }
+/** The countdown after the final whistle: third, second, and the play of the game. */
+export function playsOfTheGame(v: View, f: Footage): NewItem<OnAir>[] {
+  const best = greatest(v, 3, f.power);
+  return best.map((r, i) => {
+    const x = replayOf(r, f.script(r), i === 0 ? "Play of the game" : `No. ${i + 1} play of the game`, [`${ordinal(r.quarter)} quarter`], f.track?.(r) ?? null);
+    return { ...x, payload: { ...(x.payload as SegmentOf<"replay">), reel: true } };
+  }).reverse();
+}
+
+export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, level: Level, footage?: Footage): NewItem<OnAir>[] {
   if (level === "off") return [];
   const { c, game } = s;
   const [h, a] = seen.score;
@@ -747,6 +772,7 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
   const mvpRef = mvp !== null ? playerRef(v, mvp) : null;
   const bowl = game.round === "BOWL";
   if ((bowl || (game.round === "CONF" && level === "full")) && winner !== null) out.push(item(podium(s, winner, `${Math.max(h, a)}-${Math.min(h, a)}`, mvpRef), shorten(level, showMs("podium"), 6500)));
+  if (footage && level === "full") out.push(...playsOfTheGame(v, footage));
   if (mvp !== null && mvpRef && v.stats[mvp]) {
     const x = v.stats[mvp];
     const p = v.players[mvp];

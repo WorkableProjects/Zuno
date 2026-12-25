@@ -33,6 +33,19 @@ describe("Home screen", () => {
   });
 });
 
+describe("Now playing", () => {
+  it("shows the whole song name and artist, says when it is paused, and opens the radio", async () => {
+    const { NowPlaying } = await import("../src/components/launcher/Radio");
+    const { RADIO, radioSong } = await import("../src/lib/audio");
+    const h = renderToString(createElement(NowPlaying)), song = RADIO.find((s) => s.file === radioSong());
+    if (!song) return expect(h).toBe("");
+    expect(h).toContain(song.title);
+    expect(h).toContain(song.artist);
+    expect(h).toContain("Paused: ");
+    expect(h).toContain('aria-haspopup="dialog"');
+  });
+});
+
 describe("QA tester cosmetics", () => {
   it("exist as gifts the admin grants, like the other team items", () => {
     const d = DECORATIONS.find((c) => c.id === "qa")!;

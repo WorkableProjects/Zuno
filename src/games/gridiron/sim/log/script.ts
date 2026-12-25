@@ -1,4 +1,5 @@
 /** The same film for the flat 2D view: positions of 22 men and the ball ten times a second. Nothing here changes a result. */
+import { impactsOf } from "./impacts";
 import type { BallState, PlayScript, PlaySpec } from "../../gmTypes";
 import { YARD } from "../physics/units";
 import type { DefPlan, PlayPlan, Pt } from "../plan/types";
@@ -12,6 +13,7 @@ const KIND: Partial<Record<PlayLogEvent["kind"], PlayScript["events"][number]["k
 /** Moves worth calling out while they happen. The rest are left for the replay. */
 export const CALLOUT: Partial<Record<MoveName, string>> = {
   leap: "Over the top", pylon: "Dives for the pylon", lateral: "Lateral!", batdown: "Batted at the line", jumproute: "Jumped the route", fallon: "Falls on it", scoop: "Scoops it up", giveup: "Goes down to end it", tushpush: "Push from behind", helmetoff: "Knocked his helmet off", vault: "Hurdles the man down",
+  blowup: "Blew up the block", impactblock: "Impact block", showboat: "Showing off", cutstick: "Cut down low", footfire: "Foot fire", hopstep: "Hop step",
   onehand: "One-handed catch", jumpcut: "Jump cut", pancakeblock: "Pancake block", cutblock: "Cut block", bull: "Bull rush", punchout: "Punch-out", sidearm: "Sidearm", jumpthrow: "Jump throw", divethrow: "Diving throw", pumpfake: "Pump fake", scramble: "Scramble", extend: "Out of the pocket", keep: "Keeps it", slide: "Slide", stepout: "Out of bounds", juke: "Juke", spin: "Spin move", stiffarm: "Stiff-arm", hurdle: "Hurdle",
   truck: "Truck", bighit: "Big hit", slip: "Lost his footing", gangtackle: "Gang tackle", laststand: "Touchdown-saving tackle", hesitate: "Hesitation", divecatch: "Diving catch", jumpcatch: "High-point catch", toetap: "Toe tap", swat: "Pass breakup",
 };
@@ -75,6 +77,7 @@ export function toScript(log: PlayLog, spec: PlaySpec, plan: PlayPlan | null, de
   return {
     dt: step / log.hz, frames, ballHeight, ball, carrier,
     events: log.events.filter((e) => KIND[e.kind] && (e.kind !== "move" || (CALLOUT[e.move!] !== undefined && (e.clean === 1 || e.move === "pumpfake"))) && !(e.kind === "down" && sacked)).map((e) => ({ t: e.t, kind: KIND[e.kind]!, text: say(e), ...(e.kind === "move" ? { move: e.move, who: e.who } : {}) })),
+    impacts: impactsOf(log),
     reads: plan?.reads ?? [],
     routes: plan ? plan.players.flatMap((p, idx) => (p.job.do === "route" || p.job.do === "carry" ? [{ idx, points: [p.at, ...p.job.pts].map(at) }] : [])) : [],
     blocks: [],

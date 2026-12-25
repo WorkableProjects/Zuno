@@ -26,6 +26,34 @@ export function RadioButton({ rail, children }: { rail?: boolean; children?: Rea
   );
 }
 
+/** The bar along the bottom of the main menu: what is on, in full, and the way to stop it, skip it or pick another. */
+export function NowPlaying() {
+  const [open, setOpen] = useState(false);
+  const file = useSyncExternalStore(subscribeMuted, radioSong, radioSong);
+  const playing = useSyncExternalStore(subscribeMuted, isRadioPlaying, isRadioPlaying);
+  const [time, setTime] = useState(radioClock);
+  useEffect(() => {
+    setTime(radioClock());
+    if (!playing) return;
+    const id = window.setInterval(() => setTime(radioClock()), 1000);
+    return () => window.clearInterval(id);
+  }, [file, playing]);
+  const song = RADIO.find((s) => s.file === file);
+  if (!song) return null;
+  return (
+    <aside className={`np${playing ? " is-live" : ""}`} aria-label="Now playing">
+      <button type="button" className="np-song" aria-haspopup="dialog" aria-label={`${playing ? "Now playing" : "Paused"}: ${song.title} by ${song.artist}. Open Zuno Radio`} onClick={() => setOpen(true)}>
+        <span className="np-eq" aria-hidden="true"><i /><i /><i /></span>
+        <span className="np-text"><strong>{song.title}</strong><small>{song.artist}</small></span>
+      </button>
+      <button type="button" className="icon-btn" aria-label={playing ? "Pause music" : "Play music"} data-sfx="none" onClick={toggleRadio}>{playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}</button>
+      <button type="button" className="icon-btn" aria-label="Next song" data-sfx="none" onClick={nextMenuSong}><SkipForward size={18} aria-hidden="true" /></button>
+      <span className="np-line" aria-hidden="true"><i style={{ transform: `scaleX(${time.secs ? Math.min(1, time.at / time.secs) : 0})` }} /></span>
+      {open && createPortal(<RadioDialog onClose={() => setOpen(false)} />, document.body)}
+    </aside>
+  );
+}
+
 function Row({ song, on, playing }: { song: Song; on: boolean; playing: boolean }) {
   const live = on && playing;
   return (

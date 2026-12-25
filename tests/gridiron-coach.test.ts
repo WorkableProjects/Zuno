@@ -3,6 +3,7 @@ import { createGame, simulateGame, step, type GameState } from "../src/games/gri
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { chooseDefense, chooseFourth, chooseOffense, ep, lastDecisions, suggest, wp, type Tendencies } from "../src/games/gridiron/sim/brain/coach";
+import { CORE_OFF, offIndexOf, playKey } from "../src/games/gridiron/sim/brain/coachMemory";
 import { averageMatchup, expected } from "../src/games/gridiron/sim/fast/model";
 import { mulberry32 } from "../src/games/gridiron/gmRandom";
 import { playName } from "../src/games/gridiron/gmPlaybook";
@@ -87,6 +88,11 @@ describe("pass marks", () => {
     expect(right / clear).toBeGreaterThanOrEqual(0.97);
     expect(most).toBeLessThanOrEqual(0.12);
   });
+});
+
+it("writes every core play down under its own name", () => {
+  CORE_OFF.forEach((p, i) => { const same = CORE_OFF.findIndex((x) => playKey(x.call) === playKey(p.call)); if (same === i) expect(playKey(CORE_OFF[offIndexOf(p.call)].call), p.id).toBe(playKey(p.call)); });
+  expect(CORE_OFF[offIndexOf(OFF_CATALOG.find((p) => p.id === "levels")!.call)].id).toBe("levels");
 });
 
 describe("what a situation is worth", () => {

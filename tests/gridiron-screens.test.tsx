@@ -40,7 +40,7 @@ describe("every action the old menus had is still there", () => {
     simWeek(c);
     const html = render(Gameday, c), g = userGame(c)!;
     has(html, "Weekly recap", "Box score", "Advance", "Player of the game");
-    expect(html).not.toContain("You call every play");
+    expect(html).not.toContain("Call every play");
     has(render(WeekRecap, c), "Week 1 recap", "Around the league", "Talking points", "Closest game");
     has(render(BoxScore, c, { game: g, onClose: () => {} }), "Team stats", "Possession", "Highlights", "Scoring", "Passing", "Rushing", "Receiving", "Defense", "Kicking", `${g.result!.score[0]}`);
   }, 60_000);
