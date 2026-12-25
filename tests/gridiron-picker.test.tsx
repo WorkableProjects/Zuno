@@ -8,7 +8,7 @@ import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { mulberry32 } from "../src/games/gridiron/gmRandom";
 import { artOf, frameOf, showOf, spotAt, trim, whereAt } from "../src/games/gridiron/plays/art";
 import { PlayArt } from "../src/games/gridiron/plays/PlayArt";
-import { defPlanOf, flippedPlay, move, planOf, rowsOf, sectionsFor, tabsFor } from "../src/games/gridiron/plays/pickList";
+import { defPlanOf, flippedPlay, move, planOf, DIRECT, rowsOf, sectionsFor, tabsFor } from "../src/games/gridiron/plays/pickList";
 import { ballTo } from "../src/games/gridiron/plays/planData";
 import { MAX_TRICKS, aiTrick, trickSetup, type PastCall } from "../src/games/gridiron/plays/trickCalls";
 import { defText, planText } from "../src/games/gridiron/plays/words";
@@ -212,5 +212,13 @@ describe("the picker", () => {
     const html = renderToString(createElement(PlayPicker, { ...base, unit: "offense", plays: [], decision: { kind: "fourth", title: "Fourth and 2", onChoose: none, options: [{ id: "go", name: "Go for it", text: "Need 2.", art: { kind: "play", plan: planOf(OFF_CATALOG[0]) } }, { id: "punt", name: "Punt", text: "Flip the field.", art: { kind: "kick", from: 45, to: 88 } }, { id: "fg", name: "Field goal", text: "Too far.", art: { kind: "kick", from: 38, to: 110, goal: true }, disabled: true }] } }));
     for (const t of ["Fourth and 2", 'data-option="go"', 'data-option="punt"', 'data-key="3"', "disabled"]) expect(html).toContain(t);
     expect(html).not.toContain("tablist");
+  });
+});
+
+describe("finding a play in the book", () => {
+  it("keeps play type and formation one press away, with every built-in play under a heading", () => {
+    for (const unit of ["offense", "defense"] as const) for (const t of ["type", "formation"] as const) { expect(DIRECT[unit]).toContain(t); expect(tabsFor(unit).some(([x]) => x === t)).toBe(true); }
+    const book = [...OFF_CATALOG];
+    for (const t of ["type", "formation"] as const) expect(new Set(sectionsFor(t, book, [], []).flatMap((s) => s.plays.map((p) => p.id))).size).toBe(book.length);
   });
 });

@@ -14,8 +14,8 @@ export const SHEETS: Sheet[] = [
     { keys: ["square"], text: "Slide (QB), tap", more: ["Give up, tap", "Dive, hold"] }, r("Spin", "circle"), r("Stiff arm", "cross"), r("Truck", "rs-up"), r("Dead leg", "rs-down"), r("Juke", "rs-lr"), r("Spin", "rs-roll"),
   ] },
   { id: "passing", name: "Passing", rows: [
-    r("Free form (placement)", "l2"), r("High pass modifier", "l1"), n("double", "Pump fake", "cross", "circle", "square", "triangle", "r1"), r("Scramble", "ls", "r2"),
-    r("Receiver 5", "r1"), r("Receiver 4", "triangle"), r("Receiver 3", "square"), r("Receiver 2", "circle"), r("Receiver 1", "cross"), n("flick", "Playmaker", "l2", "rs"), r("Throw ball away", "r3"),
+    r("Free form (placement)", "l2"), { keys: ["l1"], text: "Tight end, tap", more: ["High pass, hold and press another receiver"] }, { keys: ["cross"], text: "Any receiver: tap to loft it", more: ["Hold for a bullet"] }, n("double", "Pump fake", "square", "triangle", "cross", "circle", "r1"), r("Scramble", "ls", "r2"),
+    r("Running back", "r1"), r("Inside left receiver", "triangle"), r("Far left receiver", "square"), r("Far right receiver", "circle"), r("Inside right receiver", "cross"), n("flick", "Playmaker", "l2", "rs"), r("Throw ball away", "r3"),
   ] },
   { id: "preoff", name: "Preplay offense", rows: [
     r("Pass protection", "l2"), r("Custom adjustments", "l1"), r("Call timeout", "touch"), r("Camera zoom in", "up"), r("Coach vision", "left"), r("Camera zoom out", "down"), r("Preplay subs", "right"), n("hold", "Motion player", "ls-lr"), n("double", "Player lock", "l3"),
@@ -46,5 +46,5 @@ export const SHEETS: Sheet[] = [
   ] },
 ];
 export const sheetOf = (id: SheetId): Sheet => SHEETS.find((s) => s.id === id)!;
-/** The buttons a pass goes to, first receiver to fifth. */
-export const TARGETS: Btn[] = ["cross", "circle", "square", "triangle", "r1"];
+/** Every button a pass can go to. Who has which is worked out from where they line up. */
+export const TARGETS: Btn[] = ["square", "triangle", "cross", "circle", "l1", "r1"];

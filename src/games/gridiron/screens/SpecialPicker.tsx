@@ -5,7 +5,7 @@ import type { SpecialPlayDef } from "../gmCustomPlays";
 import { gmUi } from "../gmUiSfx";
 import { move, rowsOf } from "../plays/pickList";
 import { SpecialArt } from "../plays/SpecialArt";
-import { usePad } from "../plays/usePad";
+import { aroundCards, usePad } from "../plays/usePad";
 import { flipSpecial, specialText, USE_NAME, type SpecialUse } from "../sim/plan/special";
 import "../plays/picker.css";
 
@@ -124,7 +124,7 @@ export function SpecialPicker({ use, title, text, plays, ideas, on, storageKey, 
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-  usePad((k) => { latest.current({ left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter", b: "Escape", x: "f", y: "s", lb: "q", rb: "e", start: "0" }[k]); });
+  usePad((k) => { if (aroundCards(k, document.querySelector<HTMLElement>(".gp-picker.is-special .gp-list"), true)) return; latest.current({ left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter", b: "Escape", x: "f", y: "s", lb: "q", rb: "e", lt: "", rt: "", start: "0" }[k]); });
   const lead = plays.find((p) => p.id === ideas[0]?.id);
   const empty = words.length ? "No plays match." : tab === "mine" ? `You have not drawn a ${USE_NAME[use].toLowerCase()} play yet. Make one in the Playbook between games, and it will be here.` : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : "Nothing here.";
   return (

@@ -18,10 +18,10 @@ export class RouteLines {
   private geos: THREE.BufferGeometry[] = [];
 
   /** `x`, `z` in metres for a point of the plan. */
-  set(plan: PlayPlan | null, place: (p: Pt) => [number, number], held = false) {
+  set(plan: PlayPlan | null, place: (p: Pt) => [number, number], held = false, only: number[] | "all" = "all") {
     this.clear();
     if (!plan) return;
-    if (held) return this.held(plan, place);
+    if (held) return this.held(plan, place, only);
     plan.players.forEach((p, i) => {
       if (p.motion) this.ribbon([p.at, ...p.motion.path].map(place), COLORS.motion, 0.07, true, false);
       const from = p.motion ? p.motion.path[p.motion.path.length - 1] : p.at;
@@ -30,8 +30,9 @@ export class RouteLines {
     });
   }
 
-  private held(plan: PlayPlan, place: (p: Pt) => [number, number]) {
+  private held(plan: PlayPlan, place: (p: Pt) => [number, number], only: number[] | "all") {
     plan.players.forEach((p, i) => {
+      if (only !== "all" && !only.includes(i)) return;
       const from = p.motion ? p.motion.path[p.motion.path.length - 1] : p.at, { job } = p;
       if (p.motion) this.ribbon([p.at, ...p.motion.path].map(place), COLORS.motion, 0.08, true, false);
       if (job.do === "route" && job.pts.length) {
@@ -47,13 +48,14 @@ export class RouteLines {
   }
 
   /** Where each defender is going: rushers forward, men in coverage to their man, zones to their spot. */
-  defense(def: DefPlan, place: (p: Pt) => [number, number], where: (i: number) => { x: number; z: number } | null) {
+  defense(def: DefPlan, place: (p: Pt) => [number, number], where: (i: number) => { x: number; z: number } | null, only: number[] | "all" = "all") {
     this.clear();
-    for (const p of def.players) {
+    for (const [n, p] of def.players.entries()) {
+      if (only !== "all" && !only.includes(n + 11)) continue;
       const from = place(p.at), j = p.job, man = j.do === "man" || j.do === "spy" ? where(j.on) : null;
       const to = j.do === "rush" ? place({ x: j.lane.x, y: Math.max(-4, j.lane.y) }) : j.do === "zone" ? place(j.at) : man ? ([man.x, man.z] as [number, number]) : null;
       if (!to || Math.hypot(to[0] - from[0], to[1] - from[1]) < 0.8) continue;
-      this.ribbon([from, to], j.do === "rush" ? COLORS.run : (j.do === "zone" ? COLORS.checkdown : COLORS.clear), 0.1, j.do !== "rush", true);
+      this.ribbon([from, to], j.do === "rush" ? COLORS.run : (j.do === "zone" ? COLORS.checkdown : COLORS.clear), 0.13, j.do !== "rush", true);
     }
   }
 

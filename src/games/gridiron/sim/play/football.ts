@@ -255,6 +255,10 @@ export class Football extends Stage {
   protected steered(_i: number): boolean { return false; }
   /** How hard the ball is thrown, metres a second. `arm` is all he has. */
   protected touch(usual: number, _arm: number, _metres: number): number { return usual; }
+  /** How wild a throw is against the usual, 1. */
+  protected wild(_gap: number): number { return 1; }
+  /** The least time the ball spends in the air: longer puts it up over people. */
+  protected hang(_metres: number): number { return 0.35; }
   /** Where the ball is put, away from the man it is thrown to. */
   protected putAt(): V3 { return [0, 0, 0]; }
   /** How firmly he goes at a catch: 1 is the ordinary way. */
@@ -2031,19 +2035,19 @@ export class Football extends Stage {
     const arm = (19.5 + 7.5 * this.q(i, "thp")) * this.fx(i, "armSpeed") * armFx * (1 - 0.08 * this.inp.weather.wet) * kind.power;
     // Take something off the short ones; he has to catch it.
     const speed = this.touch(Math.min(arm, yds < 6 ? 15.5 : yds < 13 ? 19.5 : yds < 20 ? 23 : 30), arm, yds * YARD);
-    const put = this.putAt();
+    const put = this.putAt(), hang = this.hang(yds * YARD);
     const aim = (t: number): V3 => {
       const a = this.ahead(who, t);
       const job = this.jobs[who];
       const settled = job.do === "route" && job.sit && this.leg[who] >= job.pts.length;
       return [a[0] + (settled ? -0.25 : 0) + put[0], (yds > 22 ? 1.7 : 1.4) + put[1], a[2] + put[2]];
     };
-    const { vel, time } = aimThrow(from, aim, speed, [0, 0, 0]);
+    const { vel, time } = aimThrow(from, aim, speed, [0, 0, 0], hang);
     this.catchSpot = aim(time);
     // Error grows with distance, with a rusher in his face and on the move.
     const keyFx: EffectKey = yds < 10 ? "aimShort" : yds < 20 ? "aimMedium" : "aimDeep";
     const heat = clamp((3 - gap) / 2, 0, 1);
-    const spread = wildness(this.how, throwSkill(this.armOf(i, yds))) * (0.0125 + 0.034 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + (this.outside ? 0.5 * clamp((-look[2] * this.outside - 0.1) * 1.5, 0, 1) : 0)) * (1 + 0.25 * this.inp.weather.wet + 0.12 * (this.inp.weather.cold ?? 0) + 0.5 * (this.inp.weather.murk ?? 0) * clamp((yds - 9) / 16, 0, 1)) * (1 + clamp(me.shock, 0, 2));
+    const spread = this.wild(gap) * wildness(this.how, throwSkill(this.armOf(i, yds))) * (0.0125 + 0.034 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + (this.outside ? 0.5 * clamp((-look[2] * this.outside - 0.1) * 1.5, 0, 1) : 0)) * (1 + 0.25 * this.inp.weather.wet + 0.12 * (this.inp.weather.cold ?? 0) + 0.5 * (this.inp.weather.murk ?? 0) * clamp((yds - 9) / 16, 0, 1)) * (1 + clamp(me.shock, 0, 2));
     const s = len(vel);
     const err: V3 = [this.noise() * spread * s * 0.9, this.noise() * spread * s * 0.75, this.noise() * spread * s];
     const v = add(vel, err);

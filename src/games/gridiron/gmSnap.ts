@@ -24,7 +24,7 @@ import { answers, fakeSnap, planOfSpecial } from "./gmSpecial";
 import type { DefPlan, PlayPlan } from "./sim/plan/types";
 import type { QbOrders } from "./sim/brain/pocket";
 import type { LiveSetup } from "./sim/play/manual";
-import type { DefPlayDef, OffPlayDef } from "./gmPlayCatalog";
+import { coverName, type DefPlayDef, type OffPlayDef } from "./gmPlayCatalog";
 import { dutyOf } from "./gmBody";
 import { shortName } from "./gmPlayers";
 import { edge } from "./gmRules";
@@ -180,11 +180,17 @@ export function lineCalls(g: GameState, spec: PlaySpec, side: 0 | 1, plan: PlayP
   let a = (spec.seed ^ 0x1b873593) >>> 0;
   const rand = () => (a = (Math.imul(a, 1664525) + 1013904223) >>> 0) / 4294967296;
   if (side === 0 && off) {
-    const same = offPlays.filter((p) => p.call.formation === off.formation && p.call.personnel === off.personnel && p.name !== plan.name);
-    // One of each kind, starting with the kinds that are not what was called.
-    for (const want of [["run"], ["short", "screen"], ["medium", "playaction"], ["deep"]]) {
-      const list = same.filter((p) => want.includes(p.call.type) && !out.audibles.some((x) => x.name === p.name)), p = list[Math.floor(rand() * list.length)] ?? same.find((x) => !out.audibles.some((y) => y.name === x.name));
-      if (p) out.audibles.push({ name: p.name, plan: fitToField(buildPlan({ ...p.call, side: off.side ?? 1 } as never), ballY) });
+    // The same men, in this formation first and then in every other one they can line up in.
+    const mates = offPlays.filter((p) => p.call.personnel === off.personnel && p.group !== "Trick" && p.name !== plan.name);
+    const forms = [off.formation, ...new Set(mates.map((p) => p.call.formation).filter((f) => f !== off.formation))];
+    for (const form of forms) {
+      const same = mates.filter((p) => p.call.formation === form), got: OffPlayDef[] = [];
+      // One of each kind on every page: a run, something quick, something longer, a shot.
+      for (const want of [["run"], ["short", "screen"], ["medium", "playaction"], ["deep"]]) {
+        const list = same.filter((p) => want.includes(p.call.type) && !got.includes(p)), p = list[Math.floor(rand() * list.length)] ?? same.find((x) => !got.includes(x));
+        if (p) got.push(p);
+      }
+      if (got.length) out.audibles.push({ name: form, plays: got.map((p) => ({ name: p.name, plan: fitToField(buildPlan({ ...p.call, side: p.call.side ?? off.side ?? 1 } as never), ballY) })) });
     }
     const team = spec.offTeam;
     for (const [i, p] of spec.offPlayers.entries()) {
@@ -197,13 +203,13 @@ export function lineCalls(g: GameState, spec: PlaySpec, side: 0 | 1, plan: PlayP
   if (side === 1 && def) {
     const t = spec.defTeam === g.home.id ? g.home : g.away, roles = roleList(def.pkg, t.defBase), same = defPlays.filter((p) => p.call.pkg === def.pkg);
     const build = (p: DefPlayDef) => ({ name: p.name, plan: buildDefense(p.call, plan, roles, rand) });
-    for (const fits of [(p: DefPlayDef) => p.call.shell === "Cover 1", (p: DefPlayDef) => p.call.shell === "Cover 2", (p: DefPlayDef) => p.call.shell === "Cover 3", (p: DefPlayDef) => p.call.cover === "4" || p.call.call === "Zone"]) {
-      const p = same.find((x) => fits(x) && !out.covers.some((y) => y.name === x.name));
-      if (p) out.covers.push(build(p));
-    }
+    // Coverages by family, then whole calls by kind, a page for each.
+    const shells = same.reduce((m, p) => { const k = coverName(p.call); if (!m.has(k) && p.call.call !== "Blitz") m.set(k, p); return m; }, new Map<string, DefPlayDef>());
+    const list = [...shells.values()];
+    for (let i = 0; i < list.length; i += 4) out.covers.push({ name: `${i / 4 + 1} of ${Math.ceil(list.length / 4)}`, plays: list.slice(i, i + 4).map((p) => ({ ...build(p), name: coverName(p.call) })) });
     for (const kind of ["Blitz", "Man", "Zone", "Run D"] as const) {
-      const list = same.filter((p) => p.call.call === kind && ![...out.covers, ...out.defAudibles].some((x) => x.name === p.name)), p = list[Math.floor(rand() * list.length)];
-      if (p) out.defAudibles.push(build(p));
+      const of = same.filter((p) => p.call.call === kind), from = Math.floor(rand() * Math.max(1, of.length - 3)), four = of.slice(from, from + 4);
+      if (four.length) out.defAudibles.push({ name: kind, plays: four.map(build) });
     }
     for (const [i, p] of spec.defPlayers.entries()) {
       const man = g.players[p.id];

@@ -29,7 +29,8 @@ import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/
 import { PlayPicker, type PickDecision, type PickSit, type PlayCounts, type PreviousPlay } from "./PlayPicker";
 import { Seg, useGm } from "./ui";
 import { GodPanel } from "./GodPanel";
-import { moveFocus, usePad } from "../shell/input";
+import { pressPad } from "../../../components/navigation/padNav";
+import { gmRoot, moveFocus, usePad } from "../shell/input";
 import { PlayHud } from "../control/PlayHud";
 import { ControlSheets } from "../control/Controls";
 import { AimKick, type Breeze } from "./AimKick";
@@ -142,8 +143,11 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
   const [sheets, setSheets] = useState(false);
   const pressing = useRef({ busy: false, picking: false, sheets: false });
+  /** X went down while something was being shown: keeping it down skips all of it. */
+  const skipping = useRef(false);
   usePad((action) => {
     const k = flow.current, on = pressing.current;
+    if (action === "select") skipping.current = false;
     // While a play is live the controller belongs to the men on the field.
     if (k.hands || on.sheets) return;
     if (action === "timeout") return k.callTimeout();
@@ -152,14 +156,14 @@ export function GameDay({ game, userSide, onDone }: Props) {
     if (action === "menu") return k.setPaused((p) => !p);
     if (action === "select") {
       // X skips whatever the broadcast is showing.
-      if (k.air.active && isSegment(k.air.active.payload)) return k.skipShow();
+      if (!k.paused && !k.sim && k.air.active && isSegment(k.air.active.payload)) { skipping.current = true; return k.skipShow(); }
       if (k.status === "between") return k.nextSnap();
-      if (on.busy) { const at = document.activeElement as HTMLElement | null; if (at?.closest(".gr-gameday")) at.click(); else moveFocus("down"); }
+      if (on.busy) pressPad(gmRoot());
       return;
     }
     if (action === "back") { if (k.replaying) k.backToLive(); else if (k.sim) k.resume(); return; }
     if (on.busy && (action === "left" || action === "right" || action === "up" || action === "down")) moveFocus(action);
-  }, () => undefined);
+  }, () => undefined, (action) => { if (action === "select" && skipping.current) { skipping.current = false; flow.current.skipShow(true); } });
 
   const teams = useMemo<[typeof g.home, typeof g.away]>(() => [g.home, g.away], [g]);
   const colors = useMemo(() => matchupColors(g.home, g.away), [g]);
@@ -183,10 +187,10 @@ export function GameDay({ game, userSide, onDone }: Props) {
           <PlayField {...f.field} />
         </div>
 
-        {f.hands && !f.sim && <PlayHud state={f.hands.state} name={you?.name ?? ""} num={you?.num ?? 0} pos={(you && g.players[you.id]?.pos) ?? ""} clock={f.hands.clock} hints={settings.hints} defense={f.hands.side === 1} onSheets={() => { f.setPaused(true); setSheets(true); }} />}
+        {f.hands && !f.sim && <PlayHud state={f.hands.state} name={you?.name ?? ""} num={you?.num ?? 0} pos={(you && g.players[you.id]?.pos) ?? ""} clock={f.hands.clock} hints={settings.hints} defense={f.hands.side === 1} setup={f.hands.setup} plan={f.hands.plan} names={[...f.hands.look.spec.offPlayers, ...f.hands.look.spec.defPlayers].map((p) => p.name)} onSheets={() => { f.setPaused(true); setSheets(true); }} />}
         {sheets && <ControlSheets at={f.hands?.state.sheet} onClose={() => { setSheets(false); f.setPaused(false); }} />}
 
-        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} clear={clearSide(ballX)} onSkip={f.skipShow} />
+        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} pad={f.pad} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
         {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 

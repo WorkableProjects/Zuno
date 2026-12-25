@@ -240,11 +240,11 @@ export function forecast(pos: V3, vel: V3, wind: V3, seconds: number, each: (t: 
   }
 }
 
-/** Launch velocity that puts a clean spiral on `target(t)` as it gets there: the flattest throw his arm can make. */
-export function aimThrow(from: V3, target: (t: number) => V3, speed: number, wind: V3): { vel: V3; time: number } {
+/** Launch velocity that puts a clean spiral on `target(t)` as it gets there: the flattest throw his arm can make, or with `hang` one that stays up at least that many seconds. */
+export function aimThrow(from: V3, target: (t: number) => V3, speed: number, wind: V3, hang = 0.35): { vel: V3; time: number } {
   let best: { vel: V3; time: number } | null = null;
   let slowest = Infinity;
-  for (let time = 0.35; time <= 4; time += 0.05) {
+  for (let time = hang; time <= 4; time += 0.05) {
     const goal = target(time);
     const d = sub(goal, from);
     let vel: V3 = [d[0] / time, d[1] / time + 0.5 * GRAVITY * time, d[2] / time];

@@ -6,7 +6,7 @@
 import { useRef, useState } from "react";
 import { rumble, usePadFeed } from "../control/dualsense";
 import type { Film, LiveFilm } from "../field3d/film";
-import type { Float } from "../field3d/floats";
+import type { Badge, Float } from "../field3d/floats";
 import type { Mark } from "../field3d/marks";
 import type { InHand } from "../gmPhysics";
 import type { PlayRecord } from "../gmEngine";
@@ -16,11 +16,11 @@ import { bit, REST, type PadState } from "../sim/control/pad";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../sim/log/playlog";
 import type { LiveBit } from "../sim/play/live";
 import type { LiveCall, LiveSetup, LiveState } from "../sim/play/manual";
+import type { PlayPlan } from "../sim/plan/types";
 import type { Played } from "../sim/play/run";
 
 /** Seconds a play can last on film, from lining up to the last man getting up. */
 const LONGEST = 75;
-const MARKS = ["cross", "circle", "square", "triangle", "r1"] as const;
 
 export interface Asks {
   /** Things only the game can do. */
@@ -29,7 +29,7 @@ export interface Asks {
   event: (e: PlayLogEvent, at: [number, number], look: PlayRecord) => void;
   paused: (toggle: true) => void;
 }
-export interface Playing { film: Film; look: PlayRecord; state: LiveState; side: 0 | 1; /** Seconds left at the line, and gone since the snap. */ clock: number; since: number }
+export interface Playing { film: Film; look: PlayRecord; state: LiveState; side: 0 | 1; /** Seconds left at the line, and gone since the snap. */ clock: number; since: number; /** What he can check to, for the pictures in the menus. */ setup: LiveSetup; plan: PlayPlan }
 
 export function useLivePlay(asks: Asks) {
   const [now, setNow] = useState<Playing | null>(null);
@@ -66,17 +66,17 @@ export function useLivePlay(asks: Asks) {
     const signs = (s: LiveState): Float[] => {
       const list: Float[] = [], name = (i: number) => people[i]?.name.replace(/^\S+\s+/, "") ?? "";
       if (s.set) {
-        if (setup.side === 0) { s.targets.forEach((index, n) => list.push({ index, badge: MARKS[n], name: name(index) })); if (!s.targets.includes(s.me)) list.push({ index: s.me, name: name(s.me) }); if (mike !== undefined && mike >= 0) list.push({ index: 11 + mike, badge: "mike" }); }
+        if (setup.side === 0) { s.targets.forEach((index, n) => list.push({ index, badge: s.buttons[n] as Badge, name: name(index) })); if (!s.targets.includes(s.me)) list.push({ index: s.me, name: name(s.me) }); if (mike !== undefined && mike >= 0) list.push({ index: 11 + mike, badge: "mike" }); }
         else list.push({ index: s.me, name: name(s.me) });
-      } else if (s.sheet === "passing") s.targets.forEach((index, n) => list.push({ index, badge: MARKS[n] }));
+      } else if (s.sheet === "passing") s.targets.forEach((index, n) => list.push({ index, badge: s.buttons[n] as Badge }));
       return list;
     };
-    const hands: LiveFilm = { me: first.state!.me, floats: signs(first.state!), rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
+    const hands: LiveFilm = { me: first.state!.me, floats: signs(first.state!), rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, lit: null, zoom: 1, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
     let state = first.state!, snapAt = -1, shown = "";
     const film = { ...filmOf(log, 1e6), live: hands };
     const tell = () => {
       const t = log.frames / hz, clock = Math.max(0, Math.ceil(setup.clock - t)), since = snapAt < 0 ? 0 : Math.max(0, t - snapAt), key = `${clock}:${Math.floor(since)}`;
-      return { key, say: () => setNow({ film, look, state, side: setup.side, clock, since }) };
+      return { key, say: () => setNow({ film, look, state, side: setup.side, clock, since, setup, plan: hands.plan ?? snap.plan }) };
     };
     const take = (b: LiveBit) => {
       b.frames.forEach((f, n) => {
@@ -89,7 +89,7 @@ export function useLivePlay(asks: Asks) {
       if (b.snap >= 0 && snapAt < 0) { snapAt = b.snap; film.snap = b.snap; }
       if (b.plan && setup.side === 0) { hands.plan = b.plan; hands.changed++; }
       if (b.def && setup.side === 1) { hands.def = b.def; hands.changed++; }
-      if (b.state) { state = b.state; hands.art = state.art; hands.me = state.me; hands.floats = signs(state); }
+      if (b.state) { state = b.state; hands.art = state.art; hands.lit = state.lit; hands.me = state.me; hands.floats = signs(state); }
       const o = (log.frames - 1) * size;
       for (const e of b.events) {
         log.events.push(e);

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { bit, isDualSense, PadReader, REST, type Btn, type PadState } from "../src/games/gridiron/sim/control/pad";
-import { SHEETS, TARGETS } from "../src/games/gridiron/sim/control/scheme";
-import { hotRoute, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
+import { SHEETS } from "../src/games/gridiron/sim/control/scheme";
+import { buttonsOf, hotRoute, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
 import { LivePlay, type LiveBit } from "../src/games/gridiron/sim/play/live";
 import type { LiveSetup } from "../src/games/gridiron/sim/play/manual";
 import type { JoltModule } from "../src/games/gridiron/sim/physics/world";
@@ -59,14 +59,30 @@ describe("reading a controller", () => {
 });
 
 describe("at the line", () => {
-  it("has all ten Madden sheets, and five pass buttons", () => {
+  it("has all ten Madden sheets", () => {
     expect(SHEETS.map((s) => s.name)).toEqual(["Ballcarrier", "Passing", "Preplay offense", "Preplay defense", "Ball in air", "Defensive engaged", "Defensive pursuit", "Defensive coverage", "Blocking", "Player locked receiver"]);
-    expect(TARGETS).toEqual(["cross", "circle", "square", "triangle", "r1"]);
   });
   it("gives the buttons out from left to right with the backs last", () => {
     const plan = buildPlan(call("short")), list = targetsOf(plan), wide = list.filter((i) => plan.players[i].at.y >= -3);
     expect(list.length).toBeGreaterThan(2);
     expect(wide.map((i) => plan.players[i].at.x)).toEqual(wide.map((i) => plan.players[i].at.x).sort((a, b) => a - b));
+  });
+  it("gives each receiver the button of where he lines up", () => {
+    let four = 0;
+    for (const p of OFF_CATALOG.filter((x) => x.call.type !== "run")) {
+      const plan = buildPlan(p.call), b = buttonsOf(plan), at = (k: Btn) => [...b].find(([, v]) => v === k)?.[0], x = (i: number) => plan.players[i].at.x;
+      const wr = [6, 7, 8, 9, 10].filter((i) => plan.players[i].role === "WR").sort((a, c) => x(a) - x(c)), [left, right] = [wr.filter((i) => x(i) < 0), wr.filter((i) => x(i) >= 0)];
+      if (left.length) expect(at("square")).toBe(left[0]);
+      if (left.length > 1) expect(at("triangle")).toBe(left[1]);
+      if (right.length) expect(at("circle")).toBe(right.at(-1));
+      if (right.length > 1) expect(at("cross")).toBe(right.at(-2));
+      const te = [6, 7, 8, 9, 10].filter((i) => plan.players[i].role === "TE"), rb = [6, 7, 8, 9, 10].filter((i) => plan.players[i].role === "RB");
+      if (te.length) expect(te).toContain(at("l1"));
+      if (rb.length) expect(rb).toContain(at("r1"));
+      expect(new Set(b.values()).size).toBe(b.size);
+      if (left.length === 2 && right.length === 2) four++;
+    }
+    expect(four).toBeGreaterThan(0);
   });
   it("draws hot routes from where he stands, and moves a line without moving the backs", () => {
     const go = hotRoute({ x: -12, y: 0 }, "slantR");
@@ -75,6 +91,31 @@ describe("at the line", () => {
     shiftDefense(def, "lineL");
     def.players.forEach((p, i) => expect(p.at.x - was.players[i].at.x).toBeCloseTo(["DE", "DT", "NT", "EDGE"].includes(p.role) ? -0.9 : 0));
   });
+  it("lights up a hot route by itself, only that one, and lets it go dark", () => {
+    const r = drive(input("short", 5), 0, ({ t }) => [tap(t, 0.5, "triangle"), tap(t, 0.8, "circle"), tap(t, 1.2, "down")].find((x) => x.b) ?? REST, {}, 5);
+    const man = r.states[0].targets[r.states[0].buttons.indexOf("circle")], lit = r.states.filter((s) => Array.isArray(s.lit)).map((s) => s.lit);
+    expect(lit.length).toBeGreaterThan(0);
+    for (const l of lit) expect(l).toEqual([man]);
+    expect(r.states.at(-1)!.lit).toBeNull();
+  }, 20000);
+  it("pages through audibles, flips them, and runs the one he picks", () => {
+    const [here, there] = [buildPlan(call("run")), buildPlan(call("deep"))], x = there.players.map((p) => p.at.x);
+    const audibles = [{ name: "Here", plays: [{ name: "Dive", plan: here }] }, { name: "There", plays: [{ name: "Bomb", plan: there }] }];
+    const p = new LivePlay(J, input("short", 5), false, setup(0, { audibles }));
+    let state = p.start().bit.state!, plan = there as typeof there | undefined;
+    const press = (b: Btn) => { for (const s of [down(b), REST]) { p.pad(s); for (let i = 0; i < 4; i++) { const out = p.step(1 / 60); if (out?.state) state = out.state; if (out?.plan) plan = out.plan; } } };
+    press("square");
+    expect([state.menu?.page, state.menu?.pages, state.menu?.title]).toEqual([0, 2, "Audible: Here"]);
+    press("r1");
+    expect(state.menu?.title).toBe("Audible: There");
+    press("l2");
+    expect(state.menu?.flipped).toBe(true);
+    press("cross");
+    expect(state.menu).toBeNull();
+    expect(state.lit).toBe("all");
+    expect(plan!.players.map((q) => Math.round(q.at.x * 10)).sort()).toEqual(x.map((v) => Math.round(-v * 10)).sort());
+    p.destroy();
+  }, 20000);
   it("waits for his snap, answers a hot route, and asks for a timeout", () => {
     const r = drive(input("short", 5), 0, ({ t }) => {
       if (t < 1) return REST;
@@ -144,7 +185,7 @@ describe("every button does what its sheet says", () => {
     expect(moves(r.events)).toContain(move);
   }, 30000);
   it("answers every menu at the line, on both sides of the ball", () => {
-    const seen = (side: 0 | 1, keys: Btn[]) => new Set(drive(input("short", 5), side, ({ t }) => { const n = Math.floor(t / 0.5), k = keys[Math.floor(n / 2)]; return k && t % 0.5 < 0.08 ? down(n % 2 ? "create" : k) : REST; }, { audibles: [{ name: "Dive", plan: buildPlan(call("run")) }], covers: [{ name: "A", plan: input("short", 5).def }], defAudibles: [{ name: "B", plan: input("short", 5).def }], subs: [{ index: 6, text: "Rest him" }], clock: 9 }, 9).states.flatMap((s) => (s.menu ? [s.menu.id] : [])));
+    const seen = (side: 0 | 1, keys: Btn[]) => new Set(drive(input("short", 5), side, ({ t }) => { const n = Math.floor(t / 0.5), k = keys[Math.floor(n / 2)]; return k && t % 0.5 < 0.08 ? down(n % 2 ? "create" : k) : REST; }, { audibles: [{ name: "Here", plays: [{ name: "Dive", plan: buildPlan(call("run")) }] }], covers: [{ name: "A", plays: [{ name: "A", plan: input("short", 5).def }] }], defAudibles: [{ name: "B", plays: [{ name: "B", plan: input("short", 5).def }] }], subs: [{ index: 6, text: "Rest him" }], clock: 9 }, 9).states.flatMap((s) => (s.menu ? [s.menu.id] : [])));
     expect([...seen(0, ["l2", "l1", "triangle", "square", "r3", "right"])].sort()).toEqual(["adjust", "audible", "coach", "protect", "subs", "who"]);
     expect([...seen(1, ["l2", "l1", "triangle", "square", "r3", "cross", "r1"])].sort()).toEqual(expect.arrayContaining(["cover", "defadjust", "defaudible", "global"]));
   }, 40000);
@@ -155,7 +196,7 @@ describe("playing it", () => {
     let to = -1;
     const r = drive(input("short", 7), 0, ({ t, since, state }) => {
       if (since < 0) return tap(t, 1, "cross");
-      if (state.sheet === "passing" && since > 1.2 && to < 0) to = state.targets[1];
+      if (state.sheet === "passing" && since > 1.2 && to < 0) to = state.targets[state.buttons.indexOf("circle")];
       return tap(since, 1.4, "circle");
     });
     const pass = r.events.find((e) => e.kind === "throw");
@@ -163,6 +204,35 @@ describe("playing it", () => {
     expect(r.states.some((s) => s.me === to && s.sheet === "air")).toBe(true);
     expect(r.over).toBe(true);
     expect(r.played!.log.data.length).toBe(r.played!.log.frames * frameSize(22));
+  }, 40000);
+  it("throws to the tight end on a tap of L1, and high to another when it is held", () => {
+    const plan = OFF_CATALOG.map((p) => p.call).find((c) => { const q = buildPlan(c), b = [...buttonsOf(q)]; return c.type === "short" && b.some(([i, k]) => k === "l1" && q.players[i].role === "TE" && q.players[i].job.do === "route") && b.some(([, k]) => k === "square"); })!;
+    const inp = () => snap(buildPlan(plan), DEF_CATALOG.find((d) => d.call.pkg === "Nickel")!.call, 7);
+    const throwTo = (hands: (since: number) => PadState) => { const r = drive(inp(), 0, ({ t, since }) => (since < 0 ? tap(t, 0.6, "cross") : hands(since))); return [r.events.find((e) => e.kind === "throw")?.by, r.states[0]] as const; };
+    const [te, s] = throwTo((u) => tap(u, 1.4, "l1"));
+    expect(te).toBe(s.targets[s.buttons.indexOf("l1")]);
+    const [other, s2] = throwTo((u) => (u > 1.4 && u < 1.6 ? down("l1") : u >= 1.6 && u < 1.7 ? down("l1", "square") : REST));
+    expect(other).toBe(s2.targets[s2.buttons.indexOf("square")]);
+  }, 40000);
+  it("lofts a tap and fires a held one", () => {
+    const pass = (held: number) => {
+      let from = -1, top = 0;
+      const p = new LivePlay(J, input("medium", 23), false, setup(0)), f = (p as unknown as { f: { ball: { pos: number[]; mode: string } } }).f;
+      let speed = 0;
+      p.start();
+      for (let t = 0, at = -1; t < 9 && !p.over; t += 1 / 60) {
+        p.pad(at < 0 ? tap(t, 0.2, "cross") : t - at > 1.6 && t - at < 1.6 + held ? down("circle") : REST);
+        const b = p.step(1 / 60);
+        if (b && b.snap >= 0 && at < 0) at = t;
+        for (const e of b?.events ?? []) if (e.kind === "throw") { from = t; speed = e.value ?? 0; }
+        if (from >= 0 && t - from < 2.2 && f.ball.mode === "air") top = Math.max(top, f.ball.pos[1]);
+      }
+      p.destroy();
+      return { top, speed };
+    };
+    // Everybody's tap is a tap, short or lazy; everything longer is on a line.
+    const [quick, lazy, hard] = [pass(0.07), pass(0.18), pass(0.5)];
+    for (const x of [quick, lazy]) { expect(x.top).toBeGreaterThan(hard.top * 1.5); expect(hard.speed).toBeGreaterThan(x.speed * 1.2); }
   }, 40000);
   it("pumps on a second tap, and throws it away on the right stick", () => {
     const r = drive(input("medium", 9), 0, ({ t, since }) => (since < 0 ? tap(t, 1, "cross") : [tap(since, 1.2, "square"), tap(since, 1.36, "square"), tap(since, 2.3, "r3")].find((x) => x.b) ?? REST));

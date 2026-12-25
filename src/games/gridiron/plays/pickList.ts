@@ -67,7 +67,9 @@ export type Tab = "suggested" | "kicks" | "club" | "mine" | "formation" | "conce
 /** The tabs that only sort the whole book another way. In the picker they are one tab with a choice beside it. */
 const VIEWS = new Set<Tab>(["type", "formation", "situation", "concept", "personnel", "player", "trick"]);
 export const isView = (t: Tab): boolean => VIEWS.has(t);
-export const ALL_PLAYS = "All plays";
+/** The two ways a coach looks for a play, always one press away, and coverage on defense. The rest are under one more tab. */
+export const DIRECT: Record<Unit, Tab[]> = { offense: ["type", "formation"], defense: ["type", "formation", "concept"] };
+export const MORE = "More";
 /** `club` is the name of the team whose own playbook gets a tab: NFL mode. */
 export function tabsFor(unit: Unit, club?: string): Array<[Tab, string]> {
   const own: Array<[Tab, string]> = club ? [["club", `${club} plays`]] : [];

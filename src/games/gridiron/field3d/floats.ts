@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { canvas, fitText } from "./paint";
 import type { Where } from "./marks";
 
-export type Badge = "cross" | "circle" | "square" | "triangle" | "r1" | "mike";
+export type Badge = "cross" | "circle" | "square" | "triangle" | "l1" | "r1" | "mike";
 export interface Float { index: number; badge?: Badge; name?: string }
 const SHAPES: Partial<Record<Badge, string>> = { cross: "M-22-22L22 22M22-22L-22 22", circle: "M0-24A24 24 0 1 0 .1-24Z", square: "M-21-21H21V21H-21Z", triangle: "M0-25L25 18H-25Z" };
 const DISC: Partial<Record<Badge, string>> = { cross: "#2F7FE0", circle: "#E23B55", square: "#BC4BB6", triangle: "#129A87" };
@@ -18,7 +18,7 @@ function paintBadge(b: Badge): HTMLCanvasElement {
     fitText(g, "M", 0, -18, 50, 38, "block");
     return c;
   }
-  if (b === "r1") {
+  if (b === "r1" || b === "l1") {
     g.fillStyle = "#10141A";
     g.strokeStyle = "#FFFFFF";
     g.lineWidth = 7;
@@ -26,7 +26,7 @@ function paintBadge(b: Badge): HTMLCanvasElement {
     g.fill(p);
     g.stroke(p);
     g.fillStyle = "#FFFFFF";
-    fitText(g, "R1", 0, 0, 58, 36, "block");
+    fitText(g, b.toUpperCase(), 0, 0, 58, 36, "block");
     return c;
   }
   g.fillStyle = DISC[b]!;

@@ -8,9 +8,12 @@ import { DecisionArt, type DecisionPicture } from "../plays/DecisionArt";
 import { PlayArt, type OnField } from "../plays/PlayArt";
 import {
   NO_FILTER, STANDARD_PLAN, defPlanOf, filterPlays, flippedPlay, formationOf, isOff, move, personnelOf, planOf, rowsOf, sectionsFor, situationText, suggest, TAG_LABEL, tabsFor, wantedTags,
-  type PickSit, type PlayDef, type PlayFilter, type Tab, type Unit, ALL_PLAYS, isView } from "../plays/pickList";
+  type PickSit, type PlayDef, type PlayFilter, type Tab, type Unit, DIRECT, MORE } from "../plays/pickList";
 import type { TrickSetup } from "../plays/trickCalls";
-import { usePad } from "../plays/usePad";
+import { movePad, pressPad } from "../../../components/navigation/padNav";
+import { Glyph } from "../control/Glyph";
+import { useDualSense } from "../control/dualsense";
+import { anyPad, aroundCards, usePad } from "../plays/usePad";
 import { defText, planText } from "../plays/words";
 import "../plays/picker.css";
 
@@ -277,11 +280,14 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     if (list.current) list.current.scrollTop = 0;
     save({ ...prefs, tab: { ...prefs.tab, [unit]: t } });
   };
-  // The ways to sort the book share one tab. It opens the one used last.
-  const views = tabs.filter(([t]) => isView(t));
-  const lastView = useRef<Tab>(views[0]?.[0] ?? "type");
-  if (isView(tab)) lastView.current = tab;
-  const front = tabs.filter(([t]) => !isView(t) || t === views[0]?.[0]).map(([t, l]): [Tab, string] => (isView(t) ? [lastView.current, ALL_PLAYS] : [t, l]));
+  // Play type and formation have tabs of their own. The other ways to look through the book share one, which opens the one used last.
+  const direct = DIRECT[unit], main = (t: Tab) => ["suggested", "club", "kicks", "mine"].includes(t) || direct.includes(t);
+  const views = tabs.filter(([t]) => !main(t));
+  const lastView = useRef<Tab>(views[0]?.[0] ?? "situation");
+  const inMore = !main(tab);
+  if (inMore) lastView.current = tab;
+  const named = (t: Tab) => tabs.filter(([x]) => x === t);
+  const front: Array<[Tab, string]> = [...named("suggested"), ...named("club"), ...direct.flatMap(named), ...named("mine"), ...named("kicks"), [lastView.current, MORE]];
   const stepTab = (by: number) => changeTab(front[(front.findIndex(([t]) => t === tab) + by + front.length) % front.length][0]);
   const setF = (p: Partial<PlayFilter>) => {
     setFilter({ ...filter, ...p });
@@ -289,6 +295,8 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     setRowInView(0);
     if (list.current) list.current.scrollTop = 0;
   };
+  /** To the next heading (Shotgun, I-Form, Inside Run...), or back to the one before. */
+  const jump = (to: number, focus = false) => { const r = rows.find((x) => x.section === (to + sections.length) % Math.max(1, sections.length)); if (r) select(r.first, focus); };
   const pick = (p: T | undefined) => {
     if (!p) return;
     gmUi("lockIn");
@@ -298,6 +306,7 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
   const star = (p: T | undefined) => p && save({ ...prefs, starred: prefs.starred.includes(p.id) ? prefs.starred.filter((x) => x !== p.id) : [...prefs.starred, p.id] });
   const canFlip = unit === "offense";
 
+  const section = rows[rowInView]?.section ?? 0;
   /** Everything a key or a controller button can ask for. Returns false when it is not ours. */
   const act = (key: string): boolean => {
     if (onKicks && /^[1-3]$/.test(key)) kicks![Number(key) - 1]?.onPick();
@@ -307,6 +316,7 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     else if (key === "Enter") pick(flat[at]);
     else if (key === "q") stepTab(-1);
     else if (key === "e") stepTab(1);
+    else if (key === "[" || key === "]") jump(section + (key === "]" ? 1 : -1), true);
     else if (key === "f" && canFlip) setFlipped((x) => !x);
     else if (key === "s") star(flat[at]);
     else if (key === "/") setOpen(true);
@@ -336,9 +346,20 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   usePad((k) => {
-    const key = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter", b: "Escape", x: "f", y: "s", lb: "q", rb: "e", start: "0" }[k];
+    if (aroundCards(k, list.current, row === 0 || onKicks)) return;
+    if (onKicks && (k === "a" || k === "left" || k === "right" || k === "down")) { if (k === "a" && list.current?.contains(document.activeElement)) pressPad(); else movePad(k === "a" ? "down" : k, list.current!); return; }
+    const key = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", a: "Enter", b: "Escape", x: "f", y: "s", lb: "q", rb: "e", lt: "[", rt: "]", start: "0" }[k];
     latest.current(key);
   });
+  // With a controller in hand the first card is where he starts, not whatever was pressed last.
+  const pad = useDualSense();
+  useEffect(() => { if (anyPad()) list.current?.querySelector<HTMLElement>(".is-sel button, .gp-kick")?.focus({ preventScroll: true }); }, []);
+  // The heading he is in is always in sight.
+  const heads = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = heads.current, el = box?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (box && el) box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2 });
+  }, [section, tab, sections.length]);
 
   const onScroll = () => {
     const box = list.current;
@@ -363,7 +384,6 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
   const on: OnField = { los: sit.ballOn, toGo: sit.dist, ballY };
   const plan = look ?? STANDARD_PLAN;
   const top = suggestions?.[0];
-  const section = rows[rowInView]?.section ?? 0;
   const empty = filtering ? "No plays match. Clear the filters to see them all." : tab === "mine" ? `You have not made any ${unit === "offense" ? "plays" : "defensive calls"} yet. Draw one in the Playbook between games, and it will be here.` : tab === "starred" ? "No favorites yet. Press S on a play to keep it here." : tab === "recent" ? "Plays you call show up here." : "Nothing here.";
   const forms = [...new Set(plays.map(formationOf))];
   const pers = [...new Set(plays.map(personnelOf))];
@@ -405,10 +425,10 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
             <button type="button" className="gp-tool" onClick={() => { setF(NO_FILTER); setOpen(false); filterBtn.current?.focus(); }}><X size={17} aria-hidden="true" /><span>{filtering ? "Clear and close" : "Close"}</span></button>
           </div>
         )}
+        {inMore && <div className="gp-views" role="group" aria-label="More ways to look">{views.map(([t, l]) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => changeTab(t)}>{l}</button>)}</div>}
         <div className="gp-where">
-          {isView(tab) && <label className="gp-sort"><span>Sort by</span><select value={tab} onChange={(e) => changeTab(e.target.value as Tab)}>{views.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select></label>}
           {sections.length > 1 ? (
-            <label><span className="gp-sr">Jump to group</span><select value={section} onChange={(e) => select(rows.find((r) => r.section === Number(e.target.value))?.first ?? 0, false)}>{sections.map((s, i) => <option key={s.name} value={i}>{s.name}, {s.plays.length}</option>)}</select></label>
+            <div className="gp-heads" role="group" aria-label="Jump to" ref={heads}>{sections.map((x, i) => <button key={x.name} type="button" aria-pressed={i === section} onClick={() => jump(i)}>{x.name} <small>{x.plays.length}</small></button>)}</div>
           ) : <strong>{sections[0]?.name}{tab === "suggested" && !filtering && !suggestions?.length ? `: ${situationText(sit)}` : ""}</strong>}
           <span>{rows.length > 1 ? `Row ${rowInView + 1} of ${rows.length}` : ""}</span>
         </div>
@@ -431,16 +451,21 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
             </div>
           ))}
         </div>
-        <Keys flip={canFlip} />
+        <Keys flip={canFlip} pad={pad} />
       </div>
     </div>
   );
 }
 
-function Keys({ flip }: { flip: boolean }) {
+function Keys({ flip, pad }: { flip: boolean; pad: boolean }) {
+  if (pad) return (
+    <p className="gp-keys" aria-hidden="true">
+      <span><Glyph k="cross" size={20} /> call</span>{flip && <span><Glyph k="square" size={20} /> flip</span>}<span><Glyph k="triangle" size={20} /> favorite</span><span><Glyph k="l1" size={20} /><Glyph k="r1" size={20} /> tabs</span><span><Glyph k="l2" size={20} /><Glyph k="r2" size={20} /> next group</span><span><Glyph k="options" size={20} /> coordinator</span><span><Glyph k="up" size={20} /> from the top row for timeouts and orders</span>
+    </p>
+  );
   return (
     <p className="gp-keys" aria-hidden="true">
-      <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> call</span><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> call selected</span>{flip && <span><kbd>F</kbd> flip</span>}<span><kbd>S</kbd> favorite</span><span><kbd>/</kbd> search</span>
+      <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> call</span><span><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> call selected</span>{flip && <span><kbd>F</kbd> flip</span>}<span><kbd>S</kbd> favorite</span><span><kbd>[</kbd><kbd>]</kbd> next group</span><span><kbd>/</kbd> search</span>
     </p>
   );
 }
@@ -478,12 +503,13 @@ function Decision({ decision: d }: { decision: PickDecision }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-  usePad((k) => { const key = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowLeft", down: "ArrowRight", a: "Enter", b: "", x: "", y: "", lb: "", rb: "", start: "0" }[k]; if (key) latest.current(key); });
+  const box = useRef<HTMLDivElement>(null);
+  usePad((k) => { if (aroundCards(k, box.current, true)) return; const key = { left: "ArrowLeft", right: "ArrowRight", up: "", down: "", a: "Enter", b: "", x: "", y: "", lb: "", rb: "", lt: "", rt: "", start: "0" }[k]; if (key) latest.current(key); });
   return (
     <div className="gp gp-picker is-decision" data-decision={d.kind}>
       <div className="gp-deck">
         <header className="gp-ask"><h2>{d.title}</h2>{d.text && <p>{d.text}</p>}</header>
-        <div className="gp-list">
+        <div className="gp-list" ref={box}>
           <div className="gp-row" data-count={d.options.length} role="group" aria-label={d.title}>
             {d.options.map((o, i) => (
               <div key={o.id} className={`gp-card is-choice${i === sel ? " is-sel" : ""}${o.disabled ? " is-off" : ""}`}>

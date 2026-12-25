@@ -106,7 +106,7 @@ export function LauncherShell({ section, onSection, children, accent, rail }: { 
           </button>
         )}
         <div className="lx-body" inert={collapsed}>
-          <nav id="lx-nav" className="lx-nav" data-nav-row="0" aria-label="Sections" style={{ "--idx": Math.max(0, idx), "--count": nav.length + 1 } as React.CSSProperties}>
+          <nav id="lx-nav" className="lx-nav" data-pad-tabs="" data-nav-row="0" aria-label="Sections" style={{ "--idx": Math.max(0, idx), "--count": nav.length + 1 } as React.CSSProperties}>
             <span className={`lx-nav-pill${idx >= 0 ? "" : " is-hidden"}`} aria-hidden="true" />
             {nav.map(({ id, label, Icon }) => (
               <button key={id} type="button" className={`lx-nav-btn${section === id ? " is-on" : ""}`} aria-current={section === id ? "page" : undefined} aria-label={label} onClick={() => onSection(id)}>

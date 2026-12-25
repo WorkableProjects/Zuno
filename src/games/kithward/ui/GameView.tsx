@@ -1,3 +1,4 @@
+import { claimPad } from "../../../components/navigation/padNav";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Input } from "../engine/input";
 import { browserLoopDeps, startLoop } from "../engine/loop";
@@ -275,6 +276,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
   useEffect(() => {
     const input = inputRef.current;
     input.attach(window);
+    const free = claimPad();
     const g = canvas.current?.getContext("2d") ?? null;
     let still = isReducedMotion() || document.documentElement.dataset.motionAuto === "still";
     let last = performance.now();
@@ -347,6 +349,7 @@ export function GameView({ save, hooks, onChange, paused = false }: { save: KwSa
       browserLoopDeps(),
     );
     return () => {
+      free();
       loop.stop();
       input.detachAll();
     };
