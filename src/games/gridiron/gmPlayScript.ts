@@ -5,6 +5,7 @@
  * the ownership rules in gmBall.ts: it is never moved except by its carrier, a throw, a kick or a recorded fumble.
  * Generation is deterministic from the spec's seed.
  */
+import { DEAD_BALL, NAMELESS } from "./sim/rules/fouls";
 import { planOfSpecial } from "./gmSpecial";
 import { CARRY_H, CARRY_OFFSET, GROUND_H, nextBallY, toHash } from "./gmBall";
 import { mulberry32, type Rng } from "./gmRandom";
@@ -205,11 +206,11 @@ function buildScrimmage(spec: PlaySpec, r: Rng): PlayScript {
     return [from, mid, to];
   };
 
-  if (kind === "penalty" && out.penalty && (out.penalty.name === "False start" || out.penalty.name === "Offside")) {
+  if (kind === "penalty" && out.penalty && DEAD_BALL.has(out.penalty.name)) {
     // Pre-snap flag: one player flinches, whistle.
     const who = out.penalty.on === "off" ? 1 + Math.floor(r() * 5) : 11 + Math.floor(r() * 4);
     const s = start[who];
-    plans[who].fixed = (t) => (t < 0.3 ? s : [s[0] + (who < 11 ? 0.9 : -0.9) * Math.min(1, (t - 0.3) * 3), s[1]]);
+    if (!NAMELESS.has(out.penalty.name)) plans[who].fixed = (t) => (t < 0.3 ? s : [s[0] + (who < 11 ? 0.9 : -0.9) * Math.min(1, (t - 0.3) * 3), s[1]]);
     events.length = 0;
     snapped = false;
     events.push({ t: 0.6, kind: "whistle", text: `Flag: ${out.penalty.name}` });

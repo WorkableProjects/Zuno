@@ -1,4 +1,5 @@
 /** Stoppages worth watching: a man who is hurt, and a flag the referee explains. When each part happens, and where the camera stands. */
+import { DEAD_BALL, NAMELESS, PERSONAL } from "../sim/rules/fouls";
 import { clamp, mix, smooth, type V3 } from "../sim/math";
 import type { Shot } from "./cameras";
 import { FIELD } from "./look";
@@ -29,8 +30,8 @@ const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade", number> = { walk: 8.2
 export const SCUFFLE = { grab: 0.9, crowd: 1.7, apart: 4.2 } as const;
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
-/** Long enough for him to finish: about four and a half words a second, and a beat. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 3.1 + 1.2) : c.kind === "scuffle" || c.kind === "tirade" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+/** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words">) => (c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -83,21 +84,26 @@ export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, 
 export const refereeSpot = (s: { x: number; z: number; dir: 1 | -1 } | null) => ({ x: clamp(s ? s.x - s.dir * 8 : FIELD.midX, 8, FIELD.long - 8), z: clamp((s?.z ?? FIELD.midZ) + 5.5, 6, FIELD.wide - 7) });
 
 const SIGNALS: Array<[RegExp, Act]> = [
-  [/holding/i, "hold"], [/false start|formation|motion/i, "roll"], [/offside|encroach|neutral/i, "hips"], [/interference/i, "push"], [/facemask/i, "grab"],
-  [/roughing|personal|unnecessary|block in the back|clip/i, "chop"], [/delay/i, "fold"], [/grounding|illegal/i, "wave"],
+  [/use of hands/i, "push"], [/unsportsmanlike|taunting/i, "wide"], [/too many|substitution/i, "crown"], [/holding/i, "hold"], [/false start|formation|motion|shift/i, "roll"], [/offside|encroach|neutral/i, "hips"], [/interference/i, "push"], [/facemask/i, "grab"],
+  [/roughing|personal|unnecessary|horse|defenseless|lowering|block in the back|chop|clip/i, "chop"], [/delay/i, "fold"], [/grounding|illegal/i, "wave"],
 ];
 export const signalFor = (name: string): Act => SIGNALS.find(([r]) => r.test(name))?.[1] ?? "chop";
 
 const COUNT = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"];
 const NTH = ["", "first", "second", "third", "fourth", "fifth", "sixth"];
-/** What he says into the microphone. */
-export function refereeWords(p: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; lossOfDown?: boolean; num?: number; declined?: boolean; down: number; result?: string; after?: boolean }): string {
-  const yards = Math.abs(Math.round(p.yards));
-  // The side is said once, even when the foul already has it in its name.
-  const foul = p.name.replace(/^(offensive|defensive) /i, "").replace(/^./, (c) => c.toUpperCase());
-  const who = `${p.on === "off" ? "offense" : "defense"}${p.num !== undefined ? `, number ${p.num}` : ""}`;
-  if (p.declined) return `${foul}, ${who}. The penalty is declined.${p.result ? ` ${p.result}.` : ` ${(NTH[p.down] ?? "next").replace(/^./, (c) => c.toUpperCase())} down.`}`;
-  const far = yards ? `${(COUNT[yards] ?? String(yards)).replace(/^./, (c) => c.toUpperCase())}-yard penalty. ` : "";
-  const next = p.autoFirst ? "Automatic first down." : p.lossOfDown ? `Loss of down. ${(NTH[p.down] ?? "Next").replace(/^./, (c) => c.toUpperCase())} down.` : p.after ? "It will be enforced at the end of the play." : p.down >= 1 ? `${(NTH[p.down] ?? "Next").replace(/^./, (c) => c.toUpperCase())} down.` : "";
-  return `${foul}, ${who}. ${far}${next}`.trim();
+const Up = (x: string) => x.replace(/^./, (c) => c.toUpperCase());
+export interface Called { name: string; on: "off" | "def"; num?: number }
+/** "Holding, offense, number 72." The side is said once, even when the foul already has it in its name. */
+function called(p: Called): string {
+  const foul = Up(p.name.replace(/^(offensive|defensive) /i, ""));
+  return `${PERSONAL.test(p.name) ? `Personal foul, ${foul.replace(/^./, (c) => c.toLowerCase())}` : foul}, ${p.on === "off" ? "offense" : "defense"}${p.num !== undefined && !NAMELESS.has(p.name) ? `, number ${p.num}` : ""}.`;
+}
+/** What he says into the microphone. `half`: it was marked off half the distance to the goal line. */
+export function refereeWords(p: Called & { yards: number; autoFirst?: boolean; lossOfDown?: boolean; declined?: boolean; down: number; result?: string; after?: boolean; half?: boolean; offset?: Called }): string {
+  const yards = Math.abs(Math.round(p.yards)), down = p.down >= 1 ? `${NTH[p.down] ?? "next"} down` : "";
+  if (p.offset) return `There are fouls on both teams. ${called(p)} ${called(p.offset)} The penalties offset.${down ? ` Repeat ${down}.` : ""}`;
+  if (p.declined) return `${called(p)} The penalty is declined.${p.result ? ` ${p.result}.` : down ? ` ${Up(down)}.` : ""}`;
+  const far = p.half ? "Half the distance to the goal. " : p.name === "Defensive pass interference" ? "The ball will be placed at the spot of the foul. " : yards ? `${Up(COUNT[yards] ?? String(yards))}-yard penalty${p.after ? ", enforced at the end of the play" : ""}. ` : "";
+  const next = p.autoFirst ? "Automatic first down." : p.lossOfDown ? `Loss of down. ${Up(down || "next down")}.` : !down ? "" : p.on === "def" && p.down === 1 && !p.after ? "First down." : DEAD_BALL.has(p.name) ? `Still ${down}.` : p.after ? `${Up(down)}.` : `Repeat ${down}.`;
+  return `${called(p)} ${far}${next}`.trim();
 }

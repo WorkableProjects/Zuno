@@ -14,6 +14,7 @@ import { TileCover } from "../dashboard/GameTile";
 import type { RailItem } from "../dashboard/railItems";
 import { GAME_INFO } from "./gameInfo";
 import { HomeView } from "./HomeView";
+import { RadioButton } from "./Radio";
 import "../dashboard/dashboard.css";
 import "./launcher.css";
 import "./library.css";
@@ -104,7 +105,7 @@ export function LauncherShell({ section, onSection, children, accent, rail }: { 
           </button>
         )}
         <div className="lx-body" inert={collapsed}>
-          <nav id="lx-nav" className="lx-nav" data-nav-row="0" aria-label="Sections" style={{ "--idx": Math.max(0, idx), "--count": nav.length } as React.CSSProperties}>
+          <nav id="lx-nav" className="lx-nav" data-nav-row="0" aria-label="Sections" style={{ "--idx": Math.max(0, idx), "--count": nav.length + 1 } as React.CSSProperties}>
             <span className={`lx-nav-pill${idx >= 0 ? "" : " is-hidden"}`} aria-hidden="true" />
             {nav.map(({ id, label, Icon }) => (
               <button key={id} type="button" className={`lx-nav-btn${section === id ? " is-on" : ""}`} aria-current={section === id ? "page" : undefined} aria-label={label} onClick={() => onSection(id)}>
@@ -112,6 +113,7 @@ export function LauncherShell({ section, onSection, children, accent, rail }: { 
                 <Tip>{label}</Tip>
               </button>
             ))}
+            <RadioButton rail><Tip>Zuno Radio</Tip></RadioButton>
           </nav>
           {/* The multi-action button (soundboard, chat, volume) docks here. */}
           <span className="lx-dock" aria-hidden="true" />

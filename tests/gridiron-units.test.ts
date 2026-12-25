@@ -6,6 +6,7 @@ import { Body, huddleAt } from "../src/games/gridiron/field3d/life";
 import { Styles } from "../src/games/gridiron/field3d/style";
 import { spots } from "../src/games/gridiron/broadcast/segments/Unit";
 import { defaultGear, gearOf, randomGear, setGear, wearOf } from "../src/games/gridiron/gmGear";
+import { PRESETS } from "../src/games/gridiron/gmMotion";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { planOf } from "../src/games/gridiron/plays/pickList";
@@ -49,6 +50,41 @@ describe("a film's first frame", () => {
       expect(wide(raw, i)).toBeGreaterThan(1.05);
       for (const p of [one, two]) expect(wide(p.log.data, i), `${i}`).toBeLessThan(1);
     }
+  });
+});
+
+describe("a stance of his own", () => {
+  const at = { x: (10 + 62) * 0.9144, z: 26.67 * 0.9144, dir: 1 as const };
+  const far = (a: ArrayLike<number>, b: ArrayLike<number>) => { let m = 0; for (let p = 0; p < PART_COUNT; p++) m = Math.max(m, Math.hypot(a[p * 7] - b[p * 7], a[p * 7 + 1] - b[p * 7 + 1], a[p * 7 + 2] - b[p * 7 + 2])); return m; };
+  it("is eased into as he gets there, and nothing moves when the film takes over", () => {
+    // Out of the shotgun: under center his hands belong to the snap.
+    const gun = runPlay(J, snap(planOf(OFF_CATALOG.find((p) => p.call.formation === "Shotgun" && p.call.type !== "run")!), DEF_CATALOG[9].call, 5, { los: 62 }));
+    setStance(gun.log);
+    const motion = PRESETS.find((p) => p.id === "powerlifter")!.motion, st = new Styles(gun.log, "s", ks, { left: false, motion }), opening = gun.log.data.slice(0, SIZE);
+    for (let i = 0; i < 22; i++) { const x = opening.slice(i * MAN, (i + 1) * MAN); st.apply(x, i, 0, gun.log.holder[0] === i); opening.set(x, i * MAN); }
+    // It really is another stance than the plain one.
+    expect(far(opening, gun.log.data)).toBeGreaterThan(0.1);
+    const b = field();
+    b.after(film(one, 40), keys.map(view) as never, keys, ks, false);
+    for (let i = 0; i < 24; i++) b.update(1 / 30, at, 0, ball, true);
+    b.arrive(film(gun, 62), keys.map(view) as never, keys, ks, false, opening);
+    const qb = men(b).get("m0")!.body;
+    let step = 0;
+    for (let t = 0; b.arriving && t < 20; t += 1 / 60) { const was = qb.out.slice(0, MAN), near = Math.hypot(was[0] - opening[0], was[2] - opening[2]) < 0.3; b.update(1 / 60, at, 0, ball); if (near) step = Math.max(step, far(was, qb.out)); }
+    expect(far(qb.out, opening)).toBeLessThan(0.005);
+    expect(step).toBeLessThan(0.09);
+  });
+  it("after a skip they are in the huddle at once, not strung out along the sideline", () => {
+    const cue = { offense: 0 as const, men: keys.map((_, i) => ({ num: i, heightIn: 74, weightLb: 220, wear: {} as never })) };
+    const away = (huddled: boolean) => {
+      const b = field();
+      b.after(film(one, 40), keys.map(view) as never, keys, ks, true);
+      b.bring({ key: "k", ...cue, ...(huddled ? { huddled } : {}) }, at, keys.map(view) as never, keys.map((k) => `x${k}`), ks);
+      b.update(1 / 30, at, 0, ball);
+      return Math.max(...[...men(b).values()].filter((m) => m.index >= 0 && m.index < 11).map((m) => { const h = huddleAt(at, m.index); return Math.hypot(m.body.x - h.x, m.body.z - h.z); }));
+    };
+    expect(away(true)).toBeLessThan(0.3);
+    expect(away(false)).toBeGreaterThan(10);
   });
 });
 

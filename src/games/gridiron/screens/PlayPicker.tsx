@@ -8,8 +8,7 @@ import { DecisionArt, type DecisionPicture } from "../plays/DecisionArt";
 import { PlayArt, type OnField } from "../plays/PlayArt";
 import {
   NO_FILTER, STANDARD_PLAN, defPlanOf, filterPlays, flippedPlay, formationOf, isOff, move, personnelOf, planOf, rowsOf, sectionsFor, situationText, suggest, TAG_LABEL, tabsFor, wantedTags,
-  type PickSit, type PlayDef, type PlayFilter, type Tab, type Unit,
-} from "../plays/pickList";
+  type PickSit, type PlayDef, type PlayFilter, type Tab, type Unit, ALL_PLAYS, isView } from "../plays/pickList";
 import type { TrickSetup } from "../plays/trickCalls";
 import { usePad } from "../plays/usePad";
 import { defText, planText } from "../plays/words";
@@ -278,7 +277,12 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     if (list.current) list.current.scrollTop = 0;
     save({ ...prefs, tab: { ...prefs.tab, [unit]: t } });
   };
-  const stepTab = (by: number) => changeTab(tabs[(tabs.findIndex(([t]) => t === tab) + by + tabs.length) % tabs.length][0]);
+  // The ways to sort the book share one tab. It opens the one used last.
+  const views = tabs.filter(([t]) => isView(t));
+  const lastView = useRef<Tab>(views[0]?.[0] ?? "type");
+  if (isView(tab)) lastView.current = tab;
+  const front = tabs.filter(([t]) => !isView(t) || t === views[0]?.[0]).map(([t, l]): [Tab, string] => (isView(t) ? [lastView.current, ALL_PLAYS] : [t, l]));
+  const stepTab = (by: number) => changeTab(front[(front.findIndex(([t]) => t === tab) + by + front.length) % front.length][0]);
   const setF = (p: Partial<PlayFilter>) => {
     setFilter({ ...filter, ...p });
     setSel(0);
@@ -375,12 +379,12 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
         <div className="gp-bar">
           <button type="button" className="gp-step" aria-label="Previous tab" title="Q" onClick={() => stepTab(-1)}><kbd>Q</kbd></button>
           <div className="gp-tabs" role="tablist" aria-label={`${unit === "offense" ? "Offensive" : "Defensive"} play lists`}>
-            {tabs.map(([t, l], i) => (
+            {front.map(([t, l], i) => (
               <button key={t} type="button" role="tab" id={`${uid}-${t}`} aria-selected={tab === t} aria-controls={`${uid}-panel`} tabIndex={tab === t ? 0 : -1} onClick={() => changeTab(t)} onKeyDown={(e) => {
-                const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 + tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+                const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 + front.length : e.key === "Home" ? 0 : e.key === "End" ? front.length - 1 : -1;
                 if (to < 0) return;
                 e.preventDefault();
-                const next = tabs[to % tabs.length][0];
+                const next = front[to % front.length][0];
                 changeTab(next);
                 document.getElementById(`${uid}-${next}`)?.focus();
               }}>{l}{t === "mine" && mine > 0 && <small className="gp-tabn">{mine}</small>}</button>
@@ -402,6 +406,7 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
           </div>
         )}
         <div className="gp-where">
+          {isView(tab) && <label className="gp-sort"><span>Sort by</span><select value={tab} onChange={(e) => changeTab(e.target.value as Tab)}>{views.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select></label>}
           {sections.length > 1 ? (
             <label><span className="gp-sr">Jump to group</span><select value={section} onChange={(e) => select(rows.find((r) => r.section === Number(e.target.value))?.first ?? 0, false)}>{sections.map((s, i) => <option key={s.name} value={i}>{s.name}, {s.plays.length}</option>)}</select></label>
           ) : <strong>{sections[0]?.name}{tab === "suggested" && !filtering && !suggestions?.length ? `: ${situationText(sit)}` : ""}</strong>}

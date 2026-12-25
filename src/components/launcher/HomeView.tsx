@@ -31,8 +31,8 @@ function useAchievementProgress(): ProgressMap {
 }
 
 /**
- * Home: who you are and what you've earned, then the ways into the games and the radio.
- * Signed in: picture with its decoration, styled name, equipped cosmetics, achievements, Library.
+ * Home: who you are, the ways into the games and the radio, then what you've earned.
+ * Signed in: picture with its decoration, styled name, equipped cosmetics, Library and Zuno Radio, achievements.
  * Signed out: just the Library and Zuno Radio buttons.
  */
 export function HomeView({ onSection, gridRef }: Props) {
@@ -92,6 +92,8 @@ export function HomeView({ onSection, gridRef }: Props) {
         </div>
       </section>
 
+      {library}
+
       <section className="hm2-ach" aria-labelledby="hm2-ach-h">
         <div className="hm2-ach-head">
           <h2 id="hm2-ach-h">
@@ -138,8 +140,6 @@ export function HomeView({ onSection, gridRef }: Props) {
           All achievements
         </button>
       </section>
-
-      {library}
     </main>
   );
 }

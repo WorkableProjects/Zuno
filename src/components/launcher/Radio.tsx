@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Pause, Play, Radio as RadioIcon, SkipBack, SkipForward, X } from "lucide-react";
 import { isRadioPlaying, nextMenuSong, playSong, previousSong, RADIO, radioClock, radioSong, seekRadio, subscribeMuted, toggleRadio, type Song } from "../../lib/audio";
@@ -7,18 +7,19 @@ import "./radio.css";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-/** The home screen's way into Zuno Radio. It says what is on. */
-export function RadioButton() {
+/** The way into Zuno Radio: a wide button on the home screen that says what is on, and an icon in the menu bar (`rail`). */
+export function RadioButton({ rail, children }: { rail?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const file = useSyncExternalStore(subscribeMuted, radioSong, radioSong);
   const playing = useSyncExternalStore(subscribeMuted, isRadioPlaying, isRadioPlaying);
   const song = playing ? RADIO.find((s) => s.file === file) : undefined;
   return (
     <>
-      <button type="button" className="btn btn-secondary zr-open" aria-haspopup="dialog" data-nav-row="1" onClick={() => setOpen(true)}>
-        <RadioIcon size={20} strokeWidth={2} aria-hidden="true" />
-        <span>ZUNO RADIO</span>
-        {song && <small>{song.title}</small>}
+      <button type="button" className={rail ? `lx-nav-btn lx-radio${playing ? " is-live" : ""}` : "btn btn-secondary zr-open"} aria-label={rail ? "Zuno Radio" : undefined} aria-haspopup="dialog" data-nav-row={rail ? undefined : "1"} onClick={() => setOpen(true)}>
+        <RadioIcon size={20} strokeWidth={rail ? 1.75 : 2} aria-hidden="true" />
+        {!rail && <span>ZUNO RADIO</span>}
+        {!rail && song && <small>{song.title}</small>}
+        {children}
       </button>
       {open && createPortal(<RadioDialog onClose={() => setOpen(false)} />, document.body)}
     </>

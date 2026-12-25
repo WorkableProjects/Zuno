@@ -16,6 +16,8 @@ export interface Skills {
   tak: number;
   weight: number;
   tired: number;
+  /** A quarterback's taste for contact, 0 to 1. */
+  grit?: number;
 }
 export interface Threat {
   /** Metres in front of the runner along his heading, and to his right of it. */
@@ -65,11 +67,12 @@ export function runMoves(me: Skills, s: RunScene): Choice[] {
   // Beating one man is worth a lot in the open and little in a pile.
   const prize = clamp(5.5 - 1.5 * s.crowd, 0.8, 5.5) + (s.toMarker > 0 && s.toMarker < 4 ? 1 : 0) + (s.toGoal < 5 ? 1 : 0);
   const legs = 1 - 0.25 * me.tired;
+  const force = 2.4 * Math.max(0, (me.grit ?? 0.5) - 0.5);
   const put = (move: MoveName, side: 1 | -1, chance: number, cost: number) => {
     const c = odds(chance);
     // Late with a lead, anything that exposes the ball has to be worth it.
     const risk = s.protect && (move === "spin" || move === "hurdle") ? 1.5 : 0;
-    out.push({ move, side, chance: c, value: c * prize - (1 - c) * cost - risk });
+    out.push({ move, side, chance: c, value: c * prize - (1 - c) * cost - risk + (move === "truck" || move === "stiffarm" ? force : 0) });
   };
   if (d.ahead > 0.7 && room > 1.2) put("juke", open as 1 | -1, (0.13 + 0.46 * me.agi + 0.14 * me.bcv - 0.3 * him.tak - 0.1 * him.agi) * (0.6 + 0.4 * square) * legs, 1.5);
   // Both feet off the ground and a yard to the side: it needs speed, room and good legs, and it is ugly when it fails.

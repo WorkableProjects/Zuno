@@ -64,6 +64,10 @@ export const isRun = (p: OffPlayDef) => p.call.type === "run";
 const TYPE_NAME: Record<string, string> = { run: "Run", short: "Short pass", medium: "Medium pass", deep: "Deep pass", screen: "Screen", playaction: "Play action" };
 
 export type Tab = "suggested" | "kicks" | "club" | "mine" | "formation" | "concept" | "type" | "situation" | "player" | "personnel" | "trick" | "starred" | "recent";
+/** The tabs that only sort the whole book another way. In the picker they are one tab with a choice beside it. */
+const VIEWS = new Set<Tab>(["type", "formation", "situation", "concept", "personnel", "player", "trick"]);
+export const isView = (t: Tab): boolean => VIEWS.has(t);
+export const ALL_PLAYS = "All plays";
 /** `club` is the name of the team whose own playbook gets a tab: NFL mode. */
 export function tabsFor(unit: Unit, club?: string): Array<[Tab, string]> {
   const own: Array<[Tab, string]> = club ? [["club", `${club} plays`]] : [];

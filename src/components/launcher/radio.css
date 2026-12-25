@@ -28,3 +28,6 @@
 .zr-more svg { transition: transform var(--t-fast) var(--ease); }
 .zr-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 @media (max-width: 480px) { .zr-now { grid-template-columns: minmax(0, 1fr); } .zr-keys { justify-content: center; } }
+/* In the menu bar: lit while a song is on. */
+.lx-radio { flex: none; }
+.lx-radio.is-live { color: var(--accent); }

@@ -119,10 +119,20 @@ export class FilmPlayer {
     this.lines.set(routes ? film.plan : null, place);
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
     this.styles = new Styles(film.log, film.key, this.sizes, film.people?.[0]?.passer ? { left: film.people[0].gear.throws === "left", motion: film.people[0].motion } : null, film.people?.map((w) => w?.gait));
-    const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes, !!film.kick) : 0;
+    const wait = alive ? this.life.arrive(film, this.views, this.names, this.sizes, !!film.kick, this.opening()) : 0;
     if (this.pool.size > 90) this.trim();
     this.pose(0);
     return wait;
+  }
+  /** Everybody as the film first shows him, his own stance and all: what they settle into, so that nothing jumps when it starts. */
+  private opening(): Float32Array {
+    const { log } = this.film!, each = PART_COUNT * PART_FLOATS, out = log.data.slice(0, frameSize(log.players.length));
+    for (let i = 0; i < log.players.length; i++) {
+      const parts = out.slice(i * each, (i + 1) * each);
+      this.styles!.apply(parts, i, 0, log.holder[0] === i);
+      out.set(parts, i * each);
+    }
+    return out;
   }
   /** One man as he is drawn, made the first time he plays. */
   private viewOf(info: { num: number; heightIn: number; weightLb: number }, side: 0 | 1, wear: Wear | undefined, taken: Map<string, number>): [PlayerView, string] {

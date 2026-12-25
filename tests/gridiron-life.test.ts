@@ -60,8 +60,8 @@ describe("life between plays", () => {
     expect(officialAt({ x: 50, z: 24, dir: -1 }, "ref").x).toBeGreaterThan(50);
   });
   it("says a flag the way a referee does", () => {
-    expect(refereeWords({ name: "Offensive holding", on: "off", yards: -10, num: 72, down: 2 })).toBe("Holding, offense, number 72. Ten-yard penalty. Second down.");
-    expect(refereeWords({ name: "Defensive pass interference", on: "def", yards: 23, autoFirst: true, down: 1 })).toBe("Pass interference, defense. 23-yard penalty. Automatic first down.");
+    expect(refereeWords({ name: "Offensive holding", on: "off", yards: -10, num: 72, down: 2 })).toBe("Holding, offense, number 72. Ten-yard penalty. Repeat second down.");
+    expect(refereeWords({ name: "Defensive pass interference", on: "def", yards: 23, autoFirst: true, down: 1 })).toBe("Pass interference, defense. The ball will be placed at the spot of the foul. Automatic first down.");
     expect(refereeWords({ name: "Offside", on: "def", yards: 5, declined: true, down: 3 })).toContain("declined");
     expect(signalFor("Offensive holding")).toBe("hold");
     expect([rideFor(1), rideFor(4), rideFor(12)]).toEqual(["walk", "cart", "ambulance"]);

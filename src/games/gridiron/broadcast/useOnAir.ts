@@ -1,6 +1,6 @@
 /** Runs the broadcast queue against real time. The queue itself is pure (eventQueue.ts). */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { advanceQueue, clearQueue, emptyQueue, enqueue, queueHolds, queueWake, skipItem, skipWhere, type NewItem, type QItem, type Queue } from "./eventQueue";
+import { advanceQueue, clearQueue, emptyQueue, enqueue, holdUntil, queueHolds, queueWake, skipItem, skipWhere, type NewItem, type QItem, type Queue } from "./eventQueue";
 
 export interface OnAirQueue<T> {
   active: QItem<T> | null;
@@ -10,6 +10,8 @@ export interface OnAirQueue<T> {
   holds: () => boolean;
   push: (items: NewItem<T>[]) => void;
   skip: () => void;
+  /** Keeps this item on air for `ms` from now, and no longer. `least`: never shorter than it already was. */
+  keep: (id: number, ms: number, least?: boolean) => void;
   skipAll: (match: (p: T) => boolean) => void;
   clear: () => void;
 }
@@ -44,8 +46,12 @@ export function useOnAir<T>(paused: boolean): OnAirQueue<T> {
 
   const push = useCallback((items: NewItem<T>[]) => set(enqueue(q.current, items, now())), [now, set]);
   const skip = useCallback(() => set(skipItem(q.current, now())), [now, set]);
+  const keep = useCallback((id: number, ms: number, least = false) => {
+    const on = q.current.active;
+    if (on && !(least && on.since + on.item.ms >= now() + ms)) set(holdUntil(q.current, id, now() + ms));
+  }, [now, set]);
   const skipAll = useCallback((match: (p: T) => boolean) => set(skipWhere(q.current, now(), match)), [now, set]);
   const clear = useCallback(() => set(clearQueue(q.current)), [set]);
   const holds = useCallback(() => queueHolds(q.current), []);
-  return { active: q.current.active?.item ?? null, holding: queueHolds(q.current), holds, push, skip, skipAll, clear };
+  return { active: q.current.active?.item ?? null, holding: queueHolds(q.current), holds, push, skip, keep, skipAll, clear };
 }

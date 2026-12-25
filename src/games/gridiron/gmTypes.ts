@@ -365,9 +365,9 @@ export interface PlayOutcome {
   touchback?: boolean;
   recoveredByDefense?: boolean;
   /** `after`: the play counted and this was added to the end of it. `lossOfDown`: the down was used up as well. */
-  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean; /** Who did it, by player id. */ by?: number };
+  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean; /** Who did it, by player id. */ by?: number; /** The other side fouled as well, and the two cancel out. */ offset?: { name: string; on: "off" | "def"; by?: number } };
   /** A flag that was thrown and turned down: the other side liked the play better. */
-  declined?: { name: string; on: "off" | "def" };
+  declined?: { name: string; on: "off" | "def"; by?: number };
   kickDistance?: number;
   /** Additive v3 flags, set by the engine so replays and the UI never have to infer them. */
   firstDown?: boolean; // the play earned a new set of downs
