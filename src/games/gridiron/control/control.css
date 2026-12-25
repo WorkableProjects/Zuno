@@ -50,3 +50,4 @@
 .sg-skip button:has(.cg) { display: inline-flex; align-items: center; gap: 7px; } .sg-skip small { font-size: 14px; }
 .ph-menu .ph-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / 0.2); font-size: 0.9375rem; } .ph-more span { display: inline-flex; align-items: center; gap: 7px; }
 @media (max-width: 760px) { .ph-menu .ph-plays { grid-template-columns: 1fr 1fr; } }
+.ph-menu[data-menu="route"], .ph-menu[data-menu="defadjust"], .ph-menu[data-menu="defroute"] { width: 470px; } .ph-menu:is([data-menu="route"], [data-menu="defadjust"], [data-menu="defroute"]) ul { grid-template-columns: 1fr 1fr; gap: 6px 14px; }
