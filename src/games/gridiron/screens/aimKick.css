@@ -10,3 +10,5 @@
 .gk-side footer { display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px; border-top: 1px solid #2B312E; } .gk-go { min-width: 180px; font-size: 18px; justify-content: center; }
 .gd .gr-call.gr-call-plays.is-aim { padding: 0; height: min(calc(100% - 66px), 640px); overflow: hidden; }
 @media (max-width: 760px) { .gk { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40% minmax(0, 1fr); } .gd .gr-call.gr-call-plays.is-aim { height: 86%; } .gk .gp-shots { display: flex; overflow-x: auto; margin: 0 -12px; padding: 0 12px 4px; } .gk .gp-shots button { flex: 0 0 142px; } .gk-side header { padding: 9px 12px; } .gk-side header p { display: none; } .gk-panel { padding: 10px 12px; } }
+
+.gk-pad { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 0.9375rem; } .gk-pad svg:not(:first-child) { margin-left: 10px; }

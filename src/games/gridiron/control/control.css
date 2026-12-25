@@ -27,6 +27,7 @@
 .ph-keys li { display: flex; align-items: center; gap: 6px; } .ph-keys button { min-height: 28px; padding: 0 6px; border: 0; background: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; pointer-events: auto; }
 .ph-menu { position: absolute; left: 20px; top: 92px; width: 280px; padding: 14px 16px; border-radius: 10px; background: rgb(10 13 18 / 0.9); animation: ph-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ph-menu ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; } .ph-menu li { display: flex; align-items: center; gap: 12px; min-height: 30px; }
 .ph-note { position: absolute; left: 50%; top: 27%; margin: 0; padding: 8px 18px; transform: translateX(-50%); border-radius: 8px; background: rgb(10 13 18 / 0.82); font-weight: 700; animation: ph-note 1500ms both; }
+.ph-hint { position: absolute; left: 20px; top: 92px; max-width: 300px; margin: 0; padding: 10px 16px; border-radius: 8px; background: rgb(10 13 18 / 0.82); }
 .ph-power { position: absolute; left: 50%; bottom: 25%; width: 150px; height: 9px; margin-left: -75px; border-radius: 5px; background: rgb(10 13 18 / 0.75); overflow: hidden; } .ph-power i { display: block; height: 100%; background: #ffd23c; transform-origin: 0 50%; }
 @keyframes ph-in { from { opacity: 0; transform: translateY(-6px); } } @keyframes ph-note { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
 @media (max-width: 1100px) { .ph-keys { max-width: calc(100% - 420px); } }

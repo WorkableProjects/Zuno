@@ -30,7 +30,7 @@ export function nearest(from: { left: number; top: number; right: number; bottom
 
 export function moveFocus(dir: Dir): boolean {
   const scopes = document.querySelectorAll<HTMLElement>("[data-nav-scope]");
-  const root = scopes.length ? scopes[scopes.length - 1] : document.querySelector<HTMLElement>(".gx") ?? document.querySelector<HTMLElement>(".gr-gameday .gd-over");
+  const root = scopes.length ? scopes[scopes.length - 1] : document.querySelector<HTMLElement>(".gx") ?? document.querySelector<HTMLElement>(".gr-gameday .gd-main");
   if (!root) return false;
   const stops = Array.from(root.querySelectorAll<HTMLElement>(STOPS)).filter((e) => e.tabIndex >= 0 && seen(e) && !(e.getAttribute("role") === "region" && e.scrollWidth <= e.clientWidth + 1));
   if (!stops.length) return false;

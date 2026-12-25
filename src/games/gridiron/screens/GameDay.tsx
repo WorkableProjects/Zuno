@@ -154,7 +154,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
       // X skips whatever the broadcast is showing.
       if (k.air.active && isSegment(k.air.active.payload)) return k.skipShow();
       if (k.status === "between") return k.nextSnap();
-      if (on.busy) (document.activeElement as HTMLElement | null)?.click();
+      if (on.busy) { const at = document.activeElement as HTMLElement | null; if (at?.closest(".gr-gameday")) at.click(); else moveFocus("down"); }
       return;
     }
     if (action === "back") { if (k.replaying) k.backToLive(); else if (k.sim) k.resume(); return; }
@@ -170,7 +170,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
   const deciding = f.flagAsk !== null && !replaying && !f.sim;
   const quiet = !f.hands && !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
-  pressing.current = { busy: deciding || f.halftimeOpen || f.tossOpen || status === "final" || f.sim !== null || f.paused, picking: calling, sheets };
+  pressing.current = { busy: f.halftimeOpen || f.tossOpen || status === "final" || f.sim !== null || f.paused, picking: calling || deciding, sheets };
   const you = f.hands ? [...f.hands.look.spec.offPlayers, ...f.hands.look.spec.defPlayers][f.hands.state.me] : null;
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
   const stripOpen = awake || f.paused || showKeys || showView || showSkip;

@@ -26,6 +26,7 @@ export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets
       ) : hints && (
         <ul className="ph-keys" aria-label={`Controls: ${sheet.name}`}>{rows.map((r) => <li key={r.text}><RowText row={r} size={22} /></li>)}<li><button type="button" onClick={onSheets}>All controls</button></li></ul>
       )}
+      {state.set && state.hint && !state.menu && <p className="ph-hint">{state.hint}</p>}
       {state.note && !state.menu && <p className="ph-note" role="status" key={state.note}>{state.note}</p>}
       {state.power > 0 && <div className="ph-power" aria-hidden="true"><i style={{ transform: `scaleX(${state.power})` }} /></div>}
     </div>

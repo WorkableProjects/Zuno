@@ -117,7 +117,8 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
   }, [step, back, setNews]);
 
   usePad((a) => {
-    if (a === "timeout") return;
+    // The control sheets read the controller themselves, and a sheet over the menu keeps the tabs where they are.
+    if (a === "timeout" || document.querySelector(".cs") || ((a === "prev" || a === "next") && document.querySelector(".gx-over"))) return;
     else if (a === "prev") step(-1);
     else if (a === "next") step(1);
     else if (a === "news") setNews(true);

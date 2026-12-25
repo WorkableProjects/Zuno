@@ -48,6 +48,8 @@ export interface LiveState {
   /** The arm is back: how hard so far, 0 to 1. */
   power: number;
   note: string;
+  /** Before the snap: the choice this play leaves to him. */
+  hint: string;
   /** Goes up when the plan on the field changes. */
   changed: number;
 }
@@ -70,7 +72,7 @@ type Player = new (J: JoltModule, inp: PlayInput) => Football;
 function byHand<T extends Player>(Base: T) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return class extends (Base as any as new (J: JoltModule, inp: PlayInput) => Football) implements Live {
-    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], art: false, power: 0, note: "", changed: 0 };
+    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], art: false, power: 0, note: "", hint: "", changed: 0 };
     calls: LiveCall[] = [];
     protected u = new PadReader();
     protected o: LiveSetup = EMPTY;
@@ -122,6 +124,12 @@ function byHand<T extends Player>(Base: T) {
       this.showAt = 1.8 + this.rand() * 4;
       this.take(this.first());
       this.state.targets = targetsOf(this.inp.plan);
+      this.state.hint = this.choice();
+    }
+    /** What is his to decide after the snap on an option play. */
+    protected choice(): string {
+      const e = this.o.side === 0 ? this.inp.plan.exchanges.find((x) => x.read) : undefined;
+      return !e ? "" : e.kind === "pitch" || e.kind === "lateral" ? "Option: L1 pitches it, or keep it and run" : this.inp.plan.passer === null ? "Read option: hold ✕ to keep it, or let the back have it" : "RPO: press a receiver to throw it, or let the back have it";
     }
     protected get kicking() { return !!this.inp.special && !["kneel", "spike"].includes(this.inp.special); }
     protected onMine(i: number) { return i >= 0 && i < 11 === (this.o.side === 0); }
@@ -300,6 +308,7 @@ function byHand<T extends Player>(Base: T) {
       this.state.targets = targetsOf(this.inp.plan);
       const run = this.inp.plan.players.find((p) => p.job.do === "carry");
       this.hole = this.at(run?.job.do === "carry" ? run.job.pts.reduce((a, b) => (Math.abs(b.y - 0.8) < Math.abs(a.y - 0.8) ? b : a)) : { x: 0, y: 0.8 });
+      this.state.hint = this.choice();
       this.take(this.first(), this.state.note);
       // The defense sees it and turns its men to the new look.
       for (const d of this.inp.def.players) if (d.job.do === "man" && this.jobs[d.job.on]?.do === "block" && d.job.on < 6) d.job.on = this.state.targets[0] ?? 7;
@@ -374,7 +383,8 @@ function byHand<T extends Player>(Base: T) {
         this.had = h;
         s.sheet = this.sheet();
         s.art = before ? this.u.held("r2") : false;
-        s.power = this.pressed && this.cockAt >= 0 ? clamp((this.pressed.up >= 0 ? this.pressed.up - this.pressed.at : this.t - this.pressed.at) / 0.36, 0, 1) : 0;
+        // In steps: the screen does not need to hear of every hair.
+        s.power = this.pressed && this.cockAt >= 0 ? Math.ceil(5 * clamp((this.pressed.up >= 0 ? this.pressed.up - this.pressed.at : this.t - this.pressed.at) / 0.36, 0, 1)) / 5 : 0;
         if (this.step % 240 === 0) s.note = "";
       }
       super.tick();
@@ -476,6 +486,33 @@ function byHand<T extends Player>(Base: T) {
       d.show = undefined;
       d.at = { x: YDS(me.com[2]) - this.inp.ballY, y: Math.max(0.8, YDS(me.com[0] - this.losX)) };
       return { vel: [me.com[0] < this.losX + 0.9 && go[0] < 0 ? 0 : go[0] * 4.8, go[2] * 4.8], face: atan2(-1, 0), arms: "ready", crouch: 0.25 };
+    }
+
+    // ---------- options ----------
+    protected readsGive(i: number, back: number, key: "end" | "box" | "pitch"): boolean {
+      if (!this.steered(i)) return super.readsGive(i, back, key);
+      // A receiver called for: the ball comes back out, and the same press throws it.
+      if (this.inp.plan.passer !== null) return !this.todo.some((e) => e.k === "down" && TARGETS.includes(e.b));
+      return !this.u.held("cross");
+    }
+    protected exchange(i: number, me: PlayerBody, n: number): Intent {
+      const e = this.inp.plan.exchanges[n];
+      if (!this.steered(i) || !e.read || (e.kind !== "pitch" && e.kind !== "lateral")) return super.exchange(i, me, n);
+      const to = this.players[e.to], held = this.t - (this.hands[this.hands.length - 1]?.t ?? -9), at = this.todo.findIndex((x) => x.k === "down" && x.b === "l1");
+      const settle = (read: "give" | "keep") => { this.exchDone[n] = this.decided = true; this.facts.read = read; };
+      if (at >= 0 && held > 0.2 && !to.down && xz(me.com, to.com) < 11) {
+        this.todo.splice(at, 1);
+        settle("give");
+        this.pitch(i, e.to);
+        this.moveOn(i);
+        return { vel: [me.comVel[0], me.comVel[2]], arms: "ready" };
+      }
+      // Turned up the field, or too late for it: it is his.
+      if (me.com[0] > this.losX + 0.4 || this.since > e.at + 3) { settle("keep"); this.kept = true; this.note("keep", i, undefined, true); this.tell("run"); this.begin(i); }
+      const s = this.thumb, job = this.jobs[i];
+      if ((s.x || s.y) && held > 0.2) return { ...this.steer(me, { arms: "ready" }), face: undefined };
+      const on = "pts" in job && job.pts ? this.follow(i, job.pts.map((p) => this.at(p)), me.topSpeed * 0.8, 0.6) : null;
+      return on ? { ...on, arms: "ready" } : { vel: [1.4, 2.4 * this.inp.plan.side], arms: "ready" };
     }
 
     // ---------- throwing ----------

@@ -91,6 +91,65 @@ describe("at the line", () => {
   }, 40000);
 });
 
+describe("every button does what its sheet says", () => {
+  const moves = (events: PlayLogEvent[]) => new Set(events.flatMap((e) => (e.kind === "move" ? [e.move] : [])));
+  const flick = (x: number, y: number, b: Btn[] = []): PadState => ({ ...down(...b), rx: x, ry: y });
+  /** With the ball: the button a moment after he has it, running all the while. */
+  const run = (press: PadState, at = 0.35) => {
+    let from = -1;
+    return drive(input("run", 4), 0, ({ t, since, state }) => {
+      if (since < 0) return tap(t, 0.6, "cross");
+      if (state.sheet !== "ballcarrier" || state.me === 0) return REST;
+      if (from < 0) from = since;
+      const u = since - from;
+      return u > at && u < at + 0.08 ? { ...press, ly: 1, b: press.b | bit("r2") } : { ...REST, ly: 1, b: bit("r2") };
+    });
+  };
+  it.each([
+    ["hurdle", down("triangle")], ["spin", down("circle")], ["stiffarm", down("cross")], ["truck", flick(0, 1)], ["hesitate", flick(0, -1)], ["juke", flick(1, 0)], ["reach", flick(0, 1, ["l2"])], ["showboat", down("cross", "l2")], ["giveup", down("square")],
+  ] as Array<[string, PadState]>)("ballcarrier: %s", (move, press) => { expect(moves(run(press).events)).toContain(move); }, 30000);
+  it("rolls the stick into a spin, and dives when square is held", () => {
+    let from = -1;
+    const r = drive(input("run", 4), 0, ({ t, since, state }) => {
+      if (since < 0) return tap(t, 0.6, "cross");
+      if (state.sheet !== "ballcarrier" || state.me === 0) return REST;
+      if (from < 0) from = since;
+      const u = since - from, a = -(u - 0.3) * 16;
+      return u > 0.3 && u < 0.5 ? { ...REST, ly: 1, rx: Math.cos(a), ry: Math.sin(a) } : u > 0.62 ? { ...down("square"), ly: 1 } : { ...REST, ly: 1 };
+    });
+    expect(moves(r.events)).toContain("spin");
+    expect(moves(r.events)).toContain("dive");
+  }, 30000);
+  /** A lineman against a pass: into his man, then the stick. */
+  const rush = (press: PadState) => {
+    let at = -1;
+    return drive(input("deep", 15), 1, ({ t, since, state }) => {
+      // Down to a man on the line first.
+      if (since < 0) return (state.me > 13 || state.me < 12) && t < 4 && Math.floor(t * 5) % 2 ? down("circle") : REST;
+      if (state.sheet !== "engaged") return REST;
+      if (at < 0) at = since;
+      return Math.floor((since - at) * 4) % 2 ? press : REST;
+    });
+  };
+  it.each([["bull", flick(0, 1)], ["longarm", flick(0, -1)], ["rip", flick(1, 0)], ["club", flick(0.7, 0.7)], ["swim", flick(0.7, -0.7)], ["batdown", down("triangle")]] as Array<[string, PadState]>)("engaged: %s", (move, press) => {
+    const r = rush(press), me = r.states.at(-1)!.me;
+    expect(me).toBeLessThan(15);
+    expect(moves(r.events.filter((e) => e.who === me))).toContain(move);
+  }, 30000);
+  /** A linebacker who runs to the ball by himself until the moment he is told what to do. */
+  const chase = (press: PadState) => drive(input("run", 6), 1, ({ since, state }) => (since > 1 && state.sheet === "pursuit" && Math.floor(since * 6) % 2 ? press : REST));
+  it.each([["cutstick", flick(0, -1)], ["divetackle", down("square")], ["wrap", flick(1, 0)]] as Array<[string, PadState]>)("pursuit: %s", (move, press) => { expect([...moves(chase(press).events)].some((m) => m === move || m === "blowup")).toBe(true); }, 30000);
+  it.each([["footfire", down("l2")], ["justgo", down("r2")], ["changeup", down("cross")], ["hopstep", flick(1, 0)]] as Array<[string, PadState]>)("locked receiver: %s", (move, press) => {
+    const r = drive(input("short", 8), 0, ({ t, since }) => (since < 0 ? [tap(t, 0.3, "circle"), tap(t, 0.5, "circle"), tap(t, 0.7, "circle"), tap(t, 0.9, "l3"), tap(t, 1.05, "l3"), tap(t, 1.6, "cross")].find((x) => x.b) ?? REST : since > 0.05 && since < 0.45 ? press : REST));
+    expect(moves(r.events)).toContain(move);
+  }, 30000);
+  it("answers every menu at the line, on both sides of the ball", () => {
+    const seen = (side: 0 | 1, keys: Btn[]) => new Set(drive(input("short", 5), side, ({ t }) => { const n = Math.floor(t / 0.5), k = keys[Math.floor(n / 2)]; return k && t % 0.5 < 0.08 ? down(n % 2 ? "create" : k) : REST; }, { audibles: [{ name: "Dive", plan: buildPlan(call("run")) }], covers: [{ name: "A", plan: input("short", 5).def }], defAudibles: [{ name: "B", plan: input("short", 5).def }], subs: [{ index: 6, text: "Rest him" }], clock: 9 }, 9).states.flatMap((s) => (s.menu ? [s.menu.id] : [])));
+    expect([...seen(0, ["l2", "l1", "triangle", "square", "r3", "right"])].sort()).toEqual(["adjust", "audible", "coach", "protect", "subs", "who"]);
+    expect([...seen(1, ["l2", "l1", "triangle", "square", "r3", "cross", "r1"])].sort()).toEqual(expect.arrayContaining(["cover", "defadjust", "defaudible", "global"]));
+  }, 40000);
+});
+
 describe("playing it", () => {
   it("throws where the button says, and hands him the receiver", () => {
     let to = -1;
@@ -143,6 +202,14 @@ describe("playing it", () => {
     expect(locked[0].me).toBeGreaterThan(5);
     expect(r.events.some((e) => e.move === "footfire")).toBe(true);
     expect(r.events.some((e) => e.kind === "throw" || e.kind === "sack" || e.move === "scramble")).toBe(true);
+  }, 40000);
+  it("leaves the read on an option play to him", () => {
+    const zone = OFF_CATALOG.find((p) => buildPlan(p.call).exchanges.some((e) => e.read && e.kind === "fake") && buildPlan(p.call).passer === null)!;
+    const run = (keep: boolean) => drive(snap(buildPlan(zone.call), DEF_CATALOG[0].call, 21), 0, ({ t, since }) => (since < 0 ? tap(t, 0.6, "cross") : keep && since < 1.4 ? down("cross") : REST));
+    const [give, keep] = [run(false), run(true)];
+    expect(give.states[0].hint).toMatch(/hold/);
+    expect(give.events.some((e) => e.kind === "handoff")).toBe(true);
+    expect(keep.events.some((e) => e.move === "keep")).toBe(true);
   }, 40000);
   it("brings back a kick", () => {
     const r = drive(kick("kickoff", 3, 35), 1, ({ state }) => (state.sheet === "ballcarrier" ? { ...REST, ly: 1, b: bit("r2") } : REST));
