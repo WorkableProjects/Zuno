@@ -61,9 +61,13 @@ export interface LiveFilm {
   changed: number;
   /** Drawn instead when he is on defense: his own side only. */
   def: DefPlan | null;
+  /** Whose assignment has just changed, and is shown without being asked for. */
+  lit: number[] | "all" | null;
   /** Asked for by the hands: the plays drawn on the grass, and how the camera stands. */
   art: boolean;
   zoom: number;
+  /** The camera right behind him instead of the standard one. */
+  close: boolean;
   vision: boolean;
   /** Whose controls these are right now, and the signs over and under the men. */
   me: number;
@@ -132,7 +136,8 @@ export class FilmPlayer {
     this.place = place;
     this.growing = live ? liveTrack(film.log, live.back ? (film.dir > 0 ? -1 : 1) : film.dir, start) : null;
     this.track = this.growing ?? trackOf(film.log, film.dir, start);
-    this.drawn = live?.def ? -1 : live?.changed ?? 0;
+    this.drawn = "";
+    this.glow = 0;
     this.angle = null;
     this.near = this.chase = null;
     this.length = (film.log.frames - 1) / film.log.hz;
@@ -170,6 +175,7 @@ export class FilmPlayer {
   hands(aspect: number, bottom: number, dt: number): Shot | null {
     const { film, track } = this, live = film?.live;
     if (!film || !live || !track) return null;
+    this.glow += ((live.lit ? 1 : 0) - this.glow) * (1 - Math.exp(-dt * (live.lit ? 14 : 5)));
     this.wide += ((live.art ? 1 : 0) - this.wide) * (1 - Math.exp(-dt * 9));
     const kick = !!film.kick && /^(Punt|Kickoff)$/.test(film.plan?.formation ?? "");
     let shot: Shot;
@@ -179,14 +185,17 @@ export class FilmPlayer {
       this.man = this.man ? { x: this.man.x + (at.x - this.man.x) * k, z: this.man.z + (at.z - this.man.z) * k } : at;
       shot = returnShot(this.man, track.dir, track, this.t, aspect, bottom);
     } else if (kick) shot = shotAt("kickoff", track, this.t, { aspect, bottom });
-    else shot = shotAt("behind", track, this.t, { aspect, bottom, hands: this.wide, zoom: live.zoom });
+    else shot = shotAt("behind", track, this.t, { aspect, bottom, hands: this.wide, tightHands: live.close, zoom: live.zoom });
+    this.floats.group.visible = true;
     this.floats.set(live.floats);
-    this.floats.update(this.where, track.dir, shot.fov);
+    this.floats.update(this.where, track.dir, shot, aspect);
     return shot;
   }
   private growing: ReturnType<typeof liveTrack> | null = null;
   private place: (p: Pt) => [number, number] = () => [0, 0];
-  private drawn = 0;
+  /** What is drawn on the grass right now, and how brightly a change glows. */
+  private drawn = "";
+  private glow = 0;
   /** Takes in what has been filmed since the last picture. */
   grow() {
     const { film } = this, live = film?.live;
@@ -194,7 +203,13 @@ export class FilmPlayer {
     this.length = (film.log.frames - 1) / film.log.hz;
     this.growing?.grow();
     this.styles?.grow(live.leaves);
-    if (live.changed !== this.drawn) { this.drawn = live.changed; if (live.def) this.lines.defense(live.def, this.place, (n) => this.where(n)); else this.lines.set(live.plan, this.place, true); }
+    // While the play art is up everybody's line is there; otherwise only the ones that have just changed.
+    const who = live.art || !live.lit ? (this.wide > 0.02 || live.art || !this.drawn ? "all" : null) : live.lit, key = who === null ? this.drawn : `${live.changed}:${who === "all" ? who : who.join()}`;
+    if (key !== this.drawn) {
+      this.drawn = key;
+      if (live.def) this.lines.defense(live.def, this.place, (n) => this.where(n), who!);
+      else this.lines.set(live.plan, this.place, true, who!);
+    }
   }
   /** Everybody as the film first shows him, his own stance and all: what they settle into, so that nothing jumps when it starts. */
   private opening(): Float32Array {
@@ -236,7 +251,6 @@ export class FilmPlayer {
     this.life.update(dt, spot, offense, this.ball, hurry);
     // Marks and routes belong to the first frame of the film they are lining up for.
     if (this.film) this.lines.fade(this.life.arriving && !this.film.live ? 1 : 0);
-    if (!this.life.arriving) this.floats.group.visible = false;
     this.abilities.group.visible = false;
   }
   /** The officials, while the play runs. */
@@ -297,7 +311,7 @@ export class FilmPlayer {
     const off = along ? null : this.styles!.drift(t);
     if (off) this.ball.position.add(this.v.set(off[0], off[1], off[2]));
     this.abilities.update((n) => (this.views[n] ? this.views[n].place() : null), t - film.snap, film.dir, performance.now() / 1000);
-    this.lines.fade(film.live ? (t < film.snap ? this.wide : 0) : t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
+    this.lines.fade(film.live ? (t < film.snap ? Math.max(this.wide, this.glow) : 0) : t < film.snap ? 1 : Math.max(0, 1 - (t - film.snap) / 1.6));
   }
   /** Field tracking over a replay. Built the first time it is wanted: most plays are never seen again. */
   tracking(on: boolean, fov = 40) {

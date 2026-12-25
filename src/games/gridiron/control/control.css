@@ -28,7 +28,7 @@
 .ph-menu { position: absolute; left: 20px; top: 92px; width: 280px; padding: 14px 16px; border-radius: 10px; background: rgb(10 13 18 / 0.9); animation: ph-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1); } .ph-menu ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; } .ph-menu li { display: flex; align-items: center; gap: 12px; min-height: 30px; }
 .ph-note { position: absolute; left: 50%; top: 27%; margin: 0; padding: 8px 18px; transform: translateX(-50%); border-radius: 8px; background: rgb(10 13 18 / 0.82); font-weight: 700; animation: ph-note 1500ms both; }
 .ph-hint { position: absolute; left: 20px; top: 92px; max-width: 300px; margin: 0; padding: 10px 16px; border-radius: 8px; background: rgb(10 13 18 / 0.82); }
-.ph-power { position: absolute; left: 50%; bottom: 25%; width: 150px; height: 9px; margin-left: -75px; border-radius: 5px; background: rgb(10 13 18 / 0.75); overflow: hidden; } .ph-power i { display: block; height: 100%; background: #ffd23c; transform-origin: 0 50%; }
+.ph-power { position: absolute; left: 50%; bottom: 25%; width: 170px; height: 30px; margin-left: -85px; border-radius: 6px; background: rgb(10 13 18 / 0.8); overflow: hidden; } .ph-power b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1rem; text-shadow: 0 1px 3px #000, 0 0 2px #000; } .ph-power i { display: block; height: 100%; background: #b98500; transform-origin: 0 50%; }
 @keyframes ph-in { from { opacity: 0; transform: translateY(-6px); } } @keyframes ph-note { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
 @media (max-width: 1100px) { .ph-keys { max-width: calc(100% - 420px); } }
 @media (max-width: 860px) { .ph-keys { display: none; } }
@@ -40,3 +40,14 @@
 
 /* The flag goes under the card of the man you have. */
 .gd[data-hands] .gd-tag { margin-top: 76px; }
+
+/* What an audible or a hot route looks like, before it is chosen. */
+.ph-route { flex: none; width: 34px; height: 34px; } .ph-route path { fill: none; stroke: #f3d53a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ph-menu[data-menu="audible"], .ph-menu[data-menu="cover"], .ph-menu[data-menu="defaudible"] { width: min(1080px, calc(100% - 40px)); box-sizing: border-box; }
+.ph-menu .ph-plays { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .ph-plays li { display: grid; gap: 6px; }
+.ph-art { position: relative; display: block; aspect-ratio: 1.7; border-radius: 6px; overflow: hidden; background: #1f5a34; } .ph-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ph-play { display: flex; align-items: center; gap: 10px; font-weight: 650; line-height: 1.2; }
+.sg-skip button:has(.cg) { display: inline-flex; align-items: center; gap: 7px; } .sg-skip small { font-size: 14px; }
+.ph-menu .ph-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 10px; border-top: 1px solid rgb(255 255 255 / 0.2); font-size: 0.9375rem; } .ph-more span { display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 760px) { .ph-menu .ph-plays { grid-template-columns: 1fr 1fr; } }
+.ph-menu[data-menu="route"], .ph-menu[data-menu="defadjust"], .ph-menu[data-menu="defroute"] { width: 470px; } .ph-menu:is([data-menu="route"], [data-menu="defadjust"], [data-menu="defroute"]) ul { grid-template-columns: 1fr 1fr; gap: 6px 14px; }

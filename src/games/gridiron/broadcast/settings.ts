@@ -28,11 +28,13 @@ export interface BroadcastSettings {
   impact: boolean;
   /** Who moves the players: you, on a PS5 controller, or your team, with you as the coach. `auto` plays when a controller is connected. */
   control: "auto" | "play" | "coach";
+  /** The camera while you play: right behind the passer, or the standard one further back. */
+  playCam: "close" | "standard";
   /** The buttons that matter right now, along the top while you play. */
   hints: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true, impact: true, control: "auto", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true, impact: true, control: "auto", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -53,6 +55,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       tracking: v?.tracking !== false,
       impact: v?.impact !== false,
       control: v?.control === "play" || v?.control === "coach" ? v.control : "auto",
+      playCam: v?.playCam === "standard" ? "standard" : "close",
       hints: v?.hints !== false,
     };
   } catch {

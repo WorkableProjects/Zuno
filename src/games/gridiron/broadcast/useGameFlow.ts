@@ -350,6 +350,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const called = useRef<{ given: StepInput; play?: PlayCall }>({ given: {} });
   const acts = useRef<{ timeout: () => void; again: () => void }>({ timeout: () => undefined, again: () => undefined });
   const hands = useLivePlay({
+    close: settings.playCam === "close",
     paused: () => setPaused((p) => !p),
     call: (x) => {
       if (x.do === "timeout") acts.current.timeout();

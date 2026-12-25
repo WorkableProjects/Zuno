@@ -15,6 +15,7 @@ import { BUILD_TILE_ID, buildRailItems, type RailItem } from "../components/dash
 import type { ImportSeed } from "../components/import/GameImporter";
 import { ImportScreen } from "../components/import/ImportScreen";
 import type { LoadedGame } from "../components/import/loadGame";
+import { usePadNav } from "../components/navigation/padNav";
 import { useSpatialNav } from "../components/navigation/spatialNav";
 import { DevicePrompt, StartupIntro } from "../components/intro/Intro";
 import { Tour } from "../components/intro/Tour";
@@ -202,6 +203,7 @@ function applyTheme(t: Theme) {
 
 export function App() {
   useSpatialNav();
+  usePadNav();
 
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [recent, setRecent] = useState(loadRecent);

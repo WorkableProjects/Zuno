@@ -1,0 +1,3 @@
+/* With a controller in hand you always see where you are, whatever the page thinks of focus rings. */
+html[data-pad] :is(button, a, input, select, textarea, summary, [tabindex]):focus { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 7px rgb(8 12 20 / 0.75); }
+html[data-pad] { cursor: none; }

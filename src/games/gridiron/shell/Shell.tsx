@@ -7,7 +7,8 @@ import { ovr } from "../gmPlayers";
 import type { Career, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
-import { moveFocus, padKey, usePad } from "./input";
+import { pressPad, stepTabs } from "../../../components/navigation/padNav";
+import { gmRoot, moveFocus, padKey, usePad } from "./input";
 import { EASE, MS, play, reducedMotion } from "./motion";
 import { parseRoute, playoffsSet, screenOffered, SCREENS, SECTIONS, screensIn, sectionOf, stepSection, travel, visibleSections, type Section } from "./nav";
 import { EventBand, EventScenery } from "./EventDress";
@@ -118,18 +119,22 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
 
   usePad((a) => {
     // The control sheets read the controller themselves, and a sheet over the menu keeps the tabs where they are.
-    if (a === "timeout" || document.querySelector(".cs") || ((a === "prev" || a === "next") && document.querySelector(".gx-over"))) return;
+    if (a === "timeout" || document.querySelector(".cs")) return;
+    const over = !gmRoot().matches(".gx") || !!document.querySelector(".gx-over");
+    // Inside something that is open, the shoulder buttons turn its own tabs.
+    if (a === "pageback" || a === "pagenext" || (over && (a === "prev" || a === "next"))) { stepTabs(a === "pageback" || a === "prev" ? -1 : 1, gmRoot(), over ? undefined : ".gx-sub"); return; }
+    if (over && (a === "news" || a === "find" || a === "menu")) return;
     else if (a === "prev") step(-1);
     else if (a === "next") step(1);
     else if (a === "news") setNews(true);
     else if (a === "find") setFinder(true);
     else if (a === "menu") setGear(true);
-    else if (a === "select") (document.activeElement as HTMLElement | null)?.click();
+    else if (a === "select") pressPad(gmRoot());
     else if (a === "back") (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     else if (moveFocus(a)) gmUi("hover");
   }, setPad);
 
-  const strip: Hint[] = [["Q", "Previous tab"], ["E", "Next tab"], ["Enter", "Select"], ["Esc", player !== null ? "Close player" : id === section ? "Matchup" : "Back"], ...hints, ["N", "News"], ["Ctrl K", "Find"]];
+  const strip: Hint[] = [["Q", "Previous tab"], ["E", "Next tab"], ["Enter", "Select"], ["Esc", player !== null ? "Close player" : id === section ? "Matchup" : "Back"], ...hints, ...(pad ? [["L2 R2", "Pages"] as Hint] : []), ["N", "News"], ["Ctrl K", "Find"]];
   const k = rosterCounts(c, t.id);
   const space = capSpace(c, t.id);
   // A playoff week dresses the whole frame. In the offseason only the Playoffs tab keeps the bowl's colours.

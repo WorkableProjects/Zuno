@@ -60,7 +60,7 @@ export function StartupIntro() {
       <span className="intro-line" />
       <p className="intro-prompt">
         <MousePointerClick size={18} strokeWidth={1.5} aria-hidden="true" />
-        Click or press any key to start
+        Click, or press any key or button to start
       </p>
       <p className="intro-note">This also turns on the music</p>
     </div>

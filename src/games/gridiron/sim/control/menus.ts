@@ -6,7 +6,22 @@ import { routePts } from "../plan/build";
 /** `way` keys are flicked or pushed on either stick, or pressed on the pad. */
 export type Pick = Btn | "up" | "down" | "left" | "right" | "rup" | "rdown" | "rleft" | "rright";
 export interface Option { key: Pick; text: string }
-export interface Menu { id: MenuId; title: string; options: Option[] }
+export interface Menu { id: MenuId; title: string; options: Option[]; /** Plays to choose from: which page, how many there are, and whether they are shown the other way round. */ page?: number; pages?: number; flipped?: boolean }
+/** One page of plays that can be checked to: a formation, or a kind of defense. */
+export interface Page<T> { name: string; plays: Array<{ name: string; plan: T }> }
+/** The four plays of a page are on the face buttons; everything else in this menu is on the rest of the pad. */
+export const FACES: Btn[] = ["cross", "circle", "square", "triangle"];
+export function playMenu<T>(id: MenuId, title: string, from: Array<Page<T>>, page = 0, flipped = false): Menu {
+  const p = from[page], turn = (by: number) => from[(page + by + from.length) % from.length].name;
+  return {
+    id, title: `${title}: ${p.name}`, page, pages: from.length, flipped,
+    options: [
+      ...p.plays.slice(0, 4).map((x, n) => ({ key: FACES[n] as Pick, text: x.name })),
+      ...(from.length > 1 ? [{ key: "l1" as Pick, text: turn(-1) }, { key: "r1" as Pick, text: turn(1) }] : []),
+      { key: "l2", text: flipped ? "Turn these back" : "Flip these" }, { key: "rright", text: "Flip the play you called" }, { key: "down", text: "Keep the call" },
+    ],
+  };
+}
 export type MenuId = "protect" | "adjust" | "who" | "route" | "audible" | "subs" | "coach" | "global" | "defadjust" | "keys" | "cover" | "defaudible" | "defroute" | "defcoach";
 
 export const HOT: Array<Option & { route: string }> = [
@@ -46,6 +61,25 @@ export function targetsOf(plan: PlayPlan, jobs: OffJob[] = plan.players.map((p) 
   const list = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((i) => i !== plan.passer && (i === 0 || i > 5) && (jobs[i].do === "route" || jobs[i].do === "fake"));
   const back = (i: number) => (plan.players[i].at.y < -3 ? 1 : 0);
   return list.sort((a, b) => back(a) - back(b) || plan.players[a].at.x - plan.players[b].at.x).slice(0, 5);
+}
+
+/**
+ * The button of each man who may catch a pass, by where he lines up: the far left receiver is Square and the one inside him Triangle,
+ * the far right one is Circle and the one inside him Cross. The tight end is L1 and the back R1. Nobody changes buttons in motion.
+ */
+export function buttonsOf(plan: PlayPlan): Map<number, Btn> {
+  const out = new Map<number, Btn>(), men = [6, 7, 8, 9, 10].filter((i) => i !== plan.passer), x = (i: number) => plan.players[i].at.x;
+  const role = (...r: string[]) => men.filter((i) => r.includes(plan.players[i].role)).sort((a, b) => x(a) - x(b));
+  const wide = role("WR"), left = wide.filter((i) => x(i) < 0), right = wide.filter((i) => x(i) >= 0).reverse(), free = new Set<Btn>(["square", "triangle", "cross", "circle", "l1", "r1"]);
+  const give = (i: number | undefined, b: Btn) => { if (i !== undefined && free.has(b)) { out.set(i, b); free.delete(b); } };
+  give(left[0], "square"); give(left[1], "triangle"); give(right[0], "circle"); give(right[1], "cross");
+  give(role("TE")[0], "l1");
+  // The man deepest in the backfield is the runner; a fullback takes what is left.
+  give([...role("RB"), ...role("FB")][0], "r1");
+  // A third man on one side, a second tight end, somebody lined up at quarterback: the free button nearest to where he stands.
+  const rest = [...men, 0].filter((i) => i !== plan.passer && !out.has(i)).sort((a, b) => x(a) - x(b));
+  for (const i of rest) for (const b of (x(i) < 0 ? ["square", "triangle", "cross", "circle", "l1", "r1"] : ["circle", "cross", "triangle", "square", "l1", "r1"]) as Btn[]) if (free.has(b) && !out.has(i)) give(i, b);
+  return out;
 }
 
 /** A change to the whole defense. Men who show one thing and play another drop the act. */

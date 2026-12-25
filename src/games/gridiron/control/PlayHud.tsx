@@ -1,17 +1,31 @@
 /** What is on screen while you are playing: who you have, what the buttons do right now, and the menu you have open at the line. */
 import type { LiveState } from "../sim/play/manual";
 import { sheetOf, type Row } from "../sim/control/scheme";
+import { PlayArt } from "../plays/PlayArt";
+import { flip, flipDefense } from "../sim/plan/build";
+import { HOT, hotRoute } from "../sim/control/menus";
+import type { LiveSetup } from "../sim/play/manual";
+import type { PlayPlan } from "../sim/plan/types";
 import { Glyph, RowText } from "./Glyph";
+
+/** One route, small enough to sit beside its name. */
+function RouteMark({ route }: { route: string }) {
+  const j = hotRoute({ x: 3, y: 0 }, route);
+  if (j.do !== "route") return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 28V17M9 17h16" /></svg>;
+  const pts = [{ x: 3, y: 0 }, ...j.pts], k = Math.min(1.5, 24 / Math.max(6, ...pts.map((p) => p.y)), 13 / Math.max(3, ...pts.map((p) => Math.abs(p.x - 3))));
+  const at = pts.map((p) => [17 + (p.x - 3) * k, 30 - p.y * k] as const), [a, b] = at.slice(-2), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [ux, uy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d={`M${at.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}`} /><path d={`M${(b[0] - ux * 5 - uy * 4).toFixed(1)} ${(b[1] - uy * 5 + ux * 4).toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}L${(b[0] - ux * 5 + uy * 4).toFixed(1)} ${(b[1] - uy * 5 - ux * 4).toFixed(1)}`} /></svg>;
+}
 
 /** The few that matter most in each situation, by their words. The full sheets are one press away. */
 const SHORT: Record<string, string[]> = {
-  ballcarrier: ["Sprint", "Juke", "Spin", "Stiff arm", "Hurdle", "Truck", "Slide (QB), tap"], passing: ["High pass modifier", "Free form (placement)", "Scramble", "Throw ball away"], preoff: ["Snap ball", "Hot route", "Audible", "Pass protection", "Switch player", "Show play art"],
+  ballcarrier: ["Sprint", "Juke", "Spin", "Stiff arm", "Hurdle", "Truck", "Slide (QB), tap"], passing: ["Tight end, tap", "Free form (placement)", "Scramble", "Throw ball away"], preoff: ["Snap ball", "Hot route", "Audible", "Pass protection", "Switch player", "Show play art"],
   predef: ["Switch player", "Coverage audible", "Audible", "Defensive hot route", "Global coverage", "Show play art"], air: ["Offense: aggressive catch", "Offense: possession catch", "Offense: run after catch", "Switch player"], engaged: ["Bull rush", "Rip", "Swim", "Spin", "Disengage"],
   pursuit: ["Hit stick", "Dive tackle", "Breakdown tackle", "Strip ball", "Sprint", "Switch player"], coverage: ["Defensive assist", "Strafe", "Press, chuck receiver", "Switch player"], blocking: ["Aggressive impact block", "Aggressive cut block", "Switch player"], receiver: ["Just-go release", "Foot fire release", "Hop step release", "Route running, move player"],
 };
-export interface HudProps { state: LiveState; name: string; num: number; pos: string; clock: number | null; hints: boolean; defense: boolean; onSheets: () => void }
+export interface HudProps { state: LiveState; name: string; num: number; pos: string; clock: number | null; hints: boolean; defense: boolean; onSheets: () => void; /** The plays behind the menus, and what is called now. */ setup: LiveSetup; plan: PlayPlan; /** Everybody on the field, in the order of the plan. */ names: string[] }
 
-export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets }: HudProps) {
+export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets, setup, plan, names }: HudProps) {
   const sheet = sheetOf(state.sheet), rows = SHORT[state.sheet].map((t) => sheet.rows.find((r) => r.text === t)).filter((r): r is Row => !!r)
     .map((r) => (state.sheet === "air" && r.more ? { ...r, more: undefined, text: (defense ? r.more[0] : r.text).replace(/^\w+: /, "").replace(/^\w/, (c) => c.toUpperCase()) } : r.text.startsWith("Slide") ? { ...r, more: undefined, text: "Slide, hold to dive" } : r));
   return (
@@ -19,16 +33,22 @@ export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets
       <div className="ph-me" key={state.me}><b>{num}</b><span><strong>{name}</strong><small>{pos}{state.locked ? ", locked" : ""}</small></span></div>
       {state.set && clock !== null && <div className="ph-clock" data-low={clock <= 5 || undefined} role="timer" aria-label={`Play clock ${clock}`}>{clock}</div>}
       {state.menu ? (
-        <div className="ph-menu" role="group" aria-label={state.menu.title}>
+        <div className="ph-menu" data-menu={state.menu.id} role="group" aria-label={state.menu.title}>
           <strong>{state.menu.title}</strong>
-          <ul>{state.menu.options.map((o) => <li key={o.key}><Glyph k={o.key} size={28} /><span>{o.text}</span></li>)}</ul>
+          {["audible", "cover", "defaudible"].includes(state.menu.id) ? (
+            <ul className="ph-plays">{state.menu.options.map((o, i) => { const { id, page = 0, flipped } = state.menu!, a = id === "audible" ? setup.audibles[page]?.plays[i]?.plan : undefined, b = id === "cover" ? setup.covers[page]?.plays[i]?.plan : id === "defaudible" ? setup.defAudibles[page]?.plays[i]?.plan : undefined, off = a && flipped ? flip(a) : a, d = b && flipped ? flipDefense(b) : b; if (!off && !d) return null; return (
+              <li key={o.key}><span className="ph-art">{(off || d) && <PlayArt plan={off ?? plan} def={d} aspect={1.7} />}</span><span className="ph-play"><Glyph k={o.key} size={28} />{o.text}</span></li>
+            ); })}
+              <li className="ph-more">{state.menu.options.filter((o) => !["cross", "circle", "square", "triangle"].includes(o.key)).map((o) => <span key={o.key}><Glyph k={o.key} size={24} />{o.text}</span>)}</li>
+            </ul>
+          ) : <ul>{state.menu.options.map((o, i) => <li key={o.key}><Glyph k={o.key} size={28} />{state.menu!.id === "route" && <RouteMark route={HOT[i].route} />}<span>{state.menu!.id === "who" ? names[state.targets[i]] ?? o.text : o.text}</span></li>)}</ul>}
         </div>
       ) : hints && (
         <ul className="ph-keys" aria-label={`Controls: ${sheet.name}`}>{rows.map((r) => <li key={r.text}><RowText row={r} size={22} /></li>)}<li><button type="button" onClick={onSheets}>All controls</button></li></ul>
       )}
       {state.set && state.hint && !state.menu && <p className="ph-hint">{state.hint}</p>}
       {state.note && !state.menu && <p className="ph-note" role="status" key={state.note}>{state.note}</p>}
-      {state.power > 0 && <div className="ph-power" aria-hidden="true"><i style={{ transform: `scaleX(${state.power})` }} /></div>}
+      {state.power > 0 && <div className="ph-power" aria-hidden="true"><i style={{ transform: `scaleX(${state.power})` }} /><b>{state.power >= 1 ? "Bullet" : "Loft"}</b></div>}
     </div>
   );
 }

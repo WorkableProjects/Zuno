@@ -1,4 +1,5 @@
 /** Puts the director's segment on air: a full board, a lower-third card or a replay. */
+import { Glyph } from "../../control/Glyph";
 import type { CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
@@ -95,8 +96,10 @@ interface Props {
   /** Which side of the picture is clear of the ball. */
   clear: "left" | "right";
   onSkip: (all?: boolean) => void;
+  /** A PS5 controller is in use: say which button does it. */
+  pad?: boolean;
 }
-export function SegmentLayer({ item, stage, theme, reduced, live = false, clear, onSkip }: Props) {
+export function SegmentLayer({ item, stage, theme, reduced, live = false, clear, onSkip, pad = false }: Props) {
   const d = item && isSegment(item.payload) ? item.payload : null;
   const over = live && isLive(d) ? d : null;
   return (
@@ -128,8 +131,8 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
       )}
       {d && (
         <div className="sg-skip">
-          {(d.lane === "show" || (d.lane === "replay" && d.reel)) && <button type="button" onClick={() => onSkip(true)}>Skip all</button>}
-          <button type="button" onClick={() => onSkip()} aria-keyshortcuts="s">Skip <kbd>S</kbd></button>
+          {(d.lane === "show" || (d.lane === "replay" && d.reel)) && <button type="button" onClick={() => onSkip(true)}>Skip all{pad && <> <small>hold</small> <Glyph k="cross" size={22} /></>}</button>}
+          <button type="button" onClick={() => onSkip()} aria-keyshortcuts="s">Skip {pad ? <Glyph k="cross" size={22} /> : <kbd>S</kbd>}</button>
         </div>
       )}
     </div>

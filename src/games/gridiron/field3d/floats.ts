@@ -1,9 +1,10 @@
 /** Signs in the air while somebody is playing: the button for each receiver over his head, his name at his feet, and the middle linebacker's mark. The same size on screen wherever he stands. */
 import * as THREE from "three";
 import { canvas, fitText } from "./paint";
+import type { Shot } from "./cameras";
 import type { Where } from "./marks";
 
-export type Badge = "cross" | "circle" | "square" | "triangle" | "r1" | "mike";
+export type Badge = "cross" | "circle" | "square" | "triangle" | "l1" | "r1" | "mike";
 export interface Float { index: number; badge?: Badge; name?: string }
 const SHAPES: Partial<Record<Badge, string>> = { cross: "M-22-22L22 22M22-22L-22 22", circle: "M0-24A24 24 0 1 0 .1-24Z", square: "M-21-21H21V21H-21Z", triangle: "M0-25L25 18H-25Z" };
 const DISC: Partial<Record<Badge, string>> = { cross: "#2F7FE0", circle: "#E23B55", square: "#BC4BB6", triangle: "#129A87" };
@@ -18,7 +19,7 @@ function paintBadge(b: Badge): HTMLCanvasElement {
     fitText(g, "M", 0, -18, 50, 38, "block");
     return c;
   }
-  if (b === "r1") {
+  if (b === "r1" || b === "l1") {
     g.fillStyle = "#10141A";
     g.strokeStyle = "#FFFFFF";
     g.lineWidth = 7;
@@ -26,7 +27,7 @@ function paintBadge(b: Badge): HTMLCanvasElement {
     g.fill(p);
     g.stroke(p);
     g.fillStyle = "#FFFFFF";
-    fitText(g, "R1", 0, 0, 58, 36, "block");
+    fitText(g, b.toUpperCase(), 0, 0, 58, 36, "block");
     return c;
   }
   g.fillStyle = DISC[b]!;
@@ -51,6 +52,16 @@ function paintName(name: string): HTMLCanvasElement {
   g.fillStyle = "#FFFFFF";
   g.fillText(text, 160, 30, 300);
   return c;
+}
+
+/** How far to the side a sign has to come in to be in the picture, metres: somebody out of sight keeps his button at the edge, on his side. */
+export function pullIn(p: [number, number, number], shot: Pick<Shot, "eye" | "target" | "fov">, aspect: number): [number, number] {
+  const [fx, fy, fz] = [0, 1, 2].map((i) => shot.target[i] - shot.eye[i]), long = Math.hypot(fx, fy, fz) || 1, flat = Math.hypot(fx, fz) || 1;
+  const [dx, dy, dz] = [0, 1, 2].map((i) => p[i] - shot.eye[i]), depth = (dx * fx + dy * fy + dz * fz) / long;
+  if (depth < 1) return [0, 0];
+  const rx = -fz / flat, rz = fx / flat, side = dx * rx + dz * rz;
+  const most = depth * Math.tan((shot.fov * Math.PI) / 360) * (aspect - 0.075), by = Math.max(-most, Math.min(most, side)) - side;
+  return [rx * by, rz * by];
 }
 
 export class Floats {
@@ -87,14 +98,15 @@ export class Floats {
       if (f.name) put(f.index, this.material(`name ${f.name}`, () => paintName(f.name!)), true);
     }
   }
-  /** `dir` is the way the camera looks along the field, `fov` its vertical angle. */
-  update(where: Where, dir: 1 | -1, fov: number) {
-    const k = 2 * Math.tan((fov * Math.PI) / 360);
+  /** `dir` is the way the camera looks along the field. */
+  update(where: Where, dir: 1 | -1, shot: Shot, aspect: number) {
+    const k = 2 * Math.tan((shot.fov * Math.PI) / 360);
     for (const { index, sprite, name } of this.items) {
       const p = where(index);
       sprite.visible = !!p;
       if (!p) continue;
-      sprite.position.set(name ? p.x - dir * 0.9 : p.x, name ? 0 : 2.55, p.z);
+      const [x, z] = name ? [-dir * 0.9, 0] : pullIn([p.x, 2.55, p.z], shot, aspect);
+      sprite.position.set(p.x + x, name ? 0 : 2.55, p.z + z);
       if (name) sprite.scale.set(k * 0.19, k * 0.03325, 1);
       else sprite.scale.set(k * 0.043, k * 0.043, 1);
     }
