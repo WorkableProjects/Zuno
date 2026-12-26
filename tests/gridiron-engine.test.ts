@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { callTimeout, createGame, finishGame, nextDecision, normalizeOffCall, runPlay, simulateGame, step, timeoutState, type GameState, type PlayRecord } from "../src/games/gridiron/gmEngine";
+import { callTimeout, createGame, finishGame, nextDecision, normalizeOffCall, runPlay, simulateGame, step, tickClock, timeoutState, type GameState, type PlayRecord } from "../src/games/gridiron/gmEngine";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { DEF_PLAYS, OFF_PLAYS } from "../src/games/gridiron/gmPlaybook";
 import { buildPlayScript } from "../src/games/gridiron/gmPlayScript";
@@ -790,5 +790,28 @@ describe("league averages", () => {
     within(t.sk / (t.att + t.sk), 0.058, 0.074, "sack rate");
     within(t.to / n, 2.3, 2.9, "turnovers");
     within(t.pen / n, 10.8, 12.4, "penalties");
+  });
+});
+
+describe("the clock while a play is picked", () => {
+  const at = (clock: number, quarter = 1) => { const g = createGame({ ...teamsFor(3), players: L.players, seed: 55 }); Object.assign(g, { phase: "play", running: true, runoff: 37, clock, quarter, warned: false, poss: 0, down: 1, dist: 10, ballOn: 30 }); return g; };
+  it("runs a second at a time, and what has run is not taken again at the snap", () => {
+    const a = at(600), b = at(600);
+    for (let i = 0; i < 20; i++) expect(tickClock(b)).toBe("ran");
+    expect(b.clock).toBe(580);
+    step(a, { fourth: "go" }); step(b, { fourth: "go" });
+    expect(a.plays[0].clock).toBe(563);
+    expect(b.plays[0].clock).toBe(563);
+  });
+  it("stands still when stopped, stops at the two-minute warning, and leaves the last second to the snap", () => {
+    const g = at(600); g.running = false;
+    expect(tickClock(g)).toBe("");
+    const w = at(121, 2);
+    expect(tickClock(w)).toBe("warning");
+    expect([w.clock, w.running, tickClock(w)]).toEqual([120, false, ""]);
+    expect(tickClock(at(1))).toBe("last");
+    const t = at(300); tickClock(t); callTimeout(t, 0);
+    expect(tickClock(t)).toBe("");
+    expect(t.clock).toBe(299);
   });
 });
