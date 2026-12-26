@@ -142,7 +142,7 @@ For **all 15** (Zuno Sports, Prime, Classic, One, Vision, Press, Arcade, Chalk, 
 
 ## Priority 6. 70 more things
 
-Picked by Claude. Small ones first within each group; each is finished properly or left for later, never half in.
+Picked by Claude. Do the smaller ones first; each is finished properly or left for later, never half in.
 
 **On the field**
 1. Footprints, divots and torn turf that stay all game
