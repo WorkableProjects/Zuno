@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [normal, nogl, noaudio, calm, nocss, nomask]
+        v: [normal, normal2, normal3, noorbit, noring, nozf, calm]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

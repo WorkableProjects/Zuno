@@ -59,7 +59,9 @@ input[type="range"]::-webkit-slider-thumb { transition: transform 260ms var(--mo
 .zr-keys > * { animation: hm-press 520ms var(--mo-spring) 160ms backwards; } .zr-keys > :nth-child(2) { animation-delay: 100ms; } .zr-seek { animation: mo-stretch 620ms var(--mo-glide) 80ms backwards; transform-origin: 0 50%; } .zr-more { animation: mo-up 480ms var(--mo-glide) 420ms backwards; }
 
 /* ---------- The profile screen ---------- */
-.gate-user:is(:hover, :focus) .gate-face::before { background: conic-gradient(from var(--orbit), var(--mark-b), var(--text) 25%, var(--mark-a) 55%, var(--text) 80%, var(--mark-b)); animation: hm-orbit 4s linear infinite; }
+.gate-user:is(:hover, :focus) .gate-face::before { background: conic-gradient(from 140deg, var(--mark-b), var(--text) 25%, var(--mark-a) 55%, var(--text) 80%, var(--mark-b)); animation: mo-ring 4s linear infinite; }
+/* The ring is round, so it is turned. Painting its gradient anew for every frame under a mask made WebKit stop dead about one time in five. */
+@keyframes mo-ring { to { rotate: 360deg; } }
 .gate-face { transition: transform 520ms var(--mo-spring); } .gate-user:is(:hover, :focus) .gate-face > :is(.avatar, .deco) { animation: mo-breathe 3.4s var(--ease-in-out) infinite; } @keyframes mo-breathe { 50% { transform: scale(1.035) rotate(-2deg); } }
 .gate-user.is-add:is(:hover, :focus) .gate-face > svg { transform: rotate(180deg) scale(1.15); } .gate-face > svg { transition: transform 560ms var(--mo-spring); }
 .gate-name { transition: color 200ms var(--ease), transform 420ms var(--mo-spring); } .gate-user:is(:hover, :focus) .gate-name { transform: translateY(4px) scale(1.06); }
