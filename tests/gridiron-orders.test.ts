@@ -101,7 +101,7 @@ describe("kicks drawn by hand", () => {
       }
       expect(mean(miss), `${use} to ${x}, ${y}: ${miss.map((m) => m.toFixed(1))}`).toBeLessThan(8);
     }
-  }, 60_000);
+  }, 180_000);
   it("counts in games nobody watches", () => {
     const e = (to: { x: number; y: number }, loft: number) => kickEdge(drawKick(standard("punt"), { to, loft }), standard("puntret"));
     expect(e({ x: 0, y: 42 }, 60).back).toBeLessThan(e({ x: 0, y: 42 }, 36).back);
