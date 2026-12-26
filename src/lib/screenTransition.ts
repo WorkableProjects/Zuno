@@ -3,7 +3,7 @@ import { isReducedMotion } from "./reducedMotion";
 
 export type NavDirection = "forward" | "back" | "up" | "down" | "theme";
 
-type ViewTransition = { finished: Promise<void>; skipTransition: () => void };
+type ViewTransition = { ready?: Promise<void>; finished: Promise<void>; skipTransition: () => void };
 type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => ViewTransition };
 
 let current: ViewTransition | null = null;
@@ -169,7 +169,9 @@ export function withScreenTransition(direction: NavDirection, update: () => void
         /* already done */
       }
     }, STUCK_MS);
-    void current.finished.finally(done);
+    // One that is skipped says so by failing. The page has changed all the same.
+    void mine.ready?.catch(() => undefined);
+    void mine.finished.catch(() => undefined).finally(done);
     return true;
   } catch {
     done();

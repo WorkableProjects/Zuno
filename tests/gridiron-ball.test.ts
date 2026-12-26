@@ -1,4 +1,4 @@
-/** The ball rules (docs/Gridiron GM 3D Improvement Plan V2, Phase 0): a caught ball stays caught, and nothing teleports. */
+/** The ball rules: a caught ball stays caught, and nothing teleports. */
 import { describe, expect, it } from "vitest";
 import { auditBall, nextBallY, HASH_FAR, HASH_NEAR } from "../src/games/gridiron/gmBall";
 import { createGame, nextDecision, step, type PlayRecord } from "../src/games/gridiron/gmEngine";
