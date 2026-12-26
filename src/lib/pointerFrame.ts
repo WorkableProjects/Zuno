@@ -12,7 +12,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("resize", bump, { passive: true });
 }
 
-/** A stored rectangle also expires, since layout can change without a scroll (for example the sidebar collapsing). */
+/** A stored rectangle also expires, since layout can change without a scroll (for example a tile growing). */
 const MAX_AGE_MS = 600;
 const rects = new WeakMap<Element, { gen: number; at: number; rect: DOMRect }>();
 

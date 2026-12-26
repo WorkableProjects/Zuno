@@ -1,0 +1,62 @@
+/* The profile screen. Its light comes from the backdrop (ZunoField, data-gate); this is only what stands in it. */
+.gate { position: fixed; inset: 0; z-index: 120; display: grid; justify-items: center; align-content: start; gap: 24px; --face: clamp(132px, 11vw, 260px); overflow-y: auto; padding: clamp(24px, 7vh, 88px) 24px 32px; color: var(--text); transition: opacity 420ms var(--ease), transform 620ms var(--ease-out-expo); }
+.gate.is-leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
+/* The opening (useOpening in LoginGate.tsx). --lock is LOCK_S in ZunoField.tsx: the halves meet on the frame the light comes on. */
+.gate-open { --lock: calc(0.9s / var(--speed)); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: clamp(72px, 15vmin, 190px); }
+.gate-open > svg { flex: none; width: 1em; height: 1em; overflow: visible; animation: open-hit calc(0.6s / var(--speed)) var(--ease-out-expo) var(--lock) both; }
+.gate-open > svg path { animation: open-a var(--lock) cubic-bezier(0.6, 0, 0.9, 0.5) both; } .gate-open > svg path + path { animation-name: open-b; }
+@keyframes open-a { from { opacity: 0; transform: translate(38px, -19px); } 55% { opacity: 0.55; } to { opacity: 1; transform: none; } }
+@keyframes open-b { from { opacity: 0; transform: translate(-38px, 19px); } 55% { opacity: 0.55; } to { opacity: 1; transform: none; } }
+@keyframes open-hit { from { transform: scale(0.93); filter: brightness(1.9); } to { transform: none; filter: none; } }
+/* The name comes out from behind the mark. The space for it opens with it, so the pair stays in the middle. */
+.gate-open > span { display: grid; align-items: center; overflow: hidden; width: 0; margin-left: 0; animation: open-name calc(0.8s / var(--speed)) var(--ease-out-expo) calc(var(--lock) + 0.28s / var(--speed)) forwards; }
+.gate-open > span svg { height: 0.5em; animation: open-name-in calc(0.8s / var(--speed)) var(--ease-out-expo) calc(var(--lock) + 0.28s / var(--speed)) both; }
+@keyframes open-name { to { width: 2.2em; margin-left: 0.3em; } } @keyframes open-name-in { from { opacity: 0; transform: translateX(-60%); } }
+.gate-open.is-out { animation: open-out 0.42s var(--ease) both; } @keyframes open-out { to { opacity: 0; transform: translateY(-5vh) scale(0.94); } }
+.gate-logo { position: absolute; left: var(--page-x); top: 28px; animation: gate-in 700ms var(--ease) both; }
+.gate-pick { display: grid; justify-items: center; width: 100%; }
+.gate h1 { margin: 0; font: 300 clamp(28px, 3.4vw, 52px) / 1.15 var(--font-ui); letter-spacing: -0.01em; text-align: center; text-wrap: balance; }
+.gate-pick > p { margin: 12px 0 0; font-size: clamp(16px, 1.3vw, 20px); color: var(--text-2); }
+.gate-pick > h1, .gate-pick > p { animation: gate-in 700ms var(--ease) 80ms both; }
+.gate-users { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px clamp(16px, 3vw, 48px); margin: clamp(40px, 9vh, 96px) 0 0; padding: 0; list-style: none; }
+.gate-users > li { position: relative; display: grid; justify-items: center; width: calc(var(--face) + 24px); padding-top: 44px; animation: gate-in 700ms var(--ease-out-expo) backwards; }
+.gate-users > li:nth-child(1) { animation-delay: 160ms; } .gate-users > li:nth-child(2) { animation-delay: 220ms; } .gate-users > li:nth-child(n + 3) { animation-delay: 280ms; }
+.gate-pad { position: absolute; top: 0; width: 28px; height: 28px; color: var(--text-2); }
+.gate-user { display: grid; justify-items: center; gap: 16px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.gate .gate-user:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+.gate-face { position: relative; display: grid; place-items: center; width: var(--face); height: var(--face); border-radius: 50%; transition: transform 420ms var(--ease-out-expo); transform: scale(0.8); }
+.gate-face > svg { width: 26%; height: 26%; }
+/* The picture fills its ring whatever size it was drawn for. */
+.gate-face .avatar { width: calc(var(--face) - 20px) !important; height: calc(var(--face) - 20px) !important; font-size: calc(var(--face) * 0.46) !important; }
+.gate-user.is-add .gate-face, .gate-user.is-wait .gate-face { background: color-mix(in oklab, var(--text) 14%, transparent); }
+/* The ring of whoever is chosen: the two colors of the mark. */
+.gate-face::before { content: ""; position: absolute; inset: 0; border-radius: 50%; padding: 2px; background: linear-gradient(150deg, var(--mark-b), var(--text) 45%, var(--mark-a)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; transition: opacity 200ms var(--ease); }
+.gate-user:is(:hover, :focus) .gate-face { transform: none; }
+.gate-user:is(:hover, :focus) .gate-face::before { opacity: 1; }
+.gate-user:active .gate-face { transform: scale(0.95); }
+.gate-name { max-width: 100%; font-size: clamp(17px, 1.3vw, 28px); line-height: 1.3; text-align: center; overflow-wrap: anywhere; color: var(--text-2); }
+.gate-user:is(:hover, :focus) .gate-name { color: var(--text); }
+.gate-user.is-wait { cursor: default; } .gate-user.is-wait .gate-face { animation: gate-wait 1.6s var(--ease-in-out) infinite; }
+@keyframes gate-wait { 50% { opacity: 0.45; } }
+.gate-more { position: relative; margin-top: 8px; }
+.gate-options, .gate-menu button { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--text); font: 600 15px / 1 var(--font-ui); cursor: pointer; white-space: nowrap; }
+.gate-options:hover, .gate-menu button:hover { background: color-mix(in oklab, var(--text) 12%, transparent); }
+.gate :is(.gate-options, .gate-menu button, .gate-forget):focus-visible { outline: 2px solid var(--text); outline-offset: 0; }
+.gate-menu { position: absolute; z-index: 2; top: calc(100% + 6px); left: 50%; translate: -50% 0; display: grid; padding: 6px; border-radius: 16px; background: var(--surface-2); box-shadow: var(--shadow-float); animation: gate-in 200ms var(--ease) both; }
+.gate-menu button { border-radius: 10px; }
+.gate-forget { display: grid; place-items: center; width: 44px; height: 44px; margin-top: 4px; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
+.gate-forget:hover { color: var(--text); background: color-mix(in oklab, var(--text) 12%, transparent); }
+.gate-panel { display: grid; gap: 20px; width: min(480px, 100%); margin-top: clamp(16px, 5vh, 56px); padding: 28px; border-radius: 24px; background: color-mix(in oklab, var(--surface) 94%, transparent); box-shadow: var(--shadow-float); animation: gate-in 420ms var(--ease-out-expo) both; }
+.gate-head { display: flex; align-items: center; gap: 12px; margin-left: -8px; }
+.gate-head h1 { font-size: 26px; font-weight: 500; text-align: left; }
+@keyframes gate-in { from { opacity: 0; transform: translateY(16px); } }
+@media (max-width: 760px) {
+  .gate { padding-top: 88px; }
+  .gate-users { margin-top: 32px; }
+  .gate-panel { padding: 20px; margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .gate, .gate * { animation: none !important; } }
+/* The home screen waits behind it, and arrives as it leaves. */
+.app-stage[data-gate="up"] { visibility: hidden; opacity: 0; transform: scale(0.96); }
+.app-stage[data-gate="leaving"] { animation: stage-arrive 700ms var(--ease-out-expo) 120ms both; }
+@keyframes stage-arrive { from { opacity: 0; transform: scale(0.96); } }

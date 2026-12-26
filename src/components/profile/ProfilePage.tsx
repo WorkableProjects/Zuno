@@ -195,7 +195,7 @@ function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
       {grid("decoration", DECORATIONS, profile.decoration)}
       <h3 className="pf-sub">Name style</h3>
       {grid("nameStyle", NAME_STYLES, profile.nameStyle)}
-      <p className="field-hint">What you equip shows next to your name everywhere: the sidebar, lobbies, player lists and game feeds.</p>
+      <p className="field-hint">What you equip shows next to your name everywhere: the home screen, lobbies, player lists and game feeds.</p>
     </section>
   );
 }

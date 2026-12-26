@@ -5,7 +5,6 @@ import { loadAvatar, parseAvatar, saveAvatar, type AvatarSpec } from "../compone
 import { database, firebaseApp, lobbiesAvailable } from "../games/headbands/lobby";
 import { adoptProgress, cleanProgress, getProgress, setProgressSink, track, unlockedIds, type ProgressMap } from "./achievements";
 import { cleanCosmeticId, findCosmetic, isAdminEmail, type CosmeticKind, type Inventory } from "./cosmetics";
-import type { RailPosition } from "../app/storage";
 
 /**
  * Zuno profiles: an email/password account holding a username and a picture.
@@ -23,8 +22,6 @@ export interface Profile {
   createdAt: number | null;
   decoration: string | null;
   nameStyle: string | null;
-  /** Sidebar placement saved with the account. */
-  sidebar: RailPosition | null;
   /** The verified admin account. The database rules make the real check. */
   admin: boolean;
   inventory: Inventory;
@@ -41,8 +38,6 @@ export interface PublicProfile {
   achievements: ProgressMap;
 }
 
-const RAILS: readonly RailPosition[] = ["left", "top", "right", "bottom"];
-const cleanRail = (v: unknown): RailPosition | null => (RAILS as readonly unknown[]).includes(v) ? (v as RailPosition) : null;
 const keys = (v: unknown) => (v && typeof v === "object" ? Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] === true && cleanCosmeticId(k)) : []);
 
 /** The key every join and lobby screen reads the player's name from. */
@@ -99,7 +94,6 @@ function build(user: User, v: Record<string, unknown>, grants: Record<string, un
     createdAt: typeof v.createdAt === "number" ? v.createdAt : user.metadata.creationTime ? Date.parse(user.metadata.creationTime) : null,
     decoration,
     nameStyle,
-    sidebar: cleanRail(v.sidebar),
     admin,
     inventory: {
       grantedDecorations: keys((grants as Record<string, unknown>).decorations),
@@ -228,13 +222,15 @@ async function claimFirstFree(uid: string, raw: string): Promise<string> {
 /** True while signUp is writing its own profile, so hydrate doesn't make one too. */
 let creating = false;
 
-export async function signInWithGoogle(): Promise<void> {
+/** False when the person closed the Google window themselves. */
+export async function signInWithGoogle(): Promise<boolean> {
   try {
     const cred = await signInWithPopup(getAuthOnce(), new GoogleAuthProvider());
     await hydrate(cred.user);
+    return true;
   } catch (e) {
     const code = (e as { code?: string })?.code;
-    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return false;
     if (code === "auth/popup-blocked") throw new Error("Your browser blocked the Google window. Allow pop-ups and try again.");
     throw friendly(e);
   }
@@ -311,12 +307,6 @@ export async function equip(kind: CosmeticKind, id: string | null): Promise<void
   } catch {
     throw new Error("You haven't unlocked that yet.");
   }
-}
-
-/** Saves the sidebar placement with the account (localStorage keeps it for instant start-up). */
-export function saveSidebarRemote(pos: RailPosition): void {
-  if (!current || current.sidebar === pos) return;
-  void set(ref(database(), `profiles/${current.uid}/sidebar`), pos).catch(() => undefined);
 }
 
 /** Another player's public profile. Each public child is read on its own; email and settings stay private. */

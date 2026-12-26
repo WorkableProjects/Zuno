@@ -8,8 +8,6 @@ export const THEME_IDS: readonly Theme[] = ["dark", "light", "vice", "ocean", "z
 
 const KEYS = {
   theme: "zuno.theme",
-  sidebar: "zuno.sidebar",
-  lastTile: "zuno.lastTile",
   recent: "zuno.recent",
   draft: "zuno.draft.jeopardy",
   draftHeadbands: "zuno.draft.headbands",
@@ -38,29 +36,6 @@ export function loadTheme(): Theme {
 }
 export function saveTheme(theme: Theme) {
   write(KEYS.theme, theme);
-}
-
-/** Whether the home sidebar is folded down to the logo and its toggle. */
-export function loadSidebarCollapsed(): boolean {
-  return read(KEYS.sidebar) === "collapsed";
-}
-export function saveSidebarCollapsed(collapsed: boolean) {
-  write(KEYS.sidebar, collapsed ? "collapsed" : "expanded");
-}
-
-/** Where the launcher's navigation rail sits. */
-export type RailPosition = "left" | "top" | "right" | "bottom";
-export const RAIL_POSITIONS: readonly RailPosition[] = ["left", "top", "right", "bottom"];
-export function loadRail(): RailPosition {
-  const v = read("zuno.rail");
-  return (RAIL_POSITIONS as readonly string[]).includes(v ?? "") ? (v as RailPosition) : "left";
-}
-export function saveRail(pos: RailPosition) {
-  write("zuno.rail", pos);
-}
-/** Puts the rail placement on the root element, where the layout CSS reads it. */
-export function applyRail(pos: RailPosition) {
-  document.documentElement.dataset.rail = pos;
 }
 
 export type Device = "mobile" | "desktop";
@@ -141,13 +116,6 @@ export function loadSfxOn(): boolean {
 }
 export function saveSfxOn(on: boolean) {
   write("zuno.sfx", on ? "on" : "off");
-}
-
-export function loadLastTile(): string | null {
-  return read(KEYS.lastTile);
-}
-export function saveLastTile(id: string) {
-  write(KEYS.lastTile, id);
 }
 
 /**

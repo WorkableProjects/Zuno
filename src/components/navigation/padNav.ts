@@ -4,6 +4,7 @@
  * themselves say so with `claimPad`, and this keeps its hands off for as long as they are there.
  */
 import { useEffect } from "react";
+import { isSystemMenuOpen, openSystemMenu, closeSystemMenu, subscribeSystemMenu } from "../../lib/systemMenu";
 import "./padNav.css";
 
 export type Dir = "left" | "right" | "up" | "down";
@@ -148,17 +149,42 @@ export function claimPad(): () => void {
   return () => { if (!done) { done = true; owners--; } };
 }
 
+/**
+ * While the control center is open the controller belongs to it. Every game reads `navigator.getGamepads` itself, so for that time
+ * they are handed the same controllers with nothing pressed; when it closes, that goes on until every button has been let go, so
+ * the press that closed it does nothing in the game.
+ */
+const NEUTRAL: GamepadButton = { pressed: false, touched: false, value: 0 };
+export const neutralPad = (p: Gamepad): Gamepad => ({ id: p.id, index: p.index, connected: p.connected, mapping: p.mapping, timestamp: p.timestamp, axes: p.axes.map(() => 0), buttons: p.buttons.map(() => NEUTRAL) }) as unknown as Gamepad;
+let realPads: (() => (Gamepad | null)[]) | null = null;
+function guardPads(): () => void {
+  const real = navigator.getGamepads.bind(navigator);
+  let holding = isSystemMenuOpen();
+  realPads = real;
+  const off = subscribeSystemMenu(() => { if (isSystemMenuOpen()) holding = true; });
+  navigator.getGamepads = () => {
+    const pads = real();
+    if (holding && !isSystemMenuOpen() && !Array.from(pads).some((p) => p?.buttons.some((b) => b.pressed))) holding = false;
+    return holding ? Array.from(pads, (p) => p && neutralPad(p)) : pads;
+  };
+  return () => { off(); delete (navigator as { getGamepads?: unknown }).getGamepads; realPads = null; };
+}
+/** The button in the middle (PS, Xbox), where the browser passes it on. */
+const HOME_BUTTON = 16;
+
 /** Repeats while held, after a moment. */
 const FIRST = 380, AGAIN = 120;
 /** Installs the one reader for every menu. Call once, at the app root. Costs nothing until a controller is connected. */
 export function usePadNav() {
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.getGamepads) return;
+    const unguard = guardPads();
     let raf = 0, was = 0;
     const held = new Map<string, number>();
-    const pads = () => Array.from(navigator.getGamepads()).filter((p): p is Gamepad => !!p && p.connected);
+    const pads = () => Array.from(realPads?.() ?? navigator.getGamepads()).filter((p): p is Gamepad => !!p && p.connected);
     const lit = (on: boolean) => { if (on) document.documentElement.dataset.pad = ""; else delete document.documentElement.dataset.pad; };
     const act: Record<string, () => void> = {
+      b16: () => (isSystemMenuOpen() ? closeSystemMenu() : openSystemMenu()),
       b0: () => pressPad(), b1: backPad, b4: () => void stepTabs(-1), b5: () => void stepTabs(1), b6: () => void stepTabs(-1, undefined, '[role="tablist"]'), b7: () => void stepTabs(1, undefined, '[role="tablist"]'),
       up: () => void movePad("up"), down: () => void movePad("down"), left: () => void movePad("left"), right: () => void movePad("right"),
     };
@@ -169,16 +195,16 @@ export function usePadNav() {
       const dt = Math.min(0.05, (t - was) / 1000);
       was = t;
       const [x = 0, y = 0, rx = 0, ry = 0] = p.axes, on = (i: number) => !!p.buttons[i]?.pressed;
-      const now: Record<string, boolean> = { b0: on(0), b1: on(1), b4: on(4), b5: on(5), b6: on(6), b7: on(7), up: on(12) || y < -0.6, down: on(13) || y > 0.6, left: on(14) || x < -0.6, right: on(15) || x > 0.6 };
+      const now: Record<string, boolean> = { b16: on(HOME_BUTTON), b0: on(0), b1: on(1), b4: on(4), b5: on(5), b6: on(6), b7: on(7), up: on(12) || y < -0.6, down: on(13) || y > 0.6, left: on(14) || x < -0.6, right: on(15) || x > 0.6 };
       for (const k of Object.keys(now)) {
         const next = held.get(k);
         if (!now[k]) { held.delete(k); continue; }
         if (next !== undefined && (k[0] === "b" || t < next)) continue;
         held.set(k, t + (next === undefined ? FIRST : AGAIN));
         lit(true);
-        if (!owners) act[k]();
+        if (k === "b16" || !owners || isSystemMenuOpen()) act[k]();
       }
-      if (!owners && (Math.abs(rx) > 0.25 || Math.abs(ry) > 0.25)) { lit(true); scroll(rx * 1100 * dt, ry * 1100 * dt); }
+      if ((!owners || isSystemMenuOpen()) && (Math.abs(rx) > 0.25 || Math.abs(ry) > 0.25)) { lit(true); scroll(rx * 1100 * dt, ry * 1100 * dt); }
     };
     const start = () => { if (!raf) raf = requestAnimationFrame(loop); };
     const mouse = (e: PointerEvent) => { if (e.movementX || e.movementY || e.type === "pointerdown") lit(false); };
@@ -187,6 +213,7 @@ export function usePadNav() {
     window.addEventListener("pointerdown", mouse);
     if (pads().length) start();
     return () => {
+      unguard();
       window.removeEventListener("gamepadconnected", start);
       window.removeEventListener("pointermove", mouse);
       window.removeEventListener("pointerdown", mouse);

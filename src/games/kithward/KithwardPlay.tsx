@@ -1,3 +1,4 @@
+import { useSystemMenuOpen } from "../../lib/systemMenu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KithwardFile } from "../../game-files/schema/kithward";
 import { gameFontStyle } from "../gameFont";
@@ -73,6 +74,7 @@ export function KithwardPlay({ file, onExit }: Props) {
   }, []);
 
   const [journal, setJournal] = useState(false);
+  const inSystemMenu = useSystemMenuOpen();
   const [, setTick] = useState(0);
   const timer = useRef<number | null>(null);
   const lastAuto = useRef(0);
@@ -124,7 +126,7 @@ export function KithwardPlay({ file, onExit }: Props) {
         <>
           <GameView
             save={save}
-            paused={journal}
+            paused={journal || inSystemMenu}
             onChange={() => setTick((t) => t + 1)}
             hooks={{ autosave, busy, menu: () => setJournal(true), saveStatus: <SaveGlyph status={status} /> }}
           />

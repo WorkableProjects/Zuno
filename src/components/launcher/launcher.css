@@ -1,10 +1,9 @@
 /* ==========================================================================
-   Zuno Launcher 3.0: a round UI. Pill buttons, circular icon buttons, soft
-   24px panels, and a floating rounded sidebar on the left.
+   Shared pieces of the launcher's pages (Library, Media, Settings, Profile, Admin): page heads,
+   search, tabs, library tiles, pill buttons. The console around them is components/console/console.css.
    ========================================================================== */
 .launcher {
   --r-round: 24px;
-  --side-w: 84px;
   position: relative;
   z-index: 1;
   min-height: 100dvh;
@@ -13,27 +12,11 @@
 .launcher .btn { border-radius: 999px; padding-inline: 22px; min-height: 46px; }
 .launcher .btn-secondary, .launcher .btn-quiet { backdrop-filter: blur(10px); }
 
-/* Sidebar rules live in rail.css. */
-
-/* The multi-action button docks in the sidebar on launcher pages and opens to the right. */
-.corner.is-docked {
-  left: calc(16px + (var(--side-w, 84px) - 48px) / 2);
-  right: auto;
-  bottom: 34px;
-}
-.corner.is-docked .corner-panel { right: auto; left: calc(100% + 14px); }
-.corner.is-docked .corner-main { border-radius: 50%; }
-/* The closed dock is taller than its button and sits over the recent-games icons: only the button itself takes clicks. */
-.corner.is-docked[data-open="false"] { pointer-events: none; }
-.corner.is-docked[data-open="false"] .corner-main { pointer-events: auto; }
-
 /* ---------- Page area ---------- */
-.lx-main { padding-left: calc(var(--side-w) + 32px); }
 .lx-page { padding: 34px var(--page-x) 80px 0; max-width: 1500px; animation: lx-page-in 380ms var(--ease) both; }
 .lx-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 18px; }
 .lx-eyebrow { margin: 0 0 2px; color: var(--text-3); font: 600 14px / 1.2 var(--font-ui); }
 .lx-title { margin: 0; font: 700 clamp(38px, 5vw, 64px) / 1 var(--font-display); letter-spacing: -0.02em; }
-.lx-section { margin: 26px 0 14px; font: 600 20px / 1.2 var(--font-display); color: var(--text-2); }
 .lx-search {
   display: flex;
   align-items: center;
@@ -149,19 +132,7 @@
 .launcher .lib-tile:focus, .launcher .lib-tile:focus-visible { outline: none; box-shadow: none; }
 .launcher .lib-tile:focus-visible .lib-name { color: color-mix(in oklab, var(--game) 60%, var(--text)); }
 
-/* ---------- Game page ---------- */
-.lx-detail { --lx-left: calc(var(--side-w) + 32px); position: relative; isolation: isolate; padding-right: var(--page-x); }
-.lx-hero { position: relative; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; padding: 30px 0 28px; }
-/* The game's scene fills the hero edge to edge (it cancels the sidebar gutter and page padding), above the global backdrop
-   and behind the text. A scrim darkens (or lightens) the left so the title and copy stay readable; the art lives right and centre. */
-.lx-stage { position: absolute; z-index: -1; top: -30px; bottom: 0; left: calc(var(--lx-left) * -1); width: 100vw; overflow: hidden; pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 82%, transparent 100%); mask-image: linear-gradient(180deg, #000 0, #000 82%, transparent 100%); }
-.lx-stage .gscene { position: absolute; top: 0; bottom: 0; left: 14%; width: 86%; height: 100%; margin: 0; z-index: auto; }
-.lx-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, color-mix(in oklab, var(--bg) 94%, transparent) 0, color-mix(in oklab, var(--bg) 84%, transparent) 34%, color-mix(in oklab, var(--bg) 42%, transparent) 54%, transparent 78%); }
-html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, color-mix(in oklab, var(--bg) 96%, transparent) 0, color-mix(in oklab, var(--bg) 86%, transparent) 34%, color-mix(in oklab, var(--bg) 40%, transparent) 54%, transparent 78%); }
-/* The game's 3D floating parts ride in front of the scene (above its scrim), on the right and centre. */
-.lx-parts { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+/* ---------- A game's own page (UPCYCLE) ---------- */
 .lx-back {
   justify-self: start;
   display: inline-flex;
@@ -178,7 +149,6 @@ html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, c
   transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .lx-back:hover { background: color-mix(in oklab, var(--surface-2) 80%, transparent); transform: translateX(-2px); }
-.lx-hero-body { position: relative; z-index: 1; align-self: center; display: grid; gap: 18px; max-width: 760px; }
 .lx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; animation: lx-item-in 400ms var(--ease) 60ms backwards; }
 .lx-chip {
   display: inline-flex;
@@ -192,117 +162,14 @@ html[data-theme="light"] .lx-stage::after { background: linear-gradient(90deg, c
   font: 600 13px / 1 var(--font-ui);
   color: var(--text-2);
 }
-.lx-big { display: flex; flex-wrap: wrap; gap: 0 0.22em; margin: 0; font: 700 clamp(40px, 8vw, 112px) / 1.12 var(--font-display); letter-spacing: 0; overflow-wrap: normal;
-  /* Dutch Display Sans is wide: size the title by its longest word so it stays in the
-     left column and only grazes the hero art (caps run about 0.8em each). */
-  font-size: min(clamp(40px, 8vw, 112px), calc(52vw / var(--len, 8)));
-  max-width: min(100%, 50vw); text-transform: uppercase; }
-.lx-big-word { display: inline-block; padding: 0.1em 0.06em 0.14em; margin: -0.1em -0.06em -0.14em; /* script faces (Caveat) overshoot the line box: keep the box roomy so text and background-clip gradients never clip */ /* room for Dutch Display Sans ascenders during the blur rise */ animation: lx-rise 700ms var(--ease-pop) backwards; animation-delay: calc(var(--i) * 90ms + 80ms); }
-.lx-big-word:last-child:not(:first-child) { color: color-mix(in oklab, var(--game) 70%, #fff); }
-.lx-big-word:last-child:not(:first-child), .lx-big-word:only-child {
-  background: linear-gradient(100deg, currentColor 40%, #fff 50%, currentColor 60%) 100% 0 / 300% 100% no-repeat text;
-  -webkit-background-clip: text; background-clip: text;
-  animation: lx-rise 700ms var(--ease-pop) backwards, lx-shimmer 1.4s var(--ease) both;
-  animation-delay: calc(var(--i) * 90ms + 80ms), calc(var(--i) * 90ms + 760ms);
-}
-.lx-big-word:last-child:not(:first-child), .lx-big-word:only-child { text-shadow: none; }
-.lx-big-word:only-child { -webkit-text-fill-color: transparent; color: var(--text); }
-.lx-big-word:last-child:not(:first-child) { -webkit-text-fill-color: transparent; }
-@keyframes lx-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
-@keyframes lx-rise { from { opacity: 0; transform: translateY(40%) scale(0.96); } to { opacity: 1; transform: none; } }
-.lx-desc { margin: 0; max-width: 56ch; color: var(--text-2); font: 400 clamp(16px, 1.4vw, 19px) / 1.5 var(--font-ui); animation: lx-item-in 450ms var(--ease) 260ms backwards; }
-.lx-actions { display: flex; flex-wrap: wrap; gap: 12px; animation: lx-item-in 450ms var(--ease) 340ms backwards; }
-.lx-play { min-width: 160px; font-size: 17px; background: var(--game); color: var(--game-ink, #fff); border-color: transparent; box-shadow: var(--elev-2, 0 4px 12px rgb(0 0 0 / 0.25)); }
-.lx-play { position: relative; overflow: hidden; isolation: isolate;  }
-.lx-play:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-2px) scale(1.03); }
-.lx-play::before {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
-  transform: translateX(-120%); animation: none; opacity: 0;
-}
-.lx-play svg { transition: transform 420ms var(--ease-pop); }
-.lx-play:hover svg { transform: scale(1.2) translateX(2px); }
-@keyframes lx-play-breathe { 50% { box-shadow: 0 12px 40px color-mix(in oklab, var(--game) 70%, transparent), 0 0 0 6px color-mix(in oklab, var(--game) 16%, transparent); } }
-@keyframes lx-play-shine { 0% { transform: translateX(-120%); } 35%, 100% { transform: translateX(120%); } }
-.lx-play[data-firing]::before { animation: none; opacity: 0; }
-.lx-note { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
-.lx-scroll {
-  justify-self: center;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: 600 13px / 1 var(--font-ui);
-  cursor: pointer;
-  animation: lx-bob 2.2s var(--ease-in-out) 3;
-}
-.lx-scroll:hover { color: var(--text); }
-@keyframes lx-bob { 50% { transform: translateY(5px); } }
 
-.lx-rules { padding: 40px 0 120px; scroll-margin-top: 24px; }
-.lx-rules-title { margin: 0 0 22px; font: 700 clamp(28px, 3.4vw, 44px) / 1.05 var(--font-display); }
-.lx-shot { margin: 0 0 22px; }
-.lx-shot img { display: block; width: 100%; height: auto; border-radius: var(--r-round); border: 1px solid var(--hairline); box-shadow: 0 18px 50px rgb(0 0 0 / 0.35); background: var(--surface); }
-.lx-gallery { list-style: none; margin: 28px 0 24px; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-.lx-gallery figure { margin: 0; }
-.lx-gallery img { display: block; width: 100%; height: auto; border-radius: var(--r-card); border: 1px solid var(--hairline); background: var(--surface); }
-.lx-gallery figcaption { margin-top: 8px; color: var(--text-2); font-size: 13px; }
-.lx-thumbs { display: flex; gap: 8px; margin-top: 16px; }
-.lx-thumb { padding: 0; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 10px; overflow: hidden; background: #000; cursor: pointer; transition: transform var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
-.lx-thumb:hover, .lx-thumb:focus-visible { transform: translateY(-2px); border-color: rgb(255 255 255 / 0.6); }
-.lx-thumb img { display: block; width: 120px; height: 75px; object-fit: cover; }
-@media (max-width: 640px) { .lx-thumb img { width: 88px; height: 55px; } }
-.lx-shot figcaption { margin-top: 10px; color: var(--text-2); font-size: 14px; }
-.lx-rule-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
-.lx-rule {
-  position: relative;
-  padding: 22px 22px 20px;
-  border-radius: var(--r-round);
-  background: color-mix(in oklab, var(--surface) 78%, transparent);
-  border: 1px solid var(--hairline);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--top-light);
-}
-.lx-rule h3 { margin: 6px 0 10px; font: 700 20px / 1.2 var(--font-display); }
-.lx-rule ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--text-2); line-height: 1.5; }
-.lx-rule-num { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--game); color: #fff; font: 800 15px / 1 var(--font-display); }
-.lx-actions-end { margin-top: 26px; }
-
-/* ---------- Phones: the sidebar becomes a round bottom bar ---------- */
+/* ---------- Phones ---------- */
 @media (max-width: 760px) {
-  .lx-main { padding-left: var(--page-x); padding-bottom: 96px; }
-  .lx-page { padding-top: 22px; }
   .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-  .corner.is-docked { left: auto; right: 22px; bottom: 22px; }
-  .corner.is-docked .corner-panel { left: auto; right: calc(100% + 10px); }
-  .lx-detail { --lx-left: var(--page-x); }
-  .lx-stage .gscene { left: 0; width: 100%; }
-  /* The floating parts slide to the centre and sit under the phone scrim, so the text stays readable over them. */
-  .lx-parts { z-index: 0; opacity: 0.9; }
-  .lx-parts .art-hands { inset: auto 0 6% 0; height: 34%; transform: scale(0.7); transform-origin: 50% 100%; opacity: 0.4; }
-  .lx-stage .gs-signs { opacity: 0.6; }
-  .lx-parts .art-board, .lx-parts .art-cards { display: block; }
-  .lx-parts .art-statements { display: grid; gap: 10px; }
-  .lx-parts .art-board { width: 120vw; right: -22vw; top: 86%; opacity: .7; }
-  .lx-parts .art-cards { width: 30vw; right: 8vw; top: 90%; opacity: .8; width: 26vw; }
-  .lx-parts .art-statements { width: 72vw; right: 4vw; top: 91%; font-size: 11px; gap: 6px; opacity: .55; transform: translateY(-50%) rotate(-3deg) scale(.8); }
-  .lx-hero { min-height: calc(100dvh - 90px); }
-  /* Phones: the text sits over the whole scene, so the scrim runs top to bottom instead of left to right. */
-  .lx-stage::after { background: linear-gradient(180deg, color-mix(in oklab, var(--bg) 78%, transparent) 0, color-mix(in oklab, var(--bg) 62%, transparent) 55%, color-mix(in oklab, var(--bg) 30%, transparent) 100%); }
-  html[data-theme="light"] .lx-stage::after { background: linear-gradient(180deg, color-mix(in oklab, var(--bg) 82%, transparent) 0, color-mix(in oklab, var(--bg) 66%, transparent) 55%, color-mix(in oklab, var(--bg) 30%, transparent) 100%); }
-  /* Phones have the full width: size by the longest word against the viewport, not half of it. */
-  .lx-big { font-size: clamp(30px, calc(130vw / var(--len, 8)), 56px); max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lx-scroll, .lx-play, .lx-play::before, .lib-tile.is-active .lib-art { animation: none; }
+  .lib-tile.is-active .lib-art { animation: none; }
 }
-html[data-motion-auto="still"] .lx-parts *, html[data-motion-auto="still"] .lx-parts *::before, html[data-motion-auto="still"] .lx-parts *::after,
-html[data-motion="off"] .lx-parts *, html[data-motion="off"] .lx-parts *::before, html[data-motion="off"] .lx-parts *::after,
-:root[data-motion="calm"] .lx-parts .p3d-rig { animation: none !important; will-change: auto !important; }
-[data-motion="off"] :is(.lx-scroll, .lx-play, .lx-play::before, .lib-tile.is-active .lib-art) { animation: none !important; }
 
 @keyframes lx-page-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes lx-item-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -316,9 +183,3 @@ html[data-motion="off"] .lx-parts *, html[data-motion="off"] .lx-parts *::before
 .lib-slot:hover .lib-forget, .lib-forget:focus-visible { opacity: 1; }
 .lib-forget:hover { color: var(--negative); }
 @media (hover: none) { .lib-forget { opacity: 1; } }
-
-/* Light palettes: the accent word of a game title darkens instead of lightening, so it never washes out on the pale page. */
-html[data-theme="light"] .lx-big-word:last-child:not(:first-child) { color: color-mix(in oklab, var(--game) 62%, #0b0f18); }
-html[data-theme="light"] .lx-big-word:last-child:not(:first-child),
-html[data-theme="light"] .lx-big-word:only-child { background-image: linear-gradient(100deg, currentColor 40%, color-mix(in oklab, currentColor 55%, #fff) 50%, currentColor 60%); filter: none; }
-html[data-theme="light"] .lx-big { text-shadow: none; }

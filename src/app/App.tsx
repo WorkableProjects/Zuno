@@ -8,19 +8,24 @@ import { LiarVisualEditor } from "../components/builder/LiarVisualEditor";
 import { RpgVisualEditor } from "../components/builder/RpgVisualEditor";
 import { DrawItVisualEditor } from "../components/builder/DrawItVisualEditor";
 import { FeudVisualEditor } from "../components/builder/FeudVisualEditor";
-import { AmbientBackground, type BackdropSpec } from "../components/dashboard/AmbientBackground";
-import { GameDetail } from "../components/launcher/GameDetail";
-import { LauncherHome, LauncherShell, type Section } from "../components/launcher/Launcher";
+import { AmbientBackground, ZUNO_BACKDROP, type BackdropSpec } from "../components/dashboard/AmbientBackground";
+import { ConsoleShell, type Section } from "../components/console/ConsoleShell";
+import { ControlCenter } from "../components/console/ControlCenter";
+import { HomeScreen, WELCOME_ID } from "../components/console/HomeScreen";
+import { LibraryPage } from "../components/console/LibraryPage";
+import { LoginGate } from "../components/console/LoginGate";
+import { MediaPage } from "../components/console/RadioPlayer";
+import { StatsPage } from "../components/console/StatsPage";
+import { UpcycleDetail } from "../games/upcycle/landing/UpcycleDetail";
 import { BUILD_TILE_ID, buildRailItems, type RailItem } from "../components/dashboard/railItems";
 import type { ImportSeed } from "../components/import/GameImporter";
 import { ImportScreen } from "../components/import/ImportScreen";
 import type { LoadedGame } from "../components/import/loadGame";
 import { usePadNav } from "../components/navigation/padNav";
 import { useSpatialNav } from "../components/navigation/spatialNav";
-import { DevicePrompt, StartupIntro } from "../components/intro/Intro";
+import { DevicePrompt } from "../components/intro/Intro";
 import { Tour } from "../components/intro/Tour";
-import { CornerControls } from "../components/ui/CornerControls";
-import { installHoverSounds, isSoundTheme, setMenuMusic, setSoundTheme, type SoundTheme } from "../lib/audio";
+import { installHoverSounds, isSoundTheme, setMenuMusic, setSoundTheme, unlockAudio, type SoundTheme } from "../lib/audio";
 import { installClickSounds, playSfx } from "../lib/sfx";
 import { withScreenTransition } from "../lib/screenTransition";
 import { installMotionGovernor } from "../lib/motionGovernor";
@@ -30,7 +35,9 @@ import { ProfilePage } from "../components/profile/ProfilePage";
 import { AdminPage } from "../components/admin/AdminPage";
 import { AchievementToasts } from "../components/profile/AchievementToasts";
 import { track } from "../lib/achievements";
-import { saveSidebarRemote, useProfile } from "../lib/profile";
+import { startPlaying } from "../lib/playStats";
+import { askToQuit } from "../lib/systemMenu";
+import { useProfile } from "../lib/profile";
 import type { BackgroundPreset } from "../game-files/schema/common";
 import { LIAR_TYPE, blankLiarFile, type LiarFile } from "../game-files/schema/liar";
 import { RPG_TYPE, blankRpgFile, type RpgFile } from "../game-files/schema/rpg";
@@ -79,8 +86,8 @@ import type { GameFile } from "../game-files/schema/common";
 import { JeopardyGame } from "../games/jeopardy/JeopardyGame";
 import type { TeamSetup } from "../games/jeopardy/jeopardyEngine";
 import { JeopardySetup } from "../games/jeopardy/JeopardySetup";
-import { getEngine } from "../games/registry";
-import { applyRail, forgetGame, loadDevice, loadLastTile, loadRail, loadRecent, loadTheme, loadTourDone, rememberGame, saveDevice, saveLastTile, saveRail, saveTheme, type Device, type RailPosition, type Theme } from "./storage";
+import { getEngine, isSoloGame } from "../games/registry";
+import { forgetGame, loadDevice, loadRecent, loadTheme, loadTourDone, rememberGame, saveDevice, saveTheme, type Device, type Theme } from "./storage";
 import { themeDef } from "./themes";
 
 type Screen =
@@ -192,6 +199,15 @@ function playingNow(screen: Screen): { gameType: string; online: boolean } | nul
   }
 }
 
+/** Leaving these on the way home loses something the game does not keep, so the control center asks first. */
+function leavingText(screen: Screen): { title: string; text: string; label: string } | null {
+  if (screen.name === "editor") return { title: "Leave the editor?", text: "Changes you haven't exported may be lost.", label: "Leave" };
+  if (/(Lobby|Join)$/.test(screen.name)) return { title: "Leave this room?", text: "If you are hosting, the room closes for everyone.", label: "Leave room" };
+  const playing = playingNow(screen);
+  if (!playing || isSoloGame(playing.gameType)) return null;
+  return { title: `Quit ${getEngine(playing.gameType)?.title ?? "this game"}?`, text: "The match in progress ends and scores are lost.", label: "Quit game" };
+}
+
 /** Each theme is a base palette plus an optional skin; see themes.ts. */
 function applyTheme(t: Theme) {
   const root = document.documentElement;
@@ -236,12 +252,14 @@ export function App() {
   const profile = useProfile();
 
   const items = useMemo(() => buildRailItems(recent), [recent]);
-  const [selectedId, setSelectedId] = useState(() => {
-    const last = loadLastTile();
-    return items.some((i) => i.id === last) ? last! : items[0].id;
-  });
-  const selected = items.find((i) => i.id === selectedId) ?? items[0];
+  const [selectedId, select] = useState(WELCOME_ID);
+  /** The chosen tile, when it stands for a game, a file or the builder. */
+  const selected = items.find((i) => i.id === selectedId);
   const screen = stack[stack.length - 1];
+  /** The profile screen. A link to a room or a profile goes past it. */
+  const [gate, setGate] = useState<"up" | "leaving" | null>(() => (stack.length > 1 || initialRoute ? null : "up"));
+  /** Counts presses of the search button, so each one puts the cursor in the search box. */
+  const [search, setSearch] = useState(0);
 
   const push = useCallback((next: Screen, morph?: string) => withScreenTransition("forward", () => setStack((s) => [...s, next]), { morph }), []);
   const pop = useCallback((morph?: string) => withScreenTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), { morph: typeof morph === "string" ? morph : undefined }), []);
@@ -260,10 +278,10 @@ export function App() {
     });
   }, []);
 
-  /** Sidebar moves: slide up or down by nav order; leaving a game page morphs it back into its tile. */
+  /** Between the launcher's pages: slide by their order; leaving a game page morphs it back into its tile. */
   const goSection = useCallback(
     (next: Section) => {
-      const order: Section[] = ["home", "library", "settings", "admin", "profile"];
+      const order: Section[] = ["home", "media", "library", "settings", "admin", "profile", "stats"];
       const top = stack[stack.length - 1];
       if (top.name === "dashboard" && next === section) return;
       const dir = top.name !== "dashboard" ? "back" : order.indexOf(next) > order.indexOf(section) ? "down" : "up";
@@ -308,28 +326,6 @@ export function App() {
     }
   }, [section, profile]);
 
-  // Sidebar placement: localStorage for an instant first paint, the profile for other devices.
-  const [rail, setRail] = useState<RailPosition>(loadRail);
-  useEffect(() => applyRail(rail), [rail]);
-  const remoteRail = profile?.sidebar ?? null;
-  useEffect(() => {
-    if (remoteRail && remoteRail !== loadRail()) {
-      saveRail(remoteRail);
-      setRail(remoteRail);
-    }
-  }, [remoteRail]);
-  const chooseRail = useCallback((next: RailPosition) => {
-    withScreenTransition("theme", () => setRail(next));
-    saveRail(next);
-    saveSidebarRemote(next);
-    playSfx("select");
-  }, []);
-
-  const select = useCallback((id: string) => {
-    setSelectedId(id);
-    saveLastTile(id);
-  }, []);
-
   const changeTheme = useCallback((next: Theme) => {
     const root = document.documentElement;
     const def = themeDef(next);
@@ -366,8 +362,24 @@ export function App() {
   }, []);
 
   useEffect(() => installHoverSounds(), []);
-  // Menu music belongs to the main menu, the library and settings only.
-  const inMenus = screen.name === "dashboard" && (section === "home" || section === "library" || section === "settings");
+  // Browsers let a page play music only after a press: the first one, wherever it lands, opens every track.
+  useEffect(() => {
+    const off = () => {
+      window.removeEventListener("pointerdown", first, true);
+      window.removeEventListener("keydown", first, true);
+    };
+    const first = (e: Event) => {
+      // Modifier keys alone are not a real press for the browser's sound rules.
+      if (e instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab"].includes(e.key)) return;
+      off();
+      unlockAudio();
+    };
+    window.addEventListener("pointerdown", first, true);
+    window.addEventListener("keydown", first, true);
+    return off;
+  }, []);
+  // Menu music belongs to the launcher's own pages, once somebody is through the profile screen.
+  const inMenus = screen.name === "dashboard" && gate !== "up";
   useEffect(() => setMenuMusic(inMenus), [inMenus]);
   useEffect(() => installClickSounds(), []);
   useEffect(() => installRipples(), []);
@@ -391,6 +403,8 @@ export function App() {
     if (s.name === "hbLobby" || s.name === "liarLobby" || s.name === "rpgLobby") track({ type: "roomHosted", gameType: s.name.replace("Lobby", "") });
     if (s.name === "partyLobby") track({ type: "roomHosted", gameType: partyByKind(s.kind).gameType });
     if (s.name === "builder") track({ type: "builderOpened" });
+    // The clock behind "time played".
+    return playing ? startPlaying(playing.gameType) : undefined;
     // Only fires when a new screen is pushed or replaced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenName, stack.length]);
@@ -439,13 +453,11 @@ export function App() {
       if (!item.recent) return;
       const list = forgetGame(item.recent.id);
       setRecent(list);
-      const next = buildRailItems(list);
-      const index = Math.min(items.indexOf(item), next.length - 1);
-      select(next[index].id);
+      select(WELCOME_ID);
       // Keep a visible cursor after the tile disappears.
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(".lib-tile.is-active")?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".cx-tile.is-on, .lib-tile, .lx-tab.is-on")?.focus({ preventScroll: true }));
     },
-    [items, select],
+    [],
   );
 
   const onDraftAppearance = useCallback((a: { accentColor: string; backgroundPreset: BackgroundPreset; coverImage: string | null }) => {
@@ -459,12 +471,11 @@ export function App() {
   }, []);
 
   const buildBackdrop = items.find((i) => i.id === BUILD_TILE_ID)!.backdrop;
-  let backdrop: BackdropSpec = selected.backdrop;
-  // The game page paints its own GameScene over the gradient field, so the floating engine parts are left out.
-  if (screen.name === "game") {
-    const b = items.find((i) => i.kind === "engine" && i.gameType === screen.gameType)?.backdrop ?? selected.backdrop;
-    backdrop = { ...b, artwork: null };
-  }
+  let backdrop: BackdropSpec = ZUNO_BACKDROP;
+  if (screen.name === "dashboard") {
+    // A chosen game shows its own moving scene; a file with a cover shows the cover. Everything else is Zuno's.
+    if (gate !== "up" && (section === "home" || section === "library") && selected && selected.kind !== "build") backdrop = selected.backdrop.cover ? selected.backdrop : { ...selected.backdrop, key: `scene:${selected.gameType}`, scene: selected.gameType };
+  } else if (screen.name === "game") backdrop = { ...(items.find((i) => i.kind === "engine" && i.gameType === screen.gameType)?.backdrop ?? buildBackdrop), artwork: null };
   else if (screen.name === "editor") backdrop = draftBackdrop ?? buildBackdrop;
   else if (screen.name === "builder") backdrop = buildBackdrop;
   else if (screen.name === "ai") backdrop = loaded ? backdropForGame(loaded) : buildBackdrop;
@@ -496,7 +507,7 @@ export function App() {
     pop();
   }, [pop]);
 
-  setSoundTheme(backdropTheme(screen, selected.gameType));
+  setSoundTheme(backdropTheme(screen, selected?.gameType ?? ""));
 
   // The launcher keeps the full 3D backdrop; every other screen is calmer.
   const focusScene = screen.name !== "dashboard" && screen.name !== "game";
@@ -508,66 +519,76 @@ export function App() {
   const guard = (title: string, text: string, label: string, run: () => void) => () => setPending({ title, text, label, run });
   const exitGame = guard("Leave this game?", "The match in progress ends and scores are lost.", "Leave game", home);
 
+  const online = lobbiesAvailable();
+  /** Play: straight into a solo game, or to the screen that picks a file or a room. */
+  const openGame = (gameType: string) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : gameType === KITHWARD_TYPE ? { name: "kithward", file: blankKithwardFile() } : gameType === UPCYCLE_TYPE ? { name: "upcycle", file: blankUpcycleFile() } : { name: "import", gameType });
+  /** The way home from anywhere: out of the game (which may ask first), and onto the row of games. */
+  const goHome = () => {
+    if (screen.name === "dashboard" || screen.name === "game") {
+      select(WELCOME_ID);
+      return goSection("home");
+    }
+    const leave = () => {
+      setSection("home");
+      home();
+    };
+    const answer = leavingText(screen) ?? askToQuit();
+    if (typeof answer === "object") setPending({ ...answer, run: leave });
+    else if (answer) leave();
+  };
+  const accent = (screen.name === "game" ? getEngine(screen.gameType)?.appearance.accentColor : selected?.backdrop.accent) ?? ZUNO_BACKDROP.accent;
+  const inGame = playingNow(screen)?.gameType ?? null;
+
   return (
     <>
-      <AmbientBackground spec={backdrop} dim={screen.name !== "game"} paused={screen.name !== "dashboard" && screen.name !== "game"} />
-      <div className="app-stage" data-screen={screen.name}>
+      <AmbientBackground spec={backdrop} gate={gate === "up"} dim={screen.name !== "game" && !(screen.name === "dashboard" && section === "home")} paused={screen.name !== "dashboard" && screen.name !== "game"} />
+      <div className="app-stage" data-screen={screen.name} data-gate={gate ?? undefined} inert={gate === "up"}>
 
       {(screen.name === "dashboard" || screen.name === "game") && (
-        <LauncherShell
+        <ConsoleShell
           section={screen.name === "dashboard" ? section : null}
-          accent={screen.name === "game" ? (getEngine(screen.gameType)?.appearance.accentColor ?? selected.backdrop.accent) : selected.backdrop.accent}
+          accent={accent}
           onSection={(s) => (s === "profile" ? openProfile(null) : goSection(s))}
-          rail={rail}
+          onSearch={() => { setSearch((n) => n + 1); goSection("library"); }}
         >
-          {screen.name === "dashboard" && section === "settings" ? (
-            <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} rail={rail} onRail={chooseRail} onTour={() => setTourOpen(true)} />
-          ) : screen.name === "dashboard" && section === "profile" ? (
+          {screen.name === "game" ? (
+            <UpcycleDetail onBack={() => pop(`game:${screen.gameType}`)} onPlay={() => openGame(screen.gameType)} />
+          ) : section === "settings" ? (
+            <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} onTour={() => setTourOpen(true)} />
+          ) : section === "profile" ? (
             <ProfilePage key={viewUid ?? "me"} viewUid={viewUid} onOpenProfile={openProfile} />
-          ) : screen.name === "dashboard" && section === "admin" ? (
+          ) : section === "admin" ? (
             profile?.admin ? <AdminPage onOpenProfile={openProfile} /> : null
-          ) : screen.name === "dashboard" ? (
-            <LauncherHome
-              section={section}
+          ) : section === "media" ? (
+            <MediaPage />
+          ) : section === "stats" ? (
+            <StatsPage onBack={() => goSection("home")} onProfile={() => openProfile(null)} />
+          ) : section === "library" ? (
+            <LibraryPage
               items={items}
-              selectedId={selected.id}
+              selectedId={selectedId}
               onSelect={select}
-              onOpen={(item) => {
-                if (item.kind === "engine") push({ name: "game", gameType: item.gameType }, `game:${item.gameType}`);
-                else if (item.kind === "build") toBuilder();
-                else if (item.kind === "file") openRecent(item);
-              }}
-              onJoin={lobbiesAvailable() ? () => push({ name: "hbJoin", code: null }) : undefined}
+              search={search}
               onForget={forgetRecent}
-              onSection={goSection}
+              onOpen={(item) => { select(item.id); goSection("home"); }}
             />
-          ) : (
-            <GameDetail
-              key={screen.gameType}
-              gameType={screen.gameType}
-              onBack={() => pop(`game:${screen.gameType}`)}
-              onLoad={(gameType) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : gameType === KITHWARD_TYPE ? { name: "kithward", file: blankKithwardFile() } : gameType === UPCYCLE_TYPE ? { name: "upcycle", file: blankUpcycleFile() } : { name: "import", gameType })}
-              onBuild={(gameType) => toBuilder(gameType)}
-              onJoin={lobbiesAvailable() ? () => push({ name: "hbJoin", code: null }) : undefined}
-              onHostOnline={
-                lobbiesAvailable()
-                  ? (gameType) => {
-                      const def = partyByType(gameType);
-                      push(def ? { name: "partyLobby", kind: def.kind, code: null } : { name: "rpgLobby", file: blankRpgFile(), code: null });
-                    }
-                  : undefined
-              }
-              onJoinOnline={
-                lobbiesAvailable()
-                  ? (gameType) => {
-                      const def = partyByType(gameType);
-                      push(def ? { name: "partyJoin", kind: def.kind, code: null } : { name: "rpgJoin", code: null });
-                    }
-                  : undefined
-              }
+          ) : gate === "up" ? null : (
+            <HomeScreen
+              items={items}
+              selectedId={selectedId}
+              onSelect={select}
+              onPlay={openGame}
+              onBuild={toBuilder}
+              onFile={openRecent}
+              onForget={forgetRecent}
+              onPage={(gameType) => push({ name: "game", gameType }, `game:${gameType}`)}
+              onLibrary={() => { setSearch(0); goSection("library"); }}
+              onStats={() => goSection("stats")}
+              onHost={online ? (gameType) => { const def = partyByType(gameType); push(def ? { name: "partyLobby", kind: def.kind, code: null } : { name: "rpgLobby", file: blankRpgFile(), code: null }); } : undefined}
+              onJoin={online ? (gameType) => { const def = gameType ? partyByType(gameType) : undefined; push(def ? { name: "partyJoin", kind: def.kind, code: null } : gameType === LIAR_TYPE ? { name: "liarJoin", code: null } : gameType === RPG_TYPE ? { name: "rpgJoin", code: null } : { name: "hbJoin", code: null }); } : undefined}
             />
           )}
-        </LauncherShell>
+        </ConsoleShell>
       )}
       {screen.name === "import" && (
         <ImportScreen
@@ -744,9 +765,18 @@ export function App() {
 
       </div>
       {pending && <ConfirmDialog title={pending.title} text={pending.text} confirmLabel={pending.label} danger onConfirm={pending.run} onClose={() => setPending(null)} />}
-      <CornerControls docked={screen.name === "dashboard" || screen.name === "game"} />
+      <ControlCenter
+        enabled={gate !== "up" && device !== null && !pending}
+        inMenus={screen.name === "dashboard" || screen.name === "game"}
+        gameType={inGame}
+        onHome={goHome}
+        onStats={() => goSection("stats")}
+        onSettings={() => goSection("settings")}
+        onProfile={() => openProfile(null)}
+        onSwitchUser={() => { setGate("up"); select(WELCOME_ID); setSection("home"); }}
+      />
       <AchievementToasts />
-      <StartupIntro />
+      {gate && <LoginGate onLeave={() => setGate("leaving")} onEnter={() => setGate(null)} />}
       {tourOpen && device !== null && <Tour onClose={() => setTourOpen(false)} />}
       {device === null && <DevicePrompt onChoose={chooseDevice} />}
     </>

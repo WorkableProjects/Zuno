@@ -43,11 +43,13 @@ try {
   await page.addInitScript((network) => {
     localStorage.setItem("zuno.device", "desktop");
     localStorage.setItem("zuno.tour.done", "1");
+    // Somebody the profile screen already knows, so one press goes in.
+    localStorage.setItem("zuno.hb.name", "Check");
     localStorage.setItem("gridiron.broadcast", JSON.stringify({ level: "off", quick: true, quality: "low", ...(network ? { network } : {}) }));
   }, process.env.NETWORK ?? "");
   await page.goto(url);
   await page.waitForTimeout(2000);
-  await page.mouse.click(640, 360);
+  await page.locator(".gate-user:not(.is-add)").first().click();
   await page.waitForTimeout(2000);
   await page.getByRole("button", { name: /Library/ }).first().click();
   await page.waitForTimeout(800);

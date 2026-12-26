@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { BackgroundPreset } from "../../game-files/schema/common";
 import { GradientField, scenePalette } from "../backdrop/GradientField";
 import { Parts3D } from "../backdrop/Parts3D";
+import { ZunoField } from "../backdrop/ZunoField";
+import { GameScene } from "../../games/scenes/GameScene";
+import { UpcycleShaft } from "../../games/upcycle/landing/UpcycleShaft";
 import { freezeBackdrop } from "../../lib/motionGovernor";
 import "./backdrop.css";
 
@@ -13,7 +16,12 @@ export interface BackdropSpec {
   preset: BackgroundPreset;
   /** Optional engine artwork drawn into the generated scene. */
   artwork: "board" | "cards" | "statements" | "hands" | "deck" | "sketch" | "survey" | null;
+  /** A picture of its own instead of the generated one: Zuno's field, or the animated scene of a game (its game type). */
+  scene?: string;
 }
+
+/** The backdrop of the home screen when no game is chosen, and of every page that belongs to Zuno itself. */
+export const ZUNO_BACKDROP: BackdropSpec = { key: "zuno", cover: null, accent: "#ff8a66", preset: "horizon", artwork: null, scene: "zuno" };
 
 /** Generated scene: the 3D gradient field, with engine parts layered on top. */
 function Scene({ accent, preset, artwork }: Pick<BackdropSpec, "accent" | "preset" | "artwork">) {
@@ -26,8 +34,20 @@ function Scene({ accent, preset, artwork }: Pick<BackdropSpec, "accent" | "prese
   );
 }
 
-function Layer({ spec }: { spec: BackdropSpec }) {
+/** A game's own animated scene, with its floating parts in front. */
+function OwnScene({ spec }: { spec: BackdropSpec }) {
+  const palette = useMemo(() => scenePalette(spec.accent), [spec.accent]);
+  return (
+    <div className="bg-scene" style={{ "--game": spec.accent } as React.CSSProperties}>
+      {spec.scene === "upcycle" ? <UpcycleShaft /> : <GameScene game={spec.scene!} />}
+      {spec.artwork && <Parts3D kind={spec.artwork} palette={palette} />}
+    </div>
+  );
+}
+
+function Layer({ spec, gate }: { spec: BackdropSpec; gate: boolean }) {
   const [coverState, setCoverState] = useState<"loading" | "ready" | "failed">("loading");
+  if (spec.scene) return <div className="bg-layer">{spec.scene === "zuno" ? <ZunoField gate={gate} /> : <OwnScene spec={spec} />}</div>;
   return (
     <div className="bg-layer">
       {/* The generated scene always sits underneath, so a slow or broken
@@ -54,7 +74,7 @@ const SETTLE_MS = 90;
  * Full-screen artwork behind the whole app. Crossfades between games, keeps
  * at most two layers alive, and always lets the latest focused game win.
  */
-export function AmbientBackground({ spec, dim, paused = false }: { spec: BackdropSpec; dim: boolean; paused?: boolean }) {
+export function AmbientBackground({ spec, dim, paused = false, gate = false }: { spec: BackdropSpec; dim: boolean; paused?: boolean; /** The profile screen is up: Zuno's field takes its light. */ gate?: boolean }) {
   const [layers, setLayers] = useState<BackdropSpec[]>([spec]);
   const root = useRef<HTMLDivElement>(null);
   const [lingered, setLingered] = useState(false);
@@ -110,10 +130,10 @@ export function AmbientBackground({ spec, dim, paused = false }: { spec: Backdro
   }, [layers]);
 
   return (
-    <div ref={root} className={`backdrop${dim ? " is-dim" : ""}${lingered ? " is-lingering" : ""}${paused ? " is-paused" : ""}`} aria-hidden="true">
+    <div ref={root} className={`backdrop${dim ? " is-dim" : ""}${lingered ? " is-lingering" : ""}${paused ? " is-paused" : ""}${gate ? " is-gate" : ""}`} aria-hidden="true">
       <div className="bg-parallax">
         {layers.map((l) => (
-          <Layer key={l.key} spec={l} />
+          <Layer key={l.key} spec={l} gate={gate} />
         ))}
       </div>
       <div className="backdrop-drift" />

@@ -1,13 +1,16 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MENU_TRACKS, RADIO, shuffled, songUrl } from "../src/lib/audio";
+import { HOME_THEME, MENU_TRACKS, RADIO, shuffled, songUrl } from "../src/lib/audio";
 
 const DIR = "public/music/background";
 describe("menu music", () => {
   it("has a file and a public domain credit for every song the shuffle plays", () => {
     const credits = readFileSync(`${DIR}/CREDITS.md`, "utf8");
-    for (const f of MENU_TRACKS) expect(credits, f).toContain(`| ${f.replace("background/", "")} | https://freemusicarchive.org/`);
+    for (const f of MENU_TRACKS) if (f !== HOME_THEME) expect(credits, f).toContain(`| ${f.replace("background/", "")} | https://freemusicarchive.org/`);
     expect(credits).toContain("publicdomain/zero/1.0");
+    // Zuno's own theme is made by a script in this repository, so it needs no license.
+    expect(credits).toContain("scripts/zuno-home-theme.py");
+    expect(existsSync("scripts/zuno-home-theme.py")).toBe(true);
   });
   it("puts every song that is not a game's own on Zuno Radio, once", () => {
     const files = (readdirSync("public/music", { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/")).filter((f) => f.includes("/") && f.endsWith(".mp3"));
@@ -27,9 +30,9 @@ describe("menu music", () => {
       expect(order[order.length - 1]).not.toBe(last);
     }
   });
-  it("is asked for on the main menu, library and settings only", () => {
+  it("is asked for on the launcher's own pages only, and not before somebody is through the profile screen", () => {
     const app = readFileSync("src/app/App.tsx", "utf8");
-    expect(app).toContain('screen.name === "dashboard" && (section === "home" || section === "library" || section === "settings")');
+    expect(app).toContain('const inMenus = screen.name === "dashboard" && gate !== "up";');
     expect(app.match(/setMenuMusic\(/g)).toHaveLength(1);
   });
 });

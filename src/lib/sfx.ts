@@ -33,6 +33,8 @@ export type Sfx =
   | "pause"
   | "skip"
   | "welcome"
+  | "wake"
+  | "rest"
   | "airhorn"
   | "drumroll"
   | "sadTrombone"
@@ -209,6 +211,27 @@ const wood = (c: Ctx, f: number, at: number, len: number, peak = 0.4) =>
 const mallet = (c: Ctx, f: number, at: number, len: number, peak = 0.3) =>
   fm(c, f, at, len, { ratio: 4, index: 0.7, peak, idx: 0.12, attack: 0.002 });
 
+/**
+ * Zuno's home voice, "touch": a round sine that lands from slightly above its pitch, like a fingertip on still water, with an
+ * octave that is gone at once and a breath of air on top. Every menu sound is one, two or three of these.
+ */
+function touch(c: Ctx, f: number, at: number, len: number, peak = 0.3, air = 0.25) {
+  const { ac, out, t, p } = c;
+  const s = t + at, fr = f * p;
+  ([[1, 1, 1], [2.003, 0.22, 0.34], [3.01, 0.05, 0.16]] as const).forEach(([mult, level, life]) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(fr * mult * 1.045, s);
+    o.frequency.exponentialRampToValueAtTime(fr * mult, s + 0.018);
+    env(g, s, peak * level, 0.005, len * life);
+    o.connect(g).connect(out);
+    o.start(s);
+    o.stop(s + len * life + 0.06);
+  });
+  if (air > 0) nz(c, at, 0.018, 5200, 3000, peak * air * 0.5, 0.8, "bandpass", 0.003);
+}
+/** The weight under a touch: a short soft thud, felt more than heard. */
+const felt = (c: Ctx, at: number, peak = 0.3, from = 170) => sub(c, from, from * 0.55, at, 0.07, peak);
+
 /** Filtered noise: transient ticks when short, swishes and risers when long. */
 function nz(c: Ctx, at: number, len: number, f0: number, f1: number, peak = 0.2, q = 1, type: BiquadFilterType = "bandpass", attack = 0.002) {
   const { ac, out, t, p } = c;
@@ -320,78 +343,89 @@ const D3 = N(-19), A3 = N(-12), D4 = N(-7), Fs4 = N(-3), A4 = N(0);
 const D5 = N(5), E5 = N(7), Fs5 = N(9), A5 = N(12), B5 = N(14), D6 = N(17), Fs6 = N(21), A6 = N(24);
 
 const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
-  // Interaction palette: soft glass and wood, 30 to 90 ms.
+  // The home palette. One voice (touch) in D major pentatonic, so any two in a row agree. Moving is quiet and high, deciding is
+  // lower and has weight, going back falls. Up means in or on, down means out or off.
+  /** Focus lands on something. The pitch climbs along a row of tiles (see NOTES). */
   hover: (c) => {
-    glass(c, 3100, 0, 0.032, 0.07, 1);
-    nz(c, 0, 0.012, 8000, 6500, 0.025, 2, "highpass");
+    touch(c, A5, 0, 0.09, 0.2, 0.35);
   },
   click: (c) => {
-    wood(c, 640, 0, 0.055, 0.42);
-    glass(c, 1960, 0.002, 0.045, 0.1, 1.2);
-    nz(c, 0, 0.008, 3200, 2200, 0.07, 1.5);
+    felt(c, 0, 0.34);
+    touch(c, D5, 0, 0.11, 0.3);
   },
-  // Home menu (5.0): same glass/wood family, kept short and low in the mix.
-  /** Carousel step: an airy swish that lands on a soft glass tap. */
+  /** One step along a carousel: a breath, then a touch. */
   slide: (c) => {
-    nz(c, 0, 0.09, 900, 3600, 0.07, 0.9, "bandpass", 0.04);
-    glass(c, Fs6 * 0.5, 0.06, 0.05, 0.1, 1);
+    nz(c, 0, 0.09, 700, 2400, 0.06, 0.8, "bandpass", 0.045);
+    touch(c, Fs5, 0.05, 0.1, 0.2);
   },
-  /** Surprise me: three quick wood knocks rising, then a glass resolve, like dice settling. */
+  /** Surprise me: four quick touches that settle on the root. */
   shuffle: (c) => {
-    wood(c, 520, 0, 0.035, 0.26);
-    wood(c, 610, 0.045, 0.035, 0.24);
-    wood(c, 700, 0.09, 0.035, 0.22);
-    glass(c, D6, 0.14, 0.09, 0.16, 1.2);
-    glass(c, A6, 0.165, 0.1, 0.12, 1.1);
+    [A5, E5, Fs5].forEach((f, i) => touch(c, f, i * 0.05, 0.07, 0.2));
+    touch(c, D6, 0.16, 0.22, 0.26);
   },
-  /** Card dismissed: a falling glass pair with a short downward air. */
   dismiss: (c) => {
-    glass(c, A5, 0, 0.05, 0.14, 1);
-    glass(c, D5, 0.03, 0.07, 0.12, 1);
-    nz(c, 0, 0.05, 2600, 900, 0.04, 1, "bandpass", 0.02);
+    touch(c, A5, 0, 0.08, 0.2);
+    touch(c, D5, 0.05, 0.13, 0.22);
   },
-  /** Tour page turn: a paper flick and a light wood tap. */
   page: (c) => {
-    nz(c, 0, 0.06, 2400, 5200, 0.06, 0.8, "highpass", 0.01);
-    wood(c, 700, 0.025, 0.04, 0.18);
+    nz(c, 0, 0.07, 1600, 3800, 0.05, 0.7, "bandpass", 0.02);
+    touch(c, E5, 0.03, 0.09, 0.2);
   },
-  /** Search found matches: a tiny two-note glass lift. */
   found: (c) => {
-    glass(c, E5 * 2, 0, 0.045, 0.1, 1);
-    glass(c, A5 * 2, 0.035, 0.06, 0.09, 1);
+    touch(c, E5, 0, 0.08, 0.2);
+    touch(c, B5, 0.055, 0.16, 0.2);
   },
   back: (c) => {
-    wood(c, 400, 0, 0.075, 0.42);
-    glass(c, 940, 0.004, 0.06, 0.08, 1);
-    nz(c, 0, 0.012, 1500, 900, 0.06, 1);
+    felt(c, 0, 0.26, 150);
+    touch(c, A4, 0, 0.09, 0.26);
+    touch(c, D4, 0.05, 0.14, 0.26, 0);
   },
+  /** Yes: a rising fifth that stays open. */
   select: (c) => {
-    glass(c, D6, 0, 0.07, 0.2, 1.3);
-    glass(c, A6, 0.028, 0.085, 0.16, 1.1);
-    wood(c, 520, 0, 0.04, 0.2);
+    felt(c, 0, 0.3);
+    touch(c, D5, 0, 0.12, 0.26);
+    touch(c, A5, 0.06, 0.3, 0.26);
+    touch(c, D6, 0.075, 0.34, 0.07, 0);
   },
+  /** A screen moves past: air from the low middle, landing softly. */
   navigate: (c) => {
-    nz(c, 0, 0.075, 700, 2800, 0.1, 1.1, "bandpass", 0.035);
-    wood(c, 330, 0.03, 0.05, 0.22);
-    glass(c, 1480, 0.045, 0.04, 0.07, 1);
+    nz(c, 0, 0.15, 320, 1700, 0.09, 0.7, "bandpass", 0.08);
+    touch(c, D5, 0.09, 0.16, 0.18, 0);
+    sub(c, 120, 70, 0.08, 0.12, 0.2);
   },
   open: (c) => {
-    glass(c, Fs5, 0, 0.06, 0.18, 1.2);
-    glass(c, A5 * 1.26, 0.03, 0.075, 0.2, 1.2);
-    nz(c, 0, 0.06, 1200, 3400, 0.05, 1, "bandpass", 0.03);
+    nz(c, 0, 0.12, 500, 2200, 0.05, 0.7, "bandpass", 0.07);
+    touch(c, D5, 0, 0.1, 0.22);
+    touch(c, Fs5, 0.05, 0.22, 0.22);
   },
   close: (c) => {
-    glass(c, A5 * 1.26, 0, 0.055, 0.17, 1.1);
-    glass(c, Fs5, 0.03, 0.072, 0.17, 1.2);
-    nz(c, 0, 0.06, 3200, 1100, 0.045, 1, "bandpass", 0.02);
+    touch(c, Fs5, 0, 0.09, 0.22);
+    touch(c, D5, 0.05, 0.17, 0.22);
   },
   toggleOn: (c) => {
-    wood(c, 780, 0, 0.035, 0.3);
-    glass(c, 1760, 0.022, 0.065, 0.18, 1);
+    felt(c, 0, 0.24);
+    touch(c, E5, 0, 0.06, 0.24);
+    touch(c, A5, 0.045, 0.14, 0.24);
   },
   toggleOff: (c) => {
-    wood(c, 560, 0, 0.035, 0.3);
-    glass(c, 1170, 0.022, 0.065, 0.14, 1);
+    felt(c, 0, 0.24);
+    touch(c, A5, 0, 0.06, 0.2);
+    touch(c, E5, 0.045, 0.14, 0.22);
+  },
+  /** The control center rises over whatever is running: a low swell and an open chord, far away. */
+  wake: (c) => {
+    nz(c, 0, 0.3, 200, 1500, 0.09, 0.7, "bandpass", 0.18);
+    sub(c, 74, 110, 0, 0.34, 0.26);
+    [D4, A4].forEach((f) => pad(c, f, 0.02, 0.7, 0.07, 0.12));
+    touch(c, D5, 0.1, 0.3, 0.2);
+    touch(c, A5, 0.16, 0.42, 0.16);
+  },
+  /** And sinks away again. */
+  rest: (c) => {
+    nz(c, 0, 0.18, 1300, 260, 0.08, 0.7, "bandpass", 0.03);
+    touch(c, A5, 0, 0.12, 0.18);
+    touch(c, D5, 0.06, 0.24, 0.2);
+    sub(c, 105, 60, 0.05, 0.2, 0.2);
   },
 
   // Game cues: richer, still in D major.
@@ -464,13 +498,15 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     glass(c, 1480, 0, 0.05, 0.09, 1);
     wood(c, 700, 0.07, 0.04, 0.12);
   },
+  /** You are in. A breath gathers, the door opens on D major ninth, and four touches walk up to the top of it. */
   welcome: (c) => {
-    // Stinger: a gentle, unhurried D major bloom that settles, with no hard hit.
-    [D3, A3, Fs4].forEach((f) => pad(c, f, 0.02, 1.7, 0.08, 0.35));
-    [A4, D5, Fs5, A5].forEach((f, i) => glass(c, f, 0.1 + i * 0.12, 1.4, 0.17, 1.3));
-    glass(c, D6, 0.62, 1.7, 0.12, 1.4);
-    nz(c, 0, 0.5, 600, 4500, 0.035, 0.8, "bandpass", 0.3);
-    nz(c, 0.6, 0.9, 7500, 11000, 0.025, 0.6, "bandpass", 0.1);
+    nz(c, 0, 0.5, 180, 2600, 0.1, 0.6, "bandpass", 0.42);
+    sub(c, 55, 73.4, 0, 0.6, 0.3);
+    const land = 0.46;
+    sub(c, 110, 73.4, land, 0.9, 0.4);
+    [D3, A3, Fs4, E5 / 2].forEach((f, i) => pad(c, f, land - 0.06 + i * 0.02, 2.6, 0.1, 0.16));
+    [D5, Fs5, A5, E5 * 2].forEach((f, i) => touch(c, f, land + 0.02 + i * 0.11, 1.1 + i * 0.12, 0.2 - i * 0.025, 0.15));
+    nz(c, land, 1.3, 7000, 9500, 0.018, 0.6, "bandpass", 0.2);
   },
 
   // Soundboard: bigger, funnier, still built from the same parts.
@@ -674,19 +710,33 @@ export const isSfx = (v: unknown): v is Sfx => typeof v === "string" && Object.p
 
 /** Interaction sounds get a little random pitch each play, so repeats never sound mechanical. */
 const VARIED = new Set<Sfx>(["hover", "click", "slide", "dismiss", "page", "back", "select", "navigate", "open", "close", "toggleOn", "toggleOff", "vote", "tick", "skip", "pause"]);
-const pitchFor = (name: Sfx) => (VARIED.has(name) ? 1 + (Math.random() * 2 - 1) * 0.03 : 1);
+/** Tuned sounds drift by a few cents only: any more and two in a row would clash. */
+const pitchFor = (name: Sfx) => (VARIED.has(name) ? 1 + (Math.random() * 2 - 1) * 0.004 : 1);
+
+/** D major pentatonic from D, in semitones, over two octaves. */
+const NOTES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+/** The step an element carries (`data-note`), as a factor on the hover pitch, a fourth below to a tenth above. Past the end it turns back. */
+export function noteFactor(note: number): number {
+  const span = NOTES.length - 1, k = ((Math.trunc(note) % (span * 2)) + span * 2) % (span * 2);
+  return Math.pow(2, (NOTES[k > span ? span * 2 - k : k] - 7) / 12);
+}
+/** Where an element is across the screen, softened so nothing is ever hard left or right. */
+function panFor(el: Element): number {
+  const r = el.getBoundingClientRect();
+  return Math.max(-1, Math.min(1, ((r.left + r.width / 2) / Math.max(1, window.innerWidth)) * 2 - 1)) * 0.5;
+}
 
 /** Per-voice loudness trim: soft synthesized transients need a lift to sit beside the bigger cues. */
 const TRIM: Partial<Record<Sfx, number>> = {
-  hover: 4, click: 3, slide: 3, shuffle: 2.4, dismiss: 3, page: 3, found: 3.5, back: 3, select: 3, navigate: 3, open: 3, close: 3, toggleOn: 3, toggleOff: 3,
-  vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1.5, applause: 4, boing: 1.5,
+  hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2,
+  vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1, applause: 4, boing: 1.5,
   launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
   themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;
 
 /** Interaction-class sounds: the ones the delegated listener may stand in for. */
-const INTERACTION = new Set<Sfx>(["hover", "click", "back", "select", "navigate", "open", "close", "toggleOn", "toggleOff"]);
+const INTERACTION = new Set<Sfx>(["hover", "click", "back", "select", "navigate", "open", "close", "toggleOn", "toggleOff", "wake", "rest"]);
 
 /**
  * Renders one voice into any audio context (a real or offline one) through
@@ -788,8 +838,15 @@ export function playSfx(name: Sfx, opts: { auto?: boolean; el?: Element } = {}):
   try {
     const out = b.ac.createGain();
     out.gain.value = 0.5 * trim(name) * perceptualGain(getVolume());
-    out.connect(b.input);
-    DESIGNS[name]({ ac: b.ac, out, t: b.ac.currentTime + 0.005, p: pitchFor(name) });
+    let p = pitchFor(name);
+    if (opts.el && INTERACTION.has(name) && typeof b.ac.createStereoPanner === "function") {
+      const pan = b.ac.createStereoPanner();
+      pan.pan.value = panFor(opts.el);
+      out.connect(pan).connect(b.input);
+      const note = name === "hover" ? opts.el.closest("[data-note]")?.getAttribute("data-note") : null;
+      if (note) p *= noteFactor(Number(note) || 0);
+    } else out.connect(b.input);
+    DESIGNS[name]({ ac: b.ac, out, t: b.ac.currentTime + 0.005, p });
     window.setTimeout(() => out.disconnect(), 4000);
   } catch {
     /* sound is optional */

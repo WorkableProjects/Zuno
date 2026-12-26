@@ -87,7 +87,7 @@ export interface TransitionOptions {
 
 /**
  * Runs a screen change inside a View Transition. The app content lives in one
- * named "stage" group (above the live backdrop) and the sidebar in its own
+ * named "stage" group (above the live backdrop) and the top bar in its own
  * pinned group, so only the page itself moves. See motion.css for the motion.
  *
  * A change that lands while another is still playing skips the running one to
