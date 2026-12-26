@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { House, LayoutGrid, MessageCircle, Music2, Radio, Settings, Trophy, UsersRound, Volume1, Volume2, VolumeX, Volume, type LucideIcon } from "lucide-react";
 import { getEngine } from "../../games/registry";
 import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
@@ -19,6 +19,7 @@ import { SoundBoard } from "../ui/SoundBoard";
 import { ChatFeedItem, ChatPanel } from "./Chat";
 import { Clock } from "./ConsoleShell";
 import { TrophyCounts, useProgress } from "./HomeScreen";
+import { usePullDown } from "./motion";
 import { guestAvatar, localName } from "./people";
 import { Bars, RadioKeys, RadioPlayer, useRadio } from "./RadioPlayer";
 import "./controlCenter.css";
@@ -45,7 +46,7 @@ const isText = (t: EventTarget | null) => {
   if (el instanceof HTMLInputElement) return !/^(range|checkbox|radio|button|submit|color|file)$/.test(el.type);
   return el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 };
-const CLOSE_MS = 200;
+const CLOSE_MS = 380;
 
 /**
  * The control center: V, or the middle button of a controller, over any screen. Cards for what is going on, and a strip along the
@@ -129,6 +130,15 @@ export function ControlCenter(props: Props) {
     return () => window.clearTimeout(t);
   }, [open]);
 
+  // The launcher steps back while the sheet is up. A running game stays exactly where it is.
+  useLayoutEffect(() => {
+    if (!open || !inMenus) return;
+    const d = document.documentElement;
+    d.style.setProperty("--cc-y", `${Math.round(window.scrollY + window.innerHeight * 0.4)}px`);
+    d.dataset.cc = "";
+    return () => { delete d.dataset.cc; };
+  }, [open, inMenus]);
+
   const badge = !!room && unread > 0 && !chatOpen;
   return (
     <>
@@ -174,6 +184,12 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
   const { song, playing } = useRadio();
   const sound = useSound();
   const box = useRef<HTMLDivElement>(null);
+  const pull = usePullDown(box, closeSystemMenu);
+  // A panel opens out of the button that called it.
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>(".cc-panel"), by = box.current?.querySelector<HTMLElement>('.cc-icon[aria-expanded="true"]');
+    if (el && by) el.style.setProperty("--ox", `${Math.round(by.getBoundingClientRect().left + by.offsetWidth / 2 - el.offsetLeft)}px`);
+  }, [panel]);
 
   // Focus comes in with it and goes back where it was.
   useEffect(() => {
@@ -214,7 +230,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
         {/* On a launcher page the top bar's own clock shows through. */}
         {!inMenus && <Clock />}
         {panel ? (
-          <section className="cc-panel" data-panel={panel} aria-label={strip.find((s) => s.panel === panel)?.label}>
+          <section key={panel} className="cc-panel" data-panel={panel} aria-label={strip.find((s) => s.panel === panel)?.label}>
             {panel === "radio" && <><h2>Zuno Radio</h2><RadioPlayer /></>}
             {panel === "board" && <><h2>Soundboard</h2><SoundBoard /><p className="cc-hint">{sound.silent ? "Sound is off, so you will not hear the board." : !sound.sfx ? "Sound effects are off, so you will not hear the board." : online ? "Plays for everyone in this room." : "Plays on this device."}</p></>}
             {panel === "volume" && <VolumePanel sound={sound} />}
@@ -253,6 +269,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
             )}
           </div>
         )}
+        <button type="button" className="cc-grip" tabIndex={-1} data-sfx="none" aria-label="Pull down to close" {...pull}><i aria-hidden="true" /></button>
         <nav className="cc-strip" aria-label="Controls">
           {strip.map(({ id, label, Icon, face, panel: to, run, mark }, i) => (
             <button key={id} type="button" className="cc-icon" data-note={i} data-sfx={run === closeSystemMenu ? "none" : undefined} aria-label={mark ? `${label}, ${mark} unread` : label} aria-expanded={to ? panel === to : undefined} onClick={() => (to ? setSystemPanel(panel === to ? null : to) : run!())}>
@@ -272,9 +289,9 @@ function VolumePanel({ sound: { muted, percent, silent, sfx, Icon } }: { sound: 
     <>
       <h2>Volume</h2>
       <div className="cc-volume">
-        <Icon size={24} aria-hidden="true" />
+        <Icon key={Icon.displayName} size={24} aria-hidden="true" />
         <input type="range" min={0} max={100} step={1} value={muted ? 0 : percent} data-autofocus="" aria-label="Volume" aria-valuetext={silent ? "Off" : `${percent} percent`} style={{ "--level": `${muted ? 0 : percent}%` } as React.CSSProperties} onChange={(e) => setVolume(Number(e.target.value) / 100)} />
-        <output>{silent ? "Off" : `${percent}%`}</output>
+        <output key={silent ? "off" : percent}>{silent ? "Off" : `${percent}%`}</output>
       </div>
       <div className="cc-switches">
         <button type="button" role="switch" aria-checked={!silent} className="cc-switch" onClick={() => {

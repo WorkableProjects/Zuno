@@ -21,20 +21,50 @@ const OPEN_MS = 2500, OPEN_OUT_MS = 500;
 const QUICK = 1.9;
 let opened = false;
 
+/** A press this soon after the start was meant for whatever came before it, not to skip. */
+const SKIP_AFTER_MS = 450;
+
 /**
  * The opening. In the dark the halves of the mark come in from both sides and lock; that lights the room (ZunoField draws the
- * light, on the same clock, while `data-opening` is set), the name slides out, and the profiles follow. Any press goes straight
- * to them. With reduced motion there is no opening.
+ * light, on the same clock, while `data-opening` is set), the name slides out, and the profiles follow. It waits until the page
+ * is really in front of somebody, and any press after its first moments goes straight to the profiles. With reduced motion the
+ * logo only fades in and out.
  */
-function useOpening(): ["play" | "out" | null, number] {
+function useOpening(show: boolean): { phase: "wait" | "play" | "out" | null; speed: number; calm: boolean } {
   const [speed] = useState(() => (opened ? QUICK : 1));
-  const [phase, setPhase] = useState<"play" | "out" | null>(() => (isReducedMotion() ? null : "play"));
+  const [calm] = useState(isReducedMotion);
+  const [phase, setPhase] = useState<"wait" | "play" | "out" | null>(show ? "wait" : null);
   const end = useCallback(() => setPhase((p) => (p === "play" ? "out" : p)), []);
+  // Not in a tab in the background, and not in the busy frames in which the app itself is starting.
+  useEffect(() => {
+    if (phase !== "wait") return;
+    let raf = 0;
+    const go = () => {
+      if (document.visibilityState !== "visible") return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setPhase("play"))));
+    };
+    go();
+    document.addEventListener("visibilitychange", go);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", go);
+    };
+  }, [phase]);
   useLayoutEffect(() => {
+    if (phase !== "wait" && phase !== "play") return;
+    // Dark from the first frame, and running from the moment it plays.
+    document.documentElement.dataset.opening = calm ? "" : phase === "wait" ? "0" : String(speed);
+    return () => { delete document.documentElement.dataset.opening; };
+  }, [phase, speed, calm]);
+  useEffect(() => {
     if (phase !== "play") return;
-    document.documentElement.dataset.opening = String(speed);
+    // Only somebody who has pressed something here (the device question, Switch player) can be played to.
+    if (navigator.userActivation?.hasBeenActive && speed === 1 && !calm) playSfx("boot");
+    const from = performance.now();
     const t = window.setTimeout(end, OPEN_MS / speed);
     const skip = (e: Event) => {
+      if (performance.now() - from < SKIP_AFTER_MS) return;
       if (e instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -46,23 +76,22 @@ function useOpening(): ["play" | "out" | null, number] {
       window.clearTimeout(t);
       window.removeEventListener("keydown", skip, true);
       window.removeEventListener("pointerdown", skip, true);
-      delete document.documentElement.dataset.opening;
     };
-  }, [phase, speed, end]);
+  }, [phase, speed, calm, end]);
   useEffect(() => {
     if (phase !== "out") return;
     opened = true;
     const t = window.setTimeout(() => setPhase(null), OPEN_OUT_MS);
     return () => window.clearTimeout(t);
   }, [phase]);
-  return [phase, speed];
+  return { phase, speed, calm };
 }
 
 /**
  * The first screen: who is playing? One picture per person this device knows, and a way to log in. Picking one is also the press
  * that lets the browser play sound.
  */
-export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the home screen may arrive underneath. */ onLeave: () => void; /** It has. */ onEnter: () => void }) {
+export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Somebody was picked: the home screen may arrive underneath. */ onLeave: () => void; /** It has. */ onEnter: () => void; /** Play the opening first. */ opening?: boolean }) {
   const account = useProfile();
   const [late, setLate] = useState(false);
   const profile = account === undefined && late ? null : account;
@@ -74,7 +103,7 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
   const [leaving, setLeaving] = useState(false);
   const returning = !!profile || !!guest.name;
   const root = useRef<HTMLDivElement>(null);
-  const [opening, speed] = useOpening();
+  const { phase: opening, speed, calm } = useOpening(show), before = opening === "wait" || opening === "play";
 
   useEffect(() => {
     const id = window.setTimeout(() => setLate(true), PATIENCE_MS);
@@ -109,7 +138,7 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
   // Focus starts on whoever was here last.
   useEffect(() => {
     root.current?.querySelector<HTMLElement>("[data-autofocus], .st-google")?.focus({ preventScroll: true });
-  }, [view.name, profile === undefined, opening === "play"]);
+  }, [view.name, profile === undefined, before]);
 
   // On the window: after a view changes, the focus may be nowhere for a moment.
   const back = useRef(() => {});
@@ -132,14 +161,14 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
   const others = known.filter((u) => u.uid !== uid);
   return (
     <div ref={root} className={`gate${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Who's playing?" data-nav-scope="">
-      {opening && (
-        <div className={`gate-open${opening === "out" ? " is-out" : ""}`} style={{ "--speed": speed } as React.CSSProperties} aria-hidden="true">
+      {(opening === "play" || opening === "out") && (
+        <div className={`gate-open${opening === "out" ? " is-out" : ""}${calm ? " is-calm" : ""}`} style={{ "--speed": speed } as React.CSSProperties} aria-hidden="true">
           <ZunoMark size={48} />
           <span><ZunoWordmark height={24} /></span>
         </div>
       )}
-      {opening !== "play" && <div className="gate-logo"><ZunoLogo /></div>}
-      {view.name === "pick" && opening !== "play" && (
+      {!before && <div className="gate-logo"><ZunoLogo /></div>}
+      {view.name === "pick" && !before && (
         <div className="gate-pick">
           <h1>{returning ? "Welcome back to Zuno" : "Welcome to Zuno"}</h1>
           <p>Who's playing?</p>

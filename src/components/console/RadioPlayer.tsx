@@ -25,10 +25,10 @@ export function RadioKeys({ size = 20 }: { size?: number }) {
   );
 }
 
-function Row({ song, on, playing }: { song: Song; on: boolean; playing: boolean }) {
+function Row({ song, i, on, playing }: { song: Song; /** Its place in the list, for when it comes in. */ i: number; on: boolean; playing: boolean }) {
   const live = on && playing;
   return (
-    <li>
+    <li style={{ "--i": i } as React.CSSProperties}>
       <button type="button" className={`zr-song${on ? " is-on" : ""}`} aria-current={on || undefined} aria-label={`${live ? "Pause" : "Play"} ${song.title} by ${song.artist}`} data-sfx="none" onClick={() => (on ? toggleRadio() : playSong(song.file))}>
         {live ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
         <span><strong>{song.title}</strong><small>{song.artist}</small></span>
@@ -48,11 +48,11 @@ export function RadioPlayer() {
     const id = window.setInterval(() => setTime(radioClock()), 250);
     return () => window.clearInterval(id);
   }, [file]);
-  const list = (mature: boolean) => RADIO.filter((s) => !!s.mature === mature).map((s) => <Row key={s.file} song={s} on={s.file === file} playing={playing} />);
+  const list = (mature: boolean) => RADIO.filter((s) => !!s.mature === mature).map((s, i) => <Row key={s.file} i={i} song={s} on={s.file === file} playing={playing} />);
   return (
     <div className="zr">
       <section className="zr-now" aria-label="Now playing">
-        <p><strong>{song?.title ?? "Nothing on yet"}</strong><small>{song?.artist ?? "Pick a song or press play."}</small></p>
+        <p key={file} className="is-song"><strong>{song?.title ?? "Nothing on yet"}</strong><small>{song?.artist ?? "Pick a song or press play."}</small></p>
         <div className="zr-seek">
           <input type="range" min={0} max={Math.max(1, Math.round(time.secs))} step={1} value={Math.round(time.at)} disabled={!song} aria-label="Place in the song" aria-valuetext={`${clock(time.at)} of ${clock(time.secs)}`} data-sfx="none" onChange={(e) => { seekRadio(Number(e.target.value)); setTime(radioClock()); }} />
           <time>{clock(time.at)}</time>
@@ -70,7 +70,7 @@ export function RadioPlayer() {
           <span><strong>13+</strong><small>Crude humor. These play only when you pick one.</small></span>
           <ChevronDown size={18} aria-hidden="true" />
         </button>
-        <ul id="zr-older" hidden={!older}>{list(true)}</ul>
+        <ul id="zr-older" hidden={!older} key={String(older)}>{list(true)}</ul>
       </div>
     </div>
   );

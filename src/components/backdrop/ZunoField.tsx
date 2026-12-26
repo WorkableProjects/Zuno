@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { ZunoMark } from "../brand/Logo";
 import { isReducedMotion } from "../../lib/reducedMotion";
+import { PULSE } from "../console/motion";
 import "./zunoField.css";
 
 /**
@@ -18,11 +19,11 @@ const VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 const FRAG = `
 precision highp float;
 #define LOCK ${LOCK_S.toFixed(2)}
-uniform vec2 R; uniform float T, G, L, S; uniform vec3 BG, A, B;
+uniform vec2 R; uniform float T, G, L, S, E, X; uniform vec3 BG, A, B;
 float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 // One ribbon: a thin bright edge with light falling away under it.
 float ribbon(vec2 u, float i, out float edge){
-  float y=.30+i*.052+.085*sin(u.x*1.55+T*.11+i*1.27)+.05*sin(u.x*3.1-T*.075+i*2.1)+.018*sin(u.x*6.3+T*.16+i);
+  float y=.30+i*.052+(.085+.07*E)*sin(u.x*1.55+T*.11+i*1.27)+.05*sin(u.x*3.1-T*.075+i*2.1)+.018*sin(u.x*6.3+T*.16+i);
   float d=y-u.y, w=.06+.05*sin(u.x*1.9+i*1.7+T*.09);
   edge=exp(-abs(d)*(170.-i*14.))*(.35+.65*smoothstep(-.4,1.4,sin(u.x*1.3+i*2.+T*.13)));
   return smoothstep(-.004,.012,d)*exp(-max(d,0.)/max(w,.02));
@@ -52,12 +53,12 @@ void main(){
   col=mix(col,mix(BG,B,.6),cool*home*.7);
   vec3 lit=vec3(0.);
   for(float i=0.;i<6.;i+=1.){
-    float e; float b=ribbon(vec2(q.x+i*.13,u.y),i,e);
+    float e; float b=ribbon(vec2(q.x+i*.13+X*(1.+i*.12),u.y),i,e);
     vec3 c=mix(A,B,clamp(i/5.*.75+.3*sin(u.x*2.2+i+T*.06)+.1,0.,1.));
     float side=smoothstep(-.05,.75,u.x);
     lit+=c*(b*.15+e*.5)*side*(1.-i*.09);
   }
-  lit*=home;
+  lit*=home*(1.+E*.9);
   // The gate's rays.
   vec2 s=vec2(q.x-asp*.05,1.06-u.y); float an=atan(s.x,s.y);
   float ray=(.5+.5*sin(an*15.+T*.09))*(.55+.45*sin(an*31.-T*.13))*smoothstep(1.2,-.1,length(s*vec2(.8,1.)))*smoothstep(-.35,.15,an);
@@ -65,7 +66,8 @@ void main(){
   col=mix(col,mix(BG,mix(A,B,.6),.34),G*exp(-length(s)*1.5)*.8);
   // Dust, thickest along the ribbons.
   float band=exp(-pow((u.y-.32-.12*sin(u.x*2.4+1.))*3.4,2.));
-  float dd=dust(q,7.,.10)*.8+dust(q+3.3,13.,.07)*.75+dust(q+9.1,24.,.05)*.6;
+  vec2 dq=q+vec2(X*.5,0.);
+  float dd=(dust(dq,7.,.10)*.8+dust(dq+3.3,13.,.07)*.75+dust(dq+9.1,24.,.05)*.6)*(1.+E);
   lit+=mix(vec3(1.,.8,.55),mid,.35)*dd*band*(.65+.35*G);
   // The opening (S: seconds into it). Dark, then the mark locks at LOCK and everything is lit from there.
   float lt=S-LOCK; vec2 c=vec2(q.x-asp*.5,u.y-.5);
@@ -122,7 +124,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     const at = gl.getAttribLocation(prog, "p");
     gl.enableVertexAttribArray(at);
     gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-    const U = Object.fromEntries(["R", "T", "G", "L", "S", "BG", "A", "B"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    const U = Object.fromEntries(["R", "T", "G", "L", "S", "E", "X", "BG", "A", "B"].map((n) => [n, gl.getUniformLocation(prog, n)]));
 
     const paint = () => {
       const cs = getComputedStyle(document.documentElement);
@@ -135,10 +137,20 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     let g = target.current, raf = 0, last = 0, clock = 40;
     /** Seconds into the opening. Anything past its end is just the scene. */
     let since = document.documentElement.dataset.opening ? 0 : 99;
+    // A push from the home screen: the light swells and rushes that way, then settles.
+    let energy = 0, slide = 0, way = 1;
+    const onPulse = (e: Event) => {
+      const { power, dir } = (e as CustomEvent<{ power: number; dir: number }>).detail;
+      energy = Math.max(energy, power);
+      way = dir;
+    };
+    window.addEventListener(PULSE, onPulse);
     const draw = () => {
       gl.uniform1f(U.T, clock);
       gl.uniform1f(U.G, g);
       gl.uniform1f(U.S, since);
+      gl.uniform1f(U.E, energy);
+      gl.uniform1f(U.X, slide);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     const size = () => {
@@ -150,7 +162,8 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       draw();
     };
     const html = document.documentElement;
-    const still = () => isReducedMotion() || html.dataset.motionAuto === "still" || html.dataset.motion === "off";
+    // The opening is three seconds long and the first thing anybody sees: it plays on slow machines too.
+    const still = () => isReducedMotion() || html.dataset.motion === "off" || (html.dataset.motionAuto === "still" && !html.dataset.opening && since > 5);
     const loop = (t: number) => {
       raf = 0;
       if (still()) {
@@ -166,8 +179,12 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       last = t;
       clock += Math.min(0.1, dt);
       const opening = html.dataset.opening;
+      const d = Math.min(0.1, dt);
+      slide += way * energy * d * 0.55;
+      clock += energy * d * 2.5;
+      energy *= Math.exp(-d * 1.7);
       // A skipped opening runs out quickly; it never jumps.
-      since = opening && since >= 99 ? 0 : since + Math.min(0.1, dt) * (opening ? Number(opening) : 3);
+      since = opening && since >= 99 ? 0 : opening === "0" ? 0 : since + Math.min(0.1, dt) * (opening ? Number(opening) : 3);
       g += (target.current - g) * (1 - Math.exp(-Math.min(0.1, dt) * (html.dataset.opening ? 40 : 3.2)));
       draw();
     };
@@ -181,6 +198,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     const seen = new MutationObserver(() => { paint(); draw(); go(); });
     seen.observe(html, { attributes: true, attributeFilter: ["data-theme", "data-skin", "data-motion", "data-motion-auto", "data-opening"] });
     return () => {
+      window.removeEventListener(PULSE, onPulse);
       cancelAnimationFrame(raf);
       ro.disconnect();
       seen.disconnect();
