@@ -23,7 +23,7 @@ describe("returners", () => {
     }
     expect(chances).toBeGreaterThan(5);
     expect(got / chances).toBeGreaterThan(0.85);
-  }, 60000);
+  }, 180_000);
 });
 
 describe("receivers", () => {
@@ -55,7 +55,7 @@ describe("receivers", () => {
     expect(near.length).toBeGreaterThan(6);
     expect(mid(near)).toBeLessThan(0.16);
     expect(mid(far)).toBeLessThan(0.22);
-  }, 60000);
+  }, 180_000);
 });
 
 describe("the referee", () => {

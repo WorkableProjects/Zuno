@@ -29,8 +29,11 @@ const TRACKS: Record<SoundTheme, string[]> = {
 export interface Song { file: string; title: string; artist: string; /** Seconds. */ secs: number; /** Played only when somebody picks it, never by the shuffle. */ mature?: true }
 const calm = (title: string, secs: number): Song => ({ file: `background/${title}.mp3`, title, artist: "HoliznaCC0", secs });
 const older = (file: string, title: string, artist: string, secs: number): Song => ({ file: `Background Music/13+/${file}.mp3`, title, artist, secs, mature: true });
+/** Zuno's own theme, made for the home screen (scripts/zuno-home-theme.py). It opens every visit; the shuffle follows. */
+export const HOME_THEME = "background/Zuno Home.mp3";
 /** Every song in Zuno that is not a game's own. A new one needs its file and a line here. */
 export const RADIO: readonly Song[] = [
+  { file: HOME_THEME, title: "Home", artist: "Zuno", secs: 128 },
   calm("Bubbles", 148), calm("One Night In France", 195), calm("Tranquil Mindscape", 154), calm("Tokyo Sunset", 139), calm("Doodles", 138), calm("Warm Fuzz", 173),
   calm("Calm Currents", 148), calm("Lucid", 145), calm("Walking Away", 156), calm("Shimmer", 181), calm("Still Life", 135), calm("Theta Frequency", 127),
   older("1-01 Everything Is Racist", "Everything Is Racist", "Rucka Rucka Ali", 159),
@@ -82,6 +85,11 @@ let hoveringTile = false;
 /** Set while a game page holds its music: hovering elsewhere cannot stop it. */
 let held = false;
 let level = 1;
+/**
+ * Somebody put the radio on by hand while a game's music had the floor (on its page, or inside the game from the control center).
+ * The radio keeps it until it is paused or the person moves between the menus and a game.
+ */
+let pinned = false;
 const gain = () => perceptualGain(volume) * MUSIC_MAX * level;
 let menuOn = false;
 let menuAudio: HTMLAudioElement | null | undefined;
@@ -158,6 +166,7 @@ export function setMuted(next: boolean) {
   }
   if (next) stopMusic(FADE_OUT_MS, true);
   syncMenu(next ? FADE_OUT_MS : FADE_IN_MS);
+  if (!next && held) startMusic();
   listeners.forEach((l) => l());
 }
 
@@ -179,7 +188,11 @@ export function shuffled(songs: readonly string[], last: string, random: () => n
   return out;
 }
 function cueSong(a: HTMLAudioElement) {
-  if (!menuQueue.length) menuQueue = shuffled(MENU_TRACKS, menuSong);
+  if (!menuQueue.length) {
+    menuQueue = shuffled(MENU_TRACKS, menuSong);
+    // The very first song of a visit is Zuno's own.
+    if (!menuSong) menuQueue = [...menuQueue.filter((x) => x !== HOME_THEME), HOME_THEME];
+  }
   tune(a, menuQueue.pop()!);
 }
 /** Its address. Plus signs and ampersands stay as they are: not every server turns them back. */
@@ -188,7 +201,7 @@ function tune(a: HTMLAudioElement, file: string) {
   menuSong = file;
   a.src = songUrl(file);
 }
-const menuHeard = () => menuOn && menuWanted && !muted && !playing && !held;
+const menuHeard = () => !muted && (pinned || (menuOn && menuWanted && !playing && !held));
 
 function menuPlayer(): HTMLAudioElement | null {
   if (menuAudio !== undefined) return menuAudio;
@@ -239,7 +252,17 @@ export const radioClock = (): { at: number; secs: number } => ({ at: menuAudio?.
 function soundOn() {
   if (volume === 0) setVolume(DEFAULT_VOLUME);
   if (muted) setMuted(false);
-  if (!menuWanted) setMenuMusicOn(true);
+  if (menuOn && !menuWanted) setMenuMusicOn(true);
+  if (!menuOn || playing || held) {
+    pinned = true;
+    stopMusic(FADE_OUT_MS, true);
+  }
+}
+/** Gives the floor back to the game's own music. */
+function unpin() {
+  if (!pinned) return;
+  pinned = false;
+  if (held) startMusic(CROSSFADE_MS);
 }
 /** Plays one song now. When it ends the shuffle goes on. */
 export function playSong(file: string) {
@@ -257,8 +280,12 @@ export function playSong(file: string) {
   listeners.forEach((l) => l());
 }
 export function toggleRadio() {
-  if (isRadioPlaying()) setMenuMusicOn(false);
-  else {
+  if (isRadioPlaying()) {
+    unpin();
+    if (menuOn) setMenuMusicOn(false);
+    else syncMenu(FADE_OUT_MS);
+    listeners.forEach((l) => l());
+  } else {
     menuPlayer();
     soundOn();
     syncMenu(250);
@@ -325,6 +352,7 @@ function syncMenu(fadeMs = CROSSFADE_MS) {
 export function setMenuMusic(on: boolean) {
   if (menuOn === on) return;
   menuOn = on;
+  unpin();
   syncMenu(on ? FADE_IN_MS : FADE_OUT_MS);
   listeners.forEach((l) => l());
 }
@@ -420,7 +448,7 @@ export function fadeTo(audio: HTMLAudioElement, target: number, ms: number, done
 
 /** Fade the current game's track in from the beginning. */
 export function startMusic(fadeMs = FADE_IN_MS) {
-  if (muted || typeof window === "undefined") return;
+  if (muted || pinned || typeof window === "undefined") return;
   const audio = player(theme);
   if (!audio) return;
   if (playing === audio && !audio.paused) return;

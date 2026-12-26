@@ -9,9 +9,9 @@ import { HYPE_CAP } from "./upEconomy";
 import { ACHIEVEMENTS_KEY } from "./upSave";
 import type { UpSave } from "./upTypes";
 
-export type TrophyTier = "normal" | "silver" | "gold" | "emerald" | "platinum";
-export const TIERS: readonly TrophyTier[] = ["normal", "silver", "gold", "emerald", "platinum"];
-export const TIER_LABEL: Record<TrophyTier, string> = { normal: "Normal", silver: "Silver", gold: "Gold", emerald: "Emerald", platinum: "Platinum" };
+export type TrophyTier = "bronze" | "silver" | "gold" | "platinum";
+export const TIERS: readonly TrophyTier[] = ["bronze", "silver", "gold", "platinum"];
+export const TIER_LABEL: Record<TrophyTier, string> = { bronze: "Bronze", silver: "Silver", gold: "Gold", platinum: "Platinum" };
 
 export interface AchievementDef {
   id: string;
@@ -19,6 +19,10 @@ export interface AchievementDef {
   name: string;
   description: string;
   hidden?: boolean;
+  /** One chance per save. */
+  missable?: true;
+  /** One of the last golds (see TIER_OF). */
+  late?: true;
   test: (s: UpSave) => boolean;
 }
 
@@ -116,15 +120,19 @@ const drafts: Draft[] = [
   { id: "ach_offline_1h", name: "Earned while you slept", description: "Accumulate one hour of offline progress.", test: (s) => s.stats.offlineSeconds >= 3600 },
   { id: "ach_offline_8h", name: "Passive income, a full shift of it", description: "Accumulate eight hours of offline progress.", test: (s) => s.stats.offlineSeconds >= 8 * 3600 },
   { id: "ach_purity_100", name: "Suspiciously clean", description: "Reach 100% purity.", test: (s) => s.meters.purity >= 1 },
+  // One chance per save: both ask how you got there, and the counts never go back down.
+  { id: "ach_no_anomaly", name: "If it looks too good", description: "Clear Act 1 without claiming an anomaly.", missable: true, test: (s) => s.clearedActs.includes(1) && s.stats.anomaliesClaimed === 0 },
+  { id: "ach_no_crash", name: "Out before the music stopped", description: "Liquidate the market 3 times before it ever crashes on you.", missable: true, test: (s) => s.stats.liquidations >= 3 && s.stats.crashes === 0 },
   { id: "ach_hype_cap", name: "Peak enthusiasm", description: "Fill the Hype meter to its cap.", test: (s) => s.unlockedActs >= 4 && s.meters.hype >= HYPE_CAP },
 ];
 
 /** Tier of each achievement; anything not listed is Normal. */
-const TIER_OF: Record<string, TrophyTier> = {
+const TIER_OF: Record<string, TrophyTier | "late"> = {
   // Silver: the middle of the climb.
   ach_act_04_cleared: "silver", ach_act_05_cleared: "silver", ach_act_06_cleared: "silver",
   ach_own_100: "silver", ach_income_1e9: "silver", ach_income_1e12: "silver",
   ach_anomaly_25: "silver", ach_liquidate_10: "silver", ach_crash_1: "silver", ach_equity_100: "silver",
+  ach_no_anomaly: "silver", ach_no_crash: "silver",
   ach_constellation_10: "silver", ach_manual_1000: "silver", ach_offline_8h: "silver", ach_purity_100: "silver", ach_hype_cap: "silver",
   ach_legacy_golden_tongs_r5: "silver", ach_legacy_steady_hands_r5: "silver", ach_legacy_offline_heart_r5: "silver",
   // Gold: the late game.
@@ -134,23 +142,25 @@ const TIER_OF: Record<string, TrophyTier> = {
   ach_compress_1: "gold", ach_compress_5: "gold", ach_manual_10000: "gold",
   ach_legacy_ledger_accord_r5: "gold", ach_legacy_long_streak_r5: "gold", ach_legacy_hype_reservoir_r5: "gold",
   ach_legacy_bubble_sense_r5: "gold", ach_legacy_feeder_discount_r5: "gold",
-  // Emerald: the end of the universe and beyond.
-  ach_act_10_cleared: "emerald", ach_income_1e21: "emerald", ach_income_1e24: "emerald", ach_equity_1000: "emerald",
-  ach_compress_9: "emerald", ach_universal_liquidation: "emerald", ach_ngplus_1: "emerald", ach_ngplus_3: "emerald",
+  // Late: gold too, from the end of the universe and beyond. Some looks ask for these.
+  ach_act_10_cleared: "late", ach_income_1e21: "late", ach_income_1e24: "late", ach_equity_1000: "late",
+  ach_compress_9: "late", ach_universal_liquidation: "late", ach_ngplus_1: "late", ach_ngplus_3: "late",
 };
 
 export const PLATINUM_ID = "ach_platinum";
-const regular: AchievementDef[] = drafts.map((d) => ({ ...d, tier: TIER_OF[d.id] ?? "normal" }));
+const regular: AchievementDef[] = drafts.map((d) => ({ ...d, ...(TIER_OF[d.id] === "late" ? { tier: "gold" as const, late: true as const } : { tier: TIER_OF[d.id] as TrophyTier | undefined ?? "bronze" }) }));
 const platinum: AchievementDef = {
   id: PLATINUM_ID,
   tier: "platinum",
   name: "The whole scrapyard",
-  description: "Unlock every other achievement.",
+  description: "Earn every other UPCYCLE trophy.",
   hidden: true,
   // Decided in checkAchievements from what is already unlocked; never from the save alone.
   test: () => false,
 };
 export const ACHIEVEMENTS: readonly AchievementDef[] = [...regular, platinum];
+/** Its id among Zuno's trophies (lib/achievements.ts), which the account database limits to 24 plain characters. */
+export const zunoTrophyId = (id: string) => (id === PLATINUM_ID ? "up-platinum" : `up-${id.replace(/^ach_(legacy_)?/, "").replace(/_/g, "-")}`);
 export const tierCount = (tier: TrophyTier) => ACHIEVEMENTS.filter((a) => a.tier === tier).length;
 
 export function loadAchievements(): Record<string, number> {

@@ -4,8 +4,9 @@ import { saveTourDone } from "../../app/storage";
 import "./tour.css";
 
 const STEPS = [
-  { title: "Pick a game", text: "Open the Library and choose a game. Hover a tile to preview it, then press Play." },
-  { title: "Build your own", text: "Use Build a game to make a quiz or word game, or load a game file someone shared with you." },
+  { title: "Pick a game", text: "Every game is a tile along the top. Point at one to see and hear it, scroll down to read about it, and press Play." },
+  { title: "Build your own", text: "The plus tile makes a quiz or a word game. The Library, at the end of the row, also keeps the files people share with you." },
+  { title: "The control center", text: "Press V anywhere, even in a game, for the volume, Zuno Radio, the soundboard and the way home. On a phone, use the button in the corner." },
   { title: "Play together", text: "Host a lobby and share the code. Friends join from their own phones or laptops." },
 ] as const;
 
@@ -21,7 +22,7 @@ function useIntroGone(): boolean {
   return gone;
 }
 
-/** The three-step first-run tour. An accessible dialog: focus trap and Escape come from Dialog. */
+/** The first-run tour. An accessible dialog: focus trap and Escape come from Dialog. */
 export function Tour({ onClose }: { onClose: () => void }) {
   const ready = useIntroGone();
   const [step, setStep] = useState(0);

@@ -9,9 +9,9 @@ import { newSave, step } from "../src/games/upcycle/upEngine";
 const fresh = () => newSave(1, "2026-01-01T00:00:00.000Z", 7);
 
 describe("UPCYCLE achievements", () => {
-  it("has exactly 60 unique ach_ ids", () => {
-    expect(ACHIEVEMENTS).toHaveLength(60);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(60);
+  it("has exactly 62 unique ach_ ids", () => {
+    expect(ACHIEVEMENTS).toHaveLength(62);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(62);
     for (const a of ACHIEVEMENTS) expect(a.id).toMatch(/^ach_/);
   });
   it("is total and false on a fresh save", () => {
@@ -41,14 +41,24 @@ describe("UPCYCLE achievements", () => {
   });
   it("loads safely without storage and the panel shows the total", () => {
     expect(loadAchievements()).toEqual({});
-    expect(renderToString(createElement(AchievementsPanel, { have: {}, onClose: () => {} }))).toContain("of 60");
+    expect(renderToString(createElement(AchievementsPanel, { have: {}, onClose: () => {} }))).toContain("of 62");
+  });
+});
+
+describe("UPCYCLE missable trophies", () => {
+  it("are lost for that save once an anomaly is claimed or the market crashes", () => {
+    const has = (id: string, claimed: number, crashes: number) => { const s = fresh(); s.clearedActs = [1, 2, 3, 4, 5, 6, 7]; s.stats.anomaliesClaimed = claimed; s.stats.crashes = crashes; s.stats.liquidations = 3; return ACHIEVEMENTS.find((a) => a.id === id)!.test(s); };
+    expect(has("ach_no_anomaly", 0, 3)).toBe(true);
+    expect(has("ach_no_anomaly", 1, 0)).toBe(false);
+    expect(has("ach_no_crash", 9, 0)).toBe(true);
+    expect(has("ach_no_crash", 0, 1)).toBe(false);
   });
 });
 
 describe("UPCYCLE trophy tiers", () => {
-  it("has every tier, exactly one Platinum, and keeps 60 total", async () => {
+  it("has every tier, exactly one Platinum, and 62 in total", async () => {
     const { ACHIEVEMENTS, TIERS, tierCount, PLATINUM_ID } = await import("../src/games/upcycle/upAchievements");
-    expect(ACHIEVEMENTS).toHaveLength(60);
+    expect(ACHIEVEMENTS).toHaveLength(62);
     for (const t of TIERS) expect(tierCount(t)).toBeGreaterThan(0);
     expect(tierCount("platinum")).toBe(1);
     expect(ACHIEVEMENTS.find((a) => a.tier === "platinum")!.id).toBe(PLATINUM_ID);

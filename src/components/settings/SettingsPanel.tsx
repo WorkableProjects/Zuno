@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Waves, Volume2, VolumeX } from "lucide-react";
+import { Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Waves, Volume2, VolumeX } from "lucide-react";
 import { THEMES } from "../../app/themes";
-import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type RailPosition, type Theme } from "../../app/storage";
+import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type Theme } from "../../app/storage";
 import { getVolume, isMenuMusicOn, isMuted, menuSongNow, nextMenuSong, setMenuMusicOn, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
 import { setSfxEnabled } from "../../lib/sfx";
 import { logOut, useProfile } from "../../lib/profile";
@@ -12,8 +12,6 @@ interface Props {
   onTheme: (theme: Theme) => void;
   device: Device;
   onDevice: (device: Device) => void;
-  rail: RailPosition;
-  onRail: (rail: RailPosition) => void;
   onTour?: () => void;
 }
 
@@ -60,19 +58,13 @@ function Segmented<T extends string>({ label, value, options, onChange, row }: {
 }
 
 const THEME_ICONS: Record<Theme, typeof Moon> = { dark: Moon, light: Sun, vice: Sunset, ocean: Waves, "zuno-special": Star, anthropical: Leaf };
-const RAIL_OPTIONS = [
-  ["left", "Left", ArrowLeftToLine],
-  ["top", "Top", ArrowUpToLine],
-  ["right", "Right", ArrowRightToLine],
-  ["bottom", "Bottom", ArrowDownToLine],
-] as const;
 const DEVICE_OPTIONS = [
   ["desktop", "Desktop", Monitor],
   ["mobile", "Mobile", Smartphone],
 ] as const;
 
 /** The Settings page, a section of the launcher. Profile editing lives on the Profile page. */
-export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail, onTour }: Props) {
+export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props) {
   const muted = useSyncExternalStore(subscribeMuted, isMuted);
   const menuMusic = useSyncExternalStore(subscribeMuted, isMenuMusicOn);
   const song = useSyncExternalStore(subscribeMuted, menuSongNow);
@@ -138,10 +130,7 @@ export function SettingsPage({ theme, onTheme, device, onDevice, rail, onRail, o
               );
             })}
           </div>
-          <div className="st-pair">
-            <Segmented label="Layout" value={device} options={DEVICE_OPTIONS} onChange={onDevice} row="21" />
-            <Segmented label="Sidebar position" value={rail} options={RAIL_OPTIONS} onChange={onRail} row="22" />
-          </div>
+          <Segmented label="Layout" value={device} options={DEVICE_OPTIONS} onChange={onDevice} row="21" />
         </Card>
 
         <div className="st-pair st-pair-cards">

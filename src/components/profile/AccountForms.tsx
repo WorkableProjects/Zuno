@@ -6,8 +6,8 @@ import { resetPassword, signIn, signInWithGoogle, signUp, updateProfile, useProf
 
 type Mode = "signin" | "signup";
 
-/** Sign in, or make a new profile. */
-export function AuthForm() {
+/** Sign in with Google or an email, or make a new profile. `onDone` hears that somebody is in. */
+export function AuthForm({ onDone }: { onDone?: () => void }) {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,6 +31,7 @@ export function AuthForm() {
     try {
       if (mode === "signup") await signUp(email, password, username, avatar);
       else await signIn(email, password);
+      onDone?.();
     } catch (err) {
       setProblem(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -51,18 +52,6 @@ export function AuthForm() {
 
   return (
     <form className="st-auth" onSubmit={submit}>
-      <div className="segmented" role="tablist" data-nav-row="10">
-        {(
-          [
-            ["signin", "Sign in"],
-            ["signup", "New profile"],
-          ] as const
-        ).map(([m, label]) => (
-          <button key={m} type="button" role="tab" aria-selected={mode === m} className={`segment${mode === m ? " is-on" : ""}`} onClick={() => setMode(m)}>
-            {label}
-          </button>
-        ))}
-      </div>
       <button
         type="button"
         className="btn btn-secondary st-google"
@@ -71,7 +60,7 @@ export function AuthForm() {
           setBusy(true);
           setProblem(null);
           try {
-            await signInWithGoogle();
+            if (await signInWithGoogle()) onDone?.();
           } catch (err) {
             setProblem(err instanceof Error ? err.message : "Google sign-in failed.");
           } finally {
@@ -88,6 +77,18 @@ export function AuthForm() {
         Continue with Google
       </button>
       <p className="st-or">or with email</p>
+      <div className="segmented" role="tablist" data-nav-row="10">
+        {(
+          [
+            ["signin", "Sign in"],
+            ["signup", "New profile"],
+          ] as const
+        ).map(([m, label]) => (
+          <button key={m} type="button" role="tab" aria-selected={mode === m} className={`segment${mode === m ? " is-on" : ""}`} onClick={() => setMode(m)}>
+            {label}
+          </button>
+        ))}
+      </div>
       <p className="field-hint">Sign in once and Zuno fills in your name and picture every time you join a game, on any device.</p>
       {mode === "signup" && (
         <label className="field">

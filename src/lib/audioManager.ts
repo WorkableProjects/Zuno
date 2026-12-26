@@ -1,10 +1,9 @@
-import { getVolume, isMuted } from "./audio";
-import { activeSfxSet, getSfxContext, isSfx, isSfxEnabled, playSfx, unlockSfx, type Sfx } from "./sfx";
+import { activeSfxSet, getSfxContext, isSfx, playSfx, unlockSfx, type Sfx } from "./sfx";
 
 /**
  * Global audio manager. Browsers keep audio suspended until a user gesture, so
  * this installs capture listeners that unlock the shared sfx context on the
- * first press or key, then plays a short entry sound once per browser session.
+ * first press or key. (The sound for coming in belongs to the profile screen: see LoginGate.)
  *
  * It also owns the one delegated pointer and keyboard listener that gives every
  * interactive control a sound: buttons, links, nav, tiles, tabs, radios,
@@ -16,26 +15,13 @@ import { activeSfxSet, getSfxContext, isSfx, isSfxEnabled, playSfx, unlockSfx, t
  * It follows the mute, volume and sound-effects settings, and nothing here can
  * throw into the app.
  */
-const FLAG = "zuno.welcomed";
-
-const welcomed = (): boolean => {
-  try {
-    return sessionStorage.getItem(FLAG) === "1";
-  } catch {
-    return doneThisLoad;
-  }
-};
-let doneThisLoad = false;
-const markWelcomed = () => {
-  doneThisLoad = true;
-  try {
-    sessionStorage.setItem(FLAG, "1");
-  } catch {
-    /* ignore */
-  }
-};
-
 let installed = false;
+/** Focus is being moved by keys, not by the mouse. */
+let keyboard = false;
+/** For a screen that keeps key presses to itself (the control center): its focus moves should still be heard. */
+export const usingKeys = () => void (keyboard = true);
+/** A controller moves focus without any key press. */
+const byPad = () => "pad" in document.documentElement.dataset;
 
 /** The shared context the manager unlocks, for callers that need to know its state. */
 export const audioContext = (): AudioContext | null => getSfxContext();
@@ -61,10 +47,8 @@ const INTERACTIVE = [
   "[data-sfx]",
   ".tile",
   ".lib-tile",
-  ".hm-action",
-  ".hm-recent",
 ].join(",");
-const HOVER_TILES = ".tile, .lib-tile, .hm-action, .hm-recent, .hm-signin";
+const HOVER_TILES = ".tile, .lib-tile, .cx-tile, .cx-card, .cx-tab, .cx-icon, .gate-user, .cc-icon, .cc-card, .sb-pad";
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "w", "a", "s", "d", "W", "A", "S", "D"]);
 const BACK_RE = /^\s*(back|exit|leave|close|cancel|dismiss|no\b)/i;
 
@@ -94,18 +78,16 @@ function voiceFor(el: Element): Sfx | "none" {
   const expanded = el.getAttribute("aria-expanded");
   if (expanded === "true") return "open";
   if (expanded === "false") return "close";
-  if (role === "tab" || role === "radio" || role === "option" || role === "menuitem" || el.matches(HOVER_TILES)) return "select";
+  if (role === "tab" || role === "radio" || role === "option" || role === "menuitem" || el.matches(".tile, .lib-tile, .cx-card")) return "select";
   if (BACK_RE.test(el.getAttribute("aria-label") ?? (el as HTMLElement).innerText ?? "")) return "back";
   return "click";
 }
 
-/** Installs the one-time unlock and entry-sound listeners and the delegated control sounds. Safe to call repeatedly. */
+/** Installs the one-time unlock listeners and the delegated control sounds. Safe to call repeatedly. */
 export function installAudioManager(): () => void {
   if (installed || typeof window === "undefined" || typeof document === "undefined") return () => undefined;
   installed = true;
-  if (welcomed()) doneThisLoad = true;
 
-  // Unlock and welcome.
   let gestureOn = true;
   const offGesture = () => {
     if (!gestureOn) return;
@@ -116,11 +98,6 @@ export function installAudioManager(): () => void {
   function onGesture() {
     try {
       unlockSfx();
-      if (welcomed()) return offGesture();
-      // Muted or effects off: stay armed so the entry sound can still play later.
-      if (!isSfxEnabled() || isMuted() || getVolume() <= 0) return;
-      markWelcomed();
-      playSfx("welcome");
       offGesture();
     } catch {
       offGesture();
@@ -132,7 +109,7 @@ export function installAudioManager(): () => void {
   // Delegated control sounds. Hover ticks are kept for the moments they help:
   // the mouse landing on a game tile, and focus moving by keyboard.
   let hovered: Element | null = null;
-  let keyboard = false;
+  keyboard = false;
   const auto = (name: Sfx | "none", el?: Element) => {
     if (name !== "none") playSfx(name, { auto: true, el });
   };
@@ -155,7 +132,7 @@ export function installAudioManager(): () => void {
     keyboard = false;
   };
   const onFocus = (e: FocusEvent) => {
-    if (!keyboard) return;
+    if (!keyboard && !byPad()) return;
     const el = target(e);
     if (el && !quiet(el) && override(el) !== "none") auto("hover", el);
   };

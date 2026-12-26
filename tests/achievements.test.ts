@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, mergeProgress, type ProgressMap } from "../src/lib/achievements";
+import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, getProgress, mergeProgress, onUnlock, syncTrophies, type AchievementDef, type ProgressMap } from "../src/lib/achievements";
+import { listEngines } from "../src/games/registry";
 import { canEquip, findCosmetic, isAdminEmail, type Inventory } from "../src/lib/cosmetics";
 import { parseAvatar } from "../src/components/avatar/avatarData";
 
 const play = (m: ProgressMap, gameType: string) => applyEvent(m, { type: "gameStarted", gameType, online: false }, 1000);
 
-describe("achievements", () => {
+describe("trophies", () => {
   it("tracks incremental progress and unlocks once at the goal", () => {
     let m: ProgressMap = {};
     const first = play(m, "jeopardy");
@@ -42,36 +43,73 @@ describe("achievements", () => {
   });
 });
 
-describe("game achievements", () => {
+describe("game trophies", () => {
   const fire = (m: ProgressMap, gameType: string, moment: string) => applyEvent(m, { type: "gameMoment", gameType, moment }, 2000);
-  it("has ~20 game achievements with unique ids that fit the database rules", () => {
-    expect(GAME_ACHIEVEMENTS.length).toBeGreaterThanOrEqual(20);
+  /** What a trophy listens for, read off its own step. */
+  const MOMENTS = ["touchdown", "gameWon", "comebackWin", "titleWon", "mythicCaught", "archiveLegendary", "collectionClaimed", "boardCleared", "finalPlayed", "guessedIdentity", "fooledRoom", "wonLocal", "hit21", "guessed", "sweep", "cleared", "rookieTitle"];
+  const momentOf = (a: AchievementDef) => [...MOMENTS, a.id, a.id.replace(/^tide-/, "feat:")].find((m) => a.step({ type: "gameMoment", gameType: a.gameType!, moment: m }, { count: 0 }) !== null)!;
+  const winAll = (gameType: string, skip?: string) => {
+    let m: ProgressMap = {};
+    const won: string[] = [];
+    for (const a of GAME_ACHIEVEMENTS.filter((x) => x.gameType === gameType && x.tier !== "platinum" && x.id !== skip)) while (!m[a.id]?.at) { const r = fire(m, gameType, momentOf(a)); m = r.next; won.push(...r.unlocked.map((x) => x.id)); }
+    return { m, won };
+  };
+  it("has unique ids that fit the database rules", () => {
     const ids = ACHIEVEMENTS.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.every((id) => /^[a-z0-9-]{1,24}$/.test(id))).toBe(true);
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,24}$/);
     expect(GAME_ACHIEVEMENTS.every((a) => a.goal <= 1000)).toBe(true);
   });
-  it("gives every definition a rarity", () => {
-    expect(ACHIEVEMENTS.every((a) => ["common", "rare", "epic", "legendary"].includes(a.rarity))).toBe(true);
+  for (const e of listEngines()) {
+    it(`${e.title} has bronze, silver, gold and exactly one platinum`, () => {
+      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType), n = (t: string) => own.filter((a) => a.tier === t).length;
+      for (const t of ["bronze", "silver", "gold"]) expect(n(t), t).toBeGreaterThan(0);
+      expect(n("platinum")).toBe(1);
+      expect(own.find((a) => a.tier === "platinum")!.goal).toBe(own.length - 1);
+    });
+    it(`${e.title}: the platinum comes with the last of the others, once, and not before`, () => {
+      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType), top = own.find((a) => a.tier === "platinum")!;
+      const { m, won } = winAll(e.gameType);
+      expect(won.filter((id) => id === top.id)).toHaveLength(1);
+      expect(won.at(-2)).toBe(top.id);
+      expect(won.at(-1)).toBe("first-platinum");
+      expect(m[top.id]).toEqual({ count: top.goal, at: 2000 });
+      const last = own.filter((a) => a.tier !== "platinum" && a.tier === "gold").at(-1)!;
+      const short = winAll(e.gameType, last.id).m;
+      // Skipping one trophy may still earn it on the way (same moment, bigger goal); only a real gap counts.
+      if (!short[last.id]?.at) expect(short[top.id]).toEqual({ count: top.goal - 1 });
+    });
+  }
+  it("only the games with saves have missable trophies, and each of those has at least one", () => {
+    const games = new Set(GAME_ACHIEVEMENTS.filter((a) => a.missable).map((a) => a.gameType));
+    expect([...games].sort()).toEqual(["gridiron", "kithward", "tidewater", "upcycle"]);
+    expect(GAME_ACHIEVEMENTS.filter((a) => a.missable).every((a) => a.goal === 1)).toBe(true);
   });
-  for (const a of GAME_ACHIEVEMENTS) {
-    it(`${a.id} unlocks at its goal from its own moment only`, () => {
-      const moment = ["touchdown", "gameWon", "comebackWin", "titleWon", "mythicCaught", "archiveLegendary", "collectionClaimed", "boardCleared", "finalPlayed", "guessedIdentity", "fooledRoom", "wonLocal", "hit21", "guessed", "sweep", "actCleared", "liquidated", "trophy", "finale", "platinum"].find(
-        (m) => a.step({ type: "gameMoment", gameType: a.gameType!, moment: m }, { count: 0 }) !== null,
-      )!;
-      expect(moment).toBeDefined();
+  it("each unlocks at its goal, from its own moment and game only", () => {
+    for (const a of GAME_ACHIEVEMENTS.filter((x) => x.tier !== "platinum")) {
+      const moment = momentOf(a);
+      expect(moment, a.id).toBeDefined();
       let m: ProgressMap = {};
       for (let i = 0; i < a.goal - 1; i++) m = fire(m, a.gameType!, moment).next;
-      expect(m[a.id]?.at).toBeUndefined();
+      expect(m[a.id]?.at, a.id).toBeUndefined();
       const last = fire(m, a.gameType!, moment);
       expect(last.unlocked.map((d) => d.id)).toContain(a.id);
-      expect(last.next[a.id]).toMatchObject({ count: a.goal, at: 2000 });
-      // Other moments, other games and unrelated events do not advance it.
       expect(fire({}, a.gameType!, "irrelevant").next[a.id]).toBeUndefined();
       expect(fire({}, "other-game", moment).next[a.id]).toBeUndefined();
       expect(play({}, a.gameType!).next[a.id]).toBeUndefined();
-    });
-  }
+    }
+  });
+  it("puts what a save already earned on the shelf quietly, and still announces a platinum", () => {
+    const seen: string[] = [], off = onUnlock((d) => seen.push(d.id));
+    const kw = GAME_ACHIEVEMENTS.filter((a) => a.gameType === "kithward" && a.tier !== "platinum").map((a) => a.id);
+    syncTrophies(kw.slice(1));
+    expect(seen).toEqual([]);
+    expect(getProgress()["kw-platinum"]).toEqual({ count: kw.length - 1 });
+    syncTrophies(kw);
+    syncTrophies(kw);
+    expect(seen).toEqual(["kw-platinum", "first-platinum"]);
+    off();
+  });
   it("keeps unknown-but-valid ids and drops malformed ones", () => {
     const out = cleanProgress({ "future-win": { count: 3, at: 9 }, "BAD ID": { count: 1 }, ["x".repeat(30)]: { count: 1 }, "tide-mythic": { count: 99 } });
     expect(out["future-win"]).toEqual({ count: 3, at: 9 });

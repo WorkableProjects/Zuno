@@ -1,3 +1,4 @@
+import { useSystemMenuOpen } from "../../lib/systemMenu";
 import { useEffect, useRef, useState } from "react";
 import { drawAngler, drawBobber, drawPet, drawScene, drawSpecies, INK, RARITY_COLOR, skyLight } from "./twArt";
 import { AUTO_REEL_MULT, AUTO_SPEEDS, MASTERY_TRIM, RARITY_LABEL } from "./twData";
@@ -62,7 +63,8 @@ export function FishingScene({ save, rodColor, onLand, onFail, paused, auto = fa
   const saveRef = useRef(save);
   saveRef.current = save;
   const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  const inSystemMenu = useSystemMenuOpen();
+  pausedRef.current = paused || inSystemMenu;
   const cb = useRef({ onLand, onFail });
   cb.current = { onLand, onFail };
   const [hud, setHud] = useState({ phase: "idle" as Phase, tension: 0, distance: 1, stamina: 1, power: 0, lo: 0.3, hi: 0.7, msg: "", heft: 0, echo: null as null | { label: string; rarity: string | null } });

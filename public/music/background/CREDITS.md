@@ -1,6 +1,6 @@
 # Menu music
 
-These play in Zuno's main menu, library and settings, and nowhere else. Every track is instrumental and is by HoliznaCC0, from the album "Public Domain Lofi" on the Free Music Archive. Each is dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), checked on its own page on December 24, 2026. Silence at the start was trimmed, loudness evened out and the files made smaller (96 kbps MP3) with ffmpeg.
+These play on Zuno's own pages, and in a game when somebody turns on Zuno Radio there. `Zuno Home.mp3` is Zuno's own theme, synthesized by `scripts/zuno-home-theme.py` in this repository. Every other track is instrumental and is by HoliznaCC0, from the album "Public Domain Lofi" on the Free Music Archive. Each is dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), checked on its own page on December 24, 2026. Silence at the start was trimmed, loudness evened out and the files made smaller (96 kbps MP3) with ffmpeg.
 
 | File | Source |
 |---|---|

@@ -62,13 +62,12 @@
    Groups, bottom to top:
      (root)         the live backdrop, never snapshotted on its own: it crossfades itself in the page
      zuno-stage     every page; this is what moves
-     zuno-side      the launcher sidebar: pinned, never moves
+     zuno-side      the launcher's top bar (.cx-top): pinned, never moves
      zuno-morph     a tile that grows into its game page (and back)
      zuno-corner    the corner controls: pinned
    The root snapshot is left empty, so nothing ever blinks behind the stage.
    --------------------------------------------------------------------------- */
 .app-stage { view-transition-name: zuno-stage; }
-.lx-side { view-transition-name: zuno-side; }
 .corner { view-transition-name: zuno-corner; }
 
 ::view-transition-group(root),
@@ -76,13 +75,13 @@
 ::view-transition-new(root) { animation: none; }
 ::view-transition-group(zuno-corner),
 ::view-transition-group(zuno-side) { animation-duration: var(--t-page); animation-timing-function: var(--ease-out-expo); }
-/* Sidebar holds still when it stays; slides in or out when a screen gains or loses it. */
+/* The top bar holds still when it stays; slides in or out when a screen gains or loses it. */
 ::view-transition-old(zuno-side),
 ::view-transition-new(zuno-side) { animation: none; }
 ::view-transition-old(zuno-side):only-child { animation: vt-side-out 260ms var(--ease-in-quick) both; }
 ::view-transition-new(zuno-side):only-child { animation: vt-side-in var(--t-page) var(--ease-pop) 80ms both; }
-@keyframes vt-side-out { to { opacity: 0; transform: translateX(-60px) scale(0.92); } }
-@keyframes vt-side-in { from { opacity: 0; transform: translateX(-60px) scale(0.92); } }
+@keyframes vt-side-out { to { opacity: 0; transform: translateY(-40px); } }
+@keyframes vt-side-in { from { opacity: 0; transform: translateY(-40px); } }
 
 /* The stage snapshots are as tall as the page; pin them to the top so scale works from the viewport. */
 ::view-transition-group(zuno-stage) { animation: none; }
@@ -102,7 +101,7 @@ html[data-nav="back"]::view-transition-new(zuno-stage) { animation-name: vt-in-b
 @keyframes vt-out-back { to { opacity: 0; transform: scale(1.05); } }
 @keyframes vt-in-back { from { opacity: 0; transform: scale(0.95); } }
 
-/* Sidebar sections: a vertical parallax slide in nav order. */
+/* Sections: a vertical parallax slide in nav order. */
 html[data-nav="down"]::view-transition-old(zuno-stage) { animation: vt-up-out 180ms var(--ease-in-quick) both; }
 html[data-nav="down"]::view-transition-new(zuno-stage) { animation: vt-up-in var(--t-page) var(--ease-out-expo) 40ms both; }
 html[data-nav="up"]::view-transition-old(zuno-stage) { animation: vt-down-out 180ms var(--ease-in-quick) both; }
@@ -145,7 +144,7 @@ html[data-morphing]::view-transition-old(zuno-stage) { animation-duration: 160ms
 
 /* Theme: a circular wipe from wherever the toggle was pressed. The named groups are
    dropped for this one transition, so the whole screen is a single viewport-sized layer. */
-html[data-nav="theme"] :is(.app-stage, .lx-side, .corner) { view-transition-name: none !important; }
+html[data-nav="theme"] :is(.app-stage, .cx-top, .corner) { view-transition-name: none !important; }
 html[data-nav="theme"]::view-transition-old(root) { animation: none; }
 html[data-nav="theme"]::view-transition-new(root) { animation: vt-wipe 520ms var(--ease-in-out) both; }
 @keyframes vt-wipe { from { clip-path: circle(0 at var(--wipe-x, 50%) var(--wipe-y, 50%)); } to { clip-path: circle(150vmax at var(--wipe-x, 50%) var(--wipe-y, 50%)); } }

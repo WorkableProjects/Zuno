@@ -45,6 +45,16 @@
   opacity: 1;
 }
 
+/* A game's own scene, full bleed. It is cut for the right of the screen; the scrim keeps the left calm for the words. */
+.bg-scene { position: absolute; inset: 0; overflow: hidden; }
+.bg-scene > .gscene { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: auto; }
+.bg-scene > .up-shaft { position: absolute; inset: 0; }
+/* Scrolled down to what there is to read: the picture steps back. */
+html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86); }
+/* The profile screen writes in the middle: no light is held back at the sides. */
+.backdrop.is-gate .backdrop-scrim { opacity: 0; }
+.backdrop-scrim { transition: opacity 700ms var(--ease); }
+
 /* ---------- Overlays ---------- */
 .backdrop-drift {
   position: absolute;

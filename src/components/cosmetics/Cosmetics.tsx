@@ -6,7 +6,7 @@ import "./cosmetics.css";
 /**
  * The ring/frame around an avatar for an equipped decoration. Avatar (AvatarView.tsx) wraps
  * itself in this whenever its spec carries `deco`, so every surface that already shows a
- * player's avatar (rail, lobbies, player lists, feeds) gets the decoration with no extra code.
+ * player's avatar (home screen, lobbies, player lists, feeds) gets the decoration with no extra code.
  */
 export function DecorationFrame({ id, size, className = "", children }: { id: string | null | undefined; size: number; className?: string; children: ReactNode }) {
   const deco = cleanCosmeticId(id);

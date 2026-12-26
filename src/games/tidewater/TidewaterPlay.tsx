@@ -1,3 +1,4 @@
+import { syncTrophies } from "../../lib/achievements";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpCircle, ArrowLeft, Anchor, BookOpen, ChefHat, Award, Download, Fish, Gem, Map as MapIcon, PawPrint, Save, Settings, Shirt, ShoppingBag, Sparkles, Store, Trophy, Upload, Waves, Wrench, Trash2 } from "lucide-react";
 import type { TidewaterFile } from "../../game-files/schema/tidewater";
@@ -68,6 +69,9 @@ export function TidewaterPlay({ file, onExit }: Props) {
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void persist(), 600);
   }, [persist]);
+
+  // Feats this save already had when Zuno began keeping them join the shelf without a parade.
+  useEffect(() => { if (save) syncTrophies(save.feats.map((f) => `tide-${f}`)); }, [!save]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Save on the way out.
   useEffect(() => {

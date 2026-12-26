@@ -1,0 +1,133 @@
+/* ==========================================================================
+   The console: the top bar, the row of tiles, what the chosen tile shows, and your stats.
+   Sizes come from one tile, which is a share of the screen's width, so the whole page
+   keeps its proportions from a laptop to a television.
+   ========================================================================== */
+@property --w { syntax: "<length>"; inherits: true; initial-value: 80px; }
+.cx { --side-w: 0px; --page-x: clamp(20px, 5vw, 128px); --cx-card: color-mix(in oklab, var(--surface) 90%, transparent); --w: clamp(64px, 5.5vw, 132px); min-height: 100dvh; }
+.cx .lx-page { max-width: none; margin: 0; padding: 24px var(--page-x) 96px; }
+html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%, #05070b); }
+
+/* ---------- Top bar ---------- */
+.cx-top { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: clamp(12px, 1.6vw, 36px) var(--page-x) clamp(8px, 1.1vw, 26px); view-transition-name: zuno-side; }
+.cx-tabs { display: flex; gap: clamp(8px, 2vw, 44px); margin-left: -12px; }
+.cx-tab { min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--text-2); font: 400 clamp(20px, 1.9vw, 40px) / 1 var(--font-ui); cursor: pointer; transition: color var(--t-fast) var(--ease); }
+.cx-tab[aria-current] { color: var(--text); font-weight: 600; } .cx-tab:hover { color: var(--text); }
+.cx-tools { display: flex; align-items: center; gap: clamp(0px, 1.1vw, 28px); }
+.cx-icon { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform 260ms var(--ease-out-expo); }
+.cx-icon > svg { width: 26px; height: 26px; }
+.cx-icon:hover { background: color-mix(in oklab, var(--text) 16%, transparent); }
+.cx-icon:focus-visible { background: var(--text); color: var(--bg); outline: none; transform: scale(1.06); }
+.cx-icon[aria-current]:not(:focus-visible) { background: color-mix(in oklab, var(--text) 18%, transparent); }
+.cx-me:focus-visible, .cx-me[aria-current]:not(:focus-visible) { background: none; box-shadow: 0 0 0 3px var(--text); }
+.cx-tab:focus-visible { outline: 2px solid var(--text); outline-offset: 0; }
+.cx-clock { min-width: 4.6em; margin-left: clamp(4px, 1vw, 24px); font: 400 clamp(20px, 1.9vw, 40px) / 1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* ---------- The row ---------- */
+.cx-home { display: flow-root; position: relative; animation: cx-in 420ms var(--ease) both; }
+@keyframes cx-in { from { opacity: 0; } }
+.cx-row { --big: calc(var(--w) * 1.6); display: flex; align-items: flex-start; column-gap: calc(var(--w) * 0.08); height: calc(var(--big) + 20px); padding: 8px var(--page-x) 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.cx-row::-webkit-scrollbar { display: none; }
+/* Room for the last tile to come all the way to the front. */
+.cx-row.is-keyed::after { content: ""; flex: none; width: calc(100vw - 2 * var(--page-x) - var(--big)); }
+.cx-tile { position: relative; flex: none; width: var(--w); height: var(--w); padding: 0; border: 0; border-radius: calc(var(--w) * 0.14); background: none; color: var(--text); cursor: pointer; transition: width 260ms var(--ease-out-expo), height 260ms var(--ease-out-expo); }
+.cx-tile.is-on { width: var(--big); height: var(--big); }
+.cx-tile:focus, .cx-tile:focus-visible { outline: none; box-shadow: none; }
+.cx-tile-art { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: linear-gradient(165deg, color-mix(in oklab, var(--game, var(--surface-2)) 58%, #0c1017), color-mix(in oklab, var(--game, var(--surface)) 12%, #0c1017)); }
+.cx-tile-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .cx-tile-art .tile-render { inset: 6%; width: 88%; height: 88%; object-fit: contain; }
+.cx-glyph { position: absolute; inset: 0; display: grid; place-items: center; background: var(--cx-card); } .cx-glyph svg { width: 46%; height: 46%; }
+/* The ring around the chosen tile: brighter where the light of the mark catches it. */
+.cx-tile::after { content: ""; position: absolute; inset: -5px; border-radius: calc(var(--w) * 0.14 + 5px); padding: 2px; background: linear-gradient(140deg, var(--mark-b), var(--text) 40%, var(--text) 60%, var(--mark-a)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; transition: opacity 160ms var(--ease); }
+.cx-tile.is-on::after { opacity: 0.45; } .cx-tile.is-on:is(:hover, :focus)::after { opacity: 1; }
+.cx-tile:active .cx-tile-art { transform: scale(0.97); }
+.cx-tile-name { position: absolute; bottom: calc(var(--w) * 0.12); left: calc(100% + var(--w) * 0.16); font: 400 clamp(18px, 1.65vw, 36px) / 1.2 var(--font-ui); white-space: nowrap; pointer-events: none; animation: cx-name 320ms var(--ease-out-expo) 60ms both; }
+.cx-tile-name.is-left { left: auto; right: calc(100% + var(--w) * 0.16); }
+@keyframes cx-name { from { opacity: 0; transform: translateX(-10px); } }
+
+/* ---------- Cards ---------- */
+.cx-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: clamp(14px, 1.3vw, 28px); overflow-x: auto; padding: 6px var(--page-x); scrollbar-width: none; scroll-padding-inline: var(--page-x); }
+.cx-card { position: relative; display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: clamp(16px, 1.2vw, 26px); border: 0; border-radius: 16px; background: var(--cx-card); color: var(--text); font: 400 clamp(15px, 1.15vw, 24px) / 1.35 var(--font-ui); text-align: left; cursor: pointer; overflow: hidden; }
+.cx-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--text); opacity: 0; transition: opacity 140ms var(--ease); pointer-events: none; }
+.cx-card:is(:hover, :focus-visible, :has(:focus-visible))::after { opacity: 1; } .cx-card:focus-visible { outline: none; }
+.cx-card strong { font-weight: 600; } .cx-card small { color: var(--text-2); font-size: 0.875em; }
+.cx-card-head { display: flex; align-items: center; gap: 10px; font-weight: 600; } .cx-card-head small, .cx-card-head > svg:last-child:not(:first-child) { margin-left: auto; font-weight: 400; } .cx-card-head svg { flex: none; }
+.cx-trophies { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; } .cx-trophies li { display: grid; justify-items: center; gap: 8px; } .cx-trophies [data-none] .trophy { opacity: 0.4; filter: saturate(0.4); } .cx-trophies strong { font-weight: 600; font-variant-numeric: tabular-nums; } .cx-trophies .trophy { width: min(100%, 4.2vw + 12px); height: auto; max-width: 84px; }
+.cx-meter { display: block; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--text) 20%, transparent); overflow: hidden; } .cx-meter i { display: block; height: 100%; background: var(--text); transform-origin: 0 50%; }
+
+/* ---------- Welcome ---------- */
+.cx-welcome { display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; min-height: max(440px, calc(100dvh - var(--w) * 1.6 - 120px)); padding-bottom: clamp(20px, 3.4vw, 72px); animation: hub-in 420ms var(--ease-out-expo) both; }
+.cx-pills { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 var(--page-x); }
+.cx-pill { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--cx-card); color: var(--text); font: 500 16px / 1 var(--font-ui); cursor: pointer; } .cx-pill:hover { background: color-mix(in oklab, var(--text) 16%, var(--cx-card)); } .cx-pill:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.cx-welcome .cx-card { height: clamp(290px, 26vw, 560px); justify-content: space-between; }
+.cx-who { display: flex; align-items: center; gap: 14px; min-width: 0; } .cx-who-name { display: grid; min-width: 0; } .cx-who-name strong { font-size: 1.2em; line-height: 1.25; overflow-wrap: anywhere; }
+.cx-level { display: grid; grid-template-columns: 1fr auto; gap: 8px; font-variant-numeric: tabular-nums; } .cx-level .cx-meter { grid-column: 1 / -1; }
+.cx-last-art { position: absolute; inset: 0; background: linear-gradient(165deg, color-mix(in oklab, var(--game) 62%, #10141c), #10141c 88%); } .cx-last-art img { position: absolute; left: 50%; top: 15%; translate: -50% 0; width: auto; height: 56%; object-fit: contain; } .cx-last-art::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, #0b0f16 72%); } .cx-last-art ~ * { position: relative; }
+.cx-last { color: #f7f9fc; } .cx-last small { color: #c6cedb; }
+.cx-last-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; } .cx-last-text { display: grid; gap: 4px; min-width: 0; } .cx-last-text strong { font-size: 1.15em; overflow-wrap: anywhere; line-height: 1.2; }
+.cx-ring { position: relative; flex: none; display: grid; place-content: center; justify-items: center; width: clamp(72px, 5.6vw, 128px); aspect-ratio: 1; } .cx-ring > svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); } .cx-ring circle { fill: none; stroke: rgb(255 255 255 / 0.18); stroke-width: 4; } .cx-ring circle + circle { stroke: #fff; } .cx-ring small { font-variant-numeric: tabular-nums; }
+/* The radio's record: the mark's two colors, turning while a song is on. */
+.cx-radio { padding: 0; cursor: default; } .cx-radio-open { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; padding: clamp(16px, 1.2vw, 26px); padding-bottom: 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .cx-radio-open:focus-visible { outline: none; } .cx-radio:has(.zr-mini :focus-visible)::after { opacity: 0; } .cx-radio .zr-mini { margin: -8px 8px 8px; }
+.cx-disc { position: relative; align-self: center; display: grid; place-items: center; height: 46%; aspect-ratio: 1; } .cx-disc i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, var(--bg) 0 16%, transparent 16.5%), repeating-radial-gradient(circle, transparent 0 5px, rgb(0 0 0 / 0.22) 5px 6px), conic-gradient(from 20deg, var(--mark-a), color-mix(in oklab, var(--mark-a) 55%, #000) 24%, var(--mark-b) 50%, color-mix(in oklab, var(--mark-b) 55%, #000) 74%, var(--mark-a)); }
+.cx-disc[data-live] i { animation: cx-spin 9s linear infinite; } @keyframes cx-spin { to { transform: rotate(360deg); } } .cx-disc .zr-bars { position: absolute; inset: auto; width: 14%; height: 14%; gap: 2px; }
+.cx-lib-art { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: 1; min-height: 0; } .cx-lib-art .tile-img { position: static; inset: auto; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+
+/* ---------- One game ---------- */
+@keyframes hub-in { from { opacity: 0; transform: translateY(18px); } }
+.hub { animation: hub-in 460ms var(--ease-out-expo) both; }
+.hub-hero { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-height: max(330px, calc(100dvh - var(--w) * 1.6 - clamp(190px, 16vw, 340px))); padding: 24px var(--page-x) clamp(28px, 3.2vw, 72px); }
+.hub-plain .hub-hero { min-height: max(330px, calc(100dvh - var(--w) * 1.6 - 120px)); padding-bottom: 12vh; }
+.hub-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; font: 600 14px / 1 var(--font-ui); } .hub-chips span { padding: 7px 10px; border: 1.5px solid color-mix(in oklab, var(--text) 70%, transparent); }
+.hub-title { margin: 0; max-width: min(100%, 15ch); font: 300 clamp(36px, 3.9vw, 88px) / 1.08 var(--font-ui); letter-spacing: -0.01em; text-wrap: balance; }
+.hub-title.is-game { font: 400 clamp(44px, 5.6vw, 128px) / 1 var(--game-font, var(--font-display)); letter-spacing: 0; } .hub[data-game="gridiron"] .hub-title { font-weight: 900; font-size: clamp(60px, 7.4vw, 168px); line-height: 0.86; text-transform: uppercase; }
+.hub-text { margin: 16px 0 0; max-width: 52ch; font: 400 clamp(17px, 1.5vw, 32px) / 1.45 var(--font-ui); text-wrap: pretty; } .hub-sub { margin: 6px 0 0; font: 400 clamp(15px, 1.15vw, 24px) / 1.45 var(--font-ui); color: var(--text-2); }
+.hub-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(20px, 2.4vw, 52px); }
+.hub-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: clamp(50px, 3.7vw, 84px); padding: 0 clamp(20px, 1.8vw, 40px); border: 0; border-radius: 999px; background: color-mix(in oklab, var(--text) 20%, var(--bg)); color: var(--text); font: 600 clamp(16px, 1.3vw, 28px) / 1 var(--font-ui); cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform 200ms var(--ease-out-expo); }
+.hub-btn:hover { background: color-mix(in oklab, var(--text) 32%, var(--bg)); } .hub-btn.is-main { min-width: clamp(190px, 17vw, 390px); background: var(--text); color: var(--bg); } .hub-btn.is-main:hover:not(:disabled) { background: color-mix(in oklab, var(--text) 88%, var(--bg)); }
+.hub-btn:active:not(:disabled) { transform: scale(0.97); } .hub-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.hub-btn:focus-visible, .cx .pb .hub-btn:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
+.hub-time { position: absolute; right: var(--page-x); bottom: clamp(28px, 3.2vw, 72px); display: inline-flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px; background: var(--cx-card); font: 600 clamp(15px, 1.1vw, 24px) / 1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.hub-cards { grid-auto-columns: minmax(260px, 1fr); } .hub-cards .cx-card { min-height: clamp(150px, 11.5vw, 260px); justify-content: space-between; } .hub-peek { color: var(--text-2); } .hub-cards .hub-how { justify-content: flex-start; gap: 8px; }
+.hub-shot { justify-content: flex-start !important; color: #f7f9fc; } .hub-shot small { color: #d3dae5; } .hub-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; } .hub-shot .cx-card-head { position: relative; margin: calc(clamp(16px, 1.2vw, 26px) * -1); padding: clamp(16px, 1.2vw, 26px); padding-bottom: 40px; background: linear-gradient(rgb(5 8 13 / 0.9), transparent); }
+.hub-about { padding: clamp(40px, 5vw, 96px) var(--page-x) 96px; scroll-margin-top: 0; } .hub-about h2 { margin: 0; font: 400 clamp(28px, 2.8vw, 60px) / 1.1 var(--font-ui); letter-spacing: -0.01em; text-wrap: balance; }
+.hub-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 32px clamp(24px, 3vw, 64px); margin: 32px 0 48px; } .hub-rules dt { margin-bottom: 10px; font: 600 clamp(18px, 1.3vw, 26px) / 1.3 var(--font-ui); } .hub-rules dd { margin: 0 0 10px; max-width: 60ch; font-size: clamp(16px, 1.05vw, 21px); line-height: 1.55; color: var(--text-2); }
+.hub-shots { display: grid; gap: 24px; margin: 0; padding: 0; list-style: none; } .hub-shots[data-many] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); } .hub-shots figure { margin: 0; } .hub-shots img { display: block; width: 100%; height: auto; border-radius: 14px; } .hub-shots figcaption { margin-top: 10px; font-size: 15px; line-height: 1.45; color: var(--text-2); }
+
+/* ---------- Your stats ---------- */
+.sp { display: grid; gap: clamp(36px, 3.6vw, 64px); } .sp-back { justify-self: start; margin-bottom: -16px; }
+.sp h2 { margin: 0 0 20px; font: 500 24px / 1.2 var(--font-ui); } .sp h2 small { margin-left: 8px; font-size: 16px; font-weight: 400; color: var(--text-2); }
+.sp-head { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(300px, 440px); align-items: center; gap: 24px 32px; } .sp-id { display: grid; justify-items: start; gap: 10px; min-width: 0; } .sp-id h1 { margin: 0; font: 400 clamp(32px, 3.4vw, 56px) / 1.1 var(--font-ui); overflow-wrap: anywhere; } .sp-id p { margin: 0; color: var(--text-2); } .sp-id .hub-btn { min-height: 46px; padding: 0 20px; margin-top: 4px; font-size: 16px; }
+.sp-level { display: grid; gap: 14px; padding: 24px; border-radius: 16px; background: var(--cx-card); } .sp-level p { display: flex; justify-content: space-between; align-items: baseline; margin: 0; color: var(--text-2); } .sp-level p strong { font-size: 22px; font-weight: 600; color: var(--text); } .sp-level .cx-trophies { margin-top: 8px; }
+.sp-games { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .sp-games li { display: grid; grid-template-columns: minmax(120px, 200px) minmax(60px, 1fr) 96px 190px; align-items: center; gap: 16px; } .sp-games i { height: 10px; border-radius: 5px; background: color-mix(in oklab, var(--text) 12%, transparent); } .sp-games b { display: block; height: 100%; border-radius: 5px; background: var(--mark-b); } .sp-games strong { font-weight: 600; font-variant-numeric: tabular-nums; } .sp-games small { color: var(--text-2); font-size: 15px; }
+.sp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; } .sp-list li { display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 14px; background: var(--cx-card); } .sp-list li > span { display: grid; flex: 1; gap: 2px; min-width: 0; } .sp-list small { color: var(--text-2); font-size: 15px; } .sp-list strong { font-weight: 600; } .sp-list em { flex: none; font-style: normal; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text-2); } .sp-list .cx-meter { margin-top: 8px; } .sp-list .trophy { flex: none; }
+.sp-none { margin: 0; color: var(--text-2); }
+
+/* A game's own page (UPCYCLE) runs under the bar, all the way to the top. */
+.cx:has(.up-detail) .cx-top { position: absolute; inset: 0 0 auto; }
+.cx .up-detail .up-back { margin-top: calc(clamp(12px, 1.6vw, 36px) + 56px); margin-left: calc(var(--page-x) - 32px); }
+
+/* ---------- Phones ---------- */
+@media (max-width: 760px) {
+  .cx { --w: 72px; }
+  .cx-top { padding: 10px 12px 10px 20px; } .cx-tabs { gap: 0; } .cx-tab { font-size: 18px; padding: 0 10px; } .cx-tools { gap: 0; } .cx-icon { width: 44px; height: 44px; } .cx-icon > svg { width: 22px; height: 22px; } .cx-me .avatar, .cx-me .deco { zoom: 0.8; } .cx-top .cx-clock { display: none; }
+  .cx-cards { grid-auto-columns: min(74vw, 320px); } .cx-welcome .cx-card { height: 290px; } .cx-trophies .trophy { width: 44px; }
+  .cx-welcome { min-height: calc(100dvh - 230px); }
+  .hub-hero { min-height: max(360px, calc(100dvh - 330px)); } .hub-time { position: static; margin-top: 16px; } .hub-btn.is-main { min-width: 0; } .hub-actions .pb { flex: 1 1 100%; } .hub-actions .pb .hub-btn { width: 100%; }
+  .sp-head { grid-template-columns: auto minmax(0, 1fr); } .sp-head > .avatar { zoom: 0.7; } .sp-level { grid-column: 1 / -1; } .sp-games li { grid-template-columns: 1fr auto; gap: 6px 12px; } .sp-games i { grid-column: 1 / -1; grid-row: 2; } .sp-games small { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .cx-home, .hub, .cx-welcome, .cx-tile-name, .cx-disc[data-live] i { animation: none; } .cx-tile { transition: none; } }
+html:is([data-motion="off"], [data-motion="reduced"]) :is(.cx-home, .hub, .cx-welcome, .cx-tile-name, .cx-disc[data-live] i) { animation: none; }
+
+/* These draw their own focus (a ring, a fill), so the app-wide outline stays off them. */
+html :is(.cx-card, .cx-tile, .cx-radio-open, .cx-icon, .cc-card, .cc-now-open, .cc-icon, .zr-mini .icon-btn, .gate-user):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
+html .cc-card:is(:hover, :focus-visible):not(.is-still) { box-shadow: inset 0 0 0 2px var(--text); }
+html .cx .lx-search input:focus-visible { outline: none; box-shadow: none; }
+html .cx-me:is(:focus, :focus-visible) { box-shadow: 0 0 0 3px var(--text); }
+
+/* ---------- Trophy shelves ---------- */
+.sp-list [data-locked] .trophy, .sp-by [data-locked] .trophy { filter: saturate(0.35); opacity: 0.42; } .sp-more { margin-top: 12px; }
+.sp-by { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.sp-by button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px 12px 12px; border: 0; border-radius: 14px; background: var(--cx-card); color: inherit; font: inherit; text-align: left; cursor: pointer; } .sp-by button:is(:hover, :focus-visible) { outline: 2px solid var(--text); outline-offset: -2px; }
+.sp-by .tile-img { position: static; flex: none; width: 56px; height: 56px; object-fit: contain; } .sp-by span { display: grid; flex: 1; gap: 6px; min-width: 0; } .sp-by strong { font-weight: 600; } .sp-by small { color: var(--text-2); font-size: 15px; font-variant-numeric: tabular-nums; }
+.hub-trophies { padding-bottom: 0; } .hub-trophies h2 small { margin-left: 10px; font-size: 0.6em; color: var(--text-2); } .hub-trophies .sp-list { margin-top: 28px; } .hub-trophies .sp-list li { background: color-mix(in oklab, var(--cx-card) 80%, transparent); }
+.pf .sp-list li { background: color-mix(in oklab, var(--text) 6%, transparent); } .pf-ach-group-title small { margin-left: 6px; font-weight: 400; }
+.sp-note { margin: 0 0 14px; color: var(--text-2); font-size: 16px; } .hub-trophies .sp-note { margin: 12px 0 -12px; } .sp-miss { display: inline-block; margin-left: 8px; padding: 2px 7px; border-radius: 6px; background: color-mix(in oklab, var(--status-warning) 24%, transparent); font: 600 13px / 1.3 var(--font-ui); vertical-align: 1px; }

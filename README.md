@@ -21,8 +21,12 @@ Zuno is a browser-based party game launcher and builder. Pick a game, play it on
 - **Offline and accessible**: installable as an app and usable offline, library search (`/`), and accessibility settings for motion, contrast, colour vision and text size.
 - **What changed in 5.0**: see [`docs/release-notes/5.0.md`](docs/release-notes/5.0.md).
 - **Online rooms**: room codes, QR join links, profile pictures and per-player notepads.
-- **Profiles**: a Profile page (`#/profile`, or `#/profile/<id>` for another player) with your name and picture, account details, avatar decorations, name styles and achievements. Equipped cosmetics show everywhere you appear: the sidebar, lobbies, player lists and chat.
-- **Interface**: console-style launcher with animated transitions, keyboard and controller-style navigation, Dark, Light and Vice themes, synthesized sound, and reduced-motion support.
+- **Profiles**: a Profile page (`#/profile`, or `#/profile/<id>` for another player) with your name and picture, account details, avatar decorations, name styles and trophies. Equipped cosmetics show everywhere you appear: the home screen, lobbies, player lists and chat.
+- **Interface**: a console home screen. Pick who is playing, move along one row of games, and each one brings up its own moving scene, music and page. Works with mouse, touch, keys or a controller, in six themes, with reduced-motion support.
+- **Control center**: press `V` (or the PS / Xbox button) anywhere, even in a game, for the volume, Zuno Radio, the soundboard, chat and the way home. Solo games with a running clock pause while it is open.
+- **Trophies**: every game has bronze, silver, gold and one platinum, which comes with the last of its others (`src/lib/achievements.ts`). Unlocks show at the top right, over any game. Games with saves also have missable ones, marked as such.
+- **Stats**: level, trophies and time played per game, from the first block on the home screen. Play time is counted on the device.
+- **Sound**: the interface sounds are synthesized live (`src/lib/sfx.ts`) in D major, the key of the home theme, which `scripts/zuno-home-theme.py` renders.
 
 ## Run it
 

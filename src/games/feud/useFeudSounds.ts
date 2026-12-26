@@ -18,6 +18,7 @@ export function useFeudSounds(game: Watched, me?: string | null): void {
     const [p1, s1, f1, len1, r1] = b.split("|");
     if (p1 === "roundEnd" && p0 !== "roundEnd") {
       const cleared = game.cleared ?? (Number(len1) > 0 && Number(f0) === Number(len1));
+      if (cleared) reportEvent("feud", "cleared");
       if (cleared && Number(s1) === 0) reportEvent("feud", "sweep");
       return cleared ? "win" : Number(f1) > Number(f0) ? "reveal" : null;
     }

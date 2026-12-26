@@ -1,3 +1,4 @@
+import { QUIT_EVENT, type QuitQuestion } from "../../lib/systemMenu";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import "@fontsource-variable/saira/wdth.css";
@@ -249,7 +250,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       const me = userTeam(career);
       if (career.history.length > seasons) {
         const h = career.history[career.history.length - 1];
-        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); }
+        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); if (career.history.length === 1) reportEvent("gridiron", "rookieTitle"); }
         else if (h.champion !== null) {
           const g = playoffGames(career).find((x) => x.round === "BOWL"), w = career.teams[h.champion];
           if (g?.result) scenes.push(sceneFor.crowned({ champion: w.id, year: h.year, over: loserOf(g)!, score: `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` }, `${w.city} ${w.name}`));
@@ -354,6 +355,21 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const finishLeave = (to: "quit" | "slots") => { setLeaving(null); reportDirty(false); director.clear(); if (to === "quit") onExit(); else onSlots(); };
   const leave = (to: "quit" | "slots") => (saveState.status === "saved" && !dirty ? finishLeave(to) : (setLeaving(to), gmUi("blocked")));
+  // Home in the control center leaves the same way the game's own menu does: anything unsaved is asked about first.
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
+  const liveRef = useRef(false);
+  liveRef.current = !!live && saveState.status === "saved" && !dirty;
+  useEffect(() => {
+    const ask = (e: Event) => {
+      // A game being played is not in the save: it starts again from kickoff.
+      if (liveRef.current) { (e as CustomEvent<{ ask?: QuitQuestion }>).detail.ask = { title: "Leave this game?", text: "Your career is saved, but this game is not. It will be waiting at kickoff.", label: "Quit game" }; return; }
+      e.preventDefault();
+      leaveRef.current("quit");
+    };
+    window.addEventListener(QUIT_EVENT, ask);
+    return () => window.removeEventListener(QUIT_EVENT, ask);
+  }, []);
   const saveAndLeave = async (to: "quit" | "slots") => { setSavingNow(true); const ok = await persist(); setSavingNow(false); if (ok) finishLeave(to); };
   const save: SaveView = { label: saveLabel(saveState), status: saveState.status, save: () => void persist(false), exportFile: () => flash(exportCareer(career)), slots: () => leave("slots"), quit: () => leave("quit") };
 

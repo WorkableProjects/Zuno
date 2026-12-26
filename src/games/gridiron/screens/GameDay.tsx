@@ -1,3 +1,4 @@
+import { useSystemMenuOpen } from "../../../lib/systemMenu";
 import { Impact, Momentum } from "../broadcast/Impact";
 import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
 import { bookFor } from "../nfl/books";
@@ -94,6 +95,14 @@ export function GameDay({ game, userSide, onDone }: Props) {
   const [side, setSide] = useState<"plays" | "stats" | "bodies" | "game">("plays");
   const { awake, wake, sleep } = useAwake(2600);
   const doneRef = useRef(false);
+
+  // The control center holds the game while it is open, and gives it back the way it was.
+  const inSystemMenu = useSystemMenuOpen(), heldBySystem = useRef(false), { paused, setPaused } = f;
+  useEffect(() => {
+    if (inSystemMenu && !paused) { heldBySystem.current = true; setPaused(true); }
+    else if (!inSystemMenu && heldBySystem.current) { heldBySystem.current = false; setPaused(false); }
+    // Only opening and closing count: pausing by hand in between is the player's own.
+  }, [inSystemMenu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyboard. Number keys are owned by the play picker while you are calling a play.
   const flow = useRef(f);

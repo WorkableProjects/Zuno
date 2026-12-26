@@ -1,3 +1,4 @@
+import { TrophyIcon } from "../../components/console/TrophyIcon";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   BAIT, BIOMES, BOATS, EGGS, ENCHANTS, FISH_MODS, ENCHANT_RARITY, FEATS, GEAR, GEAR_SETS, GEAR_SLOTS, LEGACY, MACHINE_MAX_PETS, MAX_TRAIT_TIER, PET_TRAITS, PARTS, PERKS, PETS, PET_BONUS_LABEL, PET_MAX_LEVEL, PET_STORAGE, RARITIES, REBIRTH_BONUS, REBIRTH_LEVEL, ROD_COLORS, SEASON_MODS, MASTERY_NAMES, MASTERY_PERKS, MASTERY_TRIM, buffById, SPECIES, titleName, STAT_LABEL, UPGRADES, VARIANT_LABEL,
@@ -169,7 +170,7 @@ function CatchCard({ r, onClose }: { r: LandResult; onClose: () => void }) {
           <p>{r.junk.kind === "treasure" ? "Treasure" : "Junk"} · {r.coins ? `+${r.coins} coins` : ""} {r.glass ? `+${r.glass} Sea Glass` : ""}</p>
         </>
       ) : null}
-      {r.feats.map((f) => <span key={f} className="tw-tag tw-tag-new">Achievement · {f}</span>)}
+      {r.feats.map((f) => <span key={f} className="tw-tag tw-tag-new">Trophy · {f}</span>)}
       {r.notes.map((n) => <p key={n} className="tw-muted tw-small">{n}</p>)}
       <button ref={ref} className="btn btn-primary" onClick={onClose}>Keep fishing</button>
     </div>
@@ -1123,9 +1124,9 @@ export function Journal() {
           })}
         </div>
       </Panel>
-      <Panel title={`Achievements ${save.feats.length}/${FEATS.length}`}>
+      <Panel title={`Trophies ${save.feats.length}/${FEATS.length}`}>
         <div className="tw-grid tw-grid-wide">
-          {FEATS.map((f) => <div key={f.id} className="tw-feat" data-on={save.feats.includes(f.id) || undefined}><b>{f.name}</b><small>{f.desc}</small><small className="tw-muted">{fmt(f.reward)} coins</small></div>)}
+          {FEATS.map((f) => <div key={f.id} className="tw-feat" data-on={save.feats.includes(f.id) || undefined}><b className="tw-feat-name"><TrophyIcon tier={f.tier} size={22} />{f.name}</b><small>{f.desc}</small><small className="tw-muted">{fmt(f.reward)} coins</small></div>)}
         </div>
       </Panel>
       <Panel title="Logbook"><ol className="tw-log">{[...save.log].reverse().map((l, i) => <li key={i}>{l}</li>)}</ol></Panel>

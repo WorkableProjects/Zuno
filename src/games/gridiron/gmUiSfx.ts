@@ -301,7 +301,7 @@ const BOARD: Record<BoardId, GmUi> = {
 const FOR: Partial<Record<Sfx, GmUi>> = {
   hover: "hover", click: "press", back: "back", select: "pick", tick: "step", toggleOn: "toggleOn", toggleOff: "toggleOff",
   open: "sheetOpen", close: "sheetClose", dismiss: "sheetClose", slide: "tab", page: "tab", skip: "tab",
-  navigate: "enter", welcome: "enter", achievement: "badge",
+  navigate: "enter", welcome: "enter", trophy: "badge",
 };
 const TABS = ".gx-tabs button, .gx-sub button, [role=tab]";
 const MAIN = ".gx-btn.is-main, .gx-act.is-main, .gp-go";

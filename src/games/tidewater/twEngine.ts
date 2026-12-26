@@ -826,6 +826,8 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   const n = s.stats.catches;
   if (n >= 1) res.feats.push(...award(s, "first"));
   if (n >= 10) res.feats.push(...award(s, "ten"));
+  // One chance per save: these look at how it began.
+  if (n === 10 && s.stats.snapped === 0 && s.stats.autoCatches === 0) res.feats.push(...award(s, "clean"));
   if (n >= 100) res.feats.push(...award(s, "hundred"));
   if (n >= 1000) res.feats.push(...award(s, "thousand"));
   const ri = RARITIES.indexOf(sp.rarity);
@@ -888,7 +890,8 @@ export function award(s: TwSave, id: string): string[] {
   s.feats.push(id);
   s.coins += f.reward;
   s.stats.coinsEarned += f.reward;
-  logLine(s, `Achievement: ${f.name}.`);
+  logLine(s, `Trophy: ${f.name}.`);
+  reportEvent("tidewater", `feat:${id}`);
   return [f.name];
 }
 
@@ -1368,6 +1371,7 @@ export function finishTournament(s: TwSave): TourneyResult | null {
   if (place === 1) {
     s.stats.tourneyWins++;
     award(s, "tourney");
+    if (s.level < 10 && s.rebirths === 0) award(s, "upstart");
     const egg = EGGS.filter((e) => e.level <= s.level).pop();
     if (egg && s.stats.tourneyWins % 3 === 0) {
       s.eggs.push(egg.id);

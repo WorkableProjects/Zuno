@@ -513,33 +513,38 @@ export const PERKS: Perk[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Achievements (in-game, separate from Zuno profile achievements).
+// Feats: Tidewater's trophies. Each pays coins once per save and is a trophy on the player's Zuno shelf (lib/achievements.ts).
 
 export interface Feat {
   id: string;
   name: string;
   desc: string;
   reward: number;
+  tier: "bronze" | "silver" | "gold";
+  /** One chance per save. */
+  missable?: true;
 }
 export const FEATS: Feat[] = [
-  { id: "first", name: "First Bite", desc: "Catch your first fish.", reward: 50 },
-  { id: "ten", name: "Getting the Hang of It", desc: "Catch 10 fish.", reward: 100 },
-  { id: "hundred", name: "Seasoned Angler", desc: "Catch 100 fish.", reward: 800 },
-  { id: "thousand", name: "Living Legend", desc: "Catch 1,000 fish.", reward: 10000 },
-  { id: "rare", name: "Something Shiny", desc: "Catch a Rare fish.", reward: 150 },
-  { id: "epic", name: "Epic Tale", desc: "Catch an Epic fish.", reward: 500 },
-  { id: "legend", name: "Legend Landed", desc: "Catch a Legendary fish.", reward: 2500 },
-  { id: "mythic", name: "Myth Made Real", desc: "Catch a Mythic fish.", reward: 15000 },
-  { id: "dex25", name: "Field Notes", desc: "Discover 25 species.", reward: 1500 },
-  { id: "dexall", name: "Completionist", desc: "Discover every species.", reward: 50000 },
-  { id: "crafter", name: "Rodsmith", desc: "Build a custom rod.", reward: 100 },
-  { id: "enchanter", name: "Spark of Magic", desc: "Enchant a rod.", reward: 200 },
-  { id: "pet", name: "Best Friend", desc: "Hatch a pet.", reward: 200 },
-  { id: "treasure", name: "X Marks the Spot", desc: "Fish up a Sunken Chest.", reward: 300 },
-  { id: "heavy", name: "Heavyweight", desc: "Land a fish over 100 kg.", reward: 1000 },
-  { id: "perfect", name: "Perfectionist", desc: "Land 25 perfect catches.", reward: 600 },
-  { id: "tourney", name: "Champion", desc: "Win a tournament.", reward: 1500 },
-  { id: "allbiomes", name: "Globetrotter", desc: "Fish in every location.", reward: 5000 },
+  { id: "first", name: "First Bite", desc: "Catch your first fish.", reward: 50, tier: "bronze" },
+  { id: "ten", name: "Getting the Hang of It", desc: "Catch 10 fish.", reward: 100, tier: "bronze" },
+  { id: "hundred", name: "Seasoned Angler", desc: "Catch 100 fish.", reward: 800, tier: "silver" },
+  { id: "thousand", name: "Living Legend", desc: "Catch 1,000 fish.", reward: 10000, tier: "gold" },
+  { id: "rare", name: "Something Shiny", desc: "Catch a Rare fish.", reward: 150, tier: "bronze" },
+  { id: "epic", name: "Epic Tale", desc: "Catch an Epic fish.", reward: 500, tier: "silver" },
+  { id: "legend", name: "Legend Landed", desc: "Catch a Legendary fish.", reward: 2500, tier: "gold" },
+  { id: "mythic", name: "Myth Made Real", desc: "Catch a Mythic fish.", reward: 15000, tier: "gold" },
+  { id: "dex25", name: "Field Notes", desc: "Discover 25 species.", reward: 1500, tier: "silver" },
+  { id: "dexall", name: "Completionist", desc: "Discover every species.", reward: 50000, tier: "gold" },
+  { id: "crafter", name: "Rodsmith", desc: "Build a custom rod.", reward: 100, tier: "bronze" },
+  { id: "enchanter", name: "Spark of Magic", desc: "Enchant a rod.", reward: 200, tier: "bronze" },
+  { id: "pet", name: "Best Friend", desc: "Hatch a pet.", reward: 200, tier: "bronze" },
+  { id: "treasure", name: "X Marks the Spot", desc: "Fish up a Sunken Chest.", reward: 300, tier: "bronze" },
+  { id: "heavy", name: "Heavyweight", desc: "Land a fish over 100 kg.", reward: 1000, tier: "silver" },
+  { id: "perfect", name: "Perfectionist", desc: "Land 25 perfect catches.", reward: 600, tier: "silver" },
+  { id: "tourney", name: "Champion", desc: "Win a tournament.", reward: 1500, tier: "silver" },
+  { id: "clean", name: "Soft Hands", desc: "Land your first 10 fish by hand without snapping a line.", reward: 400, tier: "silver", missable: true },
+  { id: "upstart", name: "Who Is That Kid?", desc: "Win a tournament before level 10.", reward: 1500, tier: "silver", missable: true },
+  { id: "allbiomes", name: "Globetrotter", desc: "Fish in every location.", reward: 5000, tier: "gold" },
 ];
 
 export const MAX_LEVEL = 70;
