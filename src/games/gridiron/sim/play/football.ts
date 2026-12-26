@@ -2466,14 +2466,14 @@ export class Football extends Stage {
   /** First chance to reach a ball that is still above everyone's hands: where, when, and how hard he has to jump. */
   protected highBall(me: PlayerBody): { at: V3; t: number; jump: number } | null {
     const stand = me.k * 2.02;
-    const most = 2.2 + 1.1 * me.build.agility + 0.5 * me.build.speed;
+    const most = 2.6 + 1.1 * me.build.agility + 0.5 * me.build.speed;
     const top = stand + (most * most) / 19.6;
     let best: { at: V3; t: number; jump: number } | null = null;
     forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, 0.6, (t, q, v) => {
       if (v[1] > 0 && q[1] > top) return false;
       if (q[1] > top || q[1] < stand - 0.12) return false;
       const x = Math.sqrt((q[0] - me.com[0] - me.comVel[0] * t) ** 2 + (q[2] - me.com[2] - me.comVel[2] * t) ** 2);
-      if (x > 0.55) return false;
+      if (x > 0.85) return false;
       best = { at: q, t, jump: clamp((Math.max(0, q[1] - stand) + 4.9 * t * t) / Math.max(0.05, t), 1.6, most) };
       return true;
     });
@@ -2489,21 +2489,40 @@ export class Football extends Stage {
     const hands = this.q(i, "cat");
     const sense = 0.35 * this.q(i, "awr") + 0.4 * hands + 0.25 * me.build.agility;
     const high = this.highBall(me);
-    // Take it at the top when somebody else is waiting underneath, or when it will not come down to him.
+    // Take it at the top when somebody else is waiting underneath, or when it will not come down to him. On his own he often goes up for a high one all the same.
     const rival = this.nearest(me.com, i < 11 ? 11 : 0, i < 11 ? 22 : 11);
     const fight = rival >= 0 && xz(this.players[rival].com, me.com) < 1.6;
     const beyond = !m || xz(m.at, me.com) > me.topSpeed * m.t + 0.45;
-    if (high && high.t < high.jump / 9.81 + 0.05 && (fight || beyond) && this.rand() < 0.25 + 0.7 * sense) {
+    if (high && high.t < high.jump / 9.81 + 0.05 && this.rand() < (fight || beyond ? 0.5 + 0.5 * sense : i < 11 ? 0.3 + 0.4 * sense : 0)) {
       this.note("jumpcatch", i, fight ? rival : undefined);
       this.spent[i] = this.t + 0.8;
       return { ...track(me, high.at, high.t, this.w.vel(this.ball.body)), jump: high.jump };
     }
+    // Beaten to the spot but not to the ball: a defender goes up with one arm just to get a piece of it.
+    if (i >= 11 && high && high.t < high.jump / 9.81 + 0.08 && this.rand() < 0.3 + 0.5 * sense) {
+      this.swatting[i] = this.t + 0.8;
+      this.spent[i] = this.t + 0.8;
+      this.note("leapswat", i, rival >= 0 ? rival : undefined);
+      return { ...track(me, high.at, high.t, this.w.vel(this.ball.body)), jump: high.jump };
+    }
+    if (m && m.t < 0.5 && m.t > 0.12 && this.t >= (this.stoop[i]?.until ?? 0)) {
+      const run = len(flat(me.comVel)), gone = add(me.com, scale(flat(me.comVel), m.t)), off = xz(m.at, gone);
+      // At his shoelaces: down to it on the run, hands under the ball.
+      if (m.at[1] < 0.58 && off < 1.1 && this.rand() < 0.2 + 0.5 * sense) { this.stoop[i] = { until: this.t + 0.55, low: true }; this.note("shoestring", i); }
+      // Behind him: plant, turn back into it and take it off the back shoulder.
+      else if (m.at[1] >= 0.75 && run > 3 && off > 0.6 && off < 2 && dot3(flat(sub(m.at, gone)), flat(me.comVel)) < 0 && this.rand() < 0.35 + 0.6 * sense) { this.stoop[i] = { until: this.t + 0.5, low: false }; this.note("backshoulder", i); }
+    }
+    const bend = this.stoop[i];
+    if (m && bend && this.t < bend.until) {
+      const it = track(me, m.at, m.t, this.w.vel(this.ball.body)), to = norm(flat(sub(m.at, me.com)), [1, 0, 0]);
+      return bend.low ? { ...it, crouch: 0.95, lean: 0.55 } : { ...it, vel: [to[0] * me.topSpeed, to[2] * me.topSpeed], face: atan2(this.ball.pos[0] - me.com[0], this.ball.pos[2] - me.com[2]), crouch: 0.45 };
+    }
     if (m && m.t < 0.4 && m.t > 0.12 && m.at[1] > 0.7 && this.t >= (this.oneHand[i] ?? 0)) {
       // Just out of reach of both hands, one of them might still get there.
       const off = Math.sqrt((m.at[0] - me.com[0] - me.comVel[0] * m.t) ** 2 + (m.at[2] - me.com[2] - me.comVel[2] * m.t) ** 2);
-      if (off > 0.42 && off < 0.95) {
+      if (off > 0.42 && off < 1.15) {
         this.oneHand[i] = this.t + 0.02;
-        if (this.rand() < 0.02 + 0.16 * hands + 0.24 * (this.pl[i].flash ?? 0.5)) { this.oneHand[i] = this.t + 0.7; this.note("onehand", i); }
+        if (this.rand() < 0.1 + 0.25 * hands + 0.24 * (this.pl[i].flash ?? 0.5)) { this.oneHand[i] = this.t + 0.7; this.note("onehand", i); }
         else this.spent[i] = this.t + 0.12;
       }
     }
@@ -2515,14 +2534,15 @@ export class Football extends Stage {
       }
       return it;
     }
-    if (m && m.t < 0.36 && m.t > 0.1 && m.at[1] < 1.5) {
+    // A bad throw is still a chance: he leaves his feet for anything a full stretch might reach, on either side of the ball.
+    if (m && m.t < 0.46 && m.t > 0.1 && m.at[1] < 1.7) {
       const ahead = [me.com[0] + me.comVel[0] * m.t, me.com[2] + me.comVel[2] * m.t];
       const miss = Math.sqrt((m.at[0] - ahead[0]) ** 2 + (m.at[2] - ahead[1]) ** 2);
       const straight = (m.at[0] - me.com[0]) * me.comVel[0] + (m.at[2] - me.com[2]) * me.comVel[2] > 0;
       // His feet will not get him there. A full stretch adds about a metre.
       // A defender who lays out and misses has given up the tackle, so he needs help close by.
       const safe = i < 11 || this.players.some((o) => o.id >= 11 && o.id !== i && !o.down && o.com[0] > me.com[0] && xz(o.com, me.com) < 7);
-      if (straight && safe && (i < 11 || hands > 0.5) && miss > 0.55 && miss < 1.35 && len(flat(me.comVel)) > 3 && this.rand() < 0.1 + 0.6 * sense) {
+      if (straight && safe && (i < 11 || hands > 0.3) && miss > 0.55 && miss < 1.8 && len(flat(me.comVel)) > 2.2 && this.rand() < 0.4 + 0.5 * sense) {
         this.note("divecatch", i);
         this.spent[i] = this.t + 2;
         return { ...track(me, m.at, m.t, this.w.vel(this.ball.body)), dive: true };
@@ -2530,6 +2550,8 @@ export class Football extends Stage {
     }
     return null;
   }
+  /** Bending for a low ball, or turning back for one behind him. */
+  protected stoop: Array<{ until: number; low: boolean } | undefined> = [];
   /** Until when he is going after it with one hand. */
   protected oneHand: number[] = [];
   /** Until when this defender is only trying to knock it down. */
@@ -3356,7 +3378,7 @@ export class Football extends Stage {
         this.facts.tippedBy = i;
         this.facts.dropped = false;
         this.log("tip", i, undefined, speed);
-        this.cameOff(i, "swat", "batdown", "jumproute");
+        this.cameOff(i, "swat", "leapswat", "batdown", "jumproute");
       }
       return;
     }
@@ -3376,7 +3398,7 @@ export class Football extends Stage {
     this.facts.caught = this.pendingCatch;
     this.log(i < 11 ? "catch" : "interception", i, undefined, 0);
     this.toes = null;
-    this.cameOff(i, "onehand", "jumpcatch", "divecatch");
+    this.cameOff(i, "onehand", "jumpcatch", "divecatch", "shoestring", "backshoulder");
     this.cameOff(i, "jumproute");
     // The hard throws only count when somebody on his side catches them.
     if (i < 11) for (const e of this.events) if (e.kind === "move" && (e.move === "sidearm" || e.move === "jumpthrow" || e.move === "divethrow")) e.clean = 1;

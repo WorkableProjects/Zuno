@@ -12,7 +12,7 @@ export interface Impact { t: number; kind: ImpactKind; /** 0 to 1. */ power: num
 export const FELT = 0.5, CRUSHING = 0.82;
 
 const MOVES: Partial<Record<MoveName, [ImpactKind, number]>> = {
-  truck: ["truck", 0.7], decleat: ["decleat", 0.96], jarred: ["jar", 0.86], blindside: ["blind", 0.9], stiffarm: ["stiffarm", 0.42], juke: ["ankles", 0.4], jumpcut: ["ankles", 0.42], spin: ["ankles", 0.42], hesitate: ["ankles", 0.36], hurdle: ["hurdle", 0.64], vault: ["hurdle", 0.5], leap: ["hurdle", 0.52],
+  truck: ["truck", 0.7], decleat: ["decleat", 0.96], shoestring: ["grab", 0.6], backshoulder: ["grab", 0.54], leapswat: ["breakup", 0.6], jarred: ["jar", 0.86], blindside: ["blind", 0.9], stiffarm: ["stiffarm", 0.42], juke: ["ankles", 0.4], jumpcut: ["ankles", 0.42], spin: ["ankles", 0.42], hesitate: ["ankles", 0.36], hurdle: ["hurdle", 0.64], vault: ["hurdle", 0.5], leap: ["hurdle", 0.52],
   pancakeblock: ["pancake", 0.6], onehand: ["grab", 0.6], divecatch: ["grab", 0.55], jumpcatch: ["grab", 0.5], toetap: ["grab", 0.46], swat: ["breakup", 0.48], batdown: ["breakup", 0.46], punchout: ["strip", 0.8], laststand: ["stand", 0.72],
 };
 /** Metres a second at the moment of contact, as a share of the hardest anybody hits. */
