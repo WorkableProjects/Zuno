@@ -170,6 +170,8 @@ export function bodyOf(p: SimPlayer): Build {
   };
 }
 
+/** How readily a foul on the field is seen: above 1, more of them draw a flag. */
+const SHARP = 1.08;
 /** How hard a hit has to be to take both his feet off the ground. */
 const DECLEAT = 9.2;
 
@@ -677,7 +679,7 @@ export class Football extends Stage {
   }
   /** One foul a side at most: the first one bad enough to be seen. */
   protected foul(name: FoulName, by: number, score: number, on: number, more: { spotFoul?: number } = {}) {
-    if (!this.officiated(name) || score * leanOn(this.inp.crew, name) < ((this.inp.special && FOULS[name].kick) || FOULS[name].line)) return;
+    if (!this.officiated(name) || score * SHARP * leanOn(this.inp.crew, name) < ((this.inp.special && FOULS[name].kick) || FOULS[name].line)) return;
     const side = by < 11 ? "off" : "def", { flags } = this.facts;
     // A second flag only when the other side fouls as well: then they may cancel out.
     if (flags.length && (this.inp.special || flags.length > 1 || flags[0].on === side)) return;

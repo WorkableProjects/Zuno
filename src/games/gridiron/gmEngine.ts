@@ -859,7 +859,7 @@ const seeded = (g: GameState, what: string) => hashSeed(g.seed, g.plays.length, 
 function paperFoul(g: GameState, off: OffCall, offP: Player[], defP: Player[], out: PlayOutcome): Foul | undefined {
   const r = g.rules;
   if (!r.penalties) return undefined;
-  const much = r.penaltyRate * crewFor(g.seed).lean.order;
+  const much = 1.3 * r.penaltyRate * crewFor(g.seed).lean.order;
   let roll = seeded(g, "paper");
   const hit = (p: number) => (roll -= p * much) < 0;
   if (r.falseStart) {
@@ -1307,7 +1307,7 @@ function maybeInjure(g: GameState, ids: number[]) {
   for (const id of ids) {
     const p = g.players[id];
     if (!p || g.out.includes(id)) continue;
-    const chance = g.rules.injuries * 0.0014 * (0.5 + p.injProne / 60) * (0.82 + (g.fatigue[id] ?? 0) / 80 + bodyOf(g, id) / 38);
+    const chance = g.rules.injuries * 0.0021 * (0.5 + p.injProne / 60) * (0.82 + (g.fatigue[id] ?? 0) / 80 + bodyOf(g, id) / 38);
     if (rand(g) < chance) {
       const roll = rand(g);
       const usual = roll < 0.55 ? 1 : roll < 0.75 ? 2 : roll < 0.9 ? 2 + Math.floor(rand(g) * 5) : 6 + Math.floor(rand(g) * 12);
