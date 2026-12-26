@@ -185,7 +185,10 @@ export class Between {
   }
 
   private fresh = false;
-  /** An offense comes up: both elevens jog on from their own sidelines, the offense to its huddle. The others walk off. */
+  /**
+   * An offense comes up. Presented at the start of its drive, both elevens jog on from their own sidelines, the offense to its
+   * huddle. At any other time they are simply on the field: nobody ever comes from the sideline unless the broadcast shows it.
+   */
   bring(cue: UnitCue, spot: Spot, views: PlayerView[], keys: string[], ks: number[], presented = false) {
     this.end();
     const now = new Map<string, Man>();
@@ -195,7 +198,7 @@ export class Between {
       const old = presented ? undefined : this.men.get(keys[i]);
       const body = old?.body ?? new Body(keys[i], side, ks[i]);
       const goal = i < 11 ? huddleAt(spot, i) : waitAt(spot, i - 11, body.seed);
-      if (!old && !cue.huddled) {
+      if (presented && !cue.huddled) {
         // Out of the bench in a loose bunch, the first of them already running.
         const out = side === 0 ? -1 : FIELD.wide + 1;
         const row = i % 11;
@@ -204,7 +207,7 @@ export class Between {
         view.group.visible = true;
       }
       const far = Math.hypot(goal.x - body.x, goal.z - body.z);
-      if (cue.huddled) { body.put(goal.x, goal.z, goal.yaw, goal.act); body.speed = 0; view.group.visible = true; }
+      if (cue.huddled || (!old && !presented)) { body.put(goal.x, goal.z, goal.yaw, goal.act); body.speed = 0; view.group.visible = true; }
       body.go({ ...goal, pace: clamp(far / (3.3 + body.seed * 0.7), 3, 7.6) }, old ? body.wait : (i % 11) * 0.05);
       now.set(keys[i], { body, view, index: i });
     });

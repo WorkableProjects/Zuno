@@ -242,10 +242,12 @@ export function Field3D(p: Field3DProps) {
         return;
       }
       if (r.ended) {
-        f.over(r.stale);
+        const again = f.over(r.stale);
         // While they are presented they come out of the tunnel again, whatever they were doing: the picture has cut to it.
         const unit = q.unit ? `${q.unit.key}${q.intro ? " presented" : ""}` : null;
         if (q.unit && unit && spot && brought.current !== unit && brought.current !== `${unit} presented`) { brought.current = unit; f.bring(q.unit, spot, !!q.intro); }
+        // A replay or a cutscene came in between and left the last play on the field: the unit is back where it was.
+        else if (again && q.unit && spot && !q.intro) f.bring({ ...q.unit, huddled: true }, spot);
         f.life.play(q.scene ?? null);
         if (q.intro && !q.paused) {
           // Their walk fits the time they are on air, at any pace and on any machine: real time, in steps small enough to run in.
