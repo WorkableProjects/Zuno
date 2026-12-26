@@ -162,6 +162,8 @@ export interface GameState {
   toss?: { winner: 0 | 1; takes: boolean };
   running: boolean;
   runoff: number;
+  /** Seconds of that which already ran while the play was being picked. */
+  burned?: number;
   /** How fast the offense came to the line for this snap. */
   pace?: Pace;
   warned: boolean;
@@ -365,6 +367,7 @@ export function callTimeout(g: GameState, side: 0 | 1): boolean {
   g.timeouts[side]--;
   g.running = false;
   g.runoff = 0;
+  g.burned = 0;
   g.log.push(`Timeout, ${teamOf(g, side).name}.`);
   return true;
 }
@@ -504,6 +507,7 @@ function advance(g: GameState, input: StepInput): PlayRecord | null {
     }
   }
   g.running = false;
+  g.burned = 0;
 
   const roll = () => rand(g);
   let whyFourth: string | undefined;
@@ -581,13 +585,36 @@ export function runPlay(g: GameState, play: PlayDefinition | OffCall, opts: Omit
   return rec;
 }
 
+/**
+ * One second of the game clock while somebody picks a play. Nothing happens when the clock is stopped. "warning" is the two-minute
+ * warning, which stops it; "last" leaves the final second to the snap that is not coming, so that a period only ever ends in one place.
+ */
+export function tickClock(g: GameState): "" | "ran" | "warning" | "last" {
+  if (!g.running || g.phase !== "play" || g.ot?.college || g.clock <= 0) return "";
+  if (g.clock === 1) return "last";
+  g.clock--;
+  g.burned = (g.burned ?? 0) + 1;
+  g.team[g.poss].top++;
+  if (g.rules.twoMinuteWarning && (g.quarter === 2 || g.quarter === 4) && !g.warned && g.clock === 120) {
+    g.warned = true;
+    g.running = false;
+    g.burned = 0;
+    g.log.push("Two-minute warning.");
+    return "warning";
+  }
+  return "ran";
+}
+
 /** Runs the clock between snaps. Returns false if the quarter ended. */
 function runClock(g: GameState, secs: number): boolean {
   if (g.ot?.college) return true;
   const before = g.clock;
-  const clockSecs = g.rules.clockMode === "accelerated" ? Math.round(secs * 1.35)
+  const planned = g.rules.clockMode === "accelerated" ? Math.round(secs * 1.35)
     : g.rules.clockMode === "running" ? (secs > 0 ? secs + 7 : 0)
     : secs;
+  // What ran while the play was picked is already gone; walking up to the line still takes a moment.
+  const clockSecs = g.burned ? Math.max(Math.min(planned, 2), planned - g.burned) : planned;
+  g.burned = 0;
   g.clock = Math.max(0, g.clock - clockSecs);
   if (g.rules.twoMinuteWarning && (g.quarter === 2 || g.quarter === 4) && !g.warned && before > 120 && g.clock <= 120) {
     g.clock = 120;
@@ -832,7 +859,7 @@ const seeded = (g: GameState, what: string) => hashSeed(g.seed, g.plays.length, 
 function paperFoul(g: GameState, off: OffCall, offP: Player[], defP: Player[], out: PlayOutcome): Foul | undefined {
   const r = g.rules;
   if (!r.penalties) return undefined;
-  const much = r.penaltyRate * crewFor(g.seed).lean.order;
+  const much = 1.3 * r.penaltyRate * crewFor(g.seed).lean.order;
   let roll = seeded(g, "paper");
   const hit = (p: number) => (roll -= p * much) < 0;
   if (r.falseStart) {
@@ -1280,7 +1307,7 @@ function maybeInjure(g: GameState, ids: number[]) {
   for (const id of ids) {
     const p = g.players[id];
     if (!p || g.out.includes(id)) continue;
-    const chance = g.rules.injuries * 0.0014 * (0.5 + p.injProne / 60) * (0.82 + (g.fatigue[id] ?? 0) / 80 + bodyOf(g, id) / 38);
+    const chance = g.rules.injuries * 0.0021 * (0.5 + p.injProne / 60) * (0.82 + (g.fatigue[id] ?? 0) / 80 + bodyOf(g, id) / 38);
     if (rand(g) < chance) {
       const roll = rand(g);
       const usual = roll < 0.55 ? 1 : roll < 0.75 ? 2 : roll < 0.9 ? 2 + Math.floor(rand(g) * 5) : 6 + Math.floor(rand(g) * 12);

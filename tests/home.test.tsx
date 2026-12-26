@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -5,8 +6,6 @@ import { renderToString } from "react-dom/server";
 const state: { profile: unknown } = { profile: null };
 vi.mock("../src/lib/profile", () => ({ useProfile: () => state.profile, profilesAvailable: () => true, logOut: async () => {}, resetPassword: async () => {}, signIn: async () => {}, signInWithGoogle: async () => {}, signUp: async () => {}, updateProfile: async () => {} }));
 
-const still = { on: true };
-vi.mock("../src/lib/reducedMotion", () => ({ isReducedMotion: () => still.on }));
 
 const { HomeScreen, WELCOME_ID, byRecent } = await import("../src/components/console/HomeScreen");
 const { StatsPage } = await import("../src/components/console/StatsPage");
@@ -43,6 +42,13 @@ describe("Home screen", () => {
     expect(html("engine:headbands", { onJoin: noop })).toContain("Join a game");
     expect(html("engine:headbands")).not.toContain("Join a game");
   });
+  it("keeps a file on its game's page and never as a tile", () => {
+    const file = { ...items.find((i) => i.kind === "engine" && i.gameType === "jeopardy")!, id: "file:x", kind: "file" as const, title: "Biology week 3", description: "Board\n5 categories" };
+    const h = html("engine:jeopardy", { items: [...items, file] });
+    expect(h).not.toMatch(/class="cx-tile[^>]*aria-label="Biology week 3"/);
+    for (const x of ["Your files", "Play Biology week 3", "Remove Biology week 3 from your files"]) expect(h, x).toContain(x);
+    expect(html("engine:liar", { items: [...items, file] })).not.toContain("Biology week 3");
+  });
   it("puts the games played last first and leaves the rest in order", () => {
     const e = items.filter((i) => i.kind === "engine"), at = (last: number) => ({ secs: 1, sessions: 1, last });
     const out = byRecent(e, { tidewater: at(5), gridiron: at(9) }).map((i) => i.gameType);
@@ -57,7 +63,7 @@ describe("Home screen", () => {
 });
 
 describe("Profile screen", () => {
-  const gate = () => renderToString(createElement(LoginGate, { onLeave: noop, onEnter: noop }));
+  const gate = (opening = false) => renderToString(createElement(LoginGate, { onLeave: noop, onEnter: noop, opening }));
   it("offers a guest to somebody new, and waits while an account loads", () => {
     state.profile = null;
     expect(gate()).toContain("Play as a guest");
@@ -65,14 +71,13 @@ describe("Profile screen", () => {
     expect(gate()).toContain("Finding your profile");
     expect(gate()).not.toContain("Play as a guest");
   });
-  it("opens on the logo first, and goes straight to the profiles with reduced motion", () => {
+  it("never shows the profiles before the opening, and the opening waits for the device question", () => {
     state.profile = null;
-    still.on = false;
-    expect(gate()).toContain("gate-open");
-    expect(gate()).not.toContain("gate-users");
-    still.on = true;
-    expect(gate()).not.toContain("gate-open");
-    expect(gate()).toContain("gate-users");
+    expect(gate(true)).not.toContain("gate-users");
+    const app = readFileSync("src/app/App.tsx", "utf8");
+    expect(app).toContain("{gate && device !== null && <LoginGate");
+    // The tour waits for the home screen: it used to open on top of the opening.
+    expect(app).toContain("{tourOpen && device !== null && !gate && <Tour");
   });
   it("offers Google first on the login form", async () => {
     const { AuthForm } = await import("../src/components/profile/AccountForms");

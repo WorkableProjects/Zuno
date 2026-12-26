@@ -1,6 +1,8 @@
 import { get, ref, set, update } from "firebase/database";
 import { database } from "../games/headbands/lobby";
 import { parseAvatar, type AvatarSpec } from "../components/avatar/avatarData";
+import { ACHIEVEMENTS, cleanProgress } from "./achievements";
+import { cleanCustom, newCustomId, type CustomTrophy, type TrophyMoment } from "./customTrophies";
 import { cleanCosmeticId, findCosmetic, type CosmeticKind } from "./cosmetics";
 
 /**
@@ -19,6 +21,12 @@ export interface AdminUser {
   nameStyle: string | null;
   grantedDecorations: string[];
   grantedNameStyles: string[];
+  /** Trophies on their shelf. */
+  trophies: string[];
+  /** Trophies given and not yet on it. */
+  waiting: Record<string, TrophyMoment>;
+  /** Trophies made for them. */
+  custom: CustomTrophy[];
 }
 
 const trueKeys = (v: unknown) => (v && typeof v === "object" ? Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] === true) : []);
@@ -45,7 +53,10 @@ export async function listUsers(): Promise<AdminUser[]> {
     const p = (profiles.val() ?? {}) as Record<string, Record<string, unknown>>;
     const g = (grants.val() ?? {}) as Record<string, Record<string, unknown>>;
     return Object.entries(p)
-      .map(([uid, v]) => ({
+      .map(([uid, v]) => {
+        const trophies = Object.entries(cleanProgress(v.achievements)).filter(([, x]) => x.at).map(([id]) => id);
+        const given = (g[uid]?.trophies ?? {}) as Record<string, TrophyMoment>;
+        return {
         uid,
         username: typeof v.username === "string" ? v.username : "(no name)",
         email: typeof v.email === "string" ? v.email : "",
@@ -55,7 +66,11 @@ export async function listUsers(): Promise<AdminUser[]> {
         nameStyle: cleanCosmeticId(v.equippedNameStyle),
         grantedDecorations: trueKeys(g[uid]?.decorations),
         grantedNameStyles: trueKeys(g[uid]?.nameStyles),
-      }))
+        trophies,
+        custom: cleanCustom(g[uid]?.custom),
+        waiting: Object.fromEntries(Object.entries(given).filter(([id]) => !trophies.includes(id))),
+      };
+      })
       .sort((a, b) => a.username.localeCompare(b.username));
   });
 }
@@ -79,6 +94,27 @@ export async function revoke(uid: string, kind: CosmeticKind, id: string, unequi
     }
     await update(ref(db), patch);
   });
+}
+
+/** Gives a trophy, or with null takes back one that has not arrived yet. Their own Zuno puts it on the shelf (profile.ts). */
+export async function giveTrophy(uid: string, id: string, when: TrophyMoment | null): Promise<void> {
+  if (!ACHIEVEMENTS.some((a) => a.id === id)) throw new Error("Unknown trophy.");
+  await write(`grants/${uid}/trophies/${id}`, when);
+}
+/** Makes a trophy for one player. */
+export const giveCustom = (uid: string, t: Omit<CustomTrophy, "id">) =>
+  write(`grants/${uid}/custom/${newCustomId()}`, { label: t.label, text: t.description, tier: t.tier, emblem: t.emblem, when: t.when });
+/** Takes a made trophy away, also from their shelf. */
+export const removeCustom = (uid: string, id: string) => write(`grants/${uid}/custom/${id}`, null);
+
+async function write(path: string, value: unknown): Promise<void> {
+  try {
+    await guard(() => set(ref(database(), path), value));
+  } catch (e) {
+    // The admin can see this page's list, so a refusal here means the database still has the rules from before trophies.
+    if (e instanceof ForbiddenError) throw new Error("Firebase refused it. Publish the newest database.rules.json in the Firebase console, then try again.");
+    throw e;
+  }
 }
 
 /** Takes any equipped item off a player. */

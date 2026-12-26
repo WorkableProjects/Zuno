@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BuilderHome } from "../components/builder/BuilderHome";
 import { HeadbandsAIGuide } from "../components/builder/HeadbandsAIGuide";
 import { HeadbandsVisualEditor } from "../components/builder/HeadbandsVisualEditor";
@@ -14,7 +14,9 @@ import { ControlCenter } from "../components/console/ControlCenter";
 import { HomeScreen, WELCOME_ID } from "../components/console/HomeScreen";
 import { LibraryPage } from "../components/console/LibraryPage";
 import { LoginGate } from "../components/console/LoginGate";
+import { playOut } from "../components/console/motion";
 import { MediaPage } from "../components/console/RadioPlayer";
+import "../components/console/pageMotion.css";
 import { StatsPage } from "../components/console/StatsPage";
 import { UpcycleDetail } from "../games/upcycle/landing/UpcycleDetail";
 import { BUILD_TILE_ID, buildRailItems, type RailItem } from "../components/dashboard/railItems";
@@ -261,7 +263,7 @@ export function App() {
   /** Counts presses of the search button, so each one puts the cursor in the search box. */
   const [search, setSearch] = useState(0);
 
-  const push = useCallback((next: Screen, morph?: string) => withScreenTransition("forward", () => setStack((s) => [...s, next]), { morph }), []);
+  const push = useCallback((next: Screen, morph?: string) => playOut(() => withScreenTransition("forward", () => setStack((s) => [...s, next]), { morph }), true), []);
   const pop = useCallback((morph?: string) => withScreenTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), { morph: typeof morph === "string" ? morph : undefined }), []);
   const home = useCallback(() => {
     if (hostedLobby.current) void closeLobby(hostedLobby.current).catch(() => undefined);
@@ -285,15 +287,17 @@ export function App() {
       const top = stack[stack.length - 1];
       if (top.name === "dashboard" && next === section) return;
       const dir = top.name !== "dashboard" ? "back" : order.indexOf(next) > order.indexOf(section) ? "down" : "up";
-      withScreenTransition(
-        dir,
-        () => {
-          setSection(next);
-          setViewUid(null);
-          writeHash(next, null);
-          if (top.name !== "dashboard") setStack([{ name: "dashboard" }]);
-        },
-        { morph: top.name === "game" ? `game:${top.gameType}` : undefined },
+      playOut(() =>
+        withScreenTransition(
+          dir,
+          () => {
+            setSection(next);
+            setViewUid(null);
+            writeHash(next, null);
+            if (top.name !== "dashboard") setStack([{ name: "dashboard" }]);
+          },
+          { morph: top.name === "game" ? `game:${top.gameType}` : undefined },
+        )
       );
     },
     [stack, section],
@@ -356,6 +360,13 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.device = device ?? (window.matchMedia?.("(max-width: 760px)").matches ? "mobile" : "desktop");
   }, [device]);
+  // The room is dark while the device question is up, so the opening that follows starts from the dark.
+  const asking = gate === "up" && device === null;
+  useLayoutEffect(() => {
+    if (!asking) return;
+    document.documentElement.dataset.opening = "0";
+    return () => { delete document.documentElement.dataset.opening; };
+  }, [asking]);
   const chooseDevice = useCallback((d: Device) => {
     setDevice(d);
     saveDevice(d);
@@ -570,7 +581,7 @@ export function App() {
               onSelect={select}
               search={search}
               onForget={forgetRecent}
-              onOpen={(item) => { select(item.id); goSection("home"); }}
+              onOpen={(item) => { if (item.kind === "file") return openRecent(item); select(item.id); goSection("home"); }}
             />
           ) : gate === "up" ? null : (
             <HomeScreen
@@ -776,8 +787,9 @@ export function App() {
         onSwitchUser={() => { setGate("up"); select(WELCOME_ID); setSection("home"); }}
       />
       <TrophyNotice hold={gate === "up"} />
-      {gate && <LoginGate onLeave={() => setGate("leaving")} onEnter={() => setGate(null)} />}
-      {tourOpen && device !== null && <Tour onClose={() => setTourOpen(false)} />}
+      {/* A first visit answers the device question before the opening plays, or it would play behind it. */}
+      {gate && device !== null && <LoginGate onLeave={() => setGate("leaving")} onEnter={() => setGate(null)} />}
+      {tourOpen && device !== null && !gate && <Tour onClose={() => setTourOpen(false)} />}
       {device === null && <DevicePrompt onChoose={chooseDevice} />}
     </>
   );

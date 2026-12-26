@@ -348,7 +348,7 @@ export class Body {
     if (free && far > 0.04) {
       [dx, dz] = [dx / far, dz / far];
       // Around anybody in the way, on his own side.
-      for (const o of others) if (o !== this && far > 0.9) {
+      for (const o of others) if (o !== this && far > 0.9 && o.crew !== "coach") {
         const [ox, oz] = [o.x - this.x, o.z - this.z];
         const d = Math.sqrt(ox * ox + oz * oz);
         if (d > 1.5 || d < 0.01 || (ox * dx + oz * dz) / d < 0.35) continue;

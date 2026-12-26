@@ -203,7 +203,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 
-        {userSide !== null && !f.hands && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
+        {userSide !== null && (!f.hands || f.canTimeout) && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"

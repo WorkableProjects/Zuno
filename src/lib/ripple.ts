@@ -1,5 +1,5 @@
 import { isReducedMotion } from "./reducedMotion";
-const TARGETS = ".btn, .lx-tab, .segment, .lx-back, .hm-action, .hm-signin";
+const TARGETS = ".btn, .lx-tab, .segment, .lx-back, .hub-btn, .cx-card, .cx-pill, .cc-card, .sb-pad, .zr-song, .cc-switch, .sp-by button";
 
 /** An ink ripple that spreads from the press point on buttons. One listener for the whole app. */
 export function installRipples(): () => void {

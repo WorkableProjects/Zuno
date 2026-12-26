@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, getProgress, mergeProgress, onUnlock, syncTrophies, type AchievementDef, type ProgressMap } from "../src/lib/achievements";
+import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, getProgress, mergeProgress, onUnlock, receiveTrophies, syncTrophies, type AchievementDef, type ProgressMap } from "../src/lib/achievements";
 import { listEngines } from "../src/games/registry";
 import { canEquip, findCosmetic, isAdminEmail, type Inventory } from "../src/lib/cosmetics";
 import { parseAvatar } from "../src/components/avatar/avatarData";
@@ -141,5 +141,20 @@ describe("cosmetics", () => {
     expect(parseAvatar({ color: "#112233", deco: "ring", style: "accent" })).toMatchObject({ deco: "ring", style: "accent" });
     const bad = parseAvatar({ color: "#112233", deco: "<script>", style: 5 });
     expect(bad).toEqual({ color: "#112233", emoji: null, photo: null });
+  });
+});
+
+describe("Given trophies", () => {
+  it("puts them on the shelf once and announces each in its own turn, with the platinum they complete last", () => {
+    const seen: string[] = [], off = onUnlock((d) => seen.push(d.id));
+    const feud = ["feud-clear", "feud-sweep", "feud-sweep-10"];
+    receiveTrophies([...feud, "no-such-trophy"]);
+    expect(seen.slice(0, 3)).toEqual(feud);
+    expect(seen).toContain("feud-platinum");
+    expect(getProgress()["feud-clear"]?.at).toBeTruthy();
+    const n = seen.length;
+    receiveTrophies(feud);
+    expect(seen.length).toBe(n);
+    off();
   });
 });

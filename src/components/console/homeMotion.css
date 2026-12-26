@@ -1,0 +1,144 @@
+/* ==========================================================================
+   The home screen in motion (HomeScreen.tsx). Three layers of it:
+     arriving   plays every time the home screen opens: the bar, the row, the ring, the page
+     choosing   plays with every step along the row, from the side it came from (--dir)
+     living     what never quite stops: the ring's light, the chosen cover, the play button
+   Transform and opacity only, apart from the ring's small gradient. --base is how long the page waits for the row.
+   ========================================================================== */
+@property --orbit { syntax: "<angle>"; inherits: false; initial-value: 140deg; }
+.cx-home, .cc { --base: 0.03s; --spring: cubic-bezier(0.3, 1.45, 0.5, 1); --glide: cubic-bezier(0.16, 1, 0.3, 1); }
+.cx-home { animation: none; }
+.cx-home[data-enter] { --base: 0.5s; }
+
+/* ---------- Arriving: the bar ---------- */
+.cx[data-section="home"] .cx-tab { animation: hm-drop 620ms cubic-bezier(0.16, 1, 0.3, 1) backwards; } .cx[data-section="home"] .cx-tab:nth-child(2) { animation-delay: 70ms; }
+.cx[data-section="home"] .cx-icon { animation: hm-pop 560ms cubic-bezier(0.3, 1.45, 0.5, 1) backwards; }
+.cx[data-section="home"] .cx-icon:nth-child(1) { animation-delay: 140ms; } .cx[data-section="home"] .cx-icon:nth-child(2) { animation-delay: 190ms; } .cx[data-section="home"] .cx-icon:nth-child(3) { animation-delay: 240ms; } .cx[data-section="home"] .cx-icon:nth-child(4) { animation-delay: 290ms; } .cx[data-section="home"] .cx-icon:nth-child(5) { animation-delay: 340ms; }
+@keyframes hm-drop { from { opacity: 0; transform: translateY(-34px); } }
+@keyframes hm-pop { from { opacity: 0; transform: scale(0.2) rotate(-50deg); } }
+.cx-tabs { position: relative; }
+.cx-line { position: absolute; left: 0; bottom: 2px; width: 100px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--mark-a), var(--mark-b)); transform-origin: 0 50%; transition: translate 520ms cubic-bezier(0.16, 1, 0.3, 1), scale 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+.roll { display: inline-block; white-space: pre; animation: hm-roll 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards; } @keyframes hm-roll { from { opacity: 0; transform: translateY(70%) rotateX(-70deg); } }
+/* Each tool does a small thing of its own when it is touched. */
+.cx-icon > svg { transition: transform 520ms cubic-bezier(0.3, 1.45, 0.5, 1); }
+.cx-icon:is(:hover, :focus-visible) > .lucide-settings { transform: rotate(120deg); } .cx-icon:is(:hover, :focus-visible) > .lucide-search { transform: rotate(-16deg) scale(1.14); } .cx-icon:is(:hover, :focus-visible) > .lucide-panel-bottom-open { transform: translateY(-3px) scale(1.08); } .cx-icon:is(:hover, :focus-visible) > .lucide-shield-check { transform: scale(1.16); }
+.cx-me > * { transition: transform 420ms cubic-bezier(0.3, 1.45, 0.5, 1); } .cx-me:is(:hover, :focus-visible) > * { transform: scale(1.1) rotate(-6deg); }
+
+/* ---------- Arriving: the row ---------- */
+.cx-row { perspective: 1100px; perspective-origin: 30% 50%; }
+.cx-tile { animation: hm-deal 760ms var(--glide) calc(90ms + var(--i) * 42ms) backwards; }
+@keyframes hm-deal { from { opacity: 0; transform: translate3d(38vw, 0, 0) rotateY(-68deg) scale(0.7); } 45% { opacity: 1; } }
+.cx-tile.is-on::after { background: conic-gradient(from var(--orbit), var(--mark-b), var(--text) 18%, var(--text) 42%, var(--mark-a) 55%, var(--text) 70%, var(--text) 88%, var(--mark-b)); animation: hm-orbit 5s linear infinite; }
+@keyframes hm-orbit { to { --orbit: 500deg; } }
+.cx-home[data-enter] .cx-tile.is-on::after { animation: hm-ring 620ms var(--spring) 720ms backwards, hm-orbit 5s linear infinite; }
+@keyframes hm-ring { from { opacity: 0; transform: scale(1.5) rotate(24deg); } }
+
+/* ---------- Choosing: the tile ---------- */
+.cx-tile { transition: width 420ms cubic-bezier(0.3, 1.32, 0.5, 1), height 420ms cubic-bezier(0.3, 1.32, 0.5, 1); }
+.cx-tile-art { transition: transform 200ms var(--glide); }
+.cx-tile.is-on .cx-tile-art { animation: hm-chosen 560ms var(--spring); } @keyframes hm-chosen { 0% { transform: scale(0.86) rotate(calc(var(--dir) * -5deg)); } 55% { transform: scale(1.045) rotate(calc(var(--dir) * 1.5deg)); } }
+/* Light crosses the cover as it is picked, and then now and again. */
+.cx-tile-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 40%, rgb(255 255 255 / 0.42) 50%, transparent 60%); transform: translateX(-110%); pointer-events: none; }
+.cx-tile.is-on .cx-tile-art::after { animation: hm-sheen 6.5s cubic-bezier(0.4, 0, 0.2, 1) 160ms infinite; } @keyframes hm-sheen { 0% { transform: translateX(-110%); } 14%, 100% { transform: translateX(110%); } }
+.cx-tile.is-on .tile-render { animation: hm-float 3.8s var(--ease-in-out) 500ms infinite; } @keyframes hm-float { 50% { transform: translateY(-4.5%) rotate(1.6deg) scale(1.03); } }
+.cx-tile.is-on .cx-glyph svg { animation: hm-glyph 900ms var(--spring); } @keyframes hm-glyph { from { transform: rotate(calc(var(--dir) * -180deg)) scale(0.6); } }
+.cx-tile:not(.is-on):hover .cx-tile-art { transform: translateY(-5%) scale(1.06); }
+.cx-tile-name { animation: hm-name 480ms var(--glide) 90ms backwards; } .cx-home[data-enter] .cx-tile-name { animation-delay: 860ms; } @keyframes hm-name { from { opacity: 0; transform: translateX(calc(var(--dir) * -26px)); } }
+
+/* ---------- Choosing: a game's page ---------- */
+.hub, .cx-welcome { animation: none; }
+.hub-words { transition: translate 700ms var(--glide); }
+.hub-chips span { animation: hm-side 460ms var(--glide) calc(var(--base) + 40ms) backwards; } .hub-chips span:nth-child(2) { animation-delay: calc(var(--base) + 85ms); } .hub-chips span:nth-child(3) { animation-delay: calc(var(--base) + 130ms); } .hub-chips span:nth-child(4) { animation-delay: calc(var(--base) + 175ms); }
+@keyframes hm-side { from { opacity: 0; transform: translateX(calc(var(--dir) * 70px)); } }
+.ltr-word { display: inline-block; white-space: nowrap; } .ltr { display: inline-block; transform-origin: 50% 100%; animation: hm-letter 640ms var(--spring) calc(var(--base) + 70ms + var(--i) * 24ms) backwards; }
+@keyframes hm-letter { from { opacity: 0; transform: translate(calc(var(--dir) * 34px), 0.62em) rotate(calc(var(--dir) * 16deg)) scale(0.7); } 60% { opacity: 1; } }
+.hub-text { animation: hm-side 560ms var(--glide) calc(var(--base) + 220ms) backwards; } .hub-sub { animation: hm-side 560ms var(--glide) calc(var(--base) + 280ms) backwards; }
+.hub-actions > * { animation: hm-press 560ms var(--spring) calc(var(--base) + 300ms) backwards; } .hub-actions > :nth-child(2) { animation-delay: calc(var(--base) + 365ms); } .hub-actions > :nth-child(3) { animation-delay: calc(var(--base) + 430ms); } .hub-actions > :nth-child(4) { animation-delay: calc(var(--base) + 495ms); }
+@keyframes hm-press { from { opacity: 0; transform: translateY(34px) scale(0.72); } }
+.hub-time { animation: hm-time 620ms var(--spring) calc(var(--base) + 480ms) backwards; } @keyframes hm-time { from { opacity: 0; transform: translateX(80px) scale(0.8); } } .hub-time svg { animation: hm-tick 900ms var(--spring) calc(var(--base) + 620ms) backwards; } @keyframes hm-tick { from { transform: rotate(-360deg); } }
+/* The play button asks to be pressed: light passes over it, and its arrow leans when it is reached. */
+.hub-btn.is-main { position: relative; overflow: hidden; } .hub-btn.is-main::after { content: ""; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 38%, color-mix(in oklab, var(--game, var(--mark-a)) 62%, transparent) 50%, transparent 62%); transform: translateX(-110%); pointer-events: none; animation: hm-sheen 5.2s cubic-bezier(0.4, 0, 0.2, 1) calc(var(--base) + 900ms) infinite backwards; }
+.hub-btn svg { transition: transform 420ms var(--spring); } .hub-btn:is(:hover, :focus-visible) svg { transform: scale(1.22) rotate(-6deg); } .hub-play:is(:hover, :focus-visible) svg { transform: translateX(4px) scale(1.2); }
+.hub-btn:hover { transform: translateY(-2px) scale(1.02); }
+
+/* ---------- Cards: dealt, then alive under the mouse ---------- */
+.cx-cards { perspective: 1400px; }
+.cx-card { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 260ms var(--glide); animation: hm-card 820ms var(--glide) calc(var(--base) + 120ms) backwards; }
+.cx-card:nth-child(2) { animation-delay: calc(var(--base) + 205ms); } .cx-card:nth-child(3) { animation-delay: calc(var(--base) + 290ms); } .cx-card:nth-child(4) { animation-delay: calc(var(--base) + 375ms); }
+@keyframes hm-card { from { opacity: 0; transform: translate3d(0, 62%, 0) rotateX(-52deg) scale(0.86); } 40% { opacity: 1; } }
+.cx-card:is(:hover, :focus-visible, :has(:focus-visible)) { transform: translateY(-6px) scale(1.018) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.cx-card:active { transform: scale(0.985); transition-duration: 90ms; }
+.cx-card::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.16), transparent 70%); opacity: 0; transition: opacity 260ms var(--ease); pointer-events: none; } html[data-theme="light"] .cx-card::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), color-mix(in oklab, var(--mark-b) 26%, transparent), transparent 70%); }
+.cx-card:hover::before { opacity: 1; }
+@media (min-width: 1180px) { .cx-cards { overflow: visible; } }
+.cx-pill { animation: hm-side 560ms var(--spring) calc(var(--base) + 60ms) backwards; } .cx-pill svg { transition: transform 420ms var(--spring); } .cx-pill:hover svg { transform: translateX(4px); }
+
+/* What is on them arrives after them. */
+.cx-who > :first-child { animation: hm-pop 700ms var(--spring) calc(var(--base) + 380ms) backwards; }
+.cx-trophies li { --c: 0ms; } .cx-trophies li:nth-child(2) { --c: 90ms; } .cx-trophies li:nth-child(3) { --c: 180ms; } .cx-trophies li:nth-child(4) { --c: 270ms; }
+.cx-trophies .trophy { animation: hm-cup 900ms var(--glide) calc(var(--base) + 460ms + var(--c)) backwards; }
+@keyframes hm-cup { from { opacity: 0; transform: translateY(50%) rotateY(-420deg) scale(0.3); } }
+/* The entrance stays in the list, or leaving the card would play it again. */
+.cx-card:hover .cx-trophies .trophy { animation: hm-cup 900ms var(--glide) calc(var(--base) + 460ms + var(--c)) backwards, hm-hop 620ms var(--spring) calc(var(--c) * 0.6); } @keyframes hm-hop { 40% { transform: translateY(-14%) rotate(-7deg) scale(1.08); } }
+.cx-home .cx-meter i { animation: hm-fill 1s var(--glide) calc(var(--base) + 620ms) backwards; } @keyframes hm-fill { from { transform: scaleX(0); } }
+.cx-ring circle + circle { animation: hm-draw 1.2s var(--glide) calc(var(--base) + 560ms) backwards; } @keyframes hm-draw { from { stroke-dasharray: 0 100; } } .cx-ring > .lucide { animation: hm-pop 620ms var(--spring) calc(var(--base) + 760ms) backwards; }
+.cx-last-art img { animation: hm-land 900ms var(--spring) calc(var(--base) + 340ms) backwards; transition: transform 520ms var(--spring); } @keyframes hm-land { from { opacity: 0; transform: translateY(-46%) rotate(-14deg) scale(0.7); } } .cx-last:is(:hover, :focus-visible) .cx-last-art img { transform: translateY(-3%) scale(1.09) rotate(2deg); }
+.cx-disc { animation: hm-disc 1.1s var(--glide) calc(var(--base) + 400ms) backwards; } @keyframes hm-disc { from { opacity: 0; transform: translateX(-70%) rotate(-300deg) scale(0.5); } }
+.cx-lib-art .tile-img { animation: hm-pop 620ms var(--spring) calc(var(--base) + 480ms) backwards; transition: transform 420ms var(--spring); } .cx-lib-art .tile-img:nth-child(2) { animation-delay: calc(var(--base) + 530ms); } .cx-lib-art .tile-img:nth-child(3) { animation-delay: calc(var(--base) + 580ms); } .cx-lib-art .tile-img:nth-child(4) { animation-delay: calc(var(--base) + 630ms); } .cx-lib-art .tile-img:nth-child(5) { animation-delay: calc(var(--base) + 680ms); } .cx-lib-art .tile-img:nth-child(6) { animation-delay: calc(var(--base) + 730ms); }
+.cx-lib:is(:hover, :focus-visible) .tile-img:nth-child(odd) { transform: translateY(-5%) rotate(-5deg) scale(1.08); } .cx-lib:is(:hover, :focus-visible) .tile-img:nth-child(even) { transform: translateY(4%) rotate(5deg) scale(1.08); }
+.hub-shot img { transition: scale 900ms var(--glide); } .hub-shot:is(:hover, :focus-visible) img { scale: 1.08; }
+.hub-how .cx-card-head > svg { animation: hm-nudge 2.4s var(--ease-in-out) infinite; } @keyframes hm-nudge { 0%, 60%, 100% { transform: none; } 78% { transform: translateY(5px); } }
+
+/* ---------- The page that was left goes out the way the new one comes in ---------- */
+.is-ghost { position: absolute; pointer-events: none; animation: hm-ghost 240ms cubic-bezier(0.5, 0, 0.8, 0.4) both; } .is-ghost *, .is-ghost *::before, .is-ghost *::after { animation: none !important; } @keyframes hm-ghost { to { opacity: 0; transform: translateX(calc(var(--dir) * -90px)) scale(0.97); } }
+
+/* ---------- Leaving the page: the entrance, run the other way and quicker (playOut in motion.tsx) ---------- */
+.cx-tile-name.is-gone { animation: hm-gone 220ms cubic-bezier(0.5, 0, 0.8, 0.4) both; } @keyframes hm-gone { to { opacity: 0; transform: translateX(calc(var(--dir) * -22px)); } }
+.cx[data-out] .cx-tile { animation: hm-undeal 230ms cubic-bezier(0.55, 0, 0.85, 0.4) calc(var(--i) * 7ms) both; } @keyframes hm-undeal { to { opacity: 0; transform: translate3d(-8vw, -14%, 0) rotateY(46deg) scale(0.72); } }
+.cx[data-out] .cx-tile-name { animation: hm-gone 160ms linear both; }
+.cx[data-out] :is(.cx-card, .cx-pill) { animation: hm-fall 220ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out] .cx-card:nth-child(2) { animation-delay: 22ms; } .cx[data-out] .cx-card:nth-child(3) { animation-delay: 44ms; } .cx[data-out] .cx-card:nth-child(n + 4) { animation-delay: 66ms; }
+.cx[data-out] :is(.hub-words, .hub-plain .hub-title, .hub-plain .hub-text, .hub-time) { animation: hm-away 210ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out] .hub-actions > * { animation: hm-unpress 200ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out] .hub-actions > :nth-child(2) { animation-delay: 24ms; } .cx[data-out] .hub-actions > :nth-child(n + 3) { animation-delay: 48ms; } @keyframes hm-unpress { to { opacity: 0; transform: translateY(26px) scale(0.7); } }
+.cx[data-out] .hub-about { animation: hm-dim 220ms linear both; } @keyframes hm-dim { to { opacity: 0; } }
+.cx[data-out] .lx-page > *, .cx[data-out] .st-cards > * { animation: hm-lift 220ms cubic-bezier(0.55, 0, 0.85, 0.4) calc(var(--n, 0) * 14ms) both; } @keyframes hm-lift { to { opacity: 0; transform: translateY(-34px) scale(0.97); } }
+.cx[data-out="all"] .cx-top > *, .cx[data-going] .cx-top > * { animation: hm-raise 240ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out="all"] .cx-tools { animation-delay: 30ms; } @keyframes hm-raise { to { opacity: 0; transform: translateY(-70px); } }
+html[data-vt]:has(.cx[data-out])::view-transition-old(zuno-stage) { animation: vt-morph-out 60ms linear both; }
+.cx-meter i { transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1); } .cx-ring circle { transition: stroke-dasharray 700ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* ---------- Leaving for a game: everything clears the way for the chosen cover ---------- */
+.cx[data-going] .cx-home .cx-tile:not(.is-on) { animation: hm-clear 460ms cubic-bezier(0.6, 0, 0.9, 0.4) calc(var(--i) * 14ms) both; } @keyframes hm-clear { to { opacity: 0; transform: translateY(-90%) rotate(-10deg) scale(0.6); } }
+.cx[data-going] .cx-home .cx-tile.is-on { z-index: 2; animation: hm-go 640ms cubic-bezier(0.5, 0, 0.7, 0.3) both; transform-origin: 0 0; } @keyframes hm-go { 30% { transform: scale(0.94); } to { transform: scale(1.35); } }
+.cx[data-going] .cx-home .cx-tile-name { animation: none; opacity: 0; }
+.cx[data-going] .cx-home :is(.hub-words, .hub-time) { animation: hm-away 420ms cubic-bezier(0.6, 0, 0.9, 0.4) 120ms both; } @keyframes hm-away { to { opacity: 0; transform: translateX(-90px); } }
+.cx[data-going] .cx-home .cx-card { animation: hm-fall 420ms cubic-bezier(0.6, 0, 0.9, 0.4) both; } .cx[data-going] .cx-home .cx-card:nth-child(2) { animation-delay: 50ms; } .cx[data-going] .cx-home .cx-card:nth-child(3) { animation-delay: 100ms; } @keyframes hm-fall { to { opacity: 0; transform: translateY(70%) rotateX(30deg); } }
+
+/* ---------- Further down: each piece rises as it is reached ---------- */
+@supports (animation-timeline: view()) {
+  .hub-about h2, .hub-trophies .sp-list > li, .hub-rules > div, .hub-shots > li, .cx-home .pb-card { animation: hm-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+  @keyframes hm-rise { from { opacity: 0; transform: translateY(56px) scale(0.95); } }
+  .hub-trophies .sp-list > li:nth-child(4n + 2) { animation-range: entry 8% entry 98%; } .hub-trophies .sp-list > li:nth-child(4n + 3) { animation-range: entry 16% entry 106%; } .hub-trophies .sp-list > li:nth-child(4n) { animation-range: entry 24% entry 114%; }
+}
+.sp-list > li { transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); } .sp-list > li .trophy { transition: transform 520ms cubic-bezier(0.3, 1.45, 0.5, 1); } .sp-list > li:hover .trophy { transform: rotateY(180deg) scale(1.12); }
+
+/* ---------- Behind it all ---------- */
+.zf-mark, .bg-scene { transition: translate 900ms cubic-bezier(0.16, 1, 0.3, 1), opacity 900ms var(--ease), transform 1400ms var(--ease-out-expo); }
+.bg-scene { inset: -14px; }
+
+/* While the page changes underneath, the entrance is the transition: the stage only needs to appear. */
+html[data-vt]:has(.cx-home[data-enter])::view-transition-new(zuno-stage) { animation: vt-morph-in 160ms linear both; }
+
+@media (max-width: 760px) { @keyframes hm-deal { from { opacity: 0; transform: translate3d(60vw, 0, 0) scale(0.7); } } }
+/* A machine that cannot keep up gets the entrance and the steps, but nothing that runs forever. */
+html[data-motion-auto="still"] :is(.cx-tile.is-on::after, .cx-tile.is-on .tile-render, .cx-tile-art::after, .hub-btn.is-main::after, .hub-how .cx-card-head > svg), html[data-motion="calm"] :is(.cx-tile.is-on .tile-render, .hub-how .cx-card-head > svg) { animation: none; }
+html[data-motion-auto="still"] .cx-tile.is-on::after { animation: none; } html[data-motion-auto="still"] .cx-tile-art::after, html[data-motion-auto="still"] .hub-btn.is-main::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .cx *, .cx *::before, .cx *::after, .bg-scene { animation: none !important; } .cx-card, .cx-card:is(:hover, :focus-visible) { transform: none; } }
+html:is([data-motion="reduced"], [data-motion="off"]) :is(.cx *, .bg-scene), html:is([data-motion="reduced"], [data-motion="off"]) .cx *::before, html:is([data-motion="reduced"], [data-motion="off"]) .cx *::after { animation: none !important; } html:is([data-motion="reduced"], [data-motion="off"]) .cx-card { transform: none; }
+
+/* Touch has no hover: a tapped card stays in its place instead of sticking in the air. */
+.cx-cards { padding-block: 12px; } @media (hover: none) { .cx-card:is(:hover, :focus-visible, :has(:focus-visible)) { transform: none; } .cx-card:hover::before { opacity: 0; } }
+/* LIAR's three statements keep clear of the words. */
+.bg-scene .art-statements { scale: 0.8; transform-origin: 100% 40%; }
+
+/* A game's files, on its own page. */
+.hub-wait { height: 60vh; } .hub-files { padding-bottom: 0; } .hub-files h2 small { margin-left: 10px; font-size: 0.6em; color: var(--text-2); }
+.hub-files ul { display: grid; gap: 12px; margin: 28px 0 0; padding: 0; list-style: none; } .hub-files li { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 14px 18px 14px 14px; border-radius: 14px; background: var(--cx-card); transition: transform 260ms var(--glide); } .hub-files li:hover { transform: translateX(8px); }
+.hub-files li > span:not(.hub-file-icon) { display: grid; flex: 1 1 180px; min-width: 0; gap: 2px; } .hub-files strong { font-weight: 600; overflow-wrap: anywhere; } .hub-files small { color: var(--text-2); } .hub-files img, .hub-file-icon { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; } .hub-file-icon { display: grid; place-items: center; background: color-mix(in oklab, var(--game) 26%, var(--cx-card)); } .hub-files .hub-btn { height: 44px; min-width: 110px; }

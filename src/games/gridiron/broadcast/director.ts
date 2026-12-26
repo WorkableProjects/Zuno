@@ -207,7 +207,7 @@ export function unitIntro(s: Show, side: 0 | 1, rows: UnitRow[], at: Seen): NewI
   const t = s.teams[side];
   const need = at.score[side] - at.score[side === 0 ? 1 : 0];
   const note = `${t.offScheme}, starting at ${spotText(s.teams, side, at.ballOn)}${at.quarter >= 3 && need < 0 ? `, down ${-need}` : ""}`;
-  return item({ kind: "unit", lane: "unit", side, title: `${t.city} offense`, note, rows, say: `The ${t.name} offense. ${rows[0]?.name ?? ""} at quarterback.` }, 5200);
+  return item({ kind: "unit", lane: "unit", side, title: `${t.city} offense`, note, rows, say: `The ${t.name} offense. ${rows[0]?.name ?? ""} at quarterback.` }, 6800);
 }
 
 /**
@@ -247,7 +247,7 @@ export function walkOn(s: Show, v: View, side: 0 | 1, at: Seen, league: LeagueSc
   for (let i = 0; i < topics.length && !card; i++) { const x = topics[(turn + i) % topics.length](); if (x && x.topic !== before) card = x; }
   // Nothing has happened yet that is worth a number: who they are this season.
   card ??= { topic: "season", title: `${t.city} ${t.name}`, note: start, facts: [f(s.records[side], `${t.abbr} this season`), f(s.records[foe], `${them.abbr} this season`)] };
-  return item({ kind: "walkon", lane: "unit", side, ...card, say: `${card.title}. ${card.facts.map((x) => `${x.label}: ${x.value}`).join(". ")}.` }, 5600);
+  return item({ kind: "walkon", lane: "unit", side, ...card, say: `${card.title}. ${card.facts.map((x) => `${x.label}: ${x.value}`).join(". ")}.` }, 6800);
 }
 
 function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {
@@ -424,10 +424,10 @@ export function temperOf(r: PlayRecord, v: View, film: PlayScript | null, t: Tem
   if (r.spec.special || key - t.last < 9) return null;
   const o = r.spec.outcome, pen = o.penalty, edge = close ? 1.6 : 1;
   const hit = film?.events.some((e) => e.kind === "move" && (e.move === "bighit" || e.move === "pancakeblock") && e.clean) ?? false;
-  if (t.fights < 2 && roll < ((pen && HOT.test(pen.name) ? 0.5 : hit ? 0.05 : 0.004) * edge)) {
-    const men = [...r.spec.offPlayers, ...r.spec.defPlayers], who = pen?.by !== undefined ? men.findIndex((m) => m.id === pen.by) : 1 + Math.floor(second * 5), man = men[Math.max(0, who)];
-    const scene: SceneCue = { key, kind: "scuffle", who: Math.max(0, who) }, side: 0 | 1 = who < 11 ? r.poss : r.poss ? 0 : 1;
-    const words = ["They have to be pulled apart.", "Both sides come running.", "The officials step in between them.", "That one kept going after the whistle."][Math.floor(second * 4)];
+  if (t.fights < 2 && roll < ((pen && HOT.test(pen.name) ? 0.5 : hit ? 0.09 : 0.006) * edge)) {
+    const men = [...r.spec.offPlayers, ...r.spec.defPlayers], who = pen?.by !== undefined ? men.findIndex((m) => m.id === pen.by) : 1 + Math.floor(second * 5), man = men[Math.max(0, who)], pile = Math.floor(second * 100) % 2 === 0;
+    const scene: SceneCue = { key, kind: "scuffle", who: Math.max(0, who), ...(pile ? { pile } : {}) }, side: 0 | 1 = who < 11 ? r.poss : r.poss ? 0 : 1;
+    const words = pile ? "It goes to the ground, everybody jumps on, and the officials have to dig them out." : ["They have to be pulled apart.", "Both sides come running.", "The officials step in between them.", "That one kept going after the whistle."][Math.floor(second * 4)];
     return item({ kind: "moment", lane: "moment", scene, side, title: "Tempers flare", who: v.teams[side].name, words, say: `${man.name} is in the middle of it. ${words}` }, Math.round(sceneLength(scene) * 1000));
   }
   const mad: 0 | 1 = pen ? (pen.on === "off" ? r.poss : r.poss ? 0 : 1) : r.poss, gave = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
@@ -599,7 +599,7 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
   const track = o.kind === "penalty" || rec.spec.special ? null : a.track?.(rec) ?? null;
   const rare = track && rec.n - memory.replayed > 3 ? rarePlay(track) : null;
   // A hit like that is one they always show again.
-  const crush = o.kind !== "penalty" && !rec.spec.special && rec.n - memory.replayed > 2 ? a.script(rec).impacts?.find((x) => x.power >= CRUSHING && (x.kind === "hit" || x.kind === "truck")) : undefined;
+  const crush = o.kind !== "penalty" && !rec.spec.special && rec.n - memory.replayed > 2 ? a.script(rec).impacts?.find((x) => x.power >= CRUSHING && ["hit", "truck", "decleat", "jar", "blind"].includes(x.kind)) : undefined;
   if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null || crush) && memory.replays < 9)) {
     memory.replays++;
     memory.replayed = rec.n;

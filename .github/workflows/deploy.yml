@@ -3,6 +3,11 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    # Docs alone need no run. The NFL reference pictures do count. The order matters: a later line wins over an earlier one.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "docs/gridiron/v9 NFL/**"
   workflow_dispatch:
 
 permissions:

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CUSTOM_EMBLEMS, EMBLEMS } from "../src/components/console/trophyEmblems";
+import { cleanCustom, onCustom, receiveCustom } from "../src/lib/customTrophies";
 import { ACHIEVEMENTS } from "../src/lib/achievements";
 import { addPlay, cleanStats, lastPlayed, playedAgo, playedFor } from "../src/lib/playStats";
 import { closestNext, trophyCase } from "../src/lib/trophies";
@@ -86,5 +88,32 @@ describe("control center", () => {
     expect(p.axes).toEqual([0, 0]);
     expect(p.buttons[0].pressed).toBe(false);
     expect(p.id).toBe("x");
+  });
+});
+
+describe("Trophy pictures", () => {
+  it("gives every trophy an emblem no other trophy has", () => {
+    expect(ACHIEVEMENTS.filter((a) => !EMBLEMS[a.id]).map((a) => a.id)).toEqual([]);
+    expect(Object.keys(EMBLEMS).length).toBe(ACHIEVEMENTS.length);
+    expect(new Set(Object.values(EMBLEMS)).size).toBe(ACHIEVEMENTS.length);
+    const own = Object.values(CUSTOM_EMBLEMS);
+    expect(new Set([...own, ...Object.values(EMBLEMS)]).size).toBe(own.length + ACHIEVEMENTS.length);
+  });
+});
+
+describe("Trophies the admin makes", () => {
+  const t = (tier: string, when = "now") => ({ label: "Night owl", text: "x", tier, emblem: "skull", when });
+  it("keeps only well-formed ones", () => {
+    expect(cleanCustom({ "c-a": t("secret"), "c-b": t("wood"), nope: t("gold"), "c-c": null, "c-d": { ...t("gold"), label: "" } }).map((x) => x.id)).toEqual(["c-a"]);
+  });
+  it("pops one meant for now at once, one meant for a login only then, and each only once", () => {
+    const seen: string[] = [], off = onCustom((x) => seen.push(x.id));
+    const all = { "c-now": t("secret"), "c-later": t("gold", "login") };
+    receiveCustom(all, false);
+    expect(seen).toEqual(["c-now"]);
+    receiveCustom(all, true);
+    receiveCustom(all, true);
+    expect(seen).toEqual(["c-now", "c-later"]);
+    off();
   });
 });

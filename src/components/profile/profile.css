@@ -79,3 +79,8 @@
 .ad-state.is-yes { color: var(--positive, #5cc98a); }
 .ad-opts { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; color: var(--text-2); font-size: 14px; }
 @media (max-width: 900px) { .ad-layout { grid-template-columns: 1fr; } .ad-users { max-height: 40vh; } }
+
+/* Giving trophies (admin). */
+.ad-give { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; } .ad-give > * { flex: 1 1 200px; } .ad-row .tart { width: 44px; }
+.ad-make { display: grid; gap: 12px; margin-bottom: 12px; } .ad-make-top { display: flex; gap: 16px; } .ad-make-top .tart { width: 100px; } .ad-make-top > div { display: grid; flex: 1; gap: 8px; min-width: 0; }
+.ad-metals { display: flex; flex-wrap: wrap; gap: 8px; } .ad-metals .segment { flex: 1 1 90px; border: 1px solid var(--border); border-radius: 10px; } .ad-emblems { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; } .ad-emblems .icon-btn { width: 100%; } .ad-emblems .is-on { background: var(--text); color: var(--bg); }

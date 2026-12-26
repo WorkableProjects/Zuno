@@ -83,6 +83,28 @@ describe.skipIf(!HOST)("database rules: profiles, cosmetics and admin", () => {
       await assertSucceeds(get(ref(alice(), "grants/alice")));
       await assertFails(get(ref(alice(), "grants/bob")));
     });
+    it("only the admin may give trophies, with a time to pop and nothing else", async () => {
+      await assertFails(set(ref(alice(), "grants/alice/trophies/first-game"), "now"));
+      await assertSucceeds(set(ref(admin(), "grants/alice/trophies/first-game"), "now"));
+      await assertSucceeds(set(ref(admin(), "grants/alice/trophies/up-universal-liquidation"), "login"));
+      await assertFails(set(ref(admin(), "grants/alice/trophies/first-game"), "later"));
+      await assertFails(set(ref(admin(), "grants/alice/trophies/first-game"), true));
+      await assertFails(set(ref(alice(), "grants/alice/trophies/first-game"), null));
+      await assertSucceeds(set(ref(admin(), "grants/alice/trophies"), null));
+    });
+    it("only the admin may make a trophy for a player, and only a well-formed one", async () => {
+      const t = { label: "Night owl", text: "Played past midnight.", tier: "secret", emblem: "skull", when: "login" };
+      await assertFails(set(ref(alice(), "grants/alice/custom/c-abc"), t));
+      await assertSucceeds(set(ref(admin(), "grants/alice/custom/c-abc"), t));
+      await assertSucceeds(get(ref(alice(), "grants/alice/custom")));
+      await assertFails(get(ref(bob(), "grants/alice/custom")));
+      await assertFails(set(ref(admin(), "grants/alice/custom/c-abd"), { ...t, tier: "wood" }));
+      await assertFails(set(ref(admin(), "grants/alice/custom/c-abd"), { ...t, extra: 1 }));
+      await assertFails(set(ref(admin(), "grants/alice/custom/c-abd"), { ...t, label: "x".repeat(41) }));
+      await assertFails(set(ref(alice(), "grants/alice/custom/c-abc"), null));
+      await assertSucceeds(set(ref(alice(), "profiles/alice/achievements/c-abc"), { count: 1, at: 5 }));
+      await assertSucceeds(set(ref(admin(), "grants/alice/custom"), null));
+    });
     it("the exclusive Zuno items can't be granted to anyone but the admin", async () => {
       await assertFails(set(ref(admin(), "grants/alice/decorations/zuno"), true));
       await assertFails(set(ref(admin(), "grants/alice/nameStyles/zuno"), true));
