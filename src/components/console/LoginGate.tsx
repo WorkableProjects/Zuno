@@ -39,16 +39,20 @@ function useOpening(show: boolean): { phase: "wait" | "play" | "out" | null; spe
   // Not in a tab in the background, and not in the busy frames in which the app itself is starting.
   useEffect(() => {
     if (phase !== "wait") return;
-    let raf = 0;
+    let raf = 0, late = 0;
     const go = () => {
       if (document.visibilityState !== "visible") return;
       cancelAnimationFrame(raf);
+      window.clearTimeout(late);
+      // A browser too busy to draw two frames still gets to the profiles.
+      late = window.setTimeout(() => setPhase("play"), 500);
       raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setPhase("play"))));
     };
     go();
     document.addEventListener("visibilitychange", go);
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(late);
       document.removeEventListener("visibilitychange", go);
     };
   }, [phase]);

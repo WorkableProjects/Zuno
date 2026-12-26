@@ -153,8 +153,17 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       gl.uniform1f(U.X, slide);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
+    // A machine that cannot keep up gets a coarser picture, which on something this soft hardly shows, and in the end a still one.
+    // It must never hold up the page: some browsers draw nothing else until this is done.
+    let fit = 1, slow = 0, tired = false;
+    const pace = (dt: number) => {
+      slow = dt > 0.09 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow < 3) return;
+      slow = 0;
+      if (fit > 0.2) { fit /= 2; size(); } else tired = true;
+    };
     const size = () => {
-      const k = Math.min(1, 1100 / Math.max(1, el.clientWidth));
+      const k = Math.min(1, 1100 / Math.max(1, el.clientWidth)) * fit;
       el.width = Math.max(1, Math.round(el.clientWidth * k));
       el.height = Math.max(1, Math.round(el.clientHeight * k));
       gl.viewport(0, 0, el.width, el.height);
@@ -163,7 +172,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     };
     const html = document.documentElement;
     // The opening is three seconds long and the first thing anybody sees: it plays on slow machines too.
-    const still = () => isReducedMotion() || html.dataset.motion === "off" || (html.dataset.motionAuto === "still" && !html.dataset.opening && since > 5);
+    const still = () => tired || isReducedMotion() || html.dataset.motion === "off" || (html.dataset.motionAuto === "still" && !html.dataset.opening && since > 5);
     const loop = (t: number) => {
       raf = 0;
       if (still()) {
@@ -176,6 +185,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       if (document.hidden || "vt" in html.dataset || "launching" in html.dataset) { last = t; return; }
       const dt = (t - last) / 1000;
       if (dt < 1 / FPS - 0.004) return;
+      if (last) pace(dt);
       last = t;
       clock += Math.min(0.1, dt);
       const opening = html.dataset.opening;
@@ -184,7 +194,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       clock += energy * d * 2.5;
       energy *= Math.exp(-d * 1.7);
       // A skipped opening runs out quickly; it never jumps.
-      since = opening && since >= 99 ? 0 : opening === "0" ? 0 : since + Math.min(0.1, dt) * (opening ? Number(opening) : 3);
+      since = opening && since >= 99 ? 0 : opening === "0" ? 0 : since + Math.min(0.5, dt) * (opening ? Number(opening) : 3);
       g += (target.current - g) * (1 - Math.exp(-Math.min(0.1, dt) * (html.dataset.opening ? 40 : 3.2)));
       draw();
     };
