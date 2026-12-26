@@ -201,6 +201,24 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     const go = () => { if (!raf) raf = requestAnimationFrame(loop); };
     redraw.current = go;
     paint();
+    // One small picture first, waited for, to see what this machine can do. A full one asked of a slow one can lock up the whole browser
+    // before a single frame has come back to be timed.
+    const trial = () => {
+      el.width = 160;
+      el.height = 90;
+      gl.viewport(0, 0, 160, 90);
+      gl.uniform2f(U.R, 160, 90);
+      const px = new Uint8Array(4), once = () => { draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+      once(); // the first one also builds the program
+      const from = performance.now();
+      once();
+      once();
+      return (performance.now() - from) / 2;
+    };
+    const cost = trial();
+    // The full picture is some fifty times as big.
+    fit = cost < 1.5 ? 1 : cost < 4 ? 0.5 : 0.25;
+    tired = cost > 14;
     size();
     go();
     const ro = new ResizeObserver(size);
