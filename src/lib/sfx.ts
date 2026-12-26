@@ -58,7 +58,8 @@ export type Sfx =
   | "themeOcean"
   | "themeZunoSpecial"
   | "themeAnthropical"
-  | "achievement"
+  | "trophy"
+  | "platinum"
   | "equip"
   | "unequip";
 
@@ -686,12 +687,24 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     wood(c, 780, 0.08, 0.12, 0.2);
     nz(c, 0.05, 0.3, 4000, 2500, 0.05, 1, "bandpass", 0.05);
   },
-  achievement: (c) => {
-    // Unlock fanfare: a bright rising run that lands on a sparkling major chord.
-    [D5, E5, Fs5, A5].forEach((f, i) => mallet(c, f, i * 0.07, 0.3, 0.18));
-    [D4, Fs4, A4, D5].forEach((f) => horn(c, f, 0.3, 0.6, 0.06, { index: 2 }));
-    [D6, A6].forEach((f, i) => glass(c, f, 0.32 + i * 0.05, 0.9, 0.12, 2));
-    sub(c, 140, 50, 0.3, 0.35, 0.3);
+  /** A trophy: a struck cup, small and bright, with the fifth ringing after it. */
+  trophy: (c) => {
+    nz(c, 0, 0.12, 900, 4200, 0.05, 0.7, "bandpass", 0.08);
+    felt(c, 0.1, 0.32, 150);
+    [[A5, 0.1, 0.9], [D6, 0.19, 1.1], [Fs6, 0.28, 1.4]].forEach(([f, at, len]) => touch(c, f, at, len, 0.22, 0.2));
+    glass(c, A6, 0.29, 1.2, 0.05, 1.6);
+    [D4, A4].forEach((f) => pad(c, f, 0.1, 1.5, 0.06, 0.06));
+  },
+  /** The platinum: a long rise, a held breath, and the whole chord of the welcome, an octave wider. */
+  platinum: (c) => {
+    nz(c, 0, 0.95, 200, 6500, 0.13, 0.7, "bandpass", 0.85);
+    fm(c, D3, 0, 0.95, { ratio: 2, index: 0.5, peak: 0.1, glide: 4, attack: 0.85, idx: 1 });
+    [D5, E5, Fs5, A5, B5].forEach((f, i) => touch(c, f, 0.2 + i * 0.13, 0.2, 0.1 + i * 0.02, 0));
+    const land = 1.02;
+    sub(c, 120, 36.7, land, 1.3, 0.55);
+    [D3 / 2, D3, A3, D4, Fs4, E5].forEach((f, i) => pad(c, f, land - 0.03 + i * 0.015, 3, 0.085, 0.05));
+    [D5, A5, D6, Fs6, A6].forEach((f, i) => touch(c, f, land + i * 0.085, 1.8, 0.2 - i * 0.022, 0.15));
+    nz(c, land, 1.6, 7000, 10500, 0.03, 0.6, "bandpass", 0.05);
   },
   equip: (c) => {
     // A snap-on click with a little shine.
@@ -731,7 +744,7 @@ const TRIM: Partial<Record<Sfx, number>> = {
   hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1, applause: 4, boing: 1.5,
   launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
-  themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
+  trophy: 1.1, platinum: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;
 
@@ -821,7 +834,7 @@ export function unlockSfx(): boolean {
  * sounds and an explicit call always wins. A registered game set answers first;
  * `el` tells it which control was used.
  */
-export function playSfx(name: Sfx, opts: { auto?: boolean; el?: Element } = {}): void {
+export function playSfx(name: Sfx, opts: { auto?: boolean; el?: Element; /** Zuno itself is speaking: a game's own sound set is not asked. */ system?: boolean } = {}): void {
   if (!sfxOn || isMuted() || getVolume() <= 0) return;
   const now = performance.now();
   if (now - (last.get(name) ?? 0) < (name === "hover" ? 45 : 60)) return;
@@ -829,7 +842,7 @@ export function playSfx(name: Sfx, opts: { auto?: boolean; el?: Element } = {}):
   last.set(name, now);
   lastAny = now;
   try {
-    if (activeSfxSet()?.play(name, opts.el)) return;
+    if (!opts.system && activeSfxSet()?.play(name, opts.el)) return;
   } catch {
     return; // A broken set stays silent rather than falling back to Zuno's voice.
   }

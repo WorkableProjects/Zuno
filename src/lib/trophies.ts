@@ -1,11 +1,7 @@
-import { ACHIEVEMENTS, type AchievementDef, type ProgressMap, type Rarity } from "./achievements";
+import { ACHIEVEMENTS, TIERS, type AchievementDef, type ProgressMap, type Tier } from "./achievements";
 
-/** Achievements shown as trophies: one tier per rarity, and a level that grows with what they are worth. */
-export type Tier = "platinum" | "gold" | "silver" | "bronze";
-export const TIERS: readonly Tier[] = ["platinum", "gold", "silver", "bronze"];
-export const TIER_LABEL: Record<Tier, string> = { platinum: "Platinum", gold: "Gold", silver: "Silver", bronze: "Bronze" };
-const TIER: Record<Rarity, Tier> = { legendary: "platinum", epic: "gold", rare: "silver", common: "bronze" };
-export const tierOf = (r: Rarity): Tier => TIER[r];
+/** The trophy shelf in numbers: how many of each metal, and a level that grows with what they are worth. */
+export { TIERS, TIER_LABEL, type Tier } from "./achievements";
 
 const POINTS: Record<Tier, number> = { platinum: 300, gold: 90, silver: 30, bronze: 15 };
 /** The points each level asks for: 40, then 15 more each time. */
@@ -27,9 +23,8 @@ export function trophyCase(progress: ProgressMap, gameType?: string): TrophyCase
   const counts: Record<Tier, number> = { platinum: 0, gold: 0, silver: 0, bronze: 0 };
   let points = 0;
   for (const a of earned) {
-    const t = tierOf(a.rarity);
-    counts[t]++;
-    points += POINTS[t];
+    counts[a.tier]++;
+    points += POINTS[a.tier];
   }
   let level = 1;
   while (points >= need(level)) points -= need(level++);
@@ -38,8 +33,11 @@ export function trophyCase(progress: ProgressMap, gameType?: string): TrophyCase
 
 /** The ones nearest to being earned. */
 export function closestNext(progress: ProgressMap, n: number): Array<{ def: AchievementDef; count: number }> {
-  return ACHIEVEMENTS.filter((a) => !progress[a.id]?.at)
+  return ACHIEVEMENTS.filter((a) => !progress[a.id]?.at && a.tier !== "platinum")
     .map((def) => ({ def, count: Math.min(def.goal, progress[def.id]?.count ?? 0) }))
     .sort((x, y) => y.count / y.def.goal - x.count / x.def.goal)
     .slice(0, n);
 }
+
+/** A game's list the way a shelf shows it: platinum on top, then by metal. */
+export const trophyList = (gameType: string) => ACHIEVEMENTS.filter((a) => a.gameType === gameType).sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));

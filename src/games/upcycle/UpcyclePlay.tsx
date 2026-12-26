@@ -7,13 +7,13 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { ArrowLeft, Award, Download, Gem, Keyboard, Orbit, Settings as SettingsIcon, Trash2, Upload, Wrench, X } from "lucide-react";
 import type { UpcycleFile } from "../../game-files/schema/upcycle";
 import { duckMusic, holdMusic, releaseMusic } from "../../lib/audio";
-import { reportEvent } from "../../lib/achievements";
+import { reportEvent, syncTrophies } from "../../lib/achievements";
 import { gameFontStyle } from "../gameFont";
 import { ACTS, CONSTELLATION, FLOORS, INDUSTRY_BY_ID, QTE_BY_FLOOR, LEGACY_MAX_RANK, LEGACY_TOOLS, SMUGGLED_TOOLS, TOOLS, industriesOfAct, legacyRankCost, type IndustryDef } from "./upData";
 import type { BuyMode, UpCommand, UpEvent } from "./upCommands";
 import { TIME_SCALES, formatMoney, formatNumber, formatSpoken, speedPenalty, totalIncome } from "./upEconomy";
 import { applyOffline, compressionOpen, finaleReady, newSave, step, type OfflineReport } from "./upEngine";
-import { ACHIEVEMENTS, TIERS, TIER_LABEL, checkAchievements, loadAchievements, saveAchievements } from "./upAchievements";
+import { ACHIEVEMENTS, TIER_LABEL, checkAchievements, loadAchievements, saveAchievements, zunoTrophyId } from "./upAchievements";
 import { AchievementsPanel } from "./AchievementsPanel";
 import { COSMETICS, isUnlocked, loadCosmetics, requirementText, resolveCosmetics, saveCosmetics, type CosmeticChoice, type CosmeticSlot } from "./upCosmetics";
 import { UnlockBurst } from "./UnlockBurst";
@@ -307,7 +307,12 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
     toastTimer.current = window.setTimeout(() => setToast(""), 3200);
   }, []);
 
-  useEffect(() => setAchievements(loadAchievements()), []);
+  useEffect(() => {
+    const have = loadAchievements();
+    setAchievements(have);
+    // Earned before Zuno kept UPCYCLE's trophies: they join the shelf without a parade.
+    syncTrophies(Object.keys(have).map(zunoTrophyId));
+  }, []);
   // Achievements are global per browser (§14): checked once a second against the live save.
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -315,12 +320,9 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         const r = checkAchievements(saveRef.current, have, Date.now());
         if (!r.fresh.length) return have;
         saveAchievements(r.have);
-        // Zuno profile achievements (src/lib/achievements.ts) count UPCYCLE trophies and the Platinum.
-        for (const a of r.fresh) reportEvent("upcycle", a.tier === "platinum" ? "platinum" : "trophy");
-        const top = [...r.fresh].sort((x, y) => TIERS.indexOf(y.tier) - TIERS.indexOf(x.tier))[0];
-        flash(`${TIER_LABEL[top.tier]} trophy: ${top.name}${r.fresh.length > 1 ? ` (+${r.fresh.length - 1} more)` : ""}`);
+        // Zuno keeps the shelf and shows the notice, with its own sound (lib/achievements.ts).
+        for (const a of r.fresh) reportEvent("upcycle", zunoTrophyId(a.id));
         setAnnounce(`Trophy unlocked: ${r.fresh.map((a) => `${TIER_LABEL[a.tier]}, ${a.name}`).join("; ")}.`);
-        upSfx(top.tier === "normal" ? "chime" : "stamp");
         return r.have;
       });
     }, 1000);
@@ -363,11 +365,9 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
             setAnnounce(`Act ${n}, ${ACTS[n - 1].name}, is open.`);
           } else if (e.id.startsWith("act_cleared_")) {
             const n = Number(e.id.slice(12));
-            reportEvent("upcycle", "actCleared");
             flash(`Act ${roman(n)} cleared. Its floors now pay the ledger dividend.`);
           } else if (e.id === "universal_liquidation") {
             setAnnounce("Universal Liquidation complete.");
-            reportEvent("upcycle", "finale");
             setFinale(true);
             duckMusic(4200, 0.15);
           } else if (e.id.startsWith("compressed_")) setAnnounce(`Act ${e.id.slice(11)} compressed into the singularity.`);
@@ -422,7 +422,6 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
       if (due > 0) dirty.current.passive = true;
       handleEvents(r.events, cmds.some((c) => c.type !== "manualAction"));
       if (r.save.currentAct !== before.currentAct) setWash((w) => w + 1);
-      if (r.save.stats.liquidations > before.stats.liquidations) reportEvent("upcycle", "liquidated");
       if (r.save.unlockedActs >= 7 && Math.floor(r.save.tick / 10) !== Math.floor(before.tick / 10)) {
         indexHistory.current.push(r.save.market.index);
         if (indexHistory.current.length > 120) indexHistory.current.shift();
@@ -703,7 +702,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
             <Gem size={14} strokeWidth={1.75} /> <span className="up-num">{formatNumber(s.equity)}</span>
           </button>
         )}
-        <button type="button" className="btn btn-quiet up-icon" onClick={() => openOverlay("achievements")} aria-label={`Achievements, ${Object.keys(achievements).length} of ${ACHIEVEMENTS.length}`}>
+        <button type="button" className="btn btn-quiet up-icon" onClick={() => openOverlay("achievements")} aria-label={`Trophies, ${Object.keys(achievements).length} of ${ACHIEVEMENTS.length}`}>
           <Award size={16} strokeWidth={1.75} />
         </button>
         <div className="up-speed" role="group" aria-label="Time speed. Faster time pays less on every profit.">

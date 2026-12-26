@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BadgeCheck, CalendarDays, Copy, Fingerprint, Lock, Mail, ShieldCheck, Trophy } from "lucide-react";
 import { UserAvatar } from "../avatar/AvatarView";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { AuthForm, IdentityEditor } from "./AccountForms";
-import { ACHIEVEMENTS, RARITY_LABEL, getProgress, subscribeProgress, type AchievementDef, type ProgressMap } from "../../lib/achievements";
+import { listEngines } from "../../games/registry";
+import { ACHIEVEMENTS, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
+import { trophyList } from "../../lib/trophies";
+import { TrophyList } from "../console/TrophyList";
 import { DECORATIONS, NAME_STYLES, canEquip, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { equip, fetchPublicProfile, profilesAvailable, useProfile, type Profile, type PublicProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
@@ -12,7 +15,7 @@ import "./profile.css";
 
 const fmtDate = (t: number | null) => (t ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "Unknown");
 
-/** The Profile page: your identity, cosmetics and achievements, or another player's public profile (#/profile/<uid>). */
+/** The Profile page: your identity, cosmetics and trophies, or another player's public profile (#/profile/<uid>). */
 export function ProfilePage({ viewUid, onOpenProfile }: { viewUid: string | null; onOpenProfile: (uid: string | null) => void }) {
   const profile = useProfile();
   if (!profilesAvailable())
@@ -71,7 +74,7 @@ function OwnProfile({ profile }: { profile: Profile }) {
               </span>
             )}
             <span className="pf-badge">
-              <Trophy size={14} /> {ACHIEVEMENTS.filter((a) => progress[a.id]?.at).length} / {ACHIEVEMENTS.length} achievements
+              <Trophy size={14} /> {ACHIEVEMENTS.filter((a) => progress[a.id]?.at).length} / {ACHIEVEMENTS.length} trophies
             </span>
           </p>
         </div>
@@ -129,7 +132,7 @@ function OwnProfile({ profile }: { profile: Profile }) {
       </div>
 
       <Cosmetics profile={profile} progress={progress} />
-      <Achievements progress={progress} />
+      <Trophies progress={progress} />
     </main>
   );
 }
@@ -200,80 +203,29 @@ function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
   );
 }
 
-type AchFilter = "all" | "unlocked" | "locked";
-const GAME_NAMES: Record<string, string> = {
-  gridiron: "Gridiron",
-  tidewater: "Tidewater",
-  jeopardy: "Jeopardy",
-  headbands: "Headbands",
-  liar: "Liar",
-  rpg: "RPG",
-  blackjack: "Blackjack",
-  drawit: "Draw It",
-  feud: "Feud",
-};
+type Filter = "all" | "earned" | "left";
 
-function Achievements({ progress }: { progress: ProgressMap }) {
-  const [filter, setFilter] = useState<AchFilter>("all");
-  const groups = useMemo(() => {
-    const out = new Map<string, AchievementDef[]>([["", []]]);
-    for (const a of ACHIEVEMENTS) {
-      const k = a.gameType ?? "";
-      if (!out.has(k)) out.set(k, []);
-      out.get(k)!.push(a);
-    }
-    return [...out.entries()]
-      .map(([k, defs]) => ({ key: k, title: k ? (GAME_NAMES[k] ?? k) : "General", defs: defs.filter((a) => (filter === "all" ? true : filter === "unlocked" ? !!progress[a.id]?.at : !progress[a.id]?.at)) }))
-      .filter((g) => g.defs.length > 0);
-  }, [filter, progress]);
+/** Every trophy, game by game, platinum first. */
+function Trophies({ progress }: { progress: ProgressMap }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const groups = [{ key: "", title: "Zuno", defs: ACHIEVEMENTS.filter((a) => !a.gameType) }, ...listEngines().map((e) => ({ key: e.gameType, title: e.title, defs: trophyList(e.gameType) }))]
+    .map((g) => ({ ...g, own: g.defs.filter((a) => progress[a.id]?.at).length, total: g.defs.length, defs: g.defs.filter((a) => filter === "all" || !!progress[a.id]?.at === (filter === "earned")) }))
+    .filter((g) => g.defs.length > 0);
   return (
     <section className="st-card pf-section" aria-labelledby="pf-ach-h">
       <div className="pf-ach-head">
-        <h2 id="pf-ach-h" className="st-card-title">
-          Achievements
-        </h2>
-        <div className="pf-ach-filter" role="group" aria-label="Filter achievements">
-          {(["all", "unlocked", "locked"] as const).map((f) => (
-            <button key={f} type="button" className="pf-ach-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-              {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : "Locked"}
-            </button>
+        <h2 id="pf-ach-h" className="st-card-title">Trophies</h2>
+        <div className="pf-ach-filter" role="group" aria-label="Filter trophies">
+          {([["all", "All"], ["earned", "Earned"], ["left", "Still to earn"]] as const).map(([f, label]) => (
+            <button key={f} type="button" className="pf-ach-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label}</button>
           ))}
         </div>
       </div>
       {groups.length === 0 && <p className="field-hint">Nothing here yet.</p>}
       {groups.map((g) => (
-        <div key={g.key || "general"} className="pf-ach-group">
-          <h3 className="pf-ach-group-title">{g.title}</h3>
-          <ul className="pf-achs">
-            {g.defs.map((a) => {
-              const p = progress[a.id];
-              const count = Math.min(a.goal, p?.count ?? 0);
-              const done = !!p?.at;
-              return (
-                <li key={a.id} className={`pf-ach${done ? " is-done" : ""}`}>
-                  <span className="pf-ach-icon" aria-hidden="true">
-                    {done ? <Trophy size={18} /> : <Lock size={16} />}
-                  </span>
-                  <span className="pf-ach-text">
-                    <span className="pf-ach-title">
-                      <strong>{a.label}</strong>
-                      <span className={`ach-rarity is-${a.rarity}`}>{RARITY_LABEL[a.rarity]}</span>
-                    </span>
-                    <small>{a.description}</small>
-                    {done && <small className="pf-ach-date">Unlocked {fmtDate(p!.at!)}</small>}
-                  </span>
-                  <span className="pf-ach-meter">
-                    <span className="pf-bar" role="progressbar" aria-valuemin={0} aria-valuemax={a.goal} aria-valuenow={count} aria-valuetext={`${count} of ${a.goal}`} aria-label={`${a.label} progress`}>
-                      <span style={{ width: `${(count / a.goal) * 100}%` }} />
-                    </span>
-                    <small>
-                      {count}/{a.goal}
-                    </small>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+        <div key={`${g.key}:${filter}`} className="pf-ach-group">
+          <h3 className="pf-ach-group-title">{g.title} <small>{g.own} of {g.total}</small></h3>
+          <TrophyList defs={g.defs} progress={progress} />
         </div>
       ))}
     </section>
@@ -332,7 +284,7 @@ function PublicView({ uid, signedIn, onBack }: { uid: string; signedIn: boolean;
           Your profile
         </button>
       </header>
-      <Achievements progress={p.achievements} />
+      <Trophies progress={p.achievements} />
     </main>
   );
 }

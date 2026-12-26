@@ -33,7 +33,7 @@ import { installRipples } from "../lib/ripple";
 import { SettingsPage } from "../components/settings/SettingsPanel";
 import { ProfilePage } from "../components/profile/ProfilePage";
 import { AdminPage } from "../components/admin/AdminPage";
-import { AchievementToasts } from "../components/profile/AchievementToasts";
+import { TrophyNotice } from "../components/console/TrophyNotice";
 import { track } from "../lib/achievements";
 import { startPlaying } from "../lib/playStats";
 import { askToQuit } from "../lib/systemMenu";
@@ -167,7 +167,7 @@ function writeHash(section: Section, viewUid: string | null) {
   history.replaceState(null, "", window.location.pathname + window.location.search + next);
 }
 
-/** Which game a screen is playing, for achievements. */
+/** Which game a screen is playing, for trophies. */
 function playingNow(screen: Screen): { gameType: string; online: boolean } | null {
   switch (screen.name) {
     case "play":
@@ -395,7 +395,7 @@ export function App() {
     playSfx("navigate");
   }, [screenName, stack.length]);
 
-  // Gameplay events for achievements (non-blocking; see lib/achievements.ts).
+  // Gameplay events for trophies (non-blocking; see lib/achievements.ts).
   useEffect(() => {
     const s = stack[stack.length - 1];
     const playing = playingNow(s);
@@ -562,7 +562,7 @@ export function App() {
           ) : section === "media" ? (
             <MediaPage />
           ) : section === "stats" ? (
-            <StatsPage onBack={() => goSection("home")} onProfile={() => openProfile(null)} />
+            <StatsPage onBack={() => goSection("home")} onProfile={() => openProfile(null)} onGame={(g) => { select(`engine:${g}`); goSection("home"); }} />
           ) : section === "library" ? (
             <LibraryPage
               items={items}
@@ -775,7 +775,7 @@ export function App() {
         onProfile={() => openProfile(null)}
         onSwitchUser={() => { setGate("up"); select(WELCOME_ID); setSection("home"); }}
       />
-      <AchievementToasts />
+      <TrophyNotice hold={gate === "up"} />
       {gate && <LoginGate onLeave={() => setGate("leaving")} onEnter={() => setGate(null)} />}
       {tourOpen && device !== null && <Tour onClose={() => setTourOpen(false)} />}
       {device === null && <DevicePrompt onChoose={chooseDevice} />}

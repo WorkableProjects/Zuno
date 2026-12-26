@@ -1,3 +1,5 @@
+import { reportEvent, syncTrophies } from "../../lib/achievements";
+import { kwEarned } from "./kwTrophies";
 import { useSystemMenuOpen } from "../../lib/systemMenu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KithwardFile } from "../../game-files/schema/kithward";
@@ -73,9 +75,19 @@ export function KithwardPlay({ file, onExit }: Props) {
     };
   }, []);
 
+  // Trophies follow the save: what is new since the last look is reported, and what a loaded save already had joins quietly.
+  const [tick, setTick] = useState(0);
+  const looked = useRef<KwSave | null>(null);
+  useEffect(() => {
+    if (view.name !== "game" || !save) return;
+    const earned = kwEarned(save);
+    if (looked.current !== save) syncTrophies(earned);
+    else earned.forEach((id) => reportEvent("kithward", id));
+    looked.current = save;
+  }, [tick, view.name, save]);
+
   const [journal, setJournal] = useState(false);
   const inSystemMenu = useSystemMenuOpen();
-  const [, setTick] = useState(0);
   const timer = useRef<number | null>(null);
   const lastAuto = useRef(0);
   const busy = useRef(false);

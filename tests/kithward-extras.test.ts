@@ -102,3 +102,23 @@ describe("Kithward post-game boss and portraits", () => {
     expect(html).toContain("Elder Bryn");
   });
 });
+
+describe("Kithward trophies", () => {
+  it("have a condition for every trophy but the platinum, all false in a new save", async () => {
+    const { KW_TROPHIES, kwEarned } = await import("../src/games/kithward/kwTrophies");
+    const { GAME_ACHIEVEMENTS } = await import("../src/lib/achievements");
+    expect(Object.keys(KW_TROPHIES).sort()).toEqual(GAME_ACHIEVEMENTS.filter((a) => a.gameType === "kithward" && a.tier !== "platinum").map((a) => a.id).sort());
+    const save = { flags: [], fieldbook: {}, seals: 0 } as unknown as Parameters<typeof kwEarned>[0];
+    expect(kwEarned(save)).toEqual([]);
+    // The missable ones: a small circle at the first seal, and the hardest difficulty from the start.
+    save.seals = 1;
+    expect(kwEarned(save)).toEqual(["kw-seal-1", "kw-small-circle"]);
+    save.fieldbook = Object.fromEntries(["a", "b", "c", "d"].map((k) => [k, { seen: true, befriended: true, lamplit: false }]));
+    expect(kwEarned(save)).toEqual(["kw-seal-1"]);
+    save.difficulty = "wardened";
+    expect(kwEarned(save)).toEqual(["kw-seal-1", "kw-wardened"]);
+    save.difficulty = "standard";
+    save.seals = 3;
+    expect(kwEarned(save)).toEqual(["kw-seal-1", "kw-seal-3"]);
+  });
+});

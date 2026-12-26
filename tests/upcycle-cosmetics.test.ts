@@ -14,9 +14,14 @@ describe("UPCYCLE cosmetics", () => {
   it("unlocks by tier, counting higher tiers too", () => {
     const gold = COSMETICS.find((c) => c.id === "frame_gilded")!;
     expect(isUnlocked(gold, {})).toBe(false);
-    expect(isUnlocked(gold, haveTier(["emerald"], 1))).toBe(true);
-    expect(earnedAtLeast(haveTier(["gold", "emerald"], 3), "silver")).toBe(3);
+    expect(isUnlocked(gold, haveTier(["platinum"], 1))).toBe(true);
+    expect(earnedAtLeast(haveTier(["gold", "platinum"], 3), "silver")).toBe(3);
     expect(requirementText(gold)).toBe("1 Gold or better trophy");
+    // The emerald looks used to ask for a tier of their own: the late-game golds.
+    const emerald = COSMETICS.find((c) => c.id === "frame_emerald")!, late = ACHIEVEMENTS.find((a) => a.late)!, early = ACHIEVEMENTS.find((a) => a.tier === "gold" && !a.late)!;
+    expect(isUnlocked(emerald, { [early.id]: 1 })).toBe(false);
+    expect(isUnlocked(emerald, { [late.id]: 1 })).toBe(true);
+    expect(requirementText(emerald)).toBe("1 late-game Gold or better trophy");
   });
   it("falls back to the default when a chosen look is locked or unknown", () => {
     const r = resolveCosmetics({ lever: "lever_platinum", frame: "nope", particles: "particles_gold" }, {});

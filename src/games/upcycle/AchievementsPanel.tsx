@@ -31,7 +31,7 @@ export function AchievementsPanel({ have, onClose }: AchievementsPanelProps) {
     <div className="up-modal up-ach-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="up-modal-card up-modal-wide" role="dialog" aria-modal="true" aria-labelledby="up-ach-title">
         <div className="up-modal-head">
-          <h2 id="up-ach-title">Achievements</h2>
+          <h2 id="up-ach-title">Trophies</h2>
           <span className="up-ach-count">{`${n} of ${ACHIEVEMENTS.length}`}</span>
           <button type="button" className="up-ach-close" ref={closeRef} onClick={onClose}>Close</button>
         </div>
@@ -52,7 +52,7 @@ export function AchievementsPanel({ have, onClose }: AchievementsPanelProps) {
               <li key={a.id} className={`up-ach-item is-${a.tier}${isGot ? " is-got" : ""}`}>
                 <span className="up-ach-tierline">
                   <span className="up-ach-medal" aria-hidden="true" />
-                  {TIER_LABEL[a.tier]}
+                  {TIER_LABEL[a.tier]}{a.missable && ", missable"}
                 </span>
                 <strong>{veiled ? "Hidden" : a.name}</strong>
                 <span>{veiled ? "Keep playing to find out." : a.description}</span>

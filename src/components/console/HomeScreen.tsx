@@ -9,7 +9,7 @@ import { lastPlayed, playedAgo, playedFor, usePlayStats, type PlayStats } from "
 import { useProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
 import { openSystemMenu } from "../../lib/systemMenu";
-import { TIER_LABEL, TIERS, trophyCase, type TrophyCase } from "../../lib/trophies";
+import { TIER_LABEL, TIERS, trophyCase, trophyList, type TrophyCase } from "../../lib/trophies";
 import { Avatar } from "../avatar/AvatarView";
 import { ZunoMark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
@@ -21,6 +21,7 @@ import { PlayButton } from "../ui/PlayButton";
 import { guestAvatar, localName } from "./people";
 import { Bars, RadioKeys, useRadio } from "./RadioPlayer";
 import { TrophyIcon } from "./TrophyIcon";
+import { TrophyList } from "./TrophyList";
 
 export const WELCOME_ID = "welcome";
 export const LIBRARY_ID = "library";
@@ -359,7 +360,7 @@ function GameHub({ gameType, stats, act }: { gameType: string; stats: PlayStats;
       </div>
       <div className="cx-cards hub-cards" data-nav-row="3">
         {own.total > 0 && (
-          <button type="button" className="cx-card" data-note="1" onClick={act.onStats}>
+          <button type="button" className="cx-card" data-note="1" onClick={() => document.getElementById("game-trophies")?.scrollIntoView({ behavior: "smooth" })}>
             <span className="cx-card-head"><Trophy size={20} aria-hidden="true" /> Trophies<small>{own.earned.length} of {own.total}</small></span>
             <TrophyCounts own={own} size={44} />
           </button>
@@ -377,6 +378,12 @@ function GameHub({ gameType, stats, act }: { gameType: string; stats: PlayStats;
           </button>
         )}
       </div>
+      {own.total > 0 && (
+        <div className="hub-about hub-trophies" id="game-trophies">
+          <h2>Trophies <small>{own.earned.length} of {own.total}</small></h2>
+          <TrophyList defs={trophyList(gameType)} progress={progress} />
+        </div>
+      )}
       {info && (
         <div className="hub-about" id="about-game">
           <h2>How {engine.title} works</h2>

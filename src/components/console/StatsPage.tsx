@@ -1,20 +1,22 @@
 import { useMemo } from "react";
 import { ArrowLeft } from "lucide-react";
-import { getEngine } from "../../games/registry";
-import { RARITY_LABEL } from "../../lib/achievements";
+import { getEngine, listEngines } from "../../games/registry";
+import { ACHIEVEMENTS } from "../../lib/achievements";
 import { findCosmetic } from "../../lib/cosmetics";
 import { playedAgo, playedFor, usePlayStats } from "../../lib/playStats";
 import { useProfile } from "../../lib/profile";
-import { closestNext, tierOf, trophyCase } from "../../lib/trophies";
+import { closestNext, trophyCase, trophyList } from "../../lib/trophies";
 import { Avatar } from "../avatar/AvatarView";
+import { TileCover } from "../dashboard/GameTile";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { useEscape } from "../navigation/spatialNav";
 import { Meter, TrophyCounts, useProgress } from "./HomeScreen";
 import { guestAvatar, localName } from "./people";
 import { TrophyIcon } from "./TrophyIcon";
+import { TrophyList } from "./TrophyList";
 
 /** You in numbers: level, trophies, time in each game, and what is within reach. */
-export function StatsPage({ onBack, onProfile }: { onBack: () => void; onProfile: () => void }) {
+export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; onProfile: () => void; /** Opens a game on the home screen. */ onGame: (gameType: string) => void }) {
   const profile = useProfile();
   const progress = useProgress();
   const stats = usePlayStats();
@@ -58,19 +60,32 @@ export function StatsPage({ onBack, onProfile }: { onBack: () => void; onProfile
       </section>
       <section aria-labelledby="sp-next">
         <h2 id="sp-next">Closest trophies</h2>
-        <ul className="sp-list">
-          {next.map(({ def, count }) => (
-            <li key={def.id}><TrophyIcon tier={tierOf(def.rarity)} size={40} /><span><strong>{def.label}</strong><small>{def.description}</small><Meter value={count / def.goal} label={`${def.label}: ${count} of ${def.goal}`} /></span><em>{count}/{def.goal}</em></li>
-          ))}
+        <TrophyList defs={next.map((x) => x.def)} progress={progress} />
+      </section>
+      <section aria-labelledby="sp-games">
+        <h2 id="sp-games">Trophies by game</h2>
+        <ul className="sp-by">
+          {listEngines().map((e) => {
+            const own = trophyCase(progress, e.gameType), top = trophyList(e.gameType)[0];
+            return (
+              <li key={e.gameType} data-locked={progress[top?.id]?.at ? undefined : ""}>
+                <button type="button" onClick={() => onGame(e.gameType)} aria-label={`${e.title}, ${own.earned.length} of ${own.total} trophies${progress[top?.id]?.at ? ", platinum" : ""}`}>
+                  <TileCover gameType={e.gameType} />
+                  <span><strong>{e.title}</strong><Meter value={own.earned.length / Math.max(1, own.total)} label={`${e.title} trophies`} /><small>{own.earned.length} of {own.total}</small></span>
+                  <TrophyIcon tier="platinum" size={36} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
+      </section>
+      <section aria-labelledby="sp-zuno">
+        <h2 id="sp-zuno">Zuno trophies</h2>
+        <TrophyList defs={ACHIEVEMENTS.filter((a) => !a.gameType)} progress={progress} />
       </section>
       <section aria-labelledby="sp-won">
         <h2 id="sp-won">Earned <small>{all.earned.length} of {all.total}</small></h2>
-        {all.earned.length ? (
-          <ul className="sp-list">
-            {all.earned.map((a) => <li key={a.id}><TrophyIcon tier={tierOf(a.rarity)} size={40} /><span><strong>{a.label}</strong><small>{a.description}</small></span><em>{RARITY_LABEL[a.rarity]}</em></li>)}
-          </ul>
-        ) : <p className="sp-none">Play a game to earn your first one.</p>}
+        {all.earned.length ? <TrophyList defs={all.earned} progress={progress} /> : <p className="sp-none">Play a game to earn your first one.</p>}
       </section>
     </main>
   );

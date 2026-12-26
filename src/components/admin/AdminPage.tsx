@@ -67,7 +67,7 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
           <span className="ad-row-text">
             <strong>{c.label}</strong>
             <small>
-              {c.unlock === "free" ? "Free for everyone" : c.unlock === "admin" ? "Admin only" : c.unlock === "achievement" ? "Achievement reward (grant to give it early)" : "Gift"}
+              {c.unlock === "free" ? "Free for everyone" : c.unlock === "admin" ? "Admin only" : c.unlock === "achievement" ? "Trophy reward (grant to give it early)" : "Gift"}
               {worn ? " · wearing" : ""}
             </small>
           </span>

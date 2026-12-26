@@ -73,17 +73,14 @@
 .up-ach-tier { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--up-line); font-size: 13px; }
 .up-ach-tierline { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--up-muted); }
 .up-ach-medal { width: 12px; height: 12px; flex: none; background: var(--medal); border: 1.5px solid #0d111a; }
-.is-normal { --medal: #b8733e; }
+.is-bronze { --medal: #b8733e; }
 .is-silver { --medal: #c9ced6; }
 .is-gold { --medal: #e8c25a; }
-.is-emerald { --medal: #2fbf7a; }
 .is-platinum { --medal: linear-gradient(135deg, #f2f5fa, #a9b4c6 55%, #eef1f7); }
-.is-normal .up-ach-medal { border-radius: 50%; }
+.is-bronze .up-ach-medal { border-radius: 50%; }
 .is-silver .up-ach-medal { border-radius: 2px; }
 .is-gold .up-ach-medal { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border: 0; }
-.is-emerald .up-ach-medal { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); border: 0; }
 .is-platinum .up-ach-medal { clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); border: 0; width: 14px; height: 14px; }
 .up-ach-item.is-got.is-silver { border-color: #c9ced6; }
 .up-ach-item.is-got.is-gold { border-color: #e8c25a; }
-.up-ach-item.is-got.is-emerald { border-color: #2fbf7a; }
 .up-ach-item.is-got.is-platinum { border-color: #dfe5ef; }
