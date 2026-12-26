@@ -7,6 +7,9 @@
   pointer-events: none;
 }
 
+/* The scene that is being covered holds still: two moving at once is twice the work for a picture that is on its way out. */
+.bg-layer:not(:last-child) * { animation-play-state: paused !important; }
+
 /* A plain wrapper. It used to drift a few pixels, but moving the whole scene's parent forces every
    light inside it to be re-composited as part of one big moving group; the lights move on their own. */
 .bg-parallax {
@@ -46,7 +49,11 @@
 }
 
 /* A game's own scene, full bleed. It is cut for the right of the screen; the scrim keeps the left calm for the words. */
-.bg-scene { position: absolute; inset: 0; overflow: hidden; }
+.bg-layer.is-wash { animation: bg-fade 400ms var(--ease) both; }
+.bg-wash { position: absolute; inset: 0 -12%; background: radial-gradient(52% 78% at 72% 40%, color-mix(in oklab, var(--game) 62%, var(--bg)), transparent 72%), radial-gradient(44% 60% at 30% 100%, color-mix(in oklab, var(--game) 26%, transparent), transparent 74%); animation: bg-slide 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes bg-slide { from { transform: translateX(calc(var(--dir, 1) * 9%)); } }
+@keyframes bg-fade { from { opacity: 0; } }
+.bg-scene { position: absolute; inset: 0; overflow: hidden; animation: bg-fade 620ms var(--ease) both; }
 .bg-scene > .gscene { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: auto; }
 .bg-scene > .up-shaft { position: absolute; inset: 0; }
 /* Scrolled down to what there is to read: the picture steps back. */

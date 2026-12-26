@@ -1,0 +1,134 @@
+/* ==========================================================================
+   Motion everywhere around the home screen: the control center's sheet, the
+   profile screen, the other pages, dialogs, and every small control.
+   The home screen's own is homeMotion.css; both share its keyframes (hm-*).
+   ========================================================================== */
+:root { --mo-spring: cubic-bezier(0.3, 1.45, 0.5, 1); --mo-glide: cubic-bezier(0.16, 1, 0.3, 1); --mo-drop: cubic-bezier(0.6, 0, 0.85, 0.35); }
+
+/* ---------- The control center: a sheet pulled up from the bottom edge ---------- */
+.launcher { transform-origin: 50% var(--cc-y, 40vh); transition: transform 520ms var(--mo-glide), border-radius 520ms var(--mo-glide); }
+html[data-cc] .launcher { transform: translateY(-2.5vh) scale(0.92); }
+.backdrop { transition: transform 700ms var(--mo-glide); } html[data-cc] .backdrop { transform: scale(1.07); }
+.cc { animation: none; }
+.cc-shade { opacity: calc(1 - var(--pulled, 0) * 0.7); animation: mo-in 320ms var(--ease) backwards; } @keyframes mo-in { from { opacity: 0; } }
+.cc-box { transform: translateY(var(--pull, 0px)); transition: transform 460ms var(--mo-spring); animation: mo-pull 620ms var(--mo-glide) backwards; } .cc-box[data-pulling] { transition: none; }
+@keyframes mo-pull { from { transform: translateY(72%); } }
+.cc.is-leaving .cc-shade { animation: mo-out 360ms var(--ease) forwards; } @keyframes mo-out { to { opacity: 0; } }
+.cc.is-leaving .cc-box { animation: mo-push 360ms var(--mo-drop) forwards; } @keyframes mo-push { from { transform: translateY(var(--pull, 0px)); } to { transform: translateY(100%); } }
+.cc-strip { position: relative; animation: none; } .cc-cards, .cc-panel { animation: none; }
+/* A plate of light under the strip that stretches with the pull. */
+.cc-strip::before { content: ""; position: absolute; inset: -26px 0 -60vh; z-index: -1; background: linear-gradient(rgb(12 16 23 / 0), rgb(12 16 23 / 0.96) 30px); }
+.cc-grip { align-self: center; display: grid; place-items: center; width: 120px; height: 34px; margin: -6px 0 -4px; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; animation: mo-grip 900ms var(--mo-spring) 260ms backwards; } .cc-grip:active { cursor: grabbing; }
+.cc-grip i { width: 44px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / 0.42); transition: width 320ms var(--mo-spring), background-color 200ms var(--ease), transform 320ms var(--mo-spring); } .cc-grip:hover i { width: 66px; background: #fff; } .cc-box[data-pulling] .cc-grip i { width: 88px; background: #fff; transform: scaleY(1.4); }
+@keyframes mo-grip { from { opacity: 0; transform: translateY(40px) scaleX(0.2); } }
+.cc-box > .cx-clock { animation: hm-drop 620ms var(--mo-glide) 160ms backwards; }
+.cc-card { animation: hm-card 700ms var(--mo-glide) calc(140ms + var(--n, 0) * 65ms) backwards; transition: height 420ms var(--mo-spring), box-shadow 160ms var(--ease), transform 300ms var(--mo-glide); }
+.cc-cards > :nth-child(2) { --n: 1; } .cc-cards > :nth-child(3) { --n: 2; } .cc-cards > :nth-child(4) { --n: 3; } .cc-cards > :nth-child(5) { --n: 4; } .cc-cards { perspective: 1400px; }
+.cc-card > .cx-trophies, .cc { --base: 0.14s; }
+.cc-card-art img { animation: hm-land 800ms var(--mo-spring) 420ms backwards; transition: scale 460ms var(--mo-spring); } .cc-card:is(:hover, :focus-visible) .cc-card-art img { scale: 1.1; }
+.cc-card-icon { animation: hm-pop 700ms var(--mo-spring) 440ms backwards; transition: transform 460ms var(--mo-spring); } .cc-card:is(:hover, :focus-visible) .cc-card-icon { transform: rotate(-12deg) scale(1.14); }
+.cc-card > .avatar, .cc-card > .deco { animation: hm-pop 700ms var(--mo-spring) 520ms backwards; transition: transform 460ms var(--mo-spring); } .cc-card:is(:hover, :focus-visible) > .avatar { transform: rotate(-8deg) scale(1.12); }
+.cc-strip > * { animation: mo-key 640ms var(--mo-spring) calc(220ms + var(--n, 0) * 42ms) backwards; } @keyframes mo-key { from { opacity: 0; transform: translateY(90px) scale(0.4) rotate(20deg); } }
+.cc-strip > :nth-child(2) { --n: 1; } .cc-strip > :nth-child(3) { --n: 2; } .cc-strip > :nth-child(4) { --n: 3; } .cc-strip > :nth-child(5) { --n: 4; } .cc-strip > :nth-child(6) { --n: 5; } .cc-strip > :nth-child(7) { --n: 6; } .cc-strip > :nth-child(8) { --n: 7; } .cc-strip > :nth-child(9) { --n: 8; }
+.cc-icon:active { transform: scale(0.88); transition-duration: 80ms; }
+.cc-icon > .lucide-house, .cc-icon > .lucide-settings, .cc-icon > .lucide-trophy, .cc-icon > .lucide-radio, .cc-icon > .lucide-music-2, .cc-icon > .lucide-users-round { transition: transform 480ms var(--mo-spring); }
+.cc-icon:is(:hover, :focus-visible) > .lucide-settings { transform: rotate(120deg); } .cc-icon:is(:hover, :focus-visible) > .lucide-music-2 { transform: rotate(-16deg) scale(1.14); } .cc-icon:is(:hover, :focus-visible) > .lucide-trophy { transform: rotateY(180deg) scale(1.12); } .cc-icon:is(:hover, :focus-visible) > .lucide-radio { animation: mo-ping 900ms var(--ease-in-out) infinite; } @keyframes mo-ping { 50% { transform: scale(1.22); } }
+.cc-tip { transform: translateY(-8px); transition: opacity 160ms var(--ease), transform 320ms var(--mo-spring); } .cc-icon:is(:hover, :focus-visible) .cc-tip { transform: none; }
+.corner-badge { animation: mo-badge 620ms var(--mo-spring); } @keyframes mo-badge { from { transform: scale(0); } }
+/* Panels grow out of their button; what is in them follows. */
+.cc-panel { transform-origin: var(--ox, 50%) calc(100% + 60px); animation: mo-panel 520ms var(--mo-spring) backwards; } @keyframes mo-panel { from { opacity: 0; transform: scale(0.3) translateY(60px); } 45% { opacity: 1; } }
+.cc-panel h2 { animation: hm-side 460ms var(--mo-glide) 120ms backwards; } .cc-hint { animation: mo-up 460ms var(--mo-glide) 520ms backwards; }
+.cc-switch { animation: mo-up 460ms var(--mo-glide) 220ms backwards; } .cc-switch + .cc-switch { animation-delay: 290ms; } .cc-switch i::after { transition: transform 420ms var(--mo-spring), background-color 160ms var(--ease), width 160ms var(--ease); } .cc-switch:active i::after { width: 26px; } .cc-switch[aria-checked="true"]:active i::after { transform: translateX(14px); }
+.cc-volume > svg { animation: hm-pop 420ms var(--mo-spring); } .cc-volume output { animation: mo-bump 260ms var(--mo-spring); } @keyframes mo-bump { from { transform: translateY(-5px) scale(1.12); } }
+.cc-volume input { animation: mo-stretch 620ms var(--mo-glide) 160ms backwards; transform-origin: 0 50%; } @keyframes mo-stretch { from { transform: scaleX(0); } }
+input[type="range"]::-webkit-slider-thumb { transition: transform 260ms var(--mo-spring); } input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.18); } input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.36); }
+@keyframes mo-up { from { opacity: 0; transform: translateY(26px); } }
+
+/* The soundboard: pads drop in, and the one that is hit jumps. */
+.sb-pad { animation: hm-press 520ms var(--mo-spring) calc(100ms + var(--n, 0) * 45ms) backwards; transition: transform 260ms var(--mo-spring), background-color var(--t-fast) var(--ease); } .sb-pad:nth-child(2) { --n: 1; } .sb-pad:nth-child(3) { --n: 2; } .sb-pad:nth-child(4) { --n: 3; } .sb-pad:nth-child(5) { --n: 4; } .sb-pad:nth-child(6) { --n: 5; } .sb-pad:nth-child(7) { --n: 6; } .sb-pad:nth-child(8) { --n: 7; }
+.sb-pad > svg { transition: transform 420ms var(--mo-spring); } .sb-pad:is(:hover, :focus-visible) > svg { transform: scale(1.2) rotate(-10deg); } .sb-pad:has(i) > svg { animation: mo-hit 700ms var(--mo-spring); } @keyframes mo-hit { 20% { transform: scale(1.6) rotate(16deg); } 45% { transform: scale(0.9) rotate(-12deg); } 70% { transform: scale(1.12) rotate(6deg); } }
+.sb-pad:hover { transform: translateY(-3px); }
+
+/* The radio: the song's name rolls over, the list deals itself, play and pause trade places with a turn. */
+.is-song strong { animation: mo-song 560ms var(--mo-glide) backwards; } .is-song small { animation: mo-song 560ms var(--mo-glide) 70ms backwards; } @keyframes mo-song { from { opacity: 0; transform: translateY(18px) rotateX(-60deg); } }
+.zr-list li { animation: mo-row 480ms var(--mo-glide) calc(90ms + var(--i) * 32ms) backwards; } @keyframes mo-row { from { opacity: 0; transform: translateX(60px); } }
+.zr-song { transition: background-color var(--t-fast) var(--ease), transform 260ms var(--mo-glide); position: relative; overflow: hidden; } .zr-song:is(:hover, :focus-visible) { transform: translateX(6px); } .zr-song > svg { transition: transform 320ms var(--mo-spring); } .zr-song:is(:hover, :focus-visible) > svg { transform: scale(1.25); }
+:is(.zr-song, .zr-keys, .zr-mini, .zr-play) .lucide:is(.lucide-play, .lucide-pause) { animation: mo-swap 380ms var(--mo-spring); } @keyframes mo-swap { from { opacity: 0; transform: rotate(-90deg) scale(0.3); } }
+:is(.zr-keys, .zr-mini) .icon-btn { transition: transform 260ms var(--mo-spring), background-color var(--t-fast) var(--ease); } :is(.zr-keys, .zr-mini) .icon-btn:hover { transform: scale(1.12); } :is(.zr-keys, .zr-mini) .icon-btn:active { transform: scale(0.86); }
+:is(.zr-keys, .zr-mini) .icon-btn:active .lucide-skip-forward { transform: translateX(6px); } :is(.zr-keys, .zr-mini) .icon-btn:active .lucide-skip-back { transform: translateX(-6px); } :is(.zr-keys, .zr-mini) .lucide-skip-forward, :is(.zr-keys, .zr-mini) .lucide-skip-back { transition: transform 320ms var(--mo-spring); }
+.zr-keys > * { animation: hm-press 520ms var(--mo-spring) 160ms backwards; } .zr-keys > :nth-child(2) { animation-delay: 100ms; } .zr-seek { animation: mo-stretch 620ms var(--mo-glide) 80ms backwards; transform-origin: 0 50%; } .zr-more { animation: mo-up 480ms var(--mo-glide) 420ms backwards; }
+
+/* ---------- The profile screen ---------- */
+.gate-user:is(:hover, :focus) .gate-face::before { background: conic-gradient(from 140deg, var(--mark-b), var(--text) 25%, var(--mark-a) 55%, var(--text) 80%, var(--mark-b)); animation: mo-ring 4s linear infinite; }
+/* The ring is round, so it is turned: that costs nothing, where a new gradient under a mask would be painted for every frame. */
+@keyframes mo-ring { to { rotate: 360deg; } }
+.gate-face { transition: transform 520ms var(--mo-spring); } .gate-user:is(:hover, :focus) .gate-face > :is(.avatar, .deco) { animation: mo-breathe 3.4s var(--ease-in-out) infinite; } @keyframes mo-breathe { 50% { transform: scale(1.035) rotate(-2deg); } }
+.gate-user.is-add:is(:hover, :focus) .gate-face > svg { transform: rotate(180deg) scale(1.15); } .gate-face > svg { transition: transform 560ms var(--mo-spring); }
+.gate-name { transition: color 200ms var(--ease), transform 420ms var(--mo-spring); } .gate-user:is(:hover, :focus) .gate-name { transform: translateY(4px) scale(1.06); }
+.gate-pad { animation: mo-rumble 5s var(--ease-in-out) 1.6s infinite; } @keyframes mo-rumble { 0%, 86%, 100% { transform: none; } 88%, 92%, 96% { transform: translateX(-2px) rotate(-7deg); } 90%, 94%, 98% { transform: translateX(2px) rotate(7deg); } }
+.gate-users > li { animation: mo-face 900ms var(--mo-spring) backwards; } @keyframes mo-face { from { opacity: 0; transform: translateY(90px) scale(0.5) rotate(-12deg); } }
+.gate-options .lucide { transition: transform 420ms var(--mo-spring); } .gate-options:is(:hover, [aria-expanded="true"]) .lucide { transform: rotate(90deg); }
+.gate-menu { transform-origin: 50% 0; animation: mo-menu 420ms var(--mo-spring) both; } @keyframes mo-menu { from { opacity: 0; transform: scale(0.5) translateY(-24px); } } .gate-menu .lucide { transition: transform 320ms var(--mo-spring); } .gate-menu button:hover .lucide { transform: translateX(3px) scale(1.12); }
+.gate-panel { animation: mo-sheet 620ms var(--mo-spring) both; } @keyframes mo-sheet { from { opacity: 0; transform: translateY(70px) scale(0.86) rotateX(-14deg); } }
+.gate-panel > *, .gate-panel > .st-auth > * { animation: mo-up 520ms var(--mo-glide) calc(140ms + var(--n, 0) * 55ms) backwards; } .gate-panel > .st-auth { animation: none; }
+.gate-panel :nth-child(2) { --n: 1; } .gate-panel :nth-child(3) { --n: 2; } .gate-panel :nth-child(4) { --n: 3; } .gate-panel :nth-child(5) { --n: 4; } .gate-panel :nth-child(6) { --n: 5; } .gate-panel :nth-child(7) { --n: 6; } .gate-panel :nth-child(8) { --n: 7; }
+.gate-head .icon-btn .lucide, .icon-btn:has(.lucide-arrow-left) .lucide, .sp-back .lucide, .up-back .lucide { transition: transform 420ms var(--mo-spring); } .gate-head .icon-btn:hover .lucide, .icon-btn:hover .lucide-arrow-left, .sp-back:hover .lucide, .up-back:hover .lucide { transform: translateX(-5px); }
+.gate-forget .lucide { transition: transform 420ms var(--mo-spring); } .gate-forget:hover .lucide { transform: rotate(90deg) scale(1.15); }
+/* Going in: the chosen face comes at you and the rest falls away. */
+.gate.is-leaving { transform: none; } .gate.is-leaving .gate-users > li { animation: hm-fall 420ms var(--mo-drop) both; } .gate.is-leaving .gate-users > .is-main { z-index: 1; animation: none; } .gate.is-leaving .is-main .gate-face { transform: scale(2.6); transition: transform 620ms cubic-bezier(0.5, 0, 0.6, 0.4); } .gate.is-leaving .is-main :is(.gate-name, .gate-pad, .gate-more) { opacity: 0; transition: opacity 160ms var(--ease); animation: none; }
+.gate.is-leaving .gate-pick > :is(h1, p) { animation: mo-lift 420ms var(--mo-drop) both; } .gate.is-leaving .gate-panel { animation: hm-fall 420ms var(--mo-drop) both; } @keyframes mo-lift { to { opacity: 0; transform: translateY(-60px); } }
+
+/* Choosing a picture. */
+.avatar-swatch, .avatar-emoji { transition: transform 320ms var(--mo-spring), box-shadow 200ms var(--ease), background-color 200ms var(--ease); } .avatar-swatch:hover, .avatar-emoji:hover { transform: translateY(-4px) scale(1.18); } .avatar-swatch.is-active, .avatar-emoji.is-active { animation: mo-pick 520ms var(--mo-spring); } @keyframes mo-pick { 40% { transform: scale(1.4) rotate(12deg); } }
+.avatar-picker-top .avatar { transition: background-color 320ms var(--ease), transform 420ms var(--mo-spring); } .avatar-picker-top:hover .avatar { transform: scale(1.08) rotate(-5deg); }
+
+/* ---------- The other pages: each part follows the one before ---------- */
+.cx .lx-page { animation: none; } .cx .lx-page > *, .cx .st-cards > *, .cx .pf > * { animation: mo-part 640ms var(--mo-glide) calc(60ms + var(--n, 0) * 70ms) backwards; } .cx .st > .st-cards { animation: none; }
+@keyframes mo-part { from { opacity: 0; transform: translateY(54px) scale(0.97); } }
+:is(.cx .lx-page, .cx .st-cards) > :nth-child(2) { --n: 1; } :is(.cx .lx-page, .cx .st-cards) > :nth-child(3) { --n: 2; } :is(.cx .lx-page, .cx .st-cards) > :nth-child(4) { --n: 3; } :is(.cx .lx-page, .cx .st-cards) > :nth-child(5) { --n: 4; } :is(.cx .lx-page, .cx .st-cards) > :nth-child(n + 6) { --n: 5; }
+.cx .lx-title { animation: mo-title 720ms var(--mo-spring) backwards; transform-origin: 0 100%; } @keyframes mo-title { from { opacity: 0; transform: translateX(-60px) skewX(14deg) scale(0.9); } }
+.lx-search { animation: mo-search 620ms var(--mo-glide) 120ms backwards; transform-origin: 100% 50%; transition: border-color var(--t-fast) var(--ease), width 420ms var(--mo-spring); } @keyframes mo-search { from { opacity: 0; transform: scaleX(0.2); } } .lx-search > .lucide { transition: transform 420ms var(--mo-spring); } .lx-search:focus-within > .lucide { transform: rotate(-14deg) scale(1.2); }
+.lx-tabs > * { animation: hm-press 520ms var(--mo-spring) calc(120ms + var(--n, 0) * 45ms) backwards; } .lx-tabs > :nth-child(2) { --n: 1; } .lx-tabs > :nth-child(3) { --n: 2; } .lx-tabs > :nth-child(4) { --n: 3; } .lx-tabs > :nth-child(5) { --n: 4; }
+.lib-section-head::after { transform-origin: 0 50%; animation: mo-stretch 900ms var(--mo-glide) 260ms backwards; } .lib-forget .lucide { transition: transform 320ms var(--mo-spring); } .lib-forget:hover .lucide { transform: rotate(90deg); }
+/* Stats: bars grow, shelves fill, cups turn in. */
+.sp-head > :first-child { animation: hm-pop 760ms var(--mo-spring) 120ms backwards; }
+.sp-games b { transform-origin: 0 50%; animation: mo-stretch 1s var(--mo-glide) calc(300ms + var(--n, 0) * 80ms) backwards; } .sp-games li { animation: mo-row 520ms var(--mo-glide) calc(200ms + var(--n, 0) * 60ms) backwards; } .sp-games li:nth-child(2) { --n: 1; } .sp-games li:nth-child(3) { --n: 2; } .sp-games li:nth-child(4) { --n: 3; } .sp-games li:nth-child(5) { --n: 4; } .sp-games li:nth-child(n + 6) { --n: 5; }
+.sp .cx-meter i { transform-origin: 0 50%; animation: hm-fill 1s var(--mo-glide) 420ms backwards; }
+@supports (animation-timeline: view()) { :is(.sp, .pf) .sp-list > li, .sp-by > li { animation: hm-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; } }
+.sp-by button { transition: transform 260ms var(--mo-glide); position: relative; overflow: hidden; } .sp-by button:hover { transform: translateY(-4px); } .sp-by .tile-img, .sp-by .trophy { transition: transform 460ms var(--mo-spring); } .sp-by button:hover .tile-img { transform: scale(1.18) rotate(-6deg); } .sp-by button:hover .trophy { transform: rotateY(180deg) scale(1.15); }
+
+/* ---------- Small controls, wherever they are in the launcher ---------- */
+.launcher :is(.btn, .cx-pill) { transition: transform 260ms var(--mo-spring), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); } .launcher :is(.btn, .cx-pill):hover:not(:disabled) { transform: translateY(-2px) scale(1.02); } .launcher :is(.btn, .cx-pill):active:not(:disabled) { transform: scale(0.95); }
+.launcher .btn > .lucide { transition: transform 420ms var(--mo-spring); } .launcher .btn:hover > .lucide { transform: scale(1.16) rotate(-6deg); }
+.st-switch-dot { transition: transform 420ms var(--mo-spring), background-color 160ms var(--ease), width 160ms var(--ease) !important; } .st-switch:active .st-switch-dot { width: 26px; } .st-switch.is-on:active .st-switch-dot { transform: translateX(12px); }
+.segment > .lucide { transition: transform 420ms var(--mo-spring); } .segment:hover > .lucide { transform: scale(1.15) rotate(-8deg); } .segment.is-on { animation: mo-seg 420ms var(--mo-spring); } @keyframes mo-seg { from { transform: scale(0.9); } }
+.st-theme { transition: transform 320ms var(--mo-spring), border-color 200ms var(--ease); } .st-theme:hover { transform: translateY(-4px) scale(1.03); } .st-theme.is-on { animation: mo-pick-soft 520ms var(--mo-spring); } @keyframes mo-pick-soft { 40% { transform: scale(1.07); } } .st-theme-preview > span { transition: transform 420ms var(--mo-spring); } .st-theme:hover .st-theme-preview > :nth-child(1) { transform: translateX(-3px); } .st-theme:hover .st-theme-preview > :nth-child(2) { transform: translateX(4px); } .st-theme:hover .st-theme-preview > :nth-child(3) { transform: translateY(3px); }
+.st-option { transition: transform 260ms var(--mo-spring), border-color 200ms var(--ease), background-color 200ms var(--ease); } .st-option:hover { transform: translateY(-3px); }
+:is(.hub-btn, .cx-pill, .cc-card, .sb-pad, .cc-switch) { position: relative; } :is(.cx-pill, .cc-switch) { overflow: hidden; }
+
+/* ---------- In a game: the button in the corner ---------- */
+.corner-main { animation: hm-pop 620ms var(--mo-spring) backwards; transition: transform 320ms var(--mo-spring), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); } .corner-main:hover { transform: scale(1.12); } .corner-main:active { transform: scale(0.88); } .corner-main .lucide { transition: transform 520ms var(--mo-spring); } .corner-main:hover .lucide { transform: rotate(90deg); }
+
+/* ---------- Dialogs ---------- */
+.app-stage ~ .dialog-layer .dialog { animation: mo-sheet 560ms var(--mo-spring) both; } .app-stage ~ .dialog-layer .dialog-actions > * { animation: hm-press 460ms var(--mo-spring) 200ms backwards; } .app-stage ~ .dialog-layer .dialog-actions > :nth-child(2) { animation-delay: 260ms; } .app-stage ~ .dialog-layer :is(.dialog-title, .dialog-text, .tour-title, .tour-text) { animation: mo-up 460ms var(--mo-glide) 110ms backwards; } .app-stage ~ .dialog-layer :is(.dialog-text, .tour-text) { animation-delay: 160ms; }
+.app-stage ~ .dialog-layer.is-closing .dialog { animation: mo-shrink 150ms var(--mo-drop) both; } @keyframes mo-shrink { to { opacity: 0; transform: translateY(24px) scale(0.92); } }
+.device-card { animation: mo-sheet 620ms var(--mo-spring) both; } .device-options > * { animation: hm-press 520ms var(--mo-spring) 220ms backwards; } .device-options > :nth-child(2) { animation-delay: 290ms; }
+
+/* Everything above is off with reduced motion or the still setting; what never ends is off on a machine that cannot keep up. */
+html[data-motion-auto="still"] :is(.gate-pad, .gate-face > *, .gate-face::before) { animation: none !important; }
+html[data-vt] :is(.cx .lx-page) > * { animation-delay: calc(20ms + var(--n, 0) * 60ms); }
+@media (prefers-reduced-motion: reduce) { :is(.launcher, .cc, .gate, .dialog-layer, .device-prompt, .corner) *, .cc-box, .launcher, .backdrop { animation: none !important; transition-duration: 1ms !important; } html[data-cc] :is(.launcher, .backdrop) { transform: none; } }
+html:is([data-motion="reduced"], [data-motion="off"]) :is(.launcher, .cc, .gate, .dialog-layer, .device-prompt, .corner) * { animation: none !important; transition-duration: 1ms !important; } html:is([data-motion="reduced"], [data-motion="off"])[data-cc] :is(.launcher, .backdrop) { transform: none; }
+
+/* The device question leaves before the opening starts, which wants the dark to itself. */
+.device-prompt { transition: opacity 320ms var(--ease); } .device-prompt.is-leaving { opacity: 0; pointer-events: none; } .device-prompt.is-leaving .device-card { animation: mo-away 320ms var(--mo-drop) both; } @keyframes mo-away { to { transform: translateY(-40px) scale(0.86); } }
+/* Without motion the opening is a logo that fades in and out. */
+.gate-open.is-calm, html .gate .gate-open.is-calm.is-calm { animation: mo-in 500ms linear backwards !important; } .gate-open.is-calm.is-out { opacity: 0; transition: opacity 400ms linear !important; } .gate-open.is-calm > span { width: 2.2em; margin-left: 0.3em; }
+
+/* What closes inside a screen goes back where it came from. */
+.cc-panel.is-ghost { z-index: 0; animation: mo-unpanel 240ms var(--mo-drop) both; } @keyframes mo-unpanel { to { opacity: 0; transform: scale(0.3) translateY(60px); } }
+.cc-cards.is-ghost { animation: mo-uncards 240ms var(--mo-drop) both; } @keyframes mo-uncards { to { opacity: 0; transform: translateY(70px) scale(0.94); } }
+.gate-menu.is-ghost { animation: mo-unmenu 200ms var(--mo-drop) both; } @keyframes mo-unmenu { to { opacity: 0; transform: scale(0.5) translateY(-24px); } } .gate-pick.is-ghost { animation: mo-unpick 250ms var(--mo-drop) both; } @keyframes mo-unpick { to { opacity: 0; transform: translateY(-40px) scale(0.92); } } .gate-panel.is-ghost { animation: mo-unsheet 250ms var(--mo-drop) both; } @keyframes mo-unsheet { to { opacity: 0; transform: translateY(60px) scale(0.86); } }
+.cc .is-ghost *, .gate .is-ghost * { animation: none !important; }
+/* The 13+ songs fold open and shut. */
+#zr-older { transition: opacity 260ms var(--ease), translate 320ms var(--mo-glide), display 320ms allow-discrete; } #zr-older[hidden] { opacity: 0; translate: 0 -18px; } @starting-style { #zr-older:not([hidden]) { opacity: 0; translate: 0 -18px; } }

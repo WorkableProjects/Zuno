@@ -24,7 +24,7 @@ const MAX_PROBES = 6;
 const root = () => document.documentElement;
 const busy = () => {
   const d = root().dataset;
-  return "vt" in d || "launching" in d || root().classList.contains("intro-playing") || document.visibilityState !== "visible";
+  return "vt" in d || "launching" in d || "opening" in d || root().classList.contains("intro-playing") || document.visibilityState !== "visible";
 };
 
 function median(xs: number[]): number {

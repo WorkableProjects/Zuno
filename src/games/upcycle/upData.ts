@@ -1,5 +1,5 @@
 /**
- * UPCYCLE static tables (docs/upcycle/PLAN.md §5, §6, §8, Appendix B).
+ * UPCYCLE static tables.
  * Every id here is permanent once shipped. Retired ids go in RETIRED_IDS, never deleted silently.
  * Numbers that drive the economy are derived in upEconomy.ts from ACTS[].band; nothing here is a typed price.
  */

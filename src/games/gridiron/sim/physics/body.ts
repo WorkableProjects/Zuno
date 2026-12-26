@@ -329,6 +329,8 @@ export class PlayerBody {
     }
   }
   /** The speed change that knocks him off his feet, m/s. */
+  /** Takes his feet from under him: `much` times what he can stand, before anything he can do about it. */
+  knock(much: number) { this.shock = Math.max(this.shock, this.stout() * much); }
   private stout() { return (2.6 + 1.4 * this.build.strength) * this.f("balance") * this.steady; }
   /** Which way a direction points out of one of his parts. */
   private inPart(i: number, v: V3): V3 { return qRot(qInv(this.w.rot(this.parts[i])), v); }

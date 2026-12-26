@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PanelBottomOpen, Search, Settings, ShieldCheck } from "lucide-react";
 import { useProfile } from "../../lib/profile";
 import { openSystemMenu } from "../../lib/systemMenu";
 import { Avatar } from "../avatar/AvatarView";
+import { Roll } from "./motion";
 import { guestAvatar, localName } from "./people";
 import "../dashboard/dashboard.css";
 import "../launcher/launcher.css";
@@ -17,7 +18,7 @@ export function Clock() {
     const id = window.setInterval(() => setNow(new Date()), 5000);
     return () => window.clearInterval(id);
   }, []);
-  return <time className="cx-clock" dateTime={now.toISOString()}>{now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time>;
+  return <time className="cx-clock" dateTime={now.toISOString()}><Roll text={now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })} /></time>;
 }
 
 /** The frame around every launcher page: sections on the left; search, settings, the control center, you and the time on the right. */
@@ -26,13 +27,26 @@ export function ConsoleShell({ section, onSection, onSearch, children, accent }:
   const name = profile?.username || localName() || "Guest";
   const tabs: Array<[Section, string]> = [["home", "Games"], ["media", "Media"]];
   const at = (s: Section) => ({ "aria-current": section === s ? ("page" as const) : undefined });
+  // The line under the section you are in slides to the next one.
+  const nav = useRef<HTMLElement>(null), [line, setLine] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const on = nav.current?.querySelector<HTMLElement>("[aria-current]");
+      setLine((l) => (on ? { x: on.offsetLeft + 12, w: on.offsetWidth - 24 } : l && { ...l, w: 0 }));
+    };
+    place();
+    void document.fonts?.ready.then(place);
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [section]);
   return (
-    <div className="launcher cx game-scope" style={{ "--game": accent } as React.CSSProperties}>
+    <div className="launcher cx game-scope" data-section={section ?? undefined} style={{ "--game": accent } as React.CSSProperties}>
       <header className="cx-top" data-nav-row="0">
-        <nav className="cx-tabs" data-pad-tabs="" aria-label="Sections">
+        <nav ref={nav} className="cx-tabs" data-pad-tabs="" aria-label="Sections">
           {tabs.map(([id, label]) => (
             <button key={id} type="button" className="cx-tab" {...at(id)} onClick={() => onSection(id)}>{label}</button>
           ))}
+          <i className="cx-line" aria-hidden="true" style={line ? { translate: `${line.x}px 0`, scale: `${line.w / 100} 1` } : { scale: "0 1" }} />
         </nav>
         <div className="cx-tools">
           <button type="button" className="cx-icon" aria-label="Search the library" title="Search (/)" onClick={onSearch}><Search strokeWidth={2.25} aria-hidden="true" /></button>

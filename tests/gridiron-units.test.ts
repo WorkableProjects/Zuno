@@ -74,17 +74,18 @@ describe("a stance of his own", () => {
     expect(far(qb.out, opening)).toBeLessThan(0.005);
     expect(step).toBeLessThan(0.09);
   });
-  it("after a skip they are in the huddle at once, not strung out along the sideline", () => {
+  it("are in the huddle at once, not strung out along the sideline, unless the broadcast presents them", () => {
     const cue = { offense: 0 as const, men: keys.map((_, i) => ({ num: i, heightIn: 74, weightLb: 220, wear: {} as never })) };
-    const away = (huddled: boolean) => {
+    const away = (huddled: boolean, presented = false) => {
       const b = field();
       b.after(film(one, 40), keys.map(view) as never, keys, ks, true);
-      b.bring({ key: "k", ...cue, ...(huddled ? { huddled } : {}) }, at, keys.map(view) as never, keys.map((k) => `x${k}`), ks);
+      b.bring({ key: "k", ...cue, ...(huddled ? { huddled } : {}) }, at, keys.map(view) as never, keys.map((k) => `x${k}`), ks, presented);
       b.update(1 / 30, at, 0, ball);
       return Math.max(...[...men(b).values()].filter((m) => m.index >= 0 && m.index < 11).map((m) => { const h = huddleAt(at, m.index); return Math.hypot(m.body.x - h.x, m.body.z - h.z); }));
     };
     expect(away(true)).toBeLessThan(0.3);
-    expect(away(false)).toBeGreaterThan(10);
+    expect(away(false)).toBeLessThan(0.3);
+    expect(away(false, true)).toBeGreaterThan(10);
   });
 });
 
@@ -124,11 +125,11 @@ describe("getting to the line", () => {
     expect(men(b).size).toBe(22);
     expect(runIn(b, at).t).toBeLessThan(1.2);
   });
-  it("brings an offense from its own bench into the huddle", () => {
+  it("brings an offense that is presented from its own bench into the huddle", () => {
     const b = field();
     b.after(film(one, 40), keys.map(view) as never, keys, ks, true);
     const fresh = keys.map((x) => `u${x}`);
-    b.bring({ key: "a", offense: 1, men: [] }, at, fresh.map(view) as never, fresh, ks);
+    b.bring({ key: "a", offense: 1, men: [] }, at, fresh.map(view) as never, fresh, ks, true);
     for (let i = 0; i < 11; i++) expect(men(b).get(`um${i}`)!.body.z).toBeGreaterThan(48);
     for (let i = 0; i < 30 * 7; i++) b.update(1 / 30, at, 1, ball);
     for (let i = 0; i < 11; i++) { const g = huddleAt(at, i), m = men(b).get(`um${i}`)!.body; expect(Math.hypot(m.x - g.x, m.z - g.z), `${i}`).toBeLessThan(0.7); }

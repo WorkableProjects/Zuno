@@ -243,8 +243,10 @@ export class FilmPlayer {
     this.life.bring(cue, spot, all.map(([v]) => v), all.map(([, k]) => k), cue.men.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 })), presented);
   }
   /** The play is over and they are getting up. `instant` when it was over long ago. */
-  over(instant: boolean) {
-    if (this.film && !this.life.active) this.life.after(this.film, this.views, this.names, this.sizes, instant);
+  over(instant: boolean): boolean {
+    if (!this.film || this.life.active) return false;
+    this.life.after(this.film, this.views, this.names, this.sizes, instant);
+    return true;
   }
   /** One frame of the time between plays. */
   between(dt: number, spot: Parameters<Between["update"]>[1], offense: 0 | 1, hurry = false) {

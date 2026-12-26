@@ -22,7 +22,7 @@ Zuno is a browser-based party game launcher and builder. Pick a game, play it on
 - **What changed in 5.0**: see [`docs/release-notes/5.0.md`](docs/release-notes/5.0.md).
 - **Online rooms**: room codes, QR join links, profile pictures and per-player notepads.
 - **Profiles**: a Profile page (`#/profile`, or `#/profile/<id>` for another player) with your name and picture, account details, avatar decorations, name styles and trophies. Equipped cosmetics show everywhere you appear: the home screen, lobbies, player lists and chat.
-- **Interface**: a console home screen. Pick who is playing, move along one row of games, and each one brings up its own moving scene, music and page. Works with mouse, touch, keys or a controller, in six themes, with reduced-motion support.
+- **Interface**: a console home screen. Pick who is playing, move along one row of games, and each one brings up its own moving scene, music and page. Works with mouse, touch, keys or a controller, in six themes, with reduced-motion support. The motion is in `src/components/console/homeMotion.css` (the home screen) and `pageMotion.css` (everything around it).
 - **Control center**: press `V` (or the PS / Xbox button) anywhere, even in a game, for the volume, Zuno Radio, the soundboard, chat and the way home. Solo games with a running clock pause while it is open.
 - **Trophies**: every game has bronze, silver, gold and one platinum, which comes with the last of its others (`src/lib/achievements.ts`). Unlocks show at the top right, over any game. Games with saves also have missable ones, marked as such.
 - **Stats**: level, trophies and time played per game, from the first block on the home screen. Play time is counted on the device.
@@ -60,7 +60,7 @@ To test without a project, run `npx firebase-tools emulators:start --only databa
 
 ## Admin
 
-The account `itzdutchs@gmail.com` (with a verified email) is the Zuno admin. It gets an Admin page (`#/admin`) to search accounts and grant or revoke avatar decorations and name styles, and it owns the exclusive Zuno decoration and Zuno Logo name style. Zuno has no app server: every admin check is in `database.rules.json`, which Firebase enforces on its servers, so hiding the page is only a convenience. After changing cosmetics in `src/lib/cosmetics.ts`, run `python3 scripts/rules-cosmetics.py` to regenerate the matching rules, run `npm run test:rules`, and republish the rules.
+The account `itzdutchs@gmail.com` (with a verified email) is the Zuno admin. It gets an Admin page (`#/admin`) to search accounts, give trophies (they pop right away or at the next login), and grant or revoke avatar decorations and name styles, and it owns the exclusive Zuno decoration and Zuno Logo name style. Zuno has no app server: every admin check is in `database.rules.json`, which Firebase enforces on its servers, so hiding the page is only a convenience. After changing cosmetics in `src/lib/cosmetics.ts`, run `python3 scripts/rules-cosmetics.py` to regenerate the matching rules, run `npm run test:rules`, and republish the rules.
 
 ## Adding a game
 

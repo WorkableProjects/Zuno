@@ -298,7 +298,7 @@ function measure({ log, snap: before, dir, los }: TrackedPlay): Tracking {
   const loose = find("fumble");
   // A long run turns where he got away: the last man he shook, or the last one who touched him.
   const free = runner && over - runner.from > 3 ? ev.filter((e) => (e.kind === "break" || e.kind === "contact") && e.who !== undefined && (e.who === runner.who || e.by === runner.who) && e.t > runner.from + 0.3 && e.t < over - 2).at(-1)?.t : undefined;
-  const crush = impactsOf(log).find((x) => x.power >= CRUSHING && (x.kind === "hit" || x.kind === "truck"));
+  const crush = impactsOf(log).find((x) => x.power >= CRUSHING && ["hit", "truck", "decleat", "jar", "blind"].includes(x.kind));
   const key = picked?.t ?? loose?.t ?? sack?.t ?? crush?.t ?? (pass ? taken?.t : undefined) ?? free ?? taken?.t ?? find("touchdown")?.t ?? BALL_WAYS.map((k) => find(k)?.t).find((x) => x !== undefined) ?? snap;
   return { snap, over, key, stretches, flights, gap, facts: facts.sort((a, b) => a.at - b.at) };
 }

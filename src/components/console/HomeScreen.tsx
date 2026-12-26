@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronDown, Clock3, Gamepad2, LayoutGrid, LogIn, PencilRuler, Play, Plus, Trash2, Trophy } from "lucide-react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { ChevronDown, Clock3, FileText, Gamepad2, LayoutGrid, LogIn, PencilRuler, Play, Plus, Trash2, Trophy } from "lucide-react";
 import { PadCard } from "../../games/gridiron/control/PadBadge";
 import { gameFontStyle } from "../../games/gameFont";
 import { getEngine, isSoloGame } from "../../games/registry";
@@ -18,10 +19,12 @@ import type { RailItem } from "../dashboard/railItems";
 import { GAME_INFO } from "../launcher/gameInfo";
 import { useEscape } from "../navigation/spatialNav";
 import { PlayButton } from "../ui/PlayButton";
+import { CountUp, Letters, pulse, setSceneDir, useGhost, usePointerDepth } from "./motion";
 import { guestAvatar, localName } from "./people";
 import { Bars, RadioKeys, useRadio } from "./RadioPlayer";
 import { TrophyIcon } from "./TrophyIcon";
 import { TrophyList } from "./TrophyList";
+import "./homeMotion.css";
 
 export const WELCOME_ID = "welcome";
 export const LIBRARY_ID = "library";
@@ -45,6 +48,8 @@ interface Props extends HomeActions {
 }
 
 export const useProgress = () => useSyncExternalStore(subscribeProgress, getProgress, getProgress);
+/** How long the entrance takes, for everything that waits its turn in it (homeMotion.css). */
+const ENTER_MS = 1900;
 /** How long a game stays chosen before its music comes in. */
 const MUSIC_AFTER_MS = 650;
 
@@ -61,12 +66,39 @@ export function HomeScreen({ items, selectedId, onSelect, ...act }: Props) {
   const stats = usePlayStats();
   // The order is settled when the screen opens, so tiles never move under the pointer.
   const [firstStats] = useState(stats);
-  const row = useMemo(() => [...byRecent(items.filter((i) => i.kind === "engine"), firstStats), ...items.filter((i) => i.kind === "file"), ...items.filter((i) => i.kind === "build")], [items, firstStats]);
+  const row = useMemo(() => [...byRecent(items.filter((i) => i.kind === "engine"), firstStats), ...items.filter((i) => i.kind === "build")], [items, firstStats]);
+  /** Files are not games: each is kept on the page of the game it is played with. */
+  const files = useMemo(() => items.filter((i) => i.kind === "file"), [items]);
   const ids = useMemo(() => [WELCOME_ID, ...row.map((i) => i.id), LIBRARY_ID], [row]);
-  const at = Math.max(0, ids.indexOf(selectedId));
+  const file = files.find((f) => f.id === selectedId);
+  const at = Math.max(0, ids.indexOf(file ? `engine:${file.gameType}` : selectedId));
   const id = ids[at];
-  const item = row.find((i) => i.id === id);
+  // The tile answers at once. The page under it is built right after, in pieces the browser can interrupt, and a page that is
+  // only passed over is never built.
+  const pageId = useDeferredValue(id);
+  const item = row.find((i) => i.id === pageId);
   const main = useRef<HTMLElement>(null);
+
+  // Every arrival is an entrance: the bar drops, the row deals itself, the ring closes, and the page under it follows.
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    pulse(1);
+    // Coming through the profile screen has its own sound.
+    if (!document.querySelector(".gate")) playSfx("arrive");
+    const t = window.setTimeout(() => setEntering(false), ENTER_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  usePointerDepth(main);
+  // Which way along the row the last step went: the new page and its picture come in from that side.
+  const was = useRef(at), [dir, setDir] = useState(1);
+  useLayoutEffect(() => {
+    if (was.current === at) return;
+    const d = at > was.current ? 1 : -1;
+    was.current = at;
+    setDir(d);
+    setSceneDir(d);
+    pulse(0.45, d);
+  }, [at]);
 
   const focusTile = useCallback(() => main.current?.querySelector<HTMLElement>(".cx-tile.is-on")?.focus({ preventScroll: true }), []);
   useEffect(() => {
@@ -75,7 +107,8 @@ export function HomeScreen({ items, selectedId, onSelect, ...act }: Props) {
   }, [focusTile]);
 
   // The chosen game's own music, for as long as it is chosen.
-  const theme = item && item.kind !== "build" && isSoundTheme(item.gameType) ? item.gameType : null;
+  const chosen = row.find((i) => i.id === id);
+  const theme = chosen?.kind === "engine" && isSoundTheme(chosen.gameType) ? chosen.gameType : null;
   useEffect(() => {
     if (!theme) return;
     const t = window.setTimeout(() => holdMusic(theme), MUSIC_AFTER_MS);
@@ -107,33 +140,62 @@ export function HomeScreen({ items, selectedId, onSelect, ...act }: Props) {
     playSfx("back");
   });
 
+  // Asked to open a tile whose page is still on its way: it opens the moment the page is there.
+  const wanted = useRef<string | null>(null);
   const open = () => {
     if (id === LIBRARY_ID) act.onLibrary();
     else if (id === WELCOME_ID) act.onStats();
-    else if (item?.kind === "build") act.onBuild();
+    else if (chosen?.kind === "build") act.onBuild();
+    else if (pageId !== id) wanted.current = id;
     // Through the button itself, so the game's own launch plays.
-    else main.current?.querySelector<HTMLButtonElement>(".hub-play")?.click();
+    else main.current?.querySelector<HTMLButtonElement>(".hub:not(.is-ghost) .hub-play")?.click();
   };
+  useEffect(() => {
+    const go = wanted.current === pageId;
+    wanted.current = null;
+    if (go) main.current?.querySelector<HTMLButtonElement>(".hub:not(.is-ghost) .hub-play")?.click();
+  }, [pageId]);
+  const latest = useRef(open);
+  latest.current = open;
+  const onOpen = useCallback(() => latest.current(), []);
+  const stable = useStable(act);
+  const tiles = useMemo<Tile[]>(() => ids.map((x) => {
+    const it = row.find((i) => i.id === x);
+    return {
+      id: x,
+      name: x === WELCOME_ID ? "Welcome" : x === LIBRARY_ID ? "Library" : it!.title,
+      accent: it?.backdrop.accent,
+      face: x === WELCOME_ID ? <span className="cx-glyph"><ZunoMark size={48} /></span> : x === LIBRARY_ID ? <span className="cx-glyph"><LayoutGrid strokeWidth={1.75} aria-hidden="true" /></span> : it!.kind === "build" ? <span className="cx-glyph"><Plus strokeWidth={1.75} aria-hidden="true" /></span> : <TileCover gameType={it!.gameType} />,
+    };
+  }), [ids, row]);
 
   return (
-    <main ref={main} className="cx-home">
-      <TileRow at={at} onOpen={open} tiles={ids.map((x) => {
-        const it = row.find((i) => i.id === x);
-        return {
-          id: x,
-          name: x === WELCOME_ID ? "Welcome" : x === LIBRARY_ID ? "Library" : it!.title,
-          accent: it?.backdrop.accent,
-          face: x === WELCOME_ID ? <span className="cx-glyph"><ZunoMark size={48} /></span> : x === LIBRARY_ID ? <span className="cx-glyph"><LayoutGrid strokeWidth={1.75} aria-hidden="true" /></span> : it!.kind === "build" ? <span className="cx-glyph"><Plus strokeWidth={1.75} aria-hidden="true" /></span> : it!.backdrop.cover ? <img src={it!.backdrop.cover} alt="" decoding="async" /> : <TileCover gameType={it!.gameType} />,
-        };
-      })} onSelect={onSelect} />
-      {id === WELCOME_ID ? <Welcome items={row} onSelect={onSelect} stats={stats} act={act} />
-        : id === LIBRARY_ID ? <PlainHub title="Library" text={`Every game in one place: search it, filter it, or open a file somebody sent you.`}><button type="button" className="hub-btn is-main" onClick={act.onLibrary}><LayoutGrid size={20} aria-hidden="true" /> Open the library</button></PlainHub>
-        : item!.kind === "build" ? <PlainHub title="Build a game" text={item!.description}><button type="button" className="hub-btn is-main" onClick={() => act.onBuild()}><PencilRuler size={20} aria-hidden="true" /> Open the builder</button></PlainHub>
-        : item!.kind === "file" ? <FileHub key={id} item={item!} act={act} />
-        : <GameHub key={id} gameType={item!.gameType} stats={stats} act={act} />}
+    <main ref={main} className="cx-home" data-enter={entering ? "" : undefined} style={{ "--dir": dir } as React.CSSProperties}>
+      <TileRow at={at} onOpen={onOpen} tiles={tiles} onSelect={onSelect} />
+      <Page id={pageId} item={item} row={row} files={files} stats={stats} onSelect={onSelect} act={stable} />
     </main>
   );
 }
+
+/** The same object for as long as the screen lives, always calling the newest actions: a new page is drawn only for a new page. */
+function useStable(act: HomeActions): HomeActions {
+  const now = useRef(act);
+  now.current = act;
+  const join = !!act.onJoin, host = !!act.onHost;
+  return useMemo(() => ({
+    onPlay: (g) => now.current.onPlay(g), onBuild: (g) => now.current.onBuild(g), onFile: (i) => now.current.onFile(i), onForget: (i) => now.current.onForget(i),
+    onPage: (g) => now.current.onPage(g), onLibrary: () => now.current.onLibrary(), onStats: () => now.current.onStats(),
+    onJoin: join ? (g) => now.current.onJoin?.(g) : undefined, onHost: host ? (g) => now.current.onHost?.(g) : undefined,
+  }), [join, host]);
+}
+
+/** What the chosen tile has to say. */
+const Page = memo(function Page({ id, item, row, files, stats, onSelect, act }: { id: string; item?: RailItem; row: RailItem[]; files: RailItem[]; stats: PlayStats; onSelect: (id: string) => void; act: HomeActions }) {
+  if (id === LIBRARY_ID) return <PlainHub key={id} title="Library" text="Every game in one place: search it, filter it, or open a file somebody sent you."><button type="button" className="hub-btn is-main" onClick={act.onLibrary}><LayoutGrid size={20} aria-hidden="true" /> Open the library</button></PlainHub>;
+  if (item?.kind === "build") return <PlainHub key={id} title="Build a game" text={item.description}><button type="button" className="hub-btn is-main" onClick={() => act.onBuild()}><PencilRuler size={20} aria-hidden="true" /> Open the builder</button></PlainHub>;
+  if (item) return <GameHub key={id} gameType={item.gameType} files={files.filter((f) => f.gameType === item.gameType)} stats={stats} act={act} />;
+  return <Welcome items={row} files={files.length} onSelect={onSelect} stats={stats} act={act} />;
+});
 
 interface Tile { id: string; name: string; accent?: string; face: ReactNode }
 
@@ -141,7 +203,7 @@ interface Tile { id: string; name: string; accent?: string; face: ReactNode }
  * The row. The chosen tile grows and its name stands beside it. With keys or a controller the row slides so that the chosen tile
  * keeps one place; with the mouse it holds still, because a row that moved would slide the next tile under the pointer.
  */
-function TileRow({ tiles, at, onSelect, onOpen }: { tiles: Tile[]; at: number; onSelect: (id: string) => void; onOpen: () => void }) {
+const TileRow = memo(function TileRow({ tiles, at, onSelect, onOpen }: { tiles: Tile[]; at: number; onSelect: (id: string) => void; onOpen: () => void }) {
   const row = useRef<HTMLDivElement>(null);
   const byMouse = useRef(false);
   useEffect(() => {
@@ -153,6 +215,15 @@ function TileRow({ tiles, at, onSelect, onOpen }: { tiles: Tile[]; at: number; o
   const pressed = useRef<{ id: string; touch: boolean } | null>(null);
   const [keyed, setKeyed] = useState(false);
   const [flip, setFlip] = useState(false);
+  // The name of the tile that was left stays a moment, to go.
+  const [left, setLeft] = useState<number | null>(null), before = useRef(at);
+  useEffect(() => {
+    if (before.current === at) return;
+    setLeft(before.current);
+    before.current = at;
+    const t = window.setTimeout(() => setLeft(null), 240);
+    return () => window.clearTimeout(t);
+  }, [at]);
 
   useLayoutEffect(() => {
     const el = row.current, tile = el?.querySelector<HTMLElement>(".cx-tile.is-on");
@@ -176,7 +247,7 @@ function TileRow({ tiles, at, onSelect, onOpen }: { tiles: Tile[]; at: number; o
           key={t.id}
           type="button"
           className={`cx-tile${i === at ? " is-on" : ""}`}
-          style={{ "--game": t.accent } as React.CSSProperties}
+          style={{ "--game": t.accent, "--i": i } as React.CSSProperties}
           aria-label={t.name}
           aria-current={i === at || undefined}
           data-nav-default={i === at ? "" : undefined}
@@ -207,19 +278,19 @@ function TileRow({ tiles, at, onSelect, onOpen }: { tiles: Tile[]; at: number; o
           }}
         >
           <span className="cx-tile-art" data-morph={t.id.startsWith("engine:") ? `game:${t.id.slice(7)}` : undefined}>{t.face}</span>
-          {i === at && <span className={`cx-tile-name${flip ? " is-left" : ""}`}>{t.name}</span>}
+          {(i === at || i === left) && <span className={`cx-tile-name${i === at ? (flip ? " is-left" : "") : " is-gone"}`} aria-hidden="true">{t.name}</span>}
         </button>
       ))}
     </div>
   );
-}
+});
 
 /** How many of each metal, in one line. */
 export function TrophyCounts({ own, size = 56 }: { own: TrophyCase; size?: number }) {
   return (
     <ul className="cx-trophies">
       {TIERS.map((t) => (
-        <li key={t} data-none={own.counts[t] ? undefined : ""}><TrophyIcon tier={t} size={size} /><strong>{own.counts[t]}</strong><span className="sr-only">{TIER_LABEL[t]}</span></li>
+        <li key={t} data-none={own.counts[t] ? undefined : ""}><TrophyIcon tier={t} size={size} /><strong><CountUp to={own.counts[t]} /></strong><span className="sr-only">{TIER_LABEL[t]}</span></li>
       ))}
     </ul>
   );
@@ -238,7 +309,7 @@ function Ring({ value, children }: { value: number; children: ReactNode }) {
 }
 
 /** Nothing chosen: you, what you played last, the radio, and a way into a friend's game. */
-function Welcome({ items, stats, onSelect, act }: { items: RailItem[]; stats: PlayStats; onSelect: (id: string) => void; act: HomeActions }) {
+function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /** How many of your own. */ files: number; stats: PlayStats; onSelect: (id: string) => void; act: HomeActions }) {
   const profile = useProfile();
   const progress = useProgress();
   const all = useMemo(() => trophyCase(progress), [progress]);
@@ -248,8 +319,10 @@ function Welcome({ items, stats, onSelect, act }: { items: RailItem[]; stats: Pl
   const show = played?.gameType ?? first?.gameType;
   const own = useMemo(() => (show ? trophyCase(progress, show) : null), [progress, show]);
   const { song, playing } = useRadio();
+  const page = useRef<HTMLDivElement>(null);
+  useGhost(page);
   return (
-    <div className="cx-welcome">
+    <div ref={page} className="cx-welcome">
       {act.onJoin && (
         <div className="cx-pills" data-nav-row="2">
           <button type="button" className="cx-pill" onClick={() => act.onJoin!(null)}><LogIn size={18} aria-hidden="true" /> Join with a code</button>
@@ -262,7 +335,7 @@ function Welcome({ items, stats, onSelect, act }: { items: RailItem[]; stats: Pl
             <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.nameStyle} /></strong><small>{all.earned.length} of {all.total} trophies</small></span>
           </span>
           <TrophyCounts own={all} />
-          <span className="cx-level"><span>Level {all.level}</span><span>{Math.round(all.toNext * 100)}%</span><Meter value={all.toNext} label="Progress to the next level" /></span>
+          <span className="cx-level"><span>Level <CountUp to={all.level} /></span><span><CountUp to={Math.round(all.toNext * 100)} suffix="%" /></span><Meter value={all.toNext} label="Progress to the next level" /></span>
         </button>
         {show && (
           <button type="button" className="cx-card cx-last" data-note="2" style={{ "--game": getEngine(show)!.appearance.accentColor } as React.CSSProperties} onClick={() => onSelect(`engine:${show}`)}>
@@ -278,14 +351,14 @@ function Welcome({ items, stats, onSelect, act }: { items: RailItem[]; stats: Pl
           <button type="button" className="cx-radio-open" data-note="4" aria-haspopup="dialog" aria-label={song ? `Zuno Radio. ${playing ? "Now playing" : "Paused"}: ${song.title} by ${song.artist}` : "Zuno Radio"} onClick={() => openSystemMenu("radio")}>
           <span className="cx-card-head">Zuno Radio</span>
           <span className="cx-disc" data-live={playing || undefined} aria-hidden="true"><i /><Bars live={playing} /></span>
-          <span className="cx-last-text"><strong>{song?.title ?? "Pick a song"}</strong><small>{song?.artist ?? "Music for the menus and your games"}</small></span>
+          <span className="cx-last-text is-song" key={song?.file}><strong>{song?.title ?? "Pick a song"}</strong><small>{song?.artist ?? "Music for the menus and your games"}</small></span>
           </button>
           <RadioKeys />
         </div>
         <button type="button" className="cx-card cx-lib" data-note="6" onClick={act.onLibrary}>
           <span className="cx-card-head"><LayoutGrid size={20} aria-hidden="true" /> Library</span>
           <span className="cx-lib-art" aria-hidden="true">{items.filter((i) => i.kind === "engine").slice(-6).map((i) => <TileCover key={i.id} gameType={i.gameType} />)}</span>
-          <span className="cx-last-text"><strong>{items.filter((i) => i.kind === "engine").length} games</strong><small>{((n) => (n ? `and ${n} of your own ${n === 1 ? "file" : "files"}` : "Solo, one screen and online"))(items.filter((i) => i.kind === "file").length)}</small></span>
+          <span className="cx-last-text"><strong>{items.filter((i) => i.kind === "engine").length} games</strong><small>{((n) => (n ? `and ${n} of your own ${n === 1 ? "file" : "files"}` : "Solo, one screen and online"))(files)}</small></span>
         </button>
       </div>
     </div>
@@ -293,10 +366,12 @@ function Welcome({ items, stats, onSelect, act }: { items: RailItem[]; stats: Pl
 }
 
 function PlainHub({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  const page = useRef<HTMLElement>(null);
+  useGhost(page);
   return (
-    <section className="hub hub-plain" key={title}>
+    <section ref={page} className="hub hub-plain">
       <div className="hub-hero">
-        <h1 className="hub-title">{title}</h1>
+        <h1 className="hub-title" aria-label={title}><Letters text={title} /></h1>
         <p className="hub-text">{text}</p>
         <div className="hub-actions" data-nav-row="2">{children}</div>
       </div>
@@ -311,44 +386,72 @@ function inkFor(hex: string): string {
   return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? "#0b1018" : "#fff";
 }
 
-function FileHub({ item, act }: { item: RailItem; act: HomeActions }) {
-  const [what, about] = item.description.split("\n").length > 1 ? item.description.split("\n") : ["", item.description];
+/** The files of one game: boards and lists you built or were sent. */
+function GameFiles({ files, act }: { files: RailItem[]; act: HomeActions }) {
   return (
-    <section className="hub" aria-label={item.title}>
-      <div className="hub-hero">
-        <p className="hub-chips"><span>{getEngine(item.gameType)?.title}</span><span>Your file</span></p>
-        <h1 className="hub-title">{item.title}</h1>
-        <p className="hub-text">{what || about}</p>
-        {what && <p className="hub-sub">{about}</p>}
-        <div className="hub-actions" data-nav-row="2">
-          <PlayButton gameType={item.gameType} className="hub-btn is-main hub-play" aria-label={`Play ${item.title}`} data-nav-default="" onOpen={() => act.onFile(item)}><Play size={20} fill="currentColor" aria-hidden="true" /> Play</PlayButton>
-          <button type="button" className="hub-btn" data-sfx="dismiss" onClick={() => act.onForget(item)}><Trash2 size={18} aria-hidden="true" /> Remove</button>
-        </div>
-      </div>
-    </section>
+    <div className="hub-about hub-files" id="game-files">
+      <h2>Your files <small>{files.length}</small></h2>
+      <ul>
+        {files.map((f) => {
+          const [what, about] = f.description.split("\n");
+          return (
+            <li key={f.id}>
+              {f.backdrop.cover ? <img src={f.backdrop.cover} alt="" loading="lazy" decoding="async" /> : <span className="hub-file-icon" aria-hidden="true"><FileText size={26} strokeWidth={1.75} /></span>}
+              <span><strong>{f.title}</strong><small>{about ? `${what}, ${about}` : what}</small></span>
+              <button type="button" className="hub-btn is-main" aria-label={`Play ${f.title}`} onClick={() => act.onFile(f)}><Play size={18} fill="currentColor" aria-hidden="true" /> Play</button>
+              <button type="button" className="icon-btn" data-sfx="dismiss" aria-label={`Remove ${f.title} from your files`} title="Remove" onClick={() => act.onForget(f)}><Trash2 size={18} aria-hidden="true" /></button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
+/** What is below the first screen of a game comes this long after it, when the way in has played. */
+const REST_MS = 700;
+
 /** One game: its name over its own moving scene, the way in, and, further down, everything about it. */
-function GameHub({ gameType, stats, act }: { gameType: string; stats: PlayStats; act: HomeActions }) {
+function GameHub({ gameType, files, stats, act }: { gameType: string; files: RailItem[]; stats: PlayStats; act: HomeActions }) {
+  const page = useRef<HTMLElement>(null);
+  useGhost(page);
   const engine = getEngine(gameType)!, info = GAME_INFO[gameType], mine = stats[gameType];
   const progress = useProgress();
   const own = useMemo(() => trophyCase(progress, gameType), [progress, gameType]);
   const online = !!engine.onlineOnly, canJoin = act.onJoin && info?.mode !== "One screen";
   const play = () => (online ? act.onHost?.(gameType) : act.onPlay(gameType));
   const blocked = online && !act.onHost;
-  const more = () => document.getElementById("about-game")?.scrollIntoView({ behavior: "smooth" });
+  // Everything further down is built once the page stands still, or as soon as somebody goes there.
+  const [rest, setRest] = useState(typeof window === "undefined");
+  useEffect(() => {
+    const t = window.setTimeout(() => startTransition(() => setRest(true)), REST_MS);
+    const now = () => setRest(true);
+    window.addEventListener("wheel", now, { once: true, passive: true });
+    window.addEventListener("scroll", now, { once: true, passive: true });
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("wheel", now);
+      window.removeEventListener("scroll", now);
+    };
+  }, []);
+  const goTo = (id: string, block: ScrollLogicalPosition = "start") => {
+    flushSync(() => setRest(true));
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block });
+  };
+  const more = () => goTo("about-game");
   const saves = isSoloGame(gameType) ? "Your saves stay in this browser. Export one to a file any time." : online ? "Play hosts a room. Everyone joins on their own phone." : null;
   const shot = (file: string) => `${import.meta.env.BASE_URL}screens/${file}`;
   // UPCYCLE has no pictures yet; its own page shows it instead.
   const shots = info && gameType !== "upcycle" ? (info.gallery ?? [{ file: `${gameType}.webp`, caption: info.shot }]) : [];
   return (
-    <section className="hub" data-game={gameType} aria-label={engine.title} style={{ ...gameFontStyle(gameType, "title"), "--game": engine.appearance.accentColor, "--game-ink": inkFor(engine.appearance.accentColor) } as React.CSSProperties}>
+    <section ref={page} className="hub" data-game={gameType} aria-label={engine.title} style={{ ...gameFontStyle(gameType, "title"), "--game": engine.appearance.accentColor, "--game-ink": inkFor(engine.appearance.accentColor) } as React.CSSProperties}>
       <div className="hub-hero">
+        <div className="hub-words">
         {info && <p className="hub-chips"><span>{isSoloGame(gameType) ? "Single player" : "Party"}</span>{!isSoloGame(gameType) && <><span>{playersText(info.players)}</span><span>{info.mode}</span></>}<span>{info.length}</span></p>}
-        <h1 className="hub-title is-game">{engine.title}</h1>
+        <h1 className="hub-title is-game" aria-label={engine.title}><Letters text={engine.title} /></h1>
         <p className="hub-text">{mine?.last ? "Continue where you left off" : engine.description}</p>
         {mine?.last ? <p className="hub-sub">Last played {playedAgo(mine.last).toLowerCase()}</p> : null}
+        </div>
         <div className="hub-actions" data-nav-row="2">
           <PlayButton gameType={gameType} className="hub-btn is-main hub-play" aria-label={`Play ${engine.title}`} data-nav-default="" disabled={blocked} onOpen={play}><Play size={20} fill="currentColor" aria-hidden="true" /> Play</PlayButton>
           {canJoin && <button type="button" className="hub-btn" onClick={() => act.onJoin!(gameType)}><LogIn size={18} aria-hidden="true" /> Join a game</button>}
@@ -359,8 +462,14 @@ function GameHub({ gameType, stats, act }: { gameType: string; stats: PlayStats;
         {!!mine?.secs && <span className="hub-time" title="Time played on this device"><Clock3 size={18} aria-hidden="true" /> {playedFor(mine.secs)}</span>}
       </div>
       <div className="cx-cards hub-cards" data-nav-row="3">
+        {files.length > 0 && (
+          <button type="button" className="cx-card hub-how" data-note="0" onClick={() => goTo("game-files")}>
+            <span className="cx-card-head"><FileText size={20} aria-hidden="true" /> Your files<small>{files.length}</small></span>
+            <span className="hub-peek">{files.slice(0, 3).map((f) => f.title).join(", ")}</span>
+          </button>
+        )}
         {own.total > 0 && (
-          <button type="button" className="cx-card" data-note="1" onClick={() => document.getElementById("game-trophies")?.scrollIntoView({ behavior: "smooth" })}>
+          <button type="button" className="cx-card" data-note="1" onClick={() => goTo("game-trophies")}>
             <span className="cx-card-head"><Trophy size={20} aria-hidden="true" /> Trophies<small>{own.earned.length} of {own.total}</small></span>
             <TrophyCounts own={own} size={44} />
           </button>
@@ -372,19 +481,21 @@ function GameHub({ gameType, stats, act }: { gameType: string; stats: PlayStats;
           </button>
         )}
         {shots[0] && (
-          <button type="button" className="cx-card hub-shot" data-note="5" onClick={() => document.getElementById("game-shots")?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label={`Screenshots of ${engine.title}`}>
+          <button type="button" className="cx-card hub-shot" data-note="5" onClick={() => goTo("game-shots", "center")} aria-label={`Screenshots of ${engine.title}`}>
             <img src={shot(shots[0].file)} alt="" loading="lazy" decoding="async" />
             <span className="cx-card-head">Screenshots{shots.length > 1 && <small>{shots.length}</small>}</span>
           </button>
         )}
       </div>
-      {own.total > 0 && (
+      {!rest && <div className="hub-wait" aria-hidden="true" />}
+      {rest && files.length > 0 && <GameFiles files={files} act={act} />}
+      {rest && own.total > 0 && (
         <div className="hub-about hub-trophies" id="game-trophies">
           <h2>Trophies <small>{own.earned.length} of {own.total}</small></h2>
           <TrophyList defs={trophyList(gameType)} progress={progress} />
         </div>
       )}
-      {info && (
+      {rest && info && (
         <div className="hub-about" id="about-game">
           <h2>How {engine.title} works</h2>
           {saves && <p className="hub-sub">{saves}</p>}

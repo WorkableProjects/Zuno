@@ -8,6 +8,7 @@ import type { AvatarSpec } from "../avatar/avatarData";
 import { ZunoLogo, ZunoMark, ZunoWordmark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { AuthForm } from "../profile/AccountForms";
+import { Leaving, useGhost } from "./motion";
 import { forgetUser, guestAvatar, knownUsers, localName, rememberUser, saveGuest } from "./people";
 import "./gate.css";
 
@@ -21,20 +22,54 @@ const OPEN_MS = 2500, OPEN_OUT_MS = 500;
 const QUICK = 1.9;
 let opened = false;
 
+/** A press this soon after the start was meant for whatever came before it, not to skip. */
+const SKIP_AFTER_MS = 450;
+
 /**
  * The opening. In the dark the halves of the mark come in from both sides and lock; that lights the room (ZunoField draws the
- * light, on the same clock, while `data-opening` is set), the name slides out, and the profiles follow. Any press goes straight
- * to them. With reduced motion there is no opening.
+ * light, on the same clock, while `data-opening` is set), the name slides out, and the profiles follow. It waits until the page
+ * is really in front of somebody, and any press after its first moments goes straight to the profiles. With reduced motion the
+ * logo only fades in and out.
  */
-function useOpening(): ["play" | "out" | null, number] {
+function useOpening(show: boolean): { phase: "wait" | "play" | "out" | null; speed: number; calm: boolean } {
   const [speed] = useState(() => (opened ? QUICK : 1));
-  const [phase, setPhase] = useState<"play" | "out" | null>(() => (isReducedMotion() ? null : "play"));
+  const [calm] = useState(isReducedMotion);
+  const [phase, setPhase] = useState<"wait" | "play" | "out" | null>(show ? "wait" : null);
   const end = useCallback(() => setPhase((p) => (p === "play" ? "out" : p)), []);
+  // Not in a tab in the background, and not in the busy frames in which the app itself is starting.
+  useEffect(() => {
+    if (phase !== "wait") return;
+    let raf = 0, late = 0;
+    const go = () => {
+      if (document.visibilityState !== "visible") return;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(late);
+      // A browser too busy to draw two frames still gets to the profiles.
+      late = window.setTimeout(() => setPhase("play"), 500);
+      raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setPhase("play"))));
+    };
+    go();
+    document.addEventListener("visibilitychange", go);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(late);
+      document.removeEventListener("visibilitychange", go);
+    };
+  }, [phase]);
   useLayoutEffect(() => {
+    if (phase !== "wait" && phase !== "play") return;
+    // Dark from the first frame, and running from the moment it plays.
+    document.documentElement.dataset.opening = calm ? "" : phase === "wait" ? "0" : String(speed);
+    return () => { delete document.documentElement.dataset.opening; };
+  }, [phase, speed, calm]);
+  useEffect(() => {
     if (phase !== "play") return;
-    document.documentElement.dataset.opening = String(speed);
+    // Only somebody who has pressed something here (the device question, Switch player) can be played to.
+    if (navigator.userActivation?.hasBeenActive && speed === 1 && !calm) playSfx("boot");
+    const from = performance.now();
     const t = window.setTimeout(end, OPEN_MS / speed);
     const skip = (e: Event) => {
+      if (performance.now() - from < SKIP_AFTER_MS) return;
       if (e instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -46,23 +81,22 @@ function useOpening(): ["play" | "out" | null, number] {
       window.clearTimeout(t);
       window.removeEventListener("keydown", skip, true);
       window.removeEventListener("pointerdown", skip, true);
-      delete document.documentElement.dataset.opening;
     };
-  }, [phase, speed, end]);
+  }, [phase, speed, calm, end]);
   useEffect(() => {
     if (phase !== "out") return;
     opened = true;
     const t = window.setTimeout(() => setPhase(null), OPEN_OUT_MS);
     return () => window.clearTimeout(t);
   }, [phase]);
-  return [phase, speed];
+  return { phase, speed, calm };
 }
 
 /**
  * The first screen: who is playing? One picture per person this device knows, and a way to log in. Picking one is also the press
  * that lets the browser play sound.
  */
-export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the home screen may arrive underneath. */ onLeave: () => void; /** It has. */ onEnter: () => void }) {
+export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Somebody was picked: the home screen may arrive underneath. */ onLeave: () => void; /** It has. */ onEnter: () => void; /** Play the opening first. */ opening?: boolean }) {
   const account = useProfile();
   const [late, setLate] = useState(false);
   const profile = account === undefined && late ? null : account;
@@ -74,7 +108,7 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
   const [leaving, setLeaving] = useState(false);
   const returning = !!profile || !!guest.name;
   const root = useRef<HTMLDivElement>(null);
-  const [opening, speed] = useOpening();
+  const { phase: opening, speed, calm } = useOpening(show), before = opening === "wait" || opening === "play";
 
   useEffect(() => {
     const id = window.setTimeout(() => setLate(true), PATIENCE_MS);
@@ -109,7 +143,7 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
   // Focus starts on whoever was here last.
   useEffect(() => {
     root.current?.querySelector<HTMLElement>("[data-autofocus], .st-google")?.focus({ preventScroll: true });
-  }, [view.name, profile === undefined, opening === "play"]);
+  }, [view.name, profile === undefined, before]);
 
   // On the window: after a view changes, the focus may be nowhere for a moment.
   const back = useRef(() => {});
@@ -132,15 +166,15 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
   const others = known.filter((u) => u.uid !== uid);
   return (
     <div ref={root} className={`gate${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Who's playing?" data-nav-scope="">
-      {opening && (
-        <div className={`gate-open${opening === "out" ? " is-out" : ""}`} style={{ "--speed": speed } as React.CSSProperties} aria-hidden="true">
+      {(opening === "play" || opening === "out") && (
+        <div className={`gate-open${opening === "out" ? " is-out" : ""}${calm ? " is-calm" : ""}`} style={{ "--speed": speed } as React.CSSProperties} aria-hidden="true">
           <ZunoMark size={48} />
           <span><ZunoWordmark height={24} /></span>
         </div>
       )}
-      {opening !== "play" && <div className="gate-logo"><ZunoLogo /></div>}
-      {view.name === "pick" && opening !== "play" && (
-        <div className="gate-pick">
+      {!before && <div className="gate-logo"><ZunoLogo /></div>}
+      {view.name === "pick" && !before && (
+        <Leaving className="gate-pick">
           <h1>{returning ? "Welcome back to Zuno" : "Welcome to Zuno"}</h1>
           <p>Who's playing?</p>
           <ul className="gate-users" data-nav-row="0">
@@ -165,13 +199,13 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
                   <div className="gate-more">
                     <button type="button" className="gate-options" aria-expanded={options === "me"} onClick={() => setOptions(options === "me" ? null : "me")}><Menu size={18} strokeWidth={2.25} aria-hidden="true" /> Options</button>
                     {options === "me" && (
-                      <div className="gate-menu" role="group" aria-label="Options">
+                      <Leaving className="gate-menu" role="group" aria-label="Options">
                         {profile ? (
                           <button type="button" data-sfx="back" onClick={() => { setOptions(null); void logOut(); }}><LogOut size={18} aria-hidden="true" /> Log out</button>
                         ) : (
                           <button type="button" onClick={() => { setOptions(null); setView({ name: "guest" }); }}><UserRoundPen size={18} aria-hidden="true" /> Change name and picture</button>
                         )}
-                      </div>
+                      </Leaving>
                     )}
                   </div>
                 )}
@@ -187,13 +221,13 @@ export function LoginGate({ onLeave, onEnter }: { /** Somebody was picked: the h
               </li>
             ))}
           </ul>
-        </div>
+        </Leaving>
       )}
       {view.name === "login" && (
-        <section className="gate-panel" aria-labelledby="gate-login">
+        <Leaving as="section" className="gate-panel" aria-labelledby="gate-login">
           <Head id="gate-login" title={view.as ? `Log in as ${view.as}` : "Log in to Zuno"} onBack={pick} />
           <AuthForm onDone={enter} />
-        </section>
+        </Leaving>
       )}
       {view.name === "guest" && <GuestForm start={guest} onBack={pick} onDone={(name, avatar) => { saveGuest(name, avatar); setGuest({ name, avatar }); enter(); }} />}
     </div>
@@ -212,12 +246,14 @@ function Head({ id, title, onBack }: { id: string; title: string; onBack: () => 
 function GuestForm({ start, onBack, onDone }: { start: { name: string; avatar: AvatarSpec }; onBack: () => void; onDone: (name: string, avatar: AvatarSpec) => void }) {
   const [name, setName] = useState(start.name);
   const [avatar, setAvatar] = useState(start.avatar);
+  const page = useRef<HTMLFormElement>(null);
+  useGhost(page);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim()) onDone(name.trim(), avatar);
   };
   return (
-    <form className="gate-panel" aria-labelledby="gate-guest" onSubmit={submit}>
+    <form ref={page} className="gate-panel" aria-labelledby="gate-guest" onSubmit={submit}>
       <Head id="gate-guest" title="Choose your picture" onBack={onBack} />
       <label className="field">
         <span className="field-label">Name</span>

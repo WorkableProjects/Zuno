@@ -168,9 +168,9 @@ html[data-theme="light"] .pb { --pb-inv-bg: #000; --pb-inv-fg: #fff; }
 .pb[data-fx="kithward"] .pb-spark:nth-child(2n) { background: #f2a23a; }
 .pb[data-fx="kithward"]:has(.pb-btn[data-firing]) .pb-spark { animation-delay: calc(var(--sd, 0ms) + 380ms); }
 @keyframes pbk-kindle {
-  0% { transform: none; filter: none; } 18% { transform: scale(0.96); filter: brightness(0.7); }
-  30% { transform: scale(1.02); filter: brightness(1.15); } 42% { transform: scale(0.97); filter: brightness(0.8); }
-  56% { transform: scale(1.06); filter: brightness(1.35); } 100% { transform: none; filter: none; }
+  0% { transform: none; opacity: 1; } 18% { transform: scale(0.96); opacity: 0.75; }
+  30% { transform: scale(1.02); opacity: 1; } 42% { transform: scale(0.97); opacity: 1; }
+  56% { transform: scale(1.06); opacity: 1; } 100% { transform: none; opacity: 1; }
 }
 @keyframes pbk-rune { 0% { opacity: 1; transform: scale(0.7); } 100% { opacity: 0; transform: scale(2.2, 1.9); } }
 @keyframes pbt-ripple { 0% { opacity: 0.9; transform: scale(0.6, 0.27); } 100% { opacity: 0; transform: scale(2.4, 1.05); } }

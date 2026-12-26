@@ -82,7 +82,8 @@ export function auditLog(log: PlayLog): string[] {
     if (h >= 0) {
       const o = f * size + h * 14 * 7;
       const gap = Math.hypot(b[0] - log.data[o], b[2] - log.data[o + 2]) / YARD;
-      if (gap > 1.15) bad.push(`${t.toFixed(2)}: ball ${gap.toFixed(1)} yards from the man holding it`);
+      // Measured from his hips: laid out in a dive, his hands are this far ahead of them.
+      if (gap > 1.3) bad.push(`${t.toFixed(2)}: ball ${gap.toFixed(1)} yards from the man holding it`);
     }
   }
   return bad;

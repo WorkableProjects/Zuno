@@ -70,8 +70,11 @@ export function PlayButton({ onOpen, accent, title: _title, gameType, className 
     const calm = reduced();
     if (el) {
       el.removeAttribute("data-firing");
+      el.closest(".cx")?.removeAttribute("data-going");
       void el.offsetWidth; // restart the animations
       el.setAttribute("data-firing", "");
+      // The screen around it clears the way (homeMotion.css). An attribute, because :has() here made every change on the page dearer.
+      el.closest(".cx")?.setAttribute("data-going", "");
     }
     const st = (gameType && STYLES[gameType]) || null;
     playSfx(st?.sfx ?? "launch");
@@ -79,6 +82,7 @@ export function PlayButton({ onOpen, accent, title: _title, gameType, className 
       window.setTimeout(() => open.current(), calm ? CALM_MS : (st?.openAt ?? OPEN_AT_MS)),
       window.setTimeout(() => {
         el?.removeAttribute("data-firing");
+        document.querySelector(".cx[data-going]")?.removeAttribute("data-going");
         busy.current = false;
       }, calm ? CALM_MS + 40 : (st?.fx ?? FX_MS) + 40),
     );

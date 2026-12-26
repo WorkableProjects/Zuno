@@ -43,7 +43,7 @@ import { computerHalftime } from "../gmAuto";
 import { gameSeed } from "../gmCareer";
 import { fateOf } from "../gmFate";
 import { commentaryFor } from "../gmCommentary";
-import { attackDir, callTimeout as callEngineTimeout, createGame, decideFlag, flagChoice, type FlagChoice, nextDecision, runPlay, step, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
+import { attackDir, callTimeout as callEngineTimeout, createGame, decideFlag, flagChoice, type FlagChoice, nextDecision, runPlay, step, tickClock, timeoutState, type Decision, type GameState, type PlayRecord, type StepInput } from "../gmEngine";
 import { getDefensivePlays, getOffensivePlays, getSpecialPlays, offCallFor } from "../gmPlaybook";
 import { buildNextScript } from "../gmPlayScript";
 import type { QbOrders } from "../sim/brain/pocket";
@@ -713,7 +713,20 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const ticking = status === "await" && decision.kind === "play" && !frozenGame && clockOn && !replaying && !air.holding;
   useEffect(() => {
     if (!ticking) return;
-    const id = window.setInterval(() => setClock((x) => x - 1), 1000);
+    const id = window.setInterval(() => {
+      setClock((x) => x - 1);
+      // The game clock runs too, unless the last play stopped it.
+      const went = tickClock(g);
+      if (went === "last") return runStep();
+      if (!went) return;
+      setSeen(seenLive(g));
+      if (went === "warning") {
+        whistle();
+        setClock(g.rules.playClock);
+        setAnnounce("Two-minute warning. Clock stopped.");
+        put(twoMinute(show, viewRef.current, seenRef.current, settings.level));
+      }
+    }, 1000);
     return () => window.clearInterval(id);
   }, [ticking]);
   useEffect(() => {
@@ -844,7 +857,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (x.power < 0.4 || reviewing || replaying || !shown) return;
     const p = [...shown.offPlayers, ...shown.defPlayers][x.who];
     if (!p || (x.kind === "tackle" && x.power < FELT)) return;
-    setStruck({ key: Date.now(), word: impactWord(x), num: p.num, name: p.name, side: g.players[p.id]?.teamId === g.home.id ? 0 : 1, power: x.power, body: ["hit", "sack", "strip", "truck", "tackle", "pancake", "stiffarm", "stand"].includes(x.kind) });
+    setStruck({ key: Date.now(), word: impactWord(x), num: p.num, name: p.name, side: g.players[p.id]?.teamId === g.home.id ? 0 : 1, power: x.power, body: ["hit", "sack", "strip", "truck", "tackle", "pancake", "stiffarm", "stand", "decleat", "jar", "blind"].includes(x.kind) });
   };
   const wrapUp = () => {
     setMomentum(holdsIt(g.momentum ?? 0));
@@ -1103,7 +1116,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     return () => { ids.forEach((id) => { window.clearTimeout(id); window.clearInterval(id); }); if (d.kind === "moment") hush(); };
   }, [onNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The home stand before a third down it wants, and the organ now and then in the quiet.
-  const askKey = `${seen.quarter}:${seen.clock}:${seen.down}:${seen.ballOn}`;
+  const askKey = `${seen.quarter}:${g.plays.length}:${seen.down}:${seen.ballOn}`;
   useEffect(() => {
     if (seen.phase !== "play" || seen.periodOver || replaying || sim || frozenGame || speed >= 4 || g.neutral) return;
     if (status !== "await" && status !== "idle") return;
@@ -1138,6 +1151,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const callTimeoutRef = useRef<() => void>(() => undefined);
   const callTimeout = () => {
     if (!canTimeout) return;
+    // At the line, before the snap: everybody walks away from it, and the down is still to come.
+    if (hands.now?.state.set) return acts.current.timeout();
     if (timeoutLock.current || userSide === null) return;
     timeoutLock.current = true;
     if (!callEngineTimeout(g, userSide)) {
@@ -1163,7 +1178,13 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
   callTimeoutRef.current = callTimeout;
   const liveBall = sim !== null || status === "working" || (status === "animating" && !replaying && !reviewing);
-  const timeout = timeoutState(g, userSide, liveBall);
+  /** Set at the line with the ball still on the ground. */
+  const atLine = !!hands.now?.state.set;
+  const base = timeoutState(g, userSide, liveBall && !atLine), onShow = !!air.active && (isSegment(air.active.payload) || air.holding);
+  const timeout = !base.can ? base
+    : replaying || reviewing || tossOpen || halftimeOpen || seen.periodOver || !opened.current || onShow ? { can: false, reason: "Not during the broadcast." }
+    : g.phase !== "play" ? { can: false, reason: "Not before a kick." }
+    : base;
   const canTimeout = timeout.can;
   const timeoutWhy = timeout.reason || `Timeout. ${g.timeouts[userSide ?? 0]} left.`;
 
@@ -1242,7 +1263,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
       // The men wait on the sideline until the broadcast has caught up and presents them, so that their walk is seen.
       unit: !onUnit && (air.holding || introKey() !== null) ? null : unit,
-      intro: onUnit,
+      intro: onUnit ? air.active!.ms : undefined,
       hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,

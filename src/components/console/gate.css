@@ -7,7 +7,9 @@
 .gate-open > svg path { animation: open-a var(--lock) cubic-bezier(0.6, 0, 0.9, 0.5) both; } .gate-open > svg path + path { animation-name: open-b; }
 @keyframes open-a { from { opacity: 0; transform: translate(38px, -19px); } 55% { opacity: 0.55; } to { opacity: 1; transform: none; } }
 @keyframes open-b { from { opacity: 0; transform: translate(-38px, 19px); } 55% { opacity: 0.55; } to { opacity: 1; transform: none; } }
-@keyframes open-hit { from { transform: scale(0.93); filter: brightness(1.9); } to { transform: none; filter: none; } }
+@keyframes open-hit { from { transform: scale(0.93); } to { transform: none; } }
+/* The flash as they lock is a light behind the mark. Never animate a filter here: with the mark moving under it, WebKit's page died in one opening out of four. */
+.gate-open::before { content: ""; position: absolute; width: 1.9em; height: 1.9em; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.12) 42%, transparent 68%); opacity: 0; animation: open-flash calc(0.7s / var(--speed)) var(--ease-out-expo) var(--lock); } @keyframes open-flash { from { opacity: 1; transform: scale(0.7); } to { opacity: 0; transform: scale(1.5); } }
 /* The name comes out from behind the mark. The space for it opens with it, so the pair stays in the middle. */
 .gate-open > span { display: grid; align-items: center; overflow: hidden; width: 0; margin-left: 0; animation: open-name calc(0.8s / var(--speed)) var(--ease-out-expo) calc(var(--lock) + 0.28s / var(--speed)) forwards; }
 .gate-open > span svg { height: 0.5em; animation: open-name-in calc(0.8s / var(--speed)) var(--ease-out-expo) calc(var(--lock) + 0.28s / var(--speed)) both; }

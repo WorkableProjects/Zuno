@@ -91,7 +91,7 @@ export function makeCall(log: PlayLog, call: CloseCall, losX: number): Ruling {
     if (view > look.view) look = { view, by };
   }
   // He can tell things apart down to a few centimetres with a good look, much less with a poor one.
-  const needs = 0.03 + 0.34 * (1 - look.view) * (1 - look.view);
+  const needs = 0.015 + 0.17 * (1 - look.view) * (1 - look.view);
   const sure = call.margin >= needs;
   // Not sure: he goes with what it looks like from where he stands, which is a guess that never depends on the truth.
   const lean = call.kind === "catch" ? look.view > 0.45 : call.kind === "fumble" ? false : call.kind === "goalline" ? look.view > 0.5 : look.view > 0.35;

@@ -68,6 +68,22 @@ r["grants"] = {
     "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": ADMIN,
+        # Trophies the admin gives: the value says when they pop (src/lib/admin.ts).
+        "trophies": {
+            "$id": {".validate": "$id.matches(/^[a-z0-9-]{1,24}$/) && (newData.val() === 'now' || newData.val() === 'login')"},
+        },
+        # Trophies the admin makes for one player (src/lib/customTrophies.ts).
+        "custom": {
+            "$id": {
+                ".validate": "$id.matches(/^c-[a-z0-9]{1,20}$/) && newData.hasChildren(['label', 'tier', 'emblem', 'when'])",
+                "label": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
+                "text": {".validate": "newData.isString() && newData.val().length <= 90"},
+                "tier": {".validate": "newData.isString() && newData.val().matches(/^(bronze|silver|gold|platinum|secret)$/)"},
+                "emblem": {".validate": "newData.isString() && newData.val().matches(/^[a-z-]{1,20}$/)"},
+                "when": {".validate": "newData.val() === 'now' || newData.val() === 'login'"},
+                "$other": {".validate": False},
+            },
+        },
         "$kind": {
             ".validate": "$kind === 'decorations' || $kind === 'nameStyles'",
             "$id": {".validate": "newData.val() === true && $id.matches(/^[a-z0-9-]{1,24}$/) && ($id !== 'zuno' || $uid === auth.uid)"},

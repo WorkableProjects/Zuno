@@ -32,6 +32,8 @@ export const spinOf = (spin: Spin, vel: V3): V3 => {
 };
 /** Yards he runs to the side before a punt on the move. */
 export const RUN_OUT = 6;
+/** How far off line a field goal starts, as sideways for every metre forward. An average leg is good from 45 yards about four times in five, the best more than nine in ten. */
+export const placeSpread = (acc: number) => 0.07 * (1.8 - acc);
 /** How far off the mark it will usually be, in yards, for a kicker this accurate (0 to 1). */
 export function kickSpread(k: Drawn, acc: number): number {
   return Math.max(1, (k.to.y + 11) * 0.042 * hardness(k) * (1.35 - acc));

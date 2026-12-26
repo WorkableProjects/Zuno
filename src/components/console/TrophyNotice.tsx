@@ -1,61 +1,122 @@
-import { useEffect, useRef, useState } from "react";
-import { getEngine } from "../../games/registry";
-import { onUnlock, TIER_LABEL, type AchievementDef } from "../../lib/achievements";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { onUnlock, TIER_LABEL } from "../../lib/achievements";
+import { METALS, onCustom, type TrophyShown } from "../../lib/customTrophies";
 import { playSfx } from "../../lib/sfx";
+import { ZunoMark } from "../brand/Logo";
+import { TrophyArt, TrophyCup3D } from "./TrophyArt";
 import { TrophyIcon } from "./TrophyIcon";
 import "./trophyNotice.css";
 
-/** How long one stays: the platinum takes its time. The same lengths are in trophyNotice.css. */
-const STAY_MS = 5600, PLATINUM_MS = 9000;
-const SHARDS = 22;
+/** How long one stays, from first to last. The same lengths are in trophyNotice.css (--all, and --wait before the platinum's). */
+const STAY_MS = 6000, QUICK_MS = 4200, PLATINUM_MS = 10600;
+const SHARDS = 34, SPARKS = 18;
+
+/** Trophies nobody has seen pop yet, so that leaving in the middle of a row of them loses none. */
+const UNSEEN = "zuno.trophies.unseen";
+const unseen = (): TrophyShown[] => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(UNSEEN) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is TrophyShown => typeof x?.id === "string" && typeof x.label === "string" && METALS.includes(x.tier)) : [];
+  } catch {
+    return [];
+  }
+};
+const keep = (list: TrophyShown[]) => {
+  try {
+    localStorage.setItem(UNSEEN, JSON.stringify(list.map(({ id, label, tier, emblem }) => ({ id, label, tier, emblem }))));
+  } catch {
+    /* optional */
+  }
+};
 
 /**
- * A trophy, the way a console says it: a cup spins in at the top right, the notice opens out of it with the name, waits, and folds
- * back into the cup. The platinum gets a longer entrance, light behind the cup and a burst when it lands. One at a time, in the
- * order they were earned; nothing here can be pressed, so it never takes a click from a game.
+ * A trophy, the way a console says it: a dark plate slides in at the top right with the trophy's own picture, its metal, its name
+ * and the mark. The platinum first takes the middle of the screen: its cup comes up spinning, locks on the chord, throws light,
+ * and flies into the plate. One at a time, in the order they were earned; nothing here can be pressed, so it never takes a click
+ * from a game.
  */
 export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody is through the profile screen yet. */ hold?: boolean }) {
-  const [queue, setQueue] = useState<Array<{ key: number; def: AchievementDef }>>([]);
+  const [queue, setQueue] = useState<Array<{ key: number; def: TrophyShown }>>([]);
   const n = useRef(0);
-  useEffect(() => onUnlock((def) => setQueue((q) => [...q, { key: ++n.current, def }])), []);
+  useEffect(() => {
+    const add = (def: TrophyShown) => setQueue((q) => [...q, { key: ++n.current, def }]);
+    setQueue([]);
+    unseen().forEach(add);
+    const pop = (def: TrophyShown) => { keep([...unseen(), def]); add(def); };
+    const offs = [onUnlock(pop), onCustom(pop)];
+    return () => offs.forEach((off) => off());
+  }, []);
   const now = hold ? undefined : queue[0];
+  // With more behind it, a plate is quicker. Settled when it comes in, so that it never changes its pace on the way.
+  const pace = useRef({ key: 0, quick: false });
+  if (now && pace.current.key !== now.key) pace.current = { key: now.key, quick: queue.length > 1 };
+  const quick = pace.current.quick;
   useEffect(() => {
     if (!now) return;
-    const top = now.def.tier === "platinum";
-    playSfx(top ? "platinum" : "trophy", { system: true });
-    const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), top ? PLATINUM_MS : STAY_MS);
+    const top = grand(now.def);
+    playSfx(top ? (now.def.tier as "platinum" | "secret") : "trophy", { system: true });
+    keep(unseen().filter((x) => x.id !== now.def.id));
+    const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), top ? PLATINUM_MS : quick ? QUICK_MS : STAY_MS);
     return () => window.clearTimeout(t);
   }, [now?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="tn-place" role="status" aria-live="polite">
-      {now && <Notice key={now.key} def={now.def} />}
+      {now && <Notice key={now.key} def={now.def} quick={quick} />}
     </div>
   );
 }
 
-function Notice({ def }: { def: AchievementDef }) {
-  const top = def.tier === "platinum", game = def.gameType ? getEngine(def.gameType)?.title : "Zuno";
+/** These two take the whole screen first. */
+const grand = (def: TrophyShown) => def.tier === "platinum" || def.tier === "secret";
+
+const fan = (i: number, n: number, near: number, step: number) => {
+  const a = (i / n) * Math.PI * 2 + (i % 3) * 0.14, d = near + (i % 5) * step;
+  return { "--x": `${Math.round(Math.cos(a) * d)}px`, "--y": `${Math.round(Math.sin(a) * d)}px`, "--d": `${(i % 4) * 35}ms`, "--r": `${(i * 67) % 360}deg` } as React.CSSProperties;
+};
+
+function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
+  const top = grand(def);
+  const plate = useRef<HTMLDivElement>(null), hero = useRef<HTMLDivElement>(null);
+  // Where the platinum's cup flies to: the middle of the picture on the plate, measured where the plate will rest.
+  useLayoutEffect(() => {
+    const h = hero.current, el = plate.current, place = el?.parentElement;
+    const art = el?.querySelector<HTMLElement>(".tart");
+    if (!h || !el || !place || !art) return;
+    let x = art.offsetWidth / 2, y = art.offsetHeight / 2;
+    for (let n: HTMLElement | null = art; n && n !== document.body; n = n.offsetParent as HTMLElement | null) { x += n.offsetLeft; y += n.offsetTop; }
+    h.style.setProperty("--fx", `${Math.round(x - window.innerWidth / 2)}px`);
+    h.style.setProperty("--fy", `${Math.round(y - window.innerHeight * 0.44)}px`);
+    h.style.setProperty("--fs", String((art.offsetWidth * 0.84) / Math.max(1, h.querySelector<HTMLElement>(".tn-hero-cup")!.offsetWidth)));
+  }, []);
   return (
-    <div className="tn" data-tier={def.tier}>
-      <div className="tn-box">
-        {top && <span className="tn-rays" aria-hidden="true" />}
-        <span className="tn-cup" aria-hidden="true">
-          <TrophyIcon tier={def.tier} size={56} />
-          <i className="tn-shine" />
-        </span>
-        <span className="tn-text">
-          <small>{top ? `Platinum. All of ${game}` : `${TIER_LABEL[def.tier]} trophy, ${game}`}</small>
-          <strong>{def.label}</strong>
-        </span>
-      </div>
+    <>
       {top && (
-        <span className="tn-burst" aria-hidden="true">
-          {Array.from({ length: SHARDS }, (_, i) => {
-            const a = (i / SHARDS) * Math.PI * 2 + (i % 3) * 0.12, d = 90 + (i % 5) * 34;
-            return <i key={i} style={{ "--x": `${Math.round(Math.cos(a) * d)}px`, "--y": `${Math.round(Math.sin(a) * d)}px`, "--d": `${(i % 4) * 30}ms`, "--r": `${(i * 67) % 360}deg` } as React.CSSProperties} />;
-          })}
-        </span>
+        <div ref={hero} className="tn-hero" data-tier={def.tier} aria-hidden="true">
+          <span className="tn-dark" />
+          <span className="tn-rays" /><span className="tn-rays is-back" />
+          <span className="tn-halo" />
+          <i className="tn-wave" /><i className="tn-wave" /><i className="tn-wave" />
+          <span className="tn-sparks">{Array.from({ length: SPARKS }, (_, i) => <i key={i} style={fan(i, SPARKS, 170, 42)} />)}</span>
+          <span className="tn-fly"><span className="tn-hero-cup"><TrophyCup3D def={def} layers={13} /></span></span>
+          <span className="tn-flash" />
+          <span className="tn-burst">{Array.from({ length: SHARDS }, (_, i) => <i key={i} style={fan(i, SHARDS, 200, 74)} />)}</span>
+          <strong className="tn-word">{[...(def.tier === "secret" ? "SECRET" : "PLATINUM")].map((c, i) => <b key={i} style={{ "--i": i } as React.CSSProperties}>{c}</b>)}</strong>
+        </div>
       )}
-    </div>
+      <div ref={plate} className="tn" data-tier={def.tier} data-quick={quick ? "" : undefined}>
+        <div className="tn-box">
+          <TrophyArt def={def} solid />
+          <span className="tn-text">
+            <strong><TrophyIcon tier={def.tier} size={30} /> <span className="sr-only">{def.tier === "secret" ? "Secret" : TIER_LABEL[def.tier]} trophy: </span>{def.label}</strong>
+            <small>Trophy earned!</small>
+          </span>
+          <span className="tn-seal" aria-hidden="true">
+            <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" pathLength="1" /></svg>
+            <span><ZunoMark size={26} /></span>
+          </span>
+          <i className="tn-sheen" />
+        </div>
+      </div>
+    </>
   );
 }

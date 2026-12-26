@@ -6,7 +6,7 @@ import { AuthForm, IdentityEditor } from "./AccountForms";
 import { listEngines } from "../../games/registry";
 import { ACHIEVEMENTS, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
 import { trophyList } from "../../lib/trophies";
-import { TrophyList } from "../console/TrophyList";
+import { AdminTrophies, TrophyList } from "../console/TrophyList";
 import { DECORATIONS, NAME_STYLES, canEquip, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { equip, fetchPublicProfile, profilesAvailable, useProfile, type Profile, type PublicProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
@@ -132,6 +132,7 @@ function OwnProfile({ profile }: { profile: Profile }) {
       </div>
 
       <Cosmetics profile={profile} progress={progress} />
+      <AdminTrophies progress={progress} className="st-card" />
       <Trophies progress={progress} />
     </main>
   );
