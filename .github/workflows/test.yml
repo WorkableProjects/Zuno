@@ -60,22 +60,3 @@ jobs:
           name: browser-check-${{ matrix.engine }}-${{ matrix.device || 'desktop' }}
           path: browser-check
           if-no-files-found: ignore
-
-  tmp-crash:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [normal, nofilter, nomask1, noblend, nohit, nohalf, noname, noopen]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm install --no-save playwright@1.63.0
-      - run: npx playwright install --with-deps webkit
-      - run: node scripts/tmp-crash.mjs ${{ matrix.v }}

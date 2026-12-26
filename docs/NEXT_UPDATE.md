@@ -377,7 +377,8 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 | Emissive bloom | Boards, floodlights, pyro | The glow that is there now, tuned |
 
 - **What gives way first on a slow machine:** crowd detail, then reflections, then screen-size, then shadow size. Never the players, the ball or the frame rate.
-- Never ask a machine for a full-size picture before a small one has been timed. That locked up a browser in this update (`ZunoField.tsx` shows the fix).
+- Time one small picture before asking a machine for a full-size one (`ZunoField.tsx` does).
+- **Never animate a CSS `filter` on something that also moves.** It killed the page in Safari's engine in one opening out of four. Use a light behind it, or opacity.
 
 **Done when:** the setting is gone; the slow machine holds 30 pictures a second and a normal laptop 60; and side-by-side pictures with today's version are clearly better in all four kinds of weather.
 

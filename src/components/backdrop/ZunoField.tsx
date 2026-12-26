@@ -107,12 +107,6 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     const el = canvas.current;
     const gl = el?.getContext("webgl", { antialias: false, alpha: false, depth: false, powerPreference: "low-power" });
     if (!el || !gl) return;
-    // No graphics card: the processor would draw every pixel, and some browsers freeze over it. The plain colors under the canvas do.
-    const about = gl.getExtension("WEBGL_debug_renderer_info");
-    if (/llvmpipe|swiftshader|softpipe|software|basic render/i.test(String(gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) {
-      el.hidden = true;
-      return;
-    }
     const make = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
@@ -160,7 +154,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     // A machine that cannot keep up gets a coarser picture, which on something this soft hardly shows, and in the end a still one.
-    // It must never hold up the page: some browsers draw nothing else until this is done.
+    // It must never hold up the page.
     let fit = 1, slow = 0, tired = false;
     const pace = (dt: number) => {
       slow = dt > 0.09 ? slow + 1 : Math.max(0, slow - 1);
@@ -207,8 +201,8 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     const go = () => { if (!raf) raf = requestAnimationFrame(loop); };
     redraw.current = go;
     paint();
-    // One small picture first, waited for, to see what this machine can do. A full one asked of a slow one can lock up the whole browser
-    // before a single frame has come back to be timed.
+    // One small picture first, waited for, to see what this machine can do. A full one asked of a slow one
+    // would hold up everything else before a single frame has come back to be timed.
     const trial = () => {
       el.width = 160;
       el.height = 90;
