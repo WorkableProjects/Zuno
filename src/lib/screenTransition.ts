@@ -13,6 +13,8 @@ let caught: { x: number; y: number; at: number } | null = null;
 /** The second half of a double click on a tile is not a press on whatever the next page puts there. */
 const DOUBLE_CLICK_MS = 320;
 let generation = 0;
+/** How long a transition may take to get going. */
+const STUCK_MS = 600;
 
 const MORPH = "zuno-morph";
 
@@ -144,7 +146,10 @@ export function withScreenTransition(direction: NavDirection, update: () => void
 
   try {
     startedAt = performance.now();
-    current = doc.startViewTransition(() => {
+    let changed = false;
+    const change = () => {
+      if (changed) return;
+      changed = true;
       flushSync(update);
       if (from) {
         from.style.viewTransitionName = "";
@@ -152,7 +157,18 @@ export function withScreenTransition(direction: NavDirection, update: () => void
         if (to) to.style.viewTransitionName = MORPH;
         else root.removeAttribute("data-morphing");
       }
-    });
+    };
+    const mine = (current = doc.startViewTransition(change));
+    // The browser asks for the change only once it has drawn a frame. One that is too busy to draw must not keep the page from changing.
+    window.setTimeout(() => {
+      if (changed) return;
+      change();
+      try {
+        mine.skipTransition();
+      } catch {
+        /* already done */
+      }
+    }, STUCK_MS);
     void current.finished.finally(done);
     return true;
   } catch {
