@@ -6,7 +6,7 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 1. **One commit per phase**, green and merged before the next starts. Each is playable on its own.
 2. **Speed is a feature.** Before Phase 1, record frames per second and frame time for a snap, a pile, a replay and a wide crowd shot, on a fast machine and on a slow one (no graphics card, or 4x slowed CPU). No phase may end slower than that baseline on the slow one.
-3. **The simulation stays fair and repeatable.** The same seed gives the same play. Season-average tests (completion %, yards a carry, sacks, flags, injuries, field goals) are re-tuned in the same pull request that moves them.
+3. **The simulation stays fair and repeatable.** The same seed gives the same play. Season-average tests (completion %, yards a carry, sacks, flags, injuries, field goals) are re-tuned in the same commit that moves them.
 4. **Old saves keep working.** New fields are optional and get a default on load.
 5. **Look at it.** Every visual item is finished only with before and after pictures from the same camera, day and night, clear and snow, and a short film checked frame by frame. Dev pages: `src/games/gridiron/broadcast/dev/index.html` (`?life=1`, `?show=`, `?game=`) and `gridiron-lab.html`.
 6. **Reduced motion, a controller, a phone and all six Zuno themes** are checked in every phase.
@@ -140,28 +140,91 @@ For **all 15** (Zuno Sports, Prime, Classic, One, Vision, Press, Arcade, Chalk, 
 
 ---
 
-## Priority 6. Twenty more things
+## Priority 6. 70 more things
 
-1. Handshake line and jersey swaps after the game
-2. Locker-room speech, in your words
-3. Chain gang with a real measurement
-4. Sideline tablet: look at the last drive
-5. Player tunnel arrivals in their own clothes
-6. Footprints, divots and torn turf that stay all game
-7. Breath in the cold, steam off helmets
-8. Towels, water bottles and benches that get used
-9. Mascots and cheer teams that react
-10. Hall of Fame with a ceremony
-11. Retired numbers on the stadium wall
-12. Record chase tracker with a stoppage when it falls
-13. Rivalry history page
-14. Fantasy-style weekly awards
-15. Photo mode
-16. Save any play as a short clip
-17. Better loading: no blank moments, ever
-18. Commentary with twice the lines and no repeat within a game
-19. Colorblind-safe team and route colors
-20. A first-hour guide for people new to football
+Picked by Claude. Small ones first within each group; each is finished properly or left for later, never half in.
+
+**On the field**
+1. Footprints, divots and torn turf that stay all game
+2. Chain gang with a real measurement
+3. Loose helmets, lost shoes and torn jerseys, fixed on the sideline
+4. Grass, mud and snow that stick to the men who fell in it
+5. Fumble scrambles with several men fighting for the ball
+6. Goal-line dives judged by the pylon camera
+7. Cramps: a man stretched out by a teammate, and back in a play later
+8. Kickers who warm up into a net before a big kick
+9. Long snaps that can go wrong, and holders who save them
+10. Onside kick with a hands team that looks like one
+11. Trick plays that defenders remember
+12. A captain who sets the defense by pointing and shouting
+
+**Sideline and stadium**
+13. Breath in the cold and steam off helmets
+14. Towels, water bottles and benches that get used
+15. Sideline tablet: look at the last drive
+16. Heaters, fans and capes by the weather
+17. Mascots and cheer teams that react
+18. Player arrivals in their own clothes
+19. Retired numbers and banners on the wall
+20. Ball kids, photographers and security with jobs to do
+21. A crowd that fills up before kickoff and empties in a blowout
+22. Fans with signs about your team and your players
+23. Flyovers, anthem and a giant flag before big games
+24. Stadium food, shops and halls seen on the way in
+25. Sunset during the game, and lights that come on
+
+**Before and after the game**
+26. Handshake line and jersey swaps
+27. Locker-room speech in your own words
+28. Game ball handed to a player you choose
+29. Post-game page with the story of the game
+30. Team flight home after a win and after a loss
+31. Injury report during the week, with doubtful men tested before kickoff
+32. Weekly film session that gives a small edge
+33. Practice you can walk around in
+
+**Franchise**
+34. Hall of Fame with a ceremony
+35. Record chase tracker with a stoppage when one falls
+36. Rivalry history page
+37. Weekly awards
+38. Season awards night with a stage
+39. All-star game with its own look
+40. Player mentors: a veteran helps a rookie
+41. Agents with a style and a memory
+42. Trade deadline day with a live wire
+43. Owner meetings with goals you can bargain over
+44. Relocation and new uniforms with a public reveal
+45. Coaching tree: your assistants get head jobs
+46. Retirement speeches and one-day contracts
+47. Fan mood map of the city
+48. League news that remembers last season
+49. Import and share draft classes
+
+**Watching and listening**
+50. Photo mode
+51. Save any play as a short clip
+52. Highlights of the week, made by itself
+53. Commentary with twice the lines and no repeat within a game
+54. Player-specific crowd chants
+55. Sounds that change with where the camera stands
+56. Radio call as another way to listen
+57. Coach and quarterback on the headset between plays
+
+**Menus and comfort**
+58. Better loading: no blank moments, ever
+59. Search across players, teams and settings
+60. Undo for depth chart, trades in progress and playbooks
+61. Compare any two players side by side
+62. Colorblind-safe team and route colors
+63. Larger text everywhere without anything cut off
+64. Every controller button can be changed
+65. A first-hour guide for people new to football
+66. Short tips that appear once, when they help
+67. Save slots with a picture, and a backup you can go back to
+68. Gridiron trophies for the new features, a few of them missable
+69. Quick play: a full game in fifteen minutes
+70. A settings page half as long
 
 ---
 
@@ -190,7 +253,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ---
 
-## Order of pull requests
+## Order of commits
 
 1. Baseline numbers and the versioned play log
 2. Skeleton and engine (1A, 1B)
@@ -200,7 +263,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 6. Cutscenes and opponents (2C), draft and signings (3)
 7. Broadcast packages (4), Next Gen Stats and game day (5)
 8. The rest of the picture and one quality for everybody (7)
-9. The twenty (6), full playthroughs in both leagues, release notes
+9. The 70 more things (6), in several commits, full playthroughs in both leagues, release notes
 
 ## Biggest risks
 
