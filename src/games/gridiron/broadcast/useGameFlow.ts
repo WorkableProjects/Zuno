@@ -844,7 +844,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (x.power < 0.4 || reviewing || replaying || !shown) return;
     const p = [...shown.offPlayers, ...shown.defPlayers][x.who];
     if (!p || (x.kind === "tackle" && x.power < FELT)) return;
-    setStruck({ key: Date.now(), word: impactWord(x), num: p.num, name: p.name, side: g.players[p.id]?.teamId === g.home.id ? 0 : 1, power: x.power, body: ["hit", "sack", "strip", "truck", "tackle", "pancake", "stiffarm", "stand"].includes(x.kind) });
+    setStruck({ key: Date.now(), word: impactWord(x), num: p.num, name: p.name, side: g.players[p.id]?.teamId === g.home.id ? 0 : 1, power: x.power, body: ["hit", "sack", "strip", "truck", "tackle", "pancake", "stiffarm", "stand", "decleat", "jar", "blind"].includes(x.kind) });
   };
   const wrapUp = () => {
     setMomentum(holdsIt(g.momentum ?? 0));
@@ -1242,7 +1242,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
       // The men wait on the sideline until the broadcast has caught up and presents them, so that their walk is seen.
       unit: !onUnit && (air.holding || introKey() !== null) ? null : unit,
-      intro: onUnit,
+      intro: onUnit ? air.active!.ms : undefined,
       hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,

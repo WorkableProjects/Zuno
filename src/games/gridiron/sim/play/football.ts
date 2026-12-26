@@ -170,6 +170,9 @@ export function bodyOf(p: SimPlayer): Build {
   };
 }
 
+/** How hard a hit has to be to take both his feet off the ground. */
+const DECLEAT = 9.2;
+
 export class Football extends Stage {
   readonly facts: PlayFacts;
   /** When the ball is snapped, in seconds of this play. A person who has the snap count moves it. */
@@ -2265,7 +2268,11 @@ export class Football extends Stage {
       this.sold.set(who, { until: this.t + 0.1 + slow, vel: [him.comVel[0] * 0.8 + left[0] * lean, him.comVel[2] * 0.8 + left[2] * lean] });
     }
     this.slick.set(who, this.t + secs + 0.12);
-    if (act.move === "truck") him.shock += 0.9 + 1.1 * str;
+    if (act.move === "truck") {
+      him.shock += 0.9 + 1.1 * str;
+      // A big man who wins it clean leaves the tackler on his back.
+      if (this.rand() < 0.2 + 0.45 * str) him.knock(1.5);
+    }
   }
   /** Hard cuts on bad ground: the plant foot goes out from under him now and then. A man with balance feels it coming. */
   protected slips(i: number, move: MoveName): boolean {
@@ -3440,6 +3447,13 @@ export class Football extends Stage {
       const go = through!.go;
       if (this.whistleAt < 0) this.shove = { by: this.players[by], on: this.players[c], dir: norm([go[0], 0.2, go[2]]), newtons: clamp(700 + 230 * (force - 5), 700, 2300), until: this.t + 0.075 };
       this.note("bighit", by, c, true).value = force;
+      // A clean shot puts him down. Only a strong man keeps his feet, and not often; when he does, it was one to remember for him.
+      const him = this.players[c], stands = clamp(0.06 + 0.16 * this.q(c, "str") + 0.1 * this.q(c, "bcv") - 0.045 * (force - 7), 0.02, 0.24);
+      if (this.whistleAt < 0 && this.rand() > stands) {
+        him.knock(force > DECLEAT ? 1.9 : 1.35);
+        // The hardest of them take both feet off the ground.
+        if (force > DECLEAT) { this.shove!.newtons = clamp(1900 + 300 * (force - DECLEAT), 1900, 3000); this.shove!.dir = norm([go[0], 0.42, go[2]]); this.note("decleat", by, c, true).value = force; }
+      }
     }
     // Bent over, crown of the helmet first, into a man he could have tackled with his shoulder.
     if (c < 11 && by >= 11 && !this.inp.special && this.whistleAt < 0) {
@@ -3461,10 +3475,17 @@ export class Football extends Stage {
         this.facts.caught = null;
         this.pendingCatch = null;
         this.log("tip", by, c, force);
+        // Hit as it arrives: the ball goes one way and he goes the other.
+        if (force > 7.5) { this.note("jarred", by, c, true).value = force; this.players[c].knock(1.5); }
         return;
       }
     }
     const qb = c === this.inp.plan.passer && !this.facts.thrown && this.players[c].com[0] < this.losX && !this.escaping;
+    // Nobody told the quarterback: a rusher at full speed from where he was not looking.
+    if (qb && by >= 11 && closing > 5.6 && !this.players[c].down && this.players[by].com[0] < this.players[c].com[0] + 0.2) {
+      this.note("blindside", by, c, true).value = force;
+      this.players[c].knock(1.6);
+    }
     const carryHold = (lands ? 0.86 : 1) * (qb ? 11 : 15.5) * (0.8 + 0.45 * this.q(c, "bcv") + 0.15 * this.q(c, "str")) * this.fx(c, "ballSecurity") * this.exposed(c) * (1 - 0.14 * this.inp.weather.wet) * (1 - 0.12 * (this.pl[c].tired ?? 0));
     // Where the hat, the shoulder or a fist lands decides it as much as how hard: on the ball, or a foot away from it.
     const r = clamp(0.03 + 1.25 * this.offBall(by), 0, 1);

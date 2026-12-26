@@ -19,7 +19,7 @@ import { SoundBoard } from "../ui/SoundBoard";
 import { ChatFeedItem, ChatPanel } from "./Chat";
 import { Clock } from "./ConsoleShell";
 import { TrophyCounts, useProgress } from "./HomeScreen";
-import { usePullDown } from "./motion";
+import { Leaving, usePullDown } from "./motion";
 import { guestAvatar, localName } from "./people";
 import { Bars, RadioKeys, RadioPlayer, useRadio } from "./RadioPlayer";
 import "./controlCenter.css";
@@ -87,7 +87,7 @@ export function ControlCenter(props: Props) {
       if (hot || e.key === "Escape") {
         e.preventDefault();
         // Back out of a panel first; V always closes.
-        if (!hot && root.current?.querySelector(".cc-panel")) back();
+        if (!hot && root.current?.querySelector(".cc-panel:not(.is-ghost)")) back();
         else closeSystemMenu();
         return;
       }
@@ -187,7 +187,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
   const pull = usePullDown(box, closeSystemMenu);
   // A panel opens out of the button that called it.
   useLayoutEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>(".cc-panel"), by = box.current?.querySelector<HTMLElement>('.cc-icon[aria-expanded="true"]');
+    const el = box.current?.querySelector<HTMLElement>(".cc-panel:not(.is-ghost)"), by = box.current?.querySelector<HTMLElement>('.cc-icon[aria-expanded="true"]');
     if (el && by) el.style.setProperty("--ox", `${Math.round(by.getBoundingClientRect().left + by.offsetWidth / 2 - el.offsetLeft)}px`);
   }, [panel]);
 
@@ -203,7 +203,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
   }, []);
   useEffect(() => {
     const el = box.current;
-    (el?.querySelector<HTMLElement>(".cc-panel [data-autofocus]") ?? (el?.contains(document.activeElement) ? null : el?.querySelector<HTMLElement>("button")))?.focus({ preventScroll: true });
+    (el?.querySelector<HTMLElement>(".cc-panel:not(.is-ghost) [data-autofocus]") ?? (el?.contains(document.activeElement) ? null : el?.querySelector<HTMLElement>("button")))?.focus({ preventScroll: true });
   }, [panel]);
 
   const leave = (then: () => void) => () => { closeSystemMenu(); then(); };
@@ -230,14 +230,14 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
         {/* On a launcher page the top bar's own clock shows through. */}
         {!inMenus && <Clock />}
         {panel ? (
-          <section key={panel} className="cc-panel" data-panel={panel} aria-label={strip.find((s) => s.panel === panel)?.label}>
+          <Leaving as="section" key={panel} className="cc-panel" data-panel={panel} aria-label={strip.find((s) => s.panel === panel)?.label}>
             {panel === "radio" && <><h2>Zuno Radio</h2><RadioPlayer /></>}
             {panel === "board" && <><h2>Soundboard</h2><SoundBoard /><p className="cc-hint">{sound.silent ? "Sound is off, so you will not hear the board." : !sound.sfx ? "Sound effects are off, so you will not hear the board." : online ? "Plays for everyone in this room." : "Plays on this device."}</p></>}
             {panel === "volume" && <VolumePanel sound={sound} />}
             {panel === "chat" && <><h2>Chat</h2>{chat}</>}
-          </section>
+          </Leaving>
         ) : (
-          <div className="cc-cards">
+          <Leaving key="cards" className="cc-cards">
             {engine && (
               <button type="button" className="cc-card" data-note="0" style={{ "--game": engine.appearance.accentColor } as React.CSSProperties} data-sfx="none" onClick={closeSystemMenu}>
                 <span className="cc-card-art" aria-hidden="true"><TileCover gameType={engine.gameType} /></span>
@@ -267,7 +267,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
             {!engine && inMenus && (
               <button type="button" className="cc-card" data-note="7" onClick={leave(onSwitchUser)}><Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={64} /><small>Playing as {name}</small><strong>Switch player</strong></button>
             )}
-          </div>
+          </Leaving>
         )}
         <button type="button" className="cc-grip" tabIndex={-1} data-sfx="none" aria-label="Pull down to close" {...pull}><i aria-hidden="true" /></button>
         <nav className="cc-strip" aria-label="Controls">

@@ -60,7 +60,7 @@ To test without a project, run `npx firebase-tools emulators:start --only databa
 
 ## Admin
 
-The account `itzdutchs@gmail.com` (with a verified email) is the Zuno admin. It gets an Admin page (`#/admin`) to search accounts and grant or revoke avatar decorations and name styles, and it owns the exclusive Zuno decoration and Zuno Logo name style. Zuno has no app server: every admin check is in `database.rules.json`, which Firebase enforces on its servers, so hiding the page is only a convenience. After changing cosmetics in `src/lib/cosmetics.ts`, run `python3 scripts/rules-cosmetics.py` to regenerate the matching rules, run `npm run test:rules`, and republish the rules.
+The account `itzdutchs@gmail.com` (with a verified email) is the Zuno admin. It gets an Admin page (`#/admin`) to search accounts, give trophies (they pop right away or at the next login), and grant or revoke avatar decorations and name styles, and it owns the exclusive Zuno decoration and Zuno Logo name style. Zuno has no app server: every admin check is in `database.rules.json`, which Firebase enforces on its servers, so hiding the page is only a convenience. After changing cosmetics in `src/lib/cosmetics.ts`, run `python3 scripts/rules-cosmetics.py` to regenerate the matching rules, run `npm run test:rules`, and republish the rules.
 
 ## Adding a game
 

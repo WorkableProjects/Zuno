@@ -70,7 +70,7 @@ export function RadioPlayer() {
           <span><strong>13+</strong><small>Crude humor. These play only when you pick one.</small></span>
           <ChevronDown size={18} aria-hidden="true" />
         </button>
-        <ul id="zr-older" hidden={!older} key={String(older)}>{list(true)}</ul>
+        <ul id="zr-older" hidden={!older}>{list(true)}</ul>
       </div>
     </div>
   );

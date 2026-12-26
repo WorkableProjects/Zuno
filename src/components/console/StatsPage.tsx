@@ -13,7 +13,7 @@ import { useEscape } from "../navigation/spatialNav";
 import { Meter, TrophyCounts, useProgress } from "./HomeScreen";
 import { guestAvatar, localName } from "./people";
 import { TrophyIcon } from "./TrophyIcon";
-import { TrophyList } from "./TrophyList";
+import { AdminTrophies, TrophyList } from "./TrophyList";
 
 /** You in numbers: level, trophies, time in each game, and what is within reach. */
 export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; onProfile: () => void; /** Opens a game on the home screen. */ onGame: (gameType: string) => void }) {
@@ -43,6 +43,7 @@ export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; o
           <TrophyCounts own={all} size={52} />
         </div>
       </header>
+      <AdminTrophies progress={progress} />
       <section aria-labelledby="sp-time">
         <h2 id="sp-time">Time played</h2>
         {games.length ? (

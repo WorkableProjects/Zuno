@@ -3,7 +3,8 @@ import { get, onValue, ref, runTransaction, set, update, type Unsubscribe } from
 import { useSyncExternalStore } from "react";
 import { loadAvatar, parseAvatar, saveAvatar, type AvatarSpec } from "../components/avatar/avatarData";
 import { database, firebaseApp, lobbiesAvailable } from "../games/headbands/lobby";
-import { adoptProgress, cleanProgress, getProgress, setProgressSink, track, unlockedIds, type ProgressMap } from "./achievements";
+import { adoptProgress, cleanProgress, getProgress, receiveTrophies, setProgressSink, track, unlockedIds, type ProgressMap } from "./achievements";
+import { receiveCustom } from "./customTrophies";
 import { cleanCosmeticId, findCosmetic, isAdminEmail, type CosmeticKind, type Inventory } from "./cosmetics";
 
 /**
@@ -115,6 +116,7 @@ async function hydrate(user: User | null) {
     }
     current = null;
     setProgressSink(null);
+    receiveCustom(null, false);
   } else {
     const db = database();
     const snap = await get(ref(db, `profiles/${user.uid}`)).catch(() => null);
@@ -143,7 +145,7 @@ async function hydrate(user: User | null) {
     void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(getProgress())).catch(() => undefined);
 
     let node: Record<string, unknown> = { ...v, username: username ?? v.username };
-    let grants: Record<string, unknown> = {};
+    let grants: Record<string, unknown> = {}, arrived = false;
     const refresh = () => {
       current = build(user, node, grants);
       writeLocal(current);
@@ -159,6 +161,11 @@ async function hydrate(user: User | null) {
       onValue(ref(db, `grants/${user.uid}`), (s) => {
         grants = (s.val() ?? {}) as Record<string, unknown>;
         refresh();
+        // The first answer is the login, which brings everything that waited for it. After that only what is meant for right away.
+        const given = Object.entries((grants.trophies ?? {}) as Record<string, unknown>).filter(([, when]) => when === "now" || (!arrived && when === "login"));
+        receiveTrophies(given.map(([id]) => id));
+        receiveCustom(grants.custom, !arrived);
+        arrived = true;
       }, () => undefined),
     );
   }

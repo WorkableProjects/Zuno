@@ -42,7 +42,7 @@ export interface Look3D {
   alive?: boolean;
   scene?: SceneCue | null;
   unit?: UnitCue | null;
-  intro?: boolean;
+  intro?: number;
   hurry?: boolean;
   tracking?: boolean;
   /** The picture reacts to big hits, and says when there is one. */

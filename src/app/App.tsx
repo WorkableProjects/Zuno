@@ -14,6 +14,7 @@ import { ControlCenter } from "../components/console/ControlCenter";
 import { HomeScreen, WELCOME_ID } from "../components/console/HomeScreen";
 import { LibraryPage } from "../components/console/LibraryPage";
 import { LoginGate } from "../components/console/LoginGate";
+import { playOut } from "../components/console/motion";
 import { MediaPage } from "../components/console/RadioPlayer";
 import "../components/console/pageMotion.css";
 import { StatsPage } from "../components/console/StatsPage";
@@ -262,7 +263,7 @@ export function App() {
   /** Counts presses of the search button, so each one puts the cursor in the search box. */
   const [search, setSearch] = useState(0);
 
-  const push = useCallback((next: Screen, morph?: string) => withScreenTransition("forward", () => setStack((s) => [...s, next]), { morph }), []);
+  const push = useCallback((next: Screen, morph?: string) => playOut(() => withScreenTransition("forward", () => setStack((s) => [...s, next]), { morph }), true), []);
   const pop = useCallback((morph?: string) => withScreenTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), { morph: typeof morph === "string" ? morph : undefined }), []);
   const home = useCallback(() => {
     if (hostedLobby.current) void closeLobby(hostedLobby.current).catch(() => undefined);
@@ -286,15 +287,17 @@ export function App() {
       const top = stack[stack.length - 1];
       if (top.name === "dashboard" && next === section) return;
       const dir = top.name !== "dashboard" ? "back" : order.indexOf(next) > order.indexOf(section) ? "down" : "up";
-      withScreenTransition(
-        dir,
-        () => {
-          setSection(next);
-          setViewUid(null);
-          writeHash(next, null);
-          if (top.name !== "dashboard") setStack([{ name: "dashboard" }]);
-        },
-        { morph: top.name === "game" ? `game:${top.gameType}` : undefined },
+      playOut(() =>
+        withScreenTransition(
+          dir,
+          () => {
+            setSection(next);
+            setViewUid(null);
+            writeHash(next, null);
+            if (top.name !== "dashboard") setStack([{ name: "dashboard" }]);
+          },
+          { morph: top.name === "game" ? `game:${top.gameType}` : undefined },
+        )
       );
     },
     [stack, section],
@@ -578,7 +581,7 @@ export function App() {
               onSelect={select}
               search={search}
               onForget={forgetRecent}
-              onOpen={(item) => { select(item.id); goSection("home"); }}
+              onOpen={(item) => { if (item.kind === "file") return openRecent(item); select(item.id); goSection("home"); }}
             />
           ) : gate === "up" ? null : (
             <HomeScreen

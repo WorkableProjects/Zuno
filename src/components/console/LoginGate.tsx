@@ -8,6 +8,7 @@ import type { AvatarSpec } from "../avatar/avatarData";
 import { ZunoLogo, ZunoMark, ZunoWordmark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { AuthForm } from "../profile/AccountForms";
+import { Leaving, useGhost } from "./motion";
 import { forgetUser, guestAvatar, knownUsers, localName, rememberUser, saveGuest } from "./people";
 import "./gate.css";
 
@@ -169,7 +170,7 @@ export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Some
       )}
       {!before && <div className="gate-logo"><ZunoLogo /></div>}
       {view.name === "pick" && !before && (
-        <div className="gate-pick">
+        <Leaving className="gate-pick">
           <h1>{returning ? "Welcome back to Zuno" : "Welcome to Zuno"}</h1>
           <p>Who's playing?</p>
           <ul className="gate-users" data-nav-row="0">
@@ -194,13 +195,13 @@ export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Some
                   <div className="gate-more">
                     <button type="button" className="gate-options" aria-expanded={options === "me"} onClick={() => setOptions(options === "me" ? null : "me")}><Menu size={18} strokeWidth={2.25} aria-hidden="true" /> Options</button>
                     {options === "me" && (
-                      <div className="gate-menu" role="group" aria-label="Options">
+                      <Leaving className="gate-menu" role="group" aria-label="Options">
                         {profile ? (
                           <button type="button" data-sfx="back" onClick={() => { setOptions(null); void logOut(); }}><LogOut size={18} aria-hidden="true" /> Log out</button>
                         ) : (
                           <button type="button" onClick={() => { setOptions(null); setView({ name: "guest" }); }}><UserRoundPen size={18} aria-hidden="true" /> Change name and picture</button>
                         )}
-                      </div>
+                      </Leaving>
                     )}
                   </div>
                 )}
@@ -216,13 +217,13 @@ export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Some
               </li>
             ))}
           </ul>
-        </div>
+        </Leaving>
       )}
       {view.name === "login" && (
-        <section className="gate-panel" aria-labelledby="gate-login">
+        <Leaving as="section" className="gate-panel" aria-labelledby="gate-login">
           <Head id="gate-login" title={view.as ? `Log in as ${view.as}` : "Log in to Zuno"} onBack={pick} />
           <AuthForm onDone={enter} />
-        </section>
+        </Leaving>
       )}
       {view.name === "guest" && <GuestForm start={guest} onBack={pick} onDone={(name, avatar) => { saveGuest(name, avatar); setGuest({ name, avatar }); enter(); }} />}
     </div>
@@ -241,12 +242,14 @@ function Head({ id, title, onBack }: { id: string; title: string; onBack: () => 
 function GuestForm({ start, onBack, onDone }: { start: { name: string; avatar: AvatarSpec }; onBack: () => void; onDone: (name: string, avatar: AvatarSpec) => void }) {
   const [name, setName] = useState(start.name);
   const [avatar, setAvatar] = useState(start.avatar);
+  const page = useRef<HTMLFormElement>(null);
+  useGhost(page);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim()) onDone(name.trim(), avatar);
   };
   return (
-    <form className="gate-panel" aria-labelledby="gate-guest" onSubmit={submit}>
+    <form ref={page} className="gate-panel" aria-labelledby="gate-guest" onSubmit={submit}>
       <Head id="gate-guest" title="Choose your picture" onBack={onBack} />
       <label className="field">
         <span className="field-label">Name</span>

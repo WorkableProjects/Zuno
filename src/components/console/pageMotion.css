@@ -122,3 +122,11 @@ html:is([data-motion="reduced"], [data-motion="off"]) :is(.launcher, .cc, .gate,
 .device-prompt { transition: opacity 320ms var(--ease); } .device-prompt.is-leaving { opacity: 0; pointer-events: none; } .device-prompt.is-leaving .device-card { animation: mo-away 320ms var(--mo-drop) both; } @keyframes mo-away { to { transform: translateY(-40px) scale(0.86); } }
 /* Without motion the opening is a logo that fades in and out. */
 .gate-open.is-calm, html .gate .gate-open.is-calm.is-calm { animation: mo-in 500ms linear backwards !important; } .gate-open.is-calm.is-out { opacity: 0; transition: opacity 400ms linear !important; } .gate-open.is-calm > span { width: 2.2em; margin-left: 0.3em; }
+
+/* What closes inside a screen goes back where it came from. */
+.cc-panel.is-ghost { z-index: 0; animation: mo-unpanel 240ms var(--mo-drop) both; } @keyframes mo-unpanel { to { opacity: 0; transform: scale(0.3) translateY(60px); } }
+.cc-cards.is-ghost { animation: mo-uncards 240ms var(--mo-drop) both; } @keyframes mo-uncards { to { opacity: 0; transform: translateY(70px) scale(0.94); } }
+.gate-menu.is-ghost { animation: mo-unmenu 200ms var(--mo-drop) both; } @keyframes mo-unmenu { to { opacity: 0; transform: scale(0.5) translateY(-24px); } } .gate-pick.is-ghost { animation: mo-unpick 250ms var(--mo-drop) both; } @keyframes mo-unpick { to { opacity: 0; transform: translateY(-40px) scale(0.92); } } .gate-panel.is-ghost { animation: mo-unsheet 250ms var(--mo-drop) both; } @keyframes mo-unsheet { to { opacity: 0; transform: translateY(60px) scale(0.86); } }
+.cc .is-ghost *, .gate .is-ghost * { animation: none !important; }
+/* The 13+ songs fold open and shut. */
+#zr-older { transition: opacity 260ms var(--ease), translate 320ms var(--mo-glide), display 320ms allow-discrete; } #zr-older[hidden] { opacity: 0; translate: 0 -18px; } @starting-style { #zr-older:not([hidden]) { opacity: 0; translate: 0 -18px; } }

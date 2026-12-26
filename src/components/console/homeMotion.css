@@ -90,14 +90,26 @@
 .hub-how .cx-card-head > svg { animation: hm-nudge 2.4s var(--ease-in-out) infinite; } @keyframes hm-nudge { 0%, 60%, 100% { transform: none; } 78% { transform: translateY(5px); } }
 
 /* ---------- The page that was left goes out the way the new one comes in ---------- */
-.is-ghost { position: absolute; left: 0; right: 0; pointer-events: none; animation: hm-ghost 240ms cubic-bezier(0.5, 0, 0.8, 0.4) both; } .is-ghost *, .is-ghost *::before, .is-ghost *::after { animation: none !important; } @keyframes hm-ghost { to { opacity: 0; transform: translateX(calc(var(--dir) * -90px)) scale(0.97); } }
+.is-ghost { position: absolute; pointer-events: none; animation: hm-ghost 240ms cubic-bezier(0.5, 0, 0.8, 0.4) both; } .is-ghost *, .is-ghost *::before, .is-ghost *::after { animation: none !important; } @keyframes hm-ghost { to { opacity: 0; transform: translateX(calc(var(--dir) * -90px)) scale(0.97); } }
+
+/* ---------- Leaving the page: the entrance, run the other way and quicker (playOut in motion.tsx) ---------- */
+.cx-tile-name.is-gone { animation: hm-gone 220ms cubic-bezier(0.5, 0, 0.8, 0.4) both; } @keyframes hm-gone { to { opacity: 0; transform: translateX(calc(var(--dir) * -22px)); } }
+.cx[data-out] .cx-tile { animation: hm-undeal 230ms cubic-bezier(0.55, 0, 0.85, 0.4) calc(var(--i) * 7ms) both; } @keyframes hm-undeal { to { opacity: 0; transform: translate3d(-8vw, -14%, 0) rotateY(46deg) scale(0.72); } }
+.cx[data-out] .cx-tile-name { animation: hm-gone 160ms linear both; }
+.cx[data-out] :is(.cx-card, .cx-pill) { animation: hm-fall 220ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out] .cx-card:nth-child(2) { animation-delay: 22ms; } .cx[data-out] .cx-card:nth-child(3) { animation-delay: 44ms; } .cx[data-out] .cx-card:nth-child(n + 4) { animation-delay: 66ms; }
+.cx[data-out] :is(.hub-words, .hub-plain .hub-title, .hub-plain .hub-text, .hub-time) { animation: hm-away 210ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out] .hub-actions > * { animation: hm-unpress 200ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out] .hub-actions > :nth-child(2) { animation-delay: 24ms; } .cx[data-out] .hub-actions > :nth-child(n + 3) { animation-delay: 48ms; } @keyframes hm-unpress { to { opacity: 0; transform: translateY(26px) scale(0.7); } }
+.cx[data-out] .hub-about { animation: hm-dim 220ms linear both; } @keyframes hm-dim { to { opacity: 0; } }
+.cx[data-out] .lx-page > *, .cx[data-out] .st-cards > * { animation: hm-lift 220ms cubic-bezier(0.55, 0, 0.85, 0.4) calc(var(--n, 0) * 14ms) both; } @keyframes hm-lift { to { opacity: 0; transform: translateY(-34px) scale(0.97); } }
+.cx[data-out="all"] .cx-top > *, .cx[data-going] .cx-top > * { animation: hm-raise 240ms cubic-bezier(0.55, 0, 0.85, 0.4) both; } .cx[data-out="all"] .cx-tools { animation-delay: 30ms; } @keyframes hm-raise { to { opacity: 0; transform: translateY(-70px); } }
+html[data-vt]:has(.cx[data-out])::view-transition-old(zuno-stage) { animation: vt-morph-out 60ms linear both; }
+.cx-meter i { transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1); } .cx-ring circle { transition: stroke-dasharray 700ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* ---------- Leaving for a game: everything clears the way for the chosen cover ---------- */
-.cx-home:has(.hub-play[data-firing]) .cx-tile:not(.is-on) { animation: hm-clear 460ms cubic-bezier(0.6, 0, 0.9, 0.4) calc(var(--i) * 14ms) both; } @keyframes hm-clear { to { opacity: 0; transform: translateY(-90%) rotate(-10deg) scale(0.6); } }
-.cx-home:has(.hub-play[data-firing]) .cx-tile.is-on { z-index: 2; animation: hm-go 640ms cubic-bezier(0.5, 0, 0.7, 0.3) both; transform-origin: 0 0; } @keyframes hm-go { 30% { transform: scale(0.94); } to { transform: scale(1.35); } }
-.cx-home:has(.hub-play[data-firing]) .cx-tile-name { animation: none; opacity: 0; }
-.cx-home:has(.hub-play[data-firing]) :is(.hub-words, .hub-time) { animation: hm-away 420ms cubic-bezier(0.6, 0, 0.9, 0.4) 120ms both; } @keyframes hm-away { to { opacity: 0; transform: translateX(-90px); } }
-.cx-home:has(.hub-play[data-firing]) .cx-card { animation: hm-fall 420ms cubic-bezier(0.6, 0, 0.9, 0.4) both; } .cx-home:has(.hub-play[data-firing]) .cx-card:nth-child(2) { animation-delay: 50ms; } .cx-home:has(.hub-play[data-firing]) .cx-card:nth-child(3) { animation-delay: 100ms; } @keyframes hm-fall { to { opacity: 0; transform: translateY(70%) rotateX(30deg); } }
+.cx[data-going] .cx-home .cx-tile:not(.is-on) { animation: hm-clear 460ms cubic-bezier(0.6, 0, 0.9, 0.4) calc(var(--i) * 14ms) both; } @keyframes hm-clear { to { opacity: 0; transform: translateY(-90%) rotate(-10deg) scale(0.6); } }
+.cx[data-going] .cx-home .cx-tile.is-on { z-index: 2; animation: hm-go 640ms cubic-bezier(0.5, 0, 0.7, 0.3) both; transform-origin: 0 0; } @keyframes hm-go { 30% { transform: scale(0.94); } to { transform: scale(1.35); } }
+.cx[data-going] .cx-home .cx-tile-name { animation: none; opacity: 0; }
+.cx[data-going] .cx-home :is(.hub-words, .hub-time) { animation: hm-away 420ms cubic-bezier(0.6, 0, 0.9, 0.4) 120ms both; } @keyframes hm-away { to { opacity: 0; transform: translateX(-90px); } }
+.cx[data-going] .cx-home .cx-card { animation: hm-fall 420ms cubic-bezier(0.6, 0, 0.9, 0.4) both; } .cx[data-going] .cx-home .cx-card:nth-child(2) { animation-delay: 50ms; } .cx[data-going] .cx-home .cx-card:nth-child(3) { animation-delay: 100ms; } @keyframes hm-fall { to { opacity: 0; transform: translateY(70%) rotateX(30deg); } }
 
 /* ---------- Further down: each piece rises as it is reached ---------- */
 @supports (animation-timeline: view()) {
@@ -109,7 +121,7 @@
 
 /* ---------- Behind it all ---------- */
 .zf-mark, .bg-scene { transition: translate 900ms cubic-bezier(0.16, 1, 0.3, 1), opacity 900ms var(--ease), transform 1400ms var(--ease-out-expo); }
-.bg-scene { inset: -14px; animation: hm-scene 1.15s cubic-bezier(0.16, 1, 0.3, 1) backwards; } @keyframes hm-scene { from { transform: translateX(calc(var(--dir, 1) * 5%)) scale(1.09); } }
+.bg-scene { inset: -14px; }
 
 /* While the page changes underneath, the entrance is the transition: the stage only needs to appear. */
 html[data-vt]:has(.cx-home[data-enter])::view-transition-new(zuno-stage) { animation: vt-morph-in 160ms linear both; }
@@ -125,3 +137,8 @@ html:is([data-motion="reduced"], [data-motion="off"]) :is(.cx *, .bg-scene), htm
 .cx-cards { padding-block: 12px; } @media (hover: none) { .cx-card:is(:hover, :focus-visible, :has(:focus-visible)) { transform: none; } .cx-card:hover::before { opacity: 0; } }
 /* LIAR's three statements keep clear of the words. */
 .bg-scene .art-statements { scale: 0.8; transform-origin: 100% 40%; }
+
+/* A game's files, on its own page. */
+.hub-wait { height: 60vh; } .hub-files { padding-bottom: 0; } .hub-files h2 small { margin-left: 10px; font-size: 0.6em; color: var(--text-2); }
+.hub-files ul { display: grid; gap: 12px; margin: 28px 0 0; padding: 0; list-style: none; } .hub-files li { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 14px 18px 14px 14px; border-radius: 14px; background: var(--cx-card); transition: transform 260ms var(--glide); } .hub-files li:hover { transform: translateX(8px); }
+.hub-files li > span:not(.hub-file-icon) { display: grid; flex: 1 1 180px; min-width: 0; gap: 2px; } .hub-files strong { font-weight: 600; overflow-wrap: anywhere; } .hub-files small { color: var(--text-2); } .hub-files img, .hub-file-icon { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; } .hub-file-icon { display: grid; place-items: center; background: color-mix(in oklab, var(--game) 26%, var(--cx-card)); } .hub-files .hub-btn { height: 44px; min-width: 110px; }

@@ -23,6 +23,9 @@ import { bowlArt, Ceremony } from "./ceremony";
 import type { ShowCue, ShowRound } from "./ceremonyPlan";
 import type { SceneCue } from "./scenePlan";
 
+/** A walk from the bench to the huddle takes about six seconds; this much of it happens while they are presented. */
+const WALK_MS = 7600;
+
 export interface Field3DProps {
   film: Film | null;
   home: StadiumTeam & { dome?: boolean };
@@ -52,7 +55,8 @@ export interface Field3DProps {
   /** A possession that is about to start: its two elevens come on. */
   unit?: UnitCue | null;
   /** The broadcast is presenting that offense. */
-  intro?: boolean;
+  /** The broadcast presents them, for this many ms. */
+  intro?: number;
   /** No huddle: they go straight to the line. */
   hurry?: boolean;
   /** Somebody is hurt, or the referee is talking. */
@@ -118,6 +122,8 @@ export function Field3D(p: Field3DProps) {
   const orbit = useRef({ yaw: 0, pitch: 0, zoom: 1 });
   const run = useRef({ t: 0, fired: 0, cued: 0, ended: false, /** It ended before this film came back on screen. */ stale: false });
   const brought = useRef("");
+  /** They are being presented, and when their walk was last moved on. */
+  const presenting = useRef(false), walked = useRef(0);
   const jolt = useRef(new Jolt());
   /** The moments of a play that is still being made, worked out again when something has happened. */
   const hits = useRef<{ n: number; list: Impact[] }>({ n: -1, list: [] });
@@ -239,9 +245,18 @@ export function Field3D(p: Field3DProps) {
         f.over(r.stale);
         // While they are presented they come out of the tunnel again, whatever they were doing: the picture has cut to it.
         const unit = q.unit ? `${q.unit.key}${q.intro ? " presented" : ""}` : null;
-        if (q.unit && unit && spot && brought.current !== unit && brought.current !== `${unit} presented`) { brought.current = unit; f.bring(q.unit, spot, q.intro); }
+        if (q.unit && unit && spot && brought.current !== unit && brought.current !== `${unit} presented`) { brought.current = unit; f.bring(q.unit, spot, !!q.intro); }
         f.life.play(q.scene ?? null);
-        f.between(step, spot, q.offense, q.hurry);
+        if (q.intro && !q.paused) {
+          // Their walk fits the time they are on air, at any pace and on any machine: real time, in steps small enough to run in.
+          const go = (presenting.current ? Math.min(2, (performance.now() - walked.current) / 1000) : step) * (WALK_MS / q.intro), n = Math.max(1, Math.ceil(go / 0.05));
+          for (let i = 0; i < n; i++) f.between(go / n, spot, q.offense, q.hurry);
+          presenting.current = true;
+        } else {
+          if (presenting.current && !q.intro) { presenting.current = false; f.life.settled(); }
+          f.between(step, spot, q.offense, q.hurry);
+        }
+        walked.current = performance.now();
         s.live((i) => f.where(i), 22, step);
         s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, false);
         const shot = f.life.shot(s.aspect) ?? (q.impact !== false && !q.hold && !q.waiting && q.speed <= 2 ? f.life.starShot(s.aspect) : null) ?? (q.intro ? f.life.introShot(s.aspect) : null) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));

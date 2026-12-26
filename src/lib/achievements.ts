@@ -301,6 +301,31 @@ export function syncTrophies(ids: readonly string[]) {
   persist?.(progress);
 }
 
+/** Trophies the admin gave (profile.ts): on the shelf and announced, each in its turn, along with any they complete. */
+export function receiveTrophies(ids: readonly string[]) {
+  const now = Date.now(), next = { ...progress };
+  const got = ACHIEVEMENTS.filter((def) => ids.includes(def.id) && !next[def.id]?.at);
+  if (!got.length) return;
+  for (const def of got) next[def.id] = { ...next[def.id], count: def.goal, at: now };
+  got.push(...settle(next, now));
+  progress = next;
+  writeLocal(progress);
+  listeners.forEach((l) => l());
+  got.forEach((def) => unlockListeners.forEach((l) => l(def)));
+  persist?.(progress);
+}
+
+/** Marks trophies the admin made (customTrophies.ts) as earned now. Returns the ones that were new. */
+export function stampGiven(ids: readonly string[]): string[] {
+  const fresh = ids.filter((id) => !progress[id]?.at), now = Date.now();
+  if (!fresh.length) return [];
+  progress = { ...progress, ...Object.fromEntries(fresh.map((id) => [id, { count: 1, at: now }])) };
+  writeLocal(progress);
+  listeners.forEach((l) => l());
+  persist?.(progress);
+  return fresh;
+}
+
 /** Pure: applies one event to a progress map. Returns the new map and the trophies it unlocked. */
 export function applyEvent(map: ProgressMap, ev: GameEvent, now = Date.now()): { next: ProgressMap; unlocked: AchievementDef[] } {
   const next: ProgressMap = { ...map };

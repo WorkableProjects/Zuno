@@ -103,6 +103,11 @@ export function usePointerDepth(root: RefObject<HTMLElement | null>) {
   }, [root]);
 }
 
+/** Which way the last step along the row went. The picture behind reads it when it is built (AmbientBackground), so nothing already on the page is restyled. */
+let sceneDir = 1;
+export const setSceneDir = (d: number) => void (sceneDir = d);
+export const getSceneDir = () => sceneDir;
+
 /** How long a page that was just left takes to go (homeMotion.css, .is-ghost). */
 const GHOST_MS = 260;
 /**
@@ -111,23 +116,60 @@ const GHOST_MS = 260;
  */
 export function useGhost(ref: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
-    const el = ref.current, born = performance.now();
+    const el = ref.current;
+    // Measured while nothing moves: asking on the way out would lay the whole page out in the middle of the change.
+    let box: [number, number, number] | null = null;
+    const t = window.setTimeout(() => { if (el) box = [el.offsetTop, el.offsetLeft, el.offsetWidth]; }, 200);
     return () => {
+      window.clearTimeout(t);
       // The first moments are left alone: a page that is only passed over has not been seen.
-      if (!el?.parentElement || still() || performance.now() - born < 140) return;
-      const copy = el.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll(".hub-about").forEach((x) => x.remove());
-      copy.querySelectorAll("[id],[data-nav-row],[data-nav-default]").forEach((x) => { x.removeAttribute("id"); x.removeAttribute("data-nav-row"); x.removeAttribute("data-nav-default"); });
+      if (!el?.parentElement || still() || !box) return;
+      // Only what is on the first screen: the rest would be copied for nobody.
+      const copy = el.cloneNode(false) as HTMLElement;
+      for (const c of el.children) if (!c.matches(".hub-about, .hub-wait")) copy.appendChild(c.cloneNode(true));
+      const marks = ["id", "data-nav-row", "data-nav-default", "data-autofocus", "role", "aria-modal"];
+      for (const x of [copy, ...copy.querySelectorAll(marks.map((m) => `[${m}]`).join(","))]) marks.forEach((m) => x.removeAttribute(m));
       copy.classList.add("is-ghost");
       copy.setAttribute("aria-hidden", "true");
       copy.inert = true;
-      copy.style.top = `${el.offsetTop}px`;
+      Object.assign(copy.style, { top: `${box[0]}px`, left: `${box[1]}px`, right: "auto", bottom: "auto", width: `${box[2]}px`, margin: "0" });
       const home = el.parentElement;
       home.querySelectorAll(":scope > .is-ghost").forEach((x) => x.remove());
       home.appendChild(copy);
+      // Development mounts everything twice: a page that is still there has not left.
+      queueMicrotask(() => { if (el.isConnected) copy.remove(); });
       window.setTimeout(() => copy.remove(), GHOST_MS);
     };
   }, [ref]);
+}
+
+/** An element that leaves a picture of itself behind when it goes (see useGhost). */
+export function Leaving({ as: Tag = "div", ...rest }: { as?: "div" | "section" } & React.HTMLAttributes<HTMLElement> & Record<`data-${string}`, string | undefined>) {
+  const ref = useRef<HTMLElement>(null);
+  useGhost(ref);
+  return <Tag ref={ref as never} {...rest} />;
+}
+
+/** How long a page takes to clear before the next one is built (homeMotion.css, [data-out]). */
+const OUT_MS = 270;
+let going: (() => void) | null = null;
+/**
+ * Plays the way out of the page that is showing, then runs `next`. `all` takes the top bar along, for leaving the launcher.
+ * Asked again while it plays, the newest wish wins. A game that is launching has a way out of its own.
+ */
+export function playOut(next: () => void, all = false) {
+  const shell = document.querySelector<HTMLElement>(".cx"), page = shell?.querySelector<HTMLElement>(".cx-home, .lx-page");
+  if (!shell || !page || still() || page.querySelector("[data-firing]")) return next();
+  if (going) return void (going = next);
+  going = next;
+  shell.dataset.out = all ? "all" : "";
+  window.setTimeout(() => {
+    const run = going!;
+    going = null;
+    run();
+    // The next page is up two frames later at the most.
+    window.setTimeout(() => { if (!going) delete shell.dataset.out; }, 60);
+  }, OUT_MS);
 }
 
 /** Drags a sheet down to close it: it follows the finger, gives a little the other way, and springs back unless it was meant. */

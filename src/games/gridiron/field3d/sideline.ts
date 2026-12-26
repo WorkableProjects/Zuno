@@ -251,6 +251,13 @@ export class Sidelines {
   }
   /** The ball, in metres. `live` while a play is running. */
   ball(x: number, z: number, live: boolean) {
+    const dt = this.t - this.ballT;
+    // Faster than anybody runs: nobody is carrying it, it is on its way through the air.
+    if (dt > 0.01) {
+      const v = Math.hypot(x - this.at.x, z - this.at.z) / dt;
+      if (live && dt < 0.3 && v > 11 && v < 45) this.incoming = this.t + 0.45;
+      this.ballT = this.t;
+    }
     this.at = { x, z, live };
   }
   /** Which side just took over the ball: both units get ready. */
@@ -266,6 +273,9 @@ export class Sidelines {
     this.cold = w.sky === "snow" || this.wet || w.snow > 0;
     this.heaters.visible = w.sky === "snow" || w.snow > 0 || this.wet;
   }
+  private ballT = 0;
+  /** Until when a ball nobody holds counts as coming at them. */
+  private incoming = -1;
   private hearts: [Heart | null, Heart | null] = [null, null];
   react({ kind, side }: News) {
     const toward = this.at.x;
@@ -868,7 +878,16 @@ export class Sidelines {
     if (this.at.live && !this.still && p.role !== "photo") {
       const out = p.side === 1 || (p.role === "official" && p.n > 1);
       const past = out ? this.at.z - FIELD.wide : -this.at.z;
-      if (past > -3.5 && Math.abs(p.x - bx) < 6 && p.d < Math.max(past, 0) + 3) {
+      if (this.t < this.incoming && past > -7 && Math.abs(p.x - bx) < 5 && p.d < Math.max(past, 0) + 6) {
+        // A ball in the air: heads down, hands over them, right where they stand.
+        speed = 0;
+        kneel();
+        arms(2.5, 0.5, 2.1);
+        w[J.lean] = 0.62;
+        w[J.headPitch] = 0.7;
+        w[J.headYaw] = 0;
+        w[J.jump] = 0;
+      } else if (past > -3.5 && Math.abs(p.x - bx) < 6 && p.d < Math.max(past, 0) + 3) {
         d = Math.min(10.6, Math.max(past, 0) + 3.4);
         x = p.hx + (p.x < bx ? -2 : 2);
         if (p.role === "official" || p.role === "head") x = p.x + (p.x < bx ? -1.5 : 1.5);

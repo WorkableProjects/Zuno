@@ -105,7 +105,7 @@ export class Between {
     const list = film.kick || film.log.events.some((e) => e.kind === "touchdown") ? [] : impactsOf(film.log), last = film.log.events.at(-1)?.t ?? 0;
     const best = list.filter((x) => x.power >= 0.58 && last - x.t < 4).sort((a, b) => b.power - a.power)[0];
     this.star = !instant && best ? { index: best.who, on: best.on, power: best.power } : null;
-    if (this.star?.on !== undefined && ["hit", "sack", "strip", "truck", "pancake"].includes(best!.kind)) {
+    if (this.star?.on !== undefined && ["hit", "sack", "strip", "truck", "pancake", "decleat", "jar", "blind"].includes(best!.kind)) {
       // He stays down for a while, and he does not jump up when he goes.
       const him = this.men.get(keys[this.star.on]);
       if (him) him.body.rise = Math.max(him.body.rise, 1.4) + 1.6 * best!.power;
@@ -216,6 +216,14 @@ export class Between {
     this.t = Math.max(this.t, 4);
     this.spot = spot;
     this.placed = `${spot.x.toFixed(1)},${spot.z.toFixed(1)},${spot.dir},${cue.offense},false`;
+  }
+  /** The broadcast is done presenting them: everybody is where he was going. The picture cuts here, so nobody is seen to jump, and nobody is still on his way when the next play is called. */
+  settled() {
+    for (const m of this.men.values()) {
+      const g = m.body.goal;
+      if (m.index >= 0 && !m.body.there) m.body.put(g.x, g.z, g.yaw, g.act);
+      else if (m.index < 0) m.view.group.visible = false;
+    }
   }
   /** The offense coming on, seen from the far side of its huddle with the bench behind it. */
   introShot(aspect: number): Shot | null {

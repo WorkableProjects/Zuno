@@ -42,6 +42,13 @@ describe("Home screen", () => {
     expect(html("engine:headbands", { onJoin: noop })).toContain("Join a game");
     expect(html("engine:headbands")).not.toContain("Join a game");
   });
+  it("keeps a file on its game's page and never as a tile", () => {
+    const file = { ...items.find((i) => i.kind === "engine" && i.gameType === "jeopardy")!, id: "file:x", kind: "file" as const, title: "Biology week 3", description: "Board\n5 categories" };
+    const h = html("engine:jeopardy", { items: [...items, file] });
+    expect(h).not.toMatch(/class="cx-tile[^>]*aria-label="Biology week 3"/);
+    for (const x of ["Your files", "Play Biology week 3", "Remove Biology week 3 from your files"]) expect(h, x).toContain(x);
+    expect(html("engine:liar", { items: [...items, file] })).not.toContain("Biology week 3");
+  });
   it("puts the games played last first and leaves the rest in order", () => {
     const e = items.filter((i) => i.kind === "engine"), at = (last: number) => ({ secs: 1, sessions: 1, last });
     const out = byRecent(e, { tidewater: at(5), gridiron: at(9) }).map((i) => i.gameType);
