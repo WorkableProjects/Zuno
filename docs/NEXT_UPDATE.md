@@ -4,7 +4,7 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 ## Rules for the whole update
 
-1. **One pull request per phase**, green and merged before the next starts. Each is playable on its own.
+1. **One commit per phase**, green and merged before the next starts. Each is playable on its own.
 2. **Speed is a feature.** Before Phase 1, record frames per second and frame time for a snap, a pile, a replay and a wide crowd shot, on a fast machine and on a slow one (no graphics card, or 4x slowed CPU). No phase may end slower than that baseline on the slow one.
 3. **The simulation stays fair and repeatable.** The same seed gives the same play. Season-average tests (completion %, yards a carry, sacks, flags, injuries, field goals) are re-tuned in the same pull request that moves them.
 4. **Old saves keep working.** New fields are optional and get a default on load.
