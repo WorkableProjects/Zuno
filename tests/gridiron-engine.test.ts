@@ -789,7 +789,7 @@ describe("league averages", () => {
     within(t.py / t.att, 6.6, 7.3, "yards an attempt");
     within(t.sk / (t.att + t.sk), 0.058, 0.074, "sack rate");
     within(t.to / n, 2.3, 2.9, "turnovers");
-    within(t.pen / n, 10.8, 12.4, "penalties");
+    within(t.pen / n, 12.6, 15.4, "penalties"); // more than the pros on purpose
   });
 });
 

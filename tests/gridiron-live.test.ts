@@ -173,7 +173,8 @@ describe("every button does what its sheet says", () => {
     });
   };
   it.each([["bull", flick(0, 1)], ["longarm", flick(0, -1)], ["rip", flick(1, 0)], ["club", flick(0.7, 0.7)], ["swim", flick(0.7, -0.7)], ["batdown", down("triangle")]] as Array<[string, PadState]>)("engaged: %s", (move, press) => {
-    const r = rush(press), me = r.states.at(-1)!.me;
+    // The man he had when he was in it: once the ball is away he may be given another.
+    const r = rush(press), me = r.states.find((s) => s.sheet === "engaged")!.me;
     expect(me).toBeLessThan(15);
     expect(moves(r.events.filter((e) => e.who === me))).toContain(move);
   }, 30000);
