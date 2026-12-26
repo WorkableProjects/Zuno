@@ -140,11 +140,11 @@ For **all 15** (Zuno Sports, Prime, Classic, One, Vision, Press, Arcade, Chalk, 
 
 ---
 
-## Priority 6. 70 more things
+## Priority 6. 200 more things
 
-Picked by Claude. Do the smaller ones first; each is finished properly or left for later, never half in.
+Picked by Claude. Do the smaller ones first; each is finished properly or left for later, never half in. With this many, take ten or so at a time, starting with the ones that touch what the earlier phases just rebuilt.
 
-**On the field**
+**On the field** (34)
 1. Footprints, divots and torn turf that stay all game
 2. Chain gang with a real measurement
 3. Loose helmets, lost shoes and torn jerseys, fixed on the sideline
@@ -157,74 +157,204 @@ Picked by Claude. Do the smaller ones first; each is finished properly or left f
 10. Onside kick with a hands team that looks like one
 11. Trick plays that defenders remember
 12. A captain who sets the defense by pointing and shouting
+13. Receivers who slip on a hard cut in the wet
+14. Linemen who point out a blitz before the snap
+15. Late substitutions that run on and off
+16. A quarterback who pats his line after a sack
+17. Defenders who celebrate a stop together
+18. A runner who gets up slowly and waves off help
+19. Hand signals between quarterback and receiver
+20. A punt downed at the one by a diving man
+21. A returner who lets it bounce, and regrets it
+22. Blocked kicks that are picked up and run back
+23. Two-point tries with their own look and tension
+24. Kneel-downs with both teams shaking hands
+25. Balls thrown away into the bench
+26. Tipped passes that hang in the air
+27. A lineman who catches one and has no idea what to do
+28. Quarterback sneaks with a real push
+29. Players who argue for a flag
+30. Taunts that can cost fifteen yards
+31. A star who asks for the ball
+32. Tired men with hands on hips and slower steps
+33. Wind that visibly bends a kick
+34. Gloves changed when it starts to rain
 
-**Sideline and stadium**
-13. Breath in the cold and steam off helmets
-14. Towels, water bottles and benches that get used
-15. Sideline tablet: look at the last drive
-16. Heaters, fans and capes by the weather
-17. Mascots and cheer teams that react
-18. Player arrivals in their own clothes
-19. Retired numbers and banners on the wall
-20. Ball kids, photographers and security with jobs to do
-21. A crowd that fills up before kickoff and empties in a blowout
-22. Fans with signs about your team and your players
-23. Flyovers, anthem and a giant flag before big games
-24. Stadium food, shops and halls seen on the way in
-25. Sunset during the game, and lights that come on
+**Sideline and stadium** (35)
+35. Breath in the cold and steam off helmets
+36. Towels, water bottles and benches that get used
+37. Sideline tablet: look at the last drive
+38. Heaters, fans and capes by the weather
+39. Mascots and cheer teams that react
+40. Player arrivals in their own clothes
+41. Retired numbers and banners on the wall
+42. Ball kids, photographers and security with jobs to do
+43. A crowd that fills up before kickoff and empties in a blowout
+44. Fans with signs about your team and your players
+45. Flyovers, anthem and a giant flag before big games
+46. Stadium food, shops and halls seen on the way in
+47. Sunset during the game, and lights that come on
+48. Coordinators in the box, seen through the glass
+49. Backup quarterback with a headset and a tablet
+50. Trainers who tape an ankle on the bench
+51. Equipment staff who swap a broken helmet
+52. Cheer routines for a score, a stop and a timeout
+53. Mascot races and halftime games
+54. T-shirt cannons
+55. Fans on the big screen
+56. The wave, when the game is quiet
+57. A student section with its own songs
+58. Hats and coats that match the weather
+59. Snow shoveled off the lines by the crew
+60. Rain covers rolled off before kickoff
+61. Roofs that open and close
+62. Fireworks and smoke for the home entrance
+63. A bell, horn or drum for each club
+64. Statues and murals outside
+65. Parking lots with cookouts before the game
+66. Skylines that match the city
+67. A blimp, and its view of the field
+68. Neutral-site games with both colors in the stands
+69. Throwback days with old signs and logos
 
-**Before and after the game**
-26. Handshake line and jersey swaps
-27. Locker-room speech in your own words
-28. Game ball handed to a player you choose
-29. Post-game page with the story of the game
-30. Team flight home after a win and after a loss
-31. Injury report during the week, with doubtful men tested before kickoff
-32. Weekly film session that gives a small edge
-33. Practice you can walk around in
+**Before and after the game** (26)
+70. Handshake line and jersey swaps
+71. Locker-room speech in your own words
+72. Game ball handed to a player you choose
+73. Post-game page with the story of the game
+74. Team flight home after a win and after a loss
+75. Injury report during the week, with doubtful men tested before kickoff
+76. Weekly film session that gives a small edge
+77. Practice you can walk around in
+78. Coaches who meet at midfield
+79. A walk through the tunnel with the camera behind you
+80. Warm-ups with each position in its own corner
+81. The coin toss with guests of honor
+82. A pre-game prediction from three experts
+83. Keys to the game that are checked afterwards
+84. A locker room that is loud after a win and silent after a loss
+85. A captain who speaks when you choose not to
+86. The bus ride through the city after a title
+87. A parade with every star on a float
+88. Rings handed out before the next opener
+89. Banner raising night
+90. Letters and messages from fans
+91. Grades for every player, with a reason
+92. A short list of what to work on next week
+93. Next opponent preview right after the final whistle
+94. Travel days that cost a little energy
+95. Walkthrough the day before, with a last change of plan
 
-**Franchise**
-34. Hall of Fame with a ceremony
-35. Record chase tracker with a stoppage when one falls
-36. Rivalry history page
-37. Weekly awards
-38. Season awards night with a stage
-39. All-star game with its own look
-40. Player mentors: a veteran helps a rookie
-41. Agents with a style and a memory
-42. Trade deadline day with a live wire
-43. Owner meetings with goals you can bargain over
-44. Relocation and new uniforms with a public reveal
-45. Coaching tree: your assistants get head jobs
-46. Retirement speeches and one-day contracts
-47. Fan mood map of the city
-48. League news that remembers last season
-49. Import and share draft classes
+**Franchise** (42)
+96. Hall of Fame with a ceremony
+97. Record chase tracker with a stoppage when one falls
+98. Rivalry history page
+99. Weekly awards
+100. Season awards night with a stage
+101. All-star game with its own look
+102. Player mentors: a veteran helps a rookie
+103. Agents with a style and a memory
+104. Trade deadline day with a live wire
+105. Owner meetings with goals you can bargain over
+106. Relocation and new uniforms with a public reveal
+107. Coaching tree: your assistants get head jobs
+108. Retirement speeches and one-day contracts
+109. Fan mood map of the city
+110. League news that remembers last season
+111. Import and share draft classes
+112. A scouting trip to a college game
+113. Interviews with prospects before the draft
+114. Medical red flags you can gamble on
+115. Pro days with a workout to watch
+116. Holdouts, and how you end them
+117. Contract incentives a player chases late in the season
+118. Restructured deals with a clear before and after
+119. Waiver claims with a deadline
+120. A practice squad that other clubs can raid
+121. Position changes that take time to learn
+122. Captains voted by the team
+123. Leadership groups and quiet troublemakers
+124. Rookies who hit a wall in December
+125. Veterans who slow down in a believable way
+126. Comeback seasons after a big injury
+127. Brothers and sons of former players
+128. A job offer from another club
+129. Being fired, and starting again somewhere else
+130. Staff interviews before you hire
+131. Ticket prices, attendance and money
+132. A new practice building in stages
+133. Expansion teams with their own draft
+134. Rule-change votes in the spring
+135. Franchise tag with a player's reaction
+136. A team history book that writes itself
+137. Your own career page, with every record you hold
 
-**Watching and listening**
-50. Photo mode
-51. Save any play as a short clip
-52. Highlights of the week, made by itself
-53. Commentary with twice the lines and no repeat within a game
-54. Player-specific crowd chants
-55. Sounds that change with where the camera stands
-56. Radio call as another way to listen
-57. Coach and quarterback on the headset between plays
+**Watching and listening** (26)
+138. Photo mode
+139. Save any play as a short clip
+140. Highlights of the week, made by itself
+141. Commentary with twice the lines and no repeat within a game
+142. Player-specific crowd chants
+143. Sounds that change with where the camera stands
+144. Radio call as another way to listen
+145. Coach and quarterback on the headset between plays
+146. Full replay control: any angle, any speed
+147. A camera you can fly yourself
+148. Slow motion with real sound of the hit
+149. Two games side by side
+150. Red-zone channel that jumps to the best moment
+151. Condensed games in five minutes
+152. Season film with music at the end
+153. A top-ten list after every week
+154. Different announcer pairs with their own manner
+155. Announcers who disagree
+156. Stories told over several games
+157. A moment of quiet before a huge kick
+158. Players with microphones, once a game
+159. Crowd noise that shakes the picture on a big third down
+160. Music for each club after a score
+161. Stadium announcer with local color
+162. Captions for everything that is said
+163. Volume for the crowd, the voices and the field on their own
 
-**Menus and comfort**
-58. Better loading: no blank moments, ever
-59. Search across players, teams and settings
-60. Undo for depth chart, trades in progress and playbooks
-61. Compare any two players side by side
-62. Colorblind-safe team and route colors
-63. Larger text everywhere without anything cut off
-64. Every controller button can be changed
-65. A first-hour guide for people new to football
-66. Short tips that appear once, when they help
-67. Save slots with a picture, and a backup you can go back to
-68. Gridiron trophies for the new features, a few of them missable
-69. Quick play: a full game in fifteen minutes
-70. A settings page half as long
+**Menus and comfort** (37)
+164. Better loading: no blank moments, ever
+165. Search across players, teams and settings
+166. Undo for depth chart, trades in progress and playbooks
+167. Compare any two players side by side
+168. Colorblind-safe team and route colors
+169. Larger text everywhere without anything cut off
+170. Every controller button can be changed
+171. A first-hour guide for people new to football
+172. Short tips that appear once, when they help
+173. Save slots with a picture, and a backup you can go back to
+174. Gridiron trophies for the new features, a few of them missable
+175. Quick play: a full game in fifteen minutes
+176. A settings page half as long
+177. Resume exactly where you left, even in the middle of a drive
+178. Offline play that never complains
+179. Automatic backups before a season rolls over
+180. A calendar of the whole year on one page
+181. Notes you can pin to a player
+182. Favorites list for prospects and targets
+183. Filters that are remembered
+184. Batch actions for the practice squad
+185. A clear warning before anything that cannot be undone
+186. Depth chart by dragging, on a mouse, a finger or a controller
+187. Play art that can be made larger
+188. Playbooks shared with a code
+189. Difficulty that explains itself
+190. Hints for why a play failed
+191. One-handed controls
+192. Left-handed layout on a phone
+193. Vibration for hits and snaps
+194. Less motion without losing information
+195. High-contrast field lines and markers
+196. Screen reader names for every play and player
+197. Dates, heights and weights in your own units
+198. Much smaller saves
+199. Faster season simulation, with a stop button
+200. A what's new page after each update
 
 ---
 
@@ -263,13 +393,13 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 6. Cutscenes and opponents (2C), draft and signings (3)
 7. Broadcast packages (4), Next Gen Stats and game day (5)
 8. The rest of the picture and one quality for everybody (7)
-9. The 70 more things (6), in several commits, full playthroughs in both leagues, release notes
+9. The 200 more things (6), about ten to a commit, full playthroughs in both leagues, release notes
 
 ## Biggest risks
 
 - **More joints cost time.** If the slow machine misses its target after step 2, cut simulated parts back toward 18 and keep the rest drawn only.
 - **New physics changes the scores.** Re-tune before adding anything on top.
-- **It is more than a day.** Steps 1 to 4 are the update; whatever is not finished moves on as it is, in this order, rather than being rushed.
+- **It is far more than a day.** Steps 1 to 4 are the update, and the long list in Priority 6 is a backlog for many; whatever is not finished moves on as it is, in this order, rather than being rushed.
 
 ## Carried over: not checked in this update
 
