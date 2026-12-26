@@ -107,6 +107,12 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     const el = canvas.current;
     const gl = el?.getContext("webgl", { antialias: false, alpha: false, depth: false, powerPreference: "low-power" });
     if (!el || !gl) return;
+    // No graphics card: the processor would draw every pixel, and some browsers freeze over it. The plain colors under the canvas do.
+    const about = gl.getExtension("WEBGL_debug_renderer_info");
+    if (/llvmpipe|swiftshader|softpipe|software|basic render/i.test(String(gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) {
+      el.hidden = true;
+      return;
+    }
     const make = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);

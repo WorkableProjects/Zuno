@@ -98,6 +98,12 @@ try {
   if (!canvas) problems.push("No field was drawn.");
 } catch (e) {
   problems.push(String(e?.message ?? e).slice(0, 600));
+  // Was it slow, or did it freeze? A frozen page does not answer at all.
+  const say = await Promise.race([
+    page?.evaluate(() => `page alive at ${Math.round(performance.now() / 1000)} s, opening "${document.documentElement.dataset.opening ?? "over"}", ${document.querySelector(".gate") ? "profile screen up" : "no profile screen"}`).catch((x) => `page gone: ${x.message}`),
+    new Promise((r) => setTimeout(() => r("The page is frozen: no answer in 5 s."), 5000)),
+  ]);
+  problems.push(String(say));
 } finally {
   await page?.screenshot({ path: `${out}/${name}.png` }).catch(() => undefined);
   await browser?.close().catch(() => undefined);
