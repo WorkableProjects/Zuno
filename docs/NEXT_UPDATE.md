@@ -1,6 +1,6 @@
 # Next update: Gridiron GM looks and moves like the real thing
 
-The only active plan. Work top to bottom; the order is the priority. Everything is for both the Zuno league and NFL mode unless it says otherwise. Put all commits in the branch `claude/decembersNXTupdate` that will be merged into `main` later on
+The only active plan. Work top to bottom; the order is the priority. Everything is for both the Zuno league and NFL mode unless it says otherwise. Put all commits in the branch `claude/decembersNXTupdate` that will be merged into `main` later on. **DO NOT USE SUBAGENTS. period.**
 ## Rules for the whole update
 
 1. **One commit per phase**, green and merged before the next starts. Each is playable on its own.
