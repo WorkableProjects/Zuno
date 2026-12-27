@@ -26,9 +26,9 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 ---
 
-## Priority Z. Zuno itself: music, the startup, the backgrounds and trophies
+## Priority Z. Zuno (basic): music, startup, backgrounds, trophies, the Welcome page
 
-Small next to the football, and seen by everybody on every visit. **Do it first**, in four commits.
+Small next to the football, and seen by everybody on every visit. **Do it first**, in seven commits.
 
 ### Z1. Zuno Music: loop options
 
@@ -147,6 +147,69 @@ Six of the eleven games have only 4 today and Jeopardy has 5; UPCYCLE has 62. Ev
 - Trophies a save already deserves are given quietly. The admin page can give all of the new ones, and the database rules already allow it.
 
 **Done when:** a test holds every game to 10 to 30 with one platinum, every trophy is earned once by a test through the real game event, an old account loads with nothing missing, each picture has been looked at in the notice, every game has its missable and hard ones, and each hard one has been shown to be possible by a test or a played game.
+
+### Z5. New names for every trophy
+
+All 143 of today's, and every new one from Z4: a name that is **funny, cool, or could only belong to that game.** No more "Regular", "Marathon" or "Win 10 games" names.
+
+| Today | Could be |
+|---|---|
+| First game | Well, That's Started |
+| Marathon | Touch Grass Later |
+| Host with the most | My House, My Rules |
+| Red zone regular (Gridiron) | Six Points and a Dance |
+| Comeback kid (Gridiron) | Never Turned the TV Off |
+| Winning streak (Gridiron) | Clear Some Wall Space |
+| Getting the Hang of It (Tidewater) | Smells Like Progress |
+| Epic Tale (Tidewater) | It Was THIS Big |
+| Good company (Kithward) | Five's a Crowd, a Good One |
+| Clean sweep (Jeopardy) | What Is "Everything"? |
+| Mind reader (Headbands) | It's Written on My Face |
+| Silver tongue (LIAR) | Trust Me, I'm Lying |
+| High roller (Rock Paper Gamble) | Paper Beats Rent |
+| House edge (Blackjack) | Card Counting Is Just Math |
+| Picasso (Draw It) | It's Clearly a Horse |
+| Full board (Survey Feud) | Survey Says: You |
+
+- These show the tone; better ones are welcome. Names that already have it stay ("Asked to leave", "Someone else's problem", most of UPCYCLE).
+- **At most 28 letters,** so it fits the notice on a phone. No two alike. Kind to everybody: no insults, nothing about real people, nothing a school would mind.
+- **The line under the name always says plainly what to do.** The joke never hides the task, except for hidden ones.
+- Platinums sound like the end of a story. "God of Zuno" stays.
+- Only the words change: the ids stay, so nobody loses a trophy. Everywhere a name is written (tests, notices, UPCYCLE's own list, the admin page) follows.
+- The whole list is written out in one table first, to be read and changed by the owner before it goes in.
+
+**Done when:** every name has been said yes to, a test holds the length and that no two are the same, and none is cut off at phone width.
+
+### Z6. Better looking trophies
+
+Today every trophy is the same flat cup in a square, with a small line icon on it. From a distance they all look alike.
+
+- **A shape for each metal:** bronze a small sturdy cup, silver taller with wide handles, gold with wings or leaves, platinum cut like a crystal, secret in netherite blocks, God with its halo. The metal is clear from the outline alone, also without color.
+- **A look for each game:** the foot and the background belong to it (a goalpost and turf, a hook and water, a lantern, scrap metal, a spotlight, cards and felt).
+- **The picture is the hero:** drawn for that trophy, solid and big, instead of a thin line icon. No two are the same, as now.
+- **Real metal:** soft reflections, an engraved edge, a shine that follows the mouse or the tilt of the phone, small scratches on bronze.
+- **Press one to pick it up:** it opens large in 3D, can be turned with a finger, the mouse or the stick, and shows its name, how it was earned, the date, how rare it is, and a button to watch its animation again.
+- **The shelf:** a real cabinet with a row for each game, light on the ones earned and a dark outline where one is missing. Pick three favorites for your profile and the Welcome page.
+- Sharp at 24 pixels in a list and at 600 in the large view; readable in all six themes.
+- One 3D view at a time and plain pictures everywhere else, so a list of 200 still scrolls smoothly. **Never an animated `filter`** (see Priority 7).
+
+**Done when:** somebody can tell metal and game apart from a small picture in black and white, all have been looked at side by side, and the longest list scrolls at 60 pictures a second.
+
+### Z7. The Zuno Radio card on the Welcome page
+
+Today it is a striped disc that turns, with three bars. It moves the same way for every song.
+
+- **It dances to the real music.** The disc, the bars and the light follow the bass, the voice and the high notes of the song that is playing, not a fixed loop.
+- **A proper record player:** a record with grooves that catch the light, a label in the song's own colors with its name around it, and an arm that swings over and drops when you press play, and lifts when you pause.
+- **Changing songs:** the record slides out, turns over and the next one drops in, from the side you skipped to. A small crackle and the new name rolls in.
+- **A ring around the record shows how far the song is.** Drag it to move through the song, like a DJ, with the picture and sound following your hand.
+- **The card fills with the song:** waves of its colors behind the record, soft notes that float up on the beat, and a gentle push of the whole card on the strong ones.
+- **Paused** it is asleep: the record slows down like a real one, the light dims, a slow breath. Nothing playing yet: an empty player that invites you to press.
+- Arriving on Welcome, it plays its part in the entrance: the record drops, the arm swings, the light comes on.
+- The loop state and the PG / 13+ switch from Z1 are on it. The Media page and the control center use the same record, larger and smaller.
+- Drawn on one small canvas, still when it is off the screen, half speed on a slow computer. With reduced motion: no turning and no bouncing, only the ring.
+
+**Done when:** it visibly follows three very different songs, play, pause and skip each look right when pressed fast, it costs under 2 ms a picture on a normal laptop, and it looks right in all six themes and on a phone.
 
 ---
 
@@ -510,7 +573,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ## Order of commits
 
-0. Zuno Music loops (Z1), the moving backgrounds (Z3), the startup (Z2), then the trophies (Z4)
+0. Zuno (basic): music loops (Z1), the moving backgrounds (Z3), the Welcome radio (Z7), the startup (Z2), the trophies (Z4), their names (Z5) and their looks (Z6)
 1. Baseline numbers and the versioned play log
 2. Skeleton and engine (1A, 1B)
 3. Model layers and movement (1C, 1D), with normal maps, roughness, skin and rim light from Priority 7, because they belong to the same materials
