@@ -64,6 +64,12 @@ export type Sfx =
   | "themeZunoSpecial"
   | "themeAnthropical"
   | "trophy"
+  | "trophySilver"
+  | "trophyGold"
+  | "trophyEcho"
+  | "trophyTick"
+  | "trophyHalf"
+  | "levelUp"
   | "platinum"
   | "secret"
   | "god"
@@ -349,6 +355,21 @@ function horn(c: Ctx, f: number, at: number, len: number, peak = 0.2, o: { bend?
 const N = (semis: number) => 440 * Math.pow(2, semis / 12);
 const D3 = N(-19), A3 = N(-12), D4 = N(-7), Fs4 = N(-3), A4 = N(0);
 const D5 = N(5), E5 = N(7), Fs5 = N(9), A5 = N(12), B5 = N(14), D6 = N(17), Fs6 = N(21), A6 = N(24);
+
+/**
+ * The family of the trophies: the same phrase, and more of it the rarer the metal. Bronze is its first two notes and a tap of metal,
+ * silver three with a ring to it, gold all of it with a shimmer and a low note under.
+ */
+function trophyPhrase(c: Ctx, metal: "bronze" | "silver" | "gold") {
+  const n = metal === "bronze" ? 2 : metal === "silver" ? 3 : 4, at = 0.1;
+  nz(c, 0, 0.1, 900, 4200, 0.05, 0.7, "bandpass", 0.08);
+  felt(c, at, 0.3, metal === "gold" ? 120 : 160);
+  // The metal itself, struck softly.
+  ([[1187, 0.05], [1973, 0.03], [2741, 0.018]] as const).slice(0, n - 1).forEach(([f, p], i) => fm(c, f, at, 0.35 + n * 0.16 - i * 0.08, { ratio: 1.41, index: 1.2, peak: p, idx: 0.6 }));
+  [A5, D6, Fs6, A6].slice(0, n).forEach((f, i) => { const last = i === n - 1; touch(c, f, at + i * 0.1, last ? 0.6 + n * 0.22 : 0.5, 0.24 - i * 0.02, 0.2); });
+  if (metal !== "bronze") { glass(c, A6, at + (n - 1) * 0.1 + 0.02, 0.9, 0.05, 1.6); [D4, A4].forEach((f) => pad(c, f, at, 1 + n * 0.12, 0.05, 0.06)); }
+  if (metal === "gold") { sub(c, 110, 55, at + 0.3, 0.7, 0.36); pad(c, D3, at + 0.28, 1.5, 0.07, 0.08); nz(c, at + 0.3, 1.1, 7000, 10500, 0.03, 0.6, "bandpass", 0.05); }
+}
 
 const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
   // The home palette. One voice (touch) in D major pentatonic, so any two in a row agree. Moving is quiet and high, deciding is
@@ -720,12 +741,20 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     nz(c, 0.05, 0.3, 4000, 2500, 0.05, 1, "bandpass", 0.05);
   },
   /** A trophy: a struck cup, small and bright, with the fifth ringing after it. */
-  trophy: (c) => {
-    nz(c, 0, 0.12, 900, 4200, 0.05, 0.7, "bandpass", 0.08);
-    felt(c, 0.1, 0.32, 150);
-    [[A5, 0.1, 0.9], [D6, 0.19, 1.1], [Fs6, 0.28, 1.4]].forEach(([f, at, len]) => touch(c, f, at, len, 0.22, 0.2));
-    glass(c, A6, 0.29, 1.2, 0.05, 1.6);
-    [D4, A4].forEach((f) => pad(c, f, 0.1, 1.5, 0.06, 0.06));
+  trophy: (c) => trophyPhrase(c, "bronze"),
+  trophySilver: (c) => trophyPhrase(c, "silver"),
+  trophyGold: (c) => trophyPhrase(c, "gold"),
+  /** What comes after a very hard one: the last note again, in glass, farther and farther away. */
+  trophyEcho: (c) => [0, 0.22, 0.46, 0.74].forEach((at, i) => { glass(c, A6, at, 1.5, 0.12 / (i + 1), 1.3); glass(c, D6, at + 0.05, 1.2, 0.06 / (i + 1), 1); }),
+  /** A trophy that is followed moved forward, or reached half way. */
+  trophyTick: (c) => { touch(c, D6, 0, 0.08, 0.16, 0.3); },
+  trophyHalf: (c) => { fm(c, A4, 0, 0.34, { ratio: 1, index: 0.25, peak: 0.12, glide: 1.5, attack: 0.05, idx: 1 }); touch(c, E5, 0.3, 0.5, 0.18, 0.2); },
+  /** A new level: a short climb and a horn. */
+  levelUp: (c) => {
+    [D4, Fs4, A4, D5].forEach((f, i) => mallet(c, f, i * 0.075, 0.4, 0.24));
+    [D4, A4, D5].forEach((f) => horn(c, f, 0.32, 0.8, 0.075, { vibrato: 4, index: 2.2 }));
+    sub(c, 120, 55, 0.32, 0.4, 0.4);
+    glass(c, D6, 0.36, 1.1, 0.12, 1.4);
   },
   /** The platinum: a long rise, a held breath, and the whole chord of the welcome, an octave wider. */
   platinum: (c) => {
@@ -737,6 +766,8 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     [D3 / 2, D3, A3, D4, Fs4, E5].forEach((f, i) => pad(c, f, land - 0.03 + i * 0.015, 3, 0.085, 0.05));
     [D5, A5, D6, Fs6, A6].forEach((f, i) => touch(c, f, land + i * 0.085, 1.8, 0.2 - i * 0.022, 0.15));
     nz(c, land, 1.6, 7000, 10500, 0.03, 0.6, "bandpass", 0.05);
+    // And the Zuno tag, as it flies to its place.
+    BOOT_TUNES[0].forEach((f, i) => { touch(c, f, land + 1.75 + i * 0.2, i === 3 ? 1.6 : 0.6, 0.2, 0.25); glass(c, f * 2, land + 1.76 + i * 0.2, 0.8, 0.04, 1.2); });
   },
   /**
    * The secret one, on the clock of secretShow.css: stone doors slam, lava creaks through them, blocks are laid faster and faster,
@@ -831,7 +862,7 @@ const TRIM: Partial<Record<Sfx, number>> = {
   hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2, arrive: 1.1, boot: 0.95, tag: 0.8,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1, applause: 4, boing: 1.5,
   launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchUpcycle: 1.3, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
-  trophy: 1.1, platinum: 0.85, secret: 0.9, god: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
+  trophy: 1.15, trophySilver: 1.05, trophyGold: 1, trophyEcho: 1.2, trophyTick: 1.4, trophyHalf: 1.2, levelUp: 1, platinum: 0.85, secret: 0.9, god: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;
 
@@ -1123,5 +1154,50 @@ export function playBoot(kind: "full" | "short" | "calm", tune: 0 | 1 | 2, from:
     };
   } catch {
     return null;
+  }
+}
+
+// ---------- Trophies ----------
+const TROPHY_KEY = "zuno.trophies.volume";
+let trophyLevel = (() => { try { const v = Number(localStorage.getItem(TROPHY_KEY) ?? 1); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch { return 1; } })();
+/** Their own volume, on top of everything else's. At 0 the notices still come, in silence. */
+export const getTrophyVolume = () => trophyLevel;
+export function setTrophyVolume(v: number) {
+  trophyLevel = Math.max(0, Math.min(1, v));
+  try { localStorage.setItem(TROPHY_KEY, String(trophyLevel)); } catch { /* lasts for this visit */ }
+  sfxListeners.forEach((l) => l());
+}
+export type TrophySound = "bronze" | "silver" | "gold" | "platinum" | "secret" | "god" | "tick" | "half" | "level";
+const TROPHY_VOICE: Record<TrophySound, Sfx> = { bronze: "trophy", silver: "trophySilver", gold: "trophyGold", platinum: "platinum", secret: "secret", god: "god", tick: "trophyTick", half: "trophyHalf", level: "levelUp" };
+/** Seconds of rumble and rests in between, in the rhythm of each. */
+const RUMBLE: Partial<Record<TrophySound, number[]>> = { bronze: [100, 60], silver: [100, 50, 60, 60], gold: [100, 50, 50, 50, 60, 120], platinum: [1020, 260, 700, 60, 140, 60, 140, 60, 140, 160], secret: [330, 160, 1900, 320], god: [3980, 90, 240, 90, 200, 500] };
+/**
+ * A trophy's sound, in Zuno's own voice over any game. `nth` is how many came right before it: each climbs one note, so that a row
+ * of them sounds like one. `rare` adds the echo.
+ */
+export function playTrophy(kind: TrophySound, nth = 0, rare = false): void {
+  if (trophyLevel <= 0 || !sfxOn || isMuted() || getVolume() <= 0) return;
+  const b = getBus();
+  if (!b) return;
+  try {
+    const out = b.ac.createGain(), up = [0, 2, 4, 7, 9, 12][Math.min(5, nth)], one = kind === "bronze" || kind === "silver" || kind === "gold";
+    out.gain.value = 0.5 * trim(TROPHY_VOICE[kind]) * perceptualGain(getVolume()) * trophyLevel;
+    out.connect(b.input);
+    const t = b.ac.currentTime + 0.005, p = one ? 2 ** (up / 12) : 1;
+    DESIGNS[TROPHY_VOICE[kind]]({ ac: b.ac, out, t, p });
+    if (rare && one) DESIGNS.trophyEcho({ ac: b.ac, out, t: t + (kind === "gold" ? 0.75 : 0.5), p });
+    window.setTimeout(() => out.disconnect(), 12000);
+    lastAny = performance.now();
+  } catch {
+    /* sound is optional */
+  }
+  const beats = RUMBLE[kind];
+  if (!beats) return;
+  for (const pad of navigator.getGamepads?.() ?? []) {
+    const motor = pad?.vibrationActuator;
+    if (!motor?.playEffect) continue;
+    // Rests and beats take turns, beginning with the rest before the first beat.
+    let at = 0;
+    beats.forEach((ms, i) => { if (i % 2) window.setTimeout(() => void motor.playEffect("dual-rumble", { duration: ms, strongMagnitude: kind === "bronze" ? 0.35 : 0.65, weakMagnitude: 0.5 }).catch(() => undefined), at); at += ms; });
   }
 }

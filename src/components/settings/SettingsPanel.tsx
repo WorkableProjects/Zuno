@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { CircleOff, Clapperboard, Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Volume2, VolumeX, Waves, Zap } from "lucide-react";
+import { CircleOff, Clapperboard, Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Trophy, Volume2, VolumeX, Waves, Zap } from "lucide-react";
 import { loadBoot, saveBoot } from "../intro/boot/plan";
 import { THEMES } from "../../app/themes";
 import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type Theme } from "../../app/storage";
 import { getVolume, isMenuMusicOn, isMuted, menuSongNow, nextMenuSong, setMenuMusicOn, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
-import { setSfxEnabled } from "../../lib/sfx";
+import { getTrophyVolume, playTrophy, setSfxEnabled, setTrophyVolume } from "../../lib/sfx";
 import { logOut, useProfile } from "../../lib/profile";
 import "./settings.css";
 
@@ -74,6 +74,7 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
   const [sfxOn, setSfxOn] = useState(loadSfxOn);
   const [motion, setMotion] = useState<Motion>(loadMotion);
   const [boot, setBoot] = useState(loadBoot);
+  const [trophyVol, setTrophyVol] = useState(getTrophyVolume);
   const profile = useProfile();
   const [a11y, setA11y] = useState<A11y>(loadA11y);
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
@@ -143,6 +144,11 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
               <Toggle on={menuMusic && !muted} label="Menu music" onChange={(on) => { if (on && muted) setMuted(false); setMenuMusicOn(on); }} />
               <Toggle on={sfxOn} label="Sound effects" onChange={chooseSfx} />
             </div>
+            <label className="settings-range" data-nav-row="33">
+              <Trophy size={18} aria-hidden="true" />
+              <input type="range" min={0} max={100} step={10} value={Math.round(trophyVol * 100)} aria-label="Trophy sounds" aria-valuetext={trophyVol ? `${Math.round(trophyVol * 100)} percent` : "Off"} onChange={(e) => { const v = Number(e.target.value) / 100; setTrophyVol(v); setTrophyVolume(v); }} onPointerUp={() => playTrophy("silver")} onKeyUp={() => playTrophy("silver")} />
+              <span className="settings-range-value">{trophyVol ? `${Math.round(trophyVol * 100)}%` : "Off"}</span>
+            </label>
             <Segmented label="Startup" value={boot} options={BOOT_OPTIONS} onChange={(v) => { setBoot(v); saveBoot(v); }} row="32" />
             <p className="field-hint">Full plays once a day, and a short one after that.</p>
             {song && (

@@ -132,3 +132,8 @@ html:is([data-motion="reduced"], [data-motion="off"]) :is(.launcher, .cc, .gate,
 .cc .is-ghost *, .gate .is-ghost * { animation: none !important; }
 /* The 13+ songs fold open and shut. */
 #zr-older { transition: opacity 260ms var(--ease), translate 320ms var(--mo-glide), display 320ms allow-discrete; } #zr-older[hidden] { opacity: 0; translate: 0 -18px; } @starting-style { #zr-older:not([hidden]) { opacity: 0; translate: 0 -18px; } }
+
+/* Everything that can be pressed gives way a little under the finger (scripts/motion-audit.mjs looks for what does not). */
+.cx-tab { transition: transform 220ms var(--mo-spring), color var(--t-fast) var(--ease); } .cx-tab:active { transform: scale(0.94); } .cx-icon:active { transform: scale(0.86); } .cc-now-open { transition: transform 260ms var(--mo-spring); } .cc-now-open:active { transform: scale(0.98); }
+.tl-sort button:hover { transform: translateY(-2px); color: var(--text); } .tl-sort button[aria-checked="true"]:hover { color: var(--bg); }
+.cc-card { transition: height 320ms var(--ease-out-expo), box-shadow 160ms var(--ease), transform 260ms var(--mo-spring); } button.cc-card:active { transform: scale(0.97); }

@@ -209,3 +209,20 @@ describe("every trophy", () => {
     for (const id of Object.keys(KW_TROPHIES)) expect(TROPHY_ROWS.kithward.some((r) => r[1] === id), id).toBe(true);
   });
 });
+
+describe("the shelf", () => {
+  it("sorts by what is newest, rarest and closest, and follows five at most", async () => {
+    const { sortTrophies } = await import("../src/components/console/TrophyList");
+    const { ACHIEVEMENTS } = await import("../src/lib/achievements");
+    const { FOLLOW_MAX, marked, toggleMark } = await import("../src/lib/following");
+    const defs = ACHIEVEMENTS.filter((a) => a.gameType === "gridiron"), p = { "gridiron-win": { count: 1, at: 5 }, "gm-snow": { count: 1, at: 9 }, "gridiron-td-50": { count: 49 } };
+    expect(sortTrophies(defs, p, "date").slice(0, 2).map((a) => a.id)).toEqual(["gm-snow", "gridiron-win"]);
+    expect(sortTrophies(defs, p, "closest")[0].id).toBe("gridiron-td-50");
+    expect(sortTrophies(defs, p, "rarity")[0].tier).toBe("platinum");
+    for (const a of defs.slice(0, 7)) toggleMark("follow", a.id);
+    expect(marked("follow")).toEqual(defs.slice(2, 7).map((a) => a.id));
+    expect(marked("follow").length).toBe(FOLLOW_MAX);
+    toggleMark("follow", defs[3].id);
+    expect(marked("follow")).not.toContain(defs[3].id);
+  });
+});

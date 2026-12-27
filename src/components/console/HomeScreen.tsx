@@ -11,7 +11,8 @@ import { lastPlayed, playedAgo, playedFor, usePlayStats, type PlayStats } from "
 import { useProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
 import { openSystemMenu } from "../../lib/systemMenu";
-import { TIER_LABEL, TIERS, trophyCase, trophyList, type TrophyCase } from "../../lib/trophies";
+import { retiredOf, TIER_LABEL, TIERS, trophyCase, trophyList, type TrophyCase } from "../../lib/trophies";
+import { defsOf, useMarked } from "../../lib/following";
 import { Avatar } from "../avatar/AvatarView";
 import { ZunoMark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
@@ -25,6 +26,8 @@ import { guestAvatar, localName } from "./people";
 import { RadioKeys, useRadio } from "./RadioPlayer";
 import { Record } from "./Record";
 import { TrophyIcon } from "./TrophyIcon";
+import { LevelBadge } from "./LevelBadge";
+import { TrophyArt } from "./TrophyArt";
 import { TrophyList } from "./TrophyList";
 import "./homeMotion.css";
 
@@ -337,6 +340,7 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
   const show = played?.gameType ?? first?.gameType;
   const own = useMemo(() => (show ? trophyCase(progress, show) : null), [progress, show]);
   const { song, playing } = useRadio();
+  const favorites = useMarked("favorite");
   const page = useRef<HTMLDivElement>(null);
   useGhost(page);
   return (
@@ -350,9 +354,10 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
         <button type="button" className="cx-card cx-stats" data-note="0" onClick={act.onStats} aria-label={`Your stats. ${name}, level ${all.level}, ${all.earned.length} trophies`}>
           <span className="cx-who">
             <Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={56} />
-            <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.nameStyle} /></strong><small>{all.earned.length} of {all.total} trophies</small></span>
+            <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.nameStyle} /></strong><small>{all.earned.length} trophies</small></span>
+            <LevelBadge level={all.level} size={52} />
           </span>
-          <TrophyCounts own={all} />
+          {favorites.length ? <span className="cx-favs">{defsOf(favorites).map((d) => <TrophyArt key={d.id} def={d} />)}</span> : <TrophyCounts own={all} />}
           <span className="cx-level"><span>Level <CountUp to={all.level} /></span><span><CountUp to={Math.round(all.toNext * 100)} suffix="%" /></span><Meter value={all.toNext} label="Progress to the next level" /></span>
         </button>
         {show && (
@@ -511,7 +516,7 @@ function GameHub({ gameType, files, stats, act }: { gameType: string; files: Rai
       {rest && own.total > 0 && (
         <div className="hub-about hub-trophies" id="game-trophies">
           <h2>Trophies <small>{own.earned.length} of {own.total}</small></h2>
-          <TrophyList defs={trophyList(gameType)} progress={progress} />
+          <TrophyList head defs={trophyList(gameType)} progress={progress} retired={retiredOf(progress, gameType)} />
         </div>
       )}
       {rest && info && (

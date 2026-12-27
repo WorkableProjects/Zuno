@@ -487,6 +487,17 @@ export function duckMusic(ms: number, depth = 0.25) {
   }, ms);
 }
 
+/** Whatever music is on steps back for a trophy and returns softly. */
+let yieldTimer: number | undefined;
+export function yieldMusic(ms: number) {
+  duckMusic(ms, 0.3);
+  const a = menuAudio;
+  if (!a || a.paused || typeof window === "undefined") return;
+  fadeTo(a, menuGain() * 0.3, 180);
+  window.clearTimeout(yieldTimer);
+  yieldTimer = window.setTimeout(() => { if (menuAudio === a && !a.paused && menuHeard()) fadeTo(a, menuGain(), 900); }, ms);
+}
+
 /** Leaving a game's page: fade its music out and hand control back to hovering. */
 export function releaseMusic() {
   held = false;

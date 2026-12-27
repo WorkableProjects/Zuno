@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { onUnlock, TIER_LABEL } from "../../lib/achievements";
+import { ACHIEVEMENTS, getProgress, onUnlock, TIER_LABEL } from "../../lib/achievements";
+import { yieldMusic } from "../../lib/audio";
+import { watchFollowed } from "../../lib/following";
+import { rarityOf, trophyCase } from "../../lib/trophies";
 import { METALS, onCustom, type TrophyShown } from "../../lib/customTrophies";
-import { playSfx } from "../../lib/sfx";
+import { playTrophy } from "../../lib/sfx";
 import { ZunoMark } from "../brand/Logo";
 import { TrophyArt, TrophyCup3D } from "./TrophyArt";
 import { GodShow } from "./GodShow";
@@ -10,6 +13,11 @@ import { TrophyIcon } from "./TrophyIcon";
 import "./trophyNotice.css";
 import "./secretShow.css";
 import "./godShow.css";
+
+/** Shows a trophy's animation again (TrophyView.tsx). It is not earned again. */
+const replays = new Set<(d: TrophyShown) => void>();
+export const replayTrophy = (d: TrophyShown) => replays.forEach((f) => f(d));
+const onReplay = (f: (d: TrophyShown) => void) => { replays.add(f); return () => void replays.delete(f); };
 
 /** How long one stays, from first to last. The same lengths are in trophyNotice.css (--all, and --wait before the platinum's). */
 const STAY_MS = 6000, QUICK_MS = 4200, PLATINUM_MS = 10600, SECRET_MS = 12300, GOD_MS = 17550;
@@ -47,7 +55,7 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
     setQueue([]);
     unseen().forEach(add);
     const pop = (def: TrophyShown) => { keep([...unseen(), def]); add(def); };
-    const offs = [onUnlock(pop), onCustom(pop)];
+    const offs = [onUnlock(pop), onCustom(pop), onReplay(add), watchFollowed((_, half) => playTrophy(half ? "half" : "tick"))];
     return () => offs.forEach((off) => off());
   }, []);
   const now = hold ? undefined : queue[0];
@@ -55,13 +63,23 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
   const pace = useRef({ key: 0, quick: false });
   if (now && pace.current.key !== now.key) pace.current = { key: now.key, quick: queue.length > 1 };
   const quick = pace.current.quick;
+  const row = useRef({ at: -1e9, n: 0 }), level = useRef(trophyCase(getProgress()).level);
   useEffect(() => {
     if (!now) return;
     const top = grand(now.def);
-    playSfx(top ? (now.def.tier as "platinum" | "secret" | "god") : "trophy", { system: true });
+    // Several in a row climb one note each. The hardest ring on.
+    const at = performance.now();
+    row.current = at - row.current.at < 9000 ? { at, n: row.current.n + 1 } : { at, n: 0 };
+    const known = ACHIEVEMENTS.find((a) => a.id === now.def.id);
+    yieldMusic(top ? (now.def.tier === "god" ? 9000 : 5000) : 1800);
+    playTrophy(now.def.tier, row.current.n, !!known && rarityOf(known) === "Ultra rare");
+    // A new level is told once this one has had its moment.
+    const lv = trophyCase(getProgress()).level, higher = lv > level.current;
+    level.current = lv;
+    const later = higher && !top ? window.setTimeout(() => playTrophy("level"), 2100) : 0;
     keep(unseen().filter((x) => x.id !== now.def.id));
     const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), now.def.tier === "god" ? GOD_MS : now.def.tier === "secret" ? SECRET_MS : top ? PLATINUM_MS : quick ? QUICK_MS : STAY_MS);
-    return () => window.clearTimeout(t);
+    return () => { window.clearTimeout(t); window.clearTimeout(later); };
   }, [now?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="tn-place" role="status" aria-live="polite">
