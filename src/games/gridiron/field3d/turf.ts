@@ -187,16 +187,14 @@ vec4 cell(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
   if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return vec4(0.);
   return textureGrad(t, uv, dx, dy);
 }
-float crumbs(vec2 p) { return texture2D(uPatch, p * 1.3 + .4).b; }
 /**
- * How deep the snow lies, about 0 to 1.3. Drifts a few yards long, ripples across the wind, crumbs; less where men have run; and
+ * How deep the snow lies, about 0 to 1.3. Drifts a few yards long, lumps, crumbs; less where men have run; and
  * the lines dug free with shovels, so the edges wander and what came off lies in a low bank on both sides.
  */
-float snowAt(vec2 p, float dug) {
-  float big = texture2D(uPatch, p * .027 + .31).a, mid = texture2D(uPatch, mat2(.6, .8, -.8, .6) * p * .11).r, fine = texture2D(uPatch, p * .43 + .17).b, crumb = texture2D(uPatch, p * 1.7).g;
-  float ripple = texture2D(uPatch, vec2(p.x * .52 + p.y * .2, p.y * .085 - p.x * .03)).g;
-  float d = uState.y * 1.02 + (big - .5) * .62 + (mid - .5) * .42 + (ripple - .5) * .15 + (fine - .5) * .2 + (crumb - .5) * .1;
-  float trod = texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r;
+float snowAt(vec2 p, float big, float mid, float dug, out float trod) {
+  float fine = texture2D(uPatch, p * .43 + .17).b, crumb = texture2D(uPatch, p * 1.7).g;
+  float d = uState.y * 1.02 + (big - .5) * .62 + (mid - .5) * .42 + (fine - .5) * .2 + (crumb - .5) * .1;
+  trod = texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r;
   // A single step only presses it down. Where many have been, it is gone.
   d -= trod * (.3 + .3 * fine) * (1.3 - uState.y * .5);
   // The crew's shovels: two feet or so round every line, never the same twice.
@@ -375,19 +373,22 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   g_snow = 0.;
   vec3 fresh = vec3(.7), snowUp = vec3(0., 1., 0.);
   if (uState.y > .001) {
-    float dug = max(loose, border * .5), step_ = max(.09, px), deep = snowAt(p, dug), east = snowAt(p + vec2(step_, 0.), dug), north = snowAt(p + vec2(0., step_), dug);
-    vec2 rise = vec2(east - deep, north - deep) / step_;
+    float trod, deep = snowAt(p, n1.a, n2.r, max(loose, border * .5), trod);
+    // Which way it slopes, from the pixels next to this one: nothing has to be looked up twice.
+    float across = dFdx(deep), down = dFdy(deep), area = dx.x * dy.y - dx.y * dy.x;
+    vec2 rise = abs(area) > 1e-9 ? vec2(across * dy.y - down * dx.y, down * dx.x - across * dy.x) / area : vec2(0.);
+    rise *= min(1., 2.5 / max(length(rise), .01));
     snowUp = normalize(vec3(-rise.x * .36, 1., -rise.y * .36));
     // Tips of grass come through where it is thin.
     // A little of it dusts the tips of the grass everywhere, long before it lies closed.
     float tips = high * clamp(1.4 - px * 4., .25, 1.), thin = 1. - smoothstep(.25, .6, uState.y);
     g_snow = smoothstep(.2 - thin * .3, .46 + thin * .3, deep - tips * .3);
-    g_snow = max(g_snow, clamp(uState.y * 2.4, 0., 1.) * (.16 + .34 * smoothstep(.35, .75, high + (crumbs(p) - .5) * .5)) * smoothstep(-.35, .15, deep));
+    g_snow = max(g_snow, clamp(uState.y * 2.4, 0., 1.) * (.16 + .34 * smoothstep(.35, .75, high + (n2.b - .5) * .5)) * smoothstep(-.35, .15, deep));
     // Under a white sky the light is everywhere, so the shape shows in color: blue in the hollows and behind the drifts, warm on top.
     float lit = clamp(.56 + dot(rise, vec2(-.24, -.17)) * clamp(1.3 - px * 2.5, .3, 1.) * .7 + (deep - .8) * .34 + (n1.r - .5) * .3, 0., 1.);
     fresh = mix(vec3(.44, .51, .61), vec3(.8, .83, .86), lit) * (.95 + .07 * blades);
     // A shoe leaves a hole, and a hole is full of shadow.
-    float hole = smoothstep(.12, .6, texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r);
+    float hole = smoothstep(.12, .6, trod);
     fresh *= mix(vec3(1.), vec3(.42, .5, .66), hole * .85);
     // Thin snow is wet and lets the ground through.
     fresh = mix(fresh * vec3(.8, .86, .84), fresh, smoothstep(.3, .75, deep));

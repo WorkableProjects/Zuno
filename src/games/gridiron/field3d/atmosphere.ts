@@ -185,7 +185,7 @@ void main() {
   quality(q: Quality) {
     const k = { low: 0.35, medium: 0.7, high: 1 }[q];
     (this.splash.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(900 * k);
-    (this.banks.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(36 * (0.4 + 0.6 * k));
+    (this.banks.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(36 * { low: 0.3, medium: 0.8, high: 1 }[q]);
     this.drift.userData.off = q === "low";
     this.sheets.userData.off = q === "low";
     if (this.w) this.set(this.w, this.time);

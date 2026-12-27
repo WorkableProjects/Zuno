@@ -57,7 +57,7 @@ export function settle(w: Weather, seconds: number): Weather {
   return w;
 }
 
-const MAX = { low: 2600, medium: 5200, high: 9000 } as const;
+const MAX = { low: 2200, medium: 5200, high: 9000 } as const;
 const VERT = /* glsl */ `
 attribute vec3 at;
 attribute vec2 kind;
