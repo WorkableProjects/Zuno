@@ -191,20 +191,59 @@ All 143 of today's, and every new one from Z4: a name that is **funny, cool, or 
 
 **Done when:** every name has been said yes to, a test holds the length and that no two are the same, and none is cut off at phone width.
 
-### Z6. Better looking trophies
+### Z6. Trophies redesigned, the PS5 way, with sounds
 
-Today every trophy is the same flat cup in a square, with a small line icon on it. From a distance they all look alike.
+Today every trophy is the same flat cup in a square, with a small line icon on it. From a distance they all look alike. All bronze, silver and gold ones share one sound.
 
+**What PlayStation does** (sources below), **and what Zuno does with it:**
+
+| On PlayStation | In Zuno |
+|---|---|
+| The four metals are told apart at a glance, and the same clean icon is used everywhere | One set of shapes for the metals, used in the notice, the lists, the levels and the profile |
+| The level has a badge of its own, which gets richer every 100 levels and changes metal: bronze, silver, gold, and platinum only for the very last | A **level badge** beside your name that grows with every 5 levels and changes metal; platinum near the top, and a badge of its own for God |
+| Bronze 15, silver 30, gold 90, platinum 300 points | The same already |
+| Progress is on the game's card, in each list and in the menu during a game | The ring on the game card stays; add a percentage in every list, and **trophy progress in the control center while playing**, with up to five you choose to follow |
+| A platinum has its own sound, and since 2023 its own animation | Every kind gets its own of both |
+
+**How they look**
+- **Smooth, solid metal** with soft studio light, few details and clean edges, instead of a flat drawing.
 - **A shape for each metal:** bronze a small sturdy cup, silver taller with wide handles, gold with wings or leaves, platinum cut like a crystal, secret in netherite blocks, God with its halo. The metal is clear from the outline alone, also without color.
-- **A look for each game:** the foot and the background belong to it (a goalpost and turf, a hook and water, a lantern, scrap metal, a spotlight, cards and felt).
-- **The picture is the hero:** drawn for that trophy, solid and big, instead of a thin line icon. No two are the same, as now.
-- **Real metal:** soft reflections, an engraved edge, a shine that follows the mouse or the tilt of the phone, small scratches on bronze.
+- **The picture beside it:** a square, painted scene from the game for every trophy, big and full of color, as in the notice now (picture, small metal and name, "Trophy earned!"). No two are the same.
+- **A look for each game** in its pictures and its list: turf, water, lantern light, scrap metal, a spotlight, cards and felt.
+- The shapes and pictures are Zuno's own: like PlayStation in quality, not a copy of its icons or its sounds.
+
+**What you can do with them**
 - **Press one to pick it up:** it opens large in 3D, can be turned with a finger, the mouse or the stick, and shows its name, how it was earned, the date, how rare it is, and a button to watch its animation again.
-- **The shelf:** a real cabinet with a row for each game, light on the ones earned and a dark outline where one is missing. Pick three favorites for your profile and the Welcome page.
+- **The list of a game:** its picture on top, a bar with the percentage, how many of each metal, then the trophies. Sort by metal, date, rarity or what is closest. Hidden ones can be uncovered on purpose.
+- **How rare** each one is among Zuno players: Common, Rare, Very rare, Ultra rare.
+- **The shelf:** a cabinet with a row for each game, light on the ones earned and a dark outline where one is missing. Pick three favorites for your profile and the Welcome page.
+- **A picture is kept** of the moment a trophy pops, where the game allows it, to look at and save.
+
+**The sounds**
+One family: the same few notes, so everybody knows "that was a trophy", and more of them the rarer it is.
+
+| Trophy | Length | Sound |
+|---|---|---|
+| Bronze | 1 s | Two warm notes and a soft tap of metal |
+| Silver | 1.3 s | Three notes, brighter, with a ring to it |
+| Gold | 1.8 s | The whole phrase, with a shimmer and a low note under it |
+| Platinum | 4 s | It builds, stops, and lands on a big chord (exists, to be made better) |
+| Secret | 5 s | Stone, lava, an anvil (exists) |
+| God | 9 s | The galaxy, the heartbeats, the supernova (exists) |
+
+- Also: a tiny tick when a trophy you follow moves forward, a rising note at half way, and a short fanfare for a new level.
+- **Ultra rare** adds a glassy echo at the end. Several in a row climb one note each, so a streak sounds like one.
+- Each sound hits on the same frame as its picture. The game's sound and the music step back for it and return softly.
+- Heard in every game and over every kind of music, on small phone speakers too. A volume and an off switch of its own in the settings; off never hides the notice.
+- With a controller, a short rumble in the same rhythm.
+
+**Kept in check**
 - Sharp at 24 pixels in a list and at 600 in the large view; readable in all six themes.
 - One 3D view at a time and plain pictures everywhere else, so a list of 200 still scrolls smoothly. **Never an animated `filter`** (see Priority 7).
 
-**Done when:** somebody can tell metal and game apart from a small picture in black and white, all have been looked at side by side, and the longest list scrolls at 60 pictures a second.
+**Done when:** somebody can tell metal and game apart from a small picture in black and white, and bronze, silver, gold and platinum apart with their eyes closed; all have been looked at and heard side by side; and the longest list scrolls at 60 pictures a second.
+
+**Sources:** [PlayStation: trophy levels and icons](https://blog.playstation.com/2020/10/07/upcoming-trophy-levelling-changes-detailed/), [the trophy system explained](https://psnprofiles.com/guide/18274-the-trophy-system-explained), [the platinum animation](https://www.pushsquare.com/news/2023/03/ps5-firmware-update-adds-fancy-new-animation-for-earning-a-platinum-trophy), [PS5 trophy sounds](https://forum.psnprofiles.com/topic/103647-playstation-5-trophy-sound-effects-platinum-non-platinum-video/), [where progress is shown](https://www.digitaltrends.com/gaming/ps4-trophies-everything-you-need-to-know/).
 
 ### Z7. The Zuno Radio card on the Welcome page
 
@@ -584,7 +623,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ## Order of commits
 
-0. Zuno (basic): music loops (Z1), the moving backgrounds (Z3), the Welcome radio (Z7), the startup (Z2), the trophies (Z4), their names (Z5) and their looks (Z6)
+0. Zuno (basic): music loops (Z1), the moving backgrounds (Z3), the Welcome radio (Z7), the startup (Z2), the trophies (Z4), their names (Z5), and their looks and sounds (Z6)
 1. Baseline numbers and the versioned play log
 2. Skeleton and engine (1A, 1B)
 3. Model layers and movement (1C, 1D), with normal maps, roughness, skin and rim light from Priority 7, because they belong to the same materials
