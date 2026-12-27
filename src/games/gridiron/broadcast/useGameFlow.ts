@@ -127,7 +127,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     saveSettings(s);
   };
   const net = pickNetwork({ seed: c.seed, year: c.year, week: game.week, setting: settings.network });
-  const tv = home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
+  const tv = home.level ? home.level : home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
   const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
   const coaches = useMemo(() => [headLook(c, home), headLook(c, away)] as const, [c, home, away]);

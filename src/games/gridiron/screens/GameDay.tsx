@@ -501,7 +501,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast network</span>
-          {theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>
+          {theme.tv === "hs" || theme.tv === "college" ? <span>{STATIONS[theme.tv].name}</span> : theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>
             <option value="auto">Whoever has the game</option>
             {STATION_IDS.map((id) => <option key={id} value={id}>{STATIONS[id].name}</option>)}
           </select> : <select value={settings.network} onChange={(e) => f.setSettings({ ...settings, network: e.target.value as NetworkSetting })}>

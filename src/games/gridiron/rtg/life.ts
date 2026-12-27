@@ -227,7 +227,9 @@ export function matchDay(l: Life): Career {
   // Receivers who know him catch what he throws a little better.
   const lift = Math.round((l.chem - 50) / 17);
   if (lift) for (const id of myTeam(l).depth.WR?.slice(0, 3) ?? []) { const w = players[id]; if (w) players[id] = { ...w, attrs: { ...w.attrs, cat: clamp(w.attrs.cat + lift, 1, 140), rte: clamp(w.attrs.rte + lift, 1, 140) } }; }
-  return { ...l.world!, players };
+  // The polls go on the screen beside the name.
+  const teams = l.chapter === "college" ? l.world!.teams.map((t) => ({ ...t, rank: rankOf(l, t.id) ?? undefined })) : l.world!.teams;
+  return { ...l.world!, players, teams };
 }
 
 /** After the last whistle, whether he played it, watched it or let it run. */

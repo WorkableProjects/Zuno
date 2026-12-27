@@ -203,6 +203,8 @@ export interface Team {
   dome: boolean;
   /** A school in Road to Glory: its field is marked its own way. */
   level?: "hs" | "college";
+  /** College: its place among the best twenty-five this week. */
+  rank?: number;
   ownerPatience: number; // 0-100
   market: "Small" | "Medium" | "Large";
   offScheme: OffScheme;
