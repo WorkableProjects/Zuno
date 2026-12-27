@@ -28,7 +28,7 @@ async function run<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
   });
 }
 export async function saveLife(slot: number, l: Life): Promise<boolean> { l.updatedAt = Date.now(); return (await run("readwrite", (s) => s.put(l, slot))).ok; }
-export async function loadLife(slot: number): Promise<Life | null> { const { value } = await run<Life>("readonly", (s) => s.get(slot)); return value?.v === 1 && value.world?.players[value.man] ? value : null; }
+export async function loadLife(slot: number): Promise<Life | null> { const { value } = await run<Life>("readonly", (s) => s.get(slot)); if (value?.v !== 1 || !value.world?.players[value.man]) return null; value.deeds ??= {}; value.signature ??= null; value.bridge ??= null; return value; }
 export const dropLife = (slot: number) => run("readwrite", (s) => s.delete(slot));
 export async function listLives(): Promise<Array<LifeInfo | null>> {
   return Promise.all(LIVES.map(async (slot) => {

@@ -7,7 +7,7 @@ import type { Life } from "../life";
 export type Era = "hs" | "college" | "pro";
 export const eraOf = (l: Life): Era => (l.chapter === "hs" ? "hs" : l.chapter === "college" || (l.chapter === "draft") ? "college" : "pro");
 export interface Road { l: Life; /** After changing the life: draws it again, saves it, and says something if there is something to say. */ touch: (say?: string) => void; go: (page: Page | null) => void; play: (how: "play" | "watch" | "sim") => void; era: Era }
-export type Page = "week" | "phone" | "you" | "people" | "money" | "stock" | "season";
+export type Page = "week" | "phone" | "you" | "people" | "money" | "stock" | "season" | "look";
 export const RoadCtx = createContext<Road | null>(null);
 export const useRoad = () => useContext(RoadCtx)!;
 

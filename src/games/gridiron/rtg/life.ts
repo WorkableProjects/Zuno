@@ -10,7 +10,7 @@ import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "../gmRandom";
 import type { AttrKey, Career, Player, ScheduledGame, StatLine, Team } from "../gmTypes";
 import { age, openGates, overallOf, type Opened, type Points } from "./growth";
-import { gradeGame, type GameGrade, type Situation } from "./impact";
+import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
 import { boosts, callers, payday, prestigeMove, programStars, total, working, type Deal, type Slip } from "./money";
 import { affect, type Effect, type Person, type Seen, type Who } from "./people";
 import { chartWord, newOffers, openStock, range, recruitStars, roundFor, walkOns, watchGame, type Offer, type Vow, type View } from "./recruit";
@@ -73,6 +73,10 @@ export interface Life {
   grades: number[];
   book: YearLine[]; moments: Moment[]; diary: Array<{ year: number; chapter: Chapter; text: string }>;
   titles: string[]; awards: string[]; rings: number;
+  /** What he has done often enough to be known for it, and the ability that carries his name. */
+  deeds: Partial<Deeds>; signature: { id: string; name: string } | null;
+  /** The minute between two chapters, waiting to be seen. */
+  bridge: { from: string; to: string; a: [string, string]; b: [string, string]; lines: Array<{ text: string; note: string }> } | null;
   nextId: number;
 }
 export const MAN = 900001;
@@ -95,10 +99,10 @@ export function createLife(o: Maker): Life {
     v: 1, seed: o.seed, updatedAt: 0, chapter: "hs", step: "week", year: START, week: 1, man: MAN, world: null, origin: o.origin, school: o.school, bank: { skill: 6, mind: 4, body: 4 }, open: {}, keys: 0, poise: NO_POISE(52),
     energy: 88, calm: clamp(55 + (from.calm ?? 0), 0, 100), study: 66, trust: clamp(55 + (from.trust ?? 0), 0, 100), chem: clamp(45 + (from.chem ?? 0), 0, 100), cash: 60, fans: 300 + (from.fans ?? 0), regard: from.regard ?? 0, salary: 0, years: 0, tape: clamp(38 + (from.tape ?? 0), 0, 100), offers: [], vows: [], college: null,
     stars: COLLEGES.map((c) => c.stars), clubStars: 3, owned: [], deals: [], pitches: [], people: [], phone: [], hours: 0, did: [], before: [], worked: 0, stock: [], clubs: clubs.map(({ id, city, name, abbr, colors }) => ({ id, city, name, abbr, colors })), nfl: !!o.league, trail: [], stops: [], drafted: null, last: null, grades: [],
-    book: [], moments: [], diary: [{ year: START, chapter: "hs", text: `${p.first} ${p.last}, ${ORIGINS[o.origin].name.toLowerCase()}, takes the first snap at ${o.school.name}` }], titles: [], awards: [], rings: 0, nextId: 1,
+    book: [], moments: [], diary: [{ year: START, chapter: "hs", text: `${p.first} ${p.last}, ${ORIGINS[o.origin].name.toLowerCase()}, takes the first snap at ${o.school.name}` }], titles: [], awards: [], rings: 0, deeds: {}, signature: null, bridge: null, nextId: 1,
   };
   const other = neighbours(o.seed, o.school), level = (n: number) => 43 + n * 2.6;
-  l.world = makeWorld({ seed: o.seed, year: START, coach: coachName(l), ages: [16, 18], rules: HS_RULES, places: [{ seed: seedOf(o.school), level: level(o.school.stars) }, ...other.map((s, i) => ({ seed: seedOf(s), level: level(s.stars) + (i > 4 ? 2 : 0) }))], schedule: weekly(8, [1, 3, 2, 4], o.seed) });
+  l.world = makeWorld({ seed: o.seed, year: START, coach: coachName(l), ages: [16, 18], rules: HS_RULES, places: [{ seed: seedOf(o.school), level: level(o.school.stars), stars: o.school.stars }, ...other.map((s, i) => ({ seed: seedOf(s), level: level(s.stars) + (i > 4 ? 2 : 0), stars: s.stars }))], schedule: weekly(8, [1, 3, 2, 4], o.seed) });
   put(l, p, true);
   crowd(l);
   beginWeek(l);
@@ -240,6 +244,7 @@ export function finish(l: Life, state: GameState | null) {
   const p = man(l), k = grade.grade, earned: Points = played ? { skill: Math.round(clamp((k - 38) / 4.2, 2, 16) * pace(l)), mind: Math.round(clamp((grade.impact - 45) / 8, 1, 7) * pace(l)) + total(l, "film"), body: 2 + total(l, "heal") } : { skill: 2, mind: 3 + total(l, "film"), body: 3 + total(l, "heal") };
   for (const b of ["skill", "mind", "body"] as const) l.bank[b] += earned[b];
   const gates = played ? openGates(p, l.open, grade.feats) : [];
+  for (const [d, n] of Object.entries(grade.deeds) as Array<[keyof Deeds, number]>) l.deeds[d] = (l.deeds[d] ?? 0) + n;
   if (played) {
     for (const [w, x] of Object.entries(grade.situations)) { const at = w as Situation; l.poise[at] = clamp(l.poise[at] + clamp(0.5 + x.worth * 0.28, -1.2, 3), 40, 99); }
     l.grades.push(k);
@@ -335,8 +340,14 @@ function endSchool(l: Life) {
 // College
 
 /** He puts on the hat. */
+/** Out of one chapter and into the next: his own best plays, the people, and the colors turning into the new ones. */
+function cross(l: Life, from: string, to: string, next: [string, string], end: { text: string; note: string }) {
+  const best = l.moments.filter((m) => m.chapter === l.chapter).slice(0, 3).sort((a, b) => a.year - b.year), year = l.book.at(-1);
+  l.bridge = { from, to, a: [...myTeam(l).colors] as [string, string], b: next, lines: [...best.map((m) => ({ text: m.text, note: `${m.when}, against ${m.against}` })), ...(year ? [{ text: year.games ? `${year.record.join("-")}, and ${year.line.pTd} touchdowns` : `${year.record.join("-")}, from the sideline`, note: `${year.team}, ${year.year}` }] : []), end] };
+}
 export function sign(l: Life, school: number) {
   const o = l.offers.find((x) => x.school === school)!, p = man(l);
+  cross(l, l.school.name, COLLEGES[school].name, COLLEGES[school].colors, { text: `Your coach puts a hand on your shoulder and says nothing`, note: "The bus is running" });
   l.vows = o.promise ? [{ ...o.promise }] : [];
   l.diary.push({ year: l.year, chapter: "hs", text: `Signed with ${collegeName(COLLEGES[school])}` });
   // Two years pass in a paragraph: he redshirts, grows and learns behind older men.
@@ -363,7 +374,7 @@ function enroll(l: Life, p: Player, first: boolean) {
   const mine = [...pickN(r, others, 3), ...pickN(r, own, 9)];
   p.college = COLLEGES[id].name;
   l.week = 1;
-  l.world = makeWorld({ seed: hashSeed(l.seed, l.year, id), year: l.year, coach: coachName(l), ages: [18, 22], rules: COLLEGE_RULES, schedule: weekly(32, mine, l.seed + l.year), places: field.map((x) => ({ seed: seedOf({ ...COLLEGES[x], name: COLLEGES[x].name, mascot: COLLEGES[x].mascot }), level: levelOf(l.stars[x]) })) });
+  l.world = makeWorld({ seed: hashSeed(l.seed, l.year, id), year: l.year, coach: coachName(l), ages: [18, 22], rules: COLLEGE_RULES, schedule: weekly(32, mine, l.seed + l.year), places: field.map((x) => ({ seed: seedOf({ ...COLLEGES[x], name: COLLEGES[x].name, mascot: COLLEGES[x].mascot }), level: levelOf(l.stars[x]), stars: l.stars[x] })) });
   l.world.teams.forEach((t, i) => { t.conf = (COLLEGES[field[i]].conf === conf ? 0 : 1) as 0 | 1; });
   put(l, p, first);
   if (!first) battle(l);
@@ -514,7 +525,8 @@ export const rookiePay = (pick: number): number => (pick === 0 ? 0.8 : Math.roun
 
 /** The league he goes to: his own career file, run by the staff, with him in it. */
 export function turnPro(l: Life, league: LeagueBuild | null) {
-  const p = man(l), d = l.drafted!;
+  const p = man(l), d = l.drafted!, club = l.clubs.find((x) => x.id === d.club)!;
+  cross(l, COLLEGES[l.college!.id].name, club.city, club.colors, { text: "You leave the dorm room as you found it, except for one mark on the wall", note: "Your roommate keeps the console" });
   l.year++;
   p.age = Math.max(p.age, 22);
   const c = newCareer({ seed: hashSeed(l.seed, "pros"), teamId: d.club, coachName: "", slot: 0, ...(league ? { league } : {}) });

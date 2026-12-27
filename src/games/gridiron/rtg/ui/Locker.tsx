@@ -85,7 +85,7 @@ export function Locker() {
             </> : <><p className="rd-say">No game this week. Rest, and let somebody else be sore.</p><div className="rd-row"><Press onClick={() => go("week")}>The week, {hoursLeft(l)} h</Press><Press big autoFocus onClick={() => start("sim")}>On to next week</Press></div></>}
           </article>
 
-          <div className="rd-hooks" aria-hidden="true"><svg viewBox="0 0 200 190" className="rd-jersey"><path d="M52 14l28-10q20 14 40 0l28 10 40 34-22 32-16-10v112H50V70L34 80 12 48z" fill={t.colors[0]} /><path d="M80 4q20 14 40 0l-4 14q-16 12-32 0zM12 48l22 32 6-4-22-32zM188 48l-22 32-6-4 22-32z" fill={t.colors[1]} /><text x="100" y="128" textAnchor="middle" fontSize="70" fontWeight="800" fill={t.colors[1]} fontFamily="Saira Variable, sans-serif">{p.num}</text></svg></div>
+          <button type="button" className="rd-hooks rd-thing" aria-label="Your look: gear, motion and how you run" onClick={() => { gmUi("sheetOpen"); go("look"); }}><svg aria-hidden="true" viewBox="0 0 200 190" className="rd-jersey"><path d="M52 14l28-10q20 14 40 0l28 10 40 34-22 32-16-10v112H50V70L34 80 12 48z" fill={t.colors[0]} /><path d="M80 4q20 14 40 0l-4 14q-16 12-32 0zM12 48l22 32 6-4-22-32zM188 48l-22 32-6-4 22-32z" fill={t.colors[1]} /><text x="100" y="128" textAnchor="middle" fontSize="70" fontWeight="800" fill={t.colors[1]} fontFamily="Saira Variable, sans-serif">{p.num}</text></svg></button>
         </section>
 
         <section className="rd-door is-right" aria-label="Inside of the door">

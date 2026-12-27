@@ -24,7 +24,10 @@ export interface PlayImpact {
   situations: Situation[];
   good: boolean;
 }
+/** Things done, counted over a whole life. They are what abilities are found by. */
+export interface Deeds { quick: number; mid: number; deep: number; third: number; fourth: number; red: number; two: number; behind: number; ahead: number; opening: number; late: number; backed: number; fake: number; wet: number; run: number; won: number }
 export interface GameGrade {
+  deeds: Partial<Deeds>;
   grade: number;
   impact: number;
   stats: number;
@@ -56,7 +59,7 @@ export function doneBy(r: PlayRecord, man: number): "pass" | "run" | null {
 export function gradeGame(g: GameState, man: number, side: 0 | 1, big = false): GameGrade {
   const mine = (wp: number) => (side === 0 ? wp : 1 - wp), all: PlayImpact[] = [], f: GameFeats = { ...NO_FEATS };
   let before = 0.5, sum = 0, worst = 0, drive = -1, clean = true, last: { won: boolean; clean: boolean } | null = null;
-  const situations: GameGrade["situations"] = {};
+  const situations: GameGrade["situations"] = {}, deeds: Partial<Deeds> = {}, did1 = (...k: Array<keyof Deeds | false>) => { for (const x of k) if (x) deeds[x] = (deeds[x] ?? 0) + 1; }, wetDay = g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind";
   const [us, them] = [side, (1 - side) as 0 | 1];
   let score: [number, number] = [0, 0];
   for (const r of g.plays) {
@@ -98,10 +101,14 @@ export function gradeGame(g: GameState, man: number, side: 0 | 1, big = false): 
     else if (o.kind === "incomplete" || o.kind === "interception") clean = false;
     if (o.kind === "interception" || (o.kind === "fumble" && o.recoveredByDefense)) f.turnovers++;
     if (did === "run") { f.longRun = Math.max(f.longRun, o.yards); if (o.touchdown && r.quarter >= 4 && Math.abs(lead) <= 8) f.toughScore = true; }
+    if (o.kind === "complete") did1(air <= 6 && "quick", air >= 12 && "mid", air >= 20 && "deep", r.spec.off?.type === "playaction" && "fake", wetDay && "wet", !!o.touchdown && r.ballOn >= 80 && "red");
+    if ((o.kind === "scramble" || o.kind === "run") && o.yards >= 10) did1("run");
+    if (gained && o.kind !== "fumble" && o.kind !== "interception") did1(r.down === 3 && "third", r.down === 4 && "fourth", half && "two", lead < 0 && "behind", lead > 0 && "ahead", r.quarter === 1 && "opening", r.quarter >= 4 && "late", r.ballOn <= 10 && "backed");
     if (r.quarter >= 4 && r.clock <= 120) last = { won: lead <= 0 && r.score[us] > r.score[them], clean };
   }
   const line = g.stats[man] ?? null, won = g.score[us] > g.score[them], tied = g.score[0] === g.score[1];
   f.won = won;
+  if (won && all.length) did1("won");
   f.behind = -worst;
   f.perfectDrive = won && !!last?.won && last.clean;
   // Seven parts what he did to the game, three parts what the numbers say.
@@ -109,7 +116,7 @@ export function gradeGame(g: GameState, man: number, side: 0 | 1, big = false): 
   const stats = clamp(38 + rate * 0.42 + (line ? (line.pYds + line.rYds) / 22 + (line.pTd + line.rTd) * 2 - line.pInt * 3 : 0), 5, 99);
   const grade = Math.round(0.7 * impact + 0.3 * stats);
   const plays = [...all].sort((a, b) => Math.abs(b.worth) - Math.abs(a.worth)).slice(0, 5).sort((a, b) => a.n - b.n);
-  return { grade, impact: Math.round(impact), stats: Math.round(stats), plays, situations, feats: f, won, tied, line, snaps: all.length, word: wordFor(grade, impact, stats, won, f) };
+  return { deeds, grade, impact: Math.round(impact), stats: Math.round(stats), plays, situations, feats: f, won, tied, line, snaps: all.length, word: wordFor(grade, impact, stats, won, f) };
 }
 function wordFor(grade: number, impact: number, stats: number, won: boolean, f: GameFeats): string {
   if (f.perfectDrive) return "The ball was in your hands at the end and you did not miss.";

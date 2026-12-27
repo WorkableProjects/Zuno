@@ -11,6 +11,7 @@ import { answer, effectText, MATTERS, talkWith, type Talk, type Who } from "../p
 import { chartWord, range, recruitStars, WANTS } from "../recruit";
 import { COLLEGES, collegeName, schemeOf } from "../schools";
 import { recordOf } from "../world";
+import { Abilities } from "./Extras";
 import { Drill, Leaf, Meter, Press, useRoad } from "./bits";
 
 const stars = (n: number) => <span className="rd-stars" role="img" aria-label={`${n} stars`}>{"★".repeat(Math.floor(n))}{n % 1 >= 0.5 ? "½" : ""}<i>{"★".repeat(5 - Math.ceil(n))}</i></span>;
@@ -39,7 +40,7 @@ export function YouPage() {
   const { l, touch, go } = useRoad(), p = man(l), more = boosts(l), trust = (l.people.find((x) => x.who === "teach")?.mood ?? 50) / 100;
   const spend = (k: (typeof BUILDS)[number]["k"]) => { const r = buy(p, k, l.bank, l.open, l.seed, trust); if (r.ok) gmUi("confirm"); else gmUi("blocked"); touch(r.ok ? undefined : r.why); };
   return (
-    <Leaf title={`${p.first} ${p.last}`} wide onClose={() => go(null)} aside={<p className="rd-hours"><b>{overallOf(p)}</b> overall</p>}>
+    <Leaf title={`${p.first} ${p.last}`} wide onClose={() => go(null)} aside={<><Press onClick={() => go("look")}>Your look</Press><p className="rd-hours"><b>{overallOf(p)}</b> overall</p></>}>
       <div className="rd-bank"><span><b>{l.bank.skill}</b>skill<small>from what you do in games</small></span><span><b>{l.bank.mind}</b>mind<small>from film and right decisions</small></span><span><b>{l.bank.body}</b>body<small>from training and rest</small></span>{l.keys > 0 && <span><b>{l.keys}</b>{l.keys === 1 ? "key" : "keys"}<small>opens a gate you choose</small></span>}</div>
       <ul className="rd-build">
         {BUILDS.map((b) => { const v = p.attrs[b.k], stuck = shut(v, b.k, l.open), cost = costOf(v, fitOf(p, b.k, l.seed), trust), can = !stuck && l.bank[b.from] >= cost, fit = fitOf(p, b.k, l.seed); return (
@@ -51,6 +52,7 @@ export function YouPage() {
               : <Press disabled={!can} onClick={() => spend(b.k)} aria-label={`${b.name} up by one, ${cost} ${b.from} points`}><Plus size={18} aria-hidden="true" />{cost} {b.from}</Press>}
           </li>); })}
       </ul>
+      <Abilities />
       <h2 className="rd-h">When it is loud</h2>
       <p className="rd-lead">How much of you is left. Each one grows only by being in it.</p>
       <div className="rd-meters">{(Object.keys(SITUATIONS) as Situation[]).map((s) => <Meter key={s} name={SITUATIONS[s]} value={l.poise[s]} most={99} />)}</div>
@@ -140,7 +142,7 @@ export function StockPage() {
   return (
     <Leaf title="The boards" wide onClose={() => go(null)} aside={<p className="rd-hours"><b>{n.text}</b></p>}>
       <Trail />
-      {l.chapter === "college" && <p className="rd-lead">{starts(l) ? "The job is yours" : `${x.name} has the job`}: the staff has you at {x.me} and {x.name} at {x.him}. {l.vows.map((v) => `Promised: ${v.text.toLowerCase()}${v.kept === undefined ? "" : v.kept ? " (kept)" : " (broken)"}.`).join(" ")}</p>}
+      {l.chapter === "college" && <p className="rd-lead">{starts(l) ? "The job is yours" : `${x.name} has the job`}: the staff has you at {x.me} and him at {x.him}. {l.vows.map((v) => `Promised: ${v.text.toLowerCase()}${v.kept === undefined ? "" : v.kept ? " (kept)" : " (broken)"}.`).join(" ")}</p>}
       <h2 className="rd-h">What each club thinks</h2>
       <p className="rd-lead">Every one of them has its own opinion and changes it after each game.</p>
       <ul className="rd-clubs">{views.map((v) => { const t = club(v.club); return t && (

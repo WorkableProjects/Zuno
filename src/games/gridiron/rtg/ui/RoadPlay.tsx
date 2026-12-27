@@ -19,6 +19,7 @@ import { CHAPTER_NAMES, finish, goOn, matchDay, mayPlay, myTeam, type Life } fro
 import { dropLife, listLives, LIVES, loadLife, saveLife, type LifeInfo } from "../save";
 import { eraOf, Leaf, Press, RoadCtx, type Page, type Road } from "./bits";
 import { Create } from "./Create";
+import { Bridge, LookPage } from "./Extras";
 import { Locker } from "./Locker";
 import { MoneyPage, PeoplePage, PhonePage, SeasonPage, StockPage, WeekPage, YouPage } from "./Pages";
 import { After, Drafted, Finish, Signing, Stops, Summer, Transfer, YearEnd } from "./Steps";
@@ -26,7 +27,7 @@ import "./road.css";
 
 const GameDay = lazy(() => import("../../screens/GameDay").then((m) => ({ default: m.GameDay })));
 const nflLeague = async (seed: number) => { const m = await import("../../nfl/league"); return m.nflLeague(await m.loadNfl(), seed); };
-const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage /> };
+const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage />, look: () => <LookPage /> };
 
 export default function RoadPlay({ onExit }: { onExit: () => void }) {
   const [life, setLife] = useState<{ l: Life; slot: number } | null>(null), [list, setList] = useState<Array<LifeInfo | null> | null>(null), [making, setMaking] = useState<number | null>(null), [drop, setDrop] = useState<number | null>(null), [msg, setMsg] = useState("");
@@ -76,14 +77,14 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
   };
   const done = useCallback((s: GameState) => { finish(l, s); setLive(null); touch(); }, [l, touch]);
   const day = useMemo(() => (live ? matchDay(l) : null), [live, l]);
-  const ctx = useMemo<GmCtx>(() => ({ c: day ?? l.world!, update: () => undefined, openPlayer: () => undefined, go: () => undefined }), [day, l, l.world, page, l.week]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo<GmCtx>(() => ({ c: day ?? l.world!, update: (m) => touch(m), openPlayer: () => undefined, go: () => undefined }), [day, l, l.world, page, l.week, touch]); // eslint-disable-line react-hooks/exhaustive-deps
   const road: Road = { l, touch, go, play, era }, may = mayPlay(l);
   useEffect(() => { if (l.step === "after") gmUi(l.last?.grade.won ? "award" : "back"); }, [l.step, l.last]);
   return (
     <Ctx.Provider value={ctx}><RoadCtx.Provider value={road}>
       {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={{ player: l.man, checks: l.trust >= 60 }} /></Suspense> : (
         <div className="rd" data-era={era} data-rich={Math.round(l.chapter === "college" ? l.stars[l.college?.id ?? 0] ?? 3 : 3)} style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}>
-          {l.step === "week" && <Locker />}
+          {l.step === "week" ? <Locker /> : <div className="rd-room" aria-hidden="true"><div className="rd-light" /></div>}
           {l.step === "week" && !page && <button type="button" className="rd-leave" onClick={onOut}><ArrowLeft size={18} aria-hidden="true" />Leave</button>}
           {l.step === "after" && <After />}
           {l.step === "signing" && <Signing />}
@@ -94,6 +95,7 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
           {l.step === "yearend" && <YearEnd key={l.year} />}
           {l.step === "done" && <Finish onExit={onOut} />}
           {l.step === "week" && page && PAGES[page]()}
+          {l.bridge && <Bridge />}
           {ready && <Leaf title={may.ok ? "The tunnel" : "The sideline"} onClose={() => setReady(false)}>
             <p className="rd-lead">{may.ok ? "Your coach calls the plays, and he calls them the way every coach does. You run them. The other ten do their jobs." : `${may.why} You can watch it, or let it run.`}</p>
             {may.ok && <p>{l.trust >= 60 ? "He trusts you to change the play at the line." : "Change the play at the line once he trusts you: 60, and you are at " + Math.round(l.trust) + "."} Tap a receiver for a lob, hold for a bullet. No controller? W A S D moves, Space snaps, I J K L and U throw, Shift runs.</p>}

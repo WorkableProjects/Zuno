@@ -47,7 +47,7 @@ export interface HudProps { state: LiveState; name: string; num: number; pos: st
 
 export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets, setup, plan, names }: HudProps) {
   const kind = usePadKind();
-  const sheet = sheetOf(state.sheet), rows = SHORT[state.sheet].map((t) => sheet.rows.find((r) => r.text === t)).filter((r): r is Row => !!r)
+  const sheet = sheetOf(state.sheet), rows = SHORT[state.sheet].filter((t) => (setup.lock === undefined || t !== "Switch player") && (t !== "Audible" || defense || setup.audibles.length > 0)).map((t) => sheet.rows.find((r) => r.text === t)).filter((r): r is Row => !!r)
     .map((r) => (state.sheet === "air" && r.more ? { ...r, more: undefined, text: (defense ? r.more[0] : r.text).replace(/^\w+: /, "").replace(/^\w/, (c) => c.toUpperCase()) } : r.text.startsWith("Slide") ? { ...r, more: undefined, text: "Slide, hold to dive" } : r));
   return (
     <div className="ph" data-set={state.set || undefined}>

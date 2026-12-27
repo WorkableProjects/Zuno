@@ -4,6 +4,7 @@ import "../../../../styles/tokens.css";
 import "../../../../styles/base.css";
 import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
+import "../../gridiron.css";
 import { rngFor } from "../../gmRandom";
 import * as L from "../../rtg/life";
 import { saveLife } from "../../rtg/save";
@@ -24,6 +25,7 @@ if (want && want !== "new") {
     else if (l.step === "summer") L.endSummer(l, 60);
     else if (l.step === "yearend") { if (want === "done") L.retire(l); else break; }
   }
+  if (!q.has("bridge")) l.bridge = null;
   await saveLife(1, l);
 }
 createRoot(document.getElementById("root")!).render(<div className="gr-app"><RoadPlay onExit={() => undefined} /></div>);

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import * as L from "../src/games/gridiron/rtg/life";
+import { BUILDS, buy, costOf, FEATS, gateAt, NO_FEATS, openGates, shut, useKey } from "../src/games/gridiron/rtg/growth";
+import { boosts, CAP, ITEMS } from "../src/games/gridiron/rtg/money";
+import { COLLEGES, CONFERENCES, rollSchool } from "../src/games/gridiron/rtg/schools";
+import { FINDS, learn, SIGNATURES } from "../src/games/gridiron/rtg/abilities";
+import { abilityOf } from "../src/games/gridiron/sim/abilities/defs";
+import { rngFor } from "../src/games/gridiron/gmRandom";
+
+const born = (seed = 5) => L.createLife({ seed, first: "Test", last: "Man", num: 7, kind: "Gunslinger", origin: "small", school: rollSchool(rngFor(seed, "s"), 3), heightIn: 75, weightLb: 212, skin: 2 });
+const spend = (l: L.Life) => { for (let n = 0; n < 200 && BUILDS.some((b) => buy(L.man(l), b.k, l.bank, l.open, l.seed).ok); n++); };
+/** Lives until `stop`, leaving everything to the game. */
+function live(l: L.Life, stop: (l: L.Life) => boolean, most = 400) {
+  for (let n = 0; n < most && !stop(l); n++) {
+    if (l.step === "week") { if (L.nextGame(l)) { L.doJob(l, "study"); L.doJob(l, "throw"); L.doJob(l, "rest"); L.finish(l, null); spend(l); } else L.goOn(l); }
+    else if (l.step === "after") L.goOn(l);
+    else if (l.step === "signing") L.sign(l, l.offers[0].school);
+    else if (l.step === "transfer") L.secondYear(l, null);
+    else if (l.step === "stop") { if (L.stopNow(l)) L.doStop(l, 60, "Solid"); else { L.draftNight(l); L.turnPro(l, null); } }
+    else if (l.step === "summer") L.endSummer(l, 60);
+    else if (l.step === "yearend") L.newYear(l, l.years <= 1 ? { club: l.world!.userTeam, pay: 5, years: 3 } : null);
+    else break;
+  }
+  return l;
+}
+
+describe("a life", () => {
+  it("goes from the first high school game to the pros and out again without a dead end", () => {
+    const l = live(born(), (x) => x.step === "yearend");
+    expect(l.step).toBe("yearend");
+    expect(l.book.map((b) => b.chapter)).toEqual(["hs", "college", "college", "pro"]);
+    expect(l.book.every((b) => b.year > 2020)).toBe(true);
+    L.retire(l);
+    expect(l.step).toBe("done");
+    expect(L.hallVote(l).share).toBeGreaterThanOrEqual(0);
+    // The save can be written and read.
+    expect(JSON.parse(JSON.stringify(l)).world.players[l.man].last).toBe("Man");
+  }, 240000);
+  it("keeps one body all the way: nothing is reset between chapters", () => {
+    const l = live(born(8), (x) => x.step === "signing"), was = { ...L.man(l).attrs };
+    L.sign(l, l.offers[0].school);
+    for (const b of BUILDS) expect(L.man(l).attrs[b.k]).toBeGreaterThanOrEqual(was[b.k]);
+    expect(L.man(l).id).toBe(L.MAN);
+  }, 120000);
+  it("always has somewhere to go on signing day", () => {
+    const l = live(born(11), (x) => x.step === "signing");
+    expect(l.offers.length).toBeGreaterThan(1);
+  }, 120000);
+});
+describe("getting better", () => {
+  it("costs more the higher it is, and never stops", () => { let was = 0; for (let v = 40; v < 160; v++) { const c = costOf(v, 1); expect(c).toBeGreaterThanOrEqual(was); was = c; } });
+  it("stops at 99 until the feat is done or a key is used, and then goes on past it", () => {
+    const l = born(), p = L.man(l);
+    p.attrs.thp = 99; l.bank.skill = 9999;
+    expect(gateAt(99)).toBe(99);
+    expect(buy(p, "thp", l.bank, l.open, 1).ok).toBe(false);
+    expect(openGates(p, l.open, { ...NO_FEATS, longAir: 40 })).toEqual([]);
+    expect(openGates(p, l.open, { ...NO_FEATS, longAir: 55 })).toContain("thp");
+    for (let v = 99; v < 105; v++) expect(buy(p, "thp", l.bank, l.open, 1).ok).toBe(true);
+    expect(p.attrs.thp).toBe(105);
+    expect(shut(105, "thp", l.open)).toBe(true);
+    expect(useKey(p, "thp", l.open)).toBe(true);
+    for (const b of BUILDS) expect(FEATS[b.k].text.length).toBeGreaterThan(10);
+  });
+  it("lets nobody buy an ability he has not shown", () => {
+    const l = born();
+    l.bank.mind = 100;
+    expect(learn(l, "moon_ball")).toMatch(/not shown/);
+    l.deeds.deep = 12;
+    expect(learn(l, "moon_ball")).toBeNull();
+    for (const f of FINDS) expect(abilityOf(f.id), f.id).toBeDefined();
+    for (const s of Object.values(SIGNATURES)) expect(abilityOf(s), s).toBeDefined();
+  });
+});
+describe("money", () => {
+  it("never buys more than the cap, whatever he owns", () => {
+    const l = born();
+    l.chapter = "pro"; l.clubStars = 5;
+    l.owned = ITEMS.map((x) => ({ id: x.id, year: 2030 }));
+    const b = boosts(l);
+    for (const v of Object.values(b)) expect(v).toBeLessThanOrEqual(CAP);
+    expect(Object.values(b).reduce((a, v) => a + v, 0)).toBeLessThanOrEqual(CAP + 3);
+  });
+});
+describe("schools", () => {
+  it("are a hundred, in ten conferences, and no two alike", () => {
+    expect(COLLEGES).toHaveLength(100);
+    expect(CONFERENCES).toHaveLength(10);
+    expect(new Set(COLLEGES.map((c) => c.name)).size).toBe(100);
+    expect(new Set(COLLEGES.map((c) => c.abbr)).size).toBe(100);
+    for (const c of COLLEGES) { expect(c.stars).toBeGreaterThanOrEqual(1); expect(c.stars).toBeLessThanOrEqual(5); expect(c.colors[0]).toMatch(/^#[0-9a-f]{6}$/i); }
+  });
+});
