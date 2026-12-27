@@ -1,6 +1,7 @@
 /** Field tracking drawn over a replay: the path a man ran in the colour of his speed, the ball's flight, the gap at the catch and a tag that follows him. */
 import * as THREE from "three";
-import { ballOf, placeOf, speedOf, trackPlay, type Tracking } from "../gmTracking";
+import { ballOf, liveChance, nearestTo, placeOf, speedOf, trackPlay, type Flight, type Tracking } from "../gmTracking";
+import { YARD } from "../sim/physics/units";
 import type { PlayLog } from "../sim/log/playlog";
 import { canvas } from "./paint";
 
@@ -10,6 +11,12 @@ function heat(mph: number, out: THREE.Color): THREE.Color {
   if (mph <= HEAT[0][0]) return out.copy(HEAT[0][1]);
   for (let i = 1; i < HEAT.length; i++) if (mph <= HEAT[i][0]) return out.copy(HEAT[i - 1][1]).lerp(HEAT[i][1], (mph - HEAT[i - 1][0]) / (HEAT[i][0] - HEAT[i - 1][0]));
   return out.copy(HEAT[HEAT.length - 1][1]);
+}
+/** Red when there is none, green when there is plenty. */
+const [NONE, SOME, LOTS] = [new THREE.Color("#FF3B4E"), new THREE.Color("#FFD84A"), new THREE.Color("#3BE08A")];
+function room(yards: number, none: number, lots: number, out: THREE.Color): THREE.Color {
+  const u = Math.min(1, Math.max(0, (yards - none) / (lots - none)));
+  return u < 0.5 ? out.copy(NONE).lerp(SOME, u * 2) : out.copy(SOME).lerp(LOTS, u * 2 - 1);
 }
 const STEP = 1 / 20;
 const HALF = 0.17;
@@ -24,7 +31,8 @@ class Tag {
     [this.art, this.g] = canvas(768, 128);
     this.map = new THREE.CanvasTexture(this.art);
     this.map.colorSpace = THREE.SRGBColorSpace;
-    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, sizeAttenuation: false }));
+    // In front of everything, and it says how far away it is: or the lens would blur it with the stands behind it.
+    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.map, transparent: true, alphaTest: 0.35, depthFunc: THREE.AlwaysDepth, depthWrite: true, toneMapped: false, sizeAttenuation: false }));
     this.sprite.center.set(0.5, 0);
     this.sprite.renderOrder = 40;
   }
@@ -78,8 +86,15 @@ export class TrackLines {
   private readonly man = new Tag();
   private readonly room = new Tag();
   private readonly tint = new THREE.Color();
+  /** The pass that somebody gets to: who, and a line to the nearest man on the other side that closes as he does. */
+  private aim: { f: Flight; who: number } | null = null;
+  private readonly close = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  /** The pocket: a ring as wide as the room he has, and a brighter piece of it where the rush comes from. */
+  private readonly pocket = new THREE.Mesh(new THREE.RingGeometry(0.965, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+  private readonly threat = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.03, 24, 1, -0.42, 0.84).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
 
   constructor() {
+    for (const m of [this.close, this.pocket, this.threat]) { m.visible = false; m.renderOrder = 5; m.frustumCulled = false; m.position.y = 0.042; this.group.add(m); }
     this.group.visible = false;
     this.ring.position.y = 0.04;
     this.ring.renderOrder = 5;
@@ -94,6 +109,8 @@ export class TrackLines {
     for (const s of t.stretches) this.trail(s.who, Math.max(0, s.from), Math.min(t.over, s.to));
     for (const f of t.flights) this.arc(f.from, f.to);
     if (t.gap) this.between(t.gap);
+    const f = t.flights.find((x) => x.kind === "pass");
+    this.aim = f && t.gap ? { f, who: t.gap.a } : null;
   }
   private trail(who: number, from: number, to: number) {
     const n = Math.max(2, Math.ceil((to - from) / STEP));
@@ -155,7 +172,34 @@ export class TrackLines {
     const share = aspect < 1 ? 0.045 : 0.085;
     const live = !!on && t >= k.snap && t <= k.over + 0.6;
     this.ring.visible = this.man.sprite.visible = live;
-    if (live) {
+    // While it is in the air there are two things to know: how much room he has, and what that makes the chance.
+    const { aim } = this, flying = !!aim && t >= aim.f.from + 0.08 && t < aim.f.to;
+    this.close.visible = flying;
+    if (flying) {
+      const now = liveChance(log, aim.f, aim.who, t), [p, q] = [placeOf(log, aim.who, t), placeOf(log, now.by, t)], l = Math.max(0.05, Math.hypot(q[0] - p[0], q[1] - p[1]));
+      const color = room(now.yards, 1, 4, this.tint);
+      this.close.position.set((p[0] + q[0]) / 2, 0.045, (p[1] + q[1]) / 2);
+      this.close.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]);
+      this.close.scale.set(l, 1, 1);
+      (this.close.material as THREE.MeshBasicMaterial).color.copy(color);
+      this.ring.position.set(p[0], 0.04, p[1]);
+      (this.ring.material as THREE.MeshBasicMaterial).color.copy(color);
+      this.ring.visible = this.man.sprite.visible = true;
+      // Every five of a hundred: a number that flickers cannot be read.
+      this.man.say(this.names[aim.who] ?? "", `${Math.round(now.chance / 5) * 5}% catch`, `#${color.getHexString()}`);
+      this.man.sprite.position.set(p[0], 2.25, p[1]);
+      this.man.size(fov, share);
+    }
+    const passer = k.flights.find((f) => f.kind === "pass")?.by ?? (k.facts.some((f) => f.key === "sack-time") ? k.stretches.find((s) => s.who < 11)?.who : undefined);
+    const until = aim?.f.from ?? k.flights.find((f) => f.kind === "pass")?.from ?? k.over, held = passer !== undefined && t > k.snap + 0.7 && t < until;
+    this.pocket.visible = this.threat.visible = held;
+    if (held) {
+      const [x, z] = placeOf(log, passer, t), near = nearestTo(log, passer, t), r = Math.min(5.5, Math.max(0.8, near.yards * YARD)), color = room(near.yards, 1.4, 4.5, this.tint), [nx, nz] = placeOf(log, near.who, t), fade = Math.min(1, (t - k.snap - 0.7) * 4);
+      for (const m of [this.pocket, this.threat]) { m.position.set(x, 0.042, z); m.scale.set(r, 1, r); (m.material as THREE.MeshBasicMaterial).color.copy(color); }
+      (this.pocket.material as THREE.MeshBasicMaterial).opacity = 0.7 * fade; (this.threat.material as THREE.MeshBasicMaterial).opacity = fade;
+      this.threat.rotation.y = -Math.atan2(nz - z, nx - x);
+    }
+    if (live && !flying) {
       const [x, z] = placeOf(log, on.who, t);
       const mph = speedOf(log, on.who, Math.min(t, k.over));
       heat(mph, this.tint);
@@ -185,9 +229,11 @@ export class TrackLines {
     this.arcs = [];
     this.gap = null;
     this.track = null;
+    this.aim = null;
   }
   dispose() {
     this.clear();
+    for (const m of [this.close, this.pocket, this.threat]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     this.man.dispose();
     this.room.dispose();
     this.ring.geometry.dispose();

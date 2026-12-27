@@ -741,7 +741,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       items0.push({ ...eventItem(takeoverEvent(h.kind === "earn", `${p.first} ${p.last}`, h.name, h.kind === "earn" ? h.text : `${h.name} is over. ${h.text}`, p.teamId === g.home.id ? 0 : 1), speed), ms: 3000 / pace });
     }
     heats.current.delete(r);
-    const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film, track: trackOf });
+    const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film, track: trackOf, aroundLevel: settings.around, league: leagueScores(gameTime(to.quarter, to.clock, !!game.round)) });
     memory.current = out.memory;
     // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
     const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) : null;

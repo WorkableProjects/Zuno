@@ -1,5 +1,5 @@
 /** Lower-third cards: one strip above the scorebug, on the side of the picture the ball is not on. */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { TeamLogo } from "../../screens/ui";
 import type { Segment, SegmentOf } from "../director";
 import { panelVars } from "../Scorebug";
@@ -53,6 +53,17 @@ export function Card({ s, d }: { s: Stage; d: Extract<Segment, { lane: "card" }>
       return <Shell s={s} side={d.side}><strong>{d.title}</strong>{d.lines.map((l) => <span key={l} className="cd-big">{l}</span>)}</Shell>;
     case "ritual":
       return <Shell s={s} side={d.side}><strong>{d.title}</strong><span className="cd-big">{d.text}</span></Shell>;
+    case "around": {
+      const { title, note, rows, topic } = d.around;
+      return (
+        <div className={`cd cd-around is-${topic}`} style={panelVars(s.colors[d.side])}>
+          <header><strong>{title}</strong><small>{note}</small></header>
+          <ul>{rows.map((r, i) => { const t = s.show.c.teams[r.team]; return <li key={`${r.team}${i}`} data-here={r.here !== undefined || undefined} style={{ "--i": i } as CSSProperties}>{t && <TeamLogo team={t} size={topic === "wire" ? 46 : 32} />}<span>{r.label}{r.note && <small>{r.note}</small>}</span><b>{r.value}</b></li>; })}</ul>
+        </div>
+      );
+    }
+    case "report":
+      return <Shell s={s} side={d.side} lead={<svg viewBox="0 0 64 64" width={52} height={52} aria-hidden="true"><rect x="22" y="5" width="20" height="30" rx="10" fill="currentColor" /><path d="M14 26 v4 a18 18 0 0 0 36 0 v-4 M32 48 v11 M21 59 h22" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /></svg>}><strong>{d.by}<small>Sideline</small></strong><span className="cd-big">{d.text}</span></Shell>;
     case "receive":
       return <Shell s={s} side={d.side}><strong>Kickoff</strong><span className="cd-big">{d.text}</span></Shell>;
   }

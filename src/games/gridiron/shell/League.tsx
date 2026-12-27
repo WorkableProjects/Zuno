@@ -2,10 +2,11 @@
 import { BIG_GAME, BOWL } from "../gmWords";
 import { useMemo, useState } from "react";
 import { Eye } from "lucide-react";
-import { awardRace, leaders, playoffField, playoffSeedMap } from "../gmCareer";
+import { awardRace, gameSeed, leaders, playoffField, playoffSeedMap } from "../gmCareer";
 import { computeStandings, CONF_NAMES, DIV_NAMES, divisionOrder, playoffSeeds, recordText } from "../gmLeague";
 import { fullName, ovr } from "../gmPlayers";
-import type { Player, StatLine } from "../gmTypes";
+import type { Career, Player, StatLine } from "../gmTypes";
+import { ALL_CREWS, crewNo, type OfficialCrew } from "../sim/rules/fouls";
 import { Score } from "./Gameday";
 import { Btn, Choice, Club, Empty, Mark, PlayerName, Portrait, Rating, Scroller, Slab, Title, useClimb, useDeal, useOpenPlayer, useShell } from "./parts";
 import { playoffsSet } from "./nav";
@@ -15,6 +16,7 @@ import { Trophy } from "./Scenes";
 import { teamVars } from "./theme";
 import { gameLine, inTheHunt } from "./races";
 import { useGm } from "../screens/ui";
+import "./gear.css";
 
 const FIELD_NOTE: Record<number, string> = { 4: "Four teams in each conference make it.", 6: "Six teams in each conference make it and the top two seeds rest a week.", 7: "Seven teams in each conference make it and the top seed rests a week." };
 export function Standings() {
@@ -242,6 +244,39 @@ export function Records() {
         <Slab title="Your club, single season">{season.length ? <ul className="gx-records">{season.map(([k, r]) => row(k.replace(/ \(season\)$/, "").replace("TDs", "touchdowns"), r.value, c.players[r.playerId] ? <PlayerName p={c.players[r.playerId]} /> : r.name, `${r.year}`))}</ul> : <><p className="gx-dim">The first marks go in the book when this season ends. This is what they would be.</p><ul className="gx-records">{marks.map((m) => row(m.label, m.v, <PlayerName p={m.p} />, `On pace for ${m.pace}`))}</ul>{!marks.length && <Empty>Nothing to write down before week 1.</Empty>}</>}</Slab>
         <Slab title="Career leaders, whole league">{career.length ? <ul className="gx-records">{career.map((x) => row(x.label, x.v, <PlayerName p={x.p} />, `${x.p.pos}${x.p.retired ? ", retired" : ""}`))}</ul> : <><p className="gx-dim">Career totals start with the end of this season. For now, the best in the league this year.</p><ul className="gx-records">{league.map((x) => row(x.label, x.v, <PlayerName p={x.p} />, `${x.p.pos}, ${x.p.teamId !== null ? c.teams[x.p.teamId].name : "free agent"}`))}</ul></>}</Slab>
       </div>
+    </div>
+  );
+}
+
+/** What one crew has called this season, from the games that have been played. */
+export function crewBook(c: Career): Array<{ crew: OfficialCrew; n: number; games: number; flags: number; yards: number; mine: number }> {
+  const book = ALL_CREWS.map((crew, n) => ({ crew, n, games: 0, flags: 0, yards: 0, mine: 0 }));
+  for (const g of c.schedule) {
+    if (!g.result?.team) continue;
+    const b = book[crewNo(gameSeed(c, g))];
+    b.games++;
+    for (const t of g.result.team) { b.flags += t.penalties; b.yards += t.penYds; }
+    if (g.home === c.userTeam || g.away === c.userTeam) b.mine += g.result.team[g.home === c.userTeam ? 0 : 1].penalties;
+  }
+  return book;
+}
+const HABIT: Array<[keyof OfficialCrew["lean"], string]> = [["hands", "Holding"], ["coverage", "Coverage"], ["safety", "Rough hits"], ["order", "Before the snap"]];
+/** The crews: how each one sees a game. The habits are real, and the same crew works every snap of a game. */
+export function Crews() {
+  const { c } = useGm();
+  const book = crewBook(c), next = c.schedule.find((g) => !g.result && g.week >= c.week && (g.home === c.userTeam || g.away === c.userTeam)), yours = next ? crewNo(gameSeed(c, next)) : -1, per = (x: number, n: number) => (n ? (x / n).toFixed(1) : "-");
+  const list = [...book].sort((a, b) => Number(b.n === yours) - Number(a.n === yours) || b.flags / Math.max(1, b.games) - a.flags / Math.max(1, a.games));
+  return (
+    <div className="gx-page">
+      <Title note={next ? <span>{book[yours].crew.referee} has your next game</span> : undefined}>Officials</Title>
+      <div className="gx-crews">{list.map((b) => (
+        <Slab key={b.n} title={b.crew.referee} aside={b.n === yours ? <span className="gx-crew-next">Your next game</span> : undefined}>
+          <p>{b.crew.about}</p>
+          <dl className="gx-crew-nums"><div><dt>Games</dt><dd>{b.games}</dd></div><div><dt>Flags a game</dt><dd>{per(b.flags, b.games)}</dd></div><div><dt>Yards a game</dt><dd>{per(b.yards, b.games)}</dd></div><div><dt>On your team</dt><dd>{b.mine}</dd></div></dl>
+          <ul className="gx-crew-lean">{HABIT.map(([k, label]) => { const v = b.crew.lean[k], word = v > 1.02 ? "Calls it more" : v < 0.98 ? "Lets it go" : "Average"; return <li key={k}><span>{label}</span><i aria-hidden="true"><u style={{ transform: `scaleX(${Math.min(1, Math.max(0.06, (v - 0.8) / 0.4))})` }} /></i><b>{word}</b></li>; })}</ul>
+        </Slab>
+      ))}</div>
+      <p className="gx-dim">Counted from this season's games. A crew that calls something more throws that flag on a smaller foul.</p>
     </div>
   );
 }

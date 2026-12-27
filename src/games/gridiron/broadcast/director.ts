@@ -23,6 +23,7 @@ import type { BugEvent } from "./bugEvents";
 import type { Seen } from "./bugState";
 import { RANK, type NewItem } from "./eventQueue";
 import type { Man } from "../field3d/ceremonyPlan";
+import { nextAround, type Around } from "./around";
 import type { LeagueScore } from "./league";
 import type { Entrance } from "../field3d/traditions";
 import { isLive, party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
@@ -96,6 +97,10 @@ export type Segment =
   | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "ritual"; lane: "card"; side: 0 | 1; title: string; text: string })
+  /** A minute with the rest of the league, true to this moment of the evening. */
+  | (Base & { kind: "around"; lane: "card"; side: 0 | 1; around: Around })
+  /** Somebody on the sideline with a microphone, and what she or he has found out. */
+  | (Base & { kind: "report"; lane: "card"; side: 0 | 1; by: string; text: string })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
   /** An offense comes on for the first time in a half: who they are, where they line up. */
@@ -329,8 +334,12 @@ export interface Memory {
   replays: number;
   /** The play the last one showed. */
   replayed: number;
+  /** Around the league: the play of the last one, how many there have been, and what it was about. */
+  around: { last: number; n: number; topic: string };
+  /** The play of the last word from the sideline. */
+  report: number;
 }
-export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0, replayed: -9 });
+export const newMemory = (): Memory => ({ card: -9, told: {}, scorer: null, replays: 0, replayed: -9, around: { last: 0, n: 0, topic: "" }, report: 0 });
 
 export interface After {
   show: Show;
@@ -347,6 +356,9 @@ export interface After {
   script: (r: PlayRecord) => PlayScript;
   /** Measurements a physics play adds (throw speed, separation). Shown only when present. */
   facts?: string[];
+  /** The other games at this moment, and how much of the rest of the league he wants to see. */
+  league?: LeagueScore[];
+  aroundLevel?: "all" | "less" | "off";
   /** Field tracking for a play there is film of. */
   track?: (r: PlayRecord) => Tracking | null;
 }
@@ -658,7 +670,41 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
     memory.told[best.key] = best.again ?? 1;
     items.push(item(seg, CARD_MS, !quick));
   }
+  // A quiet moment. Somebody has a microphone, or there is a whole league out there.
+  if (!items.length && level === "full" && !quick && !scored && to.phase === "play" && !to.periodOver && rec.n - memory.card >= 3) {
+    const word = rec.n - memory.report >= 26 ? reportOf(a.show, v, to) : null, calm = a.aroundLevel === "off" ? Infinity : a.aroundLevel === "less" ? 22 : 9;
+    if (word && !memory.told[`rep-${word.text}`]) {
+      memory.report = memory.card = rec.n;
+      memory.told[`rep-${word.text}`] = 1;
+      items.push(item(word, 4200, false));
+    } else if (rec.n - memory.around.last >= calm && !(to.quarter >= 4 && to.clock < 120)) {
+      const x = nextAround(a.show, v, to.score, a.league ?? [], memory.around.n, memory.around.topic);
+      if (x) { memory.around = { last: rec.n, n: memory.around.n + 1, topic: x.topic }; memory.card = rec.n; items.push(item({ kind: "around", lane: "card", side: x.rows.find((r) => r.here !== undefined)?.here ?? to.poss, around: x, say: x.say }, 5200, false)); }
+    }
+  }
   return { items, memory: next() };
+}
+const REPORTERS = ["Kayla Brandt", "Owen Pritchard", "Simone Reyes", "Dev Malhotra", "Tess Holloway", "Andre Whitlock"];
+export const reporterOf = (s: Show) => REPORTERS[(s.c.seed + s.game.id) % REPORTERS.length];
+/** What the sideline reporter knows: who is hurt, who has cooled off, who is worn out. All of it is in the game already. */
+function reportOf(s: Show, v: View, at: Seen): SegmentOf<"report"> | null {
+  const by = reporterOf(s), say = (side: 0 | 1, text: string): SegmentOf<"report"> => ({ kind: "report", lane: "card", side, by, text, say: `${by} on the sideline. ${text}` });
+  const hurt = v.injuries?.at(-1);
+  if (hurt && v.players[hurt.playerId]) { const p = v.players[hurt.playerId], side = (p.teamId === v.teams[0].id ? 0 : 1) as 0 | 1; return say(side, `${shortName(p)} left with a ${hurt.name.toLowerCase()}. ${hurt.weeks <= 1 ? "He is done for today." : `The first word is about ${hurt.weeks} weeks.`}`); }
+  for (const side of SIDES) {
+    const t = v.team[side], star = performers(v, 1, side)[0];
+    if (t.thirdAtt >= 5 && t.thirdConv <= 1) return say(side, `The ${v.teams[side].name} offense has been around the tablet the whole last series. ${t.thirdConv} of ${t.thirdAtt} on third down.`);
+    if (at.quarter >= 3 && star?.line) return say(side, `I walked past ${star.name} a minute ago and he never stopped talking. ${star.line} so far.`);
+    if (t.penalties >= 5) return say(side, `${v.teams[side].name} coaches want the flags to stop: ${t.penalties} of them, ${t.penYds} yards.`);
+  }
+  return null;
+}
+/** Two answers on his way to the tunnel, from the numbers on the board behind him. */
+export function halfInterview(s: Show, v: View, seen: Seen): SegmentOf<"report"> {
+  const side: 0 | 1 = s.coach !== null ? (s.coach ? 0 : 1) : seen.score[0] >= seen.score[1] ? 1 : 0, t = v.team[side], diff = seen.score[side] - seen.score[side ? 0 : 1], name = v.teams[side].name, by = reporterOf(s);
+  const first = diff > 0 ? "We like where we are." : diff < 0 ? "We have to be better than that." : "It is even, and it feels like it.";
+  const why = t.thirdAtt >= 4 && t.thirdConv / t.thirdAtt < 0.3 ? `We cannot stay on the field: ${t.thirdConv} of ${t.thirdAtt} on third down.` : t.penalties >= 4 ? `${t.penalties} flags. That is on us, not on them.` : t.rushYds >= 70 ? `We are running it for ${t.rushYds} yards, and we will keep going there.` : t.passYds >= 140 ? `${t.passYds} yards through the air. They have to cover us.` : "Whoever wins up front in the third quarter wins this game.";
+  return { kind: "report", lane: "card", side, by: `${name} coach, to ${by}`, text: `"${first} ${why}"`, say: `The ${name} coach at the half: ${first} ${why}` };
 }
 
 /** A timeout is worth a card only late in a half, when it says something about the clock. */
@@ -748,6 +794,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
   ];
   if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: `The ${BOWL} halftime show.` }, showMs("halfshow")));
   if (level !== "full") return out;
+  out.push(item(halfInterview(s, v, seen), 4600));
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
   for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`, [], track?.(r) ?? null));

@@ -3,7 +3,10 @@
  * from the career as it stands, so it is never the same advice twice for long. A screen with nothing worth saying says nothing.
  */
 import { SESSIONS, campOf } from "../gmCamp";
-import { capSpace } from "../gmCareer";
+import { capSpace, gameSeed } from "../gmCareer";
+import { myLook } from "../gmCoachLook";
+import { factsOf } from "../gmPress";
+import { crewFor } from "../sim/rules/fouls";
 import { needProspects, SCOUT_COST, teamNeeds } from "../gmDraft";
 import { teamPlayers, teamRating } from "../gmLeague";
 import { clubOf, fairPrice, PLACES, upgradeCost, TOP, type PlaceId } from "../gmOwner";
@@ -107,6 +110,16 @@ const NOTES: Record<string, (c: Career) => Note | null> = {
     let best: { p: Player; k: string; pace: number; of: number } | undefined;
     if (!isOffseason(c)) for (const [k, stat] of Object.entries(KEY)) { const r = c.records[k]; if (!r) continue; for (const id in c.seasonStats) { const pace = (c.seasonStats[id][stat] / played) * 18, p = c.players[id]; if (p && played >= 4 && (!best || pace / r.value > best.pace / best.of)) best = { p, k, pace, of: r.value }; } }
     return best && best.pace / best.of > 0.8 ? { text: `${fullName(best.p)} is on pace for ${Math.round(best.pace)} ${best.k.replace(" (season)", "").toLowerCase()}. The record is ${best.of}.`, ...see(best.p) } : null;
+  },
+  crews(c) {
+    const g = userGames(c).find((x) => !x.result), crew = g && crewFor(gameSeed(c, g));
+    return crew ? { text: `${crew.referee} has your next game. ${crew.about}`, act: "Game plan", go: "plan" } : null;
+  },
+  creator(c) { const l = myLook(c); return { text: `${({ calm: "You are the calm one on that sideline", loud: "They can hear you in the top row", stern: "Nobody jokes on your sideline", joker: "You keep it light on that sideline" })[l.manner]}. Your look and your manner show in every game.` }; },
+  press(c) {
+    if (!c.pressPending) return { text: "Nobody is waiting for you. The reporters come back after your next game." };
+    const f = factsOf(c), hot = c.press?.said[0];
+    return f ? { text: hot?.tone === "fire" ? `They will want to talk about ${f.won ? "the win" : f.tie ? "the tie" : "the loss"}, and they have not forgotten what you said last time.` : `They will want to talk about ${f.won ? "the win over" : f.tie ? "the tie with" : "the loss to"} the ${f.foe.name}. Whatever you say will be printed.` } : null;
   },
   coach(c) { return { text: c.jobSecurity >= 70 ? `Your job is safe. The owner still wants this: ${c.goal}.` : c.jobSecurity >= 40 ? `The owner is watching. The goal is: ${c.goal}.` : `Your job is in danger. Nothing matters more than this: ${c.goal}.`, act: "Owner", go: "owner" }; },
   owner(c) {

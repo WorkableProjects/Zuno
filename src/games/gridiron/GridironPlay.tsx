@@ -27,7 +27,7 @@ import { DepthChart } from "./shell/Depth";
 import { Specialists } from "./shell/Specialists";
 import { DraftRoom } from "./shell/Draft";
 import { Gameday, WeekRecap, type Look } from "./shell/Gameday";
-import { Awards, Bracket, HallOfFame, Leaders, Records, Scores, Seasons, Standings } from "./shell/League";
+import { Awards, Bracket, HallOfFame, Leaders, Records, Crews, Scores, Seasons, Standings } from "./shell/League";
 import { Market } from "./shell/Market";
 import { director, type SceneSpec } from "./shell/motion";
 import { parseRoute, playoffsSet, sectionOf } from "./shell/nav";
@@ -420,6 +420,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "history": return <Seasons />;
       case "hof": return <HallOfFame />;
       case "records": return <Records />;
+      case "crews": return <Crews />;
       case "recap": return <SeasonRecap year={Number(arg) || undefined} />;
       case "coach": return <Office />;
       case "owner": return <OwnerOffice />;

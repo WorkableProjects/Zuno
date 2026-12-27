@@ -4,6 +4,14 @@ import { answerPress, closePress, conferenceOf, factsOf, pressState } from "../s
 import { clothInk, COACH_SHELVES, headLook, inventLook, myLook, PRESETS, readLook, weightOfLook } from "../src/games/gridiron/gmCoachLook";
 import { Bosses } from "../src/games/gridiron/field3d/bosses";
 import { acting, Body, type Act } from "../src/games/gridiron/field3d/life";
+import { asItStands, nextAround } from "../src/games/gridiron/broadcast/around";
+import { makeShow } from "../src/games/gridiron/broadcast/director";
+import { leagueGame, otherGames, scoreAt } from "../src/games/gridiron/broadcast/league";
+import { conditions, getTheme } from "../src/games/gridiron/broadcast/themes";
+import { snapView } from "../src/games/gridiron/broadcast/view";
+import { createGame, step } from "../src/games/gridiron/gmEngine";
+import { computeStandings, recordText } from "../src/games/gridiron/gmLeague";
+import { crewBook } from "../src/games/gridiron/shell/League";
 import { BIT, BITS, bitShot } from "../src/games/gridiron/field3d/coachBits";
 import { draftFilm, signingFilm, type Film } from "../src/games/gridiron/gmFilms";
 import { Flag, followTo, lookOf, postAt, POSTS, signalsAt } from "../src/games/gridiron/field3d/referees";
@@ -168,4 +176,33 @@ describe("draft night and signing day", () => {
       for (const out of [1, -1] as const) for (const t of [0, 1, 9]) { const s = bitShot(b, t, { x: 50, z: 0 }, out, 1); expect([...s.eye, ...s.target].every(Number.isFinite)).toBe(true); expect((s.eye[2] - 0) * out).toBeGreaterThan(1); }
     }
   });
+});
+
+describe("around the league", () => {
+  it("adds up, and never tells the same thing twice running", () => {
+    const c = newCareer({ seed: 21, teamId: 3, coachName: "Dutch", slot: 1 });
+    while (c.week < 9) { simWeek(c); advance(c); }
+    const game = c.schedule.find((g) => g.week === c.week && (g.home === 3 || g.away === 3))!, g = createGame({ home: c.teams[game.home], away: c.teams[game.away], players: c.players, seed: 5, rules: c.rules });
+    for (let i = 0; i < 60; i++) step(g);
+    const v = snapView(g), show = makeShow(c, game, getTheme("regular"), conditions(g.weather, 5, 3), 0), league = otherGames(c, game).map((x) => scoreAt(leagueGame(c, x), 1500));
+    const table = computeStandings(c.teams, asItStands(c, game, g.score, league));
+    let before = "";
+    const seen = new Set<string>();
+    for (let turn = 0; turn < 30; turn++) {
+      const a = nextAround(show, v, g.score, league, turn, before)!;
+      expect(a.topic).not.toBe(before);
+      before = a.topic;
+      seen.add(a.topic);
+      expect(a.rows.length).toBeGreaterThan(0);
+      expect(`${a.title} ${a.note} ${a.rows.map((r) => `${r.label} ${r.value} ${r.note ?? ""}`).join(" ")}`).not.toMatch(/undefined|NaN|null/);
+      if (a.topic === "division" || a.topic === "picture") for (const r of a.rows) expect(r.value).toBe(recordText(table[r.team]));
+      if (a.topic === "leaders") { const n = a.rows.map((r) => Number(r.value)); expect([...n].sort((x, y) => y - x)).toEqual(n); }
+      if (a.topic === "scores") for (const r of a.rows) expect(league.some((x) => `${x.away} at ${x.home}` === r.label && `${x.score[1]} - ${x.score[0]}` === r.value)).toBe(true);
+    }
+    expect(seen.size).toBeGreaterThan(5);
+    // Nothing the pop-ups do may touch the career.
+    expect(c.schedule.find((x) => x.id === game.id)!.result).toBeUndefined();
+    const book = crewBook(c);
+    expect(book.reduce((n, b) => n + b.games, 0)).toBe(c.schedule.filter((x) => x.result).length);
+  }, 60000);
 });

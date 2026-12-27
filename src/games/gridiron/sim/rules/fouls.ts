@@ -67,6 +67,7 @@ const CREWS: OfficialCrew[] = [
   { referee: "Craig Lindqvist", about: "Slow to throw it in the trenches.", lean: { hands: 0.93, coverage: 1.03, safety: 1, order: 1.1 } },
   { referee: "Isaac Fontaine", about: "Quick with the flag on late hits.", lean: { hands: 1, coverage: 0.97, safety: 1.06, order: 0.95 } },
 ];
+export const ALL_CREWS: readonly OfficialCrew[] = CREWS;
 export const crewNo = (seed: number): number => Math.abs(Math.floor(seed)) % CREWS.length;
 export const crewFor = (seed: number): OfficialCrew => CREWS[crewNo(seed)];
 export const leanOn = (lean: CrewLean | undefined, name: string): number => !lean ? 1 : /interference|contact$|defensive holding/i.test(name) && !/lowering/i.test(name) ? lean.coverage : /holding|hands|block/i.test(name) ? lean.hands : /rough|facemask|horse|defenseless|lowering/i.test(name) ? lean.safety : 1;

@@ -40,6 +40,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   awards: { section: "league", title: "Awards", nav: "Awards" },
   history: { section: "league", title: "Seasons and trophies", nav: "Seasons" },
   hof: { section: "league", title: "Hall of Fame", nav: "Hall of Fame" },
+  crews: { section: "league", title: "Officials", nav: "Officials" },
   records: { section: "league", title: "Records", nav: "Records" },
   recap: { section: "league", title: "Season recap", hidden: true },
   coach: { section: "coach", title: "Coach's office", nav: "Office" },
