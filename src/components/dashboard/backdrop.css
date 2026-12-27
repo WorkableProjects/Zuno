@@ -86,6 +86,14 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
     linear-gradient(0deg, rgb(var(--bg-rgb) / 0.88) 0%, rgb(var(--bg-rgb) / 0) 40%),
     linear-gradient(180deg, rgb(var(--bg-rgb) / 0.66) 0%, rgb(var(--bg-rgb) / 0) 28%);
 }
+/* On a phone the title runs the whole width, so a light theme needs its paper under all of it. */
+@media (max-width: 640px) {
+  :root[data-theme="light"] .backdrop-scrim {
+    background:
+      linear-gradient(90deg, rgb(var(--bg-rgb) / 0.84) 0%, rgb(var(--bg-rgb) / 0.68) 100%),
+      linear-gradient(0deg, rgb(var(--bg-rgb) / 0.88) 0%, rgb(var(--bg-rgb) / 0) 40%);
+  }
+}
 .backdrop-dim {
   position: absolute;
   inset: 0;
