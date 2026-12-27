@@ -1,5 +1,6 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
 import { gpuNow, START, type Gpu } from "./gpu";
+import { GUST } from "./suit";
 import { SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
@@ -347,6 +348,7 @@ export class FieldStage {
     this.falling.set(w, t);
     this.finish.wet = w.sky === "rain" ? clamp(w.wet, 0, 1) : 0;
     SOAKED.value.set(w.sky === "rain" ? clamp(w.wet, 0, 1) : 0, w.sky === "snow" ? clamp(w.fall * 0.7 + w.snow * 0.3, 0, 0.9) : 0, w.sky === "rain" ? w.fall : 0, SOAKED.value.w);
+    GUST.value.set(dome ? 0 : w.wind[0], dome ? 0 : w.wind[2]);
     this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
     this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);

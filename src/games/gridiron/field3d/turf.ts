@@ -171,6 +171,7 @@ uniform sampler2D uSit;
 uniform vec4 uSitAt; // line of scrimmage, middle of the panel, way the offense goes, shown
 uniform vec2 uMarks; // line of scrimmage, line to gain, yards from the left end line (-99 = off)
 uniform float uTime;
+uniform vec3 uBreeze; // the wind over the grass, and how much of it shows
 uniform vec3 uSun; // the way to it, or nothing when the stands throw no shade
 uniform vec4 uStand; // near wall: how far across and how high, right wall: how far along and how high; metres
 uniform vec3 uShade; // strength, and which way the clouds go
@@ -435,6 +436,12 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   }
 
   vec2 lean = (g1.ba - .5) * 1.1 + (g2.ba - .5) * .35;
+  // Wind runs over the grass in waves: it lies down as they pass, and the light runs with it.
+  if (uBreeze.z > .05) {
+    float wave = texture2D(uPatch, p * .022 - uBreeze.xy * uTime * .02).r * .65 + texture2D(uPatch, p * .061 - uBreeze.xy * uTime * .034 + .4).g * .35, gust = smoothstep(.45, .75, wave) * uBreeze.z * (1. - g_snow) * (1. - g_puddle);
+    lean += normalize(uBreeze.xy + 1e-4) * gust * .55;
+    col *= 1. + gust * .17;
+  }
   lean *= (1. - g_puddle * .95) * (1. - wet * .55) * (1. - g_snow * .9);
   lean += snowUp.xz / snowUp.y * g_snow;
   if (uState.w > 0. && g_puddle > .05) {
@@ -471,7 +478,7 @@ export class Turf {
     track.magFilter = track.minFilter = THREE.LinearFilter;
     this.u = {
       uGrass: { value: grassTile(an) }, uPatch: { value: patchTile(an) }, uDigits: { value: blank() }, uNames: { value: blank() }, uCrest: { value: blank() },
-      uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear }, uTrack: { value: track }, uShade: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uStand: { value: new THREE.Vector4() },
+      uMark: { value: blank() }, uSit: { value: blank() }, uSitAt: { value: new THREE.Vector4() }, uWear: { value: wear }, uTrack: { value: track }, uShade: { value: new THREE.Vector3() }, uBreeze: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uStand: { value: new THREE.Vector4() },
       uGreen: { value: new THREE.Color("#456F42") }, uPaint: { value: new THREE.Color("#DDE0D8") },
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
       uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestOne: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
@@ -679,6 +686,7 @@ export class Turf {
     (this.u.uStand.value as THREE.Vector4).set(wide, high, long, tall);
   }
   setSky(shade: number, wind: readonly number[]) {
+    (this.u.uBreeze.value as THREE.Vector3).set(wind[0], wind[2], clamp((Math.hypot(wind[0], wind[2]) - 1.2) / 3.4, 0, 1));
     (this.u.uShade.value as THREE.Vector3).set(shade, wind[0] * 0.0022 + 0.0016, wind[2] * 0.0022);
   }
   /** A footprint in the snow. x, z in metres, `way` the direction it points. */

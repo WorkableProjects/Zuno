@@ -188,10 +188,6 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
     smear(1.588 - drop, 1.588);
     if (g.eyeBlack === "cross") smear(1.546, 1.56, -0.2);
   }
-  if (wear.hair) {
-    const h = new THREE.Color(wear.hair);
-    for (let i = -4; i <= 4; i++) { const x = i * 0.021; const long = 0.15 + (Math.abs(i * 7) % 4) * 0.012; kit.tube("Neck", h, [[x, 1.5, -0.105], [x * 1.12, 1.5 - long * 0.55, -0.135], [x * 1.2, 1.5 - long, -0.128]], [0.0125, 0.0125, 0.007], 5); }
-  }
 
   for (const s of [1, -1] as const) {
     const L = s > 0 ? "Left" : "Right";

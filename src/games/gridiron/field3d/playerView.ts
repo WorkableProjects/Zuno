@@ -188,6 +188,31 @@ function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string)
   return mesh;
 }
 
+const HANG = new THREE.Matrix4(), BENT = new THREE.Euler();
+/** Braids or long hair out of the back of the helmet. They hang from the nape and swing by themselves: see `braid`. */
+const NAPE = new THREE.Vector3(0, 1.5 - CENTRE[P.head][1], -0.105 - CENTRE[P.head][2]);
+const braids = new Map<string, THREE.BufferGeometry>();
+function braidsOf(hair: string): THREE.Mesh {
+  let g = braids.get(hair);
+  if (!g) {
+    const bits: THREE.BufferGeometry[] = [], k = new THREE.Color(hair);
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 0.021, long = 0.15 + (Math.abs(i * 7) % 4) * 0.012;
+      const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.012, 0.012), new THREE.Vector3(x * 1.05, -0.03, -0.014), new THREE.Vector3(x * 1.12, -long * 0.55, -0.028), new THREE.Vector3(x * 1.2, -long, -0.022)]), 7, 0.0115, 5).toNonIndexed();
+      t.deleteAttribute("uv");
+      const at = t.getAttribute("position"), ink: number[] = [];
+      // Twisted, so light and dark take turns down the length of it.
+      for (let v = 0; v < at.count; v++) { const l = 0.72 + 0.34 * Math.sin(at.getY(v) * 240 + i); ink.push(k.r * l, k.g * l, k.b * l); }
+      t.setAttribute("color", new THREE.Float32BufferAttribute(ink, 3));
+      bits.push(t);
+    }
+    braids.set(hair, (g = mergeGeometries(bits)!));
+  }
+  const m = new THREE.Mesh(g, trim);
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
 /** A number on the chest or the back, wrapped round him. */
 function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
   const kit = look.kit;
@@ -316,6 +341,7 @@ export class PlayerView {
         body.parent!.add(m);
         return m;
       };
+      if (wear.hair && !wear.civil && !wear.coach) { this.locks = braidsOf(wear.hair); this.skin.add(this.locks); }
       this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
       this.body = body;
       this.gear = hang(this.own, trim, false);
@@ -574,6 +600,20 @@ export class PlayerView {
     const s = 1 - Math.exp(-dt * 14);
     sway.set(sway.x + (w.x - sway.x) * s, sway.y + (w.y - sway.y) * s, sway.z + (w.z - sway.z) * s, sway.w + (0.0007 * speed - sway.w) * s);
   }
+  private locks: THREE.Mesh | null = null;
+  private readonly swing = { x: 0, z: 0, vx: 0, vz: 0, at: 0 };
+  /** Hair on a hook: it lags behind his head, trails when he runs and slaps back when he stops. */
+  private braid() {
+    if (!this.locks) return;
+    const { swing: s, sway } = this, now = performance.now() / 1000, dt = Math.min(0.05, now - s.at);
+    s.at = now;
+    if (dt > 0) {
+      const to = { x: Math.min(0.9, Math.max(-0.35, -sway.z * 26 + sway.w * 34)), z: Math.min(0.7, Math.max(-0.7, sway.x * 26)) };
+      s.vx += ((to.x - s.x) * 130 - s.vx * 9) * dt; s.vz += ((to.z - s.z) * 130 - s.vz * 9) * dt;
+      s.x += s.vx * dt; s.z += s.vz * dt;
+    }
+    this.locks.matrix.copy(this.parts[P.head]).multiply(HANG.makeRotationFromEuler(BENT.set(s.x, 0, s.z)).setPosition(NAPE));
+  }
   /** What the layers of him need to know: how bent his arms are, how he breathes, sweats and blinks, and what the grass has left on him. */
   private living() {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - this.lived), { life, marks, face } = this.layers, { turns, drift } = this;
@@ -654,6 +694,7 @@ export class PlayerView {
     if (this.hat?.group.visible) this.hat.hair.matrix.copy(this.parts[P.head]);
     else this.decal?.matrix.copy(this.parts[P.head]);
     this.shirt();
+    this.braid();
     this.living();
     for (const x of this.pieces) x.mesh.matrix.copy(this.parts[x.part]);
     for (const p of this.plates) p.matrix.copy(this.parts[P.chest]);

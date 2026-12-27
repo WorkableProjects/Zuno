@@ -164,6 +164,16 @@ void layerColour(inout vec3 c, vec3 skin) {
       c = mix(c, c * vec3(.3, .36, .4), ink * only * gBare * .85);
     }
   }
+  // What other helmets leave on a helmet: short scrapes and rubbed paint on the crown and the sides, more of them as the day goes on.
+  if (vZone > 19.5 && vZone < 20.5) {
+    float close1 = 1. - smoothstep(5., 13., length(vViewPosition));
+    if (close1 > .01) {
+      float worn = .25 + .75 * clamp(uMarks.x + uMarks.y + uLife.w * .5, 0., 1.), id = uMarks.w * 71.;
+      vec3 a = vec3(dot(p, vec3(.8, .5, .33)), dot(p, vec3(-.52, .84, .16)), p.z);
+      float cut = smoothstep(.79, .83, wetNoise(vec3(a.x * 260., a.y * 17., a.z * 21.) + id)) * smoothstep(.52, .7, wetNoise(p * 22. + id * 3.)), rub = smoothstep(.62, .8, wetNoise(p * 31. + id)) * smoothstep(.55, .75, wetNoise(p * 150. + id));
+      c = mix(c, mix(vec3(.55), c * .35, step(.35, dot(c, vec3(.33)))), clamp(cut * .75 + rub * .3, 0., .8) * worn * close1);
+    }
+  }
   // Dirt works its way into whatever touches the ground first.
   float zoneMark = 0., grass = 0.;
   if (vZone > 21.5) { float knee = exp(-pow((p.y - .5) / .07, 2.)) * smoothstep(-.05, .06, p.z), seat = exp(-pow((p.y - .84) / .07, 2.)) * smoothstep(.02, -.07, p.z), hip = exp(-pow((p.y - .84) / .08, 2.)) * smoothstep(.1, .17, abs(p.x)); zoneMark = max(knee * 1.2, max(seat, hip)); }

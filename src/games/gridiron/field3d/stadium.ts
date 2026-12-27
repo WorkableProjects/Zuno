@@ -112,6 +112,8 @@ export class Stadium {
   private screenArt: THREE.CanvasTexture;
   private own: [HTMLCanvasElement, CanvasRenderingContext2D];
   private borrowed = false;
+  private beams: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private thin = false;
   private glow: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private flags: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private uprights: THREE.Mesh[];
@@ -160,8 +162,9 @@ export class Stadium {
     this.rooms = new Rooms(team, this.posts, { out: low[0] - 3, high: low[1] + 2.3 });
     this.around = new Surroundings(this.seed, this.plan.market);
     this.glow = this.makeGlow(lights);
+    this.beams = this.makeBeams(lights);
     this.flags = this.makeFlags();
-    this.group.add(this.crowd.mesh, this.fans.mesh, this.sidelines.group, this.rooms.group, this.around.group, this.glow, this.flags);
+    this.group.add(this.crowd.mesh, this.fans.mesh, this.sidelines.group, this.rooms.group, this.around.group, this.glow, this.beams, this.flags);
     this.drawScreen();
     this.quality(o.quality ?? "high");
     this.set(o.timeOfDay ?? "night", o.weather ?? weatherFor("clear", this.seed));
@@ -598,6 +601,30 @@ export class Stadium {
     return m;
   }
 
+  /** Shafts of light under the lamps, seen when there is something in the air for them to fall on. */
+  private makeBeams(at: Array<[number, number, number, number]>) {
+    const lamps = at.filter((a) => a[3] >= 1).sort((a, b) => b[1] - a[1]), step = Math.max(1, Math.ceil(lamps.length / 10)), some = lamps.filter((_, i) => i % step === 0), pos: number[] = [], along: number[] = [];
+    for (const [x, y, z] of some) {
+      const top = new THREE.Vector3(x, y, z), foot = new THREE.Vector3(FIELD.midX + (x - FIELD.midX) * 0.34, 0, FIELD.midZ + (z - FIELD.midZ) * 0.2), way = foot.clone().sub(top).normalize(), a = new THREE.Vector3().crossVectors(way, new THREE.Vector3(0, 1, 0)).normalize(), b = new THREE.Vector3().crossVectors(way, a), n = 12;
+      const p = (k: number, end: 0 | 1) => { const t = (k / n) * Math.PI * 2, r = end ? 15 : 1.6, c = end ? foot : top; return [c.x + (a.x * Math.cos(t) + b.x * Math.sin(t)) * r, c.y + (a.y * Math.cos(t) + b.y * Math.sin(t)) * r, c.z + (a.z * Math.cos(t) + b.z * Math.sin(t)) * r]; };
+      for (let k = 0; k < n; k++) { const q = [p(k, 0), p(k + 1, 0), p(k + 1, 1), p(k, 0), p(k + 1, 1), p(k, 1)]; pos.push(...q.flat()); along.push(0, 0, 1, 0, 1, 1); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("along", new THREE.Float32BufferAttribute(along, 1));
+    g.computeVertexNormals();
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uAir: { value: 0 }, uColor: { value: new THREE.Color("#C9DCFF") } },
+      vertexShader: "attribute float along; varying float vA; varying float vF; void main() { vA = along; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }",
+      // Thick in the middle, gone at the edges and before it reaches the grass.
+      fragmentShader: "uniform float uAir; uniform vec3 uColor; varying float vA; varying float vF; void main() { float a = pow(1. - vA, 1.7) * smoothstep(0., .04, vA) * vF * vF * uAir; gl_FragColor = vec4(uColor * a, a); }" });
+    const m = new THREE.Mesh(g, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 7;
+    m.name = "beams";
+    m.visible = false;
+    this.trash.push(g, mat);
+    return m;
+  }
   private makeFlags() {
     const g = new THREE.InstancedBufferGeometry();
     const plane = new THREE.PlaneGeometry(1, 1, 10, 1).translate(0.5, 0.5, 0);
@@ -693,6 +720,9 @@ export class Stadium {
     this.lamps.material.color.setScalar(0.35 + 0.65 * dark);
     (this.glow.material.uniforms.uColor.value as THREE.Color).set("#DCE8FF").multiplyScalar(dark * (0.75 + grey * 0.5));
     this.glow.material.uniforms.uGrow.value = 1 + grey * 1.4;
+    const air = inside ? 0 : dark * clamp(0.035 + w.fog * 0.24 + w.fall * 0.16 + (w.dust ?? 0) * 0.2, 0, 0.3) * (1 - 0.8 * m[0]);
+    this.beams.material.uniforms.uAir.value = air;
+
     this.panes.material.color.setScalar(inside ? (this.design.indoor === "dome" ? 1 : num(1.35, 0.8, 0.28)) : num(0.4, 0.9, 1.15));
     this.ribbon.material.color.setScalar(1.25);
     this.screen.material.color.setScalar(time === "day" && !inside ? 1.15 : 1.2);
@@ -716,6 +746,7 @@ export class Stadium {
     this.around.flash(k);
   }
   quality(q: Quality) {
+    this.thin = q === "low";
     this.crowd.quality(q);
     this.fans.share({ low: 0.35, medium: 0.8, high: 1 }[q]);
     this.sidelines.quality(q);
@@ -735,6 +766,7 @@ export class Stadium {
     this.around.group.visible = !locker;
     this.sidelines.group.visible = !locker;
     this.glow.visible = !locker;
+    this.beams.visible = !locker && !this.thin && this.beams.material.uniforms.uAir.value > 0.01;
   }
   /** True while something here moves on its own and a new picture is worth drawing. */
   get lively() {

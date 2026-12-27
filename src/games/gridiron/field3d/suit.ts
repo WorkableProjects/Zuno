@@ -267,8 +267,15 @@ export const swayOf = (m: THREE.Material): THREE.Vector4 => (m.userData.sway ??=
 export const SWAY = /* glsl */ `
 if (zone > 20.5 && zone < 21.5) {
   float side = abs(rest.x), loose = smoothstep(1.27, 1.13, rest.y) * smoothstep(.965, 1.04, rest.y) * step(side, .3) + .35 * smoothstep(.28, .35, side);
-  transformed += uSway.xyz * loose + normal * uSway.w * loose * (sin(uFlap * 17. + rest.y * 46. + rest.x * 13.) + .6 * sin(uFlap * 23. + rest.x * 34. + rest.z * 21.));
+  // The wind gets into it as well, on the side it blows on.
+  float gust = length(uGust.xy) * loose * (.5 + .5 * sin(uFlap * 9. + rest.y * 31. + rest.x * 11.));
+  transformed += uSway.xyz * loose + normal * (uSway.w + gust * .0011) * loose * (sin(uFlap * 17. + rest.y * 46. + rest.x * 13.) + .6 * sin(uFlap * 23. + rest.x * 34. + rest.z * 21.));
+  // The pads sit on him, not in him: they come a moment late, jump when he lands and rub on each other.
+  float pads = smoothstep(1.33, 1.4, rest.y) * smoothstep(.06, .15, side) * smoothstep(.33, .26, side);
+  transformed += (uSway.xyz * .42 + vec3(0., uSway.w * 1.1 * sin(uFlap * 19. + rest.x * 6.), 0.)) * pads;
 }`;
+/** The wind on the field, metres a second. */
+export const GUST = { value: new THREE.Vector2() };
 export const flap = (t: number) => { FLAP.value = t % 600; };
 const GLOSS = { matte: 0.6, gloss: 0.24, metal: 0.32 } as const;
 const cloth = new Map<string, THREE.MeshStandardMaterial>();
@@ -290,8 +297,8 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
     const limbs = limbUniforms(wear, ink, sock);
     if (man) { if (man.sleeve) limbs.uInk.value[3] = man.sleeve; limbs.uInk.value[8] = man.shoe; limbs.uInk.value[9] = man.sole; }
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP }, layerUniforms(m), limbs, { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
-      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
+      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP, uGust: GUST }, layerUniforms(m), limbs, { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\nuniform vec2 uGust;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
       s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + WET_HEAD + s.fragmentShader
         .replace("#include <common>", `#include <common>\n${LAYER_FRAGMENT_HEAD}${RELIEF_HEAD}`)
         .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\nif (uOwn.y > .5 && vZone > .5 && vZone < 1.5 && (abs(vRest.x) > .1 || vRest.y < (uOwn.y < 1.5 ? 1.4 : 1.436))) diffuseColor.rgb = (uOwn.y > 5.5 && abs(vRest.x) < .1 ? uWear[2] : uWear[0] * .97) * vColor.rgb;\nelse if (uOwn.y > .5 && vZone > 20.5) { if (vZone < 21.5) diffuseColor.rgb = coachTop(vRest) * vColor.rgb; else if (uOwn.w > .5 && vRest.y < .53) diffuseColor.rgb = uInk[0] * vColor.rgb; }\n${LIMB_FRAGMENT}\nif (uOwn.y > .5 && uOwn.w < .5 && vZone > 7.5 && vZone < 8.5) diffuseColor.rgb = pantsPaint(vRest) * vColor.rgb;\nif (uOwn.z > .5 && uOwn.y < .5 && ((vZone > 1.5 && vZone < 3.5 && abs(vRest.x) < .33) || (vZone > .5 && vZone < 1.5 && abs(vRest.x) > .1))) diffuseColor.rgb = jerseyPaint(vRest) * min(vec3(1.), vColor.rgb * 3.);\nelse if (isArm() > .5) { if (uOwn.y > .5 && abs(vRest.x) < .33) diffuseColor.rgb = uWear[uOwn.y > 4.5 && uOwn.y < 5.5 ? 2 : 0] * vColor.rgb; else gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0])); }\nlayerColour(diffuseColor.rgb, uInk[0]);`)
