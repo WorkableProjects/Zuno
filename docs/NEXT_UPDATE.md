@@ -769,8 +769,9 @@ Each part is finished and playable before the next one starts.
 6. Cutscenes and opponents (2C), draft and signings (3)
 7. Broadcast packages (4), Next Gen Stats and game day (5)
 8. The rest of the picture and one quality for everybody (7)
-9. Full playthroughs in both leagues, release notes
-10. **Last:** Road to Glory (9), in the ten parts of 9.14, which needs the signing days, draft night, press conferences and packages of steps 5 to 7
+9. Road to Glory (9), in the parts of 9.14, quarterback first
+10. What is left over from steps 3 to 8: shifting pads, moving braids, scratches on visor and helmet, older animations for the new skeleton; chains, officials dressed for the weather, overturn rates; the draft room and free agency's first day, ejection and captain scenes; the checklist for each broadcast package; grass and jerseys in the wind, light beams
+11. **Last of all:** testing. Full playthroughs in both leagues, the whole test suite, speed, phone, controller, the six themes, reduced motion, and the release notes
 
 ## Biggest risks
 
