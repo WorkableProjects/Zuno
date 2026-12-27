@@ -485,7 +485,7 @@ export function App() {
   let backdrop: BackdropSpec = ZUNO_BACKDROP;
   if (screen.name === "dashboard") {
     // A chosen game shows its own moving scene; a file with a cover shows the cover. Everything else is Zuno's.
-    if (gate !== "up" && (section === "home" || section === "library") && selected && selected.kind !== "build") backdrop = selected.backdrop.cover ? selected.backdrop : { ...selected.backdrop, key: `scene:${selected.gameType}`, scene: selected.gameType };
+    if (gate !== "up" && (section === "home" || section === "library") && selected) backdrop = selected.kind === "build" ? { ...selected.backdrop, key: "scene:build", scene: "build" } : selected.backdrop.cover ? selected.backdrop : { ...selected.backdrop, key: `scene:${selected.gameType}`, scene: selected.gameType };
   } else if (screen.name === "game") backdrop = { ...(items.find((i) => i.kind === "engine" && i.gameType === screen.gameType)?.backdrop ?? buildBackdrop), artwork: null };
   else if (screen.name === "editor") backdrop = draftBackdrop ?? buildBackdrop;
   else if (screen.name === "builder") backdrop = buildBackdrop;

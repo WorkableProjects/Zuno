@@ -1,0 +1,18 @@
+/* A game's scene: the still picture, and the canvas that takes over from it (StageScene.tsx). */
+.ss { position: absolute; inset: 0; overflow: hidden; }
+.ss :is(.ss-still, .ss-canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ss-still { object-fit: cover; object-position: var(--focus, 60%) 50%; }
+.ss[data-scene="kithward"] .ss-still { image-rendering: auto; }
+/* The canvas shows the same picture the moment it is there, so nothing fades. The still is taken away under it: one layer less. */
+.ss-canvas { opacity: 0; } .ss[data-live] .ss-canvas { opacity: 1; } .ss[data-live] .ss-still { visibility: hidden; }
+/* Gridiron GM's own stadium, for a computer that can draw it. */
+.ss-live { position: absolute; inset: 0; opacity: 0; transition: opacity 600ms linear; } .ss-live[data-on] { opacity: 1; } .ss-live canvas { display: block; width: 100%; height: 100%; transition: opacity 320ms linear; }
+
+/* From one game to the next, far to near: the old picture steps back and away, the new one slides over it, and a band of its color runs ahead. */
+.bg-layer.is-stage { overflow: hidden; background: none; animation: none; }
+.bg-layer.is-stage > .bg-slide { position: absolute; inset: 0; animation: ss-in 350ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes ss-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 13%)); } 45% { opacity: 1; } }
+.bg-layer.is-stage:not(:last-child) > .bg-slide { animation: ss-out 350ms cubic-bezier(0.22, 1, 0.36, 1) both; } @keyframes ss-out { to { transform: translateX(calc(var(--next-dir, 1) * -5%)); } }
+.bg-near { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in oklab, var(--game) 46%, transparent) 46%, transparent 72%); animation: ss-near 380ms cubic-bezier(0.3, 0.6, 0.4, 1) both; pointer-events: none; } @keyframes ss-near { from { opacity: 1; transform: translateX(calc(var(--dir, 1) * 60%)); } to { opacity: 0; transform: translateX(calc(var(--dir, 1) * -90%)); } }
+:is(html[data-motion="off"], html[data-motion="reduced"], html[data-motion-auto="still"]) .bg-near { display: none; }
+:is(html[data-motion="off"], html[data-motion="reduced"]) .bg-layer.is-stage > .bg-slide { animation: none; }

@@ -4,6 +4,7 @@ import { ChevronDown, Clock3, FileText, Gamepad2, LayoutGrid, LogIn, PencilRuler
 import { PadCard } from "../../games/gridiron/control/PadBadge";
 import { gameFontStyle } from "../../games/gameFont";
 import { getEngine, isSoloGame } from "../../games/registry";
+import { warmScene } from "../../games/scenes/StageScene";
 import { getProgress, subscribeProgress } from "../../lib/achievements";
 import { holdMusic, isSoundTheme, releaseMusic } from "../../lib/audio";
 import { lastPlayed, playedAgo, playedFor, usePlayStats, type PlayStats } from "../../lib/playStats";
@@ -117,6 +118,22 @@ export function HomeScreen({ items, selectedId, onSelect, ...act }: Props) {
       releaseMusic();
     };
   }, [theme]);
+
+  // The scenes to the left and right are made ready while nothing is happening; the still pictures of all of them, once.
+  useEffect(() => {
+    if (entering) return;
+    const sceneAt = (i: number) => { const it = row[i - 1]; return it?.kind === "build" ? "build" : it?.gameType; };
+    const t = window.setTimeout(() => { warmScene(sceneAt(at + 1), true); warmScene(sceneAt(at - 1), true); }, 700);
+    return () => window.clearTimeout(t);
+  }, [at, row, entering]);
+  useEffect(() => {
+    if (entering) return;
+    const all = row.map((i) => (i.kind === "build" ? "build" : i.gameType)), idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 60));
+    let stop = false;
+    const next = () => { if (stop || !all.length) return; warmScene(all.shift()); idle(next); };
+    idle(next);
+    return () => { stop = true; };
+  }, [entering, row]);
 
   // Scrolled down to what there is to read: the picture behind steps back.
   useEffect(() => {

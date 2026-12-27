@@ -44,6 +44,7 @@ npm run dev
 | `npm run preview` | Serves the production build |
 | `npm test` | Runs the validator and engine tests |
 | `npm run test:rules` | Runs the database security-rules tests in the Firebase emulator (needs Java) |
+| `node scripts/bake-scenes.mjs` | Cuts the drawings behind the games into the pictures in `public/scenes` (needs Playwright). Run it after changing a scene |
 | `npm run logo:export` | Re-renders the PNG app icons from `public/ZunoLogosv2` (needs Playwright) |
 
 The build is fully static, so any static host works. Sample games are in `public/samples/`.
