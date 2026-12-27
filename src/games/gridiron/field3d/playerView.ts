@@ -22,10 +22,10 @@ import { helmetOf, maskOf, Tumble } from "./loose";
 import { addOns, visorGeometry, visorMaterial, wearFor, Z } from "./gear3d";
 
 const BONE_PART: Record<string, number> = {
-  Hips: P.pelvis, Spine: P.spine, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.chest, RightShoulder: P.chest, Neck: P.head, Head: P.head,
-  LeftArm: P.armL, LeftForeArm: P.foreL, LeftHand: P.foreL, RightArm: P.armR, RightForeArm: P.foreR, RightHand: P.foreR,
-  LeftUpLeg: P.thighL, LeftLeg: P.shinL, LeftFoot: P.footL, LeftToeBase: P.footL,
-  RightUpLeg: P.thighR, RightLeg: P.shinR, RightFoot: P.footR, RightToeBase: P.footR,
+  Hips: P.pelvis, Spine: P.spineLow, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.collarL, RightShoulder: P.collarR, Neck: P.neck, Head: P.head,
+  LeftArm: P.armL, LeftForeArm: P.foreL, LeftHand: P.handL, RightArm: P.armR, RightForeArm: P.foreR, RightHand: P.handR,
+  LeftUpLeg: P.thighL, LeftLeg: P.shinL, LeftFoot: P.footL, LeftToeBase: P.toeL,
+  RightUpLeg: P.thighR, RightLeg: P.shinR, RightFoot: P.footR, RightToeBase: P.toeR,
 };
 
 export interface TeamLook {
@@ -213,7 +213,7 @@ const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7
 interface Joint { part: number; at: THREE.Vector3; size: THREE.Vector3; bones: Array<{ bone: THREE.Object3D; bind: THREE.Matrix4 }> }
 const ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const AX = new THREE.Vector3(1, 0, 0);
-const AY = new THREE.Vector3(0, 1, 0);
+
 const AZ = new THREE.Vector3(0, 0, 1);
 
 export class PlayerView {
@@ -487,8 +487,8 @@ export class PlayerView {
   /** The small joints, from the bodies on either side of them. `speed` is how fast he is moving, m/s. */
   private details(speed: number) {
     const { turns, q, r, v, w, x, ball } = this;
-    this.set(this.waist, this.spot(this.waist, v), q.copy(turns[P.pelvis]).slerp(turns[P.spine], 0.6));
-    this.set(this.neck, this.spot(this.neck, v), q.copy(turns[P.chest]).slerp(turns[P.head], 0.5));
+    this.set(this.waist, this.spot(this.waist, v), turns[P.spineLow]);
+    this.set(this.neck, this.spot(this.neck, v), turns[P.neck]);
     // Eyes find the ball when it is anywhere in front of him; the head is already on whatever he is watching.
     this.spot(this.eyes, v);
     w.copy(ball).sub(v).applyQuaternion(r.copy(turns[P.head]).invert()).normalize();
@@ -499,12 +499,10 @@ export class PlayerView {
     for (const l of this.limbs) {
       const { s } = l;
       // Collarbone: lifts and comes forward with the arm.
-      w.set(s, 0, 0).applyQuaternion(turns[l.arm]).applyQuaternion(r.copy(turns[P.chest]).invert());
-      q.copy(turns[P.chest]).multiply(r.setFromAxisAngle(AZ, s * 0.18 * Math.max(-0.6, w.y))).multiply(r.setFromAxisAngle(AY, -s * 0.22 * w.z));
-      this.set(l.collar, this.spot(l.collar, v), q);
+      this.set(l.collar, this.spot(l.collar, v), turns[s > 0 ? P.collarL : P.collarR]);
 
       // Wrist. The palm turns to the ball as it arrives, and lies flat when he puts a hand on the grass.
-      const hand = this.hand.copy(turns[l.fore]);
+      const hand = this.hand.copy(turns[s > 0 ? P.handL : P.handR]);
       this.spot(l.wrist, v);
       const palm = this.palmAt.set(s * 0.07, -0.02, 0).applyQuaternion(hand).add(v);
       const gap = palm.distanceTo(ball);
@@ -514,7 +512,6 @@ export class PlayerView {
       if (near > 0) this.bend(hand, w, x.copy(ball).sub(palm).normalize(), 0.8 * near);
       const flat = (1 - ease((palm.y - 0.07) / 0.13)) * ease((0.25 - w.y) / 0.4) * (1 - near);
       if (flat > 0) this.bend(hand, w, x.set(0, -1, 0), 1.35 * flat);
-      if (near + flat <= 0) hand.multiply(r.setFromAxisAngle(AZ, -s * 0.16));
       this.set(l.wrist, v, hand);
 
       // Fingers: loose at rest, a half fist when he runs, open for a catch, closed on the ball.
@@ -528,11 +525,7 @@ export class PlayerView {
       at.copy(l.thumb.at).multiply(l.wrist.size).applyQuaternion(hand).add(v);
       this.set(l.thumb, at, q.copy(hand).multiply(r.setFromAxisAngle(AX, 0.15 + curl * 0.6)));
 
-      // Toes stay on the grass while the heel comes up.
-      this.spot(l.toes, v);
-      w.set(0, 0, 1).applyQuaternion(turns[l.foot]);
-      const lift = w.y < 0 ? Math.min(0.85, Math.asin(Math.min(1, -w.y))) * (1 - ease((v.y - 0.1) / 0.14)) : 0;
-      this.set(l.toes, v, q.copy(turns[l.foot]).multiply(r.setFromAxisAngle(AX, -lift)));
+      this.set(l.toes, this.spot(l.toes, v), turns[s > 0 ? P.toeL : P.toeR]);
     }
   }
   /** Turn `hand` so that `from` points toward `to`, but no further than `most` radians. */

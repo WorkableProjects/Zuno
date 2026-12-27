@@ -1,7 +1,7 @@
 /** A few seconds of one quarterback alone: he waits, takes the snap, looks, throws. Made up, not simulated, so that a stance and a throw can be looked at on their own. */
 import { add, norm, qAxis, qMul, qNorm, qRot, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
 import { frameSize, type PlayLog, type ThrowHow } from "../sim/log/playlog";
-import { armFrames, CENTRE, P, PART_COUNT, PIVOT, scaleOf } from "../sim/physics/body";
+import { armFrames, CENTRE, complete, P, PART_COUNT, PIVOT, scaleOf } from "../sim/physics/body";
 import { writePose } from "./ceremonyPlan";
 
 export const SNAP = 1.9;
@@ -102,6 +102,7 @@ export function gaitFilm(man: { num: number; heightIn: number; weightLb: number 
     const u = t - at, chest = [x + 0.36, 1.32 * k, 0], wide = oneHand ? 0.5 : 0.06;
     const ball = scene === "catch" ? (u < 0 ? [x + 0.42 - u * 14, 1.62 * k - 2.2 * u - 4.9 * u * u + (oneHand ? 0.12 : 0), wide - u * 1.2] : [x + mix(0.42, 0.2, Math.min(1, u / 0.35)), mix(1.62, 1.18, Math.min(1, u / 0.35)) * k, mix(wide, 0.24, Math.min(1, u / 0.35))])
       : scene === "run" ? [x + 0.2, 1.14 * k, 0.24] : scene === "kick" ? (u < 0 ? [0.05, 0.14, 0.12] : [0.05 + 19 * u, 0.3 + 15 * u - 4.9 * u * u, 0.12 - u]) : [chest[0] + 30, 0.14, 0];
+    complete(data, k, o);
     if (home) ball.splice(0, 3, ...home);
     data.set([...ball, 0, 0, 0.7071, 0.7071], o + PART_COUNT * 7);
   }

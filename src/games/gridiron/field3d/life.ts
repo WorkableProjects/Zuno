@@ -4,7 +4,7 @@
  * wherever the film left each body and ends exactly on the first frame of the next film. Plain numbers, no drawing.
  */
 import { add, atan2, clamp, mix, qAxis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, turn, type Quat, type V3 } from "../sim/math";
-import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { BASE_COUNT, complete, CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
 import { YARD } from "../sim/physics/units";
 import { arm, PARENT, poseTurns, q3 } from "./ceremonyPlan";
 import { FIELD, rng } from "./look";
@@ -511,7 +511,7 @@ export class Body {
     const face: Quat[] = [];
     const root = qAxis(Y, PI / 2 - this.yaw);
     let low = 9;
-    for (let i = 0; i < PART_COUNT; i++) {
+    for (let i = 0; i < BASE_COUNT; i++) {
       const p = PARENT[i];
       face[i] = qMul(p < 0 ? root : face[p], this.turns[i]);
       const joint: V3 = p < 0 ? [0, 0, 0] : add(at[p], qRot(face[p], scale(sub(PIVOT[i], CENTRE[p]), k)));
@@ -523,7 +523,7 @@ export class Body {
     const stand = -low + this.lift;
     // Coming down is eased. Coming up is not, or he would be in the grass for a moment.
     this.high = this.high < 0 ? stand : Math.max(stand, mix(this.high, stand, follow));
-    for (let i = 0; i < PART_COUNT; i++) {
+    for (let i = 0; i < BASE_COUNT; i++) {
       const o = i * 7;
       out[o] = at[i][0] + this.x;
       out[o + 1] = at[i][1] + this.high;
@@ -533,6 +533,7 @@ export class Body {
       out[o + 5] = face[i][2];
       out[o + 6] = face[i][3];
     }
+    complete(out, k);
   }
   /** Eases the last part of the way into the film's own first frame. */
   settle(u: number, offset: number) {

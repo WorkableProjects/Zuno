@@ -5,7 +5,7 @@ import { Styles } from "../src/games/gridiron/field3d/style";
 import { REFEREE_SPEAKS, refereeAct, sceneLength, type SceneCue } from "../src/games/gridiron/field3d/scenePlan";
 import { planOf } from "../src/games/gridiron/plays/pickList";
 import { frameSize } from "../src/games/gridiron/sim/log/playlog";
-import { P, scaleOf } from "../src/games/gridiron/sim/physics/body";
+import { PART_COUNT, P, scaleOf } from "../src/games/gridiron/sim/physics/body";
 import { runPlay } from "../src/games/gridiron/sim/play/run";
 import { jolt, kick, snap } from "./gridironSim";
 
@@ -39,10 +39,10 @@ describe("receivers", () => {
       const looks = new Styles(log, "hands", log.players.map((p) => scaleOf({ heightIn: p.heightIn, weightLb: p.weightLb, speed: 0, strength: 0, agility: 0 })));
       const t = c.t + 0.08, f = Math.round(t * log.hz), who = c.who!;
       const d = log.data.slice(f * size, (f + 1) * size);
-      looks.apply(d.subarray(who * 98, who * 98 + 98), who, f / log.hz, log.holder[f] === who);
+      looks.apply(d.subarray(who * PART_COUNT * 7, who * PART_COUNT * 7 + PART_COUNT * 7), who, f / log.hz, log.holder[f] === who);
       const ball = size - 7;
       const palm = (part: number, s: number) => {
-        const q = who * 98 + part * 7;
+        const q = who * PART_COUNT * 7 + part * 7;
         const [x, y, z, w] = [d[q + 3], d[q + 4], d[q + 5], d[q + 6]];
         const v = s * 0.14;
         return Math.hypot(d[q] + v * (1 - 2 * (y * y + z * z)) - d[ball], d[q + 1] + v * 2 * (x * y + z * w) - d[ball + 1], d[q + 2] + v * 2 * (x * z - y * w) - d[ball + 2]);

@@ -7,11 +7,12 @@
 import { LiveStrides } from "./liveStride";
 import { add, clamp, cross, dot, lerp3, mix, norm, qAxis, qBasis, qInv, qMul, qNorm, qRot, qSlerp, scale, smooth, sub, twoBone, type Quat, type V3 } from "../sim/math";
 import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent, type ThrowHow } from "../sim/log/playlog";
-import { armFrames, CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { armFrames, BASE_COUNT, CENTRE, complete, P, PART_COUNT, PIVOT } from "../sim/physics/body";
 import type { Gait } from "../gmGait";
 import { motionFor, type QbMotion } from "../gmMotion";
 import { arm, PARENT } from "./ceremonyPlan";
 import { rng } from "./look";
+import { Feet } from "./feet";
 import { Strides } from "./stride";
 
 const Y: V3 = [0, 1, 0];
@@ -29,6 +30,8 @@ const THROW_TURN: Quat = (() => { const c = cross([1, 0, 0], THROWN); return qNo
 /** Palms: the throwing hand behind the ball and the other one on the front of it. */
 const PALMS: Record<1 | -1, V3> = { [-1]: [-0.075, -0.025, -0.045], 1: [0.075, -0.01, 0.03] };
 const PAIR = Array.from({ length: PART_COUNT }, (_, p) => (p === P.armL ? P.armR : p === P.armR ? P.armL : p === P.foreL ? P.foreR : p === P.foreR ? P.foreL : p === P.thighL ? P.thighR : p === P.thighR ? P.thighL : p === P.shinL ? P.shinR : p === P.shinR ? P.shinL : p === P.footL ? P.footR : p === P.footR ? P.footL : p));
+/** What sits on the end of something, left and right in turn. */
+const ENDS = [[P.handL, P.foreL], [P.handR, P.foreR], [P.toeL, P.footL], [P.toeR, P.footR]] as const;
 const flip = (v: V3): V3 => [-v[0], v[1], v[2]];
 const flipTurn = (q: Quat): Quat => [q[0], -q[1], -q[2], q[3]];
 
@@ -41,6 +44,7 @@ export class Styles {
   private readonly lives: Moment[][];
   private readonly size: number;
   private readonly strides: Pick<Strides, "speed" | "phase" | "foot">;
+  private readonly feet: Feet;
   private rel: number;
   private readonly pos: V3[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0]);
   private readonly rot: Quat[] = Array.from({ length: PART_COUNT }, () => [0, 0, 0, 1]);
@@ -55,6 +59,8 @@ export class Styles {
     for (let i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
     this.size = frameSize(log.players.length);
     this.strides = live ? new LiveStrides(log, scales) : new Strides(log, scales);
+    if (live) (this.strides as LiveStrides).grow();
+    this.feet = new Feet(log, this.strides, scales, live);
     this.habits = log.players.map((p, i) => {
       // Mostly who he is, and a little of the day.
       const own = rng(p.num * 7919 + p.heightIn * 101 + p.weightLb * 13 + p.team * 5);
@@ -247,7 +253,9 @@ export class Styles {
     const { pos, rot } = this;
     const h = this.habits[i];
     const k = this.scales[i];
-    for (let p = 0; p < PART_COUNT; p++) {
+    // Hands and toes keep the bend the physics gave them, whatever carries them.
+    const ends = ENDS.map(([e, host]) => { const a = e * PART_FLOATS + 3, b = host * PART_FLOATS + 3; return qMul(qInv([d[b], d[b + 1], d[b + 2], d[b + 3]]), [d[a], d[a + 1], d[a + 2], d[a + 3]]); });
+    for (let p = 0; p < BASE_COUNT; p++) {
       const o = p * PART_FLOATS;
       pos[p] = [d[o], d[o + 1], d[o + 2]];
       rot[p] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]];
@@ -548,9 +556,12 @@ export class Styles {
     const air = smooth((low - 0.1) / 0.2) * smooth((pos[P.pelvis][1] - 1.06 * k) / (0.2 * k));
     // Running, his feet are where his footfalls are. The one on the grass does not move until he is past it.
     const kicks = boot ? bump(t - boot.t, -0.55, -0.3, 0.6, 0.95) : 0;
-    const runs = calm * smooth((speed - 1.3) / 1.1) * (1 - Math.max(air, dive, slide, kicks, Math.min(1, follow * 1.5), Math.min(1, load * 1.5), Math.min(1, stepUp * 2)));
+// Everybody's are, all the time he is on them. Only a quarterback setting up places his by hand.
+    // A lineman folded over in a block stands as firmly as anybody: what counts is that his hips are up.
+    const onFeet = smooth((pos[P.pelvis][1] / k - 0.5) / 0.14) * smooth((up - 0.15) / 0.3);
+    const runs = onFeet * (1 - Math.max(air, dive, slide, kicks, Math.min(1, follow * 1.5), Math.min(1, load * 1.5), Math.min(1, stepUp * 2), qb ? Math.min(1, set * 2) : 0));
     if (runs > 0.01) {
-      const feet = ([1, -1] as const).map((s) => this.strides.foot(i, s, t));
+      const feet = ([1, -1] as const).map((s) => this.feet.foot(i, s, t));
       // The hips give a little so that a leg never has to stretch to reach its own footprint.
       let give = 0;
       const long = 0.795 * k;
@@ -642,7 +653,7 @@ export class Styles {
       const w = smooth((t - since) / 0.14);
       ball = { at: lerp3(ball.at, over(ball.at), w), turn: qSlerp(ball.turn, turnOver(ball.turn), w) };
     }
-    for (let p = 0; p < PART_COUNT; p++) {
+    for (let p = 0; p < BASE_COUNT; p++) {
       const o = p * PART_FLOATS;
       const from = mirror ? PAIR[p] : p;
       const at = mirror ? over(pos[from]) : pos[from];
@@ -650,6 +661,13 @@ export class Styles {
       for (let c = 0; c < 3; c++) d[o + c] = at[c];
       for (let c = 0; c < 4; c++) d[o + 3 + c] = turn[c];
     }
+    complete(d, k, 0, false);
+    ENDS.forEach(([e, host], n) => {
+      const h = host * PART_FLOATS, o = e * PART_FLOATS, turn: Quat = [d[h + 3], d[h + 4], d[h + 5], d[h + 6]], bent = qNorm(mirror ? flipTurn(ends[n ^ 1]) : ends[n]);
+      const q = qNorm(qMul(turn, bent)), at = add([d[h], d[h + 1], d[h + 2]], add(qRot(turn, scale(sub(PIVOT[e], CENTRE[host]), k)), qRot(q, scale(sub(CENTRE[e], PIVOT[e]), k))));
+      for (let c = 0; c < 3; c++) d[o + c] = at[c];
+      for (let c = 0; c < 4; c++) d[o + 3 + c] = q[c];
+    });
     if (!before) return false;
     if (ball && was) {
       this.shift.from = was.at;

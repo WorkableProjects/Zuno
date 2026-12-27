@@ -9,7 +9,7 @@ import { add, atan2, clamp, dist, len, mix, norm, qAxis, qRot, scale, sin, smoot
 import { motionSpeed, motionTime, preSnap } from "../plan/motion";
 import type { DefPlan, OffJob, PlayPlan, Pt } from "../plan/types";
 import { aimThrow, forecast, noseTo, SPIRAL } from "../physics/ball";
-import { P, RELEASE, type Build, type Intent, type PlayerBody } from "../physics/body";
+import { FEET, P, RELEASE, type Build, type Intent, type PlayerBody } from "../physics/body";
 import { track } from "../physics/scenes";
 import { chase, Stage, type Spawn } from "../physics/stage";
 import { DT, YARD } from "../physics/units";
@@ -2573,7 +2573,7 @@ export class Football extends Stage {
     this.carryStart = this.players[i].com;
     this.players[i].steady = (this.facts.caught ? 0.88 : 1.22) + 0.6 * this.q(i, "bcv") + 0.15 * this.q(i, "str");
     // Slick jersey, ball tucked: he slides off bodies rather than sticking to them.
-    for (const b of this.players[i].parts.slice(0, 10)) this.w.friction(b, 0.12);
+    this.players[i].parts.forEach((b, n) => { if (!FEET.includes(n)) this.w.friction(b, 0.12); });
     this.leg[i] = Math.max(0, this.leg[i]);
     this.pick = -1;
     this.sized.clear();
@@ -3312,7 +3312,7 @@ export class Football extends Stage {
   protected holdOf(p: PlayerBody): number {
     // Reaching for the ball is not wrapping up.
     const loose = (p.id >= 11 && this.inp.def.tackle === "strip" ? 0.78 : 1) * (this.launch.has(p.id) && this.t < this.launch.get(p.id)!.until ? 0.6 : 1);
-    return loose * (850 + 1250 * this.q(p.id, "tak") + 500 * this.q(p.id, "str")) * this.fx(p.id, "grip") * (1 - 0.15 * this.inp.weather.wet) * (this.heldBy(p.id).length ? 0.28 : 1) * (this.t < (this.slick.get(p.id) ?? -1) ? 0.5 : 1);
+    return loose * (730 + 1180 * this.q(p.id, "tak") + 500 * this.q(p.id, "str")) * this.fx(p.id, "grip") * (1 - 0.15 * this.inp.weather.wet) * (this.heldBy(p.id).length ? 0.28 : 1) * (this.t < (this.slick.get(p.id) ?? -1) ? 0.5 : 1);
   }
   protected loadOn(runner: PlayerBody, by: PlayerBody): number {
     // Every extra man hanging on makes each of them count for more.

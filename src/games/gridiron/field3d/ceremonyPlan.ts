@@ -3,7 +3,7 @@
  * the trophy. Plain functions of time, so every ceremony plays the same way twice and can be tested without a screen.
  */
 import { add, clamp, mix, qAxis, qMul, qRot, QI, smooth, sub, scale, type Quat, type V3 } from "../sim/math";
-import { CENTRE, P, PART_COUNT, PIVOT } from "../sim/physics/body";
+import { BASE_COUNT, BASE_PARENT, CENTRE, complete, P, PART_COUNT, PIVOT } from "../sim/physics/body";
 import { FIELD } from "./look";
 import type { Shot } from "./cameras";
 
@@ -51,7 +51,7 @@ export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip";
 export interface Stand { x: number; y?: number; z: number; /** Heading: 0 faces down the field, a quarter turn faces the far sideline. */ yaw: number; pose: Pose; /** Seconds, offset per man. */ t: number; speed?: number }
 
 const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1];
-export const PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12];
+export const PARENT = BASE_PARENT;
 export const q3 = (x: number, y = 0, z = 0): Quat => qMul(qAxis(Y, y), qMul(qAxis(X, x), qAxis(Z, z)));
 /** Arm hanging at the side by `drop`, swung back and forth by `swing`, bent at the elbow by `bend`. */
 export const arm = (side: 1 | -1, drop: number, swing: number, bend: number, out = 0): [Quat, Quat] => [qMul(qAxis(X, swing), qAxis(Z, -side * (drop - out))), qAxis(Y, -side * bend)];
@@ -120,14 +120,14 @@ export function poseTurns(s: Pick<Stand, "pose" | "t" | "speed">): { turns: Quat
   return { turns, air };
 }
 
-/** Writes one man's fourteen parts: place and turn of each, ready for `PlayerView.pose`. */
+/** Writes one man's parts: place and turn of each, ready for `PlayerView.pose`. */
 export function writePose(out: Float32Array, s: Stand, k: number, offset = 0) {
   const { turns, air } = poseTurns(s);
   const at: V3[] = [], face: Quat[] = [];
   // The rig faces the far sideline at rest; a heading of 0 faces down the field.
   const root = qAxis(Y, Math.PI / 2 - s.yaw);
   let low = 9;
-  for (let i = 0; i < PART_COUNT; i++) {
+  for (let i = 0; i < BASE_COUNT; i++) {
     const p = PARENT[i];
     face[i] = p < 0 ? qMul(root, turns[i]) : qMul(face[p], turns[i]);
     const joint = p < 0 ? ([0, 0, 0] as V3) : add(at[p], qRot(face[p], scale(sub(PIVOT[i], CENTRE[p]), k)));
@@ -135,7 +135,8 @@ export function writePose(out: Float32Array, s: Stand, k: number, offset = 0) {
     if (i === P.footL || i === P.footR) low = Math.min(low, at[i][1]);
   }
   const lift = (s.y ?? 0) + air + 0.05 * k - low;
-  for (let i = 0; i < PART_COUNT; i++) out.set([at[i][0] + s.x, at[i][1] + lift, at[i][2] + s.z, ...face[i]], offset + i * 7);
+  for (let i = 0; i < BASE_COUNT; i++) out.set([at[i][0] + s.x, at[i][1] + lift, at[i][2] + s.z, ...face[i]], offset + i * 7);
+  complete(out, k, offset);
 }
 /** The point between a man's palms, from what `writePose` wrote. */
 export function hands(out: Float32Array, k: number, offset = 0): V3 {

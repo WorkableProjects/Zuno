@@ -1,3 +1,4 @@
+import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 /** What a quarterback decides with the ball in his hands, and what the men around him do about it. */
 import { describe, expect, it } from "vitest";
 import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
@@ -124,9 +125,9 @@ describe("on the field", () => {
       const { log, result } = runPlay(J, kick("fg", 40 + n * 13, 72));
       if (result.facts.kick!.good) good++;
       const k = log.events.find((e) => e.kind === "kick")!;
-      const f = Math.round(k.t * log.hz) * (22 * 98 + 7);
+      const f = Math.round(k.t * log.hz) * (22 * PART_COUNT * 7 + 7);
       const foot = 13 * 7; // right foot of the first man
-      const ball = 22 * 98;
+      const ball = 22 * PART_COUNT * 7;
       expect(Math.hypot(log.data[f + foot] - log.data[f + ball], log.data[f + foot + 2] - log.data[f + ball + 2])).toBeLessThan(0.9);
     }
     expect(good).toBeGreaterThanOrEqual(4);

@@ -1,5 +1,5 @@
 /** What the screen plays back: every body's place over time, the ball, and the events. Drawing never runs the physics. */
-import { CENTRE, PART_COUNT, PARTS } from "../physics/body";
+import { CENTRE, LEGS, PART_COUNT, PARTS } from "../physics/body";
 import { qRot, sub, type Quat, type V3 } from "../math";
 
 /** x, y, z and a rotation for each part. */
@@ -101,7 +101,7 @@ export function setStance(log: PlayLog): PlayLog {
       // Past the first instant his legs are really running.
       for (let p = 0; p < PART_COUNT; p++) {
         const q = p * PART_FLOATS;
-        if (moved && f > n / 4 && p >= 8) continue;
+        if (moved && f > n / 4 && LEGS.has(p)) continue;
         d.copyWithin(at + q, o + q, o + q + PART_FLOATS);
         d[at + q] += x;
         d[at + q + 2] += z;

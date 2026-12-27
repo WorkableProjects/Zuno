@@ -1,3 +1,4 @@
+import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -129,7 +130,7 @@ describe("playoff shows", () => {
 describe("ceremonies", () => {
   const mouth: [number, number, number] = [-13, 0, 14.2];
   it("every pose keeps the feet on the ground and the head above them", () => {
-    const out = new Float32Array(14 * 7);
+    const out = new Float32Array(PART_COUNT * 7);
     for (const pose of ["run", "stand", "clap", "cheer", "lift", "flip"] as const) for (let t = 0; t < 4; t += 0.13) {
       writePose(out, { x: 3, z: 5, yaw: 1, pose, t }, 1.05);
       expect([...out].every(Number.isFinite)).toBe(true);

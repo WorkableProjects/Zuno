@@ -15,8 +15,9 @@ export type ShapeSpec =
   | { kind: "sphere"; radius: number }
   | { kind: "hull"; points: V3[]; round: number };
 
-export type Layer = "ground" | "body" | "arm" | "ball";
-const LAYERS: Layer[] = ["ground", "body", "arm", "ball"];
+/** "inner" is the inside of a man: it moves and weighs, but touches nothing. */
+export type Layer = "ground" | "body" | "arm" | "ball" | "inner";
+const LAYERS: Layer[] = ["ground", "body", "arm", "ball", "inner"];
 
 export interface BodySpec {
   shape: ShapeSpec;

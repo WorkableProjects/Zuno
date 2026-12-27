@@ -4,6 +4,7 @@ import { lineup, snap } from "../../tests/gridironSim";
 import { DEF_CATALOG, OFF_CATALOG } from "../../src/games/gridiron/gmPlayCatalog";
 import { frameSize, PART_FLOATS, type PlayLog } from "../../src/games/gridiron/sim/log/playlog";
 import { CENTRE, P, PART_COUNT, scaleOf } from "../../src/games/gridiron/sim/physics/body";
+import { Styles } from "../../src/games/gridiron/field3d/style";
 import { loadJolt } from "../../src/games/gridiron/sim/physics/load";
 import { YARD } from "../../src/games/gridiron/sim/physics/units";
 import { buildPlan } from "../../src/games/gridiron/sim/plan/build";
@@ -19,6 +20,10 @@ export interface Row {
 }
 /** The toe of a foot that is on the ground should stay where it is. */
 function slides(log: PlayLog, from: number, to: number) {
+  // As it is drawn, not as it was simulated: that is the foot anybody sees.
+  const looks = new Styles(log, "slides", log.players.map((m) => scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 }))), data = log.data.slice(), one = frameSize(log.players.length), man = PART_COUNT * PART_FLOATS;
+  for (let f = from; f < to; f++) for (let who = 0; who < log.players.length; who++) looks.apply(data.subarray(f * one + who * man, f * one + (who + 1) * man), who, f / log.hz, log.holder[f] === who);
+  log = { ...log, data };
   const size = frameSize(log.players.length), out: number[] = [];
   for (let who = 0; who < log.players.length; who++) {
     const m = log.players[who], k = scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 });
@@ -28,7 +33,7 @@ function slides(log: PlayLog, from: number, to: number) {
       for (let f = from; f < to; f++) {
         const o = f * size + (who * PART_COUNT + foot) * PART_FLOATS, d = log.data, hip = d[f * size + who * PART_COUNT * PART_FLOATS + 1];
         // Ball of the foot, turned with it.
-        const [x, y, z, w] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]], l = 0.07 * k, h = -0.045 * k;
+        const [x, y, z, w] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]], l = 0.1 * k, h = -0.045 * k;
         const px = d[o] + 2 * (x * y - w * z) * h + 2 * (x * z + w * y) * l, py = d[o + 1] + (1 - 2 * (x * x + z * z)) * h + 2 * (y * z - w * x) * l, pz = d[o + 2] + 2 * (y * z + w * x) * h + (1 - 2 * (x * x + y * y)) * l;
         if (py < 0.025 && hip > 0.7 * CENTRE[P.pelvis][1] * k) {
           if (!start) start = [px, pz];
