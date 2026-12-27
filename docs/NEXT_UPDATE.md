@@ -442,50 +442,6 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ---
 
-## Priority 8. Every other game gets its Gridiron moment
-
-**A huge one, second to last.** Gridiron GM went from an old franchise menu to a system of its own: its own screens, look, sound and motion. Now the other ten get the same jump. Not new colors on the old layout: each interface is thought out again from the first screen to the last.
-
-**What "drastically" means**
-- Put yesterday's screenshot beside the new one, and nobody would think it is the same version.
-- Every screen is designed again: title, setup, lobby, joining, playing, scores, results, pause, settings, help, empty, waiting, error and lost connection.
-- **One big idea for each game**, and everything on the screen belongs to it. No two games share a layout, a button or a way of moving. With the name covered, you still know which game it is.
-- What was learned with Gridiron carries over: the main thing is big, one clear next step, a bar that is always in the same place, every menu works with a controller, nothing to scroll for in the middle of play.
-
-**Very, very animated** (rule 8, with nothing held back)
-- Screens turn into each other inside the game's world: a camera moves, cards are dealt, a page is torn off, a curtain falls. Never a plain cut or fade.
-- Every score, turn, choice, mistake and win has its own moment, and the big ones take the whole screen.
-- Things have weight: they are thrown, land, bounce, bend and get in each other's way.
-- The interface is alive while it waits, reacts to the pointer and the stick, and gets nervous when time runs out.
-- Each game has its own start, its own way out, its own winning show and its own set of sounds, on the same frame as the picture.
-
-| Game | The idea | A few of its moments |
-|---|---|---|
-| **Jeopardy** | A live TV studio | The board flies in tile by tile; a clue comes at you out of its square; lights drop for a Daily Double; desks that rise with the money; a final round with the hall going dark |
-| **LIAR** | An interrogation room at night | A swinging lamp, files thrown on the table, red string between suspects, a lie detector that draws your vote, the door slamming on the liar |
-| **Headbands** | A party in a living room | Cards stuck on real heads that wobble, questions as speech balloons that pile up, confetti cannons, a photo strip of the night at the end |
-| **Rock Paper Gamble** | A neon back-alley arena | Giant hands that crash together, chips that pour, items that change the ring, slow motion on the last throw |
-| **Blackjack** | A private high table | Cards with real weight sliding over felt, chips stacked by hand, a dealer with a face, the room holding its breath on a double |
-| **Draw It** | A messy artist's desk | Everything drawn by hand and still wet, tools that roll and spill, guesses pinned on as notes, the best pictures hung in a gallery |
-| **Survey Feud** | A loud Saturday-night show | Answers that flip with a bang, two families that jump and groan, a giant X that shakes the screen, a race against the clock in the last round |
-| **Tidewater** | A life on the water | Menus kept in a tackle box and a wet logbook, a map that unrolls, a reel you feel, a catch that bursts out of the water, a home that fills up with what you have done |
-| **Kithward** | A storybook lit by a lamp | Pages that light up as you open them, a journal the kith walk about in, battles where the menu is part of the stage; still pixel by pixel |
-| **UPCYCLE** | A machine you are building | The interface *is* the machine: belts carry the numbers, buttons are levers, each act bolts a new part on, a crash rattles all of it |
-
-**How it is done**
-1. **Look first.** Every screen of every game as it is, side by side, with what is slow, crowded, confusing or dull written down.
-2. **Three different directions** for each game as pictures of its two most important screens. The owner picks one before it is built.
-3. **One game at a time, one commit or more each,** finished before the next one starts. Order: Jeopardy, LIAR, Headbands, Rock Paper Gamble, Blackjack, Draw It, Survey Feud, Tidewater, Kithward, UPCYCLE.
-4. Tidewater and Kithward keep their art (`docs/tidewater/ART_STYLE.md`, `docs/kithward/ART_STYLE.md`); the way it is used is new.
-
-**What must not break**
-- The rules, the scores, online rooms, game files, the builder and every save.
-- Phones, where most people join party games: big buttons, one thumb, and the big screen and the phone feel like one game.
-- Text can be read from a sofa and by a screen reader; color is never the only sign; no more than three flashes a second.
-- Speed: 60 pictures a second on a normal laptop, fewer moving parts on a slow one, and reduced motion respected. No game loads slower than today.
-
-**Done when:** for each game, before and after pictures of every screen are beside each other on a computer and a phone; the motion audit finds nothing that stands still; a full round has been played on one screen, online and with a controller; its tests pass; and the owner has said yes to it.
-
 ## Priority 9. Road to Glory
 
 **After everything else,** because it is made of what comes before it: signing day, draft night, press conferences, the broadcast packages, the coaches, the new bodies. You are one man, from your last year of high school to the Hall of Fame.
@@ -814,8 +770,7 @@ Each part is finished and playable before the next one starts.
 7. Broadcast packages (4), Next Gen Stats and game day (5)
 8. The rest of the picture and one quality for everybody (7)
 9. Full playthroughs in both leagues, release notes
-10. The other ten games, one at a time (8)
-11. **Last:** Road to Glory (9), in the ten parts of 9.14, which needs the signing days, draft night, press conferences and packages of steps 5 to 7
+10. **Last:** Road to Glory (9), in the ten parts of 9.14, which needs the signing days, draft night, press conferences and packages of steps 5 to 7
 
 ## Biggest risks
 
