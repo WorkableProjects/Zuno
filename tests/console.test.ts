@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RETIRED } from "../src/lib/achievements";
+import { sceneCrop } from "../src/components/console/TrophyArt";
 import { CUSTOM_EMBLEMS, EMBLEMS } from "../src/components/console/trophyEmblems";
 import { cleanCustom, onCustom, receiveCustom } from "../src/lib/customTrophies";
 import { ACHIEVEMENTS } from "../src/lib/achievements";
@@ -94,10 +96,14 @@ describe("control center", () => {
 describe("Trophy pictures", () => {
   it("gives every trophy an emblem no other trophy has", () => {
     expect(ACHIEVEMENTS.filter((a) => !EMBLEMS[a.id]).map((a) => a.id)).toEqual([]);
-    expect(Object.keys(EMBLEMS).length).toBe(ACHIEVEMENTS.length);
-    expect(new Set(Object.values(EMBLEMS)).size).toBe(ACHIEVEMENTS.length);
+    const all = ACHIEVEMENTS.length + RETIRED.length;
+    expect(Object.keys(EMBLEMS).length).toBe(all);
+    expect(new Set(Object.values(EMBLEMS)).size).toBe(all);
+    // The place behind it is another one too.
+    const spots = [...ACHIEVEMENTS, ...RETIRED].map((a) => sceneCrop(a.id)).filter(Boolean).map((c) => JSON.stringify(c));
+    expect(new Set(spots).size).toBe(spots.length);
     const own = Object.values(CUSTOM_EMBLEMS);
-    expect(new Set([...own, ...Object.values(EMBLEMS)]).size).toBe(own.length + ACHIEVEMENTS.length);
+    expect(new Set([...own, ...Object.values(EMBLEMS)]).size).toBe(own.length + all);
   });
 });
 

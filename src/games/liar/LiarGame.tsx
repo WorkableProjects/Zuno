@@ -1,3 +1,5 @@
+import { liarFeats, type LiarView } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { Check, Eye, EyeOff, Pause, Play, Plus, SkipForward, Trash2, UserMinus, X } from "lucide-react";
 import type { LiarFile } from "../../game-files/schema/liar";
@@ -53,6 +55,9 @@ export function LiarGame({ file, names, options, onAgain, onExit }: Props) {
   const lastTurn = state.recap[state.recap.length - 1];
   const outcome = state.phase === "reveal" && lastTurn ? revealOutcome(lastTurn.votes, lastTurn.turn.lieIndex, lastTurn.storytellerId) : null;
   useLiarSounds(state.phase, Object.keys(state.votes).length, state.paused, st?.id ?? null, { secondsLeft: discussLeft, outcome });
+
+  const seen = useMemo<LiarView>(() => ({ phase: state.phase, round: state.round, turnIndex: state.turnIndex, rounds: state.options.rounds, storytellerId: state.phase === "reveal" ? lastTurn?.storytellerId ?? null : null, lieIndex: state.phase === "reveal" ? lastTurn?.turn.lieIndex ?? null : null, votes: state.phase === "reveal" ? lastTurn?.votes ?? null : null, scores: state.scores, scoring: state.options.scoring, endedEarly: state.endedEarly }), [state, lastTurn]);
+  useFeats("liar", seen, null, liarFeats);
 
   // The discussion clock only informs: it never moves the game on. It stops while paused.
   useEffect(() => {

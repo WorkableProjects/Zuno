@@ -36,7 +36,7 @@ import { SettingsPage } from "../components/settings/SettingsPanel";
 import { ProfilePage } from "../components/profile/ProfilePage";
 import { AdminPage } from "../components/admin/AdminPage";
 import { TrophyNotice } from "../components/console/TrophyNotice";
-import { track } from "../lib/achievements";
+import { reportEvent, track } from "../lib/achievements";
 import { startPlaying } from "../lib/playStats";
 import { askToQuit } from "../lib/systemMenu";
 import { useProfile } from "../lib/profile";
@@ -769,7 +769,7 @@ export function App() {
           if (screen.gameType === RPG_TYPE) return <RpgVisualEditor onBack={pop} onHost={hostFile(RPG_TYPE)} onAppearance={onDraftAppearance} />;
           if (screen.gameType === DRAWIT_TYPE) return <DrawItVisualEditor onBack={pop} onHost={hostFile(DRAWIT_TYPE)} onAppearance={onDraftAppearance} />;
           if (screen.gameType === FEUD_TYPE) return <FeudVisualEditor onBack={pop} onHost={hostFile(FEUD_TYPE)} onAppearance={onDraftAppearance} />;
-          return <JeopardyVisualEditor onBack={pop} onHost={hostFile(JEOPARDY_TYPE)} onAppearance={onDraftAppearance} />;
+          return <JeopardyVisualEditor onBack={pop} onHost={(text, filename) => { reportEvent("jeopardy", "jeo-built"); hostFile(JEOPARDY_TYPE)(text, filename); }} onAppearance={onDraftAppearance} />;
         })()}
       {screen.name === "ai" &&
         (screen.gameType === HEADBANDS_TYPE ? <HeadbandsAIGuide onBack={back} onHost={host} onLoaded={setLoaded} /> : <JeopardyAIGuide onBack={back} onHost={host} onLoaded={setLoaded} />)}

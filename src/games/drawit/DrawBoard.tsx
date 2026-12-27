@@ -1,3 +1,4 @@
+import { paper } from "../../lib/feats/paper";
 import { useEffect, useRef, useState } from "react";
 import { Brush, Eraser, PaintBucket, Trash2, Undo2 } from "lucide-react";
 import { CANVAS_H, CANVAS_W, MAX_POINTS, clearStrokes, newStroke, paint, paintStroke, removeStroke, setToolState, watchStrokes, watchToolState, writeStroke, type Stroke, type Tool, type ToolState } from "./canvasSync";
@@ -74,6 +75,7 @@ export function DrawBoard({ code, turnKey, canDraw, drawerName }: { code: string
   }, []);
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
+  paper.colors = new Set(strokes.filter(([, s]) => s.t !== "eraser").map(([, s]) => s.c)).size;
 
   const point = (e: React.PointerEvent): [number, number] => {
     const r = canvasRef.current!.getBoundingClientRect();

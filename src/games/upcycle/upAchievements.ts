@@ -1,9 +1,10 @@
 /**
- * UPCYCLE achievements (PLAN.md §14, §17 Phase 5): exactly 60, GLOBAL per browser, never in save files.
+ * UPCYCLE achievements: 30 trophies, and the milestones between them, GLOBAL per browser, never in save files.
  * Ids are permanent. Every test is a total, pure function of an UpSave.
  * Trophy tiers, lowest to highest: Normal, Silver, Gold, Emerald, Platinum. There is one Platinum,
  * earned by unlocking every other achievement (like a console platinum trophy).
  */
+import { TROPHY_ROWS } from "../../lib/trophyData";
 import { LEGACY_MAX_RANK, LEGACY_TOOLS } from "./upData";
 import { HYPE_CAP } from "./upEconomy";
 import { ACHIEVEMENTS_KEY } from "./upSave";
@@ -19,6 +20,8 @@ export interface AchievementDef {
   name: string;
   description: string;
   hidden?: boolean;
+  /** A step on the way: kept in the game's own list, and no trophy in Zuno. */
+  milestone?: true;
   /** One chance per save. */
   missable?: true;
   /** One of the last golds (see TIER_OF). */
@@ -148,19 +151,24 @@ const TIER_OF: Record<string, TrophyTier | "late"> = {
 };
 
 export const PLATINUM_ID = "ach_platinum";
-const regular: AchievementDef[] = drafts.map((d) => ({ ...d, ...(TIER_OF[d.id] === "late" ? { tier: "gold" as const, late: true as const } : { tier: TIER_OF[d.id] as TrophyTier | undefined ?? "bronze" }) }));
+/** Its id among Zuno's trophies (lib/achievements.ts), which the account database limits to 24 plain characters. */
+export const zunoTrophyId = (id: string) => (id === PLATINUM_ID ? "up-platinum" : `up-${id.replace(/^ach_(legacy_)?/, "").replace(/_/g, "-")}`);
+/** The ones that are trophies in Zuno, with their names there. The rest are milestones of this game. */
+const IN_ZUNO = new Map(TROPHY_ROWS.upcycle.map((r) => [r[0], r]));
+const regular: AchievementDef[] = drafts.map((d) => {
+  const row = IN_ZUNO.get(zunoTrophyId(d.id));
+  return { ...d, ...(row ? { name: row[2], description: row[3], tier: row[5] } : { milestone: true as const, tier: TIER_OF[d.id] === "late" ? ("gold" as const) : (TIER_OF[d.id] as TrophyTier | undefined) ?? "bronze" }), ...(TIER_OF[d.id] === "late" && { late: true as const }) };
+});
 const platinum: AchievementDef = {
   id: PLATINUM_ID,
   tier: "platinum",
   name: "The whole scrapyard",
-  description: "Earn every other UPCYCLE trophy.",
+  description: "Earn every other UPCYCLE trophy. Milestones do not count.",
   hidden: true,
   // Decided in checkAchievements from what is already unlocked; never from the save alone.
   test: () => false,
 };
 export const ACHIEVEMENTS: readonly AchievementDef[] = [...regular, platinum];
-/** Its id among Zuno's trophies (lib/achievements.ts), which the account database limits to 24 plain characters. */
-export const zunoTrophyId = (id: string) => (id === PLATINUM_ID ? "up-platinum" : `up-${id.replace(/^ach_(legacy_)?/, "").replace(/_/g, "-")}`);
 export const tierCount = (tier: TrophyTier) => ACHIEVEMENTS.filter((a) => a.tier === tier).length;
 
 export function loadAchievements(): Record<string, number> {
@@ -201,7 +209,7 @@ export function checkAchievements(s: UpSave, have: Record<string, number>, nowMs
   }
   const next = { ...have };
   for (const a of fresh) next[a.id] = nowMs;
-  if (next[PLATINUM_ID] === undefined && regular.every((a) => next[a.id] !== undefined)) {
+  if (next[PLATINUM_ID] === undefined && regular.every((a) => a.milestone || next[a.id] !== undefined)) {
     next[PLATINUM_ID] = nowMs;
     fresh.push(platinum);
   }

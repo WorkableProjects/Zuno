@@ -3,7 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AlertTriangle } from "lucide-react";
 import "@fontsource-variable/saira/wdth.css";
 import type { GridironFile } from "../../game-files/schema/gridiron";
-import { reportEvent } from "../../lib/achievements";
+import { reportEvent, syncTrophies } from "../../lib/achievements";
+import { gmEarned } from "./gmTrophies";
 import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
 import { finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
@@ -129,6 +130,15 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const origin = useRef<DOMRect | null>(null), opener = useRef<HTMLElement | null>(null);
   routeRef.current = route;
 
+  // Trophies follow the career: what it already had when it was opened joins quietly, and what is new since is announced.
+  const looked = useRef(false);
+  useEffect(() => {
+    const earned = gmEarned(career);
+    if (!looked.current) syncTrophies(earned);
+    else earned.forEach((id) => reportEvent("gridiron", id));
+    looked.current = true;
+  }, [tick, career]);
+
   const flash = useCallback((m?: string) => {
     if (!m) return;
     setToast(m);
@@ -250,7 +260,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       const me = userTeam(career);
       if (career.history.length > seasons) {
         const h = career.history[career.history.length - 1];
-        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); if (career.history.length === 1) reportEvent("gridiron", "rookieTitle"); }
+        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); if (career.history.length === 1 && !career.god) reportEvent("gridiron", "rookieTitle"); }
         else if (h.champion !== null) {
           const g = playoffGames(career).find((x) => x.round === "BOWL"), w = career.teams[h.champion];
           if (g?.result) scenes.push(sceneFor.crowned({ champion: w.id, year: h.year, over: loserOf(g)!, score: `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` }, `${w.city} ${w.name}`));

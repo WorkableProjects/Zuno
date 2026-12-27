@@ -1,3 +1,5 @@
+import { headbandsFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRegisterRoom } from "../../lib/room";
 import { sanitizeChatName } from "../../lib/chat";
@@ -95,6 +97,8 @@ export function HeadbandsGame({ file, start, lobbyCode, onAgain, onExit }: Props
   );
 
   useHeadbandsSounds(state);
+  // With a room open everybody has a phone, and each phone reports its own.
+  useFeats("headbands", state, lobbyCode ? me : null, (a, b, who, n) => headbandsFeats(a, b, who, n).filter((id) => id !== "guessedIdentity"));
   const solvedSeen = useRef(0);
   useEffect(() => {
     const n = solvedCount(state);

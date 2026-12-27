@@ -840,6 +840,9 @@ export function landCatch(s: TwSave, hooked: Hooked, stars: number, rng: Rng = M
   if (found >= SPECIES.length) res.feats.push(...award(s, "dexall"));
   if (c.weight >= 100) res.feats.push(...award(s, "heavy"));
   if (s.stats.perfect >= 25) res.feats.push(...award(s, "perfect"));
+  if (s.weather === "aurora") res.feats.push(...award(s, "aurora"));
+  if (ri >= 4 && s.weather === "storm") res.feats.push(...award(s, "storm"));
+  if (BIOMES.every((b) => rarestOf(b.id).some((id) => s.dex[id]))) res.feats.push(...award(s, "rarest"));
   if (ri >= 5) reportEvent("tidewater", "mythicCaught");
   if (sp.id === ARCHIVE_LEGEND_ID) res.notes.push(...onArchiveLegend(s));
   const note = rollNote(s, rng);
@@ -881,6 +884,17 @@ export function gainXp(s: TwSave, xp: number): number {
   }
   if (s.level >= MAX_LEVEL) s.xp = Math.min(s.xp, xpForLevel(MAX_LEVEL));
   return ups;
+}
+
+/** The fish of the highest rarity that a location has. */
+const rarest = new Map<string, string[]>();
+export function rarestOf(biome: string): string[] {
+  let out = rarest.get(biome);
+  if (!out) {
+    const here = SPECIES.filter((x) => x.biome === biome && x.id !== ARCHIVE_LEGEND_ID), top = Math.max(...here.map((x) => RARITIES.indexOf(x.rarity)));
+    rarest.set(biome, (out = here.filter((x) => RARITIES.indexOf(x.rarity) === top).map((x) => x.id)));
+  }
+  return out;
 }
 
 export function award(s: TwSave, id: string): string[] {

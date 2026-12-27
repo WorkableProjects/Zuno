@@ -1,7 +1,8 @@
 import { BALANCE } from "../data/balance";
 import { expToNext, gainExp, heal, type LevelUp } from "../kith/instance";
 import { speciesById } from "../data/kith";
-import { addKith, markBefriended, markSeen, newUid, timePhase, type KwSave } from "../state/save";
+import { trainerById } from "../data/trainers";
+import { addKith, markBefriended, markSeen, newUid, setFlag, timePhase, type KwSave } from "../state/save";
 import { ripen, ripenTarget } from "../kith/ripen";
 import { bondKey, type Battle } from "./battle";
 
@@ -66,7 +67,17 @@ export function applyOutcome(s: KwSave, b: Battle): Outcome {
     out.joined = addKith(s, k);
     markBefriended(s, k.species, k.lamplit);
   }
+  // What Zuno's trophies ask about a battle and the save would not tell later (kwTrophies.ts).
+  const seal = b.result === "won" && b.trainerId ? trainerById(b.trainerId)?.seal : undefined;
+  if (seal) {
+    if (b.sides[0].team.every((f) => f.k.hp > 0)) setFlag(s, "feat.untouched");
+    const first = Math.min(...[...s.party, ...s.commons.flat()].map((k) => Number(k.uid.slice(1)) || Infinity)), met = new Set(Object.values(b.met).flat());
+    if (seal === 5 && met.has(`k${first}`)) setFlag(s, "feat.loyal");
+  }
+  if (b.result === "won" && b.trainerId?.endsWith("-re")) setFlag(s, "feat.rematch");
+  if (out.ripened.length) setFlag(s, "feat.ripen");
   if (b.result === "lost") {
+    setFlag(s, "feat.lost");
     const loss = Math.floor(s.coins * BALANCE.defeatCoinLoss);
     s.coins -= loss;
     out.coins = -loss;

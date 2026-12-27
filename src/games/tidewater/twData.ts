@@ -544,6 +544,10 @@ export const FEATS: Feat[] = [
   { id: "tourney", name: "Champion", desc: "Win a tournament.", reward: 1500, tier: "silver" },
   { id: "clean", name: "Soft Hands", desc: "Land your first 10 fish by hand without snapping a line.", reward: 400, tier: "silver", missable: true },
   { id: "upstart", name: "Who Is That Kid?", desc: "Win a tournament before level 10.", reward: 1500, tier: "silver", missable: true },
+  { id: "aurora", name: "Night Lights", desc: "Catch a fish under an aurora.", reward: 400, tier: "bronze" },
+  { id: "set", name: "Matching Set", desc: "Wear all four pieces of one gear set.", reward: 1200, tier: "silver" },
+  { id: "storm", name: "Storm Chaser", desc: "Catch a Legendary fish in a storm.", reward: 4000, tier: "gold" },
+  { id: "rarest", name: "Top Shelf", desc: "Catch the rarest fish of every location.", reward: 25000, tier: "gold" },
   { id: "allbiomes", name: "Globetrotter", desc: "Fish in every location.", reward: 5000, tier: "gold" },
 ];
 

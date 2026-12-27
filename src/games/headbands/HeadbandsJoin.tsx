@@ -1,3 +1,5 @@
+import { headbandsFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useState } from "react";
 import { useJoinedGameTracking } from "../../lib/useJoinedGameTracking";
 import { useRegisterRoom } from "../../lib/room";
@@ -53,6 +55,7 @@ export function HeadbandsJoin({ code: linkCode, onExit, onOtherRoom }: Props) {
   const removed = joined && lobby && !(me in lobby.players);
   useRegisterRoom(joined && !removed ? `hb/${joined}` : null, (seatAtLoad?.name ?? name).trim() || "Player");
   useHeadbandsSounds(lobby?.game);
+  useFeats("headbands", joined ? lobby?.game : null, me, headbandsFeats);
   useJoinSound(lobby ? Object.keys(lobby.players).length : 0);
 
   useEffect(() => {

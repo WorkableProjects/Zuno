@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, getProgress, mergeProgress, onUnlock, receiveTrophies, syncTrophies, type AchievementDef, type ProgressMap } from "../src/lib/achievements";
+import { PLATINUM_ROWS, RETIRED_ROWS, TROPHY_ROWS } from "../src/lib/trophyData";
+import { rarityOf, trophyCase } from "../src/lib/trophies";
 import { listEngines } from "../src/games/registry";
 import { canEquip, findCosmetic, isAdminEmail, type Inventory } from "../src/lib/cosmetics";
 import { parseAvatar } from "../src/components/avatar/avatarData";
@@ -45,9 +47,8 @@ describe("trophies", () => {
 
 describe("game trophies", () => {
   const fire = (m: ProgressMap, gameType: string, moment: string) => applyEvent(m, { type: "gameMoment", gameType, moment }, 2000);
-  /** What a trophy listens for, read off its own step. */
-  const MOMENTS = ["touchdown", "gameWon", "comebackWin", "titleWon", "mythicCaught", "archiveLegendary", "collectionClaimed", "boardCleared", "finalPlayed", "guessedIdentity", "fooledRoom", "wonLocal", "hit21", "guessed", "sweep", "cleared", "rookieTitle"];
-  const momentOf = (a: AchievementDef) => [...MOMENTS, a.id, a.id.replace(/^tide-/, "feat:")].find((m) => a.step({ type: "gameMoment", gameType: a.gameType!, moment: m }, { count: 0 }) !== null)!;
+  /** What a trophy listens for. */
+  const momentOf = (a: AchievementDef) => TROPHY_ROWS[a.gameType!].find((r) => r[0] === a.id)![1];
   const winAll = (gameType: string, skip?: string) => {
     let m: ProgressMap = {};
     const won: string[] = [];
@@ -80,10 +81,40 @@ describe("game trophies", () => {
       if (!short[last.id]?.at) expect(short[top.id]).toEqual({ count: top.goal - 1 });
     });
   }
-  it("only the games with saves have missable trophies, and each of those has at least one", () => {
-    const games = new Set(GAME_ACHIEVEMENTS.filter((a) => a.missable).map((a) => a.gameType));
-    expect([...games].sort()).toEqual(["gridiron", "kithward", "tidewater", "upcycle"]);
+  it("gives every game 10 to 30, of every metal, with missable, hidden and very hard ones", () => {
+    for (const e of listEngines()) {
+      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
+      expect(own.length, e.title).toBeGreaterThanOrEqual(10);
+      expect(own.length, e.title).toBeLessThanOrEqual(30);
+      expect(n((a) => a.missable), `${e.title} missable`).toBeGreaterThanOrEqual(2);
+      expect(n((a) => a.missable), `${e.title} missable`).toBeLessThanOrEqual(5);
+      expect(n((a) => a.hidden), `${e.title} hidden`).toBeGreaterThanOrEqual(1);
+      expect(n((a) => a.hard), `${e.title} hard`).toBeGreaterThanOrEqual(1);
+      expect(n((a) => a.hard), `${e.title} hard`).toBeLessThanOrEqual(3);
+      expect(n((a) => a.tier === "gold") / own.length, `${e.title} gold`).toBeGreaterThan(0.2);
+      // For things worth remembering, not for counting.
+      expect(n((a) => a.goal > 1 && a.tier !== "platinum") / own.length, `${e.title} counted`).toBeLessThanOrEqual(1 / 3);
+    }
     expect(GAME_ACHIEVEMENTS.filter((a) => a.missable).every((a) => a.goal === 1)).toBe(true);
+  });
+  it("has names that fit a phone and that no other trophy has", () => {
+    const names = [...ACHIEVEMENTS.map((a) => a.label), ...RETIRED_ROWS.map((r) => r[1])];
+    for (const n of names) expect(n.length, n).toBeLessThanOrEqual(28);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
+    for (const a of ACHIEVEMENTS) expect(a.description.length, a.label).toBeLessThanOrEqual(90);
+  });
+  it("counts the hardest golds twice, and keeps what is not given any more", () => {
+    const hard = GAME_ACHIEVEMENTS.find((a) => a.hard && a.tier === "gold")!, soft = GAME_ACHIEVEMENTS.find((a) => !a.hard && a.tier === "gold")!;
+    expect([rarityOf(hard), rarityOf(soft)]).toEqual(["Ultra rare", "Very rare"]);
+    const at = (id: string) => trophyCase({ [id]: { count: 1, at: 1 } });
+    expect(at(hard.id).level + at(hard.id).toNext).toBeGreaterThan(at(soft.id).level + at(soft.id).toNext);
+    const old = trophyCase({ "up-own-1000": { count: 1, at: 1 } }, "upcycle");
+    expect([old.earned.length, old.counts.gold, old.total]).toEqual([1, 1, 30]);
+  });
+  it("leaves a platinum with whoever has it when its game gets new trophies", () => {
+    const top = PLATINUM_ROWS.liar[0], had = cleanProgress({ [top]: { count: 3, at: 5 }, "liar-first": { count: 1, at: 1 } });
+    const next = applyEvent(had, { type: "gameMoment", gameType: "liar", moment: "spottedLie" }, 9).next;
+    expect(next[top]).toMatchObject({ at: 5 });
   });
   it("each unlocks at its goal, from its own moment and game only", () => {
     for (const a of GAME_ACHIEVEMENTS.filter((x) => x.tier !== "platinum")) {

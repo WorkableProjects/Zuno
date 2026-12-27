@@ -1,3 +1,6 @@
+import { drawFeats } from "../../lib/feats/party";
+import { paper } from "../../lib/feats/paper";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useRef, useState } from "react";
 import { Check, Send, Trophy } from "lucide-react";
 import { PartyTimer, Standings } from "../party/PartyBits";
@@ -32,6 +35,7 @@ export function DrawPlay({ code, me, game, priv, send, busy, host, avatarOf }: P
   }, [game.chat.length]);
 
   useDrawItSounds(game, me);
+  useFeats("drawit", game, me, (a, b, who, n) => drawFeats(a, b, who, n, paper.colors));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

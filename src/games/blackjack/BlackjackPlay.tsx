@@ -1,3 +1,5 @@
+import { blackjackFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useState } from "react";
 import { Hand as HandIcon, Layers, Minus, Plus, Split, Square, Trophy } from "lucide-react";
 import { Avatar } from "../../components/avatar/AvatarView";
@@ -63,6 +65,7 @@ export function BlackjackPlay({ me, game, send, busy, host, avatarOf }: PlayProp
   }, [game.phase, game.minBet, max]);
 
   useBlackjackSounds(game, me);
+  useFeats("blackjack", game, me, blackjackFeats);
 
   const seats = game.players.filter((p) => !p.removed && game.hands[p.id]?.length);
   const chips = [game.minBet, game.minBet * 5, game.minBet * 10, game.minBet * 25].filter((c, i, a) => a.indexOf(c) === i);

@@ -1,3 +1,5 @@
+import { liarFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, CircleCheck, Pause, PenLine } from "lucide-react";
 import { Avatar } from "../../components/avatar/AvatarView";
@@ -38,6 +40,7 @@ export function LiarOnlinePlay({
 }: Props) {
   const outcome = game.phase === "reveal" ? revealOutcome(game.votes, game.lieIndex, game.storytellerId) : null;
   useLiarSounds(game.phase, game.voted.length, game.paused, game.storytellerId, { outcome });
+  useFeats("liar", game, me, liarFeats);
   const turnKey = `${game.round}-${game.turnIndex}`;
   const fooledNow = outcome === "fooled" && game.storytellerId === me && !!game.votes && Object.entries(game.votes).filter(([id, v]) => id !== me && v !== "abstain").length >= 2 && Object.entries(game.votes).every(([id, v]) => id === me || v !== game.lieIndex);
   useEffect(() => {

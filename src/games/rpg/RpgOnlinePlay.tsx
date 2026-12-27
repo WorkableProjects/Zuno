@@ -1,3 +1,5 @@
+import { rpgFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, Gift, Minus, Plus, Swords, Trophy } from "lucide-react";
 import { Avatar } from "../../components/avatar/AvatarView";
@@ -33,6 +35,7 @@ export function RpgOnlinePlay({ code, me, lobby, game, onMove, host, priv: hostP
   useEffect(() => (onMove ? undefined : watchRpgPrivate(code, me, setRemote)), [onMove, code, me]);
   const priv = onMove ? (hostPriv ?? EMPTY_PRIVATE) : remote;
   useRpgSounds(game, me);
+  useFeats("rpg", game, me, rpgFeats);
   const [sending, setSending] = useState(false);
   // Buttons only look busy when a move is slow, so quick moves don't flash every control.
   const busy = useDelayed(sending);

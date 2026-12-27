@@ -1,3 +1,5 @@
+import { jeopardyFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ArrowLeft, Flag, History, Pause, Play, RotateCcw, Trophy, Undo2 } from "lucide-react";
 import type { JeopardyFile } from "../../game-files/schema/jeopardy";
@@ -72,6 +74,7 @@ export function JeopardyGame({ file, teams, allowNegativeScores, timeLimitSecond
 
   const total = totalClues(file);
   const left = total - state.used.length;
+  useFeats("jeopardy", state, null, (a, b, me, n) => jeopardyFeats(a, b, me, n, total));
   const tiebreakMode = file.content.finalJeopardy.mode === "tiebreaker";
   const canFinal = finalAvailable(file, state);
   const canBreakTie = canFinal && tiebreakMode && tiedLeaders(state.teams).length > 0;
