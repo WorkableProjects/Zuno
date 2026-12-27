@@ -17,6 +17,8 @@ import type { ShowCue, ShowRound } from "../field3d/ceremonyPlan";
 import { FieldView, type FieldViewProps } from "../FieldView";
 
 export interface Look3D {
+  /** Which of the crews works this game. */
+  crew?: number;
   home: Team;
   away: Team;
   weather: Weather;
@@ -103,6 +105,7 @@ export function PlayField({ film, filmed, playing = false, look, onLost, ...flat
       onImpact={look.onImpact}
       alive={look.alive}
       scene={look.scene}
+      crew={look.crew}
       unit={look.unit}
       intro={look.intro}
       hurry={look.hurry}

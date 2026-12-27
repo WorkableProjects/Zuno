@@ -98,8 +98,6 @@ export function sidelineCast(home: StadiumTeam, away: StadiumTeam, seed: number)
     for (let k = 0; k < 2; k++) add("trainer", side, y(39 + k * 41), 4.4, { ...staff, top: "#3B4A57", legs: "#A79878", trim: "#C8562B" });
     for (let k = 0; k < 2; k++) add("ballboy", side, y(33 + k * 55), 1.9, { ...staff, top: two, legs: "#22262A", size: 0.8 });
   });
-  const stripes = { top: "#E9EBE4", legs: "#E9EBE4", head: "#15181A", trim: "#15181A" };
-  for (let k = 0; k < 4; k++) add("official", 2, y(k % 2 ? 62 : 58), 0.9, stripes, 0);
   for (let k = 0; k < 3; k++) add("chain", 2, 0, 1.4, { top: "#D9672A", legs: "#1B1E20", head: "#1B1E20" }, 0);
   // Photographers behind both end lines. For them `d` is the z across the field.
   for (let i = 0; i < 14; i++) {

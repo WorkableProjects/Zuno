@@ -7,7 +7,8 @@ import { JOY_WORDS, pickJoy, pickRage, RAGE_WORDS } from "../field3d/touchdown";
 import { CRUSHING, impactWord } from "../sim/log/impacts";
 import { ritualOf } from "../nfl/rituals";
 import { BOWL, speak } from "../gmWords";
-import { refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
+import type { Act } from "../field3d/life";
+import { armToward, refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
 import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking, headline, titleOf } from "../gmTracking";
 import { taleOf } from "../gmPersona";
 import { gameStories } from "../gmStories";
@@ -412,6 +413,13 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   const words = refereeWords({ half, ...(other ? { offset: { ...other, num: also?.num } } : {}), name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, later: pen?.later, num: by?.num, declined: !pen, down });
   const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen || !!other, dir: r.spec.dir, words: words.split(" ").length };
   return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000)) };
+}
+
+/** The referee goes to the screen, comes back out and tells everybody what it is now. `after` is the play as it counts. */
+export function reviewOf(words: string, changed: boolean, after: PlayRecord, v: View, side: 0 | 1, key: number): NewItem<OnAir> {
+  const o = after.spec.outcome, signal: Act = o.touchdown || o.defTouchdown ? "score" : o.kind === "incomplete" ? "wave" : armToward(after.spec.dir);
+  const scene: SceneCue = { key, kind: "review", changed, signal, dir: after.spec.dir, words: words.split(" ").length };
+  return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side, title: "Referee", who: changed ? "Call overturned" : v.teams[side].name, words, say: words }, Math.round(sceneLength(scene) * 1000)) };
 }
 
 /** How often it has boiled over already: nobody fights on every play. */

@@ -10,7 +10,7 @@ export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
   /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind; a coach meets the men who have just scored. */
-  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score";
+  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review";
   /** Score: what the scorers do, and then what the others do. `foe` is their coach's color. */
   joy?: Joy;
   rage?: Rage;
@@ -28,11 +28,15 @@ export interface SceneCue {
   first?: boolean;
   against?: 0 | 1;
   declined?: boolean;
+  /** Review: whether the call was changed. The signal is for what counts now. */
+  changed?: boolean;
   /** Which way the offense was going, and how many words he has to say. */
   dir?: 1 | -1;
   words?: number;
 }
 const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade" | "greet", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6, scuffle: 7.4, tirade: 6.4, greet: 5.4 };
+/** A review: he is at the screen, he runs back out, and he tells everybody. Seconds. */
+export const REVIEW = { over: 2.2, look: 4.4, back: 5.6 } as const;
 /** A greeting: seconds from one helmet to the next, and how many he gets to. */
 export const GREET = { beat: 0.85, men: 5 } as const;
 /** Seconds: words first, then hands, then everybody else arrives, then they are pulled apart. */
@@ -42,7 +46,7 @@ export const PILE = { down: 1.9, jump: 2.1, refs: 3.6, dig: 4.9, each: 0.55, men
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile">) => (c.kind === "score" ? WHOLE : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile">) => (c.kind === "score" ? WHOLE : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -51,6 +55,13 @@ export const RIDE = { cart: { come: 1.6, stop: 4.4, on: 6.6, off: 7.8 }, ambulan
 
 /** What the referee is doing. */
 export function refereeAct(c: SceneCue, t: number): Act {
+  if (c.kind === "review") {
+    if (t < REVIEW.look) return "monitor";
+    if (t < REVIEW.back) return "hips";
+    // First the words, then the signal for what counts.
+    const talk = REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 - 0.6;
+    return t < talk ? "mic" : c.signal ?? "mic";
+  }
   if (t < REFEREE_SPEAKS + 0.25) return "mic";
   if (t < REFEREE_SPEAKS + 2.3) return c.signal ?? "mic";
   const till = REFEREE_SPEAKS + 4.3;
@@ -67,8 +78,15 @@ export const armToward = (way: number): Act => (way > 0 ? "first" : "point");
 export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, aspect: number, back: 1 | -1 = 1): Shot {
   const open = aspect < 0.8 ? 1.4 : 1;
   const V = (x: number, y: number, z: number): V3 => [x, y, z];
-  if (c.kind === "flag") {
-    const u = smooth(clamp(t / 6, 0, 1));
+  if (c.kind === "review" && t < REVIEW.back) {
+    // His face in the light of the screen, from beside the hood; then over his shoulder, to see what he sees; then he turns round.
+    const over = t >= REVIEW.over && t < REVIEW.look, u = smooth(clamp((t - (over ? REVIEW.over : 0)) / 2.4, 0, 1));
+    if (over) return { eye: V(at.x + mix(0.62, 0.5, u), mix(1.92, 1.82, u), at.z + mix(1.15, 0.85, u) * open), target: V(at.x + 0.02, 1.33, at.z - 0.6), fov: 36 };
+    const w = t < REVIEW.over ? mix(1.32, 1.12, u) : 2.2;
+    return { eye: V(at.x + Math.sin(w) * 2.1 * open, 1.72, at.z - Math.cos(w) * 2.1 * open), target: V(at.x, 1.5, at.z - 0.12), fov: 36 };
+  }
+  if (c.kind === "flag" || c.kind === "review") {
+    const u = smooth(clamp((c.kind === "review" ? t - REVIEW.back : t) / 6, 0, 1));
     return { eye: V(at.x + mix(0.75, 0.3, u), 1.52, at.z + mix(3.9, 3.2, u) * open), target: V(at.x, 1.4, at.z), fov: 36 };
   }
   if (c.kind === "tirade") {

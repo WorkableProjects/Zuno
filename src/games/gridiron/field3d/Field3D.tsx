@@ -59,6 +59,8 @@ export interface Field3DProps {
   intro?: number;
   /** No huddle: they go straight to the line. */
   hurry?: boolean;
+  /** Which crew works this game. */
+  crew?: number;
   /** Somebody is hurt, or the referee is talking. */
   scene?: SceneCue | null;
   /** Holiday or championship paint. */
@@ -151,6 +153,7 @@ export function Field3D(p: Field3DProps) {
       const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors, t.nfl, t.wear]))}`;
       const keys: [string, string] = [named(o.home, !!worn[0].away), named(o.away, !!worn[1].away)];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
+      player.current.life.crewSeed = o.crew ?? 0;
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);
       props.current.onReady?.();

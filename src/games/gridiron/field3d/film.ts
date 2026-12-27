@@ -269,7 +269,7 @@ export class FilmPlayer {
   }
   /** The officials, while the play runs. */
   officials(dt: number) {
-    this.life.follow(dt, this.ball.position, this.where);
+    this.life.follow(dt, this.ball.position, this.where, this.film, this.t);
   }
   private trim() {
     for (const [k, v] of this.pool) if (!v.group.visible) {

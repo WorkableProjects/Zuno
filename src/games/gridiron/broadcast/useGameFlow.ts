@@ -53,13 +53,14 @@ import { ranting, scrum } from "../gmTempers";
 import { chatter, coachSays, partyShouts, yells } from "../gmShouts";
 import { quarterback } from "../gmFieldSfx";
 import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
-import { REFEREE_SPEAKS, RIDE, SCUFFLE } from "../field3d/scenePlan";
+import { REFEREE_SPEAKS, REVIEW, RIDE, SCUFFLE } from "../field3d/scenePlan";
 import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
 import { CUT } from "../field3d/touchdown";
-import { momentOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { crewNo } from "../sim/rules/fouls";
+import { momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -791,8 +792,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
         const s = seenRef.current;
         settle({ ...s, challenges: [g.challenges[0], g.challenges[1]], timeouts: s.periodOver ? s.timeouts : [g.timeouts[0], g.timeouts[1]] });
       }
-      const e = eventItem(rulingEvent(pr.title, pr.text, pr.side), speed);
-      put([{ ...e, ms: Math.max(e.ms, 3400 / pace) }]);
+      const e = eventItem(rulingEvent(pr.title, pr.text, pr.side), speed), shown = lastScript.current?.r;
+      // On a field that is alive he goes to the screen himself, and says it himself.
+      if (live && !settings.quick && settings.level !== "off" && speed < 4 && !sim && shown) put([reviewOf(pr.text.replace(/^.*? (loses a timeout|ruling on the field was [^.]*)\. /, ""), !!pr.rec, shown, viewRef.current, pr.side, g.plays.length * 2 + 100001)]);
+      else put([{ ...e, ms: Math.max(e.ms, 3400 / pace) }]);
       rest(900);
       return;
     }
@@ -1065,7 +1068,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const at = (ms: number, f: () => void) => ids.push(window.setTimeout(f, Math.max(0, ms)));
     if (d.kind === "moment") {
       // He walks out, switches his microphone on, and only then talks.
-      if (d.scene.kind === "flag") { const { words } = d; at(1050, micOn); const id = onNow!.id; at(REFEREE_SPEAKS * 1000, () => {
+      if (d.scene.kind === "flag" || d.scene.kind === "review") { const { words } = d, from = d.scene.kind === "review" ? REVIEW.back * 1000 : 0; at(from + 1050, micOn); const id = onNow!.id; at(from + REFEREE_SPEAKS * 1000, () => {
           // The picture stays on him until his last word, then a beat, whatever the voice of this device needs.
           let on = 0;
           const stop = () => window.clearInterval(on);
@@ -1235,6 +1238,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       onImpact,
       tracking: settings.tracking && (replaying || !!auto),
       alive: live && !replaying && !auto && !reviewing,
+      crew: crewNo(g.seed),
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
       unit,
       hurry: hurrying,

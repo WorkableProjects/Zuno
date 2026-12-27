@@ -307,6 +307,7 @@
 .sg-moment { position: absolute; left: 50%; bottom: clamp(10px, 3cqh, 26px); translate: -50% 0; width: min(760px, 92cqw); font-stretch: 84%; animation: mo-in 420ms var(--bc-out) both; }
 .mo-tag { display: inline-flex; align-items: stretch; font-size: 17px; line-height: 1; } .mo-tag strong { padding: 9px 14px; background: var(--flag, #FFD23A); color: var(--flag-text, #14110A); font-weight: 700; } .is-injury .mo-tag strong { background: #C9202E; color: #fff; } .mo-tag span { padding: 9px 14px; background: var(--tc, #1c2430); color: var(--tc-ink, #fff); font-weight: 600; }
 .sg-moment p { margin: 0; padding: 14px 20px 16px; background: rgb(10 14 21 / 0.92); color: #fff; font-size: clamp(18px, 2.4cqw, 27px); line-height: 1.22; font-weight: 600; text-wrap: balance; }
+.is-review p span { animation: mo-word 160ms linear calc(6900ms + var(--w) * 230ms) both; } .sg-moment.is-review { animation-delay: 5800ms; }
 .is-flag p span { animation: mo-word 160ms linear calc(1500ms + var(--w) * 230ms) both; } .sg-moment.is-flag { animation-delay: 900ms; }
 @keyframes mo-in { from { transform: translateY(40px); opacity: 0; } } @keyframes mo-word { from { opacity: 0.18; } }
 .sg[data-reduced] .sg-moment, .sg[data-reduced] .sg-moment p span { animation: none; }

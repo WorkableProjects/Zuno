@@ -13,13 +13,15 @@ import { GREET } from "./scenePlan";
 export type Act =
   | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
   | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown" | "flex"
+  // The officials: arms up, the clock stopped, the ball dead, a flag on its way, a whistle, a foot on the spot, and the replay screen.
+  | "score" | "clock" | "dead" | "toss" | "whistle" | "mark" | "monitor" | "safety"
   | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap"
   // After a touchdown.
   | "dance" | "spike" | "sky" | "leap" | "hop" | "bear" | "perch" | "comfort" | "slump" | "pound" | "scuff" | "blame" | "sulk";
 /** Men who do these are close enough to touch, and are not kept apart. */
 const CLOSE = new Set<Act>(["tend", "lie", "lean", "restrain", "bear", "perch", "comfort", "pound", "sulk", "sky", "leap", "hop"]);
-export type Crew = "ref" | "umpire" | "judge" | "medic" | "coach";
-export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
+export type Crew = "ref" | "umpire" | "down" | "line" | "field" | "side" | "back" | "medic" | "coach";
+export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number; /** He keeps his eyes on what is happening and backs up as long as he can. */ watch?: boolean }
 
 const PI = Math.PI;
 const Y: V3 = [0, 1, 0];
@@ -48,6 +50,8 @@ export function gait(phase: number, speed: number, style: number): Quat[] {
   return turns;
 }
 
+/** An arm raised by `up` from level, with the forearm folded in over his head. */
+const over = (s: 1 | -1, up: number, fold: number, swing = -0.12): [Quat, Quat] => [qMul(qAxis([1, 0, 0], swing), qAxis([0, 0, 1], s * up)), qAxis([0, 0, 1], s * fold)];
 /** Everything he does on the spot. `seed` makes each man's version his own. */
 export function acting(act: Act, t: number, seed: number): Quat[] {
   if (act === "clap" || act === "cheer") return poseTurns({ pose: act, t }).turns;
@@ -181,6 +185,51 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       set(arm(1, 1.3, 0.02, 0.25), arm(-1, 1.3, -1.0 + u * 0.3, 2.16));
       break;
     }
+    case "score":
+      // Both arms straight up, and held.
+      set(arm(1, -1.42, -0.06, 0.06), arm(-1, -1.42, -0.06, 0.06));
+      turns[P.head] = q3(-0.06);
+      break;
+    case "clock": {
+      // Crossed over his head and apart again: the clock stops.
+      const u = 0.5 + 0.5 * Math.sin(t * 7.5);
+      set(over(1, mix(0.8, 1.05, u), mix(0.7, 1.75, u), -0.1), over(-1, mix(0.8, 1.05, u), mix(0.7, 1.75, u), -0.24));
+      break;
+    }
+    case "safety":
+      // Palms together over his head.
+      set(over(1, 0.95, 1.36), over(-1, 0.95, 1.36));
+      break;
+    case "dead":
+      // One arm up: it ends here.
+      set(null, arm(-1, -1.4, -0.08, 0.08));
+      break;
+    case "whistle":
+      // The whistle goes to his mouth, and the other arm goes up.
+      set(arm(1, 1.0, -0.72, 2.3), arm(-1, -1.35, -0.1, 0.12));
+      turns[P.chest] = q3(-0.04 + breath * 2);
+      break;
+    case "toss": {
+      // Out of the back pocket and high into the air.
+      const u = smooth(clamp(t / 0.34, 0, 1)), v = smooth(clamp((t - 0.7) / 0.5, 0, 1));
+      turns[P.chest] = q3(0.02 - 0.12 * u * (1 - v), mix(-0.3, 0.35, u) * (1 - v));
+      set(null, arm(-1, mix(1.35, mix(-0.75, 1.2, v), u), mix(0.7, mix(-0.75, 0, v), u), mix(0.9, mix(0.15, 0.3, v), u)));
+      break;
+    }
+    case "mark":
+      // A foot where the ball was, one arm straight up, eyes on the spot.
+      legs(0.05, 0.08, 0.1);
+      turns[P.thighL] = q3(-0.42); turns[P.shinL] = q3(0.18); turns[P.footL] = q3(0.24);
+      turns[P.head] = q3(0.42);
+      set(null, arm(-1, -1.35, -0.1, 0.1));
+      break;
+    case "monitor":
+      // Bent to the screen with a hand on each side of the headset.
+      turns[P.pelvis] = q3(0.2);
+      turns[P.chest] = q3(0.16 + breath, Math.sin(t * 0.6) * 0.05);
+      turns[P.head] = q3(-0.08 + Math.sin(t * 1.1) * 0.05, Math.sin(t * 0.8) * 0.12);
+      set(arm(1, 0.35, -0.95, 2.25), arm(-1, 1.12, -0.6, 1.0));
+      break;
     case "fold":
       set(arm(1, 1.3, 0.12, 2.2), arm(-1, 1.3, -0.02, 2.2));
       break;
@@ -407,6 +456,8 @@ export class Body {
   private phase: number;
   clock = 0;
   lift = 0;
+  /** 1 when he goes the way he is facing, -1 when he is backing up. */
+  private way = 1;
 
   constructor(readonly key: string, readonly side: 0 | 1, readonly k: number, readonly crew?: Crew) {
     let h = 7;
@@ -477,8 +528,10 @@ export class Body {
       const heading = atan2(dz, dx);
       const off = Math.abs(turn(this.yaw, heading));
       // A step or two sideways or back is taken facing the same way.
-      const near = far < 1.3 && this.speed < 1.6;
-      this.speed += clamp((near ? Math.min(want, 1.5) : off > 1.2 ? Math.min(want, 1.4) : want) - this.speed, -9 * dt, 5.5 * dt);
+      // An official keeps the play in front of him: he backs up or slides along with it until it is too quick for that.
+      const watch = !!g.watch && want < 5.2, near = watch || (far < 1.3 && this.speed < 1.6);
+      this.way = near ? Math.cos(turn(this.yaw, heading)) : 1;
+      this.speed += clamp((watch ? Math.min(want, 4.6) : near ? Math.min(want, 1.5) : off > 1.2 ? Math.min(want, 1.4) : want) - this.speed, -9 * dt, 5.5 * dt);
       this.yaw += clamp(turn(this.yaw, near ? g.yaw : heading), -6.5 * dt, 6.5 * dt);
       const step = Math.min(far, this.speed * dt);
       this.x += (dx / l) * step;
@@ -496,7 +549,7 @@ export class Body {
         this.z += (oz / d) * (0.62 - d) * Math.min(1, dt * 5);
       }
     }
-    this.phase += this.speed * dt * mix(2.5, 1.62, smooth(clamp(this.speed / 6, 0, 1)));
+    this.phase += (this.way < -0.3 ? -1 : 1) * this.speed * dt * mix(2.5, 1.62, smooth(clamp(this.speed / 6, 0, 1)));
     if (!this.wait || this.goal.act === "lie") {
       const to = this.rise ? acting("knees", this.clock, this.seed) : this.speed > 0.22 ? gait(this.phase, this.speed, this.seed) : acting(g.act, this.clock, this.seed);
       const u = 1 - 1 / (1 + dt * (this.rise ? 3.2 : this.speed > 0.22 ? 13 : 6));
@@ -574,11 +627,4 @@ export function waitAt(s: Spot, index: number, seed: number): Goal {
 /** Off the field, to his own bench. */
 export function benchAt(side: 0 | 1, x: number, seed: number): Goal {
   return { x: clamp(mix(x, FIELD.midX, 0.35) + (seed - 0.5) * 12, 34 * YARD, 86 * YARD), z: side === 0 ? -2.6 - seed * 1.5 : FIELD.wide + 2.6 + seed * 1.5, yaw: side === 0 ? PI / 2 : -PI / 2, act: "stand", pace: 5.4 };
-}
-export const CREW: Crew[] = ["ref", "umpire", "judge"];
-/** Where the officials stand for a snap. */
-export function officialAt(s: Spot, crew: Crew): Goal {
-  if (crew === "ref") return { x: s.x - s.dir * 13.5, z: s.z + 6.5, yaw: s.dir > 0 ? 0 : PI, act: "stand", pace: 5 };
-  if (crew === "umpire") return { x: s.x - s.dir * 13, z: s.z - 7.5, yaw: s.dir > 0 ? 0 : PI, act: "stand", pace: 5 };
-  return { x: s.x + s.dir * 21, z: s.z + 3, yaw: s.dir > 0 ? PI : 0, act: "stand", pace: 5.6 };
 }

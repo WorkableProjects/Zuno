@@ -1,7 +1,8 @@
 /** Between the plays: men get up, huddle, line up exactly where the next film starts, and nobody sinks or flies. */
 import { describe, expect, it } from "vitest";
 import { OFF_CATALOG, DEF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
-import { acting, benchAt, Body, gait, huddleAt, officialAt, waitAt, type Act } from "../src/games/gridiron/field3d/life";
+import { acting, benchAt, Body, gait, huddleAt, waitAt, type Act } from "../src/games/gridiron/field3d/life";
+import { postAt } from "../src/games/gridiron/field3d/referees";
 import { refereeWords, rideFor, sceneLength, sceneShot, signalFor } from "../src/games/gridiron/field3d/scenePlan";
 import { planOf } from "../src/games/gridiron/plays/pickList";
 import { frameSize } from "../src/games/gridiron/sim/log/playlog";
@@ -57,7 +58,7 @@ describe("life between plays", () => {
     }
     for (const v of [0.5, 2, 5, 9]) expect(gait(2, v, 0.5).flat().every(Number.isFinite)).toBe(true);
     expect(benchAt(0, 50, 0.5).z).toBeLessThan(0);
-    expect(officialAt({ x: 50, z: 24, dir: -1 }, "ref").x).toBeGreaterThan(50);
+    expect(postAt({ x: 50, z: 24, dir: -1 }, "ref").x).toBeGreaterThan(50);
   });
   it("says a flag the way a referee does", () => {
     expect(refereeWords({ name: "Offensive holding", on: "off", yards: -10, num: 72, down: 2 })).toBe("Holding, offense, number 72. Ten-yard penalty. Repeat second down.");
