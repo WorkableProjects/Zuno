@@ -26,6 +26,78 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 ---
 
+## Priority Z. Zuno itself: music and the startup
+
+Small next to the football, and seen by everybody on every visit. **Do it first**, in two commits.
+
+### Z1. Zuno Music: loop options
+
+Today (`src/lib/audio.ts`, `src/components/console/RadioPlayer.tsx`): when a song ends, the next one from the shuffle plays. The 13+ songs only play when somebody picks one. Nothing can repeat.
+
+- **One loop button** beside the other keys, with three states: **Off** (as it is now), **Loop** (the whole list, over and over), **Song** (this one, over and over). The icon, the label and a small turn of the arrows change with it.
+- **A PG / 13+ switch** that shows while Loop is on:
+  - **PG:** the 13 songs for everybody. This is the default, always.
+  - **13+:** the 8 songs marked 13+.
+- The first time 13+ is turned on it says what it is in one line ("Crude humor. Plays out loud.") and asks once. It never turns itself on, and switching to PG skips a 13+ song that is playing.
+- Song repeats whatever was picked, 13+ or not. Next and Previous still move on, and the new song is the one that repeats.
+- A loop goes through every song before any plays twice, and the last one is never the first of the next round. Repeats have no gap and no click.
+- Remembered on this device. The same in the Media page, the control center and the small keys on the home card. A game's own music still takes over and gives back.
+- Reached by mouse, touch, keyboard and controller, and read out ("Loop: song").
+
+**Done when:** tests cover all three states, both lists, a song that fails to load, a list of one, and that no 13+ song can start by itself with PG on.
+
+### Z2. The startup, much bigger, with sound
+
+**What the best ones have in common** (sources at the end of this section):
+
+| Lesson | From | What Zuno does with it |
+|---|---|---|
+| Picture and sound are one thing: every movement has its note | GameCube, one note for each turn of the cube | Every hit below has a named sound on the same frame |
+| Low notes you nearly feel, then a shimmer as the logo lands | The first PlayStation | A deep hit at the lock, glass above it |
+| Tension, then release, in about three seconds, with a short tag that works alone | Netflix, Xbox 360 | The last two seconds are the **Zuno tag**, used again elsewhere |
+| Real, physical sounds under the electronic ones | Netflix: a ring knocked on wood | A knock, a metal ring, a breath, recorded or modeled |
+| A secret worth finding | GameCube: other tunes with buttons held | Hold a button for another version |
+| The same sound at the same moment, every time | Netflix | One melody, never shuffled |
+
+Learn from them and copy none of them: the melody, sounds and shapes are Zuno's own.
+
+**Why it is often silent now:** a browser plays no sound until somebody has clicked or pressed something. A `boot` sound exists in `src/lib/sfx.ts`, but on a normal visit nothing has been pressed yet, so it is skipped.
+- **Fix:** a first screen with the mark breathing in the dark and "Press any button". That press unlocks the sound and *is* the first beat of the startup. On a first visit the device question does the same job.
+- Nobody there for 8 seconds: it plays silently, so it can never get stuck.
+
+**The show, about 6 seconds.** Times are from the press.
+
+| Time | Picture | Sound |
+|---|---|---|
+| 0.0 | The press sends a ring of light across black; everything is pulled in to one point | A knock on wood, then air sucked backwards |
+| 0.3 | We fall through a tunnel made of Zuno: shards of every game fly past (a football, a wave, playing cards, a pencil line, a creature's eye, coins), each lit in its own color | A rising tone, and one short note for each game as it passes |
+| 1.8 | The shards turn as one and race into two storms, orange and violet | Drums that speed up, left and right |
+| 2.5 | **Everything stops.** Half a second of near black, two halves of the mark hanging apart | Silence, one heartbeat |
+| 3.0 | **The lock.** The halves slam together; the shock bends the picture, light bursts through the cut of the Z, sparks bounce off the edges of the screen | A deep hit, metal, and the full chord |
+| 3.4 | The camera swings around the solid, shining mark; the name is cut out of light letter by letter | Four notes, one for each letter: the Zuno melody |
+| 4.6 | The light opens out and becomes the real background; the mark flies to its corner and the profiles land one by one | The chord opens up, a soft note for each profile |
+| 6.0 | Ready | It fades into the home theme, in the same key |
+
+**Versions**
+- **Full** once a day. **Short** (2 seconds: lock, name, tag) on other visits that day and when switching player. A setting: Full, Short, Off.
+- Any press after the first half second skips to the profiles, and the sound ends cleanly instead of being cut.
+- **Colors and extras:** each of the six themes has its own light. Birthdays, holidays and a new platinum change the shards. Two or three secrets for buttons held at the start.
+- **The Zuno tag** returns for a platinum trophy and when a room fills up.
+
+**How it is built**
+- Drawn with WebGL in one canvas, on one clock that the sound also follows. Bloom, bent light and trails, chosen by timing one small picture first.
+- No graphics card, or a slow one: the same beats with plain shapes. With reduced motion: the mark fades in with a soft version of the tag, and no flashes.
+- **Flashes:** never more than three in a second, and none that fill the screen with red.
+- **Never animate a CSS `filter` on something that moves** (see Priority 7).
+- Sounds are made in `sfx.ts` like the others, plus at most 150 KB of recorded ones that Zuno may use. They follow the sound switch and the volume, and are balanced against the home theme.
+- It never makes anybody wait: Zuno loads behind it.
+
+**Done when:** each hit and its sound are within one frame of each other in a recording; it has been watched and *heard* on a computer and a phone; 25 openings in a row in Safari's engine all reach the profiles; 60 pictures a second on a normal laptop; and three quite different versions of the melody were tried before one was kept.
+
+**Sources:** [GameCube startup analysis](https://medium.com/@vehemently/the-gamecube-startup-a-critical-analysis-2bec019a7519), [console startup sounds ranked](https://www.digitaltrends.com/gaming/video-game-console-startup-sounds-ranked/), [how the Netflix sound was made](https://www.20k.org/episodes/netflix), [the Netflix sound's layers](https://www.molecularsound.com/blog/netflix-tudum-sonic-logo), [the Xbox startup sound](https://www.20k.org/episodes/xboxstartupsound), [when browsers allow sound](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay).
+
+---
+
 ## Priority 1. Player models and the physics engine
 
 The biggest job. Do it in this order: the picture depends on the skeleton, and the football depends on both.
@@ -386,6 +458,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ## Order of commits
 
+0. Zuno Music loops (Z1), then the startup (Z2)
 1. Baseline numbers and the versioned play log
 2. Skeleton and engine (1A, 1B)
 3. Model layers and movement (1C, 1D), with normal maps, roughness, skin and rim light from Priority 7, because they belong to the same materials
