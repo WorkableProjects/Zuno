@@ -95,6 +95,12 @@ if (q.has("wardrobe")) {
   // Stadiums: __arena(team index, view, time, design).
   const { FieldStage } = await import("../../field3d/stage");
   const { FIELD } = await import("../../field3d/look");
+  // ?arena&school=hs|college: team n is the school with n + 1 stars.
+  if (q.get("school")) {
+    const { makeWorld } = await import("../../rtg/world"), { COLLEGES, rollSchool, seedOf } = await import("../../rtg/schools"), { rngFor } = await import("../../gmRandom");
+    const hs = q.get("school") === "hs", r = rngFor(Number(q.get("seed") ?? 4), "dev"), list = Array.from({ length: 32 }, (_, i) => { const stars = (i % 5) + 1; return { stars, s: hs ? rollSchool(r, stars) : COLLEGES.filter((x) => x.stars === stars)[Math.floor(i / 5) + Number(q.get("seed") ?? 0)] ?? COLLEGES[i] }; });
+    career.teams = makeWorld({ seed: 5, year: 2027, coach: "Dev", ages: hs ? [16, 18] : [18, 22], rules: {}, schedule: [], places: list.map((x) => ({ seed: seedOf(x.s), level: 60, stars: x.stars })) }).teams;
+  }
   const el = document.createElement("canvas");
   el.style.cssText = "display:block;width:100vw;height:100vh";
   document.body.replaceChildren(el);

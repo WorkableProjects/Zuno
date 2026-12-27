@@ -12,7 +12,7 @@ import { chartWord, range, recruitStars, WANTS } from "../recruit";
 import { COLLEGES, collegeName, schemeOf } from "../schools";
 import { recordOf } from "../world";
 import { Abilities } from "./Extras";
-import { Drill, Leaf, Meter, Press, useRoad } from "./bits";
+import { Drill, Leaf, Meter, Press, SchoolCrest, useRoad } from "./bits";
 
 const stars = (n: number) => <span className="rd-stars" role="img" aria-label={`${n} stars`}>{"★".repeat(Math.floor(n))}{n % 1 >= 0.5 ? "½" : ""}<i>{"★".repeat(5 - Math.ceil(n))}</i></span>;
 
@@ -176,7 +176,7 @@ export function OfferList({ onSign }: { onSign?: (school: number) => void }) {
   return (
     <ul className="rd-offers">{l.offers.map((o) => { const s = COLLEGES[o.school]; return (
       <li key={o.school} style={{ "--a": s.colors[0], "--b": s.colors[1] } as React.CSSProperties} data-open={open === o.school || undefined}>
-        <button type="button" aria-expanded={open === o.school} onClick={() => setOpen(open === o.school ? null : o.school)}><span className="rd-crest" aria-hidden="true">{s.abbr}</span><span><b>{collegeName(s)}</b><small>{stars(s.stars)} {s.conf}, {s.region}</small></span><em>{chartWord(o)}</em></button>
+        <button type="button" aria-expanded={open === o.school} onClick={() => setOpen(open === o.school ? null : o.school)}><SchoolCrest school={s} size={44} /><span><b>{collegeName(s)}</b><small>{stars(s.stars)} {s.conf}, {s.region}</small></span><em>{chartWord(o)}</em></button>
         {open === o.school && <div><p>They run a {schemeOf(o.school)} offense, and it fits you {o.fit >= 75 ? "well" : o.fit >= 55 ? "well enough" : "badly"} ({o.fit}). {o.miles} miles from home. {o.pros} of theirs play for money now. The share is {o.pays ? `${dollars(o.pays)} a week` : "nothing"}.</p>{o.promise && <blockquote>{o.promise.text}.<small>{o.promise.by}. The game writes it down</small></blockquote>}{onSign && <Press big onClick={() => onSign(o.school)}>Put on the hat</Press>}</div>}
       </li>); })}</ul>
   );

@@ -1,5 +1,8 @@
 /** Small parts every page of a life shares. What they look like comes from the era they are in. */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { TeamLogo } from "../../screens/ui";
+import { schoolMark } from "../marks";
+import type { Team } from "../../gmTypes";
 import { X } from "lucide-react";
 import { reducedMotion } from "../../shell/motion";
 import type { Life } from "../life";
@@ -80,4 +83,10 @@ export function Drill({ name, cue, onDone, reps = 3 }: { name: string; cue: stri
       <div className="rd-row"><Press big autoFocus onClick={stop}>Now</Press><Press quiet onClick={() => onDone(1)}>Let it run</Press></div>
     </div>
   );
+}
+
+/** A school's crest, drawn from its mascot; a pro club brings its own. */
+export function SchoolCrest({ school, size = 40 }: { school: { name: string; mascot: string; colors: [string, string] }; size?: number }) {
+  const team = useMemo(() => ({ name: school.mascot, colors: school.colors, level: "college", logo: { shape: "shield", glyph: school.name[0], design: schoolMark(school, "college") } }) as unknown as Team, [school]);
+  return <span className="rd-mark" aria-hidden="true"><TeamLogo team={team} size={size} /></span>;
 }

@@ -11,7 +11,8 @@ import { dollars } from "../money";
 import { range } from "../recruit";
 import { COLLEGES, collegeName, schemeOf } from "../schools";
 import { SITUATIONS, type Situation } from "../impact";
-import { Drill, Leaf, Press, useRoad } from "./bits";
+import { TeamLogo } from "../../screens/ui";
+import { Drill, Leaf, Press, SchoolCrest, useRoad } from "./bits";
 import { Book, OfferList } from "./Pages";
 
 const Theatre = lazy(() => import("../../field3d/Theatre"));
@@ -68,7 +69,7 @@ export function Transfer() {
   return (
     <Leaf title="Stay or go" wide>
       <p className="rd-lead">{b.team}, {b.record.join("-")}. {b.note}. {b.games ? `Your grade for the year is ${b.grade}.` : "You did not play."} The boards say {range(l).text}.{broke ? " A promise was broken, and everybody would understand." : ""}</p>
-      <ul className="rd-offers">{l.offers.map((o) => { const s = COLLEGES[o.school]; return <li key={o.school} data-open style={{ "--a": s.colors[0], "--b": s.colors[1] } as React.CSSProperties}><div className="rd-side"><span className="rd-crest" aria-hidden="true">{s.abbr}</span><span><b>{collegeName(s)}</b><small>{o.chart === 1 ? "The job is yours" : "You compete for it"}. {schemeOf(o.school)}. {o.pays ? `${dollars(o.pays)} a week` : "No share"}</small></span><Press onClick={() => { secondYear(l, o.school); touch(`${s.name} it is.`); }}>Go there</Press></div></li>; })}</ul>
+      <ul className="rd-offers">{l.offers.map((o) => { const s = COLLEGES[o.school]; return <li key={o.school} data-open style={{ "--a": s.colors[0], "--b": s.colors[1] } as React.CSSProperties}><div className="rd-side"><SchoolCrest school={s} size={44} /><span><b>{collegeName(s)}</b><small>{o.chart === 1 ? "The job is yours" : "You compete for it"}. {schemeOf(o.school)}. {o.pays ? `${dollars(o.pays)} a week` : "No share"}</small></span><Press onClick={() => { secondYear(l, o.school); touch(`${s.name} it is.`); }}>Go there</Press></div></li>; })}</ul>
       <div className="rd-row is-end"><Press big autoFocus onClick={() => { secondYear(l, null); touch("Unfinished business."); }}>Stay</Press></div>
     </Leaf>
   );
@@ -143,7 +144,7 @@ export function YearEnd() {
         <h2 className="rd-h">Your contract is up</h2>
         <ul className="rd-offers">
           <li data-open><div className="rd-side"><span><b>Stay with {myTeam(l).city}</b><small>{dollars(mine * 1e6)} a year, {m.years} years{said ? `. ${said}` : ""}</small></span><Press disabled={ask > 0} onClick={() => { const ok = l.trust > 45 && l.regard + l.trust > 70; setAsk(1); setSaid(ok ? "They came up a little" : "They laughed, kindly"); if (!ok) setAsk(0.0001); }}>Ask for more</Press><Press big onClick={() => next({ club: l.world!.userTeam, pay: ask === 1 ? mine : m.ask, years: m.years })}>Sign</Press></div></li>
-          {m.from.map((o) => { const t = l.world!.teams[o.club]; return <li key={o.club} data-open style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}><div className="rd-side"><span className="rd-crest" aria-hidden="true">{t.abbr}</span><span><b>{teamWord(t)}</b><small>{dollars(o.pay * 1e6)} a year, {o.years} years. {"★".repeat(Math.round(o.stars))} program. You start</small></span><Press onClick={() => next(o)}>Go there</Press></div></li>; })}
+          {m.from.map((o) => { const t = l.world!.teams[o.club]; return <li key={o.club} data-open style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}><div className="rd-side"><span className="rd-mark" aria-hidden="true"><TeamLogo team={t} size={44} /></span><span><b>{teamWord(t)}</b><small>{dollars(o.pay * 1e6)} a year, {o.years} years. {"★".repeat(Math.round(o.stars))} program. You start</small></span><Press onClick={() => next(o)}>Go there</Press></div></li>; })}
         </ul></> : <p>{l.years - 1} {l.years - 1 === 1 ? "year" : "years"} left at {dollars(l.salary * 1e6)}.</p>}
       <p className="rd-lead">If you stopped today the Hall of Fame would give you {h.share}%. It takes 80.</p>
       {!busy && <div className="rd-row is-end"><Press quiet onClick={() => { retire(l); touch(); }}>Stop here</Press>{!m && <Press big autoFocus onClick={() => next(null)}>Another year</Press>}</div>}
