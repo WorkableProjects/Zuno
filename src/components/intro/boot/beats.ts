@@ -78,18 +78,18 @@ export function sceneAt(t: number, l: Look): Frame {
     const k = t - BEAT.tunnel, far = 5 * k + 5.4 * k * k, on = part(t, BEAT.tunnel - 0.05, BEAT.tunnel + 0.2), gone = part(t, BEAT.storm - 0.15, BEAT.storm + 0.25);
     for (let i = 0; i < 16; i++) {
       const z = ((i * 1.7 - far) % 27.2 + 27.2) % 27.2 + 0.2;
-      put("ring", 0, 0, z, 3.6, i % 2 ? l.a : l.b, on * (1 - gone) * 0.34 * clamp(z / 1.4) * clamp((26 - z) / 12));
+      put("ring", 0, 0, z, 3.6, i % 2 ? l.a : l.b, on * (1 - gone) * 0.13 * clamp((z - 0.5) / 2) * clamp((26 - z) / 12));
     }
-    const n = l.few ? 44 : 130, rush = part(t, BEAT.storm - 0.12, BEAT.stop);
+    const n = l.few ? 40 : 84, rush = part(t, BEAT.storm - 0.12, BEAT.stop);
     for (let i = 0; i < n; i++) {
       const g = GAMES[i % GAMES.length], a0 = hash(i + 1) * TAU, r0 = 0.55 + hash(i + 70) * 1.7, z0 = ((hash(i + 140) * 26 - far) % 26 + 26) % 26 + 0.25;
       const special = l.special && i % 3 === 0;
-      const left = i % 2 === 0, side = left ? -1 : 1, near = clamp(z0 / 0.9) * clamp((24 - z0) / 9);
+      const left = i % 2 === 0, side = left ? -1 : 1, near = clamp(z0 / 0.9) * clamp((13 - z0) / 6);
       // Storming: each half of them winds up on its own side and closes in on where its half of the mark will be.
       const w = soft(part(t, BEAT.storm - 0.1, BEAT.storm + 0.3)), spin = a0 + side * (4 * rush + 13 * rush * rush), sr = mix(0.34 + hash(i + 7) * 0.75, 0.05 + hash(i + 7) * 0.2, inn(rush));
       const sx = side * mix(A * 0.52, 0.5, soft(rush)) + Math.cos(spin) * sr, sy = -side * mix(0, 0.12, rush) + Math.sin(spin) * sr * 0.8;
       const x = mix(Math.cos(a0) * r0 / z0, sx, w), y = mix(Math.sin(a0) * r0 / z0, sy, w), size = mix(0.34 / z0, 0.13 * (1 - rush * 0.6), w);
-      put(special ? "extra" : g[0], x, y, 1, Math.min(1.1, size), blend(special ? WHITE : g[1], left ? l.a : l.b, w * 0.85), on * mix(near, 0.9, w) * (1 - part(t, BEAT.stop - 0.05, BEAT.stop)), { turn: a0 + t * (hash(i + 5) - 0.5) * 4 + spin * w, lean: Math.sin(t * 3 + i) * 0.7 * (1 - w) });
+      put(special ? "extra" : g[0], x, y, 1, Math.min(1.1, size), blend(special ? WHITE : g[1], left ? l.a : l.b, w * 0.85), on * mix(near * 0.6, 0.9, w) * (1 - part(t, BEAT.stop - 0.05, BEAT.stop)), { turn: a0 + t * (hash(i + 5) - 0.5) * 4 + spin * w, lean: Math.sin(t * 3 + i) * 0.7 * (1 - w) });
       if (w > 0.3) put("streak", x, y, 1, size * 2.4, left ? l.a : l.b, w * 0.4 * (1 - part(t, BEAT.stop - 0.05, BEAT.stop)), { turn: spin + Math.PI / 2, h: size * 0.25 });
     }
     // One of every game, close by, on its note.
@@ -109,9 +109,9 @@ export function sceneAt(t: number, l: Look): Frame {
     const beat = Math.exp(-(((t - BEAT.heart) / 0.07) ** 2)) + 0.7 * Math.exp(-(((t - BEAT.heart - 0.17) / 0.07) ** 2));
     const hit = lt >= 0 ? Math.exp(-lt * 7) : 0;
     // The camera goes round it while the name is cut.
-    const round = part(t, BEAT.lock + 0.12, BEAT.open + 0.1), yaw = lt > 0 ? 1.05 * Math.sin(round * Math.PI * 2) * (1 - round * 0.35) : 0;
+    const round = part(t, BEAT.lock + 0.12, BEAT.open + 0.1), yaw = lt > 0 ? 1.1 * Math.sin(round * Math.PI) ** 1.4 : 0;
     const word = soft(part(t, BEAT.letters[0] - 0.2, BEAT.letters[1] + 0.1)), fit = Math.min(1, A / 1.5);
-    const big = 0.86 * fit, wide = big * 1.98, midX = -word * (wide * 0.5 + 0.06 * fit);
+    const big = 0.8 * fit, wide = big * 1.98, midX = -word * (wide * 0.5 + 0.06 * fit);
     const H = l.home, mx = H ? mix(midX, H.mark[0], fly) : midX, my = H ? mix(0, H.mark[1], fly) : 0, size = (H ? mix(big, H.mark[2], fly) : big) * (1 + beat * 0.05 + hit * 0.16);
     const lit = lt >= 0 ? 1 : 0.2 + beat * 0.3, solid = lt >= 0 ? 1 - fly : 0, slices = l.few ? 5 : 11;
     if (lt >= 0) {
@@ -125,7 +125,7 @@ export function sceneAt(t: number, l: Look): Frame {
       const depth = (0.5 - s / (slices - 1)) * 0.17 * size * solid, front = s === slices - 1, shade = front ? 1 : 0.22 + 0.3 * (s / slices);
       if (!front && solid < 0.02) continue;
       // The glint that goes over the front as it turns.
-      const glint = front ? Math.exp(-(((yaw - 0.35) / 0.3) ** 2)) * 0.55 * solid + hit * 0.7 : 0;
+      const glint = front ? Math.exp(-(((yaw - 0.35) / 0.3) ** 2)) * 0.2 * solid + hit * 0.7 : 0;
       for (const [shape, color, sign] of [["markA", l.a, -1], ["markB", l.b, 1]] as const) put(shape, mx + sign * apart * 0.95 * big, my - sign * apart * 0.36 * big, 1, size, blend([color[0] * shade * lit, color[1] * shade * lit, color[2] * shade * lit], WHITE, glint), came, { lean: yaw, back: depth, light: false });
     }
     // The name, cut out of light letter by letter.
@@ -144,7 +144,7 @@ export function sceneAt(t: number, l: Look): Frame {
       const n = l.few ? 26 : 96;
       for (let i = 0; i < n; i++) {
         const a = hash(i + 11) * TAU, v = 0.5 + hash(i + 31) * 3.2, go = v * (1 - Math.exp(-lt * 2.1)), a2 = Math.atan2(fold(Math.sin(a) * go + 0.01, 1) - fold(Math.sin(a) * go, 1), fold(Math.cos(a) * go + 0.01, A) - fold(Math.cos(a) * go, A));
-        put("streak", fold(Math.cos(a) * go, A), fold(Math.sin(a) * go, 1), 1, 0.02 + v * 0.035 * Math.exp(-lt * 2), blend(i % 2 ? l.a : l.b, WHITE, 0.5 * Math.exp(-lt * 2)), Math.exp(-lt * (1.4 + hash(i) * 1.6)) * (0.5 + 0.5 * Math.sin(i + lt * 30)), { h: 0.013, turn: a2 });
+        put("streak", fold(Math.cos(a) * go, A), fold(Math.sin(a) * go, 1), 1, 0.02 + v * 0.035 * Math.exp(-lt * 2), blend(i % 2 ? l.a : l.b, WHITE, 0.5 * Math.exp(-lt * 2)), Math.exp(-lt * (1.4 + hash(i) * 1.6)) * (0.5 + 0.5 * Math.sin(i + lt * 9)), { h: 0.013, turn: a2 });
       }
     }
   }

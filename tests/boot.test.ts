@@ -36,11 +36,12 @@ describe("the startup", () => {
     expect(f.dark).toBe(0);
     expect([m.x, m.y, m.w].map((v) => +v.toFixed(3))).toEqual([-1.6, 0.9, 0.08]);
   });
-  it("flashes once: never three times in a second", () => {
-    // How much light there is, at a quarter of the detail a person sees; a flash is a jump up and down again.
-    const light = all.map((t) => sceneAt(t, look).items.reduce((a, i) => a + (i.light ? i.alpha * Math.min(4, (i.w * i.h) / (i.z * i.z)) * Math.max(...i.color) : 0), 0));
-    const ups = light.map((v, i) => (i > 3 && v - light[i - 4] > 1.6 ? i / 60 : -1)).filter((t) => t > 0), runs = ups.filter((t, i) => !i || t - ups[i - 1] > 0.1);
-    expect(runs.length).toBeLessThanOrEqual(3);
+  it("flashes once, on the lock: nothing else fills the screen with light", () => {
+    // The pictures themselves are measured by scripts/flash-check.mjs. Here: what is large and filled comes once, and nothing twinkles fast.
+    const fill = all.map((t) => sceneAt(t, look).items.filter((i) => i.shape === "dot" && i.w > 1).reduce((a, i) => a + i.alpha, 0));
+    const ups = fill.map((v, i) => (i > 1 && v - fill[i - 2] > 0.25 ? i / 60 : -1)).filter((t) => t >= 0);
+    expect(ups.length).toBeGreaterThan(0);
+    for (const t of ups) expect(Math.abs(t - BEAT.lock)).toBeLessThan(0.1);
   });
   it("keeps its sparks on the screen", () => { for (let v = -9; v < 9; v += 0.37) expect(Math.abs(fold(v, 1.3))).toBeLessThanOrEqual(1.3 + 1e-9); });
   it("has one note for each letter, on the same moment in the picture and the sound", () => {

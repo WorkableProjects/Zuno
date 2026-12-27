@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, getProgress, mergeProgress, onUnlock, receiveTrophies, syncTrophies, type AchievementDef, type ProgressMap } from "../src/lib/achievements";
+import { ACHIEVEMENTS, GAME_ACHIEVEMENTS, applyEvent, cleanProgress, getProgress, mergeProgress, onUnlock, receiveTrophies, syncTrophies, wasGiven, type AchievementDef, type ProgressMap } from "../src/lib/achievements";
 import { PLATINUM_ROWS, RETIRED_ROWS, TROPHY_ROWS } from "../src/lib/trophyData";
 import { rarityOf, trophyCase } from "../src/lib/trophies";
 import { listEngines } from "../src/games/registry";
@@ -178,9 +178,10 @@ describe("cosmetics", () => {
 describe("Given trophies", () => {
   it("puts them on the shelf once and announces each in its own turn, with the platinum they complete last", () => {
     const seen: string[] = [], off = onUnlock((d) => seen.push(d.id));
-    const feud = ["feud-clear", "feud-sweep", "feud-sweep-10"];
+    const feud = GAME_ACHIEVEMENTS.filter((a) => a.gameType === "feud" && a.tier !== "platinum").map((a) => a.id);
     receiveTrophies([...feud, "no-such-trophy"]);
-    expect(seen.slice(0, 3)).toEqual(feud);
+    expect(seen.slice(0, feud.length)).toEqual(feud);
+    expect(wasGiven(getProgress()[feud[0]])).toBe(true);
     expect(seen).toContain("feud-platinum");
     expect(getProgress()["feud-clear"]?.at).toBeTruthy();
     const n = seen.length;

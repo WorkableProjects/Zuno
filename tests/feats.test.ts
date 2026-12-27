@@ -26,9 +26,9 @@ describe("blackjack", () => {
     expect(round(3, [hand(["8S", "KS"], "win", { split: true }), hand(["8D", "KD"], "win", { split: true })], 135)).toContain("bj-split");
     expect(round(4, [hand(["2S", "KS"], "win")], 145)).toContain("bj-twelve");
     expect(round(5, [hand(["2S", "3S", "4S", "5S", "6S"], "win")], 155, { dealerTotal: 20 })).toEqual(expect.arrayContaining(["bj-five", "bj-beat-20"]));
-    expect(round(6, [hand(["9S", "KS"], "win")], 300)).toContain("bj-triple");
-    for (let r = 7; r < 10; r++) expect(round(r, [hand(["9S", "KS"], "win")], 310)).not.toContain("bj-no-bust");
-    expect(round(10, [hand(["9S", "KS"], "win")], 320)).toEqual(expect.arrayContaining(["bj-no-bust", "bj-lead"]));
+    expect(round(6, [hand(["9S", "KS"], "win")], 400)).toContain("bj-triple");
+    for (let r = 7; r < 10; r++) expect(round(r, [hand(["9S", "KS"], "win")], 410)).not.toContain("bj-no-bust");
+    expect(round(10, [hand(["9S", "KS"], "win")], 420)).toEqual(expect.arrayContaining(["bj-no-bust", "bj-lead"]));
   });
   it("brings somebody back from the last bet, and only without a loss on the way", () => {
     const back: Night = {};
@@ -44,7 +44,7 @@ describe("blackjack", () => {
 
 describe("jeopardy", () => {
   const cats = Array.from({ length: 3 }, (_, c) => ({ id: `c${c}`, name: `C${c}`, questions: Array.from({ length: 5 }, (_, q) => ({ id: `c${c}q${q}`, value: (q + 1) * 200, prompt: "p", answer: "a", dailyDouble: c === 2 && q === 4 })) }));
-  const file = { content: { categories: cats, finalJeopardy: { mode: "standard", enabled: true, category: "x", prompt: "p", answer: "a" }, settings: {} }, settings: {} } as never;
+  const file = { content: { categories: cats, finalJeopardy: { mode: "always", enabled: true, category: "x", clue: "p", answer: "a" }, settings: {} }, settings: {} } as never;
   const play = (winner: (i: number) => number, o: { wrongFirst?: number; allIn?: boolean; finalRight?: boolean } = {}) => {
     const n: Night = {}, out: string[] = [];
     let s = createSession([{ name: "A", members: [] }, { name: "B", members: [] }], true);
@@ -74,7 +74,7 @@ describe("jeopardy", () => {
     expect(all).not.toContain("jeo-comeback");
   });
   it("sees a comeback, and no perfect board after a wrong answer", () => {
-    const r = play((i) => (i < 8 ? 0 : 1), { wrongFirst: 1 });
+    const r = play((i) => (i < 6 ? 0 : 1), { wrongFirst: 1, finalRight: false });
     expect(r).toContain("jeo-comeback");
     for (const x of ["jeo-perfect", "jeo-opener", "jeo-lead"]) expect(r).not.toContain(x);
   });
@@ -218,7 +218,7 @@ describe("the shelf", () => {
     const defs = ACHIEVEMENTS.filter((a) => a.gameType === "gridiron"), p = { "gridiron-win": { count: 1, at: 5 }, "gm-snow": { count: 1, at: 9 }, "gridiron-td-50": { count: 49 } };
     expect(sortTrophies(defs, p, "date").slice(0, 2).map((a) => a.id)).toEqual(["gm-snow", "gridiron-win"]);
     expect(sortTrophies(defs, p, "closest")[0].id).toBe("gridiron-td-50");
-    expect(sortTrophies(defs, p, "rarity")[0].tier).toBe("platinum");
+    expect(sortTrophies(defs, p, "rarity").slice(0, 4).every((a) => a.hard || a.tier === "platinum")).toBe(true);
     for (const a of defs.slice(0, 7)) toggleMark("follow", a.id);
     expect(marked("follow")).toEqual(defs.slice(2, 7).map((a) => a.id));
     expect(marked("follow").length).toBe(FOLLOW_MAX);
