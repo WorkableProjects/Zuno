@@ -63,6 +63,7 @@ export type Sfx =
   | "trophy"
   | "platinum"
   | "secret"
+  | "god"
   | "equip"
   | "unequip";
 
@@ -729,16 +730,60 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     [D5, A5, D6, Fs6, A6].forEach((f, i) => touch(c, f, land + i * 0.085, 1.8, 0.2 - i * 0.022, 0.15));
     nz(c, land, 1.6, 7000, 10500, 0.03, 0.6, "bandpass", 0.05);
   },
-  /** The secret one: something heavy dragged up from far below, a struck anvil, and a low chord with one light over it. */
+  /**
+   * The secret one, on the clock of secretShow.css: stone doors slam, lava creaks through them, blocks are laid faster and faster,
+   * a held breath, and at 2.4 s it bursts: an anvil, the floor dropping out, and a dark chord that ends in the light.
+   */
   secret: (c) => {
-    nz(c, 0, 0.98, 60, 900, 0.16, 0.7, "bandpass", 0.86);
-    fm(c, D3 / 4, 0, 0.98, { ratio: 1.5, index: 1.2, peak: 0.14, glide: 2, attack: 0.88, idx: 1 });
-    const land = 1.02;
-    sub(c, 95, 32, land, 1.8, 0.62);
-    [310, 742, 1180].forEach((f, i) => wood(c, f, land + i * 0.004, 0.16, 0.34 - i * 0.07));
-    glass(c, 1865, land, 1.6, 0.05, 2.4);
-    [D3 / 2, A3 / 2, D3, A3].forEach((f, i) => pad(c, f, land - 0.03 + i * 0.02, 3.2, 0.1, 0.06));
-    [D5, A5, D6].forEach((f, i) => touch(c, f, land + 0.5 + i * 0.16, 1.8, 0.13 - i * 0.02, 0.2));
+    nz(c, 0, 0.32, 300, 90, 0.2, 0.7, "bandpass", 0.28);
+    sub(c, 110, 34, 0.33, 0.7, 0.55);
+    wood(c, 150, 0.33, 0.16, 0.5);
+    nz(c, 0.45, 1.75, 70, 1300, 0.12, 0.8, "bandpass", 1.5);
+    fm(c, D3 / 4, 0.4, 1.8, { ratio: 1.5, index: 1.4, peak: 0.13, glide: 2.2, attack: 1.6, idx: 1 });
+    // The blocks: twenty of them stand for the lot, each a little higher.
+    for (let i = 0; i < 20; i++) wood(c, 230 + i * 24, 0.92 + (i / 20) ** 0.8 * 1.15, 0.05, 0.2 + i * 0.008);
+    const land = 2.4;
+    sub(c, 140, 27, land, 2.4, 0.72);
+    nz(c, land, 0.9, 5200, 240, 0.2, 0.6, "bandpass", 0.01);
+    [310, 742, 1180, 1960].forEach((f, i) => wood(c, f, land + i * 0.004, 0.18, 0.38 - i * 0.07));
+    glass(c, 1865, land, 2, 0.07, 2.4);
+    glass(c, 2793, land + 0.02, 1.6, 0.04, 2.1);
+    [D3 / 4, D3 / 2, A3 / 2, D3, A3].forEach((f, i) => pad(c, f, land - 0.02 + i * 0.015, 3.4, 0.1, 0.05));
+    // The letters stop one by one.
+    [D4, A4, D5, E5, A5, D6].forEach((f, i) => touch(c, f, land + 0.65 + i * 0.13, i === 5 ? 2.2 : 0.7, 0.16, 0.2));
+    nz(c, land + 0.2, 2, 6500, 10000, 0.03, 0.6, "bandpass", 0.05);
+  },
+  /**
+   * Every trophy there is, on the clock of godShow.css: they turn and fall inwards on a rise that never seems to end, one point is
+   * left with two heartbeats, and at 4.6 s it goes up. Then the wings, the halo, and one great note for each letter.
+   */
+  god: (c) => {
+    // Twenty-four of them go by, closer and closer together.
+    const steps = [D4, Fs4, A4, D5, E5, Fs5, A5, B5, D6, Fs6];
+    for (let i = 0; i < 24; i++) touch(c, steps[(i * 3) % steps.length], 0.3 + (1 - (1 - i / 24) ** 1.8) * 3.4, 0.5, 0.06 + i * 0.004, 0.25);
+    nz(c, 0, 4.05, 120, 7000, 0.16, 0.7, "bandpass", 3.9);
+    fm(c, D3 / 4, 0, 4.05, { ratio: 2, index: 0.8, peak: 0.13, glide: 8, attack: 3.7, idx: 1 });
+    [D3, A3].forEach((f) => pad(c, f, 0.3, 3.4, 0.06, 2.8));
+    // Nothing, and a heart.
+    [3.98, 4.3].forEach((t) => sub(c, 74, 38, t, 0.24, 0.6));
+    const land = 4.6;
+    sub(c, 160, 24, land, 3.2, 0.78);
+    nz(c, land, 2.2, 9000, 160, 0.24, 0.5, "bandpass", 0.01);
+    [D3 / 4, D3 / 2, A3 / 2, D3, A3, D4, Fs4, A4, D5].forEach((f, i) => pad(c, f, land + i * 0.02, 5.2, 0.075, 0.06));
+    [D4, Fs4, A4].forEach((f) => horn(c, f, land + 0.1, 2.2, 0.08, { vibrato: 5, index: 2.2 }));
+    glass(c, 2349, land, 3, 0.05, 2.4);
+    // Wings.
+    [D5, E5, Fs5, A5, B5, D6].forEach((f, i) => touch(c, f, land + 0.8 + i * 0.08, 1, 0.12, 0.25));
+    nz(c, land + 0.75, 0.9, 800, 5200, 0.07, 0.7, "bandpass", 0.3);
+    // G, O, D.
+    [[D4, D3 / 2], [A4, A3 / 2], [D5, D3 / 2]].forEach(([f, low], i) => {
+      const t = land + 2.05 + i * 0.3;
+      horn(c, f, t, i === 2 ? 2 : 0.4, 0.13, { vibrato: 5, index: 2.6 });
+      sub(c, low * 2, low, t, 0.8, 0.42);
+      wood(c, 300, t, 0.12, 0.3);
+    });
+    [D5, Fs5, A5, D6, Fs6, A6].forEach((f, i) => touch(c, f, land + 2.9 + i * 0.09, 2.6, 0.14, 0.2));
+    nz(c, land + 0.6, 3.6, 7000, 11000, 0.025, 0.6, "bandpass", 0.4);
   },
   equip: (c) => {
     // A snap-on click with a little shine.
@@ -778,7 +823,7 @@ const TRIM: Partial<Record<Sfx, number>> = {
   hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2, arrive: 1.1, boot: 0.95,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1, applause: 4, boing: 1.5,
   launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
-  trophy: 1.1, platinum: 0.85, secret: 0.9, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
+  trophy: 1.1, platinum: 0.85, secret: 0.9, god: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;
 

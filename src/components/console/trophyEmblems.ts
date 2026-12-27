@@ -1,4 +1,5 @@
 import {
+  Sparkles,
   Axe, Bird, Cake, Car, Cat, Cherry, CloudLightning, Coffee, Crosshair, Dog, Drama, Eye, Guitar, Heart, Key, Origami, Pickaxe, Pizza, Plane, Rabbit, Rainbow, Rocket, Shield, Skull, Snowflake, Star, Sword, Telescope, Tent, TreePalm, Turtle, Volleyball,
   Anchor, Apple, Archive, Asterisk, Award, Baby, BadgeDollarSign, Ban, Banknote, BedDouble, BellRing, BicepsFlexed, Blocks, Bomb, BookOpen, BookOpenText, Bot, Boxes, Brain, Brush, Bug, Building2, Calculator,
   CalendarCheck, Castle, ChartCandlestick, ChartPie, CircleDot, ClipboardCheck, Clock, Clover, Club, Cog, Coins, Compass, Copy, Cpu, Crown, Diamond, Dices, DollarSign, DoorOpen, Droplet, Droplets, Earth, Eraser,
@@ -11,7 +12,7 @@ import {
 
 /** The picture on each trophy's cup, by trophy id. No two share one (tests/console.test.ts), so a new trophy needs a line here. */
 export const EMBLEMS: Record<string, LucideIcon> = {
-  "first-game": Gamepad2, regular: CalendarCheck, marathon: Footprints, explorer: Compass, host: DoorOpen, builder: Hammer, stylist: Palette, "first-platinum": Award,
+  "zuno-god": Sparkles, "first-game": Gamepad2, regular: CalendarCheck, marathon: Footprints, explorer: Compass, host: DoorOpen, builder: Hammer, stylist: Palette, "first-platinum": Award,
 
   "gridiron-td-10": Goal, "gridiron-win": Medal, "gridiron-td-50": Cog, "gridiron-comeback": Undo2, "gridiron-win-10": TrendingUp, "gridiron-dynasty": Crown, "gridiron-rookie": Clover, "gridiron-platinum": Vote,
 

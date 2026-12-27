@@ -3,7 +3,7 @@ import { ACHIEVEMENTS, TIERS, type AchievementDef, type ProgressMap, type Tier }
 /** The trophy shelf in numbers: how many of each metal, and a level that grows with what they are worth. */
 export { TIERS, TIER_LABEL, type Tier } from "./achievements";
 
-const POINTS: Record<Tier, number> = { platinum: 300, gold: 90, silver: 30, bronze: 15 };
+const POINTS: Record<Tier, number> = { god: 3000, platinum: 300, gold: 90, silver: 30, bronze: 15 };
 /** The points each level asks for: 40, then 15 more each time. */
 const need = (level: number) => 40 + (level - 1) * 15;
 
@@ -20,7 +20,7 @@ export interface TrophyCase {
 export function trophyCase(progress: ProgressMap, gameType?: string): TrophyCase {
   const all = gameType ? ACHIEVEMENTS.filter((a) => a.gameType === gameType) : ACHIEVEMENTS;
   const earned = all.filter((a) => progress[a.id]?.at).sort((a, b) => (progress[b.id]!.at ?? 0) - (progress[a.id]!.at ?? 0));
-  const counts: Record<Tier, number> = { platinum: 0, gold: 0, silver: 0, bronze: 0 };
+  const counts: Record<Tier, number> = { god: 0, platinum: 0, gold: 0, silver: 0, bronze: 0 };
   let points = 0;
   for (const a of earned) {
     counts[a.tier]++;
@@ -33,7 +33,7 @@ export function trophyCase(progress: ProgressMap, gameType?: string): TrophyCase
 
 /** The ones nearest to being earned. */
 export function closestNext(progress: ProgressMap, n: number): Array<{ def: AchievementDef; count: number }> {
-  return ACHIEVEMENTS.filter((a) => !progress[a.id]?.at && a.tier !== "platinum")
+  return ACHIEVEMENTS.filter((a) => !progress[a.id]?.at && a.tier !== "platinum" && a.tier !== "god")
     .map((def) => ({ def, count: Math.min(def.goal, progress[def.id]?.count ?? 0) }))
     .sort((x, y) => y.count / y.def.goal - x.count / x.def.goal)
     .slice(0, n);

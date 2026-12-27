@@ -4,11 +4,15 @@ import { METALS, onCustom, type TrophyShown } from "../../lib/customTrophies";
 import { playSfx } from "../../lib/sfx";
 import { ZunoMark } from "../brand/Logo";
 import { TrophyArt, TrophyCup3D } from "./TrophyArt";
+import { GodShow } from "./GodShow";
+import { SecretShow } from "./SecretShow";
 import { TrophyIcon } from "./TrophyIcon";
 import "./trophyNotice.css";
+import "./secretShow.css";
+import "./godShow.css";
 
 /** How long one stays, from first to last. The same lengths are in trophyNotice.css (--all, and --wait before the platinum's). */
-const STAY_MS = 6000, QUICK_MS = 4200, PLATINUM_MS = 10600;
+const STAY_MS = 6000, QUICK_MS = 4200, PLATINUM_MS = 10600, SECRET_MS = 12300, GOD_MS = 17550;
 const SHARDS = 34, SPARKS = 18;
 
 /** Trophies nobody has seen pop yet, so that leaving in the middle of a row of them loses none. */
@@ -16,7 +20,7 @@ const UNSEEN = "zuno.trophies.unseen";
 const unseen = (): TrophyShown[] => {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(UNSEEN) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is TrophyShown => typeof x?.id === "string" && typeof x.label === "string" && METALS.includes(x.tier)) : [];
+    return Array.isArray(v) ? v.filter((x): x is TrophyShown => typeof x?.id === "string" && typeof x.label === "string" && (METALS.includes(x.tier) || x.tier === "god")) : [];
   } catch {
     return [];
   }
@@ -54,9 +58,9 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
   useEffect(() => {
     if (!now) return;
     const top = grand(now.def);
-    playSfx(top ? (now.def.tier as "platinum" | "secret") : "trophy", { system: true });
+    playSfx(top ? (now.def.tier as "platinum" | "secret" | "god") : "trophy", { system: true });
     keep(unseen().filter((x) => x.id !== now.def.id));
-    const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), top ? PLATINUM_MS : quick ? QUICK_MS : STAY_MS);
+    const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), now.def.tier === "god" ? GOD_MS : now.def.tier === "secret" ? SECRET_MS : top ? PLATINUM_MS : quick ? QUICK_MS : STAY_MS);
     return () => window.clearTimeout(t);
   }, [now?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -66,8 +70,8 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
   );
 }
 
-/** These two take the whole screen first. */
-const grand = (def: TrophyShown) => def.tier === "platinum" || def.tier === "secret";
+/** These take the whole screen first. */
+const grand = (def: TrophyShown) => ["platinum", "secret", "god"].includes(def.tier);
 
 const fan = (i: number, n: number, near: number, step: number) => {
   const a = (i / n) * Math.PI * 2 + (i % 3) * 0.14, d = near + (i % 5) * step;
@@ -88,6 +92,8 @@ function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
     h.style.setProperty("--fy", `${Math.round(y - window.innerHeight * 0.44)}px`);
     h.style.setProperty("--fs", String((art.offsetWidth * 0.84) / Math.max(1, h.querySelector<HTMLElement>(".tn-hero-cup")!.offsetWidth)));
   }, []);
+  const secret = def.tier === "secret", god = def.tier === "god";
+  const fly = <span className="tn-fly"><span className="tn-hero-cup"><TrophyCup3D def={def} layers={13} /></span></span>;
   return (
     <>
       {top && (
@@ -97,10 +103,10 @@ function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
           <span className="tn-halo" />
           <i className="tn-wave" /><i className="tn-wave" /><i className="tn-wave" />
           <span className="tn-sparks">{Array.from({ length: SPARKS }, (_, i) => <i key={i} style={fan(i, SPARKS, 170, 42)} />)}</span>
-          <span className="tn-fly"><span className="tn-hero-cup"><TrophyCup3D def={def} layers={13} /></span></span>
+          {god ? <GodShow>{fly}</GodShow> : secret ? <SecretShow>{fly}</SecretShow> : fly}
           <span className="tn-flash" />
           <span className="tn-burst">{Array.from({ length: SHARDS }, (_, i) => <i key={i} style={fan(i, SHARDS, 200, 74)} />)}</span>
-          <strong className="tn-word">{[...(def.tier === "secret" ? "SECRET" : "PLATINUM")].map((c, i) => <b key={i} style={{ "--i": i } as React.CSSProperties}>{c}</b>)}</strong>
+          {!secret && !god && <strong className="tn-word">{[..."PLATINUM"].map((c, i) => <b key={i} style={{ "--i": i } as React.CSSProperties}>{c}</b>)}</strong>}
         </div>
       )}
       <div ref={plate} className="tn" data-tier={def.tier} data-quick={quick ? "" : undefined}>

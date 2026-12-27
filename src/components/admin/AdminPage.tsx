@@ -5,7 +5,7 @@ import { StyledUsername } from "../cosmetics/Cosmetics";
 import { TrophyArt } from "../console/TrophyArt";
 import { CUSTOM_EMBLEMS } from "../console/trophyEmblems";
 import { getEngine } from "../../games/registry";
-import { ACHIEVEMENTS, TIER_LABEL } from "../../lib/achievements";
+import { ACHIEVEMENTS, GOD, TIER_LABEL } from "../../lib/achievements";
 import { ForbiddenError, forceUnequip, giveCustom, giveTrophy, grant, listUsers, removeCustom, revoke, type AdminUser } from "../../lib/admin";
 import { METALS, NAME_MAX, previewTrophy, TEXT_MAX, type Metal, type TrophyMoment } from "../../lib/customTrophies";
 import { DECORATIONS, NAME_STYLES, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
@@ -77,6 +77,7 @@ function MakeTrophy({ user, when, busy, act }: { user: AdminUser; when: TrophyMo
         </div>
         <div className="ad-give">
           <button type="button" className="btn btn-secondary" onClick={() => previewTrophy({ id: "preview", label: made.label || "Your trophy", tier, emblem })}>Preview</button>
+          <button type="button" className="btn btn-secondary" onClick={() => previewTrophy(GOD)}>Watch the God trophy</button>
           <button type="submit" className="btn btn-primary" disabled={busy || !made.label}>Give to {user.username}</button>
         </div>
       </form>

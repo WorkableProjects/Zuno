@@ -5,7 +5,7 @@ import { METAL } from "./TrophyIcon";
 import "./trophyArt.css";
 
 /** The dark each emblem is cut in. */
-const INK: Record<Metal, string> = { platinum: "#1b3357", gold: "#4a2c02", silver: "#262c36", bronze: "#42200f", secret: "#d8cbce" };
+const INK: Record<Metal, string> = { god: "#4a1f7a", platinum: "#1b3357", gold: "#4a2c02", silver: "#262c36", bronze: "#42200f", secret: "#d8cbce" };
 const BOWL = "M13 5h38v15c0 13-7.5 20.5-19 22.5C20.5 40.5 13 33 13 20z";
 const ARMS = "M13 10H5.5c0 10.5 3 17 11.5 18.5M51 10h7.5c0 10.5-3 17-11.5 18.5";
 
@@ -31,7 +31,7 @@ export function TrophyCup({ def, blank = false }: { def: Pick<TrophyShown, "id" 
       <path d="M19 53c0-2.5 1.800-4 4-4h18c2.200 0 4 1.5 4 4v6H19z" fill={metal} />
       {!blank && <path d="M15.5 7.5h4c0 14 1.5 22 6 29-7-3.5-10-9-10-17z" fill="#fff" opacity=".4" />}
       {!blank && Emblem && <Emblem x={21} y={9} width={22} height={22} color={INK[def.tier]} strokeWidth={2.4} />}
-      {!blank && def.tier === "platinum" && <path className="tcup-jewel" d="M32 0l4.5 4.5L32 10l-4.5-5.5z" fill="#7fd4ff" stroke="#fff" strokeWidth="1" />}
+      {!blank && (def.tier === "platinum" || def.tier === "god") && <path className="tcup-jewel" d="M32 0l4.5 4.5L32 10l-4.5-5.5z" fill="#7fd4ff" stroke="#fff" strokeWidth="1" />}
     </svg>
   );
 }
