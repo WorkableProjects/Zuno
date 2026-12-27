@@ -641,7 +641,7 @@ At the end of each game: one grade, the five plays that made it, and a sentence 
 | **Agent** | Contract, sponsors, a trade, your name | Offers, money, what clubs hear |
 | **Teammates** | Dinner, extra throws, an argument | Chemistry: timing with him, blocks held longer |
 | **The rival for your job** | Respect or war | The locker room, how hard he pushes you |
-| **Sponsors** | A shoot, a shirt, a promise to smile | Money, fans, gear; costs hours, and some want things |
+| **Sponsors** (from college on) | A shoot, a shirt, a promise to smile | Money, fans, gear; costs hours, and some want things |
 | **Press** | Interviews and the podium (Priority 2B) | Fans, clubs, next week's opponent |
 | **Family and friends** | Home, a birthday, a loan | Composure, energy; the oldest friend is not always the best one |
 | **Trainer and doctor** | Pain, rest, "can you go?" | Wear, injury risk, how honest your body is with you |
@@ -660,7 +660,68 @@ At the end of each game: one grade, the five plays that made it, and a sentence 
 
 **Three things that can happen each week, never more,** drawn from your own life: a teammate in trouble, a video of you, a sponsor who wants you on the day before a game, an old coach who is ill. They come back later, and the game remembers how.
 
-**Money** is a small part and only ever game money: a place to live (it changes your home screen), a trainer, a cook, a gift for your mother, a watch for the line. **Nothing here can ever be bought with real money.**
+**Money** has a part of its own, next.
+
+### 9.10B Money, gear and a life of your own
+
+**The point of the whole mode: you are not steering a career, you are living one.** What you earn, where you sleep, what you drive and who calls you is different at 16, at 20 and at 27, and you can see it. **All of it is game money. Nothing here can ever be bought with real money.**
+
+**Every program has a prestige level, and it decides what you are given.** One to five stars, for high schools, colleges and pro clubs alike.
+
+| Stars | High school | College | Pro club |
+|---|---|---|---|
+| 1 | Shared helmets, last year's jerseys, a gravel lot | Bus trips, one weight room for every sport | Old building, few extras, but you play at once |
+| 3 | Own gear, one pair of cleats a season | A proper locker, new cleats and gloves each month | Everything you need, a good training staff |
+| 5 | A stadium, a film room, gear with your number on it | Charter flights, a players' lounge, a wall of shoes to choose from | The best of everything, on your seat before you ask |
+
+- **It moves.** A title brings money and a star closer; a playoff run, a sold-out season and players in the pros help; losing seasons, scandals and coaches leaving cost. A poor school you carry to a title is richer when you leave it, and you see the new building.
+- **Free gear comes from there:** a drop at the start of the season and after big wins, more and better the higher the stars. The equipment manager is a person with a mood: be good to him and there is a second pair.
+- **It pulls both ways when you choose.** Five stars give more and make you wait behind better men. One star gives little and hands you the ball.
+- Money of the club is not yours: a rich club gives gear and care, your contract gives cash.
+
+**Where your own money comes from**
+
+| Stage | Income | Out of it |
+|---|---|---|
+| **High school** | A job (the garage, mowing, a camp), allowance, birthdays. Tens of dollars, and every one counts | Lunch, gas, helping at home if you choose to |
+| **College** | **Sponsors begin here:** the pizza place and the car dealer first, then a regional name, then a national one. A share from the school if it is rich enough | Rent, food, a tutor, tax set aside or not |
+| **Road to the draft** | An advance from your agent, card signings | Trainer, travel, a suit. It is a loan until you are picked |
+| **The pros** | Signing bonus, weekly pay by your real contract, incentives, sponsors | Tax, agent, house, staff, family |
+
+Pay is on the screen as a pay slip, with what was taken off and why. **A bigger contract is a bigger life.** You can save, lend, give, put it into something safe, or listen to a cousin with a restaurant. You can run low; you can never lose the career by it: the club finds you a room and the agent a plan.
+
+**Sponsors are people, starting in college**
+- They come because of what happened: a play everybody saw, a rivalry won, a good interview, your city. Each has a name, somebody who calls you, and an opinion of you.
+- **You talk before you sign:** ask for more, ask for fewer hours, ask for gear or a car instead of cash, say no kindly, or play two against each other. Your agent advises, and is not always right.
+- What a deal asks: shoots, posts, showing up, wearing it. A cleat deal means that cleat in games. **Missing a shoot or a scandal costs it.** Two that hate each other cannot both be on your shirt.
+- **From a flyer to a signature line:** local ad, regional spot, national film you act in, a shoe with your name you design in the locker. Rookies see it on other players and kids in the stands wear it.
+- All makers are invented.
+
+**What you can buy, and what it does**
+
+| | Examples, from cheap to dear | What it gives |
+|---|---|---|
+| **Equipment** | Cleats by surface (dry, wet, frozen), gloves by weather, a better fitted helmet, a custom rib guard, visor | A little grip, catching in the wet, comfort late in games, softer hits. It wears out |
+| **Body** | Foam roller, ice bath, massage chair, own trainer, own cook | Energy back faster, wear down, fewer small injuries |
+| **Head** | Tablet for film, a study room, a coach for the mind | One more tendency marked, composure |
+| **Phone and tech** | Cracked phone, a new one, a computer, a camera, a console | Which people can reach you, more fans per post, a calm evening with teammates |
+| **Getting around** | Bike, your uncle's truck, a used car, the first new one, something silly | Hours back each week |
+| **A place** | Your room at home, dorm, shared flat, house, a house for your mother, a second home by a lake | Sleep, home gym, room for the line to come over |
+| **Fun** | Fishing boat, golf clubs, a dog, a pool table, a trip in the off-season | Mood, and mood is composure |
+| **Style** | Suits for the walk in, a watch, chains, art | Fans and sponsors, and nothing at all on the field |
+| **Giving** | Gloves for your old team, a scholarship, a field in your town | Your name, a school that gains a star, people who remember |
+
+- **Boosts are real, small and capped.** Everything together is worth about 3 points on the ratings it touches, never moves a gate past 99 (9.9), and what you do on the field stays far bigger. The button says what it does before you pay.
+- The same kind does not add up: two cars save no more time than one.
+- Things have a cost beyond the price: upkeep, hours, a teammate who thinks you have changed, a coach who saw the boat on a Friday.
+- **You see it.** The house is your home screen and you walk it; the car is in the lot on Sunday; the phone in your hand is the one you bought; the dog is at the door after a loss.
+
+**In their shoes: what a day is at each stage**
+- **High school:** you wake in your own room with posters you chose. Class, a bell, a hallway where people talk about Friday, the bus, pads that smell. Your mother in row six. Homework counts. The first letter from a college is on the kitchen table, and the family reads it together.
+- **College:** a dorm and a roommate who is a real teammate, a class you may fail, a campus that knows you more each week, your first deal and what to do with it, home for the holidays, the choice to stay or go.
+- **The pros:** the drive to the building, a locker between two men, one old and kind, one who wants your job. Cameras. Tuesday off, and whether it is. Friends who ask for money. A city that eats breakfast reading about you. A trade call while you are cooking.
+- **Your phone is the way in to all of it** and works like one: messages, calls that ring when they ring, a feed about the real game you just played, the bank, the shop, the calendar, your highlights, the map. In high school it has three people in it.
+- **Days that only come once:** first varsity start, prom or film, signing day with your family at the table, moving out, first pay, buying your mother something, draft day, the first game against your old roommate, a jersey you see on a child, the last time you take the tape off.
 
 ### 9.11 Your look, all of it
 
@@ -700,7 +761,7 @@ Each part is finished and playable before the next one starts.
 2. **Impact** (9.8) worked out from the play log, tuned on 2,000 simulated games until the best players by impact are the ones who win.
 3. **Growth** (9.9): points, gates past 99, trees. Forty simulated careers for each position: no best way that everybody would take, no dead ends.
 4. **High school,** from creation to signing day. This alone is a game.
-5. **The week** (9.10) with coach, agent, teammates and training, then the rest of the people.
+5. **The week** (9.10) with coach, agent, teammates and training, then the rest of the people. Then money, prestige, the phone, sponsors and the shop (9.10B).
 6. **College:** schools, rankings, playoff, stock with the pros.
 7. **The road to the draft,** draft night, rookie summer.
 8. **The pros,** the end of a career, the Hall of Fame.
@@ -715,6 +776,8 @@ Each part is finished and playable before the next one starts.
 - A week takes under two minutes, and no two weeks in a season offer the same three things.
 - No scene shows or says something that did not happen.
 - No real school's or maker's name or mark is anywhere; an old franchise save is untouched.
+- Winning a title raises a program's stars and what it gives you, and everything money can buy adds no more than the cap in 9.10B, held by a test.
+- A stranger shown three minutes of high school, college and the pros can tell which is which with the scoreboard covered.
 - It has been played through once at each position.
 
 **Sources:** [Road to Glory deep dive, EA](https://www.ea.com/games/ea-sports-college-football/college-football-27/news/college-football-27-road-to-glory), [Superstar deep dive, EA](https://www.ea.com/en/games/madden-nfl/madden-nfl-27/news/madden-27-superstar-mode), [review: moments instead of games](https://tech.yahoo.com/gaming/articles/ea-college-football-27-road-153317597.html), [complaints gathered](https://www.iggm.com/news/college-football-27-dynasty-recruiting-system-road-to-glory-issues), [asking for full high school games, EA Forums](https://forums.ea.com/discussions/college-football-27-discussion-en/add-fulll-high-school-to-rtg/13542047), [how skill points worked in Madden 24](https://www.madden-school.com/how-progression-xp-and-skill-points-work-in-madden-24-franchise-mode/), [how clubs build a draft board, ESPN](https://www.espn.com/nfl/story/_/id/31209852/nfl-draft-board-building-101-secretive-yearlong-grind), [how the playoff works, NCAA](https://www.ncaa.com/news/football/article/2026-08-11/how-college-football-playoff-works-schedule-selections-rankings-byes-and-more), [rules by level](https://www.wissports.net/news_article/show/691986-behind-the-stripes-rules-differences-between-high-school-football-and-college-nfl), [recording in the browser, WebKit](https://webkit.org/blog/11353/mediarecorder-api/), [Superstar guide, EA Help](https://help.ea.com/en/articles/madden-nfl/how-superstar-works/), [Superstar in Madden 27, ClutchPoints](https://clutchpoints.com/gaming/madden-27-superstar-features), [Face of the Franchise in Madden 21: the good, the bad, the ugly](https://www.operationsports.com/madden-21-face-of-the-franchise-review-the-good-the-bad-and-the-ugly/), [Madden 21 review, GameSpot](https://gamespot.com/amp-reviews/madden-21-review-feels-more-like-an-update/1900-6417550), [Brady and weighted value, FiveThirtyEight](https://fivethirtyeight.com/features/tom-bradys-statistical-place-in-the-pantheon-of-nfl-qbs/), [what "clutch" means and that it does not last, Bleacher Report](https://bleacherreport.com/articles/1594313-what-really-defines-a-clutch-nfl-player), [win probability and quarterbacks, Football Perspective](http://www.footballperspective.com/quarterbacks-win-probability-added-and-the-super-bowl-part-1/), [the road to the draft, dates](https://www.atlantafalcons.com/news/important-2026-nfl-offseason-dates-combine-draft-free-agency).
