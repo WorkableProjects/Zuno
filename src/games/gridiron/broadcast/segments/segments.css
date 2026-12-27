@@ -339,3 +339,7 @@
 }
 @container stage (max-width: 720px) and (max-height: 480px) { .sg:is([data-net="gala"], [data-net="press"]) .op-name strong { font-size: min(calc(42cqw / (var(--n) * 0.8)), 13cqh); } }
 .op-rival { padding: 4px 12px; background: var(--flag); color: var(--flag-text); font-size: 0.86em; font-weight: 700; }
+@container stage (max-width: 960px) and (max-height: 480px) {
+  .bd-two .bd-body { grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 10px 26px; padding-block: 12px 14px; } .tm-title strong { font-size: 58px; } .tm-title span { font-size: 16px; } .tm-need strong { font-size: 27px; } .tm-need { font-size: 17px; }
+  .tm-teams .man { padding-block: 4px; } .tm-teams header svg { width: 32px; height: 32px; padding: 3px; } .tm-wp { padding-right: 190px; }
+}

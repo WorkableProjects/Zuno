@@ -114,7 +114,7 @@
 .is-safety .ev-word, .is-final .ev-word { letter-spacing: 0.02em; }
 
 .ev-final { position: absolute; inset: 9px 0 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; gap: 0; background: var(--ink); color: var(--ink-text); }
-.ev-final > strong { grid-column: 1 / -1; padding: calc(var(--h) * 0.04) 3cqw; font-size: calc(var(--h) * 0.15); line-height: 1; font-weight: 700; font-stretch: 110%; }
+.ev-final > strong { grid-column: 1 / -1; padding: calc(var(--h) * 0.04) max(3cqw, 40px); font-size: calc(var(--h) * 0.15); line-height: 1; font-weight: 700; font-stretch: 110%; }
 .ev-final > span { display: flex; align-items: center; gap: 1.6cqw; padding: 0 3cqw; background: var(--tc); color: var(--tc-ink); animation: ev-side var(--ms) linear both; }
 .ev-final > span:nth-of-type(2) { flex-direction: row-reverse; animation-name: ev-side-r; }
 @keyframes ev-side { 0%, 14% { transform: translateX(-102%); animation-timing-function: var(--bc-out); } 40%, 100% { transform: none; } }
