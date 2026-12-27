@@ -10,7 +10,7 @@ import { drawKick } from "./editSpecial";
 import type { Handle } from "./FieldCanvas";
 import { applyShot, SHOTS, shotOf } from "./kickShots";
 
-export interface Leg { /** 0 to 1. */ pow: number; acc: number; name?: string }
+export interface Leg { /** 0 to 1, and more for a leg past 99. */ pow: number; /** The furthest he may aim, yards. */ far?: number; acc: number; name?: string }
 const bendText = (c: number) => (Math.abs(c) < 0.05 ? "Straight" : `${Math.abs(c) > 0.66 ? "Hard" : Math.abs(c) > 0.33 ? "Some" : "Slight"} ${c < 0 ? "left" : "right"}`);
 const yards = (v: number) => `${Math.round(v)} yd${Math.round(v) === 1 ? "" : "s"}`;
 const sideText = (x: number) => (Math.abs(x) < 1 ? "Middle" : `${Math.abs(Math.round(x))} ${x < 0 ? "left" : "right"}`);
@@ -37,12 +37,12 @@ export function kickHandles(p: SpecialPlan, sel: string): Handle[] {
     { id: "bend", at: { x: (x0 + k.to.x) / 2 - k.curve * BEND, y: (y0 + k.to.y) / 2 }, shape: "point", selected: sel === "bend", label: `How it bends: ${bendText(k.curve)}` },
   ];
 }
-export function moveKick(p: SpecialPlan, id: string, to: { x: number; y: number }): SpecialPlan {
-  if (id === "land") return drawKick(p, { to });
+export function moveKick(p: SpecialPlan, id: string, to: { x: number; y: number }, far?: number): SpecialPlan {
+  if (id === "land") return drawKick(p, { to }, far);
   const k = drawnKick(p)!;
   const mid = ((p.use === "punt" ? k.run * 6 : 0) + k.to.x) / 2;
   const c = Math.max(-1, Math.min(1, (mid - to.x) / BEND));
-  return drawKick(p, { curve: Math.abs(c) < 0.06 ? 0 : Math.round(c * 20) / 20 });
+  return drawKick(p, { curve: Math.abs(c) < 0.06 ? 0 : Math.round(c * 20) / 20 }, far);
 }
 
 export function KickEditor({ plan, leg, los, preview, drop, change }: { plan: SpecialPlan; leg: Leg; /** The real line of scrimmage, on game day. */ los?: number; preview: (p: SpecialPlan) => void; drop: () => void; change: (p: SpecialPlan) => void }) {
@@ -52,15 +52,15 @@ export function KickEditor({ plan, leg, los, preview, drop, change }: { plan: Sp
   const drag = useRef<"top" | "land" | null>(null);
   if (!k || !track || (plan.use !== "punt" && plan.use !== "kickoff")) return null;
   const slide = { onPointerUp: drop, onKeyUp: drop, onBlur: drop };
-  const long = 86, start = -13;
+  const long = 14 + (leg.far ?? 72), start = -13;
   const X = (y: number) => ((y - start) / long) * 100;
   const Y = (h: number) => 40 - h * (100 / long);
   const line = track.pts.map((q, i) => `${i ? "L" : "M"}${X(q.y).toFixed(2)} ${Y(q.h).toFixed(2)}`).join("");
-  const marks = [0, 10, 20, 30, 40, 50, 60, 70].filter((y) => X(y) >= 0 && X(y) <= 99);
+  const marks = Array.from({ length: 24 }, (_, i) => i * (long > 400 ? 50 : long > 130 ? 20 : 10)).filter((y) => X(y) >= 0 && X(y) <= 99);
   const peak = track.pts.reduce((a, b) => (b.h > a.h ? b : a));
   const shot = shotOf(plan);
   const spread = kickSpread(k, leg.acc);
-  const put = (more: Parameters<typeof drawKick>[1]) => drawKick(plan, more);
+  const put = (more: Parameters<typeof drawKick>[1]) => drawKick(plan, more, leg.far);
   const at = (e: React.PointerEvent) => { const m = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse()); return { y: (m.x / 100) * long + start, h: Math.max(0.5, ((40 - m.y) * long) / 100) }; };
   const pull = (e: React.PointerEvent) => {
     const q = at(e);
@@ -95,7 +95,7 @@ export function KickEditor({ plan, leg, los, preview, drop, change }: { plan: Sp
       </div>
       {!track.reached && <p className="gp-kick-short" role="status">{leg.name ?? "Your kicker"} can only get it {yards(track.land.y)} like this. {k.loft > 50 ? "Lower it to reach the mark." : "Bring the mark closer."}</p>}
       <div className="gp-form gp-kick-sliders">
-        {Range({ label: "How far", value: k.to.y, min: plan.use === "punt" ? 15 : 20, max: 72, step: 1, text: yards(k.to.y), set: (y) => ({ to: { x: k.to.x, y } }) })}
+        {Range({ label: "How far", value: k.to.y, min: plan.use === "punt" ? 15 : 20, max: leg.far ?? 72, step: 1, text: yards(k.to.y), set: (y) => ({ to: { x: k.to.x, y } }) })}
         {Range({ label: "Which side", value: k.to.x, min: -26, max: 26, step: 1, text: sideText(k.to.x), set: (x) => ({ to: { x, y: k.to.y } }) })}
         {Range({ label: "How high", value: k.loft, min: LOFT.min, max: LOFT.max, step: 1, text: `${k.loft}°`, set: (loft) => ({ loft }) })}
         {Range({ label: "How it bends", value: k.curve, min: -1, max: 1, step: 0.05, text: bendText(k.curve), set: (curve) => ({ curve }) })}

@@ -3,6 +3,7 @@
  * `Seen`, never the live GameState) and returns segments for the shared queue. A segment is only made when it has
  * something to say; quiet stretches are intentional.
  */
+import { JOY_WORDS, pickJoy, pickRage, RAGE_WORDS } from "../field3d/touchdown";
 import { CRUSHING, impactWord } from "../sim/log/impacts";
 import { ritualOf } from "../nfl/rituals";
 import { BOWL, speak } from "../gmWords";
@@ -445,9 +446,11 @@ export function greetingOf(r: PlayRecord, v: View, key: number, roll: number): N
   if (!o.touchdown && !o.defTouchdown) return null;
   const side: 0 | 1 = o.defTouchdown ? (r.poss ? 0 : 1) : r.poss, drive = v.drives.at(-1);
   const who = o.defTouchdown ? 11 + (o.defenderIdx ?? 0) : o.kind === "complete" ? o.targetIdx ?? 7 : o.carrierIdx ?? 6;
-  const scene: SceneCue = { key, kind: "greet", side, color: v.teams[side].colors[0], who };
-  const words = o.defTouchdown ? "A touchdown from his defense, and a hand on every helmet." : drive && drive.team === side && drive.plays > 5 ? `${drive.plays} plays, and every man of them gets a hand on the helmet.` : ["He is waiting for them on the sideline.", "Helmet taps all round.", "That is just how he drew it up."][Math.floor(roll * 3)];
-  return item({ kind: "moment", lane: "moment", scene, side, title: `${v.teams[side].name} head coach`, who: "All smiles", words, say: words }, Math.round(sceneLength(scene) * 1000));
+  const other = side ? 0 : 1, n = v.plays.filter((p) => p.spec.outcome.touchdown || p.spec.outcome.defTouchdown).length, seed = Math.floor(roll * 1000);
+  const scene: SceneCue = { key, kind: "score", side, color: v.teams[side].colors[0], foe: v.teams[other].colors[0], who, joy: pickJoy(n, seed), rage: pickRage(n, seed) };
+  const pick = (l: string[]) => l[(seed + n) % l.length];
+  const words = `${scene.joy === "tap" && drive && drive.team === side && drive.plays > 5 && !o.defTouchdown ? `${drive.plays} plays, and every man of them gets a hand on the helmet.` : pick(JOY_WORDS[scene.joy!])} ${pick(RAGE_WORDS[scene.rage!])}`;
+  return item({ kind: "moment", lane: "moment", scene, side, title: v.teams[side].name, who: "Touchdown", words, say: words }, Math.round(sceneLength(scene) * 1000));
 }
 
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {

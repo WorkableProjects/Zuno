@@ -4,7 +4,7 @@
  * same rules as any other.
  */
 import { useEffect, useRef, useState } from "react";
-import { rumble, usePadFeed } from "../control/dualsense";
+import { rumble, usePadFeed } from "../control/playPad";
 import type { Film, LiveFilm } from "../field3d/film";
 import type { Badge, Float } from "../field3d/floats";
 import type { Mark } from "../field3d/marks";

@@ -46,6 +46,8 @@ export interface Aim {
   way: -1 | 0 | 1;
   /** Drawn by hand: where it comes down (yards from the middle of the field and past the ball), the angle it leaves at in degrees, and how it bends, -1 left to 1 right. */
   to?: Pt;
+  /** Aimed by hand for this snap: nobody moves it back inside the field. */
+  own?: boolean;
   loft?: number;
   curve?: number;
   spin?: Spin;

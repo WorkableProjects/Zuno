@@ -1,4 +1,5 @@
 /** What is on screen while you are playing: who you have, what the buttons do right now, and the menu you have open at the line. */
+import { GOLD, PASSES, THIRD } from "../sim/play/passMeter";
 import type { LiveState } from "../sim/play/manual";
 import { sheetOf, type Row } from "../sim/control/scheme";
 import { PlayArt } from "../plays/PlayArt";
@@ -6,6 +7,8 @@ import { flip, flipDefense } from "../sim/plan/build";
 import { HOT, hotRoute } from "../sim/control/menus";
 import type { LiveSetup } from "../sim/play/manual";
 import type { PlayPlan } from "../sim/plan/types";
+import { padWords } from "../sim/control/pad";
+import { usePadKind } from "./playPad";
 import { Glyph, RowText } from "./Glyph";
 
 /** One route, small enough to sit beside its name. */
@@ -17,6 +20,23 @@ function RouteMark({ route }: { route: string }) {
   return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d={`M${at.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}`} /><path d={`M${(b[0] - ux * 5 - uy * 4).toFixed(1)} ${(b[1] - uy * 5 + ux * 4).toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}L${(b[0] - ux * 5 + uy * 4).toFixed(1)} ${(b[1] - uy * 5 - ux * 4).toFixed(1)}`} /></svg>;
 }
 
+/** Three thirds, each with its gold in the middle. It fills while the button is down, and says what letting go was worth. */
+function PassMeter({ power, gold, timing }: Pick<LiveState, "power" | "gold" | "timing">) {
+  if (power <= 0 && !timing) return null;
+  const on = power <= 0 ? -1 : power < THIRD ? 0 : power < 2 * THIRD ? 1 : 2;
+  return (
+    <div className="ph-meter" data-said={(power <= 0 && timing) || undefined}>
+      <div className="ph-meter-bar" aria-hidden="true">
+        {GOLD.map((g, i) => <i key={i} className="ph-gold" style={{ left: `${(g - gold) * 100}%`, width: `${gold * 200}%` }} />)}
+        <i className="ph-thirds" />
+        <i className="ph-fill" style={{ transform: `scaleX(${Math.min(1, power)})` }} />
+        {power > 0 && <i className="ph-tip" style={{ transform: `translateX(${Math.min(1, power) * 100}%)` }}><i /></i>}
+      </div>
+      <div className="ph-meter-names" aria-hidden="true">{PASSES.map((p, i) => <span key={p} data-on={i === on || undefined}>{p}</span>)}</div>
+      {power <= 0 && timing && <strong key={timing} role="status">{timing === "Perfect" ? "Perfect" : timing === "Early" ? "Early, short" : timing === "Late" ? "Late, long" : "Held too long"}</strong>}
+    </div>
+  );
+}
 /** The few that matter most in each situation, by their words. The full sheets are one press away. */
 const SHORT: Record<string, string[]> = {
   ballcarrier: ["Sprint", "Juke", "Spin", "Stiff arm", "Hurdle", "Truck", "Slide (QB), tap"], passing: ["Tight end, tap", "Free form (placement)", "Scramble", "Throw ball away"], preoff: ["Snap ball", "Hot route", "Audible", "Pass protection", "Switch player", "Show play art"],
@@ -26,6 +46,7 @@ const SHORT: Record<string, string[]> = {
 export interface HudProps { state: LiveState; name: string; num: number; pos: string; clock: number | null; hints: boolean; defense: boolean; onSheets: () => void; /** The plays behind the menus, and what is called now. */ setup: LiveSetup; plan: PlayPlan; /** Everybody on the field, in the order of the plan. */ names: string[] }
 
 export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets, setup, plan, names }: HudProps) {
+  const kind = usePadKind();
   const sheet = sheetOf(state.sheet), rows = SHORT[state.sheet].map((t) => sheet.rows.find((r) => r.text === t)).filter((r): r is Row => !!r)
     .map((r) => (state.sheet === "air" && r.more ? { ...r, more: undefined, text: (defense ? r.more[0] : r.text).replace(/^\w+: /, "").replace(/^\w/, (c) => c.toUpperCase()) } : r.text.startsWith("Slide") ? { ...r, more: undefined, text: "Slide, hold to dive" } : r));
   return (
@@ -46,9 +67,9 @@ export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets
       ) : hints && (
         <ul className="ph-keys" aria-label={`Controls: ${sheet.name}`}>{rows.map((r) => <li key={r.text}><RowText row={r} size={22} /></li>)}<li><button type="button" onClick={onSheets}>All controls</button></li></ul>
       )}
-      {state.set && state.hint && !state.menu && <p className="ph-hint">{state.hint}</p>}
+      {state.set && state.hint && !state.menu && <p className="ph-hint">{padWords(state.hint, kind)}</p>}
       {state.note && !state.menu && <p className="ph-note" role="status" key={state.note}>{state.note}</p>}
-      {state.power > 0 && <div className="ph-power" aria-hidden="true"><i style={{ transform: `scaleX(${state.power})` }} /><b>{state.power >= 1 ? "Bullet" : "Loft"}</b></div>}
+      {!defense && <PassMeter power={state.power} gold={state.gold} timing={state.timing} />}
     </div>
   );
 }

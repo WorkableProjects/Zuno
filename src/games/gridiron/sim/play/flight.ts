@@ -1,5 +1,6 @@
 /** How a kick flies when the coach draws it: solved with the same air the real ball meets, so the drawing and the snap agree. */
 import { atan2, clamp, cos, sin, sub, type V3 } from "../math";
+import { past99 } from "../abilities/beyond";
 import { forecast } from "../physics/ball";
 import { YARD } from "../physics/units";
 import type { Aim, SpecialPlan, Spin } from "../plan/special";
@@ -23,6 +24,13 @@ export function drawnKick(p: Pick<SpecialPlan, "use" | "aim" | "fake">): Drawn |
 /** Sideways pull of a ball struck off centre, for `forecast` and for the ball itself. At most about nine yards on a long kick. */
 export const bendOf = (curve: number) => clamp(curve, -1, 1) * 0.1;
 export const legSpeed = { punt: (pow: number) => 21.4 + 4.6 * pow, kickoff: (pow: number) => 32.4 + 5.4 * pow };
+/** A leg on the 0 to 1 scale that `legSpeed` takes, past 1 for a rating past 99: the same extra the real kick gets. */
+export function legOf(kpw: number, use: "punt" | "kickoff"): number {
+  const pow = clamp((kpw - 40) / 59, 0, 1), o = past99(kpw);
+  if (!o) return pow;
+  const [from, to] = [legSpeed[use](0), legSpeed[use](1)];
+  return (to * (1 + 0.012 * o) - from) / (to - from);
+}
 /** A spiral slips through the air; a ball tumbling end over end meets far more of it. */
 export const broadOf = (spin: Spin) => ({ spiral: 0.01, knuckle: 0.62, roll: 0.46, back: 0.46 })[spin];
 /** How it turns in the air, for a ball flying downfield. Forward spin runs on after the bounce, backspin checks it. */
@@ -54,7 +62,7 @@ export function launch(from: V3, to: V3, loft: number, curve: number, top: numbe
     const vel: V3 = [speed * cos(a) * cos(way), speed * sin(a), speed * cos(a) * sin(way)];
     let land: V3 = from;
     let hang = 0;
-    forecast(from, vel, wind, 8, (t, p) => {
+    forecast(from, vel, wind, 60, (t, p) => {
       land = p;
       hang = t;
       return p[1] < 0.15 && t > 0.2;
@@ -68,6 +76,17 @@ export function launch(from: V3, to: V3, loft: number, curve: number, top: numbe
   return out;
 }
 
+const reaches = new Map<string, number>();
+/** How far he can kick it, yards: what his leg really does with it, whatever that is. There is no other limit. */
+export function reachOf(kpw: number, use: "punt" | "kickoff"): number {
+  const key = `${use}${kpw}`;
+  let r = reaches.get(key);
+  if (r === undefined) {
+    const l = launch([0, 0.3, 0], [5000, 0, 0], 45, 0, legSpeed[use](legOf(kpw, use)), broadOf(use === "punt" ? "spiral" : "roll"));
+    reaches.set(key, (r = Math.max(25, Math.floor(l.land[0] / YARD) - (use === "punt" ? 12 : 0))));
+  }
+  return r;
+}
 /** The whole flight in yards from the ball, x to the side and h up, for drawing. `pow` is the kicker's leg, 0 to 1. */
 export function kickTrack(p: Pick<SpecialPlan, "use" | "aim" | "fake">, pow = 0.6, wind: V3 = [0, 0, 0]): { pts: Array<{ x: number; y: number; h: number }>; hang: number; top: number; reached: boolean; land: { x: number; y: number } } | null {
   const k = drawnKick(p);

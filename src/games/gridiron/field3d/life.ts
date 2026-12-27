@@ -13,7 +13,11 @@ import { GREET } from "./scenePlan";
 export type Act =
   | "stand" | "hips" | "knees" | "kneel" | "huddle" | "talk" | "listen" | "lie" | "sit" | "lean" | "tend" | "clap" | "cheer" | "spot"
   | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown" | "flex"
-  | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap";
+  | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap"
+  // After a touchdown.
+  | "dance" | "spike" | "sky" | "leap" | "hop" | "bear" | "perch" | "comfort" | "slump" | "pound" | "scuff" | "blame" | "sulk";
+/** Men who do these are close enough to touch, and are not kept apart. */
+const CLOSE = new Set<Act>(["tend", "lie", "lean", "restrain", "bear", "perch", "comfort", "pound", "sulk", "sky", "leap", "hop"]);
 export type Crew = "ref" | "umpire" | "judge" | "medic" | "coach";
 export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number }
 
@@ -265,6 +269,118 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       set(arm(1, 0.7 + u * 0.35, -0.95, 0.35), arm(-1, 0.7 + u * 0.35, -0.95, 0.35));
       break;
     }
+    // ----- after a touchdown: the ones who scored
+    case "dance": {
+      // Side to side on the beat, hips one way and shoulders the other, and an arm for each count.
+      const w = t * 2 * PI * 0.95, s = Math.sin(w), dip = Math.abs(Math.cos(w)), roll = Math.sin(w * 2);
+      legs(0.3 + 0.24 * dip, 0.55 + 0.42 * dip, 0.2);
+      turns[P.thighL] = q3(-0.3 - 0.24 * dip - Math.max(0, s) * 0.4, 0, 0.2); turns[P.shinL] = q3(0.55 + 0.42 * dip + Math.max(0, s) * 0.5);
+      turns[P.thighR] = q3(-0.3 - 0.24 * dip - Math.max(0, -s) * 0.4, 0, -0.2); turns[P.shinR] = q3(0.55 + 0.42 * dip + Math.max(0, -s) * 0.5);
+      turns[P.pelvis] = q3(0.1, s * 0.28, s * 0.14);
+      turns[P.chest] = q3(0.06 + 0.05 * roll, -s * 0.42, -s * 0.16);
+      turns[P.head] = q3(-0.06 + 0.1 * roll, -s * 0.12);
+      set(arm(1, mix(1.05, -0.35, Math.max(0, s)), -0.5 - 0.35 * Math.max(0, s), 1.55 - 0.7 * Math.max(0, s)), arm(-1, mix(1.05, -0.35, Math.max(0, -s)), -0.5 - 0.35 * Math.max(0, -s), 1.55 - 0.7 * Math.max(0, -s)));
+      break;
+    }
+    case "spike": {
+      // Up on his toes with the ball behind his head, then everything he has goes into the grass.
+      const load = smooth(clamp(t / 0.45, 0, 1)), slam = smooth(clamp((t - 0.52) / 0.13, 0, 1)), up = smooth(clamp((t - 1) / 0.5, 0, 1));
+      const bend = slam * (1 - up);
+      legs(0.12 + 0.62 * bend, 0.16 + 0.8 * bend, 0.16);
+      turns[P.pelvis] = q3(-0.12 * load + 0.5 * bend, -0.25 * load + 0.4 * bend);
+      turns[P.chest] = q3(-0.28 * load + 0.62 * bend, -0.3 * load + 0.65 * bend);
+      turns[P.head] = q3(0.1 * load - 0.3 * bend);
+      set(arm(1, 0.5, mix(-1.2, 0.4, slam), 0.6), arm(-1, mix(1.1, -1.25, load) + 2.1 * slam, mix(-0.4, -0.35, load) - 0.6 * slam, mix(1.2, 1.25, load) * (1 - 0.85 * slam)));
+      break;
+    }
+    case "sky": {
+      // One knee on the grass, one finger to the sky, and a look after it.
+      turns[P.thighL] = q3(-1.5, 0, 0.1); turns[P.shinL] = q3(1.5); turns[P.footL] = q3(0);
+      turns[P.thighR] = q3(0.02, 0, -0.08); turns[P.shinR] = q3(1.52); turns[P.footR] = q3(0.7);
+      const u = smooth(clamp((t - 0.4) / 0.8, 0, 1));
+      turns[P.chest] = q3(mix(0.35, -0.12, u) + breath);
+      turns[P.head] = q3(mix(0.5, -0.5, u));
+      set(arm(1, 1.2, -0.85, 0.85), arm(-1, mix(1.2, -1.3, u), mix(-0.8, -0.3, u), mix(1.2, 0.08, u)));
+      break;
+    }
+    case "leap":
+      turns[P.pelvis] = q3(-0.12);
+      turns[P.chest] = q3(-0.3);
+      turns[P.head] = q3(-0.1);
+      turns[P.thighL] = q3(0.15, 0, 0.12); turns[P.shinL] = q3(1.05); turns[P.thighR] = q3(-0.1, 0, -0.12); turns[P.shinR] = q3(0.85);
+      turns[P.footL] = turns[P.footR] = q3(0.6);
+      set(arm(1, 0.2, 0.55, 0.9), arm(-1, 0.2, 0.55, 0.9));
+      break;
+    case "hop": {
+      const u = 0.5 + 0.5 * Math.sin(t * 9);
+      legs(0.35 + 0.25 * u, 0.5 + 0.4 * u, 0.14);
+      turns[P.pelvis] = q3(0.2);
+      set(arm(1, 0.9, 0.5 - u * 0.3, 1.1), arm(-1, 0.9, 0.5 - u * 0.3, 1.1));
+      break;
+    }
+    case "bear": {
+      // A man on his shoulder: one arm round the leg, one fist up.
+      const u = Math.sin(t * 5 + seed * 3);
+      legs(0.16 + 0.05 * u, 0.24 + 0.08 * u, 0.2);
+      turns[P.head] = q3(-0.1, u * 0.12);
+      set(arm(1, -0.1, -0.55, 1.7), arm(-1, -0.1, -0.55, 1.7));
+      break;
+    }
+    case "perch": {
+      const u = Math.sin(t * 5.4);
+      turns[P.pelvis] = q3(-0.06, 0, u * 0.03);
+      turns[P.chest] = q3(-0.12, u * 0.14);
+      turns[P.head] = q3(-0.2, Math.sin(t * 1.9) * 0.35);
+      turns[P.thighL] = q3(-1.45, 0, 0.36); turns[P.thighR] = q3(-1.45, 0, -0.36); turns[P.shinL] = q3(1.35 + u * 0.1); turns[P.shinR] = q3(1.35 - u * 0.1);
+      set(arm(1, -1.05 + u * 0.14, -0.12, 0.3), arm(-1, -1.05 - u * 0.14, -0.12, 0.3));
+      break;
+    }
+    // ----- and the ones who did not
+    case "comfort":
+      // A hand on his back, and a word.
+      turns[P.pelvis] = q3(0.24); turns[P.chest] = q3(0.16); turns[P.head] = q3(0.12 + Math.sin(t * 3) * 0.05, Math.sin(t * 1.2) * 0.1);
+      legs(0.35, 0.4, 0.14);
+      set(arm(1, 1.2, -0.3, 0.5), arm(-1, 1.02, -0.92 + Math.max(0, Math.sin(t * 5)) * 0.14, 0.3));
+      break;
+    case "slump":
+      // Head down, slowly shaking it.
+      turns[P.pelvis] = q3(0.12 + breath); turns[P.chest] = q3(0.28 + breath);
+      turns[P.head] = q3(0.5, Math.sin(t * 1.9 + seed * 6) * 0.24);
+      if (seed > 0.45) set(akimbo(1), akimbo(-1));
+      else set(arm(1, 1.38, 0.06, 0.22), arm(-1, 1.38, 0.06, 0.22));
+      break;
+    case "pound": {
+      // On his knees, and the grass gets it.
+      const c = (t * 1.35) % 1, u = c < 0.55 ? smooth(c / 0.55) : 1 - smooth((c - 0.55) / 0.12);
+      turns[P.thighL] = q3(-0.45, 0, 0.18); turns[P.thighR] = q3(-0.45, 0, -0.18); turns[P.shinL] = turns[P.shinR] = q3(1.95); turns[P.footL] = turns[P.footR] = q3(0.7);
+      turns[P.pelvis] = q3(0.72 - 0.16 * u); turns[P.chest] = q3(0.5 - 0.3 * u, 0.2 * u);
+      turns[P.head] = q3(0.35 - 0.25 * u, Math.sin(t * 2.2) * 0.1);
+      set(arm(1, 1.2, -1.25, 0.1), arm(-1, mix(1.15, 0.35, u), mix(-1.35, -1.2, u), mix(0.15, 1.75, u)));
+      break;
+    }
+    case "scuff": {
+      // He kicks at the turf, turns away, and kicks it again.
+      const c = (t * 0.62 + 0.15) % 1, back = smooth(clamp(c / 0.2, 0, 1)) * (1 - smooth(clamp((c - 0.26) / 0.1, 0, 1))), go = smooth(clamp((c - 0.26) / 0.12, 0, 1)) * (1 - smooth(clamp((c - 0.46) / 0.25, 0, 1)));
+      turns[P.pelvis] = q3(0.08 - 0.1 * go, 0.2 * go);
+      turns[P.chest] = q3(0.2 - 0.14 * go, -0.35 * go); turns[P.head] = q3(0.42, 0.1);
+      turns[P.thighR] = q3(0.55 * back - 0.85 * go, 0, -0.06); turns[P.shinR] = q3(1.1 * back + 0.15 * go); turns[P.footR] = q3(0.2);
+      turns[P.thighL] = q3(-0.14, 0, 0.1); turns[P.shinL] = q3(0.24);
+      set(arm(1, 0.9 - 0.3 * go, 0.2 - 0.7 * go, 0.6), arm(-1, 0.9 - 0.3 * go, 0.2 + 0.5 * go, 0.6));
+      break;
+    }
+    case "blame": {
+      // "I had the flat!" Both palms up, then an arm out at where it went wrong.
+      const u = smooth(clamp(Math.sin(t * 2.3 + seed) * 2.5, 0, 1)), jab = Math.sin(t * 8) * 0.12;
+      turns[P.pelvis] = q3(0.05); turns[P.chest] = q3(-0.05, mix(0.1, -0.4, u)); turns[P.head] = q3(-0.06 + Math.sin(t * 6) * 0.07, mix(0, -0.2, u));
+      set(arm(1, 0.8, -0.55, 1.05), arm(-1, mix(0.8, 0.08, u), mix(-0.55, -0.25, u), mix(1.05, 0.12, u) + jab));
+      break;
+    }
+    case "sulk":
+      // Down on the grass with his elbows on his knees, staring at nothing.
+      turns[P.pelvis] = q3(-0.18); turns[P.chest] = q3(0.62 + breath); turns[P.head] = q3(0.5, Math.sin(t * 0.8) * 0.12);
+      turns[P.thighL] = q3(-1.75, 0, 0.26); turns[P.thighR] = q3(-1.75, 0, -0.26); turns[P.shinL] = turns[P.shinR] = q3(1.75); turns[P.footL] = turns[P.footR] = q3(0.05);
+      set(arm(1, 1.15, -1.05, 0.7), arm(-1, 1.15, -1.05, 0.7));
+      break;
     default:
   }
   return turns;
@@ -375,7 +491,7 @@ export class Body {
     if (free) for (const o of others) if (o !== this) {
       const [ox, oz] = [this.x - o.x, this.z - o.z];
       const d = Math.sqrt(ox * ox + oz * oz);
-      if (d < 0.62 && d > 0.001 && !(g.act === "tend" || o.goal.act === "lie" || g.act === "lean" || o.goal.act === "lean" || g.act === "restrain" || o.goal.act === "restrain")) {
+      if (d < 0.62 && d > 0.001 && !(CLOSE.has(o.goal.act) || (CLOSE.has(g.act) && g.act !== "lie"))) {
         this.x += (ox / d) * (0.62 - d) * Math.min(1, dt * 5);
         this.z += (oz / d) * (0.62 - d) * Math.min(1, dt * 5);
       }

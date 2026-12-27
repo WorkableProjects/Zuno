@@ -14,7 +14,7 @@ export const SHEETS: Sheet[] = [
     { keys: ["square"], text: "Slide (QB), tap", more: ["Give up, tap", "Dive, hold"] }, r("Spin", "circle"), r("Stiff arm", "cross"), r("Truck", "rs-up"), r("Dead leg", "rs-down"), r("Juke", "rs-lr"), r("Spin", "rs-roll"),
   ] },
   { id: "passing", name: "Passing", rows: [
-    r("Free form (placement)", "l2"), { keys: ["l1"], text: "Tight end, tap", more: ["High pass, hold and press another receiver"] }, { keys: ["cross"], text: "Any receiver: tap to loft it", more: ["Hold for a bullet"] }, n("double", "Pump fake", "square", "triangle", "cross", "circle", "r1"), r("Scramble", "ls", "r2"),
+    r("Free form (placement)", "l2"), { keys: ["l1"], text: "Tight end, tap", more: ["High pass, hold and press another receiver"] }, { keys: ["cross"], text: "Any receiver: let go in the gold", more: ["First gold: lob", "Second: touch pass", "Third: bullet"] }, n("double", "Pump fake", "square", "triangle", "cross", "circle", "r1"), r("Scramble", "ls", "r2"),
     r("Running back", "r1"), r("Inside left receiver", "triangle"), r("Far left receiver", "square"), r("Far right receiver", "circle"), r("Inside right receiver", "cross"), n("flick", "Playmaker", "l2", "rs"), r("Throw ball away", "r3"),
   ] },
   { id: "preoff", name: "Preplay offense", rows: [

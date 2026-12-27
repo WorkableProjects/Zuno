@@ -4,12 +4,17 @@ import { clamp, mix, smooth, type V3 } from "../sim/math";
 import type { Shot } from "./cameras";
 import { FIELD } from "./look";
 import type { Act } from "./life";
+import { CUT, scoreShot, WHOLE, type Joy, type Rage } from "./touchdown";
 
 export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
   /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind; a coach meets the men who have just scored. */
-  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet";
+  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score";
+  /** Score: what the scorers do, and then what the others do. `foe` is their coach's color. */
+  joy?: Joy;
+  rage?: Rage;
+  foe?: string;
   /** Tirade and greeting: whose coach, in his club's color. */
   side?: 0 | 1;
   color?: string;
@@ -37,7 +42,7 @@ export const PILE = { down: 1.9, jump: 2.1, refs: 3.6, dig: 4.9, each: 0.55, men
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile">) => (c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile">) => (c.kind === "score" ? WHOLE : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -71,7 +76,8 @@ export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, 
     const u = smooth(clamp(t / LENGTH.tirade, 0, 1)), out = c.side === 1 ? -1 : 1;
     return { eye: V(at.x + mix(-3.3, -2.5, u) * open, 1.62, at.z + out * mix(1.7, 1.35, u) * open), target: V(at.x, 1.34, at.z + out * 0.42), fov: 38 };
   }
-  if (c.kind === "greet") {
+  if (c.kind === "score" && (c.joy !== "tap" || t >= CUT)) return scoreShot(c.joy!, c.rage!, t, at, back, open);
+  if (c.kind === "greet" || c.kind === "score") {
     // From the way they are going, low and close: their faces, his hand, and the whole sideline running away behind them.
     const u = smooth(clamp(t / LENGTH.greet, 0, 1)), out = c.side === 1 ? -1 : 1;
     return { eye: V(at.x - back * mix(3.5, 2.8, u) * open, 1.66, at.z + out * mix(2.5, 2.1, u) * open), target: V(at.x + back * 0.35, 1.45, at.z + out * 0.45), fov: 38 };

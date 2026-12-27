@@ -1,7 +1,7 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, Clock3, FileText, Gamepad2, LayoutGrid, LogIn, PencilRuler, Play, Plus, Trash2, Trophy } from "lucide-react";
-import { PadCard } from "../../games/gridiron/control/PadBadge";
+import { PadCard, PadChip } from "../../games/gridiron/control/PadBadge";
 import { gameFontStyle } from "../../games/gameFont";
 import { getEngine, isSoloGame } from "../../games/registry";
 import { warmScene } from "../../games/scenes/StageScene";
@@ -471,7 +471,7 @@ function GameHub({ gameType, files, stats, act }: { gameType: string; files: Rai
     <section ref={page} className="hub" data-game={gameType} aria-label={engine.title} style={{ ...gameFontStyle(gameType, "title"), "--game": engine.appearance.accentColor, "--game-ink": inkFor(engine.appearance.accentColor) } as React.CSSProperties}>
       <div className="hub-hero">
         <div className="hub-words">
-        {info && <p className="hub-chips"><span>{isSoloGame(gameType) ? "Single player" : "Party"}</span>{!isSoloGame(gameType) && <><span>{playersText(info.players)}</span><span>{info.mode}</span></>}<span>{info.length}</span></p>}
+        {info && <p className="hub-chips"><span>{isSoloGame(gameType) ? "Single player" : "Party"}</span>{!isSoloGame(gameType) && <><span>{playersText(info.players)}</span><span>{info.mode}</span></>}<span>{info.length}</span>{gameType === "gridiron" && <PadChip />}</p>}
         <h1 className="hub-title is-game" aria-label={engine.title}><Letters text={engine.title} /></h1>
         <p className="hub-text">{mine?.last ? "Continue where you left off" : engine.description}</p>
         {mine?.last ? <p className="hub-sub">Last played {playedAgo(mine.last).toLowerCase()}</p> : null}

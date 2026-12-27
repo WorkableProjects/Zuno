@@ -207,7 +207,7 @@ export class World {
       c.mAllowSleeping = false;
       c.mLinearDamping = 0;
       c.mAngularDamping = spec.layer === "ball" ? 0 : 0.2;
-      c.mMaxLinearVelocity = spec.layer === "ball" ? 60 : 16;
+      c.mMaxLinearVelocity = spec.layer === "ball" ? 500 : 16;
       c.mMaxAngularVelocity = spec.layer === "ball" ? 90 : 30;
       c.mApplyGyroscopicForce = false; // the ball does its own
       if (spec.fast) c.mMotionQuality = J.EMotionQuality_LinearCast;

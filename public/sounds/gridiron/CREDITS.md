@@ -21,4 +21,6 @@ Every clip is CC0 1.0 (public domain dedication); the licence was checked on eac
 | rain.mp3 | https://freesound.org/s/167034/ (Light rain) | soundrecorder7 |
 | wind.mp3 | https://freesound.org/s/697217/ (Gentle wind ambience) | dhallcomposer |
 
+`voices.mp3` was not recorded by anybody: its lines are spoken by the text-to-speech model Kokoro-82M (Apache License 2.0) and turned into shouting by `scripts/gridiron/voices.py`.
+
 Still synthesized in code: the small touches on the ball (snap, handoff, throw, catch, drop, bounce) and the broadcast stings.

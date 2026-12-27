@@ -22,7 +22,7 @@ import { isReducedMotion } from "../../../lib/reducedMotion";
 import { duration, type CameraMode } from "../fieldRender";
 import { nextBallY } from "../gmBall";
 import { Ahead, CalledOff, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
-import { useDualSense } from "../control/dualsense";
+import { usePlayPad } from "../control/playPad";
 import { cueOf } from "../gmFieldSfx";
 import { setDuty } from "../gmBody";
 import { useLivePlay } from "./useLivePlay";
@@ -50,12 +50,15 @@ import type { QbOrders } from "../sim/brain/pocket";
 import { CALLOUT } from "../sim/log/script";
 import { chime, whistle, whoosh } from "../gmSfx";
 import { ranting, scrum } from "../gmTempers";
+import { chatter, coachSays, partyShouts, yells } from "../gmShouts";
+import { quarterback } from "../gmFieldSfx";
 import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
 import { REFEREE_SPEAKS, RIDE, SCUFFLE } from "../field3d/scenePlan";
 import { clockAt } from "../gmTracking";
 import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
+import { CUT } from "../field3d/touchdown";
 import { momentOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
@@ -340,7 +343,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   };
 
   // ---------- playing it yourself ----------
-  const pad = useDualSense();
+  const pad = usePlayPad();
   /** The players are yours: a PS5 controller is connected, you have not chosen to coach, and there is a field to play on. */
   const playable = coaching && solid && pad && settings.control !== "coach";
   const inHand = playable && !staffCalls && !sim;
@@ -504,6 +507,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       const s = snap?.script ?? buildNextScript(r.spec, lastScript.current && { spec: lastScript.current.r.spec, script: lastScript.current.s });
       if (snap?.script) films.current.set(r, s);
       if (snap?.film) keepReel(r, snap.film);
+      // On the way up from the huddle there is plenty to be heard.
+      if (r.spec.off && !r.spec.special) { quarterback(r.spec.offPlayers[0]?.id ?? 0); if (live && speed <= 2 && !sim) chatter(r.n + (Math.abs(g.seed) % 97), g.clock <= 120 && (g.quarter === 2 || g.quarter === 4)); }
       if (snap?.heat.length) heats.current.set(r, snap.heat);
       lastScript.current = { s, r };
       recRef.current = r;
@@ -718,6 +723,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     trackDeficit();
     if (userSide !== null && (o.touchdown || o.defTouchdown) && (o.defTouchdown ? r.spec.defTeam : r.spec.offTeam) === c.userTeam) reportEvent("gridiron", "touchdown");
     const events = r.overturned ? [] : eventsFor(r, at, to, v);
+    // One of the two coaches has something to say about a play like that. After a score the scene says it.
+    const worst = o.kind === "sack" || o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense) || !!o.turnoverOnDowns, best = (o.kind === "run" || o.kind === "complete" || o.kind === "scramble") && o.yards >= 18;
+    if (live && !sim && speed <= 2 && !o.touchdown && !o.defTouchdown && !o.penalty && (worst || best)) { const n = hashSeed(g.seed, "coach", r.n), glad = n % 2 === 0; coachSays(glad, (best === glad ? r.poss : r.poss ? 0 : 1) as 0 | 1, n % 7); }
     if (r.booth) {
       const side = r.poss;
       items0.push({ ...eventItem(rulingEvent("Changed by the booth", r.booth.words, side), speed), ms: 3400 / pace });
@@ -737,7 +745,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const calm = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim && !fresh.length && to.phase !== "final" && !to.periodOver;
     const temper = calm ? temperOf(r, v, film(r), tempers.current, Math.abs(to.score[0] - to.score[1]) <= 8 && to.quarter >= 3, r.n + 1, (hashSeed(g.seed, "temper", r.n) % 1000) / 1000, (hashSeed(g.seed, "temper2", r.n) % 1000) / 1000) : null;
     if (temper && temper.payload.kind === "moment") { const f = temper.payload.scene.kind === "scuffle"; tempers.current = { fights: tempers.current.fights + (f ? 1 : 0), rants: tempers.current.rants + (f ? 0 : 1), last: r.n + 1 }; }
-    const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...(calm && !moment && !temper ? [greetingOf(r, v, r.n + 1, (hashSeed(g.seed, "greet", r.n) % 1000) / 1000)].filter((x) => x !== null) : []), ...out.items];
+    const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...(calm && !moment && !temper ? [greetingOf(r, v, r.n + 1, (hashSeed(g.seed, "greet") % 1000) / 1000)].filter((x) => x !== null) : []), ...out.items];
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {
@@ -1064,8 +1072,9 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
           if (refereeSays(words, g.seed, () => { stop(); air.keep(id, 900); })) { air.keep(id, 2500, true); on = window.setInterval(() => air.keep(id, 2500, true), 700); ids.push(on); }
         }); }
       else if (d.scene.kind === "scuffle") { at(100, () => ranting(2, 3.4)); at(SCUFFLE.grab * 1000, scrum); at(SCUFFLE.crowd * 1000, whistle); at(SCUFFLE.apart * 1000, whistle); }
-      else if (d.scene.kind === "tirade") at(500, () => ranting(1, 5));
+      else if (d.scene.kind === "tirade") at(500, () => { if (!yells(["coach-ref", 0, { voice: 0 }], ["coach-ref", 1.9, { voice: 0 }], ["coach-mad", 3.7, { voice: 1, say: "Are you" }])) ranting(1, 5); });
       else if (d.scene.kind === "greet") at(200, () => applause());
+      else if (d.scene.kind === "score") { const { rage } = d.scene; at(200, () => { applause(); if (rage && !partyShouts(g.plays.length, rage, CUT - 0.2)) at(CUT * 1000 + 100, () => ranting(1, 3)); }); }
       else {
         const ride = d.scene.ride ?? "walk";
         const r = RIDE[ride];
