@@ -115,4 +115,15 @@ describe("schools", () => {
     expect(new Set(COLLEGES.map((c) => c.abbr)).size).toBe(100);
     for (const c of COLLEGES) { expect(c.stars).toBeGreaterThanOrEqual(1); expect(c.stars).toBeLessThanOrEqual(5); expect(c.colors[0]).toMatch(/^#[0-9a-f]{6}$/i); }
   });
+  it("keeps every school apart from the pros: its name, its letters and its crest", async () => {
+    const { COLLEGES, neighbours, rollSchool } = await import("../src/games/gridiron/rtg/schools"), { schoolMark } = await import("../src/games/gridiron/rtg/marks");
+    const { generateLeague } = await import("../src/games/gridiron/gmLeague"), { buildCrest, readDesign } = await import("../src/games/gridiron/gmCrestDesign"), { rngFor } = await import("../src/games/gridiron/gmRandom");
+    const pro = generateLeague(1).teams, names = new Set(pro.map((t) => t.name)), letters = new Set(pro.map((t) => t.abbr));
+    expect(COLLEGES.filter((c) => names.has(c.mascot) || letters.has(c.abbr)).map((c) => c.name)).toEqual([]);
+    expect(new Set(COLLEGES.map((c) => c.mascot)).size).toBe(COLLEGES.length);
+    const town = neighbours(4, rollSchool(rngFor(4, "me")));
+    expect(town.filter((s) => names.has(s.mascot)).map((s) => s.mascot)).toEqual([]);
+    const marks = [...COLLEGES.map((c) => schoolMark(c, "college")), ...town.map((s) => schoolMark(s, "hs"))];
+    for (const m of marks) { expect(readDesign(m)).toEqual(m); expect(buildCrest(m, () => null)).not.toBeNull(); }
+  });
 });

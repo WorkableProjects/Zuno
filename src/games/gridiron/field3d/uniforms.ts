@@ -71,7 +71,7 @@ function invent(key: string): Uniform {
   const one = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)];
   return build([one(["abw", "wab", "kab", "sab", "bab"]), one(SHELLS), one(["matte", "gloss", "metal"] as const), one(["a", "b", "k", "w"] as const), one(BODIES), one(SLEEVES), one(PANTS), one(DIGITS), one(["a b w  w b  w a b  a", "a k b  w k  k a b  k", "a b d  b w  b a w  a"]), one(["w a b  a b  a b w  a", "w b a  a b  w a b  b"])]);
 }
-export const uniformOf = (team: { abbr?: string; name?: string; uniform?: Uniform; nfl?: boolean }): Uniform => team.uniform ?? (team.nfl ? { ...setsOf(team.abbr ?? "")[0], away: setsOf(team.abbr ?? "")[1].away } : undefined) ?? UNIFORMS[team.abbr ?? ""] ?? invent(`${team.abbr}${team.name}`);
+export const uniformOf = (team: { abbr?: string; name?: string; uniform?: Uniform; nfl?: boolean; level?: string }): Uniform => team.uniform ?? (team.level ? invent(`${team.level}${team.abbr}${team.name}`) : undefined) ?? (team.nfl ? { ...setsOf(team.abbr ?? "")[0], away: setsOf(team.abbr ?? "")[1].away } : undefined) ?? UNIFORMS[team.abbr ?? ""] ?? invent(`${team.abbr}${team.name}`);
 
 const inkOk = (v: unknown): v is Ink => typeof v === "string" && (/^[abdlwksgc]$/.test(v) || /^#[0-9a-f]{6}$/i.test(v));
 /** Reads a uniform from a save or a file. Null unless every part of it is there and makes sense. */

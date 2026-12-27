@@ -1,4 +1,5 @@
 /** The leagues a life is lived in. High school and college are small leagues of the same kind the clubs play in, so games, stats, broadcasts and brains are one and the same. */
+import { schoolMark } from "./marks";
 import { ensureLiving } from "../gmLiving";
 import { autoDepth, generateLeague, type TeamSeed } from "../gmLeague";
 import type { StadiumDesign } from "../gmStadium";
@@ -26,6 +27,7 @@ export function makeWorld(o: { seed: number; year: number; coach: string; places
     const taken = new Set<number>(), level = o.places[i].level;
     t.dome = false;
     t.level = o.ages[1] < 19 ? "hs" : "college";
+    t.logo = { ...t.logo, design: schoolMark({ name: t.city, mascot: t.name, colors: t.colors }, t.level) };
     t.market = t.level === "hs" || o.places[i].stars < 3 ? "Small" : "Medium";
     t.arena = ground(o.places[i].stars, o.ages[1] < 19, o.seed + i);
     for (const s of Object.values(t.staff)) if (s) s.rating = clamp(s.rating - 8, 35, 90);

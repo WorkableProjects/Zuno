@@ -505,7 +505,7 @@ export const markNames = () => [...marks().keys()];
 const PICTURE: Crest = { body: "M8 8H92V92H8Z", steps: [] };
 const designs = new WeakMap<object, Crest | null>();
 /** The club's drawn mark: one made by hand first, then its built-in one. Null when it should get the generated crest. */
-export function crestOf(team: { name?: string; logo: LogoSpec }): Crest | null {
+export function crestOf(team: { name?: string; level?: string; logo: LogoSpec }): Crest | null {
   // A picture stands in for the whole drawing. Whoever draws it looks for the picture first.
   if (team.logo.image) return PICTURE;
   const own = team.logo.design;
@@ -514,7 +514,8 @@ export function crestOf(team: { name?: string; logo: LogoSpec }): Crest | null {
     if (c === undefined) designs.set(own, (c = buildCrest(own, (n) => marks().get(n) ?? null)));
     if (c) return c;
   }
-  if (!team.name || team.logo.glyph.toUpperCase() !== lettersOf(team.name)) return null;
+  // A school may be called what a club is called. It never wears the club's mark.
+  if (!team.name || team.level || team.logo.glyph.toUpperCase() !== lettersOf(team.name)) return null;
   return marks().get(team.name) ?? null;
 }
 
