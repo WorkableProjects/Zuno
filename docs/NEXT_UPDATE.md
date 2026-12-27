@@ -114,7 +114,7 @@ Every game has a living scene behind its page (a jetty in the rain, a lamp over 
 
 ### Z4. Between 10 and 30 trophies for every game
 
-Seven of the eleven games have 4 today; UPCYCLE has 62. Every game ends up with **10 to 30**, its one platinum included.
+Six of the eleven games have only 4 today and Jeopardy has 5; UPCYCLE has 62. Every game ends up with **10 to 30**, its one platinum included.
 
 | Game | Now | Goal | New ones about |
 |---|---|---|---|
