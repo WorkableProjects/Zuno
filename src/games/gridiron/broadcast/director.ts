@@ -7,6 +7,7 @@ import { JOY_WORDS, pickJoy, pickRage, RAGE_WORDS } from "../field3d/touchdown";
 import { CRUSHING, impactWord } from "../sim/log/impacts";
 import { ritualOf } from "../nfl/rituals";
 import { BOWL, speak } from "../gmWords";
+import { BITS, type Bit } from "../field3d/coachBits";
 import type { Act } from "../field3d/life";
 import { armToward, refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
 import { clockAt, paces, rarePlay, tiles, type Fact, type Pace, type Tracking, headline, titleOf } from "../gmTracking";
@@ -459,6 +460,35 @@ export function greetingOf(r: PlayRecord, v: View, key: number, roll: number): N
   const pick = (l: string[]) => l[(seed + n) % l.length];
   const words = `${scene.joy === "tap" && drive && drive.team === side && drive.plays > 5 && !o.defTouchdown ? `${drive.plays} plays, and every man of them gets a hand on the helmet.` : pick(JOY_WORDS[scene.joy!])} ${pick(RAGE_WORDS[scene.rage!])}`;
   return item({ kind: "moment", lane: "moment", scene, side, title: v.teams[side].name, who: "Touchdown", words, say: words }, Math.round(sceneLength(scene) * 1000));
+}
+
+const BIT_WORDS: Record<Bit, string[]> = {
+  slam: ["That headset will not work again.", "He did not like that. The headset paid for it."], qbtalk: ["He wants the next one done a certain way.", "A quick word with the quarterback before they go again."], signal: ["The next one is coming in by hand.", "He is sending it in himself."],
+  rookie: ["A hand on the shoulder, and something quiet.", "He has a word for him, and nobody else gets to hear it."], pace: ["He has been up and down that sideline all night.", "Somebody upstairs is getting an earful."], hug: ["That one meant something to both of them.", "He came all the way over for that."],
+  huddle: ["He has their attention.", "This is where he earns his money."], stare: ["He has seen enough of that.", "He is not saying anything, and everybody can hear it."], bath: ["He never saw it coming. It is cold in there.", "The best cold shower of his life."],
+};
+/**
+ * A short scene with a head coach after a play that deserves one. `n` counts them in this game: each game walks through the list
+ * from its own place, so the same one is never seen twice in a night, and not again for games after that.
+ */
+export function coachBit(r: PlayRecord, v: View, key: number, n: number, seed: number, roll: number, home: { over: boolean; margin: number; late: boolean; big: boolean }): NewItem<OnAir> | null {
+  const o = r.spec.outcome, them: 0 | 1 = r.poss ? 0 : 1, poss = r.poss;
+  const say = (bit: Bit, side: 0 | 1, who?: number) => {
+    const scene: SceneCue = { key, kind: "bit", bit, side, color: v.teams[side].colors[0], ...(who !== undefined ? { who } : {}) }, words = BIT_WORDS[bit][(seed + n) % 2];
+    return item({ kind: "moment", lane: "moment", scene, side, title: `${v.teams[side].name} head coach`, who: home.over ? "Winner" : "", words, say: words }, Math.round(sceneLength(scene) * 1000));
+  };
+  if (home.over) return home.big && home.margin !== 0 ? say("bath", home.margin > 0 ? 0 : 1) : null;
+  if (r.spec.special || n >= 6) return null;
+  const gave = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense), fit: Array<[Bit, 0 | 1, number?]> = [];
+  if (gave) fit.push(["slam", poss], ["stare", poss], ["hug", them, 11 + (o.defenderIdx ?? 0)]);
+  if (o.kind === "sack") fit.push(["stare", poss], ["qbtalk", poss], ["huddle", them, 11 + (o.defenderIdx ?? 0)]);
+  if (r.down === 3 && !gave && o.yards >= r.dist) fit.push(["huddle", them], ["signal", poss]);
+  if (r.down === 2 && o.kind === "incomplete") fit.push(["qbtalk", poss], ["signal", poss], ["pace", poss]);
+  if ((o.kind === "complete" || o.kind === "run") && o.yards >= 22) fit.push(["rookie", poss, o.kind === "complete" ? o.targetIdx ?? 6 : o.carrierIdx ?? 6], ["pace", them], ["hug", poss, o.kind === "complete" ? o.targetIdx ?? 6 : o.carrierIdx ?? 6]);
+  if (!fit.length || roll > (home.late ? 0.62 : 0.4)) return null;
+  // The one whose turn it is, or the next that fits.
+  const from = (seed * 3 + n * 2) % BITS.length, best = [...fit].sort((a, b) => ((BITS.indexOf(a[0]) - from + 9) % 9) - ((BITS.indexOf(b[0]) - from + 9) % 9))[0];
+  return say(...best);
 }
 
 function seasonNote(s: Show, id: number, v: View, role: "pass" | "rush" | "rec" | "def"): string {

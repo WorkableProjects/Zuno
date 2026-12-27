@@ -20,6 +20,8 @@ export type Act =
   | "ear" | "card" | "sign" | "nod" | "chin" | "palms" | "fist" | "shrug" | "poke" | "shoulder" | "slam" | "write" | "shake"
   // At a table in front of microphones, and across from it.
   | "desk" | "plead" | "glare" | "ask" | "notes"
+  // A phone at his ear, somebody listening in, and a jersey held up for the cameras.
+  | "call" | "lookon" | "show"
   | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap"
   // After a touchdown.
   | "dance" | "spike" | "sky" | "leap" | "hop" | "bear" | "perch" | "comfort" | "slump" | "pound" | "scuff" | "blame" | "sulk";
@@ -313,6 +315,7 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
     }
     case "write": {
       // At a table with a pen.
+      legs(1.5, 1.42, 0.12);
       turns[P.pelvis] = q3(0.3);
       turns[P.chest] = q3(0.24);
       turns[P.head] = q3(0.4 + Math.sin(t * 2) * 0.02);
@@ -337,10 +340,28 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       set(arm(1, 1.12, -0.62, 1.2), arm(-1, mix(1.14, 1.0, u), mix(-0.64 + Math.sin(t * 7 + seed * 9) * 0.015, -0.85, u), mix(1.25, 2.05, u)));
       break;
     }
+    case "call":
+      legs(1.5, 1.4, 0.12);
+      turns[P.pelvis] = q3(0.2);
+      turns[P.head] = q3(0.16 + Math.sin(t * 2.6) * 0.05, -0.12);
+      set(arm(1, 1.12, -0.62, 1.1), arm(-1, 0.18, -0.55, 2.5));
+      break;
+    case "lookon":
+      legs(1.5, 1.4, 0.12);
+      turns[P.pelvis] = q3(0.26, 0, 0);
+      turns[P.head] = q3(0.02, (seed > 0.5 ? 1 : -1) * 0.5);
+      set(arm(1, 1.2, -0.75, 2.0), arm(-1, 1.2, -0.75, 2.0));
+      break;
+    case "show":
+      // Both hands up at chest height, the shirt between them.
+      turns[P.head] = q3(-0.03, Math.sin(t * 0.8) * 0.16);
+      turns[P.chest] = q3(-0.04 + breath);
+      set(arm(1, 1.2, -1.12, 0.12), arm(-1, 1.2, -1.12, 0.12));
+      break;
     case "shake": {
       const u = Math.sin(t * 7) * smooth(clamp(1.6 - t * 0.5, 0, 1));
       turns[P.pelvis] = q3(0.07);
-      set(null, arm(-1, 1.18, -0.78 + u * 0.07, 0.72 + u * 0.1));
+      set(null, arm(-1, 1.42, -0.98 + u * 0.08, 0.3));
       break;
     }
     case "fold":

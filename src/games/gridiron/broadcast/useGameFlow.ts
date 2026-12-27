@@ -61,7 +61,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { CUT } from "../field3d/touchdown";
 import { headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
-import { momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { coachBit, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -260,6 +260,8 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [flagUp, setFlagUp] = useState(false);
   const froze = useRef(false);
   const moment = useRef(0);
+  /** The short scenes with a coach this game has had. */
+  const bits = useRef<{ last: number; seen: string[] }>({ last: -9, seen: [] });
   const tempers = useRef<Tempers>({ fights: 0, rants: 0, last: -99 });
   const pendingRuling = useRef<{ title: string; text: string; side: 0 | 1; rec: PlayRecord | null } | null>(null);
   /** The play on screen has already ended once. Two clocks can report the same whistle. */
@@ -749,6 +751,13 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     const temper = calm ? temperOf(r, v, film(r), tempers.current, Math.abs(to.score[0] - to.score[1]) <= 8 && to.quarter >= 3, r.n + 1, (hashSeed(g.seed, "temper", r.n) % 1000) / 1000, (hashSeed(g.seed, "temper2", r.n) % 1000) / 1000) : null;
     if (temper && temper.payload.kind === "moment") { const f = temper.payload.scene.kind === "scuffle"; tempers.current = { fights: tempers.current.fights + (f ? 1 : 0), rants: tempers.current.rants + (f ? 0 : 1), last: r.n + 1 }; }
     const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...(calm && !moment && !temper ? [greetingOf(r, v, r.n + 1, (hashSeed(g.seed, "greet") % 1000) / 1000)].filter((x) => x !== null) : []), ...out.items];
+    // And now and then the picture goes to one of the head coaches. Never the same scene twice in a game.
+    const last = to.phase === "final", quiet = items.every((x) => !(isSegment(x.payload) && x.payload.kind === "moment"));
+    if (quiet && (calm || (last && live && !settings.quick && settings.level !== "off" && speed < 4 && !sim)) && (last || r.n - bits.current.last >= 7)) {
+      const b = coachBit(r, v, r.n + 1, bits.current.seen.length, crewNo(g.seed) + g.home.id * 3 + (game.week ?? 0), (hashSeed(g.seed, "bit", r.n) % 1000) / 1000, { over: last, margin: to.score[0] - to.score[1], late: to.quarter === 4 && Math.abs(to.score[0] - to.score[1]) <= 8, big: !!game.round || Math.abs(to.score[0] - to.score[1]) >= 17 });
+      const scene = b?.payload.kind === "moment" ? b.payload.scene : null;
+      if (b && scene?.bit && !bits.current.seen.includes(scene.bit)) { bits.current = { last: r.n, seen: [...bits.current.seen, scene.bit] }; items.push(b); }
+    }
     // The two-minute warning when the play itself ran the clock past it.
     if (g.rules.twoMinuteWarning && at.clock > 120 && to.clock <= 120 && !to.periodOver && (to.quarter === 2 || to.quarter === 4)) warnDue.current = true;
     if (warnDue.current && to.phase !== "pat") {

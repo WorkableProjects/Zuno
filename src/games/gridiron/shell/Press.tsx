@@ -1,29 +1,20 @@
 /** The podium: reporters ask about what happened, you have a few seconds, and every answer is kept. */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { myLook, inventLook, type CoachLook } from "../gmCoachLook";
+import { myLook } from "../gmCoachLook";
 import { pressConference, userTeam } from "../gmCareer";
 import { fullName } from "../gmPlayers";
-import { heightOf } from "../gmPhysique";
 import { answerPress, closePress, conferenceOf, moodToward, pressState, reportersOf, TONES, type Effect, type Question, type Tone } from "../gmPress";
 import { micOn } from "../gmShowSfx";
 import { gmUi } from "../gmUiSfx";
-import type { Player } from "../gmTypes";
 import { useGm } from "../screens/ui";
 import { Btn, Empty, Slab, Title } from "./parts";
-import { faceOf, skinOf } from "./portrait";
+import { atPodium } from "./people";
 import "./press.css";
 
 const Room = lazy(() => import("../field3d/PressRoom"));
 /** Seconds to answer. */
 const CLOCK = 20;
 const ORDER: Tone[] = ["back", "honest", "deflect", "fire", "silent"];
-const HAIR: Record<string, CoachLook["hair"]> = { bald: "bald", locs: "long", long: "long", swept: "swept", curly: "curly", afro: "curly" };
-/** A player on his way home: showered, no helmet, the club's hoodie. */
-function atPodium(p: Player): { look: CoachLook; skin: string; heightIn: number } {
-  const f = faceOf(p), b = String(f.beard);
-  return { skin: skinOf(p), heightIn: heightOf(p), look: { ...inventLook("player", p.id), age: 0, heightIn: heightOf(p), build: 2, hair: HAIR[String(f.hair)] ?? "short", hairColor: 0, beard: /full|long/.test(b) ? "full" : /goatee|chin/.test(b) ? "goatee" : /must/.test(b) ? "mustache" : /none|clean/.test(b) ? "none" : "stubble", glasses: "none", hat: p.id % 5 === 0 ? "cap" : "none", hatColor: "first", top: p.id % 2 ? "hoodie" : "quarterzip", topColor: "first", headset: false, card: false, whistle: false, watch: p.id % 3 === 0 } };
-}
-
 export function PressScreen() {
   const { c, update, go, openPlayer } = useGm();
   const t = userTeam(c), conf = useMemo(() => (c.pressPending ? conferenceOf(c) : null), []); // eslint-disable-line react-hooks/exhaustive-deps

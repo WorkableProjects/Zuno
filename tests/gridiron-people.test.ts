@@ -4,6 +4,8 @@ import { answerPress, closePress, conferenceOf, factsOf, pressState } from "../s
 import { clothInk, COACH_SHELVES, headLook, inventLook, myLook, PRESETS, readLook, weightOfLook } from "../src/games/gridiron/gmCoachLook";
 import { Bosses } from "../src/games/gridiron/field3d/bosses";
 import { acting, Body, type Act } from "../src/games/gridiron/field3d/life";
+import { BIT, BITS, bitShot } from "../src/games/gridiron/field3d/coachBits";
+import { draftFilm, signingFilm, type Film } from "../src/games/gridiron/gmFilms";
 import { Flag, followTo, lookOf, postAt, POSTS, signalsAt } from "../src/games/gridiron/field3d/referees";
 import { FIELD } from "../src/games/gridiron/field3d/look";
 import { refereeAct, REFEREE_SPEAKS, REVIEW, sceneLength } from "../src/games/gridiron/field3d/scenePlan";
@@ -132,4 +134,38 @@ describe("press conferences", () => {
     expect(pressState(c).said.length).toBeLessThanOrEqual(60);
     for (const p of Object.values(c.players)) expect(p.morale).toBeLessThanOrEqual(100);
   }, 60000);
+});
+
+describe("draft night and signing day", () => {
+  const sane = (f: Film) => {
+    expect(f.cuts[0].t).toBe(0);
+    for (let i = 1; i < f.cuts.length; i++) expect(f.cuts[i].t).toBeGreaterThanOrEqual(f.cuts[i - 1].t);
+    for (const s of f.steps) { expect(f.cast).toContain(s.who); expect(s.t * 1000).toBeLessThan(f.ms); }
+    for (const w of f.cast) expect(f.steps.some((s) => s.who === w && s.cut)).toBe(true);
+    expect(f.cuts.at(-1)!.t * 1000).toBeLessThan(f.ms - 1000);
+  };
+  it("never shows the same first-round night twice, in any draft", () => {
+    for (const seed of [1, 2, 77, 4096]) {
+      const all = Array.from({ length: 32 }, (_, i) => draftFilm({ seed, year: 2028, overall: i + 1, round: 1 }));
+      expect(new Set(all.map((f) => f.style)).size).toBe(32);
+      for (const f of all) { sane(f); expect(f.ms).toBeGreaterThan(16000); expect(f.ms).toBeLessThan(23000); }
+    }
+  });
+  it("gets shorter as the night goes on", () => {
+    for (let n = 33; n < 256; n += 7) { const round = Math.ceil(n / 32), f = draftFilm({ seed: 5, year: 2028, overall: n, round }); sane(f); expect(f.ms).toBeLessThan(round > 3 ? 7000 : 13500); }
+    expect(draftFilm({ seed: 5, year: 2028, overall: 9, round: 1 })).toEqual(draftFilm({ seed: 5, year: 2028, overall: 9, round: 1 }));
+  });
+  it("signs every kind of man his own way", () => {
+    const all = (["star", "veteran", "favorite", "kid", "solid"] as const).map((mood) => signingFilm({ mood, seed: 3 }));
+    all.forEach(sane);
+    expect(new Set(all.map((f) => f.cuts[0].line)).size).toBe(5);
+    expect(all.every((f) => f.steps.some((s) => s.act === "write") && f.steps.some((s) => s.jersey))).toBe(true);
+  });
+  it("has a camera and a place for everybody in every coach scene", () => {
+    for (const b of BITS) {
+      expect(BIT[b].at).toHaveLength(1 + BIT[b].men);
+      for (const x of BIT[b].beats) { expect(x.who).toBeLessThanOrEqual(BIT[b].men); expect(x.t).toBeLessThan(BIT[b].long); }
+      for (const out of [1, -1] as const) for (const t of [0, 1, 9]) { const s = bitShot(b, t, { x: 50, z: 0 }, out, 1); expect([...s.eye, ...s.target].every(Number.isFinite)).toBe(true); expect((s.eye[2] - 0) * out).toBeGreaterThan(1); }
+    }
+  });
 });

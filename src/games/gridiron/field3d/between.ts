@@ -4,12 +4,13 @@ import * as THREE from "three";
 import { defaultGear, type Wear } from "../gmGear";
 import { atan2, clamp, mix, smooth } from "../sim/math";
 import { frameSize } from "../sim/log/playlog";
-import { PART_COUNT, scaleOf } from "../sim/physics/body";
+import { P, PART_COUNT, scaleOf } from "../sim/physics/body";
 import { YARD } from "../sim/physics/units";
 import type { Shot } from "./cameras";
 import type { Film } from "./film";
 import type { CoachLook } from "../gmCoachLook";
 import { Bosses } from "./bosses";
+import { BATH, BIT, bitGoal } from "./coachBits";
 import { benchAt, Body, huddleAt, waitAt, type Act, type Crew, type Spot } from "./life";
 import { FIELD, type StadiumTeam } from "./look";
 import { PlayerView, type TeamLook } from "./playerView";
@@ -361,6 +362,7 @@ export class Between {
     if (cue.kind === "flag") return this.announce();
     if (cue.kind === "scuffle") return this.scuffle(cue);
     if (cue.kind === "tirade") return this.tirade(cue);
+    if (cue.kind === "bit") return this.bit(cue);
     if (cue.kind === "greet") return this.greet(cue);
     if (cue.kind === "score") return this.party(cue);
     const m = [...this.men.values()].find((x) => x.index === cue.who);
@@ -512,6 +514,53 @@ export class Between {
   }
   /** Coaches who are in a scene and not on their own. */
   private busy = new Set<Body>();
+  /** Who is in a short scene with the coach, the coach first. */
+  private trio: Body[] = [];
+  private tub: { can: THREE.Mesh; ice: THREE.Points } | null = null;
+  private bit(cue: SceneCue) {
+    const b = cue.bit!, plan = BIT[b], side = cue.side ?? 0, out = side === 0 ? 1 : -1, near = this.spot?.x ?? FIELD.midX;
+    this.at = { x: clamp(near + (near > FIELD.midX ? -9 : 9), 36 * YARD, 84 * YARD), z: side === 0 ? -0.9 : FIELD.wide + 0.9 };
+    const mine = [...this.men.values()].filter((m) => m.index >= 0 && m.body.side === side), first = b === "qbtalk" ? mine.find((m) => m.index === 0) : mine.find((m) => m.index === cue.who);
+    const boss = this.coachOf(cue), men = [first ?? mine[0], ...mine.filter((m) => m !== (first ?? mine[0]))].slice(0, plan.men);
+    if (men.length < plan.men || (b === "qbtalk" && !first)) { this.end(); return; }
+    this.trio = [boss.body, ...men.map((m) => m.body)];
+    this.trio.forEach((m, i) => { const p = plan.at[i], g = bitGoal(p, this.at, out); m.put(g.x!, g.z!, g.yaw!, p.act); m.clock = 0; });
+    for (const m of men) m.view.group.visible = true;
+    // Nobody else in the picture.
+    for (const m of this.men.values()) if (!this.trio.includes(m.body) && Math.hypot(m.body.x - this.at.x, m.body.z - this.at.z) < 7) m.body.put(this.at.x + 11, clamp(this.at.z + out * 13, 2, FIELD.wide - 2), 0);
+    if (b === "bath") this.fill();
+  }
+  /** A cooler full of ice water, over his head. */
+  private fill() {
+    if (!this.tub) {
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.46, 20, 1, true), new THREE.MeshStandardMaterial({ color: "#E8641E", roughness: 0.5, side: THREE.DoubleSide })), g = new THREE.BufferGeometry(), n = 480;
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      const ice = new THREE.Points(g, new THREE.PointsMaterial({ color: "#DDF0FA", size: 0.075, transparent: true, opacity: 0.9, depthWrite: false }));
+      ice.frustumCulled = false; can.castShadow = true;
+      this.tub = { can, ice };
+      this.group.add(can, ice);
+    }
+    this.tub.can.visible = true; this.tub.ice.visible = false;
+  }
+  private pour() {
+    const { tub, trio } = this;
+    if (!tub || trio.length < 2) return;
+    const m = trio[1], o = m.out, l = P.handL * 7, r = P.handR * 7, u = smooth(clamp((this.st - BATH.pour + 0.25) / 0.5, 0, 1)), t = this.st - BATH.pour, [c] = trio;
+    tub.can.position.set((o[l] + o[r]) / 2, (o[l + 1] + o[r + 1]) / 2 + 0.1, (o[l + 2] + o[r + 2]) / 2);
+    // Toward him, over his head, until it is empty.
+    const way = Math.sign(c.z - m.z) || 1;
+    tub.can.rotation.set(way * 2.3 * u, 0, 0);
+    tub.can.visible = this.st < 3.4;
+    tub.ice.visible = t > 0 && t < 1.7;
+    if (!tub.ice.visible) return;
+    const at = tub.ice.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < at.count; i++) {
+      const h = (k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }, a = t - h(1) * 0.65, fall = Math.max(0, a), hit = 0.32 + h(2) * 0.1;
+      const y = 2.05 - 4.9 * fall * fall, off = fall > hit ? (fall - hit) * (1.2 + h(5)) : 0, q = h(3) * 6.283;
+      at.setXYZ(i, c.x + (h(4) - 0.5) * 0.3 + Math.cos(q) * off, a < 0 ? -5 : Math.max(0.03, y + (off > 0 ? off * 0.9 : 0)), c.z - way * 0.12 + (h(6) - 0.5) * 0.26 + Math.sin(q) * off);
+    }
+    at.needsUpdate = true;
+  }
   private judge: Body | null = null;
   private tirade(cue: SceneCue) {
     const side = cue.side ?? 0, out = side === 0 ? 1 : -1, c = this.coachOf(cue);
@@ -531,6 +580,8 @@ export class Between {
     if (!this.scene) return;
     if (this.crew[0]) this.crew[0].view.speaking = false;
     if (this.screen) this.screen.visible = false;
+    if (this.tub) this.tub.can.visible = this.tub.ice.visible = false;
+    this.trio = [];
     if (this.scene.kind === "flag") for (const f of this.flags) f.pick();
     if (this.hurt) { this.hurt.view.group.visible = this.st < 1; for (const x of this.medics) x.view.group.visible = false; }
     if (this.ride) this.ride.group.visible = false;
@@ -622,6 +673,12 @@ export class Between {
     }
     // The last of them is by: he claps them on.
     if ((scene.kind === "greet" || scene.joy === "tap") && this.coach && past(GREET.beat * (GREET.men + 0.5))) this.coach.body.go({ act: "clap" }, 0);
+    if (scene.kind === "bit") {
+      const out = scene.side === 1 ? -1 : 1;
+      for (const b of BIT[scene.bit!].beats) { const m = this.trio[b.who]; if (m && past(b.t)) { m.clock = 0; m.go(bitGoal(b, this.at, out), 0); } }
+      if (scene.bit === "bath") this.pour();
+      return;
+    }
     if (scene.kind === "tirade" && this.coach) {
       const { body } = this.coach, judge = this.judge!;
       if (past(2.3)) body.go({ act: "storm" }, 0);
@@ -682,7 +739,7 @@ export class Between {
     this.t += dt;
     const arriving = this.arriving;
     if (arriving) this.left -= dt;
-    else if (!this.scene || this.scene.kind === "flag" || this.scene.kind === "review" || this.scene.kind === "tirade") {
+    else if (!this.scene || this.scene.kind === "flag" || this.scene.kind === "review" || this.scene.kind === "tirade" || (this.scene.kind === "bit" && !this.trio.length)) {
       // The scorers have their moment first.
       if (this.t > 3.6 && this.t - dt <= 3.6) this.placed = "";
       if (this.star && this.t > 3 && this.t - dt <= 3) { this.star = null; this.placed = ""; }

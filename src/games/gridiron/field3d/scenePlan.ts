@@ -2,6 +2,7 @@
 import { DEAD_BALL, NAMELESS, PERSONAL } from "../sim/rules/fouls";
 import { clamp, mix, smooth, type V3 } from "../sim/math";
 import type { Shot } from "./cameras";
+import { BIT, bitShot, type Bit } from "./coachBits";
 import { FIELD } from "./look";
 import type { Act } from "./life";
 import { CUT, scoreShot, WHOLE, type Joy, type Rage } from "./touchdown";
@@ -10,7 +11,9 @@ export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
   /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind; a coach meets the men who have just scored. */
-  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review";
+  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review" | "bit";
+  /** One of the short scenes with a head coach. */
+  bit?: Bit;
   /** Score: what the scorers do, and then what the others do. `foe` is their coach's color. */
   joy?: Joy;
   rage?: Rage;
@@ -46,7 +49,7 @@ export const PILE = { down: 1.9, jump: 2.1, refs: 3.6, dig: 4.9, each: 0.55, men
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile">) => (c.kind === "score" ? WHOLE : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile" | "bit">) => (c.kind === "score" ? WHOLE : c.kind === "bit" ? BIT[c.bit!].long : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -89,6 +92,7 @@ export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, 
     const u = smooth(clamp((c.kind === "review" ? t - REVIEW.back : t) / 6, 0, 1));
     return { eye: V(at.x + mix(0.75, 0.3, u), 1.52, at.z + mix(3.9, 3.2, u) * open), target: V(at.x, 1.4, at.z), fov: 36 };
   }
+  if (c.kind === "bit") return bitShot(c.bit!, t, at, c.side === 1 ? -1 : 1, open);
   if (c.kind === "tirade") {
     // The two of them nose to nose, from the side, creeping in.
     const u = smooth(clamp(t / LENGTH.tirade, 0, 1)), out = c.side === 1 ? -1 : 1;

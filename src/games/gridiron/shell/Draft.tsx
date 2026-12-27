@@ -9,6 +9,7 @@ import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { fullName } from "../gmPlayers";
 import { gmUi } from "../gmUiSfx";
 import { POSITIONS, type Career, type Prospect } from "../gmTypes";
+import { draftFilm } from "../gmFilms";
 import { director } from "./motion";
 import { Ask, Bar, Btn, Choice, Empty, Field, Flag, Mark, PlayerName, Portrait, Scroller, Slab, Title, useOpenPlayer, useShell } from "./parts";
 import { cash, plural } from "./selectors";
@@ -39,6 +40,8 @@ export function DraftRoom({ start }: { start?: string }) {
   const mine = c.picks.filter((p) => p.owner === c.userTeam && p.year === draftYear && p.playerId === undefined);
   const done = draftProgress(c);
 
+  /** How his night goes: twenty seconds in the first round, five at the end. */
+  const filmOf = (label: string) => { const overall = Number(label.replace(/\D/g, "")); return draftFilm({ seed: c.seed, year: c.year, overall, round: c.picks.find((x) => x.year === c.year && x.overall === overall)?.round ?? 7 }); };
   /** Runs picks for the other clubs. `one` stops after a single pick and shows it. */
   const run = (stop: "one" | "mine" | "end") => {
     director.clear();
@@ -55,7 +58,7 @@ export function DraftRoom({ start }: { start?: string }) {
     if (shown) gmUi("pickIn");
     update(stop === "one" || !shown ? undefined : stop === "end" ? "The draft is complete." : "Your pick is up.");
     save();
-    if (stop === "one" && shown) void scene(sceneFor.pick({ playerId: shown.id, line: "", big: shown.label, team: shown.team }, `${c.teams[shown.team].name} select ${fullName(c.players[shown.id])}.`, false));
+    if (stop === "one" && shown) void scene(sceneFor.pick({ playerId: shown.id, line: "", big: shown.label, team: shown.team, film: filmOf(shown.label) }, `${c.teams[shown.team].name} select ${fullName(c.players[shown.id])}.`, false));
   };
   const take = () => {
     if (!chosen || !pk) return;
@@ -66,7 +69,7 @@ export function DraftRoom({ start }: { start?: string }) {
     setSel(null);
     update(`You drafted ${fullName(c.players[id])}.`);
     save();
-    void scene(sceneFor.pick({ playerId: id, line: "", big: label, team: c.userTeam }, `With ${label.toLowerCase()} you select ${fullName(c.players[id])}, ${c.players[id].pos}.`, true));
+    void scene(sceneFor.pick({ playerId: id, line: "", big: label, team: c.userTeam, film: filmOf(label) }, `With ${label.toLowerCase()} you select ${fullName(c.players[id])}, ${c.players[id].pos}.`, true));
   };
 
   return (
