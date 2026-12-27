@@ -37,4 +37,5 @@ export const KW_TROPHIES: Record<string, (s: KwSave) => boolean> = {
   "kw-rematch": (s) => hasFlag(s, "feat.rematch"),
   "kw-untouched": (s) => hasFlag(s, "feat.untouched"),
 };
-export const kwEarned = (s: KwSave): string[] => Object.keys(KW_TROPHIES).filter((id) => KW_TROPHIES[id](s));
+/** Anything a save cannot answer is simply not earned. */
+export const kwEarned = (s: KwSave): string[] => Object.keys(KW_TROPHIES).filter((id) => { try { return KW_TROPHIES[id](s); } catch { return false; } });

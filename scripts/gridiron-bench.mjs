@@ -30,7 +30,7 @@ const page = await browser.newPage();
 await page.goto(`${url}${PAGE}`);
 await page.waitForFunction("window.__ready", null, { timeout: 90000 });
 const play = await page.evaluate(async () => {
-  const [{ createGame }, { PlayRoom }, { physicsPlay }, { newCareer }] = await Promise.all([import("/src/games/gridiron/gmEngine.ts"), import("/src/games/gridiron/gmPhysics.ts"), import("/src/games/gridiron/gmPhysics.ts"), import("/src/games/gridiron/gmCareer.ts")]);
+  const [{ createGame }, { PlayRoom }, { physicsPlay }, { newCareer }] = await Promise.all([import("/src/games/gridiron/gmEngine.ts"), import("/src/games/gridiron/sim/client.ts"), import("/src/games/gridiron/gmPhysics.ts"), import("/src/games/gridiron/gmCareer.ts")]);
   const c = newCareer({ seed: 7, teamId: 2, coachName: "Bench", slot: 9 }), g = createGame({ home: c.teams[0], away: c.teams[1], players: c.players, seed: 3, rules: c.rules }), room = new PlayRoom(), out = [];
   for (let i = 0; i < 10; i++) { const t = performance.now(), r = await physicsPlay(g, {}, undefined, { room, week: 3, prev: null }); if (r?.film) out.push(performance.now() - t); }
   return out.slice(1).sort((a, b) => a - b);
