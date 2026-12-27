@@ -23,7 +23,8 @@ import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from 
 import { NETWORK_IDS, NETWORKS, type NetworkSetting } from "../broadcast/networks/networks";
 import { STATION_IDS, STATIONS, type StationSetting } from "../broadcast/networks/stations";
 import "../broadcast/gameday.css";
-import { useGameFlow, type GameFlow, type Sim } from "../broadcast/useGameFlow";
+import { keyPlay, setKeyPlay } from "../control/playPad";
+import { useGameFlow, type Lock, type GameFlow, type Sim } from "../broadcast/useGameFlow";
 import type { View } from "../broadcast/view";
 import { trickSetup } from "../plays/trickCalls";
 import { chooseChallenge, chooseFourth, chooseTry, suggest } from "../sim/brain/coach";
@@ -55,6 +56,8 @@ interface Props {
   userSide: 0 | 1 | null;
   onDone: (state: GameState) => void;
   onExit?: () => void;
+  /** You are one man in this game, not the coach. */
+  lock?: Lock;
 }
 
 const spot = (g: GameState, s: Sit): string => spotText([g.home, g.away], s.poss, s.ballOn);
@@ -84,9 +87,9 @@ function useAwake(ms: number) {
   return { awake, wake, sleep: () => setAwake(false) };
 }
 
-export function GameDay({ game, userSide, onDone }: Props) {
+export function GameDay({ game, userSide, onDone, lock }: Props) {
   const { c } = useGm();
-  const f = useGameFlow({ c, game, userSide });
+  const f = useGameFlow({ c, game, userSide, lock });
   const { g, status, view, seen, decision, replaying, reviewing, script, air, settings, theme } = f;
   const [showKeys, setShowKeys] = useState(false);
   const [showView, setShowView] = useState(false);
@@ -203,7 +206,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
 
         {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 
-        {userSide !== null && (!f.hands || f.canTimeout) && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
+        {userSide !== null && !lock && (!f.hands || f.canTimeout) && !pregame && !segment && !f.halftimeOpen && !calling && !deciding && !f.sim && status !== "final" && (
           <button
             type="button"
             className="gd-timeout"
@@ -246,7 +249,7 @@ export function GameDay({ game, userSide, onDone }: Props) {
               <button type="button" className="btn btn-primary" onClick={f.backToLive}>Back to live</button>
             </div>
           )}
-          {f.coaching && f.staffCalls && !pregame && !segment && !f.sim && status !== "final" && (
+          {f.coaching && !lock && f.staffCalls && !pregame && !segment && !f.sim && status !== "final" && (
             <button type="button" className="gd-staff" onClick={() => f.setStaffCalls(false)}><Headset size={16} aria-hidden="true" /><span>Coordinators are calling</span><strong>Call the plays myself</strong></button>
           )}
           {status === "between" && !replaying && !f.sim && (
@@ -460,8 +463,9 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
       </div>
       {showGod && <GodPanel key={`${f.g.plays.length}`} g={f.g} ready={f.godReady} onSet={f.godSet} onClose={() => openOnly(null)} />}
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
-        {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={[["coach", "Coach"], ["play", "Play (PS5 controller)"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
-        {f.coaching && settings.control === "play" && !f.pad && <p className="gd-pop-note">Connect a PS5 or Xbox controller and press any button on it. Until then you coach.</p>}
+        {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={f.lock ? [["coach", "Watch him"], ["play", "Play him"]] : [["coach", "Coach"], ["play", "Play"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
+        {f.coaching && settings.control === "play" && !f.pad && <p className="gd-pop-note">Connect a PS5 or Xbox controller and press any button on it, or use the keyboard.</p>}
+        {f.coaching && settings.control !== "coach" && <label className="gr-check"><input type="checkbox" checked={keyPlay()} onChange={(e) => { setKeyPlay(e.target.checked); f.refresh(); }} /> Play with the keyboard: W A S D to move, I J K L to throw, Shift to run</label>}
         {f.playable && <div className="gd-pop-row"><span>Playing camera</span><Seg label="Playing camera" value={settings.playCam} options={[["close", "Close"], ["standard", "Standard"]]} onChange={(playCam) => f.setSettings({ ...settings, playCam })} /></div>}
         {f.playable && <div className="gd-pop-row"><span>Button hints</span><Seg label="Button hints" value={settings.hints ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(v) => f.setSettings({ ...settings, hints: v === "on" })} /></div>}
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
@@ -490,11 +494,11 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.solid && <label className="gr-check"><input type="checkbox" checked={settings.stars} onChange={(e) => f.setSettings({ ...settings, stars: e.target.checked })} /> Show who has abilities</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.impact} onChange={(e) => f.setSettings({ ...settings, impact: e.target.checked })} /> Big hits: slow motion, camera shake and flash</label>
         <label className="gr-check"><input type="checkbox" checked={settings.tracking} onChange={(e) => f.setSettings({ ...settings, tracking: e.target.checked })} /> Field tracking on replays</label>
-        {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
-        {f.coaching && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
+        {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
+        {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
         <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>
         <label className="gr-check"><input type="checkbox" checked={f.stepMode} onChange={(e) => f.setStepMode(e.target.checked)} /> Stop after every play</label>
-        {f.coaching && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
+        {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast network</span>
           {theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>

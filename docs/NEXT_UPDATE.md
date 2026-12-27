@@ -477,6 +477,27 @@ A tester's worry, and a rule of this mode: **being locked to one player must not
 3. One man, one save, one body and one memory from the first day to the last. Nothing is reset between chapters.
 4. Every number that changes says why, in one line you can tap.
 
+### 9.0B Home is your locker
+
+**Nothing like the franchise screens.** A coach has an office with tabs and tables. A player has a locker, and that is the whole home screen: you stand in front of it, and the things in it are the way to everything.
+
+| Thing | Opens |
+|---|---|
+| The card taped up in the middle | This week: who you play, your hours, and off to the game |
+| Phone on the shelf | Messages, calls, offers |
+| Helmet | You: ratings, gates, points to spend |
+| Photos | People |
+| Wallet | Money, the shop, sponsors |
+| Clippings on the door | What schools, then pro clubs, think of you |
+| Schedule on the door | Season and rankings |
+
+**One layout, three lives.** Everything hangs in the same place from the first day to the last, so there is nothing to learn again. What it is made of tells you how far you have come:
+- **High school: old and beaten up.** Dented steel, chipped paint, a name on masking tape, notes on torn paper in marker, a flickering tube light, somebody else's scratches from 1998.
+- **College: cared for.** Painted wood in the school's colors, a printed name plate, a hook that holds, warm light. It looks better at a rich program than at a poor one.
+- **The pros: the best there is.** Dark walnut and brushed metal, light from inside, your name cut into the plate, glass instead of paper.
+
+What you buy and win stands in it too: the dog's picture, the good headphones, the ring.
+
 ### 9.1 The road, and how one part leads into the next
 
 | Chapter | Length | You arrive with | You leave with |

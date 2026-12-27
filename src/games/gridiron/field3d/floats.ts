@@ -1,4 +1,6 @@
 /** Signs in the air while somebody is playing: the button for each receiver over his head, his name at his feet, and the middle linebacker's mark. The same size on screen wherever he stands. */
+import { padNow } from "../control/playPad";
+import { padWords } from "../sim/control/pad";
 import * as THREE from "three";
 import { canvas, fitText } from "./paint";
 import type { Shot } from "./cameras";
@@ -17,6 +19,20 @@ function paintBadge(b: Badge): HTMLCanvasElement {
     g.fill(new Path2D("M-46-44H46L0 50Z"));
     g.fillStyle = "#FFFFFF";
     fitText(g, "M", 0, -18, 50, 38, "block");
+    return c;
+  }
+  // The letter on his own controller or keyboard; the shapes belong to a PlayStation's.
+  const own = padNow(), said = own === "ps" ? undefined : padWords(`{${b}}`, own);
+  if (said && !said.startsWith("{")) {
+    g.fillStyle = own === "xbox" ? { A: "#2E9E4A", B: "#D13B3B", X: "#2F6BFF", Y: "#D9A21B" }[said] ?? "#10141A" : "#10141A";
+    g.strokeStyle = "#FFFFFF";
+    g.lineWidth = 7;
+    g.beginPath();
+    if (own === "xbox" && said.length === 1) g.arc(0, 0, 46, 0, 7); else g.roundRect(-48, -40, 96, 80, 16);
+    g.fill();
+    g.stroke();
+    g.fillStyle = "#FFFFFF";
+    fitText(g, said, 0, 2, 70, said.length > 1 ? 40 : 60, "block");
     return c;
   }
   if (b === "r1" || b === "l1") {
@@ -94,7 +110,7 @@ export class Floats {
       this.items.push({ index, sprite, name });
     };
     for (const f of list) {
-      if (f.badge) put(f.index, this.material(f.badge, () => paintBadge(f.badge!)), false);
+      if (f.badge) put(f.index, this.material(`${padNow()} ${f.badge}`, () => paintBadge(f.badge!)), false);
       if (f.name) put(f.index, this.material(`name ${f.name}`, () => paintName(f.name!)), true);
     }
   }

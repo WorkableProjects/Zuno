@@ -1,6 +1,6 @@
 /** The controller he plays with, a PlayStation 5 or an Xbox one: finding it, reading it, and letting it shake. Nothing runs until one is connected. */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { bit, BTN, padKind, type Btn, type PadKind, type PadState } from "../sim/control/pad";
+import { bit, BTN, KEYBOARD, padKind, type Btn, type PadKind, type PadState } from "../sim/control/pad";
 
 const pads = (): Gamepad[] => (typeof navigator === "undefined" || !navigator.getGamepads ? [] : Array.from(navigator.getGamepads()).filter((p): p is Gamepad => !!p));
 /** The one used last, when there are more. Any other kind of controller still moves through menus, but does not play. */
@@ -26,15 +26,56 @@ export function rumble(strong: number, weak: number, ms: number) {
   try { void m?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch(() => undefined); } catch { /* this browser cannot */ }
 }
 
+// ---------- the keyboard, for whoever has no controller ----------
+const down = new Set<string>(), KEYS_ON = "gridiron.keys", keyed = new Set<() => void>();
+let keysOn = false;
+try { keysOn = localStorage.getItem(KEYS_ON) === "1"; } catch { /* only a convenience */ }
+/** Plays with the keyboard while no controller is connected. */
+export function setKeyPlay(on: boolean) {
+  keysOn = on;
+  try { localStorage.setItem(KEYS_ON, on ? "1" : "0"); } catch { /* only a convenience */ }
+  keyed.forEach((f) => f());
+  heldNow();
+}
+export const keyPlay = () => keysOn;
+const MOVES: Record<string, [number, number, "l" | "r"]> = { KeyW: [0, 1, "l"], KeyS: [0, -1, "l"], KeyA: [-1, 0, "l"], KeyD: [1, 0, "l"], ArrowUp: [0, 1, "r"], ArrowDown: [0, -1, "r"], ArrowLeft: [-1, 0, "r"], ArrowRight: [1, 0, "r"] };
+function readKeys(): PadState {
+  const s = { b: 0, lx: 0, ly: 0, rx: 0, ry: 0 };
+  for (const k of down) {
+    if (KEYBOARD[k]) s.b |= bit(KEYBOARD[k]);
+    const m = MOVES[k];
+    if (m) { if (m[2] === "l") { s.lx += m[0]; s.ly += m[1]; } else { s.rx += m[0]; s.ry += m[1]; } }
+  }
+  const l = Math.hypot(s.lx, s.ly), r = Math.hypot(s.rx, s.ry);
+  if (l > 1) { s.lx /= l; s.ly /= l; }
+  if (r > 1) { s.rx /= r; s.ry /= r; }
+  return s;
+}
+/** The keys belong to the player only while a play is in his hands. Menus and text boxes keep theirs. */
+function hearKeys() {
+  const on = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !(KEYBOARD[e.code] || MOVES[e.code])) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && (el as HTMLInputElement).type === "text"))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === "keydown") down.add(e.code); else down.delete(e.code);
+  }, off = () => down.clear();
+  window.addEventListener("keydown", on, true);
+  window.addEventListener("keyup", on, true);
+  window.addEventListener("blur", off);
+  return () => { window.removeEventListener("keydown", on, true); window.removeEventListener("keyup", on, true); window.removeEventListener("blur", off); off(); };
+}
+
 const KEPT = "gridiron.pad";
 let kind: PadKind = (() => { try { return localStorage.getItem(KEPT) === "xbox" ? "xbox" : "ps"; } catch { return "ps"; } })();
 const told = new Set<() => void>();
 /** Whose buttons to draw: the controller he plays with now, or the one he played with last. */
 function heldNow() {
-  const p = findPlayPad(), now = p && padKind(p.id);
+  const p = findPlayPad(), now = p ? padKind(p.id) : keysOn ? "keys" : null;
   if (!now || now === kind) return;
   kind = now;
-  try { localStorage.setItem(KEPT, kind); } catch { /* only a convenience */ }
+  try { if (kind !== "keys") localStorage.setItem(KEPT, kind); } catch { /* only a convenience */ }
   told.forEach((f) => f());
 }
 const watch = (f: () => void) => {
@@ -42,17 +83,20 @@ const watch = (f: () => void) => {
   told.add(f);
   return () => { told.delete(f); if (!told.size) { window.removeEventListener("gamepadconnected", heldNow); window.removeEventListener("gamepaddisconnected", heldNow); } };
 };
+/** The same outside of a component. */
+export const padNow = (): PadKind => kind;
 export const usePadKind = (): PadKind => useSyncExternalStore(watch, () => kind, () => "ps");
 
-/** Whether a controller that plays the game is connected right now. Browsers only say so once a button on it has been pressed. */
+/** Whether there is something to play with: a controller, or the keyboard when he has asked for it. Browsers only say so once a button on it has been pressed. */
 export function usePlayPad(): boolean {
-  const [on, setOn] = useState(() => findPlayPad() !== null);
+  const [on, setOn] = useState(() => findPlayPad() !== null || keysOn);
   useEffect(() => {
-    const look = () => { setOn(findPlayPad() !== null); heldNow(); };
+    const look = () => { setOn(findPlayPad() !== null || keysOn); heldNow(); };
     look();
+    keyed.add(look);
     window.addEventListener("gamepadconnected", look);
     window.addEventListener("gamepaddisconnected", look);
-    return () => { window.removeEventListener("gamepadconnected", look); window.removeEventListener("gamepaddisconnected", look); };
+    return () => { keyed.delete(look); window.removeEventListener("gamepadconnected", look); window.removeEventListener("gamepaddisconnected", look); };
   }, []);
   return on;
 }
@@ -61,17 +105,18 @@ export function usePadFeed(on: boolean, hear: (s: PadState) => void) {
   useEffect(() => {
     if (!on) return;
     let raf = 0, last: PadState | null = null;
+    const deaf = keysOn ? hearKeys() : null;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const p = findPlayPad();
-      if (!p) return;
+      if (!p && !keysOn) return;
       heldNow();
-      const s = readPad(p);
+      const s = p ? readPad(p) : readKeys();
       if (last && samePad(s, last)) return;
       last = s;
       hear(s);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); deaf?.(); };
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
 }

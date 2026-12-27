@@ -78,7 +78,9 @@ export class PadReader {
 }
 export const isWay = (w: Way, ...list: Array<"up" | "down" | "left" | "right">) => list.some((x) => w.includes(x)) && WAYS.includes(w);
 
-export type PadKind = "ps" | "xbox";
+/** `keys` is a keyboard: the left hand moves and the right one has the four face buttons where they are on a controller. */
+export type PadKind = "ps" | "xbox" | "keys";
+export const KEYBOARD: Record<string, Btn> = { KeyK: "cross", Space: "cross", KeyL: "circle", KeyJ: "square", KeyI: "triangle", KeyU: "l1", KeyO: "r1", KeyH: "l2", ShiftLeft: "r2", ShiftRight: "r2", KeyP: "r3", KeyT: "touch", Escape: "options", Digit1: "left", Digit2: "right", Digit3: "up", Digit4: "down" };
 /** Browsers name a controller in their own ways, but the maker's numbers are always the same. */
 export function isDualSense(id: string): boolean {
   const s = id.toLowerCase();
@@ -92,6 +94,7 @@ export const padKind = (id: string): PadKind | null => (isDualSense(id) ? "ps" :
 const NAMES_ON: Record<PadKind, Record<string, string>> = {
   ps: { cross: "✕", circle: "○", square: "□", triangle: "△", l1: "L1", r1: "R1", l2: "L2", r2: "R2", l3: "L3", r3: "R3", touch: "Touchpad" },
   xbox: { cross: "A", circle: "B", square: "X", triangle: "Y", l1: "LB", r1: "RB", l2: "LT", r2: "RT", l3: "LS", r3: "RS", touch: "View" },
+  keys: { cross: "K", circle: "L", square: "J", triangle: "I", l1: "U", r1: "O", l2: "H", r2: "Shift", l3: "nothing", r3: "P", touch: "T" },
 };
 /** Words with buttons in them, written `{l1}`, for the controller in his hands. */
 export const padWords = (text: string, kind: PadKind): string => text.replace(/\{(\w+)\}/g, (all, k: string) => NAMES_ON[kind][k] ?? all);

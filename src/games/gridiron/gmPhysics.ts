@@ -73,7 +73,7 @@ const keyOf = (g: GameState) => `${g.plays.length}:${g.rs}:${g.quarter}:${g.cloc
 export type InHand = (snap: SnapPlan, look: PlayRecord, film: (log: PlayLog, at: number) => Film) => Promise<Played | null>;
 /** The snap was called off: nothing was played, and the same down is still to come. */
 export class CalledOff extends Error {}
-interface Ready { look: PlayRecord; snap: SnapPlan; played: Played }
+interface Ready { look: PlayRecord; snap: SnapPlan; played: Played; /** Somebody played it himself, so he has seen it. */ mine?: boolean }
 /** Works out the next play without touching the game. Null when there is no snap to play. */
 async function prepare(g: GameState, input: StepInput, play: Call | undefined, o: Options): Promise<Ready | null> {
   const look = resolve(shadow(g), input, play);
@@ -90,10 +90,10 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
     snap.input.flinch = o >= 0 ? o : d + 11;
     if (NAMELESS.has(pen!.name)) snap.input.still = true;
   }
-  if (o.hands && !early) {
+  if (o.hands && !early && (o.takes?.(look.spec) ?? true)) {
     const played = await o.hands(snap, look, (log, at) => filmOf(g, look, log, at, snap.plan, hot(g)));
     if (!played) throw new CalledOff();
-    return { look, snap, played };
+    return { look, snap, played, mine: true };
   }
   return { look, snap, played: await o.room.play(snap.input, snap.turn) };
 }
@@ -127,6 +127,8 @@ export interface Options {
   prev: { spec: PlaySpec; script: PlayScript } | null;
   /** Set when somebody is playing this one himself. */
   hands?: InHand;
+  /** Whether this snap is one of his. Left out, every snap is. */
+  takes?: (spec: PlaySpec) => boolean;
 }
 /** Null when `wanted` says the game moved on while the snap was being worked out: then nothing is played. */
 export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead, wanted: () => boolean = () => true): Promise<Snap | null> {
@@ -141,7 +143,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   }
   if (!wanted()) return null;
   if (!ready) return plain();
-  const { snap, played } = ready;
+  const { snap, played, mine } = ready;
   // As it stood when the ball was snapped: a takeover earned on this play shows from the next one.
   const burning = hot(g);
   const spec = ready.look.spec;
@@ -164,7 +166,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   if (!dead) afterSnap(g, rec, rec.spec.special ? [] : measured(rec, played));
   return {
     rec, played, heat: dead ? [] : warm(g, rec, played),
-    film: { ...filmOf(g, rec, played.log, dead ? 99 : played.snap, plan, burning), ...(o.hands && !dead ? { watched: true } : {}) },
+    film: { ...filmOf(g, rec, played.log, dead ? 99 : played.snap, plan, burning), ...(mine && !dead ? { watched: true } : {}) },
     script: toScript(played.log, rec.spec, plan, snap.def, { x, y: f.spotY }),
   };
 }

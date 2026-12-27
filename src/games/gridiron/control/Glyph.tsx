@@ -21,8 +21,15 @@ const TIP: Record<string, string> = { "ls-lr": "M1 12l3-3v6zM23 12l-3-3v6z", "rs
 export const PadFor = createContext<PadKind | null>(null);
 const LETTER: Partial<Record<string, string>> = { cross: "A", circle: "B", square: "X", triangle: "Y" };
 const XBOX: Record<string, [string, string]> = { l1: ["LB", "Left bumper"], r1: ["RB", "Right bumper"], l2: ["LT", "Left trigger"], r2: ["RT", "Right trigger"], touch: ["View", "View"], create: ["View", "View"], options: ["Menu", "Menu"], l3: ["LS", "Left stick press"], r3: ["RS", "Right stick press"] };
+/** What the same thing is on a keyboard. */
+const TYPED: Record<string, string> = { cross: "K", circle: "L", square: "J", triangle: "I", l1: "U", r1: "O", l2: "H", r2: "Shift", r3: "P", touch: "T", options: "Esc", ls: "WASD", rs: "Arrows", "ls-lr": "A D", "ls-down": "S", "rs-up": "▲", "rs-down": "▼", "rs-lr": "◀ ▶", rup: "▲", rdown: "▼", rleft: "◀", rright: "▶", left: "1", right: "2", up: "3", down: "4", l3: "-" };
 export function Glyph({ k, size = 26 }: { k: Key | Pick; size?: number }) {
-  const own = usePadKind(), xbox = (useContext(PadFor) ?? own) === "xbox", letter = xbox ? LETTER[k] : undefined;
+  const own = usePadKind(), kind = useContext(PadFor) ?? own;
+  if (kind === "keys" && TYPED[k]) { const w = TYPED[k], wide = Math.max(24, 12 + w.length * 8); return <svg className="cg" data-k={k} data-pad="keys" width={(size * wide) / 24} height={size} viewBox={`0 0 ${wide} 24`} role="img" aria-label={w}><rect x="1" y="2" width={wide - 2} height="20" rx="4" className="cg-disc" /><text x={wide / 2} y="16.8" className="cg-word" style={{ fontSize: w.length > 1 ? 11 : 14 }}>{w}</text></svg>; }
+  return <PadGlyph k={k} size={size} xbox={kind === "xbox"} />;
+}
+function PadGlyph({ k, size, xbox }: { k: Key | Pick; size: number; xbox: boolean }) {
+  const letter = xbox ? LETTER[k] : undefined;
   if (letter) return <svg className="cg" data-k={k} data-pad="xbox" width={size} height={size} viewBox="0 0 24 24" role="img" aria-label={letter}><circle cx="12" cy="12" r="11" className="cg-disc" /><text x="12" y="17.2" className="cg-letter">{letter}</text></svg>;
   const f = FACE[k], w = (xbox ? XBOX[k] : undefined) ?? WORD[k], stick = /^(ls|rs|r(up|down|left|right)$)/.test(k);
   return (

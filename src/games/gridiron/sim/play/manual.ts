@@ -32,6 +32,8 @@ export interface LiveSetup {
   subs: Array<{ index: number; text: string }>;
   /** Seconds on the play clock. */
   clock: number;
+  /** He is this man from the snap to the whistle, whoever has the ball. The other twenty-one play as they always do. */
+  lock?: number;
 }
 /** What the screen needs to know, sent when it changes. */
 export interface LiveState {
@@ -128,7 +130,8 @@ function byHand<T extends Player>(Base: T) {
       this.jobs = this.inp.plan.players.map((p) => p.job);
       if (!this.kicking) this.pre = o.side === 0 ? NEVER : this.t + this.theirCount();
       this.showAt = 1.8 + this.rand() * 4;
-      this.take(this.first());
+      this.take(o.lock ?? this.first());
+      if (o.lock !== undefined) this.state.locked = true;
       this.aim(true);
       this.state.hint = this.choice();
     }
@@ -194,7 +197,7 @@ function byHand<T extends Player>(Base: T) {
     /** Buttons that mean something for the whole side, not for one man. True when it was one. */
     protected line(e: PadEvent): boolean {
       if (this.whistleAt >= 0) return true;
-      if (e.k === "down" && e.b === "l3" && e.again) {
+      if (e.k === "down" && e.b === "l3" && e.again && this.o.lock === undefined) {
         this.state.locked = !this.state.locked;
         this.state.note = this.state.locked ? "Player locked" : "Player unlocked";
         return true;
@@ -372,6 +375,7 @@ function byHand<T extends Player>(Base: T) {
     }
     protected lurch = new Map<number, number>();
     protected swap() {
+      if (this.o.lock !== undefined) return;
       const { me } = this.state, s = this.thumb, from = this.players[me].com, before = !this.snapDone && this.since < 0;
       const [a, b] = this.o.side === 0 ? [0, 11] : [11, 22];
       const list: number[] = [];

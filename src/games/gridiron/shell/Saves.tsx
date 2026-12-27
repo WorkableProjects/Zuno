@@ -25,7 +25,7 @@ import { uiSize } from "./size";
 
 const HOUSE: Pick<Team, "colors" | "name" | "city" | "abbr"> = { colors: ["#1f5a33", "#FAD63C"], name: "Gridiron", city: "", abbr: "GM" };
 
-export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: () => void; onLoad: (c: Career, fresh?: boolean) => void }) {
+export function Saves({ file, onRoad, onExit, onLoad }: { file: GridironFile; onExit: () => void; onRoad: () => void; onLoad: (c: Career, fresh?: boolean) => void }) {
   const [index, setIndex] = useState<SlotInfo[]>(() => readIndex());
   const [creating, setCreating] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
@@ -119,6 +119,12 @@ export function Saves({ file, onExit, onLoad }: { file: GridironFile; onExit: ()
             ) : <p className="gx-verdict is-bad" role="alert">This career can't be opened: {imported.error}</p>}
           </section>
         )}
+        <button type="button" className="gx-road" data-deal onClick={onRoad}>
+          <span aria-hidden="true" className="gx-road-door"><i /><i /><i /></span>
+          <span><b>Road to Glory</b><small>Be the quarterback. High school, college, the draft and the pros, one life long.</small></span>
+          <em>Open your locker</em>
+        </button>
+        <h2 className="gx-road-or">Coach a franchise</h2>
         <ol className="gx-saveslots" aria-busy={!loaded}>
           {SLOTS.map((s) => {
             const info = index.find((x) => x.slot === s);
