@@ -9,7 +9,8 @@ import { autoDepth, DEFAULT_TEAMS, type LeagueBuild } from "../gmLeague";
 import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr } from "../gmPlayers";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "../gmRandom";
 import type { AttrKey, Career, Player, ScheduledGame, StatLine, Team } from "../gmTypes";
-import { age, openGates, overallOf, type Opened, type Points } from "./growth";
+import { traitFor } from "../sim/abilities/defs";
+import { age, BUILDS, buy, costOf, fitOf, openGates, overallOf, type Opened, type Points } from "./growth";
 import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
 import { boosts, callers, payday, prestigeMove, programStars, total, working, type Deal, type Slip } from "./money";
 import { affect, type Effect, type Person, type Seen, type Who } from "./people";
@@ -84,16 +85,18 @@ export const HOURS = 10;
 export const START = 2026;
 const NO_POISE = (n: number): Life["poise"] => ({ third: n, red: n, two: n, behind: n, heat: n, road: n, big: n });
 
-export interface Maker { seed: number; first: string; last: string; num: number; kind: Kind; origin: Origin; school: School; heightIn: number; weightLb: number; skin: number; hair?: string; beard?: string; league?: LeagueBuild | null }
+export interface Maker { seed: number; first: string; last: string; num: number; kind: Kind; origin: Origin; school: School; heightIn: number; weightLb: number; skin: number; hair?: string; beard?: string; face?: Partial<NonNullable<Player["look"]>>; league?: LeagueBuild | null }
 export function createLife(o: Maker): Life {
   const r = rngFor(o.seed, "born"), from = ORIGINS[o.origin] as { attrs: Partial<Record<AttrKey, number>>; trust?: number; chem?: number; pot?: number; calm?: number; regard?: number; tape?: number; fans?: number };
   const p = generatePlayer(r, { pos: "QB", quality: 59, id: MAN, teamId: 0, age: 17 });
-  Object.assign(p, { first: o.first.trim() || "Jordan", last: o.last.trim() || "Rivers", num: o.num, archetype: o.kind, heightIn: o.heightIn, weightLb: o.weightLb, look: { skin: o.skin, ...(o.hair ? { hair: o.hair } : {}), beard: o.beard ?? "none" }, abilities: undefined, injProne: 40, dev: "Star", yrs: 0, contract: { years: [] }, college: "" });
+  Object.assign(p, { first: o.first.trim() || "Jordan", last: o.last.trim() || "Rivers", num: o.num, archetype: o.kind, heightIn: o.heightIn, weightLb: o.weightLb, look: { skin: o.skin, ...(o.hair ? { hair: o.hair } : {}), beard: o.beard ?? "none", ...o.face }, abilities: undefined, injProne: 40, dev: "Star", yrs: 0, contract: { years: [] }, college: "" });
   // The same amount for everybody, spread by the kind he is. Nobody is good at everything.
   const base: Partial<Record<AttrKey, number>> = { thp: 64, tas: 63, tam: 60, tad: 57, awr: 54, spd: 55, agi: 56, str: 46 }, kind: Record<Kind, Partial<Record<AttrKey, number>>> = { "Pocket Passer": { tam: 6, tad: 5, spd: -8, agi: -3 }, "Field General": { awr: 7, tas: 5, thp: -6, tad: -4, spd: -2 }, Gunslinger: { thp: 9, tad: 6, tas: -6, awr: -6, spd: -3 }, Scrambler: { spd: 13, agi: 9, tam: -5, tad: -7, awr: -6 } };
   for (const k in base) p.attrs[k as AttrKey] = Math.round(base[k as AttrKey]! + (kind[o.kind][k as AttrKey] ?? 0) + (from.attrs[k as AttrKey] ?? 0) + (k === "spd" ? (215 - o.weightLb) / 9 : k === "str" ? (o.weightLb - 215) / 6 : 0));
   p.pot = 84 + (from.pot ?? 0);
   completePlayer(p);
+  // A habit he has never shown is not his: he keeps the one trait he was born with.
+  p.abilities = [traitFor("QB", o.kind).id];
   const clubs = o.league ? o.league.teams : DEFAULT_TEAMS.map((t, id) => ({ id, city: t.city, name: t.name, abbr: t.abbr, colors: t.colors }));
   const l: Life = {
     v: 1, seed: o.seed, updatedAt: 0, chapter: "hs", step: "week", year: START, week: 1, man: MAN, world: null, origin: o.origin, school: o.school, bank: { skill: 6, mind: 4, body: 4 }, open: {}, keys: 0, poise: NO_POISE(52),
@@ -162,7 +165,7 @@ export function text(l: Life, from: string, words: string, tone?: Message["tone"
 export interface Job { id: string; name: string; about: string; hours: number; does: Effect; when?: (l: Life) => boolean; best?: "timing" | "read" | "rhythm" }
 export const JOBS: readonly Job[] = [
   { id: "throw", name: "Extra throws", about: "Timing routes with your receivers after practice", hours: 2, does: { skill: 3, chem: 5, energy: -5 }, best: "timing" },
-  { id: "film", name: "Film study", about: "You see what they like to do on third down, and you see it sooner on game day", hours: 2, does: { mind: 3, trust: 1 }, best: "read" },
+  { id: "film", name: "Film study", about: "On third and fourth down you are told what their look means before the snap", hours: 2, does: { mind: 3, trust: 1 }, best: "read" },
   { id: "lift", name: "Weight room", about: "Heavy on Tuesday, fast on Thursday", hours: 2, does: { body: 3, energy: -6 }, best: "rhythm" },
   { id: "rest", name: "Rest", about: "Sleep, food, and the phone in another room", hours: 2, does: { energy: 16, composure: 2 } },
   { id: "study", name: "School work", about: "A test, a paper, a tutor", hours: 2, does: { study: 11 }, when: (l) => l.chapter === "hs" || l.chapter === "college" },
@@ -634,3 +637,29 @@ export function hallVote(l: Life): { share: number; in: boolean; why: string[] }
 export { gamesThisWeek, finishGame, recruitStars, working };
 /** Nobody had a place for him: only the schools he asked himself. */
 export const walkOnly = (l: Life): boolean => l.offers.every((o) => o.walkOn);
+
+// ---------------------------------------------------------------------------
+// Letting it run
+
+/** Spends what he has the way a sensible man would: the throws and the mind first, legs when they come cheap. */
+export function spendWell(l: Life) {
+  const p = man(l);
+  for (let n = 0; n < 60; n++) {
+    const want = BUILDS.map((b) => ({ k: b.k, c: costOf(p.attrs[b.k], fitOf(p, b.k, l.seed)) * (["spd", "agi", "str"].includes(b.k) ? 1.8 : 1) })).sort((a, b) => a.c - b.c);
+    if (!want.some((x) => buy(p, x.k, l.bank, l.open, l.seed).ok)) return;
+  }
+}
+/** One step of his life by the same rules, with ordinary choices. This is how the years somebody skips are lived. */
+export function liveOn(l: Life) {
+  if (l.step === "week") {
+    if (!nextGame(l)) { goOn(l); return; }
+    for (const id of l.energy < 55 ? ["rest", "study", "rest", "film"] : ["throw", "film", "study", "lift", "home"]) if (JOBS.find((j) => j.id === id)!.when?.(l) !== false) doJob(l, id);
+    finish(l, null);
+    spendWell(l);
+  } else if (l.step === "after") goOn(l);
+  else if (l.step === "signing") sign(l, [...l.offers].sort((a, b) => COLLEGES[b.school].stars * 2 - b.chart * 1.6 - (COLLEGES[a.school].stars * 2 - a.chart * 1.6))[0].school);
+  else if (l.step === "transfer") secondYear(l, null);
+  else if (l.step === "stop" && stopNow(l)) doStop(l, 48 + (hashSeed(l.seed, "stop", l.stops.length) % 26), "Did what was asked");
+}
+/** Whether the years before this chapter have been lived. */
+export const reached = (l: Life, to: "hs" | "college" | "draft"): boolean => to === "hs" || (to === "college" ? l.chapter !== "hs" : l.step === "stop" && !stopNow(l));

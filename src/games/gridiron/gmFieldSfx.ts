@@ -6,6 +6,7 @@
  *
  * The quarterback's count, and what the defense shouts when the ball is up, are recorded lines: gmShouts.ts.
  */
+import { atTheLine } from "./gmOwnVoice";
 import { cadence, grunt, heckler, impact, pick, sing } from "./gmVoices";
 import { yell } from "./gmShouts";
 import { FELT, impactsOf } from "./sim/log/impacts";
@@ -483,7 +484,7 @@ const RECORDED: Partial<Record<FieldCue, { clips: Clip[]; level: number; rate?: 
 export const MAX_VOICES = 12;
 /** Which quarterback is calling it. */
 let voice = 0;
-export const quarterback = (n: number) => { voice = n; };
+export const quarterback = (n: number) => { voice = n; atTheLine(n); };
 
 /** Plays one field cue `wait` seconds from now. */
 export function playCue(rack: Rack, name: FieldCue, power: number, o: { wait?: number; pan?: number; near?: number; pitch?: number; dur?: number } = {}): boolean {

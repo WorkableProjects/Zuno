@@ -3,7 +3,9 @@ import * as L from "../src/games/gridiron/rtg/life";
 import { BUILDS, buy, costOf, FEATS, gateAt, NO_FEATS, openGates, shut, useKey } from "../src/games/gridiron/rtg/growth";
 import { boosts, CAP, ITEMS } from "../src/games/gridiron/rtg/money";
 import { COLLEGES, CONFERENCES, rollSchool } from "../src/games/gridiron/rtg/schools";
-import { FINDS, learn, SIGNATURES } from "../src/games/gridiron/rtg/abilities";
+import { effectsFor } from "../src/games/gridiron/sim/abilities/effects";
+import { tales } from "../src/games/gridiron/rtg/tales";
+import { FINDS, learn, levelUp, SIGNATURES } from "../src/games/gridiron/rtg/abilities";
 import { abilityOf } from "../src/games/gridiron/sim/abilities/defs";
 import { rngFor } from "../src/games/gridiron/gmRandom";
 
@@ -42,6 +44,15 @@ describe("a life", () => {
     for (const b of BUILDS) expect(L.man(l).attrs[b.k]).toBeGreaterThanOrEqual(was[b.k]);
     expect(L.man(l).id).toBe(L.MAN);
   }, 120000);
+  it("can begin on draft night, with the years before it lived and written down", () => {
+    const l = born(14);
+    for (let n = 0; n < 200 && !L.reached(l, "draft"); n++) L.liveOn(l);
+    expect(L.reached(l, "draft")).toBe(true);
+    expect(l.book.map((b) => b.chapter)).toEqual(["hs", "college", "college"]);
+    expect(l.stops).toHaveLength(5);
+    expect(tales(l).length).toBeGreaterThan(4);
+    for (const t of tales(l)) expect(t).not.toMatch(/undefined|NaN/);
+  }, 200000);
   it("always has somewhere to go on signing day", () => {
     const l = live(born(11), (x) => x.step === "signing");
     expect(l.offers.length).toBeGreaterThan(1);
@@ -70,6 +81,20 @@ describe("getting better", () => {
     expect(learn(l, "moon_ball")).toBeNull();
     for (const f of FINDS) expect(abilityOf(f.id), f.id).toBeDefined();
     for (const s of Object.values(SIGNATURES)) expect(abilityOf(s), s).toBeDefined();
+  });
+});
+describe("levels", () => {
+  it("makes an ability stronger, and says by how much", () => {
+    const l = born();
+    l.bank.mind = 500; l.deeds.deep = 12;
+    learn(l, "moon_ball");
+    expect(levelUp(l, "moon_ball")).toMatch(/of 36/);
+    l.deeds.deep = 40;
+    expect(levelUp(l, "moon_ball")).toBeNull();
+    expect(L.man(l).abilities).toContain("moon_ball:2");
+    const [one, two] = [effectsFor(["moon_ball"], { deep: true }), effectsFor(["moon_ball:2"], { deep: true })];
+    expect(two.aimDeep).toBeLessThan(one.aimDeep);
+    expect(abilityOf("moon_ball:2")!.text).toContain("30%");
   });
 });
 describe("money", () => {

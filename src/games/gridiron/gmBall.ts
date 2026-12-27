@@ -12,6 +12,13 @@ const FIELD_W = 53.33;
 export const HASH_NEAR = 23.58;
 export const HASH_FAR = FIELD_W - HASH_NEAR;
 
+/** The lower the level, the wider the marks: thirds of the field in high school, twenty yards in from each side in college. */
+export const HASHES = { pro: HASH_NEAR, college: 20, hs: FIELD_W / 3 } as const;
+export type Level = keyof typeof HASHES;
+let near: number = HASH_NEAR;
+/** The field this game is played on. */
+export const setHashes = (level: Level = "pro") => { near = HASHES[level]; };
+
 /** Height of a carried ball, yards. */
 export const CARRY_H = 1.1;
 /** Height of a ball resting on the turf, yards. */
@@ -33,7 +40,7 @@ export const BALL_CHANGES: Record<BallState, Partial<Record<BallState, Array<Pla
 };
 
 /** Move the ball in to the nearest hash mark, as the officials do. */
-export const toHash = (y: number): number => Math.min(HASH_FAR, Math.max(HASH_NEAR, y));
+export const toHash = (y: number): number => Math.min(FIELD_W - near, Math.max(near, y));
 
 /**
  * Where across the field the next snap starts, in the next offense's own frame.

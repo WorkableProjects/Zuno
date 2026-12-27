@@ -2,6 +2,7 @@
  * What is shouted on the field and the sideline: one recording with every line in it (public/sounds/gridiron/voices.mp3, made by
  * scripts/gridiron/voices.py), and where each line is. A line is never the one heard last, and a man keeps his voice.
  */
+import { ownWord } from "./gmOwnVoice";
 import { openSfxVoice } from "../../lib/sfx";
 import { loadSoundLevel } from "./gmAmbience";
 import { Rack } from "./gmFieldSfx";
@@ -27,9 +28,10 @@ export function lineFor(group: Shout, voice = -1, r: () => number = Math.random,
 interface How { voice?: number; say?: string; near?: number; pan?: number; wait?: number; level?: number }
 /** Plays one on a rack. Returns how long it lasts, or 0 when the recording is not there. */
 export function yell(rack: Rack, group: Shout, o: How = {}): number {
-  const buffer = clip(rack.ac, "voices");
+  // The man himself, when he has said it for us.
+  const own = group === "hut" || group === "set" ? ownWord(rack.ac, group) : null, buffer = own ?? clip(rack.ac, "voices");
   if (!buffer) return 0;
-  const l = lineFor(group, o.voice, Math.random, o.say), rate = 0.97 + 0.06 * Math.random(), near = o.near ?? 1, t = rack.ac.currentTime + 0.006 + (o.wait ?? 0);
+  const l = own ? { at: 0, len: own.duration } : lineFor(group, o.voice, Math.random, o.say), rate = 0.97 + 0.06 * Math.random(), near = o.near ?? 1, t = rack.ac.currentTime + 0.006 + (o.wait ?? 0);
   const v = rack.voice(LEVEL[group] * near * (o.level ?? 1), o.pan ?? 0), src = rack.ac.createBufferSource(), far = rack.ac.createBiquadFilter();
   src.buffer = buffer;
   src.playbackRate.value = rate;

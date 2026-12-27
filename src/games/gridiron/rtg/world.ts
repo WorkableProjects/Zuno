@@ -25,6 +25,8 @@ export function makeWorld(o: { seed: number; year: number; coach: string; places
   L.teams.forEach((t, i) => {
     const taken = new Set<number>(), level = o.places[i].level;
     t.dome = false;
+    t.level = o.ages[1] < 19 ? "hs" : "college";
+    t.market = t.level === "hs" || o.places[i].stars < 3 ? "Small" : "Medium";
     t.arena = ground(o.places[i].stars, o.ages[1] < 19, o.seed + i);
     for (const s of Object.values(t.staff)) if (s) s.rating = clamp(s.rating - 8, 35, 90);
     for (const [pos, n] of ROSTER_TEMPLATE) for (let k = 0; k < n; k++) {

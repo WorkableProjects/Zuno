@@ -245,9 +245,10 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   // Everything painted white.
   float lines = ticks(p.x - 10., 5., .111, f.x) * band(p.x, 9.8, 110.2, f.x);
   lines = max(lines, max(band(p.x, 9.89, 10.11, f.x), band(p.x, 109.89, 110.11, f.x)));
-  float ys = band(p.y, .4, 1.07, f.y) + band(p.y, W - 1.07, W - .4, f.y) + band(p.y, 22.91, 23.58, f.y) + band(p.y, W - 23.58, W - 22.91, f.y);
+  float hash = uLook.w > 1.5 ? 17.777 : uLook.w > .5 ? 20. : 23.58;
+  float ys = band(p.y, .4, 1.07, f.y) + band(p.y, W - 1.07, W - .4, f.y) + band(p.y, hash - .67, hash, f.y) + band(p.y, W - hash, W - hash + .67, f.y);
   lines = max(lines, ticks(p.x - 10., 1., .111, f.x) * band(p.x, 10.5, 109.5, f.x) * ys);
-  float cross5 = ticks(p.x - 10., 5., .67, f.x) * band(p.x, 14.5, 105.5, f.x) * (band(p.y, 23.525, 23.635, f.y) + band(p.y, W - 23.635, W - 23.525, f.y));
+  float cross5 = ticks(p.x - 10., 5., .67, f.x) * band(p.x, 14.5, 105.5, f.x) * (band(p.y, hash - .055, hash + .055, f.y) + band(p.y, W - hash - .055, W - hash + .055, f.y));
   lines = max(lines, cross5);
   lines = max(lines, band(p.x, 11.95, 12.06, f.x) * band(p.y, W * .5 - .5, W * .5 + .5, f.y));
   lines = max(lines, band(p.x, 107.94, 108.05, f.x) * band(p.y, W * .5 - .5, W * .5 + .5, f.y));
@@ -325,6 +326,15 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   col = mix(col, uNumEdge * (.6 + .4 * blades), clamp(rim * (1. - number) * hold * .9, 0., 1.) * step(0., uNumEdge.r));
   col = mix(col, vec3(.8, .6, .05), restrain * (1. - bench * .999) * .7);
   col = mix(col, uPaint * (.72 + .28 * blades), clamp(white * hold, 0., 1.));
+
+  // A high school field lies inside a running track: worn red, six lanes, round the corners.
+  if (uLook.w > 1.5) {
+    vec2 c = abs(p - vec2(60., W * .5)) - vec2(60. - 14., W * .5 - 14.);
+    float ring = length(max(c, 0.)) + min(max(c.x, c.y), 0.) - 14., lane = ring - 9.6, on = band(lane, 0., 5.2, px);
+    vec3 red = vec3(.33, .1, .07) * (.8 + .3 * n1.r + .16 * n2.g) * (.94 + .1 * blades);
+    red = mix(red, vec3(.62, .58, .54), max(ticks(lane, .8667, .07, px) * band(lane, -.05, 5.25, px), band(lane, -.06, .06, px)) * .8);
+    col = mix(col, red, on);
+  }
 
   // Midfield crest, or a holiday or title mark in its place.
   vec2 m = (p - vec2(60., W * .5)) / 20. / (uMarkOn.y > .5 ? 1. : uLook.y);
@@ -506,7 +516,7 @@ export class Turf {
     const far = away ?? home;
     const r = rng((this.opts.seed ?? 1) + 5);
     const look = stadiumOf(home);
-    (this.u.uLook.value as THREE.Vector4).set(MOWS.indexOf(look.mow), { crest: 1, huge: 1.5, small: 0.66, none: 0.001 }[look.mid], look.zones === "bare" ? 0 : 1, 0);
+    (this.u.uLook.value as THREE.Vector4).set(MOWS.indexOf(look.mow), { crest: 1, huge: 1.5, small: 0.66, none: 0.001 }[look.mid], look.zones === "bare" ? 0 : 1, home.level === "hs" ? 2 : home.level === "college" ? 1 : 0);
     (this.u.uMarkOn.value as THREE.Vector3).z = Math.max(0, ["plain", "frame", "slashes", "checks", "fade"].indexOf(look.zones));
     const set = (name: string, c: string) => (this.u[name].value as THREE.Color).set(c);
     const zone = inkOf(look.zoneInk, home.colors), other = zone.toLowerCase() === home.colors[0].toLowerCase() ? home.colors[1] : home.colors[0];

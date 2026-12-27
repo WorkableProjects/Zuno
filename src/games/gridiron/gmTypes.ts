@@ -141,7 +141,7 @@ export interface Player {
   /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
   motion?: import("./gmMotion").QbMotion;
   /** His face, where it is known. The rest of it still comes from his id: see shell/portrait. */
-  look?: { skin: number; hair?: string; beard?: string };
+  look?: { skin: number; hair?: string; beard?: string; /** Drawn by hand: 0 to 4 each, 2 in the middle. */ jaw?: number; cheek?: number; nose?: number; brow?: number; lips?: number; ears?: number; /** One of the hair colors. */ tint?: number; scar?: boolean; /** Ink on his arms. */ ink?: "none" | "left" | "right" | "both" };
   /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */
   gait?: Partial<import("./gmGait").Gait>;
 }
@@ -201,6 +201,8 @@ export interface Team {
   /** The building, when the coach or God Mode drew one. Left out, the club has its own: see gmStadium. */
   arena?: Partial<import("./gmStadium").StadiumDesign>;
   dome: boolean;
+  /** A school in Road to Glory: its field is marked its own way. */
+  level?: "hs" | "college";
   ownerPatience: number; // 0-100
   market: "Small" | "Medium" | "Large";
   offScheme: OffScheme;

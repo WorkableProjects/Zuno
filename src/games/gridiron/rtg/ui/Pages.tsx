@@ -5,7 +5,7 @@ import { gmUi } from "../../gmUiSfx";
 import { portraitUrl } from "../../shell/portrait";
 import { BUILDS, buy, costOf, FEATS, fitOf, gateAt, overallOf, shut, useKey as unlock } from "../growth";
 import { SITUATIONS, type Situation } from "../impact";
-import { canTalk, doJob, hallVote, hoursLeft, hoursOf, jobsNow, man, myTeam, race, role, schoolOf, seenNow, starts, top25, type Job } from "../life";
+import { canTalk, doJob, hallVote, hoursLeft, hoursOf, jobsNow, liveOn, man, myTeam, race, role, schoolOf, seenNow, starts, top25, type Job } from "../life";
 import { boosts, dollars, forSale, haggle, programStars, purchase, starsWord, total, type Ask, type Shelf } from "../money";
 import { answer, effectText, MATTERS, talkWith, type Talk, type Who } from "../people";
 import { chartWord, range, recruitStars, WANTS } from "../recruit";
@@ -183,8 +183,9 @@ export function OfferList({ onSign }: { onSign?: (school: number) => void }) {
 }
 
 export function SeasonPage() {
-  const { l, go } = useRoad(), c = l.world!, polls = useMemo(() => (l.chapter === "college" ? top25(l) : []), [l, l.week, l.chapter]), mine = l.chapter === "college" ? schoolOf(l, 0) : -1; // eslint-disable-line react-hooks/exhaustive-deps
-  const table = [...c.teams].map((t) => ({ t, r: recordOf(c, t.id) })).sort((a, b) => b.r[0] - a.r[0] || a.r[1] - b.r[1]).slice(0, 16), line = c.seasonStats[l.man];
+  const [run, setRun] = useState("");
+  const { l, go, touch } = useRoad(), c = l.world!, polls = useMemo(() => (l.chapter === "college" ? top25(l) : []), [l, l.week, l.chapter]), mine = l.chapter === "college" ? schoolOf(l, 0) : -1; // eslint-disable-line react-hooks/exhaustive-deps
+  const rush = async () => { const was = l.chapter, year = l.year; for (let n = 0; n < 60 && l.chapter === was && l.year === year && ["week", "after"].includes(l.step); n++) { liveOn(l); setRun(`Week ${l.week}`); await new Promise((ok) => window.setTimeout(ok, 0)); } setRun(""); go(null); touch(); }, table = [...c.teams].map((t) => ({ t, r: recordOf(c, t.id) })).sort((a, b) => b.r[0] - a.r[0] || a.r[1] - b.r[1]).slice(0, 16), line = c.seasonStats[l.man];
   return (
     <Leaf title={`${l.year}`} wide onClose={() => go(null)}>
       {line && <p className="rd-lead">This season: {line.pCmp} of {line.pAtt} for {line.pYds} yards, {line.pTd} touchdowns, {line.pInt} picked off. {line.rYds} on the ground.</p>}
@@ -193,6 +194,7 @@ export function SeasonPage() {
         <section>{polls.length ? <><h2 className="rd-h">The Top 25</h2><ol className="rd-poll">{polls.map((x) => <li key={x.school} data-me={x.school === mine || undefined}><b>{COLLEGES[x.school].name}</b><span>{x.w}-{x.l}</span></li>)}</ol></> : <><h2 className="rd-h">The table</h2><ol className="rd-poll">{table.map((x) => <li key={x.t.id} data-me={x.t.id === c.userTeam || undefined}><b>{x.t.city}</b><span>{x.r.join("-")}</span></li>)}</ol></>}</section>
       </div>
       <Book />
+      {l.step === "week" && l.chapter !== "pro" && <><h2 className="rd-h">In a hurry</h2><p className="rd-lead">Let the rest of this season run. It is lived by the same rules, with ordinary choices, and you are back when something has to be decided.</p><div className="rd-row"><Press disabled={!!run} onClick={() => void rush()}>{run || "Let the season run"}</Press></div></>}
     </Leaf>
   );
 }

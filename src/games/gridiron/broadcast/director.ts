@@ -48,6 +48,8 @@ export interface Show {
   cond: Conditions;
   /** The side you coach, or null when watching. */
   coach: 0 | 1 | null;
+  /** The one man this broadcast keeps coming back to: yours, in Road to Glory. */
+  hero?: { id: number; title: string; text: string };
 }
 
 export type Lane = "show" | "card" | "replay" | "moment" | "unit";
@@ -119,7 +121,7 @@ export const isSegment = (x: OnAir | null | undefined): x is Segment => !!x && "
 /** The side of the picture a card goes on, away from the ball. `x` is the ball on the field, 0 to 120 yards. */
 export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "left");
 
-const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
+export const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
   ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
@@ -293,8 +295,8 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const rate = (t: Team): Rating => teamRating(t, s.c.players);
   if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 5600));
   // Who to watch, and why: what these men are carrying into the game.
-  const told = gameStories(s.c, game);
-  if (told.length >= 2) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
+  const hero = s.hero && s.c.players[s.hero.id], told = [...(hero ? [{ player: hero, side: (hero.teamId === teams[0].id ? 0 : 1) as 0 | 1, title: s.hero!.title, text: s.hero!.text }] : []), ...gameStories(s.c, game).filter((x) => x.player.id !== hero?.id)].slice(0, 3);
+  if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
   const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
   if (!game.round) {

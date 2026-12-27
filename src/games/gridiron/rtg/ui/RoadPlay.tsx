@@ -15,8 +15,11 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "../../broadcast/se
 import { findPlayPad, setKeyPlay } from "../../control/playPad";
 import { Ctx, type GmCtx } from "../../screens/ui";
 import { userGame } from "../../gmCareer";
+import { loadOwn, ownerOf } from "../../gmOwnVoice";
 import { CHAPTER_NAMES, finish, goOn, matchDay, mayPlay, myTeam, type Life } from "../life";
 import { dropLife, listLives, LIVES, loadLife, saveLife, type LifeInfo } from "../save";
+import { setHashes } from "../../gmBall";
+import { headline, tales } from "../tales";
 import { eraOf, Leaf, Press, RoadCtx, type Page, type Road } from "./bits";
 import { Create } from "./Create";
 import { Bridge, LookPage } from "./Extras";
@@ -71,18 +74,23 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
   const kick = (watch: boolean) => {
     const g = userGame(l.world!)!, had = findPlayPad() !== null;
     setReady(false);
+    ownerOf(l.man);
+    void loadOwn();
     saveSettings({ ...DEFAULT_SETTINGS, ...loadSettings(), control: watch ? "coach" : "play" });
     if (!watch && !had) setKeyPlay(true);
     setLive({ game: g, side: g.home === l.world!.userTeam ? 0 : 1, watch });
   };
   const done = useCallback((s: GameState) => { finish(l, s); setLive(null); touch(); }, [l, touch]);
-  const day = useMemo(() => (live ? matchDay(l) : null), [live, l]);
+  const day = useMemo(() => (live ? matchDay(l) : null), [live, l]), lock = useMemo(() => (live ? { player: l.man, checks: l.trust >= 60, tales: tales(l), hero: headline(l), film: l.did.includes("film") } : undefined), [live, l]);
+  // The marks on the field, and where the ball is spotted, belong to the level it is played at.
+  setHashes(live ? t.level ?? "pro" : "pro");
+  useEffect(() => () => setHashes(), []);
   const ctx = useMemo<GmCtx>(() => ({ c: day ?? l.world!, update: (m) => touch(m), openPlayer: () => undefined, go: () => undefined }), [day, l, l.world, page, l.week, touch]); // eslint-disable-line react-hooks/exhaustive-deps
   const road: Road = { l, touch, go, play, era }, may = mayPlay(l);
   useEffect(() => { if (l.step === "after") gmUi(l.last?.grade.won ? "award" : "back"); }, [l.step, l.last]);
   return (
     <Ctx.Provider value={ctx}><RoadCtx.Provider value={road}>
-      {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={{ player: l.man, checks: l.trust >= 60 }} /></Suspense> : (
+      {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={lock} /></Suspense> : (
         <div className="rd" data-era={era} data-rich={Math.round(l.chapter === "college" ? l.stars[l.college?.id ?? 0] ?? 3 : 3)} style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}>
           {l.step === "week" ? <Locker /> : <div className="rd-room" aria-hidden="true"><div className="rd-light" /></div>}
           {l.step === "week" && !page && <button type="button" className="rd-leave" onClick={onOut}><ArrowLeft size={18} aria-hidden="true" />Leave</button>}

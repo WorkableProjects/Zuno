@@ -34,6 +34,8 @@ export interface LiveSetup {
   clock: number;
   /** He is this man from the snap to the whistle, whoever has the ball. The other twenty-one play as they always do. */
   lock?: number;
+  /** What he knows about this look from film, said once at the line. */
+  seen?: string;
 }
 /** What the screen needs to know, sent when it changes. */
 export interface LiveState {
@@ -133,7 +135,7 @@ function byHand<T extends Player>(Base: T) {
       this.take(o.lock ?? this.first());
       if (o.lock !== undefined) this.state.locked = true;
       this.aim(true);
-      this.state.hint = this.choice();
+      this.state.hint = this.choice() || this.o.seen || "";
     }
     protected keys = new Map<number, Btn>();
     /** Who can be thrown to right now. The buttons are given out once for a play, by where they line up. */
@@ -339,7 +341,7 @@ function byHand<T extends Player>(Base: T) {
       this.aim(true);
       const run = this.inp.plan.players.find((p) => p.job.do === "carry");
       this.hole = this.at(run?.job.do === "carry" ? run.job.pts.reduce((a, b) => (Math.abs(b.y - 0.8) < Math.abs(a.y - 0.8) ? b : a)) : { x: 0, y: 0.8 });
-      this.state.hint = this.choice();
+      this.state.hint = this.choice() || this.o.seen || "";
       this.take(this.first(), this.state.note);
       // The defense sees it and turns its men to the new look.
       for (const d of this.inp.def.players) if (d.job.do === "man" && this.jobs[d.job.on]?.do === "block" && d.job.on < 6) d.job.on = this.state.targets[0] ?? 7;

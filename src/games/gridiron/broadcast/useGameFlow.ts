@@ -4,7 +4,7 @@
  */
 import type { Struck } from "./Impact";
 import { holdsIt } from "../gmMomentum";
-import { worthOf } from "./view";
+import { playerRef, worthOf } from "./view";
 import { FELT, impactsOf, impactWord, type Impact as Hit } from "../sim/log/impacts";
 import { setGame, type GamePatch } from "../gmGodGame";
 import { shortName } from "../gmPlayers";
@@ -61,7 +61,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { CUT } from "../field3d/touchdown";
 import { headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
-import { coachBit, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { coachBit, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -101,7 +101,9 @@ const resolve = (g: GameState, input: StepInput, play?: PlayCall): PlayRecord | 
 
 const SPECIAL_CAPTION: Record<string, string> = { kickoff: "Kickoff", onside: "Onside kick", punt: "Punt", fg: "Field goal try", pat: "Extra point", twopoint: "Two-point try" };
 
-export interface Lock { /** The one man who is yours. The staff calls the game, for you as for everybody else. */ player: number; /** Whether you may change the play at the line. */ checks: boolean }
+/** What a man who has watched the film sees before the snap on third down: only what they are really showing him, never the name of the call. */
+const filmSays = (d: NonNullable<PlaySpec["def"]>) => (d.call === "Blitz" || d.blitz ? "You have seen this on film: somebody extra is coming" : d.cover === "Prevent" || d.cover === "4" || d.cover === "2" || d.cover === "Tampa 2" ? "You have seen this on film: they are sitting deep. Take what is short" : d.call === "Man" || d.cover === "0" || d.cover === "1" ? "You have seen this on film: every man has his man" : "You have seen this on film: they drop into zones. Find the hole between them");
+export interface Lock { /** The one man who is yours. The staff calls the game, for you as for everybody else. */ player: number; /** Whether you may change the play at the line. */ checks: boolean; /** What the people on the air know about him, best first. */ tales?: string[]; hero?: { title: string; text: string }; /** He has watched their film this week. */ film?: boolean }
 export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: ScheduledGame; userSide: 0 | 1 | null; lock?: Lock }) {
   const home = c.teams[game.home];
   const away = c.teams[game.away];
@@ -129,7 +131,9 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
   const coaches = useMemo(() => [headLook(c, home), headLook(c, away)] as const, [c, home, away]);
-  const show = useMemo(() => makeShow(c, game, theme, cond, userSide), [c, game, theme, cond, userSide]);
+  const show = useMemo(() => { const s = makeShow(c, game, theme, cond, userSide); if (lock?.hero) s.hero = { id: lock.player, ...lock.hero }; return s; }, [c, game, theme, cond, userSide, lock?.hero]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** How many things about him have been said, and after which play the last one was. */
+  const toldOf = useRef({ n: 0, at: -6 }), card = useRef(0);
 
   // The physics lives in its own worker for the length of the game. Without one, the quick model decides and nothing else changes.
   const physics = useMemo(() => (typeof Worker === "undefined" ? null : { room: new PlayRoom(), ahead: new Ahead() }), []);
@@ -458,7 +462,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const playIt: InHand = (snap, look, film) => {
     const attack = (look.spec.offTeam === g.home.id ? 0 : 1) === userSide, kick = !!look.spec.special && look.spec.special !== "twopoint";
     const setup = lineCalls(g, look.spec, attack ? 0 : 1, snap.plan, offPlays, defPlays, Math.max(12, clockOn ? clock : g.rules.playClock));
-    if (lock) { setup.lock = look.spec.offPlayers.findIndex((p) => p.id === lock.player); setup.subs = []; if (!lock.checks) setup.audibles = []; }
+    if (lock) { setup.lock = look.spec.offPlayers.findIndex((p) => p.id === lock.player); setup.subs = []; if (!lock.checks) setup.audibles = []; if (lock.film && g.down >= 3 && look.spec.def) setup.seen = filmSays(look.spec.def); }
     return hands.play(physics!.room, setup, kick && !attack && !["fg", "pat"].includes(look.spec.special!), snap, look, film);
   };
   /** Off the field without a play: the snap that was being played is dropped. */
@@ -730,7 +734,10 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const manId = (o.kind === "complete" ? r.spec.offPlayers[o.targetIdx ?? -1] : o.kind === "sack" || o.kind === "interception" ? r.spec.defPlayers[o.defenderIdx ?? -1] : r.spec.offPlayers[o.carrierIdx ?? -1])?.id;
     const man = manId !== undefined && !r.spec.special ? g.players[manId] : undefined;
     const tale = man && g.rules.personas !== "off" && hashSeed(g.seed, "aside", g.plays.length) % 9 === 0 ? taleOf(man, man.teamId === g.home.id ? g.away.id : g.home.id) : null;
-    setCmt({ lead: line.lead, color: tale ? `On ${shortName(man!)}: ${tale.text}` : line.color });
+    // In a game that is his, the second voice keeps coming back to him: right after something he did, and never two plays in a row.
+    const his = lock?.tales && lock.tales.length > toldOf.current.n && r.n - toldOf.current.at >= 6 && !r.spec.special && r.spec.offPlayers.some((p) => p.id === lock.player) && !o.penalty ? lock.tales[toldOf.current.n] : null;
+    if (his) toldOf.current = { n: toldOf.current.n + 1, at: r.n };
+    setCmt({ lead: line.lead, color: his ? `On ${shortName(g.players[lock!.player])}: ${his}` : (tale ? `On ${shortName(man!)}: ${tale.text}` : line.color) });
     trackDeficit();
     if (userSide !== null && (o.touchdown || o.defTouchdown) && (o.defTouchdown ? r.spec.defTeam : r.spec.offTeam) === c.userTeam) reportEvent("gridiron", "touchdown");
     const events = r.overturned ? [] : eventsFor(r, at, to, v);
@@ -769,6 +776,12 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     if (warnDue.current && to.phase !== "pat") {
       warnDue.current = false;
       if (to.phase !== "final" && !to.periodOver) items.push(...twoMinute(show, v, to, settings.level));
+    }
+    // His own card when he has done something with his day and nothing else is on.
+    if (lock && settings.level === "full" && !settings.quick && !sim && to.phase === "play" && !to.periodOver && items.every((x) => !isSegment(x.payload)) && r.poss !== userSide && r.n - card.current >= 16 && g.stats[lock.player] && g.stats[lock.player].pAtt + g.stats[lock.player].rAtt >= 5) {
+      card.current = r.n;
+      const ref = playerRef(v, lock.player), s = g.stats[lock.player], note = lock.tales?.[lock.tales.length - 1 - (r.n % Math.max(1, lock.tales.length))] ?? `${s.pCmp} of ${s.pAtt} today.`;
+      items.push(showItem({ kind: "player", lane: "card", player: ref, note, say: `${ref.name}. ${note}` }, 4600));
     }
     put(items);
     if (events[0]?.size === "takeover") {

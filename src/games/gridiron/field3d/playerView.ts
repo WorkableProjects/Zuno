@@ -299,7 +299,7 @@ export class PlayerView {
     this.seed = ((info.num * 73 + info.heightIn * 151 + info.weightLb * 37 + info.team * 409) % 997) / 997;
     const l = this.layers;
     l.life.set(0, 0, 0, 0.08);
-    l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : (this.seed * 13.7) % 1);
+    l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : wear.ink ? { none: 0, both: 0.9, left: 0.7419, right: 0.7549 }[wear.ink] : (this.seed * 13.7) % 1);
     l.grab.w = 0;
     l.face.set(0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
