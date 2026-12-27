@@ -130,7 +130,7 @@ export interface Options {
 }
 /** Null when `wanted` says the game moved on while the snap was being worked out: then nothing is played. */
 export async function physicsPlay(g: GameState, input: StepInput, play: Call | undefined, o: Options, ahead?: Ahead, wanted: () => boolean = () => true): Promise<Snap | null> {
-  const plain = (): Snap => ({ rec: resolve(g, input, play), film: null, script: null, played: null, heat: [] });
+  const plain = (): Snap => ({ rec: resolve(g, { ...input, ask: true }, play), film: null, script: null, played: null, heat: [] });
   if (g.review || o.room.broken) return plain();
   let ready: Ready | null;
   try {
@@ -147,7 +147,7 @@ export async function physicsPlay(g: GameState, input: StepInput, play: Call | u
   const spec = ready.look.spec;
   // A play that never started keeps what was called on it.
   const dead = snap.input.flinch !== undefined;
-  const rec = dead ? resolve(g, input, play) : resolve(g, { ...decided(spec, input), forced: played.result }, play);
+  const rec = dead ? resolve(g, { ...input, ask: true }, play) : resolve(g, { ...decided(spec, input), forced: played.result }, play);
   if (!rec) return { rec, film: null, script: null, played: null, heat: [] };
   rec.spec.ballY = spec.ballY;
   rec.spec.move = played.result.facts.move ?? undefined;

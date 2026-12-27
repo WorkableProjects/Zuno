@@ -307,6 +307,7 @@ Work from the inside out. Each layer is reviewed alone, then together.
 
 ### 1D. Movement
 - Stances, starts, cuts, backpedal, hip turn, throwing, catching, blocking and tackling rebuilt on the new skeleton. The movement editor's settings carry over.
+- **Every existing animation is redone or replaced for the new skeleton,** and new ones added: hands, necks, collarbones and toes take part in all of them.
 - Weight before direction: he sinks before he cuts.
 - His own way of moving stays recognizable (gait, throwing style, celebrations).
 
@@ -334,6 +335,7 @@ Same skeleton and layers as the players, so they come right after them.
 
 ### 2A. Coach models and creator
 - A creator as deep as Madden 27's: face shape, skin, age, hair, beard, glasses, build, height; hat, visor, headset, hoodie, polo, jacket, suit, shoes, play card, watch; colors from the club; a voice; a sideline manner (calm, loud, stern, joker). Presets, a random button, undo, and a live 3D view that turns.
+- **Coaches are built from the same layers as the players** (body, skin, face, clothes, extras; see 1C), on the same skeleton, and the creator changes them layer by layer.
 - The same creator for coordinators and rivals. All 32 NFL clubs and every Zuno club get a fitting staff.
 - Your coach is then everywhere: sideline, headset, handshake after the game, halftime, draft room, signings, trophy.
 
@@ -346,6 +348,7 @@ Same skeleton and layers as the players, so they come right after them.
 
 ### 2C. Cutscene, opponent and broadcast polish
 From this and earlier pull requests:
+- **Many more animations and scenes for coaches,** also asked for on their own: signaling a play in, arguing a call, clapping a man on, pacing, kneeling with a clipboard, talking into the headset, a talk with the quarterback, the walk off at halftime.
 - More scenes with coaches: headset slam, play-card talk, hug, a chat with a rookie, a Gatorade-style bath. The helmet taps get real contact with the new hands.
 - More for tempers: a shove after the whistle, a captain calming things down, an ejection.
 - Every scene checked for: people in place at the first frame, nobody at the sideline who belongs on the field, no camera behind a crowd, and it ends exactly where the next play begins.
@@ -384,6 +387,15 @@ For **all 15** (Zuno Sports, Prime, Classic, One, Vision, Press, Arcade, Chalk, 
 - Playing it yourself: better passing touch, clearer receiver icons, more ball-carrier and tackling choices, coaching tips that react, a practice mode.
 - The crowd reacts to the situation: noise on third down, silence for the home side, chants, people leaving a blowout.
 - Halftime changes you can feel, and a post-game page worth reading.
+
+### Asked for on the way
+- **Every penalty on the other team is your call.** Accept or decline, always: also before the snap, on kicks, after a score and after a takeaway. The staff only advises, unless you hand it over yourself.
+- **From the huddle to the line, every time.** The way Madden 27 does it: each play starts in the huddle and they walk up to the line. No other scene in between.
+- **More after a touchdown than helmet taps.** Joy on one side, anger on the other, and the picture shows both: a different celebration and a different reaction nearly every time.
+- **It has to feel like Madden with the best physics there is,** when you hold the controller and when you coach. This is what the skeleton, the layers and the movement are judged by:
+  - *Playing:* he answers the stick at once (seen within a tenth of a second), but with weight: a plant before a cut, a lean into a turn, a few steps to stop. Hits, stiff-arms and spins are felt in the hands, the picture and the sound.
+  - *Coaching:* pick a play, see the huddle break, watch something that looks like a real game. No waiting on anything that is not football.
+  - *Looking:* bodies, cloth, faces and movement that hold up in a close replay.
 
 ---
 

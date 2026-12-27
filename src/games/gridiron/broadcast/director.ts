@@ -404,11 +404,11 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   const flag = o.penalty ?? o.declined;
   if (!flag) return null;
   const by = "by" in flag && flag.by !== undefined ? men.find((m) => m.id === flag.by) : undefined;
-  const pen = o.penalty;
+  const pen = o.penalty?.waved ? undefined : o.penalty;
   const other = pen?.offset, also = other ? men.find((m) => m.id === other.by) : undefined;
   // Marked off short of the usual five, ten or fifteen: the goal line was too close.
   const half = !!pen && !other && pen.name !== "Defensive pass interference" && pen.yards % 5 !== 0;
-  const words = refereeWords({ half, ...(other ? { offset: { ...other, num: also?.num } } : {}), name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, num: by?.num, declined: !pen, down });
+  const words = refereeWords({ half, ...(other ? { offset: { ...other, num: also?.num } } : {}), name: flag.name, on: flag.on, yards: pen?.yards ?? 0, autoFirst: pen?.autoFirst, lossOfDown: pen?.lossOfDown, after: pen?.after, later: pen?.later, num: by?.num, declined: !pen, down });
   const scene: SceneCue = { key, kind: "flag", signal: signalFor(flag.name), against: flag.on === "off" ? 0 : 1, first: !!pen?.autoFirst, declined: !pen || !!other, dir: r.spec.dir, words: words.split(" ").length };
   return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000)) };
 }

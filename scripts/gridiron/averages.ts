@@ -41,7 +41,7 @@ function slides(log: PlayLog, from: number, to: number) {
   return out;
 }
 const { from, step, count } = workerData as { from: number; step: number; count: number };
-const J = await loadJolt();
+const J = await loadJolt((fast) => (workerData as { root: string }).root + (fast ? "/src/vendor/jolt/jolt-physics.wasm.wasm" : "/node_modules/jolt-physics/dist/jolt-physics.wasm.wasm"));
 const offs = OFF_CATALOG, core = offs.filter((p) => !p.id.startsWith("bk-"));
 const defs = DEF_CATALOG;
 for (let i = from; i < count; i += step) {

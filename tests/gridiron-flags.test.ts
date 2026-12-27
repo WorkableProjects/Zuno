@@ -73,7 +73,9 @@ describe("flags thrown during the play", () => {
     expect(a.g.ballOn).toBe(55);
     const b = flagged("Roughing the passer", { ...gain(60), touchdown: true });
     expect(b.g.phase).toBe("pat");
-    expect(b.o.declined).toBeTruthy();
+    // The points stand, and the yards wait for the kickoff.
+    expect(b.o.penalty).toMatchObject({ later: true, yards: 15 });
+    expect(b.g.kickShift).toBe(15);
   });
   it("a personal foul keeps the drive alive on fourth down", () => {
     const { g, poss } = flagged("Facemask", gain(2), { down: 4, dist: 8 });

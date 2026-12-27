@@ -243,9 +243,8 @@ export class Between {
   }
 
   /**
-   * The next play is known: they break the huddle, or run up from wherever they are, to where its film starts. Nobody is ever
-   * moved there: the film waits for the last man. A new man takes the place of the one he comes in for. Kicking teams are
-   * simply out there, the way a broadcast cuts to them. Returns about how long it takes.
+   * The next play is known. The picture cuts to the huddle, whatever everybody was doing, and they break it and go up to the line,
+   * where the film starts once the last man is set. Kicking teams are simply out there. Returns about how long it takes.
    */
   arrive(film: Film, views: PlayerView[], keys: string[], ks: number[], kick: boolean, opening: Float32Array = film.log.data): number {
     const size = frameSize(film.log.players.length);
@@ -253,7 +252,6 @@ export class Between {
     const now = new Map<string, Man>();
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     this.end();
-    const leaving = [...old].filter(([k, m]) => !keys.includes(k) && m.index >= 0 && !m.body.held);
     let most = 0;
     views.forEach((view, i) => {
       const o = i * SIZE;
@@ -261,18 +259,16 @@ export class Between {
       const [x, z] = [d[o], d[o + 2]];
       const q = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]];
       const yaw = atan2(1 - 2 * (q[0] * q[0] + q[1] * q[1]), 2 * (q[0] * q[2] + q[3] * q[1]));
-      const seen = this.active && !kick ? old.get(keys[i]) : undefined;
-      const body = seen?.body ?? new Body(keys[i], film.sides[film.log.players[i].team], ks[i]);
+      const body = old.get(keys[i])?.body ?? new Body(keys[i], film.sides[film.log.players[i].team], ks[i]);
       if (kick) body.put(x, z, yaw);
-      else if (!seen) {
-        const at = leaving.findIndex(([, m]) => m.body.side === body.side && m.index < 11 === i < 11);
-        const from = at >= 0 ? leaving.splice(at, 1)[0][1].body : (i < 11 ? huddleAt : waitAt)({ x: x0 * YARD, z: d2(d, size), dir: film.dir }, i % 11, body.seed);
-        body.put(from.x, from.z, from.yaw);
-        if (from instanceof Body) body.speed = from.speed;
+      else {
+        const from = (i < 11 ? huddleAt : waitAt)({ x: x0 * YARD, z: d2(d, size), dir: film.dir }, i % 11, body.seed);
+        // The offense claps as it breaks. The defense is already sorting itself out.
+        body.put(from.x, from.z, from.yaw, i < 11 ? "clap" : from.act);
+        view.group.visible = true;
       }
       body.film = { data: opening, at: 0 };
-      body.go({ x, z, yaw, act: "stand" }, seen ? Math.min(body.wait, 0.3) + body.seed * 0.2 : 0);
-      body.rise = Math.min(body.rise, 0.7);
+      body.go({ x, z, yaw, act: "stand" }, kick ? 0 : (i < 11 ? 0.35 : 0.1) + body.seed * 0.3);
       most = Math.max(most, Math.hypot(body.x - x, body.z - z) / HURRY + body.wait + body.rise);
       now.set(keys[i], { body, view, index: i, set: 0 });
     });
@@ -282,15 +278,8 @@ export class Between {
       // Everybody has room to spare but the man with the furthest to go.
       body.goal.pace = clamp(far / Math.max(0.6, this.long - 1.4 - body.wait - body.rise), 2.4, HURRY + 0.4);
     }
-    // Men whose work is done are out of the picture, or on their way off.
-    for (const [k, m] of old) if (!now.has(k) && this.active) {
-      const off = kick || !leaving.some(([x]) => x === k) && m.index >= 0;
-      m.index = -1;
-      if (off) { m.view.group.visible = false; continue; }
-      m.body.go(benchAt(m.body.side, m.body.x, m.body.seed), 0);
-      m.view.group.visible = true;
-      now.set(k, m);
-    }
+    // Whoever is not in this one is out of the picture.
+    for (const [k, m] of old) if (!now.has(k)) m.view.group.visible = false;
     this.men = now;
     this.film = film;
     this.active = true;

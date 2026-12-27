@@ -191,6 +191,40 @@ describe("a flag that is yours", () => {
     snapIt(w, result(12, { name: "Offensive holding", on: "off", yards: 10 }));
     expect(flagChoice(w)).toBeNull();
   });
+  it("asks about every flag on the other side: before the snap, after a score, after a takeaway, on kicks", () => {
+    // Offside: turned down, it is the same down at the same place, and he keeps his dice.
+    let seen = 0;
+    for (let seed = 1; seed < 400 && seen < 6; seed++) {
+      for (const take of [true, false]) {
+        const g = at(0, seed);
+        g.poss = 0;
+        g.rules = { ...g.rules, penaltyRate: 3 };
+        const rec = step(g, { off: run, def: { pkg: "Base", call: "Zone", shell: "Cover 3" }, ask: true })!;
+        const pen = rec.spec.outcome.penalty;
+        if (!pen || pen.on !== "def" || !["Offside", "Encroachment", "Neutral zone infraction"].includes(pen.name)) { if (pen?.on === "off") expect(flagChoice(g)).toBeNull(); break; }
+        expect(flagChoice(g)).toMatchObject({ side: 0, on: "def", advice: "accept" });
+        const said = decideFlag(g, take ? "accept" : "decline")!;
+        expect([g.down, g.dist, g.ballOn]).toEqual(take ? [2, 5, 45] : [2, 10, 40]);
+        expect(!!said.spec.outcome.penalty?.waved).toBe(!take);
+        if (!take) seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(2);
+    // On a touchdown the staff would keep the points. Taunting after one is walked off on the kickoff.
+    const score = (name: string, on: "off" | "def", more: object) => { const r = result(60, { name, on, yards: 15 }); (r.outcome as { touchdown?: boolean }).touchdown = true; Object.assign(r.facts.flags[0], more); return r; };
+    const td = at(0); td.poss = 0;
+    snapIt(td, score("Facemask", "def", { autoFirst: true }));
+    expect(flagChoice(td)).toMatchObject({ advice: "decline" });
+    const talk = at(1); talk.poss = 0;
+    snapIt(talk, score("Taunting", "off", { after: true }));
+    expect(flagChoice(talk)).toMatchObject({ side: 1, advice: "accept" });
+    const said = decideFlag(talk, "accept")!;
+    expect(said.spec.outcome.penalty).toMatchObject({ later: true });
+    expect(talk.kickShift).toBe(-15);
+    while (talk.phase !== "kickoff") step(talk);
+    expect(step(talk)!.ballOn).toBe(talk.rules.kickoffSpot - 15);
+    expect(talk.kickShift).toBe(0);
+  });
   it("keeps one record and carries on as if the other never happened", () => {
     const g = at(0);
     g.poss = 1;

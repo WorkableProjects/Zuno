@@ -16,7 +16,7 @@ const out = mkdtempSync(join(root, "node_modules/.averages-"));
 await build({ root, configFile: false, logLevel: "error", build: { ssr: join(root, "scripts/gridiron/averages.ts"), outDir: out, emptyOutDir: true, minify: false, target: "node22", rolldownOptions: { output: { entryFileNames: "a.mjs" } } } });
 const rows = [], began = performance.now();
 await Promise.all(Array.from({ length: step }, (_, from) => new Promise((ok, no) => {
-  const w = new Worker(join(out, "a.mjs"), { workerData: { from, step, count } });
+  const w = new Worker(join(out, "a.mjs"), { workerData: { root, from, step, count } });
   w.on("message", (r) => rows.push(r)); w.on("error", no); w.on("exit", ok);
 })));
 rmSync(out, { recursive: true, force: true });

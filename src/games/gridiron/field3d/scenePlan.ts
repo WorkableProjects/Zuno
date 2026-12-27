@@ -110,11 +110,11 @@ function called(p: Called): string {
   return `${PERSONAL.test(p.name) ? `Personal foul, ${foul.replace(/^./, (c) => c.toLowerCase())}` : foul}, ${p.on === "off" ? "offense" : "defense"}${p.num !== undefined && !NAMELESS.has(p.name) ? `, number ${p.num}` : ""}.`;
 }
 /** What he says into the microphone. `half`: it was marked off half the distance to the goal line. */
-export function refereeWords(p: Called & { yards: number; autoFirst?: boolean; lossOfDown?: boolean; declined?: boolean; down: number; result?: string; after?: boolean; half?: boolean; offset?: Called }): string {
+export function refereeWords(p: Called & { yards: number; autoFirst?: boolean; lossOfDown?: boolean; declined?: boolean; down: number; result?: string; after?: boolean; later?: boolean; half?: boolean; offset?: Called }): string {
   const yards = Math.abs(Math.round(p.yards)), down = p.down >= 1 ? `${NTH[p.down] ?? "next"} down` : "";
   if (p.offset) return `There are fouls on both teams. ${called(p)} ${called(p.offset)} The penalties offset.${down ? ` Repeat ${down}.` : ""}`;
   if (p.declined) return `${called(p)} The penalty is declined.${p.result ? ` ${p.result}.` : down ? ` ${Up(down)}.` : ""}`;
-  const far = p.half ? "Half the distance to the goal. " : p.name === "Defensive pass interference" ? "The ball will be placed at the spot of the foul. " : yards ? `${Up(COUNT[yards] ?? String(yards))}-yard penalty${p.after ? ", enforced at the end of the play" : ""}. ` : "";
-  const next = p.autoFirst ? "Automatic first down." : p.lossOfDown ? `Loss of down. ${Up(down || "next down")}.` : !down ? "" : p.on === "def" && p.down === 1 && !p.after ? "First down." : DEAD_BALL.has(p.name) ? `Still ${down}.` : p.after ? `${Up(down)}.` : `Repeat ${down}.`;
+  const far = p.half ? "Half the distance to the goal. " : p.name === "Defensive pass interference" ? "The ball will be placed at the spot of the foul. " : yards ? `${Up(COUNT[yards] ?? String(yards))}-yard penalty${p.later ? ", enforced on the kickoff" : p.after ? ", enforced at the end of the play" : ""}. ` : "";
+  const next = p.later ? "" : p.autoFirst ? "Automatic first down." : p.lossOfDown ? `Loss of down. ${Up(down || "next down")}.` : !down ? "" : p.on === "def" && p.down === 1 && !p.after ? "First down." : DEAD_BALL.has(p.name) ? `Still ${down}.` : p.after ? `${Up(down)}.` : `Repeat ${down}.`;
   return `${called(p)} ${far}${next}`.trim();
 }
