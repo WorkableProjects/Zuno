@@ -490,6 +490,22 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 **After everything else,** because it is made of what comes before it: signing day, draft night, press conferences, the broadcast packages, the coaches, the new bodies. You are one man, from your last year of high school to the Hall of Fame.
 
+**Quarterback only, for now.** It is the one position the game already plays well by hand, and one done fully beats eight done halfway. Everything below that names other positions (drills, trees, gear, talks) is written for the quarterback first. The life file has room for the rest, and they come later, one at a time.
+
+### 9.0A The other 21 men are never worse because of you
+
+A tester's worry, and a rule of this mode: **being locked to one player must not make anybody else stupid.** It is coach mode with one man in your hands, not a different game.
+
+- **One mind for every mode.** Coach mode, control mode in a franchise and Road to Glory run the same blocking, routes, coverage, pursuit and play calling, with the same ratings. No "player locked" switch that makes teammates or opponents simpler, no hidden help and no hidden handicap. The only thing taken over is your own man, and only while you are steering him.
+- **Your side plays for itself.** Linemen pass rushers on to each other and pick up the blitz, backs check the protection before they go out, receivers sit down in a zone, come back when you are in trouble, and turn into blockers when you run.
+- **They answer to you like people.** An open man shows his hands; one who ran the wrong route says so. They follow your checks and hot routes at the line, as well as they know the plan (9.10) and trust you.
+- **Your coach calls a real game.** The same play caller the other clubs have: score, clock, down, wind and snow, what is working, and what you do well. As trust grows you get two plays to pick from, then audibles, then a script of your own. He takes the points when he should, and he can be wrong for a reason you can read, never by chance.
+- **Your defense and special teams play the same way** while you are on the bench, whether you watch or skip. Skipping changes nothing about how good they are.
+- **Opponents do not cheat.** They learn from your habits on film as they do in coach mode, and they never read your stick or your buttons.
+- **When a teammate fails it is his rating, his tiredness or the man across from him,** and the replay can say which.
+
+**Held by a test:** the same 2,000 games in coach mode and player locked, with the computer holding the stick, come out the same: sacks, time to throw, how often receivers are open, yards a run, points on both sides, right down to blown blocks and coverage busts. A gap bigger than chance stops the release. A second run with a person's recorded throws checks that only the quarterback's own numbers move.
+
 ### 9.0 What it learns from others
 
 - College Football 27: five high school games of four preset "moments" each, a Tape Score that brings offers, a weekly agenda, coach trust, a draft projection on a graph, caps that awards can break.
@@ -533,7 +549,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 ### 9.2 High school
 
 - Make your school: name, town, mascot, logo (made here or your own picture) and uniforms, with the studio the clubs have. Or let it roll one.
-- Make your man: position (QB, RB, WR, TE, edge, LB, CB or S), body, face, gait, throwing style. His potential is a fixed amount to spread, so nobody is good at everything.
+- Make your man: quarterback (other positions later), what kind of one, body, face, gait, throwing style. His potential is a fixed amount to spread, so nobody is good at everything.
 - **Where you come from:** one of six beginnings (the coach's kid, the late bloomer, the quarterback who moved in, two sports, the small town, the famous name). Each gives something and costs something, and people bring it up for years.
 - **Four normal games** with a rival and a homecoming. Win enough (3-1, or 2-2 with the better points) and you go **straight to the championship game.**
 - It looks like high school: smaller grounds, a track around some, bands, a plain scoreboard, wide hash marks, 12-minute quarters (yours to shorten), one foot in bounds.
@@ -757,9 +773,10 @@ Built on the layers of Priority 1 and the locker the game has. **Everything is s
 ### 9.14 How it is built, in this order
 
 Each part is finished and playable before the next one starts.
+0. **The test in 9.0A,** before anything else: coach mode against player locked. Whatever it finds is repaired in the shared code, so franchise gets better too.
 1. **The life file:** one save format for man, people, promises, years and clips, with its own version and slot. Franchise saves are never touched.
 2. **Impact** (9.8) worked out from the play log, tuned on 2,000 simulated games until the best players by impact are the ones who win.
-3. **Growth** (9.9): points, gates past 99, trees. Forty simulated careers for each position: no best way that everybody would take, no dead ends.
+3. **Growth** (9.9): points, gates past 99, trees. Forty simulated careers for each kind of quarterback: no best way that everybody would take, no dead ends.
 4. **High school,** from creation to signing day. This alone is a game.
 5. **The week** (9.10) with coach, agent, teammates and training, then the rest of the people. Then money, prestige, the phone, sponsors and the shop (9.10B).
 6. **College:** schools, rankings, playoff, stock with the pros.
@@ -778,7 +795,8 @@ Each part is finished and playable before the next one starts.
 - No real school's or maker's name or mark is anywhere; an old franchise save is untouched.
 - Winning a title raises a program's stars and what it gives you, and everything money can buy adds no more than the cap in 9.10B, held by a test.
 - A stranger shown three minutes of high school, college and the pros can tell which is which with the scoreboard covered.
-- It has been played through once at each position.
+- The other 21 men play exactly as well as in coach mode, by the test in 9.0A, and a tester who knows football has watched a full game and agrees.
+- It has been played through once with each kind of quarterback.
 
 **Sources:** [Road to Glory deep dive, EA](https://www.ea.com/games/ea-sports-college-football/college-football-27/news/college-football-27-road-to-glory), [Superstar deep dive, EA](https://www.ea.com/en/games/madden-nfl/madden-nfl-27/news/madden-27-superstar-mode), [review: moments instead of games](https://tech.yahoo.com/gaming/articles/ea-college-football-27-road-153317597.html), [complaints gathered](https://www.iggm.com/news/college-football-27-dynasty-recruiting-system-road-to-glory-issues), [asking for full high school games, EA Forums](https://forums.ea.com/discussions/college-football-27-discussion-en/add-fulll-high-school-to-rtg/13542047), [how skill points worked in Madden 24](https://www.madden-school.com/how-progression-xp-and-skill-points-work-in-madden-24-franchise-mode/), [how clubs build a draft board, ESPN](https://www.espn.com/nfl/story/_/id/31209852/nfl-draft-board-building-101-secretive-yearlong-grind), [how the playoff works, NCAA](https://www.ncaa.com/news/football/article/2026-08-11/how-college-football-playoff-works-schedule-selections-rankings-byes-and-more), [rules by level](https://www.wissports.net/news_article/show/691986-behind-the-stripes-rules-differences-between-high-school-football-and-college-nfl), [recording in the browser, WebKit](https://webkit.org/blog/11353/mediarecorder-api/), [Superstar guide, EA Help](https://help.ea.com/en/articles/madden-nfl/how-superstar-works/), [Superstar in Madden 27, ClutchPoints](https://clutchpoints.com/gaming/madden-27-superstar-features), [Face of the Franchise in Madden 21: the good, the bad, the ugly](https://www.operationsports.com/madden-21-face-of-the-franchise-review-the-good-the-bad-and-the-ugly/), [Madden 21 review, GameSpot](https://gamespot.com/amp-reviews/madden-21-review-feels-more-like-an-update/1900-6417550), [Brady and weighted value, FiveThirtyEight](https://fivethirtyeight.com/features/tom-bradys-statistical-place-in-the-pantheon-of-nfl-qbs/), [what "clutch" means and that it does not last, Bleacher Report](https://bleacherreport.com/articles/1594313-what-really-defines-a-clutch-nfl-player), [win probability and quarterbacks, Football Perspective](http://www.footballperspective.com/quarterbacks-win-probability-added-and-the-super-bowl-part-1/), [the road to the draft, dates](https://www.atlantafalcons.com/news/important-2026-nfl-offseason-dates-combine-draft-free-agency).
 
