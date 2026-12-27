@@ -159,7 +159,7 @@ let going: (() => void) | null = null;
  */
 export function playOut(next: () => void, all = false) {
   const shell = document.querySelector<HTMLElement>(".cx"), page = shell?.querySelector<HTMLElement>(".cx-home, .lx-page");
-  if (!shell || !page || still() || page.querySelector("[data-firing]")) return next();
+  if (!shell || !page || still() || page.querySelector("[data-firing]") || "launching" in document.documentElement.dataset) return next();
   if (going) return void (going = next);
   going = next;
   shell.dataset.out = all ? "all" : "";

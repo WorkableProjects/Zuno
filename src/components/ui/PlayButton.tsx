@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties } from "react";
 import { playSfx, type Sfx } from "../../lib/sfx";
+import { launchShow } from "./launchShow";
 import "./playButton.css";
 
 interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "title"> {
@@ -26,6 +27,7 @@ const STYLES: Record<string, Style> = {
   gridiron: { sfx: "launchGridiron", fx: 820, openAt: 760 },
   tidewater: { sfx: "launchTidewater", fx: 860, openAt: 800 },
   kithward: { sfx: "launchKithward", fx: 880, openAt: 820 },
+  upcycle: { sfx: "launchUpcycle", fx: 760, openAt: 700 },
 };
 
 /** Whole effect, and the moment the screen changes. */
@@ -73,11 +75,19 @@ export function PlayButton({ onOpen, accent, title: _title, gameType, className 
       el.closest(".cx")?.removeAttribute("data-going");
       void el.offsetWidth; // restart the animations
       el.setAttribute("data-firing", "");
-      // The screen around it clears the way (homeMotion.css). An attribute, because :has() here made every change on the page dearer.
-      el.closest(".cx")?.setAttribute("data-going", "");
     }
     const st = (gameType && STYLES[gameType]) || null;
     playSfx(st?.sfx ?? "launch");
+    // The game's own show, over the whole page. It opens the game itself.
+    if (gameType && launchShow(gameType, () => open.current())) {
+      timers.current.push(window.setTimeout(() => {
+        el?.removeAttribute("data-firing");
+        busy.current = false;
+      }, 1500));
+      return;
+    }
+    // The screen around the button clears the way (homeMotion.css). An attribute, because :has() here made every change on the page dearer.
+    el?.closest(".cx")?.setAttribute("data-going", "");
     timers.current.push(
       window.setTimeout(() => open.current(), calm ? CALM_MS : (st?.openAt ?? OPEN_AT_MS)),
       window.setTimeout(() => {

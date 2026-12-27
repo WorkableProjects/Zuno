@@ -38,7 +38,7 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 ## Priority Z. Zuno (basic): music, startup, backgrounds, trophies, the Welcome page
 
-Small next to the football, and seen by everybody on every visit. **Do it first**, in seven commits.
+Small next to the football, and seen by everybody on every visit. **Do it first**, in eight commits.
 
 ### Z1. Zuno Music: loop options
 
@@ -259,6 +259,17 @@ Today it is a striped disc that turns, with three bars. It moves the same way fo
 - Drawn on one small canvas, still when it is off the screen, half speed on a slow computer. With reduced motion: no turning and no bouncing, only the ring.
 
 **Done when:** it visibly follows three very different songs, play, pause and skip each look right when pressed fast, it costs under 2 ms a picture on a normal laptop, and it looks right in all six themes and on a phone.
+
+### Z8. Opening a game
+
+Asked for by the owner while this update was being built. Pressing Play used to grow the icon inside the row of tiles, which cut its lower half off, and then slid the rest away.
+
+- The icon lifts out of the row **over everything**, flies to the middle and grows. Nothing can cut it off.
+- A curtain that belongs to the game closes behind it (board columns, doors, a wave, pixel blocks, a fan of cards), and there it does one thing of its own: Jeopardy turns over like a tile, Blackjack is dealt, Gridiron GM is snapped and kicked, Tidewater bobs like a float.
+- The page changes behind the closed curtain, which then opens on the game. About 1.2 seconds, and any press hurries it along.
+- With reduced motion it opens with a plain press, as before.
+
+**Done when:** a film of all 11 games shows the whole icon on every frame, on a computer and a phone.
 
 ---
 
