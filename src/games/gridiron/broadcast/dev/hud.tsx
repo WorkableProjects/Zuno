@@ -7,7 +7,7 @@ import { PadFor } from "../../control/Glyph";
 import type { LiveState } from "../../sim/play/manual";
 
 export function hud(root: Root, q: URLSearchParams) {
-  const kind = q.get("kind") === "xbox" ? "xbox" : "ps", state: LiveState = { me: 0, locked: false, sheet: "passing", set: false, menu: null, targets: [], buttons: [], art: false, power: Number(q.get("power") ?? 0.42), gold: 0.11, timing: q.has("said") ? "Perfect" : null, note: "", hint: "", lit: null, changed: 0 };
+  const kind = q.get("kind") === "xbox" ? "xbox" : "ps", state: LiveState = { me: 0, locked: false, sheet: "passing", set: false, menu: null, targets: [], buttons: [], art: false, power: Number(q.get("power") ?? 0.42), gold: 0.11, timing: q.has("said") ? "Perfect bullet" : null, note: "", hint: "", lit: null, changed: 0 };
   root.render(
     <div className="gr-app"><div className="gr-gameday gd" style={{ background: "#2f6b3a", height: "100vh" }}>
       <PadFor.Provider value={kind}>

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readPad } from "../src/games/gridiron/control/playPad";
-import { FILL, GOLD, judge } from "../src/games/gridiron/sim/play/passMeter";
+import { FILL, FIRM, GOLD, judge, TAP } from "../src/games/gridiron/sim/play/passMeter";
 import { bit, isDualSense, padKind, padWords, PadReader, REST, type Btn, type PadState } from "../src/games/gridiron/sim/control/pad";
 import { SHEETS } from "../src/games/gridiron/sim/control/scheme";
 import { buttonsOf, hotRoute, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
@@ -245,15 +245,20 @@ describe("playing it", () => {
       p.destroy();
       return { top, speed };
     };
-    // Let go in the first gold it goes up over people; the last is on a line and the hardest.
-    const [lob, touch, bullet] = GOLD.map((g) => pass(g * FILL));
+    // A tap goes up over people; held down it comes on a line and as hard as he can.
+    const [lob, touch, bullet] = [0.07, ((TAP + FIRM) / 2) * FILL, 1].map(pass);
     expect(lob.top).toBeGreaterThan(bullet.top * 1.4);
     expect(bullet.speed).toBeGreaterThan(touch.speed);
     expect(bullet.speed).toBeGreaterThan(lob.speed);
   }, 40000);
-  it("knows what letting go was worth: gold, early, late, or held too long", () => {
-    GOLD.forEach((g, i) => { expect(judge(g, 0.1)).toEqual({ pass: i, timing: "Perfect", off: 0 }); expect(judge(g - 0.14, 0.1)).toMatchObject({ pass: i, timing: "Early" }); expect(judge(g - 0.14, 0.1).off).toBeLessThan(0); expect(judge(g + 0.14, 0.1).off).toBeGreaterThan(0); });
-    expect(judge(1.2, 0.1)).toMatchObject({ pass: 2, timing: "Forced" });
+  it("gives a lob for a tap and a bullet for a hold, and never a miss for either", () => {
+    expect(judge(0.05, 0.1)).toEqual({ pass: 0, power: 0, said: "Lob" });
+    expect(judge(TAP + 0.05, 0.1)).toMatchObject({ pass: 1, said: "Touch pass" });
+    expect(judge(GOLD, 0.1)).toEqual({ pass: 2, power: 1, said: "Perfect bullet" });
+    expect(judge(1, 0.1)).toEqual({ pass: 2, power: 1, said: "Bullet" });
+    // The longer it is held the harder it goes, all the way up.
+    let was = -1;
+    for (let m = 0; m <= 1; m += 0.05) { const { power } = judge(m, 0.1); expect(power).toBeGreaterThanOrEqual(was); was = power; }
   });
   it("an open man keeps running his route when the thumb that moved the quarterback is still over, and catches it", () => {
     let caught = 0, thrown = 0;
@@ -264,7 +269,7 @@ describe("playing it", () => {
         t += 1 / 60;
         if (at >= 0 && press < 0 && t - at > 1.3 && state.sheet === "passing") { const best = [...state.targets].map((r) => ({ r, sep: f.openness(f.players[state.me].com, r).sep })).sort((a, b) => b.sep - a.sep)[0]; if (best.sep > 2.5) { press = t; key = state.buttons[state.targets.indexOf(best.r)]; } }
         const moving = at >= 0 && t - at > 0.9 && t - at < 3.2 ? { lx: -0.8, ly: 0.2 } : {};
-        p.pad(at < 0 ? tap(t, 0.3, "cross") : { ...REST, ...moving, b: press >= 0 && t - press < GOLD[1] * FILL ? bit(key) : 0 });
+        p.pad(at < 0 ? tap(t, 0.3, "cross") : { ...REST, ...moving, b: press >= 0 && t - press < GOLD * FILL ? bit(key) : 0 });
         const b = p.step(1 / 60);
         if (b?.state) state = b.state;
         if (b && b.snap >= 0 && at < 0) at = t;

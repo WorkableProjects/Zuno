@@ -1,5 +1,5 @@
 /** What is on screen while you are playing: who you have, what the buttons do right now, and the menu you have open at the line. */
-import { GOLD, PASSES, THIRD } from "../sim/play/passMeter";
+import { FIRM, GOLD, TAP } from "../sim/play/passMeter";
 import type { LiveState } from "../sim/play/manual";
 import { sheetOf, type Row } from "../sim/control/scheme";
 import { PlayArt } from "../plays/PlayArt";
@@ -20,20 +20,20 @@ function RouteMark({ route }: { route: string }) {
   return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d={`M${at.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}`} /><path d={`M${(b[0] - ux * 5 - uy * 4).toFixed(1)} ${(b[1] - uy * 5 + ux * 4).toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}L${(b[0] - ux * 5 + uy * 4).toFixed(1)} ${(b[1] - uy * 5 - ux * 4).toFixed(1)}`} /></svg>;
 }
 
-/** Three thirds, each with its gold in the middle. It fills while the button is down, and says what letting go was worth. */
+/** How hard he will throw it. A tap is a lob; it fills while the button is down, through a touch pass to a bullet with a gold band. */
 function PassMeter({ power, gold, timing }: Pick<LiveState, "power" | "gold" | "timing">) {
   if (power <= 0 && !timing) return null;
-  const on = power <= 0 ? -1 : power < THIRD ? 0 : power < 2 * THIRD ? 1 : 2;
+  const on = power <= 0 ? -1 : power < TAP ? 0 : power < FIRM ? 1 : 2;
   return (
     <div className="ph-meter" data-said={(power <= 0 && timing) || undefined}>
       <div className="ph-meter-bar" aria-hidden="true">
-        {GOLD.map((g, i) => <i key={i} className="ph-gold" style={{ left: `${(g - gold) * 100}%`, width: `${gold * 200}%` }} />)}
-        <i className="ph-thirds" />
+        <i className="ph-gold" style={{ left: `${(GOLD - gold) * 100}%`, width: `${gold * 200}%` }} />
         <i className="ph-fill" style={{ transform: `scaleX(${Math.min(1, power)})` }} />
+        {[TAP, FIRM].map((x) => <i key={x} className="ph-tick" style={{ left: `${x * 100}%` }} />)}
         {power > 0 && <i className="ph-tip" style={{ transform: `translateX(${Math.min(1, power) * 100}%)` }}><i /></i>}
       </div>
-      <div className="ph-meter-names" aria-hidden="true">{PASSES.map((p, i) => <span key={p} data-on={i === on || undefined}>{p}</span>)}</div>
-      {power <= 0 && timing && <strong key={timing} role="status">{timing === "Perfect" ? "Perfect" : timing === "Early" ? "Early, short" : timing === "Late" ? "Late, long" : "Held too long"}</strong>}
+      <div className="ph-meter-names" aria-hidden="true" style={{ gridTemplateColumns: `${TAP}fr ${FIRM - TAP}fr ${1 - FIRM}fr` }}>{["Lob", "Touch", "Bullet"].map((p, i) => <span key={p} data-on={i === on || undefined}>{p}</span>)}</div>
+      {power <= 0 && timing && <strong key={timing} role="status">{timing}</strong>}
     </div>
   );
 }

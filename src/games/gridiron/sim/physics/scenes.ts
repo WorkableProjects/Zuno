@@ -204,6 +204,13 @@ export function track(me: PlayerBody, at: V3, t: number, coming: V3): Intent {
   const span = 0.075;
   const out: Intent = { vel: [go[0] * v, go[2] * v], arms: "run", look: add(at, scale(coming, -t)) };
   if (!reaching) return out;
+  // A good throw goes right through the middle of him. He meets it out in front, at the end of his arms, before it gets there.
+  const chest = me.part(P.chest), rel = sub(coming, me.comVel), off = sub(sub(at, scale(me.comVel, t)), chest);
+  const a = rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2], b = off[0] * rel[0] + off[1] * rel[1] + off[2] * rel[2], c = off[0] * off[0] + off[1] * off[1] + off[2] * off[2] - (0.46 * me.k) ** 2;
+  if (a > 1 && b * b > a * c) {
+    const sooner = Math.max(-t, (-b - Math.sqrt(b * b - a * c)) / a);
+    if (sooner < 0) { at = add(at, scale(coming, sooner)); t += sooner; }
+  }
   // Turn the chest toward the ball as it comes in.
   const toBall = to(at[0] - me.part(P.chest)[0], at[2] - me.part(P.chest)[2]);
   out.face = me.yaw + clamp(turn(me.yaw, toBall), -1.15, 1.15);
