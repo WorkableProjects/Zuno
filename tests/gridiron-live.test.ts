@@ -377,3 +377,26 @@ describe("the camera while you play", () => {
     for (const h of [0, 1]) expect(down(h, -5)).toBeLessThan(0.93);
   });
 });
+
+describe("locked to one man", () => {
+  it("plays the other twenty-one exactly as it always does", () => {
+    // The same hands on the same play, once as a coach's game with a controller and once as a life in Road to Glory.
+    const hands = ({ t, since, state }: { t: number; since: number; state: NonNullable<LiveBit["state"]> }): PadState => ({ ...REST, b: since < 0 ? (t > 0.4 && t < 0.5 ? bit("cross") : 0) : since > 1.5 && since < 1.8 && state.sheet === "passing" ? bit("cross") : 0 });
+    for (const [type, seed] of [["short", 5], ["medium", 9], ["deep", 14]] as const) {
+      const film = (more: Partial<LiveSetup>) => {
+        const p = new LivePlay(J, input(type, seed), false, setup(0, more));
+        let state = p.start().bit.state!, at = -1, t = 0;
+        // After the throw a coach's game hands him the receiver, and a locked one does not. Until then nothing may differ.
+        let gone = false;
+        while (!p.over && !gone && t < 16) { t += 1 / 60; p.pad(hands({ t, since: at < 0 ? -1 : t - at, state })); const b = p.step(1 / 60); if (b?.state) state = b.state; if (b && b.snap >= 0 && at < 0) at = t; gone = !!b?.events.some((e) => e.kind === "throw"); }
+        expect(gone).toBe(true);
+        const log = (p as unknown as { f: { film(): { data: Float32Array; frames: number } } }).f.film(), out = { data: [...log.data], frames: log.frames };
+        p.destroy();
+        return out;
+      };
+      const free = film({}), locked = film({ lock: 0 });
+      expect(locked.frames).toBe(free.frames);
+      expect(locked.data).toEqual(free.data);
+    }
+  }, 90000);
+});
