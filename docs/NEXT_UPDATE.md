@@ -11,6 +11,17 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 5. **Look at it.** Every visual item is finished only with before and after pictures from the same camera, day and night, clear and snow, and a short film checked frame by frame. Dev pages: `src/games/gridiron/broadcast/dev/index.html` (`?life=1`, `?show=`, `?game=`) and `gridiron-lab.html`.
 6. **Reduced motion, a controller, a phone and all six Zuno themes** are checked in every phase.
 7. No made-up claims in release notes: what was not tried is listed as not tried.
+8. **If it is new, it is animated. Extremely.** The Zuno home screen is the bar: nothing just appears, and nothing just vanishes. For every new screen, panel, card, button, list, number, picture and graphic, in Zuno and in every game:
+   - **In:** parts arrive one after another, from where they belong (a panel grows out of its button, a page comes from the side you moved to).
+   - **Out:** it leaves the way it came, a little quicker.
+   - **Pointed at and pressed:** it answers at once, with a mouse, a finger, the keyboard and a controller.
+   - **Changing:** numbers count, bars grow, icons turn into each other, switches spring, lists move their rows instead of jumping.
+   - **Resting:** something small stays alive where it is the center of attention, and only there.
+   - **Its own idea:** each new feature gets one moment nobody expects, made for what it is. Not the same fade everywhere.
+   - **With sound** on the moments that matter, on the same frame.
+   - **Never in the way:** a press works during any animation, everyday ones are over in under half a second, and long shows can be skipped.
+   - **Fast:** only position, size, turn and opacity move (never a `filter`), at 60 pictures a second on a normal laptop. Slower computers get fewer parts moving, not none. Reduced motion is always respected.
+   - **Checked, not guessed:** the motion audit from the home screen (every visible part must move in, out, on hover and on press; the last run found nothing missing) becomes a script in the repository and is run on every new screen.
 
 ## Where it stands today
 
