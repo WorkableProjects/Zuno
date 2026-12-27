@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { bandsFile, lookOf, readBands } from "../src/components/console/songLook";
 import { HOME_THEME, MENU_TRACKS, RADIO, shuffled, songUrl } from "../src/lib/audio";
 
 const DIR = "public/music/background";
@@ -34,5 +35,19 @@ describe("menu music", () => {
     const app = readFileSync("src/app/App.tsx", "utf8");
     expect(app).toContain('const inMenus = screen.name === "dashboard" && gate !== "up";');
     expect(app.match(/setMenuMusic\(/g)).toHaveLength(1);
+  });
+  it("knows how every song moves, so that the record can follow it", () => {
+    const shapes = new Set<string>();
+    for (const s of RADIO) {
+      const d = new Uint8Array(readFileSync(`public/music/bands/${bandsFile(s.file)}.bin`));
+      // Four numbers, twenty times a second, for as long as the song is.
+      expect(Math.abs(d.length / 80 - s.secs), `${s.title}: run scripts/radio-bands.mjs`).toBeLessThan(3);
+      const at = Array.from({ length: 200 }, (_, i) => readBands(d, 20 + i * 0.2, { bass: 0, voice: 0, high: 0, beat: 0 }));
+      for (const k of ["bass", "voice", "high"] as const) { const v = at.map((x) => x[k]); expect(Math.max(...v) - Math.min(...v), `${s.title} ${k}`).toBeGreaterThan(0.1); }
+      shapes.add(at.map((x) => Math.round(x.bass * 9)).join(""));
+      expect(lookOf(s.file)[0]).toMatch(/^(#|hsl)/);
+    }
+    expect(shapes.size).toBe(RADIO.length);
+    expect(readBands(null, 3, { bass: 1, voice: 1, high: 1, beat: 1 })).toEqual({ bass: 0, voice: 0, high: 0, beat: 0 });
   });
 });

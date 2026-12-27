@@ -19,12 +19,6 @@
 .zr-more svg { transition: transform var(--t-fast) var(--ease); } .zr-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 @media (max-width: 760px) { .zr { grid-template-columns: minmax(0, 1fr); } .zr-now { position: static; } }
 
-.zr-bars { display: flex; flex: none; align-items: flex-end; gap: 3px; width: 18px; height: 18px; } .zr-bars i { flex: 1; height: 100%; border-radius: 1px; background: currentColor; transform: scaleY(0.25); transform-origin: 50% 100%; }
-.zr-bars.is-live i { animation: zr-bar 900ms ease-in-out infinite alternate; } .zr-bars.is-live i:nth-child(2) { animation-duration: 640ms; } .zr-bars.is-live i:nth-child(3) { animation-duration: 1120ms; }
-@keyframes zr-bar { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { .zr-bars.is-live i { animation: none; transform: scaleY(0.7); } }
-[data-motion="off"] .zr-bars.is-live i { animation: none; transform: scaleY(0.7); }
-
 .zr-mini { display: flex; gap: 4px; } .zr-mini .icon-btn { width: 48px; height: 48px; border-radius: 50%; color: inherit; } .zr-mini .icon-btn:is(:hover, :focus-visible) { background: color-mix(in oklab, currentColor 18%, transparent); outline: none; }
 
 /* Loop: the arrows go half way round with every press, the 1 drops into them, and the list switch slides out from behind the key. */

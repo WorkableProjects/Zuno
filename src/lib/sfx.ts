@@ -37,6 +37,7 @@ export type Sfx =
   | "rest"
   | "arrive"
   | "boot"
+  | "needle"
   | "airhorn"
   | "drumroll"
   | "sadTrombone"
@@ -417,6 +418,12 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     felt(c, 0, 0.24);
     touch(c, A5, 0, 0.06, 0.2);
     touch(c, E5, 0.045, 0.14, 0.22);
+  },
+  /** A needle finds its groove: a soft tick, then a little dust. */
+  needle: (c) => {
+    wood(c, 420, 0, 0.04, 0.16);
+    [0.05, 0.09, 0.16, 0.21, 0.31, 0.42].forEach((at, i) => nz(c, at, 0.006, 5200 - i * 300, 3000, 0.05 - i * 0.005, 1.4, "bandpass", 0.001));
+    nz(c, 0.02, 0.4, 2600, 1800, 0.012, 0.5, "bandpass", 0.05);
   },
   /** The control center rises over whatever is running: a low swell and an open chord, far away. */
   wake: (c) => {

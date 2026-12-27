@@ -105,6 +105,7 @@ let menuWanted = readMenuWanted();
 /** The songs still to come, next one last, and the one that is on. */
 let menuQueue: string[] = [];
 let menuSong = "";
+let songWay = 1;
 /** What played before, newest last, for going back. */
 let menuPast: string[] = [];
 /** Songs that would not load, in a row: after a whole round of them the menu gives up and stays silent. */
@@ -278,6 +279,7 @@ export function nextMenuSong() {
 function advance(fadeMs: number) {
   const a = menuAudio;
   if (!a) return;
+  songWay = 1;
   a.pause();
   remember();
   cueSong(a);
@@ -317,6 +319,7 @@ export function playSong(file: string) {
   const a = menuPlayer();
   if (!a) return;
   if (file !== menuSong) {
+    songWay = RADIO.findIndex((x) => x.file === file) < RADIO.findIndex((x) => x.file === menuSong) ? -1 : 1;
     a.pause();
     remember();
     tune(a, file);
@@ -348,6 +351,7 @@ export function previousSong() {
     a.currentTime = 0;
     return;
   }
+  songWay = -1;
   menuPast = menuPast.slice(0, -1);
   a.pause();
   tune(a, before);
@@ -378,6 +382,8 @@ export function isOlderAgreed(): boolean {
     return false;
   }
 }
+/** Which way the last change of song went: 1 on, -1 back. The record comes in from that side. */
+export const radioWay = () => songWay;
 /** Which songs the loop goes through. Choosing 13+ is the yes; PG moves on from a 13+ song at once. */
 export function setRadioList(list: LoopList) {
   if (list === "older") {

@@ -22,7 +22,8 @@ import { useEscape } from "../navigation/spatialNav";
 import { PlayButton } from "../ui/PlayButton";
 import { CountUp, Letters, pulse, setSceneDir, useGhost, usePointerDepth } from "./motion";
 import { guestAvatar, localName } from "./people";
-import { Bars, RadioKeys, useRadio } from "./RadioPlayer";
+import { RadioKeys, useRadio } from "./RadioPlayer";
+import { Record } from "./Record";
 import { TrophyIcon } from "./TrophyIcon";
 import { TrophyList } from "./TrophyList";
 import "./homeMotion.css";
@@ -365,9 +366,10 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
           </button>
         )}
         <div className="cx-card cx-radio">
+          <Record />
           <button type="button" className="cx-radio-open" data-note="4" aria-haspopup="dialog" aria-label={song ? `Zuno Radio. ${playing ? "Now playing" : "Paused"}: ${song.title} by ${song.artist}` : "Zuno Radio"} onClick={() => openSystemMenu("radio")}>
           <span className="cx-card-head">Zuno Radio</span>
-          <span className="cx-disc" data-live={playing || undefined} aria-hidden="true"><i /><Bars live={playing} /></span>
+          <span className="cx-disc" aria-hidden="true" />
           <span className="cx-last-text is-song" key={song?.file}><strong>{song?.title ?? "Pick a song"}</strong><small>{song?.artist ?? "Music for the menus and your games"}</small></span>
           </button>
           <RadioKeys />

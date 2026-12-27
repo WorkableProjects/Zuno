@@ -21,7 +21,8 @@ import { Clock } from "./ConsoleShell";
 import { TrophyCounts, useProgress } from "./HomeScreen";
 import { Leaving, usePullDown } from "./motion";
 import { guestAvatar, localName } from "./people";
-import { Bars, RadioKeys, RadioPlayer, useRadio } from "./RadioPlayer";
+import { RadioKeys, RadioPlayer, useRadio } from "./RadioPlayer";
+import { Record } from "./Record";
 import "./controlCenter.css";
 
 interface Props {
@@ -246,8 +247,8 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
               </button>
             )}
             <div className="cc-card cc-now">
+              <Record />
               <button type="button" className="cc-now-open" data-note="2" onClick={() => setSystemPanel("radio")}>
-                <Bars live={playing} />
                 <small>{playing ? "Zuno Radio" : "Zuno Radio is paused"}</small>
                 <strong>{song?.title ?? "Pick a song"}</strong>
                 {song && <small>{song.artist}</small>}

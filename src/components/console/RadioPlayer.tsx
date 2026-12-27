@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { isOlderAgreed, isRadioPlaying, nextLoop, nextMenuSong, playSong, previousSong, RADIO, radioClock, radioList, radioLoop, radioSong, seekRadio, setRadioList, setRadioLoop, subscribeMuted, toggleRadio, type LoopMode, type Song } from "../../lib/audio";
 import { playSfx } from "../../lib/sfx";
+import { Record } from "./Record";
 import "./radio.css";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -11,8 +12,6 @@ export function useRadio() {
   const playing = useSyncExternalStore(subscribeMuted, isRadioPlaying, isRadioPlaying);
   return { file, playing, song: RADIO.find((s) => s.file === file) };
 }
-
-export const Bars = ({ live }: { live: boolean }) => <span className={`zr-bars${live ? " is-live" : ""}`} aria-hidden="true"><i /><i /><i /></span>;
 
 const LOOP_SAYS: Record<LoopMode, string> = { off: "Loop: off", all: "Loop: all songs", song: "Loop: song" };
 const LOOP_SHORT: Record<LoopMode, string> = { off: "Off", all: "Loop", song: "Song" };
@@ -144,6 +143,7 @@ export function RadioPlayer() {
   return (
     <div className="zr">
       <section className="zr-now" aria-label="Now playing">
+        <div className="zr-deck"><Record /></div>
         <p key={file} className="is-song"><strong>{song?.title ?? "Nothing on yet"}</strong><small>{song?.artist ?? "Pick a song or press play."}</small></p>
         <div className="zr-seek">
           <input type="range" min={0} max={Math.max(1, Math.round(time.secs))} step={1} value={Math.round(time.at)} disabled={!song} aria-label="Place in the song" aria-valuetext={`${clock(time.at)} of ${clock(time.secs)}`} data-sfx="none" onChange={(e) => { seekRadio(Number(e.target.value)); setTime(radioClock()); }} />

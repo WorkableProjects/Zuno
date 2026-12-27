@@ -22,7 +22,7 @@ button.cc-card { cursor: pointer; }
 .cc-board { background: linear-gradient(160deg, color-mix(in oklab, #a893ff 78%, #10141c), color-mix(in oklab, #a893ff 30%, #10141c)); } .cc-board small { color: #e4defc; }
 .cc-card > .cx-trophies { width: 100%; margin-bottom: auto; padding-top: 12px; } .cc-card > .avatar, .cc-card > .deco { margin-bottom: auto; }
 .cc-now { padding: 0; align-items: stretch; background: linear-gradient(160deg, color-mix(in oklab, #ff8a66 60%, #10141c), color-mix(in oklab, #ff8a66 20%, #10141c)); }
-.cc-now-open { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; padding: 24px 24px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; outline: none; } .cc-now-open small { color: #ffe3d8; } .cc-now-open .zr-bars { width: 44px; height: 44px; gap: 7px; margin-bottom: auto; }
+.cc-now-open { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; padding: 24px 24px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; outline: none; } .cc-now-open small { color: #ffe3d8; }
 .cc-now .zr-mini { padding: 0 12px 12px; }
 .cc-now:has(.zr-mini :focus-visible) { box-shadow: none; }
 
