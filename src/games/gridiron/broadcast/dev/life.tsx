@@ -42,10 +42,11 @@ export async function life(root: Root, q: URLSearchParams, c: Career) {
     const [n, set] = useState(0);
     const [ended, end] = useState(false);
     const [introOn, setIntro] = useState(true);
+    const [show, present] = useState<never>(null as never);
     const [scene, cue] = useState<SceneCue | null>(null);
     const it = list[n];
     const spot = useMemo(() => (ended ? list[n + 1] : list[n]).spot, [n, ended]);
-    Object.assign(window, { __next: () => { set((v) => v + 1); end(false); cue(null); }, __scene: (s: SceneCue | null) => cue(s), __ended: ended, __intro: (v: boolean) => setIntro(v), __n: n });
+    Object.assign(window, { __next: () => { set((v) => v + 1); end(false); cue(null); }, __scene: (s: SceneCue | null) => cue(s), __ended: ended, __show: (s: never) => present(s), __intro: (v: boolean) => setIntro(v), __n: n });
     const after = list[n + 1];
     const unit = useMemo<UnitCue | null>(() => {
       if (!ended || !after || (!it.s.rec!.spec.special && after.off === it.off)) return null;
@@ -53,7 +54,7 @@ export async function life(root: Root, q: URLSearchParams, c: Career) {
       return { key: `${n}`, ...(q.has("huddled") ? { huddled: true } : {}), offense: after.off, men: men.map((p) => ({ ...bodyOfMan(p) })) };
     }, [ended, n]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
-      <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ coaches: [headLook(c, home), headLook(c, away)], home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended && !q.has("free"), covered: 100, minutes: 20, alive: true, scene, unit, intro: unit && introOn ? 6800 : undefined, hurry: q.has("hurry") }}
+      <div className="gr-app"><div className="gr-gameday gd"><div className="gd-main"><div className="gd-stage"><PlayField film={it.s.film} filmed look={{ coaches: [headLook(c, home), headLook(c, away)], home, away, weather, time: (q.get("time") as never) ?? "day", camera: (q.get("cam") as never) ?? "behind", preset: "standard", quality: (q.get("quality") as never) ?? "medium", situation: spot, offense: (ended ? list[n + 1] : it).off, marks: [], routes: true, stars: true, waiting: ended && !q.has("free"), covered: 100, minutes: 20, alive: true, show, scene, unit, intro: unit && introOn ? 6800 : undefined, hurry: q.has("hurry") }}
         onLost={() => console.error("lost")} script={it.s.script} teams={{ left: home, right: away }} offColors={home.colors} defColors={away.colors} losX={50} firstX={60} speed={1} paused={false} mode="broadcast" overlays={{ routes: true, coverage: false, blocks: false, names: false }} onEnd={() => end(true)} label="" /></div></div></div></div>
     );
   }

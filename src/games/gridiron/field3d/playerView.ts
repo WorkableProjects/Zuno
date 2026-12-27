@@ -197,8 +197,8 @@ function braidsOf(hair: string): THREE.Mesh {
   if (!g) {
     const bits: THREE.BufferGeometry[] = [], k = new THREE.Color(hair);
     for (let i = -4; i <= 4; i++) {
-      const x = i * 0.021, long = 0.15 + (Math.abs(i * 7) % 4) * 0.012;
-      const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.012, 0.012), new THREE.Vector3(x * 1.05, -0.03, -0.014), new THREE.Vector3(x * 1.12, -long * 0.55, -0.028), new THREE.Vector3(x * 1.2, -long, -0.022)]), 7, 0.0115, 5).toNonIndexed();
+      const x = i * 0.021, long = 0.2 + (Math.abs(i * 7) % 4) * 0.016;
+      const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.012, 0.012), new THREE.Vector3(x * 1.05, -0.03, -0.014), new THREE.Vector3(x * 1.12, -long * 0.55, -0.052), new THREE.Vector3(x * 1.2, -long, -0.07)]), 7, 0.0115, 5).toNonIndexed();
       t.deleteAttribute("uv");
       const at = t.getAttribute("position"), ink: number[] = [];
       // Twisted, so light and dark take turns down the length of it.
