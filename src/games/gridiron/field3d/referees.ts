@@ -155,6 +155,48 @@ function replayPicture(): THREE.CanvasTexture {
   return t;
 }
 /** The replay screen on the sideline: a stand with a hood, and a screen that throws its light in his face. */
+/** The chains, off the sideline: two sticks, ten yards of chain between them, and the ball on its spot. `set` puts them where they are needed. */
+export class Chains {
+  readonly group = new THREE.Group();
+  private sticks: THREE.Group[] = [];
+  private chain: THREE.InstancedMesh;
+  private ball: THREE.Mesh;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  constructor() {
+    const orange = new THREE.MeshStandardMaterial({ color: "#E8641E", roughness: 0.6 }), white = new THREE.MeshStandardMaterial({ color: "#EDEFEA", roughness: 0.6 }), steel = new THREE.MeshStandardMaterial({ color: "#B9BEC2", roughness: 0.32, metalness: 0.7 });
+    for (let i = 0; i < 2; i++) {
+      const s = new THREE.Group();
+      for (let k = 0; k < 8; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 8), k % 2 ? white : orange); b.position.y = 0.13 + k * 0.26; b.castShadow = true; s.add(b); }
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 18).rotateX(Math.PI / 2), orange); top.position.y = 2.2; s.add(top);
+      this.sticks.push(s);
+      this.group.add(s);
+    }
+    this.chain = new THREE.InstancedMesh(new THREE.TorusGeometry(0.026, 0.006, 5, 10).scale(1.5, 1, 1), steel, LINKS);
+    this.chain.frustumCulled = false;
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.142, 20, 14).scale(1, 0.6, 0.6), new THREE.MeshStandardMaterial({ color: "#6E3B1F", roughness: 0.62 }));
+    this.ball.castShadow = true;
+    const lace = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.006, 0.012), white); lace.position.y = 0.086; this.ball.add(lace);
+    this.group.add(this.chain, this.ball);
+    this.group.visible = false;
+  }
+  /** The ball does not move while they come. */
+  rest(nose: number, z: number, dir: 1 | -1) { this.ball.position.set(nose - dir * 0.142, 0.086, z); }
+  /** `nose` is where the front of the ball is, `stick` where the front stick stands, both along the field. `tight` pulls the chain straight; before that it hangs between them. */
+  set(nose: number, stick: number, z: number, dir: 1 | -1, tight: number) {
+    const back = stick - dir * 9.144;
+    this.ball.position.set(nose - dir * 0.142, 0.086, z);
+    this.sticks[0].position.set(stick, 0, z - 0.12);
+    this.sticks[1].position.set(back + dir * (1 - tight) * 0.7, 0, z - 0.12);
+    for (let i = 0; i < LINKS; i++) {
+      const u = i / (LINKS - 1), x = stick + (this.sticks[1].position.x - stick) * u, y = 0.34 - Math.sin(u * Math.PI) * 0.3 * (1 - tight * 0.72);
+      this.q.setFromAxisAngle(AXIS, i % 2 ? 0 : Math.PI / 2);
+      this.chain.setMatrixAt(i, this.m.compose(HERE.set(x, Math.max(0.03, y), z - 0.12), this.q, ONE));
+    }
+    this.chain.instanceMatrix.needsUpdate = true;
+  }
+}
+const LINKS = 130, AXIS = new THREE.Vector3(1, 0, 0), HERE = new THREE.Vector3(), ONE = new THREE.Vector3(1.15, 1.15, 1.15);
 export function buildMonitor(): THREE.Group {
   const g = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: "#15181C", roughness: 0.6 }), glow = new THREE.MeshBasicMaterial({ map: replayPicture(), toneMapped: false });
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = dark) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };

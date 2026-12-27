@@ -61,7 +61,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { CUT } from "../field3d/touchdown";
 import { headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
-import { coachBit, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { coachBit, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -757,7 +757,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film, track: trackOf, aroundLevel: settings.around, league: leagueScores(gameTime(to.quarter, to.clock, !!game.round)) });
     memory.current = out.memory;
     // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
-    const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) : null;
+    const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) ?? measureOf(r, v, to, r.n + 1, (hashSeed(g.seed, "chains", r.n) % 1000) / 1000) : null;
     const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2));
     // Somebody has had enough. Never on top of an injury.
     const calm = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim && !fresh.length && to.phase !== "final" && !to.periodOver;

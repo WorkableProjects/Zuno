@@ -205,6 +205,8 @@ export interface GameState {
   /** Watched games: takeovers in progress and the hits each player has taken. */
   heat?: Heat;
   log: string[];
+  /** Calls looked at again, and how many of them were changed. */
+  reviewed?: [number, number];
   rules: GameRules;
 }
 
@@ -964,6 +966,7 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
       const rec = applyScrimmage(g, ctx, out, `${say(out)} (changed by the replay booth)`, stops, seconds, snap, off);
       rec.spec.filmed = filmed;
       rec.booth = { from, to, words: check.words };
+      g.reviewed = [(g.reviewed?.[0] ?? 0) + 1, (g.reviewed?.[1] ?? 0) + 1];
       return rec;
     }
     // The side hurt by the call may throw the flag.
@@ -1048,6 +1051,7 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
   const overturn = rv.ruling ? rv.ruling.overturn : rand(g) < rv.close.overturn;
   if (!overturn) {
     g.timeouts[rv.team] = Math.max(0, g.timeouts[rv.team] - 1);
+    g.reviewed = [(g.reviewed?.[0] ?? 0) + 1, g.reviewed?.[1] ?? 0];
     g.log.push(`Challenge by ${teamOf(g, rv.team).name}: the call stands. Timeout charged.`);
     const last = g.plays[g.plays.length - 1];
     if (last) last.text += ` — Challenged: ${rv.ruling ? rv.ruling.words : "the ruling stands."}`;
@@ -1060,6 +1064,7 @@ function resolveReview(g: GameState, challenge: boolean): PlayRecord | null {
   Object.assign(g, rest);
   g.rs = keepRs;
   g.plays.length = playsLen;
+  g.reviewed = [(g.reviewed?.[0] ?? 0) + 1, (g.reviewed?.[1] ?? 0) + 1];
   g.log.push(`Challenge by ${teamOf(g, rv.team).name}: the call is reversed.`);
   const before = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
   const rec = applyScrimmage(g, rv.ctx, rv.alt, rv.altText, rv.alt.kind === "incomplete", 5, before, rv.ctx.off!);
@@ -2229,6 +2234,7 @@ export function finishGame(g: GameState): GameResult {
     highlights: g.plays.filter((p) => p.big).slice(-14).map((p) => p.spec),
     injuries: g.injuries,
     weather: g.weather,
+    ...(g.reviewed ? { reviews: g.reviewed } : {}),
     mvp,
     log: g.plays.filter((p) => p.scoring).map((p) => `${quarterText(p.quarter)} ${clockText(p.clock)} — ${p.text}`),
   };

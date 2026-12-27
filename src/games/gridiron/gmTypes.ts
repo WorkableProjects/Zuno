@@ -260,6 +260,8 @@ export interface GameResult {
   highlights: PlaySpec[];
   injuries: Array<{ playerId: number; name: string; weeks: number }>;
   weather: Weather;
+  /** Calls looked at again, and how many were changed. */
+  reviews?: [number, number];
   mvp: number | null;
   log: string[];
 }

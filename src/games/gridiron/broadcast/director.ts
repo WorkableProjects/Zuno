@@ -430,6 +430,20 @@ export function momentOf(r: PlayRecord, v: View, hurt: Array<{ playerId: number;
   return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side: side(flag.on === "off"), title: "Referee", who: v.teams[side(flag.on === "off")].name, words, say: words }, Math.round(sceneLength(scene) * 1000)) };
 }
 
+/**
+ * So close that they bring the chains out: he needed exactly what he got, or came up a yard short on third or fourth down. The ruling
+ * is the one that already counts; this only shows how near it was.
+ */
+export function measureOf(r: PlayRecord, v: View, to: Seen, key: number, roll: number): NewItem<OnAir> | null {
+  const o = r.spec.outcome;
+  if (r.down < 3 || r.dist < 2 || r.spec.special || !["run", "complete", "scramble"].includes(o.kind) || o.penalty || o.declined || o.touchdown || to.phase !== "play" || (to.quarter % 2 === 0 && to.clock < 40)) return null;
+  const made = o.yards === r.dist, short = o.yards === r.dist - 1;
+  if ((!made && !short) || roll > 0.4) return null;
+  const words = made ? "First down, by the nose of the ball." : r.down === 4 ? "Short, by less than a yard. The ball goes over." : "Short, by less than a yard. Fourth down.";
+  const scene: SceneCue = { key, kind: "measure", made, dir: r.spec.dir };
+  return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side: r.poss, title: "Measurement", who: v.teams[r.poss].name, words, say: `They are bringing the chains out. ${words}` }, Math.round(sceneLength(scene) * 1000)) };
+}
+
 /** The referee goes to the screen, comes back out and tells everybody what it is now. `after` is the play as it counts. */
 export function reviewOf(words: string, changed: boolean, after: PlayRecord, v: View, side: 0 | 1, key: number): NewItem<OnAir> {
   const o = after.spec.outcome, signal: Act = o.touchdown || o.defTouchdown ? "score" : o.kind === "incomplete" ? "wave" : armToward(after.spec.dir);

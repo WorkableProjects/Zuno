@@ -11,7 +11,9 @@ export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
   /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind; a coach meets the men who have just scored. */
-  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review" | "bit";
+  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review" | "bit" | "measure";
+  /** Measured: the ball reaches the stick, or it does not. */
+  made?: boolean;
   /** One of the short scenes with a head coach. */
   bit?: Bit;
   /** Score: what the scorers do, and then what the others do. `foe` is their coach's color. */
@@ -40,6 +42,8 @@ export interface SceneCue {
 const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade" | "greet", number> = { walk: 8.2, cart: 11, ambulance: 13.4, flag: 6, scuffle: 7.4, tirade: 6.4, greet: 5.4 };
 /** A review: he is at the screen, he runs back out, and he tells everybody. Seconds. */
 export const REVIEW = { over: 2.2, look: 4.4, back: 5.6 } as const;
+/** The chains come out: they are there, the front stick is planted and the chain pulled tight, everybody looks, and he says it. Seconds. */
+export const MEASURE = { there: 2, tight: 3.1, look: 4.5, long: 7.6 } as const;
 /** A greeting: seconds from one helmet to the next, and how many he gets to. */
 export const GREET = { beat: 0.85, men: 5 } as const;
 /** Seconds: words first, then hands, then everybody else arrives, then they are pulled apart. */
@@ -49,7 +53,7 @@ export const PILE = { down: 1.9, jump: 2.1, refs: 3.6, dig: 4.9, each: 0.55, men
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile" | "bit">) => (c.kind === "score" ? WHOLE : c.kind === "bit" ? BIT[c.bit!].long : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile" | "bit">) => (c.kind === "measure" ? MEASURE.long : c.kind === "score" ? WHOLE : c.kind === "bit" ? BIT[c.bit!].long : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -58,6 +62,7 @@ export const RIDE = { cart: { come: 1.6, stop: 4.4, on: 6.6, off: 7.8 }, ambulan
 
 /** What the referee is doing. */
 export function refereeAct(c: SceneCue, t: number): Act {
+  if (c.kind === "measure") return t < MEASURE.tight ? "hips" : t < MEASURE.look ? "spot" : c.made ? armToward(c.dir ?? 1) : "hold";
   if (c.kind === "review") {
     if (t < REVIEW.look) return "monitor";
     if (t < REVIEW.back) return "hips";
@@ -81,6 +86,13 @@ export const armToward = (way: number): Act => (way > 0 ? "first" : "point");
 export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, aspect: number, back: 1 | -1 = 1): Shot {
   const open = aspect < 0.8 ? 1.4 : 1;
   const V = (x: number, y: number, z: number): V3 => [x, y, z];
+  if (c.kind === "measure") {
+    // Wide while they run out; then down in the grass beside the ball, where a chain link is as big as a hand; then up to his face.
+    if (t < MEASURE.there) { const u = smooth(clamp(t / MEASURE.there, 0, 1)); return { eye: V(at.x + mix(2.6, 1.6, u), mix(3, 2.2, u), at.z + mix(9, 7.2, u) * open), target: V(at.x - (c.dir ?? 1) * 2.6, 0.7, at.z), fov: 40 }; }
+    if (t < MEASURE.look) { const u = smooth(clamp((t - MEASURE.there) / 2.4, 0, 1)); return { eye: V(at.x + mix(0.5, 0.22, u), mix(0.52, 0.36, u), at.z + mix(1.9, 1.35, u) * open), target: V(at.x, 0.17, at.z), fov: 34 }; }
+    const u = smooth(clamp((t - MEASURE.look) / 2.4, 0, 1));
+    return { eye: V(at.x + mix(1.1, 0.8, u), 1.45, at.z + mix(3.7, 3.2, u) * open), target: V(at.x, 1.28, at.z - 0.9), fov: 38 };
+  }
   if (c.kind === "review" && t < REVIEW.back) {
     // His face in the light of the screen, from beside the hood; then over his shoulder, to see what he sees; then he turns round.
     const over = t >= REVIEW.over && t < REVIEW.look, u = smooth(clamp((t - (over ? REVIEW.over : 0)) / 2.4, 0, 1));

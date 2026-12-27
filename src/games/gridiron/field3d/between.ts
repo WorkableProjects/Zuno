@@ -14,8 +14,8 @@ import { BATH, BIT, bitGoal } from "./coachBits";
 import { benchAt, Body, huddleAt, waitAt, type Act, type Crew, type Spot } from "./life";
 import { FIELD, type StadiumTeam } from "./look";
 import { PlayerView, type TeamLook } from "./playerView";
-import { buildMonitor, FEW, Flag, followTo, LETTER, lookOf, postAt, POSTS, seenBy, signalsAt, type Post } from "./referees";
-import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
+import { buildMonitor, Chains, FEW, Flag, followTo, LETTER, lookOf, postAt, POSTS, seenBy, signalsAt, type Post } from "./referees";
+import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, MEASURE, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
 import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
 import { carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
@@ -96,6 +96,9 @@ export class Between {
       skin: ["#c98f63", "#8a5836", "#e3b48c", "#5d3822"][i % 4], hair: as?.hair ?? ["#2A1D14", "#15110E", "#5A4632", "#15110E"][i % 4], civil: cap ? "cap" : "hair", key: `${key}${i}`,
       ...(as ? { skin: as.skin, badge: { letter: LETTER[crew as Post], num: as.num } } : {}),
     };
+    // Dressed for it like everybody else: long sleeves and gloves in the cold, sleeves in the rain.
+    const sky = this.stage.conditions, cold = sky.sky === "snow" || (sky.cold ?? 0) > 0.3;
+    if (as && (cold || sky.sky === "rain")) { Object.assign(wear.gear, { sleeves: "both", sleeveColor: "black", ...(cold ? { gloves: "both", gloveColor: "black" } : {}) }); wear.key += cold ? "c" : "r"; }
     const view = new PlayerView(this.model, { team: 0, num: 0, heightIn, weightLb }, look, key, wear, crew === "ref");
     this.group.add(view.group);
     return { body: new Body(`${key}${i}`, 0, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }), crew), view };
@@ -364,6 +367,21 @@ export class Between {
       this.crew[1].body.put(this.at.x - 1.5, this.at.z + 0.7, -Math.PI / 2 + 0.5, "hips");
       return;
     }
+    if (cue.kind === "measure") {
+      const s = this.spot ?? { x: FIELD.midX, z: FIELD.midZ, dir: 1 as const };
+      this.at = { x: s.x, z: s.z };
+      if (!this.chains) this.group.add((this.chains = new Chains()).group);
+      this.chains.group.visible = true;
+      // Two of the crew bring the sticks in from the side; the referee waits over the ball.
+      const o = this.officials();
+      o[0].body.put(s.x + 0.1, s.z - 0.95, Math.PI / 2, "hips");
+      this.crew[1]?.body.put(s.x + s.dir * 0.2, 0.6, Math.PI / 2, "stand");
+      this.crew[2]?.body.put(s.x - s.dir * 9.1, 0.6, Math.PI / 2, "stand");
+      this.crew[1]?.body.go({ x: s.x + s.dir * 0.45, z: s.z - 0.5, yaw: Math.PI / 2, act: "spot", pace: 6.5, watch: false }, 0);
+      this.crew[2]?.body.go({ x: s.x - s.dir * 9.5, z: s.z - 0.5, yaw: Math.PI / 2, act: "hips", pace: 6.5, watch: false }, 0);
+      for (const { body } of [...this.men.values()]) if (Math.abs(body.x - s.x) < 3.4 && Math.abs(body.z - s.z) < 5) body.go({ x: s.x + (body.x < s.x ? -1 : 1) * (4 + body.seed * 2), z: s.z - 2 - body.seed * 3, act: "hips", pace: 3 }, 0);
+      return;
+    }
     if (cue.kind === "flag") return this.announce();
     if (cue.kind === "scuffle") return this.scuffle(cue);
     if (cue.kind === "tirade") return this.tirade(cue);
@@ -585,6 +603,7 @@ export class Between {
     if (!this.scene) return;
     if (this.crew[0]) this.crew[0].view.speaking = false;
     if (this.screen) this.screen.visible = false;
+    if (this.chains) this.chains.group.visible = false;
     if (this.tub) this.tub.can.visible = this.tub.ice.visible = false;
     this.trio = [];
     if (this.scene.kind === "flag") for (const f of this.flags) f.pick();
@@ -656,11 +675,19 @@ export class Between {
     void dt;
   }
   private lifted = { x: 0, z: 0 };
+  private chains: Chains | null = null;
 
   private direct(dt: number) {
     const { scene } = this;
     if (!scene) return;
     this.st += dt;
+    if (scene.kind === "measure") {
+      const dir = scene.dir ?? 1, u = Math.min(1, this.st / MEASURE.there), in1 = u * u * (3 - 2 * u), side = -1.4 + (this.at.z + 1.4) * in1, tight = clamp((this.st - MEASURE.there) / (MEASURE.tight - MEASURE.there), 0, 1), past1 = this.at.x + dir * 0.142;
+      this.chains!.set(past1, past1 + dir * (scene.made ? -0.07 : 0.16), side, dir, tight);
+      this.chains!.rest(past1, this.at.z, dir);
+      this.crew[0].body.goal.act = refereeAct(scene, this.st);
+      return;
+    }
     if (scene.kind === "flag" || scene.kind === "review") {
       const from = (scene.kind === "review" ? REVIEW.back : 0) + REFEREE_SPEAKS;
       if (scene.kind === "review") {
@@ -754,6 +781,7 @@ export class Between {
     const all = [...this.men.values()].map((m) => m.body);
     const crew = this.officials();
     if (!arriving) for (const { body } of crew) {
+      if (this.scene?.kind === "measure" && ["ref", "umpire", "down"].includes(body.crew!)) continue;
       if (((this.scene?.kind === "flag" || this.scene?.kind === "review") && ["ref", "umpire", "down"].includes(body.crew!)) || (this.scene?.kind === "scuffle") || (this.cast?.ref === body) || (this.scene?.kind === "tirade" && body === this.judge)) continue;
       const s = this.spot ?? spot;
       if (!s) continue;

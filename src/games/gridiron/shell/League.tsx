@@ -249,12 +249,13 @@ export function Records() {
 }
 
 /** What one crew has called this season, from the games that have been played. */
-export function crewBook(c: Career): Array<{ crew: OfficialCrew; n: number; games: number; flags: number; yards: number; mine: number }> {
-  const book = ALL_CREWS.map((crew, n) => ({ crew, n, games: 0, flags: 0, yards: 0, mine: 0 }));
+export function crewBook(c: Career): Array<{ crew: OfficialCrew; n: number; games: number; flags: number; yards: number; mine: number; looked: number; changed: number }> {
+  const book = ALL_CREWS.map((crew, n) => ({ crew, n, games: 0, flags: 0, yards: 0, mine: 0, looked: 0, changed: 0 }));
   for (const g of c.schedule) {
     if (!g.result?.team) continue;
     const b = book[crewNo(gameSeed(c, g))];
     b.games++;
+    if (g.result.reviews) { b.looked += g.result.reviews[0]; b.changed += g.result.reviews[1]; }
     for (const t of g.result.team) { b.flags += t.penalties; b.yards += t.penYds; }
     if (g.home === c.userTeam || g.away === c.userTeam) b.mine += g.result.team[g.home === c.userTeam ? 0 : 1].penalties;
   }
@@ -272,7 +273,7 @@ export function Crews() {
       <div className="gx-crews">{list.map((b) => (
         <Slab key={b.n} title={b.crew.referee} aside={b.n === yours ? <span className="gx-crew-next">Your next game</span> : undefined}>
           <p>{b.crew.about}</p>
-          <dl className="gx-crew-nums"><div><dt>Games</dt><dd>{b.games}</dd></div><div><dt>Flags a game</dt><dd>{per(b.flags, b.games)}</dd></div><div><dt>Yards a game</dt><dd>{per(b.yards, b.games)}</dd></div><div><dt>On your team</dt><dd>{b.mine}</dd></div></dl>
+          <dl className="gx-crew-nums"><div><dt>Games</dt><dd>{b.games}</dd></div><div><dt>Flags a game</dt><dd>{per(b.flags, b.games)}</dd></div><div><dt>Yards a game</dt><dd>{per(b.yards, b.games)}</dd></div><div><dt>Overturned</dt><dd>{b.looked ? `${b.changed} of ${b.looked}` : "None yet"}</dd></div><div><dt>On your team</dt><dd>{b.mine}</dd></div></dl>
           <ul className="gx-crew-lean">{HABIT.map(([k, label]) => { const v = b.crew.lean[k], word = v > 1.02 ? "Calls it more" : v < 0.98 ? "Lets it go" : "Average"; return <li key={k}><span>{label}</span><i aria-hidden="true"><u style={{ transform: `scaleX(${Math.min(1, Math.max(0.06, (v - 0.8) / 0.4))})` }} /></i><b>{word}</b></li>; })}</ul>
         </Slab>
       ))}</div>
