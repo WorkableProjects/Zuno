@@ -53,6 +53,11 @@ export class Between {
   /** The two head coaches, when the game knows what they look like. */
   bosses: Bosses | null = null;
   hire(looks: readonly [CoachLook, CoachLook], teams: readonly [StadiumTeam, StadiumTeam]) { return (this.bosses = new Bosses(this.model, this.group, looks, teams)); }
+  /** Where the officials and the head coaches are, one after another; null past the last. */
+  other(i: number): { x: number; z: number } | null {
+    const b = i < this.crew.length ? this.crew[i].body : this.bosses?.men[i - this.crew.length]?.body;
+    return b && b.x !== 0 && this.group.visible ? { x: b.x, z: b.z } : null;
+  }
   /** Which seven they are: the same crew works the whole game. */
   crewSeed = 0;
   private medics: Array<{ body: Body; view: PlayerView }> = [];

@@ -35,14 +35,14 @@ const KEYS: AttrKey[] = ["spd", "str", "agi", "awr", "cat", "rte", "thp", "tas",
 
 /** Wind, rain and snow for this game, in the same numbers the picture uses. Wind points where the air goes, in field coordinates. */
 export function airOf(sky: Sky, seed: number, week: number, minutes = 0): Conditions {
-  const c = conditions(sky, seed, week);
+  const c = conditions(sky, seed, week, minutes);
   if (!c.wind) return { wind: [0, 0, 0], wet: 0, snow: 0 };
   const speed = c.wind.mph * 0.447;
   // Eight points of the compass are plenty, and need no trigonometry.
   const d = Math.floor(((c.wind.deg % 360) / 360) * 8);
   const h = Math.SQRT1_2;
   const [x, z] = [[1, 0], [h, h], [0, 1], [-h, h], [-1, 0], [-h, -h], [0, -1], [h, -h]][d];
-  const base = dayOf(sky, seed, week), day = dayAt(base, seed, week, minutes), grass = base.fall ? buildUp(base, minutes) : { wet: day.wet, snow: 0 };
+  const base = dayOf(sky, seed, week), day = dayAt(base, seed, week, minutes), grass = base.fall ? buildUp(base, seed, week, minutes) : { wet: day.wet, snow: 0 };
   return { wind: [x * speed, 0, z * speed], ...grass, ...(day.fog > 0.4 ? { murk: day.fog } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
 }
 

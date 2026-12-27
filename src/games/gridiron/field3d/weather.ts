@@ -22,6 +22,8 @@ export interface Weather extends Conditions {
   cold?: number;
   heat?: number;
   thunder?: boolean;
+  /** How much of the ground is in the air, 0 to 1. Only where it is dry enough. */
+  dust?: number;
 }
 
 /** A believable set of numbers for each kind of day. The seed varies strength and wind direction. */
@@ -43,9 +45,9 @@ export function weatherFor(sky: Sky, seed = 1, dome = false): Weather {
 }
 
 /** The picture for a real game day: the kind of day it is, and the numbers the physics uses. */
-export function weatherOn(day: Day, air: Conditions): Weather {
+export function weatherOn(day: Day, air: Conditions, dusty = false): Weather {
   const sky: Sky = day.fall > 0.03 && (day.kind === "sunny" || day.kind === "cloudy") ? "rain" : ({ sunny: "clear", heat: "clear", cold: "clear", dome: "clear", cloudy: "cloudy", fog: "fog", breezy: "wind", gale: "wind", drizzle: "rain", rain: "rain", downpour: "rain", storm: "rain", flurries: "snow", snow: "snow", blizzard: "snow" } as const)[day.kind];
-  return { ...air, sky, fall: day.fall, fog: day.fog, cloud: day.cloud, gust: day.gust, cold: day.cold, heat: day.heat, thunder: day.thunder };
+  return { ...air, sky, fall: day.fall, fog: day.fog, cloud: day.cloud, gust: day.gust, cold: day.cold, heat: day.heat, thunder: day.thunder, ...(dusty && sky === "wind" ? { dust: clamp(day.gust * 1.1, 0.12, 1) } : {}) };
 }
 
 /** Snow that falls also settles: about four minutes from bare to white at full strength. */
@@ -55,29 +57,42 @@ export function settle(w: Weather, seconds: number): Weather {
   return w;
 }
 
-const MAX = { low: 1400, medium: 3200, high: 6000 } as const;
+const MAX = { low: 2600, medium: 5200, high: 9000 } as const;
 const VERT = /* glsl */ `
 attribute vec3 at;
 attribute vec2 kind;
-uniform vec3 uMove, uSize, uFallDir;
+uniform vec3 uMove, uSize, uFallDir, uMid;
 uniform float uTime, uShare, uSnow, uPixel;
 varying vec2 vQ;
 varying float vA;
 void main() {
   // One box of drops travels with the camera. Drops leaving one side come back on the other.
-  vec3 drop = at * uSize + uMove * (.85 + .3 * kind.x);
-  if (uSnow > .5) drop.xz += vec2(sin(uTime * 1.3 + kind.y * 40.), cos(uTime * 1.1 + kind.x * 40.)) * .35;
-  vec3 low = cameraPosition - uSize * .5;
-  low.y = max(cameraPosition.y - uSize.y * .6, 0.);
-  drop = mod(drop - low, uSize) + low;
+  vec3 drop = at * uSize + uMove * (.85 + .3 * kind.x), low = cameraPosition - uSize * .5;
+  float lain = 0.;
+  if (uSnow > .5) {
+    // Snow is where the play is, not only in front of the lens. Every flake comes all the way down, lies on the field for a
+    // moment and is gone, and another one starts at the top.
+    low = uMid - uSize * .5;
+    drop.xz = mod(drop.xz - low.xz, uSize.xz) + low.xz;
+    drop.y = mod(at.y * (uSize.y + 3.) + uMove.y * (.7 + .6 * kind.y), uSize.y + 3.) - 3.;
+    lain = max(0., -drop.y);
+    drop.y = max(drop.y, .03);
+    // It sways on its way down, and what lies there does not move any more.
+    float sway = uTime - lain / 1.7;
+    drop.xz += vec2(sin(sway * (1. + kind.x) + kind.y * 40.), cos(sway * (.8 + kind.y) + kind.x * 40.)) * (.18 + .3 * kind.x) + uFallDir.xz / uFallDir.y * lain;
+  } else {
+    low.y = max(cameraPosition.y - uSize.y * .6, 0.);
+    drop = mod(drop - low, uSize) + low;
+  }
   vec4 v = viewMatrix * vec4(drop, 1.);
   float d = -v.z;
   vec2 q = position.xy;
   vec3 along = (viewMatrix * vec4(uFallDir, 0.)).xyz;
   if (uSnow > .5) {
-    float r = max((.012 + .02 * kind.y), d * uPixel * .9);
+    // Big soft ones and small ones. Never less than a pixel and a bit, or they would only flicker.
+    float own = .016 + .034 * kind.y * kind.y, r = max(own, d * uPixel * (1.05 + .5 * kind.y));
     v.xy += q * r;
-    vA = min(1., (.012 + .02 * kind.y) / (d * uPixel * .9)) * .95;
+    vA = clamp(own / (d * uPixel) * .9, .5, 1.) * (1. - smoothstep(.6, 3., lain));
   } else {
     vec2 side = normalize(vec2(-along.y, along.x) + 1e-5);
     float w = max(.004, d * uPixel * .7);
@@ -88,7 +103,7 @@ void main() {
   // Under a long lens a drop close by would hang across the picture like a curtain. A real camera does not see it either.
   float wide = (uSnow > .5 ? .022 : .004) / (d * uPixel);
   vA *= uSnow > .5 ? 1. - smoothstep(11., 20., wide) : 1. - smoothstep(1.8, 3.6, wide);
-  vA *= smoothstep(.6, 1.8, d) * (1. - smoothstep(uSize.x * .36, uSize.x * .5, d)) * step(kind.x, uShare) * step(.02, drop.y);
+  vA *= smoothstep(.6, 1.8, d) * (uSnow > .5 ? 1. - smoothstep(.4, .5, max(abs(drop.x - uMid.x), abs(drop.z - uMid.z)) / uSize.x) : 1. - smoothstep(uSize.x * .36, uSize.x * .5, d)) * step(kind.x, uShare) * step(.02, drop.y);
   vQ = q;
   gl_Position = vA < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * v;
 }`;
@@ -122,7 +137,7 @@ export class Falling {
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       uniforms: {
         uMove: { value: this.move }, uSize: { value: new THREE.Vector3(34, 20, 34) }, uFallDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uShare: { value: 1 },
-        uSnow: { value: 0 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Color("#DDE6EE") },
+        uMid: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Color("#DDE6EE") },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -145,8 +160,17 @@ export class Falling {
     u.uShare.value = clamp(w.fall, 0, 1);
     (u.uColor.value as THREE.Color).set(time === "night" ? (snow ? "#EEF3FA" : "#C9D6E4") : snow ? "#FFFFFF" : "#CDD6DC");
   }
-  update(dt: number, camera: THREE.PerspectiveCamera, height: number) {
+  update(dt: number, camera: THREE.PerspectiveCamera, height: number, /** What the camera looks at, and how far off it is. */ aim?: THREE.Vector3) {
     if (!this.mesh.visible) return;
+    const box = this.mat.uniforms.uSize.value as THREE.Vector3, mid = this.mat.uniforms.uMid.value as THREE.Vector3;
+    if (this.mat.uniforms.uSnow.value > 0.5) {
+      // From the lens to a little past the play: a box as long as that, in steps so that nothing jumps while the picture zooms.
+      const far = aim ? Math.hypot(camera.position.x - aim.x, camera.position.z - aim.z) : 20, wide = Math.min(112, Math.max(28, Math.ceil((far * 1.5) / 14) * 14));
+      box.set(wide, Math.min(24, Math.max(9, camera.position.y * 0.7 + 5)), wide);
+      mid.copy(camera.position);
+      if (aim) mid.lerp(aim, 0.62);
+      mid.y = box.y / 2;
+    } else box.set(34, 20, 34);
     this.move.addScaledVector(this.speed, dt);
     const s = (this.mat.uniforms.uSize.value as THREE.Vector3);
     this.move.set(this.move.x % (s.x * 1000), this.move.y % (s.y * 1000), this.move.z % (s.z * 1000));
@@ -196,6 +220,11 @@ function airAt(time: TimeOfDay, w: Weather, dome: boolean): Air {
   // A thunderhead is darker than any other cloud.
   if (w.thunder) for (const i of [3, 4, 5]) base[i] = `#${new THREE.Color(base[i]).multiplyScalar(time === "night" ? 0.8 : 0.5).getHexString()}`;
   const fog = c(1).lerp(c(2), 0.35);
+  // Driving snow swallows the far stands in its own pale blue; blowing dust turns everything tan.
+  const thick = w.sky === "snow" ? clamp(w.fall * 0.62 + (w.gust ?? 0) * 0.3 * clamp(w.snow * 2, 0, 1), 0, 0.9) : 0, dust = w.dust ?? 0;
+  if (thick) { const pale = new THREE.Color({ day: "#B9C3D2", dusk: "#8C90A6", night: "#4E5868" }[time]); fog.lerp(pale, thick); for (const i of [3, 4, 5]) base[i] = `#${new THREE.Color(base[i]).lerp(pale, thick * 0.8).getHexString()}`; }
+  if (dust) { const tan = new THREE.Color({ day: "#C2A476", dusk: "#A27B55", night: "#4A3D2E" }[time]); fog.lerp(tan, dust * 0.85); for (let i = 0; i < 6; i++) base[i] = `#${new THREE.Color(base[i]).lerp(tan, dust * (i % 3 ? 0.85 : 0.65)).getHexString()}`; }
+  const haze = Math.max(w.fog, thick, dust * 0.9);
   if (time === "night") fog.lerp(new THREE.Color("#5B6673"), 0.3 * w.fog + 0.08);
-  return { top: `#${c(0).getHexString()}`, low: `#${c(1).getHexString()}`, glow: `#${c(2).getHexString()}`, fog, near: mix(240, 6, w.fog ** 0.4), far: 1 / mix(1 / 2400, w.sky === "fog" ? 1 / 82 : 1 / 125, w.fog) };
+  return { top: `#${c(0).getHexString()}`, low: `#${c(1).getHexString()}`, glow: `#${c(2).getHexString()}`, fog, near: mix(240, 6, haze ** 0.4), far: 1 / mix(1 / 2400, w.sky === "fog" ? 1 / 82 : 1 / mix(125, 88, Math.max(thick, dust)), haze) };
 }

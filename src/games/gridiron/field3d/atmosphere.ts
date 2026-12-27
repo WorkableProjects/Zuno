@@ -23,9 +23,9 @@ const seeds = (g: THREE.InstancedBufferGeometry, n: number, seed: number) => {
   return g;
 };
 const PUFFS = 320;
-type Puff = "breath" | "snow" | "water" | "dust" | "turf" | "sweat";
+type Puff = "breath" | "snow" | "water" | "dust" | "turf" | "sweat" | "powder";
 const LOOKS: Record<Puff, { color: string; size: number; life: number; a: number }> = {
-  breath: { color: "#E9EEF4", size: 0.2, life: 1.1, a: 0.34 }, snow: { color: "#F2F6FB", size: 0.2, life: 0.75, a: 0.8 },
+  breath: { color: "#E9EEF4", size: 0.2, life: 1.1, a: 0.34 }, snow: { color: "#F2F6FB", size: 0.2, life: 0.75, a: 0.8 }, powder: { color: "#EEF3FA", size: 0.4, life: 1.9, a: 0.3 },
   water: { color: "#C9D6E0", size: 0.13, life: 0.42, a: 0.62 }, dust: { color: "#9C8C6A", size: 0.22, life: 0.8, a: 0.3 },
   turf: { color: "#4B6A34", size: 0.06, life: 0.75, a: 0.95 }, sweat: { color: "#EEF4F8", size: 0.045, life: 0.5, a: 0.8 },
 };
@@ -50,7 +50,7 @@ export class Atmosphere {
   private go = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
   private tint = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
   private next = 0;
-  private was = new Map<number, { x: number; z: number; step: number; breath: number }>();
+  private was = new Map<number, { x: number; z: number; step: number; print: number; foot: number; breath: number }>();
   private w: Weather | null = null;
   private wait = 6;
   private strikes: number[] = [];
@@ -93,7 +93,7 @@ void main() {
     vec2 p = vec2(vUv.x * 560. * far + vUv.y * 9., vUv.y * 9. * far + uTime * (13. - vRing * 3.));
     vec2 i = floor(p); float h = hash(vec2(i.x, 1. + vRing)); p.y += h * 9.; float g = hash(vec2(i.x, floor(p.y)));
     vec2 f = fract(p);
-    a = smoothstep(.5, .1, abs(f.x - .5)) * smoothstep(0., .5, f.y) * smoothstep(1., .85, f.y) * step(g, uFall * .7) * .3;
+    a = smoothstep(.5, .1, abs(f.x - .5)) * smoothstep(0., .5, f.y) * smoothstep(1., .85, f.y) * step(g, uFall * .7) * .2;
     // Gusts move whole walls of it across the field.
     float wall = fbm(vec2(vUv.x * 7. + vUv.y * 1.3 - uTime * .3, vUv.y * 1.6 + uTime * .5));
     a = a * (.6 + 1.2 * wall) + smoothstep(.3, .9, wall) * .07 * uFall;
@@ -196,15 +196,16 @@ void main() {
     this.time = time;
     const snow = w.sky === "snow";
     const speed = Math.hypot(w.wind[0], w.wind[2]);
-    const windy = w.sky === "wind";
+    const windy = w.sky === "wind", dust = w.dust ?? 0;
     const u = this.u;
     u.uWind.value.set(w.wind[0], w.wind[2]);
     u.uFall.value = w.fall;
     u.uSnow.value = snow ? 1 : 0;
-    u.uFog.value = clamp((w.fog - 0.15) * 1.7, 0, 1);
-    u.uBlow.value = snow ? clamp(w.snow * 0.55 + (w.gust ?? 0) * 0.7 + speed * 0.05 - 0.15, 0, 1) : windy ? clamp(0.35 + (w.gust ?? 0) * 0.6, 0, 1) : 0;
-    u.uLeaf.value = windy ? clamp(0.45 + (w.gust ?? 0) * 0.55, 0, 1) : 0;
-    u.uColor.value.set(snow ? "#F4F8FD" : "#D3DDE5");
+    // Powder lifts off the field in clouds when it snows and blows, and so does dust where there is any.
+    u.uFog.value = Math.max(clamp((w.fog - 0.15) * 1.7, 0, 1), snow ? clamp(w.snow * 1.6, 0, 1) * clamp(0.3 + (w.gust ?? 0) + speed * 0.05, 0, 1) : 0, dust);
+    u.uBlow.value = snow ? clamp(w.snow * 0.55 + (w.gust ?? 0) * 0.7 + speed * 0.05 - 0.15, 0, 1) : dust ? clamp(0.25 + dust * 0.75, 0, 1) : 0;
+    u.uLeaf.value = windy && !dust ? clamp(0.45 + (w.gust ?? 0) * 0.55, 0, 1) : 0;
+    u.uColor.value.set(snow ? "#F4F8FD" : dust ? "#CDB184" : "#D3DDE5");
     u.uDim.value = { day: 1, dusk: 0.72, night: 0.6 }[time];
     this.sheets.visible = w.fall > 0.2 && !this.sheets.userData.off;
     this.splash.visible = w.sky === "rain" && w.fall > 0.05;
@@ -221,24 +222,24 @@ void main() {
     const c = new THREE.Color(k.color);
     this.born.setXYZW(i, at[0], at[1], at[2], this.u.uTime.value);
     this.go.setXYZW(i, go[0], go[1], go[2], k.life * (0.8 + 0.4 * this.rand()));
-    this.tint.setXYZW(i, c.r * k.a * 1.5, c.g * k.a * 1.5, c.b * k.a * 1.5, clamp(k.size * size, 0.01, 0.49) + (kind === "breath" ? 0 : 1));
+    this.tint.setXYZW(i, c.r * k.a * 1.5, c.g * k.a * 1.5, c.b * k.a * 1.5, clamp(k.size * size, 0.01, 0.49) + (kind === "breath" || kind === "powder" ? 0 : 1));
     this.born.needsUpdate = this.go.needsUpdate = this.tint.needsUpdate = true;
   }
 
   /** Where each man is, so his breath shows and his feet throw things up. `track` marks the snow he runs through. */
-  people(where: (i: number) => { x: number; z: number } | null, count: number, dt: number, track: ((x: number, z: number, force: number) => void) | null) {
+  people(where: (i: number) => { x: number; z: number } | null, count: number, dt: number, track: ((x: number, z: number, force: number, way: number) => void) | null) {
     const w = this.w;
     if (!w || dt <= 0) return;
     const snowy = w.snow > 0.12;
     const wet = w.sky === "rain" && w.wet > 0.4;
-    const dry = w.sky === "wind";
+    const dry = (w.dust ?? 0) > 0;
     const cold = (w.cold ?? 0) > 0.3;
     if (!snowy && !wet && !cold && !dry) return;
     for (let i = 0; i < count; i++) {
       const p = where(i);
       if (!p) continue;
       const o = this.was.get(i);
-      if (!o || Math.hypot(p.x - o.x, p.z - o.z) > 3) { this.was.set(i, { x: p.x, z: p.z, step: 0, breath: this.rand() * 2.4 }); continue; }
+      if (!o || Math.hypot(p.x - o.x, p.z - o.z) > 3) { this.was.set(i, { x: p.x, z: p.z, step: 0, print: 0, foot: i % 2 ? 1 : -1, breath: this.rand() * 2.4 }); continue; }
       const [dx, dz] = [p.x - o.x, p.z - o.z];
       const gone = Math.hypot(dx, dz);
       const speed = gone / dt;
@@ -251,9 +252,17 @@ void main() {
         const f = speed > 0.6 ? 1 / speed : 0;
         for (let k = 0; k < 2; k++) this.puff("breath", [p.x + (dx / dt) * f * 0.3, 1.66 + 0.05 * k, p.z + (dz / dt) * f * 0.3], [(dx / dt) * (0.5 + 0.35 * f), 0.18, (dz / dt) * (0.5 + 0.35 * f)], 0.8 + 0.4 * this.rand());
       }
+      // One foot and then the other, beside the line he walks on, pointing the way he goes. Everybody leaves them.
+      o.print += gone;
+      if (snowy && o.print > (speed > 3 ? 1.05 : 0.66) && speed > 0.25) {
+        o.print = 0;
+        o.foot = -o.foot;
+        const l = gone || 1;
+        track?.(p.x - (dz / l) * 0.13 * o.foot, p.z + (dx / l) * 0.13 * o.foot, clamp(0.45 + speed / 9, 0.45, 1), Math.atan2(dz, dx));
+      }
       if (o.step > 0.85 && speed > 1.2) {
         o.step = 0;
-        if (snowy) track?.(p.x, p.z, clamp(speed / 7, 0.3, 1));
+        if (snowy && speed > 3.2) this.puff("powder", [p.x, 0.16, p.z], [(dx / dt) * 0.12, 0.35 + 0.25 * this.rand(), (dz / dt) * 0.12], 0.7 + 0.5 * this.rand());
         const n = speed > 4.5 ? 3 : speed > 2.6 ? 1 : 0;
         const kind: Puff | null = snowy ? "snow" : wet ? "water" : dry && speed > 5 ? "dust" : null;
         if (kind) for (let k = 0; k < n; k++) {
@@ -273,6 +282,8 @@ void main() {
       const v = 1 + 1.8 * this.rand();
       this.puff(kind, [x + Math.cos(a) * 0.3, 0.08, z + Math.sin(a) * 0.3], [Math.cos(a) * v, 1.2 + 1.6 * this.rand(), Math.sin(a) * v], 0.8 + 0.8 * this.rand());
     }
+    // And a soft cloud of it that hangs there and drifts off.
+    if (kind === "snow") for (let k = 0; k < 6 * force; k++) { const a = this.rand() * 6.283; this.puff("powder", [x + Math.cos(a) * 0.4, 0.25, z + Math.sin(a) * 0.4], [Math.cos(a) * 0.9, 0.5 + 0.5 * this.rand(), Math.sin(a) * 0.9], 0.9 + 0.3 * this.rand()); }
   }
 
   /** Two men meeting at full speed: sweat off the helmets, and whatever their cleats tear out of the ground. */

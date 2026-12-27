@@ -34,7 +34,7 @@ import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
-import { dayAt, dayOf, skyNews } from "../gmSky";
+import { climateOf, dayAt, dayOf, skyNews } from "../gmSky";
 import { hourOf, kickoffAt, partOf, sunAt } from "../gmSun";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
@@ -149,8 +149,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   /** Minutes of football gone, as if quarters were fifteen long. The sky and the sun go by it, in half-minute steps. */
   const gone60 = Math.floor((((Math.min(5, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60)) * 30) / Math.max(1, g.rules.quarterMinutes)) / 2;
   const weather = useMemo<Weather>(() => {
-    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), airOf(g.weather, g.seed, game.week, gone60));
-  }, [g, game.week, gone60]);
+    return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), airOf(g.weather, g.seed, game.week, gone60), !!climateOf(home.city)[3]);
+  }, [g, game.week, gone60, home]);
+  /** What the scorebug says about it now. */
+  const condNow = useMemo(() => conditions(g.weather, g.seed, game.week, gone60), [g, game.week, gone60]);
   const sun = useMemo(() => sunAt(hourOf(kickoffAt(g.seed, game.week, game.round).hour, gone60), game.week, home.city, home.id), [g, game.week, game.round, gone60, home]);
   const timeOfDay = partOf(sun);
   const heats = useRef(new Map<PlayRecord, Snap["heat"]>());
@@ -202,10 +204,10 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const [seen, setSeenState] = useState<Seen>(() => seenLive(g));
   /** The wind as your kicker feels it: with him or against him, and across. */
   const breeze = useMemo(() => {
-    const w = airOf(g.weather, g.seed, game.week).wind;
+    const w = airOf(g.weather, g.seed, game.week, gone60).wind;
     const way = attackDir({ quarter: seen.quarter }, userSide ?? 0) > 0 ? 1 : -1;
     return { down: w[0] * way, across: w[2] * way };
-  }, [g, game.week, seen.quarter, userSide]);
+  }, [g, game.week, gone60, seen.quarter, userSide]);
   const [view, setViewState] = useState<View>(() => snapView(g));
   const [last, setLast] = useState<{ label: string; tone: Tone } | null>(null);
   const [cmt, setCmt] = useState<{ lead: string; color?: string } | null>(null);
@@ -855,7 +857,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     if (r) {
       const res = resultOf(r);
       // The sky is part of the story when it turns: said once, after a play, on the line under the picture.
-      const turned = g.weather === "Dome" ? null : skyNews(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60);
+      const turned = g.weather === "Dome" ? null : skyNews(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60, 4, !!climateOf(home.city)[3]);
       // So is a man who was flattened and does not get straight up.
       const worst = r.blows?.[0], flat = worst && worst.force >= 8 ? g.players[worst.id] : undefined, by = worst?.by !== undefined ? g.players[worst.by] : undefined;
       const slow = flat && !g.injuries.some((x) => x.playerId === flat.id) ? worst!.kind === "pancake" ? ` ${flat.last} is put flat on his back${by ? ` by ${by.last}` : ""}.` : ` ${flat.last} is slow to get up${by ? ` after that hit from ${by.last}` : ""}.` : "";
@@ -1306,7 +1308,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const simBlocked = locked ? "The game is over" : "";
 
   return {
-    g, refresh: rerender, coaching, settings, setSettings, theme, cond, show, reduced, live, pace,
+    g, refresh: rerender, coaching, settings, setSettings, theme, cond: condNow, show, reduced, live, pace,
     status, bug, info, pregame: pregameOn, seen, view, last: animDone && status !== "animating" ? last : null, rec, script, caption, announce, cmt, animDone, reviewing, frozen, flagUp,
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
     replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,

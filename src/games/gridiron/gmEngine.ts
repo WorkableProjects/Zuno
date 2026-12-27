@@ -3,6 +3,7 @@
  * in the game, so the same seed and the same calls give the same game. Every snap is resolved into a PlaySpec,
  * which gmPlayScript turns into the 22-player animation.
  */
+import { climateOf } from "./gmSky";
 import { carried, swing } from "./gmMomentum";
 import { crewFor, DEAD_BALL, type Foul } from "./sim/rules/fouls";
 import { afterSnap, bodyOf, breather, guessed, start } from "./gmBody";
@@ -232,9 +233,10 @@ export function pickWeather(home: Team, seed: number, week: number): Weather {
   if (home.dome) return "Dome";
   const r = hashSeed(seed, "wx", week) / 4294967296;
   const cold = week >= 12 || week === 0;
-  if (cold && r < 0.12) return "Snow";
-  if (r < 0.24) return "Rain";
-  if (r < 0.34) return "Wind";
+  const [snow, rain, wind] = climateOf(home.city), a = cold ? 0.12 * snow : 0, b = a + (cold ? 0.12 : 0.22) * rain, c = b + 0.1 * wind;
+  if (r < a) return "Snow";
+  if (r < b) return "Rain";
+  if (r < c) return "Wind";
   return "Clear";
 }
 

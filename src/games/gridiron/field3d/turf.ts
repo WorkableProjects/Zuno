@@ -15,8 +15,9 @@ const WIDTH = 160 / 3;
 const APRON = 15;
 const WEAR_W = 240;
 const WEAR_H = 108;
-const TRACK_W = 600;
-const TRACK_H = 334;
+/** Fine enough for a shoe: a texel is about nine centimetres. */
+const TRACK_W = 1536;
+const TRACK_H = 853;
 
 export interface TurfOptions {
   home: StadiumTeam;
@@ -186,6 +187,27 @@ vec4 cell(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
   if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return vec4(0.);
   return textureGrad(t, uv, dx, dy);
 }
+float crumbs(vec2 p) { return texture2D(uPatch, p * 1.3 + .4).b; }
+/**
+ * How deep the snow lies, about 0 to 1.3. Drifts a few yards long, ripples across the wind, crumbs; less where men have run; and
+ * the lines dug free with shovels, so the edges wander and what came off lies in a low bank on both sides.
+ */
+float snowAt(vec2 p, float dug) {
+  float big = texture2D(uPatch, p * .027 + .31).a, mid = texture2D(uPatch, mat2(.6, .8, -.8, .6) * p * .11).r, fine = texture2D(uPatch, p * .43 + .17).b, crumb = texture2D(uPatch, p * 1.7).g;
+  float ripple = texture2D(uPatch, vec2(p.x * .52 + p.y * .2, p.y * .085 - p.x * .03)).g;
+  float d = uState.y * 1.02 + (big - .5) * .62 + (mid - .5) * .42 + (ripple - .5) * .15 + (fine - .5) * .2 + (crumb - .5) * .1;
+  float trod = texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r;
+  // A single step only presses it down. Where many have been, it is gone.
+  d -= trod * (.3 + .3 * fine) * (1.3 - uState.y * .5);
+  // The crew's shovels: two feet or so round every line, never the same twice.
+  float off = abs(mod(p.x + 2.5, 5.) - 2.5) - (mid - .5) * .34 - (fine - .5) * .3, wide = .1 + .2 * big, in_ = step(-.6, p.y) * step(p.y, 53.9) * step(-1., p.x) * step(p.x, 121.);
+  float line = (1. - smoothstep(wide - .1, wide + .3, off)) * in_, side = min(abs(p.y + .4), abs(p.y - 53.73)) - (fine - .5) * .5;
+  line = max(line, 1. - smoothstep(.35, .75, side));
+  line = max(line, smoothstep(.4, .72, dug + (fine - .5) * .55 + (crumb - .5) * .2));
+  float bank = smoothstep(wide + .05, wide + .32, off) * (1. - smoothstep(wide + .4, wide + .95, off)) * in_;
+  // They never get all of it.
+  return d + bank * (.04 + .16 * mid) - line * (.3 + .62 * mid + .3 * (.5 - crumb)) ;
+}
 void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   vec2 dx = dFdx(p), dy = dFdy(p);
   vec2 f = max(vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y))), vec2(1e-4));
@@ -261,7 +283,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   }
 
   // Numbers and the arrows toward the nearer goal line.
-  float number = 0., rim = 0., plot = 0.;
+  float number = 0., rim = 0., plot = 0., loose = 0.;
   float ten = floor(p.x / 10. + .5);
   if (ten > 1.5 && ten < 10.5) {
     bool top = p.y < W * .5;
@@ -270,6 +292,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
     if (top) { q = vec2(-q.x, p.y - 13.); dir = -dir; }
     if (abs(q.y) < 1.4 && abs(q.x) < 3.6) {
       plot = smoothstep(1.4, 1.1, abs(q.y)) * smoothstep(2.3, 2., abs(q.x));
+      loose = clamp(1.55 - length(max(abs(q) - vec2(1.35, .55), 0.)) * 1.35, 0., 1.);
       float n = ten < 6.5 ? ten - 1. : 11. - ten;
       float side = q.x < 0. ? -1. : 1.;
       vec2 uv = vec2((q.x - side * 1.12) / 1.7 + .5, .5 - q.y / 2.5);
@@ -349,16 +372,29 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   g_rough = mix(g_rough, .17, g_puddle);
 
   // Snow fills from the ground up. The crew keeps the lines and numbers swept, so the field can always be read.
-  float swept = max(max(band(mod(p.x + 2.5, 5.), 2.05, 2.95, f.x) * band(p.y, -.4, W + .4, f.y), plot), max(band(out1, -.35, .5, px), border * .35));
-  float drift = uState.y * 1.5 + (n1.a - .5) * .9 + (n2.r - .5) * .7 - high * .5 - g_wear * .28 * (.6 + n2.g) - swept * 1.5 - (zoneA + zoneB) * .3;
-  // Where men have run, the green shows through.
-  float trod = uState.y > .001 ? texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r : 0.;
-  drift -= trod * (.55 + .4 * n2.g) * (1.25 - uState.y * .5);
-  g_snow = uState.y > .001 ? smoothstep(.3, .52, drift) : 0.;
-  vec3 fresh = vec3(.66, .7, .76) * (.8 + .22 * n2.b + .12 * n1.r) * (.9 + .1 * blades);
+  g_snow = 0.;
+  vec3 fresh = vec3(.7), snowUp = vec3(0., 1., 0.);
+  if (uState.y > .001) {
+    float dug = max(loose, border * .5), step_ = max(.09, px), deep = snowAt(p, dug), east = snowAt(p + vec2(step_, 0.), dug), north = snowAt(p + vec2(0., step_), dug);
+    vec2 rise = vec2(east - deep, north - deep) / step_;
+    snowUp = normalize(vec3(-rise.x * .36, 1., -rise.y * .36));
+    // Tips of grass come through where it is thin.
+    // A little of it dusts the tips of the grass everywhere, long before it lies closed.
+    float tips = high * clamp(1.4 - px * 4., .25, 1.), thin = 1. - smoothstep(.25, .6, uState.y);
+    g_snow = smoothstep(.2 - thin * .3, .46 + thin * .3, deep - tips * .3);
+    g_snow = max(g_snow, clamp(uState.y * 2.4, 0., 1.) * (.16 + .34 * smoothstep(.35, .75, high + (crumbs(p) - .5) * .5)) * smoothstep(-.35, .15, deep));
+    // Under a white sky the light is everywhere, so the shape shows in color: blue in the hollows and behind the drifts, warm on top.
+    float lit = clamp(.56 + dot(rise, vec2(-.24, -.17)) * clamp(1.3 - px * 2.5, .3, 1.) * .7 + (deep - .8) * .34 + (n1.r - .5) * .3, 0., 1.);
+    fresh = mix(vec3(.44, .51, .61), vec3(.8, .83, .86), lit) * (.95 + .07 * blades);
+    // A shoe leaves a hole, and a hole is full of shadow.
+    float hole = smoothstep(.12, .6, texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r);
+    fresh *= mix(vec3(1.), vec3(.42, .5, .66), hole * .85);
+    // Thin snow is wet and lets the ground through.
+    fresh = mix(fresh * vec3(.8, .86, .84), fresh, smoothstep(.3, .75, deep));
+  }
   // Crystals catch the light one after another as you go past.
   if (g_snow > .3 && px < .03) { vec2 k = floor(p * 38.); float h = fract(sin(dot(k, vec2(12.9898, 78.233))) * 43758.5453); fresh += vec3(.9, .95, 1.) * smoothstep(.93, 1., fract(h * 9. + dot(cameraPosition.xz, vec2(.31, .47)) + dot(p, vec2(.13, .21)))) * step(.8, h) * smoothstep(.34, .1, length(fract(p * 38.) - .5)) * (1. - px / .03); }
-  col = mix(col, fresh, g_snow * .95);
+  col = mix(col, fresh, g_snow * .97);
   g_rough = mix(g_rough, .8, g_snow);
   g_shine = mix(mix(mix(.12, .7, wet), 1.1, g_puddle), .5, g_snow);
 
@@ -388,7 +424,8 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   }
 
   vec2 lean = (g1.ba - .5) * 1.1 + (g2.ba - .5) * .35;
-  lean *= (1. - g_puddle * .95) * (1. - wet * .55) * (1. - g_snow * .8);
+  lean *= (1. - g_puddle * .95) * (1. - wet * .55) * (1. - g_snow * .9);
+  lean += snowUp.xz / snowUp.y * g_snow;
   if (uState.w > 0. && g_puddle > .05) {
     // Rain rings on standing water.
     vec2 c = floor(p * 2.2), l = fract(p * 2.2) - .5;
@@ -621,6 +658,7 @@ export class Turf {
     s.x = clamp(wet, 0, 1);
     s.y = clamp(snow, 0, 1);
     s.w = clamp(rain, 0, 1);
+    if (snow > 0.12) this.morning();
   }
 
   /** Cloud shadows: how strong, and the wind that moves them. */
@@ -632,17 +670,30 @@ export class Turf {
   setSky(shade: number, wind: readonly number[]) {
     (this.u.uShade.value as THREE.Vector3).set(shade, wind[0] * 0.0022 + 0.0016, wind[2] * 0.0022);
   }
-  /** A footfall in the snow. x, z in metres. */
-  track(x: number, z: number, force: number) {
-    const cx = ((x / YARD + APRON) / 150) * TRACK_W;
-    const cy = ((z / YARD + APRON) / (WIDTH + 2 * APRON)) * TRACK_H;
-    for (let j = Math.floor(cy - 1.5); j <= cy + 1.5; j++) for (let i = Math.floor(cx - 1.5); i <= cx + 1.5; i++) {
+  /** A footprint in the snow. x, z in metres, `way` the direction it points. */
+  track(x: number, z: number, force: number, way = 0) { this.press(x, z, 0.2, 0.115, way, 170 * force); }
+  /** Something pressed into the snow: a shoe, or a man who has gone down in it. */
+  press(x: number, z: number, long: number, wide: number, way: number, deep: number) {
+    const per = TRACK_W / 150 / YARD, cx = (x / YARD + APRON) / 150 * TRACK_W, cy = ((z / YARD + APRON) / (WIDTH + 2 * APRON)) * TRACK_H, r = long * per + 1.5, [c, s] = [Math.cos(way), Math.sin(way)];
+    for (let j = Math.floor(cy - r); j <= cy + r; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) {
       if (i < 0 || j < 0 || i >= TRACK_W || j >= TRACK_H) continue;
-      const d = Math.hypot(i + 0.5 - cx, j + 0.5 - cy) / 1.7;
-      if (d < 1) this.tracks[j * TRACK_W + i] = Math.min(255, this.tracks[j * TRACK_W + i] + 120 * force * (1 - d));
+      const dx = i + 0.5 - cx, dy = j + 0.5 - cy, d = Math.hypot((dx * c + dy * s) / (long * per), (dy * c - dx * s) / Math.max(0.9, wide * per));
+      if (d < 1.25) this.tracks[j * TRACK_W + i] = Math.min(255, this.tracks[j * TRACK_W + i] + deep * Math.min(1, (1.25 - d) * 2));
     }
     this.trod = true;
   }
+  /** People have been out here for two hours before anybody kicks off: along the benches, and warming up. */
+  private morning() {
+    if (this.walked) return;
+    this.walked = true;
+    const r = rng((this.opts.seed ?? 1) + 61), go = (x: number, z: number, steps: number) => {
+      let way = r() * 6.283;
+      for (let i = 0; i < steps; i++) { way += (r() - 0.5) * 0.7; x += Math.cos(way) * 0.68; z += Math.sin(way) * 0.68; const f = i % 2 ? 0.13 : -0.13; this.track(x - Math.sin(way) * f, z + Math.cos(way) * f, 0.6 + 0.4 * r(), way); }
+    };
+    for (let i = 0; i < 260; i++) go((24 + r() * 72) * YARD, i % 2 ? -1.6 - r() * 6 : (WIDTH * YARD) + 1.6 + r() * 6, 14 + Math.floor(r() * 16));
+    for (let i = 0; i < 420; i++) go((12 + r() * 96) * YARD, (3 + r() * 47) * YARD, 16 + Math.floor(r() * 22));
+  }
+  private walked = false;
 
   /** 0 is a new field, 1 is a muddy December one. */
   setWear(amount: number) {

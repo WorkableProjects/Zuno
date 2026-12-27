@@ -352,6 +352,8 @@ export class FilmPlayer {
   get ballAt() {
     return this.ball.position;
   }
+  /** Everybody who is out there: the players, then the officials and the two head coaches. */
+  everyone = (i: number) => (i < 22 ? this.where(i) : this.life.other(i - 22));
   where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z } : null);
 
   shot(c: CameraState): Shot | null {

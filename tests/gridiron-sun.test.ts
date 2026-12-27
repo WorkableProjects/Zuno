@@ -1,7 +1,9 @@
 /** The sun crosses the sky and the weather changes while a game goes on. */
 import { describe, expect, it } from "vitest";
 import { airOf } from "../src/games/gridiron/gmSnap";
-import { dayAt, dayOf, showerOf, skyNews } from "../src/games/gridiron/gmSky";
+import { buildUp, climateOf, dayAt, dayOf, pathOf, showerOf, skyNews } from "../src/games/gridiron/gmSky";
+import { pickWeather } from "../src/games/gridiron/gmEngine";
+import { conditions } from "../src/games/gridiron/broadcast/themes";
 import { hourOf, kickoffAt, partOf, sunAt } from "../src/games/gridiron/gmSun";
 import { airFor, softOf, weatherFor, weatherOn } from "../src/games/gridiron/field3d/weather";
 
@@ -64,6 +66,40 @@ describe("weather on the move", () => {
     const said = Array.from({ length: 60 }, (_, m) => skyNews(d, seed, 6, m)).filter(Boolean);
     expect(said).toContain("The rain is moving in");
     expect(said).toContain("The rain has stopped");
+  });
+  it("stays the same weather, moves between its levels, and only rarely blows over", () => {
+    const kinds = { Rain: ["drizzle", "rain", "downpour", "storm"], Snow: ["flurries", "snow", "blizzard"], Wind: ["breezy", "gale"] } as const;
+    for (const sky of ["Rain", "Snow", "Wind"] as const) {
+      let moved = 0, over = 0, worse = 0;
+      for (let seed = 1; seed <= 300; seed++) {
+        const d = dayOf(sky, seed, 13), seen = new Set<string>();
+        for (let m = 0; m <= 60; m += 3) { const n = dayAt(d, seed, 13, m); expect(kinds[sky] as readonly string[]).toContain(n.kind); seen.add(n.kind); }
+        expect(dayAt(d, seed, 13, 0)[sky === "Wind" ? "gust" : "fall"]).toBeCloseTo(sky === "Wind" ? d.gust : d.fall, 5);
+        if (seen.size > 1) moved++;
+        if (pathOf(d, seed, 13).over !== null) over++;
+        if (dayAt(d, seed, 13, 0).kind === kinds[sky][0] && dayAt(d, seed, 13, 55).kind === kinds[sky][2]) worse++;
+      }
+      expect(moved, sky).toBeGreaterThan(100);
+      expect(over / 300, sky).toBeLessThan(0.1);
+      if (sky !== "Wind") expect(worse, sky).toBeGreaterThan(5);
+    }
+  });
+  it("leaves as much snow on the ground as fell", () => {
+    for (let seed = 1; seed < 40; seed++) { const d = dayOf("Snow", seed, 13); let was = 0; for (let m = 0; m <= 60; m += 5) { const now = buildUp(d, seed, 13, m).snow; expect(now).toBeGreaterThanOrEqual(was); was = now; } }
+  });
+  it("gives each city its own weather: snow in Buffalo and none in Miami, dust in Arizona and none in Buffalo", () => {
+    const count = (city: string) => { const n: Record<string, number> = {}; for (let s = 0; s < 2000; s++) { const w = pickWeather({ city, dome: false } as never, s, 14); n[w] = (n[w] ?? 0) + 1; } return n; };
+    const [buf, mia, sea, ari] = ["Buffalo", "Miami", "Seattle", "Arizona"].map(count);
+    expect(mia.Snow ?? 0).toBe(0);
+    expect(buf.Snow).toBeGreaterThan(450);
+    expect(sea.Rain).toBeGreaterThan(ari.Rain * 3);
+    expect(climateOf("Buffalo")[3]).toBeUndefined();
+    const gale = { ...dayOf("Wind", 3, 5), gust: 0.9 }, air = airOf("Wind", 3, 5);
+    expect(weatherOn(gale, air, !!climateOf("Buffalo")[3]).dust).toBeUndefined();
+    expect(weatherOn(gale, air, !!climateOf("Arizona")[3]).dust).toBeGreaterThan(0.8);
+  });
+  it("tells the scorebug and the ball the same wind", () => {
+    for (let seed = 1; seed < 30; seed++) for (const m of [0, 25, 50]) { const c = conditions("Wind", seed, 5, m), w = airOf("Wind", seed, 5, m).wind; expect(Math.hypot(w[0], w[2])).toBeCloseTo(c.wind!.mph * 0.447, 3); }
   });
   it("blends the light smoothly and greys it with the clouds", () => {
     const w = weatherFor("clear", 2);

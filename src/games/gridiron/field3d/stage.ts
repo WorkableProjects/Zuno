@@ -256,7 +256,7 @@ export class FieldStage {
   }
   live(where: Where, count: number, dt: number) {
     this.contacts.set(where, count);
-    this.atmosphere.people(where, count, dt, (x, z, k) => this.turf.track(x, z, k));
+    this.atmosphere.people(where, count, dt, (x, z, k, a) => this.turf.track(x, z, k, a));
   }
   /** The ball is snapped: marks fade away. */
   fadeMarks() {
@@ -469,7 +469,7 @@ export class FieldStage {
     this.marks.update(dt, this.situation?.dir ?? 1);
     SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
     this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
-    this.falling.update(dt, cam, this.renderer.domElement.height);
+    this.falling.update(dt, cam, this.renderer.domElement.height, this.aim);
     // Shadows every other frame while things move: nobody can tell, and it is almost half of all the shapes there are to draw.
     this.odd = !this.odd;
     this.renderer.shadowMap.autoUpdate = false;
