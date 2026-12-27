@@ -130,7 +130,7 @@ export function PartyLobby({ def, code: initialCode, onCode, onBack, onStart, in
   }, [code, kind]);
 
   const list = lobby ? orderedPartyPlayers(lobby) : [];
-  useJoinSound(list.length);
+  useJoinSound(list.length, def.maxPlayers);
   const names = list.map((p) => p.name.trim().toLowerCase());
   const dupes = new Set(names).size !== names.length;
   const ready = !!code && valid && !dupes && canStartParty(list, me, def.minPlayers, def.maxPlayers);

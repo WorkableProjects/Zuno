@@ -12,7 +12,7 @@ import "./zunoField.css";
  * One WebGL pass drawn below full size at 30 frames a second. Without WebGL the CSS light underneath stays. With reduced motion,
  * the still backdrop setting or a machine that is too slow for it, one frame is drawn and nothing moves.
  */
-/** When the two halves of the mark meet in the opening, in seconds. The same moment is in gate.css (--lock). */
+/** After a dark start without the startup's own light, the room comes on at this moment, in seconds. */
 export const LOCK_S = 0.9;
 
 const VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
@@ -194,7 +194,7 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       clock += energy * d * 2.5;
       energy *= Math.exp(-d * 1.7);
       // A skipped opening runs out quickly; it never jumps.
-      since = opening && since >= 99 ? 0 : opening === "0" ? 0 : since + Math.min(0.5, dt) * (opening ? Number(opening) : 3);
+      since = opening === "done" ? 99 : opening && since >= 99 ? 0 : opening === "0" ? 0 : since + Math.min(0.5, dt) * (opening ? Number(opening) : 3);
       g += (target.current - g) * (1 - Math.exp(-Math.min(0.1, dt) * (html.dataset.opening ? 40 : 3.2)));
       draw();
     };

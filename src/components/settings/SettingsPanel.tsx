@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Waves, Volume2, VolumeX } from "lucide-react";
+import { CircleOff, Clapperboard, Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Volume2, VolumeX, Waves, Zap } from "lucide-react";
+import { loadBoot, saveBoot } from "../intro/boot/plan";
 import { THEMES } from "../../app/themes";
 import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type Theme } from "../../app/storage";
 import { getVolume, isMenuMusicOn, isMuted, menuSongNow, nextMenuSong, setMenuMusicOn, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
@@ -41,6 +42,7 @@ function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange:
   );
 }
 
+const BOOT_OPTIONS = [["full", "Full", Clapperboard], ["short", "Short", Zap], ["off", "Off", CircleOff]] as const;
 function Segmented<T extends string>({ label, value, options, onChange, row }: { label: string; value: T; options: ReadonlyArray<readonly [T, string, typeof Moon]>; onChange: (v: T) => void; row: string }) {
   return (
     <div className="st-field">
@@ -71,6 +73,7 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
   const [volume, setVol] = useState(getVolume);
   const [sfxOn, setSfxOn] = useState(loadSfxOn);
   const [motion, setMotion] = useState<Motion>(loadMotion);
+  const [boot, setBoot] = useState(loadBoot);
   const profile = useProfile();
   const [a11y, setA11y] = useState<A11y>(loadA11y);
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
@@ -140,6 +143,8 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
               <Toggle on={menuMusic && !muted} label="Menu music" onChange={(on) => { if (on && muted) setMuted(false); setMenuMusicOn(on); }} />
               <Toggle on={sfxOn} label="Sound effects" onChange={chooseSfx} />
             </div>
+            <Segmented label="Startup" value={boot} options={BOOT_OPTIONS} onChange={(v) => { setBoot(v); saveBoot(v); }} row="32" />
+            <p className="field-hint">Full plays once a day, and a short one after that.</p>
             {song && (
               <div className="st-song">
                 <span>Now playing: <strong>{song}</strong></span>

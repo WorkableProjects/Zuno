@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Gamepad2, LogOut, Menu, Plus, UserRoundPen, X } from "lucide-react";
 import { logOut, profilesAvailable, useProfile } from "../../lib/profile";
-import { isReducedMotion } from "../../lib/reducedMotion";
 import { playSfx, unlockSfx } from "../../lib/sfx";
 import { Avatar, AvatarPicker } from "../avatar/AvatarView";
 import type { AvatarSpec } from "../avatar/avatarData";
-import { ZunoLogo, ZunoMark, ZunoWordmark } from "../brand/Logo";
+import { ZunoLogo } from "../brand/Logo";
+import { Boot } from "../intro/boot/Boot";
+import { bootNow, type BootChoice } from "../intro/boot/plan";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { AuthForm } from "../profile/AccountForms";
 import { Leaving, useGhost } from "./motion";
@@ -16,80 +17,26 @@ type View = { name: "pick" } | { name: "login"; as?: string } | { name: "guest" 
 /** How long an account may take to load before the screen stops waiting for it. */
 const PATIENCE_MS = 5000;
 const LEAVE_MS = 620;
-/** The opening: how long before the profiles come in, and how long its logo takes to go. */
-const OPEN_MS = 2500, OPEN_OUT_MS = 500;
-/** How much faster it runs when somebody only switches player. */
-const QUICK = 1.9;
+/** It has played since the page was loaded: switching players gets the short one. */
 let opened = false;
 
-/** A press this soon after the start was meant for whatever came before it, not to skip. */
-const SKIP_AFTER_MS = 450;
-
 /**
- * The opening. In the dark the halves of the mark come in from both sides and lock; that lights the room (ZunoField draws the
- * light, on the same clock, while `data-opening` is set), the name slides out, and the profiles follow. It waits until the page
- * is really in front of somebody, and any press after its first moments goes straight to the profiles. With reduced motion the
- * logo only fades in and out.
+ * The startup comes first (intro/boot), once a day in full. "wait" is all of it until the light opens out; then the profiles land
+ * under what is left of it. Zuno's field stays dark meanwhile (`data-opening`), and is simply there when the dark goes.
  */
-function useOpening(show: boolean): { phase: "wait" | "play" | "out" | null; speed: number; calm: boolean } {
-  const [speed] = useState(() => (opened ? QUICK : 1));
-  const [calm] = useState(isReducedMotion);
-  const [phase, setPhase] = useState<"wait" | "play" | "out" | null>(show ? "wait" : null);
-  const end = useCallback(() => setPhase((p) => (p === "play" ? "out" : p)), []);
-  // Not in a tab in the background, and not in the busy frames in which the app itself is starting.
-  useEffect(() => {
-    if (phase !== "wait") return;
-    let raf = 0, late = 0;
-    const go = () => {
-      if (document.visibilityState !== "visible") return;
-      cancelAnimationFrame(raf);
-      window.clearTimeout(late);
-      // A browser too busy to draw two frames still gets to the profiles.
-      late = window.setTimeout(() => setPhase("play"), 500);
-      raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setPhase("play"))));
-    };
-    go();
-    document.addEventListener("visibilitychange", go);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(late);
-      document.removeEventListener("visibilitychange", go);
-    };
-  }, [phase]);
+function useOpening(show: boolean) {
+  const [kind] = useState<BootChoice>(() => (show ? bootNow(opened) : "off"));
+  const [phase, setPhase] = useState<"wait" | "out" | null>(kind === "off" ? null : "wait");
+  // Whoever has just answered the device question, or switched player, has pressed something already.
+  const [pressed] = useState(() => typeof navigator !== "undefined" && !!navigator.userActivation?.hasBeenActive);
   useLayoutEffect(() => {
-    if (phase !== "wait" && phase !== "play") return;
-    // Dark from the first frame, and running from the moment it plays.
-    document.documentElement.dataset.opening = calm ? "" : phase === "wait" ? "0" : String(speed);
+    if (!phase) return;
+    document.documentElement.dataset.opening = phase === "wait" ? "0" : "done";
     return () => { delete document.documentElement.dataset.opening; };
-  }, [phase, speed, calm]);
-  useEffect(() => {
-    if (phase !== "play") return;
-    // Only somebody who has pressed something here (the device question, Switch player) can be played to.
-    if (navigator.userActivation?.hasBeenActive && speed === 1 && !calm) playSfx("boot");
-    const from = performance.now();
-    const t = window.setTimeout(end, OPEN_MS / speed);
-    const skip = (e: Event) => {
-      if (performance.now() - from < SKIP_AFTER_MS) return;
-      if (e instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      end();
-    };
-    window.addEventListener("keydown", skip, true);
-    window.addEventListener("pointerdown", skip, true);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("keydown", skip, true);
-      window.removeEventListener("pointerdown", skip, true);
-    };
-  }, [phase, speed, calm, end]);
-  useEffect(() => {
-    if (phase !== "out") return;
-    opened = true;
-    const t = window.setTimeout(() => setPhase(null), OPEN_OUT_MS);
-    return () => window.clearTimeout(t);
   }, [phase]);
-  return { phase, speed, calm };
+  const open = useCallback(() => { opened = true; setPhase((p) => (p === "wait" ? "out" : p)); }, []);
+  const done = useCallback(() => setPhase(null), []);
+  return { kind, phase, pressed, open, done };
 }
 
 /**
@@ -108,7 +55,7 @@ export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Some
   const [leaving, setLeaving] = useState(false);
   const returning = !!profile || !!guest.name;
   const root = useRef<HTMLDivElement>(null);
-  const { phase: opening, speed, calm } = useOpening(show), before = opening === "wait" || opening === "play";
+  const { kind, phase, pressed, open, done } = useOpening(show), before = phase === "wait";
 
   useEffect(() => {
     const id = window.setTimeout(() => setLate(true), PATIENCE_MS);
@@ -166,13 +113,9 @@ export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Some
   const others = known.filter((u) => u.uid !== uid);
   return (
     <div ref={root} className={`gate${leaving ? " is-leaving" : ""}`} role="dialog" aria-modal="true" aria-label="Who's playing?" data-nav-scope="">
-      {(opening === "play" || opening === "out") && (
-        <div className={`gate-open${opening === "out" ? " is-out" : ""}${calm ? " is-calm" : ""}`} style={{ "--speed": speed } as React.CSSProperties} aria-hidden="true">
-          <ZunoMark size={48} />
-          <span><ZunoWordmark height={24} /></span>
-        </div>
-      )}
-      {!before && <div className="gate-logo"><ZunoLogo /></div>}
+      {phase && kind !== "off" && <Boot kind={kind} pressed={pressed} onOpen={open} onDone={done} />}
+      {/* Always there, so that the mark of the startup knows where to land. */}
+      <div className={`gate-logo${phase ? " is-coming" : kind === "off" ? "" : " is-landed"}`}><ZunoLogo /></div>
       {view.name === "pick" && !before && (
         <Leaving className="gate-pick">
           <h1>{returning ? "Welcome back to Zuno" : "Welcome to Zuno"}</h1>
