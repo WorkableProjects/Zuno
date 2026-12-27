@@ -26,9 +26,9 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 ---
 
-## Priority Z. Zuno itself: music and the startup
+## Priority Z. Zuno itself: music, the startup, the backgrounds and trophies
 
-Small next to the football, and seen by everybody on every visit. **Do it first**, in two commits.
+Small next to the football, and seen by everybody on every visit. **Do it first**, in four commits.
 
 ### Z1. Zuno Music: loop options
 
@@ -95,6 +95,50 @@ Learn from them and copy none of them: the melody, sounds and shapes are Zuno's 
 **Done when:** each hit and its sound are within one frame of each other in a recording; it has been watched and *heard* on a computer and a phone; 25 openings in a row in Safari's engine all reach the profiles; 60 pictures a second on a normal laptop; and three quite different versions of the melody were tried before one was kept.
 
 **Sources:** [GameCube startup analysis](https://medium.com/@vehemently/the-gamecube-startup-a-critical-analysis-2bec019a7519), [console startup sounds ranked](https://www.digitaltrends.com/gaming/video-game-console-startup-sounds-ranked/), [how the Netflix sound was made](https://www.20k.org/episodes/netflix), [the Netflix sound's layers](https://www.molecularsound.com/blog/netflix-tudum-sonic-logo), [the Xbox startup sound](https://www.20k.org/episodes/xboxstartupsound), [when browsers allow sound](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay).
+
+### Z3. Moving backgrounds on every game's page, and faster
+
+Every game has a living scene behind its page (a jetty in the rain, a lamp over a table, a stadium). They cost more than everything else on the screen together: with them, one step along the row used to drop to 1 to 14 pictures a second in the slowest test. Now the game's color comes first and the scene follows half a second later, and on a computer Zuno finds slow it stands still.
+
+**Goal: the scene is there at once, and it always moves, also on a slow computer.**
+
+- **A picture first.** Each scene gets a small still of itself (WebP, about 30 KB, light and dark), made by a script. It slides in with the page on the first frame, so there is never an empty color. The moving scene takes over from it without a visible change.
+- **One canvas instead of hundreds of shapes.** Redraw the scenes on a single canvas: a few layers painted once, then only moved. Today each is hundreds of separate shapes, and that is what is slow. If a scene looks better as it is, record it as a short silent loop instead (under 400 KB).
+- **Drawn off to the side.** Where the browser allows it, a worker draws the scene, so it can never hold up a click.
+- **The next one is ready.** The scenes left and right of the chosen tile are prepared while nothing is happening, and the last three are kept.
+- **Better change between games.** The two pictures pass each other in the direction of the step, with depth (far, middle, near), in 350 ms. Racing along the row shows stills only.
+- **The slow setting slows it down instead of stopping it:** fewer pictures a second and fewer layers. Only reduced motion and "Background motion: off" stand still.
+- **More life:** each scene reacts to the mouse or the stick, to the time of day, and to something you did in that game (your fish on the jetty, your team's colors in the stadium). UPCYCLE and the builder get scenes as good as the others.
+
+**Done when:** a step along the row holds 60 pictures a second on a normal laptop and 30 on the slow machine, the still is up within 50 ms, every scene is seen moving on both, and there are pictures of all 11 games in light and dark.
+
+### Z4. Between 10 and 30 trophies for every game
+
+Seven of the eleven games have 4 today; UPCYCLE has 62. Every game ends up with **10 to 30**, its one platinum included.
+
+| Game | Now | Goal | New ones about |
+|---|---|---|---|
+| Gridiron GM | 8 | 30 | Playing it yourself, drafts, records, trophies for the new physics, press and coach features |
+| Tidewater | 24 | 28 | Every biome, gear sets, weather catches |
+| Kithward | 11 | 24 | Every kith type, quests, no-loss trials, hidden places |
+| UPCYCLE | 62 | 30 | Keeps the best 30, see below |
+| Jeopardy | 5 | 14 | Daily doubles, comebacks, perfect final, hosting, building a board |
+| Headbands | 4 | 12 | Fastest guess, fewest questions, streaks, big rooms |
+| LIAR | 4 | 14 | Spotting lies as well as telling them, one vote away, a perfect night |
+| Rock Paper Gamble | 4 | 14 | All-in wins, streaks, a comeback from one chip |
+| Blackjack | 4 | 14 | Naturals, doubles, splits, beating a dealer 20 |
+| Draw It | 4 | 12 | Guessed in five seconds, everybody guesses, one color only |
+| Survey Feud | 4 | 12 | Number one answers, steals, a perfect final round |
+
+- **A good mix in each game:** about half bronze, then silver, a few gold, and exactly one platinum for all the others. Two to four are hidden, one to three can be missed (and say so).
+- **For things worth remembering,** not for counting: at most a third are "do it N times". Some for a first hour, some for skill, some for luck, one funny one.
+- **Party games** can be finished by a normal group in a few evenings, on one screen or online. Nothing needs strangers or a friend to lose on purpose.
+- **Every trophy has its own picture** that no other trophy has (the test for that stays), and its name and text fit the notice.
+- **UPCYCLE goes down to 30:** steps of the same ladder become one trophy, the rest stay in the game as milestones. **Nobody loses anything:** a trophy that was earned stays on the shelf as "Retired" and still counts for the level.
+- **A platinum stays a platinum.** Whoever has one keeps it when a game gets new trophies; the new ones simply show as still to earn.
+- Trophies a save already deserves are given quietly. The admin page can give all of the new ones, and the database rules already allow it.
+
+**Done when:** a test holds every game to 10 to 30 with one platinum, every trophy is earned once by a test through the real game event, an old account loads with nothing missing, and each picture has been looked at in the notice.
 
 ---
 
@@ -458,7 +502,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ## Order of commits
 
-0. Zuno Music loops (Z1), then the startup (Z2)
+0. Zuno Music loops (Z1), the moving backgrounds (Z3), the startup (Z2), then the trophies (Z4)
 1. Baseline numbers and the versioned play log
 2. Skeleton and engine (1A, 1B)
 3. Model layers and movement (1C, 1D), with normal maps, roughness, skin and rim light from Priority 7, because they belong to the same materials
