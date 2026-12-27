@@ -12,6 +12,7 @@ import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
+import { layersOf, sewn, type Layers } from "./layers";
 import { clothOf, dress, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
@@ -233,6 +234,12 @@ export class PlayerView {
   private readonly drift = new THREE.Vector3();
   private readonly was = new THREE.Vector3();
   private swayed = 0;
+  /** How hard he has been working, 0 to 1, and where he is in a breath. Both outlast the play. */
+  private heat = 0;
+  private breath = 0;
+  private lived = 0;
+  private readonly layers: Layers;
+  private readonly seed: number;
 
   constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info), /** For close-ups: a face with every line in it. */ fine = false) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
@@ -287,6 +294,13 @@ export class PlayerView {
     });
     for (const o of extra) o.removeFromParent();
     this.sway = first ? swayOf((first as THREE.SkinnedMesh).material as THREE.Material) : new THREE.Vector4(0, 0, 0, 0);
+    this.layers = layersOf(first ? ((first as THREE.SkinnedMesh).material as THREE.Material) : new THREE.Material());
+    this.seed = ((info.num * 73 + info.heightIn * 151 + info.weightLb * 37 + info.team * 409) % 997) / 997;
+    const l = this.layers;
+    l.life.set(0, 0, 0, 0.08);
+    l.marks.set(0, 0, wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : (this.seed * 13.7) % 1);
+    l.grab.w = 0;
+    l.face.set(0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
     if (body) {
       this.grow(body, named, k, g);
@@ -307,8 +321,9 @@ export class PlayerView {
       if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }
     this.skin.add(rig);
-    if (!wear.civil) for (const s of [1, -1]) {
-      const plate = numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
+    if (!wear.civil || wear.badge) for (const s of wear.badge ? [-1] : [1, -1]) {
+      const plate = wear.badge ? numberPlate(wear.badge.num, look, true, wear.badge.letter, shape, dressed(model, fine)) : numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
+      if (first) sewn(plate.material as THREE.Material, (first as THREE.SkinnedMesh).material as THREE.Material, CENTRE[P.chest] as [number, number, number]);
       plate.matrixAutoUpdate = false;
       this.plates.push(plate);
       this.skin.add(plate);
@@ -554,6 +569,52 @@ export class PlayerView {
     const s = 1 - Math.exp(-dt * 14);
     sway.set(sway.x + (w.x - sway.x) * s, sway.y + (w.y - sway.y) * s, sway.z + (w.z - sway.z) * s, sway.w + (0.0007 * speed - sway.w) * s);
   }
+  /** What the layers of him need to know: how bent his arms are, how he breathes, sweats and blinks, and what the grass has left on him. */
+  private living() {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - this.lived), { life, marks, face } = this.layers, { turns, drift } = this;
+    this.lived = now;
+    const bent = (a: number, b: number) => ease((turns[a].angleTo(turns[b]) - 0.25) / 1.7);
+    life.x = bent(P.armL, P.foreL);
+    life.y = bent(P.armR, P.foreR);
+    if (dt <= 0) return;
+    const speed = Math.min(9, drift.length()), work = (speed / 9) ** 2;
+    this.heat += (work > this.heat ? (work - this.heat) * dt * 0.35 : -this.heat * dt * 0.03);
+    this.breath += dt * (1.6 + 5.2 * this.heat);
+    const air = Math.sin(this.breath + this.seed * 6);
+    life.z = air * (0.35 + 0.65 * this.heat);
+    life.w = Math.min(1, Math.max(0.08, life.w + dt * (this.heat * 0.02 - 0.0012)));
+    // Down on the grass: earth where he lies, green where he slides.
+    const low = this.parts[P.pelvis].elements[13];
+    if (low < 0.5) { marks.x = Math.min(1, marks.x + dt * 0.05 * (1 + speed)); marks.y = Math.min(1, marks.y + dt * 0.09 * speed); }
+    // Blinks come every few seconds, now and then two at once. Mouth open for air, brow down when he strains.
+    const u = (now * 0.27 + this.seed * 17) % 1, twice = Math.floor(now * 0.27 + this.seed * 17) % 5 === 0;
+    const shut = (at: number) => Math.max(0, 1 - Math.abs(u - at) / 0.022);
+    face.x = Math.min(1, 1.5 * Math.max(shut(0.5), twice ? shut(0.57) : 0));
+    const k = 1 - Math.exp(-dt * 8);
+    face.y += (Math.max(0, this.heat * (0.55 + 0.35 * air) - 0.12) - face.y) * k;
+    // Somebody who is talking: the mouth opens and shuts with the syllables, a little differently every time.
+    if (this.speaking) face.y = Math.max(0, 0.2 + 0.42 * Math.sin(now * 17 + 2.2 * Math.sin(now * 5.3)) + 0.18 * Math.sin(now * 31));
+    face.z += (Math.max(work, 0.8 * Math.max(life.x, life.y) * this.heat) - face.z) * k;
+  }
+  /** He has the word. */
+  speaking = false;
+  /** Somebody's hand on his shirt: the cloth goes where the hand goes. `hard` 0 lets it go. */
+  tug(hand: THREE.Vector3 | null, hard: number) {
+    const { grab, pull } = this.layers;
+    if (!hand || hard <= 0) { grab.w *= 0.8; if (grab.w < 0.01) grab.w = 0; return; }
+    const { v, w } = this, body = hand.y > this.parts[P.spine].elements[13] ? P.chest : P.spine;
+    v.copy(hand).applyMatrix4(this.inv.copy(this.parts[body]).invert());
+    const c = CENTRE[body], flat = Math.hypot(v.x, v.z);
+    if (flat > 0.55 || flat < 0.02 || Math.abs(v.y) > 0.4) { grab.w *= 0.8; return; }
+    // Where the cloth is nearest to the hand, and from there out to it.
+    const r = 0.15 / flat;
+    w.set(v.x * r + c[0], v.y + c[1], v.z * r + c[2]);
+    grab.set(w.x, w.y, w.z, grab.w + (hard - grab.w) * 0.3);
+    pull.set(v.x / flat, -0.25, v.z / flat).multiplyScalar(Math.min(0.055, 0.02 + 0.12 * Math.max(0, flat - 0.15)));
+  }
+  private readonly inv = new THREE.Matrix4();
+  /** Where one of his palms is. */
+  palm(left: boolean, out: THREE.Vector3) { return out.setFromMatrixPosition(this.parts[left ? P.handL : P.handR]); }
   /** Where he is standing, and how high his helmet is. */
   place() {
     const head = this.parts[P.head].elements;
@@ -588,6 +649,7 @@ export class PlayerView {
     if (this.hat?.group.visible) this.hat.hair.matrix.copy(this.parts[P.head]);
     else this.decal?.matrix.copy(this.parts[P.head]);
     this.shirt();
+    this.living();
     for (const p of this.plates) p.matrix.copy(this.parts[P.chest]);
   }
 }

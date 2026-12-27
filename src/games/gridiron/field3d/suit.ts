@@ -1,4 +1,5 @@
 /** The uniformed body: one shared, smoothed model, shaped and shaded for each man, and painted for each club by the material. */
+import { LAYER_FRAGMENT_HEAD, LAYER_LIGHT, LAYER_VERTEX, LAYER_VERTEX_HEAD, layerUniforms } from "./layers";
 import { SOAKED, WET_HEAD, wetBody } from "./wet";
 import { RELIEF_HEAD, RELIEF_NORMAL, RELIEF_ROUGHNESS } from "./creases";
 import { LIMB_FRAGMENT, LIMB_HEAD, limbUniforms } from "./limbs";
@@ -173,7 +174,6 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
   const g = wear.gear;
   const ink = paintsOf(look);
   const skin = new THREE.Color(wear.skin);
-  const lip = skin.clone().multiply(new THREE.Color(0.74, 0.46, 0.44));
   const [rest, from] = [geo.getAttribute("rest"), geo.getAttribute("color")];
   const n = rest.count;
   const [swell, normal] = [geo.getAttribute("swell"), geo.getAttribute("normal")];
@@ -197,7 +197,8 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, shape: Shape): THR
     if (zone >= ZONE.shell) c.setRGB(1, 1, 1);
     else switch (zone) {
       case Z.skin: c.copy(skin); break;
-      case Z.lip: c.copy(lip); break;
+      // Lips are drawn pixel by pixel afterwards, with an edge as sharp as the screen.
+      case Z.lip: c.copy(skin); break;
       // Arms, socks and shoes are painted pixel by pixel afterwards.
       case Z.armL: case Z.foreL: case Z.armR: case Z.foreR: case Z.handL: case Z.handR: case Z.shoe: case Z.sole: case Z.sock: c.setRGB(1, 1, 1); break;
       case Z.strap: c.copy(ink[g.strapColor]); break;
@@ -258,13 +259,14 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
     const sock = new THREE.Color(inkHex(kit.socks, look.colors!));
     const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 11 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP }, limbUniforms(wear, ink, sock), { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
-      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
-      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + RELIEF_HEAD + WET_HEAD + s.fragmentShader
-        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}`)
-        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}`)
+      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP }, layerUniforms(m), limbUniforms(wear, ink, sock), { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
+      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + WET_HEAD + s.fragmentShader
+        .replace("#include <common>", `#include <common>\n${LAYER_FRAGMENT_HEAD}${RELIEF_HEAD}`)
+        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}\nif (isArm() > .5) gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0]));\nlayerColour(diffuseColor.rgb, uInk[0]);`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}layerShine(roughnessFactor);\n`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}\n${wetBody("(vZone > 19.5 && vZone < 20.5 ? 1. : 0.)", "(vZone < 5.5 ? 1. : 0.)", "(vZone > 5.5 && vZone < 10.5 ? .12 : 1.)")}`)
-        .replace("#include <opaque_fragment>", `${SHINE}\n#include <opaque_fragment>`)
+        .replace("#include <opaque_fragment>", `${SHINE}\n${LAYER_LIGHT}\n#include <opaque_fragment>`)
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (vZone > 19.5 && vZone < 20.5) metalnessFactor = uMetal;");
     };
     m.customProgramCacheKey = () => "gridiron-uniform";

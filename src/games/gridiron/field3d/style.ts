@@ -86,6 +86,7 @@ export class Styles {
   grow(leaves: number) {
     const { log } = this;
     if (this.strides instanceof LiveStrides) this.strides.grow();
+    this.feet.grow();
     for (; this.heard < log.events.length; this.heard++) {
       const e = log.events[this.heard];
       if (e.kind === "snap" || e.kind === "kick") this.rel = e.t;

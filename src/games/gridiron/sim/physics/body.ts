@@ -491,7 +491,13 @@ export class PlayerBody {
     const along = speed > 0.5 ? (ax * this.comVel[0] + az * this.comVel[2]) / speed : push;
     // Drive fades toward top speed; braking and cutting do not.
     const legs = along > 0 ? (5.5 + 3 * this.build.agility) * accel * clamp(1.15 - speed / this.topSpeed, 0.1, 1) : 8.5;
-    const limit = getting ? 1.5 : Math.min((legs + crouch * (1 + 2 * this.build.strength)) * this.f("push"), 0.95 * GRAVITY) * this.surface;
+    // Only a man who runs the way he faces can do it: backing up, that much brake would tip him over.
+    const fore = speed > 2.2 ? clamp((2 * (sin(this.yaw) * this.comVel[0] + cos(this.yaw) * this.comVel[2])) / speed - 0.3, 0, 1) : 0;
+    // Weight before direction. A new way to go means the hips go down first, then the outside foot takes it all at once.
+    const against = fore > 0 && !getting && !this.wrapped && !this.burden ? clamp((0.94 * speed - (wantSpeed > 0.5 ? (intent.vel[0] * this.comVel[0] + intent.vel[1] * this.comVel[2]) / Math.max(wantSpeed, speed) : 0)) / (0.6 * speed), 0, 1) * fore : 0;
+    this.load += (against - this.load) * (DT / (DT + (against > this.load ? 0.05 : 0.11)));
+    const planted = this.load * (2.4 + 3.6 * this.build.agility) * this.f("push");
+    const limit = getting ? 1.5 : Math.min((legs + crouch * (1 + 2 * this.build.strength)) * this.f("push") + planted, (0.95 + 0.38 * this.load) * GRAVITY) * this.surface;
     if (push > limit) {
       ax *= limit / push;
       az *= limit / push;
@@ -505,7 +511,7 @@ export class PlayerBody {
     const pelvisY = this.part(P.pelvis)[1];
     // Up and down with every step, a little more for a heavy man, and lower when he is going backward or sliding along.
     const bob = 0.016 * (1 + 0.6 * this.heft) * k * cos(4 * PI * this.phase) * smooth((speed - 1) / 3) * (1 - crouch);
-    const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch - 0.05 * this.crab) - 0.03 + bob;
+    const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch - 0.05 * this.crab - 0.085 * this.load * (1 - crouch)) - 0.03 + bob;
     this.balance = clamp(1 - this.shock / this.stout(), 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - (0.27 * this.burden) / this.steady, 0, 1);
     this.wobble = this.balance < 0.35 ? this.wobble + DT : Math.max(0, this.wobble - 2 * DT);
     if (getting) this.balance = 0.35 + 0.65 * up;
@@ -703,6 +709,8 @@ export class PlayerBody {
     this.gaze[0] += clamp((yaw - this.gaze[0]) * 14, -9, 9) * DT;
     this.gaze[1] += clamp((down - this.gaze[1]) * 14, -9, 9) * DT;
   }
+  /** How far he has sunk into a cut or a stop, 0 to 1. */
+  private load = 0;
   /** Where his eyes point, in the world. */
   sight(): V3 { return qRot(this.w.rot(this.parts[P.head]), [0, 0, 1]); }
 

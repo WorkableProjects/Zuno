@@ -59,14 +59,21 @@ float relief(vec3 p, float zone) {
 /** Bends the normal by the slope of the relief, and lets a little less light into the folds. */
 export const RELIEF_NORMAL = /* glsl */ `
 {
-  float near = clamp(1.6 - length(vViewPosition) / 26., 0., 1.);
-  if (near > 0. && vZone > 1.5) {
-    float h = relief(vRest, vZone) * near;
-    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+  float near = clamp(1.6 - length(vViewPosition) / 26., 0., 1.), fine = closeUp();
+  if (near > 0. && vZone > .5) {
+    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), rx = dFdx(vRest), ry = dFdy(vRest);
+    // From afar the slope is read off the neighbouring pixels. Up close that shows as steps, so it is worked out for each.
+    float h = relief(vRest, vZone), hx = dFdx(h), hy = dFdy(h);
+    if (fine > 0.) {
+      float k = h + grain(vRest);
+      hx = mix(hx, relief(vRest + rx, vZone) + grain(vRest + rx) - k, step(.001, fine));
+      hy = mix(hy, relief(vRest + ry, vZone) + grain(vRest + ry) - k, step(.001, fine));
+    }
     vec3 r1 = cross(py, normal), r2 = cross(normal, px);
     float det = dot(px, r1) * faceDirection;
-    vec3 slope = sign(det) * (clamp(dFdx(h), -.004, .004) * r1 + clamp(dFdy(h), -.004, .004) * r2);
+    vec3 slope = sign(det) * (clamp(hx * near, -.004, .004) * r1 + clamp(hy * near, -.004, .004) * r2);
     normal = normalize(abs(det) * normal - slope * 1.5);
+    if (fine > 0. && vZone > 20.5) { vec2 t = weave(vRest) * fine; normal = normalize(normal + (normalize(px) * t.x + normalize(py) * t.y) * .32); }
   }
 }
 `;

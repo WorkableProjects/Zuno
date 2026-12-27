@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { writePose } from "../../field3d/ceremonyPlan";
 import { loadModels } from "../../field3d/film";
+import { layersOf } from "../../field3d/layers";
 import { kitOf } from "../../field3d/kit";
 import { PlayerView } from "../../field3d/playerView";
 import { AbilityMarks } from "../../field3d/abilityMarks";
@@ -57,6 +58,8 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
         writePose(d, { x: 0, z: 0, yaw: 0, pose: "stand", t: 1 }, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }));
         d.set([6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
         v.pose(d, d, 0, 0);
+        // ?worn=0.8 : late in a hard game.
+        if (q.has("worn")) { const w = Number(q.get("worn")), l = layersOf((v as never as { body: THREE.SkinnedMesh }).body.material as THREE.Material); l.life.w = w; l.marks.x = w; l.marks.y = w * 0.8; l.face.set(i === 1 ? 1 : 0, w * 0.8, w); if (i === 2) { l.grab.set(0.1, 1.2, 0.15, 1); l.pull.set(0.02, -0.01, 0.055); } }
         const spin = new THREE.Group();
         spin.add(v.group);
         // Bones are placed in the world by hand, so the camera goes round each man instead.
