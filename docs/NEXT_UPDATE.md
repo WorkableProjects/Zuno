@@ -112,7 +112,7 @@ Every game has a living scene behind its page (a jetty in the rain, a lamp over 
 
 **Done when:** a step along the row holds 60 pictures a second on a normal laptop and 30 on the slow machine, the still is up within 50 ms, every scene is seen moving on both, and there are pictures of all 11 games in light and dark.
 
-### Z4. Between 10 and 30 trophies for every game
+### Z4. Between 10 and 30 trophies for every game, with missable and hard ones
 
 Six of the eleven games have only 4 today and Jeopardy has 5; UPCYCLE has 62. Every game ends up with **10 to 30**, its one platinum included.
 
@@ -130,7 +130,14 @@ Six of the eleven games have only 4 today and Jeopardy has 5; UPCYCLE has 62. Ev
 | Draw It | 4 | 12 | Guessed in five seconds, everybody guesses, one color only |
 | Survey Feud | 4 | 12 | Number one answers, steals, a perfect final round |
 
-- **A good mix in each game:** about half bronze, then silver, a few gold, and exactly one platinum for all the others. Two to four are hidden, one to three can be missed (and say so).
+- **A good mix in each game:** about 40% bronze, 30% silver, 30% gold, and exactly one platinum for all the others. Two to four are hidden.
+- **Missable ones in every game,** party games too: 2 to 5 each, marked "Missable" before it is too late.
+  - Solo games: one chance per save. Win the title in your first season; land your first legendary without a snapped line; finish a trial with the kith you started with.
+  - Party games: one chance per night, which is everything played in one room. Never miss a question all night; fool everybody in the first round; lead from the first hand to the last.
+  - There is always a way back (a new save, a new night), so no platinum is ever lost for good. When one is missed, the list says so and how to get another try.
+- **Harder ones in every game:** at least a quarter are really hard, and 1 to 3 are for the very best ("Only a few will have this"). Hard by skill, never by hours or luck alone. For example: an unbeaten season in Gridiron GM on the top difficulty; every biome's rarest fish in one save; a whole trial in Kithward without losing a kith; a Jeopardy board with no wrong answer; five wins in a row from the last chip in Rock Paper Gamble.
+- **They count for more:** a very hard gold is worth twice the points of a normal one towards the level, and its notice says how rare it is. Trophies that are already earned keep their metal.
+- God Mode, easier rules and admin gifts never earn a hard one by themselves; one the admin gave is marked as given.
 - **For things worth remembering,** not for counting: at most a third are "do it N times". Some for a first hour, some for skill, some for luck, one funny one.
 - **Party games** can be finished by a normal group in a few evenings, on one screen or online. Nothing needs strangers or a friend to lose on purpose.
 - **Every trophy has its own picture** that no other trophy has (the test for that stays), and its name and text fit the notice.
@@ -138,7 +145,7 @@ Six of the eleven games have only 4 today and Jeopardy has 5; UPCYCLE has 62. Ev
 - **A platinum stays a platinum.** Whoever has one keeps it when a game gets new trophies; the new ones simply show as still to earn.
 - Trophies a save already deserves are given quietly. The admin page can give all of the new ones, and the database rules already allow it.
 
-**Done when:** a test holds every game to 10 to 30 with one platinum, every trophy is earned once by a test through the real game event, an old account loads with nothing missing, and each picture has been looked at in the notice.
+**Done when:** a test holds every game to 10 to 30 with one platinum, every trophy is earned once by a test through the real game event, an old account loads with nothing missing, each picture has been looked at in the notice, every game has its missable and hard ones, and each hard one has been shown to be possible by a test or a played game.
 
 ---
 
