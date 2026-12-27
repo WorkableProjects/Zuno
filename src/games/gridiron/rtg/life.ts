@@ -162,7 +162,7 @@ export function text(l: Life, from: string, words: string, tone?: Message["tone"
 export interface Job { id: string; name: string; about: string; hours: number; does: Effect; when?: (l: Life) => boolean; best?: "timing" | "read" | "rhythm" }
 export const JOBS: readonly Job[] = [
   { id: "throw", name: "Extra throws", about: "Timing routes with your receivers after practice", hours: 2, does: { skill: 3, chem: 5, energy: -5 }, best: "timing" },
-  { id: "film", name: "Film study", about: "You see what they like to do on third down. It is marked before the snap on game day", hours: 2, does: { mind: 3, trust: 1 }, best: "read" },
+  { id: "film", name: "Film study", about: "You see what they like to do on third down, and you see it sooner on game day", hours: 2, does: { mind: 3, trust: 1 }, best: "read" },
   { id: "lift", name: "Weight room", about: "Heavy on Tuesday, fast on Thursday", hours: 2, does: { body: 3, energy: -6 }, best: "rhythm" },
   { id: "rest", name: "Rest", about: "Sleep, food, and the phone in another room", hours: 2, does: { energy: 16, composure: 2 } },
   { id: "study", name: "School work", about: "A test, a paper, a tutor", hours: 2, does: { study: 11 }, when: (l) => l.chapter === "hs" || l.chapter === "college" },
