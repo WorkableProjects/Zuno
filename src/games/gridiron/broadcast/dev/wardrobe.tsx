@@ -6,6 +6,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { writePose } from "../../field3d/ceremonyPlan";
 import { loadModels } from "../../field3d/film";
 import { layersOf } from "../../field3d/layers";
+import { coachWear } from "../../field3d/coachBody";
+import { inventLook, PRESETS as COACHES } from "../../gmCoachLook";
 import { kitOf } from "../../field3d/kit";
 import { PlayerView } from "../../field3d/playerView";
 import { AbilityMarks } from "../../field3d/abilityMarks";
@@ -53,7 +55,9 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
         const [heightIn, weightLb, num] = bodies ? MEN[i] : [74, 218, 10 + ((from + i) * 7) % 80];
         const team = real ? real[i] : TEAMS[bodies ? 3 : (from + i) % 32];
         const info = { team: 0 as const, num, heightIn, weightLb };
-        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}${real ? team.wear : ""}`, { ...wearFor(info), name: team.name }, q.has("fine"));
+        // ?wardrobe=coach : the presets of the creator, then whoever comes up.
+        const boss = q.get("wardrobe") === "coach" ? coachWear(COACHES[from + i]?.look ?? inventLook("dev", from + i), team) : null;
+        const v = boss ? new PlayerView(model, { ...info, heightIn: boss.heightIn, weightLb: boss.weightLb }, boss.look, boss.key, boss.wear, q.has("fine")) : new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}${real ? team.wear : ""}`, { ...wearFor(info), name: team.name }, q.has("fine"));
         const d = new Float32Array(PART_COUNT * 7 + 7);
         writePose(d, { x: 0, z: 0, yaw: 0, pose: "stand", t: 1 }, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }));
         d.set([6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);

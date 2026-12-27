@@ -38,14 +38,14 @@ export function Office() {
           <Slab title="From the owner">{owner.length ? <ul className="gx-lines">{owner.slice(0, 3).map((m) => <li key={m.id}><b>{m.subject}</b>{m.body}</li>)}</ul> : <Empty>He hasn't written yet.</Empty>}</Slab>
         </div>
         <Slab title="Your record here"><div className="gx-tenure"><Mark team={t} size={120} /><p><strong>{all[0]}-{all[1]}{all[2] ? `-${all[2]}` : ""}</strong><span>{plural(c.history.length + (inSeason ? 1 : 0), "season")}, {plural(titles, "title")}, {t.market.toLowerCase()} market</span></p></div>
-          <div className="gx-row"><Btn onClick={() => go("staff")}>Staff</Btn><Btn onClick={() => go("playbook")}>Playbook</Btn><Btn onClick={() => go("history")}>Trophy room</Btn></div></Slab>
+          <div className="gx-row"><Btn onClick={() => go("creator")}>Your look</Btn><Btn onClick={() => go("staff")}>Staff</Btn><Btn onClick={() => go("playbook")}>Playbook</Btn><Btn onClick={() => go("history")}>Trophy room</Btn></div></Slab>
       </div>
     </div>
   );
 }
 
 export function StaffRoom() {
-  const { c, update } = useGm();
+  const { c, update, go } = useGm();
   const t = userTeam(c);
   const open = OFFSEASON.includes(c.phase);
   const [role, setRole] = useState<StaffRole>("OC");
@@ -63,7 +63,7 @@ export function StaffRoom() {
           {STAFF_ROLES.map((r) => { const x = t.staff[r]; return <button key={r} type="button" data-deal role="radio" aria-checked={r === role} className={r === "OC" || r === "DC" ? "is-lead" : ""} onClick={() => { setRole(r); setHire(null); }}><i>{ROLE[r]}</i><b>{x?.name ?? "Vacant"}</b>{x && <span><Rating value={x.rating} />{x.scheme ? <em>{x.scheme}</em> : <em>Develops +{x.dev}</em>}</span>}</button>; })}
         </div>
         <Slab title={ROLE[role]}>
-          {now ? <CoachRow x={now} /> : <Empty>The job is open.</Empty>}
+          {now ? <CoachRow x={now} right={<Btn small onClick={() => go("creator:s-" + role)}>Look</Btn>} /> : <Empty>The job is open.</Empty>}
           <h3>Available coaches</h3>
           {!open && <p className="gx-dim">Hiring opens in the offseason.</p>}
           {target && <Ask label="Confirm hire" yes="Confirm hire" onNo={() => setHire(null)} onYes={() => { const id = target.id; setHire(null); update(hireCoach(c, id)); }}><p>Hire {target.name} for {cash(target.salary)} a year?{t.staff[target.role] ? ` ${t.staff[target.role]!.name} goes back to the available pool.` : ""}{(target.role === "OC" || target.role === "DC") && target.scheme ? ` Your ${target.role === "OC" ? "offensive scheme" : "defensive front"} changes to ${target.scheme}.` : ""}</p></Ask>}

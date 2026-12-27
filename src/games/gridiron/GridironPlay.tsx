@@ -20,6 +20,8 @@ import { Playbook } from "./screens/Playbook";
 import { Ctx, RevCtx, DirtyCtx, type GmCtx } from "./screens/ui";
 import { BoxScore } from "./shell/BoxScore";
 import { Office, StaffRoom } from "./shell/Coach";
+import { PressScreen } from "./shell/Press";
+import { CoachCreator } from "./shell/CoachCreator";
 import { Contracts } from "./shell/Contracts";
 import { DepthChart } from "./shell/Depth";
 import { Specialists } from "./shell/Specialists";
@@ -396,6 +398,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "road": return <Road key={arg} at={arg ? Number(arg) : undefined} />;
       case "playoffleaders": return <PlayoffLeaders />;
       case "week": return <Week />;
+      case "press": return <PressScreen />;
       case "practice": return <Practice />;
       case "plan": return <GamePlan />;
       case "roster": return <RosterHome />;
@@ -423,6 +426,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "camp": return <CampBattles />;
       case "stadium": return <StadiumScreen />;
       case "staff": return <StaffRoom />;
+      case "creator": return <CoachCreator key={arg} start={arg} />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
       case "auto": return <AutoScreen />;
       case "rules": return <RulesScreen />;

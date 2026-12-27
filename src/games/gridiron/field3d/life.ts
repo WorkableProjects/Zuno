@@ -15,11 +15,16 @@ export type Act =
   | "mic" | "hold" | "roll" | "push" | "chop" | "fold" | "point" | "first" | "wave" | "grab" | "wide" | "crown" | "flex"
   // The officials: arms up, the clock stopped, the ball dead, a flag on its way, a whistle, a foot on the spot, and the replay screen.
   | "score" | "clock" | "dead" | "toss" | "whistle" | "mark" | "monitor" | "safety"
+  // A coach: a word into the headset, his eyes on the card, a play signaled in, a nod, a hand on his chin, palms up, a fist, a shrug,
+  // a pointed finger, a talk with a hand on a shoulder, the headset thrown down, a signature, a handshake.
+  | "ear" | "card" | "sign" | "nod" | "chin" | "palms" | "fist" | "shrug" | "poke" | "shoulder" | "slam" | "write" | "shake"
+  // At a table in front of microphones, and across from it.
+  | "desk" | "plead" | "glare" | "ask" | "notes"
   | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap"
   // After a touchdown.
   | "dance" | "spike" | "sky" | "leap" | "hop" | "bear" | "perch" | "comfort" | "slump" | "pound" | "scuff" | "blame" | "sulk";
 /** Men who do these are close enough to touch, and are not kept apart. */
-const CLOSE = new Set<Act>(["tend", "lie", "lean", "restrain", "bear", "perch", "comfort", "pound", "sulk", "sky", "leap", "hop"]);
+const CLOSE = new Set<Act>(["tend", "lie", "lean", "restrain", "bear", "perch", "comfort", "pound", "sulk", "sky", "leap", "hop", "shoulder", "shake"]);
 export type Crew = "ref" | "umpire" | "down" | "line" | "field" | "side" | "back" | "medic" | "coach";
 export interface Goal { x: number; z: number; yaw: number; act: Act; /** Metres a second he is in no hurry to pass. */ pace: number; /** He keeps his eyes on what is happening and backs up as long as he can. */ watch?: boolean }
 
@@ -230,6 +235,114 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       turns[P.head] = q3(-0.08 + Math.sin(t * 1.1) * 0.05, Math.sin(t * 0.8) * 0.12);
       set(arm(1, 0.35, -0.95, 2.25), arm(-1, 1.12, -0.6, 1.0));
       break;
+    // ----- a coach
+    case "ear": {
+      // One hand on the ear, the other over the microphone so nobody can read his lips.
+      turns[P.head] = q3(0.12, Math.sin(t * 0.7) * 0.18);
+      turns[P.chest] = q3(0.05 + breath, Math.sin(t * 0.45) * 0.12);
+      set(arm(1, 0.18, -0.55, 2.5), Math.sin(t * 0.35 + seed * 6) > 0 ? arm(-1, 0.86, -1.02, 2.12) : arm(-1, 1.16, -0.35, 1.15));
+      break;
+    }
+    case "card": {
+      // The card comes up, his eyes go down it, and now and then he turns it over.
+      const over = smooth(clamp(Math.sin(t * 0.8 + seed * 5) * 3 - 1.6, 0, 1));
+      turns[P.head] = q3(0.44, Math.sin(t * 1.9) * 0.1);
+      turns[P.chest] = q3(0.06);
+      set(arm(1, 1.12, -0.6, 1.5), arm(-1, 1.08, -0.72 - over * 0.12, 1.42 + over * 0.35));
+      break;
+    }
+    case "sign": {
+      // A play sent in by hand: cap, chest, arm, and a windmill to finish.
+      const beat = Math.floor(t * 1.9) % 5, u = smooth(clamp(((t * 1.9) % 1) * 3, 0, 1));
+      const l: Array<[number, number, number]> = [[0.2, -0.75, 2.45], [1.05, -0.45, 1.95], [0.1, -0.2, 0.2], [-0.9, -0.35, 1.2], [1.2, -0.6, 1.3]], r: Array<[number, number, number]> = [[1.2, -0.4, 1.2], [0.15, -0.7, 2.4], [0.1, -0.2, 0.2], [0.9, -0.7, 1.7], [-1.1, -0.4, 0.6]];
+      const [a, b] = [l[beat], l[(beat + 4) % 5]], [c, d] = [r[beat], r[(beat + 4) % 5]];
+      set(arm(1, mix(b[0], a[0], u), mix(b[1], a[1], u), mix(b[2], a[2], u)), arm(-1, mix(d[0], c[0], u), mix(d[1], c[1], u), mix(d[2], c[2], u)));
+      turns[P.head] = q3(-0.04, 0);
+      break;
+    }
+    case "nod":
+      turns[P.head] = q3(0.1 + 0.16 * Math.max(0, Math.sin(t * 5)), 0);
+      set(akimbo(1), arm(-1, 1.2, -0.3, 0.9));
+      break;
+    case "chin":
+      // Arms crossed, one hand up at his chin.
+      turns[P.head] = q3(0.14, Math.sin(t * 0.5 + seed * 4) * 0.2);
+      set(arm(1, 1.3, 0.05, 2.1), arm(-1, 0.98, -0.62, 2.42));
+      break;
+    case "palms": {
+      const u = smooth(clamp(Math.sin(t * 2.2) * 1.4, 0, 1));
+      turns[P.head] = q3(-0.1 * u, Math.sin(t * 1.2) * 0.3);
+      set(arm(1, mix(1.0, 0.6, u), -0.35, mix(0.9, 0.7, u)), arm(-1, mix(1.0, 0.6, u), -0.35, mix(0.9, 0.7, u)));
+      break;
+    }
+    case "fist": {
+      const u = Math.max(0, Math.sin(t * 6.5)) * smooth(clamp(2.2 - t * 0.6, 0.35, 1));
+      legs(0.2 + 0.12 * u, 0.28 + 0.2 * u, 0.12);
+      turns[P.pelvis] = q3(0.1 + 0.12 * u);
+      turns[P.chest] = q3(0.05 + 0.12 * u, 0.22 * u);
+      set(arm(1, 1.05, -0.2, 1.6), arm(-1, mix(0.35, 1.05, u), mix(-0.9, -0.2, u), mix(1.75, 1.9, u)));
+      break;
+    }
+    case "shrug": {
+      const u = smooth(clamp(Math.sin(t * 1.8) * 2, 0, 1));
+      turns[P.head] = q3(0, 0, 0.16 * u);
+      set(arm(1, 1.15, 0.02, 1.35 + 0.15 * u, 0.12 * u), arm(-1, 1.15, 0.02, 1.35 + 0.15 * u, 0.12 * u));
+      break;
+    }
+    case "poke": {
+      const u = Math.max(0, Math.sin(t * 7));
+      turns[P.pelvis] = q3(0.1);
+      turns[P.head] = q3(0.05 + 0.05 * u);
+      set(akimbo(1), arm(-1, 0.55, -1.0 - 0.12 * u, 0.55 - 0.35 * u));
+      break;
+    }
+    case "shoulder":
+      // A hand on the shoulder of the man in front of him, and something to say.
+      turns[P.head] = q3(0.08 + Math.sin(t * 3.2) * 0.04, Math.sin(t * 0.9) * 0.1);
+      set(arm(1, 0.2, -1.22, 0.35), arm(-1, 1.1, -0.5 - Math.sin(t * 2.6) * 0.16, 1.35));
+      break;
+    case "slam": {
+      // Off comes the headset, and down it goes.
+      const off = smooth(clamp(t / 0.4, 0, 1)), down = smooth(clamp((t - 0.6) / 0.16, 0, 1)), rest = smooth(clamp((t - 1.3) / 0.6, 0, 1)), b = down * (1 - rest);
+      legs(0.1 + 0.4 * b, 0.14 + 0.55 * b, 0.14);
+      turns[P.pelvis] = q3(0.05 + 0.42 * b);
+      turns[P.chest] = q3(-0.12 * off * (1 - down) + 0.4 * b);
+      turns[P.head] = q3(0.1 + 0.2 * rest);
+      set(rest > 0.5 ? akimbo(1) : arm(1, 1.1, 0.1, 0.8), rest > 0.5 ? akimbo(-1) : arm(-1, mix(mix(1.2, -0.7, off), 1.25, down), mix(mix(0, -0.5, off), -0.35, down), mix(mix(0.6, 1.5, off), 0.15, down)));
+      break;
+    }
+    case "write": {
+      // At a table with a pen.
+      turns[P.pelvis] = q3(0.3);
+      turns[P.chest] = q3(0.24);
+      turns[P.head] = q3(0.4 + Math.sin(t * 2) * 0.02);
+      set(arm(1, 1.1, -0.75, 0.9), arm(-1, 1.12, -0.72 + Math.sin(t * 9) * 0.02, 0.98 + Math.sin(t * 6.3) * 0.05));
+      break;
+    }
+    case "desk": case "plead": case "glare": {
+      // Sitting behind a table, forearms on it. He talks with his hands, or he does not talk at all.
+      legs(1.5, 1.42, 0.12);
+      const u = act === "plead" ? 0.5 + 0.5 * Math.sin(t * 2.7 + Math.sin(t * 1.1)) : 0, w = act === "plead" ? Math.sin(t * 1.9) : 0;
+      turns[P.pelvis] = q3(act === "glare" ? 0.22 : 0.13 + 0.05 * u);
+      turns[P.chest] = q3(0.05 + breath, Math.sin(t * 0.5 + seed * 4) * 0.07 + w * 0.06);
+      turns[P.head] = q3(act === "glare" ? 0.1 : 0.02 + 0.05 * Math.sin(t * 3.1) * u, act === "glare" ? 0 : Math.sin(t * 0.6 + seed * 3) * 0.22);
+      set(arm(1, 1.12, -0.62 - 0.16 * u, 1.35 - 0.45 * u), arm(-1, 1.12, -0.62 - 0.2 * Math.max(0, w), 1.35 - 0.5 * Math.max(0, w)));
+      break;
+    }
+    case "ask": case "notes": {
+      legs(1.5, 1.42, 0.1);
+      turns[P.pelvis] = q3(act === "ask" ? 0.16 : 0.05);
+      const u = act === "ask" ? smooth(clamp(t / 0.5, 0, 1)) : 0;
+      turns[P.head] = q3(act === "ask" ? -0.02 + 0.03 * Math.sin(t * 4) : 0.34 - 0.3 * smooth(clamp(Math.sin(t * 0.7 + seed * 9) * 3, 0, 1)), Math.sin(t * 0.4 + seed * 7) * 0.1);
+      set(arm(1, 1.12, -0.62, 1.2), arm(-1, mix(1.14, 1.0, u), mix(-0.64 + Math.sin(t * 7 + seed * 9) * 0.015, -0.85, u), mix(1.25, 2.05, u)));
+      break;
+    }
+    case "shake": {
+      const u = Math.sin(t * 7) * smooth(clamp(1.6 - t * 0.5, 0, 1));
+      turns[P.pelvis] = q3(0.07);
+      set(null, arm(-1, 1.18, -0.78 + u * 0.07, 0.72 + u * 0.1));
+      break;
+    }
     case "fold":
       set(arm(1, 1.3, 0.12, 2.2), arm(-1, 1.3, -0.02, 2.2));
       break;

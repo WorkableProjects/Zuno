@@ -275,7 +275,12 @@ export class Sidelines {
   /** Until when a ball nobody holds counts as coming at them. */
   private incoming = -1;
   private hearts: [Heart | null, Heart | null] = [null, null];
+  /** Set when the real head coaches are out there: these two stay out of their way. */
+  stand: ((side: 0 | 1) => boolean) | null = null;
+  /** Also told whatever the benches are told. */
+  onNews: ((n: News) => void) | null = null;
   react({ kind, side }: News) {
+    this.onNews?.({ kind, side });
     const toward = this.at.x;
     if (kind === "gain" || kind === "stop") {
       // A good play for one of them is a bad one for the other.
@@ -359,7 +364,8 @@ export class Sidelines {
         p.face = snap ? face : p.face + turnTo(face - p.face) * Math.min(1, dt * 6);
         for (let k = 0; k < 16; k++) pose[i * 16 + k] += (want[k] - pose[i * 16 + k]) * ease;
         figures.gear.array[i] = go.gear;
-        const size = p.size;
+        // The real one is there: this one is not.
+        const size = p.role === "head" && p.side !== 2 && this.stand?.(p.side) ? 0 : p.size;
         const c = Math.cos(p.face) * size;
         const s = Math.sin(p.face) * size;
         const z = p.role === "photo" ? p.d : p.side === 1 || (p.role === "official" && p.n > 1) ? FIELD.wide + p.d : -p.d;

@@ -12,6 +12,7 @@ import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
+import { coachPieces } from "./coachBody";
 import { layersOf, sewn, type Layers } from "./layers";
 import { clothOf, dress, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
@@ -298,7 +299,7 @@ export class PlayerView {
     this.seed = ((info.num * 73 + info.heightIn * 151 + info.weightLb * 37 + info.team * 409) % 997) / 997;
     const l = this.layers;
     l.life.set(0, 0, 0, 0.08);
-    l.marks.set(0, 0, wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : (this.seed * 13.7) % 1);
+    l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : (this.seed * 13.7) % 1);
     l.grab.w = 0;
     l.face.set(0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
@@ -329,7 +330,8 @@ export class PlayerView {
       this.skin.add(plate);
     }
     model.updateMatrixWorld(true);
-    this.decal = wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
+    if (wear.coach) for (const x of coachPieces(wear.coach, look, wear.skin)) { this.pieces.push(x); this.skin.add(x.mesh); }
+    this.decal = wear.coach ? null : wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
     if (this.decal) this.skin.add(this.decal);
     const mat = new THREE.MeshStandardMaterial({ color: look.jersey, roughness: 0.7 });
     partShapes(build).forEach((s) => {
@@ -409,6 +411,7 @@ export class PlayerView {
 
   /** Lets go of what only he has. The uniform, the visor and the team's logo are shared, and stay. */
   dispose() {
+    for (const x of this.pieces) x.mesh.geometry.dispose();
     this.own?.dispose();
     if (this.hat) { this.hat.bare.dispose(); this.hat.gearBare?.dispose(); for (const m of this.hat.group.children) (m as THREE.Mesh).geometry.dispose(); this.hat.hair.geometry.dispose(); }
     for (const p of this.plates) {
@@ -417,6 +420,8 @@ export class PlayerView {
       (p.material as THREE.Material).dispose();
     }
   }
+  /** What hangs on a coach, and where. */
+  private pieces: Array<{ part: number; mesh: THREE.Mesh }> = [];
   private own: THREE.BufferGeometry | null = null;
   private body: THREE.SkinnedMesh | null = null;
   private gear: THREE.SkinnedMesh | null = null;
@@ -650,6 +655,7 @@ export class PlayerView {
     else this.decal?.matrix.copy(this.parts[P.head]);
     this.shirt();
     this.living();
+    for (const x of this.pieces) x.mesh.matrix.copy(this.parts[x.part]);
     for (const p of this.plates) p.matrix.copy(this.parts[P.chest]);
   }
 }

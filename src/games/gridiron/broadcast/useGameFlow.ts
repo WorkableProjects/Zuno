@@ -59,6 +59,7 @@ import type { Career, PlayScript, ScheduledGame, Team } from "../gmTypes";
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
 import { CUT } from "../field3d/touchdown";
+import { headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
 import { momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
@@ -126,6 +127,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
   const tv = home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
   const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
+  const coaches = useMemo(() => [headLook(c, home), headLook(c, away)] as const, [c, home, away]);
   const show = useMemo(() => makeShow(c, game, theme, cond, userSide), [c, game, theme, cond, userSide]);
 
   // The physics lives in its own worker for the length of the game. Without one, the quick model decides and nothing else changes.
@@ -1239,6 +1241,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
       tracking: settings.tracking && (replaying || !!auto),
       alive: live && !replaying && !auto && !reviewing,
       crew: crewNo(g.seed),
+      coaches,
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
       unit,
       hurry: hurrying,

@@ -213,6 +213,8 @@ export interface Team {
   staff: Staff;
   /** NFL mode: the head coach as he really is. Your own club has you instead. */
   coach?: { name: string; rating: number; age: number };
+  /** Its head coach, when somebody has drawn him. */
+  coachLook?: import("./gmCoachLook").CoachLook;
 }
 
 export type StaffRole = "OC" | "DC" | "ST" | "QB" | "RB" | "WR" | "OL" | "DL" | "LB" | "DB";
@@ -226,6 +228,8 @@ export interface Coach {
   scheme?: OffScheme | DefBase;
   salary: number;
   age: number;
+  /** What he looks like, when somebody has drawn him. */
+  look?: import("./gmCoachLook").CoachLook;
 }
 export type Staff = Partial<Record<StaffRole, Coach>>;
 
@@ -476,6 +480,8 @@ export interface Career {
   seed: number;
   slot: number;
   coachName: string;
+  /** What you look like. Left out, it comes from your name: see gmCoachLook. */
+  coachLook?: import("./gmCoachLook").CoachLook;
   userTeam: number;
   year: number;
   phase: Phase;
@@ -501,6 +507,8 @@ export interface Career {
   training: { focus: "Balanced" | "Offense" | "Defense" | "Rookies" | "Conditioning"; intensity: "Light" | "Normal" | "Hard" };
   deadCap: Record<number, number[]>; // teamId -> dead money by league year offset
   pressPending: boolean;
+  /** What you have told the press, and how each reporter feels about you: see gmPress. */
+  press?: import("./gmPress").PressState;
   log: string[];
   /** The user's own play designs (see gmCustomPlays). Absent on older saves. */
   customPlays?: CustomPlay[] | CustomPlayRecord[];

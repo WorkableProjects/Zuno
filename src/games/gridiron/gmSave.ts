@@ -9,6 +9,7 @@
  *   v4 (6.0): every player has height, weight, abilities, focus and persona; optional `living` state.
  * `migrateCareer` upgrades anything older and fills defaults for missing optional fields.
  */
+import { readLook } from "./gmCoachLook";
 import { validateAuto } from "./gmAuto";
 import { validateCamp } from "./gmCamp";
 import { validateClub } from "./gmOwner";
@@ -150,6 +151,12 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (typeof slot === "number") c.slot = slot;
   else if (typeof c.slot !== "number") c.slot = 1;
   if (typeof c.coachName !== "string") c.coachName = "Coach";
+  // A look that does not make sense is put right, and one that is not there stays away.
+  if (c.coachLook !== undefined) c.coachLook = readLook(c.coachLook, c.seed, c.coachName);
+  for (const t of c.teams) {
+    if (t?.coachLook !== undefined) t.coachLook = readLook(t.coachLook, c.seed, t.id);
+    for (const x of Object.values(t?.staff ?? {})) if (x?.look !== undefined) x.look = readLook(x.look, c.seed, x.id);
+  }
   if (typeof c.seed !== "number") c.seed = 1;
   if (typeof c.nextId !== "number") {
     const ids = Object.keys(c.players).map(Number).filter(Number.isFinite);

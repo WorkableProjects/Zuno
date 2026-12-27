@@ -1,3 +1,4 @@
+import type { CoachLook } from "../gmCoachLook";
 import type { Impact } from "../sim/log/impacts";
 import { useEffect, useRef, useState } from "react";
 import type { Team } from "../gmTypes";
@@ -17,6 +18,8 @@ import type { ShowCue, ShowRound } from "../field3d/ceremonyPlan";
 import { FieldView, type FieldViewProps } from "../FieldView";
 
 export interface Look3D {
+  /** The two head coaches: home, then away. */
+  coaches?: readonly [CoachLook, CoachLook];
   /** Which of the crews works this game. */
   crew?: number;
   home: Team;
@@ -106,6 +109,7 @@ export function PlayField({ film, filmed, playing = false, look, onLost, ...flat
       alive={look.alive}
       scene={look.scene}
       crew={look.crew}
+      coaches={look.coaches}
       unit={look.unit}
       intro={look.intro}
       hurry={look.hurry}

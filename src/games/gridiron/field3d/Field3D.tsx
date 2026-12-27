@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
 import { advance, felt, FELT, impactsOf, type Impact } from "../sim/log/impacts";
 import type { UnitCue } from "./between";
@@ -59,6 +60,8 @@ export interface Field3DProps {
   intro?: number;
   /** No huddle: they go straight to the line. */
   hurry?: boolean;
+  /** The two head coaches: home, then away. */
+  coaches?: readonly [CoachLook, CoachLook];
   /** Which crew works this game. */
   crew?: number;
   /** Somebody is hurt, or the referee is talking. */
@@ -154,6 +157,11 @@ export function Field3D(p: Field3DProps) {
       const keys: [string, string] = [named(o.home, !!worn[0].away), named(o.away, !!worn[1].away)];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
       player.current.life.crewSeed = o.crew ?? 0;
+      if (o.coaches) {
+        const bosses = player.current.life.hire(o.coaches, [o.home, o.away]);
+        s.stadium.sidelines.onNews = (n) => bosses.hear(n);
+        s.stadium.sidelines.stand = (side) => bosses.men[side].view.group.visible;
+      }
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);
       props.current.onReady?.();

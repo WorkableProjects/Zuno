@@ -8,8 +8,10 @@ import { PART_COUNT, scaleOf } from "../sim/physics/body";
 import { YARD } from "../sim/physics/units";
 import type { Shot } from "./cameras";
 import type { Film } from "./film";
+import type { CoachLook } from "../gmCoachLook";
+import { Bosses } from "./bosses";
 import { benchAt, Body, huddleAt, waitAt, type Act, type Crew, type Spot } from "./life";
-import { FIELD } from "./look";
+import { FIELD, type StadiumTeam } from "./look";
 import { PlayerView, type TeamLook } from "./playerView";
 import { buildMonitor, FEW, Flag, followTo, LETTER, lookOf, postAt, POSTS, seenBy, signalsAt, type Post } from "./referees";
 import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
@@ -47,6 +49,9 @@ export class Between {
   /** What each of them signals now that the play is over. */
   private signs = new Map<Post, Act>();
   private screen: THREE.Group | null = null;
+  /** The two head coaches, when the game knows what they look like. */
+  bosses: Bosses | null = null;
+  hire(looks: readonly [CoachLook, CoachLook], teams: readonly [StadiumTeam, StadiumTeam]) { return (this.bosses = new Bosses(this.model, this.group, looks, teams)); }
   /** Which seven they are: the same crew works the whole game. */
   crewSeed = 0;
   private medics: Array<{ body: Body; view: PlayerView }> = [];
@@ -490,20 +495,23 @@ export class Between {
     this.way = hero.body.x > FIELD.midX ? -1 : 1;
     const party = { x: clamp(hero.body.x, 6, FIELD.long - 6), z: clamp(hero.body.z, 8, FIELD.wide - 8) }, tap = cue.joy === "tap", ref = this.officials()[0]?.body ?? null;
     this.low = cue.rage === "coach" ? { x: clamp(party.x + this.way * 14, 24, FIELD.long - 24), z: hero.body.side === 0 ? FIELD.wide + 0.3 : -0.3 } : { x: party.x + this.way * 13, z: clamp(party.z, 12, FIELD.wide - 12) };
-    const coach = cue.rage === "coach" ? this.coachOf(cue, cue.foe).body : null;
+    const coach = cue.rage === "coach" ? this.coachOf(cue, cue.foe, hero.body.side === 0 ? 1 : 0).body : null;
     this.fest = party;
     if (tap) this.greet(cue); else this.at = party;
     this.cast = { hero: hero.body, joy: tap ? [] : joy, sad, coach, ref: cue.rage === "ref" ? ref : null };
     gather(this.cast, cue.joy!, cue.rage!, party, this.low, this.way);
     for (const m of up) m.view.group.visible = true;
   }
-  private coachOf(cue: SceneCue, color = cue.color ?? "#22262A") {
+  private coachOf(cue: SceneCue, color = cue.color ?? "#22262A", side = cue.side ?? 0) {
+    if (this.bosses) { const m = this.bosses.men[side]; this.coach = m; this.busy.add(m.body); m.view.group.visible = true; return m; }
     let c = this.coaches.get(color);
     if (!c) { c = this.person({ ...uni("plain", color, "#1B1E22"), helmet: color }, `coach${color.slice(1)}`, "coach", 3 + this.coaches.size, true); this.coaches.set(color, c); }
     this.coach = c;
     c.view.group.visible = true;
     return c;
   }
+  /** Coaches who are in a scene and not on their own. */
+  private busy = new Set<Body>();
   private judge: Body | null = null;
   private tirade(cue: SceneCue) {
     const side = cue.side ?? 0, out = side === 0 ? 1 : -1, c = this.coachOf(cue);
@@ -526,13 +534,14 @@ export class Between {
     if (this.scene.kind === "flag") for (const f of this.flags) f.pick();
     if (this.hurt) { this.hurt.view.group.visible = this.st < 1; for (const x of this.medics) x.view.group.visible = false; }
     if (this.ride) this.ride.group.visible = false;
-    if (this.coach) this.coach.view.group.visible = false;
+    if (this.coach && !this.bosses) this.coach.view.group.visible = false;
     for (const m of this.heap) m.lift = 0;
     this.heap = [];
     if (this.cast?.coach) for (const c of this.coaches.values()) if (c.body === this.cast.coach) c.view.group.visible = false;
     if (this.cast) for (const b of [...this.cast.joy, ...this.cast.sad]) { b.lift = 0; b.held = false; }
     this.cast = null;
     this.scene = null;
+    this.busy.clear();
     this.hurt = null;
     this.pair = this.coach = null;
     this.placed = "";
@@ -710,6 +719,10 @@ export class Between {
     for (const c of crew) { c.body.update(dt, everyone); this.draw(c, ball); }
     // Both of them, when each has something to say about it.
     for (const c of this.coaches.values()) if (c === this.coach || c.body === this.cast?.coach) { c.body.update(dt, everyone); this.draw(c, ball); }
+    if (this.bosses) {
+      for (const m of this.bosses.men) if (this.busy.has(m.body)) { m.body.update(dt, everyone); m.act = m.body.goal.act; this.bosses.draw(m, ball.position); }
+      this.bosses.update(dt, ball.position, this.stage.camera.position, !arriving, this.busy);
+    }
     if (this.hurt) for (const m of this.medics) { m.body.update(dt, everyone); this.draw(m, ball); }
     // The ball: with whoever had it, then on the grass for the next snap.
     const log = this.film.log;
@@ -750,6 +763,7 @@ export class Between {
     const s = this.spot;
     if (!s || !this.crew.length) return;
     this.group.visible = true;
+    this.bosses?.update(dt, ball, this.stage.camera.position, false, this.busy);
     const kick = this.posts(film);
     // Somebody saw something: out it comes.
     if (film && dt > 0) for (const e of film.log.events) if (e.kind === "flag" && e.who !== undefined && e.t <= t && e.t > t - dt * 3) {
@@ -798,6 +812,7 @@ export class Between {
   dispose() {
     this.stop();
     for (const f of this.flags) f.dispose();
+    this.bosses?.dispose();
     for (const x of [...this.crew, ...this.medics]) x.view.dispose();
     if (this.ride) dropVehicle(this.ride);
     this.stage.remove(this.group);

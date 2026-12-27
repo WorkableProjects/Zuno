@@ -142,6 +142,7 @@ function Card({ card, lead, onDone }: { card: WeekCard; lead?: boolean; onDone: 
     save();
     if (p && (ch.id === "pay" || ch.id === "extend")) void scene(sceneFor.signing({ playerId: p.id, line: r.message.replace(/^[^:]*: /, "") }, fullName(p)));
   } });
+  if (card.kind === "press") picks.push({ label: "Take questions", stakes: "Go to the press room", run: () => go("press") });
   if (card.kind === "press") for (const ch of PRESS_CHOICES) picks.push({ label: ch.label, stakes: [ch.morale ? `Morale ${ch.morale > 0 ? "+" : ""}${ch.morale}` : "", ch.job ? `Job ${ch.job > 0 ? "+" : ""}${ch.job}` : ""].filter(Boolean).join(", "), run: () => onDone(card, pressConference(c, ch.id)) });
   if (card.kind === "practice") { picks.push({ label: "Keep this plan", stakes: `${c.training.focus}, ${c.training.intensity.toLowerCase()}`, run: () => onDone(card, `Practice is set: ${c.training.focus.toLowerCase()} focus at ${c.training.intensity.toLowerCase()} intensity.`) }); picks.push({ label: "Change it", run: () => go("practice") }); }
   if (card.kind === "trade") {
