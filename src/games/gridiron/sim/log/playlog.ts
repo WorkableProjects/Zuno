@@ -1,5 +1,6 @@
 /** What the screen plays back: every body's place over time, the ball, and the events. Drawing never runs the physics. */
-import { PART_COUNT } from "../physics/body";
+import { CENTRE, PART_COUNT, PARTS } from "../physics/body";
+import { qRot, sub, type Quat, type V3 } from "../math";
 
 /** x, y, z and a rotation for each part. */
 export const PART_FLOATS = 7;
@@ -20,15 +21,60 @@ export type MoveName =
 export type ThrowHow = "pocket" | "pressure" | "run" | "sidearm" | "jump" | "dive";
 export type PlayLogEvent = { t: number; kind: "snap" | "throw" | "catch" | "drop" | "tip" | "interception" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff" | "pitch" | "fake" | "fumble" | "recovery" | "sack" | "touchdown" | "out" | "incomplete" | "kick" | "good" | "nogood" | "touchback" | "faircatch" | "flag" | "pressure" | "shed" | "pancake" | "move" | "motion"; move?: MoveName; who?: number; by?: number; value?: number; clean?: number; /** Throws: which kind. */ how?: ThrowHow };
 
+/** The shape of the log. 1 did not say: it was the fourteen parts of ORIGINAL_PARTS, in that order. */
+export const LOG_VERSION = 2;
+/** The body a log without a version was recorded with. Never changes. */
+export const ORIGINAL_PARTS = ["pelvis", "spine", "chest", "head", "armL", "foreL", "armR", "foreR", "thighL", "shinL", "footL", "thighR", "shinR", "footR"] as const;
+
 export interface PlayLog {
+  /** Left out, it is 1. */
+  version?: number;
+  /** The name of every part a player is made of, in the order `data` has them. */
+  parts?: readonly string[];
   hz: number;
   frames: number;
   players: PlayLogPlayer[];
-  /** frames × (players × 14 parts × 7, then the ball's 7) */
+  /** frames × (players × parts × 7, then the ball's 7) */
   data: Float32Array;
   /** Holder per frame, -1 when nobody has it. */
   holder: Int8Array;
   events: PlayLogEvent[];
+}
+
+/** What a new log says about itself. */
+export const logHead = () => ({ version: LOG_VERSION, parts: PARTS as readonly string[] });
+
+/** The part another one hangs on when the body that was recorded did not have it, nearest first. */
+const STANDS_FOR: Record<string, readonly string[]> = {
+  spineLow: ["spine", "pelvis"], neck: ["chest"], collarL: ["chest"], collarR: ["chest"], handL: ["foreL"], handR: ["foreR"], toeL: ["footL"], toeR: ["footR"],
+};
+/**
+ * Opens a log for the body of today, whatever body it was recorded with. Parts are matched by name; one that the old body did not
+ * have rides along, unbent, on the part it belongs to. A log that already fits comes back as it is.
+ */
+export function openLog(log: PlayLog, names: readonly string[] = PARTS, centre: readonly V3[] = CENTRE): PlayLog {
+  const had = log.parts ?? ORIGINAL_PARTS;
+  if (had.length === names.length && had.every((n, i) => n === names[i])) return log.version === LOG_VERSION ? log : { ...log, ...logHead(), parts: names };
+  if ((log.version ?? 1) > LOG_VERSION) throw new Error(`This play was recorded by a newer version (${log.version}).`);
+  const from = names.map((n) => { const at = had.indexOf(n); if (at >= 0) return { at, ride: false }; const s = (STANDS_FOR[n] ?? []).map((x) => had.indexOf(x)).find((i) => i >= 0); return { at: s ?? had.indexOf("pelvis"), ride: true }; });
+  const restOf = (n: string) => centre[names.indexOf(n)];
+  const men = log.players.length, was = had.length * PART_FLOATS, now = names.length * PART_FLOATS, a = men * was + PART_FLOATS, b = men * now + PART_FLOATS, data = new Float32Array(log.frames * b);
+  for (let f = 0; f < log.frames; f++) {
+    for (let m = 0; m < men; m++) {
+      const o = f * a + m * was, q = f * b + m * now;
+      from.forEach(({ at, ride }, i) => {
+        const s = o + at * PART_FLOATS, d = q + i * PART_FLOATS;
+        for (let k = 0; k < PART_FLOATS; k++) data[d + k] = log.data[s + k];
+        const host = restOf(had[at]);
+        if (!ride || !host) return;
+        // Where it sits on the part that carries it, turned with that part.
+        const off = qRot([log.data[s + 3], log.data[s + 4], log.data[s + 5], log.data[s + 6]] as Quat, sub(centre[i], host));
+        for (let k = 0; k < 3; k++) data[d + k] += off[k];
+      });
+    }
+    data.set(log.data.subarray(f * a + men * was, (f + 1) * a), f * b + men * now);
+  }
+  return { ...log, version: LOG_VERSION, parts: names, data };
 }
 
 export const frameSize = (players: number) => players * PART_COUNT * PART_FLOATS + PART_FLOATS;

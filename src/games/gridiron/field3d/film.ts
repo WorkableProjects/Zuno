@@ -1,7 +1,7 @@
 /** Plays a recorded snap on the stage. It only reads the film; nothing here can change what happened. */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
+import { frameSize, openLog, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
 import { P, PART_COUNT } from "../sim/physics/body";
 import { flap } from "./suit";
 import { YARD } from "../sim/physics/units";
@@ -128,6 +128,9 @@ export class FilmPlayer {
   /** `alive`: the men of the last play are still out there, and run to their places for this one. Returns the seconds that takes. */
   load(film: Film, routes: boolean, alive = false): number {
     if (!alive) this.life.stop();
+    // An older film was recorded with another body: it is dressed in today's before anything reads it.
+    const log = film.live ? film.log : openLog(film.log);
+    if (log !== film.log) film = { ...film, log };
     this.film = film;
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     const place = (p: Pt): [number, number] => (film.dir > 0 ? [(x0 + p.y) * YARD, (film.ballY + p.x) * YARD] : [(x0 - p.y) * YARD, (160 / 3 - film.ballY - p.x) * YARD]);

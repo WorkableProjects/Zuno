@@ -92,3 +92,30 @@ describe("watched plays", () => {
     expect(g.heat!.hits[back] ?? 0).toBeGreaterThanOrEqual(0);
   }, 120_000);
 });
+
+describe("the play log says what it is made of", () => {
+  it("opens a log from before it had names, and dresses an older body in a newer one", async () => {
+    const { frameSize, logHead, openLog, ORIGINAL_PARTS, LOG_VERSION, PART_FLOATS } = await import("../src/games/gridiron/sim/log/playlog");
+    const { CENTRE, PARTS } = await import("../src/games/gridiron/sim/physics/body");
+    const n = ORIGINAL_PARTS.length, size = 2 * n * PART_FLOATS + PART_FLOATS, data = new Float32Array(3 * size).map((_, i) => (i % PART_FLOATS === 6 ? 1 : i % PART_FLOATS < 3 ? i : 0));
+    const old = { hz: 60, frames: 3, players: [{ team: 0, num: 1, heightIn: 74, weightLb: 220 }, { team: 1, num: 2, heightIn: 70, weightLb: 190 }], data, holder: new Int8Array(3), events: [] } as never as import("../src/games/gridiron/sim/log/playlog").PlayLog;
+    const now = openLog(old);
+    expect(now.version).toBe(LOG_VERSION);
+    expect(now.parts).toEqual(PARTS);
+    if (PARTS.length === n) expect(now.data).toBe(data);
+    expect(openLog(now)).toBe(now);
+    expect(logHead().parts).toEqual(PARTS);
+    // A body with a hand the old one did not have, in another order.
+    const names = ["handL", "pelvis", ...ORIGINAL_PARTS.filter((p) => p !== "pelvis")], fore = CENTRE[PARTS.indexOf("foreL")], centre = names.map((p) => (p === "handL" ? ([fore[0] + 0.2, fore[1], fore[2]] as [number, number, number]) : CENTRE[PARTS.indexOf(p as never)]));
+    const more = openLog(old, names, centre), at = (d: Float32Array, frame: number, stride: number, man: number, parts: number, p: number) => Array.from(d.slice(frame * stride + (man * parts + p) * PART_FLOATS, frame * stride + (man * parts + p) * PART_FLOATS + 3));
+    const wide = 2 * names.length * PART_FLOATS + PART_FLOATS;
+    expect(more.data.length).toBe(3 * wide);
+    expect(at(more.data, 2, wide, 1, names.length, 1)).toEqual(at(data, 2, size, 1, n, 0));
+    const arm = at(data, 2, size, 1, n, ORIGINAL_PARTS.indexOf("foreL"));
+    expect(at(more.data, 2, wide, 1, names.length, 0)[0]).toBeCloseTo(arm[0] + 0.2, 3);
+    // The ball stays last.
+    expect(more.data[2 * wide + wide - PART_FLOATS]).toBe(data[2 * size + size - PART_FLOATS]);
+    expect(frameSize(2)).toBe(2 * PARTS.length * PART_FLOATS + PART_FLOATS);
+    expect(() => openLog({ ...old, version: 99, parts: ["x"] })).toThrow(/newer/);
+  });
+});
