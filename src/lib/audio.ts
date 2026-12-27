@@ -50,6 +50,14 @@ export const RADIO: readonly Song[] = [
  * new order each visit. They step aside for hover and game-page music and pick up where they left off.
  */
 export const MENU_TRACKS: readonly string[] = RADIO.filter((x) => !x.mature).map((x) => x.file);
+/** The songs marked 13+. Only the 13+ loop, or somebody picking one, plays them. */
+export const OLDER_TRACKS: readonly string[] = RADIO.filter((x) => x.mature).map((x) => x.file);
+
+/** Off: the shuffle, as always. All: the chosen list, round after round. Song: the one that is on, over and over. */
+export type LoopMode = "off" | "all" | "song";
+export type LoopList = "pg" | "older";
+const LOOP_KEY = "zuno.radio.loop";
+const OLDER_OK_KEY = "zuno.radio.older-ok";
 const MENU_KEY = "zuno.menumusic";
 /** It sits under the game tracks. */
 const MENU_LEVEL = 0.5;
@@ -101,6 +109,11 @@ let menuSong = "";
 let menuPast: string[] = [];
 /** Songs that would not load, in a row: after a whole round of them the menu gives up and stays silent. */
 let menuMisses = 0;
+let loopMode: LoopMode = readLoop();
+/** Everybody's list at the start of every visit: the 13+ one is never on until somebody turns it on. */
+let loopList: LoopList = "pg";
+/** The next song, fetched while this one ends, so that there is no gap between them. */
+let warmed: HTMLAudioElement | null = null;
 const players = new Map<SoundTheme, HTMLAudioElement | null>();
 const listeners = new Set<() => void>();
 
@@ -109,6 +122,15 @@ function readMuted(): boolean {
     return localStorage.getItem(MUTE_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+function readLoop(): LoopMode {
+  try {
+    const v = localStorage.getItem(LOOP_KEY);
+    return v === "all" || v === "song" ? v : "off";
+  } catch {
+    return "off";
   }
 }
 
@@ -187,12 +209,17 @@ export function shuffled(songs: readonly string[], last: string, random: () => n
   if (out.length > 1 && out[out.length - 1] === last) out.unshift(out.pop()!);
   return out;
 }
-function cueSong(a: HTMLAudioElement) {
+/** What plays on its own right now. The 13+ songs only with Loop on and the switch at 13+. */
+export const autoTracks = (): readonly string[] => (loopMode === "all" && loopList === "older" ? OLDER_TRACKS : MENU_TRACKS);
+function fillQueue() {
   if (!menuQueue.length) {
-    menuQueue = shuffled(MENU_TRACKS, menuSong);
+    menuQueue = shuffled(autoTracks(), menuSong);
     // The very first song of a visit is Zuno's own.
-    if (!menuSong) menuQueue = [...menuQueue.filter((x) => x !== HOME_THEME), HOME_THEME];
+    if (!menuSong && menuQueue.includes(HOME_THEME)) menuQueue = [...menuQueue.filter((x) => x !== HOME_THEME), HOME_THEME];
   }
+}
+function cueSong(a: HTMLAudioElement) {
+  fillQueue();
   tune(a, menuQueue.pop()!);
 }
 /** Its address. Plus signs and ampersands stay as they are: not every server turns them back. */
@@ -200,6 +227,16 @@ export const songUrl = (file: string) => `${import.meta.env.BASE_URL}music/${enc
 function tune(a: HTMLAudioElement, file: string) {
   menuSong = file;
   a.src = songUrl(file);
+  // The browser's own loop goes round without a gap.
+  a.loop = loopMode === "song";
+  warmed = null;
+}
+/** The last seconds of a song: the next one is fetched already. */
+function warmNext(a: HTMLAudioElement) {
+  if (warmed || loopMode === "song" || !(a.duration - a.currentTime < 12)) return;
+  fillQueue();
+  warmed = new Audio(songUrl(menuQueue[menuQueue.length - 1]));
+  warmed.preload = "auto";
 }
 const menuHeard = () => !muted && (pinned || (menuOn && menuWanted && !playing && !held));
 
@@ -210,13 +247,20 @@ function menuPlayer(): HTMLAudioElement | null {
     a.preload = "auto";
     a.volume = 0;
     a.addEventListener("playing", () => (menuMisses = 0));
-    a.addEventListener("ended", () => nextMenuSong());
+    a.addEventListener("ended", () => {
+      // A browser that did not go round by itself.
+      if (loopMode === "song") {
+        a.currentTime = 0;
+        syncMenu(60);
+      } else advance(loopMode === "all" ? 60 : FADE_IN_MS);
+    });
+    a.addEventListener("timeupdate", () => warmNext(a));
     a.addEventListener("error", () => {
-      if (++menuMisses >= MENU_TRACKS.length) {
+      if (++menuMisses >= autoTracks().length) {
         menuAudio = null;
         menuSong = "";
         listeners.forEach((l) => l());
-      } else nextMenuSong();
+      } else advance(FADE_IN_MS);
     });
     cueSong(a);
     menuAudio = a;
@@ -229,12 +273,15 @@ function menuPlayer(): HTMLAudioElement | null {
 const remember = () => { if (menuSong) menuPast = [...menuPast, menuSong].slice(-30); };
 /** On to the next song. */
 export function nextMenuSong() {
+  advance(FADE_IN_MS);
+}
+function advance(fadeMs: number) {
   const a = menuAudio;
   if (!a) return;
   a.pause();
   remember();
   cueSong(a);
-  syncMenu(FADE_IN_MS);
+  syncMenu(fadeMs);
   listeners.forEach((l) => l());
 }
 /** The song that can be heard now, or null. */
@@ -306,6 +353,53 @@ export function previousSong() {
   tune(a, before);
   syncMenu(250);
   listeners.forEach((l) => l());
+}
+export const radioLoop = (): LoopMode => loopMode;
+export const radioList = (): LoopList => loopList;
+export function setRadioLoop(mode: LoopMode) {
+  if (mode === loopMode) return;
+  const before = autoTracks();
+  loopMode = mode;
+  try {
+    localStorage.setItem(LOOP_KEY, mode);
+  } catch {
+    /* storage unavailable: the choice lasts for this visit */
+  }
+  if (menuAudio) menuAudio.loop = mode === "song";
+  if (autoTracks() !== before) relist();
+  listeners.forEach((l) => l());
+}
+export const nextLoop = (mode: LoopMode): LoopMode => (mode === "off" ? "all" : mode === "all" ? "song" : "off");
+/** Has somebody on this device said yes to the 13+ songs before? */
+export function isOlderAgreed(): boolean {
+  try {
+    return localStorage.getItem(OLDER_OK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+/** Which songs the loop goes through. Choosing 13+ is the yes; PG moves on from a 13+ song at once. */
+export function setRadioList(list: LoopList) {
+  if (list === "older") {
+    try {
+      localStorage.setItem(OLDER_OK_KEY, "1");
+    } catch {
+      /* storage unavailable: it asks again next time */
+    }
+  }
+  if (list === loopList) return;
+  loopList = list;
+  relist();
+  if (list === "pg" && songOf(menuSong)?.mature) nextMenuSong();
+  listeners.forEach((l) => l());
+}
+/** Another list: its round starts with the next song. */
+function relist() {
+  menuQueue = [];
+  menuMisses = 0;
+  warmed = null;
+  // A player that gave up on the other list gets another try.
+  if (menuAudio === null) menuAudio = undefined;
 }
 export function seekRadio(at: number) {
   if (menuAudio && Number.isFinite(menuAudio.duration)) menuAudio.currentTime = Math.max(0, Math.min(menuAudio.duration - 0.25, at));
