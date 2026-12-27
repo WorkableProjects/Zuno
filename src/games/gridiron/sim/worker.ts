@@ -1,5 +1,6 @@
 /** Works out a whole play off the main thread, so the screen never waits for the physics. */
-import wasm from "jolt-physics/jolt-physics.wasm.wasm?url";
+import plain from "jolt-physics/jolt-physics.wasm.wasm?url";
+import simd from "../../../vendor/jolt/jolt-physics.wasm.wasm?url";
 import { fingerprint, type PlayLog } from "./log/playlog";
 import { loadJolt } from "./physics/load";
 import type { PlayInput } from "./play/football";
@@ -8,6 +9,8 @@ import { LivePlay, type LiveBit, type LiveStart } from "./play/live";
 import type { LiveSetup } from "./play/manual";
 import type { PadState } from "./control/pad";
 import { buildScene, SCENES, type SceneInfo } from "./physics/scenes";
+
+const where = (fast: boolean) => (fast ? simd : plain);
 
 export interface SimRequest {
   id: number;
@@ -72,7 +75,7 @@ function order(o: LiveOrder) {
 
 async function work(e: MessageEvent<SimRequest | PlayRequest | LiveRequest>) {
   if ("live" in e.data) {
-    const engine = await loadJolt(() => wasm);
+    const engine = await loadJolt(where);
     drop();
     const play = new LivePlay(engine, e.data.live, e.data.turn, e.data.setup);
     live = { id: e.data.id, play, timer: 0, last: 0 };
@@ -81,7 +84,7 @@ async function work(e: MessageEvent<SimRequest | PlayRequest | LiveRequest>) {
     return;
   }
   if ("play" in e.data) {
-    const engine = await loadJolt(() => wasm);
+    const engine = await loadJolt(where);
     const t = performance.now();
     const played = runPlay(engine, e.data.play);
     if (e.data.turn) turnLog(played.log);
@@ -89,7 +92,7 @@ async function work(e: MessageEvent<SimRequest | PlayRequest | LiveRequest>) {
     return;
   }
   const { id, scene, seed } = e.data;
-  const J = await loadJolt(() => wasm);
+  const J = await loadJolt(where);
   const start = performance.now();
   const stage = buildScene(J, scene, seed);
   const log = stage.run(SCENES.find((s) => s.id === scene)!.seconds);

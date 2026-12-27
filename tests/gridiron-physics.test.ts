@@ -119,3 +119,14 @@ describe("the play log says what it is made of", () => {
     expect(() => openLog({ ...old, version: 99, parts: ["x"] })).toThrow(/newer/);
   });
 });
+
+describe("the two builds of the engine", () => {
+  it("give the same play, to the last bit", async () => {
+    const { fourAtATime, loadBuild } = await import("../src/games/gridiron/sim/physics/load");
+    const { buildScene } = await import("../src/games/gridiron/sim/physics/scenes");
+    const { fingerprint } = await import("../src/games/gridiron/sim/log/playlog");
+    expect(fourAtATime()).toBe(true);
+    const film = async (fast: boolean) => { const engine = await loadBuild(fast), s = buildScene(engine, "pile", 3), log = s.run(3); s.destroy(); return fingerprint(log); };
+    expect(await film(true)).toBe(await film(false));
+  }, 60_000);
+});

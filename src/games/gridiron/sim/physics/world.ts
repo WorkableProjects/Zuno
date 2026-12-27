@@ -47,6 +47,8 @@ export interface JointSpec {
   swing: [number, number];
   hz: number;
   torque: number;
+  /** A knee or an elbow: it bends about this one axis (in the world, in the starting pose), and `twist` is how far. */
+  hinge?: V3;
 }
 
 export interface Contact {
@@ -63,6 +65,9 @@ interface BodyRec {
   owner: number;
   mass: number;
   inWorld: boolean;
+  /** Where it is in the engine's memory, and whether its middle is its centre of mass, so its place can be read there. */
+  ptr: number;
+  plain: boolean;
 }
 
 const maxBodies = 512;
@@ -72,7 +77,7 @@ export class World {
   /** World positions (3), rotations (4), velocities (3) and spins (3) per body, refreshed after every step. */
   state = new Float64Array(maxBodies * 13);
   contacts: Contact[] = [];
-  private joints: Array<{ c: JoltNS.SwingTwistConstraint; torque: number; hz: number }> = [];
+  private joints: Array<{ c: JoltNS.SwingTwistConstraint | JoltNS.HingeConstraint; motors: JoltNS.MotorSettings[]; torque: number }> = [];
   private grips = new Map<number, { c: JoltNS.DistanceConstraint; a: number; b: number }>();
   private nextGrip = 1;
   private jolt: JoltNS.JoltInterface;
@@ -228,7 +233,7 @@ export class World {
     J.destroy(c);
     const i = this.bodies.length;
     if (i >= maxBodies) throw new Error("too many bodies");
-    this.bodies.push({ body, owner: spec.owner ?? -1, mass: spec.mass, inWorld: true });
+    this.bodies.push({ body, owner: spec.owner ?? -1, mass: spec.mass, inWorld: true, ptr: J.getPointer(body) >> 2, plain: !fixed && spec.shape.kind !== "hull" });
     this.byId.set(J.getPointer(body), i);
     this.read(i);
     return i;
@@ -236,6 +241,7 @@ export class World {
 
   joint(s: JointSpec): number {
     const J = this.J;
+    if (s.hinge) return this.hinge(s, s.hinge);
     const c = new J.SwingTwistConstraintSettings();
     const set = (k: "mTwistAxis1" | "mTwistAxis2" | "mPlaneAxis1" | "mPlaneAxis2", v: V3) => {
       const t = new J.Vec3(...v);
@@ -266,7 +272,36 @@ export class World {
     con.SetSwingMotorState(J.EMotorState_Position);
     con.SetTwistMotorState(J.EMotorState_Position);
     J.destroy(c);
-    this.joints.push({ c: con, torque: s.torque, hz: s.hz });
+    this.joints.push({ c: con, motors: [con.GetSwingMotorSettings(), con.GetTwistMotorSettings()], torque: s.torque });
+    return this.joints.length - 1;
+  }
+  /** One axis, soft over the last few degrees at either end. */
+  private hinge(s: JointSpec, axis: V3): number {
+    const J = this.J, c = new J.HingeConstraintSettings();
+    const set = (k: "mHingeAxis1" | "mHingeAxis2" | "mNormalAxis1" | "mNormalAxis2", v: V3) => { const t = new J.Vec3(...v); c[k] = t; J.destroy(t); };
+    const p = new J.RVec3(...s.at);
+    c.mPoint1 = p;
+    c.mPoint2 = p;
+    J.destroy(p);
+    set("mHingeAxis1", axis);
+    set("mHingeAxis2", axis);
+    set("mNormalAxis1", s.planeA);
+    set("mNormalAxis2", s.planeB);
+    c.mLimitsMin = s.twist[0];
+    c.mLimitsMax = s.twist[1];
+    c.mLimitsSpringSettings.mFrequency = 20;
+    c.mLimitsSpringSettings.mDamping = 1;
+    const m = c.mMotorSettings;
+    m.mSpringSettings.mMode = J.ESpringMode_FrequencyAndDamping;
+    m.mSpringSettings.mFrequency = s.hz;
+    m.mSpringSettings.mDamping = 1;
+    m.mMinTorqueLimit = -s.torque;
+    m.mMaxTorqueLimit = s.torque;
+    const con = J.castObject(c.Create(this.bodies[s.a].body, this.bodies[s.b].body), J.HingeConstraint);
+    this.sys.AddConstraint(con);
+    con.SetMotorState(J.EMotorState_Position);
+    J.destroy(c);
+    this.joints.push({ c: con, motors: [con.GetMotorSettings()], torque: s.torque });
     return this.joints.length - 1;
   }
 
@@ -278,8 +313,8 @@ export class World {
 
   /** Scale a joint's muscle strength. 0 is limp. */
   tone(joint: number, k: number) {
-    const { c, torque } = this.joints[joint];
-    for (const m of [c.GetSwingMotorSettings(), c.GetTwistMotorSettings()]) {
+    const { motors, torque } = this.joints[joint];
+    for (const m of motors) {
       m.mMinTorqueLimit = -torque * k;
       m.mMaxTorqueLimit = torque * k;
     }
@@ -365,7 +400,58 @@ export class World {
     this.contacts = [];
     this.jolt.Step(dt, 1);
     this.contacts.sort((x, y) => x.a - y.a || x.b - y.b || x.at[0] - y.at[0] || x.at[1] - y.at[1] || x.at[2] - y.at[2]);
-    for (let i = 0; i < this.bodies.length; i++) if (this.bodies[i].inWorld) this.read(i);
+    this.readAll();
+  }
+
+  /**
+   * Where a body keeps its place, turn and speeds, in the engine's own memory. Asking for each number costs more than the
+   * arithmetic done with it, so they are read straight from there. Found by looking for a body with known numbers; an engine that
+   * keeps them elsewhere is simply asked, one at a time.
+   */
+  private spots: { pos: number; rot: number; motion: number; vel: number; spin: number } | null = null;
+  private look() {
+    const J = this.J, body = this.bodies.find((b) => b.mass > 0)?.body;
+    if (!body) return;
+    const id = body.GetID(), was = { p: body.GetPosition(), q: body.GetRotation(), v: body.GetLinearVelocity(), w: body.GetAngularVelocity() };
+    const keep = [was.p.GetX(), was.p.GetY(), was.p.GetZ(), was.q.GetX(), was.q.GetY(), was.q.GetZ(), was.q.GetW(), was.v.GetX(), was.v.GetY(), was.v.GetZ(), was.w.GetX(), was.w.GetY(), was.w.GetZ()];
+    const put = (n: number[]) => {
+      this.tr.Set(n[0], n[1], n[2]);
+      this.tq.Set(n[3], n[4], n[5], n[6]);
+      this.bi.SetPositionAndRotation(id, this.tr, this.tq, J.EActivation_Activate);
+      this.tv.Set(n[7], n[8], n[9]);
+      body.SetLinearVelocity(this.tv);
+      this.tv.Set(n[10], n[11], n[12]);
+      body.SetAngularVelocity(this.tv);
+    };
+    put([1.5, 2.25, 3.125, 0.5, -0.5, 0.5, -0.5, 4.5, 5.25, 6.125, 7.5, 8.25, 9.125]);
+    const f = J.HEAPF32, u = J.HEAPU32 as Uint32Array | undefined, at = J.getPointer(body) >> 2;
+    const find = (base: number, span: number, ...n: number[]) => { for (let i = 0; i < span; i++) if (n.every((x, k) => f[base + i + k] === x)) return i; return -1; };
+    const pos = find(at, 60, 1.5, 2.25, 3.125), rot = find(at, 60, 0.5, -0.5, 0.5, -0.5), words = u ?? new Uint32Array(f.buffer);
+    for (let i = 0; i < 60 && pos >= 0 && rot >= 0; i++) {
+      const m = words[at + i] >> 2;
+      if (m < 256 || m + 40 > f.length) continue;
+      const vel = find(m, 24, 4.5, 5.25, 6.125), spin = find(m, 24, 7.5, 8.25, 9.125);
+      if (vel >= 0 && spin >= 0) { this.spots = { pos, rot, motion: i, vel, spin }; break; }
+    }
+    put(keep);
+  }
+  private looked = false;
+  private readAll() {
+    if (!this.looked) { this.looked = true; this.look(); }
+    const n = this.bodies.length, at = this.spots, s = this.state;
+    if (!at) { for (let i = 0; i < n; i++) if (this.bodies[i].inWorld) this.read(i); return; }
+    const f = this.J.HEAPF32, words = new Uint32Array(f.buffer);
+    for (let i = 0; i < n; i++) {
+      const b = this.bodies[i];
+      if (!b.inWorld) continue;
+      if (!b.plain) { this.read(i); continue; }
+      const p = b.ptr, m = words[p + at.motion] >> 2;
+      let o = i * 13;
+      s[o++] = f[p + at.pos]; s[o++] = f[p + at.pos + 1]; s[o++] = f[p + at.pos + 2];
+      s[o++] = f[p + at.rot]; s[o++] = f[p + at.rot + 1]; s[o++] = f[p + at.rot + 2]; s[o++] = f[p + at.rot + 3];
+      s[o++] = f[m + at.vel]; s[o++] = f[m + at.vel + 1]; s[o++] = f[m + at.vel + 2];
+      s[o++] = f[m + at.spin]; s[o++] = f[m + at.spin + 1]; s[o] = f[m + at.spin + 2];
+    }
   }
 
   private read(i: number) {
