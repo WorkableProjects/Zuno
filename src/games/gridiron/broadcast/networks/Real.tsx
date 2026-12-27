@@ -17,7 +17,7 @@ const Logo = ({ s, x, size = 46 }: { s: Shown; x: 0 | 1; size?: number }) => <sp
 const Clock = ({ s }: { s: Shown }) => (s.bug.final ? <span className="tv-clock">Final</span> : <span className="tv-clock"><Roll text={s.bug.clock} /></span>);
 const Pc = ({ s, colon = false }: { s: Shown; colon?: boolean }) => <span className="tv-pc" data-low={s.bug.playClockLow || undefined}>{s.bug.playClock !== null && <>{colon ? ":" : ""}<Roll text={String(s.bug.playClock).padStart(2, "0")} /></>}</span>;
 const Down = ({ s, children }: { s: Shown; children?: ReactNode }) => <span className="tv-down" data-tone={s.inline?.kind ?? (s.flag ? "flag" : undefined)}>{s.inline || s.flag ? <Inline s={s} /> : <span className="tv-dn">{children ?? downOf(s.bug)}</span>}</span>;
-const Period = ({ s }: { s: Shown }) => <span className="tv-per" key={s.bug.period}>{s.bug.period}</span>;
+const Period = ({ s }: { s: Shown }) => s.bug.final ? null : <span className="tv-per" key={s.bug.period}>{s.bug.period}</span>;
 const Team = ({ s, x, children, className = "" }: { s: Shown; x: 0 | 1; children: ReactNode; className?: string }) => <div className={`tv-team ${cls(s, x)} ${className}`} style={panelVars(s.colors[x])}>{children}<Plus s={s} side={x} /></div>;
 const Abbr = ({ s, x, record = false }: { s: Shown; x: 0 | 1; record?: boolean }) => <span className="tv-id"><b>{s.bug.teams[x].abbr}</b>{record && <small>{s.bug.teams[x].record}</small>}</span>;
 

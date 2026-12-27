@@ -327,3 +327,15 @@
 @keyframes cd-ar { from { opacity: 0; transform: translateX(-34px); } }
 @container stage (max-width: 720px) { .cd-around li { font-size: 15px; padding: 3px 12px; gap: 8px; } .cd-around li b { font-size: 17px; } .cd-around header { padding: 7px 12px; } .cd-around header strong { font-size: 18px; } }
 .sg[data-reduced] .cd-around li { animation: none; }
+
+/* A word from the sponsor. */
+.cd-sponsor .cd-sp-mark { display: grid; place-items: center; align-self: stretch; min-width: 118px; background: var(--tc); color: var(--tc-ink); } .cd-sponsor .cd-body small { font-size: 15px; }
+
+/* A phone held sideways is narrow and short: the opening stays side by side, so that no name is cut. */
+@container stage (max-width: 720px) and (max-height: 480px) {
+  .bd-open { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; } .op-half.is-home { text-align: right; } .op-half::after { top: 0; bottom: 0; left: auto; right: 0; width: 6px; height: auto; } .op-half.is-home::after { top: 0; bottom: 0; left: 0; right: auto; width: 6px; height: auto; }
+  .op-crest { left: 50%; right: auto; top: 38%; transform: translate(-50%, -50%); } .op-crest svg { width: min(34cqw, 52cqh); height: min(34cqw, 52cqh); }
+  .op-name strong { font-size: min(calc(42cqw / (var(--n) * 0.58)), 15cqh); } .op-strip { flex-wrap: nowrap; padding: 8px 190px 8px 16px; } .op-strip strong { flex: none; white-space: nowrap; } .op-strip span:nth-of-type(1) { flex-basis: auto; } .op-wx { display: none; }
+}
+@container stage (max-width: 720px) and (max-height: 480px) { .sg:is([data-net="gala"], [data-net="press"]) .op-name strong { font-size: min(calc(42cqw / (var(--n) * 0.8)), 13cqh); } }
+.op-rival { padding: 4px 12px; background: var(--flag); color: var(--flag-text); font-size: 0.86em; font-weight: 700; }

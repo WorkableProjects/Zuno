@@ -103,6 +103,8 @@ export type Segment =
   | (Base & { kind: "around"; lane: "card"; side: 0 | 1; around: Around })
   /** Somebody on the sideline with a microphone, and what she or he has found out. */
   | (Base & { kind: "report"; lane: "card"; side: 0 | 1; by: string; text: string })
+  /** A word from somebody who paid for it. None of them exist. */
+  | (Base & { kind: "sponsor"; lane: "card"; name: string; line: string; color: string; shape: number })
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
   /** An offense comes on for the first time in a half: who they are, where they line up. */
@@ -755,6 +757,17 @@ function leagueSegment(title: string, games: LeagueScore[], ms: number): NewItem
   return [item({ kind: "league", lane: "show", title, games, say: `${title}. ${games.slice(0, 4).map((g) => `${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}, ${g.state}`).join(". ")}.` }, ms)];
 }
 
+const SPONSORS: Record<"pro" | "college" | "hs", Array<[name: string, line: string, color: string]>> = {
+  pro: [["Ironbark Trucks", "Built for the fourth quarter.", "#8C3B1B"], ["Coldwater Soda", "Colder than January.", "#0F6FB5"], ["Northgate Insurance", "Because somebody always fumbles.", "#2B4A7A"], ["Bigfoot Pizza", "Eight slices, no sharing.", "#B3261E"], ["Halo Wireless", "Heard in the last row.", "#5B3FA6"]],
+  college: [["Campus Diner", "Open until the band goes home.", "#A8322A"], ["Old Main Books", "Yes, you still have a test on Monday.", "#3A5A40"], ["Quad Bikes", "Late to class, faster.", "#1F6F8B"], ["Sunday Laundry", "Gets the paint out of everything.", "#4B5FA8"]],
+  hs: [["Hal's Feed and Tire", "On Route 9 since 1961.", "#7A4322"], ["Dottie's Diner", "Free pie if we win.", "#B0413E"], ["Miller Family Dental", "Wear your mouthguard.", "#2F7F86"], ["Booster Club", "Bake sale at the north gate.", "#3F6B35"]],
+};
+/** Once in a game, after the first quarter. Each game has its own. */
+export function sponsorRead(s: Show): SegmentOf<"sponsor"> {
+  const list = SPONSORS[s.teams[0].level ?? "pro"], n = (s.c.seed + s.game.id * 7 + s.game.week * 3) % list.length, [name, line, color] = list[n];
+  return { kind: "sponsor", lane: "card", name, line, color, shape: n, say: `This quarter is brought to you by ${name}. ${line}` };
+}
+
 export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level: Level, league: LeagueScore[]): NewItem<OnAir>[] {
   if (level === "off") return [];
   const leaders = performers(v, 3);
@@ -763,6 +776,7 @@ export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level:
   return [
     item({ kind: "quarter", lane: "show", quarter: ended, scores: lineScore(v, 4), total: seen.score, yards, leaders, next, wind: s.cond.wind, say: `End of the ${ordinal(ended)} quarter. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}. ${next}` }, shorten(level, 6400, 4600)),
     ...(level === "full" ? leagueSegment("Around the league", league, 4800) : []),
+    ...(ended === 1 && level === "full" ? [item(sponsorRead(s), 4200)] : []),
     // The fourth quarter belongs to the home crowd.
     ...(ended === 3 && level === "full" && !s.game.neutral ? [item(tradition(s), showMs("tradition"))] : []),
   ];
