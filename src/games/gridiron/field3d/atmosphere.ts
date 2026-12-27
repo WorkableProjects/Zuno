@@ -38,7 +38,7 @@ export class Atmosphere {
   flash = 0;
   private u = {
     uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uColor: { value: new THREE.Color("#DDE6EE") }, uFall: { value: 0 }, uSnow: { value: 0 }, uFog: { value: 0 },
-    uAim: { value: new THREE.Vector3() }, uBlow: { value: 0 }, uFlash: { value: 0 }, uDust: { value: new THREE.Color("#C8B48C") }, uLeaf: { value: 0 }, uDim: { value: 1 },
+    uAim: { value: new THREE.Vector3() }, uBlow: { value: 0 }, uFlash: { value: 0 }, uDust: { value: new THREE.Color("#C8B48C") }, uLeaf: { value: 0 }, uDim: { value: 1 }, uLens: { value: 1 },
   };
   private sheets: THREE.Mesh;
   private splash: THREE.Mesh;
@@ -78,10 +78,11 @@ export class Atmosphere {
     this.sheets = own(new THREE.Mesh(joined, mat(/* glsl */ `
 attribute float ring; varying vec2 vUv; varying float vRing, vY;
 void main() { vUv = uv; vRing = ring; vec3 p = position + vec3(cameraPosition.x, cameraPosition.y, cameraPosition.z); vY = p.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`, /* glsl */ `
-uniform float uTime, uFall, uSnow, uDim; uniform vec2 uWind; uniform vec3 uColor; varying vec2 vUv; varying float vRing, vY;${NOISE}
+uniform float uTime, uFall, uSnow, uDim, uLens; uniform vec2 uWind; uniform vec3 uColor; varying vec2 vUv; varying float vRing, vY;${NOISE}
 void main() {
   if (vY < 0.) discard;
-  float far = mix(1., 2.1, vRing), a;
+  // As many streaks in the picture whatever the lens: a long one would make a curtain of each.
+  float far = mix(1., 2.1, vRing) * uLens, a;
   if (uSnow > .5) {
     vec2 p = vec2(vUv.x * 74. * far + uTime * .25 * length(uWind), vUv.y * 17. * far + uTime * (1.5 - vRing * .5));
     p.x += sin(p.y * .7 + uTime) * .25;
@@ -312,7 +313,10 @@ void main() {
     this.onThunder?.(far / 343 + 0.6);
   }
 
+/** Degrees the camera sees from top to bottom. */
+  lens = 40;
   update(dt: number, aim: THREE.Vector3) {
+    this.u.uLens.value = 2 ** Math.max(0, Math.round(Math.log2(44 / this.lens)));
     if (!this.w) return;
     this.u.uTime.value = (this.u.uTime.value + dt) % 3600;
     this.u.uAim.value.copy(aim);

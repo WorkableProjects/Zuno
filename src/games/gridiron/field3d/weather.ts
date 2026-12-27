@@ -85,6 +85,9 @@ void main() {
     v.xy += side * q.x * w;
     vA = .55 * min(1., .012 / (d * uPixel) + .4);
   }
+  // Under a long lens a drop close by would hang across the picture like a curtain. A real camera does not see it either.
+  float wide = (uSnow > .5 ? .022 : .004) / (d * uPixel);
+  vA *= uSnow > .5 ? 1. - smoothstep(11., 20., wide) : 1. - smoothstep(1.8, 3.6, wide);
   vA *= smoothstep(.6, 1.8, d) * (1. - smoothstep(uSize.x * .36, uSize.x * .5, d)) * step(kind.x, uShare) * step(.02, drop.y);
   vQ = q;
   gl_Position = vA < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * v;

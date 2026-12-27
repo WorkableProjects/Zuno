@@ -1241,7 +1241,7 @@ export function useGameFlow({ c, game, userSide }: { c: Career; game: ScheduledG
     playing: hands.now !== null,
     filmed: hands.now !== null || shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
-      home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: settings.quality,
+      home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: "auto",
       situation, offense: offTeam === g.home ? 0 : 1, marks: hands.now ? handMarks : marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,

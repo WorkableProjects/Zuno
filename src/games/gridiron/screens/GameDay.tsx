@@ -469,7 +469,6 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
           <>
             <div className="gd-pop-row"><span>Camera</span><Seg label="Camera" value={settings.camera} options={[["behind", "Behind"], ["sideline", "Broadcast"], ["all22", "All-22"]]} onChange={(camera) => f.setSettings({ ...settings, camera })} /></div>
             {settings.camera === "behind" && <div className="gd-pop-row"><span>Zoom</span><Seg label="Zoom" value={settings.zoom} options={[["tight", "Tight"], ["standard", "Standard"], ["wide", "Wide"]]} onChange={(zoom) => f.setSettings({ ...settings, zoom })} /></div>}
-            <div className="gd-pop-row"><span>Detail</span><Seg label="Detail" value={settings.quality} options={[["auto", "Auto"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]} onChange={(quality) => f.setSettings({ ...settings, quality })} /></div>
           </>
         ) : (
         <div className="gd-pop-row"><span>Camera</span><Seg label="Camera" value={f.mode} options={[["follow", "Follow"], ["all22", "All-22"], ["broadcast", "Broadcast"]]} onChange={f.setMode} /></div>

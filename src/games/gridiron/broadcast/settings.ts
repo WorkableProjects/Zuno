@@ -16,7 +16,6 @@ export interface BroadcastSettings {
   field: "3d" | "2d";
   camera: "behind" | "sideline" | "all22";
   zoom: "standard" | "wide" | "tight";
-  quality: "auto" | "high" | "medium" | "low";
   /** Whether the coach is asked about these, or the staff takes care of them. */
   callKicks: boolean;
   callFlags: boolean;
@@ -36,7 +35,7 @@ export interface BroadcastSettings {
   hints: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -49,8 +48,6 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       field: v?.field === "2d" ? "2d" : "3d",
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
       zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
-      // For a short while (v 2) high was the default, so a "high" from then was not chosen by anybody.
-      quality: v?.quality === "medium" || v?.quality === "low" || (v?.quality === "high" && v.v !== 2) ? v.quality : "auto",
       callKicks: v?.callKicks !== false,
       callFlags: v?.callFlags !== false,
       stars: v?.stars !== false,

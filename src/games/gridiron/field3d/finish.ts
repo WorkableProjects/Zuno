@@ -56,7 +56,7 @@ void main() {
   gl_FragColor = vec4(clamp(1. - dark * .165, .3, 1.), d, 0., 1.);
 }`;
 const LAST = /* glsl */ `
-varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide, uDepth, uShade; uniform vec2 uPixel, uLens; uniform vec3 uHaze; uniform vec4 uFall; uniform float uFocus, uOpen, uCrisp; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
+varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide, uDepth, uShade; uniform vec2 uPixel, uLens; uniform vec3 uHaze; uniform vec4 uFall, uUp; uniform vec2 uView; uniform float uWet; uniform float uFocus, uOpen, uCrisp; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
 vec3 neutral(vec3 c) {
   const float start = .8 - .04, fall = .15;
   c *= uExposure;
@@ -91,14 +91,43 @@ void main() {
     c = b / n;
   }
   c *= mix(vec3(1.), vec3(shade), .85);
+  // A wet field is a bad mirror: men, lines and lamps stand in it upside down, clearer the flatter you look at it.
+  if (uWet > .02 && far < 120.) {
+    vec3 eye = vec3((vUv * 2. - 1.) * uView, -1.), p = eye * far;
+    float high = uUp.w + dot(p, uUp.xyz);
+    if (high < .035 && high > -.2) {
+      vec3 d = normalize(eye), m = reflect(d, uUp.xyz);
+      float flat_ = 1. - abs(dot(d, uUp.xyz)), much = uWet * (.05 + .75 * pow(flat_, 3.));
+      // Drops and blades break it up.
+      vec2 where_ = vec2(dot(p, cross(uUp.xyz, vec3(0., 0., 1.))), p.z) * 3.;
+      float puddle = smoothstep(.34, .7, drift(where_ * .16 + 5.) * .7 + drift(where_ * .6) * .3);
+      m = normalize(m + uUp.xyz * (hash(gl_FragCoord.xy + uFall.w) - .5) * mix(.05, .012, puddle));
+      vec3 seen = uHaze * .55; float t = .12, hit = 0.;
+      for (int i = 0; i < 18; i++) {
+        vec3 r = p + m * t;
+        if (r.z > -.1) break;
+        vec2 at = (r.xy / -r.z / uView) * .5 + .5;
+        if (at.x < 0. || at.x > 1. || at.y < 0. || at.y > 1.) break;
+        float there = away(at);
+        if (-r.z > there + .02 && -r.z < there + .9 + t * .25) { seen = min(tex(uFrom, at).rgb, vec3(3.)); hit = 1.; break; }
+        t *= 1.32;
+      }
+      c = mix(c, seen, much * mix(.4, 1., puddle) * (hit > .5 ? 1. : .55));
+    }
+  }
   // Rain and snow thicken with distance and come over in sheets, blown along by the wind.
   if (uFall.x > .001) {
     float deep = 1. - exp(-min(far, 260.) / mix(150., 70., uFall.x));
     vec2 q = vec2(vUv.x * uPixel.y / uPixel.x, vUv.y);
     float sheet = drift(vec2(q.x * 2.2 - q.y * uFall.z * .5 + uFall.w * .35 * uFall.z, q.y * .7 + uFall.w * .5)) * .65 + drift(vec2(q.x * 6. + uFall.w * .8 * uFall.z, q.y * 1.4 + uFall.w)) * .35;
-    float lines = uFall.y > .5 ? 0. : drift(vec2((q.x - q.y * uFall.z * .12) * 210., q.y * 5. + uFall.w * 9.)) * drift(vec2((q.x - q.y * uFall.z * .12) * 90., q.y * 3. + uFall.w * 7.));
+    // Threads of rain, two depths of them, short and thin. Wider than a few pixels they would hang there like curtains.
+    float lines = 0.;
+    if (uFall.y < .5) for (int i = 0; i < 2; i++) {
+      float n = i < 1 ? 340. : 190., x = (q.x - q.y * uFall.z * .14) * n, id = floor(x), at = fract(q.y * (i < 1 ? 3.2 : 2.1) + hash(vec2(id, float(i))) * 7. + uFall.w * (i < 1 ? 3.4 : 4.6));
+      lines += step(.62, hash(vec2(id, 3. + float(i)))) * smoothstep(.0, .05, at) * smoothstep(.2, .06, at) * (1. - smoothstep(.12, .42, abs(fract(x) - .5))) * (i < 1 ? .5 : .8);
+    }
     c = mix(c, uHaze, clamp(deep * uFall.x * (.16 + .5 * sheet * sheet), 0., .6));
-    c += uHaze * lines * deep * uFall.x * .32;
+    c += uHaze * lines * (.25 + .75 * deep) * uFall.x * .3;
   }
   c += (tex(uSoft, vUv).rgb * .55 + tex(uWide, vUv).rgb * .75) * uGlow / uExposure;
   c = neutral(c);
@@ -124,6 +153,9 @@ export class Finish {
   /** What comes down between here and there: how hard, 1 for snow, the wind across, seconds. And the colour of the air. */
   readonly fall = new THREE.Vector4();
   readonly haze = new THREE.Color(0.5, 0.5, 0.5);
+  /** How much water stands on the field, 0 to 1. */
+  wet = 0;
+  private readonly up = new THREE.Vector3();
   /** Metres to the play. */
   focus = 20;
   private dim: THREE.WebGLRenderTarget | null = null;
@@ -141,7 +173,7 @@ export class Finish {
       bright: make(BRIGHT, { uFrom: { value: null }, uStep: { value: new THREE.Vector2() }, uExposure: { value: 1 } }),
       blur: make(BLUR, { uFrom: { value: null }, uStep: { value: new THREE.Vector2() } }),
       shade: make(SHADE, { uFrom: { value: null }, uDepth: { value: null }, uStep: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() } }),
-      last: make(LAST, { uDepth: { value: null }, uShade: { value: null }, uPixel: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uHaze: { value: this.haze }, uFall: { value: this.fall }, uFocus: { value: 20 }, uOpen: { value: 0 }, uCrisp: { value: 0.55 }, uFrom: { value: null }, uSoft: { value: null }, uWide: { value: null }, uExposure: { value: 1 }, uGlow: { value: 0 }, uContrast: { value: 0 }, uVibrance: { value: 0 }, uCorners: { value: 0 }, uTime: { value: 0 }, uLow: { value: this.grade.low }, uHigh: { value: this.grade.high } }),
+      last: make(LAST, { uUp: { value: new THREE.Vector4(0, 1, 0, 2) }, uView: { value: new THREE.Vector2(1, 1) }, uWet: { value: 0 }, uDepth: { value: null }, uShade: { value: null }, uPixel: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uHaze: { value: this.haze }, uFall: { value: this.fall }, uFocus: { value: 20 }, uOpen: { value: 0 }, uCrisp: { value: 0.55 }, uFrom: { value: null }, uSoft: { value: null }, uWide: { value: null }, uExposure: { value: 1 }, uGlow: { value: 0 }, uContrast: { value: 0 }, uVibrance: { value: 0 }, uCorners: { value: 0 }, uTime: { value: 0 }, uLow: { value: this.grade.low }, uHigh: { value: this.grade.high } }),
     };
     // One triangle over the whole picture.
     const g = new THREE.BufferGeometry();
@@ -191,6 +223,10 @@ export class Finish {
     u.uShade.value = this.dim!.texture;
     (u.uPixel.value as THREE.Vector2).set(1 / main.width, 1 / main.height);
     u.uFocus.value = this.focus;
+    u.uWet.value = this.wet;
+    (u.uView.value as THREE.Vector2).set(tall * cam.aspect, tall);
+    this.up.set(0, 1, 0).transformDirection(cam.matrixWorldInverse);
+    (u.uUp.value as THREE.Vector4).set(this.up.x, this.up.y, this.up.z, cam.position.y);
     u.uOpen.value = this.film * clamp01(1 - this.focus / 70);
     u.uSoft.value = a.texture;
     u.uWide.value = c.texture;

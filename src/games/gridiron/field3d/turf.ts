@@ -356,6 +356,8 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   drift -= trod * (.55 + .4 * n2.g) * (1.25 - uState.y * .5);
   g_snow = uState.y > .001 ? smoothstep(.3, .52, drift) : 0.;
   vec3 fresh = vec3(.66, .7, .76) * (.8 + .22 * n2.b + .12 * n1.r) * (.9 + .1 * blades);
+  // Crystals catch the light one after another as you go past.
+  if (g_snow > .3 && px < .03) { vec2 k = floor(p * 38.); float h = fract(sin(dot(k, vec2(12.9898, 78.233))) * 43758.5453); fresh += vec3(.9, .95, 1.) * smoothstep(.93, 1., fract(h * 9. + dot(cameraPosition.xz, vec2(.31, .47)) + dot(p, vec2(.13, .21)))) * step(.8, h) * smoothstep(.34, .1, length(fract(p * 38.) - .5)) * (1. - px / .03); }
   col = mix(col, fresh, g_snow * .95);
   g_rough = mix(g_rough, .8, g_snow);
   g_shine = mix(mix(mix(.12, .7, wet), 1.1, g_puddle), .5, g_snow);
