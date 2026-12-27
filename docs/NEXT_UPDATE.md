@@ -488,61 +488,236 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ## Priority 9. Road to Glory
 
-**After everything else,** because it is made of what comes before it: signing day, draft night, press conferences, the broadcast packages, the coaches, the new bodies. You are one man, from your last year of high school to the pros.
+**After everything else,** because it is made of what comes before it: signing day, draft night, press conferences, the broadcast packages, the coaches, the new bodies. You are one man, from your last year of high school to the Hall of Fame.
 
-**What the best ones do, and what goes wrong with them** (sources at the end)
-- College Football 27: five high school games of four preset "moments" each, a Tape Score that brings offers, three finalists, a signing day, a weekly agenda (academics, leadership, brand, health), coach trust, a draft projection on a week-by-week graph, caps on ratings that awards can break.
-- Madden 27: what you did in college sets your draft position. Five kinds of skill, trees that branch, and you can lose your job.
+### 9.0 What it learns from others
+
+- College Football 27: five high school games of four preset "moments" each, a Tape Score that brings offers, a weekly agenda, coach trust, a draft projection on a graph, caps that awards can break.
+- Madden 27 Superstar: what you did in college sets your draft position. Five kinds of skill (core, mental, physical, specialty, X-factor), trees that branch, a circle of people around you whose trust opens doors, caps that only great feats break.
+- Madden 21 Face of the Franchise had the road this mode wants (high school, college, combine, draft, pros), and reviewers said why it failed: **the games did not change the story, one or two choices mattered, college was rushed, and you could be benched after a dominant game because the script said so.**
 - NCAA 14 and before: real high school games, one after another.
-- **The loudest complaint now is about the moments:** a checklist instead of football. Run 50 yards on the first try and you score but fail the task. Players ask for whole games. **So here every game is a whole game, and nothing is ever failed for doing too well.**
-- Real teams make 80 to 85% of a man's grade during the season, and rarely move him a whole round for a workout. So does this.
+- The loudest complaint about moments: a checklist instead of football. Run 50 yards on the first try and you score but fail the task.
+- Real teams make 80 to 85% of a man's grade during the season, and rarely move him a whole round for a workout.
 
-**1. High school (senior year)**
-- Make your school: name, town, mascot, logo (made here or your own picture) and uniforms, with the same studio the clubs have. Or let it roll one.
-- Make your man: position, body (height sets the weights, weight sets the builds), face, number, gear, gait, throwing style. QB, RB, WR, TE, edge, LB, CB or S. His potential is a fixed amount to spread, so nobody is good at everything.
-- **Four normal games.** Whole ones, with a schedule, a rival and a homecoming. Win enough (3-1, or 2-2 with the better points) and you go **straight to the championship game.**
-- High school football looks like it: smaller grounds, a track around some of them, bands, a scoreboard instead of a big screen, wide hash marks, shorter quarters, one foot in bounds.
-- Stars from one to five and a tape that grows with every play you make in a game. Schools watch it, and their offers come in during the season.
+**So, four rules for all of it:**
+1. Every game is a whole game, and nothing is ever failed for doing too well.
+2. No script overrules a result. Every story beat is picked from what really happened.
+3. One man, one save, one body and one memory from the first day to the last. Nothing is reset between chapters.
+4. Every number that changes says why, in one line you can tap.
 
-**2. Signing day**
+### 9.1 The road, and how one part leads into the next
+
+| Chapter | Length | You arrive with | You leave with |
+|---|---|---|---|
+| Creation | 5 minutes | Nothing | A man, a town, a school |
+| High school, senior year | 4 games, a 5th for the title | Your body and potential | Stars, tape, offers |
+| Signing day | 1 scene | 3 to 12 offers | A school, a role, promises made to you |
+| College, junior year | 12 games and what follows | Your place on the depth chart | A name, a first stock report |
+| College, senior year | 12 games and what follows | A job to keep | Awards, a body of work |
+| The road to the draft | 5 stops | A range ("2nd to 4th round") | A narrower range, clubs that like you |
+| Draft night and signing | 1 evening | Your table, your people | A club, a contract, a number |
+| Rookie summer | Camp, 3 preseason games | A place to win | A role for week 1 |
+| The pros | As long as you last | Everything above | A legacy |
+
+**What carries over, always:** ratings, abilities and traits; injuries and the wear on your body; every stat, with a line for each year; relationships (the high school coach still writes, a college teammate can be your opponent); promises, kept or broken; your gear, celebrations, hut and number; your reputation; your clips.
+
+**What makes it feel like one life instead of six modes**
+- **A bridge between chapters, about a minute, made of your own plays.** Leaving high school: your best throws, the bus, the coach's hand on your shoulder, your school's colors fading into the next one's. No bridge shows anything you did not do.
+- **The same screen everywhere:** Home, This week, You, People, Stock, Season. Only the paint, the badge and the names change, so there is nothing to learn again.
+- **The step up is felt in the football.** Windows close sooner, rushers arrive sooner, the crowd is louder. Your ratings stay what they are; the men around you are better. A 78 owns a high school field, is a good college starter and a pro backup.
+- **People follow you.** One rival comes up again in each chapter. A teammate from high school is drafted the same night, or is not.
+- **No dead ends.** No offers: a small school takes you as a walk-on. Not drafted: undrafted free agent, then practice squad, then another way in. Hurt in your senior year: a medical range, and a longer spring. Cut: other clubs call.
+- **Go in anywhere:** start at high school, at college or on draft night. The years you skip are simulated by the same rules and shown in one page.
+- You can leave a chapter by simulating it, never by being thrown out of it.
+
+### 9.2 High school
+
+- Make your school: name, town, mascot, logo (made here or your own picture) and uniforms, with the studio the clubs have. Or let it roll one.
+- Make your man: position (QB, RB, WR, TE, edge, LB, CB or S), body, face, gait, throwing style. His potential is a fixed amount to spread, so nobody is good at everything.
+- **Where you come from:** one of six beginnings (the coach's kid, the late bloomer, the quarterback who moved in, two sports, the small town, the famous name). Each gives something and costs something, and people bring it up for years.
+- **Four normal games** with a rival and a homecoming. Win enough (3-1, or 2-2 with the better points) and you go **straight to the championship game.**
+- It looks like high school: smaller grounds, a track around some, bands, a plain scoreboard, wide hash marks, 12-minute quarters (yours to shorten), one foot in bounds.
+- Stars from one to five, and a tape that grows with every play. Schools watch it, and offers come in during the season.
+
+### 9.3 Signing day
+
 - The scene from Priority 3: three hats on the table, family beside you, the cameras.
-- Offers differ in real ways: your place on the depth chart, how they play, the coach, how good they are, how far from home, how many pros they made.
+- Offers differ in real ways: your place on the depth chart, how they play, the coach, how good they are, how far from home, how many pros they made, what they pay.
+- Coaches **promise** things ("you start by October", "we will throw it 35 times"). The game writes them down. A broken one costs that coach your trust, and lets you leave.
 
-**3. College (junior and senior year)**
-- **About 100 made-up schools** built after the shape of the real top division: conferences, regions, rivalries, big names and small ones. No real school's name, mark, mascot or song.
-- Two seasons, each with a schedule, a **Top 25** that moves every week, conference championships, a playoff and a national championship. (The real playoff has 12 teams this season and grows to 24 from the next; the size is a setting.) Bowls for the rest.
-- You win your job, and you can lose it. A week holds practice, class, recovery and one choice that comes back later. It takes under two minutes, and can be left to itself.
+### 9.4 College
+
+- **About 100 made-up schools** in the shape of the real top division: conferences, regions, rivalries, big names and small ones. No real school's name, mark, mascot or song.
+- Two seasons with a schedule, a **Top 25** that moves every week, conference championships, a playoff (12 or 24 teams, a setting), a national championship and bowls for the rest.
+- You win your job and can lose it: practice, game grades and the coach's trust decide, and the screen shows how close the man behind you is.
+- One transfer window, between the two seasons, if you want out.
 - Awards, a trophy for the best player in the land, records with your name on them.
 
-**4. Your stock with the pros**
-- **Every pro club rates you, and changes its mind after each game.** All of them on one screen at a glance: the made-up clubs if you play in the Zuno league, the NFL's if you chose the NFL.
-- Each shows a range and an arrow, never a certain number: "late 1st to mid 2nd, going up". Clubs want different things, know you to a different degree, and some of them are wrong. The range gets narrower as they see more of you, and never closes.
-- A graph of the two years with the games that moved it. Tap one to see why.
-- After the season: an all-star week, the combine and visits. They move you a little; the seasons moved you most.
+### 9.5 The road to the draft
 
-**5. Draft night and the pros**
-- The draft from Priority 3, seen from your own table. You may fall, and you may be taken by a club that never showed its hand.
-- Then your career goes on in the league as it is: contract, depth chart, injuries, press, trades, awards, the hall of fame. At any point you can take over the whole club as coach.
+After the last game, five stops. **Together they can move you by about half a round; the two seasons moved you the rest.** You can train for each one or let it go by.
 
-**Broadcast**
-- High school and college games get packages of their own with everything the pros have: opening, scorebug, replays, halftime, tables, championship versions.
-- **Ranking and record beside every name:** #1, 11-1 (or 9-1-1 where ties exist), in the scorebug, the opening, the scores from elsewhere and the final.
-- Around the country: other scores, upsets, the rankings, the race for the big award.
+1. **All-star week.** Three practices and a game against the best of your class, with pro coaches. One on ones count more than the score.
+2. **The combine.** You really do it: the forty (start, drive, lean), bench, vertical, broad jump, three-cone, shuttle and the drills of your position. Timing and rhythm decide how much of your real rating shows, within a small band. Nobody turns into someone else in Indianapolis.
+3. **The interviews.** Fifteen minutes with each club that asks. They draw up a play **you really ran** and ask what you saw. They ask about the loss, the injury, the thing you told the press.
+4. **Pro day,** at your own school with your own receivers. A second try at whatever went wrong.
+5. **Visits.** Up to a handful of clubs fly you in. You see the building, the coach, who plays your position now. Not every club that visits you likes you, and one that does may never call.
 
-**How he gets better**
-- Points from what you do in games and practice, spent rating by rating, the way the old ones did it. A rating costs more the higher it is and the less it fits his body.
-- High school and college: growth comes in jumps and is not promised. He may shoot up over a summer, or have a year that goes nowhere.
-- **The pros are certain:** the screen says what the next point costs, what it gives and when the years begin to take it back. Nothing is rolled in secret.
-- The ceiling is known within a range, and can be broken by great things: a title, an award, a record.
+**Your stock with the pros** runs all through college and these stops:
+- **Every pro club rates you and changes its mind after each game,** all on one screen: the made-up clubs in the Zuno league, the NFL's if you chose the NFL.
+- A range and an arrow, never a certain number: "late 1st to mid 2nd, going up". Clubs want different things, know you to a different degree, and some are wrong. The range narrows and never closes.
+- A graph with the games that moved it. Tap one to see why.
 
-**Your own "hut"**
-- A quarterback can record his cadence: "set", "hut" and "hut, hut", up to two seconds each. Hear it, do it again, or throw it away, and it is what the line hears before every snap of his.
-- It is asked for once, with the reason, and only when he presses record. **It stays on this device:** never sent, never in an exported career unless he ticks a box.
-- Works in Chrome, Firefox and Safari; where there is no microphone the recorded voices are used.
+### 9.6 Draft night, signing, rookie summer
 
-**Done when:** a whole life can be played from the first high school game to a pro season without a dead end; it can also be simulated from any point; every pro club's opinion moves after every game for a reason that can be read; no real school's name or mark is anywhere; an old franchise save is untouched; and it has been played through once at each position.
+- The draft from Priority 3, from your own table. The phone rings when it rings. You may fall, and you may be taken by a club that never showed its hand.
+- Then the signing scene: your agent, the coach, your number (if a veteran has it, you can ask, and he has a price), the first press conference.
+- Rookie camp, training camp and three preseason games. You are given a **role**, not a promise: starter, rotation, special teams, practice squad.
 
-**Sources:** [Road to Glory deep dive, EA](https://www.ea.com/games/ea-sports-college-football/college-football-27/news/college-football-27-road-to-glory), [Superstar deep dive, EA](https://www.ea.com/en/games/madden-nfl/madden-nfl-27/news/madden-27-superstar-mode), [review: moments instead of games](https://tech.yahoo.com/gaming/articles/ea-college-football-27-road-153317597.html), [complaints gathered](https://www.iggm.com/news/college-football-27-dynasty-recruiting-system-road-to-glory-issues), [asking for full high school games, EA Forums](https://forums.ea.com/discussions/college-football-27-discussion-en/add-fulll-high-school-to-rtg/13542047), [how skill points worked in Madden 24](https://www.madden-school.com/how-progression-xp-and-skill-points-work-in-madden-24-franchise-mode/), [how clubs build a draft board, ESPN](https://www.espn.com/nfl/story/_/id/31209852/nfl-draft-board-building-101-secretive-yearlong-grind), [how the playoff works, NCAA](https://www.ncaa.com/news/football/article/2026-08-11/how-college-football-playoff-works-schedule-selections-rankings-byes-and-more), [rules by level](https://www.wissports.net/news_article/show/691986-behind-the-stripes-rules-differences-between-high-school-football-and-college-nfl), [recording in the browser, WebKit](https://webkit.org/blog/11353/mediarecorder-api/).
+### 9.7 The pros
+
+- Your career goes on in the league as it is: contract, depth chart, injuries, press, trades, awards, the Hall of Fame.
+- **Your word grows with your standing:** first your own touches, then a say in the plays, then in who is signed. A rookie who asks for a trade is laughed at. A three-time champion is not.
+- Second contract, tag, free agency with visits, a trade demand, a holdout. All through your agent, and he can be good or bad at it.
+- The body: wear adds up, rehab is a choice between soon and right, and the years take speed first and the mind last.
+- When to stop is yours. Then the ceremony, the number in the rafters, the Hall of Fame vote with its reasons, and if you like, a coach's job with the same face and the same name.
+
+### 9.8 Impact before stats
+
+**The heart of the mode.** 320 yards in a game that was over at halftime are worth less than one drive that won it. The best were the best because of what they saw, what they chose and what they did when it counted.
+
+**Every play you are in gets an Impact score,** from the film and the numbers the game already has:
+- **What it did to the chance of winning** (the win probability the broadcast uses), so a third down in the fourth quarter weighs more than a long run at 35-3.
+- **What you decided, not only what came of it.** The right read that was dropped counts for you. The wrong read that was caught anyway counts a little against you. Taking the sack in field goal range costs; throwing it away does not.
+- **What you did without the ball:** the block that opened it, the route that took the safety with it, the coverage nobody threw at, the rush that made him throw early.
+- **What was asked of you:** the assignment on that play, against the men who were really there.
+
+At the end of each game: one grade, the five plays that made it, and a sentence for each. **Stats are the smaller part: about 30% stats, 70% impact.** They still win awards, bring sponsors and move the fans, as they do in life.
+
+**Situations are a thing you get better at.** Seven of them, each with its own rating, earned only by being in them: third down, the red zone, two minutes, behind by a score, under pressure, on the road, the big game. Real studies say that "clutch" jumps around from year to year, so nothing here is a magic boost: what grows is how much of your ability is left when it is loud. A calm man plays to his rating; a nervous one plays below it.
+
+### 9.9 Getting better
+
+**Three kinds of points, each from its own place**
+
+| Points | From | Spent on |
+|---|---|---|
+| Skill | Impact in games, practice | Ratings |
+| Mind | Film study, right decisions, situations | Awareness, reads, composure, what you are shown before the snap |
+| Body | Training, sleep, rest, rehab | Strength, speed, stamina, how much wear you can take |
+
+- A rating costs more the higher it is and the less it fits his body. A 330 lb man can buy speed; it is not cheap.
+- **High school and college come in jumps and are not promised:** he may grow over a summer, or have a year that goes nowhere.
+- **The pros are certain.** The screen says what the next point costs, what it gives in the game ("throws of 20 yards miss by 4 inches less") and when age begins to take it back. Nothing is rolled in secret.
+
+**Over 99**
+- **99 is not the end.** 99 is as good as anybody in the league. Above it is where nobody has been.
+- The road past 99 is opened, not bought: each rating has a **gate** at 99, 105, 110, 120 and so on, and each gate opens for one thing done in a real game that fits it. Accuracy: a perfect two-minute drive to win. Speed: run away from a man who is faster on paper. Hit power: end a drive in a playoff game. Titles, awards and records open a gate of your choice.
+- **There is no top.** Every step costs more than the one before, so 103 is a great career, 110 is a legend, and 125 is somebody's life work.
+- It really works on the field: a 112 arm throws farther and faster than a 99 (the physics takes any number already). What 99 did not solve, 110 does not either: the coverage can still be right.
+- Age takes back what is above 99 first. Mind ratings hold longest, so an old quarterback can still be the best one.
+- It shows: the number changes color, the broadcast says so, clubs plan for him, and he sees more double teams.
+- Made only here. A franchise with old saves stays exactly as it is.
+
+**Abilities**
+- Built on the ones the game has (traits, abilities, takeovers), not beside them.
+- **A tree for each position with three branches that change how you play,** for example a quarterback: *Surgeon* (short, on time), *Gunslinger* (deep, off platform), *General* (the line, checks, the clock).
+- **An ability is found before it is bought.** Throw on the run and win with it, and "On the move" appears. You cannot buy a habit you do not have.
+- Three levels each. The third needs its feat in a game that counts.
+- Two traits at first, room for more with standing, up to six abilities and one signature. The signature is named after you: you choose the name, the look and what sets it off, from what you are really good at.
+- Weak sides come too, from what you do: hold the ball too long too often and you get a habit to break.
+
+### 9.10 The week
+
+**A week has 10 hours to give, and takes one to two minutes.** Practice and meetings are already in it. The rest is yours, and nothing you leave out is punished by surprise: what each choice gives and costs is on the button. "Do what I did last week" is one press, and it can all be left to the game.
+
+**People you can see.** Each has a mood, a memory and something he wants. Talks are short (one thing they say, three or four things you can answer), in the scenes from Priority 2 and 3, and come from what happened.
+
+| Who | What it is about | What it changes |
+|---|---|---|
+| **Coach** | Your role, the plan, a mistake, a promise | Snaps, plays called for you, trust |
+| **Position coach** | One thing to work on | Which rating grows faster |
+| **Coordinator** | Plays you like and hate | Your own page in the playbook |
+| **Agent** | Contract, sponsors, a trade, your name | Offers, money, what clubs hear |
+| **Teammates** | Dinner, extra throws, an argument | Chemistry: timing with him, blocks held longer |
+| **The rival for your job** | Respect or war | The locker room, how hard he pushes you |
+| **Sponsors** | A shoot, a shirt, a promise to smile | Money, fans, gear; costs hours, and some want things |
+| **Press** | Interviews and the podium (Priority 2B) | Fans, clubs, next week's opponent |
+| **Family and friends** | Home, a birthday, a loan | Composure, energy; the oldest friend is not always the best one |
+| **Trainer and doctor** | Pain, rest, "can you go?" | Wear, injury risk, how honest your body is with you |
+| **Teachers** (school) | A test, a tutor, a deadline | Whether you may play |
+| **Community** | A hospital, your old school, a camp | Your name, awards for it |
+
+**Training, short and played by hand:** throwing on the move, timing routes with one receiver, footwork ladders, tackling form, hand fighting, ball security, film (you are shown a look and say what is coming), and the weight room as a rhythm. Each is 20 to 40 seconds, has its own best mark, and can be simulated at your usual level.
+
+**Film study shows in the game:** study this week's opponent and one of his habits is marked before the snap on Sunday.
+
+**A week looks different everywhere**
+- School: class, practice, a Friday game, a bus, a job at the garage.
+- College: class, tutoring, sponsors small and big, visits from scouts, Saturday.
+- The road to the draft: a trainer you hire, travel, interviews.
+- The pros: Monday film, Wednesday plan, Friday rest, Sunday. A night game or a short week takes hours away.
+
+**Three things that can happen each week, never more,** drawn from your own life: a teammate in trouble, a video of you, a sponsor who wants you on the day before a game, an old coach who is ill. They come back later, and the game remembers how.
+
+**Money** is a small part and only ever game money: a place to live (it changes your home screen), a trainer, a cook, a gift for your mother, a watch for the line. **Nothing here can ever be bought with real money.**
+
+### 9.11 Your look, all of it
+
+Built on the layers of Priority 1 and the locker the game has. **Everything is seen in 3D while you choose, in every light, and in the game exactly as it was there.**
+
+- **Helmet:** eight shells of different shape and age (no real maker's names), finish (gloss, matte, satin, metal, chrome, carbon, pearl), side bumps and vents, scratches that stay or are polished off, a personal decal under the flap, merit stickers in school and college.
+- **Facemask:** twenty or more by position, thickness, finish and color, plus one you bend yourself from bars.
+- **Visor:** clear to black in twelve tints, mirror and fade, how much it reflects, stickers on the corners.
+- **Chin strap, mouthpiece** (fifteen, with your own words on it), **eye black** (drawn by hand if you like).
+- **Hair and face:** the creator from Priority 2: braids and locs that move, beards that grow over a season, grills, contact lenses, scars that come from real injuries. Tattoos placed one by one: arms, neck, legs, hands.
+- **Pads and jersey:** shoulder pad size, collar, back plate, rib guard, how tight it fits, sleeves long, short or rolled, tucked or not, name on the back (accents, "Jr.", numerals).
+- **Arms:** sleeves per arm in any pattern, length and two colors, biceps and forearm bands, tape by the finger, elbow pads and braces, wrist cards, cast after an injury.
+- **Hands:** gloves per hand, cuff, palm print that shows when you hold them up, no gloves in the cold if you dare.
+- **Legs:** sock height per leg, tights, knee and thigh pads, braces, spats, **cleats made from sole to laces** with your own colors and a message on game day for a cause.
+- **Extras:** towel in five places with your own words, hand warmer, undershirt hood for the snow, a play card, a rubber band because your grandfather wore one.
+- **Outfits:** save up to twelve and give them a day: home, road, cold, rain, big games, warm-up, and what you wear to walk in. Suit, hoodie or your high school jacket.
+- **How you move:** stance, gait, throwing style, celebrations (three, by when they happen), how you leave the tunnel, how you carry the ball.
+- **What you are allowed:** each level has its rules (school color masks in high school, no dark visor without a doctor's note). They can be switched off. Some pieces are earned, never sold, and none makes you better.
+
+### 9.12 Broadcast
+
+- High school and college games get packages of their own with everything the pros have, and championship versions.
+- **Ranking and record beside every name:** #1, 11-1 (or 9-1-1), in the scorebug, the opening, the scores from elsewhere and the final.
+- Around the country: scores, upsets, rankings, the race for the big award.
+- They talk about **you** with what is true: your school, your last meeting with this corner, the coach who did not recruit you, sitting in the stands.
+
+### 9.13 Your own "hut"
+
+- A quarterback can record his cadence: "set", "hut" and "hut, hut", up to two seconds each. Hear it, do it again or throw it away, and it is what the line hears before every snap of his.
+- Asked for once, with the reason, and only when he presses record. **It stays on this device:** never sent, never in an exported career unless he ticks a box.
+- Works in Chrome, Firefox and Safari; without a microphone the recorded voices are used. He can record it again when his voice has changed.
+
+### 9.14 How it is built, in this order
+
+Each part is finished and playable before the next one starts.
+1. **The life file:** one save format for man, people, promises, years and clips, with its own version and slot. Franchise saves are never touched.
+2. **Impact** (9.8) worked out from the play log, tuned on 2,000 simulated games until the best players by impact are the ones who win.
+3. **Growth** (9.9): points, gates past 99, trees. Forty simulated careers for each position: no best way that everybody would take, no dead ends.
+4. **High school,** from creation to signing day. This alone is a game.
+5. **The week** (9.10) with coach, agent, teammates and training, then the rest of the people.
+6. **College:** schools, rankings, playoff, stock with the pros.
+7. **The road to the draft,** draft night, rookie summer.
+8. **The pros,** the end of a career, the Hall of Fame.
+9. **The look** (9.11). The locker grows with each part; this finishes it.
+10. The bridges, the broadcast, the hut, and whole lives played from end to end.
+
+**Done when**
+- A whole life can be played from the first high school game to retirement without a dead end, and simulated from any point.
+- In simulated careers, a man with great stats in lost causes grows less than one with ordinary stats who wins games, and the end-of-game page says why.
+- A rating can pass 99 in a real career, by about year four of the pros for a great one, and the difference is measured on the field.
+- Every pro club's opinion moves after every game for a reason that can be read.
+- A week takes under two minutes, and no two weeks in a season offer the same three things.
+- No scene shows or says something that did not happen.
+- No real school's or maker's name or mark is anywhere; an old franchise save is untouched.
+- It has been played through once at each position.
+
+**Sources:** [Road to Glory deep dive, EA](https://www.ea.com/games/ea-sports-college-football/college-football-27/news/college-football-27-road-to-glory), [Superstar deep dive, EA](https://www.ea.com/en/games/madden-nfl/madden-nfl-27/news/madden-27-superstar-mode), [review: moments instead of games](https://tech.yahoo.com/gaming/articles/ea-college-football-27-road-153317597.html), [complaints gathered](https://www.iggm.com/news/college-football-27-dynasty-recruiting-system-road-to-glory-issues), [asking for full high school games, EA Forums](https://forums.ea.com/discussions/college-football-27-discussion-en/add-fulll-high-school-to-rtg/13542047), [how skill points worked in Madden 24](https://www.madden-school.com/how-progression-xp-and-skill-points-work-in-madden-24-franchise-mode/), [how clubs build a draft board, ESPN](https://www.espn.com/nfl/story/_/id/31209852/nfl-draft-board-building-101-secretive-yearlong-grind), [how the playoff works, NCAA](https://www.ncaa.com/news/football/article/2026-08-11/how-college-football-playoff-works-schedule-selections-rankings-byes-and-more), [rules by level](https://www.wissports.net/news_article/show/691986-behind-the-stripes-rules-differences-between-high-school-football-and-college-nfl), [recording in the browser, WebKit](https://webkit.org/blog/11353/mediarecorder-api/), [Superstar guide, EA Help](https://help.ea.com/en/articles/madden-nfl/how-superstar-works/), [Superstar in Madden 27, ClutchPoints](https://clutchpoints.com/gaming/madden-27-superstar-features), [Face of the Franchise in Madden 21: the good, the bad, the ugly](https://www.operationsports.com/madden-21-face-of-the-franchise-review-the-good-the-bad-and-the-ugly/), [Madden 21 review, GameSpot](https://gamespot.com/amp-reviews/madden-21-review-feels-more-like-an-update/1900-6417550), [Brady and weighted value, FiveThirtyEight](https://fivethirtyeight.com/features/tom-bradys-statistical-place-in-the-pantheon-of-nfl-qbs/), [what "clutch" means and that it does not last, Bleacher Report](https://bleacherreport.com/articles/1594313-what-really-defines-a-clutch-nfl-player), [win probability and quarterbacks, Football Perspective](http://www.footballperspective.com/quarterbacks-win-probability-added-and-the-super-bowl-part-1/), [the road to the draft, dates](https://www.atlantafalcons.com/news/important-2026-nfl-offseason-dates-combine-draft-free-agency).
 
 ---
 
@@ -559,7 +734,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 8. The rest of the picture and one quality for everybody (7)
 9. Full playthroughs in both leagues, release notes
 10. The other ten games, one at a time (8)
-11. **Last:** Road to Glory (9), which needs the signing days, draft night, press conferences and packages of steps 5 to 7
+11. **Last:** Road to Glory (9), in the ten parts of 9.14, which needs the signing days, draft night, press conferences and packages of steps 5 to 7
 
 ## Biggest risks
 
