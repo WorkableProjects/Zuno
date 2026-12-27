@@ -61,7 +61,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { CUT } from "../field3d/touchdown";
 import { headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
-import { coachBit, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { coachBit, ejectionOf, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -763,7 +763,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const calm = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim && !fresh.length && to.phase !== "final" && !to.periodOver;
     const temper = calm ? temperOf(r, v, film(r), tempers.current, Math.abs(to.score[0] - to.score[1]) <= 8 && to.quarter >= 3, r.n + 1, (hashSeed(g.seed, "temper", r.n) % 1000) / 1000, (hashSeed(g.seed, "temper2", r.n) % 1000) / 1000) : null;
     if (temper && temper.payload.kind === "moment") { const f = temper.payload.scene.kind === "scuffle"; tempers.current = { fights: tempers.current.fights + (f ? 1 : 0), rants: tempers.current.rants + (f ? 0 : 1), last: r.n + 1 }; }
-    const items = [...items0, ...(moment ? [moment] : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...(calm && !moment && !temper ? [greetingOf(r, v, r.n + 1, (hashSeed(g.seed, "greet") % 1000) / 1000)].filter((x) => x !== null) : []), ...out.items];
+    const items = [...items0, ...(moment ? [moment] : []), ...(live && !settings.quick && settings.level !== "off" && speed < 4 && !sim ? [ejectionOf(r, v, r.n + 1.5)].filter((x) => x !== null) : []), ...(temper ? [temper] : []), ...[...events, ...injuryEvents(fresh, v)].filter((e) => !told(e)).map((e) => eventItem(e, speed)), ...(calm && !moment && !temper ? [greetingOf(r, v, r.n + 1, (hashSeed(g.seed, "greet") % 1000) / 1000)].filter((x) => x !== null) : []), ...out.items];
     // And now and then the picture goes to one of the head coaches. Never the same scene twice in a game.
     const last = to.phase === "final", quiet = items.every((x) => !(isSegment(x.payload) && x.payload.kind === "moment"));
     if (quiet && (calm || (last && live && !settings.quick && settings.level !== "off" && speed < 4 && !sim)) && (last || r.n - bits.current.last >= 7)) {

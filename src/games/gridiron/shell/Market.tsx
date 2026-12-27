@@ -14,6 +14,7 @@ import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { Badges } from "./PlayerLife";
 import { Talks } from "./Talks";
 import { useGm } from "../screens/ui";
+import { DayOne } from "./WarRoom";
 
 export function Market({ start }: { start?: string }) {
   const { c, update } = useGm();
@@ -39,6 +40,7 @@ export function Market({ start }: { start?: string }) {
   return (
     <div className="gx-page">
       <Title note={<span className="gx-home-r"><b className={space < 0 ? "is-bad" : ""}>{cash(space)}</b><i>Cap space</i><b>{active}/{rosterLimit(c)}</b><i>Active</i></span>}>Free agency</Title>
+      {c.phase === "fa" && <DayOne onPick={choose} />}
       <div className="gx-tools">
         <Field label="Position"><select value={pos} onChange={(e) => setPos(e.target.value)}><option>All</option>{POSITIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <label className="gx-check"><input type="checkbox" checked={fits} onChange={(e) => setFits(e.target.checked)} /> Fits my cap</label>

@@ -501,6 +501,8 @@ export interface Career {
   picks: DraftPick[];
   prospects: Prospect[];
   scoutPoints: number;
+  /** Free agency: how many hours of the first day have gone by, and who signed in them. */
+  market?: { year: number; hour: number; done: Array<{ player: number; team: number; hour: number }> };
   inbox: InboxItem[];
   offers: TradeOffer[];
   coachPool: Coach[];

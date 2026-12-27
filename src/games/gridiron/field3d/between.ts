@@ -15,7 +15,7 @@ import { benchAt, Body, huddleAt, waitAt, type Act, type Crew, type Spot } from 
 import { FIELD, type StadiumTeam } from "./look";
 import { PlayerView, type TeamLook } from "./playerView";
 import { buildMonitor, Chains, FEW, Flag, followTo, LETTER, lookOf, postAt, POSTS, seenBy, signalsAt, type Post } from "./referees";
-import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, MEASURE, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
+import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, EJECT, MEASURE, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
 import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
 import { carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
@@ -367,6 +367,17 @@ export class Between {
       this.crew[1].body.put(this.at.x - 1.5, this.at.z + 0.7, -Math.PI / 2 + 0.5, "hips");
       return;
     }
+    if (cue.kind === "eject") {
+      this.at = refereeSpot(this.spot);
+      const him = [...this.men.values()].find((m) => m.index === (cue.who ?? 0)), { x, z } = this.at;
+      if (!him) { this.end(); return; }
+      for (const m of this.men.values()) if (m !== him && Math.abs(m.body.x - x) < 5) m.body.put(x + (m.body.x < x ? -1 : 1) * (5 + m.body.seed * 3), Math.max(2, z - 9 - m.body.seed * 5), Math.PI / 2, "hips");
+      this.officials()[0].body.put(x - 0.65, z, 0.4, "hips");
+      him.body.put(x + 0.7, z - 0.1, Math.PI - 0.5, "palms");
+      him.view.group.visible = true;
+      this.out = him.body;
+      return;
+    }
     if (cue.kind === "measure") {
       const s = this.spot ?? { x: FIELD.midX, z: FIELD.midZ, dir: 1 as const };
       this.at = { x: s.x, z: s.z };
@@ -676,11 +687,18 @@ export class Between {
   }
   private lifted = { x: 0, z: 0 };
   private chains: Chains | null = null;
+  /** The one who has been thrown out. */
+  private out: Body | null = null;
 
   private direct(dt: number) {
     const { scene } = this;
     if (!scene) return;
     this.st += dt;
+    if (scene.kind === "eject") {
+      this.crew[0].body.goal.act = refereeAct(scene, this.st);
+      if (this.out && this.st >= EJECT.walk && this.st - dt < EJECT.walk) { this.out.clock = 0; this.out.go({ x: this.at.x + 0.7, z: this.at.z - 16, yaw: -Math.PI / 2, act: "slump", pace: 1.25, watch: false }, 0); }
+      return;
+    }
     if (scene.kind === "measure") {
       const dir = scene.dir ?? 1, u = Math.min(1, this.st / MEASURE.there), in1 = u * u * (3 - 2 * u), side = -1.4 + (this.at.z + 1.4) * in1, tight = clamp((this.st - MEASURE.there) / (MEASURE.tight - MEASURE.there), 0, 1), past1 = this.at.x + dir * 0.142;
       this.chains!.set(past1, past1 + dir * (scene.made ? -0.07 : 0.16), side, dir, tight);
@@ -782,6 +800,7 @@ export class Between {
     const crew = this.officials();
     if (!arriving) for (const { body } of crew) {
       if (this.scene?.kind === "measure" && ["ref", "umpire", "down"].includes(body.crew!)) continue;
+      if (this.scene?.kind === "eject" && body.crew === "ref") continue;
       if (((this.scene?.kind === "flag" || this.scene?.kind === "review") && ["ref", "umpire", "down"].includes(body.crew!)) || (this.scene?.kind === "scuffle") || (this.cast?.ref === body) || (this.scene?.kind === "tirade" && body === this.judge)) continue;
       const s = this.spot ?? spot;
       if (!s) continue;

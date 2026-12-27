@@ -14,7 +14,7 @@ import type { Seat } from "./PressRoom";
 import type { Film, Role, SetName } from "../gmFilms";
 
 const SIZE = PART_COUNT * 7;
-export interface TheatreProps { film: Film; team: StadiumTeam; cast: Partial<Record<Role, Seat>>; num: number; name: string; /** What the wall behind the stage says. */ title: string; onLine?: (line: string) => void }
+export interface TheatreProps { film: Film; team: StadiumTeam; cast: Partial<Record<Role, Seat>>; num: number; name: string; /** What the wall behind the stage says. */ title: string; /** The draft room: the names on the board, a column at a time. */ board?: Array<{ head: string; names: string[] }>; onLine?: (line: string) => void }
 
 function texture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) { const [c, g] = sheet(w, h); draw(g); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 /** The shirt with his number, the way it is held up for the picture. */
@@ -87,6 +87,25 @@ export default function Theatre(props: TheatreProps) {
       chair("office", 0.86, 0.1, -Math.PI / 2, dark); chair("office", -0.86, 0.1, Math.PI / 2, dark);
       for (const s of [-1, 1]) { box("office", 1.5, 0.05, 0.34, s * 3, 1.35, -1.88, wood); box("office", 1.5, 0.05, 0.34, s * 3, 1.85, -1.88, wood); for (let i = 0; i < 4; i++) round("office", 0.05, 0.075, 0.24, s * 3 - 0.5 + i * 0.33, 1.5 + (i % 2) * 0.5, -1.86, paint(i % 2 ? "#C9A13B" : "#B4BBC1", 0.25, { metalness: 0.85 })); }
       box("office", 0.06, 2, 2.6, -4.3, 1.6, 0.2, glow(null, "#A9C6E8"), false); const day = new THREE.PointLight("#CFE2FF", 14, 9, 1.4); day.position.set(-3.6, 2.2, 0.4); room("office").add(day);
+    }
+    if (need.has("war")) {
+      box("war", 12, 0.05, 10, 0, -0.026, 0, paint("#2A2E35", 0.95)); box("war", 12, 3.4, 0.1, 0, 1.7, -2.4, paint("#3A4049", 0.95)).castShadow = false;
+      // The board: every name a magnet, a column for each position.
+      const cols = props.board ?? [];
+      box("war", 6.6, 2.3, 0.05, 0, 1.85, -2.32, paint("#1B1F25", 0.6));
+      box("war", 6.4, 2.1, 0.02, 0, 1.85, -2.285, glow(texture(1920, 630, (g) => {
+        g.fillStyle = "#E4E7E3"; g.fillRect(0, 0, 1920, 630); g.textAlign = "left";
+        const w = 1920 / Math.max(1, cols.length);
+        cols.forEach((col, i) => {
+          g.fillStyle = one; g.fillRect(i * w + 6, 10, w - 12, 52); g.fillStyle = "#fff"; g.font = "700 34px Arial, sans-serif"; g.fillText(col.head, i * w + 20, 48, w - 36);
+          col.names.slice(0, 9).forEach((n, k) => { g.fillStyle = (k + i) % 4 ? "#FBFBF8" : "#FFE9A8"; g.fillRect(i * w + 10 + ((k * 7 + i) % 5), 74 + k * 60, w - 24, 50); g.fillStyle = "#15181C"; g.font = "600 29px Arial, sans-serif"; g.fillText(n, i * w + 24, 109 + k * 60, w - 48); });
+        });
+      }), "#b9bcb8"), false);
+      box("war", 5, 0.07, 1.15, 0, 0.74, 0.12, wood); for (const s of [-1, 1]) box("war", 0.1, 0.72, 0.9, s * 2.1, 0.36, 0.12, dark);
+      for (const x of [-1.55, 0, 1.55]) { chair("war", x, -0.72, 0, dark); box("war", 0.42, 0.012, 0.3, x + 0.1, 0.783, 0.02, paint("#F1F1EC", 0.9)); box("war", 0.36, 0.23, 0.015, x - 0.36, 0.9, 0.12, dark); round("war", 0.035, 0.03, 0.1, x + 0.48, 0.83, 0.2, paint(one, 0.4)); }
+      box("war", 0.24, 0.07, 0.24, 0.75, 0.81, 0.35, dark);
+      const crest = box("war", 0.9, 0.9, 0.02, 4.3, 1.95, -2.33, glow(texture(256, 256, (g) => { g.fillStyle = "#3A4049"; g.fillRect(0, 0, 256, 256); drawCrest(g, team, 128, 128, 236); }), "#cfcfcf"), false); crest.castShadow = false;
+      const up = new THREE.PointLight("#FFF3DF", 16, 9, 1.5); up.position.set(0, 3.1, 0.8); room("war").add(up);
     }
     scene.add(new THREE.HemisphereLight("#E8EEF6", "#22262C", 0.72));
     const key = new THREE.SpotLight("#FFF1DC", 70, 16, 0.7, 0.6, 1.6), rim = new THREE.SpotLight("#CFE0FF", 34, 14, 0.8, 0.8, 1.6), flash = new THREE.PointLight("#F4F8FF", 0, 12, 1.4);

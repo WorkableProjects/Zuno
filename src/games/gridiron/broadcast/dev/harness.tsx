@@ -233,6 +233,7 @@ if (q.has("wardrobe")) {
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
       unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr })), { ...late, ballOn: 25 }); },
       walkon: () => walkOn(show, out.view, 1, { ...late, ballOn: 25 }, otherGames(career, { ...career.schedule[0], week }).slice(0, 8).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined } as never), 1900)), Number(q.get("turn") ?? 0)),
+      coin: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "coin"),
       trophy: () => pregame(show, out.view, "full")[0],
       league: () => ({ rank: 0, ms: 5000, hold: true, payload: { kind: "league", lane: "show", title: "Around the league", say: "", games: otherGames(career, { ...career.schedule[0], week }).slice(0, 15).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500)) } }),
     };

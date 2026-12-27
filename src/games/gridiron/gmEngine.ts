@@ -56,6 +56,8 @@ export interface PlayRecord {
   overturned?: { from: string; to: string; words?: string };
   /** Set when the replay booth corrected the call before the next snap. */
   booth?: { from: string; to: string; words: string };
+  /** Thrown out of the game after this play. */
+  ejected?: number;
 }
 
 export interface PlayAfter {
@@ -207,6 +209,8 @@ export interface GameState {
   log: string[];
   /** Calls looked at again, and how many of them were changed. */
   reviewed?: [number, number];
+  /** Unsportsmanlike fouls by man. A second one and he is done for the day. */
+  temper?: Record<number, number>;
   rules: GameRules;
 }
 
@@ -1488,6 +1492,18 @@ function checkOtEnd(g: GameState) {
   if (otDecided(g)) g.phase = "final";
 }
 
+/** Two unsportsmanlike fouls, or one hit that nobody can defend. Quarterbacks are left alone: it is never the end of your game. */
+function thrownOut(g: GameState, spec: PlaySpec): number | null {
+  const call = spec.outcome.penalty ?? spec.outcome.declined, id = call && "by" in call ? call.by : undefined, p = id === undefined ? undefined : g.players[id];
+  if (!call || id === undefined || !p || p.pos === "QB" || g.out.includes(id)) return null;
+  const mouth = /taunting|unsportsmanlike/i.test(call.name), rough = /unnecessary|roughing the passer/i.test(call.name);
+  if (mouth) g.temper = { ...g.temper, [id]: (g.temper?.[id] ?? 0) + 1 };
+  if (!(mouth && g.temper![id] >= 2) && !(rough && seeded(g, "flagrant") < 0.07)) return null;
+  g.out.push(id);
+  rostersChanged(g, p.pos);
+  g.log.push(`${shortName(p)} has been ejected.`);
+  return id;
+}
 function record(g: GameState, spec: PlaySpec, text: string, snap: { down: number; dist: number; ballOn: number; clock: number; quarter: number }, scoring: boolean, turnover = false): PlayRecord {
   spec.text = text;
   if (g.rules.twoMinuteWarning && (g.quarter === 2 || g.quarter === 4) && g.quarter === snap.quarter && !g.warned && snap.clock > 120 && g.clock <= 120 && g.clock > 0) {
@@ -1517,6 +1533,8 @@ function record(g: GameState, spec: PlaySpec, text: string, snap: { down: number
     scoring,
     drive: Math.max(0, g.drives.length - 1),
   };
+  const gone = thrownOut(g, spec);
+  if (gone !== null) rec.ejected = gone;
   if (rec.big) spec.label = scoring ? "Score" : turnover ? "Turnover" : spec.outcome.kind === "sack" ? "Sack" : "Big play";
   g.plays.push(rec);
   g.momentum = swing(g.momentum ?? 0, rec, snap.quarter);

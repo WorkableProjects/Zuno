@@ -299,17 +299,19 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
   const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
+  // Three captains a side walk out for the coin: the ones who wear the C, or the best men they have.
+  const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];
+  t.captains.forEach((list, x) => list.forEach((p, n) => { const q = s.c.players[p.id]; if (q) caps[x][n] = { num: q.num, heightIn: heightOf(q), weightLb: weightOf(q) }; }));
+  const coin = item({ kind: "coin", lane: "show", toss: t, bodies: caps, say: t.say }, showMs("coin"));
   if (!game.round) {
     // Every game has its walkouts: the visitors first, then the home side the way that club has always done it.
-    out.push(item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)), item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)), item(t, 5000));
+    out.push(item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)), item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)), coin);
     return out;
   }
   // Wild Card weekend belongs to the home crowd. From the Divisional round on, both teams come out of the tunnel.
   out.push(game.round === "WC" ? item(lineup(s, 1), 5200) : item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)));
   out.push(item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)));
-  const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];
-  t.captains.forEach((list, x) => list.forEach((p, n) => { const q = s.c.players[p.id]; if (q) caps[x][n] = { num: q.num, heightIn: heightOf(q), weightLb: weightOf(q) }; }));
-  out.push(item({ kind: "coin", lane: "show", toss: t, bodies: caps, say: t.say }, showMs("coin")));
+  out.push(coin);
   return out;
 }
 
@@ -442,6 +444,16 @@ export function measureOf(r: PlayRecord, v: View, to: Seen, key: number, roll: n
   const words = made ? "First down, by the nose of the ball." : r.down === 4 ? "Short, by less than a yard. The ball goes over." : "Short, by less than a yard. Fourth down.";
   const scene: SceneCue = { key, kind: "measure", made, dir: r.spec.dir };
   return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side: r.poss, title: "Measurement", who: v.teams[r.poss].name, words, say: `They are bringing the chains out. ${words}` }, Math.round(sceneLength(scene) * 1000)) };
+}
+
+/** Somebody has been thrown out of the game. */
+export function ejectionOf(r: PlayRecord, v: View, key: number): NewItem<OnAir> | null {
+  if (r.ejected === undefined) return null;
+  const who = [...r.spec.offPlayers, ...r.spec.defPlayers].findIndex((m) => m.id === r.ejected), p = v.players[r.ejected];
+  if (who < 0 || !p) return null;
+  const side: 0 | 1 = who < 11 ? r.poss : r.poss ? 0 : 1, words = `Number ${p.num} has been ejected. He is done for the day.`;
+  const scene: SceneCue = { key, kind: "eject", who };
+  return { firm: true, ...item({ kind: "moment", lane: "moment", scene, side, title: "Ejected", who: `${p.pos} ${fullName(p)}`, words, say: `${fullName(p)} has been thrown out of the game. ${v.teams[side].name} have to go on without him.` }, Math.round(sceneLength(scene) * 1000)) };
 }
 
 /** The referee goes to the screen, comes back out and tells everybody what it is now. `after` is the play as it counts. */

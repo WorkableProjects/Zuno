@@ -65,3 +65,5 @@
 .sg[data-reduced] .dy-badge, .sg[data-reduced] .dy-words * { animation: none; }
 /* The Skip button keeps to its own corner, clear of the line along the bottom. */
 @container stage (max-width: 720px) { .bd-trophy .tr-foot { padding-right: 130px; } }
+/* The captains, by name, while the coin is in the air. */
+.lv-caps { position: absolute; top: 9cqh; display: grid; gap: 4px; padding: 12px 24px 12px 3cqw; background: var(--tc); color: var(--tc-ink); } .lv-caps.is-l { left: 0; } .lv-caps.is-r { right: 0; padding: 12px 3cqw 12px 24px; text-align: right; } .lv-caps small { font-size: clamp(13px, 1.5cqw, 18px); } .lv-caps b { font-size: clamp(15px, 2.1cqw, 27px); font-weight: 700; line-height: 1.15; }

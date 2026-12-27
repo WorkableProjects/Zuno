@@ -6,7 +6,7 @@ import { hashSeed, mulberry32 } from "./gmRandom";
 import type { Act } from "./field3d/life";
 
 export type Role = "man" | "boss" | "coach" | "one" | "two" | "three" | "agent";
-export type SetName = "green" | "home" | "yard" | "stage" | "office";
+export type SetName = "green" | "home" | "yard" | "stage" | "office" | "war";
 export const WAITS = ["calm", "nerves", "laughing", "praying"] as const;
 export const REACTIONS = ["leap", "tears", "fists", "still", "sky", "dance", "shout", "stunned"] as const;
 export const HUGS = ["mother", "both", "brother", "lift"] as const;
@@ -85,6 +85,22 @@ export function draftFilm(o: { seed: number; year: number; overall: number; roun
 }
 
 /** What kind of deal it is decides the film: a star is met at the door, an old hand knows where the pen is. */
+/**
+ * The draft room, for as long as the page is open: your scouts round the table with the board behind them. `call` and the phone rings;
+ * `market` and everybody is on one. The film ends and the people stay, moving, until something else happens.
+ */
+export function roomFilm(o: { mood: "wait" | "clock" | "call" | "market"; seed: number }): Film {
+  const r = mulberry32(o.seed), steps: Step[] = [], put = (...l: Step[]) => steps.push(...l), { mood } = o;
+  put({ t: 0, who: "man", cut: true, x: 0, z: 1.15, yaw: -HALF, act: mood === "call" ? "stand" : "hips" }, { t: 0, who: "coach", cut: true, x: -1.55, z: -0.62, yaw: HALF, act: "desk" }, { t: 0, who: "one", cut: true, x: 0, z: -0.62, yaw: HALF, act: mood === "market" ? "call" : "notes" }, { t: 0, who: "two", cut: true, x: 1.55, z: -0.62, yaw: HALF, act: "desk" });
+  if (mood === "call" || mood === "market") put({ t: 0.5, who: "man", phone: true, act: "ear", yaw: -HALF + 0.9 }, { t: 1, who: "one", act: "lookon" }, { t: 1.2, who: "two", act: "lookon" }, { t: 3.4, who: "coach", act: "plead", talk: 1.8 }, { t: 5.4, who: "coach", act: "desk" }, { t: 6, who: "two", act: "nod" });
+  else {
+    // Somebody always has a man he wants. Who it is changes from pick to pick.
+    const [a, b] = r() < 0.5 ? (["coach", "two"] as const) : (["two", "coach"] as const);
+    put({ t: 0.8, who: a, act: "plead", talk: 2.4 }, { t: 1.4, who: "man", act: "chin" }, { t: 3.3, who: a, act: "desk" }, { t: 3.6, who: b, act: "plead", talk: 2 }, { t: 5.7, who: b, act: "desk" }, { t: 6, who: "one", act: mood === "clock" ? "nod" : "notes" }, { t: 6.6, who: "man", act: mood === "clock" ? "nod" : "hips" });
+  }
+  const side = r() < 0.5 ? 1 : -1;
+  return { ms: 9000, style: mood, steps, cast: ["man", "coach", "one", "two"], cuts: [{ t: 0, set: "war", eye: [side * 2.7, 1.95, 4.1], aim: [side * 0.25, 1.22, -0.5], to: [side * 1.9, 1.85, 3.7], fov: 34 }] };
+}
 export function signingFilm(o: { mood: Mood; seed: number }): Film {
   const cuts: Cut[] = [], steps: Step[] = [], r = mulberry32(o.seed), { mood } = o;
   const put = (...l: Step[]) => steps.push(...l), greet: Record<Mood, Act> = { star: "shake", veteran: "bear", favorite: "bear", kid: "shake", solid: "shake" }, talk = mood === "kid" ? 2.4 : mood === "star" ? 2.8 : 2;

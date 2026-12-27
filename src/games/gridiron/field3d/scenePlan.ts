@@ -11,7 +11,7 @@ export type Ride = "walk" | "cart" | "ambulance";
 export interface SceneCue {
   key: number;
   /** A scuffle breaks out after the whistle; a coach gives an official a piece of his mind; a coach meets the men who have just scored. */
-  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review" | "bit" | "measure";
+  kind: "injury" | "flag" | "scuffle" | "tirade" | "greet" | "score" | "review" | "bit" | "measure" | "eject";
   /** Measured: the ball reaches the stick, or it does not. */
   made?: boolean;
   /** One of the short scenes with a head coach. */
@@ -44,6 +44,8 @@ const LENGTH: Record<Ride | "flag" | "scuffle" | "tirade" | "greet", number> = {
 export const REVIEW = { over: 2.2, look: 4.4, back: 5.6 } as const;
 /** The chains come out: they are there, the front stick is planted and the chain pulled tight, everybody looks, and he says it. Seconds. */
 export const MEASURE = { there: 2, tight: 3.1, look: 4.5, long: 7.6 } as const;
+/** Thrown out: the arm goes up, he cannot believe it, and then the long walk. Seconds. */
+export const EJECT = { arm: 0.7, walk: 2.6, long: 7 } as const;
 /** A greeting: seconds from one helmet to the next, and how many he gets to. */
 export const GREET = { beat: 0.85, men: 5 } as const;
 /** Seconds: words first, then hands, then everybody else arrives, then they are pulled apart. */
@@ -53,7 +55,7 @@ export const PILE = { down: 1.9, jump: 2.1, refs: 3.6, dig: 4.9, each: 0.55, men
 /** Seconds until the referee opens his mouth: the picture has cut to him and his microphone is on. */
 export const REFEREE_SPEAKS = 1.4;
 /** About how long he takes. When a voice really speaks, the picture stays on him until it is done, however long that is. */
-export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile" | "bit">) => (c.kind === "measure" ? MEASURE.long : c.kind === "score" ? WHOLE : c.kind === "bit" ? BIT[c.bit!].long : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
+export const sceneLength = (c: Pick<SceneCue, "kind" | "ride" | "words" | "pile" | "bit">) => (c.kind === "measure" ? MEASURE.long : c.kind === "eject" ? EJECT.long : c.kind === "score" ? WHOLE : c.kind === "bit" ? BIT[c.bit!].long : c.kind === "review" ? REVIEW.back + REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.6 : c.pile ? PILE.long : c.kind === "flag" ? Math.max(LENGTH.flag, REFEREE_SPEAKS + (c.words ?? 0) / 2.5 + 1.4) : c.kind === "scuffle" || c.kind === "tirade" || c.kind === "greet" ? LENGTH[c.kind] : LENGTH[c.ride ?? "walk"]);
 /** How he leaves the field, by how many weeks he will miss. */
 export const rideFor = (weeks: number): Ride => (weeks <= 1 ? "walk" : weeks < 8 ? "cart" : "ambulance");
 
@@ -62,6 +64,7 @@ export const RIDE = { cart: { come: 1.6, stop: 4.4, on: 6.6, off: 7.8 }, ambulan
 
 /** What the referee is doing. */
 export function refereeAct(c: SceneCue, t: number): Act {
+  if (c.kind === "eject") return t < EJECT.arm ? "hips" : t < EJECT.walk ? "fist" : "hips";
   if (c.kind === "measure") return t < MEASURE.tight ? "hips" : t < MEASURE.look ? "spot" : c.made ? armToward(c.dir ?? 1) : "hold";
   if (c.kind === "review") {
     if (t < REVIEW.look) return "monitor";
@@ -92,6 +95,12 @@ export function sceneShot(c: SceneCue, t: number, at: { x: number; z: number }, 
     if (t < MEASURE.look) { const u = smooth(clamp((t - MEASURE.there) / 2.4, 0, 1)); return { eye: V(at.x + mix(0.5, 0.22, u), mix(0.52, 0.36, u), at.z + mix(1.9, 1.35, u) * open), target: V(at.x, 0.17, at.z), fov: 34 }; }
     const u = smooth(clamp((t - MEASURE.look) / 2.4, 0, 1));
     return { eye: V(at.x + mix(1.1, 0.8, u), 1.45, at.z + mix(3.7, 3.2, u) * open), target: V(at.x, 1.28, at.z - 0.9), fov: 38 };
+  }
+  if (c.kind === "eject") {
+    // The two of them; then from in front of him, going backward as he comes, everybody else getting smaller behind him.
+    if (t < EJECT.walk) { const u = smooth(clamp(t / EJECT.walk, 0, 1)); return { eye: V(at.x + mix(-0.5, 0, u), 1.6, at.z + mix(4.2, 3.4, u) * open), target: V(at.x + 0.15, 1.3, at.z), fov: 36 }; }
+    const z = at.z - Math.max(0, t - EJECT.walk) * 1.25;
+    return { eye: V(at.x + 1.5, 1.3, z - 3.6 * open), target: V(at.x + 0.7, 1.3, z), fov: 38 };
   }
   if (c.kind === "review" && t < REVIEW.back) {
     // His face in the light of the screen, from beside the hood; then over his shoulder, to see what he sees; then he turns round.

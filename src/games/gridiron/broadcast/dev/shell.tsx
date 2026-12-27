@@ -35,9 +35,11 @@ const picks: Record<string, () => number | undefined> = {
   missed: () => all.find((id) => !b.seeds[id]),
   bye: () => all.find((id) => b.seeds[id] === 1),
 };
-const pick = b ? picks[who]?.() : undefined;
+const pick = b && !q.get("phase") ? picks[who]?.() : undefined;
 if (pick !== undefined) c.userTeam = pick;
 if (q.has("camp")) c.phase = "camp";
+// ?phase=fa|draft: the season is played and the calendar moved on to there.
+if (q.get("phase")) for (let i = 0; i < 60 && c.phase !== q.get("phase"); i++) advance(c);
 if (q.has("done")) simWeek(c, true);
 await saveCareer(c);
 createRoot(document.getElementById("root")!).render(<GridironPlay file={blankGridironFile()} onExit={() => undefined} />);
