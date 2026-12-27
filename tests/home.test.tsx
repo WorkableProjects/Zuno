@@ -42,6 +42,12 @@ describe("Home screen", () => {
     expect(html("engine:headbands", { onJoin: noop })).toContain("Join a game");
     expect(html("engine:headbands")).not.toContain("Join a game");
   });
+  it("never holds a game's scene at the first, invisible frame of its entrance", () => {
+    const css = readFileSync("src/components/dashboard/backdrop.css", "utf8");
+    // Whatever pauses the backdrop leaves the entrances alone; the still setting drops them.
+    for (const rule of css.match(/^.*\.backdrop[^{]* \*:not\([^)]*\)/gm) ?? []) expect(rule).toContain(".bg-scene");
+    expect(css).toMatch(/motion-auto="still"\] :is\(\.bg-layer, \.bg-scene/);
+  });
   it("keeps a file on its game's page and never as a tile", () => {
     const file = { ...items.find((i) => i.kind === "engine" && i.gameType === "jeopardy")!, id: "file:x", kind: "file" as const, title: "Biology week 3", description: "Board\n5 categories" };
     const h = html("engine:jeopardy", { items: [...items, file] });

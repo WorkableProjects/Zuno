@@ -7,6 +7,7 @@ export const METAL: Record<Metal, [string, string, string]> = {
   gold: ["#ffe9a8", "#e2ac3c", "#8f5f14"],
   silver: ["#f2f4f7", "#aab2bd", "#646c78"],
   bronze: ["#f7c7a8", "#c07a55", "#713e25"],
+  god: ["#fffdf4", "#ffdf8e", "#a878f0"],
   // Netherite.
   secret: ["#918488", "#51474a", "#231d1f"],
 };

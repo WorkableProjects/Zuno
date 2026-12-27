@@ -158,3 +158,16 @@ describe("Given trophies", () => {
     off();
   });
 });
+
+describe("The God trophy", () => {
+  it("comes with the very last of all the others, after its platinum, and never before", () => {
+    const seen: string[] = [], off = onUnlock((d) => seen.push(d.id));
+    const rest = ACHIEVEMENTS.filter((a) => a.tier !== "god" && !getProgress()[a.id]?.at).map((a) => a.id), last = "liar-gold";
+    receiveTrophies(rest.filter((id) => id !== last && id !== "liar-platinum"));
+    expect(seen).not.toContain("zuno-god");
+    receiveTrophies([last]);
+    expect(seen.slice(-3)).toEqual([last, "liar-platinum", "zuno-god"]);
+    expect(ACHIEVEMENTS.filter((a) => a.tier === "god").length).toBe(1);
+    off();
+  });
+});

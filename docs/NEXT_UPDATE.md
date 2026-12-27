@@ -26,6 +26,130 @@ The only active plan. Work top to bottom; the order is the priority. Everything 
 
 ---
 
+## Priority Z. Zuno itself: music, the startup, the backgrounds and trophies
+
+Small next to the football, and seen by everybody on every visit. **Do it first**, in four commits.
+
+### Z1. Zuno Music: loop options
+
+Today (`src/lib/audio.ts`, `src/components/console/RadioPlayer.tsx`): when a song ends, the next one from the shuffle plays. The 13+ songs only play when somebody picks one. Nothing can repeat.
+
+- **One loop button** beside the other keys, with three states: **Off** (as it is now), **Loop** (the whole list, over and over), **Song** (this one, over and over). The icon, the label and a small turn of the arrows change with it.
+- **A PG / 13+ switch** that shows while Loop is on:
+  - **PG:** the 13 songs for everybody. This is the default, always.
+  - **13+:** the 8 songs marked 13+.
+- The first time 13+ is turned on it says what it is in one line ("Crude humor. Plays out loud.") and asks once. It never turns itself on, and switching to PG skips a 13+ song that is playing.
+- Song repeats whatever was picked, 13+ or not. Next and Previous still move on, and the new song is the one that repeats.
+- A loop goes through every song before any plays twice, and the last one is never the first of the next round. Repeats have no gap and no click.
+- Remembered on this device. The same in the Media page, the control center and the small keys on the home card. A game's own music still takes over and gives back.
+- Reached by mouse, touch, keyboard and controller, and read out ("Loop: song").
+
+**Done when:** tests cover all three states, both lists, a song that fails to load, a list of one, and that no 13+ song can start by itself with PG on.
+
+### Z2. The startup, much bigger, with sound
+
+**What the best ones have in common** (sources at the end of this section):
+
+| Lesson | From | What Zuno does with it |
+|---|---|---|
+| Picture and sound are one thing: every movement has its note | GameCube, one note for each turn of the cube | Every hit below has a named sound on the same frame |
+| Low notes you nearly feel, then a shimmer as the logo lands | The first PlayStation | A deep hit at the lock, glass above it |
+| Tension, then release, in about three seconds, with a short tag that works alone | Netflix, Xbox 360 | The last two seconds are the **Zuno tag**, used again elsewhere |
+| Real, physical sounds under the electronic ones | Netflix: a ring knocked on wood | A knock, a metal ring, a breath, recorded or modeled |
+| A secret worth finding | GameCube: other tunes with buttons held | Hold a button for another version |
+| The same sound at the same moment, every time | Netflix | One melody, never shuffled |
+
+Learn from them and copy none of them: the melody, sounds and shapes are Zuno's own.
+
+**Why it is often silent now:** a browser plays no sound until somebody has clicked or pressed something. A `boot` sound exists in `src/lib/sfx.ts`, but on a normal visit nothing has been pressed yet, so it is skipped.
+- **Fix:** a first screen with the mark breathing in the dark and "Press any button". That press unlocks the sound and *is* the first beat of the startup. On a first visit the device question does the same job.
+- Nobody there for 8 seconds: it plays silently, so it can never get stuck.
+
+**The show, about 6 seconds.** Times are from the press.
+
+| Time | Picture | Sound |
+|---|---|---|
+| 0.0 | The press sends a ring of light across black; everything is pulled in to one point | A knock on wood, then air sucked backwards |
+| 0.3 | We fall through a tunnel made of Zuno: shards of every game fly past (a football, a wave, playing cards, a pencil line, a creature's eye, coins), each lit in its own color | A rising tone, and one short note for each game as it passes |
+| 1.8 | The shards turn as one and race into two storms, orange and violet | Drums that speed up, left and right |
+| 2.5 | **Everything stops.** Half a second of near black, two halves of the mark hanging apart | Silence, one heartbeat |
+| 3.0 | **The lock.** The halves slam together; the shock bends the picture, light bursts through the cut of the Z, sparks bounce off the edges of the screen | A deep hit, metal, and the full chord |
+| 3.4 | The camera swings around the solid, shining mark; the name is cut out of light letter by letter | Four notes, one for each letter: the Zuno melody |
+| 4.6 | The light opens out and becomes the real background; the mark flies to its corner and the profiles land one by one | The chord opens up, a soft note for each profile |
+| 6.0 | Ready | It fades into the home theme, in the same key |
+
+**Versions**
+- **Full** once a day. **Short** (2 seconds: lock, name, tag) on other visits that day and when switching player. A setting: Full, Short, Off.
+- Any press after the first half second skips to the profiles, and the sound ends cleanly instead of being cut.
+- **Colors and extras:** each of the six themes has its own light. Birthdays, holidays and a new platinum change the shards. Two or three secrets for buttons held at the start.
+- **The Zuno tag** returns for a platinum trophy and when a room fills up.
+
+**How it is built**
+- Drawn with WebGL in one canvas, on one clock that the sound also follows. Bloom, bent light and trails, chosen by timing one small picture first.
+- No graphics card, or a slow one: the same beats with plain shapes. With reduced motion: the mark fades in with a soft version of the tag, and no flashes.
+- **Flashes:** never more than three in a second, and none that fill the screen with red.
+- **Never animate a CSS `filter` on something that moves** (see Priority 7).
+- Sounds are made in `sfx.ts` like the others, plus at most 150 KB of recorded ones that Zuno may use. They follow the sound switch and the volume, and are balanced against the home theme.
+- It never makes anybody wait: Zuno loads behind it.
+
+**Done when:** each hit and its sound are within one frame of each other in a recording; it has been watched and *heard* on a computer and a phone; 25 openings in a row in Safari's engine all reach the profiles; 60 pictures a second on a normal laptop; and three quite different versions of the melody were tried before one was kept.
+
+**Sources:** [GameCube startup analysis](https://medium.com/@vehemently/the-gamecube-startup-a-critical-analysis-2bec019a7519), [console startup sounds ranked](https://www.digitaltrends.com/gaming/video-game-console-startup-sounds-ranked/), [how the Netflix sound was made](https://www.20k.org/episodes/netflix), [the Netflix sound's layers](https://www.molecularsound.com/blog/netflix-tudum-sonic-logo), [the Xbox startup sound](https://www.20k.org/episodes/xboxstartupsound), [when browsers allow sound](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay).
+
+### Z3. Moving backgrounds on every game's page, and faster
+
+Every game has a living scene behind its page (a jetty in the rain, a lamp over a table, a stadium). They cost more than everything else on the screen together: with them, one step along the row used to drop to 1 to 14 pictures a second in the slowest test. Now the game's color comes first and the scene follows half a second later, and on a computer Zuno finds slow it stands still.
+
+**Goal: the scene is there at once, and it always moves, also on a slow computer.**
+
+- **A picture first.** Each scene gets a small still of itself (WebP, about 30 KB, light and dark), made by a script. It slides in with the page on the first frame, so there is never an empty color. The moving scene takes over from it without a visible change.
+- **One canvas instead of hundreds of shapes.** Redraw the scenes on a single canvas: a few layers painted once, then only moved. Today each is hundreds of separate shapes, and that is what is slow. If a scene looks better as it is, record it as a short silent loop instead (under 400 KB).
+- **Drawn off to the side.** Where the browser allows it, a worker draws the scene, so it can never hold up a click.
+- **The next one is ready.** The scenes left and right of the chosen tile are prepared while nothing is happening, and the last three are kept.
+- **Better change between games.** The two pictures pass each other in the direction of the step, with depth (far, middle, near), in 350 ms. Racing along the row shows stills only.
+- **The slow setting slows it down instead of stopping it:** fewer pictures a second and fewer layers. Only reduced motion and "Background motion: off" stand still.
+- **More life:** each scene reacts to the mouse or the stick, to the time of day, and to something you did in that game (your fish on the jetty, your team's colors in the stadium). UPCYCLE and the builder get scenes as good as the others.
+
+**Done when:** a step along the row holds 60 pictures a second on a normal laptop and 30 on the slow machine, the still is up within 50 ms, every scene is seen moving on both, and there are pictures of all 11 games in light and dark.
+
+### Z4. Between 10 and 30 trophies for every game, with missable and hard ones
+
+Six of the eleven games have only 4 today and Jeopardy has 5; UPCYCLE has 62. Every game ends up with **10 to 30**, its one platinum included.
+
+| Game | Now | Goal | New ones about |
+|---|---|---|---|
+| Gridiron GM | 8 | 30 | Playing it yourself, drafts, records, trophies for the new physics, press and coach features |
+| Tidewater | 24 | 28 | Every biome, gear sets, weather catches |
+| Kithward | 11 | 24 | Every kith type, quests, no-loss trials, hidden places |
+| UPCYCLE | 62 | 30 | Keeps the best 30, see below |
+| Jeopardy | 5 | 14 | Daily doubles, comebacks, perfect final, hosting, building a board |
+| Headbands | 4 | 12 | Fastest guess, fewest questions, streaks, big rooms |
+| LIAR | 4 | 14 | Spotting lies as well as telling them, one vote away, a perfect night |
+| Rock Paper Gamble | 4 | 14 | All-in wins, streaks, a comeback from one chip |
+| Blackjack | 4 | 14 | Naturals, doubles, splits, beating a dealer 20 |
+| Draw It | 4 | 12 | Guessed in five seconds, everybody guesses, one color only |
+| Survey Feud | 4 | 12 | Number one answers, steals, a perfect final round |
+
+- **A good mix in each game:** about 40% bronze, 30% silver, 30% gold, and exactly one platinum for all the others. Two to four are hidden.
+- **Missable ones in every game,** party games too: 2 to 5 each, marked "Missable" before it is too late.
+  - Solo games: one chance per save. Win the title in your first season; land your first legendary without a snapped line; finish a trial with the kith you started with.
+  - Party games: one chance per night, which is everything played in one room. Never miss a question all night; fool everybody in the first round; lead from the first hand to the last.
+  - There is always a way back (a new save, a new night), so no platinum is ever lost for good. When one is missed, the list says so and how to get another try.
+- **Harder ones in every game:** at least a quarter are really hard, and 1 to 3 are for the very best ("Only a few will have this"). Hard by skill, never by hours or luck alone. For example: an unbeaten season in Gridiron GM on the top difficulty; every biome's rarest fish in one save; a whole trial in Kithward without losing a kith; a Jeopardy board with no wrong answer; five wins in a row from the last chip in Rock Paper Gamble.
+- **The God trophy** ("God of Zuno", every other trophy in Zuno) exists now, with its own show. It asks for the new ones too as they are added; whoever already has it keeps it.
+- **They count for more:** a very hard gold is worth twice the points of a normal one towards the level, and its notice says how rare it is. Trophies that are already earned keep their metal.
+- God Mode, easier rules and admin gifts never earn a hard one by themselves; one the admin gave is marked as given.
+- **For things worth remembering,** not for counting: at most a third are "do it N times". Some for a first hour, some for skill, some for luck, one funny one.
+- **Party games** can be finished by a normal group in a few evenings, on one screen or online. Nothing needs strangers or a friend to lose on purpose.
+- **Every trophy has its own picture** that no other trophy has (the test for that stays), and its name and text fit the notice.
+- **UPCYCLE goes down to 30:** steps of the same ladder become one trophy, the rest stay in the game as milestones. **Nobody loses anything:** a trophy that was earned stays on the shelf as "Retired" and still counts for the level.
+- **A platinum stays a platinum.** Whoever has one keeps it when a game gets new trophies; the new ones simply show as still to earn.
+- Trophies a save already deserves are given quietly. The admin page can give all of the new ones, and the database rules already allow it.
+
+**Done when:** a test holds every game to 10 to 30 with one platinum, every trophy is earned once by a test through the real game event, an old account loads with nothing missing, each picture has been looked at in the notice, every game has its missable and hard ones, and each hard one has been shown to be possible by a test or a played game.
+
+---
+
 ## Priority 1. Player models and the physics engine
 
 The biggest job. Do it in this order: the picture depends on the skeleton, and the football depends on both.
@@ -386,6 +510,7 @@ One look that is fast and beautiful, so that **the quality setting goes away**. 
 
 ## Order of commits
 
+0. Zuno Music loops (Z1), the moving backgrounds (Z3), the startup (Z2), then the trophies (Z4)
 1. Baseline numbers and the versioned play log
 2. Skeleton and engine (1A, 1B)
 3. Model layers and movement (1C, 1D), with normal maps, roughness, skin and rim light from Priority 7, because they belong to the same materials

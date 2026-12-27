@@ -101,9 +101,9 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
   opacity: 0;
   transition: opacity var(--t-slow) var(--ease);
 }
-/* Paused means a held still frame. The scene's one-shot entrance (.bg-layer) is left running, or a scene
+/* Paused means a held still frame. The one-shot entrances (.bg-layer, .bg-scene, .bg-wash) are left running, or a scene
    that arrives while paused would be held at its first frame, which is invisible. */
-.backdrop.is-paused *:not(.bg-layer) { animation-play-state: paused !important; }
+.backdrop.is-paused *:not(.bg-layer, .bg-scene, .bg-wash) { animation-play-state: paused !important; }
 .backdrop.is-dim .backdrop-dim {
   opacity: 1;
 }
@@ -167,7 +167,7 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
 :root[data-scene="focus"] .g3d .light {
   animation-play-state: paused !important;
 }
-:root[data-motion="off"] .backdrop *:not(.bg-layer),
+:root[data-motion="off"] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
 :root[data-motion="off"] .backdrop *::before {
   animation-play-state: paused !important;
 }
@@ -175,20 +175,20 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
 /* While a screen change or the PLAY launch is playing, the ambient scene holds still. Nothing
    on screen is watching it, and every animated layer is a full-screen repaint competing with the
    transition for the same frames. It resumes the moment the change lands. */
-html[data-launching] .backdrop *:not(.bg-layer),
+html[data-launching] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
 html[data-launching] .backdrop *::before,
 html[data-launching] .backdrop *::after,
-html[data-vt] .backdrop *:not(.bg-layer),
+html[data-vt] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
 html[data-vt] .backdrop *::before,
 html[data-vt] .backdrop *::after { animation-play-state: paused !important; }
 
 /* The motion governor (lib/motionGovernor.ts) found this machine too slow to animate the scene. */
-:root[data-motion-auto="still"] .backdrop *:not(.bg-layer),
+:root[data-motion-auto="still"] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
 :root[data-motion-auto="still"] .backdrop *::before,
 :root[data-motion-auto="still"] .backdrop *::after { animation-play-state: paused !important; }
 /* A still scene has no crossfade either: a new one simply appears, rather than blending two full scenes for 760ms. */
-:root[data-motion-auto="still"] .bg-layer,
-:root[data-motion="off"] .bg-layer { animation: none; }
+:root[data-motion-auto="still"] :is(.bg-layer, .bg-scene, .bg-wash),
+:root[data-motion="off"] :is(.bg-layer, .bg-scene, .bg-wash) { animation: none; }
 /* Elements the governor pinned at their current pose: no animation, so no layer of their own. */
 :root[data-motion-auto="still"] .backdrop [data-frozen],
 :root[data-motion="off"] .backdrop [data-frozen] { animation: none !important; will-change: auto !important; }

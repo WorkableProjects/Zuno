@@ -22,9 +22,10 @@ export type GameEvent =
   /** 5.0: an in-game moment, e.g. reportEvent("tidewater", "mythicCaught"). */
   | { type: "gameMoment"; gameType: string; moment: string; value?: number };
 
-export type Tier = "platinum" | "gold" | "silver" | "bronze";
+/** God is one trophy only: all the others. It is no metal of the shelf, so TIERS leaves it out. */
+export type Tier = "platinum" | "gold" | "silver" | "bronze" | "god";
 export const TIERS: readonly Tier[] = ["platinum", "gold", "silver", "bronze"];
-export const TIER_LABEL: Record<Tier, string> = { platinum: "Platinum", gold: "Gold", silver: "Silver", bronze: "Bronze" };
+export const TIER_LABEL: Record<Tier, string> = { platinum: "Platinum", gold: "Gold", silver: "Silver", bronze: "Bronze", god: "God" };
 
 export interface AchievementDef {
   id: string;
@@ -170,9 +171,12 @@ const PLATINUMS: readonly AchievementDef[] = [
 const FIRST_PLATINUM: AchievementDef = { id: "first-platinum", label: "Shelf of its own", description: "Earn a platinum trophy in any game.", goal: 1, tier: "gold", step: () => null };
 
 export const GAME_ACHIEVEMENTS: readonly AchievementDef[] = [...EARNABLE, ...PLATINUMS];
-export const ACHIEVEMENTS: readonly AchievementDef[] = [...GENERAL_ACHIEVEMENTS, FIRST_PLATINUM, ...GAME_ACHIEVEMENTS];
+const ALL_BUT_ONE: readonly AchievementDef[] = [...GENERAL_ACHIEVEMENTS, FIRST_PLATINUM, ...GAME_ACHIEVEMENTS];
+/** The last one there is. Its goal grows with every trophy that is added. */
+export const GOD: AchievementDef = { id: "zuno-god", label: "God of Zuno", description: "Earn every other trophy in Zuno.", goal: ALL_BUT_ONE.length, tier: "god", step: () => null };
+export const ACHIEVEMENTS: readonly AchievementDef[] = [GOD, ...ALL_BUT_ONE];
 
-/** The trophies that follow from others: platinums, then the one for having a platinum. Changes `map`, returns what that unlocked. */
+/** The trophies that follow from others: platinums, the one for having a platinum, and last the one for having them all. Changes `map`, returns what that unlocked. */
 function settle(map: ProgressMap, now: number): AchievementDef[] {
   const out: AchievementDef[] = [];
   const set = (def: AchievementDef, count: number) => {
@@ -182,6 +186,7 @@ function settle(map: ProgressMap, now: number): AchievementDef[] {
   };
   for (const p of PLATINUMS) set(p, othersOf(p.gameType!).filter((a) => map[a.id]?.at).length);
   set(FIRST_PLATINUM, PLATINUMS.some((p) => map[p.id]?.at) ? 1 : 0);
+  set(GOD, ALL_BUT_ONE.filter((a) => map[a.id]?.at).length);
   return out;
 }
 
