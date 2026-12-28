@@ -278,6 +278,7 @@ export class FieldStage {
     const s = STEPS[this.pace.step];
     this.stadium.quality(s.quality);
     this.falling.quality(s.quality);
+    this.turf.setGrass(s.quality);
     this.atmosphere.quality(s.quality);
     if (this.key.shadow.mapSize.x !== s.shadow) {
       this.key.shadow.mapSize.set(s.shadow, s.shadow);
@@ -481,6 +482,7 @@ export class FieldStage {
     this.stadium.look(cam.position);
     this.stadium.update(dt);
     this.turf.update(dt);
+    this.turf.near(cam.position, this.aim, cam.fov, dt);
     this.atmosphere.lens = cam.fov;
     this.atmosphere.update(dt, this.aim, (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, this.renderer.domElement.height));
     const bolt = this.atmosphere.flash;

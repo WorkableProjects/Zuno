@@ -489,6 +489,8 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
 }
 `;
 
+/** The side of the square of ground that is sown, in metres, and how many tufts stand on it. */
+const GRASS = 13, TUFTS = 42_000;
 export class Turf {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
   private u: Record<string, THREE.IUniform>;
@@ -520,9 +522,8 @@ export class Turf {
       uLamps: { value: 0 }, uGrit: { value: 0 }, uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uLook: { value: new THREE.Vector4(0, 1, 1, 0) }, uZone: { value: new THREE.Color() }, uZone2: { value: new THREE.Color() }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
-    mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.u);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vField;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvField = position;");
+    /** The paint, the shine and the light are the same for the ground and for every blade standing on it, so nobody can see where one ends. */
+    const paintIt = (s: THREE.WebGLProgramParametersWithUniforms) => {
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>\n${HEAD}`)
         .replace("#include <map_fragment>", `fieldPaint(diffuseColor.rgb, vField.xz / ${YARD}, normalize(vField - cameraPosition));`)
@@ -552,17 +553,81 @@ export class Turf {
             }
             float lay = mix(1., .6 + .74 * min(pool, 1.3), uLamps);
             reflectedLight.directDiffuse *= lay; reflectedLight.indirectDiffuse *= mix(1., lay, .5);
-            reflectedLight.directSpecular += vec3(.95, .98, 1.) * glint * uLamps * (.13 + .75 * pow(clamp(1. - g_rough, 0., 1.), 2.)) * g_shine;
+            reflectedLight.directSpecular += vec3(.95, .98, 1.) * glint * uLamps * (.12 + .34 * pow(clamp(1. - g_rough, 0., 1.), 2.)) * g_shine;
           }`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(g_normal, 0.)).xyz);");
+    };
+    mat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.u);
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vField;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvField = position;");
+      paintIt(s);
     };
     const geo = new THREE.PlaneGeometry((120 + APRON * 2) * YARD, (WIDTH + APRON * 2) * YARD);
     geo.rotateX(-Math.PI / 2).translate(60 * YARD, 0, (WIDTH / 2) * YARD);
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.receiveShadow = true;
     this.mesh.name = "turf";
+    this.blades = this.sow(paintIt);
+    this.mesh.add(this.blades);
     this.setWear(0.25);
     this.setTeams(opts.home, opts.away);
+  }
+
+  /**
+   * Real grass, close to the camera: tufts that stand on the same few metres of ground, wrapped round as it moves, so the field is
+   * covered wherever you look and there are never more of them. One thing to draw. From the stands there is nothing to see of it, and it is off.
+   */
+  readonly blades: THREE.Mesh;
+  private many = 0;
+  private lying = 0;
+  private readonly blade = { uAt: { value: new THREE.Vector4(0, 0, GRASS, 0) }, uTall: { value: 0 }, uGo: { value: 0 } };
+  private sow(paintIt: (s: THREE.WebGLProgramParametersWithUniforms) => void): THREE.Mesh {
+    const r = rng(4711), pos: number[] = [], up: number[] = [], base = new Float32Array(TUFTS * 3);
+    // Four leaves to a tuft, each a thin triangle leaning its own way.
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.7 + 0.4, x = Math.cos(a), z = Math.sin(a), far = k ? 0.013 + 0.007 * k : 0, wide = 0.0034, tall = [1, 0.8, 0.9, 0.66][k], lean = 0.012 + 0.006 * k;
+      pos.push(x * far - z * wide, 0, z * far + x * wide, x * far + z * wide, 0, z * far - x * wide, x * (far + lean), tall, z * (far + lean));
+      for (let v = 0; v < 3; v++) up.push(0, 1, 0);
+    }
+    for (let i = 0; i < TUFTS; i++) base.set([r() * GRASS, r() * GRASS, r()], i * 3);
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3));
+    g.setAttribute("aTuft", new THREE.InstancedBufferAttribute(base, 3));
+    g.instanceCount = 0;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide });
+    mat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.u, this.blade);
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vField; varying float vTip;\nattribute vec3 aTuft; uniform vec4 uAt; uniform float uTall, uGo;").replace("#include <begin_vertex>", `
+        vec2 rel = mod(aTuft.xy - uAt.xy, uAt.z) - uAt.z * .5, spot = uAt.xy + rel, yard = spot / ${YARD};
+        float in_ = step(-4., yard.x) * step(yard.x, 124.) * step(-1.9, yard.y) * step(yard.y, 55.2), tall = uTall * in_ * (1. - smoothstep(uAt.z * .3, uAt.z * .5, length(rel))) * (.62 + .7 * aTuft.z);
+        float turn = aTuft.z * 91.; vec2 c = vec2(cos(turn), sin(turn)), leaf = vec2(position.x * c.x - position.z * c.y, position.x * c.y + position.z * c.x);
+        float wave = sin(uGo * 2.3 + spot.x * 1.7 + spot.y * 1.1) + .5 * sin(uGo * 5.1 + aTuft.z * 40.);
+        vec3 transformed = vec3(spot.x + leaf.x + position.y * wave * .004, position.y * tall, spot.y + leaf.y + position.y * wave * .003);
+        vTip = position.y; vField = vec3(spot.x, 0., spot.y);`);
+      paintIt(s);
+      // Dark where it comes out of the ground, light at the tips where the lamps get to it. Half of what is behind a leaf comes through.
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vTip;").replace("float roughnessFactor = g_rough;", "diffuseColor.rgb *= mix(.64, 1.26, vTip); float roughnessFactor = max(.42, g_rough - .2 * vTip);");
+    };
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    return mesh;
+  }
+  /** How many of them this device may draw. */
+  setGrass(q: "high" | "medium" | "low") { this.many = q === "high" ? TUFTS : q === "medium" ? Math.round(TUFTS * 0.45) : 0; }
+  /** Where the camera is and where it looks, once a picture. */
+  near(eye: THREE.Vector3, aim: THREE.Vector3, fov: number, dt: number) {
+    // As seen through this lens: a long one brings the ground closer than it is.
+    const dx = aim.x - eye.x, dz = aim.z - eye.z, d = Math.hypot(dx, dz) || 1, seen = Math.hypot(eye.y, Math.min(d, 9)) * Math.tan((fov * Math.PI) / 360), on = this.many > 0 && this.lying < 0.35 && eye.y < 7 && seen < 5;
+    this.blades.visible = on;
+    if (!on) return;
+    const ahead = Math.min(d, GRASS * 0.42);
+    this.blade.uAt.value.set(eye.x + (dx / d) * ahead, eye.z + (dz / d) * ahead, GRASS, 0);
+    this.blade.uTall.value = 0.046 * (1 - this.lying * 2) * Math.min(1, (5 - seen) / 1.5);
+    this.blade.uGo.value = (this.blade.uGo.value + dt) % 600;
+    (this.blades.geometry as THREE.InstancedBufferGeometry).instanceCount = this.many;
   }
 
   /** 0 in the sun, 1 when all there is are the floodlights. */
@@ -725,6 +790,7 @@ export class Turf {
   private panel: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
 
   setWeather(wet: number, snow: number, rain: number, dust = 0, snowing = 0) {
+    this.lying = snow;
     this.snowing = snowing;
     this.u.uGrit.value = dust;
     const s = this.u.uState.value as THREE.Vector4;
@@ -823,6 +889,8 @@ export class Turf {
   }
 
   dispose() {
+    this.blades.geometry.dispose();
+    (this.blades.material as THREE.Material).dispose();
     this.gone = true;
     for (const u of Object.values(this.u)) if (u.value instanceof THREE.Texture) u.value.dispose();
     this.mesh.geometry.dispose();

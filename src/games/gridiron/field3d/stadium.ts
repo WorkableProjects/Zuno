@@ -725,7 +725,7 @@ export class Stadium {
     this.lamps.material.color.setScalar(0.35 + 0.65 * dark);
     (this.glow.material.uniforms.uColor.value as THREE.Color).set("#DCE8FF").multiplyScalar(dark * (0.75 + grey * 0.5));
     this.glow.material.uniforms.uGrow.value = 1 + grey * 1.4;
-    const air = inside ? 0 : dark * clamp(0.035 + w.fog * 0.24 + w.fall * 0.16 + (w.dust ?? 0) * 0.2, 0, 0.3) * (1 - 0.8 * m[0]);
+    const air = inside ? 0 : dark * clamp(0.075 + w.fog * 0.24 + w.fall * 0.16 + (w.dust ?? 0) * 0.2, 0, 0.3) * (1 - 0.8 * m[0]);
     this.beams.material.uniforms.uAir.value = air;
 
     this.panes.material.color.setScalar(inside ? (this.design.indoor === "dome" ? 1 : num(1.35, 0.8, 0.28)) : num(0.4, 0.9, 1.15));
