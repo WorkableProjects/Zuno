@@ -61,3 +61,11 @@ export function readable(ground: string, wanted: string): string {
   if (contrast(ground, wanted) >= 3) return wanted;
   return contrast(ground, "#F2F3EF") >= contrast(ground, "#0C0F0D") ? "#F2F3EF" : "#0C0F0D";
 }
+
+/** On the ball: 1 for a white stripe round each end, as schools and colleges play with. The league's own ball has none. */
+export const STRIPES = { value: 0 };
+
+/** How deep snow lies and how wet everything is, 0 to 1 each: read by whatever is out in it (stands, benches, seats, visors, fans). */
+export const LYING = { value: 0 }, DRENCHED = { value: 0 };
+/** How much of a blizzard it is, 0 to 1: the far stands lose their colour in it. */
+export const WHITEOUT = { value: 0 };

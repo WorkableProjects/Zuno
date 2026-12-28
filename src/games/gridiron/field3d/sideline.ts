@@ -2,6 +2,7 @@
  * Everyone along the sidelines and what they are doing: players, coaches, staff, officials and the chain crew.
  * It only watches the game: nothing here can change what happens on the field.
  */
+import { covered } from "./covered";
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
 import type { PlayLog, PlayLogEvent } from "../sim/log/playlog";
@@ -183,6 +184,7 @@ export class Sidelines {
     const orange: Rgb = [0.85, 0.2, 0.03];
     const white: Rgb = [0.8, 0.8, 0.78];
     for (let i = 0; i < 3; i++) {
+      chains.shape(new THREE.CylinderGeometry(0.15, 0.15, 0.006, 16).translate(0, 0.01, 0), tone("#1A2419"));
       chains.tube([[0, 0, 0], [0, 2.1, 0]], 0.022, white, 5);
       for (let k = 0; k < 4; k++) chains.tube([[0, 0.2 + k * 0.5, 0], [0, 0.42 + k * 0.5, 0]], 0.026, orange, 5);
       if (i < 2) chains.shape(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 14).rotateX(Math.PI / 2).translate(0, 2.2, 0), orange);
@@ -203,6 +205,10 @@ export class Sidelines {
       props.tube([[nx, 2.3, z(6.6)], [nx, 2.3, z(8.2)]], 0.03, post, 5);
       for (let k = 0; k <= 8; k++) props.tube([[nx + 0.05, 0.5, z(6.6 + k * 0.2)], [nx + 0.05, 2.28, z(6.6 + k * 0.2)]], 0.006, tone("#2B2F31"), 3);
       for (let k = 0; k <= 8; k++) props.tube([[nx + 0.05, 0.5 + k * 0.22, z(6.6)], [nx + 0.05, 0.5 + k * 0.22, z(8.2)]], 0.006, tone("#2B2F31"), 3);
+      // Two carts of water and ice, cases of cable and the cable itself, all in the one mesh.
+      for (const q of [91.5, 94]) { const x = q * YARD; props.box([x, 0.52, z(7.4)], [1.5, 0.1, 0.75], tone("#8C9399")); for (const k of [-0.42, 0.05, 0.5]) { props.tube([[x + k, 0.57, z(7.4)], [x + k, 1.12, z(7.4)]], 0.19, tone(k < 0 ? "#E8641E" : "#D8DDE0"), 12); props.tube([[x + k, 1.12, z(7.4)], [x + k, 1.18, z(7.4)]], 0.2, tone("#F2F4F5"), 12); } for (const k of [-0.6, 0.6]) props.tube([[x + k, 0.12, z(7.1)], [x + k, 0.12, z(7.7)]], 0.12, tone("#17191B"), 10); }
+      for (const q of [30.8, 89]) props.box([q * YARD, 0.3, z(8.9)], [0.9, 0.6, 0.55], tone("#22262A"));
+      props.tube(Array.from({ length: 24 }, (_, k): [number, number, number] => [(31 + k * 2.55) * YARD, 0.025, z(9.05 + 0.09 * Math.sin(k * 1.9))]), 0.022, tone("#101214"), 4);
       // Heaters between the benches.
       for (const k of [1, 3, 5]) {
         const x = (33 + k * 9) * YARD;
@@ -211,7 +217,7 @@ export class Sidelines {
         props.box([x, 0.08, z(8.45)], [0.5, 0.12, 0.4], tone("#1D2122"));
       }
     }
-    this.props = this.thing(props, this.plain, "sideline props");
+    this.props = this.thing(props, covered(this.plain) as typeof this.plain, "sideline props");
     this.heaters = this.thing(heaters, this.heat, "heaters");
     this.heaters.visible = false;
     const balls = new THREE.SphereGeometry(1, 7, 5).scale(0.14, 0.09, 0.09);
@@ -268,6 +274,18 @@ export class Sidelines {
   /** Late in a close game: everyone is on their feet. */
   setTense(v: boolean) {
     this.tense = v;
+  }
+  private nextBreath = 0;
+  private breather = 0;
+  /** In the cold, one after another of them breathes out. One puff at a time, out of the same few hundred everything else uses. */
+  breathe(dt: number, air: { exhale(x: number, y: number, z: number, fx: number, fz: number): void }) {
+    if (!this.cold || this.wet || dt <= 0 || (this.nextBreath -= dt) > 0) return;
+    this.nextBreath = 0.09;
+    const { people } = this.crews[this.breather % this.crews.length], p = people[(this.breather * 7) % Math.max(1, people.length)];
+    this.breather++;
+    if (!p) return;
+    const far = p.side === 1 || (p.role === "official" && p.n > 1);
+    air.exhale(p.x, p.role === "bench" ? 1.22 : 1.62, far ? FIELD.wide + p.d : -p.d, 0, far ? -1 : 1);
   }
   weather(w: Weather) {
     this.wet = w.sky === "rain" && w.fall > 0;
@@ -856,7 +874,8 @@ export class Sidelines {
     if (this.cold) {
       const active = p.role === "unit" || p.role === "warm" || p.role === "kicker" || p.role === "official" || p.role === "chain";
       if (!active && p.seed < 0.85) {
-        gear |= GEAR.parka;
+        // Capes in the rain for some, parkas for the rest.
+        gear |= this.wet && p.seed > 0.4 ? GEAR.cape : GEAR.parka;
         if (p.role === "bench") gear &= ~GEAR.carry;
       }
       if (athlete) gear &= ~GEAR.bottle;

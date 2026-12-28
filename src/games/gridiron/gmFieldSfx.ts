@@ -56,10 +56,16 @@ export function cueOf(e: PlayLogEvent, at: [number, number], homeBall: boolean):
   const c = (name: CueName, power: number, t = 0): Cue => (isCrowd(name) || name === "whistle" ? { t, name, power } : { t, name, power, at });
   switch (e.kind) {
     case "snap": return [c("hut", 0.9), c("snap", 0.7, 0.1), c("pads", 0.55, 0.3)];
-    case "handoff": return [c("handoff", 0.5)];
-    case "throw": return [c("throw", clamp((e.value ?? 18) / 28, 0.3, 1)), c("ball", 0.6, 0.25)];
+    case "handoff": case "pitch": return [c("handoff", 0.6)];
+    // Leather off a boot, and the breath seventy thousand people hold while it is up there.
+    case "kick": return [c("kick", clamp(0.55 + (e.value ?? 20) / 60, 0.6, 1)), c("spiral", 0.5, 0.12), c("gasp", 0.35, 0.35)];
+    case "break": return [c("pads", 0.7), c("swell", 0.35, 0.05)];
+    case "pancake": return [c("hit", 0.75), c("turf", 0.7, 0.12), c("ohh", 0.5, 0.15)];
+    case "recovery": return [c("pile", 0.8)];
+    case "incomplete": return [c("bounce", 0.6)];
+    case "throw": return [c("throw", clamp((e.value ?? 18) / 24, 0.5, 1)), c("spiral", clamp((e.value ?? 18) / 30, 0.3, 0.9), 0.08), c("ball", 0.6, 0.25)];
     case "kick": return [c("kick", 0.9)];
-    case "catch": return [c("catch", 0.7), c(homeBall ? "cheer" : "groan", 0.45, 0.1)];
+    case "catch": return [c("catch", 0.95), c(homeBall ? "cheer" : "groan", 0.5, 0.1)];
     case "drop": case "tip": return [c(e.kind, 0.6)];
     case "contact": return (e.value ?? 0) > 2.6 ? [c((e.value ?? 0) > 6 ? "hit" : "pads", clamp((e.value ?? 0) / 11, 0.2, 1))] : [];
     case "move": return e.move === "bighit" && e.clean ? [c("boom", 0.9), c("ohh", 0.7, 0.05)] : ["juke", "hurdle", "stiffarm", "truck", "spin"].includes(e.move ?? "") && e.clean ? [c("swell", 0.5)] : [];
@@ -71,6 +77,22 @@ export function cueOf(e: PlayLogEvent, at: [number, number], homeBall: boolean):
     case "whistle": return [c("whistle", 0.8, 0.1)];
     default: return [];
   }
+}
+
+/** What the stands make of a play somebody has just played himself, once it is known what it came to. A score, a sack and a takeaway have been heard already. */
+export function verdict(spec: PlaySpec, poss: 0 | 1, down: number, neutral = false): Cue[] {
+  const o = spec.outcome, ours = poss === 0, c = (name: CrowdCue, power: number, t = 0.1): Cue => ({ t, name, power });
+  if (o.touchdown || o.defTouchdown || ["interception", "fumble", "sack", "kneel", "spike"].includes(o.kind)) return [];
+  if (o.kind === "fg" || o.kind === "pat") return [neutral ? c(o.good ? "cheer" : "groan", 0.6) : ours ? c(o.good ? (o.kind === "pat" ? "cheer" : "roar") : "groan", o.kind === "pat" ? 0.6 : 0.95) : o.good ? c("hush", 0.6) : c("roar", 1)];
+  if (o.kind === "penalty" || o.penalty) return neutral ? [] : [(o.penalty?.on === "off") === ours ? c("boo", 0.8) : c("cheer", 0.6)];
+  if (spec.special) return (o.returnYards ?? 0) >= 25 ? [c(ours && !neutral ? "groan" : "roar", 0.8)] : [];
+  if (neutral) return o.firstDown || o.yards >= 15 ? [c("cheer", 0.7)] : [];
+  if (o.turnoverOnDowns) return [c(ours ? "groan" : "roar", 1)];
+  if (o.yards >= 20) return [c(ours ? "roar" : "groan", 0.95)];
+  if (o.firstDown) return ours ? [c("cheer", down >= 3 ? 1 : 0.85), c("swell", 0.7, 0.5)] : [c("groan", down >= 3 ? 0.8 : 0.45)];
+  if (down >= 3) return [c(ours ? "groan" : "roar", ours ? 0.7 : 0.9)];
+  if (o.yards <= -1) return [c(ours ? "groan" : "cheer", 0.6)];
+  return !ours && (o.kind === "incomplete" || o.yards <= 2) ? [c("cheer", 0.5)] : ours && o.yards >= 7 ? [c("cheer", 0.5)] : [];
 }
 
 /** Every sound of one play, in order. Pure: the same play always gives the same list. */
@@ -270,7 +292,7 @@ function crowdFor({ script: s, spec, poss, neutral, down }: PlayHeard, { thrown,
   if ((o.airYards ?? 0) >= 15) react(when("catch") ?? last, true, 0.7);
   const t = when("tackle", "whistle") ?? last;
   if (o.yards >= 20) react(t, true, 0.85);
-  else if (o.firstDown) react(t, true, late ? 0.75 : 0.5);
+  else if (o.firstDown) react(t, true, late ? 0.95 : 0.8);
   else if (late) react(t, false, 0.8);
   else if (o.yards <= -2) react(t, false, 0.45);
 }
@@ -393,7 +415,7 @@ export function thump(v: Voice, t: number, from: number, to: number, len: number
 
 /** Level of each cue before power and distance. */
 const LEVEL: Partial<Record<FieldCue, number>> = {
-  snap: 0.45, step: 0.12, handoff: 0.2, throw: 0.3, spiral: 0.16, catch: 0.6, drop: 0.45, tip: 0.5, bounce: 0.45,
+  snap: 0.45, step: 0.17, handoff: 0.3, throw: 0.48, spiral: 0.24, catch: 0.85, drop: 0.45, tip: 0.5, bounce: 0.45,
   doink: 0.6, sideline: 0.4, boom: 1,
 };
 
@@ -475,11 +497,11 @@ const DESIGNS: Partial<Record<FieldCue, (v: Voice, t: number, power: number, p: 
 /** The big sounds of the game are recordings. */
 const RECORDED: Partial<Record<FieldCue, { clips: Clip[]; level: number; rate?: number }>> = {
   hit: { clips: ["hit1", "hit2", "hit3"], level: 0.5 },
-  pads: { clips: ["hit1", "hit2", "hit3"], level: 0.16, rate: 1.25 },
-  turf: { clips: ["turf1", "turf2"], level: 0.22 },
+  pads: { clips: ["hit1", "hit2", "hit3"], level: 0.24, rate: 1.25 },
+  turf: { clips: ["turf1", "turf2"], level: 0.32 },
   pile: { clips: ["turf1", "turf2"], level: 0.26, rate: 0.85 },
   fumble: { clips: ["hit2", "hit3"], level: 0.4, rate: 1.1 },
-  kick: { clips: ["kick"], level: 0.6 },
+  kick: { clips: ["kick"], level: 0.9 },
 };
 
 /** Most field voices at once. Beyond it only the big ones get through, and beyond half as many again, none. */
@@ -542,7 +564,7 @@ export function shout(rack: Rack, name: CrowdCue, power: number, wait = 0) {
   if (name === "hush") return;
   const s = SHOUTS[name];
   // Two sections of the ground, each on a recording of its own or another part of the same one, a moment and a tone apart.
-  const level = s.level * (0.35 + 0.65 * power), a = pick(name, s.clips), other = pick(`${name} far`, FAR[name]);
+  const level = 1.35 * s.level * (0.35 + 0.65 * power), a = pick(name, s.clips), other = pick(`${name} far`, FAR[name]);
   rack.sample(a, level * (0.75 + 0.35 * Math.random()), -0.1 - Math.random() * 0.4, wait, 0.9 + Math.random() * 0.2, Math.random() * 0.25);
   rack.sample(other, level * (0.3 + 0.4 * Math.random()), 0.1 + Math.random() * 0.5, wait + 0.06 + Math.random() * 0.22, 0.86 + Math.random() * 0.26, Math.random() * 0.9);
   if (name === "ohh") {

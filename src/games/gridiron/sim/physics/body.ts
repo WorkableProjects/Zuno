@@ -250,6 +250,7 @@ export class PlayerBody {
   /** 1 fresh, lower when tired. */
   wind = 1;
   private rising = -1;
+  private clipped = -1;
   private diving = -1;
   private sliding = -1;
   /** When he took off, and how long that jump lasts. -1 with his feet under him. */
@@ -386,6 +387,9 @@ export class PlayerBody {
 
   fall(t: number) {
     if (this.down) return;
+    // Caught by the legs in the air: he sees the grass coming and gets his front under him, not his head.
+    this.clipped = this.tookOff >= 0 ? t : -1;
+    this.tookOff = -1;
     this.down = true;
     this.downAt = t;
     const over = this.shock / this.stout();
@@ -449,7 +453,10 @@ export class PlayerBody {
     if (intent.dive && this.rising < 0) {
       this.diving = t;
       this.fall(t);
-      this.spring(clamp(this.topSpeed - Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2), 0, 1.3), 1.5, 0.45);
+      // A launch, not a collapse: both legs drive him up and out, faster than he was running. How far depends on his legs and his weight.
+      const legs = clamp(0.55 + 0.45 * this.build.agility - Math.max(0, this.mass - 105) / 110, 0.3, 1), v = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2);
+      if (v > 1) this.yaw = atan2(this.comVel[0], this.comVel[2]);
+      this.spring(clamp(this.topSpeed * 1.12 - v, 0.7, 2.1) * legs + 0.3, 1.2 + 1.35 * legs - clamp(this.comVel[1], -0.4, 0.6), 0.92);
       this.grounded(t);
       return;
     }
@@ -590,8 +597,9 @@ export class PlayerBody {
   private grounded(t: number) {
     const { w } = this;
     if (this.diving >= 0 && t - this.diving < 0.6) {
-      // Full stretch: arms out in front, legs trailing.
-      this.setTone(0.6);
+      // Full stretch: arms out in front, legs trailing, his whole length level with the grass at the top of it.
+      this.setTone(mix(0.95, 0.6, smooth((t - this.diving - 0.42) / 0.16)));
+      this.layOut(t - this.diving);
       for (let i = 1; i < PART_COUNT; i++) if (!BETWEEN.has(i)) this.aim(i, i === P.armL ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], -1.35)) : i === P.armR ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], 1.35)) : i === P.head ? qAxis([1, 0, 0], -0.4) : QI);
       return;
     }
@@ -618,6 +626,7 @@ export class PlayerBody {
       }
       return;
     }
+    if (this.clipped >= 0 && t - this.clipped < 0.7 && this.part(P.pelvis)[1] > 0.42 * this.k) this.layOut(0.22);
     const since = t - this.downAt;
     const falling = 1 - smooth((since - 0.35) / 0.45);
     this.setTone(t < this.dazed ? 0.1 : mix(0.13, 0.7, falling));
@@ -692,6 +701,17 @@ export class PlayerBody {
     const want = mix(0.92, 0.17, smooth(gone / 0.36)) * k;
     const lift = clamp(this.mass * (GRAVITY + 260 * (want - hip) - 28 * this.comVel[1]), 0, 1.7 * this.mass * GRAVITY) * (1 - smooth((gone - 0.4) / 0.2));
     for (const [part, s] of [[P.pelvis, 0.6], [P.spine, 0.2], [P.chest, 0.2]]) w.force(this.parts[part], [0, lift * s, 0]);
+  }
+  /** In the air on his way to something: the shoulders go first and the hips come up level behind them. */
+  private layOut(gone: number) {
+    const { w } = this, over = mix(0.35, 1.5, smooth(gone / 0.3)), head = qAxis([0, 1, 0], this.yaw), hold = 1 - smooth((gone - 0.42) / 0.14);
+    if (hold <= 0) return;
+    for (const [i, share] of [[P.pelvis, 0.97], [P.spine, 1], [P.chest, 0.95], [P.thighL, 1.04], [P.thighR, 1.04]]) {
+      const err = qVec(qMul(qMul(head, qAxis([1, 0, 0], over * share)), qInv(w.rot(this.parts[i])))), spin = w.spin(this.parts[i]), I = this.inertia[i], tq: V3 = [0, 0, 0];
+      for (let a = 0; a < 3; a++) tq[a] = I * (1700 * err[a] - 66 * spin[a]);
+      const m = len(tq), max = 300 * (this.mass / 100) * hold;
+      w.torque(this.parts[i], m > max ? scale(tq, max / m) : tq);
+    }
   }
   private setTone(x: number) {
     if (Math.abs(x - this.toneNow) < 0.02) return;
@@ -818,8 +838,8 @@ export class PlayerBody {
       high *= moving * (1 - 0.35 * backing);
       if (this.tookOff >= 0 && intent.tuck) {
         // Over the top: lead leg out in front, the other heel up behind.
-        reach = (s > 0 ? 0.5 : -0.25) * k;
-        high = 0.48;
+        reach = (s > 0 ? 0.62 : -0.34) * k;
+        high = s > 0 ? 0.74 : 0.62;
       }
       toe *= moving;
       // Backpedalling he is up on his toes.

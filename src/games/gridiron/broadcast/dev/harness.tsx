@@ -222,6 +222,8 @@ if (q.has("wardrobe")) {
   for (let seed = Number(q.get("seed") ?? 1); seed < 400 && !hit; seed++) {
     const take = (items: NewItem<OnAir>[], view: View, seen: Seen) => {
       const i = items.find((x) => x.payload.kind === kind && (!inline || !isSegment(x.payload)));
+      // ?stats : numbers for a replay whose play had none worth showing.
+      if (i && q.has("stats") && i.payload.kind === "replay") (i.payload as { stats: unknown }).stats = [["speed", "Top speed", "20.9", "mph", 0.72], ["throw", "Air distance", "46", "yds", 0.45], ["sep", "Separation", "2.1", "yds", 0.2]].map(([key, label, value, unit, rare]) => ({ key, label, value, unit, rare, at: 0.2 }));
       if (i && !hit && (kind !== "touchdown" || (i.payload as BugEvent).detail)) hit = { item: i, view, seen };
     };
     const out = watch(career, base, { seed: seed * 977, playoff: !!round, neutral: base.neutral }, "full", false, (b) => take(b.items, b.view, b.to), (_d, items, v, s) => take(items, v, s), theme);
@@ -241,6 +243,8 @@ if (q.has("wardrobe")) {
       five: () => pregame(show, out.view, "full").filter((x) => (x.payload as { kind?: string }).kind === "five")[Number(q.get("turn") ?? 0)],
       // A new league has no rookies yet, so some of the club stand in for them.
       "draft-class": () => ({ rank: 0, ms: 7400, hold: true, payload: { kind: "draft-class", lane: "show", side: 0, year: career.year, say: "", rows: Object.values(career.players).filter((p) => p.teamId === home).slice(0, 7).map((p, n) => ({ round: n + 1, pick: n * 32 + 9, name: `${p.first} ${p.last}`, pos: p.pos, school: p.college })) } }),
+      stakes: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "stakes"),
+      stories: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "stories"),
       race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
       unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr }))); },

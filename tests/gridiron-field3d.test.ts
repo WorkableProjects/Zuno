@@ -264,6 +264,13 @@ describe("pixels", () => {
     expect(ratioFor(1000, 620, 2, STEPS[0])).toBe(2);
     expect(ratioFor(1728, 1000, 2, STEPS[0])).toBeGreaterThan(1.2);
   });
+  it("steps down at once where every picture takes half a second, and forgives a tab that was away", () => {
+    const p = new Pace(0, STEPS.length - 1, true);
+    for (let i = 0; i < 5; i++) { p.frame(5000); p.frame(16); }
+    expect(p.step).toBe(0);
+    for (let i = 0; i < 4; i++) p.frame(600);
+    expect(p.step).toBe(STEPS.length - 1);
+  });
   it("gives up sharpness a little at a time when a chosen detail is too much, and never more than half", () => {
     const p = new Pace(0, SHARES.length - 1), seen = new Set<number>();
     for (let i = 0; i < 400; i++) { p.frame(45); seen.add(p.step); }

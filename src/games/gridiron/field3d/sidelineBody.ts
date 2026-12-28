@@ -11,7 +11,7 @@ const slot = (s: Slot, shade = 1): Rgb => [SLOT[s] / 8, shade, 0];
 /** What a piece moves with. */
 const BONE = { root: 0, torso: 1, head: 2, thighL: 3, shinL: 4, thighR: 5, shinR: 6, armL: 7, foreL: 8, armR: 9, foreR: 10 } as const;
 /** Things a person can have or not. Each is one bit of `gear`. */
-export const GEAR = { helmet: 1, carry: 2, bottle: 4, parka: 8, cap: 16, set: 32, sheet: 64, stripes: 128, bag: 256, ball: 512 } as const;
+export const GEAR = { helmet: 1, carry: 2, bottle: 4, parka: 8, cap: 16, set: 32, sheet: 64, stripes: 128, bag: 256, ball: 512, cape: 1024 } as const;
 
 /** Which of the seven strokes of a block number each figure from 0 to 9 has: top, right up, right down, bottom, left down, left up, middle. */
 const STROKES = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
@@ -27,7 +27,7 @@ function body(player: boolean): THREE.BufferGeometry {
   const ball = (at: V3, size: V3, c: Rgb, w = 6, h = 5) => m.shape(new THREE.SphereGeometry(1, w, h).scale(...size).translate(...at), c);
   for (const [s, thigh, shin, upper, fore] of [[-1, "thighL", "shinL", "armL", "foreL"], [1, "thighR", "shinR", "armR", "foreR"]] as const) {
     part(thigh, () => {
-      m.tube([[s * 0.095, 0.98, 0], [s * 0.115, 0.82, 0.006], [s * 0.118, 0.66, 0.012], [s * 0.12, 0.5, 0.01]], player ? [0.118, 0.118, 0.096, 0.076] : [0.105, 0.104, 0.09, 0.076], slot("legs"), 8);
+      m.tube([[s * 0.095, 0.98, 0], [s * 0.115, 0.82, 0.006], [s * 0.118, 0.66, 0.012], [s * 0.12, 0.5, 0.01]], player ? [0.112, 0.112, 0.09, 0.071] : [0.105, 0.104, 0.09, 0.076], slot("legs"), 8);
       if (player) ball([s * 0.122, 0.525, 0.052], [0.056, 0.075, 0.036], slot("legs", 0.95), 6, 4);
     });
     part(shin, () => {
@@ -52,9 +52,9 @@ function body(player: boolean): THREE.BufferGeometry {
       m.tube([[el - s * 0.004, 0.84, 0.03], [el - s * 0.012, 0.795, 0.05]], [0.013, 0.01], player ? slot("trim", 0.85) : slot("skin"), 4);
     });
     // Shoulder pads stand out and up under the jersey; without them a shoulder is just a shoulder.
-    part("torso", () => (player ? ball([s * 0.195, 1.425, 0], [0.125, 0.072, 0.148], slot("top", 1.05), 9, 6) : ball([s * 0.185, 1.385, 0], [0.085, 0.07, 0.085], slot("top", 1.02), 7, 5)));
+    part("torso", () => (player ? ball([s * 0.186, 1.402, -0.002], [0.12, 0.066, 0.122], slot("top"), 12, 8) : ball([s * 0.185, 1.385, 0], [0.085, 0.07, 0.085], slot("top", 1.02), 7, 5)));
   }
-  part("torso", () => m.tube([[0, 0.93, 0], [0, 1.02, 0], [0, 1.16, 0.004], [0, 1.31, 0.004], [0, 1.41, -0.002], [0, 1.475, -0.012]], player ? [0.166, 0.16, 0.19, 0.238, 0.23, 0.1] : [0.166, 0.17, 0.182, 0.2, 0.178, 0.076], slot("top"), 14), undefined, player ? 0.74 : 0.76);
+  part("torso", () => m.tube([[0, 0.93, 0], [0, 1.02, 0], [0, 1.16, 0.004], [0, 1.31, 0.004], [0, 1.41, -0.002], [0, 1.475, -0.012]], player ? [0.158, 0.15, 0.182, 0.226, 0.232, 0.104] : [0.166, 0.17, 0.182, 0.2, 0.178, 0.076], slot("top"), 14), undefined, player ? 0.74 : 0.76);
   part("torso", () => m.tube([[0, 0.905, 0], [0, 0.945, 0]], 0.17, slot("dark", player ? 1 : 6), 12), undefined, 0.78);
   part("torso", () => m.tube([[0, 1.44, -0.012], [0, 1.54, 0.004]], [0.062, 0.054], slot("skin", 0.86), 8));
   if (!player) part("torso", () => { m.tube([[-0.05, 1.468, 0.05], [0, 1.44, 0.085], [0.05, 1.468, 0.05]], 0.013, slot("trim"), 4); m.tube([[0, 1.44, 0.108], [0, 1.27, 0.15]], 0.006, slot("trim", 0.9), 3); });
@@ -71,6 +71,9 @@ function body(player: boolean): THREE.BufferGeometry {
     ball([0, 1.52, -0.12], [0.13, 0.1, 0.12], slot("top", 0.8), 8, 5);
     m.tube([[0, 0.72, 0.252], [0, 1.0, 0.24], [0, 1.4, 0.262]], 0.012, slot("trim"), 3);
   }, "parka", 0.84);
+  // A rain cape: one wide sheet to the knees, with the hood up.
+  part("torso", () => { m.tube([[0, 0.56, 0], [0, 0.95, 0], [0, 1.28, 0], [0, 1.45, -0.01], [0, 1.52, -0.02]], [0.36, 0.32, 0.31, 0.2, 0.1], slot("trim", 0.55), 14); }, "cape", 0.8);
+  part("head", () => ball([0, 1.65, -0.03], [0.112, 0.118, 0.116], slot("trim", 0.5), 10, 7), "cape");
   part("head", () => {
     ball([0, 1.664, -0.008], [0.092, 0.083, 0.104], slot("head"), 12, 6);
     ball([0, 1.664, 0.1], [0.066, 0.009, 0.066], slot("head", 0.82), 10, 4);
@@ -167,7 +170,20 @@ export function figureMaterials(): { skin: THREE.MeshStandardMaterial; shadow: T
   skin.onBeforeCompile = (s) => {
     s.uniforms.uSoaked = SOAKED;
     s.uniforms.uBlown = BLOWN;
-    s.fragmentShader = WET_HEAD + s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${wetBody("0.", "0.")}`);
+    s.fragmentShader = WET_HEAD + s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {
+        // Folds across the shirt and behind the knees, and a little less light in them.
+        float near = clamp(1.5 - length(vViewPosition) / 26., 0., 1.), wave = vStand.y * 41. + sin(vStand.x * 19. + vStand.z * 11.) * 2.4, fold = sin(wave) * smoothstep(.1, .3, vStand.y) * smoothstep(1.62, 1.38, vStand.y);
+        normal = normalize(normal + (viewMatrix * vec4(sin(vStand.x * 27.) * .3, cos(wave), .2 * fold, 0.)).xyz * .17 * near * smoothstep(1.62, 1.38, vStand.y));
+        diffuseColor.rgb *= 1. - .2 * near * (.5 - .5 * fold);
+        // Shade where one thing sits on another: under the pads, in the armpits, below the belt and between the legs.
+        float ax = abs(vStand.x), under_ = smoothstep(1.37, 1.3, vStand.y) * smoothstep(1.16, 1.28, vStand.y) * smoothstep(.13, .21, ax) + smoothstep(.9, .86, vStand.y) * smoothstep(.72, .84, vStand.y) * smoothstep(.07, .0, ax) + smoothstep(.905, .895, vStand.y) * smoothstep(.85, .89, vStand.y);
+        diffuseColor.rgb *= 1. - .38 * clamp(under_, 0., 1.);
+        // Seams: down the outside of the leg, round the knee pad, along the sleeve.
+        float leg_ = step(.44, vStand.y) * step(vStand.y, .9), seam = leg_ * (1. - smoothstep(.004, .012, abs(vStand.z + .012))) * smoothstep(.16, .19, ax) + leg_ * smoothstep(.02, .0, abs(abs(vStand.y - .56) - .07)) * step(.03, vStand.z) * .5;
+        diffuseColor.rgb *= 1. - .3 * near * clamp(seam, 0., 1.);
+      }
+      ${wetBody("0.", "0.")}`);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
         attribute vec3 iCol;

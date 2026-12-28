@@ -17,6 +17,8 @@ export const SCORE: Record<Package, number> = {
 };
 export const CUTS = [0, 1, 3, 5, 7] as const;
 export const BARS = 8, TAIL = 1.5;
+/** The scenes after it: what the game means, one man's story (seconds), and the toss. */
+export const STAKES_MS = 7000, STORY_S = 4.6, COIN_MS = 7600;
 /** The short broadcast comes in where the two of them meet. */
 export const SHORT_FROM = 5;
 export const barOf = (net: Package) => 240 / SCORE[net];

@@ -6,6 +6,7 @@ import type { PanelColors } from "../situation";
 import { HOLIDAYS } from "../themes";
 import { NETWORKS } from "./networks";
 import { RealBug } from "./Real";
+import { TdShow } from "./TdShow";
 import { Arcade, Chalk, Gala, Press, Varsity } from "./Fresh";
 import { cls, Facts, Final, Inline, Letters, Mark, Plus, quarterLeft, round, Timeouts, v, type Shown } from "./pieces";
 import "@fontsource-variable/unbounded/wght.css";
@@ -23,7 +24,9 @@ export function NetworkBug(p: BugProps) {
   const e = event?.payload ?? null;
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);
   const inline = e?.size === "inline" ? e : null;
-  const s: Shown = { ...p, score, scored, inline, e, poss: bug.teams[0].hasBall ? 0 : bug.teams[1].hasBall ? 1 : null };
+  // A score takes the whole picture, in the package's own way (TdShow.tsx). The small machines keep everything else.
+  const full = !theme.tv && event && e && e.size === "takeover" && !/final|flag|injury/.test(e.kind) ? event : null;
+  const s: Shown = { ...p, ...(full ? { event: null } : {}), score, scored, inline, e: full ? null : e, poss: bug.teams[0].hasBall ? 0 : bug.teams[1].hasBall ? 1 : null };
   const Bug = theme.tv ? RealBug : { prime: Prime, classic: Classic, one: One, vision: Vision, press: Press, arcade: Arcade, chalk: Chalk, varsity: Varsity, gala: Gala, zuno: Prime }[theme.net];
   return (
     <section className={theme.tv ? "nb nb-tv" : `nb nb-${theme.net}`} aria-label="Scorebug" data-tv={theme.tv} data-at={NETWORKS[theme.net].top ? "top" : undefined} data-theme={theme.id} data-day={HOLIDAYS.has(theme.id) || undefined} data-wx={cond.kind}
@@ -33,6 +36,7 @@ export function NetworkBug(p: BugProps) {
       style={{ ...themeVars(theme), ...v({ "--ms": `${event?.ms ?? 900}ms` }) }}>
       <p className="gr-sr">{bug.say}</p>
       <Bug {...s} />
+      {full && <TdShow theme={theme} key={full.id} e={full.payload} team={p.teams[full.payload.side]} pack={theme.net} colors={p.colors[full.payload.side]} ms={full.ms} />}
     </section>
   );
 }

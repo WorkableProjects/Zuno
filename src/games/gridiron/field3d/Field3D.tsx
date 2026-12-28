@@ -2,6 +2,7 @@
 import { curtain } from "./curtain";
 import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
+import { loudness, pulseOf } from "./pulse";
 import { advance, felt, FELT, impactsOf, seen, type Impact } from "../sim/log/impacts";
 import type { UnitCue } from "./between";
 import { hashSeed } from "../gmRandom";
@@ -126,6 +127,8 @@ export function Field3D(p: Field3DProps) {
   /** They are being presented, and when their walk was last moved on. */
   const presenting = useRef(false), walked = useRef(0);
   const jolt = useRef(new Jolt());
+  /** Who the lens stays on for a moment, and who is about to land. */
+  const held = useRef<{ who: number; until: number } | null>(null), landings = useRef<Array<{ t: number; who: number; hard: number }>>([]);
   /** The moments of a play that is still being made, worked out again when something has happened. */
   const hits = useRef<{ n: number; list: Impact[] }>({ n: -1, list: [] });
   /** Where the ball was snapped, x in metres. */
@@ -307,6 +310,16 @@ export function Field3D(p: Field3DProps) {
           if (news) s.stadium.sidelines.react(news);
           if (e.kind === "touchdown" && e.who !== undefined) { const by = f.film.sides[e.who < 11 ? 0 : 1]; ceremony.current?.celebrate(by); if (by === 0 && !props.current.neutral) s.stadium.sing("score"); }
           if (e.kind === "down" && e.who !== undefined) { const at = f.where(e.who); if (at) { s.atmosphere.thud(at.x, at.z); s.turf.press(at.x, at.z, 0.85, 0.36, e.t * 7, 150); } }
+          // The same moment for the stands, the benches, the camera and the grass (./pulse.ts).
+          const pulse = q.speed <= 2 ? pulseOf(e) : null;
+          if (pulse) {
+            const side = f.film.sides[pulse.who < 11 ? 0 : 1], loud = loudness(pulse, side === 0, !!q.neutral);
+            if (q.alive && loud) s.stadium.cheer(loud);
+            if (q.alive && pulse.worth >= 0.6) s.stadium.sidelines.react({ kind: "big", side: pulse.good ? side : side === 0 ? 1 : 0 });
+            if (pulse.knock && q.impact !== false) jolt.current.hit(pulse.knock, null);
+            if (pulse.hold) held.current = { who: pulse.who, until: r.t + pulse.hold };
+            if (pulse.lands) landings.current.push({ t: e.t + pulse.lands[0], who: pulse.who, hard: pulse.lands[1] });
+          }
           q.onEvent?.(e);
         }
         const cues = q.cues ?? [];
@@ -318,6 +331,10 @@ export function Field3D(p: Field3DProps) {
         }
       }
       f.pose(r.t);
+      // Whoever left his feet comes down on real grass.
+      landings.current = landings.current.filter((x) => { if (x.t > r.t) return x.t < r.t + 3; const at = f.where(x.who); if (at && r.t - x.t < 0.2) { s.atmosphere.thud(at.x, at.z); s.turf.press(at.x, at.z, 0.7 * x.hard + 0.2, 0.34, x.t * 5, 150); } return false; });
+      const star = held.current && r.t < held.current.until && r.t > held.current.until - 3 ? f.where(held.current.who) : null;
+      if (star) s.star = { x: star.x, z: star.z }; else { s.star = null; held.current = null; }
       if (q.alive) f.officials(q.paused ? 0 : dt * q.speed);
       s.live(f.everyone, 31, q.paused || r.ended ? 0 : dt);
       s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, !r.ended && r.fired > 0);
@@ -359,8 +376,21 @@ export function Field3D(p: Field3DProps) {
     const ev = player.current?.film?.log.events ?? [];
     run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, cued: (props.current.cues ?? []).filter((e) => e.t < p.seek!.t).length, ended: false, stale: false };
     player.current?.life.stop();
+    player.current?.recall();
     player.current?.pose(p.seek.t);
   }, [p.seek?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The film that lay on the field when a replay came on air. */
+  const beneath = useRef<Film | null>(null), onTape = useRef(false);
+  useEffect(() => {
+    // The replay is over and the same play is back on the field: it has been played. Left where the replay stopped, or put back to its start, it
+    // would run on, or all over again, as if it were live. A new play brings a film of its own.
+    if (onTape.current && !p.pace && p.film && p.film === beneath.current && !p.film.live) {
+      run.current = { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true, stale: true };
+      player.current?.pose(run.current.t);
+    }
+    onTape.current = !!p.pace;
+    if (!p.pace) beneath.current = p.film ?? null;
+  }, [p.pace, p.film]);
   useEffect(() => {
     if (!ready) return;
     stage.current?.setSituation(p.situation ? { ...p.situation, color: (p.offense === 0 ? p.home : p.away).colors[0] } : null);

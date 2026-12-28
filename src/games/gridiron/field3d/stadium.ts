@@ -5,16 +5,18 @@ import { YARD } from "../sim/physics/units";
 import { bigArches, ceilingFrame, ceilingSlice, facade, landmark, lightTowers, roofSlice, type Site } from "./arena";
 import { inkOf, stadiumOf, type StadiumDesign } from "../gmStadium";
 import { decksAt, outward, planFrom, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
+import { covered } from "./covered";
 import { Crowd, SEAT } from "./crowd";
 import { Fans } from "./fans";
 import { standsAt } from "./finish";
 import { Sidelines } from "./sideline";
-import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3 } from "./look";
+import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3, DRENCHED, LYING } from "./look";
 import { blend, dim, Mesher, tone, type Rgb } from "./mesher";
 import { canvas, drawCrest, fitText, loadFonts } from "./paint";
 import { Rooms, tunnelCut, type Plate } from "./rooms";
 import { Surroundings } from "./surroundings";
 import { softOf, airFor, weatherFor, type Weather } from "./weather";
+import { GUST } from "./suit";
 import type { Sun } from "../gmSun";
 
 export interface StadiumOptions {
@@ -91,6 +93,29 @@ void main() {
   #include <fog_fragment>
 }`;
 
+/** Poured concrete, steel and paint that have stood outside for years: panel joints, water marks running down, dust, and it is darker near the ground. */
+function concrete(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.86, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec3 vAt;
+      float st_h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+      float st_n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(st_h(i), st_h(i + vec2(1, 0)), f.x), mix(st_h(i + vec2(0, 1)), st_h(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      {
+        float along = vAt.x + vAt.z, far = length(fwidth(vAt)), near = clamp(1.3 - far * 2.2, 0., 1.);
+        float big = st_n(vec2(along * .13, vAt.y * .21)), fine = st_n(vec2(along, vAt.y) * 2.7), run = st_n(vec2(along * 1.9, vAt.y * .09));
+        vec2 joint = abs(fract(vec2(along / 4.2, vAt.y / 2.6)) - .5) * vec2(4.2, 2.6);
+        float seam = 1. - smoothstep(.0, .03 + far, min(2.1 - joint.x, 1.3 - joint.y));
+        diffuseColor.rgb *= (.82 + .22 * big + .12 * (fine - .5) * near) * (1. - .2 * smoothstep(.55, .9, run)) * (1. - .34 * seam * near) * mix(.74, 1., smoothstep(0., 5., vAt.y));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))), diffuseColor.rgb, .88);
+      }`);
+  };
+  m.customProgramCacheKey = () => "gridiron-concrete";
+  return m;
+}
+
 export class Stadium {
   readonly group = new THREE.Group();
   readonly plan: BowlPlan;
@@ -136,14 +161,14 @@ export class Stadium {
     const lights: Array<[number, number, number, number]> = [];
     const built = this.build(lights);
 
-    this.mesh(built.shell, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), "shell");
+    this.mesh(built.shell, covered(concrete(), ".9"), "shell");
     this.addSeats(built.seats);
     this.uprights = built.posts.map((m, i) => {
       const u = this.mesh(m, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), i ? "uprights right" : "uprights left");
       u.castShadow = true;
       return u;
     });
-    const props = this.mesh(built.metal, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), "props");
+    const props = this.mesh(built.metal, covered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide })), "props");
     props.castShadow = true;
     this.lamps = this.mesh(built.lamps, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), "lamps");
     this.panes = this.mesh(built.panes, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), "windows");
@@ -164,6 +189,7 @@ export class Stadium {
     this.glow = this.makeGlow(lights);
     this.beams = this.makeBeams(lights);
     this.flags = this.makeFlags();
+    this.hangBanners();
     this.group.add(this.crowd.mesh, this.fans.mesh, this.sidelines.group, this.rooms.group, this.around.group, this.glow, this.beams, this.flags);
     this.drawScreen();
     this.quality(o.quality ?? "high");
@@ -495,20 +521,22 @@ export class Stadium {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRow = uv; vAt = position;");
-      Object.assign(s.uniforms, { uSunDir: this.seatSun.dir, uStand: this.seatSun.stand, uSunOn: this.seatSun.on });
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;\nuniform vec3 uSunDir;\nuniform vec4 uStand;\nuniform float uSunOn;").replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      Object.assign(s.uniforms, { uSunDir: this.seatSun.dir, uStand: this.seatSun.stand, uSunOn: this.seatSun.on, uLying: LYING, uDrench: DRENCHED });
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;\nuniform vec3 uSunDir;\nuniform vec4 uStand;\nuniform float uSunOn, uLying, uDrench;").replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
         if (uSunOn > 0.) { float side = uStand.y - max(0., (uStand.x - vAt.z) / uSunDir.z) * uSunDir.y, end_ = uStand.w - max(0., (uStand.z - vAt.x) / uSunDir.x) * uSunDir.y; reflectedLight.directDiffuse *= mix(1., smoothstep(-.8, .8, vAt.y - max(side, end_)), .8 * uSunOn); }`).replace("#include <color_fragment>", `
         vec2 w = max(fwidth(vRow), vec2(1e-4));
         float r = fract(vRow.y), k = clamp(1.4 - w.y * 1.2, 0., 1.);
         float back = smoothstep(.38 - w.y * .5, .38 + w.y * .5, r);
         float gap = abs(fract(vRow.x) - .5);
         float seat = smoothstep(.5, .5 - max(.06, w.x), gap + .04);
-        vec3 step_ = vec3(.075, .078, .08), chair = vColor.rgb * (.65 + .5 * smoothstep(.38, 1., r)) * mix(1., seat, clamp(1. - w.x, 0., 1.));
-        vec3 c = mix(mix(step_, vColor.rgb, .6), mix(step_ * (.5 + r), chair, back), k);
+        vec3 step_ = vec3(.075, .078, .08), own_ = vec3(fract(sin(dot(floor(vRow), vec2(12.9898, 78.233))) * 43758.5453)), chair = mix(vec3(dot(vColor.rgb, vec3(.3, .55, .15))), vColor.rgb, .62) * .6 * mix(1., .74 + .4 * own_.x, clamp(1. - w.x, 0., 1.)) * (.65 + .5 * smoothstep(.38, 1., r)) * mix(1., seat, clamp(1. - w.x, 0., 1.));
+        vec3 c = mix(mix(step_, vColor.rgb * .55, .5), mix(step_ * (.5 + r), chair, back), k);
         float stairs = vRow.x < 500. ? 1. - smoothstep(2. - w.x, 2., vRow.x) : 0.;
         float edge_ = mix(.55, 1. - .45 * smoothstep(.0, .12, abs(fract(vRow.y * 2.) - .06)), k);
         c = mix(c, vec3(.3, .3, .28) * edge_, stairs);
-        diffuseColor.rgb = c;`);
+        // Snow on the seats nobody is in.
+        c = mix(c, vec3(.74, .78, .84), smoothstep(.04, .4, uLying) * (1. - .5 * back) * (.7 + .3 * own_.x));
+        diffuseColor.rgb = c * (1. - .25 * uDrench);`);
     };
     this.mesh(m, mat, "seats");
   }
@@ -630,6 +658,38 @@ export class Stadium {
     this.trash.push(g, mat);
     return m;
   }
+  /** Cloth in the club's colours tied along the wall round the field: it lies still on a calm day and ripples in a gust. One mesh, no shadow. */
+  private hangBanners() {
+    const pos: number[] = [], normal: number[] = [], color: number[] = [], cloth: number[] = [], index: number[] = [];
+    const cs = [tone(this.o.team.colors[0]), tone(this.o.team.colors[1]), tone("#E9EBE4")], N = 14;
+    this.posts.forEach((p, i) => {
+      const q = this.posts[(i + 1) % this.posts.length];
+      if (i % 4 !== 1 || p.tunnel || q.tunnel) return;
+      const a = outward(p, -0.07, 0), b = outward(q, -0.07, 0), long = Math.hypot(b[0] - a[0], b[2] - a[2]), wide = Math.min(4.2, long * 0.8), first = pos.length / 3;
+      for (let k = 0; k <= N; k++) for (let r = 0; r < 4; r++) {
+        const u = 0.5 + (k / N - 0.5) * (wide / long), c = r === 0 || r === 3 ? cs[(i >> 2) % 2 ? 0 : 1] : cs[2 - ((i >> 2) % 2) * 1];
+        pos.push(a[0] + (b[0] - a[0]) * u, WALL.high * (0.94 - r * 0.24), a[2] + (b[2] - a[2]) * u);
+        normal.push(-p.nx, 0, -p.nz); color.push(...c); cloth.push(k / N, r / 3, i);
+      }
+      for (let k = 0; k < N; k++) for (let r = 0; r < 3; r++) { const v = first + k * 4 + r; index.push(v, v + 1, v + 4, v + 1, v + 5, v + 4); }
+    });
+    const g = new THREE.BufferGeometry();
+    for (const [name, data] of [["position", pos], ["normal", normal], ["color", color], ["cloth", cloth]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
+    g.setIndex(index);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), time = this.flags.material.uniforms.uTime;
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uTime = time; s.uniforms.uGust = GUST;
+      s.vertexShader = "attribute vec3 cloth; uniform float uTime; uniform vec2 uGust;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        // Tied at the top and at both ends: the belly and the lower edge are free.
+        float loose = cloth.y * (.35 + .65 * sin(cloth.x * 3.1416)), hard = min(length(uGust) / 11., 1.), puff_ = .6 + .4 * sin(uTime * .7 + cloth.z);
+        transformed += normal * loose * hard * (.1 * puff_ + .06 * sin(cloth.x * 15. - uTime * (4. + 5. * hard) + cloth.z) + .025 * sin(cloth.x * 31. + cloth.y * 5. - uTime * 11.));`);
+    };
+    mat.customProgramCacheKey = () => "gridiron-banner";
+    const m = new THREE.Mesh(g, mat);
+    m.name = "banners";
+    this.group.add(m);
+    this.trash.push(g, mat);
+  }
   private makeFlags() {
     const g = new THREE.InstancedBufferGeometry();
     const plane = new THREE.PlaneGeometry(1, 1, 10, 1).translate(0.5, 0.5, 0);
@@ -725,7 +785,7 @@ export class Stadium {
     this.lamps.material.color.setScalar(0.35 + 0.65 * dark);
     (this.glow.material.uniforms.uColor.value as THREE.Color).set("#DCE8FF").multiplyScalar(dark * (0.75 + grey * 0.5));
     this.glow.material.uniforms.uGrow.value = 1 + grey * 1.4;
-    const air = inside ? 0 : dark * clamp(0.035 + w.fog * 0.24 + w.fall * 0.16 + (w.dust ?? 0) * 0.2, 0, 0.3) * (1 - 0.8 * m[0]);
+    const air = inside ? 0 : dark * clamp(0.075 + w.fog * 0.24 + w.fall * 0.16 + (w.dust ?? 0) * 0.2, 0, 0.3) * (1 - 0.8 * m[0]);
     this.beams.material.uniforms.uAir.value = air;
 
     this.panes.material.color.setScalar(inside ? (this.design.indoor === "dome" ? 1 : num(1.35, 0.8, 0.28)) : num(0.4, 0.9, 1.15));
@@ -757,7 +817,8 @@ export class Stadium {
     this.sidelines.quality(q);
   }
   /** Draws only what a camera at this spot can see: the rooms are hidden from the field and the other way round. */
-  look(eye: { x: number; y: number; z: number }) {
+  look(eye: { x: number; y: number; z: number }, /** Pixels for something a metre tall, a metre away. */ scale = 1000) {
+    this.crowd.look(eye, scale);
     const inside = eye.x < -WALL.end + 0.1 && eye.y < 4 && Math.abs(eye.z - FIELD.midZ) < 30;
     const locker = inside && eye.x < -WALL.end - 26;
     // A camera backed up over the end line looks past the uprights, as if they were not there.

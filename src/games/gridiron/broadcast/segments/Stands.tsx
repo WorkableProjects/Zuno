@@ -12,9 +12,6 @@ import { StarStage, type Take } from "../hook/StarStage";
 import { curtain } from "../../field3d/curtain";
 import { NetMark } from "../networks/NetMark";
 import { showOf, type Theme } from "../themes";
-import type { Team } from "../../gmTypes";
-import type { LeagueScore } from "../league";
-import { themeVars } from "../Scorebug";
 import type { Stage } from "./parts";
 import "./stands.css";
 
@@ -79,10 +76,5 @@ export function FiveStand({ s, d, theme }: { s: Stage; d: SegmentOf<"five">; the
 export function BoothView({ d, theme }: { d: SegmentOf<"booth">; theme: Theme }) {
   return <div className="bo"><figure><img src={portraitUrl({ id: d.faces[0], pos: "QB", age: 52 }, ["#1c2a44", "#c9d2de"])} alt="" /><figcaption>{d.names[0]}</figcaption></figure><div><small>On the call</small><NetMark theme={theme} /></div><figure><img src={portraitUrl({ id: d.faces[1], pos: "WR", age: 44 }, ["#1c2a44", "#c9d2de"])} alt="" /><figcaption>{d.names[1]}</figcaption></figure></div>;
 }
-/** The other games, along the bottom of the picture for as long as the game goes on. */
-export function Ticker({ games, week, theme, teams }: { games: LeagueScore[]; week: string; theme: Theme; teams: Team[] }) {
-  if (games.length < 2) return null;
-  const team = (abbr: string) => teams.find((t) => t.abbr === abbr), side = (abbr: string, n: number, up: boolean) => { const t = team(abbr); return <span data-up={up || undefined} style={t ? v({ "--c": t.colors[0] }) : undefined}>{t && <i><TeamLogo team={t} size={20} /></i>}{abbr} <b>{n}</b></span>; };
-  const run = (k: number) => <ul key={k} aria-hidden={k === 1 || undefined}>{games.map((g) => <li key={g.id}>{side(g.away, g.score[1], g.score[1] > g.score[0])}{side(g.home, g.score[0], g.score[0] > g.score[1])}<em>{g.state}</em></li>)}</ul>;
-  return <div className="ti" data-tv={theme.tv} style={themeVars(theme)}><strong>{week}</strong><div><div className="ti-run" style={v({ "--n": games.length })}>{run(0)}{run(1)}</div></div></div>;
-}
+/** The other games: another file, because every package brings them in its own way. */
+export { Ticker } from "./Around";

@@ -5,7 +5,7 @@ import { OUT } from "./caught";
 import { BLOWN, SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
-import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
+import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay, STRIPES, LYING, DRENCHED, WHITEOUT } from "./look";
 import { Contacts, Finish, standsAt, sunWalls } from "./finish";
 import type { Sun } from "../gmSun";
 import { partOf } from "../gmSun";
@@ -56,13 +56,22 @@ export class Pace {
   private floor = 0;
   /** The first pictures: how many, and what they took. They settle where to begin, before anybody has seen it. */
   private first = { n: 0, ms: 0 };
+  /** Pictures over 400 ms on end. */
+  private stuck = 0;
   constructor(start = 0, readonly last = STEPS.length - 1, /** Look at the first second and jump, instead of finding out a step at a time. */ private readonly quick = false, /** Slower than this on average is too slow: about 53 pictures a second when smooth is what counts. */ private readonly slow = 24) {
     this.step = start;
   }
   /** One frame took `ms`. Returns true when the step changed. */
   frame(ms: number): boolean {
-    // A tab coming back from the background is not a slow frame.
-    if (ms > 400) return false;
+    // A tab coming back from the background is not a slow frame. Four of them on end is a device that cannot carry this at all:
+    // straight to the lightest step, or it would stand there at full detail for good, with nobody able to press anything.
+    if (ms > 400) {
+      if (++this.stuck < 4 || this.step >= this.last) return false;
+      this.stuck = 0; this.first.n = -1; this.bad = 0; this.mean = 18;
+      this.floor = this.step = this.last;
+      return true;
+    }
+    this.stuck = 0;
     if (this.quick && this.first.n >= 0) {
       // Pictures while things are still being loaded say nothing about the ones that come after.
       if (++this.first.n > 6) this.first.ms += ms;
@@ -107,6 +116,11 @@ export class FieldStage {
   private readonly sees = new THREE.Matrix4();
   /** Middle of the sharp shadows. Follows what the camera looks at unless you set it. */
   focus: THREE.Vector3 | null = null;
+  /** The man everybody is looking at right now: the lens finds him, and lets go of him, in a third of a second. */
+  star: { x: number; z: number } | null = null;
+  /** Rain, snow or dust thick enough to hide small things: nobody misses the last pixels, and the device needs the time. */
+  private heavy = false;
+  private pull = 0;
   private falling = new Falling();
   readonly atmosphere = new Atmosphere();
   private marks = new Marks();
@@ -188,6 +202,7 @@ export class FieldStage {
   }
 
   private build() {
+    STRIPES.value = this.o.home.level ? 1 : 0;
     this.stadium?.dispose();
     if (this.turf) {
       this.scene.remove(this.turf.mesh);
@@ -241,6 +256,18 @@ export class FieldStage {
     this.share = new Pace(START[this.gpu].share, SHARES.length - 1, false, SMOOTH);
     this.applyStep();
   }
+  /** From the lightest picture, where it was started to see what the device can do, up to what this kind of device normally starts with. */
+  open() {
+    this.auto = true;
+    this.pace = new Pace(Math.max(Math.min(innerWidth, innerHeight) < 500 ? 1 : 0, START[this.gpu].step), STEPS.length - 1, true, SMOOTH);
+    this.applyStep();
+  }
+  /** Milliseconds the last picture asked for still needs until it is really there. */
+  wait(): number {
+    const t = performance.now(), gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - t;
+  }
   get conditions(): Weather {
     return this.weather;
   }
@@ -267,6 +294,7 @@ export class FieldStage {
     this.falling.on(where, count);
     // The last field to draw is the one its men are out on.
     OUT.shed = dt > 0 ? this.atmosphere.shed : null;
+    this.stadium?.sidelines.breathe(dt, this.atmosphere);
     this.atmosphere.people(where, count, dt, (x, z, k, a, long, wide) => (long ? this.turf.press(x, z, long, wide!, a, 120 * k) : this.turf.track(x, z, k, a)));
   }
   /** The ball is snapped: marks fade away. */
@@ -278,6 +306,7 @@ export class FieldStage {
     const s = STEPS[this.pace.step];
     this.stadium.quality(s.quality);
     this.falling.quality(s.quality);
+    this.turf.setGrass(s.quality);
     this.atmosphere.quality(s.quality);
     if (this.key.shadow.mapSize.x !== s.shadow) {
       this.key.shadow.mapSize.set(s.shadow, s.shadow);
@@ -319,14 +348,14 @@ export class FieldStage {
     } else {
       this.hemi.color.copy(col("#BBD6EF", "#8E9BC4", "#93A6C8")).lerp(new THREE.Color("#D5DDE2"), soft * m[0]);
       this.hemi.groundColor.copy(col("#878A76", "#6E5E4C", "#34463A"));
-      this.hemi.intensity = num(1.35 + soft * 1.5, 1.25, 0.7);
+      this.hemi.intensity = num(1.25 + soft * 1.6, 1.1, 0.56);
       if (sunny) {
         // White overhead, gold in the late afternoon, copper just above the stands.
         const warm = clamp((up - 5) / 40, 0, 1), sun = new THREE.Color("#FF9A55").lerp(new THREE.Color("#FFC98A"), clamp(warm * 2.6, 0, 1)).lerp(new THREE.Color("#FFF1D6"), clamp((warm - 0.3) * 1.6, 0, 1));
         set(this.key, sun, mix(2.7, 5.7, clamp((up - 5) / 26, 0, 1)) * (1 - soft * 0.8));
       } else set(this.key, "#F8FAFF", num(2.2, 2.3, 2.5));
       set(this.fill, col("#CFE2F5", "#C8D8FF", "#DCE7FF"), num(0.35, 1.2, 1.05));
-      set(this.rimLight, col("#FFFFFF", "#E6EEFF", "#E9F0FF"), num(0.5, 0.9, 1.7));
+      set(this.rimLight, col("#FFFFFF", "#E6EEFF", "#E9F0FF"), num(0.7, 1.4, 2.7));
     }
     // The stands shade the field while the sun is out, longer as it goes down, from whichever side it is on.
     if (this.walls) this.remove(this.walls);
@@ -361,11 +390,20 @@ export class FieldStage {
     const grit = dome ? 0 : w.dust ?? 0;
     BLOWN.value.set(w.wind[0], w.wind[2], grit, w.snow > 0.1 ? 1 : grit > 0 ? 2 : 0);
     Object.assign(OUT, dome ? { rain: 0, snow: 0, dust: 0, wind: 0, gust: 0, wet: 0, lying: 0 } : { rain: w.sky === "rain" ? w.fall : 0, snow: w.sky === "snow" ? w.fall : 0, dust: grit, wind: Math.hypot(w.wind[0], w.wind[2]), gust: w.gust ?? 0, wet: w.sky === "rain" ? w.wet : 0, lying: w.snow });
+    const heavy = !dome && Math.max(w.fall, w.dust ?? 0) > 0.6;
+    if (heavy !== this.heavy) { this.heavy = heavy; this.resize(); }
+    WHITEOUT.value = dome || w.sky !== "snow" ? 0 : clamp(w.fall * 0.75 + (w.gust ?? 0) * 0.35 - 0.3, 0, 1);
+    LYING.value = dome ? 0 : Math.min(1, w.snow); DRENCHED.value = dome || w.sky !== "rain" ? 0 : Math.min(1, w.wet);
     GUST.value.set(dome ? 0 : w.wind[0], dome ? 0 : w.wind[2]);
     this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
+    this.finish.low = dome ? 0 : clamp(0.05 + w.fog * 0.5 + w.fall * 0.22 + (w.dust ?? 0) * 0.55, 0, 0.62);
     this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);
     this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6) * (sunny ? 1 : 0.15), w.wind);
+    // What the floodlights do to the ground: pools under the banks, their shine on the grass, and four shadows for every man.
+    const lamps = dome ? 0.6 : clamp(m[2] + m[1] * 0.45, 0, 1);
+    this.turf.setLamps(lamps);
+    this.contacts.lamps = lamps;
     this.lit = this.hemi.intensity;
     this.reflect();
   }
@@ -388,10 +426,11 @@ export class FieldStage {
     add(new THREE.SphereGeometry(50, 24, 12), new THREE.Color(air.top).multiplyScalar(this.time === "day" && !dome ? 1.1 : 1), THREE.BackSide);
     add(new THREE.CylinderGeometry(40, 34, 17, 32, 1, true), new THREE.Color(air.low).multiplyScalar(dome ? 2 : this.time === "day" ? 0.6 : 0.9), THREE.BackSide);
     add(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -5, 0), new THREE.Color("#2F6B3A").multiplyScalar(this.time === "day" ? 0.9 : 0.5));
-    if (this.time !== "day" || dome) for (let i = 0; i < 6; i++) {
-      const m = add(new THREE.PlaneGeometry(8, 3.4), new THREE.Color(16, 17, 19));
-      const a = ((i + 0.5) / 6) * Math.PI * 2;
-      m.position.set(Math.cos(a) * 33, 17, Math.sin(a) * 33);
+    if (this.time !== "day" || dome) for (let i = 0; i < 16; i++) {
+      // Eight banks, each of them two rows of lamps: what a helmet, a visor and a gold shirt give back.
+      const low = i >= 8, m = add(new THREE.PlaneGeometry(low ? 5 : 6.4, 1.3), low ? new THREE.Color(13, 14, 16) : new THREE.Color(20, 21, 23));
+      const a = (((i % 8) + 0.5) / 8) * Math.PI * 2;
+      m.position.set(Math.cos(a) * 33, low ? 14.6 : 17.4, Math.sin(a) * 33);
       m.lookAt(0, 0, 0);
     } else {
       const m = add(new THREE.SphereGeometry(3, 12, 8), new THREE.Color(40, 36, 28));
@@ -403,7 +442,7 @@ export class FieldStage {
     this.env?.dispose();
     this.env = next;
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = this.time === "day" && !dome ? 0.4 : 0.55;
+    this.scene.environmentIntensity = this.time === "day" && !dome ? 0.5 : 0.72;
     for (const m of mats) m.dispose();
     for (const g of geos) g.dispose();
   }
@@ -433,7 +472,7 @@ export class FieldStage {
     const box = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, box.clientWidth);
     const h = Math.max(1, box.clientHeight);
-    this.renderer.setPixelRatio(ratioFor(w, h, devicePixelRatio, STEPS[this.pace.step], this.auto ? 1 : SHARES[this.share.step]));
+    this.renderer.setPixelRatio(ratioFor(w, h, devicePixelRatio, STEPS[this.pace.step], (this.auto ? 1 : SHARES[this.share.step]) * (this.heavy ? 0.88 : 1)));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     if (this.turf.narrow !== w / h < 0.8) {
@@ -473,9 +512,10 @@ export class FieldStage {
       const d = this.aim.y < -0.02 ? clamp(cam.position.y / -this.aim.y, 4, 60) : 20;
       this.aim.multiplyScalar(d).add(cam.position);
     } else this.aimAt(shot);
-    this.stadium.look(cam.position);
+    this.stadium.look(cam.position, this.renderer.domElement.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
     this.stadium.update(dt);
     this.turf.update(dt);
+    this.turf.near(cam.position, this.aim, cam.fov, dt);
     this.atmosphere.lens = cam.fov;
     this.atmosphere.update(dt, this.aim, (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, this.renderer.domElement.height));
     const bolt = this.atmosphere.flash;
@@ -484,6 +524,8 @@ export class FieldStage {
     this.marks.update(dt, this.situation?.dir ?? 1);
     SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
     this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
+    this.pull += ((this.star ? 1 : 0) - this.pull) * Math.min(1, dt * 7);
+    if (this.star && this.pull > 0.01) this.finish.focus += (cam.position.distanceTo(this.at.set(this.star.x, 1.2, this.star.z)) - this.finish.focus) * this.pull;
     this.falling.update(dt, cam, this.renderer.domElement.height, this.aim);
     // Shadows every other frame while things move: nobody can tell, and it is almost half of all the shapes there are to draw.
     this.odd = !this.odd;

@@ -30,6 +30,10 @@ export interface QuarterbackContext {
   fourth: boolean;
   sidelineBias: number;
   focusNoise: number;
+  /** Which down it is, when somebody is watching: short of the marker on the last ones is worth little. */
+  down?: number;
+  /** Ahead late: nothing is worth an interception. */
+  protect?: boolean;
 }
 
 export interface QuarterbackChoice {
@@ -38,6 +42,20 @@ export interface QuarterbackChoice {
   score: number;
 }
 
+/** What the down, the score and the clock say about a throw, for a passer who knows them. */
+function sense(o: QuarterbackOption, c: QuarterbackContext): number {
+  if (c.down === undefined) return 0;
+  let v = 0;
+  const reach = o.depth + 0.75 * Math.min(o.yardsAfterCatch, 7), short = clamp01((o.toGo - reach) / 6);
+  // Third and fourth down are about the marker, unless the end zone is nearer.
+  if (c.down >= 3 && o.toGo <= 25) v -= short * (c.down >= 4 ? 1.25 : 0.42);
+  // First and ten has time: a sure five yards is a good throw.
+  else if (c.down <= 2 && o.depth >= 3 && o.catchChance > 0.7) v += 0.08;
+  if (c.protect) v -= o.interception * 1.6 + clamp01((o.depth - 14) / 20) * 0.35;
+  // Chasing with little time: out of bounds stops the clock.
+  if (c.clock < 75 && c.score < 0 && c.score >= -8) v += 0.22 * o.sideline;
+  return v * (0.35 + 0.65 * c.awareness);
+}
 export function quarterbackScore(o: QuarterbackOption, c: QuarterbackContext): number {
   if (!o.eligible) return -100;
   const awareness = c.awareness;
@@ -59,6 +77,7 @@ export function quarterbackScore(o: QuarterbackOption, c: QuarterbackContext): n
     - o.interception * 2.8 - throwDifficulty - movingPenalty - helpPenalty
     - o.pressure * 0.65 - sidelinePenalty + routeTiming + readBias + specialBias
     + (o.receiver - o.defender) / 100 * (0.45 + 0.35 * awareness)
+    + sense(o, c)
     - c.sidelineBias * o.sideline
     - c.focusNoise * (1 - awareness) * (0.5 + o.readIndex * 0.12);
 }

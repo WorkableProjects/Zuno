@@ -11,7 +11,7 @@ import { PART_FLOATS, type PlayLogPlayer } from "../sim/log/playlog";
 import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
-import { platePicture, plateTexture } from "./numbers";
+import { chestPicture, platePicture, plateTexture } from "./numbers";
 import { coachParts } from "./coachBody";
 import { firstOf, land, OUT } from "./caught";
 import { layersOf, sewn, type Layers } from "./layers";
@@ -167,7 +167,7 @@ function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh |
 }
 
 /** What is on the head of somebody without a helmet. It turns with the head, like a decal. */
-function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string): THREE.Mesh {
+function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string, cut?: string): THREE.Mesh {
   const bits: THREE.BufferGeometry[] = [];
   const c = CENTRE[P.head];
   const ink = (g: THREE.BufferGeometry, hex: string) => {
@@ -180,7 +180,8 @@ function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string)
   // The back of the head, the ears, then hair, and the cap over it.
   ink(new THREE.SphereGeometry(1, 18, 14).scale(0.082, 0.108, 0.094).translate(0, 1.622, -0.012), skin);
   for (const s of [1, -1]) ink(new THREE.SphereGeometry(1, 8, 6).scale(0.012, 0.026, 0.018).translate(s * 0.086, 1.605, -0.005), skin);
-  ink(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56).rotateX(-0.42).scale(0.088, 0.112, 0.1).translate(0, 1.626, -0.014), hair);
+  if (kind === "hair" && cut) for (const g of haircut(cut)) ink(g, hair);
+  else ink(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.56).rotateX(-0.42).scale(0.088, 0.112, 0.1).translate(0, 1.626, -0.014), hair);
   if (kind === "cap") {
     ink(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(-0.08).scale(0.097, 0.098, 0.112).translate(0, 1.652, -0.004), look.helmet);
     ink(new THREE.CylinderGeometry(0.098, 0.098, 0.012, 20, 1, false, -Math.PI / 2, Math.PI).scale(0.86, 1, 0.92).rotateX(0.14).translate(0, 1.655, 0.088), look.helmet);
@@ -191,6 +192,44 @@ function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string)
   return mesh;
 }
 
+/**
+ * Skin under stadium light. The palette was drawn for flat portraits: lit by the sun its lightest tones go to chalk and the ones in the middle to
+ * orange. Here they are a little darker, less yellow and less strong, the way skin is in a photograph.
+ */
+const HSL = { h: 0, s: 0, l: 0 };
+export function flesh(hex: string): string {
+  new THREE.Color(hex).getHSL(HSL, THREE.SRGBColorSpace);
+  const light = Math.max(0, HSL.l - 0.5), mid = 1 - Math.min(1, Math.abs(HSL.l - 0.52) / 0.3);
+  return `#${new THREE.Color().setHSL((HSL.h - 0.012 + 1) % 1, HSL.s * (0.8 - 0.14 * mid), HSL.l - light * 0.34 - 0.02 * mid, THREE.SRGBColorSpace).getHexString()}`;
+}
+/** Beards by the number the shader knows them by. */
+const BEARDS: Record<string, number> = { moustache: 2, goatee: 3, full: 4, heavy: 4, strap: 6, boxed: 7 };
+/** What grows on his head, cut the way his portrait has it. */
+function haircut(cut: string): THREE.BufferGeometry[] {
+  const cap = (sx: number, sy: number, sz: number, down: number, rough: number, fine: number, y = 1.626, z = -0.014) => {
+    const g = new THREE.SphereGeometry(1, 40, 22, 0, Math.PI * 2, 0, Math.PI * down).rotateX(-0.42).scale(sx, sy, sz), p = g.getAttribute("position");
+    if (rough) for (let i = 0; i < p.count; i++) {
+      const [a, b, c] = [p.getX(i) * fine, p.getY(i) * fine, p.getZ(i) * fine], k = 1 + rough * (Math.sin(a + 1.7 * b) * Math.sin(b * 1.3 - c) + 0.6 * Math.sin(c * 1.9 + a * 0.7));
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    return g.translate(0, y, z);
+  };
+  switch (cut) {
+    case "bald": return [];
+    case "buzz": return [cap(0.0845, 0.1105, 0.0965, 0.54, 0, 0)];
+    case "fade": return [cap(0.0835, 0.1095, 0.0955, 0.56, 0, 0), cap(0.086, 0.121, 0.098, 0.36, 0.012, 190)];
+    case "waves": return [cap(0.0855, 0.1125, 0.0975, 0.54, 0.008, 150)];
+    case "afro": return [cap(0.116, 0.146, 0.126, 0.6, 0.03, 120, 1.634)];
+    case "curls": return [cap(0.098, 0.13, 0.11, 0.55, 0.055, 105)];
+    case "swept": return [cap(0.088, 0.113, 0.1, 0.55, 0, 0), cap(0.09, 0.128, 0.1, 0.34, 0.02, 60, 1.63, -0.006)];
+    case "flat": return [cap(0.086, 0.112, 0.098, 0.55, 0, 0), new THREE.CylinderGeometry(0.08, 0.084, 0.05, 28, 1).translate(0, 1.735, -0.018)];
+    case "bun": return [cap(0.087, 0.112, 0.099, 0.56, 0, 0), new THREE.SphereGeometry(0.036, 16, 12).translate(0, 1.712, -0.085)];
+    case "rows": case "locs": return [cap(0.085, 0.111, 0.097, 0.56, 0, 0), ...[-3, -2, -1, 0, 1, 2, 3].map((n) => new THREE.TorusGeometry(0.104, 0.006, 6, 26, Math.PI * 1.02).rotateY(Math.PI / 2).rotateX(-0.25).scale(1, 1.07, 0.95).translate(n * 0.0215, 1.626 - Math.abs(n) * Math.abs(n) * 0.0032, -0.014))];
+    case "long": return [cap(0.093, 0.118, 0.106, 0.62, 0.012, 70)];
+    default: return [cap(0.088, 0.116, 0.1, 0.55, 0.014, 130)];
+  }
+}
 const HANG = new THREE.Matrix4(), BENT = new THREE.Euler();
 /** Braids or long hair out of the back of the helmet. They hang from the nape and swing by themselves: see `braid`. */
 const NAPE = new THREE.Vector3(0, 1.5 - CENTRE[P.head][1], -0.105 - CENTRE[P.head][2]);
@@ -217,13 +256,16 @@ function braidsOf(hair: string): THREE.Mesh {
 }
 
 /** A number on the chest or the back, wrapped round him. */
-function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
+function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit, captain = false): THREE.Mesh {
   const kit = look.kit;
   const ink = (i: Ink) => inkHex(i, look.colors!);
-  const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? (look.uni?.back === "none" ? undefined : look.uni?.back === "club" ? look.club ?? name : name) : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined, look.uni?.outline));
-  const [wide, high] = back ? [0.29, 0.29] : [0.262, 0.262];
-  const y0 = back ? 1.262 : 1.222;
-  const geo = new THREE.PlaneGeometry(wide, high, 12, 12);
+  const front = !back && !!kit && !!look.crest && look.uni?.body !== ("referee" as string);
+  const digits = platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? (look.uni?.back === "none" ? undefined : look.uni?.back === "club" ? look.club ?? name : name) : undefined, kit ? ink(kit.number) : look.number, look.uni?.outline);
+  const map = plateTexture(front ? chestPicture(digits, { club: look.club ?? "", ink: ink(kit!.number), edge: ink(kit!.edge), jersey: ink(kit!.jersey[0]), league: !!look.crest!.nfl, captain }) : digits);
+  // The front carries more than a number: the shield under the collar, the club's word, and a C on the men who wear it.
+  const [wide, high] = back ? [0.29, 0.29] : front ? [0.3, 0.35] : [0.262, 0.262];
+  const y0 = back ? 1.262 : front ? 1.234 : 1.222;
+  const geo = new THREE.PlaneGeometry(wide, high, 14, 16);
   const at = geo.getAttribute("position");
   const q: [number, number, number] = [0, 0, 0];
   const c = CENTRE[P.chest];
@@ -271,6 +313,7 @@ export class PlayerView {
   private readonly seed: number;
 
   constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info), /** For close-ups: a face with every line in it. */ fine = false) {
+    wear = { ...wear, skin: flesh(wear.skin) };
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
     const k = scaleOf(build);
     // Height is one scale for everything. What he weighs for his height goes into the shape of every part.
@@ -328,6 +371,11 @@ export class PlayerView {
     const l = this.layers;
     l.life.set(0, 0, 0, 0.08);
     l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : wear.coach.beard === "shadow" ? 0.5 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : wear.ink ? { none: 0, both: 0.9, left: 0.7419, right: 0.7549 }[wear.ink] : (this.seed * 13.7) % 1);
+    if (wear.head && !wear.coach && !wear.civil) {
+      const b = BEARDS[wear.head.beard] ?? 0, k = new THREE.Color(wear.head.hex);
+      l.beard.set(k.r, k.g, k.b, b);
+      l.marks.z = b ? 0.45 : wear.head.beard === "stubble" ? 1 : 0.22;
+    }
     l.grab.w = 0;
     l.face.set(0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
@@ -357,7 +405,7 @@ export class PlayerView {
     }
     this.skin.add(rig);
     if (!wear.civil || wear.badge) for (const s of wear.badge ? [-1] : [1, -1]) {
-      const plate = wear.badge ? numberPlate(wear.badge.num, look, true, wear.badge.letter, shape, dressed(model, fine)) : numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
+      const plate = wear.badge ? numberPlate(wear.badge.num, look, true, wear.badge.letter, shape, dressed(model, fine)) : numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine), wear.captain);
       if (first) sewn(plate.material as THREE.Material, (first as THREE.SkinnedMesh).material as THREE.Material, CENTRE[P.chest] as [number, number, number]);
       plate.matrixAutoUpdate = false;
       this.plates.push(plate);
@@ -479,7 +527,7 @@ export class PlayerView {
       shell.castShadow = true;
       group.add(shell);
       if (split) group.add(new THREE.Mesh(split.mask, trim));
-      const hair = hatOf("hair", make.wear.hair ?? "#1B1410", make.look, make.wear.skin);
+      const hair = hatOf("hair", make.wear.head?.hex ?? make.wear.hair ?? "#1B1410", make.look, make.wear.skin, make.wear.head?.cut);
       this.hat = { group, bare: dress(make.suit, { ...make.wear, civil: "hair" }, make.look, make.shape), with: body.geometry, gearBare: split?.rest ?? null, hair, path: null, from: -1 };
       this.skin.add(group, hair);
       group.visible = hair.visible = false;
@@ -505,6 +553,8 @@ export class PlayerView {
 
   private readonly round = new THREE.Sphere();
   /** Leaves him out of the picture when neither he nor his shadow can be in it. */
+  /** All of him, whatever was left out of the last picture. */
+  full() { this.skin.visible = !this.shell.visible; }
   cull(view: THREE.Frustum) {
     this.round.center.copy(this.at);
     this.round.radius = 4.5;

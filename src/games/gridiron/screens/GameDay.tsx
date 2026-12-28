@@ -300,7 +300,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
 
         {f.sim && <SimCard f={f} sim={f.sim} />}
 
-        {theme.tv && (STATION_IDS as readonly string[]).includes(theme.tv) && settings.level !== "off" && settings.around !== "off" && !pregame && <Ticker games={f.leagueScores(f.atSeconds(seen))} week={game.special ?? (game.round ? "Playoffs" : `Week ${game.week}`)} theme={theme} teams={c.teams} />}
+        {settings.level !== "off" && settings.around !== "off" && !pregame && <Ticker games={f.leagueScores(f.atSeconds(seen))} week={game.special ?? (game.round ? "Playoffs" : `Week ${game.week}`)} theme={theme} teams={c.teams} />}
         <Scorebug
           bug={f.bug}
           info={status === "animating" && !f.animDone ? undefined : f.info}

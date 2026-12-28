@@ -86,6 +86,8 @@ export function crowdMood(s: Scene): Mood {
     level += 0.13;
     tension += 0.35;
   }
+  // A good day: they are up, and they stay up.
+  if (!s.neutral && lead > 0) level += lead >= 10 ? 0.13 : 0.08;
   // Out of reach, people sit down, and then they go home.
   if (s.quarter >= 3 && lead <= -17) level *= s.quarter >= 4 ? 0.5 : 0.65;
   else if (s.quarter >= 3 && lead >= 21) level *= 0.85;
@@ -98,7 +100,7 @@ export function crowdMood(s: Scene): Mood {
       tension += defending * ((s.down >= 3 ? 0.5 : 0) + (s.ballOn >= 80 ? 0.2 : 0));
     } else {
       if (s.ballOn >= 80) level += 0.06;
-      if (s.phase === "presnap") level *= 0.42;
+      if (s.phase === "presnap") level *= 0.55;
     }
   }
   if (s.phase === "live") level += 0.07;
@@ -173,7 +175,8 @@ export class StadiumBed {
     this.presence = this.gain(0);
     this.presence.gain.setValueAtTime(0, t);
     this.presence.gain.linearRampToValueAtTime(1, t + fade);
-    this.presence.connect(out);
+    this.side = this.gain(1);
+    this.presence.connect(this.side).connect(out);
     this.react = this.gain(1);
     // Snow in the air and on every surface takes the edge off; a roof keeps the low end in.
     const air = this.filter("lowpass", weather === "Snow" ? 1700 : dome ? 4200 : 6500, 0.5);
@@ -303,9 +306,17 @@ export class StadiumBed {
     this.mood = mood;
     this.phase = phase;
     const t = this.ac.currentTime;
-    this.crowd.gain.setTargetAtTime(0.17 + 0.22 * mood.level, t, slow);
-    this.bright.gain.setTargetAtTime(0.07 + 0.42 * mood.level ** 1.4, t, slow);
+    this.crowd.gain.setTargetAtTime(0.27 + 0.36 * mood.level, t, slow);
+    this.bright.gain.setTargetAtTime(0.12 + 0.6 * mood.level ** 1.3, t, slow);
     this.wall.gain.setTargetAtTime(wallOf(mood), t, slow * 1.3);
+  }
+  private readonly side: GainNode;
+  /** The stands make room for a sharp sound on the field, and are back a fifth of a second later. */
+  dip(much: number, wait = 0) {
+    const { gain } = this.side, t = this.ac.currentTime + wait;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(1 - much, t, 0.014);
+    gain.setTargetAtTime(1, t + 0.13, 0.17);
   }
   /** Steps back behind a pause, a halftime sheet or a card on air. 1 is in the seats. */
   duck(near: number) {
@@ -330,9 +341,9 @@ export class StadiumBed {
       gain.setTargetAtTime(1 - 0.8 * power, t, 0.25);
       gain.setTargetAtTime(1, t + 2.5 + 3 * power, 2.2);
     } else {
-      const up = { roar: 0.4, cheer: 0.25, swell: 0.3, boo: 0.1, gasp: -0.25, groan: -0.35, ohh: 0.3 }[name];
+      const up = { roar: 0.85, cheer: 0.55, swell: 0.45, boo: 0.25, gasp: -0.2, groan: -0.3, ohh: 0.4 }[name];
       gain.setTargetAtTime(1 + up * power, t, 0.2);
-      gain.setTargetAtTime(1, t + (name === "roar" ? 4 : 1.2), 1.4);
+      gain.setTargetAtTime(1, t + (name === "roar" ? 5.5 : name === "cheer" ? 2.6 : 1.2), 1.4);
     }
   }
 
@@ -344,7 +355,7 @@ export class StadiumBed {
       const d = this.near >= 0.7 ? detailFor(this.mood, this.phase, Math.random()) : null;
       if (d) this.detail(d);
       this.next();
-    }, (this.mood.tension >= 0.5 ? 1300 : 2300) + Math.random() * (this.mood.tension >= 0.5 ? 2200 : 4800));
+    }, (this.mood.tension >= 0.5 ? 900 : 1300) + Math.random() * (this.mood.tension >= 0.5 ? 1600 : 2600));
   }
   /** The stands sing. Returns how many seconds it takes them. */
   chant(id: ChantId, power: number, wait = 0): number {
@@ -393,6 +404,8 @@ export class StadiumBed {
 /** Script seconds in one tick beyond which the playhead was moved, not played. */
 const JUMP = 0.8;
 /** Real seconds between two of the same cue. */
+/** How far the crowd steps back for it. */
+const DIP: Partial<Record<CueName, number>> = { whistle: 0.34, hit: 0.3, snap: 0.16, kick: 0.24, catch: 0.14, horn: 0.3 };
 const GAP: Partial<Record<CueName, number>> = { pads: 0.05, hit: 0.09, turf: 0.1, step: 0.12, whistle: 0.6, cheer: 0.7, groan: 0.7, roar: 2, boo: 1.5, gasp: 0.6, ohh: 0.8, boom: 0.25 };
 
 interface GroundNoise { what: "steps" | "dive"; ground: "water" | "snow" | "dust"; power: number; pan: number }
@@ -589,7 +602,10 @@ export class StadiumSound {
     const now = this.field.voice.ac.currentTime + wait;
     if (now - (this.lastAt.get(c.name) ?? -1e9) < (GAP[c.name] ?? 0.05)) return;
     this.lastAt.set(c.name, now);
-    const level = this.level === "low" ? 0.6 : 1;
+    const level = this.level === "low" ? 0.6 : 1, dip = DIP[c.name];
+    if (dip && c.power > 0.35) this.bed.dip(dip * Math.min(1, 0.5 + 0.5 * c.power), wait);
+    // Never more at once than anybody could tell apart: small things are the first to be left out.
+    if (this.field.rack.voices > 26 && (c.name === "step" || c.name === "turf" || c.name === "pads")) return;
     if (c.name === "whistle") return whistle(c.power < 0.8 ? 0.3 : 0.42, wait, level);
     if (c.name === "horn") return horn(wait, level);
     if (isCrowd(c.name)) { if (c.name === "roar" && c.power >= 1 && this.live) this.sing("score", wait + 2.4, 1); return this.bed.answer(c.name, c.power, wait); }

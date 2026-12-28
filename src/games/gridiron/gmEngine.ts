@@ -139,6 +139,8 @@ interface Ctx {
 }
 
 export interface GameState {
+  /** Somebody is playing it with a controller. Nobody moves early by a roll of the dice then: he snaps the ball, and a flag comes from what happens after that. */
+  byHand?: boolean;
   /** God Mode: the side that has to win. */
   fate?: 0 | 1;
   /** How often time was put back for it. */
@@ -709,7 +711,8 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   const itch = clamp(1 + (61 - calm(rush)) / 45, 0.45, 1.8) * (count === "hard" ? 2.4 : count === "first" ? 0.5 : 1);
   /** The one who does it: the least aware more often than the rest, always the same man for the same snap. */
   const guilty = (list: Player[]) => list.map((p, i) => ({ p, w: (hashSeed(g.seed, g.plays.length, "flinch", i) / 4294967296) * (130 - p.attrs.awr) })).sort((a, b) => b.w - a.w)[0]?.p.id;
-  const pen = rand(g);
+  // The dice are thrown either way, so the rest of the game stays the same game.
+  const roll0 = rand(g), pen = g.byHand ? 2 : roll0;
   const start = g.rules.penalties && g.rules.falseStart ? (flags.falseStart + (!g.neutral && o === 1 ? flags.awayNoise * g.rules.homeField : 0)) * g.rules.penaltyRate * jitter : 0;
   if (pen < start) return deadBall(g, ctx, { name: "False start", on: "off", yards: -5, by: guilty(line) });
   const early = start + (g.rules.penalties ? flags.offside * itch * g.rules.penaltyRate : 0);
@@ -873,6 +876,7 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
 /** 0 to 1, the same for the same snap, without touching the game's own dice. */
 const seeded = (g: GameState, what: string) => hashSeed(g.seed, g.plays.length, what) / 4294967296;
 /**
+ * For games nobody watches, where there are no bodies to look at. On the field the crew calls what it sees (sim/rules/crew.ts).
  * Fouls no body on the field can show: how they lined up, how many they were, and what somebody said when it was over. The
  * play goes on, and the other side may take it or leave it.
  */
@@ -903,7 +907,8 @@ function calledFoul(g: GameState, flag: PlayResult["facts"]["flags"][number] | u
   if (/holding|illegal (contact|block|use of hands)|chop block/i.test(flag.name) && !r.holding) return undefined;
   if (/interference/i.test(flag.name) && !r.passInterference) return undefined;
   if (/rough|running into|defenseless|lowering the head/i.test(flag.name) && !r.roughing) return undefined;
-  return r.penaltyRate < 1 && rand(g) >= r.penaltyRate ? undefined : flag;
+  // Fewer flags means the crew lets the smaller ones go, the same for the same play.
+  return r.penaltyRate < 1 && seeded(g, flag.name) >= r.penaltyRate ? undefined : flag;
 }
 
 /** Applies a snap the physics already played: fouls, the call on the field, and whether anyone may challenge it. */
@@ -923,7 +928,6 @@ function playedOut(g: GameState, ctx: Ctx, res: PlayResult, snap: { down: number
     else if (second.yards >= 15 && flag.yards === 5) flag = second;
     else return penaltyPlay(g, ctx, { name: flag.name, on: flag.on, yards: 0, by: idOf(flag.by), offset: { name: second.name, on: second.on, by: idOf(second.by) } });
   }
-  flag ??= paperFoul(g, off, offP, defP, out);
   let tack: NonNullable<PlayOutcome["penalty"]> | null = null;
   /** The same, after a score or a takeaway. */
   let later: NonNullable<PlayOutcome["penalty"]> | null = null;

@@ -3,7 +3,7 @@ import { stadiumOf, wornBy } from "../gmStadium";
 import type { Rite } from "../nfl/rituals";
 import * as THREE from "three";
 import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
-import { rng, type Quality, type StadiumTeam } from "./look";
+import { rng, type Quality, type StadiumTeam, DRENCHED, LYING, WHITEOUT } from "./look";
 import { canvas } from "./paint";
 
 import { Fans3D, type Seat3 } from "./fans3d";
@@ -147,7 +147,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D uPeople;
 uniform vec3 uA, uB, uC, uD, uLight, uSunC;
-uniform float uTime, uCheer, uFill, uFlash, uHome;
+uniform float uTime, uCheer, uFill, uFlash, uHome, uDrench, uLying, uWhite;
 uniform vec4 uRite; // what the home stands are doing together, how many of them, and the beat
 uniform vec3 uCloth;
 varying vec2 vSeat;
@@ -161,7 +161,7 @@ void main() {
   vec2 dx = vec2(dFdx(vSeat.x) / ${KINDS}., dFdx(vSeat.y) * .5), dy = vec2(dFdy(vSeat.x) / ${KINDS}., dFdy(vSeat.y) * .5);
   float n = mod(vMore.x * 37. + id * 1.37, 971.);
   vec4 a = h4(n), b = h4(n + 211.);
-  if (a.x > uFill) discard;
+  if (a.x > uFill - fract(vMore.z)) discard;
   // Stairs between blocks of seats.
   if (vMore.z > .5 && id < 2.) discard;
   float level = clamp(uCheer * 1.15 - .1 + .12 * (b.x - .5), 0., 1.);
@@ -184,24 +184,31 @@ void main() {
   float k = b.x;
   float mostly = vMore.w > .5 ? 1. - uHome : uHome;
   vec3 one = vMore.w > .5 ? uC : uA, two = vMore.w > .5 ? uD : uB;
-  vec3 plain = k < .35 ? vec3(.5, .51, .5) : k < .6 ? vec3(.055, .06, .07) : k < .8 ? vec3(.13, .16, .22) : vec3(.33, .25, .19);
-  vec3 shirt = a.z < mostly * .74 ? one : a.z < mostly * .9 ? two * .8 : plain;
-  shirt = mix(vec3(dot(shirt, vec3(.3, .5, .2))), shirt, .82) * (.72 + .42 * b.w);
+  // What people really have on: gray hoods, black jackets, denim, tan, olive, a white shirt, now and then something loud.
+  vec3 plain = k < .2 ? vec3(.36, .37, .38) : k < .4 ? vec3(.045, .05, .058) : k < .55 ? vec3(.09, .13, .21) : k < .67 ? vec3(.3, .23, .16) : k < .78 ? vec3(.62, .61, .58) : k < .87 ? vec3(.12, .14, .09) : k < .94 ? vec3(.2, .06, .05) : vec3(.42, .3, .1);
+  vec3 shirt = a.z < mostly * .5 ? one : a.z < mostly * .66 ? two * .8 : plain;
+  shirt = mix(vec3(dot(shirt, vec3(.3, .5, .2))), shirt, .74) * (.5 + .62 * b.w);
   vec3 skin = mix(vec3(.62, .37, .24), vec3(.16, .075, .04), b.y * b.y);
   vec3 hat = b.w < .3 ? one : b.w < .45 ? two : vec3(.035, .025, .02);
   vec3 c = (t.r * shirt + t.g * skin + t.b * hat) / max(t.a, .01);
   // Far away each person is a few pixels: pull colours together so the stand does not sparkle.
   float far = smoothstep(.08, .7, fwidth(vSeat.x));
-  vec3 mean = mix(mix(vec3(.16), two, .16), one, .55) * .8;
-  c = mix(c, mean, far * .82);
+  vec3 mean = mix(mix(vec3(.14, .135, .13), two, .15), one, .4) * .78;
+  mean = mix(vec3(dot(mean, vec3(.3, .5, .2))), mean, .8) * (.8 + .4 * b.w);
+  c = mix(c, mean, far * .74);
   // A striped shirt here, a scarf there, a number on the chest: small things that make a face in the crowd.
   if (far < .7 && t.r > .5) { if (b.z < .16) c *= .72 + .56 * step(.5, fract(q.y * 13.)); else if (b.z < .3 && q.y > .46 + up * .24 && q.y < .53 + up * .24) c = two * .8; else if (b.z < .52 && abs(q.x - .5) < .1 && abs(q.y - (.36 + up * .24)) < .06) c = mix(c, two, .75 * (1. - far)); }
+  // Ponchos come out in the rain, and here and there an umbrella; snow settles on hats and shoulders.
+  if (uDrench > .15 && b.y > .62) c = mix(c, b.y > .9 ? vec3(.62, .64, .67) : b.y > .76 ? one * .9 : vec3(.1, .2, .42), .8);
+  c = mix(c, vec3(.7, .74, .8), smoothstep(.1, .7, uLying) * smoothstep(.3, .62, q.y) * .5);
   c *= (uLight + uSunC * vSun) * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
   c = mix(c, uCloth * (uLight + uSunC * vSun) * (.72 + .28 * sin(uTime * 13. + n)), cloth);
   if (on > .5 && uRite.x > 4.5 && b.z < .7) c += vec3(1.5, 1.55, 1.7) * smoothstep(.09, .0, length((vec2(fract(vSeat.x), vSeat.y) - vec2(.5 + .1 * sin(uTime * 2. + n), .84)) * vec2(.56, 1.)));
   float slot = floor(uTime * 9.);
   float pop = step(.9996 - .0016 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
   c += vec3(2.2, 2.4, 2.8) * pop * smoothstep(.3, .0, length((q - vec2(.5, .55)) * vec2(.56, 1.75)));
+  // A blizzard takes the colour out of whoever is far away, and lifts the dark.
+  float pale_ = uWhite * smoothstep(12., 70., 1. / max(gl_FragCoord.w, 1e-4)); c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * 1.12 + .03, pale_ * .75);
   gl_FragColor = vec4(c, al);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -253,7 +260,9 @@ export class Crowd {
           strips.push({ k: r(), go: () => {
             put.push([(x[0] + y[0]) / 2, h, (x[2] + y[2]) / 2, near ? 2 : 1]);
             run.push([(y[0] - x[0]) / long, (y[2] - x[2]) / long, long, count]);
-            more.push([Math.floor(r() * 9973), shade, i % 3 === 0 ? 1 : 0, visitors ? 1 : 0]);
+            // The last rows of the top deck fill up late and empty first, more in some sections than in others.
+            const thin = name === "upper" ? 0.3 * (((i * 5347) % 11) / 11) * Math.max(0, (row - first) / Math.max(1, rows - first) - 0.35) : 0;
+            more.push([Math.floor(r() * 9973), shade, (i % 3 === 0 ? 1 : 0) + thin, visitors ? 1 : 0]);
           } });
           seats += count;
         }
@@ -275,7 +284,7 @@ export class Crowd {
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uPeople: { value: people() }, uA: c(asked ?? home.colors[0]), uB: c(asked ?? home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
-        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+        uDrench: DRENCHED, uLying: LYING, uWhite: WHITEOUT, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -317,6 +326,8 @@ export class Crowd {
     this.mat.uniforms.uTime.value = (this.mat.uniforms.uTime.value + dt) % 600;
     this.mat.uniforms.uCheer.value = cheer;
   }
+  /** Picks how much of a body the fans up close get from here. */
+  look(eye: { x: number; y: number; z: number }, scale: number) { this.close.look(eye, scale); }
   dispose() {
     this.close.dispose();
     (this.mat.uniforms.uPeople.value as THREE.Texture).dispose();

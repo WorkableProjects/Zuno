@@ -7,6 +7,7 @@ import type { Team } from "../gmTypes";
 import { TeamLogo } from "../screens/ui";
 import type { BugEvent } from "./bugEvents";
 import { HIT, panelVars, Roll, ROUND_TAB, themeVars, useFact, useReveal, type BugProps } from "./bugParts";
+import { TdShow } from "./networks/TdShow";
 import { NetworkBug } from "./networks/NetworkBug";
 import type { BugInfo } from "./bugLine";
 import type { BugState } from "./bugState";
@@ -57,6 +58,8 @@ function MainBug({ bug, teams, colors, theme, cond, event, reduced, info, flag, 
   const { score, scored } = useReveal(event, [bug.teams[0].score, bug.teams[1].score]);
   const poss = bug.teams[0].hasBall ? 0 : bug.teams[1].hasBall ? 1 : null;
   // Each club reads from the outside in: timeouts, crest, name and record, then the score against the other one's.
+  // A score takes the whole picture (networks/TdShow.tsx).
+  const full = e && e.size === "takeover" && !/final|flag|injury/.test(e.kind) ? e : null;
   const team = (s: 0 | 1) => {
     const t = bug.teams[s];
     const mine = inline && inline.side === s && (inline.kind === "timeout" || inline.kind === "takeover" || inline.kind === "lead");
@@ -99,7 +102,8 @@ function MainBug({ bug, teams, colors, theme, cond, event, reduced, info, flag, 
       style={{ ...themeVars(theme), "--ms": `${event?.ms ?? 900}ms` } as CSSProperties}
     >
       <p className="gr-sr">{bug.say}</p>
-      {event && e && e.size !== "inline" && <EventLayer key={event.id} take={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
+      {event && full && <TdShow theme={theme} key={event.id} e={full} team={teams[full.side]} pack="zuno" colors={colors[full.side]} ms={event.ms} />}
+      {event && e && !full && e.size !== "inline" && <EventLayer key={event.id} take={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
       <div className="bug-body" aria-hidden="true">
         {ROUND_TAB[theme.id] && <span className="bug-round">{ROUND_TAB[theme.id]}</span>}
         {theme.id === "christmas" && <span className="bug-lights">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}</span>}

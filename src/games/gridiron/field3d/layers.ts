@@ -112,7 +112,10 @@ void layerColour(inout vec3 c, vec3 skin) {
     float bare = (isFace() ? 1. : gBare) * near;
     // Blood is nearer the surface in some places than in others, and no skin is one colour.
     float blotch = wetNoise(p * 26.) * .6 + wetNoise(p * 71.) * .4 - .5, dark = clamp(1. - dot(skin, vec3(.35, .5, .15)) * 1.25, 0., 1.);
-    c *= 1. + blotch * .16 * bare;
+    c *= 1. + blotch * .2 * bare;
+    // Redder where he is warm and thin-skinned, a little yellow or olive elsewhere: elbows, knuckles and forearms are not the same colour.
+    float warm = wetNoise(p * 11. + uMarks.w * 40.);
+    c *= mix(vec3(1.045, .985, .95), vec3(.975, 1.005, .985), warm) * (isFace() ? 1. : mix(1., .94, smoothstep(.45, .62, abs(p.x))));
     if (isFace()) {
       float flush = exp(-pow(length(vec2(abs(p.x) - .043, p.y - 1.566)) / .02, 2.)) * step(.02, p.z) + .8 * exp(-pow(length(vec2(p.x, p.y - 1.558)) / .012, 2.)) * step(.07, p.z);
       c = mix(c, c * vec3(1.16, .82, .8), flush * mix(.55, .22, dark) * (.7 + .6 * uLife.w) * uMore.z);
@@ -141,13 +144,18 @@ void layerColour(inout vec3 c, vec3 skin) {
     }
   }
   if (gBare > .01) {
-    if (uMarks.w > .72 && abs(p.x) > .27 && abs(p.x) < .66) {
+    if (uMarks.w > .5 && abs(p.x) > .27 && abs(p.x) < .66) {
       // A sleeve of ink on some of them: bands, blades and shading, never the same on two men.
       float v = atan(p.z, p.y - 1.343), id = uMarks.w * 97. + (p.x > 0. ? 0. : 41.);
       float only = uMarks.w > .86 ? 1. : step(0., p.x * (fract(uMarks.w * 31.) - .5));
       float a = abs(wetNoise(vec3(abs(p.x) * 17. + id, v * 1.5, id)) - .5), b = abs(wetNoise(vec3(abs(p.x) * 38., v * 3. + id, id * .7)) - .5);
       float ink = max(smoothstep(.075, .05, a), .75 * smoothstep(.06, .035, b)) * smoothstep(.27, .3, abs(p.x)) * smoothstep(.66, .62, abs(p.x));
-      c = mix(c, c * vec3(.3, .36, .4), ink * only * gBare * .85);
+      // Lines of writing round the forearm, and a solid piece on the shoulder of some.
+      float row = abs(p.x) * 88. + id, letter = step(.42, wetNoise(vec3(v * 9. + id, floor(row) * 3.1, 1.))) * band(.2, .72, fract(row)) * step(.52, abs(p.x)) * step(.5, fract(uMarks.w * 53.));
+      float piece = smoothstep(.56, .48, length(vec2((abs(p.x) - .36) * 6.5, v * .55 - .3)) + .3 * wetNoise(vec3(p.x * 40., v * 5., id))) * step(.4, fract(uMarks.w * 17.));
+      ink = max(ink * step(.25, fract(uMarks.w * 71.)), max(letter * .8, piece * .8));
+      // Under the skin, not on it: soft at the edges, blue in the light tones and nearly black in the dark ones.
+      c = mix(c, c * mix(vec3(.34, .42, .47), vec3(.42, .4, .4), clamp(1. - dot(skin, vec3(.35, .5, .15)) * 1.6, 0., 1.)), ink * only * gBare * .8);
     }
   }
   // What other helmets leave on a helmet: short scrapes and rubbed paint on the crown and the sides, more of them as the day goes on.

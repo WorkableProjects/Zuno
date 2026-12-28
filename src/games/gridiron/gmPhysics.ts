@@ -2,6 +2,7 @@
  * One watched play, start to finish: the engine says who is on the field and what was called, the physics plays it out in
  * a worker, and the engine applies what happened. If the physics cannot run, the quick model decides and nothing is lost.
  */
+import { sameStaff } from "./sim/brain/coach";
 import { jolted } from "./gmMomentum";
 import { FELT, impactsOf } from "./sim/log/impacts";
 import { NAMELESS } from "./sim/rules/fouls";
@@ -38,7 +39,9 @@ const resolve = (g: GameState, input: StepInput, play?: Call): PlayRecord | null
 /** A copy that can be stepped without touching the real game. Players and teams are only read. */
 export function shadow(g: GameState): GameState {
   const { players, home, away, plays, ...rest } = g;
-  return { ...structuredClone(rest), players, home, away, plays: plays.slice() } as GameState;
+  const copy = { ...structuredClone(rest), players, home, away, plays: plays.slice() } as GameState;
+  sameStaff(g, copy);
+  return copy;
 }
 
 /**

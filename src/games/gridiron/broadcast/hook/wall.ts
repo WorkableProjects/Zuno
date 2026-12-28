@@ -11,10 +11,10 @@ export const WALL = { w: 1280, h: 600 } as const;
 export type Texture = "zigzag" | "bars" | "dots" | "slant" | "rings" | "blocks" | "ribbons" | "stitch" | "chalk" | "fans";
 export interface Screen { team: Team; ink: [string, string]; shape: Path2D; texture: Texture; font: string; lean: number }
 
-const luma = (hex: string) => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255; };
-const shade = (hex: string, k: number) => { const n = parseInt(hex.slice(1), 16), f = (x: number) => Math.round(k < 0 ? x * (1 + k) : x + (255 - x) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+export const luma = (hex: string) => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255; };
+export const shade = (hex: string, k: number) => { const n = parseInt(hex.slice(1), 16), f = (x: number) => Math.round(k < 0 ? x * (1 + k) : x + (255 - x) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 /** The package's texture over a box: `cover` of it is there, and it runs. */
-function weave(c: C, kind: Texture, x: number, y: number, w: number, h: number, t: number, cover: number, ink: string) {
+export function weave(c: C, kind: Texture, x: number, y: number, w: number, h: number, t: number, cover: number, ink: string) {
   if (cover <= 0) return;
   c.save(); c.beginPath(); c.rect(x, y, w * clamp(cover), h); c.clip(); c.strokeStyle = c.fillStyle = ink; c.lineWidth = 6; c.lineJoin = "miter";
   if (kind === "zigzag" || kind === "chalk") for (let r = -1; r < h / 26 + 1; r++) { c.beginPath(); for (let i = 0; i <= w / 22 + 2; i++) c.lineTo(x + i * 22 - ((t * 60) % 44), y + r * 26 + (i % 2 ? 13 : 0)); c.lineWidth = kind === "chalk" ? 2.5 : 6; c.stroke(); }
@@ -28,13 +28,13 @@ function weave(c: C, kind: Texture, x: number, y: number, w: number, h: number, 
   else for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI - Math.PI + t * 0.12; c.beginPath(); c.moveTo(x + w / 2, y + h + 40); c.lineTo(x + w / 2 + Math.cos(a) * 1500, y + h + 40 + Math.sin(a) * 1500); c.lineTo(x + w / 2 + Math.cos(a + 0.03) * 1500, y + h + 40 + Math.sin(a + 0.03) * 1500); c.fill(); }
   c.restore();
 }
-function word(c: C, s: Screen, text: string, x: number, y: number, size: number, ink: string, line = false) {
+export function word(c: C, s: Screen, text: string, x: number, y: number, size: number, ink: string, line = false) {
   c.save(); c.translate(x, y); c.transform(1, 0, Math.tan((s.lean * Math.PI) / 180), 1, 0, 0); c.font = `900 ${size}px ${s.font}`; c.textAlign = "center"; c.textBaseline = "middle";
   const wide = c.measureText(text).width, k = Math.min(1, (WALL.w * 0.86) / wide); c.scale(k, k);
   if (line) { c.lineWidth = 3; c.strokeStyle = ink; c.strokeText(text, 0, 0); } else { c.fillStyle = ink; c.fillText(text, 0, 0); }
   c.restore();
 }
-const shapeAt = (c: C, s: Screen, k: number, ink: string, line = 0) => { if (k <= 0.01) return; c.save(); c.translate(WALL.w / 2, WALL.h / 2); c.scale(k, k); if (line) { c.lineWidth = line / k; c.strokeStyle = ink; c.stroke(s.shape); } else { c.fillStyle = ink; c.fill(s.shape); } c.restore(); };
+export const shapeAt = (c: C, s: Screen, k: number, ink: string, line = 0) => { if (k <= 0.01) return; c.save(); c.translate(WALL.w / 2, WALL.h / 2); c.scale(k, k); if (line) { c.lineWidth = line / k; c.strokeStyle = ink; c.stroke(s.shape); } else { c.fillStyle = ink; c.fill(s.shape); } c.restore(); };
 
 /** One moment of the screen. `beat` counts quarter notes since it came on. Eight of them are one time round. */
 export function drawWall(c: C, s: Screen, beat: number) {

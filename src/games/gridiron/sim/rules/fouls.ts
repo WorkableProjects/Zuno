@@ -10,6 +10,7 @@ export type FoulName =
   | "Roughing the passer" | "Unnecessary roughness" | "Facemask" | "Horse-collar tackle" | "Illegal block in the back"
   | "Intentional grounding" | "Ineligible man downfield"
   | "Illegal use of hands" | "Hit on a defenseless receiver" | "Lowering the head to initiate contact" | "Chop block"
+  | "Illegal motion" | "Illegal shift" | "Taunting"
   | "Roughing the kicker" | "Running into the kicker" | "Kick catch interference" | "Kickoff out of bounds";
 
 export interface FoulRule {
@@ -42,6 +43,10 @@ export const FOULS: Record<FoulName, FoulRule> = {
   "Hit on a defenseless receiver": { on: "def", yards: 15, autoFirst: true, after: true, line: 9.5 },
   "Lowering the head to initiate contact": { on: "def", yards: 15, autoFirst: true, after: true, line: 4.4 },
   "Chop block": { on: "off", yards: 15, line: 1.2 },
+  // How they stood when the ball was snapped, and what a man did in another man's face: both are there to be seen.
+  "Illegal motion": { on: "off", yards: 5, line: 1 },
+  "Illegal shift": { on: "off", yards: 5, line: 1 },
+  "Taunting": { on: "off", yards: 15, after: true, line: 1 },
   "Roughing the kicker": { on: "def", yards: 15, autoFirst: true, line: 3.6 },
   "Running into the kicker": { on: "def", yards: 5, line: 3.1 },
   "Kick catch interference": { on: "off", yards: 15, line: 2 },

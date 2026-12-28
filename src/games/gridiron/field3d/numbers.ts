@@ -103,3 +103,33 @@ export function plateTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   t.anisotropy = 8;
   return t;
 }
+
+/** The front of a shirt: the number with everything that is sewn on above it. Three tenths of a metre wide and seven high tenths tall, in the same scale as the number alone. */
+export function chestPicture(digits: HTMLCanvasElement, o: { club: string; ink: string; edge: string; jersey: string; league: boolean; captain: boolean }): HTMLCanvasElement {
+  const c = document.createElement("canvas"), k = 2, one = (SIZE * k) / 0.262;
+  c.width = Math.round(0.3 * one); c.height = Math.round(0.35 * one);
+  const g = c.getContext("2d")!, m = (metres: number) => metres * one, mid = c.width / 2;
+  g.drawImage(digits, mid - (SIZE * k) / 2, c.height - SIZE * k + m(0.012), SIZE * k, SIZE * k);
+  // The word of the club, small and wide, right over the number.
+  const word = o.club.toUpperCase(), y = m(0.099);
+  g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+  let size = m(0.024);
+  g.font = `900 ${size}px "Saira Variable", "Arial Narrow", Arial, sans-serif`;
+  const wide = g.measureText(word).width, most = m(0.135);
+  if (wide > most) { size *= most / wide; g.font = `900 ${size}px "Saira Variable", "Arial Narrow", Arial, sans-serif`; }
+  g.lineWidth = m(0.0022); g.strokeStyle = o.edge; g.strokeText(word, mid, y); g.fillStyle = o.ink; g.fillText(word, mid, y);
+  if (o.league) {
+    // The shield at the point of the collar.
+    const w = m(0.0255), h = m(0.0335), x = mid - w / 2, top = m(0.047);
+    const shape = (d: number) => { g.beginPath(); g.moveTo(mid, top + d); g.quadraticCurveTo(x + w * 0.72, top + h * 0.13 + d, x + w - d, top + h * 0.09 + d); g.lineTo(x + w - d, top + h * 0.7); g.quadraticCurveTo(x + w - d, top + h * 0.88 - d, mid, top + h - d); g.quadraticCurveTo(x + d, top + h * 0.88 - d, x + d, top + h * 0.7); g.lineTo(x + d, top + h * 0.09 + d); g.quadraticCurveTo(x + w * 0.28, top + h * 0.13 + d, mid, top + d); g.closePath(); };
+    shape(0); g.fillStyle = "#F4F6F8"; g.fill(); shape(m(0.0016)); g.fillStyle = "#123A78"; g.fill();
+    g.save(); g.clip(); g.fillStyle = "#F4F6F8"; g.fillRect(x, top + h * 0.38, w, h); g.fillStyle = "#C8102E"; g.font = `900 ${h * 0.36}px "Saira Variable", Arial, sans-serif`; g.fillText("NFL", mid, top + h * 0.6); g.restore();
+  }
+  if (o.captain) {
+    const s = m(0.034), x = m(0.03), top = m(0.05);
+    g.fillStyle = o.jersey; g.strokeStyle = o.edge; g.lineWidth = m(0.0022); g.beginPath(); g.roundRect(x, top, s, s, m(0.003)); g.fillStyle = o.ink; g.fill(); g.stroke();
+    g.fillStyle = o.jersey === o.ink ? "#fff" : o.jersey; g.font = `900 ${s * 0.74}px "Saira Variable", Arial, sans-serif`; g.fillText("C", x + s / 2, top + s * 0.44);
+    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(x + s * (0.2 + i * 0.2), top + s * 0.88, m(0.0017), 0, 7); g.fillStyle = "#E3B23C"; g.fill(); }
+  }
+  return c;
+}
