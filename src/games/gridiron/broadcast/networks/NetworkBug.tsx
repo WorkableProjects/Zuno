@@ -36,7 +36,7 @@ export function NetworkBug(p: BugProps) {
       style={{ ...themeVars(theme), ...v({ "--ms": `${event?.ms ?? 900}ms` }) }}>
       <p className="gr-sr">{bug.say}</p>
       <Bug {...s} />
-      {full && <TdShow key={full.id} e={full.payload} team={p.teams[full.payload.side]} pack={theme.net} colors={p.colors[full.payload.side]} ms={full.ms} />}
+      {full && <TdShow theme={theme} key={full.id} e={full.payload} team={p.teams[full.payload.side]} pack={theme.net} colors={p.colors[full.payload.side]} ms={full.ms} />}
     </section>
   );
 }

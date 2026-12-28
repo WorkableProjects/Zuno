@@ -12,6 +12,7 @@ import { buildScreen, STUDIO } from "./sets";
 import type { Package } from "./plan";
 import { borrow, lights } from "./studio";
 import { drawCrest } from "../../field3d/paint";
+import { roomOf } from "./room";
 import { drawBoth, drawWall, WALL, type Screen } from "./wall";
 import { curtain } from "../../field3d/curtain";
 import { loadModels } from "../../field3d/film";
@@ -74,13 +75,13 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     const paint = document.createElement("canvas"); paint.width = WALL.w; paint.height = WALL.h;
     const pen = paint.getContext("2d")!, film = new THREE.CanvasTexture(paint); film.colorSpace = THREE.SRGBColorSpace; film.anisotropy = 4;
     const lit3 = new THREE.MeshBasicMaterial({ map: film, toneMapped: false, side: THREE.DoubleSide }), glass = new THREE.MeshBasicMaterial({ map: film, toneMapped: false, transparent: true, opacity: STUDIO[pack].gloss, side: THREE.DoubleSide }), look = STUDIO[pack], sheets = buildScreen(look.build), studio = new THREE.Group();
-    const wall = new THREE.Group(), under = new THREE.Group(), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: look.floor, roughness: 0.28, metalness: 0.4, transparent: true, opacity: 0.8 })), back = new THREE.Mesh(new THREE.PlaneGeometry(60, 24), new THREE.MeshBasicMaterial({ color: look.room })), frame = new THREE.Mesh(new THREE.BoxGeometry(10.7, 5.17, 0.14), new THREE.MeshStandardMaterial({ color: "#111319", roughness: 0.5 }));
+    const wall = new THREE.Group(), under = new THREE.Group(), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: look.floor, roughness: 0.28, metalness: 0.4, transparent: true, opacity: 0.8 })), place = roomOf(pack), back = new THREE.Mesh(new THREE.PlaneGeometry(84, 11.2), place.sheet), frame = new THREE.Mesh(new THREE.BoxGeometry(10.7, 5.17, 0.14), new THREE.MeshStandardMaterial({ color: "#111319", roughness: 0.5 }));
     for (const g of sheets) { wall.add(new THREE.Mesh(g, lit3)); under.add(new THREE.Mesh(g, glass)); }
     frame.visible = look.build === "slab";
-    wall.position.set(-3.4, 2.78, 0); wall.rotation.y = Math.PI / 2; under.position.set(-3.4, -2.78, 0); under.rotation.y = Math.PI / 2; under.scale.y = -1; frame.position.set(-3.5, 2.78, 0); frame.rotation.y = Math.PI / 2; back.position.set(-7, 6, 0); back.rotation.y = Math.PI / 2; floor.rotation.x = -Math.PI / 2;
+    wall.position.set(-3.4, 2.78, 0); wall.rotation.y = Math.PI / 2; under.position.set(-3.4, -2.78, 0); under.rotation.y = Math.PI / 2; under.scale.y = -1; frame.position.set(-3.5, 2.78, 0); frame.rotation.y = Math.PI / 2; back.position.set(-7, 5.5, 0); back.rotation.y = Math.PI / 2; floor.rotation.x = -Math.PI / 2;
     const blobs = now.current.actors.map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; return m; });
     if (!bare && !turf) spill.intensity = 26;
-    studio.add(under, floor, back, frame, wall, ...blobs); scene.add(studio); if (!bare) scene.background = new THREE.Color(look.room);
+    studio.add(under, floor, back, place.things, frame, wall, ...blobs); scene.add(studio); if (!bare) scene.background = new THREE.Color(look.room);
     const field = turf ? fieldOf(turf) : null;
     if (field) { scene.add(field.group); scene.fog = new THREE.Fog("#0b1320", 14, 46); }
     const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
@@ -137,7 +138,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     let bad = 0;
     // One picture that goes wrong is one picture missing. Without this it would be the last one.
     r.setAnimationLoop((ms) => { try { picture(ms); bad = 0; } catch (e) { if (++bad === 1 && import.meta.env.DEV) console.error(e); if (bad > 40) { r.setAnimationLoop(null); now.current.onNone(); } } });
-    return () => { more?.dispose(); field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
+    return () => { more?.dispose(); field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); place.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
   }, []);
   return <div ref={host} className="hk-stars" data-ready={ready || undefined} aria-hidden="true" />;
 }

@@ -22,6 +22,7 @@ import { Cut, FACE, LOOK } from "./Hook";
 import { barOf, COIN_MS, STAKES_MS, STORY_S } from "./plan";
 import { held, StarStage, type Actor, type Film, type Take } from "./StarStage";
 import type { Screen } from "./wall";
+import { SeasonDress } from "../networks/Season";
 import "./scenes.css";
 
 const v = (o: Record<string, string | number>) => o as CSSProperties;
@@ -29,7 +30,7 @@ const useScreens = (s: Stage, tv: Station) => useMemo(() => s.teams.map((t): Scr
 const actorOf = (s: Stage, p: Player, x: 0 | 1): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim] });
 
 /** The room itself. The words over it wait until everybody in it is ready, and so does the time it has on air. */
-function Room({ s, tv, kind, ms, actors, takes, film, extra, flat, children }: { s: Stage; tv: Station; kind: string; ms: number; actors: Actor[]; takes: Take[]; film: Film; extra?: Parameters<typeof StarStage>[0]["extra"]; flat: ReactNode; children: ReactNode }) {
+function Room({ s, theme, tv, kind, ms, actors, takes, film, extra, flat, children }: { s: Stage; theme: Theme; tv: Station; kind: string; ms: number; actors: Actor[]; takes: Take[]; film: Film; extra?: Parameters<typeof StarStage>[0]["extra"]; flat: ReactNode; children: ReactNode }) {
   const [go, setGo] = useState(false), [none, setNone] = useState(false);
   const [ready, setReady] = useState(false), [clear, setClear] = useState(false);
   // The station's own transition is still over the picture for the first moment.
@@ -44,6 +45,7 @@ function Room({ s, tv, kind, ms, actors, takes, film, extra, flat, children }: {
       <StarStage actors={actors} takes={takes} beat={barOf(tv) / 4} pack={tv} film={film} extra={extra} go={go} onReady={() => setReady(true)} onNone={() => setNone(true)} />
       <i className="st-shade" />
       {go && children}
+      {go && <SeasonDress theme={theme} where="studio" />}
     </div>
   );
 }
@@ -56,7 +58,7 @@ function Numbers({ s, theme, kind, marks, rows, lines, flat }: { s: Stage; theme
     ...rows.map((_, i): Take => ({ at: ROWS_AT + i * ROW, men: [], from: [[0.7, 8.2, 0.26, 2.3, 0], [2.6, 8.6, -0.3, 2.2, 0], [1.4, 9.4, 0.1, 2.2, 0]][i % 3] as Take["from"], to: [[0.9, 7.7, 0.12, 2.3, 0], [2.1, 8, -0.12, 2.2, 0], [1.6, 8, 0, 2.15, 0]][i % 3] as Take["to"], fov: 32 })),
   ], []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Room s={s} tv={tv} kind={kind} ms={STAKES_MS} actors={[]} takes={takes} flat={flat} film={(c, t, beat) => filmStakes(c, tv, away, home, marks, rows, t, beat)}>
+    <Room s={s} theme={theme} tv={tv} kind={kind} ms={STAKES_MS} actors={[]} takes={takes} flat={flat} film={(c, t, beat) => filmStakes(c, tv, away, home, marks, rows, t, beat)}>
       <ul className="st-lines">{lines.map((l, n) => <li key={l + n} style={v({ "--i": n })}><span>{l}</span></li>)}</ul>
     </Room>
   );
@@ -83,7 +85,7 @@ export function StoriesRoom({ s, rows: all, theme, flat }: { s: Stage; rows: Seg
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const film: Film = (c, t, beat) => { const k = Math.min(rows.length - 1, Math.floor(t / STORY_S)), r = rows[k]; if (r) filmStory(c, tv, screens[r.player.side], r.player.num, r.title, t - k * STORY_S, beat); };
   return (
-    <Room s={s} tv={tv} kind="stories" ms={rows.length * STORY_S * 1000 + 300} actors={actors} takes={takes} film={film} flat={flat}>
+    <Room s={s} theme={theme} tv={tv} kind="stories" ms={rows.length * STORY_S * 1000 + 300} actors={actors} takes={takes} film={film} flat={flat}>
       <Turns count={rows.length} set={setN} />
       {rows[n] && <div key={n} className="st-man" style={panelVars(s.colors[rows[n].player.side])}>
         <em>{rows[n].title}</em>
@@ -121,7 +123,7 @@ export function CoinRoom({ s, d, theme }: { s: Stage; d: SegmentOf<"coin">; them
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const extra = useMemo(() => coinOf(t, s.teams[w === 0 ? 1 : 0]), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Room s={s} tv={tv} kind="coin" ms={COIN_MS} actors={actors} takes={takes} extra={extra} film={(c, at, beat) => filmToss(c, tv, away, home, w, at, LANDS_AT, beat)} flat={<Toss s={s} d={toss} />}>
+    <Room s={s} theme={theme} tv={tv} kind="coin" ms={COIN_MS} actors={actors} takes={takes} extra={extra} film={(c, at, beat) => filmToss(c, tv, away, home, w, at, LANDS_AT, beat)} flat={<Toss s={s} d={toss} />}>
       <h2 className="st-title">Coin toss</h2>
       {([1, 0] as const).map((x) => caps[x] && <div key={x} className={`st-cap ${x ? "is-l" : "is-r"}`} style={{ ...panelVars(s.colors[x]), ...v({ "--until": `${LANDS_AT - 0.3}s` }) }}><small>{s.teams[x].name}</small><b>{caps[x]!.num} {caps[x]!.last}</b></div>)}
       <div className="st-won" style={{ ...panelVars(s.colors[w]), ...v({ "--at": `${LANDS_AT + 0.35}s` }) }}><TeamLogo team={t} size={90} /><span><strong>{t.name} win the toss</strong><em>{toss.receives === w ? "They take the ball" : `They defer. ${s.teams[toss.receives].city} gets the ball first`}</em></span></div>

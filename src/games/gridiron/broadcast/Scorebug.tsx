@@ -102,7 +102,7 @@ function MainBug({ bug, teams, colors, theme, cond, event, reduced, info, flag, 
       style={{ ...themeVars(theme), "--ms": `${event?.ms ?? 900}ms` } as CSSProperties}
     >
       <p className="gr-sr">{bug.say}</p>
-      {event && full && <TdShow key={event.id} e={full} team={teams[full.side]} pack="zuno" colors={colors[full.side]} ms={event.ms} />}
+      {event && full && <TdShow theme={theme} key={event.id} e={full} team={teams[full.side]} pack="zuno" colors={colors[full.side]} ms={event.ms} />}
       {event && e && !full && e.size !== "inline" && <EventLayer key={event.id} take={event.id} e={e} teams={teams} colors={colors} theme={theme} bug={bug} final={[bug.teams[0].score, bug.teams[1].score]} />}
       <div className="bug-body" aria-hidden="true">
         {ROUND_TAB[theme.id] && <span className="bug-round">{ROUND_TAB[theme.id]}</span>}

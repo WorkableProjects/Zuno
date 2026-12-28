@@ -222,6 +222,8 @@ if (q.has("wardrobe")) {
   for (let seed = Number(q.get("seed") ?? 1); seed < 400 && !hit; seed++) {
     const take = (items: NewItem<OnAir>[], view: View, seen: Seen) => {
       const i = items.find((x) => x.payload.kind === kind && (!inline || !isSegment(x.payload)));
+      // ?stats : numbers for a replay whose play had none worth showing.
+      if (i && q.has("stats") && i.payload.kind === "replay") (i.payload as { stats: unknown }).stats = [["speed", "Top speed", "20.9", "mph", 0.72], ["throw", "Air distance", "46", "yds", 0.45], ["sep", "Separation", "2.1", "yds", 0.2]].map(([key, label, value, unit, rare]) => ({ key, label, value, unit, rare, at: 0.2 }));
       if (i && !hit && (kind !== "touchdown" || (i.payload as BugEvent).detail)) hit = { item: i, view, seen };
     };
     const out = watch(career, base, { seed: seed * 977, playoff: !!round, neutral: base.neutral }, "full", false, (b) => take(b.items, b.view, b.to), (_d, items, v, s) => take(items, v, s), theme);

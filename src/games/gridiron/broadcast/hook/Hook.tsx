@@ -22,6 +22,8 @@ import type { Station } from "../networks/stations";
 import type { Stage } from "../segments/parts";
 import { HOLIDAYS, showOf, type Theme } from "../themes";
 import { hookMs, barOf, beatAt, CUTS, hookLine, hookTakes, SHORT_FROM, type Package } from "./plan";
+import { SeasonDress } from "../networks/Season";
+import { Opening } from "./Openings";
 import type { Texture } from "./wall";
 import { held, StarStage, type Actor } from "./StarStage";
 import "./hook.css";
@@ -89,8 +91,6 @@ function Tube({ theme, words, slow = false }: { theme: Theme; words: [string, st
     </span></div>
   );
 }
-/** The start of the show: at full speed through it, until the package's name fills the picture. */
-const Rush = ({ theme, round, words }: { theme: Theme; round: string; words: [string, string] }) => <div className="hk-rush"><Tube theme={theme} words={words} /><div className="hk-ident"><Badge theme={theme} size={260} /><strong>{round}</strong></div></div>;
 
 export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: Theme }) {
   const net = showOf(theme), from = d.short ? SHORT_FROM : 0, bar = barOf(net), players = d.stars.map((id) => s.show.c.players[id]) as [Player, Player];
@@ -112,7 +112,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   const day = d.open.date.split(",")[0], round = theme.id === "regular" ? d.open.round : theme.name;
   const deep = net === "d3";
   let front: ReactNode = null;
-  if (beat === 0) front = deep ? <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="tunnel" /> : <Rush theme={theme} round={round} words={[s.teams[1].name, s.teams[0].name]} />;
+  if (beat === 0) front = deep ? <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="tunnel" /> : <Opening pack={net as Exclude<Package, "d3">} away={s.teams[1]} home={s.teams[0]} round={round} week={d.open.round} badge={<><Badge theme={theme} size={260} /></>} dress={<SeasonDress theme={theme} where="open" />} />;
   else if (t && p && line) front = (
     <div className="hk-star">
       <span className="hk-crest" aria-hidden="true"><TeamLogo team={t} size={300} /></span>
@@ -139,7 +139,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   return (
     <div className="hk" data-pack={net} data-season={theme.id} data-beat={beat} style={{ ...c, ...foe, ...v({ "--bar": `${bar}s` }) } as CSSProperties}>
       <Bevel />
-      {!(deep && (beat === 0 || beat === 4)) && (flat || beat === 0 || beat === 4) && <Back key={`b${beat}`} theme={theme} plain={beat === 0} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
+      {!(beat === 0 || (deep && beat === 4)) && (flat || beat === 4) && <Back key={`b${beat}`} theme={theme} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
       {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} pack={net} go={go} onReady={() => setGo(true)} onNone={() => { setFlat(true); setGo(true); }} />}
       {flat && (who !== null || beat === 3) && <div className="hk-flat">{(who !== null ? [who] : [1, 0]).map((x) => <img key={x} src={portraitUrl(players[x], s.teams[x].colors)} alt="" />)}</div>}
       <i className="hk-shade" />

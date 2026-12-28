@@ -1,4 +1,5 @@
 /** The scorebugs of the stations that carry the NFL, for NFL mode. The same facts as every other bug, laid out the way each of them does it. */
+import { SeasonDress } from "./Season";
 import { TdShow } from "./TdShow";
 import type { ReactNode } from "react";
 import { TeamLogo } from "../../screens/ui";
@@ -113,9 +114,9 @@ export function RealBug(s: Shown) {
   return (
     <>
       {event && e && tv === "d3" && e.size === "takeover" && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (
-        <div key={event.id} className="dp-hold" style={panelVars(colors[e.side])} aria-hidden="true"><Wall title={e.title} team={teams[e.side]} man={e.man} /></div>
+        <div key={event.id} className="dp-hold" style={panelVars(colors[e.side])} aria-hidden="true"><Wall title={e.title} team={teams[e.side]} man={e.man} /><SeasonDress theme={theme} where="td" /></div>
       ) : event && e && e.size === "takeover" && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (
-        <TdShow key={event.id} e={e} team={teams[e.side]} pack={tv === "d3" ? "cbs" : tv} colors={colors[e.side]} ms={event.ms} />
+        <TdShow theme={theme} key={event.id} e={e} team={teams[e.side]} pack={tv === "d3" ? "cbs" : tv} colors={colors[e.side]} ms={event.ms} />
       ) : event && e && e.size !== "inline" && (
         <div className={`tv-big is-${e.size} is-${e.kind}`} data-take={event.id % 3} key={event.id} style={panelVars(colors[e.side])} aria-hidden="true">
           <span className="tv-sweep">{Array.from({ length: 6 }, (_, i) => <i key={i} style={v({ "--i": i })} />)}</span>

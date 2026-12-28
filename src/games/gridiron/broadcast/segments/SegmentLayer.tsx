@@ -28,7 +28,10 @@ import { UnitCard, WalkOnCard } from "./Unit";
 import { CountryMap } from "./CountryMap";
 import { BoothView, DraftStand, FiveStand, RatingStand, StatStand, TimeoutView } from "./Stands";
 import { BestRoom, CoinRoom, HalfRoom, StakesRoom, StoriesRoom, ThrowsRoom } from "../hook/Scenes";
-import { NextGen, ReplayWipe } from "./Wipes";
+import { SeasonDress } from "../networks/Season";
+import { Gate } from "./Gates";
+import { GenStats } from "./Gen";
+import { NextGen } from "./Wipes";
 import { STATION_IDS } from "../networks/stations";
 import "./segments.css";
 import "../networks/boards.css";
@@ -143,8 +146,8 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           {!reduced && slowOf(d) && <span className="rp-slow" style={slowOf(d)!} aria-hidden="true"><b>Slow motion</b></span>}
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
-          {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
-          {!reduced && ON_TV.has(theme.tv ?? "") && <><ReplayWipe kind={d.rec.scoring && /touchdown/i.test(`${d.title ?? ""} ${d.label} ${d.how} ${d.rec.text}`) ? "touchdown" : d.stats.length > 0 ? "gen" : "club"} theme={theme} team={stage.teams[d.rec.poss]} colors={stage.colors[d.rec.poss]} />{d.stats.length > 0 && <span className="ng-corner" aria-hidden="true"><NextGen small /></span>}</>}
+          {d.stats.length > 0 && (reduced ? <TrackTiles stats={d.stats} pace={d.pace} /> : <GenStats stats={d.stats} pace={d.pace} pack={showOf(theme)} />)}
+          {!reduced && <><SeasonDress theme={theme} where="gate" />{d.stats.length > 0 && <SeasonDress theme={theme} where="gen" />}{[false, true].map((back) => <Gate key={String(back)} back={back} pack={showOf(theme)} word={d.rec.scoring && /touchdown/i.test(`${d.title ?? ""} ${d.label} ${d.how} ${d.rec.text}`) ? "Touchdown" : "Replay"} team={stage.teams[d.rec.poss]} colors={stage.colors[d.rec.poss]} />)}{ON_TV.has(theme.tv ?? "") && d.stats.length > 0 && <span className="ng-corner" aria-hidden="true"><NextGen small /></span>}</>}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} />{theme.tv ? <NetMark theme={theme} /> : <LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" />}</div>
         </div>
       )}
