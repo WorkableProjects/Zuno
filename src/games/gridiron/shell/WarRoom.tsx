@@ -1,4 +1,5 @@
 /** The room behind the draft and the first day of free agency: people round a table, what they think, and the phone. */
+import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { lazy, Suspense, useMemo, type CSSProperties } from "react";
 import { roomFilm } from "../gmFilms";
 import { inventLook, myLook } from "../gmCoachLook";
@@ -35,7 +36,7 @@ function Room({ mood, turn }: { mood: "wait" | "clock" | "call" | "market"; turn
     return { man: { look: { ...myLook(c), hat: "none" as const, headset: false, card: false, whistle: false } }, coach: seat(0, "first"), one: seat(1, "white"), two: seat(2, "gray") };
   }, [c.seed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (reducedMotion()) return null;
-  return <div className="gx-war-film" aria-hidden="true"><Suspense fallback={null}><Theatre key={key} film={film} team={t} cast={cast} num={1} name={t.name} title="" board={board} /></Suspense></div>;
+  return <div className="gx-war-film" aria-hidden="true"><SafeScreen what="The film" quiet onBack={() => undefined}><Suspense fallback={null}><Theatre key={key} film={film} team={t} cast={cast} num={1} name={t.name} title="" board={board} /></Suspense></SafeScreen></div>;
 }
 
 export function WarRoom({ chosen, call, onAnswer }: { chosen: Prospect | undefined; call: Call | null; onAnswer: (said: string) => void }) {

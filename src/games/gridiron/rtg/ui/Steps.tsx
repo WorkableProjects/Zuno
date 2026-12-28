@@ -1,4 +1,7 @@
 /** The pages that hold everything up until he has done something: after a game, signing day, the road to the draft, the end of a year. */
+import { SafeScreen } from "../../../../components/ui/SafeScreen";
+import type { StadiumTeam } from "../../field3d/look";
+import { clubLook } from "../life";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { gmUi } from "../../gmUiSfx";
 import { draftFilm, signingFilm } from "../../gmFilms";
@@ -50,12 +53,12 @@ export function After() {
 
 /** A film from the stage, the green room or the coach's office, with a way out. */
 function Show({ kind, onDone }: { kind: "draft" | "sign"; onDone: () => void }) {
-  const { l } = useRoad(), p = man(l), d = l.drafted, club = d ? l.clubs.find((c) => c.id === d.club)! : null, t = kind === "sign" ? myTeam(l) : club!, [line, setLine] = useState(""), still = reducedMotion();
+  const { l } = useRoad(), p = man(l), d = l.drafted, t: StadiumTeam = kind === "sign" ? myTeam(l) : clubLook(l, d!.club), [line, setLine] = useState(""), still = reducedMotion();
   const film = useMemo(() => (kind === "draft" ? draftFilm({ seed: l.seed, year: l.year, overall: d?.pick || 224, round: d?.round || 7 }) : signingFilm({ mood: l.chapter === "pro" ? "kid" : "star", seed: l.seed + l.year })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const cast = useMemo(() => ({ man: dressedUp(p), boss: BOSS, one: kinOf(p, 0), two: kinOf(p, 1), three: kinOf(p, 2), agent: kinOf(p, 2), coach: { look: headLook(l.world!, myTeam(l)) } }) as never, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (still) { onDone(); return; } const id = window.setTimeout(onDone, film.ms + 300); return () => window.clearTimeout(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (still) return null;
-  return <div className="rd-show"><Suspense fallback={null}><Theatre film={film} team={t as never} cast={cast} num={p.num} name={`${p.first} ${p.last}`} title={kind === "draft" ? (d?.pick ? `Pick ${d.pick}` : "Signed") : "Signed"} onLine={setLine} /></Suspense>{line && <p>{line}</p>}<Press data-pad-go="" onClick={onDone}>Skip</Press></div>;
+  return <SafeScreen what="The film" quiet onBack={onDone}><div className="rd-show"><Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={`${p.first} ${p.last}`} title={kind === "draft" ? (d?.pick ? `Pick ${d.pick}` : "Signed") : "Signed"} onLine={setLine} /></Suspense>{line && <p>{line}</p>}<Press data-pad-go="" onClick={onDone}>Skip</Press></div></SafeScreen>;
 }
 
 export function Signing() {

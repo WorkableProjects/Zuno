@@ -98,6 +98,19 @@ describe("God Mode in Road to Glory", () => {
   }, 60000);
 });
 
+describe("draft night", () => {
+  it("knows every club's logo and uniform, in either league, so that the film can paint them", async () => {
+    const { crestOf } = await import("../src/games/gridiron/gmCrests"), { kitOf } = await import("../src/games/gridiron/field3d/kit");
+    const l = born(9);
+    for (const nfl of [false, true]) for (const c of l.clubs) {
+      const t = L.clubLook({ clubs: l.clubs, nfl }, c.id);
+      expect(t.logo, c.name).toBeDefined();
+      expect(crestOf(t) !== null || t.logo.glyph.length > 0, c.name).toBe(true);
+      expect(kitOf(t, false).colors, c.name).toBeDefined();
+    }
+  });
+});
+
 describe("the all-star game", () => {
   it("is the best of his league, East against West, with him in it, and leaves the save alone", async () => {
     const { autoSim } = await import("../src/games/gridiron/gmCareer").then((m) => ({ autoSim: m.playOut }));

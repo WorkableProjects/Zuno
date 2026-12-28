@@ -10,6 +10,7 @@ import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "../gmRandom";
 import type { AttrKey, Career, Player, ScheduledGame, StatLine, Team } from "../gmTypes";
 import { validateRules } from "../gmRules";
+import type { StadiumTeam } from "../field3d/look";
 import { traitFor } from "../sim/abilities/defs";
 import { age, BUILDS, buy, costOf, fitOf, openGates, overallOf, type Opened, type Points } from "./growth";
 import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
@@ -255,6 +256,12 @@ export const callsOf = (l: Life): "coach" | "checks" | "sheet" =>
   l.trust < CHECKS ? "coach" : l.sheet || (l.trust >= SHEET.trust && togetherOf(l) >= SHEET.games) ? "sheet" : "checks";
 /** Somebody new to win over. */
 const newCoach = (l: Life) => { l.together = 0; l.sheet = false; l.trusts = []; };
+
+/** A club of the draft as a stage has to see it: with its logo and its uniform. The life itself keeps only its name and its colors. */
+export function clubLook(l: Pick<Life, "clubs" | "nfl">, id: number): StadiumTeam {
+  const c = l.clubs.find((x) => x.id === id) ?? l.clubs[0];
+  return { ...c, logo: { shape: "shield", glyph: c.name[0], ...(l.nfl ? { image: { data: `nfl/${c.abbr}.webp` } } : {}) }, ...(l.nfl ? { nfl: true } : {}) };
+}
 
 /** The all-star game: the best of the college league, East against West, with him behind the first center. A league of its own; the save is not touched. */
 export function starDay(l: Life): { c: Career; game: ScheduledGame } {
