@@ -57,3 +57,5 @@
 .gd[data-tv="d3"]:has(.qb) .nb-tv { opacity: 0; } @container (min-width: 761px) { .sg[data-tv="d3"] .qb { --w: min(29.400cqw, 51vh); top: 7vh; } }
 /* A phone held upright: closer to the middle, so the words can still be read. */
 @media (max-aspect-ratio: 1) { .dp-hold { left: -35cqw; width: 170cqw; height: 95.600cqw; container-type: inline-size; } .dp-club { display: none; } .dp-league { width: 20%; } .dp-shield { width: 21%; } .dp-hall em, .dp-tiny { display: none; } .nb-tv[data-tv="d3"] .tv-bar { --u: calc(min(96vw, 560px) / 767); } }
+/* News needs the room of the quarter beside it. */
+.d3-foot:has(.nb-news) .tv-per { opacity: 0; } .d3-foot:has(.nb-news) .tv-down { left: 23%; }

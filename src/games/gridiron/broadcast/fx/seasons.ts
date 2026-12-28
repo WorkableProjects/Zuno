@@ -1,7 +1,7 @@
 /**
  * What a holiday or a round of the playoffs brings to a station of NFL mode. Two halves: a scene behind everything (a moon and fog,
  * a string of lights, fireworks, brushed silver, spotlights on a trophy), and things that move through the picture the way that
- * station moves: round in rings, down on a slant, out of a fan, past at speed. Nine seasons on eight stations, no two alike.
+ * station moves: round in rings, down on a slant, out of a fan, past at speed. Nine seasons on every station, no two alike.
  */
 import type { Station } from "../networks/stations";
 import type { ThemeId } from "../themes";
@@ -31,7 +31,8 @@ const PLACE: Record<Station, Place> = {
   cbs: (i, n, t, k) => { const lane = i % 3, a = (i / n) * TAU * 3 + t * (lane % 2 ? -0.5 : 0.42), r = k.h * (0.36 + lane * 0.17) * easeOut(t / 0.7); return [k.w / 2 + Math.cos(a) * r * 1.35, k.h / 2 + Math.sin(a) * r, a, 1, clamp(t / 0.3)]; },
   fox: (i, _n, t, k) => { const u = loop(k.r[i] + t * (0.32 + 0.3 * k.r[i + 40])); return [k.w * (k.r[i + 80] * 1.4 + 0.1) - u * k.w * 0.4, u * k.h * 1.25 - k.h * 0.12, t * 5 * (k.r[i] - 0.5), 1.15, 1]; },
   nbc: (i, n, t, k) => { const u = loop(k.r[i] + t * 0.2), a = -Math.PI / 2 + ((i % 9) / 8 - 0.5) * 2.5; return [k.w / 2 + Math.cos(a) * u * k.w * 0.62, k.h * 1.05 + Math.sin(a) * u * k.h * 1.1, a + Math.PI / 2 + n * 0, 0.5 + u, Math.min(1, u * 5, (1 - u) * 4)]; },
-  d3: (i, n, t, k) => PLACE.tnf(i, n, t, k),
+  // Out of the deep along the two walls, small in the middle and large as they pass.
+  d3: (i, _n, t, k) => { const u = loop(k.r[i] + t * (0.16 + 0.14 * k.r[i + 40])), z = u * u, s = i % 2 ? 1 : -1; return [k.w / 2 + s * k.w * (0.07 + 0.6 * z), k.h * (0.5 + (k.r[i + 80] - 0.5) * (0.25 + 1.5 * z)), t * (k.r[i] - 0.5) * 2, 0.25 + 1.5 * z, Math.min(1, u * 5)]; },
   tnf: (i, _n, t, k) => { const u = loop(k.r[i] + t * (0.5 + 0.9 * k.r[i + 40])); return [u * k.w * 1.3 - k.w * 0.15, k.h * k.r[i + 80], 0.2, 0.7 + 0.5 * k.r[i + 40], 1]; },
   espn: (i, n, t, k) => { const row = i % 4, u = loop((i / n) * 1.0 + Math.floor(t * 10) / 10 * 0.12 * (row % 2 ? -1 : 1)); return [u * k.w * 1.1 - k.w * 0.05, k.h * [0.08, 0.2, 0.8, 0.92][row], 0, 0.8, Math.floor(t * 10 + i) % 9 ? 1 : 0.35]; },
   nfln: (i, n, t, k) => { const u = loop(i / n + t * 0.24), a = i * 2.4; return [k.w / 2 + Math.cos(a) * u * k.w * 0.66, k.h / 2 + Math.sin(a) * u * k.h * 0.75, a, 0.3 + u * 1.2, Math.min(1, u * 4)]; },
