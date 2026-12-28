@@ -34,7 +34,7 @@ describe("what a coach looks like", () => {
     expect(readLook(null, 5)).toEqual(inventLook(5));
   });
   it("can be changed everywhere, and every choice has a name", () => {
-    const keys = COACH_SHELVES.flatMap((s) => s.pieces.map((p) => p.key));
+    const keys = COACH_SHELVES.flatMap((s) => s.pieces.flatMap((p) => (p.tint ? [p.key, p.tint] : [p.key])));
     expect(new Set(keys).size).toBe(Object.keys(inventLook(1)).length);
     for (const p of COACH_SHELVES.flatMap((s) => s.pieces)) for (const o of p.options ?? []) expect(p.names?.[o], `${p.key} ${o}`).toBeTruthy();
     for (let i = 0; i < 40; i++) { const w = weightOfLook(inventLook("w", i)); expect(w).toBeGreaterThan(130); expect(w).toBeLessThan(330); }
