@@ -18,6 +18,7 @@ import type { LiveBit } from "../sim/play/live";
 import type { LiveCall, LiveSetup, LiveState } from "../sim/play/manual";
 import type { PlayPlan } from "../sim/plan/types";
 import type { Played } from "../sim/play/run";
+import { restOf, setMeter } from "../control/meter";
 
 /** Seconds a play can last on film, from lining up to the last man getting up. */
 const LONGEST = 75;
@@ -75,7 +76,7 @@ export function useLivePlay(asks: Asks) {
       return list;
     };
     const hands: LiveFilm = { me: first.state!.me, floats: signs(first.state!), rush: false, leaves: -1, over: false, plan: setup.side === 0 ? snap.plan : null, def: setup.side === 1 ? snap.def : null, changed: 0, art: false, lit: null, zoom: 1, close: ask.current.close, vision: false, back, ready: () => { const l = live.current; if (l && !l.going) { l.going = true; if (!l.held) got.go(); } } };
-    let state = first.state!, snapAt = -1, shown = "";
+    let state = first.state!, snapAt = -1, shown = "", drawn = "";
     const film = { ...filmOf(log, 1e6), live: hands };
     const tell = () => {
       const t = log.frames / hz, clock = Math.max(0, Math.ceil(setup.clock - t)), since = snapAt < 0 ? 0 : Math.max(0, t - snapAt), key = `${clock}:${Math.floor(since)}`;
@@ -109,7 +110,10 @@ export function useLivePlay(asks: Asks) {
         else ask.current.call(c);
       }
       const { key, say } = tell();
-      if (b.state || key !== shown) { shown = key; say(); }
+      // The meter fills on its own. The whole screen is only told when something else has changed.
+      if (b.state) setMeter(b.state);
+      const rest = b.state ? restOf(state) : drawn;
+      if (rest !== drawn || key !== shown) { drawn = rest; shown = key; say(); }
     };
     take(first);
     line.current = got;

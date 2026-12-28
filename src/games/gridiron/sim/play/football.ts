@@ -22,6 +22,8 @@ import type { KickPlans } from "../plan/kicks";
 import { bestLane, escape, pocketStep, pumpBite, pumpChance, slideNow, type Lane, type Man, type QbOrders } from "../brain/pocket";
 import { lunge, pickRun, pickRush, shouldSwat, type Skills } from "./moves";
 
+/** How fast the ball leaves his hand at full power, m/s, by throw power from 0 (40) to 1 (99). Past 99 every point adds to it, and nothing ends it: how far he can throw is his arm and nothing else. */
+export const armSpeed = (thp: number): number => 19 + 10.5 * thp;
 export type RatingKey = "spd" | "str" | "agi" | "awr" | "cat" | "rte" | "thp" | "tas" | "tam" | "tad" | "rbk" | "pbk" | "prs" | "tak" | "mcv" | "zcv" | "bcv" | "kpw" | "kac";
 export interface SimPlayer {
   id: number;
@@ -636,6 +638,10 @@ export class Football extends Stage {
     }
     this.latches.push({ by, on, grips, work: 0, luck, run, since: this.t });
   }
+  /** How quickly protection breaks down, against the usual. */
+  protected pocketHelp(): number { return 1; }
+  /** Seconds after the snap before anybody gets clean through this blocker. */
+  protected leastPocket(_by: number): number { return 0; }
   protected blasted = new Set<number>();
   protected unlatch(l: Latch, rest: number) {
     for (const g of l.grips) this.w.release(g);
@@ -666,9 +672,9 @@ export class Football extends Stage {
       const hold = (l.run ? 0.65 * this.q(l.by, "rbk") : 0.65 * this.q(l.by, "pbk")) + 0.35 * this.q(l.by, "str");
       const mass = clamp((this.pl[l.on].weightLb - this.pl[l.by].weightLb) / 300, -0.4, 0.4);
       // Even men take about three seconds to work free.
-      const rate = (l.run ? 0.36 : this.inp.plan.trick ? 0.9 : 1.12) * clamp(1 + 1.5 * (skill - hold) + 0.8 * mass, 0.15, 3) * (this.fx(l.on, "handSpeed") / this.fx(l.by, "anchor")) / (n * l.luck);
+      const rate = (l.run ? 0.36 : this.inp.plan.trick ? 0.9 : 1.12) * clamp(1 + 1.5 * (skill - hold) + 0.8 * mass, 0.15, 3) * (this.fx(l.on, "handSpeed") / this.fx(l.by, "anchor")) / (n * l.luck) * (l.run ? 1 : this.pocketHelp());
       l.work += rate * DT;
-      if (l.work < 1) continue;
+      if (l.work < 1 || (!l.run && this.since < this.leastPocket(l.by))) continue;
       this.log("shed", l.on, l.by);
       this.freeSince[l.on] = this.t;
       this.unlatch(l, 0.55 + 0.35 * this.rand());
@@ -739,7 +745,10 @@ export class Football extends Stage {
     // The passer, after the ball is gone. A man already on him when it left has done nothing wrong.
     if (this.facts.thrown && o === this.facts.passer && c !== o) {
       const late = this.t - this.thrownAt;
-      if (late > 0.25) this.foul("Roughing the passer", d, closing * clamp(late / 0.7, 0, 1.5) * (this.pl[d].weightLb / 250), o);
+      // It takes somebody who was on his way to him as it left, could have pulled up, and did not. A man who arrives from across
+      // the field, or is shoved into him by a blocker, has not roughed anybody.
+      const near = this.rushers.get(d) ?? 99;
+      if (late > 0.3 && near < 4.2 && near > 0.9 && !this.heldBy(d).length && closing > 3.4) this.foul("Roughing the passer", d, closing * clamp(late / 0.7, 0, 1.5) * (this.pl[d].weightLb / 250), o);
       return;
     }
     const job = this.jobs[o];
@@ -1834,7 +1843,7 @@ export class Football extends Stage {
         const best = this.quarterbackChoice(i, me, hot);
         if (best) {
           const o = this.openness(me.com, best.id);
-          const inReach = xz(me.com, o.at) < (26 + 26 * this.q(i, "thp")) * YARD * (this.outside ? 0.88 : 1.05);
+          const inReach = xz(me.com, o.at) < (26 + 30 * this.q(i, "thp")) * YARD * Math.max(1, this.fx(i, "armSpeed") ** 2) * (this.outside ? 0.88 : 1.05);
           const late = clamp((this.since - this.inp.plan.timing) / 2.2, 0, 1);
           // With a man in his face he lets go of a tighter one, but he does not throw it to nobody.
           const minimum = best.screen ? 0.15 : mix(best.trick ? 1.5 : 2.5, 0.55, late) - 0.3 * awr - (hot ? 0.2 : 0) + (this.outside ? 0.35 : 0);
@@ -2018,6 +2027,7 @@ export class Football extends Stage {
     // What counts is whether he is still behind the line, not where the ball has got to.
     this.forward = this.players[i].com[0] <= this.losX + 0.35 && this.w.vel(this.ball.body)[0] > -0.4;
     this.thrownAt = this.t;
+    for (let d = 11; d < 22; d++) this.rushers.set(d, xz(this.players[d].com, this.players[i].com));
     this.facts.thrown = true;
     this.facts.passer = i;
     this.facts.timeToThrow = this.since;
@@ -2045,9 +2055,9 @@ export class Football extends Stage {
     const moving = len(flat(me.comVel));
     // Without his feet under him the ball does not come out as hard.
     const armFx = 1 - 0.05 * clamp(moving - 2.5, 0, 3);
-    const arm = (19.5 + 7.5 * this.q(i, "thp")) * this.fx(i, "armSpeed") * armFx * (1 - 0.08 * this.inp.weather.wet) * kind.power;
+    const arm = armSpeed(this.q(i, "thp")) * this.fx(i, "armSpeed") * armFx * (1 - 0.08 * this.inp.weather.wet) * kind.power;
     // Take something off the short ones; he has to catch it.
-    const speed = this.touch(Math.min(arm, yds < 6 ? 15.5 : yds < 13 ? 19.5 : yds < 20 ? 23 : 30), arm, yds * YARD);
+    const speed = this.touch(Math.min(arm, yds < 6 ? 15.5 : yds < 13 ? 19.5 : yds < 20 ? 23 : Infinity), arm, yds * YARD);
     const put = this.putAt(), hang = this.hang(yds * YARD);
     const aim = (t: number): V3 => {
       const a = this.ahead(who, t);
@@ -2427,7 +2437,7 @@ export class Football extends Stage {
     const act = this.start(i, { move, side, on: b, ok, go, note: this.note(move, i, b, ok) }, 0.42);
     this.spent[i] = this.t + 1.35 - 0.3 * this.q(i, "prs");
     // Half beaten when it lands; when it does not, the blocker has him squared up again.
-    l.work = ok ? l.work + 0.42 + 0.2 * this.q(i, "prs") : Math.max(0, l.work - 0.14);
+    l.work = ok ? l.work + (0.42 + 0.2 * this.q(i, "prs")) * (l.run ? 1 : this.pocketHelp()) : Math.max(0, l.work - 0.14);
     return this.performRush(me, act, go);
   }
   protected performRush(me: PlayerBody, a: Act, go: V3): Intent {
@@ -2755,6 +2765,11 @@ export class Football extends Stage {
     const fooled = this.t < this.bite[i] && this.knows(i, "fake");
     const downfield = c >= 0 && (this.players[c].com[0] > this.losX - 0.3 || this.facts.scramble || (this.facts.caught && c === this.facts.caught.who));
     const keys = this.inp.def.keys;
+    // The passer has pulled it down and is coming: whoever is nearest underneath goes and gets him, and the others stop giving ground.
+    if (this.tucked && c === qb && !this.facts.thrown && !this.escaping && !downfield && plan.job.do !== "rush" && this.t > this.tucked.at + this.delay[i] * 0.8) {
+      if (this.comesUp(i, c)) return this.hunt(i, me, c);
+      if (plan.job.do === "zone" && !plan.job.deep) { const him = this.players[c].com; return this.toward(me, [Math.min(me.com[0], this.losX + 8), 0, mix(me.com[2], him[2], 0.35)], 4, { face: atan2(him[0] - me.com[0], him[2] - me.com[2]), arms: "ready", crouch: 0.2 }, 0.3); }
+    }
     const runSeen = (this.knows(i, "run", keys === "run" ? -0.1 : keys === "pass" ? 0.12 : 0) && c >= 0) || downfield;
     if (runSeen && c >= 0) {
       const throwBack = this.inp.plan.passer !== null && c === this.inp.plan.passer && !this.facts.thrown && this.players[c].com[0] < this.losX && !this.escaping;
@@ -2792,6 +2807,20 @@ export class Football extends Stage {
   }
 
   protected batted = new Set<number>();
+  /** Since when the passer has been running with it behind the line, and whether he is coming straight up or to the side. */
+  protected tucked: { at: number; up: boolean } | null = null;
+  /** The ones who leave what they are doing for him: a spy always, then the nearest who have nobody deep to look after. */
+  protected comesUp(i: number, c: number): boolean {
+    const free = (d: number) => { const p = this.players[d], j = this.inp.def.players[d - 11].job; return !p.down && (j.do === "spy" || (j.do === "zone" && !j.deep) || (j.do === "man" && this.jobs[j.on].do !== "route")); };
+    if (!free(i)) return false;
+    const him = this.players[c].com, mine = xz(this.players[i].com, him);
+    if (this.inp.def.players[i - 11].job.do === "spy") return true;
+    let ahead = 0;
+    for (let d = 11; d < 22; d++) if (d !== i && free(d) && xz(this.players[d].com, him) < mine) ahead++;
+    return mine < 17 && ahead < (this.tucked!.up ? 3 : 1);
+  }
+  /** How far every defender was from the passer when the ball left. */
+  protected rushers = new Map<number, number>();
   protected hop = new Map<number, number>();
   protected rush(i: number, me: PlayerBody, lane: Pt, contain: boolean, qb: number): Intent {
     const q = this.players[this.carrier >= 0 ? this.carrier : qb];

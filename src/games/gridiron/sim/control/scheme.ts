@@ -15,11 +15,11 @@ export const SHEETS: Sheet[] = [
   ] },
   { id: "passing", name: "Passing", rows: [
     r("Free form (placement)", "l2"), { keys: ["l1"], text: "Tight end, tap", more: ["High pass, hold and press another receiver"] }, { keys: ["cross"], text: "Any receiver: let go in the gold", more: ["First gold: lob", "Second: touch pass", "Third: bullet"] }, n("double", "Pump fake", "square", "triangle", "cross", "circle", "r1"), r("Scramble", "ls", "r2"),
-    r("Running back", "r1"), r("Inside left receiver", "triangle"), r("Far left receiver", "square"), r("Far right receiver", "circle"), r("Inside right receiver", "cross"), n("flick", "Playmaker", "l2", "rs"), r("Throw ball away", "r3"),
+    r("Running back", "r1"), r("Inside left receiver", "triangle"), r("Far left receiver", "square"), r("Far right receiver", "circle"), r("Inside right receiver", "cross"), n("flick", "Playmaker", "rs"), r("Throw ball away", "r3"),
   ] },
   { id: "preoff", name: "Preplay offense", rows: [
     r("Pass protection", "l2"), r("Custom adjustments", "l1"), r("Call timeout", "touch"), r("Camera zoom in", "up"), r("Coach vision", "left"), r("Camera zoom out", "down"), r("Preplay subs", "right"), n("hold", "Motion player", "ls-lr"), n("double", "Player lock", "l3"),
-    r("Show play art", "r2"), r("Fake snap", "r1"), r("Hot route", "triangle"), r("Audible", "square"), r("Switch player", "circle"), r("Snap ball", "cross"), r("Pre-play menu", "r3"), r("Quiet crowd", "rs-down"),
+    r("Show play art", "r2"), r("Fake hut", "r1"), r("Hot route", "triangle"), r("Audible", "square"), r("Switch player", "circle"), r("Snap ball", "cross"), r("Pre-play menu", "r3"), r("Quiet crowd", "rs-down"),
   ] },
   { id: "predef", name: "Preplay defense", rows: [
     r("Global coverage", "l2"), r("Custom adjustments", "l1"), r("Camera zoom in", "up"), r("Coach vision", "left"), r("Preplay subs", "right"), r("Camera zoom out", "down"), n("double", "Player lock", "l3"), r("Call timeout", "touch"),

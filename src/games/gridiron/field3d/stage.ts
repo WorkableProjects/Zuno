@@ -44,6 +44,8 @@ export function ratioFor(w: number, h: number, screen: number, step: (typeof STE
 export const SHARES = [1, 0.84, 0.7, 0.58];
 
 /** Decides when to step down or back up from measured frame times. No drawing in here, so it can be tested. */
+/** Milliseconds a picture may take before something has to give. */
+const SMOOTH = 18.8;
 export class Pace {
   step: number;
   private mean = 16;
@@ -53,7 +55,7 @@ export class Pace {
   private floor = 0;
   /** The first pictures: how many, and what they took. They settle where to begin, before anybody has seen it. */
   private first = { n: 0, ms: 0 };
-  constructor(start = 0, readonly last = STEPS.length - 1, /** Look at the first second and jump, instead of finding out a step at a time. */ private readonly quick = false) {
+  constructor(start = 0, readonly last = STEPS.length - 1, /** Look at the first second and jump, instead of finding out a step at a time. */ private readonly quick = false, /** Slower than this on average is too slow: about 53 pictures a second when smooth is what counts. */ private readonly slow = 24) {
     this.step = start;
   }
   /** One frame took `ms`. Returns true when the step changed. */
@@ -72,7 +74,7 @@ export class Pace {
       return true;
     }
     this.mean += (ms - this.mean) * 0.08;
-    this.bad = this.mean > 24 ? this.bad + ms : 0;
+    this.bad = this.mean > this.slow ? this.bad + ms : 0;
     this.good = this.mean < 17.4 ? this.good + ms : 0;
     if (this.bad > 900 && this.step < this.last) {
       this.step++;
@@ -139,10 +141,12 @@ export class FieldStage {
     this.auto = (o.quality ?? "auto") === "auto";
     const small = Math.min(innerWidth, innerHeight) < 500;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    // Asking whether every program is all right makes the browser stop and wait for the graphics chip, in the middle of a play.
+    this.renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
     this.gpu = gpuNow(this.renderer.getContext());
     const from = START[this.gpu];
-    this.pace = new Pace(this.auto ? Math.max(small ? 1 : 0, from.step) : FIXED[o.quality as Quality], STEPS.length - 1, this.auto);
-    this.share = new Pace(from.share, SHARES.length - 1);
+    this.pace = new Pace(this.auto ? Math.max(small ? 1 : 0, from.step) : FIXED[o.quality as Quality], STEPS.length - 1, this.auto, SMOOTH);
+    this.share = new Pace(from.share, SHARES.length - 1, false, SMOOTH);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -232,8 +236,8 @@ export class FieldStage {
   }
   setQuality(q: Quality | "auto") {
     this.auto = q === "auto";
-    this.pace = new Pace(q === "auto" ? this.pace.step : FIXED[q]);
-    this.share = new Pace(START[this.gpu].share, SHARES.length - 1);
+    this.pace = new Pace(q === "auto" ? this.pace.step : FIXED[q], STEPS.length - 1, false, SMOOTH);
+    this.share = new Pace(START[this.gpu].share, SHARES.length - 1, false, SMOOTH);
     this.applyStep();
   }
   get conditions(): Weather {

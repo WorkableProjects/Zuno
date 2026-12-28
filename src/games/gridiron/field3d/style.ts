@@ -39,6 +39,10 @@ interface Moment { t: number; kind: string; at: number; value: number; other: nu
 
 /** Longer than any play. */
 const NEVER = 1e6;
+/** Where the hand and the ball are when a man has it tucked away, from the middle of his chest. */
+const TUCK_HAND: V3 = [-0.13, -0.15, 0.24], TUCK_BALL: V3 = [-0.19, -0.115, 0.2];
+/** Moments in which the ball leaves the arm it is carried in, or reaches for something. */
+const LETS_GO = new Set<string>(["throw", "pumpfake", "handoff", "pitch", "lateral", "fake", "fumble", "stretch", "reach", "effort", "pylon", "vault", "sidearm", "jumpthrow", "divethrow", "snap", "catch", "interception"]);
 export class Styles {
   private readonly habits: Habit[];
   private readonly lives: Moment[][];
@@ -175,6 +179,14 @@ export class Styles {
   drift(t: number): V3 | null {
     for (const { t: at, off } of this.leaves) if (t >= at && t < at + 0.4) return scale(off, 1 - smooth((t - at) / 0.4));
     return null;
+  }
+  /** When the one who holds it now got it. */
+  private since(t: number): number {
+    const { holder, hz, frames } = this.log;
+    let f = Math.min(frames - 1, Math.max(0, Math.floor(t * hz)));
+    const who = holder[f], from = Math.max(0, f - Math.ceil(0.3 * hz));
+    while (f > from && holder[f - 1] === who) f--;
+    return f === from ? t - 9 : f / hz;
   }
   private ballAt(t: number): { at: V3; turn: Quat } {
     const { log, size } = this;
@@ -548,6 +560,19 @@ export class Styles {
         const own = this.ballAt(t);
         was = own;
         ball = { at, turn: own.turn };
+      }
+    }
+
+    // Carrying it: high and tight against his ribs, in the crook of the arm, and it stays there. The arm that holds a ball does not swing.
+    if (before && stands > 0.02) {
+      const off = mine.reduce((w, e) => (LETS_GO.has(e.kind) ? Math.max(w, bump(t - e.t, -0.42, -0.2, 0.16, 0.4)) : w), 0);
+      const w = stands * (1 - hold) * (1 - (swing ? Math.min(1, swing.w * 1.4) : 0)) * (1 - grab) * (1 - off) * smooth((t - this.since(t)) / 0.22);
+      if (w > 0.01) {
+        const raw = this.ballAt(t), chest = rot[P.chest], turned = qMul(qInv(before.turn), raw.turn), now = ball?.at ?? add(pos[P.foreR], qRot(qMul(rot[P.foreR], qInv(before.turn)), sub(raw.at, before.at)));
+        reach(-1, TUCK_HAND, [-0.7, -0.5, -0.6], w);
+        if (!ball) was = raw;
+        const at = add(pos[P.chest], qRot(chest, scale(TUCK_BALL, k))), turn = qMul(rot[P.foreR], turned);
+        ball = { at: lerp3(now, at, w), turn: ball ? qSlerp(ball.turn, turn, w) : turn };
       }
     }
 

@@ -8,6 +8,8 @@ import { HOT, hotRoute } from "../sim/control/menus";
 import type { LiveSetup } from "../sim/play/manual";
 import type { PlayPlan } from "../sim/plan/types";
 import { padWords } from "../sim/control/pad";
+import { useSyncExternalStore } from "react";
+import { hearMeter, meterNow } from "./meter";
 import { usePadKind } from "./playPad";
 import { Glyph, RowText } from "./Glyph";
 
@@ -21,7 +23,8 @@ function RouteMark({ route }: { route: string }) {
 }
 
 /** How hard he will throw it. A tap is a lob; it fills while the button is down, through a touch pass to a bullet with a gold band. */
-function PassMeter({ power, gold, timing }: Pick<LiveState, "power" | "gold" | "timing">) {
+function PassMeter({ timing }: Pick<LiveState, "timing">) {
+  const { power, gold } = useSyncExternalStore(hearMeter, meterNow, meterNow);
   if (power <= 0 && !timing) return null;
   const on = power <= 0 ? -1 : power < TAP ? 0 : power < FIRM ? 1 : 2;
   return (
@@ -39,7 +42,7 @@ function PassMeter({ power, gold, timing }: Pick<LiveState, "power" | "gold" | "
 }
 /** The few that matter most in each situation, by their words. The full sheets are one press away. */
 const SHORT: Record<string, string[]> = {
-  ballcarrier: ["Sprint", "Juke", "Spin", "Stiff arm", "Hurdle", "Truck", "Slide (QB), tap"], passing: ["Tight end, tap", "Free form (placement)", "Scramble", "Throw ball away"], preoff: ["Snap ball", "Hot route", "Audible", "Pass protection", "Switch player", "Show play art"],
+  ballcarrier: ["Sprint", "Juke", "Spin", "Stiff arm", "Hurdle", "Truck", "Slide (QB), tap"], passing: ["Tight end, tap", "Free form (placement)", "Playmaker", "Scramble", "Throw ball away"], preoff: ["Snap ball", "Fake hut", "Hot route", "Audible", "Pass protection", "Switch player", "Show play art"],
   predef: ["Switch player", "Coverage audible", "Audible", "Defensive hot route", "Global coverage", "Show play art"], air: ["Offense: aggressive catch", "Offense: possession catch", "Offense: run after catch", "Switch player"], engaged: ["Bull rush", "Rip", "Swim", "Spin", "Disengage"],
   pursuit: ["Hit stick", "Dive tackle", "Breakdown tackle", "Strip ball", "Sprint", "Switch player"], coverage: ["Defensive assist", "Strafe", "Press, chuck receiver", "Switch player"], blocking: ["Aggressive impact block", "Aggressive cut block", "Switch player"], receiver: ["Just-go release", "Foot fire release", "Hop step release", "Route running, move player"],
 };
@@ -69,7 +72,7 @@ export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets
       )}
       {state.set && state.hint && !state.menu && <p className="ph-hint">{padWords(state.hint, kind)}</p>}
       {state.note && !state.menu && <p className="ph-note" role="status" key={state.note}>{state.note}</p>}
-      {!defense && <PassMeter power={state.power} gold={state.gold} timing={state.timing} />}
+      {!defense && <PassMeter timing={state.timing} />}
     </div>
   );
 }

@@ -21,6 +21,9 @@ import { Kick } from "./kick";
 import { runMoves } from "./moves";
 import type { JoltModule } from "../physics/world";
 
+/** How far off a controlled throw goes, for each metre a second it flies, by accuracy from 0 (40) to 1 (99 and more). */
+export const aimMiss = (acc: number): number => 0.0022 + 0.034 * Math.pow(1 - acc, 1.4);
+
 export interface LiveSetup {
   /** 0 plays offense (or kicks), 1 plays defense (or returns). */
   side: 0 | 1;
@@ -360,7 +363,7 @@ function byHand<T extends Player>(Base: T) {
     }
     /** A hard count. Poor readers lean, and a defense that is hiding something may give it away. */
     protected fakeSnap() {
-      this.state.note = "Hard count";
+      this.state.note = "Hut!";
       this.log("fake", this.inp.plan.passer ?? 0);
       this.inp.plan.count = "hard";
       for (let d = 11; d < 22; d++) {
@@ -589,7 +592,7 @@ function byHand<T extends Player>(Base: T) {
         if (e.k === "down" && e.b === "l1") { this.lofted = false; continue; }
         const te = e.k === "up" && e.b === "l1" && !this.lofted;
         if (e.k === "up" && this.pressed?.b === e.b && this.pressed.up < 0) this.pressed.up = Math.max(this.pressed.at + e.held, this.cockAt);
-        if (e.k === "flick" && aiming) this.direct(i, me, e.x, e.y);
+        if (e.k === "flick") this.direct(i, me, e.x, e.y);
         if (e.k !== "down" && !te) continue;
         if (e.k !== "down" && e.k !== "up") continue;
         if (e.b === "r3") { this.cockAt = -1; this.aimAt = null; this.throwaway(i, me); return { vel: [0, 0], arms: "follow" }; }
@@ -628,14 +631,20 @@ function byHand<T extends Player>(Base: T) {
         const back = !this.drove && me.com[0] > this.losX - depth * YARD + 0.4;
         return this.twoHands(me, { vel: [back ? -4.4 : 0, (this.t * 2.3) % 1 < 0.5 ? 0.4 : -0.4], face: atan2(1, 0), arms: "ready", crouch: 0.08 });
       }
+      const going = this.u.held("r2") && (s.y > 0.35 || !!this.outside) && this.losX - me.com[0] < 7.5 * YARD && this.since > 0.6;
+      if (!going) this.tucked = null; else if (!this.tucked) this.tucked = { at: this.t, up: s.y > 0.35 }; else this.tucked.up ||= s.y > 0.35;
       const run = this.u.held("r2"), it = this.steer(me, { arms: run ? "carry" : "ready" }, run ? 1 : 0.72);
       return run ? it : this.twoHands(me, { ...it, face: atan2(1, 0) });
     }
     protected lofted = true;
+    /** A man with a controller needs a moment longer to see it than the computer does: his line gives it to him. */
+    protected pocketHelp(): number { return this.steered(this.inp.plan.passer ?? 0) ? 0.6 : 1; }
+    protected leastPocket(by: number): number { return this.steered(this.inp.plan.passer ?? 0) ? 1.9 + 0.7 * this.q(by, "pbk") : 0; }
     protected raised = false;
     /** The nearest receiver is waved to where the stick points. */
     protected direct(i: number, me: PlayerBody, x: number, y: number) {
-      const list = this.state.targets.filter((r) => !this.players[r].down);
+      // In front of him first: that is who he is looking at.
+      const up = this.state.targets.filter((r) => !this.players[r].down), ahead = up.filter((r) => this.players[r].com[0] > me.com[0] + 0.5), list = ahead.length ? ahead : up;
       if (!list.length) return;
       const who = list.reduce((a, b) => (xz(this.players[b].com, me.com) < xz(this.players[a].com, me.com) ? b : a));
       const p = this.players[who].com, at = { x: YDS(p[2]) - this.inp.ballY, y: YDS(p[0] - this.losX) };
@@ -677,12 +686,14 @@ function byHand<T extends Player>(Base: T) {
       const soft = Math.min(arm, usual * 0.92), hard = Math.min(arm * 1.05, 18.5 + metres * 0.48);
       return mix(soft, Math.max(soft, hard), this.verdict.power);
     }
-    /** He always aims as well as he can. What is left is his arm, the rush in his face, and a little less than nothing on a perfect bullet. */
-    protected timed(_metres: number) {
+    /** He always aims as well as he can. How well that is depends on his accuracy over that distance, the rush in his face, and a perfect bullet helps. */
+    protected timed(metres: number) {
       const j = this.verdict;
       if (!j) return null;
-      const heat = clamp((3 - this.heat(this.players[this.facts.passer]).gap) / 2, 0, 1);
-      return { luck: (j.said === "Perfect bullet" ? 0.12 : 0.3) * (1 + 0.8 * heat), off: 0 };
+      const who = this.facts.passer, heat = clamp((3 - this.heat(this.players[who]).gap) / 2, 0, 1), acc = this.q(who, metres < 9.2 ? "tas" : metres < 18.3 ? "tam" : "tad");
+      // Metres a second to the side: next to nothing at 99, and a little more with every step down from there.
+      const miss = aimMiss(acc) * (j.said === "Perfect bullet" ? 0.55 : 1) * (1 + 0.8 * heat);
+      return { luck: miss / (0.008 + 0.02 * (1 - acc)), off: 0 };
     }
     /** He feels the wind and throws into it: a good one almost all of it. */
     protected feelsWind(): V3 { return this.verdict ? scale(this.ball.wind, 0.7 + 0.3 * this.q(this.facts.passer, "awr")) : [0, 0, 0]; }
