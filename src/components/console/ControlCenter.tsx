@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { UserRoundCheck, House, LayoutGrid, MessageCircle, Music2, Radio, Settings, Trophy, UsersRound, Volume1, Volume2, VolumeX, Volume, type LucideIcon } from "lucide-react";
+import { ChartNoAxesColumn, UserRoundCheck, House, LayoutGrid, MessageCircle, Music2, Radio, Settings, Trophy, UsersRound, Volume1, Volume2, VolumeX, Volume, type LucideIcon } from "lucide-react";
 import { getEngine } from "../../games/registry";
 import { getVolume, isMuted, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
 import { usingKeys } from "../../lib/audioManager";
@@ -22,6 +22,7 @@ import { ChatFeedItem, ChatPanel } from "./Chat";
 import { Clock } from "./ConsoleShell";
 import { Meter, TrophyCounts, useProgress } from "./HomeScreen";
 import { TrophyArt } from "./TrophyArt";
+import { TrophyPanel } from "./TrophyPanel";
 import { defsOf, useMarked } from "../../lib/following";
 import { Leaving, usePullDown } from "./motion";
 import { guestAvatar, localName } from "./people";
@@ -230,9 +231,10 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
     { id: "board", label: "Soundboard", Icon: Music2, panel: "board" },
     { id: "volume", label: sound.silent ? "Sound is off" : `Volume ${sound.percent}%`, Icon: sound.Icon, panel: "volume" },
     ...(profile && socialAvailable() ? [{ id: "friends", label: "Friends", Icon: UserRoundCheck, panel: "friends" as const, mark: news }] : []),
+    { id: "trophies", label: "Trophies", Icon: Trophy, panel: "trophies" },
     ...(online ? [{ id: "chat", label: online && profile ? "Room chat" : "Chat", Icon: MessageCircle, panel: "chat" as const, mark: unread }] : []),
     ...(inMenus ? [
-      { id: "stats", label: "Your stats", Icon: Trophy, run: leave(onStats) },
+      { id: "stats", label: "Your stats", Icon: ChartNoAxesColumn, run: leave(onStats) },
       { id: "settings", label: "Settings", Icon: Settings, run: leave(onSettings) },
       { id: "me", label: name, face: <Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={34} />, run: leave(onProfile) },
       { id: "switch", label: "Switch player", Icon: UsersRound, run: leave(onSwitchUser) },
@@ -254,6 +256,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
             {panel === "board" && <><h2>Soundboard</h2><SoundBoard /><p className="cc-hint">{sound.silent ? "Sound is off, so you will not hear the board." : !sound.sfx ? "Sound effects are off, so you will not hear the board." : online ? "Plays for everyone in this room." : "Plays on this device."}</p></>}
             {panel === "volume" && <VolumePanel sound={sound} />}
             {panel === "chat" && <><h2>Chat</h2>{chat}</>}
+            {panel === "trophies" && <TrophyPanel gameType={engine?.gameType ?? null} onStats={inMenus ? leave(onStats) : undefined} />}
             {panel === "friends" && <FriendsPanel onJoin={(r) => leave(() => onJoin(r))()} onHost={(g) => leave(() => onHost(g))()} onPage={inMenus ? leave(onFriends) : undefined} />}
           </Leaving>
         ) : (
@@ -280,9 +283,9 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
               <strong>Soundboard</strong>
             </button>
             {own.total > 0 && (inMenus ? (
-              <button type="button" className="cc-card" data-note="6" onClick={leave(onStats)}><TrophyCounts own={own} size={40} /><small>Level {own.level}</small><strong>Your stats</strong></button>
+              <button type="button" className="cc-card" data-note="6" onClick={() => setSystemPanel("trophies")}><TrophyCounts own={own} size={40} /><small>Level {own.level}</small><strong>Trophies</strong></button>
             ) : (
-              <div className="cc-card is-still">{followed.length ? <ul className="cc-follow" aria-label="Trophies you follow">{followed.map((d) => { const n = Math.min(d.goal, progress[d.id]?.count ?? 0); return <li key={d.id}><TrophyArt def={d} /><span><b>{d.label}</b>{d.goal > 1 ? <Meter value={n / d.goal} label={`${d.label}: ${n} of ${d.goal}`} /> : <small>{d.description}</small>}</span></li>; })}</ul> : <TrophyCounts own={own} size={40} />}<small>{own.earned.length} of {own.total} earned</small><strong>Trophies</strong></div>
+              <button type="button" className="cc-card" data-note="6" onClick={() => setSystemPanel("trophies")}>{followed.length ? <ul className="cc-follow" aria-label="Trophies you follow">{followed.map((d) => { const n = Math.min(d.goal, progress[d.id]?.count ?? 0); return <li key={d.id}><TrophyArt def={d} /><span><b>{d.label}</b>{d.goal > 1 ? <Meter value={n / d.goal} label={`${d.label}: ${n} of ${d.goal}`} /> : <small>{d.description}</small>}</span></li>; })}</ul> : <TrophyCounts own={own} size={40} />}<small>{own.earned.length} of {own.total} earned</small><strong>Trophies</strong></button>
             ))}
             {!engine && inMenus && (
               <button type="button" className="cc-card" data-note="7" onClick={leave(onSwitchUser)}><Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={64} /><small>Playing as {name}</small><strong>Switch player</strong></button>

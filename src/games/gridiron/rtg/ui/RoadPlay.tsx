@@ -5,6 +5,8 @@ import { Cutscene } from "../../field3d/Cutscene";
 import { reducedMotion } from "../../shell/motion";
 import { dressedUp, kinOf } from "../../shell/people";
 import { ArrowLeft, Trash2, Zap } from "lucide-react";
+import { reportEvent, syncTrophies } from "../../../../lib/achievements";
+import { clubsBeaten } from "../../gmTrophies";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource/caveat/600.css";
 import "@fontsource/special-elite";
@@ -109,6 +111,13 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
   useEffect(() => () => setHashes(), []);
   const ctx = useMemo<GmCtx>(() => ({ c: day ?? l.world!, update: (m) => touch(m), openPlayer: () => undefined, go: () => undefined }), [day, l, l.world, page, l.week, touch]); // eslint-disable-line react-hooks/exhaustive-deps
   const road: Road = { l, touch, go, play, era }, may = mayPlay(l);
+  // In the NFL every club he beats is a trophy. What this season already had when the life was opened joins quietly.
+  const beaten = l.chapter === "pro" && !l.god && l.world ? clubsBeaten(l.world).join() : "", looked = useRef(false);
+  useEffect(() => {
+    const ids = beaten ? beaten.split(",") : [];
+    if (looked.current) ids.forEach((id) => reportEvent("gridiron", id)); else syncTrophies(ids);
+    looked.current = true;
+  }, [beaten]);
   useEffect(() => { if (l.step === "after") gmUi(l.last?.grade.won ? "award" : "back"); }, [l.step, l.last]);
   return (
     <Ctx.Provider value={ctx}><RoadCtx.Provider value={road}>

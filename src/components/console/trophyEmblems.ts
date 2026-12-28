@@ -13,6 +13,8 @@ import {
   WandSparkles, WashingMachine, Waves, Waypoints, Weight, Wrench, AlarmClockCheck, Antenna, Anvil, Aperture, Armchair, ArrowUpFromLine, Backpack, BadgeCheck, BadgePercent, Bandage, Binoculars, BookCheck, BookMarked, Bookmark, BrickWall, Bus, Cable, Cctv, CircleDollarSign, CircleX, ClipboardList, ClipboardPen, CloudSnow, Columns3, CreditCard, Disc3, Dumbbell, Ear, Equal, EqualApproximately, FastForward, FileLock, FileWarning, Flag, FlagTriangleRight, Flashlight, Flower2, Frame, GalleryHorizontal, GalleryVerticalEnd, Glasses, HandFist, HandMetal, Hexagon, Highlighter, Hourglass, Landmark, Layers, Library, LifeBuoy, Link, ListOrdered, ListTodo, MessageCircleQuestionMark, Microscope, Milestone, MoonStar, PaintRoller, PenTool, PiggyBank, Puzzle, Radar, Receipt, RotateCcw, Route, Rows3, Ruler, Scale, ScanFace, ScanSearch, School, Scroll, Search, ShieldBan, ShieldCheck, Shirt, ShoppingBasket, Signpost, Siren, Snail, Sofa, Sparkle, Split, SplitSquareHorizontal, Stamp, Stethoscope, Sunrise, Tally1, Tally5, Theater, Thermometer, ThumbsUp, Ticket, Timer, TimerReset, Tornado, Tv, UsersRound, Volume2, Warehouse, Wind, Zap, type LucideIcon,
 } from "lucide-react";
 
+import { helmetOf } from "./clubEmblem";
+
 /** The picture on each trophy's cup, by trophy id. No two share one (tests/console.test.ts), so a new trophy needs a line here. */
 export const EMBLEMS: Record<string, LucideIcon> = {
   "zuno-god": Sparkles, "first-game": Gamepad2, regular: CalendarCheck, marathon: Footprints, explorer: Compass, host: DoorOpen, builder: Hammer, stylist: Palette, "first-platinum": Award,
@@ -175,6 +177,8 @@ export const EMBLEMS: Record<string, LucideIcon> = {
   "soc-streak-30": CalendarDays,
   "soc-doors": DoorClosed,
   "soc-platinum": Martini,
+  // A helmet with the club on it.
+  "nfl-buf": helmetOf("BUF"), "nfl-mia": helmetOf("MIA"), "nfl-ne": helmetOf("NE"), "nfl-nyj": helmetOf("NYJ"), "nfl-bal": helmetOf("BAL"), "nfl-cin": helmetOf("CIN"), "nfl-cle": helmetOf("CLE"), "nfl-pit": helmetOf("PIT"), "nfl-hou": helmetOf("HOU"), "nfl-ind": helmetOf("IND"), "nfl-jax": helmetOf("JAX"), "nfl-ten": helmetOf("TEN"), "nfl-den": helmetOf("DEN"), "nfl-kc": helmetOf("KC"), "nfl-lv": helmetOf("LV"), "nfl-lac": helmetOf("LAC"), "nfl-dal": helmetOf("DAL"), "nfl-nyg": helmetOf("NYG"), "nfl-phi": helmetOf("PHI"), "nfl-was": helmetOf("WAS"), "nfl-chi": helmetOf("CHI"), "nfl-det": helmetOf("DET"), "nfl-gb": helmetOf("GB"), "nfl-min": helmetOf("MIN"), "nfl-atl": helmetOf("ATL"), "nfl-car": helmetOf("CAR"), "nfl-no": helmetOf("NO"), "nfl-tb": helmetOf("TB"), "nfl-ari": helmetOf("ARI"), "nfl-lar": helmetOf("LAR"), "nfl-sf": helmetOf("SF"), "nfl-sea": helmetOf("SEA"),
 };
 
 /** The pictures the admin can choose from for a trophy of their own. None is on another trophy. */

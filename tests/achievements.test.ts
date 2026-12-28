@@ -83,7 +83,8 @@ describe("game trophies", () => {
   }
   it("gives every game 10 to 30, of every metal, with missable, hidden and very hard ones", () => {
     for (const e of listEngines()) {
-      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
+      // Beside its 30, Gridiron GM has one for beating each of the 32 NFL clubs, all bronze.
+      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType && !a.id.startsWith("nfl-")), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
       expect(own.length, e.title).toBeGreaterThanOrEqual(10);
       expect(own.length, e.title).toBeLessThanOrEqual(30);
       expect(n((a) => a.missable), `${e.title} missable`).toBeGreaterThanOrEqual(2);
