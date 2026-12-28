@@ -6,8 +6,13 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { heightOf, weightOf } from "./gmPhysique";
+import { readCadence } from "./gmCadence";
 import { cleanFates, MOST_RULES, WHEN_NAME } from "./gmFate";
-import { bowlOf } from "./gmWords";
+import { bowlOf, LEVEL_NAME, type Level } from "./gmWords";
+import { NotReady, takeJob } from "./ladder/jobs";
+import { goalsAt } from "./ladder/season";
+import { COUNT, levelOf, placeOf, teamTitle } from "./ladder/sides";
 import { readStadium } from "./gmStadium";
 import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
 import { readLogoImage } from "./gmLogoImage";
@@ -87,6 +92,8 @@ export interface CareerPatch { coachName?: string; jobSecurity?: number; scoutPo
 export interface TradeHalf { players: number[]; picks: string[] }
 
 export type GodEdit =
+  /** What a quarterback says at the line. Null gives him his own back. */
+  | { op: "player.cadence"; id: number; cadence: import("./gmCadence").Cadence | null }
   | { op: "player.set"; id: number; patch: PlayerPatch }
   | { op: "player.overall"; id: number; target: number }
   | { op: "player.contract"; id: number; contract: ContractSpec }
@@ -106,6 +113,8 @@ export type GodEdit =
   | { op: "team.depth"; id: number }
   | { op: "team.max"; id: number }
   | { op: "team.control"; id: number }
+  /** Every man of one club goes to the other, with his contract, and the other way round. */
+  | { op: "team.swap"; a: number; b: number }
   | { op: "coach.set"; id: number; patch: CoachPatch }
   | { op: "coach.create"; coach: CoachPatch & { role: StaffRole }; team: number | null }
   | { op: "coach.hire"; id: number; team: number }
@@ -133,19 +142,35 @@ export type GodEdit =
   /** His ratings, build, abilities and character become the other man's. The name, the number and the contract stay his. */
   | { op: "player.like"; id: number; from: number }
   | { op: "league.scenario"; id: Scenario; team?: number }
+  /** The way up: how big a team is, what people think of you, who calls, who won a league you were not in, and a job of your choice. */
+  | { op: "ladder.prestige"; level: Level; team: number; value: number }
+  | { op: "ladder.rep"; value: number }
+  | { op: "ladder.offer"; level: Level; team: number }
+  | { op: "ladder.champion"; level: Level; year: number; team: number; over: number }
+  | { op: "ladder.job"; level: Level; team: number }
   | { op: "god.mode"; on: boolean }
   | { op: "god.noCap"; on: boolean };
 
 /** Which players: a team or the whole league, a side of the ball or a position, and between which overalls and ages. */
 export interface Crowd { team?: number | "fa"; group?: "all" | "offense" | "defense" | Pos; min?: number; max?: number; older?: number; younger?: number }
 export interface BulkChange { add?: number; overall?: number; age?: number; pot?: number; growth?: number; dev?: DevTrait; morale?: number; fresh?: boolean; pay?: number; ability?: string }
-export type Scenario = "shuffle" | "level" | "young" | "super" | "stars";
+export type Scenario = "shuffle" | "level" | "young" | "super" | "stars" | "speed" | "giants" | "arms" | "legs" | "wild" | "old" | "upside" | "mirror" | "sieve" | "wall";
 export const SCENARIOS: Array<[Scenario, string, string]> = [
   ["shuffle", "Shuffle the league", "Every team gets a new roster, position by position, as if they had all been drafted again."],
   ["level", "Dead even", "Every team's best is as good as every other team's best, all the way down the depth chart."],
   ["young", "Year one", "Nobody is older than 24, and everybody still has room to grow."],
   ["super", "Superteam", "The team you choose trades like for like until it has the best man at every spot."],
   ["stars", "League of legends", "Every starter is a Superstar with a takeover."],
+  ["speed", "Track meet", "Everybody gains 15 speed and 12 agility. Try to stay in front of one of them."],
+  ["giants", "Land of giants", "Everybody grows five inches, 45 pounds and 12 strength, and loses 6 speed."],
+  ["arms", "Air league", "Every quarterback has a 99 arm and every receiver has sure hands. Nobody runs."],
+  ["legs", "1925", "Every quarterback throws like a guard. Every back and every lineman is better than ever."],
+  ["wild", "Any given Sunday", "Every rating of every man moves up or down by as much as 15."],
+  ["old", "The old guard", "Nobody is younger than 32. They have lost nothing yet. Next year they will."],
+  ["upside", "Upside down", "The worst man at each spot has the ratings of the best, and the other way round."],
+  ["mirror", "Hall of mirrors", "Every team plays exactly as well as the team you choose, man for man."],
+  ["sieve", "Last one with the ball", "Every defense loses 14 at everything. First to seventy."],
+  ["wall", "Three yards and a cloud", "Every defense gains 12 at everything. First to six."],
 ];
 const OFFENSE: Pos[] = ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C"];
 /** Everybody a bulk edit would touch. */
@@ -167,7 +192,7 @@ export type EditResult = { ok: true; career: Career; message: string; notes: str
 
 type Range = readonly [number, number];
 export const LIMITS = {
-  rating: [1, 1_000_000] as Range, trait: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 9999] as Range, age: [18, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
+  rating: [1, 1_000_000] as Range, trait: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 9999] as Range, age: [13, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
   capHit: [0, 150] as Range, weeks: [1, 52] as Range, cap: [50, 2000] as Range, deadCap: [0, 500] as Range, relief: [-500, 1000] as Range, scoutPoints: [0, 9999] as Range,
   coachRating: [40, 99] as Range, coachDev: [0, 5] as Range, coachSalary: [0, 50] as Range, coachAge: [25, 90] as Range, score: [0, 99] as Range,
   contractYears: 7, name: 24, text: 60,
@@ -183,7 +208,7 @@ export const LOGO_SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", 
 export const MARKETS: Team["market"][] = ["Small", "Medium", "Large"];
 export const TWO_POINT: GamePlan["twoPoint"][] = ["Never", "Situational", "Always"];
 /** The goals an owner can set. They are matched by their first words when the season is judged. */
-export const goalsOf = (c: Career) => [`Win the ${bowlOf(c)}`, "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"] as const;
+export const goalsOf = (c: Career): readonly string[] => c.level ? goalsAt(c) : [`Win the ${bowlOf(c)}`, "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"];
 export const RECORD_KEYS = ["Passing yards (season)", "Passing TDs (season)", "Rushing yards (season)", "Receiving yards (season)", "Sacks (season)", "Interceptions (season)"];
 export const STAT_LABELS: Record<keyof StatLine, string> = {
   gp: "Games", pAtt: "Pass attempts", pCmp: "Completions", pYds: "Passing yards", pTd: "Passing touchdowns", pInt: "Interceptions thrown", sacked: "Times sacked",
@@ -440,6 +465,7 @@ function put(d: Draft, p: Player, to: Place) {
     p.yrs = 0;
     p.draft = null;
     const a = healthyAttrs(p);
+    if (c.level && c.ladder?.board) c.ladder.board.rows[p.id] ??= { stars: 3, like: 0, rivals: [[(placeOf(c, c.userTeam) + 1) % COUNT[c.level], 60]] };
     c.prospects.push({
       playerId: p.id, rank: c.prospects.length + 1, scouted: 3, proDay: false,
       combine: { forty: Math.round((4.22 + (99 - a.spd) * 0.0125) * 100) / 100, bench: Math.max(4, Math.round(a.str / 3.6)), vertical: Math.round((24 + a.agi / 7) * 2) / 2, cone: Math.round((6.55 + (99 - a.agi) * 0.012) * 100) / 100 },
@@ -455,8 +481,10 @@ function put(d: Draft, p: Player, to: Place) {
   if (ps && !squad) p.contract = makeContract(0.25, 1, 0);
   else if (!p.contract.years.length || (squad && !ps)) p.contract = makeContract(Math.max(0.9, askingSalary(c, p)), askingYears(p), 0.4);
   if (p.contract.tagged && was !== t.id) p.contract = { ...p.contract, tagged: false };
+  // Nobody is paid at a school.
+  if (c.level) p.contract = { years: [] };
   p.teamId = t.id;
-  p.ps = ps;
+  p.ps = c.level ? false : ps;
   const taken = new Set(teamPlayers(t.id, c.players, true).filter((o) => o.id !== p.id).map((o) => o.num));
   if (p.num < 1 || taken.has(p.num)) assignNumber(rngFor(c.seed, "godnum", p.id, t.id), p, taken);
 }
@@ -642,6 +670,8 @@ function requarter(q: number[], total: number): number[] {
   return out;
 }
 
+const ladder = (d: Draft) => d.c.ladder ?? no("This career does not follow the other leagues.");
+const spot = (_d: Draft, level: Level, i: unknown): number => { return typeof i === "number" && COUNT[level] && Number.isInteger(i) && i >= 0 && i < COUNT[level] ? i : no("That team doesn't exist."); };
 const freePick = (d: Draft, key: unknown) => d.c.picks.find((k) => pickKey(k) === key && k.playerId === undefined) ?? no("That pick doesn't exist or has been used.");
 const people = (c: Career, on: number | undefined) => Object.values(c.players).filter((p) => (on === undefined ? !p.retired : p.teamId === on));
 
@@ -657,6 +687,20 @@ function run(d: Draft, e: GodEdit): string {
       return `${fullName(p)} is now ${target} overall.`;
     }
     case "player.contract": { const p = own(d, e.id); setContract(d, p, e.contract); return `${fullName(p)} has a new contract.`; }
+    case "team.swap": {
+      const a = team(d, e.a), b = team(d, e.b);
+      if (a.id === b.id) no("Choose two different teams.");
+      const men = [a, b].map((t) => Object.values(c.players).filter((p) => p.teamId === t.id).map((p) => p.id));
+      men.forEach((ids, i) => { for (const x of ids) { const p = own(d, x), to = i ? a : b; removeFromDepth(c.teams[p.teamId!], x); livingMoved(c, p); forget(d, x); p.captain = false; p.teamId = to.id; } });
+      d.teams.add(a.id); d.teams.add(b.id);
+      return `The ${a.name} and the ${b.name} have changed rosters.`;
+    }
+    case "player.cadence": {
+      const p = own(d, e.id);
+      if (p.pos !== "QB") no("Only a quarterback has a cadence.");
+      if (e.cadence === null) delete p.cadence; else p.cadence = readCadence(e.cadence) ?? no("There is nothing in that cadence.");
+      return `${fullName(p)} has a new cadence.`;
+    }
     case "player.injury": {
       const p = own(d, e.id);
       if (p.retired) no(`${fullName(p)} has retired.`);
@@ -756,7 +800,7 @@ function run(d: Draft, e: GodEdit): string {
     }
     case "team.depth": { const t = team(d, e.id); t.depth = {}; d.teams.add(t.id); return `Depth chart set from ratings for the ${t.name}.`; }
     case "team.max": { const t = team(d, e.id); for (const p of teamPlayers(t.id, c.players, true)) maxOut(d, own(d, p.id)); return `Everyone on the ${t.name} is as good as it gets.`; }
-    case "team.control": { const t = team(d, e.id); takeOver(d, t); return `You now run the ${t.city} ${t.name}. Your goal: ${c.goal}.`; }
+    case "team.control": { const t = team(d, e.id); if (c.level === "college" && t.conf !== 0) no(`${t.city} play in another conference. Take that job under Your way up: you arrive for the next season.`); takeOver(d, t); return `You now run the ${t.city} ${t.name}. Your goal: ${c.goal}.`; }
     case "coach.set": { const j = job(d, e.id); setCoach(d, j, e.patch); return `${j.coach.name} updated.`; }
     case "coach.create": {
       const role = one(e.coach?.role, STAFF_ROLES, "Job");
@@ -918,6 +962,33 @@ function run(d: Draft, e: GodEdit): string {
       return `${fullName(p)} plays like ${fullName(from)} now.`;
     }
     case "league.scenario": return scenario(d, one(e.id, SCENARIOS.map(([id]) => id), "The scenario"), e.team);
+    case "ladder.prestige": { const l = ladder(d), at = spot(d, e.level, e.team); l.sides[e.level].p[at] = num(d, e.value, [1, 5], "Prestige", 2); return `${teamTitle(l, e.level, at)}: prestige ${l.sides[e.level].p[at]}.`; }
+    case "ladder.rep": { const l = ladder(d); l.rep = num(d, e.value, LIMITS.share, "Reputation"); return `Your reputation is ${l.rep}.`; }
+    case "ladder.offer": {
+      const l = ladder(d), at = spot(d, e.level, e.team);
+      if (e.level === levelOf(c) && at === placeOf(c, c.userTeam)) no("You have that job.");
+      if (l.offers.some((o) => o.level === e.level && o.team === at)) no("They have called already.");
+      l.offers.push({ level: e.level, team: at, why: "They will not take no for an answer" });
+      return `${teamTitle(l, e.level, at)} offer you the job.`;
+    }
+    case "ladder.champion": {
+      const l = ladder(d), at = spot(d, e.level, e.team), over = spot(d, e.level, e.over), h = l.sides[e.level].champs.find((x) => x.year === e.year);
+      if (!h) return no("That season has no champion yet.");
+      if (at === over) no("Nobody beats himself in a final.");
+      Object.assign(h, { team: at, over });
+      return `${teamTitle(l, e.level, at)} are the ${e.year} champions of ${LEVEL_NAME[e.level].toLowerCase()} football.`;
+    }
+    case "ladder.job": {
+      const l = ladder(d), at = spot(d, e.level, e.team);
+      if (e.level === levelOf(c) && at === placeOf(c, c.userTeam)) no("You have that job.");
+      // A summer may be played on the way there, so nothing is shared with the career this came from.
+      const own2 = structuredClone(c);
+      try { takeJob(own2, e.level, at, "moved"); } catch (x) { if (x instanceof NotReady) no(x.message); throw x; }
+      for (const k of Object.keys(c)) if (!(k in own2)) delete (c as unknown as Record<string, unknown>)[k];
+      Object.assign(c, own2);
+      mend(d);
+      return `You coach ${teamTitle(l, e.level, at)} now.`;
+    }
     case "god.mode": { const g = godOf(c); g.on = flag(e.on, "God mode"); return g.on ? "God mode is on. This career is marked." : "God mode is off. The mark stays on this career."; }
     case "god.noCap": {
       const g = godOf(c), l = ensureLiving(c);
@@ -950,6 +1021,29 @@ function scenario(d: Draft, id: Scenario, who?: number): string {
       if (big && !(p.abilities ?? []).some((a) => abilityOf(a)?.tier === "takeover")) p.abilities = [...(p.abilities ?? []), big.id];
     }
     return `${n} starters are Superstars.`;
+  }
+  const everybody = (say: string, how: (p: Player) => void) => { for (const x of all) { const p = own(d, x), a = { ...healthyAttrs(p) }; writeAttrs(p, a); how(p); p.pot = Math.max(p.pot, rate(x)); } return say; };
+  const shift = (p: Player, by: Partial<Record<AttrKey, number>>) => { for (const [k, v] of Object.entries(by) as Array<[AttrKey, number]>) p.attrs[k] = Math.max(20, Math.min(120, p.attrs[k] + v)); }, whole = (p: Player, by: number) => { for (const k of Object.keys(p.attrs) as AttrKey[]) p.attrs[k] = Math.max(20, Math.min(99, p.attrs[k] + by)); };
+  const DEF: Pos[] = ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"];
+  switch (id) {
+    case "speed": return everybody("Everybody is faster.", (p) => shift(p, { spd: 15, agi: 12 }));
+    case "giants": return everybody("Everybody is bigger.", (p) => { shift(p, { str: 12, spd: -6 }); p.heightIn = Math.min(LIMITS.height[1], heightOf(p) + 5); p.weightLb = Math.min(LIMITS.weight[1], weightOf(p) + 45); });
+    case "arms": return everybody("The ball is in the air.", (p) => { if (p.pos === "QB") { p.attrs.thp = Math.max(99, p.attrs.thp); shift(p, { tas: 10, tam: 10, tad: 14 }); } if (["WR", "TE"].includes(p.pos)) shift(p, { cat: 16, rte: 8 }); if (p.pos === "RB" || p.pos === "FB") shift(p, { bcv: -10 }); });
+    case "legs": return everybody("Nobody throws it.", (p) => { if (p.pos === "QB") for (const k of ["thp", "tas", "tam", "tad"] as const) p.attrs[k] = Math.max(30, p.attrs[k] - 34); if (["RB", "FB"].includes(p.pos)) shift(p, { bcv: 10, spd: 5, str: 8 }); if (["OT", "OG", "C", "TE"].includes(p.pos)) shift(p, { rbk: 14, str: 6 }); });
+    case "wild": { const w = rngFor(c.seed, "wild", c.god?.edits ?? 0); return everybody("Nobody knows anything any more.", (p) => { for (const k of Object.keys(p.attrs) as AttrKey[]) p.attrs[k] = Math.max(20, Math.min(99, p.attrs[k] + Math.round(w() * 30 - 15))); }); }
+    case "old": return everybody("Nobody is younger than 32.", (p) => { if (p.age < 32) { const by = 32 + (p.id % 5) - p.age; p.age += by; p.yrs += by; } });
+    case "sieve": return everybody("Nobody can stop anybody.", (p) => { if (DEF.includes(p.pos)) whole(p, -14); });
+    case "wall": return everybody("Nobody can move the ball.", (p) => { if (DEF.includes(p.pos)) whole(p, 12); });
+    case "upside": case "mirror": {
+      const model = team(d, who ?? c.userTeam);
+      for (const pos of POSITIONS) {
+        const men = all.filter((x) => at(x).pos === pos).sort((a, b) => rate(b) - rate(a)), was = new Map(men.map((x) => [x, { ...healthyAttrs(at(x)) }])), mine = men.filter((x) => at(x).teamId === model.id);
+        const set = (x: number, from: number) => { const p = own(d, x); writeAttrs(p, { ...was.get(from)! }); p.pot = Math.max(p.pot, rate(x)); };
+        if (id === "upside") men.forEach((x, i) => set(x, men[men.length - 1 - i]));
+        else if (mine.length) for (const t of c.teams) if (t.id !== model.id) men.filter((x) => at(x).teamId === t.id).forEach((x, i) => set(x, mine[Math.min(i, mine.length - 1)]));
+      }
+      return id === "upside" ? "The last are first." : `Every team plays like the ${model.name}.`;
+    }
   }
   /** Two men change places: team, number and contract are the place's, the rest is the man's. */
   const swap = (a: number, b: number) => {

@@ -1,10 +1,11 @@
-/** Dev page: Road to Glory at any point. ?at=hs|after|signing|college|transfer|draft|drafted|summer|pro|yearend|done  &page=week|you|people|money|stock|season|phone  &seed= */
+/** Dev page: Road to Glory at any point. ?at=hs|after|signing|college|transfer|draft|drafted|summer|pro|yearend|done  &page=week|you|people|money|stock|season|phone  &seed=  &trust=  &games= */
 import { createRoot } from "react-dom/client";
 import "../../../../styles/tokens.css";
 import "../../../../styles/base.css";
 import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
 import "../../gridiron.css";
+import "../../shell/shell.css";
 import { rngFor } from "../../gmRandom";
 import * as L from "../../rtg/life";
 import { saveLife } from "../../rtg/save";
@@ -14,7 +15,7 @@ import RoadPlay from "../../rtg/ui/RoadPlay";
 const q = new URLSearchParams(location.search), want = q.get("at"), seed = Number(q.get("seed") ?? 5);
 if (want && want !== "new") {
   const l = L.createLife({ seed, first: "Marcus", last: "Rivers", num: 12, kind: "Gunslinger", origin: "small", school: rollSchool(rngFor(seed, "s"), 2), heightIn: 76, weightLb: 214, skin: 5, hair: "fade" });
-  const there = () => (want === "hs" ? l.week === 2 && l.step === "week" : want === "college" ? l.chapter === "college" && l.week === 4 && l.step === "week" : want === "pro" ? l.chapter === "pro" && l.step === "week" && l.week === 2 : want === "draft" ? l.step === "stop" : l.step === want);
+  const there = () => (want === "stop" ? l.step === "stop" && L.stopNow(l)?.id === (q.get("stop") ?? "allstar") : want === "hs" ? l.week === 2 && l.step === "week" : want === "college" ? l.chapter === "college" && l.week === 4 && l.step === "week" : want === "pro" ? l.chapter === "pro" && l.step === "week" && l.week === 2 : want === "draft" ? l.step === "stop" : l.step === want);
   for (let n = 0; n < 400 && !there(); n++) {
     if (l.step === "week") { if (L.nextGame(l)) { L.doJob(l, "throw"); L.finish(l, null); } else L.goOn(l); }
     else if (l.step === "after") L.goOn(l);
@@ -26,6 +27,9 @@ if (want && want !== "new") {
     else if (l.step === "yearend") { if (want === "done") L.retire(l); else break; }
   }
   if (!q.has("bridge")) l.bridge = null;
+  // &trust=80&games=6: how well his coach knows him.
+  if (q.has("trust")) { l.trust = Number(q.get("trust")); l.together = Number(q.get("games") ?? 0); }
+  if (q.has("god")) { const { setGod } = await import("../../rtg/god"); setGod(l, true); }
   await saveLife(1, l);
 }
 createRoot(document.getElementById("root")!).render(<div className="gr-app"><RoadPlay onExit={() => undefined} /></div>);

@@ -4,7 +4,7 @@ Written by `scripts/trophy-list.mjs` from `src/lib/trophyData.ts`. To change a n
 
 **Missable:** one chance for each save, or for each night in a party game. **Only a few:** worth twice its metal towards the level.
 
-## Gridiron GM (30)
+## Gridiron GM (62)
 
 | Name | What to do | Metal | |
 |---|---|---|---|
@@ -37,6 +37,38 @@ Written by `scripts/trophy-list.mjs` from `src/lib/trophyData.ts`. To change a n
 | Cast in Bronze, Ironically | Have one of your players enter the Hall of Fame. | Gold |  |
 | Told You So | Win the title a year after winning 5 games or fewer. | Gold | Only a few |
 | What Does Losing Feel Like? | Finish a regular season unbeaten with Difficulty at 2. | Gold | Only a few |
+| The Table Was Already Broken | Beat the Buffalo Bills. | Bronze |  |
+| Out of Office in Miami | Beat the Miami Dolphins. | Bronze |  |
+| The Tea Goes Back In | Beat the New England Patriots. | Bronze |  |
+| Grounded at the Gate | Beat the New York Jets. | Bronze |  |
+| Quoth Nobody | Beat the Baltimore Ravens. | Bronze |  |
+| Who Dey? You Dey | Beat the Cincinnati Bengals. | Bronze |  |
+| Barked Up the Wrong Tree | Beat the Cleveland Browns. | Bronze |  |
+| Steel, Slightly Bent | Beat the Pittsburgh Steelers. | Bronze |  |
+| We Had the Solution | Beat the Houston Texans. | Bronze |  |
+| Held Their Horses | Beat the Indianapolis Colts. | Bronze |  |
+| Nap Time, Big Cat | Beat the Jacksonville Jaguars. | Bronze |  |
+| Clash Concluded | Beat the Tennessee Titans. | Bronze |  |
+| Thin Air, Thick Playbook | Beat the Denver Broncos. | Bronze |  |
+| You Could Hear a Pin Drop | Beat the Kansas City Chiefs. | Bronze |  |
+| The House Lost | Beat the Las Vegas Raiders. | Bronze |  |
+| Unplugged | Beat the Los Angeles Chargers. | Bronze |  |
+| One Star Review | Beat the Dallas Cowboys. | Bronze |  |
+| Fee-Fi-Fo-Done | Beat the New York Giants. | Bronze |  |
+| Grease Every Pole | Beat the Philadelphia Eagles. | Bronze |  |
+| Outranked | Beat the Washington Commanders. | Bronze |  |
+| Hibernation Came Early | Beat the Chicago Bears. | Bronze |  |
+| Tamed Before Dinner | Beat the Detroit Lions. | Bronze |  |
+| The Cheese Stands Alone | Beat the Green Bay Packers. | Bronze |  |
+| Rowed Home Quietly | Beat the Minnesota Vikings. | Bronze |  |
+| Wings Clipped | Beat the Atlanta Falcons. | Bronze |  |
+| Eight Lives Left | Beat the Carolina Panthers. | Bronze |  |
+| The Parade Was Rerouted | Beat the New Orleans Saints. | Bronze |  |
+| That Ship Has Sailed | Beat the Tampa Bay Buccaneers. | Bronze |  |
+| A Bird in the Hand | Beat the Arizona Cardinals. | Bronze |  |
+| Butted Right Back | Beat the Los Angeles Rams. | Bronze |  |
+| Fool's Gold Rush | Beat the San Francisco 49ers. | Bronze |  |
+| Turned the Twelves to Sixes | Beat the Seattle Seahawks. | Bronze |  |
 | First Ballot | Earn every other Gridiron GM trophy. | Platinum | |
 
 ## Tidewater (28)
@@ -262,6 +294,41 @@ Written by `scripts/trophy-list.mjs` from `src/lib/trophyData.ts`. To change a n
 | The Whole Family's Proud | Clear the first 3 boards of a night. | Gold | Missable |
 | Peer-Reviewed | Clear two boards in a row without a strike. | Gold | Only a few |
 | The Last Answer on the Board | Earn every other Survey Feud trophy. | Platinum | |
+
+## Friends and messages (30)
+
+| Name | What to do | Metal | |
+|---|---|---|---|
+| Sent, No Take-Backs | Send your first message to a friend. | Bronze |  |
+| No Words Needed | Begin a chat with somebody new with a sticker, an emoji or a GIF. | Bronze |  |
+| We Have a Group Now | Start or join a group chat. | Bronze |  |
+| Somebody Bring Chairs | Be in a group chat of 5 or more. | Bronze |  |
+| Sure, Why Not | Accept a friend request. | Bronze |  |
+| It's Not You, It's My List | Decline a friend request, or take back your own. | Bronze |  |
+| Do Not Disturb Unless Snacks | Set a status. | Bronze |  |
+| Peace and Quiet | Mute a group chat. | Bronze |  |
+| My Thumb Has Spoken | React to somebody's message. | Bronze |  |
+| Stick It on the Fridge | Pin a message in a group chat. | Bronze |  |
+| Go to Bed | Send a message between 2 and 5 in the morning. | Bronze |  |
+| Who Even Is Awake | Send a message between 5 and 8 in the morning. | Bronze |  |
+| You Saw Nothing | Edit or take back a message within 10 seconds. | Bronze |  |
+| Just Here for the Drama | Read 100 messages in a row in a group without a word. | Bronze | Hidden |
+| And Another Thing | Send 5 messages in a row before a friend answers. | Bronze | Hidden |
+| Is This Thing On? | Have a message read and left without an answer for 48 hours. | Bronze | Hidden |
+| Need a Bigger Couch | Have 25 friends. | Silver |  |
+| Five Conversations at Once | Be in 5 group chats at the same time. | Silver |  |
+| They Actually Showed Up | Ask who is in, in a group, and have 3 friends say yes. | Silver |  |
+| Same Time Tomorrow | Message the same friend or group 7 days in a row. | Silver |  |
+| Is Typing... | Send 500 messages. | Silver |  |
+| I Have the Receipts | Search for a message and find one more than 30 days old. | Silver |  |
+| Straight to Business | Start a group with a friend within your first 24 hours of messaging. | Silver | Missable |
+| Plus One | Have a friend accept your request the very first time you are here. | Silver | Missable |
+| So, How Have You Been | Open a chat you left alone for 3 months and say Hey. | Silver | Hidden |
+| Meeting of One | Be the last one left in a group, and say something anyway. | Silver | Hidden |
+| Thumbs of Steel | Send 5,000 messages. | Gold |  |
+| Outlasted My Gym Membership | Message the same friend or group 30 days in a row. | Gold |  |
+| In Before the Line | Be one of the first 100 people here, or keep a group of yours going for a year. | Gold | Missable |
+| Knows Everybody at the Party | Earn every other Friends and messages trophy. | Platinum | |
 
 ## Zuno itself
 

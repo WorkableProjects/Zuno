@@ -6,14 +6,16 @@ import { finishLiveGame, gamesThisWeek, newCareer, playOut, recordResult, simWee
 import { autoAdvance, CLUB_JOBS } from "../gmAuto";
 import { finishGame, type GameState } from "../gmEngine";
 import { autoDepth, DEFAULT_TEAMS, type LeagueBuild } from "../gmLeague";
-import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr } from "../gmPlayers";
+import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr, ROSTER_TEMPLATE } from "../gmPlayers";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "../gmRandom";
 import type { AttrKey, Career, Player, ScheduledGame, StatLine, Team } from "../gmTypes";
+import { validateRules } from "../gmRules";
 import { traitFor } from "../sim/abilities/defs";
 import { age, BUILDS, buy, costOf, fitOf, openGates, overallOf, type Opened, type Points } from "./growth";
 import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
 import { boosts, callers, payday, prestigeMove, programStars, total, working, type Deal, type Slip } from "./money";
-import { affect, type Effect, type Person, type Seen, type Who } from "./people";
+import { arrive, count, daresNow, knockNow, open, settle, take } from "./more";
+import { affect, noteTrust, type Effect, type Person, type Seen, type Who } from "./people";
 import { chartWord, newOffers, openStock, range, recruitStars, roundFor, walkOns, watchGame, type Offer, type Vow, type View } from "./recruit";
 import { COLLEGES, collegeName, fieldOf, neighbours, seedOf, type School } from "./schools";
 import { COLLEGE_RULES, HS_RULES, makeWorld, pointsOf, recordOf, weekly } from "./world";
@@ -71,6 +73,20 @@ export interface Life {
   trail: Array<{ year: number; week: number; early: number; late: number; why: string }>;
   /** Game day: every play, or only the ones he is in. Left out, only his. */
   every?: boolean;
+  /** Games he has played for the coach he has now, whether the call sheet is his, and whether he would rather leave it to the coach. */
+  together?: number; sheet?: boolean; leaves?: boolean;
+  /** What moved the coach's trust lately, newest last. */
+  trusts?: Array<{ year: number; week: number; by: number; why: string }>;
+  /** Present once God Mode has ever been on in this life. It is never removed, so the save stays marked. */
+  god?: import("./god").LifeGod;
+  /** What he did at the combine, his pro day, the skills night and camp; and, during all-star week, how the night went. */
+  drills?: Partial<Record<import("./drills").Event, import("./drills").DrillDone[]>>; star?: { night: number };
+  /** Where he will be drafted, when God Mode has decided it. */
+  fixed?: { club: number; pick: number };
+  /** Set by God Mode: how this week's game goes, the sky over it, the man he most wants to beat, what the testing will say, a statue, and schools that go by other names. */
+  rigged?: Rigged; sky?: { key: string; mode: import("../gmRules").WeatherMode }; rival?: { name: string; heat: number };
+  booked?: Partial<Record<"combine" | "proday", { score: number; text: string; list: import("./drills").DrillDone[] }>>;
+  statue?: { year: number; where: string }; renamed?: Record<number, { city: string; name: string; colors: [string, string] }>;
   stops: StopResult[]; drafted: { club: number; round: number; pick: number; passed: number[] } | null;
   last: { grade: GameGrade; earned: Points; gates: AttrKey[]; slip: Slip | null; against: string; score: [number, number]; week: number; notes: string[]; played: boolean } | null;
   grades: number[];
@@ -81,7 +97,11 @@ export interface Life {
   /** The minute between two chapters, waiting to be seen. */
   bridge: { from: string; to: string; a: [string, string]; b: [string, string]; lines: Array<{ text: string; note: string }> } | null;
   nextId: number;
+  /** Everything beside football: see ./more. */
+  more?: import("./more").More;
 }
+/** A game decided before it is played: who wins, and if it is said, the score (his side first) and his own numbers. */
+export interface Rigged { key: string; win?: boolean; score?: [number, number]; line?: { pYds: number; pTd: number; pInt: number } }
 export const MAN = 900001;
 export const HOURS = 10;
 export const START = 2026;
@@ -190,20 +210,29 @@ export function doJob(l: Life, id: string, well = 1): string | null {
   l.hours += j.hours;
   l.did.push(id);
   if (id === "work") l.worked += j.hours;
-  affect(l, e, id === "home" ? "home" : id === "town" ? "town" : undefined);
+  affect(l, e, id === "home" ? "home" : id === "town" ? "town" : undefined, JOBS.find((j) => j.id === id)?.name);
   return null;
 }
 export const canTalk = (l: Life, who: Who) => l.people.find((p) => p.who === who)?.seen !== l.week && hoursLeft(l) >= 0.5;
 export const seenNow = (l: Life): Seen => {
   const g = l.world && userGame(l.world), opp = g && l.world ? l.world.teams[g.home === l.world.userTeam ? g.away : g.home] : null, x = l.last;
-  return { won: x ? x.grade.won : null, grade: x?.grade.grade ?? 0, energy: l.energy, study: l.study, picks: x?.grade.line?.pInt ?? 0, yards: x?.grade.line?.pYds ?? 0, cash: l.cash, fans: l.fans, streak: 0, big: isBig(l), starter: starts(l), week: l.week, last: null, mood: 50, hs: l.chapter === "hs", pro: l.chapter === "pro", rivalWeek: false, opp: opp?.name ?? "next week", wideout: l.people.find((p) => p.who === "wideout")?.name ?? "", rival: l.people.find((p) => p.who === "rival")?.name.split(" ").pop() ?? "The other one" };
+  return { won: x ? x.grade.won : null, grade: x?.grade.grade ?? 0, energy: l.energy, study: l.study, picks: x?.grade.line?.pInt ?? 0, yards: x?.grade.line?.pYds ?? 0, cash: l.cash, fans: l.fans, streak: 0, big: isBig(l), starter: starts(l), week: l.week, last: null, mood: 50, hs: l.chapter === "hs", pro: l.chapter === "pro", rivalWeek: rivalNow(l) > 0, opp: opp?.name ?? "next week", wideout: l.people.find((p) => p.who === "wideout")?.name ?? "", rival: l.people.find((p) => p.who === "rival")?.name.split(" ").pop() ?? "The other one" };
 };
-export const isBig = (l: Life): boolean => (l.chapter === "hs" ? l.week === 3 || l.week === 5 : l.chapter === "college" ? l.week === 6 || l.week >= 12 : l.world?.phase === "playoffs");
+export const isBig = (l: Life): boolean => rivalNow(l) >= 2 || (l.chapter === "hs" ? l.week === 3 || l.week === 5 : l.chapter === "college" ? l.week === 6 || l.week >= 12 : l.world?.phase === "playoffs");
+/** How fierce this week is, 0 when it is not his rival on the other side. */
+export function rivalNow(l: Life): number {
+  const g = l.rival && l.world ? userGame(l.world) : null;
+  return g && teamWord(l.world!.teams[g.home === l.world!.userTeam ? g.away : g.home]) === l.rival!.name ? l.rival!.heat : 0;
+}
+/** What names this week's game, so that something said about it is not said about another. */
+export const gameKey = (l: Life): string | null => { const g = l.world && userGame(l.world); return g ? `${l.year}:${l.chapter}:${l.week}:${g.id}` : null; };
 
 function beginWeek(l: Life) {
+  arrive(l);
   l.hours = 0;
   l.did = [];
   l.worked = 0;
+  if (rivalNow(l)) text(l, "Friend", `${l.rival!.name} week. You know what they said about you.`);
   if (l.chapter === "hs" && l.week === 1) text(l, "Mom", "Row six, like always. Eat something.", "good");
   if (l.chapter === "hs" && l.week === 3) text(l, "Friend", "Rivalry week. Somebody painted the water tower. It was not me.");
   if (l.chapter === "hs" && l.week === 4) text(l, "Student council", "Homecoming! Halftime runs long. Smile for the pictures.");
@@ -217,6 +246,46 @@ export function mayPlay(l: Life): { ok: boolean; why: string } {
   if (!starts(l)) return { ok: false, why: `${seenNow(l).rival} has the job this week.` };
   return { ok: true, why: "" };
 }
+/** What it takes before a coach lets him change a play at the line, and before he hands him the call sheet. */
+export const CHECKS = 60, SHEET = { trust: 75, games: 5 };
+/** Games under this coach. A life from before this was counted goes by the games of this season, and by whether he was here last year. */
+export const togetherOf = (l: Life): number => l.together ?? l.grades.length + ((l.chapter === "college" && l.college?.season === 2 && !l.college.moved) || (l.chapter === "pro" && man(l).yrs > 0 && l.trust >= SHEET.trust) ? SHEET.games : 0);
+/** How much of the game he calls. A sheet once given stays his until the coach no longer trusts him to change a play. */
+export const callsOf = (l: Life): "coach" | "checks" | "sheet" =>
+  l.trust < CHECKS ? "coach" : l.sheet || (l.trust >= SHEET.trust && togetherOf(l) >= SHEET.games) ? "sheet" : "checks";
+/** Somebody new to win over. */
+const newCoach = (l: Life) => { l.together = 0; l.sheet = false; l.trusts = []; };
+
+/** The all-star game: the best of the college league, East against West, with him behind the first center. A league of its own; the save is not touched. */
+export function starDay(l: Life): { c: Career; game: ScheduledGame } {
+  const from = structuredClone(l.world!), c: Career = { ...from, userTeam: 0, schedule: [], seasonStats: {} }, teams = [c.teams[0], c.teams[1]], all = Object.values(c.players).filter((p) => p.teamId !== null && !p.injury), used = new Set<number>([l.man]);
+  const mine = from.players[l.man], r = rngFor(l.seed, "stars", l.year);
+  const names: Array<Pick<Team, "city" | "name" | "abbr" | "colors">> = [{ city: "East", name: "Stars", abbr: "EST", colors: ["#B3202E", "#F2C14E"] }, { city: "West", name: "Stars", abbr: "WST", colors: ["#16408F", "#E8ECF1"] }];
+  for (const p of Object.values(c.players)) p.teamId = null;
+  teams.forEach((t, i) => {
+    Object.assign(t, names[i]);
+    t.logo = { ...t.logo, shape: "star", glyph: names[i].city[0], design: undefined, image: undefined } as Team["logo"]; t.uniform = undefined; t.depth = {}; t.conf = i as 0 | 1;
+  });
+  for (const [pos, n] of ROSTER_TEMPLATE) {
+    const best = all.filter((p) => p.pos === pos && !used.has(p.id)).sort((a, b) => ovr(b) - ovr(a) + (r() - 0.5)).slice(0, n * 2);
+    best.forEach((p, k) => { p.teamId = k % 2 === 0 ? 1 : 0; used.add(p.id); });
+  }
+  mine.teamId = 0; mine.injury = null; mine.fatigue = 0;
+  teams.forEach((t) => { const taken = new Set<number>(t.id === 0 ? [mine.num] : []); for (const p of all) if (p.teamId === t.id && p.id !== l.man) { if (taken.has(p.num)) { let x = 1; while (taken.has(x)) x++; p.num = Math.min(99, x); } taken.add(p.num); } autoDepth(t, c.players); });
+  teams[0].depth.QB = [l.man, ...(teams[0].depth.QB ?? []).filter((x) => x !== l.man)];
+  const game: ScheduledGame = { id: 990001, week: 15, home: 0, away: 1, neutral: true };
+  c.schedule = [game];
+  return { c, game };
+}
+/** After the all-star game. What he did in it counts for more than the score. */
+export function endStars(l: Life, s: GameState) {
+  const g = gradeGame(s, l.man, 0, true), night = l.star?.night ?? 50;
+  delete l.star;
+  l.regard += g.won ? 4 : 2; l.fans += Math.max(0, g.grade - 40) * 120;
+  if (g.grade >= 85) l.awards.push(`All-star game MVP, ${l.year}`);
+  doStop(l, g.snaps ? night * 0.35 + g.grade * 0.65 : 50, g.snaps ? `${g.won ? "Won" : "Lost"} the all-star game with a grade of ${g.grade}` : "Watched the all-star game");
+}
+
 /** The league as it takes the field: what he owns, how rested he is and how he holds up in this kind of game. The save is not touched. */
 export function matchDay(l: Life): Career {
   const p = man(l), more = boosts(l), attrs = { ...p.attrs };
@@ -231,21 +300,51 @@ export function matchDay(l: Life): Career {
   if (lift) for (const id of myTeam(l).depth.WR?.slice(0, 3) ?? []) { const w = players[id]; if (w) players[id] = { ...w, attrs: { ...w.attrs, cat: clamp(w.attrs.cat + lift, 1, 140), rte: clamp(w.attrs.rte + lift, 1, 140) } }; }
   // The polls go on the screen beside the name.
   const teams = l.chapter === "college" ? l.world!.teams.map((t) => ({ ...t, rank: rankOf(l, t.id) ?? undefined })) : l.world!.teams;
-  return { ...l.world!, players, teams };
+  const day: Career = { ...l.world!, players, teams }, key = gameKey(l), g = userGame(l.world!), rig = key && l.rigged?.key === key ? l.rigged : null;
+  if (rig?.win !== undefined && g) day.god = { ...(day.god ?? { on: false, since: day.year, edits: 0 }), fates: { rules: [], year: day.year, games: { [g.id]: (g.home === day.userTeam) === rig.win ? g.home : g.away } } };
+  if (key && l.sky?.key === key) day.rules = { ...validateRules(day.rules), weatherMode: l.sky.mode };
+  return day;
+}
+
+/** Makes the last whistle agree with what was decided beforehand. */
+function decide(l: Life, rig: Rigged, s: GameState, side: 0 | 1, plays: boolean) {
+  const them = (1 - side) as 0 | 1, score: [number, number] = [s.score[0], s.score[1]];
+  if (rig.score) { score[side] = rig.score[0]; score[them] = rig.score[1]; }
+  else if (rig.win !== undefined && (score[side] > score[them]) !== rig.win) {
+    if (score[side] === score[them]) score[rig.win ? side : them] += 3; else score.reverse();
+  }
+  // The quarters still add up.
+  s.qScores = [0, 1].map((i) => { const q = [...s.qScores[i]]; let gap = score[i] - q.reduce((a, b) => a + b, 0); for (let k = q.length - 1; k >= 0 && gap; k--) { const n = Math.max(0, q[k] + gap); gap -= n - q[k]; q[k] = n; } return q; }) as GameState["qScores"];
+  s.score = score;
+  if (rig.line && (plays || s.stats[l.man])) {
+    const was = s.stats[l.man] ?? emptyStats(), { pYds, pTd, pInt } = rig.line, pCmp = Math.max(was.pCmp, pTd, Math.ceil(pYds / 12));
+    s.stats[l.man] = { ...was, pYds, pTd, pInt, pCmp, pAtt: Math.max(was.pAtt, pCmp + pInt), gp: 1 };
+  }
 }
 
 /** After the last whistle, whether he played it, watched it or let it run. */
 export function finish(l: Life, state: GameState | null) {
   const c = l.world!, g = userGame(c)!, side = (g.home === c.userTeam ? 0 : 1) as 0 | 1, foe = c.teams[side === 0 ? g.away : g.home], may = mayPlay(l), day = matchDay(l);
   let s = state;
-  if (s) { s.players = c.players; finishLiveGame(c, g, s); }
+  const rig = l.rigged && l.rigged.key === gameKey(l) ? l.rigged : null, feud = rivalNow(l);
+  if (s) { s.players = c.players; if (rig) decide(l, rig, s, side, may.ok); finishLiveGame(c, g, s); }
   else {
     const t = c.teams[c.userTeam], was = t.depth.QB;
     if (!may.ok) t.depth.QB = (was ?? []).filter((id) => id !== l.man);
     const out = playOut(day, g, { mine: side });
     t.depth.QB = was;
-    recordResult(c, g, out.result);
     s = out.state;
+    if (rig) decide(l, rig, s, side, may.ok);
+    recordResult(c, g, rig ? { ...out.result, score: [s.score[0], s.score[1]], quarters: s.qScores, players: s.stats } : out.result);
+  }
+  delete l.rigged;
+  delete l.sky;
+  if (feud) {
+    const won = s.score[side] > s.score[1 - side];
+    l.fans += 250 * feud * (l.chapter === "hs" ? 1 : l.chapter === "college" ? 8 : 40);
+    l.regard += won ? feud : 0;
+    l.calm = clamp(l.calm + (won ? feud : -2 * feud), 0, 100);
+    if (won) l.diary.push({ year: l.year, chapter: l.chapter, text: `Beat ${l.rival!.name}, the one that counts` });
   }
   const grade = gradeGame(s, l.man, side, isBig(l)), played = grade.snaps > 0, notes: string[] = [], against = foe.name;
   const p = man(l), k = grade.grade, earned: Points = played ? { skill: Math.round(clamp((k - 38) / 4.2, 2, 16) * pace(l)), mind: Math.round(clamp((grade.impact - 45) / 8, 1, 7) * pace(l)) + total(l, "film"), body: 2 + total(l, "heal") } : { skill: 2, mind: 3 + total(l, "film"), body: 3 + total(l, "heal") };
@@ -256,7 +355,14 @@ export function finish(l: Life, state: GameState | null) {
     for (const [w, x] of Object.entries(grade.situations)) { const at = w as Situation; l.poise[at] = clamp(l.poise[at] + clamp(0.5 + x.worth * 0.28, -1.2, 3), 40, 99); }
     l.grades.push(k);
     l.tape = clamp(l.tape + (k - 60) * 0.19 + (grade.won ? 0.8 : 0), 0, 100);
+    const had = callsOf(l) === "sheet";
+    l.together = togetherOf(l) + 1;
+    const felt = l.trust;
     l.trust = clamp(l.trust + (k - 62) * 0.16 + (grade.won ? 1.5 : -0.5), 0, 100);
+    noteTrust(l, l.trust - felt, `Grade ${k} in a ${grade.won ? "win" : grade.tied ? "tie" : "loss"} against ${against}`);
+    l.sheet = callsOf(l) === "sheet";
+    if (l.sheet && !had) text(l, l.people.find((x) => x.who === "coach")?.name ?? coachName(l), "I have seen enough. From the next game the call sheet is yours. All of it.", "good");
+    else if (had && !l.sheet) text(l, l.people.find((x) => x.who === "coach")?.name ?? coachName(l), "I am taking the call sheet back for now. Earn it again.");
     l.fans += Math.round(Math.max(0, (k - 50) * (l.chapter === "hs" ? 4 : l.chapter === "college" ? 60 * programStars(l) : 900)) * (1 + total(l, "fans") * 0.08) * (grade.won ? 1.4 : 0.8));
     for (const x of grade.plays) if (x.worth >= 5) l.moments.push({ year: l.year, chapter: l.chapter, text: x.why, when: x.when, against, worth: x.worth });
     l.moments = l.moments.sort((a, b) => b.worth - a.worth).slice(0, 40);
@@ -275,9 +381,11 @@ export function finish(l: Life, state: GameState | null) {
   for (const d of l.deals.filter((x) => x.weeks <= 0)) { notes.push(`${d.brand}: the deal is over`); text(l, d.who, k >= 70 ? "That was a good run. We will be in touch about the next one." : "Thank you for your time. All the best.", k >= 70 ? "good" : undefined); }
   l.deals = l.deals.filter((d) => d.weeks > 0);
   const slip = payday(l, l.worked);
+  notes.push(...settle(l, grade, played));
   l.last = { grade, earned, gates, slip, against, score: [s.score[side], s.score[1 - side]], week: l.week, notes, played };
   l.before = l.did;
   l.step = "after";
+  notes.push(...count(l));
   if (played && grade.won && k >= 80) text(l, "Friend", pick(rngFor(l.seed, "cheer", l.year, l.week), ["Everybody at work is talking about you.", "I yelled so loud the neighbor came over.", "Told you. Second grade. I told you."]), "good");
 }
 /** Points come a little faster while there is more to learn. */
@@ -369,6 +477,7 @@ export function sign(l: Life, school: number) {
   l.chapter = "college";
   l.energy = 95;
   l.study = 66;
+  newCoach(l);
   l.trust = clamp(38 + (o.chart === 1 ? 22 : o.chart === 2 ? 10 : 0) + l.trust * 0.1, 0, 100);
   l.chem = 38;
   if (!l.stock.length) l.stock = openStock(l, l.clubs as Team[]);
@@ -381,7 +490,8 @@ function enroll(l: Life, p: Player, first: boolean) {
   const mine = [...pickN(r, others, 3), ...pickN(r, own, 9)];
   p.college = COLLEGES[id].name;
   l.week = 1;
-  l.world = makeWorld({ seed: hashSeed(l.seed, l.year, id), year: l.year, coach: coachName(l), ages: [18, 22], rules: COLLEGE_RULES, schedule: weekly(32, mine, l.seed + l.year), places: field.map((x) => ({ seed: seedOf({ ...COLLEGES[x], name: COLLEGES[x].name, mascot: COLLEGES[x].mascot }), level: levelOf(l.stars[x]), stars: l.stars[x] })) });
+  const called = (x: number) => { const n = l.renamed?.[x]; return n ? { ...COLLEGES[x], name: n.city, mascot: n.name, colors: n.colors } : COLLEGES[x]; };
+  l.world = makeWorld({ seed: hashSeed(l.seed, l.year, id), year: l.year, coach: coachName(l), ages: [18, 22], rules: COLLEGE_RULES, schedule: weekly(32, mine, l.seed + l.year), places: field.map((x) => ({ seed: seedOf(called(x)), level: levelOf(l.stars[x]), stars: l.stars[x] })) });
   l.world.teams.forEach((t, i) => { t.conf = (COLLEGES[field[i]].conf === conf ? 0 : 1) as 0 | 1; });
   put(l, p, first);
   if (!first) battle(l);
@@ -392,7 +502,10 @@ function enroll(l: Life, p: Player, first: boolean) {
 }
 const pickN = (r: () => number, list: number[], n: number) => { const x = [...list], out: number[] = []; while (x.length && out.length < n) out.push(x.splice(Math.floor(r() * x.length), 1)[0]); return out; };
 /** Which college a team of this season's league is. */
-export const schoolOf = (l: Life, team: number): number => COLLEGES.find((c) => c.name === l.world!.teams[team].city && c.mascot === l.world!.teams[team].name)?.id ?? 0;
+export const schoolOf = (l: Life, team: number): number => {
+  const t = l.world!.teams[team], other = Object.entries(l.renamed ?? {}).find(([, n]) => n.city === t.city && n.name === t.name);
+  return other ? Number(other[0]) : COLLEGES.find((c) => c.name === t.city && c.mascot === t.name)?.id ?? 0;
+};
 
 /** Whose job it is. Both numbers are on the screen, so nobody is ever benched without having seen it come. */
 export function race(l: Life): { me: number; him: number; name: string } {
@@ -477,7 +590,7 @@ export function secondYear(l: Life, school: number | null) {
   const p = man(l), o = l.offers.find((x) => x.school === school);
   const played = starts(l);
   l.college = { id: school ?? l.college!.id, season: 2, moved: school !== null };
-  if (school !== null) { l.diary.push({ year: l.year, chapter: "college", text: `Moved to ${collegeName(COLLEGES[school])}` }); l.chem = 30; l.trust = 48; l.vows = []; }
+  if (school !== null) { l.diary.push({ year: l.year, chapter: "college", text: `Moved to ${collegeName(COLLEGES[school])}` }); l.chem = 30; l.trust = 48; newCoach(l); l.vows = []; }
   l.offers = [];
   l.year++;
   p.age++;
@@ -503,6 +616,9 @@ export const stopNow = (l: Life) => STOPS[l.stops.length] ?? null;
 export function doStop(l: Life, score: number, words: string) {
   const s = stopNow(l);
   if (!s) return;
+  // God Mode has already said how the testing goes.
+  const fixed = s.id === "combine" || s.id === "proday" ? l.booked?.[s.id] : undefined;
+  if (fixed) { score = fixed.score; words = fixed.text; l.drills = { ...l.drills, [s.id]: fixed.list }; delete l.booked![s.id as "combine" | "proday"]; }
   const by = (score - 55) / 45, was = range(l);
   for (const v of l.stock) { v.like = clamp(v.like + by * (s.id === "talks" ? (v.wants === "mind" ? 2.4 : 0.9) : s.id === "combine" ? (v.wants === "legs" || v.wants === "arm" ? 2 : 0.7) : 1), 0, 100); v.know = Math.min(1, v.know + 0.1); v.last = `${s.title}: ${words.toLowerCase()}`; v.move = Math.round(by * 10) / 10; }
   const now = range(l);
@@ -513,6 +629,7 @@ export function doStop(l: Life, score: number, words: string) {
 }
 /** Draft night. Each club goes by its own opinion, what it needs and how sure it is; nobody is told anything beforehand. */
 export function draftNight(l: Life): NonNullable<Life["drafted"]> {
+  if (l.fixed && l.clubs.some((x) => x.id === l.fixed!.club)) { const { club, pick } = l.fixed; delete l.fixed; return (l.drafted = { club, pick, round: Math.ceil(pick / l.clubs.length), passed: [] }); }
   const r = rngFor(l.seed, "draft night", l.year), order = l.clubs.map((t) => ({ id: t.id, k: hashSeed(l.seed, "order", t.id) % 1000 })).sort((a, b) => a.k - b.k).map((x) => x.id), passed: number[] = [];
   const need = new Map(order.map((id) => [id, hashSeed(l.seed, "needs a passer", id) % 100]));
   for (let n = 1; n <= 7 * order.length; n++) {
@@ -553,6 +670,7 @@ export function turnPro(l: Life, league: LeagueBuild | null) {
   p.draft = d.pick ? { year: l.year, round: d.round, pick: d.pick, teamId: d.club } : null;
   p.yrs = 0;
   l.cash += Math.round(l.salary * 1e6 * (d.round === 1 ? 0.6 : 0.12));
+  newCoach(l);
   l.trust = d.round === 1 ? 52 : d.round && d.round < 4 ? 44 : 34;
   l.chem = 36;
   l.energy = 97;
@@ -597,7 +715,7 @@ function proOn(l: Life) {
 export interface NextDeal { ask: number; years: number; floor: number; from: Array<{ club: number; pay: number; years: number; stars: number; starts: boolean }> }
 /** What he is worth now, and who would pay it. Only when his contract is up. */
 export function market(l: Life): NextDeal {
-  const p = man(l), o = overallOf(p), c = l.world!, worth = Math.round(clamp((o - 66) ** 1.72 / 7 + l.rings * 1.5, 1, 90) * 10) / 10, r = rngFor(l.seed, "market", l.year);
+  const p = man(l), o = overallOf(p), c = l.world!, worth = Math.round(clamp(Math.max(0, o - 66) ** 1.72 / 7 + l.rings * 1.5, 1, 90) * 10) / 10, r = rngFor(l.seed, "market", l.year);
   const from = c.teams.filter((t) => t.id !== c.userTeam).map((t) => { const qb = c.players[t.depth.QB?.[0] ?? -1]; return { club: t.id, gap: o - (qb ? ovr(qb) : 60) + gauss(r, 0, 3) }; }).filter((x) => x.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3)
     .map((x, i) => ({ club: x.club, pay: Math.round(worth * (1.08 - i * 0.07) * 10) / 10, years: randInt(r, 2, 5), stars: 1 + (hashSeed(l.seed, "club", x.club) % 41) / 10, starts: true }));
   return { ask: worth, years: p.age > 34 ? 2 : 4, floor: Math.round(worth * 0.82 * 10) / 10, from };
@@ -609,7 +727,7 @@ export function newYear(l: Life, pick: { club: number; pay: number; years: numbe
     if (pick.club !== from) {
       l.diary.push({ year: l.year, chapter: "pro", text: `Signed with ${teamWord(c.teams[pick.club])}` });
       l.clubStars = clamp(1 + (hashSeed(l.seed, "club", pick.club) % 41) / 10, 1, 5);
-      l.chem = 34; l.trust = 55;
+      l.chem = 34; l.trust = 55; newCoach(l);
       c.userTeam = pick.club;
     }
     l.salary = pick.pay; l.years = pick.years;
@@ -617,11 +735,13 @@ export function newYear(l: Life, pick: { club: number; pay: number; years: numbe
     p.contract = makeContract(pick.pay, pick.years, 0.5);
   }
   l.years--;
+  const same = l.god?.on && l.god.rules.ageless ? { age: p.age, attrs: { ...p.attrs } } : null;
   for (let guard = 0; guard < 16 && !(c.phase === "regular" && c.week === 1 && c.year > l.year); guard++) { autoAdvance(c); p.teamId = c.userTeam; p.ps = false; p.retired = false; c.players[p.id] = p; }
   l.year = c.year;
   l.week = c.week;
   p.contract = makeContract(l.salary, Math.max(1, l.years), 0.5);
-  const lost = age(p);
+  const lost = same ? [] : age(p);
+  if (same) Object.assign(p, same);
   if (lost.length) text(l, "Trainer", `The years: ${lost.map((x) => `${x.k} -${x.by}`).join(", ")}. We work with what is left, and there is plenty.`);
   l.energy = 95;
   l.grades = [];
@@ -629,6 +749,16 @@ export function newYear(l: Life, pick: { club: number; pay: number; years: numbe
   crowd(l);
   l.step = "week";
   beginWeek(l);
+}
+/** To another club in the middle of a season. The week he is in is played there. */
+export function moveClub(l: Life, club: number) {
+  const c = l.world!, p = man(l);
+  l.diary.push({ year: l.year, chapter: "pro", text: `Traded to ${teamWord(c.teams[club])}` });
+  l.clubStars = clamp(1 + (hashSeed(l.seed, "club", club) % 41) / 10, 1, 5);
+  l.chem = 34; l.trust = 55; newCoach(l);
+  c.userTeam = club;
+  put(l, p, race(l).me >= race(l).him);
+  crowd(l);
 }
 /** When to stop is his. */
 export function retire(l: Life) { l.step = "done"; l.chapter = "over"; l.diary.push({ year: l.year, chapter: "over", text: "Took the tape off for the last time" }); }
@@ -649,15 +779,18 @@ export const walkOnly = (l: Life): boolean => l.offers.every((o) => o.walkOn);
 export function spendWell(l: Life) {
   const p = man(l);
   for (let n = 0; n < 60; n++) {
-    const want = BUILDS.map((b) => ({ k: b.k, c: costOf(p.attrs[b.k], fitOf(p, b.k, l.seed)) * (["spd", "agi", "str"].includes(b.k) ? 1.8 : 1) })).sort((a, b) => a.c - b.c);
+    const want = BUILDS.map((b) => ({ k: b.k, c: costOf(p.attrs[b.k], fitOf(p, b.k, l.seed)) * (b.k === "cat" || b.k === "bcv" ? 6 : ["spd", "agi", "str"].includes(b.k) ? 1.8 : 1) })).sort((a, b) => a.c - b.c);
     if (!want.some((x) => buy(p, x.k, l.bank, l.open, l.seed).ok)) return;
   }
 }
+/** Answers the door the safe way and takes the easy dare, as he would on an ordinary week. */
+function lead(l: Life) { const k = knockNow(l); if (k) open(l, Math.max(0, k.replies.findIndex((a) => !a.risk && !((a.does.cash ?? 0) < 0)))); if (starts(l)) take(l, daresNow(l)[0].id); }
 /** One step of his life by the same rules, with ordinary choices. This is how the years somebody skips are lived. */
 export function liveOn(l: Life) {
   if (l.step === "week") {
     if (!nextGame(l)) { goOn(l); return; }
     for (const id of l.energy < 55 ? ["rest", "study", "rest", "film"] : ["throw", "film", "study", "lift", "home"]) if (JOBS.find((j) => j.id === id)!.when?.(l) !== false) doJob(l, id);
+    lead(l);
     finish(l, null);
     spendWell(l);
   } else if (l.step === "after") goOn(l);

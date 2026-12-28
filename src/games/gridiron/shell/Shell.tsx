@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Medal, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
 import { capSpace, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
 import { ovr } from "../gmPlayers";
+import { placeOf } from "../ladder/sides";
 import type { Career, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
@@ -47,7 +48,7 @@ interface Props {
 
 export function Shell({ route, player, navigate, save, against, render, renderPlayer, breaking, flight, launching, newsOpen, setNews }: Props) {
   const { c } = useGm();
-  const { back, busy, advance } = useShell();
+  const { back, busy, advance, jump } = useShell();
   const t = userTeam(c);
   const { id } = parseRoute(route);
   const section = sectionOf(id);
@@ -156,7 +157,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
           <div className="gx-top-right">
             <dl className="gx-facts">
               <div><dt>Active</dt><dd>{k.active}/{rosterLimit(c)}</dd></div>
-              <div className={space < 0 ? "is-bad" : ""}><dt>Cap space</dt><dd>{cash(space)}</dd></div>
+              {c.level ? <div><dt>Prestige</dt><dd>{c.ladder?.sides[c.level].p[placeOf(c, t.id)].toFixed(1)}</dd></div> : <div className={space < 0 ? "is-bad" : ""}><dt>Cap space</dt><dd>{cash(space)}</dd></div>}
             </dl>
             <button type="button" className="gx-ico" onClick={() => setFinder(true)} aria-label="Find anything"><Search size={20} aria-hidden="true" /></button>
             <button type="button" className={`gx-ico${save.status === "error" ? " is-bad" : ""}`} onClick={() => setGear(true)} aria-label={`Options. ${save.label}`}><Settings size={20} aria-hidden="true" /></button>
@@ -171,7 +172,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
         </div>
         <footer className="gx-foot">
           <Ticker c={c} onNews={() => setNews(true)} breaking={breaking ?? null} />
-          <NextUp c={c} busy={busy} onAdvance={advance} />
+          <NextUp c={c} busy={busy} onAdvance={advance} onJump={jump} />
         </footer>
         <div className="gx-hints" role="note" aria-label="Keys on this screen">
           {strip.map(([key, label]) => <span key={key + label}><kbd>{pad ? padKey(key) : key}</kbd>{label}</span>)}
@@ -244,7 +245,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
 function SubNav({ route, navigate, hidden }: { route: string; navigate: (to: string) => void; hidden: boolean }) {
   const { c } = useGm();
   const set = playoffsSet(c);
-  const list = screensIn(sectionOf(route)).filter(([id]) => id === route || screenOffered(id, set));
+  const list = screensIn(sectionOf(route)).filter(([id]) => id === route || screenOffered(id, set, c));
   const root = useRef<HTMLElement>(null);
   useEffect(() => { const el = root.current, on = el?.querySelector<HTMLElement>("[aria-current]"); if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }, [route]);
   if (list.length < 2) return <div className="gx-sub" />;
@@ -280,13 +281,14 @@ function Ticker({ c, onNews, breaking }: { c: Career; onNews: () => void; breaki
   );
 }
 
-function NextUp({ c, busy, onAdvance }: { c: Career; busy: boolean; onAdvance: () => void }) {
+function NextUp({ c, busy, onAdvance, onJump }: { c: Career; busy: boolean; onAdvance: () => void; onJump: () => void }) {
   const g = focusGame(c);
   const o = g ? oppOf(c, g) : null;
   return (
     <div className="gx-next">
       {g && o && <span className="gx-next-g"><Mark team={o} size={24} /><span>{g.result ? "Final" : "Next"}: {g.home === c.userTeam ? "" : "at "}<b>{o.abbr}</b>, {roundLabel(g)}</span></span>}
       <Btn look="main" small busy={busy} disabled={busy} onClick={onAdvance}><FastForward size={15} aria-hidden="true" />{busy ? "Playing the week" : advanceLabel(c)}</Btn>
+      <Btn small className="gx-jump" disabled={busy} onClick={onJump} aria-haspopup="dialog"><CalendarDays size={16} aria-hidden="true" />Jump ahead</Btn>
     </div>
   );
 }
@@ -370,14 +372,15 @@ const ACTIONS: Finding[] = [
 /** Ctrl+K: finds any screen, player, club or action by name. */
 export function Finder({ onClose, navigate, save }: { onClose: () => void; navigate: (to: string) => void; save: SaveView }) {
   const { c, openPlayer } = useGm();
-  const { advance, origin } = useShell();
+  const { advance, jump, origin } = useShell();
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const list = useMemo<Finding[]>(() => {
     const n = q.trim().toLowerCase();
-    const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c))).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
+    const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c), c)).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
     const adv: Finding = { id: "a-adv", kind: "Action", label: advanceLabel(c), note: "Plays what is left and moves on", run: { action: "advance" } };
-    const all = [...screens, adv, ...ACTIONS];
+    const leap: Finding = { id: "a-jump", kind: "Action", label: "Jump ahead", note: "To the trade deadline, the playoffs, the draft or any week", run: { action: "jump" } };
+    const all = [...screens, adv, leap, ...ACTIONS];
     if (!n) return all.slice(0, 9);
     return [...all.filter((f) => `${f.label} ${f.note}`.toLowerCase().includes(n)), ...findTeams(c, q), ...findPeople(c, q)].slice(0, 30);
   }, [c, q]);
@@ -390,7 +393,7 @@ export function Finder({ onClose, navigate, save }: { onClose: () => void; navig
     window.setTimeout(() => {
       if (f.run.go) navigate(f.run.go);
       else if (f.run.player !== undefined) { origin.current = null; openPlayer(f.run.player); }
-      else ({ save: save.save, export: save.exportFile, slots: save.slots, quit: save.quit, advance } as Record<string, () => void>)[f.run.action!]?.();
+      else ({ save: save.save, export: save.exportFile, slots: save.slots, quit: save.quit, advance, jump } as Record<string, () => void>)[f.run.action!]?.();
     }, 0);
   };
   return (

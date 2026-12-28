@@ -4,6 +4,7 @@ import { ArrowLeft, Check, CircleAlert, LogIn } from "lucide-react";
 import { useRegisterRoom } from "../../lib/room";
 import { Avatar, AvatarPicker } from "../../components/avatar/AvatarView";
 import { StyledUsername } from "../../components/cosmetics/Cosmetics";
+import { ReadyMark, seatClass, Sidekick } from "../../components/cosmetics/Party";
 import { loadAvatar, saveAvatar } from "../../components/avatar/avatarData";
 import { useEscape } from "../../components/navigation/spatialNav";
 import { adoptSeatId, clearSeat, loadSeat, saveSeat } from "../../lib/rejoin";
@@ -185,14 +186,15 @@ export function PartyJoin({ def, code: linkCode, name: givenName, onExit }: Prop
               <p className="page-lede">{lobby.phase === "playing" ? "The game is starting…" : `${lobby.note ? `${lobby.note}. ` : ""}Ready up, then wait for the host to start.`}</p>
               <ol className="rpg-players">
                 {players.map((p, i) => (
-                  <li key={p.id} className={p.id === me ? "is-turn" : ""}>
+                  <li key={p.id} className={`${p.id === me ? "is-turn" : ""}${seatClass(p.avatar, true)}`}>
                     <span className="rpg-rank">{i + 1}</span>
                     <Avatar name={p.name} avatar={p.avatar} size={34} />
                     <span className="rpg-grow">
                       <StyledUsername name={p.name} styleId={(p.avatar)?.style} />
                       {p.id === me && <span className="meta"> · you</span>}
                     </span>
-                    <span className={`rpg-status${p.ready ? " is-ready" : ""}`}>{p.ready ? "Ready" : "Not ready"}</span>
+                    <Sidekick avatar={p.avatar} mood={p.ready ? "ready" : "idle"} />
+                    <span className={`rpg-status${p.ready ? " is-ready" : ""}`}><ReadyMark avatar={p.avatar} ready={!!p.ready} /></span>
                   </li>
                 ))}
               </ol>

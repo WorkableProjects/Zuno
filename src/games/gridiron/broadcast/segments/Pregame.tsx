@@ -11,7 +11,7 @@ import { Board, i, Man, type Stage } from "./parts";
 export function TrophyIntro({ s }: { s: Stage; d: SegmentOf<"trophy"> }) {
   return (
     <div className="bd bd-trophy" data-tone="ink">
-      <strong className="tr-word"><span>{BOWL.split(" ")[0]}</span><span>Bowl</span></strong>
+      <strong className="tr-word"><span>{BOWL.split(" ")[0]}</span><span>{BOWL.split(" ")[1]}</span></strong>
       <Trophy className="tr-cup" />
       <span className="tr-foot">{s.teams[1].name} and {s.teams[0].name}, {s.show.c.year} season</span>
     </div>

@@ -1,13 +1,13 @@
 /** What a playoff week puts on: the band under the header and the scenery behind the screens. Each round adds to the last, and the Zuno Bowl takes over. */
-import { BOWL } from "../gmWords";
+import { BOWL, LEVEL } from "../gmWords";
 import { memo, type CSSProperties } from "react";
 import type { Career } from "../gmTypes";
 import { Mark } from "./parts";
-import { bracketOf, confName, eventOf, playoffGames, standingOf, winnerOf, type Round } from "./bracket";
+import { halfOf, bracketOf, confName, eventOf, playoffGames, standingOf, winnerOf, type Round } from "./bracket";
 import { teamVars } from "./theme";
 
-const WORD: Record<Round, string> = { WC: "Wild Card weekend", DIV: "Divisional weekend", CONF: "Championship Sunday", get BOWL() { return BOWL; } };
-const PAINT: Record<Round, string> = { WC: "Wild Card", DIV: "Divisional", CONF: "Championship", get BOWL() { return BOWL; } };
+const WORD: Record<Round, string> = { get WC() { return LEVEL === "pro" ? "Wild Card weekend" : "First round"; }, get DIV() { return LEVEL === "pro" ? "Divisional weekend" : "Quarterfinals"; }, get CONF() { return LEVEL === "pro" ? "Championship Sunday" : "Semifinals"; }, get BOWL() { return BOWL; } };
+const PAINT: Record<Round, string> = { get WC() { return LEVEL === "pro" ? "Wild Card" : "First round"; }, get DIV() { return LEVEL === "pro" ? "Divisional" : "Quarterfinal"; }, get CONF() { return LEVEL === "pro" ? "Championship" : "Semifinal"; }, get BOWL() { return BOWL; } };
 const LINE: Record<Round, string> = { WC: "Lose and go home", DIV: "Eight teams, four games", get CONF() { return `Two trips to the ${BOWL}`; }, BOWL: "One game for the title" };
 
 /** A row of every club in the field. The ones that are out are struck off, so the band itself counts down. */
@@ -26,12 +26,12 @@ export function EventBand({ event, c, here, onOpen }: { event: Round; c: Career;
     );
   }
   const ids = Object.keys(b.seeds).map(Number).sort((x, y) => b.seeds[x] - b.seeds[y]);
-  const row = (x: 0 | 1) => <span className={`ev-crests is-${x}`}>{ids.filter((id) => c.teams[id].conf === x).map((id) => <span key={id} className={`${standingOf(c, id, b).state === "out" ? "is-out" : ""}${id === c.userTeam ? " is-you" : ""}`}><Mark team={c.teams[id]} size={30} /></span>)}</span>;
+  const row = (x: 0 | 1) => <span className={`ev-crests is-${x}`}>{ids.filter((id) => halfOf(c, id) === x).map((id) => <span key={id} className={`${standingOf(c, id, b).state === "out" ? "is-out" : ""}${id === c.userTeam ? " is-you" : ""}`}><Mark team={c.teams[id]} size={30} /></span>)}</span>;
   const done = playoffGames(c).filter((g) => g.round === event && winnerOf(g) !== null).length, all = playoffGames(c).filter((g) => g.round === event).length;
   return (
     <button type="button" className={`gx-event is-${event}`} onClick={onOpen} aria-current={here ? "true" : undefined} aria-label={`${WORD[event]}. ${LINE[event]}. ${done} of ${all} games final. Open the bracket`}>
       {row(0)}
-      <span className="ev-word"><strong>{WORD[event]}</strong><i>{done ? `${done} of ${all} games final` : event === "CONF" ? `${confName(0)} and ${confName(1)} titles` : LINE[event]}</i></span>
+      <span className="ev-word"><strong>{WORD[event]}</strong><i>{done ? `${done} of ${all} games final` : event === "CONF" ? LEVEL === "pro" ? `${confName(0)} and ${confName(1)} titles` : LINE[event] : LINE[event]}</i></span>
       {row(1)}
     </button>
   );

@@ -3,7 +3,7 @@ import { readPad } from "../src/games/gridiron/control/playPad";
 import { FILL, FIRM, GOLD, judge, TAP } from "../src/games/gridiron/sim/play/passMeter";
 import { bit, isDualSense, padKind, padWords, PadReader, REST, type Btn, type PadState } from "../src/games/gridiron/sim/control/pad";
 import { SHEETS } from "../src/games/gridiron/sim/control/scheme";
-import { buttonsOf, hotRoute, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
+import { breakOf, buttonsOf, hotKind, hotMenu, hotRoute, restem, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
 import { LivePlay, type LiveBit } from "../src/games/gridiron/sim/play/live";
 import type { LiveSetup } from "../src/games/gridiron/sim/play/manual";
 import type { JoltModule } from "../src/games/gridiron/sim/physics/world";
@@ -73,8 +73,8 @@ describe("reading a controller", () => {
 });
 
 describe("at the line", () => {
-  it("has all ten Madden sheets", () => {
-    expect(SHEETS.map((s) => s.name)).toEqual(["Ballcarrier", "Passing", "Preplay offense", "Preplay defense", "Ball in air", "Defensive engaged", "Defensive pursuit", "Defensive coverage", "Blocking", "Player locked receiver"]);
+  it("has all ten Madden sheets, and one for the kicker", () => {
+    expect(SHEETS.map((s) => s.name)).toEqual(["Ballcarrier", "Passing", "Preplay offense", "Preplay defense", "Ball in air", "Defensive engaged", "Defensive pursuit", "Defensive coverage", "Blocking", "Player locked receiver", "Kicking and punting"]);
   });
   it("gives the buttons out from left to right with the backs last", () => {
     const plan = buildPlan(call("short")), list = targetsOf(plan), wide = list.filter((i) => plan.players[i].at.y >= -3);
@@ -104,6 +104,30 @@ describe("at the line", () => {
     const { def } = input("short", 3), was = structuredClone(def);
     shiftDefense(def, "lineL");
     def.players.forEach((p, i) => expect(p.at.x - was.players[i].at.x).toBeCloseTo(["DE", "DT", "NT", "EDGE"].includes(p.role) ? -0.9 : 0));
+  });
+  it("has the hot routes of each place, on two sheets, toward the ball and away from it", () => {
+    for (const kind of ["wide", "slot", "end", "back"] as const) {
+      const names = new Set<string>();
+      for (const leaf of [0, 1] as const) for (const x of [-12, 12]) {
+        const m = hotMenu(kind, x, leaf, "");
+        expect(new Set(m.options.map((o) => o.key)).size).toBe(m.options.length);
+        for (const o of m.options.filter((y) => y.route && !["stem", "smart", "block"].includes(y.route))) {
+          const j = hotRoute({ x, y: kind === "back" ? -5 : 0 }, o.route!);
+          names.add(o.text);
+          expect(j.do, `${kind} ${o.route}`).toBe("route");
+          if (j.do === "route") for (const p of j.pts) expect(Math.abs(p.x), `${kind} ${o.route}`).toBeLessThan(27.5);
+          // What is on the key toward the ball goes toward it, and the other key away.
+          const end = j.do === "route" ? j.pts.at(-1)!.x - x : 0;
+          if (["in", "slant", "drag", "cross", "over"].includes(o.route!)) { expect(Math.sign(end)).toBe(-Math.sign(x)); expect(o.key).toContain(x < 0 ? "right" : "left"); }
+        }
+      }
+      expect(names.size).toBeGreaterThanOrEqual(13);
+    }
+    const plan = input("short", 3).plan;
+    expect(plan.players.slice(6).map((_, k) => hotKind(plan, k + 6))).toContain("wide");
+    const out = hotRoute({ x: 12, y: 0 }, "out");
+    expect(breakOf(restem(out, 4)) - breakOf(out)).toBe(4);
+    expect(breakOf(restem(out, -40))).toBe(1.5);
   });
   it("lights up a hot route by itself, only that one, and lets it go dark", () => {
     const r = drive(input("short", 5), 0, ({ t }) => [tap(t, 0.5, "triangle"), tap(t, 0.8, "circle"), tap(t, 1.2, "down")].find((x) => x.b) ?? REST, {}, 5);
@@ -161,8 +185,19 @@ describe("every button does what its sheet says", () => {
     });
   };
   it.each([
-    ["hurdle", down("triangle")], ["spin", down("circle")], ["stiffarm", down("cross")], ["truck", flick(0, 1)], ["hesitate", flick(0, -1)], ["juke", flick(1, 0)], ["reach", flick(0, 1, ["l2"])], ["showboat", down("cross", "l2")], ["giveup", down("square")],
+    ["hurdle", down("triangle")], ["spin", down("circle")], ["stiffarm", down("cross")], ["truck", flick(0, 1)], ["hesitate", flick(0, -1)], ["juke", flick(1, 0)], ["reach", flick(0, 1, ["l2"])], ["showboat", down("cross", "l2")],
   ] as Array<[string, PadState]>)("ballcarrier: %s", (move, press) => { expect(moves(run(press).events)).toContain(move); }, 30000);
+  it("gives himself up on two taps of square, as the sheet says, and not on one", () => {
+    const taps = (n: number) => { let from = -1; return drive(input("run", 4), 0, ({ t, since, state }) => {
+      if (since < 0) return tap(t, 0.6, "cross");
+      if (state.sheet !== "ballcarrier" || state.me === 0) return REST;
+      if (from < 0) from = since;
+      const u = since - from, on = (u > 0.35 && u < 0.43) || (n > 1 && u > 0.55 && u < 0.63);
+      return on ? { ...down("square"), ly: 1 } : { ...REST, ly: 1 };
+    }); };
+    expect(moves(taps(2).events)).toContain("giveup");
+    expect(moves(taps(1).events)).not.toContain("giveup");
+  }, 30000);
   it("rolls the stick into a spin, and dives when square is held", () => {
     let from = -1;
     const r = drive(input("run", 4), 0, ({ t, since, state }) => {
@@ -399,4 +434,28 @@ describe("locked to one man", () => {
       expect(locked.data).toEqual(free.data);
     }
   }, 90000);
+});
+
+describe("nobody goes down by himself", () => {
+  type Inside = { snapDone: boolean; whistleAt: number; t: number; felt: number; gaveUp: boolean; carrier: number; facts: { end: string; fumble?: unknown }; players: Array<{ id: number; com: number[] }> };
+  it("lets a runner go on until somebody has him, and does not take the button that caught the ball for giving up", () => {
+    let runs = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const p = new LivePlay(J, input("run", seed), false, setup(0)), g = (p as unknown as { game: Inside }).game ?? (Object.values(p).find((x) => (x as Inside)?.players?.length === 22) as Inside);
+      p.start();
+      let t = 0, since = -1;
+      while (!p.over && t < 25) {
+        t += 1 / 60;
+        if (g.snapDone && since < 0) since = t;
+        // Square is down through the handoff and let go just after it: that press was not for the runner.
+        const held = since >= 0 && t - since < 0.75, ran = { ...REST, ly: -1, lx: Math.sin(t * 1.7 + seed) * 0.7, r2: 1 };
+        p.pad(t > 0.4 && t < 0.47 ? down("cross") : since < 0 ? REST : held ? { ...ran, ...down("square"), ly: -1 } : ran);
+        const was = g.whistleAt;
+        p.step(1 / 60);
+        if (was < 0 && g.whistleAt >= 0 && g.facts.end === "tackle" && g.carrier > 0) { runs++; expect(g.gaveUp, `seed ${seed}`).toBe(false); expect(g.facts.fumble || g.t - g.felt < 2, `seed ${seed}`).toBeTruthy(); }
+      }
+      p.destroy();
+    }
+    expect(runs).toBeGreaterThan(1);
+  }, 60_000);
 });

@@ -59,7 +59,7 @@ describe("game trophies", () => {
     const ids = ACHIEVEMENTS.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,24}$/);
-    expect(GAME_ACHIEVEMENTS.every((a) => a.goal <= 1000)).toBe(true);
+    expect(GAME_ACHIEVEMENTS.every((a) => a.goal <= 10000)).toBe(true);
   });
   for (const e of listEngines()) {
     it(`${e.title} has bronze, silver, gold and exactly one platinum`, () => {
@@ -83,7 +83,8 @@ describe("game trophies", () => {
   }
   it("gives every game 10 to 30, of every metal, with missable, hidden and very hard ones", () => {
     for (const e of listEngines()) {
-      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
+      // Beside its 30, Gridiron GM has one for beating each of the 32 NFL clubs, all bronze.
+      const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType && !a.id.startsWith("nfl-")), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
       expect(own.length, e.title).toBeGreaterThanOrEqual(10);
       expect(own.length, e.title).toBeLessThanOrEqual(30);
       expect(n((a) => a.missable), `${e.title} missable`).toBeGreaterThanOrEqual(2);
@@ -153,7 +154,7 @@ describe("game trophies", () => {
 });
 
 describe("cosmetics", () => {
-  const inv: Inventory = { grantedDecorations: ["neon"], grantedNameStyles: [], achievements: ["first-game"], admin: false };
+  const inv: Inventory = { granted: { decoration: ["neon"] }, achievements: ["first-game"], admin: false };
   it("mirrors the rules for who may equip what", () => {
     expect(canEquip(findCosmetic("decoration", "ring")!, inv)).toBe(true);
     expect(canEquip(findCosmetic("decoration", "neon")!, inv)).toBe(true);

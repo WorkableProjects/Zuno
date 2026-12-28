@@ -1,25 +1,35 @@
 /** The pages that hold everything up until he has done something: after a game, signing day, the road to the draft, the end of a year. */
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { gmUi } from "../../gmUiSfx";
 import { draftFilm, signingFilm } from "../../gmFilms";
 import { headLook } from "../../gmCoachLook";
 import type { LeagueBuild } from "../../gmLeague";
 import { play, reducedMotion } from "../../shell/motion";
 import { BOSS, dressedUp, kinOf } from "../../shell/people";
-import { CHAPTER_NAMES, doStop, draftNight, endSummer, goOn, hallVote, man, market, myTeam, newYear, race, retire, role, secondYear, sign, stopNow, STOPS, teamWord, turnPro, walkOnly } from "../life";
+import { callsOf, SHEET, CHECKS, CHAPTER_NAMES, doStop, draftNight, endSummer, goOn, hallVote, man, market, myTeam, newYear, race, retire, role, secondYear, sign, stopNow, STOPS, teamWord, turnPro, walkOnly } from "../life";
 import { BUILDS, FEATS, overallOf } from "../growth";
 import { dollars } from "../money";
 import { range } from "../recruit";
 import { COLLEGES, collegeName, schemeOf } from "../schools";
 import { SITUATIONS, type Situation } from "../impact";
 import { TeamLogo } from "../../screens/ui";
-import { Drill, Leaf, Press, SchoolCrest, useRoad } from "./bits";
+import { Leaf, Press, SchoolCrest, useRoad } from "./bits";
+import { DrillPlay } from "./DrillPlay";
+import { EVENTS, gifts } from "../drills";
 import { Book, OfferList } from "./Pages";
 
 const Theatre = lazy(() => import("../../field3d/Theatre"));
 
+/** What he set out to do and did, stamped one after another; everything else in plain lines. */
+function Stamps({ notes }: { notes: string[] }) {
+  const root = useRef<HTMLUListElement>(null), kinds = [["Dare made: ", "Dare made"], ["Goal reached: ", "Goal reached"], ["On the wall: ", "On the wall"]] as const, big = notes.flatMap((n) => { const k = kinds.find(([at]) => n.startsWith(at)); return k ? [{ name: k[1], text: n.slice(k[0].length) }] : []; });
+  useEffect(() => { root.current?.querySelectorAll<HTMLElement>("li").forEach((el, i) => play(el, { transform: "scale(1.5) rotate(-7deg)", opacity: 0 }, { transform: "none", opacity: 1 }, { ms: 260, delay: 500 + i * 340 })); const ids = reducedMotion() ? [] : big.map((_, i) => window.setTimeout(() => gmUi("lockIn"), 640 + i * 340)); return () => ids.forEach((id) => window.clearTimeout(id)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{big.length > 0 && <ul className="ro-stamps" ref={root}>{big.map((b) => <li key={b.text}><i>{b.name}</i><b>{b.text.split(". ")[0]}</b><small>{b.text.split(". ").slice(1).join(". ")}</small></li>)}</ul>}{notes.filter((n) => !kinds.some(([at]) => n.startsWith(at))).map((n) => <p key={n} className="rd-lead">{n}.</p>)}</>;
+}
+
 /** What the game made of him: one grade, the plays behind it, and what it left him with. */
 export function After() {
-  const { l, touch } = useRoad(), x = l.last!, g = x.grade, won = g.won;
+  const { l, touch } = useRoad(), x = l.last!, g = x.grade, won = g.won, felt = x.played ? l.trusts?.at(-1)?.by : undefined;
   return (
     <Leaf title={`${won ? "Won" : g.tied ? "Tied" : "Lost"} ${x.score[0]}-${x.score[1]}`} wide aside={<p className="rd-hours">against {x.against}</p>}>
       {x.played ? <>
@@ -30,8 +40,9 @@ export function After() {
       </> : <p className="rd-lead">You did not play. You watched {race(l).name}, and you saw things.</p>}
       <h2 className="rd-h">What it left you</h2>
       <div className="rd-bank"><span><b>+{x.earned.skill}</b>skill</span><span><b>+{x.earned.mind}</b>mind</span><span><b>+{x.earned.body}</b>body</span>{x.slip && <span><b>{dollars(x.slip.left)}</b>this week</span>}</div>
+      {felt !== undefined && <p className="rd-lead">Coach's trust: {Math.round(l.trust)}, {felt >= 0 ? "up" : "down"} {Math.abs(felt)}. {{ coach: `At ${CHECKS} you may change the play at the line.`, checks: `At ${SHEET.trust}, after ${SHEET.games} games for him, you call them all.`, sheet: "The call sheet is yours." }[callsOf(l)]}</p>}
       {x.gates.map((k) => <p key={k} className="rd-open">A gate is open: {BUILDS.find((b) => b.k === k)!.name}. {FEATS[k].text}. You did.</p>)}
-      {x.notes.map((n) => <p key={n} className="rd-lead">{n}.</p>)}
+      <Stamps notes={x.notes} />
       <div className="rd-row is-end"><Press big autoFocus onClick={() => { goOn(l); touch(); }}>{l.chapter === "pro" ? "Tuesday" : "Monday"}</Press></div>
     </Leaf>
   );
@@ -83,7 +94,7 @@ const ANSWERS = [
 ] as const;
 /** The five stops. Together they can move him by about half a round. */
 export function Stops() {
-  const { l, touch } = useRoad(), s = stopNow(l), [n, setN] = useState(0), [sum, setSum] = useState(0), [go, setGo] = useState(false), [trips, setTrips] = useState<number[]>([]), [film, setFilm] = useState(false), p = man(l);
+  const { l, touch, play } = useRoad(), s = stopNow(l), [n, setN] = useState(0), [sum, setSum] = useState(0), [go, setGo] = useState(false), [trips, setTrips] = useState<number[]>([]), [film, setFilm] = useState(false), p = man(l);
   const end = (score: number, words: string) => { doStop(l, score, words); setGo(false); setN(0); setSum(0); touch(); };
   if (!s) {
     if (film && l.drafted) return <Show kind="draft" onDone={() => { l.step = "drafted"; touch(); }} />;
@@ -96,17 +107,25 @@ export function Stops() {
       </Leaf>
     );
   }
-  const legs = (p.attrs.spd + p.attrs.agi) / 2, arm = (p.attrs.thp + p.attrs.tad + p.attrs.tam) / 3;
+  if (go && (s.id === "combine" || s.id === "proday" || s.id === "allstar")) {
+    const event = s.id;
+    return <DrillPlay key={event} ids={EVENTS[event]} title={s.title} venue={event === "combine" ? "hall" : event === "proday" ? "field" : "stadium"} seed={event} onDone={(list) => {
+      const got = gifts(p, list), mean = list.reduce((a, b) => a + b.score, 0) / list.length, best = [...list].sort((a, b) => b.score - a.score)[0];
+      l.drills = { ...l.drills, [event]: list };
+      const words = `${best.text}${got.length ? `. ${got.map((g) => `+${g.by} ${BUILDS.find((b) => b.k === g.k)?.name.toLowerCase() ?? g.k}`).join(", ")}` : ""}`;
+      if (event === "allstar") { l.star = { night: Math.round(mean) }; setGo(false); touch(words); } else end(mean, words);
+    }} />;
+  }
   return (
     <Leaf title={s.title} wide aside={<p className="rd-hours">Stop {l.stops.length + 1} of {STOPS.length}. {range(l).text}</p>}>
       <p className="rd-lead">{s.about}</p>
-      {!go ? <div className="rd-row is-end"><Press quiet onClick={() => end(55, "Did what was asked")}>Let it go by</Press><Press big autoFocus onClick={() => setGo(true)}>{s.id === "talks" ? "Sit down" : s.id === "visits" ? "Pack a bag" : "Get ready"}</Press></div>
+      {s.id === "allstar" && l.star ? <><p>The skills night is done: {l.star.night} of 100. Tomorrow is the game, East against West, and every club has somebody in the stands.</p><div className="rd-row is-end"><Press quiet onClick={() => end(l.star!.night * 0.5 + 27, "A good night, and a seat for the game")}>Let the game go by</Press><Press big autoFocus onClick={() => play("star")}>Play the game</Press></div></>
+        : !go ? <div className="rd-row is-end"><Press quiet onClick={() => end(55, "Did what was asked")}>Let it go by</Press><Press big autoFocus onClick={() => setGo(true)}>{s.id === "talks" ? "Sit down" : s.id === "visits" ? "Pack a bag" : "Get ready"}</Press></div>
         : s.id === "talks" ? (() => { const q = ANSWERS[(n + (l.seed % 4)) % 4], m = l.moments[0]; return n >= 3 ? <div><p>They close the folder. Somebody at the end of the table is still writing.</p><div className="rd-row is-end"><Press big autoFocus onClick={() => end(34 + sum * 17 + p.attrs.awr * 0.12, sum >= 3 ? "The room went quiet, the good way" : sum === 2 ? "Solid in the room" : "They wanted to hear more")}>Shake hands</Press></div></div>
           : <div className="rd-quiz"><p>{n === 0 && m ? `They put a still from the ${m.against} game on the wall. ${m.when}: ${m.text.toLowerCase()}. ` : ""}{q.q}</p><ul>{q.a.map((a, i) => <li key={a}><Press onClick={() => { setSum(sum + (i === q.best ? 1 : 0)); setN(n + 1); }}>{a}</Press></li>)}</ul></div>; })()
         : s.id === "visits" ? <div><p>Five clubs have asked. You can make three of them.</p><ul className="rd-clubs">{[...l.stock].sort((a, b) => b.like - a.like).slice(0, 5).map((v) => { const t = l.clubs.find((c) => c.id === v.club)!; return <li key={v.club}><span className="rd-dot" style={{ background: t.colors[0], borderColor: t.colors[1] }} aria-hidden="true" /><div><b>{t.city} {t.name}</b><small>They like you. How much, they do not say.</small></div><Press aria-pressed={trips.includes(v.club)} onClick={() => setTrips(trips.includes(v.club) ? trips.filter((x) => x !== v.club) : trips.length < 3 ? [...trips, v.club] : trips)}>{trips.includes(v.club) ? "Going" : "Go"}</Press></li>; })}</ul>
           <div className="rd-row is-end"><Press big disabled={trips.length < 1} onClick={() => { for (const v of l.stock) if (trips.includes(v.club)) { v.know = Math.min(1, v.know + 0.25); v.like = Math.min(100, v.like + 2 + l.trust * 0.02); } end(56 + l.regard * 0.2 + l.calm * 0.08, `Saw ${trips.length} ${trips.length === 1 ? "building" : "buildings"}, and remembered the names`); }}>Fly</Press></div></div>
-        : <Drill key={`${s.id}${n}`} name={s.id === "combine" ? ["The forty", "The three-cone", "Throwing"][n] : s.id === "allstar" ? ["One on ones", "The game"][n] ?? "" : ["The script", "The deep ball"][n] ?? ""} cue={s.id === "combine" && n === 0 ? "Come out low, and lean at the line." : s.id === "combine" && n === 1 ? "Plant, turn, go." : "Let it go as he comes out of his break."}
-          onDone={(w) => { const base = s.id === "combine" ? (n < 2 ? legs : arm) : arm, got = (base - 62) * 1.25 + 50 + (w - 1) * 46, last = s.id === "combine" ? 2 : 1; if (n < last) { setSum(sum + got); setN(n + 1); } else { const score = Math.max(5, Math.min(99, (sum + got) / (last + 1))); end(score, score > 74 ? "Turned heads" : score > 58 ? "Did himself some good" : score > 44 ? "About what they thought" : "Not his best day"); } }} />}
+        : null}
     </Leaf>
   );
 }
@@ -124,12 +143,13 @@ export function Drafted({ league }: { league: () => Promise<LeagueBuild | null> 
 export function Summer() {
   const { l, touch } = useRoad(), [seen, setSeen] = useState(false), [work, setWork] = useState(false), x = race(l);
   if (!seen) return <Show kind="sign" onDone={() => setSeen(true)} />;
+  if (work) return <DrillPlay ids={EVENTS.camp} title="Rookie camp" venue="camp" seed="camp" onDone={(list) => { const mean = list.reduce((a, b) => a + b.score, 0) / list.length, got = gifts(man(l), list); l.drills = { ...l.drills, camp: list }; endSummer(l, 20 + mean * 0.75); touch(`Out of camp: ${role(l).toLowerCase()}.${got.length ? ` ${got.map((g) => `+${g.by} ${BUILDS.find((b) => b.k === g.k)?.name.toLowerCase() ?? g.k}`).join(", ")}.` : ""}`); }} />;
   return (
     <Leaf title="Rookie summer" wide aside={<p className="rd-hours">{teamWord(myTeam(l))}</p>}>
-      {work ? <Drill name="Camp" cue="Everything is faster here. Let it go as he comes out of his break." reps={4} onDone={(w) => { endSummer(l, 55 + (w - 1) * 110); touch(`Out of camp: ${role(l).toLowerCase()}.`); }} /> : <>
+      {<>
         <p className="rd-lead">{dollars(l.salary * 1e6)} a year for four years. A locker between a man with grey in his beard and {x.name}, who was here first.</p>
         <p>Camp and three preseason games decide what you are in the first week. The staff has you at <b>{x.me}</b>, and {x.name} at <b>{x.him}</b>. Nobody here promises you anything.</p>
-        <div className="rd-row is-end"><Press big autoFocus onClick={() => setWork(true)}>To camp</Press></div></>}
+        <div className="rd-row is-end"><Press quiet onClick={() => { endSummer(l, 55); touch(`Out of camp: ${role(l).toLowerCase()}.`); }}>Let camp go by</Press><Press big autoFocus onClick={() => setWork(true)}>To camp</Press></div></>}
     </Leaf>
   );
 }

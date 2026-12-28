@@ -29,7 +29,7 @@ export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; o
   const games = useMemo(() => Object.entries(stats).filter(([g]) => getEngine(g)).sort((a, b) => b[1].secs - a[1].secs), [stats]);
   const most = games[0]?.[1].secs || 1;
   const name = profile?.username || localName() || "Guest";
-  const deco = profile && findCosmetic("decoration", profile.decoration), style = profile && findCosmetic("nameStyle", profile.nameStyle);
+  const deco = profile && findCosmetic("decoration", profile.worn.decoration), style = profile && findCosmetic("nameStyle", profile.worn.nameStyle);
   const favorites = defsOf(useMarked("favorite")), [held, setHeld] = useState<AchievementDef | null>(null);
   useEscape(onBack);
   return (
@@ -38,7 +38,7 @@ export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; o
       <header className="sp-head">
         <Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={120} />
         <div className="sp-id">
-          <h1><StyledUsername name={name} styleId={profile?.nameStyle} /></h1>
+          <h1><StyledUsername name={name} styleId={profile?.worn.nameStyle} /></h1>
           {(deco || style) && <p>{[deco?.label, style?.label].filter(Boolean).join(", ")}</p>}
           <button type="button" className="hub-btn" onClick={onProfile}>{profile ? "Edit profile" : "Log in or make a profile"}</button>
         </div>

@@ -42,7 +42,7 @@ export function runStaffPlan(c: Career, card: WeekCard): string {
     case "trade": return answerOffer(c, card.offer!.id, staffOnOffer(c, card.offer!).accept);
     case "injury": {
       const p = c.players[card.playerId!];
-      return p.injury && p.injury.weeks >= 4 ? toggleIR(c, p.id) : `${fullName(p)} will rest until he is healthy.`;
+      return p.injury && p.injury.weeks >= 4 && !c.level ? toggleIR(c, p.id) : `${fullName(p)} will rest until he is healthy.`;
     }
     case "contract": {
       if (/wait/.test(card.staff!)) return "The staff will come back to it when there is cap room.";
@@ -100,7 +100,7 @@ function Messages() {
   const { c, update } = useGm();
   const [open, setOpen] = useState<number | null>(null);
   const list = c.inbox.slice(0, 12);
-  if (!list.length) return <Empty>No messages yet. The owner, scouts and league office write here.</Empty>;
+  if (!list.length) return <Empty>No messages yet. Everybody who wants something from you writes here.</Empty>;
   return (
     <ul className="gx-mail">
       {list.map((m) => (
@@ -151,7 +151,7 @@ function Card({ card, lead, onDone }: { card: WeekCard; lead?: boolean; onDone: 
     picks.push({ label: "See the table", run: () => go("trades") });
   }
   if (card.kind === "injury" && p?.injury) {
-    if (p.injury.weeks >= 4) picks.push({ label: "Injured reserve", stakes: "Opens a roster spot", run: () => onDone(card, toggleIR(c, p.id)) });
+    if (p.injury.weeks >= 4 && !c.level) picks.push({ label: "Injured reserve", stakes: "Opens a roster spot", run: () => onDone(card, toggleIR(c, p.id)) });
     if (severityOf(p) !== "season") picks.push({ label: "Play through it", stakes: "Lower ratings, and it can get worse", run: () => onDone(card, playThrough(c, p.id)) });
     picks.push({ label: "Rest him", stakes: "He sits until healthy", run: () => onDone(card, `${fullName(p)} will rest until he is healthy.`) });
   }

@@ -75,6 +75,9 @@ vi.mock("../src/lib/sfx", () => ({
 
 vi.mock("../src/games/gridiron/gmSamples", () => ({ loadClips: () => Promise.resolve(), clip: () => ({ duration: 4 }), playClip: () => null }));
 
+import { wallOf } from "../src/games/gridiron/gmAmbience";
+import { GROUND } from "../src/games/gridiron/gmGround";
+import { LINES } from "../src/games/gridiron/gmShouts";
 import { crowdMood, parseSoundLevel, StadiumSound, detailFor, type Scene } from "../src/games/gridiron/gmAmbience";
 import { cuesFor, heard, placed } from "../src/games/gridiron/gmFieldSfx";
 import type { PlayScript, PlaySpec } from "../src/games/gridiron/gmTypes";
@@ -180,9 +183,26 @@ describe("gridiron stadium sound", () => {
     expect(parseSoundLevel("other")).toBe("full");
     expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "presnap", 0.1)).toBe("cheer");
     expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.05)).toBe("drums");
-    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.2)).toBe("voice");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.15)).toBe("voice");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.25)).toBe("fan");
+    expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.6)).toBe("easy");
+    expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "presnap", 0.5)).toBe("tense");
     expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.45)).toBe("beat");
     expect(detailFor({ level: 0.5, bright: 0.3, tension: 0 }, "between", 0.9)).toBe(null);
     expect(detailFor({ level: 0.8, bright: 0.8, tension: 0.8 }, "live", 0.1)).toBe(null);
+  });
+});
+
+describe("a third down at home", () => {
+  const scene = (more: Partial<Scene>): Scene => ({ phase: "presnap", kick: false, poss: 1, down: 1, ballOn: 40, quarter: 2, clock: 600, score: [7, 7], market: "Medium", playoff: false, neutral: false, ...more });
+  it("brings the whole ground up, and nothing else does", () => {
+    const third = crowdMood(scene({ down: 3 })), first = crowdMood(scene({})), ours = crowdMood(scene({ down: 3, poss: 0 }));
+    expect(third.level).toBeGreaterThan(first.level + 0.25);
+    expect(wallOf(third)).toBeGreaterThan(0.3); expect(wallOf(first)).toBe(0); expect(wallOf(ours)).toBe(0);
+  });
+  it("has plenty to choose from", () => {
+    expect(GROUND.length).toBeGreaterThan(50);
+    expect(LINES.length).toBeGreaterThan(200);
+    for (const l of [...GROUND, ...LINES]) { expect(l.len).toBeGreaterThan(0.1); expect(l.at).toBeGreaterThanOrEqual(0); }
   });
 });

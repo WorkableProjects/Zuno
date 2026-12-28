@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import GridironHub from "../src/games/gridiron/hub/GridironHub";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 
@@ -17,7 +18,7 @@ const { DecorationFrame, StyledUsername } = await import("../src/components/cosm
 const noop = () => {};
 const items = buildRailItems([]);
 const html = (selectedId = WELCOME_ID, more = {}) => renderToString(createElement(HomeScreen, { items, selectedId, onSelect: noop, onPlay: noop, onBuild: noop, onFile: noop, onForget: noop, onPage: noop, onLibrary: noop, onStats: noop, ...more })).replace(/<!-- -->/g, "");
-const tess = { uid: "u", username: "Tess", avatar: { color: "#456456", emoji: null, photo: null, deco: "qa", style: "qa" }, decoration: "qa", nameStyle: "qa" };
+const tess = { uid: "u", username: "Tess", avatar: { color: "#456456", emoji: null, photo: null, deco: "qa", style: "qa" }, worn: { decoration: "qa", nameStyle: "qa" } };
 
 describe("Home screen", () => {
   it("has a tile for every game, one for building and one for the library, with Welcome first", () => {
@@ -37,7 +38,10 @@ describe("Home screen", () => {
   });
   it("a chosen game shows its name, Play, and how it works; joining only where it can be joined", () => {
     const g = html("engine:gridiron", { onJoin: noop });
-    for (const t of ["Play Gridiron GM", "Single player", "How Gridiron GM works", "Trophies"]) expect(g, t).toContain(t);
+    for (const t of ["Play Gridiron GM", "Single player", "Trophies"]) expect(g, t).toContain(t);
+    // Its own page is fetched when it is looked at, and holds how it is played.
+    expect(g).toContain('id="about-game"');
+    expect(renderToString(createElement(GridironHub, { saves: null }))).toContain("How it is played");
     expect(g).not.toContain("Join a game");
     expect(html("engine:headbands", { onJoin: noop })).toContain("Join a game");
     expect(html("engine:headbands")).not.toContain("Join a game");
@@ -105,9 +109,9 @@ describe("QA tester cosmetics", () => {
     const n = NAME_STYLES.find((c) => c.id === "qa")!;
     expect(d.unlock).toBe("grant");
     expect(n.unlock).toBe("grant");
-    const inv = { grantedDecorations: ["qa"], grantedNameStyles: ["qa"], achievements: [], admin: false };
+    const inv = { granted: { decoration: ["qa"], nameStyle: ["qa"] }, achievements: [], admin: false };
     expect(canEquip(d, inv)).toBe(true);
-    expect(canEquip(d, { ...inv, grantedDecorations: [] })).toBe(false);
+    expect(canEquip(d, { ...inv, granted: {} })).toBe(false);
   });
   it("render the orbiting QA mark and the mark before the name", () => {
     const deco = renderToString(createElement(DecorationFrame, { id: "qa", size: 40, children: createElement("span") }));

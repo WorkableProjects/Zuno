@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { autoAdvance } from "../src/games/gridiron/gmAuto";
 import { capSpace, evaluateTrade, newCareer, pickValue, playerTradeValue, ROSTER_MAX } from "../src/games/gridiron/gmCareer";
 import { draftProgress, needProspects, pickKey, upcomingPicks } from "../src/games/gridiron/gmDraft";
 import { teamPlayers } from "../src/games/gridiron/gmLeague";
 import { capHit, contractSummary, ovr } from "../src/games/gridiron/gmPlayers";
 import { exportCareerText, importCareerText } from "../src/games/gridiron/gmSave";
 import {
-  activeCount, analyzeTrade, answerOffer, emptySide, pickAssets, proposeTrade, rosterAssets, suggestSweeteners, validateTrade, type TradeSide,
+  activeCount, analyzeTrade, answerOffer, emptySide, pickAssets, proposeTrade, rosterAssets, rosterNote, suggestSweeteners, validateTrade, type TradeSide,
 } from "../src/games/gridiron/gmTrade";
 import type { Career } from "../src/games/gridiron/gmTypes";
 
@@ -71,28 +72,24 @@ describe("trade validation", () => {
     c.phase = "regular"; c.week = 3;
     expect(validateTrade(c, 1, side([cheap(c, 0).id]), side()).some((i) => i.code === "closed")).toBe(false);
   });
-  it("enforces the maximum roster size", () => {
+  it("puts no limit on how many players and picks change hands, and both rosters are legal afterwards", () => {
     const c = loose(fresh());
     c.phase = "regular"; c.week = 2;
-    expect(activeCount(c, 1)).toBe(ROSTER_MAX);
-    // 2-for-1 into a full 53-man roster is blocked for the receiving team.
-    const issues = validateTrade(c, 1, side([cheap(c, 0).id, rosterAssets(c, 0)[rosterAssets(c, 0).length - 2].player.id]), side([cheap(c, 1).id]));
-    expect(issues.some((i) => i.code === "roster-max" && i.teamId === 1)).toBe(true);
-    // Even swap is fine.
-    expect(validateTrade(c, 1, side([cheap(c, 0).id]), side([cheap(c, 1).id])).some((i) => i.code === "roster-max")).toBe(false);
-  });
-  it("allows bigger rosters in the offseason but still has a cap on them", () => {
-    const c = loose(fresh());
-    c.phase = "fa";
-    expect(validateTrade(c, 1, side([cheap(c, 0).id, rosterAssets(c, 0)[rosterAssets(c, 0).length - 2].player.id]), side([cheap(c, 1).id])).some((i) => i.code === "roster-max")).toBe(false);
-  });
-  it("enforces a minimum roster in season", () => {
-    const c = loose(fresh());
-    c.phase = "regular"; c.week = 2;
-    const mine = rosterAssets(c, 0).slice(0, 10).map((a) => a.player.id);
-    const issues = validateTrade(c, 1, side(mine), side());
-    expect(issues.some((i) => i.code === "roster-min" && i.teamId === 0)).toBe(true);
-  });
+    const mine = rosterAssets(c, 0), theirs = rosterAssets(c, 1).filter((a) => !a.unavailable);
+    // Twelve players and every pick for three players and three picks.
+    const give = side(mine.filter((a) => !a.unavailable).slice(2, 14).map((a) => a.player.id), pickAssets(c, 0).map((a) => a.key)), get = side(theirs.slice(-3).map((a) => a.player.id), pickAssets(c, 1).slice(-3).map((a) => a.key));
+    expect(validateTrade(c, 1, give, get)).toEqual([]);
+    expect(rosterNote(c, activeCount(c, 0) - 9)).toMatch(/free agents/);
+    expect(rosterNote(c, 60)).toMatch(/7 over the limit/);
+    expect(proposeTrade(c, 1, give, get).applied).toBe(true);
+    expect(activeCount(c, 1)).toBeLessThanOrEqual(ROSTER_MAX);
+    for (const id of give.players) expect(c.players[id].teamId).toBe(1);
+    expect(pickAssets(c, 0)).toHaveLength(3);
+    // His own club is put right when the week moves on, and he is told.
+    autoAdvance(c);
+    expect(activeCount(c, 0)).toBeGreaterThanOrEqual(44);
+    expect(c.inbox.some((m) => /roster had to be put right/.test(m.subject))).toBe(true);
+  }, 40_000);
   it("enforces the salary cap for both clubs", () => {
     const c = fresh();
     const star = rosterAssets(c, 1).sort((a, b) => capHit(b.player) - capHit(a.player))[0].player;

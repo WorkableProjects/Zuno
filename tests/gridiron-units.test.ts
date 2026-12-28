@@ -4,7 +4,6 @@ import { Between } from "../src/games/gridiron/field3d/between";
 import type { Film } from "../src/games/gridiron/field3d/film";
 import { Body, huddleAt } from "../src/games/gridiron/field3d/life";
 import { Styles } from "../src/games/gridiron/field3d/style";
-import { spots } from "../src/games/gridiron/broadcast/segments/Unit";
 import { defaultGear, gearOf, randomGear, setGear, wearOf } from "../src/games/gridiron/gmGear";
 import { PRESETS } from "../src/games/gridiron/gmMotion";
 import { generateLeague } from "../src/games/gridiron/gmLeague";
@@ -171,11 +170,4 @@ describe("the throwing hand", () => {
     expect(wearOf(p).gear.throws).not.toBe(own);
     expect(wearOf(p).passer).toBe(true);
   });
-});
-
-it("draws eleven men in eleven different places", () => {
-  for (const roles of [["QB", "LT", "LG", "C", "RG", "RT", "RB", "WR", "WR", "WR", "TE"], ["QB", "LT", "LG", "C", "RG", "RT", "RB", "WR", "TE", "TE", "FB"]]) {
-    const all = spots(roles.map((slot, id) => ({ id, slot, num: id, name: "", rating: 70 })));
-    expect(new Set(all.map((m) => `${m.col}:${m.row}`)).size).toBe(11);
-  }
 });

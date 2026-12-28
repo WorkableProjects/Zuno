@@ -12,6 +12,7 @@ import { teamPlayers, teamRating } from "../gmLeague";
 import { clubOf, fairPrice, PLACES, upgradeCost, TOP, type PlaceId } from "../gmOwner";
 import { fullName, ovr, schemeFit } from "../gmPlayers";
 import { doing } from "../gmSpecialists";
+import { needsOf, offersOut, placesLeft } from "../ladder/recruit";
 import type { Career, Player } from "../gmTypes";
 import { cash, divisionPlace, focusGame, forecast, isOffseason, isStarter, moodWatch, morale, myScore, oppOf, ordinal, outcome, plural, recordOf, roundLabel, table, thinnest, tightest, userGames, whyItMatters } from "./selectors";
 
@@ -101,6 +102,7 @@ const NOTES: Record<string, (c: Career) => Note | null> = {
   league(c) { const d = divisionPlace(c), first = d.order[0], a = table(c)[c.userTeam], b = table(c)[first]; if (!a || a.w + a.l + a.t === 0) return null; const back = ((b.w - a.w) + (a.l - b.l)) / 2; return d.place === 1 ? { text: `You lead the ${d.name} at ${recordOf(c, c.userTeam)}.`, act: "Playoff picture", go: "bracket" } : { text: `${ordinal(d.place)} in the ${d.name}, ${back <= 0 ? "level with" : `${plural(back, "game")} behind`} the ${c.teams[first].name}.`, act: "Playoff picture", go: "bracket" }; },
   bracket(c) { const left = userGames(c).filter((g) => !g.result && !g.round); return left.length ? { text: `${plural(left.length, "game")} left to play your way in. ${left.filter((g) => c.teams[oppOf(c, g).id].conf === c.teams[c.userTeam].conf).length} are against your own conference, and those break ties.`, act: "Matchup", go: "gameday" } : null; },
   scores(c) { const g = top(c.schedule.filter((x) => x.result && x.home !== c.userTeam && x.away !== c.userTeam && x.week >= c.week - 1), (x) => -Math.abs(x.result!.score[0] - x.result!.score[1])); return g ? { text: `Closest one lately: ${c.teams[g.away].name} ${g.result!.score[1]}, ${c.teams[g.home].name} ${g.result!.score[0]}.` } : null; },
+  schedules(c) { const mine = c.schedule.filter((x) => x.home === c.userTeam || x.away === c.userTeam), left = mine.filter((x) => !x.result).length; return mine.length ? { text: left ? `You have ${left} ${left === 1 ? "game" : "games"} left on the calendar.` : `All ${mine.length} of your games are in the books.` } : null; },
   leaders(c) { const p = top(mine(c).filter((x) => c.seasonStats[x.id]), (x) => { const s = c.seasonStats[x.id]; return s.pYds / 2.5 + s.rYds + s.recYds + s.sck * 90 + s.dInt * 120; }); return p ? { text: `${fullName(p)} ${isOffseason(c) ? "had" : "is having"} your best season.`, ...see(p) } : null; },
   awards(c) { const p = top(mine(c).filter((x) => c.seasonStats[x.id]?.gp), ovr); return p ? { text: `${fullName(p)} is your best case for a trophy. Voters like winning teams, and you are ${recordOf(c, c.userTeam)}.`, ...see(p) } : null; },
   history(c) { return { text: c.trophies.length ? `${plural(c.trophies.length, "trophy", "trophies")} in the case. The last one came in ${c.trophies[c.trophies.length - 1].year}.` : "The case is empty. Everybody starts there." }; },
@@ -138,6 +140,12 @@ const NOTES: Record<string, (c: Career) => Note | null> = {
   god(c) { return c.god?.edits ? { text: `${plural(c.god.edits, "change")} so far. During a game, the God button in the controls changes the score, the clock and the weather.` } : { text: "Many at once changes a whole team or league. During a game, look for the God button in the controls." }; },
   playoffs: (c) => playoff(c), playoffgames: (c) => playoff(c), road: (c) => playoff(c),
   playoffleaders: (c) => NOTES.leaders(c),
+  team() { return { text: "Rosters, depth and results of any club are open here. Know who you play before they know you.", act: "Matchup", go: "gameday" }; },
+  leagues(c) { const n = c.ladder?.up?.college.length ?? 0; return c.ladder ? { text: n ? `${plural(n, "college senior")} will be in your next draft. Follow them while they still play for somebody else.` : "The other leagues play every week too. Their best seniors are the ones you will see next summer." } : { text: "This career was started before the other leagues were played. A new one has all three." }; },
+  coachbook(c) { const l = c.ladder; return l ? { text: l.book.length ? `${plural(l.book.length, "season")} in the book, and a reputation of ${Math.round(l.rep)}. Winning more than people expect is what moves it.` : `Your reputation starts at ${Math.round(l.rep)}. Win more than people expect and better jobs come looking.` } : { text: "Your seasons are listed here as you play them. Trophies stay with you wherever you go.", act: "History", go: "history" }; },
+  jobs(c) { const n = c.ladder?.offers.length ?? 0; return { text: n ? `${plural(n, "team")} would hire you today. The offers are gone when the new season starts.` : "Nobody has called. Offers come after a season, to coaches who did better than their team should have." }; },
+  recruits(c) { const l = c.teams[c.userTeam].level, left = l ? placesLeft(c) : 0, out = l ? offersOut(c) : 0, need = l ? needsOf(c, c.userTeam)[0] : undefined; return l ? { text: `${plural(left, "place")} left and ${plural(out, "offer")} out. ${need ? `You are thinnest at ${need}, so start there.` : "Take the best man on the list."}` } : null; },
+  transfers(c) { const need = c.teams[c.userTeam].level ? needsOf(c, c.userTeam)[0] : undefined; return c.teams[c.userTeam].level ? { text: `Men who want to play now are quicker help than freshmen.${need ? ` You need one at ${need} most.` : ""}` } : null; },
 };
 function playoff(c: Career): Note | null {
   const g = focusGame(c);

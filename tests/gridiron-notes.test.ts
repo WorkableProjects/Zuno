@@ -22,7 +22,8 @@ describe("the staff's note", () => {
       }
       advance(c);
     }
-    expect([...said.keys()].length).toBeGreaterThan(Object.keys(SCREENS).length - 5);
+    // Recruiting and transfers are for schools; this is a pro club.
+    expect([...said.keys()].length).toBeGreaterThan(Object.keys(SCREENS).length - 2 - 5);
     expect([...said.values()].filter((s) => s.size >= 4).length).toBeGreaterThan(15);
   }, 120_000);
 });

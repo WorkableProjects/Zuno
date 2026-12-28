@@ -14,3 +14,4 @@
 .ar button:focus-visible, .ar-ink > label:focus-within, .ar input:focus-visible, .ar select:focus-visible { outline: 3px solid #FAD63C; outline-offset: 2px; position: relative; z-index: 1; }
 @media (max-width: 1080px) { .ar { grid-template-columns: minmax(0, 1fr); } .ar-view { position: relative; top: 0; height: 52vh; min-height: 300px; } }
 @media (max-width: 560px) { .ar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gx .ar-pick button { min-height: 44px; } .gx .ar-look button { padding: 0 10px; font-size: 14px; } .ar-id { grid-template-columns: minmax(0, 1fr); } .ar-span { grid-template-columns: 112px minmax(0, 1fr) 60px; } }
+.ar-words { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; } .ar-words label { display: grid; gap: 4px; font-weight: 600; } .ar-words input { min-height: 44px; text-transform: uppercase; }

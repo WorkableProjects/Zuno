@@ -13,6 +13,7 @@ import { matchupColors } from "../broadcast/situation";
 import { conditions, themeFor } from "../broadcast/themes";
 import { TeamLogo } from "../screens/ui";
 import { useGm } from "../screens/ui";
+import { inkHex, uniformOf, type Ink } from "../field3d/uniforms";
 import { setsOf } from "../nfl/uniforms";
 import { Btn, Sheet } from "./parts";
 import { recordOf } from "./selectors";
@@ -25,6 +26,7 @@ import "./broadcastPick.css";
 /** The picture is laid out at this size and shrunk to fit its card. */
 const WIDE = 1000;
 const SEEN: Seen = { quarter: 2, clock: 512, down: 2, dist: 7, ballOn: 62, poss: 0, phase: "play", score: [17, 14], timeouts: [3, 2], challenges: [2, 2], perHalf: 3, periodOver: false } as Seen;
+const Jersey = ({ shell, body, trim, number, pants }: { shell: string; body: string; trim: string; number: string; pants: string }) => <svg viewBox="0 0 60 74" aria-hidden="true"><path d="M20 3c-7 0-11 5-11 11 0 4 1 7 3 9h9l1-4h9V13c0-6-4-10-11-10z" fill={shell} transform="translate(9 0)" /><path d="M20 27h20l12 6-4 11-6-2v14H18V42l-6 2-4-11z" fill={body} /><path d="M9 39l4 1.500 1-3.500-4-1.700zM51 39l-4 1.500-1-3.500 4-1.700z" fill={trim} /><text x="30" y="49" textAnchor="middle" fontSize="13" fontWeight="800" fill={number}>1</text><path d="M18 57h24l-1 16h-9l-2-9-2 9h-9z" fill={pants} /></svg>;
 
 export default function BroadcastPick({ game, side, onPick, onClose }: { game: ScheduledGame; side: 0 | 1; onPick: () => void; onClose: () => void }) {
   const { c, update } = useGm();
@@ -32,6 +34,8 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
   const pad = usePlayPad(), kind = usePadKind();
   const [sheets, setSheets] = useState(false);
   const part = saved.control === "coach" || (saved.control === "auto" && !pad) ? "coach" : "play";
+  /** One side of the ball, and what becomes of the other. */
+  const half = { part: saved.part, rest: saved.rest }, setHalf = (x: typeof half) => { const s = { ...saved, ...x }; setSaved(s); saveSettings(s); gmUi("tab"); };
   const setPart = (control: "play" | "coach") => { const s = { ...saved, control }; setSaved(s); saveSettings(s); gmUi("tab"); };
   const [now, setNow] = useState<NetworkId | Station | null>(null);
   const [turn, setTurn] = useState(0);
@@ -68,15 +72,22 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
         <button type="button" role="radio" aria-checked={part === "play"} onClick={() => setPart("play")}><b><PsMark size={20} /><XboxMark size={18} /> Play it</b><span>{pad ? `Your ${kind === "xbox" ? "Xbox" : "PS5"} controller is ready. You control the players.` : "Needs a PS5 or Xbox controller. Connect one and press any button."}</span></button>
         <Btn small onClick={() => setSheets(true)}>Controls</Btn>
       </div>
+      <div className="bp-side">
+        <span role="radiogroup" aria-label="Your side of the ball">{([["both", "Both sides"], ["offense", "Offense only"], ["defense", "Defense only"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={half.part === k} onClick={() => setHalf({ ...half, part: k })}>{t}</button>)}</span>
+        {half.part !== "both" && <span role="radiogroup" aria-label="The rest of the game">{([["ahead", "Play the rest ahead"], ["watch", "Watch the rest"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={half.rest === k} onClick={() => setHalf({ ...half, rest: k })}>{t}</button>)}</span>}
+      </div>
       {sheets && <ControlSheets onClose={() => setSheets(false)} />}
       {season && <p className="bp-note">This week they are all dressed for the occasion: {season}.</p>}
-      {nfl && (() => {
-        const me = teams[side], where = side === 0 ? "home" as const : "away" as const, on = me.closet?.[where] ?? (side === 0 ? 0 : 1);
-        return <div className="bp-closet" role="radiogroup" aria-label="Your uniform"><b>Your uniform</b>{setsOf(me.abbr).map((s, i) => { const k = s.home, hex = (n: string) => n; return (
-          <button key={s.name} type="button" role="radio" aria-checked={i === on} onClick={() => { me.closet = { ...me.closet, [where]: i }; update(); }}>
-            <svg viewBox="0 0 60 74" aria-hidden="true"><path d="M20 3c-7 0-11 5-11 11 0 4 1 7 3 9h9l1-4h9V13c0-6-4-10-11-10z" fill={hex(s.shell[0])} transform="translate(9 0)" /><path d="M20 27h20l12 6-4 11-6-2v14H18V42l-6 2-4-11z" fill={hex(k.jersey[0])} /><path d="M9 39l4 1.500 1-3.500-4-1.700zM51 39l-4 1.500-1-3.500 4-1.700z" fill={hex(k.jersey[1])} /><text x="30" y="49" textAnchor="middle" fontSize="13" fontWeight="800" fill={hex(k.number)}>1</text><path d="M18 57h24l-1 16h-9l-2-9-2 9h-9z" fill={hex(k.pants[0])} /></svg>
-            <span>{s.name}</span>
-          </button>); })}</div>;
+      {(() => {
+        const me = teams[side], where = side === 0 ? "home" as const : "away" as const, own = me.uniform ?? (nfl ? null : uniformOf(me)), hex = (n: Ink) => inkHex(n, me.colors);
+        const sets = nfl && !me.uniform ? setsOf(me.abbr).map((s, i) => ({ i, name: s.name, shell: s.shell[0], kit: s.home })) : own ? [{ i: -1, name: side === 0 ? "Home" : "Road", shell: own.shell[0], kit: side === 0 ? own.home : own.away }, ...(own.alts ?? []).map((a, i) => ({ i: i + 2, name: a.name, shell: a.shell[0], kit: a.kit }))] : [];
+        if (sets.length < 2) return null;
+        const on = me.closet?.[where] ?? (nfl && !me.uniform ? (side === 0 ? 0 : 1) : -1);
+        return <div className="bp-closet" role="radiogroup" aria-label="Your uniform"><b>Your uniform</b>{sets.map(({ i, name, shell, kit: k }) => (
+          <button key={i} type="button" role="radio" aria-checked={i === on} onClick={() => { me.closet = { ...me.closet, [where]: i < 0 ? undefined : i }; update(); }}>
+            <Jersey shell={hex(shell)} body={hex(k.jersey[0])} trim={hex(k.jersey[1])} number={hex(k.number)} pants={hex(k.pants[0])} />
+            <span>{name}</span>
+          </button>))}</div>;
       })()}
       <div className="bp-grid" ref={grid}>
         {ids.map((id, i) => {

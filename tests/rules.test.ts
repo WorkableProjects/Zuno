@@ -10,14 +10,15 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { get, ref, set, update } from "firebase/database";
-import { ADMIN_EMAIL, idsFor } from "../src/lib/cosmetics";
+import { ADMIN_EMAIL, idsFor, KINDS } from "../src/lib/cosmetics";
 
 const HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const RULES = readFileSync(new URL("../database.rules.json", import.meta.url), "utf8");
 
 describe("rules file matches the cosmetics catalog", () => {
   it("lists every free and achievement item in the equip regexes", () => {
-    for (const kind of ["decoration", "nameStyle"] as const) {
+    for (const { kind, field } of KINDS) {
+      expect(RULES).toContain(`"${field}"`);
       expect(RULES).toContain(`matches(/^(${idsFor(kind, "free").join("|")})$/)`);
       expect(RULES).toContain(`matches(/^(${idsFor(kind, "achievement").join("|")})$/)`);
     }
@@ -116,6 +117,19 @@ describe.skipIf(!HOST)("database rules: profiles, cosmetics and admin", () => {
     it("free items equip for anyone, unknown ids never", async () => {
       await assertSucceeds(set(ref(alice(), "profiles/alice/equippedDecoration"), "ring"));
       await assertSucceeds(set(ref(alice(), "profiles/alice/equippedNameStyle"), "accent"));
+// Every kind has its own free items, its own gifts, and nothing leaks from one kind into another.
+      for (const k of KINDS) {
+        const at = `profiles/alice/${k.field}`, gift = k.items.find((c) => c.unlock === "grant")!.id;
+        await assertSucceeds(set(ref(alice(), at), k.items.find((c) => c.unlock === "free")!.id));
+        await assertFails(set(ref(alice(), at), gift));
+        await assertFails(set(ref(alice(), `grants/alice/${k.folder}/${gift}`), true));
+        await assertSucceeds(set(ref(admin(), `grants/alice/${k.folder}/${gift}`), true));
+        await assertSucceeds(set(ref(alice(), at), gift));
+        await assertSucceeds(get(ref(bob(), at)));
+        await assertFails(set(ref(bob(), at), null));
+        await assertSucceeds(set(ref(admin(), `grants/alice/${k.folder}/${gift}`), null));
+        await assertSucceeds(set(ref(alice(), at), null));
+      }
       await assertFails(set(ref(alice(), "profiles/alice/equippedDecoration"), "made-up"));
       await assertFails(set(ref(alice(), "profiles/alice/equippedDecoration"), 7));
     });
@@ -166,6 +180,21 @@ describe.skipIf(!HOST)("database rules: profiles, cosmetics and admin", () => {
     });
   });
 
+  describe("trophies the admin makes", () => {
+    const t = { label: "Bug Hunter", text: "Nine", tier: "gold", emblem: "star", when: "now", art: "M1 2L3 4", show: "{}" };
+    it("goes to several players in one write, and others see it once it has arrived", async () => {
+      await assertSucceeds(update(ref(admin()), { "grants/alice/custom/c-1": t, "grants/bob/custom/c-1": t }));
+      await assertFails(get(ref(bob(), "grants/alice/custom/c-1")));
+      await assertSucceeds(set(ref(alice(), "profiles/alice/achievements/c-1"), { count: 1, at: 5 }));
+      await assertSucceeds(get(ref(bob(), "grants/alice/custom/c-1")));
+      await assertFails(get(ref(bob(), "grants/alice/custom")));
+      await assertFails(get(ref(env.unauthenticatedContext().database(), "grants/alice/custom/c-1")));
+    });
+    it("is made by nobody else, and holds nothing odd", async () => {
+      await assertFails(set(ref(alice(), "grants/alice/custom/c-1"), t));
+      for (const bad of [{ art: "https://x.y/z.png" }, { art: `M${"1".repeat(20001)}` }, { show: "x".repeat(2601) }, { show: 5 }, { more: 1 }]) await assertFails(set(ref(admin(), "grants/alice/custom/c-2"), { ...t, ...bad }));
+    });
+  });
   describe("cosmetics in game rooms", () => {
     const av = (extra: Record<string, unknown>) => JSON.stringify({ color: "#112233", emoji: null, photo: null, ...extra });
     it("ordinary cosmetics travel with the avatar", async () => {

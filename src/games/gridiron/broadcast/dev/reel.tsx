@@ -21,6 +21,8 @@ import { conditions, getTheme, type ThemeId } from "../themes";
 export async function reel(root: Root, q: URLSearchParams, c: Career) {
   const want = q.get("reel") || "any";
   const [home, away] = [c.teams[Number(q.get("home") ?? 0)], c.teams[Number(q.get("away") ?? 1)]];
+  // ?hs=1: the home side plays where a high school does.
+  if (q.has("hs")) Object.assign(home, { level: "hs", dome: false, market: "Small", arena: { shape: "sidelines", lower: 12, club: 0, upper: 0, dip: 0, roof: "open", facade: "brick", steel: "s", seats: "grey", seatA: "s", seatB: "a", wall: "a", lights: "towers", screens: "one", screenSize: 60, landmark: "pines", mow: "bands", grass: "natural", zones: "bare", mid: "none" } });
   const g = createGame({ home, away, players: c.players, seed: Number(q.get("seed") ?? 3), rules: c.rules });
   const room = new PlayRoom();
   let prev: Options["prev"] = null;

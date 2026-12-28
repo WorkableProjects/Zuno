@@ -23,6 +23,9 @@ def equip(const, folder):
         f"(newData.val() === 'zuno' && auth.uid === $uid && {ADMIN})",
     ])
 
+# Every kind: the field it is worn in, the folder of its gifts, and its list.
+KINDS = re.findall(r'field: "(\w+)", folder: "(\w+)", spec: "\w+", items: (\w+)', src)
+
 rules_path = root / "database.rules.json"
 rules = json.loads(rules_path.read_text())
 r = rules["rules"]
@@ -48,13 +51,14 @@ r["profiles"] = {
         "email": {".validate": "newData.isString() && auth != null && auth.token.email != null && newData.val() === auth.token.email.toLowerCase()"},
         "sidebar": {".validate": "newData.isString() && newData.val().matches(/^(left|top|right|bottom)$/)"},
         # The admin may take items off anyone (forced unequip); only deletes pass validation for other accounts' rare items.
-        "equippedDecoration": {".read": PUBLIC, ".write": ADMIN, ".validate": "newData.isString() && (" + equip("DECORATIONS", "decorations") + ")"},
-        "equippedNameStyle": {".read": PUBLIC, ".write": ADMIN, ".validate": "newData.isString() && (" + equip("NAME_STYLES", "nameStyles") + ")"},
+        **{field: {".read": PUBLIC, ".write": ADMIN, ".validate": "newData.isString() && (" + equip(const, folder) + ")"} for field, folder, const in KINDS},
+        # Plays and gear made in the Gridiron GM workshop (src/games/gridiron/gmShop.ts).
+        "gridiron": {".validate": "newData.isString() && newData.val().length <= 400000"},
         "achievements": {
             ".read": PUBLIC,
             "$id": {
                 ".validate": "$id.matches(/^[a-z0-9-]{1,24}$/) && newData.hasChild('count')",
-                "count": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"},
+                "count": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"},
                 "at": {".validate": "newData.isNumber()"},
                 "seen": {"$i": {".validate": "newData.isString() && newData.val().length <= 32"}},
                 "$other": {".validate": False},
@@ -72,20 +76,24 @@ r["grants"] = {
         "trophies": {
             "$id": {".validate": "$id.matches(/^[a-z0-9-]{1,24}$/) && (newData.val() === 'now' || newData.val() === 'login')"},
         },
-        # Trophies the admin makes for one player (src/lib/customTrophies.ts).
+        # Trophies the admin makes (src/lib/customTrophies.ts). Others may see one once it has arrived: it is on that player's page then.
         "custom": {
             "$id": {
+                ".read": "auth != null && root.child('profiles').child($uid).child('achievements').child($id).child('at').isNumber()",
                 ".validate": "$id.matches(/^c-[a-z0-9]{1,20}$/) && newData.hasChildren(['label', 'tier', 'emblem', 'when'])",
                 "label": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
                 "text": {".validate": "newData.isString() && newData.val().length <= 90"},
                 "tier": {".validate": "newData.isString() && newData.val().matches(/^(bronze|silver|gold|platinum|secret)$/)"},
                 "emblem": {".validate": "newData.isString() && newData.val().matches(/^[a-z-]{1,20}$/)"},
+                # A picture of its own (a drawn line, or a small picture) and an animation of its own (src/lib/trophyShow.ts).
+                "art": {".validate": "newData.isString() && newData.val().length <= 20000 && (newData.val().beginsWith('M') || newData.val().beginsWith('data:image/'))"},
+                "show": {".validate": "newData.isString() && newData.val().length <= 2600"},
                 "when": {".validate": "newData.val() === 'now' || newData.val() === 'login'"},
                 "$other": {".validate": False},
             },
         },
         "$kind": {
-            ".validate": "$kind === 'decorations' || $kind === 'nameStyles'",
+            ".validate": " || ".join(f"$kind === '{folder}'" for _, folder, _ in KINDS),
             "$id": {".validate": "newData.val() === true && $id.matches(/^[a-z0-9-]{1,24}$/) && ($id !== 'zuno' || $uid === auth.uid)"},
         },
     },

@@ -6,6 +6,7 @@
  */
 import { hashSeed } from "../../gmRandom";
 import type { DevTrait, Pos } from "../../gmTypes";
+import { MORE } from "./more";
 import type { Ability } from "./types";
 
 const OL: Pos[] = ["OT", "OG", "C"];
@@ -192,6 +193,7 @@ const ABILITIES: Ability[] = [
   skill("cold_blood_snap", "Cold-Blooded Snap", ["LS"], "twoMinute", { catchTiming: 0.78 }, "In the last two minutes of a half, his hands arrive with 22% less error."),
   skill("deep_snap", "Deep End Snap", ["LS"], "backedUp", { catchTiming: 0.8, anchor: 1.12 }, "Deep in the offense's own end, his hands arrive with 20% less error and he is 12% harder to move."),
   skill("gunner_ls", "Second Gunner", ["LS"], "fourthDown", { topSpeed: 1.03, grip: 1.18 }, "On fourth down, he runs 3% faster and he holds on 18% harder."),
+  ...MORE,
 ];
 
 type Stat = NonNullable<Ability["earn"]>["stat"];

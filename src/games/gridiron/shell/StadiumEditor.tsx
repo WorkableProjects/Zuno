@@ -1,7 +1,8 @@
 /** Design a stadium: start from any club's, change every part of it, and look around inside while you do. */
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { HexColor } from "./HexColor";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Shuffle, Undo2 } from "lucide-react";
-import { capacityOf, FACADES, GRASSES, homeOf, INDOORS, LANDMARKS, LIGHTS, MIDS, MOWS, ROOFS, SCREENS, SEATS, SHAPES, SPANS, stadiumOf, surpriseStadium, ZONES, type StadiumDesign } from "../gmStadium";
+import { capacityOf, FACADES, GRASSES, homeOf, INDOORS, LANDMARKS, LIGHTS, MIDS, MOWS, ROOFS, SCREENS, SEATS, SHAPES, SPANS, stadiumOf, surpriseStadium, ZONES, type StadiumDesign, CROWDS, wordOf } from "../gmStadium";
 import { inkHex, ROLE_NAMES, type Ink } from "../field3d/uniforms";
 import type { Angle } from "../field3d/StadiumView";
 import type { Career, Team } from "../gmTypes";
@@ -19,8 +20,9 @@ const WORDS: Record<string, string> = {
   ribs: "Ribbed", brick: "Brick", columns: "Columns", panels: "Colored panels", one: "One color", two: "Second color up top", grey: "Grey", mixed: "Mixed blocks", stripes: "Stripes", fade: "Fade", checks: "Checks", rings: "Rings",
   towers: "Towers", masts: "Sunflower masts", banks: "Low banks", ring: "All the way round", ends: "Both ends", corners: "All four corners", center: "Over midfield",
   none: "None", lighthouse: "Lighthouse", smokestacks: "Smokestacks", palms: "Palm trees", rocks: "Mountain peaks", bells: "Bell tower", watertower: "Water tower", derrick: "Derricks", bridge: "Suspension bridge", wheel: "Big wheel", pines: "Pine trees", clocktower: "Clock tower", obelisk: "Obelisk", crystals: "Ice crystals", fins: "Shark fins", torch: "Torches", beacon: "Light masts",
-  bands: "Bands", wide: "Wide bands", diagonal: "Diagonal", waves: "Waves", solid: "Plain", natural: "Natural", deep: "Deep green", bright: "Bright green", dry: "Sun-dried", club: "Club color", plain: "Painted", frame: "Framed", slashes: "Slashes", bare: "Name only", crest: "Logo", huge: "Huge logo", small: "Small logo",
+  blocks: "Blocks", halves: "Two halves", speckled: "Speckled", pinstripe: "Pinstripe", burst: "Sunburst", diamonds: "Diamonds", split: "Half and half", own: "Any color", bands: "Bands", wide: "Wide bands", diagonal: "Diagonal", waves: "Waves", solid: "Plain", natural: "Natural", deep: "Deep green", bright: "Bright green", dry: "Sun-dried", club: "Club color", plain: "Painted", frame: "Framed", slashes: "Slashes", bare: "Name only", crest: "Logo", huge: "Huge logo", small: "Small logo",
 };
+const CROWD_NAME = { mixed: "What they like", main: "All in the main color", second: "All in the second color", white: "White out", black: "Black out", own: "Any color" } as const;
 /** The same word means other things in other places. */
 const OWN: Record<string, Record<string, string>> = { screens: { one: "One giant" }, landmark: { masts: "Ship masts" }, mid: { none: "Nothing" } };
 const TABS = [["bowl", "Building"], ["roof", "Roof and lights"], ["seats", "Seats and colors"], ["field", "Field"]] as const;
@@ -31,11 +33,10 @@ function Pick<K extends "shape" | "roof" | "indoor" | "facade" | "seats" | "ligh
   return <fieldset className="ar-pick"><legend>{label}</legend>{list.map((o) => <button key={o} type="button" aria-pressed={d[k] === o} onClick={() => set({ [k]: o } as Partial<StadiumDesign>)}>{OWN[k]?.[o] ?? WORDS[o] ?? o}</button>)}</fieldset>;
 }
 function Shade({ label, value, colors, onPick }: { label: string; value: Ink; colors: [string, string]; onPick: (i: Ink) => void }) {
-  const last = useRef<string | null>(null);
   return (
     <fieldset className="ar-ink"><legend>{label}</legend>
       {ROLE_NAMES.map(([r, n]) => <button key={r} type="button" aria-pressed={value === r} aria-label={n} title={n} style={{ background: inkHex(r, colors) }} onClick={() => onPick(r)} />)}
-      <label className={value[0] === "#" ? "is-own" : ""} title="Any color"><input key={value} type="color" defaultValue={inkHex(value, colors)} aria-label={`${label}: any color`} onChange={(e) => { last.current = e.target.value; }} onBlur={() => { if (last.current) onPick(last.current as Ink); last.current = null; }} /></label>
+      <HexColor label={`${label}: any color`} value={inkHex(value, colors)} on={value[0] === "#"} onSet={(hex) => onPick(hex as Ink)} />
     </fieldset>
   );
 }
@@ -61,7 +62,7 @@ export function StadiumDesigner({ c, t, onChange }: { c: Career; t: Team; onChan
   const set = (p: Partial<StadiumDesign>) => keep({ arena: { ...d, ...p } });
   const undo = () => { const last = past[past.length - 1]; setPast(past.slice(0, -1)); setLive({}); onChange({ arena: last.arena ?? null, dome: last.dome }); };
   const from = (id: string) => { const x = c.teams[Number(id)]; if (x) keep({ arena: { ...stadiumOf(x) } }); };
-  const ink = (k: "roofInk" | "steel" | "seatA" | "seatB" | "wall" | "zoneInk", label: string) => <Shade label={label} value={d[k]} colors={t.colors} onPick={(i) => set({ [k]: i })} />;
+  const ink = (k: "roofInk" | "steel" | "seatA" | "seatB" | "wall" | "zoneInk" | "goalInk" | "padInk" | "lineInk" | "turfInk" | "crowdInk", label: string, usual: Ink = "a") => <Shade label={label} value={d[k] ?? usual} colors={t.colors} onPick={(i) => set({ [k]: i })} />;
   return (
     <div className="ar">
       <div className="ar-view">
@@ -98,8 +99,10 @@ export function StadiumDesigner({ c, t, onChange }: { c: Career; t: Team; onChan
             <Pick k="screens" label="Video boards" list={t.dome ? SCREENS : SCREENS.filter((x) => x !== "center")} d={d} set={set} />
             <div className="ar-spans"><Span k="screenSize" label="Board size" note="%" d={d} live={live} onLive={setLive} set={set} /></div>
           </>}
-          {tab === "seats" && <><Pick k="seats" label="Pattern" list={SEATS} d={d} set={set} />{ink("seatA", "Seats")}{ink("seatB", "Second seat color")}{ink("wall", "Wall round the field")}</>}
-          {tab === "field" && <><Pick k="mow" label="Mowing" list={MOWS} d={d} set={set} /><Pick k="grass" label="Grass" list={GRASSES} d={d} set={set} /><Pick k="mid" label="Midfield" list={MIDS} d={d} set={set} /><Pick k="zones" label="End zones" list={ZONES} d={d} set={set} />{ink("zoneInk", "End zone color")}</>}
+          {tab === "seats" && <><Pick k="seats" label="Pattern" list={SEATS} d={d} set={set} />{ink("seatA", "Seats")}{ink("seatB", "Second seat color")}{ink("wall", "Wall round the field")}<fieldset className="ar-pick"><legend>What the fans are asked to wear</legend>{CROWDS.map((o) => <button key={o} type="button" aria-pressed={(d.crowd ?? "mixed") === o} onClick={() => set({ crowd: o })}>{CROWD_NAME[o]}</button>)}</fieldset>{d.crowd === "own" && ink("crowdInk", "Color of the crowd")}</>}
+          {tab === "field" && <><Pick k="mow" label="Mowing" list={MOWS} d={d} set={set} /><Pick k="grass" label="Grass" list={GRASSES} d={d} set={set} />{d.grass === "own" && ink("turfInk", "Color of the turf")}<Pick k="mid" label="Midfield" list={MIDS} d={d} set={set} /><Pick k="zones" label="End zones" list={ZONES} d={d} set={set} />{ink("zoneInk", "End zone color")}
+            <div className="ar-words">{(["wordA", "wordB"] as const).map((k, i) => <label key={k}>{i ? "Words in the far end zone" : "Words in the near end zone"}<input type="text" maxLength={16} key={`${k}${d[k] ?? ""}`} defaultValue={d[k] ?? ""} placeholder={i ? "Visitors' name" : t.name} onBlur={(e) => { const v = wordOf(e.target.value); if (v !== (d[k] ?? "")) set({ [k]: v || undefined }); }} /></label>)}</div>
+            {ink("lineInk", "Lines and numbers", "#DDE0D8")}{ink("goalInk", "Goalposts", "#F2C218")}{ink("padInk", "Goalpost pads")}</>}
         </div>
       </Slab>
     </div>

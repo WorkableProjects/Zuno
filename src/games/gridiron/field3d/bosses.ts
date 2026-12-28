@@ -8,6 +8,7 @@ import { atan2, clamp } from "../sim/math";
 import { PART_COUNT, scaleOf } from "../sim/physics/body";
 import { YARD } from "../sim/physics/units";
 import { coachWear } from "./coachBody";
+import { bearing } from "./bearing";
 import { Body, type Act } from "./life";
 import { FIELD, type StadiumTeam } from "./look";
 import { PlayerView } from "./playerView";
@@ -23,7 +24,7 @@ const WAY: Record<Manner, { idle: Act[]; call: Act[]; glad: Act[]; joy: Act[]; s
 const SIZE = PART_COUNT * 7;
 const GOOD = new Set<News["kind"]>(["td", "big", "turnover", "good", "nogood", "gain", "stop"]);
 
-interface Boss { side: 0 | 1; manner: Manner; body: Body; view: PlayerView; at: number; act: Act; until: number; mood: "joy" | "glad" | "sad" | "mad" | null }
+interface Boss { side: 0 | 1; manner: Manner; body: Body; view: PlayerView; look: CoachLook; at: number; act: Act; until: number; mood: "joy" | "glad" | "sad" | "mad" | null }
 export class Bosses {
   readonly men: Boss[] = [];
   private t = 0;
@@ -32,7 +33,7 @@ export class Bosses {
       const side = i as 0 | 1, w = coachWear(l, teams[i]), view = new PlayerView(model, { team: side, num: 0, heightIn: w.heightIn, weightLb: w.weightLb }, w.look, w.key, w.wear);
       const body = new Body(w.key, side, scaleOf({ heightIn: w.heightIn, weightLb: w.weightLb, speed: 0, strength: 0, agility: 0 }), "coach");
       group.add(view.group);
-      this.men.push({ side, manner: l.manner, body, view, at: 0, act: "hips", until: 0, mood: null });
+      this.men.push({ side, manner: l.manner, look: l, body, view, at: 0, act: "hips", until: 0, mood: null });
     });
   }
   /** Something happened, and it was good for `side`. */
@@ -48,7 +49,8 @@ export class Bosses {
   }
   private pick(m: Boss, calling = false) {
     const w = WAY[m.manner], list = m.mood ? w[m.mood] : calling ? w.call : w.idle, n = Math.abs(Math.sin((this.t + 1) * 91.7 + m.side * 37.1) * 9973) % 1;
-    const next = list[Math.floor(n * list.length)];
+    // What he does when nobody is looking, about half the time.
+    const own = !m.mood && m.look.habit !== "own" && (n * 97) % 1 < 0.5 ? m.look.habit : null, next = own === "card" && !m.look.card ? "fold" : own ?? list[Math.floor(n * list.length)];
     if (next !== m.act) m.body.clock = 0;
     m.act = next;
     m.at = this.t + 2.6 + n * 3.4;
@@ -64,8 +66,8 @@ export class Bosses {
       if (body.x === 0 || Math.hypot(body.x - x, body.z - z) > 30) body.put(x, z, m.side === 0 ? Math.PI / 2 : -Math.PI / 2, "hips");
       // He walks with the play, and gets out of the way of one that comes over the line.
       const over = m.side === 0 ? 1.5 - ball.z : ball.z - (FIELD.wide - 1.5), close = over > 0 && Math.abs(ball.x - body.x) < 6;
-      const go = Math.abs(body.x - x) > 2.6 || body.speed > 0.3;
-      body.go({ x: close ? body.x + (body.x < ball.x ? -3 : 3) : go ? x : body.x, z: close ? z + (m.side ? 2.4 : -2.4) : z, yaw: atan2(ball.z - body.z, ball.x - body.x), act: m.act, pace: close ? 5 : 1.7, watch: true }, 0);
+      const go = Math.abs(body.x - x) > [9, 5, 2.6, 1.6, 0.9][m.look.roam] || body.speed > 0.3;
+      body.go({ x: close ? body.x + (body.x < ball.x ? -3 : 3) : go ? x : body.x, z: close ? z + (m.side ? 2.4 : -2.4) : z, yaw: atan2(ball.z - body.z, ball.x - body.x), act: m.act, pace: close || Math.abs(body.z - z) > 3 ? 5.2 : 1.7, watch: true }, 0);
       body.update(dt, []);
       const near = Math.hypot(camera.x - body.x, camera.z - body.z) < 62;
       view.group.visible = near;
@@ -76,7 +78,7 @@ export class Bosses {
     const { out } = m.body;
     out[SIZE] = ball.x; out[SIZE + 1] = ball.y; out[SIZE + 2] = ball.z;
     m.view.speaking = m.act === "yell" || m.act === "argue" || m.act === "ear" || m.act === "sign";
-    m.view.pose(out, out, 0, 0);
+    m.view.pose(out, out, 0, 0, m.look.posture === 2 ? undefined : (parts) => bearing(parts, m.look.posture));
   }
   show(on: boolean) { if (!on) for (const m of this.men) m.view.group.visible = false; }
   dispose() { for (const m of this.men) m.view.dispose(); }

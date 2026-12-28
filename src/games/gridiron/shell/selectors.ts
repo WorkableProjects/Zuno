@@ -1,7 +1,9 @@
 /** Read-only views of the career for the menus. Nothing here changes the career or makes anything up. */
-import { BOWL } from "../gmWords";
+import { BOWL, groupName, LEVEL } from "../gmWords";
+import { conferenceTable } from "../ladder/season";
+import { offersOut, placesLeft } from "../ladder/recruit";
 import {
-  lastWeek, rosterLimit, askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, PHASE_LABEL, playoffSeedMap, pressTopic, PRESS_CHOICES, rosterCounts,
+  lastWeek, rosterLimit, askingSalary, askingYears, capSpace, deadMoney, findPick, freeAgents, gamesThisWeek, leaders, OFFSEASON, payroll, phaseName, summerOf, playoffSeedMap, pressTopic, PRESS_CHOICES, rosterCounts,
   gameSeed, severityOf, tradeWindowOpen, TRADE_DEADLINE_WEEK, userGame, userTeam, weekLabel,
 } from "../gmCareer";
 import { staffOwns } from "../gmAuto";
@@ -18,8 +20,8 @@ import type { Career, DepthSlot, InboxItem, Player, Pos, ScheduledGame, Standing
 import { newsFeed, undraftedWindow, type NewsItem } from "../gmLiving";
 import { askedThisWeek, decisionsForWeek, holdoutAsk, isHoldout, moodOf, readyToGrow, type Decision } from "./living";
 
-export const ROUND_NAME: Record<NonNullable<ScheduledGame["round"]>, string> = { WC: "Wild Card", DIV: "Divisional round", CONF: "Conference championship", get BOWL() { return BOWL; } };
-export const roundLabel = (g: ScheduledGame) => (g.round ? ROUND_NAME[g.round] : `Week ${g.week}`);
+export const ROUND_NAME: Record<NonNullable<ScheduledGame["round"]>, string> = { get WC() { return LEVEL === "pro" ? "Wild Card" : "First round"; }, get DIV() { return LEVEL === "pro" ? "Divisional round" : "Quarterfinal"; }, get CONF() { return LEVEL === "pro" ? "Conference championship" : "Semifinal"; }, get BOWL() { return BOWL; } };
+export const roundLabel = (g: ScheduledGame) => g.special ?? (g.round ? ROUND_NAME[g.round] : `Week ${g.week}`);
 export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** A team without a salary cap has 10,000 to spend, which is not a figure worth printing. */
@@ -56,8 +58,9 @@ export function focusGame(c: Career): ScheduledGame | null {
 
 export function divisionPlace(c: Career, id = c.userTeam) {
   const t = c.teams[id];
+  if (c.level === "college" && t.conf === 0) { const order = conferenceTable(c); return { place: order.indexOf(id) + 1, order, name: groupName(t) }; }
   const order = divisionOrder(t.conf, t.div, c.teams, table(c), c.schedule, c.seed);
-  return { place: order.indexOf(id) + 1, order, name: `${CONF_NAMES[t.conf].replace(" Conference", "")} ${DIV_NAMES[t.div]}` };
+  return { place: order.indexOf(id) + 1, order, name: c.level ? groupName(t) : `${CONF_NAMES[t.conf].replace(" Conference", "")} ${DIV_NAMES[t.div]}` };
 }
 
 /** One line on why a game matters, from the standings and the bracket. */
@@ -70,18 +73,19 @@ export function whyItMatters(c: Career, g: ScheduledGame): string {
     return s[0] > s[1] ? `You beat the ${them.name} by ${s[0] - s[1]}.` : s[0] < s[1] ? `The ${them.name} won it by ${s[1] - s[0]}.` : `It ended level with the ${them.name}.`;
   }
   if (g.round === "BOWL") return "One game for the title. Win it and the banner hangs in your stadium.";
+  if (g.special) return g.week === 19 ? "The winner is champion of the conference, and closer to the playoff." : "A trophy, a trip, and the last game for your seniors.";
   if (g.round) return "Lose and your season is over. Win and you play next week.";
   const d = divisionPlace(c);
   if (them.conf === me.conf && them.div === me.div) {
     const lead = c.teams[d.order[0]];
-    if (played === 0) return `A division game: it counts twice when the ${d.name} is tied.`;
+    if (played === 0) return `${c.level === "college" ? "A conference" : c.level ? "A district" : "A division"} game: it counts twice when the ${d.name} is tied.`;
     const gap = Math.abs((st[lead.id].w - st[me.id].w + st[me.id].l - st[lead.id].l) / 2);
     if (them.id === lead.id && gap === 0) return `You and the ${them.name} have the same record at the top of the ${d.name}.`;
     if (them.id === lead.id) return `The ${them.name} lead the ${d.name} by ${plural(gap, "game")}. Win and you close on them.`;
     if (lead.id === me.id) return `You lead the ${d.name}. The ${them.name} are trying to catch you.`;
-    return `${/^[AEIOU]/.test(d.name) ? "An" : "A"} ${d.name} game against the ${them.name}, and division record breaks ties.`;
+    return `${/^[AEIOU]/.test(d.name) ? "An" : "A"} ${d.name} game against the ${them.name}, and ${c.level === "college" ? "conference" : c.level ? "district" : "division"} record breaks ties.`;
   }
-  if (played >= 8) {
+  if (played >= 8 && c.level !== "college") {
     const seeds = playoffSeedMap(c);
     if (seeds[me.id]) return `You hold the ${ordinal(seeds[me.id])} seed in your conference. A loss could let someone past.`;
     return them.conf === me.conf ? `You are outside the playoff field and the ${them.name} are in your conference.` : "You are outside the playoff field. Every loss from here costs more.";
@@ -211,7 +215,7 @@ export function headlines(c: Career): Headline[] {
     const top = leaders(c, k, 1)[0];
     if (top) list.push({ id: `l-${k}`, text: `${fullName(top.p)} ${top.v}${k === "sck" ? "" : " yds"}`, tag: `${label} leader` });
   }
-  if (isOffseason(c)) {
+  if (isOffseason(c) && !c.level) {
     const left = freeAgents(c).filter((p) => ovr(p) >= 74).sort((a, b) => ovr(b) - ovr(a)).slice(0, 3);
     for (const p of left) list.push({ id: `fa-${p.id}`, text: `${p.pos} ${fullName(p)} (${ovr(p)}) is still unsigned`, tag: "Free agency" });
   }
@@ -277,7 +281,7 @@ export function weekCards(c: Career): WeekCard[] {
     const w = p.injury!.weeks;
     out.push({
       id: `i-${p.id}-${p.injury!.name}`, kind: "injury", title: `${p.last} is hurt`, body: `${p.injury!.name}. ${isStarter(c, p) ? "He is a starter." : "He is a backup."}`, playerId: p.id, figure: `${w}`, figureNote: w === 1 ? "week out" : "weeks out",
-      staff: w >= 4 ? "Your staff will place him on injured reserve, which opens a roster spot." : "Your staff will rest him until he is healthy.",
+      staff: w >= 4 && !c.level ? "Your staff will place him on injured reserve, which opens a roster spot." : "Your staff will rest him until he is healthy.",
     });
   }
   const ready = readyToGrow(c);
@@ -321,10 +325,21 @@ export const PHASE_HELP: Record<string, string> = {
   camp: "Training camp. Young players develop when you advance, and coaches can still be hired.",
   cutdown: "Trim to the active roster limit and up to 16 on the practice squad. Extra players are cut for you when you advance.",
 };
+const SCHOOL_HELP: Record<string, string> = {
+  resign: "The season is over. Look back, answer anybody who has called, and spend what recruiting time is left. Your seniors leave when you move on.",
+  fa: "Players from around the country want another school. Ask the ones who would help.",
+  draft: "The recruits have made up their minds. Here is who is coming.",
+  camp: "Summer camp. Settle who starts, and bring in better assistants.",
+};
+export const phaseHelp = (c: Career): string => (c.level ? SCHOOL_HELP : PHASE_HELP)[c.phase] ?? "";
 function phaseCard(c: Career): WeekCard {
   const k = rosterCounts(c, c.userTeam);
   const pk = c.phase === "draft" ? currentPick(c) : null;
-  const base = { id: `p-${c.phase}`, kind: "phase" as const, title: PHASE_LABEL[c.phase], body: PHASE_HELP[c.phase] ?? "" };
+  const base = { id: `p-${c.phase}`, kind: "phase" as const, title: phaseName(c, c.phase), body: phaseHelp(c) };
+  if (c.level) {
+    const mine = teamPlayers(c.userTeam, c.players), n = (test: (p: Player) => boolean) => `${mine.filter(test).length}`;
+    return c.phase === "resign" ? { ...base, figure: n((p) => p.yrs >= 4), figureNote: "seniors leaving", go: c.ladder?.offers.length ? "jobs" : "recruits" } : c.phase === "fa" ? { ...base, figure: `${freeAgents(c).length}`, figureNote: "looking for a school", go: "transfers" } : c.phase === "draft" ? { ...base, figure: n((p) => p.yrs === 0), figureNote: "new players", go: "recruits" } : { ...base, figure: n((p) => p.yrs <= 1), figureNote: "freshmen and sophomores", go: "camp" };
+  }
   switch (c.phase) {
     case "resign": return { ...base, figure: `${teamPlayers(c.userTeam, c.players).filter((p) => p.contract.years.length === 1).length}`, figureNote: "expiring deals", go: "contracts" };
     case "combine": return { ...base, figure: `${Math.floor(c.scoutPoints / SCOUT_COST)}`, figureNote: "scouting trips left", go: "draft" };
@@ -376,6 +391,18 @@ export function slotOf(c: Career, p: Player): DepthSlot | null {
 
 export interface RailItem { id: string; label: string; note: string; icon: string; /** Why it is closed. */ locked?: string; alert?: boolean }
 export function railItems(c: Career): RailItem[] {
+  if (c.level) {
+    const t = userTeam(c), all = teamPlayers(t.id, c.players), hurt = all.filter((p) => p.injury).length, pts = readyToGrow(c).reduce((s, p) => s + p.growth!, 0), out = offersOut(c);
+    return [
+      { id: "upgrade", label: "Upgrade", icon: "upgrade", note: pts ? `${plural(pts, "point")} to spend` : "", alert: pts > 0, locked: pts ? undefined : "Nobody has points that can be spent yet" },
+      { id: "recruits", label: "Recruiting", icon: "scout", note: c.prospects.length ? `${c.scoutPoints} hours left, ${plural(out, "offer")} out, ${plural(placesLeft(c), "place")} free` : "The next class comes with the season", alert: c.prospects.length > 0 && c.scoutPoints > 0 && !isOffseason(c) },
+      { id: "depth", label: "Lineup", icon: "lineup", note: "Who starts" }, { id: "squad", label: "Roster", icon: "roster", note: `${all.length} players` },
+      { id: "depth:list", label: "Depth chart", icon: "depth", note: "Order every position" },
+      { id: "injuries", label: "Injuries", icon: "injury", note: hurt ? `${hurt} hurt` : "Everyone is healthy", alert: hurt > 0 },
+      ...(c.level === "college" ? [{ id: "transfers", label: "Transfers", icon: "sign", note: c.phase === "fa" ? `${freeAgents(c).length} looking for a school` : "In the summer", alert: c.phase === "fa" }] : []),
+      { id: "schemes", label: "Schemes", icon: "scheme", note: `${t.offScheme}, ${t.defBase}` },
+    ];
+  }
   const t = userTeam(c);
   const k = rosterCounts(c, t.id);
   const all = teamPlayers(t.id, c.players, true);
@@ -478,7 +505,7 @@ export function findPeople(c: Career, q: string, limit = 24): Finding[] {
     const at = name.indexOf(needle);
     const byNum = `#${p.num}` === needle && p.teamId === c.userTeam;
     if (at < 0 && !byNum) continue;
-    const where = board.has(p.id) ? "draft prospect" : p.retired ? "retired" : p.teamId === null ? "free agent" : c.teams[p.teamId].abbr;
+    const where = board.has(p.id) ? (c.level ? "recruit" : "draft prospect") : p.retired ? "retired" : p.teamId === null ? "free agent" : c.teams[p.teamId].abbr;
     // Prospects open their board, so finding one never shows what scouting has not.
     hits.push({ f: { id: `p${p.id}`, kind: "Player", label: fullName(p), note: `${p.pos}, ${where}`, run: board.has(p.id) ? { go: `draft:${p.id}` } : { player: p.id } }, w: (p.teamId === c.userTeam ? 1000 : 0) + (at === 0 || name[at - 1] === " " ? 200 : 0) + (board.has(p.id) ? 0 : ovr(p)) });
   }
@@ -487,15 +514,16 @@ export function findPeople(c: Career, q: string, limit = 24): Finding[] {
 export function findTeams(c: Career, q: string): Finding[] {
   const needle = q.trim().toLowerCase();
   if (needle.length < 2) return [];
-  return c.teams.filter((t) => t.id !== c.userTeam && `${t.city} ${t.name} ${t.abbr}`.toLowerCase().includes(needle)).map((t) => ({ id: `t${t.id}`, kind: "Team", label: `${t.city} ${t.name}`, note: `${recordOf(c, t.id)}, open the trade table with them`, run: { go: `trades:${t.id}` } }));
+  return c.teams.filter((t) => t.id !== c.userTeam && `${t.city} ${t.name} ${t.abbr}`.toLowerCase().includes(needle)).map((t) => ({ id: `t${t.id}`, kind: "Team", label: `${t.city} ${t.name}`, note: c.level ? recordOf(c, t.id) : `${recordOf(c, t.id)}, open the trade table with them`, run: { go: `trades:${t.id}` } }));
 }
 
 export const thisWeekGames = (c: Career) => (isOffseason(c) ? [] : gamesThisWeek(c));
 export const advanceLabel = (c: Career): string => {
-  if (c.phase === "regular") return c.week >= lastWeek(c) ? "Advance to the playoffs" : `Advance to week ${c.week + 1}`;
+  if (c.phase === "regular") return c.week >= lastWeek(c) ? (c.level === "college" ? "Advance to championship week" : "Advance to the playoffs") : `Advance to week ${c.week + 1}`;
   if (c.phase === "playoffs") return c.week >= 22 ? "Finish the season" : "Advance to the next round";
-  if (c.phase === "cutdown") return "Start the season";
-  return `Advance to ${PHASE_LABEL[OFFSEASON[OFFSEASON.indexOf(c.phase) + 1]].toLowerCase()}`;
+  const summer = summerOf(c);
+  if (c.phase === summer[summer.length - 1]) return "Start the season";
+  return `Advance to ${phaseName(c, summer[summer.indexOf(c.phase) + 1]).toLowerCase()}`;
 };
 export { teamNeeds, weekLabel };
 export type { Pos };

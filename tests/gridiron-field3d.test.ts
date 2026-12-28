@@ -276,3 +276,16 @@ it("the simulation never imports the drawing code", () => {
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)]));
   for (const f of files("src/games/gridiron/sim")) expect(readFileSync(f, "utf8"), f).not.toMatch(/from "three|field3d\//);
 });
+
+describe("what knocks the camera", () => {
+  const at = (x: number, z = 0) => ({ x, z });
+  it("is two men meeting at the ball, and nothing else", async () => {
+    const { seen } = await import("../src/games/gridiron/sim/log/impacts");
+    const hit = { t: 2, kind: "hit" as const, power: 0.9, who: 14, on: 3 };
+    expect(seen(hit, at(0), at(0.9), at(1))).toEqual({ knock: 0.9, closer: true });
+    expect(seen(hit, at(0), at(4), at(4)).knock).toBe(0);
+    expect(seen(hit, at(0), at(0.9), at(20)).knock).toBe(0);
+    for (const kind of ["grab", "breakup", "pick", "stand", "ankles", "pancake", "tackle"] as const) expect(seen({ ...hit, kind }, at(0), at(0.9), at(1)).knock).toBe(0);
+    expect(seen({ ...hit, power: 0.44 }, at(0), at(0.9), at(1)).knock).toBe(0);
+  });
+});

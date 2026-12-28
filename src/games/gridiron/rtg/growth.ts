@@ -18,6 +18,8 @@ export const BUILDS: ReadonlyArray<{ k: AttrKey; from: Bank; name: string; does:
   { k: "awr", from: "mind", name: "Awareness", does: (v) => `Feels the rush ${Math.round(100 * clamp((v - 40) / 59, 0, 1.6))}% as soon as the best there are` },
   { k: "spd", from: "body", name: "Speed", does: (v) => `${(14.2 + 6.3 * clamp((v - 40) / 59, 0, 1) + 0.16 * Math.max(0, v - 99)).toFixed(1)} mph in the open` },
   { k: "agi", from: "body", name: "Agility", does: () => "Quicker cuts and a better escape from the first man" },
+  { k: "bcv", from: "body", name: "Ball security", does: (v) => `It takes a hit ${Math.round(Math.max(0, v - 40) * 0.8)}% harder to free the ball than from a man who never worked on it` },
+  { k: "cat", from: "skill", name: "Catching", does: () => "For the day the play is thrown to you" },
   { k: "str", from: "body", name: "Strength", does: () => "Harder to bring down, and hits take less out of him" },
 ];
 const miss = (v: number, yards: number) => {
@@ -43,6 +45,8 @@ export const FEATS: Record<string, { text: string; did: (f: GameFeats) => boolea
   awr: { text: "Win after trailing by ten, without a turnover", did: (f) => f.won && f.behind >= 10 && f.turnovers === 0 },
   spd: { text: "Run for 40 yards on one play", did: (f) => f.longRun >= 40 },
   agi: { text: "Throw a touchdown after leaving the pocket, and win", did: (f) => f.won && f.onTheMove },
+  bcv: { text: "Win without a turnover after running for 20 yards on one play", did: (f) => f.won && f.turnovers === 0 && f.longRun >= 20 },
+  cat: { text: "Win from ten points behind", did: (f) => f.won && f.behind >= 10 },
   str: { text: "Score on the ground in the fourth quarter of a one-score game", did: (f) => f.toughScore },
 };
 export interface GameFeats { won: boolean; longAir: number; perfectDrive: boolean; thirds: number; bombs: number; behind: number; turnovers: number; longRun: number; onTheMove: boolean; toughScore: boolean }

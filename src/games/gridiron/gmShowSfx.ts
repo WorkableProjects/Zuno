@@ -88,6 +88,8 @@ const TILE: Record<NetworkId | Station, Hit[]> = {
   cbs: [{ at: 0, len: 0.22, gain: 0.6, f: 740, wave: "sine" }, { at: 0.07, len: 0.3, gain: 0.4, f: 1110, wave: "sine" }],
   fox: [{ at: 0, len: 0.16, gain: 0.9, f: 180, to: 70, wave: "triangle" }, { at: 0, len: 0.05, gain: 0.7, f: 2600, wave: "noise", q: 1 }],
   nbc: [0, 0.09, 0.18].map((at, i) => ({ at, len: 0.5, gain: 0.4, f: [784, 988, 1175][i], wave: "sine" as const })),
+  // Metal: a low blow, and the ring that stays.
+  d3: [{ at: 0, len: 0.5, gain: 0.6, f: 70, to: 38, wave: "sine" }, { at: 0, len: 0.9, gain: 0.16, f: 1310, wave: "triangle" }, { at: 0.02, len: 0.7, gain: 0.1, f: 1973, wave: "sine" }],
   tnf: [{ at: 0, len: 0.14, gain: 0.5, f: 420, to: 2400, wave: "sine" }, { at: 0.1, len: 0.2, gain: 0.3, f: 2400, wave: "triangle" }],
   espn: [{ at: 0, len: 0.05, gain: 0.5, f: 1760, wave: "square" }, { at: 0.06, len: 0.05, gain: 0.35, f: 1760, wave: "square" }],
   nfln: [{ at: 0, len: 0.09, gain: 0.7, f: 330, wave: "triangle" }, { at: 0.1, len: 0.18, gain: 0.6, f: 495, wave: "triangle" }],

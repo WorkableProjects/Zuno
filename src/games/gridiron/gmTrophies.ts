@@ -2,8 +2,10 @@
  * Gridiron GM's trophies that follow from the career itself, read whenever it changes (GridironPlay.tsx). Names and what each is
  * worth are in lib/trophyData.ts. A career that God Mode has touched earns none of them.
  */
+import { NFL_CLUBS } from "./nfl/clubs";
 import type { Career, Player, ScheduledGame, StatLine } from "./gmTypes";
 
+const CLUB_IDS = new Set(NFL_CLUBS.map((x) => `nfl-${x.abbr.toLowerCase()}`));
 interface Mine { g: ScheduledGame; side: 0 | 1; us: number; them: number; lines: StatLine[] }
 /** Your finished games of this season, first to last. */
 function mine(c: Career): Mine[] {
@@ -49,8 +51,15 @@ export const GM_TROPHIES: Record<string, (c: Career, games: Mine[]) => boolean> 
     return (c.rules?.difficulty ?? 1) >= TOP_DIFFICULTY && season.length >= 14 && !left && season.every((x) => x.us > x.them);
   },
 };
+/** What can be earned at a school: things done in one game. Titles, drafts and full seasons belong to the pros. */
+const ANYWHERE = new Set(["gm-shutout", "gm-one-point", "gm-overtime", "gm-snow", "gm-field-goal", "gm-own-play", "gm-air-400", "gm-ground-200", "gm-sacks"]);
+/** The NFL clubs beaten this season, each a trophy of its own. Only in the NFL league, and only once you are in it. */
+export function clubsBeaten(c: Career): string[] {
+  if (c.god || c.mode !== "nfl" || c.level) return [];
+  return [...new Set(mine(c).filter((x) => x.us > x.them).map((x) => `nfl-${c.teams[x.side ? x.g.home : x.g.away].abbr.toLowerCase()}`))].filter((id) => CLUB_IDS.has(id));
+}
 export function gmEarned(c: Career): string[] {
   if (c.god) return [];
   const m = mine(c);
-  return Object.keys(GM_TROPHIES).filter((id) => { try { return GM_TROPHIES[id](c, m); } catch { return false; } });
+  return [...clubsBeaten(c), ...Object.keys(GM_TROPHIES).filter((id) => !c.level || ANYWHERE.has(id)).filter((id) => { try { return GM_TROPHIES[id](c, m); } catch { return false; } })];
 }

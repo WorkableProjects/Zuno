@@ -43,6 +43,7 @@ export interface Person {
   head: string;
   trim: string;
   skin: string;
+  num?: number;
 }
 
 /** Order of the joints in the pose numbers. */
@@ -71,12 +72,12 @@ export function sidelineCast(home: StadiumTeam, away: StadiumTeam, seed: number)
     const [one, two] = t.colors;
     const worn = kits[side];
     const kit = { top: worn.jersey, legs: worn.pants, head: worn.helmet, trim: worn.stripe };
-    const player = (role: Role, x: number, d: number, turn?: number) => add(role, side, x, d, { ...kit, size: 1.02 + r() * 0.11 }, turn);
+    const player = (role: Role, x: number, d: number, turn?: number) => add(role, side, x, d, { ...kit, num: 1 + Math.floor(r() * 98), size: 1.0 + r() * 0.13 }, turn);
     // Watching from the front, spread along the box with gaps to walk through.
-    for (let k = 0; k < 16; k++) player("line", y(36 + k * 3.15 + r() * 2), 2.3 + r() * 1.5);
+    for (let k = 0; k < 24; k++) player("line", y(33 + k * 2.3 + r() * 1.6), 2.1 + r() * 1.1 + (k % 3 === 1 ? 1.3 : 0));
     // Groups of three, turned in toward each other.
-    for (let g = 0; g < 3; g++) {
-      const [x, d] = [y([40, 57, 79][g] + r() * 3), 5.2 + r() * 1.2];
+    for (let g = 0; g < 4; g++) {
+      const [x, d] = [y([40, 57, 79, 68][g] + r() * 3), 5.2 + r() * 1.2];
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + r();
         // Turn is measured with "toward the field" as zero; +d is away from it.

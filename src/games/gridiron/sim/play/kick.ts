@@ -1,11 +1,12 @@
 /** Punts, kickoffs and place kicks with real bodies: the ball has to clear the rush, the posts are solid, and returns are live. */
-import { add, atan2, clamp, dist, len, lerp3, norm, scale, sub, type V3 } from "../math";
+import { add, atan2, clamp, cos, sin, dist, len, lerp3, norm, scale, sub, type V3 } from "../math";
 import { P, STRIKE, type Intent, type PlayerBody } from "../physics/body";
 import { forecast, noseTo } from "../physics/ball";
 import { track } from "../physics/scenes";
 import { YARD } from "../physics/units";
 import type { JoltModule } from "../physics/world";
 import type { FoulName } from "../rules/fouls";
+import { swung, type BootState } from "./boot";
 import { bendOf, broadOf, drawnKick, hardness, launch, legSpeed, spinOf, type Drawn, placeSpread } from "./flight";
 import { buildKick, type KickPlans } from "../plan/kicks";
 import type { Pt } from "../plan/types";
@@ -143,7 +144,7 @@ export class Kick extends Football {
     if (this.kind === "punt") {
       if (this.carrier !== 0) return { vel: [0, 0], face: atan2(1, 0), arms: "ready", crouch: 0.2 };
       const had = this.t - this.snapGive;
-      const out = this.sp.kick.aim?.to ? this.sp.kick.aim.run : undefined;
+      const out = this.boot ? this.boot.run : this.sp.kick.aim?.to ? this.sp.kick.aim.run : undefined;
       // On the move: a few strides toward the sideline first, the ball ready, gone sooner if somebody gets there.
       if (out && had < 1.45 && !(had > 0.7 && this.heat(me).gap < 2.6)) return { vel: [1.2, out * Math.min(me.topSpeed * 0.8, 5.8)], face: atan2(1, out * 0.9), arms: "ready" };
       if (had > 1.5 || (had > 1.02 && this.heat(me).gap < 2.4)) {
@@ -179,6 +180,30 @@ export class Kick extends Football {
   protected dropped(me: PlayerBody, u: number): V3 {
     return lerp3(add(this.dropFrom, [(me.com[0] - this.dropFrom[0] + 0.3) * u, 0, 0]), [me.com[0] + 0.45, 0.42, me.com[2] + 0.12], u * u);
   }
+  /** The kick somebody has lined up with his own thumbs, if there is one. */
+  protected boot: BootState | null = null;
+  /** The share of his leg that gets a place kick over the bar when it leaves at this angle: the flight itself is asked. */
+  protected legFor(loft: number): number {
+    const at: V3 = add(this.from, [0.1, 0.12, 0]), top = (30.2 + 5.2 * this.q(0, "kpw")) * this.fx(0, "kickPower") * this.chill, a = (loft * Math.PI) / 180;
+    const over = (f: number) => { let h = -1; forecast(at, [top * f * cos(a), top * f * sin(a), 0], [this.inp.weather.wind[0], 0, 0], 6, (_t, p) => { if (p[0] >= END) { h = p[1]; return true; } return p[1] < 0; }, 0.6); return h > BAR + 0.3; };
+    let lo = 0.05, hi = 1.2;
+    if (!over(hi)) return 1.2;
+    for (let n = 0; n < 9; n++) { const m = (lo + hi) / 2; if (over(m)) hi = m; else lo = m; }
+    return hi;
+  }
+  protected get chill() { const w = this.inp.weather; return 1 - (0.05 * w.snow + 0.02 * w.wet + 0.045 * (w.cold ?? 0)) * this.fx(0, "weatherLoss"); }
+  /** A place kick or an onside kick by hand. The wind has all of it: allowing for that was up to him. */
+  protected byHand(b: BootState, at: V3, err: number): { vel: V3; spin: V3; bend: number } {
+    const w = swung(b), stray = this.noise() * 0.012 * err;
+    if (b.use === "onside") {
+      const k = 0.72 + 0.46 * b.power, side = b.aim * 0.95 + w.off * 2 + stray, h = { hop: [9.6, 2.5, -30], roll: [10.8, 0.5, -42], pop: [8.6, 7.1, 20], turn: [9.2, 4.6, 46] }[b.hop];
+      return { vel: [h[0] * k, h[1] * k, h[0] * k * side], spin: [b.curve * 22, 0, h[2]], bend: 0 };
+    }
+    const a = (b.loft * Math.PI) / 180, v = (30.2 + 5.2 * this.q(0, "kpw")) * this.fx(0, "kickPower") * this.chill * b.power * (1 - 0.05 * Math.min(1, Math.abs(b.touch))), mid = (FIELD_W / 2 - at[2]) / (END - at[0]);
+    const side = mid + b.aim * 0.21 + w.off + stray;
+    this.flutter = b.spin === "knuckle";
+    return { vel: [v * cos(a), v * sin(a), v * cos(a) * side], spin: b.spin === "knuckle" ? [1, 0, -3] : [this.noise() * 2, 0, -22], bend: bendOf(w.bend) * 0.8 + (this.flutter ? this.noise() * 0.03 : 0) };
+  }
   /** The kick itself: leg speed from power, direction and contact from accuracy. */
   protected strike(me: PlayerBody) {
     const pow = this.q(0, "kpw");
@@ -197,8 +222,20 @@ export class Kick extends Football {
     let spin: V3;
     let at: V3 = add(this.from, [0.1, 0.12, 0]);
     let bend = 0;
-    const drawn = aim.to && (this.kind === "punt" || this.kind === "kickoff") ? drawnKick(this.sp.kick) : this.cornered(aim);
-    if (drawn) {
+    const mine = this.boot?.phase === "gone" ? this.boot : null;
+    const drawn = mine ? null : aim.to && (this.kind === "punt" || this.kind === "kickoff") ? drawnKick(this.sp.kick) : this.cornered(aim);
+    if (mine && (mine.use === "fg" || mine.use === "pat" || mine.use === "onside")) ({ vel, spin, bend } = this.byHand(mine, at, err));
+    else if (mine) {
+      // Downfield: at the mark, as far as the meter took it, and as true as he hit it.
+      const use = this.kind as "punt" | "kickoff", s = swung(mine);
+      if (use === "punt") at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
+      const spot: V3 = [at[0] + ((10 + this.inp.los + mine.far) * YARD - at[0]) * s.share, 0, FIELD_W / 2 + mine.aim * 26.67 * YARD];
+      const l = launch(at, spot, mine.loft + this.noise() * err, mine.curve, legSpeed[use](pow) * p, broadOf(mine.spin), scale(w.wind, 0.45)), off = s.off + this.noise() * 0.012 * err, v = l.vel;
+      vel = [v[0] - v[2] * off, v[1], v[2] + v[0] * off];
+      spin = spinOf(mine.spin, vel);
+      this.flutter = mine.spin === "knuckle";
+      bend = bendOf(s.bend) + (this.flutter ? this.noise() * 0.035 : 0);
+    } else if (drawn) {
       const use = this.kind as "punt" | "kickoff";
       if (use === "punt") at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
       // The spot he was shown, unless that is out of the back: then the last few yards of the field.
@@ -269,7 +306,7 @@ export class Kick extends Football {
     }
     this.w.ignore(this.ball.body, 0);
     this.ball.pos = at;
-    this.ball.release(vel, spin, "air", this.kind === "punt" && (!drawn || drawn.spin === "spiral") ? noseTo(vel) : noseTo([0.2, 1, 0]), bend);
+    this.ball.release(vel, spin, "air", this.kind === "punt" && (mine ? mine.spin === "spiral" : !drawn || drawn.spin === "spiral") ? noseTo(vel) : noseTo([0.2, 1, 0]), bend);
     this.w.ignore(this.ball.body, 0);
     this.kicked = this.t;
     this.forward = false;

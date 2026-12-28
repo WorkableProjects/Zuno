@@ -90,7 +90,7 @@ export function BlackjackPlay({ me, game, send, busy, host, avatarOf }: PlayProp
               <h2 className="rpg-h">
                 <Trophy size={24} strokeWidth={1.5} /> {game.endedEarly ? "Table closed" : "Game over"}
               </h2>
-              <Standings players={game.players.map((p) => ({ id: p.id, name: p.name, score: p.chips, removed: p.removed }))} me={me} avatarOf={avatarOf} money />
+              <Standings final players={game.players.map((p) => ({ id: p.id, name: p.name, score: p.chips, removed: p.removed }))} me={me} avatarOf={avatarOf} money />
             </div>
           ) : (
             <>

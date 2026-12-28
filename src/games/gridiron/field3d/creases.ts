@@ -30,6 +30,8 @@ float relief(vec3 p, float zone) {
       float v = atan(p.z, p.y - 1.343);
       h += cup * (pads * .004 * smoothstep(.345, .33, x) + pow(ridge(lnoise(vec2(x * 24., v * 2.4 + 3.))), 3.) * .0045);
     }
+    // Clothes somebody goes to work in are pressed, and lie flat.
+    if (uOwn.y > .5) h *= .26;
   } else if (zone > 21.5) {
     float a = atan(p.x - sign(p.x) * .104, p.z) * sign(p.x);
     // Pads in their pockets, over the thigh and the knee.

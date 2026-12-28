@@ -11,7 +11,8 @@ export function NoteBar({ route }: { route: string }) {
   const { c, go, openPlayer } = useGm();
   const [, again] = useState(0);
   const { id } = parseRoute(route), n = noteFor(c, id);
-  if (!n || away.has(n.text)) return null;
+  // The notes were written about clubs. At a school only the ones that hold there are said.
+  if (!n || away.has(n.text) || (c.level === "college" && n.act === "Playoff picture") || (c.level && /\b(owner|free agency|cap|trade|club|contract|draft|ticket|market|mood is)\b|\$/i.test(`${n.text} ${n.act ?? ""}`))) return null;
   return (
     <aside className="gx-note" aria-label="From your staff">
       <Lightbulb size={18} aria-hidden="true" />

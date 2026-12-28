@@ -5,6 +5,7 @@ import type { DrawOnline } from "../src/games/drawit/drawEngine";
 import { createSession, sessionReducer, type SessionAction } from "../src/games/jeopardy/jeopardyEngine";
 import { TROPHY_ROWS } from "../src/lib/trophyData";
 import { GM_TROPHIES } from "../src/games/gridiron/gmTrophies";
+import { NFL_CLUBS } from "../src/games/gridiron/nfl/clubs";
 import { KW_TROPHIES } from "../src/games/kithward/kwTrophies";
 import { FEATS } from "../src/games/tidewater/twData";
 
@@ -202,7 +203,7 @@ describe("every trophy", () => {
     for (const [g, old] of Object.entries(OLD)) for (const [, moment, label] of TROPHY_ROWS[g]) expect([...(seen[g] ?? []), ...old], `${g}: ${label}`).toContain(moment);
   });
   it("of a game with saves has something that says when it is earned", () => {
-    const live = ["touchdown", "gameWon", "comebackWin", "titleWon", "rookieTitle", "mythicCaught", "archiveLegendary", "collectionClaimed"], has = new Set([...live, ...Object.keys(GM_TROPHIES), ...Object.keys(KW_TROPHIES), ...FEATS.map((f) => `feat:${f.id}`)]);
+    const live = ["touchdown", "gameWon", "comebackWin", "titleWon", "rookieTitle", "mythicCaught", "archiveLegendary", "collectionClaimed"], has = new Set([...live, ...Object.keys(GM_TROPHIES), ...NFL_CLUBS.map((c) => `nfl-${c.abbr.toLowerCase()}`), ...Object.keys(KW_TROPHIES), ...FEATS.map((f) => `feat:${f.id}`)]);
     for (const g of ["gridiron", "tidewater", "kithward"]) for (const [, moment, label] of TROPHY_ROWS[g]) expect(has.has(moment), `${g}: ${label}`).toBe(true);
     // And nothing is reported that no trophy listens for.
     for (const id of Object.keys(GM_TROPHIES)) expect(TROPHY_ROWS.gridiron.some((r) => r[1] === id), id).toBe(true);

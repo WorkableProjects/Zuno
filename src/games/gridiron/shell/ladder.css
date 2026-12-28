@@ -1,0 +1,12 @@
+.ld-jobs { display: grid; gap: 14px; } .ld-jobs li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 22px; padding: 20px; align-items: center; background: var(--slab); border: 1px solid var(--line-2); border-left: 5px solid var(--t-solid); border-radius: 3px; }
+.ld-jobs h2 { font-size: 30px; line-height: 1; font-weight: 750; font-stretch: 60%; text-transform: uppercase; } .ld-jobs div { display: grid; gap: 7px; justify-items: start; }
+.ld-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ld-recruit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.ld-list { display: grid; gap: 3px; max-height: 66vh; overflow: auto; } .ld-list button { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 10px; width: 100%; min-height: 48px; padding: 7px 12px; text-align: left; background: var(--slab); border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.ld-list i { grid-row: span 2; align-self: center; font-style: normal; color: var(--text-2); } .ld-list span { grid-column: 2; font-size: 14px; color: var(--text-2); } .ld-list em { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-style: normal; font-size: 14px; color: var(--t-bright); }
+.ld-list button:hover, .ld-list button:focus-visible { border-color: var(--tx); } .ld-list button[aria-pressed="true"] { background: var(--t-solid); } .ld-list button[aria-pressed="true"] :is(i, span, em) { color: inherit; }
+.ld-man { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; align-items: center; }
+.ld-start .gx-new-pick > div { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ld-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .ld-top, .ld-recruit { grid-template-columns: minmax(0, 1fr); } .ld-list { max-height: 44vh; } }
+@media (max-width: 720px) { .ld-jobs li { grid-template-columns: 56px minmax(0, 1fr); gap: 14px; padding: 14px; } .ld-jobs .gx-mark { width: 56px; height: 56px; } .ld-jobs h2 { font-size: 24px; } .ld-man { grid-template-columns: 80px minmax(0, 1fr); } .ld-man .gx-face { width: 80px; height: 80px; } .ld-start .gx-new-pick > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

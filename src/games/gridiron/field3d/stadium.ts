@@ -223,6 +223,11 @@ export class Stadium {
         case "stripes": return i % 2 ? seatB : seatA;
         case "checks": return (i + Math.floor(u * 5)) % 2 ? seatB : seatA;
         case "rings": return Math.floor(u * 5) % 2 ? seatB : seatA;
+        case "blocks": return (Math.floor(i / 3) + deck) % 2 ? seatB : seatA;
+        case "diagonal": return (i * 2 + Math.floor(u * 8)) % 6 < 3 ? seatA : seatB;
+        case "halves": return i < n / 2 ? seatA : seatB;
+        case "speckled": return (i * 7919 + Math.floor(u * 40) * 104729 + deck * 31) % 5 === 0 ? seatB : seatA;
+        case "pinstripe": return i % 4 === 0 ? seatB : seatA;
         case "fade": return blend(seatA, seatB, u);
         default: return [seatA, seatB, grey][(i + deck) % 3];
       }
@@ -391,14 +396,14 @@ export class Stadium {
       if (design.screens !== "one") behind(47, size * 0.72);
     }
 
-    const uprights = this.goalposts(one);
+    const uprights = this.goalposts(design.padInk ? tone(inkOf(design.padInk, team.colors)) : one);
     this.props(metal, one);
     return { shell, seats, metal, posts: uprights, lamps, panes, ribbon, screens };
   }
 
   /** Crossbar 10 ft up and 18 ft 6 in wide, uprights 35 ft above it, on a post set back behind the end line. */
   private goalposts(pad: Rgb): Mesher[] {
-    const gold = tone("#F2C218", 1.15);
+    const gold = tone(this.design.goalInk ? inkOf(this.design.goalInk, this.o.team.colors) : "#F2C218", 1.15);
     const bar = 3.048;
     const half = 5.6388 / 2;
     return [-1, 1].map((e) => {
@@ -616,7 +621,7 @@ export class Stadium {
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uAir: { value: 0 }, uColor: { value: new THREE.Color("#C9DCFF") } },
       vertexShader: "attribute float along; varying float vA; varying float vF; void main() { vA = along; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }",
       // Thick in the middle, gone at the edges and before it reaches the grass.
-      fragmentShader: "uniform float uAir; uniform vec3 uColor; varying float vA; varying float vF; void main() { float a = pow(1. - vA, 1.7) * smoothstep(0., .04, vA) * vF * vF * uAir; gl_FragColor = vec4(uColor * a, a); }" });
+      fragmentShader: "uniform float uAir; uniform vec3 uColor; varying float vA; varying float vF; void main() { float along = clamp(vA, 0., 1.), face = clamp(vF, 0., 1.), a = pow(max(1e-4, 1. - along), 1.7) * smoothstep(0., .06, along) * face * face * uAir; gl_FragColor = vec4(uColor * a, a); }" });
     const m = new THREE.Mesh(g, mat);
     m.frustumCulled = false;
     m.renderOrder = 7;

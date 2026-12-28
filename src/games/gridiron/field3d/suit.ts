@@ -1,5 +1,6 @@
 /** The uniformed body: one shared, smoothed model, shaped and shaded for each man, and painted for each club by the material. */
 import { cutOf, faceMorph } from "./coachBody";
+import { cutting } from "./tailor";
 import { LAYER_FRAGMENT_HEAD, layersOf, LAYER_LIGHT, LAYER_VERTEX, LAYER_VERTEX_HEAD, layerUniforms } from "./layers";
 import { SOAKED, WET_HEAD, wetBody } from "./wet";
 import { RELIEF_HEAD, RELIEF_NORMAL, RELIEF_ROUGHNESS } from "./creases";
@@ -9,7 +10,7 @@ import type { Wear } from "../gmGear";
 import { morph, pieceOf, type Piece, type Shape } from "./bodyShape";
 import { paintsOf, Z, zoneOf } from "./gear3d";
 import type { TeamLook } from "./playerView";
-import { BODIES, inkHex, PAINT_FRAGMENT, PAINT_FRAGMENT_HEAD, PAINT_ROUGHNESS, PAINT_VERTEX_HEAD, PANTS, SHELLS, SLEEVES, ZONE, type Ink } from "./uniforms";
+import { BODIES, COLLARS, inkHex, PAINT_FRAGMENT, PAINT_FRAGMENT_HEAD, PAINT_ROUGHNESS, PAINT_VERTEX_HEAD, PANTS, SHELLS, SLEEVES, ZONE, type Ink } from "./uniforms";
 
 export interface Suit {
   geo: THREE.BufferGeometry;
@@ -166,20 +167,27 @@ function shade(zone: number, x: number, y: number, z: number): number {
   return 1 - 0.2 * smooth(0.05, 0, s);
 }
 
+/** Men who do not play have ordinary arms and legs. */
+export const plainly = (form: Shape): Shape => ({ ...form, arm: form.arm * 0.84, fore: form.fore * 0.86, thigh: form.thigh * 0.9, neck: form.neck * 0.86 });
 /** His own body in his own gear: shaped, coloured and shaded. Everything else is shared with the other men. */
 export function dress(suit: Suit, wear: Wear, look: TeamLook, form: Shape): THREE.BufferGeometry {
-  // Men who do not play have ordinary arms and legs.
-  const shape = wear.civil ? { ...form, arm: form.arm * 0.84, fore: form.fore * 0.86, thigh: form.thigh * 0.9, neck: form.neck * 0.86 } : form;
-  /** A coach in long sleeves: loose cloth from the shoulder to the wrist. */
-  const long = !!wear.coach && wear.coach.top !== "polo";
+  const shape = wear.civil ? plainly(form) : form;
   const { geo, pieces } = suit;
+  /** How far along his arms a coach's clothes go: what is inside them is not drawn. */
+  const cut = wear.coach ? cutting(wear.coach) : null, inside = cut ? Math.max(cut.sleeve, cut.underSleeve) - 0.03 : 0;
   // Without a helmet its corners all fold into one point inside the head.
   const zones = suit.zones;
   const eyes = (v: number) => { const x = Math.abs(geo.getAttribute("rest").getX(v)), y = geo.getAttribute("rest").getY(v); return x < 0.066 && y > 1.585 && y < 1.645 && geo.getAttribute("rest").getZ(v) > 0.05; };
-  const gone = (v: number, y: number) => (!!wear.coach && ((zones[v] === Z.keep && !eyes(v)) || zones[v] === Z.strap || zones[v] === Z.mask)) || !!wear.civil && y > 1.44 && (zones[v] === ZONE.shell || zones[v] === Z.strap || zones[v] === Z.mask || (zones[v] === Z.keep && geo.getAttribute("color").getX(v) < 0.02 && geo.getAttribute("color").getX(v) > 0.0065));
+  const gone = (v: number, y: number) => (!cut && !!wear.civil && y > 1.44 && (zones[v] === ZONE.shell || zones[v] === Z.strap || zones[v] === Z.mask || (zones[v] === Z.keep && geo.getAttribute("color").getX(v) < 0.02 && geo.getAttribute("color").getX(v) > 0.0065)));
+  // A coach wears clothes of his own over this body (tailor.ts), so all of it that is uniform goes, and whatever they cover.
+  const unseen = new Uint8Array(cut ? zones.length : 0);
+  if (cut) for (let v = 0; v < zones.length; v += 3) {
+    const z = zones[v], r = geo.getAttribute("rest"), far = Math.max(Math.abs(r.getX(v)), Math.abs(r.getX(v + 1)), Math.abs(r.getX(v + 2))), brow = z === Z.keep && r.getY(v) > 1.6155 && geo.getAttribute("color").getX(v) < 0.02;
+    if (z === ZONE.shell || z === ZONE.jersey || z === ZONE.pants || z === Z.sock || z === Z.strap || z === Z.mask || brow || (z === Z.keep && !eyes(v)) || (z === Z.skin && pieces[v] !== "rigid") || (z >= Z.armL && z <= Z.foreR && far < inside)) unseen[v] = unseen[v + 1] = unseen[v + 2] = 1;
+  }
   const g = wear.gear;
   const ink = paintsOf(look);
-  const skin = new THREE.Color(wear.skin);
+  const skin = new THREE.Color(wear.skin), iris = wear.coach?.like?.eye || wear.coach?.eyeHex;
   const [rest, from] = [geo.getAttribute("rest"), geo.getAttribute("color")];
   const n = rest.count;
   const [swell, normal] = [geo.getAttribute("swell"), geo.getAttribute("normal")];
@@ -196,21 +204,11 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, form: Shape): THRE
     }
     if (wear.civil) {
       // No pads: the shoulders come down and in, and the chest is his own.
-      if (zones[v] === ZONE.jersey) { const s = Math.abs(x), top = smooth(1.26, 1.4, y) * smooth(0.09, 0.2, s) * smooth(0.36, 0.28, s); y -= 0.03 * top; const slim = smooth(1.1, 1.24, y) * smooth(0.27, 0.2, s); x *= 1 - 0.07 * slim; z *= 1 - 0.13 * slim; if (s > 0.25) { const k = long ? 0.88 - 0.16 * smooth(0.29, 0.34, s) : 0.88; y = 1.343 + (y - 1.343) * k; z *= k; } }
+      if (zones[v] === ZONE.jersey) { const s = Math.abs(x), top = smooth(1.26, 1.4, y) * smooth(0.09, 0.2, s) * smooth(0.36, 0.28, s); y -= 0.03 * top; const slim = smooth(1.1, 1.24, y) * smooth(0.27, 0.2, s); x *= 1 - 0.07 * slim; z *= 1 - 0.13 * slim; if (s > 0.25) { y = 1.343 + (y - 1.343) * 0.88; z *= 0.88; } }
       else if (zones[v] >= Z.armL && zones[v] <= Z.armR) { const k = 1 - 0.2 * smooth(0.4, 0.3, Math.abs(x)); y = 1.343 + (y - 1.343) * k - 0.012 * smooth(0.34, 0.26, Math.abs(x)); z *= k; }
-      if (long && zones[v] >= Z.armL && zones[v] <= Z.foreR) { const s = Math.abs(x), k = 1 + 0.13 * smooth(0.27, 0.36, s) * smooth(0.7, 0.66, s); y = 1.343 + (y - 1.343) * k; z *= k; }
-      if (pieces[v] === "neck" && zones[v] === Z.skin) { const low = smooth(1.53, 1.47, y); x *= 1 - 0.1 * low; z = z * (1 - 0.14 * low) - 0.012 * low - (z > 0 ? 0.03 * smooth(1.465, 1.495, y) : 0); }
-      if (wear.coach && (zones[v] === Z.sock || (zones[v] === ZONE.pants && y < 0.82)) && wear.coach.legs !== "shorts") {
-        // Trousers hang straight down to the shoe.
-        const m = x < 0 ? -0.104 : 0.104, dx = x - m, dz = z + 0.012, r = Math.hypot(dx, dz) || 1e-4, to = 0.081 - 0.013 * smooth(0.6, 0.2, y) + 0.035 * smooth(0.52, 0.82, y), k = zones[v] === Z.sock ? to / r : r > to ? to / r : 1;
-        x = m + dx * k; z = dz * k - 0.012;
-        if (zones[v] === Z.sock) y = Math.max(0.05, y - 0.05 * smooth(0.2, 0.1, y));
-      }
-      else if (wear.coach && zones[v] === Z.sole) y = Math.max(y, 0.016);
-      if (wear.coach && zones[v] === ZONE.jersey && wear.coach.top !== "polo" && y < 1.05) {
-        // Worn over the belt, not tucked in.
-        const over = smooth(1.05, 0.96, y); y = Math.max(y - 0.085 * over, 0.9 - 0.012 * Math.min(1, Math.abs(x) * 6)); x *= 1 + 0.09 * over; z *= 1 + 0.13 * over;
-      }
+      if (wear.coach && zones[v] >= Z.armL && zones[v] <= Z.foreR && Math.abs(x) < inside + 0.15) { const k = 1 - 0.2 * smooth(inside + 0.15, inside + 0.04, Math.abs(x)); y = 1.343 + (y - 1.343) * k; z *= k; }
+      if (!wear.coach && pieces[v] === "neck" && zones[v] === Z.skin) { const low = smooth(1.53, 1.47, y); x *= 1 - 0.1 * low; z = z * (1 - 0.14 * low) - 0.012 * low - (z > 0 ? 0.03 * smooth(1.465, 1.495, y) : 0); }
+      if (wear.coach && zones[v] === Z.sole) y = Math.max(y, 0.016);
       if (wear.coach && y > 1.44 && Math.abs(x) < 0.14 && zones[v] < ZONE.shell) { const f: [number, number, number] = [x, y, z]; faceMorph(wear.coach, f); [x, y, z] = f; }
     }
     morph(shape, pieces[v], x, y, z, q);
@@ -221,16 +219,16 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, form: Shape): THRE
     const zone = zones[v];
     if (zone >= ZONE.shell) c.setRGB(1, 1, 1);
     else switch (zone) {
-      case Z.skin: if (wear.civil && (Math.abs(x) > 0.1 || (wear.coach && y < 1.436))) c.setRGB(1, 1, 1); else c.copy(skin); break;
+      case Z.skin: if (wear.civil && !wear.coach && Math.abs(x) > 0.1) c.setRGB(1, 1, 1); else c.copy(skin); break;
       // Lips are drawn pixel by pixel afterwards, with an edge as sharp as the screen.
       case Z.lip: c.copy(skin); break;
       // Arms, socks and shoes are painted pixel by pixel afterwards.
       case Z.armL: case Z.foreL: case Z.armR: case Z.foreR: case Z.handL: case Z.handR: case Z.shoe: case Z.sole: case Z.sock: c.setRGB(1, 1, 1); break;
       case Z.strap: c.copy(ink[g.strapColor]); break;
-      case Z.keep: c.setRGB(from.getX(v), from.getY(v), from.getZ(v)); if (wear.coach && y > 1.615 && y < 1.645 && z > 0.05 && Math.abs(x) > 0.01 && from.getX(v) < 0.02) c.set(wear.hair ?? "#2A1D14").multiplyScalar(0.6); break;
+      case Z.keep: c.setRGB(from.getX(v), from.getY(v), from.getZ(v)); if (iris && from.getX(v) > 0.045 && from.getX(v) < 0.055 && from.getZ(v) < 0.012) c.set(iris); break;
       default: c.setRGB(from.getX(v), from.getY(v), from.getZ(v));
     }
-    c.multiplyScalar(zone === Z.keep || zone === Z.lip ? 1 : shade(zone, x, y, z));
+    c.multiplyScalar(zone === Z.keep || zone === Z.lip ? 1 : wear.coach && zone === Z.skin ? 1 - 0.24 * smooth(1.5, 1.468, y) * smooth(1.4, 1.45, y) : shade(zone, x, y, z));
     // Sixteen bits: eight are not enough for dark colours in linear light.
     to[v * 3] = c.r * 65535;
     to[v * 3 + 1] = c.g * 65535;
@@ -239,6 +237,8 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, form: Shape): THRE
   const out = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(geo.attributes)) if (name !== "color" && name !== "position" && name !== "swell") out.setAttribute(name, a);
   out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  // What is under his clothes is left out altogether.
+  if (cut) { const seen: number[] = []; for (let v = 0; v < n; v++) if (!unseen[v]) seen.push(v); out.setIndex(seen); }
   out.setAttribute("color", new THREE.BufferAttribute(to, 3, true));
   return out;
 }
@@ -260,7 +260,7 @@ const SHINE = /* glsl */ `
   else if (vZone < 7.5 && vZone > .5) outgoingLight += diffuseColor.rgb * room * vec3(1.15, .5, .32) * pow(rim, 2.) * .3;
 }
 `;
-const FLAP = { value: 0 };
+export const FLAP = { value: 0 };
 /** What pushes the shirt of whoever wears this material: x, y, z in metres and how much it ripples. */
 export const swayOf = (m: THREE.Material): THREE.Vector4 => (m.userData.sway ??= new THREE.Vector4(0, 0, 0, 0));
 /** Cloth gives most between the pads and the belt, and a little at the sleeves. */
@@ -291,17 +291,17 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
     const ink = paintsOf(look);
     const sock = new THREE.Color(inkHex(kit.socks, look.colors!));
     const own = layersOf(m), man = wear.coach ? cutOf(wear.coach, look.colors!) : null;
-    own.own.set(man?.age ?? (wear.civil ? 0.5 : 0), man?.top ?? 0, wear.civil ? 1 : 0, man?.shorts ? 1 : 0);
-    if (man) { own.beard.set(man.hair.r, man.hair.g, man.hair.b, man.beard); own.wear[0].copy(man.main); own.wear[1].copy(man.trim); own.wear[2].copy(man.under); }
-    const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 11 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
+    own.own.set(man?.age ?? (wear.civil ? 0.5 : 0), man ? 1 : 0, wear.civil ? 1 : 0, 0);
+    if (man) { own.beard.set(man.hair.r, man.hair.g, man.hair.b, man.beard); own.more.set(...man.more); own.mark.set(...man.mark); }
+    const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 99 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     const limbs = limbUniforms(wear, ink, sock);
-    if (man) { if (man.sleeve) limbs.uInk.value[3] = man.sleeve; limbs.uInk.value[8] = man.shoe; limbs.uInk.value[9] = man.sole; }
+    if (man) { limbs.uInk.value[8] = man.shoe; limbs.uInk.value[9] = man.sole; }
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP, uGust: GUST }, layerUniforms(m), limbs, { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP, uGust: GUST }, layerUniforms(m), limbs, { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uCollar: { value: COLLARS.indexOf(u.collar ?? "vee") }, uCollarInk: { value: three([u.collarInk ?? kit.jersey[1]])[0] }, uBelt: { value: u.belt ? three([u.belt])[0] : three([kit.pants[1]])[0].multiplyScalar(0.6) }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
       s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\nuniform vec2 uGust;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
       s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + WET_HEAD + s.fragmentShader
         .replace("#include <common>", `#include <common>\n${LAYER_FRAGMENT_HEAD}${RELIEF_HEAD}`)
-        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\nif (uOwn.y > .5 && vZone > .5 && vZone < 1.5 && (abs(vRest.x) > .1 || vRest.y < (uOwn.y < 1.5 ? 1.4 : 1.436))) diffuseColor.rgb = (uOwn.y > 5.5 && abs(vRest.x) < .1 ? uWear[2] : uWear[0] * .97) * vColor.rgb;\nelse if (uOwn.y > .5 && vZone > 20.5) { if (vZone < 21.5) diffuseColor.rgb = coachTop(vRest) * vColor.rgb; else if (uOwn.w > .5 && vRest.y < .53) diffuseColor.rgb = uInk[0] * vColor.rgb; }\n${LIMB_FRAGMENT}\nif (uOwn.y > .5 && uOwn.w < .5 && vZone > 7.5 && vZone < 8.5) diffuseColor.rgb = pantsPaint(vRest) * vColor.rgb;\nif (uOwn.z > .5 && uOwn.y < .5 && ((vZone > 1.5 && vZone < 3.5 && abs(vRest.x) < .33) || (vZone > .5 && vZone < 1.5 && abs(vRest.x) > .1))) diffuseColor.rgb = jerseyPaint(vRest) * min(vec3(1.), vColor.rgb * 3.);\nelse if (isArm() > .5) { if (uOwn.y > .5 && abs(vRest.x) < .33) diffuseColor.rgb = uWear[uOwn.y > 4.5 && uOwn.y < 5.5 ? 2 : 0] * vColor.rgb; else gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0])); }\nlayerColour(diffuseColor.rgb, uInk[0]);`)
+        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}\nif (uOwn.z > .5 && uOwn.y < .5 && ((vZone > 1.5 && vZone < 3.5 && abs(vRest.x) < .33) || (vZone > .5 && vZone < 1.5 && abs(vRest.x) > .1))) diffuseColor.rgb = jerseyPaint(vRest) * min(vec3(1.), vColor.rgb * 3.);\nelse if (isArm() > .5) { gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0])); }\nlayerColour(diffuseColor.rgb, uInk[0]);`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}layerShine(roughnessFactor);\n`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}\n${wetBody("(vZone > 19.5 && vZone < 20.5 ? 1. : 0.)", "(vZone < 5.5 ? 1. : 0.)", "(vZone > 5.5 && vZone < 10.5 ? .12 : 1.)")}`)
         .replace("#include <opaque_fragment>", `${SHINE}\n${LAYER_LIGHT}\n#include <opaque_fragment>`)

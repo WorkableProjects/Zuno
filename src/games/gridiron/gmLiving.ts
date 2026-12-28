@@ -150,7 +150,8 @@ export function moodOf(c: Career, p: Player): Mood {
     if (isStarter(c, p)) why.push([4 * weight("playing time"), "He is starting."]);
     else if (ovr(p) >= 66) why.push([-6 * weight("playing time"), "He thinks he should be playing more."]);
     const market = marketValue(p.pos, ovr(p), p.age);
-    if (capHit(p) < market * 0.7 && ovr(p) >= 72) why.push([-6 * weight("money"), `He earns $${capHit(p)}M and believes he is worth about $${market}M.`]);
+    if (c.level) { /* Nobody here plays for money. */ }
+    else if (capHit(p) < market * 0.7 && ovr(p) >= 72) why.push([-6 * weight("money"), `He earns $${capHit(p)}M and believes he is worth about $${market}M.`]);
     else if (capHit(p) >= market) why.push([3 * weight("money"), "He is paid well."]);
     if (p.awards.some((a) => a.startsWith(String(c.year - 1)))) why.push([4 * weight("awards"), "Last season's honours still please him."]);
     if (p.career.filter((x) => x.teamId === p.teamId).length >= 3) why.push([3 * weight("loyalty"), "He has been here for years and feels at home."]);
@@ -748,11 +749,11 @@ function candidates(c: Career): Candidate[] {
     ch("manage", "Limit his practice", "Wear -12 and fresh legs on game day."),
     ch("play", "Play him as usual", "Morale +4 and a growth point, wear +8."),
   ] });
-  const hurt = mine.filter((p) => p.injury && !p.injury.ir && p.injury.name !== "Holdout" && ovr(p) >= 68)[0];
+  const hurt = mine.filter((p) => p.injury && !p.injury.ir && p.injury.name !== "Holdout" && ovr(p) >= (c.level === "hs" ? 50 : c.level ? 62 : 68))[0];
   if (hurt) push(70, { kind: "injury", playerId: hurt.id, title: `${fullName(hurt)}: ${hurt.injury!.name.toLowerCase()}`, stakes: `Out ${hurt.injury!.weeks} week(s). He is rated ${ovr(hurt)}.`, choices: [
     ch("play", "Ask him to play through it", "He plays at lower ratings and could make it worse.", hurt.injury!.weeks > 6 ? "Too badly hurt." : undefined),
     ch("rest", "Let him heal", "Morale +3 and a growth point from film study."),
-    ch("ir", "Injured reserve", "Frees his roster spot.", hurt.injury!.weeks < 4 ? "Needs an injury of 4 weeks or more." : undefined),
+    ...(c.level ? [] : [ch("ir", "Injured reserve", "Frees his roster spot.", hurt.injury!.weeks < 4 ? "Needs an injury of 4 weeks or more." : undefined)]),
   ] });
   const expiring = c.week <= 12 ? mine.filter((p) => p.contract.years.length === 1 && ovr(p) >= 72 && p.age <= 32 && !p.contract.tagged)[0] : undefined;
   if (expiring) {
@@ -764,7 +765,7 @@ function candidates(c: Career): Candidate[] {
     ] });
   }
   for (const p of mine) {
-    if (isStarter(c, p) || p.injury || ovr(p) < (p.focus === "playing time" ? 64 : 68)) continue;
+    if (isStarter(c, p) || p.injury || ovr(p) < (p.focus === "playing time" ? 64 : 68) - (c.level === "hs" ? 16 : c.level ? 6 : 0)) continue;
     const ahead = manAhead(c, p);
     if (!ahead || ovr(p) < ovr(ahead.starter) - (p.focus === "playing time" ? 7 : 4)) continue;
     push(55, { kind: "snaps", playerId: p.id, otherId: ahead.starter.id, title: `${fullName(p)} wants more snaps`, stakes: `He is rated ${ovr(p)}; ${fullName(ahead.starter)} starts ahead of him at ${ovr(ahead.starter)}.`, choices: [
@@ -785,7 +786,7 @@ function candidates(c: Career): Candidate[] {
   }
   const young = mine.filter((p) => p.yrs <= 2 && p.age <= 25 && !p.injury && ovr(p) < p.pot).sort((a, b) => b.pot - ovr(b) - (a.pot - ovr(a)) || a.id - b.id)[c.week % 3];
   if (young) {
-    const mentor = mine.find((p) => p.id !== young.id && POS_GROUP[p.pos] === POS_GROUP[young.pos] && p.age >= 28);
+    const mentor = mine.find((p) => p.id !== young.id && POS_GROUP[p.pos] === POS_GROUP[young.pos] && (c.level ? p.yrs >= 3 : p.age >= 28));
     push(30, { kind: "young", playerId: young.id, otherId: mentor?.id, title: `A plan for ${fullName(young)}`, stakes: `Rated ${ovr(young)} with room to reach ${young.pot}.`, choices: [
       ch("reps", "Extra reps", "2 growth points, wear +6."),
       ch("mentor", "Pair him with a veteran", mentor ? `1 growth point, and ${fullName(mentor)} enjoys teaching.` : "1 growth point.", mentor ? undefined : "No veteran at his position."),
@@ -813,7 +814,7 @@ export function weeklyDecisions(c: Career): Decision[] {
   const key = weekKey(c);
   if (l.key === key) return l.decisions;
   const inSeason = c.phase === "regular" || (c.phase === "playoffs" && !!userGame(c));
-  const pool = c.phase === "camp" ? campCandidates(c) : inSeason ? candidates(c) : [];
+  const pool = c.phase === "camp" ? (c.level ? [] : campCandidates(c)) : inSeason ? candidates(c) : [];
   const r = rngFor(c.seed, "decisions", c.year, c.week, c.phase);
   const scored = pool.map((x) => ({ d: x.d, score: x.priority + r() * 8 - (l.lastKinds.includes(x.d.kind) && x.priority < 90 ? 35 : 0), urgent: x.priority >= 50 }));
   scored.sort((a, b) => b.score - a.score);
@@ -1045,7 +1046,7 @@ function weeklyMorale(c: Career) {
   for (const p of roster(c)) {
     if (p.focus === "playing time" && ovr(p) >= 66 && !isStarter(c, p)) bump(p, -2);
     else if (p.focus === "winning" && st.w + st.l >= 3) bump(p, winPct >= 0.6 ? 1 : winPct <= 0.35 ? -1 : 0);
-    else if (p.focus === "money" && ovr(p) >= 74 && capHit(p) < marketValue(p.pos, ovr(p), p.age) * 0.65) bump(p, -1);
+    else if (!c.level && p.focus === "money" && ovr(p) >= 74 && capHit(p) < marketValue(p.pos, ovr(p), p.age) * 0.65) bump(p, -1);
     if (p.morale < 60 && leaders.has(POS_GROUP[p.pos])) bump(p, 1);
   }
 }
@@ -1058,6 +1059,8 @@ export function livingWeekEnd(c: Career) {
   weeklyGrowth(c, r);
   if (c.phase !== "regular") return;
   weeklyMorale(c);
+  // Nobody at a school can be traded, or ask to be.
+  if (c.level) return;
   weeklyDemands(c);
   const deadline = c.week >= TRADE_DEADLINE_WEEK - 2;
   if (c.week < TRADE_DEADLINE_WEEK) for (let i = 0; i < (deadline ? 3 : 1); i++) if (r() < (deadline ? 0.55 : 0.15)) cpuTrade(c, r);
@@ -1101,7 +1104,7 @@ function progressAbilities(c: Career) {
     const have = p.abilities ?? [];
     const learned = have.filter((id) => abilityOf(id)?.tier === "ability");
     const big = have.find((id) => abilityOf(id)?.tier === "takeover");
-    const great = share >= 0.88 && ovr(p) >= 70;
+    const great = share >= 0.88 && ovr(p) >= (c.level === "hs" ? 56 : c.level ? 66 : 70);
     const breakout = p.age <= 25 && share >= 0.6 && p.work >= 70;
     if (learned.length < ABILITY_SLOTS[p.dev] && r() < (great ? 0.45 : breakout ? 0.1 : 0) * teaching) {
       const a = nextAbility(p, have);
@@ -1111,7 +1114,7 @@ function progressAbilities(c: Career) {
       }
       continue;
     }
-    const honours = p.awards.filter((x) => x.includes("All-Pro")).length;
+    const honours = p.awards.filter((x) => /All-(Pro|American|State)/.test(x)).length;
     if (great && p.age <= 29 && p.dev === "Normal" && learned.length >= 1 && r() < 0.2 * teaching) {
       p.dev = "Star";
       report(p, `${fullName(p)} is now a Star`, `${fullName(p)} has taken the next step and can learn another ability.`);
@@ -1141,7 +1144,7 @@ function judgeGoals(c: Career, st: Record<number, Standing>) {
     const met =
       g.kind === "starter" ? isStarter(c, p)
       : g.kind === "win" ? st[c.userTeam].w > st[c.userTeam].l
-      : g.kind === "healthy" ? (s?.gp ?? 0) >= 14
+      : g.kind === "healthy" ? (s?.gp ?? 0) >= (c.level === "hs" ? 8 : c.level ? 10 : 14)
       : !!s && production(p, s) > 0 && Object.values(c.players).filter((x) => x.pos === p.pos && x.teamId !== null && c.seasonStats[x.id] && production(x, c.seasonStats[x.id]) > production(p, s)).length < 10;
     bump(p, met ? 8 : -5);
     if (met) earn(p, 3);

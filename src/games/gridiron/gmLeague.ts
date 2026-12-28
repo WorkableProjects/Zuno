@@ -53,8 +53,7 @@ export const DEFAULT_TEAMS: TeamSeed[] = [
 /** Default-league markets that play indoors (domes and roofs). */
 const DOMES = new Set(["ATL", "DET", "MIN", "NO", "IND", "LV", "ARI", "HOU", "DAL", "LAS", "LAT"]);
 
-export { CONF_NAMES } from "./gmWords";
-export const DIV_NAMES = ["East", "North", "South", "West"] as const;
+export { CONF_NAMES, DIV_NAMES } from "./gmWords";
 const SHAPES = ["shield", "circle", "diamond", "hex", "star", "bolt"] as const;
 const COACH_FIRST = ["Bill", "Andy", "Sean", "Kyle", "Mike", "Dan", "Ron", "Pete", "Gus", "Hal", "Lou", "Vic", "Ray", "Joe", "Ed", "Frank", "Tom", "Wes"];
 const COACH_LAST = ["Holcomb", "Price", "Bergstrom", "Kincaid", "Mancuso", "Okonkwo", "Reilly", "Strand", "Tolbert", "Vasquez", "Whitaker", "Yoder", "Lindqvist", "Ferris"];
@@ -362,7 +361,7 @@ function findMatching(r: Rng, teams: number[], pool: Array<[number, number]>, _w
 export function computeStandings(teams: Team[], schedule: ScheduledGame[]): Record<number, Standing> {
   const s: Record<number, Standing> = {};
   for (const t of teams) s[t.id] = { teamId: t.id, w: 0, l: 0, t: 0, pf: 0, pa: 0, divW: 0, divL: 0, divT: 0, confW: 0, confL: 0, confT: 0, streak: 0 };
-  const games = schedule.filter((g) => g.result && !g.round).sort((a, b) => a.week - b.week);
+  const games = schedule.filter((g) => g.result && !g.round && !g.special).sort((a, b) => a.week - b.week);
   for (const g of games) {
     const [hs, as] = g.result!.score;
     const h = s[g.home];
@@ -391,7 +390,7 @@ export const recordText = (st: { w: number; l: number; t: number }): string => `
 function subRecord(ids: number[], target: number, schedule: ScheduledGame[], filter: (opp: number) => boolean): number {
   let w = 0, l = 0, t = 0;
   for (const g of schedule) {
-    if (!g.result || g.round) continue;
+    if (!g.result || g.round || g.special) continue;
     const isHome = g.home === target;
     if (!isHome && g.away !== target) continue;
     const opp = isHome ? g.away : g.home;
@@ -423,7 +422,7 @@ export function rankTeams(ids: number[], teams: Team[], st: Record<number, Stand
 function breakTie(ids: number[], teams: Team[], st: Record<number, Standing>, schedule: ScheduledGame[], seed: number): number[] {
   if (ids.length <= 1) return ids;
   const sameDiv = ids.every((id) => teams[id].conf === teams[ids[0]].conf && teams[id].div === teams[ids[0]].div);
-  const opponents = (id: number) => new Set(schedule.filter((g) => g.result && !g.round && (g.home === id || g.away === id)).map((g) => (g.home === id ? g.away : g.home)));
+  const opponents = (id: number) => new Set(schedule.filter((g) => g.result && !g.round && !g.special && (g.home === id || g.away === id)).map((g) => (g.home === id ? g.away : g.home)));
   const common = [...ids.map(opponents).reduce((a, b) => new Set([...a].filter((x) => b.has(x))))].filter((x) => !ids.includes(x));
   const steps: Array<(id: number) => number> = [
     (id) => subRecord(ids.filter((x) => x !== id), id, schedule, () => true),

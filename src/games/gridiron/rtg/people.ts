@@ -59,14 +59,21 @@ export function answer(l: Life, t: Talk, n: number): Answer {
   affect(l, a.does, t.who);
   return a;
 }
+/** Writes down what moved the coach, so his page can say why he thinks what he thinks. */
+export function noteTrust(l: Life, by: number, why: string) {
+  if (Math.abs(by) < 0.05) return;
+  l.trusts = [...(l.trusts ?? []), { year: l.year, week: l.week, by: Math.round(by * 10) / 10, why }].slice(-14);
+}
 /** Everything a choice changes goes through here, so that the button and the game can never disagree. */
-export function affect(l: Life, e: Effect, who?: Who) {
+export function affect(l: Life, e: Effect, who?: Who, why?: string) {
   const p = who && l.people.find((x) => x.who === who), up = (v: number, by = 0) => clamp(v + by, 0, 100);
   if (p) p.mood = up(p.mood, e.mood);
   l.energy = up(l.energy, e.energy);
   l.calm = up(l.calm, e.composure);
   l.study = up(l.study, e.study);
+  const felt = l.trust;
   l.trust = up(l.trust, e.trust);
+  noteTrust(l, l.trust - felt, why ?? (who ? `What you said to ${p ? p.name : ROLES[who].toLowerCase()}` : "The way you work"));
   l.chem = up(l.chem, e.chem);
   l.cash = Math.max(0, l.cash + (e.cash ?? 0));
   l.fans = Math.max(0, l.fans + (e.fans ?? 0) * (l.chapter === "hs" ? 0.2 : l.chapter === "pro" ? 6 : 1));
@@ -75,5 +82,5 @@ export function affect(l: Life, e: Effect, who?: Who) {
 }
 const NAMES: Record<keyof Effect, string> = { mood: "mood", energy: "energy", composure: "composure", skill: "skill points", mind: "mind points", body: "body points", cash: "dollars", fans: "fans", regard: "your name", study: "grades", trust: "coach's trust", chem: "timing with your receivers" };
 /** "+3 mind points, -4 energy": what is on the button. */
-export const effectText = (e: Effect): string => (Object.entries(e) as Array<[keyof Effect, number]>).filter(([k, v]) => v && k !== "mood").map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${NAMES[k]}`).join(", ") || "Nothing you can count";
+export const effectText = (e: Effect): string => (Object.entries(e) as Array<[keyof Effect, number]>).filter(([k, v]) => v && k !== "mood").map(([k, v]) => (k === "cash" ? `${v > 0 ? "+" : "-"}$${Math.abs(v).toLocaleString("en-US")}` : `${v > 0 ? "+" : ""}${v.toLocaleString("en-US")} ${NAMES[k]}`)).join(", ") || "Nothing you can count";
 export type { Seen };

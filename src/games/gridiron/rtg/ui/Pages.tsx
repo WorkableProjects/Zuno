@@ -1,11 +1,12 @@
 /** Everything that opens from the locker. */
 import { ArrowDown, ArrowUp, Check, KeyRound, Lock, Minus, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { gmUi } from "../../gmUiSfx";
 import { portraitUrl } from "../../shell/portrait";
 import { BUILDS, buy, costOf, FEATS, fitOf, gateAt, overallOf, shut, useKey as unlock } from "../growth";
 import { SITUATIONS, type Situation } from "../impact";
-import { canTalk, doJob, hallVote, hoursLeft, hoursOf, jobsNow, liveOn, man, myTeam, race, role, schoolOf, seenNow, starts, top25, type Job } from "../life";
+import { callsOf, canTalk, CHAPTER_NAMES, CHECKS, doJob, hallVote, hoursLeft, hoursOf, jobsNow, man, myTeam, race, role, schoolOf, seenNow, SHEET, starts, togetherOf, top25, type Job } from "../life";
+import { aheads, playAhead, weeksAhead, type Ahead } from "../god";
 import { boosts, dollars, forSale, haggle, programStars, purchase, starsWord, total, type Ask, type Shelf } from "../money";
 import { answer, effectText, MATTERS, talkWith, type Talk, type Who } from "../people";
 import { chartWord, range, recruitStars, WANTS } from "../recruit";
@@ -54,10 +55,10 @@ export function YouPage() {
       </ul>
       <Abilities />
       <h2 className="rd-h">When it is loud</h2>
-      <p className="rd-lead">How much of you is left. Each one grows only by being in it.</p>
-      <div className="rd-meters">{(Object.keys(SITUATIONS) as Situation[]).map((s) => <Meter key={s} name={SITUATIONS[s]} value={l.poise[s]} most={99} />)}</div>
+      <p className="rd-lead">How much of you is left. Each one grows by being in it, and a little by going over it in your head.</p>
+      <div className="rd-meters">{(Object.keys(SITUATIONS) as Situation[]).map((s) => <div key={s} className="rd-loud"><Meter name={SITUATIONS[s]} value={l.poise[s]} most={99} /><Press quiet disabled={l.bank.mind < 5 || l.poise[s] >= 99} onClick={() => { l.bank.mind -= 5; l.poise[s] = Math.min(99, l.poise[s] + 2); gmUi("confirm"); touch(); }}>Go over it, 5 mind</Press></div>)}</div>
       <h2 className="rd-h">How you are</h2>
-      <div className="rd-meters"><Meter name="Energy" value={l.energy} mark={50} note={l.energy < 50 ? "Tired legs are slower on game day" : "Fresh enough"} /><Meter name="Composure" value={Math.min(100, l.calm + total(l, "composure"))} /><Meter name="Timing with your receivers" value={l.chem} /><Meter name="Coach's trust" value={l.trust} note={l.trust >= 60 ? "You may change the play at the line" : "At 60 you may change the play at the line"} mark={60} />{(l.chapter === "hs" || l.chapter === "college") && <Meter name="Grades" value={l.study} mark={35} note="Below 35 you do not play" />}</div>
+      <div className="rd-meters"><Meter name="Energy" value={l.energy} mark={50} note={l.energy < 50 ? "Tired legs are slower on game day" : "Fresh enough"} /><Meter name="Composure" value={Math.min(100, l.calm + total(l, "composure"))} /><Meter name="Timing with your receivers" value={l.chem} /><Meter name="Coach's trust" value={l.trust} note={{ coach: `At ${CHECKS} you may change the play at the line`, checks: `You may change the play at the line. At ${SHEET.trust}, with ${SHEET.games} games for him, you call them all: ${togetherOf(l)} so far`, sheet: "The call sheet is yours" }[callsOf(l)]} mark={callsOf(l) === "coach" ? CHECKS : SHEET.trust} />{(l.chapter === "hs" || l.chapter === "college") && <Meter name="Grades" value={l.study} mark={35} note="Below 35 you do not play" />}</div>
     </Leaf>
   );
 }
@@ -183,18 +184,37 @@ export function OfferList({ onSign }: { onSign?: (school: number) => void }) {
 }
 
 export function SeasonPage() {
-  const [run, setRun] = useState("");
-  const { l, go, touch } = useRoad(), c = l.world!, polls = useMemo(() => (l.chapter === "college" ? top25(l) : []), [l, l.week, l.chapter]), mine = l.chapter === "college" ? schoolOf(l, 0) : -1; // eslint-disable-line react-hooks/exhaustive-deps
-  const rush = async () => { const was = l.chapter, year = l.year; for (let n = 0; n < 60 && l.chapter === was && l.year === year && ["week", "after"].includes(l.step); n++) { liveOn(l); setRun(`Week ${l.week}`); await new Promise((ok) => window.setTimeout(ok, 0)); } setRun(""); go(null); touch(); }, table = [...c.teams].map((t) => ({ t, r: recordOf(c, t.id) })).sort((a, b) => b.r[0] - a.r[0] || a.r[1] - b.r[1]).slice(0, 16), line = c.seasonStats[l.man];
+  const { l, go } = useRoad(), c = l.world!, polls = useMemo(() => (l.chapter === "college" ? top25(l) : []), [l, l.week, l.chapter]), mine = l.chapter === "college" ? schoolOf(l, 0) : -1; // eslint-disable-line react-hooks/exhaustive-deps
+  const table = [...c.teams].map((t) => ({ t, r: recordOf(c, t.id) })).sort((a, b) => b.r[0] - a.r[0] || a.r[1] - b.r[1]).slice(0, 16), line = c.seasonStats[l.man];
   return (
     <Leaf title={`${l.year}`} wide onClose={() => go(null)}>
       {line && <p className="rd-lead">This season: {line.pCmp} of {line.pAtt} for {line.pYds} yards, {line.pTd} touchdowns, {line.pInt} picked off. {line.rYds} on the ground.</p>}
       <div className="rd-two">
         <section><h2 className="rd-h">Your games</h2><ul className="rd-plain">{c.schedule.filter((g) => g.home === c.userTeam || g.away === c.userTeam).map((g) => { const h = g.home === c.userTeam, o = c.teams[h ? g.away : g.home], r = g.result && (h ? g.result.score : [g.result.score[1], g.result.score[0]]); return <li key={g.id}>{h ? "" : "at "}<b>{o.city}</b> {r ? `${r[0] > r[1] ? "won" : "lost"} ${r[0]}-${r[1]}` : g.week === l.week ? "next" : `week ${g.week}`}</li>; })}</ul></section>
-        <section>{polls.length ? <><h2 className="rd-h">The Top 25</h2><ol className="rd-poll">{polls.map((x) => <li key={x.school} data-me={x.school === mine || undefined}><b>{COLLEGES[x.school].name}</b><span>{x.w}-{x.l}</span></li>)}</ol></> : <><h2 className="rd-h">The table</h2><ol className="rd-poll">{table.map((x) => <li key={x.t.id} data-me={x.t.id === c.userTeam || undefined}><b>{x.t.city}</b><span>{x.r.join("-")}</span></li>)}</ol></>}</section>
+        <section>{polls.length ? <><h2 className="rd-h">The Top 25</h2><ol className="rd-poll">{polls.map((x) => <li key={x.school} data-me={x.school === mine || undefined}><b>{l.renamed?.[x.school]?.city ?? COLLEGES[x.school].name}</b><span>{x.w}-{x.l}</span></li>)}</ol></> : <><h2 className="rd-h">The table</h2><ol className="rd-poll">{table.map((x) => <li key={x.t.id} data-me={x.t.id === c.userTeam || undefined}><b>{x.t.city}</b><span>{x.r.join("-")}</span></li>)}</ol></>}</section>
       </div>
       <Book />
-      {l.step === "week" && l.chapter !== "pro" && <><h2 className="rd-h">In a hurry</h2><p className="rd-lead">Let the rest of this season run. It is lived by the same rules, with ordinary choices, and you are back when something has to be decided.</p><div className="rd-row"><Press disabled={!!run} onClick={() => void rush()}>{run || "Let the season run"}</Press></div></>}
+      {l.step === "week" && <><h2 className="rd-h">In a hurry</h2><p className="rd-lead">Go straight to a week, the playoffs, signing day or the draft.</p><div className="rd-row"><Press onClick={() => go("ahead")}>Jump ahead</Press></div></>}
+    </Leaf>
+  );
+}
+/** Somewhere further on in his life, with the weeks between lived by the same rules. */
+export function AheadPage() {
+  const { l, go, touch } = useRoad(), [run, setRun] = useState(""), halt = useRef(false), weeks = weeksAhead(l), list = aheads(l).filter(([id]) => id !== "game");
+  const off = async (to: Ahead) => {
+    halt.current = false;
+    const word = () => `${l.year}, ${CHAPTER_NAMES[l.chapter].toLowerCase()}, week ${l.week}`;
+    setRun(word());
+    await playAhead(l, to, async () => { setRun(word()); await new Promise((ok) => window.setTimeout(ok, 0)); return !halt.current; });
+    setRun(""); touch(); go(null);
+  };
+  return (
+    <Leaf title="Jump ahead" onClose={run ? undefined : () => go(null)}>
+      {run ? <div className="rd-ahead-run"><p role="status">{run}</p><Press big autoFocus onClick={() => { halt.current = true; }}>Stop here</Press></div> : <>
+        <p className="rd-lead">The games on the way are played for you, and you practice as you usually do. You are back the moment something has to be decided.</p>
+        <ul className="rd-ahead">{list.map(([id, name, about]) => <li key={id}><button type="button" onClick={() => void off(id)}><b>{name}</b><span>{about}</span></button></li>)}</ul>
+        {weeks.length > 0 && <><h2 className="rd-h">Or to a week</h2><div className="rd-weeks">{weeks.map((w) => <button key={w} type="button" aria-label={`Week ${w}`} onClick={() => void off(`w${w}`)}>{w}</button>)}</div></>}
+      </>}
     </Leaf>
   );
 }

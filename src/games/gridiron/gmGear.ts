@@ -10,11 +10,12 @@ import type { Player, Pos } from "./gmTypes";
 import { faceOf, skinOf } from "./shell/portrait";
 
 export const COLORS = ["team", "second", "white", "black", "silver", "gold", "red", "blue", "green", "orange", "pink", "neon"] as const;
-export type GearColor = (typeof COLORS)[number];
-export const COLOR_NAME: Record<GearColor, string> = { team: "Team", second: "Second team", white: "White", black: "Black", silver: "Silver", gold: "Gold", red: "Red", blue: "Blue", green: "Green", orange: "Orange", pink: "Pink", neon: "Neon" };
+/** One of the named ones, or any color by its code. */
+export type GearColor = (typeof COLORS)[number] | `#${string}`;
+export const COLOR_NAME: Record<(typeof COLORS)[number], string> = { team: "Team", second: "Second team", white: "White", black: "Black", silver: "Silver", gold: "Gold", red: "Red", blue: "Blue", green: "Green", orange: "Orange", pink: "Pink", neon: "Neon" };
 /** Fixed inks. "team" and "second" come from the club, so a traded man changes with his jersey. */
-export const INK: Record<Exclude<GearColor, "team" | "second">, string> = { white: "#F2F3EE", black: "#15171A", silver: "#AEB4BA", gold: "#D9A92E", red: "#D22B36", blue: "#2459D6", green: "#1F9A4B", orange: "#F0701E", pink: "#F06FA8", neon: "#CFF52B" };
-export const inkOf = (c: GearColor, team: readonly [string, string]): string => (c === "team" ? team[0] : c === "second" ? team[1] : INK[c]);
+export const INK: Record<Exclude<(typeof COLORS)[number], "team" | "second">, string> = { white: "#F2F3EE", black: "#15171A", silver: "#AEB4BA", gold: "#D9A92E", red: "#D22B36", blue: "#2459D6", green: "#1F9A4B", orange: "#F0701E", pink: "#F06FA8", neon: "#CFF52B" };
+export const inkOf = (c: GearColor, team: readonly [string, string]): string => (c === "team" ? team[0] : c === "second" ? team[1] : c in INK ? INK[c as keyof typeof INK] : c);
 
 const FACEMASK = ["two", "standard", "cage", "bull", "kicker"] as const;
 const VISOR = ["none", "clear", "smoke", "black", "ice", "gold", "rose", "team"] as const;
@@ -189,7 +190,7 @@ export function readGear(v: unknown): Partial<Gear> | undefined {
   const out: Record<string, unknown> = {};
   for (const [key, piece] of PIECES) {
     const x = (v as Record<string, unknown>)[key];
-    if (piece.options.length ? typeof x === "string" && piece.options.includes(x) : typeof x === "boolean") out[key] = x;
+    if (piece.options.length ? typeof x === "string" && (piece.options.includes(x) || (piece.options === (COLORS as readonly string[]) && /^#[0-9a-f]{6}$/i.test(x))) : typeof x === "boolean") out[key] = x;
   }
   return Object.keys(out).length ? (out as Partial<Gear>) : undefined;
 }

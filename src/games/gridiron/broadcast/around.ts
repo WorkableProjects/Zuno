@@ -3,7 +3,8 @@
  * games at the same moment of their own evening, the table as it would be if everything ended now, and where the men on this field
  * stand among the league's best. One subject at a time, never the same twice running, and nothing that is not true.
  */
-import { CONF_NAMES, computeStandings, DIV_NAMES, divisionOrder, playoffSeeds, recordText } from "../gmLeague";
+import { groupName, LEVEL } from "../gmWords";
+import { CONF_NAMES, computeStandings, divisionOrder, playoffSeeds, recordText } from "../gmLeague";
 import { newsFeed } from "../gmLiving";
 import { shortName } from "../gmPlayers";
 import type { Career, ScheduledGame, StatLine } from "../gmTypes";
@@ -38,15 +39,15 @@ export function aroundOf(topic: AroundTopic, s: Show, v: View, score: readonly [
     const live = [...league].sort((a, b) => Number(a.final) - Number(b.final) || Math.abs(a.score[0] - a.score[1]) - Math.abs(b.score[0] - b.score[1]) || a.id - b.id), from = (turn * 3) % live.length, list = live.slice(from).concat(live.slice(0, from)).slice(0, 4);
     return make({ title: "Around the league", note: "Right now", rows: list.map((g) => ({ team: byAbbr(g.score[0] >= g.score[1] ? g.home : g.away), label: `${g.away} at ${g.home}`, value: `${g.score[1]} - ${g.score[0]}`, note: g.state })) });
   }
-  if (game.round) return null;
+  if (game.round || game.special) return null;
   const sched = asItStands(c, game, score, league), st = computeStandings(c.teams, sched), any = league.some((g) => !g.final) || score[0] + score[1] > 0;
   if (topic === "division") {
     if (game.week < 2) return null;
     const t = teams[side], order = divisionOrder(t.conf, t.div, c.teams, st, sched, c.seed);
-    return make({ title: `${CONF_NAMES[t.conf]} ${DIV_NAMES[t.div]}`, note: any ? "If every game ended now" : "Standings", rows: order.map((x) => ({ team: x, label: c.teams[x].name, value: recordText(st[x]), note: st[x].streak ? `${st[x].streak > 0 ? "Won" : "Lost"} ${Math.abs(st[x].streak)}` : "", here: here(x) })) });
+    return make({ title: groupName(t), note: any ? "If every game ended now" : "Standings", rows: order.map((x) => ({ team: x, label: c.teams[x].name, value: recordText(st[x]), note: st[x].streak ? `${st[x].streak > 0 ? "Won" : "Lost"} ${Math.abs(st[x].streak)}` : "", here: here(x) })) });
   }
   if (topic === "picture") {
-    if (game.week < 7) return null;
+    if (game.week < 7 || LEVEL === "college") return null;
     const conf = teams[side].conf, seeds = playoffSeeds(conf, c.teams, st, sched, c.seed);
     return make({ title: `${CONF_NAMES[conf]} playoff picture`, note: "If the season ended now", rows: seeds.map((x, i) => ({ team: x, label: c.teams[x].name, value: recordText(st[x]), note: `${i + 1}${i < 4 ? "" : ", wild card"}`, here: here(x) })) });
   }

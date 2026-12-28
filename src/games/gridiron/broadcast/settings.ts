@@ -29,13 +29,17 @@ export interface BroadcastSettings {
   impact: boolean;
   /** Who moves the players: you, on a PS5 controller, or your team, with you as the coach. `auto` plays when a controller is connected. */
   control: "auto" | "play" | "coach";
+  /** Which side of the ball is yours in a franchise game, and what happens to the rest of it. */
+  part: "both" | "offense" | "defense"; rest: "ahead" | "watch";
   /** The camera while you play: right behind the passer, or the standard one further back. */
   playCam: "close" | "standard";
   /** The buttons that matter right now, along the top while you play. */
   hints: boolean;
+  /** Kicking: a meter each for accuracy and power, or one bar for both. */
+  kickMeter: "multi" | "classic";
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", kickMeter: "multi", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -55,8 +59,11 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       around: v?.around === "less" || v?.around === "off" ? v.around : "all",
       impact: v?.impact !== false,
       control: v?.control === "play" || v?.control === "coach" ? v.control : "auto",
+      part: v?.part === "offense" || v?.part === "defense" ? v.part : "both",
+      rest: v?.rest === "watch" ? "watch" : "ahead",
       playCam: v?.playCam === "standard" ? "standard" : "close",
       hints: v?.hints !== false,
+      kickMeter: v?.kickMeter === "classic" ? "classic" : "multi",
     };
   } catch {
     return DEFAULT_SETTINGS;

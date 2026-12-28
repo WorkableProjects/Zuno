@@ -46,6 +46,7 @@ export interface Look3D {
   minutes: number;
   alive?: boolean;
   scene?: SceneCue | null;
+  cuts?: number;
   unit?: UnitCue | null;
   intro?: number;
   hurry?: boolean;
@@ -107,6 +108,7 @@ export function PlayField({ film, filmed, playing = false, look, onLost, ...flat
       impact={look.impact}
       onImpact={look.onImpact}
       alive={look.alive}
+      cuts={look.cuts}
       scene={look.scene}
       crew={look.crew}
       coaches={look.coaches}

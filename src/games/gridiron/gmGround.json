@@ -1,0 +1,272 @@
+[
+{
+"name": "airhorn1",
+"at": 0.0,
+"len": 2.4
+},
+{
+"name": "airhorn2",
+"at": 2.5,
+"len": 2.0
+},
+{
+"name": "airhorn3",
+"at": 4.6,
+"len": 1.75
+},
+{
+"name": "airhorn4",
+"at": 6.45,
+"len": 2.9
+},
+{
+"name": "cowbell1",
+"at": 9.45,
+"len": 4.76
+},
+{
+"name": "cowbell2",
+"at": 14.31,
+"len": 4.8
+},
+{
+"name": "cowbell3",
+"at": 19.21,
+"len": 4.5
+},
+{
+"name": "cowbell4",
+"at": 23.81,
+"len": 4.52
+},
+{
+"name": "sticks1",
+"at": 28.43,
+"len": 5.8
+},
+{
+"name": "sticks2",
+"at": 34.33,
+"len": 5.8
+},
+{
+"name": "sticks3",
+"at": 40.23,
+"len": 4.8
+},
+{
+"name": "stomp1",
+"at": 45.13,
+"len": 5.95
+},
+{
+"name": "stomp2",
+"at": 51.18,
+"len": 7.66
+},
+{
+"name": "stomp3",
+"at": 58.94,
+"len": 10.9
+},
+{
+"name": "stomp4",
+"at": 69.94,
+"len": 6.73
+},
+{
+"name": "build",
+"at": 76.77,
+"len": 7.3
+},
+{
+"name": "organ1",
+"at": 84.17,
+"len": 2.98
+},
+{
+"name": "organ2",
+"at": 87.25,
+"len": 3.2
+},
+{
+"name": "organ3",
+"at": 90.55,
+"len": 2.9
+},
+{
+"name": "organ4",
+"at": 93.55,
+"len": 3.45
+},
+{
+"name": "organ5",
+"at": 97.1,
+"len": 3.05
+},
+{
+"name": "organ6",
+"at": 100.25,
+"len": 2.5
+},
+{
+"name": "drumline1",
+"at": 102.85,
+"len": 6.638
+},
+{
+"name": "drumline2",
+"at": 109.588,
+"len": 6.371
+},
+{
+"name": "drumline3",
+"at": 116.059,
+"len": 6.944
+},
+{
+"name": "drumline4",
+"at": 123.103,
+"len": 6.136
+},
+{
+"name": "drumline5",
+"at": 129.34,
+"len": 7.5
+},
+{
+"name": "fingers1",
+"at": 136.94,
+"len": 1.99
+},
+{
+"name": "fingers2",
+"at": 139.03,
+"len": 1.86
+},
+{
+"name": "fingers3",
+"at": 140.99,
+"len": 2.12
+},
+{
+"name": "fingers4",
+"at": 143.21,
+"len": 1.99
+},
+{
+"name": "fingers5",
+"at": 145.3,
+"len": 1.99
+},
+{
+"name": "firework1",
+"at": 147.39,
+"len": 5.0
+},
+{
+"name": "firework2",
+"at": 152.49,
+"len": 5.0
+},
+{
+"name": "firework3",
+"at": 157.59,
+"len": 5.0
+},
+{
+"name": "firework4",
+"at": 162.69,
+"len": 5.0
+},
+{
+"name": "cannon",
+"at": 167.79,
+"len": 3.8
+},
+{
+"name": "rattle1",
+"at": 171.69,
+"len": 2.7
+},
+{
+"name": "rattle2",
+"at": 174.49,
+"len": 3.5
+},
+{
+"name": "foghorn1",
+"at": 178.09,
+"len": 4.2
+},
+{
+"name": "foghorn2",
+"at": 182.39,
+"len": 4.2
+},
+{
+"name": "rise1",
+"at": 186.69,
+"len": 6.707
+},
+{
+"name": "rise2",
+"at": 193.497,
+"len": 5.556
+},
+{
+"name": "rise3",
+"at": 199.152,
+"len": 8.036
+},
+{
+"name": "pop1",
+"at": 207.288,
+"len": 4.508
+},
+{
+"name": "pop2",
+"at": 211.896,
+"len": 3.846
+},
+{
+"name": "pop3",
+"at": 215.842,
+"len": 6.923
+},
+{
+"name": "moan1",
+"at": 222.865,
+"len": 5.882
+},
+{
+"name": "moan2",
+"at": 228.848,
+"len": 4.464
+},
+{
+"name": "moan3",
+"at": 233.412,
+"len": 5.695
+},
+{
+"name": "wow1",
+"at": 239.207,
+"len": 3.25
+},
+{
+"name": "wow2",
+"at": 242.557,
+"len": 2.167
+},
+{
+"name": "boo2",
+"at": 244.824,
+"len": 4.096
+},
+{
+"name": "deep",
+"at": 249.02,
+"len": 11.842
+}
+]

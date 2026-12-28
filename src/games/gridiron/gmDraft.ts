@@ -2,6 +2,9 @@
 import { computeStandings, pct, teamPlayers } from "./gmLeague";
 import { generatePlayer, makeContract, ovr, POS_GROUP } from "./gmPlayers";
 import { clamp, gauss, randInt, rngFor } from "./gmRandom";
+import { grow } from "./ladder/people";
+import { teamInfo } from "./ladder/sides";
+import { COLLEGES } from "./rtg/schools";
 import type { Career, DraftPick, Player, Pos, Prospect } from "./gmTypes";
 
 const CLASS_MIX: Array<[Pos, number]> = [
@@ -17,14 +20,25 @@ export function generateDraftClass(c: Career, draftYear: number) {
   const r = rngFor(c.seed, "class", draftYear);
   const list: Prospect[] = [];
   const pool: Player[] = [];
+  // Where the colleges are followed, the class is led by the seniors who are playing there this season, by name.
+  const seniors = c.ladder ? c.ladder.sides.college.stars.filter((s) => s.yrs >= 3 || (s.yrs === 2 && s.ovr >= 82)) : [], taken = new Map<Pos, number>();
+  for (const s of seniors) {
+    const p = grow(c.seed, s, "pro");
+    p.yrs = 0;
+    p.college = teamInfo(c.ladder!, "college", s.team).city;
+    taken.set(p.pos, (taken.get(p.pos) ?? 0) + 1);
+    pool.push(p);
+    c.players[p.id] = p;
+  }
   for (const [pos, n] of CLASS_MIX) {
-    for (let i = 0; i < n; i++) {
+    for (let i = taken.get(pos) ?? 0; i < n; i++) {
       const tier = r();
       const quality = tier < 0.04 ? gauss(r, 74, 3) : tier < 0.2 ? gauss(r, 67, 3) : tier < 0.55 ? gauss(r, 60, 4) : gauss(r, 52, 5);
       const p = generatePlayer(r, { pos, quality: clamp(quality, 38, 82), age: randInt(r, 21, 23), id: c.nextId++, teamId: null });
       p.yrs = 0;
       p.pot = Math.round(clamp(ovr(p) + Math.abs(gauss(r, 10, 7)), ovr(p) + 1, 97));
       p.contract = { years: [] };
+      if (c.ladder) p.college = COLLEGES[Math.floor(r() * COLLEGES.length)].name;
       pool.push(p);
       c.players[p.id] = p;
     }

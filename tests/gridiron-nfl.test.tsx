@@ -27,6 +27,7 @@ import { bookFor } from "../src/games/gridiron/nfl/books";
 import { loadNfl, nflLeague, type NflData } from "../src/games/gridiron/nfl/league";
 import { NFL_SETS } from "../src/games/gridiron/nfl/uniforms";
 import { abilityOf } from "../src/games/gridiron/sim/abilities/defs";
+import { UnitCard } from "../src/games/gridiron/broadcast/segments/Unit";
 import { PickLeague, Saves } from "../src/games/gridiron/shell/Saves";
 
 let data: NflData, c: Career;
@@ -116,12 +117,12 @@ describe("every station is a broadcast of its own", () => {
     return log;
   };
   const kit = { w: 1280, h: 720, r: seeds(400, 1), shape: null, p: { a: "#E31837", b: "#0B2265", trim: "#FFC93C", trim2: "#FFFFFF", flag: "#FFC93C", ink: "#081223", paper: "#12233B" } };
-  it("covers the picture and celebrates in eight different ways, at every moment of it", () => {
+  it("covers the picture and celebrates in a way of its own on every station, at every moment of it", () => {
     const covers = STATION_IDS.map((n) => { let all = ""; for (let p = 0; p <= 1.001; p += 0.05) all += calls((c) => NET_COVER[n](c, Math.min(1, p / 0.4), Math.max(0, Math.min(1, (p - 0.6) / 0.4)), p * 3.2, kit)).join(); return all; });
-    expect(new Set(covers).size).toBe(8);
+    expect(new Set(covers).size).toBe(STATION_IDS.length);
     for (const kind of ["touchdown", "interception", "sack", "field-goal", "missed-field-goal", "big-play", "safety", "final"] as const) {
       const all = STATION_IDS.map((n) => { let out = ""; for (const take of [0, 1, 2]) for (const dir of [1, -1] as const) for (let t = 0; t < 7.4; t += 0.23) out += calls((c) => drawNetBurst(n, c, { kind, take, dir, theme: "regular" }, t, 7.4, kit)).join(); return out; });
-      expect(new Set(all).size, kind).toBe(8);
+      expect(new Set(all).size, kind).toBe(STATION_IDS.length);
     }
   });
   it("wears every holiday and every round of the playoffs its own way, transitions and celebrations both", () => {
@@ -145,12 +146,12 @@ describe("every station is a broadcast of its own", () => {
   it("has its own sound, boards, cards, replay and scorebug takeover", () => {
     const css = readFileSync("src/games/gridiron/broadcast/networks/tvboards.css", "utf8");
     const tune = { voice: "brass" as const, root: 220, notes: [[0, 0, 0.3], [4, 0.3, 0.3], [7, 0.6, 0.5]] as Array<[number, number, number]> };
-    expect(new Set(STATION_IDS.map((n) => JSON.stringify(arrange(tune, n)))).size).toBe(8);
+    expect(new Set(STATION_IDS.map((n) => JSON.stringify(arrange(tune, n)))).size).toBe(STATION_IDS.length);
     for (const id of THEME_IDS) for (const n of STATION_IDS) { const t = arrange(getTheme(id).sting, n); for (const [note, at, len] of t.notes) { const f = t.root * 2 ** (note / 12); expect(f, `${id} ${n}`).toBeGreaterThan(40); expect(f, `${id} ${n}`).toBeLessThan(6000); expect(at + len, `${id} ${n}`).toBeLessThan(9); } }
     const moves = (find: (n: string) => RegExp) => new Set(STATION_IDS.map((n) => css.match(find(n))?.[1] ?? `none for ${n}`));
     for (const f of [(n: string) => new RegExp(`\\.sg\\[data-net="${n}"\\] \\.bd-head h2 \\{[^}]*animation: ([\\w-]+)`), (n: string) => new RegExp(`\\.sg\\[data-net="${n}"\\] \\.sg-card \\.cd \\{[^}]*animation: ([\\w-]+)`), (n: string) => new RegExp(`\\[data-net="${n}"\\] \\.rp-wipe \\{[^}]*animation-name: ([\\w-]+)`)]) {
       const m = moves(f);
-      expect(m.size).toBe(8);
+      expect(m.size).toBe(STATION_IDS.length);
       expect([...m].filter((x) => x.startsWith("none"))).toEqual([]);
     }
     for (const n of STATION_IDS) expect(css, n).toContain(`.nb-tv[data-tv="${n}"]`);
@@ -160,6 +161,17 @@ describe("every station is a broadcast of its own", () => {
     for (const tv of ["nbc", "tnf", "espn", "nfln", "netflix", "yt"] as const) {
       const html = renderToString(<Scorebug bug={bugState({ seen: { quarter: 1, clock: 358, down: 1, dist: 10, ballOn: 40, poss: 1, phase: "play", score: [7, 0], timeouts: [3, 3], challenges: [2, 2], perHalf: 3, periodOver: false } as never, teams, records: ["9-2", "7-4"], playClock: 9 })} teams={teams} colors={matchupColors(...teams)} theme={getTheme("regular", 0, "zuno", tv)} cond={conditions("Clear", 1, 3)} event={null} reduced={false} />);
       for (const t of teams) expect(html, tv).toContain(`<b>${t.abbr}</b>`);
+    }
+  });
+});
+
+describe("the quarterback's introduction", () => {
+  it("shows the man himself on every station: name, number, season, age, height and weight", () => {
+    const t = c.teams[13], p = teamPlayers(t.id, c.players).find((x) => x.pos === "QB")!;
+    for (const tv of STATION_IDS) {
+      const s = { teams: [t, c.teams[7]], show: { c }, colors: matchupColors(t, c.teams[7]), theme: getTheme("regular", 0, "zuno", tv) } as never;
+      const text = renderToString(<UnitCard s={s} d={{ kind: "unit", lane: "show", side: 0, qb: { id: p.id, season: "3rd NFL Season" } } as never} />).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ");
+      for (const x of [p.first, p.last, `QB ${p.num}`, "3rd NFL Season", String(p.age), "lbs"]) expect(text, tv).toContain(x);
     }
   });
 });

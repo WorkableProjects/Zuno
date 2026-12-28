@@ -36,6 +36,7 @@ import { gmRoot, moveFocus, usePad } from "../shell/input";
 import { PlayHud } from "../control/PlayHud";
 import { ControlSheets } from "../control/Controls";
 import { AimKick, type Breeze } from "./AimKick";
+import { ReplayBar } from "./ReplayBar";
 import { SpecialPicker } from "./SpecialPicker";
 import { callOf, rankSpecial } from "../gmSpecial";
 import { USE_NAME, type SpecialUse } from "../sim/plan/special";
@@ -129,7 +130,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
         k.setPaused((p) => !p);
       } else if (key === "s" && (k.air.active || showing)) k.skipShow(e.shiftKey);
       else if (key === "t") k.callTimeout();
-      else if (key === "r") (k.replaying ? k.backToLive : k.replay)();
+      else if (key === "r") (k.replaying ? k.backToLive() : k.replay());
       else if (key === "c") {
         if (k.status === "await" && k.decision.kind === "challenge") k.runStep({ challenge: true });
       } else if (key === "n") k.nextSnap();
@@ -161,7 +162,8 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
     const k = flow.current, on = pressing.current;
     if (action === "select") skipping.current = false;
     // While a play is live the controller belongs to the men on the field.
-    if (k.hands || on.sheets) return;
+    // So it does while a replay is running: its bar reads it.
+    if (k.hands || on.sheets || k.replaying) return;
     if (action === "timeout") return k.callTimeout();
     // The play sheet reads the controller itself.
     if (on.picking) return;
@@ -169,13 +171,12 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
     if (action === "select") {
       // X skips whatever the broadcast is showing.
       if (!k.paused && !k.sim && k.air.active && isSegment(k.air.active.payload)) { skipping.current = true; return k.skipShow(); }
-      if (k.replaying && !on.busy) return k.backToLive();
       if (k.status === "between" && !on.busy) return k.nextSnap();
       if (on.busy) pressPad(gmRoot());
       else if (k.air.active) k.skipShow();
       return;
     }
-    if (action === "back") { if (k.replaying) k.backToLive(); else if (k.sim) k.resume(); return; }
+    if (action === "back") { if (k.sim) k.resume(); return; }
     if (on.busy && (action === "left" || action === "right" || action === "up" || action === "down")) moveFocus(action);
   }, () => undefined, (action) => { if (action === "select" && skipping.current) { skipping.current = false; flow.current.skipShow(true); } });
 
@@ -241,16 +242,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
             </div>
           )}
           {replaying && f.tracked && <TrackTiles stats={tiles(f.tracked)} time={f.time} />}
-          {replaying && script && (
-            <div className="gd-scrub" role="group" aria-label="Replay controls">
-              <span className="num">{f.time.toFixed(1)} s</span>
-              <input type="range" min={0} max={f.replayLength} step={0.05} value={Math.min(f.time, f.replayLength)} onChange={(e) => { f.setPaused(true); f.setSeek({ key: Date.now(), t: Number(e.target.value) }); }} aria-label="Scrub replay" aria-valuetext={`${f.time.toFixed(1)} of ${f.replayLength.toFixed(1)} seconds`} />
-              <Seg label="Replay speed" value={f.replaySpeed} options={[[0.25, "¼×"], [0.5, "½×"], [1, "1×"]]} onChange={f.setReplaySpeed} />
-              {f.solid && <Seg label="Replay camera" value={f.replayCamera} options={[["replay", "Best angle"], ["orbit", "Free"], ["sideline", "Broadcast"], ["behind", "Behind"]]} onChange={f.setReplayCamera} />}
-              <button type="button" className="btn btn-quiet" onClick={() => { f.setPaused(false); f.setSeek({ key: Date.now(), t: 0 }); }}>Restart</button>
-              <button type="button" className="btn btn-primary" onClick={f.backToLive}>Back to live</button>
-            </div>
-          )}
+          {replaying && script && <ReplayBar f={f} />}
           {f.coaching && !lock && f.staffCalls && !pregame && !segment && !f.sim && status !== "final" && (
             <button type="button" className="gd-staff" onClick={() => f.setStaffCalls(false)}><Headset size={16} aria-hidden="true" /><span>Coordinators are calling</span><strong>Call the plays myself</strong></button>
           )}
@@ -288,7 +280,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
               specials={f.specials}
               theirs={decision.kind !== "play" && decision.kind !== "final" && decision.team !== userSide ? f.theirs() : null}
               onStaffKicks={() => f.setSettings({ ...settings, callKicks: false })}
-              callKicks={settings.callKicks}
+              callKicks={settings.callKicks && !lock}
               storageKey={`gridiron.picker.${c.slot}`}
               ballY={f.nextY}
               breeze={f.breeze}
@@ -451,7 +443,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
             {([["drive", "End of the drive"], ["quarter", "End of the quarter"], ["end", "End of the game"]] as const).map(([to, l]) => <button key={to} type="button" className="btn btn-quiet" disabled={!!simBlocked} onClick={() => { openOnly(null); f.skip(to); }}>{l}</button>)}
           </div>
         </div>
-        <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? f.backToLive : f.replay} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
+        <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={() => (replaying ? f.backToLive() : f.replay())} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
           <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
         </button>
         <span className="gd-rule" aria-hidden="true" />
@@ -466,10 +458,13 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
       {showGod && <GodPanel key={`${f.g.plays.length}`} g={f.g} ready={f.godReady} onSet={f.godSet} onClose={() => openOnly(null)} />}
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
         {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={f.lock ? [["coach", "Watch him"], ["play", "Play him"]] : [["coach", "Coach"], ["play", "Play"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
+        {f.coaching && !f.lock && <div className="gd-pop-row"><span>Your side</span><Seg label="Your side of the ball" value={settings.part} options={[["both", "Both"], ["offense", "Offense"], ["defense", "Defense"]]} onChange={(part) => f.setSettings({ ...settings, part })} /></div>}
+        {f.coaching && !f.lock && settings.part !== "both" && <div className="gd-pop-row"><span>The rest</span><Seg label="The rest of the game" value={settings.rest} options={[["ahead", "Play ahead"], ["watch", "Watch it"]]} onChange={(rest) => f.setSettings({ ...settings, rest })} /></div>}
         {f.coaching && settings.control === "play" && !f.pad && <p className="gd-pop-note">Connect a PS5 or Xbox controller and press any button on it, or use the keyboard.</p>}
         {f.coaching && settings.control !== "coach" && <label className="gr-check"><input type="checkbox" checked={keyPlay()} onChange={(e) => { setKeyPlay(e.target.checked); f.refresh(); }} /> Play with the keyboard: W A S D to move, I J K L to throw, Shift to run</label>}
         {f.playable && <div className="gd-pop-row"><span>Playing camera</span><Seg label="Playing camera" value={settings.playCam} options={[["close", "Close"], ["standard", "Standard"]]} onChange={(playCam) => f.setSettings({ ...settings, playCam })} /></div>}
         {f.playable && <div className="gd-pop-row"><span>Button hints</span><Seg label="Button hints" value={settings.hints ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(v) => f.setSettings({ ...settings, hints: v === "on" })} /></div>}
+        {f.playable && !f.lock && <div className="gd-pop-row"><span>Kick meter</span><Seg label="Kick meter" value={settings.kickMeter} options={[["multi", "Two meters"], ["classic", "One bar"]]} onChange={(kickMeter) => f.setSettings({ ...settings, kickMeter })} /></div>}
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
         {f.solid ? (
           <>
@@ -500,7 +495,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
         <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>
         <label className="gr-check"><input type="checkbox" checked={f.stepMode} onChange={(e) => f.setStepMode(e.target.checked)} /> Stop after every play</label>
-        {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
+        {f.coaching && (!f.lock || f.lock.calls) && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast network</span>
           {theme.tv === "hs" || theme.tv === "college" ? <span>{STATIONS[theme.tv].name}</span> : theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>

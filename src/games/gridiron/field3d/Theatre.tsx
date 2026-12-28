@@ -88,6 +88,28 @@ export default function Theatre(props: TheatreProps) {
       for (const s of [-1, 1]) { box("office", 1.5, 0.05, 0.34, s * 3, 1.35, -1.88, wood); box("office", 1.5, 0.05, 0.34, s * 3, 1.85, -1.88, wood); for (let i = 0; i < 4; i++) round("office", 0.05, 0.075, 0.24, s * 3 - 0.5 + i * 0.33, 1.5 + (i % 2) * 0.5, -1.86, paint(i % 2 ? "#C9A13B" : "#B4BBC1", 0.25, { metalness: 0.85 })); }
       box("office", 0.06, 2, 2.6, -4.3, 1.6, 0.2, glow(null, "#A9C6E8"), false); const day = new THREE.PointLight("#CFE2FF", 14, 9, 1.4); day.position.set(-3.6, 2.2, 0.4); room("office").add(day);
     }
+    if (need.has("tunnel")) {
+      const wall = paint("#7E8285", 0.9), low = paint(one, 0.75);
+      box("tunnel", 5, 0.05, 26, 0, -0.026, -1, paint("#3B3E42", 0.55));
+      for (const s of [-1, 1]) { box("tunnel", 0.12, 3.1, 20, s * 2, 1.55, -4, wall, false).receiveShadow = true; box("tunnel", 0.02, 1.15, 20, s * 1.93, 0.58, -4, low, false); box("tunnel", 0.03, 0.06, 20, s * 1.92, 1.19, -4, paint(two, 0.6), false); round("tunnel", 0.07, 0.07, 20, s * 1.55, 2.85, -4, steel).rotation.x = Math.PI / 2; }
+      box("tunnel", 4.2, 0.12, 20, 0, 3.12, -4, paint("#54585C", 0.95), false);
+      for (let z = -12; z < 6; z += 3) { box("tunnel", 1.7, 0.05, 0.22, 0, 3.03, z, glow(null, "#FFF4DC"), false); const l = new THREE.PointLight("#FFEBCB", 5, 6, 1.5); l.position.set(0, 2.8, z); if (z > -10 && z < 4) room("tunnel").add(l); }
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshStandardMaterial({ map: texture(512, 256, (g) => drawCrest(g, team, 256, 128, 236)), transparent: true, roughness: 0.7 })); sign.position.set(-1.9, 2, -3.2); sign.rotation.y = Math.PI / 2; room("tunnel").add(sign); trash.push(sign.geometry);
+      // The end of it: grass, and more light than the eye can take.
+      box("tunnel", 18, 0.04, 12, 0, -0.02, 12, paint("#3F7A3C", 1), false); box("tunnel", 16, 7, 0.1, 0, 3, 17, glow(null, "#DCE9F7"), false); const day = new THREE.PointLight("#EAF3FF", 46, 16, 1.2); day.position.set(0, 3, 8); room("tunnel").add(day);
+    }
+    if (need.has("lockers")) {
+      const wood2 = paint("#5C4130", 0.6), inner = paint("#1B1D21", 0.8), cloth = paint(one, 0.9), pale = paint("#ECEDE8", 0.9);
+      box("lockers", 13, 0.05, 11, 0, -0.026, 0, paint(`#${new THREE.Color(one).multiplyScalar(0.45).getHexString()}`, 0.95)); box("lockers", 13, 3.4, 0.1, 0, 1.7, -2.6, paint("#2A2C30", 0.9), false);
+      const mark = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshStandardMaterial({ map: texture(384, 384, (g) => drawCrest(g, team, 192, 192, 360)), transparent: true, roughness: 0.9 })); mark.rotation.x = -Math.PI / 2; mark.position.set(0, 0.006, 1.6); room("lockers").add(mark); trash.push(mark.geometry);
+      for (let i = 0; i < 9; i++) {
+        const x = -5 + i * 1.25;
+        for (const s of [-1, 1]) box("lockers", 0.05, 2.3, 0.7, x + s * 0.58, 1.15, -2.2, wood2); box("lockers", 1.12, 2.3, 0.04, x, 1.15, -2.52, inner); box("lockers", 1.12, 0.05, 0.7, x, 1.95, -2.2, wood2); box("lockers", 1.12, 0.1, 0.62, x, 0.48, -2.2, wood2);
+        box("lockers", 0.5, 0.72, 0.12, x, 1.42, -2.36, i % 3 ? cloth : pale); const hat = round("lockers", 0.14, 0.16, 0.2, x - 0.2, 2.1, -2.2, cloth); hat.castShadow = false; box("lockers", 0.3, 0.12, 0.28, x + 0.2, 0.6, -2.05, i % 2 ? dark : pale);
+        box("lockers", 0.7, 0.03, 0.03, x, 2.28, -1.9, glow(null, "#FFE9C4"), false);
+      }
+      for (const x of [-3.6, 3.6]) box("lockers", 0.5, 0.44, 2.2, x, 0.22, 1.2, wood2);
+    }
     if (need.has("war")) {
       box("war", 12, 0.05, 10, 0, -0.026, 0, paint("#2A2E35", 0.95)); box("war", 12, 3.4, 0.1, 0, 1.7, -2.4, paint("#3A4049", 0.95)).castShadow = false;
       // The board: every name a magnet, a column for each position.

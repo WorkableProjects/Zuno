@@ -79,7 +79,7 @@ export function faceOf(p: Pick<Player, "id" | "pos" | "look">): Face {
   };
   const l = p.look, by = (n: number | undefined, lo: number, hi: number, had: number) => (n === undefined ? had : lo + ((hi - lo) * Math.max(0, Math.min(4, n))) / 4);
   if (!l) return made;
-  return { ...made, jaw: by(l.jaw, 26, 44, made.jaw), cheek: by(l.cheek, 40, 54, made.cheek), nose: by(l.nose, 9, 19, made.nose), brow: by(l.brow, 3.2, 7, made.brow), lip: by(l.lips, 0.7, 1.6, made.lip), ear: by(l.ears, 0.8, 1.25, made.ear), ...(l.tint !== undefined && TINTS[l.tint] ? { hairColor: TINTS[l.tint] } : {}), ...(l.scar !== undefined ? { scar: l.scar } : {}) };
+  return { ...made, jaw: by(l.jaw, 26, 44, made.jaw), cheek: by(l.cheek, 40, 54, made.cheek), nose: by(l.nose, 9, 19, made.nose), brow: by(l.brow, 3.2, 7, made.brow), lip: by(l.lips, 0.7, 1.6, made.lip), ear: by(l.ears, 0.8, 1.25, made.ear), ...(l.dye && /^#[0-9a-f]{6}$/i.test(l.dye) ? { hairColor: l.dye } : l.tint !== undefined && TINTS[l.tint] ? { hairColor: TINTS[l.tint] } : {}), ...(l.scar !== undefined ? { scar: l.scar } : {}) };
 }
 
 /** His skin tone, for the field: the same as in the portrait. */

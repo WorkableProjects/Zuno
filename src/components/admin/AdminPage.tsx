@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { UserAvatar } from "../avatar/AvatarView";
+import { TrophyStudio } from "./TrophyStudio";
 import { StyledUsername } from "../cosmetics/Cosmetics";
+import { CosmeticPreview } from "../cosmetics/Preview";
 import { TrophyArt } from "../console/TrophyArt";
-import { CUSTOM_EMBLEMS } from "../console/trophyEmblems";
 import { getEngine } from "../../games/registry";
-import { ACHIEVEMENTS, GOD, TIER_LABEL } from "../../lib/achievements";
-import { ForbiddenError, forceUnequip, giveCustom, giveTrophy, grant, listUsers, removeCustom, revoke, type AdminUser } from "../../lib/admin";
-import { METALS, NAME_MAX, previewTrophy, TEXT_MAX, type Metal, type TrophyMoment } from "../../lib/customTrophies";
-import { DECORATIONS, NAME_STYLES, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
+import { ACHIEVEMENTS, TIER_LABEL } from "../../lib/achievements";
+import { closeReport, ForbiddenError, forceUnequip, giveTrophy, grant, listReports, listUsers, removeCustom, revoke, type AdminUser, type Report } from "../../lib/admin";
+import { type Metal, type TrophyMoment } from "../../lib/customTrophies";
+import { KINDS, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { playSfx } from "../../lib/sfx";
 import "../settings/settings.css";
 import "../profile/profile.css";
@@ -46,52 +47,50 @@ function GiveTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act
           );
         })}
       </div>
-      <MakeTrophy user={user} when={when} busy={busy} act={act} />
+      <MadeTrophies user={user} busy={busy} act={act} />
     </>
   );
 }
 
 const metalName = (m: Metal) => (m === "secret" ? "Secret" : TIER_LABEL[m]);
 
-/** A trophy of the admin's own making, for one player. */
-function MakeTrophy({ user, when, busy, act }: { user: AdminUser; when: TrophyMoment; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
-  const [label, setLabel] = useState(""), [description, setDescription] = useState("");
-  const [tier, setTier] = useState<Metal>("gold"), [emblem, setEmblem] = useState("star");
-  const made = { label: label.trim(), description: description.trim(), tier, emblem, when };
+/** What players reported, for the admin to read and put away. */
+function Reports({ users, onPick }: { users: readonly AdminUser[]; onPick: (uid: string) => void }) {
+  const [list, setList] = useState<Report[] | null>(null), [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(() => void listReports().then(setList, () => { setList([]); setProblem("Reports need the newest database.rules.json in Firebase."); }), []);
+  useEffect(load, [load]);
+  const name = (uid: string) => users.find((u) => u.uid === uid)?.username ?? uid;
+  return (
+    <section className="st-card" style={{ gridColumn: "1 / -1" }} aria-labelledby="ad-rep">
+      <h2 id="ad-rep" className="st-card-title">Reports</h2>
+      {problem && <p className="field-hint">{problem}</p>}
+      {list && !list.length && !problem && <p className="field-hint">Nothing reported.</p>}
+      <div className="ad-rows">{list?.map((r) => (
+        <div key={r.id} className="ad-row" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
+          <span className="ad-row-text"><strong>{name(r.who)}: {r.why}</strong>{r.text && <span style={{ overflowWrap: "anywhere" }}>{r.text}</span>}<small>From {name(r.by)}, {new Date(r.at).toLocaleString()}</small></span>
+          <button type="button" className="btn btn-secondary" onClick={() => onPick(r.who)}>Look</button>
+          <button type="button" className="btn btn-quiet" onClick={() => void closeReport(r.id).then(load, (e: Error) => setProblem(e.message))}>Done</button>
+        </div>
+      ))}</div>
+    </section>
+  );
+}
+
+/** The made trophies this player has. New ones come out of the studio below. */
+function MadeTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
+  if (!user.custom.length) return null;
   return (
     <>
-      <h3 className="pf-sub">Make a trophy</h3>
-      <form className="ad-make" onSubmit={(e) => { e.preventDefault(); if (made.label) void act("custom", async () => { await giveCustom(user.uid, made); setLabel(""); setDescription(""); }); }}>
-        <div className="ad-make-top">
-          <TrophyArt def={{ id: "preview", tier, emblem }} />
-          <div>
-            <input className="input" value={label} maxLength={NAME_MAX} placeholder="Name" aria-label="Trophy name" onChange={(e) => setLabel(e.target.value)} />
-            <input className="input" value={description} maxLength={TEXT_MAX} placeholder="What it is for (optional)" aria-label="What it is for" onChange={(e) => setDescription(e.target.value)} />
+      <h3 className="pf-sub">Made trophies</h3>
+      <div className="ad-rows">
+        {user.custom.map((t) => (
+          <div key={t.id} className="ad-row">
+            <TrophyArt def={t} />
+            <span className="ad-row-text"><strong>{t.label}</strong><small>{metalName(t.tier)}. {user.trophies.includes(t.id) ? "On their shelf" : t.when === "now" ? "On its way" : "Waiting for their next login"}</small></span>
+            <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Remove ${t.label}`} onClick={() => void act(t.id, () => removeCustom(user.uid, t.id))}>Remove</button>
           </div>
-        </div>
-        <div className="ad-metals" role="group" aria-label="Kind">
-          {METALS.map((m) => <button key={m} type="button" className={`segment${tier === m ? " is-on" : ""}`} aria-pressed={tier === m} onClick={() => setTier(m)}>{metalName(m)}</button>)}
-        </div>
-        <div className="ad-emblems" role="group" aria-label="Picture">
-          {Object.entries(CUSTOM_EMBLEMS).map(([k, Icon]) => <button key={k} type="button" className={`icon-btn${emblem === k ? " is-on" : ""}`} aria-label={k} aria-pressed={emblem === k} onClick={() => setEmblem(k)}><Icon size={20} aria-hidden="true" /></button>)}
-        </div>
-        <div className="ad-give">
-          <button type="button" className="btn btn-secondary" onClick={() => previewTrophy({ id: "preview", label: made.label || "Your trophy", tier, emblem })}>Preview</button>
-          <button type="button" className="btn btn-secondary" onClick={() => previewTrophy(GOD)}>Watch the God trophy</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !made.label}>Give to {user.username}</button>
-        </div>
-      </form>
-      {user.custom.length > 0 && (
-        <div className="ad-rows">
-          {user.custom.map((t) => (
-            <div key={t.id} className="ad-row">
-              <TrophyArt def={t} />
-              <span className="ad-row-text"><strong>{t.label}</strong><small>{metalName(t.tier)}. {user.trophies.includes(t.id) ? "On their shelf" : t.when === "now" ? "On its way" : "Waiting for their next login"}</small></span>
-              <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Remove ${t.label}`} onClick={() => void act(t.id, () => removeCustom(user.uid, t.id))}>Remove</button>
-            </div>
-          ))}
-        </div>
-      )}
+        ))}
+      </div>
     </>
   );
 }
@@ -144,14 +143,14 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
   const rows = (kind: CosmeticKind, items: readonly Cosmetic[]) =>
     user &&
     items.map((c) => {
-      const granted = (kind === "decoration" ? user.grantedDecorations : user.grantedNameStyles).includes(c.id);
-      const worn = (kind === "decoration" ? user.decoration : user.nameStyle) === c.id;
+      const granted = !!user.granted[kind]?.includes(c.id);
+      const worn = user.worn[kind] === c.id;
       const key = `${kind}:${c.id}`;
       // Free and achievement items aren't granted; exclusive Zuno items stay with the admin account.
       const grantable = c.unlock === "grant" || c.unlock === "achievement";
       return (
         <div key={key} className="ad-row">
-          <span aria-hidden="true">{kind === "decoration" ? <UserAvatar name={user.username} avatar={user.avatar} decoration={c.id} size={36} /> : <StyledUsername name="Aa" styleId={c.id} />}</span>
+          <span aria-hidden="true"><CosmeticPreview kind={kind} id={c.id} name={user.username} avatar={user.avatar} /></span>
           <span className="ad-row-text">
             <strong>{c.label}</strong>
             <small>
@@ -202,9 +201,9 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
               {shown.map((u) => (
                 <li key={u.uid}>
                   <button type="button" className={`ad-user${selected === u.uid ? " is-on" : ""}`} onClick={() => setSelected(u.uid)}>
-                    <UserAvatar name={u.username} avatar={u.avatar} decoration={u.decoration} size={36} />
+                    <UserAvatar name={u.username} avatar={u.avatar} decoration={u.worn.decoration} size={36} />
                     <span className="ad-user-text">
-                      <StyledUsername name={u.username} styleId={u.nameStyle} />
+                      <StyledUsername name={u.username} styleId={u.worn.nameStyle} />
                       <small>{u.email || u.uid}</small>
                     </span>
                   </button>
@@ -221,10 +220,10 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
           ) : (
             <>
               <div className="pf-hero">
-                <UserAvatar name={user.username} avatar={user.avatar} decoration={user.decoration} size={64} />
+                <UserAvatar name={user.username} avatar={user.avatar} decoration={user.worn.decoration} size={64} />
                 <div className="pf-hero-text">
                   <h2 className="st-card-title" style={{ margin: 0 }}>
-                    <StyledUsername name={user.username} styleId={user.nameStyle} />
+                    <StyledUsername name={user.username} styleId={user.worn.nameStyle} />
                   </h2>
                   <small className="field-hint">
                     {user.email || "No email on file"} · joined {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "unknown"}
@@ -241,21 +240,20 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
               <label className="ad-opts">
                 <input type="checkbox" checked={unequip} onChange={(e) => setUnequip(e.target.checked)} /> Take an item off right away when I revoke it
               </label>
-              <h3 className="pf-sub">Avatar decorations</h3>
-              <div className="ad-rows">{rows("decoration", DECORATIONS)}</div>
-              <h3 className="pf-sub">Name styles</h3>
-              <div className="ad-rows">{rows("nameStyle", NAME_STYLES)}</div>
-              <div className="st-row" style={{ marginTop: 12 }}>
-                <button type="button" className="btn btn-quiet" disabled={busy !== null || !user.decoration} onClick={() => void act("unequip:d", () => forceUnequip(user.uid, "decoration"))}>
-                  Remove worn decoration
-                </button>
-                <button type="button" className="btn btn-quiet" disabled={busy !== null || !user.nameStyle} onClick={() => void act("unequip:n", () => forceUnequip(user.uid, "nameStyle"))}>
-                  Remove worn name style
-                </button>
-              </div>
+              {KINDS.map((k) => (
+                <details key={k.kind} className="ad-kind" open={k.kind === "decoration"}>
+                  <summary>{k.title} <small>{user.granted[k.kind]?.length ?? 0} given</small></summary>
+                  <div className="ad-rows">{rows(k.kind, k.items)}</div>
+                  <button type="button" className="btn btn-quiet" disabled={busy !== null || !user.worn[k.kind]} onClick={() => void act(`unequip:${k.kind}`, () => forceUnequip(user.uid, k.kind))}>
+                    Take off what they wear
+                  </button>
+                </details>
+              ))}
             </>
           )}
         </section>
+        {users && users.length > 0 && <Reports users={users} onPick={onOpenProfile} />}
+        {users && users.length > 0 && <TrophyStudio users={users} busy={busy !== null} act={act} />}
       </div>
     </main>
   );

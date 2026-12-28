@@ -144,3 +144,39 @@ describe("schools", () => {
     expect(others).toBeGreaterThan(his * 0.7);
   });
 });
+
+describe("who calls the plays", () => {
+  it("is the coach, until he trusts him with a change at the line and then with the call sheet", () => {
+    const l = born();
+    l.trust = 55; expect(L.callsOf(l)).toBe("coach");
+    l.trust = 60; expect(L.callsOf(l)).toBe("checks");
+    // Trust alone is not enough, and neither is time alone.
+    l.trust = 90; l.together = L.SHEET.games - 1; expect(L.callsOf(l)).toBe("checks");
+    l.trust = L.SHEET.trust - 1; l.together = 20; expect(L.callsOf(l)).toBe("checks");
+    l.trust = L.SHEET.trust; l.together = L.SHEET.games; expect(L.callsOf(l)).toBe("sheet");
+    // One bad day does not take it away; a coach who no longer trusts him does.
+    l.sheet = true; l.trust = 64; expect(L.callsOf(l)).toBe("sheet");
+    l.trust = 59; expect(L.callsOf(l)).toBe("coach");
+  });
+  it("counts the games he plays, tells him when the sheet is his, and starts over with a new coach", () => {
+    const l = born();
+    l.trust = 100; l.together = L.SHEET.games - 1;
+    while (l.step !== "week" || !L.mayPlay(l).ok) L.goOn(l);
+    const before = l.phone.length;
+    L.finish(l, null);
+    expect(l.last?.played).toBe(true);
+    expect(l.together).toBe(L.SHEET.games);
+    expect(L.callsOf(l)).toBe("sheet");
+    expect(l.phone.slice(0).some((m) => JSON.stringify(m).includes("call sheet is yours")), String(before)).toBe(true);
+    for (let n = 0; n < 60 && l.chapter === "hs"; n++) { if (l.step === "week" && L.nextGame(l)) L.finish(l, null); else if (l.step === "signing") L.sign(l, l.offers[0].school); else L.goOn(l); }
+    expect(l.chapter).toBe("college");
+    expect(l.together).toBe(0);
+    expect(L.callsOf(l)).not.toBe("sheet");
+  });
+  it("goes by this season's games in a life saved before games were counted", () => {
+    const l = born();
+    delete l.together; l.trust = 80; l.grades = [70, 80, 75, 90, 66];
+    expect(L.callsOf(l)).toBe("sheet");
+    l.grades = [70]; expect(L.callsOf(l)).toBe("checks");
+  });
+});

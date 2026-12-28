@@ -103,8 +103,19 @@ export const setsOf = (abbr: string): NflSet[] => NFL_SETS[abbr] ?? NFL_SETS.KC;
  * What both clubs put on for one game. A coach's own choice stands. Everybody else wears home or road, and now and then, at
  * home at night or against a rival, something out of the back of the closet.
  */
-export function dressed<T extends { nfl?: boolean; abbr: string; div: number; conf: number; id: number; closet?: { home?: number; away?: number } }>(home: T, away: T, seed: number, big: boolean): [T & { wear?: number }, T & { wear?: number }] {
-  if (!home.nfl) return [home, away];
+export function dressed<T extends { nfl?: boolean; abbr: string; div: number; conf: number; id: number; closet?: { home?: number; away?: number }; uniform?: Uniform }>(home: T, away: T, seed: number, big: boolean, playoffs = false): [T & { wear?: number }, T & { wear?: number }] {
+  // A club with uniforms of its own making has the ones it laid out, or what its rules bring out today.
+  if (!home.nfl || home.uniform || away.uniform) {
+    const rivals = home.conf === away.conf && home.div === away.div;
+    const on = (t: T, at: "home" | "away") => {
+      const alts = t.uniform?.alts, laid = t.closet?.[at];
+      if (!alts?.length) return t;
+      const by = alts.findIndex((a) => (a.when === "playoffs" && playoffs) || (a.when === "rivals" && rivals) || (at === "home" && ((a.when === "night" && big && !playoffs) || a.when === "home")));
+      const wear = laid !== undefined ? laid : by >= 0 ? by + 2 : undefined;
+      return wear === undefined || wear < 2 || !alts[wear - 2] ? t : { ...t, wear };
+    };
+    if (!home.nfl || home.uniform) return [on(home, "home"), on(away, "away")];
+  }
   const sets = setsOf(home.abbr), rival = home.conf === away.conf && home.div === away.div, roll = hashSeed(seed, "closet", home.id) % 100;
   const own = home.closet?.home, special = sets.length > 2 && roll < (big ? 45 : rival ? 30 : 12) ? 2 + (hashSeed(seed, "which set", home.id) % (sets.length - 2)) : undefined;
   const h = own ?? special, a = away.closet?.away;

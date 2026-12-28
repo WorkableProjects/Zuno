@@ -3,7 +3,8 @@ import { database } from "../games/headbands/lobby";
 import { parseAvatar, type AvatarSpec } from "../components/avatar/avatarData";
 import { ACHIEVEMENTS, cleanProgress } from "./achievements";
 import { cleanCustom, newCustomId, type CustomTrophy, type TrophyMoment } from "./customTrophies";
-import { cleanCosmeticId, findCosmetic, type CosmeticKind } from "./cosmetics";
+import { packShow } from "./trophyShow";
+import { findCosmetic, kindInfo, KINDS, readWorn, type CosmeticKind, type Worn } from "./cosmetics";
 
 /**
  * Admin operations. These are plain database calls: what makes them admin-only is
@@ -17,10 +18,8 @@ export interface AdminUser {
   email: string;
   avatar: AvatarSpec | null;
   createdAt: number | null;
-  decoration: string | null;
-  nameStyle: string | null;
-  grantedDecorations: string[];
-  grantedNameStyles: string[];
+  worn: Worn;
+  granted: Partial<Record<CosmeticKind, string[]>>;
   /** Trophies on their shelf. */
   trophies: string[];
   /** Trophies given and not yet on it. */
@@ -62,10 +61,8 @@ export async function listUsers(): Promise<AdminUser[]> {
         email: typeof v.email === "string" ? v.email : "",
         avatar: parseAvatar(v.avatar),
         createdAt: typeof v.createdAt === "number" ? v.createdAt : null,
-        decoration: cleanCosmeticId(v.equippedDecoration),
-        nameStyle: cleanCosmeticId(v.equippedNameStyle),
-        grantedDecorations: trueKeys(g[uid]?.decorations),
-        grantedNameStyles: trueKeys(g[uid]?.nameStyles),
+        worn: readWorn(v),
+        granted: Object.fromEntries(KINDS.map((k) => [k.kind, trueKeys(g[uid]?.[k.folder])])),
         trophies,
         custom: cleanCustom(g[uid]?.custom),
         waiting: Object.fromEntries(Object.entries(given).filter(([id]) => !trophies.includes(id))),
@@ -75,8 +72,8 @@ export async function listUsers(): Promise<AdminUser[]> {
   });
 }
 
-const folder = (kind: CosmeticKind) => (kind === "decoration" ? "decorations" : "nameStyles");
-const field = (kind: CosmeticKind) => (kind === "decoration" ? "equippedDecoration" : "equippedNameStyle");
+const folder = (kind: CosmeticKind) => kindInfo(kind).folder;
+const field = (kind: CosmeticKind) => kindInfo(kind).field;
 
 export async function grant(uid: string, kind: CosmeticKind, id: string): Promise<void> {
   if (!findCosmetic(kind, id)) throw new Error("Unknown item.");
@@ -101,15 +98,20 @@ export async function giveTrophy(uid: string, id: string, when: TrophyMoment | n
   if (!ACHIEVEMENTS.some((a) => a.id === id)) throw new Error("Unknown trophy.");
   await write(`grants/${uid}/trophies/${id}`, when);
 }
-/** Makes a trophy for one player. */
-export const giveCustom = (uid: string, t: Omit<CustomTrophy, "id">) =>
-  write(`grants/${uid}/custom/${newCustomId()}`, { label: t.label, text: t.description, tier: t.tier, emblem: t.emblem, when: t.when });
+/** Gives a made trophy to any number of players in one go: all of them get it, or none does. With the id of one that exists it is changed for them. */
+export async function giveCustom(uids: readonly string[], t: Omit<CustomTrophy, "id">, id = newCustomId()): Promise<string> {
+  if (!uids.length) throw new Error("Pick somebody first.");
+  const node = { label: t.label, text: t.description, tier: t.tier, emblem: t.emblem, when: t.when, ...(t.art && { art: t.art }), ...(t.show && { show: packShow(t.show) }) };
+  await told(() => update(ref(database()), Object.fromEntries(uids.map((uid) => [`grants/${uid}/custom/${id}`, node]))));
+  return id;
+}
 /** Takes a made trophy away, also from their shelf. */
 export const removeCustom = (uid: string, id: string) => write(`grants/${uid}/custom/${id}`, null);
 
-async function write(path: string, value: unknown): Promise<void> {
+const write = (path: string, value: unknown) => told(() => set(ref(database(), path), value));
+async function told(run: () => Promise<void>): Promise<void> {
   try {
-    await guard(() => set(ref(database(), path), value));
+    await guard(run);
   } catch (e) {
     // The admin can see this page's list, so a refusal here means the database still has the rules from before trophies.
     if (e instanceof ForbiddenError) throw new Error("Firebase refused it. Publish the newest database.rules.json in the Firebase console, then try again.");
@@ -121,3 +123,13 @@ async function write(path: string, value: unknown): Promise<void> {
 export async function forceUnequip(uid: string, kind: CosmeticKind): Promise<void> {
   await guard(() => set(ref(database(), `profiles/${uid}/${field(kind)}`), null));
 }
+
+/** What players told on (scripts/rules-social.py). Newest first. */
+export interface Report { id: string; by: string; who: string; at: number; why: string; text: string }
+export async function listReports(): Promise<Report[]> {
+  return guard(async () => {
+    const v = ((await get(ref(database(), "reports"))).val() ?? {}) as Record<string, Record<string, unknown>>, t = (x: unknown) => (typeof x === "string" ? x : "");
+    return Object.entries(v).map(([id, r]) => ({ id, by: t(r.by), who: t(r.who), at: Number(r.at) || 0, why: t(r.why), text: t(r.text) })).sort((a, b) => b.at - a.at);
+  });
+}
+export const closeReport = (id: string) => write(`reports/${id}`, null);

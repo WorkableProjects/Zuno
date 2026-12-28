@@ -1,5 +1,5 @@
 /** Read-only views of the playoffs: the bracket for any field size, who is still in, each club's road and the leaders. */
-import { BOWL } from "../gmWords";
+import { BOWL, LEVEL } from "../gmWords";
 import { computeStandings, CONF_NAMES, playoffSeeds, recordText } from "../gmLeague";
 import type { Career, Player, ScheduledGame, StatLine } from "../gmTypes";
 import { playoffsSet } from "./nav";
@@ -7,7 +7,9 @@ import type { Headline } from "./selectors";
 
 export type Round = NonNullable<ScheduledGame["round"]>;
 export const ROUND_ORDER: Round[] = ["WC", "DIV", "CONF", "BOWL"];
-export const ROUND_TITLE: Record<Round, string> = { WC: "Wild Card", DIV: "Divisional", CONF: "Conference", get BOWL() { return BOWL; } };
+export const ROUND_TITLE: Record<Round, string> = { get WC() { return LEVEL === "pro" ? "Wild Card" : "First round"; }, get DIV() { return LEVEL === "pro" ? "Divisional" : "Quarterfinal"; }, get CONF() { return LEVEL === "pro" ? "Conference" : "Semifinal"; }, get BOWL() { return BOWL; } };
+/** Which half of the bracket a team is in. In college that goes by its seed, not its conference. */
+export const halfOf = (c: Career, id: number): 0 | 1 => (c.level === "college" ? (c.ladder?.post?.field[1].includes(id) ? 1 : 0) : c.teams[id].conf);
 const CONFS = [0, 1] as const;
 
 export const winnerOf = (g: ScheduledGame): number | null => (g.result ? (g.result.score[0] > g.result.score[1] ? g.home : g.away) : null);
@@ -35,11 +37,11 @@ export function bracketOf(c: Career): Bracket | null {
   const field = wc >= 3 ? 7 : wc >= 2 ? 6 : 4, byes = field === 7 ? 1 : field === 6 ? 2 : 0;
   const rounds = ROUND_ORDER.filter((r) => r !== "WC" || wc > 0);
   const st = computeStandings(c.teams, c.schedule), seeds: Record<number, number> = {};
-  const order = CONFS.map((x) => playoffSeeds(x, c.teams, st, c.schedule, c.seed).slice(0, field));
-  order.forEach((ids) => ids.forEach((id, i) => (seeds[id] = i + 1)));
+  const order = CONFS.map((x) => (c.level === "college" ? c.ladder?.post?.field[x] ?? [] : playoffSeeds(x, c.teams, st, c.schedule, c.seed).slice(0, field)));
+  order.forEach((ids, x) => ids.forEach((id, i) => (seeds[id] = c.level === "college" ? [[1, 4, 5, 8], [2, 3, 6, 7]][x][i] : i + 1)));
   const slots: Slot[] = [];
   const add = (round: Round, conf: 0 | 1, n: number, wait: (i: number) => Pick<Slot, "home" | "note">) => {
-    const mine = games.filter((g) => g.round === round && c.teams[g.home].conf === conf).sort((a, b) => seeds[a.home] - seeds[b.home]);
+    const mine = games.filter((g) => g.round === round && halfOf(c, g.home) === conf).sort((a, b) => seeds[a.home] - seeds[b.home]);
     for (let i = 0; i < n; i++) {
       const g = mine[i] ?? null;
       slots.push({ key: `${round}${conf}${i}`, round, conf, game: g, away: g?.away ?? null, ...(g ? { home: g.home, note: "" } : wait(i)) });
@@ -52,7 +54,7 @@ export function bracketOf(c: Career): Bracket | null {
   }
   const bowl = games.find((g) => g.round === "BOWL") ?? null;
   // A conference champion is known as soon as his own game is over.
-  const won = CONFS.map((x) => { const g = games.find((y) => y.round === "CONF" && c.teams[y.home].conf === x); return g ? winnerOf(g) : null; });
+  const won = CONFS.map((x) => { const g = games.find((y) => y.round === "CONF" && halfOf(c, y.home) === x); return g ? winnerOf(g) : null; });
   slots.push({ key: "BOWL", round: "BOWL", conf: null, game: bowl, home: bowl?.home ?? won[0], away: bowl?.away ?? won[1], note: "Conference champions" });
   return { field, rounds, seeds, slots, champion: bowl ? winnerOf(bowl) : null };
 }
@@ -75,7 +77,7 @@ export function statusLine(c: Career, id: number): string {
   if (s.state === "champion") return `${t.city} won the ${BOWL}.`;
   if (s.last) {
     const g = s.last, o = c.teams[winnerOf(g)!], [h, a] = g.result!.score;
-    return `${t.city} lost to the ${o.name} ${Math.max(h, a)}-${Math.min(h, a)} in the ${g.round === "BOWL" ? BOWL : g.round === "CONF" ? "conference championship" : `${ROUND_TITLE[g.round!]} round`}.`;
+    return `${t.city} lost to the ${o.name} ${Math.max(h, a)}-${Math.min(h, a)} in the ${g.round === "BOWL" ? BOWL : LEVEL !== "pro" ? ROUND_TITLE[g.round!].toLowerCase() : g.round === "CONF" ? "conference championship" : `${ROUND_TITLE[g.round!]} round`}.`;
   }
   const next = playoffGames(c).find((g) => !g.result && (g.home === id || g.away === id));
   if (next) { const o = c.teams[next.home === id ? next.away : next.home]; return `${t.city} ${next.neutral ? "face" : next.home === id ? "host" : "visit"} the ${o.name} next.`; }
@@ -87,10 +89,10 @@ export function statusLine(c: Career, id: number): string {
 export function nextOpponents(c: Career, id: number, b = bracketOf(c)): number[] {
   const round = eventOf(c);
   if (!b || !round || standingOf(c, id, b).state !== "alive" || round === "BOWL") return [];
-  const conf = c.teams[id].conf, left = teamsLeft(c, b);
-  if (round === "CONF") return left.filter((x) => c.teams[x].conf !== conf);
-  const games = playoffGames(c).filter((g) => g.round === round && c.teams[g.home].conf === conf);
-  const resting = left.filter((x) => c.teams[x].conf === conf && !games.some((g) => g.home === x || g.away === x));
+  const conf = halfOf(c, id), left = teamsLeft(c, b);
+  if (round === "CONF") return left.filter((x) => halfOf(c, x) !== conf);
+  const games = playoffGames(c).filter((g) => g.round === round && halfOf(c, g.home) === conf);
+  const resting = left.filter((x) => halfOf(c, x) === conf && !games.some((g) => g.home === x || g.away === x));
   const out = new Set<number>();
   for (let bits = 0; bits < 1 << games.length; bits++) {
     const won = games.map((g, i) => winnerOf(g) ?? ((bits >> i) & 1 ? g.home : g.away));
@@ -106,13 +108,13 @@ export interface Leg { round: Round; state: "bye" | "won" | "lost" | "next" | "l
 export function roadOf(c: Career, id: number): Leg[] {
   const b = bracketOf(c);
   if (!b?.seeds[id]) return [];
-  const now = eventOf(c), nowAt = now ? ROUND_ORDER.indexOf(now) : 9, { state } = standingOf(c, id, b), conf = c.teams[id].conf;
+  const now = eventOf(c), nowAt = now ? ROUND_ORDER.indexOf(now) : 9, { state } = standingOf(c, id, b), conf = halfOf(c, id);
   return b.rounds.map((round): Leg => {
     const game = playoffGames(c).find((g) => g.round === round && (g.home === id || g.away === id)), at = ROUND_ORDER.indexOf(round);
     if (game) return { round, game, could: [], state: !game.result ? "next" : winnerOf(game) === id ? "won" : "lost" };
     if (round === "WC") return { round, state: "bye", could: [] };
     if (state === "out") return { round, state: "never", could: [] };
-    return { round, state: "later", could: at === nowAt + 1 ? nextOpponents(c, id, b) : teamsLeft(c, b).filter((x) => x !== id && (round === "BOWL") === (c.teams[x].conf !== conf)) };
+    return { round, state: "later", could: at === nowAt + 1 ? nextOpponents(c, id, b) : teamsLeft(c, b).filter((x) => x !== id && (round === "BOWL") === (halfOf(c, x) !== conf)) };
   });
 }
 
@@ -140,4 +142,4 @@ export function playoffHeadlines(c: Career): Headline[] {
 
 /** Record going into the playoffs. */
 export const regularRecord = (c: Career, id: number) => recordText(computeStandings(c.teams, c.schedule)[id]);
-export const confName = (x: 0 | 1) => CONF_NAMES[x].replace(" Conference", "");
+export const confName = (x: 0 | 1) => (LEVEL === "college" ? ["Top half", "Bottom half"][x] : CONF_NAMES[x].replace(" Conference", ""));

@@ -13,7 +13,10 @@ import { ritualOf } from "./nfl/rituals";
 import { getVolume, isMuted, subscribeMuted } from "../../lib/audio";
 import { getSfxContext, isSfxEnabled, openSfxBed, subscribeSfx, type SfxBed } from "../../lib/sfx";
 import { heard, isCrowd, placed, playCue, Rack, shout, type CrowdCue, type Cue, type CueName, type FieldCue, type View } from "./gmFieldSfx";
-import { clip, loadClips, type Clip } from "./gmSamples";
+import type { SkySound } from "./gmSky";
+import { clip, loadClips, loadLater, type Clip } from "./gmSamples";
+import { EASY, ground, TENSE } from "./gmGround";
+import { yell } from "./gmShouts";
 import { horn, whistle } from "./gmSfx";
 import type { Team, Weather } from "./gmTypes";
 
@@ -91,7 +94,7 @@ export function crowdMood(s: Scene): Mood {
   else {
     const defending = s.neutral ? 0.5 : s.poss === 1 ? 1 : 0;
     if (defending) {
-      level += defending * (0.06 + (s.down === 3 ? 0.24 : s.down >= 4 ? 0.28 : 0) + (s.ballOn >= 80 ? 0.1 : 0));
+      level += defending * (0.06 + (s.down === 3 ? 0.36 : s.down >= 4 ? 0.4 : 0) + (s.ballOn >= 80 ? 0.1 : 0));
       tension += defending * ((s.down >= 3 ? 0.5 : 0) + (s.ballOn >= 80 ? 0.2 : 0));
     } else {
       if (s.ballOn >= 80) level += 0.06;
@@ -128,22 +131,29 @@ function roof(ac: BaseAudioContext): AudioBuffer {
   return buf;
 }
 
-export type Detail = "drums" | "cheer" | "voice" | "beat";
+export type Detail = "drums" | "cheer" | "voice" | "beat" | "tense" | "easy" | "vendor" | "fan";
 /** What might be heard next, if anything: a drumline in the gaps, voices rising behind a tense defense. */
 export function detailFor(m: Mood, phase: Scene["phase"], roll: number): Detail | null {
   if (phase === "live" || phase === "final") return null;
-  if (m.tension >= 0.5) return roll < 0.3 ? "cheer" : roll < 0.5 ? "voice" : null;
+  if (m.tension >= 0.5) return roll < 0.3 ? "cheer" : roll < 0.78 ? "tense" : roll < 0.9 ? "fan" : "voice";
   // The home offense is at the line: leave it quiet.
   if (phase === "presnap" && m.level < 0.35) return null;
-  return roll < 0.1 ? "drums" : roll < 0.4 ? "voice" : roll < 0.5 && m.level > 0.4 ? "beat" : null;
+  return roll < 0.1 ? "drums" : roll < 0.2 ? "voice" : roll < 0.3 ? "fan" : roll < 0.38 ? "vendor" : roll < 0.5 && m.level > 0.4 ? "beat" : roll < 0.72 ? "easy" : null;
 }
 
+/** How much of the wall of noise is up: nothing on an ordinary down, all of it when seventy thousand people want a stop. */
+export const wallOf = (m: Mood): number => clamp01((m.level - 0.62) / 0.34) * (0.3 + 0.55 * m.tension);
+/** How loud each kind stands beside the crowd at its hardest. The recordings are all equally loud. */
+const SKY_LEVEL: Record<SkySound, number> = { drizzle: 0.1, rain: 0.17, downpour: 0.3, storm: 0.27, flurries: 0.08, snow: 0.1, blizzard: 0.3, breezy: 0.15, gale: 0.28, dust: 0.25 };
+const SKY_LOOP = 20, STRIKES = ["thunder1", "thunder2", "thunder3"] as const;
 export class StadiumBed {
   private readonly beats = new Bag<ChantId>(["stomp", "letsgo", "bigdrum", "noise"]);
   private readonly rack: Rack;
   private readonly crowd: GainNode;
   private readonly bright: GainNode;
   private readonly react: GainNode;
+  /** Everybody at once: only there when a down matters. */
+  private readonly wall: GainNode;
   private readonly presence: GainNode;
   private readonly sources: AudioScheduledSourceNode[] = [];
   private readonly nodes: AudioNode[] = [];
@@ -152,6 +162,10 @@ export class StadiumBed {
   private mood: Mood = { level: 0.4, bright: 0.2, tension: 0 };
   private phase: Scene["phase"] = "pregame";
   private near = 1;
+  private air: { sky: SkySound; source: AudioBufferSourceNode; level: GainNode } | null = null;
+  private want: SkySound | null = null;
+  private strikes = Math.floor(Math.random() * 3);
+  private over = false;
 
   constructor(private readonly ac: BaseAudioContext, out: AudioNode, weather: Weather, fade = 1.4) {
     const dome = weather === "Dome";
@@ -181,10 +195,9 @@ export class StadiumBed {
     // People talking underneath, and the full stands over them as the moment grows.
     this.layer("murmur", 0.5, -0.2, this.crowd);
     this.layer("crowd", 1, 0.1, this.bright);
-    // Weather is a background: always well under the crowd.
-    if (weather === "Wind") this.layer("wind", 0.045, -0.2, this.presence);
-    if (weather === "Snow") this.layer("wind", 0.02, -0.2, this.presence);
-    if (weather === "Rain") this.layer("rain", 0.05, 0.1, this.presence);
+    this.wall = this.gain(0);
+    this.wall.connect(this.react);
+    this.layer("wall", 1, 0, this.wall);
     this.rack = new Rack(ac, this.react);
     this.next();
   }
@@ -228,25 +241,53 @@ export class StadiumBed {
     this.sources.push(s);
   }
 
-  /** Thunder rolling in some seconds after the flash: a low rumble that comes in waves. */
-  thunder(after: number) {
-    const ac = this.ac;
-    const long = 4.5;
-    const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * long), ac.sampleRate);
-    const d = buf.getChannelData(0);
-    let low = 0;
-    for (let i = 0; i < d.length; i++) {
-      const t = i / ac.sampleRate;
-      low += (Math.random() * 2 - 1 - low) * 0.035;
-      d[i] = low * 5 * Math.min(1, t * 6) * Math.exp(-t * 0.95) * (0.55 + 0.45 * Math.sin(t * 5.3 + 2 * Math.sin(t * 2.1)));
+  /**
+   * The weather as it is now: one recording of just that kind, coming up while the last one goes. It stands in front of the crowd,
+   * where the microphones are, and swells and drops with the wind.
+   */
+  sky(now: { sky: SkySound; much: number } | null) {
+    const t = this.ac.currentTime, had = this.air;
+    if (now && had?.sky === now.sky) { had.level.gain.setTargetAtTime(SKY_LEVEL[now.sky] * (0.45 + 0.55 * now.much), t, 2.5); return; }
+    this.want = now?.sky ?? null;
+    if (had) {
+      had.level.gain.setTargetAtTime(0, t, 1.6);
+      had.source.stop(t + 9);
+      this.air = null;
     }
-    const s = ac.createBufferSource();
-    s.buffer = buf;
-    const g = ac.createGain();
-    g.gain.value = 0.5;
-    s.connect(g).connect(this.presence);
-    s.start(ac.currentTime + after);
-    s.onended = () => g.disconnect();
+    if (!now) return;
+    if (now.sky === "storm") for (const x of STRIKES) void loadLater(this.ac, x);
+    void loadLater(this.ac, `sky-${now.sky}`).then((ok) => {
+      const buffer = ok && !this.over && this.want === now.sky && !this.air ? clip(this.ac, `sky-${now.sky}`) : null;
+      if (!buffer) return;
+      const at = this.ac.currentTime, source = this.ac.createBufferSource(), level = this.gain(0), wander = this.gain(1);
+      source.buffer = buffer;
+      source.loop = true;
+      // Inside the file, clear of the silence an encoder leaves at the ends (scripts/gridiron/weather.py).
+      source.loopStart = 0.12;
+      source.loopEnd = 0.12 + SKY_LOOP;
+      source.connect(level).connect(wander).connect(this.presence);
+      this.drift.push(wander.gain);
+      level.gain.setTargetAtTime(SKY_LEVEL[now.sky] * (0.45 + 0.55 * now.much), at, 1.8);
+      source.start(at, 0.12 + Math.random() * SKY_LOOP);
+      this.sources.push(source);
+      this.air = { sky: now.sky, source, level };
+    });
+  }
+  /** Real thunder, some seconds after the flash. The longer it takes the farther off it was: quieter, and only its low end. */
+  thunder(after: number) {
+    const ac = this.ac, name = STRIKES[this.strikes++ % STRIKES.length], near = clamp01(1 - after / 9);
+    void loadLater(ac, name).then((ok) => {
+      const buffer = ok && !this.over ? clip(ac, name) : null;
+      if (!buffer) return;
+      const s = ac.createBufferSource(), g = ac.createGain(), far = ac.createBiquadFilter();
+      s.buffer = buffer;
+      far.type = "lowpass";
+      far.frequency.value = 260 + 5200 * near ** 2;
+      g.gain.value = 0.3 + 0.45 * near;
+      s.connect(far).connect(g).connect(this.presence);
+      s.start(ac.currentTime + after);
+      s.onended = () => g.disconnect();
+    });
   }
   set(mood: Mood, phase: Scene["phase"]) {
     // The home side hushes faster than it warms up.
@@ -254,8 +295,9 @@ export class StadiumBed {
     this.mood = mood;
     this.phase = phase;
     const t = this.ac.currentTime;
-    this.crowd.gain.setTargetAtTime(0.12 + 0.16 * mood.level, t, slow);
-    this.bright.gain.setTargetAtTime(0.05 + 0.3 * mood.level ** 1.5, t, slow);
+    this.crowd.gain.setTargetAtTime(0.17 + 0.22 * mood.level, t, slow);
+    this.bright.gain.setTargetAtTime(0.07 + 0.42 * mood.level ** 1.4, t, slow);
+    this.wall.gain.setTargetAtTime(wallOf(mood), t, slow * 1.3);
   }
   /** Steps back behind a pause, a halftime sheet or a card on air. 1 is in the seats. */
   duck(near: number) {
@@ -269,6 +311,10 @@ export class StadiumBed {
   /** The whole bowl moves with a reaction, and takes its time to settle. A visiting score takes the air out of it. */
   answer(name: CrowdCue, power: number, wait = 0) {
     shout(this.rack, name, power, wait);
+    // Another part of the ground joins in, never the same one twice running.
+    const joins = { roar: "pop", cheer: "pop", swell: "rise", groan: "moan", gasp: "wow", ohh: "wow", boo: "boo", hush: "" }[name];
+    if (joins && power > 0.3) ground(this.rack, joins, 0.35 + 0.65 * power, wait + 0.05 + Math.random() * 0.2);
+    if (name === "roar" && power >= 0.9) { ground(this.rack, "deep", 1, wait + 0.4, 0); if (Math.random() < 0.5) ground(this.rack, Math.random() < 0.5 ? "firework" : Math.random() < 0.5 ? "cannon" : "foghorn", 1, wait + 1 + Math.random(), 0); }
     const { gain } = this.react;
     const t = this.ac.currentTime + wait;
     gain.cancelScheduledValues(t);
@@ -290,7 +336,7 @@ export class StadiumBed {
       const d = this.near >= 0.7 ? detailFor(this.mood, this.phase, Math.random()) : null;
       if (d) this.detail(d);
       this.next();
-    }, 2600 + Math.random() * 6400);
+    }, (this.mood.tension >= 0.5 ? 1300 : 2300) + Math.random() * (this.mood.tension >= 0.5 ? 2200 : 4800));
   }
   /** The stands sing. Returns how many seconds it takes them. */
   chant(id: ChantId, power: number, wait = 0): number {
@@ -300,8 +346,13 @@ export class StadiumBed {
     gain.setTargetAtTime(1, t + secs, 0.8);
     return secs;
   }
+  /** The man with the microphone, out of the loudspeakers. */
+  speak(line: string, wait = 0) { yell(this.rack, "announcer", { say: line, near: 0.8, pan: 0, wait }); }
   detail(d: Detail) {
-    if (d === "voice") return heckler(this.rack, 1);
+    if (d === "voice") return heckler(this.rack, 0.8);
+    if (d === "tense") { ground(this.rack, TENSE[Math.floor(Math.random() * TENSE.length)], 1); return; }
+    if (d === "easy") { ground(this.rack, EASY[Math.floor(Math.random() * EASY.length)], 0.8); return; }
+    if (d === "fan" || d === "vendor") { yell(this.rack, d, { near: 0.35 + Math.random() * 0.3, pan: (Math.random() - 0.5) * 1.5 }); return; }
     if (d === "beat") { perform(this.rack, this.beats.next(), 0.42); return; }
     if (d === "drums") this.rack.sample("drums", 0.045, -0.45);
     else shout(this.rack, "swell", 0.4);
@@ -309,6 +360,7 @@ export class StadiumBed {
 
   /** Fades out, then lets go of every node and calls `done`. A stopped clock would never end the fade, so then it is at once. */
   stop(fade: number, done: () => void) {
+    this.over = true;
     clearTimeout(this.timer);
     const t = this.ac.currentTime;
     const { gain } = this.presence;
@@ -340,6 +392,7 @@ export class StadiumSound {
   private field: { voice: SfxBed; rack: Rack } | null = null;
   private bed: StadiumBed | null = null;
   private weather: Weather | null = null;
+  private skyNow: { sky: SkySound; much: number } | null = null;
   /** The context whose recordings have arrived. */
   private loaded: BaseAudioContext | null = null;
   private off: Array<() => void> = [];
@@ -381,6 +434,11 @@ export class StadiumSound {
     this.off = [];
     this.weather = null;
     this.sync();
+  }
+  /** What is coming down or blowing right now. Under a roof there is none of it. */
+  setSky(now: { sky: SkySound; much: number } | null) {
+    this.skyNow = now;
+    if (this.weather !== "Dome") this.bed?.sky(now);
   }
   /** Whose people these are: they bring their own songs. */
   setHome(t: { nfl?: boolean; abbr: string; name: string }) {
@@ -427,6 +485,7 @@ export class StadiumSound {
     this.voice = voice;
     this.field = { voice: field, rack: new Rack(field.ac, field.out) };
     this.bed = new StadiumBed(voice.ac, voice.out, this.weather!);
+    if (this.weather !== "Dome") this.bed.sky(this.skyNow);
     this.lastAt.clear();
     this.apply();
     this.bed.duck(this.near);
@@ -445,7 +504,7 @@ export class StadiumSound {
     this.apply();
     // They get up for a down that matters, once, before the snap.
     const down = `${s.quarter}-${s.down}-${s.ballOn}-${s.score}`;
-    if (s.phase === "presnap" && !s.neutral && !s.kick && s.poss === 1 && s.down >= 3 && down !== this.stood && s.score[0] - s.score[1] > -17) { this.stood = down; this.sing("stand", 0.3, s.down === 4 || s.quarter >= 4 ? 1 : 0.75); }
+    if (s.phase === "presnap" && !s.neutral && !s.kick && s.poss === 1 && s.down >= 3 && down !== this.stood && s.score[0] - s.score[1] > -17) { this.stood = down; this.bed?.answer("swell", 0.9, 0.1); this.bed?.speak(s.down === 4 ? "Fourth" : Math.random() < 0.5 ? "Third" : "Make", 0.2); this.sing("stand", 1.4, s.down === 4 || s.quarter >= 4 ? 1 : 0.8); }
   }
   private apply() {
     if (this.scene) this.bed?.set(crowdMood(this.scene), this.scene.phase);

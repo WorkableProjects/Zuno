@@ -17,15 +17,17 @@ export interface Layers {
   pull: THREE.Vector3;
   /** His eyes shut, his mouth open and his brow down, 0 to 1 each. */
   face: THREE.Vector3;
-  /** His age (0 to 1), the cut of a coach's top (0 for a player), 1 when there are no pads under it, and 1 in shorts. */
+  /** His age (0 to 1), 1 for a coach, 1 when there are no pads under his shirt, and nothing yet. */
   own: THREE.Vector4;
   /** The color of his beard, and which one it is. */
   beard: THREE.Vector4;
-  /** A coach's cloth, its trim, and what is under it. */
-  wear: THREE.Color[];
+  /** Gray in his beard, how long it is, how red his cheeks are (1 is as anybody's) and how tired he looks. */
+  more: THREE.Vector4;
+  /** Freckles, a mole, a scar or dimples (1 to 4), and how full his lips are. */
+  mark: THREE.Vector4;
 }
-export const layersOf = (m: THREE.Material): Layers => (m.userData.layers ??= { life: new THREE.Vector4(), marks: new THREE.Vector4(), grab: new THREE.Vector4(0, 0, 0, 0), pull: new THREE.Vector3(), face: new THREE.Vector3(), own: new THREE.Vector4(), beard: new THREE.Vector4(), wear: [new THREE.Color(), new THREE.Color(), new THREE.Color()] });
-export const layerUniforms = (m: THREE.Material) => { const l = layersOf(m); return { uLife: { value: l.life }, uMarks: { value: l.marks }, uGrab: { value: l.grab }, uPull: { value: l.pull }, uFace: { value: l.face }, uOwn: { value: l.own }, uBeard: { value: l.beard }, uWear: { value: l.wear } }; };
+export const layersOf = (m: THREE.Material): Layers => (m.userData.layers ??= { life: new THREE.Vector4(), marks: new THREE.Vector4(), grab: new THREE.Vector4(0, 0, 0, 0), pull: new THREE.Vector3(), face: new THREE.Vector3(), own: new THREE.Vector4(), beard: new THREE.Vector4(), more: new THREE.Vector4(0, 0.25, 1, 0), mark: new THREE.Vector4(0, 1, 0, 0) });
+export const layerUniforms = (m: THREE.Material) => { const l = layersOf(m); return { uLife: { value: l.life }, uMarks: { value: l.marks }, uGrab: { value: l.grab }, uPull: { value: l.pull }, uFace: { value: l.face }, uOwn: { value: l.own }, uBeard: { value: l.beard }, uMore: { value: l.more }, uMark: { value: l.mark } }; };
 
 export const LAYER_VERTEX_HEAD = "uniform vec4 uLife;\nuniform vec4 uGrab;\nuniform vec3 uPull;\nuniform vec3 uFace;\n";
 /** Muscle and breath push outward; a fist in the shirt takes the cloth around it along. */
@@ -63,18 +65,19 @@ uniform vec4 uGrab;
 uniform vec3 uFace;
 uniform vec4 uOwn;
 uniform vec4 uBeard;
-uniform vec3 uWear[3];
+uniform vec4 uMore;
+uniform vec4 uMark;
 /** How much of a man this close there is to see, from 1 at arm's length to 0. */
 float closeUp() { return 1. - smoothstep(3.6, 7.5, length(vViewPosition)); }
 /** 1 while a pattern this fine is wider than a pixel or two. */
 float shows(vec2 uv) { vec2 w = fwidth(uv); return 1. - smoothstep(.22, .55, max(w.x, w.y)); }
 float isArm() { return vZone > 1.5 && vZone < 7.5 ? 1. : 0.; }
-bool isFace() { return (vZone > .5 && vZone < 1.5 && (uOwn.y < .5 || vRest.y > 1.436)) || (vZone > 12.5 && vZone < 13.5); }
+bool isFace() { return (vZone > .5 && vZone < 1.5) || (vZone > 12.5 && vZone < 13.5); }
 float gBare = 0.;
 /** Lips: full in the middle, thin at the corners, with the line between them. */
 vec2 lips(vec3 p) {
   float w = 1. - pow(abs(p.x) / .0275, 2.2), y = p.y - 1.5213, soft = max(fwidth(p.y), .0004);
-  float inside = step(.068, p.z) * step(0., w) * smoothstep(-.0115 * w - soft, -.0115 * w + soft, y) * smoothstep(.0095 * w + soft, .0095 * w - soft, y);
+  float inside = step(.068, p.z) * step(0., w) * smoothstep(-.0115 * uMark.y * w - soft, -.0115 * uMark.y * w + soft, y) * smoothstep(.0095 * uMark.y * w + soft, .0095 * uMark.y * w - soft, y);
   return vec2(inside, exp(-pow((y + .0012 - .0016 * cos(p.x * 190.)) / (.0011 + .0042 * uFace.y * max(w, 0.)), 2.)) * step(abs(p.x), .0265) * step(.066, p.z));
 }
 /** Where his beard grows: over the lip, round the mouth, or all along the jaw. */
@@ -83,49 +86,19 @@ float beardAt(vec3 p) {
   if (uBeard.w < 1.5) return 0.;
   if (uBeard.w < 2.5) return over;
   if (uBeard.w < 3.5) return (1. - smoothstep(.0325, .0375, length(vec2(p.x, (p.y - 1.513) * .86)))) * step(.05, p.z);
-  float top = p.y + .34 * max(0., .062 - x);
-  return max(over, (1. - smoothstep(1.546, 1.562, top)) * smoothstep(1.448, 1.466, p.y) * smoothstep(-.02, .0, p.z));
-}
-/** What a coach wears, by its cut: seams, zips, buttons, lapels and a tie. */
-vec3 coachTop(vec3 p) {
-  float x = abs(p.x), y = p.y, k = uOwn.y, front = step(0., p.z), arm = edge(.245, x) * step(1.16, y);
-  vec3 a = uWear[0], b = uWear[1], u = uWear[2], c = a, metal = vec3(.62, .64, .66);
-  float zip = band(-.0042, .0042, p.x) * front, tooth = .55 + .45 * step(.5, fract(y * 190.));
-  if (k < 1.5) { // polo
-    c = mix(c, a * .74, band(.0135, .0155, x) * front * step(1.262, y) * (1. - edge(1.44, y)));
-    for (int i = 0; i < 3; i++) c = mix(c, vec3(.85), (1. - edge(.0042, length(vec2(p.x, y - 1.395 + float(i) * .045)))) * front);
-    c = mix(c, b, arm * band(.372, .384, x));
-  } else if (k < 2.5) { // quarter-zip
-    c = mix(c, b, edge(.0, x - .148 - .7 * abs(p.z)) * (1. - step(1.24, y)));
-    c = mix(c, a * .7, band(.006, .009, x) * front * step(1.235, y));
-    c = mix(c, metal * tooth, zip * step(1.24, y));
-    c = mix(c, b, band(1.352, 1.36, y + .28 * x) * (1. - arm));
-  } else if (k < 3.5) { // hoodie
-    float pocket = max(abs(x - .0) - .118 + .55 * max(0., y - 1.055), abs(y - 1.045) - .062);
-    c = mix(c, a * .62, band(-.0022, .0022, pocket) * front);
-    c = mix(c, vec3(.86), band(.026, .0325, x + .06 * (1.41 - y)) * front * band(1.232, 1.42, y));
-    c *= 1. - .22 * step(.5, fract(atan(p.x, p.z) * 28.)) * (1. - edge(.985, y));
-  } else if (k < 4.5) { // jacket
-    c = mix(c, b, edge(1.352, y + .1 * x) * (1. - step(.245, x)));
-    c = mix(c, b, arm * band(-.16, .16, atan(p.z, y - 1.343)));
-    c = mix(c, metal * tooth, zip);
-    c = mix(c, a * .6, band(-.0014, .0014, x - .1 - (y - 1.06) * .28) * front * band(1., 1.11, y));
-  } else if (k < 5.5) { // vest
-    float q = fract(y * 19.);
-    c = a * (1. - .3 * smoothstep(.12, .0, min(q, 1. - q)));
-    c = mix(c, metal * tooth, zip);
-    c = mix(c, u, edge(.232, x) * step(1.16, y));
-  } else { // suit
-    float open = max(0., (y - 1.105) * .36), lapel = open + .034 + .05 * max(0., 1.36 - abs(y - 1.36) * 4.) * .3;
-    float tie = .0145 + .013 * (1. - smoothstep(1.12, 1.4, y));
-    c = mix(c, a * .72, band(open, lapel, x) * front * step(1.105, y));
-    c = mix(c, a * .42, (band(lapel - .001, lapel + .001, x) + band(-.0012, .0012, p.x) * (1. - step(1.105, y))) * front);
-    c = mix(c, u, (1. - edge(open, x)) * front * step(1.105, y));
-    c = mix(c, b * (.82 + .3 * step(.5, fract((p.x + y) * 34.))), (1. - edge(tie, x)) * (1. - edge(open + .0005, x)) * front * step(1.105, y));
-    for (int i = 0; i < 2; i++) c = mix(c, a * .35, (1. - edge(.0062, length(vec2(p.x - .012, y - 1.078 + float(i) * .072)))) * front);
-    c = mix(c, u, band(.088, .126, p.x) * band(1.292, 1.3, y) * front);
-  }
-  return c;
+  float top = p.y + .34 * max(0., .062 - x), k = uBeard.w;
+  float jaw = (1. - smoothstep(1.546, 1.562, top)) * smoothstep(1.448, 1.466, p.y) * smoothstep(-.02, .0, p.z), ahead = step(.05, p.z);
+  if (k > 5.5 && k < 6.5 || k > 7.5 && k < 8.5) return (1. - smoothstep(1.546, 1.562, top)) * smoothstep(1.448, 1.462, p.y) * smoothstep(-.02, .0, p.z) * (1. - smoothstep(1.488 + .5 * x * x, 1.498 + 1.6 * x * x, p.y) * (1. - smoothstep(.05, .062, x)));
+  // Clipped along a line on the cheek and another on the neck.
+  if (k > 6.5 && k < 7.5) return max(over, (1. - smoothstep(1.54, 1.5445, p.y + .5 * max(0., .062 - x))) * smoothstep(1.466, 1.4705, p.y) * smoothstep(-.02, .0, p.z));
+  if (k > 8.5 && k < 9.5) return (1. - smoothstep(.007, .0095, x)) * smoothstep(1.49, 1.4945, p.y) * (1. - smoothstep(1.509, 1.512, p.y)) * ahead;
+  if (k > 9.5 && k < 10.5) return max(over, (1. - smoothstep(.0145, .0185, x)) * smoothstep(1.458, 1.465, p.y) * (1. - smoothstep(1.508, 1.512, p.y)) * ahead);
+  if (k > 10.5 && k < 11.5) return over;
+  if (k > 11.5 && k < 12.5) return max(over, smoothstep(.024, .0275, x) * (1. - smoothstep(.0355, .039, x)) * smoothstep(1.474, 1.48, p.y) * (1. - smoothstep(1.536, 1.542, p.y)) * ahead);
+  if (k > 12.5 && k < 13.5) return jaw * smoothstep(.034, .04, x);
+  if (k > 13.5 && k < 14.5) return max(over, (1. - smoothstep(.026, .0305, x + .25 * max(0., p.y - 1.495))) * smoothstep(1.458, 1.465, p.y) * (1. - smoothstep(1.504, 1.508, p.y)) * ahead);
+  if (k > 14.5) return 0.;
+  return max(over, jaw);
 }
 /** Before the light: colour. */
 void layerColour(inout vec3 c, vec3 skin) {
@@ -138,7 +111,15 @@ void layerColour(inout vec3 c, vec3 skin) {
     c *= 1. + blotch * .16 * bare;
     if (isFace()) {
       float flush = exp(-pow(length(vec2(abs(p.x) - .043, p.y - 1.566)) / .02, 2.)) * step(.02, p.z) + .8 * exp(-pow(length(vec2(p.x, p.y - 1.558)) / .012, 2.)) * step(.07, p.z);
-      c = mix(c, c * vec3(1.16, .82, .8), flush * mix(.55, .22, dark) * (.7 + .6 * uLife.w));
+      c = mix(c, c * vec3(1.16, .82, .8), flush * mix(.55, .22, dark) * (.7 + .6 * uLife.w) * uMore.z);
+      if (uMore.w > .01) { vec2 q = vec2(abs(p.x) - .032, p.y - 1.5885 + .1 * abs(abs(p.x) - .032)); c *= 1. - vec3(.3, .36, .3) * uMore.w * exp(-dot(q * vec2(1., 2.4), q * vec2(1., 2.4)) / .00016) * step(.05, p.z); }
+      if (uMark.x > .5) {
+        float m = uMark.x;
+        if (m < 1.5) { float f = smoothstep(.66, .78, wetNoise(p * 330.)) * smoothstep(.055, .02, abs(p.y - 1.575)) * step(.045, p.z); c *= 1. - vec3(.22, .34, .4) * f * mix(1., .5, dark); }
+        else if (m < 2.5) c = mix(c, c * vec3(.34, .24, .2), (1. - smoothstep(.0017, .0024, length(vec2(p.x - .036, p.y - 1.5455)))) * step(.05, p.z));
+        else if (m < 3.5) { float d = abs((p.x + .044) + (p.y - 1.624) * .32); c = mix(c, c * vec3(1.2, 1.04, 1.02) + .05, (1. - smoothstep(.0007, .0017, d)) * band(1.608, 1.646, p.y) * step(.04, p.z)); }
+        else c *= 1. - .3 * exp(-pow(length(vec2(abs(p.x) - .041, (p.y - 1.535) * .55)) / .0032, 2.)) * step(.05, p.z);
+      }
       // Stubble: along the jaw, over the lip and down the neck a little.
       float jaw = smoothstep(1.553, 1.53, p.y + .16 * max(0., .055 - abs(p.x)) - .02 * smoothstep(.02, .08, p.z)) * smoothstep(1.445, 1.485, p.y) * smoothstep(-.04, .035, p.z);
       float over = exp(-pow((p.y - 1.5385) / .0065, 2.)) * smoothstep(.034, .022, abs(p.x)) * step(.06, p.z);
@@ -148,7 +129,8 @@ void layerColour(inout vec3 c, vec3 skin) {
       if (uBeard.w > 1.5) {
         // Hair by hair.
         float strand = .62 + .6 * wetNoise(vec3(p.x * 520., p.y * 130., p.z * 520.));
-        c = mix(c, uBeard.rgb * strand, beardAt(p) * (1. - lip.x) * .94);
+        vec3 hair = mix(uBeard.rgb, vec3(.6, .585, .56), step(1. - uMore.x, wetNoise(vec3(p.x * 610. + 9., p.y * 90., p.z * 610.)) * .8 + .1));
+        c = mix(c, hair * strand, beardAt(p) * (1. - lip.x) * .94);
       }
       c = mix(c, skin * vec3(.8, .5, .48) * (1.06 + .1 * sin(p.x * 900.) * near), lip.x * .92);
       c *= 1. - mix(.62, .93, uFace.y) * lip.y;
@@ -215,7 +197,7 @@ float grain(vec3 p) {
       h -= old * .0011 * exp(-pow((x - .0225 - (1.558 - p.y) * .42) / .003, 2.)) * smoothstep(1.512, 1.53, p.y) * (1. - smoothstep(1.545, 1.566, p.y)) * step(.05, p.z);
       h -= old * .0009 * band(.052, .07, x) * smoothstep(.5, 1., sin((p.y - 1.6 - (x - .05) * .5 * sign(p.y - 1.603)) * 900.)) * exp(-pow((p.y - 1.603) / .013, 2.));
     }
-    if (uBeard.w > 1.5) h += beardAt(p) * .0012 * wetNoise(vec3(p.x * 420., p.y * 120., p.z * 420.));
+    if (uBeard.w > 1.5) h += beardAt(p) * (.0007 + .002 * uMore.y) * wetNoise(vec3(p.x * 420., p.y * 120., p.z * 420.));
     h += .0011 * lip.x - .0016 * lip.y;
     // Two cords from behind the ear to the notch of the collarbone, and what moves when he swallows.
     if (p.y < 1.48) { float low = smoothstep(1.48, 1.44, p.y), cord = abs(p.x) - mix(.018, .062, clamp((p.y - 1.40) / .085, 0., 1.)); h += .0026 * low * exp(-pow(cord / .009, 2.)) * smoothstep(-.02, .03, p.z) + .0016 * exp(-pow(length(vec2(p.x, p.y - 1.455)) / .011, 2.)) * step(.02, p.z); }

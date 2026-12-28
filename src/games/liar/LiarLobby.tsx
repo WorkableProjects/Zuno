@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarPicker } from "../../components/avatar/AvatarView";
 import { StyledUsername } from "../../components/cosmetics/Cosmetics";
+import { seatClass, Sidekick } from "../../components/cosmetics/Party";
 import { loadAvatar, saveAvatar } from "../../components/avatar/avatarData";
 import { useEscape } from "../../components/navigation/spatialNav";
 import { ConfirmDialog } from "../../components/ui/Dialog";
@@ -259,11 +260,12 @@ export function LiarLobby({
             ) : (
               <ol className="hb-circle">
                 {list.map((p, i) => (
-                  <li key={p.id} className="hb-circle-row">
+                  <li key={p.id} className={`hb-circle-row${seatClass(p.avatar, true)}`}>
                     <span className="team-index">{i + 1}</span>
                     <span className="hb-circle-who">
                       <Avatar name={p.name} avatar={p.avatar} size={28} />
                       <StyledUsername as="strong" name={p.name} styleId={(p.avatar)?.style} />
+                      <Sidekick avatar={p.avatar} />
                       {p.id === me && <span className="meta">(you)</span>}
                     </span>
                     <span className="hb-circle-tools">

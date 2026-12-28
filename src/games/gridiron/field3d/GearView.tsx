@@ -12,6 +12,7 @@ import { GAIT_WINDOW, gaitFilm, motionFilm, WINDOW, type GaitScene, type Scene }
 import { Styles } from "./style";
 import { frameSize, type ThrowHow } from "../sim/log/playlog";
 import type { CoachLook } from "../gmCoachLook";
+import { bearing } from "./bearing";
 import { coachWear } from "./coachBody";
 import { loadModels } from "./film";
 import { kitOf } from "./kit";
@@ -93,7 +94,7 @@ export default function GearView({ man, wear, team, away, look, act, coach }: { 
           scene.add(view.group);
           return;
         }
-        view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}${p.team.uniform || p.team.logo.design ? hashSeed("kit", JSON.stringify([p.team.uniform, p.team.logo, p.team.colors])) : p.team.colors.join("")}`, p.wear, true);
+        view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}${p.team.uniform || p.team.logo.design ? `w${p.team.wear ?? 0}` + hashSeed("kit", JSON.stringify([p.team.uniform, p.team.logo, p.team.colors])) : p.team.colors.join("")}`, p.wear, true);
         scene.add(view.group);
       };
       rebuild.current();
@@ -116,7 +117,7 @@ export default function GearView({ man, wear, team, away, look, act, coach }: { 
         data.set([Math.sin(1.5708) * 6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
         const act = now.current.act;
         ball.visible = !!act;
-        if (!act) view.pose(data, data, 0, 0);
+        if (!act) { const lean = now.current.coach?.posture ?? 2; view.pose(data, data, 0, 0, lean === 2 ? undefined : (parts) => bearing(parts, lean)); }
         else {
           if (!work || work.of.motion !== act.motion || work.of.left !== act.left || work.of.how !== act.how || work.of.gait !== act.gait) {
             const film = act.gait ? (work?.of.gait?.scene === act.gait.scene && work.of.gait.oneHand === act.gait.oneHand ? work.film : gaitFilm(m, act.gait.scene, act.gait.oneHand)) : work && work.of.how === act.how ? work.film : motionFilm(m, act.how);

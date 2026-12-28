@@ -144,3 +144,15 @@ describe("what is said about it", () => {
     expect(describePlay({ kind: "run", yards: 5, carrierIdx: 0 }, { ...off, type: "run", concept: "Read Keep", gap: "C" }, names, def)).toContain("right tackle");
   });
 });
+
+describe("a draw", () => {
+  it("keeps some of them rushing and dropping after the handoff, the slow readers above all", async () => {
+    const { Football } = await import("../src/games/gridiron/sim/play/football"), { buildPlan } = await import("../src/games/gridiron/sim/plan/build"), { OFF_CATALOG, DEF_CATALOG } = await import("../src/games/gridiron/gmPlayCatalog"), { jolt, snap } = await import("./gridironSim");
+    const J = await jolt(), nickel = DEF_CATALOG.find((d) => d.call.pkg === "Nickel")!.call, late = OFF_CATALOG.map((p) => buildPlan(p.call)).filter((p) => { const e = p.exchanges.find((x) => x.kind !== "fake"); return p.kind === "run" && !p.trick && e && e.at > 0.8; });
+    expect(late.length).toBeGreaterThan(2);
+    const fooled = (awr: number) => { let n = 0; for (let s = 1; s <= 5; s++) { const inp = snap(late[s % late.length], nickel, s); for (const p of inp.dfn) p.r.awr = awr; const g = new Football(J, inp); g.play(0.1); n += (g as unknown as { dupe: number[] }).dupe.filter((x) => x > 0).length; g.destroy(); } return n; };
+    const slow = fooled(50), sharp = fooled(98);
+    expect(slow).toBeGreaterThan(4);
+    expect(sharp).toBeLessThan(slow);
+  }, 60_000);
+});

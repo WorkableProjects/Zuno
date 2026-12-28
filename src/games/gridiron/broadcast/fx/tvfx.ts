@@ -330,6 +330,33 @@ const collegeBurst: Burst = (c, m, t, up, k) => {
   c.globalAlpha = 1;
 };
 
-const all = <T,>(cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T): Record<Station, T> => ({ cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
-export const TV_COVER = all<Cover>(hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover), hold("hs", hsCover), hold("college", collegeCover));
-export const TV_BURST = all<Burst>(dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst));
+/** Two steel doors swing in from the sides, their near edges tall, and meet in the middle; then they swing away into the deep. */
+const d3Cover: Cover = (c, inn, out, t, k) => {
+  const u = easeOut(inn), o = easeIn(out), reach = u * (1 - o); if (reach <= 0) return;
+  for (const s of [-1, 1]) {
+    const edge = s < 0 ? 0 : k.w, tall = 1 + (1 - u) * 0.8 - o * 0.7, seam = edge - s * (k.w / 2 + 1) * reach;
+    for (const [i, f] of [0, 0.05, 0.085].entries()) {
+      const a = edge + (seam - edge) * f, b = edge + (seam - edge) * (1 - f), ha = k.h * (0.5 - f), hb = k.h * tall * (0.5 - f), y = k.h / 2;
+      c.beginPath(); c.moveTo(a, y - ha); c.lineTo(b, y - hb); c.lineTo(b, y + hb); c.lineTo(a, y + ha); c.closePath();
+      c.fillStyle = across(c, Math.min(edge, seam), Math.abs(seam - edge), i === 1 ? "#AEB6BF" : s < 0 ? k.p.a : "#07090C", i === 1 ? "#5B636C" : s < 0 ? "#07090C" : k.p.b); c.fill();
+    }
+    lit(c, () => { const x = edge + (seam - edge) * ((t * 0.7) % 1); c.fillStyle = across(c, x - 90, 180, "transparent", "rgba(255,255,255,.22)"); c.fillRect(x - 90, 0, 180, k.h); });
+  }
+};
+/** A score has its wall of letters, and nothing is drawn behind that. Everything else gets the lines of the shield, coming out of the deep. */
+const d3Burst: Burst = (c, m, t, up, k) => {
+  if (!/sack|field-goal|big-play|final/.test(m.kind)) return;
+  const end = m.kind === "final", kind = ["sack", "field-goal", "missed-field-goal", "big-play", "final"].indexOf(m.kind), a = end ? up : clamp((2.2 - t) / 0.5);
+  if (a <= 0) return;
+  if (end) shade(c, k, 0.6 * up);
+  lit(c, () => { for (let i = 0; i < 5 + kind; i++) {
+    const u = (i / (5 + kind) + t * (0.3 + 0.06 * (m.take % 3))) % 1, r = u * u * k.h * 1.5; if (r < 2) continue;
+    c.globalAlpha = a * Math.min(1, u * 3) * (1 - u) * 1.6 > 1 ? 1 : Math.max(0, a * Math.min(1, u * 3) * (1 - u) * 1.6); c.strokeStyle = m.kind === "missed-field-goal" ? "#FF5C6C" : i % 3 ? k.p.trim : "#fff"; c.lineWidth = 1.5 + 5 * u;
+    c.save(); c.translate(k.w / 2 + m.dir * u * k.w * 0.03, k.h * 0.46); c.beginPath(); for (const [x, y] of [[-0.94, -0.88], [0, -1], [0.94, -0.88], [0.79, 0.72], [0, 1], [-0.79, 0.72]]) c.lineTo(x * r, y * r); c.closePath(); c.stroke(); c.restore();
+  } });
+  c.globalAlpha = 1;
+};
+
+const all = <T,>(d3: T, cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T): Record<Station, T> => ({ d3, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
+export const TV_COVER = all<Cover>(hold("d3", d3Cover), hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover), hold("hs", hsCover), hold("college", collegeCover));
+export const TV_BURST = all<Burst>(dressed("d3", d3Burst), dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst));

@@ -1,4 +1,5 @@
 /** Making the man, the town and the school. Five minutes, or one press. */
+import { HexColor } from "../../shell/HexColor";
 import { Dices } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { logoFromFile, type LogoImage } from "../../gmLogoImage";
@@ -12,13 +13,13 @@ import { rollSchool, type School } from "../schools";
 import { Leaf, Press } from "./bits";
 
 const FIRST = ["Jalen", "Marcus", "Caleb", "Dante", "Eli", "Mason", "Andre", "Luca", "Kofi", "Wyatt", "Mateo", "Isaiah"], LAST = ["Rivers", "Okafor", "Bennett", "Castillo", "Whitaker", "Hale", "Moreno", "Sutton", "Achebe", "Lindgren", "Fields", "Tran"];
-export type FaceBits = Pick<NonNullable<Player["look"]>, "jaw" | "cheek" | "nose" | "brow" | "lips" | "ears" | "tint" | "scar" | "ink">;
+export type FaceBits = Pick<NonNullable<Player["look"]>, "jaw" | "cheek" | "nose" | "brow" | "lips" | "ears" | "tint" | "dye" | "scar" | "ink">;
 const PARTS: Array<[keyof FaceBits, string, string, string]> = [["jaw", "Jaw", "narrow", "square"], ["cheek", "Cheeks", "thin", "full"], ["nose", "Nose", "small", "wide"], ["brow", "Brow", "light", "heavy"], ["lips", "Lips", "thin", "full"], ["ears", "Ears", "small", "large"]];
 /** His face and his ink, piece by piece. The same editor when he is made and for the rest of his life. */
 export function FaceFields({ look, put }: { look: FaceBits; put: (x: Partial<FaceBits>) => void }) {
   return <>
     {PARTS.map(([k, label, lo, hi]) => <label key={k}>{label}<input type="range" min={0} max={4} step={0.5} value={(look[k] as number | undefined) ?? 2} onChange={(e) => put({ [k]: Number(e.target.value) })} aria-valuetext={`between ${lo} and ${hi}`} /></label>)}
-    <fieldset><legend>Hair color</legend>{TINTS.map((c, i) => <button key={c} type="button" className="rd-swatch" style={{ background: c }} aria-label={`Hair color ${i + 1}`} aria-pressed={look.tint === i} onClick={() => put({ tint: i })} />)}</fieldset>
+    <fieldset><legend>Hair color</legend>{TINTS.map((c, i) => <button key={c} type="button" className="rd-swatch" style={{ background: c }} aria-label={`Hair color ${i + 1}`} aria-pressed={!look.dye && look.tint === i} onClick={() => put({ tint: i, dye: undefined })} />)}<HexColor label="Hair: any color" value={look.dye ?? TINTS[look.tint ?? 0]} on={!!look.dye} onSet={(dye) => put({ dye })} /></fieldset>
     <label>Ink on his arms<select value={look.ink ?? "none"} onChange={(e) => put({ ink: e.target.value as FaceBits["ink"] })}><option value="none">None</option><option value="left">Left sleeve</option><option value="right">Right sleeve</option><option value="both">Both</option></select></label>
     <label className="rd-tick"><input type="checkbox" checked={!!look.scar} onChange={(e) => put({ scar: e.target.checked })} />A scar through the brow</label>
   </>;
@@ -77,8 +78,8 @@ export function Create({ onMade, onBack, league }: { onMade: (l: Life) => void; 
       <div className="rd-fields is-row">
         <label>Town<input value={school.name} maxLength={18} onChange={(e) => at({ name: e.target.value, abbr: e.target.value.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "HS" })} /></label>
         <label>Mascot<input value={school.mascot} maxLength={16} onChange={(e) => at({ mascot: e.target.value })} /></label>
-        <label>First color<input type="color" value={school.colors[0]} onChange={(e) => at({ colors: [e.target.value, school.colors[1]] })} /></label>
-        <label>Second color<input type="color" value={school.colors[1]} onChange={(e) => at({ colors: [school.colors[0], e.target.value] })} /></label>
+        <label>First color<HexColor label="First color" value={school.colors[0]} onSet={(x) => at({ colors: [x, school.colors[1]] })} /></label>
+        <label>Second color<HexColor label="Second color" value={school.colors[1]} onSet={(x) => at({ colors: [school.colors[0], x] })} /></label>
         <label>How rich it is, {school.stars} of 5<input type="range" min={1} max={5} value={school.stars} onChange={(e) => at({ stars: Number(e.target.value) })} /></label>
       </div>
       <LogoPick school={school} onPick={(image) => at({ image })} />

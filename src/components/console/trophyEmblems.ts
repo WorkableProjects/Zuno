@@ -1,4 +1,7 @@
 import {
+  Sticker,  FileSearch, MousePointer2, CirclePlus, ScanEye, Blend, Sunset, Bed, CalendarClock,
+  BellOff, Briefcase, CalendarDays, CalendarHeart, Contact, DoorClosed, HandHelping, Keyboard, MailQuestionMark, Martini, MessageCircleHeart, MessageCircleMore, MessageSquarePlus, PencilOff, Pin, Presentation, Send, Table2, UserRoundPlus, UserRoundX, VolumeX, 
+  Nut, Croissant, Donut, Hamburger, Popcorn, IceCreamCone, Candy, Grape, Banana, Carrot, Egg, Soup, Wine, Beer, Drum, Piano, Headphones, Joystick, Trophy, Bike, TrainFront, Helicopter, Tractor, Satellite, Atom, Dna, FlaskConical, Pyramid, Church, Hotel, Umbrella, Leaf, Squirrel, Panda, Rat, Worm, Bone, Watch, Wand, BowArrow, Radiation, Biohazard, Lollipop, Salad, Sandwich, Lasso, Drumstick, Fan, Plug, Bolt, Camera, Clapperboard, Popsicle, Hop, Mailbox, Citrus, Vegan,
   Sparkles,
   Axe, Bird, Cake, Car, Cat, Cherry, CloudLightning, Coffee, Crosshair, Dog, Drama, Eye, Guitar, Heart, Key, Origami, Pickaxe, Pizza, Plane, Rabbit, Rainbow, Rocket, Shield, Skull, Snowflake, Star, Sword, Telescope, Tent, TreePalm, Turtle, Volleyball,
   Anchor, Apple, Archive, Asterisk, Award, Baby, BadgeDollarSign, Ban, Banknote, BedDouble, BellRing, BicepsFlexed, Blocks, Bomb, BookOpen, BookOpenText, Bot, Boxes, Brain, Brush, Bug, Building2, Calculator,
@@ -9,6 +12,8 @@ import {
   ShoppingBag, Shovel, Shrink, Smartphone, Spade, Speech, Sprout, Store, Sun, Swords, Syringe, Tags, Target, TreePine, TrendingDown, TrendingUp, Undo2, UserCheck, Users, Utensils, Vault, VenetianMask, Vote, Wallet,
   WandSparkles, WashingMachine, Waves, Waypoints, Weight, Wrench, AlarmClockCheck, Antenna, Anvil, Aperture, Armchair, ArrowUpFromLine, Backpack, BadgeCheck, BadgePercent, Bandage, Binoculars, BookCheck, BookMarked, Bookmark, BrickWall, Bus, Cable, Cctv, CircleDollarSign, CircleX, ClipboardList, ClipboardPen, CloudSnow, Columns3, CreditCard, Disc3, Dumbbell, Ear, Equal, EqualApproximately, FastForward, FileLock, FileWarning, Flag, FlagTriangleRight, Flashlight, Flower2, Frame, GalleryHorizontal, GalleryVerticalEnd, Glasses, HandFist, HandMetal, Hexagon, Highlighter, Hourglass, Landmark, Layers, Library, LifeBuoy, Link, ListOrdered, ListTodo, MessageCircleQuestionMark, Microscope, Milestone, MoonStar, PaintRoller, PenTool, PiggyBank, Puzzle, Radar, Receipt, RotateCcw, Route, Rows3, Ruler, Scale, ScanFace, ScanSearch, School, Scroll, Search, ShieldBan, ShieldCheck, Shirt, ShoppingBasket, Signpost, Siren, Snail, Sofa, Sparkle, Split, SplitSquareHorizontal, Stamp, Stethoscope, Sunrise, Tally1, Tally5, Theater, Thermometer, ThumbsUp, Ticket, Timer, TimerReset, Tornado, Tv, UsersRound, Volume2, Warehouse, Wind, Zap, type LucideIcon,
 } from "lucide-react";
+
+import { helmetOf } from "./clubEmblem";
 
 /** The picture on each trophy's cup, by trophy id. No two share one (tests/console.test.ts), so a new trophy needs a line here. */
 export const EMBLEMS: Record<string, LucideIcon> = {
@@ -142,10 +147,43 @@ export const EMBLEMS: Record<string, LucideIcon> = {
   "feud-every-board": Tv,
   "feud-twice-clean": BookMarked,
   "feud-clear": LayoutGrid, "feud-sweep": ClipboardCheck, "feud-sweep-10": MessagesSquare, "feud-platinum": Mic,
+  "soc-dm": Send,
+  "soc-wave": Sticker,
+  "soc-group": Blend,
+  "soc-group-5": Table2,
+  "soc-accept": UserRoundPlus,
+  "soc-decline": UserRoundX,
+  "soc-status": BellOff,
+  "soc-mute": VolumeX,
+  "soc-react": MousePointer2,
+  "soc-pin": Pin,
+  "soc-night": Bed,
+  "soc-dawn": Sunset,
+  "soc-fast-fix": PencilOff,
+  "soc-lurker": ScanEye,
+  "soc-five-row": MessageSquarePlus,
+  "soc-ghost": MailQuestionMark,
+  "soc-friends-25": Contact,
+  "soc-groups-5": MessageCircleMore,
+  "soc-ready-3": HandHelping,
+  "soc-streak-7": CalendarHeart,
+  "soc-500": Keyboard,
+  "soc-search-30": FileSearch,
+  "soc-day-one": Briefcase,
+  "soc-first-session": CirclePlus,
+  "soc-hey": CalendarClock,
+  "soc-alone": Presentation,
+  "soc-5000": MessageCircleHeart,
+  "soc-streak-30": CalendarDays,
+  "soc-doors": DoorClosed,
+  "soc-platinum": Martini,
+  // A helmet with the club on it.
+  "nfl-buf": helmetOf("BUF"), "nfl-mia": helmetOf("MIA"), "nfl-ne": helmetOf("NE"), "nfl-nyj": helmetOf("NYJ"), "nfl-bal": helmetOf("BAL"), "nfl-cin": helmetOf("CIN"), "nfl-cle": helmetOf("CLE"), "nfl-pit": helmetOf("PIT"), "nfl-hou": helmetOf("HOU"), "nfl-ind": helmetOf("IND"), "nfl-jax": helmetOf("JAX"), "nfl-ten": helmetOf("TEN"), "nfl-den": helmetOf("DEN"), "nfl-kc": helmetOf("KC"), "nfl-lv": helmetOf("LV"), "nfl-lac": helmetOf("LAC"), "nfl-dal": helmetOf("DAL"), "nfl-nyg": helmetOf("NYG"), "nfl-phi": helmetOf("PHI"), "nfl-was": helmetOf("WAS"), "nfl-chi": helmetOf("CHI"), "nfl-det": helmetOf("DET"), "nfl-gb": helmetOf("GB"), "nfl-min": helmetOf("MIN"), "nfl-atl": helmetOf("ATL"), "nfl-car": helmetOf("CAR"), "nfl-no": helmetOf("NO"), "nfl-tb": helmetOf("TB"), "nfl-ari": helmetOf("ARI"), "nfl-lar": helmetOf("LAR"), "nfl-sf": helmetOf("SF"), "nfl-sea": helmetOf("SEA"),
 };
 
 /** The pictures the admin can choose from for a trophy of their own. None is on another trophy. */
 export const CUSTOM_EMBLEMS: Record<string, LucideIcon> = {
   star: Star, heart: Heart, rocket: Rocket, skull: Skull, cat: Cat, dog: Dog, rabbit: Rabbit, bird: Bird, turtle: Turtle, pickaxe: Pickaxe, axe: Axe, sword: Sword, shield: Shield, key: Key, crosshair: Crosshair, guitar: Guitar,
   pizza: Pizza, cake: Cake, coffee: Coffee, cherry: Cherry, snowflake: Snowflake, storm: CloudLightning, volleyball: Volleyball, car: Car, plane: Plane, palm: TreePalm, telescope: Telescope, eye: Eye, theater: Drama, origami: Origami, rainbow: Rainbow, tent: Tent,
+  nut: Nut, croissant: Croissant, donut: Donut, hamburger: Hamburger, popcorn: Popcorn, "ice-cream-cone": IceCreamCone, candy: Candy, grape: Grape, banana: Banana, carrot: Carrot, egg: Egg, soup: Soup, wine: Wine, beer: Beer, drum: Drum, piano: Piano, headphones: Headphones, joystick: Joystick, trophy: Trophy, bike: Bike, "train-front": TrainFront, helicopter: Helicopter, tractor: Tractor, satellite: Satellite, atom: Atom, dna: Dna, "flask-conical": FlaskConical, pyramid: Pyramid, church: Church, hotel: Hotel, umbrella: Umbrella, leaf: Leaf, squirrel: Squirrel, panda: Panda, rat: Rat, worm: Worm, bone: Bone, watch: Watch, wand: Wand, "bow-arrow": BowArrow, radiation: Radiation, biohazard: Biohazard, lollipop: Lollipop, salad: Salad, sandwich: Sandwich, lasso: Lasso, drumstick: Drumstick, fan: Fan, plug: Plug, bolt: Bolt, camera: Camera, clapperboard: Clapperboard, popsicle: Popsicle, hop: Hop, mailbox: Mailbox, citrus: Citrus, vegan: Vegan,
 };

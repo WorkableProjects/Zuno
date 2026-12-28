@@ -29,6 +29,8 @@ it("a field goal from his own half is good with a leg past the scale, and short 
 }, 60_000);
 it("has a line for everything that is shouted, never the same one twice running", () => {
   for (const g of ["set", "call", "hut", "line", "defense", "ball", "coach-mad", "coach-ref", "coach-glad", "coach-tell", "joy", "blame", "lift"] as const) { const [a, b] = [lineFor(g, 0, () => 0), lineFor(g, 0, () => 0)]; expect(a.len).toBeGreaterThan(0.1); if (LINES.filter((l) => l.group === g && l.voice === 0).length > 1) expect(b.say).not.toBe(a.say); }
-  LINES.slice(1).forEach((l, i) => expect(l.at).toBeGreaterThanOrEqual(LINES[i].at + LINES[i].len));
+  // Two recordings, one after the other: the shouts, and the words and calls of a cadence.
+  const calls = LINES.filter((l) => ["word", "route", "check"].includes(l.group)), shouts = LINES.filter((l) => !calls.includes(l));
+  for (const list of [shouts, calls]) list.slice(1).forEach((l, i) => expect(l.at).toBeGreaterThanOrEqual(list[i].at + list[i].len));
   for (const r of RAGES) for (const [g, , how] of RAGE_SHOUTS[r]) expect(LINES.some((l) => l.group === g && l.say.startsWith(how?.say ?? ""))).toBe(true);
 });

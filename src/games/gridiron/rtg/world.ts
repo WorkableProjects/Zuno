@@ -14,7 +14,7 @@ export const COLLEGE_RULES: Partial<GameRules> = { quarterMinutes: 15, overtimeR
 
 export interface Place { seed: TeamSeed; /** How good its starters are, about 44 to 78. */ level: number; /** What it can afford to build, 1 to 5. */ stars: number; /** A picture for its logo. */ image?: LogoImage }
 /** A high school has a few rows on each side and one scoreboard. A college has what its money bought. */
-function ground(stars: number, school: boolean, seed: number): Partial<StadiumDesign> {
+export function ground(stars: number, school: boolean, seed: number): Partial<StadiumDesign> {
   const r = rngFor(seed, "ground"), of = <T,>(...l: T[]): T => l[Math.floor(r() * l.length)];
   if (school) return { shape: "sidelines", lower: 6 + Math.round(stars * 1.6), club: 0, upper: 0, dip: 0, roof: "open", facade: of("brick", "panels"), steel: "s", seats: "grey", seatA: "s", seatB: "a", wall: "a", lights: "towers", screens: "one", screenSize: 60, landmark: of("watertower", "none", "none", "pines"), mow: "bands", grass: of("dry", "natural"), zones: "bare", mid: stars > 3 ? "small" : "none" };
   const big = stars >= 4;

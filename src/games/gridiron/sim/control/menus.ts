@@ -5,8 +5,8 @@ import { routePts } from "../plan/build";
 
 /** `way` keys are flicked or pushed on either stick, or pressed on the pad. */
 export type Pick = Btn | "up" | "down" | "left" | "right" | "rup" | "rdown" | "rleft" | "rright";
-export interface Option { key: Pick; text: string }
-export interface Menu { id: MenuId; title: string; options: Option[]; /** Plays to choose from: which page, how many there are, and whether they are shown the other way round. */ page?: number; pages?: number; flipped?: boolean }
+export interface Option { key: Pick; text: string; /** A hot route: which one. */ route?: string }
+export interface Menu { id: MenuId; title: string; options: Option[]; /** Plays to choose from: which page, how many there are, and whether they are shown the other way round. */ page?: number; pages?: number; flipped?: boolean; /** Hot routes come on two sheets: which one is up. */ leaf?: 0 | 1 }
 /** One page of plays that can be checked to: a formation, or a kind of defense. */
 export interface Page<T> { name: string; plays: Array<{ name: string; plan: T }> }
 /** The four plays of a page are on the face buttons; everything else in this menu is on the rest of the pad. */
@@ -22,13 +22,37 @@ export function playMenu<T>(id: MenuId, title: string, from: Array<Page<T>>, pag
     ],
   };
 }
-export type MenuId = "protect" | "adjust" | "who" | "route" | "audible" | "subs" | "coach" | "global" | "defadjust" | "keys" | "cover" | "defaudible" | "defroute" | "defcoach";
+export type MenuId = "protect" | "adjust" | "who" | "route" | "stem" | "audible" | "subs" | "coach" | "global" | "defadjust" | "keys" | "cover" | "defaudible" | "defroute" | "defcoach";
 
-export const HOT: Array<Option & { route: string }> = [
-  { key: "up", text: "Streak", route: "go" }, { key: "down", text: "Curl", route: "hitch" }, { key: "left", text: "Break left", route: "outL" }, { key: "right", text: "Break right", route: "outR" },
-  { key: "rup", text: "Fade", route: "fade" }, { key: "rdown", text: "Comeback", route: "comeback" }, { key: "rleft", text: "Slant left", route: "slantL" }, { key: "rright", text: "Slant right", route: "slantR" },
-  { key: "l2", text: "Stay in and block", route: "block" }, { key: "r2", text: "Chip, then release", route: "chip" },
-];
+/** Every man has the hot routes of his place: a back, a tight end on the line, a man in the slot, a man out wide. */
+export type HotKind = "back" | "end" | "slot" | "wide";
+export function hotKind(plan: PlayPlan, i: number): HotKind {
+  const { at, role } = plan.players[i];
+  if (at.y < -2.5) return "back";
+  if (role === "TE" && Math.abs(at.x) < 7) return "end";
+  return plan.players.some((p, k) => k > 5 && k !== i && p.at.y > -2.5 && Math.sign(p.at.x) === Math.sign(at.x) && Math.abs(p.at.x) > Math.abs(at.x) + 1) ? "slot" : "wide";
+}
+/** Two sheets of eight for each: up, down, toward the ball, away from it on the left stick, and the same on the right. L2 blocks, R2 chips. */
+const SHEETS: Record<HotKind, [Array<[string, string]>, Array<[string, string]>]> = {
+  wide: [[["fade", "Fade"], ["hitch", "Curl"], ["in", "In"], ["out", "Out"], ["post", "Post"], ["comeback", "Comeback"], ["slant", "Slant"], ["corner", "Corner"]], [["sluggo", "Sluggo"], ["postsit", "Post sit"], ["over", "Deep over"], ["smoke", "Smoke screen"], ["smart", "Smart route"], ["return", "Return"], ["drag", "Drag"], ["stem", "Custom stem"]]],
+  slot: [[["go", "Streak"], ["hitch", "Curl"], ["in", "In"], ["speedout", "Speed out"], ["post", "Post"], ["return", "Return"], ["slant", "Slant"], ["corner", "Corner"]], [["slotfade", "Slot fade"], ["short", "Short cross"], ["cross", "Deep cross"], ["flat", "Flat"], ["smart", "Smart route"], ["zig", "Zig"], ["drag", "Drag"], ["stem", "Custom stem"]]],
+  end: [[["go", "Streak"], ["hitch", "Curl"], ["in", "In"], ["out", "Out"], ["post", "Post"], ["nod", "Stick nod"], ["slant", "Slant"], ["corner", "Corner"]], [["wheel", "Wheel"], ["zig", "Zig"], ["cross", "Deep cross"], ["return", "Return"], ["smart", "Smart route"], ["release", "Block and release"], ["drag", "Drag"], ["stem", "Custom stem"]]],
+  back: [[["go", "Streak"], ["hitch", "Curl"], ["swingIn", "Swing"], ["flat", "Flat"], ["option", "Triple option"], ["release", "Block and release"], ["texas", "Texas"], ["wheel", "Wheel"]], [["post", "Post"], ["corner", "Corner"], ["in", "In"], ["out", "Out"], ["smart", "Smart route"], ["swingOut", "Swing wide"], ["over", "Across"], ["stem", "Custom stem"]]],
+};
+export function hotMenu(kind: HotKind, x: number, leaf: 0 | 1, title: string): Menu {
+  // Toward the ball is to the right for a man on the left. A back in the middle counts as one on the right.
+  const inward = x < 0 ? "right" : "left", outward = x < 0 ? "left" : "right", keys = ["up", "down", inward, outward, "rup", "rdown", `r${inward}`, `r${outward}`] as Pick[];
+  return { id: "route", title, leaf, options: [...SHEETS[kind][leaf].map(([route, text], n) => ({ key: keys[n], text, route })), { key: "l2", text: "Pass block", route: "block" }, { key: "r2", text: "Chip and release", route: "chip" }, { key: "r1", text: leaf ? "First sheet" : "More routes" }] };
+}
+export const STEM: Menu = { id: "stem", title: "Custom stem", options: [{ key: "up", text: "A yard deeper" }, { key: "down", text: "A yard shorter" }, { key: "cross", text: "That's it" }] };
+/** The same route with its break so many yards deeper or shallower. The break is the last turn he makes; what comes after moves with it. */
+export function restem(job: OffJob, by: number): OffJob {
+  if (job.do !== "route" || job.pts.length < 2) return job;
+  const at = Math.max(0, job.pts.length - 2), was = job.pts[at].y, dy = Math.max(1.5, Math.min(34, was + by)) - was;
+  return { ...job, pts: job.pts.map((p, n) => (n >= at || p.y > was - 2 ? { x: p.x, y: Math.max(1, p.y + dy) } : p)) };
+}
+/** Yards from the line to where he breaks. */
+export const breakOf = (job: OffJob): number => (job.do === "route" && job.pts.length > 1 ? job.pts[job.pts.length - 2].y : 0);
 const menu = (id: MenuId, title: string, ...o: Array<[Pick, string]>): Menu => ({ id, title, options: o.map(([key, text]) => ({ key, text })) });
 export const PROTECT = menu("protect", "Pass protection", ["left", "Slide left"], ["right", "Slide right"], ["up", "Max protect"], ["down", "Everybody out"]);
 export const ADJUST = menu("adjust", "Custom adjustments", ["cross", "All slants"], ["circle", "All curls"], ["square", "All streaks"], ["triangle", "Two deep, rest block"]);
@@ -52,6 +76,31 @@ export function hotRoute(at: Pt, route: string): OffJob {
     case "comeback": return { do: "route", pts: go([0, 13.5], [s * 3, 11.5]), sit: true };
     case "hitch": return { do: "route", pts: go([0, 6], [0, 5]), sit: true };
     case "block": return { do: "block", style: "pass" };
+    // By his place on the field: "in" is toward the ball.
+    case "in": return { do: "route", pts: go([0, 10], [-s * 10, 10.6], [-s * 20, 10.8]) };
+    case "out": return { do: "route", pts: go([0, 10], [s * 9, 10.4]) };
+    case "speedout": return { do: "route", pts: go([0, 4.5], [s * 2.4, 6.2], [s * 9, 6.4]) };
+    case "slant": return hotRoute(at, s > 0 ? "slantL" : "slantR");
+    case "post": return { do: "route", pts: go([0, 11.5], [-s * 5, 21], [-s * 10, 36]) };
+    case "corner": return { do: "route", pts: go([0, 11.5], [s * 7, 19], [s * 13, 26]) };
+    case "drag": return { do: "route", pts: go([-s * 1.5, 2.2], [-s * 9, 3.6], [-s * 24, 4.4]) };
+    case "short": return { do: "route", pts: go([0, 3], [-s * 8, 6], [-s * 22, 6.6]) };
+    case "cross": return { do: "route", pts: go([0, 5], [-s * 9, 12.5], [-s * 25, 16]) };
+    case "over": return { do: "route", pts: go([0, 9], [-s * 9, 16], [-s * 27, 19.5]) };
+    case "zig": return { do: "route", pts: go([-s * 0.5, 4], [-s * 3.2, 5.6], [s * 1, 5.4], [s * 8, 5.8]) };
+    case "return": return { do: "route", pts: go([-s * 4, 3.6], [-s * 6.5, 4.6], [-s * 1, 4.8], [s * 5, 5]) };
+    case "nod": return { do: "route", pts: go([0, 5.5], [s * 1.8, 6.2], [s * 0.6, 9], [-s * 1.5, 30]) };
+    case "sluggo": return { do: "route", pts: go([0, 3], [-s * 3.4, 6.4], [-s * 2.4, 10], [s * 0.5, 36]) };
+    case "postsit": return { do: "route", pts: go([0, 10.5], [-s * 3.5, 15.5], [-s * 3.2, 14.4]), sit: true };
+    case "slotfade": return { do: "route", pts: go([s * 1.5, 5], [s * 6, 15], [s * 8.5, 36]) };
+    case "smoke": return { do: "route", pts: go([-s * 0.4, 0.4], [-s * 1.2, -0.6]), sit: true, role: "screen" };
+    case "flat": return { do: "route", pts: go([s * 2, 1], [s * 8, 2.6], [s * 13, 3]) };
+    case "swingIn": return { do: "route", role: "checkdown", pts: go([-s * 4, -0.6], [-s * 9, 0.4], [-s * 13, 3]) };
+    case "swingOut": return { do: "route", role: "checkdown", pts: go([s * 4, -0.6], [s * 9, 0.4], [s * 13, 3]) };
+    case "texas": return { do: "route", pts: go([s * 4.5, 2.4], [s * 5.4, 4], [-s * 2, 8], [-s * 8, 12]) };
+    case "wheel": return { do: "route", pts: go([s * 4, 0.6], [s * 9.5, 2.4], [s * 12, 7], [s * 12.6, 32]) };
+    case "option": return { do: "route", pts: go([0, 3], [s * 0.5, 6.2]), sit: true, vs: { man: go([0, 3], [s * 0.5, 6], [s * 8, 6.8]), zone: go([0, 3], [s * 0.5, 6.2]) } };
+    case "release": return { do: "route", delay: 1.35, role: "checkdown", pts: go([s * 1.5, 1.5], [s * 4, 4]), sit: true };
     case "chip": return { do: "route", chip: true, delay: 0, role: "checkdown", pts: go([s * 2, 1], [s * 5, 3]) };
     default: return { do: "route", pts: routePts("go", at, s) };
   }

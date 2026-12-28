@@ -5,6 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, CircleAlert, Copy, Crown, Play, U
 import { useRegisterRoom } from "../../lib/room";
 import { Avatar, AvatarPicker } from "../../components/avatar/AvatarView";
 import { StyledUsername } from "../../components/cosmetics/Cosmetics";
+import { ReadyMark, seatClass, Sidekick } from "../../components/cosmetics/Party";
 import { loadAvatar, saveAvatar } from "../../components/avatar/avatarData";
 import { useEscape } from "../../components/navigation/spatialNav";
 import { ConfirmDialog } from "../../components/ui/Dialog";
@@ -229,11 +230,12 @@ export function PartyLobby({ def, code: initialCode, onCode, onBack, onStart, in
             ) : (
               <ol className="hb-circle">
                 {list.map((p, i) => (
-                  <li key={p.id} className="hb-circle-row">
+                  <li key={p.id} className={`hb-circle-row${seatClass(p.avatar, true)}`}>
                     <span className="team-index">{i + 1}</span>
                     <span className="hb-circle-who">
                       <Avatar name={p.name} avatar={p.avatar} size={28} />
                       <StyledUsername as="strong" name={p.name} styleId={(p.avatar)?.style} />
+                      <Sidekick avatar={p.avatar} mood={p.ready || p.id === me ? "ready" : "idle"} />
                       {p.id === me && (
                         <span className="meta">
                           {" "}
@@ -242,7 +244,7 @@ export function PartyLobby({ def, code: initialCode, onCode, onBack, onStart, in
                       )}
                     </span>
                     <span className="hb-circle-tools">
-                      <span className={`hb-circle-status${p.ready || p.id === me ? " is-done" : ""}`}>{p.id === me ? "Host" : p.ready ? "Ready" : "Not ready"}</span>
+                      <span className={`hb-circle-status${p.ready || p.id === me ? " is-done" : ""}`}>{p.id === me ? "Host" : <ReadyMark avatar={p.avatar} ready={!!p.ready} />}</span>
                       <button type="button" className="icon-btn icon-btn-sm" aria-label={`Move ${p.name} up`} disabled={i === 0} onClick={() => reorder(p.id, -1)}>
                         <ArrowUp size={16} strokeWidth={1.5} />
                       </button>

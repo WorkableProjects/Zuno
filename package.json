@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "logo:export": "node scripts/export-logo.mjs",
-    "test:rules": "npx firebase-tools emulators:exec --only database --project demo-zuno \"vitest run tests/rules.test.ts\""
+    "test:rules": "npx firebase-tools emulators:exec --only database --project demo-zuno \"vitest run --no-file-parallelism tests/rules.test.ts tests/rules-social.test.ts\""
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.0",

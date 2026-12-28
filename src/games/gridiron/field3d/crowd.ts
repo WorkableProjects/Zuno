@@ -1,10 +1,12 @@
 /** The crowd: strips of seats drawn many times, each seat with its own person. Tens of thousands of fans in one draw call. */
+import { stadiumOf, wornBy } from "../gmStadium";
 import type { Rite } from "../nfl/rituals";
 import * as THREE from "three";
 import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
 import { rng, type Quality, type StadiumTeam } from "./look";
 import { canvas } from "./paint";
 
+import { Fans3D, type Seat3 } from "./fans3d";
 const KINDS = 16;
 const CELL_W = 64;
 const CELL_H = 192;
@@ -12,6 +14,8 @@ const CELL_H = 192;
 const FROM = 0.3;
 const TALL = 1.75;
 export const SEAT = 0.56;
+/** So many rows from the rail are people with arms and legs. */
+const REAL_ROWS = 9;
 
 /** Sixteen people sitting (top row) and the same sixteen on their feet (bottom row). Red is clothes, green skin, blue hair or hat. */
 function people(): THREE.DataTexture {
@@ -119,8 +123,10 @@ varying float vH;
 varying float vSun;
 uniform vec3 uSunDir;
 uniform vec4 uStand; // where the shading stand is and how high: side, then end
+uniform float uReal; // the rows by the field are bodies, not pictures
 #include <fog_pars_vertex>
 void main() {
+  if (iPlace.w > 1.5 && uReal > .5) { gl_Position = vec4(2., 2., 2., 1.); return; }
   vec3 along = vec3(iRun.x, 0., iRun.y);
   vec3 back = vec3(iRun.y, 0., -iRun.x);
   vec3 at = iPlace.xyz + along * (position.x * iRun.z) + vec3(0., ${FROM.toFixed(2)} + position.y * ${TALL.toFixed(2)}, 0.);
@@ -208,6 +214,7 @@ export class Crowd {
   private mat: THREE.ShaderMaterial;
   private geo = new THREE.InstancedBufferGeometry();
   private all: number;
+  private readonly close: Fans3D;
 
   constructor(plan: BowlPlan, posts: Post[], home: StadiumTeam, away: StadiumTeam, seed: number) {
     const put: number[][] = [];
@@ -215,6 +222,7 @@ export class Crowd {
     const more: number[][] = [];
     const r = rng(seed * 17 + 9);
     let seats = 0;
+    const bodies: Seat3[] = [];
     const n = posts.length;
     const strips: Array<{ k: number; go: () => void }> = [];
     for (let i = 0; i < n; i++) {
@@ -239,8 +247,11 @@ export class Crowd {
           // Every deck is brightest at the rail and falls away toward its back wall; sections differ a little.
           const shade = (1 - under) * (1.12 - 0.34 * ((row - first) / Math.max(1, rows - first))) * (0.93 + 0.14 * (((i * 7919) % 13) / 13)) * (1 - level * 0.07) * (0.94 + 0.12 * r());
           const visitors = name === "upper" ? false : p.nx > 0.35 && p.nz > 0.35 && p.nx < 0.95;
+          const near = name === "lower" && row - first < REAL_ROWS;
+          // Two seats at every third stair are the stair.
+          if (near) { const [, stand] = rowAt(a, row); for (let j = i % 3 === 0 ? 2 : 0; j < count; j++) { const u = (j + 0.5) / count; bodies.push({ x: x[0] + (y[0] - x[0]) * u, y: Math.min(h, stand), z: x[2] + (y[2] - x[2]) * u, face: Math.atan2(-(p.nx + (q.nx - p.nx) * u), -(p.nz + (q.nz - p.nz) * u)), shade, away: visitors }); } }
           strips.push({ k: r(), go: () => {
-            put.push([(x[0] + y[0]) / 2, h, (x[2] + y[2]) / 2, 1]);
+            put.push([(x[0] + y[0]) / 2, h, (x[2] + y[2]) / 2, near ? 2 : 1]);
             run.push([(y[0] - x[0]) / long, (y[2] - x[2]) / long, long, count]);
             more.push([Math.floor(r() * 9973), shade, i % 3 === 0 ? 1 : 0, visitors ? 1 : 0]);
           } });
@@ -258,18 +269,20 @@ export class Crowd {
     this.geo.setAttribute("iRun", new THREE.InstancedBufferAttribute(Float32Array.from(run.flat()), 4));
     this.geo.setAttribute("iMore", new THREE.InstancedBufferAttribute(Float32Array.from(more.flat()), 4));
     this.geo.instanceCount = this.all;
-    const c = (hex: string) => ({ value: new THREE.Color(hex) });
+    const c = (hex: string) => ({ value: new THREE.Color(hex) }), asked = wornBy(stadiumOf(home), home.colors);
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: true, alphaToCoverage: true,
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-        uPeople: { value: people() }, uA: c(home.colors[0]), uB: c(home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
-        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+        uPeople: { value: people() }, uA: c(asked ?? home.colors[0]), uB: c(asked ?? home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
+        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.name = "crowd";
+    this.close = new Fans3D(bodies, this.mat.uniforms, r);
+    this.mesh.add(this.close.mesh);
   }
   light(c: THREE.Color, flashes: number) {
     (this.mat.uniforms.uLight.value as THREE.Color).copy(c);
@@ -284,6 +297,8 @@ export class Crowd {
   }
   quality(q: Quality) {
     this.geo.instanceCount = Math.ceil(this.all * { low: 0.8, medium: 1, high: 1 }[q]);
+    this.close.share({ low: 0, medium: 0.8, high: 1 }[q]);
+    this.mat.uniforms.uReal.value = q === "low" ? 0 : 1;
   }
   /** The home stands do something together for `secs`, `share` of them, `pace` times a second. */
   rite(kind: Rite, secs: number, share: number, pace: number, cloth?: string) {
@@ -303,6 +318,7 @@ export class Crowd {
     this.mat.uniforms.uCheer.value = cheer;
   }
   dispose() {
+    this.close.dispose();
     (this.mat.uniforms.uPeople.value as THREE.Texture).dispose();
     this.geo.dispose();
     this.mat.dispose();

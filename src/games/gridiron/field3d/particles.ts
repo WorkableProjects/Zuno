@@ -128,7 +128,7 @@ varying float vS;
 varying vec3 vN, vE;
 void main() {
   float edge = abs(dot(normalize(vN), normalize(vE)));
-  gl_FragColor = vec4(uC, pow(edge, 2.4) * pow(vS, 1.7) * uK);
+  gl_FragColor = vec4(uC, pow(clamp(edge, 1e-4, 1.), 2.4) * pow(clamp(vS, 1e-4, 1.), 1.7) * uK);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

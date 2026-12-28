@@ -52,6 +52,9 @@ export function hisNext(g: GameState, player: number): boolean {
 }
 export const isHis = (spec: PlaySpec, player: number): boolean => !!spec.off && (!spec.special || spec.special === "twopoint") && spec.off.type !== "kneel" && spec.off.type !== "spike" && spec.offPlayers.some((p) => p.id === player);
 
+/** Whether the next thing to happen belongs to a coach who keeps one side of the ball. Kickoffs are nobody's; a try after a touchdown is the offense's. */
+export const onHalf = (g: Pick<GameState, "phase" | "poss">, side: 0 | 1, half: "offense" | "defense"): boolean => g.phase !== "kickoff" && g.phase !== "final" && (half === "offense" ? g.poss === side : g.poss !== side && g.phase === "play");
+
 /** What the side with the ball is about to do on a kicking down, worked out on a copy: you see them line up, never what they called. */
 export interface Lineup { kind: "punt" | "fg" | "pat" | "kickoff" | "onside" | "go" }
 export function lineup(g: GameState): Lineup | null {
@@ -111,7 +114,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
 /** The recording with everything the picture needs to know about who is in it. */
 function filmOf(g: GameState, rec: PlayRecord, log: PlayLog, snap: number, plan: PlayPlan, burning: ReturnType<typeof hot>): Film {
   const men = [...rec.spec.offPlayers, ...rec.spec.defPlayers], sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
-  return { kick: !!(rec.spec.special || rec.spec.fake), people: men.map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log, snap, names: men.map((p) => g.players[p.id]?.last ?? p.name), plan, dir: rec.spec.dir, los: rec.spec.los, ballY: rec.spec.ballY ?? 160 / 6, sides };
+  return { kick: !!(rec.spec.special || rec.spec.fake), people: men.map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log, snap, names: men.map((p) => g.players[p.id]?.last ?? p.name), plan, dir: rec.spec.dir, los: rec.spec.los, ballY: rec.spec.ballY ?? 160 / 6, sides, toGo: rec.spec.firstDownAt - rec.spec.los };
 }
 
 /** Starts on the next play while this one is being watched. Only useful when nobody has to make a call first. */

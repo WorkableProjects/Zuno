@@ -1,4 +1,5 @@
 /** Keeps the stadium's sound in step with what is on screen. It listens to the game; it never moves it. */
+import { soundOf } from "../gmSky";
 import { useEffect, useRef, useState } from "react";
 import { loadSoundLevel, saveSoundLevel, StadiumSound, type Scene, type SoundLevel } from "../gmAmbience";
 import { cuesFor, type View } from "../gmFieldSfx";
@@ -23,6 +24,8 @@ interface Heard {
   log: PlayLog | null;
   /** False for replays and reviews, where the crowd has already had its say. */
   live: boolean;
+  /** The weather to be heard now. */
+  sky: ReturnType<typeof soundOf>;
   seek?: { key: number; t: number };
   speed: number;
   view: View;
@@ -48,6 +51,8 @@ export function useStadiumSound(h: Heard) {
     const { market, playoff, neutral } = now.current;
     sound.setScene({ phase, kick: seen.phase !== "play", poss: seen.poss, down: seen.down, ballOn: seen.ballOn, quarter: seen.quarter, clock: seen.clock, score: seen.score, market, playoff, neutral });
   }, [sound, seen, phase]);
+  const { sky } = h;
+  useEffect(() => sound.setSky(sky), [sound, sky]);
   useEffect(() => sound.duck(near), [sound, near]);
   useEffect(() => sound.playback(speed, view), [sound, speed, view]);
   useEffect(() => {

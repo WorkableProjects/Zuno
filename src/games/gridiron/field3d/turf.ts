@@ -224,7 +224,11 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   float mow = clamp(sin(p.x * .6283185) / (f.x * .7 + .035), -1., 1.) * clamp(2.2 - f.x * .8, 0., 1.);
   // The groundskeeper's own pattern.
   float mowSoft = max(f.x, f.y) * .7 + .035, mowFar = clamp(2.2 - f.x * .8, 0., 1.);
-  if (uLook.x > 4.5) mow = 0.;
+  vec2 mid = p - vec2(60., W * .5);
+  if (uLook.x > 7.5) mow = clamp(sin((p.x + p.y) * .444) / mowSoft, -1., 1.) * clamp(sin((p.x - p.y) * .444) / mowSoft, -1., 1.) * mowFar;
+  else if (uLook.x > 6.5) mow = clamp(sin(atan(mid.y, mid.x) * 12.) * length(mid) * .35 / mowSoft, -1., 1.) * mowFar;
+  else if (uLook.x > 5.5) mow = clamp(sin(length(mid) * .5236) / mowSoft, -1., 1.) * mowFar;
+  else if (uLook.x > 4.5) mow = 0.;
   else if (uLook.x > 3.5) mow = clamp(sin(p.x * .6283185 + sin(p.y * .24) * 1.5) / mowSoft, -1., 1.) * mowFar;
   else if (uLook.x > 2.5) mow = clamp(sin((p.x + p.y) * .444) / mowSoft, -1., 1.) * mowFar;
   else if (uLook.x > 1.5) mow *= clamp(sin(p.y * 3.14159 / 5.3333) / (f.y * .7 + .035), -1., 1.);
@@ -267,7 +271,10 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
     vec3 a = far ? uAway : uZone, b = far ? uAway2 : uZone2;
     vec2 q = vec2(p.y, far ? p.x - 110. : p.x);
     vec3 c = a;
-    if (uMarkOn.z > 3.5) c = mix(a, b, smoothstep(0., 1., q.y / 10. + sin(q.x * .6) * .05) * .7);
+    if (uMarkOn.z > 6.5) c = mix(a, b, step(W * .5, q.x));
+    else if (uMarkOn.z > 5.5) c = mix(a, mix(a, b, .45), abs(ticks(q.x + q.y, 5., 2.5, f.x + f.y) - ticks(q.x - q.y + 60., 5., 2.5, f.x + f.y)));
+    else if (uMarkOn.z > 4.5) c = mix(a, mix(a, b, .4), ticks(q.y, 3.333, 1.667, f.x));
+    else if (uMarkOn.z > 3.5) c = mix(a, b, smoothstep(0., 1., q.y / 10. + sin(q.x * .6) * .05) * .7);
     else if (uMarkOn.z > 2.5) c = mix(a, mix(a, b, .5), abs(ticks(q.x, 5., 2.5, f.y) - ticks(q.y, 5., 2.5, f.x)));
     else if (uMarkOn.z > 1.5) c = mix(a, mix(a, b, .16), ticks(q.x + q.y, 4., 2., f.x + f.y));
     else if (uMarkOn.z > .5) {
@@ -524,12 +531,14 @@ export class Turf {
     const r = rng((this.opts.seed ?? 1) + 5);
     const look = stadiumOf(home);
     (this.u.uLook.value as THREE.Vector4).set(MOWS.indexOf(look.mow), { crest: 1, huge: 1.5, small: 0.66, none: 0.001 }[look.mid], look.zones === "bare" ? 0 : 1, home.level === "hs" ? 2 : home.level === "college" ? 1 : 0);
-    (this.u.uMarkOn.value as THREE.Vector3).z = Math.max(0, ["plain", "frame", "slashes", "checks", "fade"].indexOf(look.zones));
+    (this.u.uMarkOn.value as THREE.Vector3).z = Math.max(0, ["plain", "frame", "slashes", "checks", "fade", "stripes", "diamonds", "split"].indexOf(look.zones));
     const set = (name: string, c: string) => (this.u[name].value as THREE.Color).set(c);
     const zone = inkOf(look.zoneInk, home.colors), other = zone.toLowerCase() === home.colors[0].toLowerCase() ? home.colors[1] : home.colors[0];
     set("uZone", zone);
     set("uZone2", readable(zone, other));
-    set("uGreen", { natural: "#456F42", deep: "#335F38", bright: "#5A8A43", dry: "#6F7A45", club: "#456F42" }[look.grass]);
+    set("uGreen", { natural: "#456F42", deep: "#335F38", bright: "#5A8A43", dry: "#6F7A45", club: "#456F42", own: "#456F42" }[look.grass]);
+    if (look.grass === "own") set("uGreen", inkOf(look.turfInk ?? "a", home.colors));
+    set("uPaint", look.lineInk ? inkOf(look.lineInk, home.colors) : "#DDE0D8");
     if (look.grass === "club") (this.u.uGreen.value as THREE.Color).set(home.colors[0]).lerp(new THREE.Color("#456F42"), 0.22);
     set("uHome", home.colors[0]);
     set("uHome2", readable(home.colors[0], home.colors[1]));
@@ -577,9 +586,10 @@ export class Turf {
     });
     swap("uDigits", pack([distances(dc, 10)], dc.width, dc.height, an));
     const font = (["tall", "slab", "block"] as const)[Math.floor(rng((this.opts.seed ?? 1) + 9)() * 3)];
-    const layers = [home, away].map((t) => {
+    const words = stadiumOf(home);
+    const layers = [home, away].map((t, i) => {
       const [c, g] = canvas(2048, 384);
-      const text = t.name.toUpperCase();
+      const text = (i ? words.wordB : words.wordA) || t.name.toUpperCase();
       fitText(g, text, 1024, 192, Math.min(1760, 600 + text.length * 160), 244, font, 0.06);
       return distances(c, 14);
     });

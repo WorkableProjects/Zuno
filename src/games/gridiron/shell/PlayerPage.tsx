@@ -19,6 +19,8 @@ import { GearTab } from "./GearTab";
 import { GrowthPanel } from "./Roster";
 import { Talks } from "./Talks";
 import { teamVars } from "./theme";
+import { classOf } from "../gmWords";
+import { Before } from "./Ladder";
 import { useGm } from "../screens/ui";
 
 type Tab = "overview" | "personality" | "growth" | "abilities" | "gear" | "stats";
@@ -66,7 +68,7 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
   const fit = team ? schemeFit(p, team.offScheme, team.defBase) : 0;
   const facts: Array<[string, string]> = [
     ["Age", `${p.age}`], ["Height", heightText(heightOf(p))], ["Weight", `${weightOf(p)} lb`],
-    ["Experience", p.yrs === 0 ? "Rookie" : plural(p.yrs, "year")], ["College", p.college], ["Drafted", p.draft ? `${p.draft.year}, round ${p.draft.round}, #${p.draft.pick}` : "Undrafted"],
+    ...(c.level ? [["Class", p.teamId === null ? "Recruit" : classOf(p.yrs)] as [string, string]] : [["Experience", p.yrs === 0 ? "Rookie" : plural(p.yrs, "year")], ["College", p.college], ["Drafted", p.draft ? `${p.draft.year}, round ${p.draft.round}, #${p.draft.pick}` : "Undrafted"]] as Array<[string, string]>),
   ];
   return (
     <div className="gx-pp" ref={root} style={team ? teamVars(team) : undefined}>
@@ -74,7 +76,7 @@ function Page({ p, onClose }: { p: Player; onClose: () => void }) {
         {team && <Mark team={team} className="gx-pp-mark" />}
         <div className="gx-pp-face" ref={face}><Portrait player={p} mood={feel.value < 40 || isHoldout(p) ? "annoyed" : feel.value >= 75 ? "pleased" : "neutral"} /></div>
         <div className="gx-pp-id">
-          <p>{team ? <Club team={team} full /> : p.retired ? "Retired" : "Free agent"}{p.ps && <Flag tone="warn">Practice squad</Flag>}{p.captain && <Flag tone="good">Captain</Flag>}<Standing p={p} /></p>
+          <p>{team ? <Club team={team} full /> : p.retired ? "Retired" : c.level ? "No team yet" : "Free agent"}{p.ps && <Flag tone="warn">Practice squad</Flag>}{p.captain && <Flag tone="good">Captain</Flag>}<Standing p={p} /></p>
           <h1 tabIndex={-1} data-screen-title><span>{p.first}</span>{p.last}</h1>
           <p className="gx-pp-sub"><b>{p.pos}</b><b>#{p.num}</b>{p.archetype}</p>
           <Badges p={p} names max={4} />
@@ -126,7 +128,7 @@ function Overview({ p, mine, onClose }: { p: Player; mine: boolean; onClose: () 
         {abilitiesOf(p).length > 0 && <ul className="gx-ablines">{abilitiesOf(p).map((a) => <li key={a.id} className={`is-${a.tier}`}><AbilityIcon id={a.id} size={34} /><span><b>{a.name}</b>{a.text}</span></li>)}</ul>}
       </Slab>
       <div className="gx-pp-right">
-        <Contract p={p} />
+        {!c.level && <Contract p={p} />}<Before p={p} />
         {mine && <Actions p={p} onClose={onClose} />}
       </div>
     </div>
@@ -161,21 +163,21 @@ function Actions({ p, onClose }: { p: Player; onClose: () => void }) {
   const act = (m: string) => { setMsg(m); update(m); };
   const table = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (talking) table.current?.scrollIntoView?.({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }); }, [talking]);
-  const canExtend = (p.contract.years.length <= 2 || c.phase === "resign" || isHoldout(p)) && !p.ps;
+  const canExtend = !c.level && (p.contract.years.length <= 2 || c.phase === "resign" || isHoldout(p)) && !p.ps;
   const slot = slotOf(c, p);
   const starts = isStarter(c, p);
   return (
     <Slab title="Actions">
       <div className="gx-acts-list">
         {canExtend && <Btn look="main" aria-expanded={talking} onClick={() => setTalking(!talking)}>{p.contract.years.length <= 1 ? "Negotiate re-sign" : "Negotiate extension"}</Btn>}
-        <Btn onClick={() => act(restructure(c, p.id))}>Restructure</Btn>
-        {c.phase === "resign" && p.contract.years.length === 1 && <Btn onClick={() => { act(franchiseTag(c, p.id)); save(); }} title={`One year at ${cash(tagValue(c, p.pos))}`}>Franchise tag</Btn>}
+        {!c.level && <Btn onClick={() => act(restructure(c, p.id))}>Restructure</Btn>}
+        {!c.level && c.phase === "resign" && p.contract.years.length === 1 && <Btn onClick={() => { act(franchiseTag(c, p.id)); save(); }} title={`One year at ${cash(tagValue(c, p.pos))}`}>Franchise tag</Btn>}
         {p.ps && <Btn look="main" onClick={() => act(promotePs(c, p.id))}>Promote to active roster</Btn>}
-        {p.injury && !p.injury.ir && !isHoldout(p) && <Btn onClick={() => act(toggleIR(c, p.id))}>Place on IR</Btn>}
+        {!c.level && p.injury && !p.injury.ir && !isHoldout(p) && <Btn onClick={() => act(toggleIR(c, p.id))}>Place on IR</Btn>}
         {p.injury && !p.injury.ir && !isHoldout(p) && severityOf(p) !== "season" && <Btn onClick={() => act(playThrough(c, p.id))}>Play through it</Btn>}
         <Deeds p={p} onDone={setMsg} />
         {slot && <Btn onClick={() => { onClose(); go(`depth:${slot}`); }}>View in depth chart{starts ? "" : " (backup)"}</Btn>}
-        <Btn look="bad" onClick={() => setCut(true)}>Release</Btn>
+        {!c.level && <Btn look="bad" onClick={() => setCut(true)}>Release</Btn>}
       </div>
       {cut && (
         <Ask label={`Release ${fullName(p)}`} bad yes="Release now" no="Keep him" onNo={() => setCut(false)} onYes={() => { act(cutPlayer(c, p.id, false)); onClose(); }}

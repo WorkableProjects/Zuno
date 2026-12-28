@@ -5,7 +5,7 @@ import { loadAvatar, parseAvatar, saveAvatar, type AvatarSpec } from "../compone
 import { database, firebaseApp, lobbiesAvailable } from "../games/headbands/lobby";
 import { adoptProgress, cleanProgress, getProgress, receiveTrophies, setProgressSink, track, unlockedIds, type ProgressMap } from "./achievements";
 import { receiveCustom } from "./customTrophies";
-import { cleanCosmeticId, findCosmetic, isAdminEmail, type CosmeticKind, type Inventory } from "./cosmetics";
+import { cleanCosmeticId, findCosmetic, isAdminEmail, kindInfo, KINDS, readWorn, wornSpec, type CosmeticKind, type Inventory, type Worn } from "./cosmetics";
 
 /**
  * Zuno profiles: an email/password account holding a username and a picture.
@@ -21,8 +21,7 @@ export interface Profile {
   avatar: AvatarSpec;
   /** Join date (ms), when known. */
   createdAt: number | null;
-  decoration: string | null;
-  nameStyle: string | null;
+  worn: Worn;
   /** The verified admin account. The database rules make the real check. */
   admin: boolean;
   inventory: Inventory;
@@ -34,8 +33,7 @@ export interface PublicProfile {
   username: string;
   avatar: AvatarSpec | null;
   createdAt: number | null;
-  decoration: string | null;
-  nameStyle: string | null;
+  worn: Worn;
   achievements: ProgressMap;
 }
 
@@ -72,6 +70,30 @@ function writeLocal(p: Profile) {
   saveAvatar(p.avatar);
 }
 
+/**
+ * What a game keeps on the account for its player: one text for each game, which the game reads and joins with its own copy. Only
+ * the account itself can see it. `hear` gets null when there is nothing there yet, and is called again when another device writes.
+ */
+const shelves = new Map<string, (text: string | null) => void>(), lastShelf = new Map<string, unknown>();
+let shelfNode: Record<string, unknown> | null = null;
+export function openShelf(game: "gridiron", hear: (text: string | null) => void): () => void {
+  shelves.set(game, hear);
+  if (profilesAvailable()) getAuthOnce();
+  if (shelfNode) { lastShelf.set(game, shelfNode[game]); hear(typeof shelfNode[game] === "string" ? (shelfNode[game] as string) : null); }
+  return () => { if (shelves.get(game) === hear) shelves.delete(game); };
+}
+/** Puts it on the account. False when nobody is signed in, or the account would not take it: it is still on this device then. */
+export async function writeShelf(game: "gridiron", text: string): Promise<boolean> {
+  if (!current) return false;
+  lastShelf.set(game, text);
+  return set(ref(database(), `profiles/${current.uid}/${game}`), text).then(() => true, () => false);
+}
+function hearShelves(node: Record<string, unknown> | null) {
+  shelfNode = node;
+  if (!node) { lastShelf.clear(); return; }
+  for (const [game, hear] of shelves) if (!lastShelf.has(game) || lastShelf.get(game) !== node[game]) { lastShelf.set(game, node[game]); hear(typeof node[game] === "string" ? (node[game] as string) : null); }
+}
+
 /** Live listeners for the signed-in account (its profile node and its grants). */
 let live: Unsubscribe[] = [];
 const stopLive = () => {
@@ -84,21 +106,18 @@ function build(user: User, v: Record<string, unknown>, grants: Record<string, un
   const admin = isAdminEmail(user.email, user.emailVerified);
   const progress = cleanProgress(v.achievements);
   const avatarBase = parseAvatar(v.avatar) ?? loadAvatar();
-  const decoration = cleanCosmeticId(v.equippedDecoration);
-  const nameStyle = cleanCosmeticId(v.equippedNameStyle);
+  const worn = readWorn(v);
   return {
     uid: user.uid,
     email: user.email ?? "",
     emailVerified: user.emailVerified,
     username: typeof v.username === "string" ? v.username : (user.email?.split("@")[0] ?? "Player").slice(0, 24),
-    avatar: { ...avatarBase, deco: decoration, style: nameStyle },
+    avatar: { ...avatarBase, ...wornSpec(worn) },
     createdAt: typeof v.createdAt === "number" ? v.createdAt : user.metadata.creationTime ? Date.parse(user.metadata.creationTime) : null,
-    decoration,
-    nameStyle,
+    worn,
     admin,
     inventory: {
-      grantedDecorations: keys((grants as Record<string, unknown>).decorations),
-      grantedNameStyles: keys((grants as Record<string, unknown>).nameStyles),
+      granted: Object.fromEntries(KINDS.map((k) => [k.kind, keys(grants[k.folder])])),
       achievements: unlockedIds(mergeForInventory(progress)),
       admin,
     },
@@ -115,6 +134,7 @@ async function hydrate(user: User | null) {
       saveAvatar({ color, emoji, photo });
     }
     current = null;
+    hearShelves(null);
     setProgressSink(null);
     receiveCustom(null, false);
   } else {
@@ -139,9 +159,13 @@ async function hydrate(user: User | null) {
     }
     // Progress earned while signed out joins the account's.
     adoptProgress(cleanProgress(v.achievements));
-    setProgressSink((m) => {
-      if (current?.uid === user.uid) void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(m)).catch(() => undefined);
+    // A moment later, so that a run of messages is one write.
+    let saving = 0;
+    setProgressSink(() => {
+      window.clearTimeout(saving);
+      saving = window.setTimeout(() => { if (current?.uid === user.uid) save(); }, 1200);
     });
+    const save = () => void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(getProgress())).catch(() => undefined);
     void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(getProgress())).catch(() => undefined);
 
     let node: Record<string, unknown> = { ...v, username: username ?? v.username };
@@ -157,6 +181,7 @@ async function hydrate(user: User | null) {
       onValue(ref(db, `profiles/${user.uid}`), (s) => {
         node = (s.val() ?? {}) as Record<string, unknown>;
         refresh();
+        hearShelves(node);
       }, () => undefined),
       onValue(ref(db, `grants/${user.uid}`), (s) => {
         grants = (s.val() ?? {}) as Record<string, unknown>;
@@ -294,7 +319,7 @@ export async function updateProfile(next: { username?: string; avatar?: AvatarSp
   if (next.avatar) patch.avatar = JSON.stringify({ color: next.avatar.color, emoji: next.avatar.emoji, photo: next.avatar.photo });
   if (Object.keys(patch).length === 0) return;
   await update(ref(database(), `profiles/${current.uid}`), patch);
-  current = { ...current, username: (patch.username as string) ?? current.username, avatar: next.avatar ? { ...next.avatar, deco: current.decoration, style: current.nameStyle } : current.avatar };
+  current = { ...current, username: (patch.username as string) ?? current.username, avatar: next.avatar ? { ...next.avatar, ...wornSpec(current.worn) } : current.avatar };
   writeLocal(current);
   emit();
 }
@@ -308,7 +333,7 @@ export async function logOut(): Promise<void> {
 export async function equip(kind: CosmeticKind, id: string | null): Promise<void> {
   if (!current) throw new Error("Sign in first.");
   if (id !== null && !findCosmetic(kind, id)) throw new Error("Unknown item.");
-  const field = kind === "decoration" ? "equippedDecoration" : "equippedNameStyle";
+  const field = kindInfo(kind).field;
   try {
     await set(ref(database(), `profiles/${current.uid}/${field}`), id);
   } catch {
@@ -322,15 +347,14 @@ export async function fetchPublicProfile(uid: string): Promise<PublicProfile | n
   getAuthOnce();
   const db = database();
   const read = (k: string) => get(ref(db, `profiles/${uid}/${k}`)).then((s) => s.val() as unknown).catch(() => null);
-  const [username, avatar, createdAt, deco, style, achievements] = await Promise.all(["username", "avatar", "createdAt", "equippedDecoration", "equippedNameStyle", "achievements"].map(read));
+  const [username, avatar, createdAt, achievements, ...on] = await Promise.all(["username", "avatar", "createdAt", "achievements", ...KINDS.map((k) => k.field)].map(read));
   if (typeof username !== "string") return null;
   return {
     uid,
     username,
     avatar: parseAvatar(avatar),
     createdAt: typeof createdAt === "number" ? createdAt : null,
-    decoration: cleanCosmeticId(deco),
-    nameStyle: cleanCosmeticId(style),
+    worn: readWorn(Object.fromEntries(KINDS.map((k, i) => [k.field, on[i]]))),
     achievements: cleanProgress(achievements),
   };
 }

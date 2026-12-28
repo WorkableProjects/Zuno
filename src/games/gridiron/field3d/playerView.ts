@@ -12,9 +12,9 @@ import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
-import { coachPieces } from "./coachBody";
+import { coachParts } from "./coachBody";
 import { layersOf, sewn, type Layers } from "./layers";
-import { clothOf, dress, suitOf, swayOf, zoned, type Suit } from "./suit";
+import { clothOf, dress, plainly, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
 import type { Wear } from "../gmGear";
@@ -36,6 +36,8 @@ export interface TeamLook {
   helmet: string;
   stripe: string;
   number: string;
+  /** What it is called, for backs that carry the club and not the man. */
+  club?: string;
   /** The club's own two colours, for gear. */
   colors?: [string, string];
   away?: boolean;
@@ -217,7 +219,7 @@ function braidsOf(hair: string): THREE.Mesh {
 function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
   const kit = look.kit;
   const ink = (i: Ink) => inkHex(i, look.colors!);
-  const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? name : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined));
+  const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? (look.uni?.back === "none" ? undefined : look.uni?.back === "club" ? look.club ?? name : name) : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined, look.uni?.outline));
   const [wide, high] = back ? [0.29, 0.29] : [0.262, 0.262];
   const y0 = back ? 1.262 : 1.222;
   const geo = new THREE.PlaneGeometry(wide, high, 12, 12);
@@ -324,7 +326,7 @@ export class PlayerView {
     this.seed = ((info.num * 73 + info.heightIn * 151 + info.weightLb * 37 + info.team * 409) % 997) / 997;
     const l = this.layers;
     l.life.set(0, 0, 0, 0.08);
-    l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : wear.ink ? { none: 0, both: 0.9, left: 0.7419, right: 0.7549 }[wear.ink] : (this.seed * 13.7) % 1);
+    l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : wear.coach.beard === "shadow" ? 0.5 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : wear.ink ? { none: 0, both: 0.9, left: 0.7419, right: 0.7549 }[wear.ink] : (this.seed * 13.7) % 1);
     l.grab.w = 0;
     l.face.set(0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
@@ -342,6 +344,11 @@ export class PlayerView {
         return m;
       };
       if (wear.hair && !wear.civil && !wear.coach) { this.locks = braidsOf(wear.hair); this.skin.add(this.locks); }
+      if (wear.coach) {
+        const parts = coachParts(wear.coach, look, wear.skin, plainly(shape), names, fine);
+        for (const x of parts.pieces) { this.pieces.push(x); this.skin.add(x.mesh); }
+        for (const x of parts.tied) { hang(x.geo, x.mat === "own" ? (body.material as THREE.Material) : x.mat, x.shadow); if (!x.kept) this.tied.push(x.geo); }
+      }
       this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
       this.body = body;
       this.gear = hang(this.own, trim, false);
@@ -356,7 +363,6 @@ export class PlayerView {
       this.skin.add(plate);
     }
     model.updateMatrixWorld(true);
-    if (wear.coach) for (const x of coachPieces(wear.coach, look, wear.skin)) { this.pieces.push(x); this.skin.add(x.mesh); }
     this.decal = wear.coach ? null : wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
     if (this.decal) this.skin.add(this.decal);
     const mat = new THREE.MeshStandardMaterial({ color: look.jersey, roughness: 0.7 });
@@ -438,6 +444,7 @@ export class PlayerView {
   /** Lets go of what only he has. The uniform, the visor and the team's logo are shared, and stay. */
   dispose() {
     for (const x of this.pieces) x.mesh.geometry.dispose();
+    for (const g of this.tied) g.dispose();
     this.own?.dispose();
     if (this.hat) { this.hat.bare.dispose(); this.hat.gearBare?.dispose(); for (const m of this.hat.group.children) (m as THREE.Mesh).geometry.dispose(); this.hat.hair.geometry.dispose(); }
     for (const p of this.plates) {
@@ -448,6 +455,8 @@ export class PlayerView {
   }
   /** What hangs on a coach, and where. */
   private pieces: Array<{ part: number; mesh: THREE.Mesh }> = [];
+  /** Cloth and thread of his own, which go when he goes. */
+  private tied: THREE.BufferGeometry[] = [];
   private own: THREE.BufferGeometry | null = null;
   private body: THREE.SkinnedMesh | null = null;
   private gear: THREE.SkinnedMesh | null = null;
@@ -639,6 +648,7 @@ export class PlayerView {
     face.y += (Math.max(0, this.heat * (0.55 + 0.35 * air) - 0.12) - face.y) * k;
     // Somebody who is talking: the mouth opens and shuts with the syllables, a little differently every time.
     if (this.speaking) face.y = Math.max(0, 0.2 + 0.42 * Math.sin(now * 17 + 2.2 * Math.sin(now * 5.3)) + 0.18 * Math.sin(now * 31));
+    else if (this.make.wear.coach?.mouth === "gum") face.y = Math.max(0, 0.1 + 0.13 * Math.sin(now * 7.4 + Math.sin(now * 0.9) * 3));
     face.z += (Math.max(work, 0.8 * Math.max(life.x, life.y) * this.heat) - face.z) * k;
   }
   /** He has the word. */

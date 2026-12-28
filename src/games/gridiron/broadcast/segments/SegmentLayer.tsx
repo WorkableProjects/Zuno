@@ -5,6 +5,7 @@ import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
 import { panelVars, themeVars } from "../Scorebug";
 import { HOLIDAYS, showOf, type Theme } from "../themes";
+import { Tunnel } from "../networks/Deep";
 import { SeasonMark } from "../networks/SeasonMark";
 import { NetMark } from "../networks/NetMark";
 import { HolidayTrim } from "../HolidayTrim";
@@ -15,6 +16,7 @@ import { WipeArt } from "../WipeArt";
 import { lengthOf } from "../../field3d/ceremonyPlan";
 import { LeagueMark } from "../marks";
 import { isLive } from "../playoffShow";
+import { Drives, Story, Tape, Throws } from "./Charts";
 import { HalfScore, League, Overtime, Performers, Quarter, Race, TeamStats, TwoMinute } from "./Breaks";
 import { Card } from "./Cards";
 import { FinalPlayer, StandingsAfter } from "./Final";
@@ -46,6 +48,10 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
     case "overtime": return <Overtime s={s} d={d} />;
     case "final-player": return <FinalPlayer s={s} d={d} />;
     case "standings": return <StandingsAfter s={s} d={d} />;
+    case "story": return <Story s={s} d={d} />;
+    case "drives": return <Drives s={s} d={d} />;
+    case "throws": return <Throws s={s} d={d} />;
+    case "tape": return <Tape s={s} d={d} />;
     case "walkout": case "coin": case "halfshow": case "podium": case "mvp": case "tradition": return <Flat s={s} d={d} />;
   }
 }
@@ -62,6 +68,8 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
     case "league": case "team-stats": case "performers": return d.title;
     case "two-minute": return "Two-minute warning";
     case "half-score": return "Halftime";
+    case "story": case "drives": case "throws": return d.title;
+    case "tape": return "Head to head";
     case "race": return "The race";
     case "overtime": return "Overtime";
     case "final-player": return "Player of the game";
@@ -106,6 +114,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
     <div className="sg" data-theme={theme.id} data-net={showOf(theme)} data-tv={theme.tv} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
       {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
+      {d?.kind === "open" && theme.tv === "d3" && !reduced && <Tunnel key={`t${item!.id}`} day={d.date.split(",")[0].toUpperCase().replace(/^(SUN|MON|FRI)$/, "$1DAY").replace(/^TUE$/, "TUESDAY").replace(/^WED$/, "WEDNESDAY").replace(/^THU$/, "THURSDAY").replace(/^SAT$/, "SATURDAY")} round={theme.id === "regular" ? null : theme.name.toUpperCase()} />}
       {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
       {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}

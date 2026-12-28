@@ -1,9 +1,10 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { cleanArt, cleanShow, type TrophyShow } from "./trophyShow";
 import { getProgress, stampGiven, subscribeProgress, type Tier } from "./achievements";
 
 /**
- * Trophies the admin makes for one player. They live with that player's grants (grants/{uid}/custom), so only the admin can write
- * them, and a player who has none never hears of them. When one was earned is kept with all other progress, under its id.
+ * Trophies the admin makes, for one player or for many at once. They live with each player's grants (grants/{uid}/custom), under
+ * the same id for everybody who has the same one, so only the admin can write them. When one was earned is kept with all other progress, under its id.
  */
 
 /** The four metals, and one nobody is told about: netherite. */
@@ -19,10 +20,12 @@ export interface CustomTrophy {
   tier: Metal;
   /** One of CUSTOM_EMBLEMS (trophyEmblems.ts). */
   emblem: string;
+  /** A picture of its own, drawn or sent, in place of the emblem; and an animation of its own (trophyShow.ts). */
+  art?: string; show?: TrophyShow;
   when: TrophyMoment;
 }
 /** What a notice needs to know. */
-export type TrophyShown = Pick<CustomTrophy, "id" | "label" | "tier"> & { emblem?: string };
+export type TrophyShown = Pick<CustomTrophy, "id" | "label" | "tier"> & { emblem?: string; art?: string; show?: TrophyShow };
 
 export const NAME_MAX = 40, TEXT_MAX = 90;
 export const newCustomId = () => `c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -34,7 +37,8 @@ export function cleanCustom(raw: unknown): CustomTrophy[] {
     if (!/^c-[a-z0-9]{1,20}$/.test(id) || !v || typeof v !== "object") return [];
     const label = typeof v.label === "string" ? v.label.trim().slice(0, NAME_MAX) : "";
     if (!label || !METALS.includes(v.tier as Metal)) return [];
-    return [{ id, label, description: typeof v.text === "string" ? v.text.slice(0, TEXT_MAX) : "", tier: v.tier as Metal, emblem: typeof v.emblem === "string" ? v.emblem : "", when: v.when === "login" ? "login" as const : "now" as const }];
+    const art = cleanArt(v.art), show = cleanShow(v.show);
+    return [{ id, label, description: typeof v.text === "string" ? v.text.slice(0, TEXT_MAX) : "", tier: v.tier as Metal, emblem: typeof v.emblem === "string" ? v.emblem : "", ...(art && { art }), ...(show && { show }), when: v.when === "login" ? "login" as const : "now" as const }];
   });
 }
 

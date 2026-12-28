@@ -1,11 +1,11 @@
 /**
  * Trade engine for the front office. Pure functions over the existing Career data:
- * validation (ownership, duplicates, roster limits, cap), valuation breakdown, the AI's accept/reject
+ * validation (ownership, duplicates, cap), valuation breakdown, the AI's accept/reject
  * decision with reasons, before/after snapshots, and the one transaction entry point, proposeTrade.
  * The valuation is the engine's own (playerTradeValue / pickValue / evaluateTrade); nothing here invents numbers.
  */
 import {
-  capSpace, evaluateTrade, executeTrade, findPick, OFFSEASON, payroll, pickValue, playerTradeValue, respondToOffer, ROSTER_MAX, tradeWindowOpen, TRADE_DEADLINE_WEEK,
+  capSpace, evaluateTrade, executeTrade, findPick, fitRoster, makeRoom, OFFSEASON, payroll, pickValue, playerTradeValue, respondToOffer, roomToMake, ROSTER_MAX, tradeWindowOpen, TRADE_DEADLINE_WEEK,
 } from "./gmCareer";
 import { pickKey, pickLabel, teamNeeds } from "./gmDraft";
 import { teamPlayers } from "./gmLeague";
@@ -77,7 +77,7 @@ export function pickAssets(c: Career, teamId: number): PickAsset[] {
 export interface TradeIssue {
   code:
     | "closed" | "team" | "empty" | "duplicate" | "wrong-team" | "missing" | "unavailable"
-    | "roster-max" | "roster-min" | "cap";
+    | "cap";
   teamId?: number;
   text: string;
 }
@@ -121,18 +121,11 @@ export function validateTrade(c: Career, otherTeam: number, give: TradeSide, get
   checkPicks(get.picks, otherTeam);
   if (out.some((i) => i.code === "duplicate" || i.code === "missing" || i.code === "wrong-team" || i.code === "unavailable")) return out;
 
-  // Roster size and cap, for each club, before versus after.
+  // Any number of players and picks may change hands. Only the salary cap can stop it; rosters are put right afterwards.
   for (const teamId of [c.userTeam, otherTeam]) {
     const snap = snapshotAfter(c, teamId, teamId === c.userTeam ? give : get, teamId === c.userTeam ? get : give);
-    const subject = teamId === c.userTeam ? "You" : c.teams[teamId].name;
-    if (snap.after.active > rosterLimit(c) && snap.after.active > snap.before.active) {
-      out.push({ code: "roster-max", teamId, text: `${subject} would have ${snap.after.active} players; the limit is ${rosterLimit(c)}. Add players to the other side or cut first.` });
-    }
-    if ((c.phase === "regular") && snap.after.active < TRADE_ROSTER_MIN && snap.after.active < snap.before.active) {
-      out.push({ code: "roster-min", teamId, text: `${subject} would drop to ${snap.after.active} active players; the in-season minimum is ${TRADE_ROSTER_MIN}.` });
-    }
-    if (snap.after.capSpace < 0 && snap.after.capSpace < snap.before.capSpace) {
-      out.push({ code: "cap", teamId, text: teamId === c.userTeam ? `You can't fit that under the cap (${snap.after.capSpace.toFixed(1)}M).` : `${c.teams[teamId].name} can't fit that under the cap.` });
+    if (snap.after.capSpace + (teamId === c.userTeam ? 0 : roomToMake(c, teamId)) < 0 && snap.after.capSpace < snap.before.capSpace) {
+      out.push({ code: "cap", teamId, text: teamId === c.userTeam ? `You can't fit that under the cap (${snap.after.capSpace.toFixed(1)}M).` : `${c.teams[teamId].name} can't fit that under the cap, even after reworking contracts.` });
     }
   }
   return out;
@@ -243,6 +236,7 @@ export function analyzeTrade(c: Career, otherTeam: number, give: TradeSide, get:
       reasons.push(`Trade rejected: ${name} will not make this deal. They value what they send at ${Math.round(r.total)} and want ${Math.round(required)} back; you offer ${Math.round(g.total)}.`);
     }
     if (sideIsEmpty(give) && verdict !== "accept") reasons.push("You are not giving anything.");
+    if (partner.after.capSpace < 0 && partner.after.capSpace < partner.before.capSpace) reasons.push(`${name} would rework contracts to fit it under the cap.`);
     const needs = partner.before.needs;
     if (needs.length) reasons.push(`${name} roster needs: ${needs.join(", ")} (the AI values players by rating, age, position and contract, not by need).`);
   }
@@ -284,6 +278,14 @@ export function suggestSweeteners(c: Career, otherTeam: number, give: TradeSide,
   return works.sort((a, b) => a.value - b.value).slice(0, limit);
 }
 
+/** What an uneven deal does to your roster, said before it is made. */
+export function rosterNote(c: Career, after: number): string | null {
+  const most = rosterLimit(c);
+  if (after > most) return `You would have ${after} players, ${after - most} over the limit. Release ${after - most === 1 ? "one" : "some"} before the next game, or your lowest rated go to the practice squad or are released.`;
+  if (c.phase === "regular" && after < TRADE_ROSTER_MIN) return `You would have ${after} players. Below ${TRADE_ROSTER_MIN}, free agents are signed for you before the next game.`;
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Transactions
 
@@ -310,6 +312,8 @@ export function proposeTrade(c: Career, otherTeam: number, give: TradeSide, get:
     };
   }
   executeTrade(c, otherTeam, give, get);
+  makeRoom(c, otherTeam);
+  fitRoster(c, otherTeam, TRADE_ROSTER_MIN, give.players);
   return { ok: true, applied: true, issues: [], verdict: "accept", message: `Trade complete with ${c.teams[otherTeam].city}.` };
 }
 
@@ -323,5 +327,8 @@ export function answerOffer(c: Career, offerId: number, accept: boolean): string
     c.offers = c.offers.filter((x) => x.id !== offerId);
     return `That offer is no longer valid: ${issues[0].text}`;
   }
-  return respondToOffer(c, offerId, true);
+  const said = respondToOffer(c, offerId, true);
+  makeRoom(c, o.fromTeam);
+  fitRoster(c, o.fromTeam, TRADE_ROSTER_MIN, o.give.players);
+  return said;
 }

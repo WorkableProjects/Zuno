@@ -13,17 +13,18 @@ import { Bosses } from "./bosses";
 import { BATH, BIT, bitGoal } from "./coachBits";
 import { benchAt, Body, huddleAt, waitAt, type Act, type Crew, type Spot } from "./life";
 import { FIELD, type StadiumTeam } from "./look";
+import { moodsOf, type Mood } from "./moods";
 import { PlayerView, type TeamLook } from "./playerView";
 import { buildMonitor, Chains, FEW, Flag, followTo, LETTER, lookOf, postAt, POSTS, seenBy, signalsAt, type Post } from "./referees";
 import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, EJECT, MEASURE, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
 import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
-import { carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
+import { bowledBall, carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
 import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
 
-interface Man { body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
+interface Man { /** How long he has been leaving. */ late?: number; body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
 /** The two elevens for a new possession, the offense first. `intro` while the broadcast presents them. */
-export interface UnitCue { key: string; /** They are in the huddle already: nobody saw them walk. */ huddled?: boolean; offense: 0 | 1; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
+export interface UnitCue { key: string; /** They are in the huddle already: nobody saw them walk. */ huddled?: boolean; offense: 0 | 1; /** Which of them is the quarterback, when he is the one being introduced. */ qb?: number; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
 const SIZE = PART_COUNT * 7;
 /** Seconds to line up: long enough to see them run, short enough to keep the game moving. */
 const LEAST = 1.7;
@@ -41,6 +42,8 @@ const REF: TeamLook = { ...STRIPES, kit: { ...STRIPES.kit!, edge: "#F7F7F2" }, h
 const CHIEF: TeamLook = { ...REF, helmet: "#F2F3EE" };
 const MEDIC: TeamLook = { ...uni("plain", "#21506B", "#A79878"), helmet: "#21506B" };
 
+/** Seconds somebody may take to leave the field. */
+const LATE = 11;
 export class Between {
   readonly group = new THREE.Group();
   private men = new Map<string, Man>();
@@ -140,6 +143,7 @@ export class Between {
       if (him) him.body.rise = Math.max(him.body.rise, 1.4) + 1.6 * best!.power;
     }
     if (instant) this.t = 99;
+    this.moods = instant || film.kick ? new Map() : moodsOf(film.log, film.dir, film.plan?.passer ?? film.plan?.snapTo ?? 0, film.toGo ?? null, size, SIZE);
     // Those who saw it tell everybody what it was. With a flag down the nearest of them go and talk about it first.
     const who = [...film.log.events].reverse().find((e) => e.who !== undefined && ["down", "touchdown", "incomplete", "out", "catch"].includes(e.kind))?.who, body = who === undefined ? undefined : this.men.get(keys[who])?.body;
     const ball = { x: film.log.data[end + size - 7], z: film.log.data[end + size - 5] };
@@ -176,6 +180,8 @@ export class Between {
     }
     return { eye: [x + dx * far, mix(1.05, 1.3, u), z + dz * far], target: [x, 1.22, z], fov: 38 };
   }
+  /** What each of them does before he goes back: see ./moods. */
+  private moods = new Map<number, Mood>();
   private unseen: PlayerView[] = [];
   private star: { index: number; on?: number; power: number; angle?: number; x?: number; z?: number } | null = null;
   /** Tells everybody where to go for the next snap, once, and again when that changes. */
@@ -212,6 +218,13 @@ export class Between {
         body.go(m === star ? { x, z, yaw: way, act: "flex", pace: 6.5 } : { x: x + Math.sin(a) * 1.25, z: z + Math.cos(a) * 1.25, yaw: way + (near.indexOf(m) % 2 ? 0.5 : -0.5), act: near.indexOf(m) % 2 ? "clap" : "cheer", pace: 7 }, m === star ? 0 : 0.15 + near.indexOf(m) * 0.1);
         continue;
       }
+      const mood = !hurry && !this.fresh && this.t < 1 && m.index >= 0 ? this.moods.get(m.index) : undefined;
+      if (mood && !hero) {
+        const of = (i?: number) => (i === undefined ? undefined : [...this.men.values()].find((o) => o.index === i)?.body), mate = of(mood.by), toward = mate ?? of(mood.at);
+        const a = mate ? Math.atan2(body.x - mate.x, body.z - mate.z) : 0, x = mate ? mate.x + Math.sin(a) * mood.far! : body.x, z = mate ? mate.z + Math.cos(a) * mood.far! : body.z;
+        body.go({ x, z, act: mood.act, pace: 4.5, ...(toward ? { yaw: Math.atan2(toward.x - x, toward.z - z) } : {}) }, body.wait * 0.4);
+        continue;
+      }
       if (m.index < 0) { body.go(benchAt(body.side, body.x, body.seed)); continue; }
       const had = m.index < 11 ? 0 : 1;
       const stays = spot && (body.side === offense) === (had === 0);
@@ -230,9 +243,34 @@ export class Between {
       else body.go(waitAt(spot, m.index - 11, body.seed));
       if (this.t > 50) body.put(body.goal.x, body.goal.z, body.goal.yaw, body.goal.act);
     }
+    if (this.cut) this.clear();
   }
 
+  /** Time was skipped: whoever is still out there from before is where he belongs by now. Asked for, and done with the next places. */
+  private cut = false;
+  cutAway() {
+    this.end();
+    this.cut = true;
+    this.star = null;
+    this.placed = "";
+    this.t = Math.max(this.t, 4);
+  }
+  private clear() {
+    this.cut = false;
+    for (const m of this.men.values()) {
+      const g = m.body.goal;
+      m.body.rise = 0;
+      m.body.put(g.x, g.z, g.yaw, g.act);
+      m.body.speed = 0;
+      if (m.index < 0) m.view.group.visible = false;
+    }
+    // The officials and the head coaches find their places from wherever the ball is.
+    for (const { body } of this.crew) body.x = 0;
+    if (this.bosses) for (const { body } of this.bosses.men) body.x = 0;
+    for (const c of [...this.coaches.values(), ...this.medics]) c.view.group.visible = false;
+  }
   private fresh = false;
+  private lead: number | null = null;
   /**
    * An offense comes up. Presented at the start of its drive, both elevens jog on from their own sidelines, the offense to its
    * huddle. At any other time they are simply on the field: nobody ever comes from the sideline unless the broadcast shows it.
@@ -249,8 +287,9 @@ export class Between {
       if (presented && !cue.huddled) {
         // Out of the bench in a loose bunch, the first of them already running.
         const out = side === 0 ? -1 : FIELD.wide + 1;
-        const row = i % 11;
-        body.put(clamp(mix(goal.x, spot.x, 0.6) + ((row % 4) - 1.5) * 1.5 + (body.seed - 0.5), 6, FIELD.long - 6), out + (side === 0 ? -1 : 1) * (Math.floor(row / 4) * 1.4 + body.seed), side === 0 ? Math.PI / 2 : -Math.PI / 2);
+        const row = i % 11, last = i === cue.qb;
+        // The man they are showing is the last one out, so nobody comes between him and the camera behind him.
+        body.put(clamp(mix(goal.x, spot.x, 0.6) + (last ? 0 : ((row % 4) - 1.5) * 1.5 + (body.seed - 0.5)), 6, FIELD.long - 6), out + (side === 0 ? -1 : 1) * (last ? 5.2 : Math.floor(row / 4) * 1.4 + body.seed), side === 0 ? Math.PI / 2 : -Math.PI / 2);
         body.speed = 3;
         view.group.visible = true;
       }
@@ -265,6 +304,7 @@ export class Between {
     this.fresh = true;
     this.active = true;
     this.t = Math.max(this.t, 4);
+    this.lead = presented ? cue.qb ?? null : null;
     this.spot = spot;
     this.placed = `${spot.x.toFixed(1)},${spot.z.toFixed(1)},${spot.dir},${cue.offense},false`;
   }
@@ -281,6 +321,12 @@ export class Between {
     const { spot } = this;
     const men = [...this.men.values()].filter((m) => m.index >= 0 && m.index < 11);
     if (!spot || men.length < 11) return null;
+    const star = this.lead === null ? undefined : [...this.men.values()].find((m) => m.index === this.lead);
+    if (star) {
+      // Over his shoulder as he comes on, his name and number to the picture, which leaves its left side for his card.
+      const b = star.body, away = b.side === 0 ? -1 : 1, near = clamp(1.4 / aspect, 0.8, 1.5);
+      return { eye: [b.x - spot.dir * 0.9, 1.95, clamp(b.z + away * 3.1 * near, -6, FIELD.wide + 6)], target: [b.x - (aspect > 1 ? away * 0.95 : 0), aspect > 1 ? 1.35 : 1.05, b.z], fov: 38 };
+    }
     // Walking backwards in front of them, low, from their sideline to the huddle. They keep to the lower part of the picture:
     // the names are above them.
     const from = men[0].body.side === 0 ? 1 : -1, wide = clamp(1.6 / aspect, 1, 1.8);
@@ -821,6 +867,10 @@ export class Between {
         if ((near < 0.3 && body.speed < 1.1 && !body.rise) || this.left < -GRACE) m.set = Math.min(1, (m.set ?? 0) + dt / (m.index === 0 ? 0.75 : 0.45)); // a quarterback takes his time getting into his own stance
         body.settle(smooth(m.set ?? 0), m.index * SIZE);
       }
+      // On his way off, and still on the grass long after everybody else: he is off.
+      const { body: b } = m, off = (z: number) => z < 0 || z > FIELD.wide;
+      m.late = !this.scene && !b.there && off(b.goal.z) && !off(b.z) ? (m.late ?? 0) + dt : 0;
+      if (m.late > LATE) b.put(b.goal.x, b.goal.z, b.goal.yaw, b.goal.act);
       if (m.index < 0 && m.body.there) m.view.group.visible = false;
       this.draw(m, ball);
     }
@@ -848,6 +898,11 @@ export class Between {
       const p = spikedBall(this.st, this.fest, this.way, this.cast.hero.k);
       ball.visible = !!p && this.st < CUT;
       if (p) { ball.position.set(...p); ball.quaternion.setFromAxisAngle(UP, this.st > 0.7 ? this.st * 9 : 0); }
+    }
+    if (this.scene?.joy === "strike" && this.cast) {
+      const p = bowledBall(this.st, this.fest, this.cast.hero.k);
+      ball.visible = !!p && this.st < CUT;
+      if (p) { ball.position.set(...p); ball.quaternion.setFromAxisAngle(UP, this.st > 1 ? this.st * 11 : 0); }
     }
     if (arriving && this.left <= this.long - 0.3 && [...this.men.values()].every((m) => m.index < 0 || (m.set ?? 0) >= 1)) this.ready();
   }

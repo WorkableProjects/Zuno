@@ -136,7 +136,7 @@ export function LoginGate({ onLeave, onEnter, opening: show = true }: { /** Some
                 <Gamepad2 className="gate-pad" strokeWidth={2} aria-hidden="true" />
                 <button type="button" className="gate-user" data-note="4" data-autofocus="" data-nav-default="" data-sfx={returning ? "none" : undefined} onClick={returning ? enter : () => setView({ name: "guest" })}>
                   <span className="gate-face"><Avatar name={profile?.username ?? guest.name} avatar={profile?.avatar ?? guest.avatar} size={132} /></span>
-                  <span className="gate-name">{profile ? <StyledUsername name={profile.username} styleId={profile.nameStyle} /> : guest.name || "Play as a guest"}</span>
+                  <span className="gate-name">{profile ? <StyledUsername name={profile.username} styleId={profile.worn.nameStyle} /> : guest.name || "Play as a guest"}</span>
                 </button>
                 {returning && (
                   <div className="gate-more">

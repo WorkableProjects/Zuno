@@ -1,15 +1,19 @@
 /** Gameday: two clubs face to face, the season along the top, and the three things you can do right now. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { isFired, OFFSEASON, PHASE_LABEL, rosterCounts, rosterLimit, userGame, userTeam, weekLabel } from "../gmCareer";
+import { isFired, OFFSEASON, phaseName, summerOf, rosterCounts, rosterLimit, userGame, userTeam, weekLabel } from "../gmCareer";
 import { teamRating } from "../gmLeague";
 import { ovr, shortName } from "../gmPlayers";
 import type { ScheduledGame, Team } from "../gmTypes";
 import { EASE, play, reducedMotion } from "./motion";
 import { Bar, Btn, CountUp, Mark, PlayerName, Portrait, Rating, toneOf, useDeal, useHints, useShell, useTilt } from "./parts";
 import { PlayoffWeek } from "./Playoffs";
+import { JobOffers } from "./Ladder";
+import { playoffsSet } from "./nav";
+import { bossOf } from "../gmWords";
+import { placeOf } from "../ladder/sides";
 import { Pic, type PicName } from "./Pic";
 import {
-  advanceLabel, cash, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, PHASE_HELP, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
+  advanceLabel, cash, focusGame, isOffseason, keyMatchup, myScore, oppOf, ordinal, divisionPlace, outcome, phaseHelp, plural, recordOf, roundLabel, stories, table, thisWeekGames, userGames, weekCards, whyItMatters,
 } from "./selectors";
 import { teamVars } from "./theme";
 import { powerRankings, starsOf } from "./races";
@@ -26,7 +30,7 @@ export function Gameday({ onLook }: { onLook?: (t: Look) => void }) {
   const { c } = useGm();
   if (isFired(c)) return <Fired />;
   // Out of it, or resting: the week still has games, and they lead.
-  if (c.phase === "playoffs" && !userGame(c)) return <PlayoffWeek />;
+  if (c.phase === "playoffs" && !userGame(c) && playoffsSet(c)) return <PlayoffWeek />;
   return isOffseason(c) ? <Offseason /> : <Season key={`${c.year}-${c.week}`} onLook={onLook} />;
 }
 
@@ -65,7 +69,17 @@ function DivisionPanel() {
 }
 function ClubPanel() {
   const { c, go } = useGm();
-  const club = clubOf(c), job = Math.round(c.jobSecurity);
+  const job = Math.round(c.jobSecurity);
+  if (c.level) { const p = c.ladder!.sides[c.level].p[placeOf(c, c.userTeam)]; return (
+    <section className="gx-hp" data-deal>
+      <button type="button" className="gx-hp-h" onClick={() => go("coach")}><b>The school</b><span>Prestige {p.toFixed(1)}</span></button>
+      <dl className="gx-hp-bars">
+        <div><dt>Job security</dt><dd>{job}</dd><Bar value={job} tone={toneOf(job, 60, 30)} /></div>
+        <div><dt>Reputation</dt><dd>{Math.round(c.ladder!.rep)}</dd><Bar value={c.ladder!.rep} /></div>
+      </dl>
+      <p className="gx-dim">{c.goal}</p>
+    </section>); }
+  const club = clubOf(c);
   return (
     <section className="gx-hp" data-deal>
       <button type="button" className="gx-hp-h" onClick={() => go("owner")}><b>The club</b><span className={club.cash < 0 ? "is-bad" : ""}>{cash(club.cash)}</span></button>
@@ -206,7 +220,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
   const { c, go } = useGm();
   const { launch, advance, simWeek, openGame, busy } = useShell();
   const mineNow = !!g && g.week === c.week && g === thisWeekGames(c).find((x) => x.id === g.id);
-  const bye = c.phase === "regular" && !thisWeekGames(c).some((x) => x.home === c.userTeam || x.away === c.userTeam);
+  const bye = (c.phase === "regular" || c.phase === "playoffs") && !thisWeekGames(c).some((x) => x.home === c.userTeam || x.away === c.userTeam);
   const sig = `${g?.id}|${!!g?.result}|${c.week}`;
   const root = useDeal(sig, 70);
   const side = g?.home === c.userTeam ? 0 : 1;
@@ -214,7 +228,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
   let cards;
   if (bye) {
     cards = <>
-      <ActionCard main pic="next" title="Advance" note="You have the week off." onClick={advance} disabled={busy} />
+      <ActionCard main pic="next" title="Advance" note={c.phase === "playoffs" ? "You have no game this week." : "You have the week off."} onClick={advance} disabled={busy} />
       <ActionCard pic="watch" title="Watch" note={others ? `${plural(others, "other game")} this week` : "Every score from this week"} onClick={() => go("scores")} />
       <ActionCard pic="recap" title="Weekly recap" note="Every score, who starred and the talking points" onClick={() => go("weekrecap")} />
     </>;
@@ -232,7 +246,7 @@ function Actions({ g, back }: { g: ScheduledGame | null; back: () => void }) {
     </>;
   } else if (g) {
     cards = <>
-      {g.result ? <ActionCard main pic="box" title="Box score" note="Stats, scoring and highlights" onClick={() => openGame(g)} /> : <ActionCard pic="practice" title="Scout them" note={`Open the trade table and see the ${oppOf(c, g).name} roster`} onClick={() => go(`trades:${oppOf(c, g).id}`)} />}
+      {g.result ? <ActionCard main pic="box" title="Box score" note="Stats, scoring and highlights" onClick={() => openGame(g)} /> : <ActionCard pic="practice" title="Scout them" note={c.level ? `See the ${oppOf(c, g).name} and their best players` : `Open the trade table and see the ${oppOf(c, g).name} roster`} onClick={() => go(`trades:${oppOf(c, g).id}`)} />}
       <ActionCard pic="phase" title="This week" note="Back to the game that is next" onClick={back} />
     </>;
   }
@@ -253,22 +267,22 @@ function Offseason() {
   return (
     <div className="gx-off" ref={root}>
       <ol className="gx-phases" aria-label="Offseason calendar">
-        {OFFSEASON.map((p) => <li key={p} aria-current={p === c.phase ? "step" : undefined} className={OFFSEASON.indexOf(p) < OFFSEASON.indexOf(c.phase) ? "is-done" : ""}>{PHASE_LABEL[p]}</li>)}
+        {summerOf(c).map((p) => <li key={p} aria-current={p === c.phase ? "step" : undefined} className={OFFSEASON.indexOf(p) < OFFSEASON.indexOf(c.phase) ? "is-done" : ""}>{phaseName(c, p)}</li>)}
       </ol>
       <div className="gx-off-hero">
         <Mark team={t} className="gx-off-mark" />
         <div>
           <p className="gx-dim">{c.year} offseason</p>
-          <h1 tabIndex={-1} data-screen-title>{PHASE_LABEL[c.phase]}</h1>
-          <p className="gx-lead">{PHASE_HELP[c.phase]}</p>
+          <h1 tabIndex={-1} data-screen-title>{phaseName(c, c.phase)}</h1>
+          <p className="gx-lead">{phaseHelp(c)}</p>
           {c.phase === "cutdown" && <p>Active roster {k.active} of {rosterLimit(c)}. Practice squad {k.ps} of 16.</p>}
         </div>
         <div className="gx-off-fig"><b>{card.figure}</b><span>{card.figureNote}</span></div>
       </div>
       <div className="gx-acts">
-        <ActionCard main pic={c.phase === "resign" ? "contract" : c.phase === "fa" ? "contract" : c.phase === "camp" ? "practice" : c.phase === "cutdown" ? "box" : "watch"} title={{ resign: "Re-sign players", combine: "Scout prospects", fa: "Sign players", draft: "Enter the draft room", camp: "Hire coaches", cutdown: "Trim the roster" }[c.phase as "fa"] ?? "Open"} note={card.body} onClick={() => go(card.go!)} />
-        {c.phase === "camp" ? <ActionCard pic="practice" title="Camp battles" note={open ? `${plural(open, "job")} still to win` : "Every job is settled"} onClick={() => go("camp")} /> : <ActionCard pic="recap" title="Season recap" note={last ? `${last.year}: ${last.userFinish.toLowerCase()}` : "Your first recap lands when a season ends"} onClick={() => go(last ? `recap:${last.year}` : "history")} />}
-        <ActionCard pic="next" title={c.phase === "cutdown" ? "Start the season" : "Advance"} note={busy ? "Working on it" : advanceLabel(c)} onClick={advance} disabled={busy} />
+        <ActionCard main pic={c.phase === "resign" ? "contract" : c.phase === "fa" ? "contract" : c.phase === "camp" ? "practice" : c.phase === "cutdown" ? "box" : "watch"} title={c.level ? (c.phase === "resign" && c.ladder?.offers.length ? "Job offers" : ({ resign: "Recruiting", fa: "Transfers", draft: "Your new players", camp: "Camp battles" } as Record<string, string>)[c.phase]) : { resign: "Re-sign players", combine: "Scout prospects", fa: "Sign players", draft: "Enter the draft room", camp: "Hire coaches", cutdown: "Trim the roster" }[c.phase as "fa"] ?? "Open"} note={card.body} onClick={() => go(card.go!)} />
+        {c.phase === "camp" && !c.level ? <ActionCard pic="practice" title="Camp battles" note={open ? `${plural(open, "job")} still to win` : "Every job is settled"} onClick={() => go("camp")} /> : <ActionCard pic="recap" title="Season recap" note={last ? `${last.year}: ${last.userFinish.toLowerCase()}` : "Your first recap lands when a season ends"} onClick={() => go(last ? `recap:${last.year}` : "history")} />}
+        <ActionCard pic="next" title={c.phase === summerOf(c).at(-1) ? "Start the season" : "Advance"} note={busy ? "Working on it" : advanceLabel(c)} onClick={advance} disabled={busy} />
       </div>
     </div>
   );
@@ -276,6 +290,7 @@ function Offseason() {
 
 function Fired() {
   const { c } = useGm();
+  if (c.ladder?.offers.length) return <JobOffers />;
   const t = userTeam(c);
   return (
     <div className="gx-off">
@@ -284,7 +299,7 @@ function Fired() {
         <div>
           <p className="gx-dim">{weekLabel(c)}</p>
           <h1 tabIndex={-1} data-screen-title>You're fired</h1>
-          <p className="gx-lead">The owner has seen enough. Job security fell to {Math.round(c.jobSecurity)}. Start a new career from Save slots in the options.</p>
+          <p className="gx-lead">{bossOf(c)} has seen enough. Job security fell to {Math.round(c.jobSecurity)}. Start a new career from Save slots in the options.</p>
         </div>
       </div>
     </div>
@@ -366,7 +381,7 @@ export function WeekRecap() {
           <ul className="gx-lines">
             {upset && <li><b>Upset</b>{c.teams[upset.w].name} beat the {c.teams[upset.l].name}, rated {upset.gap} points higher.</li>}
             {close && <li><b>Closest game</b>{c.teams[close.away].name} {close.result!.score[1]}, {c.teams[close.home].name} {close.result!.score[0]}{close.result!.ot ? " in overtime" : ""}.</li>}
-            <li><b>Your division</b>You are {ordinal(d.place)} in the {d.name} at {recordOf(c, c.userTeam)}.</li>
+            <li><b>{c.level === "college" ? "Your conference" : c.level ? "Your district" : "Your division"}</b>You are {ordinal(d.place)} in the {d.name} at {recordOf(c, c.userTeam)}.</li>
             {hurt.length > 0 && <li><b>Injuries</b>{hurt.map((i) => `${shortName(c.players[i.playerId])} (${plural(i.weeks, "week")})`).join(", ")}.</li>}
             {stories(c).filter((s) => s.kind === "trades" && s.unread).slice(0, 1).map((s) => <li key={s.id}><b>Trade desk</b>{s.title}.</li>)}
           </ul>

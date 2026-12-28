@@ -441,7 +441,8 @@
 .gx-poolfind { display: block; margin: 8px 0; } .gx-poolfind input { width: 100%; min-height: 42px; }
 
 /* The way in to Road to Glory, on the front of the game: a dented door with tape on it. */
-.gx-road { display: grid; grid-template-columns: 132px 1fr auto; gap: 26px; align-items: center; width: 100%; padding: 0 26px 0 0; border: 0; background: linear-gradient(90deg, #355a45, #27453a 60%, #1c332b); box-shadow: inset 0 0 0 3px rgb(0 0 0 / 0.35), inset 0 0 0 5px rgb(255 255 255 / 0.08); color: #fff; font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: transform 0.18s; }
+/* Never less than itself: a message lower down on a short screen used to squeeze it flat. */
+.gx-road { flex: none; min-height: 112px; display: grid; grid-template-columns: 132px 1fr auto; gap: 26px; align-items: center; width: 100%; padding: 0 26px 0 0; border: 0; background: linear-gradient(90deg, #355a45, #27453a 60%, #1c332b); box-shadow: inset 0 0 0 3px rgb(0 0 0 / 0.35), inset 0 0 0 5px rgb(255 255 255 / 0.08); color: #fff; font: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: transform 0.18s; }
 .gx-road:hover { transform: translateY(-3px); } .gx-road > span:nth-child(2) { display: grid; gap: 4px; padding: 20px 0; } .gx-road b { font-size: 2.1rem; font-weight: 800; line-height: 1; } .gx-road small { font-size: 1.06rem; } .gx-road em { font-style: normal; font-weight: 700; padding: 11px 20px; background: #ddcf9f; color: #17140f; transform: rotate(-1.4deg); }
 .gx-road-door { align-self: stretch; display: grid; gap: 8px; align-content: center; justify-items: center; background: #4d7a61; box-shadow: inset -8px 0 14px rgb(0 0 0 / 0.35); } .gx-road-door i { width: 64%; height: 7px; border-radius: 4px; background: rgb(0 0 0 / 0.5); }
 .gx-road-or { font-size: 1.2rem; font-weight: 700; margin: 14px 0 0; }

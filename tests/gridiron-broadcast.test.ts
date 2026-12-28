@@ -387,7 +387,9 @@ describe("packages", () => {
     expect(pickThemeId({ year: 2026, week: 3, today: new Date(2027, 2, 18) })).toBe("regular");
     expect(pickThemeId({ year: 2026, week: 22, round: "BOWL", today })).toBe("bowl");
     for (const id of THEME_IDS) expect(pickThemeId({ year: 2026, week: 3, setting: id })).toBe(id);
-    const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true, station: "auto" };
+    const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true, station: "auto", kickMeter: "multi" };
+    expect(parseSettings('{"kickMeter":"classic"}')).toMatchObject({ kickMeter: "classic" });
+    expect(parseSettings('{"kickMeter":"none"}')).toMatchObject({ kickMeter: "multi" });
     expect(parseSettings(null)).toEqual({ level: "full", quick: false, ...view });
     // The seasonal dress is not a setting: an old choice of one is let go.
     expect(parseSettings('{"level":"off","quick":true,"theme":"bowl","network":"classic"}')).toEqual({ level: "off", quick: true, ...view, network: "classic" });
@@ -428,5 +430,29 @@ describe("packages", () => {
       expect(conditions("Dome", s, 5).wind).toBeNull();
     }
     expect(RANK.takeover).toBeGreaterThan(RANK.segment);
+  });
+});
+
+describe("time to read", () => {
+  it("gives a graphic more time the more there is on it, and the snap waits for it", async () => {
+    const { item, readMs } = await import("../src/games/gridiron/broadcast/director");
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ team: i, label: `AAA at BBB${i}`, value: "21-17", note: "4th quarter, 3:12" }));
+    const around = (n: number) => ({ kind: "around", lane: "card", side: 0, around: { topic: "scores", title: "Around the league", note: "Right now", rows: rows(n), say: "" }, say: "" }) as never;
+    expect(readMs(around(5))).toBeGreaterThan(readMs(around(2)));
+    expect(item(around(4), 5200).ms).toBeGreaterThanOrEqual(9000);
+    expect(item(around(4), 5200).ms).toBeLessThanOrEqual(11_000);
+    expect(item(around(4), 5200).hold).toBe(true);
+  });
+});
+
+describe("the 3D package", () => {
+  it("is a station you can choose, and never the one a game is given by itself", async () => {
+    const { STATION_IDS, pickStation } = await import("../src/games/gridiron/broadcast/networks/stations");
+    expect(STATION_IDS[0]).toBe("d3");
+    const at = (week: number, slot: "early" | "late" | "evening" | "night", setting: "auto" | "d3") => pickStation({ seed: 7, year: 2026, game: { week, id: `g${week}` } as never, slot: slot as never, awayConf: 0, theme: "regular", setting });
+    for (let week = 1; week <= 18; week++) for (const slot of ["early", "late", "evening", "night"] as const) {
+      expect(at(week, slot, "auto")).not.toBe("d3");
+      expect(at(week, slot, "d3")).toBe("d3");
+    }
   });
 });
