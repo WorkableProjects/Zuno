@@ -12,6 +12,12 @@ function load(ac: BaseAudioContext, name: string): Promise<AudioBuffer | null> {
   if (!one) all.set(name, (one = fetch(`${import.meta.env.BASE_URL}sounds/gridiron/hooks/${name}.mp3`).then(async (r) => (r.ok ? ac.decodeAudioData(await r.arrayBuffer()) : null)).catch(() => { all.delete(name); return null; })));
   return one;
 }
+/** The one that is playing. It goes on under the rest of the show before the game, until the kickoff. */
+let playing: { duck: () => void; end: (slow?: boolean) => void } | null = null;
+/** The opening is over and the rest of the show goes on: the music steps back. */
+export const duckHook = () => playing?.duck();
+/** The kickoff, or the way out: it fades. */
+export const endHook = () => playing?.end(true);
 /** Starts at bar `from` and returns a way to stop. If the file is late it comes in where the picture is by then. */
 export function startHook(net: Package, season: ThemeId, from = 0, vol = 1): () => void {
   const level = { off: 0, low: 0.4, full: 0.8 }[loadSoundLevel()] * vol, bed = level ? openSfxBed(level) : null;
@@ -38,10 +44,16 @@ export function startHook(net: Package, season: ThemeId, from = 0, vol = 1): () 
     void load(ac, net).then((b) => put(b, first, 1, first * bar, 7));
     void load(ac, `season-${season}`).then((b) => { if (from < 1) put(b, 0, 1, 0, 1); put(b, 7, 1); });
   }
-  return () => {
+  const end = (slow = false) => {
     if (over) return;
     over = true;
-    gain.gain.setTargetAtTime(0, ac.currentTime, 0.09);
-    window.setTimeout(() => { for (const s of nodes) { try { s.stop(); } catch { /* it has already ended */ } } gain.disconnect(); bed.stop(); }, 500);
+    if (playing === me) playing = null;
+    gain.gain.cancelScheduledValues(ac.currentTime);
+    gain.gain.setTargetAtTime(0, ac.currentTime, slow ? 0.8 : 0.3);
+    window.setTimeout(() => { for (const s of nodes) { try { s.stop(); } catch { /* it has already ended */ } } gain.disconnect(); bed.stop(); }, slow ? 4000 : 1500);
   };
+  const me = { duck: () => { if (!over) gain.gain.setTargetAtTime(0.38, ac.currentTime, 0.5); }, end };
+  playing?.end();
+  playing = me;
+  return () => end();
 }

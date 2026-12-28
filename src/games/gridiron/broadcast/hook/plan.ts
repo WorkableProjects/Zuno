@@ -13,7 +13,7 @@ import type { Take } from "./StarStage";
 export type Package = NetworkId | Station;
 /** Beats a minute of the piece each package opens to. The same numbers are in public/sounds/gridiron/hooks/tempo.json. */
 export const SCORE: Record<Package, number> = {
-  d3: 126.0, cbs: 122.46, fox: 127.84, nbc: 129.97, tnf: 103.87, espn: 131.83, nfln: 118.65, netflix: 95.0, yt: 128.0, hs: 122.0, college: 103.02, zuno: 120.15, prime: 102.0, classic: 133.15, one: 122.15, vision: 108.05, press: 106.87, arcade: 126.0, chalk: 124.11, varsity: 121.15, gala: 115.14,
+  d3: 120.02, cbs: 128.0, fox: 104.94, nbc: 139.92, tnf: 89.97, espn: 99.98, nfln: 117.97, netflix: 89.97, yt: 102.97, hs: 170.13, college: 150.05, zuno: 160.24, prime: 109.95, classic: 139.92, one: 104.94, vision: 102.97, press: 120.02, arcade: 97.97, chalk: 159.94, varsity: 154.86, gala: 135.1,
 };
 export const CUTS = [0, 1, 3, 5, 7] as const;
 export const BARS = 8, TAIL = 1.5;

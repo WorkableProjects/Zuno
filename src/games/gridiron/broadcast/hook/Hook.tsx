@@ -1,6 +1,6 @@
 /** The opening of the broadcast: the package, one star, the other, both of them, and the game. Every package has its own shapes, type, cuts and music; every season dresses all of them. */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { startHook } from "../../gmHook";
+import { duckHook, startHook } from "../../gmHook";
 import { wearOf } from "../../gmGear";
 import { heightOf, weightOf } from "../../gmPhysique";
 import { fullName } from "../../gmPlayers";
@@ -21,7 +21,7 @@ import { NETWORKS } from "../networks/networks";
 import type { Station } from "../networks/stations";
 import type { Stage } from "../segments/parts";
 import { HOLIDAYS, showOf, type Theme } from "../themes";
-import { barOf, beatAt, CUTS, hookLine, hookTakes, SHORT_FROM, type Package } from "./plan";
+import { hookMs, barOf, beatAt, CUTS, hookLine, hookTakes, SHORT_FROM, type Package } from "./plan";
 import type { Texture } from "./wall";
 import { held, StarStage, type Actor } from "./StarStage";
 import "./hook.css";
@@ -74,16 +74,37 @@ function Back({ theme, words, plain }: { theme: Theme; words: [string, string]; 
 }
 const Badge = ({ theme, size }: { theme: Theme; size: number }) => (theme.tv ? <NetMark theme={theme} /> : <span className="hk-badge">{HOLIDAYS.has(theme.id) ? <HolidayBadge id={theme.id} /> : <LeagueMark size={size} ink="#F4F5F1" cut="#0A0D12" />}<b>{NAME(theme)}</b></span>);
 
+/** How each package flies through its own shape: how far one frame is turned against the last (degrees), how the whole tube tips over on the way, and how it is stretched. */
+const FLY: Record<Package, readonly [turn: number, tipX: number, tipY: number, wide: number, tall: number]> = {
+  d3: [0, 0, 0, 1, 1], cbs: [17, 0, 18, 1.1, 1.1], fox: [0, 26, -10, 1.75, 0.9], nbc: [30, -14, 0, 1.15, 1.15], tnf: [-6, 0, -15, 1.7, 1], espn: [3, 12, 14, 1.8, 0.82], nfln: [45, 0, 0, 1.2, 1.2], netflix: [0, 0, 12, 1.5, 1.35], yt: [-11, 10, -16, 1.6, 0.95],
+  hs: [9, 0, 0, 1.2, 1], college: [0, 14, 0, 1.4, 1], zuno: [12, -10, 12, 1.4, 1], prime: [22, 0, 0, 1.2, 1.2], classic: [36, 0, 0, 1.1, 1.1], one: [0, 0, 20, 1.3, 1.3], vision: [90, 0, 0, 1.4, 1], press: [4, 0, 0, 1.5, 1.1], arcade: [45, 20, 20, 1.2, 1.2], chalk: [-8, 0, 0, 1.3, 1], varsity: [6, 10, 0, 1.4, 1], gala: [22.5, 0, 0, 1.15, 1.15],
+};
+/** Frames of the package's own shape, one behind another in a real space, and the two clubs along the walls. */
+function Tube({ theme, words, slow = false }: { theme: Theme; words: [string, string]; /** Drifting behind the last card instead of flying. */ slow?: boolean }) {
+  const net = showOf(theme), look = LOOK[net], [turn, tipX, tipY, wide, tall] = FLY[net];
+  return (
+    <div className="hk-tube" data-slow={slow || undefined} aria-hidden="true" style={v({ "--turn": `${turn}deg`, "--tx": `${tipX}deg`, "--ty": `${tipY}deg`, "--w": wide, "--h": tall })}><span>
+      {Array.from({ length: 13 }, (_, r) => <i key={r} data-r={r % 3} style={v({ "--r": r })}><svg viewBox="-130 -130 260 260"><path d={net === "nbc" ? burst(6, 122, 50) : look.shape} /></svg></i>)}
+      {words.map((w, x) => <b key={x} data-x={x}>{`${w} `.repeat(5)}</b>)}
+    </span></div>
+  );
+}
+/** The start of the show: at full speed through it, until the package's name fills the picture. */
+const Rush = ({ theme, round, words }: { theme: Theme; round: string; words: [string, string] }) => <div className="hk-rush"><Tube theme={theme} words={words} /><div className="hk-ident"><Badge theme={theme} size={260} /><strong>{round}</strong></div></div>;
+
 export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: Theme }) {
   const net = showOf(theme), from = d.short ? SHORT_FROM : 0, bar = barOf(net), players = d.stars.map((id) => s.show.c.players[id]) as [Player, Player];
-  const [beat, setBeat] = useState(() => beatAt(net, 0, from)), [flat, setFlat] = useState(false);
+  const [beat, setBeat] = useState(() => beatAt(net, 0, from)), [flat, setFlat] = useState(false), [go, setGo] = useState(false);
   // For the screenshot page: `hk` with a number of seconds stops everything there.
   useEffect(() => { if (!import.meta.env.DEV) return; const stop = (e: Event) => { held.at = (e as CustomEvent<number>).detail; setBeat(beatAt(net, held.at, from)); }; window.addEventListener("hk", stop); return () => { held.at = null; window.removeEventListener("hk", stop); }; }, [net, from]);
-  useEffect(() => startHook(net, theme.id, from), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing starts before the two of them are standing there: not the picture, not the music, and not the time it has on air.
+  useEffect(() => { const late = window.setTimeout(() => setGo(true), 8000); return () => window.clearTimeout(late); }, []);
+  useEffect(() => { if (!go) return; s.keep?.(hookMs(net, from)); startHook(net, theme.id, from); return duckHook; }, [go]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!go) return;
     const all = CUTS.map((b, i) => (b > from ? window.setTimeout(() => { if (held.at === null) setBeat(i); }, (b - from) * bar * 1000) : 0));
     return () => all.forEach((x) => window.clearTimeout(x));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [go]); // eslint-disable-line react-hooks/exhaustive-deps
   const actors = useMemo(() => players.map((p, x): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim], screen: { team: s.teams[x], ink: s.teams[x].colors, shape: (typeof Path2D === "undefined" ? null : new Path2D(LOOK[net].shape)) as Path2D, texture: LOOK[net].texture, font: FACE[net] ?? "\"Saira Variable\", sans-serif", lean: LOOK[net].lean } })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const takes = useMemo(() => hookTakes(net, players, from), []); // eslint-disable-line react-hooks/exhaustive-deps
   const who = beat === 1 ? 1 : beat === 2 ? 0 : null, c = panelVars(s.colors[who ?? 0]), foe = { "--oc": s.colors[1].bg, "--oc-trim": s.colors[1].trim };
@@ -91,7 +112,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   const day = d.open.date.split(",")[0], round = theme.id === "regular" ? d.open.round : theme.name;
   const deep = net === "d3";
   let front: ReactNode = null;
-  if (beat === 0) front = deep ? <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="tunnel" /> : <div className="hk-ident"><Badge theme={theme} size={260} /><strong>{round}</strong></div>;
+  if (beat === 0) front = deep ? <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="tunnel" /> : <Rush theme={theme} round={round} words={[s.teams[1].name, s.teams[0].name]} />;
   else if (t && p && line) front = (
     <div className="hk-star">
       <span className="hk-crest" aria-hidden="true"><TeamLogo team={t} size={300} /></span>
@@ -109,6 +130,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   else front = (
     <div className="hk-game">
       {deep && <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="hall" />}
+      {!deep && <><span className="hk-halves" aria-hidden="true">{([1, 0] as const).map((x) => <i key={x} style={panelVars(s.colors[x])} />)}</span><Tube theme={theme} words={[s.teams[1].name, s.teams[0].name]} slow /></>}
       <div className="hk-teams">{([1, 0] as const).map((x) => <span key={x} style={panelVars(s.colors[x])} className={x ? "is-away" : "is-home"}><TeamLogo team={s.teams[x]} size={320} /><b>{s.teams[x].name}</b><small>{s.show.records[x]}</small></span>)}</div>
       {!deep && <span className="hk-mid"><Badge theme={theme} size={150} /></span>}
       <p><strong>{round}</strong><span>{day}, {d.open.stadium}</span><span>{d.open.weather}</span></p>
@@ -118,12 +140,12 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
     <div className="hk" data-pack={net} data-season={theme.id} data-beat={beat} style={{ ...c, ...foe, ...v({ "--bar": `${bar}s` }) } as CSSProperties}>
       <Bevel />
       {!(deep && (beat === 0 || beat === 4)) && (flat || beat === 0 || beat === 4) && <Back key={`b${beat}`} theme={theme} plain={beat === 0} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
-      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} pack={net} onNone={() => setFlat(true)} />}
+      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} pack={net} go={go} onReady={() => setGo(true)} onNone={() => { setFlat(true); setGo(true); }} />}
       {flat && (who !== null || beat === 3) && <div className="hk-flat">{(who !== null ? [who] : [1, 0]).map((x) => <img key={x} src={portraitUrl(players[x], s.teams[x].colors)} alt="" />)}</div>}
       <i className="hk-shade" />
-      <div className="hk-front" key={`f${beat}`}>{front}</div>
+      {(go || import.meta.env.DEV && held.at !== null) && <div className="hk-front" key={`f${beat}`}>{front}</div>}
       {/* The package's own transition, at the speed of the music: it covers the picture exactly on the bar line. */}
-      {CUTS.slice(1).filter((b) => b > from).map((b) => <Cut key={b} at={(b - from) * bar} theme={theme} a={s.colors[b === 1 ? 1 : 0].bg} b={s.colors[b === 3 ? 0 : 1].bg} />)}
+      {go && CUTS.slice(1).filter((b) => b > from).map((b) => <Cut key={b} at={(b - from) * bar} theme={theme} a={s.colors[b === 1 ? 1 : 0].bg} b={s.colors[b === 3 ? 0 : 1].bg} />)}
     </div>
   );
 }

@@ -84,7 +84,7 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
     case "tape": return "Head to head";
     case "five": return "Tonight";
     case "ratings": return "Player ratings";
-    case "draft-class": return "The new class";
+    case "draft-class": return "The young players";
     case "race": return "The race";
     case "overtime": return "Overtime";
     case "final-player": return "Player of the game";

@@ -1,3 +1,4 @@
+import { endHook } from "../gmHook";
 import { useSystemMenuOpen } from "../../../lib/systemMenu";
 import { Impact, Momentum } from "../broadcast/Impact";
 import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
@@ -187,6 +188,9 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
   const segment = air.active && isSegment(air.active.payload) ? air.active.payload : null;
   const event = air.active && !isSegment(air.active.payload) ? (air.active as Parameters<typeof Scorebug>[0]["event"]) : null;
   const pregame = f.pregame;
+  // The music of the opening plays under everything before the kickoff.
+  useEffect(() => { if (!pregame) endHook(); }, [pregame]);
+  useEffect(() => endHook, []);
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
   const deciding = f.flagAsk !== null && !replaying && !f.sim;
   const quiet = !f.hands && !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
@@ -206,7 +210,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
         {f.hands && !f.sim && <PlayHud state={f.hands.state} name={you?.name ?? ""} num={you?.num ?? 0} pos={(you && g.players[you.id]?.pos) ?? ""} clock={f.hands.clock} hints={settings.hints} defense={f.hands.side === 1} setup={f.hands.setup} plan={f.hands.plan} names={[...f.hands.look.spec.offPlayers, ...f.hands.look.spec.defPlayers].map((p) => p.name)} onSheets={() => { f.setPaused(true); setSheets(true); }} />}
         {sheets && <ControlSheets at={f.hands?.state.sheet} onClose={() => { setSheets(false); f.setPaused(false); }} />}
 
-        <SegmentLayer item={air.active} stage={stage} theme={theme} reduced={f.reduced} live={f.live} pad={f.pad} clear={clearSide(ballX)} onSkip={f.skipShow} />
+        <SegmentLayer item={air.active} stage={{ ...stage, keep: (ms) => { if (air.active) air.keep(air.active.id, ms); } }} theme={theme} reduced={f.reduced} live={f.live} pad={f.pad} clear={clearSide(ballX)} onSkip={f.skipShow} />
 
         {event && !f.reduced && !f.sim && <Burst key={event.id} e={event.payload} id={event.id} ms={event.ms} theme={theme} teams={teams} colors={colors} dir={(event.payload.side === 0) === f.bug.rightToHome ? 1 : -1} />}
 
@@ -296,7 +300,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
 
         {f.sim && <SimCard f={f} sim={f.sim} />}
 
-        {theme.tv && (STATION_IDS as readonly string[]).includes(theme.tv) && settings.level !== "off" && settings.around !== "off" && <Ticker games={f.leagueScores(f.atSeconds(seen))} week={game.special ?? (game.round ? "Playoffs" : `Week ${game.week}`)} theme={theme} teams={c.teams} />}
+        {theme.tv && (STATION_IDS as readonly string[]).includes(theme.tv) && settings.level !== "off" && settings.around !== "off" && !pregame && <Ticker games={f.leagueScores(f.atSeconds(seen))} week={game.special ?? (game.round ? "Playoffs" : `Week ${game.week}`)} theme={theme} teams={c.teams} />}
         <Scorebug
           bug={f.bug}
           info={status === "animating" && !f.animDone ? undefined : f.info}

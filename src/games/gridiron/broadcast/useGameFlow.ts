@@ -29,6 +29,8 @@ import { useLivePlay } from "./useLivePlay";
 import { airOf, lineCalls } from "../gmSnap";
 import { hashSeed } from "../gmRandom";
 import { canDraw3D } from "../field3d/Field3D";
+import { wearOf } from "../gmGear";
+import { heightOf, weightOf } from "../gmPhysique";
 import type { Film } from "../field3d/film";
 import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
@@ -669,10 +671,22 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const eleven = offenseUnit(g, o, "11"), men = [...eleven.players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
     return men.length < 22 ? null : { key: unitDue, ...(introduced.current.has(o) || comesOn ? {} : { huddled: true }), offense: o, qb: eleven.roles.indexOf("QB"), men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
   }, [unitDue, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The show waits for its pictures: what is on air is on air for so many seconds, and a computer still getting ready would miss them. */
+  const [warm, setWarm] = useState(() => typeof window === "undefined" || reduced || settings.level === "off" || flatOnly);
+  useEffect(() => {
+    if (warm) return;
+    let gone = false;
+    const go = () => { if (!gone) setWarm(true); }, late = window.setTimeout(go, 12_000);
+    const men = pregame(show, viewRef.current, settings.level).flatMap((x): Array<{ id: number; side: 0 | 1 }> => { const d = x.payload as Segment; return d.kind === "hook" ? d.stars.map((id, i) => ({ id, side: i as 0 | 1 })) : d.kind === "five" ? d.ids.map((id) => ({ id, side: d.side })) : []; });
+    void Promise.all([import("./hook/studio"), import("./hook/StarStage")]).then(([a, b]) => a.warmUp(men.flatMap(({ id, side }) => { const p = c.players[id]; return p ? [{ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: side ? away : home, away: side === 1, glow: ["#fff", "#fff"] as [string, string] }] : []; }), b.dressed)).catch(() => false).finally(go);
+    return () => { gone = true; window.clearTimeout(late); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { void import("./hook/studio").then((x) => x.closeStudio()); }, []);
   // Drive the game: decide what happens when idle.
   useEffect(() => {
     if (status !== "idle" || replaying || halftimeOpen || tossOpen || sim) return;
     if (!opened.current) {
+      if (!warm) return;
       opened.current = true;
       const items = pregame(show, viewRef.current, settings.level);
       if (items.length) {

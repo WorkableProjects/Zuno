@@ -77,7 +77,7 @@ export type Segment =
   | (Base & { kind: "five"; lane: "show"; side: 0 | 1; ids: number[] })
   | (Base & { kind: "booth"; lane: "card"; names: [string, string]; faces: [number, number] })
   | (Base & { kind: "ratings"; lane: "show"; side: 0 | 1; id: number; rows: Array<[label: string, value: number]> })
-  | (Base & { kind: "draft-class"; lane: "show"; side: 0 | 1; year: number; rows: Array<{ round: number; pick: number; name: string; pos: string; school: string }> })
+  | (Base & { kind: "draft-class"; lane: "show"; side: 0 | 1; year: number; /** No draft yet in this league: his age and number stand where the round and the pick would. */ young?: boolean; rows: Array<{ round: number; pick: number; name: string; pos: string; school: string }> })
   | (Base & { kind: "stakes"; lane: "show"; lines: string[]; ratings: [Rating, Rating]; seasons: [string, string] })
   | (Base & { kind: "stories"; lane: "show"; rows: Array<{ player: PlayerRef; title: string; text: string }> })
   | (Base & { kind: "keys"; lane: "show"; rows: KeyRow[] })
@@ -836,6 +836,11 @@ function draftClass(s: Show): NewItem<OnAir>[] {
   for (const side of SIDES) {
     const rows = Object.values(s.c.players).filter((p) => p.teamId === s.teams[side].id && p.draft?.year === s.c.year && p.draft.round > 0).sort((a, b) => a.draft!.pick - b.draft!.pick).slice(0, 7).map((p) => ({ round: p.draft!.round, pick: p.draft!.pick, name: fullName(p), pos: p.pos, school: p.college }));
     if (rows.length >= 3) return [{ ...item({ kind: "draft-class", lane: "show", side, year: s.c.year, rows, say: `The ${s.teams[side].name} draft class of ${s.c.year}. ${rows.slice(0, 3).map((r) => `Round ${r.round}, ${r.name}`).join(". ")}.` }, 0), ms: 7400 }];
+  }
+  // A league in its first season has not held a draft: the best of the men who are 23 or younger.
+  for (const side of SIDES) {
+    const men = Object.values(s.c.players).filter((p) => p.teamId === s.teams[side].id && !p.ps && !p.draft && p.age <= 23).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id).slice(0, 7);
+    if (men.length >= 3) return [{ ...item({ kind: "draft-class", lane: "show", side, year: s.c.year, young: true, rows: men.map((p) => ({ round: p.age, pick: p.num, name: fullName(p), pos: p.pos, school: p.college })), say: `The young ${s.teams[side].name}: ${men.slice(0, 3).map(fullName).join(", ")}.` }, 0), ms: 7400 }];
   }
   return [];
 }
