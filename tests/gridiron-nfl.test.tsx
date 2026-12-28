@@ -147,7 +147,7 @@ describe("every station is a broadcast of its own", () => {
     speak("nfl");
   });
   it("has its own sound, boards, cards, replay and scorebug takeover", () => {
-    const css = readFileSync("src/games/gridiron/broadcast/networks/tvboards.css", "utf8");
+    const css = ["tvboards", "airshow", "air"].map((f) => readFileSync(`src/games/gridiron/broadcast/networks/${f}.css`, "utf8")).join("\n");
     const tune = { voice: "brass" as const, root: 220, notes: [[0, 0, 0.3], [4, 0.3, 0.3], [7, 0.6, 0.5]] as Array<[number, number, number]> };
     expect(new Set(STATION_IDS.map((n) => JSON.stringify(arrange(tune, n)))).size).toBe(STATION_IDS.length);
     for (const id of THEME_IDS) for (const n of STATION_IDS) { const t = arrange(getTheme(id).sting, n); for (const [note, at, len] of t.notes) { const f = t.root * 2 ** (note / 12); expect(f, `${id} ${n}`).toBeGreaterThan(40); expect(f, `${id} ${n}`).toBeLessThan(6000); expect(at + len, `${id} ${n}`).toBeLessThan(9); } }

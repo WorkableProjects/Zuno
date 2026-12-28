@@ -44,6 +44,8 @@ When a rule here and an old document disagree, this file wins. When the owner sa
 - **Parts of the app that load later go through `again()`** (`src/lib/again.ts`): one failed download must never leave somebody stuck.
 - **Reduced motion, a controller, a keyboard, a phone and all six Zuno themes** work in every new screen.
 - Text in the interface is plain and short: no em dashes, no hype.
+- **Voices may be synthetic, never a copy of a real person.** The booths of Twitch, SportsCenter and Colossus are spoken by Kokoro
+  (`scripts/gridiron/booth.py`). The player decides whether voices or effects have the right of way.
 - **Sound and music are real recordings** with an open license, listed with their source. No generated music, no real network themes, no
   copies of real people's voices.
 - NFL mode may use the club logos, uniforms and the NFL shield. The generic 3D package is called **"3D"**. No EA or Madden logos.
@@ -51,8 +53,8 @@ When a rule here and an old document disagree, this file wins. When the owner sa
 
 ## 3. Broadcast packages
 
-There are 21: ten of our own (`NetworkId` in `broadcast/networks/networks.ts`: zuno, prime, classic, one, vision, press, arcade, chalk,
-varsity, gala), nine stations for NFL games and two for the way up (`Station` in `broadcast/networks/stations.ts`: d3, cbs, fox, nbc, tnf, espn,
+There are 24: ten of our own (`NetworkId` in `broadcast/networks/networks.ts`: zuno, prime, classic, one, vision, press, arcade, chalk,
+varsity, gala), nine stations for NFL games, three guests that carry any league (tw, sc, colossus: `GUESTS`) and two for the way up (`Station` in `broadcast/networks/stations.ts`: d3, cbs, fox, nbc, tnf, espn,
 nfln, netflix, yt, and hs, college).
 
 ### The one rule
@@ -74,6 +76,7 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 | Part | What is expected | Where |
 |---|---|---|
 | Identity | Name, one-line description, colors, type, how many pixels the scorebug covers | `broadcast/networks/networks.ts` or `stations.ts`, `broadcast/themes.ts` |
+| Versus page | The page before a game (`Matchup.tsx`) wears the package that is picked: its own place, type, plates and way of moving, taken straight from its scorebug. **Every package has one, always** | `shell/versus.tsx` (`VERSUS`), `versus.css` |
 | Scorebug | Every state: down and distance, clock, play clock, timeouts, flag, red zone, try, final. Never covers the ball or the players' feet | `networks/NetworkBug.tsx`, `Fresh.tsx`, `Real.tsx` and the package's CSS |
 | Opening | One bar that says its own name, over exactly on the beat | `broadcast/hook/Openings.tsx`, `openings.css` |
 | Show before the game | Stakes, player stories, coin toss, starters in its own 3D studio with its own way of revealing them | `broadcast/hook/sets.ts`, `room.ts`, `films.ts`, `Hook.tsx` |
@@ -85,6 +88,13 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 | Celebrations and covers | Turnover, sack, big play bursts and transitions | `broadcast/fx/` |
 | Seasons | Halloween, Thanksgiving, Christmas, St. Patrick's Day, 4th of July and every playoff round, **in the package's own material** | `networks/Season.tsx`, `season.css`, `fx/seasons.ts` |
 | Sound | Its own hits for tiles, boards and replays, and its music | `gmShowSfx.ts`, `broadcast/hook/plan.ts` (`SCORE`) |
+
+### The guests: a scorebug with an engine
+
+Twitch, SportsCenter and Colossus (`networks/Air.tsx`) never open a box beside themselves: a flag, a try, a fact or the final is said by a part of the
+machine. Each has an engine (`broadcast/air/engine.ts`, pure and tested) that is fed by bug events and by `pulse.ts`, and writes `--heat`, `--beat`,
+`--voice` and `--pull` to the scorebug. Whoever adds a moment to PLAYS gives it a worth in `WORTH` and a line in `SAID`. Colossus alone has the acts of the
+hall (`segments/Hall.tsx`): the Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates.
 
 ### How it has to behave
 

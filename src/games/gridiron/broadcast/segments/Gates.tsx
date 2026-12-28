@@ -13,6 +13,7 @@ import "./gates.css";
 const v = (o: Record<string, string | number>) => o as CSSProperties;
 /** How many pieces it is made of, and whether the word stands on every one of them (so that it comes apart with them). */
 const PIECES: Record<Package, [number, boolean?]> = {
+  tw: [9], sc: [12], colossus: [2],
   d3: [4, true], cbs: [1], fox: [2, true], nbc: [14], tnf: [3, true], espn: [2, true], nfln: [4], netflix: [16], yt: [1, true], hs: [1, true], college: [60],
   zuno: [3], prime: [5], classic: [1, true], one: [1, true], vision: [96], press: [1, true], arcade: [1, true], chalk: [5, true], varsity: [2, true], gala: [12],
 };

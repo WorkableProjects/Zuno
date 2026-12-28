@@ -6,6 +6,7 @@
 import type { Station } from "../networks/stations";
 import type { Moment } from "./bursts";
 import { back, clamp, easeIn, easeInOut, easeOut, step, tint, type Cover, type Ctx, type Kit } from "./covers";
+import { coBurst, coCover, scBurst, scCover, twBurst, twCover } from "./airfx";
 import type { Burst } from "./freshfx";
 import { lit, mark, put, shade } from "./netfx";
 import { drawSeason, inkOf } from "./seasons";
@@ -357,6 +358,6 @@ const d3Burst: Burst = (c, m, t, up, k) => {
   c.globalAlpha = 1;
 };
 
-const all = <T,>(d3: T, cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T): Record<Station, T> => ({ d3, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
-export const TV_COVER = all<Cover>(hold("d3", d3Cover), hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover), hold("hs", hsCover), hold("college", collegeCover));
-export const TV_BURST = all<Burst>(dressed("d3", d3Burst), dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst));
+const all = <T,>(d3: T, cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T, tw: T, sc: T, colossus: T): Record<Station, T> => ({ tw, sc, colossus, d3, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
+export const TV_COVER = all<Cover>(hold("d3", d3Cover), hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover), hold("hs", hsCover), hold("college", collegeCover), hold("tw", twCover), hold("sc", scCover), hold("colossus", coCover));
+export const TV_BURST = all<Burst>(dressed("d3", d3Burst), dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst), dressed("tw", twBurst), dressed("sc", scBurst), dressed("colossus", coBurst));

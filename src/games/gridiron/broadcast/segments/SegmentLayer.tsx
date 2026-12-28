@@ -1,4 +1,5 @@
 /** Puts the director's segment on air: a full board, a lower-third card or a replay. */
+import { Hall } from "./Hall";
 import { Glyph } from "../../control/Glyph";
 import { useState, type CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
@@ -62,6 +63,7 @@ function BoardOf({ s, d, theme, moves }: { s: Stage; d: Extract<Segment, { lane:
     case "performers": return big ? <BestRoom s={s} d={d} theme={theme} /> : <Performers s={s} d={d} />;
     case "race": return <Race s={s} d={d} />;
     case "overtime": return <Overtime s={s} d={d} />;
+    case "hall": return <Hall s={s} d={d} />;
     case "final-player": return <FinalPlayer s={s} d={d} />;
     case "standings": return <StandingsAfter s={s} d={d} />;
     case "story": return <Story s={s} d={d} />;
@@ -92,6 +94,7 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
     case "draft-class": return "The young players";
     case "race": return "The race";
     case "overtime": return "Overtime";
+    case "hall": return d.title;
     case "final-player": return "Player of the game";
     case "standings": return "The standings";
     default: return undefined;

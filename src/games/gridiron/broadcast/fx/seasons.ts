@@ -28,6 +28,10 @@ export const inkOf = (k: Kit, own: readonly string[]): readonly string[] => (k.t
 type Place = (i: number, n: number, t: number, k: Kit) => [number, number, number, number, number];
 const loop = (x: number) => ((x % 1) + 1) % 1;
 const PLACE: Record<Station, Place> = {
+  // Up through the picture on a slant, like emotes; along two rails; and round and round over the fire.
+  tw: (i, _n, t, k) => { const u = loop(k.r[i] + t * (0.18 + 0.2 * k.r[i + 40])); return [k.w * (k.r[i + 80] * 1.2 - 0.05) + u * k.w * 0.12, k.h * (1.1 - 1.25 * u), 0.2 * Math.sin(t * 3 + i), 0.75 + 0.6 * k.r[i + 40], 1]; },
+  sc: (i, n, t, k) => { const row = i % 2, u = loop(i / n + t * 0.07 * (row ? -1 : 1)); return [u * k.w * 1.1 - k.w * 0.05, k.h * (row ? 0.9 : 0.1), 0, 0.85, 1]; },
+  colossus: (i, n, t, k) => { const u = loop(k.r[i] + t * 0.12), a = (i / n) * TAU * 4 + t * 0.8, w = 0.16 + 0.42 * u; return [k.w / 2 + Math.cos(a) * w * k.w, k.h * (1.05 - 1.15 * u), a, 0.5 + u * 0.8, Math.min(1, u * 5, (1 - u) * 4)]; },
   cbs: (i, n, t, k) => { const lane = i % 3, a = (i / n) * TAU * 3 + t * (lane % 2 ? -0.5 : 0.42), r = k.h * (0.36 + lane * 0.17) * easeOut(t / 0.7); return [k.w / 2 + Math.cos(a) * r * 1.35, k.h / 2 + Math.sin(a) * r, a, 1, clamp(t / 0.3)]; },
   fox: (i, _n, t, k) => { const u = loop(k.r[i] + t * (0.32 + 0.3 * k.r[i + 40])); return [k.w * (k.r[i + 80] * 1.4 + 0.1) - u * k.w * 0.4, u * k.h * 1.25 - k.h * 0.12, t * 5 * (k.r[i] - 0.5), 1.15, 1]; },
   nbc: (i, n, t, k) => { const u = loop(k.r[i] + t * 0.2), a = -Math.PI / 2 + ((i % 9) / 8 - 0.5) * 2.5; return [k.w / 2 + Math.cos(a) * u * k.w * 0.62, k.h * 1.05 + Math.sin(a) * u * k.h * 1.1, a + Math.PI / 2 + n * 0, 0.5 + u, Math.min(1, u * 5, (1 - u) * 4)]; },
@@ -102,7 +106,7 @@ function rails(c: Ctx, k: Kit, t: number, side: number, dark: string, bright: st
   for (const y of [0, k.h - h]) { const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, bright); g.addColorStop(0.45, dark); g.addColorStop(1, bright); c.fillStyle = g; c.fillRect(0, y, k.w, h); const s = c.createLinearGradient(x - 160, 0, x + 160, 0); s.addColorStop(0, "transparent"); s.addColorStop(0.5, "rgba(255,255,255,.85)"); s.addColorStop(1, "transparent"); c.fillStyle = s; c.fillRect(x - 160, y, 320, h); }
   void side;
 }
-const SIDE: Record<Station, number> = { d3: 1, cbs: 1, fox: -1, nbc: 1, tnf: -1, espn: 1, nfln: -1, netflix: 1, yt: -1, hs: 1, college: -1 };
+const SIDE: Record<Station, number> = { tw: -1, sc: 1, colossus: 1, d3: 1, cbs: 1, fox: -1, nbc: 1, tnf: -1, espn: 1, nfln: -1, netflix: 1, yt: -1, hs: 1, college: -1 };
 
 /** The whole season at `a` strength. `front` leaves the scene out: only the things that move, over a picture people want to see. */
 export function drawSeason(st: Station, c: Ctx, k: Kit, t: number, a: number, front = false) {

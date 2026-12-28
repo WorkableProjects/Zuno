@@ -2,6 +2,7 @@
 import { curtain } from "./curtain";
 import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
+import { felt as onAir } from "../broadcast/air/bus";
 import { loudness, pulseOf } from "./pulse";
 import { advance, felt, FELT, impactsOf, seen, type Impact } from "../sim/log/impacts";
 import type { UnitCue } from "./between";
@@ -315,6 +316,7 @@ export function Field3D(p: Field3DProps) {
           if (pulse) {
             const side = f.film.sides[pulse.who < 11 ? 0 : 1], loud = loudness(pulse, side === 0, !!q.neutral);
             if (q.alive && loud) s.stadium.cheer(loud);
+            if (q.alive && pulse.worth) onAir(pulse.worth, pulse.good ? side : side === 0 ? 1 : 0);
             if (q.alive && pulse.worth >= 0.6) s.stadium.sidelines.react({ kind: "big", side: pulse.good ? side : side === 0 ? 1 : 0 });
             if (pulse.knock && q.impact !== false) jolt.current.hit(pulse.knock, null);
             if (pulse.hold) held.current = { who: pulse.who, until: r.t + pulse.hold };

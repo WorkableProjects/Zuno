@@ -391,13 +391,13 @@ describe("packages", () => {
     const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true, station: "auto", kickMeter: "multi" };
     expect(parseSettings('{"kickMeter":"classic"}')).toMatchObject({ kickMeter: "classic" });
     expect(parseSettings('{"kickMeter":"none"}')).toMatchObject({ kickMeter: "multi" });
-    expect(parseSettings(null)).toEqual({ level: "full", quick: false, ...view });
+    expect(parseSettings(null)).toEqual({ level: "full", booth: "both", quick: false, ...view });
     // The seasonal dress is not a setting: an old choice of one is let go.
-    expect(parseSettings('{"level":"off","quick":true,"theme":"bowl","network":"classic"}')).toEqual({ level: "off", quick: true, ...view, network: "classic" });
-    expect(parseSettings('{"level":"x","network":"y","field":"4d","camera":"moon","zoom":1,"quality":null}')).toEqual({ level: "full", quick: false, ...view });
-    expect(parseSettings('{"field":"2d","camera":"all22","zoom":"wide","quality":"low"}')).toEqual({ level: "full", quick: false, ...view, field: "2d", camera: "all22", zoom: "wide" });
+    expect(parseSettings('{"level":"off","quick":true,"theme":"bowl","network":"classic"}')).toEqual({ level: "off", booth: "both", quick: true, ...view, network: "classic" });
+    expect(parseSettings('{"level":"x","network":"y","field":"4d","camera":"moon","zoom":1,"quality":null}')).toEqual({ level: "full", booth: "both", quick: false, ...view });
+    expect(parseSettings('{"field":"2d","camera":"all22","zoom":"wide","quality":"low"}')).toEqual({ level: "full", booth: "both", quick: false, ...view, field: "2d", camera: "all22", zoom: "wide" });
     expect(parseSettings('{"callKicks":false}')).toMatchObject({ callKicks: false, callFlags: true, stars: true });
-    expect(parseSettings("{")).toEqual({ level: "full", quick: false, ...view });
+    expect(parseSettings("{")).toEqual({ level: "full", booth: "both", quick: false, ...view });
     // How the picture is drawn is not a setting any more: one saved long ago is let go.
     for (const q of ["high", "medium", "low"]) expect(parseSettings(`{"quality":"${q}","v":3}`)).not.toHaveProperty("quality");
     expect(parseSoundLevel(null)).toBe("full");

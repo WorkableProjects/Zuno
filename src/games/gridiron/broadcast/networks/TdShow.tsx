@@ -23,6 +23,7 @@ import "@fontsource/limelight/latin-400.css";
 import "@fontsource/old-standard-tt/latin-700.css";
 import "@fontsource/cabin-sketch/latin-700.css";
 import "./tdShow.css";
+import "./airshow.css";
 
 const v = (o: Record<string, string | number>) => o as CSSProperties;
 const many = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
@@ -39,6 +40,26 @@ function lit(num: string, x: number, y: number, w: number): boolean {
 }
 
 const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
+  // Twitch: the clip of the day. His camera in a stepped window, the chat running up beside it, and the word cut in blocks.
+  tw: (p) => <>
+    <div className="xtw-tdbg">{many(18, (i) => <i key={i} style={v({ "--i": i, "--y": i % 9, "--r": ((i * 37) % 23) / 23 })} />)}</div>
+    <div className="xtw-cam"><span>{p.face}</span><b><i />Clipped</b><em>{p.abbr} {p.num}</em></div>
+    <div className="xtw-chat">{many(14, (i) => <p key={i} style={v({ "--i": i })}><b style={v({ "--c": ["#BF94FF", "#00F593", "#FF7AB0", "#7ACBFF"][i % 4] })}>{["row_f_seat_9", "fourth_and_long", "hash_marks", "tailgate_tom", "end_zone_ed", "two_deep", "no_huddle"][i % 7]}</b> {[p.word.toUpperCase(), `${p.last}!!!`, "GG", "CLIP IT", `${p.club} let's go`, "no way", "again again again"][(i * 3) % 7]}</p>)}</div>
+    <div className="xtw-tdword"><strong><Ltr t={p.word} /></strong><em>{p.first} {p.last}</em><Facts p={p} /></div>
+  </>,
+  // SportsCenter: the countdown. Placards turn from ten to one, and number one is him.
+  sc: (p) => <>
+    <div className="xsc-wall">{many(20, (i) => <i key={i} style={v({ "--x": i % 5, "--y": Math.floor(i / 5) })} />)}</div>
+    <div className="xsc-count">{[5, 4, 3, 2, 1].map((n, i) => <b key={n} style={v({ "--i": i })}>{n}</b>)}</div>
+    <div className="xsc-frame">{p.face}<i /></div>
+    <div className="xsc-plate"><small>{p.line}</small><strong>{p.first} {p.last}</strong><em>{p.word}</em><Facts p={p} /></div>
+  </>,
+  // Colossus: the wall falls and he stands in the breach, his number burning over him. Then his name is carved.
+  colossus: (p) => <>
+    <div className="xco-tdfire">{many(18, (i) => <i key={i} style={v({ "--i": i, "--r": ((i * 41) % 19) / 19 })} />)}</div><b className="xco-num">{p.num}</b>
+    <div className="xco-man">{p.face}</div><div className="xco-wall">{many(30, (i) => <i key={i} style={v({ "--x": i % 6, "--y": Math.floor(i / 6), "--dx": `${((i % 6) - 2.5) * 34}cqw`, "--dy": `${(Math.floor(i / 6) - 2) * 38}cqh`, "--t": `${((i * 47) % 100) - 50}deg`, "--r": ((i * 13) % 11) / 11 })} />)}</div>
+    <div className="xco-carved"><em>{p.word}</em><strong><Ltr t={p.last} /></strong><Facts p={p} /></div>{many(24, (i) => <u key={i} className="xco-spark" style={v({ "--i": i, "--r": ((i * 53) % 29) / 29 })} />)}
+  </>,
   // CBS: the analyst's pen draws the play that scored, then the diagram fills with the man who scored it.
   cbs: (p) => <>
     <svg className="xcb-field" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice">

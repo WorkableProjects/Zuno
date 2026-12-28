@@ -13,6 +13,7 @@ import type { Take } from "./StarStage";
 export type Package = NetworkId | Station;
 /** Beats a minute of the piece each package opens to. The same numbers are in public/sounds/gridiron/hooks/tempo.json. */
 export const SCORE: Record<Package, number> = {
+  tw: 149.81, sc: 135.1, colossus: 111.3,
   d3: 120.02, cbs: 128.0, fox: 104.94, nbc: 139.92, tnf: 89.97, espn: 99.98, nfln: 117.97, netflix: 89.97, yt: 102.97, hs: 170.13, college: 150.05, zuno: 160.24, prime: 109.95, classic: 139.92, one: 104.94, vision: 102.97, press: 120.02, arcade: 97.97, chalk: 159.94, varsity: 154.86, gala: 135.1,
 };
 export const CUTS = [0, 1, 3, 5, 7] as const;
@@ -62,7 +63,7 @@ export function manners(pos: Pos, seed: number): [Pose, Pose] {
 }
 /** Every angle of it. Actor 0 is the home side's man, 1 the visitors'. `slow` packages drift where the others drive. */
 export function hookTakes(net: Package, men: readonly [Pick<Player, "pos" | "id">, Pick<Player, "pos" | "id">], from = 0): Take[] {
-  const bar = barOf(net), at = (b: number) => Math.max(0, (b - from) * bar), slow = ["netflix", "prime", "gala", "one", "chalk"].includes(net) ? 0.55 : 1;
+  const bar = barOf(net), at = (b: number) => Math.max(0, (b - from) * bar), slow = ["netflix", "prime", "gala", "one", "chalk", "colossus"].includes(net) ? 0.55 : 1;
   // Far off and small under the screen, then right under him, then the two of them in one picture.
   const alone = (who: 0 | 1, b: number): Take[] => {
     const [low, near] = manners(men[who].pos, men[who].id), s = who ? 1 : -1, since = at(b);

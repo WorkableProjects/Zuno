@@ -7,7 +7,8 @@ import { hashSeed } from "../../gmRandom";
 import type { Theme, ThemeId } from "../themes";
 
 export type NetworkId = "zuno" | "prime" | "classic" | "one" | "vision" | "press" | "arcade" | "chalk" | "varsity" | "gala";
-export type NetworkSetting = "auto" | NetworkId;
+/** Or one of the three channels that carry any game there is (`GUESTS` in stations.ts). */
+export type NetworkSetting = "auto" | NetworkId | "tw" | "sc" | "colossus";
 export const NETWORK_IDS: NetworkId[] = ["zuno", "prime", "classic", "one", "vision", "press", "arcade", "chalk", "varsity", "gala"];
 export interface Network {
   id: NetworkId;
@@ -34,7 +35,7 @@ export const NETWORKS: Record<NetworkId, Network> = {
 
 /** Every game gets another network than the week before, in an order of its own each season. */
 export function pickNetwork(p: { seed: number; year: number; week: number; setting?: NetworkSetting }): NetworkId {
-  if (p.setting && p.setting !== "auto") return p.setting;
+  if (p.setting && (NETWORK_IDS as string[]).includes(p.setting)) return p.setting as NetworkId;
   const n = NETWORK_IDS.length;
   // A whole round of ten before any comes back, and never the same one twice in a row across two rounds.
   const order = (round: number) => NETWORK_IDS.map((id, i) => ({ id, k: hashSeed(p.seed, "network", p.year, round, i) })).sort((a, b) => a.k - b.k).map((x) => x.id);

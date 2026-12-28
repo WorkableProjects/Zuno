@@ -24,7 +24,8 @@ import { tiles } from "../gmTracking";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
 import { NETWORK_IDS, NETWORKS, type NetworkSetting } from "../broadcast/networks/networks";
-import { STATION_IDS, STATIONS, type StationSetting } from "../broadcast/networks/stations";
+import { isAir } from "../broadcast/air/engine";
+import { GUESTS, STATION_IDS, STATIONS, type StationSetting } from "../broadcast/networks/stations";
 import "../broadcast/gameday.css";
 import { keyPlay, setKeyPlay } from "../control/playPad";
 import { useGameFlow, type Lock, type GameFlow, type Sim } from "../broadcast/useGameFlow";
@@ -508,14 +509,16 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.coaching && (!f.lock || f.lock.calls) && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast network</span>
-          {theme.tv === "hs" || theme.tv === "college" ? <span>{STATIONS[theme.tv].name}</span> : theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>
+          {theme.tv === "hs" || theme.tv === "college" ? <span>{STATIONS[theme.tv].name}</span> : f.show.teams[0].nfl && theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>
             <option value="auto">Whoever has the game</option>
             {STATION_IDS.map((id) => <option key={id} value={id}>{STATIONS[id].name}</option>)}
           </select> : <select value={settings.network} onChange={(e) => f.setSettings({ ...settings, network: e.target.value as NetworkSetting })}>
             <option value="auto">A different one every game</option>
             {NETWORK_IDS.map((id) => <option key={id} value={id}>{NETWORKS[id].name}</option>)}
+            {GUESTS.map((id) => <option key={id} value={id}>{STATIONS[id].name}</option>)}
           </select>}
         </label>
+        {isAir(theme.tv) && <label className="gd-pop-row"><span>Booth</span><select value={settings.booth} onChange={(e) => f.setSettings({ ...settings, booth: e.target.value as typeof settings.booth })}><option value="both">Voices and effects</option><option value="voices">Voices first</option><option value="effects">Effects only</option></select></label>}
         <p className="meta">{theme.tv ? STATIONS[theme.tv].about : NETWORKS[theme.net].about}. {theme.id === "regular" ? "Holidays and the playoffs dress it up on their own." : `Dressed for ${theme.name}.`}</p>
         <button type="button" className="btn btn-quiet gr-keys-btn" onClick={() => openOnly("keys")}><Keyboard size={16} aria-hidden="true" /> Keyboard shortcuts</button>
       </div>

@@ -10,9 +10,12 @@ import "./gen.css";
 const v = (o: Record<string, string | number>) => o as CSSProperties;
 const many = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
 /** What each package calls it. The stations have the league's own name for it already. */
-const NAME: Partial<Record<Package, string>> = { hs: "Measured by hand", college: "The band's count", zuno: "Leverage", prime: "Traces", classic: "Tale of the tape", one: "Radar", vision: "Sensors", press: "By the numbers", arcade: "Player stats", chalk: "Coach's grades", varsity: "Superlatives", gala: "The score" };
+const NAME: Partial<Record<Package, string>> = { tw: "Clip stats", sc: "Inside the play", colossus: "The Weighing", hs: "Measured by hand", college: "The band's count", zuno: "Leverage", prime: "Traces", classic: "Tale of the tape", one: "Radar", vision: "Sensors", press: "By the numbers", arcade: "Player stats", chalk: "Coach's grades", varsity: "Superlatives", gala: "The score" };
 const grade = (r: number) => (r > 0.8 ? "A+" : r > 0.55 ? "A" : r > 0.32 ? "B+" : r > 0.14 ? "B" : "C");
 const ART: Record<Package, (r: number, i: number) => ReactNode> = {
+  tw: (r) => <span className="gn-hype">{many(12, (i) => <i key={i} data-on={i / 12 <= r || undefined} style={v({ "--k": i })} />)}</span>,
+  sc: () => <span className="gn-slot"><i /></span>,
+  colossus: () => <span className="gn-scale"><i /><b /><b /></span>,
   d3: () => <span className="gn-block"><i /><i /><i /></span>,
   cbs: () => <svg viewBox="0 0 120 50" preserveAspectRatio="none"><path pathLength={1} d="M14 30C6 8 60 2 92 8S116 42 66 45 8 40 20 18" /></svg>,
   fox: () => null,

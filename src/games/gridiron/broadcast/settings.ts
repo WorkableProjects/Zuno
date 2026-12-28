@@ -1,6 +1,6 @@
 /** Broadcast settings, kept on this device. */
 import { NETWORK_IDS, type NetworkSetting } from "./networks/networks";
-import { STATION_IDS, type StationSetting } from "./networks/stations";
+import { GUESTS, STATION_IDS, type StationSetting } from "./networks/stations";
 
 export type Level = "full" | "short" | "off";
 export interface BroadcastSettings {
@@ -8,6 +8,8 @@ export interface BroadcastSettings {
   level: Level;
   /** Keep the camera on the field: no replays or cards that hold up the next call. */
   quick: boolean;
+  /** Channels with a booth of their own: whether the voices or the effects have the right of way. */
+  booth: "both" | "voices" | "effects";
   /** Which network has the game. Its seasonal dress is not a choice. */
   network: NetworkSetting;
   /** NFL mode: the station, or whoever really has the game. */
@@ -39,7 +41,7 @@ export interface BroadcastSettings {
   kickMeter: "multi" | "classic";
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", kickMeter: "multi", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", booth: "both", kickMeter: "multi", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -47,7 +49,8 @@ export function parseSettings(raw: string | null): BroadcastSettings {
     return {
       level: v?.level === "short" || v?.level === "off" ? v.level : "full",
       quick: v?.quick === true,
-      network: v?.network && (NETWORK_IDS as string[]).includes(v.network) ? v.network : "auto",
+      booth: v?.booth === "voices" || v?.booth === "effects" ? v.booth : "both",
+      network: v?.network && ([...NETWORK_IDS, ...GUESTS] as string[]).includes(v.network) ? v.network : "auto",
       station: v?.station && (STATION_IDS as string[]).includes(v.station) ? v.station : "auto",
       field: v?.field === "2d" ? "2d" : "3d",
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
