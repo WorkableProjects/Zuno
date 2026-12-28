@@ -75,6 +75,13 @@ try {
   await page.waitForTimeout(3000);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
+  // The screen before a game: Ready can be read on its own button, and it can be left again.
+  await page.getByRole("button", { name: /Call every play/i }).first().click();
+  await page.locator(".mu-ready").waitFor();
+  const paint = await page.locator(".mu-ready").evaluate((e) => { const s = getComputedStyle(e); return { ink: s.color, on: s.backgroundColor, size: parseFloat(s.fontSize) }; });
+  if (paint.ink !== "rgb(20, 23, 42)" || paint.size < 30) problems.push(`Ready cannot be read: ${JSON.stringify(paint)}`);
+  await page.locator(".mu-foot button").click({ force: true });
+  await page.locator(".mu").waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^Watch/i }).first().click();
   await page.waitForSelector(".gr-gameday", { timeout: 60_000 });
   // The game runs at the size asked for: small by default, since these machines draw 3D in software.
