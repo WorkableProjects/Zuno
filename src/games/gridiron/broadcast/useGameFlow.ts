@@ -21,7 +21,7 @@ import { reportEvent } from "../../../lib/achievements";
 import { isReducedMotion } from "../../../lib/reducedMotion";
 import { duration, type CameraMode } from "../fieldRender";
 import { nextBallY } from "../gmBall";
-import { Ahead, CalledOff, hisNext, isHis, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
+import { Ahead, CalledOff, hisNext, isHis, onHalf, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
 import { usePlayPad } from "../control/playPad";
 import { cueOf } from "../gmFieldSfx";
 import { setDuty } from "../gmBody";
@@ -345,9 +345,12 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     if (sheetKey.current.key !== key) sheetKey.current = { key, is: hisNext(g, lock.player) || (nextDecision(g).kind === "fourth" && !!g.plays.at(-1)?.spec.offPlayers.some((p) => p.id === lock.player)) };
     return sheetKey.current.is;
   };
+  /** Only one side of the ball is his: the coordinators have the other, and it is played ahead or watched. */
+  const half = !lock && userSide !== null && settings.part !== "both" ? settings.part : null;
+  const his = () => !half || onHalf(g, userSide!, half);
   const needsUser = (d: Decision): boolean => {
     if (lock) return (d.kind === "play" || d.kind === "fourth") && hisCall();
-    if (!coaching || staffCalls || g.phase === "final") return false;
+    if (!coaching || staffCalls || g.phase === "final" || !his()) return false;
     if (d.kind === "play") return true;
     if (d.kind === "kickoff" && g.rules.noKickoff) return false;
     if (d.kind === "kickoff" && settings.callKicks) return d.team === userSide || theirs() !== null;
@@ -385,7 +388,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const playable = coaching && solid && pad && settings.control !== "coach";
   const inHand = playable && (!staffCalls || !!lock) && !sim;
   /** A locked man takes part in the snaps he is in on, with the ball on his side. */
-  const hisSnap = (spec: PlaySpec) => !lock || (spec.offTeam === (userSide === 0 ? g.home : g.away).id && isHis(spec, lock.player));
+  const hisSnap = (spec: PlaySpec) => !lock ? !half || (spec.offTeam === (userSide === 0 ? g.home : g.away).id) === (half === "offense") : (spec.offTeam === (userSide === 0 ? g.home : g.away).id && isHis(spec, lock.player));
   const inHandRef = useRef(inHand);
   inHandRef.current = inHand;
   /** What the snap being played was called with, in case it is started over with other men. */
@@ -461,6 +464,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     if (busy.current) return;
     // Road to Glory: the defense, the kicks and everything else he is not in on are played ahead, to his next snap.
     if (lock?.only && !play && !given.fourth && !g.review && !hisNext(g, lock.player)) return skip("mine");
+    if (half && settings.rest === "ahead" && !staffCalls && !play && !given.fourth && !g.review && !his()) return skip("mine");
     const mineNow = coaching && (!staffCalls || sheet) && g.poss === userSide && g.phase === "play";
     const input: StepInput = mineNow ? { ...given, ...(Object.keys(orders).length ? { qb: orders } : {}), ...(tempo ?? drawnPace(play) ? { pace: tempo ?? drawnPace(play) } : {}) } : given;
     timeoutRef.current = false;
@@ -473,7 +477,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const mine = turn.current;
     called.current = { given, play };
     if (inHand) { setMoved(null); setFlagUp(false); air.clear(); }
-    void physicsPlay(g, input, play, { ...options(), ...(inHand ? { hands: playIt, takes: hisSnap } : {}) }, inHand && (!lock || g.poss === userSide) ? undefined : physics.ahead, () => !gone.current && turn.current === mine).catch((e: unknown) => {
+    void physicsPlay(g, input, play, { ...options(), ...(inHand ? { hands: playIt, takes: hisSnap } : {}) }, inHand && (lock ? g.poss === userSide : his()) ? undefined : physics.ahead, () => !gone.current && turn.current === mine).catch((e: unknown) => {
       // Called off at the line: the same down is still to come.
       if (!(e instanceof CalledOff)) throw e;
       if (turn.current === mine && busy.current) { busy.current = false; setStatus("idle"); }
@@ -567,7 +571,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       if (stopped) asides.push(...twoMinute(show, v, at, settings.level));
       pendingPlay.current = { r, s, film: snap?.film ?? null };
       // Get going on the next snap while this one is watched.
-      if (physics && !lock?.only && (!inHandRef.current || (lock && g.poss !== userSide)) && !flagChoice(g) && !needsUser(nextDecision(g))) physics.ahead.start(g, options());
+      if (physics && !lock?.only && !(half && settings.rest === "ahead") && (!inHandRef.current || (lock ? g.poss !== userSide : !his())) && !flagChoice(g) && !needsUser(nextDecision(g))) physics.ahead.start(g, options());
       if (asides.length) {
         put(asides);
         if (stopped) whistle();
@@ -1036,7 +1040,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       const now = nextPeriod(g);
       // Halftime always stops a skip, so nobody loses his adjustments.
       if (now === 3 && period.current < 3) return true;
-      if (until === "mine") return hisCall() || hisNext(g, lock!.player);
+      if (until === "mine") return lock ? hisCall() || hisNext(g, lock.player) : his();
       return until === "quarter" ? now > period.current : g.drives.length - 1 > drive && g.phase !== "pat";
     };
     const look = (stage: Sim["stage"], text: string, news: string[] = []): Sim => ({ until, stage, score: [g.score[0], g.score[1]], quarter: g.quarter, clock: g.clock, plays: g.plays.length - plays0, text, news });

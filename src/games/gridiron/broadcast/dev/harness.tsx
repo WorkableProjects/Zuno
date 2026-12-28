@@ -197,7 +197,7 @@ if (q.has("wardrobe")) {
   window.__ready = true;
 } else if (q.get("game")) {
   if (q.has("flags")) career.rules = { ...career.rules, penaltyRate: Number(q.get("flags") || 6) } as typeof career.rules;
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), network: q.get("net") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...(q.get("part") ? { part: q.get("part") } : {}), level: q.get("level") ?? "full", quick: q.has("quick"), network: q.get("net") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
   const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
   const g = mine[Number(q.get("n") ?? 0)];
   const side = q.get("game") === "coach" ? (g.home === career.userTeam ? 0 : 1) : null;

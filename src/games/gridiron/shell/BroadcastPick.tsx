@@ -34,6 +34,8 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
   const pad = usePlayPad(), kind = usePadKind();
   const [sheets, setSheets] = useState(false);
   const part = saved.control === "coach" || (saved.control === "auto" && !pad) ? "coach" : "play";
+  /** One side of the ball, and what becomes of the other. */
+  const half = { part: saved.part, rest: saved.rest }, setHalf = (x: typeof half) => { const s = { ...saved, ...x }; setSaved(s); saveSettings(s); gmUi("tab"); };
   const setPart = (control: "play" | "coach") => { const s = { ...saved, control }; setSaved(s); saveSettings(s); gmUi("tab"); };
   const [now, setNow] = useState<NetworkId | Station | null>(null);
   const [turn, setTurn] = useState(0);
@@ -69,6 +71,10 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
         <button type="button" role="radio" aria-checked={part === "coach"} onClick={() => setPart("coach")}><b>Coach it</b><span>You call the plays and your team runs them.</span></button>
         <button type="button" role="radio" aria-checked={part === "play"} onClick={() => setPart("play")}><b><PsMark size={20} /><XboxMark size={18} /> Play it</b><span>{pad ? `Your ${kind === "xbox" ? "Xbox" : "PS5"} controller is ready. You control the players.` : "Needs a PS5 or Xbox controller. Connect one and press any button."}</span></button>
         <Btn small onClick={() => setSheets(true)}>Controls</Btn>
+      </div>
+      <div className="bp-side">
+        <span role="radiogroup" aria-label="Your side of the ball">{([["both", "Both sides"], ["offense", "Offense only"], ["defense", "Defense only"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={half.part === k} onClick={() => setHalf({ ...half, part: k })}>{t}</button>)}</span>
+        {half.part !== "both" && <span role="radiogroup" aria-label="The rest of the game">{([["ahead", "Play the rest ahead"], ["watch", "Watch the rest"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={half.rest === k} onClick={() => setHalf({ ...half, rest: k })}>{t}</button>)}</span>}
       </div>
       {sheets && <ControlSheets onClose={() => setSheets(false)} />}
       {season && <p className="bp-note">This week they are all dressed for the occasion: {season}.</p>}

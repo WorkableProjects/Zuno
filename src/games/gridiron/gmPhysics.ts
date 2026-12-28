@@ -52,6 +52,9 @@ export function hisNext(g: GameState, player: number): boolean {
 }
 export const isHis = (spec: PlaySpec, player: number): boolean => !!spec.off && (!spec.special || spec.special === "twopoint") && spec.off.type !== "kneel" && spec.off.type !== "spike" && spec.offPlayers.some((p) => p.id === player);
 
+/** Whether the next thing to happen belongs to a coach who keeps one side of the ball. Kickoffs are nobody's; a try after a touchdown is the offense's. */
+export const onHalf = (g: Pick<GameState, "phase" | "poss">, side: 0 | 1, half: "offense" | "defense"): boolean => g.phase !== "kickoff" && g.phase !== "final" && (half === "offense" ? g.poss === side : g.poss !== side && g.phase === "play");
+
 /** What the side with the ball is about to do on a kicking down, worked out on a copy: you see them line up, never what they called. */
 export interface Lineup { kind: "punt" | "fg" | "pat" | "kickoff" | "onside" | "go" }
 export function lineup(g: GameState): Lineup | null {

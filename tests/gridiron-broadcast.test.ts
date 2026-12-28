@@ -387,7 +387,7 @@ describe("packages", () => {
     expect(pickThemeId({ year: 2026, week: 3, today: new Date(2027, 2, 18) })).toBe("regular");
     expect(pickThemeId({ year: 2026, week: 22, round: "BOWL", today })).toBe("bowl");
     for (const id of THEME_IDS) expect(pickThemeId({ year: 2026, week: 3, setting: id })).toBe(id);
-    const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true, station: "auto", kickMeter: "multi" };
+    const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true, station: "auto", kickMeter: "multi" };
     expect(parseSettings('{"kickMeter":"classic"}')).toMatchObject({ kickMeter: "classic" });
     expect(parseSettings('{"kickMeter":"none"}')).toMatchObject({ kickMeter: "multi" });
     expect(parseSettings(null)).toEqual({ level: "full", quick: false, ...view });
