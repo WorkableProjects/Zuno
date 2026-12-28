@@ -1,11 +1,12 @@
 /** Everything that opens from the locker. */
 import { ArrowDown, ArrowUp, Check, KeyRound, Lock, Minus, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { gmUi } from "../../gmUiSfx";
 import { portraitUrl } from "../../shell/portrait";
 import { BUILDS, buy, costOf, FEATS, fitOf, gateAt, overallOf, shut, useKey as unlock } from "../growth";
 import { SITUATIONS, type Situation } from "../impact";
-import { callsOf, canTalk, CHECKS, doJob, hallVote, hoursLeft, hoursOf, jobsNow, liveOn, man, myTeam, race, role, schoolOf, seenNow, SHEET, starts, togetherOf, top25, type Job } from "../life";
+import { callsOf, canTalk, CHAPTER_NAMES, CHECKS, doJob, hallVote, hoursLeft, hoursOf, jobsNow, man, myTeam, race, role, schoolOf, seenNow, SHEET, starts, togetherOf, top25, type Job } from "../life";
+import { aheads, playAhead, weeksAhead, type Ahead } from "../god";
 import { boosts, dollars, forSale, haggle, programStars, purchase, starsWord, total, type Ask, type Shelf } from "../money";
 import { answer, effectText, MATTERS, talkWith, type Talk, type Who } from "../people";
 import { chartWord, range, recruitStars, WANTS } from "../recruit";
@@ -183,9 +184,8 @@ export function OfferList({ onSign }: { onSign?: (school: number) => void }) {
 }
 
 export function SeasonPage() {
-  const [run, setRun] = useState("");
-  const { l, go, touch } = useRoad(), c = l.world!, polls = useMemo(() => (l.chapter === "college" ? top25(l) : []), [l, l.week, l.chapter]), mine = l.chapter === "college" ? schoolOf(l, 0) : -1; // eslint-disable-line react-hooks/exhaustive-deps
-  const rush = async () => { const was = l.chapter, year = l.year; for (let n = 0; n < 60 && l.chapter === was && l.year === year && ["week", "after"].includes(l.step); n++) { liveOn(l); setRun(`Week ${l.week}`); await new Promise((ok) => window.setTimeout(ok, 0)); } setRun(""); go(null); touch(); }, table = [...c.teams].map((t) => ({ t, r: recordOf(c, t.id) })).sort((a, b) => b.r[0] - a.r[0] || a.r[1] - b.r[1]).slice(0, 16), line = c.seasonStats[l.man];
+  const { l, go } = useRoad(), c = l.world!, polls = useMemo(() => (l.chapter === "college" ? top25(l) : []), [l, l.week, l.chapter]), mine = l.chapter === "college" ? schoolOf(l, 0) : -1; // eslint-disable-line react-hooks/exhaustive-deps
+  const table = [...c.teams].map((t) => ({ t, r: recordOf(c, t.id) })).sort((a, b) => b.r[0] - a.r[0] || a.r[1] - b.r[1]).slice(0, 16), line = c.seasonStats[l.man];
   return (
     <Leaf title={`${l.year}`} wide onClose={() => go(null)}>
       {line && <p className="rd-lead">This season: {line.pCmp} of {line.pAtt} for {line.pYds} yards, {line.pTd} touchdowns, {line.pInt} picked off. {line.rYds} on the ground.</p>}
@@ -194,7 +194,27 @@ export function SeasonPage() {
         <section>{polls.length ? <><h2 className="rd-h">The Top 25</h2><ol className="rd-poll">{polls.map((x) => <li key={x.school} data-me={x.school === mine || undefined}><b>{COLLEGES[x.school].name}</b><span>{x.w}-{x.l}</span></li>)}</ol></> : <><h2 className="rd-h">The table</h2><ol className="rd-poll">{table.map((x) => <li key={x.t.id} data-me={x.t.id === c.userTeam || undefined}><b>{x.t.city}</b><span>{x.r.join("-")}</span></li>)}</ol></>}</section>
       </div>
       <Book />
-      {l.step === "week" && l.chapter !== "pro" && <><h2 className="rd-h">In a hurry</h2><p className="rd-lead">Let the rest of this season run. It is lived by the same rules, with ordinary choices, and you are back when something has to be decided.</p><div className="rd-row"><Press disabled={!!run} onClick={() => void rush()}>{run || "Let the season run"}</Press></div></>}
+      {l.step === "week" && <><h2 className="rd-h">In a hurry</h2><p className="rd-lead">Go straight to a week, the playoffs, signing day or the draft.</p><div className="rd-row"><Press onClick={() => go("ahead")}>Jump ahead</Press></div></>}
+    </Leaf>
+  );
+}
+/** Somewhere further on in his life, with the weeks between lived by the same rules. */
+export function AheadPage() {
+  const { l, go, touch } = useRoad(), [run, setRun] = useState(""), halt = useRef(false), weeks = weeksAhead(l), list = aheads(l).filter(([id]) => id !== "game");
+  const off = async (to: Ahead) => {
+    halt.current = false;
+    const word = () => `${l.year}, ${CHAPTER_NAMES[l.chapter].toLowerCase()}, week ${l.week}`;
+    setRun(word());
+    await playAhead(l, to, async () => { setRun(word()); await new Promise((ok) => window.setTimeout(ok, 0)); return !halt.current; });
+    setRun(""); touch(); go(null);
+  };
+  return (
+    <Leaf title="Jump ahead" onClose={run ? undefined : () => go(null)}>
+      {run ? <div className="rd-ahead-run"><p role="status">{run}</p><Press big autoFocus onClick={() => { halt.current = true; }}>Stop here</Press></div> : <>
+        <p className="rd-lead">The games on the way are played for you, and you practice as you usually do. You are back the moment something has to be decided.</p>
+        <ul className="rd-ahead">{list.map(([id, name, about]) => <li key={id}><button type="button" onClick={() => void off(id)}><b>{name}</b><span>{about}</span></button></li>)}</ul>
+        {weeks.length > 0 && <><h2 className="rd-h">Or to a week</h2><div className="rd-weeks">{weeks.map((w) => <button key={w} type="button" aria-label={`Week ${w}`} onClick={() => void off(`w${w}`)}>{w}</button>)}</div></>}
+      </>}
     </Leaf>
   );
 }

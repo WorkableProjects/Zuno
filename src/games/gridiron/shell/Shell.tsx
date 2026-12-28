@@ -47,7 +47,7 @@ interface Props {
 
 export function Shell({ route, player, navigate, save, against, render, renderPlayer, breaking, flight, launching, newsOpen, setNews }: Props) {
   const { c } = useGm();
-  const { back, busy, advance } = useShell();
+  const { back, busy, advance, jump } = useShell();
   const t = userTeam(c);
   const { id } = parseRoute(route);
   const section = sectionOf(id);
@@ -171,7 +171,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
         </div>
         <footer className="gx-foot">
           <Ticker c={c} onNews={() => setNews(true)} breaking={breaking ?? null} />
-          <NextUp c={c} busy={busy} onAdvance={advance} />
+          <NextUp c={c} busy={busy} onAdvance={advance} onJump={jump} />
         </footer>
         <div className="gx-hints" role="note" aria-label="Keys on this screen">
           {strip.map(([key, label]) => <span key={key + label}><kbd>{pad ? padKey(key) : key}</kbd>{label}</span>)}
@@ -280,13 +280,14 @@ function Ticker({ c, onNews, breaking }: { c: Career; onNews: () => void; breaki
   );
 }
 
-function NextUp({ c, busy, onAdvance }: { c: Career; busy: boolean; onAdvance: () => void }) {
+function NextUp({ c, busy, onAdvance, onJump }: { c: Career; busy: boolean; onAdvance: () => void; onJump: () => void }) {
   const g = focusGame(c);
   const o = g ? oppOf(c, g) : null;
   return (
     <div className="gx-next">
       {g && o && <span className="gx-next-g"><Mark team={o} size={24} /><span>{g.result ? "Final" : "Next"}: {g.home === c.userTeam ? "" : "at "}<b>{o.abbr}</b>, {roundLabel(g)}</span></span>}
       <Btn look="main" small busy={busy} disabled={busy} onClick={onAdvance}><FastForward size={15} aria-hidden="true" />{busy ? "Playing the week" : advanceLabel(c)}</Btn>
+      <Btn small className="gx-jump" disabled={busy} onClick={onJump} aria-haspopup="dialog"><CalendarDays size={16} aria-hidden="true" />Jump ahead</Btn>
     </div>
   );
 }
@@ -370,14 +371,15 @@ const ACTIONS: Finding[] = [
 /** Ctrl+K: finds any screen, player, club or action by name. */
 export function Finder({ onClose, navigate, save }: { onClose: () => void; navigate: (to: string) => void; save: SaveView }) {
   const { c, openPlayer } = useGm();
-  const { advance, origin } = useShell();
+  const { advance, jump, origin } = useShell();
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const list = useMemo<Finding[]>(() => {
     const n = q.trim().toLowerCase();
     const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c))).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
     const adv: Finding = { id: "a-adv", kind: "Action", label: advanceLabel(c), note: "Plays what is left and moves on", run: { action: "advance" } };
-    const all = [...screens, adv, ...ACTIONS];
+    const leap: Finding = { id: "a-jump", kind: "Action", label: "Jump ahead", note: "To the trade deadline, the playoffs, the draft or any week", run: { action: "jump" } };
+    const all = [...screens, adv, leap, ...ACTIONS];
     if (!n) return all.slice(0, 9);
     return [...all.filter((f) => `${f.label} ${f.note}`.toLowerCase().includes(n)), ...findTeams(c, q), ...findPeople(c, q)].slice(0, 30);
   }, [c, q]);
@@ -390,7 +392,7 @@ export function Finder({ onClose, navigate, save }: { onClose: () => void; navig
     window.setTimeout(() => {
       if (f.run.go) navigate(f.run.go);
       else if (f.run.player !== undefined) { origin.current = null; openPlayer(f.run.player); }
-      else ({ save: save.save, export: save.exportFile, slots: save.slots, quit: save.quit, advance } as Record<string, () => void>)[f.run.action!]?.();
+      else ({ save: save.save, export: save.exportFile, slots: save.slots, quit: save.quit, advance, jump } as Record<string, () => void>)[f.run.action!]?.();
     }, 0);
   };
   return (

@@ -197,6 +197,12 @@ export function restructure(c: Career, playerId: number): string {
   return `Restructured ${fullName(p)}: $${(move - per).toFixed(1)}M of space this year.`;
 }
 
+/** Cap room another club can make this year by moving salary into later years, and the men it would ask. */
+const reworks = (c: Career, teamId: number) => teamPlayers(teamId, c.players).map((p) => { const y = p.contract.years, move = y.length < 2 ? 0 : Math.max(0, y[0].cap - 1.2) * 0.5; return { p, room: move < 0.5 ? 0 : Math.floor((move - move / y.length) * 10 - 1) / 10 }; }).filter((x) => x.room > 0).sort((a, b) => b.room - a.room || a.p.id - b.p.id);
+export const roomToMake = (c: Career, teamId: number): number => reworks(c, teamId).reduce((n, x) => n + x.room, 0);
+/** The computer's clubs rework contracts to get under the cap after a deal. */
+export function makeRoom(c: Career, teamId: number, to = 0) { for (const { p } of reworks(c, teamId)) { if (capSpace(c, teamId) >= to) return; restructure(c, p.id); } }
+
 export function tagValue(c: Career, pos: Pos): number {
   const hits = Object.values(c.players).filter((p) => p.pos === pos && p.teamId !== null).map(capHit).sort((a, b) => b - a).slice(0, 5);
   return Math.round(Math.max(3, hits.reduce((s, x) => s + x, 0) / Math.max(1, hits.length)) * 10) / 10;
@@ -982,6 +988,25 @@ function undrafted(c: Career) {
 }
 
 /** Keeps an AI roster at 53 + practice squad by signing cheap free agents at positions of need. */
+/** During the season: down to the limit, lowest rated first and never the last men at a position, and up to enough to play. Says what it did. */
+export function fitRoster(c: Career, teamId: number, fewest: number, spare: readonly number[] = []): string[] {
+  if (c.phase !== "regular" && c.phase !== "playoffs") return [];
+  const out: string[] = [], on = () => teamPlayers(teamId, c.players).filter((p) => !p.injury?.ir), deep = Object.fromEntries(ROSTER_TEMPLATE) as Record<string, number>;
+  for (let n = 0; n < 90 && on().length > rosterLimit(c); n++) {
+    const men = on(), low = men.slice().sort((a, b) => ovr(a) - ovr(b)), p = low.find((x) => !spare.includes(x.id) && men.filter((m) => m.pos === x.pos).length > (deep[x.pos] ?? 1)) ?? low.find((x) => !spare.includes(x.id) && men.filter((m) => m.pos === x.pos).length > 1) ?? low[0];
+    if (p.yrs <= 3 && rosterCounts(c, teamId).ps < PS_MAX) { p.ps = true; p.contract = makeContract(0.25, 1, 0); removeFromDepth(c.teams[teamId], p.id); out.push(`${fullName(p)} to the practice squad`); }
+    else { cutPlayer(c, p.id); out.push(`${fullName(p)} released`); }
+  }
+  if (on().length < fewest) {
+    const had = new Set(on().map((p) => p.id));
+    fillRoster(c, teamId, false);
+    for (const fa of freeAgents(c).sort((a, b) => ovr(b) - ovr(a)).slice(0, 60)) { if (on().length >= fewest) break; signPlayer(c, fa.id, teamId, { years: 1, salary: 0.8, guarantee: 0, incentives: 0 }, true); }
+    for (const p of on()) if (!had.has(p.id)) out.push(`${fullName(p)} signed`);
+  }
+  if (out.length) autoDepth(c.teams[teamId], c.players);
+  return out;
+}
+
 function fillRoster(c: Career, teamId: number, offseason: boolean) {
   const roster = teamPlayers(teamId, c.players);
   const ps = teamPlayers(teamId, c.players, true).filter((p) => p.ps);

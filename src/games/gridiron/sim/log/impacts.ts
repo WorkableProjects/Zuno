@@ -11,6 +11,15 @@ export interface Impact { t: number; kind: ImpactKind; /** 0 to 1. */ power: num
 /** From here the picture itself reacts; from here it is one they show again. */
 export const FELT = 0.5, CRUSHING = 0.82;
 
+/** Two bodies meeting. A catch, a cut or a ball knocked away is worth noticing too, but nothing knocks the camera. */
+const BODIES: ReadonlySet<ImpactKind> = new Set(["hit", "sack", "strip", "truck", "decleat", "jar", "blind"]);
+type Spot = { x: number; z: number } | null | undefined;
+/** What the camera should do about it: a knock of so much, and whether to go in for a closer look. Only for a hit that is there to be seen: the two of them together, at the ball. */
+export function seen(x: Impact, by: Spot, on: Spot, ball: Spot): { knock: number; closer: boolean } {
+  if (!BODIES.has(x.kind) || !by || !on || !ball || Math.hypot(by.x - on.x, by.z - on.z) > 1.9 || Math.hypot(on.x - ball.x, on.z - ball.z) > 5) return { knock: 0, closer: false };
+  return { knock: x.power >= FELT ? x.power : 0, closer: x.power >= 0.72 };
+}
+
 const MOVES: Partial<Record<MoveName, [ImpactKind, number]>> = {
   truck: ["truck", 0.7], decleat: ["decleat", 0.96], shoestring: ["grab", 0.6], backshoulder: ["grab", 0.54], leapswat: ["breakup", 0.6], jarred: ["jar", 0.86], blindside: ["blind", 0.9], stiffarm: ["stiffarm", 0.42], juke: ["ankles", 0.4], jumpcut: ["ankles", 0.42], spin: ["ankles", 0.42], hesitate: ["ankles", 0.36], hurdle: ["hurdle", 0.64], vault: ["hurdle", 0.5], leap: ["hurdle", 0.52],
   pancakeblock: ["pancake", 0.6], onehand: ["grab", 0.6], divecatch: ["grab", 0.55], jumpcatch: ["grab", 0.5], toetap: ["grab", 0.46], swat: ["breakup", 0.48], batdown: ["breakup", 0.46], punchout: ["strip", 0.8], laststand: ["stand", 0.72],
@@ -36,7 +45,7 @@ export function impactsOf(log: PlayLog): Impact[] {
     else if (e.kind === "fumble") add(e.t, "strip", 0.84 + 0.14 * hard(e.value ?? 0), e.by, e.who);
     else if (e.kind === "interception") add(e.t, "pick", 0.86, e.who);
     else if (e.kind === "move" && e.clean) {
-      if (e.move === "bighit") add(e.t, "hit", 0.6 + 0.4 * clamp(((e.value ?? 7) - 6) / 7, 0, 1) + (ev.some((x) => x.move === "helmetoff" && Math.abs(x.t - e.t) < 0.1) ? 0.2 : 0), e.who, e.by, e.move);
+      if (e.move === "bighit") add(e.t, "hit", (e.value ?? 7) < 7 ? 0.44 : 0.6 + 0.4 * clamp(((e.value ?? 7) - 6) / 7, 0, 1) + (ev.some((x) => x.move === "helmetoff" && Math.abs(x.t - e.t) < 0.1) ? 0.2 : 0), e.who, e.by, e.move);
       else { const m = MOVES[e.move!]; if (m) add(e.t, m[0], m[1], e.who, e.by, e.move); }
     }
   }

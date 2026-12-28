@@ -2,7 +2,7 @@
  * Home. You stand in front of your locker, and the things in it are the way to everything. The same things hang in the same places from
  * the first day to the last; what it is made of tells you how far you have come.
  */
-import { BookOpen, CalendarDays, Smartphone } from "lucide-react";
+import { BookOpen, CalendarDays, Smartphone, FastForward } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { gmUi } from "../../gmUiSfx";
 import { portraitUrl } from "../../shell/portrait";
@@ -82,6 +82,7 @@ export function Locker() {
                 <Press onClick={() => go("week")}><BookOpen size={20} aria-hidden="true" />The week, {hoursLeft(l)} h</Press>
                 {may.ok ? <Press big autoFocus onClick={() => start("play")}>Suit up</Press> : <Press big autoFocus onClick={() => start("watch")}>To the sideline</Press>}
               </div>
+              <button type="button" className="rd-leap" onClick={() => { gmUi("sheetOpen"); go("ahead"); }}><FastForward size={17} aria-hidden="true" />Jump ahead</button>
             </> : <><p className="rd-say">No game this week. Rest, and let somebody else be sore.</p><div className="rd-row"><Press onClick={() => go("week")}>The week, {hoursLeft(l)} h</Press><Press big autoFocus onClick={() => start("sim")}>On to next week</Press></div></>}
           </article>
 

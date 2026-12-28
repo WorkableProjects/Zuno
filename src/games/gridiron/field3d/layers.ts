@@ -84,6 +84,7 @@ float beardAt(vec3 p) {
   if (uBeard.w < 2.5) return over;
   if (uBeard.w < 3.5) return (1. - smoothstep(.0325, .0375, length(vec2(p.x, (p.y - 1.513) * .86)))) * step(.05, p.z);
   float top = p.y + .34 * max(0., .062 - x);
+  if (uBeard.w > 5.5) return (1. - smoothstep(1.546, 1.562, top)) * smoothstep(1.448, 1.462, p.y) * smoothstep(-.02, .0, p.z) * (1. - smoothstep(1.488 + .5 * x * x, 1.498 + 1.6 * x * x, p.y) * (1. - smoothstep(.05, .062, x)));
   return max(over, (1. - smoothstep(1.546, 1.562, top)) * smoothstep(1.448, 1.466, p.y) * smoothstep(-.02, .0, p.z));
 }
 /** What a coach wears, by its cut: seams, zips, buttons, lapels and a tie. */
@@ -96,7 +97,6 @@ vec3 coachTop(vec3 p) {
     for (int i = 0; i < 3; i++) c = mix(c, vec3(.85), (1. - edge(.0042, length(vec2(p.x, y - 1.395 + float(i) * .045)))) * front);
     c = mix(c, b, arm * band(.372, .384, x));
   } else if (k < 2.5) { // quarter-zip
-    c = mix(c, b, edge(.0, x - .148 - .7 * abs(p.z)) * (1. - step(1.24, y)));
     c = mix(c, a * .7, band(.006, .009, x) * front * step(1.235, y));
     c = mix(c, metal * tooth, zip * step(1.24, y));
     c = mix(c, b, band(1.352, 1.36, y + .28 * x) * (1. - arm));

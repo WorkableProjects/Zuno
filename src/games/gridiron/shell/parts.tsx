@@ -23,6 +23,8 @@ export interface ShellApi {
   openNews: () => void;
   launch: (g: ScheduledGame, side: 0 | 1 | null) => void;
   advance: () => void;
+  /** Opens the calendar to jump ahead on. */
+  jump: () => void;
   /** Plays every game left this week without moving the calendar. */
   simWeek: () => void;
   busy: boolean;
@@ -31,7 +33,7 @@ export interface ShellApi {
   origin: { current: DOMRect | null };
 }
 const nothing = () => undefined;
-export const ShellCtx = createContext<ShellApi>({ scene: () => Promise.resolve(), save: nothing, openGame: nothing, openNews: nothing, launch: nothing, advance: nothing, simWeek: nothing, busy: false, back: nothing, origin: { current: null } });
+export const ShellCtx = createContext<ShellApi>({ scene: () => Promise.resolve(), save: nothing, openGame: nothing, openNews: nothing, launch: nothing, advance: nothing, jump: nothing, simWeek: nothing, busy: false, back: nothing, origin: { current: null } });
 export const useShell = () => useContext(ShellCtx);
 
 export type Hint = [key: string, label: string];

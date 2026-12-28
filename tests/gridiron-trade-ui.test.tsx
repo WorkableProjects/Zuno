@@ -16,7 +16,7 @@ const render = (el: Parameters<typeof createElement>[0], c: Career = make(), pro
 describe("front office screens render", () => {
   it("trade table shows both sides, the partner, the scale and the way to send it", () => {
     const html = render(Trades);
-    for (const t of ["You give", "You receive", "Partner:", "Deal summary", "Review trade", "Clear deal", "Roster assets", "Draft picks", "Cap space", "Thin at"]) expect(html).toContain(t);
+    for (const t of ["You give", "You receive", "Partner:", "Deal summary", "Review trade", "Clear deal", "Players and draft picks", "Draft picks", "Cap space", "Thin at"]) expect(html).toContain(t);
     expect(html).toMatch(/role="img" aria-label="[^"]*Their asking price/);
   });
   it("opens on the club that was asked for", () => {

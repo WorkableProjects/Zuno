@@ -26,14 +26,14 @@ import { Bridge, LookPage } from "./Extras";
 import { CoachPage } from "./Coach";
 import { holdRules } from "../god";
 import { Locker } from "./Locker";
-import { MoneyPage, PeoplePage, PhonePage, SeasonPage, StockPage, WeekPage, YouPage } from "./Pages";
+import { AheadPage, MoneyPage, PeoplePage, PhonePage, SeasonPage, StockPage, WeekPage, YouPage } from "./Pages";
 import { After, Drafted, Finish, Signing, Stops, Summer, Transfer, YearEnd } from "./Steps";
 import "./road.css";
 
 const GameDay = lazy(() => import("../../screens/GameDay").then((m) => ({ default: m.GameDay })));
 const GodPage = lazy(() => import("./God").then((m) => ({ default: m.GodPage }))), GodAsk = lazy(() => import("./God").then((m) => ({ default: m.GodAsk })));
 const nflLeague = async (seed: number) => { const m = await import("../../nfl/league"); return m.nflLeague(await m.loadNfl(), seed); };
-const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage />, look: () => <LookPage />, coach: () => <CoachPage />, god: () => <Suspense fallback={null}><GodPage /></Suspense> };
+const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage />, ahead: () => <AheadPage />, look: () => <LookPage />, coach: () => <CoachPage />, god: () => <Suspense fallback={null}><GodPage /></Suspense> };
 
 export default function RoadPlay({ onExit }: { onExit: () => void }) {
   const [life, setLife] = useState<{ l: Life; slot: number } | null>(null), [list, setList] = useState<Array<LifeInfo | null> | null>(null), [making, setMaking] = useState<number | null>(null), [drop, setDrop] = useState<number | null>(null), [msg, setMsg] = useState("");

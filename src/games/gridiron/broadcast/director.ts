@@ -123,10 +123,16 @@ export const isSegment = (x: OnAir | null | undefined): x is Segment => !!x && "
 /** The side of the picture a card goes on, away from the ball. `x` is the ball on the field, 0 to 120 yards. */
 export const clearSide = (x: number): "left" | "right" => (x < 60 ? "right" : "left");
 
+/** How long somebody who has not seen it before needs to find it and read it: about 200 words a minute, and a moment to look over. */
+export function readMs(p: Segment): number {
+  const words = (x: string) => x.split(/\s+/).filter(Boolean).length, rows = p.kind === "around" ? p.around.rows.length : p.kind === "league" ? p.games.length : 0;
+  const n = p.kind === "around" ? words(`${p.around.title} ${p.around.note} ${p.around.rows.map((r) => `${r.label} ${r.value} ${r.note ?? ""}`).join(" ")}`) : words(p.say ?? "") + Math.max(0, rows - 4) * 3;
+  return Math.min(11_000, 1500 + n * 300);
+}
 export const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300,
+  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : Math.max(readMs(payload), payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300),
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
@@ -259,7 +265,7 @@ export function walkOn(s: Show, v: View, side: 0 | 1, at: Seen, league: LeagueSc
   for (let i = 0; i < topics.length && !card; i++) { const x = topics[(turn + i) % topics.length](); if (x && x.topic !== before) card = x; }
   // Nothing has happened yet that is worth a number: who they are this season.
   card ??= { topic: "season", title: `${t.city} ${t.name}`, note: start, facts: [f(s.records[side], `${t.abbr} this season`), f(s.records[foe], `${them.abbr} this season`)] };
-  return item({ kind: "walkon", lane: "unit", side, ...card, say: `${card.title}. ${card.facts.map((x) => `${x.label}: ${x.value}`).join(". ")}.` }, 6800);
+  return item({ kind: "walkon", lane: "unit", side, ...card, say: `${card.title}. ${card.facts.map((x) => `${x.label}: ${x.value}`).join(". ")}.` }, 8200);
 }
 
 function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overtime): SegmentOf<"toss"> {
@@ -706,10 +712,10 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
     if (word && !memory.told[`rep-${word.text}`]) {
       memory.report = memory.card = rec.n;
       memory.told[`rep-${word.text}`] = 1;
-      items.push(item(word, 4200, false));
+      items.push(item(word, 4200));
     } else if (rec.n - memory.around.last >= calm && !(to.quarter >= 4 && to.clock < 120)) {
       const x = nextAround(a.show, v, to.score, a.league ?? [], memory.around.n, memory.around.topic);
-      if (x) { memory.around = { last: rec.n, n: memory.around.n + 1, topic: x.topic }; memory.card = rec.n; items.push(item({ kind: "around", lane: "card", side: x.rows.find((r) => r.here !== undefined)?.here ?? to.poss, around: x, say: x.say }, 5200, false)); }
+      if (x) { memory.around = { last: rec.n, n: memory.around.n + 1, topic: x.topic }; memory.card = rec.n; items.push(item({ kind: "around", lane: "card", side: x.rows.find((r) => r.here !== undefined)?.here ?? to.poss, around: x, say: x.say }, 5200)); }
     }
   }
   return { items, memory: next() };

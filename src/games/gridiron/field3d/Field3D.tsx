@@ -1,7 +1,7 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
 import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
-import { advance, felt, FELT, impactsOf, type Impact } from "../sim/log/impacts";
+import { advance, felt, FELT, impactsOf, seen, type Impact } from "../sim/log/impacts";
 import type { UnitCue } from "./between";
 import { hashSeed } from "../gmRandom";
 import { useEffect, useRef, useState } from "react";
@@ -294,7 +294,7 @@ export function Field3D(p: Field3DProps) {
         for (const x of list) if (x.t > before && x.t <= r.t && q.speed <= 2) {
           const at = f.where(x.on ?? x.who), won = f.film.sides[x.who < 11 ? 0 : 1];
           q.onImpact?.(x);
-          if (show && x.power >= 0.3) jolt.current.hit(x.power >= FELT ? x.power : x.power * 0.6, x.power >= FELT && x.kind !== "pancake" && !now ? at : null);
+          if (show) { const look = seen(x, f.where(x.who), x.on === undefined ? null : f.where(x.on), f.ballAt); if (look.knock) jolt.current.hit(look.knock, look.closer && !now ? at : null); }
           if (at) s.atmosphere.blast(at.x, at.z, x.power);
           // Everybody is on his feet for one of their own. For the other side it is a sharp breath.
           if (x.power >= 0.4) s.stadium.cheer(won === 0 || q.neutral ? 0.35 + 0.6 * x.power : 0.25 + 0.2 * x.power);

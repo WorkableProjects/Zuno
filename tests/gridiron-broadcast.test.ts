@@ -430,3 +430,15 @@ describe("packages", () => {
     expect(RANK.takeover).toBeGreaterThan(RANK.segment);
   });
 });
+
+describe("time to read", () => {
+  it("gives a graphic more time the more there is on it, and the snap waits for it", async () => {
+    const { item, readMs } = await import("../src/games/gridiron/broadcast/director");
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ team: i, label: `AAA at BBB${i}`, value: "21-17", note: "4th quarter, 3:12" }));
+    const around = (n: number) => ({ kind: "around", lane: "card", side: 0, around: { topic: "scores", title: "Around the league", note: "Right now", rows: rows(n), say: "" }, say: "" }) as never;
+    expect(readMs(around(5))).toBeGreaterThan(readMs(around(2)));
+    expect(item(around(4), 5200).ms).toBeGreaterThanOrEqual(9000);
+    expect(item(around(4), 5200).ms).toBeLessThanOrEqual(11_000);
+    expect(item(around(4), 5200).hold).toBe(true);
+  });
+});

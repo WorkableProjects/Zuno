@@ -178,3 +178,13 @@
 .rd .rd-god.gx { position: absolute; inset: 0; z-index: 30; display: block; height: auto; min-height: 0; overflow: auto; padding: 0 clamp(12px, 2.4vw, 36px) 40px; border-radius: 0; --k: 0.9; --t-deep: #26302a; --t-line: #fad63c; } .rd-god-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 16px 0 6px; } .rd .rd-god-top h1 { display: flex; align-items: center; gap: 10px; margin: 0; font: 800 28px/1.1 var(--saira); color: #fad63c; } .rd-god-body { border: 0; margin: 0; padding: 0; min-width: 0; } .rd-god-body:disabled { opacity: 0.5; } .rd .rd-god .gx-dim { color: #a5aca8; }
 .rd .rd-god-ask.gx { position: absolute; inset: auto 16px 16px auto; z-index: 30; display: block; width: min(440px, calc(100% - 32px)); height: auto; min-height: 0; padding: 18px; box-shadow: 0 20px 60px rgb(0 0 0 / 0.6); }
 @media (max-width: 900px) { .rd-coach, .rd-steps { grid-template-columns: minmax(0, 1fr); } .rd-leave.is-god { position: static; } }
+
+.rd-leap { display: inline-flex; align-items: center; gap: 7px; justify-self: start; min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.rd-ahead { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rd-ahead button { display: grid; gap: 2px; width: 100%; min-height: 60px; padding: 11px 15px; text-align: left; color: var(--ink); background: transparent; border: 2px solid var(--line); border-radius: var(--r); font: inherit; cursor: pointer; }
+.rd-ahead button:hover, .rd-weeks button:hover { border-color: currentcolor; }
+.rd-ahead b { font-size: 1.12rem; }
+.rd-weeks { display: flex; flex-wrap: wrap; gap: 8px; }
+.rd-weeks button { min-width: 48px; min-height: 48px; color: var(--ink); background: transparent; border: 2px solid var(--line); border-radius: var(--r); font: inherit; cursor: pointer; }
+.rd-ahead-run { display: grid; gap: 18px; justify-items: center; padding: 40px 0; } .rd-ahead-run p { margin: 0; font-size: 1.6rem; }
+@media (max-width: 720px) { .rd-lives li { min-height: 150px; background-size: auto, auto; } .rd-lives li:has(button) { background-position: right -70px top -8px; } }

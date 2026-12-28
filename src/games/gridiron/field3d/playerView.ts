@@ -356,7 +356,7 @@ export class PlayerView {
       this.skin.add(plate);
     }
     model.updateMatrixWorld(true);
-    if (wear.coach) for (const x of coachPieces(wear.coach, look, wear.skin)) { this.pieces.push(x); this.skin.add(x.mesh); }
+    if (wear.coach) for (const x of coachPieces(wear.coach, look, wear.skin, shape)) { this.pieces.push(x); this.skin.add(x.mesh); }
     this.decal = wear.coach ? null : wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
     if (this.decal) this.skin.add(this.decal);
     const mat = new THREE.MeshStandardMaterial({ color: look.jersey, roughness: 0.7 });

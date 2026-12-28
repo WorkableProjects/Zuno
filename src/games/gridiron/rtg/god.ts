@@ -216,25 +216,30 @@ export const legend = (l: Life) => {
   for (const v of l.stock) { v.like = 100; v.know = 1; }
 };
 
-export type Ahead = "game" | "step" | "college" | "draft" | "drafted";
+export type Ahead = "game" | "step" | "college" | "draft" | "drafted" | "playoffs" | "final" | `w${number}`;
 const RANK_OF = { hs: 0, college: 1, draft: 2, pro: 3, over: 4 } as const;
 /** What can be played ahead to from here. */
 export const aheads = (l: Life): Array<[Ahead, string, string]> => [
   ...(l.step === "week" || l.step === "after" ? [["game", "One week", "This week's game is played for you, and the next week begins."], ["step", "To the end of the season", "Every game up to the next big choice."]] as Array<[Ahead, string, string]> : []),
+  ...(l.chapter === "pro" && l.world?.phase === "regular" ? [["playoffs", "To the playoffs", "The rest of the regular season."]] as Array<[Ahead, string, string]> : []),
+  ...(l.chapter === "pro" && l.world && (l.world.phase === "regular" || (l.world.phase === "playoffs" && l.world.week < 22)) ? [["final", "To the big game", "If your club gets there. If not, to the end of the season."]] as Array<[Ahead, string, string]> : []),
   ...(RANK_OF[l.chapter] < 1 ? [["college", "To college", "The rest of high school, and the best offer is signed."]] as Array<[Ahead, string, string]> : []),
   ...(RANK_OF[l.chapter] < 2 && l.step !== "drafted" ? [["draft", "To the road to the draft", "Two college seasons at the school he goes to."]] as Array<[Ahead, string, string]> : []),
   ...(RANK_OF[l.chapter] < 3 && l.step !== "drafted" ? [["drafted", "To draft night", "Everything up to the moment a club calls."]] as Array<[Ahead, string, string]> : []),
 ];
+/** The weeks still ahead this season that are on the calendar already. */
+export const weeksAhead = (l: Life): number[] => (l.step !== "week" && l.step !== "after") || !l.world ? [] : [...new Set(l.world.schedule.filter((g) => !g.round && g.week > l.week).map((g) => g.week))].sort((a, b) => a - b);
 /** Lives on by itself with ordinary choices, a step at a time, until `to`. Gives the screen a breath between steps. */
-export async function playAhead(l: Life, to: Ahead, breathe: () => Promise<void>): Promise<void> {
+export async function playAhead(l: Life, to: Ahead, breathe: () => Promise<void | boolean>): Promise<void> {
   const week = l.week, year = l.year, chapter = l.chapter;
-  const there = () => (to === "game" ? l.step === "week" && (l.week !== week || l.year !== year || l.chapter !== chapter) : to === "step" ? l.step !== "week" && l.step !== "after"
+  const there = () => (/^w\d/.test(to) ? l.year !== year || l.chapter !== chapter || (l.step === "week" && l.week >= Number(to.slice(1))) : to === "playoffs" ? l.year !== year || (l.step === "week" && l.world?.phase === "playoffs") : to === "final" ? l.step === "week" && l.world?.phase === "playoffs" && l.week >= 22
+    : to === "game" ? l.step === "week" && (l.week !== week || l.year !== year || l.chapter !== chapter) : to === "step" ? l.step !== "week" && l.step !== "after"
     : to === "college" ? l.chapter !== "hs" : to === "draft" ? l.step === "stop" || RANK_OF[l.chapter] > 1 : l.step === "drafted" || RANK_OF[l.chapter] > 2);
-  const stuck = () => l.step === "drafted" || l.step === "summer" || l.step === "yearend" || l.step === "done" || (to === "game" && l.step !== "week" && l.step !== "after");
+  const stuck = () => l.step === "drafted" || l.step === "summer" || l.step === "yearend" || l.step === "done" || ((to === "game" || /^w\d/.test(to)) && l.step !== "week" && l.step !== "after");
   for (let n = 0; n < 200 && !there() && !stuck(); n++) {
     if (l.step === "stop" && !stopNow(l)) { draftNight(l); l.step = "drafted"; } else liveOn(l);
     holdRules(l);
-    await breathe();
+    if ((await breathe()) === false) break;
   }
   l.bridge = null;
 }

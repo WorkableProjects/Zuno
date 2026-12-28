@@ -1,15 +1,16 @@
 /** Players out of uniform, and the people around them, for the scenes that are not football. */
 import { inventLook, type CoachLook } from "../gmCoachLook";
-import { heightOf } from "../gmPhysique";
+import { heightOf, weightOf } from "../gmPhysique";
 import type { Player } from "../gmTypes";
 import type { Seat } from "../field3d/PressRoom";
 import { faceOf, skinOf } from "./portrait";
 
-const HAIR: Record<string, CoachLook["hair"]> = { bald: "bald", locs: "long", long: "long", swept: "swept", curly: "curly", afro: "curly" };
+const HAIR: Record<string, CoachLook["hair"]> = { bald: "bald", locs: "long", long: "long", swept: "swept", curls: "curly", afro: "curly", bun: "swept" };
+const BEARD: Record<string, CoachLook["beard"]> = { none: "none", stubble: "stubble", goatee: "goatee", moustache: "mustache", boxed: "full", strap: "full", full: "full", heavy: "long" };
 /** A player on his way home: showered, no helmet, the club's hoodie. */
 export function atPodium(p: Player): Seat {
-  const f = faceOf(p), b = String(f.beard);
-  return { skin: skinOf(p), heightIn: heightOf(p), look: { ...inventLook("player", p.id), age: 0, heightIn: heightOf(p), build: 2, hair: HAIR[String(f.hair)] ?? "short", hairColor: 0, beard: /full|long/.test(b) ? "full" : /goatee|chin/.test(b) ? "goatee" : /must/.test(b) ? "mustache" : /none|clean/.test(b) ? "none" : "stubble", glasses: "none", hat: p.id % 5 === 0 ? "cap" : "none", hatColor: "first", top: p.id % 2 ? "hoodie" : "quarterzip", topColor: "first", headset: false, card: false, whistle: false, watch: p.id % 3 === 0 } };
+  const f = faceOf(p), four = (v: number, lo: number, hi: number) => (4 * (v - lo)) / (hi - lo), kg = (weightOf(p) * 703) / heightOf(p) ** 2;
+  return { skin: skinOf(p), heightIn: heightOf(p), look: { ...inventLook("player", p.id), age: 0, heightIn: heightOf(p), build: [0, 24, 27.5, 32, 37].filter((x) => kg >= x).length - 1, face: four(f.cheek, 40, 54), jaw: four(f.jaw, 26, 44), nose: four(f.nose, 9, 19), hair: HAIR[f.hair] ?? "short", hairColor: 0, like: { hair: f.hair, beard: f.beard, ink: f.hairColor, eye: f.eye, weightLb: weightOf(p) }, beard: BEARD[f.beard] ?? "none", glasses: "none", hat: p.id % 5 === 0 ? "cap" : "none", hatColor: "first", top: p.id % 2 ? "hoodie" : "quarterzip", topColor: "first", headset: false, card: false, whistle: false, watch: p.id % 3 === 0 } };
 }
 /** In a suit, for the one night he will always remember. */
 export function dressedUp(p: Player): Seat {

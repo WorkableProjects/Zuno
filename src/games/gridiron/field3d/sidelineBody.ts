@@ -13,90 +13,128 @@ const BONE = { root: 0, torso: 1, head: 2, thighL: 3, shinL: 4, thighR: 5, shinR
 /** Things a person can have or not. Each is one bit of `gear`. */
 export const GEAR = { helmet: 1, carry: 2, bottle: 4, parka: 8, cap: 16, set: 32, sheet: 64, stripes: 128, bag: 256, ball: 512 } as const;
 
+/** Which of the seven strokes of a block number each figure from 0 to 9 has: top, right up, right down, bottom, left down, left up, middle. */
+const STROKES = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
 function body(player: boolean): THREE.BufferGeometry {
   const m = new Mesher();
-  /** Everything `draw` adds moves with `bone`, and shows only with `need` when that is given. */
-  const part = (bone: keyof typeof BONE, draw: () => void, need?: keyof typeof GEAR) => {
+  /** Everything `draw` adds moves with `bone`, and shows only with `need` when that is given. `deep` squeezes it front to back: nobody is a barrel. */
+  const part = (bone: keyof typeof BONE, draw: () => void, need?: keyof typeof GEAR | number, deep = 1) => {
     const from = m.col.length;
     draw();
-    const code = BONE[bone] + (need ? 16 * (Math.log2(GEAR[need]) + 1) : 0);
-    for (let k = from + 2; k < m.col.length; k += 3) m.col[k] = code;
+    const code = BONE[bone] + (need === undefined ? 0 : 16 * (typeof need === "number" ? need : Math.log2(GEAR[need]) + 1));
+    for (let k = from + 2; k < m.col.length; k += 3) { m.col[k] = code; if (deep !== 1) m.pos[k] *= deep; }
   };
   const ball = (at: V3, size: V3, c: Rgb, w = 6, h = 5) => m.shape(new THREE.SphereGeometry(1, w, h).scale(...size).translate(...at), c);
-  const wide = player ? 1.18 : 1;
   for (const [s, thigh, shin, upper, fore] of [[-1, "thighL", "shinL", "armL", "foreL"], [1, "thighR", "shinR", "armR", "foreR"]] as const) {
-    part(thigh, () => m.tube([[s * 0.1, 0.96, 0], [s * 0.12, 0.5, 0.01]], [0.115, 0.08], slot("legs"), 6));
+    part(thigh, () => {
+      m.tube([[s * 0.095, 0.98, 0], [s * 0.115, 0.82, 0.006], [s * 0.118, 0.66, 0.012], [s * 0.12, 0.5, 0.01]], player ? [0.118, 0.118, 0.096, 0.076] : [0.105, 0.104, 0.09, 0.076], slot("legs"), 8);
+      if (player) ball([s * 0.122, 0.525, 0.052], [0.056, 0.075, 0.036], slot("legs", 0.95), 6, 4);
+    });
     part(shin, () => {
-      m.tube([[s * 0.12, 0.5, 0.01], [s * 0.13, 0.09, 0]], [0.08, 0.055], slot("legs"), 6);
-      if (player) m.tube([[s * 0.127, 0.36, 0.005], [s * 0.13, 0.1, 0]], [0.072, 0.06], slot("trim"), 5);
-      m.box([s * 0.13, 0.045, 0.06], [0.1, 0.09, 0.27], slot("dark"));
+      if (player) {
+        m.tube([[s * 0.12, 0.5, 0.01], [s * 0.121, 0.42, -0.002]], [0.075, 0.07], slot("legs", 0.92), 8);
+        m.tube([[s * 0.121, 0.43, -0.004], [s * 0.126, 0.33, -0.016], [s * 0.13, 0.1, 0]], [0.066, 0.07, 0.042], slot("trim"), 8);
+      } else m.tube([[s * 0.12, 0.5, 0.01], [s * 0.125, 0.3, -0.004], [s * 0.13, 0.07, 0]], [0.078, 0.078, 0.07], slot("legs", 0.96), 8);
+      ball([s * 0.132, 0.05, 0.055], [0.05, 0.05, 0.135], slot("dark", player ? 3 : 1.5), 8, 4);
+      m.box([s * 0.132, 0.012, 0.055], [0.094, 0.024, 0.262], slot(player ? "trim" : "dark", player ? 1.1 : 5));
     });
     const sh = SHOULDER * s;
     const el = (SHOULDER + 0.04) * s;
-    part(upper, () => m.tube([[sh, 1.38, 0], [el, 1.1, 0]], [0.072, 0.055], slot("top", 0.95), 6));
-    part(fore, () => {
-      m.tube([[el, 1.1, 0], [el + s * 0.01, 0.84, 0]], [0.05, 0.036], slot("skin"), 5);
-      ball([el + s * 0.01, 0.81, 0], [0.042, 0.052, 0.042], slot("skin"), 5, 4);
+    part(upper, () => {
+      // A short sleeve that ends above the elbow, then the arm.
+      m.tube([[sh * 0.96, 1.4, 0], [sh + s * 0.016, 1.27, 0], [sh + s * 0.024, 1.215, 0]], player ? [0.088, 0.08, 0.079] : [0.074, 0.07, 0.068], slot("top", 0.95), 8);
+      if (player) m.tube([[sh + s * 0.0235, 1.232, 0], [sh + s * 0.0255, 1.212, 0]], 0.081, slot("trim"), 8);
+      m.tube([[sh + s * 0.02, 1.235, 0], [sh + s * 0.03, 1.17, 0.002], [el, 1.1, 0]], [0.056, 0.056, 0.045], slot("skin", 0.96), 7);
     });
-    part("torso", () => ball([s * (player ? 0.19 : 0.17), player ? 1.4 : 1.38, 0], player ? [0.14, 0.095, 0.145] : [0.09, 0.08, 0.09], slot("top", 1.05)));
+    part(fore, () => {
+      m.tube([[el, 1.1, 0], [el + s * 0.004, 1.03, 0.003], [el + s * 0.01, 0.865, 0]], [0.045, 0.047, 0.027], slot("skin"), 7);
+      ball([el + s * 0.011, 0.815, 0.004], [0.024, 0.052, 0.038], player ? slot("trim", 0.9) : slot("skin"), 7, 5);
+      m.tube([[el - s * 0.004, 0.84, 0.03], [el - s * 0.012, 0.795, 0.05]], [0.013, 0.01], player ? slot("trim", 0.85) : slot("skin"), 4);
+    });
+    // Shoulder pads stand out and up under the jersey; without them a shoulder is just a shoulder.
+    part("torso", () => (player ? ball([s * 0.195, 1.425, 0], [0.125, 0.072, 0.148], slot("top", 1.05), 9, 6) : ball([s * 0.185, 1.385, 0], [0.085, 0.07, 0.085], slot("top", 1.02), 7, 5)));
   }
-  part("torso", () => m.tube([[0, 0.9, 0], [0, 1.08, 0], [0, 1.32, 0], [0, 1.47, -0.01]], [0.155, 0.15, 0.2 * wide, 0.08], slot("top"), 8));
-  part("head", () => ball([0, 1.61, 0.01], [0.095, 0.125, 0.11], slot("skin"), 7, 6));
-  part("head", () => ball([0, 1.66, -0.015], [0.103, 0.09, 0.115], slot("dark", 2), 7, 5));
-  part("torso", () => {
-    m.tube([[0, 0.66, 0], [0, 1.0, 0], [0, 1.34, -0.02], [0, 1.52, -0.05]], [0.24, 0.205, 0.27 * wide, 0.13], slot("top", 0.8), 9);
-    ball([0, 1.55, -0.1], [0.14, 0.13, 0.11], slot("top", 0.8));
-    m.tube([[0, 0.9, 0.2], [0, 1.4, 0.22]], 0.014, slot("trim"), 3);
-  }, "parka");
+  part("torso", () => m.tube([[0, 0.93, 0], [0, 1.02, 0], [0, 1.16, 0.004], [0, 1.31, 0.004], [0, 1.41, -0.002], [0, 1.475, -0.012]], player ? [0.166, 0.16, 0.19, 0.238, 0.23, 0.1] : [0.166, 0.17, 0.182, 0.2, 0.178, 0.076], slot("top"), 14), undefined, player ? 0.74 : 0.76);
+  part("torso", () => m.tube([[0, 0.905, 0], [0, 0.945, 0]], 0.17, slot("dark", player ? 1 : 6), 12), undefined, 0.78);
+  part("torso", () => m.tube([[0, 1.44, -0.012], [0, 1.54, 0.004]], [0.062, 0.054], slot("skin", 0.86), 8));
+  if (!player) part("torso", () => { m.tube([[-0.05, 1.468, 0.05], [0, 1.44, 0.085], [0.05, 1.468, 0.05]], 0.013, slot("trim"), 4); m.tube([[0, 1.44, 0.108], [0, 1.27, 0.15]], 0.006, slot("trim", 0.9), 3); });
   part("head", () => {
-    ball([0, 1.665, -0.005], [0.108, 0.088, 0.122], slot("head"), 8, 5);
-    m.box([0, 1.675, 0.13], [0.15, 0.015, 0.1], slot("head", 0.9));
+    // Face: a jaw under a skull, nose, ears, eyes and a mouth.
+    ball([0, 1.625, -0.006], [0.078, 0.092, 0.094], slot("skin"), 10, 7); ball([0, 1.575, 0.018], [0.063, 0.06, 0.068], slot("skin", 0.98), 9, 6);
+    m.box([0, 1.598, 0.092], [0.021, 0.034, 0.022], slot("skin", 0.94));
+    for (const s of [-1, 1]) { ball([s * 0.08, 1.603, -0.004], [0.011, 0.024, 0.016], slot("skin", 0.86), 5, 4); m.box([s * 0.03, 1.621, 0.084], [0.021, 0.01, 0.008], slot("dark")); m.box([s * 0.031, 1.636, 0.085], [0.028, 0.006, 0.008], slot("dark", 1.6)); }
+    m.box([0, 1.561, 0.083], [0.036, 0.007, 0.008], slot("skin", 0.42));
+  });
+  part("head", () => ball([0, 1.655, -0.022], [0.0845, 0.074, 0.094], slot("dark", 2), 9, 6));
+  part("torso", () => {
+    m.tube([[0, 0.68, 0], [0, 1.0, 0], [0, 1.3, -0.01], [0, 1.44, -0.03], [0, 1.52, -0.05]], player ? [0.25, 0.235, 0.29, 0.25, 0.12] : [0.24, 0.215, 0.25, 0.2, 0.1], slot("top", 0.8), 12);
+    ball([0, 1.52, -0.12], [0.13, 0.1, 0.12], slot("top", 0.8), 8, 5);
+    m.tube([[0, 0.72, 0.252], [0, 1.0, 0.24], [0, 1.4, 0.262]], 0.012, slot("trim"), 3);
+  }, "parka", 0.84);
+  part("head", () => {
+    ball([0, 1.664, -0.008], [0.092, 0.083, 0.104], slot("head"), 12, 6);
+    ball([0, 1.664, 0.1], [0.066, 0.009, 0.066], slot("head", 0.82), 10, 4);
+    m.box([0, 1.69, 0.092], [0.046, 0.032, 0.008], slot("trim"));
   }, "cap");
-  part("foreR", () => m.tube([[SHOULDER + 0.05, 0.74, 0.05], [SHOULDER + 0.05, 0.93, 0.05]], [0.036, 0.022], slot("trim", 1.4), 5), "bottle");
+  part("foreR", () => { m.tube([[SHOULDER + 0.05, 0.75, 0.055], [SHOULDER + 0.05, 0.9, 0.055]], 0.034, slot("trim", 1.4), 8); m.tube([[SHOULDER + 0.05, 0.9, 0.055], [SHOULDER + 0.05, 0.94, 0.055]], [0.03, 0.01], slot("head"), 8); }, "bottle");
   if (player) {
-    part("head", () => {
-      ball([0, 1.645, -0.002], [0.138, 0.15, 0.156], slot("head"), 9, 7);
-      ball([0, 1.6, 0.084], [0.084, 0.082, 0.08], slot("skin", 0.55), 6, 5);
-      m.tube([[0, 1.6, -0.154], [0, 1.72, -0.11], [0, 1.797, 0], [0, 1.74, 0.11], [0, 1.67, 0.152]], 0.014, slot("trim"), 4);
-      for (const h of [1.6, 1.545]) m.tube([[-0.11, h, 0.08], [0, h, 0.185], [0.11, h, 0.08]], 0.011, slot("dark", 2.5), 3);
-    }, "helmet");
-    part("foreL", () => {
-      ball([-SHOULDER - 0.09, 0.72, 0.02], [0.12, 0.13, 0.14], slot("head"), 8, 6);
-      m.tube([[-SHOULDER - 0.19, 0.69, 0.09], [-SHOULDER - 0.09, 0.68, 0.17], [-SHOULDER + 0.01, 0.69, 0.09]], 0.011, slot("dark", 2.5), 3);
-    }, "carry");
+    const shell = (cx: number, cy: number, cz: number, k = 1) => {
+      ball([cx, cy, cz], [0.114 * k, 0.122 * k, 0.137 * k], slot("head"), 14, 9);
+      m.tube(Array.from({ length: 8 }, (_, i): V3 => { const a = -1.9 + (i / 7) * 3.1; return [cx, cy + Math.cos(a) * 0.1185 * k, cz + Math.sin(a) * 0.1335 * k]; }), 0.0125 * k, slot("trim"), 5);
+      for (const s of [-1, 1]) ball([cx + s * 0.108 * k, cy - 0.032 * k, cz - 0.012], [0.01, 0.019, 0.017], slot("dark", 1.5), 6, 4);
+      for (const [h, out] of [[-0.045, 0.176], [-0.078, 0.18], [-0.108, 0.17]] as const) m.tube([[cx - 0.106 * k, cy + h * 0.72, cz + 0.06], [cx - 0.062, cy + h, cz + out * 0.9], [cx, cy + h, cz + out], [cx + 0.062, cy + h, cz + out * 0.9], [cx + 0.106 * k, cy + h * 0.72, cz + 0.06]], 0.0062, slot("trim", 0.8), 4);
+      for (const s of [-1, 1]) m.tube([[cx + s * 0.022, cy - 0.04, cz + 0.175], [cx + s * 0.022, cy - 0.11, cz + 0.17]], 0.0055, slot("trim", 0.8), 4);
+    };
+    // The opening shows the face behind the bars.
+    part("head", () => { shell(0, 1.655, -0.012); ball([0, 1.594, 0.055], [0.079, 0.068, 0.072], slot("skin", 0.62), 8, 5); }, "helmet");
+    part("foreL", () => shell(-SHOULDER - 0.08, 0.7, 0.03, 0.96), "carry");
+    // A towel at the waist.
+    part("torso", () => m.box([0.1, 0.82, 0.128], [0.075, 0.2, 0.012], slot("trim", 1.1)));
+    // His number, front and back, out of the seven strokes of a block figure.
+    for (const back of [false, true]) for (const place of [0, 1]) {
+      const [w, h, t] = back ? [0.082, 0.19, 0.024] : [0.066, 0.15, 0.02], y0 = back ? 1.24 : 1.225, cx = (place ? 1 : -1) * (w / 2 + 0.011);
+      const at: Array<[number, number, number, number]> = [[0, h / 2, w, t], [w / 2, h / 4, t, h / 2], [w / 2, -h / 4, t, h / 2], [0, -h / 2, w, t], [-w / 2, -h / 4, t, h / 2], [-w / 2, h / 4, t, h / 2], [0, 0, w, t]];
+      at.forEach(([x, y, a, b], k) => part("torso", () => {
+        const X = cx + x, Y = y0 + y, r = 0.19 + Math.max(0, Math.min(1, (Y - 1.16) / 0.15)) * 0.048, z = (px: number) => Math.sqrt(Math.max(0, r * r - px * px)) * 0.74 + 0.0085, half = a / 2 + (a > b ? t * 0.5 : 0), side = back ? -1 : 1;
+        const c = (px: number, py: number): V3 => [px * side, py, z(px) * side], e = b / 2 + (b > a ? t * 0.5 : 0);
+        m.quad(c(X - half, Y - e), c(X + half, Y - e), c(X + half, Y + e), c(X - half, Y + e), slot("trim"));
+      }, 16 + place * 7 + k));
+    }
   } else {
     part("head", () => {
-      m.tube([[-0.115, 1.6, 0], [-0.09, 1.72, 0], [0, 1.77, 0], [0.09, 1.72, 0], [0.115, 1.6, 0]], 0.016, slot("dark"), 4);
-      for (const s of [-1, 1]) ball([s * 0.11, 1.61, 0], [0.025, 0.045, 0.04], slot("dark"), 5, 4);
-      m.tube([[-0.115, 1.58, 0.01], [-0.07, 1.53, 0.11]], 0.008, slot("dark"), 3);
+      m.tube([[-0.094, 1.615, 0], [-0.084, 1.71, 0], [0, 1.757, 0], [0.084, 1.71, 0], [0.094, 1.615, 0]], 0.011, slot("dark"), 5);
+      for (const s of [-1, 1]) ball([s * 0.095, 1.605, 0], [0.021, 0.038, 0.034], slot("dark"), 8, 5);
+      m.tube([[-0.097, 1.585, 0.012], [-0.075, 1.55, 0.08], [-0.028, 1.546, 0.112]], 0.006, slot("dark"), 4);
     }, "set");
-    part("foreL", () => m.box([-SHOULDER - 0.01, 0.8, 0.07], [0.24, 0.3, 0.015], slot("trim", 1.5)), "sheet");
+    part("foreL", () => { m.box([-SHOULDER - 0.01, 0.8, 0.07], [0.24, 0.3, 0.012], slot("trim", 1.5)); for (let k = 0; k < 5; k++) m.box([-SHOULDER - 0.01, 0.9 - k * 0.05, 0.078], [0.2, 0.024, 0.003], slot(k % 2 ? "head" : "dark", k % 2 ? 1 : 8)); }, "sheet");
     part("torso", () => {
-      for (const x of [-0.1, 0, 0.1]) m.tube([[x, 0.93, 0.155 - Math.abs(x) * 0.3], [x, 1.3, 0.202 - Math.abs(x) * 0.4], [x, 1.42, 0.13]], 0.022, slot("dark"), 3);
-      for (const x of [-0.1, 0, 0.1]) m.tube([[x, 0.93, -0.155 + Math.abs(x) * 0.3], [x, 1.3, -0.202 + Math.abs(x) * 0.4], [x, 1.42, -0.13]], 0.022, slot("dark"), 3);
-    }, "stripes");
+      for (const [x, z] of [[-0.12, 1], [-0.04, 1], [0.04, 1], [0.12, 1], [-0.12, -1], [-0.04, -1], [0.04, -1], [0.12, -1]] as const) m.tube([[x, 0.95, z * 0.166], [x, 1.16, z * 0.184], [x, 1.31, z * 0.2], [x, 1.41, z * 0.175]].map(([a, b, c]): V3 => [a, b, Math.sign(c) * Math.sqrt(Math.max(0, c * c - a * a))]), 0.02, slot("dark"), 3);
+    }, "stripes", 0.78);
     part("foreR", () => {
-      m.box([SHOULDER + 0.07, 0.68, 0], [0.16, 0.2, 0.3], slot("trim", 0.9));
+      m.box([SHOULDER + 0.07, 0.68, 0], [0.16, 0.2, 0.3], slot("trim", 0.9)); m.box([SHOULDER + 0.152, 0.69, 0], [0.004, 0.09, 0.03], slot("skin", 2)); m.box([SHOULDER + 0.152, 0.69, 0], [0.004, 0.03, 0.09], slot("skin", 2));
     }, "bag");
-    part("foreR", () => ball([SHOULDER + 0.04, 0.8, 0.09], [0.09, 0.09, 0.14], [SLOT.skin / 8, 0.35, 0]), "ball");
+    part("foreR", () => ball([SHOULDER + 0.04, 0.8, 0.09], [0.085, 0.085, 0.14], [SLOT.skin / 8, 0.35, 0], 10, 7), "ball");
   }
   const g = m.geometry();
   g.deleteAttribute("uv");
   return g;
 }
+
 const SHOULDER = 0.255;
 
 /** Turns a corner about its joints. Shared by the drawing and the shadows. */
 const BEND = /* glsl */ `
 attribute vec4 iA, iB, iC, iD;
 attribute float iGear;
+attribute vec2 iNum;
 vec3 rx(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z); }
 vec3 ry(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
 vec3 rz(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x - s * v.y, s * v.x + c * v.y, v.z); }
 void bend(inout vec3 p, inout vec3 n, vec3 code) {
   float k = floor(code.b + .5);
   float bone = mod(k, 16.), need = floor(k / 16.);
-  if (need > .5 && mod(floor(iGear / exp2(need - 1.)), 2.) < .5) { p = vec3(0.); return; }
+  if (need > 15.5) { float k7 = need - 16.; if (mod(floor((k7 > 6.5 ? iNum.y : iNum.x) / exp2(mod(k7, 7.))), 2.) < .5) { p = vec3(0.); return; } }
+  else if (need > .5 && mod(floor(iGear / exp2(need - 1.)), 2.) < .5) { p = vec3(0.); return; }
   if (bone > 2.5 && bone < 6.5) {
     float s = bone < 4.5 ? -1. : 1.;
     vec2 a = bone < 4.5 ? iA.xy : iA.zw;
@@ -163,13 +201,14 @@ export class Figures {
   readonly pose: THREE.InstancedInterleavedBuffer;
   readonly gear: THREE.InstancedBufferAttribute;
 
-  constructor(player: boolean, people: Array<{ top: string; legs: string; head: string; trim: string; skin: string }>, mats: ReturnType<typeof figureMaterials>) {
+  constructor(player: boolean, people: Array<{ top: string; legs: string; head: string; trim: string; skin: string; num?: number }>, mats: ReturnType<typeof figureMaterials>) {
     const geo = body(player);
     const n = people.length;
     const c = new THREE.Color();
     const pack = (hex: string) => c.set(hex).getHex();
     geo.setAttribute("iCol", new THREE.InstancedBufferAttribute(Float32Array.from(people.flatMap((p) => [pack(p.top), pack(p.legs), pack(p.head)])), 3));
     geo.setAttribute("iCol2", new THREE.InstancedBufferAttribute(Float32Array.from(people.flatMap((p) => [pack(p.trim), pack(p.skin)])), 2));
+    geo.setAttribute("iNum", new THREE.InstancedBufferAttribute(Float32Array.from(people.flatMap((p) => { const n = p.num ?? 0; return n > 9 ? [STROKES[Math.floor(n / 10) % 10], STROKES[n % 10]] : [0, STROKES[n % 10]]; })), 2));
     this.pose = new THREE.InstancedInterleavedBuffer(new Float32Array(n * 16), 16);
     this.pose.setUsage(THREE.DynamicDrawUsage);
     ["iA", "iB", "iC", "iD"].forEach((name, i) => geo.setAttribute(name, new THREE.InterleavedBufferAttribute(this.pose, 4, i * 4)));

@@ -7,9 +7,11 @@ import { reportEvent, syncTrophies } from "../../lib/achievements";
 import { gmEarned } from "./gmTrophies";
 import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
-import { finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
+import { finishLiveGame, isFired, PHASE_LABEL, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
 import { autoAdvance, settle } from "./gmAuto";
+import { aheadTo, type Moment } from "./gmAhead";
+import { Ahead } from "./shell/Ahead";
 import { addWear, ensureLiving, newsFeed } from "./gmLiving";
 import { fullName } from "./gmPlayers";
 import { exportCareerText, exportFileName, saveCareerResult } from "./gmSave";
@@ -296,6 +298,44 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     });
   }, [career, flash, work]);
 
+  /** Weeks at a time, to a moment that was picked. The screen draws between steps, and it can be stopped at any of them. */
+  const [ahead, setAhead] = useState<{ going: string | null } | null>(null), halt = useRef(false);
+  const openAhead = useCallback(() => {
+    if (busyRef.current) return;
+    if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
+    if (isFired(career)) { gmUi("blocked"); flash("You've been let go. Start a new career from Save slots."); return; }
+    setAhead({ going: null });
+  }, [career, flash]);
+  const doJump = useCallback(async (to: Moment) => {
+    if (busyRef.current) return;
+    busyRef.current = true; halt.current = false;
+    setBusy(true);
+    const word = () => (career.phase === "regular" ? `Week ${career.week}` : career.phase === "playoffs" ? `Playoffs, week ${career.week}` : PHASE_LABEL[career.phase]), seasons = career.history.length, me = userTeam(career);
+    setAhead({ going: word() });
+    try {
+      await new Promise((ok) => setTimeout(ok, 40));
+      const trip = await aheadTo(career, to.id, async () => { setAhead({ going: word() }); await new Promise((ok) => setTimeout(ok, 16)); return !halt.current; });
+      gmUi("advance");
+      const scenes: SceneSpec[] = [], h = career.history.at(-1);
+      if (career.history.length > seasons && h) {
+        if (h.champion === career.userTeam) scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`));
+        else if (h.champion !== null) flash(`${career.teams[h.champion].city} won it all in ${h.year}.`);
+      }
+      if (trip.stopped === "fired") scenes.push(sceneFor.fired(career.coachName, me.name));
+      const round = eventOf(career);
+      if (trip.arrived && round) scenes.push(sceneFor.round(round, `${ROUND_TITLE[round]}. ${teamsLeft(career).length} teams left. ${statusLine(career, career.userTeam)}`));
+      update(trip.arrived ? `${to.name}, ${career.year}` : trip.message);
+      await persist();
+      setAhead(null);
+      move("gameday");
+      void (async () => { for (const s of scenes) await director.play(s); })();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      setAhead(null);
+    }
+  }, [career, flash, move, persist, update]);
+
   const doSimWeek = useCallback(() => work(() => {
     const g = userGame(career), open = !!g && !g.result;
     settle(career);
@@ -389,7 +429,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const t = userTeam(career);
   const ctx = useMemo<GmCtx>(() => ({ c: career, update, openPlayer, go }), [career, update, openPlayer, go]);
-  const api = useMemo<ShellApi>(() => ({ scene: (s) => director.play(s), save: () => void persist(), openGame: setBox, openNews: () => setNews(true), launch, advance: doAdvance, simWeek: doSimWeek, busy, back, origin }), [persist, launch, doAdvance, doSimWeek, busy, back]);
+  const api = useMemo<ShellApi>(() => ({ scene: (s) => director.play(s), save: () => void persist(), openGame: setBox, openNews: () => setNews(true), launch, advance: doAdvance, jump: openAhead, simWeek: doSimWeek, busy, back, origin }), [persist, launch, doAdvance, doSimWeek, busy, back]);
 
   const render = (raw: string) => {
     const { id, arg } = parseRoute(raw);
@@ -449,6 +489,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {!live && choosing && <Suspense fallback={null}><div className="gx gx-over" data-size={uiSize()}><BroadcastPick {...choosing} onClose={() => setChoosing(null)} onPick={() => { const at = choosing; setChoosing(null); kickoff(at.game, at.side); }} /></div></Suspense>}
+            {!live && ahead && <Ahead c={career} going={ahead.going} onGo={(m) => void doJump(m)} onStop={() => { halt.current = true; }} onClose={() => setAhead(null)} />}
             {leaving && (
               <Stop title={saveState.status === "error" ? "Your career isn't saved" : "You have unsaved changes"} onNo={() => !savingNow && setLeaving(null)}
                 text={saveState.status === "error" ? `${saveState.error ?? "The save failed."} Export a file to keep a copy before you leave.` : "Changes since your last save will be lost if you leave now."}>

@@ -3,7 +3,7 @@
  * and the same calls as the menus and the computer clubs, and every change they make comes back as a line to show the player.
  */
 import {
-  advance, askingSalary, askingYears, capSpace, cutdown, cutPlayer, deadMoney, franchiseTag, freeAgents, hireCoach, inbox, isFired, OFFSEASON, playerTradeValue, pressConference, PRESS_CHOICES,
+  advance, askingSalary, askingYears, capSpace, cutdown, cutPlayer, fitRoster, deadMoney, franchiseTag, freeAgents, hireCoach, inbox, isFired, OFFSEASON, playerTradeValue, pressConference, PRESS_CHOICES,
   promotePs, PS_MAX, restructure, rosterCounts, rosterLimit, signPlayer, tagValue, toggleIR, tradeWindowOpen, userGame, userTeam,
 } from "./gmCareer";
 import { aiPick, currentPick, draftPlayer, rookieSalary, scout, SCOUT_COST, teamNeeds } from "./gmDraft";
@@ -12,7 +12,7 @@ import { autoSpendGrowth, delegate, growthOf, signUndrafted, staffPlan, teamTend
 import { refusesTeam } from "./gmNegotiate";
 import { capHit, fullName, ovr, POS_GROUP, ROSTER_TEMPLATE, schemeFit } from "./gmPlayers";
 import { clamp } from "./gmRandom";
-import { acceptThreshold, analyzeTrade, answerOffer, pickAssets, playerUnavailable, proposeTrade } from "./gmTrade";
+import { acceptThreshold, analyzeTrade, answerOffer, pickAssets, playerUnavailable, proposeTrade, TRADE_ROSTER_MIN } from "./gmTrade";
 import { DEF_BASES, OFF_SCHEMES, STAFF_ROLES, type Career, type DepthSlot, type Player, type Pos } from "./gmTypes";
 
 export type AutoLevel = "me" | "ask" | "computer";
@@ -448,9 +448,10 @@ export function settle(c: Career): number {
   return r.length;
 }
 
-/** Moves the career on with the staff doing their jobs on both sides of the step. With every job yours it is exactly `advance`. */
+/** Moves the career on with the staff doing their jobs on both sides of the step. With every job yours it is exactly `advance`, once the roster is one the league allows. */
 export function autoAdvance(c: Career): string {
-  const before = runStaff(c, "leave");
+  const before = runStaff(c, "leave"), fit = isFired(c) ? [] : fitRoster(c, c.userTeam, TRADE_ROSTER_MIN);
+  if (fit.length) inbox(c, "news", "League office", "Your roster had to be put right", `${fit.join(". ")}.`);
   const message = advance(c);
   tell(c, [...before, ...runStaff(c, "arrive")]);
   const waiting = proposals(c).length;
