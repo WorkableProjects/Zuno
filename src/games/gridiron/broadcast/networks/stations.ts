@@ -8,12 +8,13 @@ import type { ScheduledGame } from "../../gmTypes";
 import type { Theme, ThemeId } from "../themes";
 import { blend, contrast, type NetworkId } from "./networks";
 
-export type Station = "cbs" | "fox" | "nbc" | "tnf" | "espn" | "nfln" | "netflix" | "yt" | "hs" | "college";
+export type Station = "d3" | "cbs" | "fox" | "nbc" | "tnf" | "espn" | "nfln" | "netflix" | "yt" | "hs" | "college";
 export type StationSetting = "auto" | Station;
 /** The ones an NFL game can be on. High school and college have a show each, and it is never a choice. */
-export const STATION_IDS: Station[] = ["cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt"];
+export const STATION_IDS: Station[] = ["d3", "cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt"];
 interface Look { name: string; about: string; /** The show it borrows. */ skin: NetworkId; covered: number; plate: string; ink: string; trim: string; trim2: string }
 export const STATIONS: Record<Station, Look> = {
+  d3: { name: "3D", about: "Metal, depth and letters that stand around you. No real station has it", skin: "prime", covered: 132, plate: "#E3E7EB", ink: "#0B0E11", trim: "#A9F3FF", trim2: "#FFFFFF" },
   cbs: { name: "CBS", about: "Two team blocks either side of a navy clock", skin: "prime", covered: 108, plate: "#0A1E4A", ink: "#040B1E", trim: "#5FA8FF", trim2: "#FFFFFF" },
   fox: { name: "Fox", about: "No box at all: big logos and big numbers over the grass", skin: "prime", covered: 122, plate: "#12233B", ink: "#081223", trim: "#FFC93C", trim2: "#58A6FF" },
   nbc: { name: "NBC", about: "Brushed metal wings on a round clock", skin: "prime", covered: 118, plate: "#1A1F26", ink: "#0A0D11", trim: "#F2C14E", trim2: "#C9D3DE" },

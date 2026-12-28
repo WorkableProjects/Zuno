@@ -24,7 +24,7 @@ import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles"
 
 interface Man { /** How long he has been leaving. */ late?: number; body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
 /** The two elevens for a new possession, the offense first. `intro` while the broadcast presents them. */
-export interface UnitCue { key: string; /** They are in the huddle already: nobody saw them walk. */ huddled?: boolean; offense: 0 | 1; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
+export interface UnitCue { key: string; /** They are in the huddle already: nobody saw them walk. */ huddled?: boolean; offense: 0 | 1; /** Which of them is the quarterback, when he is the one being introduced. */ qb?: number; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
 const SIZE = PART_COUNT * 7;
 /** Seconds to line up: long enough to see them run, short enough to keep the game moving. */
 const LEAST = 1.7;
@@ -270,6 +270,7 @@ export class Between {
     for (const c of [...this.coaches.values(), ...this.medics]) c.view.group.visible = false;
   }
   private fresh = false;
+  private lead: number | null = null;
   /**
    * An offense comes up. Presented at the start of its drive, both elevens jog on from their own sidelines, the offense to its
    * huddle. At any other time they are simply on the field: nobody ever comes from the sideline unless the broadcast shows it.
@@ -286,8 +287,9 @@ export class Between {
       if (presented && !cue.huddled) {
         // Out of the bench in a loose bunch, the first of them already running.
         const out = side === 0 ? -1 : FIELD.wide + 1;
-        const row = i % 11;
-        body.put(clamp(mix(goal.x, spot.x, 0.6) + ((row % 4) - 1.5) * 1.5 + (body.seed - 0.5), 6, FIELD.long - 6), out + (side === 0 ? -1 : 1) * (Math.floor(row / 4) * 1.4 + body.seed), side === 0 ? Math.PI / 2 : -Math.PI / 2);
+        const row = i % 11, last = i === cue.qb;
+        // The man they are showing is the last one out, so nobody comes between him and the camera behind him.
+        body.put(clamp(mix(goal.x, spot.x, 0.6) + (last ? 0 : ((row % 4) - 1.5) * 1.5 + (body.seed - 0.5)), 6, FIELD.long - 6), out + (side === 0 ? -1 : 1) * (last ? 5.2 : Math.floor(row / 4) * 1.4 + body.seed), side === 0 ? Math.PI / 2 : -Math.PI / 2);
         body.speed = 3;
         view.group.visible = true;
       }
@@ -302,6 +304,7 @@ export class Between {
     this.fresh = true;
     this.active = true;
     this.t = Math.max(this.t, 4);
+    this.lead = presented ? cue.qb ?? null : null;
     this.spot = spot;
     this.placed = `${spot.x.toFixed(1)},${spot.z.toFixed(1)},${spot.dir},${cue.offense},false`;
   }
@@ -318,6 +321,12 @@ export class Between {
     const { spot } = this;
     const men = [...this.men.values()].filter((m) => m.index >= 0 && m.index < 11);
     if (!spot || men.length < 11) return null;
+    const star = this.lead === null ? undefined : [...this.men.values()].find((m) => m.index === this.lead);
+    if (star) {
+      // Over his shoulder as he comes on, his name and number to the picture, which leaves its left side for his card.
+      const b = star.body, away = b.side === 0 ? -1 : 1, near = clamp(1.4 / aspect, 0.8, 1.5);
+      return { eye: [b.x - spot.dir * 0.9, 1.95, clamp(b.z + away * 3.1 * near, -6, FIELD.wide + 6)], target: [b.x - (aspect > 1 ? away * 0.95 : 0), aspect > 1 ? 1.35 : 1.05, b.z], fov: 38 };
+    }
     // Walking backwards in front of them, low, from their sideline to the huddle. They keep to the lower part of the picture:
     // the names are above them.
     const from = men[0].body.side === 0 ? 1 : -1, wide = clamp(1.6 / aspect, 1, 1.8);

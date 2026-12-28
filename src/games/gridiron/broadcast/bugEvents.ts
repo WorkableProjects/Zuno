@@ -1,3 +1,4 @@
+import type { Player } from "../gmTypes";
 /** What the scorebug does when a play ends: which event, how big, and the facts on it. Pure. */
 import { NAMELESS } from "../sim/rules/fouls";
 import { shortName } from "../gmPlayers";
@@ -30,6 +31,8 @@ export interface BugEvent {
   scoreFrom?: [number, number];
   /** Longer on air than its size asks for, when there is something to read. */
   ms?: number;
+  /** Whoever scored, for a package that shows him. */
+  man?: Pick<Player, "id" | "first" | "last" | "pos" | "num" | "age" | "look">;
   /** Final only. */
   winner?: 0 | 1 | null;
 }
@@ -70,7 +73,7 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
     const kind = sp ? "return-touchdown" : scorer === off ? "touchdown" : "defensive-touchdown";
     const id = kind === "defensive-touchdown" ? r.spec.defPlayers[o.defenderIdx ?? -1]?.id : kind === "return-touchdown" ? r.spec.defPlayers[0]?.id : r.spec.offPlayers[o.kind === "complete" || (o.kind === "fumble" && o.targetIdx !== undefined) ? o.targetIdx ?? -1 : o.carrierIdx ?? 6]?.id;
     const line = id !== undefined ? playerRef(v, id).line : "";
-    out.push({ kind, size: "takeover", side: scorer, title: kind === "defensive-touchdown" && o.kind === "interception" ? "Pick six" : "Touchdown", how, detail: kind === "touchdown" ? driveDetail(v, to, r) : line || undefined, scoreFrom: from });
+    out.push({ kind, size: "takeover", side: scorer, title: kind === "defensive-touchdown" && o.kind === "interception" ? "Pick six" : "Touchdown", how, detail: kind === "touchdown" ? driveDetail(v, to, r) : line || undefined, scoreFrom: from, ...(id !== undefined && v.players[id] ? { man: v.players[id] } : {}) });
   } else if (scorer !== null && gain[scorer] === 2 && sp !== "twopoint") {
     out.push({ kind: "safety", size: "takeover", side: scorer, title: "Safety", how: o.kind === "sack" ? how : r.spec.offPlayers[o.carrierIdx ?? 0]?.name ? `${r.spec.offPlayers[o.carrierIdx ?? 0].name} down in the end zone` : undefined, detail: `${v.teams[scorer].name} also receive the free kick`, scoreFrom: from });
   } else if (o.kind === "penalty") {

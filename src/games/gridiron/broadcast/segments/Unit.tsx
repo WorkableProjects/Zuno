@@ -1,27 +1,13 @@
-/** "Here is the offense": the eleven where they line up, over the picture of them coming on. */
+/** What stands over the picture while an offense comes on: its quarterback the first time, a few numbers after that. */
 import type { CSSProperties } from "react";
 import { portraitUrl } from "../../shell/portrait";
+import { heightOf, heightText, weightOf } from "../../gmPhysique";
+import { Bevel } from "../networks/Deep";
 import { TeamLogo } from "../../screens/ui";
-import type { SegmentOf, UnitRow } from "../director";
+import type { SegmentOf } from "../director";
 import { panelVars } from "../bugParts";
 import type { Stage } from "./parts";
 import "./unit.css";
-
-/** Column and row (0 on the line, 1 behind it) of every slot, on a field nine places wide. */
-const LINE: Record<string, number> = { LT: 3, LG: 4, C: 5, RG: 6, RT: 7 };
-export function spots(rows: UnitRow[]): Array<UnitRow & { col: number; row: number }> {
-  const wide = [1, 9, 2];
-  let w = 0, te = 0, fb = 0;
-  return rows.map((r) => {
-    if (LINE[r.slot]) return { ...r, col: LINE[r.slot], row: 0 };
-    if (r.slot === "QB") return { ...r, col: 5, row: 1 };
-    if (r.slot === "RB") return { ...r, col: 6, row: 1 };
-    if (r.slot === "TE") return { ...r, col: te++ ? 2 : 8, row: 0 };
-    if (r.slot === "FB") return { ...r, col: fb++ ? 7 : 4, row: 1 };
-    const col = wide[w++] ?? 8;
-    return { ...r, col, row: col === 2 || col === 8 ? 1 : 0 };
-  });
-}
 
 /** The band they walk on over for every later drive: a few numbers, big enough to read at a glance. */
 export function WalkOnCard({ s, d }: { s: Stage; d: SegmentOf<"walkon"> }) {
@@ -35,24 +21,22 @@ export function WalkOnCard({ s, d }: { s: Stage; d: SegmentOf<"walkon"> }) {
   );
 }
 
+/** The first time an offense comes out: its quarterback, beside the picture of him coming on. */
 export function UnitCard({ s, d }: { s: Stage; d: SegmentOf<"unit"> }) {
-  const t = s.teams[d.side];
-  const men = spots(d.rows);
-  const best = men.reduce((a, b) => (b.rating > a.rating ? b : a), men[0]);
+  const t = s.teams[d.side], p = s.show.c.players[d.qb.id], season = d.qb.season;
+  if (!p) return null;
   return (
-    <div className="un" style={panelVars(s.colors[d.side])}>
-      <header className="un-head"><span className="un-crest"><TeamLogo team={t} size={54} /></span><span><strong>{d.title}</strong><small>{d.note}</small></span></header>
-      <ol className="un-field">
-        {men.map((m, i) => {
-          const p = s.show.c.players[m.id];
-          return (
-            <li key={m.id} className={`${m === best ? "is-best" : ""}${m.slot === "QB" ? " is-qb" : ""}`} style={{ gridColumn: m.col, gridRow: m.row + 1, "--i": Math.abs(m.col - 5) + m.row, "--n": i } as CSSProperties}>
-              {p && <img src={portraitUrl(p, t.colors)} alt="" width={56} height={62} />}
-              <b>{m.name}</b><small>{m.slot} {m.num}</small>
-            </li>
-          );
-        })}
-      </ol>
+    <div className="qb" style={panelVars(s.colors[d.side])}>
+      <Bevel />
+      <div className="qb-in">
+        <div className="qb-pic">
+          <span className="qb-ghost" aria-hidden="true">{[t.city, t.name, t.city, t.name, t.city, t.name].map((w, i) => <i key={i}>{`${w.toUpperCase()} `.repeat(5)}</i>)}</span>
+          <span className="qb-mark" aria-hidden="true"><TeamLogo team={t} size={360} /></span>
+          <img src={portraitUrl(p, t.colors)} alt="" />
+        </div>
+        <div className="qb-name"><strong>{p.first} <b>{p.last}</b></strong><small>{p.pos} {p.num}{season ? ` | ${season}` : ""}</small></div>
+        <dl>{([["Age", String(p.age)], ["Height", heightText(heightOf(p))], ["Weight", `${weightOf(p)} lbs`]] as const).map(([k, x], i) => <div key={k} style={{ "--i": i } as CSSProperties}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>
+      </div>
     </div>
   );
 }

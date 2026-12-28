@@ -444,3 +444,15 @@ describe("time to read", () => {
     expect(item(around(4), 5200).hold).toBe(true);
   });
 });
+
+describe("the 3D package", () => {
+  it("is a station you can choose, and never the one a game is given by itself", async () => {
+    const { STATION_IDS, pickStation } = await import("../src/games/gridiron/broadcast/networks/stations");
+    expect(STATION_IDS[0]).toBe("d3");
+    const at = (week: number, slot: "early" | "late" | "evening" | "night", setting: "auto" | "d3") => pickStation({ seed: 7, year: 2026, game: { week, id: `g${week}` } as never, slot: slot as never, awayConf: 0, theme: "regular", setting });
+    for (let week = 1; week <= 18; week++) for (const slot of ["early", "late", "evening", "night"] as const) {
+      expect(at(week, slot, "auto")).not.toBe("d3");
+      expect(at(week, slot, "d3")).toBe("d3");
+    }
+  });
+});

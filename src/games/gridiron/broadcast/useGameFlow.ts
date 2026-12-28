@@ -61,7 +61,7 @@ import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, s
 import { CUT } from "../field3d/touchdown";
 import { dayOfWeather, forDay, headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
-import { coachBit, ejectionOf, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
+import { coachBit, ejectionOf, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -659,11 +659,15 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   /** Something was skipped since the last play was watched to its end: the field is set up anew. */
   const [skipped, setSkipped] = useState(false);
   const unitDue = animDone && !sim && seen.phase === "play" && !seen.periodOver && !!lastRec && (skipped || !!lastRec.spec.special || lastRec.poss !== seen.poss) ? `${lastRec.n}:${seen.poss}` : null;
+  /** The first time an offense comes out in a game its quarterback is introduced, and the eleven are seen coming on. Any other time they are simply in the huddle. */
+  const introduced = useRef(new Set<0 | 1>());
+  const introDue = () => !!unitDue && !skipped && !settings.quick && speed < 4 && settings.level === "full" && !introduced.current.has(seenRef.current.poss) && !viewRef.current.drives.some((d) => d.team === seenRef.current.poss && d.result);
+  const comesOn = introDue();
   const unit = useMemo<UnitCue | null>(() => {
     if (!unitDue || !live) return null;
     const o = seenRef.current.poss;
-    const men = [...offenseUnit(g, o, "11").players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
-    return men.length < 22 ? null : { key: unitDue, huddled: true, offense: o, men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
+    const eleven = offenseUnit(g, o, "11"), men = [...eleven.players, ...defenseUnit(g, o === 0 ? 1 : 0, "Base").players];
+    return men.length < 22 ? null : { key: unitDue, ...(introduced.current.has(o) || comesOn ? {} : { huddled: true }), offense: o, qb: eleven.roles.indexOf("QB"), men: men.map((p) => { const b = bodyOfMan(p); return { ...b, wear: { ...b.wear, star: starOf(p.abilities, null) } }; }) };
   }, [unitDue, live]); // eslint-disable-line react-hooks/exhaustive-deps
   // Drive the game: decide what happens when idle.
   useEffect(() => {
@@ -709,6 +713,13 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const due = nextPeriod(g);
     if (due > period.current) {
       startBreak(due);
+      return;
+    }
+    if (introDue()) {
+      const at = seenRef.current.poss, u = offenseUnit(g, at, "11");
+      introduced.current.add(at);
+      whoosh();
+      put([unitIntro(show, at, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: 0 })))]);
       return;
     }
     const d = nextDecision(g);
@@ -1312,6 +1323,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     [losYd, firstYd, way, downSeen, distSeen, ballSpot, status, clockOn, clock, seen.ballOn, spec],
   );
 
+  const onUnit = !!air.active && isSegment(air.active.payload) && air.active.payload.lane === "unit";
   // No huddle, by your order or because the clock says so.
   const hurrying = seen.phase === "play" && !unitDue && (seen.poss === userSide && !staffCalls ? tempo === "hurry" : paceFor(situationOf({ ...g, quarter: seen.quarter, clock: seen.clock, down: seen.down, dist: seen.dist, ballOn: seen.ballOn, poss: seen.poss, score: seen.score } as GameState)) === "hurry");
 
@@ -1334,7 +1346,9 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       crew: crewNo(g.seed),
       coaches,
       scene: air.active && isSegment(air.active.payload) && air.active.payload.kind === "moment" ? air.active.payload.scene : null,
-      unit,
+      // They wait on the sideline until the broadcast has caught up and shows them coming.
+      unit: !onUnit && comesOn ? null : unit,
+      intro: onUnit ? air.active!.ms : undefined,
       hurry: hurrying,
       routes: !coaching || replaying || !!auto || (rec?.poss ?? seen.poss) === userSide,
       waiting: status === "await" && !replaying && !auto,

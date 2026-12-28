@@ -197,7 +197,7 @@ if (q.has("wardrobe")) {
   window.__ready = true;
 } else if (q.get("game")) {
   if (q.has("flags")) career.rules = { ...career.rules, penaltyRate: Number(q.get("flags") || 6) } as typeof career.rules;
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...(q.get("part") ? { part: q.get("part") } : {}), level: q.get("level") ?? "full", quick: q.has("quick"), network: q.get("net") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...(q.get("part") ? { part: q.get("part") } : {}), level: q.get("level") ?? "full", quick: q.has("quick"), network: q.get("net") ?? "auto", station: q.get("tv") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
   const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
   const g = mine[Number(q.get("n") ?? 0)];
   const side = q.get("game") === "coach" ? (g.home === career.userTeam ? 0 : 1) : null;
@@ -238,7 +238,7 @@ if (q.has("wardrobe")) {
       receive: () => kickoffCard(show, 0, "full")[0],
       race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
-      unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr })), { ...late, ballOn: 25 }); },
+      unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr }))); },
       walkon: () => walkOn(show, out.view, 1, { ...late, ballOn: 25 }, otherGames(career, { ...career.schedule[0], week }).slice(0, 8).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined } as never), 1900)), Number(q.get("turn") ?? 0)),
       sponsor: () => ({ rank: 0, ms: 4200, hold: true, payload: sponsorRead(show) }),
       coin: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "coin"),

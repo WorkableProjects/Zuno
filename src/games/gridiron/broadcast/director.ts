@@ -118,7 +118,7 @@ export type Segment =
   | (Base & { kind: "receive"; lane: "card"; side: 0 | 1; text: string })
   /** A stoppage on the field itself: the referee explains a flag, or a man is helped off. */
   /** An offense comes on for the first time in a half: who they are, where they line up. */
-  | (Base & { kind: "unit"; lane: "unit"; side: 0 | 1; title: string; note: string; rows: UnitRow[] })
+  | (Base & { kind: "unit"; lane: "unit"; side: 0 | 1; qb: { id: number; /** "9th season", or where he plays when he is not a pro yet. */ season: string } })
   /** Every drive after that: they walk on over a word about the game, or about the rest of the league. */
   | (Base & { kind: "walkon"; lane: "unit"; side: 0 | 1; topic: string; title: string; note: string; facts: Array<{ value: string; label: string }> })
   | (Base & { kind: "moment"; lane: "moment"; scene: SceneCue; side: 0 | 1; title: string; who: string; words: string })
@@ -231,12 +231,11 @@ function lineup(s: Show, side: 0 | 1): SegmentOf<"lineup"> {
   return { kind: "lineup", lane: "show", side, offense, defense, star, coach: oc, say: `${t.city} ${t.name} starting lineup. ${offense[0]?.name ?? ""} at quarterback.` };
 }
 
-/** "Here is the offense": shown once a game for each side, when it is about to run its first real play. */
-export function unitIntro(s: Show, side: 0 | 1, rows: UnitRow[], at: Seen): NewItem<OnAir> {
-  const t = s.teams[side];
-  const need = at.score[side] - at.score[side === 0 ? 1 : 0];
-  const note = `${t.offScheme}, starting at ${spotText(s.teams, side, at.ballOn)}${at.quarter >= 3 && need < 0 ? `, down ${-need}` : ""}`;
-  return item({ kind: "unit", lane: "unit", side, title: `${t.city} offense`, note, rows, say: `The ${t.name} offense. ${rows[0]?.name ?? ""} at quarterback.` }, 6800);
+/** Its quarterback, introduced: shown once a game for each side, when it is about to run its first real play. */
+export function unitIntro(s: Show, side: 0 | 1, rows: UnitRow[]): NewItem<OnAir> {
+  const t = s.teams[side], p = s.c.players[(rows.find((r) => r.slot === "QB") ?? rows[0])?.id ?? -1];
+  const years = p ? p.yrs + 1 : 0, season = t.level ? "" : `${ordinal(Math.max(1, years))} NFL Season`;
+  return item({ kind: "unit", lane: "unit", side, qb: { id: p?.id ?? -1, season }, say: p ? `At quarterback for the ${t.name}, ${p.first} ${p.last}, number ${p.num}. Age ${p.age}${season && `, ${season}`}.` : `The ${t.name} offense.` }, 7000);
 }
 
 /**

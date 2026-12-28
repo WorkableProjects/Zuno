@@ -4,6 +4,7 @@ import { TeamLogo } from "../../screens/ui";
 import { panelVars, Roll, useFact } from "../bugParts";
 import { HOLIDAYS } from "../themes";
 import { cls, downOf, Facts, Final, Inline, Letters, Mark, Plus, round, Timeouts, v, type Shown } from "./pieces";
+import { DeepBug, Wall } from "./Deep";
 import { roundMark, STATIONS, type Station } from "./stations";
 import "@fontsource-variable/figtree/wght.css";
 import "@fontsource/anton/latin-400.css";
@@ -100,14 +101,19 @@ const college = (s: Shown) => {
     <div className="cg-foot" style={panelVars(s.colors[s.poss ?? 0])}><Down s={s} />{s.bug.spot && <span className="cg-spot">{s.bug.spot}</span>}</div>
   </>;
 };
-const BARS: Record<Station, (s: Shown) => ReactNode> = { cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college };
+const d3 = (s: Shown) => <DeepBug
+  wing={(x) => <Team s={s} x={x}><span className="d3-ghost"><i>{`${s.teams[x].name.toUpperCase()} `.repeat(6)}</i></span><Logo s={s} x={x} size={108} /><Abbr s={s} x={x} /><Score s={s} x={x} /><Timeouts s={s} side={x} /></Team>}
+  foot={<><Down s={s} /><Period s={s} /><Clock s={s} /><Pc s={s} colon /><span className="d3-spot">{s.bug.spot && <>{s.bug.dir < 0 ? "◂ " : ""}{s.bug.spot}{s.bug.dir > 0 ? " ▸" : ""}</>}</span></>} />;
+const BARS: Record<Station, (s: Shown) => ReactNode> = { d3, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college };
 
 export function RealBug(s: Shown) {
   const { bug, teams, theme, info, event, e, colors } = s;
   const tv = theme.tv!, fact = useFact(info, bug), mark = roundMark(theme.id, teams[0].conf), day = HOLIDAYS.has(theme.id);
   return (
     <>
-      {event && e && e.size !== "inline" && (
+      {event && e && tv === "d3" && e.size === "takeover" && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (
+        <div key={event.id} className="dp-hold" style={panelVars(colors[e.side])} aria-hidden="true"><Wall title={e.title} team={teams[e.side]} man={e.man} /></div>
+      ) : event && e && e.size !== "inline" && (
         <div className={`tv-big is-${e.size} is-${e.kind}`} data-take={event.id % 3} key={event.id} style={panelVars(colors[e.side])} aria-hidden="true">
           <span className="tv-sweep">{Array.from({ length: 6 }, (_, i) => <i key={i} style={v({ "--i": i })} />)}</span>
           {theme.id !== "regular" && <span className="tv-sn">{mark && <img src={mark} alt="" />}{day && Array.from({ length: 12 }, (_, i) => <span key={i} style={v({ "--i": i, "--x": `${(i * 61.8) % 100}%` })}><Mark theme={theme} size={34} /></span>)}{theme.id === "bowl" && Array.from({ length: 22 }, (_, i) => <b key={i} style={v({ "--i": i, "--x": `${(i * 61.8) % 100}%` })} />)}</span>}

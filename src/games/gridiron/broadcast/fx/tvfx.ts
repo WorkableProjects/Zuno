@@ -330,6 +330,7 @@ const collegeBurst: Burst = (c, m, t, up, k) => {
   c.globalAlpha = 1;
 };
 
-const all = <T,>(cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T): Record<Station, T> => ({ cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
+const all = <T,>(cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T): Record<Station, T> => ({ d3: tnf, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
 export const TV_COVER = all<Cover>(hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover), hold("hs", hsCover), hold("college", collegeCover));
-export const TV_BURST = all<Burst>(dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst));
+/** A 3D package lets its wall of letters speak: nothing is drawn behind it. */
+export const TV_BURST: Record<Station, Burst> = { ...all<Burst>(dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst)), d3: () => undefined };
