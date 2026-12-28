@@ -378,6 +378,8 @@ export interface Memory {
   scorer: { rec: PlayRecord; wpFrom: number } | null;
   /** Replays shown so far. A wild game gets choosier, so the show never eats into it. */
   replays: number;
+  /** Milliseconds of cards and replays so far. Left out, none. */
+  air?: number;
   /** The play the last one showed. */
   replayed: number;
   /** Around the league: the play of the last one, how many there have been, and what it was about. */
@@ -705,6 +707,8 @@ function ideas(a: After): Idea[] {
 }
 
 const CARD_MS = 3000;
+/** What cards and replays may take of one game, however much happens in it. After that only points and turnovers are shown again. */
+const AIR_MS = 330_000;
 /** Cards and replays after a play. At most one of each, and usually neither. */
 export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory } {
   const { rec, view: v, level, quick, to } = a;
@@ -716,14 +720,14 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
     return memory;
   };
   if (level === "off" || a.inDoubt || to.phase === "final") return { items: [], memory: next() };
-  const items: NewItem<OnAir>[] = [];
+  const items: NewItem<OnAir>[] = [], full = (memory.air ?? 0) > AIR_MS;
   const turnover = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
   // Points and turnovers, long gains, and plays field tracking says you do not see every day.
   const track = o.kind === "penalty" || rec.spec.special ? null : a.track?.(rec) ?? null;
   const rare = track && rec.n - memory.replayed > 3 ? rarePlay(track) : null;
   // A hit like that is one they always show again.
   const crush = o.kind !== "penalty" && !rec.spec.special && rec.n - memory.replayed > 2 ? a.script(rec).impacts?.find((x) => x.power >= CRUSHING && ["hit", "truck", "decleat", "jar", "blind"].includes(x.kind)) : undefined;
-  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null || crush) && memory.replays < 9)) {
+  if (level === "full" && !quick && o.kind !== "penalty" && ((scored || turnover) ? memory.replays < 12 : ((o.yards >= 25 && !rec.spec.special) || rare !== null || crush) && memory.replays < 9 && !full)) {
     memory.replays++;
     memory.replayed = rec.n;
     const script = a.script(rec);
@@ -734,14 +738,14 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
     .filter((x) => (x.again ?? 1) > (memory.told[x.key] ?? 0) && (level === "full" ? x.score >= 74 || gap >= 4 || (x.score >= 58 && gap >= 2) : x.score >= 90))
     .sort((x, y) => y.score - x.score)[0];
   // A replay already fills the gap unless the card is news in itself.
-  const seg = best && !scored && (!items.length || best.score >= 78) ? best.make() : null;
+  const seg = best && !scored && !full && (!items.length || best.score >= 78) ? best.make() : null;
   if (seg && best) {
     memory.card = rec.n;
     memory.told[best.key] = best.again ?? 1;
     items.push(item(seg, CARD_MS, !quick));
   }
   // A quiet moment. Somebody has a microphone, or there is a whole league out there.
-  if (!items.length && level === "full" && !quick && !scored && to.phase === "play" && !to.periodOver && rec.n - memory.card >= 3) {
+  if (!full && !items.length && level === "full" && !quick && !scored && to.phase === "play" && !to.periodOver && rec.n - memory.card >= 3) {
     const word = rec.n - memory.report >= 26 ? reportOf(a.show, v, to) : null, calm = a.aroundLevel === "off" ? Infinity : a.aroundLevel === "less" ? 22 : 9;
     if (word && !memory.told[`rep-${word.text}`]) {
       memory.report = memory.card = rec.n;
@@ -752,6 +756,7 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
       if (x) { memory.around = { last: rec.n, n: memory.around.n + 1, topic: x.topic }; memory.card = rec.n; items.push(item({ kind: "around", lane: "card", side: x.rows.find((r) => r.here !== undefined)?.here ?? to.poss, around: x, say: x.say }, 5200)); }
     }
   }
+  memory.air = (memory.air ?? 0) + items.reduce((n, i) => n + (i.hold ? i.ms : 0), 0);
   return { items, memory: next() };
 }
 const REPORTERS = ["Kayla Brandt", "Owen Pritchard", "Simone Reyes", "Dev Malhotra", "Tess Holloway", "Andre Whitlock"];
