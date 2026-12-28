@@ -2,8 +2,8 @@
  * Home. You stand in front of your locker, and the things in it are the way to everything. The same things hang in the same places from
  * the first day to the last; what it is made of tells you how far you have come.
  */
-import { BookOpen, CalendarDays, Smartphone, FastForward } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { BookOpen, CalendarDays, Smartphone, FastForward, DoorOpen, Target } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { gmUi } from "../../gmUiSfx";
 import { portraitUrl } from "../../shell/portrait";
 import { play, reducedMotion } from "../../shell/motion";
@@ -17,7 +17,9 @@ import { callsOf, hoursLeft, isBig, man, mayPlay, myTeam, nextGame, postName, ra
 import { dollars, working } from "../money";
 import { range, recruitStars } from "../recruit";
 import { recordOf } from "../world";
+import { DARES, knockNow, more } from "../more";
 import { Press, useRoad } from "./bits";
+import { Door, Poster } from "./Out";
 
 function Helmet({ a, b, num, worn }: { a: string; b: string; num: number; worn: boolean }) {
   return (
@@ -44,14 +46,17 @@ export function Locker() {
   const foe = g ? c.teams[g.home === c.userTeam ? g.away : g.home] : null, home = g?.home === c.userTeam, may = mayPlay(l), unread = l.phone.filter((m) => !m.read).length, rec = recordOf(c, c.userTeam);
   const seed = g ? gameSeed(c, g) : 0, sky = g ? conditions(pickWeather(c.teams[g.home], seed, g.week), seed, g.week).text : "", rank = l.chapter === "college" && foe ? rankOf(l, foe.id) : null, mineRank = l.chapter === "college" ? rankOf(l, 0) : null;
   const mates = (["WR", "RB", "LT"] as const).map((s) => c.players[t.depth[s]?.[0] ?? -1]).filter(Boolean), has = (id: string) => working(l).some((x) => x.id === id);
-  const spend = l.bank.skill + l.bank.mind + l.bank.body, x = race(l);
+  const spend = l.bank.skill + l.bank.mind + l.bank.body, x = race(l), m = more(l), knock = knockNow(l), dare = DARES.find((d) => d.id === m.dare), [door, setDoor] = useState(false);
   useEffect(() => {
     if (reducedMotion()) return;
     root.current?.querySelectorAll<HTMLElement>("[data-hang]").forEach((el, i) => play(el, { transform: "translateY(-14px) rotate(2deg)", opacity: 0 }, { transform: "none", opacity: 1 }, { ms: 420, delay: 60 + i * 45 }));
   }, [l.week, l.chapter]);
   return (
-    <div className="rd-room" ref={root}>
+    <div className="rd-room" ref={root} data-own={Object.keys(m.room).join(" ") || undefined} style={{ ...(m.room.light ? { "--room-light": m.room.light } : {}), ...(m.room.wood ? { "--room-wood": m.room.wood } : {}), ...(m.room.wall ? { "--room-wall": m.room.wall } : {}) } as React.CSSProperties}>
       <div className="rd-light" aria-hidden="true" />
+      {m.room.poster && m.room.poster !== "none" && <div className="rd-onwall"><Poster id={m.room.poster} /></div>}
+      {m.room.sign && <p className="rd-signpost">{m.room.sign}</p>}
+      {door && <Door onDone={() => setDoor(false)} />}
       <div className="rd-locker">
         <section className="rd-door is-left" aria-label="Locker door">
           <div className="rd-vents" aria-hidden="true"><i /><i /><i /></div>
@@ -74,6 +79,7 @@ export function Locker() {
 
           <article className="rd-card" data-hang aria-label="This week">
             <i className="rd-tape" aria-hidden="true" />
+            {knock && <button type="button" className="rd-doorbell" onClick={() => { gmUi("sheetOpen"); setDoor(true); }}><DoorOpen size={24} aria-hidden="true" /><span><small>{knock.who}</small><b>{knock.title}</b></span></button>}
             <header><small>{l.chapter === "hs" ? "Friday night" : l.chapter === "college" ? "Saturday" : "Sunday"}, week {g?.week ?? l.week}</small><b>{postName(l) ?? (l.chapter === "hs" && l.week === 3 ? "Rivalry week" : l.chapter === "hs" && l.week === 4 ? "Homecoming" : isBig(l) ? "The big one" : home ? "Home" : "On the road")}</b></header>
             {foe ? <>
               <div className="rd-foe"><Mark team={foe} size={74} /><div><small>{g!.neutral ? "against" : home ? "vs" : "at"}</small><h2>{rank ? <sup>{rank}</sup> : null}{foe.city} {foe.name}</h2><p>{recordOf(c, foe.id).join("-")}, {clockWords(kickoffAt(seed, g!.week, g!.round).hour)}, {sky}</p></div></div>
@@ -82,6 +88,7 @@ export function Locker() {
                 <Press onClick={() => go("week")}><BookOpen size={20} aria-hidden="true" />The week, {hoursLeft(l)} h</Press>
                 {may.ok ? <Press big autoFocus onClick={() => start("play")}>Suit up</Press> : <Press big autoFocus onClick={() => start("watch")}>To the sideline</Press>}
               </div>
+              <button type="button" className="rd-dareline" onClick={() => { gmUi("sheetOpen"); go("out"); }}><Target size={18} aria-hidden="true" />{dare ? <span>Your dare: <b>{dare.text}</b></span> : starts(l) ? <span>Take a dare for this game{m.streak > 1 ? `. ${m.streak} in a row` : ""}</span> : <span>Out there: goals, contests and more</span>}</button>
               <button type="button" className="rd-leap" onClick={() => { gmUi("sheetOpen"); go("ahead"); }}><FastForward size={17} aria-hidden="true" />Jump ahead</button>
             </> : <><p className="rd-say">No game this week. Rest, and let somebody else be sore.</p><div className="rd-row"><Press onClick={() => go("week")}>The week, {hoursLeft(l)} h</Press><Press big autoFocus onClick={() => start("sim")}>On to next week</Press></div></>}
           </article>

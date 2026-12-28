@@ -16,7 +16,7 @@ const BODIES: ReadonlySet<ImpactKind> = new Set(["hit", "sack", "strip", "truck"
 type Spot = { x: number; z: number } | null | undefined;
 /** What the camera should do about it: a knock of so much, and whether to go in for a closer look. Only for a hit that is there to be seen: the two of them together, at the ball. */
 export function seen(x: Impact, by: Spot, on: Spot, ball: Spot): { knock: number; closer: boolean } {
-  if (!BODIES.has(x.kind) || !by || !on || !ball || Math.hypot(by.x - on.x, by.z - on.z) > 1.9 || Math.hypot(on.x - ball.x, on.z - ball.z) > 5) return { knock: 0, closer: false };
+  if (!BODIES.has(x.kind) || !by || !on || !ball || Math.sqrt((by.x - on.x) * (by.x - on.x) + (by.z - on.z) * (by.z - on.z)) > 1.9 || Math.sqrt((on.x - ball.x) * (on.x - ball.x) + (on.z - ball.z) * (on.z - ball.z)) > 5) return { knock: 0, closer: false };
   return { knock: x.power >= FELT ? x.power : 0, closer: x.power >= 0.72 };
 }
 

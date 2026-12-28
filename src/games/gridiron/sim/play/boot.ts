@@ -2,7 +2,7 @@
  * A kick by hand: where it is aimed, where the foot meets the ball, how the ball turns, and the meter that decides how well it is
  * struck. Pure: thumbs in, a kick out. The leg, the wind and the bodies are somebody else's business.
  */
-import { clamp } from "../math";
+import { clamp, sin } from "../math";
 import type { PadEvent } from "../control/pad";
 import type { Spin } from "../plan/special";
 
@@ -120,7 +120,7 @@ export class Boot {
     const s = this.s, k = dt * (slow ? 0.25 : 1), quick = 1 + 0.28 * (this.o.icy ?? 0);
     if (s.style === "multi") {
       // The arrow never stands still: side to side, slower for a man with a steady leg.
-      if (s.phase === "aim") { this.clock += (dt * quick) / (1.5 + 0.75 * this.o.acc); s.sway = Math.sin(this.clock * Math.PI * 2); }
+      if (s.phase === "aim") { this.clock += (dt * quick) / (1.5 + 0.75 * this.o.acc); s.sway = sin(this.clock * Math.PI * 2); }
       else if (s.phase === "power") { s.power = Math.min(1, s.power + (dt * quick) / (0.95 + 0.3 * this.o.acc)); if (s.power >= 1 && (this.stale += dt) > 0.3) this.strike(s.touch); return; }
     }
     if (s.phase === "aim") {

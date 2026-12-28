@@ -14,6 +14,7 @@ import { traitFor } from "../sim/abilities/defs";
 import { age, BUILDS, buy, costOf, fitOf, openGates, overallOf, type Opened, type Points } from "./growth";
 import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
 import { boosts, callers, payday, prestigeMove, programStars, total, working, type Deal, type Slip } from "./money";
+import { arrive, count, daresNow, knockNow, open, settle, take } from "./more";
 import { affect, noteTrust, type Effect, type Person, type Seen, type Who } from "./people";
 import { chartWord, newOffers, openStock, range, recruitStars, roundFor, walkOns, watchGame, type Offer, type Vow, type View } from "./recruit";
 import { COLLEGES, collegeName, fieldOf, neighbours, seedOf, type School } from "./schools";
@@ -96,6 +97,8 @@ export interface Life {
   /** The minute between two chapters, waiting to be seen. */
   bridge: { from: string; to: string; a: [string, string]; b: [string, string]; lines: Array<{ text: string; note: string }> } | null;
   nextId: number;
+  /** Everything beside football: see ./more. */
+  more?: import("./more").More;
 }
 /** A game decided before it is played: who wins, and if it is said, the score (his side first) and his own numbers. */
 export interface Rigged { key: string; win?: boolean; score?: [number, number]; line?: { pYds: number; pTd: number; pInt: number } }
@@ -225,6 +228,7 @@ export function rivalNow(l: Life): number {
 export const gameKey = (l: Life): string | null => { const g = l.world && userGame(l.world); return g ? `${l.year}:${l.chapter}:${l.week}:${g.id}` : null; };
 
 function beginWeek(l: Life) {
+  arrive(l);
   l.hours = 0;
   l.did = [];
   l.worked = 0;
@@ -377,9 +381,11 @@ export function finish(l: Life, state: GameState | null) {
   for (const d of l.deals.filter((x) => x.weeks <= 0)) { notes.push(`${d.brand}: the deal is over`); text(l, d.who, k >= 70 ? "That was a good run. We will be in touch about the next one." : "Thank you for your time. All the best.", k >= 70 ? "good" : undefined); }
   l.deals = l.deals.filter((d) => d.weeks > 0);
   const slip = payday(l, l.worked);
+  notes.push(...settle(l, grade, played));
   l.last = { grade, earned, gates, slip, against, score: [s.score[side], s.score[1 - side]], week: l.week, notes, played };
   l.before = l.did;
   l.step = "after";
+  notes.push(...count(l));
   if (played && grade.won && k >= 80) text(l, "Friend", pick(rngFor(l.seed, "cheer", l.year, l.week), ["Everybody at work is talking about you.", "I yelled so loud the neighbor came over.", "Told you. Second grade. I told you."]), "good");
 }
 /** Points come a little faster while there is more to learn. */
@@ -744,6 +750,16 @@ export function newYear(l: Life, pick: { club: number; pay: number; years: numbe
   l.step = "week";
   beginWeek(l);
 }
+/** To another club in the middle of a season. The week he is in is played there. */
+export function moveClub(l: Life, club: number) {
+  const c = l.world!, p = man(l);
+  l.diary.push({ year: l.year, chapter: "pro", text: `Traded to ${teamWord(c.teams[club])}` });
+  l.clubStars = clamp(1 + (hashSeed(l.seed, "club", club) % 41) / 10, 1, 5);
+  l.chem = 34; l.trust = 55; newCoach(l);
+  c.userTeam = club;
+  put(l, p, race(l).me >= race(l).him);
+  crowd(l);
+}
 /** When to stop is his. */
 export function retire(l: Life) { l.step = "done"; l.chapter = "over"; l.diary.push({ year: l.year, chapter: "over", text: "Took the tape off for the last time" }); }
 /** The Hall of Fame vote, with its reasons. */
@@ -763,15 +779,18 @@ export const walkOnly = (l: Life): boolean => l.offers.every((o) => o.walkOn);
 export function spendWell(l: Life) {
   const p = man(l);
   for (let n = 0; n < 60; n++) {
-    const want = BUILDS.map((b) => ({ k: b.k, c: costOf(p.attrs[b.k], fitOf(p, b.k, l.seed)) * (["spd", "agi", "str"].includes(b.k) ? 1.8 : 1) })).sort((a, b) => a.c - b.c);
+    const want = BUILDS.map((b) => ({ k: b.k, c: costOf(p.attrs[b.k], fitOf(p, b.k, l.seed)) * (b.k === "cat" || b.k === "bcv" ? 6 : ["spd", "agi", "str"].includes(b.k) ? 1.8 : 1) })).sort((a, b) => a.c - b.c);
     if (!want.some((x) => buy(p, x.k, l.bank, l.open, l.seed).ok)) return;
   }
 }
+/** Answers the door the safe way and takes the easy dare, as he would on an ordinary week. */
+function lead(l: Life) { const k = knockNow(l); if (k) open(l, Math.max(0, k.replies.findIndex((a) => !a.risk && !((a.does.cash ?? 0) < 0)))); if (starts(l)) take(l, daresNow(l)[0].id); }
 /** One step of his life by the same rules, with ordinary choices. This is how the years somebody skips are lived. */
 export function liveOn(l: Life) {
   if (l.step === "week") {
     if (!nextGame(l)) { goOn(l); return; }
     for (const id of l.energy < 55 ? ["rest", "study", "rest", "film"] : ["throw", "film", "study", "lift", "home"]) if (JOBS.find((j) => j.id === id)!.when?.(l) !== false) doJob(l, id);
+    lead(l);
     finish(l, null);
     spendWell(l);
   } else if (l.step === "after") goOn(l);

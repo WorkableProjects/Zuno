@@ -185,8 +185,19 @@ describe("every button does what its sheet says", () => {
     });
   };
   it.each([
-    ["hurdle", down("triangle")], ["spin", down("circle")], ["stiffarm", down("cross")], ["truck", flick(0, 1)], ["hesitate", flick(0, -1)], ["juke", flick(1, 0)], ["reach", flick(0, 1, ["l2"])], ["showboat", down("cross", "l2")], ["giveup", down("square")],
+    ["hurdle", down("triangle")], ["spin", down("circle")], ["stiffarm", down("cross")], ["truck", flick(0, 1)], ["hesitate", flick(0, -1)], ["juke", flick(1, 0)], ["reach", flick(0, 1, ["l2"])], ["showboat", down("cross", "l2")],
   ] as Array<[string, PadState]>)("ballcarrier: %s", (move, press) => { expect(moves(run(press).events)).toContain(move); }, 30000);
+  it("gives himself up on two taps of square, as the sheet says, and not on one", () => {
+    const taps = (n: number) => { let from = -1; return drive(input("run", 4), 0, ({ t, since, state }) => {
+      if (since < 0) return tap(t, 0.6, "cross");
+      if (state.sheet !== "ballcarrier" || state.me === 0) return REST;
+      if (from < 0) from = since;
+      const u = since - from, on = (u > 0.35 && u < 0.43) || (n > 1 && u > 0.55 && u < 0.63);
+      return on ? { ...down("square"), ly: 1 } : { ...REST, ly: 1 };
+    }); };
+    expect(moves(taps(2).events)).toContain("giveup");
+    expect(moves(taps(1).events)).not.toContain("giveup");
+  }, 30000);
   it("rolls the stick into a spin, and dives when square is held", () => {
     let from = -1;
     const r = drive(input("run", 4), 0, ({ t, since, state }) => {

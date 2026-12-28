@@ -196,3 +196,8 @@
 .rd-fold-body { display: flex; flex-direction: column; gap: 12px; }
 .rd-fold-body[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .rd-fold-btn svg { transition: none; } }
+
+/* His own light, locker and wall, when he has chosen them. */
+.rd .rd-room[data-own~="wall"] { background: linear-gradient(180deg, color-mix(in srgb, var(--room-wall) 88%, #fff), color-mix(in srgb, var(--room-wall) 70%, #000)); }
+.rd .rd-room[data-own~="wood"] .rd-door { background-color: var(--room-wood); } .rd .rd-room[data-own~="wood"] .rd-stall { background-color: color-mix(in srgb, var(--room-wood) 55%, #0c0a08); }
+.rd .rd-room[data-own~="light"] .rd-stall::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(75% 45% at 50% 0, color-mix(in srgb, var(--room-light) 60%, transparent), transparent); mix-blend-mode: screen; }

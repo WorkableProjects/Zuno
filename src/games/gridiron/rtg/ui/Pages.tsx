@@ -55,8 +55,8 @@ export function YouPage() {
       </ul>
       <Abilities />
       <h2 className="rd-h">When it is loud</h2>
-      <p className="rd-lead">How much of you is left. Each one grows only by being in it.</p>
-      <div className="rd-meters">{(Object.keys(SITUATIONS) as Situation[]).map((s) => <Meter key={s} name={SITUATIONS[s]} value={l.poise[s]} most={99} />)}</div>
+      <p className="rd-lead">How much of you is left. Each one grows by being in it, and a little by going over it in your head.</p>
+      <div className="rd-meters">{(Object.keys(SITUATIONS) as Situation[]).map((s) => <div key={s} className="rd-loud"><Meter name={SITUATIONS[s]} value={l.poise[s]} most={99} /><Press quiet disabled={l.bank.mind < 5 || l.poise[s] >= 99} onClick={() => { l.bank.mind -= 5; l.poise[s] = Math.min(99, l.poise[s] + 2); gmUi("confirm"); touch(); }}>Go over it, 5 mind</Press></div>)}</div>
       <h2 className="rd-h">How you are</h2>
       <div className="rd-meters"><Meter name="Energy" value={l.energy} mark={50} note={l.energy < 50 ? "Tired legs are slower on game day" : "Fresh enough"} /><Meter name="Composure" value={Math.min(100, l.calm + total(l, "composure"))} /><Meter name="Timing with your receivers" value={l.chem} /><Meter name="Coach's trust" value={l.trust} note={{ coach: `At ${CHECKS} you may change the play at the line`, checks: `You may change the play at the line. At ${SHEET.trust}, with ${SHEET.games} games for him, you call them all: ${togetherOf(l)} so far`, sheet: "The call sheet is yours" }[callsOf(l)]} mark={callsOf(l) === "coach" ? CHECKS : SHEET.trust} />{(l.chapter === "hs" || l.chapter === "college") && <Meter name="Grades" value={l.study} mark={35} note="Below 35 you do not play" />}</div>
     </Leaf>

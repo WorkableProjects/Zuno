@@ -25,7 +25,9 @@ import { runMoves } from "./moves";
 import type { JoltModule } from "../physics/world";
 
 /** How far off a controlled throw goes, for each metre a second it flies, by accuracy from 0 (40) to 1 (99 and more). */
-export const aimMiss = (acc: number): number => 0.0022 + 0.034 * Math.pow(1 - acc, 1.4);
+/** Bends like a power of about 1.4, out of square roots: those are the same in every browser. */
+const bend = (x: number) => { const v = Math.max(0, x), q = Math.sqrt(Math.sqrt(v)); return v * q * Math.sqrt(q); };
+export const aimMiss = (acc: number): number => 0.0022 + 0.034 * bend(1 - acc);
 
 export interface LiveSetup {
   /** 0 plays offense (or kicks), 1 plays defense (or returns). */
