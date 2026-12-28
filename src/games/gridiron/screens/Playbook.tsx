@@ -1,9 +1,9 @@
 import { bookFor } from "../nfl/books";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Download, Pencil, Plus, Star, Trash2, Upload } from "lucide-react";
+import { Copy, Download, Pencil, Plus, Star, Trash2, Upload, UserRound } from "lucide-react";
 import { CLOCK_CATALOG, coverName, DEF_CATALOG, FORMATIONS, OFF_CATALOG, PERSONNELS, PERSONNEL_LABEL, TRICK_CATALOG, type DefPlayDef, type OffPlayDef } from "../gmPlayCatalog";
 import {
-  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, newPlayOf, setCustomPlayEnabled,
+  MAX_CUSTOM_PLAYS, SPECIAL_CATALOG, customPlaysOf, customToDefDef, customToOffDef, customToSpecialDef, type SpecialPlayDef, deleteCustomPlay, draftFromBuiltIn, draftFromCustom, duplicateCustomPlay, exportCustomPlaysJson, mergePlays, readPlayFiles, newPlayOf, setCustomPlayEnabled,
   type CustomPlay, type CustomPlayDraft, type PlayUnit,
 } from "../gmCustomPlays";
 import { PlayArt } from "../plays/PlayArt";
@@ -15,6 +15,7 @@ import { STANDARD_PLAN, TAG_LABEL, defPlanOf, isOff, planOf, sectionsFor, tabsFo
 import type { Career } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { DirtyCtx, useGm } from "./ui";
+import { extraPlays, savePlays, useShop } from "../gmShop";
 import { ImportPlays, ManagePlays } from "./PlayTransfer";
 import "../plays/picker.css";
 import "../plays/editor.css";
@@ -83,11 +84,12 @@ function LibraryCard({ def }: { def: Def }) {
   );
 }
 
-export function Playbook() {
+export function Playbook({ home = false }: { /** On the front page: these are the plays on his profile, and there is no save. */ home?: boolean } = {}) {
   const { c, update } = useGm();
   const cx = c as CareerX;
   const setDirty = useContext(DirtyCtx);
   const customs = useMemo(() => customPlaysOf(cx), [cx.customPlays]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shop = useShop(), profile = useMemo(() => (home ? [] : extraPlays(customs)), [home, customs, shop]); // eslint-disable-line react-hooks/exhaustive-deps
   const [unit, setUnit] = useState<PlayUnit>("offense");
   const [making, setMaking] = useState(false);
   const [source, setSource] = useState<Source>("all");
@@ -115,15 +117,17 @@ export function Playbook() {
   };
 
   const items = useMemo(() => {
-    const all: Array<{ def: Def; custom?: CustomPlay }> = [
-      ...customs.filter((p) => p.unit === unit).map((p) => ({ def: (p.unit === "offense" ? customToOffDef(p) : p.unit === "defense" ? customToDefDef(p) : customToSpecialDef(p)) as Def, custom: p })),
+    const asDef = (p: CustomPlay) => (p.unit === "offense" ? customToOffDef(p) : p.unit === "defense" ? customToDefDef(p) : customToSpecialDef(p)) as Def;
+    const all: Array<{ def: Def; custom?: CustomPlay; shop?: CustomPlay }> = [
+      ...customs.filter((p) => p.unit === unit).map((p) => ({ def: asDef(p), custom: p })),
+      ...profile.filter((p) => p.unit === unit).map((p) => ({ def: asDef(p), shop: p })),
       ...(unit === "special" ? SPECIAL_CATALOG : unit === "offense" ? [...OFF_CATALOG, ...TRICK_CATALOG, ...CLOCK_CATALOG] : DEF_CATALOG).map((def) => ({ def: def as Def })),
     ];
     const needle = q.trim().toLowerCase();
-    const out = all.filter(({ def, custom }) => {
+    const out = all.filter(({ def, custom, shop: his }) => {
       if (source === "club" && (custom || !(unit === "offense" ? club?.ids.off : club?.ids.def)?.includes(def.id))) return false;
-      if (source === "builtin" && custom) return false;
-      if (source === "custom" && !custom) return false;
+      if (source === "builtin" && (custom || his)) return false;
+      if (source === "custom" && !custom && !his) return false;
       if (source === "fav" && !favs.includes(def.id)) return false;
       if (isSpecial(def)) return !needle || `${def.name} ${def.tagline} ${USE_NAME[def.use]} ${specialText(def.plan)}`.toLowerCase().includes(needle);
       if (isOff(def)) {
@@ -136,7 +140,7 @@ export function Playbook() {
     if (sort === "name") return out.sort((a, b) => a.def.name.localeCompare(b.def.name));
     if (sort === "fav") return out.sort((a, b) => fav(a.def) - fav(b.def) || a.def.name.localeCompare(b.def.name));
     return out;
-  }, [unit, source, q, formation, personnel, sort, customs, favs]);
+  }, [unit, source, q, formation, personnel, sort, customs, profile, favs]);
 
   // Headings come from the same function as the picker's tabs.
   const sections = useMemo(() => {
@@ -200,11 +204,12 @@ export function Playbook() {
     <div className="gp gp-lib">
       <header className="gp-lib-head">
         <div>
-          <h2 ref={headRef} tabIndex={-1}>Playbook library</h2>
-          <p>Copy a play and change it, or start fresh: move anyone, draw your own routes, pass the ball around, and test it before Sunday.</p>
+          <h2 ref={headRef} tabIndex={-1}>{home ? "Your plays" : "Playbook library"}</h2>
+          <p>{home ? "Plays made here are in every franchise and every Road to Glory, old and new." : "Copy a play and change it, or start fresh: move anyone, draw your own routes, pass the ball around, and test it before Sunday."}{!home && profile.length > 0 ? ` ${profile.length === 1 ? "One play comes" : `${profile.length} plays come`} from your profile: change them on the Gridiron GM front page.` : ""}</p>
         </div>
         <div className="gp-lib-actions">
           <button type="button" className="gp-go" onClick={() => { setMsg(null); setMaking(true); }} disabled={full} title={full ? `You have ${MAX_CUSTOM_PLAYS} plays. Delete one first.` : undefined}><Plus size={17} aria-hidden="true" /> New play</button>
+          {!home && customs.length > 0 && <button type="button" className="gp-tool" onClick={() => { const r = mergePlays(shop.plays, readPlayFiles([{ name: "", text: exportCustomPlaysJson(customs) }], shop.plays).plays.filter((x) => x.state !== "same").map((item) => ({ item, replace: true }))); savePlays(r.plays); setMsg({ text: r.added + r.replaced ? "Your plays are on your profile now: every other save can use them." : "Your profile has the newest of all of them." }); }}><UserRound size={17} aria-hidden="true" />Use in every save</button>}
           <button type="button" className="gp-tool" onClick={() => { setMsg(null); setMoving("in"); }}><Upload size={17} aria-hidden="true" />Import</button>
           <button type="button" className="gp-tool" onClick={() => { setMsg(null); setMoving("out"); }} disabled={!customs.length} title={customs.length ? "Share, switch or delete many plays at once" : "Create a play first"}><Download size={17} aria-hidden="true" />Export</button>
         </div>
@@ -230,7 +235,7 @@ export function Playbook() {
       <section key={section.name} className="gp-lib-section" aria-label={section.name}>
       <h3>{section.name} <span>{section.list.length}</span></h3>
       <ul className="gp-lib-grid">
-        {section.list.map(({ def, custom }) => {
+        {section.list.map(({ def, custom, shop: his }) => {
           const fav = favs.includes(def.id);
           return (
             <li key={def.id}>
@@ -238,7 +243,7 @@ export function Playbook() {
               <div className="gp-lib-row">
                 {custom
                   ? <button type="button" className="gp-tool" onClick={() => open(draftFromCustom(custom), custom.id)} aria-label={`Edit ${def.name}`}><Pencil size={16} aria-hidden="true" />Edit</button>
-                  : <button type="button" className="gp-tool" disabled={full} onClick={() => open(draftFromBuiltIn(def.id, customs))} aria-label={`Copy to custom: ${def.name}`}><Copy size={16} aria-hidden="true" />Copy and edit</button>}
+                  : <button type="button" className="gp-tool" disabled={full} onClick={() => open(his ? draftFromCustom(his) : draftFromBuiltIn(def.id, customs))} aria-label={`Copy to custom: ${def.name}`}><Copy size={16} aria-hidden="true" />Copy and edit</button>}
                 {custom && (
                   <>
                     <button type="button" className="gp-icon" onClick={() => duplicate(custom)} aria-label={`Duplicate ${def.name}`} title="Duplicate"><Copy size={17} aria-hidden="true" /></button>

@@ -72,6 +72,30 @@ function writeLocal(p: Profile) {
   saveAvatar(p.avatar);
 }
 
+/**
+ * What a game keeps on the account for its player: one text for each game, which the game reads and joins with its own copy. Only
+ * the account itself can see it. `hear` gets null when there is nothing there yet, and is called again when another device writes.
+ */
+const shelves = new Map<string, (text: string | null) => void>(), lastShelf = new Map<string, unknown>();
+let shelfNode: Record<string, unknown> | null = null;
+export function openShelf(game: "gridiron", hear: (text: string | null) => void): () => void {
+  shelves.set(game, hear);
+  if (profilesAvailable()) getAuthOnce();
+  if (shelfNode) { lastShelf.set(game, shelfNode[game]); hear(typeof shelfNode[game] === "string" ? (shelfNode[game] as string) : null); }
+  return () => { if (shelves.get(game) === hear) shelves.delete(game); };
+}
+/** Puts it on the account. False when nobody is signed in, or the account would not take it: it is still on this device then. */
+export async function writeShelf(game: "gridiron", text: string): Promise<boolean> {
+  if (!current) return false;
+  lastShelf.set(game, text);
+  return set(ref(database(), `profiles/${current.uid}/${game}`), text).then(() => true, () => false);
+}
+function hearShelves(node: Record<string, unknown> | null) {
+  shelfNode = node;
+  if (!node) { lastShelf.clear(); return; }
+  for (const [game, hear] of shelves) if (!lastShelf.has(game) || lastShelf.get(game) !== node[game]) { lastShelf.set(game, node[game]); hear(typeof node[game] === "string" ? (node[game] as string) : null); }
+}
+
 /** Live listeners for the signed-in account (its profile node and its grants). */
 let live: Unsubscribe[] = [];
 const stopLive = () => {
@@ -115,6 +139,7 @@ async function hydrate(user: User | null) {
       saveAvatar({ color, emoji, photo });
     }
     current = null;
+    hearShelves(null);
     setProgressSink(null);
     receiveCustom(null, false);
   } else {
@@ -157,6 +182,7 @@ async function hydrate(user: User | null) {
       onValue(ref(db, `profiles/${user.uid}`), (s) => {
         node = (s.val() ?? {}) as Record<string, unknown>;
         refresh();
+        hearShelves(node);
       }, () => undefined),
       onValue(ref(db, `grants/${user.uid}`), (s) => {
         grants = (s.val() ?? {}) as Record<string, unknown>;

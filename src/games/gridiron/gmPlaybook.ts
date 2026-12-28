@@ -42,8 +42,13 @@ export interface CatalogOptions {
 
 type CareerLike = { customPlays?: unknown } | null | undefined;
 
+/** Plays from outside the save: the ones on the player's profile (see ./gmShop, which lends them here). */
+let lent: (own: readonly CustomPlay[]) => CustomPlay[] = () => [];
+export const lendPlays = (f: typeof lent) => { lent = f; };
+export const lentPlays = (career: CareerLike): CustomPlay[] => lent(customPlaysOf(career));
 function customsFor(career: CareerLike, includeDisabled?: boolean): CustomPlay[] {
-  return customPlaysOf(career).filter((p) => includeDisabled || p.enabled);
+  const own = customPlaysOf(career);
+  return [...own, ...lent(own)].filter((p) => includeDisabled || p.enabled);
 }
 
 /** Built-in offensive plays, then the trick plays, followed by the career's valid, enabled custom plays. Never empty. */

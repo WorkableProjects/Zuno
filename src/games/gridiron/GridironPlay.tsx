@@ -1,3 +1,4 @@
+import { openShop } from "./gmShop";
 import { QUIT_EVENT, type QuitQuestion } from "../../lib/systemMenu";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
@@ -66,6 +67,7 @@ const BroadcastPick = lazy(() => import("./shell/BroadcastPick"));
 const loadGameDay = () => import("./screens/GameDay");
 const GameDay = lazy(() => loadGameDay().then((m) => ({ default: m.GameDay })));
 
+const Workshop = lazy(() => import("./shell/Workshop"));
 const RoadPlay = lazy(() => import("./rtg/ui/RoadPlay"));
 
 interface Props {
@@ -100,6 +102,9 @@ function exportCareer(c: Career): string {
 
 export function GridironPlay({ file, onExit }: Props) {
   const [career, setCareer] = useState<Career | null>(null), [road, setRoad] = useState(false);
+  /** The workshop on the front page, and which bench. */
+  const [shop, setShop] = useState<"plays" | "gear" | null>(null);
+  useEffect(() => openShop(), []);
   // Everything pressed in here sounds like a football building, not like the launcher.
   useEffect(() => {
     const unregister = registerSfxSet(gmUiSet);
@@ -109,7 +114,8 @@ export function GridironPlay({ file, onExit }: Props) {
     <div className="gr-app" style={gameFontStyle("gridiron")}>
       {road ? <Suspense fallback={null}><RoadPlay onExit={() => setRoad(false)} /></Suspense> : career
         ? <Franchise key={`${career.slot}-${career.seed}`} career={career} onSlots={() => setCareer(null)} onExit={onExit} />
-        : <Saves file={file} onExit={onExit} onRoad={() => setRoad(true)} onLoad={(c, fresh) => { setCareer(c); if (fresh) void director.play(sceneFor.hired(c.coachName, userTeam(c).name)); }} />}
+        : shop ? <Suspense fallback={null}><Workshop tab={shop} onExit={() => setShop(null)} /></Suspense>
+        : <Saves file={file} onExit={onExit} onRoad={() => setRoad(true)} onShop={setShop} onLoad={(c, fresh) => { setCareer(c); if (fresh) void director.play(sceneFor.hired(c.coachName, userTeam(c).name)); }} />}
     </div>
   );
 }

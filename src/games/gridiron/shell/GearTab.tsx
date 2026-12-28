@@ -1,5 +1,6 @@
 /** A player's equipment, piece by piece. He dresses himself; his coach can overrule anything. */
 import { HexColor } from "./HexColor";
+import { dropOutfit, saveOutfit, useShop, type Outfit } from "../gmShop";
 import { CadenceEditor } from "./CadenceEditor";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Shuffle, Undo2 } from "lucide-react";
@@ -14,6 +15,7 @@ import type { Look } from "../field3d/GearView";
 import { Btn, Slab } from "./parts";
 import { GaitEditor } from "./GaitEditor";
 import { MotionEditor } from "./MotionEditor";
+import "./workshop.css";
 import "./gear.css";
 
 const GearView = lazy(() => import("../field3d/GearView"));
@@ -52,6 +54,9 @@ export function GearTab({ p, canEdit, start }: { p: Player; canEdit: boolean; st
     setPast(past.slice(0, -1));
     update();
   };
+  const shop = useShop();
+  /** An outfit from the profile, whole: whatever he had on that it does not name is his own choice again. */
+  const wearOutfit = (o: Outfit) => { change({ ...own, ...o.gear, throws: gear.throws }); setSaid(`${o.name} is on.`); };
   /** The pieces he was given, on other men too. Their own choices for everything else stay. */
   const share = (who: "group" | "team") => {
     const mates = teamPlayers(p.teamId!, c.players).filter((x) => x.id !== p.id && (who === "team" || POS_GROUP[x.pos] === POS_GROUP[p.pos]));
@@ -90,6 +95,11 @@ export function GearTab({ p, canEdit, start }: { p: Player; canEdit: boolean; st
             );
           })}
         </div>
+        {(canEdit || shop.outfits.length > 0) && <div className="gx-outfits">
+          <h3>Your outfits</h3>
+          {shop.outfits.length ? <ul>{shop.outfits.map((o) => <li key={o.id}><button type="button" disabled={!canEdit} onClick={() => wearOutfit(o)}>{o.name}</button><button type="button" aria-label={`Delete ${o.name}`} onClick={() => dropOutfit(o.id)}>×</button></li>)}</ul> : <p className="gx-dim">Save what he has on, and any player in any save can wear it.</p>}
+          {canEdit && chosen > 0 && <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget), { throws: _t, ...rest } = p.gear ?? {}, o = saveOutfit(String(f.get("name") ?? ""), rest, shop.outfits.find((x) => x.name.toLowerCase() === String(f.get("name") ?? "").trim().toLowerCase())?.id); setSaid(o ? `${o.name} is saved to your profile.` : "There was nothing to save, or no room for more."); if (o) { gmUi("playSaved"); e.currentTarget.reset(); } }}><input name="name" type="text" maxLength={28} placeholder="Name this outfit" aria-label="Name of the outfit" /><Btn small type="submit">Save outfit</Btn></form>}
+        </div>}
         {canEdit ? (
           <div className="gx-gear-do">
             <Btn small onClick={() => { change(randomGear(p, seed)); setSeed(seed + 1); }}><Shuffle size={16} aria-hidden="true" /> Surprise me</Btn>

@@ -1,4 +1,6 @@
+import "./workshop.css";
 /** Title screen with the three save slots, career import, and taking a new job. */
+import { useShop } from "../gmShop";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, Plus, Trash2, Upload } from "lucide-react";
 import type { GridironFile } from "../../../game-files/schema/gridiron";
@@ -25,7 +27,8 @@ import { uiSize } from "./size";
 
 const HOUSE: Pick<Team, "colors" | "name" | "city" | "abbr"> = { colors: ["#1f5a33", "#FAD63C"], name: "Gridiron", city: "", abbr: "GM" };
 
-export function Saves({ file, onRoad, onExit, onLoad }: { file: GridironFile; onExit: () => void; onRoad: () => void; onLoad: (c: Career, fresh?: boolean) => void }) {
+export function Saves({ file, onRoad, onExit, onLoad, onShop }: { onShop: (bench: "plays" | "gear") => void;  file: GridironFile; onExit: () => void; onRoad: () => void; onLoad: (c: Career, fresh?: boolean) => void }) {
+  const shop = useShop();
   const [index, setIndex] = useState<SlotInfo[]>(() => readIndex());
   const [creating, setCreating] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
@@ -124,6 +127,10 @@ export function Saves({ file, onRoad, onExit, onLoad }: { file: GridironFile; on
           <span><b>Road to Glory</b><small>Be the quarterback. High school, college, the draft and the pros, one life long.</small></span>
           <em>Open your locker</em>
         </button>
+        <div className="gx-shop" data-deal>
+          <button type="button" onClick={() => onShop("plays")}><svg viewBox="0 0 120 72" aria-hidden="true"><path d="M8 60h104" /><circle cx="30" cy="60" r="5" /><circle cx="60" cy="60" r="5" /><circle cx="90" cy="60" r="5" /><path d="M30 54V30l22-16m0 0-10 1m10-1-3 9M90 54V38H70m0 0 8-6m-8 6 8 6" /><path d="m56 26 8 8m0-8-8 8M96 14l8 8m0-8-8 8" /></svg><span><b>Draw up a play</b><small>{shop.plays.length ? `${shop.plays.length} of yours. ` : ""}In every franchise and every Road to Glory.</small></span></button>
+          <button type="button" onClick={() => onShop("gear")}><svg viewBox="0 0 120 72" aria-hidden="true"><path d="M36 12c-15 0-24 11-24 25 0 8 2 14 5 18h17l3-9h19V36c0-14-8-24-20-24z" /><path d="M56 38h12v14H44M56 45h12" /><path d="M84 60V38l-4-12 5-2 4 9V14h5v17-19h5v19-15h5v18l5-7 4 3-7 16v14z" /></svg><span><b>Make gear</b><small>{shop.outfits.length ? `${shop.outfits.length} ${shop.outfits.length === 1 ? "outfit" : "outfits"} of yours. ` : ""}Any color, for any player in any mode.</small></span></button>
+        </div>
         <h2 className="gx-road-or">Coach a franchise</h2>
         <ol className="gx-saveslots" aria-busy={!loaded}>
           {SLOTS.map((s) => {

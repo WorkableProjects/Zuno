@@ -765,6 +765,9 @@
         "email": {
           ".validate": "newData.isString() && auth != null && auth.token.email != null && newData.val() === auth.token.email.toLowerCase()"
         },
+        "gridiron": {
+          ".validate": "newData.isString() && newData.val().length <= 400000"
+        },
         "sidebar": {
           ".validate": "newData.isString() && newData.val().matches(/^(left|top|right|bottom)$/)"
         },
