@@ -8,6 +8,7 @@ import { add, atan2, clamp, len, mix, norm, scale, sub, type V3 } from "../math"
 import { P, type Intent, type PlayerBody } from "../physics/body";
 import { track } from "../physics/scenes";
 import { chase } from "../physics/stage";
+import { forecast } from "../physics/ball";
 import { DT, YARD } from "../physics/units";
 import type { MoveName } from "../log/playlog";
 import { flip, flipDefense } from "../plan/build";
@@ -71,7 +72,10 @@ export interface LiveState {
   changed: number;
   /** A kick of his own, while he lines it up. */
   boot: BootState | null;
+  /** The ball is up: where it comes down, in yards from the line, seconds until it does and seconds it was up in all. */
+  drop: Drop | null;
 }
+export interface Drop { x: number; y: number; left: number; whole: number; kick: boolean }
 /** Things the screen has to do for him. */
 export type LiveCall = { do: "timeout" } | { do: "sub"; index: number } | { do: "zoom"; by: 1 | -1 } | { do: "vision" } | { do: "crowd"; quiet: boolean } | { do: "tempo"; to: "hurry" | "normal" | "chew" };
 
@@ -91,7 +95,7 @@ type Player = new (J: JoltModule, inp: PlayInput) => Football;
 function byHand<T extends Player>(Base: T) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return class extends (Base as any as new (J: JoltModule, inp: PlayInput) => Football) implements Live {
-    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], buttons: [], art: false, power: 0, gold: 0, timing: null, note: "", hint: "", lit: null, changed: 0, boot: null };
+    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], buttons: [], art: false, power: 0, gold: 0, timing: null, note: "", hint: "", lit: null, changed: 0, boot: null, drop: null };
     calls: LiveCall[] = [];
     protected u = new PadReader();
     protected o: LiveSetup = EMPTY;
@@ -149,6 +153,19 @@ function byHand<T extends Player>(Base: T) {
       this.state.hint = this.choice() || this.o.seen || "";
     }
     protected kicksBy: Boot | null = null;
+    private upSince = -1;
+    /** Asks the air where the ball is going: at chest height for a pass, on the grass for a kick. */
+    protected landing(): Drop | null {
+      const up = this.ball.mode === "air" && this.whistleAt < 0 && (this.forward || this.live());
+      if (!up) { this.upSince = -1; return null; }
+      if (this.upSince < 0) this.upSince = this.t;
+      const kick = !this.forward, low = kick ? 1.1 : 1.25;
+      let at: V3 | null = null, left = 0;
+      forecast(this.ball.pos, this.w.vel(this.ball.body), this.ball.wind, 7, (t, p, v) => { if (v[1] < 0 && p[1] < low) { at = p; left = t; return true; } return false; }, this.ball.broad, this.ball.bend);
+      if (!at) return null;
+      const spot = at as V3, n = (v: number, k: number) => Math.round(v * k) / k;
+      return { x: n(YDS(spot[2]) - this.inp.ballY, 5), y: n(YDS(spot[0] - this.losX), 5), left: n(left, 30), whole: n(this.t - this.upSince + left, 10), kick };
+    }
     protected makeBoot(): Boot {
       const k = this as unknown as { legFor(loft: number): number }, use = this.inp.special as BootUse, down = 100 - this.inp.los, r = this.inp.off[0].r, g = this.inp.game;
       const late = !!g && g.quarter >= 4 && g.clock < 130 && Math.abs(g.lead) <= 3 && (use === "fg" || use === "pat");
@@ -505,6 +522,7 @@ function byHand<T extends Player>(Base: T) {
         s.power = this.pressed && this.cockAt >= 0 ? Math.round(40 * this.filled()) / 40 : 0;
         if (this.pressed && this.cockAt >= 0) s.gold = Math.round(200 * this.band()) / 200;
         s.timing = this.t < this.judgedTill ? this.verdict!.said : null;
+        s.drop = this.landing();
         if (this.step % 240 === 0) s.note = "";
       }
       super.tick();

@@ -19,7 +19,7 @@ import { TeamStudio } from "./TeamStudio";
 import { AbilityCard } from "./AbilityCard";
 import { viewOf } from "./living";
 import { abilitiesFor, abilityOf } from "../sim/abilities/defs";
-import { ATTR_LABELS, COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type Career, type Coach, type Pos, type StaffRole, type StatLine, type Team } from "../gmTypes";
+import { ATTR_LABELS, COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type Career, type Coach, type Player, type Pos, type StaffRole, type StatLine, type Team } from "../gmTypes";
 import { readRoster, writeRoster, type RosterPlan } from "../gmRosterFile";
 import { useGm } from "../screens/ui";
 import { cash } from "./selectors";

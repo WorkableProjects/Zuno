@@ -7,7 +7,8 @@ import { flap } from "./suit";
 import { YARD } from "../sim/physics/units";
 import type { DefPlan, PlayPlan, Pt } from "../sim/plan/types";
 import { Floats, type Float } from "./floats";
-import { KickMark } from "./kickMark";
+import { DropMark, KickMark } from "./kickMark";
+import type { Drop } from "../sim/play/manual";
 import type { BootState } from "../sim/play/boot";
 import { liveTrack, returnShot, bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track, ballAt } from "./cameras";
 import ballUrl from "./models/american-football.glb?url";
@@ -65,6 +66,8 @@ export interface LiveFilm {
   def: DefPlan | null;
   /** A kick of his own while he lines it up. */
   boot?: BootState | null;
+  /** Where the ball in the air comes down. */
+  drop?: Drop | null;
   /** Whose assignment has just changed, and is shown without being asked for. */
   lit: number[] | "all" | null;
   /** Asked for by the hands: the plays drawn on the grass, and how the camera stands. */
@@ -126,7 +129,7 @@ export class FilmPlayer {
     this.life = new Between(stage, model);
     this.ball.visible = false;
     stage.cullers.add(this.cull);
-    stage.add(this.floats.group, this.kickMark.group, this.ball, this.lines.group, this.abilities.group, this.tracks.group);
+    stage.add(this.floats.group, this.kickMark.group, this.dropMark.group, this.ball, this.lines.group, this.abilities.group, this.tracks.group);
   }
 
   /** `alive`: the men of the last play are still out there, and run to their places for this one. Returns the seconds that takes. */
@@ -164,7 +167,7 @@ export class FilmPlayer {
     this.ball.visible = true;
     this.lines.set(live ? live.plan : routes ? film.plan : null, place, !!live);
     this.floats.group.visible = !!live;
-    if (!live) this.kickMark.group.visible = false;
+    if (!live) this.kickMark.group.visible = this.dropMark.group.visible = false;
     this.wide = 0;
     this.man = null;
     this.abilities.set(film.log.players.map((_, i) => film.people?.[i]?.star));
@@ -185,6 +188,7 @@ export class FilmPlayer {
   private readonly hand = new THREE.Vector3();
   readonly floats = new Floats();
   readonly kickMark = new KickMark();
+  readonly dropMark = new DropMark();
   /** How far back the camera has gone to show the play, 0 to 1. */
   private wide = 0;
   /** Where the man bringing a kick back is, followed on a spring: the camera does not jump when it is another man. */
@@ -206,6 +210,7 @@ export class FilmPlayer {
     else shot = shotAt("behind", track, this.t, { aspect, bottom, hands: this.wide, tightHands: live.close, zoom: live.zoom });
     this.floats.group.visible = true;
     this.kickMark.set(live.boot, this.place);
+    this.dropMark.set(live.drop, this.place, dt);
     this.floats.set(live.floats);
     this.floats.update(this.where, track.dir, shot, aspect);
     return shot;
@@ -426,6 +431,8 @@ export class FilmPlayer {
     this.stage.remove(this.floats.group);
     this.stage.remove(this.kickMark.group);
     this.kickMark.dispose();
+    this.stage.remove(this.dropMark.group);
+    this.dropMark.dispose();
     this.floats.dispose();
     for (const v of this.pool.values()) this.stage.remove(v.group);
     this.stage.remove(this.abilities.group);

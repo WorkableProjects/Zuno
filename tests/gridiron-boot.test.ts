@@ -82,4 +82,15 @@ describe("a kick by hand", () => {
   it("bounces an onside kick, and kicks by itself when the clock runs out on somebody who does nothing", () => {
     expect(boot("onside", 35).f.kick).toBeTruthy();
   }, 60_000);
+  it("shows where a kick comes down while it is up, and the mark is shut when the ball gets there", async () => {
+    const { DropMark } = await import("../src/games/gridiron/field3d/kickMark"), p = new LivePlay(J, kick("punt", 3, 30), false, { side: 1, audibles: [], defAudibles: [], covers: [], subs: [], clock: 25 }), seen: Array<{ x: number; y: number; left: number; whole: number }> = [];
+    p.start();
+    for (let t = 0; t < 14 && !p.over; t += 1 / 60) { p.pad(REST); const d = p.step(1 / 60)?.state?.drop; if (d) seen.push(d); }
+    p.destroy();
+    expect(seen.length).toBeGreaterThan(20);
+    const first = seen[2], end = seen[seen.length - 1];
+    expect(Math.hypot(first.x - end.x, first.y - end.y)).toBeLessThan(3);
+    expect(DropMark.closed(first.left, first.whole)).toBeLessThan(0.15);
+    expect(DropMark.closed(end.left, end.whole)).toBeGreaterThan(0.85);
+  }, 60_000);
 });

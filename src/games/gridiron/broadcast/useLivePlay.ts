@@ -99,7 +99,7 @@ export function useLivePlay(asks: Asks) {
         if (state.menu?.id === "audible" && !b.state.menu && b.state.note && b.state.note !== state.note) changeCall(b.state.note === "Flipped" ? "Flipped" : "audible");
         else if (b.state.note && b.state.note !== state.note) changeCall(b.state.note);
       }
-      if (b.state) { state = b.state; hands.art = state.art; hands.lit = state.lit; hands.boot = state.boot; hands.me = state.me; hands.floats = signs(state); }
+      if (b.state) { state = b.state; hands.art = state.art; hands.lit = state.lit; hands.boot = state.boot; hands.drop = state.drop; hands.me = state.me; hands.floats = signs(state); }
       const o = (log.frames - 1) * size;
       for (const e of b.events) {
         log.events.push(e);

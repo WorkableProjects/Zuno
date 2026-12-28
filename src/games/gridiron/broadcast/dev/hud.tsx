@@ -10,7 +10,7 @@ import { setMeter } from "../../control/meter";
 import type { LiveState } from "../../sim/play/manual";
 
 export function hud(root: Root, q: URLSearchParams) {
-  const kind = q.get("kind") === "xbox" ? "xbox" : "ps", state: LiveState = { me: 0, locked: false, sheet: "passing", set: false, menu: null, targets: [], buttons: [], art: false, power: Number(q.get("power") ?? 0.42), gold: 0.11, timing: q.has("said") ? "Perfect bullet" : null, note: "", hint: "", boot: null, lit: null, changed: 0 };
+  const kind = q.get("kind") === "xbox" ? "xbox" : "ps", state: LiveState = { me: 0, locked: false, sheet: "passing", set: false, menu: null, targets: [], buttons: [], art: false, power: Number(q.get("power") ?? 0.42), gold: 0.11, timing: q.has("said") ? "Perfect bullet" : null, note: "", hint: "", boot: null, drop: null, lit: null, changed: 0 };
   // ?hot=wide|slot|end|back&leaf=1&x=-14: the hot routes of one place.
   if (q.has("hot")) Object.assign(state, { set: true, sheet: "preoff", menu: hotMenu(q.get("hot") as HotKind, Number(q.get("x") ?? -14), q.has("leaf") ? 1 : 0, "Number 17") });
   // ?boot=aim|power|touch: a kick being lined up.
