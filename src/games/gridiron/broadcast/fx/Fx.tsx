@@ -80,6 +80,8 @@ export function Transition({ theme, colors, label, still, children }: { theme: T
 /** The whole picture reacts to a score, a turnover or a long play, behind the scorebug's own words. */
 export function Burst({ e, id, ms, theme, teams, colors, dir }: { e: BugEvent; id: number; ms: number; theme: Theme; teams: [Team, Team]; colors: [PanelColors, PanelColors]; dir: 1 | -1 }) {
   if (!BIG.has(e.kind)) return null;
+  // A score has a scene of its own over the whole picture (networks/TdShow.tsx): nothing is thrown in front of that. 3D keeps its wall.
+  if (theme.tv !== "d3" && e.size === "takeover" && !/final|flag|injury/.test(e.kind)) return null;
   const c = colors[e.side], end = ms / 1000, show = showOf(theme);
   const score = /touchdown|final|safety/.test(e.kind);
   const word = e.kind === "defensive-touchdown" && e.title === "Pick six" ? "PICK SIX" : e.kind === "big-play" ? e.title.toUpperCase() : null;

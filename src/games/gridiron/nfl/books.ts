@@ -20,8 +20,8 @@ function deeper(abbr: string, b: TeamBook): TeamBook {
   const luck = (id: string) => hashSeed("book", `${abbr}/${id}`) / 4294967296;
   const list = OFF_CATALOG.filter((p) => p.id.startsWith("bk-") && !have.has(p.id)).map((p) => ({ p, s: (b.lean[p.group] ?? 1) * 0.5 + (b.form[p.call.formation] ?? 1) * 0.35 + luck(p.id) * 1.5 })).sort((x, y) => y.s - x.s || (x.p.id < y.p.id ? -1 : 1));
   for (const { p } of list) {
-    if (off.length >= b.off.length + 36) break;
-    if ((count[p.call.concept] ?? 0) >= 2 || (count[`g${p.group}`] ?? 0) >= 8 || (count[`f${p.call.formation}`] ?? 0) >= 18) continue;
+    if (off.length >= b.off.length + 60) break;
+    if ((count[p.call.concept] ?? 0) >= 2 || (count[`g${p.group}`] ?? 0) >= 13 || (count[`f${p.call.formation}`] ?? 0) >= 28) continue;
     for (const k of [p.call.concept, `g${p.group}`, `f${p.call.formation}`]) count[k] = (count[k] ?? 0) + 1;
     off.push(p.id);
   }

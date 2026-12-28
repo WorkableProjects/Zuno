@@ -115,6 +115,33 @@ const CONCEPTS: Record<string, Concept> = {
   "Swing Screen": { type: "screen", like: "rb-screen", r: ["block", "block", "block", "block", "swing"], read: "b", timing: 0.9, what: "Straight to the back in space with receivers blocking" },
   "Now Screen": { type: "screen", like: "wr-bubble", r: ["block", "hitch", "block", "block", "check"], read: "z", timing: 0.6, what: "One step and throw it outside with two men out in front" },
   "Bubble Pass": { type: "screen", like: "wr-bubble", r: ["block", "block", "bubble", "block", "check"], read: "s", timing: 0.7, what: "The slot bows out behind two blockers" },
+  // The second volume.
+  "Spacing": { type: "short", like: "hitch-seam", r: ["hitch", "sit", "check", "middle", "swing"], read: "yzsxb", timing: 1.3, what: "Four men sit down in a row, so one zone defender always has two of them" },
+  "Ohio": { type: "short", like: "quick-outs", r: ["fade", "fade", "speedOut", "speedOut", "check"], read: "syzxb", timing: 1.4, what: "The outside men take the top off and the inside men break out under them" },
+  "Fin": { type: "short", like: "mesh", r: ["under", "under", "flat", "seam", "check"], read: "xzsyb", timing: 1.4, what: "Both outside men come in short while somebody clears the middle" },
+  "Arches": { type: "short", like: "stick", r: ["comeback", "hitch", "middle", "corner", "angle"], read: "bszyx", timing: 1.6, what: "The back breaks in behind a man who sat down in front of the linebacker" },
+  "Spot": { type: "short", like: "stick", r: ["go", "middle", "corner", "flat", "check"], read: "zysxb", timing: 1.4, what: "The outside man settles inside, with a corner over him and a flat under him" },
+  "Y Stop": { type: "short", like: "hitch-seam", r: ["slant", "fade", "drag", "stop", "swing"], read: "ysxzb", timing: 1.6, what: "The big man runs up, stops, and turns his back on whoever has him" },
+  "Choice": { type: "short", like: "stick", r: ["skinny", "curl", "pivot", "seam", "flat"], read: "sbzyx", timing: 1.6, what: "The slot decides on the way: whichever side is free" },
+  "Shallow": { type: "medium", like: "mesh", r: ["dig", "under", "post", "sit", "swing"], read: "zxsyb", what: "A shallow man drags everybody with him and the square-in arrives where they were" },
+  "Tare": { type: "medium", like: "quick-outs", r: ["post", "go", "out", "flat", "check"], read: "syzxb", what: "One man clears, one breaks out at the marker and one sits under him" },
+  "Smash Divide": { type: "medium", like: "smash", r: ["hitch", "hitch", "corner", "bend", "check"], read: "syzxb", what: "Smash to one side while the other seam splits the safeties" },
+  "Flood": { type: "medium", like: "y-cross", r: ["over", "comeback", "out", "flat", "swing"], read: "szyxb", timing: 2.2, what: "Four men at four depths on the same side of the field" },
+  "Cable": { type: "medium", like: "curl-flat", r: ["curl", "curl", "corner", "sit", "wheel"], read: "zsxyb", timing: 2.1, what: "Curls outside, and the back up the sideline behind them" },
+  "Portland": { type: "medium", like: "dig", r: ["dig", "skinny", "deepOut", "drag", "check"], read: "sxzyb", timing: 2.2, what: "A deep out under a skinny post, with a square-in coming the other way" },
+  "Fork": { type: "medium", like: "dig", r: ["cross", "dig", "wheel", "middle", "check"], read: "zxsyb", timing: 2.2, what: "Two crossing at two depths and the slot up the sideline where nobody is left" },
+  "Triple Go": { type: "deep", like: "four-verticals", r: ["go", "go", "fade", "seam", "check"], read: "yszxb", timing: 2.7, what: "Everybody runs. Somebody will be alone with his man" },
+  "Double Post": { type: "deep", like: "post-wheel", r: ["dig", "post", "skinny", "drag", "swing"], read: "szxyb", timing: 2.7, what: "Two posts at two depths against one safety" },
+  "Slot Wheel": { type: "deep", like: "post-wheel", r: ["dig", "post", "wheel", "sit", "check"], read: "szxyb", timing: 2.8, what: "The slot starts for the flat and turns up behind the post" },
+  "Double Move": { type: "deep", like: "four-verticals", r: ["sluggo", "outUp", "hitch", "seam", "check"], read: "zxysb", timing: 2.9, what: "Both outside men show one thing and do another" },
+  "Burner": { type: "deep", like: "deep-cross", r: ["cross", "go", "postCorner", "sit", "check"], read: "szxyb", timing: 2.8, what: "Clear the sideline, then send the slot to it from the inside" },
+  "PA Flood": { type: "playaction", like: "pa-boot", r: ["over", "comeback", "corner", "flat", "check"], read: "yszxb", timing: 2.3, roll: 1, what: "Boot with a man at every depth on the way" },
+  "PA Double Post": { type: "playaction", like: "pa-shot", r: ["post", "skinny", "dig", "drag", "flat"], read: "xszyb", timing: 2.9, what: "The run holds the safety and two posts go by him" },
+  "PA Wheel": { type: "playaction", like: "pa-cross", r: ["dig", "post", "wheel", "sit", "flat"], read: "szxyb", timing: 2.8, what: "Everybody looks at the run and the slot is gone up the sideline" },
+  "PA Seam": { type: "playaction", like: "pa-cross", r: ["comeback", "comeback", "drag", "seam", "flat"], read: "yzxsb", timing: 2.2, what: "Pull the linebackers up and throw it right over their heads" },
+  "PA Glance": { type: "playaction", like: "pa-cross", r: ["skinny", "stop", "bubble", "block", "check"], read: "xsz", timing: 1.6, what: "One look at the safety: if he came up, it goes in behind him" },
+  "Tight End Screen": { type: "screen", like: "wr-bubble", r: ["block", "block", "block", "hitch", "check"], read: "y", timing: 0.9, what: "The big man blocks for a moment, lets him go and turns round" },
+  "Slot Tunnel": { type: "screen", like: "wr-bubble", r: ["block", "block", "sit", "block", "check"], read: "s", timing: 0.8, what: "The slot comes back to the ball behind two linemen" },
 };
 
 const lined = (at: Pt, legs: readonly Leg[], out: -1 | 1): Pt[] => {
@@ -245,6 +272,10 @@ const PASSES: Array<[LookId, string]> = [
   ["heavy", "Deep Outs Sail Slot Fade Whip PA Slide Divide Swing Screen Pivot"],
   ["singleTrips", "Bench PA Dagger Mesh Rail Sluggo Seam Double Slants PA Post Shot PA Yankee Tunnel"],
 ];
+/** The second volume, dealt out so that every look gets most of it and no two get the same. */
+const VOLUME_TWO = ["Spacing", "Ohio", "Fin", "Arches", "Spot", "Y Stop", "Choice", "Shallow", "Tare", "Smash Divide", "Flood", "Cable", "Portland", "Fork", "Triple Go", "Double Post", "Slot Wheel", "Double Move", "Burner", "PA Flood", "PA Double Post", "PA Wheel", "PA Seam", "PA Glance", "Tight End Screen", "Slot Tunnel"];
+const BACKED = new Set<LookId>(["quads", "empty", "emptyBunch"]);
+const SECOND: Array<[LookId, string]> = (Object.keys(LOOKS) as LookId[]).flatMap((look, i) => VOLUME_TWO.filter((c, k) => (i * 7 + k * 5) % 26 < 16 && !(BACKED.has(look) && c.startsWith("PA")) && !(LOOKS[look].formation === "I-Form" && CONCEPTS[c].type === "screen")).map((c): [LookId, string] => [look, c]));
 const GROUND: Array<[LookId, string, Twist?]> = [
   ["doubles", "Inside Zone"], ["doubles", "Counter"], ["doubles", "Draw"], ["doubles", "Inside Zone", "jet"], ["doubles", "Power", "jet"], ["trips", "Inside Zone"], ["trips", "Draw"], ["trips", "Stretch"], ["trips", "Trap"], ["bunch", "Stretch"], ["bunch", "Toss", "crack"], ["bunch", "Power"], ["bunch", "Counter", "orbit"],
   ["tight", "Duo"], ["tight", "Toss", "crack"], ["tight", "Pin-Pull"], ["tight", "Stretch", "jet"], ["wing", "Power"], ["wing", "Split Zone"], ["wing", "Trap", "wham"], ["wing", "Counter"], ["ace", "Zone Weak"], ["ace", "Trap", "wham"], ["ace", "Power", "jet"], ["aceWing", "Power"], ["aceWing", "Pin-Pull"], ["aceWing", "Toss"], ["aceWing", "Split Zone"],
@@ -270,5 +301,6 @@ const TWISTED: Record<Twist, string> = { jet: "Jet ", orbit: "Orbit ", wham: "Wh
 
 export const BOOK: readonly BookPlay[] = [
   ...PASSES.flatMap(([look, list]) => split(list).map((c) => { const name = `${LOOKS[look].name} ${c}`; return passPlay(look, c, `bk-${slug(name)}`, name); })),
+  ...SECOND.map(([look, c]) => { const name = `${LOOKS[look].name} ${c}`; return passPlay(look, c, `bk-${slug(name)}`, name); }),
   ...GROUND.map(([look, run, twist]) => { const name = `${LOOKS[look].name} ${twist ? TWISTED[twist] : ""}${run}`; return runPlayOf(look, run, `bk-${slug(name)}`, name, twist); }),
 ];

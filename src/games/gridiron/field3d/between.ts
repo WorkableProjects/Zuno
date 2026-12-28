@@ -934,7 +934,7 @@ export class Between {
       const f = this.flags.find((x) => !x.out), at = where(e.who);
       if (!f || !at || this.told.has(e.t)) continue;
       this.told.add(e.t);
-      const { post, body } = seenBy(this.crew.filter((c) => !this.flags.some((x) => x.by === c.post)), at);
+      const free = this.crew.filter((c) => !this.flags.some((x) => x.by === c.post)), { post, body } = free.find((c) => e.value !== undefined && c.post === POSTS[e.value]) ?? seenBy(free, at);
       f.throw(post, body, at);
       body.clock = 0;
       this.tossing = { body, until: t + 1.1 };

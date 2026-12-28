@@ -829,7 +829,12 @@ function byHand<T extends Player>(Base: T) {
       this.acts[i] = null;
       // X, R2 and L2 together: he shows it to everybody, one hand on the ball.
       if (u.held("cross") && u.held("r2") && u.held("l2")) {
-        if (this.t > this.proud + 1.5) this.note("showboat", i, undefined, true);
+        if (this.t > this.proud + 1.5) {
+          this.note("showboat", i, undefined, true);
+          // In somebody's face it costs fifteen.
+          const near = this.players.find((o) => o.id >= 11 !== i >= 11 && xz(o.com, this.players[i].com) < 2.6);
+          if (near) this.foul("Taunting", i, 1.4, near.id);
+        }
         this.proud = this.t;
         return this.steer(me, { arms: "run", face: undefined, crouch: 0, handR: add(me.part(P.chest), [dir * 0.1, 0.55, 0.45]), handVel: me.comVel }, 0.9);
       }
