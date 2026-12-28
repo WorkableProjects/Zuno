@@ -1,7 +1,10 @@
 /** Weather that lands: on each man, on the grass, and on the football. */
+import { readFileSync, statSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { firstOf, gustNow, land } from "../src/games/gridiron/field3d/caught";
+import { Spray } from "../src/games/gridiron/field3d/spray";
+import { GROUND } from "../src/games/gridiron/gmAmbience";
 import { airOf } from "../src/games/gridiron/gmSnap";
 import { dayAt, dayOf } from "../src/games/gridiron/gmSky";
 
@@ -48,5 +51,22 @@ describe("weather on the football", () => {
       expect(wind.murk).toBeUndefined(); expect(dust.murk).toBeGreaterThan(0.15); expect(dust.wind).toEqual(wind.wind);
     }
     expect(moved).toBeGreaterThan(25); expect(blind).toBeGreaterThan(5);
+  });
+});
+describe("weather underfoot", () => {
+  it("has a recording for every ground, long enough for every sound in it, with its license", () => {
+    const credits = readFileSync("public/sounds/gridiron/CREDITS.md", "utf8");
+    for (const [name, [slot, many]] of Object.entries(GROUND)) {
+      const size = statSync(`public/sounds/gridiron/${name}.mp3`).size;
+      // 96 kbit a second.
+      expect(size / 12000, name).toBeGreaterThan(slot * many - 0.3);
+      expect(credits, name).toContain(`${name}.mp3`);
+    }
+  });
+  it("throws up real drops, and none that are not a number", () => {
+    const s = new Spray();
+    for (const g of ["water", "snow", "dust"] as const) { s.dive(g, 10, 10, 5, 1, 1); s.dive(g, 10, 10, 0, 0, 0.4); s.step(g, 12, 10, 6, 0); s.off(g, 12, 1.5, 10, 4, 0); }
+    for (const k of ["from", "go", "is"]) expect(Array.from(s.mesh.geometry.getAttribute(k).array).every(Number.isFinite), k).toBe(true);
+    s.dispose();
   });
 });

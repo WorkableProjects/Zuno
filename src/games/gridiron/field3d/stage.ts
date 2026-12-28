@@ -260,6 +260,8 @@ export class FieldStage {
   cinema(on: boolean, dt: number) {
     this.finish.film += ((on ? 1 : 0) - this.finish.film) * Math.min(1, dt * 5);
   }
+  /** What the picture is about, for the screenshot page. */
+  get aimed() { return this.aim; }
   live(where: Where, count: number, dt: number) {
     this.contacts.set(where, count);
     this.falling.on(where, count);
@@ -475,7 +477,7 @@ export class FieldStage {
     this.stadium.update(dt);
     this.turf.update(dt);
     this.atmosphere.lens = cam.fov;
-    this.atmosphere.update(dt, this.aim);
+    this.atmosphere.update(dt, this.aim, (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, this.renderer.domElement.height));
     const bolt = this.atmosphere.flash;
     this.hemi.intensity = this.lit + bolt * 2.2;
     this.stadium.flash(bolt);

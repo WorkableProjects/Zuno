@@ -45,3 +45,13 @@ The weather is cut by `scripts/gridiron/weather.py`: trimmed, freed of rumble, m
 `hooks/*.mp3`: published pieces by Kevin MacLeod (incompetech.com), CC BY 4.0. The full list is in `hooks/CREDITS.md`.
 
 The map in `public/nfl/us.json` comes from us-atlas (Michael Bostock, ISC license), made from U.S. Census Bureau shapes.
+
+## Shoes and bodies in the weather
+
+Cut by `scripts/gridiron/steps.py`, all CC0 1.0 (checked on their pages on December 28, 2026).
+
+| File | Source | By |
+|---|---|---|
+| steps-snow.mp3, dive-snow.mp3 | https://opengameart.org/content/42-snow-and-gravel-footsteps | Corsica_S, cut by Iwan Gabovitch |
+| steps-dust.mp3, and the ground in steps-wet.mp3 | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | Fantozzi |
+| the water in steps-wet.mp3, dive-wet.mp3 | https://opengameart.org/content/water-splash-and-sand-footsteps | OpenGameArt |

@@ -40,7 +40,9 @@ if (air.x + air.y + air.z + air.w > .001) {
     roughnessFactor = mix(roughnessFactor, .06, thread_);
   }
   // Running through it throws it up his legs.
-  { float shin = smoothstep(.78, .12, vStand.y) * max(air.x, uBlown.w > .5 && uBlown.w < 1.5 ? air.y : 0.);
+  { float shin = smoothstep(.78, .12, vStand.y) * max(air.x * step(uBlown.w, .5), uBlown.w > .5 && uBlown.w < 1.5 ? .75 : 0.);
+    // Shoes and socks are packed with it.
+    shin = max(shin, uBlown.w > .5 && uBlown.w < 1.5 ? smoothstep(.3, .08, vStand.y) * 1.1 : 0.);
     float spot = max(smoothstep(.62, .72, wetNoise(vStand * 34.)), smoothstep(.95, .35, wetNoise(vStand * 9.) + vStand.y * 1.6)) * shin;
     if (uBlown.w < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, uBlown.w > .5 ? vec3(.84, .88, .94) : vec3(.1, .062, .034), spot * .85); }
   // Beads on a helmet and on skin, running down while it rains.
@@ -64,11 +66,13 @@ if (air.x + air.y + air.z + air.w > .001) {
   }
   // Snow, a flake at a time, then patches of it, then a cap on his shoulders.
   if (air.y > .001) {
-    float cover = air.y * 1.15 * smoothstep(-.05, .75, up + wetNoise(vStand * 22.) * .4 - .1);
+    float side_ = dot(normal, normalize((viewMatrix * vec4(-uBlown.x, .2, -uBlown.y, 0.)).xyz + 1e-5));
+    float cover = air.y * mix(.7, 1.3, smoothstep(-.5, .6, side_)) * smoothstep(-.05, .75, up + wetNoise(vStand * 22.) * .4 - .1);
     vec3 g = vStand * 74.; float flake = step(wetHash(floor(g)), cover * .8) * (1. - smoothstep(.3, .52, length(fract(g) - .5)));
-    float patch_ = smoothstep(.5, .72, wetNoise(vStand * 13.) * .5 + cover * .72);
+    float crumb_ = wetNoise(vStand * 58.) * .5 + wetNoise(vStand * 131.) * .5, patch_ = smoothstep(.56, .7, wetNoise(vStand * 12.) * .42 + cover * .62 + (crumb_ - .5) * .42);
     float lie = clamp(max(patch_, mix(cover * .7, flake, near)), 0., 1.) * mix(.96, .5, bare) * ${still};
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .95), lie);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9) * (.82 + .3 * crumb_), lie);
+    normal = normalize(normal + vec3(dFdx(crumb_), dFdy(crumb_), 0.) * lie * near * .9);
     roughnessFactor = mix(roughnessFactor, .85, lie);
   }
   // What he lay in.

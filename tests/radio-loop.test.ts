@@ -13,7 +13,7 @@ const store = new Map<string, string>();
 type Audio = typeof import("../src/lib/audio");
 let a: Audio;
 const load = async () => { FakeAudio.all = []; vi.resetModules(); a = await import("../src/lib/audio"); a.setMenuMusic(true); };
-const radio = () => FakeAudio.all.find((x) => x.src.includes("music/background") || x.src.includes("Background"))!;
+const radio = () => FakeAudio.all.find((x) => x.src.includes("music/background") || x.src.includes("music/gridiron") || x.src.includes("Background"))!;
 const end = () => { radio().dispatchEvent(new Event("playing")); radio().dispatchEvent(new Event("ended")); };
 const older = (f: string) => a.OLDER_TRACKS.includes(f);
 

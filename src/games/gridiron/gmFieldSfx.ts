@@ -337,7 +337,7 @@ export class Rack {
     };
   }
   /** A recording, once. False when it has not loaded. */
-  sample(name: Clip, level: number, pan = 0, wait = 0, rate = 1, from = 0): boolean {
+  sample(name: Clip, level: number, pan = 0, wait = 0, rate = 1, from = 0, /** Seconds of it, when the file holds more than one sound. */ long = Infinity): boolean {
     const buffer = clip(this.ac, name);
     if (!buffer) return false;
     const v = this.voice(level, pan);
@@ -346,7 +346,7 @@ export class Rack {
     src.playbackRate.value = rate;
     src.connect(v.out);
     const t = this.ac.currentTime + 0.006 + wait;
-    v.run(src, t, t + Math.max(0.05, buffer.duration - from) / rate + 0.02, from);
+    v.run(src, t, t + Math.max(0.05, Math.min(long, buffer.duration - from)) / rate + 0.02, from);
     return true;
   }
   stop(at: number) {

@@ -149,6 +149,8 @@ export function Field3D(p: Field3DProps) {
       return;
     }
     stage.current = s;
+    // Heard from where the picture is taken: near ones close, and the rest of the field hardly.
+    s.atmosphere.onGround = (what, ground, power, x, z) => { const at = s.aimed, off = Math.hypot(x - at.x, z - at.z); if (off < 24) window.dispatchEvent(new CustomEvent("gridiron:ground", { detail: { what, ground, power: power / (1 + (off / 7) ** 2), pan: Math.max(-0.8, Math.min(0.8, (x - at.x) / 16)) } })); };
     s.atmosphere.onThunder = (after) => window.dispatchEvent(new CustomEvent("gridiron:thunder", { detail: after }));
     if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
     loadModels().then(([man, ball]) => {
@@ -186,7 +188,7 @@ export function Field3D(p: Field3DProps) {
       }
     });
     // For the screenshot page: stops time and draws exactly one moment.
-    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = () => undefined; for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0), gridironAt: () => [run.current.t, player.current?.film ? impactsOf(player.current.film.log) : []] });
+    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = (_shot, dt) => s.atmosphere.update(dt ?? 0, s.aimed); for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0), gridironSpray: s.atmosphere.spray, gridironAt: () => [run.current.t, player.current?.film ? impactsOf(player.current.film.log) : []] });
     return () => {
       gone = true;
       s.renderer.setAnimationLoop(null);

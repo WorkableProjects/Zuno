@@ -57,13 +57,13 @@ export function settle(w: Weather, seconds: number): Weather {
   return w;
 }
 
-const MAX = { low: 5000, medium: 11000, high: 18000 } as const;
+const MAX = { low: 6000, medium: 14000, high: 24000 } as const;
 /** Everybody the rain can land on. */
 const MEN = 32;
 const VERT = /* glsl */ `
 attribute vec3 at;
 attribute vec2 kind;
-uniform vec3 uMove, uSize, uFallDir, uMid;
+uniform vec3 uMove, uMoveBy, uSize, uFallDir, uMid;
 uniform vec4 uMen[${MEN}];
 uniform float uTime, uShare, uMode, uPixel, uMany;
 varying vec2 vQ;
@@ -105,25 +105,29 @@ void main() {
   float wide;
   if (snow) {
     // Big soft ones and small ones. Never less than a pixel and a bit, or they would only flicker.
-    float own = .02 + .042 * kind.y * kind.y, r = max(own, dot_ * (1.1 + .6 * kind.y));
-    v.xy += q * r; wide = .022 / dot_;
-    vA = clamp(own / dot_ * .9, .55, 1.) * (1. - smoothstep(.55, 1., vAge));
+    // While the shutter is open it moves: in a wind every flake is a short stroke, all of them the same way.
+    float own = .007 + .015 * kind.y * kind.y, r = max(own, dot_ * (.75 + .45 * kind.y)), quick = length(uMoveBy) * .017 * step(vLand, .5);
+    vec2 l = normalize(along.xy + 1e-5);
+    v.xy += l * q.y * (r + quick * length(along.xy)) + vec2(-l.y, l.x) * q.x * r; wide = .01 / dot_;
+    vA = clamp(own / dot_ * 1.3, .42, .9) * (1. - smoothstep(.55, 1., vAge));
+    // Right in front of the lens it is out of focus: large, soft and thin.
+    if (d < 3.2 && vLand < .5) { v.xy += q * .02 * (3.2 - d); vA *= .3 + .16 * d; }
   } else if (dust) {
-    float own = .009 + .034 * kind.y * kind.y;
-    v.xyz += along * q.y * (.06 + .42 * kind.x); v.xy += side * q.x * max(own, dot_ * .7);
+    float own = .0025 + .0085 * kind.y * kind.y;
+    v.xyz += along * q.y * (.04 + .2 * kind.x); v.xy += side * q.x * max(own, dot_ * .5);
     if (vLand > 1.5) v.xy += q * .05;
-    vA = clamp(own / dot_ * 1.4, .35, .9) * step(lain, 1.); wide = .02 / dot_;
+    vA = clamp(own / dot_ * 1.4, .2, .62) * step(lain, 1.); wide = .02 / dot_;
   } else if (vLand < .5) {
-    v.xyz += along * q.y * (.34 + .3 * kind.y); v.xy += side * q.x * max(.0065, dot_ * .75);
-    vA = .7 * min(1., .02 / dot_ + .42); wide = .005 / dot_;
+    v.xyz += along * q.y * (.13 + .12 * kind.y); v.xy += side * q.x * max(.0026, dot_ * .55);
+    vA = .42 * min(1., .012 / dot_ + .4) * smoothstep(1.2, 5., d); wide = .005 / dot_;
   } else if (vLand < 1.5) {
     // Where it hits the grass: a ring that opens, and drops that jump out of it.
-    if (kind.y < .62) v = viewMatrix * vec4(drop + vec3(q.x, 0., q.y) * (.03 + .12 * vAge), 1.);
-    else { vLand = 3.; v.xy += vec2(q.x * (.02 + .045 * vAge) * (kind.x < .5 * uShare ? -1. : 1.), (q.y * .5 + .5) * (.02 + (.05 + .09 * kind.x) * sin(vAge * 3.14))); }
-    vA = .85 * (1. - vAge) * smoothstep(.02, .16, .1 / dot_ * .1); wide = 1.;
+    if (kind.y < .62) v = viewMatrix * vec4(drop + vec3(q.x, 0., q.y) * (.012 + .06 * vAge), 1.);
+    else { vLand = 3.; v.xy += vec2(q.x * max(.0045, dot_ * .5) + (kind.x - .5) * .09 * vAge, q.y * (.008 + .016 * kind.x) + (.04 + .1 * kind.x) * sin(vAge * 3.14)); }
+    vA = .42 * (1. - vAge) * smoothstep(.02, .16, .1 / dot_ * .1); wide = 1.;
   } else { v.xy += q * (.03 + .1 * vAge); v.z += .12; vA = (1. - vAge); wide = 1.; }
   // Under a long lens a drop close by would hang across the picture like a curtain. A real camera does not see it either.
-  vA *= snow ? 1. - smoothstep(11., 20., wide) : dust ? 1. - smoothstep(4., 9., wide) : 1. - smoothstep(2.4, 4.6, wide);
+  vA *= snow ? 1. - smoothstep(9., 22., wide) : dust ? 1. - smoothstep(4., 9., wide) : 1. - smoothstep(2.4, 4.6, wide);
   vA *= smoothstep(.6, 1.8, d) * (1. - smoothstep(.4, .5, max(abs(drop.x - uMid.x), abs(drop.z - uMid.z)) / uSize.x)) * step(kind.x, uShare);
   vQ = q;
   gl_Position = vA < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * v;
@@ -137,12 +141,11 @@ void main() {
   float a, r = length(vQ); vec3 c = uColor;
   if (uMode > 1.5) a = (1. - abs(vQ.x)) * smoothstep(1., .1, abs(vQ.y));
   else if (uMode > .5) {
-    // A flake is a small round thing with arms, lit from above.
-    float turn = atan(vQ.y, vQ.x) + vTurn; a = smoothstep(1., .3, r * (1. + .28 * (1. - abs(cos(turn * 3.)))));
-    c *= .86 + .2 * vQ.y * (1. - r);
+    a = smoothstep(1., .25, r); c *= .92 + .1 * vQ.y;
   }
   else if (vLand < .5) a = (1. - abs(vQ.x)) * smoothstep(1., .2, abs(vQ.y));
   else if (vLand < 1.5) a = smoothstep(.55, .8, r) * smoothstep(1., .85, r);
+  else if (vLand > 2.5) a = smoothstep(1., .3, r);
   else { float o = vLand > 2.5 ? 0. : vTurn; vec2 k = mat2(cos(o), sin(o), -sin(o), cos(o)) * vQ; if (vLand > 2.5) k.x = abs(k.x); float arm = min(length(k - vec2(.62, .35)), min(length(k - vec2(.3, .72)), length(k - vec2(.85, -.15)))); a = smoothstep(.26, .08, arm) + (vLand > 2.5 ? 0. : .35 * smoothstep(.5, .0, r) * (1. - vAge)); }
   if (a * vA < .004) discard;
   gl_FragColor = vec4(c, a * vA);
@@ -204,9 +207,9 @@ export class Falling {
     this.geo.setAttribute("at", new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 3 }, r), 3));
     this.geo.setAttribute("kind", new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 2 }, r), 2));
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
-        uMove: { value: this.move }, uSize: { value: new THREE.Vector3(34, 20, 34) }, uFallDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uShare: { value: 1 }, uMen: { value: this.men }, uMany: { value: 0 },
+        uMove: { value: this.move }, uMoveBy: { value: this.speed }, uSize: { value: new THREE.Vector3(34, 20, 34) }, uFallDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uShare: { value: 1 }, uMen: { value: this.men }, uMany: { value: 0 },
         uMid: { value: new THREE.Vector3() }, uMode: { value: 0 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Color("#DDE6EE") },
       },
     });
@@ -220,7 +223,7 @@ export class Falling {
     g.setIndex(this.geo.getIndex());
     g.setAttribute("rnd", new THREE.InstancedBufferAttribute(Float32Array.from({ length: many * 4 }, r), 4));
     g.setAttribute("who", new THREE.InstancedBufferAttribute(Float32Array.from({ length: many }, (_, i) => i % MEN), 1));
-    this.hits = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: HIT_VERT, fragmentShader: HIT_FRAG, transparent: true, depthWrite: false, uniforms: this.mat.uniforms }));
+    this.hits = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: HIT_VERT, fragmentShader: HIT_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.mat.uniforms }));
     this.hits.frustumCulled = false;
     this.hits.renderOrder = 11;
     this.mesh.add(this.hits);
@@ -241,7 +244,7 @@ export class Falling {
     this.mesh.visible = w.fall > 0.01 || grit;
     // Grit flies as fast as the wind and a gust more; it never just hangs there.
     if (grit) { const k = Math.max(6, blow * 1.9) / Math.max(0.1, blow); this.speed.set(w.wind[0] * k, 0, w.wind[2] * k); if (blow < 0.1) this.speed.set(6, 0, 0); }
-    else this.speed.set(w.wind[0] * (snow ? 0.8 : 0.75), snow ? -1.7 : -11, w.wind[2] * (snow ? 0.8 : 0.75));
+    else { const k = snow ? 1.05 + 0.5 * (w.gust ?? 0) : 0.75; this.speed.set(w.wind[0] * k, snow ? -1.5 - 0.6 * w.fall : -11, w.wind[2] * k); }
     (u.uFallDir.value as THREE.Vector3).copy(this.speed).normalize();
     u.uMode.value = grit ? 2 : snow ? 1 : 0;
     u.uShare.value = grit ? (dust ? clamp(0.35 + dust * 0.65, 0, 1) : 0.1 + 0.1 * (w.gust ?? 0)) : clamp(0.15 + w.fall * 0.85, 0, 1);
