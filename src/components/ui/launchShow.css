@@ -1,16 +1,74 @@
 /* Opening a game (launchShow.ts): a layer over everything, so that nothing on the page can cut the icon off. */
-.ls { position: fixed; inset: 0; z-index: 140; overflow: hidden; contain: strict; perspective: 1400px; user-select: none; touch-action: none; --deep: color-mix(in oklab, var(--game) 34%, #080b12); --mid: color-mix(in oklab, var(--game) 58%, #0a0e16); }
+.ls { position: fixed; inset: 0; z-index: 140; overflow: hidden; contain: strict; perspective: 1400px; user-select: none; touch-action: none; --deep: color-mix(in oklab, var(--game) 34%, var(--bg, #080b12)); --mid: color-mix(in oklab, var(--game) 58%, var(--bg, #0a0e16)); --ink: var(--text, #fff); --soft: color-mix(in oklab, var(--game) 55%, var(--ink)); }
+[data-theme="light"] .ls { --deep: color-mix(in oklab, var(--game) 24%, var(--bg)); --mid: color-mix(in oklab, var(--game) 44%, var(--bg)); }
 .ls i { font-style: normal; }
 .ls-curtain { position: absolute; inset: 0; overflow: hidden; }
 .ls-part { position: absolute; background: var(--deep); will-change: transform; }
 /* Parts that move one after another differ a little, so that they read as parts. */
-.ls:is([data-game="jeopardy"], [data-game="feud"], [data-game="blackjack"], [data-game="rpg"]) .ls-part:nth-child(even) { background: color-mix(in oklab, var(--game) 40%, #080b12); }
+.ls:is([data-game="jeopardy"], [data-game="feud"], [data-game="blackjack"], [data-game="rpg"]) .ls-part:nth-child(even) { background: color-mix(in oklab, var(--game) 40%, var(--bg, #080b12)); }
 .ls:is([data-game="blackjack"], [data-game="rpg"]) .ls-part { border-radius: 3vmin; box-shadow: 0 0 0 2px color-mix(in oklab, var(--game) 70%, #fff); }
-.ls[data-game="liar"] .ls-part { background: linear-gradient(90deg, #0a0709, var(--deep)); } .ls[data-game="liar"] .ls-part + .ls-part { background: linear-gradient(270deg, #0a0709, var(--deep)); }
-.ls:is([data-game="gridiron"], [data-game="upcycle"]) .ls-part { background: repeating-linear-gradient(180deg, var(--deep) 0 7vh, color-mix(in oklab, var(--game) 27%, #080b12) 7vh 14vh); }
+.ls[data-game="liar"] .ls-part { background: linear-gradient(90deg, color-mix(in oklab, #000 16%, var(--deep)), var(--deep)); } .ls[data-game="liar"] .ls-part + .ls-part { background: linear-gradient(270deg, color-mix(in oklab, #000 16%, var(--deep)), var(--deep)); }
+.ls:is([data-game="gridiron"], [data-game="upcycle"]) .ls-part { background: repeating-linear-gradient(180deg, var(--deep) 0 7vh, color-mix(in oklab, var(--game) 27%, var(--bg, #080b12)) 7vh 14vh); }
 .ls-part.is-water { background: linear-gradient(180deg, var(--mid), var(--deep) 60%); } .ls-part.is-water::before { content: ""; position: absolute; inset: -5vh 0 auto; height: 10vh; background: radial-gradient(circle at 50% 100%, var(--mid) 0 69%, transparent 70%) 0 0 / 14vh 10vh repeat-x; }
-.ls-glow { position: absolute; left: 50%; top: 44%; width: 120vmin; height: 120vmin; margin: -60vmin 0 0 -60vmin; opacity: 0; background: radial-gradient(closest-side, color-mix(in oklab, var(--game) 78%, #fff) 0, color-mix(in oklab, var(--game) 50%, transparent) 34%, transparent 72%); }
+.ls-glow { position: absolute; left: 50%; top: 36%; width: 120vmin; height: 120vmin; margin: -60vmin 0 0 -60vmin; opacity: 0; background: radial-gradient(closest-side, color-mix(in oklab, var(--game) 78%, #fff) 0, color-mix(in oklab, var(--game) 50%, transparent) 34%, transparent 72%); }
 .ls-logo { position: absolute; display: block; will-change: transform; transform-style: preserve-3d; } .ls-act { position: absolute; inset: 0; display: block; transform-style: preserve-3d; } .ls-act img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.ls-bit { position: absolute; left: 50%; top: 44%; width: 1.5vmin; height: 1.5vmin; margin: -0.75vmin; border-radius: 50%; opacity: 0; background: color-mix(in oklab, var(--game) 45%, #fff); } .ls-bit:nth-child(3n) { background: #fff; }
+.ls-bit { position: absolute; left: 50%; top: 36%; width: 1.5vmin; height: 1.5vmin; margin: -0.75vmin; border-radius: 50%; opacity: 0; background: color-mix(in oklab, var(--game) 45%, #fff); } .ls-bit:nth-child(3n) { background: #fff; }
 .ls:is([data-game="jeopardy"], [data-game="feud"], [data-game="drawit"]) .ls-bit { width: 2.2vmin; height: 1.1vmin; border-radius: 1px; } .ls[data-game="kithward"] .ls-bit { border-radius: 0; } .ls[data-game="blackjack"] .ls-bit { width: 1.7vmin; height: 2.4vmin; border-radius: 2px; }
-.ls-name { position: absolute; inset: auto 0 14%; display: block; text-align: center; white-space: nowrap; color: #fff; font: var(--game-font-weight, 400) clamp(26px, 6.4vmin, 76px) / 1.2 var(--game-font, var(--font-ui)); } .ls-name i { display: inline-block; opacity: 0; }
+.ls-name { position: absolute; left: 0; right: 0; display: block; text-align: center; white-space: nowrap; color: var(--ink); font: var(--game-font-weight, 400) clamp(24px, min(7vw, 5.6vh), 64px) / 1.2 var(--game-font, var(--font-ui)); } .ls-name i { display: inline-block; opacity: 0; }
+.ls-note { position: absolute; left: 0; right: 0; bottom: max(16px, 4%); text-align: center; color: var(--ink); font: 500 0.95rem / 1.4 var(--font-ui); }
+.ls-skip { position: absolute; inset: 0; opacity: 0; border: 0; padding: 0; background: none; cursor: default; }
+.ls.is-calm .ls-name i { opacity: 1; }
+.ls.is-calm .ls-glow { opacity: 0.45; }
+
+/* The loading signs (launchLoaders.ts). Each goes round for as long as the page takes. */
+.ls-load { position: absolute; left: 0; right: 0; display: block; }
+.ls-load svg { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--soft); }
+.ls-load svg :is(g, rect, circle, path) { transform-box: fill-box; transform-origin: center; }
+.ls-load text { fill: var(--deep); font: 700 24px var(--font-ui); text-anchor: middle; }
+.ls-load .ld-line, .ls-load .ld-scroll path, .ls-load .ld-ring, .ls-load .ld-strike { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.ls-load .ld-ring { stroke: var(--soft); opacity: 0.6; }
+.ls-load .ld-paper { fill: color-mix(in oklab, var(--ink) 14%, transparent); }
+.ls-load .ld-card { fill: #f7f4ec; } .ls-load .ld-back { fill: var(--soft); stroke: var(--ink); stroke-width: 2; } .ls-load .ld-suit { fill: #17181c; } .ls-load .is-red { fill: #e0453c; } .ls-load .ld-wood { fill: #e8c08a; }
+.ld-cell { animation: ld-light 1500ms ease-in-out infinite both; } .ld-cell:nth-child(-n + 5) rect { fill: #ffc94d; }
+.ld-turn { animation: ld-turn 1400ms ease-in-out infinite both; }
+.ld-hand { transform-origin: 50% 100% !important; animation: ld-spin 1600ms steps(8) infinite; }
+.ld-scroll { animation: ld-scroll 1400ms linear infinite; } .ls-load .ld-scroll path { stroke-width: 3; }
+.ld-lamp { fill: #ff5a5a; animation: ld-blink 700ms steps(2, jump-none) infinite; }
+.ld-hands { animation: ld-take 1200ms linear infinite both; } .ls-load .ld-hands .ld-line { stroke: var(--soft); }
+.ld-deal { transform: translate(var(--x), var(--y)) rotate(var(--r)); animation: ld-deal 2000ms cubic-bezier(0.2, 0.8, 0.3, 1) infinite both; } .ls-load g.ld-deal { transform-box: view-box; transform-origin: 0 0; }
+.ld-dot { animation: ld-ink 1800ms linear infinite both; }
+.ld-pencil { animation: ld-pencil 1800ms linear infinite both; } .ls-load g.ld-pencil { transform-box: view-box; transform-origin: 0 0; }
+.ld-answer { animation: ld-flip 2000ms ease-in-out infinite both; } .ld-answer circle { fill: var(--deep); }
+.ls-load .ld-strike { stroke: #ff5a5a; stroke-width: 5; animation: ld-strike 2000ms ease-out infinite both; }
+.ld-yards { animation: ld-yards 500ms linear infinite; } .ls-load .ld-posts { stroke: #ffd23f; }
+.ld-ball { transform: translate(78px, 30px); animation: ld-fly 900ms ease-in-out infinite alternate; } .ls-load g.ld-ball { transform-box: view-box; transform-origin: 0 0; }
+.ld-spiral { animation: ld-wobble 300ms ease-in-out infinite alternate; } .ld-spiral path { fill: #a8592f; } .ls-load .ld-spiral .ld-lace { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.ld-bob { animation: ld-bob 1500ms ease-in-out infinite; }
+.ld-wave { animation: ld-wave linear infinite; }
+.ld-stone { animation: ld-light 1200ms steps(3) infinite both; }
+.ld-flame { fill: #ffd878; animation: ld-blink 480ms steps(3, jump-none) infinite; }
+.ld-cog { animation: ld-spin 2400ms linear infinite; } .ld-cog.is-back { animation-direction: reverse; }
+.ls-load svg g.ld-cog { transform-box: view-box; transform-origin: 0 0; }
+.ld-part { animation: ld-stack 1600ms ease-out infinite both; }
+@keyframes ld-light { 0%, 100% { opacity: 0.25; transform: scale(0.92); } 30% { opacity: 1; transform: scale(1.04); } 60% { opacity: 0.25; transform: none; } }
+@keyframes ld-turn { 0%, 55%, 100% { transform: none; } 70% { transform: scaleX(0.05) translateY(-10%); } 85% { transform: translateY(-4%); } }
+@keyframes ld-spin { to { transform: rotate(360deg); } }
+@keyframes ld-scroll { to { transform: translateX(-120px); } }
+@keyframes ld-blink { 0% { opacity: 1; } 100% { opacity: 0.3; } }
+@keyframes ld-take { 0% { opacity: 1; transform: translateY(-12%) scale(1.12); } 8%, 33% { opacity: 1; transform: none; } 33.4%, 100% { opacity: 0; transform: none; } }
+@keyframes ld-deal { 0% { opacity: 0; transform: translate(176px, 26px) rotate(0deg) scale(0.7); } 22%, 80% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--r)); } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 12px)) rotate(var(--r)); } }
+@keyframes ld-ink { 0% { opacity: 0; transform: scale(0.3); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes ld-pencil { 0% { transform: translate(28px, 48px); } 13% { transform: translate(55px, 60px); } 27% { transform: translate(82px, 33px); } 40% { transform: translate(100px, 50px); } 53% { transform: translate(127px, 61px); } 67% { transform: translate(154px, 34px); } 80% { transform: translate(163px, 41px); opacity: 1; } 90% { transform: translate(100px, 30px); opacity: 0.4; } 100% { transform: translate(28px, 48px); opacity: 1; } }
+@keyframes ld-flip { 0% { opacity: 0.35; transform: scaleY(1); } 10% { transform: scaleY(0.05); } 20%, 75% { opacity: 1; transform: scaleY(1); } 100% { opacity: 0.35; } }
+@keyframes ld-strike { 0%, 45% { opacity: 0.15; transform: scale(1); } 55% { opacity: 1; transform: scale(1.5); } 65%, 90% { opacity: 1; transform: scale(1); } 100% { opacity: 0.15; } }
+@keyframes ld-yards { to { transform: translateX(-30px); } }
+@keyframes ld-fly { from { transform: translate(72px, 34px) rotate(-10deg); } to { transform: translate(98px, 20px) rotate(6deg); } }
+@keyframes ld-wobble { from { transform: scaleY(0.92); } to { transform: scaleY(1.04); } }
+@keyframes ld-bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(9px) rotate(6deg); } }
+@keyframes ld-wave { to { transform: translateX(40px); } }
+@keyframes ld-stack { 0% { opacity: 0; transform: translateY(-14px); } 20%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+/* Reduced motion: the same drawings, standing still. */
+.ls.is-calm .ls-load * { animation: none !important; }
+.ls.is-calm .ld-hands:not(:first-child) { opacity: 0; }
+/* A tooth and the pencil are turned about the drawing's own middle, not about their own. */
+.ls-load svg .ld-cog rect, .ls-load svg .ld-pencil g { transform-box: view-box; transform-origin: 0 0; }

@@ -266,8 +266,8 @@ Asked for by the owner while this update was being built. Pressing Play used to 
 
 - The icon lifts out of the row **over everything**, flies to the middle and grows. Nothing can cut it off.
 - A curtain that belongs to the game closes behind it (board columns, doors, a wave, pixel blocks, a fan of cards), and there it does one thing of its own: Jeopardy turns over like a tile, Blackjack is dealt, Gridiron GM is snapped and kicked, Tidewater bobs like a float.
-- The page changes behind the closed curtain, which then opens on the game. About 1.2 seconds, and any press hurries it along.
-- With reduced motion it opens with a plain press, as before.
+- The page changes behind the closed curtain. Under the icon the game's own loading sign goes round until the page is there, then the icon leaves and the curtain opens. About 1.5 seconds for a ready page, and any press hurries it along. Escape goes back.
+- With reduced motion it is a still picture that fades in and out.
 
 **Done when:** a film of all 11 games shows the whole icon on every frame, on a computer and a phone.
 
