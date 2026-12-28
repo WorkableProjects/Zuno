@@ -2,7 +2,7 @@
 import { BOWL } from "../../gmWords";
 import type { CSSProperties } from "react";
 import { TeamLogo } from "../../screens/ui";
-import { BURST, LANDS, LIFT, POUR, STAR } from "../../field3d/ceremonyPlan";
+import { BURST, HOLD, LANDS, LIFT, POUR, STAR } from "../../field3d/ceremonyPlan";
 import type { Segment, SegmentOf } from "../director";
 import type { LiveKind } from "../playoffShow";
 import { LeagueMark, Trophy } from "../marks";
@@ -20,7 +20,7 @@ function Walkout({ s, d }: { s: Stage; d: SegmentOf<"walkout"> }) {
   const t = s.teams[d.side], end = BURST + d.names.length * STAR;
   return (
     <div style={panelVars(s.colors[d.side])}>
-      <div className="lv-slam" style={at(0.9, BURST - 1.1)}><TeamLogo team={t} size={200} /><span><small>{t.city}</small><strong style={{ "--n": t.name.length } as CSSProperties}>{t.name}</strong><em>{s.show.records[d.side]}</em></span></div>
+      <div className="lv-slam" style={at(HOLD + 0.5, BURST - HOLD - 0.8)}><TeamLogo team={t} size={200} /><span><small>{t.city}</small><strong style={{ "--n": t.name.length } as CSSProperties}>{t.name}</strong><em>{s.show.records[d.side]}</em></span></div>
       {d.names.map((n, k) => (
         <div key={n.id} className={`lv-man${k % 2 ? " is-right" : ""}`} style={at(BURST + k * STAR + 0.2, STAR - 0.4)}>
           <b>{n.num}</b><span><small>{n.first}</small><strong>{n.last}</strong><em>{n.pos}, rated {n.rating}</em></span>

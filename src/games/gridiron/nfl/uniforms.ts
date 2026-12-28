@@ -3,6 +3,7 @@
  * docs/gridiron/v9 NFL. Every set is a whole look, helmet included.
  */
 import { hashSeed } from "../gmRandom";
+import { closetOf } from "../field3d/uniforms";
 import type { Ink, Kit, Uniform } from "../field3d/uniforms";
 
 export interface NflSet extends Uniform {
@@ -114,12 +115,12 @@ export const setsOf = (abbr: string): NflSet[] => NFL_SETS[abbr] ?? NFL_SETS.KC;
  * What both clubs put on for one game. A coach's own choice stands. Everybody else wears home or road, and now and then, at
  * home at night or against a rival, something out of the back of the closet. The gold one, last in every closet, only when somebody picks it.
  */
-export function dressed<T extends { nfl?: boolean; abbr: string; div: number; conf: number; id: number; closet?: { home?: number; away?: number }; uniform?: Uniform }>(home: T, away: T, seed: number, big: boolean, playoffs = false): [T & { wear?: number }, T & { wear?: number }] {
+export function dressed<T extends { nfl?: boolean; abbr: string; div: number; conf: number; id: number; picksKit?: boolean; closet?: { home?: number; away?: number }; uniform?: Uniform }>(home: T, away: T, seed: number, big: boolean, playoffs = false): [T & { wear?: number }, T & { wear?: number }] {
   // A club with uniforms of its own making has the ones it laid out, or what its rules bring out today.
   if (!home.nfl || home.uniform || away.uniform) {
     const rivals = home.conf === away.conf && home.div === away.div;
     const on = (t: T, at: "home" | "away") => {
-      const alts = t.uniform?.alts, laid = t.closet?.[at];
+      const laid = t.picksKit === false ? undefined : t.closet?.[at], alts = laid !== undefined ? closetOf(t as unknown as Parameters<typeof closetOf>[0]) : t.uniform?.alts;
       if (!alts?.length) return t;
       const by = alts.findIndex((a) => (a.when === "playoffs" && playoffs) || (a.when === "rivals" && rivals) || (at === "home" && ((a.when === "night" && big && !playoffs) || a.when === "home")));
       const wear = laid !== undefined ? laid : by >= 0 ? by + 2 : undefined;
@@ -128,7 +129,7 @@ export function dressed<T extends { nfl?: boolean; abbr: string; div: number; co
     if (!home.nfl || home.uniform) return [on(home, "home"), on(away, "away")];
   }
   const sets = setsOf(home.abbr), rival = home.conf === away.conf && home.div === away.div, roll = hashSeed(seed, "closet", home.id) % 100;
-  const own = home.closet?.home, special = sets.length > 3 && roll < (big ? 45 : rival ? 30 : 12) ? 2 + (hashSeed(seed, "which set", home.id) % (sets.length - 3)) : undefined;
-  const h = own ?? special, a = away.closet?.away;
+  const own = home.picksKit === false ? undefined : home.closet?.home, special = sets.length > 3 && roll < (big ? 45 : rival ? 30 : 12) ? 2 + (hashSeed(seed, "which set", home.id) % (sets.length - 3)) : undefined;
+  const h = own ?? special, a = away.picksKit === false ? undefined : away.closet?.away;
   return [h === undefined ? home : { ...home, wear: Math.min(h, sets.length - 1) }, a === undefined ? away : { ...away, wear: Math.min(a, setsOf(away.abbr).length - 1) }];
 }

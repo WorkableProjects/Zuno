@@ -1,6 +1,6 @@
 import { endHook } from "../gmHook";
 import { useSystemMenuOpen } from "../../../lib/systemMenu";
-import { Impact, Momentum } from "../broadcast/Impact";
+import { Impact, Momentum, PlayCard } from "../broadcast/Impact";
 import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
 import { bookFor } from "../nfl/books";
 import { TossCall } from "../broadcast/TossCall";
@@ -17,6 +17,7 @@ import { PlayField } from "../broadcast/PlayField";
 import { panelVars, Scorebug, themeVars } from "../broadcast/Scorebug";
 import { Burst } from "../broadcast/fx/Fx";
 import { Ticker } from "../broadcast/segments/Stands";
+import { leagueStats, ownStats } from "../broadcast/tickers";
 import { SegmentLayer } from "../broadcast/segments/SegmentLayer";
 import { TrackTiles } from "../broadcast/segments/TrackTiles";
 import { tiles } from "../gmTracking";
@@ -94,6 +95,8 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
   const { c } = useGm();
   const f = useGameFlow({ c, game, userSide, lock });
   const { g, status, view, seen, decision, replaying, reviewing, script, air, settings, theme } = f;
+  // Statistics for the strip along the bottom: this game's own, and with a few other games on, their best men as well.
+  const tickerStats = useMemo(() => { const at = f.atSeconds(seen), others = f.leagueScores.games(); return others.length && others.length <= 6 ? [...ownStats(view), ...leagueStats(others, at, c)] : ownStats(view); }, [view, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [showKeys, setShowKeys] = useState(false);
   const [showView, setShowView] = useState(false);
   const [showSkip, setShowSkip] = useState(false);
@@ -235,7 +238,8 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
           {(replaying || reviewing) && <div className="gd-tag" data-kind={reviewing ? "review" : "replay"}><strong>{reviewing ? "Under review" : "Replay"}</strong>{reviewing && <span>{f.frozen ? "The deciding moment" : "Same footage, slowed down"}</span>}</div>}
           {f.flagUp && !replaying && !reviewing && !f.sim && <div className="gd-tag" data-kind="flag"><strong>Flag</strong><span>Flag on the play</span></div>}
           {f.struck && f.playing && !replaying && !reviewing && !f.sim && <Impact key={f.struck.key} hit={f.struck} vars={panelVars(colors[f.struck.side])} flash={settings.impact} />}
-          {f.momentum && quiet && !f.sim && !reviewing && <Momentum team={(f.momentum.side === 0 ? g.home : g.away).name} level={f.momentum.level} vars={panelVars(colors[f.momentum.side])} />}
+          {f.marked && !f.playing && !replaying && !reviewing && !f.sim && settings.level !== "off" && <PlayCard key={f.marked.key} m={f.marked} vars={panelVars(colors[f.marked.side])} flash={settings.impact} />}
+          {f.momentum && !f.marked && quiet && !f.sim && !reviewing && <Momentum team={(f.momentum.side === 0 ? g.home : g.away).name} level={f.momentum.level} vars={panelVars(colors[f.momentum.side])} />}
           {f.moved && !f.struck && (f.playing || replaying) && !reviewing && !f.sim && (
             <div key={f.moved.key} className="gd-move" style={panelVars(colors[f.moved.side])} aria-hidden="true"><b>{f.moved.num}</b><span><small>{f.moved.name}</small><strong>{f.moved.word}</strong></span></div>
           )}
@@ -300,7 +304,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
 
         {f.sim && <SimCard f={f} sim={f.sim} />}
 
-        {settings.level !== "off" && settings.around !== "off" && !pregame && <Ticker games={f.leagueScores(f.atSeconds(seen))} week={game.special ?? (game.round ? "Playoffs" : `Week ${game.week}`)} theme={theme} teams={c.teams} />}
+        {settings.level !== "off" && settings.around !== "off" && !pregame && <Ticker games={f.leagueScores(f.atSeconds(seen))} stats={tickerStats} week={game.special ?? (game.round ? "Playoffs" : `Week ${game.week}`)} theme={theme} teams={c.teams} />}
         <Scorebug
           bug={f.bug}
           info={status === "animating" && !f.animDone ? undefined : f.info}

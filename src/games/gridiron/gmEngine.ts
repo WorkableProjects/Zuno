@@ -1,8 +1,10 @@
+import { FOULS } from "./sim/rules/fouls";
 /**
  * Gridiron GM play-by-play engine. Pure and deterministic: all randomness comes from a mulberry32 state stored
  * in the game, so the same seed and the same calls give the same game. Every snap is resolved into a PlaySpec,
  * which gmPlayScript turns into the 22-player animation.
  */
+import { iceIt, kickNerve, openingSpirit, playDone, pressure, sideEdge, wouldIce, type PlayMark } from "./gmPlays";
 import { climateOf } from "./gmSky";
 import { carried, swing } from "./gmMomentum";
 import { crewFor, DEAD_BALL, type Foul } from "./sim/rules/fouls";
@@ -35,6 +37,8 @@ import { edge, overtimeOf, overtimeSecs, quarterSecs, validateRules, type GameRu
 export interface PlayRecord {
   /** The hits on this snap people will talk about, hardest first. */
   blows?: import("./gmBody").Blow[];
+  /** What PLAYS made of it. Missing: an ordinary snap. */
+  mark?: PlayMark;
   n: number;
   quarter: number;
   clock: number; // clock at the snap
@@ -192,6 +196,11 @@ export interface GameState {
   dazed?: Record<number, number>;
   /** -100 to 100: which way the game is leaning. Up is the home side. See gmMomentum. */
   momentum?: number;
+  /** PLAYS: composure won or lost by each man today, how each sideline feels (-100 to 100), what everybody's plays came to, and the last timeout called before a snap. */
+  calm?: Record<number, number>;
+  spirit?: [number, number];
+  ledger?: Record<number, number>;
+  iced?: { side: 0 | 1; n: number; done?: boolean };
   /** Off the field for a breather, by the staff; told to sit, or to stay in, by the coach. `shift` counts the changes. */
   rest?: number[];
   sit?: number[];
@@ -237,11 +246,17 @@ export interface GameInput {
   rules?: GameRules;
 }
 
-export function pickWeather(home: Team, seed: number, week: number): Weather {
+/**
+ * The weather of one game. More than half of the games outdoors have some, and what it is belongs to the city and the time of year. `stormy`
+ * is a league that asked for more: hardly a clear day in it. A roof is a roof either way.
+ */
+export function pickWeather(home: Team, seed: number, week: number, stormy = false): Weather {
   if (home.dome) return "Dome";
   const r = hashSeed(seed, "wx", week) / 4294967296;
-  const cold = week >= 12 || week === 0;
-  const [snow, rain, wind] = climateOf(home.city), a = cold ? 0.12 * snow : 0, b = a + (cold ? 0.12 : 0.22) * rain, c = b + 0.1 * wind;
+  const cold = week >= 9 || week === 0;
+  const [snow, rain, wind] = climateOf(home.city), parts = [cold ? 0.21 * snow : 0, (cold ? 0.24 : 0.36) * rain, 0.16 * wind], sum = parts[0] + parts[1] + parts[2];
+  // Never every single day, however bad the place is.
+  const k = stormy ? 0.95 / Math.max(0.01, sum) : Math.min(1, 0.85 / Math.max(0.01, sum)), a = parts[0] * k, b = a + parts[1] * k, c = b + parts[2] * k;
   if (r < a) return "Snow";
   if (r < b) return "Rain";
   if (r < c) return "Wind";
@@ -252,7 +267,7 @@ export function createGame(input: GameInput): GameState {
   const seed = input.seed >>> 0;
   const rules = validateRules(input.rules);
   const weather = rules.weatherMode === "dome" ? "Dome"
-    : rules.weatherMode === "dynamic" ? pickWeather(input.home, seed, input.week ?? 1)
+    : rules.weatherMode === "dynamic" || rules.weatherMode === "stormy" ? pickWeather(input.home, seed, input.week ?? 1, rules.weatherMode === "stormy")
     : rules.weatherMode === "clear" ? "Clear"
     : rules.weatherMode === "rain" ? "Rain"
     : rules.weatherMode === "snow" ? "Snow"
@@ -302,6 +317,7 @@ export function createGame(input: GameInput): GameState {
   g.openingKick = rand(g) < 0.5 ? 0 : 1;
   g.poss = g.openingKick;
   if (rules.fatigue) for (const t of [input.home, input.away]) for (const l of Object.values(t.depth)) for (const id of l ?? []) { const v = start(input.players[id]); if (v) (g.body ??= {})[id] = v; }
+  g.spirit = openingSpirit(g);
   return g;
 }
 
@@ -379,6 +395,7 @@ export function callTimeout(g: GameState, side: 0 | 1): boolean {
   const state = timeoutState(g, side);
   if (!state.can) return false;
   g.timeouts[side]--;
+  iceIt(g, side);
   g.running = false;
   g.runoff = 0;
   g.burned = 0;
@@ -415,7 +432,7 @@ const SPIKE_RUSH = 5;
  * time runs out on it.
  */
 export function tilt(g: GameState, side: 0 | 1): number {
-  const roll = carried(g.momentum, side);
+  const roll = carried(g.momentum, side) * sideEdge(g, side);
   if (g.fate === undefined || side !== g.fate) return roll;
   const q = g.rules.quarterMinutes * 60, gone = Math.min(1, ((Math.min(4, g.quarter) - 1) * q + Math.max(0, q - g.clock)) / (4 * q)), lead = g.score[side] - g.score[side === 0 ? 1 : 0];
   const short = Math.min(28, Math.max(0, 3 + 5 * gone - lead));
@@ -901,6 +918,8 @@ function paperFoul(g: GameState, off: OffCall, offP: Player[], defP: Player[], o
   return undefined;
 }
 /** A foul seen on the field, if this league calls it. */
+/** The fouls this league's officials let go on the next snap. The men on the field are told before it, so no flag is thrown that nobody will call. */
+export const letGo = (g: GameState): string[] => Object.keys(FOULS).filter((name) => !calledFoul(g, { name } as PlayResult["facts"]["flags"][number]));
 function calledFoul(g: GameState, flag: PlayResult["facts"]["flags"][number] | undefined) {
   const r = g.rules;
   if (!flag || !r.penalties) return undefined;
@@ -1545,6 +1564,8 @@ function record(g: GameState, spec: PlaySpec, text: string, snap: { down: number
   if (rec.big) spec.label = scoring ? "Score" : turnover ? "Turnover" : spec.outcome.kind === "sack" ? "Sack" : "Big play";
   g.plays.push(rec);
   g.momentum = swing(g.momentum ?? 0, rec, snap.quarter);
+  const last = g.plays[g.plays.length - 2]?.score ?? [0, 0];
+  playDone(g, rec, { pressed: pressure({ ...g, quarter: snap.quarter, clock: snap.clock, score: last }), before: [last[0], last[1]] });
   if (g.ot?.college && !g.review) collegeTurn(g, snap.clock);
   if (g.clock <= 0 && g.phase === "play" && !g.review) endOfPeriod(g);
   rec.after = {
@@ -1969,8 +1990,11 @@ function fieldGoal(g: GameState, why: string | undefined, input: StepInput): Pla
   if (why) ctx.why = { off: why };
   const kicker = g.players[ctx.offIds[0]];
   const dist = fgDistance(g.ballOn);
+  // The other sideline lets him think about it.
+  if (!forced && wouldIce(g, k)) callTimeout(g, k === 0 ? 1 : 0);
+  const nerve = kickNerve(g, k, kicker);
   const snap = { down: g.down, dist: g.dist, ballOn: g.ballOn, clock: g.clock, quarter: g.quarter };
-  let prob = kickProb(g, dist, kicker, k) + kickEdge(calls.kick, calls.ret).make;
+  let prob = kickProb(g, dist, kicker, k) + kickEdge(calls.kick, calls.ret).make + nerve.by;
   if (g.quarter >= 4 && Math.abs(g.score[0] - g.score[1]) <= 3 && kicker) prob += (kicker.clutch - 50) / 1000;
   const real = forced?.facts.kick;
   const good = real ? !!real.good : rand(g) < prob;
@@ -1981,7 +2005,7 @@ function fieldGoal(g: GameState, why: string | undefined, input: StepInput): Pla
   if (flag?.on === "off" && takes(g, other(k), flag, good)) return penaltyPlay(g, ctx, { name: flag.name === "Offensive holding" ? "Holding" : flag.name, on: "off", yards: -flag.yards });
   const out: PlayOutcome = { kind: "fg", yards: 0, kickDistance: dist, good };
   if (flag) out.declined = { name: flag.name, on: flag.on };
-  const text = `${kicker ? shortName(kicker) : "The kicker"} ${dist}-yard field goal is ${good ? "GOOD" : missed || (rand(g) < 0.5 ? "no good, wide left" : "no good, wide right")}`;
+  const text = `${nerve.iced ? `${teamOf(g, k === 0 ? 1 : 0).name} take a timeout to ice him. ` : ""}${kicker ? shortName(kicker) : "The kicker"} ${dist}-yard field goal is ${good ? "GOOD" : missed || (rand(g) < 0.5 ? "no good, wide left" : "no good, wide right")}`;
   if (kicker) {
     const s = stat(g, kicker.id);
     s.fga++;
@@ -2258,6 +2282,7 @@ export function finishGame(g: GameState): GameResult {
     players: g.stats,
     highlights: g.plays.filter((p) => p.big).slice(-14).map((p) => p.spec),
     injuries: g.injuries,
+    ...(g.ledger ? { plays: g.ledger } : {}),
     weather: g.weather,
     ...(g.reviewed ? { reviews: g.reviewed } : {}),
     mvp,

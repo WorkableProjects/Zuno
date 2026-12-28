@@ -16,10 +16,10 @@ export type MoveName =
   | "juke" | "spin" | "stiffarm" | "hurdle" | "truck" | "hesitate" | "dive" | "reach" | "slide" | "stepout"
   | "jumpcatch" | "divecatch" | "toetap" | "swat" | "divetackle" | "bighit" | "decleat" | "shoestring" | "backshoulder" | "leapswat" | "jarred" | "blindside" | "slip" | "gangtackle" | "helmetoff" | "tushpush" | "vault" | "leap" | "pylon" | "coverup" | "lateral" | "batdown" | "jumproute" | "fallon" | "scoop" | "giveup" | "laststand" | "swim" | "rip" | "rushspin"
   | "club" | "longarm" | "blowup" | "impactblock" | "footfire" | "justgo" | "changeup" | "hopstep" | "showboat" | "possession" | "rac" | "cutstick" | "wrap" | "playmaker"
-  | "onehand" | "jumpcut" | "pancakeblock" | "cutblock" | "bull" | "punchout" | "sidearm" | "jumpthrow" | "divethrow" | "pumpfake" | "scramble" | "extend" | "keep" | "give";
+  | "flip" | "helicopter" | "nolook" | "onehand" | "jumpcut" | "pancakeblock" | "cutblock" | "bull" | "punchout" | "sidearm" | "jumpthrow" | "divethrow" | "pumpfake" | "scramble" | "extend" | "keep" | "give";
 /** The ways a pass can leave a hand. */
 export type ThrowHow = "pocket" | "pressure" | "run" | "sidearm" | "jump" | "dive";
-export type PlayLogEvent = { t: number; kind: "snap" | "throw" | "catch" | "drop" | "tip" | "interception" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff" | "pitch" | "fake" | "fumble" | "recovery" | "sack" | "touchdown" | "out" | "incomplete" | "kick" | "good" | "nogood" | "touchback" | "faircatch" | "flag" | "pressure" | "shed" | "pancake" | "move" | "motion"; move?: MoveName; who?: number; by?: number; value?: number; clean?: number; /** Throws: which kind. */ how?: ThrowHow };
+export type PlayLogEvent = { t: number; kind: "snap" | "throw" | "catch" | "drop" | "tip" | "interception" | "contact" | "grip" | "break" | "down" | "whistle" | "handoff" | "pitch" | "fake" | "fumble" | "recovery" | "sack" | "touchdown" | "out" | "incomplete" | "kick" | "good" | "nogood" | "touchback" | "faircatch" | "flag" | "pressure" | "shed" | "pancake" | "move" | "motion" | /** The ball changes arms. `value`: 1 the left one, 0 the right. */ "hand"; move?: MoveName; who?: number; by?: number; value?: number; clean?: number; /** Throws: which kind. */ how?: ThrowHow };
 
 /** The shape of the log. 1 did not say: it was the fourteen parts of ORIGINAL_PARTS, in that order. */
 export const LOG_VERSION = 2;

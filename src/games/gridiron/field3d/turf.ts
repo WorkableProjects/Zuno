@@ -243,9 +243,10 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   grass *= mix(.86, 1., inside);
   // Across the whole field: thirsty and olive where the sun gets to it, deep green where it does not. A camera high up sees this and nothing smaller.
   float sunned = texture2D(uPatch, p * .0083 + .31).r * .62 + texture2D(uPatch, p * .021 + .7).g * .38;
-  grass *= mix(vec3(.9, 1.05, 1.02), vec3(1.15, 1.03, .78), smoothstep(.34, .68, sunned));
+  // Only a hint of colour, and never lighter or darker: brightness that wanders over the grass looks like the shadow of something.
+  vec3 hue = mix(vec3(.97, 1.01, 1.01), vec3(1.05, .995, .92), smoothstep(.2, .8, sunned)); grass *= hue / dot(hue, vec3(.3, .6, .1));
   // Blades that lean away show their silver side, the others all their green, and the flatter one looks the more of it.
-  float flat_ = 1. - clamp(abs(view.y), 0., 1.); grass = mix(grass, vec3(dot(grass, vec3(.3, .6, .1))) * vec3(1.02, 1.12, 1.08), clamp(mow * 1.6, 0., .3) * (.3 + .7 * flat_)); grass *= 1. + .1 * clamp(-mow, 0., .3) * vec3(-.6, .9, -.8);
+  float flat_ = 1. - clamp(abs(view.y), 0., 1.); grass = mix(grass, vec3(dot(grass, vec3(.3, .6, .1))) * vec3(1.02, 1.12, 1.08), clamp(mow * 1.1, 0., .16) * (.3 + .7 * flat_)); grass *= 1. + .1 * clamp(-mow, 0., .3) * vec3(-.6, .9, -.8);
   // Cut stems and dry tips among the green, and a tone that changes over a few yards.
   grass = mix(grass, vec3(.34, .31, .17) * (.4 + .8 * blades), .2 * smoothstep(.52, .86, g2.g * .6 + n2.b * .5));
 

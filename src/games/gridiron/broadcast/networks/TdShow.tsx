@@ -64,7 +64,7 @@ const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
   </>,
   // Prime Video: chevrons rush past as if down a tunnel, and scrambled letters lock into the word.
   tnf: (p) => <>
-    <div className="xtf-tunnel">{many(12, (i) => <svg key={i} viewBox="-100 -60 200 120" style={v({ "--i": i })}><path d="M-92 -44H56L96 0 56 44H-92L-58 0z" /></svg>)}</div>
+    <div className="xtf-tunnel"><svg viewBox="-100 -60 200 120">{many(12, (i) => <path key={i} style={v({ "--i": i })} d="M-92 -44H56L96 0 56 44H-92L-58 0z" />)}</svg></div>
     <div className="xtf-lock">{[...p.word].map((c, i) => <span key={i} style={v({ "--i": i })}><b>{c}</b><b>{"XTNKFVZA"[(i * 3) % 8]}</b><b>{"HMRLEWDY"[(i * 5) % 8]}</b><b>{c}</b></span>)}</div>
     <div className="xtf-man">{p.face}<div><strong>{p.last}</strong><Facts p={p} /></div></div>
   </>,

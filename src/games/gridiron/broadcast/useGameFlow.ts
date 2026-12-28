@@ -75,6 +75,8 @@ import type { Holiday } from "../field3d/traditionArt";
 import { bugInfo } from "./bugLine";
 import { cueFor, isLive } from "./playoffShow";
 import { useLeagueScores } from "./useLeagueScores";
+import { composureOf } from "../gmPlays";
+import type { Marked } from "./Impact";
 import { useOnAir } from "./useOnAir";
 import { useStadiumSound } from "./useStadiumSound";
 import { driveOf, gameTime, snapView, type View } from "./view";
@@ -211,6 +213,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   /** The move a player has just made, for the callout over the field. */
   /** The hit on screen right now, and who the game is leaning toward. */
   const [struck, setStruck] = useState<Struck | null>(null);
+  const [marked, setMarked] = useState<Marked | null>(null);
+  useEffect(() => { if (!marked) return; const id = window.setTimeout(() => setMarked(null), marked.tier === 1 ? 2400 : 3400); return () => window.clearTimeout(id); }, [marked]);
   const [momentum, setMomentum] = useState<ReturnType<typeof holdsIt>>(null);
   const [moved, setMoved] = useState<{ key: number; word: string; num: number; name: string; side: 0 | 1 } | null>(null);
   const [halftimeOpen, setHalftimeOpen] = useState(false);
@@ -428,7 +432,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
   // Ceremonies need the 3D field and motion. Without them each becomes a board, at a board's length, and the halftime show is dropped.
   const live = solid && !reduced;
-  const put = (items: Parameters<typeof air.push>[0]) => air.push((live ? items : items.flatMap((i) => (!isSegment(i.payload) || !isLive(i.payload) ? [i] : i.payload.kind === "halfshow" ? [] : [{ ...i, ms: Math.min(i.ms, i.payload.kind === "podium" ? 8000 : 5200) }]))).filter((i) => !(solid && isSegment(i.payload) && i.payload.lane === "replay" && !reels.current.has(i.payload.rec))).map((i) => (isSegment(i.payload) && i.payload.lane !== "replay" ? { ...i, ms: Math.round(i.ms / pace) } : i)));
+  const put = (items: Parameters<typeof air.push>[0]) => air.push((live ? items : items.flatMap((i) => (!isSegment(i.payload) || !isLive(i.payload) ? [i] : i.payload.kind === "halfshow" ? [] : [{ ...i, ms: Math.min(i.ms, i.payload.kind === "podium" ? 8000 : 5200) }]))).filter((i) => !(solid && isSegment(i.payload) && i.payload.lane === "replay" && !reels.current.has(i.payload.rec))).map((i) => (isSegment(i.payload) && i.payload.lane !== "replay" && i.payload.kind !== "league" ? { ...i, ms: Math.round(i.ms / pace) } : i)));
 
   /** Everyone has caught up with the engine. */
   const settle = (to?: Seen) => {
@@ -942,6 +946,14 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const wrapUp = () => {
     setMomentum(holdsIt(g.momentum ?? 0));
     const r = recRef.current;
+    // PLAYS: everybody in the building saw it. The card, the stands and the ground under them.
+    const mk = r?.mark, star = mk && g.players[mk.who];
+    if (mk && star && live && !sim) {
+      const to = Math.round(composureOf(g, star.id)), by = mk.calm.find(([id]) => id === star.id)?.[1] ?? 0, loved = game.neutral || mk.side === 0;
+      setMarked({ key: Date.now(), tier: mk.tier, word: mk.word, num: star.num, name: `${star.first[0]}. ${star.last}`, side: mk.side, calm: [Math.max(0, Math.min(100, to - by)), to] });
+      if (mk.tier >= 2) setCheer({ key: Date.now(), level: loved ? Math.min(1, 0.35 + mk.worth * 0.6) : 0.12 });
+      if (mk.tier >= 3) stadium.sound.now([{ t: 0, name: "boom", power: Math.min(1, 0.45 + mk.worth * 0.4) }, { t: 0.08, name: loved ? "roar" : "gasp", power: Math.min(0.95, mk.worth * 0.8) }]);
+    }
     setSkipped(false);
     if (r) {
       const res = resultOf(r);
@@ -1431,7 +1443,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     replaying, hasReplay, time, tracked: replaying && rec ? trackOf(rec) : null, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls: lock ? !sheet : staffCalls, setStaffCalls,
-    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
+    breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, marked, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,
     lock, hands: hands.now, playable, pad, inHand,

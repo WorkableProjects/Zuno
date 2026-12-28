@@ -6,7 +6,7 @@ import { drawCrest } from "../../field3d/paint";
 import { borrow } from "../hook/studio";
 import type { SegmentOf } from "../director";
 import type { Theme } from "../themes";
-import { MAP_EACH, MAP_GAMES, MAP_IN } from "./mapTime";
+import { eachFor, MAP_EACH, MAP_GAMES, MAP_IN } from "./mapTime";
 import type { Stage } from "./parts";
 import "./stands.css";
 
@@ -26,7 +26,9 @@ export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"le
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 0.1, 100), own = new THREE.Color(theme.trim), base = own.r * 0.3 + own.g * 0.59 + own.b * 0.11 > 0.55 ? new THREE.Color("#3358F0") : own, dark = base.clone().lerp(new THREE.Color("#0a1a6a"), 0.35).multiplyScalar(0.7), pale = base.clone().lerp(new THREE.Color("#ffffff"), 0.3), sun = new THREE.DirectionalLight("#fff", 2.2), trash: Array<{ dispose: () => void }> = [];
     scene.background = new THREE.Color("#04050a"); sun.position.set(-4, 9, 5); scene.add(sun, new THREE.HemisphereLight("#fff", "#334", 1.5));
     const grid = new THREE.GridHelper(60, 40, pale, pale); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.22; grid.position.y = -0.5; scene.add(grid);
-    const born = performance.now(), pieces: Array<{ g: THREE.Mesh; from: THREE.Vector3; spin: THREE.Vector3; late: number; box: THREE.Box2 }> = [], find = (abbr: string) => s.show.c.teams.find((t) => t.abbr === abbr);
+    // The clock starts when there is a map to look at.
+    const came = performance.now(); let born = came, each = MAP_EACH;
+    const pieces: Array<{ g: THREE.Mesh; from: THREE.Vector3; spin: THREE.Vector3; late: number; box: THREE.Box2 }> = [], find = (abbr: string) => s.show.c.teams.find((t) => t.abbr === abbr);
     const pins = games.map((g) => {
       const c = document.createElement("canvas"); c.width = 512; c.height = 360;
       const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
@@ -41,7 +43,7 @@ export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"le
     let where: Record<string, [number, number]> = {}, last = -2;
     country().then((u) => {
       if (gone) return;
-      where = u.cities;
+      where = u.cities; born = performance.now(); each = eachFor(games.length, (born - came) / 1000);
       if (!games.every((g) => where[g.home])) { onNone(); return; }
       u.states.forEach((st, i) => {
         const shapes = st.r.map((ring) => { const q = new THREE.Shape(); for (let k = 0; k < ring.length; k += 2) { const [x, y] = at(ring[k], ring[k + 1]); if (k) q.lineTo(x, -y); else q.moveTo(x, -y); } return q; });
@@ -52,7 +54,7 @@ export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"le
     }, () => !gone && onNone());
     const spot = (i: number) => { const g = games[Math.min(games.length - 1, Math.max(0, i))], [x, y] = at(...(where[g.home] ?? [487, 305])); return new THREE.Vector3(x, 0.24, y); }, eye = new THREE.Vector3(), aim = new THREE.Vector3(), far = new THREE.Vector3(0, 13.5, 9), mid = new THREE.Vector3(0, 0, 0.6);
     r.setAnimationLoop((ms) => {
-      const w = el.current!.clientWidth, h = el.current!.clientHeight, t = (ms - born) / 1000, n = (t - MAP_IN) / MAP_EACH, i = Math.floor(n);
+      const w = el.current!.clientWidth, h = el.current!.clientHeight, t = (ms - born) / 1000, n = (t - MAP_IN) / each, i = Math.floor(n), end = ease((t - MAP_IN - games.length * each) / 1.5);
       if (!w || !h) return;
       const on = t < MAP_IN || !pieces.length ? -1 : Math.min(games.length - 1, i);
       if (on !== last) { last = on; setNow(on); }
@@ -60,8 +62,10 @@ export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"le
       if (on >= 0) { const at0 = spot(on), up = ease((n - on) * 2.4); for (const p of pieces) if (at0.x >= p.box.min.x && at0.x <= p.box.max.x && at0.z >= p.box.min.y && at0.z <= p.box.max.y) p.g.position.y += 0.1 * up; }
       const near = (k: number, e: THREE.Vector3, a: THREE.Vector3) => { const q = spot(k); a.copy(q).add(new THREE.Vector3(0, 0.6, 0)); e.copy(q).add(new THREE.Vector3((k % 2 ? 1 : -1) * 1.5, 3.1, 4.3)); }, e0 = new THREE.Vector3(), a0 = new THREE.Vector3();
       if (on < 0) { eye.copy(far).multiplyScalar(1 - 0.06 * Math.min(1, t / MAP_IN)); aim.copy(mid); }
-      else { near(on, eye, aim); if (on > 0) near(on - 1, e0, a0); else { e0.copy(far).multiplyScalar(0.94); a0.copy(mid); } const u = ease((n - on) / 0.42); eye.lerpVectors(e0, eye, u); aim.lerpVectors(a0, aim, u); eye.x += 0.25 * (n - on); }
-      pins.forEach((p, k) => { p.sprite.visible = on >= 0 && k <= on; if (!p.sprite.visible) return; if (p.done++ % 12 === 0 && p.done < 200) p.paint(); const q = spot(k), u = Math.min(1, Math.max(0, (n - k) / 0.3)), size = (k === on ? 1 : 0.62) * (u < 1 ? 1 + 0.35 * Math.sin(u * Math.PI) : 1) * Math.max(0.01, ease(u)); p.sprite.position.set(q.x, 0.3, q.z); p.sprite.scale.set(1.75 * size, 1.23 * size, 1); });
+      else { near(on, eye, aim); if (on > 0) near(on - 1, e0, a0); else { e0.copy(far).multiplyScalar(0.94); a0.copy(mid); } const u = ease((n - on) / 0.38); eye.lerpVectors(e0, eye, u); aim.lerpVectors(a0, aim, u); eye.x += 0.25 * Math.min(1, n - on);
+        // Back out over the whole country, with every score on it.
+        if (end > 0) { eye.lerp(e0.copy(far).multiplyScalar(0.86), end); aim.lerp(a0.copy(mid), end); } }
+      pins.forEach((p, k) => { p.sprite.visible = on >= 0 && k <= on; if (!p.sprite.visible) return; if (p.done++ % 12 === 0 && p.done < 200) p.paint(); const q = spot(k), u = Math.min(1, Math.max(0, (n - k) / 0.2)), size = ((k === on ? 1 : 0.62) * (1 - end) + 1.5 * end) * (u < 1 ? 1 + 0.35 * Math.sin(u * Math.PI) : 1) * Math.max(0.01, ease(u)); p.sprite.position.set(q.x, 0.3, q.z); p.sprite.scale.set(1.75 * size, 1.23 * size, 1); });
       r.setSize(w, h, false); cam.aspect = w / h; cam.fov = 34 * Math.max(1, 1.3 / cam.aspect); cam.position.copy(eye); cam.lookAt(aim); cam.updateProjectionMatrix(); r.render(scene, cam);
     });
     return () => { gone = true; loan.back(); trash.forEach((x) => x.dispose()); grid.geometry.dispose(); };

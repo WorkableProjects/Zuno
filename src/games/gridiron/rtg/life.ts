@@ -662,6 +662,7 @@ export function turnPro(l: Life, league: LeagueBuild | null) {
   l.year++;
   p.age = Math.max(p.age, 22);
   const c = newCareer({ seed: hashSeed(l.seed, "pros"), teamId: d.club, coachName: "", slot: 0, ...(league ? { league } : {}) });
+  c.road = true;
   c.coachName = l.nfl ? c.teams[d.club].coach?.name ?? coachName(l) : nameFor({ ...l, chapter: "pro" }, "coach");
   c.auto = { jobs: Object.fromEntries(CLUB_JOBS.map((k) => [k, "computer"])) as never };
   c.year = l.year;

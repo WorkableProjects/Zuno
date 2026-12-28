@@ -5,7 +5,7 @@ import { poseTurns, writePose, type Pose } from "../src/games/gridiron/field3d/c
 import { buildScreen, STUDIO } from "../src/games/gridiron/broadcast/hook/sets";
 import { BARS, barOf, beatAt, CUTS, hookLine, hookMs, hookStars, hookTakes, SCORE, SHORT_FROM, type Package } from "../src/games/gridiron/broadcast/hook/plan";
 import { STATION_IDS } from "../src/games/gridiron/broadcast/networks/stations";
-import { mapMs } from "../src/games/gridiron/broadcast/segments/mapTime";
+import { eachFor, MAP_IN, MAP_OUT, mapMs } from "../src/games/gridiron/broadcast/segments/mapTime";
 import { THEME_IDS } from "../src/games/gridiron/broadcast/themes";
 import { newCareer } from "../src/games/gridiron/gmCareer";
 import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
@@ -64,5 +64,16 @@ describe("the map of the country", () => {
     for (const abbr of Object.keys(us.cities)) { expect(existsSync(`public/nfl/${abbr}.webp`), abbr).toBe(true); expect(us.cities[abbr].every(Number.isFinite)).toBe(true); }
     expect(Object.keys(us.cities)).toHaveLength(32);
     expect(mapMs(15)).toBe(mapMs(6));
+  });
+});
+
+describe("around the league", () => {
+  it("gives every game time to be read, and the last one as much as the first", () => {
+    for (const n of [2, 4, 6, 15]) for (const late of [0, 0.4, 1.5, 4]) {
+      const each = eachFor(n, late), games = Math.min(6, n);
+      expect(each).toBeGreaterThanOrEqual(1.6);
+      if (late <= 1.5) { expect(each).toBeGreaterThan(2.2); expect(late + MAP_IN + games * each + MAP_OUT).toBeLessThanOrEqual(mapMs(n) / 1000 + 0.001); }
+    }
+    expect(eachFor(6, 0)).toBe(3);
   });
 });

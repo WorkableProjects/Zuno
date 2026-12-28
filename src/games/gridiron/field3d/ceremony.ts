@@ -10,7 +10,7 @@ import { PART_COUNT, scaleOf } from "../sim/physics/body";
 import { WALL } from "./bowl";
 import type { Shot } from "./cameras";
 import {
-  POUR, BURST, ceremonyShot, coinAt, coinPlace, hands, LEVEL, lengthOf, LIFT, podiumAt, STAGE, STAR, traditionAt, walkoutAt, walkoutBeat, walkoutLength, writePose,
+  POUR, BURST, HOLD, ceremonyShot, coinAt, coinPlace, hands, LEVEL, lengthOf, LIFT, meeting, podiumAt, STAGE, STAR, traditionAt, walkoutAt, walkoutBeat, walkoutLength, writePose,
   type Man, type ShowCue, type ShowRound, type Stand,
 } from "./ceremonyPlan";
 import { FIELD, readable, rng, type Quality, type StadiumTeam, type V3 } from "./look";
@@ -273,19 +273,19 @@ export class Ceremony {
       const end = walkoutLength(cue.stars), low: V3 = [mouth[0] + 0.6, 0.1, mouth[2]];
       for (let i = 0; i < n; i++) this.men.push({ m: this.man(cue.side, cue.men[i], i), at: (t) => walkoutAt(mouth, i, cue.stars, t, cue.entrance) });
       // The club's own effects at home; a visiting team brings only its smoke.
-      if (cue.side === 0 && this.prop) for (const f of traditionFor(team).fx) { add(effect(f, mouth, own[0], own[1], 0.2, 2.8, r, share)); add(effect(f, mouth, own[0], own[1], end - POUR, end - 0.4, r, share * 0.7)); }
+      if (cue.side === 0 && this.prop) for (const f of traditionFor(team).fx) { add(effect(f, mouth, own[0], own[1], HOLD + 0.1, HOLD + 2.8, r, share)); add(effect(f, mouth, own[0], own[1], end - POUR, end - 0.4, r, share * 0.7)); }
       this.holiday(add, mouth, 0.4, end - 1, r, share);
-      smoke([[low[0], 0.1, low[2] - 2], [low[0], 0.1, low[2] + 2], [low[0] - 1.5, 0.6, low[2]]], 0, 2.6, [3, 0.9, 0.9], 50 + level * 14);
+      smoke([[low[0], 0.1, low[2] - 2], [low[0], 0.1, low[2] + 2], [low[0] - 1.5, 0.6, low[2]]], 0, HOLD + 1.6, [3, 0.9, 0.9], 50 + level * 14);
       // After the burst it hangs behind the men being introduced, not over them.
-      smoke([[low[0] - 2.5, 0.1, low[2] - 1.6], [low[0] - 2.5, 0.1, low[2] + 1.6]], 2, end - 1.5, [0.5, 1.1, 0.7], 40 + level * 10, 0.6, 0.8);
+      smoke([[low[0] - 2.5, 0.1, low[2] - 1.6], [low[0] - 2.5, 0.1, low[2] + 1.6]], HOLD + 2, end - 1.5, [0.5, 1.1, 0.7], 40 + level * 10, 0.6, 0.8);
       if (level >= 2) for (let i = 0; i < 2 + level; i++) light(i < 2 ? [mouth[0] + 20, 27, i ? -26 : FIELD.wide + 26] : [mouth[0] - 13, 17 + (i % 2) * 3, mouth[2] + (i - 3.5) * 9], i % 3 === 2 ? gold : white, 2.2, i < 2 ? 1.6 : 5);
       if (level >= 3) {
         const at: V3[] = [0, 1, 2].flatMap((j) => [-1, 1].map((s): V3 => [mouth[0] + 3 + j * 3.6, 0.1, mouth[2] + 1.2 + j * 1.8 + s * 4.2]));
-        fire(at, [0.9, ...Array.from({ length: cue.stars }, (_, i) => BURST + i * STAR + 0.55), end - 2.5], 5.4);
+        fire(at, [HOLD + 0.3, ...Array.from({ length: cue.stars }, (_, i) => BURST + i * STAR + 0.55), end - 2.5], 5.4);
       }
       if (level >= 4) {
         fountain([[mouth[0] + 1.2, 4.9, mouth[2] - 3], [mouth[0] + 1.2, 4.9, mouth[2] + 3]], BURST - 0.6, end, 7.5, [gold, white]);
-        shells([1.4, 1.8, end - 2.6, end - 2.2, end - 1.8, end - 1.2], [gold, own[0], white]);
+        shells([HOLD + 0.9, HOLD + 1.3, end - 2.6, end - 2.2, end - 1.8, end - 1.2], [gold, own[0], white]);
       }
     } else if (cue.kind === "tradition") {
       const at = this.prop?.look.at ?? [0.9, 2.4, 0];
@@ -415,7 +415,7 @@ export class Ceremony {
   private follow() {
     const { stars } = this.cue!, b = walkoutBeat(this.t, stars);
     if (b >= 0 && b < stars) { const s = walkoutAt(this.mouth, b, stars, this.t); return { x: Math.max(this.mouth[0], s.x), z: s.z }; }
-    return b < 0 ? { x: this.mouth[0] + 3, z: this.mouth[2] + 1 } : { x: this.mouth[0] + 13, z: this.mouth[2] + 5 };
+    return b < 0 ? { x: this.mouth[0] + 3, z: this.mouth[2] + 1 } : meeting(this.mouth);
   }
   /** One frame. Returns where to look, and turns the house lights down while it lasts. */
   update(dt: number): Shot {
@@ -423,22 +423,24 @@ export class Ceremony {
     this.t += dt * cue.rate;
     this.clock += dt * cue.rate;
     const own = cue.side === 0 && (cue.kind === "walkout" || cue.kind === "tradition");
-    this.move(own ? Math.min(1, Math.max(0, cue.kind === "tradition" ? (this.t - 0.7) / 0.8 : this.t < 3.2 ? this.t / 0.6 : 0)) : 0);
+    this.move(own ? Math.min(1, Math.max(0, cue.kind === "tradition" ? (this.t - 0.7) / 0.8 : this.t < HOLD + 3.2 ? (this.t - HOLD + 0.3) / 0.6 : 0)) : 0);
     this.pose();
     const level = LEVEL[cue.round];
     // Later rounds turn the house lights down further and lean on the follow spot.
     const dark = cue.kind === "coin" ? 0.95 - level * 0.05 : cue.kind === "podium" || cue.kind === "mvp" ? 0.6 : cue.kind === "halfshow" ? 0.3 : [1, 0.8, 0.58, 0.44, 0.32][level];
-    this.stage.renderer.toneMappingExposure = this.bright * dark;
+    // Nearly dark while they wait. The lights come up with the first step.
+    const wait = cue.kind === "walkout" ? 0.5 + 0.5 * Math.min(1, Math.max(0, (this.t - HOLD + 0.15) / 0.5)) : 1;
+    this.stage.renderer.toneMappingExposure = this.bright * dark * wait;
     const near = this.prop?.look.at ?? [0.9, 2.4, 0];
     const on = cue.kind === "walkout" ? this.follow() : cue.kind === "tradition" ? { x: this.mouth[0] + near[0], z: this.mouth[2] + near[2] } : STAGE;
     this.spot.target.position.set(on.x, 1, on.z);
     this.spot.position.set(on.x + (cue.kind === "walkout" ? 15 : 5), 13, on.z + (cue.kind === "walkout" ? 5 : 15));
     this.spot.intensity = cue.kind === "coin" ? 260 : (cue.kind === "halfshow" ? 1500 : 620) * (1 / dark - 0.72);
     // The place gets loud for every name, the coin and the cup.
-    const beat = cue.kind === "walkout" ? walkoutBeat(this.t, cue.stars) : cue.kind === "podium" ? (this.t > LIFT ? 1 : 0) : Math.floor(this.t / 3);
+    const beat = cue.kind === "walkout" ? (this.t < HOLD ? -2 : walkoutBeat(this.t, cue.stars)) : cue.kind === "podium" ? (this.t > LIFT ? 1 : 0) : Math.floor(this.t / 3);
     if (beat !== this.cheered) {
       this.cheered = beat;
-      this.stage.stadium.cheer(Math.min(1, 0.45 + level * 0.14));
+      this.stage.stadium.cheer(beat === -2 ? 0.25 : Math.min(1, 0.55 + level * 0.12));
     }
     return ceremonyShot(cue, Math.min(this.t, lengthOf(cue)), this.mouth, this.stage.aspect, this.prop?.look);
   }

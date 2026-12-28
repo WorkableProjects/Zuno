@@ -258,3 +258,17 @@ if (vZone > 19.5) {
 }
 `;
 export const PAINT_ROUGHNESS = "if (vZone > 19.5 && vZone < 20.5) roughnessFactor = uGloss; else if (vZone > 20.5) roughnessFactor = 0.88;\n";
+
+/** What hangs in every club's closet that has made nothing of its own: only worn when somebody picks it. */
+export function closetOf(t: Parameters<typeof uniformOf>[0]): Alternate[] {
+  const own = uniformOf(t);
+  if (own.alts?.length) return own.alts;
+  const { home, away, shell, paint } = own, alt = (name: string, kit: Kit, s: Uniform["shell"] = shell): Alternate => ({ name, when: "never", kit, shell: s, paint });
+  const main = home.jersey[0], trim = home.jersey[1];
+  return [
+    alt("All one color", { ...home, pants: [main, trim, home.jersey[2]], socks: main }),
+    alt("All white", { ...away, pants: ["w", away.jersey[1], away.jersey[2]], socks: "w" }),
+    alt("Second color", { jersey: [trim === "w" ? "b" : trim, main, "w"], number: "w", edge: main, pants: [main, "w", trim], socks: main }),
+    alt("Blackout", { jersey: ["k", main, trim], number: main, edge: "w", pants: ["k", main, trim], socks: "k" }, ["k", main, trim]),
+  ];
+}

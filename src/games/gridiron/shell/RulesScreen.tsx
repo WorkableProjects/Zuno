@@ -54,7 +54,7 @@ const SECTIONS: Array<{ title: string; note?: string; rows: Row[] }> = [
     slider("injuries", "Injury chance", 0, 3),
     { key: "injurySeverity", label: "Time missed", options: [["light", "Shorter"], ["standard", "Standard"], ["severe", "Longer"]] },
     { key: "fatigue", label: "Fatigue in games", toggle: true },
-    { key: "weatherMode", label: "Weather", options: [["dynamic", "Changes by week"], ["clear", "Always clear"], ["rain", "Always rain"], ["snow", "Always snow"], ["wind", "Always windy"], ["dome", "Indoors"]] },
+    { key: "weatherMode", label: "Weather", options: [["dynamic", "Changes by week"], ["stormy", "Stormy: weather in nearly every game"], ["clear", "Always clear"], ["rain", "Always rain"], ["snow", "Always snow"], ["wind", "Always windy"], ["dome", "Indoors"]] },
   ] },
   { title: "Personalities", note: "Who a player is decides when he rises, how he takes what you tell him and what makes the news.", rows: [
     { key: "personas", label: "How much it shows", options: [["off", "Off"], ["subtle", "A little"], ["standard", "Standard"], ["wild", "Drama"]] },

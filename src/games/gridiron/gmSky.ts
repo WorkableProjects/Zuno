@@ -36,13 +36,13 @@ export function dayOf(sky: Weather, seed: number, week: number): Day {
   switch (sky) {
     case "Dome": return D("dome", "Indoors", { cloud: 0, gust: 0 });
     case "Rain":
-      if (r < 0.25) return D("drizzle", "Drizzle", { fall: 0.25 + 0.12 * k, wet: 0.4, fog: 0.2, cloud: 0.85 });
-      if (r < 0.6) return D("rain", "Rain", { fall: 0.5 + 0.2 * k, wet: 0.62, fog: 0.24, cloud: 0.95, gust: 0.25 });
-      if (r < 0.8) return D("downpour", "Downpour", { fall: 0.95, wet: 0.88, fog: 0.42, cloud: 1, gust: 0.3 });
+      if (r < 0.14) return D("drizzle", "Drizzle", { fall: 0.25 + 0.12 * k, wet: 0.4, fog: 0.2, cloud: 0.85 });
+      if (r < 0.55) return D("rain", "Rain", { fall: 0.5 + 0.2 * k, wet: 0.62, fog: 0.24, cloud: 0.95, gust: 0.25 });
+      if (r < 0.77) return D("downpour", "Downpour", { fall: 0.95, wet: 0.88, fog: 0.42, cloud: 1, gust: 0.3 });
       return D("storm", "Thunderstorm", { fall: 0.85, wet: 0.82, fog: 0.34, cloud: 1, gust: 0.55, thunder: true });
     case "Snow":
-      if (r < 0.3) return D("flurries", "Flurries", { fall: 0.28, wet: 0.2, snow: 0.18 + 0.12 * k, fog: 0.12, cloud: 0.8, cold: 0.5 });
-      if (r < 0.75) return D("snow", "Snow", { fall: 0.6 + 0.2 * k, wet: 0.32, snow: 0.45 + 0.2 * k, fog: 0.3, cloud: 1, cold: 0.65 });
+      if (r < 0.18) return D("flurries", "Flurries", { fall: 0.28, wet: 0.2, snow: 0.18 + 0.12 * k, fog: 0.12, cloud: 0.8, cold: 0.5 });
+      if (r < 0.68) return D("snow", "Snow", { fall: 0.6 + 0.2 * k, wet: 0.32, snow: 0.45 + 0.2 * k, fog: 0.3, cloud: 1, cold: 0.65 });
       return D("blizzard", "Blizzard", { fall: 1, wet: 0.35, snow: 0.75 + 0.15 * k, fog: 0.52, cloud: 1, gust: 0.6, cold: 0.95 });
     case "Wind": return r < 0.6 ? D("breezy", "Windy", { gust: 0.4, cloud: 0.45 }) : D("gale", "Strong gusts", { gust: 0.95, cloud: 0.7 });
     default:

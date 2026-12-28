@@ -23,6 +23,8 @@ const dragOf = (sinSq: number) => 0.14 + 0.71 * sinSq;
 
 export type BallMode = "held" | "air" | "loose" | "dead";
 
+/** How long it takes to put the ball in the other arm. */
+const TRADE = 0.26;
 export class Ball {
   readonly body: number;
   mode: BallMode = "dead";
@@ -68,6 +70,8 @@ export class Ball {
     this.first = grabbed ? (dist(this.pos, p.hand("L")) < dist(this.pos, p.hand("R")) ? "L" : "R") : null;
     this.swap = -1;
     this.since = 0;
+    this.trade = -1;
+    p.trading = false;
     this.w.present(this.body, false);
     this.mode = "held";
     this.holder = p;
@@ -83,7 +87,9 @@ export class Ball {
     this.scripted = false;
     this.w.present(this.body, true);
     this.w.place(this.body, this.pos, rot, vel, spin);
+    this.trade = -1;
     if (this.holder) {
+      this.holder.trading = false;
       this.w.ignore(this.body, this.holder.id);
       this.clearIn = 0.3;
     }
@@ -95,15 +101,32 @@ export class Ball {
   }
 
   /** Where the ball belongs in the holder's hands. */
-  private rest(): { pos: V3; rot: Quat } {
-    const p = this.holder!;
-    const r = this.w.rot(p.parts[P.foreR]);
-    const along = qRot(r, [-1, 0, 0]);
+  private rest(arm = this.holder!.carries): { pos: V3; rot: Quat } {
+    const p = this.holder!, left = arm === "L";
+    const r = this.w.rot(p.parts[left ? P.foreL : P.foreR]);
+    const along = qRot(r, [left ? 1 : -1, 0, 0]);
     // Tucked against the inside of the forearm, nose in the hand.
-    const pos = add(p.hand("R"), add(scale(along, -0.06), qRot(r, [0, 0.0, 0.085])));
+    const pos = add(p.hand(arm), add(scale(along, -0.06), qRot(r, [0, 0.0, 0.085])));
     return { pos, rot: r };
   }
 
+  private trade = -1;
+  /** Into his other arm. True when it goes: not while he is still catching it, or already changing. */
+  change(arm: "L" | "R"): boolean {
+    const p = this.holder;
+    if (!p || this.mode !== "held" || this.first || this.trade >= 0 || p.carries === arm) return false;
+    p.carries = arm;
+    p.trading = true;
+    this.trade = 0;
+    return true;
+  }
+  /** Just caught: the hand it came to may as well keep it. */
+  keep(): boolean {
+    const p = this.holder;
+    if (!p || !this.first || this.swap >= 0 || p.carries === this.first) return false;
+    p.carries = this.first;
+    return true;
+  }
   /** In the first moment of a catch. */
   get arriving() { return this.first !== null && this.since < 0.13; }
 
@@ -114,6 +137,14 @@ export class Ball {
     if (!this.first) {
       this.pos = tuck.pos;
       this.rot = tuck.rot;
+      if (this.trade >= 0) {
+        // Across his body, both arms round it, never out in the open.
+        this.trade += dt;
+        const u = smooth(this.trade / TRADE), old = this.rest(this.holder.carries === "L" ? "R" : "L");
+        this.pos = lerp3(old.pos, tuck.pos, u);
+        this.rot = qSlerp(old.rot, tuck.rot, u);
+        if (this.trade >= TRADE) { this.trade = -1; this.holder.trading = false; }
+      }
       this.reachIn();
       return;
     }

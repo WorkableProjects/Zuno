@@ -30,16 +30,21 @@ export function effectsFor(ids: readonly string[] | undefined, situation: Situat
   const out = {} as Record<EffectKey, number>;
   for (const k of EFFECT_KEYS) out[k] = 1;
   const strength = strengthAt(fatigue);
+  let top = false;
   for (const id of ids ?? []) {
     const a = abilityOf(id);
     if (!a) continue;
-    if (a.tier === "takeover" && activeTakeover !== id) continue;
+    const most = a.tier === "takeover" && activeTakeover === `${id}!`;
+    if (a.tier === "takeover" && activeTakeover !== id && !most) continue;
+    if (most) top = true;
     if (a.when !== "always" && !situation[a.when] && !(a.when === "tired" && fatigue >= TIRED_AT)) continue;
     for (const k in a.effects) {
       const key = k as EffectKey;
-      out[key] *= 1 + (a.effects[key]! - 1) * strength;
+      out[key] *= 1 + (a.effects[key]! - 1) * strength * (most ? 2 : 1);
     }
   }
-  for (const k of EFFECT_KEYS) out[k] = out[k] < EFFECT_MIN ? EFFECT_MIN : out[k] > EFFECT_MAX ? EFFECT_MAX : out[k];
+  // A takeover at its maximum may go past what anything else can.
+  const least = top ? 0.42 : EFFECT_MIN, most = top ? 1.75 : EFFECT_MAX;
+  for (const k of EFFECT_KEYS) out[k] = out[k] < least ? least : out[k] > most ? most : out[k];
   return out;
 }

@@ -1,0 +1,156 @@
+# Zuno: how we build it
+
+Zuno is a browser game console (React, TypeScript, Vite, three.js, Jolt physics). The largest game is **Gridiron GM** in
+`src/games/gridiron`. These are the rules the owner has set, collected from pull requests 73 to 77, and how things are built today.
+When a rule here and an old document disagree, this file wins. When the owner says something new, that wins, and this file is updated.
+
+## 1. Working rules
+
+- **Do not use subagents** unless the owner asks for one.
+- **Finish the implementation first, test last, and let CI do the testing.** Locally: `npx tsc --noEmit`, and at most the few tests that
+  cover what changed. The full suite, the build and five browser runs are CI's job (`.github/workflows/test.yml`).
+- **Never merge without the owner's OK.** Pull requests start as drafts. "Merge once CI is green" is an OK for that pull request only.
+  After a merge, watch "Deploy to GitHub Pages" on `main` and check the live site.
+- **Never weaken, skip or delete a test to get green.** If a request changes a rule on purpose, state the new rule in the test and say so.
+- A failure in CI is real until it is explained. "Flaky" and "slow machine" are not explanations.
+- **Say what was not tested.** No made-up claims in release notes, pull requests or chat. Frame rate on a real graphics card, sound by ear
+  and how something looks cannot be judged from a test.
+- Every change that a player can notice gets a line in `docs/release-notes/`.
+- Keep answers short and plain: no fluff, no hype.
+- The owner's name, email and other private details never go into the repository or to an outside service.
+
+## 2. Rules for everything we build
+
+- **Old saves keep working.** New fields are optional and get a default. Nothing a player earned is lost.
+- **The same seed gives the same play.** Simulation code (`sim/`) never uses `Math.random`, `Date`, `Math.sin/cos/atan2/hypot/exp/pow` or
+  anything a browser may round its own way. Use `sim/math.ts` and seeded random numbers. A test enforces it.
+- **What is on screen is what the simulation says.** Never invent a number, and never give away a snap that is still in the air: read
+  from what has been *seen*, not from the finished play.
+- **One picture for everybody.** There is no "Detail" setting for the player. A governor (`Pace` and `STEPS` in `field3d/stage.ts`) steps
+  down by itself, and very slow devices drop straight to the lightest step.
+- **Better graphics must not cost frame rate.** Draw things in instanced or merged batches, create nothing per frame, skip what is out of
+  view, use simpler bodies for what is tiny on screen, and put heavy effects behind `quality`. Compare before and after. Never lower
+  the resolution or remove something to win speed.
+- **Everything new is animated**, in and out, on hover and on press. Only position, size, turn and opacity move, never a CSS `filter` on
+  something that moves. A press always works during an animation.
+- **Nothing flickers.** No `steps(1)` or `steps(2)` blinking, no loop that restarts while it is still visible, no stack of full-screen
+  scaled layers. Something lit swells and dims (`ease-in-out ... infinite alternate`). Never more than three flashes a second.
+- **Parts of the app that load later go through `again()`** (`src/lib/again.ts`): one failed download must never leave somebody stuck.
+- **Reduced motion, a controller, a keyboard, a phone and all six Zuno themes** work in every new screen.
+- Text in the interface is plain and short: no em dashes, no hype.
+- **Sound and music are real recordings** with an open license, listed with their source. No generated music, no real network themes, no
+  copies of real people's voices.
+- NFL mode may use the club logos, uniforms and the NFL shield. The generic 3D package is called **"3D"**. No EA or Madden logos.
+- Improve and add. Do not throw away old models, animations or plays to make room for new ones.
+
+## 3. Broadcast packages
+
+There are 21: ten of our own (`NetworkId` in `broadcast/networks/networks.ts`: zuno, prime, classic, one, vision, press, arcade, chalk,
+varsity, gala), nine stations for NFL games and two for the way up (`Station` in `broadcast/networks/stations.ts`: d3, cbs, fox, nbc, tnf, espn,
+nfln, netflix, yt, and hs, college).
+
+### The one rule
+
+**Every package is unique in every part.** A new package is one idea, carried through every page: its own shape, type, material, way of
+moving and sound. Recoloring another package is not a package. If you cover the logo, somebody must still know which one it is.
+
+- **One signature element each** that no other package has (Vision is only lamps, Chalk is drawn by hand, Press is a newspaper, Arcade is a
+  two-player game, ESPN is slices at one angle).
+- **Movement follows the shape.** A slanted plate slides along its slant, pennants drop one after another, a solid plate moves in one piece.
+- **A real station is matched 1:1 to its source pictures**, not to a memory of it. What belongs to one package stays there: nothing made for
+  "3D" leaks into others. Prefix CSS classes per package (`xtf-`, `xvs-`) so that styles cannot leak.
+- **Same facts everywhere.** Packages change how a fact looks, never what it says.
+
+### What a package must have, and where it lives
+
+Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the compiler ask for most of these.
+
+| Part | What is expected | Where |
+|---|---|---|
+| Identity | Name, one-line description, colors, type, how many pixels the scorebug covers | `broadcast/networks/networks.ts` or `stations.ts`, `broadcast/themes.ts` |
+| Scorebug | Every state: down and distance, clock, play clock, timeouts, flag, red zone, try, final. Never covers the ball or the players' feet | `networks/NetworkBug.tsx`, `Fresh.tsx`, `Real.tsx` and the package's CSS |
+| Opening | One bar that says its own name, over exactly on the beat | `broadcast/hook/Openings.tsx`, `openings.css` |
+| Show before the game | Stakes, player stories, coin toss, starters in its own 3D studio with its own way of revealing them | `broadcast/hook/sets.ts`, `room.ts`, `films.ts`, `Hook.tsx` |
+| Touchdown | A full-screen scene of its own, with the scorer's face, name and the drive | `networks/TdShow.tsx`, `tdShow.css` |
+| Replay | Its own way into and out of a replay. The film cuts while the picture is covered; out is in, backwards | `segments/Gates.tsx`, `gates.css` |
+| Tracking numbers | Its own name for them and its own way of showing them | `segments/Gen.tsx`, `gen.css` |
+| Other games (ticker) | Its own measurements in `TICKERS`, see below | `broadcast/tickers.ts`, `segments/Around.tsx`, `around.css` |
+| Boards and cards | Halftime, quarter, two-minute, lineups, drive, injury, flag, review, turnover, sponsor, final | `segments/`, `networks/boards.css`, `tvboards.css`, `school.css` |
+| Celebrations and covers | Turnover, sack, big play bursts and transitions | `broadcast/fx/` |
+| Seasons | Halloween, Thanksgiving, Christmas, St. Patrick's Day, 4th of July and every playoff round, **in the package's own material** | `networks/Season.tsx`, `season.css`, `fx/seasons.ts` |
+| Sound | Its own hits for tiles, boards and replays, and its music | `gmShowSfx.ts`, `broadcast/hook/plan.ts` (`SCORE`) |
+
+### How it has to behave
+
+- **Tickers.** Each package has its own card width, gap, count, timing, slant and settling in `TICKERS`; how many fit is worked out from the
+  real width. There is **no wipe**: the line that is up slides down and away, and only then the next comes down from above. No other
+  games: statistics only. A few games: a page of statistics between the scores. A full Sunday: scores, with one page of statistics per
+  round. Only a score that really changed lights up.
+- **Around the league** is a presentation piece: about three seconds per game, the last one as long as the first, then all of them at once.
+  Its clock starts when the map is there, and game speed does not shorten it.
+- **Time to read.** `readMs` decides how long a board stays. Full may add at most twelve minutes to a game, Short five (tested). Cards and
+  replays share `AIR_MS`.
+- Never two cards in a row about the same thing, and never one over a live play.
+- Long names fit. Every number is checked against the game.
+
+### Adding one
+
+1. Write the idea in one sentence, and its signature element.
+2. Add the id and follow the compiler through every `Record<Package, ...>`.
+3. Fill every row of the table above. An empty row is an unfinished package.
+4. Dress it for every season and playoff round.
+5. Look at it on the dev page: `src/games/gridiron/broadcast/dev/index.html?nfl&home=0&away=31&show=touchdown&tv=<station>` (or `&net=<network>`,
+   `&ticker=3`).
+6. Step through its animations and make sure nothing goes out and comes back.
+7. `tests/gridiron-networks.test.tsx` and `tests/gridiron-nfl.test.tsx` hold it to readable colors, equal facts and a look of its own.
+
+## 4. How the football engine is put together
+
+| Part | What it does | Where |
+|---|---|---|
+| Physics and play | Jolt bodies, blocking, running, passing | `sim/physics`, `sim/play` |
+| AI | Reads, zones, trades in coverage, learns your habits | `sim/brain` |
+| Referees | A foul needs an official who saw it. **No flag, sound or indicator for a foul the league's settings let go** (`letGo`) | `sim/rules` |
+| Quick games | Games nobody watches, held to the same averages | `gmEngine.ts`, `sim/fast` |
+| **PLAYS** | What every play means. See below | `gmPlays.ts` |
+| Pulse | One moment, felt by stands, benches, camera and grass at once | `field3d/pulse.ts` |
+| Drawing | Stadium, turf, players, weather | `field3d/` |
+| Personalities | DNA, mindset, morale | `gmPersona.ts` |
+| Abilities | Traits, abilities, takeovers | `sim/abilities` |
+
+### PLAYS
+
+PLAYS is an official part of the engine and the owner's name for it. Every snap is judged once, by `playDone`, and everything else asks it.
+
+- **A mark**: what the play is called, how big (four tiers), whose it was. Big hits are part of PLAYS, not a system beside it.
+- **Composure**, 0 to 100, for every player: up with big plays, down with mistakes and with the clock in a close game. Personality decides
+  how much of that a man feels. A timeout before a kick ices the kicker.
+- **Form** is carried from week to week. It moves price, play and mood. Losing eats a team up faster every week; one win gives a lot back.
+- **Abilities** fit a player's ratings and go bronze, silver, gold, platinum through what he does in games. **Never on the Road to Glory**
+  (`career.road`).
+- **Takeovers**: one for each style of a position, picked from ratings (`STYLES` in `sim/abilities/tiers.ts`). Two levels: standard, and
+  maximum, which does 100% more.
+- A new feature that makes a moment (a move, a call, a scene) belongs in PLAYS: give it a word and a worth in `NERVY` or `judge`, a line
+  in `pulse.ts`, and let the rest follow. It has to be **seen, heard, and felt in the game**.
+- It is a real factor and never decides a game alone: a side gains or loses at most about five in a hundred.
+
+### On the field
+
+- The ball goes in the arm by the nearer sideline and the free hand holds people off. In the middle it stays where it is. Whoever may still
+  throw keeps it in his throwing hand. Changes are written to the play log (`hand`), so old films stay as they were.
+- Holding Square (X) or Triangle (Y) makes a dive or a hurdle bigger; a tap is the normal one.
+- Dives leave the ground and hurdles go over people. Nobody flops, nobody slides on planted feet.
+- No random flag before the snap in games played by hand.
+- Kick blocks are rare and come from the edge.
+- Every club has a different, long playbook. New plays are tested so that the back gets the ball in stride.
+- Weather is common enough to be seen: well over half of the games outdoors have some, by city and time of year (`pickWeather`).
+- Every franchise can pick its uniform before a game, or leave it to the club.
+- Color on the turf may vary, brightness may not: patches of light and dark look like the shadow of something.
+
+## 5. Branches, commits, CI
+
+- Work on the branch you were given, one pull request at a time. No force-push over somebody else's work and no empty commits.
+- Commit titles say what a player gets: `Gridiron GM: ...`.
+- CI: `test (1..6)`, `build`, and browsers on chromium, firefox, webkit, Pixel 7 and iPhone 13. WebKit has no graphics card there and does not
+  say so: anything 3D outside a game measures the device first (`shell/stillness.ts`) and gives way to a drawing.
+- Deploying the site does not publish `database.rules.json`: that is done in the Firebase console.

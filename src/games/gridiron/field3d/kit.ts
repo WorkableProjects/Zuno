@@ -2,14 +2,14 @@
 import type { StadiumTeam } from "./look";
 import type { TeamLook } from "./playerView";
 import { setsOf } from "../nfl/uniforms";
-import { inkHex, uniformOf } from "./uniforms";
+import { inkHex, closetOf, uniformOf } from "./uniforms";
 
 export { readable } from "./look";
 
 export function kitOf(team: Pick<StadiumTeam, "abbr" | "name" | "colors" | "uniform" | "nfl" | "wear">, away: boolean): TeamLook {
   // A real club puts on a whole set, helmet and all: the one laid out for today, or home and road.
   const sets = team.nfl && !team.uniform ? setsOf(team.abbr) : null;
-  const own = sets ? sets[team.wear ?? (away ? 1 : 0)] ?? sets[0] : uniformOf(team), alt = sets ? undefined : own.alts?.[(team.wear ?? 0) - 2];
+  const own = sets ? sets[team.wear ?? (away ? 1 : 0)] ?? sets[0] : uniformOf(team), alt = sets ? undefined : ((team.wear ?? 0) >= 2 ? closetOf(team)[team.wear! - 2] : undefined);
   const uni = alt ? { ...own, shell: alt.shell, paint: alt.paint } : own;
   const kit = alt ? alt.kit : away ? uni.away : uni.home;
   const { colors } = team;

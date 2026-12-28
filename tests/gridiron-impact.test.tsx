@@ -56,7 +56,7 @@ describe("moments", () => {
 
 describe("on the field", () => {
   let logs: PlayLog[] = [];
-  beforeAll(async () => { const J = await jolt(); logs = Array.from({ length: 14 }, (_, n) => runPlay(J, snap(planOf(OFF_CATALOG[(n * 13 + 3) % 40]), DEF_CATALOG[(n * 7) % 30].call, 9100 + n), 0).log); }, 90_000);
+  beforeAll(async () => { const J = await jolt(); logs = Array.from({ length: 24 }, (_, n) => runPlay(J, snap(planOf(OFF_CATALOG[(n * 13 + 3) % 40]), DEF_CATALOG[(n * 7) % 30].call, 9100 + n), 0).log); }, 90_000);
   it("happen on ordinary plays, the same way every time", () => {
     expect(logs.filter((l) => impactsOf(l).length > 0).length).toBeGreaterThan(8);
     expect(logs.some((l) => felt(impactsOf(l)).length > 0)).toBe(true);
@@ -102,7 +102,9 @@ describe("what it does to the game", () => {
     expect(carried(100, 1)).toBeCloseTo(0.98);
     expect([holdsIt(10), holdsIt(-50)?.side]).toEqual([null, 1]);
     const g = game();
-    for (let i = 0; i < 400 && g.phase !== "final"; i++) { step(g); expect(Math.abs(g.momentum ?? 0)).toBeLessThanOrEqual(100); expect(Math.abs(tilt(g, 0) - 1)).toBeLessThanOrEqual(0.0201); }
+    for (let i = 0; i < 400 && g.phase !== "final"; i++) { step(g); expect(Math.abs(g.momentum ?? 0)).toBeLessThanOrEqual(100); 
+      // Momentum alone is still worth at most two in a hundred. With how the sideline feels on top (PLAYS) it is a real factor, and still no more than about five.
+      expect(Math.abs(carried(g.momentum, 0) - 1)).toBeLessThanOrEqual(0.0201); expect(Math.abs(tilt(g, 0) - 1)).toBeLessThanOrEqual(0.055); }
   });
 });
 

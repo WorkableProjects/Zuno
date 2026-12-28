@@ -1,4 +1,5 @@
 /** Road to Glory, from the first locker to the last. One save, one man; nothing in here opens or changes a franchise. */
+import { again } from "../../../../lib/again";
 import { useMenuMusic } from "../../gmMenuMusic";
 import { MenuSong } from "../../shell/MenuSong";
 import { arrivalFilm, gameBallFilm } from "../../gmFilms";
@@ -41,7 +42,7 @@ import { AheadPage, MoneyPage, PeoplePage, PhonePage, SeasonPage, StockPage, Wee
 import { After, Drafted, Finish, Signing, Stops, Summer, Transfer, YearEnd } from "./Steps";
 import "./road.css";
 
-const GameDay = lazy(() => import("../../screens/GameDay").then((m) => ({ default: m.GameDay })));
+const GameDay = lazy(() => again(() => import("../../screens/GameDay")).then((m) => ({ default: m.GameDay })));
 const GodPage = lazy(() => import("./God").then((m) => ({ default: m.GodPage }))), GodAsk = lazy(() => import("./God").then((m) => ({ default: m.GodAsk })));
 const nflLeague = async (seed: number) => { const m = await import("../../nfl/league"); return m.nflLeague(await m.loadNfl(), seed); };
 const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage />, ahead: () => <AheadPage />, look: () => <LookPage />, coach: () => <CoachPage />, out: () => <OutPage />, god: () => <Suspense fallback={null}><GodPage /></Suspense> };

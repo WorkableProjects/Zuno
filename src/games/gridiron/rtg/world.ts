@@ -46,7 +46,7 @@ export function makeWorld(o: { seed: number; year: number; coach: string; places
     autoDepth(t, players);
   });
   const c: Career = {
-    version: 1, seed: o.seed, slot: 0, coachName: o.coach, userTeam: 0, year: o.year, phase: "regular", week: 1, cap: 999, teams: L.teams, players, nextId, schedule: o.schedule, seasonStats: {}, picks: [], prospects: [], scoutPoints: 0,
+    road: true, version: 1, seed: o.seed, slot: 0, coachName: o.coach, userTeam: 0, year: o.year, phase: "regular", week: 1, cap: 999, teams: L.teams, players, nextId, schedule: o.schedule, seasonStats: {}, picks: [], prospects: [], scoutPoints: 0,
     inbox: [], offers: [], coachPool: [], history: [], hallOfFame: [], records: {}, trophies: [], jobSecurity: 100, goal: "", training: { focus: "Balanced", intensity: "Normal" }, deadCap: {}, pressPending: false, log: [], updatedAt: 0,
     rules: validateRules({ ...DEFAULT_RULES, ...o.rules }),
   };

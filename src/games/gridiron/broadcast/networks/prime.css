@@ -21,7 +21,7 @@
 .pr-beam { position: absolute; z-index: -1; top: 0; bottom: 0; right: 0; width: 60%; background: radial-gradient(60% 120% at 62% 100%, color-mix(in srgb, var(--trim) 62%, transparent), transparent 72%); opacity: 0; transform: scaleY(0); transform-origin: bottom; } .is-home .pr-beam { right: auto; left: 0; transform: scale(-1, 0); }
 .pr-team.has-ball .pr-beam { opacity: 1; transform: none; animation: pr-beam 900ms var(--out); } .pr-team.is-home.has-ball .pr-beam { transform: scaleX(-1); animation-name: pr-beam-r; }
 @keyframes pr-beam { from { transform: scaleY(0); opacity: 0; } } @keyframes pr-beam-r { from { transform: scale(-1, 0); opacity: 0; } }
-.pr-team.is-beaten { opacity: 0.5; } .pr-team.is-lit .pr-id { animation: pr-lit 700ms linear 3; } @keyframes pr-lit { 50% { opacity: 0.3; } }
+.pr-team.is-beaten { opacity: 0.5; } .pr-team.is-lit .pr-id { animation: pr-lit 700ms linear 3; } @keyframes pr-lit { 50% { opacity: 0.65; } }
 .pr-team.is-scored .pr-score { animation: pr-score 1400ms var(--out); } @keyframes pr-score { from { transform: translateY(-46px); opacity: 0; } }
 .nb-prime .nb-plus { position: absolute; right: 90px; top: 0; font-size: 26px; font-weight: 700; color: var(--trim); animation: pr-plus 2600ms var(--out) both; } .is-home .nb-plus { right: auto; } .nb-prime .is-home .nb-plus { left: 90px; }
 @keyframes pr-plus { from { transform: translateY(60px); opacity: 0; } 18%, 74% { transform: translateY(14px); opacity: 1; } to { transform: translateY(-30px); opacity: 0; } }
@@ -39,7 +39,7 @@
 .pr-net { font-weight: 600; color: var(--trim); } .pr-spot { grid-column: 3; justify-self: end; font-weight: 500; color: var(--ink-text); } .pr-fact { grid-column: 2; white-space: nowrap; animation: pr-word 600ms var(--out); } .pr-fact b { margin-right: 10px; font-weight: 600; color: var(--ink-text); } .pr-foot:not([data-open]) .pr-fact { opacity: 0; transition: opacity 300ms; }
 /* The day, in neon tubes along the rim. */
 .pr-neon { position: absolute; left: 0; right: 0; bottom: 100%; display: flex; justify-content: space-between; padding: 0 9% 4px; } .pr-neon svg { fill: none; stroke: var(--trim); stroke-width: 2.6; animation: pr-neon 5.200s linear infinite; } .pr-neon svg:nth-child(even) { stroke: var(--trim-2); animation-delay: -2.100s; } .pr-neon svg:nth-child(3n) { animation-delay: -3.700s; }
-@keyframes pr-neon { 0%, 6%, 9%, 61%, 64%, 100% { opacity: 1; } 7.500%, 62.500% { opacity: 0.22; } }
+@keyframes pr-neon { 0%, 6%, 9%, 61%, 64%, 100% { opacity: 1; } 7.500%, 62.500% { opacity: 0.65; } }
 /* The ribbon takes the hit as a wave of light leaving the ball. */
 .nb-prime[data-hit] .pr-bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--trim) 85%, white), transparent); opacity: 0; animation: pr-wave 900ms var(--out); } .nb-prime[data-hit="hard"] .pr-bar { animation: pr-dip 520ms linear; }
 @keyframes pr-wave { 0% { transform: scaleX(0); opacity: 1; } 100% { transform: scaleX(1.6); opacity: 0; } } @keyframes pr-dip { 0%, 100% { transform: none; } 18% { transform: translateY(9px); } 45% { transform: translateY(-5px); } 70% { transform: translateY(2px); } }

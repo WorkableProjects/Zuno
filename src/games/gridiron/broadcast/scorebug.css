@@ -151,9 +151,9 @@
 /* ---------------------------------------------------------------- packages */
 .bug-lights { position: absolute; left: 0; right: 0; top: -2px; display: flex; justify-content: space-between; pointer-events: none; }
 .bug-lights::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: #071c14; }
-.bug-lights i { position: relative; width: 5px; height: 8px; border-radius: 40% 40% 50% 50%; background: #E9D9A6; animation: bug-twinkle 2.4s steps(1) infinite; animation-delay: calc(var(--i) * -0.6s); }
+.bug-lights i { position: relative; width: 5px; height: 8px; border-radius: 40% 40% 50% 50%; background: #E9D9A6; animation: bug-twinkle 5.760s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.6s); }
 .bug-lights i:nth-child(3n) { background: #D8333F; } .bug-lights i:nth-child(3n + 1) { background: #4FA873; }
-@keyframes bug-twinkle { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.4; } }
+@keyframes bug-twinkle { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.55; } }
 .bug[data-theme="halloween"] .bug-body { --rim: var(--trim); }
 .bug[data-theme="thanksgiving"] .bug-body { --rim: var(--trim); }
 .bug[data-theme="stpatricks"] .bug-body { --rim: var(--trim-2); }
@@ -227,7 +227,7 @@
 .bug[data-hurry] .bug-time { color: #FF8088; } .bug[data-hurry] .bug-clock { box-shadow: inset 0 -3px 0 #D6303F; }
 .bug[data-fourth] .bug-down:not([data-tone])::before { background: #E2403F; }
 .bug-down[data-tone="flag"] { background: #F6D02F; color: #17150A; } .bug-down[data-tone="flag"] .bug-dd strong { font-size: 21px; letter-spacing: 0.04em; animation: bug-blink 690ms steps(2) 4; }
-.bug-pc.is-low { animation: bug-pulse 1s steps(2) infinite; } @keyframes bug-pulse { 50% { background: #8E1722; } }
+.bug-pc.is-low { animation: bug-pulse 2.400s ease-in-out infinite alternate; } @keyframes bug-pulse { 50% { background: #8E1722; } }
 
 /* ---------------------------------------------------------------- holidays: each one its own build */
 .day { position: absolute; inset: 0; z-index: 4; pointer-events: none; } .day i, .day svg { position: absolute; display: block; }
@@ -251,7 +251,7 @@
 .is-halloween .day-top { display: none; } .is-halloween .day-under { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='15' viewBox='0 0 120 15'%3E%3Cpath d='M0 0h120v3c-4 0-5 8-8 8s-3-6-8-6-5 3-9 3-4 7-7 7-3-9-9-9-7 4-11 4-5-4-10-4-4 8-8 8-4-7-9-7-6 3-10 3-5-4-9-4-5 7-8 7-3-6-7-6S4 4 0 4z' fill='%23E2600F'/%3E%3C/svg%3E"); }
 .bug[data-theme="halloween"] .bug-deck { box-shadow: inset 0 0 0 1px #E2600F, 0 0 22px 2px rgb(226 96 15 / 0.35); }
 .bug[data-theme="halloween"] .bug-time { color: #FF9F4D; }
-.is-halloween .day-glow { animation: day-flicker 3.4s steps(1) infinite; } @keyframes day-flicker { 0%, 61%, 66%, 100% { opacity: 1; } 58%, 64% { opacity: 0.35; } }
+.is-halloween .day-glow { animation: day-flicker 8.160s ease-in-out infinite alternate; } @keyframes day-flicker { 0%, 61%, 66%, 100% { opacity: 1; } 58%, 64% { opacity: 0.55; } }
 .day-bat { left: 0; top: -26px; width: 30px; height: 15px; color: #17100C; animation: day-bat 11s linear infinite; animation-delay: calc(var(--i) * 0.5s + 1.5s); opacity: 0; filter: drop-shadow(0 0 1px #E2600F); }
 @keyframes day-bat { 0% { left: -6%; top: -10px; opacity: 1; transform: scaleY(1); } 5% { transform: scaleY(0.45); } 10% { top: -34px; transform: scaleY(1); } 15% { transform: scaleY(0.45); } 20% { top: -14px; transform: scaleY(1); } 25% { transform: scaleY(0.45); } 32% { left: 103%; top: -38px; opacity: 1; } 33%, 100% { left: 103%; opacity: 0; } }
 

@@ -10,8 +10,8 @@ const n = (note: Row["note"], text: string, ...keys: Key[]): Row => ({ keys, tex
 
 export const SHEETS: Sheet[] = [
   { id: "ballcarrier", name: "Ballcarrier", rows: [
-    r("Celebration", "cross", "r2", "l2"), r("Effort reach", "l2", "rs-up"), r("Pitch", "l1"), r("Sprint", "r2"), r("Protect ball", "r1"), r("Hurdle", "triangle"),
-    { keys: ["square"], text: "Slide (QB), tap", more: ["Give up (others), tap twice", "Dive, hold"] }, r("Spin", "circle"), r("Stiff arm", "cross"), r("Truck", "rs-up"), r("Dead leg", "rs-down"), r("Juke", "rs-lr"), r("Spin", "rs-roll"),
+    r("Celebration", "cross", "r2", "l2"), r("Effort reach", "l2", "rs-up"), r("Pitch", "l1"), r("Sprint", "r2"), r("Protect ball", "r1"), { keys: ["triangle"], text: "Hurdle", more: ["Higher and harder, hold"] },
+    { keys: ["square"], text: "Slide (QB), tap", more: ["Give up (others), tap twice", "Dive, hold", "Longer and harder, hold longer"] }, r("Spin", "circle"), r("Stiff arm", "cross"), r("Truck", "rs-up"), r("Dead leg", "rs-down"), r("Juke", "rs-lr"), r("Spin", "rs-roll"),
   ] },
   { id: "passing", name: "Passing", rows: [
     r("Free form (placement)", "l2"), { keys: ["l1"], text: "Tight end, tap", more: ["High pass, hold and press another receiver"] }, { keys: ["cross"], text: "Any receiver: let go in the gold", more: ["First gold: lob", "Second: touch pass", "Third: bullet"] }, n("double", "Pump fake", "square", "triangle", "cross", "circle", "r1"), r("Scramble", "ls", "r2"),
