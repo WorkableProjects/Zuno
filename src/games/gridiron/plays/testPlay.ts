@@ -9,7 +9,7 @@ import { buildDefense, readOptions } from "../sim/plan/build";
 import type { PlayFacts, PlayInput, SimPlayer } from "../sim/play/football";
 import type { PlayOutcome } from "../gmTypes";
 import type { PlayReply, PlayRequest, SimFailure } from "../sim/worker";
-import { judgeSpecial, specialInput, type SpecialSetup } from "./specialTest";
+import { judgeSpecial, specialInput, type SpecialSetup } from "./judgeSpecial";
 import type { Played } from "../sim/play/run";
 
 export const MAX_RUNS = 50;

@@ -248,7 +248,7 @@ const engines: GameEngine[] = [
   {
     gameType: GRIDIRON_TYPE,
     title: "Gridiron GM",
-    description: "Run a pro football franchise as GM and head coach. Draft, sign and trade, set the depth chart, then call plays as every snap plays out live on the field.",
+    description: "Run a pro football franchise as GM and head coach. Draft, sign and trade, set the depth chart, then call plays as every snap plays out live on the field. Or live one quarterback's life on the Road to Glory.",
     schemaVersions: [1],
     hasBuilder: false,
     appearance: { accentColor: "#22C55E", backgroundPreset: "tide" },

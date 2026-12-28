@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { getEngine, listEngines } from "../../games/registry";
-import { ACHIEVEMENTS } from "../../lib/achievements";
+import { ACHIEVEMENTS, type AchievementDef } from "../../lib/achievements";
 import { findCosmetic } from "../../lib/cosmetics";
 import { playedAgo, playedFor, usePlayStats } from "../../lib/playStats";
 import { useProfile } from "../../lib/profile";
@@ -14,6 +14,10 @@ import { Meter, TrophyCounts, useProgress } from "./HomeScreen";
 import { guestAvatar, localName } from "./people";
 import { TrophyIcon } from "./TrophyIcon";
 import { AdminTrophies, TrophyList } from "./TrophyList";
+import { LevelBadge } from "./LevelBadge";
+import { TrophyArt } from "./TrophyArt";
+import { TrophyView } from "./TrophyView";
+import { defsOf, useMarked } from "../../lib/following";
 
 /** You in numbers: level, trophies, time in each game, and what is within reach. */
 export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; onProfile: () => void; /** Opens a game on the home screen. */ onGame: (gameType: string) => void }) {
@@ -26,6 +30,7 @@ export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; o
   const most = games[0]?.[1].secs || 1;
   const name = profile?.username || localName() || "Guest";
   const deco = profile && findCosmetic("decoration", profile.decoration), style = profile && findCosmetic("nameStyle", profile.nameStyle);
+  const favorites = defsOf(useMarked("favorite")), [held, setHeld] = useState<AchievementDef | null>(null);
   useEscape(onBack);
   return (
     <main className="lx-page sp">
@@ -38,7 +43,7 @@ export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; o
           <button type="button" className="hub-btn" onClick={onProfile}>{profile ? "Edit profile" : "Log in or make a profile"}</button>
         </div>
         <div className="sp-level">
-          <p><strong>Level {all.level}</strong><span>{Math.round(all.toNext * 100)}% to {all.level + 1}</span></p>
+          <p><LevelBadge level={all.level} size={64} /><strong>Level {all.level}</strong><span>{Math.round(all.toNext * 100)}% to {all.level + 1}</span></p>
           <Meter value={all.toNext} label="Progress to the next level" />
           <TrophyCounts own={all} size={52} />
         </div>
@@ -64,21 +69,24 @@ export function StatsPage({ onBack, onProfile, onGame }: { onBack: () => void; o
         <TrophyList defs={next.map((x) => x.def)} progress={progress} />
       </section>
       <section aria-labelledby="sp-games">
-        <h2 id="sp-games">Trophies by game</h2>
-        <ul className="sp-by">
+        <h2 id="sp-games">The cabinet</h2>
+        {favorites.length > 0 && <ul className="cab-fav" aria-label="Your favorites">{favorites.map((d) => <li key={d.id}><button type="button" data-sfx="open" onClick={() => setHeld(d)}><TrophyArt def={d} />{d.label}</button></li>)}</ul>}
+        <ul className="cab">
           {listEngines().map((e) => {
-            const own = trophyCase(progress, e.gameType), top = trophyList(e.gameType)[0];
+            const own = trophyCase(progress, e.gameType), list = trophyList(e.gameType);
             return (
-              <li key={e.gameType} data-locked={progress[top?.id]?.at ? undefined : ""}>
-                <button type="button" onClick={() => onGame(e.gameType)} aria-label={`${e.title}, ${own.earned.length} of ${own.total} trophies${progress[top?.id]?.at ? ", platinum" : ""}`}>
+              <li key={e.gameType}>
+                <button type="button" onClick={() => onGame(e.gameType)} aria-label={`${e.title}, ${own.earned.length} of ${own.total} trophies${progress[list[0]?.id]?.at ? ", platinum" : ""}`}>
                   <TileCover gameType={e.gameType} />
-                  <span><strong>{e.title}</strong><Meter value={own.earned.length / Math.max(1, own.total)} label={`${e.title} trophies`} /><small>{own.earned.length} of {own.total}</small></span>
-                  <TrophyIcon tier="platinum" size={36} />
+                  <strong>{e.title}</strong>
+                  <span className="cab-row" aria-hidden="true">{list.map((a) => <span key={a.id} data-off={progress[a.id]?.at ? undefined : ""}><TrophyIcon tier={a.tier} size={22} /></span>)}</span>
+                  <small>{Math.round((list.filter((a) => progress[a.id]?.at).length / Math.max(1, list.length)) * 100)}%</small>
                 </button>
               </li>
             );
           })}
         </ul>
+        {held && <TrophyView def={held} onClose={() => setHeld(null)} />}
       </section>
       <section aria-labelledby="sp-zuno">
         <h2 id="sp-zuno">Zuno trophies</h2>

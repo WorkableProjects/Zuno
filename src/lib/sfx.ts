@@ -37,6 +37,8 @@ export type Sfx =
   | "rest"
   | "arrive"
   | "boot"
+  | "tag"
+  | "needle"
   | "airhorn"
   | "drumroll"
   | "sadTrombone"
@@ -54,6 +56,7 @@ export type Sfx =
   | "launchGridiron"
   | "launchTidewater"
   | "launchKithward"
+  | "launchUpcycle"
   | "themeDark"
   | "themeLight"
   | "themeVice"
@@ -61,6 +64,12 @@ export type Sfx =
   | "themeZunoSpecial"
   | "themeAnthropical"
   | "trophy"
+  | "trophySilver"
+  | "trophyGold"
+  | "trophyEcho"
+  | "trophyTick"
+  | "trophyHalf"
+  | "levelUp"
   | "platinum"
   | "secret"
   | "god"
@@ -347,6 +356,21 @@ const N = (semis: number) => 440 * Math.pow(2, semis / 12);
 const D3 = N(-19), A3 = N(-12), D4 = N(-7), Fs4 = N(-3), A4 = N(0);
 const D5 = N(5), E5 = N(7), Fs5 = N(9), A5 = N(12), B5 = N(14), D6 = N(17), Fs6 = N(21), A6 = N(24);
 
+/**
+ * The family of the trophies: the same phrase, and more of it the rarer the metal. Bronze is its first two notes and a tap of metal,
+ * silver three with a ring to it, gold all of it with a shimmer and a low note under.
+ */
+function trophyPhrase(c: Ctx, metal: "bronze" | "silver" | "gold") {
+  const n = metal === "bronze" ? 2 : metal === "silver" ? 3 : 4, at = 0.1;
+  nz(c, 0, 0.1, 900, 4200, 0.05, 0.7, "bandpass", 0.08);
+  felt(c, at, 0.3, metal === "gold" ? 120 : 160);
+  // The metal itself, struck softly.
+  ([[1187, 0.05], [1973, 0.03], [2741, 0.018]] as const).slice(0, n - 1).forEach(([f, p], i) => fm(c, f, at, 0.35 + n * 0.16 - i * 0.08, { ratio: 1.41, index: 1.2, peak: p, idx: 0.6 }));
+  [A5, D6, Fs6, A6].slice(0, n).forEach((f, i) => { const last = i === n - 1; touch(c, f, at + i * 0.1, last ? 0.6 + n * 0.22 : 0.5, 0.24 - i * 0.02, 0.2); });
+  if (metal !== "bronze") { glass(c, A6, at + (n - 1) * 0.1 + 0.02, 0.9, 0.05, 1.6); [D4, A4].forEach((f) => pad(c, f, at, 1 + n * 0.12, 0.05, 0.06)); }
+  if (metal === "gold") { sub(c, 110, 55, at + 0.3, 0.7, 0.36); pad(c, D3, at + 0.28, 1.5, 0.07, 0.08); nz(c, at + 0.3, 1.1, 7000, 10500, 0.03, 0.6, "bandpass", 0.05); }
+}
+
 const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
   // The home palette. One voice (touch) in D major pentatonic, so any two in a row agree. Moving is quiet and high, deciding is
   // lower and has weight, going back falls. Up means in or on, down means out or off.
@@ -417,6 +441,12 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     touch(c, A5, 0, 0.06, 0.2);
     touch(c, E5, 0.045, 0.14, 0.22);
   },
+  /** A needle finds its groove: a soft tick, then a little dust. */
+  needle: (c) => {
+    wood(c, 420, 0, 0.04, 0.16);
+    [0.05, 0.09, 0.16, 0.21, 0.31, 0.42].forEach((at, i) => nz(c, at, 0.006, 5200 - i * 300, 3000, 0.05 - i * 0.005, 1.4, "bandpass", 0.001));
+    nz(c, 0.02, 0.4, 2600, 1800, 0.012, 0.5, "bandpass", 0.05);
+  },
   /** The control center rises over whatever is running: a low swell and an open chord, far away. */
   wake: (c) => {
     nz(c, 0, 0.3, 200, 1500, 0.09, 0.7, "bandpass", 0.18);
@@ -426,18 +456,9 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     touch(c, A5, 0.16, 0.42, 0.16);
   },
   /** The opening. Two breaths come in from both sides, the halves lock at 0.9 s (LOCK_S in ZunoField), and the light rings out. */
-  boot: (c) => {
-    nz(c, 0, 0.88, 160, 3200, 0.13, 0.7, "bandpass", 0.8);
-    fm(c, D3 / 2, 0, 0.9, { ratio: 2, index: 0.4, peak: 0.12, glide: 2, attack: 0.8, idx: 1 });
-    const lock = 0.9;
-    wood(c, 420, lock, 0.09, 0.4);
-    sub(c, 130, 36.7, lock, 1.4, 0.6);
-    [D3 / 2, D3, A3, D4, E5 / 2, Fs4].forEach((f, i) => pad(c, f, lock - 0.03 + i * 0.012, 3.2, 0.09, 0.05));
-    [D6, A5, Fs6].forEach((f, i) => touch(c, f, lock + 0.03 + i * 0.07, 1.5, 0.13 - i * 0.02, 0.2));
-    // The name slides out.
-    [D5, Fs5, A5].forEach((f, i) => touch(c, f, lock + 0.42 + i * 0.09, 0.9, 0.15, 0));
-    nz(c, lock, 1.5, 6500, 9500, 0.03, 0.6, "bandpass", 0.04);
-  },
+  boot: (c) => bootSound(c, 2.62, 0),
+  /** The Zuno tag: the last two seconds of the startup. A platinum ends with it, and a room that is full. */
+  tag: (c) => bootSound(c, 2.9, 0),
   /** Home again: a breath, and the row of tiles dealt out as a quick run up the scale. */
   arrive: (c) => {
     nz(c, 0, 0.42, 260, 2600, 0.07, 0.7, "bandpass", 0.3);
@@ -669,6 +690,14 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     glass(c, Fs5, 0.48, 0.6, 0.14, 1.2);
     glass(c, A5, 0.6, 0.8, 0.14, 1.4);
   },
+  launchUpcycle: (c) => {
+    // Bolted on: three clicks of a ratchet, a clang, and the chain hauling it up.
+    [0.02, 0.14, 0.26].forEach((at, i) => wood(c, 900 + i * 160, at, 0.05, 0.3));
+    sub(c, 170, 48, 0.46, 0.4, 0.6);
+    fm(c, 392, 0.46, 0.9, { ratio: 3.53, index: 2.6, peak: 0.16, idx: 0.5 });
+    fm(c, 587, 0.47, 0.7, { ratio: 2.41, index: 2, peak: 0.1, idx: 0.4 });
+    for (let i = 0; i < 6; i++) nz(c, 0.72 + i * 0.05, 0.03, 2400 + i * 200, 1800, 0.07, 8, "bandpass", 0.002);
+  },
   launchFeud: (c) => {
     // Survey says: two bright bells and a short crowd cheer.
     glass(c, A5, 0.1, 0.5, 0.28, 1.2);
@@ -712,12 +741,20 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     nz(c, 0.05, 0.3, 4000, 2500, 0.05, 1, "bandpass", 0.05);
   },
   /** A trophy: a struck cup, small and bright, with the fifth ringing after it. */
-  trophy: (c) => {
-    nz(c, 0, 0.12, 900, 4200, 0.05, 0.7, "bandpass", 0.08);
-    felt(c, 0.1, 0.32, 150);
-    [[A5, 0.1, 0.9], [D6, 0.19, 1.1], [Fs6, 0.28, 1.4]].forEach(([f, at, len]) => touch(c, f, at, len, 0.22, 0.2));
-    glass(c, A6, 0.29, 1.2, 0.05, 1.6);
-    [D4, A4].forEach((f) => pad(c, f, 0.1, 1.5, 0.06, 0.06));
+  trophy: (c) => trophyPhrase(c, "bronze"),
+  trophySilver: (c) => trophyPhrase(c, "silver"),
+  trophyGold: (c) => trophyPhrase(c, "gold"),
+  /** What comes after a very hard one: the last note again, in glass, farther and farther away. */
+  trophyEcho: (c) => [0, 0.22, 0.46, 0.74].forEach((at, i) => { glass(c, A6, at, 1.5, 0.12 / (i + 1), 1.3); glass(c, D6, at + 0.05, 1.2, 0.06 / (i + 1), 1); }),
+  /** A trophy that is followed moved forward, or reached half way. */
+  trophyTick: (c) => { touch(c, D6, 0, 0.08, 0.16, 0.3); },
+  trophyHalf: (c) => { fm(c, A4, 0, 0.34, { ratio: 1, index: 0.25, peak: 0.12, glide: 1.5, attack: 0.05, idx: 1 }); touch(c, E5, 0.3, 0.5, 0.18, 0.2); },
+  /** A new level: a short climb and a horn. */
+  levelUp: (c) => {
+    [D4, Fs4, A4, D5].forEach((f, i) => mallet(c, f, i * 0.075, 0.4, 0.24));
+    [D4, A4, D5].forEach((f) => horn(c, f, 0.32, 0.8, 0.075, { vibrato: 4, index: 2.2 }));
+    sub(c, 120, 55, 0.32, 0.4, 0.4);
+    glass(c, D6, 0.36, 1.1, 0.12, 1.4);
   },
   /** The platinum: a long rise, a held breath, and the whole chord of the welcome, an octave wider. */
   platinum: (c) => {
@@ -729,6 +766,8 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     [D3 / 2, D3, A3, D4, Fs4, E5].forEach((f, i) => pad(c, f, land - 0.03 + i * 0.015, 3, 0.085, 0.05));
     [D5, A5, D6, Fs6, A6].forEach((f, i) => touch(c, f, land + i * 0.085, 1.8, 0.2 - i * 0.022, 0.15));
     nz(c, land, 1.6, 7000, 10500, 0.03, 0.6, "bandpass", 0.05);
+    // And the Zuno tag, as it flies to its place.
+    BOOT_TUNES[0].forEach((f, i) => { touch(c, f, land + 1.75 + i * 0.2, i === 3 ? 1.6 : 0.6, 0.2, 0.25); glass(c, f * 2, land + 1.76 + i * 0.2, 0.8, 0.04, 1.2); });
   },
   /**
    * The secret one, on the clock of secretShow.css: stone doors slam, lava creaks through them, blocks are laid faster and faster,
@@ -820,10 +859,10 @@ function panFor(el: Element): number {
 
 /** Per-voice loudness trim: soft synthesized transients need a lift to sit beside the bigger cues. */
 const TRIM: Partial<Record<Sfx, number>> = {
-  hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2, arrive: 1.1, boot: 0.95,
+  hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2, arrive: 1.1, boot: 0.95, tag: 0.8,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1, applause: 4, boing: 1.5,
-  launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
-  trophy: 1.1, platinum: 0.85, secret: 0.9, god: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
+  launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchUpcycle: 1.3, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
+  trophy: 1.15, trophySilver: 1.05, trophyGold: 1, trophyEcho: 1.2, trophyTick: 1.4, trophyHalf: 1.2, levelUp: 1, platinum: 0.85, secret: 0.9, god: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;
 
@@ -1052,5 +1091,113 @@ export function openSfxBed(level = 1): SfxBed | null {
     };
   } catch {
     return null;
+  }
+}
+
+// ---------- The startup (components/intro/boot) ----------
+
+/**
+ * Three melodies, four notes each, one for every letter of the name. The first is Zuno's: down a fourth, and then up past where it
+ * began. The two others are for whoever holds something down while it starts: a music box, and a deep one.
+ */
+export const BOOT_TUNES: readonly (readonly [number, number, number, number])[] = [[D5, A4, E5, Fs5], [A5, Fs5, B5, D6], [D4, E5 / 2, A4, D5]];
+/** Everything the startup plays, on the times of beats.ts. `from` is where in the show it begins: what is earlier is left out. */
+function bootSound(c: Ctx, from: number, tune: number) {
+  const at = (t: number, f: (s: number) => void) => { if (t >= from - 0.001) f(t - from); };
+  // The press: a knock on wood, and the air is sucked back.
+  at(0, (s) => { wood(c, 190, s, 0.12, 0.55); wood(c, 430, s + 0.004, 0.05, 0.2); });
+  at(0.03, (s) => nz(c, s, 0.05, 300, 5200, 0.2, 0.7, "bandpass", 0.27));
+  // Falling: a tone that rises, and a note for each game as it passes, up the scale.
+  at(0.3, (s) => { fm(c, D3 / 2, s, 1.55, { ratio: 2, index: 1.1, peak: 0.15, glide: 4, attack: 1.3, idx: 1 }); nz(c, s, 0.2, 160, 2600, 0.12, 0.7, "bandpass", 1.35); });
+  [D4, A4, E5, Fs4, B5, D5, A5, E5, Fs5, D6, A5 * 1.5].forEach((f, i) => at(0.42 + i * 0.125, (s) => touch(c, f, s, 0.32, 0.12 + i * 0.006, 0.3)));
+  // Two storms: drums that speed up.
+  for (let i = 0, t = 1.8; t < 2.46; i++) { const now = t, k = i; at(now, (s) => { sub(c, 150 + k * 7, 60, s, 0.1, 0.32); wood(c, k % 2 ? 260 : 340, s, 0.05, 0.2 + k * 0.01); }); t += Math.max(0.028, 0.13 * 0.86 ** i); }
+  at(1.8, (s) => nz(c, s, 0.03, 500, 7000, 0.17, 0.6, "bandpass", 0.63));
+  // Nothing. A heart.
+  at(2.64, (s) => { sub(c, 72, 38, s, 0.2, 0.6); sub(c, 64, 34, s + 0.17, 0.22, 0.42); });
+  // The lock: low enough to feel, metal on it, and the whole chord.
+  at(3, (s) => {
+    sub(c, 150, 27, s, 1.9, 0.78);
+    nz(c, s, 0.34, 5200, 300, 0.24, 0.6, "bandpass", 0.003);
+    wood(c, 210, s, 0.16, 0.45);
+    [523, 1187, 1973, 2741].forEach((f, i) => fm(c, f, s, 1.5 - i * 0.22, { ratio: 1.41 + i * 0.2, index: 1.7, peak: 0.075 - i * 0.012, idx: 0.7 }));
+    [D3 / 2, D3, A3, D4, Fs4].forEach((f, i) => pad(c, f, s + i * 0.01, 2.6, 0.085, 0.05));
+    nz(c, s + 0.02, 1.6, 7000, 10500, 0.03, 0.6, "bandpass", 0.05);
+  });
+  // The name.
+  BOOT_TUNES[tune].forEach((f, i) => at([3.45, 3.68, 3.91, 4.14][i], (s) => {
+    const last = i === 3;
+    if (tune === 1) { glass(c, f, s, last ? 2 : 0.9, 0.2, 1.1); glass(c, f * 2, s + 0.01, last ? 1.6 : 0.6, 0.07, 0.8); }
+    else if (tune === 2) { horn(c, f, s, last ? 1.5 : 0.32, 0.15, { index: 2.6, vibrato: last ? 6 : 2 }); sub(c, f / 2, f / 4, s, 0.4, 0.3); }
+    else { touch(c, f, s, last ? 1.9 : 0.7, 0.3, 0.3); mallet(c, f / 2, s, 0.5, 0.13); glass(c, f * 2, s + 0.012, last ? 1.6 : 0.5, 0.055, 1.2); }
+  }));
+  // It opens up, in the key of the home theme, and the profiles land.
+  at(4.6, (s) => { [D3, A3, D4, Fs4, E5 / 2].forEach((f, i) => pad(c, f, s - 0.02 + i * 0.03, 3, 0.055, 0.5)); nz(c, s, 0.7, 600, 4200, 0.06, 0.6, "bandpass", 0.35); });
+  [A4, D5, Fs5].forEach((f, i) => at(4.95 + i * 0.12, (s) => touch(c, f, s, 0.7, 0.1, 0.2)));
+}
+export interface BootVoice { /** Seconds into the show, as heard; null while the sound is not running. */ time: () => number | null; /** Ends it cleanly. */ stop: () => void }
+/** Starts the startup's sound and is its clock. Null when nothing may be heard. */
+export function playBoot(kind: "full" | "short" | "calm", tune: 0 | 1 | 2, from: number): BootVoice | null {
+  if (!sfxOn || isMuted() || getVolume() <= 0) return null;
+  const b = getBus();
+  if (!b) return null;
+  try {
+    const ac = b.ac as AudioContext, out = ac.createGain(), t0 = ac.currentTime + 0.03, start = kind === "calm" ? 3.4 : from;
+    out.gain.value = 0.5 * trim("boot") * perceptualGain(getVolume()) * (kind === "calm" ? 0.55 : 1);
+    out.connect(b.input);
+    bootSound({ ac, out, t: t0, p: 1 }, start, tune);
+    lastAny = performance.now();
+    window.setTimeout(() => out.disconnect(), 11000);
+    return {
+      time: () => (ac.state === "running" ? start + ac.currentTime - t0 - (ac.outputLatency || ac.baseLatency || 0) : null),
+      stop: () => { out.gain.setTargetAtTime(0, ac.currentTime, 0.06); window.setTimeout(() => out.disconnect(), 500); },
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- Trophies ----------
+const TROPHY_KEY = "zuno.trophies.volume";
+let trophyLevel = (() => { try { const v = Number(localStorage.getItem(TROPHY_KEY) ?? 1); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch { return 1; } })();
+/** Their own volume, on top of everything else's. At 0 the notices still come, in silence. */
+export const getTrophyVolume = () => trophyLevel;
+export function setTrophyVolume(v: number) {
+  trophyLevel = Math.max(0, Math.min(1, v));
+  try { localStorage.setItem(TROPHY_KEY, String(trophyLevel)); } catch { /* lasts for this visit */ }
+  sfxListeners.forEach((l) => l());
+}
+export type TrophySound = "bronze" | "silver" | "gold" | "platinum" | "secret" | "god" | "tick" | "half" | "level";
+const TROPHY_VOICE: Record<TrophySound, Sfx> = { bronze: "trophy", silver: "trophySilver", gold: "trophyGold", platinum: "platinum", secret: "secret", god: "god", tick: "trophyTick", half: "trophyHalf", level: "levelUp" };
+/** Seconds of rumble and rests in between, in the rhythm of each. */
+const RUMBLE: Partial<Record<TrophySound, number[]>> = { bronze: [100, 60], silver: [100, 50, 60, 60], gold: [100, 50, 50, 50, 60, 120], platinum: [1020, 260, 700, 60, 140, 60, 140, 60, 140, 160], secret: [330, 160, 1900, 320], god: [3980, 90, 240, 90, 200, 500] };
+/**
+ * A trophy's sound, in Zuno's own voice over any game. `nth` is how many came right before it: each climbs one note, so that a row
+ * of them sounds like one. `rare` adds the echo.
+ */
+export function playTrophy(kind: TrophySound, nth = 0, rare = false): void {
+  if (trophyLevel <= 0 || !sfxOn || isMuted() || getVolume() <= 0) return;
+  const b = getBus();
+  if (!b) return;
+  try {
+    const out = b.ac.createGain(), up = [0, 2, 4, 7, 9, 12][Math.min(5, nth)], one = kind === "bronze" || kind === "silver" || kind === "gold";
+    out.gain.value = 0.5 * trim(TROPHY_VOICE[kind]) * perceptualGain(getVolume()) * trophyLevel;
+    out.connect(b.input);
+    const t = b.ac.currentTime + 0.005, p = one ? 2 ** (up / 12) : 1;
+    DESIGNS[TROPHY_VOICE[kind]]({ ac: b.ac, out, t, p });
+    if (rare && one) DESIGNS.trophyEcho({ ac: b.ac, out, t: t + (kind === "gold" ? 0.75 : 0.5), p });
+    window.setTimeout(() => out.disconnect(), 12000);
+    lastAny = performance.now();
+  } catch {
+    /* sound is optional */
+  }
+  const beats = RUMBLE[kind];
+  if (!beats) return;
+  for (const pad of navigator.getGamepads?.() ?? []) {
+    const motor = pad?.vibrationActuator;
+    if (!motor?.playEffect) continue;
+    // Rests and beats take turns, beginning with the rest before the first beat.
+    let at = 0;
+    beats.forEach((ms, i) => { if (i % 2) window.setTimeout(() => void motor.playEffect("dual-rumble", { duration: ms, strongMagnitude: kind === "bronze" ? 0.35 : 0.65, weakMagnitude: 0.5 }).catch(() => undefined), at); at += ms; });
   }
 }

@@ -98,7 +98,8 @@ export interface TransitionOptions {
  */
 export function withScreenTransition(direction: NavDirection, update: () => void, options: TransitionOptions = {}): boolean {
   const doc = document as ViewTransitionDoc;
-  if (!doc.startViewTransition || document.visibilityState !== "visible" || isReducedMotion()) {
+  // Behind the curtain of a game that is opening (launchShow.ts) nobody sees the change, so it is made at once.
+  if (!doc.startViewTransition || "launching" in document.documentElement.dataset || document.visibilityState !== "visible" || isReducedMotion()) {
     if (current) {
       try {
         current.skipTransition();

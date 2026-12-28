@@ -30,13 +30,61 @@ Zuno is a browser-based party game launcher and builder. Pick a game, play it on
 
 ## Run it
 
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22. Run these one at a time in a terminal.
+
+Get the code (only the first time):
+
+```bash
+git clone https://github.com/WorkableProjects/Zuno.git
+```
+
+```bash
+cd Zuno
+```
+
+To try an update before it is merged, switch to its branch. For the 10.0 update:
+
+```bash
+git switch claude/decembersNXTupdate
+```
+
+Install what it needs (the first time, and after every update):
+
 ```bash
 npm install
 ```
 
+Start it, then open <http://localhost:5173>:
+
 ```bash
 npm run dev
 ```
+
+Press `Ctrl+C` in the terminal to stop it. If port 5173 is taken, the terminal shows the address to use instead.
+
+**For the smoothest games,** run the finished build instead and open <http://localhost:4173>:
+
+```bash
+npm run build
+```
+
+```bash
+npm run preview
+```
+
+**On a phone in the same Wi-Fi,** start it with this and open the "Network" address it prints:
+
+```bash
+npm run dev -- --host
+```
+
+**To get the newest version later,** run this inside the Zuno folder, then `npm install` again:
+
+```bash
+git pull
+```
+
+**With a controller,** connect it, open Zuno on the computer itself (`localhost`) and press any button on it, because browsers hide a controller until then. In Gridiron GM, choose to play the game yourself.
 
 | Command | What it does |
 | --- | --- |
@@ -44,6 +92,7 @@ npm run dev
 | `npm run preview` | Serves the production build |
 | `npm test` | Runs the validator and engine tests |
 | `npm run test:rules` | Runs the database security-rules tests in the Firebase emulator (needs Java) |
+| `node scripts/bake-scenes.mjs` | Cuts the drawings behind the games into the pictures in `public/scenes` (needs Playwright). Run it after changing a scene |
 | `npm run logo:export` | Re-renders the PNG app icons from `public/ZunoLogosv2` (needs Playwright) |
 
 The build is fully static, so any static host works. Sample games are in `public/samples/`.

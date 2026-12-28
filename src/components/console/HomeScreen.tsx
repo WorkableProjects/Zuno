@@ -1,16 +1,18 @@
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, Clock3, FileText, Gamepad2, LayoutGrid, LogIn, PencilRuler, Play, Plus, Trash2, Trophy } from "lucide-react";
-import { PadCard } from "../../games/gridiron/control/PadBadge";
+import { PadCard, PadChip } from "../../games/gridiron/control/PadBadge";
 import { gameFontStyle } from "../../games/gameFont";
 import { getEngine, isSoloGame } from "../../games/registry";
+import { warmScene } from "../../games/scenes/StageScene";
 import { getProgress, subscribeProgress } from "../../lib/achievements";
 import { holdMusic, isSoundTheme, releaseMusic } from "../../lib/audio";
 import { lastPlayed, playedAgo, playedFor, usePlayStats, type PlayStats } from "../../lib/playStats";
 import { useProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
 import { openSystemMenu } from "../../lib/systemMenu";
-import { TIER_LABEL, TIERS, trophyCase, trophyList, type TrophyCase } from "../../lib/trophies";
+import { retiredOf, TIER_LABEL, TIERS, trophyCase, trophyList, type TrophyCase } from "../../lib/trophies";
+import { defsOf, useMarked } from "../../lib/following";
 import { Avatar } from "../avatar/AvatarView";
 import { ZunoMark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
@@ -21,8 +23,11 @@ import { useEscape } from "../navigation/spatialNav";
 import { PlayButton } from "../ui/PlayButton";
 import { CountUp, Letters, pulse, setSceneDir, useGhost, usePointerDepth } from "./motion";
 import { guestAvatar, localName } from "./people";
-import { Bars, RadioKeys, useRadio } from "./RadioPlayer";
+import { RadioKeys, useRadio } from "./RadioPlayer";
+import { Record } from "./Record";
 import { TrophyIcon } from "./TrophyIcon";
+import { LevelBadge } from "./LevelBadge";
+import { TrophyArt } from "./TrophyArt";
 import { TrophyList } from "./TrophyList";
 import "./homeMotion.css";
 
@@ -117,6 +122,22 @@ export function HomeScreen({ items, selectedId, onSelect, ...act }: Props) {
       releaseMusic();
     };
   }, [theme]);
+
+  // The scenes to the left and right are made ready while nothing is happening; the still pictures of all of them, once.
+  useEffect(() => {
+    if (entering) return;
+    const sceneAt = (i: number) => { const it = row[i - 1]; return it?.kind === "build" ? "build" : it?.gameType; };
+    const t = window.setTimeout(() => { warmScene(sceneAt(at + 1), true); warmScene(sceneAt(at - 1), true); }, 700);
+    return () => window.clearTimeout(t);
+  }, [at, row, entering]);
+  useEffect(() => {
+    if (entering) return;
+    const all = row.map((i) => (i.kind === "build" ? "build" : i.gameType)), idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 60));
+    let stop = false;
+    const next = () => { if (stop || !all.length) return; warmScene(all.shift()); idle(next); };
+    idle(next);
+    return () => { stop = true; };
+  }, [entering, row]);
 
   // Scrolled down to what there is to read: the picture behind steps back.
   useEffect(() => {
@@ -319,6 +340,7 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
   const show = played?.gameType ?? first?.gameType;
   const own = useMemo(() => (show ? trophyCase(progress, show) : null), [progress, show]);
   const { song, playing } = useRadio();
+  const favorites = useMarked("favorite");
   const page = useRef<HTMLDivElement>(null);
   useGhost(page);
   return (
@@ -332,9 +354,10 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
         <button type="button" className="cx-card cx-stats" data-note="0" onClick={act.onStats} aria-label={`Your stats. ${name}, level ${all.level}, ${all.earned.length} trophies`}>
           <span className="cx-who">
             <Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={56} />
-            <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.nameStyle} /></strong><small>{all.earned.length} of {all.total} trophies</small></span>
+            <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.nameStyle} /></strong><small>{all.earned.length} trophies</small></span>
+            <LevelBadge level={all.level} size={52} />
           </span>
-          <TrophyCounts own={all} />
+          {favorites.length ? <span className="cx-favs">{defsOf(favorites).map((d) => <TrophyArt key={d.id} def={d} />)}</span> : <TrophyCounts own={all} />}
           <span className="cx-level"><span>Level <CountUp to={all.level} /></span><span><CountUp to={Math.round(all.toNext * 100)} suffix="%" /></span><Meter value={all.toNext} label="Progress to the next level" /></span>
         </button>
         {show && (
@@ -348,9 +371,10 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
           </button>
         )}
         <div className="cx-card cx-radio">
+          <Record />
           <button type="button" className="cx-radio-open" data-note="4" aria-haspopup="dialog" aria-label={song ? `Zuno Radio. ${playing ? "Now playing" : "Paused"}: ${song.title} by ${song.artist}` : "Zuno Radio"} onClick={() => openSystemMenu("radio")}>
           <span className="cx-card-head">Zuno Radio</span>
-          <span className="cx-disc" data-live={playing || undefined} aria-hidden="true"><i /><Bars live={playing} /></span>
+          <span className="cx-disc" aria-hidden="true" />
           <span className="cx-last-text is-song" key={song?.file}><strong>{song?.title ?? "Pick a song"}</strong><small>{song?.artist ?? "Music for the menus and your games"}</small></span>
           </button>
           <RadioKeys />
@@ -447,7 +471,7 @@ function GameHub({ gameType, files, stats, act }: { gameType: string; files: Rai
     <section ref={page} className="hub" data-game={gameType} aria-label={engine.title} style={{ ...gameFontStyle(gameType, "title"), "--game": engine.appearance.accentColor, "--game-ink": inkFor(engine.appearance.accentColor) } as React.CSSProperties}>
       <div className="hub-hero">
         <div className="hub-words">
-        {info && <p className="hub-chips"><span>{isSoloGame(gameType) ? "Single player" : "Party"}</span>{!isSoloGame(gameType) && <><span>{playersText(info.players)}</span><span>{info.mode}</span></>}<span>{info.length}</span></p>}
+        {info && <p className="hub-chips"><span>{isSoloGame(gameType) ? "Single player" : "Party"}</span>{!isSoloGame(gameType) && <><span>{playersText(info.players)}</span><span>{info.mode}</span></>}<span>{info.length}</span>{gameType === "gridiron" && <PadChip />}</p>}
         <h1 className="hub-title is-game" aria-label={engine.title}><Letters text={engine.title} /></h1>
         <p className="hub-text">{mine?.last ? "Continue where you left off" : engine.description}</p>
         {mine?.last ? <p className="hub-sub">Last played {playedAgo(mine.last).toLowerCase()}</p> : null}
@@ -492,7 +516,7 @@ function GameHub({ gameType, files, stats, act }: { gameType: string; files: Rai
       {rest && own.total > 0 && (
         <div className="hub-about hub-trophies" id="game-trophies">
           <h2>Trophies <small>{own.earned.length} of {own.total}</small></h2>
-          <TrophyList defs={trophyList(gameType)} progress={progress} />
+          <TrophyList head defs={trophyList(gameType)} progress={progress} retired={retiredOf(progress, gameType)} />
         </div>
       )}
       {rest && info && (

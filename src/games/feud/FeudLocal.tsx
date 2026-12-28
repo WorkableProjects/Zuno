@@ -1,3 +1,5 @@
+import { feudFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import type { FeudFile } from "../../game-files/schema/party";
@@ -70,6 +72,7 @@ export function FeudBoard({ names, questions, strikes, onAgain, onExit }: { name
     () => ({
       phase: s.phase === "roundEnd" ? ("roundEnd" as const) : s.phase === "over" ? ("over" as const) : ("guess" as const),
       strikes: s.strikes,
+      maxStrikes: s.maxStrikes,
       board: (q?.answers ?? []).map((a, i) => (s.revealed[i] ? { ...a, by: null } : null)),
       round: s.index + 1,
       guesser: null,
@@ -78,6 +81,7 @@ export function FeudBoard({ names, questions, strikes, onAgain, onExit }: { name
     [s, q],
   );
   useFeudSounds(watched);
+  useFeats("feud", watched, null, feudFeats);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

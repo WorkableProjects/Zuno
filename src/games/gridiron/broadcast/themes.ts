@@ -3,10 +3,10 @@
  * information sits. Dates are real: the season opens on the Thursday after Labor Day and the rest follows.
  */
 import { BOWL } from "../gmWords";
-import { dayOf } from "../gmSky";
+import { dayAt, dayOf } from "../gmSky";
 import type { ScheduledGame, Weather } from "../gmTypes";
 import { CONF_NAMES } from "../gmLeague";
-import { hashSeed } from "../gmRandom";
+import { clamp, hashSeed } from "../gmRandom";
 import type { StingSpec } from "../gmSfx";
 import { dress, type NetworkId } from "./networks/networks";
 import { STATIONS, tune, type Station } from "./networks/stations";
@@ -158,7 +158,8 @@ export interface Conditions {
   temp: number | null;
   wind: { mph: number; deg: number } | null;
 }
-export function conditions(kind: Weather, seed: number, week: number): Conditions {
+/** `minutes`: how much football has been played, since the weather moves through its levels during a game. */
+export function conditions(kind: Weather, seed: number, week: number, minutes = 0): Conditions {
   if (kind === "Dome") return { kind, text: "Indoors", temp: null, wind: null };
   const roll = (tag: string) => hashSeed(seed, tag, week) / 4294967296;
   const base = week >= 19 ? 34 : 74 - Math.min(18, week) * 2;
@@ -167,8 +168,9 @@ export function conditions(kind: Weather, seed: number, week: number): Condition
   if (day.kind === "heat") temp = 88 + Math.round(roll("temp") * 9);
   if (day.kind === "cold") temp = 14 + Math.round(roll("temp") * 14);
   if (day.kind === "blizzard") temp = 8 + Math.round(roll("temp") * 10);
-  const mph = Math.round(kind === "Wind" ? 6 + roll("mph") * 4 : 1 + roll("mph") * 4);
-  const label = kind === "Wind" ? `${dayOf(kind, seed, week).kind === "gale" ? "Gusty" : "Wind"} ${mph} mph` : dayOf(kind, seed, week).label.replace("Clear and cold", "Clear");
+  const now = dayAt(day, seed, week, minutes), blow = kind === "Wind" ? 1 + clamp((now.gust - day.gust) * 0.9, -0.5, 0.6) : 1 + (now.gust - day.gust) * 0.8;
+  const mph = Math.max(1, Math.round((kind === "Wind" ? 6 + roll("mph") * 4 : 1 + roll("mph") * 4) * blow));
+  const label = kind === "Wind" ? `${now.kind === "gale" ? "Gusty" : "Wind"} ${mph} mph` : now.label.replace("Clear and cold", "Clear");
   return { kind, text: `${label}, ${temp}°`, temp, wind: { mph, deg: Math.round(roll("deg") * 359) } };
 }
 

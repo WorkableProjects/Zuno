@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
 import { advance, felt, FELT, impactsOf, type Impact } from "../sim/log/impacts";
 import type { UnitCue } from "./between";
@@ -59,6 +60,10 @@ export interface Field3DProps {
   intro?: number;
   /** No huddle: they go straight to the line. */
   hurry?: boolean;
+  /** The two head coaches: home, then away. */
+  coaches?: readonly [CoachLook, CoachLook];
+  /** Which crew works this game. */
+  crew?: number;
   /** Somebody is hurt, or the referee is talking. */
   scene?: SceneCue | null;
   /** Holiday or championship paint. */
@@ -151,6 +156,12 @@ export function Field3D(p: Field3DProps) {
       const named = (t: StadiumTeam, away: boolean) => `${away ? "a" : "h"}${t.id}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors, t.nfl, t.wear]))}`;
       const keys: [string, string] = [named(o.home, !!worn[0].away), named(o.away, !!worn[1].away)];
       player.current = new FilmPlayer(s, man, ball, looks, keys);
+      player.current.life.crewSeed = o.crew ?? 0;
+      if (o.coaches) {
+        const bosses = player.current.life.hire(o.coaches, [o.home, o.away]);
+        s.stadium.sidelines.onNews = (n) => bosses.hear(n);
+        s.stadium.sidelines.stand = (side) => bosses.men[side].view.group.visible;
+      }
       ceremony.current = new Ceremony(s, man, [o.home, o.away], looks, keys);
       setReady(true);
       props.current.onReady?.();
@@ -237,7 +248,7 @@ export function Field3D(p: Field3DProps) {
         else f.between(step, spot, q.offense);
         if (!f.life.arriving) f.film.live?.ready();
         const shot = f.hands(s.aspect, bottom, dt) ?? f.shot({ kind: q.camera, preset: q.preset, bottom });
-        s.live((i) => f.where(i), 22, step);
+        s.live(f.everyone, 31, step);
         if (shot) s.render(shot, step);
         return;
       }
@@ -259,7 +270,7 @@ export function Field3D(p: Field3DProps) {
           f.between(step, spot, q.offense, q.hurry);
         }
         walked.current = performance.now();
-        s.live((i) => f.where(i), 22, step);
+        s.live(f.everyone, 31, step);
         s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, false);
         const shot = f.life.shot(s.aspect) ?? (q.impact !== false && !q.hold && !q.waiting && q.speed <= 2 ? f.life.starShot(s.aspect) : null) ?? (q.intro ? f.life.introShot(s.aspect) : null) ?? (q.camera === "behind" && q.situation && (q.hold || q.waiting) ? waitShot(q.situation, { aspect: s.aspect, preset: q.preset, bottom }) : f.shot({ kind: q.camera, preset: q.preset, bottom }));
         if (shot) s.render(shot, step);
@@ -295,7 +306,7 @@ export function Field3D(p: Field3DProps) {
           const news = sidelineNews(e, f.film.log, f.film.sides, ((f.ballAt.x - snapX.current) * f.film.dir) / YARD, kicking);
           if (news) s.stadium.sidelines.react(news);
           if (e.kind === "touchdown" && e.who !== undefined) { const by = f.film.sides[e.who < 11 ? 0 : 1]; ceremony.current?.celebrate(by); if (by === 0 && !props.current.neutral) s.stadium.sing("score"); }
-          if (e.kind === "down" && e.who !== undefined) { const at = f.where(e.who); if (at) s.atmosphere.thud(at.x, at.z); }
+          if (e.kind === "down" && e.who !== undefined) { const at = f.where(e.who); if (at) { s.atmosphere.thud(at.x, at.z); s.turf.press(at.x, at.z, 0.85, 0.36, e.t * 7, 150); } }
           q.onEvent?.(e);
         }
         const cues = q.cues ?? [];
@@ -308,7 +319,7 @@ export function Field3D(p: Field3DProps) {
       }
       f.pose(r.t);
       if (q.alive) f.officials(q.paused ? 0 : dt * q.speed);
-      s.live((i) => f.where(i), 22, q.paused || r.ended ? 0 : dt);
+      s.live(f.everyone, 31, q.paused || r.ended ? 0 : dt);
       s.stadium.sidelines.ball(f.ballAt.x, f.ballAt.z, !r.ended && r.fired > 0);
       const h = s.canvas.clientHeight || 1;
       const bottom = (q.covered ?? 0) / h;
@@ -374,7 +385,8 @@ export function Field3D(p: Field3DProps) {
   useEffect(() => {
     stage.current?.turf.setWear(Math.min(1, 0.12 + (p.minutes ?? 0) / 80));
     // With a sun of its own the game keeps the weather too: it has already soaked in.
-    stage.current?.setWeather(p.sun ? p.weather : settle(p.weather, (p.minutes ?? 0) * 6));
+    const w = p.sun ? p.weather : settle(p.weather, (p.minutes ?? 0) * 6);
+    stage.current?.setWeather(w);
   }, [quarter, p.weather, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (p.sun) stage.current?.setSun(p.sun); }, [p.sun, ready]);
 

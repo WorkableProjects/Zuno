@@ -3,7 +3,8 @@
  * orders from a controller, everyone else goes on thinking for himself, and a man who is let go of thinks for himself again.
  * What his hands ask for still has to come off: his ratings, the man in front of him and the timing decide that.
  */
-import { add, atan2, clamp, len, norm, scale, sub, type V3 } from "../math";
+import { FILL, FULL, judge, type Throw } from "./passMeter";
+import { add, atan2, clamp, len, mix, norm, scale, sub, type V3 } from "../math";
 import { P, type Intent, type PlayerBody } from "../physics/body";
 import { track } from "../physics/scenes";
 import { chase } from "../physics/stage";
@@ -31,6 +32,10 @@ export interface LiveSetup {
   subs: Array<{ index: number; text: string }>;
   /** Seconds on the play clock. */
   clock: number;
+  /** He is this man from the snap to the whistle, whoever has the ball. The other twenty-one play as they always do. */
+  lock?: number;
+  /** What he knows about this look from film, said once at the line. */
+  seen?: string;
 }
 /** What the screen needs to know, sent when it changes. */
 export interface LiveState {
@@ -45,8 +50,11 @@ export interface LiveState {
   buttons: Btn[];
   /** Drawn on the grass while it is asked for. */
   art: boolean;
-  /** The arm is back: how hard so far, 0 to 1. */
+  /** The arm is back: how full the meter is, 0 to 1. */
   power: number;
+  /** How wide the gold is to either side of its middle, and once he has let go, what kind of throw it was. */
+  gold: number;
+  timing: Throw | null;
   note: string;
   /** Before the snap: the choice this play leaves to him. */
   hint: string;
@@ -67,8 +75,6 @@ export interface Live {
   readonly leaves: number;
 }
 const NEVER = 1e6;
-/** Seconds a pass button is down: up to the first it is a loft, from the second on a bullet. The arm needs a little longer than that. */
-export const LOFT = 0.21, BULLET = 0.28;
 const MOVE_SECS: Partial<Record<MoveName, number>> = { juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.62, truck: 0.5, hesitate: 0.52, reach: 0.5 };
 const EMPTY: LiveSetup = { side: 0, audibles: [], defAudibles: [], covers: [], subs: [], clock: 25 };
 
@@ -76,7 +82,7 @@ type Player = new (J: JoltModule, inp: PlayInput) => Football;
 function byHand<T extends Player>(Base: T) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return class extends (Base as any as new (J: JoltModule, inp: PlayInput) => Football) implements Live {
-    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], buttons: [], art: false, power: 0, note: "", hint: "", lit: null, changed: 0 };
+    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], buttons: [], art: false, power: 0, gold: 0, timing: null, note: "", hint: "", lit: null, changed: 0 };
     calls: LiveCall[] = [];
     protected u = new PadReader();
     protected o: LiveSetup = EMPTY;
@@ -126,9 +132,10 @@ function byHand<T extends Player>(Base: T) {
       this.jobs = this.inp.plan.players.map((p) => p.job);
       if (!this.kicking) this.pre = o.side === 0 ? NEVER : this.t + this.theirCount();
       this.showAt = 1.8 + this.rand() * 4;
-      this.take(this.first());
+      this.take(o.lock ?? this.first());
+      if (o.lock !== undefined) this.state.locked = true;
       this.aim(true);
-      this.state.hint = this.choice();
+      this.state.hint = this.choice() || this.o.seen || "";
     }
     protected keys = new Map<number, Btn>();
     /** Who can be thrown to right now. The buttons are given out once for a play, by where they line up. */
@@ -140,7 +147,7 @@ function byHand<T extends Player>(Base: T) {
     /** What is his to decide after the snap on an option play. */
     protected choice(): string {
       const e = this.o.side === 0 ? this.inp.plan.exchanges.find((x) => x.read) : undefined;
-      return !e ? "" : e.kind === "pitch" || e.kind === "lateral" ? "Option: L1 pitches it, or keep it and run" : this.inp.plan.passer === null ? "Read option: hold ✕ to keep it, or let the back have it" : "RPO: press a receiver to throw it, or let the back have it";
+      return !e ? "" : e.kind === "pitch" || e.kind === "lateral" ? "Option: {l1} pitches it, or keep it and run" : this.inp.plan.passer === null ? "Read option: hold {cross} to keep it, or let the back have it" : "RPO: press a receiver to throw it, or let the back have it";
     }
     protected get kicking() { return !!this.inp.special && !["kneel", "spike"].includes(this.inp.special); }
     protected onMine(i: number) { return i >= 0 && i < 11 === (this.o.side === 0); }
@@ -165,7 +172,11 @@ function byHand<T extends Player>(Base: T) {
       for (const e of this.u.read(s, this.t)) if (!this.line(e)) this.todo.push(e);
       if (this.todo.length > 12) this.todo.splice(0, this.todo.length - 12);
     }
-    get leaves() { return this.cockAt >= 0 && this.aimAt && this.ball.holder ? this.cockAt + 0.4 * this.fx(this.inp.plan.passer ?? 0, "release") : -1; }
+    get leaves() {
+      if (this.cockAt < 0 || !this.aimAt || !this.ball.holder) return -1;
+      const wind = 0.4 * this.fx(this.inp.plan.passer ?? 0, "release");
+      return this.pressed ? this.t + (1 - this.armAt(wind)) * wind : this.cockAt + wind;
+    }
 
     // ---------- the stick on the field ----------
     /** Up the screen is the way the camera looks: with the offense, or with him when he is bringing a kick back. */
@@ -188,7 +199,7 @@ function byHand<T extends Player>(Base: T) {
     /** Buttons that mean something for the whole side, not for one man. True when it was one. */
     protected line(e: PadEvent): boolean {
       if (this.whistleAt >= 0) return true;
-      if (e.k === "down" && e.b === "l3" && e.again) {
+      if (e.k === "down" && e.b === "l3" && e.again && this.o.lock === undefined) {
         this.state.locked = !this.state.locked;
         this.state.note = this.state.locked ? "Player locked" : "Player unlocked";
         return true;
@@ -330,7 +341,7 @@ function byHand<T extends Player>(Base: T) {
       this.aim(true);
       const run = this.inp.plan.players.find((p) => p.job.do === "carry");
       this.hole = this.at(run?.job.do === "carry" ? run.job.pts.reduce((a, b) => (Math.abs(b.y - 0.8) < Math.abs(a.y - 0.8) ? b : a)) : { x: 0, y: 0.8 });
-      this.state.hint = this.choice();
+      this.state.hint = this.choice() || this.o.seen || "";
       this.take(this.first(), this.state.note);
       // The defense sees it and turns its men to the new look.
       for (const d of this.inp.def.players) if (d.job.do === "man" && this.jobs[d.job.on]?.do === "block" && d.job.on < 6) d.job.on = this.state.targets[0] ?? 7;
@@ -366,6 +377,7 @@ function byHand<T extends Player>(Base: T) {
     }
     protected lurch = new Map<number, number>();
     protected swap() {
+      if (this.o.lock !== undefined) return;
       const { me } = this.state, s = this.thumb, from = this.players[me].com, before = !this.snapDone && this.since < 0;
       const [a, b] = this.o.side === 0 ? [0, 11] : [11, 22];
       const list: number[] = [];
@@ -403,15 +415,16 @@ function byHand<T extends Player>(Base: T) {
       const left = xz(b, r.com) / Math.max(6, pace);
       if (r.down || left > 0.5 || left < 0.04) return;
       // A loft he runs under by himself, and only needs it brought to his hands at the very end.
-      const hands = scale(add(r.hand("L"), r.hand("R")), 0.5), to = this.loft ? hands : r.com;
+      const hands = scale(add(r.hand("L"), r.hand("R")), 0.5), near = this.loft || left < 0.22, to = near ? hands : r.com;
       if (this.loft && (left > 0.3 || b[1] > 3.2)) return;
-      const off = [to[0] + r.comVel[0] * left - (b[0] + v[0] * left), (this.loft ? hands[1] : 1.35 * r.k) - (b[1] + v[1] * left - 4.905 * left * left), to[2] + r.comVel[2] * left - (b[2] + v[2] * left)];
+      const off = [to[0] + r.comVel[0] * left - (b[0] + v[0] * left), (near ? clamp(hands[1], 0.7, 2.3) : 1.35 * r.k) - (b[1] + v[1] * left - 4.905 * left * left), to[2] + r.comVel[2] * left - (b[2] + v[2] * left)];
       // Thrown well past him it stays there: this mends a step, not a bad throw.
       if (Math.sqrt(off[0] * off[0] + off[2] * off[2]) > 2.6) return;
       const pull = (d: number, most: number) => 0.41 * clamp((2 * d) / (left * left), -most, most);
       this.w.force(this.ball.body, [pull(off[0], 12), pull(off[1], 5), pull(off[2], 12)]);
     }
     tick() {
+      if (this.stale && Math.abs(this.thumb.x) + Math.abs(this.thumb.y) < 0.05) this.stale = false;
       this.guide();
       const s = this.state;
       if (this.step % 4 === 0 && s.me >= 0) {
@@ -425,7 +438,8 @@ function byHand<T extends Player>(Base: T) {
         else if (!s.locked && this.o.side === 0 && this.had >= 0 && this.had < 11 && h < 0 && this.ball.mode === "air" && this.forward && this.tracker >= 0 && !this.kicking && s.me !== this.tracker) this.take(this.tracker);
         if (this.snapDone && !this.wasSnapped) {
           this.wasSnapped = true;
-          this.todo.length = 0;
+          // A receiver's button pressed before the ball is in his hands still counts: he throws as soon as he can.
+          if (this.o.side === 1 || this.kicking) this.todo.length = 0;
           if (!s.locked && this.o.side === 0 && !this.kicking) this.take(this.inp.plan.snapTo);
         }
         this.had = h;
@@ -433,7 +447,9 @@ function byHand<T extends Player>(Base: T) {
         if (s.lit && (!before || this.t > this.litTill || (this.litTill > this.t + 20 && s.menu?.id !== "route"))) s.lit = null;
         s.art = before ? this.u.held("r2") : false;
         // In steps: the screen does not need to hear of every hair.
-        s.power = this.pressed && this.cockAt >= 0 ? Math.ceil(5 * clamp((this.pressed.up >= 0 ? this.pressed.up - this.pressed.at : this.t - this.pressed.at) / BULLET, 0, 1)) / 5 : 0;
+        s.power = this.pressed && this.cockAt >= 0 ? Math.round(40 * this.filled()) / 40 : 0;
+        if (this.pressed && this.cockAt >= 0) s.gold = Math.round(200 * this.band()) / 200;
+        s.timing = this.t < this.judgedTill ? this.verdict!.said : null;
         if (this.step % 240 === 0) s.note = "";
       }
       super.tick();
@@ -567,11 +583,12 @@ function byHand<T extends Player>(Base: T) {
     // ---------- throwing ----------
     protected inPocket(i: number, me: PlayerBody): Intent {
       const s = this.thumb, aiming = this.u.held("l2");
+      if (this.since > 0.3)
       for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
         // L1 is the tight end when it is tapped alone. Held while another receiver is pressed, it puts that one up high.
         if (e.k === "down" && e.b === "l1") { this.lofted = false; continue; }
         const te = e.k === "up" && e.b === "l1" && !this.lofted;
-        if (e.k === "up" && this.pressed?.b === e.b && this.pressed.up < 0) this.pressed.up = this.t;
+        if (e.k === "up" && this.pressed?.b === e.b && this.pressed.up < 0) this.pressed.up = Math.max(this.pressed.at + e.held, this.cockAt);
         if (e.k === "flick" && aiming) this.direct(i, me, e.x, e.y);
         if (e.k !== "down" && !te) continue;
         if (e.k !== "down" && e.k !== "up") continue;
@@ -587,7 +604,7 @@ function byHand<T extends Player>(Base: T) {
           this.pump = { at: this.t - 0.1, who, sold: false };
           this.facts.pumps++;
           this.note("pumpfake", i, who);
-        } else if (this.cockAt < 0 && !this.pump && this.since > 0.3) {
+        } else if (this.cockAt < 0 && !this.pump) {
           this.aimAt = { who, speed: 0 };
           this.cockAt = this.t;
           this.pressed = e.k === "up" ? { b: e.b, at: this.t - e.held, up: this.t } : { b: e.b, at: this.t, up: -1 };
@@ -627,18 +644,60 @@ function byHand<T extends Player>(Base: T) {
       this.leg[who] = 0;
       this.note("playmaker", i, who, true);
     }
-    /** Tapped, it goes up and drops in over people. Held until the arm comes through, it is thrown on a line as hard as he can. */
+    /** How full the meter is. */
+    protected filled(): number { const p = this.pressed; return p ? Math.min(FULL, ((p.up >= 0 ? p.up : this.t) - p.at) / FILL) : 0; }
+    /** The gold: wider for an accurate man with his feet set, narrower with somebody in his face, on the run, and far down the field. */
+    protected band(): number {
+      const i = this.inp.plan.passer ?? 0, me = this.players[i], yards = this.aimAt ? YDS(xz(me.com, this.players[this.aimAt.who].com)) : 10;
+      const acc = this.armOf(i, yards).arm, heat = clamp((3 - this.heat(me).gap) / 2, 0, 1), moving = clamp((len(flat(me.comVel)) - 2) / 4, 0, 1);
+      return (0.075 + 0.055 * acc) * (1 - 0.3 * heat) * (1 - 0.2 * moving) * (1 - 0.18 * clamp((yards - 18) / 20, 0, 1));
+    }
+    protected verdict: ReturnType<typeof judge> | null = null;
+    protected judgedTill = -1;
+    /** The arm goes back with the button and waits there; letting go brings it through. */
+    protected armAt(wind: number): number {
+      const p = this.pressed;
+      if (!p || !this.steered(this.inp.plan.passer ?? 0)) return super.armAt(wind);
+      if (p.up < 0 && this.t - p.at >= FILL * FULL) p.up = this.t;
+      const back = (secs: number) => Math.min(0.6, secs / wind);
+      return p.up < 0 ? back(this.t - this.cockAt) : Math.min(1, back(Math.max(0, p.up - this.cockAt)) + (this.t - p.up) / (wind * 0.85));
+    }
     protected touch(usual: number, arm: number, metres: number) {
       this.loft = 0;
+      this.verdict = null;
       if (!this.steered(this.facts.passer) || !this.pressed) return usual;
-      const held = (this.pressed.up >= 0 ? this.pressed.up : this.t) - this.pressed.at;
+      this.verdict = judge(this.filled(), this.band());
+      this.judgedTill = this.t + 1.3;
+      this.stale = true;
       this.pressed = null;
       this.ours = true;
-      if (held < LOFT) { this.loft = 0.85 + metres * 0.047; return arm; }
-      return held > BULLET ? arm * 1.06 : usual + (arm - usual) * ((held - LOFT) / (BULLET - LOFT));
+      // Up and over: high enough to drop in behind somebody, and it takes its time.
+      if (this.verdict.pass === 0) { this.loft = 0.7 + metres * 0.04; return arm; }
+      // From a ball with a little air under it to as hard as he can, short of tearing somebody's hands off.
+      const soft = Math.min(arm, usual * 0.92), hard = Math.min(arm * 1.05, 18.5 + metres * 0.48);
+      return mix(soft, Math.max(soft, hard), this.verdict.power);
     }
-    /** With time and his feet under him, he puts it where he was told to. Hurried or on the run he is on his own. */
-    protected wild(gap: number): number { return this.steered(this.facts.passer) || this.players[this.inp.plan.passer ?? 0].id === this.state.me ? clamp(0.95 - 0.16 * Math.max(0, gap - 1.2), 0.55, 0.95) : 1; }
+    /** He always aims as well as he can. What is left is his arm, the rush in his face, and a little less than nothing on a perfect bullet. */
+    protected timed(_metres: number) {
+      const j = this.verdict;
+      if (!j) return null;
+      const heat = clamp((3 - this.heat(this.players[this.facts.passer]).gap) / 2, 0, 1);
+      return { luck: (j.said === "Perfect bullet" ? 0.12 : 0.3) * (1 + 0.8 * heat), off: 0 };
+    }
+    /** He feels the wind and throws into it: a good one almost all of it. */
+    protected feelsWind(): V3 { return this.verdict ? scale(this.ball.wind, 0.7 + 0.3 * this.q(this.facts.passer, "awr")) : [0, 0, 0]; }
+    /**
+     * Out in front of him, where his hands are: over the shoulder when he runs away, a step ahead when he crosses, and at his
+     * chest when he sits down. Aimed at his middle it would hit him in the back.
+     */
+    protected leadOf(who: number, t: number, from: V3, settled: boolean): V3 {
+      if (!this.verdict) return [0, 0, 0];
+      const a = this.ahead(who, t), b = this.ahead(who, t + 0.12), v = scale(sub(b, a), 1 / 0.12), pace = len(flat(v)), k = this.players[who].k;
+      const come = norm(flat(sub(a, from)), [1, 0, 0]);
+      if (settled || pace < 1.5) return [come[0] * -0.25, -0.02, come[2] * -0.25];
+      const go = norm(flat(v)), away = Math.max(0, go[0] * come[0] + go[2] * come[2]), far = 0.12 + 0.18 * away;
+      return [go[0] * far, away * 0.12 * k, go[2] * far];
+    }
     protected loft = 0;
     protected hang(metres: number): number { return this.loft || super.hang(metres); }
     protected putAt(): V3 { return this.steered(this.facts.passer) ? [this.put[0], this.high, this.put[2]] : [0, 0, 0]; }
@@ -751,6 +810,8 @@ function byHand<T extends Player>(Base: T) {
     protected exposed(c: number): number { return c === this.state.me && this.t - this.proud < 0.3 ? 0.5 : super.exposed(c); }
 
     // ---------- the ball is up ----------
+    /** The stick has not been back in the middle since the ball was thrown. */
+    protected stale = false;
     protected underIt(i: number, me: PlayerBody): Intent | null {
       const off = i < 11 === (this.o.side === 0 && !this.kicking) && i < 11;
       for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
@@ -779,6 +840,8 @@ function byHand<T extends Player>(Base: T) {
         }
         // He goes to the ball himself until he is told otherwise, and always for the last step.
         if (!pushing || !this.drove || (m && m.t < 0.55 && xz(m.at, me.com) < 2.4)) return null;
+        // The thumb that moved the quarterback is still over when the ball goes. It counts for the receiver once it has been let go.
+        if (this.stale) return null;
         const it = this.steer(me);
         if (m && xz(m.at, me.com) < 3.5) it.look = this.ball.pos;
         return it;

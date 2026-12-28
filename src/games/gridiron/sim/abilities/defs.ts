@@ -296,7 +296,20 @@ const TAKEOVERS: Ability[] = [
 
 export const ABILITY_LIST: Ability[] = [...TRAITS, ...ABILITIES, ...TAKEOVERS];
 export const ABILITY_BY_ID: ReadonlyMap<string, Ability> = new Map(ABILITY_LIST.map((a) => [a.id, a]));
-export const abilityOf = (id: string): Ability | undefined => ABILITY_BY_ID.get(id);
+/** The same thing, done better: `needle:2` is half as strong again as `needle`, and `needle:3` twice as strong. Made when first asked for. */
+const better = new Map<string, Ability>();
+export const LEVELS = [1, 1.5, 2] as const;
+export const abilityOf = (id: string): Ability | undefined => {
+  const plain = ABILITY_BY_ID.get(id);
+  if (plain || !id.includes(":")) return plain;
+  const made = better.get(id);
+  if (made) return made;
+  const [own, level] = id.split(":"), a = ABILITY_BY_ID.get(own), k = LEVELS[Number(level) - 1];
+  if (!a || !k || a.tier === "takeover") return undefined;
+  const out: Ability = { ...a, id, name: `${a.name} ${"I".repeat(Number(level))}`, effects: Object.fromEntries(Object.entries(a.effects).map(([e, v]) => [e, 1 + (v! - 1) * k])), text: a.text.replace(/(\d+)%/g, (_x, d: string) => `${Math.round(Number(d) * k)}%`) };
+  better.set(id, out);
+  return out;
+};
 
 /** The trait that fits this position and archetype; any trait for the position if the archetype is unknown. */
 export function traitFor(pos: Pos, archetype: string): Ability {

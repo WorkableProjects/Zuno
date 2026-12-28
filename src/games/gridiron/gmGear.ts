@@ -205,7 +205,7 @@ export function setGear(p: Player, change: Partial<Gear>) {
 export const randomGear = (p: Player, seed: number): Gear => ({ ...defaultGear({ id: hashSeed("outfit", p.id, seed), pos: p.pos, persona: seed % 3 ? p.persona : ["Showman"] }), throws: gearOf(p).throws });
 
 /** Everything the field needs to draw one man. Plain data: it goes along with the film. */
-export interface Wear { /** He is a quarterback: how he holds and throws the ball is his own. */ passer?: boolean; /** How he stands and throws. */ motion?: import("./gmMotion").QbMotion; /** How he moves. */ gait?: import("./gmGait").Gait; /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string; /** Not a player: no helmet, no pads, no number. What is on his head instead. */ civil?: "cap" | "hair" }
+export interface Wear { /** Ink on his arms, when somebody chose it. */ ink?: "none" | "left" | "right" | "both"; /** He is a quarterback: how he holds and throws the ball is his own. */ passer?: boolean; /** How he stands and throws. */ motion?: import("./gmMotion").QbMotion; /** How he moves. */ gait?: import("./gmGait").Gait; /** What he is known for, when he has an ability. */ star?: import("./gmStars").Star | null; gear: Gear; skin: string; /** On his back. */ name?: string; /** Hair that shows under the helmet, if any does. */ hair: string | null; key: string; /** Not a player: no helmet, no pads, no number. What is on his head instead. */ civil?: "cap" | "hair"; /** A coach: every layer of him. */ coach?: import("./gmCoachLook").CoachLook; /** An official: his letter and his number, on his back. */ badge?: { letter: string; num: number } }
 export function wearOf(p: Player, cold = false): Wear {
   const gear = gearOf(p);
   // On a snowy day most men cover up, unless their coach has said what they wear.
@@ -216,6 +216,6 @@ export function wearOf(p: Player, cold = false): Wear {
   }
   const face = faceOf(p);
   const hair = face.hair === "locs" || face.hair === "long" ? face.hairColor : null;
-  return { gait: gaitOf(p), ...(p.pos === "QB" ? { passer: true, motion: motionOf(p) } : {}), gear, skin: skinOf(p), name: p.last, hair, key: `${p.id}-${hashSeed(JSON.stringify(gear)).toString(36)}` };
+  return { gait: gaitOf(p), ...(p.pos === "QB" ? { passer: true, motion: motionOf(p) } : {}), gear, skin: skinOf(p), name: p.last, hair, ...(p.look?.ink ? { ink: p.look.ink } : {}), key: `${p.id}-${p.look?.ink ?? ""}${p.look?.tint ?? ""}${hashSeed(JSON.stringify(gear)).toString(36)}` };
 }
 export const bodyOfMan = (p: Player) => ({ num: p.num, heightIn: heightOf(p), weightLb: weightOf(p), wear: wearOf(p) });

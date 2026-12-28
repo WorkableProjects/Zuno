@@ -1,5 +1,4 @@
-import { ACHIEVEMENTS as UPCYCLE_TROPHIES, PLATINUM_ID, zunoTrophyId } from "../games/upcycle/upAchievements";
-import { FEATS } from "../games/tidewater/twData";
+import { GENERAL_NAMES, PLATINUM_ROWS, RETIRED_ROWS, TROPHY_ROWS } from "./trophyData";
 
 /**
  * Trophies: a small event bus that games and screens emit into, and listeners that turn events into progress. Emitting never
@@ -34,8 +33,10 @@ export interface AchievementDef {
   /** Count needed to unlock. */
   goal: number;
   tier: Tier;
-  /** One chance per save: once the moment has passed, only a new save can earn it. */
+  /** One chance per save, or per night in a party game: once the moment has passed, only a new one can earn it. */
   missable?: true;
+  /** Only a few will have it: worth twice its metal. */
+  hard?: true;
   /** Its name and terms stay covered until it is earned. */
   hidden?: true;
   /** Game it belongs to; omitted for Zuno's own. */
@@ -62,119 +63,44 @@ const addSeen = (p: Progress, v: string) => {
 };
 
 const GENERAL_ACHIEVEMENTS: readonly AchievementDef[] = [
-  { id: "first-game", label: "First game", description: "Start your first game.", goal: 1, tier: "bronze", step: (ev, p) => (ev.type === "gameStarted" ? p.count + 1 : null) },
-  { id: "regular", label: "Regular", description: "Start 10 games.", goal: 10, tier: "bronze", step: (ev, p) => (ev.type === "gameStarted" ? p.count + 1 : null) },
-  { id: "marathon", label: "Marathon", description: "Start 50 games.", goal: 50, tier: "silver", step: (ev, p) => (ev.type === "gameStarted" ? p.count + 1 : null) },
+  { id: "first-game", label: GENERAL_NAMES["first-game"], description: "Start your first game.", goal: 1, tier: "bronze", step: (ev, p) => (ev.type === "gameStarted" ? p.count + 1 : null) },
+  { id: "regular", label: GENERAL_NAMES["regular"], description: "Start 10 games.", goal: 10, tier: "bronze", step: (ev, p) => (ev.type === "gameStarted" ? p.count + 1 : null) },
+  { id: "marathon", label: GENERAL_NAMES["marathon"], description: "Start 50 games.", goal: 50, tier: "silver", step: (ev, p) => (ev.type === "gameStarted" ? p.count + 1 : null) },
   {
     id: "explorer",
-    label: "Explorer",
+    label: GENERAL_NAMES["explorer"],
     description: "Play every Zuno game at least once.",
     goal: GAME_TYPES.length,
     tier: "silver",
     step: (ev, p) => (ev.type === "gameStarted" && GAME_TYPES.includes(ev.gameType) ? addSeen(p, ev.gameType) : null),
   },
-  { id: "host", label: "Host with the most", description: "Host an online room.", goal: 1, tier: "bronze", step: (ev, p) => (ev.type === "roomHosted" ? p.count + 1 : null) },
-  { id: "builder", label: "Builder", description: "Open the game builder.", goal: 1, tier: "bronze", step: (ev, p) => (ev.type === "builderOpened" ? p.count + 1 : null) },
-  { id: "stylist", label: "Stylist", description: "Try three different themes.", goal: 3, tier: "bronze", step: (ev, p) => (ev.type === "themeChanged" ? addSeen(p, ev.theme) : null) },
+  { id: "host", label: GENERAL_NAMES["host"], description: "Host an online room.", goal: 1, tier: "bronze", step: (ev, p) => (ev.type === "roomHosted" ? p.count + 1 : null) },
+  { id: "builder", label: GENERAL_NAMES["builder"], description: "Open the game builder.", goal: 1, tier: "bronze", step: (ev, p) => (ev.type === "builderOpened" ? p.count + 1 : null) },
+  { id: "stylist", label: GENERAL_NAMES["stylist"], description: "Try three different themes.", goal: 3, tier: "bronze", step: (ev, p) => (ev.type === "themeChanged" ? addSeen(p, ev.theme) : null) },
 ];
 
-/** A game's trophy, advanced by `reportEvent(gameType, moment)`. */
-const moment = (id: string, gameType: string, mom: string, label: string, description: string, goal: number, tier: Tier): AchievementDef => ({
-  id,
-  label,
-  description,
-  goal,
-  tier,
-  gameType,
+/** Every trophy of the table (trophyData.ts), advanced by `reportEvent(gameType, moment)`. */
+const EARNABLE: readonly AchievementDef[] = Object.entries(TROPHY_ROWS).flatMap(([gameType, rows]) => rows.map(([id, mom, label, description, goal, tier, marks = ""]): AchievementDef => ({
+  id, label, description, goal, tier, gameType,
+  ...(marks.includes("m") && { missable: true as const }), ...(marks.includes("h") && { hidden: true as const }), ...(marks.includes("x") && { hard: true as const }),
   step: (ev, p) => (ev.type === "gameMoment" && ev.gameType === gameType && ev.moment === mom ? p.count + 1 : null),
-});
-/** A trophy its game reports by its own id, once. */
-const once = (id: string, gameType: string, label: string, description: string, tier: Tier) => moment(id, gameType, id, label, description, 1, tier);
-
-/** Marks a trophy that a save can miss for good. */
-const missable = (a: AchievementDef): AchievementDef => ({ ...a, missable: true });
-
-const EARNABLE: readonly AchievementDef[] = [
-  moment("gridiron-td-10", "gridiron", "touchdown", "Red zone regular", "Score 10 touchdowns.", 10, "bronze"),
-  moment("gridiron-win", "gridiron", "gameWon", "Winner winner", "Win a Gridiron game.", 1, "bronze"),
-  moment("gridiron-td-50", "gridiron", "touchdown", "Touchdown machine", "Score 50 touchdowns.", 50, "silver"),
-  moment("gridiron-comeback", "gridiron", "comebackWin", "Comeback kid", "Win a game after trailing by 10 or more.", 1, "silver"),
-  moment("gridiron-win-10", "gridiron", "gameWon", "Winning streak", "Win 10 Gridiron games.", 10, "gold"),
-  moment("gridiron-dynasty", "gridiron", "titleWon", "Dynasty", "Win 3 league titles.", 3, "gold"),
-  missable(moment("gridiron-rookie", "gridiron", "rookieTitle", "Beginner's luck, they said", "Win the league title in your first season with a career.", 1, "gold")),
-  // Tidewater's feats, one trophy each. The mythic one is counted from the catch, with its bigger sibling.
-  ...FEATS.map((f) => moment(`tide-${f.id}`, "tidewater", f.id === "mythic" ? "mythicCaught" : `feat:${f.id}`, f.name, f.desc, 1, f.tier)).map((a, i) => (FEATS[i].missable ? missable(a) : a)),
-  moment("tide-mythic-5", "tidewater", "mythicCaught", "Deep legend", "Catch 5 mythic fish.", 5, "gold"),
-  moment("tide-archivist", "tidewater", "archiveLegendary", "Archivist", "Archive a legendary catch.", 1, "silver"),
-  moment("tide-collector", "tidewater", "collectionClaimed", "Collector", "Claim 5 collections.", 5, "silver"),
-  once("kw-starter", "kithward", "Chosen", "Meet your first kith.", "bronze"),
-  once("kw-friends-5", "kithward", "Good company", "Befriend 5 different kith.", "bronze"),
-  once("kw-seal-1", "kithward", "First light", "Relight your first Waystone.", "bronze"),
-  once("kw-seal-3", "kithward", "Lamplighter", "Earn 3 Trial Seals.", "silver"),
-  once("kw-friends-10", "kithward", "Friend of the valley", "Befriend 10 different kith.", "silver"),
-  missable(once("kw-small-circle", "kithward", "Small circle", "Earn your first Trial Seal with no more than 3 kith befriended.", "silver")),
-  missable(once("kw-wardened", "kithward", "No easy lanterns", "Earn a Trial Seal on a journey begun as Wardened.", "silver")),
-  once("kw-seal-5", "kithward", "Every Waystone", "Earn all 5 Trial Seals.", "gold"),
-  once("kw-friends-16", "kithward", "Hollowvale knows you", "Befriend 16 different kith in one journey.", "gold"),
-  once("kw-hollow", "kithward", "Not alone up here", "Win over the Hollow Heart at Skyrest.", "gold"),
-  // UPCYCLE keeps its own list and reports each one by its id here.
-  ...UPCYCLE_TROPHIES.filter((a) => a.id !== PLATINUM_ID).map((a) => ({ ...once(zunoTrophyId(a.id), "upcycle", a.name, a.description, a.tier), ...(a.missable && { missable: true as const }), ...(a.hidden && { hidden: true as const }) })),
-  moment("jeo-sweep", "jeopardy", "boardCleared", "Clean sweep", "Clear a Jeopardy board.", 1, "bronze"),
-  moment("jeo-final", "jeopardy", "finalPlayed", "Final answer", "Play a Final round.", 1, "bronze"),
-  moment("jeo-sweep-5", "jeopardy", "boardCleared", "Board wipe", "Clear 5 Jeopardy boards.", 5, "silver"),
-  moment("jeo-sweep-20", "jeopardy", "boardCleared", "Quiz night institution", "Clear 20 Jeopardy boards.", 20, "gold"),
-  moment("head-first", "headbands", "guessedIdentity", "It's me", "Guess your identity.", 1, "bronze"),
-  moment("head-mind", "headbands", "guessedIdentity", "Mind reader", "Guess your identity 10 times.", 10, "silver"),
-  moment("head-mind-50", "headbands", "guessedIdentity", "Open book", "Guess your identity 50 times.", 50, "gold"),
-  moment("liar-first", "liar", "fooledRoom", "Straight face", "Fool the whole room.", 1, "bronze"),
-  moment("liar-silver", "liar", "fooledRoom", "Silver tongue", "Fool the room 5 times.", 5, "silver"),
-  moment("liar-gold", "liar", "fooledRoom", "Nobody suspects a thing", "Fool the room 20 times.", 20, "gold"),
-  moment("rpg-local", "rpg", "wonLocal", "Local hero", "Play a one-screen game to its winner.", 1, "bronze"),
-  moment("rpg-local-5", "rpg", "wonLocal", "House regular", "Play 5 one-screen games to their winner.", 5, "silver"),
-  moment("rpg-local-15", "rpg", "wonLocal", "High roller", "Play 15 one-screen games to their winner.", 15, "gold"),
-  moment("bj-first-21", "blackjack", "hit21", "Twenty-one", "Hit 21.", 1, "bronze"),
-  moment("bj-21", "blackjack", "hit21", "House edge", "Hit 21 ten times.", 10, "silver"),
-  moment("bj-21-50", "blackjack", "hit21", "Asked to leave", "Hit 21 fifty times.", 50, "gold"),
-  moment("draw-first", "drawit", "guessed", "They got it", "Get a drawing guessed.", 1, "bronze"),
-  moment("draw-picasso", "drawit", "guessed", "Picasso", "Get 25 drawings guessed.", 25, "silver"),
-  moment("draw-gallery", "drawit", "guessed", "Own exhibition", "Get 100 drawings guessed.", 100, "gold"),
-  moment("feud-clear", "feud", "cleared", "Full board", "Clear a Feud board.", 1, "bronze"),
-  moment("feud-sweep", "feud", "sweep", "Survey says", "Clear a Feud board without a strike.", 1, "silver"),
-  moment("feud-sweep-10", "feud", "sweep", "Ask everyone", "Clear 10 Feud boards without a strike.", 10, "gold"),
-];
+})));
 
 const othersOf = (gameType: string) => EARNABLE.filter((a) => a.gameType === gameType);
-/** The one platinum of a game: all of its other trophies. */
-const platinum = (id: string, gameType: string, label: string, name: string): AchievementDef => ({
-  id,
-  label,
-  description: `Earn every other ${name} trophy.`,
-  goal: othersOf(gameType).length,
-  tier: "platinum",
-  gameType,
-  step: () => null,
-});
-const PLATINUMS: readonly AchievementDef[] = [
-  platinum("gridiron-platinum", "gridiron", "First ballot", "Gridiron GM"),
-  platinum("tide-platinum", "tidewater", "The whole tide", "Tidewater"),
-  platinum("kw-platinum", "kithward", "Keeper of the light", "Kithward"),
-  platinum("up-platinum", "upcycle", "The whole scrapyard", "UPCYCLE"),
-  platinum("jeo-platinum", "jeopardy", "In the form of a platinum", "Jeopardy"),
-  platinum("head-platinum", "headbands", "I know exactly who I am", "Headbands"),
-  platinum("liar-platinum", "liar", "The perfect lie", "LIAR"),
-  platinum("rpg-platinum", "rpg", "The whole pot", "Rock Paper Gamble"),
-  platinum("bj-platinum", "blackjack", "Broke the bank", "Blackjack"),
-  platinum("draw-platinum", "drawit", "Old master", "Draw It"),
-  platinum("feud-platinum", "feud", "Number one answer", "Survey Feud"),
-];
+const GAME_NAMES: Record<string, string> = { gridiron: "Gridiron GM", tidewater: "Tidewater", kithward: "Kithward", upcycle: "UPCYCLE", jeopardy: "Jeopardy", headbands: "Headbands", liar: "LIAR", rpg: "Rock Paper Gamble", blackjack: "Blackjack", drawit: "Draw It", feud: "Survey Feud" };
+/** The one platinum of a game: all of its other trophies. Whoever has it keeps it when a game gets new ones. */
+const PLATINUMS: readonly AchievementDef[] = Object.entries(PLATINUM_ROWS).map(([gameType, [id, label]]) => ({ id, label, description: `Earn every other ${GAME_NAMES[gameType]} trophy.`, goal: othersOf(gameType).length, tier: "platinum", gameType, step: () => null }));
 /** Zuno's own gold, for the first platinum anywhere. */
-const FIRST_PLATINUM: AchievementDef = { id: "first-platinum", label: "Shelf of its own", description: "Earn a platinum trophy in any game.", goal: 1, tier: "gold", step: () => null };
+const FIRST_PLATINUM: AchievementDef = { id: "first-platinum", label: GENERAL_NAMES["first-platinum"], description: "Earn a platinum trophy in any game.", goal: 1, tier: "gold", step: () => null };
 
 export const GAME_ACHIEVEMENTS: readonly AchievementDef[] = [...EARNABLE, ...PLATINUMS];
 const ALL_BUT_ONE: readonly AchievementDef[] = [...GENERAL_ACHIEVEMENTS, FIRST_PLATINUM, ...GAME_ACHIEVEMENTS];
 /** The last one there is. Its goal grows with every trophy that is added. */
 export const GOD: AchievementDef = { id: "zuno-god", label: "God of Zuno", description: "Earn every other trophy in Zuno.", goal: ALL_BUT_ONE.length, tier: "god", step: () => null };
 export const ACHIEVEMENTS: readonly AchievementDef[] = [GOD, ...ALL_BUT_ONE];
+
+/** Not given any more, and kept by whoever has them: on the shelf as "Retired", and worth what they were. */
+export const RETIRED: readonly AchievementDef[] = RETIRED_ROWS.map(([id, label, tier]) => ({ id, label, description: "Not given any more. Yours to keep.", goal: 1, tier, gameType: "upcycle", step: () => null }));
 
 /** The trophies that follow from others: platinums, the one for having a platinum, and last the one for having them all. Changes `map`, returns what that unlocked. */
 function settle(map: ProgressMap, now: number): AchievementDef[] {
@@ -306,12 +232,16 @@ export function syncTrophies(ids: readonly string[]) {
   persist?.(progress);
 }
 
+/** Kept among what a trophy has seen, so that it travels with the account: the admin gave this one. */
+const GIVEN = "given";
+export const wasGiven = (p: Progress | undefined): boolean => !!p?.seen?.includes(GIVEN);
+
 /** Trophies the admin gave (profile.ts): on the shelf and announced, each in its turn, along with any they complete. */
 export function receiveTrophies(ids: readonly string[]) {
   const now = Date.now(), next = { ...progress };
   const got = ACHIEVEMENTS.filter((def) => ids.includes(def.id) && !next[def.id]?.at);
   if (!got.length) return;
-  for (const def of got) next[def.id] = { ...next[def.id], count: def.goal, at: now };
+  for (const def of got) next[def.id] = { ...next[def.id], count: def.goal, at: now, seen: [...(next[def.id]?.seen ?? []), GIVEN].slice(-16) };
   got.push(...settle(next, now));
   progress = next;
   writeLocal(progress);

@@ -3,8 +3,8 @@ import type { BackgroundPreset } from "../../game-files/schema/common";
 import { GradientField, scenePalette } from "../backdrop/GradientField";
 import { Parts3D } from "../backdrop/Parts3D";
 import { ZunoField } from "../backdrop/ZunoField";
-import { GameScene } from "../../games/scenes/GameScene";
-import { UpcycleShaft } from "../../games/upcycle/landing/UpcycleShaft";
+import { GridironLive } from "../../games/scenes/GridironLive";
+import { StageScene } from "../../games/scenes/StageScene";
 import { getSceneDir } from "../console/motion";
 import { freezeBackdrop } from "../../lib/motionGovernor";
 import "./backdrop.css";
@@ -35,17 +35,6 @@ function Scene({ accent, preset, artwork }: Pick<BackdropSpec, "accent" | "prese
   );
 }
 
-/** A game's own animated scene, with its floating parts in front. */
-function OwnScene({ spec }: { spec: BackdropSpec }) {
-  const palette = useMemo(() => scenePalette(spec.accent), [spec.accent]);
-  return (
-    <div className="bg-scene" style={{ "--game": spec.accent } as React.CSSProperties}>
-      {spec.scene === "upcycle" ? <UpcycleShaft /> : <GameScene game={spec.scene!} />}
-      {spec.artwork && <Parts3D kind={spec.artwork} palette={palette} />}
-    </div>
-  );
-}
-
 /** When the scene is held still, what has just arrived is pinned at its first pose too, so it costs one flat layer instead of a dozen paused ones. */
 function useHeldStill(changed: unknown) {
   useEffect(() => {
@@ -62,26 +51,17 @@ function useHeldStill(changed: unknown) {
   }, [changed]);
 }
 
-/** After the color has come in and the old scene is gone (FADE_MS). */
-const SCENE_AFTER_MS = 520;
-
-const Layer = memo(function Layer({ spec, gate }: { spec: BackdropSpec; gate: boolean }) {
+const Layer = memo(function Layer({ spec, gate, paused }: { spec: BackdropSpec; gate: boolean; paused: boolean }) {
   const [coverState, setCoverState] = useState<"loading" | "ready" | "failed">("loading");
   const [dir] = useState(getSceneDir);
-  // A game's scene costs more to build and draw than everything over it together, so its color comes first and it follows when the
-  // step along the row has landed. A game that is only passed over never gets that far.
-  const [ripe, setRipe] = useState(false);
-  useEffect(() => {
-    if (!spec.scene || spec.scene === "zuno") return;
-    const t = window.setTimeout(() => startTransition(() => setRipe(true)), SCENE_AFTER_MS);
-    return () => window.clearTimeout(t);
-  }, [spec.scene]);
-  useHeldStill(ripe);
   if (spec.scene === "zuno") return <div className="bg-layer"><ZunoField gate={gate} /></div>;
   if (spec.scene) return (
-    <div className="bg-layer is-wash" style={{ "--game": spec.accent, "--dir": dir } as React.CSSProperties}>
-      <div className="bg-wash" />
-      {ripe && <OwnScene spec={spec} />}
+    <div className="bg-layer is-stage" style={{ "--game": spec.accent, "--dir": dir } as React.CSSProperties}>
+      <div className="bg-slide">
+        <StageScene game={spec.scene} paused={paused} />
+        {spec.scene === "gridiron" && <GridironLive />}
+      </div>
+      <div className="bg-near" />
     </div>
   );
   return (
@@ -103,7 +83,7 @@ const Layer = memo(function Layer({ spec, gate }: { spec: BackdropSpec; gate: bo
   );
 });
 
-const FADE_MS = 420;
+const FADE_MS = 360;
 const SETTLE_MS = 40;
 
 /**
@@ -116,7 +96,8 @@ export function AmbientBackground({ spec, dim, paused = false, gate = false }: {
   const [lingered, setLingered] = useState(false);
 
   useEffect(() => {
-    // Wait a beat so racing across the rail does not start a fade per tile.
+    // A game's scene is a picture that is ready: it comes at once.
+    // Anything else waits a beat, so racing across the rail does not start a fade per tile.
     // In pieces: a scene is hundreds of shapes, and the page over it is moving.
     const swap = () =>
       startTransition(() => setLayers((prev) => {
@@ -125,12 +106,14 @@ export function AmbientBackground({ spec, dim, paused = false, gate = false }: {
       }));
     // While the PLAY launch overlay covers the screen the new scene would only be built behind it
     // and compete with the overlay for frames, so it is brought in once the launch has finished.
+    const now = !!spec.scene && spec.scene !== "zuno";
     const launching = () => document.documentElement.hasAttribute("data-launching");
     let settle = 0;
     const onEnd = () => {
       settle = window.setTimeout(swap, SETTLE_MS);
     };
     if (launching()) window.addEventListener("zuno:launch-end", onEnd, { once: true });
+    else if (now) setLayers((prev) => { const top = prev[prev.length - 1]; return top.key === spec.key ? prev : [top, spec]; });
     else settle = window.setTimeout(swap, SETTLE_MS);
     return () => {
       window.clearTimeout(settle);
@@ -153,11 +136,12 @@ export function AmbientBackground({ spec, dim, paused = false, gate = false }: {
     return () => window.clearTimeout(done);
   }, [layers]);
 
+  // The one that is left goes the way the new one pushes it.
   return (
-    <div ref={root} className={`backdrop${dim ? " is-dim" : ""}${lingered ? " is-lingering" : ""}${paused ? " is-paused" : ""}${gate ? " is-gate" : ""}`} aria-hidden="true">
+    <div ref={root} style={{ "--next-dir": getSceneDir() } as React.CSSProperties} className={`backdrop${dim ? " is-dim" : ""}${lingered ? " is-lingering" : ""}${paused ? " is-paused" : ""}${gate ? " is-gate" : ""}`} aria-hidden="true">
       <div className="bg-parallax">
         {layers.map((l) => (
-          <Layer key={l.key} spec={l} gate={gate} />
+          <Layer key={l.key} spec={l} gate={gate} paused={paused} />
         ))}
       </div>
       <div className="backdrop-drift" />

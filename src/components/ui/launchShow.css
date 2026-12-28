@@ -1,0 +1,16 @@
+/* Opening a game (launchShow.ts): a layer over everything, so that nothing on the page can cut the icon off. */
+.ls { position: fixed; inset: 0; z-index: 140; overflow: hidden; contain: strict; perspective: 1400px; user-select: none; touch-action: none; --deep: color-mix(in oklab, var(--game) 34%, #080b12); --mid: color-mix(in oklab, var(--game) 58%, #0a0e16); }
+.ls i { font-style: normal; }
+.ls-curtain { position: absolute; inset: 0; overflow: hidden; }
+.ls-part { position: absolute; background: var(--deep); will-change: transform; }
+/* Parts that move one after another differ a little, so that they read as parts. */
+.ls:is([data-game="jeopardy"], [data-game="feud"], [data-game="blackjack"], [data-game="rpg"]) .ls-part:nth-child(even) { background: color-mix(in oklab, var(--game) 40%, #080b12); }
+.ls:is([data-game="blackjack"], [data-game="rpg"]) .ls-part { border-radius: 3vmin; box-shadow: 0 0 0 2px color-mix(in oklab, var(--game) 70%, #fff); }
+.ls[data-game="liar"] .ls-part { background: linear-gradient(90deg, #0a0709, var(--deep)); } .ls[data-game="liar"] .ls-part + .ls-part { background: linear-gradient(270deg, #0a0709, var(--deep)); }
+.ls:is([data-game="gridiron"], [data-game="upcycle"]) .ls-part { background: repeating-linear-gradient(180deg, var(--deep) 0 7vh, color-mix(in oklab, var(--game) 27%, #080b12) 7vh 14vh); }
+.ls-part.is-water { background: linear-gradient(180deg, var(--mid), var(--deep) 60%); } .ls-part.is-water::before { content: ""; position: absolute; inset: -5vh 0 auto; height: 10vh; background: radial-gradient(circle at 50% 100%, var(--mid) 0 69%, transparent 70%) 0 0 / 14vh 10vh repeat-x; }
+.ls-glow { position: absolute; left: 50%; top: 44%; width: 120vmin; height: 120vmin; margin: -60vmin 0 0 -60vmin; opacity: 0; background: radial-gradient(closest-side, color-mix(in oklab, var(--game) 78%, #fff) 0, color-mix(in oklab, var(--game) 50%, transparent) 34%, transparent 72%); }
+.ls-logo { position: absolute; display: block; will-change: transform; transform-style: preserve-3d; } .ls-act { position: absolute; inset: 0; display: block; transform-style: preserve-3d; } .ls-act img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ls-bit { position: absolute; left: 50%; top: 44%; width: 1.5vmin; height: 1.5vmin; margin: -0.75vmin; border-radius: 50%; opacity: 0; background: color-mix(in oklab, var(--game) 45%, #fff); } .ls-bit:nth-child(3n) { background: #fff; }
+.ls:is([data-game="jeopardy"], [data-game="feud"], [data-game="drawit"]) .ls-bit { width: 2.2vmin; height: 1.1vmin; border-radius: 1px; } .ls[data-game="kithward"] .ls-bit { border-radius: 0; } .ls[data-game="blackjack"] .ls-bit { width: 1.7vmin; height: 2.4vmin; border-radius: 2px; }
+.ls-name { position: absolute; inset: auto 0 14%; display: block; text-align: center; white-space: nowrap; color: #fff; font: var(--game-font-weight, 400) clamp(26px, 6.4vmin, 76px) / 1.2 var(--game-font, var(--font-ui)); } .ls-name i { display: inline-block; opacity: 0; }

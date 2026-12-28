@@ -2,7 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { SHEETS, type Key, type Row, type SheetId } from "../sim/control/scheme";
 import { usePad } from "../plays/usePad";
-import { RowText } from "./Glyph";
+import type { PadKind } from "../sim/control/pad";
+import { PadFor, RowText } from "./Glyph";
+import { PsMark, XboxMark } from "./PadBadge";
+import { usePadKind } from "./playPad";
 
 /** Where on the drawing each button is, and on which side its words go. */
 const SPOT: Record<string, [number, number]> = {
@@ -12,6 +15,27 @@ const SPOT: Record<string, [number, number]> = {
 const base = (k: Key) => (k.startsWith("ls") ? "ls" : k.startsWith("rs") ? "rs" : k);
 const left = (r: Row) => (r.keys[0] === "l2" && r.keys[1] === "rs-up") || SPOT[base(r.keys[r.keys.length > 1 && r.note !== "double" ? r.keys.length - 1 : 0])][0] <= 300;
 
+/** An Xbox controller has its left stick up and its arrows down. */
+const XSPOT: Record<string, [number, number]> = {
+  l2: [140, 40], l1: [140, 70], r2: [460, 40], r1: [460, 70], touch: [262, 138], up: [236, 206], left: [214, 228], right: [258, 228], down: [236, 250], triangle: [452, 112], square: [418, 146], circle: [486, 146], cross: [452, 180],
+  ls: [150, 146], l3: [150, 146], rs: [364, 228], r3: [364, 228],
+};
+function XboxDrawing({ lit }: { lit: Set<string> }) {
+  const on = (k: string) => (lit.has(k) ? "cs-b is-on" : "cs-b"), [dx, dy] = XSPOT.up;
+  return (
+    <svg className="cs-pad" data-pad="xbox" viewBox="0 0 600 340" aria-hidden="true">
+      <path className={on("l2")} d="M104 54c0-28 14-42 36-42s36 14 36 42z" /><path className={on("r2")} d="M424 54c0-28 14-42 36-42s36 14 36 42z" />
+      <path className={on("l1")} d="M96 86c4-16 14-24 34-26h66c20 0 32 8 36 22z" /><path className={on("r1")} d="M504 86c-4-16-14-24-34-26h-66c-20 0-32 8-36 22z" />
+      <path className="cs-shell" d="M172 78c30-2 58 4 128 4s98-6 128-4c60 4 92 26 106 74 14 46 28 104 24 142-3 30-34 40-58 18-22-20-40-54-74-54H174c-34 0-52 34-74 54-24 22-55 12-58-18-4-38 10-96 24-142 14-48 46-70 106-74z" />
+      <circle className="cs-dark" cx="300" cy="104" r="17" /><path className="cs-mark" d="M291 96c6 4 12 12 18 17M309 96c-6 4-12 12-18 17" />
+      <rect className={on("touch")} x="250" y="129" width="24" height="18" rx="9" /><rect className={on("options")} x="326" y="129" width="24" height="18" rx="9" />
+      <circle className="cs-dark" cx={dx} cy={dy + 22} r="36" />
+      {([["up", 0, -22], ["down", 0, 22], ["left", -22, 0], ["right", 22, 0]] as const).map(([k, x, y]) => <rect key={k} className={on(k)} x={dx + x - 9} y={dy + 22 + y - 9} width="18" height="18" rx="4" />)}
+      {([["triangle", "Y"], ["square", "X"], ["circle", "B"], ["cross", "A"]] as const).map(([k, l]) => <g key={k}><circle className={on(k)} data-k={k} cx={XSPOT[k][0]} cy={XSPOT[k][1]} r="17" /><text className="cs-letter" x={XSPOT[k][0]} y={XSPOT[k][1] + 7}>{l}</text></g>)}
+      {(["ls", "rs"] as const).map((k) => <g key={k}><circle className="cs-well" cx={XSPOT[k][0]} cy={XSPOT[k][1]} r="36" /><circle className={lit.has(k) || lit.has(k === "ls" ? "l3" : "r3") ? "cs-b is-on" : "cs-b"} cx={XSPOT[k][0]} cy={XSPOT[k][1]} r="24" /></g>)}
+    </svg>
+  );
+}
 function Drawing({ lit }: { lit: Set<string> }) {
   const on = (k: string) => (lit.has(k) ? "cs-b is-on" : "cs-b");
   return (
@@ -32,6 +56,7 @@ function Drawing({ lit }: { lit: Set<string> }) {
 export function ControlSheets({ at, onClose }: { at?: SheetId; onClose: () => void }) {
   const [id, setId] = useState<SheetId>(at ?? "ballcarrier");
   const list = useRef<HTMLDivElement>(null);
+  const [kind, setKind] = useState<PadKind>(usePadKind());
   const sheet = SHEETS.find((s) => s.id === id)!;
   const step = (by: number) => {
     const n = (SHEETS.findIndex((s) => s.id === id) + by + SHEETS.length) % SHEETS.length;
@@ -47,15 +72,16 @@ export function ControlSheets({ at, onClose }: { at?: SheetId; onClose: () => vo
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const lit = new Set(sheet.rows.flatMap((r) => r.keys.map(base)));
   return (
-    <div className="cs" role="dialog" aria-modal="true" aria-label="PlayStation 5 controls" data-nav-scope="">
+    <div className="cs" role="dialog" aria-modal="true" aria-label="Controls" data-nav-scope="">
       <div className="cs-list" role="tablist" aria-label="Situations" aria-orientation="vertical" ref={list} onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); step(e.key === "ArrowDown" ? 1 : -1); } }}>
         {SHEETS.map((s) => <button key={s.id} type="button" role="tab" aria-selected={s.id === id} tabIndex={s.id === id ? 0 : -1} onClick={() => setId(s.id)}>{s.name}</button>)}
       </div>
       <div className="cs-sheet" role="tabpanel" aria-label={sheet.name}>
-        <ul className="cs-side">{sheet.rows.filter(left).map((r) => <li key={r.text + r.keys.join()}><RowText row={r} /></li>)}</ul>
-        <Drawing lit={lit} />
-        <ul className="cs-side is-right">{sheet.rows.filter((r) => !left(r)).map((r) => <li key={r.text + r.keys.join()}><RowText row={r} /></li>)}</ul>
+        <PadFor.Provider value={kind}><ul className="cs-side">{sheet.rows.filter(left).map((r) => <li key={r.text + r.keys.join()}><RowText row={r} /></li>)}</ul></PadFor.Provider>
+        <PadFor.Provider value={kind}>{kind === "xbox" ? <XboxDrawing lit={lit} /> : <Drawing lit={lit} />}</PadFor.Provider>
+        <PadFor.Provider value={kind}><ul className="cs-side is-right">{sheet.rows.filter((r) => !left(r)).map((r) => <li key={r.text + r.keys.join()}><RowText row={r} /></li>)}</ul></PadFor.Provider>
       </div>
+      <div className="cs-kind" role="radiogroup" aria-label="Which controller">{([["ps", "PlayStation 5"], ["xbox", "Xbox"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{k === "ps" ? <PsMark size={18} /> : <XboxMark size={16} />}{l}</button>)}</div>
       <button type="button" className="cs-back" onClick={onClose}>Back</button>
     </div>
   );

@@ -18,10 +18,13 @@ import { movePad, type Dir } from "../navigation/padNav";
 import { SoundBoard } from "../ui/SoundBoard";
 import { ChatFeedItem, ChatPanel } from "./Chat";
 import { Clock } from "./ConsoleShell";
-import { TrophyCounts, useProgress } from "./HomeScreen";
+import { Meter, TrophyCounts, useProgress } from "./HomeScreen";
+import { TrophyArt } from "./TrophyArt";
+import { defsOf, useMarked } from "../../lib/following";
 import { Leaving, usePullDown } from "./motion";
 import { guestAvatar, localName } from "./people";
-import { Bars, RadioKeys, RadioPlayer, useRadio } from "./RadioPlayer";
+import { RadioKeys, RadioPlayer, useRadio } from "./RadioPlayer";
+import { Record } from "./Record";
 import "./controlCenter.css";
 
 interface Props {
@@ -222,6 +225,8 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
     ] : []),
   ];
   const own = trophyCase(progress, engine?.gameType);
+  // The ones that are followed: this game's first.
+  const followed = defsOf(useMarked("follow")).filter((d) => !progress[d.id]?.at).sort((a, b) => Number(b.gameType === engine?.gameType) - Number(a.gameType === engine?.gameType));
   const mine = engine ? stats[engine.gameType] : undefined;
   return (
     <>
@@ -246,8 +251,8 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
               </button>
             )}
             <div className="cc-card cc-now">
+              <Record />
               <button type="button" className="cc-now-open" data-note="2" onClick={() => setSystemPanel("radio")}>
-                <Bars live={playing} />
                 <small>{playing ? "Zuno Radio" : "Zuno Radio is paused"}</small>
                 <strong>{song?.title ?? "Pick a song"}</strong>
                 {song && <small>{song.artist}</small>}
@@ -262,7 +267,7 @@ function Center({ inMenus, gameType, panel, unread, online, chat, onHome, onStat
             {own.total > 0 && (inMenus ? (
               <button type="button" className="cc-card" data-note="6" onClick={leave(onStats)}><TrophyCounts own={own} size={40} /><small>Level {own.level}</small><strong>Your stats</strong></button>
             ) : (
-              <div className="cc-card is-still"><TrophyCounts own={own} size={40} /><small>{own.earned.length} of {own.total} earned</small><strong>Trophies</strong></div>
+              <div className="cc-card is-still">{followed.length ? <ul className="cc-follow" aria-label="Trophies you follow">{followed.map((d) => { const n = Math.min(d.goal, progress[d.id]?.count ?? 0); return <li key={d.id}><TrophyArt def={d} /><span><b>{d.label}</b>{d.goal > 1 ? <Meter value={n / d.goal} label={`${d.label}: ${n} of ${d.goal}`} /> : <small>{d.description}</small>}</span></li>; })}</ul> : <TrophyCounts own={own} size={40} />}<small>{own.earned.length} of {own.total} earned</small><strong>Trophies</strong></div>
             ))}
             {!engine && inMenus && (
               <button type="button" className="cc-card" data-note="7" onClick={leave(onSwitchUser)}><Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={64} /><small>Playing as {name}</small><strong>Switch player</strong></button>

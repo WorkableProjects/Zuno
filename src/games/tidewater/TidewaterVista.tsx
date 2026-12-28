@@ -174,13 +174,14 @@ const VISTAS: Vista[] = [
   },
 ];
 
-export function TidewaterVista({ caption = false, className = "" }: { caption?: boolean; className?: string }) {
-  const [i, setI] = useState(0);
+export function TidewaterVista({ caption = false, className = "", scene }: { caption?: boolean; className?: string; /** Pins one water; otherwise they take turns. */ scene?: string }) {
+  const [turn, setI] = useState(0);
+  const i = scene ? Math.max(0, VISTAS.findIndex((v) => v.id === scene)) : turn;
   useEffect(() => {
-    if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (scene || typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => setI((x) => (x + 1) % VISTAS.length), HOLD_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [scene]);
   return (
     <div className={`twv ${className}`} aria-hidden="true">
       {VISTAS.map((v, k) => (

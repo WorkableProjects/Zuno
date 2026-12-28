@@ -7,14 +7,17 @@ import { cls, downOf, Facts, Final, Inline, Letters, Mark, Plus, round, Timeouts
 import { roundMark, STATIONS, type Station } from "./stations";
 import "@fontsource-variable/figtree/wght.css";
 import "@fontsource/anton/latin-400.css";
+import "@fontsource/graduate/latin-400.css";
+import "@fontsource/doto/latin-900.css";
 import "./real.css";
+import "./school.css";
 
 const Score = ({ s, x }: { s: Shown; x: 0 | 1 }) => <span className="tv-score" key={`${x}-${s.score[x]}`}><Roll text={String(s.score[x])} /></span>;
 const Logo = ({ s, x, size = 46 }: { s: Shown; x: 0 | 1; size?: number }) => <span className="tv-logo"><TeamLogo team={s.teams[x]} size={size} /></span>;
 const Clock = ({ s }: { s: Shown }) => (s.bug.final ? <span className="tv-clock">Final</span> : <span className="tv-clock"><Roll text={s.bug.clock} /></span>);
 const Pc = ({ s, colon = false }: { s: Shown; colon?: boolean }) => <span className="tv-pc" data-low={s.bug.playClockLow || undefined}>{s.bug.playClock !== null && <>{colon ? ":" : ""}<Roll text={String(s.bug.playClock).padStart(2, "0")} /></>}</span>;
 const Down = ({ s, children }: { s: Shown; children?: ReactNode }) => <span className="tv-down" data-tone={s.inline?.kind ?? (s.flag ? "flag" : undefined)}>{s.inline || s.flag ? <Inline s={s} /> : <span className="tv-dn">{children ?? downOf(s.bug)}</span>}</span>;
-const Period = ({ s }: { s: Shown }) => <span className="tv-per" key={s.bug.period}>{s.bug.period}</span>;
+const Period = ({ s }: { s: Shown }) => s.bug.final ? null : <span className="tv-per" key={s.bug.period}>{s.bug.period}</span>;
 const Team = ({ s, x, children, className = "" }: { s: Shown; x: 0 | 1; children: ReactNode; className?: string }) => <div className={`tv-team ${cls(s, x)} ${className}`} style={panelVars(s.colors[x])}>{children}<Plus s={s} side={x} /></div>;
 const Abbr = ({ s, x, record = false }: { s: Shown; x: 0 | 1; record?: boolean }) => <span className="tv-id"><b>{s.bug.teams[x].abbr}</b>{record && <small>{s.bug.teams[x].record}</small>}</span>;
 
@@ -72,7 +75,32 @@ const yt = (s: Shown) => <>
   </div>
   <div className="yt-foot"><span><Period s={s} /><Clock s={s} /><Pc s={s} /></span><Down s={s}>{s.poss === 1 && "◂ "}{downOf(s.bug)}{s.poss === 0 && " ▸"}</Down></div>
 </>;
-const BARS: Record<Station, (s: Shown) => ReactNode> = { cbs, fox, nbc, tnf, espn, nfln, netflix, yt };
+/** The board at the end of a high school field: everything has its painted word and its bulbs. */
+const Bulbs = ({ word, children, wide }: { word: string; children: ReactNode; wide?: boolean }) => <span className={`hs-slot${wide ? " is-wide" : ""}`}><small>{word}</small><b>{children}</b></span>;
+const hs = (s: Shown) => {
+  const [down, togo] = /&/.test(s.bug.down) ? s.bug.down.split(" & ") : ["", ""];
+  const side = (x: 0 | 1) => <Team s={s} x={x}><span className="hs-who"><small>{x === 0 ? "Home" : "Guest"}</small><b>{s.teams[x].name}</b><Timeouts s={s} side={x} /></span><Score s={s} x={x} /></Team>;
+  return <>
+    {side(1)}
+    <div className="hs-mid">
+      <div className="hs-time"><Clock s={s} /></div>
+      {s.inline || s.flag || !down ? <div className="hs-news"><Down s={s} /></div> : <div className="hs-row"><Bulbs word="Down">{down.replace(/\D/g, "")}</Bulbs><Bulbs word="To go">{togo.replace(/^goal$/i, "G")}</Bulbs><Bulbs word="Qtr">{s.bug.period.replace(/[a-z]+$/i, "") || s.bug.period}</Bulbs><Bulbs word="Play"><Pc s={s} /></Bulbs></div>}
+    </div>
+    {side(0)}
+    <span className="hs-net">Channel 8</span>
+  </>;
+};
+/** Saturday: the crests stand up out of the bar, the school's place in the country goes before its name. */
+const college = (s: Shown) => {
+  const name = (x: 0 | 1) => <span className="tv-id"><b>{s.teams[x].rank ? <i>{s.teams[x].rank}</i> : null}{s.teams[x].city}</b><small>{s.teams[x].name}, {s.bug.teams[x].record}</small></span>;
+  return <>
+    <Team s={s} x={1}><Logo s={s} x={1} size={82} />{name(1)}<Score s={s} x={1} /><Timeouts s={s} side={1} /></Team>
+    <div className="cg-mid"><Period s={s} /><Clock s={s} /><Pc s={s} colon /></div>
+    <Team s={s} x={0}><Score s={s} x={0} />{name(0)}<Logo s={s} x={0} size={82} /><Timeouts s={s} side={0} /></Team>
+    <div className="cg-foot" style={panelVars(s.colors[s.poss ?? 0])}><Down s={s} />{s.bug.spot && <span className="cg-spot">{s.bug.spot}</span>}</div>
+  </>;
+};
+const BARS: Record<Station, (s: Shown) => ReactNode> = { cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college };
 
 export function RealBug(s: Shown) {
   const { bug, teams, theme, info, event, e, colors } = s;

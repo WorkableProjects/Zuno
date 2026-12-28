@@ -3,7 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AlertTriangle } from "lucide-react";
 import "@fontsource-variable/saira/wdth.css";
 import type { GridironFile } from "../../game-files/schema/gridiron";
-import { reportEvent } from "../../lib/achievements";
+import { reportEvent, syncTrophies } from "../../lib/achievements";
+import { gmEarned } from "./gmTrophies";
 import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
 import { finishLiveGame, isFired, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
@@ -19,12 +20,14 @@ import { Playbook } from "./screens/Playbook";
 import { Ctx, RevCtx, DirtyCtx, type GmCtx } from "./screens/ui";
 import { BoxScore } from "./shell/BoxScore";
 import { Office, StaffRoom } from "./shell/Coach";
+import { PressScreen } from "./shell/Press";
+import { CoachCreator } from "./shell/CoachCreator";
 import { Contracts } from "./shell/Contracts";
 import { DepthChart } from "./shell/Depth";
 import { Specialists } from "./shell/Specialists";
 import { DraftRoom } from "./shell/Draft";
 import { Gameday, WeekRecap, type Look } from "./shell/Gameday";
-import { Awards, Bracket, HallOfFame, Leaders, Records, Scores, Seasons, Standings } from "./shell/League";
+import { Awards, Bracket, HallOfFame, Leaders, Records, Crews, Scores, Seasons, Standings } from "./shell/League";
 import { Market } from "./shell/Market";
 import { director, type SceneSpec } from "./shell/motion";
 import { parseRoute, playoffsSet, sectionOf } from "./shell/nav";
@@ -60,6 +63,8 @@ const BroadcastPick = lazy(() => import("./shell/BroadcastPick"));
 const loadGameDay = () => import("./screens/GameDay");
 const GameDay = lazy(() => loadGameDay().then((m) => ({ default: m.GameDay })));
 
+const RoadPlay = lazy(() => import("./rtg/ui/RoadPlay"));
+
 interface Props {
   file: GridironFile;
   onExit: () => void;
@@ -91,7 +96,7 @@ function exportCareer(c: Career): string {
 }
 
 export function GridironPlay({ file, onExit }: Props) {
-  const [career, setCareer] = useState<Career | null>(null);
+  const [career, setCareer] = useState<Career | null>(null), [road, setRoad] = useState(false);
   // Everything pressed in here sounds like a football building, not like the launcher.
   useEffect(() => {
     const unregister = registerSfxSet(gmUiSet);
@@ -99,9 +104,9 @@ export function GridironPlay({ file, onExit }: Props) {
   }, []);
   return (
     <div className="gr-app" style={gameFontStyle("gridiron")}>
-      {career
+      {road ? <Suspense fallback={null}><RoadPlay onExit={() => setRoad(false)} /></Suspense> : career
         ? <Franchise key={`${career.slot}-${career.seed}`} career={career} onSlots={() => setCareer(null)} onExit={onExit} />
-        : <Saves file={file} onExit={onExit} onLoad={(c, fresh) => { setCareer(c); if (fresh) void director.play(sceneFor.hired(c.coachName, userTeam(c).name)); }} />}
+        : <Saves file={file} onExit={onExit} onRoad={() => setRoad(true)} onLoad={(c, fresh) => { setCareer(c); if (fresh) void director.play(sceneFor.hired(c.coachName, userTeam(c).name)); }} />}
     </div>
   );
 }
@@ -128,6 +133,15 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const dirtyRef = useRef(false), routeRef = useRef(route), toastId = useRef(0), rev = useRef(0), busyRef = useRef(false);
   const origin = useRef<DOMRect | null>(null), opener = useRef<HTMLElement | null>(null);
   routeRef.current = route;
+
+  // Trophies follow the career: what it already had when it was opened joins quietly, and what is new since is announced.
+  const looked = useRef(false);
+  useEffect(() => {
+    const earned = gmEarned(career);
+    if (!looked.current) syncTrophies(earned);
+    else earned.forEach((id) => reportEvent("gridiron", id));
+    looked.current = true;
+  }, [tick, career]);
 
   const flash = useCallback((m?: string) => {
     if (!m) return;
@@ -250,7 +264,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       const me = userTeam(career);
       if (career.history.length > seasons) {
         const h = career.history[career.history.length - 1];
-        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); if (career.history.length === 1) reportEvent("gridiron", "rookieTitle"); }
+        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); if (career.history.length === 1 && !career.god) reportEvent("gridiron", "rookieTitle"); }
         else if (h.champion !== null) {
           const g = playoffGames(career).find((x) => x.round === "BOWL"), w = career.teams[h.champion];
           if (g?.result) scenes.push(sceneFor.crowned({ champion: w.id, year: h.year, over: loserOf(g)!, score: `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` }, `${w.city} ${w.name}`));
@@ -386,6 +400,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "road": return <Road key={arg} at={arg ? Number(arg) : undefined} />;
       case "playoffleaders": return <PlayoffLeaders />;
       case "week": return <Week />;
+      case "press": return <PressScreen />;
       case "practice": return <Practice />;
       case "plan": return <GamePlan />;
       case "roster": return <RosterHome />;
@@ -407,12 +422,14 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "history": return <Seasons />;
       case "hof": return <HallOfFame />;
       case "records": return <Records />;
+      case "crews": return <Crews />;
       case "recap": return <SeasonRecap year={Number(arg) || undefined} />;
       case "coach": return <Office />;
       case "owner": return <OwnerOffice />;
       case "camp": return <CampBattles />;
       case "stadium": return <StadiumScreen />;
       case "staff": return <StaffRoom />;
+      case "creator": return <CoachCreator key={arg} start={arg} />;
       case "playbook": return <div className="gx-page gx-playbook"><Title>Playbook</Title><Playbook /></div>;
       case "auto": return <AutoScreen />;
       case "rules": return <RulesScreen />;

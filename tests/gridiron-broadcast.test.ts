@@ -387,19 +387,16 @@ describe("packages", () => {
     expect(pickThemeId({ year: 2026, week: 3, today: new Date(2027, 2, 18) })).toBe("regular");
     expect(pickThemeId({ year: 2026, week: 22, round: "BOWL", today })).toBe("bowl");
     for (const id of THEME_IDS) expect(pickThemeId({ year: 2026, week: 3, setting: id })).toBe(id);
-    const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true, impact: true, control: "auto", playCam: "close", hints: true, station: "auto" };
+    const view = { network: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true, station: "auto" };
     expect(parseSettings(null)).toEqual({ level: "full", quick: false, ...view });
     // The seasonal dress is not a setting: an old choice of one is let go.
     expect(parseSettings('{"level":"off","quick":true,"theme":"bowl","network":"classic"}')).toEqual({ level: "off", quick: true, ...view, network: "classic" });
     expect(parseSettings('{"level":"x","network":"y","field":"4d","camera":"moon","zoom":1,"quality":null}')).toEqual({ level: "full", quick: false, ...view });
-    expect(parseSettings('{"field":"2d","camera":"all22","zoom":"wide","quality":"low"}')).toEqual({ level: "full", quick: false, ...view, field: "2d", camera: "all22", zoom: "wide", quality: "low" });
+    expect(parseSettings('{"field":"2d","camera":"all22","zoom":"wide","quality":"low"}')).toEqual({ level: "full", quick: false, ...view, field: "2d", camera: "all22", zoom: "wide" });
     expect(parseSettings('{"callKicks":false}')).toMatchObject({ callKicks: false, callFlags: true, stars: true });
     expect(parseSettings("{")).toEqual({ level: "full", quick: false, ...view });
-    // High was the default for a short while: one saved then goes back to automatic, one that was chosen stays.
-    expect(parseSettings('{"quality":"high","v":2}').quality).toBe("auto");
-    expect(parseSettings('{"quality":"high"}').quality).toBe("high");
-    expect(parseSettings('{"quality":"high","v":3}').quality).toBe("high");
-    expect(parseSettings('{"quality":"medium"}').quality).toBe("medium");
+    // How the picture is drawn is not a setting any more: one saved long ago is let go.
+    for (const q of ["high", "medium", "low"]) expect(parseSettings(`{"quality":"${q}","v":3}`)).not.toHaveProperty("quality");
     expect(parseSoundLevel(null)).toBe("full");
   });
   it("keeps text readable for all 32 teams in every package", () => {

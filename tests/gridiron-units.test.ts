@@ -91,29 +91,24 @@ describe("a stance of his own", () => {
 
 describe("getting to the line", () => {
   const at = { x: (10 + 62) * 0.9144, z: 26.67 * 0.9144, dir: 1 as const };
-  it("takes real running from wherever the last play left them, with no huddle", () => {
-    const b = field();
-    b.after(film(one, 40), keys.map(view) as never, keys, ks, false);
-    for (let i = 0; i < 24; i++) b.update(1 / 30, at, 0, ball, true);
-    b.arrive(film(two, 62), keys.map(view) as never, keys, ks, false);
-    const { t, fastest } = runIn(b, at);
-    expect(t).toBeGreaterThan(1.5);
-    expect(t).toBeLessThan(11);
-    expect(fastest).toBeLessThan(11);
-    // Whoever is there is standing exactly where the film picks him up.
-    for (const [k, m] of men(b)) { const o = Number(k.slice(1)) * MAN; expect(Math.hypot(m.body.out[0] - two.log.data[o], m.body.out[2] - two.log.data[o + 2])).toBeLessThan(0.02); }
-  });
-  it("sends a new man in for the one who leaves, and never from the bench", () => {
-    const b = field();
-    b.after(film(one, 40), keys.map(view) as never, keys, ks, true);
-    for (let i = 0; i < 60; i++) b.update(1 / 30, at, 0, ball);
-    const next = keys.map((k, i) => (i === 9 ? "new" : k));
-    const left = men(b).get("m9")!.body;
-    const [x, z] = [left.x, left.z];
-    b.arrive(film(two, 62), next.map(view) as never, next, ks, false);
-    const sub = men(b).get("new")!.body;
-    expect(Math.hypot(sub.x - x, sub.z - z)).toBeLessThan(0.01);
-    expect(men(b).has("m9")).toBe(false);
+  it("starts in the huddle whatever they were doing, no huddle or not, and goes up to the line from there", () => {
+    for (const hurry of [false, true]) {
+      const b = field();
+      b.after(film(one, 40), keys.map(view) as never, keys, ks, false);
+      for (let i = 0; i < 24; i++) b.update(1 / 30, at, 0, ball, hurry);
+      // One of them is a new man.
+      const next = keys.map((k, i) => (i === 9 ? "new" : k));
+      b.arrive(film(two, 62), next.map(view) as never, next, ks, false);
+      const o = 22 * MAN, spot = { ...at, z: two.log.data[o + 2] };
+      expect(men(b).size).toBe(22);
+      next.slice(0, 11).forEach((k, i) => { const g = huddleAt(spot, i), m = men(b).get(k)!.body; expect(Math.hypot(m.x - g.x, m.z - g.z), k).toBeLessThan(0.01); });
+      const { t, fastest } = runIn(b, at);
+      expect(t).toBeGreaterThan(1.5);
+      expect(t).toBeLessThan(8);
+      expect(fastest).toBeLessThan(9.5);
+      // Whoever is there is standing exactly where the film picks him up.
+      next.forEach((k, i) => { const m = men(b).get(k)!, q = i * MAN; expect(Math.hypot(m.body.out[0] - two.log.data[q], m.body.out[2] - two.log.data[q + 2])).toBeLessThan(0.02); });
+    }
   });
   it("cuts straight to a kick", () => {
     const b = field();

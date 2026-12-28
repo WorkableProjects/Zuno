@@ -12,6 +12,8 @@ import { crestOf } from "../gmCrests";
 import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
+import { coachPieces } from "./coachBody";
+import { layersOf, sewn, type Layers } from "./layers";
 import { clothOf, dress, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
 import type { StadiumTeam } from "./look";
@@ -22,10 +24,10 @@ import { helmetOf, maskOf, Tumble } from "./loose";
 import { addOns, visorGeometry, visorMaterial, wearFor, Z } from "./gear3d";
 
 const BONE_PART: Record<string, number> = {
-  Hips: P.pelvis, Spine: P.spine, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.chest, RightShoulder: P.chest, Neck: P.head, Head: P.head,
-  LeftArm: P.armL, LeftForeArm: P.foreL, LeftHand: P.foreL, RightArm: P.armR, RightForeArm: P.foreR, RightHand: P.foreR,
-  LeftUpLeg: P.thighL, LeftLeg: P.shinL, LeftFoot: P.footL, LeftToeBase: P.footL,
-  RightUpLeg: P.thighR, RightLeg: P.shinR, RightFoot: P.footR, RightToeBase: P.footR,
+  Hips: P.pelvis, Spine: P.spineLow, Spine1: P.spine, Spine2: P.chest, LeftShoulder: P.collarL, RightShoulder: P.collarR, Neck: P.neck, Head: P.head,
+  LeftArm: P.armL, LeftForeArm: P.foreL, LeftHand: P.handL, RightArm: P.armR, RightForeArm: P.foreR, RightHand: P.handR,
+  LeftUpLeg: P.thighL, LeftLeg: P.shinL, LeftFoot: P.footL, LeftToeBase: P.toeL,
+  RightUpLeg: P.thighR, RightLeg: P.shinR, RightFoot: P.footR, RightToeBase: P.toeR,
 };
 
 export interface TeamLook {
@@ -186,6 +188,31 @@ function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string)
   return mesh;
 }
 
+const HANG = new THREE.Matrix4(), BENT = new THREE.Euler();
+/** Braids or long hair out of the back of the helmet. They hang from the nape and swing by themselves: see `braid`. */
+const NAPE = new THREE.Vector3(0, 1.5 - CENTRE[P.head][1], -0.105 - CENTRE[P.head][2]);
+const braids = new Map<string, THREE.BufferGeometry>();
+function braidsOf(hair: string): THREE.Mesh {
+  let g = braids.get(hair);
+  if (!g) {
+    const bits: THREE.BufferGeometry[] = [], k = new THREE.Color(hair);
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 0.021, long = 0.2 + (Math.abs(i * 7) % 4) * 0.016;
+      const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x, 0.012, 0.012), new THREE.Vector3(x * 1.05, -0.03, -0.014), new THREE.Vector3(x * 1.12, -long * 0.55, -0.052), new THREE.Vector3(x * 1.2, -long, -0.07)]), 7, 0.0115, 5).toNonIndexed();
+      t.deleteAttribute("uv");
+      const at = t.getAttribute("position"), ink: number[] = [];
+      // Twisted, so light and dark take turns down the length of it.
+      for (let v = 0; v < at.count; v++) { const l = 0.72 + 0.34 * Math.sin(at.getY(v) * 240 + i); ink.push(k.r * l, k.g * l, k.b * l); }
+      t.setAttribute("color", new THREE.Float32BufferAttribute(ink, 3));
+      bits.push(t);
+    }
+    braids.set(hair, (g = mergeGeometries(bits)!));
+  }
+  const m = new THREE.Mesh(g, trim);
+  m.matrixAutoUpdate = false;
+  return m;
+}
+
 /** A number on the chest or the back, wrapped round him. */
 function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
   const kit = look.kit;
@@ -213,7 +240,7 @@ const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7
 interface Joint { part: number; at: THREE.Vector3; size: THREE.Vector3; bones: Array<{ bone: THREE.Object3D; bind: THREE.Matrix4 }> }
 const ease = (x: number) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 const AX = new THREE.Vector3(1, 0, 0);
-const AY = new THREE.Vector3(0, 1, 0);
+
 const AZ = new THREE.Vector3(0, 0, 1);
 
 export class PlayerView {
@@ -233,6 +260,12 @@ export class PlayerView {
   private readonly drift = new THREE.Vector3();
   private readonly was = new THREE.Vector3();
   private swayed = 0;
+  /** How hard he has been working, 0 to 1, and where he is in a breath. Both outlast the play. */
+  private heat = 0;
+  private breath = 0;
+  private lived = 0;
+  private readonly layers: Layers;
+  private readonly seed: number;
 
   constructor(model: THREE.Object3D, info: PlayLogPlayer, look: TeamLook, key: string, wear: Wear = wearFor(info), /** For close-ups: a face with every line in it. */ fine = false) {
     const build = { heightIn: info.heightIn, weightLb: info.weightLb, speed: 0, strength: 0, agility: 0 };
@@ -287,6 +320,13 @@ export class PlayerView {
     });
     for (const o of extra) o.removeFromParent();
     this.sway = first ? swayOf((first as THREE.SkinnedMesh).material as THREE.Material) : new THREE.Vector4(0, 0, 0, 0);
+    this.layers = layersOf(first ? ((first as THREE.SkinnedMesh).material as THREE.Material) : new THREE.Material());
+    this.seed = ((info.num * 73 + info.heightIn * 151 + info.weightLb * 37 + info.team * 409) % 997) / 997;
+    const l = this.layers;
+    l.life.set(0, 0, 0, 0.08);
+    l.marks.set(0, 0, wear.coach ? (wear.coach.beard === "stubble" ? 1 : 0.12) : wear.civil ? 0.25 : [0, 0.35, 0.7, 1][Math.floor(this.seed * 40) % 4], wear.civil ? 0 : wear.ink ? { none: 0, both: 0.9, left: 0.7419, right: 0.7549 }[wear.ink] : (this.seed * 13.7) % 1);
+    l.grab.w = 0;
+    l.face.set(0, 0, 0);
     const body = first as THREE.SkinnedMesh | null;
     if (body) {
       this.grow(body, named, k, g);
@@ -301,20 +341,23 @@ export class PlayerView {
         body.parent!.add(m);
         return m;
       };
+      if (wear.hair && !wear.civil && !wear.coach) { this.locks = braidsOf(wear.hair); this.skin.add(this.locks); }
       this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
       this.body = body;
       this.gear = hang(this.own, trim, false);
       if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
     }
     this.skin.add(rig);
-    if (!wear.civil) for (const s of [1, -1]) {
-      const plate = numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
+    if (!wear.civil || wear.badge) for (const s of wear.badge ? [-1] : [1, -1]) {
+      const plate = wear.badge ? numberPlate(wear.badge.num, look, true, wear.badge.letter, shape, dressed(model, fine)) : numberPlate(info.num, look, s < 0, wear.name, shape, dressed(model, fine));
+      if (first) sewn(plate.material as THREE.Material, (first as THREE.SkinnedMesh).material as THREE.Material, CENTRE[P.chest] as [number, number, number]);
       plate.matrixAutoUpdate = false;
       this.plates.push(plate);
       this.skin.add(plate);
     }
     model.updateMatrixWorld(true);
-    this.decal = wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
+    if (wear.coach) for (const x of coachPieces(wear.coach, look, wear.skin)) { this.pieces.push(x); this.skin.add(x.mesh); }
+    this.decal = wear.coach ? null : wear.civil ? hatOf(wear.civil, wear.hair ?? "#2A1D14", look, wear.skin) : decalOf(model, look, key);
     if (this.decal) this.skin.add(this.decal);
     const mat = new THREE.MeshStandardMaterial({ color: look.jersey, roughness: 0.7 });
     partShapes(build).forEach((s) => {
@@ -394,6 +437,7 @@ export class PlayerView {
 
   /** Lets go of what only he has. The uniform, the visor and the team's logo are shared, and stay. */
   dispose() {
+    for (const x of this.pieces) x.mesh.geometry.dispose();
     this.own?.dispose();
     if (this.hat) { this.hat.bare.dispose(); this.hat.gearBare?.dispose(); for (const m of this.hat.group.children) (m as THREE.Mesh).geometry.dispose(); this.hat.hair.geometry.dispose(); }
     for (const p of this.plates) {
@@ -402,6 +446,8 @@ export class PlayerView {
       (p.material as THREE.Material).dispose();
     }
   }
+  /** What hangs on a coach, and where. */
+  private pieces: Array<{ part: number; mesh: THREE.Mesh }> = [];
   private own: THREE.BufferGeometry | null = null;
   private body: THREE.SkinnedMesh | null = null;
   private gear: THREE.SkinnedMesh | null = null;
@@ -487,8 +533,8 @@ export class PlayerView {
   /** The small joints, from the bodies on either side of them. `speed` is how fast he is moving, m/s. */
   private details(speed: number) {
     const { turns, q, r, v, w, x, ball } = this;
-    this.set(this.waist, this.spot(this.waist, v), q.copy(turns[P.pelvis]).slerp(turns[P.spine], 0.6));
-    this.set(this.neck, this.spot(this.neck, v), q.copy(turns[P.chest]).slerp(turns[P.head], 0.5));
+    this.set(this.waist, this.spot(this.waist, v), turns[P.spineLow]);
+    this.set(this.neck, this.spot(this.neck, v), turns[P.neck]);
     // Eyes find the ball when it is anywhere in front of him; the head is already on whatever he is watching.
     this.spot(this.eyes, v);
     w.copy(ball).sub(v).applyQuaternion(r.copy(turns[P.head]).invert()).normalize();
@@ -499,12 +545,10 @@ export class PlayerView {
     for (const l of this.limbs) {
       const { s } = l;
       // Collarbone: lifts and comes forward with the arm.
-      w.set(s, 0, 0).applyQuaternion(turns[l.arm]).applyQuaternion(r.copy(turns[P.chest]).invert());
-      q.copy(turns[P.chest]).multiply(r.setFromAxisAngle(AZ, s * 0.18 * Math.max(-0.6, w.y))).multiply(r.setFromAxisAngle(AY, -s * 0.22 * w.z));
-      this.set(l.collar, this.spot(l.collar, v), q);
+      this.set(l.collar, this.spot(l.collar, v), turns[s > 0 ? P.collarL : P.collarR]);
 
       // Wrist. The palm turns to the ball as it arrives, and lies flat when he puts a hand on the grass.
-      const hand = this.hand.copy(turns[l.fore]);
+      const hand = this.hand.copy(turns[s > 0 ? P.handL : P.handR]);
       this.spot(l.wrist, v);
       const palm = this.palmAt.set(s * 0.07, -0.02, 0).applyQuaternion(hand).add(v);
       const gap = palm.distanceTo(ball);
@@ -514,7 +558,6 @@ export class PlayerView {
       if (near > 0) this.bend(hand, w, x.copy(ball).sub(palm).normalize(), 0.8 * near);
       const flat = (1 - ease((palm.y - 0.07) / 0.13)) * ease((0.25 - w.y) / 0.4) * (1 - near);
       if (flat > 0) this.bend(hand, w, x.set(0, -1, 0), 1.35 * flat);
-      if (near + flat <= 0) hand.multiply(r.setFromAxisAngle(AZ, -s * 0.16));
       this.set(l.wrist, v, hand);
 
       // Fingers: loose at rest, a half fist when he runs, open for a catch, closed on the ball.
@@ -528,11 +571,7 @@ export class PlayerView {
       at.copy(l.thumb.at).multiply(l.wrist.size).applyQuaternion(hand).add(v);
       this.set(l.thumb, at, q.copy(hand).multiply(r.setFromAxisAngle(AX, 0.15 + curl * 0.6)));
 
-      // Toes stay on the grass while the heel comes up.
-      this.spot(l.toes, v);
-      w.set(0, 0, 1).applyQuaternion(turns[l.foot]);
-      const lift = w.y < 0 ? Math.min(0.85, Math.asin(Math.min(1, -w.y))) * (1 - ease((v.y - 0.1) / 0.14)) : 0;
-      this.set(l.toes, v, q.copy(turns[l.foot]).multiply(r.setFromAxisAngle(AX, -lift)));
+      this.set(l.toes, this.spot(l.toes, v), turns[s > 0 ? P.toeL : P.toeR]);
     }
   }
   /** Turn `hand` so that `from` points toward `to`, but no further than `most` radians. */
@@ -561,6 +600,66 @@ export class PlayerView {
     const s = 1 - Math.exp(-dt * 14);
     sway.set(sway.x + (w.x - sway.x) * s, sway.y + (w.y - sway.y) * s, sway.z + (w.z - sway.z) * s, sway.w + (0.0007 * speed - sway.w) * s);
   }
+  private locks: THREE.Mesh | null = null;
+  private readonly swing = { x: 0, z: 0, vx: 0, vz: 0, at: 0 };
+  /** Hair on a hook: it lags behind his head, trails when he runs and slaps back when he stops. */
+  private braid() {
+    if (!this.locks) return;
+    const { swing: s, sway } = this, now = performance.now() / 1000, dt = Math.min(0.05, now - s.at);
+    s.at = now;
+    if (dt > 0) {
+      const to = { x: Math.min(0.9, Math.max(-0.35, -sway.z * 26 + sway.w * 34)), z: Math.min(0.7, Math.max(-0.7, sway.x * 26)) };
+      s.vx += ((to.x - s.x) * 130 - s.vx * 9) * dt; s.vz += ((to.z - s.z) * 130 - s.vz * 9) * dt;
+      s.x += s.vx * dt; s.z += s.vz * dt;
+    }
+    this.locks.matrix.copy(this.parts[P.head]).multiply(HANG.makeRotationFromEuler(BENT.set(s.x, 0, s.z)).setPosition(NAPE));
+  }
+  /** What the layers of him need to know: how bent his arms are, how he breathes, sweats and blinks, and what the grass has left on him. */
+  private living() {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - this.lived), { life, marks, face } = this.layers, { turns, drift } = this;
+    this.lived = now;
+    const bent = (a: number, b: number) => ease((turns[a].angleTo(turns[b]) - 0.25) / 1.7);
+    life.x = bent(P.armL, P.foreL);
+    life.y = bent(P.armR, P.foreR);
+    if (dt <= 0) return;
+    const speed = Math.min(9, drift.length()), work = (speed / 9) ** 2;
+    this.heat += (work > this.heat ? (work - this.heat) * dt * 0.35 : -this.heat * dt * 0.03);
+    this.breath += dt * (1.6 + 5.2 * this.heat);
+    const air = Math.sin(this.breath + this.seed * 6);
+    life.z = air * (0.35 + 0.65 * this.heat);
+    life.w = Math.min(1, Math.max(0.08, life.w + dt * (this.heat * 0.02 - 0.0012)));
+    // Down on the grass: earth where he lies, green where he slides.
+    const low = this.parts[P.pelvis].elements[13];
+    if (low < 0.5) { marks.x = Math.min(1, marks.x + dt * 0.05 * (1 + speed)); marks.y = Math.min(1, marks.y + dt * 0.09 * speed); }
+    // Blinks come every few seconds, now and then two at once. Mouth open for air, brow down when he strains.
+    const u = (now * 0.27 + this.seed * 17) % 1, twice = Math.floor(now * 0.27 + this.seed * 17) % 5 === 0;
+    const shut = (at: number) => Math.max(0, 1 - Math.abs(u - at) / 0.022);
+    face.x = Math.min(1, 1.5 * Math.max(shut(0.5), twice ? shut(0.57) : 0));
+    const k = 1 - Math.exp(-dt * 8);
+    face.y += (Math.max(0, this.heat * (0.55 + 0.35 * air) - 0.12) - face.y) * k;
+    // Somebody who is talking: the mouth opens and shuts with the syllables, a little differently every time.
+    if (this.speaking) face.y = Math.max(0, 0.2 + 0.42 * Math.sin(now * 17 + 2.2 * Math.sin(now * 5.3)) + 0.18 * Math.sin(now * 31));
+    face.z += (Math.max(work, 0.8 * Math.max(life.x, life.y) * this.heat) - face.z) * k;
+  }
+  /** He has the word. */
+  speaking = false;
+  /** Somebody's hand on his shirt: the cloth goes where the hand goes. `hard` 0 lets it go. */
+  tug(hand: THREE.Vector3 | null, hard: number) {
+    const { grab, pull } = this.layers;
+    if (!hand || hard <= 0) { grab.w *= 0.8; if (grab.w < 0.01) grab.w = 0; return; }
+    const { v, w } = this, body = hand.y > this.parts[P.spine].elements[13] ? P.chest : P.spine;
+    v.copy(hand).applyMatrix4(this.inv.copy(this.parts[body]).invert());
+    const c = CENTRE[body], flat = Math.hypot(v.x, v.z);
+    if (flat > 0.55 || flat < 0.02 || Math.abs(v.y) > 0.4) { grab.w *= 0.8; return; }
+    // Where the cloth is nearest to the hand, and from there out to it.
+    const r = 0.15 / flat;
+    w.set(v.x * r + c[0], v.y + c[1], v.z * r + c[2]);
+    grab.set(w.x, w.y, w.z, grab.w + (hard - grab.w) * 0.3);
+    pull.set(v.x / flat, -0.25, v.z / flat).multiplyScalar(Math.min(0.055, 0.02 + 0.12 * Math.max(0, flat - 0.15)));
+  }
+  private readonly inv = new THREE.Matrix4();
+  /** Where one of his palms is. */
+  palm(left: boolean, out: THREE.Vector3) { return out.setFromMatrixPosition(this.parts[left ? P.handL : P.handR]); }
   /** Where he is standing, and how high his helmet is. */
   place() {
     const head = this.parts[P.head].elements;
@@ -595,6 +694,9 @@ export class PlayerView {
     if (this.hat?.group.visible) this.hat.hair.matrix.copy(this.parts[P.head]);
     else this.decal?.matrix.copy(this.parts[P.head]);
     this.shirt();
+    this.braid();
+    this.living();
+    for (const x of this.pieces) x.mesh.matrix.copy(this.parts[x.part]);
     for (const p of this.plates) p.matrix.copy(this.parts[P.chest]);
   }
 }

@@ -67,8 +67,8 @@ html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%,
 .cx-ring { position: relative; flex: none; display: grid; place-content: center; justify-items: center; width: clamp(72px, 5.6vw, 128px); aspect-ratio: 1; } .cx-ring > svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); } .cx-ring circle { fill: none; stroke: rgb(255 255 255 / 0.18); stroke-width: 4; } .cx-ring circle + circle { stroke: #fff; } .cx-ring small { font-variant-numeric: tabular-nums; }
 /* The radio's record: the mark's two colors, turning while a song is on. */
 .cx-radio { padding: 0; cursor: default; } .cx-radio-open { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; padding: clamp(16px, 1.2vw, 26px); padding-bottom: 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .cx-radio-open:focus-visible { outline: none; } .cx-radio:has(.zr-mini :focus-visible)::after { opacity: 0; } .cx-radio .zr-mini { margin: -8px 8px 8px; }
-.cx-disc { position: relative; align-self: center; display: grid; place-items: center; height: 46%; aspect-ratio: 1; } .cx-disc i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, var(--bg) 0 16%, transparent 16.5%), repeating-radial-gradient(circle, transparent 0 5px, rgb(0 0 0 / 0.22) 5px 6px), conic-gradient(from 20deg, var(--mark-a), color-mix(in oklab, var(--mark-a) 55%, #000) 24%, var(--mark-b) 50%, color-mix(in oklab, var(--mark-b) 55%, #000) 74%, var(--mark-a)); }
-.cx-disc[data-live] i { animation: cx-spin 9s linear infinite; } @keyframes cx-spin { to { transform: rotate(360deg); } } .cx-disc .zr-bars { position: absolute; inset: auto; width: 14%; height: 14%; gap: 2px; }
+/* The room the record stands in (record.css); the record itself lies over it. */
+.cx-disc { height: 46%; }
 .cx-lib-art { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: 1; min-height: 0; } .cx-lib-art .tile-img { position: static; inset: auto; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 
 /* ---------- One game ---------- */
@@ -114,8 +114,8 @@ html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%,
   .hub-hero { min-height: max(360px, calc(100dvh - 330px)); } .hub-time { position: static; margin-top: 16px; } .hub-btn.is-main { min-width: 0; } .hub-actions .pb { flex: 1 1 100%; } .hub-actions .pb .hub-btn { width: 100%; }
   .sp-head { grid-template-columns: auto minmax(0, 1fr); } .sp-head > .avatar { zoom: 0.7; } .sp-level { grid-column: 1 / -1; } .sp-games li { grid-template-columns: 1fr auto; gap: 6px 12px; } .sp-games i { grid-column: 1 / -1; grid-row: 2; } .sp-games small { grid-column: 1 / -1; }
 }
-@media (prefers-reduced-motion: reduce) { .cx-home, .hub, .cx-welcome, .cx-tile-name, .cx-disc[data-live] i { animation: none; } .cx-tile { transition: none; } }
-html:is([data-motion="off"], [data-motion="reduced"]) :is(.cx-home, .hub, .cx-welcome, .cx-tile-name, .cx-disc[data-live] i) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .cx-home, .hub, .cx-welcome, .cx-tile-name { animation: none; } .cx-tile { transition: none; } }
+html:is([data-motion="off"], [data-motion="reduced"]) :is(.cx-home, .hub, .cx-welcome, .cx-tile-name) { animation: none; }
 
 /* These draw their own focus (a ring, a fill), so the app-wide outline stays off them. */
 html :is(.cx-card, .cx-tile, .cx-radio-open, .cx-icon, .cc-card, .cc-now-open, .cc-icon, .zr-mini .icon-btn, .gate-user):is(:focus, :focus-visible) { outline: none; box-shadow: none; }

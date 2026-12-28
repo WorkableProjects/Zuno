@@ -127,7 +127,7 @@ export function RpgLobby({ file, code: initialCode, onCode, onBack, onStart }: P
   }, [code]);
 
   const list = lobby ? orderedPlayers(lobby) : [];
-  useJoinSound(list.length);
+  useJoinSound(list.length, file.settings.maxPlayers);
   const maxPlayers = file.settings.maxPlayers;
   const names = list.map((p) => p.name.trim().toLowerCase());
   const dupes = new Set(names).size !== names.length;

@@ -26,7 +26,7 @@ import { GameDay } from "../../screens/GameDay";
 import { Ctx } from "../../screens/ui";
 import { eventItem, finalEvent, rulingEvent, timeoutEvent, type BugEvent } from "../bugEvents";
 import { bugState, type Seen } from "../bugState";
-import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, timeoutCard, twoMinute, unitIntro, walkOn, type OnAir } from "../director";
+import { isSegment, kickoffCard, makeShow, overtime, playoffRace, pregame, sponsorRead, timeoutCard, twoMinute, unitIntro, walkOn, type OnAir } from "../director";
 import type { NewItem, QItem } from "../eventQueue";
 import { leagueGame, otherGames, scoreAt } from "../league";
 import { Burst } from "../fx/Fx";
@@ -45,6 +45,7 @@ import { wardrobe } from "./wardrobe";
 import { reel } from "./reel";
 import { life } from "./life";
 import { bugs } from "./bugs";
+import { hud } from "./hud";
 
 function Again({ children }: { children: ReactElement<{ n?: number }> }) {
   const [n, set] = useState(0);
@@ -77,6 +78,13 @@ window.__at = (ms) => {
 if (q.has("wardrobe")) {
   // Every uniform, or a row of builds: ?wardrobe=home|away|bodies&from=0&n=8&turn=0.5
   void wardrobe(root, q);
+} else if (q.has("hud")) {
+  localStorage.setItem("gridiron.pad", q.get("kind") ?? "ps");
+  hud(root, q);
+} else if (q.has("cards")) {
+  void import("./cards").then((m) => m.cards(root, q, career, getTheme("regular")));
+} else if (q.has("film")) {
+  void import("./films").then((m) => m.films(root, q, career));
 } else if (q.has("life")) {
   void life(root, q, career);
 } else if (q.has("reel")) {
@@ -87,6 +95,12 @@ if (q.has("wardrobe")) {
   // Stadiums: __arena(team index, view, time, design).
   const { FieldStage } = await import("../../field3d/stage");
   const { FIELD } = await import("../../field3d/look");
+  // ?arena&school=hs|college: team n is the school with n + 1 stars.
+  if (q.get("school")) {
+    const { makeWorld } = await import("../../rtg/world"), { COLLEGES, rollSchool, seedOf } = await import("../../rtg/schools"), { rngFor } = await import("../../gmRandom");
+    const hs = q.get("school") === "hs", r = rngFor(Number(q.get("seed") ?? 4), "dev"), list = Array.from({ length: 32 }, (_, i) => { const stars = (i % 5) + 1; return { stars, s: hs ? rollSchool(r, stars) : COLLEGES.filter((x) => x.stars === stars)[Math.floor(i / 5) + Number(q.get("seed") ?? 0)] ?? COLLEGES[i] }; });
+    career.teams = makeWorld({ seed: 5, year: 2027, coach: "Dev", ages: hs ? [16, 18] : [18, 22], rules: {}, schedule: [], places: list.map((x) => ({ seed: seedOf(x.s), level: 60, stars: x.stars })) }).teams;
+  }
   const el = document.createElement("canvas");
   el.style.cssText = "display:block;width:100vw;height:100vh";
   document.body.replaceChildren(el);
@@ -182,6 +196,7 @@ if (q.has("wardrobe")) {
   root.render(<div className="gr-app"><PlayEditor draft={{ ...(q.get("from") ? draftFromBuiltIn(q.get("from")!)! : newCustomPlayDraft(unit, [], kind)), name: "Test play" }} customs={[]} career={career} onSave={() => {}} onCancel={() => {}} /></div>);
   window.__ready = true;
 } else if (q.get("game")) {
+  if (q.has("flags")) career.rules = { ...career.rules, penaltyRate: Number(q.get("flags") || 6) } as typeof career.rules;
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({ level: q.get("level") ?? "full", quick: q.has("quick"), network: q.get("net") ?? "auto", field: q.has("flat") ? "2d" : "3d" }));
   const mine = career.schedule.filter((x) => x.home === career.userTeam || x.away === career.userTeam);
   const g = mine[Number(q.get("n") ?? 0)];
@@ -225,6 +240,8 @@ if (q.has("wardrobe")) {
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
       unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr })), { ...late, ballOn: 25 }); },
       walkon: () => walkOn(show, out.view, 1, { ...late, ballOn: 25 }, otherGames(career, { ...career.schedule[0], week }).slice(0, 8).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined } as never), 1900)), Number(q.get("turn") ?? 0)),
+      sponsor: () => ({ rank: 0, ms: 4200, hold: true, payload: sponsorRead(show) }),
+      coin: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "coin"),
       trophy: () => pregame(show, out.view, "full")[0],
       league: () => ({ rank: 0, ms: 5000, hold: true, payload: { kind: "league", lane: "show", title: "Around the league", say: "", games: otherGames(career, { ...career.schedule[0], week }).slice(0, 15).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500)) } }),
     };

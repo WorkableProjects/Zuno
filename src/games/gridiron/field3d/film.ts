@@ -1,7 +1,7 @@
 /** Plays a recorded snap on the stage. It only reads the film; nothing here can change what happened. */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { frameSize, PART_FLOATS, type PlayLog } from "../sim/log/playlog";
+import { frameSize, openLog, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../sim/log/playlog";
 import { P, PART_COUNT } from "../sim/physics/body";
 import { flap } from "./suit";
 import { YARD } from "../sim/physics/units";
@@ -128,6 +128,9 @@ export class FilmPlayer {
   /** `alive`: the men of the last play are still out there, and run to their places for this one. Returns the seconds that takes. */
   load(film: Film, routes: boolean, alive = false): number {
     if (!alive) this.life.stop();
+    // An older film was recorded with another body: it is dressed in today's before anything reads it.
+    const log = film.live ? film.log : openLog(film.log);
+    if (log !== film.log) film = { ...film, log };
     this.film = film;
     const x0 = film.dir > 0 ? 10 + film.los : 110 - film.los;
     const place = (p: Pt): [number, number] => (film.dir > 0 ? [(x0 + p.y) * YARD, (film.ballY + p.x) * YARD] : [(x0 - p.y) * YARD, (160 / 3 - film.ballY - p.x) * YARD]);
@@ -152,6 +155,7 @@ export class FilmPlayer {
       return v;
     });
     this.hats = film.log.events.flatMap((e) => (e.kind === "move" && e.move === "helmetoff" && e.who !== undefined ? [{ t: e.t + 0.03, who: e.who }] : []));
+    this.told = -1;
     for (const v of this.views) v.helmet(null, this.v);
     this.ball.visible = true;
     this.lines.set(live ? live.plan : routes ? film.plan : null, place, !!live);
@@ -166,6 +170,14 @@ export class FilmPlayer {
     this.pose(0);
     return wait;
   }
+  /** Who has whom by the shirt, and when; and how many events that was worked out from. */
+  private told = -1;
+  private hold(events: PlayLogEvent[]) {
+    this.told = events.length;
+    this.grabs = events.flatMap((e) => (e.kind === "grip" && e.who !== undefined && e.by !== undefined ? [{ who: e.who, by: e.by, from: e.t, to: Math.min(e.t + 1.6, events.find((x) => x.t > e.t && x.kind === "break" && x.who === e.who && x.by === e.by)?.t ?? Infinity) }] : []));
+  }
+  private grabs: Array<{ who: number; by: number; from: number; to: number }> = [];
+  private readonly hand = new THREE.Vector3();
   readonly floats = new Floats();
   /** How far back the camera has gone to show the play, 0 to 1. */
   private wide = 0;
@@ -257,7 +269,7 @@ export class FilmPlayer {
   }
   /** The officials, while the play runs. */
   officials(dt: number) {
-    this.life.follow(dt, this.ball.position, this.where);
+    this.life.follow(dt, this.ball.position, this.where, this.film, this.t);
   }
   private trim() {
     for (const [k, v] of this.pool) if (!v.group.visible) {
@@ -295,6 +307,14 @@ export class FilmPlayer {
     let along = false;
     this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS, (parts) => { if (this.styles!.apply(parts, n, t, n === holder)) along = true; }));
     flap(performance.now() / 1000);
+    // Whoever has hold of a man has hold of his shirt.
+    if (this.told !== log.events.length) this.hold(log.events);
+    this.views.forEach((v, n) => {
+      const g = this.grabs.find((x) => x.who === n && t >= x.from && t < x.to), by = g && this.views[g.by];
+      if (!g || !by) return v.tug(null, 0);
+      const l = by.palm(true, this.v).distanceToSquared(v.at) < by.palm(false, this.hand).distanceToSquared(v.at);
+      v.tug(l ? this.v : this.hand, Math.min(1, (t - g.from) * 8));
+    });
     for (const { t: at, who } of this.hats) {
       const v = this.views[who], e = Math.min(log.frames - 2, Math.max(1, Math.round(at * log.hz))), q = who * PART_COUNT * PART_FLOATS + P.head * PART_FLOATS, d = log.data;
       const go = (c: number) => ((d[(e + 1) * size + q + c] - d[(e - 1) * size + q + c]) * log.hz) / 2;
@@ -332,6 +352,8 @@ export class FilmPlayer {
   get ballAt() {
     return this.ball.position;
   }
+  /** Everybody who is out there: the players, then the officials and the two head coaches. */
+  everyone = (i: number) => (i < 22 ? this.where(i) : this.life.other(i - 22));
   where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z } : null);
 
   shot(c: CameraState): Shot | null {

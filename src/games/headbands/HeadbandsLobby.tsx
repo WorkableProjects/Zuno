@@ -126,7 +126,7 @@ export function HeadbandsLobby({ base, code: initialCode, onCode, onBack, onStar
     if (next.join() !== lobby.circle.join()) void setLobby(code, { circle: next });
   }, [code, lobby, players]);
 
-  useJoinSound(lobby ? Object.keys(lobby.players).length : 0);
+  useJoinSound(lobby ? Object.keys(lobby.players).length : 0, HEADBANDS_LIMITS.maxPlayers);
   const circle = lobby?.circle ?? [];
   const pairs = useMemo(() => writingPairs(circle.map((_, i) => i)), [circle]);
   const nameOf = (id: string) => lobby?.players[id]?.name ?? "Someone";

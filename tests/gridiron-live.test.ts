@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { bit, isDualSense, PadReader, REST, type Btn, type PadState } from "../src/games/gridiron/sim/control/pad";
+import { readPad } from "../src/games/gridiron/control/playPad";
+import { FILL, FIRM, GOLD, judge, TAP } from "../src/games/gridiron/sim/play/passMeter";
+import { bit, isDualSense, padKind, padWords, PadReader, REST, type Btn, type PadState } from "../src/games/gridiron/sim/control/pad";
 import { SHEETS } from "../src/games/gridiron/sim/control/scheme";
 import { buttonsOf, hotRoute, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
 import { LivePlay, type LiveBit } from "../src/games/gridiron/sim/play/live";
@@ -36,6 +38,18 @@ describe("reading a controller", () => {
   it("knows a PlayStation 5 controller from the others", () => {
     for (const id of ["DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)", "Wireless Controller (Vendor: 054c Product: 0ce6)", "054c-0df2-DualSense Edge", "DualSense Wireless Controller Extended Gamepad"]) expect(isDualSense(id)).toBe(true);
     for (const id of ["Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)", "Wireless Controller (Vendor: 054c Product: 09cc)", "Pro Controller"]) expect(isDualSense(id)).toBe(false);
+  });
+  it("plays on an Xbox controller too, with its own names for the same buttons", () => {
+    for (const id of ["Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)", "Xbox 360 Controller (XInput STANDARD GAMEPAD)", "045e-02ea-Microsoft X-Box One S pad"]) expect(padKind(id)).toBe("xbox");
+    expect(padKind("DualSense Wireless Controller")).toBe("ps");
+    expect(padKind("Pro Controller")).toBeNull();
+    expect(padWords("Option: {l1} pitches it, hold {cross}", "xbox")).toBe("Option: LB pitches it, hold A");
+    expect(padWords("Option: {l1} pitches it, hold {cross}", "ps")).toBe("Option: L1 pitches it, hold ✕");
+    const pad = (n: number, id: string) => readPad({ id, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === n, value: i === n ? 1 : 0, touched: false })) });
+    // View calls the timeout that a touchpad calls.
+    expect(pad(8, "Xbox Wireless Controller").b).toBe(bit("touch"));
+    expect(pad(8, "DualSense Wireless Controller").b).toBe(bit("create"));
+    expect(pad(0, "Xbox Wireless Controller").b).toBe(bit("cross"));
   });
   it("tells taps, second taps and holds apart", () => {
     const r = new PadReader();
@@ -231,10 +245,42 @@ describe("playing it", () => {
       p.destroy();
       return { top, speed };
     };
-    // Everybody's tap is a tap, short or lazy; everything longer is on a line.
-    const [quick, lazy, hard] = [pass(0.07), pass(0.18), pass(0.5)];
-    for (const x of [quick, lazy]) { expect(x.top).toBeGreaterThan(hard.top * 1.5); expect(hard.speed).toBeGreaterThan(x.speed * 1.2); }
+    // A tap goes up over people; held down it comes on a line and as hard as he can.
+    const [lob, touch, bullet] = [0.07, ((TAP + FIRM) / 2) * FILL, 1].map(pass);
+    expect(lob.top).toBeGreaterThan(bullet.top * 1.4);
+    expect(bullet.speed).toBeGreaterThan(touch.speed);
+    expect(bullet.speed).toBeGreaterThan(lob.speed);
   }, 40000);
+  it("gives a lob for a tap and a bullet for a hold, and never a miss for either", () => {
+    expect(judge(0.05, 0.1)).toEqual({ pass: 0, power: 0, said: "Lob" });
+    expect(judge(TAP + 0.05, 0.1)).toMatchObject({ pass: 1, said: "Touch pass" });
+    expect(judge(GOLD, 0.1)).toEqual({ pass: 2, power: 1, said: "Perfect bullet" });
+    expect(judge(1, 0.1)).toEqual({ pass: 2, power: 1, said: "Bullet" });
+    // The longer it is held the harder it goes, all the way up.
+    let was = -1;
+    for (let m = 0; m <= 1; m += 0.05) { const { power } = judge(m, 0.1); expect(power).toBeGreaterThanOrEqual(was); was = power; }
+  });
+  it("an open man keeps running his route when the thumb that moved the quarterback is still over, and catches it", () => {
+    let caught = 0, thrown = 0;
+    for (const seed of [3, 7, 11, 15, 23, 31]) {
+      const p = new LivePlay(J, input("short", seed), false, setup(0)), f = (p as unknown as { f: { openness(from: number[], r: number): { sep: number }; players: Array<{ com: number[] }> } }).f;
+      let t = 0, at = -1, press = -1, key: Btn = "cross", state = p.start().bit.state!, got = false, sent = false;
+      while (!p.over && t < 12) {
+        t += 1 / 60;
+        if (at >= 0 && press < 0 && t - at > 1.3 && state.sheet === "passing") { const best = [...state.targets].map((r) => ({ r, sep: f.openness(f.players[state.me].com, r).sep })).sort((a, b) => b.sep - a.sep)[0]; if (best.sep > 2.5) { press = t; key = state.buttons[state.targets.indexOf(best.r)]; } }
+        const moving = at >= 0 && t - at > 0.9 && t - at < 3.2 ? { lx: -0.8, ly: 0.2 } : {};
+        p.pad(at < 0 ? tap(t, 0.3, "cross") : { ...REST, ...moving, b: press >= 0 && t - press < GOLD * FILL ? bit(key) : 0 });
+        const b = p.step(1 / 60);
+        if (b?.state) state = b.state;
+        if (b && b.snap >= 0 && at < 0) at = t;
+        for (const e of b?.events ?? []) { if (e.kind === "throw") sent = true; if (e.kind === "catch" && sent) got = true; }
+      }
+      p.destroy();
+      if (sent) { thrown++; if (got) caught++; }
+    }
+    expect(thrown).toBeGreaterThan(3);
+    expect(caught / thrown).toBeGreaterThan(0.6);
+  }, 60000);
   it("pumps on a second tap, and throws it away on the right stick", () => {
     const r = drive(input("medium", 9), 0, ({ t, since }) => (since < 0 ? tap(t, 1, "cross") : [tap(since, 1.2, "square"), tap(since, 1.36, "square"), tap(since, 2.3, "r3")].find((x) => x.b) ?? REST));
     expect(r.events.some((e) => e.move === "pumpfake")).toBe(true);
@@ -330,4 +376,27 @@ describe("the camera while you play", () => {
     // The quarterback is in both.
     for (const h of [0, 1]) expect(down(h, -5)).toBeLessThan(0.93);
   });
+});
+
+describe("locked to one man", () => {
+  it("plays the other twenty-one exactly as it always does", () => {
+    // The same hands on the same play, once as a coach's game with a controller and once as a life in Road to Glory.
+    const hands = ({ t, since, state }: { t: number; since: number; state: NonNullable<LiveBit["state"]> }): PadState => ({ ...REST, b: since < 0 ? (t > 0.4 && t < 0.5 ? bit("cross") : 0) : since > 1.5 && since < 1.8 && state.sheet === "passing" ? bit("cross") : 0 });
+    for (const [type, seed] of [["short", 5], ["medium", 9], ["deep", 14]] as const) {
+      const film = (more: Partial<LiveSetup>) => {
+        const p = new LivePlay(J, input(type, seed), false, setup(0, more));
+        let state = p.start().bit.state!, at = -1, t = 0;
+        // After the throw a coach's game hands him the receiver, and a locked one does not. Until then nothing may differ.
+        let gone = false;
+        while (!p.over && !gone && t < 16) { t += 1 / 60; p.pad(hands({ t, since: at < 0 ? -1 : t - at, state })); const b = p.step(1 / 60); if (b?.state) state = b.state; if (b && b.snap >= 0 && at < 0) at = t; gone = !!b?.events.some((e) => e.kind === "throw"); }
+        expect(gone).toBe(true);
+        const log = (p as unknown as { f: { film(): { data: Float32Array; frames: number } } }).f.film(), out = { data: [...log.data], frames: log.frames };
+        p.destroy();
+        return out;
+      };
+      const free = film({}), locked = film({ lock: 0 });
+      expect(locked.frames).toBe(free.frames);
+      expect(locked.data).toEqual(free.data);
+    }
+  }, 90000);
 });

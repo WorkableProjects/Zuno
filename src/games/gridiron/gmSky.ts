@@ -64,20 +64,57 @@ const hill = (x: number) => (x <= 0 || x >= 1 ? 0 : 16 * x * x * (1 - x) * (1 - 
 export function showerOf(d: Pick<Day, "kind">, seed: number, week: number): { from: number; long: number; fall: number } | null {
   if (d.kind !== "sunny" && d.kind !== "cloudy") return null;
   const r = hashSeed(seed, "shower", week) / 4294967296;
-  return r < (d.kind === "cloudy" ? 0.26 : 0.07) ? { from: 8 + 30 * (hashSeed(seed, "shower at") / 4294967296), long: 14 + 12 * (hashSeed(seed, "shower long") / 4294967296), fall: 0.3 + 0.35 * (hashSeed(seed, "shower hard") / 4294967296) } : null;
+  return r < (d.kind === "cloudy" ? 0.12 : 0.04) ? { from: 8 + 30 * (hashSeed(seed, "shower at") / 4294967296), long: 14 + 12 * (hashSeed(seed, "shower long") / 4294967296), fall: 0.3 + 0.35 * (hashSeed(seed, "shower hard") / 4294967296) } : null;
 }
-/** The same day after so many minutes of football. Clouds come and go, rain has its lulls, fog lifts, and the wind rises and drops. */
+/**
+ * What each city can get, against an ordinary place: snow, rain, wind, and whether the wind there picks up dust.
+ * It does not snow in Miami, and there is no dust in Buffalo.
+ */
+const CLIMATE: Record<string, readonly [snow: number, rain: number, wind: number, dust?: 1]> = {
+  Buffalo: [2.6, 1, 1.4], "Green Bay": [2.3, 0.9, 1], Minnesota: [2.4, 0.8, 1], Cleveland: [2, 1.1, 1.3], Detroit: [1.9, 1, 1], Chicago: [1.8, 1, 1.8], Denver: [1.9, 0.5, 1.2], "New England": [1.8, 1, 1.4], Pittsburgh: [1.6, 1.1, 0.8],
+  Indianapolis: [1.3, 1, 1], "Kansas City": [1.2, 0.9, 1.4], "New York": [1.1, 1, 1.4], Cincinnati: [1.1, 1.1, 0.8], Philadelphia: [1, 1, 1], Washington: [0.6, 1, 0.8], Baltimore: [0.7, 1, 0.9], Tennessee: [0.3, 1.2, 0.8], Carolina: [0.15, 1.1, 0.7],
+  Seattle: [0.25, 2.1, 0.8], Atlanta: [0.08, 1.2, 0.6], "San Francisco": [0, 1, 1.6], Dallas: [0.1, 0.7, 1.4, 1], Arizona: [0, 0.25, 1.3, 1], "Las Vegas": [0, 0.2, 1.7, 1], "Los Angeles": [0, 0.4, 0.7],
+  Houston: [0, 1.3, 0.9], Miami: [0, 1.6, 1], "Tampa Bay": [0, 1.5, 0.9], Jacksonville: [0, 1.4, 1], "New Orleans": [0, 1.5, 0.8],
+};
+export const climateOf = (city: string): readonly [number, number, number, 1?] => CLIMATE[city] ?? [1, 1, 1];
+
+type Family = "rain" | "snow" | "wind";
+const FAMILY: Partial<Record<SkyKind, Family>> = { drizzle: "rain", rain: "rain", downpour: "rain", storm: "rain", flurries: "snow", snow: "snow", blizzard: "snow", breezy: "wind", gale: "wind" };
+/** The levels of each kind of weather, from a break in it to the worst of it. */
+export const levelOf = (family: Family, hard: number): SkyKind =>
+  family === "rain" ? (hard < 0.4 ? "drizzle" : hard < 0.76 ? "rain" : "downpour") : family === "snow" ? (hard < 0.42 ? "flurries" : hard < 0.8 ? "snow" : "blizzard") : hard < 0.62 ? "breezy" : "gale";
+
+/** Where the weather is heading: how hard it blows or falls at the start and at the end. Once in a while it blows over for good. */
+export function pathOf(d: Pick<Day, "kind" | "fall" | "gust">, seed: number, week: number): { from: number; to: number; over: number | null } {
+  const roll = (tag: string) => hashSeed(seed, tag, week) / 4294967296, from = FAMILY[d.kind] === "wind" ? d.gust : d.fall, way = roll("which way"), far = roll("how far");
+  // More days get worse or better than stay as they are, and light snow can end as a blizzard.
+  const to = way < 0.42 ? from + (1 - from) * (0.35 + 0.65 * far) : way < 0.8 ? from * (0.75 - 0.75 * far) : from;
+  return { from, to, over: roll("blows over") < 0.06 ? 18 + 26 * roll("blows over at") : null };
+}
+/** The same day after so many minutes of football. It stays the same weather and moves between the levels of it; clouds come and go, and fog lifts. */
 export function dayAt(d: Day, seed: number, week: number, minutes: number): Day {
   if (d.kind === "dome") return d;
-  const slow = drift(seed, "slow sky", minutes / 13 + week), quick = drift(seed, "quick sky", minutes / 5), w = slow * 0.7 + quick * 0.3;
+  const slow = drift(seed, "slow sky", minutes / 13 + week), quick = drift(seed, "quick sky", minutes / 5), w = slow * 0.7 + quick * 0.3, family = FAMILY[d.kind];
   const out: Day = { ...d, gust: clamp(d.gust * (0.55 + 0.9 * quick), 0, 1) };
-  if (d.fall > 0) {
-    // It never quite stops in a downpour. Drizzle and flurries do.
-    const least = d.kind === "downpour" || d.kind === "blizzard" || d.kind === "storm" ? 0.5 : 0;
-    out.fall = clamp(d.fall * Math.max(least, (w - 0.16) * 1.75), 0, 1);
-    out.cloud = clamp(d.cloud - (1 - w) * 0.18, 0.55, 1);
-    out.fog = clamp(d.fog * (0.45 + 0.8 * w), 0, 1);
-    out.thunder = d.thunder && out.fall > 0.4;
+  if (family) {
+    const p = pathOf(d, seed, week), u = clamp(minutes / 52, 0, 1), swing = (w - 0.5) * 0.62 * Math.min(1, minutes / 7);
+    let hard = clamp(p.from + (p.to - p.from) * u * u * (3 - 2 * u) + swing, 0, 1);
+    const gone = p.over === null ? 0 : clamp((minutes - p.over) / 9, 0, 1);
+    hard *= 1 - gone;
+    out.kind = levelOf(family, hard);
+    if (family === "wind") {
+      out.gust = hard;
+      out.cloud = clamp(d.cloud + (w - 0.5) * 0.4, 0.05, 0.95);
+    } else {
+      out.fall = hard < 0.05 ? 0 : hard;
+      out.cloud = clamp((0.72 + 0.28 * Math.min(1, hard * 1.6)) * (1 - gone * 0.7), 0.15, 1);
+      out.fog = family === "snow" ? 0.06 + 0.46 * hard : 0.1 + 0.32 * hard;
+      out.gust = clamp(d.gust * 0.5 + (family === "snow" ? 0.55 : 0.4) * hard * hard + (quick - 0.5) * 0.2, 0, 1);
+      out.thunder = (d.thunder || (family === "rain" && d.kind === "downpour" && hashSeed(seed, "it turns to thunder", week) % 3 === 0)) && hard > 0.62;
+      if (out.thunder) out.kind = "storm";
+    }
+    out.label = NAMES[out.kind] ?? d.label;
+    if (family !== "wind" && out.fall === 0) out.label = gone ? "Clearing" : "Cloudy";
   } else if (d.kind === "fog") {
     out.fog = clamp(d.fog * (1 - (minutes / 60) * 0.75) * (0.85 + 0.3 * w), 0, 1);
     out.cloud = clamp(d.cloud - (minutes / 60) * 0.35, 0.3, 1);
@@ -91,26 +128,38 @@ export function dayAt(d: Day, seed: number, week: number, minutes: number): Day 
       out.fall = s.fall * hill(x);
       const soaked = clamp(x, 0, 1) * s.fall * 0.95;
       out.wet = clamp(soaked - Math.max(0, minutes - s.from - s.long) / 60, 0, 1);
+      if (out.fall > 0.05) out.label = "Showers";
     }
   }
   return out;
 }
-/** What the sky is doing now that it wasn't a little while ago, in a few words, or null. */
-export function skyNews(d: Day, seed: number, week: number, minutes: number, before = 4): string | null {
+const NAMES: Partial<Record<SkyKind, string>> = { drizzle: "Drizzle", rain: "Rain", downpour: "Downpour", storm: "Thunderstorm", flurries: "Flurries", snow: "Snow", blizzard: "Blizzard", breezy: "Windy", gale: "Strong gusts" };
+const RANK: Partial<Record<SkyKind, number>> = { drizzle: 1, rain: 2, downpour: 3, storm: 3, flurries: 1, snow: 2, blizzard: 3, breezy: 1, gale: 2 };
+
+/** What the sky is doing now that it wasn't a little while ago, in a few words, or null. `dusty` where the ground blows away. */
+export function skyNews(d: Day, seed: number, week: number, minutes: number, before = 4, dusty = false): string | null {
   const [now, was] = [dayAt(d, seed, week, minutes), dayAt(d, seed, week, Math.max(0, minutes - before))];
-  const white = d.kind === "snow" || d.kind === "flurries" || d.kind === "blizzard", it = white ? "snow" : "rain";
+  const family = FAMILY[d.kind], it = family === "snow" ? "snow" : "rain", up = (RANK[now.kind] ?? 0) - (RANK[was.kind] ?? 0);
+  if (family === "wind") {
+    if (up > 0) return dusty ? "Dust is blowing hard across the field now" : "The wind is really picking up";
+    return up < 0 ? (dusty ? "The dust is settling" : "The wind is dying down") : null;
+  }
   if (now.fall > 0.06 && was.fall <= 0.06) return `The ${it} is ${minutes > before && !d.fall ? "moving in" : "back"}`;
   if (now.fall <= 0.04 && was.fall > 0.04) return `The ${it} has stopped`;
-  if (now.fall > was.fall + 0.28) return `The ${it} is getting heavier`;
+  if (now.thunder && !was.thunder) return "That is thunder";
+  if (up > 0) return now.kind === "blizzard" ? "This is a blizzard now" : now.kind === "downpour" ? "It is pouring now" : `The ${it} is getting heavier`;
+  if (up < 0) return `The ${it} is letting up`;
   if (d.kind === "fog" && now.fog < 0.35 && was.fog >= 0.35) return "The fog is lifting";
   if (!d.fall && now.cloud < 0.3 && was.cloud > 0.55) return "The clouds are breaking up";
   return null;
 }
 
-/** Rain keeps soaking the grass and snow keeps covering it. `minutes` is game time played. */
-export function buildUp(d: Pick<Day, "fall" | "wet" | "snow" | "kind">, minutes: number): { wet: number; snow: number } {
-  const white = d.kind === "flurries" || d.kind === "snow" || d.kind === "blizzard";
-  return white ? { wet: d.wet, snow: clamp(d.snow + (d.fall * minutes) / 150, 0, 1) } : { wet: d.fall ? clamp(d.wet + (d.fall * minutes) / 190, 0, 1) : d.wet, snow: 0 };
+/** Rain keeps soaking the grass and snow keeps covering it, as hard as it really fell. `minutes` is game time played. */
+export function buildUp(d: Day, seed: number, week: number, minutes: number): { wet: number; snow: number } {
+  let fell = 0;
+  for (let m = 1; m < minutes; m += 2) fell += dayAt(d, seed, week, m).fall * Math.min(2, minutes - m + 1);
+  if (FAMILY[d.kind] === "snow") return { wet: d.wet, snow: clamp(d.snow + fell / 90, 0, 1) };
+  return { wet: d.fall ? clamp(d.wet + fell / 115, 0, 1) : d.wet, snow: 0 };
 }
 /** How strong the wind is on one snap, against its usual strength. Gusty days swing between a lull and a blast. */
 export const gustAt = (d: Pick<Day, "gust">, seed: number): number => {

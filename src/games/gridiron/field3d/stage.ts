@@ -1,5 +1,6 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
 import { gpuNow, START, type Gpu } from "./gpu";
+import { GUST } from "./suit";
 import { SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
@@ -50,13 +51,26 @@ export class Pace {
   private good = 0;
   /** Steps that turned out too heavy are not tried again. */
   private floor = 0;
-  constructor(start = 0, readonly last = STEPS.length - 1) {
+  /** The first pictures: how many, and what they took. They settle where to begin, before anybody has seen it. */
+  private first = { n: 0, ms: 0 };
+  constructor(start = 0, readonly last = STEPS.length - 1, /** Look at the first second and jump, instead of finding out a step at a time. */ private readonly quick = false) {
     this.step = start;
   }
   /** One frame took `ms`. Returns true when the step changed. */
   frame(ms: number): boolean {
     // A tab coming back from the background is not a slow frame.
     if (ms > 400) return false;
+    if (this.quick && this.first.n >= 0) {
+      // Pictures while things are still being loaded say nothing about the ones that come after.
+      if (++this.first.n > 6) this.first.ms += ms;
+      if (this.first.n < 22 && this.first.ms < 900) return false;
+      const each = this.first.ms / Math.max(1, this.first.n - 6), by = each > 70 ? 3 : each > 42 ? 2 : each > 26 ? 1 : 0;
+      this.first.n = -1;
+      this.mean = 18;
+      if (!by || this.step >= this.last) return false;
+      this.floor = this.step = Math.min(this.last, this.step + by);
+      return true;
+    }
     this.mean += (ms - this.mean) * 0.08;
     this.bad = this.mean > 24 ? this.bad + ms : 0;
     this.good = this.mean < 17.4 ? this.good + ms : 0;
@@ -127,7 +141,7 @@ export class FieldStage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.gpu = gpuNow(this.renderer.getContext());
     const from = START[this.gpu];
-    this.pace = new Pace(this.auto ? Math.max(small ? 1 : 0, from.step) : FIXED[o.quality as Quality]);
+    this.pace = new Pace(this.auto ? Math.max(small ? 1 : 0, from.step) : FIXED[o.quality as Quality], STEPS.length - 1, this.auto);
     this.share = new Pace(from.share, SHARES.length - 1);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -243,7 +257,7 @@ export class FieldStage {
   }
   live(where: Where, count: number, dt: number) {
     this.contacts.set(where, count);
-    this.atmosphere.people(where, count, dt, (x, z, k) => this.turf.track(x, z, k));
+    this.atmosphere.people(where, count, dt, (x, z, k, a) => this.turf.track(x, z, k, a));
   }
   /** The ball is snapped: marks fade away. */
   fadeMarks() {
@@ -332,7 +346,9 @@ export class FieldStage {
     this.stadium.set(t, w, this.sky ?? undefined);
     this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
     this.falling.set(w, t);
+    this.finish.wet = w.sky === "rain" ? clamp(w.wet, 0, 1) : 0;
     SOAKED.value.set(w.sky === "rain" ? clamp(w.wet, 0, 1) : 0, w.sky === "snow" ? clamp(w.fall * 0.7 + w.snow * 0.3, 0, 0.9) : 0, w.sky === "rain" ? w.fall : 0, SOAKED.value.w);
+    GUST.value.set(dome ? 0 : w.wind[0], dome ? 0 : w.wind[2]);
     this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
     this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);
@@ -447,6 +463,7 @@ export class FieldStage {
     this.stadium.look(cam.position);
     this.stadium.update(dt);
     this.turf.update(dt);
+    this.atmosphere.lens = cam.fov;
     this.atmosphere.update(dt, this.aim);
     const bolt = this.atmosphere.flash;
     this.hemi.intensity = this.lit + bolt * 2.2;
@@ -454,7 +471,7 @@ export class FieldStage {
     this.marks.update(dt, this.situation?.dir ?? 1);
     SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
     this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
-    this.falling.update(dt, cam, this.renderer.domElement.height);
+    this.falling.update(dt, cam, this.renderer.domElement.height, this.aim);
     // Shadows every other frame while things move: nobody can tell, and it is almost half of all the shapes there are to draw.
     this.odd = !this.odd;
     this.renderer.shadowMap.autoUpdate = false;

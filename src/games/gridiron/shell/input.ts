@@ -1,7 +1,8 @@
 /** The controller in the franchise menus and on game day. Where a press goes is worked out in one place for all of Zuno. */
 import { useEffect, useRef } from "react";
 import { claimPad, movePad, padRoot, type Dir } from "../../../components/navigation/padNav";
-import { findDualSense } from "../control/dualsense";
+import { isDualSense } from "../sim/control/pad";
+import { findPlayPad } from "../control/playPad";
 
 export { nearest, type Dir } from "../../../components/navigation/padNav";
 
@@ -12,7 +13,7 @@ export const moveFocus = (dir: Dir): boolean => movePad(dir, gmRoot());
 export const PAD_KEYS: Record<string, string> = { Q: "LB", E: "RB", Enter: "A", Esc: "B", N: "Y", "Ctrl K": "X", Arrows: "Pad" };
 /** The same buttons by the names a PS5 controller gives them. */
 const PS_KEYS: Record<string, string> = { Q: "L1", E: "R1", Enter: "✕", Esc: "○", N: "△", "Ctrl K": "□", Arrows: "D-pad" };
-export const padKey = (k: string): string => (findDualSense() ? PS_KEYS[k] : PAD_KEYS[k]) ?? k;
+export const padKey = (k: string): string => { const p = findPlayPad(); return (p && isDualSense(p.id) ? PS_KEYS[k] : PAD_KEYS[k]) ?? k; };
 export type PadAction = "left" | "right" | "up" | "down" | "select" | "back" | "news" | "find" | "prev" | "next" | "pageback" | "pagenext" | "menu" | "timeout";
 const BUTTON: Partial<Record<number, PadAction>> = { 0: "select", 1: "back", 2: "find", 3: "news", 4: "prev", 5: "next", 6: "pageback", 7: "pagenext", 8: "timeout", 9: "menu", 17: "timeout", 12: "up", 13: "down", 14: "left", 15: "right" };
 /** How long a button is held before it means something else. */

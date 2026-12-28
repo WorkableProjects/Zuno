@@ -1,3 +1,5 @@
+import { feudFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useState } from "react";
 import { Check, Crown, Lightbulb, Plus, Send, Trash2, Trophy, X } from "lucide-react";
 import { FeedList, PartyTimer, Standings } from "../party/PartyBits";
@@ -135,6 +137,7 @@ export function FeudPlay({ me, game, priv, send, busy, host, avatarOf }: PlayPro
   }, [myGuess]);
 
   useFeudSounds(game, me);
+  useFeats("feud", game, me, feudFeats);
 
   return (
     <div className="rpg-online">

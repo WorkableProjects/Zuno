@@ -1,5 +1,5 @@
 /** Turns a player's ability ids into the multipliers the simulation reads. Plain arithmetic only, so plays replay exactly. */
-import { ABILITY_BY_ID } from "./defs";
+import { abilityOf } from "./defs";
 import type { AbilityWhen, EffectKey } from "./types";
 
 /** Which situations are true right now. "always" never needs to be set; "tired" is also set by high fatigue. */
@@ -31,7 +31,7 @@ export function effectsFor(ids: readonly string[] | undefined, situation: Situat
   for (const k of EFFECT_KEYS) out[k] = 1;
   const strength = strengthAt(fatigue);
   for (const id of ids ?? []) {
-    const a = ABILITY_BY_ID.get(id);
+    const a = abilityOf(id);
     if (!a) continue;
     if (a.tier === "takeover" && activeTakeover !== id) continue;
     if (a.when !== "always" && !situation[a.when] && !(a.when === "tired" && fatigue >= TIRED_AT)) continue;

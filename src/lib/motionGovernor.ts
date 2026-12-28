@@ -58,7 +58,7 @@ export function freezeBackdrop() {
   for (const anim of document.getAnimations()) {
     const effect = anim.effect as KeyframeEffect | null;
     const el = effect?.target;
-    if (!(el instanceof HTMLElement) || effect?.pseudoElement || !el.closest(".backdrop") || el.classList.contains("bg-layer")) continue;
+    if (!(el instanceof HTMLElement) || effect?.pseudoElement || !el.closest(".backdrop") || el.matches(".bg-layer, .bg-slide, .bg-near")) continue;
     const cs = getComputedStyle(el);
     el.style.transform = cs.transform === "none" ? "" : cs.transform;
     el.style.opacity = cs.opacity;

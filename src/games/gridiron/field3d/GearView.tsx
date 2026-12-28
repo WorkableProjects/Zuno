@@ -11,6 +11,8 @@ import type { Gait } from "../gmGait";
 import { GAIT_WINDOW, gaitFilm, motionFilm, WINDOW, type GaitScene, type Scene } from "./motionFilm";
 import { Styles } from "./style";
 import { frameSize, type ThrowHow } from "../sim/log/playlog";
+import type { CoachLook } from "../gmCoachLook";
+import { coachWear } from "./coachBody";
 import { loadModels } from "./film";
 import { kitOf } from "./kit";
 import type { StadiumTeam } from "./look";
@@ -22,11 +24,11 @@ export type Look = "whole" | "head" | "arms" | "feet";
 export interface Act { scene: Scene; /** Anybody else at work: how he moves, and doing what. */ gait?: { dials: Gait; scene: GaitScene; oneHand?: boolean }; motion?: QbMotion; left: boolean; how?: ThrowHow; /** Held still at this second. */ at?: number }
 const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.06, far: 2.55 }, feet: { y: 0.32, far: 1.6 } };
 
-export default function GearView({ man, wear, team, away, look, act }: { act?: Act;  man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: StadiumTeam; away: boolean; look: Look }) {
+export default function GearView({ man, wear, team, away, look, act, coach }: { act?: Act; /** A coach, in what he wears on a sideline. */ coach?: CoachLook; man: { num: number; heightIn: number; weightLb: number }; wear?: Wear; team: StadiumTeam; away: boolean; look: Look }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "none">("loading");
-  const now = useRef({ man, wear, team, away, look, act });
-  now.current = { man, wear, team, away, look, act };
+  const now = useRef({ man, wear, team, away, look, act, coach });
+  now.current = { man, wear, team, away, look, act, coach };
   const rebuild = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -85,6 +87,12 @@ export default function GearView({ man, wear, team, away, look, act }: { act?: A
       rebuild.current = () => {
         const p = now.current;
         if (view) { scene.remove(view.group); view.dispose(); }
+        if (p.coach) {
+          const w = coachWear(p.coach, p.team);
+          view = new PlayerView(model, { team: 0, num: 0, heightIn: w.heightIn, weightLb: w.weightLb }, w.look, w.key, w.wear, true);
+          scene.add(view.group);
+          return;
+        }
         view = new PlayerView(model, { team: 0, ...p.man }, { ...kitOf(p.team, p.away), crest: p.team }, `${p.away ? "a" : "h"}${p.team.id}${p.team.uniform || p.team.logo.design ? hashSeed("kit", JSON.stringify([p.team.uniform, p.team.logo, p.team.colors])) : p.team.colors.join("")}`, p.wear, true);
         scene.add(view.group);
       };
@@ -177,10 +185,10 @@ export default function GearView({ man, wear, team, away, look, act }: { act?: A
       r.dispose();
     };
   }, []);
-  useEffect(() => rebuild.current(), [wear.key, away, team, man.num]);
+  useEffect(() => rebuild.current(), [wear?.key, away, team, man.num, coach]);
   return (
     <div className="gx-gear-stage" data-state={state}>
-      <canvas ref={canvas} tabIndex={0} role="img" aria-label={`${act ? "The quarterback at work" : "The player in his gear"}. Drag, or use the left and right arrow keys, to turn him. Scroll, or press plus and minus, to move closer.`} />
+      <canvas ref={canvas} tabIndex={0} role="img" aria-label={`${act ? "The quarterback at work" : coach ? "The coach" : "The player in his gear"}. Drag, or use the left and right arrow keys, to turn him. Scroll, or press plus and minus, to move closer.`} />
       {state === "loading" && <p role="status">Getting dressed</p>}
       {state === "none" && <p>This device cannot show the 3D player. Your choices still count.</p>}
     </div>

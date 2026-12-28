@@ -3,7 +3,7 @@
  * clearly seen is always called right, and a catch that truly met the rule can never be taken away.
  */
 import { clamp, len, scale, sub, type V3 } from "../math";
-import { P } from "../physics/body";
+import { PART_COUNT, P } from "../physics/body";
 import { PART_FLOATS, type PlayLog, frameSize } from "../log/playlog";
 import { YARD } from "../physics/units";
 import type { Verdict } from "./verdict";
@@ -66,7 +66,7 @@ export function sight(log: PlayLog, frame: number, from: V3, to: V3, who: number
   for (let p = 0; p < n; p++) {
     if (p === who) continue;
     for (const part of [P.chest, P.pelvis, P.head]) {
-      const q = o + (p * 14 + part) * PART_FLOATS;
+      const q = o + (p * PART_COUNT + part) * PART_FLOATS;
       const r: V3 = sub([log.data[q], log.data[q + 1], log.data[q + 2]], from);
       const along = r[0] * u[0] + r[1] * u[1] + r[2] * u[2];
       if (along < 0.4 || along > l - 0.15) continue;

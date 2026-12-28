@@ -36,7 +36,7 @@ export interface StadiumDesign {
 type Pick1<T extends readonly unknown[]> = T[number];
 const one = <T extends readonly string[]>(list: T) => ({ list, is: (v: unknown): v is T[number] => list.includes(v as string) });
 const CHOICES = { shape: one(SHAPES), roof: one(ROOFS), indoor: one(INDOORS), facade: one(FACADES), seats: one(SEATS), lights: one(LIGHTS), screens: one(SCREENS), landmark: one(LANDMARKS), mow: one(MOWS), grass: one(GRASSES), zones: one(ZONES), mid: one(MIDS) } as const;
-export const SPANS = { lower: [18, 32], club: [0, 10], upper: [0, 30], dip: [0, 90], screenSize: [60, 150] } as const;
+export const SPANS = { lower: [6, 32], club: [0, 10], upper: [0, 30], dip: [0, 90], screenSize: [60, 150] } as const;
 const INKS = ["roofInk", "steel", "seatA", "seatB", "wall", "zoneInk"] as const;
 const inkOk = (v: unknown): v is Ink => typeof v === "string" && (/^[abdlwksgc]$/.test(v) || /^#[0-9a-f]{6}$/i.test(v));
 

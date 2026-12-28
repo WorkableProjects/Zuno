@@ -35,6 +35,8 @@ const PLACE: Record<Station, Place> = {
   espn: (i, n, t, k) => { const row = i % 4, u = loop((i / n) * 1.0 + Math.floor(t * 10) / 10 * 0.12 * (row % 2 ? -1 : 1)); return [u * k.w * 1.1 - k.w * 0.05, k.h * [0.08, 0.2, 0.8, 0.92][row], 0, 0.8, Math.floor(t * 10 + i) % 9 ? 1 : 0.35]; },
   nfln: (i, n, t, k) => { const u = loop(i / n + t * 0.24), a = i * 2.4; return [k.w / 2 + Math.cos(a) * u * k.w * 0.66, k.h / 2 + Math.sin(a) * u * k.h * 0.75, a, 0.3 + u * 1.2, Math.min(1, u * 4)]; },
   netflix: (i, n, t, k) => { const x = (i + 0.5) / n, drop = easeOut((t - Math.abs(x - 0.5)) / 0.9); return [x * k.w, k.h * (0.06 + 0.24 * k.r[i]) * drop + (i % 2 ? k.h * 0.62 : 0), Math.sin(t * 1.1 + i) * 0.22, 0.95, drop]; },
+  hs: (i, n, t, k) => { const across = 14, x = (i % across) + 0.5, y = Math.floor(i / across) + 0.5; return [(x / across) * k.w, (y / Math.ceil(n / across)) * k.h, 0, 0.8, (Math.floor(t * 6) + i) % 3 ? 0.25 : 1]; },
+  college: (i, _n, t, k) => { const u = loop(k.r[i] + t * 0.22), lane = k.r[i + 80]; return [lane * k.w + Math.sin(t * 2 + i) * 30, u * k.h * 1.2 - k.h * 0.1, Math.sin(t * 3 + i) * 0.7, 0.95, 1]; },
   yt: (i, _n, t, k) => { const life = 1.7, s = t + k.r[i] * life, u = (s % life) / life, turn = Math.floor(s / life); return [k.w * k.r[(i + turn * 37) % 390], k.h * k.r[(i + turn * 53 + 90) % 390], (k.r[i] - 0.5) * 0.6, back(clamp(u * 5)) * (u > 0.85 ? (1 - u) / 0.15 : 1) * 1.05, 1]; },
 };
 
@@ -98,7 +100,7 @@ function rails(c: Ctx, k: Kit, t: number, side: number, dark: string, bright: st
   for (const y of [0, k.h - h]) { const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, bright); g.addColorStop(0.45, dark); g.addColorStop(1, bright); c.fillStyle = g; c.fillRect(0, y, k.w, h); const s = c.createLinearGradient(x - 160, 0, x + 160, 0); s.addColorStop(0, "transparent"); s.addColorStop(0.5, "rgba(255,255,255,.85)"); s.addColorStop(1, "transparent"); c.fillStyle = s; c.fillRect(x - 160, y, 320, h); }
   void side;
 }
-const SIDE: Record<Station, number> = { cbs: 1, fox: -1, nbc: 1, tnf: -1, espn: 1, nfln: -1, netflix: 1, yt: -1 };
+const SIDE: Record<Station, number> = { cbs: 1, fox: -1, nbc: 1, tnf: -1, espn: 1, nfln: -1, netflix: 1, yt: -1, hs: 1, college: -1 };
 
 /** The whole season at `a` strength. `front` leaves the scene out: only the things that move, over a picture people want to see. */
 export function drawSeason(st: Station, c: Ctx, k: Kit, t: number, a: number, front = false) {

@@ -1,4 +1,4 @@
-/* A trophy's framed picture (TrophyArt.tsx): black, lit from behind in its metal, in a thin white frame. */
+/* A trophy's picture (TrophyArt.tsx): a corner of its game's world, what it is about in front of it, and its metal small in the corner. */
 .tart { --glow: #c07a55; position: relative; display: grid; place-items: center; flex: none; width: 56px; aspect-ratio: 1; overflow: hidden; border: 2px solid #f4f6fa; background: radial-gradient(circle at 50% 46%, var(--glow), #08090c 88%); perspective: 360px; }
 .tart[data-tier="silver"] { --glow: #8d97a5; } .tart[data-tier="gold"] { --glow: #d99a1f; }
 .tart[data-tier="platinum"] { --glow: #6fa8ea; background: radial-gradient(circle at 50% 46%, #bfe0ff, #4a78bd 42%, #08090c 96%); }
@@ -7,11 +7,17 @@
 /* The back carries the emblem too, so it is turned to face that way. */
 .tcup-3d > span:first-child { transform: translateZ(calc(var(--z) * var(--thick, 1.4px))) rotateY(180deg); } .tcup-3d > span:first-child, .tcup-3d > span:last-child { backface-visibility: hidden; }
 /* On the shelf: still, until it is pointed at. */
-.sp-list .tart { width: 60px; } .sp-list .tcup { transition: transform 700ms cubic-bezier(0.3, 1.45, 0.5, 1); } .sp-list li:hover .tcup { transform: rotateY(360deg) scale(1.08); }
+.sp-list .tart { width: 68px; border-radius: 4px; } .sp-list .tcup { transition: transform 700ms cubic-bezier(0.3, 1.45, 0.5, 1); } .sp-list li:hover .tcup { transform: rotateY(360deg) scale(1.08); }
 .sp-list .tart::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.6) 50%, transparent 62%); transform: translateX(-110%); } .sp-list li:hover .tart::after { transform: translateX(110%); transition: transform 700ms var(--ease); }
-.sp-list [data-locked] .tart { filter: grayscale(1) brightness(0.62); border-color: rgb(244 246 250 / 0.5); }
+.sp-list [data-locked] .tart { filter: grayscale(1) brightness(0.55); border-color: rgb(244 246 250 / 0.5); }
 .sp-list .tart.is-covered { background: #14171d; filter: none; color: #c3cad6; }
 @media (prefers-reduced-motion: reduce) { .sp-list :is(.tcup, .tart::after) { transition: none !important; } .sp-list li:hover :is(.tcup) { transform: none; } }
 /* Netherite: near black with a little plum in it, over the red dark it is dug out of. */
 .tart[data-tier="secret"] { border-color: #6f6266; background: radial-gradient(circle at 50% 46%, #7a3431, #331a1c 48%, #0c0809 92%); }
 .sp-list li[data-secret] { background: linear-gradient(100deg, #3a2f32, #1b1618 70%); color: #f1e8ea; } .sp-list li[data-secret] :is(small, em) { color: #bdaeb2; }
+
+.tart-scene { position: absolute; inset: 0; background-repeat: no-repeat; } .tart-scene::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 44%, color-mix(in oklab, var(--glow) 62%, transparent), transparent 68%), linear-gradient(transparent 50%, rgb(4 6 10 / 0.6)); }
+.tart-front { position: relative; display: block; width: 58%; aspect-ratio: 1; translate: 0 -5%; } .tart-front > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .tart-shade { translate: 0 4%; opacity: 0.85; } .tart-front svg:not(.tart-shade) { stroke-linejoin: round; }
+.tart-metal { position: absolute; right: 3%; bottom: 3%; width: 36%; height: 36%; overflow: visible; }
+.sp-list .tart-front { transition: transform 600ms cubic-bezier(0.3, 1.45, 0.5, 1); } .sp-list li:is(:hover, :focus-within) .tart-front { transform: scale(1.14) rotate(-6deg); } .sp-list .tart-scene { transition: transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1); } .sp-list li:is(:hover, :focus-within) .tart-scene { transform: scale(1.18); } .sp-list .tart-metal { transition: transform 460ms cubic-bezier(0.3, 1.6, 0.5, 1); } .sp-list li:is(:hover, :focus-within) .tart-metal { transform: translateY(-8%) scale(1.2); }
+.tn .tart-front.is-solid { animation: tn-spin 1.7s cubic-bezier(0.12, 0.8, 0.25, 1) calc(var(--wait) + 0.3s) backwards; } .tn .tart-metal { animation: tn-mini 900ms var(--back) calc(var(--wait) + 1s) backwards; }

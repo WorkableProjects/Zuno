@@ -12,7 +12,7 @@ import {
 import type { TrickSetup } from "../plays/trickCalls";
 import { movePad, pressPad } from "../../../components/navigation/padNav";
 import { Glyph } from "../control/Glyph";
-import { useDualSense } from "../control/dualsense";
+import { usePlayPad } from "../control/playPad";
 import { anyPad, aroundCards, usePad } from "../plays/usePad";
 import { defText, planText } from "../plays/words";
 import "../plays/picker.css";
@@ -352,7 +352,7 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     latest.current(key);
   });
   // With a controller in hand the first card is where he starts, not whatever was pressed last.
-  const pad = useDualSense();
+  const pad = usePlayPad();
   useEffect(() => { if (anyPad()) list.current?.querySelector<HTMLElement>(".is-sel button, .gp-kick")?.focus({ preventScroll: true }); }, []);
   // The heading he is in is always in sight.
   const heads = useRef<HTMLDivElement>(null);

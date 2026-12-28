@@ -1,0 +1,11 @@
+/* The record player (Record.tsx): the canvas covers the card it stands on, the spot is where the record is and what a hand can turn. */
+.rec-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; border-radius: inherit; color: var(--text); }
+.rec-spot { position: relative; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: pointer; } .rec-spot[data-over="ring"] { cursor: ew-resize; } .rec-spot[data-grab] { cursor: grabbing; }
+/* On the Welcome page: over the button that opens the radio, which is the rest of the card. */
+.cx-radio { --beat: 0; } .cx-radio > .rec-spot { position: absolute; z-index: 1; left: 0; right: 0; top: 19%; height: 50%; margin-inline: auto; } .cx-radio > :is(.zr-mini, .cx-radio-open) { position: relative; } .cx-radio > .zr-mini { z-index: 1; }
+.cx-radio > .cx-radio-open { scale: calc(1 + var(--beat) * 0.012); }
+/* In the radio itself: larger, over the name of the song. */
+.zr-deck { position: relative; display: grid; place-items: center; height: clamp(200px, 30vh, 330px); border-radius: 18px; overflow: hidden; background: color-mix(in oklab, var(--text) 6%, transparent); } .zr-deck .rec-spot { height: 74%; }
+.cc-panel .zr-deck { height: clamp(150px, 24vh, 220px); }
+/* On the control center's card: small. */
+.cc-now { position: relative; } .cc-now > .rec-canvas { color: #fff; } .cc-now > .rec-spot { position: absolute; z-index: 1; right: 22px; top: 18px; width: 58%; } .cc-now > :is(.cc-now-open, .zr-mini) { position: relative; } .cc-now > .zr-mini { z-index: 1; }

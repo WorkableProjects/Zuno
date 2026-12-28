@@ -4,9 +4,11 @@
  * model), the same cues are read off the script. Nothing here can change a play, and nothing asks for a clock:
  * gmAmbience.ts fires the cues from the playback time, so they follow speed, pause, skips and replays.
  *
- * There is no quarterback cadence: synthesized shouts sounded like a machine, so the line is left to the pads.
+ * The quarterback's count, and what the defense shouts when the ball is up, are recorded lines: gmShouts.ts.
  */
+import { atTheLine } from "./gmOwnVoice";
 import { cadence, grunt, heckler, impact, pick, sing } from "./gmVoices";
+import { yell } from "./gmShouts";
 import { FELT, impactsOf } from "./sim/log/impacts";
 import { clip, type Clip } from "./gmSamples";
 import { noiseSrc } from "./gmSfx";
@@ -15,7 +17,7 @@ import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "./sim/l
 
 export type FieldCue =
   | "snap" | "pads" | "hit" | "turf" | "step" | "handoff" | "throw" | "spiral" | "catch" | "drop" | "tip" | "bounce"
-  | "fumble" | "pile" | "kick" | "doink" | "sideline" | "count" | "grunt" | "boom";
+  | "fumble" | "pile" | "kick" | "doink" | "sideline" | "count" | "grunt" | "boom" | "hut" | "ball";
 export type CrowdCue = "cheer" | "groan" | "gasp" | "boo" | "roar" | "hush" | "swell" | "ohh";
 export type CueName = FieldCue | CrowdCue | "whistle" | "horn";
 export interface Cue {
@@ -51,9 +53,9 @@ const WIDE = 160 / 3;
 export function cueOf(e: PlayLogEvent, at: [number, number], homeBall: boolean): Cue[] {
   const c = (name: CueName, power: number, t = 0): Cue => (isCrowd(name) || name === "whistle" ? { t, name, power } : { t, name, power, at });
   switch (e.kind) {
-    case "snap": return [c("snap", 0.7), c("pads", 0.55, 0.22)];
+    case "snap": return [c("hut", 0.9), c("snap", 0.7, 0.1), c("pads", 0.55, 0.3)];
     case "handoff": return [c("handoff", 0.5)];
-    case "throw": return [c("throw", clamp((e.value ?? 18) / 28, 0.3, 1))];
+    case "throw": return [c("throw", clamp((e.value ?? 18) / 28, 0.3, 1)), c("ball", 0.6, 0.25)];
     case "kick": return [c("kick", 0.9)];
     case "catch": return [c("catch", 0.7), c(homeBall ? "cheer" : "groan", 0.45, 0.1)];
     case "drop": case "tip": return [c(e.kind, 0.6)];
@@ -480,6 +482,9 @@ const RECORDED: Partial<Record<FieldCue, { clips: Clip[]; level: number; rate?: 
 
 /** Most field voices at once. Beyond it only the big ones get through, and beyond half as many again, none. */
 export const MAX_VOICES = 12;
+/** Which quarterback is calling it. */
+let voice = 0;
+export const quarterback = (n: number) => { voice = n; atTheLine(n); };
 
 /** Plays one field cue `wait` seconds from now. */
 export function playCue(rack: Rack, name: FieldCue, power: number, o: { wait?: number; pan?: number; near?: number; pitch?: number; dur?: number } = {}): boolean {
@@ -494,7 +499,15 @@ export function playCue(rack: Rack, name: FieldCue, power: number, o: { wait?: n
     if (name === "kick") { const v = rack.voice(0.35 * near, o.pan), t = rack.ac.currentTime + 0.006 + (o.wait ?? 0); thump(v, t, 150 * vary(0.12) * p, 62, 0.13, 0.9); burst(v, t, { f: 1100 * vary(0.2) * p, q: 1.2, peak: 0.4, len: 0.03 }); }
     return rack.sample(pick(name, real.clips), real.level * (0.3 + 0.7 * power) * near * vary(0.12), o.pan, o.wait, p * vary(blow ? 0.17 : 0.13) * (real.rate ?? 1));
   }
-  if (name === "count") { cadence(rack, o.near ?? 1, o.pan ?? 0, o.dur ?? 1, o.wait); return true; }
+  if (name === "count") {
+    // Set him, and the word on which the ball moves. Without the recording it is a hum of a count.
+    const dur = o.dur ?? 1, wait = o.wait ?? 0;
+    if (yell(rack, "hut", { near: o.near, pan: o.pan, voice, say: "Hut!", wait: wait + Math.max(0, dur - 0.16) })) { if (dur > 0.75) yell(rack, "set", { near: o.near, pan: o.pan, voice, wait }); return true; }
+    cadence(rack, o.near ?? 1, o.pan ?? 0, dur, o.wait);
+    return true;
+  }
+  if (name === "hut") return yell(rack, "hut", { near: o.near, pan: o.pan, voice, say: "Hut!", wait: o.wait }) > 0;
+  if (name === "ball") return Math.random() < 0.55 && yell(rack, "ball", { near: 0.6, pan: (o.pan ?? 0) * 0.5, wait: o.wait }) > 0;
   if (name === "grunt") { grunt(rack, power, o.pan ?? 0, o.near ?? 1, o.wait, p); return true; }
   const v = rack.voice(0.55 * (LEVEL[name] ?? 0) * (0.35 + 0.65 * power) * (o.near ?? 1), o.pan);
   DESIGNS[name]?.(v, rack.ac.currentTime + 0.006 + (o.wait ?? 0), power, p * vary(0.04), o.dur ?? 1);

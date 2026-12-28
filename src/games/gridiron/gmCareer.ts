@@ -568,7 +568,8 @@ export function advance(c: Career): string {
   const next = OFFSEASON[i + 1];
   if (c.phase === "resign") expireContracts(c);
   if (c.phase === "combine") revealCombine(c);
-  if (c.phase === "fa") aiFreeAgency(c, 3);
+  // What the first day has not settled is settled overnight.
+  if (c.phase === "fa") aiFreeAgency(c, 3, c.market?.year === c.year ? c.market.hour : 0);
   if (c.phase === "draft") {
     while (currentPick(c)) {
       const pk = currentPick(c)!;
@@ -940,10 +941,9 @@ function revealCombine(c: Career) {
 }
 
 /** AI teams sign free agents by need, best first. */
-function aiFreeAgency(c: Career, rounds: number) {
-  const cap = c.cap;
-  void cap;
-  for (let round = 0; round < rounds; round++) {
+function aiFreeAgency(c: Career, rounds: number, from = 0): Array<{ player: number; team: number }> {
+  const signed: Array<{ player: number; team: number }> = [];
+  for (let round = from; round < rounds; round++) {
     const pool = freeAgents(c).sort((a, b) => ovr(b) - ovr(a));
     const order = c.teams.filter((t) => t.id !== c.userTeam).sort((a, b) => hashSeed(c.seed, round, a.id) - hashSeed(c.seed, round, b.id));
     for (const t of order) {
@@ -953,9 +953,23 @@ function aiFreeAgency(c: Career, rounds: number) {
       const target = pool.find((p) => p.teamId === null && (needs.includes(p.pos) || ovr(p) >= 72) && askingSalary(c, p) <= capSpace(c, t.id) - 3);
       if (!target) continue;
       signPlayer(c, target.id, t.id, { years: askingYears(target), salary: askingSalary(c, target), guarantee: 0.4, incentives: 0 }, true);
+      signed.push({ player: target.id, team: t.id });
       if (ovr(target) >= 74) inbox(c, "news", (c.mode === "nfl" ? "NFL Network" : "Zuno Sports Network"), `${t.abbr} sign ${fullName(target)}`, `${teamName(c, t.id)} land ${target.pos} ${fullName(target)} (${ovr(target)}).`);
     }
   }
+  return signed;
+}
+
+/** One part of the first day goes by, and the other clubs sign who they can. The same men would have gone where they go if nobody had watched. */
+export function marketHour(c: Career): Array<{ player: number; team: number }> {
+  if (c.phase !== "fa") return [];
+  if (c.market?.year !== c.year) c.market = { year: c.year, hour: 0, done: [] };
+  const m = c.market!;
+  if (m.hour >= 3) return [];
+  const now = aiFreeAgency(c, m.hour + 1, m.hour);
+  m.hour++;
+  m.done.push(...now.map((x) => ({ ...x, hour: m.hour })));
+  return now;
 }
 
 function undrafted(c: Career) {

@@ -1,6 +1,9 @@
 /** Big moments. Each one shows something that has already happened and been saved. Any key or tap moves on. */
 import { BOWL } from "../gmWords";
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { signingFilm, type Film, type Mood } from "../gmFilms";
+import { inventLook, myLook } from "../gmCoachLook";
+import { atPodium, BOSS, dressedUp, kinOf } from "./people";
 import { fullName, ovr } from "../gmPlayers";
 import type { Career, Player, Team } from "../gmTypes";
 import { gmUi, sceneCue } from "../gmUiSfx";
@@ -9,8 +12,9 @@ import { Mark, Portrait, Rating } from "./parts";
 import { CrownScene, crownScene, RoundScene, roundScene, type CrownSceneData, type RoundSceneData } from "./RoundScene";
 import { teamVars } from "./theme";
 
+const Theatre = lazy(() => import("../field3d/Theatre"));
 export interface TradeSceneData { give: string[]; get: string[]; givePlayers: number[]; getPlayers: number[]; other: number; giveValue: number; getValue: number }
-export interface PersonSceneData { playerId: number; line: string; big?: string; team?: number }
+export interface PersonSceneData { playerId: number; line: string; big?: string; team?: number; /** Draft night, worked out beforehand. */ film?: Film }
 export interface GrowSceneData { playerId: number; label: string; from: number; to: number }
 
 // ---------------------------------------------------------------------------
@@ -18,8 +22,8 @@ export interface GrowSceneData { playerId: number; label: string; from: number; 
 
 export const sceneFor = {
   trade: (d: TradeSceneData, other: string): SceneSpec => ({ id: "trade", full: 2800, summary: `Trade with ${other} complete. You sent ${d.give.join(", ") || "nothing"} and got ${d.get.join(", ") || "nothing"}.`, data: d }),
-  signing: (d: PersonSceneData, name: string): SceneSpec => ({ id: "signing", full: 2600, summary: `${name} signs. ${d.line}`, data: d }),
-  pick: (d: PersonSceneData, summary: string, mine: boolean): SceneSpec => ({ id: mine ? "pick-mine" : "pick", full: mine ? 6000 : 1700, short: 2600, summary, data: d, replaces: !mine }),
+  signing: (d: PersonSceneData, name: string): SceneSpec => ({ id: "signing", full: 11200, short: 11200, summary: `${name} signs. ${d.line}`, data: d }),
+  pick: (d: PersonSceneData, summary: string, mine: boolean): SceneSpec => { const ms = d.film ? d.film.ms : mine ? 6000 : 1700; return { id: mine ? "pick-mine" : "pick", full: ms, short: d.film ? ms : 2600, summary, data: d, replaces: !mine }; },
   title: (year: number, name: string): SceneSpec => ({ id: "title", full: 11000, short: 4000, summary: `${name} win the ${year} ${BOWL}. A banner now hangs in your stadium.`, data: { year } }),
   award: (d: PersonSceneData, summary: string): SceneSpec => ({ id: "award", full: 6500, short: 2800, summary, data: d }),
   hired: (coach: string, team: string): SceneSpec => ({ id: "hired", full: 5200, short: 2200, summary: `${coach} takes over the ${team}.`, data: { on: true } }),
@@ -78,6 +82,7 @@ function Body({ s, c }: { s: RunningScene; c: Career }) {
     case "trade": return wrap(<Trade d={s.data as TradeSceneData} c={c} />);
     case "signing": {
       const d = s.data as PersonSceneData, p = c.players[d.playerId];
+      if (p && films(s)) return <Signing p={p} c={c} line={d.line} />;
       return wrap(p && (
         <div className="gx-sc-sign">
           <div data-in="left 0"><Portrait player={p} size={300} mood="pleased" /></div>
@@ -93,6 +98,7 @@ function Body({ s, c }: { s: RunningScene; c: Career }) {
     case "pick": case "pick-mine": {
       const d = s.data as PersonSceneData, p = c.players[d.playerId], t = c.teams[d.team ?? c.userTeam];
       const mine = s.id === "pick-mine";
+      if (p && d.film && films(s)) return <DraftNight p={p} t={t} d={d} film={d.film} />;
       return wrap(p && (
         <div className="gx-sc-pick" style={teamVars(t)}>
           <div className="gx-sc-podium" data-in="up 0"><Mark team={t} size={mine ? 190 : 130} /><span>{d.big}</span></div>
@@ -177,6 +183,38 @@ function Body({ s, c }: { s: RunningScene; c: Career }) {
     case "crowned": return wrap(<CrownScene d={s.data as CrownSceneData} c={c} at={at} still={s.still} />);
     default: return wrap(<h2>{s.summary}</h2>);
   }
+}
+
+/** A film needs a screen that moves and can draw. */
+let draws: boolean | null = null;
+const films = (s: RunningScene) => { if (s.still) return false; if (draws === null) { try { draws = !!document.createElement("canvas").getContext("webgl2"); } catch { draws = false; } } return draws; };
+function DraftNight({ p, t, d, film }: { p: Player; t: Team; d: PersonSceneData; film: Film }) {
+  const [line, setLine] = useState(""), cast = useMemo(() => ({ man: dressedUp(p), boss: BOSS, one: kinOf(p, 0), two: kinOf(p, 1), three: kinOf(p, 2) }), [p]);
+  const late = Math.max(1200, film.ms - 4600);
+  return (
+    <div className="gx-film" style={teamVars(t)}>
+      <Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={fullName(p)} title={d.big ?? "The pick"} onLine={setLine} /></Suspense>
+      {line && <span className="gx-film-line" key={line}>{line}</span>}
+      <div className="gx-film-name" style={{ "--late": `${late}ms` } as CSSProperties}><Mark team={t} size={92} /><div><span>{d.big}, {t.city} {t.name}</span><h2>{fullName(p)}</h2><p>{p.pos}, {p.college}</p></div></div>
+    </div>
+  );
+}
+/** What kind of deal it is, from what is true about him. */
+function dealOf(c: Career, p: Player): Mood {
+  if (p.ps || ovr(p) < 62) return "kid";
+  if (p.career.filter((x) => x.teamId === c.userTeam).length >= 4) return "favorite";
+  return p.age >= 32 ? "veteran" : ovr(p) >= 84 ? "star" : "solid";
+}
+function Signing({ p, c, line }: { p: Player; c: Career; line: string }) {
+  const t = c.teams[c.userTeam], [said, setSaid] = useState(""), film = useMemo(() => signingFilm({ mood: dealOf(c, p), seed: p.id * 31 + c.year }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cast = useMemo(() => ({ man: { ...atPodium(p), look: { ...atPodium(p).look, hat: "none" as const } }, coach: { look: { ...myLook(c), headset: false, card: false, whistle: false } }, agent: { look: { ...inventLook("agent", p.id), top: "suit" as const, topColor: "navy" as const, legs: "navy" as const, shoes: "dress" as const, hat: "none" as const, headset: false, card: false, whistle: false } } }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="gx-film" style={teamVars(t)}>
+      <Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={fullName(p)} title="Signed" onLine={setSaid} /></Suspense>
+      {said && <span className="gx-film-line" key={said}>{said}</span>}
+      <div className="gx-film-name" style={{ "--late": `${film.ms - 3200}ms` } as CSSProperties}><Mark team={t} size={92} /><div><span>{t.city} {t.name}</span><h2>{fullName(p)}</h2><p>{line}</p></div></div>
+    </div>
+  );
 }
 
 /** An invented signature: one looping stroke drawn from the player's id, revealed left to right. */

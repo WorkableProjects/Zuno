@@ -3,7 +3,7 @@
  * 30 times a second, so the same stage serves the proof scenes now and the real football AI later.
  */
 import { add, clamp, dist, len, lerp3, norm, perp, qAxis, qRot, rng, scale, sub, type V3 } from "../math";
-import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../log/playlog";
+import { frameSize, logHead, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../log/playlog";
 import { aimThrow, Ball, forecast, noseTo, SPIRAL } from "./ball";
 import { P, PART_COUNT, PlayerBody, type Build, type Intent } from "./body";
 import { DT, HZ } from "./units";
@@ -307,6 +307,7 @@ export class Stage {
     const data = new Float32Array(size * frames.length);
     frames.forEach((f, i) => data.set(f, i * size));
     return {
+      ...logHead(),
       hz: HZ / RECORD_EVERY,
       frames: frames.length,
       players: this.men(),

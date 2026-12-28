@@ -5,7 +5,11 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { writePose } from "../../field3d/ceremonyPlan";
 import { loadModels } from "../../field3d/film";
+import { layersOf } from "../../field3d/layers";
+import { coachWear } from "../../field3d/coachBody";
+import { inventLook, PRESETS as COACHES } from "../../gmCoachLook";
 import { kitOf } from "../../field3d/kit";
+import { swayOf } from "../../field3d/suit";
 import { PlayerView } from "../../field3d/playerView";
 import { AbilityMarks } from "../../field3d/abilityMarks";
 import { BADGES } from "../../gmStars";
@@ -52,11 +56,17 @@ export async function wardrobe(root: Root, q: URLSearchParams) {
         const [heightIn, weightLb, num] = bodies ? MEN[i] : [74, 218, 10 + ((from + i) * 7) % 80];
         const team = real ? real[i] : TEAMS[bodies ? 3 : (from + i) % 32];
         const info = { team: 0 as const, num, heightIn, weightLb };
-        const v = new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}${real ? team.wear : ""}`, { ...wearFor(info), name: team.name }, q.has("fine"));
+        // ?wardrobe=coach : the presets of the creator, then whoever comes up.
+        const boss = q.get("wardrobe") === "coach" ? coachWear(COACHES[from + i]?.look ?? inventLook("dev", from + i), team) : null;
+        const v = boss ? new PlayerView(model, { ...info, heightIn: boss.heightIn, weightLb: boss.weightLb }, boss.look, boss.key, boss.wear, q.has("fine")) : new PlayerView(model, info, { ...kitOf(team, away), crest: team }, `${away}${team.abbr}${real ? team.wear : ""}`, { ...wearFor(info), name: team.name, ...(q.has("visor") ? { gear: { ...wearFor(info).gear, visor: (["clear", "smoke", "ice"] as const)[i % 3] }, key: `v${i}` } : {}), ...(q.has("braids") ? { hair: ["#1B1410", "#5A4632", "#C9A66B"][i % 3], key: `b${i}` } : {}) }, q.has("fine"));
         const d = new Float32Array(PART_COUNT * 7 + 7);
         writePose(d, { x: 0, z: 0, yaw: 0, pose: "stand", t: 1 }, scaleOf({ heightIn, weightLb, speed: 0, strength: 0, agility: 0 }));
         d.set([6, 1.7, 0, 0, 0, 0, 1], PART_COUNT * 7);
         v.pose(d, d, 0, 0);
+        // ?pull=0.03 : as if he had just stopped running.
+        if (q.has("pull")) { const m = (v as never as { body: THREE.SkinnedMesh }).body.material as THREE.Material; swayOf(m).set(0, 0.004, -Number(q.get("pull")), 0.006); (v as never as { swing: { x: number } }).swing.x = 0.5; v.pose(d, d, 0, 0); swayOf(m).set(0, 0.004, -Number(q.get("pull")), 0.006); }
+        // ?worn=0.8 : late in a hard game.
+        if (q.has("worn")) { const w = Number(q.get("worn")), l = layersOf((v as never as { body: THREE.SkinnedMesh }).body.material as THREE.Material); l.life.w = w; l.marks.x = w; l.marks.y = w * 0.8; l.face.set(i === 1 ? 1 : 0, w * 0.8, w); if (i === 2) { l.grab.set(0.1, 1.2, 0.15, 1); l.pull.set(0.02, -0.01, 0.055); } }
         const spin = new THREE.Group();
         spin.add(v.group);
         // Bones are placed in the world by hand, so the camera goes round each man instead.

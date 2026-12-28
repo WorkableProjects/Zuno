@@ -129,7 +129,7 @@ export function LiarLobby({
   const list = Object.entries(lobby?.players ?? {})
     .sort((a, b) => a[1].joinedAt - b[1].joinedAt)
     .map(([id, p]) => ({ id, ...p }));
-  useJoinSound(list.length);
+  useJoinSound(list.length, file.settings.maxPlayers);
   const { minPlayers, maxPlayers } = file.settings;
   const hostIn = list.some((p) => p.id === me);
   const names = list.map((p) => p.name.trim().toLowerCase());

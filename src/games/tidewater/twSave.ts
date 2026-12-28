@@ -13,6 +13,7 @@
  *   v6: up to thirty stacking mutations per catch (`mods`), Usain speed, giant fish.
  *   v7 (5.0): seasons, rod mastery, pantry and buffs, collections, trophies, titles, Sunken Archive.
  */
+import { FISH_KEY } from "../scenes/stage/fishKey";
 import { CURRENT_SCHEMA_VERSION } from "../../game-files/schema/common";
 import { TIDEWATER_SAVE_VERSION, TIDEWATER_TYPE, checkTidewaterSave } from "../../game-files/schema/tidewater";
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
@@ -220,6 +221,12 @@ export async function writeSave(s: TwSave): Promise<SaveResult> {
   } catch {
     s.updatedAt = prev;
     return { ok: false, error: "The save could not be written." };
+  }
+  // The home screen hangs up the fish you have found (scenes/stage/mine.ts).
+  try {
+    localStorage.setItem(FISH_KEY, String(Object.keys(s.dex).length));
+  } catch {
+    /* only decoration */
   }
   const w = await idb("readwrite", (st) => st.put(text, `slot${s.slot}`));
   if (w.ok) {

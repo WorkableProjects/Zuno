@@ -2,7 +2,7 @@
 const VERSION = "5.0.0";
 const CACHE_NAME = `zuno-cache-v${VERSION}`;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest"];
-const RUNTIME_PATHS = /\/(assets|Fonts|samples|music|ZunoLogosv1|ZunoLogosv2)\//;
+const RUNTIME_PATHS = /\/(assets|scenes|covers|Fonts|samples|music|ZunoLogosv1|ZunoLogosv2)\//;
 const NEVER = /(firebase|googleapis|gstatic|firebaseio)/i;
 
 self.addEventListener("install", (event) => {

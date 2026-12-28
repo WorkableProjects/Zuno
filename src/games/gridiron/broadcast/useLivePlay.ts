@@ -4,7 +4,7 @@
  * same rules as any other.
  */
 import { useEffect, useRef, useState } from "react";
-import { rumble, usePadFeed } from "../control/dualsense";
+import { rumble, usePadFeed } from "../control/playPad";
 import type { Film, LiveFilm } from "../field3d/film";
 import type { Badge, Float } from "../field3d/floats";
 import type { Mark } from "../field3d/marks";
@@ -13,7 +13,7 @@ import type { PlayRecord } from "../gmEngine";
 import type { SnapPlan } from "../gmSnap";
 import type { LiveLine, PlayRoom } from "../sim/client";
 import { bit, REST, type PadState } from "../sim/control/pad";
-import { frameSize, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../sim/log/playlog";
+import { frameSize, logHead, PART_FLOATS, type PlayLog, type PlayLogEvent } from "../sim/log/playlog";
 import type { LiveBit } from "../sim/play/live";
 import type { LiveCall, LiveSetup, LiveState } from "../sim/play/manual";
 import type { PlayPlan } from "../sim/plan/types";
@@ -62,7 +62,7 @@ export function useLivePlay(asks: Asks) {
   const play = async (room: PlayRoom, setup: LiveSetup, back: boolean, snap: SnapPlan, look: PlayRecord, filmOf: Parameters<InHand>[2]): Promise<Played | null> => {
     const got = await room.live(snap.input, snap.turn, setup);
     const { hz, players, bit: first } = got.begun, size = frameSize(players.length), room4 = Math.ceil(LONGEST * hz);
-    const log: PlayLog = { hz, frames: 0, players, data: new Float32Array(size * room4), holder: new Int8Array(room4), events: [] };
+    const log: PlayLog = { ...logHead(), hz, frames: 0, players, data: new Float32Array(size * room4), holder: new Int8Array(room4), events: [] };
     const people = [...look.spec.offPlayers, ...look.spec.defPlayers];
     // The middle linebacker is the one the line counts from.
     const mike = setup.side === 0 ? snap.def.players.map((p, i) => ({ i, p })).filter((x) => x.p.role === "LB").sort((a, b) => Math.abs(a.p.at.x) - Math.abs(b.p.at.x))[0]?.i : undefined;

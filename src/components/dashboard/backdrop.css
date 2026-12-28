@@ -8,7 +8,7 @@
 }
 
 /* The scene that is being covered holds still: two moving at once is twice the work for a picture that is on its way out. */
-.bg-layer:not(:last-child) * { animation-play-state: paused !important; }
+.bg-layer:not(:last-child) *:not(.bg-slide) { animation-play-state: paused !important; }
 
 /* A plain wrapper. It used to drift a few pixels, but moving the whole scene's parent forces every
    light inside it to be re-composited as part of one big moving group; the lights move on their own. */
@@ -48,14 +48,6 @@
   opacity: 1;
 }
 
-/* A game's own scene, full bleed. It is cut for the right of the screen; the scrim keeps the left calm for the words. */
-.bg-layer.is-wash { animation: bg-fade 400ms var(--ease) both; }
-.bg-wash { position: absolute; inset: 0 -12%; background: radial-gradient(52% 78% at 72% 40%, color-mix(in oklab, var(--game) 62%, var(--bg)), transparent 72%), radial-gradient(44% 60% at 30% 100%, color-mix(in oklab, var(--game) 26%, transparent), transparent 74%); animation: bg-slide 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes bg-slide { from { transform: translateX(calc(var(--dir, 1) * 9%)); } }
-@keyframes bg-fade { from { opacity: 0; } }
-.bg-scene { position: absolute; inset: 0; overflow: hidden; animation: bg-fade 620ms var(--ease) both; }
-.bg-scene > .gscene { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; z-index: auto; }
-.bg-scene > .up-shaft { position: absolute; inset: 0; }
 /* Scrolled down to what there is to read: the picture steps back. */
 html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86); }
 /* The profile screen writes in the middle: no light is held back at the sides. */
@@ -94,6 +86,14 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
     linear-gradient(0deg, rgb(var(--bg-rgb) / 0.88) 0%, rgb(var(--bg-rgb) / 0) 40%),
     linear-gradient(180deg, rgb(var(--bg-rgb) / 0.66) 0%, rgb(var(--bg-rgb) / 0) 28%);
 }
+/* On a phone the title runs the whole width, so a light theme needs its paper under all of it. */
+@media (max-width: 640px) {
+  :root[data-theme="light"] .backdrop-scrim {
+    background:
+      linear-gradient(90deg, rgb(var(--bg-rgb) / 0.84) 0%, rgb(var(--bg-rgb) / 0.68) 100%),
+      linear-gradient(0deg, rgb(var(--bg-rgb) / 0.88) 0%, rgb(var(--bg-rgb) / 0) 40%);
+  }
+}
 .backdrop-dim {
   position: absolute;
   inset: 0;
@@ -101,9 +101,9 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
   opacity: 0;
   transition: opacity var(--t-slow) var(--ease);
 }
-/* Paused means a held still frame. The one-shot entrances (.bg-layer, .bg-scene, .bg-wash) are left running, or a scene
+/* Paused means a held still frame. The one-shot entrances .bg-layer are left running, or a scene
    that arrives while paused would be held at its first frame, which is invisible. */
-.backdrop.is-paused *:not(.bg-layer, .bg-scene, .bg-wash) { animation-play-state: paused !important; }
+.backdrop.is-paused *:not(.bg-layer, .bg-slide, .bg-near) { animation-play-state: paused !important; }
 .backdrop.is-dim .backdrop-dim {
   opacity: 1;
 }
@@ -167,7 +167,7 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
 :root[data-scene="focus"] .g3d .light {
   animation-play-state: paused !important;
 }
-:root[data-motion="off"] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
+:root[data-motion="off"] .backdrop *:not(.bg-layer, .bg-slide, .bg-near),
 :root[data-motion="off"] .backdrop *::before {
   animation-play-state: paused !important;
 }
@@ -175,20 +175,20 @@ html[data-deep] .backdrop-dim { opacity: 1; background: rgb(var(--bg-rgb) / 0.86
 /* While a screen change or the PLAY launch is playing, the ambient scene holds still. Nothing
    on screen is watching it, and every animated layer is a full-screen repaint competing with the
    transition for the same frames. It resumes the moment the change lands. */
-html[data-launching] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
+html[data-launching] .backdrop *:not(.bg-layer, .bg-slide, .bg-near),
 html[data-launching] .backdrop *::before,
 html[data-launching] .backdrop *::after,
-html[data-vt] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
+html[data-vt] .backdrop *:not(.bg-layer, .bg-slide, .bg-near),
 html[data-vt] .backdrop *::before,
 html[data-vt] .backdrop *::after { animation-play-state: paused !important; }
 
 /* The motion governor (lib/motionGovernor.ts) found this machine too slow to animate the scene. */
-:root[data-motion-auto="still"] .backdrop *:not(.bg-layer, .bg-scene, .bg-wash),
+:root[data-motion-auto="still"] .backdrop *:not(.bg-layer, .bg-slide, .bg-near),
 :root[data-motion-auto="still"] .backdrop *::before,
 :root[data-motion-auto="still"] .backdrop *::after { animation-play-state: paused !important; }
 /* A still scene has no crossfade either: a new one simply appears, rather than blending two full scenes for 760ms. */
-:root[data-motion-auto="still"] :is(.bg-layer, .bg-scene, .bg-wash),
-:root[data-motion="off"] :is(.bg-layer, .bg-scene, .bg-wash) { animation: none; }
+:root[data-motion-auto="still"] .bg-layer,
+:root[data-motion="off"] :is(.bg-layer, .bg-slide) { animation: none; }
 /* Elements the governor pinned at their current pose: no animation, so no layer of their own. */
 :root[data-motion-auto="still"] .backdrop [data-frozen],
 :root[data-motion="off"] .backdrop [data-frozen] { animation: none !important; will-change: auto !important; }

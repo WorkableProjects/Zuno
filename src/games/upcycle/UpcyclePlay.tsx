@@ -321,7 +321,7 @@ function Game({ initial, report: initialReport, onSlots }: { initial: UpSave; re
         if (!r.fresh.length) return have;
         saveAchievements(r.have);
         // Zuno keeps the shelf and shows the notice, with its own sound (lib/achievements.ts).
-        for (const a of r.fresh) reportEvent("upcycle", zunoTrophyId(a.id));
+        for (const a of r.fresh) if (!a.milestone) reportEvent("upcycle", zunoTrophyId(a.id));
         setAnnounce(`Trophy unlocked: ${r.fresh.map((a) => `${TIER_LABEL[a.tier]}, ${a.name}`).join("; ")}.`);
         return r.have;
       });

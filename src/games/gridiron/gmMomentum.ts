@@ -9,7 +9,7 @@ const clamp = (v: number) => Math.max(-100, Math.min(100, v));
 /** What a play was worth to the offense: negative for the defense. */
 export function pushOf(r: PlayRecord): number {
   const o = r.spec.outcome, sp = r.spec.special;
-  if (o.kind === "penalty") return o.penalty?.offset ? 0 : o.penalty?.on === "off" ? -4 : 4;
+  if (o.kind === "penalty") return o.penalty?.offset || o.penalty?.waved ? 0 : o.penalty?.on === "off" ? -4 : 4;
   if (o.defTouchdown) return -40;
   if (o.touchdown) return 26;
   if (o.kind === "interception") return -26;

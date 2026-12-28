@@ -1,3 +1,6 @@
+import { drawFeats } from "../../lib/feats/party";
+import { paper } from "../../lib/feats/paper";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Eraser, Eye, EyeOff, Pencil, Trash2, Undo2 } from "lucide-react";
 import type { DrawItFile } from "../../game-files/schema/party";
@@ -61,6 +64,7 @@ export function DrawItGame({ players, settings, onAgain, onExit }: { players: Ar
   const [peek, setPeek] = useState(false);
   const online = useMemo(() => toDrawOnline(s), [s]);
   useDrawItSounds(online);
+  useFeats("drawit", online, null, (a, b, me, n) => drawFeats(a, b, me, n, paper.colors));
   // Only the drawing clock runs by itself. Choosing a word and moving on wait for a tap.
   useSecondClock(s.phase === "draw", () => dispatch({ type: "tick" }));
   useEffect(() => setPeek(false), [s.turnKey, s.phase]);

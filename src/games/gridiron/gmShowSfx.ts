@@ -93,6 +93,9 @@ const TILE: Record<NetworkId | Station, Hit[]> = {
   nfln: [{ at: 0, len: 0.09, gain: 0.7, f: 330, wave: "triangle" }, { at: 0.1, len: 0.18, gain: 0.6, f: 495, wave: "triangle" }],
   netflix: [{ at: 0, len: 0.5, gain: 0.9, f: 110, to: 72, wave: "sine" }],
   yt: [{ at: 0, len: 0.07, gain: 0.8, f: 520, to: 1100, wave: "sine" }],
+  // A relay clicks behind the board; a stick on the rim of a snare drum.
+  hs: [{ at: 0, len: 0.03, gain: 0.8, f: 1300, wave: "noise", q: 2 }, { at: 0.03, len: 0.12, gain: 0.3, f: 120, wave: "square" }],
+  college: [0, 0.06, 0.12].map((at, i) => ({ at, len: 0.05, gain: 0.5 + i * 0.15, f: 1900, wave: "noise" as const, q: 1.4 })),
   zuno: [{ at: 0, len: 0.12, gain: 0.6, f: 1180, wave: "triangle" }],
   prime: [{ at: 0, len: 0.5, gain: 0.5, f: 1568, wave: "sine" }, { at: 0.05, len: 0.6, gain: 0.3, f: 2349, wave: "sine" }],
   classic: [{ at: 0, len: 0.07, gain: 0.5, f: 520, wave: "square" }, { at: 0.08, len: 0.1, gain: 0.5, f: 1040, wave: "square" }],
@@ -125,6 +128,9 @@ export function arrange(s: StingSpec, net: NetworkId | Station): StingSpec {
   if (net === "nfln") return { voice: "band", root: s.root * 0.9, notes: [[0, 0, 0.1], [0, 0.12, 0.1], ...s.notes.flatMap(([n, at, len]): N[] => [[n, at + 0.26, len], [n - 5, at + 0.26, len]]), [top + 7, end + 0.32, 0.8]] };
   if (net === "netflix") return { voice: "organ", root: Math.max(46, s.root / 4), notes: [[0, 0, 0.32], [0, 0.42, 1.8], ...s.notes.map(([n, at, len]): N => [n + 24, 0.62 + at * 1.2, len * 1.2]), [12, 0.42, 1.8]] };
   if (net === "yt") return { voice: "mallet", root: s.root * 1.5, notes: [...s.notes.map(([n, at]): N => [n, at * 0.7, 0.18]), [top + 4, end * 0.7 + 0.05, 0.14], [top + 9, end * 0.7 + 0.16, 0.14], [top + 16, end * 0.7 + 0.27, 0.4]] };
+  // Nine kids and a tuba, a little slower than they meant to be. Then the real thing: the whole band, drums and all.
+  if (net === "hs") return { voice: "band", root: s.root * 0.94, notes: [...s.notes.map(([n, at, len]): N => [n, at * 1.25, len]), ...s.notes.filter((_, i) => i % 2 === 0).map(([n, at]): N => [n - 12, at * 1.25 + 0.03, 0.12]), [top, end * 1.25 + 0.12, 0.6]] };
+  if (net === "college") return { voice: "band", root: s.root * 1.06, notes: [...Array.from({ length: Math.ceil(end / 0.15) }, (_, i): N => [i % 4 ? -12 : -19, i * 0.15, 0.06]), ...s.notes.flatMap(([n, at, len]): N[] => [[n, at, len], [n + 7, at, len * 0.9], [n + 12, at, len * 0.8]]), [top + 5, end + 0.06, 0.16], [top + 7, end + 0.24, 0.16], [top + 12, end + 0.42, 1.1], [0, end + 0.42, 1.1]] };
   // A newsreel march, tapped out underneath.
   if (net === "press") return { voice: "march", root: s.root, notes: [...s.notes.flatMap(([n, at, len]): N[] => [[n, at, len * 0.8], [n - 5, at, len * 0.8]]), ...Array.from({ length: Math.ceil(end / 0.16) }, (_, i): N => [i % 4 ? -12 : -17, i * 0.16, 0.05]), [top + 5, end + 0.06, 0.6]] };
   // One channel of a very small computer, playing chords by running up them.

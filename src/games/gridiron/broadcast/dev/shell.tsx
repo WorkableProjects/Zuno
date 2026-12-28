@@ -2,6 +2,7 @@
  * Dev page: the real game with a career already in the playoffs. It overwrites save slot 1 of the dev server's own origin.
  *   ?round=WC|DIV|CONF|BOWL|OVER   how far the season has gone (OVER is the day after Zuno Bowl)
  *   ?who=alive|out|missed|bye|bowl|champion   which club is yours   ?teams=8|12|14   ?seed=   ?done=1 plays this week's other games
+ *   ?nfl=1 the NFL instead of the Zuno league   ?mins=5 minutes a quarter
  */
 import { createRoot } from "react-dom/client";
 import "../../../../styles/tokens.css";
@@ -13,11 +14,13 @@ import { advance, newCareer, simWeek } from "../../gmCareer";
 import { DEFAULT_RULES } from "../../gmRules";
 import { saveCareer } from "../../gmSave";
 import { GridironPlay } from "../../GridironPlay";
+import { loadNfl, nflLeague } from "../../nfl/league";
 import { bracketOf, eventOf, standingOf, teamsLeft } from "../../shell/bracket";
 
 const q = new URLSearchParams(location.search);
 const want = q.get("round") ?? "WC", who = q.get("who") ?? "alive";
-const c = newCareer({ seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14) } });
+const real = q.has("nfl") ? nflLeague(await loadNfl(), Number(q.get("seed") ?? 7)) : null;
+const c = newCareer({ ...(real ? { league: real } : {}), seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14), quarterMinutes: Number(q.get("mins") ?? DEFAULT_RULES.quarterMinutes) } });
 // ?god=1: the first week, with God Mode on.
 const early = q.has("god") || q.has("week");
 if (q.has("god")) c.god = { ...(c.god ?? {}), on: true } as typeof c.god;
@@ -32,9 +35,11 @@ const picks: Record<string, () => number | undefined> = {
   missed: () => all.find((id) => !b.seeds[id]),
   bye: () => all.find((id) => b.seeds[id] === 1),
 };
-const pick = b ? picks[who]?.() : undefined;
+const pick = b && !q.get("phase") ? picks[who]?.() : undefined;
 if (pick !== undefined) c.userTeam = pick;
 if (q.has("camp")) c.phase = "camp";
+// ?phase=fa|draft: the season is played and the calendar moved on to there.
+if (q.get("phase")) for (let i = 0; i < 60 && c.phase !== q.get("phase"); i++) advance(c);
 if (q.has("done")) simWeek(c, true);
 await saveCareer(c);
 createRoot(document.getElementById("root")!).render(<GridironPlay file={blankGridironFile()} onExit={() => undefined} />);

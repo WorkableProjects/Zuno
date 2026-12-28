@@ -98,8 +98,8 @@ export function sidelineCast(home: StadiumTeam, away: StadiumTeam, seed: number)
     for (let k = 0; k < 2; k++) add("trainer", side, y(39 + k * 41), 4.4, { ...staff, top: "#3B4A57", legs: "#A79878", trim: "#C8562B" });
     for (let k = 0; k < 2; k++) add("ballboy", side, y(33 + k * 55), 1.9, { ...staff, top: two, legs: "#22262A", size: 0.8 });
   });
-  const stripes = { top: "#E9EBE4", legs: "#E9EBE4", head: "#15181A", trim: "#15181A" };
-  for (let k = 0; k < 4; k++) add("official", 2, y(k % 2 ? 62 : 58), 0.9, stripes, 0);
+  // The band stands behind the end zone in its uniforms, six across.
+  if (home.level) for (let k = 0; k < (home.level === "hs" ? 30 : 42); k++) add("unit", 0, y(-5.2 - Math.floor(k / 6) * 1.25), -y(9 + (k % 6) * 1.35), { top: home.colors[0], legs: "#E9E7DF", head: "#E9E7DF", trim: home.colors[1], size: 0.94 + r() * 0.1 }, Math.PI / 2);
   for (let k = 0; k < 3; k++) add("chain", 2, 0, 1.4, { top: "#D9672A", legs: "#1B1E20", head: "#1B1E20" }, 0);
   // Photographers behind both end lines. For them `d` is the z across the field.
   for (let i = 0; i < 14; i++) {
@@ -277,7 +277,12 @@ export class Sidelines {
   /** Until when a ball nobody holds counts as coming at them. */
   private incoming = -1;
   private hearts: [Heart | null, Heart | null] = [null, null];
+  /** Set when the real head coaches are out there: these two stay out of their way. */
+  stand: ((side: 0 | 1) => boolean) | null = null;
+  /** Also told whatever the benches are told. */
+  onNews: ((n: News) => void) | null = null;
   react({ kind, side }: News) {
+    this.onNews?.({ kind, side });
     const toward = this.at.x;
     if (kind === "gain" || kind === "stop") {
       // A good play for one of them is a bad one for the other.
@@ -361,7 +366,8 @@ export class Sidelines {
         p.face = snap ? face : p.face + turnTo(face - p.face) * Math.min(1, dt * 6);
         for (let k = 0; k < 16; k++) pose[i * 16 + k] += (want[k] - pose[i * 16 + k]) * ease;
         figures.gear.array[i] = go.gear;
-        const size = p.size;
+        // The real one is there: this one is not.
+        const size = p.role === "head" && p.side !== 2 && this.stand?.(p.side) ? 0 : p.size;
         const c = Math.cos(p.face) * size;
         const s = Math.sin(p.face) * size;
         const z = p.role === "photo" ? p.d : p.side === 1 || (p.role === "official" && p.n > 1) ? FIELD.wide + p.d : -p.d;

@@ -233,6 +233,18 @@ describe("automatic quality", () => {
   });
 });
 
+describe("the first second", () => {
+  const run = (ms: number, frames = 40) => { const p = new Pace(0, STEPS.length - 1, true); let at = -1; for (let i = 0; i < frames; i++) if (p.frame(i < 6 ? 300 : ms) && at < 0) at = i; return { step: p.step, at }; };
+  it("jumps to where the machine belongs, and lets a quick one be", () => {
+    expect(run(16.7).step).toBe(0);
+    expect(run(33).step).toBe(1);
+    expect(run(50).step).toBe(2);
+    expect(run(110).step).toBeGreaterThanOrEqual(3);
+    // Decided within a second or so of real pictures.
+    expect(run(110).at).toBeLessThan(18);
+  });
+});
+
 describe("pixels", () => {
   it("knows a built-in laptop chip from a graphics card, on Windows and elsewhere, and starts it lighter", () => {
     const shared = ["ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)", "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)", "Adreno (TM) 740", "Mali-G78"];

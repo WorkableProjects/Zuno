@@ -1,0 +1,21 @@
+/* The draft room and the first day of the market. */
+.gx .gx-war, .gx .gx-day { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); border: 1px solid var(--line-2); background: var(--slab); }
+.gx .gx-war:not(:has(.gx-war-film)), .gx .gx-day:not(:has(.gx-war-film)) { grid-template-columns: minmax(0, 1fr); }
+.gx .gx-war-film { position: relative; min-height: 300px; overflow: hidden; background: #0A0C10; }
+.gx .gx-war-say { padding: 20px 24px; align-self: center; }
+.gx .gx-war-say h3, .gx .gx-day h3 { margin: 0; font-family: inherit; font-size: 21px; font-weight: 700; font-stretch: 100%; letter-spacing: 0; line-height: 1.25; text-transform: none; }
+.gx .gx-war-say ul { display: grid; gap: 14px; margin: 16px 0 0; padding: 0; list-style: none; }
+.gx .gx-war-say li { padding-left: 14px; border-left: 4px solid var(--line-2); } .gx .gx-war-say li[data-yes] { border-color: var(--good, #3FA267); }
+.gx .gx-war-say li b { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 650; } .gx .gx-war-say li i { font-style: normal; font-weight: 450; color: var(--dim); } .gx .gx-war-say li p { margin: 3px 0 0; font-size: 16px; line-height: 1.4; }
+.gx .gx-war-call { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; } .gx .gx-war-call > .gx-mark, .gx .gx-war-call > svg { animation: gx-ring 420ms ease-in-out 6 alternate; } @keyframes gx-ring { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+.gx .gx-war-call strong { font-size: 21px; } .gx .gx-war-call p { margin: 6px 0 14px; line-height: 1.4; } .gx .gx-war-call dl { display: grid; gap: 6px; margin: 0; } .gx .gx-war-call dl div { display: grid; grid-template-columns: 76px minmax(0, 1fr); } .gx .gx-war-call dt { color: var(--dim); } .gx .gx-war-call dd { margin: 0; font-weight: 650; }
+.gx .gx-war-worth { display: grid; gap: 5px; margin: 14px 0 18px; } .gx .gx-war-worth span { display: grid; grid-template-columns: 42px minmax(0, 1fr) 44px; align-items: center; gap: 10px; font-size: 14px; font-variant-numeric: tabular-nums; } .gx .gx-war-worth i { height: 8px; background: var(--t-solid); transform: scaleX(var(--w)); transform-origin: 0 50%; } .gx .gx-war-worth span:first-child i { background: var(--dim); }
+.gx .gx-day { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); } .gx .gx-day-main { padding: 18px 22px; } .gx .gx-day header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; } .gx .gx-day header > :last-child { margin-left: auto; }
+.gx .gx-day-clock { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.gx .gx-day-men { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin: 16px 0 0; padding: 0; list-style: none; } .gx .gx-day-men li { display: grid; border: 1px solid var(--line); }
+.gx .gx-day-men button { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 0 10px 0 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; } .gx .gx-day-men button:hover strong { text-decoration: underline; } .gx .gx-day-men button strong, .gx .gx-day-men button i { display: block; } .gx .gx-day-men button strong { overflow: hidden; font-size: 16px; white-space: nowrap; text-overflow: ellipsis; } .gx .gx-day-men i { font-size: 14px; font-style: normal; color: var(--dim); }
+.gx .gx-day-in { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 10px; border-top: 1px solid var(--line); }
+.gx .gx-day-wire { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; } .gx .gx-day-wire span { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; }
+@media (max-width: 1100px) { .gx .gx-war, .gx .gx-day { grid-template-columns: minmax(0, 1fr); } .gx .gx-war-film { min-height: 220px; } .gx .gx-war:has(.gx-war-call) .gx-war-say { order: -1; } }
+@media (max-width: 620px) { .gx .gx-day-men { grid-template-columns: minmax(0, 1fr); } .gx .gx-day header > .gx-btn { width: 100%; } .gx .gx-war-say { padding: 16px; } .gx .gx-war-call { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .gx .gx-war-call > .gx-mark, .gx .gx-war-call > svg { animation: none; } }

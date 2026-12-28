@@ -16,7 +16,6 @@ export interface BroadcastSettings {
   field: "3d" | "2d";
   camera: "behind" | "sideline" | "all22";
   zoom: "standard" | "wide" | "tight";
-  quality: "auto" | "high" | "medium" | "low";
   /** Whether the coach is asked about these, or the staff takes care of them. */
   callKicks: boolean;
   callFlags: boolean;
@@ -24,6 +23,8 @@ export interface BroadcastSettings {
   stars: boolean;
   /** Speed trails, tags and measured numbers on replays. */
   tracking: boolean;
+  /** Pop-ups from the rest of the league between plays: all of them, a few, or none. */
+  around: "all" | "less" | "off";
   /** Big hits: the clock catches, the camera is knocked and the picture flashes. */
   impact: boolean;
   /** Who moves the players: you, on a PS5 controller, or your team, with you as the coach. `auto` plays when a controller is connected. */
@@ -34,7 +35,7 @@ export interface BroadcastSettings {
   hints: boolean;
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", quality: "auto", callKicks: true, callFlags: true, stars: true, tracking: true, impact: true, control: "auto", playCam: "close", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -47,12 +48,11 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       field: v?.field === "2d" ? "2d" : "3d",
       camera: v?.camera === "sideline" || v?.camera === "all22" ? v.camera : "behind",
       zoom: v?.zoom === "wide" || v?.zoom === "tight" ? v.zoom : "standard",
-      // For a short while (v 2) high was the default, so a "high" from then was not chosen by anybody.
-      quality: v?.quality === "medium" || v?.quality === "low" || (v?.quality === "high" && v.v !== 2) ? v.quality : "auto",
       callKicks: v?.callKicks !== false,
       callFlags: v?.callFlags !== false,
       stars: v?.stars !== false,
       tracking: v?.tracking !== false,
+      around: v?.around === "less" || v?.around === "off" ? v.around : "all",
       impact: v?.impact !== false,
       control: v?.control === "play" || v?.control === "coach" ? v.control : "auto",
       playCam: v?.playCam === "standard" ? "standard" : "close",

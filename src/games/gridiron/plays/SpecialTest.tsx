@@ -7,7 +7,7 @@ import type { Career } from "../gmTypes";
 import { kicks, playOf, type SpecialPlan, type SpecialUse } from "../sim/plan/special";
 import type { PlayInput } from "../sim/play/football";
 import type { Played } from "../sim/play/run";
-import { MEASURE } from "./specialTest";
+import { MEASURE } from "./judgeSpecial";
 import { filmRun, inputFor, report, runTest, type TestRun, type TestSetup } from "./testPlay";
 import { TopView } from "./TopView";
 

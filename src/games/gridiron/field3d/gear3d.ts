@@ -188,10 +188,6 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
     smear(1.588 - drop, 1.588);
     if (g.eyeBlack === "cross") smear(1.546, 1.56, -0.2);
   }
-  if (wear.hair) {
-    const h = new THREE.Color(wear.hair);
-    for (let i = -4; i <= 4; i++) { const x = i * 0.021; const long = 0.15 + (Math.abs(i * 7) % 4) * 0.012; kit.tube("Neck", h, [[x, 1.5, -0.105], [x * 1.12, 1.5 - long * 0.55, -0.135], [x * 1.2, 1.5 - long, -0.128]], [0.0125, 0.0125, 0.007], 5); }
-  }
 
   for (const s of [1, -1] as const) {
     const L = s > 0 ? "Left" : "Right";
@@ -282,6 +278,15 @@ export function visorMaterial(kind: Exclude<Gear["visor"], "none">, look: TeamLo
   const id = `${color}-${opacity}`;
   let m = glass.get(id);
   if (!m) glass.set(id, (m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.1, metalness: opacity < 0.3 ? 0 : 0.3, emissive: color, emissiveIntensity: opacity < 0.3 ? 0.25 : shine * 0.35, side: THREE.DoubleSide, depthWrite: opacity > 0.9 })));
+  if (!m!.userData.cut) {
+    m!.userData.cut = true;
+    // Fine scratches that only show close up, where they catch the light.
+    m!.onBeforeCompile = (sh) => {
+      sh.vertexShader = "varying vec3 vGlass;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlass = position;");
+      sh.fragmentShader = "varying vec3 vGlass;\nfloat glassCut(vec2 p) { vec2 c = floor(p); vec2 h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5); if (h.x < .72) return 0.; vec2 q = fract(p) - .5; float a = h.y * 6.283; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); return smoothstep(.022, .004, abs(q.y + q.x * q.x * .3)) * smoothstep(.46, .2, abs(q.x)); }\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "{ float close1 = 1. - smoothstep(2.5, 6., length(vViewPosition)); if (close1 > .01) { vec2 g = vec2(atan(vGlass.x, vGlass.z) * 9., vGlass.y * 90.); float s = max(glassCut(g), glassCut(g * 1.9 + 7.3) * .6) * close1; outgoingLight += s * .22; diffuseColor.a = min(1., diffuseColor.a + s * .3); } }\n#include <opaque_fragment>");
+    };
+    m!.customProgramCacheKey = () => "gridiron-visor";
+  }
   return m;
 }
 const shells = new Map<string, THREE.BufferGeometry>();

@@ -22,7 +22,7 @@ export function useSoundOnChange<T>(value: T, pick: (prev: T, next: T) => Sfx | 
   }, [value]);
 }
 
-/** Someone joined a lobby. */
-export function useJoinSound(count: number): void {
-  useSoundOnChange(count, (a, b) => (b > a ? "join" : null));
+/** Someone joined a lobby. The one who fills it gets the Zuno tag. */
+export function useJoinSound(count: number, seats = Infinity): void {
+  useSoundOnChange(count, (a, b) => (b <= a ? null : b >= seats ? "tag" : "join"));
 }

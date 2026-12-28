@@ -50,6 +50,8 @@ const SKIN: Array<[string, string, string, string, string]> = [
 ];
 const HAIR_DARK = ["#16110e", "#1f1712", "#2b1d14"];
 const HAIR_ANY = ["#16110e", "#2b1d14", "#4a2f1c", "#6d4626", "#9a6a35", "#c29a5b", "#7c3b1c"];
+/** Hair colors to choose from: the ones people are born with, and a few they are not. */
+export const TINTS = ["#16110e", "#2b1d14", "#4a2f1c", "#6d4626", "#9a6a35", "#c29a5b", "#7c3b1c", "#d9d4cc", "#b3262e", "#2458b8", "#e0b400"] as const;
 const EYES_ANY = ["#3b2415", "#4a2d18", "#5c6b3a", "#4d6f86", "#6d5a3a"];
 
 const BULK: Partial<Record<Pos, number>> = { OT: 1, OG: 1, C: 1, DT: 1, DE: 0.7, FB: 0.65, TE: 0.5, MLB: 0.6, OLB: 0.5, LS: 0.6, RB: 0.4, SS: 0.35, QB: 0.3, FS: 0.2, CB: 0.1, WR: 0.1, K: 0, P: 0 };
@@ -67,7 +69,7 @@ export function faceOf(p: Pick<Player, "id" | "pos" | "look">): Face {
   if (!dark && skin < 3 && (hair === "waves" || hair === "locs" || hair === "rows")) hair = pick(["crop", "swept", "buzz"] as const);
   if (p.look?.hair && (HAIR as readonly string[]).includes(p.look.hair)) hair = p.look.hair as HairStyle;
   const beardFor = (b: BeardStyle): BeardStyle => (p.look?.beard && (BEARD as readonly string[]).includes(p.look.beard) ? (p.look.beard as BeardStyle) : b);
-  return {
+  const made: Face = {
     skin, hair, beard: beardFor(pick(BEARD)),
     hairColor: dark ? pick(HAIR_DARK) : pick(HAIR_ANY), eye: dark ? pick(EYES_ANY.slice(0, 2)) : pick(EYES_ANY),
     cheek: range(41, 47) + bulk * 7, jaw: range(26, 36) + bulk * 9, chin: range(181, 191) + bulk * 2, neck: range(27, 32) + bulk * 14,
@@ -75,6 +77,9 @@ export function faceOf(p: Pick<Player, "id" | "pos" | "look">): Face {
     lip: range(0.75, 1.3) + (dark ? 0.2 : 0), mouth: range(15, 20) + bulk * 2, eyeSize: range(0.88, 1.1), eyeGap: range(18.5, 22) + bulk * 1.5,
     ear: range(0.85, 1.15), eyeBlack: r() < 0.16, headband: r() < 0.07, scar: r() < 0.08,
   };
+  const l = p.look, by = (n: number | undefined, lo: number, hi: number, had: number) => (n === undefined ? had : lo + ((hi - lo) * Math.max(0, Math.min(4, n))) / 4);
+  if (!l) return made;
+  return { ...made, jaw: by(l.jaw, 26, 44, made.jaw), cheek: by(l.cheek, 40, 54, made.cheek), nose: by(l.nose, 9, 19, made.nose), brow: by(l.brow, 3.2, 7, made.brow), lip: by(l.lips, 0.7, 1.6, made.lip), ear: by(l.ears, 0.8, 1.25, made.ear), ...(l.tint !== undefined && TINTS[l.tint] ? { hairColor: TINTS[l.tint] } : {}), ...(l.scar !== undefined ? { scar: l.scar } : {}) };
 }
 
 /** His skin tone, for the field: the same as in the portrait. */
@@ -198,7 +203,7 @@ const cache = new Map<string, string>();
 const LIMIT = 900;
 /** Portrait as an image address, kept in memory. */
 export function portraitUrl(p: Pick<Player, "id" | "pos" | "age">, colors: readonly [string, string] | null, mood: Expression = "neutral"): string {
-  const k = `${p.id}|${p.age}|${p.pos}|${colors?.join() ?? ""}|${mood}`;
+  const look = (p as Pick<Player, "look">).look, k = `${p.id}|${p.age}|${p.pos}|${colors?.join() ?? ""}|${mood}|${look ? JSON.stringify(look) : ""}`;
   let v = cache.get(k);
   if (!v) {
     v = `data:image/svg+xml,${encodeURIComponent(portraitSvg(p, colors, mood))}`;

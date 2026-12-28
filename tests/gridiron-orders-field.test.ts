@@ -1,3 +1,4 @@
+import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 /** What the drawn instructions do to real bodies: the same snap with and without each one. */
 import { expect, it } from "vitest";
 import { DEF_CATALOG, OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
@@ -15,7 +16,7 @@ const off = (id: string) => planOf(OFF_CATALOG.find((p) => p.id === id)!);
 const call = (id: string) => DEF_CATALOG.find((p) => p.id === id)!.call;
 const where = (log: PlayLog, inp: PlayInput, i: number, t: number) => {
   const s = (log.events.find((e) => e.kind === "kick") ?? log.events.find((e) => e.kind === "snap"))!.t;
-  const o = Math.min(log.frames - 1, Math.round((s + t) * log.hz)) * frameSize(log.players.length) + i * 14 * 7;
+  const o = Math.min(log.frames - 1, Math.round((s + t) * log.hz)) * frameSize(log.players.length) + i * PART_COUNT * 7;
   return { y: log.data[o] / YARD - 10 - inp.los, x: log.data[o + 2] / YARD - inp.ballY };
 };
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;

@@ -19,6 +19,8 @@ export interface StadiumTeam {
   nfl?: boolean;
   wear?: number;
   market?: "Small" | "Medium" | "Large";
+  /** A school: wider hash marks, and in high school a running track round the field and the band behind the end zone. */
+  level?: "hs" | "college";
   /** A stadium somebody designed for them: see gmStadium. */
   arena?: Partial<import("../gmStadium").StadiumDesign>;
 }

@@ -1,19 +1,11 @@
-import { settled } from "../../lib/screenTransition";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import "./scenes.css";
-import { reducedMotion } from "../gridiron/shell/motion";
-import { deviceNow, liveAllowed } from "../gridiron/shell/stillness";
-import { TidewaterVista } from "../tidewater/TidewaterVista";
-import { KithwardVista } from "../kithward/KithwardVista";
+import { BuildScene, UpcycleScene } from "./extraScenes";
 
 /**
- * A full-bleed themed scene for the game info page (GameDetail mounts it in .lx-stage). Not used on play screens.
- * It paints above the global 3D backdrop and below the content. Colour comes from the inherited `--game`. At most three layers per scene move
- * (transform and opacity only, see scenes.css); everything else is a static composition.
+ * The drawings behind the games. Nothing in the app shows them directly: scripts/bake-scenes.mjs cuts them into pictures once, and
+ * stage/painter.ts moves those. Change a drawing here, then run the script. Colour comes from the inherited `--game`.
  */
-export type SceneId = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "kithward" | "generic";
-
-const KNOWN: SceneId[] = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward"];
 
 /** Deterministic pseudo-random so a scene looks the same on every render. */
 function rng(seed: number) {
@@ -538,118 +530,16 @@ function GridironScene() {
           <path d="M-12 0 H12 M-6 -5 V5 M0 -5 V5 M6 -5 V5" stroke="#f3e7d3" strokeWidth="2.5" />
         </g>
       </svg>
-      <GridironLive />
       <div className="gs-vig" />
     </>
   );
 }
 
-/** The 3D stadium over the drawing. The drawing stays for devices that cannot carry it, and for the still-backdrop choice. */
-function GridironLive() {
-  const box = useRef<HTMLDivElement>(null);
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const host = box.current;
-    const device = host && typeof matchMedia === "function" ? deviceNow() : null;
-    // Phones run it at low quality, and reduced motion gets one still picture, so neither rules it out here.
-    if (!host || !device || !liveAllowed({ ...device, small: false, reduced: false })) return;
-    const data = document.documentElement.dataset;
-    const still = reducedMotion() || data.motion === "off" || data.motionAuto === "still";
-    let gone = false;
-    let stop: (() => void) | null = null;
-    const start = () => {
-      import("./gridiron/heroStage")
-        .then((m) => (gone ? null : m.startHero(host, { still, onReady: () => setOn(true), onLost: () => setOn(false) })))
-        .then((s) => {
-          if (gone) s?.();
-          else stop = s;
-        })
-        .catch(() => { /* the drawn stadium is still there */ });
-    };
-    // Building the ground takes the whole machine for a moment. It waits until the page has finished arriving, and then for a
-    // quiet spell with nobody moving or pressing anything.
-    let wait = 0;
-    const quiet = ["pointermove", "pointerdown", "keydown", "wheel"] as const;
-    const limit = performance.now() + 6000;
-    const later = () => {
-      window.clearTimeout(wait);
-      wait = window.setTimeout(() => { hush(); start(); }, 450);
-    };
-    const nudge = () => { if (performance.now() < limit) later(); };
-    const hush = () => quiet.forEach((k) => window.removeEventListener(k, nudge));
-    void settled().then(() => { if (gone) return; quiet.forEach((k) => window.addEventListener(k, nudge, { passive: true })); later(); });
-    return () => {
-      gone = true;
-      hush();
-      window.clearTimeout(wait);
-      stop?.();
-      setOn(false);
-    };
-  }, []);
-  return <div ref={box} className="gs-live" data-on={on || undefined} />;
-}
-
-/* ------------------------------------------------------------------ Generic */
-
-function GenericScene() {
-  return (
-    <>
-      <div className="gs-base" />
-      <div className="gs-layer gs-a" style={{ background: bokeh(14, 3, [G1, G2, G3], 10, 26, 0.5) }} />
-      <div className="gs-ring gs-b">
-        <svg viewBox="0 0 100 100" width="100%" height="100%">
-          {[44, 36, 28, 20].map((r, i) => (
-            <circle key={r} cx="50" cy="50" r={r} fill="none" stroke={i % 2 ? G2 : G1} strokeWidth=".28" strokeDasharray={i % 2 ? "2 3" : "7 3"} />
-          ))}
-          <polygon points="50,8 86,29 86,71 50,92 14,71 14,29" fill="none" stroke={G1} strokeWidth=".35" />
-          <polygon points="50,20 76,35 76,65 50,80 24,65 24,35" fill={G1} fillOpacity=".07" stroke={G3} strokeWidth=".3" />
-        </svg>
-      </div>
-      <div className="gs-vig" />
-    </>
-  );
-}
-
-/** Tidewater: five painted waters that crossfade, drawn in src/games/tidewater/TidewaterVista.tsx. */
-function TidewaterScene() {
-  return (
-    <>
-      <TidewaterVista />
-      <div className="gs-vig" />
-    </>
-  );
-}
-
-/** Kithward: pixel-snapped valley scenes that crossfade, drawn in src/games/kithward/KithwardVista.tsx. */
-function KithwardScene() {
-  return (
-    <>
-      <KithwardVista />
-      <div className="gs-vig" />
-    </>
-  );
-}
-
-const SCENES: Record<SceneId, () => ReactNode> = {
-  jeopardy: JeopardyScene,
-  headbands: HeadbandsScene,
-  liar: LiarScene,
-  rpg: RpgScene,
-  blackjack: BlackjackScene,
-  drawit: DrawScene,
-  feud: FeudScene,
-  gridiron: GridironScene,
-  tidewater: TidewaterScene,
-  kithward: KithwardScene,
-  generic: GenericScene,
+const SCENES: Record<string, (p: { light: boolean }) => ReactNode> = {
+  jeopardy: JeopardyScene, headbands: HeadbandsScene, liar: LiarScene, rpg: RpgScene, blackjack: BlackjackScene, drawit: DrawScene, feud: FeudScene, gridiron: GridironScene, upcycle: UpcycleScene, build: BuildScene,
 };
 
-export function GameScene({ game }: { game: string }) {
-  const id: SceneId = (KNOWN as string[]).includes(game) ? (game as SceneId) : "generic";
-  const Scene = SCENES[id];
-  return (
-    <div className={`gscene gs-${id}`} data-scene={id} aria-hidden="true">
-      <Scene />
-    </div>
-  );
+export function GameScene({ game, light = false }: { game: string; light?: boolean }) {
+  const Scene = SCENES[game];
+  return <div className={`gscene gs-${game}`} data-scene={game}><Scene light={light} /></div>;
 }

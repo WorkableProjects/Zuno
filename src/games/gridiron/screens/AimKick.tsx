@@ -8,9 +8,9 @@ import { KickEditor, kickHandles, moveKick, type Leg } from "../plays/KickEditor
 import { KickPath } from "../plays/SpecialArt";
 import { drawKick } from "../plays/editSpecial";
 import { usePad } from "../plays/usePad";
-import { useDualSense } from "../control/dualsense";
+import { usePlayPad } from "../control/playPad";
 import { Glyph } from "../control/Glyph";
-import { drawnKick, kickSpread } from "../sim/play/flight";
+import { drawnKick, kickSpread, legOf, reachOf } from "../sim/play/flight";
 import type { Aim, SpecialPlan } from "../sim/plan/special";
 import "../plays/picker.css";
 import "../plays/editor.css";
@@ -33,14 +33,15 @@ export function AimKick({ start, kicker, los, breeze, storageKey, onKick, onBack
   const [sel, setSel] = useState("land");
   const plan = live ?? now;
   const k = drawnKick(plan)!;
-  const leg: Leg = { pow: of(kicker?.attrs.kpw ?? 75), acc: of(kicker?.attrs.kac ?? 75), name: kicker ? `${kicker.first[0]}. ${kicker.last}` : undefined };
+  const kpw = kicker?.attrs.kpw ?? 75, far = reachOf(kpw, start.use === "punt" ? "punt" : "kickoff");
+  const leg: Leg = { pow: legOf(kpw, start.use === "punt" ? "punt" : "kickoff"), far, acc: of(kicker?.attrs.kac ?? 75), name: kicker ? `${kicker.first[0]}. ${kicker.last}` : undefined };
   const change = (p: SpecialPlan) => { setPast([...past.slice(-40), now]); setNow(p); setLive(null); };
   const drop = () => { if (live) change(live); };
   const last = useMemo(() => lastAim(storageKey, start.use), [storageKey, start.use]);
   const kick = () => {
     gmUi("lockIn");
     try { localStorage.setItem(lastKey(storageKey, start.use), JSON.stringify(plan.aim)); } catch { /* only a convenience */ }
-    onKick(plan);
+    onKick(plan.aim ? { ...plan, aim: { ...plan.aim, own: true } } : plan);
   };
   const go = useRef(kick);
   go.current = kick;
@@ -53,17 +54,17 @@ export function AimKick({ start, kicker, los, breeze, storageKey, onKick, onBack
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
   }, [onBack]);
-  const pad = useDualSense();
+  const pad = usePlayPad();
   // On a controller the stick or the arrows walk the mark over the field, two yards at a time.
   usePad((b) => {
     const by = { left: [-2, 0], right: [2, 0], up: [0, 2], down: [0, -2] }[b as "left"];
-    if (by) change(drawKick(plan, { to: { x: Math.max(-26, Math.min(26, k.to.x + by[0])), y: Math.max(8, Math.min(110 - los, k.to.y + by[1])) } }));
+    if (by) change(drawKick(plan, { to: { x: Math.max(-26, Math.min(26, k.to.x + by[0])), y: Math.max(8, Math.min(far, k.to.y + by[1])) } }, far));
     else if (b === "a") go.current();
     else if (b === "b") onBack();
-    else if (b === "x" && last) change(drawKick({ ...plan, aim: last }, {}));
+    else if (b === "x" && last) change(drawKick({ ...plan, aim: last }, {}, far));
   });
   // From behind the kicker to the back of the end zone.
-  const top = Math.min(80, 112 - los);
+  const top = Math.max(Math.min(80, 112 - los), k.to.y + 14);
   const box = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState(0.95);
   useEffect(() => {
@@ -81,7 +82,7 @@ export function AimKick({ start, kicker, los, breeze, storageKey, onKick, onBack
   return (
     <div className="gp gk" role="group" aria-label={start.use === "punt" ? "Aim your punt" : "Aim your kickoff"}>
       <div className="gk-field" ref={box}>
-        <FieldCanvas f={f} los={los} toGo={100} picking={false} handles={kickHandles(plan, sel)} label="The field. Drag the mark, or move it with the arrow keys." onSelect={setSel} onMove={(id, to) => setLive(moveKick(plan, id, to))} onDrop={drop} onTap={(to) => change(drawKick(plan, { to }))} onKey={() => undefined}>
+        <FieldCanvas f={f} los={los} toGo={100} picking={false} handles={kickHandles(plan, sel)} label="The field. Drag the mark, or move it with the arrow keys." onSelect={setSel} onMove={(id, to) => setLive(moveKick(plan, id, to, far))} onDrop={drop} onTap={(to) => change(drawKick(plan, { to }, far))} onKey={() => undefined}>
           <ellipse cx={k.to.x} cy={-k.to.y} rx={spread} ry={spread * 1.15} className="gk-spread" />
           <KickPath p={plan} f={f} pow={leg.pow} />
         </FieldCanvas>
@@ -92,7 +93,7 @@ export function AimKick({ start, kicker, los, breeze, storageKey, onKick, onBack
           <div><h2>{start.use === "punt" ? "Aim your punt" : "Aim your kickoff"}</h2>{kicker && <p>{leg.name}, power {kicker.attrs.kpw}, accuracy {kicker.attrs.kac}</p>}</div>
           <div className="gk-tools">
             <button type="button" className="gp-tool" disabled={!past.length} onClick={() => { setNow(past[past.length - 1]); setPast(past.slice(0, -1)); setLive(null); }}><Undo2 size={17} aria-hidden="true" />Undo</button>
-            {last && <button type="button" className="gp-tool" onClick={() => change(drawKick({ ...plan, aim: last }, {}))}><RotateCcw size={17} aria-hidden="true" />Last kick</button>}
+            {last && <button type="button" className="gp-tool" onClick={() => change(drawKick({ ...plan, aim: last }, {}, far))}><RotateCcw size={17} aria-hidden="true" />Last kick</button>}
           </div>
         </header>
         <div className="gk-panel"><KickEditor plan={plan} leg={leg} los={los} preview={setLive} drop={drop} change={change} /></div>

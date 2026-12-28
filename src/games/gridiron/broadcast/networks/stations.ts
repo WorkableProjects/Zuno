@@ -8,8 +8,9 @@ import type { ScheduledGame } from "../../gmTypes";
 import type { Theme, ThemeId } from "../themes";
 import { blend, contrast, type NetworkId } from "./networks";
 
-export type Station = "cbs" | "fox" | "nbc" | "tnf" | "espn" | "nfln" | "netflix" | "yt";
+export type Station = "cbs" | "fox" | "nbc" | "tnf" | "espn" | "nfln" | "netflix" | "yt" | "hs" | "college";
 export type StationSetting = "auto" | Station;
+/** The ones an NFL game can be on. High school and college have a show each, and it is never a choice. */
 export const STATION_IDS: Station[] = ["cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt"];
 interface Look { name: string; about: string; /** The show it borrows. */ skin: NetworkId; covered: number; plate: string; ink: string; trim: string; trim2: string }
 export const STATIONS: Record<Station, Look> = {
@@ -21,6 +22,8 @@ export const STATIONS: Record<Station, Look> = {
   nfln: { name: "NFL Network", about: "Flat colour from end to end, down in the last block", skin: "prime", covered: 94, plate: "#0B1B36", ink: "#050D1C", trim: "#FFFFFF", trim2: "#E0314B" },
   netflix: { name: "Netflix", about: "A bridge over the field, with the play clock at its crown", skin: "prime", covered: 128, plate: "#1A1416", ink: "#0A0607", trim: "#FF3B46", trim2: "#FFFFFF" },
   yt: { name: "YouTube", about: "A white strip over a black one", skin: "one", covered: 118, plate: "#FFFFFF", ink: "#0F0F0F", trim: "#FF0033", trim2: "#101318" },
+  hs: { name: "Channel 8", about: "The hometown's own channel: a painted board, amber bulbs and one camera on a ladder", skin: "prime", covered: 112, plate: "#14231B", ink: "#0A120E", trim: "#FFB22E", trim2: "#F3EBD6" },
+  college: { name: "Zuno Saturday", about: "Navy and gold, the band behind it, and forty thousand people holding up cards", skin: "prime", covered: 126, plate: "#101B3C", ink: "#080E22", trim: "#E9B949", trim2: "#F6F0E0" },
 };
 
 /** Where the game would really be shown. The visitors' conference decides Sunday afternoon; the rest is by the day and the hour. */

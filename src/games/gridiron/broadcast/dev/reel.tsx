@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { Root } from "react-dom/client";
 import { trackPlay } from "../../gmTracking";
 import { physicsPlay, type Options, type Snap } from "../../gmPhysics";
-import { dayOf } from "../../gmSky";
+import { climateOf, dayAt, dayOf } from "../../gmSky";
 import { airOf } from "../../gmSnap";
 import { weatherOn } from "../../field3d/weather";
 import { createGame } from "../../gmEngine";
@@ -46,7 +46,9 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
   const s = rec.spec;
   const x = (yd: number) => (s.dir > 0 ? 10 + yd : 110 - yd);
   const sky = (q.get("wx") as never) ?? "Clear";
-  const weather = weatherOn(dayOf(sky, Number(q.get("day") ?? 5), 3), airOf(sky, 5, 3));
+  // ?day=12&min=40&city=Dallas: the weather of one seed, so many minutes into the game, in one place.
+  const seed = Number(q.get("day") ?? 5), min = Number(q.get("min") ?? 0);
+  const weather = weatherOn(dayAt(dayOf(sky, seed, 3), seed, 3, min), airOf(sky, seed, 3, min), !!climateOf(q.get("city") ?? "Buffalo")[3]);
   function Page() {
     const d = item.payload as Extract<typeof item.payload, { lane: "replay" }>;
     const [n, again] = useState(1);

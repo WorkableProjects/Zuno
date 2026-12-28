@@ -1,3 +1,4 @@
+import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -123,10 +124,10 @@ describe("motion", () => {
     const J = await jolt();
     const p = groupMotion(plan("dig"), "swap");
     const { log, snap: at } = runPlay(J, snap(p, { pkg: "Nickel", call: "Zone", shell: "Cover 3" }, 11));
-    const f = Math.round(at * log.hz) * (22 * 98 + 7);
+    const f = Math.round(at * log.hz) * (22 * PART_COUNT * 7 + 7);
     for (const m of movers(p)) {
       const end = p.players[m.who].motion!.path.at(-1)!;
-      expect(Math.abs(log.data[f + m.who * 98 + 2] / 0.9144 - 26.67 - end.x), `man ${m.who}`).toBeLessThan(1.2);
+      expect(Math.abs(log.data[f + m.who * PART_COUNT * 7 + 2] / 0.9144 - 26.67 - end.x), `man ${m.who}`).toBeLessThan(1.2);
     }
   }, 30_000);
 });
@@ -181,11 +182,11 @@ describe("traditions", () => {
   });
   it("no entrance sends anybody underground or on top of the man being introduced", () => {
     const mouth: [number, number, number] = [-13, 0, 14.2];
-    const out = new Float32Array(98);
+    const out = new Float32Array(PART_COUNT * 7);
     for (const e of ["lines", "wedge", "circle", "march", "storm"] as const) for (let t = 0; t < 9; t += 0.25) for (let i = 0; i < 22; i++) {
       const s = walkoutAt(mouth, i, 1, t, e);
       writePose(out, s, 1);
-      for (let p = 0; p < 14; p++) expect(Number.isFinite(out[p * 7]) && out[p * 7 + 1] > -0.02).toBe(true);
+      for (let p = 0; p < PART_COUNT; p++) expect(Number.isFinite(out[p * 7]) && out[p * 7 + 1] > -0.02).toBe(true);
       if (i > 0 && t > 3.6 && t < 5.8 && s.pose !== "run") {
         const star = walkoutAt(mouth, 0, 1, t, e);
         expect(Math.hypot(star.x - s.x, star.z - s.z), `${e} ${t} ${i}`).toBeGreaterThan(0.7);

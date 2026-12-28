@@ -1,38 +1,58 @@
 /**
- * One player: 14 jointed bodies that match the visible rig bone for bone, driven by joint muscles.
+ * One player: 22 jointed bodies that match the visible rig bone for bone, driven by joint muscles.
  *
  * Standing and running use a balance force at the hips, and it has a budget. Hits, lean and tacklers hanging on him use
  * the budget up; when it runs out he falls as a free body, and nothing can put him back on his feet.
  */
 import {
-  add, acos, atan2, clamp, cos, cross, dot, len, lerp3, mix, norm, perp, PI, qAxis, qBasis, QI, qInv, qMul, qRot, qVec, scale, sin, smooth, sub, turn, twoBone,
+  add, acos, atan2, clamp, cos, cross, dot, len, lerp3, mix, norm, perp, PI, qAxis, qBasis, QI, qInv, qMul, qRot, qSlerp, qVec, scale, sin, smooth, sub, turn, twoBone,
   type Quat, type V3,
 } from "../math";
 import { DT, GRAVITY, INCH, LB } from "./units";
 import type { EffectKey } from "../abilities/types";
 import type { ShapeSpec, World } from "./world";
 
-export const PARTS = ["pelvis", "spine", "chest", "head", "armL", "foreL", "armR", "foreR", "thighL", "shinL", "footL", "thighR", "shinR", "footR"] as const;
-export const P = { pelvis: 0, spine: 1, chest: 2, head: 3, armL: 4, foreL: 5, armR: 6, foreR: 7, thighL: 8, shinL: 9, footL: 10, thighR: 11, shinR: 12, footR: 13 } as const;
+export const PARTS = ["pelvis", "spine", "chest", "head", "armL", "foreL", "armR", "foreR", "thighL", "shinL", "footL", "thighR", "shinR", "footR",
+  "spineLow", "neck", "collarL", "collarR", "handL", "handR", "toeL", "toeR"] as const;
+export const P = { pelvis: 0, spine: 1, chest: 2, head: 3, armL: 4, foreL: 5, armR: 6, foreR: 7, thighL: 8, shinL: 9, footL: 10, thighR: 11, shinR: 12, footR: 13,
+  spineLow: 14, neck: 15, collarL: 16, collarR: 17, handL: 18, handR: 19, toeL: 20, toeR: 21 } as const;
 export const PART_COUNT = PARTS.length;
+/** The first fourteen are the ones a pose is made of. The rest sit between them or at their ends, and `complete` puts them there. */
+export const BASE_COUNT = 14;
 
 /** Rig measurements in metres for a player this tall; everything scales from it. */
 export const RIG_HEIGHT = 1.77;
-const PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12];
+/** What each part hangs from. */
+const PARENT: number[] = [-1, P.spineLow, P.spine, P.neck, P.collarL, P.armL, P.collarR, P.armR, P.pelvis, P.thighL, P.shinL, P.pelvis, P.thighR, P.shinR, P.pelvis, P.chest, P.chest, P.chest, P.foreL, P.foreR, P.footL, P.footR];
+/** What each of the first fourteen hangs from when only those are posed. */
+export const BASE_PARENT = [-1, 0, 1, 2, 2, 4, 2, 6, 0, 8, 9, 0, 11, 12];
 /** Where each part meets its parent, in the starting pose (arms out, facing +z). */
 export const PIVOT: V3[] = [
-  [0, 0.95, 0], [0, 1.05, 0], [0, 1.228, 0], [0, 1.45, 0],
+  [0, 0.95, 0], [0, 1.09, 0], [0, 1.228, 0], [0, 1.5, 0],
   [0.207, 1.343, 0], [0.462, 1.343, 0], [-0.207, 1.343, 0], [-0.462, 1.343, 0],
   [0.104, 0.9, 0], [0.104, 0.47, 0], [0.104, 0.09, 0], [-0.104, 0.9, 0], [-0.104, 0.47, 0], [-0.104, 0.09, 0],
+  [0, 1.01, 0], [0, 1.44, 0], [0.05, 1.343, 0], [-0.05, 1.343, 0], [0.687, 1.343, 0], [-0.687, 1.343, 0], [0.104, 0.045, 0.105], [-0.104, 0.045, 0.105],
 ];
 export const CENTRE: V3[] = [
   [0, 0.95, 0], [0, 1.13, 0], [0, 1.33, 0], [0, 1.6, 0.01],
   [0.335, 1.343, 0], [0.6, 1.343, 0], [-0.335, 1.343, 0], [-0.6, 1.343, 0],
-  [0.104, 0.685, 0], [0.104, 0.28, 0], [0.104, 0.045, 0.05], [-0.104, 0.685, 0], [-0.104, 0.28, 0], [-0.104, 0.045, 0.05],
+  [0.104, 0.685, 0], [0.104, 0.28, 0], [0.104, 0.045, 0.02], [-0.104, 0.685, 0], [-0.104, 0.28, 0], [-0.104, 0.045, 0.02],
+  [0, 1.05, 0], [0, 1.47, 0], [0.13, 1.343, 0], [-0.13, 1.343, 0], [0.74, 1.343, 0], [-0.74, 1.343, 0], [0.104, 0.04, 0.145], [-0.104, 0.04, 0.145],
 ];
-/** Palm, relative to the forearm's centre, along the arm. */
-const PALM = 0.14;
-const SHARE = [0.14, 0.14, 0.23, 0.08, 0.029, 0.023, 0.029, 0.023, 0.1, 0.042, 0.012, 0.1, 0.042, 0.012];
+const SHARE = [0.14, 0.13, 0.22, 0.075, 0.029, 0.017, 0.029, 0.017, 0.1, 0.042, 0.009, 0.1, 0.042, 0.009, 0.006, 0.004, 0.006, 0.006, 0.006, 0.006, 0.003, 0.003];
+/** Inside him: nothing outside ever touches these. */
+const INNER = new Set<number>([P.spineLow, P.neck, P.collarL, P.collarR]);
+export const LEGS = new Set<number>([P.thighL, P.shinL, P.footL, P.toeL, P.thighR, P.shinR, P.footR, P.toeR]);
+const ARMS = new Set<number>([P.armL, P.foreL, P.handL, P.armR, P.foreR, P.handR]);
+/** Halfway up his back and his neck: they get their share from the part above. */
+const BETWEEN = new Set<number>([P.spineLow, P.neck]);
+/**
+ * A joint holds as firmly as the lighter of the two parts it joins is hard to turn. A collarbone or a neck weighs little but sits
+ * in the middle of him, so it is as hard to turn as what it is part of; else whatever hangs from it would sag.
+ */
+const firm = (i: number, b: Build): V3 | undefined => { const own = ({ [P.spineLow]: 0.16, [P.neck]: 0.06, [P.collarL]: 0.4, [P.collarR]: 0.4, [P.handL]: 0.001, [P.handR]: 0.001, [P.toeL]: 0.004, [P.toeR]: 0.004 } as Record<number, number>)[i]; const n = own && own * (b.weightLb / 220); return n ? [n, n, n] : undefined; };
+export const FEET: number[] = [P.footL, P.footR, P.toeL, P.toeR];
+const LEFT = new Set<number>([P.armL, P.foreL, P.handL, P.collarL, P.thighL, P.shinL, P.footL, P.toeL]);
 const THIGH = 0.43;
 const SHIN = 0.38;
 const UPPER = 0.255;
@@ -51,7 +71,11 @@ export interface Build {
   fx?: Partial<Record<EffectKey, number>>;
 }
 
+/** How much of a plant is left to a man who only follows. */
+const FOLLOW = 0.4;
 export interface Intent {
+  /** He goes where somebody else goes: he cannot plant for a cut he has not seen yet. */
+  follow?: boolean;
   /** Wanted ground velocity, m/s: x down the field, z across it. */
   vel: [number, number];
   /** Heading to face, radians. Left out, he faces where he is going. */
@@ -110,13 +134,16 @@ export function partShapes(b: Build): ShapeSpec[] {
   // The middle carries the extra weight of a heavy man, so he takes up the room he should in a pile.
   const belly = 1 + 0.32 * heftOf(b);
   const cap = (half: number, radius: number, along: "x" | "y"): ShapeSpec => ({ kind: "capsule", half: half * k, radius: radius * girth * k, along });
-  const foot: ShapeSpec = { kind: "box", half: [0.045 * k, 0.045 * k, 0.13 * k], round: 0.02 };
+  const foot: ShapeSpec = { kind: "box", half: [0.045 * k, 0.045 * k, 0.095 * k], round: 0.02 };
+  const toe: ShapeSpec = { kind: "box", half: [0.043 * k, 0.03 * k, 0.04 * k], round: 0.015 };
+  const hand: ShapeSpec = { kind: "sphere", radius: 0.048 * k };
   return [
     cap(0.06, 0.12 * mix(1, belly, 0.4), "x"), cap(0.05, 0.12 * belly, "x"),
     { kind: "box", half: [0.2 * k * girth, 0.12 * k, 0.12 * k * girth], round: 0.05 },
     { kind: "sphere", radius: 0.15 },
-    cap(0.08, 0.05, "x"), cap(0.13, 0.042, "x"), cap(0.08, 0.05, "x"), cap(0.13, 0.042, "x"),
+    cap(0.08, 0.05, "x"), cap(0.09, 0.042, "x"), cap(0.08, 0.05, "x"), cap(0.09, 0.042, "x"),
     cap(0.13, 0.08, "y"), cap(0.13, 0.055, "y"), foot, cap(0.13, 0.08, "y"), cap(0.13, 0.055, "y"), foot,
+    cap(0.05, 0.11 * belly, "x"), cap(0.02, 0.055, "y"), cap(0.04, 0.045, "x"), cap(0.04, 0.045, "x"), hand, hand, toe, toe,
   ];
 }
 
@@ -158,7 +185,38 @@ const REST: V3[][] = [
   [[0.72, -0.6, -0.2], [-0.45, -0.55, 0.5]], [[0.85, -0.35, -0.25], [0.45, -0.85, 0.05]],
 ].map((pair) => pair.map((v) => norm(v as V3)));
 
-const side = (part: number) => (part === P.armL || part === P.foreL || part === P.thighL || part === P.shinL || part === P.footL ? 1 : -1);
+const side = (part: number) => (LEFT.has(part) ? 1 : -1);
+const Y3: V3 = [0, 1, 0], Z3: V3 = [0, 0, 1];
+/** How a collarbone goes with the upper arm, both as seen from the chest: up a little when it lifts, forward when it reaches. */
+export function collarOf(s: number, armInChest: Quat): Quat {
+  const d = qRot(armInChest, [s, 0, 0]);
+  return qMul(qAxis(Z3, s * 0.18 * Math.max(-0.6, d[1])), qAxis(Y3, -s * 0.22 * d[2]));
+}
+/**
+ * Puts the parts a pose does not mention where they belong: the ones in the middle halfway between their neighbours, and hands and
+ * toes on the end of what carries them. `ends` false leaves hands and toes alone.
+ */
+export function complete(d: Float32Array, k: number, offset = 0, ends = true) {
+  const turn = (i: number): Quat => [d[offset + i * 7 + 3], d[offset + i * 7 + 4], d[offset + i * 7 + 5], d[offset + i * 7 + 6]];
+  const put = (i: number, host: number, q: Quat) => {
+    const h = turn(host), o = offset + host * 7, joint = qRot(h, scale(sub(PIVOT[i], CENTRE[host]), k)), arm = qRot(q, scale(sub(CENTRE[i], PIVOT[i]), k));
+    for (let c = 0; c < 3; c++) d[offset + i * 7 + c] = d[o + c] + joint[c] + arm[c];
+    for (let c = 0; c < 4; c++) d[offset + i * 7 + 3 + c] = q[c];
+  };
+  const chest = turn(P.chest);
+  put(P.spineLow, P.pelvis, qSlerp(turn(P.pelvis), turn(P.spine), 0.5));
+  put(P.neck, P.chest, qSlerp(chest, turn(P.head), 0.5));
+  for (const [c, a] of [[P.collarL, P.armL], [P.collarR, P.armR]]) put(c, P.chest, qMul(chest, collarOf(side(c), qMul(qInv(chest), turn(a)))));
+  if (!ends) return;
+  put(P.handL, P.foreL, turn(P.foreL));
+  put(P.handR, P.foreR, turn(P.foreR));
+  // With the heel up the toes stay on the grass.
+  for (const [e, host] of [[P.toeL, P.footL], [P.toeR, P.footR]]) {
+    const q = turn(host), down = Math.max(0, -qRot(q, Z3)[1]), high = d[offset + host * 7 + 1] - 0.09 * down;
+    put(e, host, qMul(q, qAxis([1, 0, 0], -Math.min(0.9, atan2(down, Math.sqrt(Math.max(0, 1 - down * down)))) * clamp((0.2 * k - high) / (0.06 * k), 0, 1))));
+    d[offset + e * 7 + 1] = Math.max(d[offset + e * 7 + 1], 0.03 * k);
+  }
+}
 
 export class PlayerBody {
   readonly parts: number[] = [];
@@ -205,6 +263,8 @@ export class PlayerBody {
   /** Where his head is turned, from his heading: sideways and down, radians. */
   private gaze: [number, number] = [0, 0];
   private expect: V3 | null = null;
+  /** Where each foot stands on the grass, left and right, and the short step it may be taking: from where, and since when. */
+  private stood: Array<{ x: number; z: number; fx: number; fz: number; since: number; down: boolean }> = [0, 1].map(() => ({ x: 0, z: 0, fx: 0, fz: 0, since: -1, down: false }));
   private toneNow = 1;
   com: V3 = [0, 0, 0];
   comVel: V3 = [0, 0, 0];
@@ -224,8 +284,7 @@ export class PlayerBody {
     shapes.forEach((shape, i) => {
       const m = (this.mass * SHARE[i]) / total;
       this.partMass.push(m);
-      const arm = i >= P.armL && i <= P.foreR;
-      this.parts.push(w.add({ shape, pos: put(CENTRE[i]), rot: turned, mass: m, layer: arm ? "arm" : "body", owner: id, friction: i === P.footL || i === P.footR ? 0.05 : 0.55 }));
+            this.parts.push(w.add({ shape, pos: put(CENTRE[i]), rot: turned, mass: m, inertia: firm(i, build), layer: INNER.has(i) ? "inner" : ARMS.has(i) ? "arm" : "body", owner: id, friction: FEET.includes(i) ? 0.05 : 0.55 }));
       // A rough solid-body figure is enough: it only sets how firmly the hips are steadied.
       const r = i === P.chest ? 0.2 : 0.14;
       this.inertia.push(m * r * r * k * k);
@@ -234,32 +293,50 @@ export class PlayerBody {
     const Y: V3 = [0, 1, 0];
     const X: V3 = [1, 0, 0];
     const Z: V3 = [0, 0, 1];
-    const link = (i: number, twistA: V3, twistB: V3, planeA: V3, planeB: V3, twist: [number, number], swing: [number, number], hz: number, torque: number) => {
+    const link = (i: number, twistA: V3, twistB: V3, planeA: V3, planeB: V3, twist: [number, number], swing: [number, number], hz: number, torque: number, bends = false) => {
       const t = (v: V3) => qRot(turned, v);
-      this.joints[i] = w.joint({ a: this.parts[PARENT[i]], b: this.parts[i], at: put(PIVOT[i]), twistA: t(twistA), twistB: t(twistB), planeA: t(planeA), planeB: t(planeB), twist, swing, hz, torque: torque * muscle });
+      this.joints[i] = w.joint({ a: this.parts[PARENT[i]], b: this.parts[i], at: put(PIVOT[i]), twistA: t(twistA), twistB: t(twistB), planeA: t(planeA), planeB: t(planeB), twist, swing, hz, torque: torque * muscle, hinge: bends ? t(twistA) : undefined });
     };
-    link(P.spine, Y, Y, X, X, [-0.5, 0.5], [0.5, 0.5], 12, 420);
+    link(P.spineLow, Y, Y, X, X, [-0.3, 0.3], [0.35, 0.35], 14, 480);
+    link(P.spine, Y, Y, X, X, [-0.3, 0.3], [0.35, 0.35], 14, 480);
     link(P.chest, Y, Y, X, X, [-0.5, 0.5], [0.5, 0.5], 12, 420);
-    link(P.head, Y, Y, X, X, [-1.15, 1.15], [0.65, 0.65], 10, 80);
+    // A neck turns about eighty degrees, shared by its two ends.
+    link(P.neck, Y, Y, X, X, [-0.7, 0.7], [0.4, 0.4], 12, 90);
+    link(P.head, Y, Y, X, X, [-0.7, 0.7], [0.4, 0.4], 12, 90);
     for (const [arm, fore] of [[P.armL, P.foreL], [P.armR, P.foreR]]) {
       const s = side(arm);
-      const mid = norm([0.6 * s, -0.55, 0.45]);
-      link(arm, mid, [s, 0, 0], perp(mid, Z), Z, [-1.8, 1.8], [1.8, 1.8], 9, 130);
-      link(fore, [0, -s, 0], [0, -s, 0], X, X, [-0.05, 2.6], [0.06, 0.06], 9, 90);
+      const mid = norm([0.6 * s, -0.55, 0.45]), collar = s > 0 ? P.collarL : P.collarR, hand = s > 0 ? P.handL : P.handR;
+      link(collar, [s, 0, 0], [s, 0, 0], Z, Z, [-0.3, 0.3], [0.4, 0.4], 18, 500);
+      link(hand, [s, 0, 0], [s, 0, 0], Z, Z, [-0.9, 0.9], [1.1, 0.5], 10, 14);
+      link(arm, mid, [s, 0, 0], perp(mid, Z), Z, [-1.8, 1.8], [1.8, 1.8], 14, 200);
+      link(fore, [0, -s, 0], [0, -s, 0], X, X, [-0.05, 2.6], [0.06, 0.06], 14, 140, true);
     }
     for (const [thigh, shin, foot] of [[P.thighL, P.shinL, P.footL], [P.thighR, P.shinR, P.footR]]) {
       link(thigh, [0, -cos(0.6), sin(0.6)], [0, -1, 0], X, X, [-0.6, 0.6], [0.85, 1.3], 14, 380);
-      link(shin, X, X, Y, Y, [-0.05, 2.5], [0.06, 0.06], 14, 300);
+      link(shin, X, X, Y, Y, [-0.05, 2.5], [0.06, 0.06], 14, 300, true);
       link(foot, Z, Z, X, X, [-0.35, 0.35], [0.4, 0.85], 12, 110);
+      link(foot === P.footL ? P.toeL : P.toeR, X, X, Y, Y, [-0.95, 0.4], [0.06, 0.06], 12, 40, true);
     }
     this.measure();
   }
 
   part(i: number): V3 { return this.w.pos(this.parts[i]); }
+  /** Where an upper arm hangs from his collarbone. */
+  private shoulder(arm: number): V3 {
+    const c = arm === P.armL ? P.collarL : P.collarR;
+    return add(this.part(c), qRot(this.w.rot(this.parts[c]), scale(sub(PIVOT[arm], CENTRE[c]), this.k)));
+  }
+  /** Aims a joint. What a back or a neck is asked for is shared by its two ends. */
+  private aim(i: number, q: Quat) {
+    const half = i === P.spine ? P.spineLow : i === P.head ? P.neck : -1;
+    if (half < 0) return this.w.aim(this.joints[i], q);
+    const h = qSlerp(QI, q, 0.5);
+    this.w.aim(this.joints[half], h);
+    this.w.aim(this.joints[i], h);
+  }
   /** World position of a palm. */
   hand(s: "L" | "R"): V3 {
-    const i = s === "L" ? P.foreL : P.foreR;
-    return add(this.part(i), qRot(this.w.rot(this.parts[i]), [side(i) * PALM * this.k, 0, 0]));
+    return this.part(s === "L" ? P.handL : P.handR);
   }
   /** The ground pushes back on whatever a hard fall has driven into it, before anybody can see it. */
   private pushOut() {
@@ -313,7 +390,7 @@ export class PlayerBody {
     this.downAt = t;
     const over = this.shock / this.stout();
     this.dazed = over > FLATTENED ? t + 0.35 + 0.15 * Math.min(2, over - FLATTENED) : -1;
-    for (const f of [P.footL, P.footR]) this.w.friction(this.parts[f], 0.7);
+    for (const f of FEET) this.w.friction(this.parts[f], 0.7);
   }
 
   /** Laid out in a dive, hands still out in front. */
@@ -324,7 +401,7 @@ export class PlayerBody {
     const s = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2);
     const go: V3 = s > 1 ? [this.comVel[0] / s, 0, this.comVel[2] / s] : qRot(qAxis([0, 1, 0], this.yaw), [0, 0, 1]);
     for (let i = 0; i < PART_COUNT; i++) {
-      const m = (this.partMass[i] / DT) * (i >= P.thighL ? legs : 1);
+      const m = (this.partMass[i] / DT) * (LEGS.has(i) ? legs : 1);
       this.w.force(this.parts[i], [go[0] * along * m, up * m, go[2] * along * m]);
     }
   }
@@ -379,7 +456,7 @@ export class PlayerBody {
     if (intent.slide && this.rising < 0) {
       this.sliding = t;
       this.fall(t);
-      for (const f of [P.footL, P.footR]) w.friction(this.parts[f], 0.05);
+      for (const f of FEET) w.friction(this.parts[f], 0.05);
       // He faces the way he is going, whatever he was doing a moment ago.
       this.yaw = atan2(this.comVel[0], this.comVel[2]);
       this.grounded(t);
@@ -391,7 +468,7 @@ export class PlayerBody {
       this.down = false;
       this.wobble = 0;
       this.shock = 0;
-      for (const f of [P.footL, P.footR]) this.w.friction(this.parts[f], 0.05);
+      for (const f of FEET) this.w.friction(this.parts[f], 0.05);
     }
     const getting = up < 1;
     if (getting) intent = this.push(intent, up);
@@ -418,7 +495,14 @@ export class PlayerBody {
     const along = speed > 0.5 ? (ax * this.comVel[0] + az * this.comVel[2]) / speed : push;
     // Drive fades toward top speed; braking and cutting do not.
     const legs = along > 0 ? (5.5 + 3 * this.build.agility) * accel * clamp(1.15 - speed / this.topSpeed, 0.1, 1) : 8.5;
-    const limit = getting ? 1.5 : Math.min((legs + crouch * (1 + 2 * this.build.strength)) * this.f("push"), 0.95 * GRAVITY) * this.surface;
+    // Only a man who runs the way he faces can do it: backing up, that much brake would tip him over.
+    const fore = speed > 2.2 ? clamp((2 * (sin(this.yaw) * this.comVel[0] + cos(this.yaw) * this.comVel[2])) / speed - 0.3, 0, 1) : 0;
+    // Weight before direction. A new way to go means the hips go down first, then the outside foot takes it all at once.
+    const against = fore > 0 && !getting && !this.wrapped && !this.burden ? clamp((0.94 * speed - (wantSpeed > 0.5 ? (intent.vel[0] * this.comVel[0] + intent.vel[1] * this.comVel[2]) / Math.max(wantSpeed, speed) : 0)) / (0.6 * speed), 0, 1) * fore : 0;
+    this.load += (against - this.load) * (DT / (DT + (against > this.load ? 0.05 : 0.11)));
+    // The one who chooses where it goes plants first. Whoever follows him reads it in his hips, and his own foot comes down late.
+    const planted = this.load * (2.4 + 3.6 * this.build.agility) * this.f("push") * (intent.follow ? FOLLOW : 1);
+    const limit = getting ? 1.5 : Math.min((legs + crouch * (1 + 2 * this.build.strength)) * this.f("push") + planted, (0.95 + 0.38 * this.load) * GRAVITY) * this.surface;
     if (push > limit) {
       ax *= limit / push;
       az *= limit / push;
@@ -432,7 +516,7 @@ export class PlayerBody {
     const pelvisY = this.part(P.pelvis)[1];
     // Up and down with every step, a little more for a heavy man, and lower when he is going backward or sliding along.
     const bob = 0.016 * (1 + 0.6 * this.heft) * k * cos(4 * PI * this.phase) * smooth((speed - 1) / 3) * (1 - crouch);
-    const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch - 0.05 * this.crab) - 0.03 + bob;
+    const stand = PIVOT[0][1] * k * (1 - 0.24 * crouch - 0.05 * this.crab - 0.085 * this.load * (1 - crouch)) - 0.03 + bob;
     this.balance = clamp(1 - this.shock / this.stout(), 0, 1) * clamp((allowed + 0.5 - lean) / 0.5, 0, 1) * clamp(1 - (0.27 * this.burden) / this.steady, 0, 1);
     this.wobble = this.balance < 0.35 ? this.wobble + DT : Math.max(0, this.wobble - 2 * DT);
     if (getting) this.balance = 0.35 + 0.65 * up;
@@ -450,7 +534,13 @@ export class PlayerBody {
     } else if (this.tookOff >= 0 && t - this.tookOff > this.hang * 0.6 && (pelvisY < stand + 0.03 || t - this.tookOff > this.hang + 0.12)) this.tookOff = -1;
     const flying = this.tookOff >= 0;
     if (flying) ax = az = 0;
-    this.setTone(mix(0.65, 1, b));
+    // Shaken or worn out, everything he does with a muscle he does with less of it.
+    this.setTone(mix(0.65, 1, b) * mix(0.7, 1, clamp(this.wind, 0, 1)));
+    // Going over with nobody holding him: the free hand goes down to the grass and pushes him up again.
+    if (this.wobble > 0.05 && !this.burden && !getting && !flying && !intent.handL && lean > 0.5 && intent.throw === undefined) {
+      const s = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2) || 1, side3 = qRot(head, [0.22 * k, 0, 0]);
+      intent = { ...intent, handL: [this.com[0] + (this.comVel[0] / s) * 0.55 * k + side3[0], 0.05, this.com[2] + (this.comVel[2] / s) * 0.55 * k + side3[2]], handVel: this.comVel };
+    }
 
     // Lean into the push, the way the ground force has to pass through him.
     const local = qRot(qInv(head), [ax, 0, az]);
@@ -502,7 +592,7 @@ export class PlayerBody {
     if (this.diving >= 0 && t - this.diving < 0.6) {
       // Full stretch: arms out in front, legs trailing.
       this.setTone(0.6);
-      for (let i = 1; i < PART_COUNT; i++) w.aim(this.joints[i], i === P.armL ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], -1.35)) : i === P.armR ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], 1.35)) : i === P.head ? qAxis([1, 0, 0], -0.4) : QI);
+      for (let i = 1; i < PART_COUNT; i++) if (!BETWEEN.has(i)) this.aim(i, i === P.armL ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], -1.35)) : i === P.armR ? qMul(qAxis([1, 0, 0], -0.5), qAxis([0, 1, 0], 1.35)) : i === P.head ? qAxis([1, 0, 0], -0.4) : QI);
       return;
     }
     if (this.sliding >= 0 && t - this.sliding < 1.1) {
@@ -514,17 +604,17 @@ export class PlayerBody {
       this.setTone(mix(0.9, 0.55, smooth((t - this.sliding - 0.5) / 0.4)));
       const under = this.id % 2 ? 1 : -1;
       for (let i = 1; i < PART_COUNT; i++) {
-        if (i >= P.armL && i <= P.foreR) continue;
+        if (ARMS.has(i) || BETWEEN.has(i)) continue;
         const own = side(i) === under;
         const bend = i === P.thighL || i === P.thighR ? (own ? -0.85 : -0.55) * u : i === P.shinL || i === P.shinR ? (own ? 1.9 : 0.12) * u : i === P.footL || i === P.footR ? (own ? 0.5 : -0.3) * u : i === P.head ? 0.42 * u : 0.14 * u;
-        w.aim(this.joints[i], i === P.thighL || i === P.thighR ? qMul(qAxis([0, 0, 1], (own ? 0.34 : 0.08) * side(i) * u), qAxis([1, 0, 0], bend)) : qAxis([1, 0, 0], bend));
+        this.aim(i, i === P.thighL || i === P.thighR ? qMul(qAxis([0, 0, 1], (own ? 0.34 : 0.08) * side(i) * u), qAxis([1, 0, 0], bend)) : qAxis([1, 0, 0], bend));
       }
       for (const [arm, fore] of [[P.armL, P.foreL], [P.armR, P.foreR]]) {
         const s = side(arm);
         const [d, d2] = s < 0 ? [norm([0.3 * s, -0.95, -0.1]), norm([-0.35 * s, 0.1, 0.9])] : [norm([0.85 * s, 0.25, 0.25]), norm([0.35 * s, 0.85, 0.35])];
         const [a, f] = armFrames(s, d, d2);
-        w.aim(this.joints[arm], a);
-        w.aim(this.joints[fore], qMul(qInv(a), f));
+        this.aim(arm, a);
+        this.aim(fore, qMul(qInv(a), f));
       }
       return;
     }
@@ -537,18 +627,20 @@ export class PlayerBody {
     // Chin away from the grass, whichever way he goes down.
     const off = Math.sqrt(g[0] * g[0] + g[2] * g[2]);
     const curl = prone ? 0.05 : 0.16;
-    w.aim(this.joints[P.spine], qAxis([1, 0, 0], curl));
-    w.aim(this.joints[P.chest], qAxis([1, 0, 0], curl));
-    w.aim(this.joints[P.head], off > 0.1 ? qAxis([-g[2] / off, 0, g[0] / off], off * mix(0.14, 0.5, falling)) : QI);
+    for (const c of [P.collarL, P.collarR]) this.aim(c, QI);
+    for (const h of [P.handL, P.handR]) this.aim(h, qAxis([0, 0, 1], -0.25 * side(h)));
+    this.aim(P.spine, qAxis([1, 0, 0], curl));
+    this.aim(P.chest, qAxis([1, 0, 0], curl));
+    this.aim(P.head, off > 0.1 ? qAxis([-g[2] / off, 0, g[0] / off], off * mix(0.14, 0.5, falling)) : QI);
     // One leg drawn up further than the other, never both dead straight.
     const lead = this.id % 2 ? 1 : -1;
     for (const [thigh, shin, foot] of [[P.thighL, P.shinL, P.footL], [P.thighR, P.shinR, P.footR]]) {
       const more = side(thigh) === lead ? 1 : 0;
       const hip = mix(prone ? 0.05 + 0.3 * more : 0.2 + 0.45 * more, 0.35 + 0.35 * more, falling);
       const knee = mix(prone ? 0.15 + 0.45 * more : 0.35 + 0.75 * more, 0.6 + 0.4 * more, falling);
-      w.aim(this.joints[thigh], qMul(qAxis([0, 0, 1], (0.1 + 0.12 * more) * side(thigh)), qAxis([1, 0, 0], -hip)));
-      w.aim(this.joints[shin], qAxis([1, 0, 0], knee));
-      w.aim(this.joints[foot], qAxis([1, 0, 0], prone ? 0.6 : 0.25));
+      this.aim(thigh, qMul(qAxis([0, 0, 1], (0.1 + 0.12 * more) * side(thigh)), qAxis([1, 0, 0], -hip)));
+      this.aim(shin, qAxis([1, 0, 0], knee));
+      this.aim(foot, qAxis([1, 0, 0], prone ? 0.6 : 0.25));
     }
     const drift: V3 = [clamp(this.comVel[0] * 0.09, -0.3, 0.3), 0, clamp(this.comVel[2] * 0.09, -0.3, 0.3)];
     for (const [arm, fore] of [[P.armL, P.foreL], [P.armR, P.foreR]]) {
@@ -568,7 +660,7 @@ export class PlayerBody {
         d2 = [pair[1][0] * s, pair[1][1], pair[1][2]];
         if (falling > 0) {
           // A hand out to meet the ground on the side he is falling to.
-          const shoulder = add(this.part(P.chest), qRot(w.rot(this.parts[P.chest]), scale(sub(PIVOT[arm], CENTRE[P.chest]), this.k)));
+          const shoulder = this.shoulder(arm);
           const spot = this.inPart(P.chest, add([drift[0], 0.05 - shoulder[1], drift[2]], qRot(w.rot(this.parts[P.chest]), [0.12 * s, 0, 0.12])));
           const { mid, end } = twoBone([0, 0, 0], spot, UPPER * this.k, FORE * this.k * 0.95, [0.8 * s, -0.4, -0.5]);
           d = norm(lerp3(d, norm(mid), falling));
@@ -576,8 +668,8 @@ export class PlayerBody {
         }
       }
       const [a, f] = armFrames(s, d, d2);
-      w.aim(this.joints[arm], a);
-      w.aim(this.joints[fore], qMul(qInv(a), f));
+      this.aim(arm, a);
+      this.aim(fore, qMul(qInv(a), f));
     }
   }
   /** Hips down and shoulders back in one move, so his feet get there first and his head last. */
@@ -622,9 +714,37 @@ export class PlayerBody {
     this.gaze[0] += clamp((yaw - this.gaze[0]) * 14, -9, 9) * DT;
     this.gaze[1] += clamp((down - this.gaze[1]) * 14, -9, 9) * DT;
   }
+  /** How far he has sunk into a cut or a stop, 0 to 1. */
+  private load = 0;
   /** Where his eyes point, in the world. */
   sight(): V3 { return qRot(this.w.rot(this.parts[P.head]), [0, 0, 1]); }
 
+  /**
+   * A foot that is down stays on its spot of grass until his stride lifts it. Standing, it moves only when he has been shoved or has
+   * turned so far that it is no longer under him: then it takes one quick step, and never both at once. Changes `target`, which is
+   * where the ankle should be as seen from his hips.
+   */
+  private plant(n: 0 | 1, target: V3, head: Quat, hips: V3, how: "down" | "up" | "still") {
+    const f = this.stood[n], other = this.stood[1 - n], k = this.k, d = qRot(head, [target[0], 0, target[2]]), x = hips[0] + d[0], z = hips[2] + d[2];
+    const put = (px: number, pz: number, up = 0) => { const l = qRot(qInv(head), [px - hips[0], 0, pz - hips[2]]); target[0] = l[0]; target[2] = l[2]; target[1] += up; };
+    if (how === "up") { f.down = false; f.since = -1; return; }
+    if (!f.down) { f.down = true; f.x = x; f.z = z; f.since = -1; return; }
+    const gone = Math.sqrt((x - f.x) ** 2 + (z - f.z) ** 2);
+    if (how === "down") {
+      // Cutting or being driven back, the grass gives: he slides no further than it takes.
+      if (gone > 0.24 * k) { const by = (gone - 0.24 * k) / gone; f.x += (x - f.x) * by; f.z += (z - f.z) * by; }
+      return put(f.x, f.z);
+    }
+    if (f.since < 0 && gone > 0.15 * k && other.since < 0) { f.since = this.clock; f.fx = f.x; f.fz = f.z; }
+    if (f.since >= 0) {
+      const u = clamp((this.clock - f.since) / 0.2, 0, 1), go = smooth(u);
+      f.x = mix(f.fx, x, go);
+      f.z = mix(f.fz, z, go);
+      if (u >= 1) f.since = -1;
+      return put(f.x, f.z, 0.075 * k * sin(PI * u));
+    }
+    put(f.x, f.z);
+  }
   /** Target rotation of every part in his own heading frame. */
   private pose(intent: Intent, speed: number, pitch: number, roll: number, crouch: number, head: Quat): Quat[] {
     const { k } = this;
@@ -670,11 +790,13 @@ export class PlayerBody {
     }
 
     // Legs.
-    const pelvisY = this.part(P.pelvis)[1];
+    const pelvisAt = this.part(P.pelvis), pelvisY = pelvisAt[1];
+    // The legs hang from where his hips really are, not from where they should be: only then does a foot stay where it is put.
+    const pelvisNow = qMul(back, this.w.rot(this.parts[P.pelvis])), hang = qMul(out[P.pelvis], qInv(pelvisNow));
     for (const [thigh, shin, foot, off] of [[P.thighL, P.shinL, P.footL, 0], [P.thighR, P.shinR, P.footR, 0.5]]) {
       const s = side(thigh);
       const u = (this.phase + off) % 1;
-      const hip = qRot(out[P.pelvis], scale(sub(PIVOT[thigh], PIVOT[P.pelvis]), k));
+      const hip = qRot(pelvisNow, scale(sub(PIVOT[thigh], PIVOT[P.pelvis]), k));
       let reach: number;
       let high: number;
       let toe: number;
@@ -734,17 +856,21 @@ export class PlayerBody {
       const wide = (0.11 + 0.035 * this.heft + 0.05 * this.crab + 0.1 * crouch) * (1 - 0.35 * moving * (1 - crouch) * (1 - this.crab)) * k * s;
       const stagger = (1 - moving) * 0.1 * s * k;
       const target: V3 = [wide + bias + (intent.kick !== undefined || go2 ? 0 : go[0] * reach), -pelvisY + 0.09 * k + high * k, (intent.kick !== undefined || go2 ? reach : go[2] * reach) + (intent.kick !== undefined || go2 ? 0 : stagger)];
+      if (intent.kick === undefined && !go2 && this.tookOff < 0) this.plant(s > 0 ? 0 : 1, target, head, pelvisAt, moving > 0.5 ? (u < duty ? "down" : "up") : "still");
+      else this.stood[s > 0 ? 0 : 1].down = false;
       const { mid, end } = twoBone(hip, target, THIGH * k, SHIN * k, [0.12 * s, 0.1, 1]);
       const d1 = norm(sub(mid, hip));
       const d2 = norm(sub(end, mid));
       const y1 = scale(d1, -1);
       const z1 = perp(d1, [0.12 * s, 0.1, 1]);
       const x = cross(y1, z1);
-      out[thigh] = qBasis(x, y1, z1);
+      out[thigh] = qMul(hang, qBasis(x, y1, z1));
       const y2 = scale(d2, -1);
       const x2 = norm(sub(x, scale(y2, dot(x, y2))), [1, 0, 0]);
-      out[shin] = qBasis(x2, y2, cross(x2, y2));
+      out[shin] = qMul(hang, qBasis(x2, y2, cross(x2, y2)));
       out[foot] = qAxis([1, 0, 0], toe);
+      // The toes stay flat while the heel comes up, and push off last.
+      out[s > 0 ? P.toeL : P.toeR] = qAxis([1, 0, 0], toe > 0 && high < 0.13 ? toe * 0.15 : toe);
     }
 
     // Arms.
@@ -758,7 +884,7 @@ export class PlayerBody {
       let base = out[P.chest];
       if (goal) {
         // Reach from where the shoulder really is.
-        const shoulder = add(this.part(P.chest), qRot(this.w.rot(this.parts[P.chest]), scale(sub(PIVOT[arm], CENTRE[P.chest]), k)));
+        const shoulder = this.shoulder(arm);
         const to = qRot(back, sub(goal, shoulder));
         const { mid, end } = twoBone([0, 0, 0], to, UPPER * k, FORE * k, [0.7 * s, -0.8, -0.3]);
         d = norm(mid);
@@ -817,7 +943,13 @@ export class PlayerBody {
       const [a, f] = armFrames(s, d, d2, flex);
       out[arm] = qMul(fix, a);
       out[fore] = qMul(fix, f);
+      // The wrist goes with the forearm: cocked back a little when he pushes or reaches, loose otherwise.
+      const hand = s > 0 ? P.handL : P.handR, collar = s > 0 ? P.collarL : P.collarR;
+      out[hand] = qMul(out[fore], qAxis([0, 0, 1], goal ? s * 0.35 : -s * 0.12));
+      out[collar] = qMul(out[P.chest], collarOf(s, qMul(qInv(out[P.chest]), out[arm])));
     }
+    out[P.spineLow] = qSlerp(out[P.pelvis], out[P.spine], 0.5);
+    out[P.neck] = qSlerp(out[P.chest], out[P.head], 0.5);
     return out;
   }
 }

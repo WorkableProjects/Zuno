@@ -9,10 +9,13 @@ import { heightOf, heightText, weightOf } from "../gmPhysique";
 import { fullName } from "../gmPlayers";
 import { gmUi } from "../gmUiSfx";
 import { POSITIONS, type Career, type Prospect } from "../gmTypes";
+import { draftFilm } from "../gmFilms";
 import { director } from "./motion";
 import { Ask, Bar, Btn, Choice, Empty, Field, Flag, Mark, PlayerName, Portrait, Scroller, Slab, Title, useOpenPlayer, useShell } from "./parts";
 import { cash, plural } from "./selectors";
+import { callFor } from "../gmWarRoom";
 import { sceneFor } from "./Scenes";
+import { WarRoom } from "./WarRoom";
 import { teamVars } from "./theme";
 import { useGm } from "../screens/ui";
 
@@ -30,6 +33,8 @@ export function DraftRoom({ start }: { start?: string }) {
   const theirs = autoOf(c).draft === "computer";
   const mineNow = !!pk && night && pk.owner === c.userTeam && !theirs;
   const board = c.prospects.filter((pr) => pos === "All" || c.players[pr.playerId].pos === pos).filter((pr) => view !== "mine" || pr.starred).sort((a, b) => a.rank - b.rank).slice(0, 120);
+  const [hung, setHung] = useState(0);
+  const call = useMemo(() => (night && !theirs && pk && pk.overall !== hung ? callFor(c) : null), [c, c.updatedAt, night, theirs, hung, pk?.overall]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = c.prospects.find((p) => p.playerId === sel) ?? board[0];
   const needs = teamNeeds(c, c.userTeam);
   const fit = needProspects(c, c.userTeam, 3);
@@ -39,10 +44,12 @@ export function DraftRoom({ start }: { start?: string }) {
   const mine = c.picks.filter((p) => p.owner === c.userTeam && p.year === draftYear && p.playerId === undefined);
   const done = draftProgress(c);
 
+  /** How his night goes: twenty seconds in the first round, five at the end. */
+  const filmOf = (label: string) => { const overall = Number(label.replace(/\D/g, "")); return draftFilm({ seed: c.seed, year: c.year, overall, round: c.picks.find((x) => x.year === c.year && x.overall === overall)?.round ?? 7 }); };
   /** Runs picks for the other clubs. `one` stops after a single pick and shows it. */
   const run = (stop: "one" | "mine" | "end") => {
     director.clear();
-    let shown: { id: number; team: number; label: string } | null = null;
+    let shown: { id: number; team: number; label: string } | null = null, rings = false;
     for (let guard = 0; guard < 300; guard++) {
       const p = currentPick(c);
       if (!p || (stop !== "end" && p.owner === c.userTeam && !(theirs && (stop === "one" || !shown)))) break;
@@ -51,11 +58,13 @@ export function DraftRoom({ start }: { start?: string }) {
       draftPlayer(c, id);
       shown = { id, team: p.owner, label: `Pick ${p.overall}` };
       if (stop === "one") break;
+      // Somebody is willing to move down for you: stop and pick up.
+      if (stop === "mine" && !theirs && callFor(c)?.kind === "sells") { rings = true; break; }
     }
     if (shown) gmUi("pickIn");
-    update(stop === "one" || !shown ? undefined : stop === "end" ? "The draft is complete." : "Your pick is up.");
+    update(stop === "one" || !shown ? undefined : stop === "end" ? "The draft is complete." : rings ? "The phone is ringing." : "Your pick is up.");
     save();
-    if (stop === "one" && shown) void scene(sceneFor.pick({ playerId: shown.id, line: "", big: shown.label, team: shown.team }, `${c.teams[shown.team].name} select ${fullName(c.players[shown.id])}.`, false));
+    if (stop === "one" && shown) void scene(sceneFor.pick({ playerId: shown.id, line: "", big: shown.label, team: shown.team, film: filmOf(shown.label) }, `${c.teams[shown.team].name} select ${fullName(c.players[shown.id])}.`, false));
   };
   const take = () => {
     if (!chosen || !pk) return;
@@ -66,7 +75,7 @@ export function DraftRoom({ start }: { start?: string }) {
     setSel(null);
     update(`You drafted ${fullName(c.players[id])}.`);
     save();
-    void scene(sceneFor.pick({ playerId: id, line: "", big: label, team: c.userTeam }, `With ${label.toLowerCase()} you select ${fullName(c.players[id])}, ${c.players[id].pos}.`, true));
+    void scene(sceneFor.pick({ playerId: id, line: "", big: label, team: c.userTeam, film: filmOf(label) }, `With ${label.toLowerCase()} you select ${fullName(c.players[id])}, ${c.players[id].pos}.`, true));
   };
 
   return (
@@ -84,6 +93,7 @@ export function DraftRoom({ start }: { start?: string }) {
         </section>
       )}
       {night && !pk && <p className={`gx-verdict is-${done.total ? "good" : "warn"}`} role="status">{done.total ? "Every pick is in. Undrafted players become free agents when you advance." : "No club holds a pick in this year's draft, so nobody is on the clock. The whole class becomes free agents when you advance."}</p>}
+      {night && pk && <WarRoom chosen={chosen} call={call} onAnswer={() => setHung(pk.overall ?? 0)} />}
       {asking === "pick" && chosen && pk && <Ask label="Confirm draft pick" yes="Confirm pick" onYes={take} onNo={() => setAsking(null)}><p>Draft {c.players[chosen.playerId].pos} {fullName(c.players[chosen.playerId])} with pick {pk.overall}? He signs for 4 years at {cash(rookieSalary(pk.overall!))}. It can't be undone.</p></Ask>}
       {asking === "rest" && <Ask label="Run the rest of the draft" bad yes="Pick for everyone" onNo={() => setAsking(null)} onYes={() => { setAsking(null); run("end"); }}><p>Pick for every team, yours included, until the draft ends?</p></Ask>}
       {night && (

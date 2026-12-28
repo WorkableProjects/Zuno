@@ -1,3 +1,4 @@
+import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 /** Every club's own building, and the ones people design. */
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
@@ -57,7 +58,7 @@ describe("designs", () => {
   it("cameras stay out of the seats in every club's building and in wild ones", () => {
     const size = frameSize(22), frames = 60;
     const data = new Float32Array(frames * size);
-    for (let f = 0; f < frames; f++) for (let i = 0; i < 22; i++) for (let p = 0; p < 14; p++) data.set([20 + i * 1.5 + f, 1, 4 + (i % 11) * 4, 0, 0, 0, 1], f * size + (i * 14 + p) * 7);
+    for (let f = 0; f < frames; f++) for (let i = 0; i < 22; i++) for (let p = 0; p < PART_COUNT; p++) data.set([20 + i * 1.5 + f, 1, 4 + (i % 11) * 4, 0, 0, 0, 1], f * size + (i * 14 + p) * 7);
     for (let f = 0; f < frames; f++) data.set([20 + f * 1.2, 1.5, 24, 0, 0, 0, 1], (f + 1) * size - 7);
     const log = { hz: 10, frames, data, holder: new Int8Array(frames).fill(0), events: [], players: Array.from({ length: 22 }, (_, i) => ({ team: i < 11 ? 0 : 1, num: i, heightIn: 73, weightLb: 220 })) } as unknown as PlayLog;
     const k = trackOf(log);

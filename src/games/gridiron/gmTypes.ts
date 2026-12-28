@@ -141,7 +141,7 @@ export interface Player {
   /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
   motion?: import("./gmMotion").QbMotion;
   /** His face, where it is known. The rest of it still comes from his id: see shell/portrait. */
-  look?: { skin: number; hair?: string; beard?: string };
+  look?: { skin: number; hair?: string; beard?: string; /** Drawn by hand: 0 to 4 each, 2 in the middle. */ jaw?: number; cheek?: number; nose?: number; brow?: number; lips?: number; ears?: number; /** One of the hair colors. */ tint?: number; scar?: boolean; /** Ink on his arms. */ ink?: "none" | "left" | "right" | "both" };
   /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */
   gait?: Partial<import("./gmGait").Gait>;
 }
@@ -201,6 +201,10 @@ export interface Team {
   /** The building, when the coach or God Mode drew one. Left out, the club has its own: see gmStadium. */
   arena?: Partial<import("./gmStadium").StadiumDesign>;
   dome: boolean;
+  /** A school in Road to Glory: its field is marked its own way. */
+  level?: "hs" | "college";
+  /** College: its place among the best twenty-five this week. */
+  rank?: number;
   ownerPatience: number; // 0-100
   market: "Small" | "Medium" | "Large";
   offScheme: OffScheme;
@@ -213,6 +217,8 @@ export interface Team {
   staff: Staff;
   /** NFL mode: the head coach as he really is. Your own club has you instead. */
   coach?: { name: string; rating: number; age: number };
+  /** Its head coach, when somebody has drawn him. */
+  coachLook?: import("./gmCoachLook").CoachLook;
 }
 
 export type StaffRole = "OC" | "DC" | "ST" | "QB" | "RB" | "WR" | "OL" | "DL" | "LB" | "DB";
@@ -226,6 +232,8 @@ export interface Coach {
   scheme?: OffScheme | DefBase;
   salary: number;
   age: number;
+  /** What he looks like, when somebody has drawn him. */
+  look?: import("./gmCoachLook").CoachLook;
 }
 export type Staff = Partial<Record<StaffRole, Coach>>;
 
@@ -254,6 +262,8 @@ export interface GameResult {
   highlights: PlaySpec[];
   injuries: Array<{ playerId: number; name: string; weeks: number }>;
   weather: Weather;
+  /** Calls looked at again, and how many were changed. */
+  reviews?: [number, number];
   mvp: number | null;
   log: string[];
 }
@@ -365,7 +375,7 @@ export interface PlayOutcome {
   touchback?: boolean;
   recoveredByDefense?: boolean;
   /** `after`: the play counted and this was added to the end of it. `lossOfDown`: the down was used up as well. */
-  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean; /** Who did it, by player id. */ by?: number; /** The other side fouled as well, and the two cancel out. */ offset?: { name: string; on: "off" | "def"; by?: number } };
+  penalty?: { name: string; on: "off" | "def"; yards: number; autoFirst?: boolean; after?: boolean; lossOfDown?: boolean; /** Who did it, by player id. */ by?: number; /** Walked off on the next kickoff, after a score. */ later?: boolean; /** Before the snap, and turned down: nobody moved. */ waved?: boolean; /** The other side fouled as well, and the two cancel out. */ offset?: { name: string; on: "off" | "def"; by?: number } };
   /** A flag that was thrown and turned down: the other side liked the play better. */
   declined?: { name: string; on: "off" | "def"; by?: number };
   kickDistance?: number;
@@ -476,6 +486,8 @@ export interface Career {
   seed: number;
   slot: number;
   coachName: string;
+  /** What you look like. Left out, it comes from your name: see gmCoachLook. */
+  coachLook?: import("./gmCoachLook").CoachLook;
   userTeam: number;
   year: number;
   phase: Phase;
@@ -489,6 +501,8 @@ export interface Career {
   picks: DraftPick[];
   prospects: Prospect[];
   scoutPoints: number;
+  /** Free agency: how many hours of the first day have gone by, and who signed in them. */
+  market?: { year: number; hour: number; done: Array<{ player: number; team: number; hour: number }> };
   inbox: InboxItem[];
   offers: TradeOffer[];
   coachPool: Coach[];
@@ -501,6 +515,8 @@ export interface Career {
   training: { focus: "Balanced" | "Offense" | "Defense" | "Rookies" | "Conditioning"; intensity: "Light" | "Normal" | "Hard" };
   deadCap: Record<number, number[]>; // teamId -> dead money by league year offset
   pressPending: boolean;
+  /** What you have told the press, and how each reporter feels about you: see gmPress. */
+  press?: import("./gmPress").PressState;
   log: string[];
   /** The user's own play designs (see gmCustomPlays). Absent on older saves. */
   customPlays?: CustomPlay[] | CustomPlayRecord[];

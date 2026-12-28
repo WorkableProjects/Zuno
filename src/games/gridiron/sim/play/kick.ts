@@ -202,7 +202,8 @@ export class Kick extends Football {
       const use = this.kind as "punt" | "kickoff";
       if (use === "punt") at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
       // The spot he was shown, unless that is out of the back: then the last few yards of the field.
-      const down = use === "punt" ? Math.min(this.inp.los + drawn.to.y, Math.abs(drawn.to.x) > 23.5 ? 99 : 96) : this.inp.los + drawn.to.y;
+      // Aimed by hand on this very snap it goes exactly there, out of the ground if that is what he wants.
+      const down = use === "punt" && !aim.own ? Math.min(this.inp.los + drawn.to.y, Math.abs(drawn.to.x) > 23.5 ? 99 : 96) : this.inp.los + drawn.to.y;
       const spot: V3 = [(10 + Math.max(this.inp.los + 8, down)) * YARD, 0, FIELD_W / 2 + drawn.to.x * YARD];
       // The more he asks of the ball, the more there is to get wrong. He plays most of the wind.
       const hard = err * hardness(drawn);

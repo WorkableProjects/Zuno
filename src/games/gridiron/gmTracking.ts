@@ -80,7 +80,7 @@ const between = (log: PlayLog, a: number, b: number, t: number) => {
   const [p, q] = [placeOf(log, a, t), placeOf(log, b, t)];
   return Math.hypot(q[0] - p[0], q[1] - p[1]) / YARD;
 };
-function nearestTo(log: PlayLog, who: number, t: number): { who: number; yards: number } {
+export function nearestTo(log: PlayLog, who: number, t: number): { who: number; yards: number } {
   let best = { who: -1, yards: 1e9 };
   for (let i = who < 11 ? 11 : 0, n = 0; n < 11; i++, n++) {
     const yards = between(log, who, i, t);
@@ -114,6 +114,12 @@ function covered(log: PlayLog, who: number, from: number, to: number): number {
 export function catchChance(air: number, room: number, rush: number, edge: number): number {
   const z = 1.75 + 0.07 * Math.min(room, 5) - 0.064 * Math.max(0, air - 5) - (rush < 1.6 ? 0.75 : 0) - (edge < 2 ? 0.48 : 0);
   return clamp(1 / (1 + Math.exp(-z)), 0.03, 0.97);
+}
+
+/** What it looks like while the ball is still in the air: the room he has right now, and the chance that comes with it. */
+export function liveChance(log: PlayLog, f: Flight, target: number, t: number): { chance: number; yards: number; by: number } {
+  const [a, b] = [ballOf(log, f.from), ballOf(log, f.to)], near = nearestTo(log, target, t), rush = nearestTo(log, f.by, f.from).yards;
+  return { chance: catchChance(Math.hypot(b[0] - a[0], b[2] - a[2]) / YARD, near.yards, rush, Math.min(b[2] / YARD, 160 / 3 - b[2] / YARD)) * 100, yards: near.yards, by: near.who };
 }
 
 const BALL_WAYS: ReadonlyArray<PlayLogEvent["kind"]> = ["catch", "interception", "handoff", "pitch", "recovery"];

@@ -98,10 +98,10 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
     if (open && to.poss === off && !sp && to.ballOn >= 80 && at.ballOn < 80) out.push({ kind: "red-zone", size: "inline", side: off, title: "Red zone" });
   }
   // The referee last: what was called, or that it was waved away.
-  if (o.penalty) out.push(flagEvent(o.penalty, o.penalty.on === "off" ? off : def, to, v, sp === "kickoff" || sp === "punt"));
+  if (o.penalty && !o.penalty.waved) out.push(flagEvent(o.penalty, o.penalty.on === "off" ? off : def, to, v, sp === "kickoff" || sp === "punt"));
   else if (o.declined) {
     const side = o.declined.on === "off" ? off : def;
-    out.push({ kind: "flag", size: "takeover", ms: 3600, side, title: "Flag declined", how: `${o.declined.name}, ${v.teams[side].name}`, detail: "The play stands" });
+    out.push({ kind: "flag", size: "takeover", ms: 3600, side, title: "Flag declined", how: `${o.declined.name}, ${v.teams[side].name}`, detail: o.penalty?.waved ? "Same down, same place" : "The play stands" });
   }
   // A new leader is news of its own, once the points are on the board.
   if (scorer !== null) {
@@ -119,7 +119,7 @@ function flagEvent(pen: NonNullable<PlayRecord["spec"]["outcome"]["penalty"]>, s
   return {
     kind: "flag", size: "takeover", ms: 4600, side, title: "Flag on the play",
     how: `${pen.name}${pen.by !== undefined && !NAMELESS.has(pen.name) && v.players[pen.by] ? `, ${shortName(v.players[pen.by])}` : ""}, ${v.teams[side].name}`,
-    detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (kick ? " from the spot" : pen.on === "off" ? " after the play" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
+    detail: [pen.yards === 0 && kick ? "" : `${plural(Math.abs(pen.yards), "yard")}${pen.after ? (pen.later ? " on the kickoff" : kick ? " from the spot" : pen.on === "off" ? " after the play" : " added to the play") : ""}${pen.lossOfDown ? " and loss of down" : ""}${pen.autoFirst ? ", first down" : ""}`, open ? (kick && pen.after ? `${v.teams[to.poss].name} ball at ${spotText(v.teams, to.poss, to.ballOn)}` : `Now ${downText(to)}`) : ""].filter(Boolean).join(". "),
   };
 }
 /** Players hurt on the last play: who, what, and how long he is expected to miss. */

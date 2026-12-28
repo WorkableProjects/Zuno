@@ -45,8 +45,10 @@ describe("Home screen", () => {
   it("never holds a game's scene at the first, invisible frame of its entrance", () => {
     const css = readFileSync("src/components/dashboard/backdrop.css", "utf8");
     // Whatever pauses the backdrop leaves the entrances alone; the still setting drops them.
-    for (const rule of css.match(/^.*\.backdrop[^{]* \*:not\([^)]*\)/gm) ?? []) expect(rule).toContain(".bg-scene");
-    expect(css).toMatch(/motion-auto="still"\] :is\(\.bg-layer, \.bg-scene/);
+    for (const rule of css.match(/^.*\.backdrop[^{]* \*:not\([^)]*\)/gm) ?? []) expect(rule).toContain(".bg-slide");
+    expect(css).toMatch(/motion="off"\] :is\(\.bg-layer, \.bg-slide\) \{ animation: none/);
+    // On a slow computer the entrance still plays, so it must not be pinned half-way.
+    expect(readFileSync("src/lib/motionGovernor.ts", "utf8")).toContain('el.matches(".bg-layer, .bg-slide, .bg-near")) continue');
   });
   it("keeps a file on its game's page and never as a tile", () => {
     const file = { ...items.find((i) => i.kind === "engine" && i.gameType === "jeopardy")!, id: "file:x", kind: "file" as const, title: "Biology week 3", description: "Board\n5 categories" };

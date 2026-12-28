@@ -1,3 +1,5 @@
+import { blackjackFeats } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useMemo, useState } from "react";
 import { Hand as HandIcon, Layers, Plus, Split, Square } from "lucide-react";
 import type { BlackjackFile } from "../../game-files/schema/party";
@@ -60,6 +62,7 @@ export function BlackjackTable({ players, settings, onAgain, onExit }: { players
   const [s, dispatch] = useLocalGame(bjReducer, () => createBlackjack(players, settings, Math.floor(Math.random() * 2 ** 31)));
   const online = useMemo(() => toBjOnline(s), [s]);
   useBlackjackSounds(online);
+  useFeats("blackjack", online, null, blackjackFeats);
   // Only the dealer's reveal runs on a clock; every other step waits for a tap.
   useSecondClock(s.phase === "dealer", () => dispatch({ type: "tick" }), DEALER_STEP_SECONDS * 700);
   const bettor = nextBettor(s);

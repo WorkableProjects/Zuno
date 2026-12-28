@@ -21,6 +21,7 @@ export default defineConfig({
             // Only 3D games need these, so they must never land in the shared vendor file.
             { name: "three", test: /node_modules[\\/]three[\\/]/, priority: 12 },
             { name: "jolt", test: /node_modules[\\/]jolt-physics[\\/]/, priority: 12 },
+            { name: "jolt-simd", test: /src[\\/]vendor[\\/]jolt[\\/]/, priority: 12 },
             { name: "vendor", test: /node_modules[\\/]/, priority: 5 },
           ],
         },

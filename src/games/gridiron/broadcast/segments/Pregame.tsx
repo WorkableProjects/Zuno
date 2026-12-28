@@ -44,6 +44,7 @@ export function Open({ s, d }: { s: Stage; d: SegmentOf<"open"> }) {
       <div className="op-strip">
         <LeagueMark size={46} ink="var(--plate-ink)" />
         <strong>{d.round}</strong>
+        {!s.show.game.round && s.teams[0].conf === s.teams[1].conf && s.teams[0].div === s.teams[1].div && <b className="op-rival">{s.teams[0].level ? "Rivals" : "Division rivals"}</b>}
         <span>{d.date}</span>
         <span>{d.stadium}</span>
         <span className="op-wx">{s.show.cond.wind && s.show.cond.kind === "Wind" && <WindArrow wind={s.show.cond.wind} />}{d.weather}</span>

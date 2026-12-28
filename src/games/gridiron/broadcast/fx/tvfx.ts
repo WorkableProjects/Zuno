@@ -271,6 +271,65 @@ const ytBurst: Burst = (c, m, t, up, k) => {
   c.globalAlpha = 1;
 };
 
-const all = <T,>(cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T): Record<Station, T> => ({ cbs, fox, nbc, tnf, espn, nfln, netflix, yt });
-export const TV_COVER = all<Cover>(hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover));
-export const TV_BURST = all<Burst>(dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst));
+// ---------------------------------------------------------------------------
+// High school: a wall of amber bulbs, like the board at the end of the field
+
+const bulbs = (c: Ctx, k: Kit, on: (x: number, y: number) => number, color: string, a = 1) => {
+  const d = k.h / 15, nx = Math.ceil(k.w / d) + 1, path = [new Path2D(), new Path2D(), new Path2D()];
+  for (let y = 0; y < 15; y++) for (let x = 0; x < nx; x++) { const v = clamp(on(x / nx, y / 15)); if (v <= 0.04) continue; const p = path[v > 0.75 ? 2 : v > 0.35 ? 1 : 0]; p.moveTo((x + 0.86) * d, (y + 0.5) * d); p.arc((x + 0.5) * d, (y + 0.5) * d, d * 0.36, 0, TAU); }
+  c.fillStyle = color; path.forEach((p, i) => { c.globalAlpha = a * [0.22, 0.55, 1][i]; c.fill(p); }); c.globalAlpha = 1;
+};
+const hsCover: Cover = (c, inn, out, t, k) => {
+  // The board comes down in planks, its bulbs warm up from the middle, and then somebody throws the switch.
+  const n = 6, h = k.h / n;
+  for (let i = 0; i < n; i++) {
+    const u = back(step(inn, i, n, 0.4)), o = easeIn(step(out, n - 1 - i, n, 0.45)); if (inn <= 0 || o >= 1) continue;
+    const x = (i % 2 ? 1 : -1) * k.w * 1.05 * (1 - Math.min(1, u)) + (i % 2 ? -1 : 1) * k.w * 1.05 * o;
+    c.fillStyle = i % 2 ? "#16281E" : "#132219"; c.fillRect(x - 2, i * h, k.w + 4, h + 1); c.fillStyle = "rgba(243,235,214,.13)"; c.fillRect(x, i * h, k.w, 3);
+  }
+  const warm = clamp((inn - 0.55) / 0.3) * (1 - clamp(out / 0.25)); if (warm <= 0) return;
+  lit(c, () => bulbs(c, k, (x, y) => { const e = Math.min(x, 1 - x, y * 0.8, (1 - y) * 0.8) < 0.075 ? 1 : 0; return e ? ((Math.floor(x * 30 + y * 15 + t * 9) % 3) ? 0.45 : 1) : 0; }, k.p.trim, warm));
+};
+const hsBurst: Burst = (c, m, t, up, k) => {
+  if (isTurn(m) || m.kind === "sack") { const a = clamp((1.8 - t) / 0.3); if (a > 0) bulbs(c, k, (x, y) => (Math.abs(((x - 0.5) * k.w) / k.h) + Math.abs(y - 0.5) < t * 1.7 && Math.abs(((x - 0.5) * k.w) / k.h) + Math.abs(y - 0.5) > t * 1.7 - 0.4 ? 1 : 0), k.p.trim, a); return; }
+  if (isKick(m)) { const good = m.kind === "field-goal", u = clamp((t - 0.2) / 1), [x, y] = flight(k, u, good, m.dir); c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.6, k.p.trim, 13); c.fillStyle = "#fff"; c.beginPath(); c.ellipse(x, y, 34, 20, t * 7, 0, TAU); c.fill(); c.globalAlpha = 1; return; }
+  if (m.kind === "big-play") { const u = t / 1.5; if (u < 1) bulbs(c, k, (x, y) => { const v = (m.dir > 0 ? x : 1 - x) + Math.abs(y - 0.5) * 0.5, w = u * 1.8 - v; return w > 0 && w < 0.5 && Math.floor(v * 12) % 3 ? 1.2 - w : 0; }, tint(k.p.a, 0.4), 1 - u * 0.4); return; }
+  // Everything on the board at once: a chase round the frame and rings of light from the middle, first in amber and then in the school's color.
+  shade(c, k, 0.6 * up);
+  lit(c, () => {
+    bulbs(c, k, (x, y) => { const r = Math.hypot(((x - 0.5) * k.w) / k.h, y - 0.42); return 0.5 + 0.5 * Math.sin(r * 17 - t * 8) > 0.72 ? 1.1 - r * 0.45 : 0; }, tint(k.p.a, 0.4), up);
+    bulbs(c, k, (x, y) => (Math.min(x, 1 - x, y * 0.8, (1 - y) * 0.8) < 0.075 && Math.floor(x * 30 + y * 15 - t * 12) % 4 < 2 ? 1 : 0), k.p.trim, up);
+  });
+};
+
+// ---------------------------------------------------------------------------
+// College: the student section holds up its cards
+
+const cards = (c: Ctx, k: Kit, f: (x: number, y: number, i: number) => { u: number; color: string } | null) => {
+  const nx = 26, ny = 14, w = k.w / nx, h = k.h / ny;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const o = f((x + 0.5) / nx, (y + 0.5) / ny, y * nx + x); if (!o || o.u <= 0) continue; const s = Math.min(1, o.u); c.fillStyle = o.color; c.fillRect(x * w, y * h + (h * (1 - s)) / 2, w + 0.6, h * s + 0.6); }
+};
+const collegeCover: Cover = (c, inn, out, t, k) => {
+  // A wave of cards goes up from both corners. While it holds they turn over: his school, the others, gold.
+  const field = (x: number, y: number) => (Math.abs(x - 0.5) * 1.3 + (1 - y) * 0.6) / 1.25;
+  cards(c, k, (x, y, i) => {
+    const w = field(x, y), u = easeOut((inn - (1 - w) * 0.62) / 0.36) * (1 - easeIn((out - w * 0.6) / 0.4)); if (u <= 0.01) return null;
+    const turn = Math.floor(t * 1.5 + x * 2.2), stripe = (Math.floor(x * 26) + Math.floor(y * 14)) % 9 === 0, edge = Math.abs(y - 0.5) > 0.43;
+    return { u, color: edge ? k.p.trim : stripe ? "#F6F0E0" : tint((x < 0.5) === (turn % 2 === 0) ? k.p.a : k.p.b, (k.r[i % 390] - 0.5) * 0.16) };
+  });
+};
+const collegeBurst: Burst = (c, m, t, up, k) => {
+  if (isTurn(m) || m.kind === "sack") { const a = clamp((1.8 - t) / 0.4); if (a > 0) { c.globalAlpha = a; cards(c, k, (x, _y, i) => { const u = t * 2.2 - Math.abs(x - 0.5) * 2; return u > 0 && u < 0.9 ? { u: Math.sin((u / 0.9) * Math.PI), color: i % 5 ? k.p.a : k.p.trim } : null; }); c.globalAlpha = 1; } return; }
+  if (isKick(m)) { const good = m.kind === "field-goal", u = clamp((t - 0.2) / 1), [x, y] = flight(k, u, good, m.dir); c.globalAlpha = clamp((3 - t) / 0.4); posts(c, k, t / 0.6, "#F6F0E0", 18); posts(c, k, t / 0.6, k.p.trim, 8); c.fillStyle = "#7A4322"; c.beginPath(); c.ellipse(x, y, 36, 21, t * 7, 0, TAU); c.fill(); c.globalAlpha = 1; return; }
+  if (m.kind === "big-play") { const u = t / 1.5; if (u >= 1) return; for (let i = 0; i < 5; i++) { const v = (u * 1.9 - i * 0.13) * k.w, x = m.dir > 0 ? v - k.w * 0.2 : k.w * 1.2 - v; put(c, x, k.h / 2, m.dir > 0 ? 0 : Math.PI, 1, () => { c.beginPath(); c.moveTo(-150, -k.h * 0.3); c.lineTo(0, 0); c.lineTo(-150, k.h * 0.3); c.lineTo(-210, k.h * 0.3); c.lineTo(-60, 0); c.lineTo(-210, -k.h * 0.3); c.closePath(); c.globalAlpha = 1 - u; c.fillStyle = [k.p.a, k.p.trim, "#F6F0E0"][i % 3]; c.fill(); }); } c.globalAlpha = 1; return; }
+  shade(c, k, 0.45 * up);
+  // The stand does its trick along the top and the bottom, and streamers come down over the band.
+  c.globalAlpha = up; cards(c, k, (x, y, i) => { if (y > 0.2 && y < 0.8) return null; const w = Math.sin(x * 9 - t * 5 + (y > 0.5 ? 2 : 0)); return { u: clamp(t * 3 - Math.abs(x - 0.5) * 2) * (0.55 + 0.45 * Math.abs(w)), color: w > 0.25 ? k.p.a : w < -0.45 ? k.p.trim : i % 2 ? k.p.b : "#F6F0E0" }; });
+  c.lineWidth = 12; c.lineCap = "round";
+  for (let i = 0; i < 22; i++) { const u = (t - k.r[i] * 1.6) / 2.4; if (u <= 0 || u >= 1) continue; const x = k.w * k.r[i + 60], y = k.h * (u * 1.5 - 0.3); c.globalAlpha = up * (1 - u * 0.5); c.strokeStyle = [k.p.a, k.p.trim, "#F6F0E0"][i % 3]; c.beginPath(); for (let j = 0; j < 9; j++) { const q = [x + Math.sin(j * 1.1 + t * 5 + i) * 24, y - j * 26] as const; if (j) c.lineTo(...q); else c.moveTo(...q); } c.stroke(); }
+  c.globalAlpha = 1;
+};
+
+const all = <T,>(cbs: T, fox: T, nbc: T, tnf: T, espn: T, nfln: T, netflix: T, yt: T, hs: T, college: T): Record<Station, T> => ({ cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college });
+export const TV_COVER = all<Cover>(hold("cbs", cbsCover), hold("fox", foxCover), hold("nbc", nbcCover), hold("tnf", tnfCover), hold("espn", espnCover), hold("nfln", nflnCover), hold("netflix", netflixCover), hold("yt", ytCover), hold("hs", hsCover), hold("college", collegeCover));
+export const TV_BURST = all<Burst>(dressed("cbs", cbsBurst), dressed("fox", foxBurst), dressed("nbc", nbcBurst), dressed("tnf", tnfBurst), dressed("espn", espnBurst), dressed("nfln", nflnBurst), dressed("netflix", netflixBurst), dressed("yt", ytBurst), dressed("hs", hsBurst), dressed("college", collegeBurst));

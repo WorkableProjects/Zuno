@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-motion="full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scenes, for scripts/bake-scenes.mjs</title>
+    <style>
+      html, body { margin: 0; background: transparent !important; }
+      #root { position: fixed; inset: 0; overflow: hidden; }
+      #root > * { position: absolute; inset: 0; }
+      .gscene { margin: 0 !important; width: 100% !important; height: 100% !important; position: absolute !important; }
+      /* The painter does these itself, moving. */
+      .gs-confetti, .gs-bulbs, .gs-flashes, .twv-snow, .twv-bubbles, .twv-motes, .gs-live { display: none !important; }
+      .art-statements { opacity: 1 !important; animation: none !important; }
+      .gs-vig { display: none !important; }
+      *, *::before, *::after { animation-play-state: paused !important; transition: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./bake.tsx"></script>
+  </body>
+</html>

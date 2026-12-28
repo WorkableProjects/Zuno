@@ -56,7 +56,7 @@ input[type="range"]::-webkit-slider-thumb { transition: transform 260ms var(--mo
 :is(.zr-song, .zr-keys, .zr-mini, .zr-play) .lucide:is(.lucide-play, .lucide-pause) { animation: mo-swap 380ms var(--mo-spring); } @keyframes mo-swap { from { opacity: 0; transform: rotate(-90deg) scale(0.3); } }
 :is(.zr-keys, .zr-mini) .icon-btn { transition: transform 260ms var(--mo-spring), background-color var(--t-fast) var(--ease); } :is(.zr-keys, .zr-mini) .icon-btn:hover { transform: scale(1.12); } :is(.zr-keys, .zr-mini) .icon-btn:active { transform: scale(0.86); }
 :is(.zr-keys, .zr-mini) .icon-btn:active .lucide-skip-forward { transform: translateX(6px); } :is(.zr-keys, .zr-mini) .icon-btn:active .lucide-skip-back { transform: translateX(-6px); } :is(.zr-keys, .zr-mini) .lucide-skip-forward, :is(.zr-keys, .zr-mini) .lucide-skip-back { transition: transform 320ms var(--mo-spring); }
-.zr-keys > * { animation: hm-press 520ms var(--mo-spring) 160ms backwards; } .zr-keys > :nth-child(2) { animation-delay: 100ms; } .zr-seek { animation: mo-stretch 620ms var(--mo-glide) 80ms backwards; transform-origin: 0 50%; } .zr-more { animation: mo-up 480ms var(--mo-glide) 420ms backwards; }
+.zr-keys .zr-front > * { animation: hm-press 520ms var(--mo-spring) 160ms backwards; } .zr-keys .zr-front > :nth-child(2) { animation-delay: 100ms; } .zr-keys .zr-front > .zr-loop { animation-delay: 220ms; } .zr-seek { animation: mo-stretch 620ms var(--mo-glide) 80ms backwards; transform-origin: 0 50%; } .zr-more { animation: mo-up 480ms var(--mo-glide) 420ms backwards; }
 
 /* ---------- The profile screen ---------- */
 .gate-user:is(:hover, :focus) .gate-face::before { background: conic-gradient(from 140deg, var(--mark-b), var(--text) 25%, var(--mark-a) 55%, var(--text) 80%, var(--mark-b)); animation: mo-ring 4s linear infinite; }
@@ -132,3 +132,8 @@ html:is([data-motion="reduced"], [data-motion="off"]) :is(.launcher, .cc, .gate,
 .cc .is-ghost *, .gate .is-ghost * { animation: none !important; }
 /* The 13+ songs fold open and shut. */
 #zr-older { transition: opacity 260ms var(--ease), translate 320ms var(--mo-glide), display 320ms allow-discrete; } #zr-older[hidden] { opacity: 0; translate: 0 -18px; } @starting-style { #zr-older:not([hidden]) { opacity: 0; translate: 0 -18px; } }
+
+/* Everything that can be pressed gives way a little under the finger (scripts/motion-audit.mjs looks for what does not). */
+.cx-tab { transition: transform 220ms var(--mo-spring), color var(--t-fast) var(--ease); } .cx-tab:active { transform: scale(0.94); } .cx-icon:active { transform: scale(0.86); } .cc-now-open { transition: transform 260ms var(--mo-spring); } .cc-now-open:active { transform: scale(0.98); }
+.tl-sort button:hover { transform: translateY(-2px); color: var(--text); } .tl-sort button[aria-checked="true"]:hover { color: var(--bg); }
+.cc-card { transition: height 320ms var(--ease-out-expo), box-shadow 160ms var(--ease), transform 260ms var(--mo-spring); } button.cc-card:active { transform: scale(0.97); }

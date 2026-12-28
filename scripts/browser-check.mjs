@@ -49,6 +49,10 @@ try {
   }, process.env.NETWORK ?? "");
   await page.goto(url);
   await page.waitForTimeout(2000);
+  // The startup asks for a press, and a second one goes straight to the profiles.
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(900);
+  await page.keyboard.press("Enter");
   await page.locator(".gate-user:not(.is-add)").first().click();
   await page.waitForTimeout(2000);
   await page.getByRole("button", { name: /Library/ }).first().click();

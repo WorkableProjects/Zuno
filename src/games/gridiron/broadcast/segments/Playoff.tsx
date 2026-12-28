@@ -45,6 +45,7 @@ function Coin({ s, d }: { s: Stage; d: SegmentOf<"coin"> }) {
   return (
     <>
       <div className="lv-foot is-ink" style={at(0.3, LANDS - 0.6)}><LeagueMark size={52} ink="var(--flag)" cut="var(--ink)" /><strong>Coin toss</strong><em>{s.teams[1].abbr} at {s.teams[0].abbr}</em></div>
+      {([1, 0] as const).map((x) => toss.captains[x].length > 0 && <div key={x} className={`lv-caps ${x ? "is-l" : "is-r"}`} style={{ ...panelVars(s.colors[x]), ...at(0.5, LANDS - 0.8) }}><small>{s.teams[x].name} captains</small>{toss.captains[x].slice(0, 3).map((p) => <b key={p.id}>{p.num} {p.name}</b>)}</div>)}
       <div className="lv-foot" style={{ ...panelVars(s.colors[toss.winner]), ...at(LANDS + 0.35, 2.3) }}><TeamLogo team={w} size={76} /><strong>{w.name} win the toss</strong><em>{toss.receives === toss.winner ? "They take the ball" : `They defer. ${s.teams[toss.receives].city} gets the ball first`}</em></div>
     </>
   );

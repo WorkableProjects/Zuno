@@ -1,3 +1,5 @@
+import { rpgFeats, type RpgView } from "../../lib/feats/party";
+import { useFeats } from "../../lib/feats/useFeats";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, EyeOff, Plus, X } from "lucide-react";
 import { formatCoins, type RpgFile } from "../../game-files/schema/rpg";
@@ -20,6 +22,9 @@ interface Props {
 export function RpgLocalPlay({ file, onExit }: Props) {
   const [names, setNames] = useState<string[]>(["", ""]);
   const [game, setGame] = useState<RpgState | null>(null);
+  const money = file.settings.startingMoney;
+  const seen = useMemo<RpgView | null>(() => game && { phase: game.phase, players: game.players, startingMoney: money, result: game.result, bomb: game.bomb, event: game.event, endedEarly: game.endedEarly, match: game.match, duel: game.duel }, [game, money]);
+  useFeats("rpg", seen, null, rpgFeats);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const style = { "--game": file.appearance.accentColor, ...gameFontStyle("rpg") } as React.CSSProperties;
 

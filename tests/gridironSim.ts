@@ -1,3 +1,4 @@
+import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 /** Shared by the simulation tests: a league, lineups and one-line snaps. */
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import type { DefCallFull } from "../src/games/gridiron/gmTypes";
@@ -80,7 +81,7 @@ export function auditLog(log: PlayLog): string[] {
     const [h, was] = [log.holder[f], log.holder[f - 1]];
     if (h !== was && !given.some((g) => t >= g - 0.05 && t <= g + 0.75)) bad.push(`${t.toFixed(2)}: ball goes from ${was} to ${h} with nothing recorded`);
     if (h >= 0) {
-      const o = f * size + h * 14 * 7;
+      const o = f * size + h * PART_COUNT * 7;
       const gap = Math.hypot(b[0] - log.data[o], b[2] - log.data[o + 2]) / YARD;
       // Measured from his hips: laid out in a dive, his hands are this far ahead of them.
       if (gap > 1.3) bad.push(`${t.toFixed(2)}: ball ${gap.toFixed(1)} yards from the man holding it`);
