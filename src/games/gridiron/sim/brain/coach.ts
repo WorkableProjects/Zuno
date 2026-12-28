@@ -853,6 +853,11 @@ function officeOf(g: GameState): Office {
   if (!o) offices.set(g, (o = { tables: new Map(), edges: [null, null], men: [null, null], script: [null, null], scene: null, shelves: [], teams: [], habits: [], last: {} }));
   return o;
 }
+/** A copy of a game is coached by the same men with the same notes. Reading everything anew, they could settle a close call the other way. */
+export function sameStaff(from: GameState, to: GameState) {
+  const o = offices.get(from);
+  if (o) offices.set(to, { ...o, tables: new Map(o.tables), edges: [...o.edges], men: [...o.men], script: [...o.script], teams: [...o.teams], shelves: [...o.shelves], habits: [...o.habits], last: { ...o.last } });
+}
 export const lastDecisions = (g: GameState): Decisions => officeOf(g).last;
 
 const namesOf = (g: GameState, def: Side): NameDef => (pkg, i) => defenseUnit(g, def, pkg).players[i]?.last ?? "";
