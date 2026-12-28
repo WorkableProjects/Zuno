@@ -21,6 +21,7 @@ import { loadSettings } from "./broadcast/settings";
 import { Playbook } from "./screens/Playbook";
 import { Ctx, RevCtx, DirtyCtx, type GmCtx } from "./screens/ui";
 import { BoxScore } from "./shell/BoxScore";
+import { Schedules } from "./shell/Schedules";
 import { Office, StaffRoom } from "./shell/Coach";
 import { PressScreen } from "./shell/Press";
 import { CoachCreator } from "./shell/CoachCreator";
@@ -457,6 +458,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "league": return <Standings />;
       case "bracket": return <Bracket />;
       case "scores": return <Scores />;
+      case "schedules": return <Schedules />;
       case "leaders": return <Leaders />;
       case "awards": return <Awards />;
       case "history": return <Seasons />;

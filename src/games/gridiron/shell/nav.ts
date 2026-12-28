@@ -36,6 +36,7 @@ export const SCREENS: Record<string, ScreenDef> = {
   league: { section: "league", title: "Standings", nav: "Standings" },
   bracket: { section: "league", title: "Playoff picture", nav: "Playoff picture" },
   scores: { section: "league", title: "Scores", nav: "Scores" },
+  schedules: { section: "league", title: "Schedules", nav: "Schedules" },
   leaders: { section: "league", title: "Stat leaders", nav: "Leaders" },
   awards: { section: "league", title: "Awards", nav: "Awards" },
   history: { section: "league", title: "Seasons and trophies", nav: "Seasons" },

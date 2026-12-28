@@ -1,0 +1,27 @@
+/* The season of any club (Schedules.tsx). */
+.sch-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.sch-pick h2 { display: flex; align-items: center; gap: 12px; margin: 0; min-width: min(100%, 260px); font-size: 20px; }
+.sch-pick h2 small { display: block; font-size: 13px; font-weight: 500; color: var(--dim); }
+.sch-pick .gx-field { margin-left: auto; }
+.sch-clubs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; padding: 0; list-style: none; }
+.sch-clubs button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; min-height: 52px; padding: 4px 0; border: 1px solid var(--line-2); border-radius: 3px; background: none; color: var(--tx); font: 600 11px/1 var(--saira); cursor: pointer; }
+.sch-clubs button[aria-pressed="true"] { border-color: var(--tx); background: rgb(255 255 255 / 0.1); }
+.sch-said:empty { display: none; }
+.sch-weeks { margin: 0; padding: 0; list-style: none; }
+.sch-weeks li { display: grid; grid-template-columns: minmax(92px, 0.7fr) minmax(0, 2fr) minmax(92px, auto) 56px auto; align-items: center; gap: 6px 12px; min-height: 52px; padding: 4px 6px; border-bottom: 1px solid var(--line-2); }
+.sch-weeks li.is-bye { color: var(--dim); }
+.sch-weeks li[data-now] { background: rgb(255 255 255 / 0.06); }
+.sch-foe { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sch-foe > small { width: 18px; color: var(--dim); }
+.sch-foe span small, .sch-when small { display: block; font-size: 12px; color: var(--dim); }
+.sch-final { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 3px; background: none; color: var(--tx); font: 600 15px/1 var(--saira); cursor: pointer; white-space: nowrap; }
+.sch-final.is-w b { color: #6fd08c; } .sch-final.is-l b { color: #ff7a6e; }
+.sch-record { font-variant-numeric: tabular-nums; text-align: right; }
+.sch-edit { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 6px; }
+.sch-edit input { width: 84px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 3px; background: rgba(12, 15, 13, 0.7); color: var(--tx); font: 400 16px/1 var(--saira); }
+@media (max-width: 640px) {
+  .sch-weeks li { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .sch-weeks li > b { grid-column: 1 / -1; font-size: 12px; color: var(--dim); }
+  .sch-record { display: none; }
+  .sch-pick .gx-field { margin-left: 0; width: 100%; }
+}

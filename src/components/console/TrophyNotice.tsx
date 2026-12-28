@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ACHIEVEMENTS, getProgress, onUnlock, TIER_LABEL } from "../../lib/achievements";
 import { yieldMusic } from "../../lib/audio";
 import { watchFollowed } from "../../lib/following";
+import { isLaunching, onCurtain } from "../ui/launchShow";
 import { rarityOf, trophyCase } from "../../lib/trophies";
 import { METALS, onCustom, type TrophyShown } from "../../lib/customTrophies";
 import { playTrophy } from "../../lib/sfx";
@@ -58,9 +59,11 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
     const offs = [onUnlock(pop), onCustom(pop), onReplay(add), watchFollowed((_, half) => playTrophy(half ? "half" : "tick"))];
     return () => offs.forEach((off) => off());
   }, []);
-  const now = hold ? undefined : queue[0];
   // With more behind it, a plate is quicker. Settled when it comes in, so that it never changes its pace on the way.
   const pace = useRef({ key: 0, quick: false });
+  // A new one does not drop in over a game that is opening. One already up stays where it is.
+  const curtain = useSyncExternalStore(onCurtain, isLaunching, () => false);
+  const now = hold || (curtain && pace.current.key !== queue[0]?.key) ? undefined : queue[0];
   if (now && pace.current.key !== now.key) pace.current = { key: now.key, quick: queue.length > 1 };
   const quick = pace.current.quick;
   const row = useRef({ at: -1e9, n: 0 }), level = useRef(trophyCase(getProgress()).level);

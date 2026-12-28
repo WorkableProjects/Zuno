@@ -10,14 +10,15 @@ import type { Situation } from "./impact";
 import { draftNight, liveOn, man, myTeam, SHEET, stopNow, teamWord, type Life } from "./life";
 import { offerFrom } from "./recruit";
 
-export interface GodRules { /** He plays every week: never hurt, never benched, never sent home for his grades. */ plays?: boolean; /** Never tired, never rattled. */ fresh?: boolean; /** The coach trusts him with everything. */ trusted?: boolean; /** The week never runs out of hours. */ hours?: boolean; /** There is always money. */ rich?: boolean }
-export interface LifeGod { on: boolean; since: number; edits: number; rules: GodRules }
+export interface GodRules { /** He plays every week: never hurt, never benched, never sent home for his grades. */ plays?: boolean; /** Never tired, never rattled. */ fresh?: boolean; /** The coach trusts him with everything. */ trusted?: boolean; /** The week never runs out of hours. */ hours?: boolean; /** There is always money. */ rich?: boolean; /** He stays the age he is, and the years take nothing. */ ageless?: boolean }
+export interface LifeGod { on: boolean; since: number; edits: number; rules: GodRules; /** The age he is held at. */ age?: number }
 export const RULES: Array<[keyof GodRules, string, string]> = [
   ["plays", "Always plays", "You start every week. Injuries, grades and the other quarterback do not stop you."],
   ["fresh", "Never tired", "Energy and composure go back to the top after every game."],
   ["trusted", "The coach is all in", "Trust stays at 100, and the call sheet is yours with every coach."],
   ["hours", "All the time in the world", "The hours of the week are never used up."],
   ["rich", "Deep pockets", "Your wallet never goes below a million dollars."],
+  ["ageless", "Never gets older", "He stays the age he is now, and the years take nothing from him."],
 ];
 
 /** Puts right whatever the rules that are on do not allow. Runs after everything that changes the life. */
@@ -28,6 +29,7 @@ export function holdRules(l: Life): void {
     if (l.god) c.god = { ...(c.god ?? { since: l.god.since, edits: 0 }), on: l.god.on };
   }
   const r = l.god?.on ? l.god.rules : null;
+  if (l.god && !l.god.rules.ageless) delete l.god.age;
   if (!r || !c || l.chapter === "over") return;
   const p = c.players[l.man];
   if (r.plays && p) {
@@ -39,6 +41,7 @@ export function holdRules(l: Life): void {
   if (r.trusted) { l.trust = 100; l.together = Math.max(l.together ?? 0, SHEET.games); l.sheet = true; }
   if (r.hours) l.hours = Math.min(l.hours, 0);
   if (r.rich) l.cash = Math.max(l.cash, 1e6);
+  if (r.ageless && p) p.age = l.god!.age ??= p.age;
 }
 
 // ---------------------------------------------------------------------------
