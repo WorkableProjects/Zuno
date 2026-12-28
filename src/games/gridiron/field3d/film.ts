@@ -353,7 +353,7 @@ export class FilmPlayer {
   tracking(on: boolean, fov = 40) {
     this.tracks.group.visible = on && this.film !== null;
     if (!on || !this.film) return;
-    if (this.tracked !== this.film) this.tracks.set((this.tracked = this.film));
+    if (this.tracked !== this.film) { const [a, b] = this.film.sides; this.tracks.set((this.tracked = this.film), [this.looks[a]?.crest, this.looks[b]?.crest]); }
     this.tracks.update(this.t, fov, this.stage.aspect);
   }
   /** Rings and badges for players with abilities. */

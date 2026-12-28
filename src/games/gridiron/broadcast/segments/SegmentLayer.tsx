@@ -25,10 +25,14 @@ import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import { UnitCard, WalkOnCard } from "./Unit";
+import { NextGen, ReplayWipe } from "./Wipes";
+import { STATION_IDS } from "../networks/stations";
 import "./segments.css";
 import "../networks/boards.css";
 import "../networks/tvboards.css";
 
+/** The stations of the NFL: their replays come and go through Next Gen Stats, the word or the club. */
+const ON_TV: ReadonlySet<string> = new Set(STATION_IDS);
 function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
   switch (d.kind) {
     case "holiday": return <HolidayOpen s={s} d={d} />;
@@ -129,6 +133,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
           {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
+          {!reduced && ON_TV.has(theme.tv ?? "") && <><ReplayWipe kind={d.rec.scoring && /touchdown/i.test(`${d.title ?? ""} ${d.label} ${d.how} ${d.rec.text}`) ? "touchdown" : d.stats.length > 0 ? "gen" : "club"} theme={theme} team={stage.teams[d.rec.poss]} colors={stage.colors[d.rec.poss]} />{d.stats.length > 0 && <span className="ng-corner" aria-hidden="true"><NextGen small /></span>}</>}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} />{theme.tv ? <NetMark theme={theme} /> : <LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" />}</div>
         </div>
       )}
