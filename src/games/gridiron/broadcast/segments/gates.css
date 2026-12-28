@@ -28,3 +28,4 @@
 /* What covers the picture covers all of it: also the strip that the scorebug stands in, or the film is seen cutting under it. */ .sg .sg-replay { overflow: visible; } .sg .sg-replay > :is(.gt, .sz.is-gate, .rp-wipe) { bottom: calc(-1 * var(--lift, 0px)); height: auto; }
 .gt[data-pack="tnf"] .gt-word strong { font-size: min(26cqh, calc(92cqw / var(--n))); }
 /* The word stays in the middle of what the scorebug leaves free. */ .gt .gt-word { bottom: var(--lift, 0px); } .gt .gt-word > :is(svg, img) { height: 24cqh; }
+/* The dark edges of slow motion belong to the whole picture as well: ending above the scorebug they are a hard line across the field. */ .sg .sg-replay > .rp-slow { bottom: calc(-1 * var(--lift, 0px)); }

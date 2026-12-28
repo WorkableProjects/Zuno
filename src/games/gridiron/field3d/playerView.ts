@@ -742,6 +742,8 @@ export class PlayerView {
   /** Where one of his palms is. */
   palm(left: boolean, out: THREE.Vector3) { return out.setFromMatrixPosition(this.parts[left ? P.handL : P.handR]); }
   /** Where he is standing, and how high his helmet is. */
+  /** Every part of him in the world, in the order of `P`. */
+  get joints(): readonly THREE.Matrix4[] { return this.parts; }
   place() {
     const head = this.parts[P.head].elements;
     return { x: this.at.x, y: this.at.y, z: this.at.z, top: head[13] + 0.16 };
