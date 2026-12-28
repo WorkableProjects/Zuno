@@ -13,7 +13,7 @@ import type { MoveName } from "../log/playlog";
 import { flip, flipDefense } from "../plan/build";
 import { preSnap } from "../plan/motion";
 import type { DefPlan, PlayPlan } from "../plan/types";
-import { ADJUST, COACH, DEFADJUST, DEFCOACH, DEFROUTE, GLOBAL, HOT, hotDefender, buttonsOf, FACES, hotRoute, KEYS, PROTECT, shiftDefense, playMenu, targetsOf, type Menu, type Page, type Pick } from "../control/menus";
+import { ADJUST, COACH, DEFADJUST, DEFCOACH, DEFROUTE, GLOBAL, breakOf, hotKind, hotMenu, restem, STEM, hotDefender, buttonsOf, FACES, hotRoute, KEYS, PROTECT, shiftDefense, playMenu, targetsOf, type Menu, type Page, type Pick } from "../control/menus";
 import { isWay, PadReader, REST, stick, TAP, type Btn, type PadEvent, type PadState } from "../control/pad";
 import type { SheetId } from "../control/scheme";
 import { Football, FIELD_W, flat, xz, YDS, type Latch, type PlayInput } from "./football";
@@ -297,6 +297,8 @@ function byHand<T extends Player>(Base: T) {
     /** The audible menus: plays on the face buttons, pages on L1 and R1, and everything can be turned round. */
     protected fromPlays(m: Menu, key: Pick) {
       const off = m.id === "audible", from: Array<Page<PlayPlan | DefPlan>> = off ? this.o.audibles : m.id === "cover" ? this.o.covers : this.o.defAudibles, page = m.page ?? 0, name = m.title.split(":")[0];
+      // The D-pad turns the pages as well as the shoulder buttons.
+      if (from.length > 1 && (key === "left" || key === "right")) key = key === "left" ? "l1" : "r1";
       if (key === "l1" || key === "r1") { this.state.menu = playMenu(m.id, name, from, (page + (key === "r1" ? 1 : -1) + from.length) % from.length, m.flipped); return; }
       if (key === "l2") { this.state.menu = playMenu(m.id, name, from, page, !m.flipped); return; }
       const play = from[page].plays[(["cross", "circle", "square", "triangle"] as Pick[]).indexOf(key)];
@@ -314,8 +316,16 @@ function byHand<T extends Player>(Base: T) {
       const plan = this.inp.plan, n = m.options.indexOf(o), dir = o.key;
       const every = (r: string) => this.state.targets.forEach((i) => this.reroute(i, r));
       switch (m.id) {
-        case "who": this.hotFor = this.state.targets[n]; this.litTill = -1; this.light([this.hotFor]); this.litTill = this.t + 30; this.state.menu = { id: "route", title: `Number ${this.pl[this.hotFor].num}`, options: HOT }; return;
-        case "route": this.litTill = -1; this.reroute(this.hotFor, HOT[n].route); break;
+        case "who": this.hotFor = this.state.targets[n]; this.litTill = -1; this.light([this.hotFor]); this.litTill = this.t + 30; this.openRoutes(0); return;
+        case "route": {
+          if (!o.route) { this.openRoutes(m.leaf ? 0 : 1); return; }
+          this.litTill = -1;
+          if (o.route === "stem") { this.light([this.hotFor]); this.litTill = this.t + 30; this.state.menu = STEM; return; }
+          this.reroute(this.hotFor, o.route);
+          break;
+        }
+        // Deeper and shorter as often as he likes: the menu stays until he is done with it.
+        case "stem": if (dir !== "cross") { this.stem(this.hotFor, dir === "up" ? 1 : -1); this.state.menu = STEM; this.litTill = this.t + 30; } else this.litTill = this.t + 1.2; break;
         case "protect":
           if (dir === "left" || dir === "right") plan.slide = dir === "left" ? -1 : 1;
           else for (let i = 6; i < 11; i++) if (["RB", "FB", "TE"].includes(plan.players[i].role)) this.reroute(i, dir === "up" ? "block" : "outR");
@@ -347,11 +357,26 @@ function byHand<T extends Player>(Base: T) {
       }
       this.state.changed++;
     }
+    protected openRoutes(leaf: 0 | 1) {
+      const i = this.hotFor, plan = this.inp.plan;
+      this.state.note = "";
+      this.state.menu = hotMenu(hotKind(plan, i), YDS(this.players[i].com[2]) - this.inp.ballY, leaf, `Number ${this.pl[i].num}`);
+    }
+    /** His break, so many yards on. */
+    protected stem(i: number, by: number) {
+      const job = restem(this.jobs[i], by);
+      this.inp.plan.players[i].job = this.jobs[i] = job;
+      this.state.note = `Breaks at ${Math.round(breakOf(job))} yards`;
+      this.light([i]);
+    }
     protected reroute(i: number, how: string) {
+      // The smart route is the one he has, broken off just past the marker.
+      if (how === "smart") { const to = Math.max(3, this.inp.toGo + 1); if (breakOf(this.jobs[i]) > 0) this.stem(i, to - breakOf(this.jobs[i])); this.state.note = "Breaks past the marker"; return; }
       const p = this.inp.plan.players[i], at = { x: YDS(this.players[i].com[2]) - this.inp.ballY, y: YDS(this.players[i].com[0] - this.losX) };
       // Somebody who has a handoff or a fake to make keeps it.
       if (this.inp.plan.exchanges.some((x) => x.to === i || x.from === i)) return;
-      p.job = this.jobs[i] = hotRoute(at, how);
+      const job = hotRoute(at, how), way = job.do === "route" && job.vs ? (this.inp.def.players.some((d) => d.job.do === "man" && d.job.on === i) ? job.vs.man : job.vs.zone) : null;
+      p.job = this.jobs[i] = way && job.do === "route" ? { ...job, vs: undefined, pts: way, sit: way === job.vs!.zone } : job;
       const { reads } = this.inp.plan;
       if (p.job.do === "route" && !reads.includes(i)) reads.push(i);
       if (p.job.do !== "route") this.inp.plan.reads = reads.filter((x) => x !== i);
@@ -474,7 +499,7 @@ function byHand<T extends Player>(Base: T) {
         }
         this.had = h;
         s.sheet = this.sheet();
-        if (s.lit && (!before || this.t > this.litTill || (this.litTill > this.t + 20 && s.menu?.id !== "route"))) s.lit = null;
+        if (s.lit && (!before || this.t > this.litTill || (this.litTill > this.t + 20 && !["route", "stem"].includes(s.menu?.id ?? "")))) s.lit = null;
         s.art = before ? this.u.held("r2") : false;
         // In steps: the screen does not need to hear of every hair.
         s.power = this.pressed && this.cockAt >= 0 ? Math.round(40 * this.filled()) / 40 : 0;

@@ -4,7 +4,7 @@ import type { LiveState } from "../sim/play/manual";
 import { sheetOf, type Row } from "../sim/control/scheme";
 import { PlayArt } from "../plays/PlayArt";
 import { flip, flipDefense } from "../sim/plan/build";
-import { HOT, hotRoute } from "../sim/control/menus";
+import { hotRoute, type Menu } from "../sim/control/menus";
 import type { LiveSetup } from "../sim/play/manual";
 import type { PlayPlan } from "../sim/plan/types";
 import { padWords } from "../sim/control/pad";
@@ -14,12 +14,16 @@ import { usePadKind } from "./playPad";
 import { Glyph, RowText } from "./Glyph";
 import { KickPanel } from "./KickPanel";
 
+/** Which side of the ball he is on, read off his own sheet: "in" is on the key that points at the ball. */
+const routeSide = (m: Menu): 1 | -1 => (m.options.some((o) => o.route && ["in", "cross", "over", "swingIn"].includes(o.route) && o.key.includes("right")) ? -1 : 1);
 /** One route, small enough to sit beside its name. */
-function RouteMark({ route }: { route: string }) {
-  const j = hotRoute({ x: 3, y: 0 }, route);
+function RouteMark({ route, inward }: { route: string; inward: 1 | -1 }) {
+  const x = 3 * inward, j = hotRoute({ x, y: 0 }, route);
+  if (route === "stem") return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 29V11M17 11h9M9 15l-4-5-4 5M5 10v14M1 19l4 5 4-5" /></svg>;
+  if (route === "smart") return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d="M13 30V13h13M22 9l4 4-4 4M4 17h26" strokeDasharray="none" /></svg>;
   if (j.do !== "route") return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 28V17M9 17h16" /></svg>;
-  const pts = [{ x: 3, y: 0 }, ...j.pts], k = Math.min(1.5, 24 / Math.max(6, ...pts.map((p) => p.y)), 13 / Math.max(3, ...pts.map((p) => Math.abs(p.x - 3))));
-  const at = pts.map((p) => [17 + (p.x - 3) * k, 30 - p.y * k] as const), [a, b] = at.slice(-2), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [ux, uy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  const pts = [{ x, y: 0 }, ...j.pts], k = Math.min(1.5, 24 / Math.max(6, ...pts.map((p) => p.y)), 13 / Math.max(3, ...pts.map((p) => Math.abs(p.x - x))));
+  const at = pts.map((p) => [17 + (p.x - x) * k, 30 - p.y * k] as const), [a, b] = at.slice(-2), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [ux, uy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
   return <svg className="ph-route" viewBox="0 0 34 34" aria-hidden="true"><path d={`M${at.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}`} /><path d={`M${(b[0] - ux * 5 - uy * 4).toFixed(1)} ${(b[1] - uy * 5 + ux * 4).toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}L${(b[0] - ux * 5 + uy * 4).toFixed(1)} ${(b[1] - uy * 5 - ux * 4).toFixed(1)}`} /></svg>;
 }
 
@@ -66,7 +70,7 @@ export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets
             ); })}
               <li className="ph-more">{state.menu.options.filter((o) => !["cross", "circle", "square", "triangle"].includes(o.key)).map((o) => <span key={o.key}><Glyph k={o.key} size={24} />{o.text}</span>)}</li>
             </ul>
-          ) : <ul>{state.menu.options.map((o, i) => <li key={o.key}><Glyph k={o.key} size={28} />{state.menu!.id === "route" && <RouteMark route={HOT[i].route} />}<span>{state.menu!.id === "who" ? names[state.targets[i]] ?? o.text : o.text}</span></li>)}</ul>}
+          ) : <ul>{state.menu.options.map((o, i) => <li key={o.key}><Glyph k={o.key} size={28} />{state.menu!.id === "route" && o.route && <RouteMark route={o.route} inward={routeSide(state.menu!)} />}<span>{state.menu!.id === "who" ? names[state.targets[i]] ?? o.text : o.text}</span></li>)}</ul>}
         </div>
       ) : hints && !state.boot && (
         <ul className="ph-keys" aria-label={`Controls: ${sheet.name}`}>{rows.map((r) => <li key={r.text}><RowText row={r} size={22} /></li>)}<li><button type="button" onClick={onSheets}>All controls</button></li></ul>

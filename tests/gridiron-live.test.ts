@@ -3,7 +3,7 @@ import { readPad } from "../src/games/gridiron/control/playPad";
 import { FILL, FIRM, GOLD, judge, TAP } from "../src/games/gridiron/sim/play/passMeter";
 import { bit, isDualSense, padKind, padWords, PadReader, REST, type Btn, type PadState } from "../src/games/gridiron/sim/control/pad";
 import { SHEETS } from "../src/games/gridiron/sim/control/scheme";
-import { buttonsOf, hotRoute, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
+import { breakOf, buttonsOf, hotKind, hotMenu, hotRoute, restem, shiftDefense, targetsOf } from "../src/games/gridiron/sim/control/menus";
 import { LivePlay, type LiveBit } from "../src/games/gridiron/sim/play/live";
 import type { LiveSetup } from "../src/games/gridiron/sim/play/manual";
 import type { JoltModule } from "../src/games/gridiron/sim/physics/world";
@@ -73,8 +73,8 @@ describe("reading a controller", () => {
 });
 
 describe("at the line", () => {
-  it("has all ten Madden sheets", () => {
-    expect(SHEETS.map((s) => s.name)).toEqual(["Ballcarrier", "Passing", "Preplay offense", "Preplay defense", "Ball in air", "Defensive engaged", "Defensive pursuit", "Defensive coverage", "Blocking", "Player locked receiver"]);
+  it("has all ten Madden sheets, and one for the kicker", () => {
+    expect(SHEETS.map((s) => s.name)).toEqual(["Ballcarrier", "Passing", "Preplay offense", "Preplay defense", "Ball in air", "Defensive engaged", "Defensive pursuit", "Defensive coverage", "Blocking", "Player locked receiver", "Kicking and punting"]);
   });
   it("gives the buttons out from left to right with the backs last", () => {
     const plan = buildPlan(call("short")), list = targetsOf(plan), wide = list.filter((i) => plan.players[i].at.y >= -3);
@@ -104,6 +104,30 @@ describe("at the line", () => {
     const { def } = input("short", 3), was = structuredClone(def);
     shiftDefense(def, "lineL");
     def.players.forEach((p, i) => expect(p.at.x - was.players[i].at.x).toBeCloseTo(["DE", "DT", "NT", "EDGE"].includes(p.role) ? -0.9 : 0));
+  });
+  it("has the hot routes of each place, on two sheets, toward the ball and away from it", () => {
+    for (const kind of ["wide", "slot", "end", "back"] as const) {
+      const names = new Set<string>();
+      for (const leaf of [0, 1] as const) for (const x of [-12, 12]) {
+        const m = hotMenu(kind, x, leaf, "");
+        expect(new Set(m.options.map((o) => o.key)).size).toBe(m.options.length);
+        for (const o of m.options.filter((y) => y.route && !["stem", "smart", "block"].includes(y.route))) {
+          const j = hotRoute({ x, y: kind === "back" ? -5 : 0 }, o.route!);
+          names.add(o.text);
+          expect(j.do, `${kind} ${o.route}`).toBe("route");
+          if (j.do === "route") for (const p of j.pts) expect(Math.abs(p.x), `${kind} ${o.route}`).toBeLessThan(27.5);
+          // What is on the key toward the ball goes toward it, and the other key away.
+          const end = j.do === "route" ? j.pts.at(-1)!.x - x : 0;
+          if (["in", "slant", "drag", "cross", "over"].includes(o.route!)) { expect(Math.sign(end)).toBe(-Math.sign(x)); expect(o.key).toContain(x < 0 ? "right" : "left"); }
+        }
+      }
+      expect(names.size).toBeGreaterThanOrEqual(13);
+    }
+    const plan = input("short", 3).plan;
+    expect(plan.players.slice(6).map((_, k) => hotKind(plan, k + 6))).toContain("wide");
+    const out = hotRoute({ x: 12, y: 0 }, "out");
+    expect(breakOf(restem(out, 4)) - breakOf(out)).toBe(4);
+    expect(breakOf(restem(out, -40))).toBe(1.5);
   });
   it("lights up a hot route by itself, only that one, and lets it go dark", () => {
     const r = drive(input("short", 5), 0, ({ t }) => [tap(t, 0.5, "triangle"), tap(t, 0.8, "circle"), tap(t, 1.2, "down")].find((x) => x.b) ?? REST, {}, 5);
