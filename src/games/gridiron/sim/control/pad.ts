@@ -90,6 +90,8 @@ export function isDualSense(id: string): boolean {
 export const isXbox = (id: string): boolean => /xbox|x-box|xinput|045e/i.test(id);
 /** The controllers that play the game, by whose buttons they have. Null for one that only moves through menus. */
 export const padKind = (id: string): PadKind | null => (isDualSense(id) ? "ps" : isXbox(id) ? "xbox" : null);
+/** The same for a real one. Many are sold under a name of their own: with the usual layout it plays like an Xbox controller, or like a PlayStation one if Sony made it. */
+export const kindOfPad = (p: { id?: string; mapping?: string }): PadKind | null => padKind(p.id ?? "") ?? (p.mapping !== "standard" ? null : /054c|dualshock|playstation/i.test(p.id ?? "") ? "ps" : "xbox");
 
 const NAMES_ON: Record<PadKind, Record<string, string>> = {
   ps: { cross: "✕", circle: "○", square: "□", triangle: "△", l1: "L1", r1: "R1", l2: "L2", r2: "R2", l3: "L3", r3: "R3", touch: "Touchpad" },

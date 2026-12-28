@@ -54,7 +54,7 @@ export function SceneHost({ c }: { c: Career }) {
     <div className={`gx-scene is-${s.id}${s.brief ? " is-brief" : ""}${s.still ? " is-still" : ""}`} data-gx-scene={s.id} key={s.key} style={{ ...teamVars(c.teams[c.userTeam]), "--len": `${s.ms}ms` } as CSSProperties} onClick={director.skip}>
       <p className="sr-only" role="status">{s.summary}</p>
       <Body s={s} c={c} />
-      <button type="button" className="gx-scene-skip" onClick={director.skip}>Skip</button>
+      <button type="button" className="gx-scene-skip" data-pad-go="" onClick={director.skip}>Skip</button>
     </div>
   );
 }

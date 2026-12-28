@@ -74,7 +74,7 @@ export function Bridge() {
       <i aria-hidden="true" style={{ opacity: k }} />
       <p className="rd-bridge-top">{b.from}</p>
       <ol>{b.lines.map((x, i) => <li key={i} data-now={i === n || undefined} data-gone={i < n || undefined}><b>{x.text}</b><small>{x.note}</small></li>)}</ol>
-      <div className="rd-row"><Press quiet onClick={done}>Skip</Press>{n + 1 >= b.lines.length ? <Press big autoFocus onClick={done}>{b.to}</Press> : <Press onClick={() => setN(n + 1)}>Next</Press>}</div>
+      <div className="rd-row"><Press quiet onClick={done}>Skip</Press>{n + 1 >= b.lines.length ? <Press big autoFocus data-pad-go="" onClick={done}>{b.to}</Press> : <Press data-pad-go="" onClick={() => setN(n + 1)}>Next</Press>}</div>
     </div>
   );
 }
