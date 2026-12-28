@@ -92,7 +92,7 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
   /** The walk in comes before a game he plays himself, once for each game; after it, or at once, the game. */
   const [walk, setWalk] = useState<{ watch: boolean } | null>(null), [ball, setBall] = useState(false), walked = useRef("");
   const start = (watch: boolean) => { const key = `${l.year}:${l.week}`; if (watch || reducedMotion() || loadSettings().level === "off" || walked.current === key) { kick(watch); return; } walked.current = key; setReady(false); setWalk({ watch }); };
-  const cast = useMemo(() => { const p = l.world!.players[l.man], mates = (["WR", "RB", "TE"] as const).map((s) => l.world!.players[t.depth[s]?.[0] ?? -1]).filter(Boolean); return { man: dressedUp(p), one: kinOf(mates[0] ?? p, 1), two: kinOf(mates[1] ?? p, 2), three: kinOf(mates[2] ?? p, 1), coach: { look: headLook(l.world!, t) } } as never; }, [l.week, l.chapter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cast = useMemo(() => { const p = l.world!.players[l.man], mates = (["WR", "RB", "TE"] as const).map((s) => l.world!.players[t.depth[s]?.[0] ?? -1]).filter(Boolean); return { man: dressedUp(p), one: kinOf(mates[0] ?? p, 1), two: kinOf(mates[1] ?? p, 2), three: kinOf(mates[2] ?? p, 1), coach: { look: { ...headLook(l.world!, t), headset: false, card: false, whistle: false } } } as never; }, [l.week, l.chapter]); // eslint-disable-line react-hooks/exhaustive-deps
   const kick = (watch: boolean) => {
     const g = userGame(l.world!)!, had = findPlayPad() !== null;
     setReady(false);

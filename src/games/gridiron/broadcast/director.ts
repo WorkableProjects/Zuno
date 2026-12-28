@@ -317,7 +317,7 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const hero = s.hero && s.c.players[s.hero.id], told = [...(hero ? [{ player: hero, side: (hero.teamId === teams[0].id ? 0 : 1) as 0 | 1, title: s.hero!.title, text: s.hero!.text }] : []), ...gameStories(s.c, game).filter((x) => x.player.id !== hero?.id)].slice(0, 3);
   if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
   out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
-  out.push(item(tale(s, v), 5600));
+  if (game.round || told.length < (hero ? 1 : 2)) out.push(item(tale(s, v), 3600));
   const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
   // Three captains a side walk out for the coin: the ones who wear the C, or the best men they have.
   const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];
@@ -795,7 +795,6 @@ export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level:
     item({ kind: "quarter", lane: "show", quarter: ended, scores: lineScore(v, 4), total: seen.score, yards, leaders, next, wind: s.cond.wind, say: `End of the ${ordinal(ended)} quarter. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}. ${next}` }, shorten(level, 6400, 4600)),
     ...(level === "full" ? leagueSegment("Around the league", league, 4800) : []),
     ...(ended === 1 && level === "full" ? [item(sponsorRead(s), 4200)] : []),
-    ...(ended === 3 && level === "full" ? [gameStory(v, "The game so far")].flatMap((x) => (x ? [item(x, 5800)] : [])) : []),
     // The fourth quarter belongs to the home crowd.
     ...(ended === 3 && level === "full" && !s.game.neutral ? [item(tradition(s), showMs("tradition"))] : []),
   ];
@@ -898,8 +897,8 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
   if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: `The ${BOWL} halftime show.` }, showMs("halfshow")));
   if (level !== "full") return out;
   out.push(item(halfInterview(s, v, seen), 4600));
-  const charts = [driveChart(v, "First half drives", 2), throwChart(v)];
-  for (const x of charts) if (x) out.push(item(x, 5600));
+  const chart = s.game.id % 2 ? throwChart(v) ?? driveChart(v, "First half drives", 2) : driveChart(v, "First half drives", 2) ?? throwChart(v);
+  if (chart) out.push(item(chart, 3400));
   const best = performers(v, 4);
   if (best.length > 1) out.push(item({ kind: "performers", lane: "show", title: "First half performers", top: best[0], rest: best.slice(1), say: `Player of the half: ${best[0].name}, ${best[0].line}.` }, 5600));
   for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`, [], track?.(r) ?? null));
@@ -977,8 +976,9 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
   }
   if (level === "full") {
     const story = gameStory(v, "The story of the game");
-    if (story) out.push(item(story, 6400));
-    out.push(item({ kind: "team-stats", lane: "show", title: "Final stats", rows: teamRows(v), say: "Final team stats." }, 5400));
+    // A game that swung is told by its line; one that never did, by its numbers.
+    if (story && story.marks.length > 1) out.push(item(story, 4600));
+    else out.push(item({ kind: "team-stats", lane: "show", title: "Final stats", rows: teamRows(v), say: "Final team stats." }, 5400));
     const after = standingsAfter(s, seen);
     if (after) out.push(item(after, 5400));
   }

@@ -1,7 +1,7 @@
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
 import { ChevronDown, Clock3, FileText, Gamepad2, LayoutGrid, LogIn, PencilRuler, Play, Plus, Trash2, Trophy } from "lucide-react";
-import { PadCard, PadChip } from "../../games/gridiron/control/PadBadge";
+import { PadChip } from "../../games/gridiron/control/PadBadge";
 import { gameFontStyle } from "../../games/gameFont";
 import { getEngine, isSoloGame } from "../../games/registry";
 import { warmScene } from "../../games/scenes/StageScene";
@@ -435,6 +435,7 @@ function GameFiles({ files, act }: { files: RailItem[]; act: HomeActions }) {
 /** What is below the first screen of a game comes this long after it, when the way in has played. */
 const REST_MS = 700;
 
+const GridironHub = lazy(() => import("../../games/gridiron/hub/GridironHub"));
 /** One game: its name over its own moving scene, the way in, and, further down, everything about it. */
 function GameHub({ gameType, files, stats, act }: { gameType: string; files: RailItem[]; stats: PlayStats; act: HomeActions }) {
   const page = useRef<HTMLElement>(null);
@@ -519,11 +520,11 @@ function GameHub({ gameType, files, stats, act }: { gameType: string; files: Rai
           <TrophyList head defs={trophyList(gameType)} progress={progress} retired={retiredOf(progress, gameType)} />
         </div>
       )}
-      {rest && info && (
+      {rest && gameType === "gridiron" && <Suspense fallback={<div className="hub-about" id="about-game" />}><GridironHub saves={saves} /></Suspense>}
+      {rest && info && gameType !== "gridiron" && (
         <div className="hub-about" id="about-game">
           <h2>How {engine.title} works</h2>
           {saves && <p className="hub-sub">{saves}</p>}
-          {gameType === "gridiron" && <PadCard />}
           <dl className="hub-rules">
             {info.rules.map((r) => <div key={r.heading}><dt>{r.heading}</dt>{r.points.map((p) => <dd key={p}>{p}</dd>)}</div>)}
           </dl>

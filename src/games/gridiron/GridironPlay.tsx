@@ -76,7 +76,7 @@ const BroadcastPick = lazy(() => import("./shell/BroadcastPick"));
 const Cutscene = lazy(() => import("./field3d/Cutscene").then((m) => ({ default: m.Cutscene })));
 /** The best man your club has: the one the cameras wait for. */
 const starOfClub = (c: Career) => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps && !p.injury).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0] as Career["players"][number] | undefined;
-const castOf = (c: Career) => { const men = Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id); return { man: dressedUp(men[0]), one: kinOf(men[1], 1), two: kinOf(men[2], 2), three: kinOf(men[3], 1), coach: { look: headLook(c, c.teams[c.userTeam]) } } as never; };
+const castOf = (c: Career) => { const men = Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id); return { man: dressedUp(men[0]), one: kinOf(men[1], 1), two: kinOf(men[2], 2), three: kinOf(men[3], 1), coach: { look: { ...headLook(c, c.teams[c.userTeam]), headset: false, card: false, whistle: false } } } as never; };
 const loadGameDay = () => import("./screens/GameDay");
 const GameDay = lazy(() => loadGameDay().then((m) => ({ default: m.GameDay })));
 

@@ -12,6 +12,7 @@ import { teamPlayers, teamRating } from "../gmLeague";
 import { clubOf, fairPrice, PLACES, upgradeCost, TOP, type PlaceId } from "../gmOwner";
 import { fullName, ovr, schemeFit } from "../gmPlayers";
 import { doing } from "../gmSpecialists";
+import { needsOf, offersOut, placesLeft } from "../ladder/recruit";
 import type { Career, Player } from "../gmTypes";
 import { cash, divisionPlace, focusGame, forecast, isOffseason, isStarter, moodWatch, morale, myScore, oppOf, ordinal, outcome, plural, recordOf, roundLabel, table, thinnest, tightest, userGames, whyItMatters } from "./selectors";
 
@@ -139,6 +140,12 @@ const NOTES: Record<string, (c: Career) => Note | null> = {
   god(c) { return c.god?.edits ? { text: `${plural(c.god.edits, "change")} so far. During a game, the God button in the controls changes the score, the clock and the weather.` } : { text: "Many at once changes a whole team or league. During a game, look for the God button in the controls." }; },
   playoffs: (c) => playoff(c), playoffgames: (c) => playoff(c), road: (c) => playoff(c),
   playoffleaders: (c) => NOTES.leaders(c),
+  team() { return { text: "Rosters, depth and results of any club are open here. Know who you play before they know you.", act: "Matchup", go: "gameday" }; },
+  leagues(c) { const n = c.ladder?.up?.college.length ?? 0; return c.ladder ? { text: n ? `${plural(n, "college senior")} will be in your next draft. Follow them while they still play for somebody else.` : "The other leagues play every week too. Their best seniors are the ones you will see next summer." } : { text: "This career was started before the other leagues were played. A new one has all three." }; },
+  coachbook(c) { const l = c.ladder; return l ? { text: l.book.length ? `${plural(l.book.length, "season")} in the book, and a reputation of ${Math.round(l.rep)}. Winning more than people expect is what moves it.` : `Your reputation starts at ${Math.round(l.rep)}. Win more than people expect and better jobs come looking.` } : { text: "Your seasons are listed here as you play them. Trophies stay with you wherever you go.", act: "History", go: "history" }; },
+  jobs(c) { const n = c.ladder?.offers.length ?? 0; return { text: n ? `${plural(n, "team")} would hire you today. The offers are gone when the new season starts.` : "Nobody has called. Offers come after a season, to coaches who did better than their team should have." }; },
+  recruits(c) { const l = c.teams[c.userTeam].level, left = l ? placesLeft(c) : 0, out = l ? offersOut(c) : 0, need = l ? needsOf(c, c.userTeam)[0] : undefined; return l ? { text: `${plural(left, "place")} left and ${plural(out, "offer")} out. ${need ? `You are thinnest at ${need}, so start there.` : "Take the best man on the list."}` } : null; },
+  transfers(c) { const need = c.teams[c.userTeam].level ? needsOf(c, c.userTeam)[0] : undefined; return c.teams[c.userTeam].level ? { text: `Men who want to play now are quicker help than freshmen.${need ? ` You need one at ${need} most.` : ""}` } : null; },
 };
 function playoff(c: Career): Note | null {
   const g = focusGame(c);
