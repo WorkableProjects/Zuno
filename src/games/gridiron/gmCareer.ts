@@ -312,9 +312,9 @@ function autoDepthIfAi(c: Career, teamId: number) {
 }
 
 /** Cuts the cheapest-value veterans until a team is under the cap. */
-function fitUnderCap(c: Career, teamId: number) {
+function fitUnderCap(c: Career, teamId: number, room = 2) {
   let guard = 0;
-  while (capSpace(c, teamId) < 2 && guard++ < 250) {
+  while (capSpace(c, teamId) < room && guard++ < 250) {
     const roster = teamPlayers(teamId, c.players).filter((p) => p.contract.years.length && capHit(p) > 1);
     const worst = roster.sort((a, b) => ovr(a) / Math.max(1, capHit(a)) - ovr(b) / Math.max(1, capHit(b)))[0];
     if (!worst) break;
@@ -1030,6 +1030,8 @@ export function fitRoster(c: Career, teamId: number, fewest: number, spare: read
   return out;
 }
 
+/** No club goes into a season with fewer men than this. */
+export const FEWEST = 48;
 function fillRoster(c: Career, teamId: number, offseason: boolean) {
   const roster = teamPlayers(teamId, c.players);
   const ps = teamPlayers(teamId, c.players, true).filter((p) => p.ps);
@@ -1045,7 +1047,14 @@ function fillRoster(c: Career, teamId: number, offseason: boolean) {
     }
     const fa = pool.find((p) => p.pos === pos && p.teamId === null);
     if (!fa) continue;
-    signPlayer(c, fa.id, teamId, { years: 1, salary: Math.min(1.2, askingSalary(c, fa)), guarantee: 0, incentives: 0 }, true);
+    // Without the cap space for him he is not on the team, and does not count as if he were.
+    if (signPlayer(c, fa.id, teamId, { years: 1, salary: Math.min(1.2, askingSalary(c, fa)), guarantee: 0, incentives: 0 }, true).ok) roster.push(fa);
+  }
+  // Every position can be covered and the club still be short of men: then the best who are left, wherever they play.
+  if (offseason) for (const fa of pool) {
+    if (roster.length >= FEWEST) break;
+    if (fa.teamId !== null || fa.pos === "K" || fa.pos === "P" || fa.pos === "LS") continue;
+    if (!signPlayer(c, fa.id, teamId, { years: 1, salary: Math.min(0.9, askingSalary(c, fa)), guarantee: 0, incentives: 0 }, true).ok) break;
     roster.push(fa);
   }
   if (offseason) {
@@ -1137,6 +1146,9 @@ function newSeason(c: Career) {
       cutPlayer(c, worst.id);
     }
     fillRoster(c, t.id, true);
+    // Too many big deals to fill the team: some of them are reworked, and then it is filled.
+    const short = FEWEST - teamPlayers(t.id, c.players).length;
+    if (short > 0) { fitUnderCap(c, t.id, short * 1.25 + 1); fillRoster(c, t.id, true); }
     // Nobody left worth cutting: the big deals are reworked.
     if (capSpace(c, t.id) < 0) fitUnderCap(c, t.id);
   }

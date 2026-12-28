@@ -5,6 +5,7 @@
 import {
   advance, askingSalary, askingYears, capSpace, cutdown, cutPlayer, fitRoster, deadMoney, franchiseTag, freeAgents, hireCoach, inbox, isFired, OFFSEASON, playerTradeValue, pressConference, PRESS_CHOICES,
   promotePs, PS_MAX, restructure, rosterCounts, rosterLimit, signPlayer, tagValue, toggleIR, tradeWindowOpen, userGame, userTeam,
+  FEWEST,
 } from "./gmCareer";
 import { aiPick, currentPick, draftPlayer, rookieSalary, scout, SCOUT_COST, teamNeeds } from "./gmDraft";
 import { autoDepth, SLOT_STARTERS, starters, teamPlayers, teamRating } from "./gmLeague";
@@ -460,9 +461,12 @@ export function settle(c: Career): number {
 
 /** Moves the career on with the staff doing their jobs on both sides of the step. With every job yours it is exactly `advance`, once the roster is one the league allows. */
 export function autoAdvance(c: Career): string {
-  const before = runStaff(c, "leave"), fit = isFired(c) ? [] : fitRoster(c, c.userTeam, TRADE_ROSTER_MIN);
+  // Staff who have the roster keep it full. A coach who has it himself is only held to what the league asks for.
+  const staffed = autoOf(c).roster === "computer", fewest = staffed ? FEWEST : TRADE_ROSTER_MIN;
+  const before = runStaff(c, "leave"), fit = isFired(c) ? [] : fitRoster(c, c.userTeam, fewest);
   if (fit.length) inbox(c, "news", "League office", "Your roster had to be put right", `${fit.join(". ")}.`);
   const message = advance(c);
+  if (staffed && !isFired(c)) fitRoster(c, c.userTeam, fewest);
   tell(c, [...before, ...runStaff(c, "arrive")]);
   const waiting = proposals(c).length;
   return waiting ? `${message}. ${waiting} staff ${waiting === 1 ? "plan" : "plans"} to approve.`.replace(/([.!]) ?\./, "$1") : message;
