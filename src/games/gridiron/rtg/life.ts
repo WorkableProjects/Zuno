@@ -13,7 +13,7 @@ import { traitFor } from "../sim/abilities/defs";
 import { age, BUILDS, buy, costOf, fitOf, openGates, overallOf, type Opened, type Points } from "./growth";
 import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
 import { boosts, callers, payday, prestigeMove, programStars, total, working, type Deal, type Slip } from "./money";
-import { affect, type Effect, type Person, type Seen, type Who } from "./people";
+import { affect, noteTrust, type Effect, type Person, type Seen, type Who } from "./people";
 import { chartWord, newOffers, openStock, range, recruitStars, roundFor, walkOns, watchGame, type Offer, type Vow, type View } from "./recruit";
 import { COLLEGES, collegeName, fieldOf, neighbours, seedOf, type School } from "./schools";
 import { COLLEGE_RULES, HS_RULES, makeWorld, pointsOf, recordOf, weekly } from "./world";
@@ -73,6 +73,12 @@ export interface Life {
   every?: boolean;
   /** Games he has played for the coach he has now, whether the call sheet is his, and whether he would rather leave it to the coach. */
   together?: number; sheet?: boolean; leaves?: boolean;
+  /** What moved the coach's trust lately, newest last. */
+  trusts?: Array<{ year: number; week: number; by: number; why: string }>;
+  /** Present once God Mode has ever been on in this life. It is never removed, so the save stays marked. */
+  god?: import("./god").LifeGod;
+  /** Where he will be drafted, when God Mode has decided it. */
+  fixed?: { club: number; pick: number };
   stops: StopResult[]; drafted: { club: number; round: number; pick: number; passed: number[] } | null;
   last: { grade: GameGrade; earned: Points; gates: AttrKey[]; slip: Slip | null; against: string; score: [number, number]; week: number; notes: string[]; played: boolean } | null;
   grades: number[];
@@ -192,7 +198,7 @@ export function doJob(l: Life, id: string, well = 1): string | null {
   l.hours += j.hours;
   l.did.push(id);
   if (id === "work") l.worked += j.hours;
-  affect(l, e, id === "home" ? "home" : id === "town" ? "town" : undefined);
+  affect(l, e, id === "home" ? "home" : id === "town" ? "town" : undefined, JOBS.find((j) => j.id === id)?.name);
   return null;
 }
 export const canTalk = (l: Life, who: Who) => l.people.find((p) => p.who === who)?.seen !== l.week && hoursLeft(l) >= 0.5;
@@ -227,7 +233,7 @@ export const togetherOf = (l: Life): number => l.together ?? l.grades.length + (
 export const callsOf = (l: Life): "coach" | "checks" | "sheet" =>
   l.trust < CHECKS ? "coach" : l.sheet || (l.trust >= SHEET.trust && togetherOf(l) >= SHEET.games) ? "sheet" : "checks";
 /** Somebody new to win over. */
-const newCoach = (l: Life) => { l.together = 0; l.sheet = false; };
+const newCoach = (l: Life) => { l.together = 0; l.sheet = false; l.trusts = []; };
 
 /** The league as it takes the field: what he owns, how rested he is and how he holds up in this kind of game. The save is not touched. */
 export function matchDay(l: Life): Career {
@@ -270,7 +276,9 @@ export function finish(l: Life, state: GameState | null) {
     l.tape = clamp(l.tape + (k - 60) * 0.19 + (grade.won ? 0.8 : 0), 0, 100);
     const had = callsOf(l) === "sheet";
     l.together = togetherOf(l) + 1;
+    const felt = l.trust;
     l.trust = clamp(l.trust + (k - 62) * 0.16 + (grade.won ? 1.5 : -0.5), 0, 100);
+    noteTrust(l, l.trust - felt, `Grade ${k} in a ${grade.won ? "win" : grade.tied ? "tie" : "loss"} against ${against}`);
     l.sheet = callsOf(l) === "sheet";
     if (l.sheet && !had) text(l, l.people.find((x) => x.who === "coach")?.name ?? coachName(l), "I have seen enough. From the next game the call sheet is yours. All of it.", "good");
     else if (had && !l.sheet) text(l, l.people.find((x) => x.who === "coach")?.name ?? coachName(l), "I am taking the call sheet back for now. Earn it again.");
@@ -531,6 +539,7 @@ export function doStop(l: Life, score: number, words: string) {
 }
 /** Draft night. Each club goes by its own opinion, what it needs and how sure it is; nobody is told anything beforehand. */
 export function draftNight(l: Life): NonNullable<Life["drafted"]> {
+  if (l.fixed && l.clubs.some((x) => x.id === l.fixed!.club)) { const { club, pick } = l.fixed; delete l.fixed; return (l.drafted = { club, pick, round: Math.ceil(pick / l.clubs.length), passed: [] }); }
   const r = rngFor(l.seed, "draft night", l.year), order = l.clubs.map((t) => ({ id: t.id, k: hashSeed(l.seed, "order", t.id) % 1000 })).sort((a, b) => a.k - b.k).map((x) => x.id), passed: number[] = [];
   const need = new Map(order.map((id) => [id, hashSeed(l.seed, "needs a passer", id) % 100]));
   for (let n = 1; n <= 7 * order.length; n++) {

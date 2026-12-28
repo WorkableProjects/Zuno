@@ -21,7 +21,7 @@ import type { Uniform } from "./uniforms";
 import { carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
 import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
 
-interface Man { body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
+interface Man { /** How long he has been leaving. */ late?: number; body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
 /** The two elevens for a new possession, the offense first. `intro` while the broadcast presents them. */
 export interface UnitCue { key: string; /** They are in the huddle already: nobody saw them walk. */ huddled?: boolean; offense: 0 | 1; men: Array<{ num: number; heightIn: number; weightLb: number; wear: Wear }> }
 const SIZE = PART_COUNT * 7;
@@ -41,6 +41,8 @@ const REF: TeamLook = { ...STRIPES, kit: { ...STRIPES.kit!, edge: "#F7F7F2" }, h
 const CHIEF: TeamLook = { ...REF, helmet: "#F2F3EE" };
 const MEDIC: TeamLook = { ...uni("plain", "#21506B", "#A79878"), helmet: "#21506B" };
 
+/** Seconds somebody may take to leave the field. */
+const LATE = 11;
 export class Between {
   readonly group = new THREE.Group();
   private men = new Map<string, Man>();
@@ -230,8 +232,32 @@ export class Between {
       else body.go(waitAt(spot, m.index - 11, body.seed));
       if (this.t > 50) body.put(body.goal.x, body.goal.z, body.goal.yaw, body.goal.act);
     }
+    if (this.cut) this.clear();
   }
 
+  /** Time was skipped: whoever is still out there from before is where he belongs by now. Asked for, and done with the next places. */
+  private cut = false;
+  cutAway() {
+    this.end();
+    this.cut = true;
+    this.star = null;
+    this.placed = "";
+    this.t = Math.max(this.t, 4);
+  }
+  private clear() {
+    this.cut = false;
+    for (const m of this.men.values()) {
+      const g = m.body.goal;
+      m.body.rise = 0;
+      m.body.put(g.x, g.z, g.yaw, g.act);
+      m.body.speed = 0;
+      if (m.index < 0) m.view.group.visible = false;
+    }
+    // The officials and the head coaches find their places from wherever the ball is.
+    for (const { body } of this.crew) body.x = 0;
+    if (this.bosses) for (const { body } of this.bosses.men) body.x = 0;
+    for (const c of [...this.coaches.values(), ...this.medics]) c.view.group.visible = false;
+  }
   private fresh = false;
   /**
    * An offense comes up. Presented at the start of its drive, both elevens jog on from their own sidelines, the offense to its
@@ -821,6 +847,10 @@ export class Between {
         if ((near < 0.3 && body.speed < 1.1 && !body.rise) || this.left < -GRACE) m.set = Math.min(1, (m.set ?? 0) + dt / (m.index === 0 ? 0.75 : 0.45)); // a quarterback takes his time getting into his own stance
         body.settle(smooth(m.set ?? 0), m.index * SIZE);
       }
+      // On his way off, and still on the grass long after everybody else: he is off.
+      const { body: b } = m, off = (z: number) => z < 0 || z > FIELD.wide;
+      m.late = !this.scene && !b.there && off(b.goal.z) && !off(b.z) ? (m.late ?? 0) + dt : 0;
+      if (m.late > LATE) b.put(b.goal.x, b.goal.z, b.goal.yaw, b.goal.act);
       if (m.index < 0 && m.body.there) m.view.group.visible = false;
       this.draw(m, ball);
     }

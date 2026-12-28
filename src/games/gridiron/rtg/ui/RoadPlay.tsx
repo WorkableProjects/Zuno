@@ -1,5 +1,5 @@
 /** Road to Glory, from the first locker to the last. One save, one man; nothing in here opens or changes a franchise. */
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, Trash2, Zap } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource/caveat/600.css";
 import "@fontsource/special-elite";
@@ -23,14 +23,17 @@ import { headline, tales } from "../tales";
 import { eraOf, Leaf, Press, RoadCtx, type Page, type Road } from "./bits";
 import { Create } from "./Create";
 import { Bridge, LookPage } from "./Extras";
+import { CoachPage } from "./Coach";
+import { holdRules } from "../god";
 import { Locker } from "./Locker";
 import { MoneyPage, PeoplePage, PhonePage, SeasonPage, StockPage, WeekPage, YouPage } from "./Pages";
 import { After, Drafted, Finish, Signing, Stops, Summer, Transfer, YearEnd } from "./Steps";
 import "./road.css";
 
 const GameDay = lazy(() => import("../../screens/GameDay").then((m) => ({ default: m.GameDay })));
+const GodPage = lazy(() => import("./God").then((m) => ({ default: m.GodPage }))), GodAsk = lazy(() => import("./God").then((m) => ({ default: m.GodAsk })));
 const nflLeague = async (seed: number) => { const m = await import("../../nfl/league"); return m.nflLeague(await m.loadNfl(), seed); };
-const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage />, look: () => <LookPage /> };
+const PAGES: Record<Page, () => React.ReactNode> = { week: () => <WeekPage />, phone: () => <PhonePage />, you: () => <YouPage />, people: () => <PeoplePage />, money: () => <MoneyPage />, stock: () => <StockPage />, season: () => <SeasonPage />, look: () => <LookPage />, coach: () => <CoachPage />, god: () => <Suspense fallback={null}><GodPage /></Suspense> };
 
 export default function RoadPlay({ onExit }: { onExit: () => void }) {
   const [life, setLife] = useState<{ l: Life; slot: number } | null>(null), [list, setList] = useState<Array<LifeInfo | null> | null>(null), [making, setMaking] = useState<number | null>(null), [drop, setDrop] = useState<number | null>(null), [msg, setMsg] = useState("");
@@ -57,7 +60,9 @@ export default function RoadPlay({ onExit }: { onExit: () => void }) {
 
 function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }) {
   const [, draw] = useState(0), [page, setPage] = useState<Page | null>(null), [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1; watch: boolean } | null>(null), [toast, setToast] = useState(""), [ready, setReady] = useState(false), era = eraOf(l), t = myTeam(l), said = useRef(0);
+  const [asking, setAsking] = useState(false);
   const touch = useCallback((say?: string) => {
+    holdRules(l);
     draw((n) => n + 1);
     void saveLife(slot, l).then((ok) => { if (!ok) setToast("This could not be saved on this device."); });
     if (say) { setToast(say); const id = ++said.current; window.setTimeout(() => id === said.current && setToast(""), 3600); }
@@ -94,6 +99,8 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
         <div className="rd" data-era={era} data-rich={Math.round(l.chapter === "college" ? l.stars[l.college?.id ?? 0] ?? 3 : 3)} style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}>
           {l.step === "week" ? <Locker /> : <div className="rd-room" aria-hidden="true"><div className="rd-light" /></div>}
           {l.step === "week" && !page && <button type="button" className="rd-leave" onClick={onOut}><ArrowLeft size={18} aria-hidden="true" />Leave</button>}
+          {l.step === "week" && !page && <button type="button" className="rd-leave is-god" data-on={l.god?.on || undefined} onClick={() => (l.god?.on ? go("god") : setAsking(true))}><Zap size={18} aria-hidden="true" />God Mode</button>}
+          {asking && <Suspense fallback={null}><GodAsk onDone={() => setAsking(false)} /></Suspense>}
           {l.step === "after" && <After />}
           {l.step === "signing" && <Signing />}
           {l.step === "transfer" && <Transfer />}

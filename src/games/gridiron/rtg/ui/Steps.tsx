@@ -5,7 +5,7 @@ import { headLook } from "../../gmCoachLook";
 import type { LeagueBuild } from "../../gmLeague";
 import { play, reducedMotion } from "../../shell/motion";
 import { BOSS, dressedUp, kinOf } from "../../shell/people";
-import { CHAPTER_NAMES, doStop, draftNight, endSummer, goOn, hallVote, man, market, myTeam, newYear, race, retire, role, secondYear, sign, stopNow, STOPS, teamWord, turnPro, walkOnly } from "../life";
+import { callsOf, SHEET, CHECKS, CHAPTER_NAMES, doStop, draftNight, endSummer, goOn, hallVote, man, market, myTeam, newYear, race, retire, role, secondYear, sign, stopNow, STOPS, teamWord, turnPro, walkOnly } from "../life";
 import { BUILDS, FEATS, overallOf } from "../growth";
 import { dollars } from "../money";
 import { range } from "../recruit";
@@ -19,7 +19,7 @@ const Theatre = lazy(() => import("../../field3d/Theatre"));
 
 /** What the game made of him: one grade, the plays behind it, and what it left him with. */
 export function After() {
-  const { l, touch } = useRoad(), x = l.last!, g = x.grade, won = g.won;
+  const { l, touch } = useRoad(), x = l.last!, g = x.grade, won = g.won, felt = x.played ? l.trusts?.at(-1)?.by : undefined;
   return (
     <Leaf title={`${won ? "Won" : g.tied ? "Tied" : "Lost"} ${x.score[0]}-${x.score[1]}`} wide aside={<p className="rd-hours">against {x.against}</p>}>
       {x.played ? <>
@@ -30,6 +30,7 @@ export function After() {
       </> : <p className="rd-lead">You did not play. You watched {race(l).name}, and you saw things.</p>}
       <h2 className="rd-h">What it left you</h2>
       <div className="rd-bank"><span><b>+{x.earned.skill}</b>skill</span><span><b>+{x.earned.mind}</b>mind</span><span><b>+{x.earned.body}</b>body</span>{x.slip && <span><b>{dollars(x.slip.left)}</b>this week</span>}</div>
+      {felt !== undefined && <p className="rd-lead">Coach's trust: {Math.round(l.trust)}, {felt >= 0 ? "up" : "down"} {Math.abs(felt)}. {{ coach: `At ${CHECKS} you may change the play at the line.`, checks: `At ${SHEET.trust}, after ${SHEET.games} games for him, you call them all.`, sheet: "The call sheet is yours." }[callsOf(l)]}</p>}
       {x.gates.map((k) => <p key={k} className="rd-open">A gate is open: {BUILDS.find((b) => b.k === k)!.name}. {FEATS[k].text}. You did.</p>)}
       {x.notes.map((n) => <p key={n} className="rd-lead">{n}.</p>)}
       <div className="rd-row is-end"><Press big autoFocus onClick={() => { goOn(l); touch(); }}>{l.chapter === "pro" ? "Tuesday" : "Monday"}</Press></div>

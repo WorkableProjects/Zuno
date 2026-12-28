@@ -65,7 +65,7 @@ export class Bosses {
       // He walks with the play, and gets out of the way of one that comes over the line.
       const over = m.side === 0 ? 1.5 - ball.z : ball.z - (FIELD.wide - 1.5), close = over > 0 && Math.abs(ball.x - body.x) < 6;
       const go = Math.abs(body.x - x) > 2.6 || body.speed > 0.3;
-      body.go({ x: close ? body.x + (body.x < ball.x ? -3 : 3) : go ? x : body.x, z: close ? z + (m.side ? 2.4 : -2.4) : z, yaw: atan2(ball.z - body.z, ball.x - body.x), act: m.act, pace: close ? 5 : 1.7, watch: true }, 0);
+      body.go({ x: close ? body.x + (body.x < ball.x ? -3 : 3) : go ? x : body.x, z: close ? z + (m.side ? 2.4 : -2.4) : z, yaw: atan2(ball.z - body.z, ball.x - body.x), act: m.act, pace: close || Math.abs(body.z - z) > 3 ? 5.2 : 1.7, watch: true }, 0);
       body.update(dt, []);
       const near = Math.hypot(camera.x - body.x, camera.z - body.z) < 62;
       view.group.visible = near;

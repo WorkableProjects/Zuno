@@ -13,7 +13,7 @@ import { gameSeed } from "../../gmCareer";
 import { pickWeather } from "../../gmEngine";
 import { clockWords, kickoffAt } from "../../gmSun";
 import { overallOf } from "../growth";
-import { hoursLeft, isBig, man, mayPlay, myTeam, nextGame, postName, race, rankOf, role, starts } from "../life";
+import { callsOf, hoursLeft, isBig, man, mayPlay, myTeam, nextGame, postName, race, rankOf, role, starts } from "../life";
 import { dollars, working } from "../money";
 import { range, recruitStars } from "../recruit";
 import { recordOf } from "../world";
@@ -93,6 +93,7 @@ export function Locker() {
           <div className="rd-tally" data-hang>
             <span><b>{Math.round(l.energy)}</b>energy</span><span><b>{Math.round(l.calm)}</b>composure</span>{(l.chapter === "hs" || l.chapter === "college") && <span data-low={l.study < 45 || undefined}><b>{Math.round(l.study)}</b>grades</span>}{l.chapter !== "hs" && <span><b>{x.me}</b>you, {x.him} {x.name.split(" ").pop()}</span>}
           </div>
+          <Thing className="rd-t-coach" label="Your coach" note={`Trust ${Math.round(l.trust)}. ${{ coach: "He calls the plays", checks: "You may change a play", sheet: "The call sheet is yours" }[callsOf(l)]}`} onClick={() => go("coach")}><span className="rd-board"><i style={{ transform: `scaleX(${Math.min(1, l.trust / 100)})` }} /><b>{Math.round(l.trust)}</b><small>coach's trust</small></span></Thing>
           <Thing className="rd-t-wallet" label="Wallet" note={`${dollars(l.cash)}${l.pitches.length ? `, ${l.pitches.length} want to talk` : ""}`} onClick={() => go("money")}><span className="rd-wallet"><i /><b>{dollars(l.cash)}</b></span></Thing>
           {l.rings > 0 && <p className="rd-rings" data-hang>{"◆ ".repeat(Math.min(6, l.rings))}<small>{l.rings} {l.rings === 1 ? "ring" : "rings"}</small></p>}
         </section>

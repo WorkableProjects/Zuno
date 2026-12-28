@@ -5,6 +5,7 @@ import "../../../../styles/base.css";
 import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
 import "../../gridiron.css";
+import "../../shell/shell.css";
 import { rngFor } from "../../gmRandom";
 import * as L from "../../rtg/life";
 import { saveLife } from "../../rtg/save";
@@ -28,6 +29,7 @@ if (want && want !== "new") {
   if (!q.has("bridge")) l.bridge = null;
   // &trust=80&games=6: how well his coach knows him.
   if (q.has("trust")) { l.trust = Number(q.get("trust")); l.together = Number(q.get("games") ?? 0); }
+  if (q.has("god")) { const { setGod } = await import("../../rtg/god"); setGod(l, true); }
   await saveLife(1, l);
 }
 createRoot(document.getElementById("root")!).render(<div className="gr-app"><RoadPlay onExit={() => undefined} /></div>);

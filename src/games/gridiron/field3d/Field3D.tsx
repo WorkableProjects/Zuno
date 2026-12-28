@@ -54,6 +54,8 @@ export interface Field3DProps {
   /** The live game: between plays the men get up, huddle and line up. Off for replays, reviews and reduced motion. */
   alive?: boolean;
   /** A possession that is about to start: its two elevens come on. */
+  /** Goes up when time was skipped: nobody walks off from where he was before. */
+  cuts?: number;
   unit?: UnitCue | null;
   /** The broadcast is presenting that offense. */
   /** The broadcast presents them, for this many ms. */
@@ -222,6 +224,7 @@ export function Field3D(p: Field3DProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, p.show?.key]);
 
+  useEffect(() => { if (p.cuts) player.current?.life.cutAway(); }, [p.cuts]);
   useEffect(() => player.current?.showStars(p.stars !== false), [ready, p.stars]);
 
   const frame = (dt: number) => {

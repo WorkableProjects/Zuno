@@ -973,6 +973,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     return last < 0 || (g.drives[last].result && g.phase !== "pat") ? last + 1 : last;
   };
   /** Stops the game and skips ahead. It works from any point: a live ball, your call, a break, a review or a replay. */
+  /** How often time has been skipped: the field is cleared each time. */
+  const [cuts, setCuts] = useState(0);
   const skip = (until: SkipTo) => {
     if (sim?.stage === "run" || status === "final") return;
     if (until === "end" && sim?.stage !== "ask") {
@@ -1055,6 +1057,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       setSim(null);
     };
     const land = () => {
+      setCuts((n) => n + 1);
       const now = nextPeriod(g);
       const toHalf = until !== "end" && now === 3 && period.current < 3;
       // A break is worth showing when you skipped to it, not when you skipped past it. Halftime is always shown.
@@ -1290,7 +1293,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     playing: hands.now !== null,
     filmed: hands.now !== null || shownScript !== null && showing3.of === shownRec && showing3.film !== null,
     look: solid ? {
-      home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: "auto",
+      cuts, home, away, weather, time: timeOfDay, sun, camera: replaying ? (replayCamera === "replay" ? "show" : replayCamera) : auto ? "show" : reviewing ? "replay" : settings.camera, preset: settings.zoom, quality: "auto",
       situation, offense: offTeam === g.home ? 0 : 1, marks: hands.now ? handMarks : marks, paint: { ornament: painted.ornament, colour: painted.paint }, round: game.round ?? "REG", holiday: HOLIDAYS.has(theme.id) ? (theme.id as Holiday) : "none", neutral: !!game.neutral, show: show3,
       // Your own routes are drawn before the snap. The other side's stay secret until the replay.
       stars: settings.stars,
