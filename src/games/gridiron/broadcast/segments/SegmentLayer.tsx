@@ -26,7 +26,7 @@ import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import { UnitCard, WalkOnCard } from "./Unit";
 import { CountryMap } from "./CountryMap";
-import { DraftStand, RatingStand, StatStand, TimeoutView } from "./Stands";
+import { BoothView, DraftStand, FiveStand, RatingStand, StatStand, TimeoutView } from "./Stands";
 import { NextGen, ReplayWipe } from "./Wipes";
 import { STATION_IDS } from "../networks/stations";
 import "./segments.css";
@@ -38,6 +38,7 @@ const ON_TV: ReadonlySet<string> = new Set(STATION_IDS);
 function BoardOf({ s, d, theme, moves }: { s: Stage; d: Extract<Segment, { lane: "show" }>; theme: Theme; /** Boards may stand in the picture. */ moves: boolean }) {
   const [flat, setFlat] = useState(false), big = moves && ON_TV.has(theme.tv ?? "");
   switch (d.kind) {
+    case "five": return <FiveStand s={s} d={d} theme={theme} />;
     case "ratings": return <RatingStand s={s} d={d} theme={theme} />;
     case "draft-class": return <DraftStand s={s} d={d} />;
     case "holiday": return <HolidayOpen s={s} d={d} />;
@@ -81,6 +82,7 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
     case "half-score": return "Halftime";
     case "story": case "drives": case "throws": return d.title;
     case "tape": return "Head to head";
+    case "five": return "Tonight";
     case "ratings": return "Player ratings";
     case "draft-class": return "The new class";
     case "race": return "The race";
@@ -130,7 +132,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
       {d?.kind === "open" && theme.tv === "d3" && !reduced && <Tunnel key={`t${item!.id}`} day={d.date.split(",")[0].toUpperCase().replace(/^(SUN|MON|FRI)$/, "$1DAY").replace(/^TUE$/, "TUESDAY").replace(/^WED$/, "WEDNESDAY").replace(/^THU$/, "THURSDAY").replace(/^SAT$/, "SATURDAY")} round={theme.id === "regular" ? null : theme.name.toUpperCase()} />}
       {d?.lane === "show" && d.kind !== "hook" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
       {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && d.kind !== "hook" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
-      {d?.kind === "timeout" && ON_TV.has(theme.tv ?? "") && !reduced ? <TimeoutView key={item!.id} s={stage} d={d} theme={theme} /> : d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
+      {d?.kind === "booth" ? <BoothView key={item!.id} d={d} theme={theme} /> : d?.kind === "timeout" && ON_TV.has(theme.tv ?? "") && !reduced ? <TimeoutView key={item!.id} s={stage} d={d} theme={theme} /> : d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
           {!reduced && <><i className="rp-bar" /><i className="rp-bar is-low" /></>}

@@ -8,19 +8,21 @@ import { STATION_IDS } from "../src/games/gridiron/broadcast/networks/stations";
 import { mapMs } from "../src/games/gridiron/broadcast/segments/mapTime";
 import { THEME_IDS } from "../src/games/gridiron/broadcast/themes";
 import { newCareer } from "../src/games/gridiron/gmCareer";
-import { tuned } from "../src/games/gridiron/gmHook";
 import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 
 const packs = Object.keys(SCORE) as Package[], c = newCareer({ seed: 5, teamId: 0, coachName: "A", slot: 0 });
 describe("openings", () => {
-  it("has a score for every package and a motif for every season, at the speed the picture is cut to", () => {
-    const script = readFileSync("scripts/gridiron/hooks.py", "utf8");
+  it("has a recording for every package and every season, with its license, at the speed the picture is cut to", () => {
+    const tempo = JSON.parse(readFileSync("public/sounds/gridiron/hooks/tempo.json", "utf8")) as Record<string, number>, credits = readFileSync("public/sounds/gridiron/hooks/CREDITS.md", "utf8");
+    // A different piece for each of them, all under an open license.
+    const pieces = [...credits.matchAll(/^- `(.+?)\.mp3`: "(.+?)" by .+CC BY 4\.0/gm)];
+    expect(new Set(pieces.map((m) => m[2])).size).toBe(pieces.length);
     for (const p of packs) {
       expect(existsSync(`public/sounds/gridiron/hooks/${p}.mp3`), p).toBe(true);
-      expect(script, p).toContain(`"${p}": spec(${SCORE[p][0]}, ${SCORE[p][1]},`);
-      expect(tuned(SCORE[p][1])).toBeGreaterThan(0.7); expect(tuned(SCORE[p][1])).toBeLessThan(1.42);
+      expect(tempo[p], p).toBe(SCORE[p]);
+      expect(pieces.some((m) => m[1] === p), p).toBe(true);
     }
-    for (const t of THEME_IDS) if (t !== "regular") for (const k of ["season", "tick"]) expect(existsSync(`public/sounds/gridiron/hooks/${k}-${t}.mp3`), t).toBe(true);
+    for (const t of THEME_IDS) if (t !== "regular") { expect(existsSync(`public/sounds/gridiron/hooks/season-${t}.mp3`), t).toBe(true); expect(pieces.some((m) => m[1] === `season-${t}`), t).toBe(true); }
   });
   it("gives every NFL station a studio nobody else has", () => {
     expect(new Set(STATION_IDS.map((s) => STUDIO[s].build)).size).toBe(STATION_IDS.length);

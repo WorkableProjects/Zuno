@@ -42,6 +42,6 @@ The weather is cut by `scripts/gridiron/weather.py`: trimmed, freed of rumble, m
 
 ## Openings
 
-`hooks/*.mp3`: written for this game in `scripts/gridiron/hooks.py` and played by the FluidR3 GM soundfont (Frank Wen, MIT license).
+`hooks/*.mp3`: published pieces by Kevin MacLeod (incompetech.com), CC BY 4.0. The full list is in `hooks/CREDITS.md`.
 
 The map in `public/nfl/us.json` comes from us-atlas (Michael Bostock, ISC license), made from U.S. Census Bureau shapes.

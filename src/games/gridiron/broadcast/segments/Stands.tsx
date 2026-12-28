@@ -7,10 +7,14 @@ import { portraitUrl } from "../../shell/portrait";
 import { panelVars } from "../bugParts";
 import type { SegmentOf } from "../director";
 import { LOOK } from "../hook/Hook";
+import type { Pose } from "../../field3d/ceremonyPlan";
 import { StarStage, type Take } from "../hook/StarStage";
 import { curtain } from "../../field3d/curtain";
 import { NetMark } from "../networks/NetMark";
 import { showOf, type Theme } from "../themes";
+import type { Team } from "../../gmTypes";
+import type { LeagueScore } from "../league";
+import { themeVars } from "../Scorebug";
 import type { Stage } from "./parts";
 import "./stands.css";
 
@@ -57,4 +61,28 @@ export function TimeoutView({ s, d, theme }: { s: Stage; d: SegmentOf<"timeout">
   useEffect(() => { curtain.fly = true; return () => { curtain.fly = false; }; }, []);
   const side = (x: 0 | 1) => <span className={x ? "is-away" : "is-home"} style={panelVars(s.colors[x])}><TeamLogo team={s.teams[x]} size={90} /><b>{d.score[x]}</b></span>;
   return <div className="to">{side(1)}<div><NetMark theme={theme} /><strong>{s.teams[d.side].name} timeout, {d.left === 0 ? "none" : d.left} left</strong><small>{d.reason}</small></div>{side(0)}</div>;
+}
+const STANCES: Pose[] = ["wings", "fold", "point", "flex", "fold"];
+/** Five of them on the club's mark, from above and then from the grass. */
+export function FiveStand({ s, d, theme }: { s: Stage; d: SegmentOf<"five">; theme: Theme }) {
+  const [flat, setFlat] = useState(false), t = s.teams[d.side], c = s.colors[d.side], men = d.ids.map((id) => s.show.c.players[id]).filter(Boolean);
+  const actors = useMemo(() => men.map((p) => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: t, away: d.side === 1, glow: [c.bg, c.trim] as [string, string] })), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const takes = useMemo((): Take[] => { const row = men.map((_, i) => ({ who: i, pose: STANCES[(i + d.side) % STANCES.length], x: (i - (men.length - 1) / 2) * 1.25, yaw: 0, from: i * 0.35 })); return [{ at: 0, men: row, from: [7.4, 6.4, 0.3, 0.2, 0], to: [4.2, 6.8, 0.12, 0.6, 0], fov: 42 }, { at: 1.9, men: row, from: [2.3, 7.2, -0.18, 0.75, 0], to: [1.7, 6.4, 0.06, 0.85, 0], fov: 40 }]; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="fv" style={panelVars(c)}>
+      {flat ? <div className="fv-flat">{men.map((p) => <img key={p.id} src={portraitUrl(p, t.colors)} alt="" />)}</div> : <StarStage actors={actors} takes={takes} beat={0.5} turf={s.teams[0]} pack={showOf(theme)} onNone={() => setFlat(true)} />}
+      <div className="fv-low"><TeamLogo team={t} size={90} /><strong>{t.name}</strong><ul>{[...men].reverse().map((p, i) => <li key={p.id} style={v({ "--i": i })}><b>{p.num}</b>{p.last}<small>{p.pos}</small></li>)}</ul></div>
+    </div>
+  );
+}
+/** The two people who call the game. Neither of them exists. */
+export function BoothView({ d, theme }: { d: SegmentOf<"booth">; theme: Theme }) {
+  return <div className="bo"><figure><img src={portraitUrl({ id: d.faces[0], pos: "QB", age: 52 }, ["#1c2a44", "#c9d2de"])} alt="" /><figcaption>{d.names[0]}</figcaption></figure><div><small>On the call</small><NetMark theme={theme} /></div><figure><img src={portraitUrl({ id: d.faces[1], pos: "WR", age: 44 }, ["#1c2a44", "#c9d2de"])} alt="" /><figcaption>{d.names[1]}</figcaption></figure></div>;
+}
+/** The other games, along the bottom of the picture for as long as the game goes on. */
+export function Ticker({ games, week, theme, teams }: { games: LeagueScore[]; week: string; theme: Theme; teams: Team[] }) {
+  if (games.length < 2) return null;
+  const team = (abbr: string) => teams.find((t) => t.abbr === abbr), side = (abbr: string, n: number, up: boolean) => { const t = team(abbr); return <span data-up={up || undefined} style={t ? v({ "--c": t.colors[0] }) : undefined}>{t && <i><TeamLogo team={t} size={20} /></i>}{abbr} <b>{n}</b></span>; };
+  const run = (k: number) => <ul key={k} aria-hidden={k === 1 || undefined}>{games.map((g) => <li key={g.id}>{side(g.away, g.score[1], g.score[1] > g.score[0])}{side(g.home, g.score[0], g.score[0] > g.score[1])}<em>{g.state}</em></li>)}</ul>;
+  return <div className="ti" data-tv={theme.tv} style={themeVars(theme)}><strong>{week}</strong><div><div className="ti-run" style={v({ "--n": games.length })}>{run(0)}{run(1)}</div></div></div>;
 }

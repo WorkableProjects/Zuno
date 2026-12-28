@@ -73,6 +73,9 @@ export type Segment =
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
   /** The opening: two stars, home first, to the package's own music. `open` is the board that stands in for it when nothing may move. */
   | (Base & { kind: "hook"; lane: "show"; stars: [number, number]; rows: SegmentOf<"tape">["rows"]; open: SegmentOf<"open">; day: string; short: boolean })
+  /** Five of a club on its own mark in the middle of the field. */
+  | (Base & { kind: "five"; lane: "show"; side: 0 | 1; ids: number[] })
+  | (Base & { kind: "booth"; lane: "card"; names: [string, string]; faces: [number, number] })
   | (Base & { kind: "ratings"; lane: "show"; side: 0 | 1; id: number; rows: Array<[label: string, value: number]> })
   | (Base & { kind: "draft-class"; lane: "show"; side: 0 | 1; year: number; rows: Array<{ round: number; pick: number; name: string; pos: string; school: string }> })
   | (Base & { kind: "stakes"; lane: "show"; lines: string[]; ratings: [Rating, Rating]; seasons: [string, string] })
@@ -332,7 +335,9 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   // Who to watch, and why: what these men are carrying into the game.
   const hero = s.hero && s.c.players[s.hero.id], told = [...(hero ? [{ player: hero, side: (hero.teamId === teams[0].id ? 0 : 1) as 0 | 1, title: s.hero!.title, text: s.hero!.text }] : []), ...gameStories(s.c, game).filter((x) => x.player.id !== hero?.id)].slice(0, 3);
   if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 5400));
-  out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 4800));
+  // On a real station five of each side take the middle of the field; everywhere else there are three keys to talk about.
+  if (onStation(s)) out.push(five(s, 1), five(s, 0));
+  else out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 4800));
   // The opening has already set two men against each other.
   if (!men && (game.round || told.length < (hero ? 1 : 2))) out.push(item(tale(s, v), 3600));
   const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
@@ -357,7 +362,7 @@ export function kickoffCard(s: Show, receives: 0 | 1, level: Level): NewItem<OnA
   if (level !== "full") return [];
   const t = s.teams[receives];
   const w = s.cond.wind && s.cond.kind === "Wind" ? ` Wind at ${s.cond.wind.mph} mph.` : "";
-  return [item({ kind: "receive", lane: "card", side: receives, text: `${t.city} receives.${w}`, say: `${t.city} receives the kickoff.${w}` }, 1800)];
+  return [...(onStation(s) ? [booth(s)] : []), item({ kind: "receive", lane: "card", side: receives, text: `${t.city} receives.${w}`, say: `${t.city} receives the kickoff.${w}` }, 1800)];
 }
 
 // ---------------------------------------------------------------------------
@@ -807,6 +812,18 @@ export function sponsorRead(s: Show): SegmentOf<"sponsor"> {
 
 /** Whether a real game is on a real station: those have the boards that stand in the stadium. */
 const onStation = (s: Show) => !!s.theme.tv && (STATION_IDS as readonly string[]).includes(s.theme.tv);
+const FIVE: DepthSlot[] = ["WR", "RB", "QB", "TE", "WR"], STOP: DepthSlot[] = ["CB", "ROLB", "MLB", "RE", "CB"];
+/** The faces of a club: its attack at home, its defense on the road. */
+function five(s: Show, side: 0 | 1): NewItem<OnAir> {
+  const t = s.teams[side], used = new Set<number>(), ids = (side ? STOP : FIVE).flatMap((slot) => { const p = (t.depth[slot] ?? []).map((id) => s.c.players[id]).find((x) => x && !x.injury && !used.has(x.id)); if (!p) return []; used.add(p.id); return [p.id]; });
+  return { ...item({ kind: "five", lane: "show", side, ids, say: `For the ${t.name}: ${ids.map((id) => fullName(s.c.players[id])).join(", ")}.` }, 0), ms: 6200 };
+}
+/** Who calls the game: invented people, and the same two on a station all season. */
+const VOICES = ["Walt Brannigan", "Dale Okafor", "Marv Tillman", "Curtis Bellweather", "Hank Dorsey", "Ray Castellano", "Theo Marchetti", "Gus Lindqvist", "Nate Abernathy"], MINDS = ["Terrence Boone", "Kurt Vasquez", "Darnell Pike", "Rich Sorensen", "Andre Whitlock", "Moe Kaminski", "Lonnie Graves", "Jules Fontaine", "Bo Hargrove"];
+function booth(s: Show): NewItem<OnAir> {
+  const n = Math.max(0, (STATION_IDS as readonly string[]).indexOf(s.theme.tv ?? "")), names: [string, string] = [VOICES[n % VOICES.length], MINDS[(n * 4 + s.c.year) % MINDS.length]];
+  return item({ kind: "booth", lane: "card", names, faces: [900_100 + n, 900_200 + ((n * 4 + s.c.year) % MINDS.length)], say: `${names[0]} and ${names[1]} have the call.` }, 3000, false);
+}
 const RATED: Partial<Record<string, Array<[string, AttrKey]>>> = { QB: [["THP", "thp"], ["AWR", "awr"], ["SPD", "spd"]] };
 /** One man and what he is rated: the best of the quarter, or the best on the field. */
 function rated(s: Show, id?: number): NewItem<OnAir> {

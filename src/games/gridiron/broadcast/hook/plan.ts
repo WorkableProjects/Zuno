@@ -11,16 +11,15 @@ import type { Station } from "../networks/stations";
 import type { Take } from "./StarStage";
 
 export type Package = NetworkId | Station;
-/** Beats a minute and the key (a MIDI note) of each score. The same numbers are in scripts/gridiron/hooks.py. */
-export const SCORE: Record<Package, [bpm: number, key: number]> = {
-  d3: [104, 38], cbs: [120, 46], fox: [132, 43], nbc: [138, 45], tnf: [128, 41], espn: [112, 40], nfln: [108, 43], netflix: [96, 36], yt: [124, 48], hs: [126, 46], college: [148, 44],
-  zuno: [118, 45], prime: [100, 42], classic: [122, 43], one: [116, 47], vision: [134, 41], press: [140, 48], arcade: [150, 45], chalk: [110, 43], varsity: [136, 41], gala: [112, 46],
+/** Beats a minute of the piece each package opens to. The same numbers are in public/sounds/gridiron/hooks/tempo.json. */
+export const SCORE: Record<Package, number> = {
+  d3: 126.0, cbs: 122.46, fox: 127.84, nbc: 129.97, tnf: 103.87, espn: 131.83, nfln: 118.65, netflix: 95.0, yt: 128.0, hs: 122.0, college: 103.02, zuno: 120.15, prime: 102.0, classic: 133.15, one: 122.15, vision: 108.05, press: 106.87, arcade: 126.0, chalk: 124.11, varsity: 121.15, gala: 115.14,
 };
 export const CUTS = [0, 1, 3, 5, 7] as const;
 export const BARS = 8, TAIL = 1.5;
 /** The short broadcast comes in where the two of them meet. */
 export const SHORT_FROM = 5;
-export const barOf = (net: Package) => 240 / SCORE[net][0];
+export const barOf = (net: Package) => 240 / SCORE[net];
 export const hookMs = (net: Package, from = 0) => Math.round(((BARS - from) * barOf(net) + TAIL) * 1000);
 /** Which picture is on, `s` seconds in. */
 export const beatAt = (net: Package, s: number, from = 0): number => { const bar = s / barOf(net) + from; let i = 0; while (i < CUTS.length - 1 && CUTS[i + 1] <= bar + 1e-6) i++; return i; };

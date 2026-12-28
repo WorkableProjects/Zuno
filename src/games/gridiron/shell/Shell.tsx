@@ -355,6 +355,8 @@ function Options({ save, onClose, navigate, c, still, setStill }: { save: SaveVi
       <p className="gx-dim">Off, the menus sit inside your 3D stadium. Phones and reduced motion always use the drawn one. Sound and motion follow your Zuno settings.</p>
       <details className="gx-dim">
         <summary>Credits</summary>
+        <p>Music of the broadcast openings: Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noreferrer">incompetech.com</a>), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. <a href={`${import.meta.env.BASE_URL}sounds/gridiron/hooks/CREDITS.md`} target="_blank" rel="noreferrer">Every piece by name</a>.</p>
+        <p>Map of the country: us-atlas by Michael Bostock, ISC license.</p>
         <p>Player model: <a href="https://polyfork.dev/asset/gridiron-player-9d4168" target="_blank" rel="noreferrer">Gridiron Player by Polyfork</a>, recoloured. Football model: <a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noreferrer">American Football by vinish.dev</a>. Both are used under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
         <p>Physics: Jolt Physics (MIT). 3D: three.js (MIT). Typeface: Saira (SIL Open Font License).</p>
       </details>
