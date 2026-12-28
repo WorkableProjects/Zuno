@@ -266,6 +266,8 @@ void main() {
     this.born.needsUpdate = this.go.needsUpdate = this.tint.needsUpdate = true;
   }
 
+  /** One breath of somebody who stands or sits still, when it is cold enough to see. */
+  exhale(x: number, y: number, z: number, fx: number, fz: number) { if (!this.calm && (this.w?.cold ?? 0) > 0.3) this.puff("breath", [x + fx * 0.16, y, z + fz * 0.16], [fx * 0.45, 0.14, fz * 0.45], 0.7 + 0.4 * this.rand()); }
   /** Where each man is, so his breath shows and his feet throw things up. `track` marks the snow he runs through. */
   people(where: (i: number) => { x: number; z: number; top?: number } | null, count: number, dt: number, track: ((x: number, z: number, force: number, way: number, long?: number, wide?: number) => void) | null) {
     const w = this.w;

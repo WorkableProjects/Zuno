@@ -16,6 +16,7 @@ import { canvas, drawCrest, fitText, loadFonts } from "./paint";
 import { Rooms, tunnelCut, type Plate } from "./rooms";
 import { Surroundings } from "./surroundings";
 import { softOf, airFor, weatherFor, type Weather } from "./weather";
+import { GUST } from "./suit";
 import type { Sun } from "../gmSun";
 
 export interface StadiumOptions {
@@ -188,6 +189,7 @@ export class Stadium {
     this.glow = this.makeGlow(lights);
     this.beams = this.makeBeams(lights);
     this.flags = this.makeFlags();
+    this.hangBanners();
     this.group.add(this.crowd.mesh, this.fans.mesh, this.sidelines.group, this.rooms.group, this.around.group, this.glow, this.beams, this.flags);
     this.drawScreen();
     this.quality(o.quality ?? "high");
@@ -655,6 +657,38 @@ export class Stadium {
     m.visible = false;
     this.trash.push(g, mat);
     return m;
+  }
+  /** Cloth in the club's colours tied along the wall round the field: it lies still on a calm day and ripples in a gust. One mesh, no shadow. */
+  private hangBanners() {
+    const pos: number[] = [], normal: number[] = [], color: number[] = [], cloth: number[] = [], index: number[] = [];
+    const cs = [tone(this.o.team.colors[0]), tone(this.o.team.colors[1]), tone("#E9EBE4")], N = 14;
+    this.posts.forEach((p, i) => {
+      const q = this.posts[(i + 1) % this.posts.length];
+      if (i % 4 !== 1 || p.tunnel || q.tunnel) return;
+      const a = outward(p, -0.07, 0), b = outward(q, -0.07, 0), long = Math.hypot(b[0] - a[0], b[2] - a[2]), wide = Math.min(4.2, long * 0.8), first = pos.length / 3;
+      for (let k = 0; k <= N; k++) for (let r = 0; r < 4; r++) {
+        const u = 0.5 + (k / N - 0.5) * (wide / long), c = r === 0 || r === 3 ? cs[(i >> 2) % 2 ? 0 : 1] : cs[2 - ((i >> 2) % 2) * 1];
+        pos.push(a[0] + (b[0] - a[0]) * u, WALL.high * (0.94 - r * 0.24), a[2] + (b[2] - a[2]) * u);
+        normal.push(-p.nx, 0, -p.nz); color.push(...c); cloth.push(k / N, r / 3, i);
+      }
+      for (let k = 0; k < N; k++) for (let r = 0; r < 3; r++) { const v = first + k * 4 + r; index.push(v, v + 1, v + 4, v + 1, v + 5, v + 4); }
+    });
+    const g = new THREE.BufferGeometry();
+    for (const [name, data] of [["position", pos], ["normal", normal], ["color", color], ["cloth", cloth]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
+    g.setIndex(index);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), time = this.flags.material.uniforms.uTime;
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uTime = time; s.uniforms.uGust = GUST;
+      s.vertexShader = "attribute vec3 cloth; uniform float uTime; uniform vec2 uGust;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        // Tied at the top and at both ends: the belly and the lower edge are free.
+        float loose = cloth.y * (.35 + .65 * sin(cloth.x * 3.1416)), hard = min(length(uGust) / 11., 1.), puff_ = .6 + .4 * sin(uTime * .7 + cloth.z);
+        transformed += normal * loose * hard * (.1 * puff_ + .06 * sin(cloth.x * 15. - uTime * (4. + 5. * hard) + cloth.z) + .025 * sin(cloth.x * 31. + cloth.y * 5. - uTime * 11.));`);
+    };
+    mat.customProgramCacheKey = () => "gridiron-banner";
+    const m = new THREE.Mesh(g, mat);
+    m.name = "banners";
+    this.group.add(m);
+    this.trash.push(g, mat);
   }
   private makeFlags() {
     const g = new THREE.InstancedBufferGeometry();

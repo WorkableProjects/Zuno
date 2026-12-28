@@ -205,10 +205,7 @@ export class Sidelines {
       props.tube([[nx, 2.3, z(6.6)], [nx, 2.3, z(8.2)]], 0.03, post, 5);
       for (let k = 0; k <= 8; k++) props.tube([[nx + 0.05, 0.5, z(6.6 + k * 0.2)], [nx + 0.05, 2.28, z(6.6 + k * 0.2)]], 0.006, tone("#2B2F31"), 3);
       for (let k = 0; k <= 8; k++) props.tube([[nx + 0.05, 0.5 + k * 0.22, z(6.6)], [nx + 0.05, 0.5 + k * 0.22, z(8.2)]], 0.006, tone("#2B2F31"), 3);
-      // The blue tent, two carts of water and ice, cases of cable and the cable itself, all in the one mesh.
-      const tent = tone("#1F4E8C"), tx = 28.4 * YARD;
-      props.box([tx, 1.05, z(8.2)], [2.5, 2.1, 1.9], tent);
-      for (const k of [-1, 1]) props.quad([tx + k * 1.3, 2.1, z(7.2)], [tx + k * 1.3, 2.1, z(9.2)], [tx, 2.75, z(9.2)], [tx, 2.75, z(7.2)], tone("#2A62AD"));
+      // Two carts of water and ice, cases of cable and the cable itself, all in the one mesh.
       for (const q of [91.5, 94]) { const x = q * YARD; props.box([x, 0.52, z(7.4)], [1.5, 0.1, 0.75], tone("#8C9399")); for (const k of [-0.42, 0.05, 0.5]) { props.tube([[x + k, 0.57, z(7.4)], [x + k, 1.12, z(7.4)]], 0.19, tone(k < 0 ? "#E8641E" : "#D8DDE0"), 12); props.tube([[x + k, 1.12, z(7.4)], [x + k, 1.18, z(7.4)]], 0.2, tone("#F2F4F5"), 12); } for (const k of [-0.6, 0.6]) props.tube([[x + k, 0.12, z(7.1)], [x + k, 0.12, z(7.7)]], 0.12, tone("#17191B"), 10); }
       for (const q of [30.8, 89]) props.box([q * YARD, 0.3, z(8.9)], [0.9, 0.6, 0.55], tone("#22262A"));
       props.tube(Array.from({ length: 24 }, (_, k): [number, number, number] => [(31 + k * 2.55) * YARD, 0.025, z(9.05 + 0.09 * Math.sin(k * 1.9))]), 0.022, tone("#101214"), 4);
@@ -277,6 +274,18 @@ export class Sidelines {
   /** Late in a close game: everyone is on their feet. */
   setTense(v: boolean) {
     this.tense = v;
+  }
+  private nextBreath = 0;
+  private breather = 0;
+  /** In the cold, one after another of them breathes out. One puff at a time, out of the same few hundred everything else uses. */
+  breathe(dt: number, air: { exhale(x: number, y: number, z: number, fx: number, fz: number): void }) {
+    if (!this.cold || this.wet || dt <= 0 || (this.nextBreath -= dt) > 0) return;
+    this.nextBreath = 0.09;
+    const { people } = this.crews[this.breather % this.crews.length], p = people[(this.breather * 7) % Math.max(1, people.length)];
+    this.breather++;
+    if (!p) return;
+    const far = p.side === 1 || (p.role === "official" && p.n > 1);
+    air.exhale(p.x, p.role === "bench" ? 1.22 : 1.62, far ? FIELD.wide + p.d : -p.d, 0, far ? -1 : 1);
   }
   weather(w: Weather) {
     this.wet = w.sky === "rain" && w.fall > 0;
@@ -865,7 +874,8 @@ export class Sidelines {
     if (this.cold) {
       const active = p.role === "unit" || p.role === "warm" || p.role === "kicker" || p.role === "official" || p.role === "chain";
       if (!active && p.seed < 0.85) {
-        gear |= GEAR.parka;
+        // Capes in the rain for some, parkas for the rest.
+        gear |= this.wet && p.seed > 0.4 ? GEAR.cape : GEAR.parka;
         if (p.role === "bench") gear &= ~GEAR.carry;
       }
       if (athlete) gear &= ~GEAR.bottle;

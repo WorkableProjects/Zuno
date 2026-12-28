@@ -492,12 +492,14 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   }
   lean *= (1. - g_puddle * .95) * (1. - wet * .55) * (1. - g_snow * .9);
   lean += snowUp.xz / snowUp.y * g_snow;
-  if (uState.w > 0. && g_puddle > .05) {
+  if (uState.w > 0. && px < .17) {
+    // Clear rings where water stands; on wet paint, turf and the concrete round it only a shiver.
+    float film = max(g_puddle, .3 * uState.x);
     // Rain rings on standing water.
     vec2 c = floor(p * 2.2), l = fract(p * 2.2) - .5;
     float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), age = fract(uTime * 1.3 + h);
     float ring = sin((length(l) - age * .5) * 40.) * exp(-18. * abs(length(l) - age * .45)) * (1. - age);
-    lean += normalize(l + 1e-4) * ring * .5 * uState.w * g_puddle * clamp(1. - px * 6., 0., 1.);
+    lean += normalize(l + 1e-4) * ring * .5 * uState.w * film * clamp(1. - px * 6., 0., 1.);
   }
   g_normal = normalize(vec3(lean.x, 1., lean.y));
 }

@@ -113,7 +113,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 varying vec3 vC, vN, vRest; varying vec4 vHow; varying float vSlot;
-uniform vec3 uLight, uSunC, uA, uB; uniform float uLying;
+uniform vec3 uLight, uSunC, uA, uB; uniform float uLying, uWhite;
 #include <fog_pars_fragment>
 float ha(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -150,6 +150,8 @@ void main() {
   // Lamps from all round and above; less of it gets in under a chin, an arm or a coat.
   float under = .74 + .26 * smoothstep(.55, 1.1, p.y);
   vec3 lit = c * (uLight * (.66 + .42 * n.y + .12 * n.x + .1 * abs(n.z)) * under + uSunC * vHow.y);
+  // A blizzard takes the colour out of whoever is far away, and lifts the dark.
+  float pale_ = uWhite * smoothstep(12., 70., 1. / max(gl_FragCoord.w, 1e-4)); lit = mix(lit, vec3(dot(lit, vec3(.3, .55, .15))) * 1.12 + .03, pale_ * .75);
   gl_FragColor = vec4(lit, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

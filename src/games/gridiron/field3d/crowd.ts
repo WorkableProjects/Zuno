@@ -3,7 +3,7 @@ import { stadiumOf, wornBy } from "../gmStadium";
 import type { Rite } from "../nfl/rituals";
 import * as THREE from "three";
 import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
-import { rng, type Quality, type StadiumTeam, DRENCHED, LYING } from "./look";
+import { rng, type Quality, type StadiumTeam, DRENCHED, LYING, WHITEOUT } from "./look";
 import { canvas } from "./paint";
 
 import { Fans3D, type Seat3 } from "./fans3d";
@@ -147,7 +147,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D uPeople;
 uniform vec3 uA, uB, uC, uD, uLight, uSunC;
-uniform float uTime, uCheer, uFill, uFlash, uHome, uDrench, uLying;
+uniform float uTime, uCheer, uFill, uFlash, uHome, uDrench, uLying, uWhite;
 uniform vec4 uRite; // what the home stands are doing together, how many of them, and the beat
 uniform vec3 uCloth;
 varying vec2 vSeat;
@@ -207,6 +207,8 @@ void main() {
   float slot = floor(uTime * 9.);
   float pop = step(.9996 - .0016 * uCheer, fract(sin(dot(vec2(n, slot), vec2(12.9898, 4.1414))) * 43758.5453)) * uFlash;
   c += vec3(2.2, 2.4, 2.8) * pop * smoothstep(.3, .0, length((q - vec2(.5, .55)) * vec2(.56, 1.75)));
+  // A blizzard takes the colour out of whoever is far away, and lifts the dark.
+  float pale_ = uWhite * smoothstep(12., 70., 1. / max(gl_FragCoord.w, 1e-4)); c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * 1.12 + .03, pale_ * .75);
   gl_FragColor = vec4(c, al);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -282,7 +284,7 @@ export class Crowd {
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uPeople: { value: people() }, uA: c(asked ?? home.colors[0]), uB: c(asked ?? home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
-        uDrench: DRENCHED, uLying: LYING, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+        uDrench: DRENCHED, uLying: LYING, uWhite: WHITEOUT, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);

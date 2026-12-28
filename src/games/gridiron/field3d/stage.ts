@@ -5,7 +5,7 @@ import { OUT } from "./caught";
 import { BLOWN, SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
-import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay, STRIPES, LYING, DRENCHED } from "./look";
+import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay, STRIPES, LYING, DRENCHED, WHITEOUT } from "./look";
 import { Contacts, Finish, standsAt, sunWalls } from "./finish";
 import type { Sun } from "../gmSun";
 import { partOf } from "../gmSun";
@@ -273,6 +273,7 @@ export class FieldStage {
     this.falling.on(where, count);
     // The last field to draw is the one its men are out on.
     OUT.shed = dt > 0 ? this.atmosphere.shed : null;
+    this.stadium?.sidelines.breathe(dt, this.atmosphere);
     this.atmosphere.people(where, count, dt, (x, z, k, a, long, wide) => (long ? this.turf.press(x, z, long, wide!, a, 120 * k) : this.turf.track(x, z, k, a)));
   }
   /** The ball is snapped: marks fade away. */
@@ -370,6 +371,7 @@ export class FieldStage {
     Object.assign(OUT, dome ? { rain: 0, snow: 0, dust: 0, wind: 0, gust: 0, wet: 0, lying: 0 } : { rain: w.sky === "rain" ? w.fall : 0, snow: w.sky === "snow" ? w.fall : 0, dust: grit, wind: Math.hypot(w.wind[0], w.wind[2]), gust: w.gust ?? 0, wet: w.sky === "rain" ? w.wet : 0, lying: w.snow });
     const heavy = !dome && Math.max(w.fall, w.dust ?? 0) > 0.6;
     if (heavy !== this.heavy) { this.heavy = heavy; this.resize(); }
+    WHITEOUT.value = dome || w.sky !== "snow" ? 0 : clamp(w.fall * 0.75 + (w.gust ?? 0) * 0.35 - 0.3, 0, 1);
     LYING.value = dome ? 0 : Math.min(1, w.snow); DRENCHED.value = dome || w.sky !== "rain" ? 0 : Math.min(1, w.wet);
     GUST.value.set(dome ? 0 : w.wind[0], dome ? 0 : w.wind[2]);
     this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);

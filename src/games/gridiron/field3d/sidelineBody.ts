@@ -11,7 +11,7 @@ const slot = (s: Slot, shade = 1): Rgb => [SLOT[s] / 8, shade, 0];
 /** What a piece moves with. */
 const BONE = { root: 0, torso: 1, head: 2, thighL: 3, shinL: 4, thighR: 5, shinR: 6, armL: 7, foreL: 8, armR: 9, foreR: 10 } as const;
 /** Things a person can have or not. Each is one bit of `gear`. */
-export const GEAR = { helmet: 1, carry: 2, bottle: 4, parka: 8, cap: 16, set: 32, sheet: 64, stripes: 128, bag: 256, ball: 512 } as const;
+export const GEAR = { helmet: 1, carry: 2, bottle: 4, parka: 8, cap: 16, set: 32, sheet: 64, stripes: 128, bag: 256, ball: 512, cape: 1024 } as const;
 
 /** Which of the seven strokes of a block number each figure from 0 to 9 has: top, right up, right down, bottom, left down, left up, middle. */
 const STROKES = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
@@ -71,6 +71,9 @@ function body(player: boolean): THREE.BufferGeometry {
     ball([0, 1.52, -0.12], [0.13, 0.1, 0.12], slot("top", 0.8), 8, 5);
     m.tube([[0, 0.72, 0.252], [0, 1.0, 0.24], [0, 1.4, 0.262]], 0.012, slot("trim"), 3);
   }, "parka", 0.84);
+  // A rain cape: one wide sheet to the knees, with the hood up.
+  part("torso", () => { m.tube([[0, 0.56, 0], [0, 0.95, 0], [0, 1.28, 0], [0, 1.45, -0.01], [0, 1.52, -0.02]], [0.36, 0.32, 0.31, 0.2, 0.1], slot("trim", 0.55), 14); }, "cape", 0.8);
+  part("head", () => ball([0, 1.65, -0.03], [0.112, 0.118, 0.116], slot("trim", 0.5), 10, 7), "cape");
   part("head", () => {
     ball([0, 1.664, -0.008], [0.092, 0.083, 0.104], slot("head"), 12, 6);
     ball([0, 1.664, 0.1], [0.066, 0.009, 0.066], slot("head", 0.82), 10, 4);

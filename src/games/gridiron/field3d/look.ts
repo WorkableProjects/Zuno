@@ -67,3 +67,5 @@ export const STRIPES = { value: 0 };
 
 /** How deep snow lies and how wet everything is, 0 to 1 each: read by whatever is out in it (stands, benches, seats, visors, fans). */
 export const LYING = { value: 0 }, DRENCHED = { value: 0 };
+/** How much of a blizzard it is, 0 to 1: the far stands lose their colour in it. */
+export const WHITEOUT = { value: 0 };
