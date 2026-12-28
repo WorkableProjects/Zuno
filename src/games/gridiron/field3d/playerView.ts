@@ -36,6 +36,8 @@ export interface TeamLook {
   helmet: string;
   stripe: string;
   number: string;
+  /** What it is called, for backs that carry the club and not the man. */
+  club?: string;
   /** The club's own two colours, for gear. */
   colors?: [string, string];
   away?: boolean;
@@ -217,7 +219,7 @@ function braidsOf(hair: string): THREE.Mesh {
 function numberPlate(num: number, look: TeamLook, back: boolean, name: string | undefined, shape: Shape, suit: Suit): THREE.Mesh {
   const kit = look.kit;
   const ink = (i: Ink) => inkHex(i, look.colors!);
-  const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? name : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined));
+  const map = plateTexture(platePicture(num, look.uni?.digits ?? "block", kit ? ink(kit.number) : look.number, kit ? ink(kit.edge) : look.stripe, back ? (look.uni?.back === "none" ? undefined : look.uni?.back === "club" ? look.club ?? name : name) : undefined, kit && (look.uni?.body === "yoke" || look.uni?.body === "chest") ? ink(kit.jersey[0]) : undefined, look.uni?.outline));
   const [wide, high] = back ? [0.29, 0.29] : [0.262, 0.262];
   const y0 = back ? 1.262 : 1.222;
   const geo = new THREE.PlaneGeometry(wide, high, 12, 12);

@@ -1,4 +1,5 @@
 /** A player's equipment, piece by piece. He dresses himself; his coach can overrule anything. */
+import { HexColor } from "./HexColor";
 import { CadenceEditor } from "./CadenceEditor";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Shuffle, Undo2 } from "lucide-react";
@@ -81,7 +82,7 @@ export function GearTab({ p, canEdit, start }: { p: Player; canEdit: boolean; st
               <fieldset key={x.key} disabled={!canEdit} data-mine={mine || undefined}>
                 <legend>{x.label}{mine && canEdit && <button type="button" onClick={() => change({ [x.key]: own[x.key] })}>His own choice</button>}</legend>
                 {isColor ? (
-                  <div className="gx-swatches">{COLORS.map((k: GearColor) => <button key={k} type="button" aria-pressed={v === k} aria-label={COLOR_NAME[k]} title={COLOR_NAME[k]} style={{ background: inkOf(k, colors) }} onClick={() => change({ [x.key]: k })} />)}</div>
+                  <div className="gx-swatches">{COLORS.map((k) => <button key={k} type="button" aria-pressed={v === k} aria-label={COLOR_NAME[k]} title={COLOR_NAME[k]} style={{ background: inkOf(k, colors) }} onClick={() => change({ [x.key]: k })} />)}<HexColor label={`${x.label}: any color`} value={inkOf(v as GearColor, colors)} on={String(v)[0] === "#"} disabled={!canEdit} onSet={(hex) => change({ [x.key]: hex })} /></div>
                 ) : (
                   <div className="gx-choices">{x.options.length ? x.options.map((o) => <button key={o} type="button" aria-pressed={v === o} onClick={() => change({ [x.key]: o })}>{x.names?.[o] ?? o}</button>) : [[true, "On"], [false, "Off"]].map(([o, l]) => <button key={String(o)} type="button" aria-pressed={v === o} onClick={() => change({ [x.key]: o })}>{l as string}</button>)}</div>
                 )}

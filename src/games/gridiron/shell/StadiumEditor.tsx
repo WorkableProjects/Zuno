@@ -1,5 +1,6 @@
 /** Design a stadium: start from any club's, change every part of it, and look around inside while you do. */
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { HexColor } from "./HexColor";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Shuffle, Undo2 } from "lucide-react";
 import { capacityOf, FACADES, GRASSES, homeOf, INDOORS, LANDMARKS, LIGHTS, MIDS, MOWS, ROOFS, SCREENS, SEATS, SHAPES, SPANS, stadiumOf, surpriseStadium, ZONES, type StadiumDesign } from "../gmStadium";
 import { inkHex, ROLE_NAMES, type Ink } from "../field3d/uniforms";
@@ -31,11 +32,10 @@ function Pick<K extends "shape" | "roof" | "indoor" | "facade" | "seats" | "ligh
   return <fieldset className="ar-pick"><legend>{label}</legend>{list.map((o) => <button key={o} type="button" aria-pressed={d[k] === o} onClick={() => set({ [k]: o } as Partial<StadiumDesign>)}>{OWN[k]?.[o] ?? WORDS[o] ?? o}</button>)}</fieldset>;
 }
 function Shade({ label, value, colors, onPick }: { label: string; value: Ink; colors: [string, string]; onPick: (i: Ink) => void }) {
-  const last = useRef<string | null>(null);
   return (
     <fieldset className="ar-ink"><legend>{label}</legend>
       {ROLE_NAMES.map(([r, n]) => <button key={r} type="button" aria-pressed={value === r} aria-label={n} title={n} style={{ background: inkHex(r, colors) }} onClick={() => onPick(r)} />)}
-      <label className={value[0] === "#" ? "is-own" : ""} title="Any color"><input key={value} type="color" defaultValue={inkHex(value, colors)} aria-label={`${label}: any color`} onChange={(e) => { last.current = e.target.value; }} onBlur={() => { if (last.current) onPick(last.current as Ink); last.current = null; }} /></label>
+      <HexColor label={`${label}: any color`} value={inkHex(value, colors)} on={value[0] === "#"} onSet={(hex) => onPick(hex as Ink)} />
     </fieldset>
   );
 }

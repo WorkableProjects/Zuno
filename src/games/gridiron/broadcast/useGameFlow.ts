@@ -115,7 +115,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const atHalf = coaching && !staffCalls;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night"); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: lock ? null : userSide, mine: userSide, rules: c.rules }); },
+    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night", !!game.round); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round, neutral: game.neutral, week: game.week, userTeam: lock ? null : userSide, mine: userSide, rules: c.rules }); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );

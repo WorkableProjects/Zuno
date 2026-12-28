@@ -1,4 +1,5 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
+import { HexColor } from "./HexColor";
 import { CadenceEditor } from "./CadenceEditor";
 import { fateOf, WHEN_NAME, type FateWhen } from "../gmFate";
 import { BOWL } from "../gmWords";
@@ -476,11 +477,7 @@ function Teams({ c, apply, road }: Part) {
     </div>
   );
 }
-/** The browser's picker reports every shade passed over, so the change waits until it closes. */
-function Colour({ label, value, onSet }: { label: string; value: string; onSet: (v: string) => boolean }) {
-  const d = useDraft(value.toLowerCase(), onSet);
-  return <Field label={label}><input type="color" {...d} /></Field>;
-}
+const Colour = ({ label, value, onSet }: { label: string; value: string; onSet: (v: string) => boolean }) => <Field label={label}><HexColor label={label} value={value} onSet={onSet} /></Field>;
 
 // ---------------------------------------------------------------------------
 // Staff

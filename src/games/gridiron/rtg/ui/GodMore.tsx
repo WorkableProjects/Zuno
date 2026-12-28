@@ -1,4 +1,5 @@
 /** God Mode, the one-of-a-kind sections: each is a fold, and each change goes through `set`, so it can be taken back. */
+import { HexColor } from "../../shell/HexColor";
 import { useState } from "react";
 import { Btn, Field } from "../../shell/parts";
 import { Check, Grid, Num, Pick, Row, Text } from "../../shell/GodScreen";
@@ -101,7 +102,7 @@ export function Names({ set, l }: Part) {
     <Row>
       <Text label={l.chapter === "pro" ? "City" : "School"} value={n.city} max={18} onSet={(v) => set(`Renamed to ${v} ${n.name}`, M.rename(v, n.name, n.colors))} />
       <Text label="Mascot" value={n.name} max={16} onSet={(v) => set(`Renamed to ${n.city} ${v}`, M.rename(n.city, v, n.colors))} />
-      {([0, 1] as const).map((i) => <Field key={i} label={i ? "Second color" : "First color"}><input type="color" value={n.colors[i]} onChange={(e) => set("New colors", M.rename(n.city, n.name, (i ? [n.colors[0], e.target.value] : [e.target.value, n.colors[1]]) as [string, string]))} /></Field>)}
+      {([0, 1] as const).map((i) => <Field key={i} label={i ? "Second color" : "First color"}><HexColor label={i ? "Second color" : "First color"} value={n.colors[i]} onSet={(x) => set("New colors", M.rename(n.city, n.name, (i ? [n.colors[0], x] : [x, n.colors[1]]) as [string, string]))} /></Field>)}
     </Row>
   </Fold>;
 }

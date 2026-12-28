@@ -1,0 +1,6 @@
+.hx { display: inline-flex; align-items: center; gap: 2px; height: 42px; padding: 3px; border: 1px solid color-mix(in srgb, currentcolor 45%, transparent); border-radius: 6px; vertical-align: middle; }
+.hx[data-on] { outline: 3px solid currentcolor; outline-offset: 1px; }
+.hx input[type="color"] { width: 36px; height: 34px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.hx input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; } .hx input[type="color"]::-webkit-color-swatch, .hx input[type="color"]::-moz-color-swatch { border: 0; border-radius: 4px; }
+.hx input[type="text"] { width: 86px; height: 34px; min-height: 0; margin: 0; padding: 0 6px; border: 0; background: none; color: inherit; font: 600 15px/1 ui-monospace, Menlo, Consolas, monospace; box-shadow: none; } .hx input[aria-invalid] { text-decoration: underline wavy #D22B36; }
+.hx:focus-within { outline: 3px solid currentcolor; outline-offset: 1px; } .hx input[type="text"]:focus { outline: none; }

@@ -40,7 +40,8 @@ export function paintsOf(look: TeamLook): Paints {
   const team: [string, string] = look.colors ?? [look.helmet, look.stripe];
   const out = {} as Paints;
   for (const k of ["team", "second", ...Object.keys(INK)] as GearColor[]) out[k] = new THREE.Color(inkOf(k, team));
-  return out;
+  // A color by its code is mixed when somebody first wears it.
+  return new Proxy(out, { get: (o, k) => (typeof k === "string" && k[0] === "#" ? (o[k as GearColor] ??= new THREE.Color(k)) : o[k as GearColor]) });
 }
 
 type P3 = [number, number, number];

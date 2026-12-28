@@ -58,7 +58,7 @@ function digit(g: CanvasRenderingContext2D, d: string, style: Uniform["digits"],
 
 const SIZE = 256;
 /** The front or the back of a jersey: a number, and a name over it when there is one. Transparent everywhere else. */
-export function platePicture(num: number, digits: Uniform["digits"], color: string, edge: string, name?: string, nameInk = color): HTMLCanvasElement {
+export function platePicture(num: number, digits: Uniform["digits"], color: string, edge: string, name?: string, nameInk = color, outline = 1): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = SIZE;
   c.height = SIZE;
@@ -71,7 +71,7 @@ export function platePicture(num: number, digits: Uniform["digits"], color: stri
   const across = text.length * wide - 1.7;
   const kx = Math.min(k * 1.06, (SIZE - 46) / (across + 1.8));
   if (digits === "stencil") g.save();
-  for (const [extra, ink] of [[0.8, edge], [0, color]] as const) [...text].forEach((d, i) => {
+  for (const [extra, ink] of [[0.8 * outline, edge], [0, color]] as const) [...text].forEach((d, i) => {
     g.save();
     g.translate(SIZE / 2 + (i * wide - across / 2) * kx, top + 0.9 * k);
     g.transform(kx, 0, s.skew * kx, k, -s.skew * 3.5 * kx, 0);

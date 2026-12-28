@@ -11,14 +11,21 @@ export type Role = "a" | "b" | "d" | "l" | "w" | "k" | "s" | "g" | "c";
 /** A role, or any colour at all written like #1d4ed8. */
 export type Ink = Role | `#${string}`;
 export const ROLE_NAMES: ReadonlyArray<readonly [Role, string]> = [["a", "Main"], ["b", "Second"], ["d", "Main, darker"], ["l", "Main, lighter"], ["w", "White"], ["k", "Black"], ["s", "Silver"], ["g", "Gold"], ["c", "Cream"]];
-export const SHELLS = ["plain", "stripe", "triple", "wide", "tapered", "wing", "fade", "halves", "slashes", "crown", "band", "scales", "flames", "bolt", "snow", "horns", "tiger", "ramhorn", "vikhorn"] as const;
-export const BODIES = ["plain", "yoke", "sides", "pinstripe", "chest", "loops", "slant", "hem", "fade", "waves", "sash"] as const;
-export const SLEEVES = ["plain", "two", "three", "wide", "cuff", "zigzag", "checks", "raglan", "five", "ucla", "tiger", "bolt", "horn", "peak"] as const;
-export const PANTS = ["plain", "one", "two", "three", "tapered", "bolt", "checks", "block", "tiger"] as const;
+export const SHELLS = ["plain", "stripe", "triple", "wide", "tapered", "wing", "fade", "halves", "slashes", "crown", "band", "scales", "flames", "bolt", "snow", "horns", "tiger", "ramhorn", "vikhorn", "checker", "mohawk", "brow", "camo", "swoosh", "rays"] as const;
+export const BODIES = ["plain", "yoke", "sides", "pinstripe", "chest", "loops", "slant", "hem", "fade", "waves", "sash", "split", "chevron", "camo", "bars", "quarters", "speckle", "rays", "sunset"] as const;
+export const SLEEVES = ["plain", "two", "three", "wide", "cuff", "zigzag", "checks", "raglan", "five", "ucla", "tiger", "bolt", "horn", "peak", "single", "camo", "arrow", "split", "fade", "stars"] as const;
+export const PANTS = ["plain", "one", "two", "three", "tapered", "bolt", "checks", "block", "tiger", "piping", "camo", "fade", "calf", "chevron"] as const;
+export const COLLARS = ["vee", "wide", "round", "plain"] as const;
+export const WHENS = ["night", "rivals", "playoffs", "home", "never"] as const;
 export const DIGITS = ["block", "round", "slant", "stencil", "slab", "sharp"] as const;
 type Three = [Ink, Ink, Ink];
 export interface Kit { jersey: Three; number: Ink; edge: Ink; pants: Three; socks: Ink }
+/** Another uniform in the closet, and when it comes out by itself. */
+export interface Alternate { name: string; when: (typeof WHENS)[number]; kit: Kit; shell: Three; paint: (typeof SHELLS)[number] }
 export interface Uniform {
+  /** Left out, the collar is a V in the second color, the belt a darker stripe color, and the back carries the player's name. */
+  collar?: (typeof COLLARS)[number]; collarInk?: Ink; belt?: Ink; back?: "name" | "club" | "none"; /** How heavy the outline of the numbers is, 0 to 2. */ outline?: number;
+  alts?: Alternate[];
   shell: Three; paint: (typeof SHELLS)[number]; finish: "matte" | "gloss" | "metal"; mask: Ink;
   body: (typeof BODIES)[number]; sleeve: (typeof SLEEVES)[number]; leg: (typeof PANTS)[number]; digits: (typeof DIGITS)[number];
   home: Kit; away: Kit;
@@ -73,6 +80,7 @@ function invent(key: string): Uniform {
 }
 export const uniformOf = (team: { abbr?: string; name?: string; uniform?: Uniform; nfl?: boolean; level?: string }): Uniform => team.uniform ?? (team.level ? invent(`${team.level}${team.abbr}${team.name}`) : undefined) ?? (team.nfl ? { ...setsOf(team.abbr ?? "")[0], away: setsOf(team.abbr ?? "")[1].away } : undefined) ?? UNIFORMS[team.abbr ?? ""] ?? invent(`${team.abbr}${team.name}`);
 
+export const MOST_ALTS = 6;
 const inkOk = (v: unknown): v is Ink => typeof v === "string" && (/^[abdlwksgc]$/.test(v) || /^#[0-9a-f]{6}$/i.test(v));
 /** Reads a uniform from a save or a file. Null unless every part of it is there and makes sense. */
 export function readUniform(v: unknown): Uniform | null {
@@ -82,7 +90,14 @@ export function readUniform(v: unknown): Uniform | null {
   const kitOk = (k: Kit | undefined) => !!k && typeof k === "object" && three(k.jersey) && three(k.pants) && inkOk(k.number) && inkOk(k.edge) && inkOk(k.socks);
   if (!three(u.shell) || !SHELLS.includes(u.paint) || !["matte", "gloss", "metal"].includes(u.finish) || !inkOk(u.mask) || !BODIES.includes(u.body) || !SLEEVES.includes(u.sleeve) || !PANTS.includes(u.leg) || !DIGITS.includes(u.digits) || !kitOk(u.home) || !kitOk(u.away)) return null;
   const k = (x: Kit): Kit => ({ jersey: [...x.jersey], number: x.number, edge: x.edge, pants: [...x.pants], socks: x.socks });
-  return { shell: [...u.shell], paint: u.paint, finish: u.finish, mask: u.mask, body: u.body, sleeve: u.sleeve, leg: u.leg, digits: u.digits, home: k(u.home), away: k(u.away) };
+  const more: Partial<Uniform> = {};
+  if (COLLARS.includes(u.collar!)) more.collar = u.collar;
+  if (inkOk(u.collarInk)) more.collarInk = u.collarInk;
+  if (inkOk(u.belt)) more.belt = u.belt;
+  if (u.back === "club" || u.back === "none") more.back = u.back;
+  if (typeof u.outline === "number" && u.outline >= 0 && u.outline <= 2) more.outline = u.outline;
+  if (Array.isArray(u.alts)) { const ok = u.alts.filter((a) => a && typeof a === "object" && typeof a.name === "string" && WHENS.includes(a.when) && kitOk(a.kit) && three(a.shell) && SHELLS.includes(a.paint)).slice(0, MOST_ALTS); if (ok.length) more.alts = ok.map((a) => ({ name: a.name.slice(0, 20), when: a.when, kit: k(a.kit), shell: [...a.shell], paint: a.paint })); }
+  return { ...more, shell: [...u.shell], paint: u.paint, finish: u.finish, mask: u.mask, body: u.body, sleeve: u.sleeve, leg: u.leg, digits: u.digits, home: k(u.home), away: k(u.away) };
 }
 
 // ---------------------------------------------------------------------------
@@ -118,8 +133,12 @@ uniform vec3 uJersey[3];
 uniform vec3 uPants[3];
 uniform ivec4 uCut; // shell, body, sleeve, leg
 uniform float uGloss;
+uniform int uCollar;
+uniform vec3 uCollarInk;
+uniform vec3 uBelt;
 float edge(float a, float x) { float w = max(fwidth(x), 1e-5); return smoothstep(a - w, a + w, x); }
 float band(float lo, float hi, float x) { return edge(lo, x) * (1.0 - edge(hi, x)); }
+float camo(vec2 q) { float n = sin(q.x + 1.7 * sin(q.y * 0.8 + 1.0)) + sin(q.y * 1.3 + 1.4 * sin(q.x * 0.9)); return n; }
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 vec3 shellPaint(vec3 p) {
   vec3 c = uShell[0];
@@ -143,6 +162,12 @@ vec3 shellPaint(vec3 p) {
   else if (k == 16) { float down = atan(x, max(y + 0.05, 0.002)); float t = fract(z * 15.0 + 0.55 * down + 0.2); float w = 0.62 - 0.3 * down; c = mix(c, uShell[1], step(0.03, w) * band(0.0, max(w, 0.0), t) * edge(0.012 + 0.05 * step(0.5, fract(z * 7.5 + 0.1)), x)); }
   else if (k == 17) { vec2 q = vec2(z + 0.012, y - 0.004); float a = atan(q.y, q.x); float turn = (a < -0.35 ? a + 6.28318 : a) - 0.62; float u = clamp(turn / 5.1, 0.0, 1.0); float r = length(q); float mid = mix(0.083, 0.047, u), half1 = mix(0.03, 0.007, u); float on = step(0.0, turn) * step(turn, 5.1) * edge(0.012, x); c = mix(c, uShell[1], on * band(mid - half1, mid + half1, r)); }
   else if (k == 18) { float u = clamp((0.085 - z) / 0.17, 0.0, 1.0); float mid = 0.002 + 0.02 * u + 0.055 * u * u; float half1 = mix(0.031, 0.002, u * u); float on = step(z, 0.085) * step(-0.085, z) * edge(0.03, x); c = mix(c, uShell[2], on * (1.0 - edge(0.06, u)) * band(mid - 0.036, mid + 0.036, y)); c = mix(c, uShell[1], on * step(0.05, u) * band(mid - half1, mid + half1, y)); }
+  else if (k == 19) { float on = step(0.5, fract(floor(z * 34.0) * 0.5 + floor(y * 34.0) * 0.5)); c = mix(c, uShell[1], on * (1.0 - smoothstep(-0.05, 0.02, z))); }
+  else if (k == 20) { float w = 0.012 + 0.03 * abs(fract(z * 12.0) - 0.5) * 2.0; c = mix(c, uShell[2], band(-1.0, w + 0.007, x)); c = mix(c, uShell[1], band(-1.0, w, x)); }
+  else if (k == 21) { float s = z + 0.35 * y; c = mix(c, uShell[2], edge(0.058, s) * edge(-0.02, y)); c = mix(c, uShell[1], edge(0.07, s) * edge(-0.012, y)); }
+  else if (k == 22) { float n = camo(vec2(atan(p.x, z) * 5.0, y * 46.0)); c = mix(c, uShell[1], edge(0.35, n)); c = mix(c, uShell[2], 1.0 - edge(-0.85, n)); }
+  else if (k == 23) { float u = clamp((0.09 - z) / 0.2, 0.0, 1.0); float mid = -0.03 + 0.13 * u * u, half1 = mix(0.004, 0.026, u); float on = step(z, 0.09) * edge(0.045, x); c = mix(c, uShell[2], on * band(mid - half1 - 0.007, mid + half1 + 0.007, y)); c = mix(c, uShell[1], on * band(mid - half1, mid + half1, y)); }
+  else if (k == 24) { float a = atan(y + 0.05, z + 0.02); c = mix(c, uShell[1], step(0.5, fract(a * 2.4)) * edge(0.05, x) * edge(-0.05, y)); }
   return c;
 }
 vec3 jerseyPaint(vec3 p) {
@@ -160,7 +185,15 @@ vec3 jerseyPaint(vec3 p) {
   else if (k == 8) c = mix(one, c, smoothstep(0.95, 1.24, y));
   else if (k == 9) { float s = y + 0.02 * sin(p.x * 26.0 + z * 9.0); c = mix(c, one, 0.75 * step(0.55, fract(s * 17.0)) * (1.0 - edge(1.07, s))); }
   else if (k == 10) { float s = (y - 1.2) - 0.75 * p.x * sign(z + 0.001); c = mix(c, two, band(-0.055, 0.055, s) * (1.0 - sleeve)); c = mix(c, one, band(-0.04, 0.04, s) * (1.0 - sleeve)); }
-  else if (k == 11) c = mix(c, two, step(0.5, fract((x > 0.21 ? x * 1.02 : p.x) * 13.5 + 0.25)));
+  else if (k == 11) c = mix(c, one, edge(0.0, p.x));
+  else if (k == 12) { float s = y - 1.12 - 0.5 * x; c = mix(c, one, (band(0.0, 0.035, s) + band(0.105, 0.14, s)) * (1.0 - sleeve)); c = mix(c, two, band(0.052, 0.088, s) * (1.0 - sleeve)); }
+  else if (k == 13) { float n = camo(vec2(p.x * 17.0 + sign(z + 0.001) * 3.0, y * 19.0)); c = mix(c, one, edge(0.45, n)); c = mix(c, two, 1.0 - edge(-0.95, n)); }
+  else if (k == 14) { float up = edge(1.3, y) * (1.0 - step(0.25, x)); c = mix(c, one, up * (band(0.12, 0.142, x) + band(0.186, 0.208, x))); c = mix(c, two, up * band(0.153, 0.175, x)); }
+  else if (k == 15) c = mix(c, one, abs(edge(0.0, p.x) - edge(1.2, y)));
+  else if (k == 16) { vec2 g = vec2(p.x * 42.0, y * 42.0); float r = hash2(floor(g) + step(0.0, z) * 7.0); c = mix(c, r > 0.5 ? one : two, step(0.62 + 0.36 * smoothstep(0.95, 1.4, y), r) * (1.0 - edge(0.3, length(fract(g) - 0.5)))); }
+  else if (k == 17) { float a = atan(y - 0.92, p.x); c = mix(c, one, 0.85 * step(0.5, fract(a * 3.2)) * (1.0 - sleeve) * (1.0 - edge(1.36, y))); }
+  else if (k == 18) { c = mix(c, two, smoothstep(1.28, 1.08, y)); c = mix(c, one, smoothstep(1.12, 0.94, y)); }
+  else if (k == 99) c = mix(c, two, step(0.5, fract((x > 0.21 ? x * 1.02 : p.x) * 13.5 + 0.25)));
   int s = uCut.z;
   // u runs out along the sleeve: 0.30 where the cap of the pad begins, 0.39 on the hem.
   float u = 0.30 + (x - 0.255) * 0.78;
@@ -177,10 +210,16 @@ vec3 jerseyPaint(vec3 p) {
   else if (s == 11) { float t = x - 0.24 + 0.02 * sign(fract(z * 8.0 + 0.25) - 0.5) + 0.12 * z; float up = step(1.24, y); c = mix(c, two, up * band(-0.027, 0.027, t)); c = mix(c, one, up * band(-0.019, 0.019, t)); }
   else if (s == 12) { float big = length(vec2(z + 0.005, y - 1.325)), cut = length(vec2(z - 0.032, y - 1.362)); float on = (1.0 - edge(0.108, big)) * edge(0.075, cut); c = mix(c, two, sleeve * (1.0 - edge(0.116, big)) * edge(0.067, cut)); c = mix(c, one, sleeve * on); }
   else if (s == 13) { float t = u - 0.33 + 0.24 * abs(z); c = mix(c, two, sleeve * edge(0.0, t)); c = mix(c, one, sleeve * edge(0.017, t)); }
+  else if (s == 14) c = mix(c, one, sleeve * band(0.326, 0.356, u));
+  else if (s == 15) { float n = camo(vec2(z * 30.0, u * 95.0)); c = mix(c, one, sleeve * edge(0.3, n)); c = mix(c, two, sleeve * (1.0 - edge(-0.9, n))); }
+  else if (s == 16) { float t = u - 0.31 - 0.3 * abs(z); c = mix(c, one, sleeve * band(0.0, 0.014, t)); c = mix(c, two, sleeve * band(0.022, 0.036, t)); c = mix(c, one, sleeve * band(0.044, 0.058, t)); }
+  else if (s == 17) c = mix(c, one, sleeve * edge(0.0, z));
+  else if (s == 18) c = mix(c, one, sleeve * smoothstep(0.302, 0.385, u));
+  else if (s == 19) { vec2 g = vec2(fract(z * 17.0 + 0.5) - 0.5, (u - 0.345) * 36.0); float a = atan(g.x, g.y); float r = length(g) * (0.72 + 0.28 * cos(a * 5.0)); c = mix(c, one, sleeve * band(0.318, 0.372, u)); c = mix(c, two, sleeve * (1.0 - edge(0.24, r))); }
   // Collar.
   float neck = length(vec2(p.x, z * 0.95));
-  float vee = z > 0.0 ? 0.088 * max(0.0, 1.0 - x / 0.075) * smoothstep(0.015, 0.075, z) : 0.0;
-  c = mix(c, one, edge(1.444, y + vee) * (1.0 - step(0.15, neck)));
+  float vee = z > 0.0 ? (uCollar == 1 ? 0.115 : uCollar == 0 ? 0.088 : 0.0) * max(0.0, 1.0 - x / (uCollar == 1 ? 0.095 : 0.075)) * smoothstep(0.015, 0.075, z) : 0.0;
+  if (uCollar != 3) c = mix(c, uCollarInk, edge(1.444, y + vee) * (1.0 - step(0.15, neck)));
   // Seams: down from the V over the pads, and round the shoulder.
   float seam = band(-0.0011, 0.0011, y - 1.335 + 0.36 * x) * step(0.0, z) * step(x, 0.2) + band(-0.0011, 0.0011, x - 0.232) * step(1.2, y);
   c *= 1.0 - 0.28 * clamp(seam, 0.0, 1.0);
@@ -201,8 +240,13 @@ vec3 pantsPaint(vec3 p) {
   else if (k == 6) { float on = step(0.5, fract(floor(y * 26.0) * 0.5 + floor(a * 6.0) * 0.5)); c = mix(c, on > 0.5 ? uPants[1] : uPants[2], out1 * (1.0 - edge(0.33, s))); }
   else if (k == 7) { c = mix(c, uPants[1], out1 * (1.0 - edge(0.72, s))); }
   else if (k == 8) { float t = fract(y * 9.0 + 0.35 * s); c = mix(c, uPants[1], out1 * (1.0 - edge(0.75 * (1.0 - t), s)) * step(0.3, y)); }
+  else if (k == 9) c = mix(c, uPants[1], out1 * (band(-0.03, 0.03, a) + band(0.3, 0.35, s)));
+  else if (k == 10) { float n = camo(vec2(a * 5.0 + p.x * 9.0, y * 17.0)); c = mix(c, uPants[1], edge(0.45, n)); c = mix(c, uPants[2], 1.0 - edge(-0.95, n)); }
+  else if (k == 11) c = mix(c, uPants[1], smoothstep(0.78, 0.44, y));
+  else if (k == 12) { c = mix(c, uPants[1], 1.0 - edge(0.6, y)); c = mix(c, uPants[2], band(0.6, 0.62, y)); }
+  else if (k == 13) { float t = fract(y * 7.0 + 0.55 * s); c = mix(c, uPants[1], out1 * band(0.0, 0.3, t) * (1.0 - edge(0.42, s))); c = mix(c, uPants[2], out1 * band(0.42, 0.62, t) * (1.0 - edge(0.42, s))); }
   // Belt.
-  c = mix(c, uPants[1] * 0.6, band(0.968, 0.996, y));
+  c = mix(c, uBelt, band(0.968, 0.996, y));
   return c;
 }
 `;
