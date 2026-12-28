@@ -5,6 +5,7 @@
  */
 import { useEffect } from "react";
 import { isSystemMenuOpen, openSystemMenu, closeSystemMenu, subscribeSystemMenu } from "../../lib/systemMenu";
+import { inHand } from "../../lib/pads";
 import "./padNav.css";
 
 export type Dir = "left" | "right" | "up" | "down";
@@ -106,6 +107,9 @@ export function movePad(dir: Dir, root: HTMLElement = padRoot()): boolean {
 }
 export function pressPad(root: HTMLElement = padRoot()) {
   const el = document.activeElement as HTMLElement | null;
+  // A cutscene is on: the press is for its way out, whatever was chosen on the page behind it.
+  const out = isSystemMenuOpen() ? undefined : Array.from(document.querySelectorAll<HTMLElement>("[data-pad-go]")).filter(seen).pop();
+  if (out && !(el instanceof HTMLButtonElement && out.parentElement?.contains(el))) { out.click(); return; }
   if (!el || el === document.body || !root.contains(el)) {
     // Nothing is chosen yet. A screen that waits for any key takes this one; otherwise the first control lights up.
     if (!key(document.body, "Enter") && stopsIn(root).length) movePad("down", root);
@@ -179,19 +183,18 @@ export function usePadNav() {
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.getGamepads) return;
     const unguard = guardPads();
-    let raf = 0, was = 0;
+    let id = 0, was = 0;
     const held = new Map<string, number>();
-    const pads = () => Array.from(realPads?.() ?? navigator.getGamepads()).filter((p): p is Gamepad => !!p && p.connected);
+    const pads = () => inHand(realPads?.() ?? navigator.getGamepads());
     const lit = (on: boolean) => { if (on) document.documentElement.dataset.pad = ""; else delete document.documentElement.dataset.pad; };
     const act: Record<string, () => void> = {
       b16: () => (isSystemMenuOpen() ? closeSystemMenu() : openSystemMenu()),
       b0: () => pressPad(), b1: backPad, b4: () => void stepTabs(-1), b5: () => void stepTabs(1), b6: () => void stepTabs(-1, undefined, '[role="tablist"]'), b7: () => void stepTabs(1, undefined, '[role="tablist"]'),
       up: () => void movePad("up"), down: () => void movePad("down"), left: () => void movePad("left"), right: () => void movePad("right"),
     };
-    const loop = (t: number) => {
-      const p = pads()[0];
-      raf = p ? requestAnimationFrame(loop) : 0;
-      if (!p) return;
+    const look = () => {
+      const p = pads()[0], t = performance.now();
+      if (!p) { window.clearInterval(id); id = 0; return; }
       const dt = Math.min(0.05, (t - was) / 1000);
       was = t;
       const [x = 0, y = 0, rx = 0, ry = 0] = p.axes, on = (i: number) => !!p.buttons[i]?.pressed;
@@ -206,7 +209,8 @@ export function usePadNav() {
       }
       if ((!owners || isSystemMenuOpen()) && (Math.abs(rx) > 0.25 || Math.abs(ry) > 0.25)) { lit(true); scroll(rx * 1100 * dt, ry * 1100 * dt); }
     };
-    const start = () => { if (!raf) raf = requestAnimationFrame(loop); };
+    // More often than pictures are drawn: a quick tap on a slow computer is still a tap.
+    const start = () => { if (!id) id = window.setInterval(look, 8); };
     const mouse = (e: PointerEvent) => { if (e.movementX || e.movementY || e.type === "pointerdown") lit(false); };
     window.addEventListener("gamepadconnected", start);
     window.addEventListener("pointermove", mouse);
@@ -217,7 +221,7 @@ export function usePadNav() {
       window.removeEventListener("gamepadconnected", start);
       window.removeEventListener("pointermove", mouse);
       window.removeEventListener("pointerdown", mouse);
-      cancelAnimationFrame(raf);
+      window.clearInterval(id);
       lit(false);
     };
   }, []);

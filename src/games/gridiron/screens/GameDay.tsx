@@ -169,8 +169,10 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
     if (action === "select") {
       // X skips whatever the broadcast is showing.
       if (!k.paused && !k.sim && k.air.active && isSegment(k.air.active.payload)) { skipping.current = true; return k.skipShow(); }
-      if (k.status === "between") return k.nextSnap();
+      if (k.replaying && !on.busy) return k.backToLive();
+      if (k.status === "between" && !on.busy) return k.nextSnap();
       if (on.busy) pressPad(gmRoot());
+      else if (k.air.active) k.skipShow();
       return;
     }
     if (action === "back") { if (k.replaying) k.backToLive(); else if (k.sim) k.resume(); return; }

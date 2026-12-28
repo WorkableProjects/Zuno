@@ -2,6 +2,7 @@
  * Input → actions (UX_UI_SPEC §2). Keyboard listeners, Gamepad API polling (called from the loop) and touch buttons all
  * feed one held-state table. `pressed` holds actions that went down since the last `endFrame()`.
  */
+import { inHand } from "../../../lib/pads";
 export type Action = "up" | "down" | "left" | "right" | "confirm" | "back" | "run" | "menu" | "party" | "log" | "repeat";
 
 export const KEYMAP: Record<string, Action> = {
@@ -86,8 +87,7 @@ export class Input {
 
   /** Poll the first connected gamepad; call once per update. B held while moving = run (UX §2). */
   pollGamepad(nav: Navigator | undefined): void {
-    const pads = nav?.getGamepads?.() ?? [];
-    const pad = [...pads].find((p) => p && p.connected);
+    const pad = inHand(nav?.getGamepads?.() ?? [])[0];
     const now = new Set<string>();
     if (pad) {
       for (const [i, a] of PAD) if (pad.buttons[i]?.pressed) now.add(`${a}`);

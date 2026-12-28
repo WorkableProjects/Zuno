@@ -44,7 +44,7 @@ function Show({ kind, onDone }: { kind: "draft" | "sign"; onDone: () => void }) 
   const cast = useMemo(() => ({ man: dressedUp(p), boss: BOSS, one: kinOf(p, 0), two: kinOf(p, 1), three: kinOf(p, 2), agent: kinOf(p, 2), coach: { look: headLook(l.world!, myTeam(l)) } }) as never, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (still) { onDone(); return; } const id = window.setTimeout(onDone, film.ms + 300); return () => window.clearTimeout(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (still) return null;
-  return <div className="rd-show"><Suspense fallback={null}><Theatre film={film} team={t as never} cast={cast} num={p.num} name={`${p.first} ${p.last}`} title={kind === "draft" ? (d?.pick ? `Pick ${d.pick}` : "Signed") : "Signed"} onLine={setLine} /></Suspense>{line && <p>{line}</p>}<Press onClick={onDone}>Skip</Press></div>;
+  return <div className="rd-show"><Suspense fallback={null}><Theatre film={film} team={t as never} cast={cast} num={p.num} name={`${p.first} ${p.last}`} title={kind === "draft" ? (d?.pick ? `Pick ${d.pick}` : "Signed") : "Signed"} onLine={setLine} /></Suspense>{line && <p>{line}</p>}<Press data-pad-go="" onClick={onDone}>Skip</Press></div>;
 }
 
 export function Signing() {

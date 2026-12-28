@@ -1,13 +1,13 @@
 /** The controller he plays with, a PlayStation 5 or an Xbox one: finding it, reading it, and letting it shake. Nothing runs until one is connected. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { bit, BTN, KEYBOARD, padKind, type Btn, type PadKind, type PadState } from "../sim/control/pad";
+import { padsNow } from "../../../lib/pads";
+import { bit, BTN, KEYBOARD, kindOfPad, type Btn, type PadKind, type PadState } from "../sim/control/pad";
 
-const pads = (): Gamepad[] => (typeof navigator === "undefined" || !navigator.getGamepads ? [] : Array.from(navigator.getGamepads()).filter((p): p is Gamepad => !!p));
-/** The one used last, when there are more. Any other kind of controller still moves through menus, but does not play. */
-export const findPlayPad = (): Gamepad | null => pads().filter((p) => p.connected && padKind(p.id)).sort((a, b) => b.timestamp - a.timestamp)[0] ?? null;
+/** The one used last, when there are more. One whose buttons nobody can tell apart still moves through menus, but does not play. */
+export const findPlayPad = (): Gamepad | null => padsNow().find((p) => kindOfPad(p)) ?? null;
 
 /** One reading, in the shape the game wants it. */
-export function readPad(p: Pick<Gamepad, "buttons" | "axes"> & { id?: string }): PadState {
+export function readPad(p: Pick<Gamepad, "buttons" | "axes"> & { id?: string; mapping?: string }): PadState {
   let b = 0;
   for (const k of Object.keys(BTN) as Btn[]) {
     const x = p.buttons[BTN[k]];
@@ -15,7 +15,7 @@ export function readPad(p: Pick<Gamepad, "buttons" | "axes"> & { id?: string }):
     if (x && (x.pressed || x.value > 0.34)) b |= bit(k);
   }
   // An Xbox controller has no touchpad: its View button does that work.
-  if (p.id && padKind(p.id) === "xbox" && b & bit("create")) b = (b & ~bit("create")) | bit("touch");
+  if (p.id && kindOfPad(p) === "xbox" && b & bit("create")) b = (b & ~bit("create")) | bit("touch");
   const at = (n: number) => { const v = p.axes[n] ?? 0; return Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; };
   return { b, lx: at(0), ly: -at(1), rx: at(2), ry: -at(3) };
 }
@@ -73,7 +73,7 @@ let kind: PadKind = (() => { try { return localStorage.getItem(KEPT) === "xbox" 
 const told = new Set<() => void>();
 /** Whose buttons to draw: the controller he plays with now, or the one he played with last. */
 function heldNow() {
-  const p = findPlayPad(), now = p ? padKind(p.id) : keysOn ? "keys" : null;
+  const p = findPlayPad(), now = p ? kindOfPad(p) : keysOn ? "keys" : null;
   if (!now || now === kind) return;
   kind = now;
   try { if (kind !== "keys") localStorage.setItem(KEPT, kind); } catch { /* only a convenience */ }
