@@ -8,14 +8,15 @@ import { inkHex, type Ink } from "./field3d/uniforms";
 export const SHAPES = ["bowl", "horseshoe", "sidelines"] as const;
 export const ROOFS = ["open", "canopy", "halo", "sails", "arches", "wings"] as const;
 export const INDOORS = ["dome", "glass", "truss", "petals", "spine", "quilt"] as const;
-export const SEATS = ["one", "two", "grey", "mixed", "stripes", "fade", "checks", "rings"] as const;
+export const SEATS = ["one", "two", "grey", "mixed", "stripes", "fade", "checks", "rings", "blocks", "diagonal", "halves", "speckled", "pinstripe"] as const;
 export const FACADES = ["ribs", "brick", "glass", "columns", "panels"] as const;
 export const LIGHTS = ["towers", "masts", "banks", "ring"] as const;
 export const SCREENS = ["ends", "one", "corners", "center"] as const;
 export const LANDMARKS = ["none", "lighthouse", "masts", "smokestacks", "palms", "rocks", "bells", "watertower", "derrick", "bridge", "wheel", "pines", "clocktower", "obelisk", "crystals", "fins", "torch", "beacon"] as const;
-export const MOWS = ["bands", "wide", "checks", "diagonal", "waves", "solid"] as const;
-export const GRASSES = ["natural", "deep", "bright", "dry", "club"] as const;
-export const ZONES = ["plain", "frame", "slashes", "checks", "fade", "bare"] as const;
+export const MOWS = ["bands", "wide", "checks", "diagonal", "waves", "solid", "rings", "burst", "diamonds"] as const;
+export const GRASSES = ["natural", "deep", "bright", "dry", "club", "own"] as const;
+export const ZONES = ["plain", "frame", "slashes", "checks", "fade", "bare", "stripes", "diamonds", "split"] as const;
+export const CROWDS = ["mixed", "main", "second", "white", "black", "own"] as const;
 export const MIDS = ["crest", "huge", "small", "none"] as const;
 
 export interface StadiumDesign {
@@ -32,12 +33,17 @@ export interface StadiumDesign {
   screens: (typeof SCREENS)[number]; /** Percent of the usual size. */ screenSize: number;
   landmark: (typeof LANDMARKS)[number];
   mow: (typeof MOWS)[number]; grass: (typeof GRASSES)[number]; zones: (typeof ZONES)[number]; zoneInk: Ink; mid: (typeof MIDS)[number];
+  // Left out, these are as they are everywhere: gold posts, white lines, both end zones with the names of the clubs, fans in what they like.
+  goalInk?: Ink; padInk?: Ink; lineInk?: Ink; turfInk?: Ink;
+  /** Painted in the end zones instead of the names. */
+  wordA?: string; wordB?: string;
+  crowd?: (typeof CROWDS)[number]; crowdInk?: Ink;
 }
 type Pick1<T extends readonly unknown[]> = T[number];
 const one = <T extends readonly string[]>(list: T) => ({ list, is: (v: unknown): v is T[number] => list.includes(v as string) });
-const CHOICES = { shape: one(SHAPES), roof: one(ROOFS), indoor: one(INDOORS), facade: one(FACADES), seats: one(SEATS), lights: one(LIGHTS), screens: one(SCREENS), landmark: one(LANDMARKS), mow: one(MOWS), grass: one(GRASSES), zones: one(ZONES), mid: one(MIDS) } as const;
+const CHOICES = { shape: one(SHAPES), roof: one(ROOFS), indoor: one(INDOORS), facade: one(FACADES), seats: one(SEATS), lights: one(LIGHTS), screens: one(SCREENS), landmark: one(LANDMARKS), mow: one(MOWS), grass: one(GRASSES), zones: one(ZONES), mid: one(MIDS), crowd: one(CROWDS) } as const;
 export const SPANS = { lower: [6, 32], club: [0, 10], upper: [0, 30], dip: [0, 90], screenSize: [60, 150] } as const;
-const INKS = ["roofInk", "steel", "seatA", "seatB", "wall", "zoneInk"] as const;
+const INKS = ["roofInk", "steel", "seatA", "seatB", "wall", "zoneInk", "goalInk", "padInk", "lineInk", "turfInk", "crowdInk"] as const;
 const inkOk = (v: unknown): v is Ink => typeof v === "string" && (/^[abdlwksgc]$/.test(v) || /^#[0-9a-f]{6}$/i.test(v));
 
 type Row = [shape: Pick1<typeof SHAPES>, lower: number, club: number, upper: number, dip: number, roof: Pick1<typeof ROOFS>, indoor: Pick1<typeof INDOORS>, roofInk: Ink, facade: Pick1<typeof FACADES>, steel: Ink,
@@ -128,6 +134,12 @@ export function homeOf(t: Club): StadiumDesign {
   const [a, b, c, d] = [from(), from(), from(), from()];
   return { ...a, roof: b.roof, indoor: c.indoor, facade: d.facade, seats: b.seats, seatA: "a", seatB: "b", wall: "a", landmark: c.landmark, mow: d.mow, zones: b.zones, zoneInk: "a", screens: d.screens };
 }
+/** What can be painted in an end zone: letters, digits and a few marks, up to sixteen of them. */
+export const wordOf = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9 .&'-]/g, "").replace(/ +/g, " ").trim().slice(0, 16);
+/** The color the fans were asked to wear, or null when they wear what they like. */
+export function wornBy(d: StadiumDesign, colors: readonly [string, string]): string | null {
+  switch (d.crowd) { case "main": return colors[0]; case "second": return colors[1]; case "white": return "#ECEDE8"; case "black": return "#17191B"; case "own": return inkHex(d.crowdInk ?? "a", colors); default: return null; }
+}
 /** Anything that isn't a sound design is left out. */
 export function readStadium(v: unknown): Partial<StadiumDesign> | undefined {
   if (typeof v !== "object" || v === null) return undefined;
@@ -135,6 +147,7 @@ export function readStadium(v: unknown): Partial<StadiumDesign> | undefined {
   for (const [k, c] of Object.entries(CHOICES)) if (c.is(x[k])) out[k] = x[k];
   for (const [k, [lo, hi]] of Object.entries(SPANS)) if (typeof x[k] === "number" && Number.isFinite(x[k])) out[k] = Math.min(hi, Math.max(lo, Math.round(x[k] as number)));
   for (const k of INKS) if (inkOk(x[k])) out[k] = x[k];
+  for (const k of ["wordA", "wordB"] as const) if (typeof x[k] === "string") { const w = wordOf(x[k] as string); if (w) out[k] = w; }
   return Object.keys(out).length ? (out as Partial<StadiumDesign>) : undefined;
 }
 /** What the club plays in today. */

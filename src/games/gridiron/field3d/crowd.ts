@@ -1,4 +1,5 @@
 /** The crowd: strips of seats drawn many times, each seat with its own person. Tens of thousands of fans in one draw call. */
+import { stadiumOf, wornBy } from "../gmStadium";
 import type { Rite } from "../nfl/rituals";
 import * as THREE from "three";
 import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
@@ -268,12 +269,12 @@ export class Crowd {
     this.geo.setAttribute("iRun", new THREE.InstancedBufferAttribute(Float32Array.from(run.flat()), 4));
     this.geo.setAttribute("iMore", new THREE.InstancedBufferAttribute(Float32Array.from(more.flat()), 4));
     this.geo.instanceCount = this.all;
-    const c = (hex: string) => ({ value: new THREE.Color(hex) });
+    const c = (hex: string) => ({ value: new THREE.Color(hex) }), asked = wornBy(stadiumOf(home), home.colors);
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, fog: true, alphaToCoverage: true,
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-        uPeople: { value: people() }, uA: c(home.colors[0]), uB: c(home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
+        uPeople: { value: people() }, uA: c(asked ?? home.colors[0]), uB: c(asked ?? home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
         uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
