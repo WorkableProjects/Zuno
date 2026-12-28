@@ -102,6 +102,10 @@ Their 3D is one engine (`broadcast/hook/air3d.ts`): a world per channel for boar
 play, for everything thrown over the picture (`hit`). A new kind of play gets a line there in all three. It lies on the field, under every control, never
 over a live ball, and stops by itself on a slow device. A renderer gets its size through `fit()` (`field3d/fit.ts`), never with `setSize` in every frame.
 
+**Beats** (`broadcast/air/beats.ts`, pure and tested) are what a scorebug notices beyond the single play. One line in `BEATS` is a family (how each machine
+moves), a rank and three names, one per channel; the fact is the same everywhere. Counts come from `countOf` (`broadcast/view.ts`), never from what a
+component happened to see. Look at one with `&beat=<id>&show=none` on the dev page, at the 3D without a graphics card with `&patient`.
+
 ### How it has to behave
 
 - **Animation heavy, and its own.** Every board, card, ticker line, takeover and replay gate arrives, lives and leaves with motion that belongs to

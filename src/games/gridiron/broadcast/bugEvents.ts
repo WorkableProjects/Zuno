@@ -8,7 +8,7 @@ import type { Seen } from "./bugState";
 import type { NewItem } from "./eventQueue";
 import { RANK } from "./eventQueue";
 import { downText, plural, spotText } from "./situation";
-import { currentDrive, driveOf, howText, other, playerRef, type View } from "./view";
+import { countOf, currentDrive, driveOf, howText, other, playerRef, type Count, type View } from "./view";
 
 export type BugEventKind =
   | "touchdown" | "defensive-touchdown" | "return-touchdown" | "safety" | "final"
@@ -33,6 +33,8 @@ export interface BugEvent {
   ms?: number;
   /** Whoever scored, for a package that shows him. */
   man?: Pick<Player, "id" | "first" | "last" | "pos" | "num" | "age" | "look">;
+  /** The game so far, this play included. */
+  count?: Count;
   /** Final only. */
   winner?: 0 | 1 | null;
 }
@@ -112,7 +114,8 @@ export function eventsFor(r: PlayRecord, at: Seen, to: Seen, v: View): BugEvent[
     const now = lead(to.score);
     if (now !== null && now !== lead(from) && to.phase !== "final" && from[0] + from[1] > 0) out.push({ kind: "lead", size: "inline", side: now, title: `${v.teams[now].abbr} lead by ${Math.abs(to.score[0] - to.score[1])}` });
   }
-  return out;
+  const count = out.length ? countOf(v.plays) : undefined;
+  return out.map((e) => ({ ...e, count }));
 }
 
 /** A flag: what it was, who did it, what it costs and where that leaves the offense. */

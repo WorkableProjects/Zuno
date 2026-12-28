@@ -10,6 +10,8 @@ import { TeamLogo } from "../../screens/ui";
 import { driveOn, panelVars, Roll, useFact } from "../bugParts";
 import { HOLIDAYS } from "../themes";
 import { useAir } from "../air/useAir";
+import { BEATS, beatName, beatOfBoard, beatOfEvent, familyOf, FAMILY_CUE, FLEETING, freshMemory, skyOf, stageOf, type Beat, type Family } from "../air/beats";
+import { hit } from "../air/booth";
 import type { AirPack } from "../air/engine";
 import { cls, downOf, Mark, Plus, round, Timeouts, v, wonBy, type Shown } from "./pieces";
 import { roundMark, STATIONS } from "./stations";
@@ -51,22 +53,47 @@ function useTally(s: Shown): Tally {
   useEffect(() => {
     if (!e) return;
     const td = /touchdown/.test(e.kind), worth = WORTH[e.kind];
-    set((x) => ({ tds: td ? (e.side === 0 ? [x.tds[0] + 1, x.tds[1]] : [x.tds[0], x.tds[1] + 1]) : x.tds, best: x.best + (worth >= 0.55 && e.kind !== "final" ? 1 : 0), train: Math.min(5, x.train + (worth >= 0.35 ? worth : 0)), burn: td ? (e.side ? 0 : 1) : x.burn, gold: td ? e.side : x.gold }));
+    set((x) => ({ tds: e.count?.tds ?? (td ? (e.side === 0 ? [x.tds[0] + 1, x.tds[1]] : [x.tds[0], x.tds[1] + 1]) : x.tds), best: x.best + (worth >= 0.55 && e.kind !== "final" ? 1 : 0), train: Math.min(5, x.train + (worth >= 0.35 ? worth : 0)), burn: td ? (e.side ? 0 : 1) : x.burn, gold: td ? e.side : x.gold }));
     if (!td) return;
     // It burns for as long as the scene is on, and a while after it: then stone is stone again.
     const id = window.setTimeout(() => set((x) => ({ ...x, burn: null, gold: null })), (s.event?.ms ?? 7000) + 6000);
     return () => window.clearTimeout(id);
   }, [s.event?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A game picked up again, or skipped ahead, wears what happened in it.
+  const seen = s.info?.count?.tds; useEffect(() => { if (seen) set((x) => (x.tds[0] === seen[0] && x.tds[1] === seen[1] ? x : { ...x, tds: [seen[0], seen[1]] })); }, [seen?.[0], seen?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   // A train that nobody feeds loses a car every minute and a half.
   useEffect(() => { const id = window.setInterval(() => set((x) => (x.train > 0 ? { ...x, train: Math.max(0, x.train - 0.5) } : x)), 45_000); return () => window.clearInterval(id); }, []);
   return t;
 }
+/** The beat that is on: it waits until the event it belongs to has been read, and gives way to the next event. */
+const BEAT_MS = 5200, BEAT_GAP = 9000;
+function useBeat(s: Shown): Beat | null {
+  const [on, set] = useState<Beat | null>(null), mem = useRef(freshMemory()), was = useRef<Shown["bug"] | null>(null), wait = useRef<Beat | null>(null), last = useRef(-1e9), e = s.event?.payload, pack = s.theme.tv as AirPack;
+  useEffect(() => { if (e) { const b = beatOfEvent(e, s.bug); if (b && (!wait.current || BEATS[b.id][1] >= BEATS[wait.current.id][1])) wait.current = b; } }, [s.event?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const old = was.current, b = beatOfBoard(old, s.bug, mem.current), moved = old && (old.down !== s.bug.down || old.spot !== s.bug.spot); was.current = s.bug; if (moved) { if (wait.current && FLEETING.has(wait.current.id)) wait.current = null; set((x) => (x && FLEETING.has(x.id) ? null : x)); } if (b && (!wait.current || BEATS[b.id][1] > BEATS[wait.current.id][1])) wait.current = b; }, [s.bug.down, s.bug.spot, s.bug.period, s.bug.redZone, s.bug.twoMinute, s.bug.final, s.bug.teams[0].timeouts, s.bug.teams[1].timeouts]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const now = performance.now(), b = wait.current;
+      // Never over an event, and the small ones not in a row.
+      if (!b || s.event || (BEATS[b.id][1] < 5 && now - last.current < BEAT_GAP)) return;
+      wait.current = null; last.current = now; set(b); hit(pack, FAMILY_CUE[familyOf(b.id)]);
+    }, 260);
+    return () => window.clearInterval(id);
+  }, [s.event?.id, pack]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!on) return; const id = window.setTimeout(() => set(null), BEAT_MS); return () => window.clearTimeout(id); }, [on]);
+  // To look at one on the dev page: &beat=third-long
+  const asked = import.meta.env.DEV && typeof location !== "undefined" ? (new URLSearchParams(location.search).get("beat") as Beat["id"] | null) : null;
+  return s.event ? null : asked && BEATS[asked] ? { id: asked, text: "12 yards to go", side: 0 } : on;
+}
+const ICON: Record<Family, string> = { fire: "M12 2C13 7 18 9 18 15A6 6 0 0 1 6 15C6 12 8 11 9 8 10 10 11 10 12 2z", clock: "M12 3A9 9 0 1 0 12 21 9 9 0 0 0 12 3zM11 7h2v5l4 2-1 2-5-3z", wall: "M3 5h8v4H3zM13 5h8v4h-8zM7 10h10v4H7zM3 10h3v4H3zM18 10h3v4h-3zM3 15h8v4H3zM13 15h8v4h-8z", crown: "M3 18L2 7l6 4 4-7 4 7 6-4-1 11zM3 19h18v2H3z", bolt: "M14 2L5 13h6l-2 9 10-12h-6z", eye: "M1 12C5 5 19 5 23 12 19 19 5 19 1 12zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", doom: "M12 2a8 8 0 0 0-8 8c0 4 2 5 3 6v4h10v-4c1-1 3-2 3-6a8 8 0 0 0-8-8zM9 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM15 9a2 2 0 1 1 0 4 2 2 0 0 1 0-4z", star: "M12 2l3 7 7 .600-5.300 4.700L18.500 22 12 17.800 5.500 22l1.800-7.700L2 9.600 9 9z" };
+/** The name of a beat, with its sign. */
+const Called = ({ beat, pack }: { beat: Beat; pack: AirPack }) => <><svg className="air-sign" viewBox="0 0 24 24"><path fillRule="evenodd" d={ICON[familyOf(beat.id)]} /></svg>{beatName(beat.id, pack)}</>;
 const Flames = ({ n = 7 }: { n?: number }) => <span className="air-flames">{many(n, (i) => <i key={i} style={v({ "--i": i, "--r": ((i * 37) % 23) / 23, "--n": n })} />)}</span>;
 
 /** Twitch: a stepped block with a thick shadow down to the left. The tab, the two rows, the drawer and the annex are one piece. */
-function Tw({ s, tally }: { s: Shown; tally: Tally }) {
+function Tw({ s, tally, beat }: { s: Shown; tally: Tally; beat: Beat | null }) {
   const news = newsOf(s), fact = useFact(s.info, s.bug), drive = useDrive(s), red = s.bug.redZone && !news;
-  const say = news?.more ? { key: news.key, tone: news.tone, tag: "", text: news.more } : fact.open && fact.at ? { key: fact.at.key, tone: fact.at.tone ?? "fact", tag: fact.at.tag, text: fact.at.text } : null;
+  const say = news?.more ? { key: news.key, tone: news.tone, tag: "" as ReactNode, text: news.more } : beat ? { key: `b${beat.id}`, tone: "beat", tag: <Called beat={beat} pack="tw" /> as ReactNode, text: beat.text } : fact.open && fact.at ? { key: fact.at.key, tone: fact.at.tone ?? "fact", tag: fact.at.tag, text: fact.at.text } : null;
   const line = useTurn(say ? `${say.key}${say.text}` : "none", say, 210), row = useTurn(news ? news.key : red ? `red${s.bug.down}` : s.bug.down, news, 170);
   return (
     <div className="xtw" data-news={news?.tone} data-over={tally.train >= 4.2 || undefined}>
@@ -88,11 +115,11 @@ function Tw({ s, tally }: { s: Shown; tally: Tally }) {
 }
 
 /** SportsCenter: a bar of metal from edge to edge. The placard on the right turns over; the rail below says one thing at a time. */
-function Sc({ s, tally }: { s: Shown; tally: Tally }) {
+function Sc({ s, tally, beat }: { s: Shown; tally: Tally; beat: Beat | null }) {
   const news = newsOf(s), fact = useFact(s.info, s.bug), drive = useDrive(s), red = s.bug.redZone;
   const card = useTurn(news ? news.key : s.bug.down, news, 180);
-  const say = news ? { key: news.key, tone: news.tone, tag: String(news.word), text: news.more ?? `${s.bug.teams[1].name} at ${s.bug.teams[0].name}` } : fact.at ? { key: fact.at.key, tone: red ? "red" : fact.at.tone ?? "fact", tag: fact.at.tag, text: fact.at.text } : { key: "names", tone: red ? "red" : "fact", tag: red ? "Red zone" : "Tonight", text: `${s.bug.teams[1].city} ${s.bug.teams[1].name} at ${s.bug.teams[0].city} ${s.bug.teams[0].name}` };
-  const line = useTurn(`${say.key}${say.tag}${say.text}`, say, 240);
+  const say = news ? { key: news.key, tone: news.tone, tag: String(news.word) as ReactNode, text: news.more ?? `${s.bug.teams[1].name} at ${s.bug.teams[0].name}` } : beat ? { key: `b${beat.id}`, tone: "beat", tag: <Called beat={beat} pack="sc" /> as ReactNode, text: beat.text } : fact.at ? { key: fact.at.key, tone: red ? "red" : fact.at.tone ?? "fact", tag: fact.at.tag, text: fact.at.text } : { key: "names", tone: red ? "red" : "fact", tag: red ? "Red zone" : "Tonight", text: `${s.bug.teams[1].city} ${s.bug.teams[1].name} at ${s.bug.teams[0].city} ${s.bug.teams[0].name}` };
+  const line = useTurn(`${say.key}${say.text}`, say, 240);
   return (
     <div className="xsc" data-news={news?.tone}>
       <div className="xsc-medal"><svg viewBox="0 0 120 120"><defs><linearGradient id="xsc-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".48" stopColor="#8D95A1" /><stop offset=".52" stopColor="#4B525E" /><stop offset="1" stopColor="#E9ECF0" /></linearGradient><radialGradient id="xsc-r" cx=".5" cy=".28" r=".8"><stop offset="0" stopColor="#FF5A54" /><stop offset="1" stopColor="#A80D20" /></radialGradient></defs><circle cx="60" cy="60" r="58" fill="url(#xsc-c)" /><circle cx="60" cy="60" r="51" fill="#0D0F14" /><circle cx="60" cy="60" r="47" fill="url(#xsc-r)" />
@@ -126,12 +153,12 @@ const GEAR = `M${Array.from({ length: 72 }, (_, i) => { const a = (i / 72) * Mat
 /** One for every touchdown a side has let in. */
 const SCARS = ["M30 0L44 18 36 30 58 62", "M250 0L228 22 240 34 214 62", "M120 0L132 14 118 28 140 44 132 62", "M0 40L26 34 40 48 70 40", "M280 30L244 26 226 40 196 30", "M170 62L162 44 180 30 168 12"];
 const WIN = /touchdown|field-goal|point|lead|safety|final/, BLOW = /interception|fumble|sack|downs/;
-function Co({ s, tally }: { s: Shown; tally: Tally }) {
+function Co({ s, tally, beat }: { s: Shown; tally: Tally; beat: Beat | null }) {
   const news = newsOf(s), fact = useFact(s.info, s.bug), drive = useDrive(s), e = s.e, red = s.bug.redZone, last = /^4/.test(s.bug.period) && !s.bug.final;
   const act = (x: 0 | 1) => (s.bug.final ? (s.bug.teams[x].score >= s.bug.teams[x ? 0 : 1].score ? "raise" : "kneel") : e && WIN.test(e.kind) && !/missed|no-point/.test(e.kind) ? (e.side === x ? "raise" : "kneel") : e && BLOW.test(e.kind) ? (e.side === x ? "strike" : "reel") : red && s.poss !== null && s.poss !== x ? "brace" : s.poss === x ? "march" : "stand");
   const stone = useTurn(news ? news.key : s.bug.down, news, 200);
-  const say = news?.more ? { key: news.key, tag: "", text: news.more } : fact.open && fact.at ? fact.at : { key: "field", tag: "", text: s.bug.spot ? `Ball on ${s.bug.spot}` : `${s.bug.teams[1].name} at ${s.bug.teams[0].name}` };
-  const line = useTurn(`${say.key}${say.tag}${say.text}`, say, 220);
+  const say = news?.more ? { key: news.key, tag: "" as ReactNode, text: news.more } : beat ? { key: `b${beat.id}`, tag: <Called beat={beat} pack="colossus" /> as ReactNode, text: beat.text } : fact.open && fact.at ? fact.at : { key: "field", tag: "", text: s.bug.spot ? `Ball on ${s.bug.spot}` : `${s.bug.teams[1].name} at ${s.bug.teams[0].name}` };
+  const line = useTurn(`${say.key}${say.text}`, say, 220);
   return (
     <div className="xco" data-news={news?.tone} data-last={last || undefined} data-wrath={(last && Math.abs(s.bug.teams[0].score - s.bug.teams[1].score) <= 8) || undefined}>
       <Giant s={s} x={1} act={act(1)} tally={tally} />
@@ -160,7 +187,7 @@ function Thrown({ s, power }: { s: Shown; power: number }) {
   return <><span ref={here} hidden />{stage && on && createPortal(<Air3D key={s.event!.id} pack={s.theme.tv as AirPack} mode="hit" kind={e.kind} win={s.colors[e.side].bg} lose={s.colors[e.side ? 0 : 1].bg} power={power} />, stage)}</>;
 }
 export function AirBug(s: Shown) {
-  const pack = s.theme.tv as AirPack, el = useRef<HTMLDivElement>(null), tally = useTally(s), power = Math.min(1, (tally.tds[0] + tally.tds[1]) / 7);
+  const pack = s.theme.tv as AirPack, el = useRef<HTMLDivElement>(null), tally = useTally(s), power = Math.min(1, (tally.tds[0] + tally.tds[1]) / 7), beat = useBeat(s), most = Math.min(5, Math.max(...tally.tds));
   useAir(pack, el, s.bug, s.event, s.reduced, s.entering);
-  return <><div className="air" data-pack={pack} data-red={s.bug.redZone || undefined} ref={el} aria-hidden="true">{pack === "tw" ? <Tw s={s} tally={tally} /> : pack === "sc" ? <Sc s={s} tally={tally} /> : <Co s={s} tally={tally} />}<Thrown s={s} power={power} /></div><span className="gr-sr">{STATIONS[pack].name}</span></>;
+  return <><div className="air" data-pack={pack} data-red={s.bug.redZone || undefined} data-beat={beat ? familyOf(beat.id) : undefined} data-sky={skyOf(s.cond)} data-stage={stageOf(s.bug)} data-tds={most || undefined} ref={el} aria-hidden="true">{pack === "tw" ? <Tw s={s} tally={tally} beat={beat} /> : pack === "sc" ? <Sc s={s} tally={tally} beat={beat} /> : <Co s={s} tally={tally} beat={beat} />}<span className="air-sky">{many(12, (i) => <i key={i} style={v({ "--i": i, "--r": ((i * 37) % 23) / 23 })} />)}</span><Thrown s={s} power={power} /></div><span className="gr-sr">{STATIONS[pack].name}</span></>;
 }

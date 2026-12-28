@@ -31,6 +31,21 @@ export interface View {
 export const other = (s: 0 | 1): 0 | 1 => (s === 0 ? 1 : 0);
 export const SIDES: Array<0 | 1> = [0, 1];
 
+/** What a scorebug counts, from every play that has been seen: right after a skip and in a game that was picked up again. */
+export interface Count { tds: [number, number]; sacks: [number, number]; takes: [number, number]; /** The most each side has trailed by. */ worst: [number, number]; /** Whose the last scores were, tries left out. */ scorers: Array<0 | 1> }
+export function countOf(plays: PlayRecord[]): Count {
+  const c: Count = { tds: [0, 0], sacks: [0, 0], takes: [0, 0], worst: [0, 0], scorers: [] };
+  let was: [number, number] = [0, 0];
+  for (const r of plays) {
+    const o = r.spec.outcome, d = other(r.poss), sp = r.spec.special;
+    for (const s of SIDES) { const up = r.score[s] - was[s]; if (up === 6) c.tds[s]++; if (up > 0 && sp !== "pat" && sp !== "twopoint") c.scorers.push(s); c.worst[s] = Math.max(c.worst[s], r.score[other(s)] - r.score[s]); }
+    if (o.kind === "sack") c.sacks[d]++;
+    if (!sp && (o.kind === "interception" || (o.kind === "fumble" && o.recoveredByDefense))) c.takes[d]++;
+    was = r.score;
+  }
+  return c;
+}
+
 /** Which drive a snap belongs to. The engine opens the next drive before it files a play that ended the last one. */
 export function driveOf(r: PlayRecord): number {
   const o = r.spec.outcome;

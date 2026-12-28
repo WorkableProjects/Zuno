@@ -7,16 +7,18 @@ import { VERSUS } from "../src/games/gridiron/shell/versus";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AIR_PACKS, COLD, cool, lineFor, stir, tension, tierOf, turnOf, WORTH } from "../src/games/gridiron/broadcast/air/engine";
+import { BEATS, beatName, beatOfBoard, beatOfEvent, familyOf, freshMemory, type Beat, type BeatId } from "../src/games/gridiron/broadcast/air/beats";
+import { eventsFor } from "../src/games/gridiron/broadcast/bugEvents";
 import { MOMENTS } from "../src/games/gridiron/broadcast/hook/air3d";
 import { CLIPS } from "../src/games/gridiron/broadcast/air/booth";
-import { bugState, seenLive } from "../src/games/gridiron/broadcast/bugState";
+import { bugState, seenAfter, seenAtSnap, seenLive } from "../src/games/gridiron/broadcast/bugState";
 import { finalShow, halftime, isSegment, makeShow, pregame, quarterBreak } from "../src/games/gridiron/broadcast/director";
 import { Hall } from "../src/games/gridiron/broadcast/segments/Hall";
 import { Scorebug } from "../src/games/gridiron/broadcast/Scorebug";
 import { parseSettings } from "../src/games/gridiron/broadcast/settings";
 import { matchupColors } from "../src/games/gridiron/broadcast/situation";
 import { conditions, getTheme } from "../src/games/gridiron/broadcast/themes";
-import { snapView } from "../src/games/gridiron/broadcast/view";
+import { countOf, snapView } from "../src/games/gridiron/broadcast/view";
 import { edge, harder, validateRules } from "../src/games/gridiron/gmRules";
 import { newCareer } from "../src/games/gridiron/gmCareer";
 import { simulateGame } from "../src/games/gridiron/gmEngine";
@@ -83,6 +85,38 @@ describe("the moments in 3D", () => {
     const kinds = Object.keys(WORTH).filter((k) => !/touchdown|injury/.test(k));
     for (const k of kinds) { const three = AIR_PACKS.map((p) => MOMENTS[p][k as never] as [string, string, string, number, number, number]); three.forEach((m, i) => { expect(m, `${AIR_PACKS[i]} ${k}`).toBeDefined(); expect(m[3]).toBeLessThanOrEqual(90); expect(m[5]).toBeLessThanOrEqual(4); }); }
     for (const p of AIR_PACKS) expect(new Set(Object.values(MOMENTS[p]).map((m) => m!.slice(0, 3).join())).size, p).toBeGreaterThanOrEqual(kinds.length - 1);
+  });
+});
+describe("beats", () => {
+  const play = (seed: number) => {
+    const g2 = simulateGame({ home: c.teams[game.home], away: c.teams[game.away], players: c.players, seed } as never).state, full = snapView(g2), m = freshMemory(), got: Array<Beat & { n: number }> = [];
+    let at = { ...seenLive(g2), score: [0, 0] as [number, number], quarter: 1, phase: "play" as const, periodOver: false, timeouts: [3, 3] as [number, number] }, was: ReturnType<typeof bugState> | null = null;
+    const board = (seen: typeof at) => bugState({ seen, teams: [g2.home, g2.away], records: ["0-0", "0-0"], playClock: null });
+    full.plays.forEach((r, i) => {
+      const snap = seenAtSnap(at, r), after = seenAfter(snap, r), before = board(snap as typeof at), b = board(after as typeof at), n = i + 1;
+      for (const x of [beatOfBoard(was, before, m), ...eventsFor(r, snap, after, { ...full, plays: full.plays.slice(0, n) }).map((e) => beatOfEvent(e, b)), beatOfBoard(before, b, m)]) if (x) got.push({ ...x, n });
+      at = after as typeof at; was = b;
+    });
+    return { got, full };
+  };
+  const games = [5, 6, 7, 8].map(play);
+  it("count what the plays say, and never twice the same", () => {
+    for (const { got, full } of games) {
+      expect(got.length).toBeGreaterThan(12);
+      for (const b of got) {
+        const k = countOf(full.plays.slice(0, b.n)), s = b.side!, num = Number(b.text.match(/^\d+/)?.[0]);
+        if (/^td-/.test(b.id)) expect(num).toBe(k.tds[s]); if (/^sack-/.test(b.id)) expect(num).toBe(k.sacks[s]); if (/^takeaway-/.test(b.id)) expect(num).toBe(k.takes[s]);
+        if (/^third-long/.test(b.id)) expect(num).toBeGreaterThanOrEqual(10);
+        expect(b.text).not.toMatch(/undefined|null|NaN/);
+      }
+      for (const once of ["first-points", "sack-3", "fourth-quarter", "third-quarter", "one-score-late", "td-1"]) expect(got.filter((b) => b.id === once).length, once).toBeLessThanOrEqual(once === "td-1" ? 2 : once === "sack-3" ? 2 : 1);
+    }
+  });
+  it("come up in real games in every family, and every channel has its own name for each", () => {
+    expect(new Set(games.flatMap((x) => x.got.map((b) => familyOf(b.id)))).size).toBe(8);
+    const ids = Object.keys(BEATS) as BeatId[];
+    for (const p of AIR_PACKS) { const names = ids.map((i) => beatName(i, p)); expect(new Set(names).size, p).toBe(ids.length); for (const x of names) expect(x.length, x).toBeLessThanOrEqual(28); }
+    for (const i of ids) expect(new Set(AIR_PACKS.map((p) => beatName(i, p))).size, i).toBe(3);
   });
 });
 describe("the scorebugs", () => {
