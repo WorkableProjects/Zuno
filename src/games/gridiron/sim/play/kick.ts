@@ -229,7 +229,7 @@ export class Kick extends Football {
       // Downfield: at the mark, as far as the meter took it, and as true as he hit it.
       const use = this.kind as "punt" | "kickoff", s = swung(mine);
       if (use === "punt") at = [me.com[0] + 0.5, 0.45, me.com[2] + 0.12];
-      const spot: V3 = [at[0] + mine.far * s.share * YARD, 0, FIELD_W / 2 + mine.aim * 26.67 * YARD];
+      const spot: V3 = [at[0] + ((10 + this.inp.los + mine.far) * YARD - at[0]) * s.share, 0, FIELD_W / 2 + mine.aim * 26.67 * YARD];
       const l = launch(at, spot, mine.loft + this.noise() * err, mine.curve, legSpeed[use](pow) * p, broadOf(mine.spin), scale(w.wind, 0.45)), off = s.off + this.noise() * 0.012 * err, v = l.vel;
       vel = [v[0] - v[2] * off, v[1], v[2] + v[0] * off];
       spin = spinOf(mine.spin, vel);

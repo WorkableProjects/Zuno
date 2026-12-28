@@ -27,7 +27,7 @@ function boot(kind: KickKind, los: number, o: { ready?: (s: BootState, t: number
     was = h.b !== 0;
     p.pad(h); take(p.step(1 / 60));
   }
-  const f = p.done().facts;
+  const f = p.done().result.facts;
   p.destroy();
   return { f, said };
 }
@@ -53,10 +53,16 @@ describe("a kick by hand", () => {
     expect(bad.f.kick?.good).toBe(false);
   }, 60_000);
   it("drops a punt near the mark, and a short swing short of it", () => {
-    const full = boot("punt", 30), short = boot("punt", 30, { power: 0.5 });
-    const land = (x: typeof full) => x.f.kick!.land ?? x.f.kick!.gross ?? x.f.spot;
-    console.info("punts", JSON.stringify(full.f.kick), JSON.stringify(short.f.kick), land(full), land(short));
-    expect(full.f.kick).toBeTruthy();
+    let mark = 0;
+    const full = boot("punt", 30, { ready: (s) => { mark = 30 + s.far; return REST; } }), short = boot("punt", 30, { power: 0.5 });
+    expect(Math.abs(full.f.kick!.land - mark)).toBeLessThan(9);
+    expect(short.f.kick!.yards).toBeLessThan(full.f.kick!.yards - 8);
+    // The stick walks the mark to the right, the right stick gets under the ball, and a shoulder button changes the spin.
+    let seen: BootState | null = null;
+    boot("punt", 30, { ready: (s, t) => { seen = s; return t < 1.2 ? { ...REST, lx: 1, ry: -1 } : t < 1.3 ? down("r1") : REST; }, seed: 5 });
+    expect(seen!).toMatchObject({ spin: "back", ball: "Backspin" });
+    expect(seen!.aim).toBeGreaterThan(0.4);
+    expect(seen!.loft).toBeGreaterThan(55);
   }, 60_000);
   it("bounces an onside kick, and kicks by itself when the clock runs out on somebody who does nothing", () => {
     expect(boot("onside", 35).f.kick).toBeTruthy();

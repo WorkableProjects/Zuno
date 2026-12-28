@@ -159,8 +159,9 @@ function byHand<T extends Player>(Base: T) {
       if (b.s.phase !== "gone") {
         b.tick(DT, this.thumb, stick(this.raw.rx, this.raw.ry), this.u.held("l2"));
         if (this.o.clock - this.t < 0.25) b.itself(() => this.noise());
-        if ((b.s.phase as BootState["phase"]) === "gone") { this.pre = this.t + 0.02; (this as unknown as { boot: BootState }).boot = b.s; this.state.note = b.s.said; }
       }
+      const kick = this as unknown as { boot: BootState | null };
+      if ((b.s.phase as BootState["phase"]) === "gone" && !kick.boot) { kick.boot = b.s; this.pre = this.t + 0.02; this.state.note = b.s.said; }
       if (this.step % 4 === 0) this.state.boot = b.s.phase === "gone" && this.live() ? null : { ...b.s, aim: Math.round(b.s.aim * 200) / 200, far: Math.round(b.s.far), loft: Math.round(b.s.loft), curve: Math.round(b.s.curve * 50) / 50, power: Math.round(b.s.power * 100) / 100, needle: Math.round(b.s.needle * 100) / 100, need: Math.round(b.s.need * 100) / 100 };
     }
     protected keys = new Map<number, Btn>();
