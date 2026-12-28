@@ -12,6 +12,8 @@ export interface Stage {
   /** [home, away] */
   teams: [Team, Team];
   colors: [PanelColors, PanelColors];
+  /** Keeps what is on air there for this many milliseconds from now. */
+  keep?: (ms: number) => void;
 }
 export const i = (n: number) => ({ "--i": n }) as CSSProperties;
 

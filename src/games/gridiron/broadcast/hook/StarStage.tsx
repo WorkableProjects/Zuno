@@ -58,11 +58,11 @@ export const held: { at: number | null } = { at: null };
 export interface Take { at: number; men: Array<{ who: number; pose: Pose; x: number; yaw: number; from?: number }>; /** Height, distance, how far round, height looked at, sideways: at the start and at the end. */ from: Angle; to: Angle; fov?: number; /** When his film on the big screen began, if that was before this angle. */ since?: number }
 export type Angle = [high: number, far: number, round: number, look: number, side: number];
 
-export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; /** Whose studio it is. */ pack?: Package; /** Only the men, on nothing. */ bare?: boolean; /** Out on the field instead, on this club's mark. */ turf?: Team; onNone: () => void }) {
-  const host = useRef<HTMLDivElement>(null), now = useRef({ actors, takes, beat, onNone }), [ready, setReady] = useState(false);
-  now.current = { actors, takes, beat, onNone };
+export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf, go = true, onReady, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; /** Whose studio it is. */ pack?: Package; /** Only the men, on nothing. */ bare?: boolean; /** Out on the field instead, on this club's mark. */ turf?: Team; /** The clock runs. Until then the men stand ready and nobody sees them. */ go?: boolean; onReady?: () => void; onNone: () => void }) {
+  const host = useRef<HTMLDivElement>(null), now = useRef({ actors, takes, beat, go, onReady, onNone }), [ready, setReady] = useState(false);
+  now.current = { actors, takes, beat, go, onReady, onNone };
   useEffect(() => {
-    const el = host.current!, born = performance.now(), loan = borrow(el);
+    const el = host.current!, loan = borrow(el);
     if (!loan) { now.current.onNone(); return; }
     const { r } = loan;
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 40), { left, right, spill } = lights(scene, loan.room);
@@ -81,18 +81,22 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     if (field) { scene.add(field.group); scene.fog = new THREE.Fog("#0b1320", 14, 46); }
     const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
     const views: PlayerView[] = [], data = now.current.actors.map(() => new Float32Array(PART_COUNT * 7 + 7)), scales = now.current.actors.map((a) => scaleOf({ heightIn: a.man.heightIn, weightLb: a.man.weightLb, speed: 0, strength: 0, agility: 0 }));
-    let gone = false, lit = -1;
+    let gone = false, lit = -1, born: number | null = null, shown = false;
     curtain.down = true;
-    loadModels().then(([model, football]) => {
+    loadModels().then(async ([model, football]) => {
       if (gone) return;
       ball.add(football.clone());
       for (const a of now.current.actors) { const v = dressed(model, a); views.push(v); scene.add(v.group); }
-      setReady(true);
+      // Drawn once behind the scenes with everybody in it: the first picture is the slow one, and it must not be on air.
+      try { cam.position.set(6, 1.4, 0); cam.lookAt(0, 1, 0); await r.compileAsync(scene, cam); if (gone) return; r.render(scene, cam); } catch { /* then the first picture on air is the slow one */ }
+      if (gone) return;
+      shown = true; setReady(true); now.current.onReady?.();
     }, () => !gone && now.current.onNone());
     const picture = (ms: number) => {
       const w = el.clientWidth, h = el.clientHeight;
-      if (!w || !h || !views.length) return;
-      const s = import.meta.env.DEV && held.at !== null ? held.at : Math.max(0, (ms - born) / 1000), all = now.current.takes;
+      if (!w || !h || !shown) return;
+      if (born === null && now.current.go) born = ms;
+      const s = import.meta.env.DEV && held.at !== null ? held.at : born === null ? 0 : Math.max(0, (ms - born) / 1000), all = now.current.takes;
       let i = 0;
       while (i < all.length - 1 && all[i + 1].at <= s) i++;
       const take = all[i], end = all[i + 1]?.at ?? take.at + 5, u = Math.min(1, Math.max(0, (s - take.at) / (end - take.at))), ease = 1 - (1 - u) ** 2, hidden = s < take.at;

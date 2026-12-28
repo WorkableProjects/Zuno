@@ -21,7 +21,7 @@ import { NETWORKS } from "../networks/networks";
 import type { Station } from "../networks/stations";
 import type { Stage } from "../segments/parts";
 import { HOLIDAYS, showOf, type Theme } from "../themes";
-import { barOf, beatAt, CUTS, hookLine, hookTakes, SHORT_FROM, type Package } from "./plan";
+import { hookMs, barOf, beatAt, CUTS, hookLine, hookTakes, SHORT_FROM, type Package } from "./plan";
 import type { Texture } from "./wall";
 import { held, StarStage, type Actor } from "./StarStage";
 import "./hook.css";
@@ -94,14 +94,17 @@ const Rush = ({ theme, round, words }: { theme: Theme; round: string; words: [st
 
 export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: Theme }) {
   const net = showOf(theme), from = d.short ? SHORT_FROM : 0, bar = barOf(net), players = d.stars.map((id) => s.show.c.players[id]) as [Player, Player];
-  const [beat, setBeat] = useState(() => beatAt(net, 0, from)), [flat, setFlat] = useState(false);
+  const [beat, setBeat] = useState(() => beatAt(net, 0, from)), [flat, setFlat] = useState(false), [go, setGo] = useState(false);
   // For the screenshot page: `hk` with a number of seconds stops everything there.
   useEffect(() => { if (!import.meta.env.DEV) return; const stop = (e: Event) => { held.at = (e as CustomEvent<number>).detail; setBeat(beatAt(net, held.at, from)); }; window.addEventListener("hk", stop); return () => { held.at = null; window.removeEventListener("hk", stop); }; }, [net, from]);
-  useEffect(() => { startHook(net, theme.id, from); return duckHook; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing starts before the two of them are standing there: not the picture, not the music, and not the time it has on air.
+  useEffect(() => { const late = window.setTimeout(() => setGo(true), 8000); return () => window.clearTimeout(late); }, []);
+  useEffect(() => { if (!go) return; s.keep?.(hookMs(net, from)); startHook(net, theme.id, from); return duckHook; }, [go]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!go) return;
     const all = CUTS.map((b, i) => (b > from ? window.setTimeout(() => { if (held.at === null) setBeat(i); }, (b - from) * bar * 1000) : 0));
     return () => all.forEach((x) => window.clearTimeout(x));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [go]); // eslint-disable-line react-hooks/exhaustive-deps
   const actors = useMemo(() => players.map((p, x): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim], screen: { team: s.teams[x], ink: s.teams[x].colors, shape: (typeof Path2D === "undefined" ? null : new Path2D(LOOK[net].shape)) as Path2D, texture: LOOK[net].texture, font: FACE[net] ?? "\"Saira Variable\", sans-serif", lean: LOOK[net].lean } })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const takes = useMemo(() => hookTakes(net, players, from), []); // eslint-disable-line react-hooks/exhaustive-deps
   const who = beat === 1 ? 1 : beat === 2 ? 0 : null, c = panelVars(s.colors[who ?? 0]), foe = { "--oc": s.colors[1].bg, "--oc-trim": s.colors[1].trim };
@@ -137,12 +140,12 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
     <div className="hk" data-pack={net} data-season={theme.id} data-beat={beat} style={{ ...c, ...foe, ...v({ "--bar": `${bar}s` }) } as CSSProperties}>
       <Bevel />
       {!(deep && (beat === 0 || beat === 4)) && (flat || beat === 0 || beat === 4) && <Back key={`b${beat}`} theme={theme} plain={beat === 0} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
-      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} pack={net} onNone={() => setFlat(true)} />}
+      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} pack={net} go={go} onReady={() => setGo(true)} onNone={() => { setFlat(true); setGo(true); }} />}
       {flat && (who !== null || beat === 3) && <div className="hk-flat">{(who !== null ? [who] : [1, 0]).map((x) => <img key={x} src={portraitUrl(players[x], s.teams[x].colors)} alt="" />)}</div>}
       <i className="hk-shade" />
-      <div className="hk-front" key={`f${beat}`}>{front}</div>
+      {(go || import.meta.env.DEV && held.at !== null) && <div className="hk-front" key={`f${beat}`}>{front}</div>}
       {/* The package's own transition, at the speed of the music: it covers the picture exactly on the bar line. */}
-      {CUTS.slice(1).filter((b) => b > from).map((b) => <Cut key={b} at={(b - from) * bar} theme={theme} a={s.colors[b === 1 ? 1 : 0].bg} b={s.colors[b === 3 ? 0 : 1].bg} />)}
+      {go && CUTS.slice(1).filter((b) => b > from).map((b) => <Cut key={b} at={(b - from) * bar} theme={theme} a={s.colors[b === 1 ? 1 : 0].bg} b={s.colors[b === 3 ? 0 : 1].bg} />)}
     </div>
   );
 }
