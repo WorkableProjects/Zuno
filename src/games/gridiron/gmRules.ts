@@ -1,7 +1,7 @@
 /** Serializable rules snapshot. A career stores these; each live game copies them at kickoff. */
 export type OvertimeFormat = "sudden-death" | "both-possess" | "college" | "ties";
 export type ClockMode = "normal" | "accelerated" | "running";
-export type WeatherMode = "dynamic" | "clear" | "rain" | "snow" | "wind" | "dome";
+export type WeatherMode = "dynamic" | "stormy" | "clear" | "rain" | "snow" | "wind" | "dome";
 
 export interface GameRules {
   quarterMinutes: number;
@@ -161,7 +161,7 @@ export function validateRules(value?: Partial<GameRules> | null): GameRules {
     injuries: num(v.injuries, 1, 0, 3),
     injurySeverity: enumValue(v.injurySeverity, ["standard", "light", "severe"], "standard"),
     fatigue: bool(v.fatigue, true),
-    weatherMode: enumValue(v.weatherMode, ["dynamic", "clear", "rain", "snow", "wind", "dome"], "dynamic"),
+    weatherMode: enumValue(v.weatherMode, ["dynamic", "stormy", "clear", "rain", "snow", "wind", "dome"], "dynamic"),
     personas: enumValue(v.personas, ["off", "subtle", "standard", "wild"], "standard"),
     turnover: num(v.turnover, 1, 0.5, 1.5),
     passing: num(v.passing, 1, 0.5, 1.5),

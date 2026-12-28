@@ -246,11 +246,17 @@ export interface GameInput {
   rules?: GameRules;
 }
 
-export function pickWeather(home: Team, seed: number, week: number): Weather {
+/**
+ * The weather of one game. More than half of the games outdoors have some, and what it is belongs to the city and the time of year. `stormy`
+ * is a league that asked for more: hardly a clear day in it. A roof is a roof either way.
+ */
+export function pickWeather(home: Team, seed: number, week: number, stormy = false): Weather {
   if (home.dome) return "Dome";
   const r = hashSeed(seed, "wx", week) / 4294967296;
-  const cold = week >= 12 || week === 0;
-  const [snow, rain, wind] = climateOf(home.city), a = cold ? 0.12 * snow : 0, b = a + (cold ? 0.12 : 0.22) * rain, c = b + 0.1 * wind;
+  const cold = week >= 9 || week === 0;
+  const [snow, rain, wind] = climateOf(home.city), parts = [cold ? 0.21 * snow : 0, (cold ? 0.24 : 0.36) * rain, 0.16 * wind], sum = parts[0] + parts[1] + parts[2];
+  // Never every single day, however bad the place is.
+  const k = stormy ? 0.95 / Math.max(0.01, sum) : Math.min(1, 0.85 / Math.max(0.01, sum)), a = parts[0] * k, b = a + parts[1] * k, c = b + parts[2] * k;
   if (r < a) return "Snow";
   if (r < b) return "Rain";
   if (r < c) return "Wind";
@@ -261,7 +267,7 @@ export function createGame(input: GameInput): GameState {
   const seed = input.seed >>> 0;
   const rules = validateRules(input.rules);
   const weather = rules.weatherMode === "dome" ? "Dome"
-    : rules.weatherMode === "dynamic" ? pickWeather(input.home, seed, input.week ?? 1)
+    : rules.weatherMode === "dynamic" || rules.weatherMode === "stormy" ? pickWeather(input.home, seed, input.week ?? 1, rules.weatherMode === "stormy")
     : rules.weatherMode === "clear" ? "Clear"
     : rules.weatherMode === "rain" ? "Rain"
     : rules.weatherMode === "snow" ? "Snow"

@@ -210,6 +210,8 @@ export function playsAfterGame(c: Career, g: ScheduledGame, r: GameResult): Afte
       if (did > top) { top = did; best = p; }
       if (did <= 0 || c.road) continue;
       p.made = Math.round(((p.made ?? 0) + did) * 100) / 100;
+      // A day like that makes him better, not only surer of himself.
+      if (did >= 1.6) p.growth = Math.min(30, (p.growth ?? 0) + 1);
       const up = nextTier(p);
       if (up && p.made >= up.cost) { p.made = Math.round((p.made - up.cost) * 100) / 100; upgrades.push({ p, name: tierUp(p, up.id) }); }
     }
