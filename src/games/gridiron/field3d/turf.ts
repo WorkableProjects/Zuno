@@ -344,7 +344,8 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   col = mix(col, uNumEdge * (.6 + .4 * blades), clamp(rim * (1. - number) * hold * .9, 0., 1.) * step(0., uNumEdge.r));
   col = mix(col, vec3(.8, .6, .05), restrain * (1. - bench * .999) * .7);
   // Paint has soft edges where the spray went over the stencil, lies thicker in the middle of a line, and crumbs from below come up through it.
-  float crumbs = smoothstep(.8, .93, texture2D(uPatch, p * 5.3).g * .6 + texture2D(uPatch, p * 11.7).r * .4) * clamp(1.5 - px * 9., 0., 1.);
+  float crumbs = 0., nigh = clamp(1.5 - px * 9., 0., 1.);
+  if (nigh > 0. && white + g_wear > .12) crumbs = smoothstep(.8, .93, textureLod(uPatch, p * 5.3, 0.).g * .6 + textureLod(uPatch, p * 11.7, 0.).r * .4) * nigh;
   float mist_ = clamp(white, 0., 1.) * (1. - clamp(white, 0., 1.)) * 1.4 * clamp(1.4 - px * 3., 0., 1.);
   col = mix(col, uPaint * (.72 + .28 * blades) * (1. + .06 * (n2.r - .5)), clamp(white * hold + mist_ * .25 * n1.g, 0., 1.));
   col *= 1. - .62 * crumbs * (.35 + .65 * clamp(white + g_wear, 0., 1.));

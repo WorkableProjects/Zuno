@@ -96,8 +96,12 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
     if (show.active) show.clear();
     stage.render(out < 0 ? byTheBall(t / BALL) : fromAbove((out - RUN) / SKY), dt);
   };
+  let slow = 0, gone = false;
   const tick = (ms: number) => {
     frame = 0;
+    // A backdrop is never worth a page that does not answer. Still this slow at the lightest detail: the drawing takes over for good.
+    slow = last && ms - last > 250 ? slow + 1 : 0;
+    if (slow >= 8) { o.onLost(); stop(); return; }
     const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0;
     last = ms;
     t = (t + dt) % LENGTH;
@@ -137,7 +141,9 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
     play();
   }, 350);
 
-  return () => {
+  function stop() {
+    if (gone) return;
+    gone = true;
     pause();
     window.clearTimeout(settle);
     watch.disconnect();
@@ -148,5 +154,6 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
     // Browsers keep only a few graphics contexts; the game about to start needs one.
     stage.renderer.forceContextLoss();
     canvas.remove();
-  };
+  }
+  return stop;
 }

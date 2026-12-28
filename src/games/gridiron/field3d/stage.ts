@@ -56,13 +56,22 @@ export class Pace {
   private floor = 0;
   /** The first pictures: how many, and what they took. They settle where to begin, before anybody has seen it. */
   private first = { n: 0, ms: 0 };
+  /** Pictures over 400 ms on end. */
+  private stuck = 0;
   constructor(start = 0, readonly last = STEPS.length - 1, /** Look at the first second and jump, instead of finding out a step at a time. */ private readonly quick = false, /** Slower than this on average is too slow: about 53 pictures a second when smooth is what counts. */ private readonly slow = 24) {
     this.step = start;
   }
   /** One frame took `ms`. Returns true when the step changed. */
   frame(ms: number): boolean {
-    // A tab coming back from the background is not a slow frame.
-    if (ms > 400) return false;
+    // A tab coming back from the background is not a slow frame. Four of them on end is a device that cannot carry this at all:
+    // straight to the lightest step, or it would stand there at full detail for good, with nobody able to press anything.
+    if (ms > 400) {
+      if (++this.stuck < 4 || this.step >= this.last) return false;
+      this.stuck = 0; this.first.n = -1; this.bad = 0; this.mean = 18;
+      this.floor = this.step = this.last;
+      return true;
+    }
+    this.stuck = 0;
     if (this.quick && this.first.n >= 0) {
       // Pictures while things are still being loaded say nothing about the ones that come after.
       if (++this.first.n > 6) this.first.ms += ms;
