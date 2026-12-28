@@ -28,7 +28,8 @@ float line(float d, float w) { return 1. - edge(w, abs(d)); }
 float groove(float d, float w) { float f = fwidth(d); return exp(-d * d / (w * w + f * f)) * clamp(w * 2.4 / (f + 1e-6), 0., 1.); }
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float lnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y); }
-float ridge(float n) { return 1. - abs(2. * n - 1.); }
+/** Rounded on top: a sharp one shows as a line. */
+float ridge(float n) { float a = 2. * n - 1.; return 1. - a * a; }
 bool is(float v, float k) { return abs(v - k) < .5; }
 float rough0 = .86;
 /** A pattern over cloth: q runs across and up, a is how far round, arm is 1 on a sleeve. */
@@ -139,7 +140,7 @@ vec3 clothAt(vec3 p, out float h, out float dark) {
   } else rough0 = is(k, 5.) || is(k, 11.) || is(k, 12.) ? .5 : .84;
   float side = arm > .5 ? v * .3 : atan(p.x, p.z);
   // Folds that come from hanging: long ones down his sides, short ones where an arm bends.
-  h += (pow(ridge(lnoise(vec2(side * 3.4 + 5., y * 5. + side))), 4.) * .0035 * smoothstep(1.3, 1.05, y) + pow(ridge(lnoise(vec2(x * 30., v * 1.5 + 3.))), 3.) * .0032 * arm * (exp(-pow((x - .47) / .07, 2.)) + .6 * exp(-pow((x - .64) / .05, 2.)))) * (below ? .6 : 1.) * (is(k, 13.) || is(k, 6.) ? .55 : 1.);
+  h += (pow(ridge(lnoise(vec2(side * 3.4 + 5., y * 5. + side))), 4.) * .0022 * smoothstep(1.3, 1.05, y) + pow(ridge(lnoise(vec2(x * 30., v * 1.5 + 3.))), 3.) * .0032 * arm * (exp(-pow((x - .47) / .07, 2.)) + .6 * exp(-pow((x - .64) / .05, 2.)))) * (below ? .6 : 1.) * (is(k, 13.) || is(k, 6.) ? .55 : 1.);
   // Little light gets under an arm.
   dark *= 1. - .34 * exp(-pow(length(vec2((x - .19), (y - 1.25) * .8)) / .045, 2.));
   return c;

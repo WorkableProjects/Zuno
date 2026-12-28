@@ -19,12 +19,12 @@ const along = (keys: Rows, v: number, c: number) => { if (v <= keys[0][0]) retur
 
 export const ARM_Y = 1.343;
 /** Height, half his width, half his depth, and how far forward the middle is: from the hem up to the neck. */
-const HANGS: Rows = [[0.78, 0.196, 0.156, -0.02], [0.88, 0.19, 0.152, -0.018], [0.98, 0.182, 0.143, -0.014], [1.08, 0.171, 0.131, -0.006], [1.2, 0.166, 0.122, 0], [1.31, 0.166, 0.117, -0.004], [1.385, 0.15, 0.098, -0.012], [1.425, 0.112, 0.082, -0.014], [1.455, 0.078, 0.07, -0.012], [1.5, 0.062, 0.062, -0.012]];
+const HANGS: Rows = [[0.78, 0.206, 0.158, -0.02], [0.88, 0.2, 0.154, -0.018], [0.98, 0.187, 0.144, -0.014], [1.08, 0.171, 0.131, -0.006], [1.2, 0.166, 0.122, 0], [1.31, 0.166, 0.117, -0.004], [1.385, 0.15, 0.098, -0.012], [1.425, 0.112, 0.082, -0.014], [1.455, 0.078, 0.07, -0.012], [1.5, 0.062, 0.062, -0.012]];
 /** The same tucked in: a little full over the belt, and in under it. */
 const TUCKED: Rows = [[0.9, 0.14, 0.1, -0.014], [0.965, 0.15, 0.108, -0.014], [0.99, 0.166, 0.124, -0.012], [1.04, 0.172, 0.133, -0.008], ...HANGS.slice(4)];
 /** How thick a sleeve is along the arm. */
 const SLEEVE: Rows = [[0.12, 0.076], [0.2, 0.071], [0.26, 0.0655], [0.34, 0.059], [0.44, 0.0525], [0.54, 0.0475], [0.62, 0.043], [0.66, 0.0405], [0.72, 0.039]];
-const LEG: Rows = [[0.03, 0.064], [0.12, 0.062], [0.3, 0.065], [0.48, 0.071], [0.62, 0.081], [0.76, 0.093], [0.88, 0.099]];
+const LEG: Rows = [[0.03, 0.064], [0.12, 0.062], [0.3, 0.065], [0.48, 0.071], [0.62, 0.079], [0.76, 0.086], [0.88, 0.083]];
 const SEAT: Rows = [[0.8, 0.166, 0.108, -0.014], [0.86, 0.168, 0.114, -0.016], [0.92, 0.16, 0.114, -0.016], [0.985, 0.155, 0.111, -0.014]];
 const N = 2.35;
 /** How far a place is from an upright body with these half widths. */
@@ -83,7 +83,7 @@ export function topOf(c: Cutting): Far {
     if (ribbed && !tucked) d += 0.005 * smooth(end + 0.052, end + 0.036, y);
     if (!bare) {
       let r = sleeveAt(c, s, off * (s > 0.6 ? 0.75 : 1)) + 0.0028 * Math.sin(s * 88 + v * 1.7) * bump(s, 0.47, 0.075) + 0.002 * Math.sin(s * 120 - v * 2) * bump(s, 0.63, 0.04);
-      if (short) r += 0.006 * smooth(0.26, 0.385, s);
+      if (short) r += 0.013 * smooth(0.24, 0.385, s);
       if (ribbed && !pushed && !rolled && sleeve > 0.6) r -= 0.0045 * smooth(sleeve - 0.04, sleeve - 0.03, s);
       if (pushed) r += 0.006 * bump(s, sleeve - 0.05, 0.06) + 0.0045 * Math.sin((sleeve - s) * 165 + v) * smooth(sleeve - 0.17, sleeve - 0.1, s) - 0.006 * smooth(sleeve - 0.02, sleeve, s);
       if (rolled) r += 0.0065 * smooth(sleeve - 0.05, sleeve - 0.043, s);

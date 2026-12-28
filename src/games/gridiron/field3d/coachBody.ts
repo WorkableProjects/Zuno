@@ -65,7 +65,7 @@ const LENS = { clear: glass("#DCE8F0", 0.16), dark: glass("#0C0E12", 0.88, 0.3),
 const DARK = new Set<CoachLook["glasses"]>(["dark", "sport", "aviator", "shield"]);
 
 /** Bends round a wrist: how thick it is where a cuff ends, and where on the arm that is. */
-const WRIST = { x: 0.693, y: 1.343, ry: 0.0262, rz: 0.0335 } as const;
+const WRIST = { y: 1.343, ry: 0.0262, rz: 0.0335 };
 const round = (r: number, tube: number, x: number, side: 1 | -1, flat = 1) => new THREE.TorusGeometry(WRIST.rz + r, tube, 10, 44).scale(1, (WRIST.ry + r) / (WRIST.rz + r), 1).rotateY(Math.PI / 2).scale(flat, 1, 1).translate(side * x, WRIST.y, 0);
 /** One band, chain or cuff on a wrist, `r` along the arm. */
 function band(e: CoachLook["wristR"], pen: Pile, metal: Pile, side: 1 | -1, r: number, ink: readonly [string, string]) {
@@ -79,7 +79,9 @@ function band(e: CoachLook["wristR"], pen: Pile, metal: Pile, side: 1 | -1, r: n
 }
 /** What he wears round his wrists: a watch that is one, with a case, a dial, hands and lugs, whatever is next to it and on the other arm. */
 function onWrists(l: CoachLook, colors: readonly [string, string], bare: boolean, foreL: Pile, foreR: Pile): Array<{ part: number; mesh: THREE.Mesh | null }> {
-  const S = l.watchHand === "right" ? -1 : 1, L = S > 0 ? foreL : foreR, R = S > 0 ? foreR : foreL, metal = new Pile(S > 0 ? P.foreL : P.foreR), other = new Pile(S > 0 ? P.foreR : P.foreL), top = WRIST.y + WRIST.ry, at = bare ? 0.683 : 0.705, w = at * S, ink = colors;
+  // On a bare arm a strap goes round the arm itself, which is thicker than the end of a cuff.
+  WRIST.ry = bare ? 0.033 : 0.0262; WRIST.rz = bare ? 0.038 : 0.0335;
+  const S = l.watchHand === "right" ? -1 : 1, L = S > 0 ? foreL : foreR, R = S > 0 ? foreR : foreL, metal = new Pile(S > 0 ? P.foreL : P.foreR), other = new Pile(S > 0 ? P.foreR : P.foreL), top = WRIST.y + WRIST.ry, at = bare ? 0.692 : 0.705, w = at * S, ink = colors;
   const strap = (hex: string, wide: number, thick = 0.0022) => { for (const d of [-0.36, -0.12, 0.12, 0.36]) L.add(round(thick, wide * 0.14, at + d * wide, S), hex); };
   const disc = (r: number, h: number, y: number, hex: string, into: Pile, n = 36) => into.add(new THREE.CylinderGeometry(r, r, h, n).translate(w, y, 0), hex);
   const hands = (y: number, r: number, hex: string) => { for (const [a, long, wide] of [[0.9, 0.62, 0.0016], [2.6, 0.82, 0.0011]] as const) metal.add(box([wide, 0.0006, r * long], [0, 0, (r * long) / 2]).rotateY(a).translate(w, y, 0), hex); for (let i = 0; i < 12; i++) metal.add(box([0.0011, 0.0006, i % 3 ? 0.0018 : 0.0034], [0, 0, r * 0.84]).rotateY((i / 12) * Math.PI * 2).translate(w, y, 0), hex); };

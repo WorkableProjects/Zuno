@@ -36,7 +36,7 @@ export function CoachCreator({ start }: { start?: string }) {
   const whole = rival ? headLook(c, rival) : helper ? staffLook(c.seed, helper.id, helper.name, helper.look) : myLook(c), team = rival ?? me;
   const put = (l: CoachLook) => { if (rival) rival.coachLook = l; else if (helper) helper.look = l; else c.coachLook = l; update(); };
   /** What is on the stage: everyday, or what goes over it on a cold, wet or hot day. */
-  const look = forDay(whole, day);
+  const said = JSON.stringify(whole), look = useMemo(() => forDay(whole, day), [said, day]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = (l: Partial<CoachLook>, sound: Parameters<typeof gmUi>[0] = "lockIn") => {
     setPast((x) => [...x.slice(-39), whole]);
     const of = day && Object.keys(l).length === 1 && (OUTFIT as readonly string[]).includes(Object.keys(l)[0]) ? day : null;

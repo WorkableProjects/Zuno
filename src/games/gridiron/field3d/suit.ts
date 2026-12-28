@@ -206,7 +206,7 @@ export function dress(suit: Suit, wear: Wear, look: TeamLook, form: Shape): THRE
       // No pads: the shoulders come down and in, and the chest is his own.
       if (zones[v] === ZONE.jersey) { const s = Math.abs(x), top = smooth(1.26, 1.4, y) * smooth(0.09, 0.2, s) * smooth(0.36, 0.28, s); y -= 0.03 * top; const slim = smooth(1.1, 1.24, y) * smooth(0.27, 0.2, s); x *= 1 - 0.07 * slim; z *= 1 - 0.13 * slim; if (s > 0.25) { y = 1.343 + (y - 1.343) * 0.88; z *= 0.88; } }
       else if (zones[v] >= Z.armL && zones[v] <= Z.armR) { const k = 1 - 0.2 * smooth(0.4, 0.3, Math.abs(x)); y = 1.343 + (y - 1.343) * k - 0.012 * smooth(0.34, 0.26, Math.abs(x)); z *= k; }
-      if (wear.coach && zones[v] >= Z.armL && zones[v] <= Z.foreR && Math.abs(x) < inside + 0.09) { const k = 1 - 0.14 * smooth(inside + 0.09, inside + 0.02, Math.abs(x)); y = 1.343 + (y - 1.343) * k; z *= k; }
+      if (wear.coach && zones[v] >= Z.armL && zones[v] <= Z.foreR && Math.abs(x) < inside + 0.15) { const k = 1 - 0.2 * smooth(inside + 0.15, inside + 0.04, Math.abs(x)); y = 1.343 + (y - 1.343) * k; z *= k; }
       if (!wear.coach && pieces[v] === "neck" && zones[v] === Z.skin) { const low = smooth(1.53, 1.47, y); x *= 1 - 0.1 * low; z = z * (1 - 0.14 * low) - 0.012 * low - (z > 0 ? 0.03 * smooth(1.465, 1.495, y) : 0); }
       if (wear.coach && zones[v] === Z.sole) y = Math.max(y, 0.016);
       if (wear.coach && y > 1.44 && Math.abs(x) < 0.14 && zones[v] < ZONE.shell) { const f: [number, number, number] = [x, y, z]; faceMorph(wear.coach, f); [x, y, z] = f; }
