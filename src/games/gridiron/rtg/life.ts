@@ -71,6 +71,8 @@ export interface Life {
   trail: Array<{ year: number; week: number; early: number; late: number; why: string }>;
   /** Game day: every play, or only the ones he is in. Left out, only his. */
   every?: boolean;
+  /** Games he has played for the coach he has now, whether the call sheet is his, and whether he would rather leave it to the coach. */
+  together?: number; sheet?: boolean; leaves?: boolean;
   stops: StopResult[]; drafted: { club: number; round: number; pick: number; passed: number[] } | null;
   last: { grade: GameGrade; earned: Points; gates: AttrKey[]; slip: Slip | null; against: string; score: [number, number]; week: number; notes: string[]; played: boolean } | null;
   grades: number[];
@@ -217,6 +219,16 @@ export function mayPlay(l: Life): { ok: boolean; why: string } {
   if (!starts(l)) return { ok: false, why: `${seenNow(l).rival} has the job this week.` };
   return { ok: true, why: "" };
 }
+/** What it takes before a coach lets him change a play at the line, and before he hands him the call sheet. */
+export const CHECKS = 60, SHEET = { trust: 75, games: 5 };
+/** Games under this coach. A life from before this was counted goes by the games of this season, and by whether he was here last year. */
+export const togetherOf = (l: Life): number => l.together ?? l.grades.length + ((l.chapter === "college" && l.college?.season === 2 && !l.college.moved) || (l.chapter === "pro" && man(l).yrs > 0 && l.trust >= SHEET.trust) ? SHEET.games : 0);
+/** How much of the game he calls. A sheet once given stays his until the coach no longer trusts him to change a play. */
+export const callsOf = (l: Life): "coach" | "checks" | "sheet" =>
+  l.trust < CHECKS ? "coach" : l.sheet || (l.trust >= SHEET.trust && togetherOf(l) >= SHEET.games) ? "sheet" : "checks";
+/** Somebody new to win over. */
+const newCoach = (l: Life) => { l.together = 0; l.sheet = false; };
+
 /** The league as it takes the field: what he owns, how rested he is and how he holds up in this kind of game. The save is not touched. */
 export function matchDay(l: Life): Career {
   const p = man(l), more = boosts(l), attrs = { ...p.attrs };
@@ -256,7 +268,12 @@ export function finish(l: Life, state: GameState | null) {
     for (const [w, x] of Object.entries(grade.situations)) { const at = w as Situation; l.poise[at] = clamp(l.poise[at] + clamp(0.5 + x.worth * 0.28, -1.2, 3), 40, 99); }
     l.grades.push(k);
     l.tape = clamp(l.tape + (k - 60) * 0.19 + (grade.won ? 0.8 : 0), 0, 100);
+    const had = callsOf(l) === "sheet";
+    l.together = togetherOf(l) + 1;
     l.trust = clamp(l.trust + (k - 62) * 0.16 + (grade.won ? 1.5 : -0.5), 0, 100);
+    l.sheet = callsOf(l) === "sheet";
+    if (l.sheet && !had) text(l, l.people.find((x) => x.who === "coach")?.name ?? coachName(l), "I have seen enough. From the next game the call sheet is yours. All of it.", "good");
+    else if (had && !l.sheet) text(l, l.people.find((x) => x.who === "coach")?.name ?? coachName(l), "I am taking the call sheet back for now. Earn it again.");
     l.fans += Math.round(Math.max(0, (k - 50) * (l.chapter === "hs" ? 4 : l.chapter === "college" ? 60 * programStars(l) : 900)) * (1 + total(l, "fans") * 0.08) * (grade.won ? 1.4 : 0.8));
     for (const x of grade.plays) if (x.worth >= 5) l.moments.push({ year: l.year, chapter: l.chapter, text: x.why, when: x.when, against, worth: x.worth });
     l.moments = l.moments.sort((a, b) => b.worth - a.worth).slice(0, 40);
@@ -369,6 +386,7 @@ export function sign(l: Life, school: number) {
   l.chapter = "college";
   l.energy = 95;
   l.study = 66;
+  newCoach(l);
   l.trust = clamp(38 + (o.chart === 1 ? 22 : o.chart === 2 ? 10 : 0) + l.trust * 0.1, 0, 100);
   l.chem = 38;
   if (!l.stock.length) l.stock = openStock(l, l.clubs as Team[]);
@@ -477,7 +495,7 @@ export function secondYear(l: Life, school: number | null) {
   const p = man(l), o = l.offers.find((x) => x.school === school);
   const played = starts(l);
   l.college = { id: school ?? l.college!.id, season: 2, moved: school !== null };
-  if (school !== null) { l.diary.push({ year: l.year, chapter: "college", text: `Moved to ${collegeName(COLLEGES[school])}` }); l.chem = 30; l.trust = 48; l.vows = []; }
+  if (school !== null) { l.diary.push({ year: l.year, chapter: "college", text: `Moved to ${collegeName(COLLEGES[school])}` }); l.chem = 30; l.trust = 48; newCoach(l); l.vows = []; }
   l.offers = [];
   l.year++;
   p.age++;
@@ -553,6 +571,7 @@ export function turnPro(l: Life, league: LeagueBuild | null) {
   p.draft = d.pick ? { year: l.year, round: d.round, pick: d.pick, teamId: d.club } : null;
   p.yrs = 0;
   l.cash += Math.round(l.salary * 1e6 * (d.round === 1 ? 0.6 : 0.12));
+  newCoach(l);
   l.trust = d.round === 1 ? 52 : d.round && d.round < 4 ? 44 : 34;
   l.chem = 36;
   l.energy = 97;
@@ -609,7 +628,7 @@ export function newYear(l: Life, pick: { club: number; pay: number; years: numbe
     if (pick.club !== from) {
       l.diary.push({ year: l.year, chapter: "pro", text: `Signed with ${teamWord(c.teams[pick.club])}` });
       l.clubStars = clamp(1 + (hashSeed(l.seed, "club", pick.club) % 41) / 10, 1, 5);
-      l.chem = 34; l.trust = 55;
+      l.chem = 34; l.trust = 55; newCoach(l);
       c.userTeam = pick.club;
     }
     l.salary = pick.pay; l.years = pick.years;

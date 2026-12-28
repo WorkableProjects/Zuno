@@ -288,7 +288,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
               specials={f.specials}
               theirs={decision.kind !== "play" && decision.kind !== "final" && decision.team !== userSide ? f.theirs() : null}
               onStaffKicks={() => f.setSettings({ ...settings, callKicks: false })}
-              callKicks={settings.callKicks}
+              callKicks={settings.callKicks && !lock}
               storageKey={`gridiron.picker.${c.slot}`}
               ballY={f.nextY}
               breeze={f.breeze}
@@ -500,7 +500,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
         <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>
         <label className="gr-check"><input type="checkbox" checked={f.stepMode} onChange={(e) => f.setStepMode(e.target.checked)} /> Stop after every play</label>
-        {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
+        {f.coaching && (!f.lock || f.lock.calls) && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
         <label className="gd-pop-row"><span>Broadcast network</span>
           {theme.tv === "hs" || theme.tv === "college" ? <span>{STATIONS[theme.tv].name}</span> : theme.tv ? <select value={settings.station} onChange={(e) => f.setSettings({ ...settings, station: e.target.value as StationSetting })}>

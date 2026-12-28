@@ -103,13 +103,15 @@ const SPECIAL_CAPTION: Record<string, string> = { kickoff: "Kickoff", onside: "O
 
 /** What a man who has watched the film sees before the snap on third down: only what they are really showing him, never the name of the call. */
 const filmSays = (d: NonNullable<PlaySpec["def"]>) => (d.call === "Blitz" || d.blitz ? "You have seen this on film: somebody extra is coming" : d.cover === "Prevent" || d.cover === "4" || d.cover === "2" || d.cover === "Tampa 2" ? "You have seen this on film: they are sitting deep. Take what is short" : d.call === "Man" || d.cover === "0" || d.cover === "1" ? "You have seen this on film: every man has his man" : "You have seen this on film: they drop into zones. Find the hole between them");
-export interface Lock { /** The one man who is yours. The staff calls the game, for you as for everybody else. */ player: number; /** Whether you may change the play at the line. */ checks: boolean; /** What the people on the air know about him, best first. */ tales?: string[]; hero?: { title: string; text: string }; /** He has watched their film this week. */ film?: boolean; /** Only the snaps he is in on are shown; the rest of the game is played ahead. */ only?: boolean }
+export interface Lock { /** The one man who is yours. The staff calls the game, for you as for everybody else. */ player: number; /** Whether you may change the play at the line. */ checks: boolean; /** The call sheet is yours: every play of your offense, fourth downs too. Defense, kicks and tries stay with the staff. */ calls?: boolean; /** What the people on the air know about him, best first. */ tales?: string[]; hero?: { title: string; text: string }; /** He has watched their film this week. */ film?: boolean; /** Only the snaps he is in on are shown; the rest of the game is played ahead. */ only?: boolean }
 export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: ScheduledGame; userSide: 0 | 1 | null; lock?: Lock }) {
   const home = c.teams[game.home];
   const away = c.teams[game.away];
   const coaching = userSide !== null;
   /** Your coordinators have the calls. Every game starts with you, and either side can take over at any time. */
   const [staffCalls, setStaffCallsState] = useState(!!lock);
+  /** Road to Glory: he has the call sheet, and has not handed it back during the game. */
+  const [sheet, setSheet] = useState(!!lock?.calls);
   const atHalf = coaching && !staffCalls;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
@@ -331,7 +333,17 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     return seenLineup.current.is;
   };
   const decision: Decision = nextDecision(g);
+  /** Whether the next down is one a man with the call sheet calls: his offense is on the field, and he with it. Looked at once per snap. */
+  const sheetKey = useRef<{ key: string; is: boolean }>({ key: "", is: false });
+  const hisCall = (): boolean => {
+    if (!lock || !sheet || g.review || g.phase !== "play" || g.poss !== userSide) return false;
+    const key = `${g.plays.length}:${g.quarter}:${g.down}:${g.dist}:${g.ballOn}`;
+    // On fourth down the staff may be about to kick, and that is his to decide as well.
+    if (sheetKey.current.key !== key) sheetKey.current = { key, is: hisNext(g, lock.player) || (nextDecision(g).kind === "fourth" && !!g.plays.at(-1)?.spec.offPlayers.some((p) => p.id === lock.player)) };
+    return sheetKey.current.is;
+  };
   const needsUser = (d: Decision): boolean => {
+    if (lock) return (d.kind === "play" || d.kind === "fourth") && hisCall();
     if (!coaching || staffCalls || g.phase === "final") return false;
     if (d.kind === "play") return true;
     if (d.kind === "kickoff" && g.rules.noKickoff) return false;
@@ -345,7 +357,15 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   };
   /** Hands the calls to your coordinators, or takes them back, from the next snap on. */
   const setStaffCalls = (on: boolean) => {
-    if (!coaching || lock || on === staffCalls) return;
+    if (lock) {
+      if (!lock.calls || on === !sheet) return;
+      setSheet(!on);
+      setFourthGo(false);
+      if (status === "await") setStatus("idle");
+      setAnnounce(on ? "Your coach is calling the plays." : "You are calling the plays.");
+      return;
+    }
+    if (!coaching || on === staffCalls) return;
     setStaffCallsState(on);
     g.userTeam = on ? null : userSide;
     setFourthGo(false);
@@ -437,8 +457,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const runStep = (given: StepInput = {}, play?: PlayCall) => {
     if (busy.current) return;
     // Road to Glory: the defense, the kicks and everything else he is not in on are played ahead, to his next snap.
-    if (lock?.only && !g.review && !hisNext(g, lock.player)) return skip("mine");
-    const mineNow = coaching && !staffCalls && g.poss === userSide && g.phase === "play";
+    if (lock?.only && !play && !given.fourth && !g.review && !hisNext(g, lock.player)) return skip("mine");
+    const mineNow = coaching && (!staffCalls || sheet) && g.poss === userSide && g.phase === "play";
     const input: StepInput = mineNow ? { ...given, ...(Object.keys(orders).length ? { qb: orders } : {}), ...(tempo ?? drawnPace(play) ? { pace: tempo ?? drawnPace(play) } : {}) } : given;
     timeoutRef.current = false;
     setTimeoutArmed(false);
@@ -1007,7 +1027,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       const now = nextPeriod(g);
       // Halftime always stops a skip, so nobody loses his adjustments.
       if (now === 3 && period.current < 3) return true;
-      if (until === "mine") return hisNext(g, lock!.player);
+      if (until === "mine") return hisCall() || hisNext(g, lock!.player);
       return until === "quarter" ? now > period.current : g.drives.length - 1 > drive && g.phase !== "pat";
     };
     const look = (stage: Sim["stage"], text: string, news: string[] = []): Sim => ({ until, stage, score: [g.score[0], g.score[1]], quarter: g.quarter, clock: g.clock, plays: g.plays.length - plays0, text, news });
@@ -1340,7 +1360,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
     replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
-    decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls, setStaffCalls,
+    decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls: lock ? !sheet : staffCalls, setStaffCalls,
     breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,

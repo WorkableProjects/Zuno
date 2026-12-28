@@ -5,7 +5,7 @@ import { gmUi } from "../../gmUiSfx";
 import { portraitUrl } from "../../shell/portrait";
 import { BUILDS, buy, costOf, FEATS, fitOf, gateAt, overallOf, shut, useKey as unlock } from "../growth";
 import { SITUATIONS, type Situation } from "../impact";
-import { canTalk, doJob, hallVote, hoursLeft, hoursOf, jobsNow, liveOn, man, myTeam, race, role, schoolOf, seenNow, starts, top25, type Job } from "../life";
+import { callsOf, canTalk, CHECKS, doJob, hallVote, hoursLeft, hoursOf, jobsNow, liveOn, man, myTeam, race, role, schoolOf, seenNow, SHEET, starts, togetherOf, top25, type Job } from "../life";
 import { boosts, dollars, forSale, haggle, programStars, purchase, starsWord, total, type Ask, type Shelf } from "../money";
 import { answer, effectText, MATTERS, talkWith, type Talk, type Who } from "../people";
 import { chartWord, range, recruitStars, WANTS } from "../recruit";
@@ -57,7 +57,7 @@ export function YouPage() {
       <p className="rd-lead">How much of you is left. Each one grows only by being in it.</p>
       <div className="rd-meters">{(Object.keys(SITUATIONS) as Situation[]).map((s) => <Meter key={s} name={SITUATIONS[s]} value={l.poise[s]} most={99} />)}</div>
       <h2 className="rd-h">How you are</h2>
-      <div className="rd-meters"><Meter name="Energy" value={l.energy} mark={50} note={l.energy < 50 ? "Tired legs are slower on game day" : "Fresh enough"} /><Meter name="Composure" value={Math.min(100, l.calm + total(l, "composure"))} /><Meter name="Timing with your receivers" value={l.chem} /><Meter name="Coach's trust" value={l.trust} note={l.trust >= 60 ? "You may change the play at the line" : "At 60 you may change the play at the line"} mark={60} />{(l.chapter === "hs" || l.chapter === "college") && <Meter name="Grades" value={l.study} mark={35} note="Below 35 you do not play" />}</div>
+      <div className="rd-meters"><Meter name="Energy" value={l.energy} mark={50} note={l.energy < 50 ? "Tired legs are slower on game day" : "Fresh enough"} /><Meter name="Composure" value={Math.min(100, l.calm + total(l, "composure"))} /><Meter name="Timing with your receivers" value={l.chem} /><Meter name="Coach's trust" value={l.trust} note={{ coach: `At ${CHECKS} you may change the play at the line`, checks: `You may change the play at the line. At ${SHEET.trust}, with ${SHEET.games} games for him, you call them all: ${togetherOf(l)} so far`, sheet: "The call sheet is yours" }[callsOf(l)]} mark={callsOf(l) === "coach" ? CHECKS : SHEET.trust} />{(l.chapter === "hs" || l.chapter === "college") && <Meter name="Grades" value={l.study} mark={35} note="Below 35 you do not play" />}</div>
     </Leaf>
   );
 }

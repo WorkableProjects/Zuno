@@ -1,4 +1,4 @@
-/** Dev page: Road to Glory at any point. ?at=hs|after|signing|college|transfer|draft|drafted|summer|pro|yearend|done  &page=week|you|people|money|stock|season|phone  &seed= */
+/** Dev page: Road to Glory at any point. ?at=hs|after|signing|college|transfer|draft|drafted|summer|pro|yearend|done  &page=week|you|people|money|stock|season|phone  &seed=  &trust=  &games= */
 import { createRoot } from "react-dom/client";
 import "../../../../styles/tokens.css";
 import "../../../../styles/base.css";
@@ -26,6 +26,8 @@ if (want && want !== "new") {
     else if (l.step === "yearend") { if (want === "done") L.retire(l); else break; }
   }
   if (!q.has("bridge")) l.bridge = null;
+  // &trust=80&games=6: how well his coach knows him.
+  if (q.has("trust")) { l.trust = Number(q.get("trust")); l.together = Number(q.get("games") ?? 0); }
   await saveLife(1, l);
 }
 createRoot(document.getElementById("root")!).render(<div className="gr-app"><RoadPlay onExit={() => undefined} /></div>);
