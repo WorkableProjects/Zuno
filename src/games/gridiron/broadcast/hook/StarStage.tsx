@@ -46,7 +46,7 @@ function fieldOf(team: Team) {
 }
 /** Him, in what he wears. */
 export function dressed(model: THREE.Object3D, a: Actor): PlayerView {
-  const t = a.team, own = t.uniform || t.logo.design ? `w${t.wear ?? 0}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors]))}` : t.colors.join("");
+  const t = a.team, own = t.uniform || t.logo.design || t.wear !== undefined ? `w${t.wear ?? "-"}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors, t.nfl]))}` : t.colors.join("");
   const v = new PlayerView(model, { team: a.away ? 1 : 0, ...a.man }, { ...kitOf(t, a.away), crest: t }, `${a.away ? "a" : "h"}${t.id}${own}`, a.wear, true);
   v.group.visible = false;
   return v;

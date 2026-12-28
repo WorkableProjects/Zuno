@@ -1,8 +1,8 @@
 import "./workshop.css";
 /** Title screen with the three save slots, career import, and taking a new job. */
 import { useShop } from "../gmShop";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeft, Plus, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, Headset, Plus, Route, Shirt, Star, Trash2, Upload } from "lucide-react";
 import type { GridironFile } from "../../../game-files/schema/gridiron";
 import { newCareer } from "../gmCareer";
 import { CONF_NAMES, DEFAULT_TEAMS, DIV_NAMES, generateLeague, starters, teamRating, type TeamSeed } from "../gmLeague";
@@ -11,6 +11,7 @@ import { deleteCareer, importCareerText, loadCareerResult, migrateCareer, readIn
 import type { Career, Player, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop } from "./Backdrop";
+import { Front, type Mode } from "./Front";
 import { EASE, MS, play } from "./motion";
 import { Ask, Btn, Choice, CountUp, Mark, Rating, useDeal } from "./parts";
 import { portraitUrl } from "./portrait";
@@ -39,17 +40,16 @@ export function Saves({ file, onRoad, onExit, onLoad, onShop }: { onShop: (bench
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "delete" | "new" | "import"; slot: number } | null>(null);
   const [busySlot, setBusySlot] = useState<number | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false), [at, setAt] = useState("franchise");
   const [picked, setPicked] = useState<{ ok: true; career: SavedCareer; notes: string[] } | { ok: false; error: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const head = useRef<HTMLHeadingElement>(null);
-  const root = useDeal(creating === null ? "slots" : "new", 90);
 
   useEffect(() => { if (msg?.bad || (picked && !picked.ok)) gmUi("blocked"); }, [msg, picked]);
   const pickFile = async (f: File | undefined) => {
     if (!f) return;
     try {
       const r = importCareerText(await f.text());
+      setAt("import");
       setPicked(r.ok ? { ok: true, career: r.career, notes: r.warnings } : { ok: false, error: r.errors.join(" ") });
     } catch {
       setPicked({ ok: false, error: "That file could not be read." });
@@ -65,8 +65,6 @@ export function Saves({ file, onRoad, onExit, onLoad, onShop }: { onShop: (bench
 
   const refresh = useCallback(async () => { setIndex(await rebuildIndex()); setLoaded(true); }, []);
   useEffect(() => { void refresh(); }, [refresh, creating]);
-  useEffect(() => { if (creating === null) head.current?.focus({ preventScroll: true }); }, [creating]);
-  useLayoutEffect(() => { if (creating === null) play(head.current, { opacity: 0, transform: "translateY(40px) scaleY(1.4)" }, { opacity: 1, transform: "none" }, { ms: 520, ease: EASE.slam }); }, [creating]);
 
   const open = async (slot: number) => {
     if (busySlot !== null) return;
@@ -105,15 +103,49 @@ export function Saves({ file, onRoad, onExit, onLoad, onShop }: { onShop: (bench
   );
 
   const taken = (s: number) => index.some((x) => x.slot === s);
+  const full = index.filter((x) => !x.corrupt).length;
+  const slots = (
+    <ol className="fr-cards" aria-busy={!loaded}>
+      {SLOTS.map((s, i) => {
+        const info = index.find((x) => x.slot === s), ok = info && !info.corrupt ? info : null, ask = confirm?.slot === s ? confirm : null;
+        const seed = ok ? [...DEFAULT_TEAMS, ...NFL_CLUBS].find((t) => ok.team === `${t.city} ${t.name}`) : undefined;
+        return (
+          <li key={s} className="fr-card" style={{ "--i": i, ...(ok ? teamVars({ colors: ok.colors as [string, string] }) : {}) } as CSSProperties}>
+            <button type="button" className="fr-go" {...(i === 0 ? { "data-nav-default": "" } : {})} disabled={busySlot !== null} aria-label={ok ? `Continue, ${ok.team}, slot ${s}` : `New career, slot ${s}`} onClick={() => (ok ? void open(s) : info ? setConfirm({ kind: "new", slot: s }) : setCreating(s))}>
+              <span className="fr-pic" aria-hidden="true"><em>{s}</em>{ok?.logo ? <Mark team={{ name: seed?.name ?? ok.team, abbr: ok.abbr ?? "", colors: ok.colors as [string, string], logo: ok.logo }} size={150} /> : <svg viewBox="0 0 100 80"><path d="M50 18v44M28 40h44" /></svg>}</span>
+              <span className="fr-name-bar"><b>{busySlot === s ? "Opening" : ok ? `Continue: ${seed ? seed.name : ok.team}` : info ? "Unreadable save" : "New career"}</b><small>{ok ? `Coach ${ok.coach}. ${ok.label}${ok.god ? ". God Mode" : ""}` : info ? info.label : loaded ? "At a school or in the pros" : "Checking this slot"}</small></span>
+            </button>
+            {ask ? (
+              <Ask label={`Confirm for slot ${s}`} bad yes={ask.kind === "delete" ? "Delete" : "Replace"} onNo={() => setConfirm(null)} onYes={() => (ask.kind === "delete" ? void doDelete(s) : ask.kind === "import" ? void doImport(s) : (setConfirm(null), setCreating(s)))}>
+                <p>{ask.kind === "delete" ? `Delete slot ${s}? This can't be undone. Export it first if you want a copy.` : ask.kind === "new" ? `Start a new career in slot ${s}? The one here is replaced once the new one is saved.` : `Replace the career in slot ${s} with the imported one?`}</p>
+              </Ask>
+            ) : info && (
+              <div className="gx-row">
+                {ok && <Btn small look="quiet" disabled={busySlot !== null} onClick={() => setConfirm({ kind: "new", slot: s })}><Plus size={16} aria-hidden="true" />New career here</Btn>}
+                <Btn small look="quiet" disabled={busySlot !== null} aria-label={`Delete slot ${s}`} onClick={() => setConfirm({ kind: "delete", slot: s })}><Trash2 size={16} aria-hidden="true" />Delete</Btn>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+  /** One big thing to press. */
+  const one = (name: string, about: string, picture: ReactNode, go: () => void) => <div className="fr-cards is-one"><div className="fr-card"><button type="button" className="fr-go" onClick={go}><span className="fr-pic" aria-hidden="true">{picture}</span><span className="fr-name-bar"><b>{name}</b><small>{about}</small></span></button></div></div>;
+  const plays = <svg viewBox="0 0 120 72" aria-hidden="true"><path d="M8 60h104" /><circle cx="30" cy="60" r="5" /><circle cx="60" cy="60" r="5" /><circle cx="90" cy="60" r="5" /><path d="M30 54V30l22-16m0 0-10 1m10-1-3 9M90 54V38H70m0 0 8-6m-8 6 8 6" /><path d="m56 26 8 8m0-8-8 8M96 14l8 8m0-8-8 8" /></svg>, gear = <svg viewBox="0 0 120 72" aria-hidden="true"><path d="M36 12c-15 0-24 11-24 25 0 8 2 14 5 18h17l3-9h19V36c0-14-8-24-20-24z" /><path d="M56 38h12v14H44M56 45h12" /><path d="M84 60V38l-4-12 5-2 4 9V14h5v17-19h5v19-15h5v18l5-7 4 3-7 16v14z" /></svg>;
+  const modes: Mode[] = [
+    { id: "franchise", name: "Franchise", icon: <Headset />, title: "Franchise", word: "Franchise", about: `Coach a high school, a college, or a club in the Zuno league or the NFL. Build a roster, call the plays and win it all.${file.content.league ? " This file brings its own league." : ""}`, body: slots },
+    { id: "road", name: "Road to Glory", icon: <Star />, title: "Road to Glory", word: "Glory", about: "Be the quarterback. High school, college, the draft and the pros, one life long.", body: one("Open your locker", "One player, one life", <svg viewBox="0 0 100 80"><path d="M14 74V8h22v66M39 74V8h22v66M64 74V8h22v66M20 18h10M20 24h10M45 18h10M45 24h10M70 18h10M70 24h10M31 42v8M56 42v8M81 42v8" /></svg>, onRoad) },
+    { id: "plays", name: "Make plays", icon: <Route />, title: "Make plays", word: "Playbook", about: "Draw your own plays and run them against a real defense.", body: one("Open the board", `${shop.plays.length} of your own so far`, plays, () => onShop("plays")) },
+    { id: "gear", name: "Make gear", icon: <Shirt />, title: "Make gear", word: "Equipment", about: "Helmets, masks, cleats and whole outfits, made by you and worn on the field.", body: one("Open the workshop", `${shop.pieces.length} pieces of your own so far`, gear, () => onShop("gear")) },
+    { id: "import", name: "Import a career", icon: <Upload />, after: true, title: "Import", word: "Import", about: "Careers save by themselves after every week and every game. A slot lives in this browser. To move one, export it from the options inside a career, and bring the file here.", body: one("Import career file", "A file you exported before", <Upload />, () => fileRef.current?.click()) },
+  ];
   return (
-    <div className="gx gx-front" data-size={uiSize()} style={teamVars(HOUSE)}>
-      <Backdrop spot="midfield" team={HOUSE} />
-      <div className="gx-front-in" ref={root}>
-        <header>
-          <Btn look="quiet" onClick={onExit}><ArrowLeft size={18} aria-hidden="true" />Back to Zuno</Btn>
-          <h1 ref={head} tabIndex={-1} data-screen-title className="gx-logo">Gridiron GM</h1>
-          <p>Coach a high school, a college, or a club in the Zuno league or the NFL. Build a roster, call the plays and win it all.{file.content.league ? " This file brings its own league." : ""}</p>
-        </header>
+    <Front modes={modes} at={at} onMode={setAt} ready={loaded} onBack={onExit}
+      top={<div className="fr-top"><div className="fr-level"><span>Careers<b>{full} of {SLOTS.length}</b></span><p>{full ? "Saved in this browser" : "Your first one is waiting"}</p></div></div>}
+      foot={<>
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label="Import career file" onChange={(e) => void pickFile(e.target.files?.[0])} />
+        {msg && <p className={`gx-verdict is-${msg.bad ? "bad" : "good"}`} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
         {imported && (
           <section className="gx-slab gx-import" aria-labelledby="gx-imp-t">
             <h2 id="gx-imp-t">Imported career</h2>
@@ -127,51 +159,7 @@ export function Saves({ file, onRoad, onExit, onLoad, onShop }: { onShop: (bench
             ) : <p className="gx-verdict is-bad" role="alert">This career can't be opened: {imported.error}</p>}
           </section>
         )}
-        <button type="button" className="gx-road" data-deal onClick={onRoad}>
-          <span aria-hidden="true" className="gx-road-door"><i /><i /><i /></span>
-          <span><b>Road to Glory</b><small>Be the quarterback. High school, college, the draft and the pros, one life long.</small></span>
-          <em>Open your locker</em>
-        </button>
-        <div className="gx-shop" data-deal>
-          <button type="button" onClick={() => onShop("plays")}><svg viewBox="0 0 120 72" aria-hidden="true"><path d="M8 60h104" /><circle cx="30" cy="60" r="5" /><circle cx="60" cy="60" r="5" /><circle cx="90" cy="60" r="5" /><path d="M30 54V30l22-16m0 0-10 1m10-1-3 9M90 54V38H70m0 0 8-6m-8 6 8 6" /><path d="m56 26 8 8m0-8-8 8M96 14l8 8m0-8-8 8" /></svg><span><b>Draw up a play</b><small>{shop.plays.length ? `${shop.plays.length} of yours. ` : ""}In every franchise and every Road to Glory.</small></span></button>
-          <button type="button" onClick={() => onShop("gear")}><svg viewBox="0 0 120 72" aria-hidden="true"><path d="M36 12c-15 0-24 11-24 25 0 8 2 14 5 18h17l3-9h19V36c0-14-8-24-20-24z" /><path d="M56 38h12v14H44M56 45h12" /><path d="M84 60V38l-4-12 5-2 4 9V14h5v17-19h5v19-15h5v18l5-7 4 3-7 16v14z" /></svg><span><b>Make gear</b><small>{shop.pieces.length + shop.outfits.length ? `${shop.pieces.length + shop.outfits.length} of yours. ` : ""}Build facemasks, visors, gloves, cleats and more, for any player in any mode.</small></span></button>
-        </div>
-        <h2 className="gx-road-or">Coach a franchise</h2>
-        <ol className="gx-saveslots" aria-busy={!loaded}>
-          {SLOTS.map((s) => {
-            const info = index.find((x) => x.slot === s);
-            const ask = confirm?.slot === s ? confirm : null;
-            const seed = info && !info.corrupt ? [...DEFAULT_TEAMS, ...NFL_CLUBS].find((t) => info.team === `${t.city} ${t.name}`) : undefined;
-            return (
-              <li key={s} data-deal className={info ? (info.corrupt ? "is-bad" : "is-full") : "is-empty"} style={info && !info.corrupt ? teamVars({ colors: info.colors as [string, string] }) : undefined}>
-                <span className="gx-slot-n" aria-hidden="true">{s}</span>
-                {info && !info.corrupt && info.logo && <span className="gx-slot-mark" aria-hidden="true"><Mark team={{ name: seed?.name ?? info.team, abbr: info.abbr ?? "", colors: info.colors as [string, string], logo: info.logo }} size={190} /></span>}
-                {info?.corrupt ? <><h2>Unreadable save</h2><p>{info.label}</p></>
-                  : info ? <><h2><span>{seed ? seed.city : "Slot " + s}</span>{seed ? seed.name : info.team}</h2>{info.god && <p className="gx-god-mark">God Mode</p>}<p>Coach {info.coach}<br />{info.label}</p><p className="gx-dim">Saved {info.updatedAt ? new Date(info.updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "at an unknown time"}</p></>
-                  : <><h2>Empty slot</h2><p>{loaded ? "Start a career here, at a school or in the pros." : "Checking this slot."}</p></>}
-                {ask ? (
-                  <Ask label={`Confirm for slot ${s}`} bad yes={ask.kind === "delete" ? "Delete" : "Replace"} onNo={() => setConfirm(null)} onYes={() => (ask.kind === "delete" ? void doDelete(s) : ask.kind === "import" ? void doImport(s) : (setConfirm(null), setCreating(s)))}>
-                    <p>{ask.kind === "delete" ? `Delete slot ${s}? This can't be undone. Export it first if you want a copy.` : ask.kind === "new" ? `Start a new career in slot ${s}? The one here is replaced once the new one is saved.` : `Replace the career in slot ${s} with the imported one?`}</p>
-                  </Ask>
-                ) : (
-                  <div className="gx-row">
-                    {info && !info.corrupt && <Btn look="main" busy={busySlot === s} disabled={busySlot !== null} onClick={() => void open(s)}>{busySlot === s ? "Opening" : "Continue"}</Btn>}
-                    <Btn look={info ? "quiet" : "main"} disabled={busySlot !== null} onClick={() => (info && !info.corrupt ? setConfirm({ kind: "new", slot: s }) : setCreating(s))}><Plus size={16} aria-hidden="true" />New career{info ? " here" : ""}</Btn>
-                    {info && <Btn look="quiet" disabled={busySlot !== null} aria-label={`Delete slot ${s}`} onClick={() => setConfirm({ kind: "delete", slot: s })}><Trash2 size={16} aria-hidden="true" />Delete</Btn>}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-        {msg && <p className={`gx-verdict is-${msg.bad ? "bad" : "good"}`} role={msg.bad ? "alert" : "status"}>{msg.text}</p>}
-        <footer>
-          <input ref={fileRef} type="file" accept=".json,application/json" hidden aria-label="Import career file" onChange={(e) => void pickFile(e.target.files?.[0])} />
-          <Btn onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Import career file</Btn>
-          <p className="gx-dim">Careers save by themselves after every week and every game. A slot lives in this browser. To move one, export it from the options inside a career.</p>
-        </footer>
-      </div>
-    </div>
+      </>} />
   );
 }
 
