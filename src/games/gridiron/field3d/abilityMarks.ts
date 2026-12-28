@@ -124,8 +124,8 @@ export class AbilityMarks {
       geo.instanceCount = 0;
       return geo;
     };
-    this.rings = new THREE.Mesh(quad(this.ringAt, this.ringTint), new THREE.ShaderMaterial({ vertexShader: RING_V, fragmentShader: RING_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, uniforms: { uTime: { value: 0 } } }));
-    this.badges = new THREE.Mesh(quad(this.badgeAt, this.badgeTint), new THREE.ShaderMaterial({ vertexShader: BADGE_V, fragmentShader: BADGE_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, uniforms: { uArt: { value: this.art }, uTime: { value: 0 }, uDir: { value: 1 } } }));
+    this.rings = new THREE.Mesh(quad(this.ringAt, this.ringTint), new THREE.ShaderMaterial({ vertexShader: RING_V, fragmentShader: RING_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, uniforms: { uTime: { value: 0 } } }));
+    this.badges = new THREE.Mesh(quad(this.badgeAt, this.badgeTint), new THREE.ShaderMaterial({ vertexShader: BADGE_V, fragmentShader: BADGE_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7, uniforms: { uArt: { value: this.art }, uTime: { value: 0 }, uDir: { value: 1 } } }));
     this.badges.renderOrder = 6;
     for (const m of [this.rings, this.badges]) { m.frustumCulled = false; this.group.add(m); }
     this.group.name = "abilities";

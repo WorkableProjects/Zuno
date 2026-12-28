@@ -1,6 +1,6 @@
 /**
  * The people in the booth of a channel, and the noises its scorebug makes. The voices are synthetic (scripts/gridiron/booth.py), so nobody
- * is imitated. How loud they are talking can be read at any moment, and that is what moves the meter on the screen. The player says who has
+ * is imitated. How loud they are talking can be read at any moment, and that is what moves the meter on the screen. The player says whether anybody talks, and who has
  * the right of way: the voices, the effects, or both of them, with the effects stepping back while somebody talks.
  */
 import { openSfxBed } from "../../../../lib/sfx";
@@ -34,7 +34,7 @@ export function voiceLevel(): number {
 }
 /** The next line of this kind, unless something that matters more is being said. True when it will be heard. */
 export function say(pack: AirPack, on: Line, rank: number): boolean {
-  if (loadSettings().booth === "effects") return false;
+  if (!loadSettings().commentary) return false;
   if (talking() && now!.rank >= rank) return false;
   const list = CLIPS[pack]?.filter((c) => c.on === on) ?? [], key = `${pack}${on}`, n = turn.get(key) ?? 0, clip = list[n % Math.max(1, list.length)], k = { off: 0, low: 0.45, full: 1 }[loadSoundLevel()];
   if (!clip || !k) return false;
@@ -62,11 +62,11 @@ export function say(pack: AirPack, on: Line, rank: number): boolean {
 }
 /** One of the channel's own noises. With the voices first it is only heard when nobody talks; otherwise it steps back for them. */
 export function hit(pack: AirPack, cue: AirCue, speaks = false) {
-  const first = loadSettings().booth, busy = speaks || talking();
-  if (first === "voices" && busy) return;
-  airHit(pack, cue, first === "effects" ? 1.25 : busy ? 0.45 : 1);
+  const { booth, commentary } = loadSettings(), busy = speaks || talking();
+  if (booth === "voices" && busy) return;
+  airHit(pack, cue, !commentary ? 1.25 : busy ? 0.45 : 1);
 }
 /** The show is over, or somebody left. */
 export const quiet = () => { asked++; now?.stop(); now = null; };
 /** Fetched when the channel comes on, so that the first word is not late. */
-export const warm = (pack: AirPack) => void file(pack);
+export const warm = (pack: AirPack) => { if (loadSettings().commentary) void file(pack); };

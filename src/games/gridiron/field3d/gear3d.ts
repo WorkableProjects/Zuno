@@ -293,13 +293,13 @@ export function visorMaterial(kind: Exclude<Gear["visor"], "none">, look: TeamLo
   if (made) {
     const id = `${made.dark}-${made.shine}`;
     let m = builtGlass.get(id);
-    if (!m) { const see = 0.14 + 0.84 * made.dark; builtGlass.set(id, (m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: see, roughness: 0.34 - 0.24 * made.shine, metalness: 0.05 + 0.35 * made.shine, envMapIntensity: 0.25 + 0.9 * made.shine, side: THREE.DoubleSide, depthWrite: see > 0.9 }))); keepFew(builtGlass, 48); }
+    if (!m) { const see = 0.14 + 0.84 * made.dark; builtGlass.set(id, (m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: see, roughness: 0.34 - 0.24 * made.shine, metalness: 0.05 + 0.35 * made.shine, envMapIntensity: 0.25 + 0.9 * made.shine, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: see > 0.9 }))); keepFew(builtGlass, 48); }
     return m;
   }
   const [color, opacity, shine] = kind === "team" ? [(look.colors ?? [look.helmet])[0], 0.84, 0.3] : GLASS[kind];
   const id = `${color}-${opacity}`;
   let m = glass.get(id);
-  if (!m) glass.set(id, (m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.1, metalness: opacity < 0.3 ? 0 : 0.3, emissive: color, emissiveIntensity: opacity < 0.3 ? 0.25 : shine * 0.35, side: THREE.DoubleSide, depthWrite: opacity > 0.9 })));
+  if (!m) glass.set(id, (m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.1, metalness: opacity < 0.3 ? 0 : 0.3, emissive: color, emissiveIntensity: opacity < 0.3 ? 0.25 : shine * 0.35, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: opacity > 0.9 })));
   if (!m!.userData.cut) {
     m!.userData.cut = true;
     // Fine scratches that only show close up, where they catch the light.

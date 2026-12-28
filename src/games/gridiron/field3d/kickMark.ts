@@ -8,7 +8,7 @@ import type { Pt } from "../sim/plan/types";
 const DOTS = 30;
 export class KickMark {
   readonly group = new THREE.Group();
-  private readonly ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.9, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#FFE14A", transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  private readonly ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.9, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#FFE14A", transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
   private readonly dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: "#FFE14A", transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), DOTS);
   private readonly m = new THREE.Matrix4();
   constructor() { this.ring.renderOrder = this.dots.renderOrder = 6; this.dots.frustumCulled = false; this.group.add(this.ring, this.dots); this.group.visible = false; }
@@ -38,10 +38,10 @@ export class KickMark {
 const WIDE = 3.1, SHUT = 0.62;
 export class DropMark {
   readonly group = new THREE.Group();
-  private readonly ink = (opacity: number) => new THREE.MeshBasicMaterial({ color: "#FFE14A", transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  private readonly ink = (opacity: number) => new THREE.MeshBasicMaterial({ color: "#FFE14A", transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true });
   private readonly ring = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 56).rotateX(-Math.PI / 2), this.ink(0.95));
   private readonly core = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), this.ink(0.2));
-  private readonly edge = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.12, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#10130F", transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  private readonly edge = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.12, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#10130F", transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
   private left = 0;
   private told = "";
   private fade = 0;

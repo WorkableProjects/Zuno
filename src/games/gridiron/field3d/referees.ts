@@ -97,7 +97,7 @@ export class Flag {
   constructor() {
     const strip = new THREE.PlaneGeometry(1, 1, 1, 9);
     strip.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 20 }, (_, i) => [1, 0.77, 0, 0.75 * (1 - Math.floor(i / 2) / 9) ** 1.5]).flat(), 4));
-    this.trail = new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.trail = new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.trail.frustumCulled = false; this.trail.visible = false;
     const g = new THREE.PlaneGeometry(0.4, 0.4, 5, 5);
     this.cloth = g.getAttribute("position") as THREE.BufferAttribute;

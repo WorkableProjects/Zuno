@@ -2,6 +2,7 @@
  * A coach, on the same skeleton and in the same layers as the players: the shape of his face, his hair, what is on his head, the
  * cut of his clothes and the things he carries. All of it comes from his look (gmCoachLook.ts), one layer at a time.
  */
+import { rigid } from "./rigid";
 import * as THREE from "three";
 import { defaultGear, type Wear } from "../gmGear";
 import { BEARDS, beardInk, clothInk, dyeInk, hairInk, inShorts, legInk, skinInk, weightOfLook, type CoachLook } from "../gmCoachLook";
@@ -212,14 +213,14 @@ export function coachParts(l: CoachLook, look: TeamLook, skin: string, form: Sha
     if (k === "title") { pens.shiny.add(new THREE.CylinderGeometry(0.0082, 0.0092, 0.005, 14).translate(x, y + r + 0.002, z), hex, bone).add(new THREE.CylinderGeometry(0.0062, 0.0062, 0.001, 14).translate(x, y + r + 0.005, z), colors[0], bone); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; pens.shiny.add(new THREE.OctahedronGeometry(0.0013).translate(x + Math.cos(a) * 0.0068, y + r + 0.0048, z + Math.sin(a) * 0.0068), "#F4F8FB", bone); } }
   }
   for (const [pen, mat] of [[pens.cloth, cloth], [pens.shiny, shiny], [pens.hard, hard], [pens.legs, cloth]] as const) { const geo = pen.geometry(); if (geo) out.tied.push({ geo, mat, shadow: true }); }
-  put(P.footL, pens.feet[0].mesh(cloth)); put(P.footR, pens.feet[1].mesh(cloth));
+  put(P.footL, pens.feet[0].mesh(rigid(cloth))); put(P.footR, pens.feet[1].mesh(rigid(cloth)));
 
   // ----- His head
   const hair = new Pile(P.head, face), hat = new Pile(P.head, face), kit = new Pile(P.head, face), lens = new Pile(P.head, face);
   hairOf(l, hair, fine); browsOf(l, hair, fine); beardOf(l, hair, fine);
   hatOf(l, hat, hatInk, colors); tucked(l, hat);
   if (l.hat !== "none") { const m = hatMark(l, look.crest, hatInk, face); if (m) { const x = new THREE.Mesh(m.geo.translate(-CENTRE[P.head][0], -CENTRE[P.head][1], -CENTRE[P.head][2]), m.mat); x.matrixAutoUpdate = false; put(P.head, x); } }
-  put(P.head, hair.mesh(locks)); put(P.head, hat.mesh(cloth));
+  put(P.head, hair.mesh(locks)); put(P.head, hat.mesh(rigid(cloth)));
   const collarbones = new Pile(P.chest);
   if (l.headset) headset(l, kit, collarbones, colors, covered);
   const z = skinAt(0.0335, 1.6)[2] + 0.022, frame = (k: CoachLook["glasses"]) => dyeInk(l.frameColor, colors, k === "sport" || k === "shield" ? "#22262A" : k === "round" ? "#6A5030" : k === "aviator" ? "#C9A24A" : k === "rimless" ? "#9AA1A7" : "#101215");
@@ -231,12 +232,12 @@ export function coachParts(l: CoachLook, look: TeamLook, skin: string, form: Sha
     glasses({ hex: frame("dark"), kind: "square", at: ([x, y, q]) => { const b = q - z, h = y - 1.601; return [x * 1.12, 1.601 + high + h * 0.72 + b * 0.35 + (q < z - 0.03 ? -0.018 : 0), z - 0.026 + ahead - h * 0.62 + b * 1.02]; } }, kit, up, true, z);
     put(P.head, up.mesh(LENS[l.lens === "cut" || l.lens === "clear" ? "dark" : l.lens]));
   }
-  put(P.head, kit.mesh(hard)); put(P.chest, collarbones.mesh(hard));
+  put(P.head, kit.mesh(rigid(hard))); put(P.chest, collarbones.mesh(rigid(hard)));
 
   // ----- In his hands and on his wrists
   const foreL = new Pile(P.foreL), foreR = new Pile(P.foreR);
   for (const m of onWrists(l, colors, Math.max(c.sleeve, c.underSleeve) < 0.66, foreL, foreR)) put(m.part, m.mesh);
-  put(P.foreL, foreL.mesh(cloth)); put(P.foreR, foreR.mesh(cloth));
+  put(P.foreL, foreL.mesh(rigid(cloth))); put(P.foreR, foreR.mesh(rigid(cloth)));
   if (l.card) { const m = sheetOf(l, colors); put(m.part, m.mesh); }
   return out;
 }

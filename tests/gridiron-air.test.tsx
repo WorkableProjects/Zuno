@@ -16,6 +16,7 @@ import { parseSettings } from "../src/games/gridiron/broadcast/settings";
 import { matchupColors } from "../src/games/gridiron/broadcast/situation";
 import { conditions, getTheme } from "../src/games/gridiron/broadcast/themes";
 import { snapView } from "../src/games/gridiron/broadcast/view";
+import { edge, harder, validateRules } from "../src/games/gridiron/gmRules";
 import { newCareer } from "../src/games/gridiron/gmCareer";
 import { simulateGame } from "../src/games/gridiron/gmEngine";
 import { AIR } from "../src/games/gridiron/gmShowSfx";
@@ -25,6 +26,14 @@ const g = simulateGame({ home: c.teams[game.home], away: c.teams[game.away], pla
 const v = snapView(g), seen = seenLive(g), show = (tv: "tw" | "sc" | "colossus") => makeShow(c, game, getTheme("regular", 0, "zuno", tv), cond, null);
 const kinds = (l: Array<{ payload: unknown }>) => l.map((x) => x.payload as never).filter(isSegment);
 
+describe("difficulty", () => {
+  it("is regular until asked, and hard counts the league's difficulty 1.7 times, against the coach's side only", () => {
+    expect(parseSettings(null).difficulty).toBe("regular"); expect(parseSettings('{"difficulty":"hard"}').difficulty).toBe("hard");
+    const usual = validateRules({}), hard = validateRules(harder(usual));
+    expect(hard.difficulty).toBeCloseTo(1.7); expect(validateRules(harder({ ...usual, difficulty: 2 })).difficulty).toBeCloseTo(3.4);
+    for (const unit of ["offense", "defense"] as const) { expect(edge(hard, 1, 0, unit)).toBeGreaterThan(edge(usual, 1, 0, unit)); expect(edge(hard, 0, 0, unit)).toBe(edge(usual, 0, 0, unit)); }
+  });
+});
 describe("the versus page", () => {
   const light = (hex: string) => { const [a, b, d] = [1, 3, 5].map((i) => { const x = parseInt(hex.slice(i, i + 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * b + 0.0722 * d; };
   const reads = (ink: string, on: string) => Math.min(...(on.match(/#[0-9A-F]{6}/gi) ?? ["#0A0F1F"]).map((h) => { const [x, y] = [light(ink), light(h)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }));
@@ -65,7 +74,7 @@ describe("the booths", () => {
       for (const plan of Object.values(AIR[p])) for (const h of plan) { expect(h.gain).toBeLessThanOrEqual(1); expect(h.f).toBeGreaterThan(20); }
     }
     expect(parseSettings(JSON.stringify({ booth: "voices", network: "colossus", station: "tw" }))).toMatchObject({ booth: "voices", network: "colossus", station: "tw" });
-    expect(parseSettings("{}").booth).toBe("both");
+    expect(parseSettings("{}")).toMatchObject({ booth: "both", commentary: false }); expect(parseSettings('{"commentary":true}').commentary).toBe(true);
   });
 });
 describe("the scorebugs", () => {

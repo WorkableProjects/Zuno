@@ -8,8 +8,8 @@ export interface BroadcastSettings {
   level: Level;
   /** Keep the camera on the field: no replays or cards that hold up the next call. */
   quick: boolean;
-  /** Channels with a booth of their own: whether the voices or the effects have the right of way. */
-  booth: "both" | "voices" | "effects";
+  /** Channels with a booth of their own: whether anybody talks (only when asked to), and whether the voices have the right of way over the effects. */
+  commentary: boolean; booth: "both" | "voices";
   /** Which network has the game. Its seasonal dress is not a choice. */
   network: NetworkSetting;
   /** NFL mode: the station, or whoever really has the game. */
@@ -31,6 +31,8 @@ export interface BroadcastSettings {
   impact: boolean;
   /** Who moves the players: you, on a PS5 controller, or your team, with you as the coach. `auto` plays when a controller is connected. */
   control: "auto" | "play" | "coach";
+  /** How hard the games you coach or play yourself are: as the league is set, or `HARDER` times that. */
+  difficulty: "regular" | "hard";
   /** Which side of the ball is yours in a franchise game, and what happens to the rest of it. */
   part: "both" | "offense" | "defense"; rest: "ahead" | "watch";
   /** The camera while you play: right behind the passer, or the standard one further back. */
@@ -41,7 +43,7 @@ export interface BroadcastSettings {
   kickMeter: "multi" | "classic";
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", booth: "both", kickMeter: "multi", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", commentary: false, booth: "both", difficulty: "regular", kickMeter: "multi", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", part: "both", rest: "ahead", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -49,7 +51,9 @@ export function parseSettings(raw: string | null): BroadcastSettings {
     return {
       level: v?.level === "short" || v?.level === "off" ? v.level : "full",
       quick: v?.quick === true,
-      booth: v?.booth === "voices" || v?.booth === "effects" ? v.booth : "both",
+      difficulty: v?.difficulty === "hard" ? "hard" : "regular",
+      commentary: v?.commentary === true,
+      booth: v?.booth === "voices" ? "voices" : "both",
       network: v?.network && ([...NETWORK_IDS, ...GUESTS] as string[]).includes(v.network) ? v.network : "auto",
       station: v?.station && (STATION_IDS as string[]).includes(v.station) ? v.station : "auto",
       field: v?.field === "2d" ? "2d" : "3d",

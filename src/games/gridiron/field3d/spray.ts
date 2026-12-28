@@ -76,7 +76,7 @@ export class Spray {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     for (const [k, a] of [["from", this.from], ["go", this.go], ["is", this.is]] as const) { a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
     g.instanceCount = MANY;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 }, uPixel: { value: 0.001 }, uWind: { value: new THREE.Vector2() }, uDim: { value: 1 }, uLit: { value: 0 }, uMud: { value: new THREE.Color("#4A3522") } } }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, uniforms: { uTime: { value: 0 }, uPixel: { value: 0.001 }, uWind: { value: new THREE.Vector2() }, uDim: { value: 1 }, uLit: { value: 0 }, uMud: { value: new THREE.Color("#4A3522") } } }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 7;
   }

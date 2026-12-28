@@ -78,7 +78,7 @@ export class Marks {
     this.text = new THREE.CanvasTexture(this.art[0]);
     this.text.anisotropy = 8;
     const m = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
       uniforms: { uText: { value: this.text }, uFade: { value: 0 }, uTime: { value: 0 }, uDir: { value: 1 } },
     });
     this.mesh = new THREE.Mesh(g, m);

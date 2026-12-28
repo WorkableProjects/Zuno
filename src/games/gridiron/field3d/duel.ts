@@ -58,7 +58,7 @@ export class Duel {
     canvas.width = canvas.height = 640;
     const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; maps.push(map);
     for (let k = 0; k < SLICES; k++) {
-      const front = k === SLICES - 1, mat = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, color: new THREE.Color().setScalar(front ? 1 : 0.2 + 0.32 * (k / SLICES)), toneMapped: false }), m = new THREE.Mesh(geo, mat);
+      const front = k === SLICES - 1, mat = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, forceSinglePass: true, color: new THREE.Color().setScalar(front ? 1 : 0.2 + 0.32 * (k / SLICES)), toneMapped: false }), m = new THREE.Mesh(geo, mat);
       m.position.z = (k - SLICES + 1) * 0.022; mats.push(mat); group.add(m);
     }
     group.position.set(-1.5, 1.5, i ? 2.05 : -2.05);

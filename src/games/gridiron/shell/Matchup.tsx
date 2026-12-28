@@ -4,7 +4,8 @@
  * press and shown with a second.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronRight, Gamepad2, Headset, Play, Radio, Shirt, Swords } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Flame, Gamepad2, Headset, Mic, Play, Radio, Shirt, Swords } from "lucide-react";
+import { quiet as hushBooth, say, warm } from "../broadcast/air/booth";
 import { isAir } from "../broadcast/air/engine";
 import { bugState, type Seen } from "../broadcast/bugState";
 import { eventItem, type BugEvent } from "../broadcast/bugEvents";
@@ -79,7 +80,7 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { duel.current?.dress(sides); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (duel.current) duel.current.aside = page === "jerseys" && whose === side ? side : null; }, [page, whose, side, ready]);
-  useEffect(() => () => hush.current?.(), []);
+  useEffect(() => () => { hush.current?.(); hushBooth(); }, []);
 
   const ids: Array<NetworkId | Station> = nfl ? STATION_IDS : [...NETWORK_IDS, ...GUESTS], chosen = nfl ? saved.station : saved.network;
   const look = (id: NetworkId | Station) => themeFor({ year: c.year, week: game.week, round: game.round, conf: teams[0].conf, ...(id in STATIONS ? { tv: id as Station } : { net: id as NetworkId }), today: new Date() });
@@ -124,15 +125,17 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
     main: () => <>
       <p className="mu-you"><TeamLogo team={teams[side]} size={54} /><span className="mu-two"><small>{teams[side].city}, {side ? "away" : "home"}, {recordOf(c, teams[side].id)}</small><b>{teams[side].name}</b></span><span><small>Ovr</small><b><CountUp value={rate[side]} /></b></span></p>
       <button type="button" className="mu-ready" data-nav-default onClick={start}><i aria-hidden="true" />Ready</button>
+      {isAir(pack) && <button type="button" className="mu-row mu-talk" role="switch" aria-checked={saved.commentary} onClick={() => { const on = !saved.commentary; keep({ commentary: on }); gmUi("tab"); if (on) { warm(pack); say(pack, "open", 9); } else hushBooth(); }}><Mic /><b>Commentary</b><span>{saved.commentary ? "On" : "Off"}</span><i aria-hidden="true"><i /></i></button>}
       {row("network", <Radio />, "Network", named)}
       {row("sides", part === "play" ? <Gamepad2 /> : <Headset />, "Sides", `${part === "play" ? "Play it" : "Coach it"}, ${saved.part === "both" ? "both sides" : `${saved.part} only`}`)}
+      <label className="mu-row mu-diff" style={v({ "--at": saved.difficulty === "hard" ? 1 : 0 })}><Flame /><b>Difficulty</b><span>{saved.difficulty === "hard" ? "Hard, 1.7 times" : "Regular"}</span><i><i aria-hidden="true" /><input type="range" min={0} max={1} step={1} value={saved.difficulty === "hard" ? 1 : 0} aria-label="Difficulty" aria-valuetext={saved.difficulty === "hard" ? "Hard, 1.7 times harder" : "Regular"} onChange={(e) => { keep({ difficulty: e.target.value === "1" ? "hard" : "regular" }); gmUi("tab"); }} /></i></label>
       {row("jerseys", <Shirt />, "Jerseys", shown.sets.find((s) => s.k === closet(side).worn)?.name ?? "Your club's choice")}
       {row("stars", <Swords />, "Players to watch", `${best[side][0].last} against ${best[side ? 0 : 1][0].last}`)}
       <button type="button" className="mu-row" onClick={() => setSheets(true)}><Gamepad2 /><b>Controls</b><span>{pad ? (kind === "xbox" ? "Xbox controller ready" : "PS5 controller ready") : "Keyboard and controller"}</span><ChevronRight aria-hidden="true" /></button>
     </>,
     network: () => <div className="mu-list" role="radiogroup" aria-label="Network">
       {pickRow(chosen === "auto", nfl ? "Whoever has the game" : "Surprise me", nfl ? "The station that would carry it" : "Another one every week", () => network("auto"))}
-      {isAir(chosen) && <div className="mu-seg" role="radiogroup" aria-label="The booth" style={v({ "--at": ["both", "voices", "effects"].indexOf(saved.booth) })}><i aria-hidden="true" />{([["both", "Voices and effects"], ["voices", "Voices first"], ["effects", "Effects only"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={saved.booth === k} onClick={() => { keep({ booth: k }); gmUi("tab"); }}>{t}</button>)}</div>}
+      {isAir(pack) && saved.commentary && <div className="mu-seg is-two" role="radiogroup" aria-label="Booth sound" style={v({ "--at": saved.booth === "voices" ? 1 : 0 })}><i aria-hidden="true" />{([["both", "With effects"], ["voices", "Voices first"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={saved.booth === k} onClick={() => { keep({ booth: k }); gmUi("tab"); }}>{t}</button>)}</div>}
       {ids.map((id) => { const x = id in STATIONS ? STATIONS[id as Station] : NETWORKS[id as NetworkId], on = chosen === id, t = look(id); return pickRow(on, x.name, x.about, () => network(id), on ? <em className="mu-again"><Play aria-hidden="true" />Press again to see it</em> : undefined, <i className="mu-dot" style={{ background: `linear-gradient(120deg, ${t.plate} 50%, ${t.trim} 50.500%)` }} aria-hidden="true" />); })}
     </div>,
     sides: () => <>

@@ -65,6 +65,7 @@ import { CUT } from "../field3d/touchdown";
 import { dayOfWeather, forDay, headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
 import { coachBit, ejectionOf, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment, unitIntro } from "./director";
+import { harder, validateRules } from "../gmRules";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
@@ -120,7 +121,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const atHalf = coaching && !staffCalls;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night", !!game.round); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round || !!game.special, neutral: game.neutral, week: game.week, userTeam: lock ? null : userSide, mine: userSide, rules: c.rules }); },
+    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night", !!game.round); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round || !!game.special, neutral: game.neutral, week: game.week, userTeam: lock ? null : userSide, mine: userSide, rules: userSide !== null && !lock && loadSettings().difficulty === "hard" ? harder(validateRules(c.rules)) : c.rules }); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
