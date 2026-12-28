@@ -77,7 +77,7 @@ export function Front({ modes, at, onMode, ready, top, foot, onBack }: { modes: 
       <Backdrop spot={mode.id === "road" ? "tunnel" : mode.id === "franchise" ? "high" : "midfield"} team={HOUSE} />
       <div className="fr-air" aria-hidden="true">
         <i className="fr-haze" /><i className="fr-haze is-2" /><i className="fr-beam" /><i className="fr-beam is-2" />
-        <div className="fr-strip"><div>{strip}{strip}</div></div>
+        <div className="fr-strip"><div>{strip}{strip}</div></div><div className="fr-strip is-below"><div>{strip}{strip}</div></div>
         <div className="fr-floor"><b key={mode.word}>{mode.word}</b></div>
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => <u key={k} style={v({ "--i": k })} />)}
       </div>

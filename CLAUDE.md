@@ -30,7 +30,8 @@ When a rule here and an old document disagree, this file wins. When the owner sa
   down by itself, and very slow devices drop straight to the lightest step.
 - **Better graphics must not cost frame rate.** Draw things in instanced or merged batches, create nothing per frame, skip what is out of
   view, use simpler bodies for what is tiny on screen, and put heavy effects behind `quality`. Compare before and after. Never lower
-  the resolution or remove something to win speed.
+  the resolution or remove something to win speed. Never share one material between a body with bones and a stiff piece (`field3d/rigid.ts`), give clear
+  two-sided surfaces `forceSinglePass`, write a changing CSS number only to the part that uses it, and build only the list rows that are in sight.
 - **Every UI addition, revamp or new screen is animation heavy, and the animations are smart.** In, out, on hover, on press, on change and
   at rest. A motion has to say something: the title flies into the menu where it will live, a marker glides to what was picked, a player
   spins round while his jersey changes, a list comes from the side you moved to. The same fade everywhere is not animation.
@@ -45,7 +46,8 @@ When a rule here and an old document disagree, this file wins. When the owner sa
 - **Reduced motion, a controller, a keyboard, a phone and all six Zuno themes** work in every new screen.
 - Text in the interface is plain and short: no em dashes, no hype.
 - **Voices may be synthetic, never a copy of a real person.** The booths of Twitch, SportsCenter and Colossus are spoken by Kokoro
-  (`scripts/gridiron/booth.py`). The player decides whether voices or effects have the right of way.
+  (`scripts/gridiron/booth.py`). Commentary is off until the player turns it on, at the very top
+  of the settings and on the versus page, for the packages that have a booth.
 - **Sound and music are real recordings** with an open license, listed with their source. No generated music, no real network themes, no
   copies of real people's voices.
 - NFL mode may use the club logos, uniforms and the NFL shield. The generic 3D package is called **"3D"**. No EA or Madden logos.
@@ -77,7 +79,7 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 |---|---|---|
 | Identity | Name, one-line description, colors, type, how many pixels the scorebug covers | `broadcast/networks/networks.ts` or `stations.ts`, `broadcast/themes.ts` |
 | Versus page | The page before a game (`Matchup.tsx`) wears the package that is picked: its own place, type, plates and way of moving, taken straight from its scorebug. **Every package has one, always** | `shell/versus.tsx` (`VERSUS`), `versus.css` |
-| Scorebug | Every state: down and distance, clock, play clock, timeouts, flag, red zone, try, final. Never covers the ball or the players' feet | `networks/NetworkBug.tsx`, `Fresh.tsx`, `Real.tsx` and the package's CSS |
+| Scorebug | Every state: down and distance, clock, play clock, timeouts, flag, red zone, try, final. Never covers the ball or the players' feet. One that hangs at the top is in `TOPS` (`broadcast/useBugLow.ts`), so that the control bar and the button hints start under it | `networks/NetworkBug.tsx`, `Fresh.tsx`, `Real.tsx` and the package's CSS |
 | Opening | One bar that says its own name, over exactly on the beat | `broadcast/hook/Openings.tsx`, `openings.css` |
 | Show before the game | Stakes, player stories, coin toss, starters in its own 3D studio with its own way of revealing them | `broadcast/hook/sets.ts`, `room.ts`, `films.ts`, `Hook.tsx` |
 | Touchdown | A full-screen scene of its own, with the scorer's face, name and the drive | `networks/TdShow.tsx`, `tdShow.css` |
@@ -94,7 +96,15 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 Twitch, SportsCenter and Colossus (`networks/Air.tsx`) never open a box beside themselves: a flag, a try, a fact or the final is said by a part of the
 machine. Each has an engine (`broadcast/air/engine.ts`, pure and tested) that is fed by bug events and by `pulse.ts`, and writes `--heat`, `--beat`,
 `--voice` and `--pull` to the scorebug. Whoever adds a moment to PLAYS gives it a worth in `WORTH` and a line in `SAID`. Colossus alone has the acts of the
-hall (`segments/Hall.tsx`): the Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates.
+hall (`segments/Hall.tsx`; Twitch has the poll, the clips and the raid, SportsCenter the rundown and the sign-off): the Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates.
+
+Their 3D is one engine (`broadcast/hook/air3d.ts`): a world per channel for boards (`calm`) and touchdowns (`score`), and `MOMENTS`, one line per kind of
+play, for everything thrown over the picture (`hit`). A new kind of play gets a line there in all three. It lies on the field, under every control, never
+over a live ball, and stops by itself on a slow device. A renderer gets its size through `fit()` (`field3d/fit.ts`), never with `setSize` in every frame.
+
+**Beats** (`broadcast/air/beats.ts`, pure and tested) are what a scorebug notices beyond the single play. One line in `BEATS` is a family (how each machine
+moves), a rank and three names, one per channel; the fact is the same everywhere. Counts come from `countOf` (`broadcast/view.ts`), never from what a
+component happened to see. Look at one with `&beat=<id>&show=none` on the dev page, at the 3D without a graphics card with `&patient`.
 
 ### How it has to behave
 

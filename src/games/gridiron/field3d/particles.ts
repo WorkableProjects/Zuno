@@ -98,7 +98,7 @@ export class Particles {
     put("tint", 3, (x) => [x.color.r, x.color.g, x.color.b]);
     put("how", 4, (x, i) => [x.born, x.life, x.size, (i * 0.618034) % 1]);
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: b.look === "confetti", side: THREE.DoubleSide,
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: b.look === "confetti", side: THREE.DoubleSide, forceSinglePass: true,
       blending: b.look === "spark" ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { uT: { value: 0 }, uLoop: { value: b.loop ?? 0 }, uFall: { value: b.fall }, uDrag: { value: b.drag }, uGrow: { value: b.grow ?? 1 }, uLook: { value: { smoke: 0, spark: 1, confetti: 2 }[b.look] }, uK: { value: b.strength ?? 1 } },
     });
@@ -139,7 +139,7 @@ export class Beam {
   private pool: THREE.Mesh<THREE.CircleGeometry, THREE.ShaderMaterial>;
   private to = new THREE.Vector3();
   constructor(private from: THREE.Vector3, color: THREE.Color, private wide = 2.6, strength = 1) {
-    const mat = (v: string, f: string, k: number) => new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uC: { value: color }, uK: { value: k * strength } } });
+    const mat = (v: string, f: string, k: number) => new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, uniforms: { uC: { value: color }, uK: { value: k * strength } } });
     // Lamp at the origin, light going down +z.
     this.cone = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 1, 1, 20, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2), mat(BEAM_V, BEAM_F, 0.26));
     this.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), mat(

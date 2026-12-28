@@ -24,7 +24,9 @@ import { tiles } from "../gmTracking";
 import { LineScore } from "../broadcast/segments/parts";
 import { accentOn, downText, matchupColors, resultOf, spotText, type Sit } from "../broadcast/situation";
 import { NETWORK_IDS, NETWORKS, type NetworkSetting } from "../broadcast/networks/networks";
-import { isAir } from "../broadcast/air/engine";
+import { quiet as hushBooth, warm } from "../broadcast/air/booth";
+import { isAir, type AirPack } from "../broadcast/air/engine";
+import { useBugLow } from "../broadcast/useBugLow";
 import { GUESTS, STATION_IDS, STATIONS, type StationSetting } from "../broadcast/networks/stations";
 import "../broadcast/gameday.css";
 import { keyPlay, setKeyPlay } from "../control/playPad";
@@ -203,8 +205,11 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
   const ballX = f.field.spot?.[0] ?? f.field.losX ?? 60;
   const stripOpen = awake || f.paused || showKeys || showView || showSkip;
 
+  const root = useRef<HTMLDivElement>(null);
+  useBugLow(root, theme, calling || deciding, drawer, !!f.hands, status === "final");
+
   return (
-    <div className="gr-gameday gd" data-status={status} data-net={theme.tv ?? theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} data-hands={f.hands ? "" : undefined} style={themeVars(theme)}>
+    <div ref={root} className="gr-gameday gd" data-status={status} data-net={theme.tv ?? theme.net} data-tv={theme.tv} data-drawer={drawer || undefined} data-pregame={pregame || undefined} data-paused={f.paused || undefined} data-calling={calling || deciding || undefined} data-hands={f.hands ? "" : undefined} style={themeVars(theme)}>
       <p className="gr-sr" role="status" aria-live="polite" aria-atomic="true">{f.announce}</p>
       <div className="gd-main" onPointerMove={(e) => e.pointerType === "mouse" && wake()}>
         <div className="gd-stage" data-camera={f.mode} onPointerDown={(e) => { if (e.pointerType !== "mouse") (awake ? sleep : wake)(); }}>
@@ -468,6 +473,8 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
       </div>
       {showGod && <GodPanel key={`${f.g.plays.length}`} g={f.g} ready={f.godReady} onSet={f.godSet} onClose={() => openOnly(null)} />}
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
+        {isAir(theme.tv) && <div className="gd-pop-row"><span>Commentary</span><Seg label="Commentary" value={settings.commentary ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(x) => { if (x === "off") hushBooth(); f.setSettings({ ...settings, commentary: x === "on" }); window.setTimeout(() => warm(theme.tv as AirPack), 50); }} /></div>}
+        {isAir(theme.tv) && settings.commentary && <div className="gd-pop-row"><span>Booth sound</span><Seg label="Booth sound" value={settings.booth} options={[["both", "With effects"], ["voices", "Voices first"]]} onChange={(booth) => f.setSettings({ ...settings, booth })} /></div>}
         {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={f.lock ? [["coach", "Watch him"], ["play", "Play him"]] : [["coach", "Coach"], ["play", "Play"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
         {f.coaching && !f.lock && <div className="gd-pop-row"><span>Your side</span><Seg label="Your side of the ball" value={settings.part} options={[["both", "Both"], ["offense", "Offense"], ["defense", "Defense"]]} onChange={(part) => f.setSettings({ ...settings, part })} /></div>}
         {f.coaching && !f.lock && settings.part !== "both" && <div className="gd-pop-row"><span>The rest</span><Seg label="The rest of the game" value={settings.rest} options={[["ahead", "Play ahead"], ["watch", "Watch it"]]} onChange={(rest) => f.setSettings({ ...settings, rest })} /></div>}
@@ -504,7 +511,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         <label className="gr-check"><input type="checkbox" checked={settings.tracking} onChange={(e) => f.setSettings({ ...settings, tracking: e.target.checked })} /> Field tracking on replays</label>
         {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={settings.callKicks} onChange={(e) => f.setSettings({ ...settings, callKicks: e.target.checked })} /> Ask me about kicks and returns</label>}
         {f.coaching && !f.lock && <label className="gr-check"><input type="checkbox" checked={settings.callFlags} onChange={(e) => f.setSettings({ ...settings, callFlags: e.target.checked })} /> Ask me about penalties</label>}
-        <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Commentary</label>
+        <label className="gr-check"><input type="checkbox" checked={f.commentOn} onChange={f.toggleComment} /> Written play-by-play</label>
         <label className="gr-check"><input type="checkbox" checked={f.stepMode} onChange={(e) => f.setStepMode(e.target.checked)} /> Stop after every play</label>
         {f.coaching && (!f.lock || f.lock.calls) && <label className="gr-check"><input type="checkbox" checked={f.staffCalls} disabled={status === "final"} onChange={(e) => f.setStaffCalls(e.target.checked)} /> Coordinators call the plays</label>}
         <label className="gr-check"><input type="checkbox" checked={settings.quick} onChange={(e) => f.setSettings({ ...settings, quick: e.target.checked })} /> Quick mode: stay on the field between plays</label>
@@ -518,7 +525,6 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
             {GUESTS.map((id) => <option key={id} value={id}>{STATIONS[id].name}</option>)}
           </select>}
         </label>
-        {isAir(theme.tv) && <label className="gd-pop-row"><span>Booth</span><select value={settings.booth} onChange={(e) => f.setSettings({ ...settings, booth: e.target.value as typeof settings.booth })}><option value="both">Voices and effects</option><option value="voices">Voices first</option><option value="effects">Effects only</option></select></label>}
         <p className="meta">{theme.tv ? STATIONS[theme.tv].about : NETWORKS[theme.net].about}. {theme.id === "regular" ? "Holidays and the playoffs dress it up on their own." : `Dressed for ${theme.name}.`}</p>
         <button type="button" className="btn btn-quiet gr-keys-btn" onClick={() => openOnly("keys")}><Keyboard size={16} aria-hidden="true" /> Keyboard shortcuts</button>
       </div>

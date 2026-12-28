@@ -465,7 +465,7 @@ function FeudScene() {
 
 /* ------------------------------------------------------------------ Gridiron GM */
 
-/** Friday-night stadium: a turf field in perspective under light towers, the crowd's camera flashes and a ball on its arc. */
+/** The blue stadium of its own front page: a field in perspective under light towers, the crowd's camera flashes and a ball on its arc. */
 function GridironScene() {
   const r = rng(31);
   const flashes = Array.from({ length: 40 }, () => ({ left: (r() * 100).toFixed(1), top: (6 + r() * 26).toFixed(1), d: (r() * 6).toFixed(2), s: (0.25 + r() * 0.35).toFixed(2) }));
@@ -482,12 +482,12 @@ function GridironScene() {
   return (
     <>
       <div className="gs-base" />
-      <div className="gs-layer gs-crowd" style={{ background: bokeh(60, 9, [G1, "#ffffff", G2, "#ffd36a"], 0.6, 2.4, 0.55) }} />
+      <div className="gs-layer gs-crowd" style={{ background: bokeh(60, 9, ["#3f63ff", "#ffffff", "#7d9bff", "#a9bcff"], 0.6, 2.4, 0.55) }} />
       <svg className="gs-layer gs-field" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
         <defs>
           <linearGradient id="grturf" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#173d22" />
-            <stop offset="1" stopColor="#2f7a3f" />
+            <stop offset="0" stopColor="#0a1470" />
+            <stop offset="1" stopColor="#1b33e8" />
           </linearGradient>
         </defs>
         <polygon points={`${xAt(0, far)},${far} ${xAt(1, far)},${far} ${xAt(1, near)},${near} ${xAt(0, near)},${near}`} fill="url(#grturf)" />
@@ -499,10 +499,12 @@ function GridironScene() {
         ))}
         <line x1={xAt(0, far)} y1={far} x2={xAt(0, near)} y2={near} stroke="#fff" strokeOpacity=".7" strokeWidth="4" />
         <line x1={xAt(1, far)} y1={far} x2={xAt(1, near)} y2={near} stroke="#fff" strokeOpacity=".7" strokeWidth="4" />
-        <line x1={xAt(0.08, yAt(0.62))} y1={yAt(0.62)} x2={xAt(0.92, yAt(0.62))} y2={yAt(0.62)} stroke="#5096ff" strokeWidth="5" />
-        <line x1={xAt(0.08, yAt(0.4))} y1={yAt(0.4)} x2={xAt(0.92, yAt(0.4))} y2={yAt(0.4)} stroke="#fad63c" strokeWidth="4" />
+        <line x1={xAt(0.08, yAt(0.62))} y1={yAt(0.62)} x2={xAt(0.92, yAt(0.62))} y2={yAt(0.62)} stroke="#a9bcff" strokeWidth="5" />
+        <line x1={xAt(0.08, yAt(0.4))} y1={yAt(0.4)} x2={xAt(0.92, yAt(0.4))} y2={yAt(0.4)} stroke="#ffffff" strokeWidth="5" />
+        <path d={`M0 ${far - 14}H1600`} stroke="#3f63ff" strokeWidth="5" strokeOpacity=".85" />
+        <text x="800" y="0" transform="translate(0 830) scale(1 .42)" textAnchor="middle" fill="#fff" fillOpacity=".17" fontFamily="Saira Variable, Arial Black, sans-serif" fontWeight="900" fontSize="330" textLength="1500" lengthAdjust="spacingAndGlyphs">GRIDIRON</text>
         {/* Goal post at the far end. */}
-        <g stroke="#fad63c" strokeWidth="5" fill="none" strokeLinecap="round">
+        <g stroke="#ffffff" strokeWidth="5" fill="none" strokeLinecap="round">
           <path d="M800 440 V398 M760 398 H840 M760 398 V320 M840 398 V320" />
         </g>
       </svg>
@@ -510,10 +512,10 @@ function GridironScene() {
       <svg className="gs-layer gs-towers" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
         {[160, 1440].map((x) => (
           <g key={x}>
-            <rect x={x - 6} y="120" width="12" height="330" fill="#0b0f0c" />
-            <rect x={x - 70} y="70" width="140" height="56" rx="6" fill="#0b0f0c" />
+            <rect x={x - 6} y="120" width="12" height="330" fill="#060a1c" />
+            <rect x={x - 70} y="70" width="140" height="56" rx="6" fill="#060a1c" />
             {Array.from({ length: 12 }, (_, i) => (
-              <circle key={i} cx={x - 56 + (i % 6) * 22} cy={86 + Math.floor(i / 6) * 22} r="8" fill="#fffbe6" />
+              <circle key={i} cx={x - 56 + (i % 6) * 22} cy={86 + Math.floor(i / 6) * 22} r="8" fill="#f4f7ff" />
             ))}
           </g>
         ))}

@@ -17,6 +17,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "alfa-slab-one": () => import("@fontsource/alfa-slab-one/latin-400.css"),
   graduate: () => import("@fontsource/graduate/latin-400.css"),
   "big-shoulders-stencil": () => import("./gridiron/fonts/big-shoulders-stencil.css"),
+  saira: () => import("@fontsource-variable/saira/wdth.css"),
   // Kithward ships its own pixel face (self-hosted, no package).
   "kithward-pixel": () => import("./kithward/fonts/kithward-pixel.css"),
 };

@@ -1,4 +1,5 @@
 /** Where the drills happen: a hall for the combine, a practice field for pro day and camp, a stadium at night for the stars. It only shows what the drill says. */
+import { fit } from "./fit";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { wearOf, type Wear } from "../gmGear";
@@ -110,7 +111,7 @@ export default function DrillScene(props: SceneProps) {
       last = ms;
       if (!w || !h || !model) return;
       t += dt;
-      r.setSize(w, h, false); cam.aspect = w / h;
+      fit(r, w, h); cam.aspect = w / h;
       if (!d) { r.render(scene, cam); return; }
       const s = d.show(), me = s.men[0];
       s.men.forEach((m, i) => {

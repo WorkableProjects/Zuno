@@ -169,7 +169,7 @@ export function validateRules(value?: Partial<GameRules> | null): GameRules {
     defense: num(v.defense, 1, 0.5, 1.5),
     kicking: num(v.kicking, 1, 0.5, 1.5),
     sacks: num(v.sacks, 1, 0.5, 1.5),
-    difficulty: num(v.difficulty, 1, 0.5, 2),
+    difficulty: num(v.difficulty, 1, 0.5, 2 * HARDER),
     userOffense: num(v.userOffense, 1, 0.5, 1.5),
     cpuOffense: num(v.cpuOffense, 1, 0.5, 1.5),
     userDefense: num(v.userDefense, 1, 0.5, 1.5),
@@ -197,6 +197,10 @@ export const quarterSecs = (r: GameRules) => Math.round(r.quarterMinutes * 60);
 /** Overtime is a full quarter in the playoffs and two thirds of one before them: 15 and 10 minutes at full length. */
 export const overtimeSecs = (r: GameRules, playoff: boolean) => (playoff ? quarterSecs(r) : Math.round((quarterSecs(r) * 2) / 3));
 export const overtimeOf = (r: GameRules, playoff: boolean): OvertimeFormat => (playoff ? r.overtimePlayoffs : r.overtimeRegular);
+
+/** The hard setting of the versus page: for one game the league's difficulty counts this many times. */
+export const HARDER = 1.7;
+export const harder = (r: GameRules): GameRules => ({ ...r, difficulty: r.difficulty * HARDER });
 
 /** How much better or worse than its ratings a side plays, from the sliders. `mine` is the coach's own side, null when neither is. */
 export function edge(r: GameRules, side: 0 | 1, mine: 0 | 1 | null, unit: "offense" | "defense", neutral = false): number {

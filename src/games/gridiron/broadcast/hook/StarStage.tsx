@@ -2,6 +2,7 @@
  * The stars themselves, in 3D and in what they wear on Sunday, in front of whatever the package puts behind them. The picture has no
  * background of its own. Cuts fall on the bars of the music: a new angle and a new pose at each one.
  */
+import { fit } from "../../field3d/fit";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Wear } from "../../gmGear";
@@ -129,7 +130,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
         }
       });
       const at = take.from.map((x, k) => x + (take.to[k] - x) * ease) as Angle, narrow = Math.max(1, 1.25 / (w / h));
-      r.setSize(w, h, false);
+      fit(r, w, h);
       cam.aspect = w / h; cam.fov = take.fov ?? 30;
       const round = bare || field ? at[2] : at[2] * look.swing, high = bare || field ? at[0] : at[0] * look.low;
       cam.position.set(Math.cos(round) * at[1] * narrow, high, Math.sin(round) * at[1] * narrow + at[4]);

@@ -207,7 +207,7 @@ export class Falling {
     this.geo.setAttribute("at", new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 3 }, r), 3));
     this.geo.setAttribute("kind", new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 2 }, r), 2));
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
       uniforms: {
         uMove: { value: this.move }, uMoveBy: { value: this.speed }, uSize: { value: new THREE.Vector3(34, 20, 34) }, uFallDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uShare: { value: 1 }, uMen: { value: this.men }, uMany: { value: 0 },
         uMid: { value: new THREE.Vector3() }, uMode: { value: 0 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Color("#DDE6EE") },
@@ -223,7 +223,7 @@ export class Falling {
     g.setIndex(this.geo.getIndex());
     g.setAttribute("rnd", new THREE.InstancedBufferAttribute(Float32Array.from({ length: many * 4 }, r), 4));
     g.setAttribute("who", new THREE.InstancedBufferAttribute(Float32Array.from({ length: many }, (_, i) => i % MEN), 1));
-    this.hits = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: HIT_VERT, fragmentShader: HIT_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.mat.uniforms }));
+    this.hits = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: HIT_VERT, fragmentShader: HIT_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, uniforms: this.mat.uniforms }));
     this.hits.frustumCulled = false;
     this.hits.renderOrder = 11;
     this.mesh.add(this.hits);

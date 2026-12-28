@@ -1,4 +1,5 @@
 /** The press room in 3D: a table with microphones, the club's wall behind it, and the people who came to ask. One picture, four cameras. */
+import { fit } from "./fit";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -122,7 +123,7 @@ export default function PressRoom(props: PressRoomProps) {
       last = ms;
       if (!w || !h) return;
       t += dt;
-      r.setSize(w, h, false);
+      fit(r, w, h);
       cam.aspect = w / h;
       const id = `${p.shot}${p.shot === "asker" ? p.asker : ""}`;
       if (id !== cut) { cut = id; since = 0; } else since += dt;

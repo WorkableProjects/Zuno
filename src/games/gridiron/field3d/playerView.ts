@@ -17,6 +17,7 @@ import { firstOf, land, OUT } from "./caught";
 import { layersOf, sewn, type Layers } from "./layers";
 import { clothOf, dress, plainly, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
+import { rigid } from "./rigid";
 import type { StadiumTeam } from "./look";
 import type { Wear } from "../gmGear";
 import { anatomyOf } from "./anatomy";
@@ -158,7 +159,7 @@ function decalOf(rig: THREE.Object3D, look: TeamLook, key: string): THREE.Mesh |
     const map = new THREE.CanvasTexture(art);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
-    d = { geo, mat: new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }) };
+    d = { geo, mat: new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.35, roughness: 0.45, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 }) };
     decals.set(id, d);
   }
   const mesh = new THREE.Mesh(d.geo, d.mat);
@@ -186,7 +187,7 @@ function hatOf(kind: "cap" | "hair", hair: string, look: TeamLook, skin: string,
     ink(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5).rotateX(-0.08).scale(0.097, 0.098, 0.112).translate(0, 1.652, -0.004), look.helmet);
     ink(new THREE.CylinderGeometry(0.098, 0.098, 0.012, 20, 1, false, -Math.PI / 2, Math.PI).scale(0.86, 1, 0.92).rotateX(0.14).translate(0, 1.655, 0.088), look.helmet);
   }
-  const mesh = new THREE.Mesh(mergeGeometries(bits)!, trim);
+  const mesh = new THREE.Mesh(mergeGeometries(bits)!, rigid(trim));
   mesh.matrixAutoUpdate = false;
   mesh.castShadow = true;
   return mesh;
@@ -250,7 +251,7 @@ function braidsOf(hair: string): THREE.Mesh {
     }
     braids.set(hair, (g = mergeGeometries(bits)!));
   }
-  const m = new THREE.Mesh(g, trim);
+  const m = new THREE.Mesh(g, rigid(trim));
   m.matrixAutoUpdate = false;
   return m;
 }
@@ -526,7 +527,7 @@ export class PlayerView {
       const shell = new THREE.Mesh(helmetOf(make.suit), body.material);
       shell.castShadow = true;
       group.add(shell);
-      if (split) group.add(new THREE.Mesh(split.mask, trim));
+      if (split) group.add(new THREE.Mesh(split.mask, rigid(trim)));
       const hair = hatOf("hair", make.wear.head?.hex ?? make.wear.hair ?? "#1B1410", make.look, make.wear.skin, make.wear.head?.cut);
       this.hat = { group, bare: dress(make.suit, { ...make.wear, civil: "hair" }, make.look, make.shape), with: body.geometry, gearBare: split?.rest ?? null, hair, path: null, from: -1 };
       this.skin.add(group, hair);

@@ -133,6 +133,8 @@ function Previous({ p }: { p: PreviousPlay }) {
   );
 }
 
+/** Rows on either side of the one in view that are ready to be scrolled to. */
+const NEAR = 3;
 function Card<T extends PlayDef>({ play, plan, def, on, n, selected, starred, flipped, count, hint, setup, why, success, show, onPick, onStar, onSelect, onHover, refTo, aspect }: {
   play: T; plan: PlayPlan; def?: DefPlan; on: OnField; n: number; selected: boolean; starred: boolean; flipped: boolean; count?: { n: number; yards: number }; hint?: AbilityHint | null; setup?: TrickSetup | null; why: string; success?: number;
   /** Cards far from the one in view wait with an empty field. */
@@ -258,12 +260,17 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     heading.current = { row: r, until: performance.now() + 900 };
     box.scrollTo({ top: el.offsetTop - box.offsetTop, behavior: near && !calm ? "smooth" : "auto" });
   }, []);
+  const wanted = useRef<number | null>(null);
+  useEffect(() => { if (wanted.current === null) return; const el = cards.current.get(wanted.current); if (el) { wanted.current = null; el.focus({ preventScroll: true }); } });
   const select = (i: number, focus = true) => {
     setSel(i);
     const r = rows.findIndex((x) => i >= x.first && i < x.first + x.plays.length);
     setRowInView(Math.max(0, r));
     if (r !== row || rowInView !== r) showRow(r, Math.abs(r - rowInView) < 4);
-    if (focus) cards.current.get(i)?.focus({ preventScroll: true });
+    if (!focus) return;
+    // A card further away is only built once its row is near: it gets the focus as soon as it is there.
+    const el = cards.current.get(i);
+    if (el) el.focus({ preventScroll: true }); else wanted.current = i;
   };
   /**
    * Pointing at a card marks it and nothing more. Cards also slide under a pointer that is not moving, when the list scrolls
@@ -364,12 +371,8 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
   const onScroll = () => {
     const box = list.current;
     if (!box) return;
-    let best = 0;
-    let gap = Infinity;
-    Array.from(box.children).forEach((el, i) => {
-      const d = Math.abs((el as HTMLElement).offsetTop - box.offsetTop - box.scrollTop);
-      if (d < gap) { gap = d; best = i; }
-    });
+    // Every row is as tall as the first one, so nobody has to be measured for it.
+    const tall = (box.firstElementChild as HTMLElement | null)?.offsetHeight || 1, best = Math.min(box.children.length - 1, Math.round(box.scrollTop / tall)), gap = Math.abs(best * tall - box.scrollTop);
     const h = heading.current;
     if (h && performance.now() < h.until) {
       if (best === h.row && gap < 4) heading.current = null;
@@ -439,13 +442,14 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
           {!flat.length && !onKicks && <p className="gp-empty" role="status">{empty}</p>}
           {rows.map((r, ri) => (
             <div key={ri} className="gp-row" role="group" aria-label={`${sections[r.section].name}, row ${ri + 1} of ${rows.length}`}>
-              {r.plays.map((p, k) => {
+              {/* Only what is in sight and the rows next to it are built. The others keep their place, so that a book of three hundred plays opens like one of ten. */}
+              {Math.abs(ri - rowInView) < NEAR && r.plays.map((p, k) => {
                 const i = r.first + k;
                 const idea = tab === "suggested" && !filtering ? ideas.m.get(p.id) : undefined;
                 const shown = isOff(p) ? planOf(p, flipped) : plan;
                 return (
                   <Card key={p.id} play={p} plan={shown} def={isOff(p) ? undefined : defPlanOf(p as DefPlayDef, plan)} on={on} n={k + 1} selected={i === at} starred={prefs.starred.includes(p.id)} flipped={flipped && isOff(p)} count={counts?.[p.id]} hint={abilityHint?.(p)} setup={isOff(p) && p.group === "Trick" ? setup?.(p) : undefined}
-                    why={idea?.why ?? p.tagline} success={idea?.success} show={Math.abs(ri - rowInView) < 3} onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} onHover={() => hover(i)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
+                    why={idea?.why ?? p.tagline} success={idea?.success} show onPick={() => pick(p)} onStar={() => star(p)} onSelect={() => i !== at && select(i, false)} onHover={() => hover(i)} aspect={aspect} refTo={(el) => { if (el) cards.current.set(i, el); else cards.current.delete(i); }} />
                 );
               })}
             </div>

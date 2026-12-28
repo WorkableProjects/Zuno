@@ -167,8 +167,8 @@ export const SCENES: Record<string, Scene> = {
       { sel: ".gs-ball > path", q: 0.7, d: 0.4, a: 0.9 },
       { sel: ".gs-ball > g", x: 46, y: 26, r: 24, T: 8, d: 0.6 },
     ],
-    fx: [{ kind: "flashes", n: 16 }, { kind: "dust", n: 30, colors: ["#fffbe6"], size: [1.5, 5], speed: 14 }],
-    tally: { kind: "flag", x: 300, y: 300, color: "#22c55e" },
+    fx: [{ kind: "flashes", n: 16 }, { kind: "dust", n: 30, colors: ["#dfe6ff"], size: [1.5, 5], speed: 14 }],
+    tally: { kind: "flag", x: 300, y: 300, color: "#5b7bff" },
   },
   upcycle: {
     focus: 0.68, vig: V,

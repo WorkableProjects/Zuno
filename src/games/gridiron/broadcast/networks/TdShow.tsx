@@ -8,6 +8,8 @@ import type { Team } from "../../gmTypes";
 import { TeamLogo } from "../../screens/ui";
 import { portraitUrl } from "../../shell/portrait";
 import type { BugEvent } from "../bugEvents";
+import { Air3D } from "../air/Air3D";
+import { isAir } from "../air/engine";
 import { panelVars } from "../bugParts";
 import type { Package } from "../hook/plan";
 import { NETWORKS, type NetworkId } from "./networks";
@@ -27,7 +29,7 @@ import "./airshow.css";
 
 const v = (o: Record<string, string | number>) => o as CSSProperties;
 const many = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
-interface P { word: string; first: string; last: string; line: string; facts: string[]; num: string; face: ReactNode; logo: (size: number) => ReactNode; club: string; city: string; abbr: string; /** Points on the board: not an interception or a stop. */ td: boolean }
+interface P { word: string; first: string; last: string; line: string; facts: string[]; num: string; face: ReactNode; logo: (size: number) => ReactNode; club: string; city: string; abbr: string; /** Points on the board: not an interception or a stop. */ td: boolean; /** The world of the three guests. */ world: ReactNode }
 /** A word whose letters can be moved one by one. */
 const Ltr = ({ t }: { t: string }) => <>{[...t].map((c, i) => <b key={i} style={v({ "--i": i })}>{c === " " ? "\u00a0" : c}</b>)}</>;
 const Facts = ({ p }: { p: P }) => <p className="tx-facts">{p.facts.map((f) => <span key={f}>{f}</span>)}</p>;
@@ -42,21 +44,21 @@ function lit(num: string, x: number, y: number, w: number): boolean {
 const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
   // Twitch: the clip of the day. His camera in a stepped window, the chat running up beside it, and the word cut in blocks.
   tw: (p) => <>
-    <div className="xtw-tdbg">{many(18, (i) => <i key={i} style={v({ "--i": i, "--y": i % 9, "--r": ((i * 37) % 23) / 23 })} />)}</div>
+    <div className="xtw-tdbg">{many(18, (i) => <i key={i} style={v({ "--i": i, "--y": i % 9, "--r": ((i * 37) % 23) / 23 })} />)}</div>{p.world}
     <div className="xtw-cam"><span>{p.face}</span><b><i />Clipped</b><em>{p.abbr} {p.num}</em></div>
     <div className="xtw-chat">{many(14, (i) => <p key={i} style={v({ "--i": i })}><b style={v({ "--c": ["#BF94FF", "#00F593", "#FF7AB0", "#7ACBFF"][i % 4] })}>{["row_f_seat_9", "fourth_and_long", "hash_marks", "tailgate_tom", "end_zone_ed", "two_deep", "no_huddle"][i % 7]}</b> {[p.word.toUpperCase(), `${p.last}!!!`, "GG", "CLIP IT", `${p.club} let's go`, "no way", "again again again"][(i * 3) % 7]}</p>)}</div>
     <div className="xtw-tdword"><strong><Ltr t={p.word} /></strong><em>{p.first} {p.last}</em><Facts p={p} /></div>
   </>,
   // SportsCenter: the countdown. Placards turn from ten to one, and number one is him.
   sc: (p) => <>
-    <div className="xsc-wall">{many(20, (i) => <i key={i} style={v({ "--x": i % 5, "--y": Math.floor(i / 5) })} />)}</div>
+    <div className="xsc-wall">{many(20, (i) => <i key={i} style={v({ "--x": i % 5, "--y": Math.floor(i / 5) })} />)}</div>{p.world}
     <div className="xsc-count">{[5, 4, 3, 2, 1].map((n, i) => <b key={n} style={v({ "--i": i })}>{n}</b>)}</div>
     <div className="xsc-frame">{p.face}<i /></div>
     <div className="xsc-plate"><small>{p.line}</small><strong>{p.first} {p.last}</strong><em>{p.word}</em><Facts p={p} /></div>
   </>,
   // Colossus: the wall falls and he stands in the breach, his number burning over him. Then his name is carved.
   colossus: (p) => <>
-    <div className="xco-tdfire">{many(18, (i) => <i key={i} style={v({ "--i": i, "--r": ((i * 41) % 19) / 19 })} />)}</div><b className="xco-num">{p.num}</b>
+    <div className="xco-tdfire">{many(18, (i) => <i key={i} style={v({ "--i": i, "--r": ((i * 41) % 19) / 19 })} />)}</div><b className="xco-num">{p.num}</b>{p.world}
     <div className="xco-man">{p.face}</div><div className="xco-wall">{many(30, (i) => <i key={i} style={v({ "--x": i % 6, "--y": Math.floor(i / 6), "--dx": `${((i % 6) - 2.5) * 34}cqw`, "--dy": `${(Math.floor(i / 6) - 2) * 38}cqh`, "--t": `${((i * 47) % 100) - 50}deg`, "--r": ((i * 13) % 11) / 11 })} />)}</div>
     <div className="xco-carved"><em>{p.word}</em><strong><Ltr t={p.last} /></strong><Facts p={p} /></div>{many(24, (i) => <u key={i} className="xco-spark" style={v({ "--i": i, "--r": ((i * 53) % 29) / 29 })} />)}
   </>,
@@ -177,13 +179,13 @@ const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
 
 export const SCENE_IDS = Object.keys(SCENES) as Array<Exclude<Package, "d3">>;
 /** Laid over the picture and under the scorebug, whichever package is on. */
-export function TdShow({ e, team, pack, colors, ms, theme }: { theme: Theme; e: BugEvent; team: Team; pack: Exclude<Package, "d3">; colors: PanelColors; ms: number }) {
+export function TdShow({ e, team, pack, colors, ms, theme, foe = "#3A2F26", take = 0, power = 0 }: { /** The other side's color. */ foe?: string; take?: number; power?: number; theme: Theme; e: BugEvent; team: Team; pack: Exclude<Package, "d3">; colors: PanelColors; ms: number }) {
   const here = useRef<HTMLSpanElement>(null), [stage, set] = useState<Element | null>(null);
   useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-stage") ?? here.current?.parentElement ?? null), []);
   const man = e.man, facts = [e.how, e.detail].filter((x): x is string => !!x);
   const p: P = {
     word: e.title, first: man?.first ?? team.city, last: man?.last ?? team.name, line: man ? `${man.pos} ${man.num}, ${team.name}` : team.name, facts, num: String(man?.num ?? 6), club: team.name, city: team.city, abbr: team.abbr,
-    face: man ? <img src={portraitUrl(man, team.colors)} alt="" /> : <TeamLogo team={team} size={420} />, td: /touchdown|six|safety/i.test(`${e.kind} ${e.title}`), logo: (size) => <TeamLogo team={team} size={size} />,
+    face: man ? <img src={portraitUrl(man, team.colors)} alt="" /> : <TeamLogo team={team} size={420} />, world: isAir(pack) ? <Air3D pack={pack} mode="score" win={colors.bg} lose={foe} take={take} power={power} /> : null, td: /touchdown|six|safety/i.test(`${e.kind} ${e.title}`), logo: (size) => <TeamLogo team={team} size={size} />,
   };
   return <><span ref={here} className="gr-sr">{[e.title, ...facts].join(". ")}</span>{stage && createPortal(<div className="tx" data-pack={pack} aria-hidden="true" style={{ ...panelVars(colors), ...v({ "--ms": `${ms}ms`, "--n": p.last.length, "--w": p.word.length, "--low": `${pack in STATIONS ? STATIONS[pack as Station].covered : NETWORKS[pack as NetworkId].top ? 0 : NETWORKS[pack as NetworkId].covered}px` }) }}>{SCENES[pack](p)}<SeasonDress theme={theme} where="td" /></div>, stage)}</>;
 }

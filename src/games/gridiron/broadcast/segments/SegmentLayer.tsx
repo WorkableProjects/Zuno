@@ -1,4 +1,6 @@
 /** Puts the director's segment on air: a full board, a lower-third card or a replay. */
+import { isAir } from "../air/engine";
+import { AirBoard, AirReplay } from "./AirFrames";
 import { Hall } from "./Hall";
 import { Glyph } from "../../control/Glyph";
 import { useState, type CSSProperties } from "react";
@@ -136,7 +138,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
   return (
     <div className="sg" data-theme={theme.id} data-net={showOf(theme)} data-tv={theme.tv} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
-      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{d.kind === "hook" && !reduced ? <Hook s={stage} d={d} theme={theme} /> : over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf key={item!.id} theme={theme} moves={!reduced} s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
+      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{isAir(theme.tv) && !reduced && <AirBoard pack={theme.tv} d={d} stage={stage} />}{d.kind === "hook" && !reduced ? <Hook s={stage} d={d} theme={theme} /> : over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf key={item!.id} theme={theme} moves={!reduced} s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.kind === "open" && theme.tv === "d3" && !reduced && <Tunnel key={`t${item!.id}`} day={d.date.split(",")[0].toUpperCase().replace(/^(SUN|MON|FRI)$/, "$1DAY").replace(/^TUE$/, "TUESDAY").replace(/^WED$/, "WEDNESDAY").replace(/^THU$/, "THURSDAY").replace(/^SAT$/, "SATURDAY")} round={theme.id === "regular" ? null : theme.name.toUpperCase()} />}
       {d?.lane === "show" && d.kind !== "hook" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
       {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && d.kind !== "hook" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
@@ -147,6 +149,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           {d.title && <strong className="rp-title" style={{ "--n": d.title.length } as CSSProperties}>{d.title}</strong>}
           {!reduced && freezeOf(d) && d.stamp && <span className="rp-stamp" style={freezeOf(d)!} aria-hidden="true"><b>{d.stamp.value}<i>{d.stamp.unit}</i></b><small>{d.stamp.label}</small></span>}
           {!reduced && slowOf(d) && <span className="rp-slow" style={slowOf(d)!} aria-hidden="true"><b>Slow motion</b></span>}
+          {isAir(theme.tv) && !reduced && <AirReplay pack={theme.tv} />}
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
           {d.stats.length > 0 && (reduced ? <TrackTiles stats={d.stats} pace={d.pace} /> : <GenStats stats={d.stats} pace={d.pace} pack={showOf(theme)} />)}

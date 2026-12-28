@@ -7,7 +7,7 @@
 .gd[data-net][data-pregame] .gd-main > .sg { margin-bottom: 0; }
 
 /* Bars that hang at the top make room for the controls whenever those are open, and the controls lie over every scorebug. */
-.gd-main > .nb[data-at="top"] { transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); } .gd:not([data-calling]):has(.gd-controls[data-open]) .nb[data-at="top"], .gd:not([data-calling]):has(.gd-controls :focus-visible) .nb[data-at="top"] { transform: translateY(62px); }
+/* The bug at the top stays where it is, and the control bar opens under it (useBugLow.ts). */
 .gd .gd-controls { z-index: 9; }
 
 .nb-prime { container: nb / inline-size; align-self: end; --f: "Unbounded Variable", "Saira Variable", sans-serif; --out: cubic-bezier(0.16, 1, 0.3, 1); font-family: var(--f); color: var(--plate-ink); width: 100%; }

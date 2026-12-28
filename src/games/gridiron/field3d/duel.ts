@@ -2,6 +2,7 @@
  * Two men facing each other before a game, each in what his club will wear, with the club's crest standing behind him in solid metal. A new
  * uniform is put on while he turns round once. The picture has no background: the page behind it is the place.
  */
+import { fit } from "./fit";
 import * as THREE from "three";
 import type { Wear } from "../gmGear";
 import type { Team } from "../gmTypes";
@@ -17,7 +18,25 @@ import type { PlayerView } from "./playerView";
 export interface Side { man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: Team; away: boolean }
 const kitKey = (s: Side) => JSON.stringify([s.team.id, s.team.wear, s.away, s.team.colors, s.team.uniform, s.man.num]);
 const ease = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); }, out = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 4;
-const SLICES = 12;
+/** How large the crest is, and how thick. */
+const SIZE = 2.72;
+const BLOCK_V = `varying vec2 vUv; varying vec3 vRay;
+void main() { vUv = uv; vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; vRay = position - eye; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+const BLOCK_F = `uniform sampler2D uMap; varying vec2 vUv; varying vec3 vRay;
+void main() {
+  vec4 face = texture2D(uMap, vUv);
+  vec3 color = face.rgb; float alpha = face.a;
+  if (face.a < .98 && vRay.z < 0.) {
+    vec2 step1 = vRay.xy / -vRay.z * ${(0.26 / 10 / 2.72).toFixed(6)};
+    for (int k = 1; k <= 10; k++) {
+      vec4 side = texture2D(uMap, vUv + step1 * float(k));
+      if (side.a > .5) { float deep = float(k) / 10.; vec3 metal = side.rgb * (.5 - .34 * deep); color = mix(metal, face.rgb, face.a); alpha = 1.; break; }
+    }
+  }
+  if (alpha < .01) discard;
+  gl_FragColor = vec4(color, alpha);
+  #include <colorspace_fragment>
+}`;
 
 export class Duel {
   private readonly loan;
@@ -25,7 +44,7 @@ export class Duel {
   private readonly cam = new THREE.PerspectiveCamera(27, 1, 0.1, 40);
   private model: THREE.Object3D | null = null;
   private readonly men: Array<{ view: PlayerView | null; next: PlayerView | null; key: string; turned: number; data: Float32Array; k: number; x: number }> = [];
-  private readonly crests: Array<{ group: THREE.Group; canvas: HTMLCanvasElement; maps: THREE.CanvasTexture[]; mats: THREE.MeshBasicMaterial[]; geo: THREE.PlaneGeometry; team: Team; drawn: number }> = [];
+  private readonly crests: Array<{ group: THREE.Group; canvas: HTMLCanvasElement; maps: THREE.CanvasTexture[]; mats: THREE.Material[]; geo: THREE.PlaneGeometry; team: Team; drawn: number }> = [];
   private born = -1;
   private want: [Side, Side];
   private gone = false;
@@ -52,19 +71,19 @@ export class Duel {
     let bad = 0;
     loan.r.setAnimationLoop((ms) => { try { this.draw(ms); bad = 0; } catch { if (++bad > 30) { loan.r.setAnimationLoop(null); none(); } } });
   }
-  /** The crest, a dozen thin slices deep: the ones behind are its sides, in shadow. */
+  /** The crest as a block of metal: one surface, and a ray that looks for its side behind every hole in the picture. */
   private crest(team: Team, i: number) {
-    const canvas = document.createElement("canvas"), group = new THREE.Group(), geo = new THREE.PlaneGeometry(2.5, 2.5), maps: THREE.CanvasTexture[] = [], mats: THREE.MeshBasicMaterial[] = [];
+    const canvas = document.createElement("canvas"), group = new THREE.Group(), geo = new THREE.PlaneGeometry(SIZE, SIZE);
     canvas.width = canvas.height = 640;
-    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; maps.push(map);
-    for (let k = 0; k < SLICES; k++) {
-      const front = k === SLICES - 1, mat = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, color: new THREE.Color().setScalar(front ? 1 : 0.2 + 0.32 * (k / SLICES)), toneMapped: false }), m = new THREE.Mesh(geo, mat);
-      m.position.z = (k - SLICES + 1) * 0.022; mats.push(mat); group.add(m);
-    }
+    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: map } }, vertexShader: BLOCK_V, fragmentShader: BLOCK_F, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false });
+    group.add(new THREE.Mesh(geo, mat));
     group.position.set(-1.5, 1.5, i ? 2.05 : -2.05);
     this.scene.add(group);
-    this.crests[i] = { group, canvas, maps, mats, geo, team, drawn: 0 };
+    this.crests[i] = { group, canvas, maps: [map], mats: [mat], geo, team, drawn: 0 };
   }
+  /** Something is lying over all of it. */
+  covered = false;
   /** Puts on whatever has changed. The first time it is simply there. */
   dress(sides: [Side, Side], first = false) {
     this.want = sides;
@@ -80,7 +99,7 @@ export class Duel {
   }
   private draw(ms: number) {
     const w = this.host.clientWidth, h = this.host.clientHeight, { r } = this.loan;
-    if (!w || !h || !this.model) return;
+    if (!w || !h || !this.model || this.covered || document.hidden) return;
     if (this.born < 0) this.born = ms;
     const t = (ms - this.born) / 1000, calm = reducedMotion();
     this.men.forEach((m, i) => {
@@ -99,11 +118,11 @@ export class Duel {
     });
     this.crests.forEach((c, i) => {
       // The club's picture may come in after the first look at it.
-      if (c.drawn++ % 12 === 0 && c.drawn < 480) { const g = c.canvas.getContext("2d")!; g.clearRect(0, 0, 640, 640); drawCrest(g, c.team, 320, 320, 600); c.maps[0].needsUpdate = true; }
+      if (c.drawn++ % 12 === 0 && c.drawn < 480) { const g = c.canvas.getContext("2d")!; g.clearRect(0, 0, 640, 640); drawCrest(g, c.team, 320, 320, 552); c.maps[0].needsUpdate = true; }
       const u = calm ? 1 : out((t - 0.05 - i * 0.1) / 1.1), s = i ? 1 : -1;
       c.group.scale.setScalar(Math.max(0.001, u)); c.group.rotation.y = Math.PI / 2 - s * 0.3 + (1 - u) * s * 5 + (calm ? 0 : Math.sin(t * 0.5 + i) * 0.07); c.group.position.y = 1.42 + (calm ? 0 : Math.sin(t * 0.8 + i * 2) * 0.03);
     });
-    r.setSize(w, h, false); r.setClearColor(0x000000, 0);
+    fit(r, w, h); r.setClearColor(0x000000, 0);
     this.cam.aspect = w / h;
     const back = 5.9 * Math.max(1, 1.62 / this.cam.aspect), sway = calm ? 0 : Math.sin(t * 0.22) * 0.1;
     this.cam.position.set(back - (calm ? 0 : 0.5 * (1 - Math.exp(-t * 0.5))), 1.12, sway); this.cam.lookAt(0, 0.98, 0); this.cam.updateProjectionMatrix();

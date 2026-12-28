@@ -93,7 +93,7 @@ export class TrackLines {
   private readonly tint = new THREE.Color();
   /** The pass that somebody gets to: who, and a line to the nearest man on the other side that closes as he does. */
   private aim: { f: Flight; who: number } | null = null;
-  private readonly close = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  private readonly close = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
   /** The pocket: a ring as wide as the room he has, and a brighter piece of it where the rush comes from. */
   private readonly pocket = new THREE.Mesh(new THREE.RingGeometry(0.965, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
   private readonly threat = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.03, 24, 1, -0.42, 0.84).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
@@ -137,7 +137,7 @@ export class TrackLines {
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
     g.setIndex(idx);
-    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     mesh.position.y = 0.034;
     mesh.renderOrder = 4;
     mesh.frustumCulled = false;
@@ -158,7 +158,7 @@ export class TrackLines {
   private between({ a, b, at }: NonNullable<Tracking["gap"]>) {
     const [p, q] = [placeOf(this.log!, a, at), placeOf(this.log!, b, at)];
     const l = Math.max(0.2, Math.hypot(q[0] - p[0], q[1] - p[1]));
-    this.gap = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.13).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    this.gap = new THREE.Mesh(new THREE.PlaneGeometry(l, 0.13).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }));
     this.gap.position.set((p[0] + q[0]) / 2, 0.045, (p[1] + q[1]) / 2);
     this.gap.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]);
     this.gap.renderOrder = 6;

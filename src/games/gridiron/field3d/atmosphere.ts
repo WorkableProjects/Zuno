@@ -66,7 +66,7 @@ export class Atmosphere {
 
   constructor() {
     const mat = (vertexShader: string, fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
-      new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...more });
+      new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...more });
     const END = "\n#include <colorspace_fragment>\n}";
     const own = (mesh: THREE.Mesh, order: number) => {
       mesh.frustumCulled = false;

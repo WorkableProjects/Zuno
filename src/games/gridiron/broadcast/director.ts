@@ -68,7 +68,7 @@ export interface KeyRow { title: string; text: string; side: 0 | 1; a: { label: 
 export interface RaceRow { seed: number; teamId: number; abbr: string; name: string; record: string; playing: 0 | 1 | null; note: string }
 export interface TeamRow { label: string; home: string; away: string; h: number; a: number; lowWins?: boolean }
 
-export type HallAct = "oath" | "saga" | "weigh" | "fire" | "turning" | "relic" | "gates";
+export type HallAct = "oath" | "saga" | "weigh" | "fire" | "turning" | "relic" | "gates" | "poll" | "clips" | "raid" | "rundown" | "signoff";
 export type Segment =
   | (Base & { kind: "trophy"; lane: "show" })
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
@@ -92,7 +92,7 @@ export type Segment =
   | (Base & { kind: "performers"; lane: "show"; title: string; top: PlayerRef; rest: PlayerRef[] })
   | (Base & { kind: "race"; lane: "show"; conf: string; rows: RaceRow[] })
   | (Base & { kind: "overtime"; lane: "show"; rules: string[]; timeouts: number })
-  /** Colossus only: the acts of the hall. The Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates. */
+  /** The acts of the three guests: the poll, the clips and the raid of Twitch, the rundown and the sign-off of SportsCenter, and of Colossus: The Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates. */
   | (Base & { kind: "hall"; lane: "show"; act: HallAct; title: string; lines: Array<{ side: 0 | 1; big: string; text: string; sub?: string; weigh?: [number, number] }>; score?: [number, number]; id?: number })
   | (Base & { kind: "final-player"; lane: "show"; player: PlayerRef; stats: Array<[string, string]>; season: string; plays: string[] })
   /** The whole game as one line: who was ahead of whom, and the plays that moved it. `path` is the home side's chance, 0 to 1. */
@@ -994,6 +994,22 @@ export function gates(s: Show, seen: Seen): SegmentOf<"hall"> {
   return act("gates", "The Closing of the Gates", ([1, 0] as const).map((x) => ({ side: x, big: String(seen.score[x]), text: s.teams[x].name, sub: next(s.teams[x].id) })), h === a ? "The gates close on a tie." : `The gates close. ${s.teams[h > a ? 0 : 1].name} win it.`, { score: seen.score });
 }
 
+/** Twitch: who is ahead right now, as the chance to win after the last play that was seen. */
+export function poll(s: Show, v: View): SegmentOf<"hall"> | null {
+  const last = v.plays[v.plays.length - 1];
+  if (!last) return null;
+  const home = Math.round(Math.min(0.99, Math.max(0.01, last.wp)) * 100), w: [number, number] = [home, 100 - home];
+  return act("poll", "Who wins this?", ([1, 0] as const).map((x) => ({ side: x, big: `${w[x]}%`, text: s.teams[x].name, weigh: w })), `Chance to win: ${s.teams[1].name} ${w[1]} percent, ${s.teams[0].name} ${w[0]} percent.`);
+}
+/** The best plays so far, first the smallest of them. `who`: Twitch cuts them as clips, SportsCenter counts them down. */
+export function countdown(v: View, who: "clips" | "rundown", half: boolean): SegmentOf<"hall"> | null {
+  const best = bestPlays(v, who === "clips" ? 4 : 5), n = best.length;
+  if (n < 2) return null;
+  const lines = best.map((r, i) => { const at = v.plays.indexOf(r), up = r.wp - wpBefore(v, at); return { side: (up >= 0 ? 0 : 1) as 0 | 1, big: String(i + 1), text: howText(r), sub: `${ordinal(r.quarter)}, ${clockText(r.clock)}` }; });
+  return act(who, who === "clips" ? (half ? "Clips of the half" : "Clips of the stream") : half ? "Top plays so far" : "Top plays tonight", who === "clips" ? lines : lines.reverse(), lines.map((l) => l.text).join(". "));
+}
+/** The last page: where everybody goes from here. */
+const leaving = (s: Show, seen: Seen, which: "raid" | "signoff"): SegmentOf<"hall"> => { const g = gates(s, seen); return { ...g, act: which, title: which === "raid" ? "Raid" : "That is the show" }; };
 export function halftime(s: Show, v: View, seen: Seen, level: Level, league: LeagueScore[], script: (r: PlayRecord) => PlayScript, track?: (r: PlayRecord) => Tracking | null): NewItem<OnAir>[] {
   if (level === "off") return [];
   const plays = v.plays.map((r, i) => ({ r, before: i ? v.plays[i - 1].score : ([0, 0] as [number, number]) })).filter((x) => x.r.scoring && x.r.spec.special !== "pat" && x.r.spec.special !== "twopoint").map(({ r, before }) => {
@@ -1010,6 +1026,8 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
     // The scales say what the table says, so they take its place.
     if (scales) out[1] = item(scales, shorten(level, 6400, 4600));
   }
+  if (s.theme.tv === "tw") { const p = poll(s, v), k = countdown(v, "clips", true); if (p) out.push(item(p, shorten(level, 5600, 4200))); if (k && level === "full") out.push(item(k, 6200)); }
+  if (s.theme.tv === "sc" && level === "full") { const k = countdown(v, "rundown", true); if (k) out.push(item(k, 2600 + k.lines.length * 1100)); }
   if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: `The ${BOWL} halftime show.` }, showMs("halfshow")));
   if (level !== "full") return out;
   out.push(item(halfInterview(s, v, seen), 4600));
@@ -1102,6 +1120,8 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
     const after = standingsAfter(s, seen);
     if (after) out.push(item(after, 5400));
   }
+  if (level === "full" && s.theme.tv === "tw") { const k = countdown(v, "clips", false); if (k) out.push(item(k, 6200)); out.push(item(leaving(s, seen, "raid"), 6000)); }
+  if (level === "full" && s.theme.tv === "sc") { const k = countdown(v, "rundown", false); if (k) out.push(item(k, 2600 + k.lines.length * 1100)); out.push(item(leaving(s, seen, "signoff"), 5800)); }
   if (hall) out.push(item(gates(s, seen), 6200));
   return out;
 }
