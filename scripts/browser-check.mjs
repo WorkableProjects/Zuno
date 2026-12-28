@@ -60,6 +60,8 @@ try {
   await page.getByRole("heading", { name: "Player", exact: true }).waitFor();
   await page.waitForTimeout(1500);
   if (!(await page.getByRole("heading", { name: "Player", exact: true }).isVisible()) || !page.url().endsWith("#/profile/somebody-else")) problems.push(`Another player's page turned into: ${page.url()}`);
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.waitForTimeout(1000);
   await page.getByRole("button", { name: /Library/ }).first().click();
   await page.waitForTimeout(800);
   await page.locator('[aria-label*="Gridiron" i], :text("Gridiron GM")').first().click();
