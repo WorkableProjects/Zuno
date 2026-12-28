@@ -6,6 +6,7 @@ import "../../../../styles/themes.css";
 import "../../../../styles/a11y.css";
 import "../../gridiron.css";
 import "../../shell/shell.css";
+import "../../shell/scenes.css";
 import { rngFor } from "../../gmRandom";
 import * as L from "../../rtg/life";
 import { saveLife } from "../../rtg/save";
