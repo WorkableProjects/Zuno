@@ -19,13 +19,18 @@ export function sceneName(game: string, light = isLight(), hour = new Date().get
 }
 export const hasScene = (game: string | undefined): game is string => !!game && (SCENE_GAMES as readonly string[]).includes(game);
 
+/**
+ * Safari, and every browser on an iPhone. A canvas that a worker draws on can bring its page to a stop there: every version of 10.0 that
+ * did so froze in the browser check on the way into a game. The page draws the scene itself, smaller and less often.
+ */
+const SAFARI = typeof navigator !== "undefined" && /^Apple/.test(navigator.vendor ?? "");
 const heard = new Map<number, (ready: boolean) => void>();
 let send: ((m: FromPage, move?: Transferable[]) => void) | null = null;
 let worker = false;
 function stage() {
   if (send) return send;
   const tell = (m: ToPage) => heard.get(m.id)?.(m.ready);
-  if (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && "transferControlToOffscreen" in HTMLCanvasElement.prototype) {
+  if (!SAFARI && typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && "transferControlToOffscreen" in HTMLCanvasElement.prototype) {
     try {
       const w = new Worker(new URL("./stage/worker.ts", import.meta.url), { type: "module" });
       w.onmessage = (e: MessageEvent<ToPage>) => tell(e.data);
@@ -78,11 +83,11 @@ const slow = () => document.documentElement.dataset.motionAuto === "still";
 const held = () => { const d = document.documentElement.dataset; return document.hidden || "vt" in d || "launching" in d; };
 /** Every picture is soft and in motion: more points than this cost time and show nothing. */
 const sizeNow = () => {
-  const most = slow() ? 640 : 1600, k = Math.min(1, most / Math.max(1, innerWidth)) * (slow() ? 1 : Math.min(1.5, devicePixelRatio || 1)), w = Math.min(most, Math.round(innerWidth * k));
+  const most = slow() ? 640 : SAFARI ? 960 : 1600, k = Math.min(1, most / Math.max(1, innerWidth)) * (slow() ? 1 : Math.min(1.5, devicePixelRatio || 1)), w = Math.min(most, Math.round(innerWidth * k));
   return { w, h: Math.max(1, Math.round((w * innerHeight) / Math.max(1, innerWidth))) };
 };
 const FPS = { full: 60, slow: 15, calm: 24 };
-const fpsNow = () => (slow() ? FPS.slow : document.documentElement.dataset.motion === "calm" ? FPS.calm : FPS.full);
+const fpsNow = () => (slow() ? FPS.slow : SAFARI || document.documentElement.dataset.motion === "calm" ? FPS.calm : FPS.full);
 const LIVE_AFTER_MS = 360;
 let ids = 0;
 
