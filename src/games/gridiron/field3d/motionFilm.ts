@@ -53,8 +53,8 @@ export function motionFilm(man: { num: number; heightIn: number; weightLb: numbe
   return { hz: HZ, frames, data, holder, players: [{ team: 0, ...man }] as unknown as PlayLog["players"], events: [{ t: SNAP, kind: "snap", who: 0 }, { t: THROW, kind: "throw", who: 0, how }] };
 }
 
-const partAt = (d: Float32Array, o: number, p: number): { at: V3; turn: Quat } => { const q = o + p * 7; return { at: [d[q], d[q + 1], d[q + 2]], turn: [d[q + 3], d[q + 4], d[q + 5], d[q + 6]] }; };
-const putPart = (d: Float32Array, o: number, p: number, at: V3, turn: Quat) => d.set([...at, ...turn], o + p * 7);
+export const partAt = (d: Float32Array, o: number, p: number): { at: V3; turn: Quat } => { const q = o + p * 7; return { at: [d[q], d[q + 1], d[q + 2]], turn: [d[q + 3], d[q + 4], d[q + 5], d[q + 6]] }; };
+export const putPart = (d: Float32Array, o: number, p: number, at: V3, turn: Quat) => d.set([...at, ...turn], o + p * 7);
 /** His right leg, swung by hand: hip and knee angles, forward positive. */
 function swingLeg(d: Float32Array, o: number, k: number, hipBend: number, knee: number) {
   const pelvis = partAt(d, o, P.pelvis), [th, sh, ft] = [P.thighR, P.shinR, P.footR];

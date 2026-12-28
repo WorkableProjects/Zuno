@@ -77,7 +77,7 @@ export function Locker() {
             <header><small>{l.chapter === "hs" ? "Friday night" : l.chapter === "college" ? "Saturday" : "Sunday"}, week {g?.week ?? l.week}</small><b>{postName(l) ?? (l.chapter === "hs" && l.week === 3 ? "Rivalry week" : l.chapter === "hs" && l.week === 4 ? "Homecoming" : isBig(l) ? "The big one" : home ? "Home" : "On the road")}</b></header>
             {foe ? <>
               <div className="rd-foe"><Mark team={foe} size={74} /><div><small>{g!.neutral ? "against" : home ? "vs" : "at"}</small><h2>{rank ? <sup>{rank}</sup> : null}{foe.city} {foe.name}</h2><p>{recordOf(c, foe.id).join("-")}, {clockWords(kickoffAt(seed, g!.week, g!.round).hour)}, {sky}</p></div></div>
-              <p className="rd-say">{may.ok ? starts(l) ? `You start. ${hoursLeft(l)} hours of the week are still yours.` : "" : may.why}</p>
+              <p className="rd-say">{may.ok ? starts(l) ? `You start. ${hoursLeft(l)} ${hoursLeft(l) === 1 ? "hour" : "hours"} of the week ${hoursLeft(l) === 1 ? "is" : "are"} still yours.` : "" : may.why}</p>
               <div className="rd-row">
                 <Press onClick={() => go("week")}><BookOpen size={20} aria-hidden="true" />The week, {hoursLeft(l)} h</Press>
                 {may.ok ? <Press big autoFocus onClick={() => start("play")}>Suit up</Press> : <Press big autoFocus onClick={() => start("watch")}>To the sideline</Press>}

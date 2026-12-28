@@ -94,3 +94,23 @@ describe("God Mode in Road to Glory", () => {
     if (g) { L.finish(l, null); expect(l.last?.played).toBe(true); }
   }, 60000);
 });
+
+describe("the all-star game", () => {
+  it("is the best of his league, East against West, with him in it, and leaves the save alone", async () => {
+    const { autoSim } = await import("../src/games/gridiron/gmCareer").then((m) => ({ autoSim: m.playOut }));
+    const l = born(9);
+    await G.playAhead(l, "draft", now);
+    expect(L.stopNow(l)?.id).toBe("allstar");
+    const before = JSON.stringify(l.world), { c, game } = L.starDay(l), mine = Object.values(c.players).filter((p) => p.teamId === 0), theirs = Object.values(c.players).filter((p) => p.teamId === 1);
+    expect(JSON.stringify(l.world)).toBe(before);
+    expect(mine.length).toBeGreaterThan(40); expect(theirs.length).toBeGreaterThan(40);
+    expect(c.teams[0].depth.QB![0]).toBe(l.man);
+    for (const side of [mine, theirs]) expect(new Set(side.map((p) => p.num)).size).toBe(side.length);
+    const out = autoSim(c, game, { mine: 0 });
+    l.star = { night: 70 };
+    L.endStars(l, out.state);
+    expect(l.star).toBeUndefined();
+    expect(l.stops.at(-1)).toMatchObject({ id: "allstar" });
+    expect(L.stopNow(l)?.id).toBe("combine");
+  }, 60000);
+});

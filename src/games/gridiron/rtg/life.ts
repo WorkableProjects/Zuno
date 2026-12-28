@@ -6,7 +6,7 @@ import { finishLiveGame, gamesThisWeek, newCareer, playOut, recordResult, simWee
 import { autoAdvance, CLUB_JOBS } from "../gmAuto";
 import { finishGame, type GameState } from "../gmEngine";
 import { autoDepth, DEFAULT_TEAMS, type LeagueBuild } from "../gmLeague";
-import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr } from "../gmPlayers";
+import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr, ROSTER_TEMPLATE } from "../gmPlayers";
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "../gmRandom";
 import type { AttrKey, Career, Player, ScheduledGame, StatLine, Team } from "../gmTypes";
 import { traitFor } from "../sim/abilities/defs";
@@ -77,6 +77,8 @@ export interface Life {
   trusts?: Array<{ year: number; week: number; by: number; why: string }>;
   /** Present once God Mode has ever been on in this life. It is never removed, so the save stays marked. */
   god?: import("./god").LifeGod;
+  /** What he did at the combine, his pro day, the skills night and camp; and, during all-star week, how the night went. */
+  drills?: Partial<Record<import("./drills").Event, import("./drills").DrillDone[]>>; star?: { night: number };
   /** Where he will be drafted, when God Mode has decided it. */
   fixed?: { club: number; pick: number };
   stops: StopResult[]; drafted: { club: number; round: number; pick: number; passed: number[] } | null;
@@ -234,6 +236,36 @@ export const callsOf = (l: Life): "coach" | "checks" | "sheet" =>
   l.trust < CHECKS ? "coach" : l.sheet || (l.trust >= SHEET.trust && togetherOf(l) >= SHEET.games) ? "sheet" : "checks";
 /** Somebody new to win over. */
 const newCoach = (l: Life) => { l.together = 0; l.sheet = false; l.trusts = []; };
+
+/** The all-star game: the best of the college league, East against West, with him behind the first center. A league of its own; the save is not touched. */
+export function starDay(l: Life): { c: Career; game: ScheduledGame } {
+  const from = structuredClone(l.world!), c: Career = { ...from, userTeam: 0, schedule: [], seasonStats: {} }, teams = [c.teams[0], c.teams[1]], all = Object.values(c.players).filter((p) => p.teamId !== null && !p.injury), used = new Set<number>([l.man]);
+  const mine = from.players[l.man], r = rngFor(l.seed, "stars", l.year);
+  const names: Array<Pick<Team, "city" | "name" | "abbr" | "colors">> = [{ city: "East", name: "Stars", abbr: "EST", colors: ["#B3202E", "#F2C14E"] }, { city: "West", name: "Stars", abbr: "WST", colors: ["#16408F", "#E8ECF1"] }];
+  for (const p of Object.values(c.players)) p.teamId = null;
+  teams.forEach((t, i) => {
+    Object.assign(t, names[i]);
+    t.logo = { ...t.logo, shape: "star", glyph: names[i].city[0], design: undefined, image: undefined } as Team["logo"]; t.uniform = undefined; t.depth = {}; t.conf = i as 0 | 1;
+  });
+  for (const [pos, n] of ROSTER_TEMPLATE) {
+    const best = all.filter((p) => p.pos === pos && !used.has(p.id)).sort((a, b) => ovr(b) - ovr(a) + (r() - 0.5)).slice(0, n * 2);
+    best.forEach((p, k) => { p.teamId = k % 2 === 0 ? 1 : 0; used.add(p.id); });
+  }
+  mine.teamId = 0; mine.injury = null; mine.fatigue = 0;
+  teams.forEach((t) => { const taken = new Set<number>(t.id === 0 ? [mine.num] : []); for (const p of all) if (p.teamId === t.id && p.id !== l.man) { if (taken.has(p.num)) { let x = 1; while (taken.has(x)) x++; p.num = Math.min(99, x); } taken.add(p.num); } autoDepth(t, c.players); });
+  teams[0].depth.QB = [l.man, ...(teams[0].depth.QB ?? []).filter((x) => x !== l.man)];
+  const game: ScheduledGame = { id: 990001, week: 15, home: 0, away: 1, neutral: true };
+  c.schedule = [game];
+  return { c, game };
+}
+/** After the all-star game. What he did in it counts for more than the score. */
+export function endStars(l: Life, s: GameState) {
+  const g = gradeGame(s, l.man, 0, true), night = l.star?.night ?? 50;
+  delete l.star;
+  l.regard += g.won ? 4 : 2; l.fans += Math.max(0, g.grade - 40) * 120;
+  if (g.grade >= 85) l.awards.push(`All-star game MVP, ${l.year}`);
+  doStop(l, g.snaps ? night * 0.35 + g.grade * 0.65 : 50, g.snaps ? `${g.won ? "Won" : "Lost"} the all-star game with a grade of ${g.grade}` : "Watched the all-star game");
+}
 
 /** The league as it takes the field: what he owns, how rested he is and how he holds up in this kind of game. The save is not touched. */
 export function matchDay(l: Life): Career {

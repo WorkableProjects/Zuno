@@ -9,14 +9,14 @@ import "@fontsource-variable/figtree";
 import "@fontsource-variable/saira/wdth.css";
 import type { GameState } from "../../gmEngine";
 import { generateLeague } from "../../gmLeague";
-import type { ScheduledGame } from "../../gmTypes";
+import type { Career, ScheduledGame } from "../../gmTypes";
 import { gmUi } from "../../gmUiSfx";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "../../broadcast/settings";
 import { findPlayPad, setKeyPlay } from "../../control/playPad";
 import { Ctx, type GmCtx } from "../../screens/ui";
 import { userGame } from "../../gmCareer";
 import { loadOwn, ownerOf } from "../../gmOwnVoice";
-import { callsOf, CHAPTER_NAMES, CHECKS, finish, goOn, matchDay, mayPlay, myTeam, SHEET, togetherOf, type Life } from "../life";
+import { callsOf, CHAPTER_NAMES, CHECKS, endStars, finish, goOn, matchDay, mayPlay, myTeam, SHEET, starDay, togetherOf, type Life } from "../life";
 import { dropLife, listLives, LIVES, loadLife, saveLife, type LifeInfo } from "../save";
 import { setHashes } from "../../gmBall";
 import { headline, tales } from "../tales";
@@ -59,7 +59,7 @@ export default function RoadPlay({ onExit }: { onExit: () => void }) {
 }
 
 function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }) {
-  const [, draw] = useState(0), [page, setPage] = useState<Page | null>(null), [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1; watch: boolean } | null>(null), [toast, setToast] = useState(""), [ready, setReady] = useState(false), era = eraOf(l), t = myTeam(l), said = useRef(0);
+  const [, draw] = useState(0), [page, setPage] = useState<Page | null>(null), [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1; watch: boolean; stars?: Career } | null>(null), [toast, setToast] = useState(""), [ready, setReady] = useState(false), era = eraOf(l), t = myTeam(l), said = useRef(0);
   const [asking, setAsking] = useState(false);
   const touch = useCallback((say?: string) => {
     holdRules(l);
@@ -69,6 +69,13 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
   }, [l, slot]);
   const go = useCallback((p: Page | null) => { setPage(p); if (p === "phone") window.setTimeout(() => { let any = false; for (const m of l.phone) if (!m.read) any = m.read = true; if (any) touch(); }, 1500); }, [l, touch]);
   const play: Road["play"] = (how) => {
+    if (how === "star") {
+      const had = findPlayPad() !== null, { c, game } = starDay(l);
+      saveSettings({ ...DEFAULT_SETTINGS, ...loadSettings(), control: "play" });
+      if (!had) setKeyPlay(true);
+      setLive({ game, side: 0, watch: false, stars: c });
+      return;
+    }
     const g = userGame(l.world!);
     setPage(null);
     if (!g) { goOn(l); touch(); return; }
@@ -85,8 +92,8 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
     if (!watch && !had) setKeyPlay(true);
     setLive({ game: g, side: g.home === l.world!.userTeam ? 0 : 1, watch });
   };
-  const done = useCallback((s: GameState) => { finish(l, s); setLive(null); touch(); }, [l, touch]);
-  const day = useMemo(() => (live ? matchDay(l) : null), [live, l]), lock = useMemo(() => (live ? { player: l.man, checks: callsOf(l) !== "coach", calls: !live.watch && !l.leaves && callsOf(l) === "sheet", tales: tales(l), hero: headline(l), film: l.did.includes("film"), only: !live.watch && !l.every } : undefined), [live, l]);
+  const stars = live?.stars, done = useCallback((s: GameState) => { if (stars) endStars(l, s); else finish(l, s); setLive(null); touch(); }, [l, touch, stars]);
+  const day = useMemo(() => (live ? live.stars ?? matchDay(l) : null), [live, l]), lock = useMemo(() => (live ? { player: l.man, checks: callsOf(l) !== "coach", calls: !live.watch && !l.leaves && callsOf(l) === "sheet", tales: tales(l), hero: headline(l), film: l.did.includes("film"), only: !live.watch && !l.every } : undefined), [live, l]);
   // The marks on the field, and where the ball is spotted, belong to the level it is played at.
   setHashes(live ? t.level ?? "pro" : "pro");
   useEffect(() => () => setHashes(), []);
