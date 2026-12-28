@@ -354,7 +354,7 @@ function Welcome({ items, files, stats, onSelect, act }: { items: RailItem[]; /*
         <button type="button" className="cx-card cx-stats" data-note="0" onClick={act.onStats} aria-label={`Your stats. ${name}, level ${all.level}, ${all.earned.length} trophies`}>
           <span className="cx-who">
             <Avatar name={name} avatar={profile?.avatar ?? guestAvatar()} size={56} />
-            <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.nameStyle} /></strong><small>{all.earned.length} trophies</small></span>
+            <span className="cx-who-name"><strong><StyledUsername name={name} styleId={profile?.worn.nameStyle} /></strong><small>{all.earned.length} trophies</small></span>
             <LevelBadge level={all.level} size={52} />
           </span>
           {favorites.length ? <span className="cx-favs">{defsOf(favorites).map((d) => <TrophyArt key={d.id} def={d} />)}</span> : <TrophyCounts own={all} />}

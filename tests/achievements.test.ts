@@ -153,7 +153,7 @@ describe("game trophies", () => {
 });
 
 describe("cosmetics", () => {
-  const inv: Inventory = { grantedDecorations: ["neon"], grantedNameStyles: [], achievements: ["first-game"], admin: false };
+  const inv: Inventory = { granted: { decoration: ["neon"] }, achievements: ["first-game"], admin: false };
   it("mirrors the rules for who may equip what", () => {
     expect(canEquip(findCosmetic("decoration", "ring")!, inv)).toBe(true);
     expect(canEquip(findCosmetic("decoration", "neon")!, inv)).toBe(true);

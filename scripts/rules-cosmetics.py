@@ -23,6 +23,9 @@ def equip(const, folder):
         f"(newData.val() === 'zuno' && auth.uid === $uid && {ADMIN})",
     ])
 
+# Every kind: the field it is worn in, the folder of its gifts, and its list.
+KINDS = re.findall(r'field: "(\w+)", folder: "(\w+)", spec: "\w+", items: (\w+)', src)
+
 rules_path = root / "database.rules.json"
 rules = json.loads(rules_path.read_text())
 r = rules["rules"]
@@ -48,8 +51,9 @@ r["profiles"] = {
         "email": {".validate": "newData.isString() && auth != null && auth.token.email != null && newData.val() === auth.token.email.toLowerCase()"},
         "sidebar": {".validate": "newData.isString() && newData.val().matches(/^(left|top|right|bottom)$/)"},
         # The admin may take items off anyone (forced unequip); only deletes pass validation for other accounts' rare items.
-        "equippedDecoration": {".read": PUBLIC, ".write": ADMIN, ".validate": "newData.isString() && (" + equip("DECORATIONS", "decorations") + ")"},
-        "equippedNameStyle": {".read": PUBLIC, ".write": ADMIN, ".validate": "newData.isString() && (" + equip("NAME_STYLES", "nameStyles") + ")"},
+        **{field: {".read": PUBLIC, ".write": ADMIN, ".validate": "newData.isString() && (" + equip(const, folder) + ")"} for field, folder, const in KINDS},
+        # Plays and gear made in the Gridiron GM workshop (src/games/gridiron/gmShop.ts).
+        "gridiron": {".validate": "newData.isString() && newData.val().length <= 400000"},
         "achievements": {
             ".read": PUBLIC,
             "$id": {
@@ -85,7 +89,7 @@ r["grants"] = {
             },
         },
         "$kind": {
-            ".validate": "$kind === 'decorations' || $kind === 'nameStyles'",
+            ".validate": " || ".join(f"$kind === '{folder}'" for _, folder, _ in KINDS),
             "$id": {".validate": "newData.val() === true && $id.matches(/^[a-z0-9-]{1,24}$/) && ($id !== 'zuno' || $uid === auth.uid)"},
         },
     },

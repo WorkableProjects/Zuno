@@ -765,21 +765,46 @@
         "email": {
           ".validate": "newData.isString() && auth != null && auth.token.email != null && newData.val() === auth.token.email.toLowerCase()"
         },
-        "gridiron": {
-          ".validate": "newData.isString() && newData.val().length <= 400000"
-        },
         "sidebar": {
           ".validate": "newData.isString() && newData.val().matches(/^(left|top|right|bottom)$/)"
         },
         "equippedDecoration": {
           ".read": "auth != null",
           ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
-          ".validate": "newData.isString() && (newData.val().matches(/^(ring|dashed)$/) || (newData.val().matches(/^(first-game|regular|explorer)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('decorations').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+          ".validate": "newData.isString() && (newData.val().matches(/^(ring|dashed|dial|viewfinder|stitches)$/) || (newData.val().matches(/^(first-game|regular|explorer|marathon|first-platinum|jeo-platinum|head-platinum|liar-platinum|rpg-platinum|bj-platinum|draw-platinum|feud-platinum|gridiron-platinum|tide-platinum|kw-platinum|up-platinum|zuno-god)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('decorations').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
         },
         "equippedNameStyle": {
           ".read": "auth != null",
           ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
-          ".validate": "newData.isString() && (newData.val().matches(/^(bold|accent)$/) || (newData.val().matches(/^(host|builder|stylist)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('nameStyles').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+          ".validate": "newData.isString() && (newData.val().matches(/^(bold|accent|outline|slab)$/) || (newData.val().matches(/^(host|builder|stylist|marathon|explorer|first-platinum|zuno-god)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('nameStyles').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+        },
+        "equippedPlate": {
+          ".read": "auth != null",
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
+          ".validate": "newData.isString() && (newData.val().matches(/^(pinstripe|graph|dots)$/) || (newData.val().matches(/^(regular|jeo-perfect|head-mind-50|liar-gold|bj-triple|draw-gallery|gm-unbeaten|tide-mythic|kw-seal-5)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('plates').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+        },
+        "equippedEntrance": {
+          ".read": "auth != null",
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
+          ".validate": "newData.isString() && (newData.val().matches(/^(drop|door|unroll)$/) || (newData.val().matches(/^(host|rpg-lead|draw-first-always|feud-every-board|jeo-lead)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('entrances').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+        },
+        "equippedSidekick": {
+          ".read": "auth != null",
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
+          ".validate": "newData.isString() && (newData.val().matches(/^(cat|duck|snail)$/) || (newData.val().matches(/^(first-game|liar-twice|tide-legend|up-act-07-cleared|kw-friends-16)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('sidekicks').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+        },
+        "equippedStamp": {
+          ".read": "auth != null",
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
+          ".validate": "newData.isString() && (newData.val().matches(/^(paw|thumb|wax)$/) || (newData.val().matches(/^(bj-21-50|liar-perfect|gm-hall|builder)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('stamps').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+        },
+        "equippedVictory": {
+          ".read": "auth != null",
+          ".write": "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')",
+          ".validate": "newData.isString() && (newData.val().matches(/^(confetti|balloons)$/) || (newData.val().matches(/^(rpg-last-chip|draw-perfect-night|gm-back-to-back|tide-storm|head-clean-night|marathon)$/) && newData.parent().child('achievements').child(newData.val()).child('at').isNumber()) || (newData.val() !== 'zuno' && root.child('grants').child($uid).child('victories').child(newData.val()).val() === true) || (newData.val() === 'zuno' && auth.uid === $uid && (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')))"
+        },
+        "gridiron": {
+          ".validate": "newData.isString() && newData.val().length <= 400000"
         },
         "achievements": {
           ".read": "auth != null",
@@ -840,7 +865,7 @@
           }
         },
         "$kind": {
-          ".validate": "$kind === 'decorations' || $kind === 'nameStyles'",
+          ".validate": "$kind === 'decorations' || $kind === 'nameStyles' || $kind === 'plates' || $kind === 'entrances' || $kind === 'sidekicks' || $kind === 'stamps' || $kind === 'victories'",
           "$id": {
             ".validate": "newData.val() === true && $id.matches(/^[a-z0-9-]{1,24}$/) && ($id !== 'zuno' || $uid === auth.uid)"
           }

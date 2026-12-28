@@ -3,7 +3,7 @@ import { database } from "../games/headbands/lobby";
 import { parseAvatar, type AvatarSpec } from "../components/avatar/avatarData";
 import { ACHIEVEMENTS, cleanProgress } from "./achievements";
 import { cleanCustom, newCustomId, type CustomTrophy, type TrophyMoment } from "./customTrophies";
-import { cleanCosmeticId, findCosmetic, type CosmeticKind } from "./cosmetics";
+import { findCosmetic, kindInfo, KINDS, readWorn, type CosmeticKind, type Worn } from "./cosmetics";
 
 /**
  * Admin operations. These are plain database calls: what makes them admin-only is
@@ -17,10 +17,8 @@ export interface AdminUser {
   email: string;
   avatar: AvatarSpec | null;
   createdAt: number | null;
-  decoration: string | null;
-  nameStyle: string | null;
-  grantedDecorations: string[];
-  grantedNameStyles: string[];
+  worn: Worn;
+  granted: Partial<Record<CosmeticKind, string[]>>;
   /** Trophies on their shelf. */
   trophies: string[];
   /** Trophies given and not yet on it. */
@@ -62,10 +60,8 @@ export async function listUsers(): Promise<AdminUser[]> {
         email: typeof v.email === "string" ? v.email : "",
         avatar: parseAvatar(v.avatar),
         createdAt: typeof v.createdAt === "number" ? v.createdAt : null,
-        decoration: cleanCosmeticId(v.equippedDecoration),
-        nameStyle: cleanCosmeticId(v.equippedNameStyle),
-        grantedDecorations: trueKeys(g[uid]?.decorations),
-        grantedNameStyles: trueKeys(g[uid]?.nameStyles),
+        worn: readWorn(v),
+        granted: Object.fromEntries(KINDS.map((k) => [k.kind, trueKeys(g[uid]?.[k.folder])])),
         trophies,
         custom: cleanCustom(g[uid]?.custom),
         waiting: Object.fromEntries(Object.entries(given).filter(([id]) => !trophies.includes(id))),
@@ -75,8 +71,8 @@ export async function listUsers(): Promise<AdminUser[]> {
   });
 }
 
-const folder = (kind: CosmeticKind) => (kind === "decoration" ? "decorations" : "nameStyles");
-const field = (kind: CosmeticKind) => (kind === "decoration" ? "equippedDecoration" : "equippedNameStyle");
+const folder = (kind: CosmeticKind) => kindInfo(kind).folder;
+const field = (kind: CosmeticKind) => kindInfo(kind).field;
 
 export async function grant(uid: string, kind: CosmeticKind, id: string): Promise<void> {
   if (!findCosmetic(kind, id)) throw new Error("Unknown item.");

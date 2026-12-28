@@ -1,8 +1,8 @@
-import { cleanCosmeticId } from "../../lib/cosmetics";
+import { cleanCosmeticId, KINDS } from "../../lib/cosmetics";
 
 /**
  * A player's picture: an uploaded photo, an emoji, or their initial, on a colour.
- * `deco` and `style` are the equipped avatar decoration and name style. They ride along
+ * The rest are equipped cosmetics (KINDS in lib/cosmetics.ts). They ride along
  * with the avatar into every room, so cosmetics show everywhere a player appears.
  */
 export interface AvatarSpec {
@@ -11,6 +11,8 @@ export interface AvatarSpec {
   photo: string | null;
   deco?: string | null;
   style?: string | null;
+  /** Party cosmetics: nameplate, entrance, sidekick, ready stamp, victory. */
+  plate?: string | null; enter?: string | null; pal?: string | null; stamp?: string | null; win?: string | null;
 }
 
 export const AVATAR_COLORS = [
@@ -85,9 +87,8 @@ export function parseAvatar(raw: unknown): AvatarSpec | null {
     /^data:image\/(jpeg|webp|png);base64,/.test(r.photo)
       ? r.photo
       : null;
-  const deco = cleanCosmeticId(r.deco);
-  const style = cleanCosmeticId(r.style);
-  return { color, emoji, photo, ...(deco ? { deco } : {}), ...(style ? { style } : {}) };
+  const worn = Object.fromEntries(KINDS.flatMap((k) => { const id = cleanCosmeticId(r[k.spec]); return id ? [[k.spec, id]] : []; }));
+  return { color, emoji, photo, ...worn };
 }
 
 export function loadAvatar(): AvatarSpec {

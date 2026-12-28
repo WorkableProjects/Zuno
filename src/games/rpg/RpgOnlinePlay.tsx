@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Check, Gift, Minus, Plus, Swords, Trophy } from "lucide-react";
 import { Avatar } from "../../components/avatar/AvatarView";
 import { StyledUsername } from "../../components/cosmetics/Cosmetics";
+import { seatClass, Sidekick, Victory } from "../../components/cosmetics/Party";
 import { formatCoins } from "../../game-files/schema/rpg";
 import { CHOICES, WINS_NEEDED, type Choice } from "./rpgEngine";
 import { BombPhase, ItemFx, ItemShop, ItemTraps, NukeDuelPhase, NukeVotePhase } from "./RpgItems";
@@ -129,7 +130,7 @@ export function RpgOnlinePlay({ code, me, lobby, game, onMove, host, priv: hostP
             {game.players.map((p) => {
               const role = duel && (game.phase === "betting" || game.phase === "duel") ? (p.id === duel.challenger ? "Challenger" : p.id === duel.challengee ? "Challengee" : "") : p.id === game.activeId ? "Choosing" : "";
               return (
-                <li key={p.id} className={`${role === "Challenger" ? "is-a" : role === "Challengee" ? "is-b" : role ? "is-turn" : ""}${p.removed ? " is-gone" : p.coins <= 0 ? " is-broke" : ""}`}>
+                <li key={p.id} className={`${role === "Challenger" ? "is-a" : role === "Challengee" ? "is-b" : role ? "is-turn" : ""}${p.removed ? " is-gone" : p.coins <= 0 ? " is-broke" : ""}${seatClass(avatarOf(p.id))}`}>
                   <Avatar name={p.name} avatar={avatarOf(p.id)} size={34} />
                   <span className="rpg-grow">
                     <StyledUsername name={p.name} styleId={(avatarOf(p.id))?.style} />
@@ -139,6 +140,7 @@ export function RpgOnlinePlay({ code, me, lobby, game, onMove, host, priv: hostP
                       {game.itemsOn && !p.removed && (game.itemCounts[p.id] ?? 0) > 0 ? `${role ? " · " : ""}${game.itemCounts[p.id]} item${game.itemCounts[p.id] === 1 ? "" : "s"}` : ""}
                     </span>
                   </span>
+                  <Sidekick avatar={avatarOf(p.id)} mood={p.removed || p.coins <= 0 ? "out" : "idle"} />
                   <strong className="rpg-money"><Coins value={p.coins} /></strong>
                 </li>
               );
@@ -538,9 +540,10 @@ function Over({ game, me, avatarOf }: { game: RpgOnline; me: string; avatarOf: (
         <Trophy size={24} strokeWidth={1.5} /> {game.endedEarly ? "Game ended" : "Game over"}
       </h2>
       {top && <p className="rpg-winner">{top.id === me ? "You finish on top" : `${top.name} finishes on top`} with {formatCoins(top.coins)}</p>}
+      {top && !top.removed && top.coins > 0 && ranked[1]?.coins !== top.coins && <Victory avatar={avatarOf(top.id)} name={top.name} />}
       <ol className="rpg-results">
         {ranked.map((p, i) => (
-          <li key={p.id} className={`rpg-final-${Math.min(i + 1, 4)}${p.id === me ? " is-me" : ""}`} style={{ "--i": i } as React.CSSProperties}>
+          <li key={p.id} className={`rpg-final-${Math.min(i + 1, 4)}${p.id === me ? " is-me" : ""}${seatClass(avatarOf(p.id))}`} style={{ "--i": i } as React.CSSProperties}>
             <span className="rpg-rank">{i + 1}</span>
             <Avatar name={p.name} avatar={avatarOf(p.id)} size={32} />
             <span className="rpg-grow">
@@ -548,6 +551,7 @@ function Over({ game, me, avatarOf }: { game: RpgOnline; me: string; avatarOf: (
               {p.id === me && <span className="meta"> · you</span>}
               {p.removed && <span className="meta"> · left</span>}
             </span>
+            <Sidekick avatar={avatarOf(p.id)} mood={p.removed ? "out" : i === 0 ? "win" : "idle"} />
             <strong className="rpg-money">{formatCoins(p.coins)}</strong>
           </li>
         ))}

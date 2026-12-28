@@ -2,12 +2,13 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { BadgeCheck, CalendarDays, Copy, Fingerprint, Lock, Mail, ShieldCheck, Trophy } from "lucide-react";
 import { UserAvatar } from "../avatar/AvatarView";
 import { StyledUsername } from "../cosmetics/Cosmetics";
+import { CosmeticPreview } from "../cosmetics/Preview";
 import { AuthForm, IdentityEditor } from "./AccountForms";
 import { listEngines } from "../../games/registry";
 import { ACHIEVEMENTS, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
 import { trophyList } from "../../lib/trophies";
 import { AdminTrophies, TrophyList } from "../console/TrophyList";
-import { DECORATIONS, NAME_STYLES, canEquip, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
+import { canEquip, KINDS, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { equip, fetchPublicProfile, profilesAvailable, useProfile, type Profile, type PublicProfile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
 import "../settings/settings.css";
@@ -65,7 +66,7 @@ function OwnProfile({ profile }: { profile: Profile }) {
         <div className="pf-hero-text">
           <p className="lx-eyebrow">Your profile</p>
           <h1 className="pf-name">
-            <StyledUsername name={profile.username} styleId={profile.nameStyle} />
+            <StyledUsername name={profile.username} styleId={profile.worn.nameStyle} />
           </h1>
           <p className="pf-badges">
             {profile.admin && (
@@ -141,6 +142,8 @@ function OwnProfile({ profile }: { profile: Profile }) {
 function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [open, setOpen] = useState<CosmeticKind>("decoration"), info = KINDS.find((k) => k.kind === open)!;
+  const have = (k: (typeof KINDS)[number]) => k.items.filter((c) => c.unlock !== "admin" && canEquip(c, profile.inventory)).length;
   const put = async (kind: CosmeticKind, id: string | null) => {
     setBusy(`${kind}:${id}`);
     setProblem(null);
@@ -155,7 +158,7 @@ function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
     }
   };
   const grid = (kind: CosmeticKind, items: readonly Cosmetic[], equipped: string | null) => (
-    <div className="pf-items" role="list" data-nav-row={kind === "decoration" ? "60" : "61"}>
+    <div className="pf-items" role="list" data-nav-row="61">
       {items
         // Exclusive items are only listed for the account that can wear them.
         .filter((c) => c.unlock !== "admin" || profile.admin)
@@ -165,7 +168,7 @@ function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
           return (
             <div key={c.id} role="listitem" className={`pf-item${on ? " is-on" : ""}${owned ? "" : " is-locked"}`}>
               <span className="pf-item-preview" aria-hidden="true">
-                {kind === "decoration" ? <UserAvatar name={profile.username} avatar={profile.avatar} decoration={c.id} size={44} /> : <StyledUsername name={profile.username} styleId={c.id} />}
+                <CosmeticPreview kind={kind} id={c.id} name={profile.username} avatar={profile.avatar} />
               </span>
               <span className="pf-item-text">
                 <strong>{c.label}</strong>
@@ -195,11 +198,15 @@ function Cosmetics({ profile }: { profile: Profile; progress: ProgressMap }) {
           {problem}
         </p>
       )}
-      <h3 className="pf-sub">Avatar decoration</h3>
-      {grid("decoration", DECORATIONS, profile.decoration)}
-      <h3 className="pf-sub">Name style</h3>
-      {grid("nameStyle", NAME_STYLES, profile.nameStyle)}
-      <p className="field-hint">What you equip shows next to your name everywhere: the home screen, lobbies, player lists and game feeds.</p>
+      <div className="pf-kinds" role="tablist" aria-label="Kinds of cosmetics" data-nav-row="60">
+        {KINDS.map((k) => (
+          <button key={k.kind} type="button" role="tab" aria-selected={open === k.kind} className="pf-kind" onClick={() => setOpen(k.kind)}>
+            {k.title} <small>{have(k)} of {k.items.filter((c) => c.unlock !== "admin").length}</small>
+          </button>
+        ))}
+      </div>
+      <p className="pf-kind-about">{info.about}</p>
+      {grid(open, info.items, profile.worn[open] ?? null)}
     </section>
   );
 }
@@ -269,11 +276,11 @@ function PublicView({ uid, signedIn, onBack }: { uid: string; signedIn: boolean;
   return (
     <main className="lx-page pf">
       <header className="pf-hero">
-        <UserAvatar name={p.username} avatar={p.avatar} decoration={p.decoration} size={96} />
+        <UserAvatar name={p.username} avatar={p.avatar} decoration={p.worn.decoration} size={96} />
         <div className="pf-hero-text">
           <p className="lx-eyebrow">Player</p>
           <h1 className="pf-name">
-            <StyledUsername name={p.username} styleId={p.nameStyle} />
+            <StyledUsername name={p.username} styleId={p.worn.nameStyle} />
           </h1>
           <p className="pf-badges">
             <span className="pf-badge">
