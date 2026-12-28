@@ -10,6 +10,7 @@ import {
 import type { AttrKey, Career, Coach, Player } from "../gmTypes";
 import { teamPlayers } from "../gmLeague";
 import { abilityOf, ABILITY_SLOTS } from "../sim/abilities/defs";
+import { METALS, tierOf } from "../sim/abilities/tiers";
 
 export type { ActionResult, DecisionKind, GoalKind, Tendencies };
 export { captains, MAX_CAPTAINS, teamTendencies };
@@ -33,7 +34,7 @@ export interface Mood {
   reason: string;
   wants?: string;
 }
-export interface AbilityView { id: string; name: string; tier: "trait" | "ability" | "takeover"; text: string; /** Takeovers: what switches it on. */ earn?: string; /** And what ends it. */ lose?: string[] }
+export interface AbilityView { id: string; name: string; tier: "trait" | "ability" | "takeover"; text: string; /** Bronze to platinum, for what he learned. */ metal?: string; /** Takeovers: what switches it on. */ earn?: string; /** And what ends it. */ lose?: string[] }
 export interface GrowthOption { key: AttrKey; label: string; from: number; to: number; cost: number; blocked?: string }
 export interface Growth { points: number; overall: number; potential: number; options: GrowthOption[]; /** At least one rating can go up now. */ usable: boolean }
 export interface PlayerAction { id: string; label: string; detail: string; blocked?: string; group?: "goal" }
@@ -63,7 +64,7 @@ export function moodOf(c: Career, p: Player): Mood {
 }
 
 const TIER = { takeover: 0, ability: 1, trait: 2 };
-export const viewOf = (a: Ability): AbilityView => ({ id: a.id, name: a.name, tier: a.tier, text: a.text, earn: a.earn?.text, lose: a.lose?.map((x) => x.text) });
+export const viewOf = (a: Ability): AbilityView => ({ ...(a.tier === "ability" && !a.id.includes(":") ? { metal: METALS[tierOf(a.id) - 1] } : {}), id: a.id, name: a.name, tier: a.tier, text: a.text, earn: a.earn?.text, lose: a.lose?.map((x) => x.text) });
 /** What he can do, biggest first. */
 export function abilitiesOf(p: Player): AbilityView[] {
   return (p.abilities ?? []).map(abilityOf).filter((a) => !!a).map(viewOf).sort((a, b) => TIER[a.tier] - TIER[b.tier]);

@@ -8,12 +8,13 @@ import { crewFor, DEAD_BALL } from "./sim/rules/fouls";
 import { gritOf } from "./gmGrit";
 import { gaitOf } from "./gmGait";
 import { hashSeed } from "./gmRandom";
+import { composureOf, playEdge } from "./gmPlays";
 import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
 import { caughtOn, familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
 import { dayAt, buildUp, climateOf, dayOf, gustAt, type Day } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
-import { tilt, type GameState, type PlayRecord } from "./gmEngine";
+import { letGo, tilt, type GameState, type PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
 import { beyond } from "./sim/abilities/beyond";
 import { effectsFor, type Situation } from "./sim/abilities/effects";
@@ -134,8 +135,8 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
     // Still seeing two of everything: slower to read it, and the ball is easier to get at.
     const foggy = dazedOf(g, id);
     if (foggy) { fx.reaction *= 1 + 0.14 * foggy; fx.ballSecurity *= 1 - 0.12 * foggy; fx.balance *= 1 - 0.1 * foggy; }
-    if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1));
-    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)) } : {}), tired: Math.min(1, 0.32 * dazedOf(g, id) + (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
+    if (p) withEdge(fx, edgeOf(p, moodMoment(g, s), PERSONA_FORCE[g.rules.personas] ?? 1) + playEdge(g, id));
+    return { id, num: p?.num ?? 0, r, heightIn: p ? heightOf(p) : 74, weightLb: p ? weightOf(p) : 220, fx, ...(p ? { flash: gaitOf(p).flash / 100, cool: composureOf(g, id) / 100 } : {}), ...(p?.pos === "QB" ? { grit: gritOf(p, weightOf(p), PERSONA_FORCE[g.rules.personas] ?? 1, Math.min(1, (g.body?.[id] ?? 0) / 100)), ...(p.gear?.throws === "left" ? { left: true } : {}) } : {}), tired: Math.min(1, 0.32 * dazedOf(g, id) + (fatigue * fx.fatigue) / 75 + Math.max(0, (g.body?.[id] ?? 0) - 25) / 160) };
   };
   const off = spec.offPlayers.map((p) => make(p.id, side, momentOf(g, spec, true)));
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
@@ -149,7 +150,8 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const ballY = spec.ballY ?? 160 / 6;
   const flagged = (id: number) => g.plays.reduce((n, r) => { const o = r.spec.outcome; return n + (o.penalty?.by === id || o.declined?.by === id ? 1 : 0); }, 0);
   const warned = [...off, ...dfn].map((p) => 0.8 ** flagged(p.id));
-  const base = { crew: crewFor(g.seed).lean, ...(warned.some((x) => x < 1) ? { warned } : {}), seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { ...lately(g, side), ...noticed(g, side, spec.offPlayers.map((p) => p.id)), down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
+  const free = letGo(g);
+  const base = { crew: crewFor(g.seed).lean, ...(free.length ? { letGo: free } : {}), ...(warned.some((x) => x < 1) ? { warned } : {}), seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { ...lately(g, side), ...noticed(g, side, spec.offPlayers.map((p) => p.id)), down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
   const kind = spec.special;
   if (kind && kind !== "twopoint") {
     const leg = g.rules.kicking;

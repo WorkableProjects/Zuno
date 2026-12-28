@@ -113,6 +113,9 @@ export interface Player {
   dev: DevTrait;
   contract: Contract;
   morale: number; // 0-100
+  /** PLAYS: confidence he carries from week to week, -100 to 100, and plays made toward his next ability tier. See gmPlays. */
+  form?: number;
+  made?: number;
   fatigue: number; // 0-100, 0 = fresh
   injury: Injury | null;
   teamId: number | null; // null = free agent / prospect
@@ -195,7 +198,9 @@ export interface Team {
   nfl?: boolean;
   /** NFL mode: which of the club's uniforms it has on today, by its place in ./nfl/uniforms. Only set on the copy that plays. */
   wear?: number;
-  /** NFL mode: the uniforms the coach laid out for home and road games. Left out, the usual ones. */
+  /** The coach picks what they wear before each game. Off: the club decides, and nothing is asked. */
+  picksKit?: boolean;
+  /** The uniforms the coach laid out for home and road games. Left out, the usual ones. */
   closet?: { home?: number; away?: number };
   /** Helmet and uniforms made by hand in God Mode. */
   uniform?: import("./field3d/uniforms").Uniform;
@@ -266,6 +271,8 @@ export interface GameResult {
   /** The best man on offense and on defense, kept for every game when the full lines are not. */
   stars?: Array<{ id: number; line: StatLine }>;
   highlights: PlaySpec[];
+  /** PLAYS: what each man's plays came to, good or bad. Only read when the game ends. */
+  plays?: Record<number, number>;
   injuries: Array<{ playerId: number; name: string; weeks: number }>;
   weather: Weather;
   /** Calls looked at again, and how many were changed. */
@@ -488,6 +495,8 @@ export interface Standing {
 }
 
 export interface Career {
+  /** The Road to Glory: its players grow in their own way, so nothing is upgraded by PLAYS. */
+  road?: boolean;
   version: 1;
   /** Which league this is. Left out, it is the Zuno league. */
   mode?: "nfl";

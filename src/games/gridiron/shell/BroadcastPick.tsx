@@ -14,7 +14,7 @@ import { matchupColors } from "../broadcast/situation";
 import { conditions, themeFor } from "../broadcast/themes";
 import { TeamLogo } from "../screens/ui";
 import { useGm } from "../screens/ui";
-import { inkHex, uniformOf, type Ink } from "../field3d/uniforms";
+import { closetOf, inkHex, uniformOf, type Ink } from "../field3d/uniforms";
 import { setsOf } from "../nfl/uniforms";
 import { Btn, Sheet } from "./parts";
 import { recordOf } from "./selectors";
@@ -84,10 +84,11 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
       {season && <p className="bp-note">This week they are all dressed for the occasion: {season}.</p>}
       {(() => {
         const me = teams[side], where = side === 0 ? "home" as const : "away" as const, own = me.uniform ?? (nfl ? null : uniformOf(me)), hex = (n: Ink) => inkHex(n, me.colors);
-        const sets = nfl && !me.uniform ? setsOf(me.abbr).map((s, i) => ({ i, name: s.name, shell: s.shell[0], kit: s.home })) : own ? [{ i: -1, name: side === 0 ? "Home" : "Road", shell: own.shell[0], kit: side === 0 ? own.home : own.away }, ...(own.alts ?? []).map((a, i) => ({ i: i + 2, name: a.name, shell: a.shell[0], kit: a.kit }))] : [];
+        const sets = nfl && !me.uniform ? setsOf(me.abbr).map((s, i) => ({ i, name: s.name, shell: s.shell[0], kit: s.home })) : own ? [{ i: -1, name: side === 0 ? "Home" : "Road", shell: own.shell[0], kit: side === 0 ? own.home : own.away }, ...closetOf(me).map((a, i) => ({ i: i + 2, name: a.name, shell: a.shell[0], kit: a.kit }))] : [];
         if (sets.length < 2) return null;
         const on = me.closet?.[where] ?? (nfl && !me.uniform ? (side === 0 ? 0 : 1) : -1);
-        return <div className="bp-closet" role="radiogroup" aria-label="Your uniform"><b>Your uniform</b>{sets.map(({ i, name, shell, kit: k }) => (
+        const asks = me.picksKit !== false;
+        return <div className="bp-closet" role="radiogroup" aria-label="Your uniform"><b>Your uniform <button type="button" role="switch" aria-checked={asks} className="bp-asks" onClick={() => { me.picksKit = !asks; update(); }}>{asks ? "You choose" : "The club chooses"}</button></b>{asks && sets.map(({ i, name, shell, kit: k }) => (
           <button key={i} type="button" role="radio" aria-checked={i === on} onClick={() => { me.closet = { ...me.closet, [where]: i < 0 ? undefined : i }; update(); }}>
             <Jersey shell={hex(shell)} body={hex(k.jersey[0])} trim={hex(k.jersey[1])} number={hex(k.number)} pants={hex(k.pants[0])} />
             <span>{name}</span>

@@ -217,7 +217,7 @@ export function worthOf(r: PlayRecord, swing: number, power: number): number {
   const o = r.spec.outcome;
   if (o.kind === "penalty" || o.kind === "kneel" || o.kind === "spike") return 0;
   const taken = o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense);
-  return 2.2 * Math.min(0.5, swing) + 0.55 * power + (o.touchdown || o.defTouchdown ? 0.3 : 0) + (taken ? 0.22 : 0) + (o.kind === "sack" ? 0.08 : 0) + Math.min(0.4, Math.max(0, o.yards - 12) / 90);
+  return (r.mark ? 0.09 * r.mark.tier : 0) + 2.2 * Math.min(0.5, swing) + 0.55 * power + (o.touchdown || o.defTouchdown ? 0.3 : 0) + (taken ? 0.22 : 0) + (o.kind === "sack" ? 0.08 : 0) + Math.min(0.4, Math.max(0, o.yards - 12) / 90);
 }
 /** The plays people will talk about tomorrow, the best of them first. Only ones `power` knows: null means there is no footage. */
 export function greatest(v: View, n: number, power: (r: PlayRecord) => number | null): PlayRecord[] {

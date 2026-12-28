@@ -1,9 +1,9 @@
 /** Works out the week's other games in the background, one at a time, and reports how they stand at a given moment. */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Career, ScheduledGame } from "../gmTypes";
 import { leagueGame, otherGames, scoreAt, type LeagueGame, type LeagueScore } from "./league";
 
-export function useLeagueScores(c: Career, game: ScheduledGame): (at: number) => LeagueScore[] {
+export function useLeagueScores(c: Career, game: ScheduledGame): ((at: number) => LeagueScore[]) & { games: () => LeagueGame[] } {
   const games = useRef<LeagueGame[]>([]);
   useEffect(() => {
     const todo = otherGames(c, game);
@@ -20,5 +20,6 @@ export function useLeagueScores(c: Career, game: ScheduledGame): (at: number) =>
     // The other games are fixed once this one starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.id]);
-  return useCallback((at: number) => games.current.map((g) => scoreAt(g, at)), []);
+  const read = useCallback((at: number) => games.current.map((g) => scoreAt(g, at)), []);
+  return useMemo(() => Object.assign(read, { games: () => games.current }), [read]);
 }

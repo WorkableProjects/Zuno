@@ -1,6 +1,7 @@
 import { physiqueFor } from "./gmPhysique";
 import { clamp, gauss, hashSeed, mulberry32, pick, randInt, type Rng } from "./gmRandom";
 import { abilityOf, startingAbilities } from "./sim/abilities/defs";
+import { tierOf } from "./sim/abilities/tiers";
 import type { AttrKey, Attrs, Contract, DevTrait, Focus, Persona, Player, Pos, StatLine } from "./gmTypes";
 
 const FIRST = [
@@ -304,7 +305,9 @@ export function abilityPremium(p: Player): number {
     const tier = abilityOf(id)?.tier;
     v += tier === "takeover" ? 0.05 : tier === "ability" ? 0.03 : 0;
   }
-  return 1 + Math.min(0.12, v);
+  // Better abilities cost more, and so does a man who is on a run.
+  for (const id of p.abilities ?? []) if (id.includes("@")) v += 0.012 * (tierOf(id) - 1);
+  return (1 + Math.min(0.18, v)) * (1 + Math.max(-1, Math.min(1, (p.form ?? 0) / 100)) * 0.1);
 }
 
 const NUM_RANGES: Partial<Record<Pos, Array<[number, number]>>> = {

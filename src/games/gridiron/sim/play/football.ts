@@ -41,7 +41,13 @@ export interface SimPlayer {
   flash?: number;
   /** A quarterback on the run: 0 gets down when the grass runs out, 1 fights for every yard. Half when nobody says. */
   grit?: number;
+  /** Composure at the snap, 0 to 1: see gmPlays. */
+  cool?: number;
+  /** Throws with his left. */
+  left?: boolean;
 }
+/** Metres from the middle of the field to where it starts to be one side of it: about the numbers. */
+const WIDE = 6.5;
 
 export interface Conditions {
   wind: V3;
@@ -79,6 +85,8 @@ export interface PlayInput {
   still?: boolean;
   /** What this crew of officials is quick or slow to call. */
   crew?: CrewLean;
+  /** Fouls nobody calls on this snap: the league's settings. */
+  letGo?: readonly string[];
   /** Men with a flag already today keep their hands to themselves, and are left alone a little longer: 1 is nothing yet. By place, 0 to 21. */
   warned?: number[];
   /** Where the game stands, so players know when to stay in bounds, get out of them, or fight for the marker. */
@@ -471,8 +479,31 @@ export class Football extends Stage {
       it.handR = add(it.handR, by);
     }
     it.look ??= this.watching(i, me, it);
+    if (this.ball.holder === me && this.ball.mode === "held") return this.armed(i, me, it);
     return it;
   }
+  /**
+   * Which arm the ball is in. Coaches teach the one nearer the sideline: it is further from the men coming over, and the free hand
+   * is where they are. In the middle of the field it stays where it is. He changes only when nobody is on him.
+   */
+  protected armed(i: number, me: PlayerBody, it: Intent): Intent {
+    // Whoever may still throw keeps it in his throwing hand.
+    if (it.arms !== "carry" && !(it.arms === undefined && this.ball.holder?.carries === "L")) { if (it.arms && it.arms !== "run" && me.carries === "L") this.trades(i, "R"); return me.carries === "L" ? this.flipped(it) : it; }
+    const thrower = i < 11 && !this.facts.thrown && !this.facts.caught && (i === this.inp.plan.passer || i === 0) && me.com[0] < this.losX;
+    if (!thrower && !me.down && this.whistleAt < 0) {
+      const off = me.com[2] - FIELD_W / 2, dir = this.dirOf(i);
+      if (Math.abs(off) > WIDE) {
+        // A left-handed quarterback is drawn in a mirror, so what is right here is left there.
+        const right = (off > 0) === (dir > 0) !== !!(i === 0 && this.pl[i].left), arm = right ? "R" : "L";
+        const held = this.t - (this.hands[this.hands.length - 1]?.t ?? -9), act = this.acts[i];
+        if (me.carries !== arm && held > 0.3 && !(act && this.t < act.until) && it.handL === undefined && it.handR === undefined && it.jump === undefined && !it.dive && !it.slide && this.heldBy(i).length === 0 && !this.threat(me, 1.7)) this.trades(i, arm);
+      } else if (this.ball.keep()) this.log("hand", i, undefined, me.carries === "L" ? 1 : 0);
+    }
+    return me.carries === "L" ? this.flipped(it) : it;
+  }
+  private trades(i: number, arm: "L" | "R") { if (this.ball.change(arm)) this.log("hand", i, undefined, arm === "L" ? 1 : 0); }
+  /** Everything a runner does with a hand is written for a ball in the right arm. In the left, the hands change places. */
+  private flipped(it: Intent): Intent { return it.handL || it.handR ? { ...it, handL: it.handR, handR: it.handL } : it; }
   /** How far off each man's hands are on this throw, and which throw that was. */
   protected slip = new Map<number, V3>();
   protected slipFor = -1;
@@ -728,7 +759,7 @@ export class Football extends Stage {
   /** The seven who watch it. They run with the ball, and a call needs one of them to have seen it. */
   protected crew: Crew | null = null;
   protected foul(name: FoulName, by: number, score: number, on: number, more: { spotFoul?: number } = {}) {
-    if (!this.officiated(name) || score <= 0) return;
+    if (!this.officiated(name) || score <= 0 || this.inp.letGo?.includes(name)) return;
     const a = this.players[by].com, b = this.players[on].com, seen = (this.crew ??= new Crew(this.losX)).sees(name, [(a[0] + b[0]) / 2, 1.2, (a[2] + b[2]) / 2], [by, on], this.players);
     if (score * callOf(seen.view) * SHARP * leanOn(this.inp.crew, name) * (this.inp.warned?.[by] ?? 1) < ((this.inp.special && FOULS[name].kick) || FOULS[name].line)) return;
     const side = by < 11 ? "off" : "def", { flags } = this.facts;
@@ -1787,7 +1818,8 @@ export class Football extends Stage {
   }
   /** Both hands on the ball, chest high, the way he is taught to carry it in a crowd. */
   protected twoHands(me: PlayerBody, it: Intent): Intent {
-    it.handL = add(me.hand("R"), scale(qRot(qAxis([0, 1, 0], me.yaw), [1, 0, 0.2]), 0.12));
+    const left = me.carries === "L";
+    it.handL = add(me.hand(me.carries), scale(qRot(qAxis([0, 1, 0], me.yaw), [left ? -1 : 1, 0, 0.2]), 0.12));
     it.handVel = me.comVel;
     return it;
   }
@@ -2150,6 +2182,8 @@ export class Football extends Stage {
     this.events[this.events.length - 1].how = this.how;
     const trick = ({ sidearm: "sidearm", jump: "jumpthrow", dive: "divethrow" } as Partial<Record<ThrowHow, MoveName>>)[this.how];
     if (trick) this.note(trick, i, who);
+    // Nobody near him and nothing to be afraid of: he looks one way and throws the other.
+    else if (this.how === "pocket" && s < 17 && heat < 0.25 && this.rand() < 0.01 + 0.09 * Math.max(0, (this.pl[i].cool ?? 0.55) - 0.55) + 0.05 * Math.max(0, (this.pl[i].flash ?? 0.5) - 0.6)) this.note("nolook", i, who);
     this.facts.target = who;
     this.tracker = who;
     this.catchSkill = this.q(who, "cat");
@@ -2301,6 +2335,13 @@ export class Football extends Stage {
         this.acts[i] = act;
         return this.perform(me, act);
       }
+      // At the goal line with a run at it: head over heels into the end zone. Hit in the air on the way, he goes round like a rotor.
+      const bold = (this.pl[i].flash ?? 0.5) * 0.6 + (this.pl[i].cool ?? 0.55) * 0.5;
+      if (goal < 3 && speed > 4.6 && me.build.agility > 0.5 && !held && this.rand() < bold - 0.2) {
+        const spun = who >= 0 && free < 1.5;
+        this.note(spun ? "helicopter" : "flip", i, who, true);
+        return { vel: [dir * me.topSpeed, 0], dive: true };
+      }
       this.note("dive", i, who, true);
       return { vel: [dir * me.topSpeed, 0], dive: true };
     }
@@ -2338,7 +2379,7 @@ export class Football extends Stage {
     }
     // A quarterback who wants the yards goes through people.
     if (i === 0) mine.grit = this.pl[i].grit;
-    const pick = pickRun(mine, { threat: { ahead: spot.ahead, side: spot.side, closing, low, skills: this.skills(who) }, crowd: crowd - 1, roomL, roomR, speed, toGoal: goal, toMarker: marker, down, protect }, this.rand);
+    const pick = pickRun(mine, { threat: { ahead: spot.ahead, side: spot.side, closing, low, skills: this.skills(who) }, crowd: crowd - 1, roomL, roomR, speed, toGoal: goal, toMarker: marker, down, protect, free: me.carries === "L" ? -1 : 1 }, this.rand);
     if (!pick) return null;
     // What he has done three times today, they are waiting for.
     const ok = this.rand() < pick.chance * stale(pick.move, this.inp.game?.habits);
@@ -3358,7 +3399,8 @@ export class Football extends Stage {
     const u = clamp((gone - 0.45) / 0.35, 0, 1);
     const front = qAxis([0, 1, 0], me.yaw);
     const chest = me.part(P.chest);
-    const put = (x: number, y: number, z: number) => add(chest, qRot(front, [x * me.k, y * me.k, z * me.k]));
+    const other = this.carrier === i && me.carries === "L" ? -1 : 1;
+    const put = (x: number, y: number, z: number) => add(chest, qRot(front, [x * me.k * other, y * me.k, z * me.k]));
     const slow: [number, number] = [me.comVel[0] * 0.55 * (1 - u), me.comVel[2] * 0.55 * (1 - u)];
     const beat = sin(this.t * 9 + i);
     const holds = this.carrier === i;
@@ -3561,7 +3603,7 @@ export class Football extends Stage {
     this.cameOff(i, "onehand", "jumpcatch", "divecatch", "shoestring", "backshoulder");
     this.cameOff(i, "jumproute");
     // The hard throws only count when somebody on his side catches them.
-    if (i < 11) for (const e of this.events) if (e.kind === "move" && (e.move === "sidearm" || e.move === "jumpthrow" || e.move === "divethrow")) e.clean = 1;
+    if (i < 11) for (const e of this.events) if (e.kind === "move" && (e.move === "nolook" || e.move === "sidearm" || e.move === "jumpthrow" || e.move === "divethrow")) e.clean = 1;
     this.facts.dropped = false;
     this.facts.airYards = this.yards(this.ball.pos) - this.inp.los;
     if (i < 11) this.facts.target = i;

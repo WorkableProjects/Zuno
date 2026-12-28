@@ -180,6 +180,11 @@ export class Styles {
     for (const { t: at, off } of this.leaves) if (t >= at && t < at + 0.4) return scale(off, 1 - smooth((t - at) / 0.4));
     return null;
   }
+  private inLeft(i: number, t: number): number {
+    let now = 0, was = 0, at = -9;
+    for (const e of this.log.events) { if (e.kind !== "hand" || e.who !== i) continue; if (e.t > t) break; was = now; now = e.value ?? 0; at = e.t; }
+    return mix(was, now, smooth((t - at) / 0.26));
+  }
   /** When the one who holds it now got it. */
   private since(t: number): number {
     const { holder, hz, frames } = this.log;
@@ -318,6 +323,7 @@ export class Styles {
     let jolt: V3 = [0, 0, 0];
     let flail = 0;
     const mine = this.lives[i];
+    let whirl: { u: number; spin: string } | null = null;
     let load = 0, follow = 0, dive = 0, slide = 0, still = 0;
     for (const e of mine) {
       const u = t - e.t;
@@ -338,6 +344,8 @@ export class Styles {
         case "throw": load = Math.max(load, bump(u, -0.42, -0.13, -0.05, 0.05)); follow = Math.max(follow, bump(u, -0.02, 0.2, 0.34, 0.85)); break;
         case "pumpfake": load = Math.max(load, 0.6 * bump(u, -0.1, 0.12, 0.2, 0.45)); break;
         case "catch": case "interception": case "recovery": case "handoff": still = Math.max(still, bump(u, -0.3, -0.05, 0.06, 0.3)); break;
+        case "nolook": look += 0.95 * bump(u, -0.5, -0.3, 0.12, 0.42) * (h.air > 0.5 ? 1 : -1); break;
+        case "flip": case "helicopter": whirl = { u, spin: e.kind }; dive = Math.max(dive, bump(u, -0.05, 0.15, 0.6, 1.1)); break;
         case "dive": case "divecatch": case "divetackle": case "reach": case "pylon": case "fallon": dive = Math.max(dive, bump(u, -0.05, 0.15, 0.6, 1.1)); break;
         case "slide": slide = Math.max(slide, bump(u, 0, 0.25, 1, 1.5)); break;
         // The eyes go the other way first.
@@ -433,7 +441,9 @@ export class Styles {
     }
 
     // Everything above the waist follows what it hangs from.
-    const before = holds ? { at: pos[P.foreR], turn: rot[P.foreR] } : null;
+    // How much of the ball is in his left arm: 0 none of it, 1 all, and on its way across in between.
+    const lefty = holds ? this.inLeft(i, t) : 0, F = lefty > 0.5 ? P.foreL : P.foreR, ballArm = lefty > 0.5 ? 1 : -1;
+    const before = holds ? { at: pos[F], turn: rot[F] } : null;
     const upper = [P.spine, P.chest, P.head, P.armL, P.foreL, P.armR, P.foreR];
     const local = new Map<number, Quat>();
     const joint = new Map<number, V3>();
@@ -459,17 +469,17 @@ export class Styles {
     }
     // The arms: how hard he swings them, and where the ball rides.
     if (own && run * calm > 0.05 && !aim) for (const [ua, fa, s] of [[P.armL, P.foreL, 1], [P.armR, P.foreR, -1]] as const) {
-      if (s < 0 && holds) {
+      if (holds && s === ballArm) {
         const tight = dial("ball"), w = calm * run;
         local.set(ua, qMul(qAxis([1, 0, 0], -0.24 * tight * w), local.get(ua)!));
-        local.set(fa, qMul(local.get(fa)!, qAxis([0, 1, 0], -0.34 * tight * w)));
+        local.set(fa, qMul(local.get(fa)!, qAxis([0, 1, 0], 0.34 * s * tight * w)));
       } else local.set(ua, qMul(qAxis([1, 0, 0], s * stride * 0.42 * dial("arms") * calm * run), local.get(ua)!));
     }
     // Free arms swing against his legs, elbows bent: hand to the chin, elbow back past the ribs. A hand that is up for something stays up.
     const busy = mine.some((e) => ["stiffarm", "swat", "batdown", "punchout", "bighit", "swim", "rip", "bull", "rushspin", "jumpcatch", "divecatch", "onehand", "throw", "pumpfake", "tushpush"].includes(e.kind) && Math.abs(t - e.t) < 0.75);
     const striding = calm * smooth((speed - 2.2) / 2.2) * smooth((dot(norm(v, f), f) - 0.55) / 0.3);
     if (striding > 0.02 && !busy && !(this.passer && i === 0 && holds)) for (const [ua, fa, s] of [[P.armL, P.foreL, 1], [P.armR, P.foreR, -1]] as const) {
-      if (s < 0 && holds) continue;
+      if (holds && s === ballArm) continue;
       const w = striding * (1 - smooth((pos[fa][1] - pos[P.chest][1] - 0.02 * k) / (0.14 * k)));
       if (w < 0.02) continue;
       const go = Math.cos(this.strides.phase(i, t) * 2 * Math.PI - 0.35) * s, hard = mix(0.42, 0.78, smooth((speed - 3) / 5)) * (1 + 0.35 * dial("arms"));
@@ -522,8 +532,8 @@ export class Styles {
       if (this.passer && i === 0) {
         was = this.ballAt(t);
         // With the arm that carries it, as the film has it, and then up into both hands.
-        const turned = qNorm(qMul(rot[P.foreR], qInv(before.turn)));
-        ball = { at: add(pos[P.foreR], qRot(turned, sub(was.at, before.at))), turn: qMul(turned, was.turn) };
+        const turned = qNorm(qMul(rot[F], qInv(before.turn)));
+        ball = { at: add(pos[F], qRot(turned, sub(was.at, before.at))), turn: qMul(turned, was.turn) };
         if (swing && swing.w > 0.001) {
           // In his palm all the way round, not where the film's own arm would have it.
           const w = swing.w * grip;
@@ -555,7 +565,7 @@ export class Styles {
     // Catching: palms on either side of the ball, as far as his arms really go.
     const grab = !hold && stands > 0.3 ? this.grab(i, t) * stands : 0;
     if (grab > 0.01) {
-      const at = ball?.at ?? (before ? add(pos[P.foreR], qRot(qNorm(qMul(rot[P.foreR], qInv(before.turn))), sub(this.ballAt(t).at, before.at))) : this.ballAt(t).at);
+      const at = ball?.at ?? (before ? add(pos[F], qRot(qNorm(qMul(rot[F], qInv(before.turn))), sub(this.ballAt(t).at, before.at))) : this.ballAt(t).at);
       const chest = rot[P.chest], into = qInv(chest);
       const b = scale(qRot(into, sub(at, pos[P.chest])), 1 / k);
       // One hand: the one on the ball's side. The other stays out of it until the ball is his.
@@ -591,10 +601,13 @@ export class Styles {
       const off = mine.reduce((w, e) => (LETS_GO.has(e.kind) ? Math.max(w, bump(t - e.t, -0.42, -0.2, 0.16, 0.4)) : w), 0);
       const w = stands * (1 - hold) * (1 - (swing ? Math.min(1, swing.w * 1.4) : 0)) * (1 - grab) * (1 - off) * smooth((t - this.since(t)) / 0.22);
       if (w > 0.01) {
-        const raw = this.ballAt(t), chest = rot[P.chest], turned = qMul(qInv(before.turn), raw.turn), now = ball?.at ?? add(pos[P.foreR], qRot(qMul(rot[P.foreR], qInv(before.turn)), sub(raw.at, before.at)));
-        reach(-1, TUCK_HAND, [-0.7, -0.5, -0.6], w);
+        const raw = this.ballAt(t), chest = rot[P.chest], turned = qMul(qInv(before.turn), raw.turn), now = ball?.at ?? add(pos[F], qRot(qMul(rot[F], qInv(before.turn)), sub(raw.at, before.at)));
+        // Changing arms, the two of them meet over the ball in front of his chest and only then does the first let go.
+        const over_ = Math.min(1, lefty * 2), back = Math.min(1, (1 - lefty) * 2), mid: V3 = [0, -0.13, 0.27];
+        if (lefty < 1) reach(-1, lerp3(TUCK_HAND, mid, over_), [-0.7, -0.5, -0.6], w * back);
+        if (lefty > 0) reach(1, lerp3(mid, [-TUCK_HAND[0], TUCK_HAND[1], TUCK_HAND[2]], 1 - back), [0.7, -0.5, -0.6], w * over_);
         if (!ball) was = raw;
-        const at = add(pos[P.chest], qRot(chest, scale(TUCK_BALL, k))), turn = qMul(rot[P.foreR], turned);
+        const at = add(pos[P.chest], qRot(chest, scale([TUCK_BALL[0] * (1 - 2 * lefty), TUCK_BALL[1], TUCK_BALL[2] + 0.12 * lefty * (1 - lefty)], k))), turn = qMul(rot[F], turned);
         ball = { at: lerp3(now, at, w), turn: ball ? qSlerp(ball.turn, turn, w) : turn };
       }
     }
@@ -692,6 +705,15 @@ export class Styles {
       }
     }
 
+    // Head over heels, or round and round: the whole of him turns about his middle, ball and all, and he is back the right way up to land.
+    const round = whirl as { u: number; spin: string } | null;
+    if (round && round.u > -0.02 && round.u < 0.74) {
+      const v2 = clamp(round.u / 0.7, 0, 1), flip = round.spin === "flip", q = flip ? about(r, 6.2832 * smooth(v2)) : about(Y, 6.2832 * 1.5 * v2), hub = pos[P.pelvis], up2: V3 = [0, (flip ? 0.95 : 0.42) * 4 * v2 * (1 - v2) * k, 0];
+      const turned = (p: V3): V3 => add(add(hub, up2), qRot(q, sub(p, hub)));
+      if (before && !ball) { const raw = this.ballAt(t); was = raw; ball = { at: add(pos[F], qRot(qMul(rot[F], qInv(before.turn)), sub(raw.at, before.at))), turn: qMul(qMul(rot[F], qInv(before.turn)), raw.turn) }; }
+      if (ball) ball = { at: turned(ball.at), turn: qNorm(qMul(q, ball.turn)) };
+      for (let p = 0; p < BASE_COUNT; p++) { pos[p] = p === P.pelvis ? add(hub, up2) : turned(pos[p]); rot[p] = qNorm(qMul(q, rot[p])); }
+    }
     // A left-hander is the same man in a mirror: everything but his hips changes sides.
     const mirror = this.passer?.left && i === 0;
     const hips = pos[P.pelvis], way = rot[P.pelvis], back = qInv(way);
@@ -725,8 +747,8 @@ export class Styles {
       return true;
     }
     this.shift.from = before.at;
-    this.shift.at = pos[P.foreR];
-    this.shift.turn = qNorm(qMul(rot[P.foreR], qInv(before.turn)));
+    this.shift.at = pos[F];
+    this.shift.turn = qNorm(qMul(rot[F], qInv(before.turn)));
     return true;
   }
 }

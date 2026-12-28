@@ -876,7 +876,7 @@ function byHand<T extends Player>(Base: T) {
       if (who >= 0 && move !== "reach") {
         const him = this.players[who], rel = sub(him.comVel, me.comVel), d = flat(sub(him.com, me.com));
         const closing = -(rel[0] * d[0] + rel[2] * d[2]) / Math.max(0.1, near), low = him.stretched(this.t) || him.part(P.chest)[1] < 1.08 * him.k;
-        const could = runMoves(this.skills(i), { threat: { ...spot, closing, low, skills: this.skills(who) }, crowd: crowd - 1, roomL: 4, roomR: 4, speed, toGoal: 30, toMarker: -1, down: 1, protect: false }).find((c) => c.move === move);
+        const could = runMoves(this.skills(i), { threat: { ...spot, closing, low, skills: this.skills(who) }, crowd: crowd - 1, roomL: 4, roomR: 4, speed, toGoal: 30, toMarker: -1, down: 1, protect: false, free: me.carries === "L" ? -1 : 1 }).find((c) => c.move === move);
         // The right move for the man in front of him, made as he arrives. Too early or too late and he is not fooled.
         const when = near < 0.9 ? 0.45 : near < 2.9 ? 1 : 0.6;
         ok = this.rand() < clamp((could ? could.chance * 1.2 + 0.1 : 0.16) * when, 0.03, 0.93);

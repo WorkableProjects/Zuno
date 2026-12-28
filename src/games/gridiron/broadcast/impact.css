@@ -15,3 +15,10 @@
 @keyframes gi-mo { from { transform: translateX(-100%); } }
 @media (max-width: 760px) { .gi-card, .gi-mo { top: 58px; } .gi-card > b { min-width: 54px; font-size: 30px; } .gi-text { padding: 7px 14px 8px 12px; } .gi-text strong, .gi[data-big] .gi-text strong { font-size: 24px; } .gi[data-big] .gi-card > b { min-width: 60px; font-size: 34px; } .gi-power { min-width: 74px; padding: 6px 12px; } .gi-mo { width: 150px; } }
 @media (prefers-reduced-motion: reduce) { .gi-flash { display: none; } .gi-card, .gi-mo { animation-name: bc-fade; } .gi-power u { animation: none; } }
+
+/* PLAYS: the card stays a little longer than a hit, and the bar shows where his composure came from and went to. */
+.pm .gi-card { animation-duration: 3400ms; } .pm[data-tier="1"] .gi-card { animation-duration: 2400ms; } .pm-calm { min-width: 128px; } .pm-calm u { background: #6FD08C; transform: scaleX(var(--to)); animation: pm-calm 700ms cubic-bezier(.16, 1, .3, 1) 420ms backwards; } .pm-calm:not([data-up]) u { background: #FF6B5E; }
+@keyframes pm-calm { from { transform: scaleX(var(--from)); } }
+.pm:is([data-tier="3"], [data-tier="4"]) .gi-card > b { min-width: 88px; font-size: 52px; } .pm:is([data-tier="3"], [data-tier="4"]) .gi-text strong { font-size: 42px; } .pm[data-tier="4"] .gi-card { outline: 4px solid #FFC533; outline-offset: -4px; } .pm[data-tier="4"] .gi-text small { color: #FFC533; }
+@media (max-width: 760px) { .pm .gi-text strong, .pm:is([data-tier="3"], [data-tier="4"]) .gi-text strong { font-size: 22px; } .pm-calm { min-width: 96px; } }
+@media (prefers-reduced-motion: reduce) { .pm-calm u { animation: none; } }

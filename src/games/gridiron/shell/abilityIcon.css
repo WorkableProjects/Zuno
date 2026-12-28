@@ -14,3 +14,5 @@
 button.ab-card { cursor: pointer; opacity: 0.72; } button.ab-card:hover { opacity: 1; } button.ab-card[aria-pressed="true"] { opacity: 1; box-shadow: inset 0 0 0 2px currentColor; } button.ab-card.is-takeover[aria-pressed="true"] { color: #FFE9AE; box-shadow: inset 0 0 0 2px #FFC93A; } button.ab-card.is-ability[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #5CC8FF; } button.ab-card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .gx .gx-ab.is-takeover { color: #FFD973; } .gx .gx-ab.is-ability { color: #9ADEFF; }
 .gx .gx-ablines li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; } .gx .gx-ablines .is-takeover b { color: #FFC93A; } .gx .gx-ablines .is-ability b { color: #9ADEFF; }
+
+.ab-metal { display: inline-block; margin-top: 5px; padding: 3px 8px; border-radius: 3px; font: 700 13px/1 var(--saira); color: #14100A; background: #C98A55; } .ab-metal[data-metal="Silver"] { background: #C9D1D8; } .ab-metal[data-metal="Gold"] { background: #F2C14A; } .ab-metal[data-metal="Platinum"] { background: linear-gradient(100deg, #E9F1F6, #A9C7D8 55%, #F6FAFC); }

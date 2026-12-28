@@ -258,6 +258,9 @@ export class PlayerBody {
   private hang = 0;
   /** Until when a huge hit leaves him loose. */
   private dazed = -1;
+  /** The arm he carries the ball in, and whether it is on its way across, with both arms round it. */
+  carries: "L" | "R" = "R";
+  trading = false;
   /** What his arms were doing when he went down: tucking the ball, or wrapped around somebody. */
   private tucked = false;
   private wrapped = false;
@@ -335,6 +338,8 @@ export class PlayerBody {
     this.w.aim(this.joints[half], h);
     this.w.aim(this.joints[i], h);
   }
+  /** Whether the arm on this side (1 left, -1 right) is round the ball. */
+  private holds(s: number) { return this.trading || s === (this.carries === "L" ? 1 : -1); }
   /** World position of a palm. */
   hand(s: "L" | "R"): V3 {
     return this.part(s === "L" ? P.handL : P.handR);
@@ -544,9 +549,9 @@ export class PlayerBody {
     // Shaken or worn out, everything he does with a muscle he does with less of it.
     this.setTone(mix(0.65, 1, b) * mix(0.7, 1, clamp(this.wind, 0, 1)));
     // Going over with nobody holding him: the free hand goes down to the grass and pushes him up again.
-    if (this.wobble > 0.05 && !this.burden && !getting && !flying && !intent.handL && lean > 0.5 && intent.throw === undefined) {
-      const s = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2) || 1, side3 = qRot(head, [0.22 * k, 0, 0]);
-      intent = { ...intent, handL: [this.com[0] + (this.comVel[0] / s) * 0.55 * k + side3[0], 0.05, this.com[2] + (this.comVel[2] / s) * 0.55 * k + side3[2]], handVel: this.comVel };
+    if (this.wobble > 0.05 && !this.burden && !getting && !flying && !(this.carries === "L" ? intent.handR : intent.handL) && lean > 0.5 && intent.throw === undefined) {
+      const s = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2) || 1, left = this.carries === "L" ? -1 : 1, side3 = qRot(head, [0.22 * k * left, 0, 0]);
+      intent = { ...intent, [left > 0 ? "handL" : "handR"]: [this.com[0] + (this.comVel[0] / s) * 0.55 * k + side3[0], 0.05, this.com[2] + (this.comVel[2] / s) * 0.55 * k + side3[2]], handVel: this.comVel };
     }
 
     // Lean into the push, the way the ground force has to pass through him.
@@ -656,7 +661,7 @@ export class PlayerBody {
       const s = side(arm);
       let d: V3;
       let d2: V3;
-      if (this.tucked && s < 0) {
+      if (this.tucked && this.holds(s)) {
         // The ball stays put.
         d = norm([0.3 * s, -0.95, -0.1]);
         d2 = norm([-0.35 * s, 0.1, 0.9]);
@@ -922,7 +927,7 @@ export class PlayerBody {
         // Off balance, the arms come out to save him.
         let out1 = 0.2 + 0.6 * (1 - this.balance);
         let inward = 0;
-        if (style === "carry" && s < 0) {
+        if (style === "carry" && this.holds(s)) {
           swing = -0.25 + swing * 0.15;
           bend = 1.75;
           inward = 0.35;

@@ -30,6 +30,8 @@ export interface Threat {
   skills: Skills;
 }
 export interface RunScene {
+  /** The side his free hand is on: 1 left (the ball is in his right arm), -1 right. Left when nobody says. */
+  free?: 1 | -1;
   threat: Threat;
   /** Others who could arrive within a second or so. */
   crowd: number;
@@ -78,8 +80,8 @@ export function runMoves(me: Skills, s: RunScene): Choice[] {
   // Both feet off the ground and a yard to the side: it needs speed, room and good legs, and it is ugly when it fails.
   if (d.ahead > 1.3 && d.ahead < 3.4 && room > 2 && s.speed > 3.6) put("jumpcut", open as 1 | -1, (-0.06 + 0.62 * me.agi + 0.12 * me.spd + 0.08 * me.bcv - 0.26 * him.tak - 0.12 * him.agi - Math.max(0, me.weight - 218) / 260) * (0.55 + 0.45 * square) * legs, 2.3);
   if (off > 0.25 && off < 1.5 && d.ahead > -0.3) put("spin", d.side > 0 ? -1 : 1, (0.02 + 0.5 * me.agi + 0.16 * me.bcv - 0.26 * him.tak - 0.08 * him.awr) * legs, 2);
-  // The ball is in his right arm, so the free hand only reaches men in front and to the left.
-  if (d.side < 0.35 && off > 0.3) put("stiffarm", 1, 0.22 + 0.5 * me.str + 0.5 * heavy + 0.1 * me.bcv - 0.32 * him.str, 1);
+  // The arm with the ball stays out of it: the free hand only reaches men in front and on its own side.
+  if (d.side * (s.free ?? 1) < 0.35 && off > 0.3) put("stiffarm", 1, 0.22 + 0.5 * me.str + 0.5 * heavy + 0.1 * me.bcv - 0.32 * him.str, 1);
   if (d.low && s.speed > 4.6 && d.ahead > 0.8) put("hurdle", 1, (0.24 + 0.4 * me.agi + 0.2 * me.spd + 0.1 * me.bcv - Math.max(0, me.weight - 230) / 200) * legs, 3.2);
   if (square > 0.4) put("truck", 1, 0.14 + 0.48 * me.str + 0.9 * heavy - 0.34 * him.str - 0.12 * him.tak, 0.8);
   if (d.ahead > 2 && d.closing > 5 && s.crowd < 2) put("hesitate", open as 1 | -1, (0.2 + 0.32 * me.agi + 0.2 * me.bcv - 0.34 * him.awr) * legs, 1.7);

@@ -33,6 +33,7 @@ import { Burst } from "../fx/Fx";
 import { PlayField } from "../PlayField";
 import { Scorebug, themeVars } from "../Scorebug";
 import { Ticker } from "../segments/Stands";
+import { ownStats } from "../tickers";
 import { SegmentLayer } from "../segments/SegmentLayer";
 import { SETTINGS_KEY } from "../settings";
 import { matchupColors } from "../situation";
@@ -277,7 +278,7 @@ if (q.has("wardrobe")) {
           <div className="gd-stage"><PlayField film={null} filmed={false} look={null} onLost={() => undefined} script={null} teams={{ left: teams[0], right: teams[1] }} offColors={teams[0].colors} defColors={["#f3f3ef", teams[1].colors[0]]} losX={70} firstX={80} speed={1} paused={false} mode="follow" overlays={{ routes: false, coverage: false, blocks: false, names: false }} spot={[70, 26]} /></div>
           <SegmentLayer item={seg ? item : null} stage={{ show, teams, colors }} theme={theme} reduced={reduced} clear="left" onSkip={() => {}} />
           {item && !seg && !reduced && <Burst e={item.payload as BugEvent} id={item.id} ms={item.ms} theme={theme} teams={teams} colors={colors} dir={1} />}
-          {q.has("ticker") && <Ticker week={`Week ${week}`} theme={theme} teams={career.teams} games={otherGames(career, { ...career.schedule[0], week }).slice(0, 14).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500))} />}
+          {q.has("ticker") && <Ticker week={`Week ${week}`} theme={theme} teams={career.teams} games={otherGames(career, { ...career.schedule[0], week }).slice(0, Number(q.get("ticker") || 14)).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500))} stats={ownStats(found.view)} />}
           <Scorebug bug={bugState({ seen: found.seen, teams, records: ["4-2", "3-3"], playClock: q.has("pc") ? Number(q.get("pc")) : null })} teams={teams} colors={colors} theme={theme} cond={cond} event={item && !seg ? (item as QItem<BugEvent>) : null} reduced={reduced} />
         </div>
       </div>

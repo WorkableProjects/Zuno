@@ -1,4 +1,6 @@
 /** A player's page. It grows out of whatever was pressed to open it. */
+import { formWord, nerveOf } from "../gmPlays";
+import { styleOf } from "../sim/abilities/tiers";
 import { APPROACH, DNA, landing, MIND, mindsOf, type Approach } from "../gmPersona";
 import { beyondText } from "../sim/abilities/beyond";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -201,6 +203,7 @@ export function Personality({ p, mine }: { p: Player; mine: boolean }) {
       <Slab title="How he feels">
         <div className="gx-pair"><Ring size={150} value={m.value} label={m.label} note="Mood" tone={toneOf(m.value, 55, 35)} /><Ring size={150} value={p.morale} label={moraleWord(p.morale)} note="Morale from week to week" tone={toneOf(p.morale, 65, 45)} /></div>
         <p>{m.reason}</p>{m.wants && <p>{m.wants}</p>}
+        <p><b>Form: {formWord(p.form)[0]}.</b> {formWord(p.form)[1]} His composure starts a game at {Math.round(nerveOf(p))} of 100.</p>
         {wantsTrade(c, p) && <p className="is-bad">He has asked to be traded.</p>}
       </Slab>
       <Slab title="Who he is">
@@ -230,7 +233,7 @@ function Abilities({ p }: { p: Player }) {
   const list = abilitiesOf(p), room = abilitySlots(p);
   return (
     <div className="gx-stack">
-      <p className="gx-lead">Abilities change what his body can do in a play, by the amounts shown. They never decide the result.</p>
+      <p className="gx-lead">Abilities change what his body can do in a play, by the amounts shown. They never decide the result. He plays like a {styleOf(p).name.toLowerCase()}, and what he learns fits that.</p>
       {([["takeover", "Takeover", "Earned during a game, and it can be broken"], ["ability", "Abilities", `${room.used} of ${room.max} learned`], ["trait", "Trait", "Always on"]] as const).map(([tier, title, note]) => {
         const some = list.filter((a) => a.tier === tier);
         if (!some.length && tier !== "takeover") return null;
@@ -241,7 +244,7 @@ function Abilities({ p }: { p: Player }) {
           </section>
         );
       })}
-      <p className="gx-dim">{plural(room.used, "ability", "abilities")} learned of {room.max} his development allows. New ones are earned when a season ends, by outplaying his position. {p.dev === "Superstar" ? "" : "Takeovers belong to Superstars."}</p>
+      <p className="gx-dim">{plural(room.used, "ability", "abilities")} learned of {room.max} his development allows. New ones are earned when a season ends, by outplaying his position. {p.dev === "Superstar" ? "" : "Takeovers belong to Superstars."} Big plays make an ability better during the season: bronze, silver, gold, platinum. A takeover earned twice in a game goes to its maximum and does twice as much.</p>
     </div>
   );
 }

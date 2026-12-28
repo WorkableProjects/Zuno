@@ -20,6 +20,8 @@ export interface Pulse {
 }
 /** What a move is worth when it comes off: the ones nobody believes until the replay are worth the most. */
 const MOVES: Partial<Record<string, Omit<Pulse, "who" | "good">>> = {
+  flip: { worth: 0.95, knock: 0.1, hold: 1.5, lands: [0.7, 0.6] }, helicopter: { worth: 1, knock: 0.35, hold: 1.5, lands: [0.72, 0.85] },
+  jumpthrow: { worth: 0.7, knock: 0.05, hold: 0.9 }, divethrow: { worth: 0.9, knock: 0.12, hold: 1.2, lands: [0.5, 0.8] }, nolook: { worth: 0.75, knock: 0, hold: 0.9 }, sidearm: { worth: 0.45, knock: 0, hold: 0.5 },
   hurdle: { worth: 0.82, knock: 0.12, hold: 1.1, lands: [0.84, 0.35] }, leap: { worth: 0.7, knock: 0.12, hold: 0.9, lands: [0.7, 0.7] }, vault: { worth: 0.35, knock: 0, hold: 0.5 },
   onehand: { worth: 0.9, knock: 0.08, hold: 1.4 }, divecatch: { worth: 0.85, knock: 0.1, hold: 1.4, lands: [0.6, 0.8] }, jumpcatch: { worth: 0.7, knock: 0.05, hold: 1.1 }, toetap: { worth: 0.8, knock: 0, hold: 1.4 }, backshoulder: { worth: 0.5, knock: 0, hold: 0.8 }, shoestring: { worth: 0.55, knock: 0, hold: 0.9 },
   spin: { worth: 0.5, knock: 0, hold: 0.5 }, juke: { worth: 0.45, knock: 0, hold: 0.5 }, jumpcut: { worth: 0.5, knock: 0, hold: 0.5 }, stiffarm: { worth: 0.5, knock: 0.08, hold: 0.6 }, truck: { worth: 0.7, knock: 0.3, hold: 0.7 },

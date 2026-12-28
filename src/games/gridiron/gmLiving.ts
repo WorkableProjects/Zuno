@@ -14,7 +14,9 @@ import { refusesTeam } from "./gmNegotiate";
 import { autoDepth, computeStandings, makeCoach, pct, SLOT_STARTERS, teamPlayers } from "./gmLeague";
 import { capHit, fullName, marketValue, overall, ovr, OVR_WEIGHTS, POS_GROUP } from "./gmPlayers";
 import { clamp, pick, rngFor, shuffle, type Rng } from "./gmRandom";
-import { abilityOf, ABILITY_SLOTS, nextAbility, takeoverFor } from "./sim/abilities/defs";
+import { mondayWord, playsAfterGame, playsAfterWeek, playsNewSeason } from "./gmPlays";
+import { refit } from "./sim/abilities/tiers";
+import { ABILITY_LIST, abilityOf, ABILITY_SLOTS, nextAbility, takeoverFor } from "./sim/abilities/defs";
 import { ATTR_LABELS, type AttrKey, type Career, type Coach, type DepthSlot, type GameResult, type Player, type Pos, type ScheduledGame, type Standing, type StaffRole, type StatLine } from "./gmTypes";
 
 // ---------------------------------------------------------------------------
@@ -458,6 +460,13 @@ export function estimateHits(p: Player, s: StatLine | undefined): number {
 export function livingAfterResult(c: Career, g: ScheduledGame, result: GameResult) {
   const l = ensureLiving(c);
   mindsAfterGame(c, g, result);
+  for (const x of playsAfterGame(c, g, result)) {
+    if (x.team !== c.userTeam) continue;
+    const word = mondayWord(x, c.teams[x.team].name);
+    if (word) inbox(c, "news", "The locker room", word.title, word.body);
+    for (const u of x.upgrades) { addNews(c, `${fullName(u.p)} gets better`, `${u.name}. What he does on Sundays is making him.`, { kind: "ability", playerId: u.p.id, teamId: x.team }); inbox(c, "news", "Coaching staff", `${fullName(u.p)}: ${u.name}`, "He earned it on the field."); }
+  }
+  delete result.plays;
   for (const inj of result.injuries ?? []) {
     const p = c.players[inj.playerId];
     if (p?.teamId === c.userTeam) addNews(c, `${fullName(p)} is hurt`, `${inj.name}: out ${inj.weeks} week${inj.weeks === 1 ? "" : "s"}.`, { kind: "injury", playerId: p.id, teamId: c.userTeam, gameId: g.id });
@@ -1056,6 +1065,7 @@ export function livingWeekEnd(c: Career) {
   const r = rngFor(c.seed, "living", c.year, c.week, c.phase);
   weekOfWear(c, r);
   mindsAfterWeek(c);
+  playsAfterWeek(c);
   weeklyGrowth(c, r);
   if (c.phase !== "regular") return;
   weeklyMorale(c);
@@ -1175,6 +1185,9 @@ export function livingNewSeason(c: Career) {
   const l = ensureLiving(c);
   l.undrafted = [];
   mindsForSeason(c);
+  playsNewSeason(c);
+  // Everybody's abilities are looked at again, and fitted to what he is good at now.
+  if (!c.road) for (const k in c.players) if (!c.players[k].retired) refit(c.players[k], ABILITY_LIST);
   l.talked = {};
   l.hits = {};
   l.watched = {};

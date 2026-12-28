@@ -5,7 +5,8 @@
  * better (errors, delays, losses) "8% less" is 0.92.
  */
 import { hashSeed } from "../../gmRandom";
-import type { DevTrait, Pos } from "../../gmTypes";
+import type { Attrs, DevTrait, Pos } from "../../gmTypes";
+import { plainId, styleOf, suited } from "./tiers";
 import { MORE } from "./more";
 import type { Ability } from "./types";
 
@@ -301,9 +302,22 @@ export const ABILITY_BY_ID: ReadonlyMap<string, Ability> = new Map(ABILITY_LIST.
 /** The same thing, done better: `needle:2` is half as strong again as `needle`, and `needle:3` twice as strong. Made when first asked for. */
 const better = new Map<string, Ability>();
 export const LEVELS = [1, 1.5, 2] as const;
+/** Bronze is the plain one. Silver, gold and platinum do the same thing by this much more. */
+export const METAL_POWER = [1, 1.3, 1.65, 2.1] as const;
+function metal(id: string): Ability | undefined {
+  const made = better.get(id);
+  if (made) return made;
+  const [own, level] = id.split("@"), a = ABILITY_BY_ID.get(own), k = METAL_POWER[Number(level) - 1];
+  if (!a || !k || a.tier !== "ability") return undefined;
+  const out: Ability = { ...a, id, effects: Object.fromEntries(Object.entries(a.effects).map(([e, v]) => [e, 1 + (v! - 1) * k])), text: a.text.replace(/(\d+)%/g, (_x, d: string) => `${Math.round(Number(d) * k)}%`) };
+  better.set(id, out);
+  return out;
+}
 export const abilityOf = (id: string): Ability | undefined => {
   const plain = ABILITY_BY_ID.get(id);
-  if (plain || !id.includes(":")) return plain;
+  if (plain) return plain;
+  if (id.includes("@")) return metal(id);
+  if (!id.includes(":")) return undefined;
   const made = better.get(id);
   if (made) return made;
   const [own, level] = id.split(":"), a = ABILITY_BY_ID.get(own), k = LEVELS[Number(level) - 1];
@@ -324,18 +338,20 @@ export const abilitiesFor = (pos: Pos, tier: "ability" | "takeover"): Ability[] 
 export const ABILITY_SLOTS: Record<DevTrait, number> = { Normal: 1, Star: 2, Superstar: 3 };
 
 /** The next ability this player could learn, picked in an order fixed by his id. */
-export function nextAbility(p: { id: number; pos: Pos }, have: readonly string[]): Ability | null {
-  const open = abilitiesFor(p.pos, "ability").filter((a) => !have.includes(a.id));
-  return open.length ? open[hashSeed("ability", p.id, have.length) % open.length] : null;
+export function nextAbility(p: { id: number; pos: Pos; attrs?: Attrs }, have: readonly string[]): Ability | null {
+  const had = new Set(have.map(plainId)), open = suited(abilitiesFor(p.pos, "ability").filter((a) => !had.has(a.id)), p.attrs);
+  // One of the eight that suit him best, so that two men with the same strengths are still two men.
+  return open.length ? open[hashSeed("ability", p.id, have.length) % (p.attrs ? Math.min(8, open.length) : open.length)] : null;
 }
 
-export function takeoverFor(p: { id: number; pos: Pos }): Ability | null {
+export function takeoverFor(p: { id: number; pos: Pos; attrs?: Attrs }): Ability | null {
+  if (p.attrs) return ABILITY_BY_ID.get(styleOf({ pos: p.pos, attrs: p.attrs }).takeover) ?? null;
   const list = abilitiesFor(p.pos, "takeover");
   return list.length ? list[hashSeed("takeover", p.id) % list.length] : null;
 }
 
 /** What a player has when he enters the league: everyone a trait, Stars one ability, Superstars two and a takeover. */
-export function startingAbilities(p: { id: number; pos: Pos; archetype: string; dev: DevTrait }): string[] {
+export function startingAbilities(p: { id: number; pos: Pos; archetype: string; dev: DevTrait; attrs?: Attrs }): string[] {
   const out = [traitFor(p.pos, p.archetype).id];
   const n = p.dev === "Superstar" ? 2 : p.dev === "Star" ? 1 : 0;
   for (let i = 0; i < n; i++) {
