@@ -139,6 +139,8 @@ interface Ctx {
 }
 
 export interface GameState {
+  /** Somebody is playing it with a controller. Nobody moves early by a roll of the dice then: he snaps the ball, and a flag comes from what happens after that. */
+  byHand?: boolean;
   /** God Mode: the side that has to win. */
   fate?: 0 | 1;
   /** How often time was put back for it. */
@@ -709,7 +711,8 @@ function scrimmage(g: GameState, off: OffCall, def: DefCallFull, why?: PlaySpec[
   const itch = clamp(1 + (61 - calm(rush)) / 45, 0.45, 1.8) * (count === "hard" ? 2.4 : count === "first" ? 0.5 : 1);
   /** The one who does it: the least aware more often than the rest, always the same man for the same snap. */
   const guilty = (list: Player[]) => list.map((p, i) => ({ p, w: (hashSeed(g.seed, g.plays.length, "flinch", i) / 4294967296) * (130 - p.attrs.awr) })).sort((a, b) => b.w - a.w)[0]?.p.id;
-  const pen = rand(g);
+  // The dice are thrown either way, so the rest of the game stays the same game.
+  const roll0 = rand(g), pen = g.byHand ? 2 : roll0;
   const start = g.rules.penalties && g.rules.falseStart ? (flags.falseStart + (!g.neutral && o === 1 ? flags.awayNoise * g.rules.homeField : 0)) * g.rules.penaltyRate * jitter : 0;
   if (pen < start) return deadBall(g, ctx, { name: "False start", on: "off", yards: -5, by: guilty(line) });
   const early = start + (g.rules.penalties ? flags.offside * itch * g.rules.penaltyRate : 0);

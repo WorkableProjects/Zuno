@@ -56,11 +56,15 @@ function palmOf(d: Float32Array, k: number): [number, number, number] { const o 
 export const held: { at: number | null } = { at: null };
 /** One angle: who is in it and how, from when, and where the camera goes while it lasts. */
 export interface Take { at: number; men: Array<{ who: number; pose: Pose; x: number; yaw: number; from?: number }>; /** Height, distance, how far round, height looked at, sideways: at the start and at the end. */ from: Angle; to: Angle; fov?: number; /** When his film on the big screen began, if that was before this angle. */ since?: number }
+/** Draws the big screen instead of the clubs' own film: `s` seconds in, `beat` quarter notes in. */
+export type Film = (c: CanvasRenderingContext2D, s: number, beat: number) => void;
+/** Something else that stands in the room. */
+export interface Extra { tick: (s: number) => void; dispose: () => void }
 export type Angle = [high: number, far: number, round: number, look: number, side: number];
 
-export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf, go = true, onReady, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; /** Whose studio it is. */ pack?: Package; /** Only the men, on nothing. */ bare?: boolean; /** Out on the field instead, on this club's mark. */ turf?: Team; /** The clock runs. Until then the men stand ready and nobody sees them. */ go?: boolean; onReady?: () => void; onNone: () => void }) {
-  const host = useRef<HTMLDivElement>(null), now = useRef({ actors, takes, beat, go, onReady, onNone }), [ready, setReady] = useState(false);
-  now.current = { actors, takes, beat, go, onReady, onNone };
+export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf, film: picked, extra, go = true, onReady, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; /** Whose studio it is. */ pack?: Package; /** Only the men, on nothing. */ bare?: boolean; /** Out on the field instead, on this club's mark. */ turf?: Team; film?: Film; extra?: (scene: THREE.Scene) => Extra; /** The clock runs. Until then the men stand ready and nobody sees them. */ go?: boolean; onReady?: () => void; onNone: () => void }) {
+  const host = useRef<HTMLDivElement>(null), now = useRef({ actors, takes, beat, go, picked, onReady, onNone }), [ready, setReady] = useState(false);
+  now.current = { actors, takes, beat, go, picked, onReady, onNone };
   useEffect(() => {
     const el = host.current!, loan = borrow(el);
     if (!loan) { now.current.onNone(); return; }
@@ -80,6 +84,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     const field = turf ? fieldOf(turf) : null;
     if (field) { scene.add(field.group); scene.fog = new THREE.Fog("#0b1320", 14, 46); }
     const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
+    const more = extra?.(scene);
     const views: PlayerView[] = [], data = now.current.actors.map(() => new Float32Array(PART_COUNT * 7 + 7)), scales = now.current.actors.map((a) => scaleOf({ heightIn: a.man.heightIn, weightLb: a.man.weightLb, speed: 0, strength: 0, agility: 0 }));
     let gone = false, lit = -1, born: number | null = null, shown = false;
     curtain.down = true;
@@ -100,12 +105,12 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
       let i = 0;
       while (i < all.length - 1 && all[i + 1].at <= s) i++;
       const take = all[i], end = all[i + 1]?.at ?? take.at + 5, u = Math.min(1, Math.max(0, (s - take.at) / (end - take.at))), ease = 1 - (1 - u) ** 2, hidden = s < take.at;
-      if (lit !== i) { lit = i; const g = now.current.actors[take.men[0]?.who ?? 0].glow, o = now.current.actors[take.men[take.men.length - 1]?.who ?? 0].glow; left.color.set(g[0]); right.color.set(take.men.length > 1 ? o[0] : g[1]); }
+      if (lit !== i) { lit = i; const g = now.current.actors[take.men[0]?.who ?? 0]?.glow ?? ["#ffffff", "#ffffff"], o = now.current.actors[take.men[take.men.length - 1]?.who ?? 0]?.glow ?? g; left.color.set(g[0]); right.color.set(take.men.length > 1 ? o[0] : g[1]); }
       const count = s / now.current.beat, cast = take.men.map((m) => now.current.actors[m.who]);
       if (field) field.look(cam);
       const [one, two] = cast.map((x) => x?.screen);
-      if (one && two) drawBoth(pen, one, two, count); else if (one) drawWall(pen, one, Math.max(0, s - (take.since ?? take.at)) / now.current.beat + look.start);
-      film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !bare && !field && !hidden && cast.length > 0; ball.visible = false;
+      if (now.current.picked) now.current.picked(pen, s, count); else if (one && two) drawBoth(pen, one, two, count); else if (one) drawWall(pen, one, Math.max(0, s - (take.since ?? take.at)) / now.current.beat + look.start);
+      film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !bare && !field && !hidden && (cast.length > 0 || !!now.current.picked); more?.tick(s); ball.visible = false;
       views.forEach((v, k) => {
         const m = take.men.find((x) => x.who === k);
         v.group.visible = !!m && !hidden; blobs[k].visible = !!m;
@@ -132,7 +137,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     let bad = 0;
     // One picture that goes wrong is one picture missing. Without this it would be the last one.
     r.setAnimationLoop((ms) => { try { picture(ms); bad = 0; } catch (e) { if (++bad === 1 && import.meta.env.DEV) console.error(e); if (bad > 40) { r.setAnimationLoop(null); now.current.onNone(); } } });
-    return () => { field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
+    return () => { more?.dispose(); field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
   }, []);
   return <div ref={host} className="hk-stars" data-ready={ready || undefined} aria-hidden="true" />;
 }

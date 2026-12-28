@@ -27,6 +27,7 @@ import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } f
 import { UnitCard, WalkOnCard } from "./Unit";
 import { CountryMap } from "./CountryMap";
 import { BoothView, DraftStand, FiveStand, RatingStand, StatStand, TimeoutView } from "./Stands";
+import { BestRoom, CoinRoom, HalfRoom, StakesRoom, StoriesRoom, ThrowsRoom } from "../hook/Scenes";
 import { NextGen, ReplayWipe } from "./Wipes";
 import { STATION_IDS } from "../networks/stations";
 import "./segments.css";
@@ -45,26 +46,27 @@ function BoardOf({ s, d, theme, moves }: { s: Stage; d: Extract<Segment, { lane:
     case "trophy": return <TrophyIntro s={s} d={d} />;
     case "hook": return <Open s={s} d={d.open} />;
     case "open": return <Open s={s} d={d} />;
-    case "stakes": return <Stakes s={s} d={d} />;
-    case "stories": return <Stories s={s} d={d} />;
+    case "stakes": return big ? <StakesRoom s={s} d={d} theme={theme} /> : <Stakes s={s} d={d} />;
+    case "stories": return big ? <StoriesRoom s={s} rows={d.rows} theme={theme} flat={<Stories s={s} d={d} />} /> : <Stories s={s} d={d} />;
     case "keys": return <Keys s={s} d={d} />;
     case "lineup": return <Lineup s={s} d={d} />;
     case "toss": return <Toss s={s} d={d} />;
     case "quarter": return <Quarter s={s} d={d} />;
     case "league": return big && !flat && d.games.length > 0 ? <CountryMap s={s} d={d} theme={theme} onNone={() => setFlat(true)} /> : <League s={s} d={d} />;
     case "two-minute": return <TwoMinute s={s} d={d} />;
-    case "half-score": return <HalfScore s={s} d={d} />;
+    case "half-score": return big ? <HalfRoom s={s} d={d} theme={theme} /> : <HalfScore s={s} d={d} />;
     case "team-stats": return big ? <StatStand s={s} d={d} /> : <TeamStats s={s} d={d} />;
-    case "performers": return <Performers s={s} d={d} />;
+    case "performers": return big ? <BestRoom s={s} d={d} theme={theme} /> : <Performers s={s} d={d} />;
     case "race": return <Race s={s} d={d} />;
     case "overtime": return <Overtime s={s} d={d} />;
     case "final-player": return <FinalPlayer s={s} d={d} />;
     case "standings": return <StandingsAfter s={s} d={d} />;
     case "story": return <Story s={s} d={d} />;
     case "drives": return <Drives s={s} d={d} />;
-    case "throws": return <Throws s={s} d={d} />;
+    case "throws": return big ? <ThrowsRoom s={s} d={d} theme={theme} /> : <Throws s={s} d={d} />;
     case "tape": return <Tape s={s} d={d} />;
-    case "walkout": case "coin": case "halfshow": case "podium": case "mvp": case "tradition": return <Flat s={s} d={d} />;
+    case "coin": return big ? <CoinRoom s={s} d={d} theme={theme} /> : <Flat s={s} d={d} />;
+    case "walkout": case "halfshow": case "podium": case "mvp": case "tradition": return <Flat s={s} d={d} />;
   }
 }
 
@@ -124,7 +126,7 @@ interface Props {
 }
 export function SegmentLayer({ item, stage, theme, reduced, live = false, clear, onSkip, pad = false }: Props) {
   const d = item && isSegment(item.payload) ? item.payload : null;
-  const over = live && isLive(d) ? d : null;
+  const over = live && isLive(d) && !(d.kind === "coin" && !reduced && ON_TV.has(theme.tv ?? "")) ? d : null;
   return (
     <div className="sg" data-theme={theme.id} data-net={showOf(theme)} data-tv={theme.tv} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>

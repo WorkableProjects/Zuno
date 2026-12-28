@@ -308,6 +308,11 @@ export class Kick extends Football {
     this.ball.pos = at;
     this.ball.release(vel, spin, "air", this.kind === "punt" && (mine ? mine.spin === "spiral" : !drawn || drawn.spin === "spiral") ? noseTo(vel) : noseTo([0.2, 1, 0]), bend);
     this.w.ignore(this.ball.body, 0);
+    if (this.placed) {
+      // His own line is under it, and so are the men stuck in the middle of the pile: a hand from in there is a rare thing. Whoever comes round the edge has to be beaten.
+      this.w.ghost(this.ball.body, true);
+      this.pile = new Set(Array.from({ length: 21 }, (_, k) => k + 1).filter((k) => k < 11 || (Math.abs(this.inp.def.players[k - 11].at.x) < 4.2 ? this.rand() > 0.02 : this.rand() > 0.55)));
+    }
     this.kicked = this.t;
     this.forward = false;
     this.thrownAt = this.t;
@@ -649,7 +654,14 @@ export class Kick extends Football {
     super.finish(end, at);
   }
 
+  /** The men a place kick goes past untouched, until it is over the line. */
+  protected pile: Set<number> | null = null;
   protected contacts() {
+    if (this.pile) {
+      const met = this.w.contacts.some((c) => { const o = c.a === this.ball.body ? this.w.owner(c.b) : c.b === this.ball.body ? this.w.owner(c.a) : -1; return o >= 0 && !this.pile!.has(o) && o > 0; });
+      if (met || this.ball.pos[0] > this.losX + 2.4 || this.t - this.kicked > 0.55) { this.w.ghost(this.ball.body, false); this.pile = null; }
+    }
+    const past = this.pile;
     // Out of his hands and on its way to his foot. It is still his ball: hit now, he goes down with it.
     if (this.dropAt >= 0 && this.kicked < 0 && this.carrier === 0) {
       this.ball.pos = this.dropped(this.players[0], clamp((this.t - this.dropAt) / (SWINGS.punt * MEETS.punt), 0, 1));
@@ -668,7 +680,7 @@ export class Kick extends Football {
     const ball = this.ball;
     if (this.kicked >= 0 && ball.mode === "air") for (const c of this.w.contacts) {
       const o = c.a === ball.body ? this.w.owner(c.b) : c.b === ball.body ? this.w.owner(c.a) : -1;
-      if (o < 0) continue;
+      if (o < 0 || past) continue;
       if (this.t - this.kicked < 0.9 && o >= 11 && this.facts.kick!.blocked < 0) {
         this.facts.kick!.blocked = o;
         this.touchedBy = -2;

@@ -30,7 +30,7 @@ import type { LeagueScore } from "./league";
 import type { Entrance } from "../field3d/traditions";
 import { isLive, party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
 import type { Level } from "./settings";
-import { hookMs, hookStars, SHORT_FROM } from "./hook/plan";
+import { COIN_MS, hookMs, hookStars, SHORT_FROM } from "./hook/plan";
 import { STATION_IDS } from "./networks/stations";
 import { mapMs } from "./segments/mapTime";
 import { showOf } from "./themes";
@@ -344,7 +344,7 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   // Three captains a side walk out for the coin: the ones who wear the C, or the best men they have.
   const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];
   t.captains.forEach((list, x) => list.forEach((p, n) => { const q = s.c.players[p.id]; if (q) caps[x][n] = { num: q.num, heightIn: heightOf(q), weightLb: weightOf(q) }; }));
-  const coin = item({ kind: "coin", lane: "show", toss: t, bodies: caps, say: t.say }, showMs("coin"));
+  const coin = item({ kind: "coin", lane: "show", toss: t, bodies: caps, say: t.say }, onStation(s) ? COIN_MS : showMs("coin"));
   if (!game.round) {
     // Every game has its walkouts: the visitors first, then the home side the way that club has always done it.
     out.push(item(walkout(s, 1, stars, lineup(s, 1)), showMs("walkout", stars)), item(walkout(s, 0, stars, lineup(s, 0)), showMs("walkout", stars)), coin);

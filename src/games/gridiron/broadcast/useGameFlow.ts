@@ -2,6 +2,7 @@
  * How a game day runs: when to snap, what the viewer has seen, reviews, breaks, replays and simulating ahead.
  * The engine decides everything; this only decides when each thing is shown.
  */
+import { STATION_IDS } from "./networks/stations";
 import type { Struck } from "./Impact";
 import { holdsIt } from "../gmMomentum";
 import { playerRef, worthOf } from "./view";
@@ -23,7 +24,7 @@ import { duration, type CameraMode } from "../fieldRender";
 import { nextBallY } from "../gmBall";
 import { Ahead, CalledOff, hisNext, isHis, onHalf, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
 import { usePlayPad } from "../control/playPad";
-import { cueOf } from "../gmFieldSfx";
+import { cueOf, verdict } from "../gmFieldSfx";
 import { setDuty } from "../gmBody";
 import { useLivePlay } from "./useLivePlay";
 import { airOf, lineCalls } from "../gmSnap";
@@ -397,6 +398,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   /** What the snap being played was called with, in case it is started over with other men. */
   const called = useRef<{ given: StepInput; play?: PlayCall }>({ given: {} });
   const acts = useRef<{ timeout: () => void; again: () => void }>({ timeout: () => undefined, again: () => undefined });
+  /** The snap that has just ended was in his own hands: the film is not shown again, so the stands answer it here. */
+  const byHand = useRef(false);
   const hands = useLivePlay({
     close: settings.playCam === "close",
     paused: () => setPaused((p) => !p),
@@ -480,6 +483,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const mine = turn.current;
     called.current = { given, play };
     if (inHand) { setMoved(null); setFlagUp(false); air.clear(); }
+    g.byHand = inHand || undefined;
     void physicsPlay(g, input, play, { ...options(), ...(inHand ? { hands: playIt, takes: hisSnap } : {}) }, inHand && (lock ? g.poss === userSide : his()) ? undefined : physics.ahead, () => !gone.current && turn.current === mine).catch((e: unknown) => {
       // Called off at the line: the same down is still to come.
       if (!(e instanceof CalledOff)) throw e;
@@ -499,6 +503,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     setup.meter = settings.kickMeter;
     if (!kick) { const qb = look.spec.offPlayers[0]?.id ?? 0; quarterback(qb, g.players[qb]); }
     if (lock) { setup.lock = look.spec.offPlayers.findIndex((p) => p.id === lock.player); setup.subs = []; if (!lock.checks) setup.audibles = []; if (lock.film && g.down >= 3 && look.spec.def) setup.seen = filmSays(look.spec.def); }
+    byHand.current = true;
     return hands.play(physics!.room, setup, kick && !attack && !["fg", "pat"].includes(look.spec.special!), snap, look, film);
   };
   /** Off the field without a play: the snap that was being played is dropped. */
@@ -677,7 +682,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     if (warm) return;
     let gone = false;
     const go = () => { if (!gone) setWarm(true); }, late = window.setTimeout(go, 12_000);
-    const men = pregame(show, viewRef.current, settings.level).flatMap((x): Array<{ id: number; side: 0 | 1 }> => { const d = x.payload as Segment; return d.kind === "hook" ? d.stars.map((id, i) => ({ id, side: i as 0 | 1 })) : d.kind === "five" ? d.ids.map((id) => ({ id, side: d.side })) : []; });
+    const men = pregame(show, viewRef.current, settings.level).flatMap((x): Array<{ id: number; side: 0 | 1 }> => { const d = x.payload as Segment; return d.kind === "hook" ? d.stars.map((id, i) => ({ id, side: i as 0 | 1 })) : d.kind === "five" ? d.ids.map((id) => ({ id, side: d.side })) : d.kind === "stories" ? d.rows.map((r) => ({ id: r.player.id, side: r.player.side })) : d.kind === "coin" ? d.toss.captains.flatMap((l) => l.slice(0, 1).map((p) => ({ id: p.id, side: p.side }))) : []; });
     void Promise.all([import("./hook/studio"), import("./hook/StarStage")]).then(([a, b]) => a.warmUp(men.flatMap(({ id, side }) => { const p = c.players[id]; return p ? [{ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: side ? away : home, away: side === 1, glow: ["#fff", "#fff"] as [string, string] }] : []; }), b.dressed)).catch(() => false).finally(go);
     return () => { gone = true; window.clearTimeout(late); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -946,6 +951,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       setCaption(turned && turned !== skySaid.current ? `${r.text} ${turned}.` : `${r.text}${slow}`);
       if (turned) skySaid.current = turned;
       setLast(res);
+      if (byHand.current) { byHand.current = false; if (live && !sim) stadium.sound.now(verdict(r.spec, r.poss, r.down, !!game.neutral)); }
       // What the film cannot show the benches: a flag, or a man who stays down.
       const flag = r.spec.outcome.penalty;
       const fresh = g.injuries.slice(hurt.current);
@@ -1343,7 +1349,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const hurrying = seen.phase === "play" && !unitDue && (seen.poss === userSide && !staffCalls ? tempo === "hurry" : paceFor(situationOf({ ...g, quarter: seen.quarter, clock: seen.clock, down: seen.down, dist: seen.dist, ballOn: seen.ballOn, poss: seen.poss, score: seen.score } as GameState)) === "hurry");
 
   const onAir = live && air.active && isSegment(air.active.payload) ? air.active : null;
-  const show3 = useMemo(() => (onAir ? cueFor(onAir.payload as Segment, game.round, onAir.id, onAir.ms) : null), [onAir?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const show3 = useMemo(() => (onAir && !(!reduced && theme.tv && (STATION_IDS as readonly string[]).includes(theme.tv) && isSegment(onAir.payload) && onAir.payload.kind === "coin") ? cueFor(onAir.payload as Segment, game.round, onAir.id, onAir.ms) : null), [onAir?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const field: PlayFieldProps = {
     film: hands.now?.film ?? showing3.film,

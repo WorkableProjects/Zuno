@@ -55,7 +55,7 @@ export const LOOK: Record<Package, { shape: string; move: "zoom" | "spin" | "sli
   gala: { shape: `${poly(8, 112, -67.5)}${poly(8, 70, -67.5)}`, move: "open", lean: 0, texture: "fans", line: true },
 };
 /** The letters on the big screen, where they are not the usual ones. */
-const FACE: Partial<Record<Package, string>> = { cbs: '"Figtree Variable", sans-serif', nbc: '"Outfit Variable", sans-serif', tnf: '"Unbounded Variable", sans-serif', netflix: '"Anton", sans-serif', yt: '"Figtree Variable", sans-serif', hs: '"Graduate", serif', college: '"Anton", sans-serif', prime: '"Unbounded Variable", sans-serif', classic: '"Bungee", sans-serif', one: '"Outfit Variable", sans-serif', press: '"Abril Fatface", serif', arcade: '"Jersey 10", monospace', chalk: '"Cabin Sketch", cursive', varsity: '"Graduate", serif', gala: '"Limelight", serif' };
+export const FACE: Partial<Record<Package, string>> = { cbs: '"Figtree Variable", sans-serif', nbc: '"Outfit Variable", sans-serif', tnf: '"Unbounded Variable", sans-serif', netflix: '"Anton", sans-serif', yt: '"Figtree Variable", sans-serif', hs: '"Graduate", serif', college: '"Anton", sans-serif', prime: '"Unbounded Variable", sans-serif', classic: '"Bungee", sans-serif', one: '"Outfit Variable", sans-serif', press: '"Abril Fatface", serif', arcade: '"Jersey 10", monospace', chalk: '"Cabin Sketch", cursive', varsity: '"Graduate", serif', gala: '"Limelight", serif' };
 /** The season paints with the same hand as the station it most resembles. */
 const HAND: Partial<Record<Package, Station>> = { zuno: "fox", prime: "nfln", classic: "yt", one: "cbs", vision: "espn", press: "tnf", arcade: "yt", chalk: "college", varsity: "college", gala: "nbc" };
 const NAME = (t: Theme) => (t.tv ? null : NETWORKS[t.net].name);
@@ -150,7 +150,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   );
 }
 const CUT = 0.62;
-function Cut({ at, theme, a, b }: { at: number; theme: Theme; a: string; b: string }) {
+export function Cut({ at, theme, a, b }: { at: number; theme: Theme; a: string; b: string }) {
   const [on, setOn] = useState(false), net = showOf(theme);
   useEffect(() => { const x = window.setTimeout(() => setOn(true), (at - CUT / 2) * 1000), y = window.setTimeout(() => setOn(false), (at + CUT) * 1000); return () => { window.clearTimeout(x); window.clearTimeout(y); }; }, [at]);
   return on ? <Drawn className="hk-cut" ms={CUT * 1000} theme={theme} a={a} b={b} draw={(c, s, k) => drawCover(c, theme.wipe, s / CUT, k, net === "zuno" ? undefined : NET_COVER[net])} /> : null;

@@ -86,6 +86,8 @@ export function crowdMood(s: Scene): Mood {
     level += 0.13;
     tension += 0.35;
   }
+  // A good day: they are up, and they stay up.
+  if (!s.neutral && lead > 0) level += lead >= 10 ? 0.13 : 0.08;
   // Out of reach, people sit down, and then they go home.
   if (s.quarter >= 3 && lead <= -17) level *= s.quarter >= 4 ? 0.5 : 0.65;
   else if (s.quarter >= 3 && lead >= 21) level *= 0.85;
@@ -98,7 +100,7 @@ export function crowdMood(s: Scene): Mood {
       tension += defending * ((s.down >= 3 ? 0.5 : 0) + (s.ballOn >= 80 ? 0.2 : 0));
     } else {
       if (s.ballOn >= 80) level += 0.06;
-      if (s.phase === "presnap") level *= 0.42;
+      if (s.phase === "presnap") level *= 0.55;
     }
   }
   if (s.phase === "live") level += 0.07;
@@ -303,8 +305,8 @@ export class StadiumBed {
     this.mood = mood;
     this.phase = phase;
     const t = this.ac.currentTime;
-    this.crowd.gain.setTargetAtTime(0.17 + 0.22 * mood.level, t, slow);
-    this.bright.gain.setTargetAtTime(0.07 + 0.42 * mood.level ** 1.4, t, slow);
+    this.crowd.gain.setTargetAtTime(0.27 + 0.36 * mood.level, t, slow);
+    this.bright.gain.setTargetAtTime(0.12 + 0.6 * mood.level ** 1.3, t, slow);
     this.wall.gain.setTargetAtTime(wallOf(mood), t, slow * 1.3);
   }
   /** Steps back behind a pause, a halftime sheet or a card on air. 1 is in the seats. */
@@ -330,9 +332,9 @@ export class StadiumBed {
       gain.setTargetAtTime(1 - 0.8 * power, t, 0.25);
       gain.setTargetAtTime(1, t + 2.5 + 3 * power, 2.2);
     } else {
-      const up = { roar: 0.4, cheer: 0.25, swell: 0.3, boo: 0.1, gasp: -0.25, groan: -0.35, ohh: 0.3 }[name];
+      const up = { roar: 0.85, cheer: 0.55, swell: 0.45, boo: 0.25, gasp: -0.2, groan: -0.3, ohh: 0.4 }[name];
       gain.setTargetAtTime(1 + up * power, t, 0.2);
-      gain.setTargetAtTime(1, t + (name === "roar" ? 4 : 1.2), 1.4);
+      gain.setTargetAtTime(1, t + (name === "roar" ? 5.5 : name === "cheer" ? 2.6 : 1.2), 1.4);
     }
   }
 
@@ -344,7 +346,7 @@ export class StadiumBed {
       const d = this.near >= 0.7 ? detailFor(this.mood, this.phase, Math.random()) : null;
       if (d) this.detail(d);
       this.next();
-    }, (this.mood.tension >= 0.5 ? 1300 : 2300) + Math.random() * (this.mood.tension >= 0.5 ? 2200 : 4800));
+    }, (this.mood.tension >= 0.5 ? 900 : 1300) + Math.random() * (this.mood.tension >= 0.5 ? 1600 : 2600));
   }
   /** The stands sing. Returns how many seconds it takes them. */
   chant(id: ChantId, power: number, wait = 0): number {

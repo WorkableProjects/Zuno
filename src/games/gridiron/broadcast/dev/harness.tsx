@@ -241,6 +241,8 @@ if (q.has("wardrobe")) {
       five: () => pregame(show, out.view, "full").filter((x) => (x.payload as { kind?: string }).kind === "five")[Number(q.get("turn") ?? 0)],
       // A new league has no rookies yet, so some of the club stand in for them.
       "draft-class": () => ({ rank: 0, ms: 7400, hold: true, payload: { kind: "draft-class", lane: "show", side: 0, year: career.year, say: "", rows: Object.values(career.players).filter((p) => p.teamId === home).slice(0, 7).map((p, n) => ({ round: n + 1, pick: n * 32 + 9, name: `${p.first} ${p.last}`, pos: p.pos, school: p.college })) } }),
+      stakes: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "stakes"),
+      stories: () => pregame(show, out.view, "full").find((x) => (x.payload as { kind?: string }).kind === "stories"),
       race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
       unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr }))); },

@@ -903,10 +903,8 @@ export class Football extends Stage {
       if (threat >= 0) return this.meet2(i, me, threat, false);
       return { vel: [0, 0], face: atan2(1, 0), arms: "ready", crouch: 0.3 };
     }
-    if (this.outside && !this.drilled.has(i) && !this.facts.thrown && !this.escaping && job.role !== "screen" && this.t > this.outAt + (this.leg[i] >= job.pts.length ? 0.6 : 2.6) + 0.55 * (1 - this.q(i, "awr"))) {
-      this.scrambleDrill(i, me);
-      return this.route(i, me, this.jobs[i] as typeof job);
-    }
+    // The passer is out of the pocket. Nobody leaves his route in the middle of it; once it is run, he goes on if he is running free deep, and comes back to help if he is not.
+    if (this.outside && !this.drilled.has(i) && !this.facts.thrown && !this.escaping && job.role !== "screen" && this.leg[i] >= job.pts.length && this.t > this.outAt + 0.25 + 0.4 * (1 - this.q(i, "awr")) && !this.runningFree(i, me)) return this.comeBack(i, me);
     if (job.chip) {
       if (this.since < 0.8) {
         const t = this.nearest(me.com, 11, 22, (d) => this.inp.def.players[d - 11].job.do !== "rush" || this.players[d].com[0] > this.losX + 1.5);
@@ -1217,9 +1215,9 @@ export class Football extends Stage {
       const want = add(qb, scale(norm(side), Math.max(1.6, len(side) - 0.75)));
       v = scale(sub(want, flat(me.com)), 3.5);
       const l = len(v);
-      const cap = 3.4 + 1.6 * this.q(i, "pbk");
+      const wall = this.inp.special === "fg" || this.inp.special === "pat" ? 1 : 0, cap = 3.4 + 1.6 * this.q(i, "pbk") + 0.9 * wall;
       if (l > cap) v = scale(v, cap / l);
-      v = add(v, scale(d, 1.2 + 1.3 * this.q(i, "pbk")));
+      v = add(v, scale(d, 1.2 + 1.3 * this.q(i, "pbk") + 1.1 * wall));
     }
     const it: Intent = { vel: [v[0], v[2]], face: atan2(d[0], d[2]), crouch: 0.6 + 0.15 * this.q(i, "str"), lean: 0.16, arms: "ready" };
     this.handsOn(it, him, him.part(P.chest), d);
@@ -2029,20 +2027,26 @@ export class Football extends Stage {
     const v = me.topSpeed * (heat.gap < 2.5 ? 0.96 : 0.82);
     return { vel: [u[0] * v, u[2] * v], arms: heat.gap < 1.6 ? "carry" : "ready", crouch: 0.05 };
   }
+  /** Deeper than everybody else on his side and with nobody on him: the ball can still go over the top. */
+  protected runningFree(i: number, me: PlayerBody): boolean {
+    if (YDS(me.com[0]) - 10 - this.inp.los < 12) return false;
+    const near = this.nearest(me.com, 11, 22);
+    return (near < 0 || xz(this.players[near].com, me.com) > 2.6 || this.players[near].com[0] < me.com[0] - 1) && [6, 7, 8, 9, 10].every((k) => k === i || this.jobs[k]?.do !== "route" || this.players[k].com[0] <= me.com[0]);
+  }
   /**
-   * The passer has been out there a while and the route is run: what a receiver does then. The deepest man keeps going, the next ones
-   * work back or across to his side, and short men turn upfield. Nobody drops a route he is still in the middle of.
+   * Help for a passer on the run: toward him, to his side of the field, each man at a depth of his own so that they do not bring their
+   * defenders together. He goes on moving with him and shows him his hands, as near as he can get without running into his way.
    */
-  protected scrambleDrill(i: number, me: PlayerBody) {
-    this.drilled.add(i);
-    const s = this.outside as 1 | -1;
-    const x = YDS(me.com[2]) - this.inp.ballY;
-    const y = YDS(me.com[0]) - 10 - this.inp.los;
-    const far = (this.players[this.inp.plan.passer ?? 0].com[2] - me.com[2]) * s > 6 * YARD;
-    const deepest = [6, 7, 8, 9, 10].every((k) => k === i || this.jobs[k]?.do !== "route" || this.players[k].com[0] <= me.com[0]);
-    const pts: Pt[] = y > 12 && deepest ? [{ x: x + s * 3, y: y + 8 }, { x: x + s * 7, y: y + 26 }] : y > 14 ? [{ x: x + s * 4, y: y - 5 }, { x: x + s * 9, y: y - 6 }] : far ? [{ x: x + s * 6, y: y + 1.5 }, { x: x + s * 18, y: y + 2 }] : y > 5 ? [{ x: x + s * 4, y: y + 0.5 }, { x: x + s * 12, y: y + 1 }] : [{ x: x + s * 2, y: y + 6 }, { x: x + s * 3, y: y + 22 }];
-    this.jobs[i] = { do: "route", pts, sit: y > 14 && !deepest };
-    this.leg[i] = 0;
+  protected comeBack(i: number, me: PlayerBody): Intent {
+    const s = this.outside as 1 | -1, qb = this.players[this.inp.plan.passer ?? 0].com;
+    const mates = [6, 7, 8, 9, 10].filter((k) => this.jobs[k]?.do === "route" && !this.players[k].down).sort((a, b) => this.players[a].com[0] - this.players[b].com[0] || a - b), rank = Math.max(0, mates.indexOf(i));
+    const x = Math.max(this.losX + 1.5 * YARD, qb[0] + 4 * YARD) + rank * 4.5 * YARD, z = clamp(qb[2] + s * (rank % 2 ? 1.5 : 5) * YARD, 2.2, FIELD_W - 2.2);
+    const to: V3 = [Math.min(x, (10 + 100 + 8) * YARD), 0, z], gap = xz(to, me.com), look = atan2(qb[0] - me.com[0], qb[2] - me.com[2]);
+    if (gap < 1.1) {
+      const near = this.nearest(me.com, 11, 22), away = near >= 0 && xz(this.players[near].com, me.com) < 3 ? norm(flat(sub(me.com, this.players[near].com))) : null;
+      return { vel: away ? [away[0] * 1.6, clampZ(me, away[2] * 2.4)] : [0, 0], face: look, arms: "ready" };
+    }
+    return this.around(i, this.toward(me, to, gap > 5 ? me.topSpeed * 0.94 : me.topSpeed * 0.7, gap > 5 ? {} : { face: look, arms: "ready" }));
   }
   protected throwaway(i: number, me: PlayerBody) {
     if (this.ball.holder !== me) return;

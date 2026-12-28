@@ -381,6 +381,8 @@ export class World {
     body.SetAngularVelocity(this.tv);
     this.read(i);
   }
+  /** Let a body pass through everything, and only say what it touches. */
+  ghost(i: number, on: boolean) { this.bodies[i].body.SetIsSensor(on); }
   /** Let a body pass through one player for a while (the ball leaving a hand), or through nobody (-1). */
   ignore(i: number, owner: number) {
     const g = this.bodies[i].body.GetCollisionGroup();
