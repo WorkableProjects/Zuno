@@ -34,8 +34,8 @@ export function DraftStand({ s, d }: { s: Stage; d: SegmentOf<"draft-class"> }) 
   const t = s.teams[d.side];
   return (
     <div className="sd is-high" style={panelVars(s.colors[d.side])}><div className="sd-turn"><div className="sd-slab is-class">
-      <h2><TeamLogo team={t} size={54} />{t.name} {d.year} draft class</h2>
-      <table><thead><tr><th scope="col">Round</th><th scope="col">Pick</th><th scope="col">Player</th><th scope="col">Position</th><th scope="col">School</th></tr></thead><tbody>{d.rows.map((r, n) => <tr key={r.pick} style={v({ "--i": n })}><td>{r.round}</td><td>{r.pick}</td><td>{r.name}</td><td>{r.pos}</td><td>{r.school}</td></tr>)}</tbody></table>
+      <h2><TeamLogo team={t} size={54} />{d.young ? `Young ${t.name}` : `${t.name} ${d.year} draft class`}</h2>
+      <table><thead><tr><th scope="col">{d.young ? "Age" : "Round"}</th><th scope="col">{d.young ? "Number" : "Pick"}</th><th scope="col">Player</th><th scope="col">Position</th><th scope="col">School</th></tr></thead><tbody>{d.rows.map((r, n) => <tr key={n} style={v({ "--i": n })}><td>{r.round}</td><td>{r.pick}</td><td>{r.name}</td><td>{r.pos}</td><td>{r.school}</td></tr>)}</tbody></table>
     </div></div></div>
   );
 }

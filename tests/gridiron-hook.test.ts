@@ -15,7 +15,7 @@ describe("openings", () => {
   it("has a recording for every package and every season, with its license, at the speed the picture is cut to", () => {
     const tempo = JSON.parse(readFileSync("public/sounds/gridiron/hooks/tempo.json", "utf8")) as Record<string, number>, credits = readFileSync("public/sounds/gridiron/hooks/CREDITS.md", "utf8");
     // A different piece for each of them, all under an open license.
-    const pieces = [...credits.matchAll(/^- `(.+?)\.mp3`: "(.+?)" by .+CC BY 4\.0/gm)];
+    const pieces = [...credits.matchAll(/^- `(.+?)\.mp3`: "(.+?)" by .+CC BY [34]\.0/gm)];
     expect(new Set(pieces.map((m) => m[2])).size).toBe(pieces.length);
     for (const p of packs) {
       expect(existsSync(`public/sounds/gridiron/hooks/${p}.mp3`), p).toBe(true);

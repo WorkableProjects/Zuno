@@ -1,6 +1,6 @@
 /** The opening of the broadcast: the package, one star, the other, both of them, and the game. Every package has its own shapes, type, cuts and music; every season dresses all of them. */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { startHook } from "../../gmHook";
+import { duckHook, startHook } from "../../gmHook";
 import { wearOf } from "../../gmGear";
 import { heightOf, weightOf } from "../../gmPhysique";
 import { fullName } from "../../gmPlayers";
@@ -97,7 +97,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   const [beat, setBeat] = useState(() => beatAt(net, 0, from)), [flat, setFlat] = useState(false);
   // For the screenshot page: `hk` with a number of seconds stops everything there.
   useEffect(() => { if (!import.meta.env.DEV) return; const stop = (e: Event) => { held.at = (e as CustomEvent<number>).detail; setBeat(beatAt(net, held.at, from)); }; window.addEventListener("hk", stop); return () => { held.at = null; window.removeEventListener("hk", stop); }; }, [net, from]);
-  useEffect(() => startHook(net, theme.id, from), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { startHook(net, theme.id, from); return duckHook; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const all = CUTS.map((b, i) => (b > from ? window.setTimeout(() => { if (held.at === null) setBeat(i); }, (b - from) * bar * 1000) : 0));
     return () => all.forEach((x) => window.clearTimeout(x));

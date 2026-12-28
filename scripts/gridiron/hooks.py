@@ -5,16 +5,16 @@ One piece for each package, and one of its own for Christmas, Halloween and the 
 strongest part and runs under everything before the kickoff. Writes public/sounds/gridiron/hooks/*.mp3, the tempo of each to
 tempo.json and the credits to CREDITS.md. Needs numpy and ffmpeg. Usage: hooks.py <folder for the downloads>
 """
-import html, json, os, re, subprocess, sys
+import html, json, os, re, subprocess, sys, time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import numpy as np
 
 SITE = "https://www.free-stock-music.com/"
 AP, AN = "alex-productions-", "alexander-nakarada-"
 PIECES = {
-    "d3": AP + "empires", "cbs": "fscm-productions-the-adventure-begins", "fox": AP + "titan", "nbc": AN + "main-theme-overture-the-grand-score",
+    "d3": AP + "united", "cbs": "fscm-productions-the-adventure-begins", "fox": AP + "titan", "nbc": AN + "main-theme-overture-the-grand-score",
     "tnf": "fsm-team-power", "espn": "jayjen-pratzapp-valiant", "nfln": AN + "chase", "netflix": AP + "burn-it-down", "yt": "fsm-team-racing",
-    "hs": AP + "sport-rock-workout-hard", "college": AP + "united", "zuno": AP + "atomic", "prime": "scott-buckley-legacy", "classic": AP + "hard-as-steel",
+    "hs": AP + "sport-rock-workout-hard", "college": AP + "empires", "zuno": AP + "atomic", "prime": "scott-buckley-legacy", "classic": AP + "hard-as-steel",
     "one": AP + "majestic", "vision": AP + "timeless", "press": AN + "legends", "arcade": "punch-deck-kinetic", "chalk": AP + "training-day",
     "varsity": AN + "guitar-hero", "gala": "scott-buckley-pathfinder",
     "season-christmas": AN + "carol-of-the-bells-rock-version", "season-halloween": AN + "hall-of-the-metal-king", "season-bowl": "hayden-folker-hero-theme",
@@ -33,13 +33,23 @@ def curl(url):
 def fetch(job):
     """The recording, and what its own page says: title, composer and license."""
     folder, slug = job
-    page = curl(slug + ".html").decode("utf8", "ignore")
+    kept, page = os.path.join(folder, slug + ".html"), ""
+    for turn in range(4):
+        page = open(kept).read() if os.path.exists(kept) else curl(slug + ".html").decode("utf8", "ignore")
+        if "Artist / Author" in page:
+            open(kept, "w").write(page)
+            break
+        time.sleep(2 + 2 * turn)
+    else:
+        raise SystemExit(f"{slug}: no such page ({len(page)} characters)")
     f = os.path.join(folder, slug + ".mp3")
     if not os.path.exists(f) or os.path.getsize(f) < 200_000:
         with open(f, "wb") as o:
             o.write(curl(re.search(r"/music/[^'\"]+/" + re.escape(slug) + r"\.mp3", page).group(0).lstrip("/")))
-    title, by = html.unescape(re.search(r"<title>([^<]+)", page).group(1)).split(" | Royalty Free")[0].rsplit(" by ", 1)
-    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", page)))
+    head = html.unescape(re.search(r"<title>([^<]+)", page).group(1))
+    title = re.split(r" by | \| ", head)[0]
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", html.unescape(page)))
+    by = re.search(r"Artist / Author : (.{2,60}?) (?:Website|Duration) :", text).group(1)
     # The block with the tempo and the quality is the track's own; the pieces listed under it have other licenses.
     lic = set(re.findall(r"Duration : [0-9:]+ BPM : ([0-9.]+) MP3 quality : [0-9]+ kbps (?:WAV quality : [^|]{0,40} )?License: Creative Commons / [^()|]{0,60}\(CC (BY[A-Z-]*) ([0-9.]+)", text))
     assert len(lic) == 1, (slug, lic)
@@ -61,8 +71,10 @@ def tempo(env, told):
     n = 1 << int(np.ceil(np.log2(len(e) * 2)))
     ac = np.fft.irfft(np.abs(np.fft.rfft(e, n)) ** 2)[:len(e)]
     fps = SR / HOP
+    k = 1 if told >= 90 else 2
+    k = 0.5 if told >= 180 else k
     best = (0, 100)
-    for bpm in [b for k in (0.5, 1, 2) for b in np.arange(told * k * 0.985, told * k * 1.015, 0.02) if 90 <= b < 180]:
+    for bpm in np.arange(told * k * 0.985, told * k * 1.015, 0.02):
         lag = 60 * fps / bpm
         # A tempo that holds for a whole bar and for four of them, not only from one beat to the next.
         v = sum(k * np.interp(lag * m, np.arange(len(ac)), ac) for m, k in ((1, 1), (2, 1), (4, 1.6), (8, 1), (16, 1)))
@@ -107,7 +119,7 @@ def cut(job):
 def main():
     folder = sys.argv[1]
     os.makedirs(folder, exist_ok=True)
-    with ThreadPoolExecutor(8) as p:
+    with ThreadPoolExecutor(4) as p:
         lic = dict(p.map(fetch, [(folder, s) for s in PIECES.values()]))
     for s, (_, _, l, _) in lic.items():
         assert l in ("by/3.0", "by/4.0"), (s, l)

@@ -1,3 +1,4 @@
+import { endHook } from "../gmHook";
 import { useSystemMenuOpen } from "../../../lib/systemMenu";
 import { Impact, Momentum } from "../broadcast/Impact";
 import { bodyOf, bodyWord, dutyOf, setDuty, spent } from "../gmBody";
@@ -187,6 +188,9 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
   const segment = air.active && isSegment(air.active.payload) ? air.active.payload : null;
   const event = air.active && !isSegment(air.active.payload) ? (air.active as Parameters<typeof Scorebug>[0]["event"]) : null;
   const pregame = f.pregame;
+  // The music of the opening plays under everything before the kickoff.
+  useEffect(() => { if (!pregame) endHook(); }, [pregame]);
+  useEffect(() => endHook, []);
   const calling = status === "await" && !f.halftimeOpen && !replaying && !air.holding && !f.sim && f.needsUser(decision);
   const deciding = f.flagAsk !== null && !replaying && !f.sim;
   const quiet = !f.hands && !deciding && !segment && !replaying && !f.halftimeOpen && !calling && status !== "final" && !(event && event.payload.size !== "inline");
