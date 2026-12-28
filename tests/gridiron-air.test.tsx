@@ -1,6 +1,9 @@
 /** Twitch, SportsCenter and Colossus: their engines, their booths, and the acts that only Colossus has. */
 import { buildNextScript } from "../src/games/gridiron/gmPlayScript";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { NETWORK_IDS } from "../src/games/gridiron/broadcast/networks/networks";
+import { STATIONS } from "../src/games/gridiron/broadcast/networks/stations";
+import { VERSUS } from "../src/games/gridiron/shell/versus";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AIR_PACKS, COLD, cool, lineFor, stir, tension, tierOf, turnOf, WORTH } from "../src/games/gridiron/broadcast/air/engine";
@@ -22,6 +25,17 @@ const g = simulateGame({ home: c.teams[game.home], away: c.teams[game.away], pla
 const v = snapView(g), seen = seenLive(g), show = (tv: "tw" | "sc" | "colossus") => makeShow(c, game, getTheme("regular", 0, "zuno", tv), cond, null);
 const kinds = (l: Array<{ payload: unknown }>) => l.map((x) => x.payload as never).filter(isSegment);
 
+describe("the versus page", () => {
+  const light = (hex: string) => { const [a, b, d] = [1, 3, 5].map((i) => { const x = parseInt(hex.slice(i, i + 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * b + 0.0722 * d; };
+  const reads = (ink: string, on: string) => Math.min(...(on.match(/#[0-9A-F]{6}/gi) ?? ["#0A0F1F"]).map((h) => { const [x, y] = [light(ink), light(h)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }));
+  it("is dressed by every package in its own way, and can be read in all of them", () => {
+    const css = readFileSync(new URL("../src/games/gridiron/shell/versus.css", import.meta.url), "utf8"), all = Object.entries(VERSUS), ways = all.map(([k]) => css.match(new RegExp(`\\.mu\\[data-pack="${k}"\\] \\{ --v-in: ([\\w-]+)`))?.[1]);
+    expect(all).toHaveLength(NETWORK_IDS.length + Object.keys(STATIONS).length);
+    for (const [k, x] of all) { expect(reads(x.ink, x.plate), `${k} row`).toBeGreaterThanOrEqual(4.5); expect(reads(x.hotInk, x.hot), `${k} ready`).toBeGreaterThanOrEqual(4.5); }
+    expect(ways.every(Boolean)).toBe(true); expect(new Set(ways).size).toBe(all.length);
+    expect(new Set(all.map(([, x]) => x.sky)).size).toBe(all.length); expect(new Set(all.map(([, x]) => renderToString(<>{x.art([g.home, g.away])}</>))).size).toBe(all.length);
+  });
+});
 describe("the engines", () => {
   it("take the same moment differently: a stream boils and forgets, a fire is slow and stays", () => {
     const [tw, sc, co] = AIR_PACKS.map((p) => stir(p, COLD, WORTH.touchdown, 0));

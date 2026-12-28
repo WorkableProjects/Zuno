@@ -9,13 +9,13 @@ import { isAir } from "../broadcast/air/engine";
 import { bugState, type Seen } from "../broadcast/bugState";
 import { eventItem, type BugEvent } from "../broadcast/bugEvents";
 import type { Package } from "../broadcast/hook/plan";
-import { NETWORK_IDS, NETWORKS, type NetworkId, type NetworkSetting } from "../broadcast/networks/networks";
-import { GUESTS, STATION_IDS, STATIONS, type Station, type StationSetting } from "../broadcast/networks/stations";
+import { NETWORK_IDS, NETWORKS, pickNetwork, type NetworkId, type NetworkSetting } from "../broadcast/networks/networks";
+import { GUESTS, pickStation, STATION_IDS, STATIONS, type Station, type StationSetting } from "../broadcast/networks/stations";
 import { LeagueInline } from "../broadcast/networks/Deep";
 import { Scorebug, themeVars } from "../broadcast/Scorebug";
 import { loadSettings, saveSettings } from "../broadcast/settings";
 import { matchupColors } from "../broadcast/situation";
-import { conditions, themeFor } from "../broadcast/themes";
+import { conditions, pickThemeId, themeFor } from "../broadcast/themes";
 import { ControlSheets } from "../control/Controls";
 import { PsMark, XboxMark } from "../control/PadBadge";
 import { usePadKind, usePlayPad } from "../control/playPad";
@@ -39,6 +39,7 @@ import { portraitUrl } from "./portrait";
 import { recordOf } from "./selectors";
 import { deviceNow } from "./stillness";
 import { teamVars } from "./theme";
+import { Place, VERSUS, versusVars } from "./versus";
 import "../broadcast/gameday.css";
 import "./broadcastPick.css";
 import "./matchup.css";
@@ -105,6 +106,9 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
   useEffect(() => { const el = root.current?.querySelector<HTMLElement>(page === "main" && from.current !== "main" ? `[data-page="${from.current}"]` : ".mu-page [data-nav-default], .mu-page button"); el?.focus({ preventScroll: true }); from.current = page; }, [page]);
 
   const part = saved.control === "coach" || (saved.control === "auto" && !pad) ? "coach" : "play", named = chosen === "auto" ? (nfl ? "Whoever has the game" : "Surprise me") : (chosen in STATIONS ? STATIONS[chosen as Station] : NETWORKS[chosen as NetworkId])?.name ?? "";
+  /** Whose page this is: the one that was picked, or whoever really gets the game. */
+  const theme0 = { year: c.year, week: game.week, round: game.round, conf: teams[0].conf, today: new Date() };
+  const pack: Package = teams[0].level ?? (chosen !== "auto" ? chosen as Package : nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(seed, game.week, game.round).slot, awayConf: teams[1].conf, theme: pickThemeId(theme0) }) : pickNetwork({ seed: c.seed, year: c.year, week: game.week }));
   const closet = (i: 0 | 1) => {
     const t = teams[i], own = t.uniform ?? (nfl ? null : uniformOf(t)), hex = (n: Ink) => inkHex(n, t.colors), at = i ? "away" as const : "home" as const;
     const sets = nfl && !t.uniform ? setsOf(t.abbr).map((s, k) => ({ k, name: s.name, shell: s.shell[0], kit: s.home })) : own ? [{ k: 0, name: i ? "Road" : "Home", shell: own.shell[0], kit: i ? own.away : own.home }, ...closetOf(t).map((a, k) => ({ k: k + 2, name: a.name, shell: a.shell[0], kit: a.kit }))] : [];
@@ -153,12 +157,13 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
   const title: Record<Page, string> = { main: "", network: "Network", sides: "Sides", jerseys: "Jerseys", stars: "Players to watch" };
   const theme = show && look(show.id);
   return (
-    <div className="mu" ref={root} data-nav-scope data-side={side ? "left" : "right"} data-going={going || undefined} role="dialog" aria-modal="true" aria-label={`${teams[1].name} at ${teams[0].name}`}>
+    <div className="mu" data-pack={pack} style={versusVars(VERSUS[pack])} ref={root} data-nav-scope data-side={side ? "left" : "right"} data-going={going || undefined} role="dialog" aria-modal="true" aria-label={`${teams[1].name} at ${teams[0].name}`}>
       <div className="mu-place" aria-hidden="true">
         <i className="mu-sky" /><i className="mu-cloud" /><i className="mu-cloud is-2" />{Array.from({ length: 26 }, (_, k) => <u key={k} style={v({ "--x": (k * 37) % 100, "--y": (k * 23) % 52, "--i": k % 7 })} />)}
         <i className="mu-bowl" /><i className="mu-grass" /><i className="mu-walk" />
         {([1, 0] as const).map((i) => <div key={i} className={`mu-wall${i ? "" : " is-r"}`} style={v({ "--a": teams[i].colors[0], "--b": teams[i].colors[1] })}>{Array.from({ length: 12 }, (_, k) => <b key={k} style={v({ "--i": k })}>{teams[i].abbr}</b>)}</div>)}
       </div>
+      <Place pack={pack} teams={teams} />
       <div className="mu-duel" ref={stage} data-ready={ready || undefined} aria-hidden="true" />
       {flat && <div className="mu-flat" aria-hidden="true">{([1, 0] as const).map((i) => <span key={i}><TeamLogo team={teams[i]} size={260} /><img src={portraitUrl(best[i][0], teams[i].colors)} alt="" /></span>)}</div>}
       {([1, 0] as const).map((i) => <p key={i} className={`mu-top${i ? "" : " is-r"}`}>{best[i].slice(0, 3).map((p, k) => <span key={p.id} style={v({ "--i": k })}><i aria-hidden="true">✕</i>{p.first[0]}. {p.last}</span>)}</p>)}

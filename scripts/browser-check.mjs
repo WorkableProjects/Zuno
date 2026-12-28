@@ -79,7 +79,10 @@ try {
   await page.getByRole("button", { name: /Call every play/i }).first().click();
   await page.locator(".mu-ready").waitFor();
   const paint = await page.locator(".mu-ready").evaluate((e) => { const s = getComputedStyle(e); return { ink: s.color, on: s.backgroundColor, size: parseFloat(s.fontSize) }; });
-  if (paint.ink !== "rgb(20, 23, 42)" || paint.size < 30) problems.push(`Ready cannot be read: ${JSON.stringify(paint)}`);
+  // The package that has the game colors it, so it is measured: dark on light or light on dark, never close to each other.
+  const lum = (x) => { const [r, g, b] = (x.match(/[\d.]+/g) ?? [0, 0, 0]).map((n) => (n / 255 <= 0.03928 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const [hi, lo] = [lum(paint.ink), lum(paint.on)].sort((a, b) => b - a);
+  if ((hi + 0.05) / (lo + 0.05) < 4.5 || paint.size < 30) problems.push(`Ready cannot be read: ${JSON.stringify(paint)}`);
   await page.locator(".mu-foot button").click();
   await page.locator(".mu").waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^Watch/i }).first().click();

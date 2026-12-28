@@ -76,6 +76,7 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 | Part | What is expected | Where |
 |---|---|---|
 | Identity | Name, one-line description, colors, type, how many pixels the scorebug covers | `broadcast/networks/networks.ts` or `stations.ts`, `broadcast/themes.ts` |
+| Versus page | The page before a game (`Matchup.tsx`) wears the package that is picked: its own place, type, plates and way of moving, taken straight from its scorebug. **Every package has one, always** | `shell/versus.tsx` (`VERSUS`), `versus.css` |
 | Scorebug | Every state: down and distance, clock, play clock, timeouts, flag, red zone, try, final. Never covers the ball or the players' feet | `networks/NetworkBug.tsx`, `Fresh.tsx`, `Real.tsx` and the package's CSS |
 | Opening | One bar that says its own name, over exactly on the beat | `broadcast/hook/Openings.tsx`, `openings.css` |
 | Show before the game | Stakes, player stories, coin toss, starters in its own 3D studio with its own way of revealing them | `broadcast/hook/sets.ts`, `room.ts`, `films.ts`, `Hook.tsx` |

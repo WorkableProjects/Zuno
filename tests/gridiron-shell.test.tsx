@@ -369,7 +369,7 @@ describe("the live stadium", () => {
     for (const no of [{ reduced: true }, { small: true }, { webgl2: false }]) expect(liveAllowed({ ...ok, choice: "live", ...no })).toBe(false);
   });
   it("the front and the matchup screen outrank the general menu styles in every rule", () => {
-    for (const f of ["front.css", "matchup.css"]) {
+    for (const f of ["front.css", "matchup.css", "versus.css"]) {
       const css = readFileSync(new URL(`../src/games/gridiron/shell/${f}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes [\w-]+ \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "").replace(/@media[^{]*\{/g, "");
       const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim());
       expect(rules.length).toBeGreaterThan(80);

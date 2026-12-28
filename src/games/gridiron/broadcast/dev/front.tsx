@@ -1,4 +1,4 @@
-/** Dev only: the acts of Colossus (`?hall=saga`), the way in (`?front`) and the screen before a game (`?matchup`, with `&away` to be the visitors). */
+/** Dev only: the acts of Colossus (`?hall=saga`), the way in (`?front`) and the screen before a game (`?matchup&pack=fox`, with `&away` to be the visitors). */
 import { buildNextScript } from "../../gmPlayScript";
 import { Suspense, lazy } from "react";
 import type { Root } from "react-dom/client";
@@ -26,6 +26,7 @@ export function front(root: Root, q: URLSearchParams, c: Career) {
     root.render(<div className="gr-app"><div className="gd"><div className="sg" data-tv="colossus" data-net="colossus" data-lane="show" style={{ ...themeVars(theme), position: "fixed", inset: 0, "--ms": "30000ms" } as never}><div className="sg-board">{d ? <Hall s={{ show: s, teams: s.teams, colors: matchupColors(...s.teams) }} d={d} /> : `None. There are: ${all.map((x) => x.act).join(", ")}`}</div></div></div></div>);
     return;
   }
+  if (q.has("pack")) localStorage.setItem("gridiron.broadcast", JSON.stringify({ network: q.get("pack"), station: q.get("pack") }));
   const ctx = { c, update: () => draw() } as never;
   const draw = () => root.render(
     <div className="gr-app" style={gameFontStyle("gridiron")}>
