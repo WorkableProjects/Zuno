@@ -470,6 +470,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
         {f.coaching && settings.control !== "coach" && <label className="gr-check"><input type="checkbox" checked={keyPlay()} onChange={(e) => { setKeyPlay(e.target.checked); f.refresh(); }} /> Play with the keyboard: W A S D to move, I J K L to throw, Shift to run</label>}
         {f.playable && <div className="gd-pop-row"><span>Playing camera</span><Seg label="Playing camera" value={settings.playCam} options={[["close", "Close"], ["standard", "Standard"]]} onChange={(playCam) => f.setSettings({ ...settings, playCam })} /></div>}
         {f.playable && <div className="gd-pop-row"><span>Button hints</span><Seg label="Button hints" value={settings.hints ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(v) => f.setSettings({ ...settings, hints: v === "on" })} /></div>}
+        {f.playable && !f.lock && <div className="gd-pop-row"><span>Kick meter</span><Seg label="Kick meter" value={settings.kickMeter} options={[["multi", "Two meters"], ["classic", "One bar"]]} onChange={(kickMeter) => f.setSettings({ ...settings, kickMeter })} /></div>}
         {!f.flatOnly && <div className="gd-pop-row"><span>Field</span><Seg label="Field" value={settings.field} options={[["3d", "3D"], ["2d", "Flat"]]} onChange={(field) => f.setSettings({ ...settings, field })} /></div>}
         {f.solid ? (
           <>

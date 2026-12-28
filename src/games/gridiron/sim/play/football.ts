@@ -88,6 +88,8 @@ export interface GameMoment {
   quarter: number;
   clock: number;
   lead: number;
+  /** Share of runs in what this offense has called lately, 0 to 1. Only once there is enough to go by. */
+  runs?: number;
   /** How fast the offense is going, when that is not the usual. */
   pace?: "hurry" | "normal" | "chew";
 }
@@ -381,7 +383,28 @@ export class Football extends Stage {
   protected get carrier(): number {
     return this.ball.holder?.id ?? -1;
   }
+  /** It has gone to somebody who is going to throw it: a back, a receiver, or the quarterback who gave it away a moment ago. Some come up for the run anyway. */
+  protected surprise(to: number) {
+    if (to !== this.inp.plan.passer || this.facts.thrown) return;
+    for (let d = 11; d < 22; d++) {
+      const deep = this.inp.def.players[d - 11].job;
+      if (this.falls(d, "run") && !(((deep.do === "zone" && deep.deep) || this.last(d)) && this.rand() < 0.6)) this.bite[d] = this.t + 0.6 + 0.8 * (1 - this.q(d, "awr"));
+    }
+  }
+  /** Until when he still sees a pass in what has turned out to be a run. */
+  protected dupe: number[] = [];
+  /** A run that looks like a pass until the ball is handed over. */
+  protected get draws(): boolean { const e = this.inp.plan.exchanges.find((x) => x.kind !== "fake"); return this.inp.plan.kind === "run" && !this.inp.plan.trick && !!e && e.at > 0.8; }
+  /**
+   * How likely he is to fall for it: slow readers more, men told to look for it more, and everybody more when the other side has
+   * been doing the opposite all day. `as` is what he takes it for.
+   */
+  protected falls(d: number, as: "run" | "pass"): boolean {
+    const share = this.inp.game?.runs ?? 0.44, set = as === "run" ? 0.72 + 0.64 * share : 0.72 + 0.64 * (1 - share), keys = this.inp.def.keys;
+    return this.rand() < (0.85 - 0.6 * this.q(d, "awr")) * this.fx(d, "biteOnFakes") * set * (keys === as ? 1.35 : keys ? 0.55 : 1);
+  }
   protected knows(i: number, kind: News["kind"], extra = 0): boolean {
+    if (kind === "run" && this.t < (this.dupe[i] ?? 0)) return false;
     for (const n of this.news) if (n.kind === kind && this.t >= Math.max(n.t, this.noticed(i, n)) + this.delay[i] + extra) return true;
     return false;
   }
@@ -1458,7 +1481,7 @@ export class Football extends Stage {
         for (let d = 11; d < 22; d++) {
           // Bigger bites from men who are slower to read it.
           const deep = this.inp.def.players[d - 11].job;
-          const fooled = this.rand() < (0.85 - 0.6 * this.q(d, "awr")) * this.fx(d, "biteOnFakes") * (this.inp.def.keys === "run" ? 1.35 : this.inp.def.keys === "pass" ? 0.55 : 1);
+          const fooled = this.falls(d, "run");
           // The deep man is the last to believe a fake: behind him there is nobody.
           if (fooled && !(((deep.do === "zone" && deep.deep) || this.last(d)) && this.rand() < 0.78)) this.bite[d] = this.t + 0.45 + 0.75 * (1 - this.q(d, "awr"));
         }
@@ -1472,6 +1495,9 @@ export class Football extends Stage {
         this.log("handoff", e.to, i);
         if (e.read) this.jobs[i] = { do: "fake", pts: "pts" in job ? job.pts : [{ x: this.inp.plan.side * -4, y: -6 }] };
         this.tell("run");
+        // A draw: they have been rushing and dropping, and some of them go on doing it.
+        if (this.draws) for (let d = 11; d < 22; d++) if (this.falls(d, "pass") && this.rand() < 0.5) this.dupe[d] = this.t + 0.3 + 0.55 * (1 - this.q(d, "awr"));
+        this.surprise(e.to);
         this.facts.handoffTo = e.to;
         this.readyToThrow(e.to);
         this.begin(e.to);
@@ -1571,6 +1597,7 @@ export class Football extends Stage {
     this.thrownAt = this.t;
     this.log("pitch", to, from);
     this.tell("run");
+    this.surprise(to);
   }
   protected fetch(me: PlayerBody): Intent {
     const m = this.meet(me);
@@ -2801,7 +2828,7 @@ export class Football extends Stage {
       if (this.knows(i, "run") && this.t < this.bite[i]) return this.hunt(i, me, c);
     }
     if (fooled && plan.job.do !== "rush") return this.toward(me, [this.losX + 0.5, 0, this.players[6].com[2]], me.topSpeed * 0.8);
-    if (this.inp.plan.kind === "run" && plan.job.do !== "rush" && this.since > this.delay[i] + 0.15 && c >= 0 && this.inp.plan.exchanges.length > 0 && plan.job.do !== "man") {
+    if (this.inp.plan.kind === "run" && !this.draws && plan.job.do !== "rush" && this.since > this.delay[i] + 0.15 && c >= 0 && this.inp.plan.exchanges.length > 0 && plan.job.do !== "man") {
       // Linemen firing out is a run key; good readers step up early.
       const deep = plan.job.do === "zone" && plan.job.deep;
       return this.toward(me, [this.losX + (deep ? 8 : 3.2), 0, mix(me.com[2], this.players[6].com[2], 0.5)], (deep ? 1.6 : 2.2) * (keys === "run" ? 1.6 : keys === "pass" ? 0.4 : 1), { face: atan2(-1, 0), arms: "ready" }, 0.4);

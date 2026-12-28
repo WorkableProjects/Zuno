@@ -486,6 +486,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const playIt: InHand = (snap, look, film) => {
     const attack = (look.spec.offTeam === g.home.id ? 0 : 1) === userSide, kick = !!look.spec.special && look.spec.special !== "twopoint";
     const setup = lineCalls(g, look.spec, attack ? 0 : 1, snap.plan, offPlays, defPlays, Math.max(12, clockOn ? clock : g.rules.playClock));
+    setup.meter = settings.kickMeter;
     if (lock) { setup.lock = look.spec.offPlayers.findIndex((p) => p.id === lock.player); setup.subs = []; if (!lock.checks) setup.audibles = []; if (lock.film && g.down >= 3 && look.spec.def) setup.seen = filmSays(look.spec.def); }
     return hands.play(physics!.room, setup, kick && !attack && !["fg", "pat"].includes(look.spec.special!), snap, look, film);
   };

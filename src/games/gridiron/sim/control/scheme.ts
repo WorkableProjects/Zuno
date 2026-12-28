@@ -46,7 +46,7 @@ export const SHEETS: Sheet[] = [
   ] },
 ];
 SHEETS.push({ id: "kicking", name: "Kicking and punting", rows: [
-  r("Aim, and how far or how high", "ls"), r("Where the foot meets the ball", "rs"), r("Start the meter, stop the power, hit it clean", "cross"), r("Start over", "circle"), r("Spin, or the kind of onside kick", "l1", "r1"), r("Next ready-made kick (corners, sky, squib, pooch)", "triangle"), r("Punt: run left or right first", "square"), r("Aim slowly", "l2"),
+  r("Aim, and how far or how high", "ls"), r("Where the foot meets the ball", "rs"), n("hold", "Press in the green, let go at the power you want", "cross"), r("Start over", "circle"), r("Spin, or the kind of onside kick", "l1", "r1"), r("Next ready-made kick (corners, sky, squib, pooch)", "triangle"), r("Punt: run left or right first", "square"), r("Aim slowly", "l2"),
 ] });
 export const sheetOf = (id: SheetId): Sheet => SHEETS.find((s) => s.id === id)!;
 /** Every button a pass can go to. Who has which is worked out from where they line up. */

@@ -102,6 +102,11 @@ function bySliders(g: GameState, side: 0 | 1, off: SimPlayer[], dfn: SimPlayer[]
   }
 }
 
+/** What this side has been calling: the last twenty snaps, once there are eight. The other side has watched them too. */
+function lately(g: GameState, side: 0 | 1): { runs?: number } {
+  const team = side === 0 ? g.home.id : g.away.id, list = g.plays.filter((r) => r.spec.offTeam === team && r.spec.off && !r.spec.special).slice(-20);
+  return list.length < 8 ? {} : { runs: Math.round((100 * list.filter((r) => r.spec.off!.type === "run").length) / list.length) / 100 };
+}
 /** `spec` is the snap the engine is about to play: who, where, which calls. */
 export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers: Record<number, string | null> = {}, qb?: QbOrders): SnapPlan | null {
   const side: 0 | 1 = spec.offTeam === g.home.id ? 0 : 1;
@@ -130,7 +135,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const ballY = spec.ballY ?? 160 / 6;
   const flagged = (id: number) => g.plays.reduce((n, r) => { const o = r.spec.outcome; return n + (o.penalty?.by === id || o.declined?.by === id ? 1 : 0); }, 0);
   const warned = [...off, ...dfn].map((p) => 0.8 ** flagged(p.id));
-  const base = { crew: crewFor(g.seed).lean, ...(warned.some((x) => x < 1) ? { warned } : {}), seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
+  const base = { crew: crewFor(g.seed).lean, ...(warned.some((x) => x < 1) ? { warned } : {}), seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { ...lately(g, side), down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
   const kind = spec.special;
   if (kind && kind !== "twopoint") {
     const leg = g.rules.kicking;

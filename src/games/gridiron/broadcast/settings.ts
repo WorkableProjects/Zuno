@@ -33,9 +33,11 @@ export interface BroadcastSettings {
   playCam: "close" | "standard";
   /** The buttons that matter right now, along the top while you play. */
   hints: boolean;
+  /** Kicking: a meter each for accuracy and power, or one bar for both. */
+  kickMeter: "multi" | "classic";
 }
 export const SETTINGS_KEY = "gridiron.broadcast";
-export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true };
+export const DEFAULT_SETTINGS: BroadcastSettings = { level: "full", kickMeter: "multi", quick: false, network: "auto", station: "auto", field: "3d", camera: "behind", zoom: "standard", callKicks: true, callFlags: true, stars: true, tracking: true, around: "all", impact: true, control: "auto", playCam: "close", hints: true };
 
 export function parseSettings(raw: string | null): BroadcastSettings {
   try {
@@ -57,6 +59,7 @@ export function parseSettings(raw: string | null): BroadcastSettings {
       control: v?.control === "play" || v?.control === "coach" ? v.control : "auto",
       playCam: v?.playCam === "standard" ? "standard" : "close",
       hints: v?.hints !== false,
+      kickMeter: v?.kickMeter === "classic" ? "classic" : "multi",
     };
   } catch {
     return DEFAULT_SETTINGS;

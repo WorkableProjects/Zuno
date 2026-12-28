@@ -6,6 +6,7 @@ import { clamp } from "../math";
 import type { PadEvent } from "../control/pad";
 import type { Spin } from "../plan/special";
 
+export type KickStyle = "multi" | "classic";
 export type BootUse = "punt" | "kickoff" | "onside" | "fg" | "pat";
 /** An onside kick has to be one of these: a high hop, along the ground, over their heads, or one that turns back. */
 export const HOPS = [["hop", "High hop"], ["roll", "Along the ground"], ["pop", "Over their heads"], ["turn", "Comes back"]] as const;
@@ -36,6 +37,11 @@ export interface BootState {
   /** What the kind of ball is called, and the ready-made kick it came from. */
   ball: string;
   ready: string;
+  /** Two meters, one for accuracy and one for power, or the old single bar for both. */
+  style: KickStyle;
+  /** Two meters: where the arrow is, -1 to 1, and how far to either side of the middle is green. */
+  sway: number;
+  green: number;
   phase: "aim" | "power" | "touch" | "gone";
   /** The meter: how full, how full it has to be to get there, and once stopped, how far off the sweet spot he hit it (-1.5 to 1.5). */
   power: number;
@@ -49,9 +55,11 @@ export class Boot {
   readonly s: BootState;
   private n = 0;
   private stale = 0;
-  constructor(use: BootUse, private readonly o: { /** Yards he can kick it. */ reach: number; /** Yards from the ball to the goal line. */ goal: number; /** 0 to 1. */ acc: number; /** To the posts. */ posts?: number; /** Share of his leg a place kick at this loft needs. */ needAt?: (loft: number) => number; icy?: number }) {
+  private clock = 0;
+  private held = false;
+  constructor(use: BootUse, private readonly o: { /** Yards he can kick it. */ reach: number; /** Yards from the ball to the goal line. */ goal: number; /** 0 to 1. */ acc: number; /** To the posts. */ posts?: number; /** Share of his leg a place kick at this loft needs. */ needAt?: (loft: number) => number; icy?: number; style?: KickStyle }) {
     const place = use === "fg" || use === "pat", first = place || use === "onside" ? null : READY[use as "punt" | "kickoff"][0];
-    this.s = { use, aim: 0, far: place ? o.posts ?? 30 : use === "onside" ? 12 : 0, loft: place ? 38 : 45, curve: 0, spin: place ? "back" : "roll", hop: "hop", run: 0, ball: "", ready: "", phase: "aim", power: 0, need: 1, needle: 0, touch: 0, said: "" };
+    this.s = { use, aim: 0, far: place ? o.posts ?? 30 : use === "onside" ? 12 : 0, loft: place ? 38 : 45, curve: 0, spin: place ? "back" : "roll", hop: "hop", run: 0, ball: "", ready: "", style: o.style ?? "multi", sway: 0, green: 0.11 + 0.13 * o.acc, phase: "aim", power: 0, need: 1, needle: 0, touch: 0, said: "" };
     if (first) this.take(0);
     this.settle();
   }
@@ -74,7 +82,19 @@ export class Boot {
   /** Buttons. True when it was one of his. */
   press(e: PadEvent): boolean {
     const s = this.s;
-    if (e.k !== "down" || s.phase === "gone") return false;
+    if (s.phase === "gone") return false;
+    // Two meters: press in the green, keep it down while the power fills, and let go. A quick tap leaves it filling until the next one.
+    if (s.style === "multi" && e.k === "up" && e.b === "cross" && s.phase === "power" && this.held) {
+      this.held = false;
+      if (e.held >= 0.2) this.strike(s.touch);
+      return true;
+    }
+    if (e.k !== "down") return false;
+    if (s.style === "multi" && e.b === "cross") {
+      if (s.phase === "aim") { const off = Math.abs(s.sway); s.touch = Math.sign(s.sway) * (off <= s.green ? (0.2 * off) / s.green : 0.24 + (1.36 * (off - s.green)) / (1 - s.green)); s.phase = "power"; s.power = 0; this.held = true; }
+      else this.strike(s.touch);
+      return true;
+    }
     if (e.b === "cross") {
       if (s.phase === "aim") { s.phase = "power"; s.power = s.needle = 0; }
       else if (s.phase === "power") { if (s.power > 0.08) { s.phase = "touch"; s.needle = s.power; } }
@@ -97,7 +117,12 @@ export class Boot {
   }
   /** Sticks and time. `slow` is the fine aim; `ls` and `rs` have up and right positive. */
   tick(dt: number, ls: { x: number; y: number }, rs: { x: number; y: number }, slow: boolean) {
-    const s = this.s, k = dt * (slow ? 0.25 : 1);
+    const s = this.s, k = dt * (slow ? 0.25 : 1), quick = 1 + 0.28 * (this.o.icy ?? 0);
+    if (s.style === "multi") {
+      // The arrow never stands still: side to side, slower for a man with a steady leg.
+      if (s.phase === "aim") { this.clock += (dt * quick) / (1.5 + 0.75 * this.o.acc); s.sway = Math.sin(this.clock * Math.PI * 2); }
+      else if (s.phase === "power") { s.power = Math.min(1, s.power + (dt * quick) / (0.95 + 0.3 * this.o.acc)); if (s.power >= 1 && (this.stale += dt) > 0.3) this.strike(s.touch); return; }
+    }
     if (s.phase === "aim") {
       s.aim = clamp(s.aim + ls.x * Math.abs(ls.x) * k * (this.place ? 0.85 : 1.1), -1.1, 1.1);
       if (this.place) s.loft = clamp(s.loft + ls.y * k * 16, 26, 56); else if (s.use !== "onside") s.far = clamp(s.far + ls.y * Math.abs(ls.y) * k * 34, 8, this.most);

@@ -11,3 +11,9 @@
 .kp-how { font-size: 1.1rem; font-weight: 700; } .kp-how svg:not(:first-child), .kp-how > :nth-child(3) { margin-left: 14px; }
 .kp-far { font-weight: 700; color: #ffb3a8; }
 @media (max-width: 640px), (max-height: 520px) { .kp { bottom: 15%; gap: 10px; padding: 8px 12px 8px 6px; } .kp-ball { width: 50px; height: 70px; } .kp-ball i { width: 14px; height: 14px; margin: -7px; } .kp-keys { font-size: 0.78rem; gap: 3px 9px; } }
+.kp-acc { position: relative; height: 26px; margin-top: 12px; border-radius: 3px; background: linear-gradient(90deg, #b3261e, #d98324 26%, #e7b52c 40%, #e7b52c 60%, #d98324 74%, #b3261e); }
+.kp-acc > i { position: absolute; display: block; inset-block: 0; } .kp-green { background: #22b35e; box-shadow: 0 0 0 2px rgb(10 13 18 / 0.7); } .kp-mid { left: 50%; width: 2px; margin-left: -1px; background: #fff; }
+.kp-arrow { width: 26px; margin-left: -13px; top: -13px; } .kp-arrow svg { display: block; width: 26px; height: 22px; fill: #fff; stroke: #0a0d12; stroke-width: 2.5; stroke-linejoin: round; } .kp-acc[data-locked] .kp-arrow svg { fill: #ffe14a; }
+.kp-pow { position: relative; flex: none; align-self: stretch; width: 28px; min-height: 118px; border-radius: 4px; background: rgb(255 255 255 / 0.16); overflow: hidden; } .kp-pow i { position: absolute; inset-inline: 0; display: block; }
+.kp-pover { top: 0; height: 4%; min-height: 6px; background: #d8392b; z-index: 1; } .kp-pfill { inset-block: 0; transform-origin: bottom; background: #f4f6f4; } .kp-pneed { height: 4px; margin-bottom: -2px; background: #2fd06f; box-shadow: 0 0 0 2px rgb(10 13 18 / 0.8); z-index: 2; }
+@media (max-width: 640px) { .kp-pow { width: 22px; min-height: 90px; } }
