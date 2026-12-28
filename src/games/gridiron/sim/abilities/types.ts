@@ -13,7 +13,8 @@ export type EffectKey =
   | "reaction" | "vision" | "biteOnFakes" | "stuntPickup" | "firstStep" | "hideCatch"
   | "kickPower" | "kickAim" | "fatigue" | "weatherLoss";
 
-export type AbilityWhen = "always" | "pressured" | "clean" | "onTheRun" | "contact" | "deep" | "shortYardage" | "redZone" | "thirdDown" | "fourthQuarter" | "trailing" | "badWeather" | "tired" | "playAction" | "openField" | "leading" | "backedUp" | "opening" | "twoMinute" | "fourthDown";
+export type AbilityWhen = "always" | "pressured" | "clean" | "onTheRun" | "contact" | "deep" | "shortYardage" | "redZone" | "thirdDown" | "fourthQuarter" | "trailing" | "badWeather" | "tired" | "playAction" | "openField" | "leading" | "backedUp" | "opening" | "twoMinute" | "fourthDown"
+  | "firstDown" | "thirdLong" | "goalLine" | "close" | "home" | "away" | "night" | "playoffs" | "answer" | "momentum" | "level" | "midfield" | "blowout";
 
 export interface Ability {
   id: string;

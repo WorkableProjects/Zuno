@@ -133,3 +133,16 @@ describe("abilities in the 3D plays", () => {
     for (const k of used) expect(new RegExp(`(?:fx\\(\\w+(?:\\.\\w+)*, |\\bf\\()"${k}"|fx\\??\\.${k}\\b|\\? "${k}"|: "${k}"`).test(code), k).toBe(true);
   });
 });
+
+describe("the moments abilities wait for", () => {
+  it("knows home from away, the scoreboard, and where the ball is", async () => {
+    const { momentOf } = await import("../src/games/gridiron/gmSnap"), { WHENS } = await import("../src/games/gridiron/sim/abilities/more");
+    const g = { home: { id: 1 }, away: { id: 2 }, score: [20, 17], down: 3, quarter: 4, clock: 400, weather: "Clear", seed: 4, playoff: true, neutral: false, plays: [{ spec: { special: null, outcome: { yards: 22 } } }], drives: [{ team: 1, result: "Touchdown" }, { team: 0, result: "" }] } as never;
+    const m = momentOf(g, { offTeam: 1, los: 50, firstDownAt: 59, off: null } as never, true), d = momentOf(g, { offTeam: 1, los: 50, firstDownAt: 59, off: null } as never, false);
+    expect(m).toMatchObject({ home: true, away: false, thirdLong: true, close: true, level: false, midfield: true, playoffs: true, answer: true, momentum: true, goalLine: false, firstDown: false });
+    expect(d).toMatchObject({ home: false, away: true, answer: false });
+    // Every moment an ability waits for is one the game can tell.
+    for (const a of ABILITY_LIST) if (a.when !== "always" && a.when !== "tired") expect(a.when in m, `${a.id} waits for ${a.when}`).toBe(true);
+    expect(WHENS.length).toBeGreaterThan(9);
+  });
+});

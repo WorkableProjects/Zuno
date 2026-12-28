@@ -52,13 +52,17 @@ const roleList = (pkg: string, base: string): string[] => {
   return ["DL", "DL", "DL", base === "3-4" ? "EDGE" : "DL", ...Array<string>(lb).fill("LB"), ...Array.from({ length: cb }, (_, i) => (i < 2 ? "CB" : "NB")), "FS", "SS"];
 };
 
+const isNight = (g: GameState) => hashSeed(g.seed, "kickoff time") % 100 >= 70;
 /** The moments abilities care about, known before the snap. The rest (pressure, contact) are felt inside the play. */
 export function momentOf(g: GameState, spec: PlaySpec, offense: boolean): Situation {
   const side = spec.offTeam === g.home.id ? 0 : 1;
   const mine = offense ? side : 1 - side;
   const lead = g.score[mine] - g.score[1 - mine];
-  const toGo = spec.firstDownAt - spec.los;
+  const toGo = spec.firstDownAt - spec.los, theirs = mine === 0 ? 1 : 0, before = g.plays.at(-1), scored = g.drives.filter((x) => x.result).at(-1);
   return {
+    firstDown: g.down === 1, thirdLong: g.down === 3 && toGo >= 7, goalLine: spec.los >= 95, close: g.quarter >= 4 && Math.abs(lead) <= 8, level: lead === 0, blowout: Math.abs(lead) >= 17, midfield: spec.los >= 40 && spec.los <= 60,
+    home: !g.neutral && mine === 0, away: !g.neutral && mine === 1, night: isNight(g), playoffs: g.playoff,
+    answer: !!scored && scored.team === theirs && /^(TD|FG|Touchdown|Field goal)/i.test(scored.result), momentum: !!before && !before.spec.special && before.spec.outcome.yards >= 15,
     deep: spec.off?.type === "deep", shortYardage: toGo <= 2, redZone: spec.los >= 80, thirdDown: g.down >= 3, fourthQuarter: g.quarter >= 4, trailing: lead < 0, leading: lead > 0, backedUp: spec.los <= 12, opening: g.quarter === 1, twoMinute: (g.quarter === 2 || g.quarter >= 4) && g.clock <= 120, fourthDown: g.down === 4,
     badWeather: g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind", playAction: spec.off?.type === "playaction",
     // Worked into the body as sustained traits: they only show when the situation comes up.
@@ -69,7 +73,7 @@ export function momentOf(g: GameState, spec: PlaySpec, offense: boolean): Situat
 /** The moment as the men feel it: where they are, how it stands and who is across from them. */
 export const moodMoment = (g: GameState, side: 0 | 1): Moment => ({
   home: !g.neutral && side === 0, lead: g.score[side] - g.score[1 - side], quarter: g.quarter, playoff: g.playoff, opponent: side === 0 ? g.away.id : g.home.id,
-  bad: g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind", night: hashSeed(g.seed, "kickoff time") % 100 >= 70,
+  bad: g.weather === "Rain" || g.weather === "Snow" || g.weather === "Wind", night: isNight(g),
 });
 
 export interface SnapPlan {
