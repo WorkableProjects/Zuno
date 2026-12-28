@@ -4,6 +4,7 @@ import { TIER_LABEL, TIERS, wasGiven, type AchievementDef, type ProgressMap } fr
 import { useCustomTrophies } from "../../lib/customTrophies";
 import { rarityOf } from "../../lib/trophies";
 import { TrophyArt } from "./TrophyArt";
+import { replayTrophy } from "./TrophyNotice";
 import { TrophyIcon } from "./TrophyIcon";
 import { TrophyView } from "./TrophyView";
 
@@ -76,6 +77,7 @@ export function AdminTrophies({ progress, className }: { progress: ProgressMap; 
           <li key={t.id} data-secret={t.tier === "secret" ? "" : undefined}>
             <TrophyArt def={t} />
             <span><strong>{t.label}</strong><small>{t.description || (t.tier === "secret" ? "Secret trophy" : `${TIER_LABEL[t.tier]} trophy`)}</small></span>
+            <button type="button" className="cx-pill" data-sfx="none" aria-label={`Watch ${t.label} again`} onClick={() => replayTrophy(t)}>Watch again</button>
             <em>{new Date(progress[t.id]!.at!).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</em>
           </li>
         ))}

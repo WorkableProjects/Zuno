@@ -180,6 +180,21 @@ describe.skipIf(!HOST)("database rules: profiles, cosmetics and admin", () => {
     });
   });
 
+  describe("trophies the admin makes", () => {
+    const t = { label: "Bug Hunter", text: "Nine", tier: "gold", emblem: "star", when: "now", art: "M1 2L3 4", show: "{}" };
+    it("goes to several players in one write, and others see it once it has arrived", async () => {
+      await assertSucceeds(update(ref(admin()), { "grants/alice/custom/c-1": t, "grants/bob/custom/c-1": t }));
+      await assertFails(get(ref(bob(), "grants/alice/custom/c-1")));
+      await assertSucceeds(set(ref(alice(), "profiles/alice/achievements/c-1"), { count: 1, at: 5 }));
+      await assertSucceeds(get(ref(bob(), "grants/alice/custom/c-1")));
+      await assertFails(get(ref(bob(), "grants/alice/custom")));
+      await assertFails(get(ref(env.unauthenticatedContext().database(), "grants/alice/custom/c-1")));
+    });
+    it("is made by nobody else, and holds nothing odd", async () => {
+      await assertFails(set(ref(alice(), "grants/alice/custom/c-1"), t));
+      for (const bad of [{ art: "https://x.y/z.png" }, { art: `M${"1".repeat(20001)}` }, { show: "x".repeat(2601) }, { show: 5 }, { more: 1 }]) await assertFails(set(ref(admin(), "grants/alice/custom/c-2"), { ...t, ...bad }));
+    });
+  });
   describe("cosmetics in game rooms", () => {
     const av = (extra: Record<string, unknown>) => JSON.stringify({ color: "#112233", emoji: null, photo: null, ...extra });
     it("ordinary cosmetics travel with the avatar", async () => {

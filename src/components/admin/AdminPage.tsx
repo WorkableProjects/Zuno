@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, RefreshCw, Search, ShieldAlert } from "lucide-react";
 import { UserAvatar } from "../avatar/AvatarView";
+import { TrophyStudio } from "./TrophyStudio";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { CosmeticPreview } from "../cosmetics/Preview";
 import { TrophyArt } from "../console/TrophyArt";
-import { CUSTOM_EMBLEMS } from "../console/trophyEmblems";
 import { getEngine } from "../../games/registry";
-import { ACHIEVEMENTS, GOD, TIER_LABEL } from "../../lib/achievements";
-import { ForbiddenError, forceUnequip, giveCustom, giveTrophy, grant, listUsers, removeCustom, revoke, type AdminUser } from "../../lib/admin";
-import { METALS, NAME_MAX, previewTrophy, TEXT_MAX, type Metal, type TrophyMoment } from "../../lib/customTrophies";
+import { ACHIEVEMENTS, TIER_LABEL } from "../../lib/achievements";
+import { ForbiddenError, forceUnequip, giveTrophy, grant, listUsers, removeCustom, revoke, type AdminUser } from "../../lib/admin";
+import { type Metal, type TrophyMoment } from "../../lib/customTrophies";
 import { KINDS, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { playSfx } from "../../lib/sfx";
 import "../settings/settings.css";
@@ -47,52 +47,28 @@ function GiveTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act
           );
         })}
       </div>
-      <MakeTrophy user={user} when={when} busy={busy} act={act} />
+      <MadeTrophies user={user} busy={busy} act={act} />
     </>
   );
 }
 
 const metalName = (m: Metal) => (m === "secret" ? "Secret" : TIER_LABEL[m]);
 
-/** A trophy of the admin's own making, for one player. */
-function MakeTrophy({ user, when, busy, act }: { user: AdminUser; when: TrophyMoment; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
-  const [label, setLabel] = useState(""), [description, setDescription] = useState("");
-  const [tier, setTier] = useState<Metal>("gold"), [emblem, setEmblem] = useState("star");
-  const made = { label: label.trim(), description: description.trim(), tier, emblem, when };
+/** The made trophies this player has. New ones come out of the studio below. */
+function MadeTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
+  if (!user.custom.length) return null;
   return (
     <>
-      <h3 className="pf-sub">Make a trophy</h3>
-      <form className="ad-make" onSubmit={(e) => { e.preventDefault(); if (made.label) void act("custom", async () => { await giveCustom(user.uid, made); setLabel(""); setDescription(""); }); }}>
-        <div className="ad-make-top">
-          <TrophyArt def={{ id: "preview", tier, emblem }} />
-          <div>
-            <input className="input" value={label} maxLength={NAME_MAX} placeholder="Name" aria-label="Trophy name" onChange={(e) => setLabel(e.target.value)} />
-            <input className="input" value={description} maxLength={TEXT_MAX} placeholder="What it is for (optional)" aria-label="What it is for" onChange={(e) => setDescription(e.target.value)} />
+      <h3 className="pf-sub">Made trophies</h3>
+      <div className="ad-rows">
+        {user.custom.map((t) => (
+          <div key={t.id} className="ad-row">
+            <TrophyArt def={t} />
+            <span className="ad-row-text"><strong>{t.label}</strong><small>{metalName(t.tier)}. {user.trophies.includes(t.id) ? "On their shelf" : t.when === "now" ? "On its way" : "Waiting for their next login"}</small></span>
+            <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Remove ${t.label}`} onClick={() => void act(t.id, () => removeCustom(user.uid, t.id))}>Remove</button>
           </div>
-        </div>
-        <div className="ad-metals" role="group" aria-label="Kind">
-          {METALS.map((m) => <button key={m} type="button" className={`segment${tier === m ? " is-on" : ""}`} aria-pressed={tier === m} onClick={() => setTier(m)}>{metalName(m)}</button>)}
-        </div>
-        <div className="ad-emblems" role="group" aria-label="Picture">
-          {Object.entries(CUSTOM_EMBLEMS).map(([k, Icon]) => <button key={k} type="button" className={`icon-btn${emblem === k ? " is-on" : ""}`} aria-label={k} aria-pressed={emblem === k} onClick={() => setEmblem(k)}><Icon size={20} aria-hidden="true" /></button>)}
-        </div>
-        <div className="ad-give">
-          <button type="button" className="btn btn-secondary" onClick={() => previewTrophy({ id: "preview", label: made.label || "Your trophy", tier, emblem })}>Preview</button>
-          <button type="button" className="btn btn-secondary" onClick={() => previewTrophy(GOD)}>Watch the God trophy</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !made.label}>Give to {user.username}</button>
-        </div>
-      </form>
-      {user.custom.length > 0 && (
-        <div className="ad-rows">
-          {user.custom.map((t) => (
-            <div key={t.id} className="ad-row">
-              <TrophyArt def={t} />
-              <span className="ad-row-text"><strong>{t.label}</strong><small>{metalName(t.tier)}. {user.trophies.includes(t.id) ? "On their shelf" : t.when === "now" ? "On its way" : "Waiting for their next login"}</small></span>
-              <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Remove ${t.label}`} onClick={() => void act(t.id, () => removeCustom(user.uid, t.id))}>Remove</button>
-            </div>
-          ))}
-        </div>
-      )}
+        ))}
+      </div>
     </>
   );
 }
@@ -254,6 +230,7 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
             </>
           )}
         </section>
+        {users && users.length > 0 && <TrophyStudio users={users} busy={busy !== null} act={act} />}
       </div>
     </main>
   );

@@ -3,6 +3,7 @@ import { database } from "../games/headbands/lobby";
 import { parseAvatar, type AvatarSpec } from "../components/avatar/avatarData";
 import { ACHIEVEMENTS, cleanProgress } from "./achievements";
 import { cleanCustom, newCustomId, type CustomTrophy, type TrophyMoment } from "./customTrophies";
+import { packShow } from "./trophyShow";
 import { findCosmetic, kindInfo, KINDS, readWorn, type CosmeticKind, type Worn } from "./cosmetics";
 
 /**
@@ -97,15 +98,20 @@ export async function giveTrophy(uid: string, id: string, when: TrophyMoment | n
   if (!ACHIEVEMENTS.some((a) => a.id === id)) throw new Error("Unknown trophy.");
   await write(`grants/${uid}/trophies/${id}`, when);
 }
-/** Makes a trophy for one player. */
-export const giveCustom = (uid: string, t: Omit<CustomTrophy, "id">) =>
-  write(`grants/${uid}/custom/${newCustomId()}`, { label: t.label, text: t.description, tier: t.tier, emblem: t.emblem, when: t.when });
+/** Gives a made trophy to any number of players in one go: all of them get it, or none does. With the id of one that exists it is changed for them. */
+export async function giveCustom(uids: readonly string[], t: Omit<CustomTrophy, "id">, id = newCustomId()): Promise<string> {
+  if (!uids.length) throw new Error("Pick somebody first.");
+  const node = { label: t.label, text: t.description, tier: t.tier, emblem: t.emblem, when: t.when, ...(t.art && { art: t.art }), ...(t.show && { show: packShow(t.show) }) };
+  await told(() => update(ref(database()), Object.fromEntries(uids.map((uid) => [`grants/${uid}/custom/${id}`, node]))));
+  return id;
+}
 /** Takes a made trophy away, also from their shelf. */
 export const removeCustom = (uid: string, id: string) => write(`grants/${uid}/custom/${id}`, null);
 
-async function write(path: string, value: unknown): Promise<void> {
+const write = (path: string, value: unknown) => told(() => set(ref(database(), path), value));
+async function told(run: () => Promise<void>): Promise<void> {
   try {
-    await guard(() => set(ref(database(), path), value));
+    await guard(run);
   } catch (e) {
     // The admin can see this page's list, so a refusal here means the database still has the rules from before trophies.
     if (e instanceof ForbiddenError) throw new Error("Firebase refused it. Publish the newest database.rules.json in the Firebase console, then try again.");

@@ -76,14 +76,18 @@ r["grants"] = {
         "trophies": {
             "$id": {".validate": "$id.matches(/^[a-z0-9-]{1,24}$/) && (newData.val() === 'now' || newData.val() === 'login')"},
         },
-        # Trophies the admin makes for one player (src/lib/customTrophies.ts).
+        # Trophies the admin makes (src/lib/customTrophies.ts). Others may see one once it has arrived: it is on that player's page then.
         "custom": {
             "$id": {
+                ".read": "auth != null && root.child('profiles').child($uid).child('achievements').child($id).child('at').isNumber()",
                 ".validate": "$id.matches(/^c-[a-z0-9]{1,20}$/) && newData.hasChildren(['label', 'tier', 'emblem', 'when'])",
                 "label": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
                 "text": {".validate": "newData.isString() && newData.val().length <= 90"},
                 "tier": {".validate": "newData.isString() && newData.val().matches(/^(bronze|silver|gold|platinum|secret)$/)"},
                 "emblem": {".validate": "newData.isString() && newData.val().matches(/^[a-z-]{1,20}$/)"},
+                # A picture of its own (a drawn line, or a small picture) and an animation of its own (src/lib/trophyShow.ts).
+                "art": {".validate": "newData.isString() && newData.val().length <= 20000 && (newData.val().beginsWith('M') || newData.val().beginsWith('data:image/'))"},
+                "show": {".validate": "newData.isString() && newData.val().length <= 2600"},
                 "when": {".validate": "newData.val() === 'now' || newData.val() === 'login'"},
                 "$other": {".validate": False},
             },

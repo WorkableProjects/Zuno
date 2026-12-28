@@ -1,3 +1,6 @@
+import type { SVGProps } from "react";
+import type { LucideProps } from "lucide-react";
+import { isDrawing } from "../../lib/trophyShow";
 import type { Metal, TrophyShown } from "../../lib/customTrophies";
 import { ACHIEVEMENTS, RETIRED } from "../../lib/achievements";
 import { SCENES } from "../../games/scenes/stage/table";
@@ -6,18 +9,25 @@ import { SHAPES_OF } from "./metalShapes";
 import { METAL, MetalTrophy } from "./TrophyIcon";
 import "./trophyArt.css";
 
-type Def = Pick<TrophyShown, "id" | "tier" | "emblem">;
+type Def = Pick<TrophyShown, "id" | "tier" | "emblem" | "art">;
 /** The dark each emblem is cut in. */
 const INK: Record<Metal, string> = { god: "#4a1f7a", platinum: "#1b3357", gold: "#4a2c02", silver: "#262c36", bronze: "#42200f", secret: "#d8cbce" };
-const emblemOf = (def: Def) => EMBLEMS[def.id] ?? CUSTOM_EMBLEMS[def.emblem ?? ""] ?? CUSTOM_EMBLEMS.star;
+/** What a trophy is about: its own drawing or picture, or one of the emblems. */
+export function Emblem({ def, ...p }: { def: Def } & SVGProps<SVGSVGElement>) {
+  if (def.art) return isDrawing(def.art)
+    ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" {...p} fillOpacity={0}><path d={def.art} /></svg>
+    : <svg viewBox="0 0 24 24" {...p} fillOpacity={undefined}><image href={def.art} width="24" height="24" preserveAspectRatio="xMidYMid meet" /></svg>;
+  const Icon = EMBLEMS[def.id] ?? CUSTOM_EMBLEMS[def.emblem ?? ""] ?? CUSTOM_EMBLEMS.star;
+  return <Icon {...(p as LucideProps)} />;
+}
 
 /** One trophy's own cup: its metal, with its own emblem cut in the bowl. `blank` is the bare outline, for the layers behind that give a turning cup its thickness. */
 export function TrophyCup({ def, blank = false }: { def: Def; blank?: boolean }) {
-  const Emblem = emblemOf(def), [x, y, s] = SHAPES_OF[def.tier].at;
+  const [x, y, s] = SHAPES_OF[def.tier].at;
   return (
     <svg className="tcup" viewBox="0 0 64 64" aria-hidden="true">
       <MetalTrophy tier={def.tier} blank={blank} />
-      {!blank && <Emblem x={x - s / 2} y={y - s / 2} width={s} height={s} color={INK[def.tier]} strokeWidth={2.5} />}
+      {!blank && <Emblem def={def} x={x - s / 2} y={y - s / 2} width={s} height={s} color={INK[def.tier]} strokeWidth={2.5} />}
       {!blank && (def.tier === "platinum" || def.tier === "god") && <path className="tcup-jewel" d="M32 0l4.500 4.500L32 10l-4.500-5.500z" fill="#7fd4ff" stroke="#fff" strokeWidth="1" />}
     </svg>
   );
@@ -45,13 +55,13 @@ export function sceneCrop(id: string): { file: string; zoom: number; x: number; 
 
 /** The picture of a trophy: a place in its game, and in front of it what it is about, in the light of its metal. The metal itself stands small in the corner. */
 export function TrophyArt({ def, solid = false }: { def: Def; /** What is in front has thickness and can turn. */ solid?: boolean }) {
-  const crop = sceneCrop(def.id), Emblem = emblemOf(def), [hi] = METAL[def.tier];
+  const crop = sceneCrop(def.id), [hi] = METAL[def.tier];
   return (
     <span className="tart" data-tier={def.tier} data-scene={crop ? "" : undefined} aria-hidden="true">
       {crop && <i className="tart-scene" style={{ backgroundImage: `url("${import.meta.env.BASE_URL}scenes/${crop.file}.still.webp")`, backgroundSize: `${crop.zoom}% auto`, backgroundPosition: `${crop.x}% ${crop.y}%` }} />}
       <span className={`tart-front${solid ? " is-solid" : ""}`}>
-        <Emblem className="tart-shade" color="#06080d" strokeWidth={4.6} />
-        <Emblem className="tart-emblem" color={def.tier === "secret" ? "#e9dcdf" : hi} fill="var(--glow)" fillOpacity={0.55} strokeWidth={2.2} />
+        <Emblem def={def} className="tart-shade" color="#06080d" strokeWidth={4.6} />
+        <Emblem def={def} className="tart-emblem" color={def.tier === "secret" ? "#e9dcdf" : hi} fill="var(--glow)" fillOpacity={0.55} strokeWidth={2.2} />
       </span>
       <svg className="tart-metal" viewBox="0 0 64 64"><MetalTrophy tier={def.tier} /></svg>
     </span>

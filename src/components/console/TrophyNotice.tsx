@@ -7,7 +7,10 @@ import { rarityOf, trophyCase } from "../../lib/trophies";
 import { METALS, onCustom, type TrophyShown } from "../../lib/customTrophies";
 import { playTrophy } from "../../lib/sfx";
 import { ZunoMark } from "../brand/Logo";
-import { TrophyArt, TrophyCup3D } from "./TrophyArt";
+import { Emblem, TrophyArt, TrophyCup3D } from "./TrophyArt";
+import { MadeShow } from "./MadeShow";
+import { isReducedMotion } from "../../lib/reducedMotion";
+import { cleanArt, cleanShow } from "../../lib/trophyShow";
 import { GodShow } from "./GodShow";
 import { SecretShow } from "./SecretShow";
 import { TrophyIcon } from "./TrophyIcon";
@@ -29,14 +32,14 @@ const UNSEEN = "zuno.trophies.unseen";
 const unseen = (): TrophyShown[] => {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(UNSEEN) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is TrophyShown => typeof x?.id === "string" && typeof x.label === "string" && (METALS.includes(x.tier) || x.tier === "god")) : [];
+    return Array.isArray(v) ? v.filter((x): x is TrophyShown => typeof x?.id === "string" && typeof x.label === "string" && (METALS.includes(x.tier) || x.tier === "god")).map((x) => ({ ...x, art: cleanArt(x.art), show: cleanShow(x.show) ?? undefined })) : [];
   } catch {
     return [];
   }
 };
 const keep = (list: TrophyShown[]) => {
   try {
-    localStorage.setItem(UNSEEN, JSON.stringify(list.map(({ id, label, tier, emblem }) => ({ id, label, tier, emblem }))));
+    localStorage.setItem(UNSEEN, JSON.stringify(list.map(({ id, label, tier, emblem, art, show }) => ({ id, label, tier, emblem, art, show }))));
   } catch {
     /* optional */
   }
@@ -74,15 +77,18 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
     const at = performance.now();
     row.current = at - row.current.at < 9000 ? { at, n: row.current.n + 1 } : { at, n: 0 };
     const known = ACHIEVEMENTS.find((a) => a.id === now.def.id);
-    yieldMusic(top ? (now.def.tier === "god" ? 9000 : 5000) : 1800);
-    playTrophy(now.def.tier, row.current.n, !!known && rarityOf(known) === "Ultra rare");
+    const show = isReducedMotion() ? undefined : now.def.show;
+    yieldMusic(show ? show.len * 1000 : top ? (now.def.tier === "god" ? 9000 : 5000) : 1800);
+    // A trophy with a show of its own has its sound where the show wants it.
+    const ring = !show ? 0 : show.sound === "none" ? 0 : window.setTimeout(() => playTrophy(show.sound as Exclude<typeof show.sound, "none">), show.at * 1000);
+    if (!show) playTrophy(now.def.tier, row.current.n, !!known && rarityOf(known) === "Ultra rare");
     // A new level is told once this one has had its moment.
     const lv = trophyCase(getProgress()).level, higher = lv > level.current;
     level.current = lv;
     const later = higher && !top ? window.setTimeout(() => playTrophy("level"), 2100) : 0;
     keep(unseen().filter((x) => x.id !== now.def.id));
-    const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), now.def.tier === "god" ? GOD_MS : now.def.tier === "secret" ? SECRET_MS : top ? PLATINUM_MS : quick ? QUICK_MS : STAY_MS);
-    return () => { window.clearTimeout(t); window.clearTimeout(later); };
+    const t = window.setTimeout(() => setQueue((q) => q.filter((x) => x.key !== now.key)), show ? (show.len + 0.3) * 1000 + STAY_MS : now.def.tier === "god" ? GOD_MS : now.def.tier === "secret" ? SECRET_MS : top ? PLATINUM_MS : quick ? QUICK_MS : STAY_MS);
+    return () => { window.clearTimeout(t); window.clearTimeout(later); window.clearTimeout(ring); };
   }, [now?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="tn-place" role="status" aria-live="polite">
@@ -92,7 +98,7 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
 }
 
 /** These take the whole screen first. */
-const grand = (def: TrophyShown) => ["platinum", "secret", "god"].includes(def.tier);
+const grand = (def: TrophyShown) => !!def.show || ["platinum", "secret", "god"].includes(def.tier);
 
 const fan = (i: number, n: number, near: number, step: number) => {
   const a = (i / n) * Math.PI * 2 + (i % 3) * 0.14, d = near + (i % 5) * step;
@@ -117,7 +123,12 @@ function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
   const fly = <span className="tn-fly"><span className="tn-hero-cup"><TrophyCup3D def={def} layers={13} /></span></span>;
   return (
     <>
-      {top && (
+      {def.show && (
+        <div ref={hero} className="tn-hero is-made" aria-hidden="true" style={{ "--go": `${def.show.len - 0.35}s` } as React.CSSProperties}>
+          <MadeShow show={def.show} emblem={<Emblem def={def} strokeWidth={2.2} />} cup={fly} />
+        </div>
+      )}
+      {top && !def.show && (
         <div ref={hero} className="tn-hero" data-tier={def.tier} aria-hidden="true">
           <span className="tn-dark" />
           <span className="tn-rays" /><span className="tn-rays is-back" />
@@ -130,7 +141,7 @@ function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
           {!secret && !god && <strong className="tn-word">{[..."PLATINUM"].map((c, i) => <b key={i} style={{ "--i": i } as React.CSSProperties}>{c}</b>)}</strong>}
         </div>
       )}
-      <div ref={plate} className="tn" data-tier={def.tier} data-quick={quick ? "" : undefined}>
+      <div ref={plate} className="tn" data-tier={def.tier} data-quick={quick && !def.show ? "" : undefined} style={def.show && ({ "--wait": `${def.show.len - 0.1}s`, "--all": "6s" } as React.CSSProperties)}>
         <div className="tn-box">
           <TrophyArt def={def} solid />
           <span className="tn-text">
