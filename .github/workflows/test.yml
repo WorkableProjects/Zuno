@@ -16,9 +16,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The whole suite, a sixth of the files on each machine.
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,8 +31,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npm test -- --testTimeout=60000
+      - run: npm test -- --testTimeout=60000 --shard=${{ matrix.shard }}/6
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Checks the types first.
       - run: npm run build
 
   # Plays the built app for real in each browser engine, at desktop and phone size.
