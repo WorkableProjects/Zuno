@@ -23,13 +23,13 @@ uniform vec2 R; uniform float T, G, L, S, E, X; uniform vec3 BG, A, B;
 float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 // One ribbon: a thin bright edge with light falling away under it.
 float ribbon(vec2 u, float i, out float edge){
-  float y=.30+i*.052+(.085+.07*E)*sin(u.x*1.55+T*.11+i*1.27)+.05*sin(u.x*3.1-T*.075+i*2.1)+.018*sin(u.x*6.3+T*.16+i);
-  float d=y-u.y, w=.06+.05*sin(u.x*1.9+i*1.7+T*.09);
-  edge=exp(-abs(d)*(170.-i*14.))*(.35+.65*smoothstep(-.4,1.4,sin(u.x*1.3+i*2.+T*.13)));
+  float y=.30+i*.052+(.105+.07*E)*sin(u.x*1.55+T*.34+i*1.27)+.062*sin(u.x*3.1-T*.27+i*2.1)+.022*sin(u.x*6.3+T*.61+i);
+  float d=y-u.y, w=.065+.055*sin(u.x*1.9+i*1.7+T*.31);
+  edge=exp(-abs(d)*(170.-i*14.))*(.3+.7*smoothstep(-.4,1.4,sin(u.x*1.3+i*2.+T*.42))+1.5*pow(max(0.,sin(u.x*1.1-T*.55+i*1.9)),24.));
   return smoothstep(-.004,.012,d)*exp(-max(d,0.)/max(w,.02));
 }
 float dust(vec2 u, float s, float sp){
-  vec2 g=u*s+vec2(T*sp,-T*sp*.35), c=floor(g), f=fract(g)-.5; float n=h(c);
+  vec2 g=u*s+vec2(T*sp*1.9+.25*sin(T*.35+u.y*3.),-T*sp*.9), c=floor(g), f=fract(g)-.5; float n=h(c);
   if(n<.72) return 0.;
   vec2 o=vec2(h(c+7.1),h(c+3.7))-.5;
   float r=mix(.03,.12,fract(n*41.)), d=length(f-o*.62), tw=.55+.45*sin(T*(.5+n)+n*60.);
@@ -45,27 +45,30 @@ float burst(vec2 c, float k, float t){
 void main(){
   vec2 u=gl_FragCoord.xy/R; float asp=R.x/R.y; vec2 q=vec2(u.x*asp,u.y);
   float home=1.-G;
-  vec3 mid=mix(A,B,smoothstep(.1,.95,u.x+.12*sin(T*.05)));
+  vec3 mid=mix(A,B,smoothstep(.1,.95,u.x+.16*sin(T*.17)));
   // The room: the page color, warmed low on the right.
-  float glow=exp(-length((q-vec2(asp*.78,.16+.02*sin(T*.07)))*vec2(.62,1.05))*1.75);
+  float glow=exp(-length((q-vec2(asp*(.78+.07*sin(T*.21)),.16+.05*sin(T*.29)))*vec2(.62,1.05))*1.75);
   float cool=exp(-length((q-vec2(asp*.98,.92))*vec2(.7,1.))*1.7);
   vec3 col=mix(BG,mix(BG,A,.62),glow*home*.78);
   col=mix(col,mix(BG,B,.6),cool*home*.7);
   vec3 lit=vec3(0.);
   for(float i=0.;i<6.;i+=1.){
     float e; float b=ribbon(vec2(q.x+i*.13+X*(1.+i*.12),u.y),i,e);
-    vec3 c=mix(A,B,clamp(i/5.*.75+.3*sin(u.x*2.2+i+T*.06)+.1,0.,1.));
+    vec3 c=mix(A,B,clamp(i/5.*.75+.34*sin(u.x*2.2+i+T*.24)+.1,0.,1.));
     float side=smoothstep(-.05,.75,u.x);
     lit+=c*(b*.15+e*.5)*side*(1.-i*.09);
   }
   lit*=home*(1.+E*.9);
   // The gate's rays.
-  vec2 s=vec2(q.x-asp*.05,1.06-u.y); float an=atan(s.x,s.y);
-  float ray=(.5+.5*sin(an*15.+T*.09))*(.55+.45*sin(an*31.-T*.13))*smoothstep(1.2,-.1,length(s*vec2(.8,1.)))*smoothstep(-.35,.15,an);
+  vec2 s=vec2(q.x-asp*(.05+.025*sin(T*.23)),1.06-u.y); float an=atan(s.x,s.y)+.10*sin(T*.31)+.04*sin(T*.83), far=length(s*vec2(.8,1.));
+  float wide=.5+.5*sin(an*11.-T*.42), thin=.5+.5*sin(an*23.+T*.67+1.3*sin(T*.19)), fine=.5+.5*sin(an*47.-T*1.05);
+  float ray=(wide*wide*.75+thin*wide*.5+fine*thin*.22)*(.78+.22*sin(T*.9+an*6.))*smoothstep(1.55,-.1,far)*smoothstep(-.4,.15,an);
+  // Slow clouds of haze going out along them.
+  ray*=.72+.42*sin(far*7.-T*.9+an*3.)*smoothstep(.1,.7,far);
   lit+=mix(A,vec3(1.),.45)*ray*.34*G;
   col=mix(col,mix(BG,mix(A,B,.6),.34),G*exp(-length(s)*1.5)*.8);
   // Dust, thickest along the ribbons.
-  float band=exp(-pow((u.y-.32-.12*sin(u.x*2.4+1.))*3.4,2.));
+  float band=exp(-pow((u.y-.32-.14*sin(u.x*2.4+1.+T*.3))*3.4,2.));
   vec2 dq=q+vec2(X*.5,0.);
   float dd=(dust(dq,7.,.10)*.8+dust(dq+3.3,13.,.07)*.75+dust(dq+9.1,24.,.05)*.6)*(1.+E);
   lit+=mix(vec3(1.,.8,.55),mid,.35)*dd*band*(.65+.35*G);
@@ -172,7 +175,9 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
     };
     const html = document.documentElement;
     // The opening is three seconds long and the first thing anybody sees: it plays on slow machines too.
-    const still = () => tired || isReducedMotion() || html.dataset.motion === "off" || (html.dataset.motionAuto === "still" && !html.dataset.opening && since > 5);
+    const still = () => tired || isReducedMotion() || html.dataset.motion === "off";
+    /** The page has been slowed down by itself: a quarter of the picture, half as often. On something this soft it hardly shows. */
+    const eased = () => html.dataset.motionAuto === "still" && !html.dataset.opening && since > 5;
     const loop = (t: number) => {
       raf = 0;
       if (still()) {
@@ -184,8 +189,9 @@ export function ZunoField({ gate = false }: { gate?: boolean }) {
       raf = requestAnimationFrame(loop);
       if (document.hidden || "vt" in html.dataset || "launching" in html.dataset) { last = t; return; }
       const dt = (t - last) / 1000;
-      if (dt < 1 / FPS - 0.004) return;
-      if (last) pace(dt);
+      if (dt < (eased() ? 2 : 1) / FPS - 0.004) return;
+      if (eased() && fit > 0.5) { fit = 0.5; size(); }
+      if (last) pace(eased() ? dt / 2 : dt);
       last = t;
       clock += Math.min(0.1, dt);
       const opening = html.dataset.opening;
