@@ -1,4 +1,5 @@
 /** One player on a turntable, in the uniform and gear he will wear on Sunday: the same model as the field. */
+import { fit } from "./fit";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -105,7 +106,7 @@ export default function GearView({ man, wear, team, away, look, act, coach }: { 
       if (!w || !h) return;
       const dt = Math.min(0.1, (t - begin) / 1000);
       begin = t;
-      r.setSize(w, h, false);
+      fit(r, w, h);
       cam.aspect = w / h;
       clock += dt;
       // The whole man goes all the way round. For a close look he only sways, so what you are choosing stays in view.

@@ -80,6 +80,7 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { duel.current?.dress(sides); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (duel.current) duel.current.aside = page === "jerseys" && whose === side ? side : null; }, [page, whose, side, ready]);
+  useEffect(() => { if (duel.current) duel.current.covered = !!show; }, [show]);
   useEffect(() => () => { hush.current?.(); hushBooth(); }, []);
 
   const ids: Array<NetworkId | Station> = nfl ? STATION_IDS : [...NETWORK_IDS, ...GUESTS], chosen = nfl ? saved.station : saved.network;
@@ -161,11 +162,6 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
   const theme = show && look(show.id);
   return (
     <div className="mu" data-pack={pack} style={versusVars(VERSUS[pack])} ref={root} data-nav-scope data-side={side ? "left" : "right"} data-going={going || undefined} role="dialog" aria-modal="true" aria-label={`${teams[1].name} at ${teams[0].name}`}>
-      <div className="mu-place" aria-hidden="true">
-        <i className="mu-sky" /><i className="mu-cloud" /><i className="mu-cloud is-2" />{Array.from({ length: 26 }, (_, k) => <u key={k} style={v({ "--x": (k * 37) % 100, "--y": (k * 23) % 52, "--i": k % 7 })} />)}
-        <i className="mu-bowl" /><i className="mu-grass" /><i className="mu-walk" />
-        {([1, 0] as const).map((i) => <div key={i} className={`mu-wall${i ? "" : " is-r"}`} style={v({ "--a": teams[i].colors[0], "--b": teams[i].colors[1] })}>{Array.from({ length: 12 }, (_, k) => <b key={k} style={v({ "--i": k })}>{teams[i].abbr}</b>)}</div>)}
-      </div>
       <Place pack={pack} teams={teams} />
       <div className="mu-duel" ref={stage} data-ready={ready || undefined} aria-hidden="true" />
       {flat && <div className="mu-flat" aria-hidden="true">{([1, 0] as const).map((i) => <span key={i}><TeamLogo team={teams[i]} size={260} /><img src={portraitUrl(best[i][0], teams[i].colors)} alt="" /></span>)}</div>}

@@ -96,7 +96,11 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 Twitch, SportsCenter and Colossus (`networks/Air.tsx`) never open a box beside themselves: a flag, a try, a fact or the final is said by a part of the
 machine. Each has an engine (`broadcast/air/engine.ts`, pure and tested) that is fed by bug events and by `pulse.ts`, and writes `--heat`, `--beat`,
 `--voice` and `--pull` to the scorebug. Whoever adds a moment to PLAYS gives it a worth in `WORTH` and a line in `SAID`. Colossus alone has the acts of the
-hall (`segments/Hall.tsx`): the Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates.
+hall (`segments/Hall.tsx`; Twitch has the poll, the clips and the raid, SportsCenter the rundown and the sign-off): the Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates.
+
+Their 3D is one engine (`broadcast/hook/air3d.ts`): a world per channel for boards (`calm`) and touchdowns (`score`), and `MOMENTS`, one line per kind of
+play, for everything thrown over the picture (`hit`). A new kind of play gets a line there in all three. It lies on the field, under every control, never
+over a live ball, and stops by itself on a slow device. A renderer gets its size through `fit()` (`field3d/fit.ts`), never with `setSize` in every frame.
 
 ### How it has to behave
 

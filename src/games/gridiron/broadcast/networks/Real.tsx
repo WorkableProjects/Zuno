@@ -114,7 +114,7 @@ export function RealBug(s: Shown) {
   const { bug, teams, theme, info, event, e, colors } = s;
   const tv = theme.tv!, fact = useFact(info, bug), mark = roundMark(theme.id, teams[0].conf), day = HOLIDAYS.has(theme.id);
   // These three say everything inside the machine itself. Only a score takes the picture.
-  if (isAir(tv)) return <>{event && e && e.size === "takeover" && !/final|flag|injury/.test(e.kind) && <TdShow theme={theme} key={event.id} e={e} team={teams[e.side]} pack={tv} colors={colors[e.side]} ms={event.ms} />}<AirBug {...s} /></>;
+  if (isAir(tv)) return <>{event && e && e.size === "takeover" && !/final|flag|injury/.test(e.kind) && <TdShow theme={theme} key={event.id} e={e} team={teams[e.side]} pack={tv} colors={colors[e.side]} foe={colors[e.side ? 0 : 1].bg} take={event.id % 3} power={Math.min(1, (s.bug.teams[0].score + s.bug.teams[1].score) / 60)} ms={event.ms} />}<AirBug {...s} /></>;
   return (
     <>
       {event && e && tv === "d3" && e.size === "takeover" && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (

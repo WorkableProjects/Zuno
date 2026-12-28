@@ -11,8 +11,8 @@ import { kitOf } from "../../gridiron/field3d/kit";
 import { FIELD, type StadiumTeam } from "../../gridiron/field3d/look";
 import { FieldStage } from "../../gridiron/field3d/stage";
 
-const HOME: StadiumTeam = { id: 7, city: "Zuno", name: "Gridiron", abbr: "ZG", colors: ["#0f5c38", "#f2b431"], logo: { shape: "shield", glyph: "ZG" }, market: "Large" };
-const AWAY: StadiumTeam = { id: 8, city: "River City", name: "Anchors", abbr: "RCA", colors: ["#8f2630", "#e9eae5"], logo: { shape: "diamond", glyph: "RC" }, market: "Medium" };
+const HOME: StadiumTeam = { id: 7, city: "Zuno", name: "Gridiron", abbr: "ZG", colors: ["#1a2fd0", "#ffffff"], logo: { shape: "shield", glyph: "ZG" }, market: "Large" };
+const AWAY: StadiumTeam = { id: 8, city: "River City", name: "Anchors", abbr: "RCA", colors: ["#0b1030", "#a9bcff"], logo: { shape: "diamond", glyph: "RC" }, market: "Medium" };
 
 /** They burst out, line the way, then pour onto the field together. */
 const TEAM: Man[] = [[12, 75, 222], [54, 74, 244], [87, 77, 252], [28, 71, 214], [11, 73, 196], [71, 78, 316], [91, 77, 272], [24, 71, 195], [55, 75, 306], [83, 72, 190], [97, 75, 308], [32, 73, 204], [66, 76, 314], [52, 74, 240], [18, 72, 188], [76, 78, 312], [41, 73, 210], [90, 76, 268]].map(([num, heightIn, weightLb]) => ({ num, heightIn, weightLb }));

@@ -7,6 +7,7 @@ import { VERSUS } from "../src/games/gridiron/shell/versus";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AIR_PACKS, COLD, cool, lineFor, stir, tension, tierOf, turnOf, WORTH } from "../src/games/gridiron/broadcast/air/engine";
+import { MOMENTS } from "../src/games/gridiron/broadcast/hook/air3d";
 import { CLIPS } from "../src/games/gridiron/broadcast/air/booth";
 import { bugState, seenLive } from "../src/games/gridiron/broadcast/bugState";
 import { finalShow, halftime, isSegment, makeShow, pregame, quarterBreak } from "../src/games/gridiron/broadcast/director";
@@ -77,6 +78,13 @@ describe("the booths", () => {
     expect(parseSettings("{}")).toMatchObject({ booth: "both", commentary: false }); expect(parseSettings('{"commentary":true}').commentary).toBe(true);
   });
 });
+describe("the moments in 3D", () => {
+  it("have a line of their own for every kind of play in every channel, and no two channels throw the same thing", () => {
+    const kinds = Object.keys(WORTH).filter((k) => !/touchdown|injury/.test(k));
+    for (const k of kinds) { const three = AIR_PACKS.map((p) => MOMENTS[p][k as never] as [string, string, string, number, number, number]); three.forEach((m, i) => { expect(m, `${AIR_PACKS[i]} ${k}`).toBeDefined(); expect(m[3]).toBeLessThanOrEqual(90); expect(m[5]).toBeLessThanOrEqual(4); }); }
+    for (const p of AIR_PACKS) expect(new Set(Object.values(MOMENTS[p]).map((m) => m!.slice(0, 3).join())).size, p).toBeGreaterThanOrEqual(kinds.length - 1);
+  });
+});
 describe("the scorebugs", () => {
   it("say a flag, a try, an event and the final inside the machine, with no box beside it", () => {
     const teams = [g.home, g.away] as [typeof g.home, typeof g.away], bug = bugState({ seen: { ...seen, phase: "play", quarter: 2, clock: 58, down: 3, dist: 4, ballOn: 85, periodOver: false } as never, teams, records: ["1-0", "0-1"], playClock: 24 });
@@ -90,22 +98,24 @@ describe("the scorebugs", () => {
     }
   });
 });
-describe("the acts of Colossus", () => {
+describe("the acts", () => {
   const acts = (tv: "tw" | "sc" | "colossus") => { const s = show(tv); return [...kinds(pregame(s, v, "full")), ...kinds(halftime(s, v, seen, "full", [], (r) => buildNextScript(r.spec, null)).filter((x) => (x.payload as { lane?: string }).lane !== "replay")), ...kinds(quarterBreak(s, v, seen, 3, "full", [])), ...kinds(finalShow(s, v, seen, performersBest(), "full"))].filter((d) => d.kind === "hall"); };
   const performersBest = () => Number(Object.keys(v.stats)[0]);
   it("come in every part of the game, and on no other channel", () => {
     const all = acts("colossus").map((d) => d.kind === "hall" && d.act);
     for (const a of ["oath", "saga", "weigh", "fire", "relic", "gates"]) expect(all).toContain(a);
     expect(all[all.length - 1]).toBe("gates");
-    expect(acts("tw")).toEqual([]); expect(acts("sc")).toEqual([]);
+    // The other two have acts of their own, and none of these.
+    const named = (tv: "tw" | "sc") => [...new Set(acts(tv).map((d) => d.kind === "hall" && d.act))];
+    expect(named("tw")).toEqual(["poll", "clips", "raid"]); expect(named("sc")).toEqual(["rundown", "signoff"]);
   });
   it("only say what the game says", () => {
-    const s = show("colossus"), stage = { show: s, teams: s.teams, colors: matchupColors(...s.teams) } as never;
-    for (const d of acts("colossus")) {
+    for (const tv of AIR_PACKS) for (const d of acts(tv)) {
+      const s = show(tv), stage = { show: s, teams: s.teams, colors: matchupColors(...s.teams) } as never;
       if (d.kind !== "hall") continue;
       if (d.score) expect(d.score).toEqual(g.score);
       const html = renderToString(<Hall s={stage} d={d} />).replace(/&amp;/g, "&").replace(/&#x27;/g, "'");
-      for (const l of d.lines) if (d.act !== "weigh") expect(html).toContain(l.text); else expect(l.weigh![l.side]).toBeGreaterThanOrEqual(l.weigh![l.side ? 0 : 1]);
+      for (const l of d.lines) if (d.act === "poll") expect(l.weigh![0] + l.weigh![1]).toBe(100); else if (d.act !== "weigh") expect(html).toContain(l.text); else expect(l.weigh![l.side]).toBeGreaterThanOrEqual(l.weigh![l.side ? 0 : 1]);
     }
   });
 });

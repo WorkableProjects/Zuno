@@ -1,4 +1,5 @@
 /** Around the league on a map of the country: the states fly in and lock together, and the camera goes from game to game, each on a pin over the city it is played in. State shapes: us-atlas (ISC, from the U.S. Census Bureau). */
+import { fit } from "../../field3d/fit";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Team } from "../../gmTypes";
@@ -66,7 +67,7 @@ export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"le
         // Back out over the whole country, with every score on it.
         if (end > 0) { eye.lerp(e0.copy(far).multiplyScalar(0.86), end); aim.lerp(a0.copy(mid), end); } }
       pins.forEach((p, k) => { p.sprite.visible = on >= 0 && k <= on; if (!p.sprite.visible) return; if (p.done++ % 12 === 0 && p.done < 200) p.paint(); const q = spot(k), u = Math.min(1, Math.max(0, (n - k) / 0.2)), size = ((k === on ? 1 : 0.62) * (1 - end) + 1.5 * end) * (u < 1 ? 1 + 0.35 * Math.sin(u * Math.PI) : 1) * Math.max(0.01, ease(u)); p.sprite.position.set(q.x, 0.3, q.z); p.sprite.scale.set(1.75 * size, 1.23 * size, 1); });
-      r.setSize(w, h, false); cam.aspect = w / h; cam.fov = 34 * Math.max(1, 1.3 / cam.aspect); cam.position.copy(eye); cam.lookAt(aim); cam.updateProjectionMatrix(); r.render(scene, cam);
+      fit(r, w, h); cam.aspect = w / h; cam.fov = 34 * Math.max(1, 1.3 / cam.aspect); cam.position.copy(eye); cam.lookAt(aim); cam.updateProjectionMatrix(); r.render(scene, cam);
     });
     return () => { gone = true; loan.back(); trash.forEach((x) => x.dispose()); grid.geometry.dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

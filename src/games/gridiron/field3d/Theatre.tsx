@@ -1,4 +1,5 @@
 /** Plays a little film from gmFilms.ts: draft night with its stage and its green room, or a contract signed in the coach's office. */
+import { fit } from "./fit";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -160,7 +161,7 @@ export default function Theatre(props: TheatreProps) {
       last = ms;
       if (!w || !h || !men.size) return;
       t += dt;
-      r.setSize(w, h, false); cam.aspect = w / h;
+      fit(r, w, h); cam.aspect = w / h;
       for (; done < steps.length && steps[done].t <= t; done++) {
         const s = steps[done], m = men.get(s.who);
         if (!m) continue;
