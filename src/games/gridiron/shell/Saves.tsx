@@ -109,7 +109,7 @@ export function Saves({ file, onRoad, onExit, onLoad }: { file: GridironFile; on
         <header>
           <Btn look="quiet" onClick={onExit}><ArrowLeft size={18} aria-hidden="true" />Back to Zuno</Btn>
           <h1 ref={head} tabIndex={-1} data-screen-title className="gx-logo">Gridiron GM</h1>
-          <p>Coach a high school, a college or a club in the pros. Build a roster, call the plays and win it all.{file.content.league ? " This file brings its own league." : ""}</p>
+          <p>Coach a high school, a college, or a club in the Zuno league or the NFL. Build a roster, call the plays and win it all.{file.content.league ? " This file brings its own league." : ""}</p>
         </header>
         {imported && (
           <section className="gx-slab gx-import" aria-labelledby="gx-imp-t">

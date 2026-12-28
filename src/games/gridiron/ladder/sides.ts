@@ -179,7 +179,7 @@ export const mainKeys = (pos: Pos) => Object.keys(OVR_WEIGHTS[pos]);
 
 /** A freshman, a new man at a college, or somebody a pro club has built around, as good as his team usually has them. */
 function newcomer(r: Rng, seed: number, id: number, level: Level, team: number, p: number, yrs: number): Star {
-  const lead = usual(level, p) + (level === "hs" ? 6 : level === "college" ? 7 : 5), ovr = level === "pro" ? clamp(gauss(r, lead, 4), 72, 96) : gauss(r, lead + (yrs - 2) * 3.4, 3.2);
+  const lead = usual(level, p) + (level === "hs" ? 6 : level === "college" ? 3 : 5), ovr = level === "pro" ? clamp(gauss(r, lead, 4), 72, 96) : gauss(r, lead + (yrs - 2) * 3.4, 3.2);
   const pot = level === "pro" ? ovr + Math.max(0, gauss(r, 3, 3)) : ovr + (3 - yrs) * 3.4 + Math.abs(gauss(r, level === "hs" ? 15 : 8, 6));
   return makeStar(seed, id, level, team, clamp(ovr, 40, 96), clamp(pot, 50, 98), yrs);
 }
@@ -312,7 +312,7 @@ export function standing(x: Side, level: Level, year: number, live?: ReadonlySet
 
 /** One year older: the young get better, and in the pros the old get slower. */
 function older(r: Rng, s: Star) {
-  const d = s.age < 23 ? gauss(r, 3.6, 2) : s.age < 26 ? gauss(r, 2, 1.7) : s.age < 28 ? gauss(r, 0.9, 1.5) : s.age < 31 ? gauss(r, -0.5, 1.4) : gauss(r, -2.3, 1.7);
+  const d = s.age < 18 ? gauss(r, 3.6, 2) : s.age < 23 ? gauss(r, 2.5, 1.9) : s.age < 26 ? gauss(r, 2, 1.7) : s.age < 28 ? gauss(r, 0.9, 1.5) : s.age < 31 ? gauss(r, -0.5, 1.4) : gauss(r, -2.3, 1.7);
   s.ovr = Math.round(clamp(s.ovr + (d > 0 ? Math.min(d, Math.max(0.4, s.pot - s.ovr)) : d), 35, 99));
   s.age++;
   s.yrs++;

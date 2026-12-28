@@ -13,8 +13,8 @@ export function gradeFromScore(score: number): string {
 }
 
 const FINISH_POINTS: Array<[RegExp, number]> = [
-  [/^Won the (State|National) Championship/, 30], [/(state|national) final$/, 24], [/semifinal$/, 18], [/quarterfinal$/, 13], [/^Won the .*Bowl$/, 12], [/^Lost the .*Bowl$/, 7],
-  [/^Won the (Zuno|Super) Bowl/, 30], [/(Zuno|Super) Bowl$/, 25], [/Conference championship$/, 20], [/Divisional round$/, 15], [/Wild Card round$/, 10], [/^Playoffs/, 10],
+  [/^Won the (State|National) Championship/, 30], [/(state|national) final$/, 24], [/semifinal$/, 18], [/quarterfinal$/, 13],
+  [/^Won the (Zuno|Super) Bowl/, 30], [/^Won the .*Bowl$/, 12], [/^Lost the .*Bowl$/, 7], [/(Zuno|Super) Bowl$/, 25], [/Conference championship$/, 20], [/Divisional round$/, 15], [/Wild Card round$/, 10], [/^Playoffs/, 10],
 ];
 export const finishPoints = (finish: string) => FINISH_POINTS.find(([r]) => r.test(finish))?.[1] ?? 0;
 
