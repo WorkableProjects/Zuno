@@ -177,6 +177,17 @@ describe("gridiron stadium sound", () => {
     expect(fired).toEqual(["turf"]);
   });
 
+  it("holds what follows a big hit back for as long as the picture catches, and not when big hits are off", () => {
+    const sound = new StadiumSound(), waits: number[] = [];
+    (sound as any).fire = (_: unknown, wait: number) => waits.push(wait);
+    const go = () => { sound.load([{ t: 2.1, name: "ohh", power: 1 }], 0, { live: true, dir: 1 }); sound.time(1.5); sound.time(1.98); };
+    go();
+    sound.catches([{ t: 2, kind: "hit", power: 1, who: 15, on: 6 }]);
+    go();
+    expect(waits[0]).toBeCloseTo(0.12, 6);
+    expect(waits[1]).toBeGreaterThan(0.35);
+  });
+
   it("picks what is heard between plays, exposes the and preference parser", () => {
     expect(parseSoundLevel("off")).toBe("off");
     expect(parseSoundLevel("low")).toBe("low");

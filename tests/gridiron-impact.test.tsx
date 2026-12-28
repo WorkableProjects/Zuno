@@ -12,7 +12,7 @@ import { Impact, Momentum } from "../src/games/gridiron/broadcast/Impact";
 import { parseSettings } from "../src/games/gridiron/broadcast/settings";
 import { Jolt } from "../src/games/gridiron/field3d/jolt";
 import { planOf } from "../src/games/gridiron/plays/pickList";
-import { advance, felt, FELT, impactsOf, impactWord, rateAt, type Impact as Hit } from "../src/games/gridiron/sim/log/impacts";
+import { advance, felt, FELT, impactsOf, impactWord, lasts, rateAt, type Impact as Hit } from "../src/games/gridiron/sim/log/impacts";
 import type { PlayLog, PlayLogEvent } from "../src/games/gridiron/sim/log/playlog";
 import { toScript } from "../src/games/gridiron/sim/log/script";
 import { runPlay } from "../src/games/gridiron/sim/play/run";
@@ -51,6 +51,22 @@ describe("moments", () => {
     // Nobody waits for it at four times the speed.
     expect(advance([x], 1.9, 0.1, 4)).toBeCloseTo(2.3, 6);
     expect(felt([1, 2, 3, 4].map((t) => ({ ...x, t, power: 0.5 + t / 10 })))).toHaveLength(2);
+  });
+});
+
+describe("what is heard after a hit", () => {
+  const x: Hit = { t: 2, kind: "hit", power: 1, who: 15, on: 6 };
+  it("waits as long as the picture does", () => {
+    // From just before it to a tenth after it: that long until the picture is there too.
+    const wait = lasts([x], 1.98, 2.1, 1);
+    expect(wait).toBeGreaterThan(0.35);
+    expect(advance([x], 1.98, wait, 1)).toBeCloseTo(2.1, 2);
+    expect(advance([x], 1.98, lasts([x], 1.98, 2.1, 0.5), 0.5)).toBeCloseTo(2.1, 2);
+  });
+  it("is on time everywhere else: before it, without it, and at four times the speed", () => {
+    expect(lasts([x], 1.5, 1.6, 1)).toBeCloseTo(0.1, 6);
+    expect(lasts([], 1.98, 2.1, 1)).toBeCloseTo(0.12, 6);
+    expect(lasts([x], 1.98, 2.1, 4)).toBeCloseTo(0.03, 6);
   });
 });
 
@@ -122,6 +138,15 @@ describe("the picture", () => {
     const calm = new Jolt(true);
     calm.hit(1, { x: 66, z: 30 });
     expect(calm.apply(shot, 0.1)).toBe(shot);
+  });
+  it("is shoved the way he was hit, and comes to rest", () => {
+    // The camera looks along x, so a man driven along z goes across the picture.
+    const across = (z: number) => { const j = new Jolt(false); j.hit(1, null, { x: 0, z }); let most = 0; for (let i = 0; i < 9; i++) { const d = j.apply({ eye: [40, 12, 24], target: [60, 1, 24], fov: 40 } as never, 1 / 60).target[2] - 24; if (Math.abs(d) > Math.abs(most)) most = d; } return most; };
+    expect(across(1)).toBeGreaterThan(0.1);
+    expect(across(-1)).toBeLessThan(-0.1);
+    const j = new Jolt(false); j.hit(1, null, { x: 0, z: 1 });
+    let s = shot; for (let i = 0; i < 60; i++) s = j.apply(shot, 1 / 60);
+    expect(s).toEqual(shot);
   });
   it("says who and how hard, and can be turned off", () => {
     const card = (body: boolean, flash: boolean) => renderToString(createElement(Impact, { hit: { key: 1, word: "Crushing hit", num: 54, name: "M. Louis", side: 0, power: 0.96, body }, vars: {}, flash }));

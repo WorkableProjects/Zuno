@@ -8,6 +8,7 @@
  *   when there is not: leaving, a hidden tab, mute, sfx off, or the option set to off. It also fires the field cues
  *   from the playback time it is told, so a skip or a scrub never plays what was jumped over.
  */
+import { lasts, type Impact } from "./sim/log/impacts";
 import { Bag, heckler, perform, type ChantId } from "./gmVoices";
 import { ritualOf } from "./nfl/rituals";
 import { getVolume, isMuted, subscribeMuted } from "../../lib/audio";
@@ -430,6 +431,7 @@ export class StadiumSound {
   private dir: 1 | -1 = 1;
   private live = true;
   private speed = 1;
+  private held: Impact[] = [];
   private view: View = "behind";
   private readonly ball: [number, number] = [60, 26.7];
   private readonly lastAt = new Map<CueName, number>();
@@ -563,6 +565,10 @@ export class StadiumSound {
     this.dir = o.dir;
     this.seek(from);
   }
+  /** The hits the picture catches on, or none of them: the sounds that follow one wait for it. */
+  catches(list: Impact[]) {
+    this.held = list;
+  }
   playback(speed: number, view: View) {
     this.speed = speed;
     this.view = view;
@@ -584,7 +590,7 @@ export class StadiumSound {
     while (this.next < this.cues.length && this.cues[this.next].t <= until) {
       const c = this.cues[this.next++];
       if (c.t < t - 0.03) continue;
-      this.fire(c, Math.max(0, c.t - t) / Math.max(0.1, this.speed));
+      this.fire(c, lasts(this.held, t, c.t, Math.max(0.1, this.speed)));
     }
   }
   /** Something that has just happened in a play nobody has seen the end of. */

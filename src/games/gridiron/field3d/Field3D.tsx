@@ -295,7 +295,7 @@ export function Field3D(p: Field3DProps) {
         for (const x of list) if (x.t > before && x.t <= r.t && q.speed <= 2) {
           const at = f.where(x.on ?? x.who), won = f.film.sides[x.who < 11 ? 0 : 1];
           q.onImpact?.(x);
-          if (show) { const look = seen(x, f.where(x.who), x.on === undefined ? null : f.where(x.on), f.ballAt); if (look.knock) jolt.current.hit(look.knock, look.closer && !now ? at : null); }
+          if (show) { const by = f.where(x.who), on = x.on === undefined ? null : f.where(x.on), look = seen(x, by, on, f.ballAt); if (look.knock) jolt.current.hit(look.knock, look.closer && !now ? at : null, by && on ? { x: on.x - by.x, z: on.z - by.z } : null); }
           if (at) s.atmosphere.blast(at.x, at.z, x.power);
           // Everybody is on his feet for one of their own. For the other side it is a sharp breath.
           if (x.power >= 0.4) s.stadium.cheer(won === 0 || q.neutral ? 0.35 + 0.6 * x.power : 0.25 + 0.2 * x.power);
