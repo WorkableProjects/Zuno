@@ -64,3 +64,6 @@ export function readable(ground: string, wanted: string): string {
 
 /** On the ball: 1 for a white stripe round each end, as schools and colleges play with. The league's own ball has none. */
 export const STRIPES = { value: 0 };
+
+/** How deep snow lies and how wet everything is, 0 to 1 each: read by whatever is out in it (stands, benches, seats, visors, fans). */
+export const LYING = { value: 0 }, DRENCHED = { value: 0 };

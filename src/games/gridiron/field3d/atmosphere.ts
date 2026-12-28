@@ -26,11 +26,11 @@ const seeds = (g: THREE.InstancedBufferGeometry, n: number, seed: number) => {
 };
 const PUFFS = 760;
 const RIBBONS = 64, BENDS = 26;
-type Puff = "breath" | "snow" | "water" | "dust" | "turf" | "sweat" | "powder";
+type Puff = "breath" | "snow" | "water" | "dust" | "turf" | "crumb" | "sweat" | "powder";
 const LOOKS: Record<Puff, { color: string; size: number; life: number; a: number }> = {
   breath: { color: "#E9EEF4", size: 0.2, life: 1.1, a: 0.34 }, snow: { color: "#F2F6FB", size: 0.2, life: 0.75, a: 0.8 }, powder: { color: "#EEF3FA", size: 0.4, life: 1.9, a: 0.3 },
   water: { color: "#D5E0E8", size: 0.13, life: 0.5, a: 0.85 }, dust: { color: "#B99A6A", size: 0.3, life: 1.3, a: 0.42 },
-  turf: { color: "#4B6A34", size: 0.06, life: 0.75, a: 0.95 }, sweat: { color: "#EEF4F8", size: 0.045, life: 0.5, a: 0.8 },
+  turf: { color: "#4B6A34", size: 0.06, life: 0.75, a: 0.95 }, crumb: { color: "#17181A", size: 0.032, life: 0.6, a: 1 }, sweat: { color: "#EEF4F8", size: 0.045, life: 0.5, a: 0.8 },
 };
 
 export class Atmosphere {
@@ -57,7 +57,7 @@ export class Atmosphere {
   private go = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
   private tint = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
   private next = 0;
-  private was = new Map<number, { x: number; z: number; step: number; print: number; foot: number; breath: number; vx?: number; vz?: number }>();
+  private was = new Map<number, { x: number; z: number; step: number; print: number; foot: number; breath: number; dug?: number; vx?: number; vz?: number }>();
   private w: Weather | null = null;
   private wait = 6;
   private strikes: number[] = [];
@@ -272,9 +272,8 @@ void main() {
     if (!w || dt <= 0) return;
     const snowy = w.snow > 0.12;
     const wet = w.sky === "rain" && w.wet > 0.4;
-    const dry = (w.dust ?? 0) > 0;
     const cold = (w.cold ?? 0) > 0.3;
-    if (!snowy && !wet && !cold && !dry) return;
+    // On a dry clear day nothing hangs in the air, but a hard cut still tears something out of the ground.
     // Shoes sink into a soaked field as well: it is torn up where the game has been.
     for (let i = 0; i < count; i++) {
       const p = where(i);
@@ -284,6 +283,12 @@ void main() {
       const [dx, dz] = [p.x - o.x, p.z - o.z];
       const gone = Math.hypot(dx, dz);
       const speed = gone / dt;
+      const turned = o.vx === undefined ? 0 : Math.hypot(dx / dt - o.vx, dz / dt - (o.vz ?? 0)) / dt, dug = (o.dug = Math.max(0, (o.dug ?? 0) - dt));
+      if (!snowy && !dug && turned > 13 && turned < 90 && speed > 2.6 && (p.top ?? 1.9) > 1.05) {
+        o.dug = 0.34;
+        const hard = clamp((turned - 10) / 22, 0.3, 1), bx = -(dx / dt) * 0.35, bz = -(dz / dt) * 0.35;
+        for (let k = 0; k < 3 + 5 * hard; k++) this.puff(k % 3 ? "crumb" : "turf", [p.x + (this.rand() - 0.5) * 0.2, 0.05, p.z + (this.rand() - 0.5) * 0.2], [bx + (this.rand() - 0.5) * 1.6, 0.9 + 1.7 * hard * this.rand(), bz + (this.rand() - 0.5) * 1.6], 0.7 + 0.7 * this.rand());
+      }
       o.vx = dx / dt; o.vz = dz / dt;
       o.x = p.x;
       o.z = p.z;
@@ -340,7 +345,7 @@ void main() {
     };
     spray("sweat", Math.round(16 * power), 1.45, 3.4, 1.8);
     if (wet) { this.spray.step(wet, x, z, 0, 0, 3.4 * power); if (wet !== "dust") for (let k = 0; k < 7 * power; k++) this.spray.off(wet, x + (this.rand() - 0.5) * 0.4, 1.2 + 0.4 * this.rand(), z + (this.rand() - 0.5) * 0.4, (this.rand() - 0.5) * 5, (this.rand() - 0.5) * 5); }
-    else spray("turf", Math.round(22 * power), 0.06, 2.6, 3.2);
+    else { spray("turf", Math.round(16 * power), 0.06, 2.6, 3.2); spray("crumb", Math.round(14 * power), 0.05, 2.9, 3.4); }
     if (!wet) spray("dust", Math.round(8 * power), 0.12, 1.5, 0.7);
   }
 

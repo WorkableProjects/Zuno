@@ -175,7 +175,8 @@ export class StadiumBed {
     this.presence = this.gain(0);
     this.presence.gain.setValueAtTime(0, t);
     this.presence.gain.linearRampToValueAtTime(1, t + fade);
-    this.presence.connect(out);
+    this.side = this.gain(1);
+    this.presence.connect(this.side).connect(out);
     this.react = this.gain(1);
     // Snow in the air and on every surface takes the edge off; a roof keeps the low end in.
     const air = this.filter("lowpass", weather === "Snow" ? 1700 : dome ? 4200 : 6500, 0.5);
@@ -309,6 +310,14 @@ export class StadiumBed {
     this.bright.gain.setTargetAtTime(0.12 + 0.6 * mood.level ** 1.3, t, slow);
     this.wall.gain.setTargetAtTime(wallOf(mood), t, slow * 1.3);
   }
+  private readonly side: GainNode;
+  /** The stands make room for a sharp sound on the field, and are back a fifth of a second later. */
+  dip(much: number, wait = 0) {
+    const { gain } = this.side, t = this.ac.currentTime + wait;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(1 - much, t, 0.014);
+    gain.setTargetAtTime(1, t + 0.13, 0.17);
+  }
   /** Steps back behind a pause, a halftime sheet or a card on air. 1 is in the seats. */
   duck(near: number) {
     if (near === this.near) return;
@@ -395,6 +404,8 @@ export class StadiumBed {
 /** Script seconds in one tick beyond which the playhead was moved, not played. */
 const JUMP = 0.8;
 /** Real seconds between two of the same cue. */
+/** How far the crowd steps back for it. */
+const DIP: Partial<Record<CueName, number>> = { whistle: 0.34, hit: 0.3, snap: 0.16, kick: 0.24, catch: 0.14, horn: 0.3 };
 const GAP: Partial<Record<CueName, number>> = { pads: 0.05, hit: 0.09, turf: 0.1, step: 0.12, whistle: 0.6, cheer: 0.7, groan: 0.7, roar: 2, boo: 1.5, gasp: 0.6, ohh: 0.8, boom: 0.25 };
 
 interface GroundNoise { what: "steps" | "dive"; ground: "water" | "snow" | "dust"; power: number; pan: number }
@@ -591,7 +602,10 @@ export class StadiumSound {
     const now = this.field.voice.ac.currentTime + wait;
     if (now - (this.lastAt.get(c.name) ?? -1e9) < (GAP[c.name] ?? 0.05)) return;
     this.lastAt.set(c.name, now);
-    const level = this.level === "low" ? 0.6 : 1;
+    const level = this.level === "low" ? 0.6 : 1, dip = DIP[c.name];
+    if (dip && c.power > 0.35) this.bed.dip(dip * Math.min(1, 0.5 + 0.5 * c.power), wait);
+    // Never more at once than anybody could tell apart: small things are the first to be left out.
+    if (this.field.rack.voices > 26 && (c.name === "step" || c.name === "turf" || c.name === "pads")) return;
     if (c.name === "whistle") return whistle(c.power < 0.8 ? 0.3 : 0.42, wait, level);
     if (c.name === "horn") return horn(wait, level);
     if (isCrowd(c.name)) { if (c.name === "roar" && c.power >= 1 && this.live) this.sing("score", wait + 2.4, 1); return this.bed.answer(c.name, c.power, wait); }

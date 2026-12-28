@@ -6,6 +6,7 @@
 import { soften } from "./suit";
 import * as THREE from "three";
 import { defaultGear, inkOf, INK, type Gear, type GearColor, type Wear } from "../gmGear";
+import { DRENCHED, LYING } from "./look";
 import type { VisorMade } from "../gmPieces";
 import type { PlayLogPlayer } from "../sim/log/playlog";
 import type { TeamLook } from "./playerView";
@@ -305,6 +306,15 @@ export function visorMaterial(kind: Exclude<Gear["visor"], "none">, look: TeamLo
     m!.onBeforeCompile = (sh) => {
       sh.vertexShader = "varying vec3 vGlass;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlass = position;");
       sh.fragmentShader = "varying vec3 vGlass;\nfloat glassCut(vec2 p) { vec2 c = floor(p); vec2 h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5); if (h.x < .72) return 0.; vec2 q = fract(p) - .5; float a = h.y * 6.283; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); return smoothstep(.022, .004, abs(q.y + q.x * q.x * .3)) * smoothstep(.46, .2, abs(q.x)); }\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "{ float close1 = 1. - smoothstep(2.5, 6., length(vViewPosition)); if (close1 > .01) { vec2 g = vec2(atan(vGlass.x, vGlass.z) * 9., vGlass.y * 90.); float s = max(glassCut(g), glassCut(g * 1.9 + 7.3) * .6) * close1; outgoingLight += s * .22; diffuseColor.a = min(1., diffuseColor.a + s * .3); } }\n#include <opaque_fragment>");
+      // A thin film on the outside: gold at one angle, violet and blue at another. Drops run down it in the rain, and frost creeps in from its edge.
+      sh.uniforms.uLying = LYING; sh.uniforms.uDrench = DRENCHED;
+      sh.fragmentShader = "uniform float uLying, uDrench;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", `{
+        float nv = clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.), ph = nv * 7. + vGlass.y * 26.; vec3 film = .5 + .5 * cos(ph + vec3(0., 2.1, 4.2));
+        outgoingLight += film * pow(1. - nv, 1.6) * .16 * diffuseColor.a;
+        vec2 g = vGlass.xy * vec2(260., 190.), cell = floor(g); float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453), bead = smoothstep(.34, .1, length(fract(g) - .5)) * step(1. - .3 * uDrench, h); outgoingLight += bead * .35; diffuseColor.a = max(diffuseColor.a, bead * .5);
+        float frost = smoothstep(.25, .9, uLying) * smoothstep(.5, .0, nv) * (.6 + .4 * h); outgoingLight = mix(outgoingLight, vec3(.7, .76, .82), frost * .6); diffuseColor.a = max(diffuseColor.a, frost * .5);
+      }
+      #include <opaque_fragment>`);
     };
     m!.customProgramCacheKey = () => "gridiron-visor";
   }

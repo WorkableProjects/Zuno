@@ -88,7 +88,7 @@ export class Between {
 
   constructor(private stage: FieldStage, private model: THREE.Object3D) {
     stage.add(this.group);
-    for (const f of this.flags) this.group.add(f.mesh);
+    for (const f of this.flags) this.group.add(f.mesh, f.trail);
     this.group.visible = false;
   }
 

@@ -7,6 +7,8 @@ import { clamp, dist, len, scale, sub, type V3 } from "../math";
 import { YARD } from "../physics/units";
 import type { FoulName } from "./fouls";
 
+const far2 = (x: number, z: number) => Math.sqrt(x * x + z * z);
+
 export const CREW_POSTS = ["ref", "umpire", "down", "line", "field", "side", "back"] as const;
 export type CrewPost = (typeof CREW_POSTS)[number];
 const W = (160 / 3) * YARD;
@@ -35,7 +37,7 @@ export class Crew {
       const w = WORK[p], deep = w.down > 1, me = this.at[i];
       const x = clamp(deep ? this.losX + Math.max(w.down, gone + 6) : this.losX + w.down + Math.max(0, gone) * (p === "ref" || p === "umpire" ? 0.75 : w.keep), -2, 122 * YARD);
       const z = w.across < 0 || w.across > W ? w.across : w.across + (ball[2] - W / 2) * 0.4;
-      const [dx, dz] = [x - me[0], z - me[2]], d = Math.hypot(dx, dz), k = d < 1e-6 ? 0 : Math.min(1, (w.pace * dt) / d);
+      const [dx, dz] = [x - me[0], z - me[2]], d = far2(dx, dz), k = d < 1e-6 ? 0 : Math.min(1, (w.pace * dt) / d);
       me[0] += dx * k; me[2] += dz * k;
     });
   }

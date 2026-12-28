@@ -241,6 +241,11 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   vec3 grass = uGreen * (.42 + .58 * blades) * (1. + mow * inside) * (.88 + .24 * n1.r) * (.94 + .12 * n2.g);
   grass = mix(grass, grass * vec3(1.16, 1.04, .82), .35 * n1.g);
   grass *= mix(.86, 1., inside);
+  // Across the whole field: thirsty and olive where the sun gets to it, deep green where it does not. A camera high up sees this and nothing smaller.
+  float sunned = texture2D(uPatch, p * .0083 + .31).r * .62 + texture2D(uPatch, p * .021 + .7).g * .38;
+  grass *= mix(vec3(.9, 1.05, 1.02), vec3(1.15, 1.03, .78), smoothstep(.34, .68, sunned));
+  // Blades that lean away show their silver side, the others all their green, and the flatter one looks the more of it.
+  float flat_ = 1. - clamp(abs(view.y), 0., 1.); grass = mix(grass, vec3(dot(grass, vec3(.3, .6, .1))) * vec3(1.02, 1.12, 1.08), clamp(mow * 1.6, 0., .3) * (.3 + .7 * flat_)); grass *= 1. + .1 * clamp(-mow, 0., .3) * vec3(-.6, .9, -.8);
   // Cut stems and dry tips among the green, and a tone that changes over a few yards.
   grass = mix(grass, vec3(.34, .31, .17) * (.4 + .8 * blades), .2 * smoothstep(.52, .86, g2.g * .6 + n2.b * .5));
 
@@ -338,7 +343,14 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   float hold = mix(1., .5, bare) * (.8 + .3 * high);
   col = mix(col, uNumEdge * (.6 + .4 * blades), clamp(rim * (1. - number) * hold * .9, 0., 1.) * step(0., uNumEdge.r));
   col = mix(col, vec3(.8, .6, .05), restrain * (1. - bench * .999) * .7);
-  col = mix(col, uPaint * (.72 + .28 * blades), clamp(white * hold, 0., 1.));
+  // Paint has soft edges where the spray went over the stencil, lies thicker in the middle of a line, and crumbs from below come up through it.
+  float crumbs = smoothstep(.8, .93, texture2D(uPatch, p * 5.3).g * .6 + texture2D(uPatch, p * 11.7).r * .4) * clamp(1.5 - px * 9., 0., 1.);
+  float mist_ = clamp(white, 0., 1.) * (1. - clamp(white, 0., 1.)) * 1.4 * clamp(1.4 - px * 3., 0., 1.);
+  col = mix(col, uPaint * (.72 + .28 * blades) * (1. + .06 * (n2.r - .5)), clamp(white * hold + mist_ * .25 * n1.g, 0., 1.));
+  col *= 1. - .62 * crumbs * (.35 + .65 * clamp(white + g_wear, 0., 1.));
+  // Round the edge of it, against the wall, it is dark and damp, with a grate every few yards to take the water away.
+  float rimmed = smoothstep(9.2, 13.5, out1), grate = band(out1, 10.3, 10.75, px) * step(.5, fract((p.x + p.y) * 2.4)) * step(.62, fract((p.x + p.y) / 9.)) * clamp(1.6 - px * 4., 0., 1.);
+  col *= (1. - .42 * rimmed) * (1. - .75 * grate);
 
   // A high school field lies inside a running track: worn red, six lanes, round the corners.
   if (uLook.w > 1.5) {

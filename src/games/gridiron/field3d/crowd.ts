@@ -3,7 +3,7 @@ import { stadiumOf, wornBy } from "../gmStadium";
 import type { Rite } from "../nfl/rituals";
 import * as THREE from "three";
 import { decksAt, outward, rowAt, type BowlPlan, type Deck, type Post } from "./bowl";
-import { rng, type Quality, type StadiumTeam } from "./look";
+import { rng, type Quality, type StadiumTeam, DRENCHED, LYING } from "./look";
 import { canvas } from "./paint";
 
 import { Fans3D, type Seat3 } from "./fans3d";
@@ -147,7 +147,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D uPeople;
 uniform vec3 uA, uB, uC, uD, uLight, uSunC;
-uniform float uTime, uCheer, uFill, uFlash, uHome;
+uniform float uTime, uCheer, uFill, uFlash, uHome, uDrench, uLying;
 uniform vec4 uRite; // what the home stands are doing together, how many of them, and the beat
 uniform vec3 uCloth;
 varying vec2 vSeat;
@@ -161,7 +161,7 @@ void main() {
   vec2 dx = vec2(dFdx(vSeat.x) / ${KINDS}., dFdx(vSeat.y) * .5), dy = vec2(dFdy(vSeat.x) / ${KINDS}., dFdy(vSeat.y) * .5);
   float n = mod(vMore.x * 37. + id * 1.37, 971.);
   vec4 a = h4(n), b = h4(n + 211.);
-  if (a.x > uFill) discard;
+  if (a.x > uFill - fract(vMore.z)) discard;
   // Stairs between blocks of seats.
   if (vMore.z > .5 && id < 2.) discard;
   float level = clamp(uCheer * 1.15 - .1 + .12 * (b.x - .5), 0., 1.);
@@ -198,6 +198,9 @@ void main() {
   c = mix(c, mean, far * .74);
   // A striped shirt here, a scarf there, a number on the chest: small things that make a face in the crowd.
   if (far < .7 && t.r > .5) { if (b.z < .16) c *= .72 + .56 * step(.5, fract(q.y * 13.)); else if (b.z < .3 && q.y > .46 + up * .24 && q.y < .53 + up * .24) c = two * .8; else if (b.z < .52 && abs(q.x - .5) < .1 && abs(q.y - (.36 + up * .24)) < .06) c = mix(c, two, .75 * (1. - far)); }
+  // Ponchos come out in the rain, and here and there an umbrella; snow settles on hats and shoulders.
+  if (uDrench > .15 && b.y > .62) c = mix(c, b.y > .9 ? vec3(.62, .64, .67) : b.y > .76 ? one * .9 : vec3(.1, .2, .42), .8);
+  c = mix(c, vec3(.7, .74, .8), smoothstep(.1, .7, uLying) * smoothstep(.3, .62, q.y) * .5);
   c *= (uLight + uSunC * vSun) * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));
   c = mix(c, uCloth * (uLight + uSunC * vSun) * (.72 + .28 * sin(uTime * 13. + n)), cloth);
   if (on > .5 && uRite.x > 4.5 && b.z < .7) c += vec3(1.5, 1.55, 1.7) * smoothstep(.09, .0, length((vec2(fract(vSeat.x), vSeat.y) - vec2(.5 + .1 * sin(uTime * 2. + n), .84)) * vec2(.56, 1.)));
@@ -255,7 +258,9 @@ export class Crowd {
           strips.push({ k: r(), go: () => {
             put.push([(x[0] + y[0]) / 2, h, (x[2] + y[2]) / 2, near ? 2 : 1]);
             run.push([(y[0] - x[0]) / long, (y[2] - x[2]) / long, long, count]);
-            more.push([Math.floor(r() * 9973), shade, i % 3 === 0 ? 1 : 0, visitors ? 1 : 0]);
+            // The last rows of the top deck fill up late and empty first, more in some sections than in others.
+            const thin = name === "upper" ? 0.3 * (((i * 5347) % 11) / 11) * Math.max(0, (row - first) / Math.max(1, rows - first) - 0.35) : 0;
+            more.push([Math.floor(r() * 9973), shade, (i % 3 === 0 ? 1 : 0) + thin, visitors ? 1 : 0]);
           } });
           seats += count;
         }
@@ -277,7 +282,7 @@ export class Crowd {
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uPeople: { value: people() }, uA: c(asked ?? home.colors[0]), uB: c(asked ?? home.colors[1]), uC: c(away.colors[0]), uD: c(away.colors[1]), uLight: { value: new THREE.Color(1, 1, 1) },
-        uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
+        uDrench: DRENCHED, uLying: LYING, uSunC: { value: new THREE.Color(0, 0, 0) }, uSunDir: { value: new THREE.Vector3(0, 0, 0) }, uStand: { value: new THREE.Vector4() }, uRite: { value: new THREE.Vector4(0, 0, 1, 0) }, uReal: { value: 1 }, uCloth: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uCheer: { value: 0 }, uFill: { value: plan.fill }, uFlash: { value: 0 }, uHome: { value: 0.72 },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);

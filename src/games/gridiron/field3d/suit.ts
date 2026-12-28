@@ -259,7 +259,8 @@ const SHINE = /* glsl */ `
     // The banks themselves, small and hard in the lacquer.
     float a = atan(r.x, r.z) * 1.2732, spot = smoothstep(.34, .1, abs(fract(a) - .5)) * smoothstep(.07, .02, abs(y - .46));
     outgoingLight += room * spot * mix(.85, .1, smoothstep(.24, .6, uGloss));
-  } else if (vZone > 20.5) outgoingLight += diffuseColor.rgb * room * pow(rim, 2.5) * .34;
+  } else if (vZone > 20.5 && int(uCut.y) > 98) outgoingLight += (diffuseColor.rgb * .7 + .12) * room * pow(rim, 2.) * .85 + diffuseColor.rgb * room * .06;
+  else if (vZone > 20.5) outgoingLight += diffuseColor.rgb * room * pow(rim, 2.5) * .34;
   else if (vZone < 7.5 && vZone > .5) outgoingLight += diffuseColor.rgb * room * vec3(1.15, .5, .32) * pow(rim, 2.) * .36;
   // Light that has been on the grass first: from below, and green.
   float below = clamp(-dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz), 0., 1.);

@@ -2,7 +2,9 @@
  * What smart football players do without being told, and what a team learns about the other one while the game goes on. Nobody
  * here knows a play call or a button: only where people are, and what they have done so far today.
  */
-import { clamp, type V3 } from "../math";
+import { clamp, cos, PI, sin, type V3 } from "../math";
+
+const far2 = (x: number, z: number) => Math.sqrt(x * x + z * z);
 
 /** What everybody on the other sideline has noticed by now. */
 export interface Habits {
@@ -26,7 +28,7 @@ export function habitsOf(s: Seen, onField: readonly number[]): Habits {
 }
 
 interface Man { com: V3; comVel: V3 }
-const flatFar = (a: V3, x: number, z: number) => Math.hypot(a[0] - x, a[2] - z);
+const flatFar = (a: V3, x: number, z: number) => far2(a[0] - x, a[2] - z);
 /**
  * The hole in a zone, seen by a receiver who has run his route: the nearest grass no defender is on or drifting to, with
  * nobody between it and the passer. Null when where he stands is as good as anywhere.
@@ -34,7 +36,7 @@ const flatFar = (a: V3, x: number, z: number) => Math.hypot(a[0] - x, a[2] - z);
 export function softSpot(me: Man, passer: V3, defenders: readonly Man[], line: number, wide: number): V3 | null {
   const worth = (x: number, z: number) => {
     let near = 9, lane = 9;
-    const [px, pz] = [x - passer[0], z - passer[2]], l = Math.hypot(px, pz) || 1;
+    const [px, pz] = [x - passer[0], z - passer[2]], l = far2(px, pz) || 1;
     for (const d of defenders) {
       near = Math.min(near, flatFar(d.com, x - d.comVel[0] * 0.35, z - d.comVel[2] * 0.35));
       const [ax, az] = [d.com[0] - passer[0], d.com[2] - passer[2]], along = (ax * px + az * pz) / l;
@@ -45,7 +47,7 @@ export function softSpot(me: Man, passer: V3, defenders: readonly Man[], line: n
   const here = worth(me.com[0], me.com[2]);
   let best = here + 0.55, spot: V3 | null = null;
   for (let k = 0; k < 10; k++) for (const r of [1.6, 3.4]) {
-    const a = (k / 10) * Math.PI * 2, x = me.com[0] + Math.cos(a) * r, z = me.com[2] + Math.sin(a) * r;
+    const a = (k / 10) * PI * 2, x = me.com[0] + cos(a) * r, z = me.com[2] + sin(a) * r;
     if (z < 1.6 || z > wide - 1.6 || x < line + 1.5) continue;
     const v = worth(x, z) - r * 0.16;
     if (v > best) { best = v; spot = [x, 0, z]; }

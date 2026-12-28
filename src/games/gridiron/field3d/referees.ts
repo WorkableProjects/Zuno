@@ -91,7 +91,14 @@ export class Flag {
   private readonly cloth: THREE.BufferAttribute;
   /** Whose it is. */
   by: Post | null = null;
+  /** Where it has just been: a ribbon that fades out behind it while it is in the air. */
+  readonly trail: THREE.Mesh;
+  private readonly past = new Float32Array(10 * 3);
   constructor() {
+    const strip = new THREE.PlaneGeometry(1, 1, 1, 9);
+    strip.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 20 }, (_, i) => [1, 0.77, 0, 0.75 * (1 - Math.floor(i / 2) / 9) ** 1.5]).flat(), 4));
+    this.trail = new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.trail.frustumCulled = false; this.trail.visible = false;
     const g = new THREE.PlaneGeometry(0.4, 0.4, 5, 5);
     this.cloth = g.getAttribute("position") as THREE.BufferAttribute;
     this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: "#F5C400", emissive: "#5A4300", roughness: 0.9, side: THREE.DoubleSide }));
@@ -110,7 +117,7 @@ export class Flag {
     this.to.set(from.x + (dx / d) * far, 0.05, clamp(from.z + (dz / d) * far, 0.6, FIELD.wide - 0.6));
     this.mesh.visible = true;
   }
-  pick() { this.t = -1; this.by = null; this.mesh.visible = false; }
+  pick() { this.t = -1; this.by = null; this.mesh.visible = this.trail.visible = false; }
   update(dt: number) {
     if (this.t < 0) return;
     this.t += dt;
@@ -118,6 +125,11 @@ export class Flag {
     this.mesh.position.lerpVectors(this.from, this.to, u);
     this.mesh.position.y = 1.5 * (1 - u) + 0.05 * u + 4 * u * (1 - u) * 2.1;
     this.mesh.rotation.set(-PI / 2 * u + (1 - u) * this.t * 9, (1 - u) * this.t * 7 + u * 0.6, (1 - u) * Math.sin(this.t * 13));
+    const { past } = this, at = this.mesh.position, line = this.trail.geometry.getAttribute("position") as THREE.BufferAttribute;
+    if (this.t <= dt * 1.5) for (let i = 0; i < 10; i++) past.set([at.x, at.y, at.z], i * 3);
+    past.copyWithin(3, 0, 27); past[0] = at.x; past[1] = at.y; past[2] = at.z;
+    for (let i = 0; i < 10; i++) { const wide = 0.09 * (1 - i / 11), y = past[i * 3 + 1]; line.setXYZ(i * 2, past[i * 3], y + wide, past[i * 3 + 2]); line.setXYZ(i * 2 + 1, past[i * 3], y - wide, past[i * 3 + 2]); }
+    line.needsUpdate = true; this.trail.visible = u < 1 || slid < 1;
     // The sand is in the middle, and the corners come after it.
     if (slid < 1 || this.settled !== this.to.x) {
       for (let i = 0; i < this.cloth.count; i++) {
@@ -131,7 +143,7 @@ export class Flag {
     }
   }
   private settled = NaN;
-  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+  dispose() { this.trail.geometry.dispose(); (this.trail.material as THREE.Material).dispose(); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }
 
 /** What is on it: one frame of the play, stopped, with a ring round what everybody is arguing about. */
@@ -169,6 +181,7 @@ export class Chains {
       const s = new THREE.Group();
       for (let k = 0; k < 8; k++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 8), k % 2 ? white : orange); b.position.y = 0.13 + k * 0.26; b.castShadow = true; s.add(b); }
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 18).rotateX(Math.PI / 2), orange); top.position.y = 2.2; s.add(top);
+      const under = new THREE.Mesh(new THREE.CircleGeometry(0.17, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.42, depthWrite: false })); under.position.y = 0.014; s.add(under);
       this.sticks.push(s);
       this.group.add(s);
     }

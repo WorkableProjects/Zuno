@@ -60,7 +60,7 @@ void main() {
   gl_FragColor = vec4(clamp(1. - dark * .165, .3, 1.), d, 0., 1.);
 }`;
 const LAST = /* glsl */ `
-varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide, uDepth, uShade; uniform vec2 uPixel, uLens; uniform vec3 uHaze; uniform vec4 uFall, uUp; uniform vec2 uView; uniform float uWet; uniform float uFocus, uOpen, uCrisp; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
+varying vec2 vUv; uniform sampler2D uFrom, uSoft, uWide, uDepth, uShade; uniform vec2 uPixel, uLens; uniform vec3 uHaze; uniform vec4 uFall, uUp; uniform vec2 uView; uniform float uWet, uLow2; uniform float uFocus, uOpen, uCrisp; uniform float uExposure, uGlow, uContrast, uVibrance, uCorners, uTime; uniform vec3 uLow, uHigh;
 vec3 neutral(vec3 c) {
   const float start = .8 - .04, fall = .15;
   c *= uExposure;
@@ -119,6 +119,8 @@ void main() {
       c = mix(c, seen, much * mix(.4, 1., puddle) * (hit > .5 ? 1. : .55));
     }
   }
+  // Damp air, dust and blowing snow lie low: thick over the grass, thin by the upper deck, and growing with the square of the distance.
+  if (uLow2 > .001 && far < 900.) { vec3 q3 = vec3((vUv * 2. - 1.) * uView, -1.) * far; float over = max(0., uUp.w + dot(q3, uUp.xyz)), d2 = far / 118.; c = mix(c, uHaze, (1. - exp(-d2 * d2)) * exp(-over / 15.) * uLow2); }
   // Rain and snow thicken with distance and come over in sheets, blown along by the wind.
   if (uFall.x > .001) {
     float deep = 1. - exp(-min(far, 260.) / mix(150., 70., uFall.x));
@@ -161,6 +163,8 @@ export class Finish {
   /** What comes down between here and there: how hard, 1 for snow, the wind across, seconds. And the colour of the air. */
   readonly fall = new THREE.Vector4();
   readonly haze = new THREE.Color(0.5, 0.5, 0.5);
+  /** How much of the air lies along the ground, 0 to 1. */
+  low = 0;
   /** How much water stands on the field, 0 to 1. */
   wet = 0;
   private readonly up = new THREE.Vector3();
@@ -181,7 +185,7 @@ export class Finish {
       bright: make(BRIGHT, { uFrom: { value: null }, uStep: { value: new THREE.Vector2() }, uExposure: { value: 1 } }),
       blur: make(BLUR, { uFrom: { value: null }, uStep: { value: new THREE.Vector2() } }),
       shade: make(SHADE, { uFrom: { value: null }, uDepth: { value: null }, uStep: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2() } }),
-      last: make(LAST, { uUp: { value: new THREE.Vector4(0, 1, 0, 2) }, uView: { value: new THREE.Vector2(1, 1) }, uWet: { value: 0 }, uDepth: { value: null }, uShade: { value: null }, uPixel: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uHaze: { value: this.haze }, uFall: { value: this.fall }, uFocus: { value: 20 }, uOpen: { value: 0 }, uCrisp: { value: 0.55 }, uFrom: { value: null }, uSoft: { value: null }, uWide: { value: null }, uExposure: { value: 1 }, uGlow: { value: 0 }, uContrast: { value: 0 }, uVibrance: { value: 0 }, uCorners: { value: 0 }, uTime: { value: 0 }, uLow: { value: this.grade.low }, uHigh: { value: this.grade.high } }),
+      last: make(LAST, { uUp: { value: new THREE.Vector4(0, 1, 0, 2) }, uView: { value: new THREE.Vector2(1, 1) }, uWet: { value: 0 }, uLow2: { value: 0 }, uDepth: { value: null }, uShade: { value: null }, uPixel: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() }, uHaze: { value: this.haze }, uFall: { value: this.fall }, uFocus: { value: 20 }, uOpen: { value: 0 }, uCrisp: { value: 0.55 }, uFrom: { value: null }, uSoft: { value: null }, uWide: { value: null }, uExposure: { value: 1 }, uGlow: { value: 0 }, uContrast: { value: 0 }, uVibrance: { value: 0 }, uCorners: { value: 0 }, uTime: { value: 0 }, uLow: { value: this.grade.low }, uHigh: { value: this.grade.high } }),
     };
     // One triangle over the whole picture.
     const g = new THREE.BufferGeometry();
@@ -234,6 +238,7 @@ export class Finish {
     u.uWet.value = this.wet;
     (u.uView.value as THREE.Vector2).set(tall * cam.aspect, tall);
     this.up.set(0, 1, 0).transformDirection(cam.matrixWorldInverse);
+    u.uLow2.value = this.low;
     (u.uUp.value as THREE.Vector4).set(this.up.x, this.up.y, this.up.z, cam.position.y);
     u.uOpen.value = this.film * clamp01(1 - this.focus / 70);
     u.uSoft.value = a.texture;

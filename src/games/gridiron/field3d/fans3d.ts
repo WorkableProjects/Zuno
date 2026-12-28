@@ -5,7 +5,7 @@ import { Mesher, type Rgb } from "./mesher";
 const SLOT = { top: 0, legs: 1, hat: 2, skin: 3, dark: 4, one: 5, two: 6, shoe: 7 } as const;
 const BONE = { body: 0, head: 1, thighL: 2, shinL: 3, thighR: 4, shinR: 5, armL: 6, foreL: 7, armR: 8, foreR: 9 } as const;
 /** What a fan can have on him, a bit each. */
-export const FAN = { cap: 1, long: 2, finger: 4, scarf: 8, cup: 16, beanie: 32, short: 64, coat: 128 } as const;
+export const FAN = { cap: 1, long: 2, finger: 4, scarf: 8, cup: 16, beanie: 32, short: 64, coat: 128, umbrella: 256, poncho: 512 } as const;
 type V3 = [number, number, number];
 
 function fan(): THREE.BufferGeometry {
@@ -30,6 +30,9 @@ function fan(): THREE.BufferGeometry {
     part(fore, () => { m.tube([[k * 0.235, 1.105, 0], [k * 0.238, 1.02, 0.002], [k * 0.24, 0.875, 0]], [0.043, 0.042, 0.027], s("skin"), 7); ball([k * 0.24, 0.828, 0.004], [0.022, 0.05, 0.036], s("skin"), 6, 4); m.tube([[k * 0.234, 0.85, 0.028], [k * 0.228, 0.805, 0.05]], [0.012, 0.009], s("skin"), 4); });
   }
   part("foreR", () => { ball([0.245, 0.75, 0], [0.095, 0.11, 0.045], s("one"), 6, 4); m.tube([[0.225, 0.68, 0], [0.225, 0.47, 0]], [0.036, 0.024], s("one"), 5); }, "finger");
+  // Only when it rains: held up in one hand, or pulled on over everything.
+  part("body", () => { m.shape(new THREE.SphereGeometry(0.56, 12, 5, 0, Math.PI * 2, 0, 1.05).scale(1, 0.62, 1).translate(0.1, 1.72, 0.04), s("one")); m.tube([[0.1, 1.1, 0.16], [0.1, 2.06, 0.04]], 0.009, s("dark"), 4); }, "umbrella");
+  part("body", () => { squeeze(0.84, () => m.tube([[0, 0.62, 0], [0, 0.95, 0.006], [0, 1.25, 0.01], [0, 1.42, 0]], [0.27, 0.24, 0.226, 0.15], s("two", 0.95), 12)); ball([0, 1.64, -0.03], [0.1, 0.12, 0.108], s("two", 0.95), 9, 6); }, "poncho");
   part("foreL", () => m.tube([[-0.24, 0.8, 0.06], [-0.24, 0.92, 0.06]], [0.03, 0.04], s("two"), 6), "cup");
   const g = m.geometry();
   g.deleteAttribute("uv");
@@ -43,7 +46,7 @@ attribute vec4 iInk;  // shirt, trousers, hat, skin
 attribute vec2 iHas;  // what he has with him, hair
 uniform vec3 uA, uB, uC, uD, uSunDir, uLight, uSunC;
 uniform vec4 uStand, uRite;
-uniform float uTime, uCheer, uFill;
+uniform float uTime, uCheer, uFill, uDrench;
 varying vec3 vC, vN, vRest; varying vec4 vHow; varying float vSlot;
 #include <fog_pars_vertex>
 vec3 rx(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z); }
@@ -55,6 +58,7 @@ void main() {
   vec3 p = position, n = normal;
   float f1 = fract(seed * 7.13), f2 = fract(seed * 31.7), f3 = fract(seed * 113.9), t = uTime + seed * 40.;
   bool gone = need > .5 && mod(floor(iHas.x / exp2(need - 1.)), 2.) < .5;
+  if (need > 8.5 && uDrench < .15) gone = true;
   if (gone || f3 > uFill) { gl_Position = vec4(2., 2., 2., 1.); return; }
   float level = clamp(uCheer * 1.15 - .1, 0., 1.);
   float joins = iWho.w > .5 ? 0. : step(fract(seed * 57.3) * 1.02, uRite.y) * step(.5, uRite.x), beat = fract(uTime * uRite.z);
@@ -109,7 +113,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 varying vec3 vC, vN, vRest; varying vec4 vHow; varying float vSlot;
-uniform vec3 uLight, uSunC, uA, uB;
+uniform vec3 uLight, uSunC, uA, uB; uniform float uLying;
 #include <fog_pars_fragment>
 float ha(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -142,6 +146,7 @@ void main() {
       c *= 1. + .1 * exp(-pow(length(q - vec2(.043, 1.59)) / .016, 2.)) * vec3(1.4, -.4, -.5);
     } else if (vSlot > 3.5 && vSlot < 4.5) { c *= vec3(.66, .6, .5); float st = sin(p.x * 420. + sin(p.y * 60.) * 3.) * near; c *= 1. + .28 * st; }
   }
+  c = mix(c, vec3(.72, .76, .82), smoothstep(.1, .7, uLying) * smoothstep(.35, .8, n.y) * .7);
   // Lamps from all round and above; less of it gets in under a chin, an arm or a coat.
   float under = .74 + .26 * smoothstep(.55, 1.1, p.y);
   vec3 lit = c * (uLight * (.66 + .42 * n.y + .12 * n.x + .1 * abs(n.z)) * under + uSunC * vHow.y);
@@ -168,7 +173,7 @@ export class Fans3D {
       at.push(s.x, s.y, s.z, s.face + (r() - 0.5) * 0.35);
       who.push(r(), s.shade * (0.86 + 0.28 * r()), 0.05 + r() * 0.95, s.away ? 1 : 0);
       inks.push(top < 0.44 ? -1 : top < 0.56 ? -2 : pick(PLAIN), pick(LEGS), r() < 0.55 ? -1 : r() < 0.4 ? -2 : hex("#22262A"), pick(SKIN));
-      has.push((a < 0.4 ? FAN.cap : a < 0.5 ? FAN.beanie : a < 0.72 ? FAN.long : a < 0.95 ? FAN.short : 0) | (b < 0.05 ? FAN.finger : b < 0.17 ? FAN.scarf : b < 0.3 ? FAN.cup : 0) | (r() < 0.22 ? FAN.coat : 0), pick(HAIR));
+      has.push((a < 0.4 ? FAN.cap : a < 0.5 ? FAN.beanie : a < 0.72 ? FAN.long : a < 0.95 ? FAN.short : 0) | (b < 0.05 ? FAN.finger : b < 0.17 ? FAN.scarf : b < 0.3 ? FAN.cup : 0) | (r() < 0.22 ? FAN.coat : 0) | (b > 0.52 && b < 0.64 ? FAN.umbrella : b > 0.64 && b < 0.9 ? FAN.poncho : 0), pick(HAIR));
     }
     this.all = mixed.length;
     const from = fan();

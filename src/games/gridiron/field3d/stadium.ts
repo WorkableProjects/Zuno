@@ -5,11 +5,12 @@ import { YARD } from "../sim/physics/units";
 import { bigArches, ceilingFrame, ceilingSlice, facade, landmark, lightTowers, roofSlice, type Site } from "./arena";
 import { inkOf, stadiumOf, type StadiumDesign } from "../gmStadium";
 import { decksAt, outward, planFrom, rimAt, ring, rowAt, standHeight, WALL, type BowlPlan, type Deck, type Post } from "./bowl";
+import { covered } from "./covered";
 import { Crowd, SEAT } from "./crowd";
 import { Fans } from "./fans";
 import { standsAt } from "./finish";
 import { Sidelines } from "./sideline";
-import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3 } from "./look";
+import { clamp, FIELD, readable, type Quality, type StadiumTeam, type TimeOfDay, type V3, DRENCHED, LYING } from "./look";
 import { blend, dim, Mesher, tone, type Rgb } from "./mesher";
 import { canvas, drawCrest, fitText, loadFonts } from "./paint";
 import { Rooms, tunnelCut, type Plate } from "./rooms";
@@ -159,14 +160,14 @@ export class Stadium {
     const lights: Array<[number, number, number, number]> = [];
     const built = this.build(lights);
 
-    this.mesh(built.shell, concrete(), "shell");
+    this.mesh(built.shell, covered(concrete(), ".9"), "shell");
     this.addSeats(built.seats);
     this.uprights = built.posts.map((m, i) => {
       const u = this.mesh(m, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), i ? "uprights right" : "uprights left");
       u.castShadow = true;
       return u;
     });
-    const props = this.mesh(built.metal, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), "props");
+    const props = this.mesh(built.metal, covered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide })), "props");
     props.castShadow = true;
     this.lamps = this.mesh(built.lamps, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), "lamps");
     this.panes = this.mesh(built.panes, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), "windows");
@@ -518,8 +519,8 @@ export class Stadium {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRow = uv; vAt = position;");
-      Object.assign(s.uniforms, { uSunDir: this.seatSun.dir, uStand: this.seatSun.stand, uSunOn: this.seatSun.on });
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;\nuniform vec3 uSunDir;\nuniform vec4 uStand;\nuniform float uSunOn;").replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      Object.assign(s.uniforms, { uSunDir: this.seatSun.dir, uStand: this.seatSun.stand, uSunOn: this.seatSun.on, uLying: LYING, uDrench: DRENCHED });
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vRow;\nvarying vec3 vAt;\nuniform vec3 uSunDir;\nuniform vec4 uStand;\nuniform float uSunOn, uLying, uDrench;").replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
         if (uSunOn > 0.) { float side = uStand.y - max(0., (uStand.x - vAt.z) / uSunDir.z) * uSunDir.y, end_ = uStand.w - max(0., (uStand.z - vAt.x) / uSunDir.x) * uSunDir.y; reflectedLight.directDiffuse *= mix(1., smoothstep(-.8, .8, vAt.y - max(side, end_)), .8 * uSunOn); }`).replace("#include <color_fragment>", `
         vec2 w = max(fwidth(vRow), vec2(1e-4));
         float r = fract(vRow.y), k = clamp(1.4 - w.y * 1.2, 0., 1.);
@@ -531,7 +532,9 @@ export class Stadium {
         float stairs = vRow.x < 500. ? 1. - smoothstep(2. - w.x, 2., vRow.x) : 0.;
         float edge_ = mix(.55, 1. - .45 * smoothstep(.0, .12, abs(fract(vRow.y * 2.) - .06)), k);
         c = mix(c, vec3(.3, .3, .28) * edge_, stairs);
-        diffuseColor.rgb = c;`);
+        // Snow on the seats nobody is in.
+        c = mix(c, vec3(.74, .78, .84), smoothstep(.04, .4, uLying) * (1. - .5 * back) * (.7 + .3 * own_.x));
+        diffuseColor.rgb = c * (1. - .25 * uDrench);`);
     };
     this.mesh(m, mat, "seats");
   }

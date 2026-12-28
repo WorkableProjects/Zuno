@@ -5,7 +5,7 @@ import { OUT } from "./caught";
 import { BLOWN, SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
-import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay, STRIPES } from "./look";
+import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay, STRIPES, LYING, DRENCHED } from "./look";
 import { Contacts, Finish, standsAt, sunWalls } from "./finish";
 import type { Sun } from "../gmSun";
 import { partOf } from "../gmSun";
@@ -109,6 +109,8 @@ export class FieldStage {
   focus: THREE.Vector3 | null = null;
   /** The man everybody is looking at right now: the lens finds him, and lets go of him, in a third of a second. */
   star: { x: number; z: number } | null = null;
+  /** Rain, snow or dust thick enough to hide small things: nobody misses the last pixels, and the device needs the time. */
+  private heavy = false;
   private pull = 0;
   private falling = new Falling();
   readonly atmosphere = new Atmosphere();
@@ -366,8 +368,12 @@ export class FieldStage {
     const grit = dome ? 0 : w.dust ?? 0;
     BLOWN.value.set(w.wind[0], w.wind[2], grit, w.snow > 0.1 ? 1 : grit > 0 ? 2 : 0);
     Object.assign(OUT, dome ? { rain: 0, snow: 0, dust: 0, wind: 0, gust: 0, wet: 0, lying: 0 } : { rain: w.sky === "rain" ? w.fall : 0, snow: w.sky === "snow" ? w.fall : 0, dust: grit, wind: Math.hypot(w.wind[0], w.wind[2]), gust: w.gust ?? 0, wet: w.sky === "rain" ? w.wet : 0, lying: w.snow });
+    const heavy = !dome && Math.max(w.fall, w.dust ?? 0) > 0.6;
+    if (heavy !== this.heavy) { this.heavy = heavy; this.resize(); }
+    LYING.value = dome ? 0 : Math.min(1, w.snow); DRENCHED.value = dome || w.sky !== "rain" ? 0 : Math.min(1, w.wet);
     GUST.value.set(dome ? 0 : w.wind[0], dome ? 0 : w.wind[2]);
     this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
+    this.finish.low = dome ? 0 : clamp(0.05 + w.fog * 0.5 + w.fall * 0.22 + (w.dust ?? 0) * 0.55, 0, 0.62);
     this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);
     this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6) * (sunny ? 1 : 0.15), w.wind);
@@ -443,7 +449,7 @@ export class FieldStage {
     const box = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, box.clientWidth);
     const h = Math.max(1, box.clientHeight);
-    this.renderer.setPixelRatio(ratioFor(w, h, devicePixelRatio, STEPS[this.pace.step], this.auto ? 1 : SHARES[this.share.step]));
+    this.renderer.setPixelRatio(ratioFor(w, h, devicePixelRatio, STEPS[this.pace.step], (this.auto ? 1 : SHARES[this.share.step]) * (this.heavy ? 0.88 : 1)));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     if (this.turf.narrow !== w / h < 0.8) {
