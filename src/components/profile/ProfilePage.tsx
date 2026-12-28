@@ -1,15 +1,16 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { BadgeCheck, CalendarDays, Copy, Fingerprint, Lock, Mail, ShieldCheck, Trophy } from "lucide-react";
 import { UserAvatar } from "../avatar/AvatarView";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { CosmeticPreview } from "../cosmetics/Preview";
+import { PlayerPage } from "./PlayerPage";
 import { AuthForm, IdentityEditor } from "./AccountForms";
 import { listEngines } from "../../games/registry";
-import { ACHIEVEMENTS, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
+import { ACHIEVEMENTS, SOCIAL, getProgress, subscribeProgress, type ProgressMap } from "../../lib/achievements";
 import { trophyList } from "../../lib/trophies";
 import { AdminTrophies, TrophyList } from "../console/TrophyList";
 import { canEquip, KINDS, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
-import { equip, fetchPublicProfile, profilesAvailable, useProfile, type Profile, type PublicProfile } from "../../lib/profile";
+import { equip, profilesAvailable, useProfile, type Profile } from "../../lib/profile";
 import { playSfx } from "../../lib/sfx";
 import "../settings/settings.css";
 import "./profile.css";
@@ -17,7 +18,7 @@ import "./profile.css";
 const fmtDate = (t: number | null) => (t ? new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "Unknown");
 
 /** The Profile page: your identity, cosmetics and trophies, or another player's public profile (#/profile/<uid>). */
-export function ProfilePage({ viewUid, onOpenProfile }: { viewUid: string | null; onOpenProfile: (uid: string | null) => void }) {
+export function ProfilePage({ viewUid, onOpenProfile, onChat }: { viewUid: string | null; onOpenProfile: (uid: string | null) => void; onChat: (cid: string) => void }) {
   const profile = useProfile();
   if (!profilesAvailable())
     return (
@@ -31,7 +32,7 @@ export function ProfilePage({ viewUid, onOpenProfile }: { viewUid: string | null
         <p className="field-hint">Loading your profile…</p>
       </Shell>
     );
-  if (viewUid && viewUid !== profile?.uid) return <PublicView uid={viewUid} signedIn={!!profile} onBack={() => onOpenProfile(null)} />;
+  if (viewUid && viewUid !== profile?.uid) return <PlayerPage uid={viewUid} signedIn={!!profile} onBack={() => onOpenProfile(null)} onChat={onChat} />;
   if (!profile)
     return (
       <Shell title="Profile">
@@ -216,7 +217,7 @@ type Filter = "all" | "earned" | "left";
 /** Every trophy, game by game, platinum first. */
 function Trophies({ progress }: { progress: ProgressMap }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const groups = [{ key: "", title: "Zuno", defs: ACHIEVEMENTS.filter((a) => !a.gameType) }, ...listEngines().map((e) => ({ key: e.gameType, title: e.title, defs: trophyList(e.gameType) }))]
+  const groups = [{ key: "", title: "Zuno", defs: ACHIEVEMENTS.filter((a) => !a.gameType) }, { key: SOCIAL, title: "Friends and messages", defs: trophyList(SOCIAL) }, ...listEngines().map((e) => ({ key: e.gameType, title: e.title, defs: trophyList(e.gameType) }))]
     .map((g) => ({ ...g, own: g.defs.filter((a) => progress[a.id]?.at).length, total: g.defs.length, defs: g.defs.filter((a) => filter === "all" || !!progress[a.id]?.at === (filter === "earned")) }))
     .filter((g) => g.defs.length > 0);
   return (
@@ -237,62 +238,5 @@ function Trophies({ progress }: { progress: ProgressMap }) {
         </div>
       ))}
     </section>
-  );
-}
-
-function PublicView({ uid, signedIn, onBack }: { uid: string; signedIn: boolean; onBack: () => void }) {
-  const [p, setP] = useState<PublicProfile | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void fetchPublicProfile(uid).then((r) => live && setP(r));
-    return () => {
-      live = false;
-    };
-  }, [uid]);
-  if (!signedIn)
-    return (
-      <Shell title="Profile">
-        <p className="field-hint">Sign in to see other players' profiles.</p>
-        <button type="button" className="btn btn-primary" onClick={onBack}>
-          Sign in
-        </button>
-      </Shell>
-    );
-  if (p === undefined)
-    return (
-      <Shell title="Profile">
-        <p className="field-hint">Loading…</p>
-      </Shell>
-    );
-  if (!p)
-    return (
-      <Shell title="Profile">
-        <p className="field-hint">No player with that profile link.</p>
-        <button type="button" className="btn btn-secondary" onClick={onBack}>
-          Back to your profile
-        </button>
-      </Shell>
-    );
-  return (
-    <main className="lx-page pf">
-      <header className="pf-hero">
-        <UserAvatar name={p.username} avatar={p.avatar} decoration={p.worn.decoration} size={96} />
-        <div className="pf-hero-text">
-          <p className="lx-eyebrow">Player</p>
-          <h1 className="pf-name">
-            <StyledUsername name={p.username} styleId={p.worn.nameStyle} />
-          </h1>
-          <p className="pf-badges">
-            <span className="pf-badge">
-              <CalendarDays size={14} /> Joined {fmtDate(p.createdAt)}
-            </span>
-          </p>
-        </div>
-        <button type="button" className="btn btn-quiet pf-share" onClick={onBack}>
-          Your profile
-        </button>
-      </header>
-      <Trophies progress={p.achievements} />
-    </main>
   );
 }

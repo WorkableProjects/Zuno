@@ -87,17 +87,20 @@ const EARNABLE: readonly AchievementDef[] = Object.entries(TROPHY_ROWS).flatMap(
 })));
 
 const othersOf = (gameType: string) => EARNABLE.filter((a) => a.gameType === gameType);
-const GAME_NAMES: Record<string, string> = { gridiron: "Gridiron GM", tidewater: "Tidewater", kithward: "Kithward", upcycle: "UPCYCLE", jeopardy: "Jeopardy", headbands: "Headbands", liar: "LIAR", rpg: "Rock Paper Gamble", blackjack: "Blackjack", drawit: "Draw It", feud: "Survey Feud" };
+const GAME_NAMES: Record<string, string> = { social: "friends and messages",  gridiron: "Gridiron GM", tidewater: "Tidewater", kithward: "Kithward", upcycle: "UPCYCLE", jeopardy: "Jeopardy", headbands: "Headbands", liar: "LIAR", rpg: "Rock Paper Gamble", blackjack: "Blackjack", drawit: "Draw It", feud: "Survey Feud" };
 /** The one platinum of a game: all of its other trophies. Whoever has it keeps it when a game gets new ones. */
 const PLATINUMS: readonly AchievementDef[] = Object.entries(PLATINUM_ROWS).map(([gameType, [id, label]]) => ({ id, label, description: `Earn every other ${GAME_NAMES[gameType]} trophy.`, goal: othersOf(gameType).length, tier: "platinum", gameType, step: () => null }));
 /** Zuno's own gold, for the first platinum anywhere. */
 const FIRST_PLATINUM: AchievementDef = { id: "first-platinum", label: GENERAL_NAMES["first-platinum"], description: "Earn a platinum trophy in any game.", goal: 1, tier: "gold", step: () => null };
 
 export const GAME_ACHIEVEMENTS: readonly AchievementDef[] = [...EARNABLE, ...PLATINUMS];
-const ALL_BUT_ONE: readonly AchievementDef[] = [...GENERAL_ACHIEVEMENTS, FIRST_PLATINUM, ...GAME_ACHIEVEMENTS];
+/** Friends and messages have a shelf like a game has, and are no part of the God trophy: nobody should need 25 friends for it. */
+export const SOCIAL = "social";
+const ALL_BUT_ONE: readonly AchievementDef[] = [...GENERAL_ACHIEVEMENTS, FIRST_PLATINUM, ...GAME_ACHIEVEMENTS.filter((a) => a.gameType !== SOCIAL)];
+const SOCIAL_ONES = GAME_ACHIEVEMENTS.filter((a) => a.gameType === SOCIAL);
 /** The last one there is. Its goal grows with every trophy that is added. */
-export const GOD: AchievementDef = { id: "zuno-god", label: "God of Zuno", description: "Earn every other trophy in Zuno.", goal: ALL_BUT_ONE.length, tier: "god", step: () => null };
-export const ACHIEVEMENTS: readonly AchievementDef[] = [GOD, ...ALL_BUT_ONE];
+export const GOD: AchievementDef = { id: "zuno-god", label: "God of Zuno", description: "Earn every trophy of Zuno and its games. The ones for friends and messages are extra.", goal: ALL_BUT_ONE.length, tier: "god", step: () => null };
+export const ACHIEVEMENTS: readonly AchievementDef[] = [GOD, ...ALL_BUT_ONE, ...SOCIAL_ONES];
 
 /** Not given any more, and kept by whoever has them: on the shelf as "Retired", and worth what they were. */
 export const RETIRED: readonly AchievementDef[] = RETIRED_ROWS.map(([id, label, tier]) => ({ id, label, description: "Not given any more. Yours to keep.", goal: 1, tier, gameType: "upcycle", step: () => null }));
@@ -111,7 +114,7 @@ function settle(map: ProgressMap, now: number): AchievementDef[] {
     if (count >= def.goal) out.push(def);
   };
   for (const p of PLATINUMS) set(p, othersOf(p.gameType!).filter((a) => map[a.id]?.at).length);
-  set(FIRST_PLATINUM, PLATINUMS.some((p) => map[p.id]?.at) ? 1 : 0);
+  set(FIRST_PLATINUM, PLATINUMS.some((p) => p.gameType !== SOCIAL && map[p.id]?.at) ? 1 : 0);
   set(GOD, ALL_BUT_ONE.filter((a) => map[a.id]?.at).length);
   return out;
 }
@@ -119,7 +122,7 @@ function settle(map: ProgressMap, now: number): AchievementDef[] {
 export type ProgressMap = Record<string, Progress>;
 
 const VALID_ID = /^[a-z0-9-]{1,24}$/;
-const MAX_COUNT = 1000; // matches database.rules.json
+const MAX_COUNT = 10000; // matches database.rules.json
 
 const KEY = "zuno.achievements";
 

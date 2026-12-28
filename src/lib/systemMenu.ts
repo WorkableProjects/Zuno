@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
  * Whether the control center is open, and on which panel. It can open over anything (the menus or a running game), so its state
  * lives outside the component tree: a game reads `useSystemMenuOpen` to hold its clock while somebody is in there.
  */
-export type SystemPanel = "radio" | "board" | "volume" | "chat";
+export type SystemPanel = "radio" | "board" | "volume" | "chat" | "friends";
 
 let open = false;
 let panel: SystemPanel | null = null;

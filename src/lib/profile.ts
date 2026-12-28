@@ -159,9 +159,13 @@ async function hydrate(user: User | null) {
     }
     // Progress earned while signed out joins the account's.
     adoptProgress(cleanProgress(v.achievements));
-    setProgressSink((m) => {
-      if (current?.uid === user.uid) void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(m)).catch(() => undefined);
+    // A moment later, so that a run of messages is one write.
+    let saving = 0;
+    setProgressSink(() => {
+      window.clearTimeout(saving);
+      saving = window.setTimeout(() => { if (current?.uid === user.uid) save(); }, 1200);
     });
+    const save = () => void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(getProgress())).catch(() => undefined);
     void set(ref(db, `profiles/${user.uid}/achievements`), cleanProgress(getProgress())).catch(() => undefined);
 
     let node: Record<string, unknown> = { ...v, username: username ?? v.username };

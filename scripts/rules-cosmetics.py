@@ -58,7 +58,7 @@ r["profiles"] = {
             ".read": PUBLIC,
             "$id": {
                 ".validate": "$id.matches(/^[a-z0-9-]{1,24}$/) && newData.hasChild('count')",
-                "count": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"},
+                "count": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"},
                 "at": {".validate": "newData.isNumber()"},
                 "seen": {"$i": {".validate": "newData.isString() && newData.val().length <= 32"}},
                 "$other": {".validate": False},

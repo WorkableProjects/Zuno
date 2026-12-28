@@ -7,7 +7,7 @@ import { CosmeticPreview } from "../cosmetics/Preview";
 import { TrophyArt } from "../console/TrophyArt";
 import { getEngine } from "../../games/registry";
 import { ACHIEVEMENTS, TIER_LABEL } from "../../lib/achievements";
-import { ForbiddenError, forceUnequip, giveTrophy, grant, listUsers, removeCustom, revoke, type AdminUser } from "../../lib/admin";
+import { closeReport, ForbiddenError, forceUnequip, giveTrophy, grant, listReports, listUsers, removeCustom, revoke, type AdminUser, type Report } from "../../lib/admin";
 import { type Metal, type TrophyMoment } from "../../lib/customTrophies";
 import { KINDS, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { playSfx } from "../../lib/sfx";
@@ -53,6 +53,28 @@ function GiveTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act
 }
 
 const metalName = (m: Metal) => (m === "secret" ? "Secret" : TIER_LABEL[m]);
+
+/** What players reported, for the admin to read and put away. */
+function Reports({ users, onPick }: { users: readonly AdminUser[]; onPick: (uid: string) => void }) {
+  const [list, setList] = useState<Report[] | null>(null), [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(() => void listReports().then(setList, () => { setList([]); setProblem("Reports need the newest database.rules.json in Firebase."); }), []);
+  useEffect(load, [load]);
+  const name = (uid: string) => users.find((u) => u.uid === uid)?.username ?? uid;
+  return (
+    <section className="st-card" style={{ gridColumn: "1 / -1" }} aria-labelledby="ad-rep">
+      <h2 id="ad-rep" className="st-card-title">Reports</h2>
+      {problem && <p className="field-hint">{problem}</p>}
+      {list && !list.length && !problem && <p className="field-hint">Nothing reported.</p>}
+      <div className="ad-rows">{list?.map((r) => (
+        <div key={r.id} className="ad-row" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
+          <span className="ad-row-text"><strong>{name(r.who)}: {r.why}</strong>{r.text && <span style={{ overflowWrap: "anywhere" }}>{r.text}</span>}<small>From {name(r.by)}, {new Date(r.at).toLocaleString()}</small></span>
+          <button type="button" className="btn btn-secondary" onClick={() => onPick(r.who)}>Look</button>
+          <button type="button" className="btn btn-quiet" onClick={() => void closeReport(r.id).then(load, (e: Error) => setProblem(e.message))}>Done</button>
+        </div>
+      ))}</div>
+    </section>
+  );
+}
 
 /** The made trophies this player has. New ones come out of the studio below. */
 function MadeTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
@@ -230,6 +252,7 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
             </>
           )}
         </section>
+        {users && users.length > 0 && <Reports users={users} onPick={onOpenProfile} />}
         {users && users.length > 0 && <TrophyStudio users={users} busy={busy !== null} act={act} />}
       </div>
     </main>

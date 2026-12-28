@@ -225,12 +225,44 @@ const feud: Row[] = [
   ["feud-every-board", "feud-every-board", "The Whole Family's Proud", "Clear the first 3 boards of a night.", 1, "gold", "m"],
   ["feud-twice-clean", "feud-twice-clean", "Peer-Reviewed", "Clear two boards in a row without a strike.", 1, "gold", "x"],
 ];
-export const TROPHY_ROWS: Record<string, readonly Row[]> = { gridiron, tidewater, kithward, upcycle, jeopardy, headbands, liar, rpg, blackjack, drawit, feud };
+// Friends and messages (lib/social.ts). Not a game: they have a shelf of their own, and the God trophy does not ask for them.
+const social: readonly Row[] = [
+  ["soc-dm", "dm", "Sent, No Take-Backs", "Send your first message to a friend.", 1, "bronze"],
+  ["soc-wave", "wave", "No Words Needed", "Begin a chat with somebody new with a sticker, an emoji or a GIF.", 1, "bronze"],
+  ["soc-group", "group", "We Have a Group Now", "Start or join a group chat.", 1, "bronze"],
+  ["soc-group-5", "group-5", "Somebody Bring Chairs", "Be in a group chat of 5 or more.", 1, "bronze"],
+  ["soc-accept", "accept", "Sure, Why Not", "Accept a friend request.", 1, "bronze"],
+  ["soc-decline", "decline", "It's Not You, It's My List", "Decline a friend request, or take back your own.", 1, "bronze"],
+  ["soc-status", "status", "Do Not Disturb Unless Snacks", "Set a status.", 1, "bronze"],
+  ["soc-mute", "mute", "Peace and Quiet", "Mute a group chat.", 1, "bronze"],
+  ["soc-react", "react", "My Thumb Has Spoken", "React to somebody's message.", 1, "bronze"],
+  ["soc-pin", "pin", "Stick It on the Fridge", "Pin a message in a group chat.", 1, "bronze"],
+  ["soc-night", "night", "Go to Bed", "Send a message between 2 and 5 in the morning.", 1, "bronze"],
+  ["soc-dawn", "dawn", "Who Even Is Awake", "Send a message between 5 and 8 in the morning.", 1, "bronze"],
+  ["soc-fast-fix", "fast-fix", "You Saw Nothing", "Edit or take back a message within 10 seconds.", 1, "bronze"],
+  ["soc-lurker", "lurker", "Just Here for the Drama", "Read 100 messages in a row in a group without a word.", 1, "bronze", "h"],
+  ["soc-five-row", "five-row", "And Another Thing", "Send 5 messages in a row before a friend answers.", 1, "bronze", "h"],
+  ["soc-ghost", "ghost", "Is This Thing On?", "Have a message read and left without an answer for 48 hours.", 1, "bronze", "h"],
+  ["soc-friends-25", "friends-25", "Need a Bigger Couch", "Have 25 friends.", 1, "silver"],
+  ["soc-groups-5", "groups-5", "Five Conversations at Once", "Be in 5 group chats at the same time.", 1, "silver"],
+  ["soc-ready-3", "ready-3", "They Actually Showed Up", "Ask who is in, in a group, and have 3 friends say yes.", 1, "silver"],
+  ["soc-streak-7", "streak-7", "Same Time Tomorrow", "Message the same friend or group 7 days in a row.", 1, "silver"],
+  ["soc-500", "sent", "Is Typing...", "Send 500 messages.", 500, "silver"],
+  ["soc-search-30", "search-30", "I Have the Receipts", "Search for a message and find one more than 30 days old.", 1, "silver"],
+  ["soc-day-one", "day-one", "Straight to Business", "Start a group with a friend within your first 24 hours of messaging.", 1, "silver", "m"],
+  ["soc-first-session", "first-session", "Plus One", "Have a friend accept your request the very first time you are here.", 1, "silver", "m"],
+  ["soc-hey", "hey", "So, How Have You Been", "Open a chat you left alone for 3 months and say Hey.", 1, "silver", "h"],
+  ["soc-alone", "alone", "Meeting of One", "Be the last one left in a group, and say something anyway.", 1, "silver", "h"],
+  ["soc-5000", "sent", "Thumbs of Steel", "Send 5,000 messages.", 5000, "gold"],
+  ["soc-streak-30", "streak-30", "Outlasted My Gym Membership", "Message the same friend or group 30 days in a row.", 1, "gold"],
+  ["soc-doors", "doors", "In Before the Line", "Be one of the first 100 people here, or keep a group of yours going for a year.", 1, "gold", "m"],
+];
+export const TROPHY_ROWS: Record<string, readonly Row[]> = { gridiron, social, tidewater, kithward, upcycle, jeopardy, headbands, liar, rpg, blackjack, drawit, feud };
 /** The one platinum of each game: its id and its name. */
 export const PLATINUM_ROWS: Record<string, readonly [string, string]> = {
   gridiron: ["gridiron-platinum", "First Ballot"], tidewater: ["tide-platinum", "The Sea Sends Its Regards"], kithward: ["kw-platinum", "And They All Got Home"], upcycle: ["up-platinum", "The Whole Scrapyard"],
   jeopardy: ["jeo-platinum", "In the Form of a Platinum"], headbands: ["head-platinum", "I Know Exactly Who I Am"], liar: ["liar-platinum", "The Perfect Lie"], rpg: ["rpg-platinum", "Rock, Paper, Retired"],
-  blackjack: ["bj-platinum", "The House Sends Flowers"], drawit: ["draw-platinum", "Signed, Framed, Priceless"], feud: ["feud-platinum", "The Last Answer on the Board"],
+  blackjack: ["bj-platinum", "The House Sends Flowers"], drawit: ["draw-platinum", "Signed, Framed, Priceless"], feud: ["feud-platinum", "The Last Answer on the Board"], social: ["soc-platinum", "Knows Everybody at the Party"],
 };
 /** Zuno's own. */
 export const GENERAL_NAMES = {

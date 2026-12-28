@@ -123,3 +123,13 @@ async function told(run: () => Promise<void>): Promise<void> {
 export async function forceUnequip(uid: string, kind: CosmeticKind): Promise<void> {
   await guard(() => set(ref(database(), `profiles/${uid}/${field(kind)}`), null));
 }
+
+/** What players told on (scripts/rules-social.py). Newest first. */
+export interface Report { id: string; by: string; who: string; at: number; why: string; text: string }
+export async function listReports(): Promise<Report[]> {
+  return guard(async () => {
+    const v = ((await get(ref(database(), "reports"))).val() ?? {}) as Record<string, Record<string, unknown>>, t = (x: unknown) => (typeof x === "string" ? x : "");
+    return Object.entries(v).map(([id, r]) => ({ id, by: t(r.by), who: t(r.who), at: Number(r.at) || 0, why: t(r.why), text: t(r.text) })).sort((a, b) => b.at - a.at);
+  });
+}
+export const closeReport = (id: string) => write(`reports/${id}`, null);

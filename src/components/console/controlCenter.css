@@ -28,7 +28,7 @@ button.cc-card { cursor: pointer; }
 
 .cc-panel { display: flex; flex-direction: column; min-height: 0; width: min(1040px, 100% - 2 * var(--page-x)); max-height: min(620px, 100dvh - 190px); margin: 24px var(--page-x); padding: 28px; border-radius: 20px; background: #10141c; box-shadow: 0 24px 80px rgb(0 0 0 / 0.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; animation: cc-rise 320ms var(--ease-out-expo) both; }
 .cc-panel[data-panel="volume"] { width: min(520px, 100% - 2 * var(--page-x)); } .cc-panel[data-panel="board"] { width: min(760px, 100% - 2 * var(--page-x)); } .cc-panel[data-panel="chat"] { width: min(440px, 100% - 2 * var(--page-x)); height: min(520px, 100dvh - 190px); overflow: hidden; }
-.cc-panel h2 { margin: 0 0 20px; font: 500 24px / 1.2 var(--font-ui); }
+.cc-panel[data-panel="friends"] { width: min(760px, 100% - 2 * var(--page-x)); } .cc-panel h2 { margin: 0 0 20px; font: 500 24px / 1.2 var(--font-ui); }
 .cc-hint { margin: 16px 0 0; font-size: 15px; color: var(--text-2); }
 .cc-chat { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; } .cc-chat .chat-list { flex: 1; min-height: 0; max-height: none; }
 .cc-volume { display: grid; grid-template-columns: auto minmax(0, 1fr) 3.5ch; align-items: center; gap: 16px; } .cc-volume output { font-variant-numeric: tabular-nums; text-align: right; }

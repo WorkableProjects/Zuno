@@ -59,7 +59,7 @@ describe("game trophies", () => {
     const ids = ACHIEVEMENTS.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,24}$/);
-    expect(GAME_ACHIEVEMENTS.every((a) => a.goal <= 1000)).toBe(true);
+    expect(GAME_ACHIEVEMENTS.every((a) => a.goal <= 10000)).toBe(true);
   });
   for (const e of listEngines()) {
     it(`${e.title} has bronze, silver, gold and exactly one platinum`, () => {

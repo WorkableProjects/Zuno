@@ -38,7 +38,11 @@ import { AdminPage } from "../components/admin/AdminPage";
 import { TrophyNotice } from "../components/console/TrophyNotice";
 import { reportEvent, track } from "../lib/achievements";
 import { startPlaying } from "../lib/playStats";
-import { askToQuit } from "../lib/systemMenu";
+import { askToQuit, openSystemMenu } from "../lib/systemMenu";
+import { getRoom } from "../lib/room";
+import { setDesk } from "../lib/social";
+import { SocialPage } from "../components/social/SocialPage";
+import { Social } from "../components/social/SocialNotice";
 import { useProfile } from "../lib/profile";
 import type { BackgroundPreset } from "../game-files/schema/common";
 import { LIAR_TYPE, blankLiarFile, type LiarFile } from "../game-files/schema/liar";
@@ -157,14 +161,14 @@ function backdropTheme(screen: Screen, tileGameType: string): SoundTheme {
   return "headbands";
 }
 
-/** Launcher pages with their own address: #/profile, #/profile/<uid> and #/admin. */
+/** Launcher pages with their own address: #/profile, #/profile/<uid>, #/friends, #/friends/<chat> and #/admin. */
 function routeFromHash(hash: string): { section: Section; viewUid: string | null } | null {
-  const m = /^#\/(profile|admin)(?:\/([A-Za-z0-9_-]{1,128}))?$/.exec(hash);
+  const m = /^#\/(profile|admin|friends)(?:\/([A-Za-z0-9_-]{1,280}))?$/.exec(hash);
   if (!m) return null;
-  return m[1] === "admin" ? { section: "admin", viewUid: null } : { section: "profile", viewUid: m[2] ?? null };
+  return m[1] === "admin" ? { section: "admin", viewUid: null } : m[1] === "friends" ? { section: "friends", viewUid: m[2] ?? null } : { section: "profile", viewUid: m[2] ?? null };
 }
 function writeHash(section: Section, viewUid: string | null) {
-  const next = section === "admin" ? "#/admin" : section === "profile" ? (viewUid ? `#/profile/${viewUid}` : "#/profile") : "";
+  const next = section === "admin" ? "#/admin" : section === "friends" ? (viewUid ? `#/friends/${viewUid}` : "#/friends") : section === "profile" ? (viewUid ? `#/profile/${viewUid}` : "#/profile") : "";
   if (window.location.hash === next) return;
   history.replaceState(null, "", window.location.pathname + window.location.search + next);
 }
@@ -249,7 +253,7 @@ export function App() {
   const [buildType, setBuildType] = useState(JEOPARDY_TYPE);
   const initialRoute = useMemo(() => routeFromHash(window.location.hash), []);
   const [section, setSection] = useState<Section>(initialRoute?.section ?? "home");
-  /** On the Profile page: another player's uid, or null for your own. */
+  /** On the Profile page: another player's uid, or null for your own. On the Friends page: the chat that is open. */
   const [viewUid, setViewUid] = useState<string | null>(initialRoute?.viewUid ?? null);
   const profile = useProfile();
 
@@ -265,7 +269,7 @@ export function App() {
 
   const push = useCallback((next: Screen, morph?: string) => playOut(() => withScreenTransition("forward", () => setStack((s) => [...s, next]), { morph }), true), []);
   const pop = useCallback((morph?: string) => withScreenTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), { morph: typeof morph === "string" ? morph : undefined }), []);
-  const home = useCallback(() => {
+  const closeHosted = useCallback(() => {
     if (hostedLobby.current) void closeLobby(hostedLobby.current).catch(() => undefined);
     hostedLobby.current = null;
     if (hostedLiar.current) void closeLiarLobby(hostedLiar.current).catch(() => undefined);
@@ -274,6 +278,9 @@ export function App() {
     hostedRpg.current = null;
     if (hostedParty.current) void closePartyRoom(hostedParty.current.kind, hostedParty.current.code).catch(() => undefined);
     hostedParty.current = null;
+  }, []);
+  const home = useCallback(() => {
+    closeHosted();
     withScreenTransition("back", () => {
       setLoaded(null);
       setStack([{ name: "dashboard" }]);
@@ -283,7 +290,7 @@ export function App() {
   /** Between the launcher's pages: slide by their order; leaving a game page morphs it back into its tile. */
   const goSection = useCallback(
     (next: Section) => {
-      const order: Section[] = ["home", "media", "library", "settings", "admin", "profile", "stats"];
+      const order: Section[] = ["home", "media", "friends", "library", "settings", "admin", "profile", "stats"];
       const top = stack[stack.length - 1];
       if (top.name === "dashboard" && next === section) return;
       const dir = top.name !== "dashboard" ? "back" : order.indexOf(next) > order.indexOf(section) ? "down" : "up";
@@ -308,6 +315,15 @@ export function App() {
       setViewUid(uid);
       writeHash("profile", uid);
       if (section !== "profile" || stack.length > 1) goSection("profile");
+    },
+    [goSection, section, stack.length],
+  );
+  /** Opens a chat on the Friends page (null: the list). */
+  const openChat = useCallback(
+    (cid: string | null) => {
+      if (section !== "friends" || stack.length > 1) goSection("friends");
+      // goSection clears what was open once it has moved.
+      window.setTimeout(() => { setViewUid(cid); writeHash("friends", cid); }, section !== "friends" || stack.length > 1 ? 420 : 0);
     },
     [goSection, section, stack.length],
   );
@@ -549,6 +565,27 @@ export function App() {
   };
   const accent = (screen.name === "game" ? getEngine(screen.gameType)?.appearance.accentColor : selected?.backdrop.accent) ?? ZUNO_BACKDROP.accent;
   const inGame = playingNow(screen)?.gameType ?? null;
+  /** Out of wherever this is, which may ask first, and into something else. */
+  const swap = (next: Screen) => {
+    const go = () => { closeHosted(); withScreenTransition("forward", () => { setLoaded(null); setStack([{ name: "dashboard" }, next]); }); };
+    if (inMenus) return go();
+    const answer = leavingText(screen) ?? askToQuit();
+    if (typeof answer === "object") setPending({ ...answer, run: go });
+    else if (answer) go();
+  };
+  /** Into a friend's room, by its address ("rpg/ABCDE"). */
+  const joinRoom = (room: string) => {
+    const [kind, code] = room.split("/");
+    if (!online || getRoom()?.path === room) return;
+    swap(kind === "hb" ? { name: "hbJoin", code } : kind === "liar" ? { name: "liarJoin", code } : kind === "rpg" ? { name: "rpgJoin", code } : { name: "partyJoin", kind: kind as PartyKind, code });
+  };
+  /** Opens a room for one of the games that have them. */
+  const hostRoom = (gameType: string) => {
+    const def = partyByType(gameType);
+    swap(def ? { name: "partyLobby", kind: def.kind, code: null } : gameType === LIAR_TYPE ? { name: "liarLobby", file: blankLiarFile(), code: null } : gameType === HEADBANDS_TYPE ? { name: "hbLobby", base: blankHeadbandsFile(), code: null } : { name: "rpgLobby", file: blankRpgFile(), code: null });
+  };
+  /** A notice was pressed. In a game the control center opens over it; in the menus, the page. */
+  const toChat = (cid: string) => { if (inMenus) return openChat(cid); setDesk({ chat: cid }); openSystemMenu("friends"); };
 
   return (
     <>
@@ -567,7 +604,9 @@ export function App() {
           ) : section === "settings" ? (
             <SettingsPage theme={theme} onTheme={changeTheme} device={device ?? (document.documentElement.dataset.device as Device) ?? "desktop"} onDevice={chooseDevice} onTour={() => setTourOpen(true)} />
           ) : section === "profile" ? (
-            <ProfilePage key={viewUid ?? "me"} viewUid={viewUid} onOpenProfile={openProfile} />
+            <ProfilePage key={viewUid ?? "me"} viewUid={viewUid} onOpenProfile={openProfile} onChat={openChat} />
+          ) : section === "friends" ? (
+            <SocialPage chat={viewUid} onChat={(cid) => { setViewUid(cid); writeHash("friends", cid); }} onPerson={openProfile} onJoin={joinRoom} onProfile={() => openProfile(null)} />
           ) : section === "admin" ? (
             profile?.admin ? <AdminPage onOpenProfile={openProfile} /> : null
           ) : section === "media" ? (
@@ -785,7 +824,11 @@ export function App() {
         onSettings={() => goSection("settings")}
         onProfile={() => openProfile(null)}
         onSwitchUser={() => { setGate("up"); select(WELCOME_ID); setSection("home"); }}
+        onJoin={joinRoom}
+        onHost={hostRoom}
+        onFriends={() => goSection("friends")}
       />
+      <Social hold={gate === "up"} playing={inGame} onChat={toChat} onPerson={(uid) => (inMenus ? openProfile(uid) : openSystemMenu("friends"))} onJoin={joinRoom} />
       <TrophyNotice hold={gate === "up"} />
       {/* A first visit answers the device question before the opening plays, or it would play behind it. */}
       {gate && device !== null && <LoginGate onLeave={() => setGate("leaving")} onEnter={() => setGate(null)} />}

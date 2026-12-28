@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PanelBottomOpen, Search, Settings, ShieldCheck } from "lucide-react";
 import { useProfile } from "../../lib/profile";
+import { socialAvailable, unreadCount, useSocial } from "../../lib/social";
 import { openSystemMenu } from "../../lib/systemMenu";
 import { Avatar } from "../avatar/AvatarView";
 import { Roll } from "./motion";
@@ -10,7 +11,7 @@ import "../launcher/launcher.css";
 import "../launcher/library.css";
 import "./console.css";
 
-export type Section = "home" | "media" | "library" | "settings" | "profile" | "admin" | "stats";
+export type Section = "home" | "media" | "library" | "settings" | "profile" | "admin" | "stats" | "friends";
 
 export function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -25,7 +26,7 @@ export function Clock() {
 export function ConsoleShell({ section, onSection, onSearch, children, accent }: { section: Section | null; onSection: (s: Section) => void; onSearch: () => void; children: ReactNode; accent: string }) {
   const profile = useProfile();
   const name = profile?.username || localName() || "Guest";
-  const tabs: Array<[Section, string]> = [["home", "Games"], ["media", "Media"]];
+  const tabs: Array<[Section, string]> = [["home", "Games"], ["media", "Media"], ...(socialAvailable() ? [["friends", "Friends"] as [Section, string]] : [])], news = unreadCount(useSocial());
   const at = (s: Section) => ({ "aria-current": section === s ? ("page" as const) : undefined });
   // The line under the section you are in slides to the next one.
   const nav = useRef<HTMLElement>(null), [line, setLine] = useState<{ x: number; w: number } | null>(null);
@@ -44,7 +45,7 @@ export function ConsoleShell({ section, onSection, onSearch, children, accent }:
       <header className="cx-top" data-nav-row="0">
         <nav ref={nav} className="cx-tabs" data-pad-tabs="" aria-label="Sections">
           {tabs.map(([id, label]) => (
-            <button key={id} type="button" className="cx-tab" {...at(id)} onClick={() => onSection(id)}>{label}</button>
+            <button key={id} type="button" className="cx-tab" {...at(id)} onClick={() => onSection(id)}>{label}{id === "friends" && news > 0 && <span className="cx-news" aria-label={`, ${news} new`}>{news > 9 ? "9+" : news}</span>}</button>
           ))}
           <i className="cx-line" aria-hidden="true" style={line ? { translate: `${line.x}px 0`, scale: `${line.w / 100} 1` } : { scale: "0 1" }} />
         </nav>
