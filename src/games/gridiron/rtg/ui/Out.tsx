@@ -5,7 +5,7 @@ import { gmUi } from "../../gmUiSfx";
 import { TeamLogo } from "../../screens/ui";
 import { HexColor } from "../../shell/HexColor";
 import { market, moveClub, myTeam, starts, teamWord } from "../life";
-import { askOut, CLUBS, contestNow, daresNow, darePays, donate, dress, extend, FUND, goalAt, HARD, HELP, invest, knockNow, MAJORS, makeRoom, MARKS, mayBet, more, open, POSTERS, sellOut, settleBet, suitors, take, VENTURES, venturesFor } from "../more";
+import { askOut, CLUBS, contestNow, daresNow, duelNow, mayDuel, settleDuel, darePays, donate, dress, extend, FUND, goalAt, HARD, HELP, invest, knockNow, MAJORS, makeRoom, MARKS, mayBet, more, open, POSTERS, sellOut, settleBet, suitors, take, VENTURES, venturesFor } from "../more";
 import { dollars } from "../money";
 import { effectText } from "../people";
 import { Leaf, Press, useRoad } from "./bits";
@@ -14,12 +14,12 @@ import "./out.css";
 const DrillPlay = lazy(() => import("./DrillPlay").then((m) => ({ default: m.DrillPlay })));
 type Tab = "week" | "campus" | "business" | "office" | "wall" | "locker";
 export function OutPage() {
-  const { l, go } = useRoad(), tabs = ([["week", "Dares and goals"], ["campus", "Campus"], ["business", "Business"], ["office", "Front office"], ["wall", "The wall"], ["locker", "Your locker"]] as Array<[Tab, string]>).filter(([k]) => (k === "campus" ? l.chapter === "college" : k === "business" ? l.chapter === "college" || l.chapter === "pro" : k === "office" ? l.chapter === "pro" : true)), [tab, setTab] = useState<Tab>("week"), [bet, setBet] = useState(false), c = contestNow(l);
-  if (bet && c) return <Bet onDone={() => setBet(false)} />;
+  const { l, go } = useRoad(), tabs = ([["week", "Dares and goals"], ["campus", "Campus"], ["business", "Business"], ["office", "Front office"], ["wall", "The wall"], ["locker", "Your locker"]] as Array<[Tab, string]>).filter(([k]) => (k === "campus" ? l.chapter === "college" : k === "business" ? l.chapter === "college" || l.chapter === "pro" : k === "office" ? l.chapter === "pro" : true)), [tab, setTab] = useState<Tab>("week"), [bet, setBet] = useState<"bet" | "duel" | null>(null);
+  if (bet) return <Bet duel={bet === "duel"} onDone={() => setBet(null)} />;
   return (
     <Leaf title="Out there" wide onClose={() => go(null)} aside={<p className="rd-hours"><b>{dollars(l.cash)}</b> to your name</p>}>
       <div className="rd-tabs" role="tablist">{tabs.map(([k, t]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{t}</button>)}</div>
-      {tab === "week" && <Week onBet={() => setBet(true)} />}{tab === "campus" && <Campus />}{tab === "business" && <Business />}{tab === "office" && <Office />}{tab === "wall" && <Wall />}{tab === "locker" && <Room />}
+      {tab === "week" && <Week onBet={setBet} />}{tab === "campus" && <Campus />}{tab === "business" && <Business />}{tab === "office" && <Office />}{tab === "wall" && <Wall />}{tab === "locker" && <Room />}
     </Leaf>
   );
 }
@@ -27,22 +27,23 @@ export function Dares() {
   const { l, touch } = useRoad(), m = more(l), on = starts(l);
   return <ul className="ro-dares">{daresNow(l).map((d) => <li key={d.id}><button type="button" disabled={!on} aria-pressed={m.dare === d.id} data-hard={d.hard} onClick={() => { take(l, d.id); gmUi(m.dare ? "lockIn" : "back"); touch(); }}><i>{HARD[d.hard]}</i><b>{d.text}</b><small>{effectText(darePays(l, d))}</small></button></li>)}</ul>;
 }
-function Week({ onBet }: { onBet: () => void }) {
-  const { l } = useRoad(), m = more(l), c = contestNow(l), no = mayBet(l);
+function Week({ onBet }: { onBet: (what: "bet" | "duel") => void }) {
+  const { l } = useRoad(), m = more(l), c = contestNow(l), no = mayBet(l), rival = duelNow(l);
   return <>
+    {rival && <><h2 className="rd-h">Win the job</h2><div className="ro-bet"><div><b>You against {rival.name}</b><p>After practice, one drill, everybody watching. Beat him and the coach trusts you more. That is how jobs change hands.</p></div><Press big disabled={!mayDuel(l)} onClick={() => onBet("duel")}>{mayDuel(l) ? "Call him out" : "Next week again"}</Press></div></>}
     <h2 className="rd-h">This week's dare</h2>
     <p className="rd-lead">{starts(l) ? `Take one, and make it in the game. A miss costs nothing but the streak.${m.streak ? ` You have made ${m.streak} in a row: they pay ${Math.min(100, m.streak * 15)}% more.` : ""}` : "Dares are for the man who plays. Win the job first."}{m.best > 1 ? ` Your best run is ${m.best}.` : ""}</p>
     <Dares />
     <h2 className="rd-h">What you want from this season</h2>
     <ul className="ro-goals">{m.goals.map((g) => { const at = goalAt(l, g); return <li key={g.id} data-done={g.done || undefined}><b>{g.done && <Check size={17} aria-hidden="true" />}{g.text}</b><i role="img" aria-label={`${Math.round(at)} of ${g.need}`}><u style={{ transform: `scaleX(${at / g.need})` }} /></i><span>{Math.round(at).toLocaleString("en-US")} of {g.need.toLocaleString("en-US")}</span><small>{effectText(g.pays)}{g.key ? ", and a key for any gate" : ""}</small></li>; })}</ul>
     {c && <><h2 className="rd-h">Throwing for money</h2>
-      <div className="ro-bet"><div><b>{c.name}, for {dollars(c.bet)}</b><p>{c.against}. {c.line}</p><small>You go first in the book, so you do not know their score until you are done. You have won {m.wins}.</small></div><Press big disabled={!!no} onClick={onBet}>{no ?? "You are on"}</Press></div></>}
+      <div className="ro-bet"><div><b>{c.name}, for {dollars(c.bet)}</b><p>{c.against}. {c.line}</p><small>You go first in the book, so you do not know their score until you are done. You have won {m.wins}.</small></div><Press big disabled={!!no} onClick={() => onBet("bet")}>{no ?? "You are on"}</Press></div></>}
   </>;
 }
-function Bet({ onDone }: { onDone: () => void }) {
-  const { l, touch } = useRoad(), [c] = useState(() => contestNow(l)!), [end, setEnd] = useState<{ won: boolean; text: string } | null>(null);
-  if (end) return <Leaf title={end.won ? "Easy money" : "Pay the man"} onClose={onDone}><p className="ro-end" data-won={end.won || undefined}>{end.text}</p><p className="rd-lead">{c.against}: {c.them.text}.</p><div className="rd-row is-end"><Press big autoFocus onClick={onDone}>All right</Press></div></Leaf>;
-  return <Leaf title={c.name} wide><Suspense fallback={<p role="status">Walking out there</p>}><DrillPlay ids={[c.id]} title={`For ${dollars(c.bet)}`} venue={l.chapter === "hs" ? "field" : "camp"} seed={`bet${l.week}`} onDone={(list) => { const r = settleBet(l, list[0]?.score ?? 0); gmUi(r.won ? "award" : "back"); touch(); setEnd(r); }} /></Suspense></Leaf>;
+function Bet({ duel, onDone }: { duel: boolean; onDone: () => void }) {
+  const { l, touch } = useRoad(), [c] = useState(() => { const d = duel ? duelNow(l)! : null, b = contestNow(l); return d ? { id: d.id, name: "Win the job", against: d.name, them: d.them, title: `Against ${d.name}` } : { ...b!, title: `For ${dollars(b!.bet)}` }; }), [end, setEnd] = useState<{ won: boolean; text: string } | null>(null);
+  if (end) return <Leaf title={duel ? (end.won ? "You had him" : "Not yet") : end.won ? "Easy money" : "Pay the man"} onClose={onDone}><p className="ro-end" data-won={end.won || undefined}>{end.text}</p><p className="rd-lead">{c.against}: {c.them.text}.</p><div className="rd-row is-end"><Press big autoFocus onClick={onDone}>All right</Press></div></Leaf>;
+  return <Leaf title={c.name} wide><Suspense fallback={<p role="status">Walking out there</p>}><DrillPlay ids={[c.id]} title={c.title} venue={l.chapter === "hs" ? "field" : "camp"} seed={`bet${l.week}`} onDone={(list) => { const r = (duel ? settleDuel : settleBet)(l, list[0]?.score ?? 0); gmUi(r.won ? "award" : "back"); touch(); setEnd(r); }} /></Suspense></Leaf>;
 }
 function Campus() {
   const { l, touch } = useRoad(), m = more(l);

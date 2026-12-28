@@ -1,5 +1,6 @@
 /** The pages that hold everything up until he has done something: after a game, signing day, the road to the draft, the end of a year. */
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { gmUi } from "../../gmUiSfx";
 import { draftFilm, signingFilm } from "../../gmFilms";
 import { headLook } from "../../gmCoachLook";
 import type { LeagueBuild } from "../../gmLeague";
@@ -19,6 +20,13 @@ import { Book, OfferList } from "./Pages";
 
 const Theatre = lazy(() => import("../../field3d/Theatre"));
 
+/** What he set out to do and did, stamped one after another; everything else in plain lines. */
+function Stamps({ notes }: { notes: string[] }) {
+  const root = useRef<HTMLUListElement>(null), kinds = [["Dare made: ", "Dare made"], ["Goal reached: ", "Goal reached"], ["On the wall: ", "On the wall"]] as const, big = notes.flatMap((n) => { const k = kinds.find(([at]) => n.startsWith(at)); return k ? [{ name: k[1], text: n.slice(k[0].length) }] : []; });
+  useEffect(() => { root.current?.querySelectorAll<HTMLElement>("li").forEach((el, i) => play(el, { transform: "scale(1.5) rotate(-7deg)", opacity: 0 }, { transform: "none", opacity: 1 }, { ms: 260, delay: 500 + i * 340 })); const ids = reducedMotion() ? [] : big.map((_, i) => window.setTimeout(() => gmUi("lockIn"), 640 + i * 340)); return () => ids.forEach((id) => window.clearTimeout(id)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{big.length > 0 && <ul className="ro-stamps" ref={root}>{big.map((b) => <li key={b.text}><i>{b.name}</i><b>{b.text.split(". ")[0]}</b><small>{b.text.split(". ").slice(1).join(". ")}</small></li>)}</ul>}{notes.filter((n) => !kinds.some(([at]) => n.startsWith(at))).map((n) => <p key={n} className="rd-lead">{n}.</p>)}</>;
+}
+
 /** What the game made of him: one grade, the plays behind it, and what it left him with. */
 export function After() {
   const { l, touch } = useRoad(), x = l.last!, g = x.grade, won = g.won, felt = x.played ? l.trusts?.at(-1)?.by : undefined;
@@ -34,7 +42,7 @@ export function After() {
       <div className="rd-bank"><span><b>+{x.earned.skill}</b>skill</span><span><b>+{x.earned.mind}</b>mind</span><span><b>+{x.earned.body}</b>body</span>{x.slip && <span><b>{dollars(x.slip.left)}</b>this week</span>}</div>
       {felt !== undefined && <p className="rd-lead">Coach's trust: {Math.round(l.trust)}, {felt >= 0 ? "up" : "down"} {Math.abs(felt)}. {{ coach: `At ${CHECKS} you may change the play at the line.`, checks: `At ${SHEET.trust}, after ${SHEET.games} games for him, you call them all.`, sheet: "The call sheet is yours." }[callsOf(l)]}</p>}
       {x.gates.map((k) => <p key={k} className="rd-open">A gate is open: {BUILDS.find((b) => b.k === k)!.name}. {FEATS[k].text}. You did.</p>)}
-      {x.notes.map((n) => <p key={n} className="rd-lead">{n}.</p>)}
+      <Stamps notes={x.notes} />
       <div className="rd-row is-end"><Press big autoFocus onClick={() => { goOn(l); touch(); }}>{l.chapter === "pro" ? "Tuesday" : "Monday"}</Press></div>
     </Leaf>
   );

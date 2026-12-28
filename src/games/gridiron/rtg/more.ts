@@ -18,7 +18,7 @@ export interface More {
   dare: string | null; streak: number; best: number; made: number;
   goals: Goal[]; goalsFor: string; marks: Record<string, number>;
   /** The last week he threw for money. */
-  contest: number; wins: number;
+  contest: number; wins: number; /** The last week he went against the starter. */ duel?: number;
   major?: string; club?: string;
   ventures: Array<{ id: string; put: number; worth: number; since: number }>; fund: number;
   /** What he has asked of the front office this year. */
@@ -150,6 +150,21 @@ export function settleBet(l: Life, mine: number): { won: boolean; text: string }
   if (won) m.wins++;
   affect(l, won ? { skill: 2, composure: 3, fans: 60 } : { skill: 1, composure: -2 });
   return { won, text: won ? `${mine} to ${c.them.score}. They pay up.` : `${c.them.score} to ${mine}. You pay up, and you smile about it.` };
+}
+
+/** The man who does not start: once a week, after practice, him against the one who does. */
+export function duelNow(l: Life): { id: DrillId; name: string; them: DrillDone } | null {
+  const c = l.world, qb = c && c.players[teamOf(l).depth.QB?.[0] ?? -1];
+  if (!qb || qb.id === l.man || !["hs", "college", "pro"].includes(l.chapter)) return null;
+  const r = rngFor(l.seed, "duel", l.year, l.week), id = pick(r, ["hotread", "passing", "pocket"] as const);
+  return { id, name: `${qb.first} ${qb.last}`, them: usual(id, qb, r) };
+}
+export const mayDuel = (l: Life): boolean => !!duelNow(l) && more(l).duel !== now(l);
+export function settleDuel(l: Life, mine: number): { won: boolean; text: string } {
+  const d = duelNow(l)!, won = mine > d.them.score;
+  more(l).duel = now(l);
+  affect(l, won ? { trust: 7, skill: 4, composure: 3 } : { trust: 1, skill: 2 }, undefined, won ? "You beat the starter after practice" : "You stayed and competed");
+  return { won, text: won ? `${mine} to ${d.them.score}. Coach was watching. He is always watching.` : `${d.them.score} to ${mine}. Next week, then.` };
 }
 
 // ---------- campus ----------

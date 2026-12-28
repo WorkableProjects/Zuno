@@ -715,7 +715,7 @@ function proOn(l: Life) {
 export interface NextDeal { ask: number; years: number; floor: number; from: Array<{ club: number; pay: number; years: number; stars: number; starts: boolean }> }
 /** What he is worth now, and who would pay it. Only when his contract is up. */
 export function market(l: Life): NextDeal {
-  const p = man(l), o = overallOf(p), c = l.world!, worth = Math.round(clamp((o - 66) ** 1.72 / 7 + l.rings * 1.5, 1, 90) * 10) / 10, r = rngFor(l.seed, "market", l.year);
+  const p = man(l), o = overallOf(p), c = l.world!, worth = Math.round(clamp(Math.max(0, o - 66) ** 1.72 / 7 + l.rings * 1.5, 1, 90) * 10) / 10, r = rngFor(l.seed, "market", l.year);
   const from = c.teams.filter((t) => t.id !== c.userTeam).map((t) => { const qb = c.players[t.depth.QB?.[0] ?? -1]; return { club: t.id, gap: o - (qb ? ovr(qb) : 60) + gauss(r, 0, 3) }; }).filter((x) => x.gap > 0).sort((a, b) => b.gap - a.gap).slice(0, 3)
     .map((x, i) => ({ club: x.club, pay: Math.round(worth * (1.08 - i * 0.07) * 10) / 10, years: randInt(r, 2, 5), stars: 1 + (hashSeed(l.seed, "club", x.club) % 41) / 10, starts: true }));
   return { ask: worth, years: p.age > 34 ? 2 : 4, floor: Math.round(worth * 0.82 * 10) / 10, from };

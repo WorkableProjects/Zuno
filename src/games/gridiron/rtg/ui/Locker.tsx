@@ -60,6 +60,7 @@ export function Locker() {
       <div className="rd-locker">
         <section className="rd-door is-left" aria-label="Locker door">
           <div className="rd-vents" aria-hidden="true"><i /><i /><i /></div>
+          {m.room.poster && m.room.poster !== "none" && <div className="rd-indoor" data-hang><Poster id={m.room.poster} /></div>}
           <Thing className="rd-clips" label={l.chapter === "hs" ? "Letters" : l.chapter === "pro" ? "Clippings" : "The boards"} note={l.chapter === "hs" ? `${l.offers.length} ${l.offers.length === 1 ? "offer" : "offers"}` : l.chapter === "pro" ? `${l.years} ${l.years === 1 ? "year" : "years"} left` : range(l).text} onClick={() => go("stock")}>
             <span data-hang className="rd-paper is-a"><b>{l.chapter === "hs" ? "★".repeat(Math.floor(recruitStars(l))) + (recruitStars(l) % 1 ? "½" : "") : l.chapter === "pro" ? dollars(l.salary * 1e6) : range(l).text}</b><small>{l.chapter === "hs" ? "What they say you are" : l.chapter === "pro" ? "a year" : "What the boards say"}</small></span>
             {l.moments[0] && <span data-hang className="rd-paper is-b"><small>{l.moments[0].when}</small><b>{l.moments[0].text}</b><small>against {l.moments[0].against}</small></span>}

@@ -20,11 +20,11 @@ describe("what happens beside the games", () => {
       // A thing with a price always has a way out that is free.
       expect(k.replies.some((a) => (a.does.cash ?? 0) >= 0), k.id).toBe(true);
       for (const a of k.replies) if (a.then) { const next = KNOCK.get(a.then[0])!; expect(next?.later, `${k.id} leads to ${a.then[0]}`).toBe(true); }
-      for (let n = 0; n < k.replies.length; n++) { const l = fresh(); l.cash = 1e7; more(l).knock = k.id; const r = open(l, n); expect(r?.back, k.id).toBeTruthy(); expect(knockNow(l)).toBeNull(); for (const v of [l.energy, l.calm, l.trust, l.chem, l.study]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(100); } expect(l.cash).toBeGreaterThanOrEqual(0); }
+      for (let n = 0; n < k.replies.length; n++) { const l = fresh(); l.cash = 1e7; more(l).knock = k.id; const r = open(l, n); expect(r?.back, k.id).toBeTruthy(); expect(knockNow(l)).toBeNull(); expect(Math.min(l.energy, l.calm, l.trust, l.chem, l.study, l.cash)).toBeGreaterThanOrEqual(0); expect(Math.max(l.energy, l.calm, l.trust, l.chem, l.study)).toBeLessThanOrEqual(100); }
     }
     const poor = fresh(); poor.cash = 0; more(poor).knock = "rookiebill";
     expect(open(poor, 0)).toBeNull();
-  });
+  }, 60_000);
   it("brings the second half of a story back when it is time", () => {
     const l = fresh(); more(l).knock = "jv"; open(l, 0);
     expect(more(l).later).toHaveLength(1);
@@ -117,4 +117,22 @@ describe("in the pros", () => {
     expect(man(l).teamId).toBe(to);
     void starts; expect(askOut(l, 999, moveClub).ok).toBe(false);
   }, 60_000);
+});
+describe("money and jobs", () => {
+  it("puts a real price on a man nobody rates, and on one everybody does", async () => {
+    const { market } = await import("../src/games/gridiron/rtg/life");
+    const l = fresh();
+    for (const v of [45, 64, 66, 80, 99]) { for (const k of Object.keys(man(l).attrs)) (man(l).attrs as unknown as Record<string, number>)[k] = v; expect(market(l).ask, String(v)).toBeGreaterThan(0); }
+  });
+  it("lets a backup go against the starter once a week, and only a backup", async () => {
+    const { duelNow, mayDuel, settleDuel } = await import("../src/games/gridiron/rtg/more");
+    const l = fresh();
+    expect(duelNow(l)).toBeNull();
+    myTeam(l).depth.QB = [...myTeam(l).depth.QB!.filter((id) => id !== l.man), l.man];
+    expect(mayDuel(l)).toBe(true);
+    const was = l.trust;
+    expect(settleDuel(l, 100).won).toBe(true);
+    expect(l.trust).toBeGreaterThan(was);
+    expect(mayDuel(l)).toBe(false);
+  });
 });

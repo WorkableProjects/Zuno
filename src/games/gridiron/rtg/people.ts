@@ -82,5 +82,5 @@ export function affect(l: Life, e: Effect, who?: Who, why?: string) {
 }
 const NAMES: Record<keyof Effect, string> = { mood: "mood", energy: "energy", composure: "composure", skill: "skill points", mind: "mind points", body: "body points", cash: "dollars", fans: "fans", regard: "your name", study: "grades", trust: "coach's trust", chem: "timing with your receivers" };
 /** "+3 mind points, -4 energy": what is on the button. */
-export const effectText = (e: Effect): string => (Object.entries(e) as Array<[keyof Effect, number]>).filter(([k, v]) => v && k !== "mood").map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${NAMES[k]}`).join(", ") || "Nothing you can count";
+export const effectText = (e: Effect): string => (Object.entries(e) as Array<[keyof Effect, number]>).filter(([k, v]) => v && k !== "mood").map(([k, v]) => (k === "cash" ? `${v > 0 ? "+" : "-"}$${Math.abs(v).toLocaleString("en-US")}` : `${v > 0 ? "+" : ""}${v.toLocaleString("en-US")} ${NAMES[k]}`)).join(", ") || "Nothing you can count";
 export type { Seen };
