@@ -71,7 +71,11 @@ export interface Build {
   fx?: Partial<Record<EffectKey, number>>;
 }
 
+/** How much of a plant is left to a man who only follows. */
+const FOLLOW = 0.4;
 export interface Intent {
+  /** He goes where somebody else goes: he cannot plant for a cut he has not seen yet. */
+  follow?: boolean;
   /** Wanted ground velocity, m/s: x down the field, z across it. */
   vel: [number, number];
   /** Heading to face, radians. Left out, he faces where he is going. */
@@ -496,7 +500,8 @@ export class PlayerBody {
     // Weight before direction. A new way to go means the hips go down first, then the outside foot takes it all at once.
     const against = fore > 0 && !getting && !this.wrapped && !this.burden ? clamp((0.94 * speed - (wantSpeed > 0.5 ? (intent.vel[0] * this.comVel[0] + intent.vel[1] * this.comVel[2]) / Math.max(wantSpeed, speed) : 0)) / (0.6 * speed), 0, 1) * fore : 0;
     this.load += (against - this.load) * (DT / (DT + (against > this.load ? 0.05 : 0.11)));
-    const planted = this.load * (2.4 + 3.6 * this.build.agility) * this.f("push");
+    // The one who chooses where it goes plants first. Whoever follows him reads it in his hips, and his own foot comes down late.
+    const planted = this.load * (2.4 + 3.6 * this.build.agility) * this.f("push") * (intent.follow ? FOLLOW : 1);
     const limit = getting ? 1.5 : Math.min((legs + crouch * (1 + 2 * this.build.strength)) * this.f("push") + planted, (0.95 + 0.38 * this.load) * GRAVITY) * this.surface;
     if (push > limit) {
       ax *= limit / push;

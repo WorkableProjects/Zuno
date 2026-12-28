@@ -3172,6 +3172,7 @@ export class Football extends Stage {
   }
   protected chaseDown(i: number, me: PlayerBody, c: number): Intent {
     const it = chase(c)(this, me);
+    it.follow = true;
     const him = this.players[c];
     const gap = xz(him.com, me.com);
     // Last chance: leave his feet rather than watch him go.
