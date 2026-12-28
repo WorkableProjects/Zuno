@@ -188,7 +188,7 @@ describe("director", () => {
     for (const sg of career.schedule.slice(0, 100)) {
       watch(career, sg, { seed: sg.id * 31, playoff: sg.id % 3 === 0 }, "full", false, (b) => b.items.forEach((i) => kinds.add(i.payload.kind)), (_d, items) => items.forEach((i) => kinds.add(i.payload.kind)));
     }
-    for (const k of ["open", "stakes", "keys", "walkout", "toss", "tradition", "player", "drive", "matchup", "rates", "drive-start", "turnovers", "win-prob", "injury", "replay", "quarter", "half-score", "team-stats", "performers", "overtime", "final-player", "standings", "touchdown", "defensive-touchdown", "safety", "interception", "fumble", "field-goal", "missed-field-goal", "downs", "first-down", "sack", "flag", "red-zone", "lead", "takeover"]) expect(kinds, k).toContain(k);
+    for (const k of ["hook", "stakes", "keys", "walkout", "toss", "tradition", "player", "drive", "matchup", "rates", "drive-start", "turnovers", "win-prob", "injury", "replay", "quarter", "half-score", "team-stats", "performers", "overtime", "final-player", "standings", "touchdown", "defensive-touchdown", "safety", "interception", "fumble", "field-goal", "missed-field-goal", "downs", "first-down", "sack", "flag", "red-zone", "lead", "takeover"]) expect(kinds, k).toContain(k);
   });
 
   it("shows numbers that match the box score, and nothing before it happened, over 200 games", () => {

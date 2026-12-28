@@ -336,6 +336,7 @@ export function Field3D(p: Field3DProps) {
       f.tracking(!!q.tracking, shot?.fov);
       const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;
       if (from) s.render(from(f.where((window as unknown as { __who: number }).__who))!, 0);
+      else if (curtain.fly) { const a = performance.now() / 5200; s.render({ eye: [60 * YARD + Math.sin(a) * 58, 30, 24.4 + Math.cos(a) * 46], target: [60 * YARD, 0, 24.4], fov: 52 }, dt); }
       else if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
     }

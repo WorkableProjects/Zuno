@@ -26,15 +26,14 @@ export const hookMs = (net: Package, from = 0) => Math.round(((BARS - from) * ba
 export const beatAt = (net: Package, s: number, from = 0): number => { const bar = s / barOf(net) + from; let i = 0; while (i < CUTS.length - 1 && CUTS[i + 1] <= bar + 1e-6) i++; return i; };
 
 const QUIET: readonly Pos[] = ["OT", "OG", "C", "LS", "K", "P", "FB"];
-/** The two men it is about, home first. Your own man when you are living one life; two quarterbacks when both are worth it; else the best of each side. */
+/** The two men it is about, home first. Your own man when you are living one life; two quarterbacks three times in five; else the best man of each side who does something else. */
 export function hookStars(c: Career, teams: readonly [Team, Team], gameId: number, hero?: number): [Player, Player] | null {
   const men = teams.map((t) => Object.values(c.players).filter((p) => p.teamId === t.id && !p.ps && !p.injury).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id));
-  const qb = men.map((l) => l.find((p) => p.pos === "QB")), star = men.map((l) => l.find((p) => !QUIET.includes(p.pos)) ?? l[0]);
+  const qb = men.map((l) => l.find((p) => p.pos === "QB")), star = men.map((l) => l.find((p) => p.pos !== "QB" && !QUIET.includes(p.pos)) ?? l[0]);
   if (!star[0] || !star[1]) return null;
   const own = hero === undefined ? undefined : c.players[hero], mine = own && !own.injury ? teams.findIndex((t) => t.id === own.teamId) : -1;
   if (own && mine >= 0) { const them = mine ? 0 : 1, foe = (own.pos === "QB" ? qb[them] : star[them]) ?? star[them]!; return mine ? [foe, own] : [own, foe]; }
-  const close = (p?: Player, s?: Player) => !!p && !!s && ovr(p) >= ovr(s) - 9;
-  if (qb[0] && qb[1] && ((close(qb[0], star[0]) && close(qb[1], star[1])) || hashSeed(c.seed, "hook", c.year, gameId) % 2 === 0)) return [qb[0], qb[1]];
+  if (qb[0] && qb[1] && hashSeed(c.seed, "hook", c.year, gameId) % 5 < 3) return [qb[0], qb[1]];
   return [star[0], star[1]];
 }
 
@@ -67,7 +66,7 @@ export function hookTakes(net: Package, men: readonly [Pick<Player, "pos" | "id"
   const alone = (who: 0 | 1, b: number): Take[] => {
     const [low, near] = manners(men[who].pos, men[who].id), s = who ? 1 : -1, since = at(b);
     return [
-      { at: at(b), since, men: [{ who, pose: low, x: 0, yaw: 0 }], from: [1.25, 11.4, 0.34 * s, 1.95, 1.5 * s], to: [1.1, 9.4, 0.2 * s, 1.85, 1.2 * s], fov: 30 },
+      { at: at(b), since, men: [{ who, pose: low, x: 0, yaw: 0 }], from: [1.25, 11.4, 0.34 * s, 1.95, 1.5], to: [1.1, 9.4, 0.2 * s, 1.85, 1.2], fov: 30 },
       { at: at(b + 0.75), since, men: [{ who, pose: near, x: 0, yaw: 0 }], from: [0.75, 3.5, -0.3 * s, 1.36, 0.42], to: [0.92, 3.5 - 0.5 * slow, -0.08 * s, 1.36, 0.42], fov: 31 },
       { at: at(b + 1.375), since, men: [{ who, pose: low, x: 0, yaw: 0, from: 0.55 }], from: [0.62, 7.2, 0.16 * s, 1.62, 0.9], to: [0.9, 7.2 - 0.9 * slow, 0.02, 1.62, 0.9], fov: 30 },
     ];

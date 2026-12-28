@@ -9,6 +9,8 @@ import type { Wear } from "../../gmGear";
 import { hashSeed } from "../../gmRandom";
 import type { Team } from "../../gmTypes";
 import { hands, writePose, type Pose } from "../../field3d/ceremonyPlan";
+import { buildScreen, STUDIO } from "./sets";
+import type { Package } from "./plan";
 import { drawBoth, drawWall, WALL, type Screen } from "./wall";
 import { curtain } from "../../field3d/curtain";
 import { loadModels } from "../../field3d/film";
@@ -16,7 +18,7 @@ import { kitOf } from "../../field3d/kit";
 import { PlayerView } from "../../field3d/playerView";
 import { P, PART_COUNT, scaleOf } from "../../sim/physics/body";
 
-export interface Actor { man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: Team; away: boolean; /** The lights behind him. */ glow: [string, string]; /** What the big screen shows while he is on. */ screen: Screen }
+export interface Actor { man: { num: number; heightIn: number; weightLb: number }; wear: Wear; team: Team; away: boolean; /** The lights behind him. */ glow: [string, string]; /** What the big screen shows while he is on. */ screen?: Screen }
 /** The palm of his right hand. */
 function palmOf(d: Float32Array, k: number): [number, number, number] { const o = P.foreR * 7, [x, y, z, w] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]], r = -0.24 * k; return [d[o] + r * (1 - 2 * (y * y + z * z)), d[o + 1] + r * 2 * (x * y + z * w), d[o + 2] + r * 2 * (x * z - y * w)]; }
 /** For the screenshot page: one moment, held still. */
@@ -25,7 +27,7 @@ export const held: { at: number | null } = { at: null };
 export interface Take { at: number; men: Array<{ who: number; pose: Pose; x: number; yaw: number; from?: number }>; /** Height, distance, how far round, height looked at, sideways: at the start and at the end. */ from: Angle; to: Angle; fov?: number; /** When his film on the big screen began, if that was before this angle. */ since?: number }
 export type Angle = [high: number, far: number, round: number, look: number, side: number];
 
-export function StarStage({ actors, takes, beat, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; onNone: () => void }) {
+export function StarStage({ actors, takes, beat, pack = "d3", bare = false, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; /** Whose studio it is. */ pack?: Package; /** Only the men, on nothing. */ bare?: boolean; onNone: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), now = useRef({ actors, takes, beat, onNone }), [ready, setReady] = useState(false);
   now.current = { actors, takes, beat, onNone };
   useEffect(() => {
@@ -40,11 +42,13 @@ export function StarStage({ actors, takes, beat, onNone }: { actors: Actor[]; ta
     // The studio: a dark room, a floor like black glass, and a wall that is one big screen. The floor shows the screen upside down.
     const paint = document.createElement("canvas"); paint.width = WALL.w; paint.height = WALL.h;
     const pen = paint.getContext("2d")!, film = new THREE.CanvasTexture(paint); film.colorSpace = THREE.SRGBColorSpace; film.anisotropy = 4;
-    const lit3 = new THREE.MeshBasicMaterial({ map: film, toneMapped: false }), glass = new THREE.MeshBasicMaterial({ map: film, toneMapped: false, transparent: true, opacity: 0.3 }), sheet = new THREE.PlaneGeometry(10.4, 4.875), studio = new THREE.Group();
-    const wall = new THREE.Mesh(sheet, lit3), under = new THREE.Mesh(sheet, glass), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: "#07080b", roughness: 0.28, metalness: 0.4, transparent: true, opacity: 0.8 })), back = new THREE.Mesh(new THREE.PlaneGeometry(60, 24), new THREE.MeshBasicMaterial({ color: "#0b0c11" })), frame = new THREE.Mesh(new THREE.BoxGeometry(10.7, 5.17, 0.14), new THREE.MeshStandardMaterial({ color: "#111319", roughness: 0.5 }));
+    const lit3 = new THREE.MeshBasicMaterial({ map: film, toneMapped: false, side: THREE.DoubleSide }), glass = new THREE.MeshBasicMaterial({ map: film, toneMapped: false, transparent: true, opacity: STUDIO[pack].gloss, side: THREE.DoubleSide }), look = STUDIO[pack], sheets = buildScreen(look.build), studio = new THREE.Group();
+    const wall = new THREE.Group(), under = new THREE.Group(), floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: look.floor, roughness: 0.28, metalness: 0.4, transparent: true, opacity: 0.8 })), back = new THREE.Mesh(new THREE.PlaneGeometry(60, 24), new THREE.MeshBasicMaterial({ color: look.room })), frame = new THREE.Mesh(new THREE.BoxGeometry(10.7, 5.17, 0.14), new THREE.MeshStandardMaterial({ color: "#111319", roughness: 0.5 }));
+    for (const g of sheets) { wall.add(new THREE.Mesh(g, lit3)); under.add(new THREE.Mesh(g, glass)); }
+    frame.visible = look.build === "slab";
     wall.position.set(-3.4, 2.78, 0); wall.rotation.y = Math.PI / 2; under.position.set(-3.4, -2.78, 0); under.rotation.y = Math.PI / 2; under.scale.y = -1; frame.position.set(-3.5, 2.78, 0); frame.rotation.y = Math.PI / 2; back.position.set(-7, 6, 0); back.rotation.y = Math.PI / 2; floor.rotation.x = -Math.PI / 2;
     const spill = new THREE.PointLight("#fff", 26, 11, 1.6), blobs = now.current.actors.map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; return m; });
-    spill.position.set(-2.2, 2.4, 0); studio.add(under, floor, back, frame, wall, spill, ...blobs); scene.add(studio); scene.background = new THREE.Color("#050609");
+    spill.position.set(-2.2, 2.4, 0); studio.add(under, floor, back, frame, wall, spill, ...blobs); scene.add(studio); if (!bare) scene.background = new THREE.Color(look.room);
     const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
     const views: PlayerView[] = [], data = now.current.actors.map(() => new Float32Array(PART_COUNT * 7 + 7)), scales = now.current.actors.map((a) => scaleOf({ heightIn: a.man.heightIn, weightLb: a.man.weightLb, speed: 0, strength: 0, agility: 0 }));
     let gone = false, lit = -1;
@@ -68,8 +72,9 @@ export function StarStage({ actors, takes, beat, onNone }: { actors: Actor[]; ta
       const take = all[i], end = all[i + 1]?.at ?? take.at + 5, u = Math.min(1, Math.max(0, (s - take.at) / (end - take.at))), ease = 1 - (1 - u) ** 2, hidden = s < take.at;
       if (lit !== i) { lit = i; const g = now.current.actors[take.men[0]?.who ?? 0].glow, o = now.current.actors[take.men[take.men.length - 1]?.who ?? 0].glow; left.color.set(g[0]); right.color.set(take.men.length > 1 ? o[0] : g[1]); }
       const count = s / now.current.beat, cast = take.men.map((m) => now.current.actors[m.who]);
-      if (cast.length > 1) drawBoth(pen, cast[0].screen, cast[1].screen, count); else if (cast[0]) drawWall(pen, cast[0].screen, (s - (take.since ?? take.at)) / now.current.beat);
-      film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !hidden && cast.length > 0; ball.visible = false;
+      const [one, two] = cast.map((x) => x?.screen);
+      if (one && two) drawBoth(pen, one, two, count); else if (one) drawWall(pen, one, (s - (take.since ?? take.at)) / now.current.beat + look.start);
+      film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !bare && !hidden && cast.length > 0; ball.visible = false;
       views.forEach((v, k) => {
         const m = take.men.find((x) => x.who === k);
         v.group.visible = !!m && !hidden; blobs[k].visible = !!m;
@@ -88,11 +93,12 @@ export function StarStage({ actors, takes, beat, onNone }: { actors: Actor[]; ta
       const at = take.from.map((x, k) => x + (take.to[k] - x) * ease) as Angle, narrow = Math.max(1, 1.25 / (w / h));
       r.setSize(w, h, false);
       cam.aspect = w / h; cam.fov = take.fov ?? 30;
-      cam.position.set(Math.cos(at[2]) * at[1] * narrow, at[0], Math.sin(at[2]) * at[1] * narrow + at[4]);
-      cam.lookAt(0, at[3], at[4]); cam.updateProjectionMatrix();
+      const round = bare ? at[2] : at[2] * look.swing, high = bare ? at[0] : at[0] * look.low;
+      cam.position.set(Math.cos(round) * at[1] * narrow, high, Math.sin(round) * at[1] * narrow + at[4]);
+      cam.lookAt(0, at[3], at[4]); if (!bare) cam.rotateZ((look.tilt * Math.PI) / 180); cam.updateProjectionMatrix();
       r.render(scene, cam);
     });
-    return () => { film.dispose(); sheet.dispose(); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; r.setAnimationLoop(null); views.forEach((v) => v.dispose()); room.dispose(); r.dispose(); };
+    return () => { film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; r.setAnimationLoop(null); views.forEach((v) => v.dispose()); room.dispose(); r.dispose(); };
   }, []);
   return <canvas ref={canvas} className="hk-stars" data-ready={ready || undefined} aria-hidden="true" />;
 }

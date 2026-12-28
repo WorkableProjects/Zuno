@@ -31,6 +31,8 @@ import type { Entrance } from "../field3d/traditions";
 import { isLive, party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
 import type { Level } from "./settings";
 import { hookMs, hookStars, SHORT_FROM } from "./hook/plan";
+import { STATION_IDS } from "./networks/stations";
+import { mapMs } from "./segments/mapTime";
 import { showOf } from "./themes";
 import { ordinal, plural, spotText } from "./situation";
 import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
@@ -71,6 +73,8 @@ export type Segment =
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
   /** The opening: two stars, home first, to the package's own music. `open` is the board that stands in for it when nothing may move. */
   | (Base & { kind: "hook"; lane: "show"; stars: [number, number]; rows: SegmentOf<"tape">["rows"]; open: SegmentOf<"open">; day: string; short: boolean })
+  | (Base & { kind: "ratings"; lane: "show"; side: 0 | 1; id: number; rows: Array<[label: string, value: number]> })
+  | (Base & { kind: "draft-class"; lane: "show"; side: 0 | 1; year: number; rows: Array<{ round: number; pick: number; name: string; pos: string; school: string }> })
   | (Base & { kind: "stakes"; lane: "show"; lines: string[]; ratings: [Rating, Rating]; seasons: [string, string] })
   | (Base & { kind: "stories"; lane: "show"; rows: Array<{ player: PlayerRef; title: string; text: string }> })
   | (Base & { kind: "keys"; lane: "show"; rows: KeyRow[] })
@@ -110,7 +114,7 @@ export type Segment =
   | (Base & { kind: "drive-start"; lane: "card"; side: 0 | 1; spot: string; text: string })
   | (Base & { kind: "turnovers"; lane: "card"; rows: Array<{ side: 0 | 1; won: number; points: number }> })
   | (Base & { kind: "win-prob"; lane: "card"; side: 0 | 1; from: number; to: number; path: number[] })
-  | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
+  | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string; score: [home: number, away: number] })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "ritual"; lane: "card"; side: 0 | 1; title: string; text: string })
   /** A minute with the rest of the league, true to this moment of the evening. */
@@ -773,7 +777,7 @@ export function timeoutCard(s: Show, seen: Seen, side: 0 | 1, left: number, leve
   if (level !== "full" || !late) return [];
   const diff = seen.score[side] - seen.score[other(side)];
   const reason = `Stops the clock at ${clockText(seen.clock)}${diff < 0 ? `, trailing by ${-diff}` : diff > 0 ? `, leading by ${diff}` : ", tied"}.`;
-  return [item({ kind: "timeout", lane: "card", side, left, reason, say: `Timeout, ${s.teams[side].name}. ${reason} ${left} left.` }, 2400)];
+  return [item({ kind: "timeout", lane: "card", side, left, reason, score: seen.score, say: `Timeout, ${s.teams[side].name}. ${reason} ${left} left.` }, 2400)];
 }
 
 // ---------------------------------------------------------------------------
@@ -782,9 +786,11 @@ export function timeoutCard(s: Show, seen: Seen, side: 0 | 1, left: number, leve
 const wpNow = (v: View) => (v.plays.length ? v.plays[v.plays.length - 1].wp : 0.5);
 const lineScore = (v: View, upTo: number): [number[], number[]] => [0, 1].map((s) => Array.from({ length: Math.max(4, upTo) }, (_, i) => v.qScores[s as 0 | 1][i] ?? 0)) as [number[], number[]];
 
-function leagueSegment(title: string, games: LeagueScore[], ms: number): NewItem<OnAir>[] {
+function leagueSegment(title: string, games: LeagueScore[], ms: number, map = false): NewItem<OnAir>[] {
   if (games.length < 2) return [];
-  return [item({ kind: "league", lane: "show", title, games, say: `${title}. ${games.slice(0, 4).map((g) => `${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}, ${g.state}`).join(". ")}.` }, ms)];
+  // On a real station it is a map, and the camera goes to each of them.
+  const made = item({ kind: "league", lane: "show", title, games, say: `${title}. ${games.slice(0, 4).map((g) => `${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}, ${g.state}`).join(". ")}.` }, ms);
+  return [map ? { ...made, ms: mapMs(games.length) } : made];
 }
 
 const SPONSORS: Record<"pro" | "college" | "hs", Array<[name: string, line: string, color: string]>> = {
@@ -798,6 +804,23 @@ export function sponsorRead(s: Show): SegmentOf<"sponsor"> {
   return { kind: "sponsor", lane: "card", name, line, color, shape: n, say: `This quarter is brought to you by ${name}. ${line}` };
 }
 
+/** Whether a real game is on a real station: those have the boards that stand in the stadium. */
+const onStation = (s: Show) => !!s.theme.tv && (STATION_IDS as readonly string[]).includes(s.theme.tv);
+const RATED: Partial<Record<string, Array<[string, AttrKey]>>> = { QB: [["THP", "thp"], ["AWR", "awr"], ["SPD", "spd"]] };
+/** One man and what he is rated: the best of the quarter, or the best on the field. */
+function rated(s: Show, id?: number): NewItem<OnAir> {
+  const best = SIDES.flatMap((x) => Object.values(s.c.players).filter((p) => p.teamId === s.teams[x].id && !p.ps && !p.injury)).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0], p = s.c.players[id ?? -1] ?? best;
+  const rows: Array<[string, number]> = [["OVR", ovr(p)], ...(RATED[p.pos] ?? [["SPD", "spd"], ["STR", "str"], ["AWR", "awr"]] as Array<[string, AttrKey]>).map(([k, a]): [string, number] => [k, p.attrs[a]])];
+  return { ...item({ kind: "ratings", lane: "show", side: p.teamId === s.teams[0].id ? 0 : 1, id: p.id, rows, say: `${fullName(p)}, rated ${ovr(p)}.` }, 0), ms: 6400 };
+}
+/** This year's rookies of the home club, or of the visitors, when there are enough of them to call it a class. */
+function draftClass(s: Show): NewItem<OnAir>[] {
+  for (const side of SIDES) {
+    const rows = Object.values(s.c.players).filter((p) => p.teamId === s.teams[side].id && p.draft?.year === s.c.year && p.draft.round > 0).sort((a, b) => a.draft!.pick - b.draft!.pick).slice(0, 7).map((p) => ({ round: p.draft!.round, pick: p.draft!.pick, name: fullName(p), pos: p.pos, school: p.college }));
+    if (rows.length >= 3) return [{ ...item({ kind: "draft-class", lane: "show", side, year: s.c.year, rows, say: `The ${s.teams[side].name} draft class of ${s.c.year}. ${rows.slice(0, 3).map((r) => `Round ${r.round}, ${r.name}`).join(". ")}.` }, 0), ms: 7400 }];
+  }
+  return [];
+}
 export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level: Level, league: LeagueScore[]): NewItem<OnAir>[] {
   if (level === "off") return [];
   const leaders = performers(v, 3);
@@ -805,8 +828,9 @@ export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level:
   const yards: [number, number] = [quarterYards(v, 0, ended), quarterYards(v, 1, ended)];
   return [
     item({ kind: "quarter", lane: "show", quarter: ended, scores: lineScore(v, 4), total: seen.score, yards, leaders, next, wind: s.cond.wind, say: `End of the ${ordinal(ended)} quarter. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}. ${next}` }, shorten(level, 6400, 4600)),
-    ...(level === "full" ? leagueSegment("Around the league", league, 4800) : []),
-    ...(ended === 1 && level === "full" ? [item(sponsorRead(s), 4200)] : []),
+    ...(level === "full" ? leagueSegment("Around the league", league, 4800, onStation(s)) : []),
+    ...(ended === 1 && level === "full" ? (onStation(s) ? [rated(s, leaders[0]?.id)] : [item(sponsorRead(s), 4200)]) : []),
+    ...(ended === 3 && level === "full" && onStation(s) ? draftClass(s) : []),
     // The fourth quarter belongs to the home crowd.
     ...(ended === 3 && level === "full" && !s.game.neutral ? [item(tradition(s), showMs("tradition"))] : []),
   ];
@@ -916,7 +940,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
   for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`, [], track?.(r) ?? null));
   const race = playoffRace(s);
   if (race) out.push(item(race, 5600));
-  out.push(...leagueSegment("Halftime scores", league, 5200));
+  out.push(...leagueSegment("Halftime scores", league, 5200, onStation(s)));
   return out;
 }
 

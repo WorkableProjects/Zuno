@@ -118,7 +118,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
     <div className="hk" data-pack={net} data-season={theme.id} data-beat={beat} style={{ ...c, ...foe, ...v({ "--bar": `${bar}s` }) } as CSSProperties}>
       <Bevel />
       {!(deep && (beat === 0 || beat === 4)) && (flat || beat === 0 || beat === 4) && <Back key={`b${beat}`} theme={theme} plain={beat === 0} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
-      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} onNone={() => setFlat(true)} />}
+      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} pack={net} onNone={() => setFlat(true)} />}
       {flat && (who !== null || beat === 3) && <div className="hk-flat">{(who !== null ? [who] : [1, 0]).map((x) => <img key={x} src={portraitUrl(players[x], s.teams[x].colors)} alt="" />)}</div>}
       <i className="hk-shade" />
       <div className="hk-front" key={`f${beat}`}>{front}</div>

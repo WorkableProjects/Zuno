@@ -39,3 +39,9 @@ Still synthesized in code: the small touches on the ball (snap, handoff, throw, 
 The weather is cut by `scripts/gridiron/weather.py`: trimmed, freed of rumble, made to loop and set to one loudness. None of it is generated.
 
 - `calls.mp3`: the words and calls of a cadence, spoken by the same text-to-speech model as `voices.mp3`.
+
+## Openings
+
+`hooks/*.mp3`: written for this game in `scripts/gridiron/hooks.py` and played by the FluidR3 GM soundfont (Frank Wen, MIT license).
+
+The map in `public/nfl/us.json` comes from us-atlas (Michael Bostock, ISC license), made from U.S. Census Bureau shapes.
