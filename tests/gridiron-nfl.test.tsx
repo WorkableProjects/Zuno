@@ -29,6 +29,9 @@ import { NFL_SETS } from "../src/games/gridiron/nfl/uniforms";
 import { abilityOf } from "../src/games/gridiron/sim/abilities/defs";
 import { UnitCard } from "../src/games/gridiron/broadcast/segments/Unit";
 import { PickLeague, Saves } from "../src/games/gridiron/shell/Saves";
+import Matchup from "../src/games/gridiron/shell/Matchup";
+import { Ctx } from "../src/games/gridiron/screens/ui";
+import { kitOf } from "../src/games/gridiron/field3d/kit";
 
 let data: NflData, c: Career;
 const who = (last: string, first: string) => Object.values(c.players).find((p) => p.last === last && p.first === first)!;
@@ -196,6 +199,17 @@ describe("plays", () => {
   });
 });
 
+it("the screen before a game lists the network, the sides and the jerseys, for a club of either league", () => {
+  for (const nfl of [true, false]) {
+    const c = newCareer({ seed: 5, teamId: 0, coachName: "Coach", slot: 1, ...(nfl ? { league: nflLeague(data, 5) } : {}) }), game = c.schedule[0];
+    const html = renderToString(<Ctx.Provider value={{ c, update: () => undefined } as never}><Matchup game={game} side={0} onPick={() => undefined} onClose={() => undefined} /></Ctx.Provider>);
+    for (const word of ["Ready", "Network", "Sides", "Jerseys", "Players to watch", "Controls", c.teams[game.home].name, c.teams[game.away].name]) expect(html).toContain(word);
+  }
+});
+it("a uniform that was picked is a different outfit, so the player really changes", () => {
+  const c = newCareer({ seed: 5, teamId: 0, coachName: "Coach", slot: 1 }), t = c.teams[0];
+  expect(kitOf({ ...t, wear: 2 }, false).kit).not.toEqual(kitOf(t, false).kit);
+});
 it("a new career asks which league first, with a panel for each", () => {
   const front = renderToString(<Saves file={{ content: {} } as never} onExit={() => undefined} onLoad={() => undefined} />);
   expect(front).toContain("the Zuno league or the NFL");

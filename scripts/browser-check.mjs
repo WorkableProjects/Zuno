@@ -67,6 +67,7 @@ try {
   await page.locator('[aria-label*="Gridiron" i], :text("Gridiron GM")').first().click();
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Play Gridiron GM/ }).first().click();
+  await page.getByRole("button", { name: /Press any button/i }).click({ timeout: 60000, force: true });
   await page.getByRole("button", { name: /New career/i }).first().click();
   await page.getByRole("button", { name: /^Zuno league/i }).click();
   await page.waitForTimeout(800);

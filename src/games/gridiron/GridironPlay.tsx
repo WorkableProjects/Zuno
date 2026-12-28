@@ -75,7 +75,7 @@ import { uiSize } from "./shell/size";
 import { again } from "../../lib/again";
 
 /** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
-const BroadcastPick = lazy(() => again(() => import("./shell/BroadcastPick")));
+const Matchup = lazy(() => again(() => import("./shell/Matchup")));
 const Cutscene = lazy(() => again(() => import("./field3d/Cutscene")).then((m) => ({ default: m.Cutscene })));
 /** The best man your club has: the one the cameras wait for. */
 const starOfClub = (c: Career) => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps && !p.injury).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0] as Career["players"][number] | undefined;
@@ -373,7 +373,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   /** A short film over everything, and what comes after it. */
   const [cut, setCut] = useState<{ film: Film; then: () => void } | null>(null);
-  /** Coaching starts with a question: which network has the game. */
+  /** Coaching starts with a question: what they wear, who has the game and what is yours to play. */
   const [choosing, setChoosing] = useState<{ game: ScheduledGame; side: 0 | 1 } | null>(null);
   const launch = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
     if (busyRef.current) return;
@@ -530,7 +530,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
             {cut && starOfClub(career) && <Suspense fallback={null}><Cutscene film={cut.film} team={userTeam(career) as never} cast={castOf(career)} num={starOfClub(career)!.num} name={starOfClub(career)!.last} title="" onDone={() => { const { then } = cut; setCut(null); then(); }} /></Suspense>}
-            {!live && choosing && <Suspense fallback={null}><div className="gx gx-over" data-size={uiSize()}><BroadcastPick {...choosing} onClose={() => setChoosing(null)} onPick={() => { const at = choosing; setChoosing(null); kickoff(at.game, at.side); }} /></div></Suspense>}
+            {!live && choosing && <Suspense fallback={null}><div className="gx gx-over" data-size={uiSize()}><Matchup {...choosing} onClose={() => setChoosing(null)} onPick={() => { const at = choosing; setChoosing(null); kickoff(at.game, at.side); }} /></div></Suspense>}
             {!live && ahead && <Ahead c={career} going={ahead.going} onGo={(m) => void doJump(m)} onStop={() => { halt.current = true; }} onClose={() => setAhead(null)} />}
             {leaving && (
               <Stop title={saveState.status === "error" ? "Your career isn't saved" : "You have unsaved changes"} onNo={() => !savingNow && setLeaving(null)}

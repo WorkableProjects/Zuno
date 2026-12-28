@@ -31,8 +31,14 @@ When a rule here and an old document disagree, this file wins. When the owner sa
 - **Better graphics must not cost frame rate.** Draw things in instanced or merged batches, create nothing per frame, skip what is out of
   view, use simpler bodies for what is tiny on screen, and put heavy effects behind `quality`. Compare before and after. Never lower
   the resolution or remove something to win speed.
-- **Everything new is animated**, in and out, on hover and on press. Only position, size, turn and opacity move, never a CSS `filter` on
-  something that moves. A press always works during an animation.
+- **Every UI addition, revamp or new screen is animation heavy, and the animations are smart.** In, out, on hover, on press, on change and
+  at rest. A motion has to say something: the title flies into the menu where it will live, a marker glides to what was picked, a player
+  spins round while his jersey changes, a list comes from the side you moved to. The same fade everywhere is not animation.
+  - Only position, size, turn and opacity move, never a CSS `filter` on something that moves.
+  - A press always works during an animation, everyday ones are over in under half a second, and long ones can be skipped.
+  - Reduced motion gets the same screen without the travel.
+- **New broadcast packages follow the same principle.** Every page of a package is as animation heavy as the menus, in that package's own way of
+  moving, and all the other rules of section 3 still hold: unique in every part, no wipes on tickers, nothing flickers, time to read.
 - **Nothing flickers.** No `steps(1)` or `steps(2)` blinking, no loop that restarts while it is still visible, no stack of full-screen
   scaled layers. Something lit swells and dims (`ease-in-out ... infinite alternate`). Never more than three flashes a second.
 - **Parts of the app that load later go through `again()`** (`src/lib/again.ts`): one failed download must never leave somebody stuck.
@@ -82,6 +88,9 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 
 ### How it has to behave
 
+- **Animation heavy, and its own.** Every board, card, ticker line, takeover and replay gate arrives, lives and leaves with motion that belongs to
+  the package's shape and material. A page that only fades in is unfinished.
+
 - **Tickers.** Each package has its own card width, gap, count, timing, slant and settling in `TICKERS`; how many fit is worked out from the
   real width. There is **no wipe**: the line that is up slides down and away, and only then the next comes down from above. No other
   games: statistics only. A few games: a page of statistics between the scores. A full Sunday: scores, with one page of statistics per
@@ -98,7 +107,7 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 1. Write the idea in one sentence, and its signature element.
 2. Add the id and follow the compiler through every `Record<Package, ...>`.
 3. Fill every row of the table above. An empty row is an unfinished package.
-4. Dress it for every season and playoff round.
+4. Give every page its own way in, its life while it stands, and its way out, then dress it for every season and playoff round.
 5. Look at it on the dev page: `src/games/gridiron/broadcast/dev/index.html?nfl&home=0&away=31&show=touchdown&tv=<station>` (or `&net=<network>`,
    `&ticker=3`).
 6. Step through its animations and make sure nothing goes out and comes back.
