@@ -481,6 +481,9 @@ export function decideFlag(g: GameState, choice: "accept" | "decline"): PlayReco
   const a = asks.get(g);
   asks.delete(g);
   if (!a) return null;
+  // A flag he turned down was still thrown, and everybody is told so.
+  const kept = (choice === "accept") === a.natural ? a.rec : a.alt, said = kept.spec.outcome;
+  if (choice === "decline" && !said.penalty && !said.declined) said.declined = { name: a.name, on: a.on };
   if ((choice === "accept") === a.natural) return a.rec;
   const { plays, home: _h, away: _a, players: _p, ...rest } = a.game;
   Object.assign(g, rest);

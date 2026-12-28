@@ -191,6 +191,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const [fourthGo, setFourthGo] = useState(false);
   /** A flag you may take or turn down. The play is over and nothing has been marked off yet. */
   const [flagAsk, setFlagAsk] = useState<FlagChoice | null>(null);
+  /** He has just taken or turned down a flag: the referee tells everybody, however short the broadcast is. */
+  const answered = useRef(false);
   const [clock, setClock] = useState(() => g.rules.playClock);
   const [clockOn, setClockOn] = useState(true);
   /** What you have told your quarterback. It holds until you change it. */
@@ -759,8 +761,10 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const out = afterPlay({ show, level: settings.level, quick: settings.quick, view: v, rec: r, at, to, memory: memory.current, inDoubt: !!g.review, script: film, track: trackOf, aroundLevel: settings.around, league: leagueScores(gameTime(to.quarter, to.clock, !!game.round)) });
     memory.current = out.memory;
     // On a field that is alive the referee and the trainers tell it themselves, so the panels stay off.
-    const moment = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) ?? measureOf(r, v, to, r.n + 1, (hashSeed(g.seed, "chains", r.n) % 1000) / 1000) : null;
-    const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2));
+    const his1 = answered.current;
+    answered.current = false;
+    const moment = live && !sim && his1 ? momentOf(r, v, [], to.phase === "play" ? to.down : 0, r.n + 1) : live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim ? momentOf(r, v, fresh, to.phase === "play" ? to.down : 0, r.n + 1) ?? measureOf(r, v, to, r.n + 1, (hashSeed(g.seed, "chains", r.n) % 1000) / 1000) : null;
+    const told = (e: { kind: string }) => !!moment && (e.kind === "flag" || (e.kind === "injury" && fresh.length < 2 && !his1));
     // Somebody has had enough. Never on top of an injury.
     const calm = live && !settings.quick && settings.level !== "off" && speed < 4 && !r.overturned && !sim && !fresh.length && to.phase !== "final" && !to.periodOver;
     const temper = calm ? temperOf(r, v, film(r), tempers.current, Math.abs(to.score[0] - to.score[1]) <= 8 && to.quarter >= 3, r.n + 1, (hashSeed(g.seed, "temper", r.n) % 1000) / 1000, (hashSeed(g.seed, "temper2", r.n) % 1000) / 1000) : null;
@@ -843,6 +847,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   };
   const answerFlag = (choice: "accept" | "decline") => {
     if (!flagAsk) return;
+    answered.current = true;
     setFlagAsk(null);
     const was = recRef.current;
     const r = decideFlag(g, choice);
