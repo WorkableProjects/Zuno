@@ -421,7 +421,7 @@ const CHANGES: Array<[string, string, readonly [number, number] | null, number]>
 function Many({ c, apply }: Part) {
   const [team, setTeam] = useState<string>(String(c.userTeam)), [group, setGroup] = useState<"all" | "offense" | "defense" | Pos>("all");
   const [min, setMin] = useState(1), [max, setMax] = useState(999), [younger, setYounger] = useState(50);
-  const [kind, setKind] = useState("add"), [n, setN] = useState(5), [dev, setDev] = useState(DEV_TRAITS[1]), [club, setClub] = useState(c.userTeam), [sure, setSure] = useState<Scenario | null>(null);
+  const [kind, setKind] = useState("add"), [n, setN] = useState(5), [dev, setDev] = useState(DEV_TRAITS[1]), [club, setClub] = useState(c.userTeam), [other, setOther] = useState(c.teams.find((t) => t.id !== c.userTeam)!.id), [sure, setSure] = useState<Scenario | null>(null);
   const who: Crowd = { ...(team === "all" ? {} : { team: team === "fa" ? "fa" as const : Number(team) }), group, min, max, younger };
   const list = crowdOf(c, who), top = list.map((p) => ({ p, o: ovr(p) })).sort((a, b) => b.o - a.o).slice(0, 6);
   const skills = abilitiesFor(POSITIONS.includes(group as Pos) ? (group as Pos) : "QB", "ability"), [skill, setSkill] = useState(""), chosen = skills.some((a) => a.id === skill) ? skill : skills[0]?.id;
@@ -450,9 +450,13 @@ function Many({ c, apply }: Part) {
       <Slab title="Rewrite the league">
         <ul className="gx-god-rows">{SCENARIOS.map(([id, name, text]) => (
           <li key={id}><span><b>{name}</b><br />{text}</span>
-            {id === "super" && <Pick label="Team" value={club} options={teamOptions(c)} onSet={setClub} />}
+            {(id === "super" || id === "mirror") && <Pick label="Team" value={club} options={teamOptions(c)} onSet={setClub} />}
             <Btn small look={sure === id ? "main" : "quiet"} onClick={() => { if (sure !== id) { setSure(id); return; } setSure(null); apply({ op: "league.scenario", id, team: club }); }}>{sure === id ? "Yes, do it" : "Do it"}</Btn></li>
         ))}</ul>
+      </Slab>
+      <Slab title="Trade two whole rosters">
+        <Row><Pick label="One team" value={club} options={teamOptions(c)} onSet={setClub} /><Pick label="The other" value={other} options={teamOptions(c)} onSet={setOther} /><Btn small look="main" disabled={club === other} onClick={() => apply({ op: "team.swap", a: club, b: other })}>Swap them</Btn></Row>
+        <p className="gx-dim">Every man changes club, with his contract. The colors, the building, the coaches and the picks stay.</p>
       </Slab>
     </div>
   );

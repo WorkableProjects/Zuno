@@ -136,3 +136,25 @@ describe("money and jobs", () => {
     expect(mayDuel(l)).toBe(false);
   });
 });
+describe("God Mode over all of it", () => {
+  it("sends somebody to the door, fills the wall, and takes it back again", async () => {
+    const G = await import("../src/games/gridiron/rtg/god"), M = await import("../src/games/gridiron/rtg/godMore");
+    const l = fresh(); G.setGod(l, true);
+    expect(G.change(l, "door", M.sendKnock("prank"))).toBeNull();
+    expect(knockNow(l)!.id).toBe("prank");
+    expect(G.change(l, "no", M.sendKnock("cover"))).toMatch(/chapter/);
+    const was = Object.keys(more(l).marks).length;
+    G.change(l, "all", M.hangAll);
+    expect(Object.keys(more(l).marks)).toHaveLength(MARKS.length);
+    G.undo(l);
+    expect(Object.keys(more(l).marks)).toHaveLength(was);
+    G.change(l, "goals", M.reachGoals);
+    expect(more(l).goals.every((g) => g.done)).toBe(true);
+    G.change(l, "shop", M.setVenture("gym", 5e6));
+    expect(more(l).ventures[0].worth).toBe(5e6);
+    G.change(l, "streak", M.setStreak(12));
+    expect(more(l).best).toBe(12);
+    G.change(l, "aims", M.newAims);
+    expect(more(l).goals.some((g) => g.done)).toBe(false);
+  });
+});

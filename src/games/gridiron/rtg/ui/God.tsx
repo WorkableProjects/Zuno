@@ -3,7 +3,7 @@ import { Redo2, Undo2, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Ask, Btn, Choice, Field } from "../../shell/parts";
 import { Fold } from "./Fold";
-import { Age, Health, Honors, Mates, Names, Ratings, Rival, Testing, ThisWeek, WhatIf } from "./GodMore";
+import { Age, Beside, Health, Honors, Mates, Names, Ratings, Rival, Testing, ThisWeek, WhatIf } from "./GodMore";
 import { Check, GodLeague, GodMan, Grid, Num, Pick, Row, Text } from "../../shell/GodScreen";
 import { SITUATIONS, type Situation } from "../impact";
 import { callsOf, CHECKS, hallVote, man, SHEET, togetherOf } from "../life";
@@ -76,7 +76,7 @@ export function GodPage() {
         {log && names.length > 0 && <Fold title="Changes" id="changes" start><ul className="gx-god-rows">{names.map((n, i) => <li key={i}><span>{n}</span><Btn small look="quiet" onClick={() => back(i)}>Go back to before this</Btn></li>).reverse()}</ul></Fold>}
         <fieldset className="rd-god-body" disabled={!!busy}>
           {page === "man" && <div className="gx-god-stack"><Ratings {...part} /><Age {...part} /><Health {...part} /><Fold title="Everything else about him"><GodMan c={c} id={l.man} make={league} /></Fold></div>}
-          {page === "life" && <Living {...part} />}
+          {page === "life" && <><Living {...part} /><Beside {...part} /></>}
           {page === "people" && <People {...part} />}
           {page === "money" && <Money {...part} />}
           {page === "career" && <Career {...part} run={run} />}

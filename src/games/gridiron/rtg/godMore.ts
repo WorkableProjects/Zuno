@@ -3,6 +3,9 @@
  * or an injury on purpose, awards and a statue, what his team is called, how old he is, and something nobody saw coming. Each one is
  * a change for `change` in god.ts, so each can be taken back.
  */
+import { KNOCK, KNOCKS } from "./knocks";
+import { MARKS, more, newGoals } from "./more";
+import { affect } from "./people";
 import { setInjury, userGame } from "../gmCareer";
 import { applyEdits, become, type GodEdit } from "../gmGod";
 import { autoDepth } from "../gmLeague";
@@ -29,6 +32,24 @@ function league(l: Life, ...edits: GodEdit[]): string | void {
 
 // ---------------------------------------------------------------------------
 // His own ratings
+
+// ---------- everything beside football ----------
+/** Who could be at the door in this chapter. */
+export const visitors = (l: Life) => KNOCKS.filter((k) => k.in.includes(l.chapter));
+export const sendKnock = (id: string): How => (l) => { if (!KNOCK.get(id)?.in.includes(l.chapter)) return "Not in this chapter of his life."; more(l).knock = id; };
+export const nobody: How = (l) => { more(l).knock = null; };
+export const setStreak = (v: number): How => (l) => { const m = more(l); m.streak = Math.round(within(v, 0, 999)); m.best = Math.max(m.best, m.streak); };
+/** All of this season's goals, reached and paid. */
+export const reachGoals: How = (l) => { const open = more(l).goals.filter((g) => !g.done); if (!open.length) return "They are all reached."; for (const g of open) { g.done = true; affect(l, g.pays); if (g.key) l.keys++; } };
+/** The goals of this season as they were when it began. */
+export const newAims: How = (l) => { more(l).goalsFor = ""; newGoals(l); };
+export const hangMark = (id: string, on: boolean): How => (l) => { const m = more(l); if (on) m.marks[id] = l.year; else delete m.marks[id]; };
+export const hangAll: How = (l) => { for (const x of MARKS) more(l).marks[x.id] ??= l.year; };
+export const setVenture = (id: string, worth: number): How => (l) => { const m = more(l), v = m.ventures.find((x) => x.id === id), n = Math.round(within(worth, 0, 1e10)); if (!n) m.ventures = m.ventures.filter((x) => x.id !== id); else if (v) v.worth = n; else m.ventures.push({ id, put: n, worth: n, since: l.year * 30 + l.week }); };
+export const setFund = (v: number): How => (l) => { more(l).fund = Math.round(within(v, 0, 1e10)); };
+/** Everything he has already asked, thrown for or fought over this week and this year, he may again. */
+export const askAgain: How = (l) => { const m = more(l); m.asked = []; m.contest = 0; m.duel = 0; };
+export const study = (major: string, club: string): How => (l) => { const m = more(l); m.major = major || undefined; m.club = club || undefined; };
 
 export const RATING = [1, 140] as const;
 export const setRating = (k: AttrKey, v: number): How => (l) => {

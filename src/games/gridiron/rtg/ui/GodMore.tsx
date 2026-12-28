@@ -1,4 +1,6 @@
 /** God Mode, the one-of-a-kind sections: each is a fold, and each change goes through `set`, so it can be taken back. */
+import { KNOCK } from "../knocks";
+import { CLUBS, MAJORS, MARKS, more, VENTURES } from "../more";
 import { HexColor } from "../../shell/HexColor";
 import { useState } from "react";
 import { Btn, Field } from "../../shell/parts";
@@ -112,4 +114,23 @@ export function Honors({ set, l }: Part) {
     <Row>{M.AWARDS.map((a) => <Btn key={a} small onClick={() => set(a, M.hand(a))}>{a}</Btn>)}</Row>
     <Row><Btn small look="main" onClick={() => set(l.statue ? "The statue comes down" : "A statue goes up", M.statue(!l.statue))}>{l.statue ? "Take the statue down" : "Put up a statue"}</Btn></Row>
   </Fold>;
+}
+
+/** The door, the dares, the wall, his studies and his businesses. */
+export function Beside({ set, l }: Part) {
+  const m = more(l), list = M.visitors(l), [who, setWho] = useState(list[0]?.id ?? ""), [mark, setMark] = useState(MARKS[0].id), [shop, setShop] = useState(VENTURES[0].id), hung = !!m.marks[mark], v = m.ventures.find((x) => x.id === shop), door = m.knock ? KNOCK.get(m.knock) : null;
+  return <>
+    {list.length > 0 && <Fold title="Who is at the door" aside={<strong>{door ? door.title : "Nobody"}</strong>}>
+      <Row><Pick label="Send somebody" value={who} options={list.map((k) => [k.id, `${k.title} (${k.who})`] as const)} onSet={setWho} /><Btn small look="main" onClick={() => set(`At the door: ${KNOCK.get(who)!.title}`, M.sendKnock(who))}>Send them now</Btn>{door && <Btn small look="quiet" onClick={() => set("Nobody is at the door", M.nobody)}>Send them away</Btn>}</Row>
+    </Fold>}
+    <Fold title="Dares, goals and firsts" aside={<strong>{Object.keys(m.marks).length} of {MARKS.length} firsts</strong>}>
+      <Row><Num label="Dares in a row" value={m.streak} range={[0, 999]} onSet={(n) => set(`${n} dares in a row`, M.setStreak(n))} /><Btn small onClick={() => set("Every goal of the season is reached", M.reachGoals)}>Reach every goal</Btn><Btn small look="quiet" onClick={() => set("The goals start over", M.newAims)}>Start the goals over</Btn><Btn small onClick={() => set("He may ask again", M.askAgain)}>Let him ask, bet and duel again</Btn></Row>
+      <Row><Pick label="A first" value={mark} options={MARKS.map((x) => [x.id, `${x.name}: ${x.text}`] as const)} onSet={setMark} /><Btn small look="main" onClick={() => set(`${MARKS.find((x) => x.id === mark)!.name}: ${hung ? "taken down" : "on the wall"}`, M.hangMark(mark, !hung))}>{hung ? "Take it down" : "Hang it"}</Btn><Btn small onClick={() => set("The wall is full", M.hangAll)}>Hang them all</Btn></Row>
+    </Fold>
+    {l.chapter === "college" && <Fold title="Campus"><Row><Pick label="Studies" value={m.major ?? ""} options={[["", "Nothing yet"], ...Object.entries(MAJORS).map(([k, x]) => [k, x.name] as const)] as const} onSet={(x) => set("New studies", M.study(x, m.club ?? ""))} /><Pick label="Evenings" value={m.club ?? ""} options={[["", "Free"], ...Object.entries(CLUBS).map(([k, x]) => [k, x.name] as const)] as const} onSet={(x) => set("New evenings", M.study(m.major ?? "", x))} /></Row></Fold>}
+    <Fold title="Businesses and foundation" aside={<strong>{m.ventures.length} {m.ventures.length === 1 ? "business" : "businesses"}</strong>}>
+      <Row><Pick label="Business" value={shop} options={VENTURES.map((x) => [x.id, x.name] as const)} onSet={setShop} /><Num key={shop} label="Worth, in dollars" value={Math.round(v?.worth ?? 0)} range={[0, 1e10]} onSet={(n) => set(`${VENTURES.find((x) => x.id === shop)!.name}: worth $${n.toLocaleString("en-US")}`, M.setVenture(shop, n))} /><Num label="Given to the foundation" value={m.fund} range={[0, 1e10]} onSet={(n) => set("The foundation has grown", M.setFund(n))} /></Row>
+      <p className="gx-dim">A business worth nothing is gone.</p>
+    </Fold>
+  </>;
 }

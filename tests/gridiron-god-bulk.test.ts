@@ -44,6 +44,16 @@ describe("rewriting the league", () => {
     if (id === "young") expect(Math.max(...n.teams.flatMap((t) => teamPlayers(t.id, n.players, true).filter((p) => !p.ps).map((p) => p.age)))).toBeLessThanOrEqual(24);
   });
 });
+describe("two clubs", () => {
+  it("change every man between them and nothing else", () => {
+    const c = career(), n = done(c, { op: "team.swap", a: 3, b: 9 }), men = (x: typeof c, t: number) => Object.values(x.players).filter((p) => p.teamId === t).map((p) => p.id).sort((a, b) => a - b);
+    expect(men(n, 3)).toEqual(men(c, 9));
+    expect(men(n, 9)).toEqual(men(c, 3));
+    expect(n.teams[3].name).toBe(c.teams[3].name);
+    for (const t of [3, 9]) { const ids = new Set(men(n, t)); for (const list of Object.values(n.teams[t].depth)) for (const id of list ?? []) expect(ids.has(id)).toBe(true); expect(n.teams[t].depth.QB!.length).toBeGreaterThan(0); }
+    expect(applyEdits(c, [{ op: "team.swap", a: 3, b: 3 }]).ok).toBe(false);
+  });
+});
 describe("a game that is on", () => {
   it("takes a new score, clock, spot and side, and plays on", () => {
     const c = career(), g = createGame({ home: c.teams[3], away: c.teams[4], players: c.players, seed: 5 });

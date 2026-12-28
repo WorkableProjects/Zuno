@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { heightOf, weightOf } from "./gmPhysique";
 import { readCadence } from "./gmCadence";
 import { cleanFates, MOST_RULES, WHEN_NAME } from "./gmFate";
 import { bowlOf, LEVEL_NAME, type Level } from "./gmWords";
@@ -112,6 +113,8 @@ export type GodEdit =
   | { op: "team.depth"; id: number }
   | { op: "team.max"; id: number }
   | { op: "team.control"; id: number }
+  /** Every man of one club goes to the other, with his contract, and the other way round. */
+  | { op: "team.swap"; a: number; b: number }
   | { op: "coach.set"; id: number; patch: CoachPatch }
   | { op: "coach.create"; coach: CoachPatch & { role: StaffRole }; team: number | null }
   | { op: "coach.hire"; id: number; team: number }
@@ -151,13 +154,23 @@ export type GodEdit =
 /** Which players: a team or the whole league, a side of the ball or a position, and between which overalls and ages. */
 export interface Crowd { team?: number | "fa"; group?: "all" | "offense" | "defense" | Pos; min?: number; max?: number; older?: number; younger?: number }
 export interface BulkChange { add?: number; overall?: number; age?: number; pot?: number; growth?: number; dev?: DevTrait; morale?: number; fresh?: boolean; pay?: number; ability?: string }
-export type Scenario = "shuffle" | "level" | "young" | "super" | "stars";
+export type Scenario = "shuffle" | "level" | "young" | "super" | "stars" | "speed" | "giants" | "arms" | "legs" | "wild" | "old" | "upside" | "mirror" | "sieve" | "wall";
 export const SCENARIOS: Array<[Scenario, string, string]> = [
   ["shuffle", "Shuffle the league", "Every team gets a new roster, position by position, as if they had all been drafted again."],
   ["level", "Dead even", "Every team's best is as good as every other team's best, all the way down the depth chart."],
   ["young", "Year one", "Nobody is older than 24, and everybody still has room to grow."],
   ["super", "Superteam", "The team you choose trades like for like until it has the best man at every spot."],
   ["stars", "League of legends", "Every starter is a Superstar with a takeover."],
+  ["speed", "Track meet", "Everybody gains 15 speed and 12 agility. Try to stay in front of one of them."],
+  ["giants", "Land of giants", "Everybody grows five inches, 45 pounds and 12 strength, and loses 6 speed."],
+  ["arms", "Air league", "Every quarterback has a 99 arm and every receiver has sure hands. Nobody runs."],
+  ["legs", "1925", "Every quarterback throws like a guard. Every back and every lineman is better than ever."],
+  ["wild", "Any given Sunday", "Every rating of every man moves up or down by as much as 15."],
+  ["old", "The old guard", "Nobody is younger than 32. They have lost nothing yet. Next year they will."],
+  ["upside", "Upside down", "The worst man at each spot has the ratings of the best, and the other way round."],
+  ["mirror", "Hall of mirrors", "Every team plays exactly as well as the team you choose, man for man."],
+  ["sieve", "Last one with the ball", "Every defense loses 14 at everything. First to seventy."],
+  ["wall", "Three yards and a cloud", "Every defense gains 12 at everything. First to six."],
 ];
 const OFFENSE: Pos[] = ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C"];
 /** Everybody a bulk edit would touch. */
@@ -674,6 +687,14 @@ function run(d: Draft, e: GodEdit): string {
       return `${fullName(p)} is now ${target} overall.`;
     }
     case "player.contract": { const p = own(d, e.id); setContract(d, p, e.contract); return `${fullName(p)} has a new contract.`; }
+    case "team.swap": {
+      const a = team(d, e.a), b = team(d, e.b);
+      if (a.id === b.id) no("Choose two different teams.");
+      const men = [a, b].map((t) => Object.values(c.players).filter((p) => p.teamId === t.id).map((p) => p.id));
+      men.forEach((ids, i) => { for (const x of ids) { const p = own(d, x), to = i ? a : b; removeFromDepth(c.teams[p.teamId!], x); livingMoved(c, p); forget(d, x); p.captain = false; p.teamId = to.id; } });
+      d.teams.add(a.id); d.teams.add(b.id);
+      return `The ${a.name} and the ${b.name} have changed rosters.`;
+    }
     case "player.cadence": {
       const p = own(d, e.id);
       if (p.pos !== "QB") no("Only a quarterback has a cadence.");
@@ -1000,6 +1021,29 @@ function scenario(d: Draft, id: Scenario, who?: number): string {
       if (big && !(p.abilities ?? []).some((a) => abilityOf(a)?.tier === "takeover")) p.abilities = [...(p.abilities ?? []), big.id];
     }
     return `${n} starters are Superstars.`;
+  }
+  const everybody = (say: string, how: (p: Player) => void) => { for (const x of all) { const p = own(d, x), a = { ...healthyAttrs(p) }; writeAttrs(p, a); how(p); p.pot = Math.max(p.pot, rate(x)); } return say; };
+  const shift = (p: Player, by: Partial<Record<AttrKey, number>>) => { for (const [k, v] of Object.entries(by) as Array<[AttrKey, number]>) p.attrs[k] = Math.max(20, Math.min(120, p.attrs[k] + v)); }, whole = (p: Player, by: number) => { for (const k of Object.keys(p.attrs) as AttrKey[]) p.attrs[k] = Math.max(20, Math.min(99, p.attrs[k] + by)); };
+  const DEF: Pos[] = ["DE", "DT", "OLB", "MLB", "CB", "FS", "SS"];
+  switch (id) {
+    case "speed": return everybody("Everybody is faster.", (p) => shift(p, { spd: 15, agi: 12 }));
+    case "giants": return everybody("Everybody is bigger.", (p) => { shift(p, { str: 12, spd: -6 }); p.heightIn = Math.min(LIMITS.height[1], heightOf(p) + 5); p.weightLb = Math.min(LIMITS.weight[1], weightOf(p) + 45); });
+    case "arms": return everybody("The ball is in the air.", (p) => { if (p.pos === "QB") { p.attrs.thp = Math.max(99, p.attrs.thp); shift(p, { tas: 10, tam: 10, tad: 14 }); } if (["WR", "TE"].includes(p.pos)) shift(p, { cat: 16, rte: 8 }); if (p.pos === "RB" || p.pos === "FB") shift(p, { bcv: -10 }); });
+    case "legs": return everybody("Nobody throws it.", (p) => { if (p.pos === "QB") for (const k of ["thp", "tas", "tam", "tad"] as const) p.attrs[k] = Math.max(30, p.attrs[k] - 34); if (["RB", "FB"].includes(p.pos)) shift(p, { bcv: 10, spd: 5, str: 8 }); if (["OT", "OG", "C", "TE"].includes(p.pos)) shift(p, { rbk: 14, str: 6 }); });
+    case "wild": { const w = rngFor(c.seed, "wild", c.god?.edits ?? 0); return everybody("Nobody knows anything any more.", (p) => { for (const k of Object.keys(p.attrs) as AttrKey[]) p.attrs[k] = Math.max(20, Math.min(99, p.attrs[k] + Math.round(w() * 30 - 15))); }); }
+    case "old": return everybody("Nobody is younger than 32.", (p) => { if (p.age < 32) { const by = 32 + (p.id % 5) - p.age; p.age += by; p.yrs += by; } });
+    case "sieve": return everybody("Nobody can stop anybody.", (p) => { if (DEF.includes(p.pos)) whole(p, -14); });
+    case "wall": return everybody("Nobody can move the ball.", (p) => { if (DEF.includes(p.pos)) whole(p, 12); });
+    case "upside": case "mirror": {
+      const model = team(d, who ?? c.userTeam);
+      for (const pos of POSITIONS) {
+        const men = all.filter((x) => at(x).pos === pos).sort((a, b) => rate(b) - rate(a)), was = new Map(men.map((x) => [x, { ...healthyAttrs(at(x)) }])), mine = men.filter((x) => at(x).teamId === model.id);
+        const set = (x: number, from: number) => { const p = own(d, x); writeAttrs(p, { ...was.get(from)! }); p.pot = Math.max(p.pot, rate(x)); };
+        if (id === "upside") men.forEach((x, i) => set(x, men[men.length - 1 - i]));
+        else if (mine.length) for (const t of c.teams) if (t.id !== model.id) men.filter((x) => at(x).teamId === t.id).forEach((x, i) => set(x, mine[Math.min(i, mine.length - 1)]));
+      }
+      return id === "upside" ? "The last are first." : `Every team plays like the ${model.name}.`;
+    }
   }
   /** Two men change places: team, number and contract are the place's, the rest is the man's. */
   const swap = (a: number, b: number) => {
