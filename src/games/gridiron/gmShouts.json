@@ -63,668 +63,2187 @@
 "len": 0.484
 },
 {
+"group": "set",
+"voice": 0,
+"say": "Ready, set!",
+"at": 5.672,
+"len": 0.784
+},
+{
+"group": "set",
+"voice": 1,
+"say": "Ready, set!",
+"at": 6.575,
+"len": 0.698
+},
+{
+"group": "set",
+"voice": 2,
+"say": "Ready, set!",
+"at": 7.393,
+"len": 0.669
+},
+{
+"group": "set",
+"voice": 0,
+"say": "Down, set!",
+"at": 8.182,
+"len": 0.79
+},
+{
+"group": "set",
+"voice": 1,
+"say": "Down, set!",
+"at": 9.091,
+"len": 0.688
+},
+{
+"group": "set",
+"voice": 2,
+"say": "Down, set!",
+"at": 9.9,
+"len": 0.663
+},
+{
 "group": "call",
 "voice": 0,
 "say": "Blue forty two!",
-"at": 5.672,
+"at": 10.683,
 "len": 1.006
 },
 {
 "group": "call",
 "voice": 1,
 "say": "Blue forty two!",
-"at": 6.798,
+"at": 11.809,
 "len": 0.873
 },
 {
 "group": "call",
 "voice": 2,
 "say": "Blue forty two!",
-"at": 7.791,
+"at": 12.802,
 "len": 0.831
 },
 {
 "group": "call",
 "voice": 0,
 "say": "White eighteen!",
-"at": 8.742,
+"at": 13.753,
 "len": 0.904
 },
 {
 "group": "call",
 "voice": 1,
 "say": "White eighteen!",
-"at": 9.766,
+"at": 14.777,
 "len": 0.738
 },
 {
 "group": "call",
 "voice": 2,
 "say": "White eighteen!",
-"at": 10.624,
+"at": 15.635,
 "len": 0.723
 },
 {
 "group": "call",
 "voice": 0,
 "say": "Green nineteen!",
-"at": 11.467,
+"at": 16.478,
 "len": 1.014
 },
 {
 "group": "call",
 "voice": 1,
 "say": "Green nineteen!",
-"at": 12.6,
+"at": 17.611,
 "len": 0.867
 },
 {
 "group": "call",
 "voice": 2,
 "say": "Green nineteen!",
-"at": 13.587,
+"at": 18.598,
 "len": 0.818
 },
 {
 "group": "call",
 "voice": 0,
 "say": "Kill, kill!",
-"at": 14.525,
+"at": 19.536,
 "len": 0.738
 },
 {
 "group": "call",
 "voice": 1,
 "say": "Kill, kill!",
-"at": 15.383,
+"at": 20.394,
 "len": 0.667
 },
 {
 "group": "call",
 "voice": 2,
 "say": "Kill, kill!",
-"at": 16.17,
+"at": 21.181,
 "len": 0.638
 },
 {
 "group": "call",
 "voice": 0,
 "say": "Easy, easy!",
-"at": 16.928,
+"at": 21.939,
 "len": 0.923
 },
 {
 "group": "call",
 "voice": 1,
 "say": "Easy, easy!",
-"at": 17.971,
+"at": 22.982,
 "len": 0.78
 },
 {
 "group": "call",
 "voice": 2,
 "say": "Easy, easy!",
-"at": 18.871,
+"at": 23.882,
 "len": 0.738
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Omaha! Omaha!",
+"at": 24.74,
+"len": 1.2
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Omaha! Omaha!",
+"at": 26.06,
+"len": 0.934
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Omaha! Omaha!",
+"at": 27.115,
+"len": 0.882
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Red eighty!",
+"at": 28.117,
+"len": 0.806
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Red eighty!",
+"at": 29.043,
+"len": 0.649
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Red eighty!",
+"at": 29.812,
+"len": 0.625
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Black fifteen!",
+"at": 30.557,
+"len": 0.923
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Black fifteen!",
+"at": 31.6,
+"len": 0.866
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Black fifteen!",
+"at": 32.586,
+"len": 0.836
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Alert, alert!",
+"at": 33.542,
+"len": 0.988
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Alert, alert!",
+"at": 34.65,
+"len": 0.767
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Alert, alert!",
+"at": 35.537,
+"len": 0.769
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Check, check!",
+"at": 36.427,
+"len": 0.778
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Check, check!",
+"at": 37.325,
+"len": 0.69
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Check, check!",
+"at": 38.135,
+"len": 0.727
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Turbo, turbo!",
+"at": 38.982,
+"len": 0.95
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Turbo, turbo!",
+"at": 40.052,
+"len": 0.864
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Turbo, turbo!",
+"at": 41.036,
+"len": 0.855
+},
+{
+"group": "call",
+"voice": 0,
+"say": "Lucky! Lucky!",
+"at": 42.011,
+"len": 0.909
+},
+{
+"group": "call",
+"voice": 1,
+"say": "Lucky! Lucky!",
+"at": 43.04,
+"len": 0.818
+},
+{
+"group": "call",
+"voice": 2,
+"say": "Lucky! Lucky!",
+"at": 43.978,
+"len": 0.777
 },
 {
 "group": "hut",
 "voice": 0,
 "say": "Hut!",
-"at": 19.729,
+"at": 44.875,
 "len": 0.514
 },
 {
 "group": "hut",
 "voice": 1,
 "say": "Hut!",
-"at": 20.363,
+"at": 45.509,
 "len": 0.409
 },
 {
 "group": "hut",
 "voice": 2,
 "say": "Hut!",
-"at": 20.892,
+"at": 46.038,
 "len": 0.429
 },
 {
 "group": "hut",
 "voice": 0,
 "say": "Hut, hut!",
-"at": 21.441,
+"at": 46.587,
 "len": 0.708
 },
 {
 "group": "hut",
 "voice": 1,
 "say": "Hut, hut!",
-"at": 22.269,
+"at": 47.415,
 "len": 0.621
 },
 {
 "group": "hut",
 "voice": 2,
 "say": "Hut, hut!",
-"at": 23.01,
+"at": 48.156,
 "len": 0.608
+},
+{
+"group": "hut",
+"voice": 0,
+"say": "Set, hut!",
+"at": 48.884,
+"len": 0.695
+},
+{
+"group": "hut",
+"voice": 1,
+"say": "Set, hut!",
+"at": 49.699,
+"len": 0.587
+},
+{
+"group": "hut",
+"voice": 2,
+"say": "Set, hut!",
+"at": 50.406,
+"len": 0.629
+},
+{
+"group": "hut",
+"voice": 0,
+"say": "Go!",
+"at": 51.155,
+"len": 0.511
+},
+{
+"group": "hut",
+"voice": 1,
+"say": "Go!",
+"at": 51.785,
+"len": 0.47
+},
+{
+"group": "hut",
+"voice": 2,
+"say": "Go!",
+"at": 52.375,
+"len": 0.443
 },
 {
 "group": "line",
 "voice": 0,
 "say": "Fifty two is the Mike!",
-"at": 23.738,
+"at": 52.939,
 "len": 1.3
 },
 {
 "group": "line",
 "voice": 1,
 "say": "Fifty two is the Mike!",
-"at": 25.158,
+"at": 54.359,
 "len": 1.353
 },
 {
 "group": "line",
 "voice": 0,
 "say": "Watch the edge!",
-"at": 26.631,
+"at": 55.832,
 "len": 0.916
 },
 {
 "group": "line",
 "voice": 1,
 "say": "Watch the edge!",
-"at": 27.667,
+"at": 56.868,
 "len": 0.931
 },
 {
 "group": "line",
 "voice": 0,
 "say": "Slide left, slide left!",
-"at": 28.718,
+"at": 57.919,
 "len": 1.392
 },
 {
 "group": "line",
 "voice": 1,
 "say": "Slide left, slide left!",
-"at": 30.23,
+"at": 59.431,
 "len": 1.473
+},
+{
+"group": "line",
+"voice": 0,
+"say": "Slide right!",
+"at": 61.024,
+"len": 0.85
+},
+{
+"group": "line",
+"voice": 1,
+"say": "Slide right!",
+"at": 61.994,
+"len": 0.815
+},
+{
+"group": "line",
+"voice": 0,
+"say": "I got the nose!",
+"at": 62.929,
+"len": 0.926
+},
+{
+"group": "line",
+"voice": 1,
+"say": "I got the nose!",
+"at": 63.976,
+"len": 0.966
+},
+{
+"group": "line",
+"voice": 0,
+"say": "He's coming! He's coming!",
+"at": 65.062,
+"len": 1.22
+},
+{
+"group": "line",
+"voice": 1,
+"say": "He's coming! He's coming!",
+"at": 66.401,
+"len": 1.311
+},
+{
+"group": "line",
+"voice": 0,
+"say": "You and me, you and me!",
+"at": 67.833,
+"len": 1.151
+},
+{
+"group": "line",
+"voice": 1,
+"say": "You and me, you and me!",
+"at": 69.104,
+"len": 1.24
+},
+{
+"group": "line",
+"voice": 0,
+"say": "Big on big!",
+"at": 70.463,
+"len": 0.828
+},
+{
+"group": "line",
+"voice": 1,
+"say": "Big on big!",
+"at": 71.411,
+"len": 0.895
 },
 {
 "group": "defense",
 "voice": 0,
 "say": "Watch the run!",
-"at": 31.823,
+"at": 72.426,
 "len": 0.951
 },
 {
 "group": "defense",
 "voice": 1,
 "say": "Watch the run!",
-"at": 32.893,
+"at": 73.497,
 "len": 1.025
 },
 {
 "group": "defense",
 "voice": 0,
 "say": "Pass, pass!",
-"at": 34.039,
+"at": 74.642,
 "len": 0.791
 },
 {
 "group": "defense",
 "voice": 1,
 "say": "Pass, pass!",
-"at": 34.949,
+"at": 75.553,
 "len": 1.036
 },
 {
 "group": "defense",
 "voice": 0,
 "say": "Shift, shift!",
-"at": 36.105,
+"at": 76.708,
 "len": 0.859
 },
 {
 "group": "defense",
 "voice": 1,
 "say": "Shift, shift!",
-"at": 37.084,
+"at": 77.687,
 "len": 1.179
 },
 {
 "group": "defense",
 "voice": 0,
 "say": "Screen! Screen!",
-"at": 38.383,
+"at": 78.986,
 "len": 1.181
 },
 {
 "group": "defense",
 "voice": 1,
 "say": "Screen! Screen!",
-"at": 39.684,
+"at": 80.288,
 "len": 1.184
 },
 {
 "group": "defense",
 "voice": 0,
 "say": "I got him, I got him!",
-"at": 40.988,
+"at": 81.591,
 "len": 1.432
 },
 {
 "group": "defense",
 "voice": 1,
 "say": "I got him, I got him!",
-"at": 42.539,
+"at": 83.143,
 "len": 1.563
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Cover two, cover two!",
+"at": 84.826,
+"len": 1.514
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Cover two, cover two!",
+"at": 86.46,
+"len": 1.606
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Watch the tight end!",
+"at": 88.186,
+"len": 1.296
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Watch the tight end!",
+"at": 89.602,
+"len": 1.345
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Trips right! Trips right!",
+"at": 91.067,
+"len": 1.55
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Trips right! Trips right!",
+"at": 92.737,
+"len": 1.542
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Draw, draw!",
+"at": 94.399,
+"len": 0.822
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Draw, draw!",
+"at": 95.341,
+"len": 1.064
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Back up, back up!",
+"at": 96.525,
+"len": 1.016
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Back up, back up!",
+"at": 97.661,
+"len": 1.22
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Lock him up!",
+"at": 99.001,
+"len": 0.815
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Lock him up!",
+"at": 99.936,
+"len": 0.916
+},
+{
+"group": "defense",
+"voice": 0,
+"say": "Reverse! Reverse!",
+"at": 100.972,
+"len": 1.281
+},
+{
+"group": "defense",
+"voice": 1,
+"say": "Reverse! Reverse!",
+"at": 102.373,
+"len": 1.332
 },
 {
 "group": "ball",
 "voice": 0,
 "say": "Ball! Ball!",
-"at": 44.222,
+"at": 103.825,
 "len": 0.855
 },
 {
 "group": "ball",
 "voice": 1,
 "say": "Ball! Ball!",
-"at": 45.197,
+"at": 104.8,
 "len": 1.039
+},
+{
+"group": "ball",
+"voice": 0,
+"say": "Fumble! Fumble!",
+"at": 105.958,
+"len": 0.983
+},
+{
+"group": "ball",
+"voice": 1,
+"say": "Fumble! Fumble!",
+"at": 107.062,
+"len": 1.042
+},
+{
+"group": "ball",
+"voice": 0,
+"say": "Get on it!",
+"at": 108.223,
+"len": 0.712
+},
+{
+"group": "ball",
+"voice": 1,
+"say": "Get on it!",
+"at": 109.055,
+"len": 0.788
+},
+{
+"group": "receiver",
+"voice": 0,
+"say": "I'm open!",
+"at": 109.962,
+"len": 0.664
+},
+{
+"group": "receiver",
+"voice": 1,
+"say": "I'm open!",
+"at": 110.746,
+"len": 0.685
+},
+{
+"group": "receiver",
+"voice": 0,
+"say": "Over here!",
+"at": 111.552,
+"len": 0.608
+},
+{
+"group": "receiver",
+"voice": 1,
+"say": "Over here!",
+"at": 112.28,
+"len": 0.611
+},
+{
+"group": "receiver",
+"voice": 0,
+"say": "Throw it!",
+"at": 113.01,
+"len": 0.581
+},
+{
+"group": "receiver",
+"voice": 1,
+"say": "Throw it!",
+"at": 113.712,
+"len": 0.548
+},
+{
+"group": "receiver",
+"voice": 0,
+"say": "Go up and get it!",
+"at": 114.38,
+"len": 0.821
+},
+{
+"group": "receiver",
+"voice": 1,
+"say": "Go up and get it!",
+"at": 115.321,
+"len": 0.799
+},
+{
+"group": "receiver",
+"voice": 0,
+"say": "Hey! Hey!",
+"at": 116.24,
+"len": 0.599
+},
+{
+"group": "receiver",
+"voice": 1,
+"say": "Hey! Hey!",
+"at": 116.959,
+"len": 0.621
+},
+{
+"group": "after",
+"voice": 0,
+"say": "Good job, good job.",
+"at": 117.7,
+"len": 1.543
+},
+{
+"group": "after",
+"voice": 1,
+"say": "Good job, good job.",
+"at": 119.363,
+"len": 1.388
+},
+{
+"group": "after",
+"voice": 2,
+"say": "Good job, good job.",
+"at": 120.871,
+"len": 1.022
+},
+{
+"group": "after",
+"voice": 0,
+"say": "I'll be here all day!",
+"at": 122.013,
+"len": 1.36
+},
+{
+"group": "after",
+"voice": 1,
+"say": "I'll be here all day!",
+"at": 123.493,
+"len": 1.212
+},
+{
+"group": "after",
+"voice": 2,
+"say": "I'll be here all day!",
+"at": 124.825,
+"len": 0.879
+},
+{
+"group": "after",
+"voice": 0,
+"say": "Nice hit!",
+"at": 125.824,
+"len": 0.913
+},
+{
+"group": "after",
+"voice": 1,
+"say": "Nice hit!",
+"at": 126.857,
+"len": 0.732
+},
+{
+"group": "after",
+"voice": 2,
+"say": "Nice hit!",
+"at": 127.709,
+"len": 0.638
+},
+{
+"group": "after",
+"voice": 0,
+"say": "You feel that?",
+"at": 128.467,
+"len": 1.045
+},
+{
+"group": "after",
+"voice": 1,
+"say": "You feel that?",
+"at": 129.632,
+"len": 0.814
+},
+{
+"group": "after",
+"voice": 2,
+"say": "You feel that?",
+"at": 130.566,
+"len": 0.696
+},
+{
+"group": "after",
+"voice": 0,
+"say": "Same thing next time!",
+"at": 131.382,
+"len": 1.421
+},
+{
+"group": "after",
+"voice": 1,
+"say": "Same thing next time!",
+"at": 132.923,
+"len": 1.337
+},
+{
+"group": "after",
+"voice": 2,
+"say": "Same thing next time!",
+"at": 134.381,
+"len": 1.049
+},
+{
+"group": "after",
+"voice": 0,
+"say": "That's one!",
+"at": 135.55,
+"len": 0.895
+},
+{
+"group": "after",
+"voice": 1,
+"say": "That's one!",
+"at": 136.566,
+"len": 0.776
+},
+{
+"group": "after",
+"voice": 2,
+"say": "That's one!",
+"at": 137.462,
+"len": 0.676
+},
+{
+"group": "after",
+"voice": 0,
+"say": "Get off me!",
+"at": 138.258,
+"len": 0.872
+},
+{
+"group": "after",
+"voice": 1,
+"say": "Get off me!",
+"at": 139.25,
+"len": 0.785
+},
+{
+"group": "after",
+"voice": 2,
+"say": "Get off me!",
+"at": 140.156,
+"len": 0.671
+},
+{
+"group": "after",
+"voice": 0,
+"say": "Too slow!",
+"at": 140.946,
+"len": 0.971
+},
+{
+"group": "after",
+"voice": 1,
+"say": "Too slow!",
+"at": 142.037,
+"len": 0.76
+},
+{
+"group": "after",
+"voice": 2,
+"say": "Too slow!",
+"at": 142.917,
+"len": 0.628
+},
+{
+"group": "after",
+"voice": 0,
+"say": "Keep working!",
+"at": 143.665,
+"len": 1.031
+},
+{
+"group": "after",
+"voice": 1,
+"say": "Keep working!",
+"at": 144.816,
+"len": 0.788
+},
+{
+"group": "after",
+"voice": 2,
+"say": "Keep working!",
+"at": 145.724,
+"len": 0.719
+},
+{
+"group": "huddle",
+"voice": 0,
+"say": "Break!",
+"at": 146.563,
+"len": 0.626
+},
+{
+"group": "huddle",
+"voice": 1,
+"say": "Break!",
+"at": 147.309,
+"len": 0.504
+},
+{
+"group": "huddle",
+"voice": 0,
+"say": "On one, on one. Ready?",
+"at": 147.933,
+"len": 1.653
+},
+{
+"group": "huddle",
+"voice": 1,
+"say": "On one, on one. Ready?",
+"at": 149.707,
+"len": 1.159
+},
+{
+"group": "huddle",
+"voice": 0,
+"say": "Let's go, let's go!",
+"at": 150.986,
+"len": 1.229
+},
+{
+"group": "huddle",
+"voice": 1,
+"say": "Let's go, let's go!",
+"at": 152.334,
+"len": 1.006
+},
+{
+"group": "huddle",
+"voice": 0,
+"say": "Next play, let's go!",
+"at": 153.461,
+"len": 1.268
+},
+{
+"group": "huddle",
+"voice": 1,
+"say": "Next play, let's go!",
+"at": 154.849,
+"len": 1.103
 },
 {
 "group": "coach-mad",
 "voice": 0,
 "say": "What are we doing out there?",
-"at": 46.356,
+"at": 156.072,
 "len": 1.343
 },
 {
 "group": "coach-mad",
 "voice": 1,
 "say": "What are we doing out there?",
-"at": 47.818,
+"at": 157.534,
 "len": 1.212
 },
 {
 "group": "coach-mad",
 "voice": 0,
 "say": "Who had him? Who had him?",
-"at": 49.15,
+"at": 158.866,
 "len": 1.352
 },
 {
 "group": "coach-mad",
 "voice": 1,
 "say": "Who had him? Who had him?",
-"at": 50.622,
+"at": 160.338,
 "len": 1.197
 },
 {
 "group": "coach-mad",
 "voice": 0,
 "say": "Come on! Wake up!",
-"at": 51.939,
+"at": 161.655,
 "len": 1.056
 },
 {
 "group": "coach-mad",
 "voice": 1,
 "say": "Come on! Wake up!",
-"at": 53.115,
+"at": 162.831,
 "len": 0.955
 },
 {
 "group": "coach-mad",
 "voice": 0,
 "say": "Are you kidding me?",
-"at": 54.19,
+"at": 163.906,
 "len": 1.01
 },
 {
 "group": "coach-mad",
 "voice": 1,
 "say": "Are you kidding me?",
-"at": 55.32,
+"at": 165.036,
 "len": 0.843
 },
 {
 "group": "coach-mad",
 "voice": 0,
 "say": "Get it together!",
-"at": 56.283,
+"at": 165.999,
 "len": 0.853
 },
 {
 "group": "coach-mad",
 "voice": 1,
 "say": "Get it together!",
-"at": 57.256,
+"at": 166.972,
 "len": 0.756
 },
 {
 "group": "coach-mad",
 "voice": 0,
 "say": "That is on you!",
-"at": 58.132,
+"at": 167.848,
 "len": 0.975
 },
 {
 "group": "coach-mad",
 "voice": 1,
 "say": "That is on you!",
-"at": 59.227,
+"at": 168.943,
 "len": 0.822
+},
+{
+"group": "coach-mad",
+"voice": 0,
+"say": "Wrap him up!",
+"at": 169.885,
+"len": 0.773
+},
+{
+"group": "coach-mad",
+"voice": 1,
+"say": "Wrap him up!",
+"at": 170.778,
+"len": 0.727
+},
+{
+"group": "coach-mad",
+"voice": 0,
+"say": "How is he open?",
+"at": 171.626,
+"len": 0.966
+},
+{
+"group": "coach-mad",
+"voice": 1,
+"say": "How is he open?",
+"at": 172.711,
+"len": 0.93
+},
+{
+"group": "coach-mad",
+"voice": 0,
+"say": "We worked on that all week!",
+"at": 173.762,
+"len": 1.464
+},
+{
+"group": "coach-mad",
+"voice": 1,
+"say": "We worked on that all week!",
+"at": 175.346,
+"len": 1.235
 },
 {
 "group": "coach-ref",
 "voice": 0,
 "say": "Where is the flag?",
-"at": 60.169,
+"at": 176.701,
 "len": 0.937
 },
 {
 "group": "coach-ref",
 "voice": 1,
 "say": "Where is the flag?",
-"at": 61.226,
+"at": 177.758,
 "len": 1.064
 },
 {
 "group": "coach-ref",
 "voice": 0,
 "say": "That's holding! Every time!",
-"at": 62.411,
+"at": 178.942,
 "len": 1.334
 },
 {
 "group": "coach-ref",
 "voice": 1,
 "say": "That's holding! Every time!",
-"at": 63.865,
+"at": 180.396,
 "len": 1.548
 },
 {
 "group": "coach-ref",
 "voice": 0,
 "say": "You have got to call that!",
-"at": 65.532,
+"at": 182.064,
 "len": 1.125
 },
 {
 "group": "coach-ref",
 "voice": 1,
 "say": "You have got to call that!",
-"at": 66.777,
+"at": 183.309,
 "len": 1.19
+},
+{
+"group": "coach-ref",
+"voice": 0,
+"say": "He was out of bounds!",
+"at": 184.619,
+"len": 1.013
+},
+{
+"group": "coach-ref",
+"voice": 1,
+"say": "He was out of bounds!",
+"at": 185.752,
+"len": 1.1
+},
+{
+"group": "coach-ref",
+"voice": 0,
+"say": "Watch the hands!",
+"at": 186.973,
+"len": 0.888
+},
+{
+"group": "coach-ref",
+"voice": 1,
+"say": "Watch the hands!",
+"at": 187.981,
+"len": 0.954
 },
 {
 "group": "coach-glad",
 "voice": 0,
 "say": "Yes! That's it!",
-"at": 68.087,
+"at": 189.055,
 "len": 1.02
 },
 {
 "group": "coach-glad",
 "voice": 1,
 "say": "Yes! That's it!",
-"at": 69.227,
+"at": 190.194,
 "len": 0.867
 },
 {
 "group": "coach-glad",
 "voice": 0,
 "say": "Let's go!",
-"at": 70.215,
+"at": 191.182,
 "len": 0.733
 },
 {
 "group": "coach-glad",
 "voice": 1,
 "say": "Let's go!",
-"at": 71.068,
+"at": 192.035,
 "len": 0.759
 },
 {
 "group": "coach-glad",
 "voice": 0,
 "say": "That's how you do it!",
-"at": 71.947,
+"at": 192.914,
 "len": 1.005
 },
 {
 "group": "coach-glad",
 "voice": 1,
 "say": "That's how you do it!",
-"at": 73.071,
+"at": 194.039,
 "len": 0.938
 },
 {
 "group": "coach-glad",
 "voice": 0,
 "say": "Attaboy!",
-"at": 74.13,
+"at": 195.097,
 "len": 0.733
 },
 {
 "group": "coach-glad",
 "voice": 1,
 "say": "Attaboy!",
-"at": 74.983,
+"at": 195.95,
 "len": 0.686
 },
 {
 "group": "coach-glad",
 "voice": 0,
 "say": "Way to go, big man!",
-"at": 75.789,
+"at": 196.756,
 "len": 1.347
 },
 {
 "group": "coach-glad",
 "voice": 1,
 "say": "Way to go, big man!",
-"at": 77.256,
+"at": 198.224,
 "len": 1.223
+},
+{
+"group": "coach-glad",
+"voice": 0,
+"say": "Beautiful! Beautiful!",
+"at": 199.566,
+"len": 1.326
+},
+{
+"group": "coach-glad",
+"voice": 1,
+"say": "Beautiful! Beautiful!",
+"at": 201.012,
+"len": 1.057
+},
+{
+"group": "coach-glad",
+"voice": 0,
+"say": "That's what I'm talking about!",
+"at": 202.189,
+"len": 1.438
+},
+{
+"group": "coach-glad",
+"voice": 1,
+"say": "That's what I'm talking about!",
+"at": 203.747,
+"len": 1.271
+},
+{
+"group": "coach-glad",
+"voice": 0,
+"say": "Great job, line!",
+"at": 205.138,
+"len": 1.28
+},
+{
+"group": "coach-glad",
+"voice": 1,
+"say": "Great job, line!",
+"at": 206.538,
+"len": 1.001
 },
 {
 "group": "coach-tell",
 "voice": 0,
 "say": "Hurry up, hurry up!",
-"at": 78.599,
+"at": 207.659,
 "len": 1.13
 },
 {
 "group": "coach-tell",
 "voice": 1,
 "say": "Hurry up, hurry up!",
-"at": 79.849,
+"at": 208.909,
 "len": 1.053
 },
 {
 "group": "coach-tell",
 "voice": 0,
 "say": "Watch the clock!",
-"at": 81.022,
+"at": 210.082,
 "len": 1.077
 },
 {
 "group": "coach-tell",
 "voice": 1,
 "say": "Watch the clock!",
-"at": 82.219,
+"at": 211.279,
 "len": 0.894
 },
 {
 "group": "coach-tell",
 "voice": 0,
 "say": "Finish! Finish!",
-"at": 83.233,
+"at": 212.292,
 "len": 0.955
 },
 {
 "group": "coach-tell",
 "voice": 1,
 "say": "Finish! Finish!",
-"at": 84.308,
+"at": 213.367,
 "len": 0.874
 },
 {
 "group": "coach-tell",
 "voice": 0,
 "say": "Eyes up!",
-"at": 85.301,
+"at": 214.361,
 "len": 0.788
 },
 {
 "group": "coach-tell",
 "voice": 1,
 "say": "Eyes up!",
-"at": 86.209,
+"at": 215.269,
 "len": 0.654
+},
+{
+"group": "coach-tell",
+"voice": 0,
+"say": "Get lined up!",
+"at": 216.043,
+"len": 0.897
+},
+{
+"group": "coach-tell",
+"voice": 1,
+"say": "Get lined up!",
+"at": 217.06,
+"len": 0.875
+},
+{
+"group": "coach-tell",
+"voice": 0,
+"say": "Punt team, let's go!",
+"at": 218.056,
+"len": 1.497
+},
+{
+"group": "coach-tell",
+"voice": 1,
+"say": "Punt team, let's go!",
+"at": 219.673,
+"len": 1.118
+},
+{
+"group": "coach-tell",
+"voice": 0,
+"say": "Two hands on the ball!",
+"at": 220.911,
+"len": 1.407
+},
+{
+"group": "coach-tell",
+"voice": 1,
+"say": "Two hands on the ball!",
+"at": 222.438,
+"len": 1.132
+},
+{
+"group": "coach-tell",
+"voice": 0,
+"say": "Stay in bounds!",
+"at": 223.69,
+"len": 1.119
+},
+{
+"group": "coach-tell",
+"voice": 1,
+"say": "Stay in bounds!",
+"at": 224.929,
+"len": 0.99
 },
 {
 "group": "joy",
 "voice": 0,
 "say": "Let's go!",
-"at": 86.983,
+"at": 226.039,
 "len": 0.621
 },
 {
 "group": "joy",
 "voice": 1,
 "say": "Let's go!",
-"at": 87.724,
+"at": 226.78,
 "len": 0.663
 },
 {
 "group": "joy",
 "voice": 2,
 "say": "Let's go!",
-"at": 88.507,
+"at": 227.563,
 "len": 0.696
 },
 {
 "group": "joy",
 "voice": 0,
 "say": "Yeah!",
-"at": 89.323,
+"at": 228.379,
 "len": 0.499
 },
 {
 "group": "joy",
 "voice": 1,
 "say": "Yeah!",
-"at": 89.942,
+"at": 228.998,
 "len": 0.46
 },
 {
 "group": "joy",
 "voice": 2,
 "say": "Yeah!",
-"at": 90.521,
+"at": 229.577,
 "len": 0.572
 },
 {
 "group": "joy",
 "voice": 0,
 "say": "All day!",
-"at": 91.213,
+"at": 230.269,
 "len": 0.558
 },
 {
 "group": "joy",
 "voice": 1,
 "say": "All day!",
-"at": 91.89,
+"at": 230.946,
 "len": 0.58
 },
 {
 "group": "joy",
 "voice": 2,
 "say": "All day!",
-"at": 92.591,
+"at": 231.647,
 "len": 0.713
 },
 {
 "group": "joy",
 "voice": 0,
 "say": "Too easy!",
-"at": 93.424,
+"at": 232.48,
 "len": 0.61
 },
 {
 "group": "joy",
 "voice": 1,
 "say": "Too easy!",
-"at": 94.154,
+"at": 233.21,
 "len": 0.648
 },
 {
 "group": "joy",
 "voice": 2,
 "say": "Too easy!",
-"at": 94.922,
+"at": 233.977,
 "len": 0.706
+},
+{
+"group": "joy",
+"voice": 0,
+"say": "Six! Six!",
+"at": 234.804,
+"len": 0.669
+},
+{
+"group": "joy",
+"voice": 1,
+"say": "Six! Six!",
+"at": 235.593,
+"len": 0.697
+},
+{
+"group": "joy",
+"voice": 2,
+"say": "Six! Six!",
+"at": 236.409,
+"len": 0.765
+},
+{
+"group": "joy",
+"voice": 0,
+"say": "They can't stop us!",
+"at": 237.294,
+"len": 0.922
+},
+{
+"group": "joy",
+"voice": 1,
+"say": "They can't stop us!",
+"at": 238.336,
+"len": 0.932
+},
+{
+"group": "joy",
+"voice": 2,
+"say": "They can't stop us!",
+"at": 239.388,
+"len": 1.117
+},
+{
+"group": "joy",
+"voice": 0,
+"say": "Woo!",
+"at": 240.625,
+"len": 0.483
+},
+{
+"group": "joy",
+"voice": 1,
+"say": "Woo!",
+"at": 241.228,
+"len": 0.417
+},
+{
+"group": "joy",
+"voice": 2,
+"say": "Woo!",
+"at": 241.765,
+"len": 0.497
 },
 {
 "group": "blame",
 "voice": 0,
 "say": "That's your man!",
-"at": 95.748,
+"at": 242.382,
 "len": 0.991
 },
 {
 "group": "blame",
 "voice": 1,
 "say": "That's your man!",
-"at": 96.858,
+"at": 243.493,
 "len": 0.902
 },
 {
 "group": "blame",
 "voice": 0,
 "say": "I had the flat!",
-"at": 97.88,
+"at": 244.514,
 "len": 1.205
 },
 {
 "group": "blame",
 "voice": 1,
 "say": "I had the flat!",
-"at": 99.205,
+"at": 245.839,
 "len": 0.929
 },
 {
 "group": "blame",
 "voice": 0,
 "say": "Come on, man!",
-"at": 100.254,
+"at": 246.888,
 "len": 1.063
 },
 {
 "group": "blame",
 "voice": 1,
 "say": "Come on, man!",
-"at": 101.436,
+"at": 248.071,
 "len": 0.819
+},
+{
+"group": "blame",
+"voice": 0,
+"say": "Where's the help?",
+"at": 249.01,
+"len": 1.089
+},
+{
+"group": "blame",
+"voice": 1,
+"say": "Where's the help?",
+"at": 250.219,
+"len": 0.849
 },
 {
 "group": "lift",
 "voice": 0,
 "say": "Get up. We're good.",
-"at": 102.376,
+"at": 251.188,
 "len": 1.081
 },
 {
 "group": "lift",
 "voice": 0,
 "say": "Next play. Next play.",
-"at": 103.576,
+"at": 252.389,
 "len": 1.43
+},
+{
+"group": "lift",
+"voice": 0,
+"say": "Shake it off.",
+"at": 253.938,
+"len": 0.924
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Defense!",
+"at": 254.982,
+"len": 0.572
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Defense!",
+"at": 255.674,
+"len": 0.554
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Defense!",
+"at": 256.349,
+"len": 0.681
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Defense!",
+"at": 257.149,
+"len": 0.793
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Defense!",
+"at": 258.062,
+"len": 0.773
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Let's go!",
+"at": 258.955,
+"len": 0.615
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Let's go!",
+"at": 259.691,
+"len": 0.616
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Let's go!",
+"at": 260.427,
+"len": 0.814
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Let's go!",
+"at": 261.36,
+"len": 0.882
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Let's go!",
+"at": 262.362,
+"len": 0.819
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Come on, ref!",
+"at": 263.301,
+"len": 0.701
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Come on, ref!",
+"at": 264.122,
+"len": 0.769
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Come on, ref!",
+"at": 265.011,
+"len": 0.998
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Come on, ref!",
+"at": 266.129,
+"len": 1.062
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Come on, ref!",
+"at": 267.311,
+"len": 1.076
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Get him!",
+"at": 268.507,
+"len": 0.541
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Get him!",
+"at": 269.168,
+"len": 0.474
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Get him!",
+"at": 269.763,
+"len": 0.66
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Get him!",
+"at": 270.543,
+"len": 0.793
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Get him!",
+"at": 271.456,
+"len": 0.64
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Hit somebody!",
+"at": 272.216,
+"len": 0.681
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Hit somebody!",
+"at": 273.017,
+"len": 0.713
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Hit somebody!",
+"at": 273.849,
+"len": 0.982
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Hit somebody!",
+"at": 274.951,
+"len": 1.182
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Hit somebody!",
+"at": 276.253,
+"len": 1.043
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Throw the ball!",
+"at": 277.417,
+"len": 0.716
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Throw the ball!",
+"at": 278.253,
+"len": 0.685
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Throw the ball!",
+"at": 279.057,
+"len": 1.011
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Throw the ball!",
+"at": 280.188,
+"len": 1.011
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Throw the ball!",
+"at": 281.319,
+"len": 1.057
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "You can't cover him!",
+"at": 282.496,
+"len": 0.921
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "You can't cover him!",
+"at": 283.536,
+"len": 0.917
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "You can't cover him!",
+"at": 284.573,
+"len": 1.121
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "You can't cover him!",
+"at": 285.815,
+"len": 1.371
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "You can't cover him!",
+"at": 287.306,
+"len": 1.242
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Wake up!",
+"at": 288.668,
+"len": 0.575
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Wake up!",
+"at": 289.363,
+"len": 0.556
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Wake up!",
+"at": 290.039,
+"len": 0.727
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Wake up!",
+"at": 290.886,
+"len": 0.876
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Wake up!",
+"at": 291.881,
+"len": 0.73
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "That's my team!",
+"at": 292.732,
+"len": 0.753
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "That's my team!",
+"at": 293.605,
+"len": 0.819
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "That's my team!",
+"at": 294.544,
+"len": 1.085
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "That's my team!",
+"at": 295.75,
+"len": 1.273
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "That's my team!",
+"at": 297.143,
+"len": 1.161
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Not in our house!",
+"at": 298.424,
+"len": 0.821
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Not in our house!",
+"at": 299.365,
+"len": 0.873
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Not in our house!",
+"at": 300.358,
+"len": 1.048
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Not in our house!",
+"at": 301.525,
+"len": 1.114
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Not in our house!",
+"at": 302.76,
+"len": 1.113
+},
+{
+"group": "fan",
+"voice": 0,
+"say": "Oh, come on!",
+"at": 303.992,
+"len": 0.708
+},
+{
+"group": "fan",
+"voice": 1,
+"say": "Oh, come on!",
+"at": 304.82,
+"len": 0.682
+},
+{
+"group": "fan",
+"voice": 2,
+"say": "Oh, come on!",
+"at": 305.622,
+"len": 0.983
+},
+{
+"group": "fan",
+"voice": 3,
+"say": "Oh, come on!",
+"at": 306.725,
+"len": 1.152
+},
+{
+"group": "fan",
+"voice": 4,
+"say": "Oh, come on!",
+"at": 307.997,
+"len": 1.036
+},
+{
+"group": "vendor",
+"voice": 0,
+"say": "Hot dogs! Get your hot dogs!",
+"at": 309.152,
+"len": 1.65
+},
+{
+"group": "vendor",
+"voice": 1,
+"say": "Hot dogs! Get your hot dogs!",
+"at": 310.923,
+"len": 1.672
+},
+{
+"group": "vendor",
+"voice": 0,
+"say": "Cold drinks here!",
+"at": 312.714,
+"len": 0.979
+},
+{
+"group": "vendor",
+"voice": 1,
+"say": "Cold drinks here!",
+"at": 313.813,
+"len": 1.055
+},
+{
+"group": "vendor",
+"voice": 0,
+"say": "Peanuts! Popcorn!",
+"at": 314.988,
+"len": 1.065
+},
+{
+"group": "vendor",
+"voice": 1,
+"say": "Peanuts! Popcorn!",
+"at": 316.173,
+"len": 1.105
+},
+{
+"group": "vendor",
+"voice": 0,
+"say": "Programs! Get your programs!",
+"at": 317.399,
+"len": 1.536
+},
+{
+"group": "vendor",
+"voice": 1,
+"say": "Programs! Get your programs!",
+"at": 319.055,
+"len": 1.624
+},
+{
+"group": "vendor",
+"voice": 0,
+"say": "Pretzels! Hot pretzels!",
+"at": 320.799,
+"len": 1.326
+},
+{
+"group": "vendor",
+"voice": 1,
+"say": "Pretzels! Hot pretzels!",
+"at": 322.245,
+"len": 1.401
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "First down!",
+"at": 323.766,
+"len": 0.956
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Third down!",
+"at": 324.842,
+"len": 1.001
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Make some noise!",
+"at": 325.963,
+"len": 1.067
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Touchdown!",
+"at": 327.15,
+"len": 0.779
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Fourth down!",
+"at": 328.048,
+"len": 1.002
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "On your feet!",
+"at": 329.17,
+"len": 0.939
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Everybody up!",
+"at": 330.23,
+"len": 1.083
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Please rise.",
+"at": 331.432,
+"len": 1.054
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Two minutes!",
+"at": 332.606,
+"len": 0.754
+},
+{
+"group": "announcer",
+"voice": 0,
+"say": "Defense, let's hear it!",
+"at": 333.48,
+"len": 1.619
 }
 ]

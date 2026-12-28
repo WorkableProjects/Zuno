@@ -50,7 +50,7 @@ import type { QbOrders } from "../sim/brain/pocket";
 import { CALLOUT } from "../sim/log/script";
 import { chime, whistle, whoosh } from "../gmSfx";
 import { ranting, scrum } from "../gmTempers";
-import { chatter, coachSays, partyShouts, yells } from "../gmShouts";
+import { afterwords, chatter, coachSays, partyShouts, yells } from "../gmShouts";
 import { quarterback } from "../gmFieldSfx";
 import { applause, breakHuddle, engine, micOn, organ, signature, siren, slowDown, speedUp, stompClap, tile } from "../gmShowSfx";
 import { REFEREE_SPEAKS, REVIEW, RIDE, SCUFFLE } from "../field3d/scenePlan";
@@ -767,6 +767,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const events = r.overturned ? [] : eventsFor(r, at, to, v);
     // One of the two coaches has something to say about a play like that. After a score the scene says it.
     const worst = o.kind === "sack" || o.kind === "interception" || (o.kind === "fumble" && !!o.recoveredByDefense) || !!o.turnoverOnDowns, best = (o.kind === "run" || o.kind === "complete" || o.kind === "scramble") && o.yards >= 18;
+    if (live && !sim && speed <= 2 && !o.touchdown && !o.penalty && !worst && !best) afterwords(r.n + (Math.abs(g.seed) % 89));
     if (live && !sim && speed <= 2 && !o.touchdown && !o.defTouchdown && !o.penalty && (worst || best)) { const n = hashSeed(g.seed, "coach", r.n), glad = n % 2 === 0; coachSays(glad, (best === glad ? r.poss : r.poss ? 0 : 1) as 0 | 1, n % 7); }
     if (r.booth) {
       const side = r.poss;
