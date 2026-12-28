@@ -15,6 +15,7 @@ import { WipeArt } from "../WipeArt";
 import { lengthOf } from "../../field3d/ceremonyPlan";
 import { LeagueMark } from "../marks";
 import { isLive } from "../playoffShow";
+import { Drives, Story, Tape, Throws } from "./Charts";
 import { HalfScore, League, Overtime, Performers, Quarter, Race, TeamStats, TwoMinute } from "./Breaks";
 import { Card } from "./Cards";
 import { FinalPlayer, StandingsAfter } from "./Final";
@@ -46,6 +47,10 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
     case "overtime": return <Overtime s={s} d={d} />;
     case "final-player": return <FinalPlayer s={s} d={d} />;
     case "standings": return <StandingsAfter s={s} d={d} />;
+    case "story": return <Story s={s} d={d} />;
+    case "drives": return <Drives s={s} d={d} />;
+    case "throws": return <Throws s={s} d={d} />;
+    case "tape": return <Tape s={s} d={d} />;
     case "walkout": case "coin": case "halfshow": case "podium": case "mvp": case "tradition": return <Flat s={s} d={d} />;
   }
 }
@@ -62,6 +67,8 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
     case "league": case "team-stats": case "performers": return d.title;
     case "two-minute": return "Two-minute warning";
     case "half-score": return "Halftime";
+    case "story": case "drives": case "throws": return d.title;
+    case "tape": return "Head to head";
     case "race": return "The race";
     case "overtime": return "Overtime";
     case "final-player": return "Player of the game";

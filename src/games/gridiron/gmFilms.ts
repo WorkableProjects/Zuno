@@ -6,7 +6,7 @@ import { hashSeed, mulberry32 } from "./gmRandom";
 import type { Act } from "./field3d/life";
 
 export type Role = "man" | "boss" | "coach" | "one" | "two" | "three" | "agent";
-export type SetName = "green" | "home" | "yard" | "stage" | "office" | "war";
+export type SetName = "green" | "home" | "yard" | "stage" | "office" | "war" | "tunnel" | "lockers";
 export const WAITS = ["calm", "nerves", "laughing", "praying"] as const;
 export const REACTIONS = ["leap", "tears", "fists", "still", "sky", "dance", "shout", "stunned"] as const;
 export const HUGS = ["mother", "both", "brother", "lift"] as const;
@@ -121,4 +121,29 @@ export function signingFilm(o: { mood: Mood; seed: number }): Film {
   put({ t: c, who: "man", cut: true, x: -0.3, z: 1.5, yaw: HALF, act: "show", jersey: true, hat: mood !== "veteran" }, { t: c, who: "coach", cut: true, x: 0.62, z: 1.4, yaw: HALF, act: mood === "kid" ? "shoulder" : "clap" }, { t: c, who: "agent", cut: true, x: 40, z: 0, yaw: 0, act: "stand" });
   cuts.push({ t: c, set: "office", eye: [0.9, 1.45, 5], aim: [0.12, 1.2, 1.5], to: [0.4, 1.42, 4.4], flash: 4 });
   return { ms: Math.round((c + 3.1) * 1000), style: mood, cuts, steps, cast: ["man", "coach", "agent"] };
+}
+
+/** Before a game: out of the bus and down the tunnel, with his headphones on and his own along the wall. Never quite the same twice. */
+export function arrivalFilm(o: { seed: number; big: boolean; away: boolean }): Film {
+  const r = mulberry32(o.seed), cuts: Cut[] = [], steps: Step[] = [], put = (...l: Step[]) => steps.push(...l), pick = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)];
+  const greet = pick(["fist", "shake", "bear"] as const), side = r() < 0.5 ? -1 : 1;
+  put({ t: 0, who: "man", cut: true, x: 0, z: -7.4, yaw: 0, act: "stand" }, { t: 0.02, who: "man", x: 0, z: -1.2, yaw: 0, act: "stand", pace: 1.75 });
+  put({ t: 0, who: "one", cut: true, x: 1.15 * side, z: -5.9, yaw: -1.2 * side, act: "clap" }, { t: 0, who: "two", cut: true, x: -1.25 * side, z: -3.7, yaw: 1.3 * side, act: "lean" }, { t: 0, who: "three", cut: true, x: 1.2 * side, z: -1.4, yaw: -1.1 * side, act: "fold" });
+  cuts.push({ t: 0, set: "tunnel", eye: [0.5 * side, 0.55, -2.2], aim: [0, 1.25, -7], to: [0.35 * side, 0.7, -1.3], fov: 34, line: o.away ? "Into somebody else's building" : "Down the tunnel, the way he always comes" });
+  put({ t: 2.6, who: "three", act: greet }, { t: 3.4, who: "man", act: greet }, { t: 4.4, who: "man", x: 0, z: 3.4, yaw: 0, act: "stand", pace: 1.6 });
+  cuts.push({ t: 2.5, set: "tunnel", eye: [-1.35 * side, 1.62, 0.7], aim: [0.4 * side, 1.38, -1.4], to: [-1.2 * side, 1.58, 0.3], fov: 30 });
+  put({ t: 5.6, who: "man", act: pick(["ear", "chin", "salute", "tap"] as const) });
+  cuts.push({ t: 4.6, set: "tunnel", eye: [0.2, 1.7, -2.6], aim: [0, 1.35, 5], to: [0.1, 1.62, -0.6], fov: 40, line: o.big ? "You can hear them already" : "And there it is" });
+  return { ms: 7200, style: "arrival", cuts, steps, cast: ["man", "one", "two", "three"] };
+}
+/** After a win: the coach in the middle of the room, a ball in his hand, and everybody knows whose it is. */
+export function gameBallFilm(o: { seed: number; big: boolean }): Film {
+  const r = mulberry32(o.seed), cuts: Cut[] = [], steps: Step[] = [], put = (...l: Step[]) => steps.push(...l), joy = (["dance", "leap", "fist"] as const)[Math.floor(r() * 3)];
+  put({ t: 0, who: "coach", cut: true, x: 0, z: 0.4, yaw: 0, act: "talk", talk: 3 }, { t: 0, who: "man", cut: true, x: -1.5, z: 1.7, yaw: 2.2, act: "listen" }, { t: 0, who: "one", cut: true, x: 1.35, z: 1.5, yaw: -2.3, act: "hips" }, { t: 0, who: "two", cut: true, x: 2.1, z: 0.1, yaw: -1.6, act: "clap" }, { t: 0, who: "three", cut: true, x: -2.2, z: 0.2, yaw: 1.6, act: "fold" });
+  cuts.push({ t: 0, set: "lockers", eye: [1.9, 1.7, 4.4], aim: [0, 1.25, 0.4], to: [1.2, 1.62, 3.9], fov: 38, line: "One more thing" });
+  put({ t: 2.7, who: "coach", act: "point", yaw: -0.85 }, { t: 3.1, who: "man", x: -0.55, z: 1.15, yaw: 2.5, act: "stand", pace: 1.6 }, { t: 4.3, who: "coach", act: "bear" }, { t: 4.3, who: "man", act: "bear" });
+  cuts.push({ t: 2.6, set: "lockers", eye: [-2.6, 1.5, 3], aim: [-0.5, 1.3, 0.9], to: [-1.9, 1.5, 2.8], fov: 32, line: "The game ball" });
+  put({ t: 5.7, who: "man", yaw: 0, act: o.big ? "crown" : "show" }, { t: 5.5, who: "one", act: "leap" }, { t: 5.6, who: "two", act: joy }, { t: 5.7, who: "three", act: "cheer" }, { t: 5.6, who: "coach", act: "clap" });
+  cuts.push({ t: 5.5, set: "lockers", eye: [0, 1.35, 5], aim: [-0.2, 1.3, 0.8], to: [0, 1.5, 4.1], fov: 42, flash: 2 });
+  return { ms: 8400, style: "ball", cuts, steps, cast: ["man", "coach", "one", "two", "three"] };
 }

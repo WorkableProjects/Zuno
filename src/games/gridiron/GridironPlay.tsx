@@ -1,3 +1,9 @@
+import { reducedMotion } from "./shell/motion";
+import { ovr } from "./gmPlayers";
+import { gameSeed } from "./gmCareer";
+import { arrivalFilm, gameBallFilm, type Film } from "./gmFilms";
+import { headLook } from "./gmCoachLook";
+import { dressedUp, kinOf } from "./shell/people";
 import { openShop } from "./gmShop";
 import { QUIT_EVENT, type QuitQuestion } from "../../lib/systemMenu";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -67,6 +73,10 @@ import { uiSize } from "./shell/size";
 
 /** The game itself brings the 3D field with it, so it is fetched when a game starts and not with the menus. */
 const BroadcastPick = lazy(() => import("./shell/BroadcastPick"));
+const Cutscene = lazy(() => import("./field3d/Cutscene").then((m) => ({ default: m.Cutscene })));
+/** The best man your club has: the one the cameras wait for. */
+const starOfClub = (c: Career) => Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps && !p.injury).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0] as Career["players"][number] | undefined;
+const castOf = (c: Career) => { const men = Object.values(c.players).filter((p) => p.teamId === c.userTeam && !p.ps).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id); return { man: dressedUp(men[0]), one: kinOf(men[1], 1), two: kinOf(men[2], 2), three: kinOf(men[3], 1), coach: { look: headLook(c, c.teams[c.userTeam]) } } as never; };
 const loadGameDay = () => import("./screens/GameDay");
 const GameDay = lazy(() => loadGameDay().then((m) => ({ default: m.GameDay })));
 
@@ -358,6 +368,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     return { message: open && s ? `Final: ${career.teams[g.away].abbr} ${s[1]}, ${career.teams[g.home].abbr} ${s[0]}` : "Every game this week is final.", scenes: [] };
   }), [career, work]);
 
+  /** A short film over everything, and what comes after it. */
+  const [cut, setCut] = useState<{ film: Film; then: () => void } | null>(null);
   /** Coaching starts with a question: which network has the game. */
   const [choosing, setChoosing] = useState<{ game: ScheduledGame; side: 0 | 1 } | null>(null);
   const launch = useCallback((game: ScheduledGame, side: 0 | 1 | null) => {
@@ -377,6 +389,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     };
     // In your own stadium the camera flies from the menu to the kickoff, and the broadcast takes it from there.
     // Its versus screen says the rest, so the short wipe only runs for people who have those shows turned off.
+    // On the road there is no flight to take: his best man walks in through somebody else's tunnel.
+    if (side !== null && game.away === career.userTeam && !reducedMotion() && loadSettings().level === "full" && starOfClub(career)) { setCut({ film: arrivalFilm({ seed: gameSeed(career, game), big: !!game.round, away: true }), then: go }); return; }
     if (flight.current && game.home === career.userTeam && !game.neutral) {
       setLaunching(true);
       landed.current = go;
@@ -402,6 +416,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       }
       else finishLiveGame(career, live.game, g);
     }
+    const mine = live.side, won = mine !== null && g.score[mine] > g.score[1 - mine];
+    if (won && live.game.round && !reducedMotion() && loadSettings().level === "full" && starOfClub(career)) setCut({ film: gameBallFilm({ seed: gameSeed(career, live.game), big: live.game.round === "BOWL" }), then: () => undefined });
     setLive(null);
     update(`Final: ${career.teams[live.game.away].abbr} ${g.score[1]}, ${career.teams[live.game.home].abbr} ${g.score[0]}`);
     void persist();
@@ -509,6 +525,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
               <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} /><NoteBar route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}
+            {cut && starOfClub(career) && <Suspense fallback={null}><Cutscene film={cut.film} team={userTeam(career) as never} cast={castOf(career)} num={starOfClub(career)!.num} name={starOfClub(career)!.last} title="" onDone={() => { const { then } = cut; setCut(null); then(); }} /></Suspense>}
             {!live && choosing && <Suspense fallback={null}><div className="gx gx-over" data-size={uiSize()}><BroadcastPick {...choosing} onClose={() => setChoosing(null)} onPick={() => { const at = choosing; setChoosing(null); kickoff(at.game, at.side); }} /></div></Suspense>}
             {!live && ahead && <Ahead c={career} going={ahead.going} onGo={(m) => void doJump(m)} onStop={() => { halt.current = true; }} onClose={() => setAhead(null)} />}
             {leaving && (

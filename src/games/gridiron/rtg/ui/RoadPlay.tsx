@@ -1,4 +1,9 @@
 /** Road to Glory, from the first locker to the last. One save, one man; nothing in here opens or changes a franchise. */
+import { arrivalFilm, gameBallFilm } from "../../gmFilms";
+import { headLook } from "../../gmCoachLook";
+import { Cutscene } from "../../field3d/Cutscene";
+import { reducedMotion } from "../../shell/motion";
+import { dressedUp, kinOf } from "../../shell/people";
 import { ArrowLeft, Trash2, Zap } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource/caveat/600.css";
@@ -16,7 +21,7 @@ import { findPlayPad, setKeyPlay } from "../../control/playPad";
 import { Ctx, type GmCtx } from "../../screens/ui";
 import { userGame } from "../../gmCareer";
 import { loadOwn, ownerOf } from "../../gmOwnVoice";
-import { callsOf, CHAPTER_NAMES, CHECKS, endStars, finish, goOn, matchDay, mayPlay, myTeam, SHEET, starDay, togetherOf, type Life } from "../life";
+import { callsOf, CHAPTER_NAMES, CHECKS, endStars, finish, goOn, isBig, matchDay, mayPlay, myTeam, SHEET, starDay, togetherOf, type Life } from "../life";
 import { dropLife, listLives, LIVES, loadLife, saveLife, type LifeInfo } from "../save";
 import { setHashes } from "../../gmBall";
 import { headline, tales } from "../tales";
@@ -84,6 +89,10 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
     finish(l, null);
     touch();
   };
+  /** The walk in comes before a game he plays himself, once for each game; after it, or at once, the game. */
+  const [walk, setWalk] = useState<{ watch: boolean } | null>(null), [ball, setBall] = useState(false), walked = useRef("");
+  const start = (watch: boolean) => { const key = `${l.year}:${l.week}`; if (watch || reducedMotion() || loadSettings().level === "off" || walked.current === key) { kick(watch); return; } walked.current = key; setReady(false); setWalk({ watch }); };
+  const cast = useMemo(() => { const p = l.world!.players[l.man], mates = (["WR", "RB", "TE"] as const).map((s) => l.world!.players[t.depth[s]?.[0] ?? -1]).filter(Boolean); return { man: dressedUp(p), one: kinOf(mates[0] ?? p, 1), two: kinOf(mates[1] ?? p, 2), three: kinOf(mates[2] ?? p, 1), coach: { look: headLook(l.world!, t) } } as never; }, [l.week, l.chapter]); // eslint-disable-line react-hooks/exhaustive-deps
   const kick = (watch: boolean) => {
     const g = userGame(l.world!)!, had = findPlayPad() !== null;
     setReady(false);
@@ -93,7 +102,7 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
     if (!watch && !had) setKeyPlay(true);
     setLive({ game: g, side: g.home === l.world!.userTeam ? 0 : 1, watch });
   };
-  const stars = live?.stars, done = useCallback((s: GameState) => { if (stars) endStars(l, s); else finish(l, s); setLive(null); touch(); }, [l, touch, stars]);
+  const stars = live?.stars, done = useCallback((s: GameState) => { if (stars) endStars(l, s); else { finish(l, s); if (l.last?.played && l.last.grade.won && l.last.grade.grade >= 80 && loadSettings().level !== "off") setBall(true); } setLive(null); touch(); }, [l, touch, stars]);
   const day = useMemo(() => (live ? live.stars ?? matchDay(l) : null), [live, l]), lock = useMemo(() => (live ? { player: l.man, checks: callsOf(l) !== "coach", calls: !live.watch && !l.leaves && callsOf(l) === "sheet", tales: tales(l), hero: headline(l), film: l.did.includes("film"), only: !live.watch && !l.every } : undefined), [live, l]);
   // The marks on the field, and where the ball is spotted, belong to the level it is played at.
   setHashes(live ? t.level ?? "pro" : "pro");
@@ -119,12 +128,14 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
           {l.step === "done" && <Finish onExit={onOut} />}
           {l.step === "week" && page && PAGES[page]()}
           {l.bridge && <Bridge />}
+          {walk && <Cutscene film={arrivalFilm({ seed: l.seed + l.year * 40 + l.week, big: isBig(l), away: userGame(l.world!)?.away === l.world!.userTeam })} team={t as never} cast={cast} num={l.world!.players[l.man].num} name={l.world!.players[l.man].last} title="" onDone={() => { const { watch } = walk; setWalk(null); kick(watch); }} />}
+          {ball && <Cutscene film={gameBallFilm({ seed: l.seed + l.year * 40 + l.week, big: (l.last?.grade.grade ?? 0) >= 92 })} team={t as never} cast={cast} num={l.world!.players[l.man].num} name={l.world!.players[l.man].last} title="" onDone={() => setBall(false)} />}
           {ready && <Leaf title={may.ok ? "The tunnel" : "The sideline"} onClose={() => setReady(false)}>
             <p className="rd-lead">{may.ok ? callsOf(l) === "sheet" && !l.leaves ? "The call sheet is yours. You call every play of your offense and you run it. Your coach keeps the defense and the kicking." : "Your coach calls the plays, and he calls them the way every coach does. You run them. The other ten do their jobs." : `${may.why} You can watch it, or let it run.`}</p>
             {may.ok && <p>{callsOf(l) === "coach" ? `Change the play at the line once he trusts you: ${CHECKS}, and you are at ${Math.floor(l.trust)}.` : callsOf(l) === "sheet" ? "You can still change the play at the line." : `He trusts you to change the play at the line. The whole call sheet is yours at trust ${SHEET.trust} and ${SHEET.games} games for him: you are at ${Math.floor(l.trust)}, with ${togetherOf(l)}.`} Tap a receiver for a lob, hold for a bullet. No controller? W A S D moves, Space snaps, I J K L and U throw, Shift runs.</p>}
             {may.ok && <fieldset className="rd-plays"><legend>What you see</legend>{([[false, "Only your plays", "Your offense. Defense and kicks are played ahead"], [true, "Every play", "You watch the defense and the kicks too"]] as const).map(([v, b, small]) => <button key={b} type="button" role="radio" aria-checked={!!l.every === v} onClick={() => { l.every = v; touch(); }}><b>{b}</b><small>{small}</small></button>)}</fieldset>}
             {may.ok && callsOf(l) === "sheet" && <fieldset className="rd-plays"><legend>Who calls the offense</legend>{([[false, "You", "The whole playbook, every down"], [true, "Your coach", "He sends it in, you can change it at the line"]] as const).map(([v, b, small]) => <button key={b} type="button" role="radio" aria-checked={!!l.leaves === v} onClick={() => { l.leaves = v; touch(); }}><b>{b}</b><small>{small}</small></button>)}</fieldset>}
-            <div className="rd-row is-end"><Press quiet onClick={() => { setReady(false); finish(l, null); touch(); }}>Let it run</Press><Press quiet={may.ok} big={!may.ok} onClick={() => kick(true)}>Watch</Press>{may.ok && <Press big autoFocus onClick={() => kick(false)}>Play</Press>}</div>
+            <div className="rd-row is-end"><Press quiet onClick={() => { setReady(false); finish(l, null); touch(); }}>Let it run</Press><Press quiet={may.ok} big={!may.ok} onClick={() => start(true)}>Watch</Press>{may.ok && <Press big autoFocus onClick={() => start(false)}>Play</Press>}</div>
           </Leaf>}
           {toast && <p className="rd-toast" role="status">{toast}</p>}
         </div>
