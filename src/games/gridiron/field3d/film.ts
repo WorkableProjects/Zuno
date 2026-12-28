@@ -49,6 +49,8 @@ export interface Film {
   watched?: boolean;
   /** A kick, or a fake one: another unit altogether. */
   kick?: boolean;
+  /** Yards to the first down when it was snapped. */
+  toGo?: number;
 }
 /** What a play somebody is in brings along with its film. */
 export interface LiveFilm {

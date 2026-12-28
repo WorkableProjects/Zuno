@@ -13,6 +13,7 @@ import { Bosses } from "./bosses";
 import { BATH, BIT, bitGoal } from "./coachBits";
 import { benchAt, Body, huddleAt, waitAt, type Act, type Crew, type Spot } from "./life";
 import { FIELD, type StadiumTeam } from "./look";
+import { moodsOf, type Mood } from "./moods";
 import { PlayerView, type TeamLook } from "./playerView";
 import { buildMonitor, Chains, FEW, Flag, followTo, LETTER, lookOf, postAt, POSTS, seenBy, signalsAt, type Post } from "./referees";
 import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, EJECT, MEASURE, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
@@ -142,6 +143,7 @@ export class Between {
       if (him) him.body.rise = Math.max(him.body.rise, 1.4) + 1.6 * best!.power;
     }
     if (instant) this.t = 99;
+    this.moods = instant || film.kick ? new Map() : moodsOf(film.log, film.dir, film.plan?.passer ?? film.plan?.snapTo ?? 0, film.toGo ?? null, size, SIZE);
     // Those who saw it tell everybody what it was. With a flag down the nearest of them go and talk about it first.
     const who = [...film.log.events].reverse().find((e) => e.who !== undefined && ["down", "touchdown", "incomplete", "out", "catch"].includes(e.kind))?.who, body = who === undefined ? undefined : this.men.get(keys[who])?.body;
     const ball = { x: film.log.data[end + size - 7], z: film.log.data[end + size - 5] };
@@ -178,6 +180,8 @@ export class Between {
     }
     return { eye: [x + dx * far, mix(1.05, 1.3, u), z + dz * far], target: [x, 1.22, z], fov: 38 };
   }
+  /** What each of them does before he goes back: see ./moods. */
+  private moods = new Map<number, Mood>();
   private unseen: PlayerView[] = [];
   private star: { index: number; on?: number; power: number; angle?: number; x?: number; z?: number } | null = null;
   /** Tells everybody where to go for the next snap, once, and again when that changes. */
@@ -212,6 +216,13 @@ export class Between {
         const [x, z, way] = [mind.x!, mind.z!, mind.angle!], a = way + Math.PI + (near.indexOf(m) - (near.length - 1) / 2) * 0.62;
         body.rise = Math.min(body.rise, 0.35);
         body.go(m === star ? { x, z, yaw: way, act: "flex", pace: 6.5 } : { x: x + Math.sin(a) * 1.25, z: z + Math.cos(a) * 1.25, yaw: way + (near.indexOf(m) % 2 ? 0.5 : -0.5), act: near.indexOf(m) % 2 ? "clap" : "cheer", pace: 7 }, m === star ? 0 : 0.15 + near.indexOf(m) * 0.1);
+        continue;
+      }
+      const mood = !hurry && !this.fresh && this.t < 1 && m.index >= 0 ? this.moods.get(m.index) : undefined;
+      if (mood && !hero) {
+        const of = (i?: number) => (i === undefined ? undefined : [...this.men.values()].find((o) => o.index === i)?.body), mate = of(mood.by), toward = mate ?? of(mood.at);
+        const a = mate ? Math.atan2(body.x - mate.x, body.z - mate.z) : 0, x = mate ? mate.x + Math.sin(a) * mood.far! : body.x, z = mate ? mate.z + Math.cos(a) * mood.far! : body.z;
+        body.go({ x, z, act: mood.act, pace: 4.5, ...(toward ? { yaw: Math.atan2(toward.x - x, toward.z - z) } : {}) }, body.wait * 0.4);
         continue;
       }
       if (m.index < 0) { body.go(benchAt(body.side, body.x, body.seed)); continue; }

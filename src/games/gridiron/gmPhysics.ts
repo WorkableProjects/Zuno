@@ -111,7 +111,7 @@ async function prepare(g: GameState, input: StepInput, play: Call | undefined, o
 /** The recording with everything the picture needs to know about who is in it. */
 function filmOf(g: GameState, rec: PlayRecord, log: PlayLog, snap: number, plan: PlayPlan, burning: ReturnType<typeof hot>): Film {
   const men = [...rec.spec.offPlayers, ...rec.spec.defPlayers], sides: [0 | 1, 0 | 1] = rec.spec.offTeam === g.home.id ? [0, 1] : [1, 0];
-  return { kick: !!(rec.spec.special || rec.spec.fake), people: men.map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log, snap, names: men.map((p) => g.players[p.id]?.last ?? p.name), plan, dir: rec.spec.dir, los: rec.spec.los, ballY: rec.spec.ballY ?? 160 / 6, sides };
+  return { kick: !!(rec.spec.special || rec.spec.fake), people: men.map((p) => ({ ...wearOf(g.players[p.id], g.weather === "Snow"), star: starOf(g.players[p.id].abilities, burning[p.id] ?? null) })), key: rec.spec.id, log, snap, names: men.map((p) => g.players[p.id]?.last ?? p.name), plan, dir: rec.spec.dir, los: rec.spec.los, ballY: rec.spec.ballY ?? 160 / 6, sides, toGo: rec.spec.firstDownAt - rec.spec.los };
 }
 
 /** Starts on the next play while this one is being watched. Only useful when nobody has to make a call first. */
