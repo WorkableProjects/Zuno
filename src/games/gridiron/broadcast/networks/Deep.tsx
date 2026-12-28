@@ -107,10 +107,10 @@ const Lights = () => <svg className="dp-defs" width="0" height="0" aria-hidden="
   <filter id="dp-deep" x="-4%" y="-4%" width="108%" height="112%" colorInterpolationFilters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation=".6" result="g" /><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 .5 .3 .55 -.35" result="h0" /><feGaussianBlur in="h0" stdDeviation="6" result="h" /><feDiffuseLighting in="h" surfaceScale="26" diffuseConstant="1.3" lightingColor="#fff" result="d"><feDistantLight azimuth="235" elevation="50" /></feDiffuseLighting><feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1=".72" k2=".36" k3="0" k4="0" result="m" /><feSpecularLighting in="h" surfaceScale="20" specularConstant=".55" specularExponent="26" lightingColor="#fff" result="s"><feDistantLight azimuth="235" elevation="42" /></feSpecularLighting><feComposite in="m" in2="s" operator="arithmetic" k1="0" k2="1" k3=".5" k4="0" result="o" /><feComposite in="o" in2="SourceAlpha" operator="in" /></filter></defs></svg>;
 
 /** The opening: a tunnel of the night's own words with the league's shield in it, then the hall with the package's. */
-export function Tunnel({ day, round }: { day: string; round: string | null }) {
+export function Tunnel({ day, round, part }: { day: string; round: string | null; /** Only one half of it, inside the longer opening. */ part?: "tunnel" | "hall" }) {
   const words = round ? round.split(" ") : [day, "NIGHT", "PRIMETIME"], small = `${round ?? `${day} NIGHT PRIMETIME`}`;
   return (
-    <div className="dp-open" aria-hidden="true">
+    <div className="dp-open" data-part={part} aria-hidden="true">
       <span className="dp-tunnel"><span>{Array.from({ length: 14 }, (_, r) => <span key={r} className="dp-hoop" style={v({ "--r": r })}>{[0, 1, 2, 3].map((k) => <i key={k} style={v({ "--k": k })}><b style={v({ "--n": (r + k) % 3 })}>{`${words.slice((r + k) % words.length).concat(words, words, words).slice(0, 7).join(" ")}`}</b></i>)}</span>)}</span></span>
       <span className="dp-league"><LeagueShield /></span>
       <span className="dp-hall">

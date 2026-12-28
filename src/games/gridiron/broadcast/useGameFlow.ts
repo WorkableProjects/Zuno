@@ -676,7 +676,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       opened.current = true;
       const items = pregame(show, viewRef.current, settings.level);
       if (items.length) {
-        signature(theme.sting, theme.tv ?? theme.net);
+        // The opening brings its own music. Without motion it is a board, and has the short tune.
+        if (reduced || !items.some((x) => isSegment(x.payload) && x.payload.kind === "hook")) signature(theme.sting, theme.tv ?? theme.net);
         put([...items, ...kickoffCard(show, g.openingKick === 0 ? 1 : 0, settings.level)]);
         return;
       }

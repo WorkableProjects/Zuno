@@ -1,8 +1,9 @@
 /** Before you coach: who carries the game tonight. Ten networks, each shown as it will really look, in whatever the season has them wearing. */
+import { startHook } from "../gmHook";
+import { SHORT_FROM, type Package } from "../broadcast/hook/plan";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { ScheduledGame } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
-import { signature } from "../gmShowSfx";
 import { bugState, type Seen } from "../broadcast/bugState";
 import { eventItem, type BugEvent } from "../broadcast/bugEvents";
 import { NETWORK_IDS, NETWORKS, type NetworkId, type NetworkSetting } from "../broadcast/networks/networks";
@@ -54,11 +55,14 @@ export default function BroadcastPick({ game, side, onPick, onClose }: { game: S
     fit();
     return () => ro.disconnect();
   }, []);
+  const hush = useRef<(() => void) | null>(null);
   const choose = (id: NetworkSetting | StationSetting) => {
     saveSettings(nfl ? { ...saved, station: id as StationSetting } : { ...saved, network: id as NetworkSetting });
     gmUi("confirm");
     const t = id === "auto" ? null : looks[ids.indexOf(id)];
-    if (t) signature(t.sting, t.net, 0.7);
+    hush.current?.();
+    // The last bars of its opening: what it sounds like.
+    if (t) { const stop = startHook(id as Package, t.id, SHORT_FROM, 0.8), end = window.setTimeout(stop, 6500); hush.current = () => { window.clearTimeout(end); stop(); }; }
     onPick();
   };
   const look = (id: NetworkId | Station) => { if (id !== now) { setNow(id); setTurn((n) => n + 1); } };

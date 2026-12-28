@@ -30,6 +30,8 @@ import type { LeagueScore } from "./league";
 import type { Entrance } from "../field3d/traditions";
 import { isLive, party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
 import type { Level } from "./settings";
+import { hookMs, hookStars, SHORT_FROM } from "./hook/plan";
+import { showOf } from "./themes";
 import { ordinal, plural, spotText } from "./situation";
 import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
 import {
@@ -67,6 +69,8 @@ export interface TeamRow { label: string; home: string; away: string; h: number;
 export type Segment =
   | (Base & { kind: "trophy"; lane: "show" })
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
+  /** The opening: two stars, home first, to the package's own music. `open` is the board that stands in for it when nothing may move. */
+  | (Base & { kind: "hook"; lane: "show"; stars: [number, number]; rows: SegmentOf<"tape">["rows"]; open: SegmentOf<"open">; day: string; short: boolean })
   | (Base & { kind: "stakes"; lane: "show"; lines: string[]; ratings: [Rating, Rating]; seasons: [string, string] })
   | (Base & { kind: "stories"; lane: "show"; rows: Array<{ player: PlayerRef; title: string; text: string }> })
   | (Base & { kind: "keys"; lane: "show"; rows: KeyRow[] })
@@ -142,7 +146,7 @@ export function readMs(p: Segment): number {
 export const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : Math.max(readMs(payload), payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300),
+  ms: isLive(payload) || payload.kind === "hook" || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : Math.max(readMs(payload), payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300),
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
@@ -291,18 +295,27 @@ function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overti
   return { kind: "toss", lane: "show", winner, receives, captains: [h.list, a.list], named: h.flagged && a.flagged, overtime, say: `${s.teams[winner].name} win the toss${takes ? " and take the ball" : " and defer"}. ${s.teams[receives].name} receive.` };
 }
 
+const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+/** Two men in numbers, the visitor on the left. */
+function headToHead(away: Player, home: Player): SegmentOf<"tape">["rows"] {
+  const row = (label: string, a: number, h: number): SegmentOf<"tape">["rows"][number] => ({ label, away: String(a), home: String(h), up: a === h ? null : a > h ? 1 : 0 }), at = (k: AttrKey, label: string) => row(label, away.attrs[k], home.attrs[k]);
+  return [row("Overall", ovr(away), ovr(home)), ...(away.pos === "QB" && home.pos === "QB" ? [at("thp", "Arm"), at("awr", "Awareness"), at("spd", "Speed")] : [at("spd", "Speed"), at("str", "Strength"), at("awr", "Awareness")])];
+}
 export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   if (level === "off") return [];
   const { game, teams, theme, cond } = s;
   const bowl = game.round === "BOWL";
   const round = roundName(game, teams[0].conf);
   const date = dateText(airDate(s.c.year, game.week));
-  const open: Segment = { kind: "open", lane: "show", round, date, stadium: game.neutral ? "Neutral site" : teams[0].stadium, weather: cond.text, say: `${round}. ${teams[1].city} ${teams[1].name} at ${teams[0].city} ${teams[0].name}. ${cond.text}.` };
+  const open: SegmentOf<"open"> = { kind: "open", lane: "show", round, date, stadium: game.neutral ? "Neutral site" : teams[0].stadium, weather: cond.text, say: `${round}. ${teams[1].city} ${teams[1].name} at ${teams[0].city} ${teams[0].name}. ${cond.text}.` };
   const out: NewItem<OnAir>[] = [];
   if (bowl) out.push(item({ kind: "trophy", lane: "show", say: `${theme.name}. The trophy is in the building.` }, shorten(level, 5200, 3600)));
-  const hello = GREETING[theme.id];
-  if (hello) out.push(item({ kind: "holiday", lane: "show", title: hello[0], line: hello[1], say: `${hello[0]}. ${hello[1]}` }, shorten(level, 4400, 3000)));
-  out.push(item(open, shorten(level, 5200, 3800)));
+  const hello = GREETING[theme.id], men = hookStars(s.c, teams, game.id, s.hero?.id);
+  if (men) {
+    // The season is in the opening itself: in its picture and in its music.
+    const day = DAYS[airDate(s.c.year, game.week).getUTCDay()], short = level !== "full", rows = headToHead(men[1], men[0]).slice(0, 4);
+    out.push(item({ kind: "hook", lane: "show", stars: [men[0].id, men[1].id], rows, open, day, short, say: `${hello ? `${hello[0]}. ` : ""}${open.say} ${fullName(men[1])} against ${fullName(men[0])}.` }, hookMs(showOf(theme), short ? SHORT_FROM : 0)));
+  } else out.push(item(open, shorten(level, 5200, 3800)));
   const stars = STARS[game.round ?? "REG"];
   if (level !== "full") {
     // The Zuno Bowl keeps its walkouts even in the short broadcast.

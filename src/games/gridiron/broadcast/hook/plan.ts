@@ -1,0 +1,82 @@
+/**
+ * The opening of a broadcast, as a plan: eight bars of its own music with a cut on the bar line. Bar 0 is the package itself, bars 1
+ * and 2 the visitors' man, 3 and 4 the home side's, 5 and 6 both of them, and bar 7 the game. No drawing here, so it can be tested.
+ */
+import type { Pose } from "../../field3d/ceremonyPlan";
+import { hashSeed } from "../../gmRandom";
+import { ovr } from "../../gmPlayers";
+import type { Career, Player, Pos, StatLine, Team } from "../../gmTypes";
+import type { NetworkId } from "../networks/networks";
+import type { Station } from "../networks/stations";
+import type { Take } from "./StarStage";
+
+export type Package = NetworkId | Station;
+/** Beats a minute and the key (a MIDI note) of each score. The same numbers are in scripts/gridiron/hooks.py. */
+export const SCORE: Record<Package, [bpm: number, key: number]> = {
+  d3: [104, 38], cbs: [120, 46], fox: [132, 43], nbc: [138, 45], tnf: [128, 41], espn: [112, 40], nfln: [108, 43], netflix: [96, 36], yt: [124, 48], hs: [126, 46], college: [148, 44],
+  zuno: [118, 45], prime: [100, 42], classic: [122, 43], one: [116, 47], vision: [134, 41], press: [140, 48], arcade: [150, 45], chalk: [110, 43], varsity: [136, 41], gala: [112, 46],
+};
+export const CUTS = [0, 1, 3, 5, 7] as const;
+export const BARS = 8, TAIL = 1.5;
+/** The short broadcast comes in where the two of them meet. */
+export const SHORT_FROM = 5;
+export const barOf = (net: Package) => 240 / SCORE[net][0];
+export const hookMs = (net: Package, from = 0) => Math.round(((BARS - from) * barOf(net) + TAIL) * 1000);
+/** Which picture is on, `s` seconds in. */
+export const beatAt = (net: Package, s: number, from = 0): number => { const bar = s / barOf(net) + from; let i = 0; while (i < CUTS.length - 1 && CUTS[i + 1] <= bar + 1e-6) i++; return i; };
+
+const QUIET: readonly Pos[] = ["OT", "OG", "C", "LS", "K", "P", "FB"];
+/** The two men it is about, home first. Your own man when you are living one life; two quarterbacks when both are worth it; else the best of each side. */
+export function hookStars(c: Career, teams: readonly [Team, Team], gameId: number, hero?: number): [Player, Player] | null {
+  const men = teams.map((t) => Object.values(c.players).filter((p) => p.teamId === t.id && !p.ps && !p.injury).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id));
+  const qb = men.map((l) => l.find((p) => p.pos === "QB")), star = men.map((l) => l.find((p) => !QUIET.includes(p.pos)) ?? l[0]);
+  if (!star[0] || !star[1]) return null;
+  const own = hero === undefined ? undefined : c.players[hero], mine = own && !own.injury ? teams.findIndex((t) => t.id === own.teamId) : -1;
+  if (own && mine >= 0) { const them = mine ? 0 : 1, foe = (own.pos === "QB" ? qb[them] : star[them]) ?? star[them]!; return mine ? [foe, own] : [own, foe]; }
+  const close = (p?: Player, s?: Player) => !!p && !!s && ovr(p) >= ovr(s) - 9;
+  if (qb[0] && qb[1] && ((close(qb[0], star[0]) && close(qb[1], star[1])) || hashSeed(c.seed, "hook", c.year, gameId) % 2 === 0)) return [qb[0], qb[1]];
+  return [star[0], star[1]];
+}
+
+export interface HookLine { when: string; stats: Array<[value: string, label: string]> }
+const n = (x: number) => x.toLocaleString("en-US");
+/** What is said about him: this season once there is one, last season before that, and what he is made of when there is neither. */
+export function hookLine(p: Player, season?: StatLine): HookLine {
+  const past = [...p.career].reverse().find((x) => x.stats.gp > 0)?.stats, now = season && season.gp >= 2 ? season : undefined, s = now ?? past;
+  if (s) {
+    const pass = p.pos === "QB" && s.pAtt >= 20, run = (p.pos === "RB" || p.pos === "FB") && s.rAtt >= 10, get = (p.pos === "WR" || p.pos === "TE") && s.rec >= 5, stop = s.tkl >= 5 && !["QB", "RB", "FB", "WR", "TE"].includes(p.pos);
+    const stats: HookLine["stats"] | null = pass ? [[n(s.pYds), "Passing yards"], [n(s.pTd), "Touchdowns"], [`${Math.round((s.pCmp / s.pAtt) * 100)}%`, "Completed"]] : run ? [[n(s.rYds), "Rushing yards"], [n(s.rTd + s.recTd), "Touchdowns"], [(s.rYds / s.rAtt).toFixed(1), "Yards a carry"]] : get ? [[n(s.rec), "Catches"], [n(s.recYds), "Receiving yards"], [n(s.recTd), "Touchdowns"]] : stop ? (s.sck >= s.dInt ? [[n(s.sck), "Sacks"], [n(s.tkl), "Tackles"], [n(s.ff), "Forced fumbles"]] : [[n(s.dInt), "Interceptions"], [n(s.pd), "Passes broken up"], [n(s.tkl), "Tackles"]]) : null;
+    if (stats) return { when: now ? "This season" : "Last season", stats };
+  }
+  const a = p.attrs, two: HookLine["stats"] = p.pos === "QB" ? [[n(a.thp), "Arm"], [n(a.awr), "Awareness"]] : [[n(a.spd), "Speed"], [n(a.str), "Strength"]];
+  return { when: "Ratings", stats: [[n(ovr(p)), "Overall"], ...two] };
+}
+
+/** How a man of his kind carries himself: first from low down, then up close. */
+export function manners(pos: Pos, seed: number): [Pose, Pose] {
+  const of = (...l: Array<[Pose, Pose]>) => l[seed % l.length];
+  if (pos === "QB") return of(["call", "point"], ["point", "fold"], ["fold", "point"]);
+  if (["DE", "DT", "OLB", "MLB"].includes(pos)) return of(["wings", "flex"], ["stomp", "wings"], ["wings", "stomp"]);
+  if (["CB", "FS", "SS"].includes(pos)) return of(["wings", "point"], ["stomp", "fold"], ["wings", "fold"]);
+  return of(["stomp", "point"], ["flex", "point"], ["wings", "flex"]);
+}
+/** Every angle of it. Actor 0 is the home side's man, 1 the visitors'. `slow` packages drift where the others drive. */
+export function hookTakes(net: Package, men: readonly [Pick<Player, "pos" | "id">, Pick<Player, "pos" | "id">], from = 0): Take[] {
+  const bar = barOf(net), at = (b: number) => Math.max(0, (b - from) * bar), slow = ["netflix", "prime", "gala", "one", "chalk"].includes(net) ? 0.55 : 1;
+  const alone = (who: 0 | 1, b: number): Take[] => {
+    const [low, near] = manners(men[who].pos, men[who].id), s = who ? 1 : -1;
+    return [
+      { at: at(b), men: [{ who, pose: low, x: 0, yaw: 0 }], from: [0.42, 5.6, 0.42 * s, 1.16, 0.62], to: [0.62, 5.6 - 1.25 * slow, 0.12 * s, 1.14, 0.62], fov: 28 },
+      { at: at(b + 1), men: [{ who, pose: near, x: 0, yaw: 0 }], from: [1.42, 3.5, -0.34 * s, 1.42, 0.44], to: [1.5, 3.5 - 0.7 * slow, -0.08 * s, 1.44, 0.44], fov: 27 },
+    ];
+  };
+  const both = (pose: Pose, x: number) => [{ who: 1, pose, x, yaw: -0.5, from: 0.4 }, { who: 0, pose, x: -x, yaw: 0.5, from: 0.9 }];
+  const all: Take[] = [
+    ...(from < 1 ? [{ at: 1e6, men: [], from: [1, 5, 0, 1, 0], to: [1, 5, 0, 1, 0] } as Take] : []),
+    ...(from < 3 ? alone(1, 1) : []), ...(from < 5 ? alone(0, 3) : []),
+    { at: at(5), men: both("fold", 1.02), from: [1.1, 6.4, 0.3, 1.22, 0], to: [1.16, 6.4 - 1 * slow, 0.04, 1.22, 0], fov: 27 },
+    { at: at(6), men: both("fold", 0.74), from: [1.62, 3.7, -0.16, 1.55, 0], to: [1.58, 3.7 - 0.45 * slow, 0.05, 1.56, 0], fov: 27 },
+  ];
+  // Nobody is on stage before the first cut, or after the last.
+  return [...all.filter((t) => t.men.length), { at: at(7), men: [], from: [1, 5, 0, 1, 0], to: [1, 5, 0, 1, 0] }];
+}

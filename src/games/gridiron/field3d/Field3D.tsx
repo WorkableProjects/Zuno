@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import { curtain } from "./curtain";
 import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
 import { advance, felt, FELT, impactsOf, seen, type Impact } from "../sim/log/impacts";
@@ -173,6 +174,7 @@ export function Field3D(p: Field3DProps) {
       // A replay is timed with the words over it, so a slow device drops pictures rather than falling behind.
       const dt = Math.min(props.current.pace ? 0.6 : 0.1, (now - last) / 1000);
       last = now;
+      if (curtain.down) return;
       if (import.meta.env.DEV && "__still" in window) return;
       try {
         frame(dt);

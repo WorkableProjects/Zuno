@@ -259,7 +259,7 @@ if (q.has("wardrobe")) {
   const item = kind === "none" ? null : ({ ...found.item, id: Number(q.get("take") ?? 1), queuedAt: 0 } as QItem<OnAir>);
   const colors = matchupColors(teams[0], teams[1]);
   const seg = item && isSegment(item.payload);
-  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
+  const full = seg && ["trophy", "hook", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
   const reduced = q.has("reduced");
   root.render(
     <div className="gr-app">

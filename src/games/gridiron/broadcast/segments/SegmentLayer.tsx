@@ -20,6 +20,7 @@ import { Drives, Story, Tape, Throws } from "./Charts";
 import { HalfScore, League, Overtime, Performers, Quarter, Race, TeamStats, TwoMinute } from "./Breaks";
 import { Card } from "./Cards";
 import { FinalPlayer, StandingsAfter } from "./Final";
+import { Hook } from "../hook/Hook";
 import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
@@ -32,6 +33,7 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
   switch (d.kind) {
     case "holiday": return <HolidayOpen s={s} d={d} />;
     case "trophy": return <TrophyIntro s={s} d={d} />;
+    case "hook": return <Open s={s} d={d.open} />;
     case "open": return <Open s={s} d={d} />;
     case "stakes": return <Stakes s={s} d={d} />;
     case "stories": return <Stories s={s} d={d} />;
@@ -113,10 +115,10 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
   return (
     <div className="sg" data-theme={theme.id} data-net={showOf(theme)} data-tv={theme.tv} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
-      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
+      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{d.kind === "hook" && !reduced ? <Hook s={stage} d={d} theme={theme} /> : over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.kind === "open" && theme.tv === "d3" && !reduced && <Tunnel key={`t${item!.id}`} day={d.date.split(",")[0].toUpperCase().replace(/^(SUN|MON|FRI)$/, "$1DAY").replace(/^TUE$/, "TUESDAY").replace(/^WED$/, "WEDNESDAY").replace(/^THU$/, "THURSDAY").replace(/^SAT$/, "SATURDAY")} round={theme.id === "regular" ? null : theme.name.toUpperCase()} />}
-      {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
-      {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
+      {d?.lane === "show" && d.kind !== "hook" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
+      {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && d.kind !== "hook" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
       {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
