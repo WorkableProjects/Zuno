@@ -1,5 +1,5 @@
 /** The controller he plays with, a PlayStation 5 or an Xbox one: finding it, reading it, and letting it shake. Nothing runs until one is connected. */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bit, BTN, KEYBOARD, padKind, type Btn, type PadKind, type PadState } from "../sim/control/pad";
 
 const pads = (): Gamepad[] => (typeof navigator === "undefined" || !navigator.getGamepads ? [] : Array.from(navigator.getGamepads()).filter((p): p is Gamepad => !!p));
@@ -52,7 +52,7 @@ function readKeys(): PadState {
   return s;
 }
 /** The keys belong to the player only while a play is in his hands. Menus and text boxes keep theirs. */
-function hearKeys() {
+function hearKeys(heard: () => void) {
   const on = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || !(KEYBOARD[e.code] || MOVES[e.code])) return;
     const el = e.target as HTMLElement | null;
@@ -60,7 +60,8 @@ function hearKeys() {
     e.preventDefault();
     e.stopPropagation();
     if (e.type === "keydown") down.add(e.code); else down.delete(e.code);
-  }, off = () => down.clear();
+    heard();
+  }, off = () => { down.clear(); heard(); };
   window.addEventListener("keydown", on, true);
   window.addEventListener("keyup", on, true);
   window.addEventListener("blur", off);
@@ -100,23 +101,31 @@ export function usePlayPad(): boolean {
   }, []);
   return on;
 }
-/** Hands over every new reading, once a picture, for as long as `on`. */
+/** Milliseconds between two looks at the controller. */
+const LOOK = 6;
+/**
+ * Hands over every new reading until it is told to stop. It looks far more often than the picture is drawn: a tap that starts and
+ * ends between two pictures is still a tap, and on a slow computer there is a lot of time between two pictures. A key speaks for itself.
+ */
+export function feedPad(hear: (s: PadState) => void): () => void {
+  let raf = 0, last: PadState | null = null, over = false;
+  const look = () => {
+    if (over) return;
+    const p = findPlayPad();
+    if (!p && !keysOn) return;
+    heldNow();
+    const s = p ? readPad(p) : readKeys();
+    if (last && samePad(s, last)) return;
+    last = s;
+    hear(s);
+  };
+  const deaf = keysOn ? hearKeys(look) : null, often = setInterval(look, LOOK), loop = () => { raf = requestAnimationFrame(loop); look(); };
+  raf = requestAnimationFrame(loop);
+  return () => { over = true; cancelAnimationFrame(raf); clearInterval(often); deaf?.(); };
+}
+/** The same for as long as `on`. */
 export function usePadFeed(on: boolean, hear: (s: PadState) => void) {
-  useEffect(() => {
-    if (!on) return;
-    let raf = 0, last: PadState | null = null;
-    const deaf = keysOn ? hearKeys() : null;
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      const p = findPlayPad();
-      if (!p && !keysOn) return;
-      heldNow();
-      const s = p ? readPad(p) : readKeys();
-      if (last && samePad(s, last)) return;
-      last = s;
-      hear(s);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); deaf?.(); };
-  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useRef(hear);
+  now.current = hear;
+  useEffect(() => (on ? feedPad((s) => now.current(s)) : undefined), [on]);
 }
