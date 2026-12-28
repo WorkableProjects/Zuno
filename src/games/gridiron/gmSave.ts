@@ -23,6 +23,9 @@ import { GRIDIRON_SAVE_VERSION, GRIDIRON_TYPE, sanitizeCustomPlays, type CustomP
 import { validateGameFileText } from "../../game-files/schema/validateGameFile";
 import { validateRules } from "./gmRules";
 import { cleanGod } from "./gmGod";
+import { cleanLadder } from "./ladder/clean";
+import { LEVEL_NAME } from "./gmWords";
+import { phaseName } from "./gmCareer";
 
 const DB = "zuno-gridiron";
 const STORE = "saves";
@@ -181,6 +184,7 @@ export function migrateCareer(raw: unknown, slot?: number): MigrateResult {
   if (c.club !== undefined) { c.club = validateClub(c.club, c.teams[c.userTeam]); if (typeof c.clubTeam !== "number") c.clubTeam = c.userTeam; }
   if (c.camp !== undefined) c.camp = validateCamp(c.camp);
   cleanGod(c);
+  cleanLadder(c);
 
   for (const p of Object.values(c.players)) {
     if (!isObj(p) || !POSITIONS.includes(p.pos)) return { ok: false, error: "The save has a damaged player." };
@@ -320,7 +324,7 @@ function infoOf(c: Career): SlotInfo {
     slot: c.slot,
     team: teamName(c, c.userTeam),
     coach: c.coachName,
-    label: `${c.year} · ${c.phase === "regular" ? `Week ${c.week}` : c.phase}`,
+    label: `${c.level ? `${LEVEL_NAME[c.level]} · ` : ""}${c.year} · ${c.phase === "regular" ? `Week ${c.week}` : c.level ? phaseName(c, c.phase).toLowerCase() : c.phase}`,
     updatedAt: c.updatedAt,
     colors: t.colors,
     abbr: t.abbr,

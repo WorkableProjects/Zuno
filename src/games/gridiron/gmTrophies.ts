@@ -49,8 +49,10 @@ export const GM_TROPHIES: Record<string, (c: Career, games: Mine[]) => boolean> 
     return (c.rules?.difficulty ?? 1) >= TOP_DIFFICULTY && season.length >= 14 && !left && season.every((x) => x.us > x.them);
   },
 };
+/** What can be earned at a school: things done in one game. Titles, drafts and full seasons belong to the pros. */
+const ANYWHERE = new Set(["gm-shutout", "gm-one-point", "gm-overtime", "gm-snow", "gm-field-goal", "gm-own-play", "gm-air-400", "gm-ground-200", "gm-sacks"]);
 export function gmEarned(c: Career): string[] {
   if (c.god) return [];
   const m = mine(c);
-  return Object.keys(GM_TROPHIES).filter((id) => { try { return GM_TROPHIES[id](c, m); } catch { return false; } });
+  return Object.keys(GM_TROPHIES).filter((id) => !c.level || ANYWHERE.has(id)).filter((id) => { try { return GM_TROPHIES[id](c, m); } catch { return false; } });
 }

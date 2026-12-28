@@ -13,15 +13,19 @@ export function gradeFromScore(score: number): string {
 }
 
 const FINISH_POINTS: Array<[RegExp, number]> = [
+  [/^Won the (State|National) Championship/, 30], [/(state|national) final$/, 24], [/semifinal$/, 18], [/quarterfinal$/, 13], [/^Won the .*Bowl$/, 12], [/^Lost the .*Bowl$/, 7],
   [/^Won the (Zuno|Super) Bowl/, 30], [/(Zuno|Super) Bowl$/, 25], [/Conference championship$/, 20], [/Divisional round$/, 15], [/Wild Card round$/, 10], [/^Playoffs/, 10],
 ];
 export const finishPoints = (finish: string) => FINISH_POINTS.find(([r]) => r.test(finish))?.[1] ?? 0;
 
+/** How far a season went, in one word. */
+export const finishWord = (finish: string): "title" | "final" | "semi" | "in" | "out" => (/^Won the (Zuno|Super|State|National) /.test(finish) ? "title" : /(final|(Zuno|Super) Bowl)$/.test(finish) && !/(semi|quarter)final$/.test(finish) ? "final" : /semifinal$|Conference championship$/.test(finish) ? "semi" : /quarterfinal$|round$|^Playoffs|Bowl$/.test(finish) ? "in" : "out");
 export function goalMet(goal: string, wins: number, champ: boolean, playoffs: boolean): boolean {
-  if (/^Win the (Zuno|Super)/.test(goal)) return champ;
+  if (/^Win the (Zuno|Super|State|National)/.test(goal)) return champ;
   if (goal.startsWith("Make the playoffs")) return playoffs;
   if (goal.startsWith("Finish .500")) return wins >= 9;
-  return wins >= 6;
+  const n = /win (\d+) games/i.exec(goal);
+  return wins >= (n ? Number(n[1]) : 6);
 }
 
 export interface GradeInput { w: number; l: number; t: number; finish: string; goalMet: boolean; capSpace: number; jobDelta: number }
@@ -52,7 +56,7 @@ function winStreak(c: Career): number {
 export function buildRecap(c: Career, record: SeasonRecord): SeasonRecap {
   const [w, l, t] = record.userRecord;
   const champ = record.champion === c.userTeam;
-  const playoffs = record.userFinish !== "Missed the playoffs";
+  const playoffs = c.level ? finishWord(record.userFinish) !== "out" && !/Bowl$/.test(record.userFinish) : record.userFinish !== "Missed the playoffs";
   const met = goalMet(c.goal, w, champ, playoffs);
   const jobDelta = met ? 15 : -18;
   const space = Math.round((c.cap - payroll(c, c.userTeam)) * 10) / 10;
@@ -84,8 +88,8 @@ export function buildRecap(c: Career, record: SeasonRecord): SeasonRecap {
     if (a.teamId === c.userTeam && a.name !== "—") moments.push(`${a.name} won ${AWARD_LABEL[k] ?? k}.`);
   }
   const mineAllPro = record.allPro.filter((id) => c.players[id]?.teamId === c.userTeam).length;
-  if (mineAllPro) moments.push(`${mineAllPro} of your players made the All-Pro team.`);
-  for (const [k, r] of Object.entries(c.records)) if (r.year === record.year) moments.push(`New franchise record: ${k}, ${r.value} by ${r.name}.`);
+  if (mineAllPro) moments.push(`${mineAllPro} of your players made the ${c.level === "hs" ? "All-State" : c.level ? "All-American" : "All-Pro"} team.`);
+  for (const [k, r] of Object.entries(c.records)) if (r.year === record.year) moments.push(`New ${c.level ? "school" : "franchise"} record: ${k}, ${r.value} by ${r.name}.`);
   if (moments.length < 3) moments.push(`Finished ${w}-${l}${t ? `-${t}` : ""}.`);
   return { ...record, gmGrade, leaders: leadersOut, moments: moments.slice(0, 6) };
 }
