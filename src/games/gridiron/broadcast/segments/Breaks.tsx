@@ -79,7 +79,7 @@ export function HalfScore({ s, d }: { s: Stage; d: SegmentOf<"half-score"> }) {
 export function TeamStats({ s, d }: { s: Stage; d: SegmentOf<"team-stats"> }) {
   return (
     <Board kind="stats" title={d.title}>
-      <div className="st">
+      <div className="tst">
         <header>
           {([1, 0] as const).map((x) => <span key={x} style={panelVars(s.colors[x])}><TeamLogo team={s.teams[x]} size={40} /><b className="is-name">{s.teams[x].name}</b><b className="is-abbr">{s.teams[x].abbr}</b></span>)}
         </header>
@@ -89,9 +89,9 @@ export function TeamStats({ s, d }: { s: Stage; d: SegmentOf<"team-stats"> }) {
           return (
             <div key={r.label} className="sts-row" style={i(n)}>
               <b className={aw ? "is-up" : ""}>{r.away}</b>
-              <span className="st-bar is-away"><i style={{ transform: `scaleX(${t ? Math.max(0, r.a / t) : 0})`, background: s.colors[1].bg }} /></span>
-              <span className="st-label">{r.label}</span>
-              <span className="st-bar is-home"><i style={{ transform: `scaleX(${t ? Math.max(0, r.h / t) : 0})`, background: s.colors[0].bg }} /></span>
+              <span className="tst-bar is-away"><i style={{ transform: `scaleX(${t ? Math.max(0, r.a / t) : 0})`, background: s.colors[1].bg }} /></span>
+              <span className="tst-label">{r.label}</span>
+              <span className="tst-bar is-home"><i style={{ transform: `scaleX(${t ? Math.max(0, r.h / t) : 0})`, background: s.colors[0].bg }} /></span>
               <b className={hw ? "is-up" : ""}>{r.home}</b>
             </div>
           );

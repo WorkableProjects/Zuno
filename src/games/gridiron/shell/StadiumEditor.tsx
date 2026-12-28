@@ -71,7 +71,7 @@ export function StadiumDesigner({ c, t, onChange }: { c: Career; t: Team; onChan
         <div className="ar-look is-time" role="group" aria-label="Time of day">{([["day", "Day"], ["dusk", "Dusk"], ["night", "Night"]] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={time === k} onClick={() => setTime(k)}>{n}</button>)}</div>
       </div>
       <Slab className="ar-side">
-        <div className="ar-id">
+        <div className="sar-id">
           <label>Name<input type="text" maxLength={40} key={t.stadium} defaultValue={t.stadium} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== t.stadium) onChange({ stadium: v }); else e.target.value = t.stadium; }} /></label>
           {t.id === c.userTeam && c.club ? <p><b>{seatsAt(c.club.built.seats).toLocaleString("en-US")}</b> seats <span>Add more in the owner's office</span></p> : <p><b>{capacityOf(shown, t.dome).toLocaleString("en-US")}</b> seats</p>}
         </div>
