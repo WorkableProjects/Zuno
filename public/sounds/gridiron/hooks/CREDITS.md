@@ -32,3 +32,6 @@ Music promoted by https://www.free-stock-music.com. Each file is a part of the p
 - `season-wildcard.mp3`: "Savage" by Alex-Productions, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), https://www.free-stock-music.com/alex-productions-savage.html
 - `season-divisional.mp3`: "Champion" by Alex-Productions, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), https://www.free-stock-music.com/alex-productions-champion.html
 - `season-conference.mp3`: "Hearts Of Iron" by Alex-Productions, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), https://www.free-stock-music.com/alex-productions-hearts-of-iron.html
+- `tw.mp3`: "Reset" by Alex-Productions, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), https://www.free-stock-music.com/alex-productions-epic-cinematic-gaming-cyberpunk-reset.html
+- `sc.mp3`: "Breaking News" by Alex-Productions, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), https://www.free-stock-music.com/alex-productions-breaking-news.html
+- `colossus.mp3`: "The Great Battle" by Alexander Nakarada, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), https://www.free-stock-music.com/alexander-nakarada-the-great-battle.html

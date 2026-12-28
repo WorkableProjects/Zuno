@@ -68,6 +68,7 @@ export interface KeyRow { title: string; text: string; side: 0 | 1; a: { label: 
 export interface RaceRow { seed: number; teamId: number; abbr: string; name: string; record: string; playing: 0 | 1 | null; note: string }
 export interface TeamRow { label: string; home: string; away: string; h: number; a: number; lowWins?: boolean }
 
+export type HallAct = "oath" | "saga" | "weigh" | "fire" | "turning" | "relic" | "gates";
 export type Segment =
   | (Base & { kind: "trophy"; lane: "show" })
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
@@ -91,6 +92,8 @@ export type Segment =
   | (Base & { kind: "performers"; lane: "show"; title: string; top: PlayerRef; rest: PlayerRef[] })
   | (Base & { kind: "race"; lane: "show"; conf: string; rows: RaceRow[] })
   | (Base & { kind: "overtime"; lane: "show"; rules: string[]; timeouts: number })
+  /** Colossus only: the acts of the hall. The Oath, the Saga, the Weighing, the Last Fire, the Turning, the Relic and the Closing of the Gates. */
+  | (Base & { kind: "hall"; lane: "show"; act: HallAct; title: string; lines: Array<{ side: 0 | 1; big: string; text: string; sub?: string; weigh?: [number, number] }>; score?: [number, number]; id?: number })
   | (Base & { kind: "final-player"; lane: "show"; player: PlayerRef; stats: Array<[string, string]>; season: string; plays: string[] })
   /** The whole game as one line: who was ahead of whom, and the plays that moved it. `path` is the home side's chance, 0 to 1. */
   | (Base & { kind: "story"; lane: "show"; title: string; path: number[]; quarters: number[]; marks: Array<{ at: number; side: 0 | 1; text: string; clock: string; by: number }> })
@@ -336,6 +339,7 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   const hero = s.hero && s.c.players[s.hero.id], told = [...(hero ? [{ player: hero, side: (hero.teamId === teams[0].id ? 0 : 1) as 0 | 1, title: s.hero!.title, text: s.hero!.text }] : []), ...gameStories(s.c, game).filter((x) => x.player.id !== hero?.id)].slice(0, 3);
   if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 5400));
   // On a real station five of each side take the middle of the field; everywhere else there are three keys to talk about.
+  if (inHall(s)) out.push(item(oath(s), 5600));
   if (onStation(s)) out.push(five(s, 1), five(s, 0));
   else out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 4800));
   // The opening has already set two men against each other.
@@ -860,6 +864,7 @@ export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level:
     ...(level === "full" ? leagueSegment("Around the league", league, 4800, onStation(s)) : []),
     ...(ended === 1 && level === "full" ? (onStation(s) ? [rated(s, leaders[0]?.id)] : [item(sponsorRead(s), 4200)]) : []),
     ...(ended === 3 && level === "full" && onStation(s) ? draftClass(s) : []),
+    ...(ended === 3 && level === "full" && inHall(s) ? [item(lastFire(seen), 4600)] : []),
     // The fourth quarter belongs to the home crowd.
     ...(ended === 3 && level === "full" && !s.game.neutral ? [item(tradition(s), showMs("tradition"))] : []),
   ];
@@ -949,6 +954,46 @@ export function playoffRace(s: Show): SegmentOf<"race"> | null {
   return { kind: "race", lane: "show", conf: CONF_NAMES[conf], rows, say: `${CONF_NAMES[conf]} playoff race. ${rows.slice(0, 3).map((r) => `${r.seed}, ${r.name}`).join(". ")}.` };
 }
 
+// ---------------------------------------------------------------------------
+// The hall of Colossus. Each act is a fact of this game told in its own way, and only Colossus has them.
+
+const inHall = (s: Show) => s.theme.tv === "colossus";
+const act = (which: HallAct, title: string, lines: SegmentOf<"hall">["lines"], say: string, more: Partial<SegmentOf<"hall">> = {}): SegmentOf<"hall"> => ({ kind: "hall", lane: "show", act: which, title, lines, say, ...more });
+/** Before the coin: what each side brings to the hall. */
+export function oath(s: Show): SegmentOf<"hall"> {
+  const lines = ([1, 0] as const).map((x) => { const t = s.teams[x], r = teamRating(t, s.c.players); return { side: x, big: t.name, text: `${s.records[x]} this season`, sub: `Offense ${r.off}, defense ${r.def}` }; });
+  return act("oath", "The Oath", lines, `${s.teams[1].name} and ${s.teams[0].name} take the oath.`);
+}
+/** Every score so far, carved one beside the other. */
+export function saga(v: View, seen: Seen, whole: boolean): SegmentOf<"hall"> | null {
+  const lines = v.plays.flatMap((r, i) => { const b = i ? v.plays[i - 1].score : ([0, 0] as [number, number]); return r.scoring && r.spec.special !== "pat" && r.spec.special !== "twopoint" ? [{ side: (r.score[0] > b[0] ? 0 : 1) as 0 | 1, big: `${r.score[1]}-${r.score[0]}`, text: howText(r), sub: `${ordinal(r.quarter)}, ${clockText(r.clock)}` }] : []; });
+  return lines.length ? act("saga", whole ? "The Saga" : "The Saga so far", lines.slice(-6), `The scoring: ${lines.slice(-6).map((l) => l.text).join(". ")}.`, { score: seen.score }) : null;
+}
+export function weighing(s: Show, v: View): SegmentOf<"hall"> | null {
+  const rows: Array<[string, (x: 0 | 1) => number, string?]> = [["Total yards", (x) => v.team[x].totalYds], ["Third downs", (x) => thirdDown(v, x).made], ["Points off turnovers", (x) => pointsOffTurnovers(v, x).points]];
+  const lines = rows.map(([big, of]) => ({ big, w: [of(0), of(1)] as [number, number] })).filter((x) => x.w[0] + x.w[1] > 0).map(({ big, w }) => ({ side: (w[0] >= w[1] ? 0 : 1) as 0 | 1, big, text: `${s.teams[1].abbr} ${w[1]}, ${s.teams[0].abbr} ${w[0]}`, weigh: w }));
+  return lines.length ? act("weigh", "The Weighing", lines, lines.map((l) => `${l.big}: ${l.text}`).join(". ")) : null;
+}
+/** One quarter left, and what each side needs from it. */
+export function lastFire(seen: Seen): SegmentOf<"hall"> {
+  const [h, a] = seen.score, gap = Math.abs(h - a), up: 0 | 1 = h >= a ? 0 : 1, word = gap === 0 ? "All square" : gap <= 8 ? "One score" : gap <= 16 ? "Two scores" : gap <= 24 ? "Three scores" : `${gap} points`;
+  return act("fire", "The Last Fire", ([1, 0] as const).map((x) => ({ side: x, big: String(seen.score[x]), text: gap === 0 ? "The next score leads" : x === up ? `Hold on to ${plural(gap, "point")}` : `Make up ${plural(gap, "point")}` })), `The last quarter. ${word} between them.`, { score: seen.score });
+}
+/** The play that moved the game more than any other. */
+export function turning(v: View): SegmentOf<"hall"> | null {
+  let at = -1, most = 0.08;
+  v.plays.forEach((r, i) => { const d = Math.abs(r.wp - wpBefore(v, i)); if (d > most) { most = d; at = i; } });
+  if (at < 0) return null;
+  const r = v.plays[at], side: 0 | 1 = r.wp > wpBefore(v, at) ? 0 : 1, chance = (p: number) => Math.round((side === 0 ? p : 1 - p) * 100), from = chance(wpBefore(v, at)), to = chance(r.wp);
+  return act("turning", "The Turning", [{ side, big: `${from}% to ${to}%`, text: howText(r), sub: `${ordinal(r.quarter)}, ${clockText(r.clock)}. Chance to win, ${v.teams[side].name}`, weigh: [from, to] }], `The play that turned it: ${howText(r)}.`);
+}
+/** The result goes on the doors, and so does where each of them has to go next. */
+export function gates(s: Show, seen: Seen): SegmentOf<"hall"> {
+  const next = (id: number) => { const g = s.c.schedule.filter((x) => x.week > s.game.week && !x.result && (x.home === id || x.away === id)).sort((a, b) => a.week - b.week)[0]; return g && !s.game.round ? `Next: week ${g.week} ${g.home === id ? "against" : "at"} ${s.c.teams[g.home === id ? g.away : g.home].city}` : s.game.round ? "The road ends or goes on from here" : "The season's last page"; };
+  const [h, a] = seen.score;
+  return act("gates", "The Closing of the Gates", ([1, 0] as const).map((x) => ({ side: x, big: String(seen.score[x]), text: s.teams[x].name, sub: next(s.teams[x].id) })), h === a ? "The gates close on a tie." : `The gates close. ${s.teams[h > a ? 0 : 1].name} win it.`, { score: seen.score });
+}
+
 export function halftime(s: Show, v: View, seen: Seen, level: Level, league: LeagueScore[], script: (r: PlayRecord) => PlayScript, track?: (r: PlayRecord) => Tracking | null): NewItem<OnAir>[] {
   if (level === "off") return [];
   const plays = v.plays.map((r, i) => ({ r, before: i ? v.plays[i - 1].score : ([0, 0] as [number, number]) })).filter((x) => x.r.scoring && x.r.spec.special !== "pat" && x.r.spec.special !== "twopoint").map(({ r, before }) => {
@@ -959,6 +1004,12 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
     item({ kind: "half-score", lane: "show", scores: lineScore(v, 4), total: seen.score, plays: plays.slice(-7), say: `Halftime. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}.` }, shorten(level, 5800, 4600)),
     item({ kind: "team-stats", lane: "show", title: "First half", rows: teamRows(v), say: `Total yards: ${v.teams[1].name} ${v.team[1].totalYds}, ${v.teams[0].name} ${v.team[0].totalYds}.` }, shorten(level, 6200, 4400)),
   ];
+  if (inHall(s)) {
+    const told = saga(v, seen, false), scales = weighing(s, v);
+    if (told) out.push(item(told, shorten(level, 3200 + told.lines.length * 900, 5200)));
+    // The scales say what the table says, so they take its place.
+    if (scales) out[1] = item(scales, shorten(level, 6400, 4600));
+  }
   if (s.game.round === "BOWL") out.push(item({ kind: "halfshow", lane: "show", say: `The ${BOWL} halftime show.` }, showMs("halfshow")));
   if (level !== "full") return out;
   out.push(item(halfInterview(s, v, seen), 4600));
@@ -1029,7 +1080,10 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
   const mvpRef = mvp !== null ? playerRef(v, mvp) : null;
   const bowl = game.round === "BOWL";
   if ((bowl || (game.round === "CONF" && level === "full")) && winner !== null) out.push(item(podium(s, winner, `${Math.max(h, a)}-${Math.min(h, a)}`, mvpRef), shorten(level, showMs("podium"), 6500)));
+  const hall = inHall(s) && level === "full", told = hall ? saga(v, seen, true) : null, turned = hall ? turning(v) : null;
+  if (told) out.push(item(told, 3200 + told.lines.length * 900));
   if (footage && level === "full") out.push(...playsOfTheGame(v, footage));
+  if (turned) out.push(item(turned, 5600));
   if (mvp !== null && mvpRef && v.stats[mvp]) {
     const x = v.stats[mvp];
     const p = v.players[mvp];
@@ -1039,6 +1093,7 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
     const card: SegmentOf<"final-player"> = { kind: "final-player", lane: "show", player: { ...mvpRef, name: `${p.first} ${p.last}` }, stats: all.filter(([, n]) => n > 0).slice(0, 4).map(([l, n]) => [l, String(n)]), season: before && !game.round ? lineOf({ ...before }) : "", plays: plays.map(howText), say: `Player of the game: ${p.first} ${p.last}. ${mvpRef.line}.` };
     out.push(bowl && s.c.players[mvp] ? item({ kind: "mvp", lane: "show", card, bodies: [{ num: p.num, heightIn: heightOf(s.c.players[mvp]), weightLb: weightOf(s.c.players[mvp]) }], say: `Most valuable player: ${p.first} ${p.last}. ${mvpRef.line}.` }, shorten(level, showMs("mvp"), 4600)) : item(card, shorten(level, 6400, 4600)));
   }
+  if (hall && mvp !== null && mvpRef) out.push(item(act("relic", "The Relic", [{ side: mvpRef.side, big: String(mvpRef.num), text: mvpRef.name, sub: mvpRef.line }], `${mvpRef.name}: his number is forged into the wall.`, { id: mvp }), 5600));
   if (level === "full") {
     const story = gameStory(v, "The story of the game");
     // A game that swung is told by its line; one that never did, by its numbers.
@@ -1047,6 +1102,7 @@ export function finalShow(s: Show, v: View, seen: Seen, mvp: number | null, leve
     const after = standingsAfter(s, seen);
     if (after) out.push(item(after, 5400));
   }
+  if (hall) out.push(item(gates(s, seen), 6200));
   return out;
 }
 

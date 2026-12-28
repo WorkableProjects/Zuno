@@ -55,3 +55,4 @@ Cut by `scripts/gridiron/steps.py`, all CC0 1.0 (checked on their pages on Decem
 | steps-snow.mp3, dive-snow.mp3 | https://opengameart.org/content/42-snow-and-gravel-footsteps | Corsica_S, cut by Iwan Gabovitch |
 | steps-dust.mp3, and the ground in steps-wet.mp3 | https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | Fantozzi |
 | the water in steps-wet.mp3, dive-wet.mp3 | https://opengameart.org/content/water-splash-and-sand-footsteps | OpenGameArt |
+- `booth-tw.mp3`, `booth-sc.mp3`, `booth-colossus.mp3`: the people in the booth, spoken by the same text-to-speech model (Kokoro-82M, Apache License 2.0) with `scripts/gridiron/booth.py`. No real person is imitated.

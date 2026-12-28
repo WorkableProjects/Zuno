@@ -13,6 +13,7 @@ import type { Package } from "./plan";
 import { borrow, lights } from "./studio";
 import { drawCrest } from "../../field3d/paint";
 import { roomOf } from "./room";
+import { forge } from "./forge";
 import { drawBoth, drawWall, WALL, type Screen } from "./wall";
 import { curtain } from "../../field3d/curtain";
 import { loadModels } from "../../field3d/film";
@@ -85,7 +86,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     const field = turf ? fieldOf(turf) : null;
     if (field) { scene.add(field.group); scene.fog = new THREE.Fog("#0b1320", 14, 46); }
     const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
-    const more = extra?.(scene);
+    const own = pack === "colossus" && !bare && !turf ? forge(scene, [now.current.actors[1]?.glow[0] ?? now.current.actors[0]?.glow[0] ?? "#8A3B1E", now.current.actors[0]?.glow[0] ?? "#33507A"]) : null, more = extra?.(scene);
     const views: PlayerView[] = [], data = now.current.actors.map(() => new Float32Array(PART_COUNT * 7 + 7)), scales = now.current.actors.map((a) => scaleOf({ heightIn: a.man.heightIn, weightLb: a.man.weightLb, speed: 0, strength: 0, agility: 0 }));
     let gone = false, lit = -1, born: number | null = null, shown = false;
     curtain.down = true;
@@ -111,7 +112,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
       if (field) field.look(cam);
       const [one, two] = cast.map((x) => x?.screen);
       if (now.current.picked) now.current.picked(pen, s, count); else if (one && two) drawBoth(pen, one, two, count); else if (one) drawWall(pen, one, Math.max(0, s - (take.since ?? take.at)) / now.current.beat + look.start);
-      film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !bare && !field && !hidden && (cast.length > 0 || !!now.current.picked); more?.tick(s); ball.visible = false;
+      film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !bare && !field && !hidden && (cast.length > 0 || !!now.current.picked); more?.tick(s); own?.tick(s); ball.visible = false;
       views.forEach((v, k) => {
         const m = take.men.find((x) => x.who === k);
         v.group.visible = !!m && !hidden; blobs[k].visible = !!m;
@@ -138,7 +139,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     let bad = 0;
     // One picture that goes wrong is one picture missing. Without this it would be the last one.
     r.setAnimationLoop((ms) => { try { picture(ms); bad = 0; } catch (e) { if (++bad === 1 && import.meta.env.DEV) console.error(e); if (bad > 40) { r.setAnimationLoop(null); now.current.onNone(); } } });
-    return () => { more?.dispose(); field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); place.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
+    return () => { more?.dispose(); own?.dispose(); field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); place.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
   }, []);
   return <div ref={host} className="hk-stars" data-ready={ready || undefined} aria-hidden="true" />;
 }

@@ -6,6 +6,8 @@ import { TeamLogo } from "../../screens/ui";
 import { panelVars, Roll, useFact } from "../bugParts";
 import { HOLIDAYS } from "../themes";
 import { cls, downOf, Facts, Final, Inline, Letters, Mark, Plus, round, Timeouts, v, type Shown } from "./pieces";
+import { AirBug } from "./Air";
+import { isAir, type AirPack } from "../air/engine";
 import { DeepBug, Wall } from "./Deep";
 import { roundMark, STATIONS, type Station } from "./stations";
 import "@fontsource-variable/figtree/wght.css";
@@ -106,11 +108,13 @@ const college = (s: Shown) => {
 const d3 = (s: Shown) => <DeepBug
   wing={(x) => <Team s={s} x={x}><span className="d3-ghost"><i>{`${s.teams[x].name.toUpperCase()} `.repeat(6)}</i></span><Logo s={s} x={x} size={108} /><Abbr s={s} x={x} /><Score s={s} x={x} /><Timeouts s={s} side={x} /></Team>}
   foot={<><Down s={s} /><Period s={s} /><Clock s={s} /><Pc s={s} colon /><span className="d3-spot">{s.bug.spot && <>{s.bug.dir < 0 ? "◂ " : ""}{s.bug.spot}{s.bug.dir > 0 ? " ▸" : ""}</>}</span></>} />;
-const BARS: Record<Station, (s: Shown) => ReactNode> = { d3, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college };
+const BARS: Record<Exclude<Station, AirPack>, (s: Shown) => ReactNode> = { d3, cbs, fox, nbc, tnf, espn, nfln, netflix, yt, hs, college };
 
 export function RealBug(s: Shown) {
   const { bug, teams, theme, info, event, e, colors } = s;
   const tv = theme.tv!, fact = useFact(info, bug), mark = roundMark(theme.id, teams[0].conf), day = HOLIDAYS.has(theme.id);
+  // These three say everything inside the machine itself. Only a score takes the picture.
+  if (isAir(tv)) return <>{event && e && e.size === "takeover" && !/final|flag|injury/.test(e.kind) && <TdShow theme={theme} key={event.id} e={e} team={teams[e.side]} pack={tv} colors={colors[e.side]} ms={event.ms} />}<AirBug {...s} /></>;
   return (
     <>
       {event && e && tv === "d3" && e.size === "takeover" && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (
@@ -126,7 +130,7 @@ export function RealBug(s: Shown) {
       )}
       <div className="tv-wrap" aria-hidden="true">
         {mark && <span className="tv-round"><img src={mark} alt="" />{theme.id !== "bowl" && theme.id !== "conference" && <b>{round(theme)}</b>}</span>}
-        <div className={`tv-bar tv-${tv}`}>{BARS[tv](s)}</div>
+        <div className={`tv-bar tv-${tv}`}>{BARS[tv as Exclude<Station, AirPack>](s)}</div>
         {day && <span className="tv-day">{Array.from({ length: 15 }, (_, i) => <Mark key={i} theme={theme} size={20} />)}</span>}
       </div>
       <div className="tv-fact" data-open={fact.open || undefined} aria-hidden="true"><span key={fact.at?.key ?? "none"} data-tone={fact.at?.tone}>{fact.at && <><b>{fact.at.tag}</b> {fact.at.text}</>}</span></div>

@@ -1,0 +1,88 @@
+/** Twitch, SportsCenter and Colossus: their engines, their booths, and the acts that only Colossus has. */
+import { buildNextScript } from "../src/games/gridiron/gmPlayScript";
+import { existsSync } from "node:fs";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { AIR_PACKS, COLD, cool, lineFor, stir, tension, tierOf, turnOf, WORTH } from "../src/games/gridiron/broadcast/air/engine";
+import { CLIPS } from "../src/games/gridiron/broadcast/air/booth";
+import { bugState, seenLive } from "../src/games/gridiron/broadcast/bugState";
+import { finalShow, halftime, isSegment, makeShow, pregame, quarterBreak } from "../src/games/gridiron/broadcast/director";
+import { Hall } from "../src/games/gridiron/broadcast/segments/Hall";
+import { Scorebug } from "../src/games/gridiron/broadcast/Scorebug";
+import { parseSettings } from "../src/games/gridiron/broadcast/settings";
+import { matchupColors } from "../src/games/gridiron/broadcast/situation";
+import { conditions, getTheme } from "../src/games/gridiron/broadcast/themes";
+import { snapView } from "../src/games/gridiron/broadcast/view";
+import { newCareer } from "../src/games/gridiron/gmCareer";
+import { simulateGame } from "../src/games/gridiron/gmEngine";
+import { AIR } from "../src/games/gridiron/gmShowSfx";
+
+const c = newCareer({ seed: 21, teamId: 0, coachName: "T", slot: 1 }), game = c.schedule[0], cond = conditions("Clear", 4, 1);
+const g = simulateGame({ home: c.teams[game.home], away: c.teams[game.away], players: c.players, seed: 5 } as never).state;
+const v = snapView(g), seen = seenLive(g), show = (tv: "tw" | "sc" | "colossus") => makeShow(c, game, getTheme("regular", 0, "zuno", tv), cond, null);
+const kinds = (l: Array<{ payload: unknown }>) => l.map((x) => x.payload as never).filter(isSegment);
+
+describe("the engines", () => {
+  it("take the same moment differently: a stream boils and forgets, a fire is slow and stays", () => {
+    const [tw, sc, co] = AIR_PACKS.map((p) => stir(p, COLD, WORTH.touchdown, 0));
+    expect(tw.heat).toBeGreaterThan(sc.heat); expect(sc.heat).toBeGreaterThan(co.heat);
+    const after = AIR_PACKS.map((p, i) => cool(p, { heat: 0.9, pull: 1 }, 20).heat - [0.1, 0.2, 0.16][i]);
+    expect(after[0]).toBeLessThan(after[1]); expect(after[1]).toBeLessThan(after[2]);
+  });
+  it("stay between 0 and 1 whatever happens, and lean to the side that did it", () => {
+    for (const p of AIR_PACKS) { let h = COLD; for (let i = 0; i < 60; i++) h = stir(p, h, 1, 1); expect(h.heat).toBeLessThanOrEqual(1); expect(h.pull).toBe(-1); expect(tierOf(h.heat)).toBe(3); h = cool(p, h, 9999); expect(h.heat).toBeGreaterThan(0); expect(Math.abs(h.pull)).toBeLessThan(0.01); }
+  });
+  it("a close game late never goes cold", () => {
+    const b = bugState({ seen, teams: [g.home, g.away], records: ["0-0", "0-0"], playClock: 9 });
+    const late = { ...b, final: false, period: "4th", twoMinute: true, teams: [{ ...b.teams[0], score: 20 }, { ...b.teams[1], score: 17 }] as typeof b.teams };
+    expect(cool("tw", COLD, 600, tension(late)).heat).toBeGreaterThan(0.5);
+    expect(turnOf({ ...late, twoMinute: false }, late)).toBe("two");
+  });
+});
+describe("the booths", () => {
+  it("have a file and at least one line for everything they are asked to say, by two different voices", () => {
+    const asked = new Set(Object.keys(WORTH).flatMap((k) => { const l = lineFor({ kind: k as never, title: "" }); return l ? [l.on] : []; }));
+    for (const x of ["open", "half", "red", "fourth", "two"] as const) asked.add(x);
+    for (const p of AIR_PACKS) {
+      expect(existsSync(new URL(`../public/sounds/gridiron/booth-${p}.mp3`, import.meta.url))).toBe(true);
+      for (const on of asked) expect(CLIPS[p].some((x) => x.on === on), `${p} ${on}`).toBe(true);
+      expect(new Set(CLIPS[p].map((x) => x.who)).size).toBe(2);
+      CLIPS[p].reduce((end, x) => { expect(x.at).toBeGreaterThanOrEqual(end); return x.at + x.len; }, 0);
+      for (const plan of Object.values(AIR[p])) for (const h of plan) { expect(h.gain).toBeLessThanOrEqual(1); expect(h.f).toBeGreaterThan(20); }
+    }
+    expect(parseSettings(JSON.stringify({ booth: "voices", network: "colossus", station: "tw" }))).toMatchObject({ booth: "voices", network: "colossus", station: "tw" });
+    expect(parseSettings("{}").booth).toBe("both");
+  });
+});
+describe("the scorebugs", () => {
+  it("say a flag, a try, an event and the final inside the machine, with no box beside it", () => {
+    const teams = [g.home, g.away] as [typeof g.home, typeof g.away], bug = bugState({ seen: { ...seen, phase: "play", quarter: 2, clock: 58, down: 3, dist: 4, ballOn: 85, periodOver: false } as never, teams, records: ["1-0", "0-1"], playClock: 24 });
+    const draw = (tv: "tw" | "sc" | "colossus", more: object) => renderToString(<Scorebug bug={bug} teams={teams} colors={matchupColors(...teams)} theme={getTheme("regular", 0, "zuno", tv)} cond={cond} event={null} reduced={false} {...more} />).replace(/<!-- -->/g, "").replace(/<\/b><b[^>]*>/g, "");
+    for (const tv of AIR_PACKS) {
+      expect(draw(tv, { flag: true })).toContain("Flag");
+      const news = draw(tv, { event: { id: 3, rank: 1, ms: 5000, queuedAt: 0, payload: { kind: "interception", size: "panel", side: 0, title: "Intercepted", how: "J. Barr, 20 yards" } } });
+      expect(news).toContain("Intercepted"); expect(news).toContain("J. Barr, 20 yards");
+      for (const box of ["tv-fact", "tv-big"]) expect(news).not.toContain(box);
+      expect(draw(tv, { bug: { ...bug, final: true } })).toContain("Final");
+    }
+  });
+});
+describe("the acts of Colossus", () => {
+  const acts = (tv: "tw" | "sc" | "colossus") => { const s = show(tv); return [...kinds(pregame(s, v, "full")), ...kinds(halftime(s, v, seen, "full", [], (r) => buildNextScript(r.spec, null)).filter((x) => (x.payload as { lane?: string }).lane !== "replay")), ...kinds(quarterBreak(s, v, seen, 3, "full", [])), ...kinds(finalShow(s, v, seen, performersBest(), "full"))].filter((d) => d.kind === "hall"); };
+  const performersBest = () => Number(Object.keys(v.stats)[0]);
+  it("come in every part of the game, and on no other channel", () => {
+    const all = acts("colossus").map((d) => d.kind === "hall" && d.act);
+    for (const a of ["oath", "saga", "weigh", "fire", "relic", "gates"]) expect(all).toContain(a);
+    expect(all[all.length - 1]).toBe("gates");
+    expect(acts("tw")).toEqual([]); expect(acts("sc")).toEqual([]);
+  });
+  it("only say what the game says", () => {
+    const s = show("colossus"), stage = { show: s, teams: s.teams, colors: matchupColors(...s.teams) } as never;
+    for (const d of acts("colossus")) {
+      if (d.kind !== "hall") continue;
+      if (d.score) expect(d.score).toEqual(g.score);
+      const html = renderToString(<Hall s={stage} d={d} />).replace(/&amp;/g, "&").replace(/&#x27;/g, "'");
+      for (const l of d.lines) if (d.act !== "weigh") expect(html).toContain(l.text); else expect(l.weigh![l.side]).toBeGreaterThanOrEqual(l.weigh![l.side ? 0 : 1]);
+    }
+  });
+});

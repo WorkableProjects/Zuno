@@ -35,3 +35,4 @@
 /* Clipped, not only hidden: hidden can still be scrolled, and focus did that while the list was on its way in. */
 .gx .mu { overflow: clip; }
 @media (min-width: 901px) and (max-height: 860px) { .gx .mu-panel { max-height: calc(100vh - 160px); } .gx .mu-page { max-height: calc(100vh - 160px); gap: 8px; } .gx .mu-ready { min-height: 74px; font-size: 46px; } .gx .mu-row { min-height: 54px; } }
+.gx .mu-list > .mu-seg button { font-size: 16px; padding: 0 4px; }

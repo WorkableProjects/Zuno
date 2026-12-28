@@ -3,7 +3,7 @@
 
 One piece for each package, and one of its own for Christmas, Halloween and the big game. It is cut to begin on a beat of its
 strongest part and runs under everything before the kickoff. Writes public/sounds/gridiron/hooks/*.mp3, the tempo of each to
-tempo.json and the credits to CREDITS.md. Needs numpy and ffmpeg. Usage: hooks.py <folder for the downloads>
+tempo.json and the credits to CREDITS.md. Needs numpy and ffmpeg. Usage: hooks.py <folder for the downloads> [only these packages ...]
 """
 import html, json, os, re, subprocess, sys, time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -17,11 +17,12 @@ PIECES = {
     "hs": AP + "sport-rock-workout-hard", "college": AP + "empires", "zuno": AP + "atomic", "prime": "scott-buckley-legacy", "classic": AP + "hard-as-steel",
     "one": AP + "majestic", "vision": AP + "timeless", "press": AN + "legends", "arcade": "punch-deck-kinetic", "chalk": AP + "training-day",
     "varsity": AN + "guitar-hero", "gala": "scott-buckley-pathfinder",
+    "tw": AP + "epic-cinematic-gaming-cyberpunk-reset", "sc": AP + "breaking-news", "colossus": AN + "the-great-battle",
     "season-christmas": AN + "carol-of-the-bells-rock-version", "season-halloween": AN + "hall-of-the-metal-king", "season-bowl": "hayden-folker-hero-theme",
     "season-july4": AP + "legendary-epic-heroic-cinematic-music-heroic", "season-thanksgiving": AP + "rise-again", "season-stpatricks": "punch-deck-i-cant-stop",
     "season-wildcard": AP + "savage", "season-divisional": AP + "champion", "season-conference": AP + "hearts-of-iron",
 }
-NFL = {"d3", "cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt"}
+NFL = {"d3", "cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt", "tw", "sc", "colossus"}
 SR, HOP, BARS = 22050, 256, 8
 OUT = os.path.join(os.path.dirname(__file__), "../../public/sounds/gridiron/hooks")
 
@@ -119,14 +120,24 @@ def cut(job):
 def main():
     folder = sys.argv[1]
     os.makedirs(folder, exist_ok=True)
+    only = set(sys.argv[2:])
     with ThreadPoolExecutor(4) as p:
-        lic = dict(p.map(fetch, [(folder, s) for s in PIECES.values()]))
+        lic = dict(p.map(fetch, [(folder, s) for n, s in PIECES.items() if not only or n in only]))
     for s, (_, _, l, _) in lic.items():
         assert l in ("by/3.0", "by/4.0"), (s, l)
     with ProcessPoolExecutor(4) as p:
-        done = list(p.map(cut, [(folder, n, s, lic[s][3]) for n, s in PIECES.items()]))
+        done = list(p.map(cut, [(folder, n, s, lic[s][3]) for n, s in PIECES.items() if not only or n in only]))
     for d in done:
         print(*d, *lic[d[1]])
+    if only:
+        # The others stay as they are, to the byte.
+        kept = json.load(open(os.path.join(OUT, "tempo.json")))
+        json.dump({**kept, **{d[0]: d[2] for d in done}}, open(os.path.join(OUT, "tempo.json"), "w"), indent=1)
+        with open(os.path.join(OUT, "CREDITS.md"), "a") as f:
+            for d in done:
+                t, a, l, _ = lic[d[1]]
+                f.write(f'- `{d[0]}.mp3`: "{t}" by {a}, [CC BY {l[3:]}](https://creativecommons.org/licenses/{l}/), {SITE}{d[1]}.html\n')
+        return
     json.dump({d[0]: d[2] for d in done}, open(os.path.join(OUT, "tempo.json"), "w"), indent=1)
     rows = [f'- `{n}.mp3`: "{t}" by {a}, [CC BY {l[3:]}](https://creativecommons.org/licenses/{l}/), {SITE}{s}.html' for n, s in PIECES.items() for t, a, l, _ in [lic[s]]]
     open(os.path.join(OUT, "CREDITS.md"), "w").write("# Music of the openings\n\nMusic promoted by https://www.free-stock-music.com. Each file is a part of the piece, leveled and faded at the end; nothing else was changed. Cut by `scripts/gridiron/hooks.py`.\n\n" + "\n".join(rows) + "\n")

@@ -32,6 +32,12 @@ const OPEN: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
   netflix: (p) => <><div className="op-cold"><small>{p.week}</small><strong>{p.away.name}</strong><strong>{p.home.name}</strong></div><i className="op-ray" /><Ident p={p} /></>,
   // Five telephones held upright become one picture held flat.
   yt: (p) => <><div className="op-phones">{many(5, (i) => <span key={i} style={v({ "--i": i, "--c": (i % 2 ? p.home : p.away).colors[i > 2 ? 1 : 0] })}><Logo t={i % 2 ? p.home : p.away} /></span>)}</div><Ident p={p} /></>,
+  // The stream goes live: a window of blocks builds itself, two cameras come on, the counter runs.
+  tw: (p) => <><div className="xtw-op">{many(24, (i) => <i key={i} style={v({ "--x": i % 6, "--y": Math.floor(i / 6), "--i": (i * 7) % 24 })} />)}</div><div className="xtw-cams">{[p.away, p.home].map((t, i) => <span key={i} style={v({ "--i": i, "--c": t.colors[0] })}><Logo t={t} /><b>{t.name}</b></span>)}</div><strong className="xtw-live"><i />Live</strong><Ident p={p} /></>,
+  // The medallion spins up out of the dark and the bars lock on to it.
+  sc: (p) => <><div className="xsc-op">{many(5, (i) => <i key={i} style={v({ "--i": i })} />)}</div><div className="xsc-coin"><b>SC</b></div><div className="xsc-names"><b style={v({ "--c": p.away.colors[0] })}>{p.away.name}</b><b style={v({ "--c": p.home.colors[0] })}>{p.home.name}</b></div><Ident p={p} /></>,
+  // The Gathering: the doors of the hall, the two banners, and the fire behind them.
+  colossus: (p) => <><div className="xco-fire">{many(16, (i) => <i key={i} style={v({ "--i": i, "--r": ((i * 37) % 23) / 23 })} />)}</div><div className="xco-banners">{[p.away, p.home].map((t, i) => <span key={i} style={v({ "--i": i, "--c": t.colors[0], "--d": t.colors[1] })}><Logo t={t} /></span>)}</div><div className="xco-doors">{many(2, (i) => <span key={i} data-r={i ? "" : undefined}>{many(12, (k) => <i key={k} />)}<b /></span>)}</div>{many(18, (i) => <u key={i} className="xco-spark" style={v({ "--i": i, "--r": ((i * 53) % 29) / 29 })} />)}<Ident p={p} /></>,
   // Marker on poster board, on the wall of the gym.
   hs: (p) => <><div className="op-gym" /><div className="op-poster"><em>Tonight</em><strong>{p.away.name}</strong><i>at</i><strong>{p.home.name}</strong><b /></div><Ident p={p} /></>,
   // The drums come first.

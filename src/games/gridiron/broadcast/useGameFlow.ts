@@ -69,7 +69,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } 
 import { downText, ordinal, resultOf, type Tone } from "./situation";
 import { NETWORKS, pickNetwork } from "./networks/networks";
 import { dressed } from "../nfl/uniforms";
-import { pickStation, STATIONS } from "./networks/stations";
+import { GUESTS, pickStation, STATIONS } from "./networks/stations";
 import { conditions, fieldMarks, HOLIDAYS, pickThemeId, themeFor } from "./themes";
 import type { Holiday } from "../field3d/traditionArt";
 import { bugInfo } from "./bugLine";
@@ -134,7 +134,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     saveSettings(s);
   };
   const net = pickNetwork({ seed: c.seed, year: c.year, week: game.week, setting: settings.network });
-  const tv = home.level ? home.level : home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
+  const tv = home.level ? home.level : !home.nfl && (GUESTS as string[]).includes(settings.network) ? settings.network as (typeof GUESTS)[number] : home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
   const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
   const coaches = useMemo(() => { const day = dayOfWeather(g.weather, cond.temp ?? 60); return [forDay(headLook(c, home), day), forDay(headLook(c, away), day)] as const; }, [c, home, away, g.weather, cond.temp]);

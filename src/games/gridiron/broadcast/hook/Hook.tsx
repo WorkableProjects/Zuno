@@ -43,6 +43,9 @@ export const LOOK: Record<Package, { shape: string; move: "zoom" | "spin" | "sli
   nfln: { shape: "M-120 -100H120V-34H-120zM-120 -33H120V33H-120zM-120 34H120V100H-120z", move: "drop", lean: 0 , texture: "bars"},
   netflix: { shape: "M-90 -120H-40L90 120H40zM-90 -120H-52V120H-90zM52 -120H90V120H52z", move: "open", lean: 0 , texture: "ribbons"},
   yt: { shape: "M-92 -70Q-90 -92 -66 -94Q0 -100 66 -94Q90 -92 92 -70Q98 0 92 70Q90 92 66 94Q0 100 -66 94Q-90 92 -92 70Q-98 0 -92 -70z", move: "pop", lean: 0 , texture: "dots"},
+  tw: { shape: "M-104 -84H84V44L44 84H-20L-52 112V84H-104z", move: "slide", lean: 0, texture: "blocks" },
+  sc: { shape: "M-128 -58H-52A78 78 0 0 1 52 -58H128V58H52A78 78 0 0 1 -52 58H-128z", move: "drop", lean: 0, texture: "bars" },
+  colossus: { shape: "M-112 104V-20C-112 -70 -62 -108 0 -120C62 -108 112 -70 112 -20V104H70V-10C70 -46 38 -68 0 -76C-38 -68 -70 -46 -70 -10V104z", move: "open", lean: 0, texture: "zigzag", line: true },
   hs: { shape: "M-110 -74H110V74H-110z", move: "drop", lean: 0, texture: "dots", line: true },
   college: { shape: "M-90 -96H90V20C90 66 34 88 0 104C-34 88 -90 66 -90 20z", move: "zoom", lean: 0 , texture: "stitch"},
   zuno: { shape: poly(4, 118), move: "spin", lean: -8 , texture: "zigzag"},
@@ -57,7 +60,7 @@ export const LOOK: Record<Package, { shape: string; move: "zoom" | "spin" | "sli
   gala: { shape: `${poly(8, 112, -67.5)}${poly(8, 70, -67.5)}`, move: "open", lean: 0, texture: "fans", line: true },
 };
 /** The letters on the big screen, where they are not the usual ones. */
-export const FACE: Partial<Record<Package, string>> = { cbs: '"Figtree Variable", sans-serif', nbc: '"Outfit Variable", sans-serif', tnf: '"Unbounded Variable", sans-serif', netflix: '"Anton", sans-serif', yt: '"Figtree Variable", sans-serif', hs: '"Graduate", serif', college: '"Anton", sans-serif', prime: '"Unbounded Variable", sans-serif', classic: '"Bungee", sans-serif', one: '"Outfit Variable", sans-serif', press: '"Abril Fatface", serif', arcade: '"Jersey 10", monospace', chalk: '"Cabin Sketch", cursive', varsity: '"Graduate", serif', gala: '"Limelight", serif' };
+export const FACE: Partial<Record<Package, string>> = { tw: '"Unbounded Variable", sans-serif', cbs: '"Figtree Variable", sans-serif', nbc: '"Outfit Variable", sans-serif', tnf: '"Unbounded Variable", sans-serif', netflix: '"Anton", sans-serif', yt: '"Figtree Variable", sans-serif', hs: '"Graduate", serif', college: '"Anton", sans-serif', prime: '"Unbounded Variable", sans-serif', classic: '"Bungee", sans-serif', one: '"Outfit Variable", sans-serif', press: '"Abril Fatface", serif', arcade: '"Jersey 10", monospace', chalk: '"Cabin Sketch", cursive', varsity: '"Graduate", serif', gala: '"Limelight", serif' };
 /** The season paints with the same hand as the station it most resembles. */
 const HAND: Partial<Record<Package, Station>> = { zuno: "fox", prime: "nfln", classic: "yt", one: "cbs", vision: "espn", press: "tnf", arcade: "yt", chalk: "college", varsity: "college", gala: "nbc" };
 const NAME = (t: Theme) => (t.tv ? null : NETWORKS[t.net].name);
@@ -79,7 +82,7 @@ const Badge = ({ theme, size }: { theme: Theme; size: number }) => (theme.tv ? <
 /** How each package flies through its own shape: how far one frame is turned against the last (degrees), how the whole tube tips over on the way, and how it is stretched. */
 const FLY: Record<Package, readonly [turn: number, tipX: number, tipY: number, wide: number, tall: number]> = {
   d3: [0, 0, 0, 1, 1], cbs: [17, 0, 18, 1.1, 1.1], fox: [0, 26, -10, 1.75, 0.9], nbc: [30, -14, 0, 1.15, 1.15], tnf: [-6, 0, -15, 1.7, 1], espn: [3, 12, 14, 1.8, 0.82], nfln: [45, 0, 0, 1.2, 1.2], netflix: [0, 0, 12, 1.5, 1.35], yt: [-11, 10, -16, 1.6, 0.95],
-  hs: [9, 0, 0, 1.2, 1], college: [0, 14, 0, 1.4, 1], zuno: [12, -10, 12, 1.4, 1], prime: [22, 0, 0, 1.2, 1.2], classic: [36, 0, 0, 1.1, 1.1], one: [0, 0, 20, 1.3, 1.3], vision: [90, 0, 0, 1.4, 1], press: [4, 0, 0, 1.5, 1.1], arcade: [45, 20, 20, 1.2, 1.2], chalk: [-8, 0, 0, 1.3, 1], varsity: [6, 10, 0, 1.4, 1], gala: [22.5, 0, 0, 1.15, 1.15],
+  tw: [12, 16, -16, 1.35, 1.1], sc: [0, 9, 9, 1.7, 0.9], colossus: [0, -8, 0, 1.25, 1.35], hs: [9, 0, 0, 1.2, 1], college: [0, 14, 0, 1.4, 1], zuno: [12, -10, 12, 1.4, 1], prime: [22, 0, 0, 1.2, 1.2], classic: [36, 0, 0, 1.1, 1.1], one: [0, 0, 20, 1.3, 1.3], vision: [90, 0, 0, 1.4, 1], press: [4, 0, 0, 1.5, 1.1], arcade: [45, 20, 20, 1.2, 1.2], chalk: [-8, 0, 0, 1.3, 1], varsity: [6, 10, 0, 1.4, 1], gala: [22.5, 0, 0, 1.15, 1.15],
 };
 /** Frames of the package's own shape, one behind another in a real space, and the two clubs along the walls. */
 function Tube({ theme, words, slow = false }: { theme: Theme; words: [string, string]; /** Drifting behind the last card instead of flying. */ slow?: boolean }) {

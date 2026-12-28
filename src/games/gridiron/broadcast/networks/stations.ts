@@ -8,11 +8,13 @@ import type { ScheduledGame } from "../../gmTypes";
 import type { Theme, ThemeId } from "../themes";
 import { blend, contrast, type NetworkId } from "./networks";
 
-export type Station = "d3" | "cbs" | "fox" | "nbc" | "tnf" | "espn" | "nfln" | "netflix" | "yt" | "hs" | "college";
+export type Station = "d3" | "cbs" | "fox" | "nbc" | "tnf" | "espn" | "nfln" | "netflix" | "yt" | "tw" | "sc" | "colossus" | "hs" | "college";
 export type StationSetting = "auto" | Station;
 /** The ones an NFL game can be on. High school and college have a show each, and it is never a choice. */
-export const STATION_IDS: Station[] = ["d3", "cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt"];
-interface Look { name: string; about: string; /** The show it borrows. */ skin: NetworkId; covered: number; plate: string; ink: string; trim: string; trim2: string }
+export const STATION_IDS: Station[] = ["d3", "cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt", "tw", "sc", "colossus"];
+/** The ones that are not tied to a league: any game can be on them. */
+export const GUESTS: Station[] = ["tw", "sc", "colossus"];
+interface Look { name: string; about: string; /** The show it borrows. */ skin: NetworkId; covered: number; plate: string; ink: string; trim: string; trim2: string; /** It hangs at the top. */ top?: boolean }
 export const STATIONS: Record<Station, Look> = {
   d3: { name: "3D", about: "Metal, depth and letters that stand around you. No real station has it", skin: "prime", covered: 132, plate: "#E3E7EB", ink: "#0B0E11", trim: "#A9F3FF", trim2: "#FFFFFF" },
   cbs: { name: "CBS", about: "Two team blocks either side of a navy clock", skin: "prime", covered: 108, plate: "#0A1E4A", ink: "#040B1E", trim: "#5FA8FF", trim2: "#FFFFFF" },
@@ -23,6 +25,9 @@ export const STATIONS: Record<Station, Look> = {
   nfln: { name: "NFL Network", about: "Flat colour from end to end, down in the last block", skin: "prime", covered: 94, plate: "#0B1B36", ink: "#050D1C", trim: "#FFFFFF", trim2: "#E0314B" },
   netflix: { name: "Netflix", about: "A bridge over the field, with the play clock at its crown", skin: "prime", covered: 128, plate: "#1A1416", ink: "#0A0607", trim: "#FF3B46", trim2: "#FFFFFF" },
   yt: { name: "YouTube", about: "A white strip over a black one", skin: "one", covered: 118, plate: "#FFFFFF", ink: "#0F0F0F", trim: "#FF0033", trim2: "#101318" },
+  tw: { name: "Twitch", about: "A live stream: hype that boils over, two people talking and a meter that moves with them", skin: "prime", covered: 26, plate: "#18181B", ink: "#0E0E10", trim: "#00F593", trim2: "#BF94FF", top: true },
+  sc: { name: "SportsCenter", about: "The studio desk: brushed metal from edge to edge, placards that turn and a rail under them", skin: "prime", covered: 118, plate: "#2B303A", ink: "#0D0F14", trim: "#FF5A6E", trim2: "#D4D8DF" },
+  colossus: { name: "Colossus", about: "Two giants of stone hold up the score, and the fire between them is the game", skin: "prime", covered: 172, plate: "#2A211A", ink: "#120D09", trim: "#FFA23A", trim2: "#F2DEB4" },
   hs: { name: "Channel 8", about: "The hometown's own channel: a painted board, amber bulbs and one camera on a ladder", skin: "prime", covered: 112, plate: "#14231B", ink: "#0A120E", trim: "#FFB22E", trim2: "#F3EBD6" },
   college: { name: "Zuno Saturday", about: "Navy and gold, the band behind it, and forty thousand people holding up cards", skin: "prime", covered: 126, plate: "#101B3C", ink: "#080E22", trim: "#E9B949", trim2: "#F6F0E0" },
 };

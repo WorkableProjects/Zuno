@@ -6,6 +6,7 @@ import type { PanelColors } from "../situation";
 import { HOLIDAYS } from "../themes";
 import { NETWORKS } from "./networks";
 import { RealBug } from "./Real";
+import { STATIONS } from "./stations";
 import { TdShow } from "./TdShow";
 import { Arcade, Chalk, Gala, Press, Varsity } from "./Fresh";
 import { cls, Facts, Final, Inline, Letters, Mark, Plus, quarterLeft, round, Timeouts, v, type Shown } from "./pieces";
@@ -29,7 +30,7 @@ export function NetworkBug(p: BugProps) {
   const s: Shown = { ...p, ...(full ? { event: null } : {}), score, scored, inline, e: full ? null : e, poss: bug.teams[0].hasBall ? 0 : bug.teams[1].hasBall ? 1 : null };
   const Bug = theme.tv ? RealBug : { prime: Prime, classic: Classic, one: One, vision: Vision, press: Press, arcade: Arcade, chalk: Chalk, varsity: Varsity, gala: Gala, zuno: Prime }[theme.net];
   return (
-    <section className={theme.tv ? "nb nb-tv" : `nb nb-${theme.net}`} aria-label="Scorebug" data-tv={theme.tv} data-at={NETWORKS[theme.net].top ? "top" : undefined} data-theme={theme.id} data-day={HOLIDAYS.has(theme.id) || undefined} data-wx={cond.kind}
+    <section className={theme.tv ? "nb nb-tv" : `nb nb-${theme.net}`} aria-label="Scorebug" data-tv={theme.tv} data-at={(theme.tv ? STATIONS[theme.tv].top : NETWORKS[theme.net].top) ? "top" : undefined} data-theme={theme.id} data-day={HOLIDAYS.has(theme.id) || undefined} data-wx={cond.kind}
       data-final={bug.final || undefined} data-two={bug.twoMinute || undefined} data-red={bug.redZone || undefined} data-fourth={/^4th/.test(bug.down) || undefined}
       data-hurry={(!bug.final && /^0:(0\d|10)$/.test(bug.clock)) || undefined} data-flag={flag || undefined}
       data-hit={e ? HIT[e.kind] : undefined} data-side={e ? e.side : undefined} data-event={e && e.size !== "inline" ? e.size : undefined} data-reduced={reduced || undefined} data-entering={entering || undefined}

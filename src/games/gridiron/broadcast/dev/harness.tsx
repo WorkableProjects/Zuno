@@ -83,7 +83,7 @@ if (q.has("wardrobe")) {
 } else if (q.has("hud")) {
   localStorage.setItem("gridiron.pad", q.get("kind") ?? "ps");
   hud(root, q);
-} else if (q.has("front") || q.has("matchup")) {
+} else if (q.has("front") || q.has("matchup") || q.has("hall")) {
   void import("./front").then((m) => m.front(root, q, career));
 } else if (q.has("cards")) {
   void import("./cards").then((m) => m.cards(root, q, career, getTheme("regular")));

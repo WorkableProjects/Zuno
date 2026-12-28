@@ -24,6 +24,7 @@ export interface TickerSpec {
 const SOFT = "cubic-bezier(.16, 1, .3, 1)", FIRM = "cubic-bezier(.2, .8, .2, 1)", GIVE = "cubic-bezier(.3, 1.25, .5, 1)";
 const T = (card: number, gap: number, most: number, stat: number, stay: number, away: number, land: number, step: number, lean = 0, set = SOFT): TickerSpec => ({ card, gap, most, stat, stay, away, land, step, lean, set });
 export const TICKERS: Record<Package, TickerSpec> = {
+  tw: T(300, 14, 3, 420, 4800, 220, 340, 35, -14, GIVE), sc: T(284, 6, 4, 410, 6400, 260, 380, 45, 0, FIRM), colossus: T(330, 8, 3, 440, 7200, 420, 720, 90, 0, FIRM),
   d3: T(300, 10, 3, 400, 6200, 320, 520, 45, 0, FIRM), cbs: T(290, 10, 3, 400, 6200, 300, 520, 40), fox: T(520, 0, 1, 520, 4200, 220, 380, 0, 12, FIRM), nbc: T(250, 4, 4, 380, 6800, 340, 620, 60),
   tnf: T(330, 10, 2, 430, 5200, 280, 460, 45), espn: T(270, 0, 0, 420, 5600, 260, 420, 0, 0, FIRM), nfln: T(262, 3, 4, 390, 6400, 240, 400, 0, 0, FIRM), netflix: T(250, 10, 4, 390, 7000, 380, 700, 35),
   yt: T(270, 10, 3, 390, 6000, 280, 520, 45, 0, GIVE), hs: T(560, 0, 1, 560, 5200, 340, 560, 0), college: T(270, 10, 4, 400, 6800, 320, 560, 50, 0, GIVE), zuno: T(290, 12, 3, 410, 5800, 260, 460, 40, 12),
