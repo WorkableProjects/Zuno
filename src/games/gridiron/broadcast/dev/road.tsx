@@ -27,6 +27,8 @@ if (want && want !== "new") {
     else if (l.step === "yearend") { if (want === "done") L.retire(l); else break; }
   }
   if (!q.has("bridge")) l.bridge = null;
+  // &night=70: the skills night of all-star week is over, and the game is next.
+  if (q.has("night")) l.star = { night: Number(q.get("night")) };
   // &trust=80&games=6: how well his coach knows him.
   if (q.has("trust")) { l.trust = Number(q.get("trust")); l.together = Number(q.get("games") ?? 0); }
   if (q.has("god")) { const { setGod } = await import("../../rtg/god"); setGod(l, true); }

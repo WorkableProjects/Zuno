@@ -273,7 +273,8 @@ export function starDay(l: Life): { c: Career; game: ScheduledGame } {
   mine.teamId = 0; mine.injury = null; mine.fatigue = 0;
   teams.forEach((t) => { const taken = new Set<number>(t.id === 0 ? [mine.num] : []); for (const p of all) if (p.teamId === t.id && p.id !== l.man) { if (taken.has(p.num)) { let x = 1; while (taken.has(x)) x++; p.num = Math.min(99, x); } taken.add(p.num); } autoDepth(t, c.players); });
   teams[0].depth.QB = [l.man, ...(teams[0].depth.QB ?? []).filter((x) => x !== l.man)];
-  const game: ScheduledGame = { id: 990001, week: 15, home: 0, away: 1, neutral: true };
+  // Special: it is in no table, so nothing about a playoff race belongs to it.
+  const game: ScheduledGame = { id: 990001, week: 15, home: 0, away: 1, neutral: true, special: "All-star game" };
   c.schedule = [game];
   return { c, game };
 }

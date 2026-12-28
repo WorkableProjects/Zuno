@@ -23,6 +23,7 @@ import { findPlayPad, setKeyPlay } from "../../control/playPad";
 import { Ctx, type GmCtx } from "../../screens/ui";
 import { userGame } from "../../gmCareer";
 import { loadOwn, ownerOf } from "../../gmOwnVoice";
+import { SafeScreen } from "../../../../components/ui/SafeScreen";
 import { callsOf, CHAPTER_NAMES, CHECKS, endStars, finish, goOn, isBig, matchDay, mayPlay, myTeam, SHEET, starDay, togetherOf, type Life } from "../life";
 import { dropLife, listLives, LIVES, loadLife, saveLife, type LifeInfo } from "../save";
 import { setHashes } from "../../gmBall";
@@ -121,7 +122,7 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
   useEffect(() => { if (l.step === "after") gmUi(l.last?.grade.won ? "award" : "back"); }, [l.step, l.last]);
   return (
     <Ctx.Provider value={ctx}><RoadCtx.Provider value={road}>
-      {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={lock} /></Suspense> : (
+      {live ? <Suspense fallback={null}><SafeScreen what="The game" back="Back to your life" onBack={() => setLive(null)}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={lock} /></SafeScreen></Suspense> : (
         <div className="rd" data-era={era} data-rich={Math.round(l.chapter === "college" ? l.stars[l.college?.id ?? 0] ?? 3 : 3)} style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}>
           {l.step === "week" ? <Locker /> : <div className="rd-room" aria-hidden="true"><div className="rd-light" /></div>}
           {l.step === "week" && !page && <button type="button" className="rd-leave" onClick={onOut}><ArrowLeft size={18} aria-hidden="true" />Leave</button>}

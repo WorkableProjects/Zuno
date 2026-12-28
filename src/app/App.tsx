@@ -34,6 +34,7 @@ import { installMotionGovernor } from "../lib/motionGovernor";
 import { installRipples } from "../lib/ripple";
 import { SettingsPage } from "../components/settings/SettingsPanel";
 import { ProfilePage } from "../components/profile/ProfilePage";
+import { SafeScreen } from "../components/ui/SafeScreen";
 import { AdminPage } from "../components/admin/AdminPage";
 import { TrophyNotice } from "../components/console/TrophyNotice";
 import { reportEvent, track } from "../lib/achievements";
@@ -783,16 +784,16 @@ export function App() {
           onLobby={lobbiesAvailable() ? (options) => push({ name: "liarLobby", file: screen.game.file, code: null, defaults: options }) : undefined}
         />
       )}
-      {screen.name === "gridiron" && <GridironPlay key={stack.length} file={screen.file} onExit={home} />}
-      {screen.name === "tidewater" && <TidewaterPlay key={stack.length} file={screen.file} onExit={home} />}
+      {screen.name === "gridiron" && <SafeScreen what="Gridiron GM" back="Back to Zuno" onBack={home}><GridironPlay key={stack.length} file={screen.file} onExit={home} /></SafeScreen>}
+      {screen.name === "tidewater" && <SafeScreen what="Tidewater" back="Back to Zuno" onBack={home}><TidewaterPlay key={stack.length} file={screen.file} onExit={home} /></SafeScreen>}
       {screen.name === "kithward" && (
         <Suspense fallback={<p className="kw-loading" role="status">Opening Kithward…</p>}>
-          <KithwardPlay key={stack.length} file={screen.file} onExit={home} />
+          <SafeScreen what="Kithward" back="Back to Zuno" onBack={home}><KithwardPlay key={stack.length} file={screen.file} onExit={home} /></SafeScreen>
         </Suspense>
       )}
       {screen.name === "upcycle" && (
         <Suspense fallback={<p className="up-loading" role="status">Opening UPCYCLE…</p>}>
-          <UpcyclePlay key={stack.length} file={screen.file} onExit={home} />
+          <SafeScreen what="UPCYCLE" back="Back to Zuno" onBack={home}><UpcyclePlay key={stack.length} file={screen.file} onExit={home} /></SafeScreen>
         </Suspense>
       )}
       {screen.name === "liarPlay" && <LiarGame key={stack.length} file={screen.game.file} names={screen.names} options={screen.options} onAgain={pop} onExit={exitGame} />}
