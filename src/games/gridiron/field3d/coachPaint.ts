@@ -158,8 +158,8 @@ const LIGHT = /* glsl */ `
     vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), rx = dFdx(vRest), ry = dFdy(vRest);
     float h1, h2, d1, d2; clothAt(vRest + rx, h1, d1); clothAt(vRest + ry, h2, d2);
     vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
-    vec3 slope = sign(det) * (clamp(h1 - clothH, -.003, .003) * r1 + clamp(h2 - clothH, -.003, .003) * r2);
-    normal = normalize(abs(det) * normal - slope * 1.5 * near);
+    vec3 slope = sign(det) * (clamp(h1 - clothH, -.0046, .0046) * r1 + clamp(h2 - clothH, -.0046, .0046) * r2);
+    normal = normalize(abs(det) * normal - slope * 2.1 * near);
     // Thread, from arm's length.
     float fine = 1. - smoothstep(1.4, 3.4, length(vViewPosition));
     if (fine > 0. && rough0 > .65) { vec2 q = vec2(vRest.x + vRest.z, vRest.y + vRest.z * .4) * 640.; vec2 w = fwidth(q); normal = normalize(normal + (normalize(px) * cos(q.x * 6.28) + normalize(py) * cos(q.y * 6.28)) * .05 * fine * (1. - smoothstep(.2, .5, max(w.x, w.y)))); }
@@ -183,7 +183,7 @@ vRest = rest; vStand = rest; vPart = part;
   transformed += normal * length(uGust) * loose * .0008 * (sin(uFlap * 11. + rest.y * 27. + rest.x * 13.) + .6 * sin(uFlap * 19. + rest.x * 31. + rest.z * 17.)); }`);
     s.fragmentShader = HEAD + WET_HEAD + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT}`).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = rough0;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${LIGHT}\n${wetBody("0.", "0.")}`)
-      .replace("#include <opaque_fragment>", "{ float rim = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); outgoingLight += diffuseColor.rgb * (reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.06))) * pow(rim, 2.5) * .22 * step(.6, rough0); }\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", "{ float rim = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.); outgoingLight += diffuseColor.rgb * (reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.06))) * pow(rim, 2.5) * .32 * step(.6, rough0); }\n#include <opaque_fragment>");
   };
   m.customProgramCacheKey = () => "gridiron-coach-cloth";
   if (made.size > 160) { const old = made.keys().next().value!; made.get(old)!.dispose(); made.delete(old); }

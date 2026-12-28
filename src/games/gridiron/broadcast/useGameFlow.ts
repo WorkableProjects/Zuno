@@ -873,6 +873,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     if (pr) {
       pendingRuling.current = null;
       setReviewing(false);
+      // The place the review looked at means nothing any more. Kept, the field would jump back to it after the next replay.
+      setSeek(undefined);
       setFrozen(false);
       setCaption(pr.title);
       setAnnounce(`${pr.title}. ${pr.text}`);

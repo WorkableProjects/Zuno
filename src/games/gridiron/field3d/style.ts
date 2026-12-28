@@ -228,6 +228,17 @@ export class Styles {
     return [0, 1, 2].map((c) => mix(log.data[a * size + o + c], log.data[b * size + o + c], f - a)) as V3;
   }
 
+  private flights: Array<[number, number]> | null = null;
+  private flown = -1;
+  /** 1 while a pass or a kick is in the air. */
+  private flight(t: number): number {
+    const ev = this.log.events;
+    if (this.flown !== ev.length) {
+      this.flown = ev.length; this.flights = [];
+      for (const [n, e] of ev.entries()) if (e.kind === "throw" || e.kind === "kick") { const end = ev.slice(n + 1).find((x) => ["catch", "interception", "incomplete", "drop", "good", "nogood", "recovery"].includes(x.kind)); this.flights.push([e.t, end?.t ?? e.t + 3]); }
+    }
+    return this.flights!.reduce((w, [a, b]) => Math.max(w, bump(t - a, 0.1, 0.38, b - a + 0.05, b - a + 0.45)), 0);
+  }
   /** How firmly both hands are on a ball he has just caught, or is about to: up to meet it, closed on it, and let go once it is tucked. */
   private grab(i: number, t: number): number {
     let w = 0;
@@ -277,6 +288,7 @@ export class Styles {
     const shaken = this.lives[i].reduce((w, e) => (e.kind === "contact" || e.kind === "grip" ? Math.max(w, bump(t - e.t, -0.12, 0, 0.3, 0.6)) : w), 0);
     const steady = (1 - shaken) * smooth((qRot(rot[P.chest], Y)[1] - 0.72) / 0.15);
     if (steady > 0.01) this.even(i, t, steady);
+    let eyes = 0;
     const up = qRot(rot[P.chest], Y)[1];
     // On his way down or on the ground the physics knows best.
     const stands = smooth((up - 0.62) / 0.22);
@@ -290,6 +302,17 @@ export class Styles {
     const live = smooth((t - this.rel) / 0.35);
 
     let pitch = 0, roll = 0, yaw = 0, sink = 0, head = 0, look = 0;
+    // Everybody finds the ball in the air: the head turns to it first, as far as a neck goes, and the shoulders come a little after.
+    const aloft = this.flight(t);
+    if (aloft > 0.01 && stands > 0.3) {
+      const b = this.ballAt(t).at, to = sub(b, pos[P.head]), sees = qRot(rot[P.head], [0, 0, 1]), far = Math.hypot(to[0], to[2]);
+      let off = Math.atan2(to[0], to[2]) - Math.atan2(sees[0], sees[2]);
+      off -= Math.round(off / (2 * Math.PI)) * 2 * Math.PI;
+      const keen = aloft * stands * (Math.abs(off) > 2.2 ? 0 : 1) * (i >= 1 && i <= 5 ? 0.35 : 1);
+      look += clamp(off, -0.95, 0.95) * 0.72 * keen;
+      yaw += clamp(off, -0.8, 0.8) * 0.12 * keen;
+      eyes = -clamp(Math.atan2(to[1], Math.max(1, far)), -0.2, 0.75) * 0.45 * keen;
+    }
     // Men who have hold of each other keep the shapes the physics gave them.
     let free = 1;
     let jolt: V3 = [0, 0, 0];
@@ -469,7 +492,7 @@ export class Styles {
       const old = rot[p];
       let to = x ? qMul(x, base) : base;
       // His eyes stay on the game: the head gives back most of the lean.
-      if (p === P.head) to = qMul(about(Y, look - yaw * 0.7 + (dot(jolt, r)) * 0.4), qMul(about(r, head - dot(jolt, f) * 1.1), qMul(about(f, roll * 0.55), qSlerp(old, base, 0.35 + 0.65 * smooth((Math.abs(jolt[0]) + Math.abs(jolt[2])) * 6)))));
+      if (p === P.head) to = qMul(about(Y, look - yaw * 0.7 + (dot(jolt, r)) * 0.4), qMul(about(r, head + eyes - dot(jolt, f) * 1.1), qMul(about(f, roll * 0.55), qSlerp(old, base, 0.35 + 0.65 * smooth((Math.abs(jolt[0]) + Math.abs(jolt[2])) * 6)))));
       rot[p] = qNorm(to);
       const hinge = add(pos[q], qRot(rot[q], joint.get(p)!));
       pos[p] = add(hinge, qRot(rot[p], scale(sub(CENTRE[p], PIVOT[p]), k)));

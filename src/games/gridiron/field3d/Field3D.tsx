@@ -359,8 +359,21 @@ export function Field3D(p: Field3DProps) {
     const ev = player.current?.film?.log.events ?? [];
     run.current = { t: p.seek.t, fired: ev.filter((e) => e.t < p.seek!.t).length, cued: (props.current.cues ?? []).filter((e) => e.t < p.seek!.t).length, ended: false, stale: false };
     player.current?.life.stop();
+    player.current?.recall();
     player.current?.pose(p.seek.t);
   }, [p.seek?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The film that lay on the field when a replay came on air. */
+  const beneath = useRef<Film | null>(null), onTape = useRef(false);
+  useEffect(() => {
+    // The replay is over and the same play is back on the field: it has been played. Left where the replay stopped, or put back to its start, it
+    // would run on, or all over again, as if it were live. A new play brings a film of its own.
+    if (onTape.current && !p.pace && p.film && p.film === beneath.current && !p.film.live) {
+      run.current = { t: player.current?.length ?? 0, fired: 1e9, cued: 1e9, ended: true, stale: true };
+      player.current?.pose(run.current.t);
+    }
+    onTape.current = !!p.pace;
+    if (!p.pace) beneath.current = p.film ?? null;
+  }, [p.pace, p.film]);
   useEffect(() => {
     if (!ready) return;
     stage.current?.setSituation(p.situation ? { ...p.situation, color: (p.offense === 0 ? p.home : p.away).colors[0] } : null);

@@ -48,7 +48,7 @@ float relief(vec3 p, float zone) {
     else h -= uTone * 1.35 * (.0036 * exp(-pow((v - .15 - (x - .5) * 2.) / .12, 2.)) + .0032 * exp(-pow((v - 1.75) / .13, 2.)) + .0028 * exp(-pow((v + 1.1) / .12, 2.))) * smoothstep(.65, .56, x);
     h += uTone * pow(ridge(lnoise(vec2(x * 11., v * 1.4 + 4.))), 9.) * .0009 * smoothstep(.3, .6, x);
   } else if (zone > 7.5 && zone < 8.5) {
-    h += (1. - step(.5, uOwn.y)) * sin(atan(p.x - sign(p.x) * .104, p.z) * 46.) * .0006 + pow(ridge(lnoise(vec2(p.x * 22. + p.z * 22., p.y * 60.))), 3.) * .0035 * smoothstep(.17, .1, p.y);
+    h += (1. - step(.5, uOwn.y)) * sin(atan(p.x - sign(p.x) * .104, p.z) * 46.) * .00026 + pow(ridge(lnoise(vec2(p.x * 22. + p.z * 22., p.y * 60.))), 3.) * .0035 * smoothstep(.17, .1, p.y);
   } else if (zone > 8.5 && zone < 9.5) {
     // Laces across the tongue, a stitched toe cap and a panel round the heel.
     float mid = 1. - smoothstep(.018, .023, abs(x - .104));
@@ -75,9 +75,9 @@ export const RELIEF_NORMAL = /* glsl */ `
     float det = dot(px, r1) * faceDirection;
     vec3 slope = sign(det) * (clamp(hx * near, -.0058, .0058) * r1 + clamp(hy * near, -.0058, .0058) * r2);
     normal = normalize(abs(det) * normal - slope * 1.75);
-    if (fine > 0. && vZone > 20.5) { vec2 t = weave(vRest) * fine; normal = normalize(normal + (normalize(px) * t.x + normalize(py) * t.y) * .32); }
+    if (fine > 0. && vZone > 20.5) { vec2 t = weave(vRest) * fine * 1.5; normal = normalize(normal + (normalize(px) * t.x + normalize(py) * t.y) * .32); }
   }
 }
 `;
 /** Skin has a little sweat on it, leather and rubber shine, cotton does not. */
-export const RELIEF_ROUGHNESS = "if (vZone > 1.5 && vZone < 7.5) roughnessFactor = mix(.58, .5, uTone * .5); else if (vZone > 8.5 && vZone < 10.5) roughnessFactor = .42; else if (vZone > 7.5 && vZone < 8.5) roughnessFactor = .95;\n";
+export const RELIEF_ROUGHNESS = "if (vZone > 1.5 && vZone < 7.5) roughnessFactor = mix(.52, .43, uTone * .5); else if (vZone > 8.5 && vZone < 10.5) roughnessFactor = .42; else if (vZone > 7.5 && vZone < 8.5) roughnessFactor = .95;\n";

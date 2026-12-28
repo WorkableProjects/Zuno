@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { Mesher, type Rgb } from "./mesher";
 
-const SLOT = { top: 0, legs: 1, hat: 2, skin: 3, dark: 4, one: 5, two: 6 } as const;
+const SLOT = { top: 0, legs: 1, hat: 2, skin: 3, dark: 4, one: 5, two: 6, shoe: 7 } as const;
 const BONE = { body: 0, head: 1, thighL: 2, shinL: 3, thighR: 4, shinR: 5, armL: 6, foreL: 7, armR: 8, foreR: 9 } as const;
 /** What a fan can have on him, a bit each. */
 export const FAN = { cap: 1, long: 2, finger: 4, scarf: 8, cup: 16, beanie: 32, short: 64, coat: 128 } as const;
@@ -12,20 +12,22 @@ function fan(): THREE.BufferGeometry {
   const m = new Mesher();
   const s = (k: keyof typeof SLOT, shade = 1): Rgb => [SLOT[k] / 8, shade, 0];
   const part = (bone: keyof typeof BONE, draw: () => void, need?: keyof typeof FAN) => { const from = m.col.length; draw(); const code = BONE[bone] + (need ? 16 * (Math.log2(FAN[need]) + 1) : 0); for (let k = from + 2; k < m.col.length; k += 3) m.col[k] = code; };
+  /** Nobody is a barrel: a chest is wider than it is deep. */
+  const squeeze = (k: number, draw: () => void) => { const from = m.pos.length; draw(); for (let i = from + 2; i < m.pos.length; i += 3) { m.pos[i] *= k; } };
   const ball = (at: V3, r: V3, c: Rgb, w = 6, h = 4) => m.shape(new THREE.SphereGeometry(1, w, h).scale(...r).translate(...at), c);
-  part("body", () => { m.tube([[0, 0.86, 0], [0, 1.08, 0.01], [0, 1.3, 0], [0, 1.44, -0.01]], [0.155, 0.158, 0.185, 0.07], s("top"), 7); m.tube([[0, 1.42, 0], [0, 1.52, 0.005]], 0.05, s("skin", 0.82), 5); for (const k of [-1, 1]) ball([k * 0.17, 1.375, 0], [0.075, 0.07, 0.08], s("top", 1.04), 5, 3); });
-  part("body", () => m.tube([[0, 0.7, 0], [0, 1.05, 0.01], [0, 1.32, 0]], [0.2, 0.18, 0.2], s("top", 0.86), 7), "coat");
+  part("body", () => { squeeze(0.76, () => m.tube([[0, 0.84, 0], [0, 0.93, 0.004], [0, 1.08, 0.012], [0, 1.22, 0.01], [0, 1.33, 0.002], [0, 1.405, -0.006], [0, 1.45, -0.012]], [0.168, 0.17, 0.166, 0.182, 0.186, 0.146, 0.064], s("top"), 12)); m.tube([[0, 1.42, -0.006], [0, 1.53, 0.004]], [0.056, 0.05], s("skin", 0.8), 7); m.tube([[-0.05, 1.45, 0.012], [0, 1.432, 0.05], [0.05, 1.45, 0.012], [0, 1.466, -0.055], [-0.05, 1.45, 0.012]], 0.013, s("top", 0.72), 4); for (const k of [-1, 1]) ball([k * 0.158, 1.372, -0.002], [0.072, 0.062, 0.073], s("top"), 7, 5); });
+  part("body", () => squeeze(0.82, () => m.tube([[0, 0.72, 0], [0, 0.95, 0.006], [0, 1.15, 0.01], [0, 1.34, 0]], [0.21, 0.196, 0.202, 0.204], s("top", 0.8), 12)), "coat");
   part("body", () => { m.tube([[-0.09, 1.43, 0.03], [0, 1.4, 0.11], [0.09, 1.43, 0.03], [0, 1.46, -0.08], [-0.09, 1.43, 0.03]], 0.034, s("one"), 4); m.tube([[0.05, 1.4, 0.11], [0.06, 1.16, 0.185]], 0.036, s("two"), 4); }, "scarf");
-  part("head", () => { ball([0, 1.61, 0.008], [0.082, 0.112, 0.096], s("skin"), 7, 5); m.box([0, 1.6, 0.105], [0.022, 0.034, 0.022], s("skin", 0.92)); for (const k of [-1, 1]) m.box([k * 0.032, 1.63, 0.0945], [0.018, 0.011, 0.008], s("dark")); m.box([0, 1.562, 0.093], [0.042, 0.009, 0.008], s("skin", 0.45)); });
-  part("head", () => ball([0, 1.652, -0.018], [0.092, 0.08, 0.1], s("dark", 1), 7, 4), "short");
-  part("head", () => { ball([0, 1.652, -0.018], [0.094, 0.082, 0.1], s("dark", 1.5), 7, 4); m.tube([[0, 1.66, -0.06], [0, 1.52, -0.085], [0, 1.36, -0.09]], [0.075, 0.085, 0.04], s("dark", 1.3), 6); }, "long");
-  part("head", () => { ball([0, 1.663, -0.006], [0.095, 0.078, 0.106], s("hat"), 7, 4); m.box([0, 1.668, 0.122], [0.12, 0.012, 0.085], s("hat", 0.8)); }, "cap");
-  part("head", () => { ball([0, 1.665, -0.008], [0.097, 0.098, 0.108], s("hat"), 7, 4); ball([0, 1.775, -0.01], [0.03, 0.03, 0.03], s("two"), 5, 3); }, "beanie");
+  part("head", () => { ball([0, 1.632, -0.004], [0.077, 0.092, 0.092], s("skin"), 11, 8); ball([0, 1.578, 0.02], [0.06, 0.058, 0.064], s("skin"), 9, 6); ball([0, 1.6, 0.093], [0.012, 0.02, 0.016], s("skin", 0.98), 5, 4); for (const k of [-1, 1]) ball([k * 0.078, 1.605, -0.004], [0.01, 0.022, 0.015], s("skin", 0.86), 5, 4); });
+  part("head", () => ball([0, 1.662, -0.02], [0.084, 0.074, 0.093], s("dark", 1), 10, 6), "short");
+  part("head", () => { ball([0, 1.662, -0.02], [0.087, 0.077, 0.095], s("dark", 1), 10, 6); m.tube([[0, 1.67, -0.05], [0, 1.57, -0.062], [0, 1.45, -0.07], [0, 1.33, -0.088]], [0.074, 0.09, 0.086, 0.034], s("dark", 0.92), 9); }, "long");
+  part("head", () => { ball([0, 1.672, -0.012], [0.089, 0.075, 0.099], s("hat"), 11, 6); ball([0, 1.668, 0.092], [0.063, 0.009, 0.066], s("hat", 0.8), 9, 4); ball([0, 1.7, 0.078], [0.022, 0.018, 0.008], s("two"), 6, 4); }, "cap");
+  part("head", () => { ball([0, 1.672, -0.012], [0.09, 0.092, 0.101], s("hat"), 11, 7); ball([0, 1.775, -0.01], [0.03, 0.03, 0.03], s("two"), 5, 3); }, "beanie");
   for (const [k, thigh, shin, arm, fore] of [[-1, "thighL", "shinL", "armL", "foreL"], [1, "thighR", "shinR", "armR", "foreR"]] as const) {
-    part(thigh, () => m.tube([[k * 0.085, 0.92, 0], [k * 0.095, 0.49, 0.01]], [0.092, 0.066], s("legs"), 5));
-    part(shin, () => { m.tube([[k * 0.095, 0.49, 0.01], [k * 0.1, 0.08, 0]], [0.066, 0.05], s("legs", 0.94), 5); m.box([k * 0.1, 0.04, 0.05], [0.085, 0.08, 0.24], s("dark", 1.6)); });
-    part(arm, () => m.tube([[k * 0.2, 1.37, 0], [k * 0.235, 1.1, 0]], [0.06, 0.047], s("top", 0.95), 5));
-    part(fore, () => { m.tube([[k * 0.235, 1.1, 0], [k * 0.24, 0.88, 0]], [0.042, 0.03], s("skin"), 5); ball([k * 0.24, 0.835, 0], [0.034, 0.05, 0.036], s("skin"), 5, 3); });
+    part(thigh, () => m.tube([[k * 0.082, 0.93, 0], [k * 0.092, 0.72, 0.008], [k * 0.095, 0.48, 0.01]], [0.098, 0.088, 0.066], s("legs"), 8));
+    part(shin, () => { m.tube([[k * 0.095, 0.5, 0.01], [k * 0.098, 0.34, -0.006], [k * 0.1, 0.07, 0]], [0.067, 0.064, 0.056], s("legs", 0.96), 8); ball([k * 0.095, 0.49, 0.008], [0.068, 0.07, 0.069], s("legs", 0.98), 8, 6); ball([k * 0.102, 0.045, 0.05], [0.047, 0.046, 0.128], s("shoe"), 7, 5); });
+    part(arm, () => m.tube([[k * 0.192, 1.375, 0], [k * 0.216, 1.25, 0], [k * 0.236, 1.09, 0]], [0.058, 0.055, 0.046], s("top", 0.97), 8));
+    part(fore, () => { m.tube([[k * 0.235, 1.105, 0], [k * 0.238, 1.02, 0.002], [k * 0.24, 0.875, 0]], [0.043, 0.042, 0.027], s("skin"), 7); ball([k * 0.24, 0.828, 0.004], [0.022, 0.05, 0.036], s("skin"), 6, 4); m.tube([[k * 0.234, 0.85, 0.028], [k * 0.228, 0.805, 0.05]], [0.012, 0.009], s("skin"), 4); });
   }
   part("foreR", () => { ball([0.245, 0.75, 0], [0.095, 0.11, 0.045], s("one"), 6, 4); m.tube([[0.225, 0.68, 0], [0.225, 0.47, 0]], [0.036, 0.024], s("one"), 5); }, "finger");
   part("foreL", () => m.tube([[-0.24, 0.8, 0.06], [-0.24, 0.92, 0.06]], [0.03, 0.04], s("two"), 6), "cup");
@@ -42,7 +44,7 @@ attribute vec2 iHas;  // what he has with him, hair
 uniform vec3 uA, uB, uC, uD, uSunDir, uLight, uSunC;
 uniform vec4 uStand, uRite;
 uniform float uTime, uCheer, uFill;
-varying vec3 vC;
+varying vec3 vC, vN, vRest; varying vec4 vHow; varying float vSlot;
 #include <fog_pars_vertex>
 vec3 rx(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z); }
 vec3 ry(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
@@ -96,20 +98,54 @@ void main() {
   vec3 one = iWho.w > .5 ? uC : uA, two = iWho.w > .5 ? uD : uB;
   // Three inks can be the club's: they are named rather than mixed, so a new uniform changes the stands too.
   float k = w < .5 ? iInk.x : w < 1.5 ? iInk.y : w < 2.5 ? iInk.z : iInk.w;
-  vec3 c = w > 5.5 ? two : w > 4.5 ? one : w > 3.5 ? ink(iHas.y) : k < -1.5 ? two * .85 : k < -.5 ? one : ink(k);
+  vec3 c = w > 6.5 ? (f2 < .35 ? vec3(.5, .49, .46) : f2 < .75 ? vec3(.02) : vec3(.16, .1, .06)) : w > 5.5 ? two : w > 4.5 ? one : w > 3.5 ? ink(iHas.y) : k < -1.5 ? two * .85 : k < -.5 ? one : ink(k);
   c = mix(vec3(dot(c, vec3(.3, .5, .2))), c, .86) * color.g;
   float side = uStand.y - max(0., (uStand.x - at.z) / uSunDir.z) * uSunDir.y, end_ = uStand.w - max(0., (uStand.z - at.x) / uSunDir.x) * uSunDir.y;
   float sun = uSunDir.y > .06 ? smoothstep(-.8, .8, at.y - max(side, end_)) * (.35 + .65 * max(0., dot(n, normalize(uSunDir)))) : 0.;
-  vC = c * (uLight * (.74 + .34 * n.y + .1 * n.x) + uSunC * sun) * iWho.y;
+  vC = c * iWho.y; vN = n; vRest = position; vSlot = w; vHow = vec4(seed, sun, wild, bone);
   vec4 mvPosition = viewMatrix * vec4(at, 1.);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const FRAG = /* glsl */ `
-varying vec3 vC;
+varying vec3 vC, vN, vRest; varying vec4 vHow; varying float vSlot;
+uniform vec3 uLight, uSunC, uA, uB;
 #include <fog_pars_fragment>
+float ha(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
-  gl_FragColor = vec4(vC, 1.);
+  vec3 c = vC, n = normalize(vN), p = vRest;
+  // As much as the eye could see from here, and no more.
+  float px = length(fwidth(p)), near = clamp(1.4 - px * 60., 0., 1.), s1 = fract(vHow.x * 17.3), s2 = fract(vHow.x * 71.9);
+  if (near > 0.) {
+    if (vSlot < 1.5) {
+      // Cloth: folds that hang from the shoulders and bunch at the waist and the knees.
+      float w = p.y * 46. + sin(p.x * 22. + vHow.x * 40.) * 2.2 + sin(p.z * 31.) * 1.3, f = sin(w) * (.4 + .6 * sin(p.x * 13. + p.y * 9. + vHow.x * 9.));
+      n = normalize(n + vec3(.12 * sin(p.x * 34. + w * .3), .3 * cos(w) * (.3 + .7 * f), .08 * f) * .55 * near);
+      c *= 1. - .2 * near * (.5 - .5 * f);
+      if (vSlot < .5 && vHow.w < .5) {
+        // What is on the front of it: a zip, a pocket, the two colors of a jersey, or a word across the chest.
+        float front = step(.05, p.z), line = 1. - smoothstep(.003, .006 + px, abs(p.x));
+        if (s1 < .28) c = mix(c, c * .45, line * front * near);
+        else if (s1 < .5) { float word = step(abs(p.x), .085) * step(abs(p.y - 1.29), .02) * step(.35, ha(floor(vec2(p.x * 80. + vHow.x * 90., 1.)))); c = mix(c, vec3(.75), word * front * near * .8); }
+        else if (s1 < .7) { vec2 q = vec2(abs(abs(p.x) - .036), p.y - 1.24); float d = max(abs(q.x) - .024, abs(q.y) - .052), num = step(d, 0.) * (1. - step(max(abs(q.x) - .011, abs(abs(q.y) - .024) - .013), 0.)); c = mix(c, vec3(.8), num * near); }
+        else if (s1 < .8) c = mix(c, c * .5 + .28, step(.5, fract(p.y * 15.)) * near);
+      }
+    } else if (vSlot > 2.5 && vSlot < 3.5 && vHow.w > .5 && vHow.w < 1.5 && p.z > .02) {
+      // A face, and the mouth open when he is shouting.
+      vec2 q = vec2(abs(p.x), p.y); float shout = vHow.z * step(.3, s2);
+      float eye = length((q - vec2(.03, 1.622)) * vec2(1., 1.75)), brow = max(abs(q.x - .031) - .015, abs(q.y - 1.6385 - .05 * q.x) - .0028);
+      c *= 1. - .22 * exp(-eye * eye / .0006);
+      c = mix(c, vec3(.62, .6, .57), (1. - smoothstep(.0095, .0125, eye)) * near); c = mix(c, vec3(.03, .02, .015), (1. - smoothstep(.0045, .0065, eye)) * near);
+      c = mix(c, c * .22, (1. - smoothstep(-.001, .002, brow)) * near);
+      vec2 m = (vec2(p.x, p.y) - vec2(0., 1.56)) / vec2(.021, .0035 + .017 * shout); float mo = 1. - smoothstep(.75, 1.1, length(m)); c = mix(c, mix(c * vec3(.62, .36, .34), vec3(.09, .02, .02), shout), mo * near);
+      if (s1 > .62) c = mix(c, c * .42, near * smoothstep(1.578, 1.556, p.y + .25 * max(0., .05 - q.x) * step(q.x, .024)) * (1. - mo) * .8);
+      c *= 1. + .1 * exp(-pow(length(q - vec2(.043, 1.59)) / .016, 2.)) * vec3(1.4, -.4, -.5);
+    } else if (vSlot > 3.5 && vSlot < 4.5) { c *= vec3(.66, .6, .5); float st = sin(p.x * 420. + sin(p.y * 60.) * 3.) * near; c *= 1. + .28 * st; }
+  }
+  // Lamps from all round and above; less of it gets in under a chin, an arm or a coat.
+  float under = .74 + .26 * smoothstep(.55, 1.1, p.y);
+  vec3 lit = c * (uLight * (.66 + .42 * n.y + .12 * n.x + .1 * abs(n.z)) * under + uSunC * vHow.y);
+  gl_FragColor = vec4(lit, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -131,7 +167,7 @@ export class Fans3D {
       const a = r(), b = r(), top = r();
       at.push(s.x, s.y, s.z, s.face + (r() - 0.5) * 0.35);
       who.push(r(), s.shade * (0.86 + 0.28 * r()), 0.05 + r() * 0.95, s.away ? 1 : 0);
-      inks.push(top < 0.6 ? -1 : top < 0.74 ? -2 : pick(PLAIN), pick(LEGS), r() < 0.7 ? -1 : r() < 0.6 ? -2 : hex("#22262A"), pick(SKIN));
+      inks.push(top < 0.44 ? -1 : top < 0.56 ? -2 : pick(PLAIN), pick(LEGS), r() < 0.55 ? -1 : r() < 0.4 ? -2 : hex("#22262A"), pick(SKIN));
       has.push((a < 0.4 ? FAN.cap : a < 0.5 ? FAN.beanie : a < 0.72 ? FAN.long : a < 0.95 ? FAN.short : 0) | (b < 0.05 ? FAN.finger : b < 0.17 ? FAN.scarf : b < 0.3 ? FAN.cup : 0) | (r() < 0.22 ? FAN.coat : 0), pick(HAIR));
     }
     this.all = mixed.length;

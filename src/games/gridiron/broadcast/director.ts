@@ -747,7 +747,7 @@ export function afterPlay(a: After): { items: NewItem<OnAir>[]; memory: Memory }
       memory.report = memory.card = rec.n;
       memory.told[`rep-${word.text}`] = 1;
       items.push(item(word, 4200));
-    } else if (rec.n - memory.around.last >= calm && !(to.quarter >= 4 && to.clock < 120)) {
+    } else if (rec.n - memory.around.last >= calm && memory.around.n < 7 && to.quarter < 5 && !(to.quarter >= 4 && to.clock < 120)) {
       const x = nextAround(a.show, v, to.score, a.league ?? [], memory.around.n, memory.around.topic);
       if (x) { memory.around = { last: rec.n, n: memory.around.n + 1, topic: x.topic }; memory.card = rec.n; items.push(item({ kind: "around", lane: "card", side: x.rows.find((r) => r.here !== undefined)?.here ?? to.poss, around: x, say: x.say }, 5200)); }
     }

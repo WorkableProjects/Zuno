@@ -61,3 +61,6 @@ export function readable(ground: string, wanted: string): string {
   if (contrast(ground, wanted) >= 3) return wanted;
   return contrast(ground, "#F2F3EF") >= contrast(ground, "#0C0F0D") ? "#F2F3EF" : "#0C0F0D";
 }
+
+/** On the ball: 1 for a white stripe round each end, as schools and colleges play with. The league's own ball has none. */
+export const STRIPES = { value: 0 };

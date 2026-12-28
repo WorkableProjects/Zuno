@@ -91,6 +91,29 @@ void main() {
   #include <fog_fragment>
 }`;
 
+/** Poured concrete, steel and paint that have stood outside for years: panel joints, water marks running down, dust, and it is darker near the ground. */
+function concrete(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.86, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec3 vAt;
+      float st_h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+      float st_n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(st_h(i), st_h(i + vec2(1, 0)), f.x), mix(st_h(i + vec2(0, 1)), st_h(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      {
+        float along = vAt.x + vAt.z, far = length(fwidth(vAt)), near = clamp(1.3 - far * 2.2, 0., 1.);
+        float big = st_n(vec2(along * .13, vAt.y * .21)), fine = st_n(vec2(along, vAt.y) * 2.7), run = st_n(vec2(along * 1.9, vAt.y * .09));
+        vec2 joint = abs(fract(vec2(along / 4.2, vAt.y / 2.6)) - .5) * vec2(4.2, 2.6);
+        float seam = 1. - smoothstep(.0, .03 + far, min(2.1 - joint.x, 1.3 - joint.y));
+        diffuseColor.rgb *= (.82 + .22 * big + .12 * (fine - .5) * near) * (1. - .2 * smoothstep(.55, .9, run)) * (1. - .34 * seam * near) * mix(.74, 1., smoothstep(0., 5., vAt.y));
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))), diffuseColor.rgb, .88);
+      }`);
+  };
+  m.customProgramCacheKey = () => "gridiron-concrete";
+  return m;
+}
+
 export class Stadium {
   readonly group = new THREE.Group();
   readonly plan: BowlPlan;
@@ -136,7 +159,7 @@ export class Stadium {
     const lights: Array<[number, number, number, number]> = [];
     const built = this.build(lights);
 
-    this.mesh(built.shell, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), "shell");
+    this.mesh(built.shell, concrete(), "shell");
     this.addSeats(built.seats);
     this.uprights = built.posts.map((m, i) => {
       const u = this.mesh(m, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), i ? "uprights right" : "uprights left");
@@ -503,8 +526,8 @@ export class Stadium {
         float back = smoothstep(.38 - w.y * .5, .38 + w.y * .5, r);
         float gap = abs(fract(vRow.x) - .5);
         float seat = smoothstep(.5, .5 - max(.06, w.x), gap + .04);
-        vec3 step_ = vec3(.075, .078, .08), chair = vColor.rgb * (.65 + .5 * smoothstep(.38, 1., r)) * mix(1., seat, clamp(1. - w.x, 0., 1.));
-        vec3 c = mix(mix(step_, vColor.rgb, .6), mix(step_ * (.5 + r), chair, back), k);
+        vec3 step_ = vec3(.075, .078, .08), own_ = vec3(fract(sin(dot(floor(vRow), vec2(12.9898, 78.233))) * 43758.5453)), chair = mix(vec3(dot(vColor.rgb, vec3(.3, .55, .15))), vColor.rgb, .62) * .6 * mix(1., .74 + .4 * own_.x, clamp(1. - w.x, 0., 1.)) * (.65 + .5 * smoothstep(.38, 1., r)) * mix(1., seat, clamp(1. - w.x, 0., 1.));
+        vec3 c = mix(mix(step_, vColor.rgb * .55, .5), mix(step_ * (.5 + r), chair, back), k);
         float stairs = vRow.x < 500. ? 1. - smoothstep(2. - w.x, 2., vRow.x) : 0.;
         float edge_ = mix(.55, 1. - .45 * smoothstep(.0, .12, abs(fract(vRow.y * 2.) - .06)), k);
         c = mix(c, vec3(.3, .3, .28) * edge_, stairs);

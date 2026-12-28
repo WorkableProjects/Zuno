@@ -314,7 +314,19 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
       s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway, uAir;\nuniform float uFlap;\nuniform vec2 uGust;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${PILE}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
       s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;\nuniform float uGold;") + LIMB_HEAD + WET_HEAD + "uniform vec4 uAir;\n" + s.fragmentShader
         .replace("#include <common>", `#include <common>\n${LAYER_FRAGMENT_HEAD}${RELIEF_HEAD}`)
-        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}\nif (uOwn.z > .5 && uOwn.y < .5 && ((vZone > 1.5 && vZone < 3.5 && abs(vRest.x) < .33) || (vZone > .5 && vZone < 1.5 && abs(vRest.x) > .1))) diffuseColor.rgb = jerseyPaint(vRest) * min(vec3(1.), vColor.rgb * 3.);\nelse if (isArm() > .5) { gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0])); }\nlayerColour(diffuseColor.rgb, uInk[0]);`)
+        .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}\nif (uOwn.z > .5 && uOwn.y < .5 && ((vZone > 1.5 && vZone < 3.5 && abs(vRest.x) < .33) || (vZone > .5 && vZone < 1.5 && abs(vRest.x) > .1))) diffuseColor.rgb = jerseyPaint(vRest) * min(vec3(1.), vColor.rgb * 3.);\nelse if (isArm() > .5) { gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0])); }\nlayerColour(diffuseColor.rgb, uInk[0]);
+        if (vZone > 19.5 && vZone < 20.5) {
+          // Vents: two long ones over the crown, one above each ear, and a row of small holes. The plate over the brow is another colour than the shell.
+          float ax = abs(vRest.x), hy = vRest.y - 1.61, slot = band(.044, .054, ax) * band(-.035, .045, vRest.z) * step(.085, hy) + band(.075, .083, hy + ax * .2) * band(-.055, -.005, vRest.z) * step(.07, ax);
+          vec2 dots = fract(vec2(vRest.z, hy) * 95.) - .5; slot += (1. - smoothstep(.16, .24, length(dots))) * band(.03, .062, hy) * band(-.075, -.035, vRest.z) * step(.08, ax);
+          diffuseColor.rgb *= 1. - .84 * clamp(slot, 0., 1.);
+          float brow = band(-.031, .031, vRest.x) * band(.052, .073, hy) * step(.085, vRest.z);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uShell[1] * .9 + .04, brow * .92);
+        } else if (vZone > 20.5 && vZone < 21.5 && uOwn.z < .5) {
+          // Breathing holes, close together down the sides and across the chest: seen from a few metres, gone from ten.
+          vec2 grid = vec2(abs(vRest.x) > .2 ? vRest.z : vRest.x, vRest.y) * 105.; grid.x += .5 * mod(floor(grid.y), 2.); vec2 cell = fract(grid) - .5; float fine_ = 1. - smoothstep(.18, .5, max(fwidth(grid.x), fwidth(grid.y)));
+          diffuseColor.rgb *= 1. - .3 * fine_ * (1. - smoothstep(.13, .22, length(cell))) * smoothstep(1.42, 1.3, vRest.y);
+        }`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}layerShine(roughnessFactor);\n`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}\n${wetBody("(vZone > 19.5 && vZone < 20.5 ? 1. : 0.)", "(vZone < 5.5 ? 1. : 0.)", "(vZone > 5.5 && vZone < 10.5 ? .12 : 1.)", "uAir")}`)
         .replace("#include <opaque_fragment>", `${SHINE}\n${LAYER_LIGHT}\n#include <opaque_fragment>`)

@@ -620,6 +620,67 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
   return turns;
 }
 
+/**
+ * What people do while nothing is asked of them. Each one lies over the way he stands: how long it takes, and what it moves, with `u` from 0 to 1
+ * and `w` how much of it there is. Nobody does two at once, or the same one twice running, and no two men do them at the same time.
+ */
+type Fidget = [long: number, does: (m: Quat[], u: number, w: number, s: 1 | -1, t: number) => void];
+const lay = (m: Quat[], part: number, to: Quat, w: number) => { m[part] = qNorm(qSlerp(m[part], to, w)); };
+const tilt = (m: Quat[], part: number, x: number, y: number, z: number, w: number) => { m[part] = qNorm(qMul(m[part], q3(x * w, y * w, z * w))); };
+const hand = (m: Quat[], s: 1 | -1, down: number, ahead: number, bend: number, w: number) => { const [a, b] = arm(s, down, ahead, bend); lay(m, s > 0 ? P.armL : P.armR, a, w); lay(m, s > 0 ? P.foreL : P.foreR, b, w); };
+const both = (m: Quat[], down: number, ahead: number, bend: number, w: number) => { hand(m, 1, down, ahead, bend, w); hand(m, -1, down, ahead, bend, w); };
+export const FIDGETS: Record<string, Fidget> = {
+  chinstrap: [2.2, (m, u, w) => { both(m, 0.55, -1.02, 2.3 + 0.06 * Math.sin(u * 40), w); tilt(m, P.head, -0.1, 0, 0, w); }],
+  helmet: [1.8, (m, u, w, s) => { hand(m, s, -0.15, -0.6, 2.35 + 0.08 * Math.sin(u * 30), w); tilt(m, P.head, 0.08, 0, 0.06 * s, w); }],
+  gloves: [2.6, (m, u, w) => { hand(m, 1, 1.05, -0.8, 1.5, w); hand(m, -1, 1.05, -0.85 + 0.14 * Math.sin(u * 22), 1.55, w); tilt(m, P.head, 0.35, 0, 0, w); }],
+  towel: [1.9, (m, u, w) => { both(m, 1.3, -0.42 + 0.1 * Math.sin(u * 26), 0.95, w); tilt(m, P.head, 0.24, 0, 0, w); }],
+  wipe: [1.6, (m, u, w) => { both(m, 1.36, 0.02 + 0.13 * Math.sin(u * 24), 0.35, w); }],
+  neck: [3, (m, u, w) => { tilt(m, P.head, 0.28 * Math.sin(u * 6.28), 0, 0.32 * Math.cos(u * 6.28), w); }],
+  shoulders: [2.2, (m, u, w) => { const a = Math.sin(u * 12.6) * 0.22; tilt(m, P.armL, 0, 0, a, w); tilt(m, P.armR, 0, 0, -a, w); tilt(m, P.chest, -0.05, 0, 0, w); }],
+  shakeout: [1.8, (m, u, w) => { const a = Math.sin(u * 46) * 0.16; both(m, 1.18, 0.05, 0.3 + a, w); tilt(m, P.chest, 0, a * 0.3, 0, w); }],
+  windmill: [2, (m, u, w, s) => { hand(m, s, 1.3 * Math.cos(u * 12.6), -1.2 * Math.sin(u * 12.6), 0.15, w); }],
+  crossarm: [2.8, (m, _u, w, s) => { hand(m, s, 0.35, -1.45, 0.25, w); hand(m, s > 0 ? -1 : 1, 0.7, -0.95, 1.9, w); tilt(m, P.chest, 0, 0.18 * s, 0, w); }],
+  quad: [3, (m, _u, w, s) => { const [th, sh, ft] = s > 0 ? [P.thighL, P.shinL, P.footL] : [P.thighR, P.shinR, P.footR]; lay(m, th, q3(0.12), w); lay(m, sh, q3(2.15), w); lay(m, ft, q3(0.5), w); hand(m, s, 1.3, 0.75, 0.5, w); hand(m, s > 0 ? -1 : 1, 0.25, -0.2, 0.2, w); }],
+  toes: [2.6, (m, u, w) => { tilt(m, P.pelvis, 0.9, 0, 0, w); tilt(m, P.chest, 0.45, 0, 0, w); both(m, 1.25, -1.35, 0.1 + 0.05 * Math.sin(u * 9), w); tilt(m, P.thighL, -0.85, 0, 0, w); tilt(m, P.thighR, -0.85, 0, 0, w); }],
+  calves: [2, (m, u, w) => { const a = Math.max(0, Math.sin(u * 18.8)) * 0.4; tilt(m, P.footL, a, 0, 0, w); tilt(m, P.footR, a, 0, 0, w); }],
+  highknee: [1.6, (m, u, w) => { const a = Math.sin(u * 25); lay(m, a > 0 ? P.thighL : P.thighR, q3(-1.25 * Math.abs(a)), w); lay(m, a > 0 ? P.shinL : P.shinR, q3(1.3 * Math.abs(a)), w); both(m, 1.2, -0.4 * a, 1.5, w); }],
+  scoreboard: [3.2, (m, u, w, s) => { tilt(m, P.head, -0.42, 0.55 * s + 0.08 * Math.sin(u * 5), 0, w); tilt(m, P.chest, -0.06, 0.15 * s, 0, w); }],
+  lookround: [2.6, (m, u, w) => { tilt(m, P.head, 0, 0.8 * Math.sin(u * 6.28), 0, w); tilt(m, P.chest, 0, 0.18 * Math.sin(u * 6.28 - 0.4), 0, w); }],
+  sideline: [2.4, (m, _u, w, s) => { tilt(m, P.head, 0.02, 0.9 * s, 0, w); hand(m, s, 0.3, -0.35, 2.3, w); }],
+  whatplay: [1.8, (m, _u, w) => { both(m, 0.95, -0.35, 1.35, w); tilt(m, P.head, -0.06, 0, 0.12, w); tilt(m, P.chest, -0.05, 0, 0, w); }],
+  wristcoach: [2.4, (m, u, w) => { hand(m, 1, 0.95, -0.95, 1.6, w); hand(m, -1, 0.95, -1, 1.75, w); tilt(m, P.head, 0.42 + 0.03 * Math.sin(u * 14), 0.12, 0, w); }],
+  points: [1.5, (m, u, w, s) => { hand(m, s, 0.1, -1.25, 0.12 + 0.12 * Math.max(0, Math.sin(u * 19)), w); tilt(m, P.head, 0, 0.25 * s, 0, w); }],
+  fingers: [1.7, (m, u, w, s) => { hand(m, s, -0.75, -0.3, 0.9 + 0.06 * Math.sin(u * 20), w); }],
+  clapself: [1.4, (m, u, w) => { const a = Math.abs(Math.sin(u * 14)); both(m, 0.95, -0.85, 1.35 + 0.35 * a, w); }],
+  chestpat: [1.3, (m, u, w, s) => { hand(m, s, 0.75, -0.72, 2.05 + 0.18 * Math.abs(Math.sin(u * 12)), w); tilt(m, P.head, 0.12, 0, 0, w); }],
+  headdown: [2.8, (m, u, w) => { tilt(m, P.head, 0.5, 0.1 * Math.sin(u * 7), 0, w); tilt(m, P.chest, 0.14, 0, 0, w); }],
+  handshead: [2.6, (m, _u, w) => { both(m, -0.55, -0.12, 2.35, w); tilt(m, P.chest, -0.1, 0, 0, w); tilt(m, P.head, -0.16, 0, 0, w); }],
+  deepbreath: [3, (m, u, w) => { const a = Math.sin(u * 9.4); tilt(m, P.chest, -0.1 * a, 0, 0, w); tilt(m, P.head, -0.12 * a - 0.05, 0, 0, w); tilt(m, P.armL, 0, 0, 0.07 * a, w); tilt(m, P.armR, 0, 0, -0.07 * a, w); }],
+  crowdup: [2.2, (m, u, w) => { const a = 0.5 + 0.5 * Math.sin(u * 19); both(m, mix(0.7, -0.9, a), -0.35, 0.5, w); tilt(m, P.head, -0.14, 0, 0, w); }],
+  noddeal: [1.4, (m, u, w) => { tilt(m, P.head, 0.18 * Math.sin(u * 22), 0, 0, w); }],
+  shakehead: [1.6, (m, u, w) => { tilt(m, P.head, 0.1, 0.3 * Math.sin(u * 19), 0, w); }],
+  shift: [2.4, (m, u, w, s) => { const a = Math.sin(u * 3.14); tilt(m, P.pelvis, 0, 0, 0.09 * s * a, w); tilt(m, P.chest, 0, 0, -0.08 * s * a, w); tilt(m, s > 0 ? P.thighL : P.thighR, -0.14 * a, 0, 0, w); tilt(m, s > 0 ? P.shinL : P.shinR, 0.26 * a, 0, 0, w); }],
+  jersey: [1.5, (m, u, w) => { both(m, 1.2, -0.62, 1.5 + 0.08 * Math.sin(u * 16), w); tilt(m, P.chest, -0.06, 0, 0, w); }],
+  kneepad: [1.8, (m, _u, w, s) => { tilt(m, P.pelvis, 0.7, 0, 0, w); tilt(m, P.chest, 0.35, 0.12 * s, 0, w); hand(m, s, 1.25, -1.05, 0.25, w); tilt(m, P.head, 0.15, 0, 0, w); tilt(m, P.thighL, -0.7, 0, 0, w); tilt(m, P.thighR, -0.7, 0, 0, w); }],
+  bounce: [1.6, (m, u, w) => { const a = Math.abs(Math.sin(u * 19)); tilt(m, P.thighL, -0.16 * a, 0, 0, w); tilt(m, P.thighR, -0.16 * a, 0, 0, w); tilt(m, P.shinL, 0.3 * a, 0, 0, w); tilt(m, P.shinR, 0.3 * a, 0, 0, w); both(m, 1.15, -0.25, 1.1, w * 0.7); }],
+};
+const NAMES = Object.keys(FIDGETS);
+/** What a man may do on top of. Somebody who is kneeling, carrying or giving a signal has his hands full. */
+const RESTS = new Set<Act>(["stand", "hips", "listen", "huddle"]);
+/** In a huddle nobody windmills his arms. */
+const QUIET = ["chinstrap", "helmet", "gloves", "towel", "wipe", "neck", "deepbreath", "noddeal", "shift", "lookround", "headdown"];
+/** Lays whatever he is doing at `t` over the way he stands. */
+export function fidget(m: Quat[], act: Act, t: number, seed: number): string | null {
+  if (!RESTS.has(act)) return null;
+  // Time is cut into pieces of his own length. In most of them he does something, somewhere in the middle.
+  const piece = 4.2 + seed * 2.6, n = Math.floor(t / piece + seed * 31), into = t - (n - seed * 31) * piece, r = rng(Math.floor(seed * 99991) + n * 7919), list = act === "huddle" ? QUIET : NAMES;
+  if (r() > (act === "huddle" ? 0.45 : 0.78)) return null;
+  const name = list[Math.floor(r() * list.length)], [long, does] = FIDGETS[name], start = 0.3 + r() * Math.max(0.1, piece - long - 0.6), u = (into - start) / long;
+  if (u <= 0 || u >= 1) return null;
+  does(m, u, smooth(clamp(Math.min(u, 1 - u) * long / 0.38, 0, 1)), r() < 0.5 ? 1 : -1, t);
+  return name;
+}
+
 export class Body {
   x = 0;
   z = 0;
@@ -737,6 +798,7 @@ export class Body {
     this.phase += (this.way < -0.3 ? -1 : 1) * this.speed * dt * mix(2.5, 1.62, smooth(clamp(this.speed / 6, 0, 1)));
     if (!this.wait || this.goal.act === "lie") {
       const to = this.rise ? acting("knees", this.clock, this.seed) : this.speed > 0.22 ? gait(this.phase, this.speed, this.seed) : acting(g.act, this.clock, this.seed);
+      if (!this.rise && this.speed <= 0.22 && !this.crew) fidget(to, g.act, this.clock, this.seed);
       const u = 1 - 1 / (1 + dt * (this.rise ? 3.2 : this.speed > 0.22 ? 13 : 6));
       this.turns = this.turns.map((q, i) => qNorm(qSlerp(q, to[i], u)));
       this.write(1 - 1 / (1 + dt * 9));

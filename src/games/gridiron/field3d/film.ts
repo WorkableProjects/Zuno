@@ -11,6 +11,7 @@ import { DropMark, KickMark } from "./kickMark";
 import type { Drop } from "../sim/play/manual";
 import type { BootState } from "../sim/play/boot";
 import { liveTrack, returnShot, bestAngle, cut, type Cut, shotAt, trackOf, type CameraKind, type Preset, type Shot, type Track, ballAt } from "./cameras";
+import { STRIPES } from "./look";
 import ballUrl from "./models/american-football.glb?url";
 import playerUrl from "./models/gridiron-player.glb?url";
 import type { Wear } from "../gmGear";
@@ -95,8 +96,50 @@ export interface CameraState {
 }
 
 let models: Promise<[THREE.Object3D, THREE.Object3D]> | null = null;
+/** Pebbled leather, dark red and a little tacky, four panels sewn together, and laces that stand up. */
+function leather(ball: THREE.Object3D): THREE.Object3D {
+  ball.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m || !m.isMeshStandardMaterial || !/leather/i.test(m.name)) {
+      if (!m?.isMeshStandardMaterial) return;
+      m.roughness = 0.72;
+      // The laces and the two stripes are one piece in the model. Without stripes it is only the laces that stay white.
+      if (/lace/i.test(m.name)) {
+        m.onBeforeCompile = (s) => {
+          s.uniforms.uStripes = STRIPES;
+          s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vHide;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = position - vec3(-.14, .085, 0.);");
+          s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vHide; uniform float uStripes;").replace("#include <map_fragment>", "#include <map_fragment>\nif (uStripes < .5 && abs(vHide.x) > .062) diffuseColor.rgb = vec3(.115, .028, .017);");
+        };
+        m.customProgramCacheKey = () => "gridiron-laces";
+      }
+      return;
+    }
+    m.roughness = 0.5; m.envMapIntensity = 0.8;
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uStripes = STRIPES;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vHide;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = position - vec3(-.14, .085, 0.);");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+        varying vec3 vHide; uniform float uStripes;
+        float hd_h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        /** The grain: round pebbles set close together. */
+        float pebble(vec3 p) { vec3 i = floor(p), f = fract(p); float d = 1.; for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) { vec3 g = vec3(float(x), float(y), 0.), o = g + .5 + .3 * vec3(hd_h(i + g) - .5, hd_h(i + g + 7.) - .5, 0.); d = min(d, length((f - o).xy)); } return smoothstep(.62, .2, d); }`)
+        .replace("#include <map_fragment>", `#include <map_fragment>
+        float hide_ = step(diffuseColor.g, diffuseColor.r * .62), ang_ = atan(vHide.z, vHide.y);
+        // No stripes on this one: leather all the way to the tips.
+        if (hide_ < .5 && uStripes < .5) { diffuseColor.rgb = vec3(.2, .05, .03); hide_ = 1.; }
+        vec3 grain_ = vec3(ang_ * 11., vHide.x * 150., 0.); float peb_ = pebble(grain_), close_ = clamp(1.4 - length(fwidth(grain_)) * 1.3, 0., 1.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.155, .036, .022), hide_ * .72) * mix(1., mix(.62, 1.16, peb_), hide_ * close_);
+        diffuseColor.rgb *= 1. - .5 * hide_ * smoothstep(.02, .0, abs(fract(ang_ / 1.5708 + .5) - .5)) * step(.004, .09 - abs(vHide.x) * .5);`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection, h = peb_ * .0009 * close_ * hide_; normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); }`);
+    };
+    m.customProgramCacheKey = () => "gridiron-leather";
+  });
+  return ball;
+}
+
 export function loadModels() {
-  models ??= Promise.all([playerUrl, ballUrl].map((u) => new GLTFLoader().loadAsync(u))).then(([p, b]) => [p.scene, centered(b.scene)]);
+  models ??= Promise.all([playerUrl, ballUrl].map((u) => new GLTFLoader().loadAsync(u))).then(([p, b]) => [p.scene, leather(centered(b.scene))]);
   models.catch(() => (models = null));
   return models;
 }
@@ -263,6 +306,16 @@ export class FilmPlayer {
     v.group.visible = true;
     return [v, key];
   }
+  /**
+   * The men of this film and nobody else. A replay of the play that has just been seen does not load it again, and by then some of them have
+   * walked off, others have come on, and one or two were left out because they stood in front of the camera.
+   */
+  recall() {
+    if (!this.film) return;
+    for (const v of this.pool.values()) v.group.visible = false;
+    for (const v of this.views) { v.group.visible = true; v.full(); }
+    this.ball.visible = true;
+  }
   /** A new offense, and the defense it will see, come on for their first snap. */
   bring(cue: UnitCue, spot: Parameters<Between["bring"]>[1], presented = false) {
     const taken = new Map<string, number>();
@@ -305,6 +358,31 @@ export class FilmPlayer {
     this.abilities.group.visible = on && this.stars;
   }
 
+  private mixed = new Float32Array(0);
+  /**
+   * The moment between two recorded ones, on a curve through four of them and not on a straight line between two. In slow motion a straight line
+   * shows: every joint changes its speed sixty times a second, all at once. Where something really does jump (a hit, a bounce) it stays a line.
+   */
+  private curve(d: Float32Array, size: number, i: number, u: number, frames: number): Float32Array | null {
+    if (u < 0.002 || i < 1 || i + 2 >= frames || (i + 3) * size > d.length) return null;
+    if (this.mixed.length !== size) this.mixed = new Float32Array(size);
+    const m = this.mixed, u2 = u * u, u3 = u2 * u, w0 = -0.5 * u3 + u2 - 0.5 * u, w1 = 1.5 * u3 - 2.5 * u2 + 1, w2 = -1.5 * u3 + 2 * u2 + 0.5 * u, w3 = 0.5 * u3 - 0.5 * u2;
+    const p0 = (i - 1) * size, p1 = i * size, p2 = p1 + size, p3 = p2 + size;
+    for (let o = 0; o + PART_FLOATS <= size; o += PART_FLOATS) {
+      let jerk = 0;
+      for (let c = 0; c < 3; c++) { const a = d[p1 + o + c] - d[p0 + o + c], b = d[p2 + o + c] - d[p1 + o + c], e = d[p3 + o + c] - d[p2 + o + c]; jerk = Math.max(jerk, Math.abs(b - a), Math.abs(e - b)); }
+      const line = jerk > 0.045;
+      for (let c = 0; c < 3; c++) m[o + c] = line ? d[p1 + o + c] + (d[p2 + o + c] - d[p1 + o + c]) * u : w0 * d[p0 + o + c] + w1 * d[p1 + o + c] + w2 * d[p2 + o + c] + w3 * d[p3 + o + c];
+      // Turns: all four on the same side of the ball of directions, mixed, and made a turn again.
+      const dotWith = (p: number) => (d[p + o + 3] * d[p1 + o + 3] + d[p + o + 4] * d[p1 + o + 4] + d[p + o + 5] * d[p1 + o + 5] + d[p + o + 6] * d[p1 + o + 6] < 0 ? -1 : 1);
+      const s0 = dotWith(p0), s2 = dotWith(p2), s3 = dotWith(p3);
+      let l = 0;
+      for (let c = 3; c < 7; c++) { const v = line ? d[p1 + o + c] * (1 - u) + s2 * d[p2 + o + c] * u : w0 * s0 * d[p0 + o + c] + w1 * d[p1 + o + c] + w2 * s2 * d[p2 + o + c] + w3 * s3 * d[p3 + o + c]; m[o + c] = v; l += v * v; }
+      l = Math.sqrt(l) || 1;
+      for (let c = 3; c < 7; c++) m[o + c] /= l;
+    }
+    return m;
+  }
   pose(t: number) {
     const film = this.film;
     if (!film) return;
@@ -320,7 +398,8 @@ export class FilmPlayer {
     const b = log.data.subarray((i + 1) * size, (i + 2) * size);
     const holder = log.holder[i];
     let along = false;
-    this.views.forEach((v, n) => v.pose(a, b, u, n * PART_COUNT * PART_FLOATS, (parts) => { if (this.styles!.apply(parts, n, t, n === holder)) along = true; }));
+    const between = this.curve(log.data, size, i, u, log.frames);
+    this.views.forEach((v, n) => v.pose(between ?? a, between ?? b, between ? 0 : u, n * PART_COUNT * PART_FLOATS, (parts) => { if (this.styles!.apply(parts, n, t, n === holder)) along = true; }));
     flap(performance.now() / 1000);
     // Whoever has hold of a man has hold of his shirt.
     if (this.told !== log.events.length) this.hold(log.events);
@@ -336,7 +415,8 @@ export class FilmPlayer {
       v?.helmet(t - at, this.v.set(go(0) * 0.7, 2.6 + Math.abs(go(1)) * 0.2, go(2) * 0.7), Math.round(at * 1000) + who);
     }
     const o = size - PART_FLOATS;
-    this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
+    if (between) this.ball.position.set(between[o], between[o + 1], between[o + 2]);
+    else this.ball.position.set(a[o] + (b[o] - a[o]) * u, a[o + 1] + (b[o + 1] - a[o + 1]) * u, a[o + 2] + (b[o + 2] - a[o + 2]) * u);
     this.ballPose.pose(this.ball.quaternion, log, i, u);
     // The ball goes where the hand that holds it was drawn.
     if (along) {

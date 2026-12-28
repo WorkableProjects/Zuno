@@ -201,14 +201,14 @@ float snowAt(vec2 p, float big, float mid, float dug, out float trod) {
   // A single step only presses it down. Where many have been, it is gone.
   d -= trod * (.42 + .34 * fine) * (1.3 - uState.y * .5);
   // The crew's shovels: two feet or so round every line, never the same twice.
-  float off = abs(mod(p.x + 2.5, 5.) - 2.5) - (mid - .5) * .34 - (fine - .5) * .3, wide = .1 + .2 * big, in_ = step(-.6, p.y) * step(p.y, 53.9) * step(-1., p.x) * step(p.x, 121.);
+  float off = abs(mod(p.x + 2.5, 5.) - 2.5) - (mid - .5) * .34 - (fine - .5) * .3, wide = .16 + .2 * big, in_ = step(-.6, p.y) * step(p.y, 53.9) * step(-1., p.x) * step(p.x, 121.);
   float line = (1. - smoothstep(wide - .1, wide + .3, off)) * in_, side = min(abs(p.y + .4), abs(p.y - 53.73)) - (fine - .5) * .5;
   line = max(line, 1. - smoothstep(.35, .75, side));
   line = max(line, smoothstep(.4, .72, dug + (fine - .5) * .55 + (crumb - .5) * .2));
   float bank = smoothstep(wide + .05, wide + .32, off) * (1. - smoothstep(wide + .4, wide + .95, off)) * in_;
   // They never get all of it.
-  line *= mix(1., .45, smoothstep(.72, 1., uState.y));
-  return d + bank * (.04 + .16 * mid) - line * (.3 + .62 * mid + .3 * (.5 - crumb)) ;
+  line *= mix(1., .8, smoothstep(.72, 1., uState.y));
+  return d + bank * (.04 + .16 * mid) - line * (.62 + .66 * mid + .3 * (.5 - crumb)) ;
 }
 void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   vec2 dx = dFdx(p), dy = dFdy(p);
@@ -241,6 +241,8 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
   vec3 grass = uGreen * (.42 + .58 * blades) * (1. + mow * inside) * (.88 + .24 * n1.r) * (.94 + .12 * n2.g);
   grass = mix(grass, grass * vec3(1.16, 1.04, .82), .35 * n1.g);
   grass *= mix(.86, 1., inside);
+  // Cut stems and dry tips among the green, and a tone that changes over a few yards.
+  grass = mix(grass, vec3(.34, .31, .17) * (.4 + .8 * blades), .2 * smoothstep(.52, .86, g2.g * .6 + n2.b * .5));
 
   g_wear = texture2D(uWear, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r;
   float bare = smoothstep(.25, 1.05, g_wear * (.72 + .5 * n2.r) + (.5 - high) * .45);
@@ -600,7 +602,7 @@ export class Turf {
       Object.assign(s.uniforms, this.u, this.blade);
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vField; varying float vTip;\nattribute vec3 aTuft; uniform vec4 uAt; uniform float uTall, uGo;").replace("#include <begin_vertex>", `
         vec2 rel = mod(aTuft.xy - uAt.xy, uAt.z) - uAt.z * .5, spot = uAt.xy + rel, yard = spot / ${YARD};
-        float in_ = step(-4., yard.x) * step(yard.x, 124.) * step(-1.9, yard.y) * step(yard.y, 55.2), tall = uTall * in_ * (1. - smoothstep(uAt.z * .3, uAt.z * .5, length(rel))) * (.62 + .7 * aTuft.z);
+        float in_ = step(-4., yard.x) * step(yard.x, 124.) * step(-1.9, yard.y) * step(yard.y, 55.2), tall = uTall * in_ * (1. - smoothstep(uAt.z * .3, uAt.z * .5, length(rel))) * (.62 + .7 * aTuft.z) * smoothstep(.55, 1.5, distance(vec3(spot.x, .03, spot.y), cameraPosition));
         float turn = aTuft.z * 91.; vec2 c = vec2(cos(turn), sin(turn)), leaf = vec2(position.x * c.x - position.z * c.y, position.x * c.y + position.z * c.x);
         float wave = sin(uGo * 2.3 + spot.x * 1.7 + spot.y * 1.1) + .5 * sin(uGo * 5.1 + aTuft.z * 40.);
         vec3 transformed = vec3(spot.x + leaf.x + position.y * wave * .004, position.y * tall, spot.y + leaf.y + position.y * wave * .003);
@@ -644,7 +646,7 @@ export class Turf {
     const zone = inkOf(look.zoneInk, home.colors), other = zone.toLowerCase() === home.colors[0].toLowerCase() ? home.colors[1] : home.colors[0];
     set("uZone", zone);
     set("uZone2", readable(zone, other));
-    set("uGreen", { natural: "#456F42", deep: "#335F38", bright: "#5A8A43", dry: "#6F7A45", club: "#456F42", own: "#456F42" }[look.grass]);
+    set("uGreen", { natural: "#48683E", deep: "#37593A", bright: "#587F42", dry: "#6F7A45", club: "#456F42", own: "#456F42" }[look.grass]);
     if (look.grass === "own") set("uGreen", inkOf(look.turfInk ?? "a", home.colors));
     set("uPaint", look.lineInk ? inkOf(look.lineInk, home.colors) : "#DDE0D8");
     if (look.grass === "club") (this.u.uGreen.value as THREE.Color).set(home.colors[0]).lerp(new THREE.Color("#456F42"), 0.22);

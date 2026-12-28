@@ -5,7 +5,7 @@ import { OUT } from "./caught";
 import { BLOWN, SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
-import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
+import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay, STRIPES } from "./look";
 import { Contacts, Finish, standsAt, sunWalls } from "./finish";
 import type { Sun } from "../gmSun";
 import { partOf } from "../gmSun";
@@ -188,6 +188,7 @@ export class FieldStage {
   }
 
   private build() {
+    STRIPES.value = this.o.home.level ? 1 : 0;
     this.stadium?.dispose();
     if (this.turf) {
       this.scene.remove(this.turf.mesh);

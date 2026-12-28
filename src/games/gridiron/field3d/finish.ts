@@ -138,6 +138,10 @@ void main() {
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
   float l = dot(c, vec3(.2126, .7152, .0722));
   c = mix(c, c * c * (3. - 2. * c), uContrast);
+  // What a camera does to colour: the brightest parts go toward white, grass is never as green as paint, and nothing is purer than cloth and skin are.
+  float leaf = clamp(c.g - max(c.r, c.b), 0., 1.);
+  c = mix(c, vec3(l) * vec3(1.03, 1., .93), clamp(leaf * 1.5, 0., .34));
+  c = mix(vec3(l), c, mix(.93, .8, smoothstep(.7, 1., l)));
   float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
   c = mix(vec3(l), c, 1. + uVibrance * (1. - (most - least)));
   c += uLow * (1. - smoothstep(0., .55, l)) + uHigh * smoothstep(.45, 1., l);

@@ -184,16 +184,18 @@ void main() {
   float k = b.x;
   float mostly = vMore.w > .5 ? 1. - uHome : uHome;
   vec3 one = vMore.w > .5 ? uC : uA, two = vMore.w > .5 ? uD : uB;
-  vec3 plain = k < .35 ? vec3(.5, .51, .5) : k < .6 ? vec3(.055, .06, .07) : k < .8 ? vec3(.13, .16, .22) : vec3(.33, .25, .19);
-  vec3 shirt = a.z < mostly * .74 ? one : a.z < mostly * .9 ? two * .8 : plain;
-  shirt = mix(vec3(dot(shirt, vec3(.3, .5, .2))), shirt, .82) * (.72 + .42 * b.w);
+  // What people really have on: gray hoods, black jackets, denim, tan, olive, a white shirt, now and then something loud.
+  vec3 plain = k < .2 ? vec3(.36, .37, .38) : k < .4 ? vec3(.045, .05, .058) : k < .55 ? vec3(.09, .13, .21) : k < .67 ? vec3(.3, .23, .16) : k < .78 ? vec3(.62, .61, .58) : k < .87 ? vec3(.12, .14, .09) : k < .94 ? vec3(.2, .06, .05) : vec3(.42, .3, .1);
+  vec3 shirt = a.z < mostly * .5 ? one : a.z < mostly * .66 ? two * .8 : plain;
+  shirt = mix(vec3(dot(shirt, vec3(.3, .5, .2))), shirt, .74) * (.5 + .62 * b.w);
   vec3 skin = mix(vec3(.62, .37, .24), vec3(.16, .075, .04), b.y * b.y);
   vec3 hat = b.w < .3 ? one : b.w < .45 ? two : vec3(.035, .025, .02);
   vec3 c = (t.r * shirt + t.g * skin + t.b * hat) / max(t.a, .01);
   // Far away each person is a few pixels: pull colours together so the stand does not sparkle.
   float far = smoothstep(.08, .7, fwidth(vSeat.x));
-  vec3 mean = mix(mix(vec3(.16), two, .16), one, .55) * .8;
-  c = mix(c, mean, far * .82);
+  vec3 mean = mix(mix(vec3(.14, .135, .13), two, .15), one, .4) * .78;
+  mean = mix(vec3(dot(mean, vec3(.3, .5, .2))), mean, .8) * (.8 + .4 * b.w);
+  c = mix(c, mean, far * .74);
   // A striped shirt here, a scarf there, a number on the chest: small things that make a face in the crowd.
   if (far < .7 && t.r > .5) { if (b.z < .16) c *= .72 + .56 * step(.5, fract(q.y * 13.)); else if (b.z < .3 && q.y > .46 + up * .24 && q.y < .53 + up * .24) c = two * .8; else if (b.z < .52 && abs(q.x - .5) < .1 && abs(q.y - (.36 + up * .24)) < .06) c = mix(c, two, .75 * (1. - far)); }
   c *= (uLight + uSunC * vSun) * vMore.y * mix(.5, 1.08, smoothstep(.05, .62, vH));

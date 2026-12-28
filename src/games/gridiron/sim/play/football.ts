@@ -552,6 +552,8 @@ export class Football extends Stage {
     const v = slowIn ? Math.min(speed, Math.max(0.4, l / slowIn)) : speed;
     return { vel: [(d[0] / l) * v, (d[2] / l) * v], ...more };
   }
+  /** How hard he goes up for a hurdle, m/s: over a man who has ducked his head, and over a standing one if he has the gift. */
+  protected leapOver(i: number, me: PlayerBody): number { return 3.35 + 0.75 * me.build.agility + 0.25 * (this.pl[i].flash ?? 0.5) - Math.max(0, this.pl[i].weightLb - 225) / 130; }
   protected vaulted: number[] = [];
   /** A man on the ground right in his path, and no time to go round: up and over him, if he has the feet for it. */
   protected vault(i: number, me: PlayerBody, it: Intent): Intent {
@@ -566,7 +568,7 @@ export class Football extends Stage {
       this.vaulted[i] = this.t + 1.1;
       if (this.rand() > 0.3 + 0.65 * me.build.agility - (this.pl[i].weightLb > 280 ? 0.4 : 0)) return it;
       this.note("vault", i, o.id, true);
-      return { ...it, jump: 1.9 + 0.5 * me.build.agility, tuck: true };
+      return { ...it, jump: 2.3 + 0.6 * me.build.agility, tuck: true };
     }
     return it;
   }
@@ -2317,7 +2319,7 @@ export class Football extends Stage {
     if (!pick) return null;
     const ok = this.rand() < pick.chance;
     const note = this.note(pick.move, i, who, ok);
-    const secs = { jumpcut: 0.52, juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.62, truck: 0.5, hesitate: 0.52 }[pick.move as "juke"] ?? 0.4;
+    const secs = { jumpcut: 0.52, juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.86, truck: 0.5, hesitate: 0.52 }[pick.move as "juke"] ?? 0.4;
     const act = this.start(i, { move: pick.move, side: pick.side, on: who, ok, go: head, note }, secs);
     if (ok) this.beaten(act, him, head, secs, mine.str);
     return this.perform(me, act);
@@ -2390,7 +2392,7 @@ export class Football extends Stage {
         return it;
       }
       case "hurdle":
-        return { vel: [a.go[0] * top, a.go[2] * top], face: atan2(a.go[0], a.go[2]), jump: u < 0.06 ? 2.7 + 0.8 * me.build.agility : undefined, tuck: true, arms: "carry" };
+        return { vel: [a.go[0] * top, a.go[2] * top], face: atan2(a.go[0], a.go[2]), jump: u < 0.06 ? this.leapOver(this.players.indexOf(me), me) : undefined, tuck: true, arms: "carry" };
       case "leap":
         return { vel: [a.go[0] * top, 0], face: atan2(a.go[0], 0), jump: u < 0.06 ? 3 + 0.7 * me.build.agility : undefined, tuck: u < 0.3, lean: 0.5, arms: "carry", handR: u > 0.2 ? add(me.part(P.chest), [a.go[0] * 0.65, 0.1, 0]) : undefined, handVel: me.comVel };
       case "truck":
@@ -2596,9 +2598,9 @@ export class Football extends Stage {
     if (m && m.t < 0.4 && m.t > 0.12 && m.at[1] > 0.7 && this.t >= (this.oneHand[i] ?? 0)) {
       // Just out of reach of both hands, one of them might still get there.
       const off = Math.sqrt((m.at[0] - me.com[0] - me.comVel[0] * m.t) ** 2 + (m.at[2] - me.com[2] - me.comVel[2] * m.t) ** 2);
-      if (off > 0.42 && off < 1.15) {
+      if (off > 0.42 && off < 1.15 + 0.3 * this.gift(i)) {
         this.oneHand[i] = this.t + 0.02;
-        if (this.rand() < 0.1 + 0.25 * hands + 0.24 * (this.pl[i].flash ?? 0.5)) { this.oneHand[i] = this.t + 0.7; this.note("onehand", i); }
+        if (this.rand() < 0.1 + 0.25 * hands + 0.24 * (this.pl[i].flash ?? 0.5) + 0.22 * this.gift(i)) { this.oneHand[i] = this.t + 0.7; this.note("onehand", i); }
         else this.spent[i] = this.t + 0.12;
       }
     }
@@ -2618,7 +2620,7 @@ export class Football extends Stage {
       // His feet will not get him there, not even with a hard last step. A full stretch adds about a metre.
       // A defender who lays out and misses has given up the tackle, so he needs help close by.
       const safe = i < 11 || this.players.some((o) => o.id >= 11 && o.id !== i && !o.down && o.com[0] > me.com[0] && xz(o.com, me.com) < 7);
-      if (straight && safe && (i < 11 || hands > 0.3) && miss > 0.6 + 3 * m.t * m.t && miss < 1.8 && len(flat(me.comVel)) > 2.2 && this.rand() < 0.4 + 0.5 * sense) {
+      if (straight && safe && (i < 11 || hands > 0.3) && miss > 0.6 + 3 * m.t * m.t && miss < 1.8 + 0.4 * this.gift(i) && len(flat(me.comVel)) > 2.2 && this.rand() < 0.4 + 0.5 * sense) {
         this.note("divecatch", i);
         this.spent[i] = this.t + 2;
         return { ...track(me, m.at, m.t, this.w.vel(this.ball.body)), dive: true };
@@ -2626,6 +2628,8 @@ export class Football extends Stage {
     }
     return null;
   }
+  /** 0 for nearly everybody, up to 1 for the few with sure hands and a taste for it: the catches nobody believes until the replay. */
+  protected gift(i: number): number { return clamp(((this.pl[i].flash ?? 0.5) - 0.62) / 0.33, 0, 1) * clamp((this.q(i, "cat") - 0.55) / 0.35, 0, 1); }
   /** Bending for a low ball, or turning back for one behind him. */
   protected stoop: Array<{ until: number; low: boolean } | undefined> = [];
   /** Until when he is going after it with one hand. */
@@ -3441,7 +3445,7 @@ export class Football extends Stage {
       const mitts = dist(near, mid);
       const both = laid ? first < 0.36 * early : (first < 0.3 * early && Math.max(dl, dr) < 0.62 * early) || dist(near, mid) < 0.26 * early;
       const paw = this.t < (this.oneHand[i] ?? 0);
-      const one = first < (swat ? 0.27 : paw ? 0.31 : 0.23) * early;
+      const one = first < (swat ? 0.27 : paw ? 0.31 + 0.07 * this.gift(i) : 0.23) * early;
       if (!both && !one) continue;
       // One hand is there and the ball is still coming in between the two: he lets the other one close on it.
       if (!both && this.forward && i === this.tracker && !swat && !paw && u >= DT * 0.999 && mitts < 0.7) continue;
@@ -3455,7 +3459,7 @@ export class Football extends Stage {
       const crowd = this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 0.95) ? 0.5 + 0.28 * cat * this.fx(i, "catchContact") : 1;
       // With nobody near him he turns to it, watches it all the way in and has both hands ready.
       const alone = i === this.tracker && this.forward && crowd === 1 && !this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 2) ? 1.3 : 1;
-      const grip = alone * (soft ? 1.9 : 1) * (both ? 690 : paw ? 410 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.22 * this.inp.weather.wet - 0.08 * this.inp.weather.snow - 0.07 * (this.inp.weather.cold ?? 0) - 0.08 * (this.inp.weather.murk ?? 0)) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1) * this.handsOf(i);
+      const grip = alone * (soft ? 1.9 : 1) * (both ? 690 : paw ? 410 + 240 * this.gift(i) : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.22 * this.inp.weather.wet - 0.08 * this.inp.weather.snow - 0.07 * (this.inp.weather.cold ?? 0) - 0.08 * (this.inp.weather.murk ?? 0)) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1) * this.handsOf(i);
       // Defenders arrive to knock it down. Only a few of the balls they touch are ones they can bring in.
       // A ball already knocked up in the air is a gift.
       const popped = speed < 8;

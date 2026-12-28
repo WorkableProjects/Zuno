@@ -167,7 +167,14 @@ export function figureMaterials(): { skin: THREE.MeshStandardMaterial; shadow: T
   skin.onBeforeCompile = (s) => {
     s.uniforms.uSoaked = SOAKED;
     s.uniforms.uBlown = BLOWN;
-    s.fragmentShader = WET_HEAD + s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${wetBody("0.", "0.")}`);
+    s.fragmentShader = WET_HEAD + s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {
+        // Folds across the shirt and behind the knees, and a little less light in them.
+        float near = clamp(1.5 - length(vViewPosition) / 26., 0., 1.), wave = vStand.y * 41. + sin(vStand.x * 19. + vStand.z * 11.) * 2.4, fold = sin(wave) * smoothstep(.1, .3, vStand.y) * smoothstep(1.62, 1.38, vStand.y);
+        normal = normalize(normal + (viewMatrix * vec4(sin(vStand.x * 27.) * .3, cos(wave), .2 * fold, 0.)).xyz * .17 * near * smoothstep(1.62, 1.38, vStand.y));
+        diffuseColor.rgb *= 1. - .13 * near * (.5 - .5 * fold);
+      }
+      ${wetBody("0.", "0.")}`);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
         attribute vec3 iCol;

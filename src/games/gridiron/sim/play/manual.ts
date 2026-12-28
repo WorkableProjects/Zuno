@@ -90,7 +90,7 @@ export interface Live {
   readonly leaves: number;
 }
 const NEVER = 1e6;
-const MOVE_SECS: Partial<Record<MoveName, number>> = { juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.62, truck: 0.5, hesitate: 0.52, reach: 0.5 };
+const MOVE_SECS: Partial<Record<MoveName, number>> = { juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.86, truck: 0.5, hesitate: 0.52, reach: 0.5 };
 const EMPTY: LiveSetup = { side: 0, audibles: [], defAudibles: [], covers: [], subs: [], clock: 25 };
 
 type Player = new (J: JoltModule, inp: PlayInput) => Football;
