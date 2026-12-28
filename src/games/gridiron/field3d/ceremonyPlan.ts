@@ -47,7 +47,7 @@ export const walkoutBeat = (t: number, stars: number) => (t < BURST ? -1 : Math.
 // ---------------------------------------------------------------------------
 // Bodies
 
-export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip";
+export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip" | "point" | "wings" | "fold" | "flex" | "stomp" | "call" | "toss" | "reach";
 export interface Stand { x: number; y?: number; z: number; /** Heading: 0 faces down the field, a quarter turn faces the far sideline. */ yaw: number; pose: Pose; /** Seconds, offset per man. */ t: number; speed?: number }
 
 const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1];
@@ -56,6 +56,10 @@ export const q3 = (x: number, y = 0, z = 0): Quat => qMul(qAxis(Y, y), qMul(qAxi
 /** Arm hanging at the side by `drop`, swung back and forth by `swing`, bent at the elbow by `bend`. */
 export const arm = (side: 1 | -1, drop: number, swing: number, bend: number, out = 0): [Quat, Quat] => [qMul(qAxis(X, swing), qAxis(Z, -side * (drop - out))), qAxis(Y, -side * bend)];
 
+/** The shortest turn that takes one direction to another. */
+const fromTo = (a: V3, b: V3): Quat => { const l = Math.sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]), c: V3 = [b[0] / l, b[1] / l, b[2] / l], w = 1 + a[0] * c[0] + a[1] * c[1] + a[2] * c[2], q: Quat = [a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0], w], n = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + w * w) || 1; return [q[0] / n, q[1] / n, q[2] / n, w / n]; };
+/** An arm by where its two halves point, as seen from his chest: across, up and forward. */
+const reach = (side: 1 | -1, upper: V3, fore: V3): [Quat, Quat] => { const u = fromTo([side, 0, 0], upper); return [u, fromTo([side, 0, 0], qRot([-u[0], -u[1], -u[2], u[3]], fore))]; };
 /** Each part turned against the one it hangs from, and how far off the ground he is. */
 export function poseTurns(s: Pick<Stand, "pose" | "t" | "speed">): { turns: Quat[]; air: number } {
   const turns: Quat[] = Array.from({ length: PART_COUNT }, () => QI);
@@ -109,6 +113,51 @@ export function poseTurns(s: Pick<Stand, "pose" | "t" | "speed">): { turns: Quat
       set(P.armL, P.foreL, arm(1, mix(1.0, -1.4, up), mix(-0.9, -0.42, up), mix(0.9, 0.12, up)));
       set(P.armR, P.foreR, arm(-1, mix(1.0, -1.4, up), mix(-0.9, -0.42, up), mix(0.9, 0.12, up)));
       turns[P.head] = q3(-0.35 * up);
+    } else if (s.pose === "point") {
+      // At the camera, twice, and he means it.
+      const jab = smooth(clamp(t / 0.35, 0, 1)) * (1 - 0.22 * Math.max(0, Math.sin(t * 7.2)) * (t < 1.7 ? 1 : 0.2));
+      set(P.armR, P.foreR, arm(-1, mix(1.3, 0.2, jab), mix(0, -1.38, jab), mix(0.6, 0.12, jab)));
+      set(P.armL, P.foreL, arm(1, 1.05, 0.25, 1.5));
+      turns[P.chest] = q3(0.1, 0.2 * jab); turns[P.head] = q3(0.02, -0.14 * jab, 0.05);
+    } else if (s.pose === "wings") {
+      // Arms wide, chest out, one knee and then the other.
+      const w = t * 3.1, k = Math.sin(w), open = smooth(clamp(t / 0.4, 0, 1));
+      turns[P.pelvis] = q3(-0.1, k * 0.12, k * 0.07); turns[P.chest] = q3(-0.2, -k * 0.16, -k * 0.1); turns[P.head] = q3(-0.12, k * 0.2);
+      turns[P.thighL] = q3(-0.12 - Math.max(0, k) * 0.95, 0, 0.16); turns[P.shinL] = q3(0.2 + Math.max(0, k) * 1.25); turns[P.footL] = q3(-0.08);
+      turns[P.thighR] = q3(-0.12 - Math.max(0, -k) * 0.95, 0, -0.16); turns[P.shinR] = q3(0.2 + Math.max(0, -k) * 1.25); turns[P.footR] = q3(-0.08);
+      set(P.armL, P.foreL, arm(1, mix(1.3, 0.42, open) - k * 0.14, 0.18, 0.3)); set(P.armR, P.foreR, arm(-1, mix(1.3, 0.42, open) + k * 0.14, 0.18, 0.3));
+    } else if (s.pose === "fold") {
+      // Arms folded, chin up, going nowhere.
+      set(P.armL, P.foreL, reach(1, [0.34, -0.8, 0.5], [-0.9, 0.06, 0.42])); set(P.armR, P.foreR, reach(-1, [-0.34, -0.72, 0.62], [0.9, 0.2, 0.36]));
+      turns[P.chest] = q3(-0.07, Math.sin(t * 0.9) * 0.05); turns[P.head] = q3(-0.1 + 0.07 * Math.sin(t * 1.4), 0.12);
+    } else if (s.pose === "flex") {
+      // Both arms up at the shoulder, fists by his ears.
+      const up = smooth(clamp(t / 0.45, 0, 1)), pump = 0.14 * Math.sin(t * 6.2);
+      turns[P.armL] = q3(0.12, 0, mix(-1.3, 0.12, up)); turns[P.foreL] = q3(0, 0, (1.75 + pump) * up); turns[P.armR] = q3(0.12, 0, -mix(-1.3, 0.12, up)); turns[P.foreR] = q3(0, 0, -(1.75 + pump) * up);
+      turns[P.chest] = q3(-0.12 + pump * 0.4); turns[P.head] = q3(0.06, Math.sin(t * 2.1) * 0.35);
+    } else if (s.pose === "stomp") {
+      // Down low and swaying, talking to somebody.
+      const w = Math.sin(t * 5.2);
+      turns[P.pelvis] = q3(0.32, w * 0.12, w * 0.08); turns[P.chest] = q3(0.18, -w * 0.18); turns[P.head] = q3(-0.46, w * 0.12);
+      turns[P.thighL] = q3(-0.72, 0, 0.26); turns[P.thighR] = q3(-0.72, 0, -0.26); turns[P.shinL] = turns[P.shinR] = q3(0.8); turns[P.footL] = turns[P.footR] = q3(-0.4);
+      set(P.armL, P.foreL, arm(1, 0.95, -0.35 + w * 0.22, 1.25)); set(P.armR, P.foreR, arm(-1, 0.95, -0.35 - w * 0.22, 1.25));
+      air = 0;
+    } else if (s.pose === "toss") {
+      // The ball goes from one hand to the other and back, and he never looks at it.
+      const w = Math.sin(t * 3.4);
+      set(P.armL, P.foreL, reach(1, [0.3, -0.86, 0.3], [-0.12 - 0.1 * w, 0.05 + 0.22 * Math.max(0, w), 0.9])); set(P.armR, P.foreR, reach(-1, [-0.3, -0.86, 0.3], [0.12 - 0.1 * w, 0.05 + 0.22 * Math.max(0, -w), 0.9]));
+      turns[P.chest] = q3(-0.04, w * 0.08); turns[P.head] = q3(-0.08, 0.06 * Math.sin(t));
+    } else if (s.pose === "reach") {
+      // Off the ground for one he has no business catching, with one hand.
+      const up = smooth(clamp(t / 0.5, 0, 1)), hang = Math.sin(clamp(t / 1.7, 0, 1) * Math.PI);
+      set(P.armR, P.foreR, reach(-1, [mix(-0.5, -0.42, up), mix(-0.8, 0.9, up), 0.12], [-0.1, mix(-0.6, 1, up), 0.1])); set(P.armL, P.foreL, reach(1, [0.85, mix(-0.7, 0.05, up), -0.1], [0.75, 0.35, 0.3]));
+      turns[P.pelvis] = q3(-0.12, 0.2, 0.14 * hang); turns[P.chest] = q3(-0.16, 0.12, 0.16 * hang); turns[P.head] = q3(-0.5 * up, 0, 0.1);
+      turns[P.thighL] = q3(-0.95 * hang, 0, 0.12); turns[P.shinL] = q3(1.35 * hang); turns[P.thighR] = q3(0.28 * hang, 0, -0.08); turns[P.shinR] = q3(0.5 * hang); air = 0.62 * hang;
+    } else if (s.pose === "call") {
+      // Hands round his mouth to change the play, then one finger along the line.
+      const send = smooth(clamp((t - 0.9) / 0.3, 0, 1));
+      set(P.armL, P.foreL, reach(1, [0.62, mix(-0.25, -0.8, send), 0.6], [mix(-0.5, -0.1, send), mix(0.72, 0.1, send), mix(0.35, 0.9, send)])); set(P.armR, P.foreR, reach(-1, [mix(-0.62, -0.9, send), mix(-0.25, 0.1, send), mix(0.6, 0.42, send)], [mix(0.5, -0.9, send), mix(0.72, 0.16, send), mix(0.35, 0.4, send)]));
+      turns[P.chest] = q3(0.12, -0.3 * send); turns[P.head] = q3(-0.05, -0.55 * send);
     } else {
       // The coin leaves his thumb.
       const flick = smooth(clamp((t - 0.9) / 0.25, 0, 1)) * (1 - smooth(clamp((t - 1.7) / 0.7, 0, 1)));

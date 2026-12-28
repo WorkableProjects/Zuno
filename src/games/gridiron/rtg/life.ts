@@ -10,6 +10,7 @@ import { addStats, completePlayer, emptyStats, generatePlayer, makeContract, ovr
 import { clamp, gauss, hashSeed, pick, randInt, rngFor } from "../gmRandom";
 import type { AttrKey, Career, Player, ScheduledGame, StatLine, Team } from "../gmTypes";
 import { validateRules } from "../gmRules";
+import type { StadiumTeam } from "../field3d/look";
 import { traitFor } from "../sim/abilities/defs";
 import { age, BUILDS, buy, costOf, fitOf, openGates, overallOf, type Opened, type Points } from "./growth";
 import { gradeGame, type Deeds, type GameGrade, type Situation } from "./impact";
@@ -256,6 +257,12 @@ export const callsOf = (l: Life): "coach" | "checks" | "sheet" =>
 /** Somebody new to win over. */
 const newCoach = (l: Life) => { l.together = 0; l.sheet = false; l.trusts = []; };
 
+/** A club of the draft as a stage has to see it: with its logo and its uniform. The life itself keeps only its name and its colors. */
+export function clubLook(l: Pick<Life, "clubs" | "nfl">, id: number): StadiumTeam {
+  const c = l.clubs.find((x) => x.id === id) ?? l.clubs[0];
+  return { ...c, logo: { shape: "shield", glyph: c.name[0], ...(l.nfl ? { image: { data: `nfl/${c.abbr}.webp` } } : {}) }, ...(l.nfl ? { nfl: true } : {}) };
+}
+
 /** The all-star game: the best of the college league, East against West, with him behind the first center. A league of its own; the save is not touched. */
 export function starDay(l: Life): { c: Career; game: ScheduledGame } {
   const from = structuredClone(l.world!), c: Career = { ...from, userTeam: 0, schedule: [], seasonStats: {} }, teams = [c.teams[0], c.teams[1]], all = Object.values(c.players).filter((p) => p.teamId !== null && !p.injury), used = new Set<number>([l.man]);
@@ -273,7 +280,8 @@ export function starDay(l: Life): { c: Career; game: ScheduledGame } {
   mine.teamId = 0; mine.injury = null; mine.fatigue = 0;
   teams.forEach((t) => { const taken = new Set<number>(t.id === 0 ? [mine.num] : []); for (const p of all) if (p.teamId === t.id && p.id !== l.man) { if (taken.has(p.num)) { let x = 1; while (taken.has(x)) x++; p.num = Math.min(99, x); } taken.add(p.num); } autoDepth(t, c.players); });
   teams[0].depth.QB = [l.man, ...(teams[0].depth.QB ?? []).filter((x) => x !== l.man)];
-  const game: ScheduledGame = { id: 990001, week: 15, home: 0, away: 1, neutral: true };
+  // Special: it is in no table, so nothing about a playoff race belongs to it.
+  const game: ScheduledGame = { id: 990001, week: 15, home: 0, away: 1, neutral: true, special: "All-star game" };
   c.schedule = [game];
   return { c, game };
 }

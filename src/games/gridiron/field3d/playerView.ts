@@ -13,6 +13,7 @@ import { canvas, drawCrest } from "./paint";
 import { morph, shapeOf, type Shape } from "./bodyShape";
 import { platePicture, plateTexture } from "./numbers";
 import { coachParts } from "./coachBody";
+import { firstOf, land, OUT } from "./caught";
 import { layersOf, sewn, type Layers } from "./layers";
 import { clothOf, dress, plainly, suitOf, swayOf, zoned, type Suit } from "./suit";
 import { inkHex, ZONE, type Ink, type Kit, type Uniform } from "./uniforms";
@@ -352,7 +353,7 @@ export class PlayerView {
       this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
       this.body = body;
       this.gear = hang(this.own, trim, false);
-      if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
+      if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names, wear.gear.made?.visor, look), visorMaterial(wear.gear.visor, look, wear.gear.made?.visor), false);
     }
     this.skin.add(rig);
     if (!wear.civil || wear.badge) for (const s of wear.badge ? [-1] : [1, -1]) {
@@ -605,9 +606,13 @@ export class PlayerView {
     const speed = Math.min(10, w.length()), e = 1 - Math.exp(-dt * 7);
     // `drift` follows his speed a moment late. The difference is what pulls at the cloth.
     drift.lerp(w, e);
-    w.sub(drift).multiplyScalar(-0.012).addScaledVector(drift, -0.0011).clampLength(0, 0.03).applyQuaternion(this.r.copy(this.turns[P.spine]).invert());
+    // The wind gets under it: it pushes the cloth its own way and lets it snap back between gusts. Soaked cloth clings and hangs.
+    const cling = 1 - 0.65 * this.layers.air.x, blow = this.outdoors ? OUT.wind * cling : 0;
+    w.sub(drift).multiplyScalar(-0.012).addScaledVector(drift, -0.0011).multiplyScalar(cling);
+    if (blow > 0.2) w.addScaledVector(OUT.blow, 0.0052 * cling * (1 + 0.28 * Math.sin(now * 7.3 + this.seed * 40)));
+    w.clampLength(0, 0.055).applyQuaternion(this.r.copy(this.turns[P.spine]).invert());
     const s = 1 - Math.exp(-dt * 14);
-    sway.set(sway.x + (w.x - sway.x) * s, sway.y + (w.y - sway.y) * s, sway.z + (w.z - sway.z) * s, sway.w + (0.0007 * speed - sway.w) * s);
+    sway.set(sway.x + (w.x - sway.x) * s, sway.y + (w.y - sway.y) * s, sway.z + (w.z - sway.z) * s, sway.w + (0.0007 * speed * cling + 0.0011 * Math.min(7, blow) - sway.w) * s);
   }
   private locks: THREE.Mesh | null = null;
   private readonly swing = { x: 0, z: 0, vx: 0, vz: 0, at: 0 };
@@ -640,6 +645,7 @@ export class PlayerView {
     // Down on the grass: earth where he lies, green where he slides.
     const low = this.parts[P.pelvis].elements[13];
     if (low < 0.5) { marks.x = Math.min(1, marks.x + dt * 0.05 * (1 + speed)); marks.y = Math.min(1, marks.y + dt * 0.09 * speed); }
+    this.weathered(dt, speed, low < 0.5);
     // Blinks come every few seconds, now and then two at once. Mouth open for air, brow down when he strains.
     const u = (now * 0.27 + this.seed * 17) % 1, twice = Math.floor(now * 0.27 + this.seed * 17) % 5 === 0;
     const shut = (at: number) => Math.max(0, 1 - Math.abs(u - at) / 0.022);
@@ -650,6 +656,20 @@ export class PlayerView {
     if (this.speaking) face.y = Math.max(0, 0.2 + 0.42 * Math.sin(now * 17 + 2.2 * Math.sin(now * 5.3)) + 0.18 * Math.sin(now * 31));
     else if (this.make.wear.coach?.mouth === "gum") face.y = Math.max(0, 0.1 + 0.13 * Math.sin(now * 7.4 + Math.sin(now * 0.9) * 3));
     face.z += (Math.max(work, 0.8 * Math.max(life.x, life.y) * this.heat) - face.z) * k;
+  }
+  /** Out on the field, where the weather is. In a studio or a dressing room there is none. */
+  outdoors = false;
+  private been = -1;
+  private weathered(dt: number, speed: number, down: boolean) {
+    const { air } = this.layers;
+    if (!this.outdoors) { air.set(0, 0, 0, 0); return; }
+    if (this.been !== OUT.day) { this.been = OUT.day; firstOf(air, (this.seed * 7.3) % 1); }
+    land(air, dt, speed, down, this.heat);
+    if (!OUT.shed || down) return;
+    const head = this.parts[P.head].elements, { drift } = this, off = (kind: "powder" | "water" | "dust", much: number) => { if (Math.random() < dt * much) OUT.shed!(kind, this.at.x + (Math.random() - 0.5) * 0.4, head[13] - 0.25 * Math.random(), this.at.z + (Math.random() - 0.5) * 0.4, drift.x, drift.z); };
+    if (speed > 3.2 && air.y > 0.15) off("powder", 7 * air.y);
+    if (OUT.rain > 0.1 && air.x > 0.3) off("water", 3 * air.x + speed);
+    if (speed > 4 && air.z > 0.2) off("dust", 3 * air.z);
   }
   /** He has the word. */
   speaking = false;

@@ -273,6 +273,14 @@ export class StadiumBed {
       this.air = { sky: now.sky, source, level };
     });
   }
+  /** A gust: the wind that is on already swells and dies away again. */
+  gust(power: number) {
+    if (!this.air) return;
+    const { gain } = this.air.level, t = this.ac.currentTime, had = gain.value;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(had * (1 + 0.9 * power), t, 0.3);
+    gain.setTargetAtTime(had, t + 1.3, 1.2);
+  }
   /** Real thunder, some seconds after the flash. The longer it takes the farther off it was: quieter, and only its low end. */
   thunder(after: number) {
     const ac = this.ac, name = STRIKES[this.strikes++ % STRIKES.length], near = clamp01(1 - after / 9);
@@ -387,6 +395,9 @@ const JUMP = 0.8;
 /** Real seconds between two of the same cue. */
 const GAP: Partial<Record<CueName, number>> = { pads: 0.05, hit: 0.09, turf: 0.1, step: 0.12, whistle: 0.6, cheer: 0.7, groan: 0.7, roar: 2, boo: 1.5, gasp: 0.6, ohh: 0.8, boom: 0.25 };
 
+interface GroundNoise { what: "steps" | "dive"; ground: "water" | "snow" | "dust"; power: number; pan: number }
+/** How far apart the sounds in each file are, and how many there are (scripts/gridiron/steps.py). */
+export const GROUND = { "steps-snow": [0.5, 12], "steps-wet": [0.5, 8], "steps-dust": [0.5, 6], "dive-snow": [1, 3], "dive-wet": [1.6, 2] } as const;
 export class StadiumSound {
   private voice: SfxBed | null = null;
   private field: { voice: SfxBed; rack: Rack } | null = null;
@@ -426,7 +437,10 @@ export class StadiumSound {
     document.addEventListener("visibilitychange", sync);
     const thunder = (e: Event) => this.bed?.thunder((e as CustomEvent<number>).detail);
     window.addEventListener?.("gridiron:thunder", thunder);
-    this.off = [subscribeSfx(sync), subscribeMuted(sync), () => ac?.removeEventListener?.("statechange", sync), () => document.removeEventListener("visibilitychange", sync), () => window.removeEventListener?.("gridiron:thunder", thunder)];
+    const ground = (e: Event) => this.ground((e as CustomEvent<GroundNoise>).detail), gust = (e: Event) => this.bed?.gust((e as CustomEvent<number>).detail);
+    window.addEventListener?.("gridiron:ground", ground);
+    window.addEventListener?.("gridiron:gust", gust);
+    this.off = [subscribeSfx(sync), subscribeMuted(sync), () => ac?.removeEventListener?.("statechange", sync), () => document.removeEventListener("visibilitychange", sync), () => { window.removeEventListener?.("gridiron:ground", ground); window.removeEventListener?.("gridiron:gust", gust); }, () => window.removeEventListener?.("gridiron:thunder", thunder)];
     this.sync();
   }
   leave() {
@@ -434,6 +448,21 @@ export class StadiumSound {
     this.off = [];
     this.weather = null;
     this.sync();
+  }
+  private readonly trod = { steps: 0, dive: 0, last: -1 };
+  /** A shoe or a body in the snow, the wet or the dust, as it is seen: never the same recording twice running, and never a rattle of them. */
+  private ground({ what, ground, power, pan }: GroundNoise) {
+    const rack = this.field?.rack;
+    if (!rack || this.weather === "Dome" || this.near < 0.5 || (what === "steps" && this.speed > 2)) return;
+    const name = what === "steps" ? (`steps-${ground === "water" ? "wet" : ground}` as const) : ground === "snow" ? "dive-snow" : ground === "water" ? "dive-wet" : "steps-dust", now = rack.ac.currentTime;
+    if (now - this.trod[what] < (what === "steps" ? 0.075 : 0.25) || power < 0.06 || rack.voices > 11) return;
+    this.trod[what] = now;
+    void loadLater(rack.ac, name);
+    const slot = GROUND[name][0];
+    let n = Math.floor(Math.random() * GROUND[name][1]);
+    if (n === this.trod.last) n = (n + 1) % GROUND[name][1];
+    this.trod.last = n;
+    rack.sample(name, (what === "steps" ? 0.3 : 0.62) * Math.min(1, power) * this.near, pan, 0, 0.92 + 0.18 * Math.random(), n * slot + 0.02, slot - 0.05);
   }
   /** What is coming down or blowing right now. Under a roof there is none of it. */
   setSky(now: { sky: SkySound; much: number } | null) {

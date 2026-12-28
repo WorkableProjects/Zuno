@@ -1,6 +1,6 @@
 /** Puts the director's segment on air: a full board, a lower-third card or a replay. */
 import { Glyph } from "../../control/Glyph";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { QItem } from "../eventQueue";
 import { isSegment, type OnAir, type Segment } from "../director";
 import { panelVars, themeVars } from "../Scorebug";
@@ -20,18 +20,30 @@ import { Drives, Story, Tape, Throws } from "./Charts";
 import { HalfScore, League, Overtime, Performers, Quarter, Race, TeamStats, TwoMinute } from "./Breaks";
 import { Card } from "./Cards";
 import { FinalPlayer, StandingsAfter } from "./Final";
+import { Hook } from "../hook/Hook";
 import type { Stage } from "./parts";
 import { Flat, Live } from "./Playoff";
 import { Keys, Lineup, Open, Stories, Stakes, Toss, TrophyIntro, HolidayOpen } from "./Pregame";
 import { UnitCard, WalkOnCard } from "./Unit";
+import { CountryMap } from "./CountryMap";
+import { BoothView, DraftStand, FiveStand, RatingStand, StatStand, TimeoutView } from "./Stands";
+import { NextGen, ReplayWipe } from "./Wipes";
+import { STATION_IDS } from "../networks/stations";
 import "./segments.css";
 import "../networks/boards.css";
 import "../networks/tvboards.css";
 
-function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) {
+/** The stations of the NFL: their replays come and go through Next Gen Stats, the word or the club. */
+const ON_TV: ReadonlySet<string> = new Set(STATION_IDS);
+function BoardOf({ s, d, theme, moves }: { s: Stage; d: Extract<Segment, { lane: "show" }>; theme: Theme; /** Boards may stand in the picture. */ moves: boolean }) {
+  const [flat, setFlat] = useState(false), big = moves && ON_TV.has(theme.tv ?? "");
   switch (d.kind) {
+    case "five": return <FiveStand s={s} d={d} theme={theme} />;
+    case "ratings": return <RatingStand s={s} d={d} theme={theme} />;
+    case "draft-class": return <DraftStand s={s} d={d} />;
     case "holiday": return <HolidayOpen s={s} d={d} />;
     case "trophy": return <TrophyIntro s={s} d={d} />;
+    case "hook": return <Open s={s} d={d.open} />;
     case "open": return <Open s={s} d={d} />;
     case "stakes": return <Stakes s={s} d={d} />;
     case "stories": return <Stories s={s} d={d} />;
@@ -39,10 +51,10 @@ function BoardOf({ s, d }: { s: Stage; d: Extract<Segment, { lane: "show" }> }) 
     case "lineup": return <Lineup s={s} d={d} />;
     case "toss": return <Toss s={s} d={d} />;
     case "quarter": return <Quarter s={s} d={d} />;
-    case "league": return <League s={s} d={d} />;
+    case "league": return big && !flat && d.games.length > 0 ? <CountryMap s={s} d={d} theme={theme} onNone={() => setFlat(true)} /> : <League s={s} d={d} />;
     case "two-minute": return <TwoMinute s={s} d={d} />;
     case "half-score": return <HalfScore s={s} d={d} />;
-    case "team-stats": return <TeamStats s={s} d={d} />;
+    case "team-stats": return big ? <StatStand s={s} d={d} /> : <TeamStats s={s} d={d} />;
     case "performers": return <Performers s={s} d={d} />;
     case "race": return <Race s={s} d={d} />;
     case "overtime": return <Overtime s={s} d={d} />;
@@ -70,6 +82,9 @@ function labelOf(d: Extract<Segment, { lane: "show" }>): string | undefined {
     case "half-score": return "Halftime";
     case "story": case "drives": case "throws": return d.title;
     case "tape": return "Head to head";
+    case "five": return "Tonight";
+    case "ratings": return "Player ratings";
+    case "draft-class": return "The new class";
     case "race": return "The race";
     case "overtime": return "Overtime";
     case "final-player": return "Player of the game";
@@ -113,11 +128,11 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
   return (
     <div className="sg" data-theme={theme.id} data-net={showOf(theme)} data-tv={theme.tv} data-lane={d?.lane} data-live={over ? "" : undefined} data-reduced={reduced || undefined} style={{ ...themeVars(theme), "--ms": `${item?.ms ?? 3000}ms` } as CSSProperties}>
       <p className="gr-sr" role="status" aria-live="polite">{d?.say ?? ""}</p>
-      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
+      {d?.lane === "show" && <div className="sg-board" key={item!.id}>{d.kind === "hook" && !reduced ? <Hook s={stage} d={d} theme={theme} /> : over ? <Live s={stage} d={over} ms={item!.ms} length={lengthOf({ kind: over.kind, stars: over.kind === "walkout" ? over.names.length : 0 })} /> : <Transition theme={theme} colors={stage.colors} label={labelOf(d)} still={reduced}><BoardOf key={item!.id} theme={theme} moves={!reduced} s={stage} d={d} /></Transition>}{over && <Transition theme={theme} colors={stage.colors} still={reduced}>{null}</Transition>}</div>}
       {d?.kind === "open" && theme.tv === "d3" && !reduced && <Tunnel key={`t${item!.id}`} day={d.date.split(",")[0].toUpperCase().replace(/^(SUN|MON|FRI)$/, "$1DAY").replace(/^TUE$/, "TUESDAY").replace(/^WED$/, "WEDNESDAY").replace(/^THU$/, "THURSDAY").replace(/^SAT$/, "SATURDAY")} round={theme.id === "regular" ? null : theme.name.toUpperCase()} />}
-      {d?.lane === "show" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
-      {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
-      {d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
+      {d?.lane === "show" && d.kind !== "hook" && !over && HOLIDAYS.has(theme.id) && <HolidayTrim id={theme.id} />}
+      {theme.tv && theme.id !== "regular" && d && d.lane !== "moment" && d.kind !== "hook" && <SeasonMark key={`m${item!.id}`} theme={theme} lane={d.lane} />}
+      {d?.kind === "booth" ? <BoothView key={item!.id} d={d} theme={theme} /> : d?.kind === "timeout" && ON_TV.has(theme.tv ?? "") && !reduced ? <TimeoutView key={item!.id} s={stage} d={d} theme={theme} /> : d?.lane === "card" && <div className={`sg-card is-${clear}`} key={item!.id}><Card s={stage} d={d} /></div>}
       {d?.lane === "replay" && (
         <div className="sg-replay" key={item!.id}>
           {!reduced && <><i className="rp-bar" /><i className="rp-bar is-low" /></>}
@@ -127,6 +142,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
           {d.stats.length > 0 && <TrackTiles stats={d.stats} pace={d.pace} />}
+          {!reduced && ON_TV.has(theme.tv ?? "") && <><ReplayWipe kind={d.rec.scoring && /touchdown/i.test(`${d.title ?? ""} ${d.label} ${d.how} ${d.rec.text}`) ? "touchdown" : d.stats.length > 0 ? "gen" : "club"} theme={theme} team={stage.teams[d.rec.poss]} colors={stage.colors[d.rec.poss]} />{d.stats.length > 0 && <span className="ng-corner" aria-hidden="true"><NextGen small /></span>}</>}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} />{theme.tv ? <NetMark theme={theme} /> : <LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" />}</div>
         </div>
       )}

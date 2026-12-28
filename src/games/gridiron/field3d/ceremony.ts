@@ -188,6 +188,7 @@ export class Ceremony {
     let x = this.pool.get(id);
     if (!x) {
       const view = new PlayerView(this.model, { team, num: m.num, heightIn: m.heightIn, weightLb: m.weightLb }, this.looks[team], this.keys[team], m.wear);
+      view.outdoors = true;
       x = { view, k: scaleOf({ heightIn: m.heightIn, weightLb: m.weightLb, speed: 0, strength: 0, agility: 0 }), data: new Float32Array(PART_COUNT * 7), team };
       this.pool.set(id, x);
       this.stage.add(view.group);

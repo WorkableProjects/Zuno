@@ -20,10 +20,10 @@ import type { StadiumTeam } from "./look";
 import { PlayerView } from "./playerView";
 import { PART_COUNT, scaleOf } from "../sim/physics/body";
 
-export type Look = "whole" | "head" | "arms" | "feet";
+export type Look = "whole" | "head" | "arms" | "feet" | "face" | "hands" | "waist";
 /** A quarterback at work instead of standing still: which part of it, how, and with which hand. */
 export interface Act { scene: Scene; /** Anybody else at work: how he moves, and doing what. */ gait?: { dials: Gait; scene: GaitScene; oneHand?: boolean }; motion?: QbMotion; left: boolean; how?: ThrowHow; /** Held still at this second. */ at?: number }
-const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.06, far: 2.55 }, feet: { y: 0.32, far: 1.6 } };
+const SHOT: Record<Look, { y: number; far: number; turn?: number }> = { whole: { y: 0.98, far: 3.9 }, head: { y: 1.62, far: 1.25 }, arms: { y: 1.06, far: 2.55 }, feet: { y: 0.32, far: 1.6 }, face: { y: 1.6, far: 0.92 }, hands: { y: 0.86, far: 1.75 }, waist: { y: 0.86, far: 1.5 } };
 
 export default function GearView({ man, wear, team, away, look, act, coach }: { act?: Act; /** A coach, in what he wears on a sideline. */ coach?: CoachLook; man: { num: number; heightIn: number; weightLb: number }; wear?: Wear; team: StadiumTeam; away: boolean; look: Look }) {
   const canvas = useRef<HTMLCanvasElement>(null);

@@ -6,6 +6,7 @@
 import { soften } from "./suit";
 import * as THREE from "three";
 import { defaultGear, inkOf, INK, type Gear, type GearColor, type Wear } from "../gmGear";
+import type { VisorMade } from "../gmPieces";
 import type { PlayLogPlayer } from "../sim/log/playlog";
 import type { TeamLook } from "./playerView";
 import { downTo, shellAt, skinAt } from "./head";
@@ -159,25 +160,33 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
   const black = ink.black;
   // A club has its own facemask color, and most men leave it alone.
   const bar = g.maskColor === "team" && look.uni ? new THREE.Color(inkHex(look.uni.mask, look.colors!)) : ink[g.maskColor];
-  const thick = 0.0052;
+  const built = g.made ?? {}, own = built.mask;
+  const thick = 0.0052 * (own?.thick ?? 1), other = own ? ink[own.second] : bar;
   // The bumper over his brow, in the color that shows on his helmet.
   { const shellInk = look.uni ? new THREE.Color(inkHex(look.uni.shell[0], look.colors!)) : ink.white, pale = shellInk.r + shellInk.g + shellInk.b > 1.5, c = pale ? ink.team : ink.white;
     kit.sheet("Head", (i, j) => (i === 0 || i === 4 || j === 0 || j === 11 ? c.clone().multiplyScalar(0.82) : c), 5, 12, (i, j) => { const u = (j / 12 - 0.5) * 2, v = i / 5; return shellAt(downTo(1.668 + v * (0.026 - 0.006 * u * u), u * 21), u * (21 - 4 * v), 0.0015 + 0.005 * Math.sin(Math.PI * Math.min(1, Math.max(0, v))) ** 0.5 * (1 - u ** 6)); }); }
   const bars: Record<Gear["mask"], number[]> = { kicker: [1.512], two: [1.492, 1.534], standard: [1.478, 1.52, 1.566], cage: [1.474, 1.508, 1.542, 1.576], bull: [1.474, 1.508, 1.542, 1.576] };
-  const rows = bars[g.mask];
-  rows.forEach((y, i) => kit.tube("Head", bar, arc(y, i === rows.length - 1 ? 80 : 72, i === 0 ? 0.008 : 0), thick, 8));
-  const up = (deg: number, a: number, b: number) => kit.tube("Head", bar, [front(deg, a), front(deg, (a + b) / 2, 0.003), front(deg, b)], thick, 8);
+  const [foot, top] = own ? [1.47 + 0.035 * own.low, 1.534 + 0.054 * own.high] : [0, 0];
+  const rows = own ? Array.from({ length: own.bars }, (_, i) => (own.bars < 2 ? 1.49 + 0.075 * own.high : foot + ((top - foot) * i) / (own.bars - 1))) : bars[g.mask];
+  rows.forEach((y, i) => kit.tube("Head", own?.where === "every" && i % 2 ? other : bar, arc(y, i === rows.length - 1 ? 80 : 72, i === 0 ? 0.008 : 0), thick, 8));
+  const up = (deg: number, a: number, b: number) => kit.tube("Head", own?.where === "uprights" ? other : bar, [front(deg, a), front(deg, (a + b) / 2, 0.003), front(deg, b)], thick, 8);
   // The side loops come up from the top bar and are bolted under the ear.
-  for (const s of [-1, 1]) { const y = rows[rows.length - 1]; kit.tube("Head", bar, [front(46 * s, y), front(52 * s, y + 0.03, 0.001), front(60 * s, y + 0.05, -0.002), shellAt(downTo(y + 0.058, 68), 68 * s, 0.004)], thick, 8); }
-  if (g.mask === "two") for (const d of [-34, 34]) up(d, rows[0], rows[1]);
-  if (g.mask === "standard") up(0, rows[0], rows[2]);
-  if (g.mask === "cage" || g.mask === "bull") for (const d of [-17, 17]) up(d, rows[0], rows[3]);
-  if (g.mask === "bull") { up(0, rows[3], 1.652); for (const d of [-44, 44]) up(d, rows[1], rows[3]); }
+  if (own?.loops !== false) for (const s of [-1, 1]) { const y = rows[rows.length - 1]; kit.tube("Head", bar, [front(46 * s, y), front(52 * s, y + 0.03, 0.001), front(60 * s, y + 0.05, -0.002), shellAt(downTo(y + 0.058, 68), 68 * s, 0.004)], thick, 8); }
+  if (own) {
+    const last = rows[rows.length - 1];
+    if (rows.length > 1) for (const d of { none: [], center: [0], pair: [-17, 17], three: [-27, 0, 27], sides: [-36, 36] }[own.uprights]) up(d, rows[0], last);
+    for (const d of { none: [], center: [0], pair: [-13, 13] }[own.brow]) up(d, last, 1.652);
+  }
+  else if (g.mask === "two") for (const d of [-34, 34]) up(d, rows[0], rows[1]);
+  else if (g.mask === "standard") up(0, rows[0], rows[2]);
+  else if (g.mask === "cage" || g.mask === "bull") for (const d of [-17, 17]) up(d, rows[0], rows[3]);
+  if (!own && g.mask === "bull") { up(0, rows[3], 1.652); for (const d of [-44, 44]) up(d, rows[1], rows[3]); }
 
   const bite = ink[g.mouthColor];
-  if (g.mouth === "guard" || g.mouth === "fangs") kit.sheet("Head", bite, 3, 8, (i, j) => { const x = (j / 8 - 0.5) * 0.05, y = 1.515 + (i / 3) * 0.013; return [x, y, skinAt(x, y)[2] + 0.003]; });
+  const teeth = built.mouth?.teeth ? ink[built.mouth.second] : bite, tooth = (_i: number, j: number) => (j % 2 ? teeth : bite);
+  if (g.mouth === "guard" || g.mouth === "fangs") kit.sheet("Head", tooth, 3, 8, (i, j) => { const x = (j / 8 - 0.5) * 0.05, y = 1.515 + (i / 3) * 0.013; return [x, y, skinAt(x, y)[2] + 0.003]; });
   if (g.mouth === "fangs") for (const s of [-1, 1]) { const z = skinAt(0.019, 1.514)[2] + 0.005; kit.tri("Head", bite, [s * 0.017 - 0.006, 1.516, z], [s * 0.017, 1.5, z], [s * 0.017 + 0.006, 1.516, z]); };
-  if (g.mouth === "lip") { const pad = (i: number, j: number, k: number, off: number): P3 => { const u = (j / 10 - 0.5) * 2, v = (i / 5 - 0.5) * 2; const x = u * 0.036 * k, y = 1.52 + v * 0.0175 * k * Math.sqrt(1 - 0.5 * u * u); return [x, y, skinAt(x, 1.52)[2] + off * Math.sqrt(Math.max(0.06, 1 - u ** 4)) * Math.sqrt(Math.max(0.06, 1 - v ** 4))]; }; kit.sheet("Head", bite, 5, 10, (i, j) => pad(i, j, 1, 0.012)); kit.sheet("Head", black, 1, 6, (i, j) => { const x = (j / 6 - 0.5) * 0.04; return [x, 1.5175 + i * 0.005, skinAt(x, 1.52)[2] + 0.0128]; }); }
+  if (g.mouth === "lip") { const pad = (i: number, j: number, k: number, off: number): P3 => { const u = (j / 10 - 0.5) * 2, v = (i / 5 - 0.5) * 2; const x = u * 0.036 * k, y = 1.52 + v * 0.0175 * k * Math.sqrt(1 - 0.5 * u * u); return [x, y, skinAt(x, 1.52)[2] + off * Math.sqrt(Math.max(0.06, 1 - u ** 4)) * Math.sqrt(Math.max(0.06, 1 - v ** 4))]; }; kit.sheet("Head", bite, 5, 10, (i, j) => pad(i, j, 1, 0.012)); kit.sheet("Head", built.mouth?.teeth ? tooth : black, 1, 6, (i, j) => { const x = (j / 6 - 0.5) * 0.04; return [x, 1.5175 + i * 0.005, skinAt(x, 1.52)[2] + 0.0128]; }); }
   if (g.mouth === "hanging") { kit.box("Head", bite, [0.045, 1.452, 0.187], [0.02, 0.0075, 0.013]); kit.tube("Head", bite, [[0.045, 1.458, 0.187], front(16, rows[0])], 0.0028, 4); }
 
   if (g.eyeBlack !== "none") for (const s of [-1, 1] as const) {
@@ -212,7 +221,7 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
     const x = s * 0.104;
     const ankle = (y: number): P3 => [x, y, -0.006];
     if (g.cleats !== "low") kit.cuff(`${L}Leg`, g.cleats === "taped" ? ink.white : ink[g.cleatColor], (t) => ankle(0.082 + 0.08 * t), (t) => 0.0505 + 0.003 * t, 0.006, 16);
-    if (g.socks === "low" || g.socks === "crew") kit.cuff(`${L}Leg`, ink.white, (t) => ankle((g.socks === "low" ? 0.15 : 0.216) + 0.02 * t), () => (g.socks === "low" ? 0.0485 : 0.0565), 0.004, 16);
+    if (!built.socks && (g.socks === "low" || g.socks === "crew")) kit.cuff(`${L}Leg`, ink.white, (t) => ankle((g.socks === "low" ? 0.15 : 0.216) + 0.02 * t), () => (g.socks === "low" ? 0.0485 : 0.0565), 0.004, 16);
     if (on(g.knees, s)) {
       for (const d of [-1, 1]) { kit.box(`${L}Leg`, black, [x + d * 0.082, 0.4, -0.006], [0.007, 0.075, 0.019]); kit.box(`${L}UpLeg`, black, [x + d * 0.09, 0.56, 0], [0.007, 0.08, 0.02]); }
       kit.cuff(`${L}Leg`, black, (t) => [x, 0.325 + 0.03 * t, -0.012], () => 0.073, 0.006, 11);
@@ -225,16 +234,18 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
   const fold = cloth.clone().multiplyScalar(0.8);
   if (g.towel !== "none") {
     // Tucked in the belt and hanging in three folds, a little wider at the bottom.
-    const n = 12;
+    const n = 12, cut = built.towel, long = cut ? 12 : 5, stripe = cut ? ink[cut.second] : cloth;
     const hang = (i: number, j: number, off: number): P3 => {
-      const [u, v] = [j / n - 0.5, i / 5];
-      const wide = 0.062 + 0.034 * v, wave = Math.sin(u * 14 + 0.6) * 0.007 * (0.4 + v) + off;
-      const y = 0.94 - v * 0.25 + (off ? 0.014 : 0);
+      const [u, v] = [j / n - 0.5, i / long];
+      const wide = (0.062 + 0.034 * v) * (cut?.wide ?? 1), wave = Math.sin(u * 14 + 0.6) * 0.007 * (0.4 + v) + off;
+      const y = 0.94 - v * 0.25 * (cut?.long ?? 1) + (off ? 0.014 : 0);
       const [a, d] = [u * wide * 1.55, 0.012 + wave];
       return g.towel === "side" ? [0.222 + d - v * 0.012, y, 0.02 - a] : g.towel === "front" ? [0.085 + a, y, 0.152 + d - v * 0.016] : [-a, y, -0.168 - d + v * 0.02];
     };
-    kit.sheet("Hips", (_i, j) => (j % 4 === 1 ? fold : cloth), 5, n, (i, j) => hang(i, j, 0));
-    kit.sheet("Hips", fold, 5, n, (i, j) => hang(i, n - j, -0.004));
+    /** Stripes across it, from the bottom up. */
+    const dyed = (i: number) => { const k = long - 1 - i; return !!cut && k % 2 === 1 && k < cut.stripes * 2; };
+    kit.sheet("Hips", (i, j) => (dyed(i) ? stripe : j % 4 === 1 ? fold : cloth), long, n, (i, j) => hang(i, j, 0));
+    kit.sheet("Hips", (i) => (dyed(i) ? stripe : fold), long, n, (i, j) => hang(i, n - j, -0.004));
   }
   const surface = (x: number, y: number, back: boolean) => skin?.(x, y, back) ?? 0.15;
   if (g.backplate) {
@@ -274,7 +285,16 @@ export function addOns(wear: Wear, look: TeamLook, bones: string[], shape?: Shap
 
 const GLASS: Record<Exclude<Gear["visor"], "none" | "team">, [color: string, opacity: number, shine: number]> = { clear: ["#DCEBF2", 0.16, 0.05], smoke: ["#1D2226", 0.62, 0.1], black: ["#060708", 0.97, 0.16], ice: ["#4FA6FF", 0.78, 0.4], gold: ["#E0A021", 0.86, 0.45], rose: ["#E0527E", 0.76, 0.35] };
 const glass = new Map<string, THREE.Material>();
-export function visorMaterial(kind: Exclude<Gear["visor"], "none">, look: TeamLook): THREE.Material {
+/** What was built on the bench goes with what it was built as. Only the last few are kept. */
+const keepFew = <T extends { dispose: () => void }>(m: Map<string, T>, few: number) => { while (m.size > few) { const [k, x] = m.entries().next().value!; m.delete(k); x.dispose(); } };
+const builtGlass = new Map<string, THREE.Material>(), builtShells = new Map<string, THREE.BufferGeometry>();
+export function visorMaterial(kind: Exclude<Gear["visor"], "none">, look: TeamLook, made?: VisorMade): THREE.Material {
+  if (made) {
+    const id = `${made.dark}-${made.shine}`;
+    let m = builtGlass.get(id);
+    if (!m) { const see = 0.14 + 0.84 * made.dark; builtGlass.set(id, (m = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: see, roughness: 0.34 - 0.24 * made.shine, metalness: 0.05 + 0.35 * made.shine, envMapIntensity: 0.25 + 0.9 * made.shine, side: THREE.DoubleSide, depthWrite: see > 0.9 }))); keepFew(builtGlass, 48); }
+    return m;
+  }
   const [color, opacity, shine] = kind === "team" ? [(look.colors ?? [look.helmet])[0], 0.84, 0.3] : GLASS[kind];
   const id = `${color}-${opacity}`;
   let m = glass.get(id);
@@ -291,7 +311,17 @@ export function visorMaterial(kind: Exclude<Gear["visor"], "none">, look: TeamLo
   return m;
 }
 const shells = new Map<string, THREE.BufferGeometry>();
-export function visorGeometry(bones: string[]): THREE.BufferGeometry {
+export function visorGeometry(bones: string[], made?: VisorMade, look?: TeamLook): THREE.BufferGeometry {
+  if (made && look) {
+    const ink = paintsOf(look), deep = 1 - 0.5 * made.dark, low = ink[made.color].clone().multiplyScalar(deep), high = ink[made.second].clone().multiplyScalar(deep), id = `${bones.length}-${low.getHexString()}-${high.getHexString()}-${made.tall}`;
+    let g = builtShells.get(id);
+    if (!g) {
+      const kit = new Kit(bones), top = 1.612 + 0.043 * made.tall, up = 18;
+      kit.sheet("Head", (i) => low.clone().lerp(high, i / (up - 1)), up, 14, (i, j) => { const v = i / up, y = 1.583 + (top - 1.583) * v, u = (y - 1.583) / 0.072; return front(-66 + (j * 132) / 14, y, -0.004 - 0.008 * u); });
+      builtShells.set(id, (g = kit.build()!)); keepFew(builtShells, 48);
+    }
+    return g;
+  }
   const id = bones.join();
   let g = shells.get(id);
   if (!g) {

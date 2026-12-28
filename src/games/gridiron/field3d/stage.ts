@@ -1,7 +1,8 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
 import { gpuNow, START, type Gpu } from "./gpu";
 import { GUST } from "./suit";
-import { SOAKED } from "./wet";
+import { OUT } from "./caught";
+import { BLOWN, SOAKED } from "./wet";
 import * as THREE from "three";
 import type { Shot } from "./cameras";
 import { clamp, FIELD, mix, type V3, type Quality, type StadiumTeam, type TimeOfDay } from "./look";
@@ -259,9 +260,14 @@ export class FieldStage {
   cinema(on: boolean, dt: number) {
     this.finish.film += ((on ? 1 : 0) - this.finish.film) * Math.min(1, dt * 5);
   }
+  /** What the picture is about, for the screenshot page. */
+  get aimed() { return this.aim; }
   live(where: Where, count: number, dt: number) {
     this.contacts.set(where, count);
-    this.atmosphere.people(where, count, dt, (x, z, k, a) => this.turf.track(x, z, k, a));
+    this.falling.on(where, count);
+    // The last field to draw is the one its men are out on.
+    OUT.shed = dt > 0 ? this.atmosphere.shed : null;
+    this.atmosphere.people(where, count, dt, (x, z, k, a, long, wide) => (long ? this.turf.press(x, z, long, wide!, a, 120 * k) : this.turf.track(x, z, k, a)));
   }
   /** The ball is snapped: marks fade away. */
   fadeMarks() {
@@ -348,10 +354,13 @@ export class FieldStage {
     this.rimLight.position.set(-0.3, 0.6, -0.78).multiplyScalar(100);
     this.renderer.toneMappingExposure = dome ? 1.04 : num(1.08, 1.14, 1.08);
     this.stadium.set(t, w, this.sky ?? undefined);
-    this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0);
+    this.turf.setWeather(w.wet, w.snow, w.sky === "rain" ? w.fall : 0, dome ? 0 : w.dust ?? 0, w.sky === "snow" ? w.fall : 0);
     this.falling.set(w, t);
     this.finish.wet = w.sky === "rain" ? clamp(w.wet, 0, 1) : 0;
     SOAKED.value.set(w.sky === "rain" ? clamp(w.wet, 0, 1) : 0, w.sky === "snow" ? clamp(w.fall * 0.7 + w.snow * 0.3, 0, 0.9) : 0, w.sky === "rain" ? w.fall : 0, SOAKED.value.w);
+    const grit = dome ? 0 : w.dust ?? 0;
+    BLOWN.value.set(w.wind[0], w.wind[2], grit, w.snow > 0.1 ? 1 : grit > 0 ? 2 : 0);
+    Object.assign(OUT, dome ? { rain: 0, snow: 0, dust: 0, wind: 0, gust: 0, wet: 0, lying: 0 } : { rain: w.sky === "rain" ? w.fall : 0, snow: w.sky === "snow" ? w.fall : 0, dust: grit, wind: Math.hypot(w.wind[0], w.wind[2]), gust: w.gust ?? 0, wet: w.sky === "rain" ? w.wet : 0, lying: w.snow });
     GUST.value.set(dome ? 0 : w.wind[0], dome ? 0 : w.wind[2]);
     this.finish.fall.set(dome ? 0 : clamp(w.fall, 0, 1), w.sky === "snow" ? 1 : 0, clamp(w.wind[0] / 8, -2, 2), this.finish.fall.w);
     this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
@@ -468,7 +477,7 @@ export class FieldStage {
     this.stadium.update(dt);
     this.turf.update(dt);
     this.atmosphere.lens = cam.fov;
-    this.atmosphere.update(dt, this.aim);
+    this.atmosphere.update(dt, this.aim, (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(1, this.renderer.domElement.height));
     const bolt = this.atmosphere.flash;
     this.hemi.intensity = this.lit + bolt * 2.2;
     this.stadium.flash(bolt);

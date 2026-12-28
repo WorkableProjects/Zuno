@@ -256,6 +256,7 @@ export class FilmPlayer {
     let v = this.pool.get(key);
     if (!v) {
       v = new PlayerView(this.model, { ...info, team: side }, this.looks[side], this.keys[side], wear);
+      v.outdoors = true;
       this.pool.set(key, v);
       this.stage.add(v.group);
     }
@@ -353,7 +354,7 @@ export class FilmPlayer {
   tracking(on: boolean, fov = 40) {
     this.tracks.group.visible = on && this.film !== null;
     if (!on || !this.film) return;
-    if (this.tracked !== this.film) this.tracks.set((this.tracked = this.film));
+    if (this.tracked !== this.film) { const [a, b] = this.film.sides; this.tracks.set((this.tracked = this.film), [this.looks[a]?.crest, this.looks[b]?.crest]); }
     this.tracks.update(this.t, fov, this.stage.aspect);
   }
   /** Rings and badges for players with abilities. */
@@ -368,7 +369,7 @@ export class FilmPlayer {
   }
   /** Everybody who is out there: the players, then the officials and the two head coaches. */
   everyone = (i: number) => (i < 22 ? this.where(i) : this.life.other(i - 22));
-  where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z } : null);
+  where = (i: number) => (this.views[i] ? { x: this.views[i].at.x, z: this.views[i].at.z, top: this.views[i].place().top } : null);
 
   shot(c: CameraState): Shot | null {
     const k = this.track;

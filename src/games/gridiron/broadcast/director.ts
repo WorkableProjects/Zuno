@@ -30,6 +30,10 @@ import type { LeagueScore } from "./league";
 import type { Entrance } from "../field3d/traditions";
 import { isLive, party, podium, showMs, STARS, tradition, walkout } from "./playoffShow";
 import type { Level } from "./settings";
+import { hookMs, hookStars, SHORT_FROM } from "./hook/plan";
+import { STATION_IDS } from "./networks/stations";
+import { mapMs } from "./segments/mapTime";
+import { showOf } from "./themes";
 import { ordinal, plural, spotText } from "./situation";
 import { GREETING, airDate, dateText, roundName, type Conditions, type Theme } from "./themes";
 import {
@@ -67,6 +71,13 @@ export interface TeamRow { label: string; home: string; away: string; h: number;
 export type Segment =
   | (Base & { kind: "trophy"; lane: "show" })
   | (Base & { kind: "open"; lane: "show"; round: string; date: string; stadium: string; weather: string })
+  /** The opening: two stars, home first, to the package's own music. `open` is the board that stands in for it when nothing may move. */
+  | (Base & { kind: "hook"; lane: "show"; stars: [number, number]; rows: SegmentOf<"tape">["rows"]; open: SegmentOf<"open">; day: string; short: boolean })
+  /** Five of a club on its own mark in the middle of the field. */
+  | (Base & { kind: "five"; lane: "show"; side: 0 | 1; ids: number[] })
+  | (Base & { kind: "booth"; lane: "card"; names: [string, string]; faces: [number, number] })
+  | (Base & { kind: "ratings"; lane: "show"; side: 0 | 1; id: number; rows: Array<[label: string, value: number]> })
+  | (Base & { kind: "draft-class"; lane: "show"; side: 0 | 1; year: number; rows: Array<{ round: number; pick: number; name: string; pos: string; school: string }> })
   | (Base & { kind: "stakes"; lane: "show"; lines: string[]; ratings: [Rating, Rating]; seasons: [string, string] })
   | (Base & { kind: "stories"; lane: "show"; rows: Array<{ player: PlayerRef; title: string; text: string }> })
   | (Base & { kind: "keys"; lane: "show"; rows: KeyRow[] })
@@ -106,7 +117,7 @@ export type Segment =
   | (Base & { kind: "drive-start"; lane: "card"; side: 0 | 1; spot: string; text: string })
   | (Base & { kind: "turnovers"; lane: "card"; rows: Array<{ side: 0 | 1; won: number; points: number }> })
   | (Base & { kind: "win-prob"; lane: "card"; side: 0 | 1; from: number; to: number; path: number[] })
-  | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string })
+  | (Base & { kind: "timeout"; lane: "card"; side: 0 | 1; left: number; reason: string; score: [home: number, away: number] })
   | (Base & { kind: "adjust"; lane: "card"; side: 0 | 1; title: string; lines: string[] })
   | (Base & { kind: "ritual"; lane: "card"; side: 0 | 1; title: string; text: string })
   /** A minute with the rest of the league, true to this moment of the evening. */
@@ -142,7 +153,7 @@ export function readMs(p: Segment): number {
 export const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> => ({
   rank: RANK.segment, hold, payload,
   // A board waits for its transition, and everything on it stays up long enough to be read out loud. Ceremonies keep their own time.
-  ms: isLive(payload) || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : Math.max(readMs(payload), payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300),
+  ms: isLive(payload) || payload.kind === "hook" || payload.lane === "replay" || payload.lane === "moment" || payload.lane === "unit" ? ms : Math.max(readMs(payload), payload.lane === "card" ? Math.round(ms * 1.4) : ms + 2300),
 });
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
@@ -291,18 +302,27 @@ function toss(s: Show, v: View, winner: 0 | 1, overtime: boolean, takes = overti
   return { kind: "toss", lane: "show", winner, receives, captains: [h.list, a.list], named: h.flagged && a.flagged, overtime, say: `${s.teams[winner].name} win the toss${takes ? " and take the ball" : " and defer"}. ${s.teams[receives].name} receive.` };
 }
 
+const DAYS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+/** Two men in numbers, the visitor on the left. */
+function headToHead(away: Player, home: Player): SegmentOf<"tape">["rows"] {
+  const row = (label: string, a: number, h: number): SegmentOf<"tape">["rows"][number] => ({ label, away: String(a), home: String(h), up: a === h ? null : a > h ? 1 : 0 }), at = (k: AttrKey, label: string) => row(label, away.attrs[k], home.attrs[k]);
+  return [row("Overall", ovr(away), ovr(home)), ...(away.pos === "QB" && home.pos === "QB" ? [at("thp", "Arm"), at("awr", "Awareness"), at("spd", "Speed")] : [at("spd", "Speed"), at("str", "Strength"), at("awr", "Awareness")])];
+}
 export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   if (level === "off") return [];
   const { game, teams, theme, cond } = s;
   const bowl = game.round === "BOWL";
   const round = roundName(game, teams[0].conf);
   const date = dateText(airDate(s.c.year, game.week));
-  const open: Segment = { kind: "open", lane: "show", round, date, stadium: game.neutral ? "Neutral site" : teams[0].stadium, weather: cond.text, say: `${round}. ${teams[1].city} ${teams[1].name} at ${teams[0].city} ${teams[0].name}. ${cond.text}.` };
+  const open: SegmentOf<"open"> = { kind: "open", lane: "show", round, date, stadium: game.neutral ? "Neutral site" : teams[0].stadium, weather: cond.text, say: `${round}. ${teams[1].city} ${teams[1].name} at ${teams[0].city} ${teams[0].name}. ${cond.text}.` };
   const out: NewItem<OnAir>[] = [];
   if (bowl) out.push(item({ kind: "trophy", lane: "show", say: `${theme.name}. The trophy is in the building.` }, shorten(level, 5200, 3600)));
-  const hello = GREETING[theme.id];
-  if (hello) out.push(item({ kind: "holiday", lane: "show", title: hello[0], line: hello[1], say: `${hello[0]}. ${hello[1]}` }, shorten(level, 4400, 3000)));
-  out.push(item(open, shorten(level, 5200, 3800)));
+  const hello = GREETING[theme.id], men = hookStars(s.c, teams, game.id, s.hero?.id);
+  if (men) {
+    // The season is in the opening itself: in its picture and in its music.
+    const day = DAYS[airDate(s.c.year, game.week).getUTCDay()], short = level !== "full", rows = headToHead(men[1], men[0]).slice(0, 4);
+    out.push(item({ kind: "hook", lane: "show", stars: [men[0].id, men[1].id], rows, open, day, short, say: `${hello ? `${hello[0]}. ` : ""}${open.say} ${fullName(men[1])} against ${fullName(men[0])}.` }, hookMs(showOf(theme), short ? SHORT_FROM : 0)));
+  } else out.push(item(open, shorten(level, 5200, 3800)));
   const stars = STARS[game.round ?? "REG"];
   if (level !== "full") {
     // The Zuno Bowl keeps its walkouts even in the short broadcast.
@@ -311,12 +331,15 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   }
   const lines = stakes(s);
   const rate = (t: Team): Rating => teamRating(t, s.c.players);
-  if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 5600));
+  if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 4400));
   // Who to watch, and why: what these men are carrying into the game.
   const hero = s.hero && s.c.players[s.hero.id], told = [...(hero ? [{ player: hero, side: (hero.teamId === teams[0].id ? 0 : 1) as 0 | 1, title: s.hero!.title, text: s.hero!.text }] : []), ...gameStories(s.c, game).filter((x) => x.player.id !== hero?.id)].slice(0, 3);
-  if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
-  out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
-  if (game.round || told.length < (hero ? 1 : 2)) out.push(item(tale(s, v), 3600));
+  if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 5400));
+  // On a real station five of each side take the middle of the field; everywhere else there are three keys to talk about.
+  if (onStation(s)) out.push(five(s, 1), five(s, 0));
+  else out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 4800));
+  // The opening has already set two men against each other.
+  if (!men && (game.round || told.length < (hero ? 1 : 2))) out.push(item(tale(s, v), 3600));
   const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
   // Three captains a side walk out for the coin: the ones who wear the C, or the best men they have.
   const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];
@@ -339,7 +362,7 @@ export function kickoffCard(s: Show, receives: 0 | 1, level: Level): NewItem<OnA
   if (level !== "full") return [];
   const t = s.teams[receives];
   const w = s.cond.wind && s.cond.kind === "Wind" ? ` Wind at ${s.cond.wind.mph} mph.` : "";
-  return [item({ kind: "receive", lane: "card", side: receives, text: `${t.city} receives.${w}`, say: `${t.city} receives the kickoff.${w}` }, 1800)];
+  return [...(onStation(s) ? [booth(s)] : []), item({ kind: "receive", lane: "card", side: receives, text: `${t.city} receives.${w}`, say: `${t.city} receives the kickoff.${w}` }, 1800)];
 }
 
 // ---------------------------------------------------------------------------
@@ -760,7 +783,7 @@ export function timeoutCard(s: Show, seen: Seen, side: 0 | 1, left: number, leve
   if (level !== "full" || !late) return [];
   const diff = seen.score[side] - seen.score[other(side)];
   const reason = `Stops the clock at ${clockText(seen.clock)}${diff < 0 ? `, trailing by ${-diff}` : diff > 0 ? `, leading by ${diff}` : ", tied"}.`;
-  return [item({ kind: "timeout", lane: "card", side, left, reason, say: `Timeout, ${s.teams[side].name}. ${reason} ${left} left.` }, 2400)];
+  return [item({ kind: "timeout", lane: "card", side, left, reason, score: seen.score, say: `Timeout, ${s.teams[side].name}. ${reason} ${left} left.` }, 2400)];
 }
 
 // ---------------------------------------------------------------------------
@@ -769,9 +792,11 @@ export function timeoutCard(s: Show, seen: Seen, side: 0 | 1, left: number, leve
 const wpNow = (v: View) => (v.plays.length ? v.plays[v.plays.length - 1].wp : 0.5);
 const lineScore = (v: View, upTo: number): [number[], number[]] => [0, 1].map((s) => Array.from({ length: Math.max(4, upTo) }, (_, i) => v.qScores[s as 0 | 1][i] ?? 0)) as [number[], number[]];
 
-function leagueSegment(title: string, games: LeagueScore[], ms: number): NewItem<OnAir>[] {
+function leagueSegment(title: string, games: LeagueScore[], ms: number, map = false): NewItem<OnAir>[] {
   if (games.length < 2) return [];
-  return [item({ kind: "league", lane: "show", title, games, say: `${title}. ${games.slice(0, 4).map((g) => `${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}, ${g.state}`).join(". ")}.` }, ms)];
+  // On a real station it is a map, and the camera goes to each of them.
+  const made = item({ kind: "league", lane: "show", title, games, say: `${title}. ${games.slice(0, 4).map((g) => `${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}, ${g.state}`).join(". ")}.` }, ms);
+  return [map ? { ...made, ms: mapMs(games.length) } : made];
 }
 
 const SPONSORS: Record<"pro" | "college" | "hs", Array<[name: string, line: string, color: string]>> = {
@@ -785,6 +810,35 @@ export function sponsorRead(s: Show): SegmentOf<"sponsor"> {
   return { kind: "sponsor", lane: "card", name, line, color, shape: n, say: `This quarter is brought to you by ${name}. ${line}` };
 }
 
+/** Whether a real game is on a real station: those have the boards that stand in the stadium. */
+const onStation = (s: Show) => !!s.theme.tv && (STATION_IDS as readonly string[]).includes(s.theme.tv);
+const FIVE: DepthSlot[] = ["WR", "RB", "QB", "TE", "WR"], STOP: DepthSlot[] = ["CB", "ROLB", "MLB", "RE", "CB"];
+/** The faces of a club: its attack at home, its defense on the road. */
+function five(s: Show, side: 0 | 1): NewItem<OnAir> {
+  const t = s.teams[side], used = new Set<number>(), ids = (side ? STOP : FIVE).flatMap((slot) => { const p = (t.depth[slot] ?? []).map((id) => s.c.players[id]).find((x) => x && !x.injury && !used.has(x.id)); if (!p) return []; used.add(p.id); return [p.id]; });
+  return { ...item({ kind: "five", lane: "show", side, ids, say: `For the ${t.name}: ${ids.map((id) => fullName(s.c.players[id])).join(", ")}.` }, 0), ms: 6200 };
+}
+/** Who calls the game: invented people, and the same two on a station all season. */
+const VOICES = ["Walt Brannigan", "Dale Okafor", "Marv Tillman", "Curtis Bellweather", "Hank Dorsey", "Ray Castellano", "Theo Marchetti", "Gus Lindqvist", "Nate Abernathy"], MINDS = ["Terrence Boone", "Kurt Vasquez", "Darnell Pike", "Rich Sorensen", "Andre Whitlock", "Moe Kaminski", "Lonnie Graves", "Jules Fontaine", "Bo Hargrove"];
+function booth(s: Show): NewItem<OnAir> {
+  const n = Math.max(0, (STATION_IDS as readonly string[]).indexOf(s.theme.tv ?? "")), names: [string, string] = [VOICES[n % VOICES.length], MINDS[(n * 4 + s.c.year) % MINDS.length]];
+  return item({ kind: "booth", lane: "card", names, faces: [900_100 + n, 900_200 + ((n * 4 + s.c.year) % MINDS.length)], say: `${names[0]} and ${names[1]} have the call.` }, 3000, false);
+}
+const RATED: Partial<Record<string, Array<[string, AttrKey]>>> = { QB: [["THP", "thp"], ["AWR", "awr"], ["SPD", "spd"]] };
+/** One man and what he is rated: the best of the quarter, or the best on the field. */
+function rated(s: Show, id?: number): NewItem<OnAir> {
+  const best = SIDES.flatMap((x) => Object.values(s.c.players).filter((p) => p.teamId === s.teams[x].id && !p.ps && !p.injury)).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id)[0], p = s.c.players[id ?? -1] ?? best;
+  const rows: Array<[string, number]> = [["OVR", ovr(p)], ...(RATED[p.pos] ?? [["SPD", "spd"], ["STR", "str"], ["AWR", "awr"]] as Array<[string, AttrKey]>).map(([k, a]): [string, number] => [k, p.attrs[a]])];
+  return { ...item({ kind: "ratings", lane: "show", side: p.teamId === s.teams[0].id ? 0 : 1, id: p.id, rows, say: `${fullName(p)}, rated ${ovr(p)}.` }, 0), ms: 6400 };
+}
+/** This year's rookies of the home club, or of the visitors, when there are enough of them to call it a class. */
+function draftClass(s: Show): NewItem<OnAir>[] {
+  for (const side of SIDES) {
+    const rows = Object.values(s.c.players).filter((p) => p.teamId === s.teams[side].id && p.draft?.year === s.c.year && p.draft.round > 0).sort((a, b) => a.draft!.pick - b.draft!.pick).slice(0, 7).map((p) => ({ round: p.draft!.round, pick: p.draft!.pick, name: fullName(p), pos: p.pos, school: p.college }));
+    if (rows.length >= 3) return [{ ...item({ kind: "draft-class", lane: "show", side, year: s.c.year, rows, say: `The ${s.teams[side].name} draft class of ${s.c.year}. ${rows.slice(0, 3).map((r) => `Round ${r.round}, ${r.name}`).join(". ")}.` }, 0), ms: 7400 }];
+  }
+  return [];
+}
 export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level: Level, league: LeagueScore[]): NewItem<OnAir>[] {
   if (level === "off") return [];
   const leaders = performers(v, 3);
@@ -792,8 +846,9 @@ export function quarterBreak(s: Show, v: View, seen: Seen, ended: number, level:
   const yards: [number, number] = [quarterYards(v, 0, ended), quarterYards(v, 1, ended)];
   return [
     item({ kind: "quarter", lane: "show", quarter: ended, scores: lineScore(v, 4), total: seen.score, yards, leaders, next, wind: s.cond.wind, say: `End of the ${ordinal(ended)} quarter. ${v.teams[1].name} ${seen.score[1]}, ${v.teams[0].name} ${seen.score[0]}. ${next}` }, shorten(level, 6400, 4600)),
-    ...(level === "full" ? leagueSegment("Around the league", league, 4800) : []),
-    ...(ended === 1 && level === "full" ? [item(sponsorRead(s), 4200)] : []),
+    ...(level === "full" ? leagueSegment("Around the league", league, 4800, onStation(s)) : []),
+    ...(ended === 1 && level === "full" ? (onStation(s) ? [rated(s, leaders[0]?.id)] : [item(sponsorRead(s), 4200)]) : []),
+    ...(ended === 3 && level === "full" && onStation(s) ? draftClass(s) : []),
     // The fourth quarter belongs to the home crowd.
     ...(ended === 3 && level === "full" && !s.game.neutral ? [item(tradition(s), showMs("tradition"))] : []),
   ];
@@ -903,7 +958,7 @@ export function halftime(s: Show, v: View, seen: Seen, level: Level, league: Lea
   for (const [i, r] of bestPlays(v, 3).entries()) out.push(replayOf(r, script(r), `Best plays, ${i + 1}`, [], track?.(r) ?? null));
   const race = playoffRace(s);
   if (race) out.push(item(race, 5600));
-  out.push(...leagueSegment("Halftime scores", league, 5200));
+  out.push(...leagueSegment("Halftime scores", league, 5200, onStation(s)));
   return out;
 }
 

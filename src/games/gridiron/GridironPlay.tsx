@@ -1,3 +1,5 @@
+import { useMenuMusic } from "./gmMenuMusic";
+import { SafeScreen } from "../../components/ui/SafeScreen";
 import { reducedMotion } from "./shell/motion";
 import { ovr } from "./gmPlayers";
 import { gameSeed } from "./gmCareer";
@@ -459,6 +461,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const t = userTeam(career);
   const ctx = useMemo<GmCtx>(() => ({ c: career, update, openPlayer, go }), [career, update, openPlayer, go]);
+  useMenuMusic(!live);
   const api = useMemo<ShellApi>(() => ({ scene: (s) => director.play(s), save: () => void persist(), openGame: setBox, openNews: () => setNews(true), launch, advance: doAdvance, jump: openAhead, simWeek: doSimWeek, busy, back, origin }), [persist, launch, doAdvance, doSimWeek, busy, back]);
 
   const render = (raw: string) => {
@@ -521,7 +524,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
         <RevCtx.Provider value={tick}>
         <ShellCtx.Provider value={api}>
           <div className="gx-root" style={{ ...teamVars(t), "--team": t.colors[0], "--team-2": t.colors[1] } as React.CSSProperties}>
-            {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></Suspense> : (
+            {live ? <Suspense fallback={null}><SafeScreen what="The game" back="Back to your club" onBack={() => setLive(null)}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={endLive} onExit={() => undefined} /></SafeScreen></Suspense> : (
               <Shell route={route} player={player} navigate={go} save={save} against={look} render={(r) => <><StaffNote route={r} /><NoteBar route={r} />{render(r)}</>} renderPlayer={(id) => <PlayerPage id={id} onClose={closePlayer} />} breaking={breaking} flight={flight} launching={launching} newsOpen={news} setNews={setNews} />
             )}
             {!live && box?.result && <div className="gx gx-over" data-size={uiSize()}><BoxScore game={box} onClose={() => setBox(null)} /></div>}

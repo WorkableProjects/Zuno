@@ -285,7 +285,7 @@ function Stats({ p }: { p: Player }) {
         {p.awards.length > 0 && <p><b>Awards</b> {p.awards.join(", ")}</p>}
       </Slab>
       <Slab title="Film">
-        {film.length ? <ul className="gx-film">{film.map((f) => <li key={f.spec.id}><button type="button" onClick={() => setClip(f.spec)}><PlayIcon size={18} fill="currentColor" aria-hidden="true" /><span><b>{f.spec.label ?? "Play"}</b>{f.spec.text}<i>{f.when}</i></span></button></li>)}</ul> : <Empty>No clips yet. Plays he makes in your games are kept here for the season.</Empty>}
+        {film.length ? <ul className="gx-plays">{film.map((f) => <li key={f.spec.id}><button type="button" onClick={() => setClip(f.spec)}><PlayIcon size={18} fill="currentColor" aria-hidden="true" /><span><b>{f.spec.label ?? "Play"}</b>{f.spec.text}<i>{f.when}</i></span></button></li>)}</ul> : <Empty>No clips yet. Plays he makes in your games are kept here for the season.</Empty>}
       </Slab>
       {clip && <Highlight spec={clip} onClose={() => setClip(null)} />}
     </div>

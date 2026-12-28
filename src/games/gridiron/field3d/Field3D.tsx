@@ -1,4 +1,5 @@
 /** The live 3D field. Same contract as the flat FieldView: it plays the film it is given and reports time and events. */
+import { curtain } from "./curtain";
 import type { CoachLook } from "../gmCoachLook";
 import { Jolt } from "./jolt";
 import { advance, felt, FELT, impactsOf, seen, type Impact } from "../sim/log/impacts";
@@ -148,6 +149,8 @@ export function Field3D(p: Field3DProps) {
       return;
     }
     stage.current = s;
+    // Heard from where the picture is taken: near ones close, and the rest of the field hardly.
+    s.atmosphere.onGround = (what, ground, power, x, z) => { const at = s.aimed, off = Math.hypot(x - at.x, z - at.z); if (off < 24) window.dispatchEvent(new CustomEvent("gridiron:ground", { detail: { what, ground, power: power / (1 + (off / 7) ** 2), pan: Math.max(-0.8, Math.min(0.8, (x - at.x) / 16)) } })); };
     s.atmosphere.onThunder = (after) => window.dispatchEvent(new CustomEvent("gridiron:thunder", { detail: after }));
     if (import.meta.env.DEV) Object.assign(window, { gridiron3d: s });
     loadModels().then(([man, ball]) => {
@@ -173,6 +176,7 @@ export function Field3D(p: Field3DProps) {
       // A replay is timed with the words over it, so a slow device drops pictures rather than falling behind.
       const dt = Math.min(props.current.pace ? 0.6 : 0.1, (now - last) / 1000);
       last = now;
+      if (curtain.down) return;
       if (import.meta.env.DEV && "__still" in window) return;
       try {
         frame(dt);
@@ -184,7 +188,7 @@ export function Field3D(p: Field3DProps) {
       }
     });
     // For the screenshot page: stops time and draws exactly one moment.
-    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = () => undefined; for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0), gridironAt: () => [run.current.t, player.current?.film ? impactsOf(player.current.film.log) : []] });
+    if (import.meta.env.DEV) Object.assign(window, { gridironReady: () => !!player.current?.film, gridironStill: (t: number) => { run.current = { ...run.current, t, ended: false, fired: 1e9, cued: 1e9 }; frame(0); }, gridironRun: (sec: number) => { const real = s.render.bind(s); s.render = (_shot, dt) => s.atmosphere.update(dt ?? 0, s.aimed); for (let i = 0; i < sec * 30; i++) frame(1 / 30); s.render = real; }, gridironDraw: () => frame(0), gridironSpray: s.atmosphere.spray, gridironAt: () => [run.current.t, player.current?.film ? impactsOf(player.current.film.log) : []] });
     return () => {
       gone = true;
       s.renderer.setAnimationLoop(null);
@@ -334,6 +338,7 @@ export function Field3D(p: Field3DProps) {
       f.tracking(!!q.tracking, shot?.fov);
       const from = import.meta.env.DEV ? (window as unknown as { __cam?: (at: { x: number; z: number } | null) => typeof shot }).__cam : undefined;
       if (from) s.render(from(f.where((window as unknown as { __who: number }).__who))!, 0);
+      else if (curtain.fly) { const a = performance.now() / 5200; s.render({ eye: [60 * YARD + Math.sin(a) * 58, 30, 24.4 + Math.cos(a) * 46], target: [60 * YARD, 0, 24.4], fov: 52 }, dt); }
       else if (shot) s.render(shot, q.paused ? 0 : dt);
       return;
     }
@@ -388,6 +393,7 @@ export function Field3D(p: Field3DProps) {
   useEffect(() => {
     stage.current?.turf.setWear(Math.min(1, 0.12 + (p.minutes ?? 0) / 80));
     // With a sun of its own the game keeps the weather too: it has already soaked in.
+    stage.current?.turf.played(p.minutes ?? 0);
     const w = p.sun ? p.weather : settle(p.weather, (p.minutes ?? 0) * 6);
     stage.current?.setWeather(w);
   }, [quarter, p.weather, ready]); // eslint-disable-line react-hooks/exhaustive-deps

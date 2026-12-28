@@ -6,7 +6,7 @@ import type { SkySound } from "./gmSky";
 
 const FILES = ["crowd", "murmur", "roar", "cheer", "cheer2", "groan", "gasp", "boo", "drums", "whistle", "horn", "hit1", "hit2", "hit3", "turf1", "turf2", "kick", "voices", "calls", "ground", "wall"] as const;
 /** Fetched only on a day that needs them. */
-type Later = `sky-${SkySound}` | "thunder1" | "thunder2" | "thunder3";
+type Later = `sky-${SkySound}` | "thunder1" | "thunder2" | "thunder3" | `steps-${"snow" | "wet" | "dust"}` | "dive-snow" | "dive-wet";
 export type Clip = (typeof FILES)[number] | Later;
 
 const store = new WeakMap<BaseAudioContext, { clips: Map<Clip, AudioBuffer>; ready: Promise<void> }>();

@@ -5,7 +5,8 @@ import { COLORS, defaultGear, gearOf, randomGear, readGear, setGear, SHELVES, we
 import { generateLeague } from "../src/games/gridiron/gmLeague";
 import { shapeOf } from "../src/games/gridiron/field3d/bodyShape";
 import { limbUniforms } from "../src/games/gridiron/field3d/limbs";
-import { addOns, paintsOf, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
+import { BENCH, freshPiece, KINDS, onlyKind, readKind } from "../src/games/gridiron/gmPieces";
+import { addOns, paintsOf, visorGeometry, Z, zoneOf } from "../src/games/gridiron/field3d/gear3d";
 import { dress } from "../src/games/gridiron/field3d/suit";
 import { ZONE } from "../src/games/gridiron/field3d/uniforms";
 import { kitOf } from "../src/games/gridiron/field3d/kit";
@@ -106,5 +107,58 @@ describe("on the model", () => {
     expect(out.getX(12)).toBeCloseTo(out.getY(12), 4);
     expect(out.getX(12)).toBeGreaterThan(0.6);
     expect(zoneOf("attach-hat-mesh", "Head", new THREE.Vector3(0.58, 0.54, 0.49))).toBe(Z.mask);
+  });
+});
+
+describe("gear built on the bench", () => {
+  const BONES = ["Hips", "Spine", "Spine1", "Head", "Neck", "Face_Jaw", ...["Left", "Right"].flatMap((s) => ["ForeArm", "Arm", "Hand", "Leg", "UpLeg", "Foot"].map((b) => s + b))];
+  const look = kitOf({ abbr: "NE", name: "Clippers", colors: ["#102A5C", "#C8102E"] }, false);
+  const man = () => { const p = { ...men[0] }; delete p.gear; return p; };
+  it("keeps what makes sense and fills in the rest", () => {
+    expect(readGear({ made: { mask: { bars: 99, second: "#ABCDEF", brow: "nope", low: "x" }, hat: { big: true } } })!.made).toEqual({ mask: { ...readKind("mask", null), bars: 5, second: "#ABCDEF" } });
+    expect(readGear({ made: { hat: {} } })).toBeUndefined();
+    for (const k of KINDS) expect(readKind(k, readKind(k, null)), k).toEqual(readKind(k, null));
+  });
+  it("puts one thing on and leaves the others alone", () => {
+    const p = man(), own = gearOf(p);
+    setGear(p, freshPiece("gloves"));
+    const { made, ...rest } = gearOf(p);
+    expect(Object.keys(made!)).toEqual(["gloves"]);
+    for (const k of Object.keys(own) as Array<keyof Gear>) if (!k.startsWith("glove")) expect(rest[k as keyof typeof rest], k).toEqual(own[k]);
+    setGear(p, freshPiece("mask"));
+    expect(Object.keys(gearOf(p).made!).sort()).toEqual(["gloves", "mask"]);
+    // A facemask off the shelf takes the place of the built one, and only of that.
+    setGear(p, { mask: "cage" });
+    expect(Object.keys(gearOf(p).made!)).toEqual(["gloves"]);
+    setGear(p, { ...own, made: null });
+    expect(p.gear).toBeUndefined();
+  });
+  it("builds every setting of every thing without a broken corner", () => {
+    for (const kind of KINDS) for (const d of BENCH[kind].dials) {
+      const all = d.type === "pick" ? Object.keys(d.options) : d.type === "flag" ? [true, false] : d.type === "color" ? ["team", "#12ab34"] : [d.low, d.start, d.high];
+      for (const v of all) {
+        const p = man();
+        setGear(p, onlyKind(kind, { ...freshPiece(kind), made: { [kind]: { ...readKind(kind, null), [d.key]: v } } as never }));
+        const wear = wearOf(p), g = addOns(wear, look, BONES, shapeOf(73, 330))!, m = wear.gear.made!;
+        expect((m[kind] as unknown as Record<string, unknown>)[d.key], `${kind} ${d.key}`).toBe(v);
+        expect(g.getAttribute("position").array.every(Number.isFinite), `${kind} ${d.key} ${String(v)}`).toBe(true);
+        expect(g.getAttribute("position").count, `${kind} ${d.key} ${String(v)}`).toBeLessThan(12000);
+        const paint = limbUniforms(wear, paintsOf(look), new THREE.Color("#123456"));
+        expect(paint.uInk.value.length).toBe(20);
+        expect(paint.uInk.value.every((c) => c instanceof THREE.Color)).toBe(true);
+        expect(paint.uMade.value.flatMap((x) => x.toArray()).every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+  it("has as many bars as were asked for, and a visor in both its tints", () => {
+    const count = (bars: number) => { const p = man(); setGear(p, onlyKind("mask", { made: { mask: { ...readKind("mask", null), bars, uprights: "none" } } as never })); return addOns(wearOf(p), look, BONES)!.getAttribute("position").count; };
+    const step = count(3) - count(2);
+    expect(step).toBeGreaterThan(0);
+    expect(count(5) - count(4)).toBe(step);
+    const c = visorGeometry(BONES, { ...readKind("visor", null), color: "red", second: "blue" } as never, look).getAttribute("color"), y = visorGeometry(BONES, { ...readKind("visor", null), color: "red", second: "blue" } as never, look).getAttribute("position");
+    let low = 0, high = 0;
+    for (let i = 0; i < y.count; i++) { if (y.getY(i) < y.getY(low)) low = i; if (y.getY(i) > y.getY(high)) high = i; }
+    expect(c.getX(low)).toBeGreaterThan(c.getZ(low));
+    expect(c.getZ(high)).toBeGreaterThan(c.getX(high));
   });
 });

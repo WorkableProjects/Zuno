@@ -78,6 +78,8 @@ export function faceOf(p: Pick<Player, "id" | "pos" | "look">): Face {
     ear: range(0.85, 1.15), eyeBlack: r() < 0.16, headband: r() < 0.07, scar: r() < 0.08,
   };
   const l = p.look, by = (n: number | undefined, lo: number, hi: number, had: number) => (n === undefined ? had : lo + ((hi - lo) * Math.max(0, Math.min(4, n))) / 4);
+  // The two who call the game (ids from 900,000) have come from the studio, not the field.
+  if (p.id >= 900_000 && p.id < 901_000) return { ...made, eyeBlack: false, headband: false };
   if (!l) return made;
   return { ...made, jaw: by(l.jaw, 26, 44, made.jaw), cheek: by(l.cheek, 40, 54, made.cheek), nose: by(l.nose, 9, 19, made.nose), brow: by(l.brow, 3.2, 7, made.brow), lip: by(l.lips, 0.7, 1.6, made.lip), ear: by(l.ears, 0.8, 1.25, made.ear), ...(l.dye && /^#[0-9a-f]{6}$/i.test(l.dye) ? { hairColor: l.dye } : l.tint !== undefined && TINTS[l.tint] ? { hairColor: TINTS[l.tint] } : {}), ...(l.scar !== undefined ? { scar: l.scar } : {}) };
 }

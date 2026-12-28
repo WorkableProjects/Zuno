@@ -1,4 +1,5 @@
 /** Big moments. Each one shows something that has already happened and been saved. Any key or tap moves on. */
+import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { BOWL } from "../gmWords";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { signingFilm, type Film, type Mood } from "../gmFilms";
@@ -193,7 +194,7 @@ function DraftNight({ p, t, d, film }: { p: Player; t: Team; d: PersonSceneData;
   const late = Math.max(1200, film.ms - 4600);
   return (
     <div className="gx-film" style={teamVars(t)}>
-      <Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={fullName(p)} title={d.big ?? "The pick"} onLine={setLine} /></Suspense>
+      <SafeScreen what="The film" quiet onBack={() => undefined}><Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={fullName(p)} title={d.big ?? "The pick"} onLine={setLine} /></Suspense></SafeScreen>
       {line && <span className="gx-film-line" key={line}>{line}</span>}
       <div className="gx-film-name" style={{ "--late": `${late}ms` } as CSSProperties}><Mark team={t} size={92} /><div><span>{d.big}, {t.city} {t.name}</span><h2>{fullName(p)}</h2><p>{p.pos}, {p.college}</p></div></div>
     </div>
@@ -210,7 +211,7 @@ function Signing({ p, c, line }: { p: Player; c: Career; line: string }) {
   const cast = useMemo(() => ({ man: { ...atPodium(p), look: { ...atPodium(p).look, hat: "none" as const } }, coach: { look: { ...myLook(c), headset: false, card: false, whistle: false } }, agent: { look: { ...inventLook("agent", p.id), top: "suit" as const, topColor: "navy" as const, legs: "navy" as const, shoes: "dress" as const, hat: "none" as const, headset: false, card: false, whistle: false } } }), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="gx-film" style={teamVars(t)}>
-      <Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={fullName(p)} title="Signed" onLine={setSaid} /></Suspense>
+      <SafeScreen what="The film" quiet onBack={() => undefined}><Suspense fallback={null}><Theatre film={film} team={t} cast={cast} num={p.num} name={fullName(p)} title="Signed" onLine={setSaid} /></Suspense></SafeScreen>
       {said && <span className="gx-film-line" key={said}>{said}</span>}
       <div className="gx-film-name" style={{ "--late": `${film.ms - 3200}ms` } as CSSProperties}><Mark team={t} size={92} /><div><span>{t.city} {t.name}</span><h2>{fullName(p)}</h2><p>{line}</p></div></div>
     </div>

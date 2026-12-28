@@ -29,6 +29,8 @@ const TRACKS: Record<SoundTheme, string[]> = {
 export interface Song { file: string; title: string; artist: string; /** Seconds. */ secs: number; /** Played only when somebody picks it, never by the shuffle. */ mature?: true }
 const calm = (title: string, secs: number): Song => ({ file: `background/${title}.mp3`, title, artist: "HoliznaCC0", secs });
 const older = (file: string, title: string, artist: string, secs: number): Song => ({ file: `Background Music/13+/${file}.mp3`, title, artist, secs, mature: true });
+/** The menus of Gridiron GM. By Kevin MacLeod (incompetech.com), CC BY 4.0: public/music/gridiron/CREDITS.md. */
+export const GRIDIRON_SONGS: readonly Song[] = [{ file: "gridiron/MTA.mp3", title: "MTA", artist: "Kevin MacLeod", secs: 177 }, { file: "gridiron/RetroFuture Dirty.mp3", title: "RetroFuture Dirty", artist: "Kevin MacLeod", secs: 206 }, { file: "gridiron/Basic Implosion.mp3", title: "Basic Implosion", artist: "Kevin MacLeod", secs: 190 }, { file: "gridiron/Organic Grunge.mp3", title: "Organic Grunge", artist: "Kevin MacLeod", secs: 209 }];
 /** Zuno's own theme, made for the home screen (scripts/zuno-home-theme.py). It opens every visit; the shuffle follows. */
 export const HOME_THEME = "background/Zuno Home.mp3";
 /** Every song in Zuno that is not a game's own. A new one needs its file and a line here. */
@@ -36,6 +38,7 @@ export const RADIO: readonly Song[] = [
   { file: HOME_THEME, title: "Home", artist: "Zuno", secs: 128 },
   calm("Bubbles", 148), calm("One Night In France", 195), calm("Tranquil Mindscape", 154), calm("Tokyo Sunset", 139), calm("Doodles", 138), calm("Warm Fuzz", 173),
   calm("Calm Currents", 148), calm("Lucid", 145), calm("Walking Away", 156), calm("Shimmer", 181), calm("Still Life", 135), calm("Theta Frequency", 127),
+  ...GRIDIRON_SONGS,
   older("1-01 Everything Is Racist", "Everything Is Racist", "Rucka Rucka Ali", 159),
   older("1-02 Peein' on the French", "Peein' on the French", "Rucka Rucka Ali", 205),
   older("1-09 Full of Crap", "Full of Crap", "Rucka Rucka Ali", 89),
@@ -198,6 +201,8 @@ export function subscribeMuted(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** How loud music under a menu is, 0 to 1. */
+export const underMenus = () => (muted ? 0 : menuGain());
 const menuGain = () => perceptualGain(volume) * MUSIC_MAX * MENU_LEVEL;
 
 /** Every song once in a new order, and never the one that just played again first. */

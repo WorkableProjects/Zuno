@@ -1,4 +1,5 @@
 /** One of the films over the whole screen, with its line underneath and a way out. Still, or without 3D, it is not shown at all. */
+import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { reducedMotion } from "../shell/motion";
 import type { TheatreProps } from "./Theatre";
@@ -18,7 +19,7 @@ export function Cutscene({ onDone, ...show }: Omit<TheatreProps, "onLine"> & { o
   if (still) return null;
   return (
     <div className="gm-cut" role="dialog" aria-modal="true" aria-label={line || "A short scene"}>
-      <Suspense fallback={null}><Theatre {...show} onLine={setLine} /></Suspense>
+      <SafeScreen what="The film" quiet onBack={onDone}><Suspense fallback={null}><Theatre {...show} onLine={setLine} /></Suspense></SafeScreen>
       {line && <p key={line} role="status">{line}</p>}
       <button type="button" autoFocus data-pad-go="" onClick={leave}>Skip</button>
     </div>

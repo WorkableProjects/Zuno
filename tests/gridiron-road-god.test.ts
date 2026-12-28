@@ -98,6 +98,19 @@ describe("God Mode in Road to Glory", () => {
   }, 60000);
 });
 
+describe("draft night", () => {
+  it("knows every club's logo and uniform, in either league, so that the film can paint them", async () => {
+    const { crestOf } = await import("../src/games/gridiron/gmCrests"), { kitOf } = await import("../src/games/gridiron/field3d/kit");
+    const l = born(9);
+    for (const nfl of [false, true]) for (const c of l.clubs) {
+      const t = L.clubLook({ clubs: l.clubs, nfl }, c.id);
+      expect(t.logo, c.name).toBeDefined();
+      expect(crestOf(t) !== null || t.logo.glyph.length > 0, c.name).toBe(true);
+      expect(kitOf(t, false).colors, c.name).toBeDefined();
+    }
+  });
+});
+
 describe("the all-star game", () => {
   it("is the best of his league, East against West, with him in it, and leaves the save alone", async () => {
     const { autoSim } = await import("../src/games/gridiron/gmCareer").then((m) => ({ autoSim: m.playOut }));
@@ -143,6 +156,18 @@ describe("God Mode, the one-of-a-kind options", () => {
     L.man(l).age++;
     G.holdRules(l);
     expect(L.man(l).age).toBe(30);
+  });
+  it("goes on the air: the whole broadcast before it, at every level, without a playoff race it is not part of", async () => {
+    const { makeShow, pregame, playoffRace } = await import("../src/games/gridiron/broadcast/director");
+    const { conditions, getTheme } = await import("../src/games/gridiron/broadcast/themes");
+    const { DEFAULT_SETTINGS } = await import("../src/games/gridiron/broadcast/settings");
+    const l = born(9);
+    await G.playAhead(l, "draft", now);
+    const { c, game } = L.starDay(l), show = makeShow(c, game, getTheme("regular"), conditions("Clear", 1, 15), 0);
+    const view = { players: c.players, team: [{}, {}], stats: {}, drives: [], teams: show.teams, openingKick: 0 } as never;
+    expect(DEFAULT_SETTINGS.level).toBeDefined();
+    for (const level of ["full", "short"] as const) expect(pregame(show, view, level).length, level).toBeGreaterThan(0);
+    expect(playoffRace(show)).toBeNull();
   });
   it("decides this week's game before it is simmed: the winner, the score and his line", () => {
     const l = god();

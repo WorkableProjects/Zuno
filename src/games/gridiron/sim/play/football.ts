@@ -237,7 +237,7 @@ export class Football extends Stage {
     this.exchDone = inp.plan.exchanges.map(() => false);
     const runner = inp.plan.players.find((p) => p.job.do === "carry");
     this.hole = this.at(runner?.job.do === "carry" ? runner.job.pts.reduce((a, b) => (Math.abs(b.y - 0.8) < Math.abs(a.y - 0.8) ? b : a)) : { x: 0, y: 0.8 });
-    const surface = 1 - 0.2 * inp.weather.wet - 0.35 * inp.weather.snow;
+    const surface = 1 - 0.26 * inp.weather.wet - 0.42 * inp.weather.snow;
     this.players.forEach((p, i) => {
       const s = this.pl[i];
       p.surface = surface;
@@ -2110,7 +2110,7 @@ export class Football extends Stage {
     // Error grows with distance, with a rusher in his face and on the move.
     const keyFx: EffectKey = yds < 10 ? "aimShort" : yds < 20 ? "aimMedium" : "aimDeep";
     const heat = clamp((3 - gap) / 2, 0, 1);
-    const spread = this.wild(gap) * wildness(this.how, throwSkill(this.armOf(i, yds))) * (0.0125 + 0.034 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + (this.outside ? 0.5 * clamp((-look[2] * this.outside - 0.1) * 1.5, 0, 1) : 0)) * (1 + 0.25 * this.inp.weather.wet + 0.12 * (this.inp.weather.cold ?? 0) + 0.5 * (this.inp.weather.murk ?? 0) * clamp((yds - 9) / 16, 0, 1)) * (1 + clamp(me.shock, 0, 2));
+    const spread = this.wild(gap) * wildness(this.how, throwSkill(this.armOf(i, yds))) * (0.0125 + 0.034 * (1 - acc)) * (1 + clamp((yds - 7) / 14, 0, 1.8)) * this.fx(i, keyFx) * (1 + 0.9 * heat * this.fx(i, "aimPressure") * (1.2 - 0.5 * this.q(i, "awr"))) * (1 + 0.09 * moving * this.fx(i, "aimMoving")) * (1 + (this.outside ? 0.5 * clamp((-look[2] * this.outside - 0.1) * 1.5, 0, 1) : 0)) * (1 + 0.32 * this.inp.weather.wet + 0.1 * this.inp.weather.snow + 0.12 * (this.inp.weather.cold ?? 0) + 0.5 * (this.inp.weather.murk ?? 0) * clamp((yds - 9) / 16, 0, 1)) * (1 + clamp(me.shock, 0, 2));
     const s = len(vel), own = this.timed(yds * YARD);
     const err: V3 = own ? scale([this.noise() * 0.9, this.noise() * 0.75, this.noise()], (0.008 + 0.02 * (1 - acc)) * s * own.luck) : [this.noise() * spread * s * 0.9, this.noise() * spread * s * 0.75, this.noise() * spread * s];
     // Let go too early it comes out short, too late it sails.
@@ -3394,7 +3394,7 @@ export class Football extends Stage {
   protected holdOf(p: PlayerBody): number {
     // Reaching for the ball is not wrapping up.
     const loose = (p.id >= 11 && this.inp.def.tackle === "strip" ? 0.78 : 1) * (this.launch.has(p.id) && this.t < this.launch.get(p.id)!.until ? 0.6 : 1);
-    return loose * (730 + 1180 * this.q(p.id, "tak") + 500 * this.q(p.id, "str")) * this.fx(p.id, "grip") * (1 - 0.15 * this.inp.weather.wet) * (this.heldBy(p.id).length ? 0.28 : 1) * (this.t < (this.slick.get(p.id) ?? -1) ? 0.5 : 1);
+    return loose * (730 + 1180 * this.q(p.id, "tak") + 500 * this.q(p.id, "str")) * this.fx(p.id, "grip") * (1 - 0.2 * this.inp.weather.wet) * (this.heldBy(p.id).length ? 0.28 : 1) * (this.t < (this.slick.get(p.id) ?? -1) ? 0.5 : 1);
   }
   protected loadOn(runner: PlayerBody, by: PlayerBody): number {
     // Every extra man hanging on makes each of them count for more.
@@ -3451,7 +3451,7 @@ export class Football extends Stage {
       const crowd = this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 0.95) ? 0.5 + 0.28 * cat * this.fx(i, "catchContact") : 1;
       // With nobody near him he turns to it, watches it all the way in and has both hands ready.
       const alone = i === this.tracker && this.forward && crowd === 1 && !this.players.some((o) => o.id < 11 !== i < 11 && !o.down && xz(o.com, p.com) < 2) ? 1.3 : 1;
-      const grip = alone * (soft ? 1.9 : 1) * (both ? 690 : paw ? 410 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.16 * this.inp.weather.wet - 0.07 * (this.inp.weather.cold ?? 0) - 0.08 * (this.inp.weather.murk ?? 0)) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1) * this.handsOf(i);
+      const grip = alone * (soft ? 1.9 : 1) * (both ? 690 : paw ? 410 : 250) * (0.42 + 0.7 * cat) * this.fx(i, "catchGrip") * eyes * crowd * clamp(1 - 0.3 * body, 0.25, 1) * (1 - 0.22 * this.inp.weather.wet - 0.08 * this.inp.weather.snow - 0.07 * (this.inp.weather.cold ?? 0) - 0.08 * (this.inp.weather.murk ?? 0)) * (soft ? 1.1 : clamp(1.5 - 2.4 * (both ? mitts : first), 0.6, 1.45)) * (i >= 11 ? 0.7 : 1) * this.handsOf(i);
       // Defenders arrive to knock it down. Only a few of the balls they touch are ones they can bring in.
       // A ball already knocked up in the air is a gift.
       const popped = speed < 8;
@@ -3607,7 +3607,7 @@ export class Football extends Stage {
       this.note("blindside", by, c, true).value = force;
       this.players[c].knock(1.6);
     }
-    const carryHold = (lands ? 0.86 : 1) * (qb ? 11 : 15.5) * (0.8 + 0.45 * this.q(c, "bcv") + 0.15 * this.q(c, "str")) * this.fx(c, "ballSecurity") * this.exposed(c) * (1 - 0.14 * this.inp.weather.wet) * (1 - 0.12 * (this.pl[c].tired ?? 0));
+    const carryHold = (lands ? 0.86 : 1) * (qb ? 11 : 15.5) * (0.8 + 0.45 * this.q(c, "bcv") + 0.15 * this.q(c, "str")) * this.fx(c, "ballSecurity") * this.exposed(c) * (1 - 0.2 * this.inp.weather.wet - 0.05 * this.inp.weather.snow) * (1 - 0.12 * (this.pl[c].tired ?? 0));
     // Where the hat, the shoulder or a fist lands decides it as much as how hard: on the ball, or a foot away from it.
     const r = clamp(0.03 + 1.25 * this.offBall(by), 0, 1);
     // A tackler close enough to the ball may swing at it instead of wrapping up.

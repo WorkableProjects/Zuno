@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 const run = promisify(execFile), RATE = 22050, PER = 20, N = 1024, OUT = "public/music/bands";
 mkdirSync(OUT, { recursive: true });
 const src = readFileSync("src/lib/audio.ts", "utf8");
-const files = ["background/Zuno Home.mp3", ...[...src.matchAll(/calm\("([^"]+)"/g)].map((m) => `background/${m[1]}.mp3`), ...[...src.matchAll(/older\("([^"]+)"/g)].map((m) => `Background Music/13+/${m[1]}.mp3`)];
+const files = ["background/Zuno Home.mp3", ...[...src.matchAll(/file: "(gridiron\/[^"]+)\.mp3"/g)].map((m) => `${m[1]}.mp3`), ...[...src.matchAll(/calm\("([^"]+)"/g)].map((m) => `background/${m[1]}.mp3`), ...[...src.matchAll(/older\("([^"]+)"/g)].map((m) => `Background Music/13+/${m[1]}.mp3`)];
 const nameOf = (f) => f.split("/").pop().replace(/\.mp3$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 const win = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));

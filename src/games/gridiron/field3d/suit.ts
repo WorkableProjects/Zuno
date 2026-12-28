@@ -2,7 +2,7 @@
 import { cutOf, faceMorph } from "./coachBody";
 import { cutting } from "./tailor";
 import { LAYER_FRAGMENT_HEAD, layersOf, LAYER_LIGHT, LAYER_VERTEX, LAYER_VERTEX_HEAD, layerUniforms } from "./layers";
-import { SOAKED, WET_HEAD, wetBody } from "./wet";
+import { BLOWN, SOAKED, WET_HEAD, wetBody } from "./wet";
 import { RELIEF_HEAD, RELIEF_NORMAL, RELIEF_ROUGHNESS } from "./creases";
 import { LIMB_FRAGMENT, LIMB_HEAD, limbUniforms } from "./limbs";
 import * as THREE from "three";
@@ -274,6 +274,13 @@ if (zone > 20.5 && zone < 21.5) {
   float pads = smoothstep(1.33, 1.4, rest.y) * smoothstep(.06, .15, side) * smoothstep(.33, .26, side);
   transformed += (uSway.xyz * .42 + vec3(0., uSway.w * 1.1 * sin(uFlap * 19. + rest.x * 6.), 0.)) * pads;
 }`;
+/** Snow has a thickness: it lies on the pads, on his helmet and along his arms like a cap, highest in the middle. */
+export const PILE = /* glsl */ `
+if (uAir.y > .08) {
+  float onPads = smoothstep(1.3, 1.43, rest.y) * smoothstep(.34, .2, abs(rest.x)) * step(20.5, zone) * step(zone, 21.5), onHat = step(19.5, zone) * step(zone, 20.5) * smoothstep(1.66, 1.76, rest.y);
+  float lump = .7 + .3 * sin(rest.x * 61. + rest.z * 47.) * sin(rest.z * 71. - rest.x * 23.);
+  transformed += normal * smoothstep(.1, .8, normal.y) * max(onPads, onHat * .8) * smoothstep(.08, .7, uAir.y) * .019 * lump;
+}`;
 /** The wind on the field, metres a second. */
 export const GUST = { value: new THREE.Vector2() };
 export const flap = (t: number) => { FLAP.value = t % 600; };
@@ -295,15 +302,15 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
     if (man) { own.beard.set(man.hair.r, man.hair.g, man.hair.b, man.beard); own.more.set(...man.more); own.mark.set(...man.mark); }
     const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 99 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     const limbs = limbUniforms(wear, ink, sock);
-    if (man) { limbs.uInk.value[8] = man.shoe; limbs.uInk.value[9] = man.sole; }
+    if (man) { limbs.uInk.value[8] = man.shoe; for (const i of [9, 16, 17]) limbs.uInk.value[i] = man.sole; }
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP, uGust: GUST }, layerUniforms(m), limbs, { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uCollar: { value: COLLARS.indexOf(u.collar ?? "vee") }, uCollarInk: { value: three([u.collarInk ?? kit.jersey[1]])[0] }, uBelt: { value: u.belt ? three([u.belt])[0] : three([kit.pants[1]])[0].multiplyScalar(0.6) }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
-      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\nuniform vec2 uGust;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
-      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + WET_HEAD + s.fragmentShader
+      Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP, uGust: GUST }, layerUniforms(m), limbs, { uSoaked: SOAKED, uBlown: BLOWN, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uCollar: { value: COLLARS.indexOf(u.collar ?? "vee") }, uCollarInk: { value: three([u.collarInk ?? kit.jersey[1]])[0] }, uBelt: { value: u.belt ? three([u.belt])[0] : three([kit.pants[1]])[0].multiplyScalar(0.6) }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
+      s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway, uAir;\nuniform float uFlap;\nuniform vec2 uGust;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${PILE}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);
+      s.fragmentShader = PAINT_FRAGMENT_HEAD.replace("uniform float uGloss;", "uniform float uGloss;\nuniform float uMetal;") + LIMB_HEAD + WET_HEAD + "uniform vec4 uAir;\n" + s.fragmentShader
         .replace("#include <common>", `#include <common>\n${LAYER_FRAGMENT_HEAD}${RELIEF_HEAD}`)
         .replace("#include <color_fragment>", `#include <color_fragment>\n${PAINT_FRAGMENT}\n${LIMB_FRAGMENT}\nif (uOwn.z > .5 && uOwn.y < .5 && ((vZone > 1.5 && vZone < 3.5 && abs(vRest.x) < .33) || (vZone > .5 && vZone < 1.5 && abs(vRest.x) > .1))) diffuseColor.rgb = jerseyPaint(vRest) * min(vec3(1.), vColor.rgb * 3.);\nelse if (isArm() > .5) { gBare = 1. - smoothstep(.02, .09, distance(armPaint(vRest), uInk[0])); }\nlayerColour(diffuseColor.rgb, uInk[0]);`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${PAINT_ROUGHNESS}${RELIEF_ROUGHNESS}layerShine(roughnessFactor);\n`)
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}\n${wetBody("(vZone > 19.5 && vZone < 20.5 ? 1. : 0.)", "(vZone < 5.5 ? 1. : 0.)", "(vZone > 5.5 && vZone < 10.5 ? .12 : 1.)")}`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${RELIEF_NORMAL}\n${wetBody("(vZone > 19.5 && vZone < 20.5 ? 1. : 0.)", "(vZone < 5.5 ? 1. : 0.)", "(vZone > 5.5 && vZone < 10.5 ? .12 : 1.)", "uAir")}`)
         .replace("#include <opaque_fragment>", `${SHINE}\n${LAYER_LIGHT}\n#include <opaque_fragment>`)
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (vZone > 19.5 && vZone < 20.5) metalnessFactor = uMetal;");
     };

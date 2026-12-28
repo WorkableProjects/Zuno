@@ -281,13 +281,13 @@ function Picker<T extends PlayDef>({ unit, plays, own: given, sit, storageKey, o
     save({ ...prefs, tab: { ...prefs.tab, [unit]: t } });
   };
   // Play type and formation have tabs of their own. The other ways to look through the book share one, which opens the one used last.
-  const direct = DIRECT[unit], main = (t: Tab) => ["suggested", "club", "kicks", "mine"].includes(t) || direct.includes(t);
+  const direct = DIRECT[unit], main = (t: Tab) => ["suggested", "starred", "club", "kicks", "mine"].includes(t) || direct.includes(t);
   const views = tabs.filter(([t]) => !main(t));
   const lastView = useRef<Tab>(views[0]?.[0] ?? "situation");
   const inMore = !main(tab);
   if (inMore) lastView.current = tab;
   const named = (t: Tab) => tabs.filter(([x]) => x === t);
-  const front: Array<[Tab, string]> = [...named("suggested"), ...named("club"), ...direct.flatMap(named), ...named("mine"), ...named("kicks"), [lastView.current, MORE]];
+  const front: Array<[Tab, string]> = [...named("suggested"), ...named("starred"), ...named("club"), ...direct.flatMap(named), ...named("mine"), ...named("kicks"), [lastView.current, MORE]];
   const stepTab = (by: number) => changeTab(front[(front.findIndex(([t]) => t === tab) + by + front.length) % front.length][0]);
   const setF = (p: Partial<PlayFilter>) => {
     setFilter({ ...filter, ...p });

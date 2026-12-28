@@ -11,7 +11,7 @@ export interface Mark {
   color?: string;
 }
 /** Where a player is right now, in metres. */
-export type Where = (index: number) => { x: number; z: number } | null;
+export type Where = (index: number) => { x: number; z: number; /** How high the top of him is. */ top?: number } | null;
 
 const MAX = 12;
 const FADE = 0.7;

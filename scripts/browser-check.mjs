@@ -55,6 +55,13 @@ try {
   await page.keyboard.press("Enter");
   await page.locator(".gate-user:not(.is-add)").first().click();
   await page.waitForTimeout(2000);
+  // Another player's page has to stay theirs once the pages have changed, and not turn into your own.
+  await page.evaluate(() => { location.hash = "#/profile/somebody-else"; });
+  await page.getByRole("heading", { name: "Player", exact: true }).waitFor();
+  await page.waitForTimeout(1500);
+  if (!(await page.getByRole("heading", { name: "Player", exact: true }).isVisible()) || !page.url().endsWith("#/profile/somebody-else")) problems.push(`Another player's page turned into: ${page.url()}`);
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.waitForTimeout(1000);
   await page.getByRole("button", { name: /Library/ }).first().click();
   await page.waitForTimeout(800);
   await page.locator('[aria-label*="Gridiron" i], :text("Gridiron GM")').first().click();

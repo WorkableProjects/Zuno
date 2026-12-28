@@ -1,10 +1,12 @@
 /** Road to Glory, from the first locker to the last. One save, one man; nothing in here opens or changes a franchise. */
+import { useMenuMusic } from "../../gmMenuMusic";
+import { MenuSong } from "../../shell/MenuSong";
 import { arrivalFilm, gameBallFilm } from "../../gmFilms";
 import { headLook } from "../../gmCoachLook";
 import { Cutscene } from "../../field3d/Cutscene";
 import { reducedMotion } from "../../shell/motion";
 import { dressedUp, kinOf } from "../../shell/people";
-import { ArrowLeft, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Music2, Trash2, Zap } from "lucide-react";
 import { reportEvent, syncTrophies } from "../../../../lib/achievements";
 import { clubsBeaten } from "../../gmTrophies";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -23,6 +25,7 @@ import { findPlayPad, setKeyPlay } from "../../control/playPad";
 import { Ctx, type GmCtx } from "../../screens/ui";
 import { userGame } from "../../gmCareer";
 import { loadOwn, ownerOf } from "../../gmOwnVoice";
+import { SafeScreen } from "../../../../components/ui/SafeScreen";
 import { callsOf, CHAPTER_NAMES, CHECKS, endStars, finish, goOn, isBig, matchDay, mayPlay, myTeam, SHEET, starDay, togetherOf, type Life } from "../life";
 import { dropLife, listLives, LIVES, loadLife, saveLife, type LifeInfo } from "../save";
 import { setHashes } from "../../gmBall";
@@ -68,7 +71,7 @@ export default function RoadPlay({ onExit }: { onExit: () => void }) {
 
 function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }) {
   const [, draw] = useState(0), [page, setPage] = useState<Page | null>(null), [live, setLive] = useState<{ game: ScheduledGame; side: 0 | 1; watch: boolean; stars?: Career } | null>(null), [toast, setToast] = useState(""), [ready, setReady] = useState(false), era = eraOf(l), t = myTeam(l), said = useRef(0);
-  const [asking, setAsking] = useState(false);
+  const [tuning, setTuning] = useState(false), [asking, setAsking] = useState(false);
   const touch = useCallback((say?: string) => {
     holdRules(l);
     draw((n) => n + 1);
@@ -118,14 +121,17 @@ function Living({ l, slot, onOut }: { l: Life; slot: number; onOut: () => void }
     if (looked.current) ids.forEach((id) => reportEvent("gridiron", id)); else syncTrophies(ids);
     looked.current = true;
   }, [beaten]);
+  useMenuMusic(!live);
   useEffect(() => { if (l.step === "after") gmUi(l.last?.grade.won ? "award" : "back"); }, [l.step, l.last]);
   return (
     <Ctx.Provider value={ctx}><RoadCtx.Provider value={road}>
-      {live ? <Suspense fallback={null}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={lock} /></Suspense> : (
+      {live ? <Suspense fallback={null}><SafeScreen what="The game" back="Back to your life" onBack={() => setLive(null)}><GameDay key={live.game.id} game={live.game} userSide={live.side} onDone={done} lock={lock} /></SafeScreen></Suspense> : (
         <div className="rd" data-era={era} data-rich={Math.round(l.chapter === "college" ? l.stars[l.college?.id ?? 0] ?? 3 : 3)} style={{ "--a": t.colors[0], "--b": t.colors[1] } as React.CSSProperties}>
           {l.step === "week" ? <Locker /> : <div className="rd-room" aria-hidden="true"><div className="rd-light" /></div>}
           {l.step === "week" && !page && <button type="button" className="rd-leave" onClick={onOut}><ArrowLeft size={18} aria-hidden="true" />Leave</button>}
           {l.step === "week" && !page && <button type="button" className="rd-leave is-god" data-on={l.god?.on || undefined} onClick={() => (l.god?.on ? go("god") : setAsking(true))}><Zap size={18} aria-hidden="true" />God Mode</button>}
+          {l.step === "week" && !page && <button type="button" className="rd-leave is-music" onClick={() => setTuning(true)}><Music2 size={18} aria-hidden="true" />Music</button>}
+          {tuning && <Leaf title="Menu music" onClose={() => setTuning(false)}><MenuSong /></Leaf>}
           {asking && <Suspense fallback={null}><GodAsk onDone={() => setAsking(false)} /></Suspense>}
           {l.step === "after" && <After />}
           {l.step === "signing" && <Signing />}

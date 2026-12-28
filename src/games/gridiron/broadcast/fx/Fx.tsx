@@ -17,7 +17,7 @@ const SEEDS = seeds(400, 20261);
 const paintOf = (theme: Theme, a: string, b: string): Paint => ({ a, b, trim: theme.trim, trim2: theme.trim2, flag: theme.flag, ink: theme.ink, paper: theme.plate });
 
 /** A canvas that fills its box and calls `draw` every frame until `ms` have gone by. */
-function Drawn({ ms, theme, a, b, draw, className }: { ms: number; theme: Theme; a: string; b: string; draw: (c: Ctx, seconds: number, k: Kit) => void; className?: string }) {
+export function Drawn({ ms, theme, a, b, draw, className }: { ms: number; theme: Theme; a: string; b: string; draw: (c: Ctx, seconds: number, k: Kit) => void; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const now = useRef(draw);
   now.current = draw;

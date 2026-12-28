@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { clothInk, dyeInk, legInk, type CoachLook } from "../gmCoachLook";
 import { PICKS, TOPS } from "../gmCoachOptions";
-import { SOAKED, WET_HEAD, wetBody } from "./wet";
+import { BLOWN, SOAKED, WET_HEAD, wetBody } from "./wet";
 import { FLAP, GUST } from "./suit";
 import type { Cutting } from "./tailor";
 
@@ -174,7 +174,7 @@ export function coachCloth(l: CoachLook, c: Cutting, d: Dyes): THREE.MeshStandar
     [l.pants === "cut" ? (l.top === "suit" ? 2 : 1) : PICKS.pants.indexOf(l.pants), PICKS.pantsStripe.indexOf(l.pantsStripe), c.legEnd, l.pants === "joggers" ? 2 : 0], [l.top === "vest" ? 0 : l.sleeve === "pushed" ? 1 : l.sleeve === "rolled" ? 2 : 0, 0, c.ribbed ? 1 : 0, 0],
   ], ink = [d.main, d.trim, d.pattern, d.under, d.pants, d.stripe, d.tie, d.tieTwo], key = JSON.stringify([way, ink.map((x) => x.getHex())]), had = made.get(key);
   if (had) return had;
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), own = { uDye: { value: ink }, uWay: { value: way.map((w) => new THREE.Vector4(...w)) }, uSoaked: SOAKED, uGust: GUST, uFlap: FLAP };
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide }), own = { uDye: { value: ink }, uWay: { value: way.map((w) => new THREE.Vector4(...w)) }, uSoaked: SOAKED, uBlown: BLOWN, uGust: GUST, uFlap: FLAP };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, own);
     s.vertexShader = "attribute vec3 rest;\nattribute float part;\nvarying vec3 vRest;\nvarying float vPart;\nvarying vec3 vStand;\nuniform vec2 uGust;\nuniform float uFlap;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>

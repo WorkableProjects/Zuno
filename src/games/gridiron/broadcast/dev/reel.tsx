@@ -6,6 +6,7 @@ import { trackPlay } from "../../gmTracking";
 import { physicsPlay, type Options, type Snap } from "../../gmPhysics";
 import { climateOf, dayAt, dayOf } from "../../gmSky";
 import { airOf } from "../../gmSnap";
+import { OUT } from "../../field3d/caught";
 import { weatherOn } from "../../field3d/weather";
 import { createGame } from "../../gmEngine";
 import type { Career } from "../../gmTypes";
@@ -50,11 +51,17 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
   const sky = (q.get("wx") as never) ?? "Clear";
   // ?day=12&min=40&city=Dallas: the weather of one seed, so many minutes into the game, in one place.
   const seed = Number(q.get("day") ?? 5), min = Number(q.get("min") ?? 0);
-  const weather = weatherOn(dayAt(dayOf(sky, seed, 3), seed, 3, min), airOf(sky, seed, 3, min), !!climateOf(q.get("city") ?? "Buffalo")[3]);
+  const skyAt = (sky: never, seed: number, min: number, city: string, hard = 0) => {
+    const w = weatherOn(dayAt(dayOf(sky, seed, 3), seed, 3, min), airOf(sky, seed, 3, min), !!climateOf(city)[3]);
+    return hard ? { ...w, ...(w.fall ? { fall: hard } : {}), gust: hard, ...(w.dust ? { dust: hard } : {}) } : w;
+  };
+  const first = weatherOn(dayAt(dayOf(sky, seed, 3), seed, 3, min), airOf(sky, seed, 3, min), !!climateOf(q.get("city") ?? "Buffalo")[3]);
   function Page() {
     const d = item.payload as Extract<typeof item.payload, { lane: "replay" }>;
     const [n, again] = useState(1);
-    const [now, setNow] = useState(0);
+    const [now, setNow] = useState(0), [weather, turn] = useState(first);
+    // Another day without loading everything again: __sky("Snow", 9, 30, "Buffalo").
+    Object.assign(window, { __sky: (...a: Parameters<typeof skyAt>) => turn(skyAt(...a)), __fresh: () => OUT.day++ });
     const seek = useMemo(() => ({ key: n, t: q.has("at") ? Number(q.get("at")) : d.pace[0].from }), [n]);
     const look = useMemo(() => ({ losX: x(s.los) * YARD, firstX: x(s.firstDownAt) * YARD, dir: s.dir, ballZ: 24, down: rec.down, dist: rec.dist, playClock: null }), []);
     Object.assign(window, { __again: () => again((v) => v + 1), __reel: { now, events: film.log.events, track, pace: d.pace, ms: item.ms, how: d.how } });

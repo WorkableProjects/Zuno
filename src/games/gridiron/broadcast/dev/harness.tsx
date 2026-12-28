@@ -32,6 +32,7 @@ import { leagueGame, otherGames, scoreAt } from "../league";
 import { Burst } from "../fx/Fx";
 import { PlayField } from "../PlayField";
 import { Scorebug, themeVars } from "../Scorebug";
+import { Ticker } from "../segments/Stands";
 import { SegmentLayer } from "../segments/SegmentLayer";
 import { SETTINGS_KEY } from "../settings";
 import { matchupColors } from "../situation";
@@ -235,7 +236,11 @@ if (q.has("wardrobe")) {
       "timeout-card": () => timeoutCard(show, { ...late, clock: 43 }, 1, 1, "full")[0],
       ruling: () => eventItem(rulingEvent("Call overturned", `${career.teams[away].name} challenged. The ruling on the field was catch. After review: incomplete pass.`, 1)),
       "two-minute": () => twoMinute(show, out.view, late, "full")[0],
-      receive: () => kickoffCard(show, 0, "full")[0],
+      receive: () => kickoffCard(show, 0, "full").find((x) => (x.payload as { kind?: string }).kind === "receive"),
+      booth: () => kickoffCard(show, 0, "full").find((x) => (x.payload as { kind?: string }).kind === "booth"),
+      five: () => pregame(show, out.view, "full").filter((x) => (x.payload as { kind?: string }).kind === "five")[Number(q.get("turn") ?? 0)],
+      // A new league has no rookies yet, so some of the club stand in for them.
+      "draft-class": () => ({ rank: 0, ms: 7400, hold: true, payload: { kind: "draft-class", lane: "show", side: 0, year: career.year, say: "", rows: Object.values(career.players).filter((p) => p.teamId === home).slice(0, 7).map((p, n) => ({ round: n + 1, pick: n * 32 + 9, name: `${p.first} ${p.last}`, pos: p.pos, school: p.college })) } }),
       race: () => ({ rank: 0, ms: 5600, hold: true, payload: playoffRace(show)! }),
       overtime: () => overtime(show, out.view, 5, 0, "full")[0],
       unit: () => { const u = offenseUnit(out.g, 1, "11"); return unitIntro(show, 1, u.players.map((p, i) => ({ id: p.id, slot: u.roles[i], num: p.num, name: p.last, rating: p.attrs.awr }))); },
@@ -259,7 +264,7 @@ if (q.has("wardrobe")) {
   const item = kind === "none" ? null : ({ ...found.item, id: Number(q.get("take") ?? 1), queuedAt: 0 } as QItem<OnAir>);
   const colors = matchupColors(teams[0], teams[1]);
   const seg = item && isSegment(item.payload);
-  const full = seg && ["trophy", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
+  const full = seg && ["trophy", "hook", "open", "stakes", "keys", "lineup", "toss", "holiday", "walkout", "tradition"].includes(kind);
   const reduced = q.has("reduced");
   root.render(
     <div className="gr-app">
@@ -268,6 +273,7 @@ if (q.has("wardrobe")) {
           <div className="gd-stage"><PlayField film={null} filmed={false} look={null} onLost={() => undefined} script={null} teams={{ left: teams[0], right: teams[1] }} offColors={teams[0].colors} defColors={["#f3f3ef", teams[1].colors[0]]} losX={70} firstX={80} speed={1} paused={false} mode="follow" overlays={{ routes: false, coverage: false, blocks: false, names: false }} spot={[70, 26]} /></div>
           <SegmentLayer item={seg ? item : null} stage={{ show, teams, colors }} theme={theme} reduced={reduced} clear="left" onSkip={() => {}} />
           {item && !seg && !reduced && <Burst e={item.payload as BugEvent} id={item.id} ms={item.ms} theme={theme} teams={teams} colors={colors} dir={1} />}
+          {q.has("ticker") && <Ticker week={`Week ${week}`} theme={theme} teams={career.teams} games={otherGames(career, { ...career.schedule[0], week }).slice(0, 14).map((g) => scoreAt(leagueGame(career, { ...g, result: undefined }), 1500))} />}
           <Scorebug bug={bugState({ seen: found.seen, teams, records: ["4-2", "3-3"], playClock: q.has("pc") ? Number(q.get("pc")) : null })} teams={teams} colors={colors} theme={theme} cond={cond} event={item && !seg ? (item as QItem<BugEvent>) : null} reduced={reduced} />
         </div>
       </div>

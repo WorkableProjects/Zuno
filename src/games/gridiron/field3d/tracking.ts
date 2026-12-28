@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { ballOf, liveChance, nearestTo, placeOf, speedOf, trackPlay, type Flight, type Tracking } from "../gmTracking";
 import { YARD } from "../sim/physics/units";
 import type { PlayLog } from "../sim/log/playlog";
+import type { StadiumTeam } from "./look";
 import { canvas } from "./paint";
+import { LIME, Reticle, StatTag } from "./reticle";
 
 /** Slow is blue, quick is yellow, flat out is red. */
 const HEAT: Array<[number, THREE.Color]> = [[5, new THREE.Color("#2E6BFF")], [10, new THREE.Color("#22D3EE")], [14, new THREE.Color("#FFD84A")], [18, new THREE.Color("#FF7A2F")], [21, new THREE.Color("#FF2E4C")]];
@@ -82,8 +84,11 @@ export class TrackLines {
   private trails: Array<{ mesh: THREE.Mesh; from: number; count: number }> = [];
   private arcs: Array<{ mesh: THREE.Mesh; from: number; to: number; count: number; per: number }> = [];
   private gap: THREE.Mesh | null = null;
-  private readonly ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
-  private readonly man = new Tag();
+  private readonly ring = new Reticle();
+  private readonly man = new StatTag();
+  /** Whose crest goes on the tag, by side of the log, and since when he has been the one. */
+  private crests: [StadiumTeam | undefined, StadiumTeam | undefined] = [undefined, undefined];
+  private held = { who: -1, since: 0 };
   private readonly room = new Tag();
   private readonly tint = new THREE.Color();
   /** The pass that somebody gets to: who, and a line to the nearest man on the other side that closes as he does. */
@@ -96,13 +101,12 @@ export class TrackLines {
   constructor() {
     for (const m of [this.close, this.pocket, this.threat]) { m.visible = false; m.renderOrder = 5; m.frustumCulled = false; m.position.y = 0.042; this.group.add(m); }
     this.group.visible = false;
-    this.ring.position.y = 0.04;
-    this.ring.renderOrder = 5;
-    this.group.add(this.ring, this.man.sprite, this.room.sprite);
+    this.group.add(this.ring.group, this.man.sprite, this.man.tether, this.room.sprite);
   }
 
-  set(play: { log: PlayLog; snap: number; dir: 1 | -1; los: number; names?: string[] }) {
+  set(play: { log: PlayLog; snap: number; dir: 1 | -1; los: number; names?: string[] }, crests?: [StadiumTeam | undefined, StadiumTeam | undefined]) {
     this.clear();
+    this.crests = crests ?? [undefined, undefined]; this.held = { who: -1, since: 0 };
     this.log = play.log;
     this.names = play.names ?? play.log.players.map((p) => `#${p.num}`);
     const t = (this.track = trackPlay(play));
@@ -171,9 +175,20 @@ export class TrackLines {
     const on = [...k.stretches].reverse().find((s) => t >= s.from && t <= s.to + 0.5);
     const share = aspect < 1 ? 0.045 : 0.085;
     const live = !!on && t >= k.snap && t <= k.over + 0.6;
-    this.ring.visible = this.man.sprite.visible = live;
+    this.ring.group.visible = this.man.visible = live;
+    /** The target and the tag go to him; it locks on when he is a new one. */
+    const mark = (who: number, what: string, value: string, unit: string, dial: number | null, color: THREE.Color) => {
+      if (this.held.who !== who || t < this.held.since) this.held = { who, since: t };
+      const [x, z] = placeOf(log, who, t);
+      this.ring.group.visible = this.man.visible = true;
+      this.ring.tint(color); this.ring.at(x, z, t, t - this.held.since);
+      this.man.say(this.crests[log.players[who].team], this.names[who] ?? "", what, value, unit, dial, `#${color.getHexString()}`);
+      this.man.at(x, z, fov, share);
+    };
     // While it is in the air there are two things to know: how much room he has, and what that makes the chance.
     const { aim } = this, flying = !!aim && t >= aim.f.from + 0.08 && t < aim.f.to;
+    const passer = k.flights.find((f) => f.kind === "pass")?.by ?? (k.facts.some((f) => f.key === "sack-time") ? k.stretches.find((s) => s.who < 11)?.who : undefined);
+    const until = aim?.f.from ?? k.flights.find((f) => f.kind === "pass")?.from ?? k.over, held = passer !== undefined && t > k.snap + 0.7 && t < until;
     this.close.visible = flying;
     if (flying) {
       const now = liveChance(log, aim.f, aim.who, t), [p, q] = [placeOf(log, aim.who, t), placeOf(log, now.by, t)], l = Math.max(0.05, Math.hypot(q[0] - p[0], q[1] - p[1]));
@@ -182,16 +197,9 @@ export class TrackLines {
       this.close.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]);
       this.close.scale.set(l, 1, 1);
       (this.close.material as THREE.MeshBasicMaterial).color.copy(color);
-      this.ring.position.set(p[0], 0.04, p[1]);
-      (this.ring.material as THREE.MeshBasicMaterial).color.copy(color);
-      this.ring.visible = this.man.sprite.visible = true;
       // Every five of a hundred: a number that flickers cannot be read.
-      this.man.say(this.names[aim.who] ?? "", `${Math.round(now.chance / 5) * 5}% catch`, `#${color.getHexString()}`);
-      this.man.sprite.position.set(p[0], 2.25, p[1]);
-      this.man.size(fov, share);
+      mark(aim.who, "Catch probability", String(Math.round(now.chance / 5) * 5), "%", now.chance / 100, color);
     }
-    const passer = k.flights.find((f) => f.kind === "pass")?.by ?? (k.facts.some((f) => f.key === "sack-time") ? k.stretches.find((s) => s.who < 11)?.who : undefined);
-    const until = aim?.f.from ?? k.flights.find((f) => f.kind === "pass")?.from ?? k.over, held = passer !== undefined && t > k.snap + 0.7 && t < until;
     this.pocket.visible = this.threat.visible = held;
     if (held) {
       const [x, z] = placeOf(log, passer, t), near = nearestTo(log, passer, t), r = Math.min(5.5, Math.max(0.8, near.yards * YARD)), color = room(near.yards, 1.4, 4.5, this.tint), [nx, nz] = placeOf(log, near.who, t), fade = Math.min(1, (t - k.snap - 0.7) * 4);
@@ -200,14 +208,10 @@ export class TrackLines {
       this.threat.rotation.y = -Math.atan2(nz - z, nx - x);
     }
     if (live && !flying) {
-      const [x, z] = placeOf(log, on.who, t);
-      const mph = speedOf(log, on.who, Math.min(t, k.over));
-      heat(mph, this.tint);
-      (this.ring.material as THREE.MeshBasicMaterial).color.copy(this.tint);
-      this.ring.position.set(x, 0.04, z);
-      this.man.say(this.names[on.who] ?? "", `${mph.toFixed(1)} mph`, `#${this.tint.getHexString()}`);
-      this.man.sprite.position.set(x, 2.25, z);
-      this.man.size(fov, share);
+      const mph = speedOf(log, on.who, Math.min(t, k.over)), lime = this.tint.set(LIME), sacked = k.facts.some((f) => f.key === "sack-time");
+      // A man with the ball in the pocket is measured by the clock, everybody else by how fast he is going.
+      if (on.who === passer && t < until) mark(on.who, sacked ? "Time to sack" : "Time to throw", Math.max(0, t - k.snap).toFixed(1), "sec", null, lime);
+      else mark(on.who, on.who < 11 ? "Ball carrier speed" : "Pursuit speed", mph.toFixed(1), "mph", mph / 23, lime);
     }
     const gapOn = !!k.gap && !!this.gap && t >= k.gap.at && t < k.gap.at + 0.55;
     if (this.gap) this.gap.visible = gapOn;
@@ -236,7 +240,6 @@ export class TrackLines {
     for (const m of [this.close, this.pocket, this.threat]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     this.man.dispose();
     this.room.dispose();
-    this.ring.geometry.dispose();
-    (this.ring.material as THREE.Material).dispose();
+    this.ring.dispose();
   }
 }
