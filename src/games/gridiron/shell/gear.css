@@ -32,6 +32,7 @@
   .gx-gear-list { grid-template-columns: minmax(0, 1fr); }
   .gx-gear-kit button, .gx-choices button, .gx-gear-tabs button { min-height: 44px; }
   .gx-swatches button { width: 44px; height: 44px; }
+  .gx-mix input, .gx-mix button { height: 44px; min-height: 44px; }
 }
 /* Stance and throw */
 .gx-gear-kind { display: flex; margin-bottom: 16px; } .gx-gear-kind button { flex: 1; min-height: 46px; padding: 0 14px; border: 0; background: #1b211d; color: #f2f4f1; font: inherit; font-weight: 700; cursor: pointer; } .gx-gear-kind button[aria-pressed="true"] { background: #f2f4f1; color: #0c0f0d; }
@@ -46,6 +47,7 @@
 .gx-maker-who { display: grid; gap: 5px; margin-bottom: 14px; font-size: 14px; color: #a5aca8; } .gx-maker-who select { min-height: 44px; padding: 0 10px; border: 0; background: #1b211d; color: #f2f4f1; font: inherit; font-size: 16px; font-weight: 600; } .gx-maker-who select:focus-visible, .gx-slide input:focus-visible { outline: 3px solid #fad63c; outline-offset: 2px; }
 .gx-maker .gx-presets button { min-height: 46px; align-content: center; } .gx-maker .gx-slide { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 42px; font-size: 14px; color: #a5aca8; } .gx-maker .gx-slide input { flex: 1; width: auto; min-width: 0; min-height: 40px; accent-color: #fad63c; }
 .gx-dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 1px solid #6b756f; }
+.gx-days { margin-bottom: 10px; } .gx-inks button { padding: 0 10px; font-size: 14px; } .gx-mix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; } .gx-mix input { height: 42px; border: 0; background: #1b211d; color: #f2f4f1; font: inherit; font-size: 15px; } .gx-mix input[type="color"] { width: 52px; padding: 4px; cursor: pointer; } .gx-mix input[type="text"] { width: 108px; padding: 0 10px; } .gx-mix button { min-height: 42px; padding: 0 12px; border: 0; background: #1b211d; color: #f2f4f1; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; } .gx-mix input:focus-visible { outline: 3px solid #fad63c; outline-offset: 2px; }
 .gx-maker-list fieldset { animation: gx-layer 320ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 45ms) both; } @keyframes gx-layer { from { opacity: 0; transform: translateX(26px); } }
 @media (min-width: 821px) { .gx-maker .gx-gear-left { position: sticky; top: 0; height: min(76vh, 760px); min-height: 460px; } }
 @media (prefers-reduced-motion: reduce) { .gx-maker-list fieldset { animation: none; } }

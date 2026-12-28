@@ -1,4 +1,4 @@
-/** Dev page: coaches side by side. ?look=<json over the preset>&n=<preset>&turn=  or ?nfl=1&from=&to= for the real ones. */
+/** Dev page: coaches side by side. ?look=<json over the preset>&n=<preset>, ?looks=<list of them, each over the first preset>, or ?nfl=1&from=&to= for the real ones. */
 import { createRoot } from "react-dom/client";
 import "../../shell/shell.css";
 import "../../shell/gear.css";
@@ -17,6 +17,9 @@ if (q.has("nfl")) {
   const { dressedUp } = await import("../../shell/people"), { portraitUrl } = await import("../../shell/portrait"), t = { ...DEFAULT_TEAMS[3], id: 3, logo: { shape: "shield", glyph: "Z" } } as unknown as Team;
   const cuts = ["locs", "afro", "fade", "waves", "bun", "rows", "swept", "flat", "long", "curls", "buzz", "bald"], beards = ["full", "strap", "goatee", "moustache", "heavy", "boxed", "stubble", "none"], tints = ["#16110e", "#2b1d14", "#6d4626", "#c29a5b", "#7c3b1c"];
   list = q.get("faces")!.split(",").map(Number).map((i) => { const p = { id: 900 + i, pos: "WR", first: "A", last: cuts[i % 12], look: { hair: cuts[i % 12], beard: beards[i % 8], skin: [6, 7, 4, 5, 1, 6, 0, 5, 2, 3, 1, 7][i % 12], tint: tints[i % 5] } } as never, s = dressedUp(p); return { team: t, name: cuts[i % 12], look: { ...s.look, skin: [6, 7, 4, 5, 1, 6, 0, 5, 2, 3, 1, 7][i % 12] }, face: portraitUrl(p, t.colors, "neutral") }; });
+} else if (q.has("looks")) {
+  const t = { ...DEFAULT_TEAMS[Number(q.get("team") ?? 3)], id: 3, uniform: undefined, logo: { shape: "shield", glyph: "Z" } } as unknown as Team;
+  list = (JSON.parse(q.get("looks")!) as Array<Partial<CoachLook> & { name?: string }>).map((x, i) => ({ look: readLook({ ...PRESETS[0].look, ...x }, 1), team: t, name: x.name ?? `Coach ${i + 1}` }));
 } else {
   const over = JSON.parse(q.get("look") ?? "{}"), t = { ...DEFAULT_TEAMS[Number(q.get("team") ?? 3)], id: 3, uniform: undefined, logo: { shape: "shield", glyph: "Z" } } as unknown as Team;
   list = PRESETS.filter((_, i) => !q.has("n") || q.get("n")!.split(",").includes(String(i))).map((p) => ({ look: readLook({ ...p.look, ...over }, 1), team: t, name: p.name }));

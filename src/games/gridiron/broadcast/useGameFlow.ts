@@ -59,7 +59,7 @@ import type { PlaySpec, Career, PlayScript, ScheduledGame, Team } from "../gmTyp
 import { eventItem, eventsFor, finalEvent, injuryEvents, rulingEvent, takeoverEvent, timeoutEvent } from "./bugEvents";
 import { bugState, liveClock, nextPeriod, seenAfter, seenAtPeriod, seenAtSnap, seenLive, type Seen } from "./bugState";
 import { CUT } from "../field3d/touchdown";
-import { headLook } from "../gmCoachLook";
+import { dayOfWeather, forDay, headLook } from "../gmCoachLook";
 import { crewNo } from "../sim/rules/fouls";
 import { coachBit, ejectionOf, momentOf, reviewOf, temperOf, greetingOf, type Tempers, afterPlay, finalShow, halftime, isSegment, kickoffCard, item as showItem, measureOf, makeShow, newMemory, overtime, playerOfTheGame, pregame, quarterBreak, secondHalf, timeoutCard, twoMinute, type OnAir, type Segment } from "./director";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type BroadcastSettings } from "./settings";
@@ -132,7 +132,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const tv = home.level ? home.level : home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
   const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
   const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
-  const coaches = useMemo(() => [headLook(c, home), headLook(c, away)] as const, [c, home, away]);
+  const coaches = useMemo(() => { const day = dayOfWeather(g.weather, cond.temp ?? 60); return [forDay(headLook(c, home), day), forDay(headLook(c, away), day)] as const; }, [c, home, away, g.weather, cond.temp]);
   const show = useMemo(() => { const s = makeShow(c, game, theme, cond, userSide); if (lock?.hero) s.hero = { id: lock.player, ...lock.hero }; return s; }, [c, game, theme, cond, userSide, lock?.hero]); // eslint-disable-line react-hooks/exhaustive-deps
   /** How many things about him have been said, and after which play the last one was. */
   const toldOf = useRef({ n: 0, at: -6 }), card = useRef(0);
