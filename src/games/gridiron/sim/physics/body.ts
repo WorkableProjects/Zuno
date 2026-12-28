@@ -103,6 +103,8 @@ export interface Intent {
   slide?: boolean;
   /** Take off at this many m/s. In the air he can neither steer nor push. */
   jump?: number;
+  /** How much he put into a dive, 0 to 1 on top of an ordinary one. */
+  power?: number;
   /** Knees up while he is off the ground. */
   tuck?: boolean;
   /** Turn on the spot at this rate, radians a second, instead of facing anywhere. */
@@ -461,7 +463,8 @@ export class PlayerBody {
       // A launch, not a collapse: both legs drive him up and out, faster than he was running. How far depends on his legs and his weight.
       const legs = clamp(0.55 + 0.45 * this.build.agility - Math.max(0, this.mass - 105) / 110, 0.3, 1), v = Math.sqrt(this.comVel[0] ** 2 + this.comVel[2] ** 2);
       if (v > 1) this.yaw = atan2(this.comVel[0], this.comVel[2]);
-      this.spring(clamp(this.topSpeed * 1.12 - v, 0.7, 2.1) * legs + 0.3, 1.2 + 1.35 * legs - clamp(this.comVel[1], -0.4, 0.6), 0.92);
+      const more = clamp(intent.power ?? 0, 0, 1);
+      this.spring(clamp(this.topSpeed * 1.12 - v, 0.7, 2.1) * legs + 0.3 + 1.1 * more * legs, 1.2 + 0.75 * more + 1.35 * legs - clamp(this.comVel[1], -0.4, 0.6), 0.92);
       this.grounded(t);
       return;
     }

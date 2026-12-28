@@ -168,7 +168,7 @@ export interface Latch { by: number; on: number; grips: number[]; work: number; 
 const WINDUP = 0.4;
 const FOLLOW = 0.42;
 /** A move in progress. */
-export interface Act { move: MoveName; side: 1 | -1; on: number; ok: boolean; from: number; until: number; go: V3; note: PlayLogEvent }
+export interface Act { /** How long he gathered himself for it, 0 to 1. */ power?: number; move: MoveName; side: 1 | -1; on: number; ok: boolean; from: number; until: number; go: V3; note: PlayLogEvent }
 
 export const FIELD_W = (160 / 3) * YARD;
 export const YDS = (m: number) => m / YARD;
@@ -2457,7 +2457,7 @@ export class Football extends Stage {
         return it;
       }
       case "hurdle":
-        return { vel: [a.go[0] * top, a.go[2] * top], face: atan2(a.go[0], a.go[2]), jump: u < 0.06 ? this.leapOver(this.players.indexOf(me), me) : undefined, tuck: true, arms: "carry" };
+        return { vel: [a.go[0] * top, a.go[2] * top], face: atan2(a.go[0], a.go[2]), jump: u < 0.06 ? this.leapOver(this.players.indexOf(me), me) + 0.85 * (a.power ?? 0) : undefined, tuck: true, arms: "carry" };
       case "leap":
         return { vel: [a.go[0] * top, 0], face: atan2(a.go[0], 0), jump: u < 0.06 ? 3 + 0.7 * me.build.agility : undefined, tuck: u < 0.3, lean: 0.5, arms: "carry", handR: u > 0.2 ? add(me.part(P.chest), [a.go[0] * 0.65, 0.1, 0]) : undefined, handVel: me.comVel };
       case "truck":

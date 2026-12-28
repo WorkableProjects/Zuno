@@ -90,6 +90,10 @@ export interface Live {
   readonly leaves: number;
 }
 const NEVER = 1e6;
+/** Seconds a dive or a hurdle can be held for: at the end of it he goes by himself. */
+const WOUND = 0.55;
+/** How much of a full one that was, 0 to 1. */
+const loaded = (held: number) => clamp((held - TAP) / (WOUND - TAP), 0, 1);
 const MOVE_SECS: Partial<Record<MoveName, number>> = { juke: 0.46, spin: 0.44, stiffarm: 0.55, hurdle: 0.86, truck: 0.5, hesitate: 0.52, reach: 0.5 };
 const EMPTY: LiveSetup = { side: 0, audibles: [], defAudibles: [], covers: [], subs: [], clock: 25 };
 
@@ -809,20 +813,27 @@ function byHand<T extends Player>(Base: T) {
         } else if (e.k === "up") {
           // One tap slides a quarterback who has taken off. Anybody else has to mean it: twice.
           if (e.b === "square" && e.held < TAP && passer && his(e.held)) return this.getDown(i, me);
+          // Let go early it is the usual one. The longer he gathered himself, the bigger it gets.
+          if (e.b === "triangle" && this.loading === "triangle") { this.loading = null; this.tryMove(i, me, "hurdle", 1, loaded(e.held)); }
+          if (e.b === "square" && e.held >= TAP && his(e.held) && this.loading === "square") return this.layout(i, me, loaded(e.held));
         } else switch (e.b) {
-          case "square": if (e.again && !passer && his(0.4)) return this.getDown(i, me); break;
-          case "triangle": this.tryMove(i, me, "hurdle", 1); break;
+          case "square": if (e.again && !passer && his(0.4)) return this.getDown(i, me); this.loading = "square"; break;
+          case "triangle": this.loading = "triangle"; break;
           case "circle": this.tryMove(i, me, "spin", this.thumb.x < 0 ? -1 : 1); break;
           case "cross": if (!u.held("l2")) this.tryMove(i, me, "stiffarm", 1); break;
           case "l1": if (this.toss(i, me)) return { vel: [me.comVel[0], me.comVel[2]], arms: "ready" }; break;
           default:
         }
       }
-      if (u.held("square") && u.age("square", this.t) >= TAP && his(u.age("square", this.t)) && this.t > this.coolUntil) {
-        this.coolUntil = this.t + 2;
-        const s = this.thumb, go = s.x || s.y ? norm(this.aimed(s.x, s.y)) : ([dir, 0, 0] as V3);
-        this.note("dive", i, undefined, true);
-        return { vel: [go[0] * me.topSpeed, go[2] * me.topSpeed], dive: true };
+      // Held all the way: he goes with everything he has, without waiting for the thumb. Before that he sinks into it and gives up a little speed.
+      const load = this.loading, age = load && u.held(load) ? u.age(load, this.t) : 0;
+      if (load && !u.held(load)) this.loading = null;
+      else if (load && his(age) && this.t > this.coolUntil) {
+        if (age >= WOUND) {
+          if (load === "square") return this.layout(i, me, 1);
+          this.loading = null;
+          this.tryMove(i, me, "hurdle", 1, 1);
+        } else if (age >= TAP * 0.7) return { ...this.steer(me, { arms: "carry", crouch: 0.2 + 0.35 * loaded(age), lean: load === "square" ? 0.3 : 0.05 }, 0.95), face: undefined };
       }
       const act = this.acts[i];
       if (act && this.t < act.until) return this.perform(me, act);
@@ -854,7 +865,24 @@ function byHand<T extends Player>(Base: T) {
       const v = flat(me.comVel), go = len(v) > 1.5 ? norm(v) : ([this.dirOf(me.id), 0, 0] as V3), to = this.aimed(x, y);
       return -go[2] * to[0] + go[0] * to[2] >= 0 ? 1 : -1;
     }
-    protected tryMove(i: number, me: PlayerBody, move: MoveName, side: 1 | -1) {
+    /** The button he is gathering himself on. */
+    private loading: "square" | "triangle" | null = null;
+    /** Off his feet for it, with as much behind it as he had time for. Whoever he lands on feels that too. */
+    protected layout(i: number, me: PlayerBody, power: number): Intent {
+      const s = this.thumb, go = s.x || s.y ? norm(this.aimed(s.x, s.y)) : ([this.dirOf(i), 0, 0] as V3);
+      this.loading = null;
+      if (this.t <= this.coolUntil) return this.steer(me, { arms: "carry" }, 1);
+      this.coolUntil = this.t + 2;
+      this.note("dive", i, undefined, true).value = power;
+      this.runsInto(i, me, power);
+      return { vel: [go[0] * me.topSpeed, go[2] * me.topSpeed], dive: true, power };
+    }
+    /** The nearest man in the way of something big is moved by it. */
+    private runsInto(i: number, me: PlayerBody, power: number) {
+      if (power < 0.3) return;
+      for (const p of i < 11 ? this.players.slice(11) : this.players.slice(0, 11)) if (!p.down && xz(p.com, me.com) < 1.9 && (p.com[0] - me.com[0]) * this.dirOf(i) > -0.3) p.shock += 0.8 * power;
+    }
+    protected tryMove(i: number, me: PlayerBody, move: MoveName, side: 1 | -1, power = 0) {
       const now = this.acts[i];
       // A stick on its way round starts out as a juke.
       const turned = move === "spin" && now?.move === "juke" && this.t - now.from < 0.16;
@@ -871,7 +899,7 @@ function byHand<T extends Player>(Base: T) {
         crowd++;
         if (gap < near) { near = gap; who = d; spot = { ahead, side: -r[0] * head[2] + r[2] * head[0] }; }
       }
-      const secs = MOVE_SECS[move] ?? 0.45;
+      const secs = (MOVE_SECS[move] ?? 0.45) + (move === "hurdle" ? 0.17 * power : 0);
       let ok = who < 0;
       if (who >= 0 && move !== "reach") {
         const him = this.players[who], rel = sub(him.comVel, me.comVel), d = flat(sub(him.com, me.com));
@@ -879,9 +907,11 @@ function byHand<T extends Player>(Base: T) {
         const could = runMoves(this.skills(i), { threat: { ...spot, closing, low, skills: this.skills(who) }, crowd: crowd - 1, roomL: 4, roomR: 4, speed, toGoal: 30, toMarker: -1, down: 1, protect: false, free: me.carries === "L" ? -1 : 1 }).find((c) => c.move === move);
         // The right move for the man in front of him, made as he arrives. Too early or too late and he is not fooled.
         const when = near < 0.9 ? 0.45 : near < 2.9 ? 1 : 0.6;
-        ok = this.rand() < clamp((could ? could.chance * 1.2 + 0.1 : 0.16) * when, 0.03, 0.93);
+        ok = this.rand() < clamp((could ? could.chance * 1.2 + 0.1 : 0.16) * when + 0.14 * power, 0.03, 0.93);
       } else if (move === "reach") ok = true;
-      const act = this.start(i, { move, side, on: who, ok, go: head, note: this.note(move, i, who >= 0 ? who : undefined, ok && who >= 0) }, secs);
+      if (power && move === "hurdle") this.runsInto(i, me, power * 0.6);
+      const act = this.start(i, { power, move, side, on: who, ok, go: head, note: this.note(move, i, who >= 0 ? who : undefined, ok && who >= 0) }, secs);
+      if (power) act.note.value = power;
       this.coolUntil = act.until + 0.16 + 0.2 * (this.pl[i].tired ?? 0);
       if (ok && who >= 0 && move !== "reach") this.beaten(act, this.players[who], head, secs, this.q(i, "str"));
     }

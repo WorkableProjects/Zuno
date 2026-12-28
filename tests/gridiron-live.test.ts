@@ -198,6 +198,24 @@ describe("every button does what its sheet says", () => {
     expect(moves(taps(2).events)).toContain("giveup");
     expect(moves(taps(1).events)).not.toContain("giveup");
   }, 30000);
+  it("goes higher and further the longer triangle or square is held", () => {
+    const held = (b: "triangle" | "square", secs: number) => {
+      let from = -1;
+      return moves0(drive(input("run", 4), 0, ({ t, since, state }) => {
+        if (since < 0) return tap(t, 0.6, "cross");
+        if (state.sheet !== "ballcarrier" || state.me === 0) return REST;
+        if (from < 0) from = since;
+        const u = since - from;
+        return u > 0.35 && u < 0.35 + secs ? { ...down(b), ly: 1 } : { ...REST, ly: 1 };
+      }).events, b === "triangle" ? "hurdle" : "dive");
+    };
+    for (const b of ["triangle", "square"] as const) {
+      const short = held(b, b === "triangle" ? 0.08 : 0.24), long = held(b, 0.8);
+      expect(short, b).toBeDefined();
+      expect(short!.value ?? 0, b).toBeLessThan(0.3);
+      expect(long!.value, b).toBe(1);
+    }
+  }, 60000);
   it("rolls the stick into a spin, and dives when square is held", () => {
     let from = -1;
     const r = drive(input("run", 4), 0, ({ t, since, state }) => {
@@ -459,3 +477,5 @@ describe("nobody goes down by himself", () => {
     expect(runs).toBeGreaterThan(1);
   }, 60_000);
 });
+/** The first move of a kind, as it was written down. */
+function moves0<T extends { kind: string; move?: string; value?: number }>(events: readonly T[], move: string): T | undefined { return events.find((e) => e.kind === "move" && e.move === move); }

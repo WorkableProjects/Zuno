@@ -432,7 +432,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const pace = speed >= 4 ? 2 : speed >= 2 ? 1.4 : 1;
   // Ceremonies need the 3D field and motion. Without them each becomes a board, at a board's length, and the halftime show is dropped.
   const live = solid && !reduced;
-  const put = (items: Parameters<typeof air.push>[0]) => air.push((live ? items : items.flatMap((i) => (!isSegment(i.payload) || !isLive(i.payload) ? [i] : i.payload.kind === "halfshow" ? [] : [{ ...i, ms: Math.min(i.ms, i.payload.kind === "podium" ? 8000 : 5200) }]))).filter((i) => !(solid && isSegment(i.payload) && i.payload.lane === "replay" && !reels.current.has(i.payload.rec))).map((i) => (isSegment(i.payload) && i.payload.lane !== "replay" ? { ...i, ms: Math.round(i.ms / pace) } : i)));
+  const put = (items: Parameters<typeof air.push>[0]) => air.push((live ? items : items.flatMap((i) => (!isSegment(i.payload) || !isLive(i.payload) ? [i] : i.payload.kind === "halfshow" ? [] : [{ ...i, ms: Math.min(i.ms, i.payload.kind === "podium" ? 8000 : 5200) }]))).filter((i) => !(solid && isSegment(i.payload) && i.payload.lane === "replay" && !reels.current.has(i.payload.rec))).map((i) => (isSegment(i.payload) && i.payload.lane !== "replay" && i.payload.kind !== "league" ? { ...i, ms: Math.round(i.ms / pace) } : i)));
 
   /** Everyone has caught up with the engine. */
   const settle = (to?: Seen) => {

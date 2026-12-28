@@ -801,7 +801,8 @@ function leagueSegment(title: string, games: LeagueScore[], ms: number, map = fa
   if (games.length < 2) return [];
   // On a real station it is a map, and the camera goes to each of them.
   const made = item({ kind: "league", lane: "show", title, games, say: `${title}. ${games.slice(0, 4).map((g) => `${g.away} ${g.score[1]}, ${g.home} ${g.score[0]}, ${g.state}`).join(". ")}.` }, ms);
-  return [map ? { ...made, ms: mapMs(games.length) } : made];
+  // On a board they all stand there together: long enough to go through every one of them.
+  return [map ? { ...made, ms: mapMs(games.length) } : { ...made, ms: Math.max(made.ms, Math.min(15_000, 4000 + games.length * 750)) }];
 }
 
 const SPONSORS: Record<"pro" | "college" | "hs", Array<[name: string, line: string, color: string]>> = {

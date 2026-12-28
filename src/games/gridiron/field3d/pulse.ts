@@ -36,6 +36,9 @@ export function pulseOf(e: PlayLogEvent): Pulse | null {
   if (e.kind === "drop") return { who: e.who, worth: 0.4, good: false, knock: 0, hold: 0.8 };
   const m = e.kind === "move" && e.move ? MOVES[e.move] : undefined;
   if (!m) return null;
+  // Held on the button until it was as big as it gets: everybody feels that one more.
+  const big = (e.move === "hurdle" || e.move === "dive") && e.value ? Math.min(1, e.value) : 0;
+  if (e.clean && big) return { who: e.who, good: true, ...m, worth: Math.min(1, m.worth + 0.35 * big), knock: m.knock + 0.3 * big, hold: m.hold + 0.4 * big, ...(m.lands ? { lands: [m.lands[0] + 0.14 * big, Math.min(1, m.lands[1] + 0.35 * big)] as [number, number] } : {}) };
   return e.clean ? { who: e.who, good: true, ...m } : m.lands ? { who: e.who, good: true, worth: 0, knock: 0, hold: 0, lands: m.lands } : null;
 }
 /** How loud the stands get for it: up for one of their own, a gasp for the others, and the other way round when it is against him. */
