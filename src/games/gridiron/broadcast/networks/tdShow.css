@@ -124,3 +124,10 @@
 /* Nobody who asked for less movement gets any: every scene at rest, as it ends. */
 @media (prefers-reduced-motion: reduce) { .tx, .tx * { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; } }
 @media (max-aspect-ratio: 1) { .tx-facts span { font-size: clamp(11px, 1.900cqh, 18px); } .xon-dial { width: 78cqw; } }
+/* Full screen, over everything but the controls. The scorebug drops out of the way, stays readable for a screen reader, and comes back when it is over. */
+.gd-main > :is(.tx, .is-overall) { grid-area: 1 / 1 / -1 / -1; z-index: 10; } .gd-main > :is(.nb, .bug, .ti) { transition: opacity 220ms ease; } .gd-main:has(> :is(.tx, .is-overall)) > :is(.nb, .bug, .ti) { opacity: 0; } .gd-main:has(> :is(.tx, .is-overall)) > .gd-over { visibility: hidden; }
+/* Nobody's name stands behind his own face, whatever the shape of the screen. */
+.tx .xcg-plate { grid-template-columns: calc(46cqh + 4cqw) auto 1fr; } .tx .xcg-plate strong { font-size: min(11cqh, calc((90cqw - 46cqh) / var(--n))); }
+.tx .xon-wing { padding: 3cqh 42cqh 3cqh 2cqw; } .tx .xon-wing.is-r { padding: 3cqh 2cqw 3cqh 42cqh; } .tx .xon-wing strong { font-size: min(11cqh, calc((72cqw - 66cqh) / var(--n))); white-space: nowrap; }
+.tx .xvr-name { left: 14cqw; z-index: 2; } .tx .xvr-name strong { font-size: min(13cqh, calc(42cqw / var(--n))); } .tx .xvr-year { left: 14cqw; }
+.tx .xvr-name { padding: 5cqh 7cqw 5cqh 2.400cqw; clip-path: polygon(0 0, 100% 34%, 96% 50%, 100% 66%, 0 100%); } .tx .xon-wing em { font-size: min(6.600cqh, calc((66cqw - 66cqh) / var(--w))); }

@@ -12,8 +12,6 @@ import { Air3D } from "../air/Air3D";
 import { isAir } from "../air/engine";
 import { panelVars } from "../bugParts";
 import type { Package } from "../hook/plan";
-import { NETWORKS, type NetworkId } from "./networks";
-import { STATIONS, type Station } from "./stations";
 import { SeasonDress } from "./Season";
 import type { Theme } from "../themes";
 import type { PanelColors } from "../situation";
@@ -178,14 +176,20 @@ const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
 };
 
 export const SCENE_IDS = Object.keys(SCENES) as Array<Exclude<Package, "d3">>;
-/** Laid over the picture and under the scorebug, whichever package is on. */
+/** Puts a scene over the whole game. */
+export function OverAll({ children, className, style }: { children: ReactNode; className: string; style: CSSProperties }) {
+  const here = useRef<HTMLSpanElement>(null), [stage, set] = useState<Element | null>(null);
+  useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-main") ?? here.current?.parentElement ?? null), []);
+  return <><span ref={here} hidden />{stage && createPortal(<div className={`${className} is-overall`} style={style} aria-hidden="true">{children}</div>, stage)}</>;
+}
+/** The one thing that lies over everything, the scorebug and the ticker too: it goes away and comes back with the new score. Only the controls stay above it. */
 export function TdShow({ e, team, pack, colors, ms, theme, foe = "#3A2F26", take = 0, power = 0 }: { /** The other side's color. */ foe?: string; take?: number; power?: number; theme: Theme; e: BugEvent; team: Team; pack: Exclude<Package, "d3">; colors: PanelColors; ms: number }) {
   const here = useRef<HTMLSpanElement>(null), [stage, set] = useState<Element | null>(null);
-  useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-stage") ?? here.current?.parentElement ?? null), []);
+  useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-main") ?? here.current?.parentElement ?? null), []);
   const man = e.man, facts = [e.how, e.detail].filter((x): x is string => !!x);
   const p: P = {
     word: e.title, first: man?.first ?? team.city, last: man?.last ?? team.name, line: man ? `${man.pos} ${man.num}, ${team.name}` : team.name, facts, num: String(man?.num ?? 6), club: team.name, city: team.city, abbr: team.abbr,
     face: man ? <img src={portraitUrl(man, team.colors)} alt="" /> : <TeamLogo team={team} size={420} />, world: isAir(pack) ? <Air3D pack={pack} mode="score" win={colors.bg} lose={foe} take={take} power={power} /> : null, td: /touchdown|six|safety/i.test(`${e.kind} ${e.title}`), logo: (size) => <TeamLogo team={team} size={size} />,
   };
-  return <><span ref={here} className="gr-sr">{[e.title, ...facts].join(". ")}</span>{stage && createPortal(<div className="tx" data-pack={pack} aria-hidden="true" style={{ ...panelVars(colors), ...v({ "--ms": `${ms}ms`, "--n": p.last.length, "--w": p.word.length, "--low": `${pack in STATIONS ? STATIONS[pack as Station].covered : NETWORKS[pack as NetworkId].top ? 0 : NETWORKS[pack as NetworkId].covered}px` }) }}>{SCENES[pack](p)}<SeasonDress theme={theme} where="td" /></div>, stage)}</>;
+  return <><span ref={here} className="gr-sr">{[e.title, ...facts].join(". ")}</span>{stage && createPortal(<div className="tx" data-pack={pack} aria-hidden="true" style={{ ...panelVars(colors), ...v({ "--ms": `${ms}ms`, "--n": p.last.length, "--w": p.word.length, "--low": "0px" }) }}>{SCENES[pack](p)}<SeasonDress theme={theme} where="td" /></div>, stage)}</>;
 }

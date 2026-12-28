@@ -87,7 +87,7 @@ export function TeamStats({ s, d }: { s: Stage; d: SegmentOf<"team-stats"> }) {
           const t = r.a + r.h;
           const [aw, hw] = r.lowWins ? [r.a < r.h, r.h < r.a] : [r.a > r.h, r.h > r.a];
           return (
-            <div key={r.label} className="st-row" style={i(n)}>
+            <div key={r.label} className="sts-row" style={i(n)}>
               <b className={aw ? "is-up" : ""}>{r.away}</b>
               <span className="st-bar is-away"><i style={{ transform: `scaleX(${t ? Math.max(0, r.a / t) : 0})`, background: s.colors[1].bg }} /></span>
               <span className="st-label">{r.label}</span>

@@ -19,7 +19,7 @@ export function SkyPick({ value, seed, week, roof, forecast, onPick, className =
     </button>
   );
   return (
-    <div className="sp" role="radiogroup" aria-label="Weather">
+    <div className="gsp" role="radiogroup" aria-label="Weather">
       {forecast !== undefined && row(undefined, "Leave it to the sky", `Forecast: ${forecast}`, 0)}
       {OPEN_SKIES.map((s, i) => { const w = skyWords(s, seed, week); return row(s, s, w.name === s ? w.note : `${w.name}. ${w.note}`, i + 1); })}
     </div>

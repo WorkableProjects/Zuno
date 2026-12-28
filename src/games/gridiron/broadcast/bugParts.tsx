@@ -19,7 +19,7 @@ export const panelVars = (p: PanelColors): CSSProperties => ({ "--tc": p.bg, "--
 /** Digits on drums: each one rolls to its new value. */
 export function Roll({ text }: { text: string }) {
   return (
-    <span className="roll" aria-hidden="true">
+    <span className="bug-roll" aria-hidden="true">
       {[...text].map((ch, i) => {
         const n = "0123456789".indexOf(ch);
         // Keyed from the right, so "9" to "10" adds a drum instead of re-reading every digit.

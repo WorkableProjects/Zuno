@@ -12,7 +12,7 @@
 @keyframes bc-in { from { opacity: 0; } }
 @keyframes bc-up { from { transform: translateY(100%); } }
 
-.roll { display: inline-flex; overflow: hidden; height: 1em; line-height: 1; }
+.bug-roll { display: inline-flex; overflow: hidden; height: 1em; line-height: 1; }
 .roll-drum { display: inline-block; height: 1em; }
 .roll-strip { display: block; transition: transform 610ms var(--bc-out); }
 .roll-strip b { display: block; height: 1em; font-weight: inherit; line-height: 1; text-align: center; }

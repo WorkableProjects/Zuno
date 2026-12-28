@@ -98,9 +98,9 @@
 
 /* ---- Coin toss */
 .bd-toss .bd-body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 3cqh 4cqw; align-items: center; }
-.ts-coin { position: relative; width: min(24cqw, 40cqh); aspect-ratio: 1; animation: ts-throw 2250ms cubic-bezier(0.3, 0, 0.4, 1) both 450ms; }
+.ts-coin { position: relative; width: min(24cqw, 40cqh); aspect-ratio: 1; animation: sgt-throw 2250ms cubic-bezier(0.3, 0, 0.4, 1) both 450ms; }
 .ts-coin i { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--trim-2); box-shadow: inset 0 0 0 7px var(--plate-ink), inset 0 0 0 11px var(--trim-2); --bc-mark-cut: var(--trim-2); animation: ts-back 2250ms linear both 450ms; } .ts-coin .is-face { background: #F4F5F1; box-shadow: inset 0 0 0 7px var(--tc), inset 0 0 0 11px #F4F5F1; animation-name: ts-face; } .ts-coin svg { width: 58%; height: 58%; }
-@keyframes ts-throw { 0% { transform: translateY(40cqh); } 45% { transform: translateY(-14cqh); } 100% { transform: none; } }
+@keyframes sgt-throw { 0% { transform: translateY(40cqh); } 45% { transform: translateY(-14cqh); } 100% { transform: none; } }
 @keyframes ts-back { 0%, 24.9%, 50%, 74.9% { transform: scaleY(1); } 12.5%, 62.5% { transform: scaleY(0.04); } 25%, 49.9%, 75%, 100% { transform: scaleY(0); } }
 @keyframes ts-face { 0%, 24.9%, 50%, 74.9% { transform: scaleY(0); } 25% { transform: scaleY(0.04); } 37% { transform: scaleY(1); } 49.9%, 75% { transform: scaleY(0.04); } 100% { transform: none; } }
 .ts-call { display: grid; gap: 1.4cqh; } .ts-call strong { font-size: calc(var(--t1) * 0.92); line-height: 0.98; font-weight: 700; font-stretch: 78%; animation: bd-in-late 600ms linear 2250ms both; } .ts-call span { font-size: var(--t2); animation: bd-in-late 600ms linear 2550ms both; }
@@ -118,8 +118,8 @@
 
 .st { display: grid; height: 100%; grid-auto-rows: 1fr; }
 .st header { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-height: 48px; } .st header span { display: flex; align-items: center; gap: 1.2cqw; background: var(--tc); color: var(--tc-ink); padding-right: 1.4cqw; font-size: calc(var(--t2) * 1.1); font-stretch: 76%; text-transform: uppercase; } .st header svg { height: 100%; width: auto; aspect-ratio: 1; padding: 6px; background: var(--plate); } .st header span:last-child { flex-direction: row-reverse; padding: 0 0 0 1.4cqw; }
-.st-row { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) 9em minmax(0, 1fr) 5.4em; align-items: center; gap: 1.2cqw; border-bottom: 1px solid color-mix(in srgb, var(--plate) 74%, var(--plate-ink)); font-size: var(--t2); }
-.st-row b { font-size: calc(var(--t2) * 1.25); font-weight: 500; white-space: nowrap; } .st-row b:last-child { text-align: right; } .st-row b.is-up { font-weight: 800; } .st-label { text-align: center; font-size: var(--t3); }
+.sts-row { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) 9em minmax(0, 1fr) 5.4em; align-items: center; gap: 1.2cqw; border-bottom: 1px solid color-mix(in srgb, var(--plate) 74%, var(--plate-ink)); font-size: var(--t2); }
+.sts-row b { font-size: calc(var(--t2) * 1.25); font-weight: 500; white-space: nowrap; } .sts-row b:last-child { text-align: right; } .sts-row b.is-up { font-weight: 800; } .st-label { text-align: center; font-size: var(--t3); }
 .st-bar { height: clamp(8px, 2.2cqh, 18px); background: color-mix(in srgb, var(--plate) 88%, var(--plate-ink)); overflow: hidden; } .st-bar i { display: block; height: 100%; animation: st-grow 1140ms var(--bc-out) both; animation-delay: calc(480ms + var(--i) * 70ms); } .st-bar.is-away i { transform-origin: right; } .st-bar.is-home i { transform-origin: left; }
 @keyframes st-grow { from { transform: scaleX(0); } }
 
@@ -226,7 +226,7 @@
   .bd-quarter .bd-line tbody tr { height: 58px; } .bd-quarter .bd-team svg { height: 55px; } .bd-next { padding-right: 0 !important; min-height: 0; font-size: 17px !important; } .bd-quarter .bd-body { padding-bottom: 60px; gap: 14px; } .bd-head > span { white-space: nowrap; } .sg .bd-head h2 { font-size: 32px; }
   .man-line { grid-column: 1 / -1; text-align: left; padding-top: 3px; } .qt-men .man { padding-bottom: 4px; }
   .hs-plays li { grid-template-columns: 8px minmax(0, 1fr) auto; font-size: 16px; padding: 5px 0; gap: 2px 10px; } .hs-plays i { grid-row: 1 / 3; } .hs-plays small { grid-column: 2; grid-row: 1; font-size: 14px; } .hs-plays strong { grid-column: 2; grid-row: 2; } .hs-plays b { grid-row: 1 / 3; grid-column: 3; font-size: 20px; }
-  .st-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto 10px; gap: 4px 12px; align-content: center; } .st-label { grid-column: 2; grid-row: 1; } .st-row b:first-child { grid-column: 1; grid-row: 1; } .st-row b:last-child { grid-column: 3; grid-row: 1; } .st-bar { grid-row: 2; height: 10px; } .st-bar.is-away { grid-column: 1 / 2; width: calc(100% + 34px); } .st-bar.is-home { grid-column: 3; width: calc(100% + 34px); margin-left: -34px; }
+  .sts-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto 10px; gap: 4px 12px; align-content: center; } .st-label { grid-column: 2; grid-row: 1; } .sts-row b:first-child { grid-column: 1; grid-row: 1; } .sts-row b:last-child { grid-column: 3; grid-row: 1; } .st-bar { grid-row: 2; height: 10px; } .st-bar.is-away { grid-column: 1 / 2; width: calc(100% + 34px); } .st-bar.is-home { grid-column: 3; width: calc(100% + 34px); margin-left: -34px; }
   .lg { grid-template-columns: repeat(3, 1fr); gap: 6px; } .lg li { padding: 7px 9px; font-size: 17px; }
   .bd-two .bd-body { grid-template-columns: 1fr; grid-template-rows: none; align-content: center; gap: 16px; } .tm-title strong { font-size: 104px; } .tm-title span { font-size: 25px; } .tm-need { font-size: 22px; } .tm-teams header { gap: 10px; padding-right: 8px; } .tm-teams header svg { width: 42px; height: 42px; } .tm-to { gap: 4px; } .tm-to i { width: 14px; height: 9px; } .tm-teams .man { grid-template-columns: 1fr; padding: 9px 10px; } .tm-teams .man-num { display: none; } .tm-wp { font-size: 16px; }
   .bd-perf { flex-direction: column; } .pf-top { width: auto; flex: 1; padding: 16px; box-shadow: inset 0 -6px 0 var(--tc-trim); } .pf-num { font-size: 150px; position: absolute; right: 10px; top: 16px; } .pf-rest { flex: 1.1; padding: 14px 16px 60px; } .man.is-big .man-num { font-size: 26px; } .man.is-big { padding: 8px 0; }
@@ -304,12 +304,12 @@
 .sg[data-reduced] .tk-tile, .sg[data-reduced] .tk-name { animation: tk-show 300ms linear var(--at, 0ms) both; } @keyframes tk-show { from { opacity: 0; } }
 
 /* The referee's words, and who is being helped off. Each word comes up as he says it. */
-.sg-moment { position: absolute; left: 50%; bottom: clamp(10px, 3cqh, 26px); translate: -50% 0; width: min(760px, 92cqw); font-stretch: 84%; animation: mo-in 420ms var(--bc-out) both; }
+.sg-moment { position: absolute; left: 50%; bottom: clamp(10px, 3cqh, 26px); translate: -50% 0; width: min(760px, 92cqw); font-stretch: 84%; animation: sgm-in 420ms var(--bc-out) both; }
 .mo-tag { display: inline-flex; align-items: stretch; font-size: 17px; line-height: 1; } .mo-tag strong { padding: 9px 14px; background: var(--flag, #FFD23A); color: var(--flag-text, #14110A); font-weight: 700; } .is-injury .mo-tag strong { background: #C9202E; color: #fff; } .mo-tag span { padding: 9px 14px; background: var(--tc, #1c2430); color: var(--tc-ink, #fff); font-weight: 600; }
 .sg-moment p { margin: 0; padding: 14px 20px 16px; background: rgb(10 14 21 / 0.92); color: #fff; font-size: clamp(18px, 2.4cqw, 27px); line-height: 1.22; font-weight: 600; text-wrap: balance; }
 .is-review p span { animation: mo-word 160ms linear calc(6900ms + var(--w) * 230ms) both; } .sg-moment.is-review { animation-delay: 5800ms; }
 .is-flag p span { animation: mo-word 160ms linear calc(1500ms + var(--w) * 230ms) both; } .sg-moment.is-flag { animation-delay: 900ms; }
-@keyframes mo-in { from { transform: translateY(40px); opacity: 0; } } @keyframes mo-word { from { opacity: 0.18; } }
+@keyframes sgm-in { from { transform: translateY(40px); opacity: 0; } } @keyframes mo-word { from { opacity: 0.18; } }
 .sg[data-reduced] .sg-moment, .sg[data-reduced] .sg-moment p span { animation: none; }
 
 /* A replay is a little film: bars, a name, and the number that made it worth stopping for. */

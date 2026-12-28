@@ -1,5 +1,5 @@
 /* Zuno Varsity. Thick felt, white stitching, wooden letters. Flags unfurl, patches are pressed on, everything sways a little. */
-.gd[data-net="varsity"] .gd-over, .gd[data-net="varsity"] .gd-main > .sg { margin-bottom: 166px; }
+.gd[data-net="varsity"] { --lift: 166px; } .gd[data-net="varsity"] .gd-over, .gd[data-net="varsity"] .gd-main > .sg { margin-bottom: 166px; }
 .nb-varsity { container: nb / inline-size; align-self: end; --f: "Graduate", "Rockwell", serif; --cloth: cubic-bezier(0.3, 1.35, 0.5, 1); display: grid; justify-items: center; width: 100%; padding-bottom: 9px; font-family: var(--f); color: var(--plate-ink); }
 .vr-row { position: relative; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 7px 6px rgb(0 0 0 / 0.42)); }
 .vr-team { position: relative; display: flex; align-items: center; } .vr-team.is-home { flex-direction: row-reverse; }

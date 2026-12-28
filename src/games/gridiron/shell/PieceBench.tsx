@@ -58,7 +58,7 @@ export function PieceBench({ p, team, start = "mask" }: { p: Player; team: Team;
   const save = (id?: string) => { const o = savePiece(kind, name, draft, id); if (!o) return setSaid(`There is room for ${MOST_PIECES} pieces. Delete one first.`); setOf(o); setName(o.name); setPast([]); setSaid(`${o.name} is saved. Put it on anybody from his Gear page.`); gmUi("lockIn"); };
   const mine = shop.pieces.filter((x) => x.kind === kind);
   return (
-    <div className="pb">
+    <div className="gpb">
       <div className="pb-kinds" role="group" aria-label="What to build">{KINDS.map((k) => { const n = shop.pieces.filter((x) => x.kind === k).length; return <button key={k} type="button" aria-pressed={kind === k} onClick={() => k !== kind && open(k, null)}><PieceIcon kind={k} /><span>{BENCH[k].name}</span>{n > 0 && <small>{n} built</small>}</button>; })}</div>
       {ask && <div className="gx-slab gx-row" role="alertdialog" aria-label="Leave without saving"><p>This piece has not been saved.</p><Btn autoFocus onClick={() => setAsk(null)}>Keep building</Btn><Btn look="bad" onClick={ask}>Leave it</Btn></div>}
       <div className="gx-gear">

@@ -249,7 +249,7 @@ const TileRow = memo(function TileRow({ tiles, at, onSelect, onOpen }: { tiles: 
   useLayoutEffect(() => {
     const el = row.current, tile = el?.querySelector<HTMLElement>(".cx-tile.is-on");
     if (!el || !tile) return;
-    const cs = getComputedStyle(el), small = parseFloat(cs.getPropertyValue("--w")) || tile.offsetHeight, gap = parseFloat(cs.columnGap) || 0;
+    const cs = getComputedStyle(el), small = parseFloat(cs.getPropertyValue("--cx-w")) || tile.offsetHeight, gap = parseFloat(cs.columnGap) || 0;
     const left = at * (small + gap), pad = parseFloat(cs.paddingLeft), big = small * 1.6, room = el.clientWidth;
     let to = el.scrollLeft;
     if (!byMouse.current) to = left;
