@@ -400,3 +400,27 @@ describe("locked to one man", () => {
     }
   }, 90000);
 });
+
+describe("nobody goes down by himself", () => {
+  type Inside = { snapDone: boolean; whistleAt: number; t: number; felt: number; gaveUp: boolean; carrier: number; facts: { end: string; fumble?: unknown }; players: Array<{ id: number; com: number[] }> };
+  it("lets a runner go on until somebody has him, and does not take the button that caught the ball for giving up", () => {
+    let runs = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const p = new LivePlay(J, input("run", seed), false, setup(0)), g = (p as unknown as { game: Inside }).game ?? (Object.values(p).find((x) => (x as Inside)?.players?.length === 22) as Inside);
+      p.start();
+      let t = 0, since = -1;
+      while (!p.over && t < 25) {
+        t += 1 / 60;
+        if (g.snapDone && since < 0) since = t;
+        // Square is down through the handoff and let go just after it: that press was not for the runner.
+        const held = since >= 0 && t - since < 0.75, ran = { ...REST, ly: -1, lx: Math.sin(t * 1.7 + seed) * 0.7, r2: 1 };
+        p.pad(t > 0.4 && t < 0.47 ? down("cross") : since < 0 ? REST : held ? { ...ran, ...down("square"), ly: -1 } : ran);
+        const was = g.whistleAt;
+        p.step(1 / 60);
+        if (was < 0 && g.whistleAt >= 0 && g.facts.end === "tackle" && g.carrier > 0) { runs++; expect(g.gaveUp, `seed ${seed}`).toBe(false); expect(g.facts.fumble || g.t - g.felt < 2, `seed ${seed}`).toBeTruthy(); }
+      }
+      p.destroy();
+    }
+    expect(runs).toBeGreaterThan(1);
+  }, 60_000);
+});

@@ -24,6 +24,7 @@ export type Act =
   | "call" | "lookon" | "show"
   | "yell" | "grapple" | "restrain" | "argue" | "storm" | "tap"
   // After a touchdown.
+  | "row" | "bowl" | "wing" | "salute" | "nap" | "strum"
   | "dance" | "spike" | "sky" | "leap" | "hop" | "bear" | "perch" | "comfort" | "slump" | "pound" | "scuff" | "blame" | "sulk";
 /** Men who do these are close enough to touch, and are not kept apart. */
 const CLOSE = new Set<Act>(["tend", "lie", "lean", "restrain", "bear", "perch", "comfort", "pound", "sulk", "sky", "leap", "hop", "shoulder", "shake"]);
@@ -463,6 +464,56 @@ export function acting(act: Act, t: number, seed: number): Quat[] {
       turns[P.chest] = q3(0.06 + 0.05 * roll, -s * 0.42, -s * 0.16);
       turns[P.head] = q3(-0.06 + 0.1 * roll, -s * 0.12);
       set(arm(1, mix(1.05, -0.35, Math.max(0, s)), -0.5 - 0.35 * Math.max(0, s), 1.55 - 0.7 * Math.max(0, s)), arm(-1, mix(1.05, -0.35, Math.max(0, -s)), -0.5 - 0.35 * Math.max(0, -s), 1.55 - 0.7 * Math.max(0, -s)));
+      break;
+    }
+    case "row": {
+      // Sat in the grass, everybody on the same oar.
+      legs(1.5, 1.35, 0.14);
+      const w = t * 2.6, u = 0.5 + 0.5 * Math.sin(w), pull = 0.5 + 0.5 * Math.sin(w - 0.5);
+      turns[P.pelvis] = q3(mix(0.3, -0.42, pull)); turns[P.chest] = q3(mix(0.34, -0.12, pull) + breath); turns[P.head] = q3(mix(-0.3, 0.1, pull));
+      turns[P.thighL] = q3(mix(-1.95, -1.4, u), 0, 0.2); turns[P.thighR] = q3(mix(-1.95, -1.4, u), 0, -0.2); turns[P.shinL] = turns[P.shinR] = q3(mix(1.35, 0.5, u));
+      set(arm(1, mix(0.2, 0.75, pull), mix(-0.02, 0.3, pull), mix(0.1, 1.9, pull)), arm(-1, mix(0.2, 0.75, pull), mix(-0.02, 0.3, pull), mix(0.1, 1.9, pull)));
+      break;
+    }
+    case "bowl": {
+      // Three steps' worth of backswing, down on one knee, and he holds the finish to watch it go.
+      const back = smooth(clamp((t - 0.25) / 0.5, 0, 1)), go = smooth(clamp((t - 0.85) / 0.28, 0, 1)), low = smooth(clamp((t - 0.5) / 0.45, 0, 1)) * (1 - smooth(clamp((t - 2.5) / 0.5, 0, 1)));
+      legs(0.1 + 0.4 * low, 0.15 + 0.6 * low, 0.1);
+      turns[P.thighL] = q3(-0.2 - 1.05 * low, 0, 0.08); turns[P.shinL] = q3(0.25 + 1.0 * low); turns[P.thighR] = q3(0.1 + 0.42 * low, 0, 0.18 * low); turns[P.shinR] = q3(0.2 + 0.75 * low);
+      turns[P.pelvis] = q3(0.62 * low); turns[P.chest] = q3(0.3 * low, mix(0.35 * back, -0.2, go)); turns[P.head] = q3(-0.75 * low);
+      set(arm(1, 0.7, 0.75, 0.35), arm(-1, mix(mix(1.1, 2.2, back), -0.5, go), -0.1, mix(0.35, 0.18, go)));
+      break;
+    }
+    case "wing": {
+      // Arms out, leaning into the turns.
+      const u = Math.sin(t * 1.9 + seed), run = Math.sin(t * 7);
+      turns[P.thighL] = q3(-0.35 - 0.45 * run); turns[P.thighR] = q3(-0.35 + 0.45 * run); turns[P.shinL] = q3(0.6 + 0.4 * Math.max(0, -run)); turns[P.shinR] = q3(0.6 + 0.4 * Math.max(0, run));
+      turns[P.pelvis] = q3(0.26, 0, 0.2 * u); turns[P.chest] = q3(0.1, 0, 0.3 * u); turns[P.head] = q3(-0.3, 0, -0.3 * u);
+      set(arm(1, 0.02 + 0.1 * u, 0.98, 0.05), arm(-1, 0.02 - 0.1 * u, 0.98, 0.05));
+      break;
+    }
+    case "salute": {
+      // Heels together, hand to the brow, and it comes down sharp.
+      const u = smooth(clamp((t - 0.5) / 0.22, 0, 1)) * (1 - smooth(clamp((t - 3.3) / 0.16, 0, 1)));
+      legs(0.0, 0.02, 0.03);
+      turns[P.chest] = q3(-0.08 + breath); turns[P.head] = q3(-0.06);
+      set(arm(1, 1.52, 0.04, 0.06), arm(-1, mix(1.52, -0.42, u), mix(0.04, 0.5, u), mix(0.06, 2.2, u)));
+      break;
+    }
+    case "nap": {
+      // Good night: both hands under one ear, and the head goes down on them.
+      const u = smooth(clamp((t - 0.35) / 0.5, 0, 1)), s = Math.sin(t * 1.6);
+      legs(0.12, 0.2, 0.12);
+      turns[P.pelvis] = q3(0.02, 0, 0.05 * u + 0.02 * s); turns[P.chest] = q3(0.05 + breath * 2, 0, 0.12 * u + 0.03 * s); turns[P.head] = q3(0.14 * u, 0, 0.55 * u);
+      set(arm(1, mix(1.3, 0.35, u), mix(0, 0.1, u), mix(0.3, 2.3, u)), arm(-1, mix(1.3, 0.4, u), mix(0, -0.75, u), mix(0.3, 2.25, u)));
+      break;
+    }
+    case "strum": {
+      // A guitar nobody else can see.
+      const w = t * 11 + seed * 2, u = Math.sin(w), nod = Math.sin(t * 5.5);
+      legs(0.3, 0.45, 0.3);
+      turns[P.pelvis] = q3(-0.12, 0.2, 0.06 * nod); turns[P.chest] = q3(-0.12 + 0.08 * nod, 0.12); turns[P.head] = q3(0.18 + 0.28 * nod, 0.1);
+      set(arm(1, 0.62, 0.32, 1.35 + 0.18 * Math.sin(t * 2.3)), arm(-1, 1.12 + 0.12 * u, -0.28 + 0.1 * u, 1.35 + 0.2 * u));
       break;
     }
     case "spike": {

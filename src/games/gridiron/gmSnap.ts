@@ -128,7 +128,9 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   // Everything is simulated from the offense's side; wind has to turn with it.
   const weather: Conditions = spec.dir > 0 ? air : { ...air, wind: [-air.wind[0], 0, -air.wind[2]] };
   const ballY = spec.ballY ?? 160 / 6;
-  const base = { crew: crewFor(g.seed).lean, seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
+  const flagged = (id: number) => g.plays.reduce((n, r) => { const o = r.spec.outcome; return n + (o.penalty?.by === id || o.declined?.by === id ? 1 : 0); }, 0);
+  const warned = [...off, ...dfn].map((p) => 0.8 ** flagged(p.id));
+  const base = { crew: crewFor(g.seed).lean, ...(warned.some((x) => x < 1) ? { warned } : {}), seed: spec.seed, off, dfn, los: spec.los, toGo: Math.max(1, spec.firstDownAt - spec.los), ballY, weather, game: { down: g.down, quarter: g.quarter, clock: g.clock, lead: g.score[side] - g.score[other], ...(g.pace && g.pace !== "normal" ? { pace: g.pace } : {}) } };
   const kind = spec.special;
   if (kind && kind !== "twopoint") {
     const leg = g.rules.kicking;

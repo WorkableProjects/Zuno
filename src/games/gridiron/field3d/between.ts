@@ -18,7 +18,7 @@ import { buildMonitor, Chains, FEW, Flag, followTo, LETTER, lookOf, postAt, POST
 import { REFEREE_SPEAKS, refereeAct, refereeSpot, REVIEW, RIDE, sceneLength, sceneShot, EJECT, MEASURE, PILE, SCUFFLE, type SceneCue, GREET } from "./scenePlan";
 import type { FieldStage } from "./stage";
 import type { Uniform } from "./uniforms";
-import { carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
+import { bowledBall, carryOn, CUT, gather, spikedBall, type Cast } from "./touchdown";
 import { buildVehicle, dropVehicle, flashLamps, type Vehicle } from "./vehicles";
 
 interface Man { /** How long he has been leaving. */ late?: number; body: Body; view: PlayerView; /** His place in the film, or -1 when he is not in it. */ index: number; /** How far he has eased into the film's first frame, 0 to 1. */ set?: number }
@@ -878,6 +878,11 @@ export class Between {
       const p = spikedBall(this.st, this.fest, this.way, this.cast.hero.k);
       ball.visible = !!p && this.st < CUT;
       if (p) { ball.position.set(...p); ball.quaternion.setFromAxisAngle(UP, this.st > 0.7 ? this.st * 9 : 0); }
+    }
+    if (this.scene?.joy === "strike" && this.cast) {
+      const p = bowledBall(this.st, this.fest, this.cast.hero.k);
+      ball.visible = !!p && this.st < CUT;
+      if (p) { ball.position.set(...p); ball.quaternion.setFromAxisAngle(UP, this.st > 1 ? this.st * 11 : 0); }
     }
     if (arriving && this.left <= this.long - 0.3 && [...this.men.values()].every((m) => m.index < 0 || (m.set ?? 0) >= 1)) this.ready();
   }

@@ -8,11 +8,15 @@ import * as THREE from "three";
 export interface Grade { /** 0 none to 1. */ glow: number; /** Pulls shadows and highlights apart. */ contrast: number; /** More colour where there is little. */ vibrance: number; /** Colour the dark and the bright parts lean toward. */ low: THREE.Color; high: THREE.Color; corners: number }
 
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
+/** One pixel that came out as no number at all would be smeared into a line of light by the glow. It is left dark instead. */
+const SOUND = /* glsl */ `
+vec3 sound(vec3 c) { return c.r >= 0. && c.g >= 0. && c.b >= 0. && c.r + c.g + c.b < 1e6 ? c : vec3(0.); }`;
 const BRIGHT = /* glsl */ `
+${SOUND}
 varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uStep; uniform float uExposure;
 void main() {
   vec3 c = vec3(0.);
-  for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., mod(float(i), 2.) < .5 ? -1. : 1.); c += min(texture2D(uFrom, vUv + o * uStep).rgb, vec3(12.)); }
+  for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., mod(float(i), 2.) < .5 ? -1. : 1.); c += min(sound(texture2D(uFrom, vUv + o * uStep).rgb), vec3(12.)); }
   c *= .25 * uExposure;
   float l = max(c.r, max(c.g, c.b));
   // Only what is really bright: lamps, wet highlights, sun on a helmet.

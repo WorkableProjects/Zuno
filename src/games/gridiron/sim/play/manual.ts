@@ -8,7 +8,7 @@ import { add, atan2, clamp, len, mix, norm, scale, sub, type V3 } from "../math"
 import { P, type Intent, type PlayerBody } from "../physics/body";
 import { track } from "../physics/scenes";
 import { chase } from "../physics/stage";
-import { YARD } from "../physics/units";
+import { DT, YARD } from "../physics/units";
 import type { MoveName } from "../log/playlog";
 import { flip, flipDefense } from "../plan/build";
 import { preSnap } from "../plan/motion";
@@ -17,6 +17,8 @@ import { ADJUST, COACH, DEFADJUST, DEFCOACH, DEFROUTE, GLOBAL, HOT, hotDefender,
 import { isWay, PadReader, REST, stick, TAP, type Btn, type PadEvent, type PadState } from "../control/pad";
 import type { SheetId } from "../control/scheme";
 import { Football, FIELD_W, flat, xz, YDS, type Latch, type PlayInput } from "./football";
+import { Boot, type BootState, type BootUse } from "./boot";
+import { reachOf } from "./flight";
 import { Kick } from "./kick";
 import { runMoves } from "./moves";
 import type { JoltModule } from "../physics/world";
@@ -65,6 +67,8 @@ export interface LiveState {
   lit: number[] | "all" | null;
   /** Goes up when the plan on the field changes. */
   changed: number;
+  /** A kick of his own, while he lines it up. */
+  boot: BootState | null;
 }
 /** Things the screen has to do for him. */
 export type LiveCall = { do: "timeout" } | { do: "sub"; index: number } | { do: "zoom"; by: 1 | -1 } | { do: "vision" } | { do: "crowd"; quiet: boolean } | { do: "tempo"; to: "hurry" | "normal" | "chew" };
@@ -85,7 +89,7 @@ type Player = new (J: JoltModule, inp: PlayInput) => Football;
 function byHand<T extends Player>(Base: T) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return class extends (Base as any as new (J: JoltModule, inp: PlayInput) => Football) implements Live {
-    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], buttons: [], art: false, power: 0, gold: 0, timing: null, note: "", hint: "", lit: null, changed: 0 };
+    state: LiveState = { me: -1, locked: false, sheet: "preoff", set: true, menu: null, targets: [], buttons: [], art: false, power: 0, gold: 0, timing: null, note: "", hint: "", lit: null, changed: 0, boot: null };
     calls: LiveCall[] = [];
     protected u = new PadReader();
     protected o: LiveSetup = EMPTY;
@@ -134,11 +138,30 @@ function byHand<T extends Player>(Base: T) {
       this.base = structuredClone(this.inp.def);
       this.jobs = this.inp.plan.players.map((p) => p.job);
       if (!this.kicking) this.pre = o.side === 0 ? NEVER : this.t + this.theirCount();
+      // His own kick waits for him, however long the play clock lets it.
+      else if (o.side === 0 && o.lock === undefined) { this.kicksBy = this.makeBoot(); this.pre = NEVER; }
       this.showAt = 1.8 + this.rand() * 4;
       this.take(o.lock ?? this.first());
       if (o.lock !== undefined) this.state.locked = true;
       this.aim(true);
       this.state.hint = this.choice() || this.o.seen || "";
+    }
+    protected kicksBy: Boot | null = null;
+    protected makeBoot(): Boot {
+      const k = this as unknown as { legFor(loft: number): number }, use = this.inp.special as BootUse, down = 100 - this.inp.los, r = this.inp.off[0].r, g = this.inp.game;
+      const late = !!g && g.quarter >= 4 && g.clock < 130 && Math.abs(g.lead) <= 3 && (use === "fg" || use === "pat");
+      return new Boot(use, { reach: use === "punt" || use === "kickoff" ? reachOf(r.kpw, use) : 60, goal: down, acc: this.q(0, "kac"), posts: down + 17, needAt: (loft) => k.legFor(loft), icy: late ? 1 : 0 });
+    }
+    /** Aims and swings until the foot is on its way, then lets the play begin. */
+    protected lineUp() {
+      const b = this.kicksBy;
+      if (!b) return;
+      if (b.s.phase !== "gone") {
+        b.tick(DT, this.thumb, stick(this.raw.rx, this.raw.ry), this.u.held("l2"));
+        if (this.o.clock - this.t < 0.25) b.itself(() => this.noise());
+        if ((b.s.phase as BootState["phase"]) === "gone") { this.pre = this.t + 0.02; (this as unknown as { boot: BootState }).boot = b.s; this.state.note = b.s.said; }
+      }
+      if (this.step % 4 === 0) this.state.boot = b.s.phase === "gone" && this.live() ? null : { ...b.s, aim: Math.round(b.s.aim * 200) / 200, far: Math.round(b.s.far), loft: Math.round(b.s.loft), curve: Math.round(b.s.curve * 50) / 50, power: Math.round(b.s.power * 100) / 100, needle: Math.round(b.s.needle * 100) / 100, need: Math.round(b.s.need * 100) / 100 };
     }
     protected keys = new Map<number, Btn>();
     /** Who can be thrown to right now. The buttons are given out once for a play, by where they line up. */
@@ -172,7 +195,7 @@ function byHand<T extends Player>(Base: T) {
     steered(i: number) { return i === this.state.me; }
     pad(s: PadState) {
       this.raw = s;
-      for (const e of this.u.read(s, this.t)) if (!this.line(e)) this.todo.push(e);
+      for (const e of this.u.read(s, this.t)) if (!(this.kicksBy && this.kicksBy.s.phase !== "gone" && this.kicksBy.press(e)) && !this.line(e)) this.todo.push(e);
       if (this.todo.length > 12) this.todo.splice(0, this.todo.length - 12);
     }
     get leaves() {
@@ -429,6 +452,7 @@ function byHand<T extends Player>(Base: T) {
     tick() {
       if (this.stale && Math.abs(this.thumb.x) + Math.abs(this.thumb.y) < 0.05) this.stale = false;
       this.guide();
+      this.lineUp();
       const s = this.state;
       if (this.step % 4 === 0 && s.me >= 0) {
         const before = !this.snapDone && this.since < 0;
@@ -710,6 +734,9 @@ function byHand<T extends Player>(Base: T) {
       return [go[0] * far, away * 0.12 * k, go[2] * far];
     }
     protected loft = 0;
+    /** Who has had the ball, and since when. */
+    private has = -1;
+    private hasAt = 0;
     protected hang(metres: number): number { return this.loft || super.hang(metres); }
     protected putAt(): V3 { return this.steered(this.facts.passer) ? [this.put[0], this.high, this.put[2]] : [0, 0, 0]; }
 
@@ -721,6 +748,9 @@ function byHand<T extends Player>(Base: T) {
       // Getting his feet down by the sideline is instinct.
       if (this.pendingCatch && Math.min(me.com[2], FIELD_W - me.com[2]) < 1.4 && this.how2[i] !== "rac") { this.toes ??= this.how2[i] === "possession" || this.rand() < 0.3 + 0.5 * this.q(i, "awr"); return null; }
       const u = this.u;
+      // A button that went down before he had the ball belongs to what it was pressed for: the throw, the catch, the handoff.
+      if (this.has !== i) { this.has = i; this.hasAt = this.t; }
+      const his = (ago: number) => this.t - ago > this.hasAt + 0.12, passer = i === (this.inp.plan.passer ?? this.inp.plan.snapTo);
       for (let e = this.next("down", "up", "flick", "roll"); e; e = this.next("down", "up", "flick", "roll")) {
         if (e.k === "roll") this.tryMove(i, me, "spin", e.side);
         else if (e.k === "flick") {
@@ -729,8 +759,10 @@ function byHand<T extends Player>(Base: T) {
           else if (e.way === "down") this.tryMove(i, me, "hesitate", 1);
           else this.tryMove(i, me, "juke", this.sideOf(me, e.x, e.y));
         } else if (e.k === "up") {
-          if (e.b === "square" && e.held < TAP) return this.getDown(i, me);
+          // One tap slides a quarterback who has taken off. Anybody else has to mean it: twice.
+          if (e.b === "square" && e.held < TAP && passer && his(e.held)) return this.getDown(i, me);
         } else switch (e.b) {
+          case "square": if (e.again && !passer && his(0.4)) return this.getDown(i, me); break;
           case "triangle": this.tryMove(i, me, "hurdle", 1); break;
           case "circle": this.tryMove(i, me, "spin", this.thumb.x < 0 ? -1 : 1); break;
           case "cross": if (!u.held("l2")) this.tryMove(i, me, "stiffarm", 1); break;
@@ -738,7 +770,7 @@ function byHand<T extends Player>(Base: T) {
           default:
         }
       }
-      if (u.held("square") && u.age("square", this.t) >= TAP && this.t > this.coolUntil) {
+      if (u.held("square") && u.age("square", this.t) >= TAP && his(u.age("square", this.t)) && this.t > this.coolUntil) {
         this.coolUntil = this.t + 2;
         const s = this.thumb, go = s.x || s.y ? norm(this.aimed(s.x, s.y)) : ([dir, 0, 0] as V3);
         this.note("dive", i, undefined, true);

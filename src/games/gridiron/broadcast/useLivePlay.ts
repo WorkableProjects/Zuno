@@ -93,7 +93,7 @@ export function useLivePlay(asks: Asks) {
       if (b.snap >= 0 && snapAt < 0) { snapAt = b.snap; film.snap = b.snap; }
       if (b.plan && setup.side === 0) { hands.plan = b.plan; hands.changed++; }
       if (b.def && setup.side === 1) { hands.def = b.def; hands.changed++; }
-      if (b.state) { state = b.state; hands.art = state.art; hands.lit = state.lit; hands.me = state.me; hands.floats = signs(state); }
+      if (b.state) { state = b.state; hands.art = state.art; hands.lit = state.lit; hands.boot = state.boot; hands.me = state.me; hands.floats = signs(state); }
       const o = (log.frames - 1) * size;
       for (const e of b.events) {
         log.events.push(e);

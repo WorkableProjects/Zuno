@@ -6,7 +6,7 @@ import { clamp, mix, smooth, type V3 } from "../sim/math";
 import type { Shot } from "./cameras";
 import type { Body } from "./life";
 
-export const JOYS = ["bump", "dance", "spike", "lift", "photo", "sky", "tap"] as const;
+export const JOYS = ["bump", "dance", "spike", "lift", "photo", "sky", "tap", "boat", "strike", "plane", "salute", "lights", "band"] as const;
 export const RAGES = ["blame", "pound", "kick", "coach", "ref", "alone"] as const;
 export type Joy = (typeof JOYS)[number];
 export type Rage = (typeof RAGES)[number];
@@ -25,6 +25,12 @@ export const JOY_WORDS: Record<Joy, string[]> = {
   photo: ["Hold still, everybody. Smile.", "One for the team photo."],
   sky: ["A quiet moment, and a finger to the sky.", "He takes a knee, and they gather round."],
   tap: ["He is waiting for them on the sideline.", "Helmet taps all round."],
+  boat: ["Everybody in the boat. Pull!", "Five men, no oars, no water."],
+  strike: ["Down they all go. That is a strike.", "He keeps his form and watches it roll."],
+  plane: ["Cleared for landing in the end zone.", "Arms out, and round they go."],
+  salute: ["Heels together. Hand to the brow.", "He stands still for this one, and so do they."],
+  lights: ["Good night, everybody.", "Hands under the ear. He has put them to sleep."],
+  band: ["The whole band is here tonight.", "Air guitar, and he knows every note."],
 };
 export const RAGE_WORDS: Record<Rage, string[]> = {
   blame: ["And over there they are still arguing about whose man he was.", "Somebody was supposed to be there."],
@@ -78,6 +84,34 @@ export function gather(c: Cast, joy: Joy, rage: Rage, at: Place, low: Place, way
     put(hero, at.x, at.z, eye, "sky");
     ring(mates, 1.7, ["kneel", "clap", "kneel"]);
     mates.slice(0, 2).forEach((b, i) => { const s = i ? 1 : -1; put(b, at.x - way * 0.35, at.z + s * 0.72, face({ x: 0, z: s }, { x: 0.4 * way, z: 0 }), "comfort"); });
+  } else if (joy === "boat") {
+    // One behind the other, across the picture.
+    [hero, ...mates.slice(0, 4)].forEach((b, i) => { put(b, at.x, at.z + 1.9 - i * 0.95, Math.PI / 2, "row"); b.clock = i * 0.03; });
+    ring(mates.slice(4), 3.3, ["clap", "cheer", "point"]);
+  } else if (joy === "strike") {
+    put(hero, at.x, at.z - 2.6, Math.PI / 2, "bowl");
+    hero.clock = 0;
+    const pins = [[0.7, 0], [1.35, -0.45], [1.35, 0.45], [2, -0.9], [2, 0], [2, 0.9]];
+    mates.forEach((b, i) => { const [z, x] = pins[i] ?? [3, (i - 7) * 0.8]; put(b, at.x + x, at.z + z, -Math.PI / 2, i < pins.length ? "stand" : "cheer"); });
+  } else if (joy === "plane") {
+    put(hero, at.x, at.z, eye, "wing");
+    mates.slice(0, 2).forEach((b, i) => put(b, at.x - way * 1.2, at.z + (i ? 1.5 : -1.5), eye, "wing"));
+    ring(mates.slice(2), 3.5, ["cheer", "clap", "point"]);
+  } else if (joy === "salute") {
+    put(hero, at.x + way * 0.5, at.z, eye, "salute");
+    mates.slice(0, 6).forEach((b, i) => put(b, at.x - way * 0.6, at.z + (i - 2.5) * 0.85, eye, "salute"));
+    [hero, ...mates.slice(0, 6)].forEach((b, i) => { b.clock = i ? -0.35 : 0; });
+    ring(mates.slice(6), 3.3, ["clap"]);
+  } else if (joy === "lights") {
+    put(hero, at.x + way * 0.5, at.z, eye, "nap");
+    mates.slice(0, 4).forEach((b, i) => put(b, at.x - way * (0.5 + (i % 2) * 0.5), at.z + (i - 1.5) * 1.05, eye, "nap"));
+    [hero, ...mates.slice(0, 4)].forEach((b, i) => { b.clock = -i * 0.12; });
+    ring(mates.slice(4), 3.1, ["clap", "cheer"]);
+  } else if (joy === "band") {
+    put(hero, at.x + way * 0.6, at.z, eye, "strum");
+    mates.slice(0, 2).forEach((b, i) => put(b, at.x - way * 0.3, at.z + (i ? 1.35 : -1.35), eye + (i ? -0.35 : 0.35), "strum"));
+    if (mates[2]) put(mates[2], at.x - way * 1.35, at.z, eye, "roll");
+    ring(mates.slice(3), 3.1, ["cheer", "hop", "clap"]);
   }
   // The other side. They stand between the camera and the party.
   const [a, b, ...rest] = c.sad;
@@ -139,6 +173,18 @@ export function carryOn(c: Cast, joy: Joy, rage: Rage, at: Place, low: Place, wa
   if (joy === "spike" && past(1.5)) { hero.goal.act = "flex"; hero.clock = 0; }
   if (joy === "photo" && past(3)) for (const b of c.joy) b.goal.act = b.seed > 0.5 ? "cheer" : "clap";
   if (joy === "sky" && past(2.8)) { hero.go({ act: "cheer" }, 0); mates.forEach((b) => b.go({ act: b.seed > 0.4 ? "clap" : "cheer" }, b.seed * 0.4)); }
+  if (joy === "strike") {
+    // The front one first, then what he knocks over.
+    for (const [i, when] of [1.72, 1.86, 1.92, 2.02, 2.06, 2.12].entries()) if (past(when) && mates[i]) { mates[i].go({ act: "lie" }, 0); }
+    if (past(2.7)) hero.goal.act = "fist";
+  }
+  if (joy === "plane") {
+    // Round in a circle, the other two on his wings.
+    const a = t * 1.15;
+    [hero, ...mates.slice(0, 2)].forEach((b, i) => { const q = a - (i ? 0.62 : 0), r = i === 1 ? 1.15 : i === 2 ? 2.15 : 1.6; b.x = b.goal.x = at.x + Math.cos(q) * r; b.z = b.goal.z = at.z + Math.sin(q) * r; b.yaw = b.goal.yaw = q + Math.PI / 2; });
+  }
+  if (joy === "lights" && past(3)) { mates.slice(0, 4).forEach((b) => b.go({ act: "cheer" }, b.seed * 0.3)); hero.goal.act = "shrug"; }
+  if (joy === "salute" && past(3.7)) { hero.goal.act = "point"; mates.forEach((b) => b.go({ act: "clap" }, b.seed * 0.3)); }
   if (rage === "blame") {
     if (past(CUT + 1.5)) { c.sad[0]?.go({ act: "blame" }, 0); c.sad[1]?.go({ act: "yell" }, 0); }
     // A third man steps in.
@@ -163,12 +209,19 @@ export function spikedBall(t: number, at: Place, way: Way, k: number): V3 | null
   return w < 1.55 ? [at.x + way * (0.75 + 1.1 * w), Math.max(0.12, high), at.z + way * (0.25 + 0.5 * w)] : [at.x + way * 2.45, 0.12, at.z + way * 1.02];
 }
 
+/** The ball when it is bowled: out of his hand, along the grass and in among them. */
+export function bowledBall(t: number, at: Place, k: number): V3 | null {
+  const from = at.z - 2.6;
+  if (t < 1.02) { const back = smooth(clamp((t - 0.25) / 0.5, 0, 1)), go = smooth(clamp((t - 0.85) / 0.2, 0, 1)); return [at.x - 0.28, mix(mix(0.95, 1.0, back), 0.16, go) * k, from + mix(mix(0.25, -0.5, back), 0.55, go)]; }
+  return [at.x - 0.28 * (1 - clamp((t - 1.02) / 0.6, 0, 1)), 0.12, from + 0.55 + Math.min(3.7, 4.2 * (t - 1.02))];
+}
+
 /** `at` is wherever the picture is now: the party before the cut, the other side after it. */
 export function scoreShot(joy: Joy, rage: Rage, t: number, at: Place, way: Way, open: number): Shot {
   if (t < CUT) {
-    const u = smooth(t / CUT), tall = joy === "lift" || joy === "bump" ? 0.25 : joy === "photo" || joy === "sky" ? -0.35 : 0;
+    const u = smooth(t / CUT), tall = joy === "lift" || joy === "bump" ? 0.25 : joy === "photo" || joy === "sky" ? -0.35 : joy === "boat" ? -0.55 : joy === "strike" ? -0.3 : 0;
     // Somebody is holding this camera, low, and walking round him.
-    const a = mix(-0.55, 0.3, u), far = (joy === "photo" ? mix(5.6, 4.7, u) : joy === "dance" ? 5.4 : mix(5, 4, u)) * open;
+    const a = mix(-0.55, 0.3, u), far = (joy === "photo" ? mix(5.6, 4.7, u) : joy === "dance" || joy === "boat" || joy === "strike" || joy === "plane" ? 5.6 : mix(5, 4, u)) * open;
     return { eye: [at.x + way * Math.cos(a) * far, 1.25 + 0.02 * Math.sin(t * 9), at.z + Math.sin(a) * far], target: [at.x, 1.2 + tall, at.z], fov: 42 };
   }
   // The other side: from his height, moving in slowly. Nobody waves at this camera.

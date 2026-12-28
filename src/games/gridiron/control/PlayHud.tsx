@@ -12,6 +12,7 @@ import { useSyncExternalStore } from "react";
 import { hearMeter, meterNow } from "./meter";
 import { usePadKind } from "./playPad";
 import { Glyph, RowText } from "./Glyph";
+import { KickPanel } from "./KickPanel";
 
 /** One route, small enough to sit beside its name. */
 function RouteMark({ route }: { route: string }) {
@@ -67,11 +68,12 @@ export function PlayHud({ state, name, num, pos, clock, hints, defense, onSheets
             </ul>
           ) : <ul>{state.menu.options.map((o, i) => <li key={o.key}><Glyph k={o.key} size={28} />{state.menu!.id === "route" && <RouteMark route={HOT[i].route} />}<span>{state.menu!.id === "who" ? names[state.targets[i]] ?? o.text : o.text}</span></li>)}</ul>}
         </div>
-      ) : hints && (
+      ) : hints && !state.boot && (
         <ul className="ph-keys" aria-label={`Controls: ${sheet.name}`}>{rows.map((r) => <li key={r.text}><RowText row={r} size={22} /></li>)}<li><button type="button" onClick={onSheets}>All controls</button></li></ul>
       )}
       {state.set && state.hint && !state.menu && <p className="ph-hint">{padWords(state.hint, kind)}</p>}
       {state.note && !state.menu && <p className="ph-note" role="status" key={state.note}>{state.note}</p>}
+      {state.boot && <KickPanel />}
       {!defense && <PassMeter timing={state.timing} />}
     </div>
   );

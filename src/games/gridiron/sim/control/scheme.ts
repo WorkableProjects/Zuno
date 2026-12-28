@@ -3,7 +3,7 @@ import type { Btn } from "./pad";
 
 export type Key = Btn | "ls" | "rs" | "ls-lr" | "ls-down" | "rs-up" | "rs-down" | "rs-lr" | "rs-roll" | "rs-high" | "rs-low";
 export interface Row { keys: Key[]; text: string; note?: "tap" | "hold" | "double" | "flick"; /** More things on the same button. */ more?: string[] }
-export type SheetId = "ballcarrier" | "passing" | "preoff" | "predef" | "air" | "engaged" | "pursuit" | "coverage" | "blocking" | "receiver";
+export type SheetId = "ballcarrier" | "passing" | "preoff" | "predef" | "air" | "engaged" | "pursuit" | "coverage" | "blocking" | "receiver" | "kicking";
 export interface Sheet { id: SheetId; name: string; rows: Row[] }
 const r = (text: string, ...keys: Key[]): Row => ({ keys, text });
 const n = (note: Row["note"], text: string, ...keys: Key[]): Row => ({ keys, text, note });
@@ -11,7 +11,7 @@ const n = (note: Row["note"], text: string, ...keys: Key[]): Row => ({ keys, tex
 export const SHEETS: Sheet[] = [
   { id: "ballcarrier", name: "Ballcarrier", rows: [
     r("Celebration", "cross", "r2", "l2"), r("Effort reach", "l2", "rs-up"), r("Pitch", "l1"), r("Sprint", "r2"), r("Protect ball", "r1"), r("Hurdle", "triangle"),
-    { keys: ["square"], text: "Slide (QB), tap", more: ["Give up, tap", "Dive, hold"] }, r("Spin", "circle"), r("Stiff arm", "cross"), r("Truck", "rs-up"), r("Dead leg", "rs-down"), r("Juke", "rs-lr"), r("Spin", "rs-roll"),
+    { keys: ["square"], text: "Slide (QB), tap", more: ["Give up (others), tap twice", "Dive, hold"] }, r("Spin", "circle"), r("Stiff arm", "cross"), r("Truck", "rs-up"), r("Dead leg", "rs-down"), r("Juke", "rs-lr"), r("Spin", "rs-roll"),
   ] },
   { id: "passing", name: "Passing", rows: [
     r("Free form (placement)", "l2"), { keys: ["l1"], text: "Tight end, tap", more: ["High pass, hold and press another receiver"] }, { keys: ["cross"], text: "Any receiver: let go in the gold", more: ["First gold: lob", "Second: touch pass", "Third: bullet"] }, n("double", "Pump fake", "square", "triangle", "cross", "circle", "r1"), r("Scramble", "ls", "r2"),
@@ -45,6 +45,9 @@ export const SHEETS: Sheet[] = [
     r("Foot fire release", "l2"), r("Take off (before the snap, toward the line)", "ls"), n("double", "Player lock", "l3"), r("Route running, move player", "ls"), r("Just-go release", "r2"), r("Conservative change-up release", "cross"), r("Hop step release", "rs"),
   ] },
 ];
+SHEETS.push({ id: "kicking", name: "Kicking and punting", rows: [
+  r("Aim, and how far or how high", "ls"), r("Where the foot meets the ball", "rs"), r("Start the meter, stop the power, hit it clean", "cross"), r("Start over", "circle"), r("Spin, or the kind of onside kick", "l1", "r1"), r("Next ready-made kick (corners, sky, squib, pooch)", "triangle"), r("Punt: run left or right first", "square"), r("Aim slowly", "l2"),
+] });
 export const sheetOf = (id: SheetId): Sheet => SHEETS.find((s) => s.id === id)!;
 /** Every button a pass can go to. Who has which is worked out from where they line up. */
 export const TARGETS: Btn[] = ["square", "triangle", "cross", "circle", "l1", "r1"];

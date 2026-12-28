@@ -616,7 +616,7 @@ export class Stadium {
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uAir: { value: 0 }, uColor: { value: new THREE.Color("#C9DCFF") } },
       vertexShader: "attribute float along; varying float vA; varying float vF; void main() { vA = along; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }",
       // Thick in the middle, gone at the edges and before it reaches the grass.
-      fragmentShader: "uniform float uAir; uniform vec3 uColor; varying float vA; varying float vF; void main() { float a = pow(1. - vA, 1.7) * smoothstep(0., .04, vA) * vF * vF * uAir; gl_FragColor = vec4(uColor * a, a); }" });
+      fragmentShader: "uniform float uAir; uniform vec3 uColor; varying float vA; varying float vF; void main() { float along = clamp(vA, 0., 1.), face = clamp(vF, 0., 1.), a = pow(max(1e-4, 1. - along), 1.7) * smoothstep(0., .06, along) * face * face * uAir; gl_FragColor = vec4(uColor * a, a); }" });
     const m = new THREE.Mesh(g, mat);
     m.frustumCulled = false;
     m.renderOrder = 7;
