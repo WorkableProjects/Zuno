@@ -1,4 +1,5 @@
 /** The leagues a life is lived in. High school and college are small leagues of the same kind the clubs play in, so games, stats, broadcasts and brains are one and the same. */
+import { readLogoImage, type LogoImage } from "../gmLogoImage";
 import { schoolMark } from "./marks";
 import { ensureLiving } from "../gmLiving";
 import { autoDepth, generateLeague, type TeamSeed } from "../gmLeague";
@@ -11,7 +12,7 @@ import type { Career, Player, ScheduledGame } from "../gmTypes";
 export const HS_RULES: Partial<GameRules> = { quarterMinutes: 12, twoMinuteWarning: false, challenges: 0, injuries: 0.5, turnover: 1.15, kicking: 0.8, salaryCap: false, tradeDifficulty: 1 };
 export const COLLEGE_RULES: Partial<GameRules> = { quarterMinutes: 15, overtimeRegular: "college", overtimePlayoffs: "college", injuries: 0.8, challenges: 1, salaryCap: false };
 
-export interface Place { seed: TeamSeed; /** How good its starters are, about 44 to 78. */ level: number; /** What it can afford to build, 1 to 5. */ stars: number }
+export interface Place { seed: TeamSeed; /** How good its starters are, about 44 to 78. */ level: number; /** What it can afford to build, 1 to 5. */ stars: number; /** A picture for its logo. */ image?: LogoImage }
 /** A high school has a few rows on each side and one scoreboard. A college has what its money bought. */
 function ground(stars: number, school: boolean, seed: number): Partial<StadiumDesign> {
   const r = rngFor(seed, "ground"), of = <T,>(...l: T[]): T => l[Math.floor(r() * l.length)];
@@ -28,6 +29,8 @@ export function makeWorld(o: { seed: number; year: number; coach: string; places
     t.dome = false;
     t.level = o.ages[1] < 19 ? "hs" : "college";
     t.logo = { ...t.logo, design: schoolMark({ name: t.city, mascot: t.name, colors: t.colors }, t.level) };
+    const own = readLogoImage(o.places[i].image);
+    if (own) t.logo.image = own;
     t.market = t.level === "hs" || o.places[i].stars < 3 ? "Small" : "Medium";
     t.arena = ground(o.places[i].stars, o.ages[1] < 19, o.seed + i);
     for (const s of Object.values(t.staff)) if (s) s.rating = clamp(s.rating - 8, 35, 90);

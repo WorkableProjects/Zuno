@@ -7,7 +7,7 @@ import { reducedMotion } from "../../shell/motion";
 import { portraitUrl } from "../../shell/portrait";
 import { ability, asHeld, FINDS, found, learn, letGo, levelUp, mayName, name, nextLevel, owned, PRICE, room, SIGNATURES, WAYS, type Way } from "../abilities";
 import { man, myTeam } from "../life";
-import { FaceFields } from "./Create";
+import { FaceFields, LogoPick } from "./Create";
 import { Leaf, Press, useRoad } from "./bits";
 
 const WORDS: Array<[Word, string]> = [["set", "Set"], ["hut", "Hut!"]];
@@ -42,7 +42,8 @@ export function LookPage() {
         <label>Beard<select value={p.look?.beard ?? "none"} onChange={(e) => { p.look = { ...p.look!, beard: e.target.value }; touch(); }}>{["none", "stubble", "goatee", "moustache", "strap", "boxed", "full", "heavy"].map((b) => <option key={b}>{b}</option>)}</select></label>
         <label>Hair<select value={p.look?.hair ?? ""} onChange={(e) => { p.look = { ...p.look!, hair: e.target.value || undefined }; touch(); }}>{["", "bald", "buzz", "fade", "crop", "waves", "afro", "locs", "curls", "rows", "bun"].map((b) => <option key={b} value={b}>{b || "As it falls"}</option>)}</select></label>
         <FaceFields look={p.look ?? {}} put={(x) => { p.look = { ...p.look!, ...x }; touch(); }} />
-      </div></div>}
+      </div>
+      {l.chapter === "hs" && <div className="rd-wide"><h2 className="rd-h">Your school's logo</h2><LogoPick school={{ name: myTeam(l).city, mascot: myTeam(l).name, colors: myTeam(l).colors, image: myTeam(l).logo.image }} onPick={(image) => { const t = myTeam(l); l.school.image = image; t.logo = { ...t.logo, image }; touch(); }} /></div>}</div>}
       {tab === "voice" && <Voice />}
     </Leaf>
   );

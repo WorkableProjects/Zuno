@@ -14,7 +14,7 @@ export type Shout = "set" | "call" | "hut" | "line" | "defense" | "ball" | "coac
 export interface Line { group: string; voice: number; say: string; at: number; len: number }
 export const LINES = list as Line[];
 /** How loud each kind is, next to the pads. */
-const LEVEL: Record<Shout, number> = { set: 0.2, call: 0.2, hut: 0.26, line: 0.15, defense: 0.16, ball: 0.24, "coach-mad": 0.3, "coach-ref": 0.28, "coach-glad": 0.26, "coach-tell": 0.17, joy: 0.24, blame: 0.24, lift: 0.2 };
+const LEVEL: Record<Shout, number> = { set: 0.12, call: 0.12, hut: 0.155, line: 0.15, defense: 0.16, ball: 0.24, "coach-mad": 0.3, "coach-ref": 0.28, "coach-glad": 0.26, "coach-tell": 0.17, joy: 0.24, blame: 0.24, lift: 0.2 };
 
 const last = new Map<string, string>();
 /** A line of this kind. `voice` picks the man; `say` a line by its first words. */

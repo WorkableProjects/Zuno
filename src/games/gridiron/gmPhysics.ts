@@ -41,6 +41,17 @@ export function shadow(g: GameState): GameState {
   return { ...structuredClone(rest), players, home, away, plays: plays.slice() } as GameState;
 }
 
+/**
+ * Whether the next snap is one this man takes part in, with the ball on his side. It is looked up on a copy, by the same call the game
+ * is about to make. Punts, kicks, kneel-downs and everything the other side does are not his.
+ */
+export function hisNext(g: GameState, player: number): boolean {
+  if (g.review || g.phase === "final" || g.phase === "kickoff" || g.players[player]?.teamId !== (g.poss === 0 ? g.home : g.away).id) return false;
+  const spec = step(shadow(g), { ask: true })?.spec;
+  return !!spec && isHis(spec, player);
+}
+export const isHis = (spec: PlaySpec, player: number): boolean => !!spec.off && (!spec.special || spec.special === "twopoint") && spec.off.type !== "kneel" && spec.off.type !== "spike" && spec.offPlayers.some((p) => p.id === player);
+
 /** What the side with the ball is about to do on a kicking down, worked out on a copy: you see them line up, never what they called. */
 export interface Lineup { kind: "punt" | "fg" | "pat" | "kickoff" | "onside" | "go" }
 export function lineup(g: GameState): Lineup | null {

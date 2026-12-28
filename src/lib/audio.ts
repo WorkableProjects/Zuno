@@ -247,7 +247,11 @@ function menuPlayer(): HTMLAudioElement | null {
     const a = new Audio();
     a.preload = "auto";
     a.volume = 0;
-    a.addEventListener("playing", () => (menuMisses = 0));
+    a.addEventListener("playing", () => {
+      menuMisses = 0;
+      // A song that was still loading when he went into a game, or a media key: not in there.
+      if (!menuHeard()) a.pause();
+    });
     a.addEventListener("ended", () => {
       // A browser that did not go round by itself.
       if (loopMode === "song") {
@@ -430,9 +434,12 @@ function syncMenu(fadeMs = CROSSFADE_MS) {
   const a = want ? menuPlayer() : menuAudio;
   if (!a) return;
   if (!want) {
-    if (!a.paused) fadeTo(a, 0, fadeMs, () => {
-      if (!menuHeard()) a.pause();
-    });
+    const quiet = () => { if (!menuHeard()) a.pause(); };
+    if (!a.paused) {
+      fadeTo(a, 0, fadeMs, quiet);
+      // A fade needs pictures to be drawn, and a game that is starting draws few. It is quiet by then either way.
+      window.setTimeout(quiet, fadeMs + 250);
+    }
     return;
   }
   try {
@@ -492,7 +499,8 @@ let yieldTimer: number | undefined;
 export function yieldMusic(ms: number) {
   duckMusic(ms, 0.3);
   const a = menuAudio;
-  if (!a || a.paused || typeof window === "undefined") return;
+  // On its way out already: a new fade here would take the place of that one, and it would never be stopped.
+  if (!a || a.paused || !menuHeard() || typeof window === "undefined") return;
   fadeTo(a, menuGain() * 0.3, 180);
   window.clearTimeout(yieldTimer);
   yieldTimer = window.setTimeout(() => { if (menuAudio === a && !a.paused && menuHeard()) fadeTo(a, menuGain(), 900); }, ms);

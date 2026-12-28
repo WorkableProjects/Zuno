@@ -126,4 +126,21 @@ describe("schools", () => {
     const marks = [...COLLEGES.map((c) => schoolMark(c, "college")), ...town.map((s) => schoolMark(s, "hs"))];
     for (const m of marks) { expect(readDesign(m)).toEqual(m); expect(buildCrest(m, () => null)).not.toBeNull(); }
   });
+  it("knows before every snap whether it is his, so the rest of the game can be played ahead", async () => {
+    const { hisNext, isHis } = await import("../src/games/gridiron/gmPhysics"), { createGame, step } = await import("../src/games/gridiron/gmEngine");
+    const l = L.createLife({ seed: 5, first: "Test", last: "Man", num: 7, kind: "Gunslinger", origin: "small", school: { ...rollSchool(rngFor(5, "s"), 3), image: { data: "data:image/png;base64,iVBORw0KGgo=" } }, heightIn: 75, weightLb: 212, skin: 2 }), c = l.world!, g = createGame({ home: c.teams[0], away: c.teams[1], players: c.players, seed: 9, rules: c.rules });
+    // His own logo is on the team; the others keep theirs.
+    expect(c.teams[0].logo.image?.data).toContain("data:image/png");
+    expect(c.teams[1].logo.image).toBeUndefined();
+    let his = 0, others = 0;
+    for (let n = 0; n < 400 && g.phase !== "final"; n++) {
+      const review = !!g.review, said = hisNext(g, l.man), r = step(g, { ask: true });
+      if (!r || review) continue;
+      expect(isHis(r.spec, l.man)).toBe(said);
+      if (said) { his++; expect(r.spec.offTeam).toBe(c.teams[0].id); expect(["punt", "fg", "kickoff", "pat"]).not.toContain(r.spec.special); } else others++;
+    }
+    expect(g.phase).toBe("final");
+    expect(his).toBeGreaterThan(15);
+    expect(others).toBeGreaterThan(his * 0.7);
+  });
 });

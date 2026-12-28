@@ -21,7 +21,7 @@ import { reportEvent } from "../../../lib/achievements";
 import { isReducedMotion } from "../../../lib/reducedMotion";
 import { duration, type CameraMode } from "../fieldRender";
 import { nextBallY } from "../gmBall";
-import { Ahead, CalledOff, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
+import { Ahead, CalledOff, hisNext, isHis, type InHand, lineup, physicsPlay, type Lineup, type Snap } from "../gmPhysics";
 import { usePlayPad } from "../control/playPad";
 import { cueOf } from "../gmFieldSfx";
 import { setDuty } from "../gmBody";
@@ -83,7 +83,7 @@ export type Status = "idle" | "working" | "presnap" | "animating" | "between" | 
  * it says what happened and the game goes on. `ask` waits for a yes before the rest of the game is played.
  */
 export interface Sim { until: SkipTo; stage: "ask" | "run" | "done"; score: [number, number]; quarter: number; clock: number; plays: number; text: string; news: string[] }
-export type SkipTo = "drive" | "quarter" | "end";
+export type SkipTo = "drive" | "quarter" | "end" | "mine";
 export type PlayCall = { id: string; name: string; call: ReturnType<typeof offCallFor> };
 export const PLAY_CLOCK = 25;
 
@@ -103,7 +103,7 @@ const SPECIAL_CAPTION: Record<string, string> = { kickoff: "Kickoff", onside: "O
 
 /** What a man who has watched the film sees before the snap on third down: only what they are really showing him, never the name of the call. */
 const filmSays = (d: NonNullable<PlaySpec["def"]>) => (d.call === "Blitz" || d.blitz ? "You have seen this on film: somebody extra is coming" : d.cover === "Prevent" || d.cover === "4" || d.cover === "2" || d.cover === "Tampa 2" ? "You have seen this on film: they are sitting deep. Take what is short" : d.call === "Man" || d.cover === "0" || d.cover === "1" ? "You have seen this on film: every man has his man" : "You have seen this on film: they drop into zones. Find the hole between them");
-export interface Lock { /** The one man who is yours. The staff calls the game, for you as for everybody else. */ player: number; /** Whether you may change the play at the line. */ checks: boolean; /** What the people on the air know about him, best first. */ tales?: string[]; hero?: { title: string; text: string }; /** He has watched their film this week. */ film?: boolean }
+export interface Lock { /** The one man who is yours. The staff calls the game, for you as for everybody else. */ player: number; /** Whether you may change the play at the line. */ checks: boolean; /** What the people on the air know about him, best first. */ tales?: string[]; hero?: { title: string; text: string }; /** He has watched their film this week. */ film?: boolean; /** Only the snaps he is in on are shown; the rest of the game is played ahead. */ only?: boolean }
 export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: ScheduledGame; userSide: 0 | 1 | null; lock?: Lock }) {
   const home = c.teams[game.home];
   const away = c.teams[game.away];
@@ -360,7 +360,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const playable = coaching && solid && pad && settings.control !== "coach";
   const inHand = playable && (!staffCalls || !!lock) && !sim;
   /** A locked man takes part in the snaps he is in on, with the ball on his side. */
-  const hisSnap = (spec: PlaySpec) => !lock || (spec.offTeam === (userSide === 0 ? g.home : g.away).id && !!spec.off && (!spec.special || spec.special === "twopoint") && spec.off.type !== "kneel" && spec.off.type !== "spike" && spec.offPlayers.some((p) => p.id === lock.player));
+  const hisSnap = (spec: PlaySpec) => !lock || (spec.offTeam === (userSide === 0 ? g.home : g.away).id && isHis(spec, lock.player));
   const inHandRef = useRef(inHand);
   inHandRef.current = inHand;
   /** What the snap being played was called with, in case it is started over with other men. */
@@ -434,6 +434,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
    */
   const runStep = (given: StepInput = {}, play?: PlayCall) => {
     if (busy.current) return;
+    // Road to Glory: the defense, the kicks and everything else he is not in on are played ahead, to his next snap.
+    if (lock?.only && !g.review && !hisNext(g, lock.player)) return skip("mine");
     const mineNow = coaching && !staffCalls && g.poss === userSide && g.phase === "play";
     const input: StepInput = mineNow ? { ...given, ...(Object.keys(orders).length ? { qb: orders } : {}), ...(tempo ?? drawnPace(play) ? { pace: tempo ?? drawnPace(play) } : {}) } : given;
     timeoutRef.current = false;
@@ -538,7 +540,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       if (stopped) asides.push(...twoMinute(show, v, at, settings.level));
       pendingPlay.current = { r, s, film: snap?.film ?? null };
       // Get going on the next snap while this one is watched.
-      if (physics && (!inHandRef.current || (lock && g.poss !== userSide)) && !flagChoice(g) && !needsUser(nextDecision(g))) physics.ahead.start(g, options());
+      if (physics && !lock?.only && (!inHandRef.current || (lock && g.poss !== userSide)) && !flagChoice(g) && !needsUser(nextDecision(g))) physics.ahead.start(g, options());
       if (asides.length) {
         put(asides);
         if (stopped) whistle();
@@ -989,7 +991,9 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     setSeek(undefined);
     setAnimDone(true);
     setStatus("idle");
-    const plays0 = g.plays.length;
+    const plays0 = g.plays.length, drives0 = Math.max(0, g.drives.length - 1);
+    /** What the others did in the meantime, in one line. */
+    const theirWay = (ds: GameState["drives"]) => { const d = ds.filter((x) => x.team !== userSide && x.result).pop(); return d ? `${(d.team === 0 ? g.home : g.away).name} drive: ${d.result}. Your ball.` : "Your ball."; };
     let lastRec: PlayRecord | null = null;
     let guard = 0;
     const there = () => {
@@ -998,12 +1002,13 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       const now = nextPeriod(g);
       // Halftime always stops a skip, so nobody loses his adjustments.
       if (now === 3 && period.current < 3) return true;
+      if (until === "mine") return hisNext(g, lock!.player);
       return until === "quarter" ? now > period.current : g.drives.length - 1 > drive && g.phase !== "pat";
     };
     const look = (stage: Sim["stage"], text: string, news: string[] = []): Sim => ({ until, stage, score: [g.score[0], g.score[1]], quarter: g.quarter, clock: g.clock, plays: g.plays.length - plays0, text, news });
     setSim(look("run", inBreak ? "" : recRef.current?.text ?? ""));
-    setAnnounce(`Skipping to the end of the ${until === "end" ? "game" : until}.`);
-    const batch = until === "drive" ? 1 : until === "quarter" ? 2 : 5;
+    setAnnounce(until === "mine" ? "Playing ahead to your next snap." : `Skipping to the end of the ${until === "end" ? "game" : until}.`);
+    const batch = until === "drive" || until === "mine" ? 1 : until === "quarter" ? 2 : 5;
     const tick = () => {
       // As many plays as fit in the batch, but never so long that the screen stops answering.
       const stop = performance.now() + 30;
@@ -1028,7 +1033,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       const now = nextPeriod(g);
       const toHalf = until !== "end" && now === 3 && period.current < 3;
       // A break is worth showing when you skipped to it, not when you skipped past it. Halftime is always shown.
-      if (until === "end" || (until === "drive" && !toHalf)) period.current = Math.max(period.current, now);
+      if (until === "end" || ((until === "drive" || until === "mine") && !toHalf)) period.current = Math.max(period.current, now);
       if (lastRec) {
         recRef.current = lastRec;
         setRec(lastRec);
@@ -1048,7 +1053,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       // Stopped at the end of a period: its break comes next, and the bar must not run ahead of it.
       if (g.phase !== "final" && now > period.current) startBreak(now);
       const d = g.drives[drive];
-      const text = g.phase === "final" ? "That's the game." : toHalf ? "It's halftime." : until === "quarter" ? (now > 5 ? "Overtime is over." : `The ${ordinal(now - 1)} quarter is over.`) : d ? `${(d.team === 0 ? g.home : g.away).name} drive: ${d.result || "over"}, ${d.plays} ${d.plays === 1 ? "play" : "plays"} for ${d.yards} ${Math.abs(d.yards) === 1 ? "yard" : "yards"}.` : "On to the next drive.";
+      const text = g.phase === "final" ? "That's the game." : toHalf ? "It's halftime." : until === "mine" ? theirWay(g.drives.slice(drives0)) : until === "quarter" ? (now > 5 ? "Overtime is over." : `The ${ordinal(now - 1)} quarter is over.`) : d ? `${(d.team === 0 ? g.home : g.away).name} drive: ${d.result || "over"}, ${d.plays} ${d.plays === 1 ? "play" : "plays"} for ${d.yards} ${Math.abs(d.yards) === 1 ? "yard" : "yards"}.` : "On to the next drive.";
       setSim(look("done", text, news));
       setAnnounce(`${text} ${news.join(". ")}`);
       later(goLive, news.length ? 3600 : 1700);

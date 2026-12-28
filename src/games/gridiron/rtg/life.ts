@@ -69,6 +69,8 @@ export interface Life {
   hours: number; did: string[]; before: string[]; worked: number;
   stock: View[]; clubs: Array<Pick<Team, "id" | "city" | "name" | "abbr" | "colors">>; nfl: boolean;
   trail: Array<{ year: number; week: number; early: number; late: number; why: string }>;
+  /** Game day: every play, or only the ones he is in. Left out, only his. */
+  every?: boolean;
   stops: StopResult[]; drafted: { club: number; round: number; pick: number; passed: number[] } | null;
   last: { grade: GameGrade; earned: Points; gates: AttrKey[]; slip: Slip | null; against: string; score: [number, number]; week: number; notes: string[]; played: boolean } | null;
   grades: number[];
@@ -105,7 +107,7 @@ export function createLife(o: Maker): Life {
     book: [], moments: [], diary: [{ year: START, chapter: "hs", text: `${p.first} ${p.last}, ${ORIGINS[o.origin].name.toLowerCase()}, takes the first snap at ${o.school.name}` }], titles: [], awards: [], rings: 0, deeds: {}, signature: null, bridge: null, nextId: 1,
   };
   const other = neighbours(o.seed, o.school), level = (n: number) => 43 + n * 2.6;
-  l.world = makeWorld({ seed: o.seed, year: START, coach: coachName(l), ages: [16, 18], rules: HS_RULES, places: [{ seed: seedOf(o.school), level: level(o.school.stars), stars: o.school.stars }, ...other.map((s, i) => ({ seed: seedOf(s), level: level(s.stars) + (i > 4 ? 2 : 0), stars: s.stars }))], schedule: weekly(8, [1, 3, 2, 4], o.seed) });
+  l.world = makeWorld({ seed: o.seed, year: START, coach: coachName(l), ages: [16, 18], rules: HS_RULES, places: [{ seed: seedOf(o.school), level: level(o.school.stars), stars: o.school.stars, image: o.school.image }, ...other.map((s, i) => ({ seed: seedOf(s), level: level(s.stars) + (i > 4 ? 2 : 0), stars: s.stars }))], schedule: weekly(8, [1, 3, 2, 4], o.seed) });
   put(l, p, true);
   crowd(l);
   beginWeek(l);

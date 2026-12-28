@@ -1,6 +1,8 @@
 /** Making the man, the town and the school. Five minutes, or one press. */
 import { Dices } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { logoFromFile, type LogoImage } from "../../gmLogoImage";
+import { SchoolCrest } from "./bits";
 import { portraitUrl, TINTS } from "../../shell/portrait";
 import { SKIN_TONES } from "../../gmCoachLook";
 import type { Player } from "../../gmTypes";
@@ -20,6 +22,22 @@ export function FaceFields({ look, put }: { look: FaceBits; put: (x: Partial<Fac
     <label>Ink on his arms<select value={look.ink ?? "none"} onChange={(e) => put({ ink: e.target.value as FaceBits["ink"] })}><option value="none">None</option><option value="left">Left sleeve</option><option value="right">Right sleeve</option><option value="both">Both</option></select></label>
     <label className="rd-tick"><input type="checkbox" checked={!!look.scar} onChange={(e) => put({ scar: e.target.checked })} />A scar through the brow</label>
   </>;
+}
+/** The school's logo: the one it comes with, or a picture from this device. The picture stays on it. */
+export function LogoPick({ school, onPick }: { school: Pick<School, "name" | "mascot" | "colors" | "image">; onPick: (i: LogoImage | undefined) => void }) {
+  const file = useRef<HTMLInputElement>(null), [clear, setClear] = useState(true), [busy, setBusy] = useState(false), [bad, setBad] = useState("");
+  const take = async (f: File) => { setBusy(true); setBad(""); const r = await logoFromFile(f, clear); setBusy(false); if (r.ok) onPick(r.image); else setBad(r.reason); };
+  return (
+    <div className="rd-logo">
+      {school.image ? <img src={school.image.data} alt="Your logo" /> : <SchoolCrest school={school} size={96} level="hs" />}
+      <div>
+        <div className="rd-row"><Press disabled={busy} onClick={() => file.current?.click()}>{busy ? "One moment" : school.image ? "Choose another picture" : "Upload your own logo"}</Press>{school.image && <Press quiet onClick={() => onPick(undefined)}>Use the school's own</Press>}</div>
+        <label className="rd-tick"><input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} />Remove a plain background</label>
+        <small>{bad ? <span role="alert">{bad}</span> : "PNG, JPG or WebP. It goes on the helmet, the field and the scoreboard, and it never leaves this device."}</small>
+        <input ref={file} type="file" accept="image/*" hidden aria-label="Logo picture" onChange={(e) => { const f = e.target.files?.[0]; if (f) void take(f); e.target.value = ""; }} />
+      </div>
+    </div>
+  );
 }
 const HAIR = ["", "bald", "buzz", "fade", "crop", "waves", "afro", "locs"];
 export function Create({ onMade, onBack, league }: { onMade: (l: Life) => void; onBack: () => void; league: () => Promise<Maker["league"]> }) {
@@ -63,6 +81,7 @@ export function Create({ onMade, onBack, league }: { onMade: (l: Life) => void; 
         <label>Second color<input type="color" value={school.colors[1]} onChange={(e) => at({ colors: [school.colors[0], e.target.value] })} /></label>
         <label>How rich it is, {school.stars} of 5<input type="range" min={1} max={5} value={school.stars} onChange={(e) => at({ stars: Number(e.target.value) })} /></label>
       </div>
+      <LogoPick school={school} onPick={(image) => at({ image })} />
       <h2 className="rd-h">Where it begins</h2>
       <div className="rd-pick" role="radiogroup" aria-label="Where it begins">{([["hs", "High school", "Your last year. Everything is still open"], ["college", "College", "High school is lived for you, by the same rules"], ["draft", "Draft night", "Two college years are lived for you as well. About half a minute"]] as const).map(([k, t, d]) => <button key={k} type="button" role="radio" aria-checked={from === k} onClick={() => setFrom(k)}><b>{t}</b><small>{d}</small></button>)}</div>
       <h2 className="rd-h">Where it can end</h2>

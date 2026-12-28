@@ -45,7 +45,7 @@ const TOWN_A = ["Maple", "Cedar", "Iron", "River", "Stone", "Clear", "Pine", "Fo
 const TOWN_B = ["ton", " Creek", "ville", " Falls", " Ridge", " Grove", "field", " Hill", "brook", " Point", "dale", " Junction", " Springs", "wood", " Bend", " Park"];
 const MASCOTS = ["Bulldogs", "Wildcats", "Tigers", "Pioneers", "Warhawks", "Mustangs", "Cougars", "Rangers", "Chargers", "Hornets", "Bobcats", "Rockets", "Panthers", "Stallions", "Comets", "Red Foxes", "Generals", "Thunderbirds", "Miners", "Lancers"];
 const HS_COLORS: Array<[string, string]> = [["#7f1d1d", "#fef3c7"], ["#1e3a8a", "#f8fafc"], ["#14532d", "#fde68a"], ["#111827", "#f59e0b"], ["#581c87", "#fafafa"], ["#b45309", "#0f172a"], ["#0f766e", "#f1f5f9"], ["#be123c", "#e5e7eb"], ["#334155", "#fbbf24"], ["#0369a1", "#fef08a"], ["#9a3412", "#fff7ed"], ["#166534", "#f8fafc"]];
-export interface School { name: string; mascot: string; abbr: string; colors: [string, string]; stars: number }
+export interface School { name: string; mascot: string; abbr: string; colors: [string, string]; stars: number; /** A logo of his own instead of the one the school comes with. */ image?: import("../gmLogoImage").LogoImage }
 const short = (name: string) => name.replace(/[^A-Za-z ]/g, "").split(" ").map((w, i, l) => (l.length > 1 ? w.slice(0, i ? 1 : 2) : w.slice(0, 3))).join("").toUpperCase().slice(0, 4);
 export const rollSchool = (r: Rng, stars = clamp(Math.round(gauss(r, 2.6, 1)), 1, 5)): School => {
   const name = `${pick(r, TOWN_A)}${pick(r, TOWN_B)}`;

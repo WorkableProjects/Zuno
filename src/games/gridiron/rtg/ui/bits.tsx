@@ -86,7 +86,7 @@ export function Drill({ name, cue, onDone, reps = 3 }: { name: string; cue: stri
 }
 
 /** A school's crest, drawn from its mascot; a pro club brings its own. */
-export function SchoolCrest({ school, size = 40 }: { school: { name: string; mascot: string; colors: [string, string] }; size?: number }) {
-  const team = useMemo(() => ({ name: school.mascot, colors: school.colors, level: "college", logo: { shape: "shield", glyph: school.name[0], design: schoolMark(school, "college") } }) as unknown as Team, [school]);
+export function SchoolCrest({ school, size = 40, level = "college" }: { school: { name: string; mascot: string; colors: [string, string] }; size?: number; level?: "hs" | "college" }) {
+  const team = useMemo(() => ({ name: school.mascot, colors: school.colors, level, logo: { shape: "shield", glyph: school.name[0] ?? "?", design: schoolMark(school, level) } }) as unknown as Team, [school, level]);
   return <span className="rd-mark" aria-hidden="true"><TeamLogo team={team} size={size} /></span>;
 }

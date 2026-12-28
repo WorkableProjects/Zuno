@@ -184,7 +184,7 @@ export function heckler(rack: Rack, level: number) {
 }
 /** The count at the line: a set, a number or two, and the word. `gap` seconds until the ball moves. */
 export function cadence(rack: Rack, near: number, pan: number, gap: number, wait = 0) {
-  const v = rack.voice(0.085 * near, pan), t = rack.ac.currentTime + 0.006 + wait, f = 150 * vary(0.1);
+  const v = rack.voice(0.052 * near, pan), t = rack.ac.currentTime + 0.006 + wait, f = 150 * vary(0.1);
   const say = (at: number, len: number, k: number, vowel: Vowel, loud = 0.9) => sing(v, t, { at, len, f: f * k * 1.12, to: f * k * 0.9, vowel, people: 1, peak: loud, breath: 0.9 });
   say(0, 0.14, 1, "e");
   if (gap > 0.95) { say(gap * 0.42, 0.12, 0.95, "u", 0.7); say(gap * 0.42 + 0.17, 0.12, 0.9, "i", 0.7); }

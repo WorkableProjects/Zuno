@@ -394,7 +394,7 @@ function Bodies({ g, mine, onDuty }: { g: GameState; mine: 0 | 1 | null; onDuty:
 /** The game is stopped while it is skipped ahead: the question first, then the plays going by, then what happened. */
 function SimCard({ f, sim }: { f: GameFlow; sim: Sim }) {
   const { g } = f;
-  const to = sim.until === "end" ? "the final whistle" : `the end of the ${sim.until}`;
+  const to = sim.until === "end" ? "the final whistle" : sim.until === "mine" ? "your next snap" : `the end of the ${sim.until}`;
   const title = sim.stage === "ask" ? "Skip to the end of the game?" : sim.stage === "run" ? `Skipping to ${to}` : sim.text;
   return (
     <div className="gd-sim" role="dialog" aria-modal="true" aria-label={title}>
