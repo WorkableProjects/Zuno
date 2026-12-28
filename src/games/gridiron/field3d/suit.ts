@@ -295,7 +295,7 @@ export function clothOf(look: TeamLook, club: string, wear: Wear, cut = 1): THRE
     if (man) { own.beard.set(man.hair.r, man.hair.g, man.hair.b, man.beard); own.more.set(...man.more); own.mark.set(...man.mark); }
     const cut = new THREE.Vector4(SHELLS.indexOf(u.paint), (u.body as string) === "referee" ? 99 : BODIES.indexOf(u.body), SLEEVES.indexOf(u.sleeve), PANTS.indexOf(u.leg));
     const limbs = limbUniforms(wear, ink, sock);
-    if (man) { limbs.uInk.value[8] = man.shoe; limbs.uInk.value[9] = man.sole; }
+    if (man) { limbs.uInk.value[8] = man.shoe; for (const i of [9, 16, 17]) limbs.uInk.value[i] = man.sole; }
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uSway: { value: swayOf(m) }, uFlap: FLAP, uGust: GUST }, layerUniforms(m), limbs, { uSoaked: SOAKED, uTone: { value: tone }, uShell: { value: three(u.shell) }, uJersey: { value: three(kit.jersey) }, uPants: { value: three(kit.pants) }, uCut: { value: cut }, uGloss: { value: GLOSS[u.finish] }, uCollar: { value: COLLARS.indexOf(u.collar ?? "vee") }, uCollarInk: { value: three([u.collarInk ?? kit.jersey[1]])[0] }, uBelt: { value: u.belt ? three([u.belt])[0] : three([kit.pants[1]])[0].multiplyScalar(0.6) }, uMetal: { value: u.finish === "metal" ? 0.45 : 0 } });
       s.vertexShader = PAINT_VERTEX_HEAD + "varying vec3 vStand;\nuniform vec4 uSway;\nuniform float uFlap;\nuniform vec2 uGust;\n" + LAYER_VERTEX_HEAD + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${SWAY}\n${LAYER_VERTEX}\nvRest = rest;\nvStand = rest;\nvZone = zone;`);

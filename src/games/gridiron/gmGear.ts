@@ -6,6 +6,7 @@ import { gaitOf } from "./gmGait";
 import { motionOf } from "./gmMotion";
 import { hashSeed, mulberry32 } from "./gmRandom";
 import { heightOf, weightOf } from "./gmPhysique";
+import { readMade, type Kind, type Made } from "./gmPieces";
 import type { Player, Pos } from "./gmTypes";
 import { faceOf, skinOf } from "./shell/portrait";
 
@@ -23,9 +24,9 @@ const MOUTH = ["none", "guard", "hanging", "fangs", "lip"] as const;
 const SIDES = ["none", "left", "right", "both"] as const;
 const WRIST = ["none", "band", "tape", "long", "thin"] as const;
 // The order of these is the order of the patterns in field3d/limbs.ts.
-export const GLOVE_STYLES = ["solid", "palm", "bands", "camo", "digital", "fade", "scales", "flames", "splatter"] as const;
-export const SLEEVE_STYLES = ["solid", "stripe", "bands", "camo", "digital", "fade", "scales", "flames", "splatter"] as const;
-export const CLEAT_STYLES = ["solid", "toe", "camo", "digital", "fade", "scales", "flames", "splatter"] as const;
+export const GLOVE_STYLES = ["solid", "palm", "bands", "camo", "digital", "fade", "scales", "flames", "splatter", "chevrons", "checks", "lightning", "dots"] as const;
+export const SLEEVE_STYLES = ["solid", "stripe", "bands", "camo", "digital", "fade", "scales", "flames", "splatter", "chevrons", "checks", "lightning", "dots"] as const;
+export const CLEAT_STYLES = ["solid", "toe", "camo", "digital", "fade", "scales", "flames", "splatter", "chevrons", "checks", "lightning", "dots"] as const;
 const CUFF = ["short", "long", "strap"] as const;
 const LENGTH = ["full", "elbow", "forearm"] as const;
 const FINGERS = ["none", "two", "all"] as const;
@@ -80,12 +81,14 @@ export interface Gear {
   warmerColor: GearColor;
   /** The hand he throws with. */
   throws: (typeof HAND)[number];
+  /** What was built on the bench, thing by thing (gmPieces). */
+  made?: Made;
 }
 export type GearKey = keyof Gear;
 
 interface Piece { key: GearKey; label: string; options: readonly string[]; names?: Record<string, string> }
 const sides = { none: "None", left: "Left", right: "Right", both: "Both" };
-const PATTERN = { solid: "Solid", palm: "Two-tone", stripe: "Side stripe", bands: "Bands", camo: "Camo", digital: "Digital camo", fade: "Fade", scales: "Scales", flames: "Flames", splatter: "Splatter", toe: "Toe cap" };
+const PATTERN = { solid: "Solid", palm: "Two-tone", stripe: "Side stripe", bands: "Bands", camo: "Camo", digital: "Digital camo", fade: "Fade", scales: "Scales", flames: "Flames", splatter: "Splatter", chevrons: "Chevrons", checks: "Checks", lightning: "Lightning", dots: "Dots", toe: "Toe cap" };
 /** The editor's shelves: what there is, in the order a man gets dressed from the top. */
 export const SHELVES: Array<{ name: string; pieces: Piece[] }> = [
   { name: "Head", pieces: [
@@ -192,12 +195,20 @@ export function readGear(v: unknown): Partial<Gear> | undefined {
     const x = (v as Record<string, unknown>)[key];
     if (piece.options.length ? typeof x === "string" && (piece.options.includes(x) || (piece.options === (COLORS as readonly string[]) && /^#[0-9a-f]{6}$/i.test(x))) : typeof x === "boolean") out[key] = x;
   }
+  const made = readMade((v as Record<string, unknown>).made);
+  if (made) out.made = made;
   return Object.keys(out).length ? (out as Partial<Gear>) : undefined;
 }
+export type GearChange = Omit<Partial<Gear>, "made"> & { /** Built things to put on. Null takes one off, or all of them. */ made?: { [K in Kind]?: Made[K] | null } | null };
 /** Changes one piece. A piece set back to his own choice is forgotten again. */
-export function setGear(p: Player, change: Partial<Gear>) {
+export function setGear(p: Player, change: GearChange) {
   const own = defaultGear(p);
-  const next = { ...p.gear, ...readGear(change) } as Record<string, unknown>;
+  const made: Record<string, unknown> = change.made === null ? {} : { ...p.gear?.made };
+  // Another facemask, visor or pair of socks off the shelf comes in place of the one he built.
+  for (const k of ["mask", "visor", "socks"] as const) if (change[k] !== undefined) delete made[k];
+  for (const [k, x] of Object.entries(change.made ?? {})) if (x) made[k] = x; else delete made[k];
+  const next = { ...p.gear, ...readGear(change), made: readMade(made) } as Record<string, unknown>;
+  if (!next.made) delete next.made;
   for (const k of Object.keys(next)) if (next[k] === own[k as GearKey]) delete next[k];
   if (Object.keys(next).length) p.gear = next as Partial<Gear>;
   else delete p.gear;

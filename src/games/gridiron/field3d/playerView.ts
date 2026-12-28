@@ -352,7 +352,7 @@ export class PlayerView {
       this.own = addOns(wear, look, names, shape, dressed(model, fine).cloth);
       this.body = body;
       this.gear = hang(this.own, trim, false);
-      if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names), visorMaterial(wear.gear.visor, look), false);
+      if (wear.gear.visor !== "none") this.glass = hang(visorGeometry(names, wear.gear.made?.visor, look), visorMaterial(wear.gear.visor, look, wear.gear.made?.visor), false);
     }
     this.skin.add(rig);
     if (!wear.civil || wear.badge) for (const s of wear.badge ? [-1] : [1, -1]) {

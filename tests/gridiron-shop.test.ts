@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createCustomPlay, draftFromBuiltIn, customPlaysOf, type CustomPlay } from "../src/games/gridiron/gmCustomPlays";
 import { OFF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
 import { getOffensivePlays, lendPlays } from "../src/games/gridiron/gmPlaybook";
-import { dropOutfit, extraPlays, joinShops, readShop, savePlays, saveOutfit, shopNow, writeShop, type Shop } from "../src/games/gridiron/gmShop";
+import { dropOutfit, dropPiece, extraPlays, joinShops, readShop, savePiece, savePlays, saveOutfit, shopNow, writeShop, type Shop } from "../src/games/gridiron/gmShop";
 
 const make = (name: string, have: CustomPlay[] = []): CustomPlay => { const r = createCustomPlay(have, { ...draftFromBuiltIn(OFF_CATALOG[3].id, have)!, name }); if (!r.ok) throw new Error(JSON.stringify(r.errors)); return r.play; };
-const shop = (x: Partial<Shop>): Shop => ({ plays: [], outfits: [], when: {}, gone: {}, ...x });
+const shop = (x: Partial<Shop>): Shop => ({ plays: [], outfits: [], pieces: [], when: {}, gone: {}, ...x });
 describe("the workshop", () => {
   beforeEach(() => { savePlays([]); for (const o of shopNow().outfits) dropOutfit(o.id); });
   it("puts a play in every save, once, and leaves the save's own plays alone", () => {
@@ -37,4 +37,18 @@ describe("the workshop", () => {
     expect(joinShops(shopNow(), shop({ outfits: [o] })).outfits).toEqual([]);
   });
   it("opens empty on nonsense", () => { for (const x of [null, "", "{", "[]", "5", '{"plays":5,"outfits":[{"id":1}],"when":{"a":"b"}}']) expect(readShop(x)).toEqual(shop({})); });
+  it("keeps built pieces, joins two devices and remembers what was deleted", () => {
+    for (const o of shopNow().pieces) dropPiece(o.id);
+    const o = savePiece("gloves", "Night shift", { gloveColor: "#112233", visor: "gold" }, undefined, 1000)!;
+    expect(o.gear.gloveColor).toBe("#112233");
+    expect(o.gear.visor).toBeUndefined();
+    expect(readShop(writeShop(shopNow())).pieces).toEqual([o]);
+    // A shelf from before there were pieces still opens.
+    expect(readShop(JSON.stringify({ plays: [], outfits: [] })).pieces).toEqual([]);
+    const other = { ...o, name: "Newer", at: 2000 };
+    expect(joinShops(shop({ pieces: [o] }), shop({ pieces: [other] }), 3000).pieces.map((x) => x.name)).toEqual(["Newer"]);
+    expect(joinShops(shop({ pieces: [other] }), shop({ gone: { [o.id]: 2500 } }), 3000).pieces).toEqual([]);
+    dropPiece(o.id);
+    expect(shopNow().pieces).toEqual([]);
+  });
 });
