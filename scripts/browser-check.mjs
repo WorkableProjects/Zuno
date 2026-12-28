@@ -80,7 +80,7 @@ try {
   await page.locator(".mu-ready").waitFor();
   const paint = await page.locator(".mu-ready").evaluate((e) => { const s = getComputedStyle(e); return { ink: s.color, on: s.backgroundColor, size: parseFloat(s.fontSize) }; });
   if (paint.ink !== "rgb(20, 23, 42)" || paint.size < 30) problems.push(`Ready cannot be read: ${JSON.stringify(paint)}`);
-  await page.locator(".mu-foot button").click({ force: true });
+  await page.locator(".mu-foot button").click();
   await page.locator(".mu").waitFor({ state: "detached" });
   await page.getByRole("button", { name: /^Watch/i }).first().click();
   await page.waitForSelector(".gr-gameday", { timeout: 60_000 });

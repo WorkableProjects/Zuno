@@ -32,3 +32,6 @@
 @media (min-width: 901px) { .gx .mu-panel:has([data-on="jerseys"]) { width: 35vw; } }
 .gx .mu-you { padding: 8px 16px; border-radius: 9px; background: rgb(10 14 32 / .84); } .gx .mu-club::before { content: ""; position: absolute; inset: -14px -60px -30px -60px; z-index: -1; background: linear-gradient(90deg, rgb(3 6 18 / .9) 55%, transparent); } .gx .mu-club.is-r::before { transform: scaleX(-1); }
 @media (max-width: 900px) { .gx .mu-you { display: none; } .gx .mu-flat { top: 90px; bottom: 58vh; } .gx .mu-flat span { width: 44%; height: 100%; } .gx .mu-flat span > * { max-width: 100%; max-height: 100%; } .gx .mu-flat img { width: auto; } }
+/* Clipped, not only hidden: hidden can still be scrolled, and focus did that while the list was on its way in. */
+.gx .mu { overflow: clip; }
+@media (min-width: 901px) and (max-height: 860px) { .gx .mu-panel { max-height: calc(100vh - 160px); } .gx .mu-page { max-height: calc(100vh - 160px); gap: 8px; } .gx .mu-ready { min-height: 74px; font-size: 46px; } .gx .mu-row { min-height: 54px; } }
