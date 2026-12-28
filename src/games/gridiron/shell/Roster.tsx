@@ -11,6 +11,7 @@ import { Bar, Btn, Choice, Delta, Empty, Field, Flag, Hurt, Person, PlayerName, 
 import { capBreakdown, cash, GROUP_LABEL, health, isStarter, morale, moodWatch, openTalks, plural, railItems, thinnest } from "./selectors";
 import { sceneFor } from "./Scenes";
 import { useGm } from "../screens/ui";
+import { classOf, CLASSES } from "../gmWords";
 
 const ICON = { upgrade: ChevronsUp, lineup: LayoutGrid, roster: Users, contract: FileSignature, depth: ArrowUpDown, cap: CircleDollarSign, injury: HeartPulse, trade: ArrowLeftRight, sign: UserPlus, scout: Binoculars, subs: Shuffle, scheme: Crosshair } as const;
 
@@ -45,13 +46,13 @@ export function RosterHome() {
             <Ring size={148} value={mo} label="Morale" note="Team average" tone={toneOf(mo, 65, 45)} />
             <Ring size={148} value={hp.pct} label="Health" center={`${hp.pct}%`} note={hp.hurt ? `${plural(hp.hurt, "player")} hurt` : "Nobody hurt"} tone={toneOf(hp.pct, 90, 80)} />
           </div>
-          <Slab className="gx-home-cap" title="Salary cap" aside={<Btn small onClick={() => go("contracts:cap")}>Open the cap</Btn>}>
+          {c.level ? <Slab title="Classes"><ul className="gx-capbars">{CLASSES.map((k, i) => { const n = teamPlayers(t.id, c.players).filter((p) => Math.min(3, p.yrs) === i).length; return <li key={k}><span>{i ? `${k}s` : "Freshmen"}</span><i><u style={{ transform: `scaleX(${n / 30})` }} /></i><b>{n}</b></li>; })}</ul><Btn small onClick={() => go("recruits")}>Recruiting</Btn></Slab> : <><Slab className="gx-home-cap" title="Salary cap" aside={<Btn small onClick={() => go("contracts:cap")}>Open the cap</Btn>}>
             <Ring size={148} value={usedPct} label="Used" center={cash(cap.used)} note={`of ${cash(cap.cap)}`} tone={cap.free < 0 ? "bad" : usedPct > 97 ? "warn" : "team"} />
             <ul className="gx-capbars">{cap.groups.map(({ g, v }) => <li key={g}><span>{GROUP_LABEL[g]}</span><i><u style={{ transform: `scaleX(${v / Math.max(1, cap.groups[0].v)})` }} /></i><b>{cash(v)}</b></li>)}{cap.dead > 0 && <li className="is-dead"><span>Dead money</span><i><u style={{ transform: `scaleX(${cap.dead / Math.max(1, cap.groups[0].v)})` }} /></i><b>{cash(cap.dead)}</b></li>}</ul>
           </Slab>
           <Slab title="Open talks" aside={<Btn small onClick={() => go("contracts")}>All contracts</Btn>}>
             {talks.length ? talks.map((n) => <Person key={n.playerId} p={c.players[n.playerId]} sub={`He asks ${cash(n.ask.perYear)} a year for ${n.ask.years}. Round ${n.round + 1} of 3.`} right={<Flag tone={n.mood >= 45 ? "good" : "warn"}>Mood {n.mood}</Flag>} />) : <Empty>No talks are under way. Open a player to start.</Empty>}
-          </Slab>
+          </Slab></>}
         </div>
         <Slab as="aside" className="gx-home-moods" title="Mood watch">
           {moods.map((m) => (
@@ -101,34 +102,34 @@ export function Squad({ start }: { start?: string }) {
   };
   return (
     <div className="gx-page">
-      <Title note={<span>{k.active} of {rosterLimit(c)} active, {k.ps} of {PS_MAX} on the practice squad, {k.ir} on injured reserve</span>}>{squad === "ps" ? "Practice squad" : "Full roster"}</Title>
+      <Title note={c.level ? <span>{k.active} players</span> : <span>{k.active} of {rosterLimit(c)} active, {k.ps} of {PS_MAX} on the practice squad, {k.ir} on injured reserve</span>}>{squad === "ps" ? "Practice squad" : "Full roster"}</Title>
       <div className="gx-tools">
-        <Choice small label="Squad" value={squad} options={[["active", "Active"], ["ps", "Practice squad"]]} onChange={setSquad} />
+        {!c.level && <Choice small label="Squad" value={squad} options={[["active", "Active"], ["ps", "Practice squad"]]} onChange={setSquad} />}
         <Choice small label="Position group" value={group} options={["All", "QB", "RB", "WR", "OL", "DL", "LB", "DB", "ST"].map((g) => [g, g] as [string, string])} onChange={setGroup} />
         <Field label="Search"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, position or number" /></Field>
       </div>
       <Scroller label={squad === "ps" ? "Practice squad players" : "Active roster players"}>
         <table className="gx-table is-faces">
-          <thead><tr>{head("name", "Player")}{head("pos", "Pos")}{head("ovr", "Ovr", true)}<th>Role</th>{head("age", "Age", true)}<th className="is-n" title="Years of experience">Exp</th>{head("cap", "Cap hit", true)}<th className="is-n">Years left</th>{head("morale", "Morale", true)}<th>Abilities</th><th className="is-n">Wear</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr>{head("name", "Player")}{head("pos", "Pos")}{head("ovr", "Ovr", true)}<th>Role</th>{head("age", "Age", true)}{c.level ? <th>Class</th> : <><th className="is-n" title="Years of experience">Exp</th>{head("cap", "Cap hit", true)}<th className="is-n">Years left</th></>}{head("morale", "Morale", true)}<th>Abilities</th><th className="is-n">Wear</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {list.map((p) => (
               <tr key={p.id}>
                 <td><span className="gx-cell-p"><Portrait player={p} size={40} plate /><span><PlayerName p={p} /><i>#{p.num}, {p.archetype}</i></span></span></td>
                 <td>{p.pos}</td><td className="is-n"><Rating p={p} /></td>
                 <td>{p.ps ? "Practice squad" : isStarter(c, p) ? "Starter" : <span className="gx-dim">Reserve</span>}</td>
-                <td className="is-n">{p.age}</td><td className="is-n">{p.yrs === 0 ? "R" : p.yrs}</td><td className="is-n">{cash(capHit(p))}</td>
-                <td className="is-n">{p.contract.years.length}{p.contract.tagged ? " (tag)" : ""}</td>
+                <td className="is-n">{p.age}</td>{c.level ? <td>{classOf(p.yrs)}</td> : <><td className="is-n">{p.yrs === 0 ? "R" : p.yrs}</td><td className="is-n">{cash(capHit(p))}</td>
+                <td className="is-n">{p.contract.years.length}{p.contract.tagged ? " (tag)" : ""}</td></>}
                 <td className="is-n">{p.morale}</td>
                 <td><Badges p={p} /></td><td className={`is-n gx-w-${wearTone(p.wear ?? 0)}`}>{wearOf(p).value}</td>
                 <td>{isHoldout(p) ? <Flag tone="bad">Holding out</Flag> : p.injury ? <Hurt p={p} /> : hurtOf(p) ? <Flag tone="warn">Playing hurt, -{hurtOf(p)!.penalty}</Flag> : <span className="gx-dim">Healthy</span>}</td>
-                <td className="is-act">{p.ps ? <Btn small onClick={() => update(promotePs(c, p.id))}>Promote</Btn> : p.injury && !isHoldout(p) && !p.injury.ir && p.injury.weeks >= 4 ? <Btn small onClick={() => update(toggleIR(c, p.id))}>Place on IR</Btn> : null}</td>
+                <td className="is-act">{p.ps ? <Btn small onClick={() => update(promotePs(c, p.id))}>Promote</Btn> : p.injury && !isHoldout(p) && !c.level && !p.injury.ir && p.injury.weeks >= 4 ? <Btn small onClick={() => update(toggleIR(c, p.id))}>Place on IR</Btn> : null}</td>
               </tr>
             ))}
           </tbody>
         </table>
         {!list.length && <Empty>{all.length ? "No players match this search or position filter." : squad === "ps" ? "Nobody is on the practice squad." : "Nobody is on the active roster. Sign free agents to fill it."}</Empty>}
       </Scroller>
-      <p className="gx-dim" aria-live="polite">{list.length} of {all.length} players shown. Release a player from his page.</p>
+      <p className="gx-dim" aria-live="polite">{list.length} of {all.length} players shown.{c.level ? "" : " Release a player from his page."}</p>
     </div>
   );
 }
@@ -157,7 +158,7 @@ export function Injuries() {
               <div className="gx-inj-t"><PlayerName p={p} /><span className="gx-dim">{p.pos}, <Rating p={p} />{isStarter(c, p) ? ", starter" : ""}</span><Flag tone="bad">{p.injury!.name}, {SEVERITY_LABEL[severityOf(p)].toLowerCase()}{p.injury!.ir ? ", on injured reserve" : ""}</Flag></div>
               <div className="gx-inj-time" aria-label={`Back in ${plural(w, "week")}`}><i aria-hidden="true">{Array.from({ length: Math.min(longest, 18) }, (_, i) => <u key={i} className={i < w ? "is-out" : ""} />)}</i><span>{w > 18 ? "Out for the year" : `Back in ${plural(w, "week")}`}</span></div>
               <div className="gx-row">
-                {!p.injury!.ir && w >= 4 && <Btn small look="main" onClick={() => update(toggleIR(c, p.id))}>Place on IR</Btn>}
+                {!c.level && !p.injury!.ir && w >= 4 && <Btn small look="main" onClick={() => update(toggleIR(c, p.id))}>Place on IR</Btn>}
                 {!p.injury!.ir && severityOf(p) !== "season" && <Btn small onClick={() => update(playThrough(c, p.id))}>Play through it</Btn>}
               </div>
             </li>
@@ -174,7 +175,7 @@ export function Injuries() {
       <Slab title="Hardest to replace" aside={<span>Healthy starters and the next man up</span>}>
         <ul className="gx-thin">{thinnest(c).map(({ p, next, drop }) => <li key={p.id}><Person p={p} sub={`${p.pos}, ${ovr(p)} overall`} />{next ? <Person p={next} sub={`${next.pos}, ${ovr(next)} overall`} /> : <span className="gx-dim">Nobody behind him</span>}<b className={drop >= 12 ? "is-bad" : ""}>{next ? (drop > 0 ? `-${drop}` : "Even") : "None"}</b></li>)}</ul>
       </Slab>
-      {hurt.length > 0 && <p className="gx-dim">Injured reserve opens a roster spot and needs an injury of 4 weeks or more. Playing hurt lowers every rating and can make it worse.</p>}
+      {hurt.length > 0 && <p className="gx-dim">{c.level ? "" : "Injured reserve opens a roster spot and needs an injury of 4 weeks or more. "}Playing hurt lowers every rating and can make it worse.</p>}
     </div>
   );
 }

@@ -184,7 +184,7 @@ export function graduate(c: Career): Leaver[] {
 export function openPortal(c: Career): Player[] {
   const r = rngFor(c.seed, "portal", c.year), left: Player[] = [];
   for (const t of c.teams) {
-    const first = new Set(Object.entries(t.depth).filter(([s]) => s !== "KR" && s !== "PR").flatMap(([s, ids]) => (ids ?? []).slice(0, SLOT_STARTERS[s as keyof typeof SLOT_STARTERS]))), men = teamPlayers(t.id, c.players, true).filter((p) => p.yrs < 4).map((p) => ({ p, v: (first.has(p.id) ? 0.008 : 0.055) + (p.morale < 45 ? 0.12 : 0) + (p.persona?.includes("Loyal") || p.persona?.includes("Homebody") ? -0.05 : 0) }));
+    const first = new Set(Object.entries(t.depth).filter(([s]) => s !== "KR" && s !== "PR").flatMap(([s, ids]) => (ids ?? []).slice(0, SLOT_STARTERS[s as keyof typeof SLOT_STARTERS]))), men = teamPlayers(t.id, c.players, true).filter((p) => p.yrs < 4).map((p) => ({ p, v: (first.has(p.id) ? 0.01 : 0.075) + (p.morale < 45 ? 0.12 : 0) + (p.persona?.includes("Loyal") || p.persona?.includes("Homebody") ? -0.05 : 0) }));
     let n = 0;
     for (const { p, v } of men) if (r() < v && n < 5) { n++; left.push(p); }
   }

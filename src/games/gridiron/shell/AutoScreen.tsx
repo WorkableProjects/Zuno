@@ -1,7 +1,7 @@
 /** Who does each job at the club, and the plans the staff bring you. The same editor is used in a career and while starting one. */
 import { useContext, useMemo, useState } from "react";
 import {
-  approve, AUTO_PRESETS, autoOf, autoPresetOf, CLUB_JOBS, decline, JOB_LABEL, LEVEL_LABEL, LEVELS, proposals, setAuto, settle, STAFF_FROM,
+  approve, AUTO_PRESETS, autoOf, autoPresetOf, CLUB_JOBS, decline, jobName, jobsAt, JOB_LABEL, LEVEL_LABEL, LEVELS, proposals, setAuto, settle, STAFF_FROM,
   type AutoJobs, type AutoLevel, type ClubJob,
 } from "../gmAuto";
 import { gmUi } from "../gmUiSfx";
@@ -41,10 +41,12 @@ export function AutoPresets({ jobs, onChange }: { jobs: AutoJobs; onChange: (job
   );
 }
 
-export function AutoJobsEditor({ jobs, onChange }: { jobs: AutoJobs; onChange: (jobs: AutoJobs) => void }) {
+const SCHOOL_NOTE: Partial<Record<ClubJob, string>> = { injuries: "Hurt and tired players", roster: "Walk-ons when a position runs short", freeagency: "Who is asked to transfer in", scouting: "Offers, calls and visits" };
+export function AutoJobsEditor({ jobs, onChange, level }: { jobs: AutoJobs; onChange: (jobs: AutoJobs) => void; level?: "hs" | "college" }) {
+  const have = jobsAt(level);
   return (
     <>
-      {GROUPS.map((g) => {
+      {GROUPS.map((all) => ({ ...all, jobs: all.jobs.filter((j) => have.includes(j)), ...(level && all.title === "Front office" ? { title: "The program", note: "Who comes to play for you, and who helps you." } : {}) })).map((g) => {
         const same = g.jobs.every((j) => jobs[j] === jobs[g.jobs[0]]) ? jobs[g.jobs[0]] : null;
         return (
           <Slab key={g.title} title={g.title} aside={<div className="ga-all" role="group" aria-label={`Set all of ${g.title.toLowerCase()}`}><span className="gx-dim">Set all</span>{LEVELS.map((l) => <Btn key={l} small look="quiet" disabled={same === l} onClick={() => onChange({ ...jobs, ...Object.fromEntries(g.jobs.map((j) => [j, l])) })}>{LEVEL_LABEL[l]}</Btn>)}</div>}>
@@ -52,7 +54,7 @@ export function AutoJobsEditor({ jobs, onChange }: { jobs: AutoJobs; onChange: (
             <ul className="ga-jobs">
               {g.jobs.map((j) => (
                 <li key={j}>
-                  <p><b>{JOB_LABEL[j]}</b><span className="gx-dim">{NOTE[j]}</span></p>
+                  <p><b>{jobName({ level }, j)}</b><span className="gx-dim">{(level && SCHOOL_NOTE[j]) || NOTE[j]}</span></p>
                   <Choice<AutoLevel> small label={JOB_LABEL[j]} value={jobs[j]} options={LEVELS.map((l) => [l, LEVEL_LABEL[l]] as const)} onChange={(l) => onChange({ ...jobs, [j]: l })} />
                 </li>
               ))}
@@ -65,14 +67,14 @@ export function AutoJobsEditor({ jobs, onChange }: { jobs: AutoJobs; onChange: (
 }
 
 /** Asked once, while taking a job: a preset, with every job behind Customize. */
-export function AutoSetup({ jobs, onChange }: { jobs: AutoJobs; onChange: (jobs: AutoJobs) => void }) {
+export function AutoSetup({ jobs, onChange, level }: { jobs: AutoJobs; onChange: (jobs: AutoJobs) => void; level?: "hs" | "college" }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="ga-setup" aria-labelledby="ga-setup-t">
       <header><h2 id="ga-setup-t">What do you want to run?</h2><Btn small look="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Customize"}</Btn></header>
       <AutoPresets jobs={jobs} onChange={onChange} />
       <p className="gx-dim" aria-live="polite">{autoPresetOf(jobs) === null ? "Your own mix. " : ""}You can change this any time under Coach, Jobs. You call the plays in every game you coach, and can hand them to your coordinators during the game.</p>
-      {open && <div className="ga-setup-jobs"><AutoJobsEditor jobs={jobs} onChange={onChange} /></div>}
+      {open && <div className="ga-setup-jobs"><AutoJobsEditor jobs={jobs} onChange={onChange} level={level} /></div>}
     </section>
   );
 }
@@ -98,7 +100,7 @@ export function StaffPlans() {
       <ul>
         {list.map((p) => (
           <li key={p.job}>
-            <div><b>{JOB_LABEL[p.job]}</b>{p.lines.map((l, i) => <p key={i}>{l}</p>)}</div>
+            <div><b>{jobName(c, p.job)}</b>{p.lines.map((l, i) => <p key={i}>{l}</p>)}</div>
             <div className="gx-row"><Btn small look="main" aria-label={`Approve ${JOB_LABEL[p.job].toLowerCase()}`} onClick={() => yes([p.job])}>Approve</Btn><Btn small look="quiet" aria-label={`Turn down ${JOB_LABEL[p.job].toLowerCase()}`} onClick={() => { decline(c, p.job); setSaid(""); update(); }}>No</Btn></div>
           </li>
         ))}
@@ -108,7 +110,7 @@ export function StaffPlans() {
 }
 
 const SCREEN_JOBS: Record<string, ClubJob[]> = {
-  practice: ["practice"], plan: ["plan"], depth: ["depth"], upgrade: ["upgrades"], contracts: ["contracts"], injuries: ["injuries"], trades: ["offers", "trades"], fa: ["freeagency"], draft: ["scouting", "draft"], schemes: ["schemes"], staff: ["staff"], squad: ["roster"],
+  practice: ["practice"], plan: ["plan"], depth: ["depth"], upgrade: ["upgrades"], contracts: ["contracts"], injuries: ["injuries"], trades: ["offers", "trades"], fa: ["freeagency"], draft: ["scouting", "draft"], recruits: ["scouting"], transfers: ["freeagency"], schemes: ["schemes"], staff: ["staff"], squad: ["roster"],
 };
 /** Says so on the screens of jobs the computer has, because it may change what you set there. */
 export function StaffNote({ route }: { route: string }) {
@@ -116,7 +118,7 @@ export function StaffNote({ route }: { route: string }) {
   const a = autoOf(c);
   const mine = (SCREEN_JOBS[parseRoute(route).id] ?? []).filter((j) => a[j] === "computer");
   if (!mine.length) return null;
-  return <p className="ga-owned"><span><b>{mine.map((j) => JOB_LABEL[j]).join(" and ")}:</b> the computer does this. It may change what you set here.</span><Btn small onClick={() => go("auto")}>Change</Btn></p>;
+  return <p className="ga-owned"><span><b>{mine.map((j) => jobName(c, j)).join(" and ")}:</b> the computer does this. It may change what you set here.</span><Btn small onClick={() => go("auto")}>Change</Btn></p>;
 }
 
 export function AutoScreen() {
@@ -131,7 +133,7 @@ export function AutoScreen() {
       <p className="gx-lead">The computer does its jobs when you advance or start a game, and reports every change in your messages.</p>
       <StaffPlans />
       <AutoPresets jobs={jobs} onChange={change} />
-      <AutoJobsEditor jobs={jobs} onChange={change} />
+      <AutoJobsEditor jobs={jobs} onChange={change} level={c.level} />
       <Slab title="What your staff did">
         {news.length ? <ul className="ga-log">{news.map((m) => <li key={m.id}><b>{m.week}</b>{m.body.split("\n").map((l, i) => <p key={i}>{l}</p>)}</li>)}</ul> : <Empty>Nothing yet. Give the computer a job and its reports show here.</Empty>}
       </Slab>

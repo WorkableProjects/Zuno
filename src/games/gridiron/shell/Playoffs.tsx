@@ -1,5 +1,5 @@
 /** The playoffs section: the bracket, every game, one club's road to the Zuno Bowl, and the leaders. It reads the same for a club that is in, out, or was never there. */
-import { BOWL } from "../gmWords";
+import { BOWL, LEVEL } from "../gmWords";
 import { useState, type CSSProperties } from "react";
 import { Eye } from "lucide-react";
 import { userGame } from "../gmCareer";
@@ -7,7 +7,7 @@ import { teamRating } from "../gmLeague";
 import type { ScheduledGame, StatLine, Team } from "../gmTypes";
 import { Matchup } from "./Gameday";
 import { Btn, Choice, Empty, Mark, PlayerName, Portrait, Title, useDeal, useOpenPlayer, useShell } from "./parts";
-import { bracketOf, confName, eventOf, missingStats, playoffGames, playoffLeaders, regularRecord, roadOf, ROUND_TITLE, standingOf, statusLine, teamsLeft, winnerOf, type Bracket as Tree, type Leg, type Round, type Slot } from "./bracket";
+import { halfOf, bracketOf, confName, eventOf, missingStats, playoffGames, playoffLeaders, regularRecord, roadOf, ROUND_TITLE, standingOf, statusLine, teamsLeft, winnerOf, type Bracket as Tree, type Leg, type Round, type Slot } from "./bracket";
 import { Trophy } from "./Scenes";
 import { advanceLabel, plural, ROUND_NAME } from "./selectors";
 import { teamVars } from "./theme";
@@ -28,7 +28,7 @@ export function PlayoffBracket() {
       <div className="po-tree" data-field={b.field} role="group" aria-label="Playoff bracket">
         {b.rounds.map((r) => <RoundColumn key={r} r={r} b={b} />)}
       </div>
-      <p className="gx-dim">The number beside a team is its seed. After each round the best seed left plays the lowest seed left. Open a finished game for its box score.</p>
+      <p className="gx-dim">The number beside a team is its seed. {LEVEL === "college" ? "" : "After each round the best seed left plays the lowest seed left. "} Open a finished game for its box score.</p>
     </div>
   );
 }
@@ -42,7 +42,7 @@ function RoundColumn({ r, b }: { r: Round; b: Tree }) {
       <h2>{ROUND_TITLE[r]}</h2>
       {([0, 1] as const).map((x) => (
         <div key={x} className={`po-side is-${x}`}>
-          <h3>{r === "CONF" ? `${confName(x)} title` : ROUND_TITLE[r]}<span>{confName(x)}</span></h3>
+          <h3>{r === "CONF" && LEVEL === "pro" ? `${confName(x)} title` : ROUND_TITLE[r]}<span>{confName(x)}</span></h3>
           {b.slots.filter((s) => s.round === r && s.conf === x).map((s) => <Tie key={s.key} s={s} b={b} />)}
         </div>
       ))}
@@ -91,7 +91,7 @@ function BowlTie({ s, b }: { s: Slot; b: Tree }) {
     );
   };
   const body = <><Trophy size={120} />{side(s.away, g?.result?.score[1], 1)}{side(s.home, g?.result?.score[0], 0)}
-    <span className="po-bowl-foot">{w !== null ? `${c.teams[w].name}, champions` : g ? "Winner takes the title" : "Set after the conference titles"}</span></>;
+    <span className="po-bowl-foot">{w !== null ? `${c.teams[w].name}, champions` : g ? "Winner takes the title" : LEVEL === "pro" ? "Set after the conference titles" : "Set after the semifinals"}</span></>;
   return g
     ? <button type="button" data-deal className={`po-bowl${mine(g, c.userTeam) ? " is-mine" : ""}`} onClick={open} aria-label={tieLabel(g, c.teams, b, c.userTeam)}>{body}</button>
     : <div className="po-bowl is-empty" data-deal>{body}</div>;
@@ -178,12 +178,12 @@ export function Road({ at }: { at?: number }) {
   if (!b) return <NotYet />;
   const t = c.teams[id], legs = roadOf(c, id), s = standingOf(c, id, b);
   const reached = legs.filter((l) => l.state === "won" || l.state === "bye").length;
-  const all = Object.keys(b.seeds).map(Number).sort((x, y) => c.teams[x].conf - c.teams[y].conf || b.seeds[x] - b.seeds[y]);
+  const all = Object.keys(b.seeds).map(Number).sort((x, y) => halfOf(c, x) - halfOf(c, y) || b.seeds[x] - b.seeds[y]);
   return (
     <div className="gx-page po" ref={root}>
-      <Title note={<label className="gx-field"><span>Team</span><select value={id} onChange={(e) => setId(Number(e.target.value))}>{([0, 1] as const).map((x) => <optgroup key={x} label={confName(x)}>{all.filter((i) => c.teams[i].conf === x).map((i) => <option key={i} value={i}>{b.seeds[i]}. {c.teams[i].city} {c.teams[i].name}{i === c.userTeam ? " (you)" : ""}</option>)}</optgroup>)}</select></label>}>Path to the {BOWL}</Title>
+      <Title note={<label className="gx-field"><span>Team</span><select value={id} onChange={(e) => setId(Number(e.target.value))}>{([0, 1] as const).map((x) => <optgroup key={x} label={confName(x)}>{all.filter((i) => halfOf(c, i) === x).map((i) => <option key={i} value={i}>{b.seeds[i]}. {c.teams[i].city} {c.teams[i].name}{i === c.userTeam ? " (you)" : ""}</option>)}</optgroup>)}</select></label>}>Path to the {BOWL}</Title>
       {!b.seeds[c.userTeam] && <p className="gx-dim">{statusLine(c, c.userTeam)} Pick any team in the field to follow its road.</p>}
-      <div className="po-road-top" style={teamVars(t)}><Mark team={t} size={84} /><span><b>{t.city} {t.name}</b><i>{confName(t.conf as 0 | 1)} No. {b.seeds[id]} seed, {regularRecord(c, id)}</i></span><p>{statusLine(c, id)}</p></div>
+      <div className="po-road-top" style={teamVars(t)}><Mark team={t} size={84} /><span><b>{t.city} {t.name}</b><i>{confName(halfOf(c, id))} No. {b.seeds[id]} seed, {regularRecord(c, id)}</i></span><p>{statusLine(c, id)}</p></div>
       <ol className="po-road" style={{ ...teamVars(t), "--legs": legs.length } as CSSProperties} data-state={s.state}>
         {legs.map((l, i) => {
           const o = l.game ? c.teams[l.game.home === id ? l.game.away : l.game.home] : null;

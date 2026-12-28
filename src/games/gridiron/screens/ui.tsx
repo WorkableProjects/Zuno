@@ -1,5 +1,6 @@
 import { pictureUrl } from "../gmLogoImage";
 import { speak } from "../gmWords";
+import { conferenceOf } from "../ladder/names";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { crestColors, crestOf } from "../gmCrests";
 import type { Career, LogoSpec, Player, Team } from "../gmTypes";
@@ -12,7 +13,7 @@ export interface GmCtx {
   go: (screen: string) => void;
 }
 export const Ctx = createContext<GmCtx | null>(null);
-export const useGm = () => { const g = useContext(Ctx)!; if (g) speak(g.c.mode); return g; };
+export const useGm = () => { const g = useContext(Ctx)!; if (g) speak(g.c.mode, g.c.level, conferenceOf(g.c)); return g; };
 /** Goes up each time the career changes, for work too slow to redo on every render. */
 export const RevCtx = createContext(0);
 

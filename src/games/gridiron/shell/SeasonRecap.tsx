@@ -34,7 +34,7 @@ export function SeasonRecap({ year }: { year?: number }) {
       <section className="gx-recap-top" data-deal>
         {won ? <Trophy size={210} /> : <Mark team={me} size={190} />}
         <div><strong>{recordText({ w, l, t })}</strong><p>{r.userFinish}.</p>{champ && !won && <p className="gx-dim">The <Club team={champ} full /> won the {BOWL}.</p>}</div>
-        <div className="gx-grade" role="img" aria-label={`GM grade ${r.gmGrade}`}><span>GM grade</span><b>{r.gmGrade}</b></div>
+        <div className="gx-grade" role="img" aria-label={`Grade ${r.gmGrade}`}><span>{c.level ? "Coach grade" : "GM grade"}</span><b>{r.gmGrade}</b></div>
       </section>
       <div className="gx-recap-grid">
         <Slab title="Moments"><ol className="gx-moments">{r.moments.map((m, i) => <li key={i} data-deal>{m}</li>)}</ol></Slab>

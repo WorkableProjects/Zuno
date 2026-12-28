@@ -2,7 +2,7 @@
  * Broadcast packages. A theme changes colour, trim, wipes, sound and the marks on the field, never where
  * information sits. Dates are real: the season opens on the Thursday after Labor Day and the rest follows.
  */
-import { BOWL } from "../gmWords";
+import { BOWL, LEVEL } from "../gmWords";
 import { dayAt, dayOf } from "../gmSky";
 import type { ScheduledGame, Weather } from "../gmTypes";
 import { CONF_NAMES } from "../gmLeague";
@@ -145,8 +145,9 @@ export function pickThemeId({ year, week, round, setting = "auto", today }: Them
 }
 export const themeFor = (p: ThemePick): Theme => getTheme(pickThemeId(p), p.conf ?? 0, p.net, p.tv);
 
-export const roundName = (g: Pick<ScheduledGame, "round" | "week">, conf: Conf = 0): string =>
-  g.round === "BOWL" ? BOWL : g.round === "CONF" ? `${CONF_NAMES[conf]} championship` : g.round === "DIV" ? "Divisional round" : g.round === "WC" ? "Wild Card round" : `Week ${g.week}`;
+export const roundName = (g: Pick<ScheduledGame, "round" | "week" | "special">, conf: Conf = 0): string =>
+  g.special ?? (LEVEL !== "pro" && g.round ? (g.round === "BOWL" ? BOWL : g.round === "CONF" ? "Semifinal" : g.round === "DIV" ? "Quarterfinal" : "First round") :
+  g.round === "BOWL" ? BOWL : g.round === "CONF" ? `${CONF_NAMES[conf]} championship` : g.round === "DIV" ? "Divisional round" : g.round === "WC" ? "Wild Card round" : `Week ${g.week}`);
 
 // ---------------------------------------------------------------------------
 // Weather. The engine knows the kind of weather; the reading that goes with it is fixed by the game's seed.

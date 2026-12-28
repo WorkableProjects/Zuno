@@ -1,11 +1,22 @@
 /** Where every screen lives. A route is a screen id with an optional argument after a colon, such as "recap:2027". */
 import { BOWL } from "../gmWords";
 import type { Career } from "../gmTypes";
+import type { SchoolLevel } from "../gmWords";
 
 export type Section = "gameday" | "playoffs" | "week" | "roster" | "league" | "coach" | "god";
 export const SECTIONS: Array<[Section, string]> = [["gameday", "Gameday"], ["playoffs", "Playoffs"], ["week", "Week"], ["roster", "Roster"], ["league", "League"], ["coach", "Coach"], ["god", "God"]];
 /** The field is drawn. It stays on the books through the offseason that follows, until the next schedule replaces it. */
 export const playoffsSet = (c: Pick<Career, "schedule">) => c.schedule.some((g) => g.round);
+/** Screens that belong to the pros, and the ones a school has instead. */
+const PRO_ONLY = new Set(["contracts", "trades", "fa", "draft", "owner", "hof"]), SCHOOL_ONLY = new Set(["recruits", "transfers"]);
+/** Where an address leads at the level you coach. Nothing that still asks for a pro screen lands on one. */
+export function routeAt(level: SchoolLevel | undefined, raw: string): string {
+  if (!level) return raw;
+  const { id, arg } = parseRoute(raw);
+  if (id === "trades") return arg ? `team:${arg}` : "roster";
+  if (id === "fa") return level === "college" ? "transfers" : "recruits";
+  return ({ draft: "recruits", contracts: "squad", owner: "coach", hof: "history", ...(level === "college" ? { bracket: "league" } : { transfers: "recruits" }) } as Record<string, string>)[id] ?? raw;
+}
 /** Tabs on show now: Playoffs only once the field is set, God only with God Mode on. */
 export const visibleSections = (god = false, playoffs = false) => SECTIONS.filter(([id]) => (id !== "god" || god) && (id !== "playoffs" || playoffs));
 
@@ -32,6 +43,9 @@ export const SCREENS: Record<string, ScreenDef> = {
   trades: { section: "roster", title: "Trade table", nav: "Trades" },
   fa: { section: "roster", title: "Free agency", nav: "Free agency" },
   draft: { section: "roster", title: "Scouting and draft", nav: "Draft" },
+  recruits: { section: "roster", title: "Recruiting", nav: "Recruiting" },
+  transfers: { section: "roster", title: "Transfers", nav: "Transfers" },
+  team: { section: "league", title: "Another team", hidden: true },
   schemes: { section: "roster", title: "Schemes", nav: "Schemes" },
   league: { section: "league", title: "Standings", nav: "Standings" },
   bracket: { section: "league", title: "Playoff picture", nav: "Playoff picture" },
@@ -40,11 +54,14 @@ export const SCREENS: Record<string, ScreenDef> = {
   awards: { section: "league", title: "Awards", nav: "Awards" },
   history: { section: "league", title: "Seasons and trophies", nav: "Seasons" },
   hof: { section: "league", title: "Hall of Fame", nav: "Hall of Fame" },
+  leagues: { section: "league", title: "The three leagues", nav: "Other leagues" },
   crews: { section: "league", title: "Officials", nav: "Officials" },
   records: { section: "league", title: "Records", nav: "Records" },
   recap: { section: "league", title: "Season recap", hidden: true },
   coach: { section: "coach", title: "Coach's office", nav: "Office" },
   creator: { section: "coach", title: "Coach creator", nav: "Creator" },
+  coachbook: { section: "coach", title: "Your career", nav: "Your career" },
+  jobs: { section: "coach", title: "Job offers", nav: "Job offers" },
   owner: { section: "coach", title: "Owner's office", nav: "Owner" },
   stadium: { section: "coach", title: "Stadium", nav: "Stadium" },
   staff: { section: "coach", title: "Staff", nav: "Staff" },
@@ -66,7 +83,7 @@ export const sectionOf = (id: string): Section => SCREENS[id]?.section ?? "gamed
 export const sectionIndex = (s: Section) => SECTIONS.findIndex(([x]) => x === s);
 export const screensIn = (s: Section) => Object.entries(SCREENS).filter(([, d]) => d.section === s && !d.hidden);
 /** Screens a list may offer now. Once the field is set the playoff picture gives way to the bracket. */
-export const screenOffered = (id: string, playoffs: boolean) => !SCREENS[id].hidden && (SCREENS[id].section === "playoffs" ? playoffs : id !== "bracket" || !playoffs);
+export const screenOffered = (id: string, playoffs: boolean, at?: { level?: SchoolLevel; ladder?: unknown }) => !SCREENS[id].hidden && !(at?.level ? PRO_ONLY.has(id) || (at.level === "hs" && id === "transfers") || (at.level === "college" && id === "bracket") : SCHOOL_ONLY.has(id)) && !(at && !at.ladder && ["leagues", "coachbook", "jobs"].includes(id)) && (SCREENS[id].section === "playoffs" ? playoffs : id !== "bracket" || !playoffs);
 /** The section reached with Q (-1) or E (+1). It stops at both ends. */
 export const stepSection = (s: Section, dir: 1 | -1, god = false, playoffs = false): Section => {
   const visible = visibleSections(god, playoffs);

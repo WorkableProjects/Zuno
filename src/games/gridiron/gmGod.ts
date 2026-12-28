@@ -7,7 +7,10 @@
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
 import { cleanFates, MOST_RULES, WHEN_NAME } from "./gmFate";
-import { bowlOf } from "./gmWords";
+import { bowlOf, LEVEL_NAME, type Level } from "./gmWords";
+import { NotReady, takeJob } from "./ladder/jobs";
+import { goalsAt } from "./ladder/season";
+import { COUNT, levelOf, placeOf, teamTitle } from "./ladder/sides";
 import { readStadium } from "./gmStadium";
 import { MIND_LIST, PERSONA_LIST } from "./gmPersona";
 import { readLogoImage } from "./gmLogoImage";
@@ -133,6 +136,12 @@ export type GodEdit =
   /** His ratings, build, abilities and character become the other man's. The name, the number and the contract stay his. */
   | { op: "player.like"; id: number; from: number }
   | { op: "league.scenario"; id: Scenario; team?: number }
+  /** The way up: how big a team is, what people think of you, who calls, who won a league you were not in, and a job of your choice. */
+  | { op: "ladder.prestige"; level: Level; team: number; value: number }
+  | { op: "ladder.rep"; value: number }
+  | { op: "ladder.offer"; level: Level; team: number }
+  | { op: "ladder.champion"; level: Level; year: number; team: number; over: number }
+  | { op: "ladder.job"; level: Level; team: number }
   | { op: "god.mode"; on: boolean }
   | { op: "god.noCap"; on: boolean };
 
@@ -167,7 +176,7 @@ export type EditResult = { ok: true; career: Career; message: string; notes: str
 
 type Range = readonly [number, number];
 export const LIMITS = {
-  rating: [1, 1_000_000] as Range, trait: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 9999] as Range, age: [18, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
+  rating: [1, 1_000_000] as Range, trait: [1, 99] as Range, share: [0, 100] as Range, growth: [0, 9999] as Range, age: [13, 50] as Range, yrs: [0, 30] as Range, num: [0, 99] as Range, height: HEIGHT_RANGE as Range, weight: WEIGHT_RANGE as Range,
   capHit: [0, 150] as Range, weeks: [1, 52] as Range, cap: [50, 2000] as Range, deadCap: [0, 500] as Range, relief: [-500, 1000] as Range, scoutPoints: [0, 9999] as Range,
   coachRating: [40, 99] as Range, coachDev: [0, 5] as Range, coachSalary: [0, 50] as Range, coachAge: [25, 90] as Range, score: [0, 99] as Range,
   contractYears: 7, name: 24, text: 60,
@@ -183,7 +192,7 @@ export const LOGO_SHAPES: LogoSpec["shape"][] = ["shield", "circle", "diamond", 
 export const MARKETS: Team["market"][] = ["Small", "Medium", "Large"];
 export const TWO_POINT: GamePlan["twoPoint"][] = ["Never", "Situational", "Always"];
 /** The goals an owner can set. They are matched by their first words when the season is judged. */
-export const goalsOf = (c: Career) => [`Win the ${bowlOf(c)}`, "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"] as const;
+export const goalsOf = (c: Career): readonly string[] => c.level ? goalsAt(c) : [`Win the ${bowlOf(c)}`, "Make the playoffs", "Finish .500 or better", "Show progress: win 6 games"];
 export const RECORD_KEYS = ["Passing yards (season)", "Passing TDs (season)", "Rushing yards (season)", "Receiving yards (season)", "Sacks (season)", "Interceptions (season)"];
 export const STAT_LABELS: Record<keyof StatLine, string> = {
   gp: "Games", pAtt: "Pass attempts", pCmp: "Completions", pYds: "Passing yards", pTd: "Passing touchdowns", pInt: "Interceptions thrown", sacked: "Times sacked",
@@ -440,6 +449,7 @@ function put(d: Draft, p: Player, to: Place) {
     p.yrs = 0;
     p.draft = null;
     const a = healthyAttrs(p);
+    if (c.level && c.ladder?.board) c.ladder.board.rows[p.id] ??= { stars: 3, like: 0, rivals: [[(placeOf(c, c.userTeam) + 1) % COUNT[c.level], 60]] };
     c.prospects.push({
       playerId: p.id, rank: c.prospects.length + 1, scouted: 3, proDay: false,
       combine: { forty: Math.round((4.22 + (99 - a.spd) * 0.0125) * 100) / 100, bench: Math.max(4, Math.round(a.str / 3.6)), vertical: Math.round((24 + a.agi / 7) * 2) / 2, cone: Math.round((6.55 + (99 - a.agi) * 0.012) * 100) / 100 },
@@ -455,8 +465,10 @@ function put(d: Draft, p: Player, to: Place) {
   if (ps && !squad) p.contract = makeContract(0.25, 1, 0);
   else if (!p.contract.years.length || (squad && !ps)) p.contract = makeContract(Math.max(0.9, askingSalary(c, p)), askingYears(p), 0.4);
   if (p.contract.tagged && was !== t.id) p.contract = { ...p.contract, tagged: false };
+  // Nobody is paid at a school.
+  if (c.level) p.contract = { years: [] };
   p.teamId = t.id;
-  p.ps = ps;
+  p.ps = c.level ? false : ps;
   const taken = new Set(teamPlayers(t.id, c.players, true).filter((o) => o.id !== p.id).map((o) => o.num));
   if (p.num < 1 || taken.has(p.num)) assignNumber(rngFor(c.seed, "godnum", p.id, t.id), p, taken);
 }
@@ -642,6 +654,8 @@ function requarter(q: number[], total: number): number[] {
   return out;
 }
 
+const ladder = (d: Draft) => d.c.ladder ?? no("This career does not follow the other leagues.");
+const spot = (_d: Draft, level: Level, i: unknown): number => { return typeof i === "number" && COUNT[level] && Number.isInteger(i) && i >= 0 && i < COUNT[level] ? i : no("That team doesn't exist."); };
 const freePick = (d: Draft, key: unknown) => d.c.picks.find((k) => pickKey(k) === key && k.playerId === undefined) ?? no("That pick doesn't exist or has been used.");
 const people = (c: Career, on: number | undefined) => Object.values(c.players).filter((p) => (on === undefined ? !p.retired : p.teamId === on));
 
@@ -756,7 +770,7 @@ function run(d: Draft, e: GodEdit): string {
     }
     case "team.depth": { const t = team(d, e.id); t.depth = {}; d.teams.add(t.id); return `Depth chart set from ratings for the ${t.name}.`; }
     case "team.max": { const t = team(d, e.id); for (const p of teamPlayers(t.id, c.players, true)) maxOut(d, own(d, p.id)); return `Everyone on the ${t.name} is as good as it gets.`; }
-    case "team.control": { const t = team(d, e.id); takeOver(d, t); return `You now run the ${t.city} ${t.name}. Your goal: ${c.goal}.`; }
+    case "team.control": { const t = team(d, e.id); if (c.level === "college" && t.conf !== 0) no(`${t.city} play in another conference. Take that job under Your way up: you arrive for the next season.`); takeOver(d, t); return `You now run the ${t.city} ${t.name}. Your goal: ${c.goal}.`; }
     case "coach.set": { const j = job(d, e.id); setCoach(d, j, e.patch); return `${j.coach.name} updated.`; }
     case "coach.create": {
       const role = one(e.coach?.role, STAFF_ROLES, "Job");
@@ -918,6 +932,33 @@ function run(d: Draft, e: GodEdit): string {
       return `${fullName(p)} plays like ${fullName(from)} now.`;
     }
     case "league.scenario": return scenario(d, one(e.id, SCENARIOS.map(([id]) => id), "The scenario"), e.team);
+    case "ladder.prestige": { const l = ladder(d), at = spot(d, e.level, e.team); l.sides[e.level].p[at] = num(d, e.value, [1, 5], "Prestige", 2); return `${teamTitle(l, e.level, at)}: prestige ${l.sides[e.level].p[at]}.`; }
+    case "ladder.rep": { const l = ladder(d); l.rep = num(d, e.value, LIMITS.share, "Reputation"); return `Your reputation is ${l.rep}.`; }
+    case "ladder.offer": {
+      const l = ladder(d), at = spot(d, e.level, e.team);
+      if (e.level === levelOf(c) && at === placeOf(c, c.userTeam)) no("You have that job.");
+      if (l.offers.some((o) => o.level === e.level && o.team === at)) no("They have called already.");
+      l.offers.push({ level: e.level, team: at, why: "They will not take no for an answer" });
+      return `${teamTitle(l, e.level, at)} offer you the job.`;
+    }
+    case "ladder.champion": {
+      const l = ladder(d), at = spot(d, e.level, e.team), over = spot(d, e.level, e.over), h = l.sides[e.level].champs.find((x) => x.year === e.year);
+      if (!h) return no("That season has no champion yet.");
+      if (at === over) no("Nobody beats himself in a final.");
+      Object.assign(h, { team: at, over });
+      return `${teamTitle(l, e.level, at)} are the ${e.year} champions of ${LEVEL_NAME[e.level].toLowerCase()} football.`;
+    }
+    case "ladder.job": {
+      const l = ladder(d), at = spot(d, e.level, e.team);
+      if (e.level === levelOf(c) && at === placeOf(c, c.userTeam)) no("You have that job.");
+      // A summer may be played on the way there, so nothing is shared with the career this came from.
+      const own2 = structuredClone(c);
+      try { takeJob(own2, e.level, at, "moved"); } catch (x) { if (x instanceof NotReady) no(x.message); throw x; }
+      for (const k of Object.keys(c)) if (!(k in own2)) delete (c as unknown as Record<string, unknown>)[k];
+      Object.assign(c, own2);
+      mend(d);
+      return `You coach ${teamTitle(l, e.level, at)} now.`;
+    }
     case "god.mode": { const g = godOf(c); g.on = flag(e.on, "God mode"); return g.on ? "God mode is on. This career is marked." : "God mode is off. The mark stays on this career."; }
     case "god.noCap": {
       const g = godOf(c), l = ensureLiving(c);

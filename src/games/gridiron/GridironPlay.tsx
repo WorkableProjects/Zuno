@@ -7,7 +7,7 @@ import { reportEvent, syncTrophies } from "../../lib/achievements";
 import { gmEarned } from "./gmTrophies";
 import { registerSfxSet } from "../../lib/sfx";
 import { gameFontStyle } from "../gameFont";
-import { finishLiveGame, isFired, PHASE_LABEL, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
+import { finishLiveGame, isFired, phaseName, recordResult, simWeek, userGame, userTeam } from "./gmCareer";
 import { finishGame, type GameState } from "./gmEngine";
 import { autoAdvance, settle } from "./gmAuto";
 import { aheadTo, type Moment } from "./gmAhead";
@@ -32,7 +32,7 @@ import { Gameday, WeekRecap, type Look } from "./shell/Gameday";
 import { Awards, Bracket, HallOfFame, Leaders, Records, Crews, Scores, Seasons, Standings } from "./shell/League";
 import { Market } from "./shell/Market";
 import { director, type SceneSpec } from "./shell/motion";
-import { parseRoute, playoffsSet, sectionOf } from "./shell/nav";
+import { parseRoute, playoffsSet, routeAt, sectionOf } from "./shell/nav";
 import { Btn, ShellCtx, Title, type ShellApi } from "./shell/parts";
 import { PlayoffBracket, PlayoffGames, PlayoffLeaders, Road } from "./shell/Playoffs";
 import { eventOf, loserOf, playoffGames, ROUND_TITLE, statusLine, teamsLeft } from "./shell/bracket";
@@ -53,6 +53,9 @@ import { AutoScreen, StaffNote } from "./shell/AutoScreen";
 import { NoteBar } from "./shell/NoteBar";
 import { RulesScreen } from "./shell/RulesScreen";
 import { GodScreen } from "./shell/GodScreen";
+import { CareerBook, CollegeTables, JobOffers, OtherLeagues, Recruits, TeamView, Transfers } from "./shell/Ladder";
+import { holdPros, prosReady } from "./ladder/world";
+import { loadNfl } from "./nfl/league";
 import "./gridiron.css";
 import "./shell/shell.css";
 import "./shell/screens.css";
@@ -145,6 +148,9 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     looked.current = true;
   }, [tick, career]);
 
+  // A coach on his way to the NFL may be called any summer, so its players are fetched ahead of time.
+  useEffect(() => { if (career.ladder?.pro === "nfl" && !prosReady(career.ladder)) void loadNfl().then(holdPros, () => undefined); }, [career]);
+
   const flash = useCallback((m?: string) => {
     if (!m) return;
     setToast(m);
@@ -188,7 +194,8 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       return t[t.length - 2] === to ? t.slice(0, -1) : [...t.slice(-14), to];
     });
   }, []);
-  const go = useCallback((want: string) => {
+  const go = useCallback((asked: string) => {
+    const want = routeAt(career.level, asked);
     // The bracket moved out of League when the field was set. Its old address still leads there.
     const to = parseRoute(want).id === "bracket" && playoffsSet(career) ? "playoffs" : want;
     if (dirtyRef.current && to !== routeRef.current) { setPending(to); gmUi("blocked"); }
@@ -255,7 +262,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const doAdvance = useCallback(() => {
     if (dirtyRef.current) { flash("Finish or undo what you have open first."); gmUi("blocked"); return; }
-    if (isFired(career)) { gmUi("blocked"); flash("You've been let go. Start a new career from Save slots."); return; }
+    if (isFired(career)) { gmUi("blocked"); flash(career.ladder ? "You've been let go. Take one of the jobs that are left." : "You've been let go. Start a new career from Save slots."); return; }
     work(() => {
       const learned = ensureLiving(career).nextNews;
       const round = eventOf(career);
@@ -266,12 +273,12 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       const me = userTeam(career);
       if (career.history.length > seasons) {
         const h = career.history[career.history.length - 1];
-        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); reportEvent("gridiron", "titleWon"); if (career.history.length === 1 && !career.god) reportEvent("gridiron", "rookieTitle"); }
+        if (h.champion === career.userTeam) { scenes.push(sceneFor.title(h.year, `${me.city} ${me.name}`)); if (!career.level) reportEvent("gridiron", "titleWon"); if (career.history.length === 1 && !career.god && !career.level) reportEvent("gridiron", "rookieTitle"); }
         else if (h.champion !== null) {
           const g = playoffGames(career).find((x) => x.round === "BOWL"), w = career.teams[h.champion];
           if (g?.result) scenes.push(sceneFor.crowned({ champion: w.id, year: h.year, over: loserOf(g)!, score: `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` }, `${w.city} ${w.name}`));
         }
-        const label: Record<string, string> = { MVP: "Most Valuable Player", OPOY: "Offensive Player of the Year", DPOY: "Defensive Player of the Year", ROTY: "Rookie of the Year" };
+        const label: Record<string, string> = { MVP: career.level === "hs" ? "State Player of the Year" : career.level ? "Best Player in the Country" : "Most Valuable Player", OPOY: "Offensive Player of the Year", DPOY: "Defensive Player of the Year", ROTY: career.level ? "Freshman of the Year" : "Rookie of the Year" };
         for (const k of ["MVP", "OPOY", "DPOY", "ROTY"]) {
           const a = h.awards[k];
           if (a?.playerId != null && (a.teamId === career.userTeam || k === "MVP") && scenes.length < 3) scenes.push(sceneFor.award({ playerId: a.playerId, big: label[k], line: a.teamId === career.userTeam ? `${me.name}, ${h.year}` : `${career.teams[a.teamId!].name}, ${h.year}` }, `${a.name} is the ${h.year} ${label[k]}.`));
@@ -310,7 +317,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
     if (busyRef.current) return;
     busyRef.current = true; halt.current = false;
     setBusy(true);
-    const word = () => (career.phase === "regular" ? `Week ${career.week}` : career.phase === "playoffs" ? `Playoffs, week ${career.week}` : PHASE_LABEL[career.phase]), seasons = career.history.length, me = userTeam(career);
+    const word = () => (career.phase === "regular" ? `Week ${career.week}` : career.phase === "playoffs" ? `Playoffs, week ${career.week}` : phaseName(career, career.phase)), seasons = career.history.length, me = userTeam(career);
     setAhead({ going: word() });
     try {
       await new Promise((ok) => setTimeout(ok, 40));
@@ -432,7 +439,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
   const api = useMemo<ShellApi>(() => ({ scene: (s) => director.play(s), save: () => void persist(), openGame: setBox, openNews: () => setNews(true), launch, advance: doAdvance, jump: openAhead, simWeek: doSimWeek, busy, back, origin }), [persist, launch, doAdvance, doSimWeek, busy, back]);
 
   const render = (raw: string) => {
-    const { id, arg } = parseRoute(raw);
+    const { id, arg } = parseRoute(routeAt(career.level, raw));
     switch (id) {
       case "weekrecap": return <WeekRecap />;
       case "playoffs": return <PlayoffBracket />;
@@ -454,7 +461,13 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
       case "fa": return <Market key={arg} start={arg} />;
       case "draft": return <DraftRoom key={arg} start={arg} />;
       case "schemes": return <Schemes />;
-      case "league": return <Standings />;
+      case "league": return career.level === "college" ? <CollegeTables /> : <Standings />;
+      case "recruits": return <Recruits />;
+      case "transfers": return <Transfers />;
+      case "team": return <TeamView at={Number(arg)} />;
+      case "leagues": return <OtherLeagues />;
+      case "coachbook": return <CareerBook />;
+      case "jobs": return <JobOffers />;
       case "bracket": return <Bracket />;
       case "scores": return <Scores />;
       case "leaders": return <Leaders />;
