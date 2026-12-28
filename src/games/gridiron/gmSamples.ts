@@ -2,8 +2,12 @@
  * The recorded stadium: crowds, weather, pads and the officials. All CC0, listed in public/sounds/gridiron/CREDITS.md.
  * Clips load once per audio context, when a game is entered. Until a clip has arrived `clip` is null and nothing is heard.
  */
-const FILES = ["crowd", "murmur", "rain", "wind", "roar", "cheer", "cheer2", "groan", "gasp", "boo", "drums", "whistle", "horn", "hit1", "hit2", "hit3", "turf1", "turf2", "kick", "voices", "calls", "ground", "wall"] as const;
-export type Clip = (typeof FILES)[number];
+import type { SkySound } from "./gmSky";
+
+const FILES = ["crowd", "murmur", "roar", "cheer", "cheer2", "groan", "gasp", "boo", "drums", "whistle", "horn", "hit1", "hit2", "hit3", "turf1", "turf2", "kick", "voices", "calls", "ground", "wall"] as const;
+/** Fetched only on a day that needs them. */
+type Later = `sky-${SkySound}` | "thunder1" | "thunder2" | "thunder3";
+export type Clip = (typeof FILES)[number] | Later;
 
 const store = new WeakMap<BaseAudioContext, { clips: Map<Clip, AudioBuffer>; ready: Promise<void> }>();
 
@@ -26,6 +30,22 @@ export function loadClips(ac: BaseAudioContext): Promise<void> {
   });
   store.set(ac, { clips, ready });
   return ready;
+}
+/** One more clip, when the weather calls for it. True when it is there. */
+const asked = new WeakMap<BaseAudioContext, Map<Later, Promise<boolean>>>();
+export function loadLater(ac: BaseAudioContext, name: Later): Promise<boolean> {
+  const mine = asked.get(ac) ?? new Map<Later, Promise<boolean>>();
+  asked.set(ac, mine);
+  if (!mine.has(name)) mine.set(name, (async () => {
+    await loadClips(ac);
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}sounds/gridiron/${name}.mp3`), clips = store.get(ac)?.clips;
+      if (res.ok && clips) { clips.set(name, await ac.decodeAudioData(await res.arrayBuffer())); return true; }
+    } catch { /* it is only not heard */ }
+    mine.delete(name);
+    return false;
+  })());
+  return mine.get(name)!;
 }
 export const clip = (ac: BaseAudioContext, name: Clip): AudioBuffer | null => store.get(ac)?.clips.get(name) ?? null;
 

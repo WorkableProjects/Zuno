@@ -54,6 +54,17 @@ export function dayOf(sky: Weather, seed: number, week: number): Day {
   }
 }
 
+/** The recordings of weather there are, one for each kind (public/sounds/gridiron/sky-*.mp3). */
+export const SKY_SOUNDS = ["drizzle", "rain", "downpour", "storm", "flurries", "snow", "blizzard", "breezy", "gale", "dust"] as const;
+export type SkySound = (typeof SKY_SOUNDS)[number];
+/** What this weather sounds like and how much of it there is, 0 to 1, or null when there is nothing to hear. */
+export function soundOf(d: Pick<Day, "kind" | "fall" | "gust">, dusty: boolean): { sky: SkySound; much: number } | null {
+  if (d.kind === "breezy" || d.kind === "gale") return { sky: dusty ? "dust" : d.kind, much: clamp(0.35 + 0.65 * d.gust, 0, 1) };
+  // A shower over a fair day is as much rain as it is.
+  if ((d.kind === "sunny" || d.kind === "cloudy") && d.fall > 0.03) return { sky: d.fall < 0.4 ? "drizzle" : "rain", much: clamp(d.fall, 0.15, 1) };
+  return (SKY_SOUNDS as readonly string[]).includes(d.kind) && d.fall > 0.03 ? { sky: d.kind as SkySound, much: clamp(d.fall, 0.15, 1) } : null;
+}
+
 /** A slow, smooth wander between 0 and 1. The same for the same game on every machine. */
 function drift(seed: number, tag: string, at: number): number {
   const i = Math.floor(at), u = at - i, a = hashSeed(seed, tag, i) / 4294967296, b = hashSeed(seed, tag, i + 1) / 4294967296;

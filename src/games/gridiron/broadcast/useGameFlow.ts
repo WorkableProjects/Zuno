@@ -34,7 +34,7 @@ import { announce as refereeSays, hush } from "../gmVoice";
 import { trackPlay, type Tracking } from "../gmTracking";
 import type { Mark } from "../field3d/marks";
 import { weatherFor, weatherOn, type Weather } from "../field3d/weather";
-import { climateOf, dayAt, dayOf, skyNews } from "../gmSky";
+import { climateOf, dayAt, dayOf, skyNews, soundOf } from "../gmSky";
 import { hourOf, kickoffAt, partOf, sunAt } from "../gmSun";
 import { PlayRoom } from "../sim/client";
 import { YARD } from "../sim/physics/units";
@@ -158,6 +158,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const weather = useMemo<Weather>(() => {
     return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), airOf(g.weather, g.seed, game.week, gone60), !!climateOf(home.city)[3]);
   }, [g, game.week, gone60, home]);
+  const skySound = useMemo(() => (g.weather === "Dome" ? null : soundOf(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), !!climateOf(home.city)[3])), [g, game.week, gone60, home]);
   /** What the scorebug says about it now. */
   const condNow = useMemo(() => conditions(g.weather, g.seed, game.week, gone60), [g, game.week, gone60]);
   const sun = useMemo(() => sunAt(hourOf(kickoffAt(g.seed, game.week, game.round).hour, gone60), game.week, home.city, home.id), [g, game.week, game.round, gone60, home]);
@@ -1362,7 +1363,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   };
 
   const stadium = useStadiumSound({
-    weather: g.weather, home, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
+    sky: skySound, weather: g.weather, home, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
     phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
     near: frozenGame ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
     script: field.script, rec: shownRec, log: field.filmed && !hands.now ? field.film!.log : null, live: !replaying && !auto && !reviewing,
