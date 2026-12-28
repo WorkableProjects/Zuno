@@ -9,7 +9,7 @@ import {
 import { staffOwns } from "../gmAuto";
 import { currentPick, pickLabel, SCOUT_COST, teamNeeds } from "../gmDraft";
 import { computeStandings, CONF_NAMES, DIV_NAMES, divisionOrder, recordText, SLOT_STARTERS, starters, teamPlayers, teamRating } from "../gmLeague";
-import { pickWeather } from "../gmEngine";
+import { pickedSky, pickWeather } from "../gmEngine";
 import { capHit, fullName, ovr, POS_GROUP } from "../gmPlayers";
 import { validateRules } from "../gmRules";
 import { dayNote, dayOf } from "../gmSky";
@@ -362,7 +362,7 @@ export function isStarter(c: Career, p: Player): boolean {
 /** When a game starts and what the sky will do: the same day the game itself is played on. */
 export function forecast(c: Career, g: ScheduledGame): { time: string; sky: string; note: string | null } {
   const seed = gameSeed(c, g), home = c.teams[g.home], mode = validateRules(c.rules).weatherMode;
-  const sky = g.result?.weather ?? (mode === "dome" ? "Dome" : mode === "dynamic" || mode === "stormy" ? pickWeather(home, seed, g.week, mode === "stormy") : mode === "clear" ? "Clear" : mode === "rain" ? "Rain" : mode === "snow" ? "Snow" : "Wind");
+  const sky = g.result?.weather ?? pickedSky(g.sky, home) ?? (mode === "dome" ? "Dome" : mode === "dynamic" || mode === "stormy" ? pickWeather(home, seed, g.week, mode === "stormy") : mode === "clear" ? "Clear" : mode === "rain" ? "Rain" : mode === "snow" ? "Snow" : "Wind");
   const day = dayOf(sky, seed, g.week);
   return { time: clockWords(kickoffAt(seed, g.week, g.round).hour), sky: day.label, note: dayNote(day) };
 }

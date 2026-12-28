@@ -7,7 +7,7 @@ import type { Struck } from "./Impact";
 import { holdsIt } from "../gmMomentum";
 import { playerRef, worthOf } from "./view";
 import { FELT, impactsOf, impactWord, type Impact as Hit } from "../sim/log/impacts";
-import { setGame, type GamePatch } from "../gmGodGame";
+import { setGame, setSky, type GamePatch } from "../gmGodGame";
 import { shortName } from "../gmPlayers";
 import { bodyOfMan } from "../gmGear";
 import { starOf } from "../gmStars";
@@ -121,7 +121,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const atHalf = coaching && !staffCalls;
   // Teams are copied for the game so halftime adjustments apply to this game only.
   const g = useMemo<GameState>(
-    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night", !!game.round); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round || !!game.special, neutral: game.neutral, week: game.week, userTeam: lock ? null : userSide, mine: userSide, rules: userSide !== null && !lock && loadSettings().difficulty === "hard" ? harder(validateRules(c.rules)) : c.rules }); },
+    () => { const [h, a] = dressed(cloneTeam(home), cloneTeam(away), gameSeed(c, game), !!game.round || kickoffAt(gameSeed(c, game), game.week, game.round).slot === "night", !!game.round); return createGame({ fate: fateOf(c, game), home: h, away: a, players: c.players, seed: gameSeed(c, game), playoff: !!game.round || !!game.special, neutral: game.neutral, week: game.week, sky: game.sky, userTeam: lock ? null : userSide, mine: userSide, rules: userSide !== null && !lock && loadSettings().difficulty === "hard" ? harder(validateRules(c.rules)) : c.rules }); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -137,7 +137,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const net = pickNetwork({ seed: c.seed, year: c.year, week: game.week, setting: settings.network });
   const tv = home.level ? home.level : !home.nfl && (GUESTS as string[]).includes(settings.network) ? settings.network as (typeof GUESTS)[number] : home.nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(g.seed, game.week, game.round).slot, awayConf: away.conf, theme: pickThemeId({ year: c.year, week: game.week, round: game.round }), setting: settings.station }) : undefined;
   const theme = useMemo(() => themeFor({ year: c.year, week: game.week, round: game.round, conf: home.conf, net, tv, today: new Date() }), [c.year, game.week, game.round, home.conf, net, tv]);
-  const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, game.week]);
+  const cond = useMemo(() => conditions(g.weather, g.seed, game.week), [g, g.weather, game.week]);
   const coaches = useMemo(() => { const day = dayOfWeather(g.weather, cond.temp ?? 60); return [forDay(headLook(c, home), day), forDay(headLook(c, away), day)] as const; }, [c, home, away, g.weather, cond.temp]);
   const show = useMemo(() => { const s = makeShow(c, game, theme, cond, userSide); if (lock?.hero) s.hero = { id: lock.player, ...lock.hero }; return s; }, [c, game, theme, cond, userSide, lock?.hero]); // eslint-disable-line react-hooks/exhaustive-deps
   /** How many things about him have been said, and after which play the last one was. */
@@ -163,10 +163,10 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const gone60 = Math.floor((((Math.min(5, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60)) * 30) / Math.max(1, g.rules.quarterMinutes)) / 2;
   const weather = useMemo<Weather>(() => {
     return g.weather === "Dome" ? weatherFor("clear", g.seed, true) : weatherOn(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), airOf(g.weather, g.seed, game.week, gone60), !!climateOf(home.city)[3]);
-  }, [g, game.week, gone60, home]);
-  const skySound = useMemo(() => (g.weather === "Dome" ? null : soundOf(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), !!climateOf(home.city)[3])), [g, game.week, gone60, home]);
+  }, [g, g.weather, game.week, gone60, home]);
+  const skySound = useMemo(() => (g.weather === "Dome" ? null : soundOf(dayAt(dayOf(g.weather, g.seed, game.week), g.seed, game.week, gone60), !!climateOf(home.city)[3])), [g, g.weather, game.week, gone60, home]);
   /** What the scorebug says about it now. */
-  const condNow = useMemo(() => conditions(g.weather, g.seed, game.week, gone60), [g, game.week, gone60]);
+  const condNow = useMemo(() => conditions(g.weather, g.seed, game.week, gone60), [g, g.weather, game.week, gone60]);
   const sun = useMemo(() => sunAt(hourOf(kickoffAt(g.seed, game.week, game.round).hour, gone60), game.week, home.city, home.id), [g, game.week, game.round, gone60, home]);
   const timeOfDay = partOf(sun);
   const heats = useRef(new Map<PlayRecord, Snap["heat"]>());
@@ -1266,6 +1266,15 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     rerender();
     return null;
   };
+  /** God Mode's weather. Picked during a play, it turns when the play is over, since that play was made in the old one. */
+  const [skyNext, setSkyNext] = useState<typeof g.weather | null>(null), still = status !== "animating" && status !== "working" && status !== "presnap" && !sim;
+  const godSky = (sky: typeof g.weather) => setSkyNext(sky);
+  useEffect(() => {
+    if (!skyNext || !still) return;
+    if (!setSky(g, skyNext)) setCaption("God Mode changed the weather.");
+    setSkyNext(null);
+    rerender();
+  }, [skyNext, still]); // eslint-disable-line react-hooks/exhaustive-deps
   const callTimeoutRef = useRef<() => void>(() => undefined);
   const callTimeout = () => {
     if (!canTimeout) return;
@@ -1416,7 +1425,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     sky: skySound, weather: g.weather, home, market: home.market, playoff: !!game.round, neutral: !!game.neutral, seen,
     phase: status === "final" || g.phase === "final" && signedOff.current ? "final" : !opened.current ? "pregame" : seen.periodOver || halftimeOpen ? "break" : status === "between" ? "between" : "presnap",
     near: frozenGame ? 0.3 : halftimeOpen ? 0.4 : air.holding && !auto ? 0.65 : 1,
-    script: field.script, rec: shownRec, log: field.filmed && !hands.now ? field.film!.log : null, live: !replaying && !auto && !reviewing,
+    script: field.script, rec: shownRec, log: field.filmed && !hands.now ? field.film!.log : null, live: !replaying && !auto && !reviewing, catches: solid && settings.impact && !replaying && !auto && !reviewing,
     seek: field.seek, speed: field.speed,
     view: !solid ? "side" : replaying || auto || reviewing ? "replay" : settings.camera === "behind" ? "behind" : "side",
   });
@@ -1446,7 +1455,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls: lock ? !sheet : staffCalls, setStaffCalls,
     breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, marked, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
-    callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,
+    callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet, godSky, skyNext,
     lock, hands: hands.now, playable, pad, inHand,
     field, playing: status === "animating" || (status === "idle" && !!script), replayLength, replayOver, replayLoop, setReplayLoop, seekReplay, playReplay, onFilm, watching: replaying ? rec : null, marks: replaying && !auto ? field.film?.log.events ?? [] : [],
   };

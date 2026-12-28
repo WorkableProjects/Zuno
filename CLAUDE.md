@@ -82,7 +82,7 @@ Paths are under `src/games/gridiron/`. The `Record<Package, ...>` types make the
 | Scorebug | Every state: down and distance, clock, play clock, timeouts, flag, red zone, try, final. Never covers the ball or the players' feet. One that hangs at the top is in `TOPS` (`broadcast/useBugLow.ts`), so that the control bar and the button hints start under it | `networks/NetworkBug.tsx`, `Fresh.tsx`, `Real.tsx` and the package's CSS |
 | Opening | One bar that says its own name, over exactly on the beat | `broadcast/hook/Openings.tsx`, `openings.css` |
 | Show before the game | Stakes, player stories, coin toss, starters in its own 3D studio with its own way of revealing them | `broadcast/hook/sets.ts`, `room.ts`, `films.ts`, `Hook.tsx` |
-| Touchdown | A full-screen scene of its own, with the scorer's face, name and the drive | `networks/TdShow.tsx`, `tdShow.css` |
+| Touchdown | A full-screen scene of its own, with the scorer's face, name and the drive. **It covers everything**, the scorebug and the ticker too, and the scorebug is hidden for as long as it is on. This is the one exception to the rule that nothing lies over the scorebug; only the controls stay above it | `networks/TdShow.tsx`, `tdShow.css` |
 | Replay | Its own way into and out of a replay. The film cuts while the picture is covered; out is in, backwards | `segments/Gates.tsx`, `gates.css` |
 | Tracking numbers | Its own name for them and its own way of showing them | `segments/Gen.tsx`, `gen.css` |
 | Other games (ticker) | Its own measurements in `TICKERS`, see below | `broadcast/tickers.ts`, `segments/Around.tsx`, `around.css` |
@@ -119,6 +119,10 @@ component happened to see. Look at one with `&beat=<id>&show=none` on the dev pa
   Its clock starts when the map is there, and game speed does not shorten it.
 - **Time to read.** `readMs` decides how long a board stays. Full may add at most twelve minutes to a game, Short five (tested). Cards and
   replays share `AIR_MS`.
+- **Nothing lies over the scorebug, with one exception: the touchdown scene.** What covers the picture for a replay goes down behind the scorebug to the edge of
+  the screen (`--lift` says how much a scorebug keeps free), so that the film is never seen cutting.
+- **One name, one owner.** All style sheets end up on one page, so a class or an animation of the game must not have the name of anything else in Zuno
+  (`tests/style-names.test.ts`). A season's mark once wore the card of a friend's notification that way.
 - Never two cards in a row about the same thing, and never one over a live play.
 - Long names fit. Every number is checked against the game.
 

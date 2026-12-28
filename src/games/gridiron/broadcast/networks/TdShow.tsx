@@ -11,9 +11,7 @@ import type { BugEvent } from "../bugEvents";
 import { Air3D } from "../air/Air3D";
 import { isAir } from "../air/engine";
 import { panelVars } from "../bugParts";
-import type { Package } from "../hook/plan";
-import { NETWORKS, type NetworkId } from "./networks";
-import { STATIONS, type Station } from "./stations";
+import { sceneBeat, type Package } from "../hook/plan";
 import { SeasonDress } from "./Season";
 import type { Theme } from "../themes";
 import type { PanelColors } from "../situation";
@@ -27,6 +25,8 @@ import "@fontsource/cabin-sketch/latin-700.css";
 import "./tdShow.css";
 import "./airshow.css";
 
+/** The beat the last line of the Fox scene lands on. */
+export const FOX_LAST = 7;
 const v = (o: Record<string, string | number>) => o as CSSProperties;
 const many = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
 interface P { word: string; first: string; last: string; line: string; facts: string[]; num: string; face: ReactNode; logo: (size: number) => ReactNode; club: string; city: string; abbr: string; /** Points on the board: not an interception or a stop. */ td: boolean; /** The world of the three guests. */ world: ReactNode }
@@ -73,9 +73,9 @@ const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
     <div className="xcb-iris">{p.face}</div>
     <div className="xcb-say"><strong>{p.last}</strong><em>{p.word}</em><Facts p={p} /></div>
   </>,
-  // Fox: type and nothing else. Four lines of it that swap colors on the beat, then one digit as tall as the screen.
+  // Fox: type and nothing else. Four lines of it land on the half beats and swap colors on the beat, then one digit as tall as the screen (`--beat`, see tdShow.css).
   fox: (p) => <>
-    <div className="xfx-stack">{many(4, (i) => <strong key={i} style={v({ "--i": i, "--n": p.word.length })}>{p.word}</strong>)}</div>
+    <div className="xfx-stack">{many(4, (i) => <strong key={i} style={v({ "--i": i, "--n": p.word.length })}>{p.word}<i className="xfx-swap"><b>{p.word}</b></i></strong>)}</div>
     <div className="xfx-six"><b>{p.num}</b><span className="xfx-face">{p.face}</span><strong>{p.last}</strong><Facts p={p} /></div>
   </>,
   // NBC: neon lines burst from the middle and he lands on a billboard over the city at night.
@@ -178,14 +178,20 @@ const SCENES: Record<Exclude<Package, "d3">, (p: P) => ReactNode> = {
 };
 
 export const SCENE_IDS = Object.keys(SCENES) as Array<Exclude<Package, "d3">>;
-/** Laid over the picture and under the scorebug, whichever package is on. */
+/** Puts a scene over the whole game. */
+export function OverAll({ children, className, style }: { children: ReactNode; className: string; style: CSSProperties }) {
+  const here = useRef<HTMLSpanElement>(null), [stage, set] = useState<Element | null>(null);
+  useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-main") ?? here.current?.parentElement ?? null), []);
+  return <><span ref={here} hidden />{stage && createPortal(<div className={`${className} is-overall`} style={style} aria-hidden="true">{children}</div>, stage)}</>;
+}
+/** The one thing that lies over everything, the scorebug and the ticker too: it goes away and comes back with the new score. Only the controls stay above it. */
 export function TdShow({ e, team, pack, colors, ms, theme, foe = "#3A2F26", take = 0, power = 0 }: { /** The other side's color. */ foe?: string; take?: number; power?: number; theme: Theme; e: BugEvent; team: Team; pack: Exclude<Package, "d3">; colors: PanelColors; ms: number }) {
   const here = useRef<HTMLSpanElement>(null), [stage, set] = useState<Element | null>(null);
-  useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-stage") ?? here.current?.parentElement ?? null), []);
+  useLayoutEffect(() => set(here.current?.ownerDocument.querySelector(".gd-main") ?? here.current?.parentElement ?? null), []);
   const man = e.man, facts = [e.how, e.detail].filter((x): x is string => !!x);
   const p: P = {
     word: e.title, first: man?.first ?? team.city, last: man?.last ?? team.name, line: man ? `${man.pos} ${man.num}, ${team.name}` : team.name, facts, num: String(man?.num ?? 6), club: team.name, city: team.city, abbr: team.abbr,
     face: man ? <img src={portraitUrl(man, team.colors)} alt="" /> : <TeamLogo team={team} size={420} />, world: isAir(pack) ? <Air3D pack={pack} mode="score" win={colors.bg} lose={foe} take={take} power={power} /> : null, td: /touchdown|six|safety/i.test(`${e.kind} ${e.title}`), logo: (size) => <TeamLogo team={team} size={size} />,
   };
-  return <><span ref={here} className="gr-sr">{[e.title, ...facts].join(". ")}</span>{stage && createPortal(<div className="tx" data-pack={pack} aria-hidden="true" style={{ ...panelVars(colors), ...v({ "--ms": `${ms}ms`, "--n": p.last.length, "--w": p.word.length, "--low": `${pack in STATIONS ? STATIONS[pack as Station].covered : NETWORKS[pack as NetworkId].top ? 0 : NETWORKS[pack as NetworkId].covered}px` }) }}>{SCENES[pack](p)}<SeasonDress theme={theme} where="td" /></div>, stage)}</>;
+  return <><span ref={here} className="gr-sr">{[e.title, ...facts].join(". ")}</span>{stage && createPortal(<div className="tx" data-pack={pack} aria-hidden="true" style={{ ...panelVars(colors), ...v({ "--ms": `${ms}ms`, ...(pack === "fox" ? { "--beat": `${sceneBeat(pack, ms, FOX_LAST)}ms` } : {}), "--n": p.last.length, "--w": p.word.length, "--low": "0px" }) }}>{SCENES[pack](p)}<SeasonDress theme={theme} where="td" /></div>, stage)}</>;
 }

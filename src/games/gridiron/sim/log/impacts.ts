@@ -81,6 +81,14 @@ export function advance(list: Impact[], t: number, dt: number, speed: number): n
   return t;
 }
 
+/** Real seconds from one moment of the play to a later one, the catches in between counted: `advance` the other way round, so that what is heard waits as long as what is seen. */
+export function lasts(list: Impact[], from: number, to: number, speed: number): number {
+  if (speed > 2 || !list.some((x) => x.t < to && x.t + HOLD + BACK > from)) return Math.max(0, to - from) / speed;
+  let t = from, real = 0;
+  while (t < to) { const go = 0.0015 * speed * rateAt(list, t), part = Math.min(1, (to - t) / go); t += go; real += 0.0015 * part; }
+  return real;
+}
+
 const WORDS: Record<ImpactKind, [string, string]> = {
   hit: ["Big hit", "Crushing hit"], sack: ["Sack", "Buried him"], strip: ["Strip", "Knocked it loose"], pick: ["Picked off", "Picked off"], truck: ["Truck", "Ran him over"], stiffarm: ["Stiff-arm", "Stiff-arm"],
   ankles: ["Left him behind", "Left him behind"], hurdle: ["Hurdle", "Hurdle"], pancake: ["Pancake block", "Flattened him"], grab: ["What a catch", "What a catch"], breakup: ["Broken up", "Broken up"], stand: ["Touchdown-saving tackle", "Touchdown-saving tackle"], tackle: ["Tackle", "Tackle"], decleat: ["Off his feet", "Off his feet"], jar: ["Jarred loose", "Jarred loose"], blind: ["Blindside", "Blindside"],

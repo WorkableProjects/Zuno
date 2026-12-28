@@ -56,3 +56,4 @@
 @container nb (max-width: 460px) { .tv-bar.tv-college { zoom: 0.54; } .tv-bar.tv-hs { zoom: 0.51; } .tv-hs .hs-who b { font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { .nb-tv[data-tv="hs"] .tv-bar, .nb-tv[data-tv="college"] .tv-team, .sg:is([data-net="hs"], [data-net="college"]) * { animation-duration: 1ms !important; animation-delay: 0ms !important; } }
 [data-net="hs"] .op-half { color: #F3EBD6; } [data-net="hs"] .op-name strong { font-family: "Graduate", serif; font-weight: 400; font-stretch: 100%; font-size: min(calc(42cqw / (var(--n) * 0.7)), 13cqh); } [data-net="college"] .op-name strong { font-family: "Anton", sans-serif; font-weight: 400; font-size: min(calc(42cqw / (var(--n) * 0.5)), 14cqh); }
+/* The pennant is cream in every season, so what stands on it is navy. */ .tv-college .tv-per { color: #101B3C !important; }

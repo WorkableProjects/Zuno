@@ -10,8 +10,8 @@
 .gd-main > .sg { grid-area: 1 / 1 / 2 / 2; }
 /* The bar floats over the picture; whatever sits low on the screen stays clear of it. */
 .gd-main > .bug { grid-area: 1 / 1; align-self: end; }
-.gd-over, .gd-main > .sg { margin-bottom: 128px; }
-.gd[data-pregame] .gd-main > .sg { margin-bottom: 0; }
+.gd { --lift: 128px; } .gd-over, .gd-main > .sg { margin-bottom: 128px; }
+.gd[data-pregame] { --lift: 0px !important; } .gd[data-pregame] .gd-main > .sg { margin-bottom: 0; }
 /* Before kickoff the show has the whole picture; the bar arrives with the kick. */
 .gd[data-pregame] .gd-main > .sg { grid-row: 1 / 3; z-index: 7; }
 .gd[data-pregame] .bug, .gd[data-pregame] .gd-caption { visibility: hidden; }

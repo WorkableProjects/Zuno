@@ -75,11 +75,11 @@ html[data-theme="light"] .gs-jeopardy .gs-a, html[data-theme="light"] .gs-jeopar
 /* ---------- Headbands: question-mark cards through bokeh ---------- */
 .gs-headbands .gs-base { background: radial-gradient(90% 70% at 50% 40%, color-mix(in oklab, var(--gs-lite) 80%, transparent), color-mix(in oklab, var(--gs-deep) 82%, transparent) 78%); }
 .gs-headbands .gs-a { animation: gs-drift 28s var(--ease-in-out, ease-in-out) infinite alternate; }
-.gs-headbands .gs-b { animation: gs-spin 150s linear infinite; opacity: 0.8; }
-.gs-headbands .gs-c { animation: gs-spin-rev 110s linear infinite; opacity: 0.6; }
+.gs-headbands .gs-b { animation: scn-spin 150s linear infinite; opacity: 0.8; }
+.gs-headbands .gs-c { animation: scn-spin-rev 110s linear infinite; opacity: 0.6; }
 @keyframes gs-drift { from { transform: translate3d(-3%, 2%, 0) scale(1); } to { transform: translate3d(3%, -3%, 0) scale(1.06); } }
-@keyframes gs-spin { to { transform: rotate(360deg); } }
-@keyframes gs-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes scn-spin { to { transform: rotate(360deg); } }
+@keyframes scn-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
 
 /* ---------- LIAR: interrogation room ---------- */
 .gs-liar .gs-base { background: linear-gradient(180deg, color-mix(in oklab, var(--gs-deep) 92%, transparent), color-mix(in oklab, var(--g1) 14%, var(--gs-deep)) 100%); }
@@ -132,7 +132,7 @@ html[data-theme="light"] .gs-jeopardy .gs-a, html[data-theme="light"] .gs-jeopar
 .gs-railsweep {
   left: 50%; top: 50%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax; position: absolute;
   background: conic-gradient(from 0deg, transparent 0 80%, rgb(255 240 190 / 0.95) 94%, transparent 100%);
-  transform: rotate(40deg); animation: gs-spin 14s linear infinite;
+  transform: rotate(40deg); animation: scn-spin 14s linear infinite;
 }
 .gs-blackjack .gs-a { animation: gs-float 36s var(--ease-in-out, ease-in-out) infinite alternate; }
 .gs-blackjack .gs-b { animation: gs-float 26s var(--ease-in-out, ease-in-out) infinite alternate-reverse; }
@@ -184,11 +184,11 @@ html[data-theme="light"] .gs-ink { stroke-width: 2.6; }
   animation: gs-chase 0.9s steps(3, jump-none) infinite;
 }
 .gs-bulbs { -webkit-mask-image: linear-gradient(180deg, #000 0 9%, transparent 9% 91%, #000 91%); mask-image: linear-gradient(180deg, #000 0 9%, transparent 9% 91%, #000 91%); }
-.gs-feud .gs-b { top: 0; left: 0; right: 0; bottom: auto; height: 200%; inset: 0 0 auto 0; transform: translate3d(0, -50%, 0); animation: gs-fall 46s linear infinite; }
+.gs-feud .gs-b { top: 0; left: 0; right: 0; bottom: auto; height: 200%; inset: 0 0 auto 0; transform: translate3d(0, -50%, 0); animation: scn-fall 46s linear infinite; }
 .gs-confetti i { position: absolute; display: block; border-radius: 1px; opacity: 0.85; }
 .gs-boardglow { background: radial-gradient(ellipse 52% 40% at 50% 46%, color-mix(in oklab, var(--g1) 60%, transparent), transparent 72%); animation: gs-pulse 5s var(--ease-in-out, ease-in-out) infinite alternate; }
 @keyframes gs-chase { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(var(--s) * 3), 0, 0); } }
-@keyframes gs-fall { from { transform: translate3d(0, -50%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes scn-fall { from { transform: translate3d(0, -50%, 0); } to { transform: translate3d(0, 0, 0); } }
 @keyframes gs-pulse { from { opacity: 0.45; } to { opacity: 1; } }
 
 /* ---------- Gridiron GM: stadium under the lights ---------- */
@@ -221,7 +221,7 @@ html[data-theme="light"] .gs-gridiron .gs-base { background: linear-gradient(180
 /* ---------- Generic ---------- */
 .gs-generic .gs-base { background: radial-gradient(100% 80% at 50% 30%, color-mix(in oklab, var(--gs-lite) 80%, transparent), color-mix(in oklab, var(--gs-deep) 85%, transparent) 80%); }
 .gs-generic .gs-a { animation: gs-drift 30s var(--ease-in-out, ease-in-out) infinite alternate; }
-.gs-generic .gs-b { animation: gs-spin 200s linear infinite; opacity: 0.8; }
+.gs-generic .gs-b { animation: scn-spin 200s linear infinite; opacity: 0.8; }
 
 /* ---------- Still pose ---------- */
 html[data-motion-auto="still"] .gscene *,

@@ -3,8 +3,8 @@
    Sizes come from one tile, which is a share of the screen's width, so the whole page
    keeps its proportions from a laptop to a television.
    ========================================================================== */
-@property --w { syntax: "<length>"; inherits: true; initial-value: 80px; }
-.cx { --side-w: 0px; --page-x: clamp(20px, 5vw, 128px); --cx-card: color-mix(in oklab, var(--surface) 90%, transparent); --w: clamp(64px, 5.5vw, 132px); min-height: 100dvh; }
+@property --cx-w { syntax: "<length>"; inherits: true; initial-value: 80px; }
+.cx { --side-w: 0px; --page-x: clamp(20px, 5vw, 128px); --cx-card: color-mix(in oklab, var(--surface) 90%, transparent); --cx-w: clamp(64px, 5.5vw, 132px); min-height: 100dvh; }
 .cx .lx-page { max-width: none; margin: 0; padding: 24px var(--page-x) 96px; }
 html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%, #05070b); }
 
@@ -26,22 +26,22 @@ html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%,
 /* ---------- The row ---------- */
 .cx-home { display: flow-root; position: relative; animation: cx-in 420ms var(--ease) both; }
 @keyframes cx-in { from { opacity: 0; } }
-.cx-row { --big: calc(var(--w) * 1.6); display: flex; align-items: flex-start; column-gap: calc(var(--w) * 0.08); height: calc(var(--big) + 20px); padding: 8px var(--page-x) 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.cx-row { --big: calc(var(--cx-w) * 1.6); display: flex; align-items: flex-start; column-gap: calc(var(--cx-w) * 0.08); height: calc(var(--big) + 20px); padding: 8px var(--page-x) 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
 .cx-row::-webkit-scrollbar { display: none; }
 /* Room for the last tile to come all the way to the front. */
 .cx-row.is-keyed::after { content: ""; flex: none; width: calc(100vw - 2 * var(--page-x) - var(--big)); }
-.cx-tile { position: relative; flex: none; width: var(--w); height: var(--w); padding: 0; border: 0; border-radius: calc(var(--w) * 0.14); background: none; color: var(--text); cursor: pointer; transition: width 260ms var(--ease-out-expo), height 260ms var(--ease-out-expo); }
+.cx-tile { position: relative; flex: none; width: var(--cx-w); height: var(--cx-w); padding: 0; border: 0; border-radius: calc(var(--cx-w) * 0.14); background: none; color: var(--text); cursor: pointer; transition: width 260ms var(--ease-out-expo), height 260ms var(--ease-out-expo); }
 .cx-tile.is-on { width: var(--big); height: var(--big); }
 .cx-tile:focus, .cx-tile:focus-visible { outline: none; box-shadow: none; }
 .cx-tile-art { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; background: linear-gradient(165deg, color-mix(in oklab, var(--game, var(--surface-2)) 58%, #0c1017), color-mix(in oklab, var(--game, var(--surface)) 12%, #0c1017)); }
 .cx-tile-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .cx-tile-art .tile-render { inset: 6%; width: 88%; height: 88%; object-fit: contain; }
 .cx-glyph { position: absolute; inset: 0; display: grid; place-items: center; background: var(--cx-card); } .cx-glyph svg { width: 46%; height: 46%; }
 /* The ring around the chosen tile: brighter where the light of the mark catches it. */
-.cx-tile::after { content: ""; position: absolute; inset: -5px; border-radius: calc(var(--w) * 0.14 + 5px); padding: 2px; background: linear-gradient(140deg, var(--mark-b), var(--text) 40%, var(--text) 60%, var(--mark-a)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; transition: opacity 160ms var(--ease); }
+.cx-tile::after { content: ""; position: absolute; inset: -5px; border-radius: calc(var(--cx-w) * 0.14 + 5px); padding: 2px; background: linear-gradient(140deg, var(--mark-b), var(--text) 40%, var(--text) 60%, var(--mark-a)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0; transition: opacity 160ms var(--ease); }
 .cx-tile.is-on::after { opacity: 0.45; } .cx-tile.is-on:is(:hover, :focus)::after { opacity: 1; }
 .cx-tile:active .cx-tile-art { transform: scale(0.97); }
-.cx-tile-name { position: absolute; bottom: calc(var(--w) * 0.12); left: calc(100% + var(--w) * 0.16); font: 400 clamp(18px, 1.65vw, 36px) / 1.2 var(--font-ui); white-space: nowrap; pointer-events: none; animation: cx-name 320ms var(--ease-out-expo) 60ms both; }
-.cx-tile-name.is-left { left: auto; right: calc(100% + var(--w) * 0.16); }
+.cx-tile-name { position: absolute; bottom: calc(var(--cx-w) * 0.12); left: calc(100% + var(--cx-w) * 0.16); font: 400 clamp(18px, 1.65vw, 36px) / 1.2 var(--font-ui); white-space: nowrap; pointer-events: none; animation: cx-name 320ms var(--ease-out-expo) 60ms both; }
+.cx-tile-name.is-left { left: auto; right: calc(100% + var(--cx-w) * 0.16); }
 @keyframes cx-name { from { opacity: 0; transform: translateX(-10px); } }
 
 /* ---------- Cards ---------- */
@@ -55,7 +55,7 @@ html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%,
 .cx-meter { display: block; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--text) 20%, transparent); overflow: hidden; } .cx-meter i { display: block; height: 100%; background: var(--text); transform-origin: 0 50%; }
 
 /* ---------- Welcome ---------- */
-.cx-welcome { display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; min-height: max(440px, calc(100dvh - var(--w) * 1.6 - 120px)); padding-bottom: clamp(20px, 3.4vw, 72px); animation: hub-in 420ms var(--ease-out-expo) both; }
+.cx-welcome { display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; min-height: max(440px, calc(100dvh - var(--cx-w) * 1.6 - 120px)); padding-bottom: clamp(20px, 3.4vw, 72px); animation: hub-in 420ms var(--ease-out-expo) both; }
 .cx-pills { display: flex; flex-wrap: wrap; gap: 12px; padding: 0 var(--page-x); }
 .cx-pill { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--cx-card); color: var(--text); font: 500 16px / 1 var(--font-ui); cursor: pointer; } .cx-pill:hover { background: color-mix(in oklab, var(--text) 16%, var(--cx-card)); } .cx-pill:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .cx-welcome .cx-card { height: clamp(290px, 26vw, 560px); justify-content: space-between; }
@@ -74,8 +74,8 @@ html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%,
 /* ---------- One game ---------- */
 @keyframes hub-in { from { opacity: 0; transform: translateY(18px); } }
 .hub { animation: hub-in 460ms var(--ease-out-expo) both; }
-.hub-hero { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-height: max(330px, calc(100dvh - var(--w) * 1.6 - clamp(190px, 16vw, 340px))); padding: 24px var(--page-x) clamp(28px, 3.2vw, 72px); }
-.hub-plain .hub-hero { min-height: max(330px, calc(100dvh - var(--w) * 1.6 - 120px)); padding-bottom: 12vh; }
+.hub-hero { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-height: max(330px, calc(100dvh - var(--cx-w) * 1.6 - clamp(190px, 16vw, 340px))); padding: 24px var(--page-x) clamp(28px, 3.2vw, 72px); }
+.hub-plain .hub-hero { min-height: max(330px, calc(100dvh - var(--cx-w) * 1.6 - 120px)); padding-bottom: 12vh; }
 .hub-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; font: 600 14px / 1 var(--font-ui); } .hub-chips span { padding: 7px 10px; border: 1.5px solid color-mix(in oklab, var(--text) 70%, transparent); }
 .hub-title { margin: 0; max-width: min(100%, 15ch); font: 300 clamp(36px, 3.9vw, 88px) / 1.08 var(--font-ui); letter-spacing: -0.01em; text-wrap: balance; }
 .hub-title.is-game { font: 400 clamp(44px, 5.6vw, 128px) / 1 var(--game-font, var(--font-display)); letter-spacing: 0; } .hub[data-game="gridiron"] .hub-title { font-weight: 900; font-size: clamp(60px, 7.4vw, 168px); line-height: 0.86; text-transform: uppercase; }
@@ -107,7 +107,7 @@ html[data-theme="dark"] .cx { --cx-card: color-mix(in oklab, var(--surface) 62%,
 
 /* ---------- Phones ---------- */
 @media (max-width: 760px) {
-  .cx { --w: 72px; }
+  .cx { --cx-w: 72px; }
   .cx-top { padding: 10px 12px 10px 20px; } .cx-tabs { gap: 0; } .cx-tab { font-size: 18px; padding: 0 10px; } .cx-tools { gap: 0; } .cx-icon { width: 44px; height: 44px; } .cx-icon > svg { width: 22px; height: 22px; } .cx-me .avatar, .cx-me .deco { zoom: 0.8; } .cx-top .cx-clock { display: none; }
   .cx-cards { grid-auto-columns: min(74vw, 320px); } .cx-welcome .cx-card { height: 290px; } .cx-trophies .trophy { width: 44px; }
   .cx-welcome { min-height: calc(100dvh - 230px); }

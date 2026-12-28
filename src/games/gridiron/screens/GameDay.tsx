@@ -1,3 +1,6 @@
+import { OPEN_SKIES } from "../gmEngine";
+import { setGodMode } from "../gmGod";
+import { SkyPick } from "../shell/SkyPick";
 import { endHook } from "../gmHook";
 import { useSystemMenuOpen } from "../../../lib/systemMenu";
 import { Impact, Momentum, PlayCard } from "../broadcast/Impact";
@@ -261,6 +264,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
           {f.coaching && !lock && f.staffCalls && !pregame && !segment && !f.sim && status !== "final" && (
             <button type="button" className="gd-staff" onClick={() => f.setStaffCalls(false)}><Headset size={16} aria-hidden="true" /><span>Coordinators are calling</span><strong>Call the plays myself</strong></button>
           )}
+          {c.god?.on && !pregame && !segment && !replaying && !reviewing && !f.sim && status !== "final" && <GodSky f={f} week={game.week} />}
           {status === "between" && !replaying && !f.sim && (
             <div className="gd-next">
               <button type="button" className="btn btn-primary" onClick={f.nextSnap} autoFocus>
@@ -427,13 +431,29 @@ function SimCard({ f, sim }: { f: GameFlow; sim: Sim }) {
   );
 }
 
+/** God Mode's own button, in the corner: the weather of this game, now. */
+function GodSky({ f, week }: { f: GameFlow; week: number }) {
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null), g = f.g;
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }, esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setOpen(false); } };
+    window.addEventListener("pointerdown", away); window.addEventListener("keydown", esc, true);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc, true); };
+  }, [open]);
+  return (
+    <div className="gd-sky" ref={box}>
+      {open && <div className="gd-sky-list">{f.skyNext && <p role="status">{f.skyNext} when this play is over.</p>}<SkyPick value={f.skyNext ?? g.weather} seed={g.seed} week={week} roof={!!g.home.dome || g.weather === "Dome"} onPick={(x) => { if (x) f.godSky(x); setOpen(false); }} /></div>}
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}><Zap size={18} aria-hidden="true" />God Mode</button>
+    </div>
+  );
+}
 /** Playback, skipping and view settings. Slides away when the pointer rests, and comes back for the pointer, a tap or the Tab key. */
 function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showSkip, setShowSkip, drawer, setDrawer }: { f: GameFlow; open: boolean; showSkip: boolean; setShowSkip: (b: boolean) => void; showKeys: boolean; setShowKeys: (b: boolean) => void; showView: boolean; setShowView: (b: boolean) => void; drawer: boolean; setDrawer: (b: boolean) => void }) {
   const { paused, status, replaying, simBlocked, settings, theme } = f;
   const skipRef = useRef<HTMLDivElement>(null);
   /** One thing open under the bar at a time. */
-  const { c } = useGm();
-  const [showGod, setShowGod] = useState(false);
+  const { c, update } = useGm();
+  const [showGod, setShowGod] = useState(false), [asked, setAsked] = useState(false);
   const openOnly = (x: "skip" | "view" | "keys" | "god" | null) => { setShowGod(x === "god"); setShowSkip(x === "skip"); setShowView(x === "view"); setShowKeys(x === "keys"); };
   useEffect(() => {
     if (!showSkip) return;
@@ -475,6 +495,9 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
       <div id="gd-view" className="gd-pop" role="group" aria-label="Settings" hidden={!showView}>
         {isAir(theme.tv) && <div className="gd-pop-row"><span>Commentary</span><Seg label="Commentary" value={settings.commentary ? "on" : "off"} options={[["on", "On"], ["off", "Off"]]} onChange={(x) => { if (x === "off") hushBooth(); f.setSettings({ ...settings, commentary: x === "on" }); window.setTimeout(() => warm(theme.tv as AirPack), 50); }} /></div>}
         {isAir(theme.tv) && settings.commentary && <div className="gd-pop-row"><span>Booth sound</span><Seg label="Booth sound" value={settings.booth} options={[["both", "With effects"], ["voices", "Voices first"]]} onChange={(booth) => f.setSettings({ ...settings, booth })} /></div>}
+        {!f.lock && <div className="gd-pop-row"><span>God Mode</span><Seg label="God Mode" value={c.god?.on ? "on" : "off"} options={[["on", asked ? "Yes, on" : "On"], ["off", "Off"]]} onChange={(x) => { const on = x === "on"; if (on && !c.god && !asked) return setAsked(true); setAsked(false); setGodMode(c, on); update(); f.refresh(); }} /></div>}
+        {asked && <p className="gd-pop-note" role="status">God Mode marks this save for good. Press On once more.</p>}
+        {c.god?.on && <div className="gd-pop-row"><span>Weather</span>{f.g.home.dome || f.g.weather === "Dome" ? <span className="meta">Indoors</span> : <Seg label="Weather" value={f.skyNext ?? f.g.weather} options={OPEN_SKIES.map((s) => [s, s] as [typeof f.g.weather, string])} onChange={f.godSky} />}</div>}
         {f.coaching && <div className="gd-pop-row"><span>Your part</span><Seg label="Your part" value={settings.control === "auto" ? (f.playable ? "play" : "coach") : settings.control} options={f.lock ? [["coach", "Watch him"], ["play", "Play him"]] : [["coach", "Coach"], ["play", "Play"]]} onChange={(control) => f.setSettings({ ...settings, control })} /></div>}
         {f.coaching && !f.lock && <div className="gd-pop-row"><span>Your side</span><Seg label="Your side of the ball" value={settings.part} options={[["both", "Both"], ["offense", "Offense"], ["defense", "Defense"]]} onChange={(part) => f.setSettings({ ...settings, part })} /></div>}
         {f.coaching && !f.lock && settings.part !== "both" && <div className="gd-pop-row"><span>The rest</span><Seg label="The rest of the game" value={settings.rest} options={[["ahead", "Play ahead"], ["watch", "Watch it"]]} onChange={(rest) => f.setSettings({ ...settings, rest })} /></div>}

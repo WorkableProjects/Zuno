@@ -1,10 +1,10 @@
 /**
- * The last screen before a game: the best man of each club, in what he will really wear, and one list of things to settle. Ready is always
- * on top. The network, your part in the game and the uniforms each open a page of their own in the same place; a network is chosen with one
- * press and shown with a second.
+ * The last screen before a game: the two crests side by side in the middle, the best man of each club beside them in what he will really wear, and
+ * under the crests everything there is to settle, on small tiles. Ready is always on top. What needs more room opens a page of its own in the
+ * same place; a network is chosen with one press and shown with a second.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronRight, Flame, Gamepad2, Headset, Mic, Play, Radio, Shirt, Swords } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Flame, Gamepad2, Headset, Mic, Play, Radio, Shirt, Swords, Zap } from "lucide-react";
 import { quiet as hushBooth, say, warm } from "../broadcast/air/booth";
 import { isAir } from "../broadcast/air/engine";
 import { bugState, type Seen } from "../broadcast/bugState";
@@ -24,6 +24,7 @@ import type { Duel, Side } from "../field3d/duel";
 import { closetOf, inkHex, uniformOf, type Ink } from "../field3d/uniforms";
 import { again } from "../../../lib/again";
 import { gameSeed } from "../gmCareer";
+import { setGodMode } from "../gmGod";
 import { wearOf } from "../gmGear";
 import { startHook } from "../gmHook";
 import { teamRating } from "../gmLeague";
@@ -37,7 +38,8 @@ import { TeamLogo, useGm } from "../screens/ui";
 import { abilityOf } from "../sim/abilities/defs";
 import { CountUp } from "./parts";
 import { portraitUrl } from "./portrait";
-import { recordOf } from "./selectors";
+import { forecast, recordOf } from "./selectors";
+import { SkyIcon, SkyPick } from "./SkyPick";
 import { deviceNow } from "./stillness";
 import { teamVars } from "./theme";
 import { Place, VERSUS, versusVars } from "./versus";
@@ -48,7 +50,7 @@ import "./matchup.css";
 const v = (o: Record<string, string | number>) => o as CSSProperties;
 const SEEN = { quarter: 2, clock: 512, down: 2, dist: 7, ballOn: 62, poss: 0, phase: "play", score: [17, 14], timeouts: [3, 2], challenges: [2, 2], perHalf: 3, periodOver: false } as unknown as Seen;
 const Jersey = ({ shell, body, trim, number, pants }: { shell: string; body: string; trim: string; number: string; pants: string }) => <svg viewBox="0 0 60 74" aria-hidden="true"><path d="M20 3c-7 0-11 5-11 11 0 4 1 7 3 9h9l1-4h9V13c0-6-4-10-11-10z" fill={shell} transform="translate(9 0)" /><path d="M20 27h20l12 6-4 11-6-2v14H18V42l-6 2-4-11z" fill={body} /><path d="M9 39l4 1.500 1-3.500-4-1.700zM51 39l-4 1.500-1-3.500 4-1.700z" fill={trim} /><path d="M27 35h6v14h-6z" fill={number} /><path d="M18 57h24l1 14H33l-3-9-3 9H17z" fill={pants} /></svg>;
-type Page = "main" | "network" | "sides" | "jerseys" | "stars";
+type Page = "main" | "network" | "sides" | "jerseys" | "stars" | "weather";
 
 /** The best men of a club that can play, the ones with a takeover first. */
 const bestOf = (c: { players: Record<number, Player> }, t: Team) => Object.values(c.players).filter((p) => p.teamId === t.id && !p.ps && !p.injury && !["K", "P", "LS"].includes(p.pos)).sort((a, b) => ovr(b) - ovr(a) || a.id - b.id);
@@ -57,7 +59,7 @@ const takeover = (p: Player) => (p.abilities ?? []).map(abilityOf).find((a) => a
 export default function Matchup({ game, side, onPick, onClose }: { game: ScheduledGame; side: 0 | 1; onPick: () => void; onClose: () => void }) {
   const { c, update } = useGm(), [saved, setSaved] = useState(loadSettings), pad = usePlayPad(), kind = usePadKind();
   const [page, setPage] = useState<Page>("main"), [whose, setWhose] = useState<0 | 1>(side), [sheets, setSheets] = useState(false), [show, setShow] = useState<{ id: NetworkId | Station; n: number } | null>(null);
-  const [flat, setFlat] = useState(false), [ready, setReady] = useState(false), [going, setGoing] = useState(false), [, redraw] = useState(0);
+  const [flat, setFlat] = useState(false), [ready, setReady] = useState(false), [going, setGoing] = useState(false), [asked, setAsked] = useState(false), [, redraw] = useState(0);
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), duel = useRef<Duel | null>(null), hush = useRef<(() => void) | null>(null);
   const teams = [c.teams[game.home], c.teams[game.away]] as [Team, Team], nfl = !!teams[0].nfl, colors = matchupColors(teams[0], teams[1]);
   const seed = gameSeed(c, game), best = useMemo(() => teams.map((t) => bestOf(c, t)), [c, game.id]), rate = useMemo(() => teams.map((t) => teamRating(t, c.players).ovr), [c, game.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,7 +81,6 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
     return () => { gone = true; duel.current = null; d?.dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { duel.current?.dress(sides); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (duel.current) duel.current.aside = page === "jerseys" && whose === side ? side : null; }, [page, whose, side, ready]);
   useEffect(() => { if (duel.current) duel.current.covered = !!show; }, [show]);
   useEffect(() => () => { hush.current?.(); hushBooth(); }, []);
 
@@ -111,6 +112,14 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
   /** Whose page this is: the one that was picked, or whoever really gets the game. */
   const theme0 = { year: c.year, week: game.week, round: game.round, conf: teams[0].conf, today: new Date() };
   const pack: Package = teams[0].level ?? (chosen !== "auto" ? chosen as Package : nfl ? pickStation({ seed: c.seed, year: c.year, game, slot: kickoffAt(seed, game.week, game.round).slot, awayConf: teams[1].conf, theme: pickThemeId(theme0) }) : pickNetwork({ seed: c.seed, year: c.year, week: game.week }));
+  /** The sky over it: as it comes, or as it was picked. God Mode opens the same page from its own button. */
+  const roof = !!teams[0].dome, sky = forecast(c, game).sky, over = game.sky && !roof ? game.sky : null, coming = forecast(c, { ...game, sky: undefined }).sky, god = !!c.god?.on;
+  const putSky = (x: typeof game.sky) => { if (x) game.sky = x; else delete game.sky; gmUi("tab"); update(); redraw((n) => n + 1); };
+  const putGod = () => {
+    // The first time it marks the save for good, so it is asked once.
+    if (!god && !c.god && !asked) { setAsked(true); gmUi("tab"); return; }
+    setGodMode(c, !god); setAsked(false); gmUi(god ? "tab" : "confirm"); update(god ? "God Mode is off." : "God Mode is on."); redraw((n) => n + 1);
+  };
   const closet = (i: 0 | 1) => {
     const t = teams[i], own = t.uniform ?? (nfl ? null : uniformOf(t)), hex = (n: Ink) => inkHex(n, t.colors), at = i ? "away" as const : "home" as const;
     const sets = nfl && !t.uniform ? setsOf(t.abbr).map((s, k) => ({ k, name: s.name, shell: s.shell[0], kit: s.home })) : own ? [{ k: 0, name: i ? "Road" : "Home", shell: own.shell[0], kit: i ? own.away : own.home }, ...closetOf(t).map((a, k) => ({ k: k + 2, name: a.name, shell: a.shell[0], kit: a.kit }))] : [];
@@ -118,22 +127,26 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
     const put = (k: number | undefined) => { t.closet = { ...t.closet, [at]: k }; if (k !== undefined) delete t.picksKit; gmUi("tab"); update(); redraw((n) => n + 1); };
     return { sets, picked, worn, hex, put };
   };
-  const row = (id: Page, icon: ReactNode, name: string, value: string) => <button key={id} type="button" className="mu-row" data-page={id} onClick={() => { gmUi("tab"); setPage(id); }}>{icon}<b>{name}</b><span>{value}</span><ChevronRight aria-hidden="true" /></button>;
+  const row = (id: Page, icon: ReactNode, name: string, value: string) => <button key={id} type="button" className="mu-row is-tile" data-page={id} onClick={() => { gmUi("tab"); setPage(id); }}>{icon}<span className="mu-two"><b>{name}</b><small>{value}</small></span><ChevronRight aria-hidden="true" /></button>;
   const pickRow = (on: boolean, name: string, about: string, go: () => void, more?: ReactNode, mark?: ReactNode, first = false) => <button key={name} type="button" role="radio" aria-checked={on} className="mu-row is-pick" {...(on || first ? { "data-nav-default": "" } : {})} onClick={go}>{mark}<span className="mu-two"><b>{name}</b><small>{about}</small></span>{more ?? (on && <Check aria-hidden="true" />)}</button>;
   const shown = closet(whose), touchdown: BugEvent = { kind: "touchdown", size: "takeover", side, title: "Touchdown", how: "38 yards", detail: "7 plays, 80 yards", scoreFrom: [10, 14] };
 
   const pages: Record<Page, () => ReactNode> = {
     main: () => <>
-      <p className="mu-you"><TeamLogo team={teams[side]} size={54} /><span className="mu-two"><small>{teams[side].city}, {side ? "away" : "home"}, {recordOf(c, teams[side].id)}</small><b>{teams[side].name}</b></span><span><small>Ovr</small><b><CountUp value={rate[side]} /></b></span></p>
       <button type="button" className="mu-ready" data-nav-default onClick={start}><i aria-hidden="true" />Ready</button>
-      {isAir(pack) && <button type="button" className="mu-row mu-talk" role="switch" aria-checked={saved.commentary} onClick={() => { const on = !saved.commentary; keep({ commentary: on }); gmUi("tab"); if (on) { warm(pack); say(pack, "open", 9); } else hushBooth(); }}><Mic /><b>Commentary</b><span>{saved.commentary ? "On" : "Off"}</span><i aria-hidden="true"><i /></i></button>}
-      {row("network", <Radio />, "Network", named)}
-      {row("sides", part === "play" ? <Gamepad2 /> : <Headset />, "Sides", `${part === "play" ? "Play it" : "Coach it"}, ${saved.part === "both" ? "both sides" : `${saved.part} only`}`)}
-      <label className="mu-row mu-diff" style={v({ "--at": saved.difficulty === "hard" ? 1 : 0 })}><Flame /><b>Difficulty</b><span>{saved.difficulty === "hard" ? "Hard, 1.7 times" : "Regular"}</span><i><i aria-hidden="true" /><input type="range" min={0} max={1} step={1} value={saved.difficulty === "hard" ? 1 : 0} aria-label="Difficulty" aria-valuetext={saved.difficulty === "hard" ? "Hard, 1.7 times harder" : "Regular"} onChange={(e) => { keep({ difficulty: e.target.value === "1" ? "hard" : "regular" }); gmUi("tab"); }} /></i></label>
-      {row("jerseys", <Shirt />, "Jerseys", shown.sets.find((s) => s.k === closet(side).worn)?.name ?? "Your club's choice")}
-      {row("stars", <Swords />, "Players to watch", `${best[side][0].last} against ${best[side ? 0 : 1][0].last}`)}
-      <button type="button" className="mu-row" onClick={() => setSheets(true)}><Gamepad2 /><b>Controls</b><span>{pad ? (kind === "xbox" ? "Xbox controller ready" : "PS5 controller ready") : "Keyboard and controller"}</span><ChevronRight aria-hidden="true" /></button>
+      <div className="mu-tiles">
+        {row("network", <Radio aria-hidden="true" />, "Network", named)}
+        {row("sides", part === "play" ? <Gamepad2 aria-hidden="true" /> : <Headset aria-hidden="true" />, "Sides", `${part === "play" ? "Play it" : "Coach it"}, ${saved.part === "both" ? "both sides" : `${saved.part} only`}`)}
+        {row("jerseys", <Shirt aria-hidden="true" />, "Jerseys", shown.sets.find((s) => s.k === closet(side).worn)?.name ?? "Your club's choice")}
+        {row("weather", <SkyIcon sky={roof ? "Dome" : over ?? "Dome"} />, "Weather", roof ? "Indoors" : over ? `${sky}, picked` : sky)}
+        <label className="mu-row is-tile mu-diff" style={v({ "--at": saved.difficulty === "hard" ? 1 : 0 })}><Flame aria-hidden="true" /><span className="mu-two"><b>Difficulty</b><small>{saved.difficulty === "hard" ? "Hard, 1.7 times" : "Regular"}</small></span><i><i aria-hidden="true" /><input type="range" min={0} max={1} step={1} value={saved.difficulty === "hard" ? 1 : 0} aria-label="Difficulty" aria-valuetext={saved.difficulty === "hard" ? "Hard, 1.7 times harder" : "Regular"} onChange={(e) => { keep({ difficulty: e.target.value === "1" ? "hard" : "regular" }); gmUi("tab"); }} /></i></label>
+        <button type="button" className="mu-row is-tile mu-talk mu-god" role="switch" aria-checked={god} data-asked={asked || undefined} onClick={putGod} onBlur={() => setAsked(false)}><Zap aria-hidden="true" /><span className="mu-two"><b>God Mode</b><small>{asked ? "Marks this save. Press again" : god ? "On" : "Off"}</small></span><i aria-hidden="true"><i /></i></button>
+        <button type="button" className="mu-row is-tile" data-page="stars" aria-label={`To watch. Players to watch: ${best[side][0].last} against ${best[side ? 0 : 1][0].last}`} onClick={() => { gmUi("tab"); setPage("stars"); }}><Swords aria-hidden="true" /><span className="mu-two"><b>To watch</b><small>{best[side][0].last}, {best[side ? 0 : 1][0].last}</small></span><ChevronRight aria-hidden="true" /></button>
+        <button type="button" className="mu-row is-tile" onClick={() => setSheets(true)}><Gamepad2 aria-hidden="true" /><span className="mu-two"><b>Controls</b><small>{pad ? (kind === "xbox" ? "Xbox ready" : "PS5 ready") : "Keys and pad"}</small></span><ChevronRight aria-hidden="true" /></button>
+        {isAir(pack) && <button type="button" className="mu-row is-tile mu-talk" role="switch" aria-checked={saved.commentary} onClick={() => { const on = !saved.commentary; keep({ commentary: on }); gmUi("tab"); if (on) { warm(pack); say(pack, "open", 9); } else hushBooth(); }}><Mic aria-hidden="true" /><span className="mu-two"><b>Commentary</b><small>{saved.commentary ? "On" : "Off"}</small></span><i aria-hidden="true"><i /></i></button>}
+      </div>
     </>,
+    weather: () => <SkyPick value={over ?? undefined} seed={seed} week={game.week} roof={roof} forecast={coming} onPick={putSky} className="mu-row is-pick" />,
     network: () => <div className="mu-list" role="radiogroup" aria-label="Network">
       {pickRow(chosen === "auto", nfl ? "Whoever has the game" : "Surprise me", nfl ? "The station that would carry it" : "Another one every week", () => network("auto"))}
       {isAir(pack) && saved.commentary && <div className="mu-seg is-two" role="radiogroup" aria-label="Booth sound" style={v({ "--at": saved.booth === "voices" ? 1 : 0 })}><i aria-hidden="true" />{([["both", "With effects"], ["voices", "Voices first"]] as const).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={saved.booth === k} onClick={() => { keep({ booth: k }); gmUi("tab"); }}>{t}</button>)}</div>}
@@ -158,23 +171,23 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
     </>,
     stars: () => <div className="mu-stars">{([side, side ? 0 : 1] as Array<0 | 1>).map((i) => <section key={i} style={teamVars(teams[i])}><h3>{teams[i].name}</h3><ul>{best[i].slice(0, 4).map((p, n) => { const a = takeover(p); return <li key={p.id} style={v({ "--i": n })}><img src={portraitUrl(p, teams[i].colors)} alt="" /><span className="mu-two"><b>{p.first} {p.last}</b><small>{p.pos} {p.num}{a ? `. ${a.name}: ${a.text}` : ""}</small></span><em>{ovr(p)}</em></li>; })}</ul></section>)}<button type="button" className="mu-row" data-nav-default onClick={back}><ArrowLeft aria-hidden="true" /><b>Back</b></button></div>,
   };
-  const title: Record<Page, string> = { main: "", network: "Network", sides: "Sides", jerseys: "Jerseys", stars: "Players to watch" };
+  const title: Record<Page, string> = { main: "", weather: "Weather", network: "Network", sides: "Sides", jerseys: "Jerseys", stars: "Players to watch" };
   const theme = show && look(show.id);
   return (
     <div className="mu" data-pack={pack} style={versusVars(VERSUS[pack])} ref={root} data-nav-scope data-side={side ? "left" : "right"} data-going={going || undefined} role="dialog" aria-modal="true" aria-label={`${teams[1].name} at ${teams[0].name}`}>
       <Place pack={pack} teams={teams} />
+      {over && over !== "Clear" && <div className={`mu-sky is-${over.toLowerCase()}`} key={over} aria-hidden="true"><i /><i /></div>}
       <div className="mu-duel" ref={stage} data-ready={ready || undefined} aria-hidden="true" />
       {flat && <div className="mu-flat" aria-hidden="true">{([1, 0] as const).map((i) => <span key={i}><TeamLogo team={teams[i]} size={260} /><img src={portraitUrl(best[i][0], teams[i].colors)} alt="" /></span>)}</div>}
-      {([1, 0] as const).map((i) => <p key={i} className={`mu-top${i ? "" : " is-r"}`}>{best[i].slice(0, 3).map((p, k) => <span key={p.id} style={v({ "--i": k })}><i aria-hidden="true">✕</i>{p.first[0]}. {p.last}</span>)}</p>)}
       <span className="mu-vs" aria-hidden="true">{nfl && <svg viewBox="690 155 590 730"><LeagueInline /></svg>}<b>at</b></span>
-      {([1, 0] as const).map((i) => <div key={i} className={`mu-club${i ? "" : " is-r"}`} data-under={i === side || undefined}><em>{i ? "Away" : "Home"}</em><span><small>Ovr</small><strong><CountUp value={rate[i]} /></strong></span><i aria-hidden="true" /><span><small>{teams[i].city}</small><strong>{teams[i].name}</strong><small>{recordOf(c, teams[i].id)}</small></span></div>)}
+      {([1, 0] as const).map((i) => <div key={i} className={`mu-club${i ? "" : " is-r"}`} data-mine={i === side || undefined} style={teamVars(teams[i])}><p><em>{i ? "Away" : "Home"}</em>{teams[i].city}, {recordOf(c, teams[i].id)}</p><div><strong>{teams[i].name}</strong><span><small>Ovr</small><b><CountUp value={rate[i]} /></b></span></div><p className="mu-names">{best[i].slice(0, 3).map((p, k) => <span key={p.id} style={v({ "--i": k })}>{p.first[0]}. {p.last}</span>)}</p></div>)}
       <section className="mu-panel" aria-label="Before the game" inert={!!show}>
         <div className="mu-page" key={page} data-on={page} data-sub={page !== "main" || undefined}>
           {page !== "main" && <header><button type="button" onClick={back} aria-label="Back"><ArrowLeft aria-hidden="true" /></button><h2>{title[page]}</h2></header>}
           {pages[page]()}
         </div>
       </section>
-      <footer className="mu-foot"><button type="button" onClick={back}><kbd>{pad ? (kind === "xbox" ? "B" : "○") : "Esc"}</kbd>{page === "main" ? "Leave" : "Back"}</button>{page === "network" && <span>One press chooses, a second one shows it</span>}</footer>
+      <footer className="mu-foot">{god && <button type="button" className="mu-godsky" onClick={() => { gmUi("tab"); setPage("weather"); }}><Zap aria-hidden="true" />God Mode<small>{roof ? "Indoors" : sky}</small></button>}<button type="button" onClick={back}><kbd>{pad ? (kind === "xbox" ? "B" : "○") : "Esc"}</kbd>{page === "main" ? "Leave" : "Back"}</button>{page === "network" && <span>One press chooses, a second one shows it</span>}</footer>
       {show && theme && (
         <button type="button" className="mu-show" autoFocus onClick={back} aria-label={`${(show.id in STATIONS ? STATIONS[show.id as Station] : NETWORKS[show.id as NetworkId]).name}, preview. Press to close`}>
           <span className="mu-screen"><span className="bp-shot gd" data-net={theme.net} data-preview="" key={show.n} style={{ ...themeVars(theme), "--h": teams[0].colors[0] } as CSSProperties}>

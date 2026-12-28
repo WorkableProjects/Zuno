@@ -2,8 +2,8 @@
 .nb { position: relative; z-index: 6; user-select: none; pointer-events: none; font-variant-numeric: tabular-nums; }
 .nb, .nb * { box-sizing: border-box; } .nb em, .nb i { font-style: normal; }
 .gd-main > .nb { grid-area: 1 / 1; } .gd[data-pregame] .nb { visibility: hidden; } .gd[data-paused] .nb * { animation-play-state: paused !important; }
-.gd[data-net="prime"] .gd-over, .gd[data-net="prime"] .gd-main > .sg { margin-bottom: 104px; } .gd[data-net="one"] .gd-over, .gd[data-net="one"] .gd-main > .sg { margin-bottom: 168px; }
-.gd:is([data-net="classic"], [data-net="vision"]) .gd-over, .gd:is([data-net="classic"], [data-net="vision"]) .gd-main > .sg { margin-bottom: 14px; }
+.gd[data-net="prime"] { --lift: 104px; } .gd[data-net="prime"] .gd-over, .gd[data-net="prime"] .gd-main > .sg { margin-bottom: 104px; } .gd[data-net="one"] { --lift: 168px; } .gd[data-net="one"] .gd-over, .gd[data-net="one"] .gd-main > .sg { margin-bottom: 168px; }
+.gd:is([data-net="classic"], [data-net="vision"]) { --lift: 14px; } .gd:is([data-net="classic"], [data-net="vision"]) .gd-over, .gd:is([data-net="classic"], [data-net="vision"]) .gd-main > .sg { margin-bottom: 14px; }
 .gd[data-net][data-pregame] .gd-main > .sg { margin-bottom: 0; }
 
 /* Bars that hang at the top make room for the controls whenever those are open, and the controls lie over every scorebug. */

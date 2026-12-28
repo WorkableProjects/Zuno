@@ -5,6 +5,7 @@ import { loadSoundLevel, saveSoundLevel, StadiumSound, type Scene, type SoundLev
 import { cuesFor, type View } from "../gmFieldSfx";
 import type { PlayRecord } from "../gmEngine";
 import type { PlayScript, Team, Weather } from "../gmTypes";
+import { felt, impactsOf } from "../sim/log/impacts";
 import type { PlayLog } from "../sim/log/playlog";
 import type { Seen } from "./bugState";
 
@@ -22,6 +23,8 @@ interface Heard {
   script: PlayScript | null;
   rec: PlayRecord | null | undefined;
   log: PlayLog | null;
+  /** The picture catches for an instant on a big hit. */
+  catches: boolean;
   /** False for replays and reviews, where the crowd has already had its say. */
   live: boolean;
   /** The weather to be heard now. */
@@ -55,6 +58,8 @@ export function useStadiumSound(h: Heard) {
   useEffect(() => sound.setSky(sky), [sound, sky]);
   useEffect(() => sound.duck(near), [sound, near]);
   useEffect(() => sound.playback(speed, view), [sound, speed, view]);
+  const { log, catches } = h;
+  useEffect(() => sound.catches(catches && log ? felt(impactsOf(log)) : []), [sound, log, catches]);
   useEffect(() => {
     const { rec, log, neutral } = now.current;
     sound.load(script && rec ? cuesFor({ script, spec: rec.spec, poss: rec.poss, down: rec.spec.special ? 0 : rec.down, neutral, log }) : [], now.current.seek?.t ?? 0, { live, dir: rec?.spec.dir ?? 1 });

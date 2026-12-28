@@ -542,7 +542,7 @@ export function recordResult(c: Career, g: ScheduledGame, result: GameResult) {
  * a team that cannot do it on its own gets help.
  */
 export function playOut(c: Career, g: ScheduledGame, more: Partial<Parameters<typeof simulateGame>[0]> = {}): ReturnType<typeof simulateGame> {
-  const input = { home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round || !!g.special, neutral: g.neutral, week: g.week, rules: c.rules, ...more };
+  const input = { home: c.teams[g.home], away: c.teams[g.away], players: c.players, seed: gameSeed(c, g), playoff: !!g.round || !!g.special, neutral: g.neutral, week: g.week, sky: g.sky, rules: c.rules, ...more };
   const fate = fateOf(c, g);
   if (fate === null) return simulateGame(input);
   for (let reroll = 0; reroll < 14; reroll++) { const r = simulateGame({ ...input, reroll }); if (r.result.score[fate] > r.result.score[fate === 0 ? 1 : 0]) return r; }

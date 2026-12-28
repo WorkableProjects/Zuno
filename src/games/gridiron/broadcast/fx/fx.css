@@ -40,3 +40,4 @@
 .fx-cover[data-net="chalk"] .fx-mark strong { background: none; color: #F6F4EA; font-family: "Cabin Sketch", cursive; font-weight: 700; text-shadow: 0 0 2px #F6F4EA; }
 .fx-cover[data-net="varsity"] .fx-mark strong { padding: 0.24em 1.1em; background: var(--trim); color: var(--flag-text); font-family: "Graduate", serif; font-weight: 400; clip-path: polygon(0 0, 100% 0, calc(100% - 0.5em) 50%, 100% 100%, 0 100%, 0.5em 50%); }
 .fx-cover[data-net="gala"] .fx-mark strong { background: #0B0908; color: var(--trim); font-family: "Limelight", serif; font-weight: 400; box-shadow: 0 0 0 2px var(--trim), 0 0 0 8px #0B0908, 0 0 0 9px var(--trim); }
+/* On the way into a board all of the picture is covered, down behind the scorebug. */ .sg .sg-board { overflow: visible; } .sg .sg-board > .fx-cover { bottom: calc(-1 * var(--lift, 0px)); }

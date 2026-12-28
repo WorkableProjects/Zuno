@@ -238,6 +238,8 @@ export interface GameInput {
   playoff?: boolean;
   neutral?: boolean;
   week?: number;
+  /** Weather that was picked. */
+  sky?: Weather;
   userTeam?: 0 | 1 | null;
   /** Called once at the half of a simulated game, for the staffs to adjust. */
   halftime?: (g: GameState) => void;
@@ -263,15 +265,19 @@ export function pickWeather(home: Team, seed: number, week: number, stormy = fal
   return "Clear";
 }
 
+/** What can be picked, and what was, if it can be had there. */
+export const OPEN_SKIES = ["Clear", "Rain", "Snow", "Wind"] as const satisfies readonly Weather[];
+export const pickedSky = (sky: Weather | undefined, home: Pick<Team, "dome">): Weather | null => (sky && !home.dome && (OPEN_SKIES as readonly string[]).includes(sky) ? sky : null);
+
 export function createGame(input: GameInput): GameState {
   const seed = input.seed >>> 0;
   const rules = validateRules(input.rules);
-  const weather = rules.weatherMode === "dome" ? "Dome"
+  const weather = pickedSky(input.sky, input.home) ?? (rules.weatherMode === "dome" ? "Dome"
     : rules.weatherMode === "dynamic" || rules.weatherMode === "stormy" ? pickWeather(input.home, seed, input.week ?? 1, rules.weatherMode === "stormy")
     : rules.weatherMode === "clear" ? "Clear"
     : rules.weatherMode === "rain" ? "Rain"
     : rules.weatherMode === "snow" ? "Snow"
-    : "Wind";
+    : "Wind");
   const g: GameState = {
     seed,
     ...(input.fate === 0 || input.fate === 1 ? { fate: input.fate } : {}),
