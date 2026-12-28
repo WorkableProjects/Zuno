@@ -9,6 +9,8 @@ export interface NflSet extends Uniform {
   name: string;
   /** The picture on the helmet: left out, the club's logo; null, nothing but paint; a word, another picture in /nfl. */
   crest?: string | null;
+  /** Everything on it that is the color of the jersey is polished metal. */
+  metal?: true;
 }
 type Look = [shell: string, paint: Uniform["paint"], finish: Uniform["finish"], mask: string, crest?: string | null];
 type Cut = [body: Uniform["body"], sleeve: Uniform["sleeve"], leg: Uniform["leg"], digits: Uniform["digits"]];
@@ -97,11 +99,20 @@ export const NFL_SETS: Record<string, NflSet[]> = {
   SEA: of({ n: "#002244", l: "#69BE28", v: "#A5ACAF", a: "#4FC31C", b: "#1B3FB5", e: "#0C3040" }, (x) => { const hat: Look = ["nvl", "plain", "matte", "n"], c: Cut = ["plain", "raglan", "two", "sharp"]; return [
     x("Home", hat, c, "nvlvl nln n"), x("Road", hat, c, "wnlnl nln w"), x("Rivalries", ["env", "plain", "matte", "e"], c, "vwnln vnl n"), x("Action green", hat, c, "annnw ana a"), x("Throwback", ["vbl", "plain", "metal", "b"], ["plain", "three", "three", "block"], "bvlwb vbl b")]; }),
 };
+/** Every club has one in gold, cut like its home uniform with its own colors on it. */
+const GOLD = "#F3BE45", DEEP = "#8F6412", lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255; };
+for (const sets of Object.values(NFL_SETS)) {
+  const { home, body, sleeve, leg, digits, paint, crest } = sets[0], own = [home.jersey[0], home.jersey[1], home.jersey[2], home.number, home.pants[0]].filter((x): x is `#${string}` => typeof x === "string" && x.startsWith("#"));
+  // The darkest of its colors carries the number: gold needs something dark on it. The liveliest one is the trim.
+  const dark = own.filter((x) => lum(x) < 0.42).sort((x, y) => lum(x) - lum(y)), main = (dark.find((x) => x !== "#0C0D0F") ?? dark[0] ?? "#0C0D0F") as Ink, trim = (own.find((x) => x !== main && lum(x) < 0.7 && x !== "#0C0D0F") ?? DEEP) as Ink;
+  const kit: Kit = { jersey: [GOLD, main, trim], number: main, edge: "#FFF3CF", pants: [GOLD, main, trim], socks: main };
+  sets.push({ name: "Gold", metal: true, shell: [GOLD, main, trim], paint, finish: "metal", mask: main, body, sleeve, leg, digits, home: kit, away: kit, ...(crest !== undefined ? { crest } : {}) });
+}
 /** The set a club has on: what the coach laid out, or home whites and road colours by where it plays. */
 export const setsOf = (abbr: string): NflSet[] => NFL_SETS[abbr] ?? NFL_SETS.KC;
 /**
  * What both clubs put on for one game. A coach's own choice stands. Everybody else wears home or road, and now and then, at
- * home at night or against a rival, something out of the back of the closet.
+ * home at night or against a rival, something out of the back of the closet. The gold one, last in every closet, only when somebody picks it.
  */
 export function dressed<T extends { nfl?: boolean; abbr: string; div: number; conf: number; id: number; closet?: { home?: number; away?: number }; uniform?: Uniform }>(home: T, away: T, seed: number, big: boolean, playoffs = false): [T & { wear?: number }, T & { wear?: number }] {
   // A club with uniforms of its own making has the ones it laid out, or what its rules bring out today.
@@ -117,7 +128,7 @@ export function dressed<T extends { nfl?: boolean; abbr: string; div: number; co
     if (!home.nfl || home.uniform) return [on(home, "home"), on(away, "away")];
   }
   const sets = setsOf(home.abbr), rival = home.conf === away.conf && home.div === away.div, roll = hashSeed(seed, "closet", home.id) % 100;
-  const own = home.closet?.home, special = sets.length > 2 && roll < (big ? 45 : rival ? 30 : 12) ? 2 + (hashSeed(seed, "which set", home.id) % (sets.length - 2)) : undefined;
+  const own = home.closet?.home, special = sets.length > 3 && roll < (big ? 45 : rival ? 30 : 12) ? 2 + (hashSeed(seed, "which set", home.id) % (sets.length - 3)) : undefined;
   const h = own ?? special, a = away.closet?.away;
   return [h === undefined ? home : { ...home, wear: Math.min(h, sets.length - 1) }, a === undefined ? away : { ...away, wear: Math.min(a, setsOf(away.abbr).length - 1) }];
 }

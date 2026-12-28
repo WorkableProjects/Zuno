@@ -531,6 +531,112 @@ export const TRICKS: TrickDef[] = [
       return { exchanges: [{ kind: "fake", from: 0, to: 7, at: 0.3 }], passer: null, reads: [], timing: 0 };
     }),
   },
+  {
+    id: "screen-and-go", name: "Screen and Go", tagline: "Everybody blocks for the screen, and the man who is blocking for it runs by the corner.", setup: "After a screen or two outside.", tags: ["neutral"], copies: "quick pass",
+    call: call("Shotgun", "10", "playaction", "Screen and Go"),
+    plan: base("screen-and-go", "Screen and Go", "Shotgun", "10", "trick", 0.6, (p) => {
+      p[0].at = pt(0, -5); p[0].job = pass(6.4, 1); p[6].job = protect;
+      p[8].at = pt(13.5, -1.7); p[9].at = pt(8.6, -0.75);
+      p[8].job = route([pt(12, -2.6), pt(11, -3)], { sit: true });
+      p[9].job = route([pt(11.4, 1.2), pt(12.4, 2.4), pt(13, 28)], { delay: 0.35, role: "primary" });
+      p[7].job = route([pt(-14, 12), pt(-3, 18)]); p[10].job = route([pt(-7, 8), pt(4, 10)]);
+      return { exchanges: [], passer: 0, reads: [9, 7, 10, 8], timing: 2.5 };
+    }),
+  },
+  {
+    id: "double-screen-back", name: "Double Screen", tagline: "Show the screen left, turn, and throw the real one right.", setup: "Against a defense that reads the quarterback's eyes.", tags: ["long-yardage"], copies: "quick pass",
+    call: call("Shotgun", "11", "playaction", "Double Screen"),
+    plan: base("double-screen-back", "Double Screen", "Shotgun", "11", "trick", 0.5, (p) => {
+      p[0].at = pt(0, -5); p[0].job = pass(7.4);
+      p[7].job = route([pt(-12, -2.2), pt(-10.6, -2.8)], { sit: true });
+      p[6].at = pt(1.6, -5.2); p[6].job = route([pt(4, -5.4), pt(8.6, -4.2)], { delay: 1, role: "primary", sit: true });
+      p[8].job = stalk; p[9].job = route([pt(8.5, 10), pt(-1, 20)]); p[10].job = protect;
+      return { exchanges: [], passer: 0, reads: [6, 7], timing: 1.9 };
+    }),
+  },
+  {
+    id: "jet-pass", name: "Jet Pass", tagline: "The jet man takes it at full speed, pulls up and throws it over the corner who came up.", setup: "After the jet sweep has hurt them.", tags: ["neutral", "red-zone"], copies: "outside run",
+    call: call("Shotgun", "11", "playaction", "Jet Pass"),
+    plan: base("jet-pass", "Jet Pass", "Shotgun", "11", "trick", 0.8, (p) => {
+      p[0].at = pt(0, -4.9); p[0].job = fake(pt(-0.6, -5.4)); p[0].next = protect;
+      p[7].at = pt(-9.5, -1.7); p[7].motion = { kind: "jet", path: [pt(-3.6, -3.7)], live: true };
+      p[7].job = carry(pt(1, -4.6), pt(5.6, -6)); p[7].next = pass(6.6, 1);
+      p[6].at = pt(1.7, -5.3); p[6].job = protect;
+      p[8].at = pt(15.5, -0.75); p[10].at = pt(4.9, -0.75);
+      p[8].job = route([pt(14.4, 4), pt(14, 26)], { delay: 0.35, role: "primary" }); p[9].job = route([pt(8.5, 6), pt(15, 9)], { delay: 0.3 });
+      p[10].job = protect;
+      return { exchanges: [{ kind: "handoff", from: 0, to: 7, at: 0.35 }], passer: 7, reads: [8, 9], timing: 2.4 };
+    }),
+  },
+  {
+    id: "wheel-back-pass", name: "Toss Pass", tagline: "The toss goes wide, the tight end stops blocking, and the back throws it to him.", setup: "Near the goal line, once they fly up at the toss.", tags: ["red-zone", "goal-line"], copies: "outside run",
+    call: call("I-Form", "21", "playaction", "Toss Pass"),
+    plan: base("wheel-back-pass", "Toss Pass", "I-Form", "21", "trick", 0.85, (p) => {
+      p[0].job = fake(pt(-0.6, -3)); p[0].next = protect;
+      p[6].job = carry(pt(4.6, -6.8), pt(7.4, -6)); p[6].next = pass(6.2, 1);
+      p[9].job = route([pt(5, 1), pt(8, 8), pt(11, 14)], { delay: 0.6, role: "primary" }); p[10].job = protect;
+      p[8].job = route([pt(15, 9), pt(11, 20)], { delay: 0.3 }); p[7].job = route([pt(-14, 12), pt(-2, 20)]);
+      return { exchanges: [{ kind: "pitch", from: 0, to: 6, at: 0.5 }], passer: 6, reads: [9, 8, 7], timing: 2.4 };
+    }),
+  },
+  {
+    id: "counter-reverse", name: "Counter Reverse", tagline: "A run left, and the split end takes it off the back coming right.", setup: "Needs ends who chase from behind.", tags: ["neutral"], copies: "run",
+    call: call("Singleback", "11", "run", "Counter Reverse", "D"),
+    plan: base("counter-reverse", "Counter Reverse", "Singleback", "11", "run", 0.7, (p) => {
+      for (let i = 1; i <= 5; i++) p[i].job = { do: "block", style: "run", to: pt(LINE_X[i - 1] - 1, 2.6) };
+      p[0].job = fake(pt(-0.4, -3)); p[6].job = carry(pt(-1.2, -4.4), pt(-3.4, -4)); p[6].next = fake(pt(-6, 0));
+      p[8].at = pt(15.2, -0.75); p[10].at = pt(4.9, -0.75);
+      p[7].at = pt(-12, -1.7); p[7].job = carry(pt(-8, -5.6), pt(-3.2, -5.8), pt(6, -5), pt(12, -1), pt(14, 7));
+      p[8].job = stalk; p[9].job = stalk; p[10].job = { do: "block", style: "lead", to: pt(8, 0), then: [pt(12, 5)] };
+      return { exchanges: [{ kind: "handoff", from: 0, to: 6, at: 0.5 }, { kind: "handoff", from: 6, to: 7, at: 1.35 }], passer: null, reads: [], timing: 0 };
+    }),
+  },
+  {
+    id: "wildcat-reverse", name: "Wildcat Reverse", tagline: "Snap to the back, a fake to nobody, and the flanker comes round with it.", setup: "After the wildcat sweep.", tags: ["neutral", "short-yardage"], copies: "outside run",
+    call: call("Shotgun", "11", "run", "Wildcat Reverse", "D"),
+    plan: base("wildcat-reverse", "Wildcat Reverse", "Shotgun", "11", "run", 0.65, (p) => {
+      for (let i = 1; i <= 5; i++) p[i].job = { do: "block", style: "run", to: pt(LINE_X[i - 1] - 1.6, 2.6) };
+      p[0].at = pt(-15, -1.7); p[0].job = stalk;
+      p[6].at = pt(0, -4.9); p[6].job = carry(pt(2.4, -5), pt(4.4, -4.6)); p[6].next = fake(pt(8, -1));
+      p[7].at = pt(-9, -0.75); p[7].job = stalk; p[10].at = pt(4.9, -0.75);
+      p[8].at = pt(14, -1.7); p[8].job = carry(pt(9, -5.8), pt(3.8, -6.2), pt(-6, -5), pt(-11, -1), pt(-13, 7));
+      p[9].job = stalk; p[10].job = { do: "block", style: "run", to: pt(5.6, 2) };
+      return { exchanges: [{ kind: "handoff", from: 6, to: 8, at: 1.1 }], passer: null, reads: [], timing: 0, snapTo: 6 };
+    }),
+  },
+  {
+    id: "wildcat-throwback", name: "Wildcat Throwback", tagline: "The back takes the snap and throws to the quarterback they left alone out wide.", setup: "After they have seen the wildcat run.", tags: ["red-zone"], copies: "run",
+    call: call("Shotgun", "11", "playaction", "Wildcat Throwback"),
+    plan: base("wildcat-throwback", "Wildcat Throwback", "Shotgun", "11", "trick", 0.8, (p) => {
+      p[10].at = pt(4.9, -0.75); p[0].at = pt(-14, -3.2); p[0].job = route([pt(-13, 3), pt(-12.5, 22)], { delay: 0.8, role: "primary" });
+      p[6].at = pt(0, -4.9); p[6].job = pass(6.4, 1);
+      p[7].at = pt(-8.5, -0.75); p[7].job = route([pt(-7, 8), pt(6, 12)]);
+      p[8].job = route([pt(15, 10), pt(10, 18)]); p[9].job = route([pt(9, 4), pt(15, 5)]); p[10].job = protect;
+      return { exchanges: [], passer: 6, reads: [0, 7, 9, 8], timing: 2.4, snapTo: 6 };
+    }),
+  },
+  {
+    id: "end-around-flicker", name: "End Around Flicker", tagline: "The end takes it around, pitches it back to the quarterback, and it goes deep.", setup: "After an end around that worked.", tags: ["neutral"], copies: "outside run",
+    call: call("Shotgun", "11", "playaction", "End Around Flicker"),
+    plan: base("end-around-flicker", "End Around Flicker", "Shotgun", "11", "trick", 0.85, (p) => {
+      p[0].at = pt(0, -5); p[0].job = fake(pt(0.2, -5.6)); p[0].next = pass(8);
+      p[7].at = pt(-9, -1.7); p[7].job = carry(pt(-3, -5.2), pt(1.4, -5.8), pt(3.4, -5.6)); p[7].next = protect;
+      p[6].at = pt(1.8, -5.4); p[6].job = protect;
+      p[8].at = pt(15.2, -0.75); p[10].at = pt(4.9, -0.75); p[10].job = protect;
+      p[8].job = route([pt(15, 12), pt(9, 34)], { delay: 0.2, role: "primary" }); p[9].job = route([pt(8.5, 10), pt(-6, 22)]);
+      return { exchanges: [{ kind: "handoff", from: 0, to: 7, at: 0.8 }, { kind: "pitch", from: 7, to: 0, at: 1.5 }], passer: 0, reads: [8, 9], timing: 2.9 };
+    }),
+  },
+  {
+    id: "sprint-throwback", name: "Sprint Throwback", tagline: "Everybody sprints right, and it comes all the way back to the tight end on the left.", setup: "Once they chase the rollout.", tags: ["neutral", "red-zone"], copies: "pass",
+    call: call("Shotgun", "11", "playaction", "Sprint Throwback"),
+    plan: base("sprint-throwback", "Sprint Throwback", "Shotgun", "11", "trick", 0.55, (p) => {
+      p[0].at = pt(0, -5); p[0].job = pass(6.8, 1);
+      p[10].at = pt(-4.9, -0.75); p[7].at = pt(-14, -1.7); p[8].at = pt(15, -0.75); p[10].job = route([pt(-5, 1), pt(-10, 7), pt(-13, 18)], { delay: 1, role: "primary" });
+      p[6].job = protect; p[7].job = route([pt(-9, 9), pt(6, 14)]); p[8].job = route([pt(15, 11), pt(17, 11)]); p[9].job = route([pt(9, 3), pt(15.5, 4)]);
+      return { exchanges: [], passer: 0, reads: [10, 8, 9, 7], timing: 2.8 };
+    }),
+  },
 ];
 
 export const trickById = (id: string | undefined) => TRICKS.find((t) => t.id === id);

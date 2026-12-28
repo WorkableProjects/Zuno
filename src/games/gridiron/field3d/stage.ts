@@ -319,14 +319,14 @@ export class FieldStage {
     } else {
       this.hemi.color.copy(col("#BBD6EF", "#8E9BC4", "#93A6C8")).lerp(new THREE.Color("#D5DDE2"), soft * m[0]);
       this.hemi.groundColor.copy(col("#878A76", "#6E5E4C", "#34463A"));
-      this.hemi.intensity = num(1.35 + soft * 1.5, 1.25, 0.7);
+      this.hemi.intensity = num(1.25 + soft * 1.6, 1.1, 0.56);
       if (sunny) {
         // White overhead, gold in the late afternoon, copper just above the stands.
         const warm = clamp((up - 5) / 40, 0, 1), sun = new THREE.Color("#FF9A55").lerp(new THREE.Color("#FFC98A"), clamp(warm * 2.6, 0, 1)).lerp(new THREE.Color("#FFF1D6"), clamp((warm - 0.3) * 1.6, 0, 1));
         set(this.key, sun, mix(2.7, 5.7, clamp((up - 5) / 26, 0, 1)) * (1 - soft * 0.8));
       } else set(this.key, "#F8FAFF", num(2.2, 2.3, 2.5));
       set(this.fill, col("#CFE2F5", "#C8D8FF", "#DCE7FF"), num(0.35, 1.2, 1.05));
-      set(this.rimLight, col("#FFFFFF", "#E6EEFF", "#E9F0FF"), num(0.5, 0.9, 1.7));
+      set(this.rimLight, col("#FFFFFF", "#E6EEFF", "#E9F0FF"), num(0.7, 1.4, 2.7));
     }
     // The stands shade the field while the sun is out, longer as it goes down, from whichever side it is on.
     if (this.walls) this.remove(this.walls);
@@ -366,6 +366,10 @@ export class FieldStage {
     this.finish.haze.copy(airFor(t, w, dome, this.mixed).fog);
     this.atmosphere.set(w, t);
     this.turf.setSky(t === "night" || dome ? 0 : clamp(1.3 - Math.abs((w.cloud ?? (soft ? 1 : 0.25)) - 0.5) * 2.6, 0, 1) * (1 - soft * 0.6) * (sunny ? 1 : 0.15), w.wind);
+    // What the floodlights do to the ground: pools under the banks, their shine on the grass, and four shadows for every man.
+    const lamps = dome ? 0.6 : clamp(m[2] + m[1] * 0.45, 0, 1);
+    this.turf.setLamps(lamps);
+    this.contacts.lamps = lamps;
     this.lit = this.hemi.intensity;
     this.reflect();
   }
@@ -388,10 +392,11 @@ export class FieldStage {
     add(new THREE.SphereGeometry(50, 24, 12), new THREE.Color(air.top).multiplyScalar(this.time === "day" && !dome ? 1.1 : 1), THREE.BackSide);
     add(new THREE.CylinderGeometry(40, 34, 17, 32, 1, true), new THREE.Color(air.low).multiplyScalar(dome ? 2 : this.time === "day" ? 0.6 : 0.9), THREE.BackSide);
     add(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -5, 0), new THREE.Color("#2F6B3A").multiplyScalar(this.time === "day" ? 0.9 : 0.5));
-    if (this.time !== "day" || dome) for (let i = 0; i < 6; i++) {
-      const m = add(new THREE.PlaneGeometry(8, 3.4), new THREE.Color(16, 17, 19));
-      const a = ((i + 0.5) / 6) * Math.PI * 2;
-      m.position.set(Math.cos(a) * 33, 17, Math.sin(a) * 33);
+    if (this.time !== "day" || dome) for (let i = 0; i < 16; i++) {
+      // Eight banks, each of them two rows of lamps: what a helmet, a visor and a gold shirt give back.
+      const low = i >= 8, m = add(new THREE.PlaneGeometry(low ? 5 : 6.4, 1.3), low ? new THREE.Color(13, 14, 16) : new THREE.Color(20, 21, 23));
+      const a = (((i % 8) + 0.5) / 8) * Math.PI * 2;
+      m.position.set(Math.cos(a) * 33, low ? 14.6 : 17.4, Math.sin(a) * 33);
       m.lookAt(0, 0, 0);
     } else {
       const m = add(new THREE.SphereGeometry(3, 12, 8), new THREE.Color(40, 36, 28));
@@ -403,7 +408,7 @@ export class FieldStage {
     this.env?.dispose();
     this.env = next;
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = this.time === "day" && !dome ? 0.4 : 0.55;
+    this.scene.environmentIntensity = this.time === "day" && !dome ? 0.5 : 0.72;
     for (const m of mats) m.dispose();
     for (const g of geos) g.dispose();
   }

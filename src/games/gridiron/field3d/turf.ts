@@ -175,6 +175,7 @@ uniform float uTime;
 uniform vec3 uBreeze; // the wind over the grass, and how much of it shows
 uniform vec3 uSun; // the way to it, or nothing when the stands throw no shade
 uniform vec4 uStand; // near wall: how far across and how high, right wall: how far along and how high; metres
+uniform float uLamps; // how much of the light is the floodlights
 uniform vec3 uShade; // strength, and which way the clouds go
 float g_rough, g_wear, g_snow, g_puddle, g_shine;
 vec3 g_normal;
@@ -516,7 +517,7 @@ export class Turf {
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
       uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestOne: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
       uLineA: { value: new THREE.Color("#2F6BFF") }, uLineB: { value: new THREE.Color("#FAD63C") },
-      uGrit: { value: 0 }, uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uLook: { value: new THREE.Vector4(0, 1, 1, 0) }, uZone: { value: new THREE.Color() }, uZone2: { value: new THREE.Color() }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
+      uLamps: { value: 0 }, uGrit: { value: 0 }, uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uLook: { value: new THREE.Vector4(0, 1, 1, 0) }, uZone: { value: new THREE.Color() }, uZone2: { value: new THREE.Color() }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
     mat.onBeforeCompile = (s) => {
@@ -539,7 +540,20 @@ export class Turf {
             float lost = max(smoothstep(-.12, .12, wall), smoothstep(-.12, .12, side)) * (1. - near);
             reflectedLight.directDiffuse *= 1. - .8 * lost;
           }
-          reflectedLight.directSpecular *= g_shine; reflectedLight.indirectSpecular *= g_shine;`)
+          reflectedLight.directSpecular *= g_shine; reflectedLight.indirectSpecular *= g_shine;
+          if (uLamps > .01) {
+            // Six banks, three to a side. Each lays a pool of light on the grass, and lies in it again as a shine on the side away from you: a soft sheen when dry, long streaks in the wet.
+            vec2 at_ = vField.xz / ${YARD}; vec3 eye_ = normalize(cameraPosition - vField); float pool = 0., glint = 0., tight = mix(14., 260., clamp(1. - g_rough, 0., 1.));
+            for (int i = 0; i < 6; i++) {
+              float fx = i < 3 ? float(i) : float(i) - 3., sz = i < 3 ? -1. : 1.;
+              vec2 to = vec2(17. + fx * 43., 26.67 + sz * 11.) - at_; pool += exp(-dot(to, to) / 330.);
+              vec3 lamp = vec3((8. + fx * 52.) * ${YARD}, 34., (26.67 + sz * 62.) * ${YARD}) - vField;
+              glint += pow(max(dot(g_normal, normalize(normalize(lamp) + eye_)), 0.), tight);
+            }
+            float lay = mix(1., .6 + .74 * min(pool, 1.3), uLamps);
+            reflectedLight.directDiffuse *= lay; reflectedLight.indirectDiffuse *= mix(1., lay, .5);
+            reflectedLight.directSpecular += vec3(.95, .98, 1.) * glint * uLamps * (.13 + .75 * pow(clamp(1. - g_rough, 0., 1.), 2.)) * g_shine;
+          }`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(g_normal, 0.)).xyz);");
     };
     const geo = new THREE.PlaneGeometry((120 + APRON * 2) * YARD, (WIDTH + APRON * 2) * YARD);
@@ -550,6 +564,9 @@ export class Turf {
     this.setWear(0.25);
     this.setTeams(opts.home, opts.away);
   }
+
+  /** 0 in the sun, 1 when all there is are the floodlights. */
+  setLamps(k: number) { this.u.uLamps.value = k; }
 
   setTeams(home: StadiumTeam, away?: StadiumTeam) {
     this.opts = { ...this.opts, home, away };

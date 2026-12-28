@@ -259,17 +259,24 @@ export class Finish {
   }
 }
 
+/** Which way the shadows of the four banks of lights fall that are not the main one: metres along and across, for every man. */
+const BANKS = [[0.78, 0.62], [-0.78, 0.62], [-0.86, -0.5], [0.2, -0.98]] as const;
 /** A soft dark patch under every man. The sun's shadow says where the light is; this says that he is standing on something. */
 export class Contacts {
   readonly mesh: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly p = new THREE.Vector3();
+  private readonly k = new THREE.Vector3();
+  /** How much of the light comes from the floodlights: each bank throws a shadow of its own, as in any stadium at night. */
+  lamps = 0;
   constructor(private readonly most = 40) {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, uniforms: { uDark: { value: 0.5 } },
-      vertexShader: "varying vec2 vQ; void main() { vQ = position.xz * 2.; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }",
-      fragmentShader: "varying vec2 vQ; uniform float uDark; void main() { float d = length(vQ); gl_FragColor = vec4(0., .01, 0., uDark * pow(clamp(1. - d, 0., 1.), 1.6)); }",
+      vertexShader: "varying vec2 vQ; varying float vK; void main() { vQ = position.xz * 2.; vK = length(instanceMatrix[1].xyz); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }",
+      fragmentShader: "varying vec2 vQ; varying float vK; uniform float uDark; void main() { float d = length(vQ); gl_FragColor = vec4(0., .01, 0., uDark * vK * pow(clamp(1. - d, 0., 1.), 1.6)); }",
     });
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, most);
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, most * 5);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.count = 0;
@@ -280,6 +287,18 @@ export class Contacts {
       const p = where(i);
       if (!p) continue;
       this.mesh.setMatrixAt(n++, this.m.makeScale(1.7, 1, 1.7).setPosition(p.x, 0.022, p.z));
+    }
+    // Long and soft, away from every bank, and never so dark that they tell more than the real one.
+    if (this.lamps > 0.05) {
+      const men = n;
+      for (let i = 0; i < men; i++) {
+        this.mesh.getMatrixAt(i, this.m);
+        const x = this.m.elements[12], z = this.m.elements[14];
+        for (const [a, b] of BANKS) {
+          this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(a, b));
+          this.mesh.setMatrixAt(n++, this.m.compose(this.p.set(x + a * 1.35, 0.021, z + b * 1.35), this.q, this.k.set(0.95, 1.05 * this.lamps, 3.7)));
+        }
+      }
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;

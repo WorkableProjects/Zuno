@@ -222,12 +222,35 @@ const PASSES: Array<[LookId, string]> = [
   ["spread", "Hoss Slot Fade Lookie Deep Outs Comebacks Divide Hitch and Go"], ["quads", "Slant Arrow Mesh Rail Drag Follow Switch Verts Now Screen"], ["empty", "Hoss Whip Drive Lookie Stick Nod Dagger Divide"], ["emptyBunch", "Whip Pivot China Mills"],
   ["ace", "Slant Arrow Drag Follow Hi-Lo Comebacks PA Over PA Post Shot PA Slide"], ["aceWing", "Stick Nod Pivot PA Leak PA Dagger PA Post Shot"], ["pistol", "Slant Arrow Dagger Deep Outs Sluggo Seam PA Over PA Dagger"],
   ["pistolBunch", "Whip China PA Leak PA Slide"], ["pistolWing", "Hi-Lo PA Over PA Post Shot"], ["twins", "Slant Arrow Comebacks PA Dagger PA Post Shot"], ["offset", "Drive PA Over PA Slide"], ["split", "Texas Mesh Rail Deep Outs"], ["doubles", "Snag Tosser Bench Levels Sail Yankee Dino PA Sail Tunnel"], ["trips", "Snag Bench Levels Sail Scissors Post PA Sail"], ["bunch", "Snag Bench Sail Scissors Post Levels"], ["tight", "Snag Yankee PA Yankee Scissors Post"], ["wing", "Sail Levels PA Yankee PA Sail"], ["ace", "Yankee PA Yankee Levels"], ["pistol", "Sail Yankee PA Sail Tunnel"], ["empty", "Tosser Snag Levels Bench"], ["spread", "Tosser Bench Sail Dino"], ["nub", "Yankee Sail Dino"], ["twins", "PA Yankee Sail"], ["quads", "Snag Sail Tosser"], ["singleTrips", "Dagger Post-Dig Hi-Lo Mills PA Over"],
+  // More from every look, so that no two clubs have to share a book.
+  ["doubles", "Post-Dig Mesh Rail Drag Follow PA Over Pivot PA Yankee Hi-Lo Texas"],
+  ["trips", "Yankee Stick Nod Dino Tosser Hoss PA Leak Mesh Rail Sluggo Seam"],
+  ["bunch", "Slot Fade Divide PA Slide Swing Screen Now Screen Dagger Drag Follow PA Dagger"],
+  ["stack", "PA Over Sluggo Seam China Comebacks Snag Levels Hoss PA Post Shot"],
+  ["tight", "Rail Shot Bubble Pass Mills China Dino Tosser Sail PA Leak"],
+  ["wing", "Swing Screen Pivot Scissors Post Dagger PA Dagger Hitch and Go China Lookie"],
+  ["nub", "Comebacks Levels Texas PA Post Shot Out and Up Drive Deep Outs"],
+  ["spread", "Drive Slant Arrow PA Leak Switch Verts PA Sail Post-Dig Double Slants"],
+  ["quads", "Lookie Hitch and Go Hi-Lo Rail Shot Yankee Stick Nod Bubble Pass Mills"],
+  ["empty", "Out and Up Tunnel Deep Outs Sail Slot Fade Pivot PA Slide Scissors Post"],
+  ["emptyBunch", "PA Sail PA Yankee Post-Dig Bench Mesh Rail Sluggo Seam PA Over Comebacks"],
+  ["ace", "Snag Dino Stick Nod Bubble Pass Rail Shot Mills China Tosser"],
+  ["aceWing", "PA Slide Whip Divide Lookie Swing Screen Scissors Post Dagger Hitch and Go"],
+  ["pistol", "Double Slants PA Post Shot PA Yankee Levels Comebacks Texas Hoss Out and Up"],
+  ["pistolBunch", "Mills Tosser Drive PA Sail Slant Arrow Switch Verts Dino Bench"],
+  ["pistolWing", "Scissors Post Dagger PA Dagger Hitch and Go Lookie Now Screen Yankee Drag Follow"],
+  ["twins", "Texas Hoss Out and Up Tunnel Deep Outs Whip Slot Fade Divide"],
+  ["offset", "PA Leak Switch Verts Slant Arrow Double Slants Post-Dig Bench PA Sail Levels"],
+  ["split", "Now Screen Hi-Lo Yankee Drag Follow Snag Bubble Pass Stick Nod Rail Shot"],
+  ["heavy", "Deep Outs Sail Slot Fade Whip PA Slide Divide Swing Screen Pivot"],
+  ["singleTrips", "Bench PA Dagger Mesh Rail Sluggo Seam Double Slants PA Post Shot PA Yankee Tunnel"],
 ];
 const GROUND: Array<[LookId, string, Twist?]> = [
   ["doubles", "Inside Zone"], ["doubles", "Counter"], ["doubles", "Draw"], ["doubles", "Inside Zone", "jet"], ["doubles", "Power", "jet"], ["trips", "Inside Zone"], ["trips", "Draw"], ["trips", "Stretch"], ["trips", "Trap"], ["bunch", "Stretch"], ["bunch", "Toss", "crack"], ["bunch", "Power"], ["bunch", "Counter", "orbit"],
   ["tight", "Duo"], ["tight", "Toss", "crack"], ["tight", "Pin-Pull"], ["tight", "Stretch", "jet"], ["wing", "Power"], ["wing", "Split Zone"], ["wing", "Trap", "wham"], ["wing", "Counter"], ["ace", "Zone Weak"], ["ace", "Trap", "wham"], ["ace", "Power", "jet"], ["aceWing", "Power"], ["aceWing", "Pin-Pull"], ["aceWing", "Toss"], ["aceWing", "Split Zone"],
   ["pistol", "Power"], ["pistol", "Zone Weak", "orbit"], ["pistol", "Trap"], ["pistolBunch", "Stretch"], ["pistolBunch", "Pin-Pull"], ["pistolWing", "Duo"], ["pistolWing", "Counter"], ["pistolWing", "Split Zone"], ["twins", "Inside Zone"], ["twins", "Toss"], ["twins", "Counter"], ["offset", "Power"], ["offset", "Stretch"], ["offset", "Duo"],
   ["heavy", "Power"], ["heavy", "Duo"], ["heavy", "Stretch"], ["heavy", "Trap"], ["singleTrips", "Inside Zone"], ["singleTrips", "Toss"], ["spread", "Inside Zone"], ["spread", "Trap"], ["stack", "Draw"],
+  ["doubles", "Zone Weak"], ["doubles", "Duo"], ["trips", "Power"], ["trips", "Split Zone"], ["bunch", "Trap"], ["bunch", "Inside Zone"], ["stack", "Split Zone"], ["stack", "Power"], ["tight", "Zone Weak"], ["tight", "Trap"], ["wing", "Duo"], ["wing", "Pin-Pull"], ["nub", "Toss"], ["nub", "Zone Weak"], ["spread", "Pin-Pull"], ["spread", "Counter"], ["quads", "Stretch"], ["quads", "Toss"], ["empty", "Duo"], ["empty", "Pin-Pull"], ["emptyBunch", "Draw"], ["emptyBunch", "Stretch"], ["ace", "Inside Zone"], ["ace", "Duo"], ["aceWing", "Counter"], ["aceWing", "Draw"], ["pistol", "Toss"], ["pistol", "Inside Zone"], ["pistolBunch", "Split Zone"], ["pistolBunch", "Power"], ["pistolWing", "Zone Weak"], ["pistolWing", "Trap"], ["twins", "Duo"], ["twins", "Split Zone"], ["offset", "Toss"], ["offset", "Zone Weak"], ["split", "Pin-Pull"], ["split", "Counter"], ["heavy", "Counter"], ["heavy", "Toss"], ["singleTrips", "Duo"], ["singleTrips", "Pin-Pull"],
 ];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const names = Object.keys(CONCEPTS).sort((a, b) => b.length - a.length);
