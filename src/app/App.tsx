@@ -289,18 +289,22 @@ export function App() {
 
   /** Between the launcher's pages: slide by their order; leaving a game page morphs it back into its tile. */
   const goSection = useCallback(
-    (next: Section) => {
+    (next: Section, view: string | null = null) => {
       const order: Section[] = ["home", "media", "friends", "library", "settings", "admin", "profile", "stats"];
       const top = stack[stack.length - 1];
-      if (top.name === "dashboard" && next === section) return;
+      if (top.name === "dashboard" && next === section) {
+        if (view !== null) { setViewUid(view); writeHash(next, view); }
+        return;
+      }
       const dir = top.name !== "dashboard" ? "back" : order.indexOf(next) > order.indexOf(section) ? "down" : "up";
       playOut(() =>
         withScreenTransition(
           dir,
           () => {
             setSection(next);
-            setViewUid(null);
-            writeHash(next, null);
+            // Whose page or which chat goes along with the page: set any earlier, it would be cleared here.
+            setViewUid(view);
+            writeHash(next, view);
             if (top.name !== "dashboard") setStack([{ name: "dashboard" }]);
           },
           { morph: top.name === "game" ? `game:${top.gameType}` : undefined },
@@ -312,18 +316,18 @@ export function App() {
   /** Opens a player's profile (null: your own). */
   const openProfile = useCallback(
     (uid: string | null) => {
+      if (section !== "profile" || stack.length > 1) return goSection("profile", uid);
       setViewUid(uid);
       writeHash("profile", uid);
-      if (section !== "profile" || stack.length > 1) goSection("profile");
     },
     [goSection, section, stack.length],
   );
   /** Opens a chat on the Friends page (null: the list). */
   const openChat = useCallback(
     (cid: string | null) => {
-      if (section !== "friends" || stack.length > 1) goSection("friends");
-      // goSection clears what was open once it has moved.
-      window.setTimeout(() => { setViewUid(cid); writeHash("friends", cid); }, section !== "friends" || stack.length > 1 ? 420 : 0);
+      if (section !== "friends" || stack.length > 1) return goSection("friends", cid);
+      setViewUid(cid);
+      writeHash("friends", cid);
     },
     [goSection, section, stack.length],
   );
@@ -332,8 +336,8 @@ export function App() {
     const onHash = () => {
       const r = routeFromHash(window.location.hash);
       if (!r) return;
-      setViewUid(r.viewUid);
-      if (r.section !== section || stack.length > 1) goSection(r.section);
+      if (r.section !== section || stack.length > 1) goSection(r.section, r.viewUid);
+      else setViewUid(r.viewUid);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
