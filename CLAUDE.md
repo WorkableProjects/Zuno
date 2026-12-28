@@ -35,6 +35,7 @@ When a rule here and an old document disagree, this file wins. When the owner sa
   something that moves. A press always works during an animation.
 - **Nothing flickers.** No `steps(1)` or `steps(2)` blinking, no loop that restarts while it is still visible, no stack of full-screen
   scaled layers. Something lit swells and dims (`ease-in-out ... infinite alternate`). Never more than three flashes a second.
+- **Parts of the app that load later go through `again()`** (`src/lib/again.ts`): one failed download must never leave somebody stuck.
 - **Reduced motion, a controller, a keyboard, a phone and all six Zuno themes** work in every new screen.
 - Text in the interface is plain and short: no em dashes, no hype.
 - **Sound and music are real recordings** with an open license, listed with their source. No generated music, no real network themes, no
