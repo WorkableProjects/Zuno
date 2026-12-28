@@ -64,3 +64,4 @@
 .gd-main > .dp-hold.is-overall { inset: 0; width: auto; height: auto; container-type: size; }
 /* Full screen: the letters stand round a hall of steel instead of round the field, at the height of the eye. */
 .gd-main > .dp-hold.is-overall { background: radial-gradient(ellipse at 50% 72%, #A3ADB7, #4A535C 55%, #171B20); animation: dp-out var(--ms) linear both; } .gd-main > .dp-hold.is-overall .dp-wall { inset: -13cqh 0 13cqh; overflow: visible; animation: none; } .gd-main > .dp-hold.is-overall::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 13.200cqh; background: linear-gradient(#0B0E11, #2A3138); }
+@media (prefers-reduced-motion: reduce) { .is-overall .dp-wall, .is-overall .dp-wall * { animation: none !important; } .is-overall .dp-wall[data-man] .dp-one { display: none; } }

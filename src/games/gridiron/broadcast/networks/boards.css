@@ -113,8 +113,11 @@
 /* ---- Found by looking at every page of every package */
 /* Words have the color of the plate they stand on, also where a package puts its own plate under a board. */ .sg .tm-teams .man { color: var(--ink-text); } .sg .tm-wp small, .sg .tm-wp span { color: inherit; } .sg[data-net="yt"] .bd[data-tone] { color: var(--plate-ink); } .sg[data-net="classic"] .lg li { color: #0B0E1C; } .sg[data-net="classic"] .lg small { color: #3A4152; }
 /* A long club name beside its quarters. */ .sg:is([data-net="tw"], [data-net="prime"], [data-net="one"], [data-net="sc"]) .bd-line .is-name { font-size: .78em; }
-/* The hall of Colossus is higher than other scorebugs: boards end above it. */ .gd[data-net="colossus"] { --lift: 178px; } .gd[data-net="colossus"]:not([data-pregame]) .gd-main > .sg { margin-bottom: 178px; }
+/* The hall of Colossus is higher than other scorebugs: boards end above it. */ .gd[data-net="colossus"] { --lift: 200px; } .gd[data-net="colossus"]:not([data-pregame]) .gd-main > .sg { margin-bottom: 200px; }
 .sg .sd-slab b { white-space: nowrap; } .sg:is([data-net="tw"], [data-net="tnf"]) .sd-slab:not(.is-class) :is(b, span) { font-size: .8em; }
 /* Rows and cells in the plate's own color carry the plate's own ink. */ .sg:is([data-net="d3"], [data-net="classic"]) :is(.rc li:not([data-playing]), .bd-line tbody td:not(.is-total)) { color: var(--plate-ink); } .sg:is([data-net="yt"], [data-net="one"]) .bd:has(> .pg-num, .pg-num) { color: var(--plate-ink); }
 /* The widest face: his number leaves room for what he did. */ .sg[data-net="prime"] :is(.pg-num, .pf-num) { font-size: min(27cqw, 60cqh); }
 /* The Skip buttons stand in this corner. */ @container stage (min-width: 641px) { .sg .tm-wp { padding-right: 205px; } }
+/* In the playoffs a title is metal, cut out of its own background. A shadow would be painted over that, not under it. */ .sg[data-tv]:is([data-theme="wildcard"], [data-theme="divisional"], [data-theme="conference"], [data-theme="bowl"]) .bd-head h2 { text-shadow: none !important; }
+.sg[data-net="tw"] .ot-word { font-size: min(11.500cqw, 34cqh); }
+/* A board has the round's mark itself; the one on the machine would stand in its last line. */ .gd:has(.sg[data-lane="show"]) .air-season { visibility: hidden; }

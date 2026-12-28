@@ -127,7 +127,7 @@
 /* Nobody who asked for less movement gets any: every scene at rest, as it ends. */
 @media (prefers-reduced-motion: reduce) { .tx, .tx * { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; } }
 /* The scene fades out at its end: with nothing moving it would be over before it is seen, so it simply stands. */
-@media (prefers-reduced-motion: reduce) { .tx[data-pack="fox"] { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .gd-main > :is(.tx, .is-overall) { animation: none !important; } .xon-blade, .xon-hand { display: none; } }
 @media (max-aspect-ratio: 1) { .tx-facts span { font-size: clamp(11px, 1.900cqh, 18px); } .xon-dial { width: 78cqw; } }
 /* Full screen, over everything but the controls. The scorebug drops out of the way, stays readable for a screen reader, and comes back when it is over. */
 .gd-main > :is(.tx, .is-overall) { grid-area: 1 / 1 / -1 / -1; z-index: 10; } .gd-main > :is(.nb, .bug, .ti) { transition: opacity 220ms ease; } .gd-main:has(> :is(.tx, .is-overall)) > :is(.nb, .bug, .ti) { opacity: 0; } .gd-main:has(> :is(.tx, .is-overall)) > .gd-over { visibility: hidden; }
