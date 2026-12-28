@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { CalendarDays, ClipboardList, Download, FastForward, LogOut, Medal, Newspaper, Pause, Play, Save, Search, Settings, Shield, Trophy, Users } from "lucide-react";
 import { capSpace, rosterCounts, rosterLimit, userTeam, weekLabel } from "../gmCareer";
 import { ovr } from "../gmPlayers";
+import { placeOf } from "../ladder/sides";
 import type { Career, Team } from "../gmTypes";
 import { gmUi } from "../gmUiSfx";
 import { Backdrop, type Spot } from "./Backdrop";
@@ -156,7 +157,7 @@ export function Shell({ route, player, navigate, save, against, render, renderPl
           <div className="gx-top-right">
             <dl className="gx-facts">
               <div><dt>Active</dt><dd>{k.active}/{rosterLimit(c)}</dd></div>
-              <div className={space < 0 ? "is-bad" : ""}><dt>Cap space</dt><dd>{cash(space)}</dd></div>
+              {c.level ? <div><dt>Prestige</dt><dd>{c.ladder?.sides[c.level].p[placeOf(c, t.id)].toFixed(1)}</dd></div> : <div className={space < 0 ? "is-bad" : ""}><dt>Cap space</dt><dd>{cash(space)}</dd></div>}
             </dl>
             <button type="button" className="gx-ico" onClick={() => setFinder(true)} aria-label="Find anything"><Search size={20} aria-hidden="true" /></button>
             <button type="button" className={`gx-ico${save.status === "error" ? " is-bad" : ""}`} onClick={() => setGear(true)} aria-label={`Options. ${save.label}`}><Settings size={20} aria-hidden="true" /></button>
@@ -244,7 +245,7 @@ function Tabs({ section, onGo, phone, badge, pad }: { section: Section; onGo: (s
 function SubNav({ route, navigate, hidden }: { route: string; navigate: (to: string) => void; hidden: boolean }) {
   const { c } = useGm();
   const set = playoffsSet(c);
-  const list = screensIn(sectionOf(route)).filter(([id]) => id === route || screenOffered(id, set));
+  const list = screensIn(sectionOf(route)).filter(([id]) => id === route || screenOffered(id, set, c));
   const root = useRef<HTMLElement>(null);
   useEffect(() => { const el = root.current, on = el?.querySelector<HTMLElement>("[aria-current]"); if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2; }, [route]);
   if (list.length < 2) return <div className="gx-sub" />;
@@ -376,7 +377,7 @@ export function Finder({ onClose, navigate, save }: { onClose: () => void; navig
   const [at, setAt] = useState(0);
   const list = useMemo<Finding[]>(() => {
     const n = q.trim().toLowerCase();
-    const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c))).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
+    const screens: Finding[] = Object.entries(SCREENS).filter(([id]) => screenOffered(id, playoffsSet(c), c)).map(([id, d]) => ({ id: `s-${id}`, kind: "Screen", label: d.title, note: SECTIONS.find(([s]) => s === d.section)![1], run: { go: id } }));
     const adv: Finding = { id: "a-adv", kind: "Action", label: advanceLabel(c), note: "Plays what is left and moves on", run: { action: "advance" } };
     const leap: Finding = { id: "a-jump", kind: "Action", label: "Jump ahead", note: "To the trade deadline, the playoffs, the draft or any week", run: { action: "jump" } };
     const all = [...screens, adv, leap, ...ACTIONS];

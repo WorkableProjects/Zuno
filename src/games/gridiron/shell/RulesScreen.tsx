@@ -93,7 +93,7 @@ function Field({ row, rules, set }: { row: Row; rules: GameRules; set: (key: Key
   return <label className="gx-slide gr-row is-range"><span>{name}<strong>{text}</strong></span><input type="range" min={row.min} max={row.max} step={row.step ?? 1} value={value as number} aria-valuetext={text} onChange={(e) => set(row.key, Number(e.target.value))} /></label>;
 }
 
-export function RulesEditor({ rules, onChange }: { rules: GameRules; onChange: (rules: GameRules) => void }) {
+export function RulesEditor({ rules, onChange, school }: { rules: GameRules; onChange: (rules: GameRules) => void; /** A school keeps its own calendar and pays nobody. */ school?: boolean }) {
   const set = (key: Key, value: unknown) => onChange(validateRules({ ...rules, [key]: value }));
   const changed = (keys: Key[]) => keys.filter((k) => rules[k] !== DEFAULT_RULES[k]).length;
   const total = changed(Object.keys(DEFAULT_RULES) as Key[]);
@@ -110,7 +110,7 @@ export function RulesEditor({ rules, onChange }: { rules: GameRules; onChange: (
         <span className="gx-dim" aria-live="polite">{total ? `${total} changed from the standard game` : "The standard game"}</span>
         <Btn look="quiet" disabled={!total} onClick={() => onChange(validateRules())}>Reset all</Btn>
       </div>
-      {SECTIONS.map(({ title, note, rows }) => {
+      {SECTIONS.filter((s) => !school || s.title !== "Season and club").map(({ title, note, rows }) => {
         const keys = rows.map((r) => r.key);
         return (
           <Slab key={title} title={title} aside={changed(keys) > 0 && <Btn small look="quiet" aria-label={`Reset ${title.toLowerCase()}`} onClick={() => onChange(validateRules({ ...rules, ...Object.fromEntries(keys.map((k) => [k, DEFAULT_RULES[k]])) }))}>Reset</Btn>}>
@@ -131,5 +131,5 @@ export function RulesScreen() {
     c.rules = next;
     update();
   };
-  return <div className="gx-page"><Title note="Changes start with the next game.">Rules and options</Title><RulesEditor rules={rules} onChange={change} /></div>;
+  return <div className="gx-page"><Title note="Changes start with the next game.">Rules and options</Title><RulesEditor rules={rules} onChange={change} school={!!c.level} /></div>;
 }

@@ -6,7 +6,8 @@
 import { JOY_WORDS, pickJoy, pickRage, RAGE_WORDS } from "../field3d/touchdown";
 import { CRUSHING, impactWord } from "../sim/log/impacts";
 import { ritualOf } from "../nfl/rituals";
-import { BOWL, speak } from "../gmWords";
+import { BOWL, groupName, LEVEL, speak } from "../gmWords";
+import { conferenceOf } from "../ladder/names";
 import { BITS, type Bit } from "../field3d/coachBits";
 import type { Act } from "../field3d/life";
 import { armToward, refereeWords, rideFor, sceneLength, signalFor, type SceneCue } from "../field3d/scenePlan";
@@ -137,7 +138,7 @@ export const item = (payload: Segment, ms: number, hold = true): NewItem<OnAir> 
 const shorten = (level: Level, full: number, short: number) => (level === "full" ? full : short);
 
 export function makeShow(c: Career, game: ScheduledGame, theme: Theme, cond: Conditions, coach: 0 | 1 | null): Show {
-  speak(c.mode);
+  speak(c.mode, c.level, conferenceOf(c));
   const standings = computeStandings(c.teams, c.schedule);
   const teams: [Team, Team] = [c.teams[game.home], c.teams[game.away]];
   return { c, game, teams, standings, records: [recordText(standings[game.home]), recordText(standings[game.away])], theme, cond, coach };
@@ -155,10 +156,11 @@ export function stakes(s: Show): string[] {
   const out: string[] = [];
   if (game.round === "BOWL") out.push(`The winner is the ${c.year} champion.`);
   else if (game.round === "CONF") out.push(`The winner goes to the ${BOWL}.`);
-  else if (game.round === "DIV") out.push("The winner plays for the conference championship.");
+  else if (game.round === "DIV") out.push(LEVEL === "pro" ? "The winner plays for the conference championship." : "The winner goes to the semifinals.");
   else if (game.round === "WC") out.push("The loser's season ends today.");
-  if (!game.round && sameDivision(teams[0], teams[1])) out.push(`Division game in the ${CONF_NAMES[teams[0].conf]} ${DIV_NAMES[teams[0].div]}.`);
-  if (!game.round && game.week >= 10) {
+  if (!game.round && sameDivision(teams[0], teams[1])) out.push(LEVEL === "college" ? (teams[0].conf === 0 ? `A game in the ${CONF_NAMES[0]}.` : "") : `${LEVEL === "hs" ? "District" : "Division"} game in the ${groupName(teams[0])}.`);
+  if (out[out.length - 1] === "") out.pop();
+  if (!game.round && !game.special && LEVEL !== "college" && game.week >= 10) {
     for (const i of SIDES) {
       const t = teams[i];
       const seeds = playoffSeeds(t.conf, c.teams, standings, c.schedule, c.seed);
@@ -815,7 +817,7 @@ export function teamRows(v: View): TeamRow[] {
 /** The top seven in a conference, with this game's clubs marked. Null until the race means something. */
 export function playoffRace(s: Show): SegmentOf<"race"> | null {
   const { c, game, teams, standings } = s;
-  if (game.round || game.week < 9) return null;
+  if (game.round || game.special || game.week < 9 || LEVEL === "college") return null;
   const conf = s.coach !== null ? teams[s.coach].conf : teams[0].conf;
   const seeds = playoffSeeds(conf, c.teams, standings, c.schedule, c.seed);
   const st = (id: number) => standings[id];
@@ -933,7 +935,7 @@ export function standingsAfter(s: Show, seen: Seen): SegmentOf<"standings"> | nu
   if (game.round) {
     if (h === a) return null;
     const [w, l] = h > a ? [teams[0], teams[1]] : [teams[1], teams[0]];
-    const where = { WC: "the Divisional round", DIV: `the ${CONF_NAMES[w.conf]} championship`, CONF: `the ${BOWL}`, BOWL: "" }[game.round];
+    const where = { WC: LEVEL === "pro" ? "the Divisional round" : "the quarterfinals", DIV: LEVEL === "pro" ? `the ${CONF_NAMES[w.conf]} championship` : "the semifinals", CONF: `the ${BOWL}`, BOWL: "" }[game.round];
     if (!where) return null;
     const lines = [`${w.city} advances to ${where}.`, `${l.city} finishes ${recordText(s.standings[l.id])}.`];
     return { kind: "standings", lane: "show", title: roundName(game, teams[0].conf), lines, rows: [], say: lines.join(" ") };
@@ -947,10 +949,10 @@ export function standingsAfter(s: Show, seen: Seen): SegmentOf<"standings"> | nu
   const old = divisionOrder(t.conf, t.div, c.teams, s.standings, c.schedule, c.seed).indexOf(t.id);
   const pos = order.indexOf(t.id);
   const move = old < 0 || old === pos ? `stays ${ordinal(pos + 1)}` : pos < old ? `climbs to ${ordinal(pos + 1)}` : `drops to ${ordinal(pos + 1)}`;
-  const lines = [`${t.city} is ${recordText(st[t.id])} and ${move} in the ${DIV_NAMES[t.div]}.`];
+  const lines = [`${t.city} is ${recordText(st[t.id])} and ${move} in the ${LEVEL === "pro" ? DIV_NAMES[t.div] : groupName(t)}.`];
   const o = teams[other(main)];
   lines.push(`${o.city} is ${recordText(st[o.id])}.`);
-  return { kind: "standings", lane: "show", title: `${CONF_NAMES[t.conf]} ${DIV_NAMES[t.div]}`, lines, rows: order.map((id) => ({ teamId: id, abbr: c.teams[id].abbr, name: c.teams[id].name, record: recordText(st[id]), side: id === teams[0].id ? 0 : id === teams[1].id ? 1 : null })), say: lines.join(" ") };
+  return { kind: "standings", lane: "show", title: groupName(t), lines, rows: order.map((id) => ({ teamId: id, abbr: c.teams[id].abbr, name: c.teams[id].name, record: recordText(st[id]), side: id === teams[0].id ? 0 : id === teams[1].id ? 1 : null })), say: lines.join(" ") };
 }
 
 

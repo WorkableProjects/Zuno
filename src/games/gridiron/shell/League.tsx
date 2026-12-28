@@ -18,7 +18,7 @@ import { gameLine, inTheHunt } from "./races";
 import { useGm } from "../screens/ui";
 import "./gear.css";
 
-const FIELD_NOTE: Record<number, string> = { 4: "Four teams in each conference make it.", 6: "Six teams in each conference make it and the top two seeds rest a week.", 7: "Seven teams in each conference make it and the top seed rests a week." };
+const FIELD_NOTE: Record<number, string> = { 4: "Four teams in each conference make it.", 6: "Six teams on each side make it and the top two seeds rest a week.", 7: "Seven teams in each conference make it and the top seed rests a week." };
 export function Standings() {
   const { c } = useGm();
   const st = table(c);
@@ -33,7 +33,7 @@ export function Standings() {
       <div className="gx-divs">{[0, 1, 2, 3].map((d) => <Division key={`${conf}${d}`} conf={conf} d={d} seeds={seeds} order={divisionOrder(conf, d, c.teams, st, c.schedule, c.seed)} />)}</div>
       <ul className="gx-legend" aria-label="Legend">
         <li><b className="gx-seed">1</b>Playoff seed. {Object.keys(seeds).length ? "Teams without a number are outside the field." : "Seeds show from week 11."}</li>
-        <li>Ties break by head to head, division record, common games, conference record, then points. {FIELD_NOTE[playoffField(c)]}</li>
+        <li>Ties break by head to head, {c.level ? "district" : "division"} record, common games, conference record, then points. {FIELD_NOTE[playoffField(c)]}</li>
       </ul>
     </div>
   );
@@ -49,7 +49,7 @@ function Division({ conf, d, seeds, order }: { conf: number; d: number; seeds: R
         <table className="gx-table"><caption>{DIV_NAMES[d]}</caption><thead><tr><th>Team</th><th className="is-n">W-L</th><th className="is-n">Div</th><th className="is-n">For</th><th className="is-n">Against</th><th className="is-n">Streak</th></tr></thead>
           <tbody>{order.map((id) => { const s = st[id], me = id === c.userTeam; return (
             <tr key={id} data-climb={id} className={me ? "is-you" : ""} style={teamVars(c.teams[id])}>
-              <td>{me ? <span className="gx-club"><Mark team={c.teams[id]} size={34} /><span>{c.teams[id].name}<span className="sr-only"> (your team)</span></span></span> : <button type="button" className="gx-club" onClick={() => go(`trades:${id}`)} title={`Open the trade table with the ${c.teams[id].name}`}><Mark team={c.teams[id]} size={34} /><span>{c.teams[id].name}</span></button>}{seeds[id] && <b className="gx-seed" title={`Playoff seed ${seeds[id]}`}>{seeds[id]}</b>}</td>
+              <td>{me ? <span className="gx-club"><Mark team={c.teams[id]} size={34} /><span>{c.teams[id].name}<span className="sr-only"> (your team)</span></span></span> : <button type="button" className="gx-club" onClick={() => go(`trades:${id}`)} title={c.level ? `See the ${c.teams[id].name}` : `Open the trade table with the ${c.teams[id].name}`}><Mark team={c.teams[id]} size={34} /><span>{c.teams[id].name}</span></button>}{seeds[id] && <b className="gx-seed" title={`Playoff seed ${seeds[id]}`}>{seeds[id]}</b>}</td>
               <td className="is-n"><b>{recordText(s)}</b></td><td className="is-n">{recordText({ w: s.divW, l: s.divL, t: s.divT })}</td><td className="is-n">{s.pf}</td><td className="is-n">{s.pa}</td><td className="is-n">{s.streak > 0 ? `W${s.streak}` : s.streak < 0 ? `L${-s.streak}` : ""}</td>
             </tr>); })}</tbody></table>
       </Scroller>
@@ -142,7 +142,7 @@ function AwardRace() {
   );
 }
 
-const AWARD: Record<string, string> = { MVP: "MVP", OPOY: "Offensive player", DPOY: "Defensive player", ROTY: "Rookie", COY: "Coach", AllPro: "All-Pro team" };
+const AWARD: Record<string, string> = { MVP: "MVP", OPOY: "Offensive player", DPOY: "Defensive player", ROTY: "Rookie", COY: "Coach", AllPro: "Team of the year" };
 export function Awards() {
   const { c } = useGm();
   const [f, setF] = useState("all");
@@ -161,7 +161,7 @@ export function Awards() {
         const a = s.awards[k], p = a?.playerId != null ? c.players[a.playerId] : undefined, t = a?.teamId != null ? c.teams[a.teamId] : undefined;
         return <article key={k} style={t ? teamVars(t) : undefined} className={k === "MVP" ? "is-mvp" : ""}>{p ? <Portrait player={p} /> : t ? <Mark team={t} /> : <Trophy size={150} />}<div><h2>{AWARD[k]}{k === "MVP" || k === "AllPro" ? "" : " of the Year"}</h2>{p ? <PlayerName p={p} /> : <b>{a?.name ?? "Not awarded"}</b>}<span>{t ? `${t.name}${a.teamId === c.userTeam ? ", your team" : ""}` : ""}</span></div></article>;
       })}</div>
-      {keys.includes("AllPro") && <Slab title={`${s.year} All-Pro team`}><ul className="gx-allpro">{s.allPro.map((id) => c.players[id] && <li key={id}><Portrait player={c.players[id]} size={56} plate /><span><PlayerName p={c.players[id]} /><i>{c.players[id].pos}</i></span></li>)}</ul></Slab>}
+      {keys.includes("AllPro") && <Slab title={`${s.year} ${c.level === "hs" ? "All-State" : c.level ? "All-American" : "All-Pro"} team`}><ul className="gx-allpro">{s.allPro.map((id) => c.players[id] && <li key={id}><Portrait player={c.players[id]} size={56} plate /><span><PlayerName p={c.players[id]} /><i>{c.players[id].pos}</i></span></li>)}</ul></Slab>}
     </div>
   );
 }

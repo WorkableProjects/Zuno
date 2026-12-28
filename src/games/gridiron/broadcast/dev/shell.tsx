@@ -13,15 +13,19 @@ import { blankGridironFile } from "../../../../game-files/schema/gridiron";
 import { advance, newCareer, simWeek } from "../../gmCareer";
 import { DEFAULT_RULES } from "../../gmRules";
 import { saveCareer } from "../../gmSave";
+import { firstJobs, openingFor, openProLadder, startLow } from "../../ladder/jobs";
 import { GridironPlay } from "../../GridironPlay";
 import { loadNfl, nflLeague } from "../../nfl/league";
 import { bracketOf, eventOf, standingOf, teamsLeft } from "../../shell/bracket";
 
+const low = (level: "hs" | "college") => { const o = { seed: Number(q.get("seed") ?? 7), slot: 1, coachName: "Dutch", pro: "zuno" as const, level }; return startLow({ ...o, team: firstJobs(openingFor(o).ladder!, level)[0] }); };
 const q = new URLSearchParams(location.search);
 const want = q.get("round") ?? "WC", who = q.get("who") ?? "alive";
 const real = q.has("nfl") ? nflLeague(await loadNfl(), Number(q.get("seed") ?? 7)) : null;
-const c = newCareer({ ...(real ? { league: real } : {}), seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14), quarterMinutes: Number(q.get("mins") ?? DEFAULT_RULES.quarterMinutes) } });
+const c = q.get("level") ? low(q.get("level") as "hs") : newCareer({ ...(real ? { league: real } : {}), seed: Number(q.get("seed") ?? 7), teamId: 2, coachName: "Dutch", slot: 1, rules: { ...DEFAULT_RULES, playoffTeams: Number(q.get("teams") ?? 14), quarterMinutes: Number(q.get("mins") ?? DEFAULT_RULES.quarterMinutes) } });
 // ?god=1: the first week, with God Mode on.
+// ?level=hs|college: a coach at a school. ?go=recruits and so on opens nothing by itself: use the tabs.
+if (q.has("ladder")) openProLadder(c, "zuno");
 const early = q.has("god") || q.has("week");
 if (q.has("god")) c.god = { ...(c.god ?? {}), on: true } as typeof c.god;
 for (let i = 1; i < Number(q.get("week") ?? 1); i++) advance(c);

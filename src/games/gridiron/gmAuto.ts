@@ -13,6 +13,7 @@ import { refusesTeam } from "./gmNegotiate";
 import { capHit, fullName, ovr, POS_GROUP, ROSTER_TEMPLATE, schemeFit } from "./gmPlayers";
 import { clamp } from "./gmRandom";
 import { acceptThreshold, analyzeTrade, answerOffer, pickAssets, playerUnavailable, proposeTrade, TRADE_ROSTER_MIN } from "./gmTrade";
+import { fillSchool, recruitFor, transfersFor } from "./ladder/recruit";
 import { DEF_BASES, OFF_SCHEMES, STAFF_ROLES, type Career, type DepthSlot, type Player, type Pos } from "./gmTypes";
 
 export type AutoLevel = "me" | "ask" | "computer";
@@ -146,6 +147,7 @@ const schemes: Work = (c) => {
 };
 
 const contracts: Work = (c) => {
+  if (c.level) return [];
   const out = answer(c, ["holdout", "contract"]);
   if (c.phase !== "resign") return out;
   const mine = mineOf(c);
@@ -212,7 +214,7 @@ const trades: Work = (c) => {
 };
 
 const draft: Work = (c, stage) => {
-  if (c.phase !== "draft" || stage === "arrive") return [];
+  if (c.phase !== "draft" || c.level || stage === "arrive") return [];
   const take = (id: number) => { const pk = currentPick(c)!, p = c.players[id]; draftPlayer(c, id); return `Round ${pk.round}, pick ${pk.overall}: ${who(p)}, ${p.college}.`; };
   if (stage === "ask") {
     const id = currentPick(c)?.owner === c.userTeam ? aiPick(c, c.userTeam) : null;
@@ -229,6 +231,7 @@ const draft: Work = (c, stage) => {
 /** Within the cap, within the limits, and a healthy body at every position. */
 const roster: Work = (c) => {
   const out: string[] = [];
+  if (c.level) return fillSchool(c, c.userTeam, false).map((x) => `${x}.`);
   if (c.phase === "resign") return out;
   const release = (p: Player) => { const dead = guaranteed(p); const line = `${who(p)}${dead >= 0.05 ? ` (${money(dead)} dead money)` : ""}`; cutPlayer(c, p.id); return line; };
   if (c.phase === "cutdown") {
@@ -270,6 +273,7 @@ const roster: Work = (c) => {
 };
 
 const freeagency: Work = (c) => {
+  if (c.level) return transfersFor(c);
   const out = answer(c, ["undrafted"]);
   const sign = (p: Player, years: number, salary: number, guarantee: number) => {
     if (refusesTeam(c, p.id) || salary > capSpace(c, c.userTeam) || !signPlayer(c, p.id, c.userTeam, { years, salary, guarantee, incentives: 0 }, true).ok) return false;
@@ -314,6 +318,7 @@ const freeagency: Work = (c) => {
 const injuries: Work = (c) => {
   const out = answer(c, ["injury", "wear"]);
   if (!inSeason(c)) return out;
+  if (c.level) return out;
   for (const p of mineOf(c)) {
     if (!p.injury || p.injury.ir || p.injury.weeks < 4 || p.injury.name === "Holdout") continue;
     toggleIR(c, p.id);
@@ -376,6 +381,7 @@ const press: Work = (c) => {
 };
 
 const scouting: Work = (c) => {
+  if (c.level) return recruitFor(c);
   // The combine gives everyone a first look for free, so trips wait until it is over.
   if (c.phase === "resign" || c.phase === "combine" || c.scoutPoints < SCOUT_COST) return [];
   const needs = teamNeeds(c, c.userTeam);
@@ -423,6 +429,10 @@ export const JOB_LABEL: Record<ClubJob, string> = {
   depth: "Depth chart", injuries: "Injuries", upgrades: "Upgrades", practice: "Practice", plan: "Game plan", schemes: "Schemes", press: "Press and locker room",
   contracts: "Contracts", roster: "Cuts and roster", freeagency: "Free agency", offers: "Trade offers", trades: "Seeking trades", scouting: "Scouting", draft: "Draft picks", staff: "Staff hiring",
 };
+/** What a job is called at a school, and which jobs there are. */
+const SCHOOL_JOB: Partial<Record<ClubJob, string>> = { roster: "Roster", freeagency: "Transfers", scouting: "Recruiting" };
+export const jobName = (c: Pick<Career, "level"> | null, j: ClubJob): string => (c?.level ? SCHOOL_JOB[j] : undefined) ?? JOB_LABEL[j];
+export const jobsAt = (level?: Career["level"]): ClubJob[] => CLUB_JOBS.filter((j) => !level || (!["contracts", "offers", "trades", "draft"].includes(j) && (level === "college" || j !== "freeagency")));
 export const STAFF_FROM = "Your staff";
 
 export interface StaffReport { job: ClubJob; lines: string[] }
@@ -437,7 +447,7 @@ export function runStaff(c: Career, stage: "arrive" | "leave"): StaffReport[] {
 
 function tell(c: Career, list: StaffReport[]) {
   if (!list.length) return;
-  const body = CLUB_JOBS.filter((j) => list.some((r) => r.job === j)).map((j) => `${JOB_LABEL[j]}: ${list.filter((r) => r.job === j).flatMap((r) => r.lines).join(" ")}`);
+  const body = CLUB_JOBS.filter((j) => list.some((r) => r.job === j)).map((j) => `${jobName(c, j)}: ${list.filter((r) => r.job === j).flatMap((r) => r.lines).join(" ")}`);
   inbox(c, "news", STAFF_FROM, "What your staff did", body.join("\n"));
 }
 
@@ -467,7 +477,7 @@ function draftCopy(c: Career): Career {
     players[id] = { ...p, attrs: { ...p.attrs }, contract: { ...p.contract, years: p.contract.years.map((y) => ({ ...y })) }, injury: p.injury && { ...p.injury } };
   }
   return {
-    ...c, ...structuredClone({ living, offers: o, inbox: mail, picks, prospects, coachPool, negotiations, training, deadCap, auto }), players, log: c.log.slice(),
+    ...c, ...(c.ladder ? { ladder: { ...c.ladder, board: structuredClone(c.ladder.board) } } : {}), ...structuredClone({ living, offers: o, inbox: mail, picks, prospects, coachPool, negotiations, training, deadCap, auto }), players, log: c.log.slice(),
     teams: c.teams.map((t) => ({ ...t, plan: { ...t.plan }, staff: { ...t.staff }, depth: Object.fromEntries(Object.entries(t.depth).map(([k, v]) => [k, v.slice()])) })),
   };
 }

@@ -23,6 +23,10 @@ import { abilitiesFor, abilityOf } from "../sim/abilities/defs";
 import { ATTR_LABELS, COVERAGES, DEF_BASES, OFF_SCHEMES, POSITIONS, STAFF_ROLES, type AttrKey, type Career, type Coach, type Player, type Pos, type StaffRole, type StatLine, type Team } from "../gmTypes";
 import { readRoster, writeRoster, type RosterPlan } from "../gmRosterFile";
 import { useGm } from "../screens/ui";
+import { LEVEL_NAME, type Level } from "../gmWords";
+import { COUNT, levelOf, LEVELS, placeOf as leaguePlace, teamTitle } from "../ladder/sides";
+import { holdPros, prosReady } from "../ladder/world";
+import { loadNfl } from "../nfl/league";
 import { cash } from "./selectors";
 import { Ask, Btn, Choice, Empty, Field, Slab, Title } from "./parts";
 import "./god.css";
@@ -64,11 +68,11 @@ export const Row = ({ children }: { children: ReactNode }) => <div className="gx
 
 // ---------------------------------------------------------------------------
 
-const TABS = [["players", "Players"], ["many", "Many at once"], ["teams", "Teams"], ["staff", "Staff"], ["money", "Money"], ["trades", "Trades"], ["league", "League"]] as const;
+const TABS = [["players", "Players"], ["many", "Many at once"], ["teams", "Teams"], ["staff", "Staff"], ["money", "Money"], ["trades", "Trades"], ["league", "League"], ["way", "Your way up"]] as const;
 
 /** The same tools on the league of a life in Road to Glory. Undoing belongs to the life, so `make` is given the whole change. */
 export function GodLeague({ c, make, pro, start }: { c: Career; make: (name: string, next: Career) => string | null; pro: boolean; start: number }) {
-  const tabs = TABS.filter(([id]) => pro || (id !== "money" && id !== "trades"));
+  const tabs = TABS.filter(([id]) => id !== "way" && (pro || (id !== "money" && id !== "trades")));
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("players"), [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
   const apply: Apply = (edit) => {
     const r = applyEdits(c, Array.isArray(edit) ? edit : [edit]), no = r.ok ? make(r.message, r.career) : r.reason;
@@ -162,7 +166,7 @@ export function GodScreen({ player }: { player?: number }) {
       <Title note={<><Btn small look="quiet" disabled={!history.length} aria-expanded={log} onClick={() => setLog(!log)}>Changes</Btn><Btn small disabled={!undone.length} onClick={redo}>Redo</Btn><Btn small disabled={!history.length} onClick={() => undo()}>Undo{history.length ? ` (${history.length})` : ""}</Btn></>}>God Mode</Title>
       {log && history.length > 0 && <Slab title="Changes"><ul className="gx-god-rows">{names.map((n, i) => <li key={i}><span>{n}</span><Btn small look="quiet" onClick={() => undo(i)}>Go back to before this</Btn></li>).reverse()}</ul></Slab>}
       <div className="gx-god-top">
-        <Choice label="What to edit" value={tab} options={TABS} onChange={(v) => { setTab(v); setSaid(null); }} />
+        <Choice label="What to edit" value={tab} options={TABS.filter(([id]) => (id === "way" ? !!c.ladder : !c.level || (id !== "money" && id !== "trades")))} onChange={(v) => { setTab(v); setSaid(null); }} />
         <p className={`gx-god-said${said?.bad ? " is-bad" : ""}`} role={said?.bad ? "alert" : "status"}>{said?.text ?? "Changes are kept as you leave each field."}</p>
       </div>
       {tab === "players" && <Players c={c} apply={apply} start={player} />}
@@ -172,6 +176,25 @@ export function GodScreen({ player }: { player?: number }) {
       {tab === "money" && <Money c={c} apply={apply} />}
       {tab === "trades" && <Trades c={c} apply={apply} />}
       {tab === "league" && <League c={c} apply={apply} />}
+      {tab === "way" && c.ladder && <WayUp c={c} apply={apply} />}
+    </div>
+  );
+}
+
+/** Prestige, reputation, offers, any job there is, and who won in the other leagues. */
+function WayUp({ c, apply }: Part) {
+  const l = c.ladder!, [level, setLevel] = useState<Level>(levelOf(c)), [team, setTeam] = useState(leaguePlace(c, c.userTeam)), [busy, setBusy] = useState(false);
+  const teams = Array.from({ length: COUNT[level] }, (_, i) => [i, teamTitle(l, level, i)] as const).sort((a, b) => a[1].localeCompare(b[1])), x = l.sides[level], at = Math.min(team, COUNT[level] - 1), here = level === levelOf(c) && at === leaguePlace(c, c.userTeam);
+  const take = async () => { setBusy(true); try { if (level === "pro" && !prosReady(l)) holdPros(await loadNfl()); } catch { /* the edit says so */ } await new Promise((ok) => setTimeout(ok, 30)); apply({ op: "ladder.job", level, team: at }); setBusy(false); };
+  return (
+    <div className="gx-god-stack">
+      <Slab title="You"><Grid><Num label="Reputation" value={Math.round(l.rep)} range={LIMITS.share} onSet={(value) => apply({ op: "ladder.rep", value })} />{c.level && <Num label="Prestige of your school" value={x.p.length && l.sides[c.level].p[leaguePlace(c, c.userTeam)]} step={0.1} range={[1, 5]} onSet={(value) => apply({ op: "ladder.prestige", level: c.level!, team: leaguePlace(c, c.userTeam), value })} />}</Grid></Slab>
+      <Slab title="Any team, any league">
+        <Grid><Pick label="League" value={level} options={LEVELS.map((k) => [k, LEVEL_NAME[k]] as const)} onSet={(v) => { setLevel(v); setTeam(0); }} /><Pick label="Team" value={at} options={teams} onSet={setTeam} /><Num key={`${level}${at}`} label="Prestige" value={x.p[at]} step={0.1} range={[1, 5]} onSet={(value) => apply({ op: "ladder.prestige", level, team: at, value })} /></Grid>
+        <Row><Btn small look="main" disabled={here || busy} onClick={() => void take()}>{busy ? "Moving" : "Take this job"}</Btn><Btn small disabled={here || busy} onClick={() => apply({ op: "ladder.offer", level, team: at })}>Make them offer it</Btn></Row>
+        <p className="gx-dim">A job in another league starts with its next season. The rest of this one is played without you.</p>
+      </Slab>
+      <Slab title={`Champions, ${LEVEL_NAME[level].toLowerCase()}`}>{x.champs.length ? <ul className="gx-god-rows">{x.champs.slice().reverse().slice(0, 12).map((h) => <li key={h.year}><b>{h.year}</b><Row><Pick label="Champion" value={h.team} options={teams} onSet={(v) => apply({ op: "ladder.champion", level, year: h.year, team: v, over: h.over })} /><Pick label="Beat" value={h.over} options={teams} onSet={(v) => apply({ op: "ladder.champion", level, year: h.year, team: h.team, over: v })} /></Row></li>)}</ul> : <Empty>No season has finished yet.</Empty>}</Slab>
     </div>
   );
 }
@@ -202,7 +225,7 @@ function Players({ c, apply, start }: Part & { start?: number }) {
       <Slab title="Find a player" aside={<Btn small onClick={() => setCreate(true)}>New player</Btn>}>
         {create && <NewPlayer c={c} onNo={() => setCreate(false)} onYes={(pos2, target, to) => made({ op: "player.create", player: { pos: pos2, overall: target }, to })} />}
         <Field label="Name or number"><input type="search" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-        <Pick label="Where" value={team} options={[["all", "Everyone"], ["fa", "Free agents"], ["draft", "Draft class"], ["retired", "Retired"], ...teamOptions(c).map(([v, l]) => [String(v), l] as const)]} onSet={setTeam} />
+        <Pick label="Where" value={team} options={[["all", "Everyone"], ["fa", c.level ? "No team" : "Free agents"], ["draft", c.level ? "Recruits" : "Draft class"], ["retired", "Retired"], ...teamOptions(c).map(([v, l]) => [String(v), l] as const)]} onSet={setTeam} />
         <Pick label="Position" value={pos} options={same(["All", ...POSITIONS] as const)} onSet={setPos} />
         <ul className="gx-god-list">
           {list.slice(0, SHOWN).map(({ p: x, o }) => (
@@ -250,7 +273,7 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy?: () => vo
     <div className="gx-god-stack">
       <Slab title={fullName(p)} aside={<strong className="gx-god-ovr">{p.pos} {ovr(p)}</strong>}>
         <Row>
-          <Pick label="Team" value={at} options={[["fa", "Free agency"], ["draft", "Draft class"], ...c.teams.flatMap((t) => [[String(t.id), `${t.city} ${t.name}`], [`${t.id}ps`, `${t.abbr} practice squad`]] as Array<[string, string]>)]} onSet={(v) => apply({ op: "player.move", id, to: placeOf(v) })} />
+          <Pick label="Team" value={at} options={[["fa", c.level ? "No team" : "Free agency"], ["draft", c.level ? "Recruits" : "Draft class"], ...c.teams.flatMap((t) => [[String(t.id), `${t.city} ${t.name}`], ...(c.level ? [] : [[`${t.id}ps`, `${t.abbr} practice squad`]])] as Array<[string, string]>)]} onSet={(v) => apply({ op: "player.move", id, to: placeOf(v) })} />
           <Num label="Set overall" value={ovr(p)} range={LIMITS.rating} onSet={(target) => apply({ op: "player.overall", id, target })} />
           <Btn small onClick={() => apply({ op: "player.max", id })}>Max him out</Btn>
           {copy && <Btn small onClick={copy}>Duplicate</Btn>}
@@ -299,7 +322,7 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy?: () => vo
         <section className="ab-set is-abilities"><h3 className="ab-h">Abilities<small>{have.filter((x) => abilityOf(x)?.tier === "ability").length} chosen of {abilitiesFor(p.pos, "ability").length}</small></h3>
           <div className="ab-grid">{abilitiesFor(p.pos, "ability").map((a) => <AbilityCard key={a.id} a={viewOf(a)} on={have.includes(a.id)} onPick={() => set({ abilities: toggle(have, a.id) })} />)}</div></section>
       </Slab>
-      <ContractForm key={JSON.stringify(p.contract)} c={c} apply={apply} id={id} />
+      {!c.level && <ContractForm key={JSON.stringify(p.contract)} c={c} apply={apply} id={id} />}
       <InjuryForm key={JSON.stringify(p.injury)} c={c} apply={apply} id={id} />
       {prospect && (
         <Slab title="Draft stock">
@@ -457,7 +480,7 @@ function Teams({ c, apply, road }: Part) {
         <Grid key={id}>
           <Text label="Stadium" value={t.stadium} max={LIMITS.text} onSet={(stadium) => set({ stadium })} />
           <Pick label="Market" value={t.market} options={same(MARKETS)} onSet={(market) => set({ market })} />
-          <Num label="Owner patience" value={t.ownerPatience} range={LIMITS.share} onSet={(ownerPatience) => set({ ownerPatience })} />
+          <Num label={c.level ? "Patience" : "Owner patience"} value={t.ownerPatience} range={LIMITS.share} onSet={(ownerPatience) => set({ ownerPatience })} />
           <Check label="Plays indoors" on={t.dome} onSet={(dome) => set({ dome })} />
         </Grid>
       </Slab>
@@ -623,8 +646,8 @@ function League({ c, apply }: Part) {
         <Grid>
           <Text label="Coach name" value={c.coachName} max={40} onSet={(coachName) => set({ coachName })} />
           <Num label="Job security" value={Math.round(c.jobSecurity)} range={LIMITS.share} onSet={(jobSecurity) => set({ jobSecurity })} />
-          <Num label="Scouting points" value={c.scoutPoints} range={LIMITS.scoutPoints} onSet={(scoutPoints) => set({ scoutPoints })} />
-          <Pick label="Owner's goal" value={c.goal} options={same([...new Set([c.goal, ...goalsOf(c)])])} onSet={(goal) => set({ goal })} />
+          <Num label={c.level ? "Recruiting hours this week" : "Scouting points"} value={c.scoutPoints} range={LIMITS.scoutPoints} onSet={(scoutPoints) => set({ scoutPoints })} />
+          <Pick label={c.level ? "The season's goal" : "Owner's goal"} value={c.goal} options={same([...new Set([c.goal, ...goalsOf(c)])])} onSet={(goal) => set({ goal })} />
         </Grid>
       </Slab>
       <RosterFile c={c} apply={apply} />
@@ -649,10 +672,10 @@ function League({ c, apply }: Part) {
           })}
         </ul>
       </Slab>
-      <Slab title="Draft" aside={c.prospects.length > 0 && <Btn small onClick={() => apply({ op: "prospects.reveal" })}>Scout everyone fully</Btn>}>
+      {!c.level && <Slab title="Draft" aside={c.prospects.length > 0 && <Btn small onClick={() => apply({ op: "prospects.reveal" })}>Scout everyone fully</Btn>}>
         <p className="gx-dim">Who owns each pick. Prospects are under Players, in the draft class.</p>
         <PickOwners c={c} apply={apply} />
-      </Slab>
+      </Slab>}
       <Slab title="Records">
         <ul className="gx-god-rows">{Object.entries(c.records).map(([k, r]) => <li key={k}><span>{k}: {r.value}, {r.name} ({r.year})</span><Btn small look="quiet" aria-label={`Remove ${k}`} onClick={() => apply({ op: "record.remove", key: k })}>Remove</Btn></li>)}</ul>
         <Row>

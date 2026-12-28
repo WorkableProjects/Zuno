@@ -146,6 +146,8 @@ export interface Player {
   look?: { skin: number; hair?: string; beard?: string; /** Drawn by hand: 0 to 4 each, 2 in the middle. */ jaw?: number; cheek?: number; nose?: number; brow?: number; lips?: number; ears?: number; /** One of the hair colors. */ tint?: number; /** Or any color, by its code. */ dye?: string; scar?: boolean; /** Ink on his arms. */ ink?: "none" | "left" | "right" | "both" };
   /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */
   gait?: Partial<import("./gmGait").Gait>;
+  /** Seasons at a school before this league, oldest first: see ladder/sides. */
+  before?: import("./ladder/sides").PastRow[];
 }
 
 export type Focus = "winning" | "money" | "playing time" | "awards" | "loyalty";
@@ -207,6 +209,8 @@ export interface Team {
   level?: "hs" | "college";
   /** College: its place among the best twenty-five this week. */
   rank?: number;
+  /** College: its place in the list of a hundred schools. */
+  school?: number;
   ownerPatience: number; // 0-100
   market: "Small" | "Medium" | "Large";
   offScheme: OffScheme;
@@ -277,6 +281,8 @@ export interface ScheduledGame {
   away: number;
   round?: "WC" | "DIV" | "CONF" | "BOWL";
   neutral?: boolean;
+  /** College: a game after the season that is not in the playoff, by its name. It counts in no table. */
+  special?: string;
   result?: GameResult;
 }
 
@@ -485,6 +491,10 @@ export interface Career {
   version: 1;
   /** Which league this is. Left out, it is the Zuno league. */
   mode?: "nfl";
+  /** You coach a school. Left out, a club in the pros. */
+  level?: import("./gmWords").SchoolLevel;
+  /** The way up: the leagues you are not in, your name in the game, offers and every season you have coached. Absent on older saves. */
+  ladder?: import("./ladder/sides").Ladder;
   seed: number;
   slot: number;
   coachName: string;

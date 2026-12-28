@@ -1,10 +1,10 @@
 /** The start of each playoff round and the crowning of a champion. Every round is a bigger show than the last. */
-import { BOWL } from "../gmWords";
+import { BOWL, LEVEL } from "../gmWords";
 import type { CSSProperties } from "react";
 import type { Career } from "../gmTypes";
 import type { SceneSpec } from "./motion";
 import { Mark } from "./parts";
-import { bracketOf, playoffGames, statusLine, type Round } from "./bracket";
+import { bracketOf, playoffGames, ROUND_TITLE, statusLine, type Round } from "./bracket";
 import { teamVars } from "./theme";
 
 export interface RoundSceneData { round: Round }
@@ -19,7 +19,7 @@ const Banks = ({ at }: { at: At }) => <div className="rs-banks">{[0, 1, 2, 3, 4,
 const Foil = ({ cols }: { cols: string[] }) => <div className="gx-sc-confetti">{Array.from({ length: 80 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 101}%`, background: cols[i % cols.length], animationDelay: `${(i * 173) % 2600}ms`, animationDuration: `${2600 + (i * 311) % 2200}ms` }} />)}</div>;
 
 export function RoundScene({ d, c, at, still }: { d: RoundSceneData; c: Career; at: At; still: boolean }) {
-  const { round } = d, b = bracketOf(c), games = playoffGames(c).filter((g) => g.round === round), title = HOW[round][2];
+  const { round } = d, b = bracketOf(c), games = playoffGames(c).filter((g) => g.round === round), title = LEVEL === "pro" ? HOW[round][2] : ROUND_TITLE[round];
   if (!b || !games.length) return null;
   const words = title.split(" ");
   if (round === "BOWL") {
@@ -29,7 +29,7 @@ export function RoundScene({ d, c, at, still }: { d: RoundSceneData; c: Career; 
         <Banks at={at} />
         <div className="rs-half is-away" style={teamVars(a)} data-in={`left ${at(2000)} 520`}><Mark team={a} size={420} /><b>{a.name}</b></div>
         <div className="rs-half is-home" style={teamVars(h)} data-in={`right ${at(2000)} 520`}><Mark team={h} size={420} /><b>{h.name}</b></div>
-        <div className="rs-plate" data-in={`slam ${at(3600)} 420`}><i /><h2><span>{BOWL.split(" ")[0]}</span><span>Bowl</span></h2><i /></div>
+        <div className="rs-plate" data-in={`slam ${at(3600)} 420`}><i /><h2><span>{BOWL.split(" ")[0]}</span><span>{BOWL.split(" ")[1]}</span></h2><i /></div>
         <p data-in={`up ${at(4500)} 500`}>{c.year} season. {statusLine(c, c.userTeam)}</p>
         {!still && <Foil cols={["#d9b65b", "#f8f1dc", "#a98a3a", a.colors[0], h.colors[0]]} />}
       </div>
