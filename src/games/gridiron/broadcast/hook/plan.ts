@@ -55,27 +55,29 @@ export function hookLine(p: Player, season?: StatLine): HookLine {
 /** How a man of his kind carries himself: first from low down, then up close. */
 export function manners(pos: Pos, seed: number): [Pose, Pose] {
   const of = (...l: Array<[Pose, Pose]>) => l[seed % l.length];
-  if (pos === "QB") return of(["call", "point"], ["point", "fold"], ["fold", "point"]);
+  if (pos === "QB") return of(["toss", "point"], ["toss", "fold"], ["call", "toss"]);
   if (["DE", "DT", "OLB", "MLB"].includes(pos)) return of(["wings", "flex"], ["stomp", "wings"], ["wings", "stomp"]);
   if (["CB", "FS", "SS"].includes(pos)) return of(["wings", "point"], ["stomp", "fold"], ["wings", "fold"]);
-  return of(["stomp", "point"], ["flex", "point"], ["wings", "flex"]);
+  return of(["reach", "point"], ["reach", "flex"], ["stomp", "reach"]);
 }
 /** Every angle of it. Actor 0 is the home side's man, 1 the visitors'. `slow` packages drift where the others drive. */
 export function hookTakes(net: Package, men: readonly [Pick<Player, "pos" | "id">, Pick<Player, "pos" | "id">], from = 0): Take[] {
   const bar = barOf(net), at = (b: number) => Math.max(0, (b - from) * bar), slow = ["netflix", "prime", "gala", "one", "chalk"].includes(net) ? 0.55 : 1;
+  // Far off and small under the screen, then right under him, then the two of them in one picture.
   const alone = (who: 0 | 1, b: number): Take[] => {
-    const [low, near] = manners(men[who].pos, men[who].id), s = who ? 1 : -1;
+    const [low, near] = manners(men[who].pos, men[who].id), s = who ? 1 : -1, since = at(b);
     return [
-      { at: at(b), men: [{ who, pose: low, x: 0, yaw: 0 }], from: [0.42, 5.6, 0.42 * s, 1.16, 0.62], to: [0.62, 5.6 - 1.25 * slow, 0.12 * s, 1.14, 0.62], fov: 28 },
-      { at: at(b + 1), men: [{ who, pose: near, x: 0, yaw: 0 }], from: [1.42, 3.5, -0.34 * s, 1.42, 0.44], to: [1.5, 3.5 - 0.7 * slow, -0.08 * s, 1.44, 0.44], fov: 27 },
+      { at: at(b), since, men: [{ who, pose: low, x: 0, yaw: 0 }], from: [1.25, 11.4, 0.34 * s, 1.95, 1.5 * s], to: [1.1, 9.4, 0.2 * s, 1.85, 1.2 * s], fov: 30 },
+      { at: at(b + 0.75), since, men: [{ who, pose: near, x: 0, yaw: 0 }], from: [0.75, 3.5, -0.3 * s, 1.36, 0.42], to: [0.92, 3.5 - 0.5 * slow, -0.08 * s, 1.36, 0.42], fov: 31 },
+      { at: at(b + 1.375), since, men: [{ who, pose: low, x: 0, yaw: 0, from: 0.55 }], from: [0.62, 7.2, 0.16 * s, 1.62, 0.9], to: [0.9, 7.2 - 0.9 * slow, 0.02, 1.62, 0.9], fov: 30 },
     ];
   };
   const both = (pose: Pose, x: number) => [{ who: 1, pose, x, yaw: -0.5, from: 0.4 }, { who: 0, pose, x: -x, yaw: 0.5, from: 0.9 }];
   const all: Take[] = [
     ...(from < 1 ? [{ at: 1e6, men: [], from: [1, 5, 0, 1, 0], to: [1, 5, 0, 1, 0] } as Take] : []),
     ...(from < 3 ? alone(1, 1) : []), ...(from < 5 ? alone(0, 3) : []),
-    { at: at(5), men: both("fold", 1.02), from: [1.1, 6.4, 0.3, 1.22, 0], to: [1.16, 6.4 - 1 * slow, 0.04, 1.22, 0], fov: 27 },
-    { at: at(6), men: both("fold", 0.74), from: [1.62, 3.7, -0.16, 1.55, 0], to: [1.58, 3.7 - 0.45 * slow, 0.05, 1.56, 0], fov: 27 },
+    { at: at(5), men: both("fold", 1.02), from: [1.1, 8.6, 0.3, 1.7, 0], to: [1.16, 8.6 - 1.2 * slow, 0.04, 1.66, 0], fov: 30 },
+    { at: at(6), men: both("fold", 0.74), from: [1.2, 4.7, -0.16, 1.5, 0], to: [1.25, 4.7 - 0.45 * slow, 0.05, 1.5, 0], fov: 30 },
   ];
   // Nobody is on stage before the first cut, or after the last.
   return [...all.filter((t) => t.men.length), { at: at(7), men: [], from: [1, 5, 0, 1, 0], to: [1, 5, 0, 1, 0] }];

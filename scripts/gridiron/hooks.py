@@ -86,10 +86,11 @@ def compose(s):
     t, sc, D = Track(), SCALES[s["mode"]], 9
     step = lambda n, base: base + 12 * (n // 7) + sc[n % 7]
     root, up = s["key"], s["key"] + 24
-    chan = dict(bass=0, lead=1, second=2, pad=3, stab=4, ost=5, low=6, timp=7)
+    chan = dict(bass=0, lead=1, second=2, pad=3, stab=4, ost=5, low=6, timp=7, sub=8, taiko=10)
     t.set(chan["bass"], I[s["bass"]], 112, 64, 12); t.set(chan["lead"], I[s["lead"]], 118, 58, 45); t.set(chan["second"], I[s["second"]], 100, 78, 50)
     if s["pad"]: t.set(chan["pad"], I[s["pad"]], 74, 64, 70)
-    t.set(chan["stab"], I[s["stab"]], 112, 48, 40); t.set(chan["ost"], I[s["ost"]], 84, 88, 35); t.set(chan["low"], I["hit"], 96, 64, 60); t.set(chan["timp"], I["timp"], 108, 64, 50)
+    t.set(chan["stab"], I[s["stab"]], 112, 48, 40); t.set(chan["ost"], I[s["ost"]], 84, 88, 35); t.set(chan["low"], I["hit"], 96, 64, 60); t.set(chan["timp"], I["timp"], 108, 64, 50); t.set(chan["sub"], I["sbass"], 127, 64, 0); t.set(chan["taiko"], I["taiko"], 118, 64, 45)
+    deep = lambda p: p - 12 * ((p - 28) // 12)
     t.set(D, KIT[s["kit"]], 116, 64, 22)
     drum = lambda beat, k, v: t.note(D, beat, .1, HIT[k], v)
     triad = lambda c: [step(c, up), step(c + 2, up), step(c + 4, up)]
@@ -115,6 +116,9 @@ def compose(s):
             for i in range(4): drum(b0 + 3 + i / 4, "T" if i % 2 == 0 else "t", 82 + i * 10); drum(b0 + 3 + i / 4, "S", 66 + i * 14)
         for i, x in enumerate(s["groove"].get("K", "K...K...K...K...")):
             if x != ".": t.note(chan["bass"], b0 + i / 4, .45, low if i % 8 else low, 104)
+        # What is felt more than heard: a long low note under every kick that leads, and drums the size of a room on the cuts.
+        for b, l in ((0, 1.4), (2.5, 1.2)) if bar % 2 else ((0, 1.4), (1.5, .8), (3, .9)): t.note(chan["sub"], b0 + b, l, deep(step(c, root)), 124)
+        for b, v in ((0, 122), (.75, 84), (2.5, 104)) if bar in (1, 3, 5, 7) else ((0, 100), (3, 92), (3.5, 108)): t.note(chan["taiko"], b0 + b, .6, 48, v)
         t.note(chan["bass"], b0 + 3.5, .45, step(c + 4, root - (12 if root > 40 else 0)), 92)
         if s["pad"]:
             for p in triad(c): t.note(chan["pad"], b0, 4, p, 72)
@@ -138,6 +142,7 @@ def compose(s):
     for ch, base in ((chan["lead"], up), (chan["second"], up + 12), (chan["stab"], up)):
         for n in (0, 2, 4, 7): t.note(ch, 32, 1.6, step(n, base), 118)
     for p in (root - 12, root): t.note(chan["bass"], 32, 1.8, p, 118); t.note(chan["low"], 32, 1.8, p + 24, 120)
+    t.note(chan["sub"], 0, 2.5, deep(root), 126); t.note(chan["taiko"], 0, 1, 45, 127); t.note(chan["sub"], 32, 3, deep(root), 127); t.note(chan["taiko"], 32, 1, 45, 127)
     t.note(chan["timp"], 32, 2, root, 124); drum(32, "X", 124); drum(32, "K", 124); drum(32, "S", 112)
     return t
 
@@ -169,7 +174,7 @@ def render(name, track, bpm, secs, loud):
         track.save(mid, bpm)
         subprocess.run(["fluidsynth", "-ni", "-g", "0.7", "-r", "44100", "-F", wav, SF, mid], check=True, capture_output=True)
         # Pressed together the way a broadcast is, and out before the next picture.
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-t", f"{secs:.2f}", "-af", f"highpass=f=38,bass=g=2:f=90,acompressor=threshold=-26dB:ratio=5:attack=4:release=140:makeup=5,alimiter=limit=0.7,loudnorm=I={loud}:TP=-2:LRA=5,alimiter=limit=0.8:level=0,afade=t=out:st={max(.1, secs - .7):.2f}:d=0.7", "-ar", "44100", "-ac", "2", "-b:a", "96k", out], check=True)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-t", f"{secs:.2f}", "-af", f"highpass=f=32,bass=g=4:f=75,acompressor=threshold=-26dB:ratio=5:attack=4:release=140:makeup=5,alimiter=limit=0.7,loudnorm=I={loud}:TP=-2:LRA=5,alimiter=limit=0.8:level=0,afade=t=out:st={max(.1, secs - .7):.2f}:d=0.7", "-ar", "44100", "-ac", "2", "-b:a", "96k", out], check=True)
     return name, os.path.getsize(out)
 
 if __name__ == "__main__":

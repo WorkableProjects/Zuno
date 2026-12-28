@@ -47,7 +47,7 @@ export const walkoutBeat = (t: number, stars: number) => (t < BURST ? -1 : Math.
 // ---------------------------------------------------------------------------
 // Bodies
 
-export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip" | "point" | "wings" | "fold" | "flex" | "stomp" | "call";
+export type Pose = "run" | "stand" | "clap" | "cheer" | "lift" | "flip" | "point" | "wings" | "fold" | "flex" | "stomp" | "call" | "toss" | "reach";
 export interface Stand { x: number; y?: number; z: number; /** Heading: 0 faces down the field, a quarter turn faces the far sideline. */ yaw: number; pose: Pose; /** Seconds, offset per man. */ t: number; speed?: number }
 
 const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1];
@@ -142,6 +142,17 @@ export function poseTurns(s: Pick<Stand, "pose" | "t" | "speed">): { turns: Quat
       turns[P.thighL] = q3(-0.72, 0, 0.26); turns[P.thighR] = q3(-0.72, 0, -0.26); turns[P.shinL] = turns[P.shinR] = q3(0.8); turns[P.footL] = turns[P.footR] = q3(-0.4);
       set(P.armL, P.foreL, arm(1, 0.95, -0.35 + w * 0.22, 1.25)); set(P.armR, P.foreR, arm(-1, 0.95, -0.35 - w * 0.22, 1.25));
       air = 0;
+    } else if (s.pose === "toss") {
+      // The ball goes from one hand to the other and back, and he never looks at it.
+      const w = Math.sin(t * 3.4);
+      set(P.armL, P.foreL, reach(1, [0.3, -0.86, 0.3], [-0.12 - 0.1 * w, 0.05 + 0.22 * Math.max(0, w), 0.9])); set(P.armR, P.foreR, reach(-1, [-0.3, -0.86, 0.3], [0.12 - 0.1 * w, 0.05 + 0.22 * Math.max(0, -w), 0.9]));
+      turns[P.chest] = q3(-0.04, w * 0.08); turns[P.head] = q3(-0.08, 0.06 * Math.sin(t));
+    } else if (s.pose === "reach") {
+      // Off the ground for one he has no business catching, with one hand.
+      const up = smooth(clamp(t / 0.5, 0, 1)), hang = Math.sin(clamp(t / 1.7, 0, 1) * Math.PI);
+      set(P.armR, P.foreR, reach(-1, [mix(-0.5, -0.42, up), mix(-0.8, 0.9, up), 0.12], [-0.1, mix(-0.6, 1, up), 0.1])); set(P.armL, P.foreL, reach(1, [0.85, mix(-0.7, 0.05, up), -0.1], [0.75, 0.35, 0.3]));
+      turns[P.pelvis] = q3(-0.12, 0.2, 0.14 * hang); turns[P.chest] = q3(-0.16, 0.12, 0.16 * hang); turns[P.head] = q3(-0.5 * up, 0, 0.1);
+      turns[P.thighL] = q3(-0.95 * hang, 0, 0.12); turns[P.shinL] = q3(1.35 * hang); turns[P.thighR] = q3(0.28 * hang, 0, -0.08); turns[P.shinR] = q3(0.5 * hang); air = 0.62 * hang;
     } else if (s.pose === "call") {
       // Hands round his mouth to change the play, then one finger along the line.
       const send = smooth(clamp((t - 0.9) / 0.3, 0, 1));

@@ -22,6 +22,7 @@ import type { Station } from "../networks/stations";
 import type { Stage } from "../segments/parts";
 import { HOLIDAYS, showOf, type Theme } from "../themes";
 import { barOf, beatAt, CUTS, hookLine, hookTakes, SHORT_FROM, type Package } from "./plan";
+import type { Texture } from "./wall";
 import { held, StarStage, type Actor } from "./StarStage";
 import "./hook.css";
 
@@ -30,29 +31,31 @@ const poly = (n: number, r = 100, turn = -90) => `M${Array.from({ length: n }, (
 const burst = (n: number, out: number, inn: number) => `M${Array.from({ length: n * 2 }, (_, i) => { const a = (i * Math.PI) / n - Math.PI / 2, r = i % 2 ? inn : out; return `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`; }).join("L")}z`;
 const ring = "M-100 0a100 100 0 1 0 200 0a100 100 0 1 0 -200 0z";
 /** What a package builds its picture out of: one shape, 200 wide, nested and thrown at the viewer. `move` is how it arrives, `lean` how far the words lean. */
-export const LOOK: Record<Package, { shape: string; move: "zoom" | "spin" | "slide" | "drop" | "pop" | "open"; lean: number; line?: boolean }> = {
-  d3: { shape: "M-94 -88L0 -100 94 -88 79 72 0 100 -79 72z", move: "zoom", lean: 0, line: true },
-  cbs: { shape: ring, move: "zoom", lean: 0 },
-  fox: { shape: "M-100 -62L-58 -100H100V62L58 100H-100z", move: "drop", lean: -8 },
-  nbc: { shape: "M0 100C-26 40 -30 -40 -96 -62A112 112 0 0 1 96 -62C30 -40 26 40 0 100z", move: "open", lean: -6 },
-  tnf: { shape: "M-60 -100H130L60 100H-130z", move: "slide", lean: -14 },
-  espn: { shape: "M-130 -100H130V-44H-130zM-130 -28H130V28H-130zM-130 44H130V100H-130z", move: "slide", lean: -10 },
-  nfln: { shape: "M-120 -100H120V-34H-120zM-120 -33H120V33H-120zM-120 34H120V100H-120z", move: "drop", lean: 0 },
-  netflix: { shape: "M-90 -120H-40L90 120H40zM-90 -120H-52V120H-90zM52 -120H90V120H52z", move: "open", lean: 0 },
-  yt: { shape: "M-92 -70Q-90 -92 -66 -94Q0 -100 66 -94Q90 -92 92 -70Q98 0 92 70Q90 92 66 94Q0 100 -66 94Q-90 92 -92 70Q-98 0 -92 -70z", move: "pop", lean: 0 },
-  hs: { shape: "M-110 -74H110V74H-110z", move: "drop", lean: 0, line: true },
-  college: { shape: "M-90 -96H90V20C90 66 34 88 0 104C-34 88 -90 66 -90 20z", move: "zoom", lean: 0 },
-  zuno: { shape: poly(4, 118), move: "spin", lean: -8 },
-  prime: { shape: ring, move: "open", lean: 0, line: true },
-  classic: { shape: burst(12, 118, 78), move: "pop", lean: -7 },
-  one: { shape: "M-100 0A100 100 0 0 1 100 0H56A56 56 0 0 0 -56 0z", move: "spin", lean: 0 },
-  vision: { shape: "M-120 -90H120V90H-120z", move: "pop", lean: 0, line: true },
-  press: { shape: "M-86 -116H86V116H-86z", move: "drop", lean: 0 },
-  arcade: { shape: "M-60 -100H60V-80H80V-60H100V60H80V80H60V100H-60V80H-80V60H-100V-60H-80V-80H-60z", move: "pop", lean: 0 },
-  chalk: { shape: "M-96 -4C-104 -70 -40 -104 8 -98C70 -92 104 -44 97 10C92 68 40 101 -6 97C-60 93 -98 52 -93 -12", move: "spin", lean: -3, line: true },
-  varsity: { shape: "M-120 -70L120 0 -120 70z", move: "slide", lean: 0 },
-  gala: { shape: `${poly(8, 112, -67.5)}${poly(8, 70, -67.5)}`, move: "open", lean: 0, line: true },
+export const LOOK: Record<Package, { shape: string; move: "zoom" | "spin" | "slide" | "drop" | "pop" | "open"; lean: number; line?: boolean; /** What the big screen is woven of between two pictures. */ texture: Texture }> = {
+  d3: { shape: "M-94 -88L0 -100 94 -88 79 72 0 100 -79 72z", move: "zoom", lean: 0, texture: "zigzag", line: true },
+  cbs: { shape: ring, move: "zoom", lean: 0 , texture: "rings"},
+  fox: { shape: "M-100 -62L-58 -100H100V62L58 100H-100z", move: "drop", lean: -8 , texture: "slant"},
+  nbc: { shape: "M0 100C-26 40 -30 -40 -96 -62A112 112 0 0 1 96 -62C30 -40 26 40 0 100z", move: "open", lean: -6 , texture: "fans"},
+  tnf: { shape: "M-60 -100H130L60 100H-130z", move: "slide", lean: -14 , texture: "slant"},
+  espn: { shape: "M-130 -100H130V-44H-130zM-130 -28H130V28H-130zM-130 44H130V100H-130z", move: "slide", lean: -10 , texture: "bars"},
+  nfln: { shape: "M-120 -100H120V-34H-120zM-120 -33H120V33H-120zM-120 34H120V100H-120z", move: "drop", lean: 0 , texture: "bars"},
+  netflix: { shape: "M-90 -120H-40L90 120H40zM-90 -120H-52V120H-90zM52 -120H90V120H52z", move: "open", lean: 0 , texture: "ribbons"},
+  yt: { shape: "M-92 -70Q-90 -92 -66 -94Q0 -100 66 -94Q90 -92 92 -70Q98 0 92 70Q90 92 66 94Q0 100 -66 94Q-90 92 -92 70Q-98 0 -92 -70z", move: "pop", lean: 0 , texture: "dots"},
+  hs: { shape: "M-110 -74H110V74H-110z", move: "drop", lean: 0, texture: "dots", line: true },
+  college: { shape: "M-90 -96H90V20C90 66 34 88 0 104C-34 88 -90 66 -90 20z", move: "zoom", lean: 0 , texture: "stitch"},
+  zuno: { shape: poly(4, 118), move: "spin", lean: -8 , texture: "zigzag"},
+  prime: { shape: ring, move: "open", lean: 0, texture: "rings", line: true },
+  classic: { shape: burst(12, 118, 78), move: "pop", lean: -7 , texture: "blocks"},
+  one: { shape: "M-100 0A100 100 0 0 1 100 0H56A56 56 0 0 0 -56 0z", move: "spin", lean: 0 , texture: "dots"},
+  vision: { shape: "M-120 -90H120V90H-120z", move: "pop", lean: 0, texture: "dots", line: true },
+  press: { shape: "M-86 -116H86V116H-86z", move: "drop", lean: 0 , texture: "bars"},
+  arcade: { shape: "M-60 -100H60V-80H80V-60H100V60H80V80H60V100H-60V80H-80V60H-100V-60H-80V-80H-60z", move: "pop", lean: 0 , texture: "blocks"},
+  chalk: { shape: "M-96 -4C-104 -70 -40 -104 8 -98C70 -92 104 -44 97 10C92 68 40 101 -6 97C-60 93 -98 52 -93 -12", move: "spin", lean: -3, texture: "chalk", line: true },
+  varsity: { shape: "M-120 -70L120 0 -120 70z", move: "slide", lean: 0 , texture: "stitch"},
+  gala: { shape: `${poly(8, 112, -67.5)}${poly(8, 70, -67.5)}`, move: "open", lean: 0, texture: "fans", line: true },
 };
+/** The letters on the big screen, where they are not the usual ones. */
+const FACE: Partial<Record<Package, string>> = { cbs: '"Figtree Variable", sans-serif', nbc: '"Outfit Variable", sans-serif', tnf: '"Unbounded Variable", sans-serif', netflix: '"Anton", sans-serif', yt: '"Figtree Variable", sans-serif', hs: '"Graduate", serif', college: '"Anton", sans-serif', prime: '"Unbounded Variable", sans-serif', classic: '"Bungee", sans-serif', one: '"Outfit Variable", sans-serif', press: '"Abril Fatface", serif', arcade: '"Jersey 10", monospace', chalk: '"Cabin Sketch", cursive', varsity: '"Graduate", serif', gala: '"Limelight", serif' };
 /** The season paints with the same hand as the station it most resembles. */
 const HAND: Partial<Record<Package, Station>> = { zuno: "fox", prime: "nfln", classic: "yt", one: "cbs", vision: "espn", press: "tnf", arcade: "yt", chalk: "college", varsity: "college", gala: "nbc" };
 const NAME = (t: Theme) => (t.tv ? null : NETWORKS[t.net].name);
@@ -81,7 +84,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
     const all = CUTS.map((b, i) => (b > from ? window.setTimeout(() => { if (held.at === null) setBeat(i); }, (b - from) * bar * 1000) : 0));
     return () => all.forEach((x) => window.clearTimeout(x));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const actors = useMemo(() => players.map((p, x): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim] })), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const actors = useMemo(() => players.map((p, x): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim], screen: { team: s.teams[x], ink: s.teams[x].colors, shape: new Path2D(LOOK[net].shape), texture: LOOK[net].texture, font: FACE[net] ?? "\"Saira Variable\", sans-serif", lean: LOOK[net].lean } })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const takes = useMemo(() => hookTakes(net, players, from), []); // eslint-disable-line react-hooks/exhaustive-deps
   const who = beat === 1 ? 1 : beat === 2 ? 0 : null, c = panelVars(s.colors[who ?? 0]), foe = { "--oc": s.colors[1].bg, "--oc-trim": s.colors[1].trim };
   const t = who === null ? null : s.teams[who], p = who === null ? null : players[who], line = p && hookLine(p, s.show.c.seasonStats[p.id]);
@@ -114,8 +117,8 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   return (
     <div className="hk" data-pack={net} data-season={theme.id} data-beat={beat} style={{ ...c, ...foe, ...v({ "--bar": `${bar}s` }) } as CSSProperties}>
       <Bevel />
-      {!(deep && (beat === 0 || beat === 4)) && <Back key={`b${beat}`} theme={theme} plain={beat === 0} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
-      {!flat && <StarStage actors={actors} takes={takes} onNone={() => setFlat(true)} />}
+      {!(deep && (beat === 0 || beat === 4)) && (flat || beat === 0 || beat === 4) && <Back key={`b${beat}`} theme={theme} plain={beat === 0} words={t ? [t.name, t.city] : [s.teams[1].name, s.teams[0].name]} />}
+      {!flat && <StarStage actors={actors} takes={takes} beat={bar / 4} onNone={() => setFlat(true)} />}
       {flat && (who !== null || beat === 3) && <div className="hk-flat">{(who !== null ? [who] : [1, 0]).map((x) => <img key={x} src={portraitUrl(players[x], s.teams[x].colors)} alt="" />)}</div>}
       <i className="hk-shade" />
       <div className="hk-front" key={`f${beat}`}>{front}</div>
