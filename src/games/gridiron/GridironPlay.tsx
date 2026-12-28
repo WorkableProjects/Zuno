@@ -1,3 +1,4 @@
+import { useMenuMusic } from "./gmMenuMusic";
 import { SafeScreen } from "../../components/ui/SafeScreen";
 import { reducedMotion } from "./shell/motion";
 import { ovr } from "./gmPlayers";
@@ -460,6 +461,7 @@ function Franchise({ career, onSlots, onExit }: { career: Career; onSlots: () =>
 
   const t = userTeam(career);
   const ctx = useMemo<GmCtx>(() => ({ c: career, update, openPlayer, go }), [career, update, openPlayer, go]);
+  useMenuMusic(!live);
   const api = useMemo<ShellApi>(() => ({ scene: (s) => director.play(s), save: () => void persist(), openGame: setBox, openNews: () => setNews(true), launch, advance: doAdvance, jump: openAhead, simWeek: doSimWeek, busy, back, origin }), [persist, launch, doAdvance, doSimWeek, busy, back]);
 
   const render = (raw: string) => {

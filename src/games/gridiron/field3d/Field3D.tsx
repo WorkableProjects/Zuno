@@ -391,6 +391,7 @@ export function Field3D(p: Field3DProps) {
   useEffect(() => {
     stage.current?.turf.setWear(Math.min(1, 0.12 + (p.minutes ?? 0) / 80));
     // With a sun of its own the game keeps the weather too: it has already soaked in.
+    stage.current?.turf.played(p.minutes ?? 0);
     const w = p.sun ? p.weather : settle(p.weather, (p.minutes ?? 0) * 6);
     stage.current?.setWeather(w);
   }, [quarter, p.weather, ready]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -10,7 +10,7 @@ import { hashSeed } from "./gmRandom";
 import { edgeOf, PERSONA_FORCE, withEdge, type Moment } from "./gmPersona";
 import { caughtOn, familiarity, memoryOf } from "./sim/brain/coachMemory";
 import { conditions } from "./broadcast/themes";
-import { dayAt, buildUp, dayOf, gustAt } from "./gmSky";
+import { dayAt, buildUp, climateOf, dayOf, gustAt, type Day } from "./gmSky";
 import { heightOf, weightOf } from "./gmPhysique";
 import { tilt, type GameState, type PlayRecord } from "./gmEngine";
 import type { AttrKey, Player, PlaySpec, Weather as Sky } from "./gmTypes";
@@ -33,8 +33,10 @@ import type { Conditions, KickKind, PlayInput, RatingKey, SimPlayer } from "./si
 
 const KEYS: AttrKey[] = ["spd", "str", "agi", "awr", "cat", "rte", "thp", "tas", "tam", "tad", "rbk", "pbk", "prs", "tak", "mcv", "zcv", "bcv", "kpw", "kac"];
 
+/** How much of the field cannot be seen: fog, driving snow, a cloudburst, or dust in the air. */
+const murkOf = (sky: Sky, day: Day, dusty: boolean): number => Math.max(day.fog > 0.4 ? day.fog : 0, sky === "Snow" && day.fall > 0.55 ? 0.7 * day.fall : 0, sky === "Rain" && day.fall > 0.7 ? 0.45 * day.fall : 0, sky === "Wind" && dusty ? 0.2 + 0.6 * day.gust : 0);
 /** Wind, rain and snow for this game, in the same numbers the picture uses. Wind points where the air goes, in field coordinates. */
-export function airOf(sky: Sky, seed: number, week: number, minutes = 0): Conditions {
+export function airOf(sky: Sky, seed: number, week: number, minutes = 0, /** The wind picks up dust here. */ dusty = false): Conditions {
   const c = conditions(sky, seed, week, minutes);
   if (!c.wind) return { wind: [0, 0, 0], wet: 0, snow: 0 };
   const speed = c.wind.mph * 0.447;
@@ -43,7 +45,7 @@ export function airOf(sky: Sky, seed: number, week: number, minutes = 0): Condit
   const h = Math.SQRT1_2;
   const [x, z] = [[1, 0], [h, h], [0, 1], [-h, h], [-1, 0], [-h, -h], [0, -1], [h, -h]][d];
   const base = dayOf(sky, seed, week), day = dayAt(base, seed, week, minutes), grass = base.fall ? buildUp(base, seed, week, minutes) : { wet: day.wet, snow: 0 };
-  return { wind: [x * speed, 0, z * speed], ...grass, ...(day.fog > 0.4 ? { murk: day.fog } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
+  return { wind: [x * speed, 0, z * speed], ...grass, ...(murkOf(sky, day, dusty) > 0 ? { murk: murkOf(sky, day, dusty) } : {}), ...(day.cold ? { cold: day.cold } : {}), ...(day.heat ? { heat: day.heat } : {}) };
 }
 
 const roleList = (pkg: string, base: string): string[] => {
@@ -131,7 +133,7 @@ export function snapInput(g: GameState, spec: PlaySpec, week: number, takeovers:
   const dfn = spec.defPlayers.map((p) => make(p.id, other, momentOf(g, spec, false)));
   if (off.length !== 11 || dfn.length !== 11) return null;
   const played = (Math.min(4, g.quarter) - 1) * g.rules.quarterMinutes + Math.max(0, g.rules.quarterMinutes - g.clock / 60);
-  const still = airOf(g.weather, g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes));
+  const still = airOf(g.weather, g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes), !!climateOf(g.home.city)[3]);
   const blow = gustAt(dayAt(dayOf(g.weather, g.seed, week), g.seed, week, (played * 15) / Math.max(1, g.rules.quarterMinutes)), spec.seed);
   const air: Conditions = { ...still, wind: [still.wind[0] * blow, 0, still.wind[2] * blow] };
   // Everything is simulated from the offense's side; wind has to turn with it.

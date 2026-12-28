@@ -25,9 +25,11 @@ export interface Layers {
   more: THREE.Vector4;
   /** Freckles, a mole, a scar or dimples (1 to 4), and how full his lips are. */
   mark: THREE.Vector4;
+  /** The weather on him: soaked, snow, dust, and caked with what he lay in, 0 to 1 each (caught.ts). */
+  air: THREE.Vector4;
 }
-export const layersOf = (m: THREE.Material): Layers => (m.userData.layers ??= { life: new THREE.Vector4(), marks: new THREE.Vector4(), grab: new THREE.Vector4(0, 0, 0, 0), pull: new THREE.Vector3(), face: new THREE.Vector3(), own: new THREE.Vector4(), beard: new THREE.Vector4(), more: new THREE.Vector4(0, 0.25, 1, 0), mark: new THREE.Vector4(0, 1, 0, 0) });
-export const layerUniforms = (m: THREE.Material) => { const l = layersOf(m); return { uLife: { value: l.life }, uMarks: { value: l.marks }, uGrab: { value: l.grab }, uPull: { value: l.pull }, uFace: { value: l.face }, uOwn: { value: l.own }, uBeard: { value: l.beard }, uMore: { value: l.more }, uMark: { value: l.mark } }; };
+export const layersOf = (m: THREE.Material): Layers => (m.userData.layers ??= { life: new THREE.Vector4(), marks: new THREE.Vector4(), grab: new THREE.Vector4(0, 0, 0, 0), pull: new THREE.Vector3(), face: new THREE.Vector3(), own: new THREE.Vector4(), beard: new THREE.Vector4(), more: new THREE.Vector4(0, 0.25, 1, 0), mark: new THREE.Vector4(0, 1, 0, 0), air: new THREE.Vector4(0, 0, 0, 0) });
+export const layerUniforms = (m: THREE.Material) => { const l = layersOf(m); return { uLife: { value: l.life }, uMarks: { value: l.marks }, uGrab: { value: l.grab }, uPull: { value: l.pull }, uFace: { value: l.face }, uOwn: { value: l.own }, uBeard: { value: l.beard }, uMore: { value: l.more }, uMark: { value: l.mark }, uAir: { value: l.air } }; };
 
 export const LAYER_VERTEX_HEAD = "uniform vec4 uLife;\nuniform vec4 uGrab;\nuniform vec3 uPull;\nuniform vec3 uFace;\n";
 /** Muscle and breath push outward; a fist in the shirt takes the cloth around it along. */
@@ -49,11 +51,13 @@ if (zone > 1.5 && zone < 3.5) {
 
 /** A number is sewn to the shirt: whatever moves the cloth moves it as well. `centre` is where the model has the part it hangs on. */
 export function sewn(m: THREE.Material, shirt: THREE.Material, centre: readonly [number, number, number]) {
-  const l = layersOf(shirt), at = new THREE.Vector3(...centre);
+  const l = layersOf(shirt), sway = (shirt.userData.sway ??= new THREE.Vector4(0, 0, 0, 0)) as THREE.Vector4, at = new THREE.Vector3(...centre);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uGrab: { value: l.grab }, uPull: { value: l.pull }, uLife: { value: l.life }, uCentre: { value: at } });
-    s.vertexShader = LAYER_VERTEX_HEAD + "uniform vec3 uCentre;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-{ vec3 rest = position + uCentre; float zone = 21.; ${LAYER_VERTEX} }`);
+    Object.assign(s.uniforms, { uGrab: { value: l.grab }, uPull: { value: l.pull }, uLife: { value: l.life }, uCentre: { value: at }, uSway: { value: sway } });
+    s.vertexShader = LAYER_VERTEX_HEAD + "uniform vec3 uCentre;\nuniform vec4 uSway;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+{ vec3 rest = position + uCentre; float zone = 21., side = abs(rest.x);
+// Whatever pushes the shirt pushes what is sewn to it.
+transformed += uSway.xyz * (smoothstep(1.27, 1.13, rest.y) * smoothstep(.965, 1.04, rest.y) * step(side, .3) + .42 * smoothstep(1.33, 1.4, rest.y) * smoothstep(.06, .15, side) * smoothstep(.33, .26, side)); ${LAYER_VERTEX} }`);
   };
   m.customProgramCacheKey = () => "gridiron-number";
 }

@@ -56,7 +56,7 @@ export function BoxScore({ game, onClose }: { game: ScheduledGame; onClose: () =
         </tbody></table>
         <div>
           {mvp && <div className="gx-duel"><Portrait player={mvp} size={72} plate /><p><b>Player of the game</b><PlayerName p={mvp} /> {mvp.pos}</p></div>}
-          {r.highlights.length > 0 && <><h3>Highlights</h3><ul className="gx-film">{r.highlights.map((h) => <li key={h.id}><button type="button" onClick={() => setClip(h)}><Play size={18} fill="currentColor" aria-hidden="true" /><span><b>{h.label ?? "Play"}</b>{h.text}</span></button></li>)}</ul></>}
+          {r.highlights.length > 0 && <><h3>Highlights</h3><ul className="gx-plays">{r.highlights.map((h) => <li key={h.id}><button type="button" onClick={() => setClip(h)}><Play size={18} fill="currentColor" aria-hidden="true" /><span><b>{h.label ?? "Play"}</b>{h.text}</span></button></li>)}</ul></>}
         </div>
       </div>
       {r.log.length > 0 && <details className="gx-more"><summary>Scoring</summary><ul className="gx-lines">{r.log.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}

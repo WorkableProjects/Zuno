@@ -57,74 +57,144 @@ export function settle(w: Weather, seconds: number): Weather {
   return w;
 }
 
-const MAX = { low: 2200, medium: 5200, high: 9000 } as const;
+const MAX = { low: 5000, medium: 11000, high: 18000 } as const;
+/** Everybody the rain can land on. */
+const MEN = 32;
 const VERT = /* glsl */ `
 attribute vec3 at;
 attribute vec2 kind;
 uniform vec3 uMove, uSize, uFallDir, uMid;
-uniform float uTime, uShare, uSnow, uPixel;
+uniform vec4 uMen[${MEN}];
+uniform float uTime, uShare, uMode, uPixel, uMany;
 varying vec2 vQ;
-varying float vA;
+varying float vA, vLand, vAge, vTurn;
 void main() {
-  // One box of drops travels with the camera. Drops leaving one side come back on the other.
-  vec3 drop = at * uSize + uMove * (.85 + .3 * kind.x), low = cameraPosition - uSize * .5;
-  float lain = 0.;
-  if (uSnow > .5) {
-    // Snow is where the play is, not only in front of the lens. Every flake comes all the way down, lies on the field for a
-    // moment and is gone, and another one starts at the top.
-    low = uMid - uSize * .5;
-    drop.xz = mod(drop.xz - low.xz, uSize.xz) + low.xz;
-    drop.y = mod(at.y * (uSize.y + 3.) + uMove.y * (.7 + .6 * kind.y), uSize.y + 3.) - 3.;
-    lain = max(0., -drop.y);
-    drop.y = max(drop.y, .03);
-    // It sways on its way down, and what lies there does not move any more.
-    float sway = uTime - lain / 1.7;
-    drop.xz += vec2(sin(sway * (1. + kind.x) + kind.y * 40.), cos(sway * (.8 + kind.y) + kind.x * 40.)) * (.18 + .3 * kind.x) + uFallDir.xz / uFallDir.y * lain;
+  // One box of it, from the lens to a little past the play. What leaves on one side comes back on the other.
+  bool snow = uMode > .5 && uMode < 1.5, dust = uMode > 1.5;
+  float under = snow ? 5. : 3., rate = snow ? .7 + .6 * kind.y : .85 + .3 * kind.x, lain = 0.;
+  vec3 low = uMid - uSize * .5, drop = at * uSize + uMove * rate;
+  drop.xz = mod(drop.xz - low.xz, uSize.xz) + low.xz;
+  vec2 slant = dust ? vec2(0.) : uFallDir.xz / uFallDir.y;
+  vLand = 0.; vAge = 0.; vTurn = kind.x * 40. + uTime * (kind.y - .5) * 5.;
+  if (dust) {
+    // Grains keep low, and rise and dip on their way across.
+    drop.y = .05 + at.y * sqrt(at.y) * uSize.y + sin(uTime * (1.3 + kind.x * 2.) + kind.y * 40.) * .35 * at.y + .1;
+    drop.z += sin(uTime * (.7 + kind.y) + kind.x * 30.) * .5;
+    // Nobody can see through a man, and no grain goes through him: behind him there is a lee.
+    for (int i = 0; i < ${MEN}; i++) { if (float(i) >= uMany) break; vec2 to = drop.xz - uMen[i].xy; float past = dot(to, uFallDir.xz), side = abs(dot(to, vec2(-uFallDir.z, uFallDir.x))); if (drop.y < uMen[i].z && side < .3 && past > -.2 && past < 1.3) lain = 9.; if (drop.y < uMen[i].z && side < .34 && past > -.42 && past <= -.2) vLand = 2.; }
   } else {
-    low.y = max(cameraPosition.y - uSize.y * .6, 0.);
-    drop = mod(drop - low, uSize) + low;
+    drop.y = mod(at.y * (uSize.y + under) + uMove.y * rate, uSize.y + under) - under;
+    if (drop.y < 2.5) {
+      // Whoever stands in the way gets it: on the helmet, or on the shoulders round it.
+      for (int i = 0; i < ${MEN}; i++) {
+        if (float(i) >= uMany) break;
+        float top = uMen[i].z, h = top; vec2 back = drop.xz + slant * (h - drop.y); float far = distance(back, uMen[i].xy);
+        if (far > .13) { h = max(.12, top - .34); back = drop.xz + slant * (h - drop.y); far = distance(back, uMen[i].xy); if (far > .33) continue; }
+        if (drop.y < h) { lain = h - drop.y; drop = vec3(back.x, h + .02, back.y); vLand = 2.; break; }
+      }
+      if (vLand < .5 && drop.y < 0.) { lain = -drop.y; drop = vec3(drop.x + slant.x * lain, .03, drop.z + slant.y * lain); vLand = 1.; }
+    }
+    vAge = clamp(lain / (snow ? 3.4 : 2.6), 0., 1.);
+    if (snow && vLand < .5) drop.xz += vec2(sin(uTime * (1. + kind.x) + kind.y * 40.), cos(uTime * (.8 + kind.y) + kind.x * 40.)) * (.18 + .3 * kind.x) * smoothstep(0., 1.2, drop.y);
   }
   vec4 v = viewMatrix * vec4(drop, 1.);
-  float d = -v.z;
+  float d = -v.z, dot_ = d * uPixel;
   vec2 q = position.xy;
   vec3 along = (viewMatrix * vec4(uFallDir, 0.)).xyz;
-  if (uSnow > .5) {
+  vec2 side = normalize(vec2(-along.y, along.x) + 1e-5);
+  float wide;
+  if (snow) {
     // Big soft ones and small ones. Never less than a pixel and a bit, or they would only flicker.
-    float own = .016 + .034 * kind.y * kind.y, r = max(own, d * uPixel * (1.05 + .5 * kind.y));
-    v.xy += q * r;
-    vA = clamp(own / (d * uPixel) * .9, .5, 1.) * (1. - smoothstep(.6, 3., lain));
-  } else {
-    vec2 side = normalize(vec2(-along.y, along.x) + 1e-5);
-    float w = max(.004, d * uPixel * .7);
-    v.xyz += along * q.y * (.26 + .22 * kind.y);
-    v.xy += side * q.x * w;
-    vA = .55 * min(1., .012 / (d * uPixel) + .4);
-  }
+    float own = .02 + .042 * kind.y * kind.y, r = max(own, dot_ * (1.1 + .6 * kind.y));
+    v.xy += q * r; wide = .022 / dot_;
+    vA = clamp(own / dot_ * .9, .55, 1.) * (1. - smoothstep(.55, 1., vAge));
+  } else if (dust) {
+    float own = .009 + .034 * kind.y * kind.y;
+    v.xyz += along * q.y * (.06 + .42 * kind.x); v.xy += side * q.x * max(own, dot_ * .7);
+    if (vLand > 1.5) v.xy += q * .05;
+    vA = clamp(own / dot_ * 1.4, .35, .9) * step(lain, 1.); wide = .02 / dot_;
+  } else if (vLand < .5) {
+    v.xyz += along * q.y * (.34 + .3 * kind.y); v.xy += side * q.x * max(.0065, dot_ * .75);
+    vA = .7 * min(1., .02 / dot_ + .42); wide = .005 / dot_;
+  } else if (vLand < 1.5) {
+    // Where it hits the grass: a ring that opens, and drops that jump out of it.
+    if (kind.y < .62) v = viewMatrix * vec4(drop + vec3(q.x, 0., q.y) * (.03 + .12 * vAge), 1.);
+    else { vLand = 3.; v.xy += vec2(q.x * (.02 + .045 * vAge) * (kind.x < .5 * uShare ? -1. : 1.), (q.y * .5 + .5) * (.02 + (.05 + .09 * kind.x) * sin(vAge * 3.14))); }
+    vA = .85 * (1. - vAge) * smoothstep(.02, .16, .1 / dot_ * .1); wide = 1.;
+  } else { v.xy += q * (.03 + .1 * vAge); v.z += .12; vA = (1. - vAge); wide = 1.; }
   // Under a long lens a drop close by would hang across the picture like a curtain. A real camera does not see it either.
-  float wide = (uSnow > .5 ? .022 : .004) / (d * uPixel);
-  vA *= uSnow > .5 ? 1. - smoothstep(11., 20., wide) : 1. - smoothstep(1.8, 3.6, wide);
-  vA *= smoothstep(.6, 1.8, d) * (uSnow > .5 ? 1. - smoothstep(.4, .5, max(abs(drop.x - uMid.x), abs(drop.z - uMid.z)) / uSize.x) : 1. - smoothstep(uSize.x * .36, uSize.x * .5, d)) * step(kind.x, uShare) * step(.02, drop.y);
+  vA *= snow ? 1. - smoothstep(11., 20., wide) : dust ? 1. - smoothstep(4., 9., wide) : 1. - smoothstep(2.4, 4.6, wide);
+  vA *= smoothstep(.6, 1.8, d) * (1. - smoothstep(.4, .5, max(abs(drop.x - uMid.x), abs(drop.z - uMid.z)) / uSize.x)) * step(kind.x, uShare);
   vQ = q;
   gl_Position = vA < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * v;
 }`;
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
-uniform float uSnow;
+uniform float uMode, uPixel;
 varying vec2 vQ;
-varying float vA;
+varying float vA, vLand, vAge, vTurn;
 void main() {
-  float a = uSnow > .5 ? smoothstep(1., .35, length(vQ)) : (1. - abs(vQ.x)) * smoothstep(1., .2, abs(vQ.y));
-  gl_FragColor = vec4(uColor, a * vA);
+  float a, r = length(vQ); vec3 c = uColor;
+  if (uMode > 1.5) a = (1. - abs(vQ.x)) * smoothstep(1., .1, abs(vQ.y));
+  else if (uMode > .5) {
+    // A flake is a small round thing with arms, lit from above.
+    float turn = atan(vQ.y, vQ.x) + vTurn; a = smoothstep(1., .3, r * (1. + .28 * (1. - abs(cos(turn * 3.)))));
+    c *= .86 + .2 * vQ.y * (1. - r);
+  }
+  else if (vLand < .5) a = (1. - abs(vQ.x)) * smoothstep(1., .2, abs(vQ.y));
+  else if (vLand < 1.5) a = smoothstep(.55, .8, r) * smoothstep(1., .85, r);
+  else { float o = vLand > 2.5 ? 0. : vTurn; vec2 k = mat2(cos(o), sin(o), -sin(o), cos(o)) * vQ; if (vLand > 2.5) k.x = abs(k.x); float arm = min(length(k - vec2(.62, .35)), min(length(k - vec2(.3, .72)), length(k - vec2(.85, -.15)))); a = smoothstep(.26, .08, arm) + (vLand > 2.5 ? 0. : .35 * smoothstep(.5, .0, r) * (1. - vAge)); }
+  if (a * vA < .004) discard;
+  gl_FragColor = vec4(c, a * vA);
   #include <colorspace_fragment>
 }`;
 
-/** The rain or snow in the air. One draw call. */
+/** What happens where it hits somebody: drops jump off helmets and shoulders, flakes puff and tumble down him, and grit streams round him and trails off behind. */
+const EACH = 34;
+const HIT_VERT = /* glsl */ `
+attribute vec4 rnd; attribute float who;
+uniform vec4 uMen[${MEN}]; uniform vec3 uFallDir; uniform float uTime, uShare, uMode, uPixel, uMany;
+varying vec2 vQ; varying float vA, vTurn;
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+void main() {
+  vQ = position.xy; vA = 0.; vTurn = rnd.w * 6.28; gl_Position = vec4(2., 2., 2., 1.);
+  if (who >= uMany || rnd.w > uShare) return;
+  vec4 man = uMen[int(who)];
+  bool snow = uMode > .5 && uMode < 1.5, dust = uMode > 1.5;
+  float beat = uTime * (dust ? 1.5 + rnd.z : snow ? .9 + .5 * rnd.z : 2.6 + 1.8 * rnd.z) + rnd.x * 53., n = floor(beat), age = fract(beat);
+  float a = hash(n * 7.13 + rnd.x * 91.) * 6.283, k = hash(n * 3.7 + rnd.y * 57.), top = man.z;
+  vec3 p; float size; vec2 way = normalize(uFallDir.xz + 1e-5);
+  if (dust) {
+    // Round one side of him or the other, close at first and then loose.
+    float s = age * 2.6 - .5, side = (rnd.y - .5) * 2.; vec2 n2 = vec2(-way.y, way.x);
+    float out_ = side * (.2 + .22 * exp(-pow((s - .05) / .3, 2.)) + .16 * max(0., s));
+    p = vec3(man.x, .15 + (top - .1) * k, man.y); p.xz += way * s + n2 * out_; p.y += .1 * sin(s * 7. + rnd.x * 9.) + .08 * max(s, 0.);
+    size = .03 + .1 * age; vA = .5 * sin(3.1416 * age);
+  } else {
+    float hat = step(k, .34), r = hat > .5 ? .1 * sqrt(rnd.y) : .1 + .2 * sqrt(rnd.y), from = hat > .5 ? top - .01 : max(.14, top - .3 - .5 * max(0., k - .8));
+    p = vec3(man.x + cos(a) * r, from, man.y + sin(a) * r); vec2 out2 = vec2(cos(a), sin(a));
+    if (snow) { p.xz += out2 * .12 * age + way * .1 * age; p.y += .05 * sin(age * 3.14) - .3 * age * age; size = .014 + .02 * rnd.z; vA = .95 * (1. - age * age); }
+    else { float t = age * .34; p.xz += out2 * (.5 + 1.1 * rnd.z) * t; p.y += (1.1 + 1.3 * rnd.y) * t - 4.9 * t * t; size = .008 + .012 * rnd.z; vA = 1. - age * .7; }
+  }
+  vec4 v = viewMatrix * vec4(p, 1.); float d = -v.z; size = max(size, d * uPixel * (dust ? 1.5 : .85));
+  v.xy += position.xy * vec2(size, !dust && !snow ? size * 1.7 : size); vA *= smoothstep(.3, .9, d) * (1. - smoothstep(26., 46., d));
+  if (vA > .004) gl_Position = projectionMatrix * v;
+}`;
+const HIT_FRAG = /* glsl */ `
+uniform vec3 uColor; uniform float uMode; varying vec2 vQ; varying float vA, vTurn;
+void main() { float r = length(vQ), a = uMode > 1.5 ? smoothstep(1., 0., r) * .55 : smoothstep(1., .25, r); if (a * vA < .004) discard; gl_FragColor = vec4(uColor, a * vA);
+  #include <colorspace_fragment>
+}`;
+
+/** The rain, snow or grit in the air, down to where each bit of it lands. One draw call. */
 export class Falling {
   readonly mesh: THREE.InstancedMesh | THREE.Mesh;
+  private hits: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private mat: THREE.ShaderMaterial;
   private geo = new THREE.InstancedBufferGeometry();
   private move = new THREE.Vector3();
   private speed = new THREE.Vector3();
+  private men = Array.from({ length: MEN }, () => new THREE.Vector4());
 
   constructor() {
     const r = rng(3);
@@ -136,8 +206,8 @@ export class Falling {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       uniforms: {
-        uMove: { value: this.move }, uSize: { value: new THREE.Vector3(34, 20, 34) }, uFallDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uShare: { value: 1 },
-        uMid: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Color("#DDE6EE") },
+        uMove: { value: this.move }, uSize: { value: new THREE.Vector3(34, 20, 34) }, uFallDir: { value: new THREE.Vector3(0, -1, 0) }, uTime: { value: 0 }, uShare: { value: 1 }, uMen: { value: this.men }, uMany: { value: 0 },
+        uMid: { value: new THREE.Vector3() }, uMode: { value: 0 }, uPixel: { value: 0.001 }, uColor: { value: new THREE.Color("#DDE6EE") },
       },
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
@@ -145,39 +215,55 @@ export class Falling {
     this.mesh.renderOrder = 10;
     this.mesh.visible = false;
     this.mesh.name = "falling";
+    const g = new THREE.InstancedBufferGeometry(), many = MEN * EACH;
+    g.setAttribute("position", this.geo.getAttribute("position"));
+    g.setIndex(this.geo.getIndex());
+    g.setAttribute("rnd", new THREE.InstancedBufferAttribute(Float32Array.from({ length: many * 4 }, r), 4));
+    g.setAttribute("who", new THREE.InstancedBufferAttribute(Float32Array.from({ length: many }, (_, i) => i % MEN), 1));
+    this.hits = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: HIT_VERT, fragmentShader: HIT_FRAG, transparent: true, depthWrite: false, uniforms: this.mat.uniforms }));
+    this.hits.frustumCulled = false;
+    this.hits.renderOrder = 11;
+    this.mesh.add(this.hits);
     this.quality("high");
   }
   quality(q: Quality) {
+    this.hits.geometry.instanceCount = MEN * Math.round(EACH * { low: 0.35, medium: 0.7, high: 1 }[q]);
     this.geo.instanceCount = MAX[q];
   }
+  /** Where everybody is, so that it lands on them. */
+  on(where: (i: number) => { x: number; z: number; top?: number } | null, count: number) {
+    let n = 0;
+    if (this.mesh.visible) for (let i = 0; i < count && n < MEN; i++) { const p = where(i); if (p) this.men[n++].set(p.x, p.z, p.top ?? 1.9, 0); }
+    this.mat.uniforms.uMany.value = n;
+  }
   set(w: Weather, time: TimeOfDay) {
-    const snow = w.sky === "snow";
-    this.mesh.visible = w.fall > 0.01;
-    this.speed.set(w.wind[0] * (snow ? 0.8 : 0.6), snow ? -1.7 : -11, w.wind[2] * (snow ? 0.8 : 0.6));
-    const u = this.mat.uniforms;
+    const snow = w.sky === "snow", blow = Math.hypot(w.wind[0], w.wind[2]), grit = w.fall <= 0.01 && w.sky === "wind", dust = w.dust ?? 0, u = this.mat.uniforms;
+    this.mesh.visible = w.fall > 0.01 || grit;
+    // Grit flies as fast as the wind and a gust more; it never just hangs there.
+    if (grit) { const k = Math.max(6, blow * 1.9) / Math.max(0.1, blow); this.speed.set(w.wind[0] * k, 0, w.wind[2] * k); if (blow < 0.1) this.speed.set(6, 0, 0); }
+    else this.speed.set(w.wind[0] * (snow ? 0.8 : 0.75), snow ? -1.7 : -11, w.wind[2] * (snow ? 0.8 : 0.75));
     (u.uFallDir.value as THREE.Vector3).copy(this.speed).normalize();
-    u.uSnow.value = snow ? 1 : 0;
-    u.uShare.value = clamp(w.fall, 0, 1);
-    (u.uColor.value as THREE.Color).set(time === "night" ? (snow ? "#EEF3FA" : "#C9D6E4") : snow ? "#FFFFFF" : "#CDD6DC");
+    u.uMode.value = grit ? 2 : snow ? 1 : 0;
+    u.uShare.value = grit ? (dust ? clamp(0.35 + dust * 0.65, 0, 1) : 0.1 + 0.1 * (w.gust ?? 0)) : clamp(0.15 + w.fall * 0.85, 0, 1);
+    (u.uColor.value as THREE.Color).set(grit ? (dust ? { day: "#D9B57E", dusk: "#B98A5C", night: "#8C7250" }[time] : "#C9C6A4") : time === "night" ? (snow ? "#EEF3FA" : "#D3DEEA") : snow ? "#FFFFFF" : "#DCE4EA");
   }
   update(dt: number, camera: THREE.PerspectiveCamera, height: number, /** What the camera looks at, and how far off it is. */ aim?: THREE.Vector3) {
     if (!this.mesh.visible) return;
-    const box = this.mat.uniforms.uSize.value as THREE.Vector3, mid = this.mat.uniforms.uMid.value as THREE.Vector3;
-    if (this.mat.uniforms.uSnow.value > 0.5) {
-      // From the lens to a little past the play: a box as long as that, in steps so that nothing jumps while the picture zooms.
-      const far = aim ? Math.hypot(camera.position.x - aim.x, camera.position.z - aim.z) : 20, wide = Math.min(112, Math.max(28, Math.ceil((far * 1.5) / 14) * 14));
-      box.set(wide, Math.min(24, Math.max(9, camera.position.y * 0.7 + 5)), wide);
-      mid.copy(camera.position);
-      if (aim) mid.lerp(aim, 0.62);
-      mid.y = box.y / 2;
-    } else box.set(34, 20, 34);
+    const u = this.mat.uniforms, box = u.uSize.value as THREE.Vector3, mid = u.uMid.value as THREE.Vector3, dust = u.uMode.value > 1.5;
+    // From the lens to a little past the play: a box as long as that, in steps so that nothing jumps while the picture zooms.
+    const far = aim ? Math.hypot(camera.position.x - aim.x, camera.position.z - aim.z) : 20, wide = Math.min(dust ? 56 : 112, Math.max(28, Math.ceil((far * 1.5) / 14) * 14));
+    box.set(wide, dust ? 7 : Math.min(24, Math.max(9, camera.position.y * 0.7 + 5)), wide);
+    mid.copy(camera.position);
+    if (aim) mid.lerp(aim, 0.62);
+    mid.y = box.y / 2;
     this.move.addScaledVector(this.speed, dt);
-    const s = (this.mat.uniforms.uSize.value as THREE.Vector3);
-    this.move.set(this.move.x % (s.x * 1000), this.move.y % (s.y * 1000), this.move.z % (s.z * 1000));
-    this.mat.uniforms.uTime.value += dt;
-    this.mat.uniforms.uPixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height);
+    this.move.set(this.move.x % (box.x * 1000), this.move.y % ((box.y + 3) * 1000), this.move.z % (box.z * 1000));
+    u.uTime.value += dt;
+    u.uPixel.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height);
   }
   dispose() {
+    this.hits.geometry.dispose();
+    this.hits.material.dispose();
     this.geo.dispose();
     this.mat.dispose();
   }

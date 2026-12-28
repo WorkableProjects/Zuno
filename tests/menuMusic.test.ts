@@ -5,9 +5,12 @@ import { HOME_THEME, MENU_TRACKS, RADIO, shuffled, songUrl } from "../src/lib/au
 
 const DIR = "public/music/background";
 describe("menu music", () => {
-  it("has a file and a public domain credit for every song the shuffle plays", () => {
+  it("has a file and a credit under an open license for every song the shuffle plays", () => {
     const credits = readFileSync(`${DIR}/CREDITS.md`, "utf8");
-    for (const f of MENU_TRACKS) if (f !== HOME_THEME) expect(credits, f).toContain(`| ${f.replace("background/", "")} | https://freemusicarchive.org/`);
+    const gridiron = readFileSync("public/music/gridiron/CREDITS.md", "utf8");
+    expect(gridiron).toContain("creativecommons.org/licenses/by/4.0");
+    for (const f of MENU_TRACKS) if (f.startsWith("gridiron/")) expect(gridiron, f).toContain(`| ${f.replace("gridiron/", "")} | https://incompetech.com/`);
+    for (const f of MENU_TRACKS) if (f !== HOME_THEME && !f.startsWith("gridiron/")) expect(credits, f).toContain(`| ${f.replace("background/", "")} | https://freemusicarchive.org/`);
     expect(credits).toContain("publicdomain/zero/1.0");
     // Zuno's own theme is made by a script in this repository, so it needs no license.
     expect(credits).toContain("scripts/zuno-home-theme.py");

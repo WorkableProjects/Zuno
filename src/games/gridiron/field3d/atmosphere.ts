@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { clamp, FIELD, rng, type Quality, type TimeOfDay, type V3 } from "./look";
+import { gustNow, OUT } from "./caught";
 import type { Weather } from "./weather";
 
 const NOISE = /* glsl */ `
@@ -22,11 +23,12 @@ const seeds = (g: THREE.InstancedBufferGeometry, n: number, seed: number) => {
   g.instanceCount = n;
   return g;
 };
-const PUFFS = 320;
+const PUFFS = 760;
+const RIBBONS = 64, BENDS = 26;
 type Puff = "breath" | "snow" | "water" | "dust" | "turf" | "sweat" | "powder";
 const LOOKS: Record<Puff, { color: string; size: number; life: number; a: number }> = {
   breath: { color: "#E9EEF4", size: 0.2, life: 1.1, a: 0.34 }, snow: { color: "#F2F6FB", size: 0.2, life: 0.75, a: 0.8 }, powder: { color: "#EEF3FA", size: 0.4, life: 1.9, a: 0.3 },
-  water: { color: "#C9D6E0", size: 0.13, life: 0.42, a: 0.62 }, dust: { color: "#9C8C6A", size: 0.22, life: 0.8, a: 0.3 },
+  water: { color: "#D5E0E8", size: 0.13, life: 0.5, a: 0.85 }, dust: { color: "#B99A6A", size: 0.3, life: 1.3, a: 0.42 },
   turf: { color: "#4B6A34", size: 0.06, life: 0.75, a: 0.95 }, sweat: { color: "#EEF4F8", size: 0.045, life: 0.5, a: 0.8 },
 };
 
@@ -38,13 +40,14 @@ export class Atmosphere {
   flash = 0;
   private u = {
     uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uColor: { value: new THREE.Color("#DDE6EE") }, uFall: { value: 0 }, uSnow: { value: 0 }, uFog: { value: 0 },
-    uAim: { value: new THREE.Vector3() }, uBlow: { value: 0 }, uFlash: { value: 0 }, uDust: { value: new THREE.Color("#C8B48C") }, uLeaf: { value: 0 }, uDim: { value: 1 }, uLens: { value: 1 },
+    uAim: { value: new THREE.Vector3() }, uBlow: { value: 0 }, uFlash: { value: 0 }, uDust: { value: new THREE.Color("#C8B48C") }, uLeaf: { value: 0 }, uDim: { value: 1 }, uLens: { value: 1 }, uGale: { value: 0 }, uGrit: { value: 0 },
   };
   private sheets: THREE.Mesh;
   private splash: THREE.Mesh;
   private banks: THREE.Mesh;
   private drift: THREE.Mesh;
   private litter: THREE.Mesh;
+  private ribbons: THREE.Mesh;
   private bolt: THREE.LineSegments;
   private born = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4).fill(-99), 4);
   private go = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
@@ -120,20 +123,20 @@ void main() { float d = length(vQ); float a = vUp > .5 ? smoothstep(1., .2, d) *
 
     // Fog in banks that roll through at different speeds, thickest near the grass.
     this.banks = own(new THREE.Mesh(seeds(quad(new THREE.InstancedBufferGeometry()), 60, 11), mat(/* glsl */ `
-attribute vec4 rnd; uniform float uTime, uFog; uniform vec2 uWind; varying vec2 vQ; varying float vA, vSeed, vH;
+attribute vec4 rnd; uniform float uTime, uFog, uGrit; uniform vec2 uWind; varying vec2 vQ; varying float vA, vSeed, vH;
 void main() {
   vec2 box = vec2(170., 100.); vec2 c = vec2(${(FIELD.long / 2).toFixed(1)}, ${(FIELD.wide / 2).toFixed(1)});
   vec2 at = mod(rnd.xy * box + (uWind * .55 + vec2(.5, .15)) * uTime * (.6 + rnd.z), box) - box * .5 + c;
   float size = 13. + 13. * rnd.w; vec3 p = vec3(at.x, .4 + size * .2 * rnd.z, at.y); vec4 v = viewMatrix * vec4(p, 1.);
   v.xy += position.xy * vec2(size, size * .34); vH = p.y + position.y * size * .34 * viewMatrix[1][1]; vQ = position.xy; vSeed = rnd.x * 60.;
-  vec2 edge = abs(at - c) / (box * .5); vA = uFog * smoothstep(1., .8, max(edge.x, edge.y)) * smoothstep(6., 26., -v.z) * (1. - .45 * smoothstep(50., 110., -v.z));
+  vec2 edge = abs(at - c) / (box * .5); vA = uFog * smoothstep(1., .8, max(edge.x, edge.y)) * smoothstep(mix(6., 3., uGrit), mix(26., 13., uGrit), -v.z) * (1. - .45 * smoothstep(50., 110., -v.z));
   gl_Position = projectionMatrix * v;
 }`, /* glsl */ `
-uniform vec3 uColor; uniform float uTime, uFlash, uDim; varying vec2 vQ; varying float vA, vSeed, vH;${NOISE}
+uniform vec3 uColor; uniform float uTime, uFlash, uDim, uGrit; varying vec2 vQ; varying float vA, vSeed, vH;${NOISE}
 void main() { float d = 1. - dot(vQ, vQ); 
   // Gone before it meets the grass, so no bank ends in a straight line across the field.
   float low = smoothstep(.1, 2.6, vH); if (d <= 0. || low <= 0. || vA < .01) discard;
-  float n = fbm(vQ * vec2(2.2, 1.3) + vec2(vSeed + uTime * .06, vSeed)); gl_FragColor = vec4(uColor * (uDim * .92 + uFlash * .5), smoothstep(0., .7, d) * smoothstep(.3, .9, n) * vA * low * .36);${END}`)), 8);
+  float n = fbm(vQ * vec2(2.2, 1.3) + vec2(vSeed + uTime * .06, vSeed)); gl_FragColor = vec4(uColor * (uDim * .92 + uFlash * .5), smoothstep(0., .7, d) * smoothstep(.3, .9, n) * vA * low * mix(.36, .62, uGrit));${END}`)), 8);
 
     // Snow snakes and dust: streaks hugging the ground, blown the way the wind goes.
     const flat = new THREE.PlaneGeometry(FIELD.long + 30, FIELD.wide + 26).rotateX(-Math.PI / 2).translate(FIELD.long / 2, 0.09, FIELD.wide / 2);
@@ -144,7 +147,7 @@ void main() {
   q.y += (noise(q * .09 + uTime * .2) - .5) * 5.; q.x -= uTime * (s * 1.5 + 2.);
   float n = fbm(q * vec2(.09, .85)) * smoothstep(.35, .75, noise(q * vec2(.03, .11) + 4.));
   float a = smoothstep(.3, .72, n) * uBlow; if (a < .01) discard;
-  gl_FragColor = vec4(mix(uDust, uColor, uSnow) * uDim, a * mix(.34, .6, uSnow));${END}`)), 3);
+  gl_FragColor = vec4(mix(uDust, uColor, uSnow) * uDim, a * mix(.6, .7, uSnow));${END}`)), 3);
 
     // Leaves and torn paper on a windy day.
     this.litter = own(new THREE.Mesh(seeds(quad(new THREE.InstancedBufferGeometry()), 130, 23), mat(/* glsl */ `
@@ -159,6 +162,30 @@ void main() {
   vC = rnd.w < .3 ? vec3(.8) : mix(vec3(.36, .17, .05), vec3(.62, .4, .08), rnd.y);
   gl_Position = rnd.x > uLeaf ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p, 1.);
 }`, /* glsl */ `uniform float uDim; varying vec3 vC; varying vec2 vQ; void main() { if (abs(vQ.x) * .7 + vQ.y * vQ.y > 1.) discard; gl_FragColor = vec4(vC * uDim, 1.);${END}`, { transparent: false, depthWrite: true })), 0);
+
+    // The wind itself: long ribbons of air that swell, curl and run out, low over the grass and up to the top of the stands.
+    const rg = new THREE.InstancedBufferGeometry(), strip: number[] = [], tri: number[] = [];
+    for (let i = 0; i <= BENDS; i++) strip.push(i / BENDS, -1, 0, i / BENDS, 1, 0);
+    for (let i = 0; i < BENDS; i++) tri.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+    rg.setAttribute("position", new THREE.Float32BufferAttribute(strip, 3));
+    rg.setIndex(tri);
+    this.ribbons = own(new THREE.Mesh(seeds(rg, RIBBONS, 41), mat(/* glsl */ `
+attribute vec4 rnd; uniform float uTime, uGale; uniform vec2 uWind; uniform vec3 uAim; varying float vS, vE, vA;${NOISE}
+vec3 path(float s, float beat, vec3 from, vec2 d) {
+  float x = s * (9. + 8. * rnd.y) + beat * (16. + 12. * rnd.z), k = x * .32 + rnd.w * 40.;
+  vec3 p = from + vec3(d.x, 0., d.y) * x; vec2 n = vec2(-d.y, d.x);
+  float curl = smoothstep(.55, 1., rnd.x) * 1.5; // Some of them roll over themselves.
+  p.xz += n * (sin(k) * .9 + sin(k * 2.7) * .25 + sin(s * 9.) * curl * .5); p.y += cos(k * .8) * .45 + (1. - cos(s * 9.)) * curl * .45;
+  p.y = max(.12, p.y); return p;
+}
+void main() {
+  float every = uTime * (.24 + .2 * rnd.w) + rnd.x * 17., n = floor(every), beat = fract(every), s = position.x; vec2 d = normalize(uWind + 1e-4);
+  vec3 from = vec3(uAim.x, .3 + 7.5 * pow(rnd.y, 1.7), uAim.z) + vec3(hash(vec2(rnd.z * 90., n)) - .5, 0., hash(vec2(rnd.w * 70., n + 3.)) - .5) * vec3(62., 0., 44.) - vec3(d.x, 0., d.y) * 16.;
+  vec3 a = path(s, beat, from, d), b = path(s + .02, beat, from, d); vec3 side = normalize(cross(b - a, cameraPosition - a) + 1e-5);
+  float far = distance(cameraPosition, a); vS = s; vE = position.y;
+  a += side * position.y * max(.018 + .05 * rnd.z, far * .0011) * sin(3.1416 * s);
+  vA = uGale * sin(3.1416 * beat) * (.45 + .55 * rnd.z) * smoothstep(2., 6., far); gl_Position = vA < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(a, 1.);
+}`, /* glsl */ `uniform vec3 uColor; uniform float uDim; varying float vS, vE, vA; void main() { float a = vA * smoothstep(0., .35, vS) * smoothstep(1., .8, vS) * (1. - vE * vE); if (a < .004) discard; gl_FragColor = vec4(uColor * uDim, a * .5);${END}`)), 7);
 
     const pg = quad(new THREE.InstancedBufferGeometry());
     pg.setAttribute("born", this.born);
@@ -185,7 +212,8 @@ void main() {
   quality(q: Quality) {
     const k = { low: 0.35, medium: 0.7, high: 1 }[q];
     (this.splash.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(900 * k);
-    (this.banks.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(36 * { low: 0.3, medium: 0.8, high: 1 }[q]);
+    (this.banks.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(48 * { low: 0.3, medium: 0.8, high: 1 }[q]);
+    (this.ribbons.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(RIBBONS * k);
     this.drift.userData.off = q === "low";
     this.sheets.userData.off = q === "low";
     if (this.w) this.set(this.w, this.time);
@@ -206,7 +234,10 @@ void main() {
     u.uBlow.value = snow ? clamp(w.snow * 0.55 + (w.gust ?? 0) * 0.7 + speed * 0.05 - 0.15, 0, 1) : dust ? clamp(0.25 + dust * 0.75, 0, 1) : 0;
     u.uLeaf.value = windy && !dust ? clamp(0.45 + (w.gust ?? 0) * 0.55, 0, 1) : 0;
     u.uColor.value.set(snow ? "#F4F8FD" : dust ? "#CDB184" : "#D3DDE5");
+    u.uGrit.value = dust ? 1 : 0;
     u.uDim.value = { day: 1, dusk: 0.72, night: 0.6 }[time];
+    u.uGale.value = clamp(windy ? 0.4 + 0.6 * (w.gust ?? 0) : (w.gust ?? 0) * 1.1 + speed * 0.03 - 0.25, 0, 1) * (speed > 0.2 ? 1 : 0);
+    this.ribbons.visible = u.uGale.value > 0.03;
     this.sheets.visible = w.fall > 0.2 && !this.sheets.userData.off;
     this.splash.visible = w.sky === "rain" && w.fall > 0.05;
     this.banks.visible = u.uFog.value > 0.02;
@@ -215,6 +246,8 @@ void main() {
     if (!w.thunder) this.flash = 0;
   }
 
+  /** What comes off somebody who runs. */
+  shed = (kind: "powder" | "water" | "dust", x: number, y: number, z: number, vx: number, vz: number) => this.puff(kind, [x, y, z], [vx * 0.25, kind === "water" ? 0.3 : 0.1, vz * 0.25], kind === "powder" ? 0.55 : kind === "dust" ? 0.9 : 0.55);
   private puff(kind: Puff, at: V3, go: V3, size = 1) {
     const k = LOOKS[kind];
     const i = this.next;
@@ -227,7 +260,7 @@ void main() {
   }
 
   /** Where each man is, so his breath shows and his feet throw things up. `track` marks the snow he runs through. */
-  people(where: (i: number) => { x: number; z: number } | null, count: number, dt: number, track: ((x: number, z: number, force: number, way: number) => void) | null) {
+  people(where: (i: number) => { x: number; z: number; top?: number } | null, count: number, dt: number, track: ((x: number, z: number, force: number, way: number, long?: number, wide?: number) => void) | null) {
     const w = this.w;
     if (!w || dt <= 0) return;
     const snowy = w.snow > 0.12;
@@ -235,6 +268,7 @@ void main() {
     const dry = (w.dust ?? 0) > 0;
     const cold = (w.cold ?? 0) > 0.3;
     if (!snowy && !wet && !cold && !dry) return;
+    // Shoes sink into a soaked field as well: it is torn up where the game has been.
     for (let i = 0; i < count; i++) {
       const p = where(i);
       if (!p) continue;
@@ -252,19 +286,22 @@ void main() {
         const f = speed > 0.6 ? 1 / speed : 0;
         for (let k = 0; k < 2; k++) this.puff("breath", [p.x + (dx / dt) * f * 0.3, 1.66 + 0.05 * k, p.z + (dz / dt) * f * 0.3], [(dx / dt) * (0.5 + 0.35 * f), 0.18, (dz / dt) * (0.5 + 0.35 * f)], 0.8 + 0.4 * this.rand());
       }
+      // Somebody down and still moving plows a furrow.
+      const low = (p.top ?? 1.9) < 1.05;
+      if (low && (snowy || wet) && speed > 0.4 && o.print > 0.22) { o.print = 0; track?.(p.x, p.z, snowy ? 1.6 : 0.8, Math.atan2(dz, dx), 0.42, 0.27); if (speed > 1.5) this.puff(snowy ? "snow" : "water", [p.x, 0.15, p.z], [(dx / dt) * 0.4 + this.rand() - 0.5, 1.3 + this.rand(), (dz / dt) * 0.4 + this.rand() - 0.5], 1.2); }
       // One foot and then the other, beside the line he walks on, pointing the way he goes. Everybody leaves them.
       o.print += gone;
-      if (snowy && o.print > (speed > 3 ? 1.05 : 0.66) && speed > 0.25) {
+      if (!low && (snowy || wet) && o.print > (speed > 3 ? 1.05 : 0.66) && speed > 0.25) {
         o.print = 0;
         o.foot = -o.foot;
         const l = gone || 1;
-        track?.(p.x - (dz / l) * 0.13 * o.foot, p.z + (dx / l) * 0.13 * o.foot, clamp(0.45 + speed / 9, 0.45, 1), Math.atan2(dz, dx));
+        track?.(p.x - (dz / l) * 0.13 * o.foot, p.z + (dx / l) * 0.13 * o.foot, clamp(0.45 + speed / 9, 0.45, 1) * (snowy ? 1 : 0.4), Math.atan2(dz, dx));
       }
       if (o.step > 0.85 && speed > 1.2) {
         o.step = 0;
         if (snowy && speed > 3.2) this.puff("powder", [p.x, 0.16, p.z], [(dx / dt) * 0.12, 0.35 + 0.25 * this.rand(), (dz / dt) * 0.12], 0.7 + 0.5 * this.rand());
-        const n = speed > 4.5 ? 3 : speed > 2.6 ? 1 : 0;
-        const kind: Puff | null = snowy ? "snow" : wet ? "water" : dry && speed > 5 ? "dust" : null;
+        const n = speed > 4.5 ? 5 : speed > 2.6 ? 2 : 0;
+        const kind: Puff | null = snowy ? "snow" : wet ? "water" : dry && speed > 3 ? "dust" : null;
         if (kind) for (let k = 0; k < n; k++) {
           const a = this.rand() * 6.283;
           this.puff(kind, [p.x, 0.06, p.z], [-(dx / dt) * 0.16 + Math.cos(a) * 0.8, kind === "dust" ? 0.4 : 1.1 + this.rand(), -(dz / dt) * 0.16 + Math.sin(a) * 0.8], 0.6 + 0.7 * this.rand());
@@ -276,8 +313,8 @@ void main() {
   thud(x: number, z: number, force = 1) {
     const w = this.w;
     if (!w) return;
-    const kind: Puff | null = w.snow > 0.12 ? "snow" : w.sky === "rain" && w.wet > 0.4 ? "water" : null;
-    if (kind) for (let k = 0; k < 14 * force; k++) {
+    const kind: Puff | null = w.snow > 0.12 ? "snow" : w.sky === "rain" && w.wet > 0.4 ? "water" : (w.dust ?? 0) > 0 ? "dust" : null;
+    if (kind) for (let k = 0; k < 22 * force; k++) {
       const a = this.rand() * 6.283;
       const v = 1 + 1.8 * this.rand();
       this.puff(kind, [x + Math.cos(a) * 0.3, 0.08, z + Math.sin(a) * 0.3], [Math.cos(a) * v, 1.2 + 1.6 * this.rand(), Math.sin(a) * v], 0.8 + 0.8 * this.rand());
@@ -331,6 +368,10 @@ void main() {
     if (!this.w) return;
     this.u.uTime.value = (this.u.uTime.value + dt) % 3600;
     this.u.uAim.value.copy(aim);
+    // Gusts come and go while you watch.
+    const t = this.u.uTime.value, gust = this.w.gust ?? 0, now = gustNow(t, gust);
+    OUT.blow.set(this.w.wind[0], 0, this.w.wind[2]).multiplyScalar(now);
+    if (this.ribbons.visible) this.ribbonsNow(gust, now);
     if (this.w.thunder && dt > 0) {
       this.wait -= dt;
       if (this.wait < 0) this.strike();
@@ -341,6 +382,10 @@ void main() {
     this.u.uFlash.value = this.flash;
     (this.bolt.material as THREE.LineBasicMaterial).opacity = clamp(this.flash * 1.6, 0, 1);
     this.bolt.visible = this.flash > 0.02;
+  }
+  private ribbonsNow(gust: number, now: number) {
+    const w = this.w!, speed = Math.hypot(w.wind[0], w.wind[2]);
+    this.u.uGale.value = clamp(w.sky === "wind" ? 0.4 + 0.6 * gust : gust * 1.1 + speed * 0.03 - 0.25, 0, 1) * clamp(now, 0.25, 1.7);
   }
   dispose() {
     for (const m of this.group.children as THREE.Mesh[]) {

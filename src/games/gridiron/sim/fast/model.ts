@@ -128,8 +128,8 @@ export const COEF = {
   catch: { base: 0.68, depth: -0.076, deep: 0.012, deepFrom: 14, open: 0.82, acc: 0.017, hands: 0.012, pressured: -0.78, screen: 0.62, screenBlitz: 0.35, clutch: 0.004 },
   weather: {
     Clear: { catch: 0, deep: 0, run: 0, fumble: 1 }, Dome: { catch: 0.03, deep: 0, run: 0, fumble: 1 },
-    Rain: { catch: -0.17, deep: -0.12, run: -0.05, fumble: 1.35 }, Snow: { catch: -0.21, deep: -0.2, run: -0.3, fumble: 1.25 },
-    Wind: { catch: -0.05, deep: -0.42, run: 0, fumble: 1 },
+    Rain: { catch: -0.22, deep: -0.16, run: -0.08, fumble: 1.5 }, Snow: { catch: -0.27, deep: -0.26, run: -0.36, fumble: 1.38 },
+    Wind: { catch: -0.06, deep: -0.48, run: 0, fumble: 1 },
   } as Record<Weather, { catch: number; deep: number; run: number; fumble: number }>,
   /** Interceptions per attempt: a base rate, more with depth, less with separation. */
   int: { base: 0.0302, depth: 0.045, open: -0.6, pressured: 1.6, awareness: 62, hands: 125, desperate: 1.6 },

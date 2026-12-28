@@ -16,8 +16,8 @@ const APRON = 15;
 const WEAR_W = 240;
 const WEAR_H = 108;
 /** Fine enough for a shoe: a texel is about nine centimetres. */
-const TRACK_W = 1536;
-const TRACK_H = 853;
+const TRACK_W = 2048;
+const TRACK_H = 1138;
 
 export interface TurfOptions {
   home: StadiumTeam;
@@ -163,6 +163,7 @@ const HEAD = /* glsl */ `
 varying vec3 vField;
 uniform sampler2D uGrass, uPatch, uDigits, uNames, uCrest, uMark, uWear, uTrack;
 uniform vec3 uGreen, uPaint, uHome, uHome2, uAway, uAway2, uNumEdge, uMain, uTwo, uCrestTwo, uCrestOne, uCrestDark, uLineA, uLineB;
+uniform float uGrit;
 uniform vec4 uState; // wet, snow, mow style, rain
 uniform vec4 uLook; // mowing, size of the crest, colour of the end zones on (1) or grass (0)
 uniform vec3 uZone, uZone2;
@@ -197,7 +198,7 @@ float snowAt(vec2 p, float big, float mid, float dug, out float trod) {
   float d = uState.y * 1.02 + (big - .5) * .62 + (mid - .5) * .42 + (fine - .5) * .2 + (crumb - .5) * .1;
   trod = texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r;
   // A single step only presses it down. Where many have been, it is gone.
-  d -= trod * (.3 + .3 * fine) * (1.3 - uState.y * .5);
+  d -= trod * (.42 + .34 * fine) * (1.3 - uState.y * .5);
   // The crew's shovels: two feet or so round every line, never the same twice.
   float off = abs(mod(p.x + 2.5, 5.) - 2.5) - (mid - .5) * .34 - (fine - .5) * .3, wide = .1 + .2 * big, in_ = step(-.6, p.y) * step(p.y, 53.9) * step(-1., p.x) * step(p.x, 121.);
   float line = (1. - smoothstep(wide - .1, wide + .3, off)) * in_, side = min(abs(p.y + .4), abs(p.y - 53.73)) - (fine - .5) * .5;
@@ -382,10 +383,24 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
 
   // Wet: darker and shinier, with water standing in the low spots.
   float wet = uState.x;
-  g_puddle = wet * smoothstep(.62 - wet * .2, .74 - wet * .14, n1.b * .7 + n2.a * .3) * (1. - high * .35);
+  // Where they have run in the wet it is mud, and the water stands in their tracks.
+  float mud = 0.;
+  if (wet > .25 && uState.y < .05) {
+    float ran = texture2D(uTrack, vec2((p.x + 15.) / 150., (p.y + 15.) / 83.3333)).r;
+    mud = smoothstep(.12, .85, ran + (n1.a - .5) * .3) * smoothstep(.25, .7, wet);
+    col = mix(col, vec3(.075, .047, .026) * (.75 + .6 * n2.r), mud * .72);
+  }
+  g_puddle = wet * smoothstep(.62 - wet * .27 - mud * .1, .74 - wet * .2 - mud * .1, n1.b * .7 + n2.a * .3) * (1. - high * .35);
   col *= mix(1., .54, wet) * mix(1., .72, g_puddle);
   g_rough = mix(.92, .4, wet);
   g_rough = mix(g_rough, .17, g_puddle);
+
+  // Blown dust lies on it in streaks, and thickest where nobody has run.
+  if (uGrit > .01) {
+    vec2 to = normalize(uBreeze.xy + 1e-4); vec2 q = vec2(dot(p, to) * .02, dot(p, vec2(-to.y, to.x)) * .11);
+    float film = uGrit * smoothstep(.3, .72, texture2D(uPatch, q).r * .6 + n1.g * .4 + uGrit * .16) * (1. - high * .3);
+    col = mix(col, vec3(.4, .27, .145) * (.8 + .4 * n2.g), film * .74); g_rough = mix(g_rough, .98, film);
+  }
 
   // Snow fills from the ground up. The crew keeps the lines and numbers swept, so the field can always be read.
   g_snow = 0.;
@@ -406,7 +421,7 @@ void fieldPaint(inout vec3 col, vec2 p, vec3 view) {
     float lit = clamp(.56 + dot(rise, vec2(-.24, -.17)) * clamp(1.3 - px * 2.5, .3, 1.) * .7 + (deep - .8) * .34 + (n1.r - .5) * .3, 0., 1.);
     fresh = mix(vec3(.44, .51, .61), vec3(.8, .83, .86), lit) * (.95 + .07 * blades);
     // A shoe leaves a hole, and a hole is full of shadow.
-    float hole = smoothstep(.12, .6, trod);
+    float hole = smoothstep(.1, .5, trod);
     fresh *= mix(vec3(1.), vec3(.42, .5, .66), hole * .85);
     // Thin snow is wet and lets the ground through.
     fresh = mix(fresh * vec3(.8, .86, .84), fresh, smoothstep(.3, .75, deep));
@@ -490,7 +505,7 @@ export class Turf {
       uHome: { value: new THREE.Color() }, uHome2: { value: new THREE.Color() }, uAway: { value: new THREE.Color() }, uAway2: { value: new THREE.Color() },
       uMain: { value: new THREE.Color() }, uCrestTwo: { value: new THREE.Color() }, uCrestOne: { value: new THREE.Color() }, uCrestDark: { value: new THREE.Color() }, uTwo: { value: new THREE.Color() }, uNumEdge: { value: new THREE.Color() },
       uLineA: { value: new THREE.Color("#2F6BFF") }, uLineB: { value: new THREE.Color("#FAD63C") },
-      uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uLook: { value: new THREE.Vector4(0, 1, 1, 0) }, uZone: { value: new THREE.Color() }, uZone2: { value: new THREE.Color() }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
+      uGrit: { value: 0 }, uState: { value: new THREE.Vector4(0, 0, 0, 0) }, uMarkOn: { value: new THREE.Vector3(0, 0, 0) }, uLook: { value: new THREE.Vector4(0, 1, 1, 0) }, uZone: { value: new THREE.Color() }, uZone2: { value: new THREE.Color() }, uMarks: { value: new THREE.Vector2(-99, -99) }, uTime: { value: 0 },
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
     mat.onBeforeCompile = (s) => {
@@ -681,7 +696,9 @@ export class Turf {
   private said = "";
   private panel: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
 
-  setWeather(wet: number, snow: number, rain: number) {
+  setWeather(wet: number, snow: number, rain: number, dust = 0, snowing = 0) {
+    this.snowing = snowing;
+    this.u.uGrit.value = dust;
     const s = this.u.uState.value as THREE.Vector4;
     s.x = clamp(wet, 0, 1);
     s.y = clamp(snow, 0, 1);
@@ -723,6 +740,21 @@ export class Turf {
     for (let i = 0; i < 420; i++) go((12 + r() * 96) * YARD, (3 + r() * 47) * YARD, 16 + Math.floor(r() * 22));
   }
   private walked = false;
+  private snowing = 0;
+  private since = 0;
+  /** Football that was played while nobody watched leaves its tracks as well: `minutes` of the game so far. */
+  played(minutes: number) {
+    const gone = minutes - this.since;
+    this.since = minutes;
+    if (gone < 1.5 || !((this.u.uState.value as THREE.Vector4).y > 0.1 || (this.u.uState.value as THREE.Vector4).x > 0.3)) return;
+    const r = rng(Math.round(minutes * 61) + (this.opts.seed ?? 1));
+    for (let i = 0; i < Math.min(700, gone * 13); i++) {
+      // Most of it is between the hash marks and runs up and down the field.
+      let x = (14 + r() * 92) * YARD, z = (26.7 + (r() + r() + r() - 1.5) * 26) * YARD, way = (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 1.3;
+      for (let k = 0, n = 6 + Math.floor(r() * 16); k < n; k++) { way += (r() - 0.5) * 0.35; x += Math.cos(way) * 0.95; z += Math.sin(way) * 0.95; const f = k % 2 ? 0.13 : -0.13; this.track(x - Math.sin(way) * f, z + Math.cos(way) * f, 0.7, way); }
+      if (r() < 0.35) this.press(x, z, 0.85, 0.36, r() * 6.283, 150);
+    }
+  }
 
   /** 0 is a new field, 1 is a muddy December one. */
   setWear(amount: number) {
@@ -750,7 +782,7 @@ export class Turf {
     if (this.fresh > 0.25) {
       // New snow slowly covers the old tracks.
       const state = this.u.uState.value as THREE.Vector4;
-      this.refill += this.fresh * state.y * 1.1;
+      this.refill += this.fresh * (this.snowing * 0.32 + (state.y > 0.05 ? 0.02 : 0));
       this.fresh = 0;
       if (this.refill > 1) {
         this.refill = 0;
