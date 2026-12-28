@@ -23,6 +23,8 @@ export const STAKES_MS = 7000, STORY_S = 4.6, COIN_MS = 7600;
 /** The short broadcast comes in where the two of them meet. */
 export const SHORT_FROM = 5;
 export const barOf = (net: Package) => 240 / SCORE[net];
+/** One beat of a package's music in milliseconds, for a scene that is on for `ms`. Where the game runs faster it goes to double time: `last`, the beat the last thing lands on, always leaves two fifths of the scene to read it. */
+export function sceneBeat(net: Package, ms: number, last: number): number { let b = 60_000 / SCORE[net]; while (b * last > ms * 0.6) b /= 2; return b; }
 export const hookMs = (net: Package, from = 0) => Math.round(((BARS - from) * barOf(net) + TAIL) * 1000);
 /** Which picture is on, `s` seconds in. */
 export const beatAt = (net: Package, s: number, from = 0): number => { const bar = s / barOf(net) + from; let i = 0; while (i < CUTS.length - 1 && CUTS[i + 1] <= bar + 1e-6) i++; return i; };

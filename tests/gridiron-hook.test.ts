@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { poseTurns, writePose, type Pose } from "../src/games/gridiron/field3d/ceremonyPlan";
 import { buildScreen, STUDIO } from "../src/games/gridiron/broadcast/hook/sets";
-import { BARS, barOf, beatAt, CUTS, hookLine, hookMs, hookStars, hookTakes, SCORE, SHORT_FROM, type Package } from "../src/games/gridiron/broadcast/hook/plan";
+import { BARS, barOf, beatAt, CUTS, hookLine, hookMs, hookStars, hookTakes, sceneBeat, SCORE, SHORT_FROM, type Package } from "../src/games/gridiron/broadcast/hook/plan";
 import { STATION_IDS } from "../src/games/gridiron/broadcast/networks/stations";
 import { eachFor, MAP_IN, MAP_OUT, mapMs } from "../src/games/gridiron/broadcast/segments/mapTime";
 import { THEME_IDS } from "../src/games/gridiron/broadcast/themes";
@@ -12,6 +12,10 @@ import { PART_COUNT } from "../src/games/gridiron/sim/physics/body";
 
 const packs = Object.keys(SCORE) as Package[], c = newCareer({ seed: 5, teamId: 0, coachName: "A", slot: 0 });
 describe("openings", () => {
+  it("lends its beat to the touchdown scene, in double time when the game runs fast, with time left to read", () => {
+    expect(sceneBeat("fox", 7400, 7)).toBeCloseTo(60_000 / SCORE.fox, 6);
+    for (const ms of [7400, 5286, 3700, 3000]) { const beat = sceneBeat("fox", ms, 7); expect(beat * 7).toBeLessThanOrEqual(ms * 0.6); expect(Math.log2(60_000 / SCORE.fox / beat) % 1).toBeCloseTo(0, 6); }
+  });
   it("has a recording for every package and every season, with its license, at the speed the picture is cut to", () => {
     const tempo = JSON.parse(readFileSync("public/sounds/gridiron/hooks/tempo.json", "utf8")) as Record<string, number>, credits = readFileSync("public/sounds/gridiron/hooks/CREDITS.md", "utf8");
     // A different piece for each of them, all under an open license.
