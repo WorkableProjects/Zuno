@@ -2,7 +2,7 @@
 import { Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { GearTab } from "../../shell/GearTab";
-import { canRecord, hearOwn, keepOwn, loadOwn, ownNow, record, type Word } from "../../gmOwnVoice";
+import { CadenceEditor } from "../../shell/CadenceEditor";
 import { reducedMotion } from "../../shell/motion";
 import { portraitUrl } from "../../shell/portrait";
 import { ability, asHeld, FINDS, found, learn, letGo, levelUp, mayName, name, nextLevel, owned, PRICE, room, SIGNATURES, WAYS, type Way } from "../abilities";
@@ -10,27 +10,6 @@ import { man, myTeam } from "../life";
 import { FaceFields, LogoPick } from "./Create";
 import { Leaf, Press, useRoad } from "./bits";
 
-const WORDS: Array<[Word, string]> = [["set", "Set"], ["hut", "Hut!"]];
-/** Two words, said once, heard on every snap he takes. */
-function Voice() {
-  const [got, setGot] = useState<Word[]>([]), [on, setOn] = useState<Word | null>(null), [said, setSaid] = useState("");
-  useEffect(() => { void loadOwn().then((x) => setGot([...x])); }, []);
-  const take = async (w: Word) => {
-    setOn(w); setSaid("");
-    try {
-      const x = await record();
-      if (!x) setSaid("Nothing was heard. Louder: the whole line has to hear it.");
-      else { await keepOwn(w, x); hearOwn(x); setGot([...await loadOwn()]); }
-    } catch { setSaid("The microphone was refused. The recorded voices are used instead."); }
-    setOn(null);
-  };
-  return <>
-    <h2 className="rd-h">Your own voice at the line</h2>
-    <p className="rd-lead">Say it once and you hear yourself on every snap. It is kept on this device and sent nowhere.</p>
-    {canRecord() ? <div className="rd-row">{WORDS.map(([w, t]) => <span key={w} className="rd-row"><Press disabled={!!on} onClick={() => void take(w)}>{on === w ? "Say it now" : got.includes(w) ? `Say "${t}" again` : `Record "${t}"`}</Press>{got.includes(w) && <><Press quiet onClick={() => { const x = ownNow(w); if (x) hearOwn(x); }}>Listen</Press><Press quiet onClick={() => { void keepOwn(w, null).then(async () => setGot([...await loadOwn()])); }}>Clear</Press></>}</span>)}</div> : <p>This browser cannot record. The recorded voices are used.</p>}
-    {said && <p role="status">{said}</p>}
-  </>;
-}
 export function LookPage() {
   const { l, go, touch } = useRoad(), [tab, setTab] = useState<"gear" | "face" | "voice">("gear");
   const p = man(l);
@@ -44,7 +23,7 @@ export function LookPage() {
         <FaceFields look={p.look ?? {}} put={(x) => { p.look = { ...p.look!, ...x }; touch(); }} />
       </div>
       {l.chapter === "hs" && <div className="rd-wide"><h2 className="rd-h">Your school's logo</h2><LogoPick school={{ name: myTeam(l).city, mascot: myTeam(l).name, colors: myTeam(l).colors, image: myTeam(l).logo.image }} onPick={(image) => { const t = myTeam(l); l.school.image = image; t.logo = { ...t.logo, image }; touch(); }} /></div>}</div>}
-      {tab === "voice" && <Voice />}
+      {tab === "voice" && <div className="gx rd-gear"><CadenceEditor p={p} canEdit onChange={() => touch()} /></div>}
     </Leaf>
   );
 }

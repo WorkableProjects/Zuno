@@ -5,6 +5,8 @@ import numpy as np, pyworld as pw, soundfile as sf
 from scipy.signal import butter, sosfilt
 from kokoro_onnx import Kokoro
 model, voices, out, listing = sys.argv[1:5]
+# The fifth word picks the set: everything shouted on the field, or what a quarterback says at the line ("calls").
+which = sys.argv[5] if len(sys.argv) > 5 else "field"
 K = Kokoro(model, voices)
 # group -> (voices, how hard 0..1, lines)
 LINES = {
@@ -28,6 +30,13 @@ LINES = {
  "vendor": (["am_adam","am_eric"], .55, ["Hot dogs! Get your hot dogs!", "Cold drinks here!", "Peanuts! Popcorn!", "Programs! Get your programs!", "Pretzels! Hot pretzels!"]),
  "announcer": (["am_onyx"], .2, ["First down!", "Third down!", "Make some noise!", "Touchdown!", "Fourth down!", "On your feet!", "Everybody up!", "Please rise.", "Two minutes!", "Defense, let's hear it!"]),
 }
+QB = ["am_michael","am_fenrir","am_puck","am_eric","am_liam","am_adam"]
+CALLS = {
+ "word": (QB, .62, ["Set!", "Hut!", "Hike!", "Go!", "Ready!", "Down!", "Hut, hut!", "Set, hut!", "White eighty!", "Blue eighty!", "Green nineteen!", "Red eighty!", "Black fifteen!", "Blue forty two!", "White eighteen!", "Gold fifty!", "Omaha!", "Easy, easy!", "Alert, alert!", "Kill, kill, kill!", "Check, check!", "Turbo, turbo!", "Lucky!", "Kershaw! Kershaw!", "LeBron James! LeBron James!", "Yeah, here we go!", "Here we go!", "Let's go!", "Hey, hey!", "Ready, set!", "Three nineteen!", "Two fifty five!", "Texas! Texas!", "Bravo! Bravo!"]),
+ "route": (["am_michael","am_puck","am_liam"], .6, ["Go! Go ball!", "Curl! Curl!", "In! In!", "Out! Out!", "Post! Post!", "Come back!", "Slant! Slant!", "Corner! Corner!", "Sluggo! Sluggo!", "Sit! Sit it down!", "Over! Over!", "Smoke! Smoke!", "Sticks! Sticks!", "Return! Return!", "Drag! Drag!", "Fade! Fade!", "Cross! Cross!", "Flat! Flat!", "Zig! Zig!", "Nod! Nod!", "Wheel! Wheel!", "Stay in! Stay in!", "Chip! Chip!", "Swing! Swing!", "Option! Option!", "Texas! Texas!", "Deeper! Deeper!", "Shorter! Shorter!"]),
+ "check": (["am_michael","am_puck","am_liam"], .66, ["Kill, kill! Kill, kill!", "Alert! Alert!", "Can it! Can it!", "New play! New play!", "Check with me! Check with me!", "Flip it! Flip it!", "Slide left! Slide left!", "Slide right! Slide right!", "Max, max! Everybody in!", "Everybody out!", "Fifty four's the Mike!", "Slants, slants!", "Go, go, everybody go!", "Hurry! Hurry! On the ball!", "Slow it down! Slow it down!", "Move! Move!"]),
+}
+if which == "calls": LINES = CALLS
 SR = 24000
 def shout(x, hard, seed):
     x = x.astype(np.float64)

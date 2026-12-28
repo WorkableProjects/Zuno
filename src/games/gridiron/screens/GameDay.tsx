@@ -36,6 +36,7 @@ import { gmRoot, moveFocus, usePad } from "../shell/input";
 import { PlayHud } from "../control/PlayHud";
 import { ControlSheets } from "../control/Controls";
 import { AimKick, type Breeze } from "./AimKick";
+import { ReplayBar } from "./ReplayBar";
 import { SpecialPicker } from "./SpecialPicker";
 import { callOf, rankSpecial } from "../gmSpecial";
 import { USE_NAME, type SpecialUse } from "../sim/plan/special";
@@ -129,7 +130,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
         k.setPaused((p) => !p);
       } else if (key === "s" && (k.air.active || showing)) k.skipShow(e.shiftKey);
       else if (key === "t") k.callTimeout();
-      else if (key === "r") (k.replaying ? k.backToLive : k.replay)();
+      else if (key === "r") (k.replaying ? k.backToLive() : k.replay());
       else if (key === "c") {
         if (k.status === "await" && k.decision.kind === "challenge") k.runStep({ challenge: true });
       } else if (key === "n") k.nextSnap();
@@ -161,7 +162,8 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
     const k = flow.current, on = pressing.current;
     if (action === "select") skipping.current = false;
     // While a play is live the controller belongs to the men on the field.
-    if (k.hands || on.sheets) return;
+    // So it does while a replay is running: its bar reads it.
+    if (k.hands || on.sheets || k.replaying) return;
     if (action === "timeout") return k.callTimeout();
     // The play sheet reads the controller itself.
     if (on.picking) return;
@@ -169,13 +171,12 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
     if (action === "select") {
       // X skips whatever the broadcast is showing.
       if (!k.paused && !k.sim && k.air.active && isSegment(k.air.active.payload)) { skipping.current = true; return k.skipShow(); }
-      if (k.replaying && !on.busy) return k.backToLive();
       if (k.status === "between" && !on.busy) return k.nextSnap();
       if (on.busy) pressPad(gmRoot());
       else if (k.air.active) k.skipShow();
       return;
     }
-    if (action === "back") { if (k.replaying) k.backToLive(); else if (k.sim) k.resume(); return; }
+    if (action === "back") { if (k.sim) k.resume(); return; }
     if (on.busy && (action === "left" || action === "right" || action === "up" || action === "down")) moveFocus(action);
   }, () => undefined, (action) => { if (action === "select" && skipping.current) { skipping.current = false; flow.current.skipShow(true); } });
 
@@ -241,16 +242,7 @@ export function GameDay({ game, userSide, onDone, lock }: Props) {
             </div>
           )}
           {replaying && f.tracked && <TrackTiles stats={tiles(f.tracked)} time={f.time} />}
-          {replaying && script && (
-            <div className="gd-scrub" role="group" aria-label="Replay controls">
-              <span className="num">{f.time.toFixed(1)} s</span>
-              <input type="range" min={0} max={f.replayLength} step={0.05} value={Math.min(f.time, f.replayLength)} onChange={(e) => { f.setPaused(true); f.setSeek({ key: Date.now(), t: Number(e.target.value) }); }} aria-label="Scrub replay" aria-valuetext={`${f.time.toFixed(1)} of ${f.replayLength.toFixed(1)} seconds`} />
-              <Seg label="Replay speed" value={f.replaySpeed} options={[[0.25, "¼×"], [0.5, "½×"], [1, "1×"]]} onChange={f.setReplaySpeed} />
-              {f.solid && <Seg label="Replay camera" value={f.replayCamera} options={[["replay", "Best angle"], ["orbit", "Free"], ["sideline", "Broadcast"], ["behind", "Behind"]]} onChange={f.setReplayCamera} />}
-              <button type="button" className="btn btn-quiet" onClick={() => { f.setPaused(false); f.setSeek({ key: Date.now(), t: 0 }); }}>Restart</button>
-              <button type="button" className="btn btn-primary" onClick={f.backToLive}>Back to live</button>
-            </div>
-          )}
+          {replaying && script && <ReplayBar f={f} />}
           {f.coaching && !lock && f.staffCalls && !pregame && !segment && !f.sim && status !== "final" && (
             <button type="button" className="gd-staff" onClick={() => f.setStaffCalls(false)}><Headset size={16} aria-hidden="true" /><span>Coordinators are calling</span><strong>Call the plays myself</strong></button>
           )}
@@ -451,7 +443,7 @@ function Controls({ f, open, showKeys, setShowKeys, showView, setShowView, showS
             {([["drive", "End of the drive"], ["quarter", "End of the quarter"], ["end", "End of the game"]] as const).map(([to, l]) => <button key={to} type="button" className="btn btn-quiet" disabled={!!simBlocked} onClick={() => { openOnly(null); f.skip(to); }}>{l}</button>)}
           </div>
         </div>
-        <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={replaying ? f.backToLive : f.replay} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
+        <button type="button" className={`btn btn-quiet${replaying ? " is-on" : ""}`} onClick={() => (replaying ? f.backToLive() : f.replay())} disabled={!f.hasReplay || ((status === "animating" || status === "presnap") && !replaying)} title={replaying ? "Back to live (R)" : status === "animating" || status === "presnap" ? "Replay is available when the play ends" : "Replay the last play (R)"}>
           <Repeat size={16} aria-hidden="true" /> {replaying ? "Back to live" : "Replay"}
         </button>
         <span className="gd-rule" aria-hidden="true" />

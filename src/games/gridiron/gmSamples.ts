@@ -2,7 +2,7 @@
  * The recorded stadium: crowds, weather, pads and the officials. All CC0, listed in public/sounds/gridiron/CREDITS.md.
  * Clips load once per audio context, when a game is entered. Until a clip has arrived `clip` is null and nothing is heard.
  */
-const FILES = ["crowd", "murmur", "rain", "wind", "roar", "cheer", "cheer2", "groan", "gasp", "boo", "drums", "whistle", "horn", "hit1", "hit2", "hit3", "turf1", "turf2", "kick", "voices", "ground", "wall"] as const;
+const FILES = ["crowd", "murmur", "rain", "wind", "roar", "cheer", "cheer2", "groan", "gasp", "boo", "drums", "whistle", "horn", "hit1", "hit2", "hit3", "turf1", "turf2", "kick", "voices", "calls", "ground", "wall"] as const;
 export type Clip = (typeof FILES)[number];
 
 const store = new WeakMap<BaseAudioContext, { clips: Map<Clip, AudioBuffer>; ready: Promise<void> }>();

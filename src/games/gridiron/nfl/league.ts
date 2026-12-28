@@ -11,6 +11,7 @@ import type { AttrKey, Attrs, Player, Pos, Staff, StaffRole, Team } from "../gmT
 import { bookFor } from "./books";
 import { NFL_CLUBS } from "./clubs";
 import STAFF from "./staff.json";
+import { CADENCES } from "./cadences";
 
 const KEYS: AttrKey[] = ["spd", "str", "agi", "awr", "cat", "rte", "thp", "tas", "tam", "tad", "rbk", "pbk", "prs", "tak", "mcv", "zcv", "bcv", "kpw", "kac"];
 interface Extra { left?: 1; motion?: number[]; kinds?: QbMotion["kinds"]; gear?: Partial<Gear> }
@@ -38,6 +39,7 @@ function playerFrom(row: Row, id: number, seed: number): Player {
   p.contract = makeContract(Math.max(0.8, rookie ? Math.min(worth, 1 + worth * 0.32) : worth * (0.72 + r() * 0.4)), rookie ? 4 - yrs : age >= 31 ? 1 + Math.floor(r() * 2) : 1 + Math.floor(r() * 4), 0.3 + r() * 0.4);
   if (look) p.look = { skin: look.s, beard: look.b, ...(look.h ? { hair: look.h } : {}) };
   if (extra.motion) p.motion = { ...Object.fromEntries(MOTION_KEYS.map((k, i) => [k, extra.motion![i]])), ...(extra.kinds ? { kinds: extra.kinds } : {}) } as unknown as QbMotion;
+  if (pos === "QB" && CADENCES[`${first} ${last}`]) p.cadence = structuredClone(CADENCES[`${first} ${last}`]);
   if (extra.gear || extra.left) p.gear = { ...extra.gear, ...(extra.left ? { throws: "left" as const } : pos === "QB" ? { throws: "right" as const } : {}) };
   else if (pos === "QB") p.gear = { throws: "right" };
   return completePlayer(p);

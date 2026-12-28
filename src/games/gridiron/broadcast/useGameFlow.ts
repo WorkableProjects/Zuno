@@ -188,6 +188,9 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const [time, setTime] = useState(0);
   const [sinceSnap, setSinceSnap] = useState(0);
   const [replaying, setReplaying] = useState(false);
+  /** It has run to its end, and whether it starts again by itself. */
+  const [replayOver, setReplayOver] = useState(false), [replayLoop, setReplayLoop] = useState(false);
+  const watched = useRef<{ s: PlayScript; r: PlayRecord } | null>(null);
   const [hasReplay, setHasReplay] = useState(false);
   const [animDone, setAnimDone] = useState(true);
   const [fourthGo, setFourthGo] = useState(false);
@@ -487,6 +490,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     const attack = (look.spec.offTeam === g.home.id ? 0 : 1) === userSide, kick = !!look.spec.special && look.spec.special !== "twopoint";
     const setup = lineCalls(g, look.spec, attack ? 0 : 1, snap.plan, offPlays, defPlays, Math.max(12, clockOn ? clock : g.rules.playClock));
     setup.meter = settings.kickMeter;
+    if (!kick) { const qb = look.spec.offPlayers[0]?.id ?? 0; quarterback(qb, g.players[qb]); }
     if (lock) { setup.lock = look.spec.offPlayers.findIndex((p) => p.id === lock.player); setup.subs = []; if (!lock.checks) setup.audibles = []; if (lock.film && g.down >= 3 && look.spec.def) setup.seen = filmSays(look.spec.def); }
     return hands.play(physics!.room, setup, kick && !attack && !["fg", "pat"].includes(look.spec.special!), snap, look, film);
   };
@@ -548,7 +552,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
       if (snap?.script) films.current.set(r, s);
       if (snap?.film) keepReel(r, snap.film);
       // On the way up from the huddle there is plenty to be heard.
-      if (r.spec.off && !r.spec.special) { quarterback(r.spec.offPlayers[0]?.id ?? 0); if (live && speed <= 2 && !sim) chatter(r.n + (Math.abs(g.seed) % 97), g.clock <= 120 && (g.quarter === 2 || g.quarter === 4)); }
+      if (r.spec.off && !r.spec.special) { if (!inHand) quarterback(r.spec.offPlayers[0]?.id ?? 0, g.players[r.spec.offPlayers[0]?.id ?? -1]); if (live && speed <= 2 && !sim) chatter(r.n + (Math.abs(g.seed) % 97), g.clock <= 120 && (g.quarter === 2 || g.quarter === 4)); }
       if (snap?.heat.length) heats.current.set(r, snap.heat);
       lastScript.current = { s, r };
       recRef.current = r;
@@ -825,7 +829,8 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
 
   const auto = air.active && isSegment(air.active.payload) && air.active.payload.lane === "replay" ? air.active.payload : null;
   const onEnd = () => {
-    if (replaying || auto || status !== "animating" || ended.current) return;
+    if (replaying) { if (replayLoop) { setTime(0); setSeek({ key: performance.now(), t: 0 }); } else setReplayOver(true); return; }
+    if (auto || status !== "animating" || ended.current) return;
     ended.current = true;
     setFlagUp(false);
     const pr = pendingRuling.current;
@@ -1099,21 +1104,38 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     setSim(null);
   };
 
-  const replay = () => {
-    if (!lastScript.current || status === "animating" || status === "presnap") return;
+  /** Plays on film from today, the newest first: any of them can be watched again. */
+  const onFilm = () => [...reels.current.keys()].reverse();
+  const replay = (of?: PlayRecord) => {
+    if (of && films.current.has(of)) { watched.current = { s: films.current.get(of)!, r: of }; } else if (!replaying) watched.current = null;
+    const show = watched.current ?? lastScript.current;
+    if (!show || !lastScript.current || status === "animating" || status === "presnap") return;
     air.clear();
-    setScript(lastScript.current.s);
-    setRec(lastScript.current.r);
-    if (reels.current.has(lastScript.current.r)) setReel({ film: reels.current.get(lastScript.current.r)!, of: lastScript.current.r });
+    setScript(show.s);
+    setRec(show.r);
+    if (reels.current.has(show.r)) setReel({ film: reels.current.get(show.r)!, of: show.r });
     setReplaying(true);
+    setReplayOver(false);
     setPaused(false);
     setTime(0);
     setSeek({ key: Date.now(), t: 0 });
     whoosh();
-    setAnnounce("Replaying the last play. Nothing in the game changes.");
+    setAnnounce(of ? "Replaying an earlier play. Nothing in the game changes." : "Replaying the last play. Nothing in the game changes.");
   };
+  /** Where the replay is, set by hand: the picture and the clock go there at once, playing or not. */
+  const seekReplay = (t: number, stop?: boolean) => {
+    const at = Math.max(0, Math.min(replayLength, t));
+    if (stop !== undefined) setPaused(stop);
+    setReplayOver(false);
+    setTime(at);
+    setSeek({ key: performance.now(), t: at });
+  };
+  /** The one button: goes, stops, and starts over when it has got to the end. */
+  const playReplay = () => { if (replayOver || time >= replayLength - 0.05) seekReplay(0, false); else setPaused((p) => !p); };
   const backToLive = () => {
     setReplaying(false);
+    setPaused(false);
+    watched.current = null;
     setSeek(undefined);
     if (status === "idle" || status === "between" || status === "await") setScript(null);
     const r = recRef.current;
@@ -1258,6 +1280,7 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
   const teamsField = useMemo(() => ({ left: { abbr: home.abbr, colors: home.colors }, right: { abbr: away.abbr, colors: away.colors } }), [home, away]);
   const autoSeek = useMemo(() => (auto ? { key: autoId, t: auto.pace[0]?.from ?? 0 } : undefined), [autoId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const replayLength = reel.film && reel.of === rec ? (reel.film.log.frames - 1) / reel.film.log.hz : script ? duration(script) : 1;
   const showing3 = auto && reels.current.has(auto.rec) ? { film: reels.current.get(auto.rec)!, of: auto.rec } : reel;
   const shownRec = auto ? auto.rec : lastScript.current?.s === script ? lastScript.current?.r : rec;
   const plan = showing3.film?.plan;
@@ -1363,14 +1386,14 @@ export function useGameFlow({ c, game, userSide, lock }: { c: Career; game: Sche
     g, refresh: rerender, coaching, settings, setSettings, theme, cond: condNow, show, reduced, live, pace,
     status, bug, info, pregame: pregameOn, seen, view, last: animDone && status !== "animating" ? last : null, rec, script, caption, announce, cmt, animDone, reviewing, frozen, flagUp,
     speed, setSpeed, replaySpeed, setReplaySpeed, replayCamera, setReplayCamera, solid, flatOnly, paused, setPaused, stepMode, setStepMode, mode, setMode, overlays, setOverlays,
-    replaying, hasReplay, time, tracked: replaying && lastScript.current ? trackOf(lastScript.current.r) : null, setSeek, replay, backToLive, commentOn, toggleComment,
+    replaying, hasReplay, time, tracked: replaying && rec ? trackOf(rec) : null, setSeek, replay, backToLive, commentOn, toggleComment,
     air, auto, skipShow, leagueScores, atSeconds,
     decision, needsUser, runStep, nextSnap, skip, sim, resume, simBlocked, staffCalls: lock ? !sheet : staffCalls, setStaffCalls,
     breeze, clock, clockOn, setClockOn, orders, setOrders, tempo, setTempo, moved, struck, momentum, fourthGo, setFourthGo, nextY, halftimeOpen, halftimeDone, tossOpen: tossOpen && !sim, tossDone, offPlays, defPlays, own, specials, theirs, flagAsk, answerFlag,
     soundLevel: stadium.level, setSoundLevel: stadium.setLevel,
     callTimeout, canTimeout, timeoutArmed, timeoutWhy, godReady, godSet,
     lock, hands: hands.now, playable, pad, inHand,
-    field, playing: status === "animating" || (status === "idle" && !!script), replayLength: script ? duration(script) : 1,
+    field, playing: status === "animating" || (status === "idle" && !!script), replayLength, replayOver, replayLoop, setReplayLoop, seekReplay, playReplay, onFilm, watching: replaying ? rec : null, marks: replaying && !auto ? field.film?.log.events ?? [] : [],
   };
 }
 export type GameFlow = ReturnType<typeof useGameFlow>;

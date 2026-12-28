@@ -140,6 +140,8 @@ export interface Player {
   gear?: Partial<import("./gmGear").Gear>;
   /** Quarterbacks: the stance and throwing motion his coach gave him. Left out, he keeps his own: see gmMotion. */
   motion?: import("./gmMotion").QbMotion;
+  /** Quarterbacks: what he says at the line. Left out, he has one of his own: see gmCadence. */
+  cadence?: import("./gmCadence").Cadence;
   /** His face, where it is known. The rest of it still comes from his id: see shell/portrait. */
   look?: { skin: number; hair?: string; beard?: string; /** Drawn by hand: 0 to 4 each, 2 in the middle. */ jaw?: number; cheek?: number; nose?: number; brow?: number; lips?: number; ears?: number; /** One of the hair colors. */ tint?: number; scar?: boolean; /** Ink on his arms. */ ink?: "none" | "left" | "right" | "both" };
   /** How he runs, catches, blocks or kicks, when his coach has shaped it: see gmGait. */

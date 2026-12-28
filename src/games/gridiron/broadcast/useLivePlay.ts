@@ -19,6 +19,7 @@ import type { LiveCall, LiveSetup, LiveState } from "../sim/play/manual";
 import type { PlayPlan } from "../sim/plan/types";
 import type { Played } from "../sim/play/run";
 import { restOf, setMeter } from "../control/meter";
+import { changeCall, lineCall } from "../gmCaller";
 
 /** Seconds a play can last on film, from lining up to the last man getting up. */
 const LONGEST = 75;
@@ -93,6 +94,11 @@ export function useLivePlay(asks: Asks) {
       if (b.snap >= 0 && snapAt < 0) { snapAt = b.snap; film.snap = b.snap; }
       if (b.plan && setup.side === 0) { hands.plan = b.plan; hands.changed++; }
       if (b.def && setup.side === 1) { hands.def = b.def; hands.changed++; }
+      if (b.state && setup.side === 0 && state.set) {
+        // What he changes at the line is shouted: a new play, or the route, the protection or the tempo by its name.
+        if (state.menu?.id === "audible" && !b.state.menu && b.state.note && b.state.note !== state.note) changeCall(b.state.note === "Flipped" ? "Flipped" : "audible");
+        else if (b.state.note && b.state.note !== state.note) changeCall(b.state.note);
+      }
       if (b.state) { state = b.state; hands.art = state.art; hands.lit = state.lit; hands.boot = state.boot; hands.me = state.me; hands.floats = signs(state); }
       const o = (log.frames - 1) * size;
       for (const e of b.events) {
@@ -118,8 +124,11 @@ export function useLivePlay(asks: Asks) {
     take(first);
     line.current = got;
     live.current = { film, hands, going: false, held: false };
+    // At the line he starts his cadence, and starts it again if he is still standing there.
+    const speak = setup.side === 0 && !film.kick ? [window.setTimeout(() => { if (snapAt < 0) lineCall(); }, 1500), window.setInterval(() => { if (snapAt < 0 && !state.menu && !live.current?.held) lineCall(); }, 7500)] : [];
     got.hear = take;
     const over = await got.over;
+    if (speak.length) { window.clearTimeout(speak[0]); window.clearInterval(speak[1]); }
     hands.over = true;
     if (!over || line.current !== got) { if (line.current === got) clear(); return null; }
     line.current = null;

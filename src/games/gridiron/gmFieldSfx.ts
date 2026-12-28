@@ -7,6 +7,8 @@
  * The quarterback's count, and what the defense shouts when the ball is up, are recorded lines: gmShouts.ts.
  */
 import { atTheLine } from "./gmOwnVoice";
+import { caller, habit, snapCall } from "./gmCaller";
+import type { Player } from "./gmTypes";
 import { cadence, grunt, heckler, impact, pick, sing } from "./gmVoices";
 import { yell } from "./gmShouts";
 import { FELT, impactsOf } from "./sim/log/impacts";
@@ -484,8 +486,16 @@ const RECORDED: Partial<Record<FieldCue, { clips: Clip[]; level: number; rate?: 
 export const MAX_VOICES = 12;
 /** Which quarterback is calling it. */
 let voice = 0;
-export const quarterback = (n: number) => { voice = n; atTheLine(n); };
+export const quarterback = (n: number, p?: Pick<Player, "id" | "cadence"> | null) => { voice = n; atTheLine(n); caller(p ?? { id: n }); };
 
+/** What some of them do with their hands or a foot just before it comes. */
+function body(rack: Rack, wait: number, near: number) {
+  const how = habit();
+  if (how === "none") return;
+  const v = rack.voice((how === "clap" ? 0.2 : 0.3) * near, 0), t = rack.ac.currentTime + 0.006 + wait;
+  if (how === "clap") for (const d of [0, 0.011, 0.023]) burst(v, t + d, { f: 1500 * vary(0.12), q: 0.9, peak: 0.5, len: 0.05 });
+  else { thump(v, t, 95 * vary(0.1), 46, 0.12, 0.8); burst(v, t, { f: 420, q: 0.7, peak: 0.25, len: 0.05 }); }
+}
 /** Plays one field cue `wait` seconds from now. */
 export function playCue(rack: Rack, name: FieldCue, power: number, o: { wait?: number; pan?: number; near?: number; pitch?: number; dur?: number } = {}): boolean {
   if (rack.voices >= MAX_VOICES * 1.5 || (rack.voices >= MAX_VOICES && power < 0.7)) return false;
@@ -502,10 +512,12 @@ export function playCue(rack: Rack, name: FieldCue, power: number, o: { wait?: n
   if (name === "count") {
     // Set him, and the word on which the ball moves. Without the recording it is a hum of a count.
     const dur = o.dur ?? 1, wait = o.wait ?? 0;
+    if (snapCall(rack, { near: o.near, pan: o.pan, wait }, dur)) { body(rack, wait + Math.max(0, dur - 0.5), o.near ?? 1); return true; }
     if (yell(rack, "hut", { near: o.near, pan: o.pan, voice, say: "Hut!", wait: wait + Math.max(0, dur - 0.16) })) { if (dur > 0.75) yell(rack, "set", { near: o.near, pan: o.pan, voice, wait }); return true; }
     cadence(rack, o.near ?? 1, o.pan ?? 0, dur, o.wait);
     return true;
   }
+  if (name === "hut" && snapCall(rack, { near: o.near, pan: o.pan, wait: o.wait }, 0)) return true;
   if (name === "hut") return yell(rack, "hut", { near: o.near, pan: o.pan, voice, say: "Hut!", wait: o.wait }) > 0;
   if (name === "ball") return Math.random() < 0.55 && yell(rack, "ball", { near: 0.6, pan: (o.pan ?? 0) * 0.5, wait: o.wait }) > 0;
   if (name === "grunt") { grunt(rack, power, o.pan ?? 0, o.near ?? 1, o.wait, p); return true; }

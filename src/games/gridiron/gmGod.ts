@@ -6,6 +6,7 @@
  * Out of range numbers are pulled into range and reported in `notes`; anything that makes no sense is refused.
  * After the edits, `settle` puts right whatever hangs off them: depth charts, trade offers, talks and the living league.
  */
+import { readCadence } from "./gmCadence";
 import { cleanFates, MOST_RULES, WHEN_NAME } from "./gmFate";
 import { bowlOf } from "./gmWords";
 import { readStadium } from "./gmStadium";
@@ -87,6 +88,8 @@ export interface CareerPatch { coachName?: string; jobSecurity?: number; scoutPo
 export interface TradeHalf { players: number[]; picks: string[] }
 
 export type GodEdit =
+  /** What a quarterback says at the line. Null gives him his own back. */
+  | { op: "player.cadence"; id: number; cadence: import("./gmCadence").Cadence | null }
   | { op: "player.set"; id: number; patch: PlayerPatch }
   | { op: "player.overall"; id: number; target: number }
   | { op: "player.contract"; id: number; contract: ContractSpec }
@@ -657,6 +660,12 @@ function run(d: Draft, e: GodEdit): string {
       return `${fullName(p)} is now ${target} overall.`;
     }
     case "player.contract": { const p = own(d, e.id); setContract(d, p, e.contract); return `${fullName(p)} has a new contract.`; }
+    case "player.cadence": {
+      const p = own(d, e.id);
+      if (p.pos !== "QB") no("Only a quarterback has a cadence.");
+      if (e.cadence === null) delete p.cadence; else p.cadence = readCadence(e.cadence) ?? no("There is nothing in that cadence.");
+      return `${fullName(p)} has a new cadence.`;
+    }
     case "player.injury": {
       const p = own(d, e.id);
       if (p.retired) no(`${fullName(p)} has retired.`);

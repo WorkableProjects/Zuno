@@ -1,4 +1,5 @@
 /** God Mode: every value in a career, on the edits in gmGod. This file only draws forms; the checking all happens there. */
+import { CadenceEditor } from "./CadenceEditor";
 import { fateOf, WHEN_NAME, type FateWhen } from "../gmFate";
 import { BOWL } from "../gmWords";
 import { MIND, MIND_LIST, mindsOf } from "../gmPersona";
@@ -90,6 +91,19 @@ export function GodLeague({ c, make, pro, start }: { c: Career; make: (name: str
   );
 }
 /** One man, with everything there is to change about him. */
+/** His voice at the line, tried out on a copy: it is one change, with one undo, when it is kept. */
+function Cadences({ p, apply }: { p: Player; apply: Apply }) {
+  const [open, setOpen] = useState(false), [draft, setDraft] = useState<Player | null>(null), [touched, setTouched] = useState(false);
+  return (
+    <Slab title="What he says at the line" aside={<Btn small aria-expanded={open} onClick={() => { setOpen(!open); setDraft(structuredClone(p)); setTouched(false); }}>{open ? "Close" : "Change his cadence"}</Btn>}>
+      {open && draft && <>
+        <CadenceEditor p={draft} canEdit onChange={() => setTouched(true)} />
+        <Row><Btn look="main" disabled={!touched} onClick={() => { if (apply({ op: "player.cadence", id: p.id, cadence: draft.cadence ?? null })) setTouched(false); }}>Give him this cadence</Btn>{p.cadence && <Btn look="quiet" onClick={() => { if (apply({ op: "player.cadence", id: p.id, cadence: null })) setOpen(false); }}>His own again</Btn>}</Row>
+      </>}
+    </Slab>
+  );
+}
+
 export function GodMan({ c, id, make }: { c: Career; id: number; make: (name: string, next: Career) => string | null }) {
   const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
   const apply: Apply = (edit) => {
@@ -266,6 +280,7 @@ function PlayerForm({ c, apply, id, copy }: Part & { id: number; copy?: () => vo
         </Ask>
       )}
       <Slab title="Ratings"><Grid>{(Object.keys(ATTR_LABELS) as AttrKey[]).map((k) => <Num key={k} label={ATTR_LABELS[k]} value={p.attrs[k]} range={LIMITS.rating} onSet={(v) => set({ attrs: { [k]: v } })} />)}</Grid></Slab>
+      {p.pos === "QB" && <Cadences key={id} p={p} apply={apply} />}
       <Slab title="Behind the ratings">
         <Grid>
           <Pick label="Development" value={p.dev} options={same(DEV_TRAITS)} onSet={(dev) => set({ dev })} />
