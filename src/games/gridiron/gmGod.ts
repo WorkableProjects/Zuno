@@ -63,6 +63,8 @@ export function cleanGod(c: Career) {
 }
 
 const godOf = (c: Career): GodState => (c.god ??= { on: false, since: c.year, edits: 0, noCap: false, relief: {} });
+/** On or off, in the career itself: also in the middle of a game, which goes on with the same players. */
+export const setGodMode = (c: Career, on: boolean): GodState => { const g = godOf(c); g.on = on; return g; };
 
 const fatesOf = (c: Career) => { const g = godOf(c); if (!g.fates) g.fates = { rules: [], games: {}, year: c.year }; if (g.fates.year !== c.year) { g.fates.games = {}; g.fates.year = c.year; } return g.fates; };
 
@@ -989,7 +991,7 @@ function run(d: Draft, e: GodEdit): string {
       mend(d);
       return `You coach ${teamTitle(l, e.level, at)} now.`;
     }
-    case "god.mode": { const g = godOf(c); g.on = flag(e.on, "God mode"); return g.on ? "God mode is on. This career is marked." : "God mode is off. The mark stays on this career."; }
+    case "god.mode": { const g = setGodMode(c, flag(e.on, "God mode")); return g.on ? "God mode is on. This career is marked." : "God mode is off. The mark stays on this career."; }
     case "god.noCap": {
       const g = godOf(c), l = ensureLiving(c);
       g.noCap = flag(e.on, "No cap");

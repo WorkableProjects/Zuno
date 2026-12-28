@@ -290,6 +290,8 @@ export interface ScheduledGame {
   neutral?: boolean;
   /** College: a game after the season that is not in the playoff, by its name. It counts in no table. */
   special?: string;
+  /** The weather somebody picked for it before kickoff. Missing: what the city and the week bring. A roof is a roof either way. */
+  sky?: Weather;
   result?: GameResult;
 }
 

@@ -13,6 +13,14 @@ export function gameLocked(g: GameState): string | null {
   if (g.ot) return "Overtime plays out by itself.";
   return g.review ? "Wait for the review." : null;
 }
+/** Another sky over a game that is on. Not under a roof, and not once it is over. */
+export function setSky(g: GameState, sky: Weather): string | null {
+  if (g.home.dome || g.weather === "Dome") return "This stadium has a roof.";
+  if (g.phase === "final") return "The game is over.";
+  if (!SKIES.includes(sky) || sky === "Dome") return "There is no such weather.";
+  g.weather = sky;
+  return null;
+}
 /** Changes the game in place, keeping its own books straight. Returns why not, or null. */
 export function setGame(g: GameState, x: GamePatch): string | null {
   const no = gameLocked(g);
