@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Team } from "../../gmTypes";
 import { drawCrest } from "../../field3d/paint";
+import { borrow } from "../hook/studio";
 import type { SegmentOf } from "../director";
 import type { Theme } from "../themes";
 import { MAP_EACH, MAP_GAMES, MAP_IN } from "./mapTime";
@@ -16,11 +17,12 @@ const at = (x: number, y: number): [number, number] => [(x - 487) / 60, (y - 305
 const ease = (u: number) => { const x = Math.min(1, Math.max(0, u)); return x * x * (3 - 2 * x); };
 
 export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"league">; theme: Theme; onNone: () => void }) {
-  const el = useRef<HTMLCanvasElement>(null), [now, setNow] = useState(-1), games = d.games.slice(0, MAP_GAMES);
+  const el = useRef<HTMLDivElement>(null), [now, setNow] = useState(-1), games = d.games.slice(0, MAP_GAMES);
   useEffect(() => {
-    let r: THREE.WebGLRenderer, gone = false;
-    try { r = new THREE.WebGLRenderer({ canvas: el.current!, antialias: true }); } catch { onNone(); return; }
-    r.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
+    let gone = false;
+    const loan = borrow(el.current!);
+    if (!loan) { onNone(); return; }
+    const { r } = loan;
     const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, 0.1, 100), own = new THREE.Color(theme.trim), base = own.r * 0.3 + own.g * 0.59 + own.b * 0.11 > 0.55 ? new THREE.Color("#3358F0") : own, dark = base.clone().lerp(new THREE.Color("#0a1a6a"), 0.35).multiplyScalar(0.7), pale = base.clone().lerp(new THREE.Color("#ffffff"), 0.3), sun = new THREE.DirectionalLight("#fff", 2.2), trash: Array<{ dispose: () => void }> = [];
     scene.background = new THREE.Color("#04050a"); sun.position.set(-4, 9, 5); scene.add(sun, new THREE.HemisphereLight("#fff", "#334", 1.5));
     const grid = new THREE.GridHelper(60, 40, pale, pale); (grid.material as THREE.Material).transparent = true; (grid.material as THREE.Material).opacity = 0.22; grid.position.y = -0.5; scene.add(grid);
@@ -62,12 +64,12 @@ export function CountryMap({ s, d, theme, onNone }: { s: Stage; d: SegmentOf<"le
       pins.forEach((p, k) => { p.sprite.visible = on >= 0 && k <= on; if (!p.sprite.visible) return; if (p.done++ % 12 === 0 && p.done < 200) p.paint(); const q = spot(k), u = Math.min(1, Math.max(0, (n - k) / 0.3)), size = (k === on ? 1 : 0.62) * (u < 1 ? 1 + 0.35 * Math.sin(u * Math.PI) : 1) * Math.max(0.01, ease(u)); p.sprite.position.set(q.x, 0.3, q.z); p.sprite.scale.set(1.75 * size, 1.23 * size, 1); });
       r.setSize(w, h, false); cam.aspect = w / h; cam.fov = 34 * Math.max(1, 1.3 / cam.aspect); cam.position.copy(eye); cam.lookAt(aim); cam.updateProjectionMatrix(); r.render(scene, cam);
     });
-    return () => { gone = true; r.setAnimationLoop(null); trash.forEach((x) => x.dispose()); grid.geometry.dispose(); r.dispose(); };
+    return () => { gone = true; loan.back(); trash.forEach((x) => x.dispose()); grid.geometry.dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const g = games[now];
   return (
     <div className="cm">
-      <canvas ref={el} aria-hidden="true" />
+      <div className="cm-view" ref={el} aria-hidden="true" />
       <header><strong>{d.title}</strong>{!s.show.game.round && <span>Week {s.show.game.week}</span>}</header>
       {g && <p key={g.id}><b>{g.away} {g.score[1]}</b><b>{g.home} {g.score[0]}</b><span>{g.state}</span></p>}
     </div>

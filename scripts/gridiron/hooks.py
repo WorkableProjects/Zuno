@@ -1,106 +1,124 @@
 #!/usr/bin/env python3
-"""The music of the openings, cut from published pieces by Kevin MacLeod (incompetech.com, CC BY 4.0).
+"""The music of the openings: published pieces by several composers, from free-stock-music.com, all CC BY.
 
-Each package has one piece and each season another. This finds the strongest eight bars of a piece, starts them on
-the beat, and writes public/sounds/gridiron/hooks/*.mp3, the tempo of each to hooks/tempo.json and the credit of each
-to hooks/CREDITS.md. Needs numpy and ffmpeg. Usage: hooks.py <folder for the downloads>
+One piece for each package, and one of its own for Christmas, Halloween and the big game. It is cut to begin on a beat of its
+strongest part and runs under everything before the kickoff. Writes public/sounds/gridiron/hooks/*.mp3, the tempo of each to
+tempo.json and the credits to CREDITS.md. Needs numpy and ffmpeg. Usage: hooks.py <folder for the downloads>
 """
-import json, os, subprocess, sys, urllib.parse, urllib.request
-from concurrent.futures import ThreadPoolExecutor
+import html, json, os, re, subprocess, sys
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import numpy as np
 
-PACKS = {
-    "d3": "Movement Proposition", "cbs": "Take a Chance", "fox": "Full On", "nbc": "Heroic Age", "tnf": "The Complex",
-    "espn": "Future Gladiator", "nfln": "Rocket Power", "netflix": "Undaunted", "yt": "Nonstop",
-    "hs": "Militaire Electronic", "college": "Waunobe March", "zuno": "Voltaic", "prime": "At Launch",
-    "classic": "Private Eye", "one": "Raving Energy", "vision": "Cut and Run", "press": "Hiding Your Reality",
-    "arcade": "Rhinoceros", "chalk": "The Whip", "varsity": "I Got a Stick Arr Bryan Teoh", "gala": "Disco con Tutti",
+SITE = "https://www.free-stock-music.com/"
+AP, AN = "alex-productions-", "alexander-nakarada-"
+PIECES = {
+    "d3": AP + "empires", "cbs": "fscm-productions-the-adventure-begins", "fox": AP + "titan", "nbc": AN + "main-theme-overture-the-grand-score",
+    "tnf": "fsm-team-power", "espn": "jayjen-pratzapp-valiant", "nfln": AN + "chase", "netflix": AP + "burn-it-down", "yt": "fsm-team-racing",
+    "hs": AP + "sport-rock-workout-hard", "college": AP + "united", "zuno": AP + "atomic", "prime": "scott-buckley-legacy", "classic": AP + "hard-as-steel",
+    "one": AP + "majestic", "vision": AP + "timeless", "press": AN + "legends", "arcade": "punch-deck-kinetic", "chalk": AP + "training-day",
+    "varsity": AN + "guitar-hero", "gala": "scott-buckley-pathfinder",
+    "season-christmas": AN + "carol-of-the-bells-rock-version", "season-halloween": AN + "hall-of-the-metal-king", "season-bowl": "hayden-folker-hero-theme",
+    "season-july4": AP + "legendary-epic-heroic-cinematic-music-heroic", "season-thanksgiving": AP + "rise-again", "season-stpatricks": "punch-deck-i-cant-stop",
+    "season-wildcard": AP + "savage", "season-divisional": AP + "champion", "season-conference": AP + "hearts-of-iron",
 }
-SEASONS = {
-    "christmas": "Jingle Bells", "halloween": "Graveyard Shift", "july4": "Americana", "stpatricks": "Galway",
-    "thanksgiving": "Comin Round the Mountain", "wildcard": "Clenched Teeth", "divisional": "Prelude and Action",
-    "conference": "Our Story Begins", "bowl": "The Curtain Rises",
-}
-BARS, TAIL, SR = 8, 1.5, 22050
+NFL = {"d3", "cbs", "fox", "nbc", "tnf", "espn", "nfln", "netflix", "yt"}
+SR, HOP, BARS = 22050, 256, 8
 OUT = os.path.join(os.path.dirname(__file__), "../../public/sounds/gridiron/hooks")
-HOP = 256
 
 
-def get(url, to):
-    if not os.path.exists(to):
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "music-fetch/1.0"}), timeout=50) as r, open(to + ".part", "wb") as f:
-            f.write(r.read())
-        os.rename(to + ".part", to)
-    return to
+def curl(url):
+    return subprocess.run(["curl", "-s", "-L", "-m", "60", "-A", "Mozilla/5.0", "-e", SITE, SITE + url], capture_output=True, check=True).stdout
 
 
-def read(path):
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, np.float32)
+def fetch(job):
+    """The recording, and what its own page says: title, composer and license."""
+    folder, slug = job
+    page = curl(slug + ".html").decode("utf8", "ignore")
+    f = os.path.join(folder, slug + ".mp3")
+    if not os.path.exists(f) or os.path.getsize(f) < 200_000:
+        with open(f, "wb") as o:
+            o.write(curl(re.search(r"/music/[^'\"]+/" + re.escape(slug) + r"\.mp3", page).group(0).lstrip("/")))
+    title, by = html.unescape(re.search(r"<title>([^<]+)", page).group(1)).split(" | Royalty Free")[0].rsplit(" by ", 1)
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", page)))
+    # The block with the tempo and the quality is the track's own; the pieces listed under it have other licenses.
+    lic = set(re.findall(r"Duration : [0-9:]+ BPM : ([0-9.]+) MP3 quality : [0-9]+ kbps (?:WAV quality : [^|]{0,40} )?License: Creative Commons / [^()|]{0,60}\(CC (BY[A-Z-]*) ([0-9.]+)", text))
+    assert len(lic) == 1, (slug, lic)
+    bpm, kind, version = lic.pop()
+    return slug, (title.strip(), re.sub(r"\s*•\s*", " and ", by.replace(" (CreatorChords)", "")).strip(), f"{kind.lower()}/{version}", float(bpm))
 
 
 def onsets(x):
     n = (len(x) - 1024) // HOP
     w = np.hanning(1024)
-    mag = np.array([np.log1p(60 * np.abs(np.fft.rfft(w * x[i * HOP:i * HOP + 1024]))) for i in range(n)])
-    d = np.maximum(0, np.diff(mag, axis=0)).sum(1)
-    low = np.maximum(0, np.diff(mag[:, :8], axis=0)).sum(1)
-    return d / (d.mean() + 1e-9), low / (low.mean() + 1e-9)
+    mag = np.log1p(60 * np.abs(np.fft.rfft(np.lib.stride_tricks.sliding_window_view(x, 1024)[::HOP][:n] * w, axis=1)))
+    d, low = np.maximum(0, np.diff(mag, axis=0)).sum(1), np.maximum(0, np.diff(mag[:, :8], axis=0)).sum(1)
+    return d / d.mean(), low / low.mean()
 
 
-def cut(name, title, info, folder, season):
-    piece = info[title]
-    x = read(get("https://incompetech.com/music/royalty-free/mp3-royaltyfree/" + urllib.parse.quote(piece["filename"]), os.path.join(folder, name + ".mp3")))
+def tempo(env, told):
+    """The published tempo, or its double or half, made exact on the recording."""
+    e = env - env.mean()
+    n = 1 << int(np.ceil(np.log2(len(e) * 2)))
+    ac = np.fft.irfft(np.abs(np.fft.rfft(e, n)) ** 2)[:len(e)]
+    fps = SR / HOP
+    best = (0, 100)
+    for bpm in [b for k in (0.5, 1, 2) for b in np.arange(told * k * 0.985, told * k * 1.015, 0.02) if 90 <= b < 180]:
+        lag = 60 * fps / bpm
+        # A tempo that holds for a whole bar and for four of them, not only from one beat to the next.
+        v = sum(k * np.interp(lag * m, np.arange(len(ac)), ac) for m, k in ((1, 1), (2, 1), (4, 1.6), (8, 1), (16, 1)))
+        v *= 1 - 0.12 * abs(np.log2(bpm / 112))
+        if v > best[0]:
+            best = (v, bpm)
+    return best[1]
+
+
+def cut(job):
+    folder, name, slug, told = job
+    src = os.path.join(folder, slug + ".mp3")
+    x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32)
     env, low = onsets(x)
-    fps, best = SR / HOP, None
-    said = float(piece["bpm"])
-    loud = np.array([np.sqrt(np.mean(x[i * HOP:i * HOP + HOP] ** 2)) for i in range(len(env))])
-    total = np.cumsum(loud)
-    peak = np.maximum(env, np.maximum(np.roll(env, 1), np.roll(env, -1)))
-    deep = np.maximum(low, np.maximum(np.roll(low, 1), np.roll(low, -1)))
-    for bpm in said * np.linspace(0.985, 1.015, 25):
-        beat = 60 / bpm * fps
-        need = int(BARS * 4 * beat + TAIL * fps)
-        steps = np.arange(BARS * 4) * beat
-        starts = np.arange(1, max(2, len(env) - need), 2)
-        at = (starts[:, None] + steps[None, :]).astype(int)
-        at = np.minimum(at, len(env) - 1)
-        on, first = peak[at].mean(1), deep[at[:, ::4]].mean(1)
-        body = (total[at[:, -1]] - total[at[:, 0]]) / (at[:, -1] - at[:, 0] + 1) / (loud.max() * 0.5 + 1e-9)
-        score = on + 0.7 * first + 2.2 * body + 0.35 * np.minimum(4.0, peak[at[:, 0]])
-        k = int(np.argmax(score))
-        if best is None or score[k] > best[0]:
-            best = (score[k], bpm, float(starts[k]), on[k], body[k])
-    _, bpm, s, on, body = best
-    # The start is set to the very attack, so that nothing is cut off and the first cut is on it.
-    mid = int(s * HOP) + 512
-    near = x[max(0, mid - 1200):mid + 1200]
-    rise = np.convolve(np.abs(near), np.ones(64) / 64, "same")
-    begin = max(0, max(0, mid - 1200) + int(np.argmax(np.diff(rise[::16]))) * 16 - 110) / SR
-    long = BARS * 240 / bpm + TAIL
-    out = os.path.join(OUT, f"{'season-' if season else ''}{name}.mp3")
-    keep = 9.0 if season else long
-    fade = 1.35
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{begin:.4f}", "-t", f"{keep:.3f}", "-i", os.path.join(folder, name + ".mp3"), "-af",
-                    f"loudnorm=I=-15:TP=-1.5:LRA=9,afade=t=in:d=0.004,afade=t=out:st={keep - fade:.3f}:d={fade}:curve=qsin", "-ar", "44100", "-b:a", "128k", "-map_metadata", "-1", out], check=True)
-    return name, round(bpm, 2), round(begin, 2), round(float(on), 2), round(float(body), 2), title
+    fps, bpm, secs = SR / HOP, tempo(env, told), len(x) / SR
+    want = 82 if name in NFL or name.startswith("season") else 46
+    keep = min(want, secs * 0.72)
+    beat = 60 / bpm * fps
+    loud = np.sqrt(np.convolve(x ** 2, np.ones(HOP) / HOP, "same")[::HOP][:len(env)] + 1e-12)
+    total = np.concatenate([[0], np.cumsum(loud)])
+    near = lambda a: np.maximum(a, np.maximum(np.roll(a, 1), np.roll(a, -1)))
+    peak, deep = near(env), near(low)
+    last = int(min(len(env) - BARS * 4 * beat - 2, (secs - keep) * fps))
+    starts = np.arange(1, max(2, last))
+    at = np.minimum((starts[:, None] + np.arange(BARS * 4)[None] * beat).astype(int), len(env) - 1)
+    body = (total[at[:, -1]] - total[at[:, 0]]) / (at[:, -1] - at[:, 0]) / np.percentile(loud, 95)
+    before = np.maximum(0, starts - int(2 * beat))
+    jump = (total[np.minimum(starts + int(4 * beat), len(env) - 1)] - total[starts]) / (4 * beat) / (1e-6 + (total[starts] - total[before]) / np.maximum(1, starts - before))
+    score = peak[at].mean(1) + 0.8 * deep[at[:, ::4]].mean(1) + 3 * body + 0.5 * np.minimum(5, peak[starts]) + 0.35 * np.minimum(4, jump)
+    k = int(starts[np.argmax(score)])
+    mid = k * HOP + 512
+    piece = np.abs(x[max(0, mid - 1400):mid + 1400])
+    rise = np.convolve(piece, np.ones(96) / 96, "same")[::16]
+    begin = max(0, (max(0, mid - 1400) + int(np.argmax(np.diff(rise))) * 16 - 160) / SR)
+    keep = min(keep, secs - begin)
+    fade = 5.0
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{begin:.4f}", "-t", f"{keep:.3f}", "-i", src, "-af",
+                    f"loudnorm=I=-14:TP=-1.5:LRA=9,afade=t=in:d=0.004,afade=t=out:st={keep - fade:.2f}:d={fade}:curve=qsin", "-ar", "44100", "-b:a", "112k", "-map_metadata", "-1", os.path.join(OUT, name + ".mp3")], check=True)
+    return name, slug, round(float(bpm), 2), round(begin, 2), round(keep, 1), round(float(body[k - 1]), 2)
 
 
 def main():
     folder = sys.argv[1]
     os.makedirs(folder, exist_ok=True)
-    pieces = json.load(open(get("https://incompetech.com/music/royalty-free/pieces.json", os.path.join(folder, "pieces.json"))))
-    info = {p["title"].strip(): p for p in pieces}
-    jobs = [(n, t, False) for n, t in PACKS.items()] + [(n, t, True) for n, t in SEASONS.items()]
-    for _, t, _ in jobs:
-        assert "/by/4.0" in info[t]["license"], t
-    with ThreadPoolExecutor(4) as pool:
-        done = list(pool.map(lambda j: cut(j[0], j[1], info, folder, j[2]), jobs))
+    with ThreadPoolExecutor(8) as p:
+        lic = dict(p.map(fetch, [(folder, s) for s in PIECES.values()]))
+    for s, (_, _, l, _) in lic.items():
+        assert l in ("by/3.0", "by/4.0"), (s, l)
+    with ProcessPoolExecutor(4) as p:
+        done = list(p.map(cut, [(folder, n, s, lic[s][3]) for n, s in PIECES.items()]))
     for d in done:
-        print(*d)
-    json.dump({d[0]: d[1] for d in done[:len(PACKS)]}, open(os.path.join(OUT, "tempo.json"), "w"), indent=1)
-    lines = [f"- `{'season-' if s else ''}{n}.mp3`: \"{t}\" by Kevin MacLeod (incompetech.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)" for n, t, s in jobs]
-    open(os.path.join(OUT, "CREDITS.md"), "w").write("# Music of the openings\n\nWritten and recorded by Kevin MacLeod. Each file is a part of the piece, leveled and faded at the end; nothing else was changed. Cut by `scripts/gridiron/hooks.py`.\n\n" + "\n".join(lines) + "\n")
+        print(*d, *lic[d[1]])
+    json.dump({d[0]: d[2] for d in done}, open(os.path.join(OUT, "tempo.json"), "w"), indent=1)
+    rows = [f'- `{n}.mp3`: "{t}" by {a}, [CC BY {l[3:]}](https://creativecommons.org/licenses/{l}/), {SITE}{s}.html' for n, s in PIECES.items() for t, a, l, _ in [lic[s]]]
+    open(os.path.join(OUT, "CREDITS.md"), "w").write("# Music of the openings\n\nMusic promoted by https://www.free-stock-music.com. Each file is a part of the piece, leveled and faded at the end; nothing else was changed. Cut by `scripts/gridiron/hooks.py`.\n\n" + "\n".join(rows) + "\n")
 
 
-main()
+if __name__ == "__main__":
+    main()

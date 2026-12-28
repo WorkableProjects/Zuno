@@ -74,6 +74,24 @@ function Back({ theme, words, plain }: { theme: Theme; words: [string, string]; 
 }
 const Badge = ({ theme, size }: { theme: Theme; size: number }) => (theme.tv ? <NetMark theme={theme} /> : <span className="hk-badge">{HOLIDAYS.has(theme.id) ? <HolidayBadge id={theme.id} /> : <LeagueMark size={size} ink="#F4F5F1" cut="#0A0D12" />}<b>{NAME(theme)}</b></span>);
 
+/** How each package flies through its own shape: how far one frame is turned against the last (degrees), how the whole tube tips over on the way, and how it is stretched. */
+const FLY: Record<Package, readonly [turn: number, tipX: number, tipY: number, wide: number, tall: number]> = {
+  d3: [0, 0, 0, 1, 1], cbs: [17, 0, 18, 1.1, 1.1], fox: [0, 26, -10, 1.75, 0.9], nbc: [30, -14, 0, 1.15, 1.15], tnf: [-6, 0, -15, 1.7, 1], espn: [3, 12, 14, 1.8, 0.82], nfln: [45, 0, 0, 1.2, 1.2], netflix: [0, 0, 12, 1.5, 1.35], yt: [-11, 10, -16, 1.6, 0.95],
+  hs: [9, 0, 0, 1.2, 1], college: [0, 14, 0, 1.4, 1], zuno: [12, -10, 12, 1.4, 1], prime: [22, 0, 0, 1.2, 1.2], classic: [36, 0, 0, 1.1, 1.1], one: [0, 0, 20, 1.3, 1.3], vision: [90, 0, 0, 1.4, 1], press: [4, 0, 0, 1.5, 1.1], arcade: [45, 20, 20, 1.2, 1.2], chalk: [-8, 0, 0, 1.3, 1], varsity: [6, 10, 0, 1.4, 1], gala: [22.5, 0, 0, 1.15, 1.15],
+};
+/** Frames of the package's own shape, one behind another in a real space, and the two clubs along the walls. */
+function Tube({ theme, words, slow = false }: { theme: Theme; words: [string, string]; /** Drifting behind the last card instead of flying. */ slow?: boolean }) {
+  const net = showOf(theme), look = LOOK[net], [turn, tipX, tipY, wide, tall] = FLY[net];
+  return (
+    <div className="hk-tube" data-slow={slow || undefined} aria-hidden="true" style={v({ "--turn": `${turn}deg`, "--tx": `${tipX}deg`, "--ty": `${tipY}deg`, "--w": wide, "--h": tall })}><span>
+      {Array.from({ length: 13 }, (_, r) => <i key={r} data-r={r % 3} style={v({ "--r": r })}><svg viewBox="-130 -130 260 260"><path d={net === "nbc" ? burst(6, 122, 50) : look.shape} /></svg></i>)}
+      {words.map((w, x) => <b key={x} data-x={x}>{`${w} `.repeat(5)}</b>)}
+    </span></div>
+  );
+}
+/** The start of the show: at full speed through it, until the package's name fills the picture. */
+const Rush = ({ theme, round, words }: { theme: Theme; round: string; words: [string, string] }) => <div className="hk-rush"><Tube theme={theme} words={words} /><div className="hk-ident"><Badge theme={theme} size={260} /><strong>{round}</strong></div></div>;
+
 export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: Theme }) {
   const net = showOf(theme), from = d.short ? SHORT_FROM : 0, bar = barOf(net), players = d.stars.map((id) => s.show.c.players[id]) as [Player, Player];
   const [beat, setBeat] = useState(() => beatAt(net, 0, from)), [flat, setFlat] = useState(false);
@@ -91,7 +109,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   const day = d.open.date.split(",")[0], round = theme.id === "regular" ? d.open.round : theme.name;
   const deep = net === "d3";
   let front: ReactNode = null;
-  if (beat === 0) front = deep ? <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="tunnel" /> : <div className="hk-ident"><Badge theme={theme} size={260} /><strong>{round}</strong></div>;
+  if (beat === 0) front = deep ? <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="tunnel" /> : <Rush theme={theme} round={round} words={[s.teams[1].name, s.teams[0].name]} />;
   else if (t && p && line) front = (
     <div className="hk-star">
       <span className="hk-crest" aria-hidden="true"><TeamLogo team={t} size={300} /></span>
@@ -109,6 +127,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
   else front = (
     <div className="hk-game">
       {deep && <Tunnel day={d.day} round={theme.id === "regular" ? null : theme.name.toUpperCase()} part="hall" />}
+      {!deep && <><span className="hk-halves" aria-hidden="true">{([1, 0] as const).map((x) => <i key={x} style={panelVars(s.colors[x])} />)}</span><Tube theme={theme} words={[s.teams[1].name, s.teams[0].name]} slow /></>}
       <div className="hk-teams">{([1, 0] as const).map((x) => <span key={x} style={panelVars(s.colors[x])} className={x ? "is-away" : "is-home"}><TeamLogo team={s.teams[x]} size={320} /><b>{s.teams[x].name}</b><small>{s.show.records[x]}</small></span>)}</div>
       {!deep && <span className="hk-mid"><Badge theme={theme} size={150} /></span>}
       <p><strong>{round}</strong><span>{day}, {d.open.stadium}</span><span>{d.open.weather}</span></p>

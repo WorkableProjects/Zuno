@@ -110,14 +110,7 @@ export interface Field3DProps {
   label?: string;
 }
 
-export function canDraw3D(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!c.getContext("webgl2");
-  } catch {
-    return false;
-  }
-}
+export { canDraw3D } from "./canDraw";
 
 export function Field3D(p: Field3DProps) {
   const canvas = useRef<HTMLCanvasElement>(null);

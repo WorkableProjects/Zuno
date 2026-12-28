@@ -1,11 +1,12 @@
 /** The scorebugs of the stations that carry the NFL, for NFL mode. The same facts as every other bug, laid out the way each of them does it. */
+import { TdShow } from "./TdShow";
 import type { ReactNode } from "react";
 import { TeamLogo } from "../../screens/ui";
 import { panelVars, Roll, useFact } from "../bugParts";
 import { HOLIDAYS } from "../themes";
 import { cls, downOf, Facts, Final, Inline, Letters, Mark, Plus, round, Timeouts, v, type Shown } from "./pieces";
 import { DeepBug, Wall } from "./Deep";
-import { roundMark, STATIONS, type Station } from "./stations";
+import { STATION_IDS, roundMark, STATIONS, type Station } from "./stations";
 import "@fontsource-variable/figtree/wght.css";
 import "@fontsource/anton/latin-400.css";
 import "@fontsource/graduate/latin-400.css";
@@ -113,6 +114,8 @@ export function RealBug(s: Shown) {
     <>
       {event && e && tv === "d3" && e.size === "takeover" && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (
         <div key={event.id} className="dp-hold" style={panelVars(colors[e.side])} aria-hidden="true"><Wall title={e.title} team={teams[e.side]} man={e.man} /></div>
+      ) : event && e && e.size === "takeover" && (STATION_IDS as readonly string[]).includes(tv) && e.kind !== "final" && e.kind !== "flag" && e.kind !== "injury" ? (
+        <div key={event.id} className="dp-hold" style={panelVars(colors[e.side])} aria-hidden="true"><TdShow e={e} team={teams[e.side]} pack={tv} /></div>
       ) : event && e && e.size !== "inline" && (
         <div className={`tv-big is-${e.size} is-${e.kind}`} data-take={event.id % 3} key={event.id} style={panelVars(colors[e.side])} aria-hidden="true">
           <span className="tv-sweep">{Array.from({ length: 6 }, (_, i) => <i key={i} style={v({ "--i": i })} />)}</span>

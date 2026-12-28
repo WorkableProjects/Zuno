@@ -4,13 +4,13 @@
  */
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Wear } from "../../gmGear";
 import { hashSeed } from "../../gmRandom";
 import type { Team } from "../../gmTypes";
 import { hands, writePose, type Pose } from "../../field3d/ceremonyPlan";
 import { buildScreen, STUDIO } from "./sets";
 import type { Package } from "./plan";
+import { borrow, lights } from "./studio";
 import { drawCrest } from "../../field3d/paint";
 import { drawBoth, drawWall, WALL, type Screen } from "./wall";
 import { curtain } from "../../field3d/curtain";
@@ -43,6 +43,13 @@ function fieldOf(team: Team) {
   // The club's picture may come in after the grass is painted.
   return { group, look: (_c: THREE.Camera) => { if (++n % 20 === 0 && n < 90) paint(); }, dispose: () => { for (const x of [...mats, ...geos, grass, crowd]) x.dispose(); } };
 }
+/** Him, in what he wears. */
+export function dressed(model: THREE.Object3D, a: Actor): PlayerView {
+  const t = a.team, own = t.uniform || t.logo.design ? `w${t.wear ?? 0}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors]))}` : t.colors.join("");
+  const v = new PlayerView(model, { team: a.away ? 1 : 0, ...a.man }, { ...kitOf(t, a.away), crest: t }, `${a.away ? "a" : "h"}${t.id}${own}`, a.wear, true);
+  v.group.visible = false;
+  return v;
+}
 /** The palm of his right hand. */
 function palmOf(d: Float32Array, k: number): [number, number, number] { const o = P.foreR * 7, [x, y, z, w] = [d[o + 3], d[o + 4], d[o + 5], d[o + 6]], r = -0.24 * k; return [d[o] + r * (1 - 2 * (y * y + z * z)), d[o + 1] + r * 2 * (x * y + z * w), d[o + 2] + r * 2 * (x * z - y * w)]; }
 /** For the screenshot page: one moment, held still. */
@@ -52,17 +59,13 @@ export interface Take { at: number; men: Array<{ who: number; pose: Pose; x: num
 export type Angle = [high: number, far: number, round: number, look: number, side: number];
 
 export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf, onNone }: { actors: Actor[]; takes: Take[]; /** Seconds in a quarter note. */ beat: number; /** Whose studio it is. */ pack?: Package; /** Only the men, on nothing. */ bare?: boolean; /** Out on the field instead, on this club's mark. */ turf?: Team; onNone: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null), now = useRef({ actors, takes, beat, onNone }), [ready, setReady] = useState(false);
+  const host = useRef<HTMLDivElement>(null), now = useRef({ actors, takes, beat, onNone }), [ready, setReady] = useState(false);
   now.current = { actors, takes, beat, onNone };
   useEffect(() => {
-    const el = canvas.current!, born = performance.now();
-    let r: THREE.WebGLRenderer;
-    try { r = new THREE.WebGLRenderer({ canvas: el, antialias: true, alpha: true }); } catch { now.current.onNone(); return; }
-    r.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
-    const scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(r), room = pm.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = room.texture; scene.environmentIntensity = 0.32; pm.dispose();
-    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 40), key = new THREE.DirectionalLight("#FFF1DC", 2.6), left = new THREE.DirectionalLight("#fff", 4.6), right = new THREE.DirectionalLight("#fff", 4.6);
-    key.position.set(4, 3.4, 1.6); left.position.set(-3, 2.2, -4); right.position.set(-3, 2.2, 4); scene.add(new THREE.HemisphereLight("#DCE8FF", "#20242A", 0.55), key, left, right);
+    const el = host.current!, born = performance.now(), loan = borrow(el);
+    if (!loan) { now.current.onNone(); return; }
+    const { r } = loan;
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 40), { left, right, spill } = lights(scene, loan.room);
     // The studio: a dark room, a floor like black glass, and a wall that is one big screen. The floor shows the screen upside down.
     const paint = document.createElement("canvas"); paint.width = WALL.w; paint.height = WALL.h;
     const pen = paint.getContext("2d")!, film = new THREE.CanvasTexture(paint); film.colorSpace = THREE.SRGBColorSpace; film.anisotropy = 4;
@@ -71,8 +74,9 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     for (const g of sheets) { wall.add(new THREE.Mesh(g, lit3)); under.add(new THREE.Mesh(g, glass)); }
     frame.visible = look.build === "slab";
     wall.position.set(-3.4, 2.78, 0); wall.rotation.y = Math.PI / 2; under.position.set(-3.4, -2.78, 0); under.rotation.y = Math.PI / 2; under.scale.y = -1; frame.position.set(-3.5, 2.78, 0); frame.rotation.y = Math.PI / 2; back.position.set(-7, 6, 0); back.rotation.y = Math.PI / 2; floor.rotation.x = -Math.PI / 2;
-    const spill = new THREE.PointLight("#fff", 26, 11, 1.6), blobs = now.current.actors.map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; return m; });
-    spill.position.set(-2.2, 2.4, 0); studio.add(under, floor, back, frame, wall, spill, ...blobs); scene.add(studio); if (!bare) scene.background = new THREE.Color(look.room);
+    const blobs = now.current.actors.map(() => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), new THREE.MeshBasicMaterial({ color: "#000", transparent: true, opacity: 0.55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; return m; });
+    if (!bare && !turf) spill.intensity = 26;
+    studio.add(under, floor, back, frame, wall, ...blobs); scene.add(studio); if (!bare) scene.background = new THREE.Color(look.room);
     const field = turf ? fieldOf(turf) : null;
     if (field) { scene.add(field.group); scene.fog = new THREE.Fog("#0b1320", 14, 46); }
     const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
@@ -82,14 +86,10 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
     loadModels().then(([model, football]) => {
       if (gone) return;
       ball.add(football.clone());
-      for (const a of now.current.actors) {
-        const t = a.team, own = t.uniform || t.logo.design ? `w${t.wear ?? 0}${hashSeed("kit", JSON.stringify([t.uniform, t.logo, t.colors]))}` : t.colors.join("");
-        const v = new PlayerView(model, { team: a.away ? 1 : 0, ...a.man }, { ...kitOf(t, a.away), crest: t }, `${a.away ? "a" : "h"}${t.id}${own}`, a.wear, true);
-        v.group.visible = false; views.push(v); scene.add(v.group);
-      }
+      for (const a of now.current.actors) { const v = dressed(model, a); views.push(v); scene.add(v.group); }
       setReady(true);
     }, () => !gone && now.current.onNone());
-    r.setAnimationLoop((ms) => {
+    const picture = (ms: number) => {
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h || !views.length) return;
       const s = import.meta.env.DEV && held.at !== null ? held.at : Math.max(0, (ms - born) / 1000), all = now.current.takes;
@@ -100,7 +100,7 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
       const count = s / now.current.beat, cast = take.men.map((m) => now.current.actors[m.who]);
       if (field) field.look(cam);
       const [one, two] = cast.map((x) => x?.screen);
-      if (one && two) drawBoth(pen, one, two, count); else if (one) drawWall(pen, one, (s - (take.since ?? take.at)) / now.current.beat + look.start);
+      if (one && two) drawBoth(pen, one, two, count); else if (one) drawWall(pen, one, Math.max(0, s - (take.since ?? take.at)) / now.current.beat + look.start);
       film.needsUpdate = true; spill.color.set(cast[0]?.glow[0] ?? "#fff"); studio.visible = !bare && !field && !hidden && cast.length > 0; ball.visible = false;
       views.forEach((v, k) => {
         const m = take.men.find((x) => x.who === k);
@@ -124,8 +124,11 @@ export function StarStage({ actors, takes, beat, pack = "d3", bare = false, turf
       cam.position.set(Math.cos(round) * at[1] * narrow, high, Math.sin(round) * at[1] * narrow + at[4]);
       cam.lookAt(0, at[3], at[4]); if (!bare && !field) cam.rotateZ((look.tilt * Math.PI) / 180); cam.updateProjectionMatrix();
       r.render(scene, cam);
-    });
-    return () => { field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; r.setAnimationLoop(null); views.forEach((v) => v.dispose()); room.dispose(); r.dispose(); };
+    };
+    let bad = 0;
+    // One picture that goes wrong is one picture missing. Without this it would be the last one.
+    r.setAnimationLoop((ms) => { try { picture(ms); bad = 0; } catch (e) { if (++bad === 1 && import.meta.env.DEV) console.error(e); if (bad > 40) { r.setAnimationLoop(null); now.current.onNone(); } } });
+    return () => { field?.dispose(); film.dispose(); sheets.forEach((g) => g.dispose()); lit3.dispose(); glass.dispose(); gone = true; curtain.down = false; loan.back(); views.forEach((v) => v.dispose()); };
   }, []);
-  return <canvas ref={canvas} className="hk-stars" data-ready={ready || undefined} aria-hidden="true" />;
+  return <div ref={host} className="hk-stars" data-ready={ready || undefined} aria-hidden="true" />;
 }
