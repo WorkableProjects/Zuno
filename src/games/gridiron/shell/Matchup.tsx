@@ -18,8 +18,9 @@ import { conditions, themeFor } from "../broadcast/themes";
 import { ControlSheets } from "../control/Controls";
 import { PsMark, XboxMark } from "../control/PadBadge";
 import { usePadKind, usePlayPad } from "../control/playPad";
-import { Duel, type Side } from "../field3d/duel";
+import type { Duel, Side } from "../field3d/duel";
 import { closetOf, inkHex, uniformOf, type Ink } from "../field3d/uniforms";
+import { again } from "../../../lib/again";
 import { gameSeed } from "../gmCareer";
 import { wearOf } from "../gmGear";
 import { startHook } from "../gmHook";
@@ -53,22 +54,29 @@ const takeover = (p: Player) => (p.abilities ?? []).map(abilityOf).find((a) => a
 export default function Matchup({ game, side, onPick, onClose }: { game: ScheduledGame; side: 0 | 1; onPick: () => void; onClose: () => void }) {
   const { c, update } = useGm(), [saved, setSaved] = useState(loadSettings), pad = usePlayPad(), kind = usePadKind();
   const [page, setPage] = useState<Page>("main"), [whose, setWhose] = useState<0 | 1>(side), [sheets, setSheets] = useState(false), [show, setShow] = useState<{ id: NetworkId | Station; n: number } | null>(null);
-  const [flat, setFlat] = useState(false), [ready, setReady] = useState(false), [going, setGoing] = useState(false), [, again] = useState(0);
+  const [flat, setFlat] = useState(false), [ready, setReady] = useState(false), [going, setGoing] = useState(false), [, redraw] = useState(0);
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), duel = useRef<Duel | null>(null), hush = useRef<(() => void) | null>(null);
   const teams = [c.teams[game.home], c.teams[game.away]] as [Team, Team], nfl = !!teams[0].nfl, colors = matchupColors(teams[0], teams[1]);
   const seed = gameSeed(c, game), best = useMemo(() => teams.map((t) => bestOf(c, t)), [c, game.id]), rate = useMemo(() => teams.map((t) => teamRating(t, c.players).ovr), [c, game.id]); // eslint-disable-line react-hooks/exhaustive-deps
   /** What the two of them will really have on. */
   const wearing = dressed(teams[0], teams[1], seed, !!game.round || kickoffAt(seed, game.week, game.round).slot === "night", !!game.round);
   const sides = [0, 1].map((i): Side => { const p = best[i][0]; return { man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: wearing[i], away: i === 1 }; }) as [Side, Side], key = JSON.stringify(wearing.map((t) => [t.wear, t.closet]));
+  const latest = useRef(sides);
+  latest.current = sides;
   useEffect(() => {
-    // Without a graphics card two drawings stand in for them.
-    const device = deviceNow(), d = stage.current && device.webgl2 && (!device.slow || device.choice === "live") && Duel.at(stage.current, sides, () => setReady(true), () => setFlat(true));
-    if (!d) { setFlat(true); return; }
-    duel.current = d;
-    return () => { duel.current = null; d.dispose(); };
+    // Without a graphics card two drawings stand in for them. The 3D itself is only fetched here.
+    const device = deviceNow(), host = stage.current;
+    if (!host || !device.webgl2 || (device.slow && device.choice !== "live")) { setFlat(true); return; }
+    let gone = false, d: Duel | null = null;
+    again(() => import("../field3d/duel"), undefined, () => undefined).then((m) => {
+      if (gone) return;
+      d = duel.current = m.Duel.at(host, latest.current, () => setReady(true), () => setFlat(true));
+      if (!d) setFlat(true);
+    }, () => !gone && setFlat(true));
+    return () => { gone = true; duel.current = null; d?.dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { duel.current?.dress(sides); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (duel.current) duel.current.aside = page === "jerseys" && whose === side ? side : null; }, [page, whose, side]);
+  useEffect(() => { if (duel.current) duel.current.aside = page === "jerseys" && whose === side ? side : null; }, [page, whose, side, ready]);
   useEffect(() => () => hush.current?.(), []);
 
   const ids: Array<NetworkId | Station> = nfl ? STATION_IDS : NETWORK_IDS, chosen = nfl ? saved.station : saved.network;
@@ -100,7 +108,7 @@ export default function Matchup({ game, side, onPick, onClose }: { game: Schedul
     const t = teams[i], own = t.uniform ?? (nfl ? null : uniformOf(t)), hex = (n: Ink) => inkHex(n, t.colors), at = i ? "away" as const : "home" as const;
     const sets = nfl && !t.uniform ? setsOf(t.abbr).map((s, k) => ({ k, name: s.name, shell: s.shell[0], kit: s.home })) : own ? [{ k: 0, name: i ? "Road" : "Home", shell: own.shell[0], kit: i ? own.away : own.home }, ...closetOf(t).map((a, k) => ({ k: k + 2, name: a.name, shell: a.shell[0], kit: a.kit }))] : [];
     const picked = t.picksKit === false ? undefined : t.closet?.[at], worn = wearing[i].wear ?? (nfl && !t.uniform ? i : 0);
-    const put = (k: number | undefined) => { t.closet = { ...t.closet, [at]: k }; if (k !== undefined) delete t.picksKit; gmUi("tab"); update(); again((n) => n + 1); };
+    const put = (k: number | undefined) => { t.closet = { ...t.closet, [at]: k }; if (k !== undefined) delete t.picksKit; gmUi("tab"); update(); redraw((n) => n + 1); };
     return { sets, picked, worn, hex, put };
   };
   const row = (id: Page, icon: ReactNode, name: string, value: string) => <button key={id} type="button" className="mu-row" data-page={id} onClick={() => { gmUi("tab"); setPage(id); }}>{icon}<b>{name}</b><span>{value}</span><ChevronRight aria-hidden="true" /></button>;
