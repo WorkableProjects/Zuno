@@ -119,7 +119,7 @@ describe("built-in playbook catalog", () => {
       expect(script.frames.length).toBeGreaterThan(5);
       for (const f of script.frames) for (let k = 0; k < 44; k++) expect(Number.isFinite(f[k]), p.id).toBe(true);
     });
-  }, 30_000);
+  });
 
   it("every defensive call simulates", { timeout: 30_000 }, () => {
     DEF_CATALOG.forEach((p, i) => {

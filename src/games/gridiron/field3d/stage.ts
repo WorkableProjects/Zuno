@@ -107,6 +107,9 @@ export class FieldStage {
   private readonly sees = new THREE.Matrix4();
   /** Middle of the sharp shadows. Follows what the camera looks at unless you set it. */
   focus: THREE.Vector3 | null = null;
+  /** The man everybody is looking at right now: the lens finds him, and lets go of him, in a third of a second. */
+  star: { x: number; z: number } | null = null;
+  private pull = 0;
   private falling = new Falling();
   readonly atmosphere = new Atmosphere();
   private marks = new Marks();
@@ -492,6 +495,8 @@ export class FieldStage {
     this.marks.update(dt, this.situation?.dir ?? 1);
     SOAKED.value.w = this.finish.fall.w = (this.finish.fall.w + dt) % 600;
     this.finish.focus = (this.focus ? cam.position.distanceTo(this.at.set(this.focus.x, 1, this.focus.z)) : cam.position.distanceTo(this.aim)) || 20;
+    this.pull += ((this.star ? 1 : 0) - this.pull) * Math.min(1, dt * 7);
+    if (this.star && this.pull > 0.01) this.finish.focus += (cam.position.distanceTo(this.at.set(this.star.x, 1.2, this.star.z)) - this.finish.focus) * this.pull;
     this.falling.update(dt, cam, this.renderer.domElement.height, this.aim);
     // Shadows every other frame while things move: nobody can tell, and it is almost half of all the shapes there are to draw.
     this.odd = !this.odd;
