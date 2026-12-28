@@ -328,12 +328,13 @@ export function pregame(s: Show, v: View, level: Level): NewItem<OnAir>[] {
   }
   const lines = stakes(s);
   const rate = (t: Team): Rating => teamRating(t, s.c.players);
-  if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 5600));
+  if (lines.length) out.push(item({ kind: "stakes", lane: "show", lines, ratings: [rate(teams[0]), rate(teams[1])], seasons: s.records, say: lines.join(" ") }, 4400));
   // Who to watch, and why: what these men are carrying into the game.
   const hero = s.hero && s.c.players[s.hero.id], told = [...(hero ? [{ player: hero, side: (hero.teamId === teams[0].id ? 0 : 1) as 0 | 1, title: s.hero!.title, text: s.hero!.text }] : []), ...gameStories(s.c, game).filter((x) => x.player.id !== hero?.id)].slice(0, 3);
-  if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 7200));
-  out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 6400));
-  if (game.round || told.length < (hero ? 1 : 2)) out.push(item(tale(s, v), 3600));
+  if (told.length >= (hero ? 1 : 2)) out.push(item({ kind: "stories", lane: "show", rows: told.map((x) => ({ player: playerRef(v, x.player.id), title: x.title, text: x.text })), say: told.map((x) => `${fullName(x.player)}: ${x.text}`).join(" ") }, 5400));
+  out.push(item({ kind: "keys", lane: "show", rows: threeKeys(s), say: "Three keys to the game." }, 4800));
+  // The opening has already set two men against each other.
+  if (!men && (game.round || told.length < (hero ? 1 : 2))) out.push(item(tale(s, v), 3600));
   const t = toss(s, v, v.toss?.winner ?? v.openingKick, false, v.toss?.takes ?? false);
   // Three captains a side walk out for the coin: the ones who wear the C, or the best men they have.
   const caps = SIDES.map((x) => party(s, x, null).slice(0, 3)) as [Man[], Man[]];

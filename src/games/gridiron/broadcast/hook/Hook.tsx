@@ -84,7 +84,7 @@ export function Hook({ s, d, theme }: { s: Stage; d: SegmentOf<"hook">; theme: T
     const all = CUTS.map((b, i) => (b > from ? window.setTimeout(() => { if (held.at === null) setBeat(i); }, (b - from) * bar * 1000) : 0));
     return () => all.forEach((x) => window.clearTimeout(x));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const actors = useMemo(() => players.map((p, x): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim], screen: { team: s.teams[x], ink: s.teams[x].colors, shape: new Path2D(LOOK[net].shape), texture: LOOK[net].texture, font: FACE[net] ?? "\"Saira Variable\", sans-serif", lean: LOOK[net].lean } })), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const actors = useMemo(() => players.map((p, x): Actor => ({ man: { num: p.num, heightIn: heightOf(p), weightLb: weightOf(p) }, wear: wearOf(p), team: s.teams[x], away: x === 1, glow: [s.colors[x].bg, s.colors[x].trim], screen: { team: s.teams[x], ink: s.teams[x].colors, shape: (typeof Path2D === "undefined" ? null : new Path2D(LOOK[net].shape)) as Path2D, texture: LOOK[net].texture, font: FACE[net] ?? "\"Saira Variable\", sans-serif", lean: LOOK[net].lean } })), []); // eslint-disable-line react-hooks/exhaustive-deps
   const takes = useMemo(() => hookTakes(net, players, from), []); // eslint-disable-line react-hooks/exhaustive-deps
   const who = beat === 1 ? 1 : beat === 2 ? 0 : null, c = panelVars(s.colors[who ?? 0]), foe = { "--oc": s.colors[1].bg, "--oc-trim": s.colors[1].trim };
   const t = who === null ? null : s.teams[who], p = who === null ? null : players[who], line = p && hookLine(p, s.show.c.seasonStats[p.id]);
