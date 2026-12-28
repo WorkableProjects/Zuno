@@ -307,6 +307,16 @@ export function makeDrill(id: DrillId, man: Man, rand: () => number = Math.rando
   if (id === "pocket") return new Pocket(id, man, rand);
   return new HotRead(man, rand);
 }
+/** A result said outright, with the words and the mark that go with it (God Mode). */
+export const DRILL_RANGE: Record<DrillId, [number, number]> = { forty: [4.15, 6.4], race: [4.15, 6.4], bench: [0, 45], jump: [80, 150], shuttle: [3.6, 5.5], cone: [6.2, 9], passing: [0, 9], longball: [30, 90], pocket: [0, 12], hotread: [0, 10] };
+export function resultOf(id: DrillId, v: number): DrillDone {
+  const [lo, hi] = DRILL_RANGE[id], timed = id === "forty" || id === "race" || id === "shuttle" || id === "cone", value = timed ? Math.round(clamp(v, lo, hi) * 100) / 100 : Math.round(clamp(v, lo, hi));
+  const [text, score] = id === "forty" || id === "race" ? [`${value.toFixed(2)} seconds`, fortyScore(value)] : id === "shuttle" || id === "cone" ? [`${value.toFixed(2)} seconds`, COURSES[id].score(value)]
+    : id === "bench" ? [`${value} reps`, 24 + value * 2.9] : id === "jump" ? [`${Math.floor(value / 12)} feet ${value % 12}`, 18 + (value - 92) * 2.35] : id === "longball" ? [`${value} yards`, 20 + (value - 40) * 2.3]
+    : [`${value} of ${hi}`, 12 + (value / hi) * 88];
+  const s = Math.round(clamp(score as number, 1, 99));
+  return { id, value, text: text as string, score: s, letter: letterOf(s) };
+}
 /** How a drill goes when he lets it run: what his ratings say, and a little luck. */
 export function usual(id: DrillId, man: Man, rand: () => number): DrillDone {
   const a = man.attrs, luck = (rand() - 0.5) * 12;

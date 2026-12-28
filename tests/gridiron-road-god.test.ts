@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { applyEdits, become, type GodEdit } from "../src/games/gridiron/gmGod";
+import { ovr } from "../src/games/gridiron/gmPlayers";
 import { rngFor } from "../src/games/gridiron/gmRandom";
 import * as G from "../src/games/gridiron/rtg/god";
+import * as M from "../src/games/gridiron/rtg/godMore";
 import * as L from "../src/games/gridiron/rtg/life";
 import { overallOf } from "../src/games/gridiron/rtg/growth";
 import { rollSchool } from "../src/games/gridiron/rtg/schools";
 
 const born = (seed = 5) => L.createLife({ seed, first: "Test", last: "Man", num: 7, kind: "Gunslinger", origin: "small", school: rollSchool(rngFor(seed, "s"), 3), heightIn: 75, weightLb: 212, skin: 2 });
 const now = () => Promise.resolve();
+const overallOfAny = (l: L.Life, id: number) => ovr(l.world!.players[id]);
 /** The screen's way of editing the league. */
 const league = (l: L.Life, ...edits: GodEdit[]): string | null => {
   const r = applyEdits(l.world!, edits);
@@ -113,4 +116,136 @@ describe("the all-star game", () => {
     expect(l.stops.at(-1)).toMatchObject({ id: "allstar" });
     expect(L.stopNow(l)?.id).toBe("combine");
   }, 60000);
+});
+
+describe("God Mode, the one-of-a-kind options", () => {
+  const god = (seed = 11) => { const l = born(seed); G.setGod(l, true); return l; };
+  const does = (l: L.Life, how: (x: L.Life) => string | void) => expect(G.change(l, "x", how)).toBeNull();
+  const sound = (l: L.Life) => { expect(applyEdits(l.world!, [{ op: "heal.all" }]).ok).toBe(true); expect(JSON.parse(JSON.stringify(l))).toMatchObject({ v: 1, man: l.man }); };
+  /** Makes one change, looks at it, takes it back, finds everything as it was, and does it again. */
+  const both = (l: L.Life, how: (x: L.Life) => string | void, look: (x: L.Life) => unknown, want: unknown) => {
+    const was = structuredClone(look(l));
+    does(l, how);
+    expect(look(l)).toEqual(want);
+    G.undo(l);
+    expect(look(l)).toEqual(was);
+    G.redo(l);
+    expect(look(l)).toEqual(want);
+    sound(l);
+  };
+
+  it("sets his own ratings and his age, and can stop the years", () => {
+    const l = god();
+    both(l, M.setRating("thp", 120), (x) => [L.man(x).attrs.thp, x.open.thp?.length], [120, expect.any(Number)]);
+    both(l, M.setAge(30), (x) => L.man(x).age, 30);
+    l.god!.rules.ageless = true;
+    G.holdRules(l);
+    L.man(l).age++;
+    G.holdRules(l);
+    expect(L.man(l).age).toBe(30);
+  });
+  it("decides this week's game before it is simmed: the winner, the score and his line", () => {
+    const l = god();
+    expect(G.change(l, "x", M.rigGame({ score: [3, 3] }))).toMatch(/win/);
+    expect(G.change(l, "x", M.rigGame({ score: [6, 3], line: { pYds: 100, pTd: 3, pInt: 0 } }))).toMatch(/touchdowns/);
+    both(l, M.rigGame({ score: [38, 37], line: { pYds: 444, pTd: 5, pInt: 1 } }), (x) => M.riggedNow(x)?.score ?? null, [38, 37]);
+    L.finish(l, null);
+    expect(l.last!.score).toEqual([38, 37]);
+    expect(l.last!.grade.line).toMatchObject({ pYds: 444, pTd: 5, pInt: 1 });
+    expect(l.world!.seasonStats[l.man]).toMatchObject({ pYds: 444, pTd: 5 });
+    const g = l.world!.schedule.find((x) => x.week === l.week && (x.home === 0 || x.away === 0))!;
+    expect(g.result!.quarters[0].reduce((a, b) => a + b, 0)).toBe(g.result!.score[0]);
+    expect(l.rigged).toBeUndefined();
+  });
+  it("makes him win or lose on request", () => {
+    for (const win of [true, false]) {
+      const l = god(12);
+      does(l, M.rigGame({ win }));
+      L.finish(l, null);
+      expect(l.last!.score[0] > l.last!.score[1]).toBe(win);
+    }
+  });
+  it("sets the weather for the next game only", () => {
+    const l = god();
+    both(l, M.setSky("snow"), (x) => L.matchDay(x).rules?.weatherMode, "snow");
+    L.finish(l, null); L.goOn(l);
+    expect(L.matchDay(l).rules?.weatherMode).not.toBe("snow");
+  });
+  it("makes a teammate a star, and brings one in", () => {
+    const l = god(), mate = M.mates(l).find((p) => p.pos === "WR")!;
+    both(l, M.starMate(mate.id), (x) => overallOfAny(x, mate.id), 95);
+    const count = M.mates(l).length;
+    both(l, M.bringStar("TE"), (x) => M.mates(x).length, count + 1);
+    expect(L.myTeam(l).depth.QB![0]).toBe(l.man);
+  });
+  it("chooses a rival and how fierce it is", () => {
+    const l = god(), foe = l.world!.teams[L.nextGame(l)!.home || L.nextGame(l)!.away], name = L.teamWord(foe);
+    both(l, M.setRival(name, 3), (x) => [x.rival?.heat ?? 0, L.rivalNow(x), L.isBig(x)], [3, 3, true]);
+    expect(L.seenNow(l).rivalWeek).toBe(true);
+    expect(G.change(l, "x", M.setRival("Nobody At All"))).toMatch(/not in your league/);
+  });
+  it("starts an injury and a comeback on purpose", () => {
+    const l = god();
+    both(l, M.hurt("Broken thumb", 7), (x) => L.man(x).injury?.weeks ?? 0, 7);
+    expect(L.mayPlay(l).ok).toBe(false);
+    both(l, M.comeback, (x) => [L.man(x).injury, L.starts(x)], [null, true]);
+    l.god!.rules.plays = true;
+    expect(G.change(l, "x", M.hurt("Broken thumb", 7))).toMatch(/Always plays/);
+  });
+  it("hands out awards and a statue", () => {
+    const l = god();
+    both(l, M.hand("Most Valuable Player"), (x) => x.awards, [`Most Valuable Player, ${l.year}`]);
+    expect(G.change(l, "x", M.hand("Most Valuable Player"))).toMatch(/already|has that/);
+    both(l, M.statue(true), (x) => x.statue?.where ?? null, l.school.name);
+    does(l, M.statue(false));
+    expect(l.statue).toBeUndefined();
+  });
+  it("renames his school and changes its colors, in high school and in college", async () => {
+    const l = god();
+    both(l, M.rename("Lakeside", "Otters", ["#102030", "#e0e0e0"]), (x) => [x.school.name, L.myTeam(x).city, L.myTeam(x).colors[0]], ["Lakeside", "Lakeside", "#102030"]);
+    await G.playAhead(l, "college", now);
+    const id = l.college!.id;
+    does(l, M.rename("Harbor State", "Gulls", ["#000000", "#ffffff"]));
+    expect(L.schoolOf(l, 0)).toBe(id);
+    await G.playAhead(l, "step", now);
+    if (l.step === "transfer") L.secondYear(l, null);
+    expect(L.myTeam(l).city).toBe("Harbor State");
+    expect(L.schoolOf(l, 0)).toBe(id);
+    sound(l);
+  }, 60000);
+  it("says how the combine and pro day go, before and after", async () => {
+    const l = god(8);
+    both(l, M.setTesting("combine", { forty: 4.31, bench: 30 }), (x) => x.booked?.combine?.list.slice(0, 2).map((d) => d.value) ?? null, [4.31, 30]);
+    await G.playAhead(l, "draft", now);
+    L.doStop(l, 10, "x");
+    L.doStop(l, 1, "bad day");
+    expect(l.drills!.combine![0]).toMatchObject({ id: "forty", value: 4.31 });
+    expect(l.stops[1].score).toBeGreaterThan(1);
+    expect(l.booked?.combine).toBeUndefined();
+    const like = l.stock[0].like, score = l.stops[1].score;
+    does(l, M.setTesting("combine", { forty: 6.4, bench: 0, jump: 80, shuttle: 5.5, cone: 9, passing: 0 }));
+    expect(l.stops[1].score).toBeLessThan(score);
+    expect(l.stock[0].like).toBeLessThan(like);
+    G.undo(l);
+    expect([l.stops[1].score, l.stock[0].like]).toEqual([score, like]);
+    sound(l);
+  }, 60000);
+  it("rewrites a school's offer", () => {
+    const l = god();
+    does(l, G.offer(0, 3));
+    both(l, M.setOffer(0, { chart: 1, pays: 900, promise: "title" }), (x) => { const o = x.offers.find((y) => y.school === 0)!; return [o.chart, o.pays, o.promise?.kind]; }, [1, 900, "title"]);
+    expect(G.change(l, "x", M.setOffer(1, { chart: 1 }))).toMatch(/not on the table/);
+  });
+  it("rolls something valid every time it is asked what if", () => {
+    const l = god();
+    const names = new Set<string>();
+    for (let n = 0; n < 14; n++) {
+      const x = M.whatIf(l)!;
+      expect(G.change(l, x.name, x.how), x.name).toBeNull();
+      names.add(x.name);
+      sound(l);
+    }
+    expect(names.size).toBeGreaterThan(3);
+    while (G.changesOf(l).length) G.undo(l);
+  });
 });
